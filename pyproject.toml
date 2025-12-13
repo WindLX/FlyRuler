@@ -1,0 +1,8 @@
+[project]
+name = "fly-ruler-workspace"
+version = "0.1.0"
+description = "FlyRuler modeling tool workspace"
+requires-python = ">=3.10"
+
+[tool.uv.workspace]
+members = ["packages/fly_ruler", "services/server", "services/fly_ruler_server"]

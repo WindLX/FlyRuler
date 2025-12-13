@@ -1,0 +1,42 @@
+# --- Python (uv & Standard) ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+env/
+venv/
+dist/
+build/
+develop-eggs/
+*.egg-info/
+.coverage
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+
+# uv specific
+uv.lock
+
+# --- Frontend (Node/JS) ---
+node_modules/
+npm-debug.log
+yarn-error.log
+pnpm-debug.log*
+dist/
+.cache/
+.nuxt/
+.next/
+coverage/
+
+# --- IDEs & OS ---
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# --- Project Specific ---
+# 忽略临时的仿真输出文件等
+*.log
+output/
