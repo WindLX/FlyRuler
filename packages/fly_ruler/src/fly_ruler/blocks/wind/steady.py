@@ -3,7 +3,7 @@ from typing import Type
 from fly_ruler.core import MathBackend, Mou, ConfiglessBlock, BlockDefinition
 from fly_ruler.libs.rotation import Quaternion
 from fly_ruler.libs.units import Length
-from ..register import register
+from ..registry import register
 
 
 @register(category="Wind")

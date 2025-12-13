@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+import numpy as np
+from pydantic import BaseModel, ConfigDict, field_serializer
 
 
 ManifoldType = Literal["euclidean", "quaternion"]
@@ -36,6 +37,15 @@ class ParamSpec(BaseModel):
     unit: str = ""
     description: str = ""
     default: Any = None
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    @field_serializer("default")
+    def serialize_default(self, value: Any, _info):
+        """当转换为 JSON 时，将 numpy array 转为 list"""
+        if isinstance(value, np.ndarray):
+            return value.tolist()
+        return value
 
 
 class BlockConfig(BaseModel):

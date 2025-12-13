@@ -4,7 +4,7 @@ import numpy as np
 from pydantic import Field
 
 from fly_ruler.core import MathBackend, Mou, Block, BlockDefinition, BlockConfig
-from ..register import register
+from ..registry import register
 
 
 class _StateSpaceConfig(BlockConfig):

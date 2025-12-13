@@ -5,7 +5,7 @@ import numpy as np
 from ...core import Mou, MathBackend, ConfiglessBlock, BlockDefinition, Interpolator
 from fly_ruler.libs.units import Length, Speed
 from fly_ruler.libs.rotation import Quaternion
-from ..register import register
+from ..registry import register
 
 
 @register(category="Wind")

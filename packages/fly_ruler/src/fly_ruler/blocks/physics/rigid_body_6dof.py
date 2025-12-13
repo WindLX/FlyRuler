@@ -9,7 +9,7 @@ from fly_ruler.libs.coordinates import (
     body_vel_to_flight_path,
     ned_position_to_geodetic,
 )
-from ..register import register
+from ..registry import register
 
 
 @register(category="Physics")

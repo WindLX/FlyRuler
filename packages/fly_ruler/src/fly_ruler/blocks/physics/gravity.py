@@ -1,7 +1,7 @@
 from typing import Type
 
 from fly_ruler.core import MathBackend, Mou, ConfiglessBlock, BlockDefinition
-from ..register import register
+from ..registry import register
 
 
 @register(category="Physics")
