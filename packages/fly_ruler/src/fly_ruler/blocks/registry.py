@@ -116,6 +116,12 @@ class BlockRegistry:
 
         return catalog
 
+    def get_config_schema(self, type_id: str) -> dict[str, Any]:
+        """获取某个 Block 的配置 JSON Schema"""
+        cls = self.get_block_class(type_id)
+        ConfigClass = cls.Config
+        return ConfigClass.model_json_schema()
+
     def resolve_definition(self, request: DefinitionRequest) -> BlockDefinition:
         """
         API 2: 根据配置生成具体的 BlockDefinition。

@@ -19,12 +19,19 @@ export const useEditorStore = defineStore("editor", () => {
   const fetchCatalog = async () => {
     try {
       const res = await axios.get(`${API_BASE}/blocks/catalog`);
-      // 可以在这里手动添加 Input/Output 的元数据，如果后端没返回的话
       const sysBlocks: BlockMetadata[] = [];
       catalog.value = [...res.data.data, ...sysBlocks];
     } catch (e) {
       console.error("Failed to fetch catalog", e);
     }
+  };
+
+  const fetchConfigSchema = async (typeId: string): Promise<any> => {
+    const meta = catalog.value.find((c) => c.type_id === typeId);
+    if (meta) {
+      return meta.config_schema;
+    }
+    throw new Error(`Block type_id ${typeId} not found in catalog`);
   };
 
   // 获取具体的 Block 定义 (计算端口)
@@ -75,6 +82,7 @@ export const useEditorStore = defineStore("editor", () => {
     nodes,
     edges,
     fetchCatalog,
+    fetchConfigSchema,
     fetchDefinition,
     validateSystem,
   };

@@ -1,4 +1,3 @@
-# services/server/src/server/schemas/common.py
 from typing import Generic, TypeVar
 from pydantic import BaseModel
 

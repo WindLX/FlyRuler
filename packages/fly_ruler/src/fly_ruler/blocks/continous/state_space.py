@@ -8,9 +8,9 @@ from ..registry import register
 
 
 class _StateSpaceConfig(BlockConfig):
-    xdim: int = Field(..., gt=0, description="Dimension of state vector")
-    udim: int = Field(..., gt=0, description="Dimension of input vector")
-    ydim: int = Field(..., gt=0, description="Dimension of output vector")
+    xdim: int = Field(1, gt=0, description="Dimension of state vector")
+    udim: int = Field(1, gt=0, description="Dimension of input vector")
+    ydim: int = Field(1, gt=0, description="Dimension of output vector")
 
 
 @register(category="Continuous Systems")

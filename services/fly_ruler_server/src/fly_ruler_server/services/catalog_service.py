@@ -1,3 +1,5 @@
+from typing import Any
+
 from fly_ruler.blocks.registry import (
     global_registry,
     DefinitionRequest,
@@ -14,5 +16,4 @@ class CatalogService:
         return global_registry.resolve_definition(req)
 
 
-# 单例模式（如果不需要状态，简单的模块级函数也可以，但类方便扩展）
 catalog_service = CatalogService()

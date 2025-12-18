@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Type
+from typing import Type
 
 from pydantic import Field
 
@@ -23,9 +23,10 @@ class SystemInput(Block[Mou, IOConfig]):
     """
     System Input Port.
     Represent an external input to the entire system.
+    系统输入端口。
+    代表整个系统的外部输入。
     """
 
-    # 显式使用别名，方便序列化器引用
     Config = IOConfig
 
     def __init__(
@@ -39,18 +40,14 @@ class SystemInput(Block[Mou, IOConfig]):
 
     @classmethod
     def define(cls, config: IOConfig) -> BlockDefinition:
-        # SystemInput 只有一个输出端口，这个端口将连接到内部子系统的输入
         return BlockDefinition().declare_output(
             "out", shape=config.shape, unit=config.unit, desc="Signal from outside"
         )
 
-    # 这里的计算逻辑在 System 仿真中通常会被优化掉，
-    # 或者作为 source 节点。为了接口完整性，我们实现它。
     def initialize(self, p: dict) -> dict:
         return {"x": {}, "xd": {}}
 
     def compute_outputs(self, t, x, xd, u, p):
-        # 简单返回零，实际值由 System.compute 时的 inputs 参数覆盖
         return {"out": self.backend.zeros(self.config.shape)}
 
 
@@ -59,6 +56,8 @@ class SystemOutput(Block[Mou, IOConfig]):
     """
     System Output Port.
     Expose an internal signal to the outside of the system.
+    系统输出端口。
+    将内部信号暴露给系统外部。
     """
 
     Config = IOConfig
@@ -74,7 +73,6 @@ class SystemOutput(Block[Mou, IOConfig]):
 
     @classmethod
     def define(cls, config: IOConfig) -> BlockDefinition:
-        # SystemOutput 只有一个输入端口
         return BlockDefinition().declare_input(
             "in", shape=config.shape, unit=config.unit, desc="Signal to outside"
         )
@@ -83,5 +81,4 @@ class SystemOutput(Block[Mou, IOConfig]):
         return {"x": {}, "xd": {}}
 
     def compute_outputs(self, t, x, xd, u, p):
-        # Pass-through
         return {}

@@ -1,9 +1,10 @@
-from . import actuator, continous, discrete, physics, wind
+from . import connection, continous, discrete, physics, actuator, wind
 
 __all__ = [
-    "actuator",
+    "connection",
     "continous",
     "discrete",
     "physics",
+    "actuator",
     "wind",
 ]

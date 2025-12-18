@@ -5,5 +5,5 @@ __all__ = [
     "BlockMetadata",
     "DefinitionRequest",
     "global_registry",
-    "registry",
+    "register",
 ]

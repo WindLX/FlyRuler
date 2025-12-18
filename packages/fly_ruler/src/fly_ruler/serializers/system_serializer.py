@@ -3,7 +3,7 @@ from typing import Type, Any, Generic
 from fly_ruler.core import System, MathBackend, Mou
 from fly_ruler.blocks.registry import global_registry
 
-from fly_ruler.blocks.io import SystemInput, SystemOutput, IOConfig
+from fly_ruler.blocks.virtual import SystemInput, SystemOutput, IOConfig
 
 from .schema import SystemData, BlockInstanceData, ConnectionData
 
@@ -22,7 +22,6 @@ class SystemSerializer(Generic[Mou]):
         # 1. 普通 Subsystems
         for name, block in system.subsystems.items():
             type_id = block.__class__.__name__
-            # 这里调用 model_dump 并处理 numpy 转换 (得益于之前的 field_serializer)
             config_dict = block.config.model_dump()
 
             blocks_data.append(
@@ -106,9 +105,6 @@ class SystemSerializer(Generic[Mou]):
     def load(self, data: SystemData) -> System[Mou]:
         system = System(backend=self.backend_cls, name=data.name)
 
-        # 用于追踪哪些 Block 是虚拟的 IO 节点
-        virtual_io_nodes = set()
-
         # 1. 创建 Block 实例
         for blk_data in data.blocks:
             try:
@@ -116,14 +112,6 @@ class SystemSerializer(Generic[Mou]):
 
                 # Check: 如果是 IO 类，不添加到 subsystems，而是标记起来
                 if issubclass(block_cls, (SystemInput, SystemOutput)):
-                    virtual_io_nodes.add(blk_data.name)
-                    # 我们不需要实例化它，也不需要添加到 system.subsystems
-                    # 但我们需要它的信息来辅助连接处理吗？
-                    # 其实连接处理时只需要知道它是 Input 还是 Output
-                    # 不过，SystemInput 带有 shape 配置，我们需要把它传给 expose_input 吗？
-                    # 实际上 expose_input 会从 target block 推断 shape，
-                    # 但如果我们想做强校验，可以实例化 config 看看。
-                    # 这里简化处理：只标记名字。
                     continue
 
                 # 普通 Block 实例化
@@ -138,16 +126,6 @@ class SystemSerializer(Generic[Mou]):
                 raise RuntimeError(f"Failed to load block '{blk_data.name}': {e}")
 
         # 2. 处理连接
-        for conn in data.connections:
-            # 判断源和目标是否为虚拟节点
-            # 注意：这里需要通过名字去 catalog 或上面记录的 virtual_io_nodes 查
-            # 更稳妥的方法是：我们在 load block 阶段如果不实例化，后面就丢失了 type 信息
-            # 所以我们可以临时存一下 type_id
-            pass
-
-        # 修正逻辑：我们需要在 loop 2 中知道节点的类型
-        # 让我们优化一下 load 逻辑：
-
         # 预加载所有 block 的 type 信息
         block_types = {b.name: b.type_id for b in data.blocks}
 

@@ -9,7 +9,7 @@ from ..registry import register
 
 
 class _SimpleActuatorConfig(BlockConfig):
-    adim: int = Field(..., gt=0, description="Actuator dimension")
+    adim: int = Field(1, gt=0, description="Actuator dimension")
     is_trim: bool = Field(False, description="Whether the actuator is in trimmed mode")
 
 
@@ -43,18 +43,28 @@ class SimpleActuator(Block[Mou, _SimpleActuatorConfig]):
             .declare_input("cmd", shape=(config.adim,), desc="Actuator command")
             .declare_output("pos", shape=(config.adim,), desc="Actuator position")
             .declare_state("pos", shape=(config.adim,), desc="Actuator position")
-            .declare_param("gain", shape=(config.adim,), desc="Actuator gain")
             .declare_param(
-                "rate_limit", shape=(config.adim,), desc="Actuator rate limit"
+                "gain",
+                shape=(config.adim,),
+                default=np.ones((config.adim,)),
+                desc="Actuator gain",
+            )
+            .declare_param(
+                "rate_limit",
+                shape=(config.adim,),
+                default=np.ones((config.adim,)),
+                desc="Actuator rate limit",
             )
             .declare_param(
                 "position_lower",
                 shape=(config.adim,),
+                default=-np.array([np.inf] * config.adim),
                 desc="Actuator position lower limit",
             )
             .declare_param(
                 "position_upper",
                 shape=(config.adim,),
+                default=np.array([np.inf] * config.adim),
                 desc="Actuator position upper limit",
             )
             .declare_param(

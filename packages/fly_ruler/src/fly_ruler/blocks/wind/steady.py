@@ -1,6 +1,15 @@
 from typing import Type
 
-from fly_ruler.core import MathBackend, Mou, ConfiglessBlock, BlockDefinition
+from pydantic import Field
+
+from fly_ruler.core import (
+    MathBackend,
+    Mou,
+    ConfiglessBlock,
+    BlockDefinition,
+    Block,
+    BlockConfig,
+)
 from fly_ruler.libs.rotation import Quaternion
 from fly_ruler.libs.units import Length
 from ..registry import register
@@ -8,6 +17,10 @@ from ..registry import register
 
 @register(category="Wind")
 class WindShear(ConfiglessBlock[Mou]):
+    """
+    风切变模型 Block。
+    实现基于 MIL-F-8785C 的风切变计算。
+    """
 
     def __init__(self, backend: Type[MathBackend[Mou]], name: str = "wind_shear"):
         super().__init__(backend, name, is_direct_feedthrough=True)
@@ -63,13 +76,32 @@ class WindShear(ConfiglessBlock[Mou]):
         return {"shear_factor": shear_factor}
 
 
+class _SteadyWindConfig(BlockConfig):
+    enable_wind_shear: bool = Field(
+        False, description="Enable wind shear effect based on altitude"
+    )
+
+
 @register(category="Wind")
-class SteadyWind(ConfiglessBlock[Mou]):
-    def __init__(self, backend: Type[MathBackend[Mou]], name: str = "steady_wind"):
-        super().__init__(backend, name, is_direct_feedthrough=True)
+class SteadyWind(Block[Mou, _SteadyWindConfig]):
+    """
+    稳定风模型 Block。
+    计算机体轴系下的稳定风速矢量。
+    """
+
+    Config = _SteadyWindConfig
+
+    def __init__(
+        self,
+        backend: Type[MathBackend[Mou]],
+        name: str = "steady_wind",
+        *,
+        config: _SteadyWindConfig,
+    ):
+        super().__init__(backend, name, is_direct_feedthrough=True, config=config)
 
     @classmethod
-    def define(cls, config) -> BlockDefinition:
+    def define(cls, config: _SteadyWindConfig) -> BlockDefinition:
         bd = (
             BlockDefinition()
             .declare_input(
@@ -94,6 +126,14 @@ class SteadyWind(ConfiglessBlock[Mou]):
                 "steady_wind", shape=(3,), unit="m/s", desc="Steady wind in body frame"
             )
         )
+
+        if config.enable_wind_shear:
+            bd = bd.declare_input(
+                "wind_shear_factor",
+                shape=(1,),
+                desc="Wind shear factor for wind shear calculation",
+            )
+
         return bd
 
     def compute_outputs(
@@ -117,6 +157,9 @@ class SteadyWind(ConfiglessBlock[Mou]):
                 0.0,
             ]
         )
+
+        wind_shear_factor = u.get("wind_shear_factor", backend.vector(1.0))
+        V_wind_ned = V_wind_ned * wind_shear_factor
 
         q_nb = Quaternion.conjugate(backend, q_bn)
 

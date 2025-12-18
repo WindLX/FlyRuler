@@ -9,9 +9,9 @@ import { useEditorStore } from './stores/editorStore';
 import { storeToRefs } from 'pinia';
 
 const store = useEditorStore();
-// 必须将 Pinia 的 state 映射给 Vue Flow
+// 将 Pinia 的 state 映射给 Vue Flow
 const { nodes, edges } = storeToRefs(store);
-const { addNodes, onConnect, addEdges } = useVueFlow();
+const { addNodes, onConnect, addEdges, removeEdges, project, vueFlowRef } = useVueFlow();
 
 // 初始化
 onMounted(() => {
@@ -20,6 +20,15 @@ onMounted(() => {
 
 // 处理连线
 onConnect((params) => {
+  // 确保一个输入只能连接一个输出 (移除旧的连接)
+  const existingEdges = edges.value.filter(e =>
+    e.target === params.target && e.targetHandle === params.targetHandle
+  );
+
+  if (existingEdges.length > 0) {
+    removeEdges(existingEdges);
+  }
+
   addEdges(params);
 });
 
@@ -38,36 +47,33 @@ const onDrop = async (event: DragEvent) => {
 
   // 1. 获取位置
   // 实际项目中需要用 project() 函数将屏幕坐标转换为画布坐标
-  const position = { x: event.clientX - 280, y: event.clientY - 20 };
+
+  // Get the bounding rectangle of the flow container
+  const bounds = vueFlowRef.value?.getBoundingClientRect();
+
+  // Calculate position relative to the flow container
+  const position = project({
+    x: event.clientX - (bounds?.left ?? 0),
+    y: event.clientY - (bounds?.top ?? 0),
+  });
 
   // 2. 配置处理 (简化版)
   let config = {};
-  if (!blockMeta.is_configless) {
-    // TODO: 这里应该弹出一个 Modal，基于 blockMeta.config_schema 生成表单
-    // 为了演示，我们先用 prompt 模拟参数输入
-    // 假设是 SimpleActuator，需要 adim
-    if (typeId === 'SimpleActuator') {
-      const val = prompt("Enter adim (Dimension):", "1");
-      config = { adim: parseInt(val || "1"), is_trim: false };
-    } else {
-      // 其他带配置的块，这里暂且传空或默认值
-      // 实际应弹窗
-      console.warn("Config modal not implemented yet");
-    }
-  }
 
   // 3. 获取 Block 定义 (端口形状)
   try {
     const definition = await store.fetchDefinition(typeId, config);
 
     // 4. 创建节点
+    const id = `${typeId}_${Date.now()}`;
     const newNode = {
-      id: `${typeId}_${Date.now()}`,
+      id: id,
       type: 'generic', // 使用我们下面注册的自定义类型
       position,
       data: {
-        label: typeId,
+        label: id,
         type_id: typeId,
+        config_schema: blockMeta.config_schema,
         config,
         definition
       },

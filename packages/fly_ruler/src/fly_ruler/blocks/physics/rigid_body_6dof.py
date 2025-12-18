@@ -1,6 +1,6 @@
 from typing import Type
 
-from fly_ruler.core import MathBackend, Mou, ConfiglessBlock, BlockDefinition
+from fly_ruler.core import MathBackend, Mou, Block, BlockDefinition, BlockConfig
 from fly_ruler.libs.rotation import Quaternion
 from fly_ruler.libs.coordinates import (
     TransformState,
@@ -12,8 +12,12 @@ from fly_ruler.libs.coordinates import (
 from ..registry import register
 
 
+class _RigidBody6DOFConfig(BlockConfig):
+    enable_external_mass: bool = False
+
+
 @register(category="Physics")
-class RigidBody6DOF(ConfiglessBlock[Mou]):
+class RigidBody6DOF(Block[Mou, _RigidBody6DOFConfig]):
     """
     六自由度刚体动力学模型 Block。
     模拟飞行器在三维空间中的位置和姿态变化。
@@ -29,11 +33,19 @@ class RigidBody6DOF(ConfiglessBlock[Mou]):
         moment_body: 力矩矢量 [Mx, My, Mz] (机体系)
     """
 
-    def __init__(self, backend: Type[MathBackend[Mou]], name: str = "rigid_body_6dof"):
-        super().__init__(backend, name, is_direct_feedthrough=False)
+    Config = _RigidBody6DOFConfig
+
+    def __init__(
+        self,
+        backend: Type[MathBackend[Mou]],
+        name: str = "rigid_body_6dof",
+        *,
+        config: _RigidBody6DOFConfig,
+    ):
+        super().__init__(backend, name, is_direct_feedthrough=False, config=config)
 
     @classmethod
-    def define(cls, config) -> BlockDefinition:
+    def define(cls, config: _RigidBody6DOFConfig) -> BlockDefinition:
         bd = BlockDefinition()
 
         # 声明端口
@@ -106,16 +118,30 @@ class RigidBody6DOF(ConfiglessBlock[Mou]):
         )
 
         # 声明参数
+        if config.enable_external_mass:
+            bd.declare_input(
+                "mass", shape=(1,), unit="kg", desc="Mass of the vehicle"
+            ).declare_input(
+                "inertia", shape=(3, 3), unit="kg*m^2", desc="Inertia matrix"
+            ).declare_input(
+                "inertia_inv",
+                shape=(3, 3),
+                unit="1/(kg*m^2)",
+                desc="Inverse of inertia matrix",
+            )
+        else:
+            bd.declare_param(
+                "mass", shape=(1,), unit="kg", desc="Mass of the vehicle"
+            ).declare_param(
+                "inertia", shape=(3, 3), unit="kg*m^2", desc="Inertia matrix"
+            ).declare_param(
+                "inertia_inv",
+                shape=(3, 3),
+                unit="1/(kg*m^2)",
+                desc="Inverse of inertia matrix",
+            )
+
         bd.declare_param(
-            "mass", shape=(1,), unit="kg", desc="Mass of the vehicle"
-        ).declare_param(
-            "inertia", shape=(3, 3), unit="kg*m^2", desc="Inertia matrix"
-        ).declare_param(
-            "inertia_inv",
-            shape=(3, 3),
-            unit="1/(kg*m^2)",
-            desc="Inverse of inertia matrix",
-        ).declare_param(
             "ref_lla", shape=(3,), unit="deg,m", default=(0, 0, 0), desc="Reference LLA"
         ).declare_param(
             "init_pos_ned",

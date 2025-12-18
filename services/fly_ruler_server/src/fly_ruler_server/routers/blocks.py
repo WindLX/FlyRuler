@@ -1,5 +1,9 @@
 from fastapi import APIRouter, HTTPException
-from fly_ruler.blocks.registry import DefinitionRequest, BlockDefinition, BlockMetadata
+from fly_ruler.blocks.registry import (
+    DefinitionRequest,
+    BlockDefinition,
+    BlockMetadata,
+)
 
 from fly_ruler_server.services.catalog_service import catalog_service
 from fly_ruler_server.schemas.common import ResponseBase

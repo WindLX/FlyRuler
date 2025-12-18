@@ -13,6 +13,8 @@ class DrydenTurbulence(ConfiglessBlock[Mou]):
     """
     Dryden Turbulence Model Block.
     Implements MIL-F-8785C Dryden Turbulence Model.
+    Dryden 湍流模型 Block。
+    实现 MIL-F-8785C Dryden 湍流模型。
     """
 
     def __init__(

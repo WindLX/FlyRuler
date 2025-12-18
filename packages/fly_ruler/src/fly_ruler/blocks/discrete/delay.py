@@ -8,7 +8,7 @@ from ..registry import register
 
 
 class _DelayConfig(BlockConfig):
-    steps: int = Field(..., gt=0, description="Number of delay steps")
+    steps: int = Field(1, gt=0, description="Number of delay steps")
     shape: tuple[int,] | tuple[int, int] = Field(
         (1,), description="Shape of the input signal"
     )

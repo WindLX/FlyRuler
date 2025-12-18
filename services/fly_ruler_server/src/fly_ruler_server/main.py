@@ -6,13 +6,13 @@ from fly_ruler_server.config import settings
 from fly_ruler_server.routers import blocks, system
 
 
-# --- 关键：预加载 Blocks ---
+# --- 加载 Blocks ---
 def load_plugins():
     """
     在这里导入所有需要注册到系统的 Block 库。
     """
-    import fly_ruler.blocks.std  # 假设你的标准库在这里
-    import fly_ruler.blocks.io
+    import fly_ruler.blocks.virtual
+    import fly_ruler.blocks.std
 
     # import my_custom_blocks ...
     print("Plugins loaded and Blocks registered.")

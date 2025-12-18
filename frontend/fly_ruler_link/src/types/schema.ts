@@ -2,28 +2,54 @@ export interface PortSpec {
   name: string;
   shape: number[];
   unit?: string;
+  description?: string;
+  optional: boolean;
+}
+
+const ManifoldType = {
+  EUCLIDEAN: "euclidean",
+  QUATERNION: "quaternion",
+} as const;
+
+export type ManifoldType = (typeof ManifoldType)[keyof typeof ManifoldType];
+
+export interface StateSpec {
+  name: string;
+  shape: number[];
+  unit?: string;
+  description?: string;
+  manifold: ManifoldType;
+}
+
+export interface ParamSpec {
+  name: string;
+  shape: number[];
+  unit?: string;
+  description?: string;
+  default: any;
 }
 
 export interface BlockDefinition {
   inputs: Record<string, PortSpec>;
   outputs: Record<string, PortSpec>;
-  states: Record<string, any>;
-  params: Record<string, any>;
+  states: Record<string, StateSpec>;
+  params: Record<string, ParamSpec>;
 }
 
 export interface BlockMetadata {
   type_id: string;
   category: string;
   doc: string;
-  config_schema: any; // JSON Schema
+  config_schema: any;
   is_configless: boolean;
   static_definition?: BlockDefinition;
 }
 
-// Vue Flow 节点的数据载荷
 export interface BlockNodeData {
   label: string;
   type_id: string;
+  config_schema: any;
   config: Record<string, any>;
-  definition: BlockDefinition; // 核心：决定了显示多少个端口
+  params: Record<string, any>;
+  definition: BlockDefinition;
 }
