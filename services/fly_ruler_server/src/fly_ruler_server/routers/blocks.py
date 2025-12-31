@@ -11,6 +11,12 @@ from fly_ruler_server.schemas.common import ResponseBase
 router = APIRouter()
 
 
+@router.get("/categories", response_model=ResponseBase[set[str]])
+async def get_categories():
+    data = catalog_service.get_categories()
+    return ResponseBase(data=data)
+
+
 @router.get("/catalog", response_model=ResponseBase[list[BlockMetadata]])
 async def get_catalog():
     data = catalog_service.get_all_blocks()

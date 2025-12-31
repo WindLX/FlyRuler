@@ -70,11 +70,16 @@ class BlockRegistry:
             raise KeyError(f"Block type '{type_id}' not found.")
         return self._blocks[type_id]
 
+    def get_categories(self) -> set[str]:
+        """获取所有分类标签"""
+        return set(self._categories.values())
+
     def get_catalog(self) -> list[BlockMetadata]:
         """
         API 1: 获取所有注册 Block 的目录。
         前端在加载编辑器时调用此方法。
         """
+        categories = set(self._categories.values())
         catalog = []
         for type_id, cls in self._blocks.items():
             # 1. 获取 Config 类

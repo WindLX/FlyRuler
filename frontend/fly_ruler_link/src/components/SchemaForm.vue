@@ -6,8 +6,6 @@ const props = defineProps<{
     modelValue: Record<string, any>;
 }>();
 
-console.log("SchemaForm props.schema:", props.schema);
-
 const emit = defineEmits<{
     (e: 'update:modelValue', value: Record<string, any>): void;
 }>();

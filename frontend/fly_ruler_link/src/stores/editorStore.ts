@@ -16,11 +16,20 @@ export const useEditorStore = defineStore("editor", () => {
   const edges = ref<Edge[]>([]);
 
   // 获取组件库列表
+  const fetchCategories = async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/blocks/categories`);
+      return res.data.data as string[];
+    } catch (e) {
+      console.error("Failed to fetch categories", e);
+      return [];
+    }
+  };
+
   const fetchCatalog = async () => {
     try {
       const res = await axios.get(`${API_BASE}/blocks/catalog`);
-      const sysBlocks: BlockMetadata[] = [];
-      catalog.value = [...res.data.data, ...sysBlocks];
+      catalog.value = res.data.data;
     } catch (e) {
       console.error("Failed to fetch catalog", e);
     }
@@ -58,14 +67,14 @@ export const useEditorStore = defineStore("editor", () => {
     const payload = {
       name: "MySystem",
       blocks: nodes.value.map((n) => ({
-        name: n.id, // 使用 ID 作为名字，或者 n.data.label
+        name: n.id,
         type_id: n.data?.type_id,
         config: n.data?.config,
         ui_data: { x: n.position.x, y: n.position.y },
       })),
       connections: edges.value.map((e) => ({
         src_block: e.source,
-        src_port: e.sourceHandle, // Vue Flow handle ID 对应端口名
+        src_port: e.sourceHandle,
         tgt_block: e.target,
         tgt_port: e.targetHandle,
       })),
@@ -81,6 +90,7 @@ export const useEditorStore = defineStore("editor", () => {
     catalog,
     nodes,
     edges,
+    fetchCategories,
     fetchCatalog,
     fetchConfigSchema,
     fetchDefinition,

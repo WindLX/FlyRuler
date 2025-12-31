@@ -1,116 +1,47 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
-import { VueFlow, useVueFlow } from '@vue-flow/core';
-import { Background } from '@vue-flow/background';
-import { Controls } from '@vue-flow/controls';
-import Sidebar from './components/Sidebar.vue';
-import GenericBlockNode from './components/nodes/GenericBlockNode.vue';
-import { useEditorStore } from './stores/editorStore';
-import { storeToRefs } from 'pinia';
+import TopBar from './components/TopBar.vue';
+import StatusBar from './components/StatusBar.vue';
+import ModelingView from './views/ModelingView.vue';
+import SimulationView from './views/SimulationView.vue';
+import AnalysisView from './views/AnalysisView.vue';
+import { useUiStore } from './stores/uiStore';
 
-const store = useEditorStore();
-// 将 Pinia 的 state 映射给 Vue Flow
-const { nodes, edges } = storeToRefs(store);
-const { addNodes, onConnect, addEdges, removeEdges, project, vueFlowRef } = useVueFlow();
-
-// 初始化
-onMounted(() => {
-  store.fetchCatalog();
-});
-
-// 处理连线
-onConnect((params) => {
-  // 确保一个输入只能连接一个输出 (移除旧的连接)
-  const existingEdges = edges.value.filter(e =>
-    e.target === params.target && e.targetHandle === params.targetHandle
-  );
-
-  if (existingEdges.length > 0) {
-    removeEdges(existingEdges);
-  }
-
-  addEdges(params);
-});
-
-// 处理拖拽放置 (Drop)
-const onDragOver = (event: DragEvent) => {
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-};
-
-const onDrop = async (event: DragEvent) => {
-  const typeId = event.dataTransfer?.getData('application/flyruler-block');
-  if (!typeId) return;
-
-  const blockMeta = store.catalog.find(b => b.type_id === typeId);
-  if (!blockMeta) return;
-
-  // 1. 获取位置
-  // 实际项目中需要用 project() 函数将屏幕坐标转换为画布坐标
-
-  // Get the bounding rectangle of the flow container
-  const bounds = vueFlowRef.value?.getBoundingClientRect();
-
-  // Calculate position relative to the flow container
-  const position = project({
-    x: event.clientX - (bounds?.left ?? 0),
-    y: event.clientY - (bounds?.top ?? 0),
-  });
-
-  // 2. 配置处理 (简化版)
-  let config = {};
-
-  // 3. 获取 Block 定义 (端口形状)
-  try {
-    const definition = await store.fetchDefinition(typeId, config);
-
-    // 4. 创建节点
-    const id = `${typeId}_${Date.now()}`;
-    const newNode = {
-      id: id,
-      type: 'generic', // 使用我们下面注册的自定义类型
-      position,
-      data: {
-        label: id,
-        type_id: typeId,
-        config_schema: blockMeta.config_schema,
-        config,
-        definition
-      },
-    };
-
-    addNodes([newNode]);
-  } catch (e) {
-    alert("Failed to create block: " + e);
-  }
-};
+const uiStore = useUiStore();
 </script>
 
 <template>
-  <div class="flex h-screen w-screen flex-row overflow-hidden">
-    <!-- 侧边栏 -->
-    <Sidebar />
+  <div class="flex flex-col h-screen w-screen overflow-hidden bg-slate-100">
+    <!-- Top Navigation (Ribbon) -->
+    <TopBar />
 
-    <!-- 画布区域 -->
-    <div class="flex-1 relative" @drop="onDrop" @dragover="onDragOver">
-      <!-- 顶部工具栏 -->
-      <div class="absolute top-4 right-4 z-10 flex gap-2">
-        <button @click="store.validateSystem()"
-          class="bg-blue-600 text-white px-4 py-2 rounded shadow hover:bg-blue-700 transition">
-          Validate System
-        </button>
+    <!-- Main Content Area -->
+    <div class="flex-1 overflow-hidden relative">
+      <KeepAlive>
+        <component :is="uiStore.currentView === 'modeling' ? ModelingView :
+          uiStore.currentView === 'simulation' ? SimulationView :
+            AnalysisView" />
+      </KeepAlive>
+
+      <!-- Modals (Placeholder) -->
+      <div v-if="uiStore.showFileModal" class="absolute inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div class="bg-white p-6 rounded shadow-lg w-96">
+          <h3 class="text-lg font-bold mb-4">File Operations</h3>
+          <p class="text-slate-600 mb-4">Load / Save model dialog would go here.</p>
+          <button @click="uiStore.showFileModal = false" class="px-4 py-2 bg-blue-600 text-white rounded">Close</button>
+        </div>
       </div>
 
-      <!-- Vue Flow -->
-      <VueFlow v-model:nodes="nodes" v-model:edges="edges" class="bg-gray-50">
-        <!-- 注册自定义节点类型 -->
-        <template #node-generic="props">
-          <GenericBlockNode v-bind="props" />
-        </template>
-
-        <Background pattern-color="#aaa" :gap="20" />
-        <Controls />
-      </VueFlow>
+      <div v-if="uiStore.showCompileModal" class="absolute inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div class="bg-white p-6 rounded shadow-lg w-96">
+          <h3 class="text-lg font-bold mb-4">Compilation</h3>
+          <p class="text-slate-600 mb-4">Compiler settings and build progress would go here.</p>
+          <button @click="uiStore.showCompileModal = false"
+            class="px-4 py-2 bg-blue-600 text-white rounded">Close</button>
+        </div>
+      </div>
     </div>
+
+    <!-- Bottom Status Bar -->
+    <StatusBar />
   </div>
 </template>

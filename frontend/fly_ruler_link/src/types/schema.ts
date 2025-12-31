@@ -48,6 +48,8 @@ export interface BlockMetadata {
 export interface BlockNodeData {
   label: string;
   type_id: string;
+  category?: string;
+  is_configless: boolean;
   config_schema: any;
   config: Record<string, any>;
   params: Record<string, any>;

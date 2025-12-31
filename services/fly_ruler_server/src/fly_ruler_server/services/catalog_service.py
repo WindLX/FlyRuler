@@ -1,5 +1,3 @@
-from typing import Any
-
 from fly_ruler.blocks.registry import (
     global_registry,
     DefinitionRequest,
@@ -9,6 +7,9 @@ from fly_ruler.blocks.registry import (
 
 
 class CatalogService:
+    def get_categories(self) -> set[str]:
+        return global_registry.get_categories()
+
     def get_all_blocks(self) -> list[BlockMetadata]:
         return global_registry.get_catalog()
 

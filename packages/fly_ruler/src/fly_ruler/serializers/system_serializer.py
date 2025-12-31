@@ -1,6 +1,6 @@
 from typing import Type, Any, Generic
 
-from fly_ruler.core import System, MathBackend, Mou
+from fly_ruler.core import System, MathBackend, Mou, ConfiglessBlock
 from fly_ruler.blocks.registry import global_registry
 
 from fly_ruler.blocks.virtual import SystemInput, SystemOutput, IOConfig
@@ -115,11 +115,16 @@ class SystemSerializer(Generic[Mou]):
                     continue
 
                 # 普通 Block 实例化
-                ConfigClass = block_cls.Config
-                config = ConfigClass(**blk_data.config)
-                block_instance = block_cls(
-                    backend=self.backend_cls, name=blk_data.name, config=config
-                )
+                if issubclass(block_cls, ConfiglessBlock):
+                    block_instance = block_cls(
+                        backend=self.backend_cls, name=blk_data.name
+                    )
+                else:
+                    ConfigClass = block_cls.Config
+                    config = ConfigClass(**blk_data.config)
+                    block_instance = block_cls(
+                        backend=self.backend_cls, name=blk_data.name, config=config
+                    )
                 system.add_block(block_instance)
 
             except Exception as e:

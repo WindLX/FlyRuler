@@ -2,7 +2,7 @@
 name = "fly-ruler-workspace"
 version = "0.1.0"
 description = "FlyRuler modeling tool workspace"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 
 [tool.uv.workspace]
-members = ["packages/fly_ruler", "services/server", "services/fly_ruler_server"]
+members = ["packages/fly_ruler_core", "services/fly_ruler_server"]

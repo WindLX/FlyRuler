@@ -8,12 +8,12 @@ dependencies = [
     "fastapi>=0.124.4",
     "pydantic>=2.12.5",
     "uvicorn>=0.38.0",
-    "fly_ruler",
+    "fly_ruler_core",
     "pydantic-settings>=2.12.0",
 ]
 
 [tool.uv.sources]
-fly_ruler = { workspace = true } # 告诉 uv 使用工作区内的版本
+fly_ruler_core = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

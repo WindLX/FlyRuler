@@ -1,0 +1,55 @@
+[project]
+name = "fly-ruler-core"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "windlx", email = "1418043337@qq.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.3.5",
+    "pydantic>=2.12.5",
+]
+
+[tool.maturin]
+module-name = "fly_ruler_core._core"
+python-packages = ["fly_ruler_core"]
+python-source = "python"
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.rs" }, { file = "Cargo.toml" }, { file = "Cargo.lock" }]
+
+[build-system]
+requires = ["maturin>=1.0,<2.0"]
+build-backend = "maturin"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+]
+
+# --- Linting & Formatting (Ruff) ---
+[tool.ruff]
+line-length = 88
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "SIM"] # Style, Errors, Import sort, Bugbear, Simplification
+ignore = []
+
+[tool.ruff.format]
+quote-style = "double"
+
+# --- Testing (Pytest) ---
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]
+python_files = ["test_*.py"]
+addopts = "-ra -q"
+
+# --- Type Checking (MyPy) ---
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+files = ["python/fly_ruler_core", "tests/python"]
