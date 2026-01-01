@@ -1,7 +1,6 @@
-//! Routing table for resolving port connections.
-
 use slotmap::SecondaryMap;
 
+use crate::core::entity::PortKind;
 use crate::core::ids::PortId;
 use crate::core::topology::Topology;
 use crate::error::FlyRulerError;
@@ -17,13 +16,6 @@ pub struct RoutingTable {
 }
 
 impl RoutingTable {
-    /// Create a new empty routing table.
-    pub fn new() -> Self {
-        Self {
-            routes: SecondaryMap::new(),
-        }
-    }
-
     /// Build routing table from topology.
     ///
     /// Iterates through all connections and resolves proxy chains to find
@@ -32,14 +24,17 @@ impl RoutingTable {
         let mut routes = SecondaryMap::new();
 
         // Iterate through all ports
-        for (port_id, _port) in topo.ports.iter() {
-            // Get the incoming connection for this port
-            if let Ok(Some(source_id)) = topo.get_incoming_connection(port_id) {
-                // Resolve the source through any proxy chains
-                let resolved_source = topo.resolve_proxy(source_id)?;
-                routes.insert(port_id, resolved_source);
-            }
-        }
+        topo.iter_ports()
+            .filter(|(_, port)| matches!(port.kind(), PortKind::Input | PortKind::SystemProxy(_)))
+            .try_for_each(|(port_id, _)| {
+                // Get the incoming connection for this port
+                if let Some(source_id) = topo.get_incoming_connection(port_id)? {
+                    // Resolve the source through any proxy chains
+                    let resolved_source = topo.resolve_proxy(source_id)?;
+                    routes.insert(port_id, resolved_source);
+                }
+                Ok::<(), FlyRulerError>(())
+            })?;
 
         Ok(Self { routes })
     }
@@ -55,7 +50,7 @@ impl RoutingTable {
     }
 
     /// Iterate over all (sink, source) pairs.
-    pub fn iter(&self) -> impl Iterator<Item = (PortId, PortId)> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = (PortId, PortId)> {
         self.routes.iter().map(|(k, v)| (k, *v))
     }
 
@@ -72,12 +67,70 @@ impl RoutingTable {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use slotmap::SlotMap;
+
+    use crate::compiler::RoutingTable;
+    use crate::compiler::tests::tests::{
+        create_simple_topology, create_three_block_chain, create_two_block_topology,
+    };
+    use crate::core::ids::PortId;
 
     #[test]
-    fn test_routing_table_new() {
-        let rt = RoutingTable::new();
-        assert!(rt.is_empty());
-        assert_eq!(rt.len(), 0);
+    fn test_routing_table_from_simple_topology() {
+        let (topo, _block_id, _input_port, _output_port) = create_simple_topology();
+
+        let routing = RoutingTable::from_topology(&topo).unwrap();
+
+        // Simple topology has no connections, so routing table should be empty
+        assert_eq!(routing.len(), 0);
+    }
+
+    #[test]
+    fn test_routing_table_from_two_block_topology() {
+        let (topo, _b1, _b2, b1_out, b2_in, _b2_out, _) = create_two_block_topology();
+
+        let routing = RoutingTable::from_topology(&topo).unwrap();
+
+        // Should have one route: block2_input -> block1_output
+        assert_eq!(routing.len(), 1);
+        assert_eq!(routing.get_source(b2_in), Some(b1_out));
+    }
+
+    #[test]
+    fn test_routing_table_iteration() {
+        let (topo, _b1, _b2, b1_out, b2_in, _b2_out, _) = create_two_block_topology();
+
+        let routing = RoutingTable::from_topology(&topo).unwrap();
+
+        let routes: Vec<_> = routing.iter().collect();
+        assert_eq!(routes.len(), 1);
+        assert_eq!(routes[0], (b2_in, b1_out));
+    }
+
+    #[test]
+    fn test_routing_table_has_source() {
+        let (topo, _b1, _b2, _b1_out, b2_in, _b2_out, _) = create_two_block_topology();
+
+        let routing = RoutingTable::from_topology(&topo).unwrap();
+
+        assert!(routing.has_source(b2_in));
+
+        // Create a new port that doesn't have a source
+        let mut ports: SlotMap<PortId, ()> = SlotMap::with_key();
+        let unconnected = ports.insert(());
+
+        assert!(!routing.has_source(unconnected));
+    }
+
+    #[test]
+    fn test_routing_table_from_three_block_chain() {
+        let (topo, _block_ids, input_ports, output_ports) = create_three_block_chain();
+
+        let routing = RoutingTable::from_topology(&topo).unwrap();
+
+        // Should have 2 routes: block1_output -> block2_input, block2_output -> block3_input
+        assert_eq!(routing.len(), 2);
+        assert_eq!(routing.get_source(input_ports[1]), Some(output_ports[0]));
+        assert_eq!(routing.get_source(input_ports[2]), Some(output_ports[1]));
     }
 }

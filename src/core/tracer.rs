@@ -5,10 +5,11 @@
 
 use std::cell::RefCell;
 
-use super::ids::{BlockId, SignalId};
+use crate::error::{FlyRulerError, FlyRulerResult};
+
+use super::ids::{BlockId, SymbolId};
 use super::ir::{IrGraph, IrNode, OpType};
 use super::types::{DType, Dimension};
-use crate::error::{FlyRulerError, FlyRulerResult};
 
 /// Statistics collected during IR tracing for debugging and performance analysis.
 #[derive(Debug, Clone, Default)]
@@ -76,7 +77,7 @@ impl Tracer {
     }
 
     /// Returns a reference to a node by its ID.
-    pub fn get_node(&self, id: SignalId) -> Option<&IrNode> {
+    pub fn get_node(&self, id: SymbolId) -> Option<&IrNode> {
         self.graph.nodes.get(id)
     }
 
@@ -84,7 +85,7 @@ impl Tracer {
     ///
     /// Source nodes have known shapes and do not require shape inference.
     /// Also supports array construction operations (Zeros, Ones, Eye).
-    pub fn create_source(&mut self, op: OpType, shape: Dimension) -> FlyRulerResult<SignalId> {
+    pub fn create_source(&mut self, op: OpType, shape: Dimension) -> FlyRulerResult<SymbolId> {
         // Validate operation type
         match &op {
             OpType::Input { .. }
@@ -104,7 +105,7 @@ impl Tracer {
     }
 
     /// Creates a constant node with the given values.
-    pub fn create_constant(&mut self, value: Vec<f64>) -> FlyRulerResult<SignalId> {
+    pub fn create_constant(&mut self, value: Vec<f64>) -> FlyRulerResult<SymbolId> {
         let shape = match value.len() {
             1 => Dimension::Scalar(),
             n => Dimension::Vector(n),
@@ -113,29 +114,29 @@ impl Tracer {
     }
 
     /// Creates a scalar constant node.
-    pub fn create_scalar(&mut self, value: f64) -> FlyRulerResult<SignalId> {
+    pub fn create_scalar(&mut self, value: f64) -> FlyRulerResult<SymbolId> {
         self.create_constant(vec![value])
     }
 
     /// Creates a zeros tensor with the specified shape.
-    pub fn create_zeros(&mut self, shape: Dimension) -> FlyRulerResult<SignalId> {
+    pub fn create_zeros(&mut self, shape: Dimension) -> FlyRulerResult<SymbolId> {
         self.create_source(OpType::Zeros, shape)
     }
 
     /// Creates a ones tensor with the specified shape.
-    pub fn create_ones(&mut self, shape: Dimension) -> FlyRulerResult<SignalId> {
+    pub fn create_ones(&mut self, shape: Dimension) -> FlyRulerResult<SymbolId> {
         self.create_source(OpType::Ones, shape)
     }
 
     /// Creates an identity matrix of size n×n.
-    pub fn create_eye(&mut self, n: usize) -> FlyRulerResult<SignalId> {
+    pub fn create_eye(&mut self, n: usize) -> FlyRulerResult<SymbolId> {
         self.create_source(OpType::Eye, Dimension::Matrix(n, n))
     }
 
     /// Creates an operation node (Add, Mul, MatMul, etc.).
     ///
     /// The output shape is automatically inferred from the operation and input shapes.
-    pub fn create_op(&mut self, op: OpType, parents: Vec<SignalId>) -> FlyRulerResult<SignalId> {
+    pub fn create_op(&mut self, op: OpType, parents: Vec<SymbolId>) -> FlyRulerResult<SymbolId> {
         // Verify all parent nodes exist
         for &parent_id in &parents {
             if !self.graph.nodes.contains_key(parent_id) {
@@ -153,7 +154,7 @@ impl Tracer {
     /// Records a sink node (Output, Derivative, or NextState).
     ///
     /// Sink nodes represent side-effects and graph outputs.
-    pub fn create_sink(&mut self, op: OpType, source_id: SignalId) -> FlyRulerResult<SignalId> {
+    pub fn create_sink(&mut self, op: OpType, source_id: SymbolId) -> FlyRulerResult<SymbolId> {
         // Verify source node exists
         if !self.graph.nodes.contains_key(source_id) {
             return Err(self.err(&format!(
@@ -170,7 +171,7 @@ impl Tracer {
     }
 
     /// 创建一个 Probe 节点用于调试
-    pub fn create_probe(&mut self, name: String, source_id: SignalId) -> FlyRulerResult<SignalId> {
+    pub fn create_probe(&mut self, name: String, source_id: SymbolId) -> FlyRulerResult<SymbolId> {
         // 使用当前 block 或创建一个默认的 BlockId
         let block_id = self.current_block.unwrap_or_else(|| {
             // 如果没有当前 block，使用一个占位 ID
@@ -184,7 +185,7 @@ impl Tracer {
     }
 
     /// 创建一元运算节点的便捷方法
-    pub fn create_unary(&mut self, op: OpType, input: SignalId) -> FlyRulerResult<SignalId> {
+    pub fn create_unary(&mut self, op: OpType, input: SymbolId) -> FlyRulerResult<SymbolId> {
         self.create_op(op, vec![input])
     }
 
@@ -192,9 +193,9 @@ impl Tracer {
     pub fn create_binary(
         &mut self,
         op: OpType,
-        lhs: SignalId,
-        rhs: SignalId,
-    ) -> FlyRulerResult<SignalId> {
+        lhs: SymbolId,
+        rhs: SymbolId,
+    ) -> FlyRulerResult<SymbolId> {
         self.create_op(op, vec![lhs, rhs])
     }
 
@@ -216,32 +217,32 @@ impl Tracer {
 
 impl Tracer {
     /// Returns all node IDs in the graph.
-    pub fn all_node_ids(&self) -> Vec<SignalId> {
+    pub fn all_node_ids(&self) -> Vec<SymbolId> {
         self.graph.nodes.keys().collect()
     }
 
     /// Returns the shape of a node, if it exists.
-    pub fn get_shape(&self, id: SignalId) -> Option<Dimension> {
+    pub fn get_shape(&self, id: SymbolId) -> Option<Dimension> {
         self.graph.nodes.get(id).map(|n| n.shape)
     }
 
     /// Returns the data type of a node, if it exists.
-    pub fn get_dtype(&self, id: SignalId) -> Option<DType> {
+    pub fn get_dtype(&self, id: SymbolId) -> Option<DType> {
         self.graph.nodes.get(id).map(|n| n.dtype)
     }
 
     /// Returns the operation type of a node, if it exists.
-    pub fn get_op(&self, id: SignalId) -> Option<&OpType> {
+    pub fn get_op(&self, id: SymbolId) -> Option<&OpType> {
         self.graph.nodes.get(id).map(|n| &n.op)
     }
 
     /// Returns the parent nodes of a given node, if it exists.
-    pub fn get_parents(&self, id: SignalId) -> Option<&Vec<SignalId>> {
+    pub fn get_parents(&self, id: SymbolId) -> Option<&Vec<SymbolId>> {
         self.graph.nodes.get(id).map(|n| &n.parents)
     }
 
     /// Checks if a node with the given ID exists in the graph.
-    pub fn contains(&self, id: SignalId) -> bool {
+    pub fn contains(&self, id: SymbolId) -> bool {
         self.graph.nodes.contains_key(id)
     }
 
@@ -251,7 +252,7 @@ impl Tracer {
     }
 
     /// Returns all sink nodes (outputs) in the graph.
-    pub fn sinks(&self) -> &[SignalId] {
+    pub fn sinks(&self) -> &[SymbolId] {
         &self.graph.sinks
     }
 }
@@ -492,7 +493,7 @@ mod tests {
         let mut tracer = Tracer::new();
 
         // 使用不存在的父节点
-        let fake_id: SignalId = slotmap::KeyData::from_ffi(999).into();
+        let fake_id: SymbolId = slotmap::KeyData::from_ffi(999).into();
         let result = tracer.create_op(OpType::Neg, vec![fake_id]);
 
         assert!(result.is_err());

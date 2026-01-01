@@ -17,9 +17,6 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use std::collections::HashMap;
 
-use super::symbol::PySymbol;
-use super::topology::PyTopology;
-use super::types::PySignalGroup;
 use crate::compiler::CompilerAnalysis;
 use crate::core::ids::{BlockId, PortId};
 use crate::core::ir::{IrGraph, OpType};
@@ -28,12 +25,15 @@ use crate::core::tracer::{start_tracing, stop_tracing_full, with_tracer};
 use crate::core::types::Dimension;
 use crate::error::{FlyRulerError, IntoPyResult};
 
+use super::symbol::{PySymbol, PySymbolGroup};
+use super::topology::PyTopology;
+
 /// Python-facing compiler that traces Block compute methods and generates IR.
 ///
 /// This class is called from Python side. When compile() is called,
 /// it creates symbolic inputs and calls Python's compute_* methods,
 /// tracing all operations into an IR graph.
-#[pyclass(name = "PyCompiler")]
+#[pyclass]
 pub struct PyCompiler {
     /// Reference to the topology
     topology: Py<PyTopology>,
@@ -97,7 +97,7 @@ impl PyCompiler {
     pub fn get_dimensions(&self) -> PyResult<(usize, usize, usize, usize, usize)> {
         match &self.analysis {
             Some(analysis) => {
-                let dims = analysis.dimensions();
+                let dims = analysis.layout.dimensions();
                 Ok((
                     dims.n_continuous_states,
                     dims.n_discrete_states,
@@ -129,7 +129,7 @@ impl PyCompiler {
         let topo_ref = self.topology.borrow(py);
         let topology: &Topology = &topo_ref.inner;
 
-        for (block_id, _) in topology.blocks.iter() {
+        for (block_id, _) in topology.iter_blocks() {
             if !self.block_instances.contains_key(&block_id) {
                 return Ok(false);
             }
@@ -335,10 +335,7 @@ impl PyCompiler {
         block_id: BlockId,
         t_symbol: &PySymbol,
     ) -> PyResult<()> {
-        let block_data = topology
-            .blocks
-            .get(block_id)
-            .ok_or(FlyRulerError::BlockNotFound { block_id })?;
+        let block_data = topology.get_block_data(block_id)?;
 
         let py_block = self
             .block_instances
@@ -418,23 +415,20 @@ impl PyCompiler {
         topology: &Topology,
         block_id: BlockId,
         state_ports: &[PortId],
-    ) -> PyResult<PySignalGroup> {
+    ) -> PyResult<PySymbolGroup> {
         let mut signals = HashMap::new();
 
         for &port_id in state_ports {
-            let port_data = topology
-                .ports
-                .get(port_id)
-                .ok_or(FlyRulerError::PortNotFound { port_id })?;
+            let port_data = topology.get_port_data(port_id)?;
 
             let id = with_tracer(|t| {
-                t.create_source(OpType::State { block_id, port_id }, port_data.dim)
+                t.create_source(OpType::State { block_id, port_id }, port_data.dim())
             })?;
 
-            signals.insert(port_data.name.clone(), PySymbol { id });
+            signals.insert(port_data.name().to_string(), PySymbol { id });
         }
 
-        Ok(PySignalGroup::from_map(signals))
+        Ok(PySymbolGroup::from_map(signals))
     }
 
     /// Create Source symbols for discrete states.
@@ -443,23 +437,20 @@ impl PyCompiler {
         topology: &Topology,
         block_id: BlockId,
         discrete_state_ports: &[PortId],
-    ) -> PyResult<PySignalGroup> {
+    ) -> PyResult<PySymbolGroup> {
         let mut signals = HashMap::new();
 
         for &port_id in discrete_state_ports {
-            let port_data = topology
-                .ports
-                .get(port_id)
-                .ok_or(FlyRulerError::PortNotFound { port_id })?;
+            let port_data = topology.get_port_data(port_id)?;
 
             let id = with_tracer(|t| {
-                t.create_source(OpType::DiscreteState { block_id, port_id }, port_data.dim)
+                t.create_source(OpType::DiscreteState { block_id, port_id }, port_data.dim())
             })?;
 
-            signals.insert(port_data.name.clone(), PySymbol { id });
+            signals.insert(port_data.name().to_string(), PySymbol { id });
         }
 
-        Ok(PySignalGroup::from_map(signals))
+        Ok(PySymbolGroup::from_map(signals))
     }
 
     /// Create Source symbols for inputs.
@@ -468,23 +459,20 @@ impl PyCompiler {
         topology: &Topology,
         block_id: BlockId,
         input_ports: &[PortId],
-    ) -> PyResult<PySignalGroup> {
+    ) -> PyResult<PySymbolGroup> {
         let mut signals = HashMap::new();
 
         for &port_id in input_ports {
-            let port_data = topology
-                .ports
-                .get(port_id)
-                .ok_or(FlyRulerError::PortNotFound { port_id })?;
+            let port_data = topology.get_port_data(port_id)?;
 
             let id = with_tracer(|t| {
-                t.create_source(OpType::Input { block_id, port_id }, port_data.dim)
+                t.create_source(OpType::Input { block_id, port_id }, port_data.dim())
             })?;
 
-            signals.insert(port_data.name.clone(), PySymbol { id });
+            signals.insert(port_data.name().to_string(), PySymbol { id });
         }
 
-        Ok(PySignalGroup::from_map(signals))
+        Ok(PySymbolGroup::from_map(signals))
     }
 
     /// Create Source symbols for parameters.
@@ -493,23 +481,20 @@ impl PyCompiler {
         topology: &Topology,
         block_id: BlockId,
         param_ports: &[PortId],
-    ) -> PyResult<PySignalGroup> {
+    ) -> PyResult<PySymbolGroup> {
         let mut signals = HashMap::new();
 
         for &port_id in param_ports {
-            let port_data = topology
-                .ports
-                .get(port_id)
-                .ok_or(FlyRulerError::PortNotFound { port_id })?;
+            let port_data = topology.get_port_data(port_id)?;
 
             let id = with_tracer(|t| {
-                t.create_source(OpType::Parameter { block_id, port_id }, port_data.dim)
+                t.create_source(OpType::Parameter { block_id, port_id }, port_data.dim())
             })?;
 
-            signals.insert(port_data.name.clone(), PySymbol { id });
+            signals.insert(port_data.name().to_string(), PySymbol { id });
         }
 
-        Ok(PySignalGroup::from_map(signals))
+        Ok(PySymbolGroup::from_map(signals))
     }
 
     /// Record output symbols as Sink nodes.
@@ -522,13 +507,10 @@ impl PyCompiler {
         y_result: &Py<PyAny>,
     ) -> PyResult<()> {
         for &port_id in output_ports {
-            let port_data = topology
-                .ports
-                .get(port_id)
-                .ok_or(FlyRulerError::PortNotFound { port_id })?;
+            let port_data = topology.get_port_data(port_id)?;
 
             // Get the symbol from the result SignalGroup
-            let symbol: PySymbol = y_result.getattr(py, port_data.name.as_str())?.extract(py)?;
+            let symbol: PySymbol = y_result.getattr(py, port_data.name())?.extract(py)?;
 
             // Create a Sink node for this output
             with_tracer(|t| t.create_sink(OpType::Output { block_id, port_id }, symbol.id))?;
@@ -547,15 +529,10 @@ impl PyCompiler {
         xdot_result: &Py<PyAny>,
     ) -> PyResult<()> {
         for &port_id in state_ports {
-            let port_data = topology
-                .ports
-                .get(port_id)
-                .ok_or(FlyRulerError::PortNotFound { port_id })?;
+            let port_data = topology.get_port_data(port_id)?;
 
             // Get the symbol from the result SignalGroup
-            let symbol: PySymbol = xdot_result
-                .getattr(py, port_data.name.as_str())?
-                .extract(py)?;
+            let symbol: PySymbol = xdot_result.getattr(py, port_data.name())?.extract(py)?;
 
             // Create a Sink node for this derivative
             with_tracer(|t| t.create_sink(OpType::Derivative { block_id, port_id }, symbol.id))?;
@@ -574,15 +551,10 @@ impl PyCompiler {
         xd_next_result: &Py<PyAny>,
     ) -> PyResult<()> {
         for &port_id in discrete_state_ports {
-            let port_data = topology
-                .ports
-                .get(port_id)
-                .ok_or(FlyRulerError::PortNotFound { port_id })?;
+            let port_data = topology.get_port_data(port_id)?;
 
             // Get the symbol from the result SignalGroup
-            let symbol: PySymbol = xd_next_result
-                .getattr(py, port_data.name.as_str())?
-                .extract(py)?;
+            let symbol: PySymbol = xd_next_result.getattr(py, port_data.name())?.extract(py)?;
 
             // Create a Sink node for this next state
             with_tracer(|t| t.create_sink(OpType::NextState { block_id, port_id }, symbol.id))?;

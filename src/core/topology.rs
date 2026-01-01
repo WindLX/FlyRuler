@@ -1,11 +1,11 @@
-use log::debug;
 use serde::Serialize;
 use slotmap::{SecondaryMap, SlotMap};
+
+use crate::error::{FlyRulerError, FlyRulerResult};
 
 use super::entity::{BlockData, PortData, PortKind, PortOwner, SystemData};
 use super::ids::{BlockId, PortId, SystemId};
 use super::types::{DType, Dimension, Manifold};
-use crate::error::{FlyRulerError, FlyRulerResult};
 
 /// System 拓扑结构，管理所有 Block、Port 和它们的连接
 ///
@@ -63,15 +63,15 @@ use crate::error::{FlyRulerError, FlyRulerResult};
 #[derive(Debug, Serialize)]
 pub struct Topology {
     /// 实体存储 Aernas
-    pub systems: SlotMap<SystemId, SystemData>,
-    pub blocks: SlotMap<BlockId, BlockData>,
-    pub ports: SlotMap<PortId, PortData>,
+    systems: SlotMap<SystemId, SystemData>,
+    blocks: SlotMap<BlockId, BlockData>,
+    ports: SlotMap<PortId, PortData>,
 
     /// 图关系 Connectivity
     #[serde(serialize_with = "serialize_connections")]
-    pub connections: SecondaryMap<PortId, PortId>,
+    connections: SecondaryMap<PortId, PortId>,
 
-    pub root_id: SystemId,
+    root_id: SystemId,
 }
 
 fn serialize_connections<S>(
@@ -107,8 +107,6 @@ impl Topology {
     /// let root_id = topology.get_root_id();
     /// ```
     pub fn new() -> Self {
-        debug!("Initializing FlyRuler PyTopology");
-
         let mut systems: SlotMap<SystemId, SystemData> = SlotMap::with_key();
         let root_id = systems.insert(SystemData::root());
 
@@ -138,6 +136,14 @@ impl Topology {
     /// ```
     pub fn get_root_id(&self) -> SystemId {
         self.root_id
+    }
+
+    pub fn get_root_system(&self) -> FlyRulerResult<&SystemData> {
+        self.systems
+            .get(self.root_id)
+            .ok_or(FlyRulerError::SystemNotFound {
+                system_id: self.root_id,
+            })
     }
 
     /// 添加一个子系统
@@ -178,7 +184,7 @@ impl Topology {
 
         // 1. 检查父系统中是否已存在同名子系统
         if let Some(parent_data) = self.systems.get(parent) {
-            if parent_data.children_systems.contains_key(name) {
+            if parent_data.contains_subsystem(name) {
                 let system_name = self.get_system_path(parent);
                 return Err(FlyRulerError::SystemAlreadyExists {
                     system_name,
@@ -197,12 +203,9 @@ impl Topology {
 
         // 4. 更新 Parent 的 children_systems
         if let Some(parent_data) = self.systems.get_mut(parent) {
-            parent_data
-                .children_systems
-                .insert(name.to_string(), system_id);
+            parent_data.add_subsystem(name.to_string(), system_id);
         }
 
-        debug!("Added subsystem {:?} to parent {:?}", system_id, parent);
         Ok(system_id)
     }
 
@@ -214,7 +217,6 @@ impl Topology {
     ///
     /// - `system_id`: 块所属的系统 ID
     /// - `name`: 块的名称，在所属系统中必须唯一
-    /// - `type_name`: 块的类型名称（例如"Integrator"、"Gain"等）
     /// - `is_direct_feedthrough`: 标记该块是否存在直馈关系
     ///
     /// # 返回值
@@ -234,18 +236,17 @@ impl Topology {
     /// let mut topology = Topology::new();
     /// let root = topology.get_root_id();
     ///
-    /// let block_id = topology.add_block(root, "MyGain", "Gain", false).unwrap();
+    /// let block_id = topology.add_block(root, "MyGain", false).unwrap();
     /// ```
     pub fn add_block(
         &mut self,
         system_id: SystemId,
         name: &str,
-        type_name: &str,
         is_direct_feedthrough: bool,
     ) -> FlyRulerResult<BlockId> {
         // 1. 检查系统中是否已存在同名块
         if let Some(system_data) = self.systems.get(system_id) {
-            if system_data.children_blocks.contains_key(name) {
+            if system_data.contains_block(name) {
                 let system_name = self.get_system_path(system_id);
                 return Err(FlyRulerError::BlockAlreadyExists {
                     block_name: name.to_string(),
@@ -258,24 +259,16 @@ impl Topology {
         }
 
         // 2. 创建 BlockData
-        let block_data = BlockData::new(
-            name.to_string(),
-            system_id,
-            type_name.to_string(),
-            is_direct_feedthrough,
-        );
+        let block_data = BlockData::new(name, system_id, is_direct_feedthrough);
 
         // 3. 插入 SlotMap
         let block_id = self.blocks.insert(block_data);
 
         // 4. 更新系统的 children_blocks
         if let Some(system_data) = self.systems.get_mut(system_id) {
-            system_data
-                .children_blocks
-                .insert(name.to_string(), block_id);
+            system_data.add_block(name.to_string(), block_id);
         }
 
-        debug!("Added block {:?} to system {:?}", block_id, system_id);
         Ok(block_id)
     }
 
@@ -286,7 +279,6 @@ impl Topology {
     /// - `block_id`: 块的 ID
     /// - `name`: 端口名称，在块中必须唯一
     /// - `dimension`: 端口的维度信息
-    /// - `optional`: 是否为可选端口（可选端口可以没有输入连接）
     /// - `dtype`: 端口的数据类型
     /// - `description`: 端口的描述文本
     /// - `unit`: 端口数据的单位
@@ -304,7 +296,6 @@ impl Topology {
         block_id: BlockId,
         name: &str,
         dimension: Dimension,
-        optional: bool,
         dtype: DType,
         description: &str,
         unit: &str,
@@ -312,7 +303,7 @@ impl Topology {
         self.add_port_to_block(
             block_id,
             name,
-            PortKind::input(optional),
+            PortKind::input(),
             dimension,
             dtype,
             description,
@@ -440,20 +431,20 @@ impl Topology {
         description: &str,
         unit: &str,
     ) -> FlyRulerResult<PortId> {
-        let update_port = self.add_port_to_block(
+        let next_state_port = self.add_port_to_block(
             block_id,
-            &format!("{}_update", name),
+            &format!("{}_next", name),
             PortKind::output(),
             dimension,
             dtype,
-            &format!("Update port for discrete state {}", name),
+            &format!("Next state port for discrete state {}", name),
             unit,
         )?;
 
         self.add_port_to_block(
             block_id,
             name,
-            PortKind::discrete_state(manifold, update_port),
+            PortKind::discrete_state(manifold, next_state_port),
             dimension,
             dtype,
             description,
@@ -496,7 +487,7 @@ impl Topology {
                 if expected_len != actual_len {
                     return Err(FlyRulerError::DimensionMismatch {
                         expected: dimension,
-                        actual: Dimension::vector(actual_len),
+                        actual: Dimension::Vector(actual_len),
                         context: format!(
                             "Parameter default value length does not match dimension for port '{}'",
                             name
@@ -544,7 +535,7 @@ impl Topology {
     ) -> FlyRulerResult<PortId> {
         // 1. 检查系统中是否已存在同名端口
         if let Some(system_data) = self.systems.get(system_id) {
-            if system_data.exposed_inputs.contains_key(name) {
+            if system_data.contains_exposed_input(name) {
                 let system_name = self.get_system_path(system_id);
                 return Err(FlyRulerError::PortAlreadyExposed {
                     port_name: name.to_string(),
@@ -572,14 +563,14 @@ impl Topology {
                 });
             }
         };
-        let port_data = PortData::new(
-            name.to_string(),
-            PortKind::system_proxy(target_port_id),
-            PortOwner::System(system_id),
-            port.dim,
-            port.dtype,
-            &port.description,
-            &port.unit,
+        let port_data = PortData::system_proxy(
+            name,
+            target_port_id,
+            port.dim(),
+            port.dtype(),
+            port.description(),
+            port.unit(),
+            system_id,
         );
 
         // 3. 插入 SlotMap
@@ -587,10 +578,9 @@ impl Topology {
 
         // 4. 更新系统的 ports
         if let Some(system_data) = self.systems.get_mut(system_id) {
-            system_data.exposed_inputs.insert(name.to_string(), port_id);
+            system_data.add_exposed_input(name.to_string(), port_id);
         }
 
-        debug!("Expose input port {:?} for system {:?}", port_id, system_id);
         Ok(port_id)
     }
 
@@ -621,7 +611,7 @@ impl Topology {
     ) -> FlyRulerResult<PortId> {
         // 1. 检查系统中是否已存在同名端口
         if let Some(system_data) = self.systems.get(system_id) {
-            if system_data.exposed_outputs.contains_key(name) {
+            if system_data.contains_exposed_output(name) {
                 let system_name = self.get_system_path(system_id);
                 return Err(FlyRulerError::PortAlreadyExposed {
                     port_name: name.to_string(),
@@ -649,14 +639,14 @@ impl Topology {
                 });
             }
         };
-        let port_data = PortData::new(
-            name.to_string(),
-            PortKind::system_proxy(target_port_id),
-            PortOwner::System(system_id),
-            port.dim,
-            port.dtype,
-            &port.description,
-            &port.unit,
+        let port_data = PortData::system_proxy(
+            name,
+            target_port_id,
+            port.dim(),
+            port.dtype(),
+            port.description(),
+            port.unit(),
+            system_id,
         );
 
         // 3. 插入 SlotMap
@@ -664,15 +654,9 @@ impl Topology {
 
         // 4. 更新系统的 ports
         if let Some(system_data) = self.systems.get_mut(system_id) {
-            system_data
-                .exposed_outputs
-                .insert(name.to_string(), port_id);
+            system_data.add_exposed_output(name.to_string(), port_id);
         }
 
-        debug!(
-            "Expose output port {:?} for system {:?}",
-            port_id, system_id
-        );
         Ok(port_id)
     }
 
@@ -742,13 +726,10 @@ impl Topology {
 
         // 2. 校验 PortKind
         // Src 必须是 Output/Proxy(指向Src)
-        let is_src_valid = matches!(
-            src_port.kind,
-            PortKind::Output(_) | PortKind::SystemProxy(_)
-        );
+        let is_src_valid = matches!(src_port.kind(), PortKind::Output | PortKind::SystemProxy(_));
 
         // Tgt 必须是 Input/Proxy(指向Tgt)
-        let is_dst_valid = matches!(dst_port.kind, PortKind::Input(_) | PortKind::SystemProxy(_));
+        let is_dst_valid = matches!(dst_port.kind(), PortKind::Input | PortKind::SystemProxy(_));
 
         if !is_src_valid {
             return Err(FlyRulerError::ConnectionError {
@@ -770,8 +751,21 @@ impl Topology {
             });
         }
 
-        // 3. 类型检查: src.dtype == tgt.dtype
-        if src_port.dtype != dst_port.dtype {
+        // 3. 检查目标端口是否已连接
+        if self.connections.contains_key(dst_port_id) {
+            return Err(FlyRulerError::ConnectionError {
+                src_port_name: self.get_port_path(src_port_id),
+                src_port_id,
+                tgt_port_name: self.get_port_path(dst_port_id),
+                tgt_port_id: dst_port_id,
+                reason: "Target port is already connected.".to_string(),
+            });
+        }
+
+        // 4. 类型检查: src.dtype == tgt.dtype
+        let src_port_dtype = src_port.dtype();
+        let dst_port_dtype = dst_port.dtype();
+        if src_port_dtype != dst_port_dtype {
             return Err(FlyRulerError::ConnectionError {
                 src_port_name: self.get_port_path(src_port_id),
                 src_port_id,
@@ -780,16 +774,16 @@ impl Topology {
                 reason: format!(
                     "DType mismatch: src {:?} ({:?}) != tgt {:?} ({:?})",
                     self.get_port_path(src_port_id),
-                    src_port.dtype,
+                    src_port_dtype,
                     self.get_port_path(dst_port_id),
-                    dst_port.dtype
+                    dst_port_dtype
                 ),
             });
         }
 
-        // 4. 维度检查: src.dim == tgt.dim
-        let src_dim = src_port.dim;
-        let dst_dim = dst_port.dim;
+        // 5. 维度检查: src.dim == tgt.dim
+        let src_dim = src_port.dim();
+        let dst_dim = dst_port.dim();
 
         if !src_dim.is_compatible(&dst_dim) {
             return Err(FlyRulerError::ConnectionError {
@@ -809,11 +803,65 @@ impl Topology {
 
         // 5. 更新 self.connections
         self.connections.insert(dst_port_id, src_port_id);
-        debug!(
-            "Connected source port {:?} to target port {:?}",
-            src_port_id, dst_port_id
-        );
+
         Ok(())
+    }
+
+    /// 获取块的数据
+    ///
+    /// # 参数
+    ///
+    /// - `block_id`: 块的 ID
+    ///
+    /// # 返回值
+    ///
+    /// 成功时返回块的数据引用，失败时返回错误。
+    ///
+    /// # 错误
+    ///
+    /// - `BlockNotFound`: 块不存在
+    pub fn get_block_data(&self, block_id: BlockId) -> FlyRulerResult<&BlockData> {
+        self.blocks
+            .get(block_id)
+            .ok_or(FlyRulerError::BlockNotFound { block_id })
+    }
+
+    /// 获取系统的数据
+    ///
+    /// # 参数
+    ///
+    /// - `system_id`: 系统的 ID
+    ///
+    /// # 返回值
+    ///
+    /// 成功时返回系统的数据引用，失败时返回错误。
+    ///
+    /// # 错误
+    ///
+    /// - `SystemNotFound`: 系统不存在
+    pub fn get_system_data(&self, system_id: SystemId) -> FlyRulerResult<&SystemData> {
+        self.systems
+            .get(system_id)
+            .ok_or(FlyRulerError::SystemNotFound { system_id })
+    }
+
+    /// 获取端口的数据
+    ///
+    /// # 参数
+    ///
+    /// - `port_id`: 端口的 ID
+    ///
+    /// # 返回值
+    ///
+    /// 成功时返回端口的数据引用，失败时返回错误。
+    ///
+    /// # 错误
+    ///
+    /// - `PortNotFound`: 端口不存在
+    pub fn get_port_data(&self, port_id: PortId) -> FlyRulerResult<&PortData> {
+        self.ports
+            .get(port_id)
+            .ok_or(FlyRulerError::PortNotFound { port_id })
     }
 
     /// 获取父系统中的子系统
@@ -833,7 +881,7 @@ impl Topology {
     /// - `SubsystemNotInSystem`: 父系统中不存在指定名称的子系统
     pub fn get_child_system(&self, parent_id: SystemId, name: &str) -> FlyRulerResult<SystemId> {
         if let Some(system_data) = self.systems.get(parent_id) {
-            if let Some(&child_id) = system_data.children_systems.get(name) {
+            if let Some(child_id) = system_data.get_subsystem(name) {
                 Ok(child_id)
             } else {
                 Err(FlyRulerError::SubsystemNotInSystem {
@@ -866,7 +914,7 @@ impl Topology {
     /// - `BlockNotInSystem`: 系统中不存在指定名称的块
     pub fn get_child_block(&self, parent_id: SystemId, name: &str) -> FlyRulerResult<BlockId> {
         if let Some(system_data) = self.systems.get(parent_id) {
-            if let Some(&child_id) = system_data.children_blocks.get(name) {
+            if let Some(child_id) = system_data.get_block(name) {
                 Ok(child_id)
             } else {
                 Err(FlyRulerError::BlockNotInSystem {
@@ -899,7 +947,7 @@ impl Topology {
     /// - `PortNotInBlock`: 块中不存在指定名称的端口
     pub fn get_block_port(&self, block_id: BlockId, name: &str) -> FlyRulerResult<PortId> {
         if let Some(block_data) = self.blocks.get(block_id) {
-            if let Some(&port_id) = block_data.ports.get(name) {
+            if let Some(&port_id) = block_data.get_port(name) {
                 Ok(port_id)
             } else {
                 Err(FlyRulerError::PortNotInBlock {
@@ -932,9 +980,9 @@ impl Topology {
     /// - `PortNotInSystem`: 系统中不存在指定名称的端口
     pub fn get_system_port(&self, system_id: SystemId, name: &str) -> FlyRulerResult<PortId> {
         if let Some(system_data) = self.systems.get(system_id) {
-            if let Some(&port_id) = system_data.exposed_inputs.get(name) {
+            if let Some(port_id) = system_data.get_exposed_input(name) {
                 Ok(port_id)
-            } else if let Some(&port_id) = system_data.exposed_outputs.get(name) {
+            } else if let Some(port_id) = system_data.get_exposed_output(name) {
                 Ok(port_id)
             } else {
                 Err(FlyRulerError::PortNotInSystem {
@@ -945,6 +993,35 @@ impl Topology {
             }
         } else {
             Err(FlyRulerError::SystemNotFound { system_id })
+        }
+    }
+
+    /// 获取进入指定端口的连接（源端口）
+    ///
+    /// 获取连接到指定端口的源端口。由于一个输入端口最多只能有一个输入连接，
+    /// 此方法返回 `Result`。
+    ///
+    /// # 参数
+    ///
+    /// - `port_id`: 目标端口（输入端口）的 ID
+    ///
+    /// # 返回值
+    ///
+    /// - 如果存在连接，返回 `Ok(src_port_id)`
+    /// - 如果不存在连接，返回 `None`
+    /// - 如果端口不存在，返回错误
+    pub(crate) fn get_incoming_connection(
+        &self,
+        port_id: PortId,
+    ) -> FlyRulerResult<Option<PortId>> {
+        match self.connections.get(port_id) {
+            Some(&src_port_id) => Ok(Some(src_port_id)),
+            None => {
+                if self.ports.get(port_id).is_none() {
+                    return Err(FlyRulerError::PortNotFound { port_id });
+                }
+                Ok(None)
+            }
         }
     }
 
@@ -971,7 +1048,7 @@ impl Topology {
     /// // 假设有一个指向块端口的 Proxy 端口
     /// let physical_port_id = topology.resolve_proxy(proxy_port_id).unwrap();
     /// ```
-    pub fn resolve_proxy(&self, port_id: PortId) -> FlyRulerResult<PortId> {
+    pub(crate) fn resolve_proxy(&self, port_id: PortId) -> FlyRulerResult<PortId> {
         let mut current_id = port_id;
         loop {
             let port = self
@@ -981,33 +1058,38 @@ impl Topology {
                     port_id: current_id,
                 })?;
 
-            match &port.kind {
+            match port.kind() {
                 PortKind::SystemProxy(spec) => {
-                    current_id = spec.target_port_id;
+                    current_id = spec.target_port_id();
                 }
                 _ => return Ok(current_id),
             }
         }
     }
 
-    /// 获取进入指定端口的连接（源端口）
-    ///
-    /// 获取连接到指定端口的源端口。由于一个输入端口最多只能有一个输入连接，
-    /// 此方法返回 `Option`。
+    /// 获取端口所属的块 ID（如果有）
     ///
     /// # 参数
     ///
-    /// - `port_id`: 目标端口（输入端口）的 ID
+    /// - `port_id`: 端口的 ID
     ///
     /// # 返回值
     ///
-    /// - 如果存在连接，返回 `Ok(Some(src_port_id))`
-    /// - 如果不存在连接，返回 `Ok(None)`
-    /// - 如果端口不存在或发生其他错误，返回 `Err`
-    pub fn get_incoming_connection(&self, port_id: PortId) -> FlyRulerResult<Option<PortId>> {
-        match self.connections.get(port_id) {
-            Some(&src_port_id) => Ok(Some(src_port_id)),
-            None => Ok(None),
+    /// 成功时返回端口所属的块 ID（如果端口属于块），否则返回 `None`。
+    /// 失败时返回错误。
+    ///
+    /// # 错误
+    ///
+    /// - `PortNotFound`: 指定的端口不存在
+    pub(crate) fn get_port_owner_block(&self, port_id: PortId) -> FlyRulerResult<Option<BlockId>> {
+        let port = self
+            .ports
+            .get(port_id)
+            .ok_or(FlyRulerError::PortNotFound { port_id })?;
+
+        match port.owner() {
+            PortOwner::Block(block_id) => Ok(Some(*block_id)),
+            PortOwner::System(_) => Ok(None),
         }
     }
 
@@ -1024,8 +1106,37 @@ impl Topology {
     ///     println!("Block: {:?}, Name: {}", block_id, block_data.name);
     /// }
     /// ```
-    pub fn iter_blocks(&self) -> impl Iterator<Item = (BlockId, &BlockData)> {
+    pub(crate) fn iter_blocks(&self) -> impl Iterator<Item = (BlockId, &BlockData)> {
         self.blocks.iter()
+    }
+
+    /// 获取排序后的块 ID 列表
+    ///
+    /// 用于确保块的处理顺序一致，便于调试和测试。
+    ///
+    /// # 返回值
+    ///
+    /// 返回一个包含所有块 ID 的向量，按 ID 排序。
+    pub(crate) fn sorted_block_ids(&self) -> Vec<BlockId> {
+        let mut ids: Vec<BlockId> = self.blocks.keys().collect();
+        ids.sort();
+        ids
+    }
+
+    /// 迭代拓扑中的所有端口
+    ///
+    /// # 返回值
+    ///
+    /// 返回一个迭代器，遍历拓扑中的所有端口及其数据。
+    ///
+    /// # 例子
+    //// ```rust
+    /// for (port_id, port_data) in topology.iter_ports() {
+    ///     println!("Port: {:?}, Name: {}", port_id, port_data.name);
+    /// }
+    /// ```
+    pub(crate) fn iter_ports(&self) -> impl Iterator<Item = (PortId, &PortData)> {
+        self.ports.iter()
     }
 
     /// 将拓扑结构序列化为 JSON 字符串
@@ -1054,8 +1165,8 @@ impl Topology {
 
         // 1. 获取 System 名字
         while let Some(sys) = self.systems.get(curr) {
-            parts.push(sys.name.clone());
-            if let Some(parent_id) = sys.parent {
+            parts.push(sys.name().to_string());
+            if let Some(parent_id) = sys.parent() {
                 curr = parent_id;
             } else {
                 break;
@@ -1071,17 +1182,17 @@ impl Topology {
 
         // 1. 获取 Block 名字
         if let Some(blk) = self.blocks.get(curr) {
-            parts.push(blk.name.clone());
-            let mut parent_sys = blk.parent;
+            parts.push(blk.name().to_string());
+            let mut parent_sys = blk.parent();
 
             // 2. 向上回溯 System 直到 Root
             while let Some(sys) = self.systems.get(parent_sys) {
-                if sys.parent.is_none() {
+                if sys.parent().is_none() {
                     break;
                 } // Root 通常不显示，或者显示为 root
-                parts.push(sys.name.clone());
+                parts.push(sys.name().to_string());
 
-                if let Some(p) = sys.parent {
+                if let Some(p) = sys.parent() {
                     parent_sys = p;
                 } else {
                     break;
@@ -1095,8 +1206,8 @@ impl Topology {
     pub fn get_port_path(&self, id: PortId) -> String {
         // 1. 获取 Port 名字
         if let Some(port) = self.ports.get(id) {
-            let port_name = &port.name;
-            let owner = &port.owner;
+            let port_name = port.name();
+            let owner = port.owner();
 
             // 2. 获取 Block/System 路径
             let parent_path = match owner {
@@ -1105,7 +1216,7 @@ impl Topology {
             };
 
             if parent_path.is_empty() {
-                port_name.clone()
+                port_name.to_string()
             } else {
                 format!("{}::{}", parent_path, port_name)
             }
@@ -1126,7 +1237,7 @@ impl Topology {
     ) -> FlyRulerResult<PortId> {
         // 1. 检查块中是否已存在同名端口
         if let Some(block_data) = self.blocks.get(block_id) {
-            if block_data.ports.contains_key(name) {
+            if block_data.contains_port(name) {
                 let block_name = self.get_block_path(block_id);
                 return Err(FlyRulerError::PortAlreadyExists {
                     port_name: name.to_string(),
@@ -1142,11 +1253,11 @@ impl Topology {
         let port_data = PortData::new(
             name.to_string(),
             kind.clone(),
-            PortOwner::Block(block_id),
             dim,
             dtype,
             description,
             unit,
+            PortOwner::Block(block_id),
         );
 
         // 3. 插入 SlotMap
@@ -1154,22 +1265,17 @@ impl Topology {
 
         // 4. 更新块的 ports 和对应的端口列表
         if let Some(block_data) = self.blocks.get_mut(block_id) {
-            block_data.ports.insert(name.to_string(), port_id);
-
-            // 根据端口类型添加到对应的 Vec
-            match &kind {
-                PortKind::Input(_) => block_data.inputs.push(port_id),
-                PortKind::Output(_) => block_data.outputs.push(port_id),
-                PortKind::State(_) => block_data.continuous_states.push(port_id),
-                PortKind::DiscreteState(_) => block_data.discrete_states.push(port_id),
-                PortKind::Parameter(_) => block_data.parameters.push(port_id),
-                // Derivative, NextState, SystemProxy 等不添加到主要列表
-                PortKind::Derivative(_) | PortKind::NextState(_) | PortKind::SystemProxy(_) => {}
-            }
+            block_data.add_port(name, port_id, &kind);
         }
 
-        debug!("Added port {:?} to block {:?}", port_id, block_id);
         Ok(port_id)
+    }
+
+    #[cfg(test)]
+    pub fn get_block_data_mut(&mut self, block_id: BlockId) -> FlyRulerResult<&mut BlockData> {
+        self.blocks
+            .get_mut(block_id)
+            .ok_or(FlyRulerError::BlockNotFound { block_id })
     }
 }
 
@@ -1193,18 +1299,14 @@ mod tests {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
-        let block1 = topology
-            .add_block(root, "Block1", "TestType", false)
-            .unwrap();
-        let block2 = topology
-            .add_block(root, "Block2", "TestType", false)
-            .unwrap();
+        let block1 = topology.add_block(root, "Block1", false).unwrap();
+        let block2 = topology.add_block(root, "Block2", false).unwrap();
 
         let out_port = topology
             .add_output_port_to_block(
                 block1,
                 "output",
-                Dimension::scalar(),
+                Dimension::Scalar(),
                 DType::Float,
                 "Output port",
                 "unit",
@@ -1215,8 +1317,7 @@ mod tests {
             .add_input_port_to_block(
                 block2,
                 "input",
-                Dimension::scalar(),
-                false,
+                Dimension::Scalar(),
                 DType::Float,
                 "Input port",
                 "unit",
@@ -1307,9 +1408,7 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block = topology
-            .add_block(root, "Block1", "TypeName", false)
-            .unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
         assert!(topology.blocks.contains_key(block));
     }
 
@@ -1318,11 +1417,9 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block = topology
-            .add_block(root, "Block1", "TypeName", true)
-            .unwrap();
+        let block = topology.add_block(root, "Block1", true).unwrap();
         let block_data = topology.blocks.get(block).unwrap();
-        assert_eq!(block_data.is_direct_feedthrough, true);
+        assert_eq!(block_data.is_direct_feedthrough(), true);
     }
 
     #[test]
@@ -1330,8 +1427,8 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        topology.add_block(root, "Block1", "Type", false).unwrap();
-        let result = topology.add_block(root, "Block1", "Type", false);
+        topology.add_block(root, "Block1", false).unwrap();
+        let result = topology.add_block(root, "Block1", false);
 
         assert!(result.is_err());
     }
@@ -1341,7 +1438,7 @@ mod tests {
         let mut topology = setup_basic_topology();
         let fake_id = SystemId::default();
 
-        let result = topology.add_block(fake_id, "Block1", "Type", false);
+        let result = topology.add_block(fake_id, "Block1", false);
         assert!(result.is_err());
     }
 
@@ -1350,7 +1447,7 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
         let retrieved = topology.get_child_block(root, "Block1").unwrap();
         assert_eq!(block, retrieved);
     }
@@ -1369,8 +1466,8 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        topology.add_block(root, "Block1", "Type", false).unwrap();
-        topology.add_block(root, "Block2", "Type", false).unwrap();
+        topology.add_block(root, "Block1", false).unwrap();
+        topology.add_block(root, "Block2", false).unwrap();
 
         let count = topology.iter_blocks().count();
         assert_eq!(count, 2);
@@ -1382,14 +1479,13 @@ mod tests {
     fn test_add_input_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let port = topology
             .add_input_port_to_block(
                 block,
                 "input",
-                Dimension::scalar(),
-                false,
+                Dimension::Scalar(),
                 DType::Float,
                 "description",
                 "unit",
@@ -1403,13 +1499,13 @@ mod tests {
     fn test_add_output_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let port = topology
             .add_output_port_to_block(
                 block,
                 "output",
-                Dimension::scalar(),
+                Dimension::Scalar(),
                 DType::Float,
                 "description",
                 "unit",
@@ -1423,14 +1519,13 @@ mod tests {
     fn test_add_optional_input_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let port = topology
             .add_input_port_to_block(
                 block,
                 "input",
-                Dimension::scalar(),
-                true,
+                Dimension::Scalar(),
                 DType::Float,
                 "description",
                 "unit",
@@ -1438,8 +1533,7 @@ mod tests {
             .unwrap();
 
         let port_data = topology.ports.get(port).unwrap();
-        if let PortKind::Input(input_spec) = &port_data.kind {
-            assert_eq!(input_spec.optional, true);
+        if let PortKind::Input = port_data.kind() {
         } else {
             panic!("Expected Input port");
         }
@@ -1449,14 +1543,14 @@ mod tests {
     fn test_add_parameter_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let default_value = Some(vec![1.0, 2.0, 3.0]);
         let port = topology
             .add_param_port_to_block(
                 block,
                 "param",
-                Dimension::vector(3),
+                Dimension::Vector(3),
                 default_value.clone(),
                 DType::Float,
                 "description",
@@ -1471,13 +1565,13 @@ mod tests {
     fn test_add_state_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let port = topology
             .add_state_port_to_block(
                 block,
                 "state",
-                Dimension::scalar(),
+                Dimension::Scalar(),
                 Manifold::Euclidean,
                 DType::Float,
                 "description",
@@ -1494,13 +1588,13 @@ mod tests {
     fn test_add_discrete_state_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let port = topology
             .add_discrete_state_port_to_block(
                 block,
                 "dstate",
-                Dimension::scalar(),
+                Dimension::Scalar(),
                 Manifold::Euclidean,
                 DType::Float,
                 "description",
@@ -1517,25 +1611,16 @@ mod tests {
     fn test_add_duplicate_port_fails() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         topology
-            .add_input_port_to_block(
-                block,
-                "port",
-                Dimension::scalar(),
-                false,
-                DType::Float,
-                "",
-                "",
-            )
+            .add_input_port_to_block(block, "port", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let result = topology.add_input_port_to_block(
             block,
             "port",
-            Dimension::scalar(),
-            false,
+            Dimension::Scalar(),
             DType::Float,
             "",
             "",
@@ -1547,10 +1632,10 @@ mod tests {
     fn test_get_block_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let port = topology
-            .add_output_port_to_block(block, "output", Dimension::scalar(), DType::Float, "", "")
+            .add_output_port_to_block(block, "output", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let retrieved = topology.get_block_port(block, "output").unwrap();
@@ -1561,7 +1646,7 @@ mod tests {
     fn test_get_nonexistent_port_fails() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let result = topology.get_block_port(block, "NonExistent");
         assert!(result.is_err());
@@ -1573,18 +1658,10 @@ mod tests {
     fn test_expose_input_port_to_system() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let block_port = topology
-            .add_input_port_to_block(
-                block,
-                "input",
-                Dimension::scalar(),
-                false,
-                DType::Float,
-                "",
-                "",
-            )
+            .add_input_port_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let exposed_port = topology
@@ -1598,10 +1675,10 @@ mod tests {
     fn test_expose_output_port_to_system() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let block_port = topology
-            .add_output_port_to_block(block, "output", Dimension::scalar(), DType::Float, "", "")
+            .add_output_port_to_block(block, "output", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let exposed_port = topology
@@ -1615,18 +1692,10 @@ mod tests {
     fn test_expose_duplicate_port_fails() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let block_port = topology
-            .add_input_port_to_block(
-                block,
-                "input",
-                Dimension::scalar(),
-                false,
-                DType::Float,
-                "",
-                "",
-            )
+            .add_input_port_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         topology
@@ -1635,15 +1704,7 @@ mod tests {
 
         // 尝试暴露另一个端口但使用相同的暴露名称
         let block_port2 = topology
-            .add_input_port_to_block(
-                block,
-                "input2",
-                Dimension::scalar(),
-                false,
-                DType::Float,
-                "",
-                "",
-            )
+            .add_input_port_to_block(block, "input2", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let result = topology.expose_input_port_for_system(root, "exposed", block_port2);
@@ -1654,18 +1715,10 @@ mod tests {
     fn test_get_system_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let block_port = topology
-            .add_input_port_to_block(
-                block,
-                "input",
-                Dimension::scalar(),
-                false,
-                DType::Float,
-                "",
-                "",
-            )
+            .add_input_port_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let exposed_port = topology
@@ -1710,23 +1763,15 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", "Type", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", "Type", false).unwrap();
+        let block1 = topology.add_block(root, "Block1", false).unwrap();
+        let block2 = topology.add_block(root, "Block2", false).unwrap();
 
         let out_port = topology
-            .add_output_port_to_block(block1, "output", Dimension::scalar(), DType::Float, "", "")
+            .add_output_port_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let in_port = topology
-            .add_input_port_to_block(
-                block2,
-                "input",
-                Dimension::scalar(),
-                false,
-                DType::Bool,
-                "",
-                "",
-            )
+            .add_input_port_to_block(block2, "input", Dimension::Scalar(), DType::Bool, "", "")
             .unwrap();
 
         let result = topology.connect(out_port, in_port);
@@ -1738,15 +1783,15 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", "Type", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", "Type", false).unwrap();
+        let block1 = topology.add_block(root, "Block1", false).unwrap();
+        let block2 = topology.add_block(root, "Block2", false).unwrap();
 
         let out_port1 = topology
-            .add_output_port_to_block(block1, "output", Dimension::scalar(), DType::Float, "", "")
+            .add_output_port_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let out_port2 = topology
-            .add_output_port_to_block(block2, "output", Dimension::scalar(), DType::Float, "", "")
+            .add_output_port_to_block(block2, "output", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let result = topology.connect(out_port1, out_port2);
@@ -1758,31 +1803,15 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", "Type", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", "Type", false).unwrap();
+        let block1 = topology.add_block(root, "Block1", false).unwrap();
+        let block2 = topology.add_block(root, "Block2", false).unwrap();
 
         let in_port1 = topology
-            .add_input_port_to_block(
-                block1,
-                "input",
-                Dimension::scalar(),
-                false,
-                DType::Float,
-                "",
-                "",
-            )
+            .add_input_port_to_block(block1, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let in_port2 = topology
-            .add_input_port_to_block(
-                block2,
-                "input",
-                Dimension::scalar(),
-                false,
-                DType::Float,
-                "",
-                "",
-            )
+            .add_input_port_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let result = topology.connect(in_port1, in_port2);
@@ -1813,18 +1842,10 @@ mod tests {
     fn test_resolve_proxy_returns_physical_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", "Type", false).unwrap();
+        let block = topology.add_block(root, "Block1", false).unwrap();
 
         let block_port = topology
-            .add_input_port_to_block(
-                block,
-                "input",
-                Dimension::scalar(),
-                false,
-                DType::Float,
-                "",
-                "",
-            )
+            .add_input_port_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let proxy_port = topology
@@ -1850,7 +1871,7 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        topology.add_block(root, "Block1", "Type", false).unwrap();
+        topology.add_block(root, "Block1", false).unwrap();
 
         let json = topology.to_json().unwrap();
         assert!(!json.is_empty());
@@ -1869,19 +1890,16 @@ mod tests {
 
         // 在子系统中创建块
         let controller = topology
-            .add_block(control_sys, "Controller", "PID", false)
+            .add_block(control_sys, "Controller", false)
             .unwrap();
-        let filter = topology
-            .add_block(control_sys, "Filter", "LowPass", false)
-            .unwrap();
+        let filter = topology.add_block(control_sys, "Filter", false).unwrap();
 
         // 为块添加端口
         let error_input = topology
             .add_input_port_to_block(
                 controller,
                 "error",
-                Dimension::scalar(),
-                false,
+                Dimension::Scalar(),
                 DType::Float,
                 "Error signal",
                 "",
@@ -1892,7 +1910,7 @@ mod tests {
             .add_output_port_to_block(
                 controller,
                 "output",
-                Dimension::scalar(),
+                Dimension::Scalar(),
                 DType::Float,
                 "Control output",
                 "",
@@ -1903,8 +1921,7 @@ mod tests {
             .add_input_port_to_block(
                 filter,
                 "input",
-                Dimension::scalar(),
-                false,
+                Dimension::Scalar(),
                 DType::Float,
                 "Filter input",
                 "",
@@ -1915,7 +1932,7 @@ mod tests {
             .add_output_port_to_block(
                 filter,
                 "output",
-                Dimension::scalar(),
+                Dimension::Scalar(),
                 DType::Float,
                 "Filter output",
                 "",
@@ -1944,15 +1961,15 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let source_block = topology.add_block(root, "Source", "Type", false).unwrap();
-        let target1 = topology.add_block(root, "Target1", "Type", false).unwrap();
-        let target2 = topology.add_block(root, "Target2", "Type", false).unwrap();
+        let source_block = topology.add_block(root, "Source", false).unwrap();
+        let target1 = topology.add_block(root, "Target1", false).unwrap();
+        let target2 = topology.add_block(root, "Target2", false).unwrap();
 
         let output = topology
             .add_output_port_to_block(
                 source_block,
                 "out",
-                Dimension::scalar(),
+                Dimension::Scalar(),
                 DType::Float,
                 "",
                 "",
@@ -1960,27 +1977,11 @@ mod tests {
             .unwrap();
 
         let input1 = topology
-            .add_input_port_to_block(
-                target1,
-                "in",
-                Dimension::scalar(),
-                false,
-                DType::Float,
-                "",
-                "",
-            )
+            .add_input_port_to_block(target1, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let input2 = topology
-            .add_input_port_to_block(
-                target2,
-                "in",
-                Dimension::scalar(),
-                false,
-                DType::Float,
-                "",
-                "",
-            )
+            .add_input_port_to_block(target2, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         // 同一个输出可以连接到多个输入

@@ -3,35 +3,6 @@ use serde::{Deserialize, Serialize};
 use crate::core::ids::{BlockId, PortId, SystemId};
 use crate::core::types::{DType, Dimension, Manifold};
 
-/// 输入端口规格 (InputSpec)
-///
-/// 定义块或系统的输入端口的特性。输入端口接收来自其他块的数据，
-/// 并可以是必需的或可选的。
-///
-/// # 字段说明
-///
-/// - `dim` - 端口的维度信息（标量、向量或矩阵）
-/// - `optional` - 是否为可选输入，若为 `true`，则输入端口可以不连接
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InputSpec {
-    pub optional: bool,
-}
-
-impl InputSpec {
-    /// 创建新的输入端口规格
-    ///
-    /// # 参数
-    ///
-    /// - `optional` - 输入是否为可选
-    ///
-    /// # 返回值
-    ///
-    /// 返回新创建的 `InputSpec` 实例
-    pub fn new(optional: bool) -> Self {
-        InputSpec { optional }
-    }
-}
-
 /// 连续状态端口规格 (StateSpec)
 ///
 /// 定义连续状态端口的特性。连续状态在 ODE 求解器中使用，
@@ -43,8 +14,8 @@ impl InputSpec {
 /// - `derivative_port` - 关联的导数端口 ID，若存在则指向该状态的导数 dx/dt
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StateSpec {
-    pub manifold: Manifold,
-    pub derivative_port: PortId,
+    manifold: Manifold,
+    derivative_port: PortId,
 }
 
 impl StateSpec {
@@ -53,7 +24,7 @@ impl StateSpec {
     /// # 参数
     ///
     /// - `manifold` - 状态所在的流形
-    /// - `derivative_port` - 可选的导数端口 ID
+    /// - `derivative_port` - 导数端口 ID
     ///
     /// # 返回值
     ///
@@ -64,24 +35,13 @@ impl StateSpec {
             derivative_port,
         }
     }
-}
 
-/// 导数端口规格 (DerivativeSpec)
-///
-/// 定义导数端口的特性。导数端口用于表示连续状态的时间导数，
-/// 通常与连续状态端口配对使用。
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DerivativeSpec {}
-
-impl DerivativeSpec {
-    pub fn new() -> Self {
-        DerivativeSpec {}
+    pub fn manifold(&self) -> Manifold {
+        self.manifold
     }
-}
 
-impl Default for DerivativeSpec {
-    fn default() -> Self {
-        Self::new()
+    pub fn derivative_port(&self) -> PortId {
+        self.derivative_port
     }
 }
 
@@ -93,11 +53,11 @@ impl Default for DerivativeSpec {
 /// # 字段说明
 ///
 /// - `manifold` - 状态所在的流形
-/// - `update_port` - 关联的更新端口 ID，指向触发该状态更新的端口
+/// - `next_state_port` - 关联的更新端口 ID，指向触发该状态更新的端口
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiscreteStateSpec {
-    pub manifold: Manifold,
-    pub update_port: PortId,
+    manifold: Manifold,
+    next_state_port: PortId,
 }
 
 impl DiscreteStateSpec {
@@ -106,35 +66,24 @@ impl DiscreteStateSpec {
     /// # 参数
     ///
     /// - `manifold` - 离散状态所在的流形
-    /// - `update_port` - 可选的更新端口 ID
+    /// - `next_state_port` - 更新端口 ID
     ///
     /// # 返回值
     ///
     /// 返回新创建的 `DiscreteStateSpec` 实例
-    pub fn new(manifold: Manifold, update_port: PortId) -> Self {
+    pub fn new(manifold: Manifold, next_state_port: PortId) -> Self {
         DiscreteStateSpec {
             manifold,
-            update_port,
+            next_state_port,
         }
     }
-}
 
-/// 下一个状态端口规格 (NextStateSpec)
-///
-/// 定义下一个状态端口的特性。下一个状态端口用于表示离散状态在下一个时间步长的值，
-/// 通常与离散状态端口配对使用。
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NextStateSpec {}
-
-impl NextStateSpec {
-    pub fn new() -> Self {
-        NextStateSpec {}
+    pub fn manifold(&self) -> Manifold {
+        self.manifold
     }
-}
 
-impl Default for NextStateSpec {
-    fn default() -> Self {
-        Self::new()
+    pub fn next_state_port(&self) -> PortId {
+        self.next_state_port
     }
 }
 
@@ -148,7 +97,7 @@ impl Default for NextStateSpec {
 /// - `default_value` - 参数的默认值，存储为浮点数向量，若为 `None` 则无默认值
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ParamSpec {
-    pub default_value: Option<Vec<f64>>,
+    default_value: Option<Vec<f64>>,
 }
 
 impl ParamSpec {
@@ -164,34 +113,9 @@ impl ParamSpec {
     pub fn new(default_value: Option<Vec<f64>>) -> Self {
         ParamSpec { default_value }
     }
-}
 
-/// 输出端口规格 (OutputSpec)
-///
-/// 定义块的输出端口的特性。输出端口表示块计算的结果，
-/// 可以被其他块的输入端口使用。
-///
-/// # 字段说明
-///
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct OutputSpec {}
-
-impl OutputSpec {
-    /// 创建新的输出端口规格
-    ///
-    /// # 参数
-    ///
-    /// # 返回值
-    ///
-    /// 返回新创建的 `OutputSpec` 实例
-    pub fn new() -> Self {
-        OutputSpec {}
-    }
-}
-
-impl Default for OutputSpec {
-    fn default() -> Self {
-        Self::new()
+    pub fn default_value(&self) -> Option<&Vec<f64>> {
+        self.default_value.as_ref()
     }
 }
 
@@ -206,7 +130,7 @@ impl Default for OutputSpec {
 /// - `target_port_id` - 被代理的目标端口 ID（通常是子系统内部块的端口）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemProxySpec {
-    pub target_port_id: PortId,
+    target_port_id: PortId,
 }
 
 impl SystemProxySpec {
@@ -222,6 +146,10 @@ impl SystemProxySpec {
     pub fn new(target_port_id: PortId) -> Self {
         SystemProxySpec { target_port_id }
     }
+
+    pub fn target_port_id(&self) -> PortId {
+        self.target_port_id
+    }
 }
 
 /// 端口类型枚举 (PortKind)
@@ -230,31 +158,33 @@ impl SystemProxySpec {
 ///
 /// # 变体说明
 ///
-/// - `Input(InputSpec)` - 输入端口，接收来自其他块的数据，可为可选
-/// - `Output(OutputSpec)` - 输出端口，发送计算结果到其他块
+/// - `Input` - 输入端口，接收来自其他块的数据
+/// - `Output` - 输出端口，发送计算结果到其他块
 /// - `State(StateSpec)` - 连续状态端口，在 ODE 求解器中使用
+/// - `Derivative` - 导数端口，表示连续状态的导数 dx/dt
 /// - `DiscreteState(DiscreteStateSpec)` - 离散状态端口，在采样时刻更新
+/// - `NextState` - 下一状态端口，表示离散状态的下一个值
 /// - `Parameter(ParamSpec)` - 参数端口，表示块的可配置参数
 /// - `SystemProxy(SystemProxySpec)` - 系统代理端口，用于子系统边界的端口代理
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum PortKind {
-    Input(InputSpec),
-    Output(OutputSpec),
+    Input,
+    Output,
     State(StateSpec),
-    Derivative(DerivativeSpec),
+    Derivative,
     DiscreteState(DiscreteStateSpec),
-    NextState(NextStateSpec),
+    NextState,
     Parameter(ParamSpec),
     SystemProxy(SystemProxySpec),
 }
 
 impl PortKind {
-    pub fn input(optional: bool) -> Self {
-        PortKind::Input(InputSpec::new(optional))
+    pub fn input() -> Self {
+        PortKind::Input
     }
 
     pub fn output() -> Self {
-        PortKind::Output(OutputSpec::new())
+        PortKind::Output
     }
 
     pub fn state(manifold: Manifold, derivative_port: PortId) -> Self {
@@ -262,15 +192,15 @@ impl PortKind {
     }
 
     pub fn derivative() -> Self {
-        PortKind::Derivative(DerivativeSpec::new())
+        PortKind::Derivative
     }
 
-    pub fn discrete_state(manifold: Manifold, update_port: PortId) -> Self {
-        PortKind::DiscreteState(DiscreteStateSpec::new(manifold, update_port))
+    pub fn discrete_state(manifold: Manifold, next_state_port: PortId) -> Self {
+        PortKind::DiscreteState(DiscreteStateSpec::new(manifold, next_state_port))
     }
 
     pub fn next_state() -> Self {
-        PortKind::NextState(NextStateSpec::new())
+        PortKind::NextState
     }
 
     pub fn parameter(default_value: Option<Vec<f64>>) -> Self {
@@ -313,15 +243,15 @@ pub enum PortOwner {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PortData {
     /// Metadata
-    pub name: String,
-    pub kind: PortKind,
-    pub dim: Dimension,
-    pub dtype: DType,
-    pub description: String,
-    pub unit: String,
+    name: String,
+    kind: PortKind,
+    dim: Dimension,
+    dtype: DType,
+    description: String,
+    unit: String,
 
     /// Hierarchy
-    pub owner: PortOwner,
+    owner: PortOwner,
 }
 
 impl PortData {
@@ -347,20 +277,68 @@ impl PortData {
     pub fn new(
         name: String,
         kind: PortKind,
-        owner: PortOwner,
         dim: Dimension,
         dtype: DType,
         description: &str,
         unit: &str,
+        owner: PortOwner,
     ) -> Self {
         PortData {
             name,
             kind,
             dtype,
             dim,
-            owner,
             description: description.into(),
             unit: unit.into(),
+            owner,
         }
+    }
+
+    pub fn system_proxy(
+        name: &str,
+        target_port_id: PortId,
+        dim: Dimension,
+        dtype: DType,
+        description: &str,
+        unit: &str,
+        system_id: SystemId,
+    ) -> Self {
+        PortData {
+            name: name.to_string(),
+            kind: PortKind::system_proxy(target_port_id),
+            dtype,
+            dim,
+            description: description.into(),
+            unit: unit.into(),
+            owner: PortOwner::System(system_id),
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn kind(&self) -> &PortKind {
+        &self.kind
+    }
+
+    pub fn owner(&self) -> &PortOwner {
+        &self.owner
+    }
+
+    pub fn dim(&self) -> Dimension {
+        self.dim
+    }
+
+    pub fn dtype(&self) -> DType {
+        self.dtype
+    }
+
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    pub fn unit(&self) -> &str {
+        &self.unit
     }
 }

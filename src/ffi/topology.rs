@@ -30,12 +30,11 @@ impl PyTopology {
     pub fn add_block(
         &mut self,
         system_id: SystemId,
-        type_name: &str,
         name: &str,
         is_direct_feedthrough: bool,
     ) -> PyResult<BlockId> {
         self.inner
-            .add_block(system_id, type_name, name, is_direct_feedthrough)
+            .add_block(system_id, name, is_direct_feedthrough)
             .into_py()
     }
 
@@ -44,7 +43,6 @@ impl PyTopology {
         block_id: BlockId,
         name: &str,
         dim: Vec<usize>,
-        optional: bool,
         dtype: &str,
         description: &str,
         unit: &str,
@@ -54,7 +52,6 @@ impl PyTopology {
                 block_id,
                 name,
                 Dimension::from_vec(&dim)?,
-                optional,
                 DType::from(dtype),
                 description,
                 unit,

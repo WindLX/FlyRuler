@@ -6,9 +6,10 @@
 use serde::{Deserialize, Serialize};
 use slotmap::SlotMap;
 
-use super::ids::{BlockId, PortId, SignalId};
-use super::types::{DType, Dimension};
 use crate::error::{FlyRulerError, FlyRulerResult};
+
+use super::ids::{BlockId, PortId, SymbolId};
+use super::types::{DType, Dimension};
 
 /// Axis definition for reduction or concatenation operations.
 ///
@@ -341,11 +342,11 @@ pub enum OpType {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IrNode {
     /// Unique identifier for this node
-    pub id: SignalId,
+    pub id: SymbolId,
     /// The operation performed by this node
     pub op: OpType,
     /// IDs of input signal nodes that this node depends on
-    pub parents: Vec<SignalId>,
+    pub parents: Vec<SymbolId>,
     /// Strictly inferred shape of the output
     pub shape: Dimension,
     /// Data type of the output
@@ -359,9 +360,9 @@ pub struct IrNode {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct IrGraph {
     /// All nodes in the graph, indexed by SignalId
-    pub nodes: SlotMap<SignalId, IrNode>,
+    pub nodes: SlotMap<SymbolId, IrNode>,
     /// IDs of all sink nodes (Output, Derivative, NextState) representing graph outputs
-    pub sinks: Vec<SignalId>,
+    pub sinks: Vec<SymbolId>,
 }
 
 impl IrGraph {
@@ -376,10 +377,10 @@ impl IrGraph {
     pub fn add_node(
         &mut self,
         op: OpType,
-        parents: Vec<SignalId>,
+        parents: Vec<SymbolId>,
         // 对于 Source 节点，形状由外部指定；对于计算节点，形状由推断得出
         explicit_shape: Option<Dimension>,
-    ) -> FlyRulerResult<SignalId> {
+    ) -> FlyRulerResult<SymbolId> {
         // 1. 获取父节点的形状和类型
         let parent_meta: Vec<(Dimension, DType)> = parents
             .iter()

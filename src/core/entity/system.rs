@@ -33,16 +33,16 @@ use crate::core::ids::{BlockId, PortId, SystemId};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemData {
     /// Metadata
-    pub name: String,
+    name: String,
 
     /// Hierarchy
-    pub parent: Option<SystemId>,
+    parent: Option<SystemId>,
 
     /// Relationships
-    pub children_systems: HashMap<String, SystemId>,
-    pub children_blocks: HashMap<String, BlockId>,
-    pub exposed_inputs: HashMap<String, PortId>,
-    pub exposed_outputs: HashMap<String, PortId>,
+    children_systems: HashMap<String, SystemId>,
+    children_blocks: HashMap<String, BlockId>,
+    exposed_inputs: HashMap<String, PortId>,
+    exposed_outputs: HashMap<String, PortId>,
 }
 
 impl SystemData {
@@ -80,5 +80,69 @@ impl SystemData {
             exposed_inputs: HashMap::new(),
             exposed_outputs: HashMap::new(),
         }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn parent(&self) -> Option<SystemId> {
+        self.parent
+    }
+
+    pub fn contains_subsystem(&self, name: &str) -> bool {
+        self.children_systems.contains_key(name)
+    }
+
+    pub fn get_subsystem(&self, name: &str) -> Option<SystemId> {
+        self.children_systems.get(name).cloned()
+    }
+
+    pub fn add_subsystem(&mut self, name: String, id: SystemId) {
+        self.children_systems.insert(name, id);
+    }
+
+    pub fn contains_block(&self, name: &str) -> bool {
+        self.children_blocks.contains_key(name)
+    }
+
+    pub fn get_block(&self, name: &str) -> Option<BlockId> {
+        self.children_blocks.get(name).cloned()
+    }
+
+    pub fn add_block(&mut self, name: String, id: BlockId) {
+        self.children_blocks.insert(name, id);
+    }
+
+    pub fn contains_exposed_input(&self, name: &str) -> bool {
+        self.exposed_inputs.contains_key(name)
+    }
+
+    pub fn get_exposed_input(&self, name: &str) -> Option<PortId> {
+        self.exposed_inputs.get(name).cloned()
+    }
+
+    pub fn add_exposed_input(&mut self, name: String, id: PortId) {
+        self.exposed_inputs.insert(name, id);
+    }
+
+    pub fn iter_inputs(&self) -> impl Iterator<Item = (&String, &PortId)> {
+        self.exposed_inputs.iter()
+    }
+
+    pub fn contains_exposed_output(&self, name: &str) -> bool {
+        self.exposed_outputs.contains_key(name)
+    }
+
+    pub fn get_exposed_output(&self, name: &str) -> Option<PortId> {
+        self.exposed_outputs.get(name).cloned()
+    }
+
+    pub fn add_exposed_output(&mut self, name: String, id: PortId) {
+        self.exposed_outputs.insert(name, id);
+    }
+
+    pub fn iter_outputs(&self) -> impl Iterator<Item = (&String, &PortId)> {
+        self.exposed_outputs.iter()
     }
 }
