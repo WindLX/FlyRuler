@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+use crate::core::entity::PortKind;
 use crate::core::ids::{PortId, SystemId};
 
 /// 块 (Block) 的元数据结构
@@ -28,23 +29,22 @@ use crate::core::ids::{PortId, SystemId};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlockData {
     // Metadata
-    pub name: String,
-    pub type_name: String,
-    pub is_direct_feedthrough: bool,
+    name: String,
+    is_direct_feedthrough: bool,
 
     /// Hierarchy
-    pub parent: SystemId,
+    parent: SystemId,
 
     /// Ports
-    pub inputs: Vec<PortId>,
-    pub outputs: Vec<PortId>,
-    pub continuous_states: Vec<PortId>,
-    pub discrete_states: Vec<PortId>,
-    pub parameters: Vec<PortId>,
-    pub probes: Vec<PortId>,
+    pub(crate) inputs: Vec<PortId>,
+    pub(crate) outputs: Vec<PortId>,
+    pub(crate) continuous_states: Vec<PortId>,
+    pub(crate) discrete_states: Vec<PortId>,
+    pub(crate) parameters: Vec<PortId>,
+    pub(crate) probes: Vec<PortId>,
 
     /// Relationships
-    pub ports: HashMap<String, PortId>,
+    ports: HashMap<String, PortId>,
 }
 
 impl BlockData {
@@ -56,22 +56,15 @@ impl BlockData {
     ///
     /// - `name` - 块的文本名称
     /// - `parent` - 父系统的 ID
-    /// - `type_name` - 块的类型名称
     /// - `is_direct_feedthrough` - 是否为直接传递块
     ///
     /// # 返回值
     ///
     /// 返回一个新的 `BlockData` 实例，所有端口列表均为空。
-    pub fn new(
-        name: String,
-        parent: SystemId,
-        type_name: String,
-        is_direct_feedthrough: bool,
-    ) -> Self {
+    pub fn new(name: &str, parent: SystemId, is_direct_feedthrough: bool) -> Self {
         BlockData {
-            name,
+            name: name.to_string(),
             parent,
-            type_name,
             is_direct_feedthrough,
             ports: HashMap::new(),
             inputs: Vec::new(),
@@ -83,16 +76,64 @@ impl BlockData {
         }
     }
 
-    /// 返回该块所有端口的迭代器
-    ///
-    /// 返回包含所有类型端口（输入、输出、状态、参数、探针）的迭代器。
-    pub fn all_ports(&self) -> impl Iterator<Item = &PortId> {
-        self.inputs
-            .iter()
-            .chain(self.outputs.iter())
-            .chain(self.continuous_states.iter())
-            .chain(self.discrete_states.iter())
-            .chain(self.parameters.iter())
-            .chain(self.probes.iter())
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn is_direct_feedthrough(&self) -> bool {
+        self.is_direct_feedthrough
+    }
+
+    pub fn parent(&self) -> SystemId {
+        self.parent
+    }
+
+    pub fn contains_port(&self, port_name: &str) -> bool {
+        self.ports.contains_key(port_name)
+    }
+
+    pub fn get_port(&self, port_name: &str) -> Option<&PortId> {
+        self.ports.get(port_name)
+    }
+
+    pub fn add_port(&mut self, port_name: &str, port_id: PortId, port_kind: &PortKind) {
+        self.ports.insert(port_name.to_string(), port_id);
+        match port_kind {
+            PortKind::Input => self.inputs.push(port_id),
+            PortKind::Output => self.outputs.push(port_id),
+            PortKind::State(_) => self.continuous_states.push(port_id),
+            PortKind::DiscreteState(_) => self.discrete_states.push(port_id),
+            PortKind::Parameter(_) => self.parameters.push(port_id),
+            _ => {}
+        }
+    }
+
+    pub fn iter_inputs(&self) -> impl Iterator<Item = &PortId> {
+        self.inputs.iter()
+    }
+
+    pub fn iter_outputs(&self) -> impl Iterator<Item = &PortId> {
+        self.outputs.iter()
+    }
+
+    pub fn iter_continuous_states(&self) -> impl Iterator<Item = &PortId> {
+        self.continuous_states.iter()
+    }
+
+    pub fn iter_discrete_states(&self) -> impl Iterator<Item = &PortId> {
+        self.discrete_states.iter()
+    }
+
+    pub fn iter_parameters(&self) -> impl Iterator<Item = &PortId> {
+        self.parameters.iter()
+    }
+
+    pub fn iter_probes(&self) -> impl Iterator<Item = &PortId> {
+        self.probes.iter()
+    }
+
+    #[cfg(test)]
+    pub fn set_is_direct_feedthrough(&mut self, value: bool) {
+        self.is_direct_feedthrough = value;
     }
 }

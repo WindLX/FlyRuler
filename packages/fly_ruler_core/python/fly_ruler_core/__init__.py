@@ -8,12 +8,11 @@ from ._core import (
     PyTopology,
     PyCompiler,
     PySymbol,
-    # 新增 FFI 类型
-    PortProxy,
     SignalGroup,
 )
 
 from .base import FlyRulerObject
+from .port import PortProxy
 from .block import Block, ConfiglessBlock, TConfig
 from .interface import (
     BlockConfig,
@@ -38,11 +37,12 @@ __all__ = [
     "PyTopology",
     "PyCompiler",
     "PySymbol",
-    "PortProxy",
     "SignalGroup",
     # 基类
     "FlyRulerObject",
-    # Block 系统
+    # Port
+    "PortProxy",
+    # Block
     "Block",
     "ConfiglessBlock",
     "TConfig",

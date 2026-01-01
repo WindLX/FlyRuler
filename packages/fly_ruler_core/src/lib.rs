@@ -13,19 +13,16 @@ mod _core {
     use pyo3::prelude::*;
 
     #[pymodule_export]
-    use crate::core::ids::{BlockId, PortId, SignalId, SystemId};
+    use crate::core::ids::{BlockId, PortId, SymbolId, SystemId};
 
     #[pymodule_export]
     use crate::ffi::topology::PyTopology;
 
     #[pymodule_export]
-    use crate::ffi::symbol::PySymbol;
+    use crate::ffi::symbol::{PySymbol, PySymbolGroup};
 
     #[pymodule_export]
     use crate::ffi::compiler::PyCompiler;
-
-    #[pymodule_export]
-    use crate::ffi::types::{PyPortProxy, PySignalGroup};
 
     #[pymodule_init]
     fn init(_m: &Bound<'_, PyModule>) -> PyResult<()> {

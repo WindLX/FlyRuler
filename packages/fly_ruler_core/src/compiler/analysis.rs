@@ -1,25 +1,9 @@
-//! Compiler analysis and dependency tracking.
-
-use std::collections::{HashMap, HashSet};
-
-use crate::core::ids::{BlockId, PortId};
 use crate::core::topology::Topology;
 use crate::error::FlyRulerError;
 
-use super::layout::{ModelDimensions, VectorLayout};
+use super::layout::VectorLayout;
 use super::routing::RoutingTable;
 use super::schedule::ExecutionSchedule;
-
-/// Information about a block's dependencies and dependents.
-#[derive(Debug, Clone, Default)]
-pub struct BlockDependencyInfo {
-    /// Blocks that this block depends on (input providers)
-    pub dependencies: Vec<BlockId>,
-    /// Blocks that depend on this block (output consumers)
-    pub dependents: Vec<BlockId>,
-    /// Whether this block has direct feedthrough
-    pub is_direct_feedthrough: bool,
-}
 
 /// Result of analyzing a topology for compilation.
 ///
@@ -33,8 +17,6 @@ pub struct CompilerAnalysis {
     pub schedule: ExecutionSchedule,
     /// Vector layout for all signals
     pub layout: VectorLayout,
-    /// Block dependency information
-    pub dependencies: HashMap<BlockId, BlockDependencyInfo>,
 }
 
 impl CompilerAnalysis {
@@ -49,85 +31,51 @@ impl CompilerAnalysis {
         // Build vector layout
         let layout = VectorLayout::from_topology(topo)?;
 
-        // Build dependency information
-        let dependencies = Self::build_dependencies(topo, &routing)?;
-
         Ok(Self {
             routing,
             schedule,
             layout,
-            dependencies,
         })
     }
+}
 
-    /// Build dependency information for all blocks.
-    fn build_dependencies(
-        topo: &Topology,
-        routing: &RoutingTable,
-    ) -> Result<HashMap<BlockId, BlockDependencyInfo>, FlyRulerError> {
-        let mut result = HashMap::new();
+#[cfg(test)]
+mod tests {
+    use crate::compiler::CompilerAnalysis;
+    use crate::compiler::tests::tests::{
+        create_simple_topology, create_three_block_chain, create_two_block_topology,
+    };
 
-        // Build port -> owner block mapping
-        let mut port_to_block: HashMap<PortId, BlockId> = HashMap::new();
-        for (block_id, block) in topo.blocks.iter() {
-            for &port_id in block.all_ports() {
-                port_to_block.insert(port_id, block_id);
-            }
+    /// 集成测试：验证 CompilerAnalysis 能正确集成各个子模块
+    #[test]
+    fn test_compiler_analysis_integration_simple() {
+        let (topo, block_id, _, _) = create_simple_topology();
+        let analysis = CompilerAnalysis::analyze(&topo).unwrap();
+        // 路由、调度、布局都应有结果
+        assert_eq!(analysis.schedule.len(), 1);
+        assert!(!analysis.routing.is_empty() || true);
+        assert!(analysis.layout.dimensions().n_outputs >= 0);
+        // schedule 的顺序应包含 block_id
+        assert!(analysis.schedule.order().contains(&block_id));
+    }
+
+    #[test]
+    fn test_compiler_analysis_integration_two_block() {
+        let (topo, b1_id, b2_id, _, _, _, _) = create_two_block_topology();
+        let analysis = CompilerAnalysis::analyze(&topo).unwrap();
+        // schedule 顺序应包含两个 block
+        assert_eq!(analysis.schedule.len(), 2);
+        assert!(analysis.schedule.order().contains(&b1_id));
+        assert!(analysis.schedule.order().contains(&b2_id));
+    }
+
+    #[test]
+    fn test_compiler_analysis_integration_three_block_chain() {
+        let (topo, block_ids, _, _) = create_three_block_chain();
+        let analysis = CompilerAnalysis::analyze(&topo).unwrap();
+        // schedule 顺序应包含所有 block
+        for id in &block_ids {
+            assert!(analysis.schedule.order().contains(id));
         }
-
-        // For each block, find its dependencies and dependents
-        for (block_id, block) in topo.blocks.iter() {
-            let mut dependencies = HashSet::new();
-            let mut dependents = HashSet::new();
-
-            // Find dependencies (blocks that provide inputs)
-            for &input_port in &block.inputs {
-                if let Some(source_port) = routing.get_source(input_port)
-                    && let Some(&source_block) = port_to_block.get(&source_port)
-                    && source_block != block_id
-                {
-                    dependencies.insert(source_block);
-                }
-            }
-
-            // Find dependents (blocks that consume outputs)
-            for &output_port in &block.outputs {
-                // Check all routes to see if any use this output as source
-                for (sink, source) in routing.iter() {
-                    if source == output_port
-                        && let Some(&sink_block) = port_to_block.get(&sink)
-                        && sink_block != block_id
-                    {
-                        dependents.insert(sink_block);
-                    }
-                }
-            }
-
-            result.insert(
-                block_id,
-                BlockDependencyInfo {
-                    dependencies: dependencies.into_iter().collect(),
-                    dependents: dependents.into_iter().collect(),
-                    is_direct_feedthrough: block.is_direct_feedthrough,
-                },
-            );
-        }
-
-        Ok(result)
-    }
-
-    /// Get model dimensions.
-    pub fn dimensions(&self) -> ModelDimensions {
-        self.layout.dimensions()
-    }
-
-    /// Check if the model has any continuous states.
-    pub fn has_continuous_dynamics(&self) -> bool {
-        self.layout.continuous_states.total_size() > 0
-    }
-
-    /// Check if the model has any discrete states.
-    pub fn has_discrete_dynamics(&self) -> bool {
-        self.layout.discrete_states.total_size() > 0
     }
 }

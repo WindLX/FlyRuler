@@ -657,44 +657,6 @@ class PySymbol:
     def __repr__(self) -> str: ...
     def __hash__(self) -> int: ...
 
-# ===================== PortProxy 类 =====================
-
-class PortProxy:
-    """
-    端口代理，用于在连接时传递端口引用。
-
-    PortProxy 是一个轻量级包装器，包含对拓扑的引用和端口ID。
-    用于简化连接语法：`system.connect(block1.output, block2.input)`
-
-    Attributes:
-        topology: 所属的拓扑
-        port_id: 端口的唯一标识符
-
-    Examples:
-        >>> # 获取块的端口代理
-        >>> output_port = my_block.y  # 自动创建 PortProxy
-        >>> input_port = other_block.u
-        >>> # 建立连接
-        >>> system.connect(output_port, input_port)
-    """
-
-    port_id: PortId
-
-    def __init__(self, topology: "PyTopology", port_id: PortId) -> None: ...
-    @property
-    def id(self) -> PortId:
-        """端口ID的别名，兼容原有代码"""
-        ...
-
-    def get_path(self) -> str:
-        """获取端口的完整路径字符串"""
-        ...
-
-    def __repr__(self) -> str: ...
-    def __str__(self) -> str: ...
-    def __hash__(self) -> int: ...
-    def __eq__(self, other: object) -> bool: ...
-
 # ===================== SignalGroup 类 =====================
 
 class SignalGroup:

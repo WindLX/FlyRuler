@@ -28,5 +28,5 @@ new_key_type! {
     /// + 特性: 仅作为标识符使用, 不包含具体数据。
     /// + 关系: 可作为 IR 图中节点的输入或输出。
     #[pyclass]
-    pub struct SignalId;
+    pub struct SymbolId;
 }

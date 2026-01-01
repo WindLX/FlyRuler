@@ -6,8 +6,10 @@
 use pyo3::basic::CompareOp;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
+use std::collections::HashMap;
 
-use crate::core::ids::SignalId;
+use crate::core::ids::SymbolId;
 use crate::core::ir::{Axis, IndexExpr, InterpMethod, OpType};
 use crate::core::tracer::with_tracer;
 
@@ -19,7 +21,7 @@ use crate::core::tracer::with_tracer;
 #[derive(Clone)]
 pub struct PySymbol {
     /// The ID of the underlying IR signal
-    pub id: SignalId,
+    pub id: SymbolId,
 }
 
 #[pymethods]
@@ -949,5 +951,151 @@ impl PySymbol {
         let dim = crate::core::types::Dimension::Matrix(n, n);
         let new_id = with_tracer(|t| t.create_source(OpType::Eye, dim))?;
         Ok(PySymbol { id: new_id })
+    }
+}
+
+///  PySymbolGroup - 符号组
+///
+/// 符号组，用于在 compute_* 函数中访问输入/状态/参数。
+///
+/// 表现为只读字典，支持属性访问和字典索引。
+/// 例如：`x.position` 或 `x["position"]`
+#[pyclass]
+#[derive(Clone, Default)]
+pub struct PySymbolGroup {
+    /// 信号名称到 PySymbol 的映射
+    symbols: HashMap<String, PySymbol>,
+}
+
+#[pymethods]
+impl PySymbolGroup {
+    /// 从字典创建新的符号组
+    #[new]
+    pub fn new(symbols: &Bound<'_, PyDict>) -> PyResult<Self> {
+        let mut map = HashMap::new();
+        for (key, value) in symbols.iter() {
+            let name: String = key.extract()?;
+            let symbol: PySymbol = value.extract()?;
+            map.insert(name, symbol);
+        }
+        Ok(Self { symbols: map })
+    }
+
+    #[staticmethod]
+    pub fn empty() -> Self {
+        Self::default()
+    }
+
+    /// 从 HashMap 创建符号组（内部使用）
+    #[staticmethod]
+    pub fn from_map(symbols: HashMap<String, PySymbol>) -> Self {
+        Self { symbols }
+    }
+
+    /// 获取信号的键列表
+    pub fn keys(&self) -> Vec<String> {
+        self.symbols.keys().cloned().collect()
+    }
+
+    /// 获取信号的值列表
+    pub fn values(&self) -> Vec<PySymbol> {
+        self.symbols.values().cloned().collect()
+    }
+
+    /// 获取信号数量
+    pub fn __len__(&self) -> usize {
+        self.symbols.len()
+    }
+
+    /// 检查是否包含指定的信号
+    pub fn __contains__(&self, key: &str) -> bool {
+        self.symbols.contains_key(key)
+    }
+
+    /// 通过键访问信号
+    pub fn __getitem__(&self, key: &str) -> PyResult<PySymbol> {
+        self.symbols
+            .get(key)
+            .cloned()
+            .ok_or(pyo3::exceptions::PyKeyError::new_err(format!(
+                "Signal '{}' not found in this group. Available: {:?}",
+                key,
+                self.symbols.keys().collect::<Vec<_>>()
+            )))
+    }
+
+    /// 支持属性访问 (x.name)
+    fn __getattr__(&self, name: &str) -> PyResult<PySymbol> {
+        self.__getitem__(name)
+    }
+
+    /// 迭代所有键
+    pub fn __iter__(slf: PyRef<'_, Self>) -> PySymbolGroupIter {
+        PySymbolGroupIter {
+            keys: slf.symbols.keys().cloned().collect(),
+            index: 0,
+        }
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "<SignalGroup keys={:?}>",
+            self.symbols.keys().collect::<Vec<_>>()
+        )
+    }
+
+    /// 将信号组转换为字典（用于调试）
+    pub fn to_dict(&self, py: Python) -> PyResult<Py<PyDict>> {
+        let dict = PyDict::new(py);
+        for (key, symbol) in &self.symbols {
+            dict.set_item(key, symbol.clone().into_pyobject(py)?)?;
+        }
+        Ok(dict.into())
+    }
+
+    /// 检查是否为空
+    pub fn is_empty(&self) -> bool {
+        self.symbols.is_empty()
+    }
+
+    /// 获取信号，如果不存在返回 None
+    pub fn get(&self, key: &str) -> Option<PySymbol> {
+        self.symbols.get(key).cloned()
+    }
+}
+
+impl PySymbolGroup {
+    /// 内部方法：直接从 HashMap 创建（供 compiler 使用）
+    pub fn from_hashmap(signals: HashMap<String, PySymbol>) -> Self {
+        Self { symbols: signals }
+    }
+
+    /// 内部方法：获取内部 HashMap 引用
+    pub fn inner(&self) -> &HashMap<String, PySymbol> {
+        &self.symbols
+    }
+}
+
+/// PySymbolGroup 的迭代器
+#[pyclass]
+pub struct PySymbolGroupIter {
+    keys: Vec<String>,
+    index: usize,
+}
+
+#[pymethods]
+impl PySymbolGroupIter {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    fn __next__(mut slf: PyRefMut<'_, Self>) -> Option<String> {
+        if slf.index < slf.keys.len() {
+            let key = slf.keys[slf.index].clone();
+            slf.index += 1;
+            Some(key)
+        } else {
+            None
+        }
     }
 }

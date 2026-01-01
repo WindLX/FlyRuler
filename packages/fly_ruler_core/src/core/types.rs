@@ -77,18 +77,6 @@ pub enum Dimension {
 }
 
 impl Dimension {
-    pub fn scalar() -> Self {
-        Dimension::Scalar()
-    }
-
-    pub fn vector(size: usize) -> Self {
-        Dimension::Vector(size)
-    }
-
-    pub fn matrix(rows: usize, cols: usize) -> Self {
-        Dimension::Matrix(rows, cols)
-    }
-
     /// 从 Rust 的 Vec<usize> 转换为 Dimension
     ///
     /// 会自动处理形状转换，单个元素的一维数组也视为标量。
@@ -126,10 +114,7 @@ impl Dimension {
             }
             2 => Ok(Dimension::Matrix(shape_vec[0], shape_vec[1])),
             _ => Err(crate::error::FlyRulerError::InvalidDimension {
-                message: format!(
-                    "Only 0D, 1D, 2D dimensions are supported, got {}D",
-                    shape_vec.len()
-                ),
+                dimension: shape_vec.len(),
             }),
         }
     }

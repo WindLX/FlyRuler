@@ -146,14 +146,14 @@ pub enum FlyRulerError {
     },
 
     // Dimension-related errors
-    #[error("Invalid dimension: {message}")]
+    #[error("Invalid dimension: Only 0D, 1D, 2D dimensions are supported, got {dimension}D")]
     #[diagnostic(
         code(flyruler::types::invalid_dimension),
         help(
             "Dimensions must be positive integers. Use [] for scalars, [n] for vectors, [m, n] for matrices"
         )
     )]
-    InvalidDimension { message: String },
+    InvalidDimension { dimension: usize },
 
     #[error("Dimension mismatch: expected {expected:?}, got {actual:?}")]
     #[diagnostic(code(flyruler::types::dimension_mismatch), help("Context: {context}"))]
@@ -163,20 +163,7 @@ pub enum FlyRulerError {
         context: String,
     },
 
-    // Topology analysis errors
-    #[error("Topology error: {message}")]
-    #[diagnostic(code(flyruler::topology::error))]
-    TopologyError { message: String },
-
-    // IR generation errors
-    #[error("IR generation error: {message}")]
-    #[diagnostic(
-        code(flyruler::ir::generation_error),
-        help("Ensure that symbolic operations are performed within a tracing context")
-    )]
-    IrGenerationError { message: String },
-
-    // Compilation errors
+    // Compilation-Schedule errors
     #[error("Algebraic loop detected: {message}")]
     #[diagnostic(
         code(flyruler::compiler::algebraic_loop),
@@ -185,6 +172,14 @@ pub enum FlyRulerError {
         )
     )]
     AlgebraicLoop { message: String },
+
+    // IR generation errors
+    #[error("IR generation error: {message}")]
+    #[diagnostic(
+        code(flyruler::ir::generation_error),
+        help("Ensure that symbolic operations are performed within a tracing context")
+    )]
+    IrGenerationError { message: String },
 
     #[error("Compilation error: {0}")]
     #[diagnostic(code(flyruler::compiler::error))]
