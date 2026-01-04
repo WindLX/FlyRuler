@@ -9,8 +9,8 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use thiserror::Error;
 
-use crate::core::ids::{BlockId, PortId, SystemId};
-use crate::core::types::Dimension;
+use crate::model::types::Dimension;
+use crate::model::{BlockId, PortId, SystemId};
 
 /// All FlyRuler system error types.
 #[derive(Error, Debug, Diagnostic)]

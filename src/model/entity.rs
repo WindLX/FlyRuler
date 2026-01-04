@@ -1,6 +1,6 @@
-pub mod block;
-pub mod port;
-pub mod system;
+mod block;
+mod port;
+mod system;
 
 pub use block::*;
 pub use port::*;

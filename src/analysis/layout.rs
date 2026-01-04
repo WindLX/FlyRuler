@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 
-use crate::core::ids::PortId;
-use crate::core::topology::Topology;
-use crate::error::FlyRulerError;
+use crate::error::FlyRulerResult;
+use crate::model::{PortId, Topology};
 
 /// Maps port IDs to indices in flat signal vectors.
 ///
@@ -97,13 +96,8 @@ pub struct VectorLayout {
 }
 
 impl VectorLayout {
-    /// Create a new empty vector layout.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     /// Build vector layout from topology.
-    pub fn from_topology(topo: &Topology) -> Result<Self, FlyRulerError> {
+    pub fn from_topology(topo: &Topology) -> FlyRulerResult<Self> {
         let sorted_block_ids = topo.sorted_block_ids();
 
         let mut continuous_states_ports = Vec::new();
@@ -190,9 +184,10 @@ impl VectorLayout {
 mod tests {
     use slotmap::SlotMap;
 
-    use crate::compiler::tests::tests::{create_simple_topology, create_two_block_topology};
-    use crate::compiler::{ModelDimensions, SignalMapping, VectorLayout};
-    use crate::core::ids::PortId;
+    use crate::analysis::test_utils::{create_simple_topology, create_two_block_topology};
+    use crate::analysis::{ModelDimensions, SignalMapping, VectorLayout};
+    use crate::model::types::{DType, Dimension};
+    use crate::model::{PortId, Topology};
 
     #[test]
     fn test_signal_mapping_from_single_port() {
@@ -254,7 +249,7 @@ mod tests {
 
     #[test]
     fn test_vector_layout_new() {
-        let layout = VectorLayout::new();
+        let layout = VectorLayout::default();
         let dims = layout.dimensions();
 
         assert_eq!(dims.n_continuous_states, 0);
@@ -279,7 +274,7 @@ mod tests {
 
     #[test]
     fn test_vector_layout_dimensions() {
-        let layout = VectorLayout::new();
+        let layout = VectorLayout::default();
         let dims: ModelDimensions = layout.dimensions();
 
         assert_eq!(dims.n_continuous_states, 0);
@@ -330,5 +325,76 @@ mod tests {
 
         // Simple topology has no discrete states
         assert!(!layout.has_discrete_dynamics());
+    }
+
+    #[test]
+    fn test_vector_layout_multiple_signals_same_block() {
+        let mut topo = Topology::new();
+        let root = topo.get_root_id();
+
+        let block1 = topo.add_block(root, "Block1", false).unwrap();
+
+        // Create multiple ports with different dimensions
+        let p1 = topo
+            .add_output_port_to_block(block1, "out1", Dimension::Vector(3), DType::Float, "", "")
+            .unwrap();
+        let p2 = topo
+            .add_output_port_to_block(block1, "out2", Dimension::Vector(2), DType::Float, "", "")
+            .unwrap();
+
+        let sp1 = topo
+            .expose_output_port_for_system(root, "out1", p1)
+            .unwrap();
+        let sp2 = topo
+            .expose_output_port_for_system(root, "out2", p2)
+            .unwrap();
+
+        let layout = VectorLayout::from_topology(&topo).unwrap();
+
+        // Verify that both ports have entries in the layout
+        assert!(layout.outputs.get_layout(sp1).is_some());
+        assert!(layout.outputs.get_layout(sp2).is_some());
+
+        // Verify that total size includes both
+        let dims = layout.dimensions();
+        assert_eq!(dims.n_outputs, 5); // 3 + 2
+    }
+
+    #[test]
+    fn test_signal_mapping_offset_calculations() {
+        let mut ports: SlotMap<PortId, ()> = SlotMap::with_key();
+        let p1 = ports.insert(());
+        let p2 = ports.insert(());
+        let p3 = ports.insert(());
+        let p4 = ports.insert(());
+
+        let mapping = SignalMapping::from_ports(&[(p1, 5), (p2, 3), (p3, 4), (p4, 2)]);
+
+        // Verify cumulative offsets
+        assert_eq!(mapping.get_start(p1), Some(0));
+        assert_eq!(mapping.get_start(p2), Some(5));
+        assert_eq!(mapping.get_start(p3), Some(8));
+        assert_eq!(mapping.get_start(p4), Some(12));
+
+        // Verify total size
+        assert_eq!(mapping.total_size(), 14);
+    }
+
+    #[test]
+    fn test_signal_mapping_preserves_port_order() {
+        let mut ports: SlotMap<PortId, ()> = SlotMap::with_key();
+        let p1 = ports.insert(());
+        let p2 = ports.insert(());
+        let p3 = ports.insert(());
+
+        let mapping = SignalMapping::from_ports(&[(p1, 2), (p2, 3), (p3, 1)]);
+
+        let mut items: Vec<_> = mapping.iter().collect();
+        items.sort_by_key(|&(_, start, _)| start);
+
+        // Verify order is maintained by start offset
+        assert_eq!(items[0].0, p1);
+        assert_eq!(items[1].0, p2);
+        assert_eq!(items[2].0, p3);
     }
 }

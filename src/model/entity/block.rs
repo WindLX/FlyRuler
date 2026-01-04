@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-use crate::core::entity::PortKind;
-use crate::core::ids::{PortId, SystemId};
+use crate::model::ids::{PortId, SystemId};
+
+use super::port::PortKind;
 
 /// 块 (Block) 的元数据结构
 ///
@@ -36,12 +37,11 @@ pub struct BlockData {
     parent: SystemId,
 
     /// Ports
-    pub(crate) inputs: Vec<PortId>,
-    pub(crate) outputs: Vec<PortId>,
-    pub(crate) continuous_states: Vec<PortId>,
-    pub(crate) discrete_states: Vec<PortId>,
-    pub(crate) parameters: Vec<PortId>,
-    pub(crate) probes: Vec<PortId>,
+    inputs: Vec<PortId>,
+    outputs: Vec<PortId>,
+    continuous_states: Vec<PortId>,
+    discrete_states: Vec<PortId>,
+    parameters: Vec<PortId>,
 
     /// Relationships
     ports: HashMap<String, PortId>,
@@ -72,7 +72,6 @@ impl BlockData {
             continuous_states: Vec::new(),
             discrete_states: Vec::new(),
             parameters: Vec::new(),
-            probes: Vec::new(),
         }
     }
 
@@ -127,12 +126,10 @@ impl BlockData {
     pub fn iter_parameters(&self) -> impl Iterator<Item = &PortId> {
         self.parameters.iter()
     }
+}
 
-    pub fn iter_probes(&self) -> impl Iterator<Item = &PortId> {
-        self.probes.iter()
-    }
-
-    #[cfg(test)]
+#[cfg(test)]
+impl BlockData {
     pub fn set_is_direct_feedthrough(&mut self, value: bool) {
         self.is_direct_feedthrough = value;
     }

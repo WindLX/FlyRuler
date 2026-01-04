@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::core::ids::{BlockId, PortId, SystemId};
-use crate::core::types::{DType, Dimension, Manifold};
+use crate::model::ids::{BlockId, PortId, SystemId};
+use crate::model::types::{DType, Dimension, Manifold};
 
 /// 连续状态端口规格 (StateSpec)
 ///

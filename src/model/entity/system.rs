@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-use crate::core::ids::{BlockId, PortId, SystemId};
+use crate::model::ids::{BlockId, PortId, SystemId};
 
 /// 系统 (System) 的元数据结构
 ///

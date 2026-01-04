@@ -820,7 +820,7 @@ impl Topology {
     /// # 错误
     ///
     /// - `BlockNotFound`: 块不存在
-    pub fn get_block_data(&self, block_id: BlockId) -> FlyRulerResult<&BlockData> {
+    pub(crate) fn get_block_data(&self, block_id: BlockId) -> FlyRulerResult<&BlockData> {
         self.blocks
             .get(block_id)
             .ok_or(FlyRulerError::BlockNotFound { block_id })
@@ -839,7 +839,7 @@ impl Topology {
     /// # 错误
     ///
     /// - `SystemNotFound`: 系统不存在
-    pub fn get_system_data(&self, system_id: SystemId) -> FlyRulerResult<&SystemData> {
+    pub(crate) fn get_system_data(&self, system_id: SystemId) -> FlyRulerResult<&SystemData> {
         self.systems
             .get(system_id)
             .ok_or(FlyRulerError::SystemNotFound { system_id })
@@ -858,7 +858,7 @@ impl Topology {
     /// # 错误
     ///
     /// - `PortNotFound`: 端口不存在
-    pub fn get_port_data(&self, port_id: PortId) -> FlyRulerResult<&PortData> {
+    pub(crate) fn get_port_data(&self, port_id: PortId) -> FlyRulerResult<&PortData> {
         self.ports
             .get(port_id)
             .ok_or(FlyRulerError::PortNotFound { port_id })

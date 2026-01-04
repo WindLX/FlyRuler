@@ -6,10 +6,11 @@
 use std::cell::RefCell;
 
 use crate::error::{FlyRulerError, FlyRulerResult};
+use crate::model::types::{DType, Dimension};
+use crate::model::{BlockId, SymbolId};
 
-use super::ids::{BlockId, SymbolId};
-use super::ir::{IrGraph, IrNode, OpType};
-use super::types::{DType, Dimension};
+use super::graph::{IrGraph, IrNode};
+use super::opcode::OpType;
 
 /// Statistics collected during IR tracing for debugging and performance analysis.
 #[derive(Debug, Clone, Default)]
@@ -36,6 +37,7 @@ impl TracerStats {
 /// This struct is responsible for recording the intermediate representation (IR) when Python
 /// block logic is executed during compilation. It maintains a computation graph and provides
 /// methods to add various types of nodes (sources, operations, and sinks).
+#[derive(Default)]
 pub struct Tracer {
     /// The IR graph being constructed
     pub graph: IrGraph,
@@ -43,12 +45,6 @@ pub struct Tracer {
     pub current_block: Option<BlockId>,
     /// Statistics about node creation
     pub stats: TracerStats,
-}
-
-impl Default for Tracer {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 impl Tracer {
@@ -365,8 +361,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::ids::PortId;
-    use crate::core::types::Dimension;
+    use crate::model::PortId;
+    use crate::model::types::Dimension;
 
     // 辅助函数：创建测试用的 BlockId 和 PortId
     fn make_block_id(n: u64) -> BlockId {
