@@ -1,7 +1,8 @@
-pub mod compiler;
-pub mod core;
+pub mod analysis;
 pub mod error;
 pub mod ffi;
+pub mod ir;
+pub mod model;
 
 use pyo3::prelude::*;
 
@@ -13,7 +14,7 @@ mod _core {
     use pyo3::prelude::*;
 
     #[pymodule_export]
-    use crate::core::ids::{BlockId, PortId, SymbolId, SystemId};
+    use crate::model::{BlockId, PortId, SymbolId, SystemId};
 
     #[pymodule_export]
     use crate::ffi::topology::PyTopology;

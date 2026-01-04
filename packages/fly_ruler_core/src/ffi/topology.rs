@@ -1,13 +1,13 @@
 use pyo3::prelude::*;
 
-use crate::core::ids::{BlockId, PortId, SystemId};
-use crate::core::topology::Topology;
-use crate::core::types::{DType, Dimension, Manifold};
 use crate::error::IntoPyResult;
+use crate::model::types::{DType, Dimension, Manifold};
+use crate::model::{BlockId, PortId, SystemId, Topology};
 
 #[pyclass]
+#[derive(Default)]
 pub struct PyTopology {
-    pub inner: Topology,
+    inner: Topology,
 }
 
 #[pymethods]
@@ -38,7 +38,7 @@ impl PyTopology {
             .into_py()
     }
 
-    pub fn add_input_port(
+    pub fn add_input(
         &mut self,
         block_id: BlockId,
         name: &str,
@@ -59,7 +59,7 @@ impl PyTopology {
             .into_py()
     }
 
-    pub fn add_output_port(
+    pub fn add_output(
         &mut self,
         block_id: BlockId,
         name: &str,
@@ -80,7 +80,7 @@ impl PyTopology {
             .into_py()
     }
 
-    pub fn add_state_port(
+    pub fn add_state(
         &mut self,
         block_id: BlockId,
         name: &str,
@@ -103,7 +103,7 @@ impl PyTopology {
             .into_py()
     }
 
-    pub fn add_discrete_state_port(
+    pub fn add_discrete_state(
         &mut self,
         block_id: BlockId,
         name: &str,
@@ -126,7 +126,7 @@ impl PyTopology {
             .into_py()
     }
 
-    pub fn add_param_port(
+    pub fn add_param(
         &mut self,
         block_id: BlockId,
         name: &str,
@@ -208,8 +208,8 @@ impl PyTopology {
     }
 }
 
-impl Default for PyTopology {
-    fn default() -> Self {
-        Self::new()
+impl PyTopology {
+    pub(crate) fn inner(&self) -> &Topology {
+        &self.inner
     }
 }

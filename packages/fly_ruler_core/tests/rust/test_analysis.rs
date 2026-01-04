@@ -5,7 +5,7 @@
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use crate::compiler::analysis::CompilerAnalysis;
+    use crate::compiler::analysis::Analysis;
     use crate::compiler::layout::{SignalMapping, VectorLayout};
     use crate::compiler::routing::RoutingTable;
     use crate::compiler::schedule::ExecutionSchedule;
@@ -188,7 +188,7 @@ pub(crate) mod tests {
             (t, block_ids[0], block_ids[1], block_ids[2], (), (), ())
         };
 
-        let analysis = CompilerAnalysis::analyze(&topo).unwrap();
+        let analysis = Analysis::analyze(&topo).unwrap();
 
         // Verify all components work together
         assert_eq!(analysis.schedule.len(), 3);
@@ -243,7 +243,7 @@ pub(crate) mod tests {
     fn test_block_dependency_no_self_loops() {
         let (topo, block_id, _, _) = create_simple_topology();
 
-        let analysis = CompilerAnalysis::analyze(&topo).unwrap();
+        let analysis = Analysis::analyze(&topo).unwrap();
 
         let info = analysis.dependencies.get(&block_id).unwrap();
 
@@ -287,7 +287,7 @@ pub(crate) mod tests {
         topo.connect(a_out, b_in).unwrap();
         topo.connect(c_out, d_in).unwrap();
 
-        let analysis = CompilerAnalysis::analyze(&topo).unwrap();
+        let analysis = Analysis::analyze(&topo).unwrap();
 
         // Verify both chains are analyzed correctly
         let info_a = analysis.dependencies.get(&block_a).unwrap();
@@ -412,7 +412,7 @@ pub(crate) mod tests {
         // Create a block without any ports (edge case)
         let block_id = topo.add_block(root, "EmptyBlock", false).unwrap();
 
-        let analysis = CompilerAnalysis::analyze(&topo).unwrap();
+        let analysis = Analysis::analyze(&topo).unwrap();
 
         // The block should still be analyzed
         assert!(analysis.dependencies.contains_key(&block_id));
@@ -463,7 +463,7 @@ pub(crate) mod tests {
         topo.connect(b2_out, b4_in1).unwrap();
         topo.connect(b3_out, b4_in2).unwrap();
 
-        let analysis = CompilerAnalysis::analyze(&topo).unwrap();
+        let analysis = Analysis::analyze(&topo).unwrap();
 
         // Verify dependency relationships
         let info_b1 = analysis.dependencies.get(&b1).unwrap();
@@ -523,7 +523,7 @@ pub(crate) mod tests {
         let b2 = topo.add_block(root, "B2", false).unwrap();
         let b3 = topo.add_block(root, "B3", false).unwrap();
 
-        let analysis = CompilerAnalysis::analyze(&topo).unwrap();
+        let analysis = Analysis::analyze(&topo).unwrap();
 
         // All blocks should be present but independent
         assert_eq!(analysis.schedule.len(), 3);

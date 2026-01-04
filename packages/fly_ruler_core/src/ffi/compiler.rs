@@ -17,13 +17,12 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use std::collections::HashMap;
 
-use crate::compiler::CompilerAnalysis;
-use crate::core::ids::{BlockId, PortId};
-use crate::core::ir::{IrGraph, OpType};
-use crate::core::topology::Topology;
-use crate::core::tracer::{start_tracing, stop_tracing_full, with_tracer};
-use crate::core::types::Dimension;
+use crate::analysis::{ExecutionSchedule, RoutingTable, VectorLayout};
 use crate::error::{FlyRulerError, IntoPyResult};
+use crate::ir::tracer::{start_tracing, stop_tracing_full, with_tracer};
+use crate::ir::{IrGraph, OpType};
+use crate::model::types::Dimension;
+use crate::model::{BlockId, PortId, Topology};
 
 use super::symbol::{PySymbol, PySymbolGroup};
 use super::topology::PyTopology;
@@ -39,7 +38,9 @@ pub struct PyCompiler {
     topology: Py<PyTopology>,
 
     /// Compiled analysis results (routing, layout, schedule)
-    analysis: Option<CompilerAnalysis>,
+    routing: RoutingTable,
+    schedule: ExecutionSchedule,
+    layout: VectorLayout,
 
     /// Map from BlockId to Python Block instance
     /// Python must register all blocks before compilation
@@ -76,7 +77,7 @@ impl PyCompiler {
         let topo_ref = self.topology.borrow(py);
         let topology: &Topology = &topo_ref.inner;
 
-        let analysis = CompilerAnalysis::analyze(topology)?;
+        let analysis = Analysis::analyze(topology)?;
 
         self.analysis = Some(analysis);
         Ok(())
