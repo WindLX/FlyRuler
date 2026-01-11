@@ -18,9 +18,10 @@ use serde::{Deserialize, Serialize};
 /// let dtype2 = DType::Bool;
 /// assert_eq!(dtype1, DType::default());
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DType {
     /// 64 位浮点数
+    #[default]
     Float,
     /// 布尔类型
     Bool,
@@ -33,13 +34,6 @@ impl From<&str> for DType {
             "Bool" => DType::Bool,
             _ => DType::default(),
         }
-    }
-}
-
-impl Default for DType {
-    /// 默认数据类型为 F64 (64 位浮点数)
-    fn default() -> Self {
-        DType::Float
     }
 }
 
@@ -227,7 +221,7 @@ impl Dimension {
 ///
 /// assert_eq!(Manifold::default(), Manifold::Euclidean);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Manifold {
     Euclidean,
     Quaternion,

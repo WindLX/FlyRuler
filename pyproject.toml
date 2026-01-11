@@ -3,14 +3,9 @@ name = "fly-ruler-core"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-authors = [
-    { name = "windlx", email = "1418043337@qq.com" }
-]
+authors = [{ name = "windlx", email = "1418043337@qq.com" }]
 requires-python = ">=3.12"
-dependencies = [
-    "numpy>=2.3.5",
-    "pydantic>=2.12.5",
-]
+dependencies = ["numpy>=2.3.5", "pydantic>=2.12.5", "scipy>=1.14.0"]
 
 [tool.maturin]
 module-name = "fly_ruler_core._core"
@@ -18,16 +13,19 @@ python-packages = ["fly_ruler_core"]
 python-source = "python"
 
 [tool.uv]
-cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.rs" }, { file = "Cargo.toml" }, { file = "Cargo.lock" }]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "src/**/*.rs" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" }
+]
 
 [build-system]
 requires = ["maturin>=1.0,<2.0"]
 build-backend = "maturin"
 
 [dependency-groups]
-dev = [
-    "pytest>=9.0.2",
-]
+dev = ["pytest>=9.0.2"]
 
 # --- Linting & Formatting (Ruff) ---
 [tool.ruff]
@@ -35,7 +33,13 @@ line-length = 88
 target-version = "py39"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "SIM"] # Style, Errors, Import sort, Bugbear, Simplification
+select = [
+    "E",
+    "F",
+    "I",
+    "B",
+    "SIM"
+] # Style, Errors, Import sort, Bugbear, Simplification
 ignore = []
 
 [tool.ruff.format]

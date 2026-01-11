@@ -101,8 +101,8 @@ impl BlockData {
             PortKind::Input => self.inputs.push(port_id),
             PortKind::Output => self.outputs.push(port_id),
             PortKind::State(_) => self.continuous_states.push(port_id),
-            PortKind::DiscreteState(_) => self.discrete_states.push(port_id),
-            PortKind::Parameter(_) => self.parameters.push(port_id),
+            PortKind::DiscreteState => self.discrete_states.push(port_id),
+            PortKind::Parameter => self.parameters.push(port_id),
             _ => {}
         }
     }
