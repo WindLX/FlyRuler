@@ -1,4 +1,6 @@
-use pyo3::pyclass;
+use std::hash::Hash;
+
+use pyo3::{pyclass, pymethods};
 use slotmap::new_key_type;
 
 new_key_type! {
@@ -22,11 +24,67 @@ new_key_type! {
     /// + 关系: 必须属于某个 Block。
     #[pyclass]
     pub struct PortId;
+}
 
-    /// 唯一标识一个中间计算信号或 IR 节点
-    /// + 职责: 标识 IR 图中的计算节点或中间信号。
-    /// + 特性: 仅作为标识符使用, 不包含具体数据。
-    /// + 关系: 可作为 IR 图中节点的输入或输出。
-    #[pyclass]
-    pub struct SymbolId;
+#[pymethods]
+impl BlockId {
+    pub fn __repr__(&self) -> String {
+        format!("{:?}", self)
+    }
+
+    pub fn __str__(&self) -> String {
+        format!("{:?}", self)
+    }
+
+    pub fn __hash__(&self) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.hash(&mut hasher);
+        std::hash::Hasher::finish(&hasher)
+    }
+
+    pub fn __eq__(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+#[pymethods]
+impl SystemId {
+    pub fn __repr__(&self) -> String {
+        format!("{:?}", self)
+    }
+
+    pub fn __str__(&self) -> String {
+        format!("{:?}", self)
+    }
+
+    pub fn __hash__(&self) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.hash(&mut hasher);
+        std::hash::Hasher::finish(&hasher)
+    }
+
+    pub fn __eq__(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+#[pymethods]
+impl PortId {
+    pub fn __repr__(&self) -> String {
+        format!("{:?}", self)
+    }
+
+    pub fn __str__(&self) -> String {
+        format!("{:?}", self)
+    }
+
+    pub fn __hash__(&self) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.hash(&mut hasher);
+        std::hash::Hasher::finish(&hasher)
+    }
+
+    pub fn __eq__(&self, other: &Self) -> bool {
+        self == other
+    }
 }

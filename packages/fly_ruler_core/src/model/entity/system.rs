@@ -114,8 +114,12 @@ impl SystemData {
         self.children_blocks.insert(name, id);
     }
 
-    pub fn contains_exposed_input(&self, name: &str) -> bool {
+    pub fn contains_exposed_input_name(&self, name: &str) -> bool {
         self.exposed_inputs.contains_key(name)
+    }
+
+    pub fn contains_exposed_input(&self, target: &PortId) -> bool {
+        self.exposed_inputs.values().any(|id| id == target)
     }
 
     pub fn get_exposed_input(&self, name: &str) -> Option<PortId> {
@@ -130,8 +134,12 @@ impl SystemData {
         self.exposed_inputs.iter()
     }
 
-    pub fn contains_exposed_output(&self, name: &str) -> bool {
+    pub fn contains_exposed_output_name(&self, name: &str) -> bool {
         self.exposed_outputs.contains_key(name)
+    }
+
+    pub fn contains_exposed_output(&self, target: &PortId) -> bool {
+        self.exposed_outputs.values().any(|id| id == target)
     }
 
     pub fn get_exposed_output(&self, name: &str) -> Option<PortId> {

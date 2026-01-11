@@ -9,7 +9,6 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use thiserror::Error;
 
-use crate::model::types::Dimension;
 use crate::model::{BlockId, PortId, SystemId};
 
 /// All FlyRuler system error types.
@@ -90,17 +89,6 @@ pub enum FlyRulerError {
         block_id: BlockId,
     },
 
-    #[error("Port '{port_name}' is already exposed on system '{system_name}' (ID: {system_id:?})")]
-    #[diagnostic(
-        code(flyruler::topology::port_already_exposed),
-        help("System proxy port names must be unique")
-    )]
-    PortAlreadyExposed {
-        port_name: String,
-        system_name: String,
-        system_id: SystemId,
-    },
-
     #[error("Port (ID: {port_id:?}) not found")]
     #[diagnostic(
         code(flyruler::topology::port_not_found),
@@ -132,11 +120,26 @@ pub enum FlyRulerError {
         system_id: SystemId,
     },
 
+    #[error(
+        "Port '{port_name}' (ID: {port_id:?}) cannot be exposed for system '{system_name}' (ID: {system_id:?}): {reason}"
+    )]
+    #[diagnostic(
+        code(flyruler::topology::invalid_port_expose),
+        help("Check the reason")
+    )]
+    InvalidPortExpose {
+        port_id: PortId,
+        port_name: String,
+        system_name: String,
+        system_id: SystemId,
+        reason: String,
+    },
+
     // Connection-related errors
     #[error(
-        "Connection error: Port '{src_port_name}' (ID: {src_port_id:?}) cannot connect to port '{tgt_port_name}' (ID: {tgt_port_id:?})"
+        "Connection error: Port '{src_port_name}' (ID: {src_port_id:?}) cannot connect to port '{tgt_port_name}' (ID: {tgt_port_id:?}): {reason}"
     )]
-    #[diagnostic(code(flyruler::topology::connection_error), help("{reason}"))]
+    #[diagnostic(code(flyruler::topology::connection_error), help("Check the reason"))]
     ConnectionError {
         src_port_name: String,
         src_port_id: PortId,
@@ -144,6 +147,31 @@ pub enum FlyRulerError {
         tgt_port_id: PortId,
         reason: String,
     },
+
+    #[error(
+        "Unconnected system proxy: Port '{port_name}' (ID: {port_id:?}) has no incoming connection"
+    )]
+    #[diagnostic(
+        code(flyruler::compiler::unconnected_system_proxy),
+        help(
+            "Non-root system proxies must have incoming connections.\nEither connect to this proxy or remove it if unused."
+        )
+    )]
+    UnconnectedSystemProxy { port_id: PortId, port_name: String },
+
+    #[error(
+        "Unconnected block input: Port '{port_name}' (ID: {port_id:?}) has no source connection"
+    )]
+    #[diagnostic(
+        code(flyruler::compiler::unconnected_block_input),
+        help(
+            "All block inputs must be connected to either:\n\
+             - Another block's output\n\
+             - A subsystem's output proxy\n\
+             - The root system's input proxy (via expose_input)"
+        )
+    )]
+    UnconnectedBlockInput { port_id: PortId, port_name: String },
 
     // Dimension-related errors
     #[error("Invalid dimension: Only 0D, 1D, 2D dimensions are supported, got {dimension}D")]
@@ -155,14 +183,6 @@ pub enum FlyRulerError {
     )]
     InvalidDimension { dimension: usize },
 
-    #[error("Dimension mismatch: expected {expected:?}, got {actual:?}")]
-    #[diagnostic(code(flyruler::types::dimension_mismatch), help("Context: {context}"))]
-    DimensionMismatch {
-        expected: Dimension,
-        actual: Dimension,
-        context: String,
-    },
-
     // Compilation-Schedule errors
     #[error("Algebraic loop detected: {message}")]
     #[diagnostic(
@@ -173,22 +193,46 @@ pub enum FlyRulerError {
     )]
     AlgebraicLoop { message: String },
 
-    // IR generation errors
-    #[error("IR generation error: {message}")]
+    #[error("Analysis has not been performed yet")]
     #[diagnostic(
-        code(flyruler::ir::generation_error),
-        help("Ensure that symbolic operations are performed within a tracing context")
+        code(flyruler::compiler::analysis_not_performed),
+        help("Call analyze() before accessing compiled data")
     )]
-    IrGenerationError { message: String },
+    AnalysisNotPerformed,
 
-    #[error("Compilation error: {0}")]
-    #[diagnostic(code(flyruler::compiler::error))]
-    CompilationError(String),
+    #[error("Missing output in block '{block_path}': output '{port_name}' was not computed")]
+    #[diagnostic(
+        code(flyruler::runtime::missing_output),
+        help("Ensure compute_outputs() returns a dict containing key '{port_name}'")
+    )]
+    MissingOutputError {
+        block_path: String,
+        port_name: String,
+    },
 
-    // Serialization errors
-    #[error("Serialization error: {0}")]
-    #[diagnostic(code(flyruler::serialization::error))]
-    SerializationError(#[from] serde_json::Error),
+    #[error(
+        "Missing derivative in block '{block_path}': derivative for state '{state_name}' was not computed"
+    )]
+    #[diagnostic(
+        code(flyruler::runtime::missing_derivative),
+        help("Ensure compute_derivatives() returns a dict containing key '{state_name}'")
+    )]
+    MissingDerivativeError {
+        block_path: String,
+        state_name: String,
+    },
+
+    #[error(
+        "Missing next step in block '{block_path}': next step for discrete state '{state_name}' was not computed"
+    )]
+    #[diagnostic(
+        code(flyruler::runtime::missing_next_step),
+        help("Ensure compute_next_step() returns a dict containing key '{state_name}'")
+    )]
+    MissingNextStateError {
+        block_path: String,
+        state_name: String,
+    },
 }
 
 impl From<FlyRulerError> for PyErr {

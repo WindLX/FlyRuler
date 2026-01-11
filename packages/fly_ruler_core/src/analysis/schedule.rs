@@ -137,11 +137,6 @@ impl ExecutionSchedule {
         self.position.get(&block).copied()
     }
 
-    /// Iterate over blocks in execution order.
-    pub fn iter(&self) -> impl Iterator<Item = BlockId> {
-        self.order.iter().copied()
-    }
-
     /// Number of blocks in the schedule.
     pub fn len(&self) -> usize {
         self.order.len()
@@ -257,7 +252,7 @@ mod tests {
 
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
 
-        let order: Vec<_> = schedule.iter().collect();
+        let order: Vec<_> = schedule.order().to_vec();
         assert_eq!(order.len(), 3);
 
         // Verify topological order
@@ -354,7 +349,11 @@ mod tests {
 
         // Verify that schedule respects routing dependencies
         assert_eq!(schedule.len(), 3);
-        assert_eq!(routing.len(), 2);
+        // Three block chain has:
+        // - 2 block-to-block connections
+        // - 1 exposed input (input_proxy -> block0_input)
+        // - 1 exposed output (block2_output -> output_proxy)
+        assert_eq!(routing.len(), 4);
     }
 
     #[test]
@@ -386,11 +385,11 @@ mod tests {
         let block3 = topo.add_block(root, "Block3", false).unwrap();
 
         // Add some ports but don't connect them
-        topo.add_output_port_to_block(block1, "out", Dimension::Scalar(), DType::Float, "", "")
+        topo.add_output_to_block(block1, "out", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
-        topo.add_output_port_to_block(block2, "out", Dimension::Scalar(), DType::Float, "", "")
+        topo.add_output_to_block(block2, "out", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
-        topo.add_output_port_to_block(block3, "out", Dimension::Scalar(), DType::Float, "", "")
+        topo.add_output_to_block(block3, "out", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
         let routing = RoutingTable::from_topology(&topo).unwrap();
