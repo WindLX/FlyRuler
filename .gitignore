@@ -40,3 +40,12 @@ coverage/
 # 忽略临时的仿真输出文件等
 *.log
 output/
+results*
+
+# --- Local Assistant Metadata ---
+.claude/
+.agents/
+.codex/
+.prompt/
+.promt/
+CLAUDE.md
