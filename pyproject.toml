@@ -1,12 +1,13 @@
 [project]
-name = "fly-ruler-workspace"
+name = "fly-ruler-super"
 version = "0.1.0"
-description = "FlyRuler modeling tool workspace"
+description = "FlyRuler super-repo for integrated development"
 requires-python = ">=3.12"
-
-[tool.uv.workspace]
-members = [
-    "packages/fly_ruler_core",
-    "services/fly_ruler_server",
-    "packages/fly_ruler_std",
+dependencies = [
+    "fly-ruler-core",
+    "fly-ruler-std",
 ]
+
+[tool.uv.sources]
+fly_ruler_core = { path = "packages/fly_ruler_core", editable = true }
+fly_ruler_std = { path = "packages/fly_ruler_std", editable = true }
