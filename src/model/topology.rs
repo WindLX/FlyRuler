@@ -982,9 +982,9 @@ impl Topology {
 
             // 2. 向上回溯 System 直到 Root
             while let Some(sys) = self.systems.get(parent_sys) {
-                if sys.parent().is_none() {
-                    break;
-                } // Root 通常不显示，或者显示为 root
+                // if sys.parent().is_none() {
+                //     break;
+                // } // Root 通常不显示，或者显示为 root
                 parts.push(sys.name().to_string());
 
                 if let Some(p) = sys.parent() {

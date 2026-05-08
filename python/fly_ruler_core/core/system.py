@@ -1,12 +1,14 @@
-from typing import Any, Generic, Type
+from typing import Any, Generic, Type, TypeVar
 
 from .._core import PyTopology, SystemId
 from .backend import MathBackend
 from .base import FlyRulerObject
-from .block import Block, TConfig
-from .interface import SystemProxySpec
+from .block import Block
+from .interface import BlockConfig, SystemProxySpec
 from .port import Port, SystemProxyPort
 from .types import Symbol
+
+TBlock = TypeVar("TBlock", bound=Block[Any, Any])
 
 
 class System(FlyRulerObject[SystemId], Generic[Symbol]):
@@ -85,10 +87,10 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
 
     def add_block(
         self,
-        block_cls: Type[Block[TConfig, Symbol]],
+        block_cls: Type[TBlock],
         name: str,
-        config: TConfig | None = None,
-    ) -> Block[TConfig, Symbol]:
+        config: BlockConfig | None = None,
+    ) -> TBlock:
         blk = block_cls(
             backend=self._backend,
             parent=self,
@@ -130,7 +132,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
 
     # --- Property Access (Recursive Lookup) ---
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> "Any":
         """
         支持 sys.sub_sys, sys.block, sys.exposed_port
         返回类型: System | Block | Port
