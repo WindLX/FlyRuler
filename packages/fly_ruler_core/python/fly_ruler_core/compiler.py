@@ -16,6 +16,7 @@ from ._core import (
     PyCompiler,
     PyExecutionPlan,
     PyProbeMapping,
+    PyRoutingTable,
     PySlicePlan,
     PyTopology,
     PyVectorLayout,
@@ -231,6 +232,14 @@ class CompiledModel(Generic[Symbol]):
 # =========================================================
 
 
+@dataclass
+class CompilerSpec(Generic[Symbol]):
+    """编译器规范"""
+
+    integrator_cls: Type[Integrator[Symbol]]
+    dt: float
+
+
 class Compiler(Generic[Symbol]):
     """
     FlyRuler 编译器。
@@ -239,21 +248,12 @@ class Compiler(Generic[Symbol]):
     使用 Rust 端的拓扑分析来确定执行顺序和布局。
     """
 
-    def __init__(self, system: System[Symbol]):
-        self.system = system
-        self.backend: Type[MathBackend[Symbol]] = system.backend
-        self.topology: PyTopology = system.topology
-
-        # 使用 Rust 端的编译器进行拓扑分析
-        self._rust_compiler = PyCompiler(self.topology)
-
-        # BlockId -> Block 实例映射
-        self._block_map: dict[BlockId, Block[Any, Symbol]] = {}
+    def __init__(self, spec: CompilerSpec[Symbol]):
+        self.spec = spec
 
     def compile(
         self,
-        integrator_cls: Type[Integrator[Symbol]],
-        dt: float,
+        system: System[Symbol],
     ) -> CompiledModel[Symbol]:
         """
         执行编译流程。
@@ -266,28 +266,38 @@ class Compiler(Generic[Symbol]):
         Returns:
             CompiledModel: 编译产物，包含可执行的仿真函数
         """
+        backend: Type[MathBackend[Symbol]] = system.backend
+        topology: PyTopology = system.topology
+
+        integrator_cls = self.spec.integrator_cls
+        dt = self.spec.dt
+
         # 1. 调用 Rust 端的拓扑分析
+        self._rust_compiler = PyCompiler(topology)
         self._rust_compiler.analyze()
 
         # 2. 构建 BlockId -> Block 实例映射（递归遍历所有子系统）
-        self._build_block_map()
+        self._block_map = self._build_block_map(system)
 
         # 3. 获取执行计划和布局
+        routing = self._rust_compiler.routing
         execution_plan = self._rust_compiler.execution_plan
         layout = self._rust_compiler.layout
         execution_order = self._rust_compiler.execution_order
 
         # 4. Trace 探针以构建 probe layout
-        probe_layout = self._trace_probes(self.backend, layout, execution_plan)
+        probe_layout = self._trace_probes(
+            backend, self._block_map, layout, execution_plan
+        )
 
         # 5. 生成连续动力学函数
         continuous_fn = self._generate_continuous_function(
-            self.backend, layout, probe_layout, execution_plan
+            backend, self._block_map, routing, layout, probe_layout, execution_plan
         )
 
         # 6. 扫描流形索引并创建积分器
         manifold_indices_dict = layout.manifold_indices_plan
-        integrator = integrator_cls(self.backend, dt, manifold_indices_dict)
+        integrator = integrator_cls(backend, dt, manifold_indices_dict)
 
         # 7. 生成离散步进函数
         discrete_fn = self._generate_discrete_function(continuous_fn, integrator)
@@ -300,31 +310,35 @@ class Compiler(Generic[Symbol]):
             probe_layout=probe_layout,
             execution_order=execution_order,
             block_map=self._block_map,
-            system=self.system,
+            system=system,
             dt=dt,
-            backend=self.backend,
+            backend=backend,
         )
 
-    def _build_block_map(self):
+    @staticmethod
+    def _build_block_map(system: System[Symbol]) -> dict[BlockId, Block[Any, Symbol]]:
         """
         构建 BlockId -> Block 实例的映射。
 
         递归遍历所有子系统，收集所有 Block。
         """
-        self._block_map = {}
-        self._collect_blocks_recursive(self.system)
+        block_map = {}
 
-    def _collect_blocks_recursive(self, system: System):
-        """递归收集系统及其子系统中的所有 Block"""
-        for block in system.blocks.values():
-            self._block_map[block.id] = block
+        def _collect_blocks_recursive(system: System):
+            """递归收集系统及其子系统中的所有 Block"""
+            for block in system.blocks.values():
+                block_map[block.id] = block
 
-        for subsys in system.subsystems.values():
-            self._collect_blocks_recursive(subsys)
+            for subsys in system.subsystems.values():
+                _collect_blocks_recursive(subsys)
 
+        _collect_blocks_recursive(system)
+        return block_map
+
+    @staticmethod
     def _trace_probes(
-        self,
         backend: Type[MathBackend[Symbol]],
+        block_map: dict[BlockId, Block[Any, Symbol]],
         layout: PyVectorLayout,
         execution_plan: PyExecutionPlan,
     ) -> PyProbeMapping:
@@ -333,7 +347,6 @@ class Compiler(Generic[Symbol]):
         """
         probe_layout = PyProbeMapping()
         dims = layout.dimensions
-        block_map = self._block_map
 
         # 构造 Dummy 输入 (全 0)
         t_dummy = backend.vector([0.0])
@@ -405,17 +418,17 @@ class Compiler(Generic[Symbol]):
 
         return probe_layout
 
+    @staticmethod
     def _generate_continuous_function(
-        self,
         backend: Type[MathBackend[Symbol]],
+        block_map: dict[BlockId, Block[Any, Symbol]],
+        routing: PyRoutingTable,
         layout: PyVectorLayout,
         probe_layout: PyProbeMapping,
         execution_plan: PyExecutionPlan,
     ) -> StepFnType:
         """生成连续动力学闭包函数"""
         # 捕获必要的引用
-        block_map = self._block_map
-        routing = self._rust_compiler.routing
         contexts = execution_plan.contexts
 
         def step(
@@ -539,8 +552,9 @@ class Compiler(Generic[Symbol]):
 
         return step
 
+    @staticmethod
     def _generate_discrete_function(
-        self, continuous_fn: StepFnType, integrator: Integrator[Symbol]
+        continuous_fn: StepFnType, integrator: Integrator[Symbol]
     ) -> StepFnType:
         """基于连续函数和积分器生成离散步进函数"""
 

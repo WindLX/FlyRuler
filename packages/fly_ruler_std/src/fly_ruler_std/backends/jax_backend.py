@@ -6,13 +6,11 @@ JAX Backend for FlyRuler
 
 from typing import Any, Callable
 
-import numpy as np
-from jax import Array
-from jax import lax
 import jax.numpy as jnp
+import numpy as np
+from fly_ruler_core.core import IndexExpr, Interpolator, MathBackend
+from jax import Array, lax
 from jax.scipy.interpolate import RegularGridInterpolator
-
-from fly_ruler_core.core import Interpolator, IndexExpr, MathBackend
 
 
 class JAXInterpolator(Interpolator[Array]):
@@ -166,9 +164,8 @@ class JAXBackend(MathBackend[Array]):
                     for row in data
                 ]
                 return jnp.vstack(rows)
-        elif isinstance(data, np.ndarray):
-            if data.ndim == 2:
-                return jnp.array(data)
+        elif isinstance(data, np.ndarray) and data.ndim == 2:
+            return jnp.array(data)
         return jnp.asarray(data)
 
     @staticmethod
@@ -304,6 +301,10 @@ class JAXBackend(MathBackend[Array]):
     @staticmethod
     def exp(x: Array) -> Array:
         return jnp.exp(x)
+
+    @staticmethod
+    def power(x: Array, y: Array | float) -> Array:
+        return jnp.power(x, y)
 
     @staticmethod
     def log(x: Array) -> Array:
@@ -495,7 +496,10 @@ class JAXBackend(MathBackend[Array]):
 
     @staticmethod
     def ste(forward_value: Array, backward_value: Array) -> Array:
-        """Straight-Through Estimator: use forward value in forward pass, backward value in backward pass."""
+        """
+        Straight-Through Estimator: use forward value in forward pass,
+        backward value in backward pass.
+        """
         return forward_value + lax.stop_gradient(backward_value - forward_value)
 
     @staticmethod

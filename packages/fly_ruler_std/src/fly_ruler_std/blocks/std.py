@@ -1,4 +1,4 @@
-from . import connection, continous, discrete, physics, actuator, wind
+from . import actuator, connection, continous, discrete, physics, wind
 
 __all__ = [
     "connection",

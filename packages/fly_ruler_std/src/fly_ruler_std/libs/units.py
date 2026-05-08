@@ -100,6 +100,11 @@ class Mass:
         return lbm * Mass.LB_TO_KG
 
     @staticmethod
+    def kg_to_lbm(kg: Any) -> Any:
+        """kg -> Pound-mass (lbm)"""
+        return kg / Mass.LB_TO_KG
+
+    @staticmethod
     def weight_lbs_to_mass_slugs(weight_lbs: Any) -> Any:
         """
         Convert Weight (lbf) to Mass (slugs).
@@ -199,6 +204,26 @@ class Pressure:
     def pa_to_inhg(pa: Any) -> Any:
         """Pa -> inHg"""
         return pa / Pressure.INHG_TO_PA
+
+    @staticmethod
+    def psi_to_pa(psi: Any) -> Any:
+        """lb/in^2 (psi) -> Pa"""
+        return psi * Pressure.PSI_TO_PA
+
+    @staticmethod
+    def pa_to_psi(pa: Any) -> Any:
+        """Pa -> lb/in^2 (psi)"""
+        return pa / Pressure.PSI_TO_PA
+
+    @staticmethod
+    def atm_to_pa(atm: Any) -> Any:
+        """Atmospheres -> Pa"""
+        return atm * Pressure.ATM_TO_PA
+
+    @staticmethod
+    def pa_to_atm(pa: Any) -> Any:
+        """Pa -> Atmospheres"""
+        return pa / Pressure.ATM_TO_PA
 
 
 class Temperature:

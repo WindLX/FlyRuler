@@ -1,7 +1,8 @@
 from __future__ import annotations
-from typing import Type, NamedTuple, Generic
 
-from fly_ruler_core.core import Symbol, MathBackend
+from typing import Generic, NamedTuple, Type
+
+from fly_ruler_core.core import MathBackend, Symbol
 
 
 class Atmosphere(Generic[Symbol], NamedTuple):
@@ -26,7 +27,8 @@ class Atmosphere(Generic[Symbol], NamedTuple):
     ) -> Atmosphere:
         """
         US Standard Atmosphere 1976 (Simplified to Troposphere/Stratosphere transition).
-        Valid roughly up to 20km (implementation focuses on Troposphere < 11km model usually).
+        Valid roughly up to 20km
+        (implementation focuses on Troposphere < 11km model usually).
 
         Args:
             altitude: Geopotential altitude (H) in meters.

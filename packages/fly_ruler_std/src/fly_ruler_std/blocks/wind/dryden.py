@@ -1,10 +1,19 @@
 from typing import Type
 
 import numpy as np
+from fly_ruler_core.core import (
+    BlockDefinition,
+    ConfiglessBlock,
+    Interpolator,
+    MathBackend,
+    Symbol,
+    SymbolGroup,
+    System,
+)
 
-from ...core import Symbol, MathBackend, ConfiglessBlock, BlockDefinition, Interpolator
-from fly_ruler.libs.units import Length, Speed
-from fly_ruler.libs.rotation import Quaternion
+from fly_ruler_std.libs.rotation import Quaternion
+from fly_ruler_std.libs.units import Length, Speed
+
 from ..registry import register
 
 
@@ -18,9 +27,13 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
     """
 
     def __init__(
-        self, backend: Type[MathBackend[Symbol]], name: str = "dryden_turbulence"
+        self,
+        backend: Type[MathBackend[Symbol]],
+        name: str = "dryden_turbulence",
+        *,
+        parent: System,
     ):
-        super().__init__(backend, name, is_direct_feedthrough=False)
+        super().__init__(backend, name=name, is_direct_feedthrough=False, parent=parent)
 
         # Internal constants
         self.max_height_low = 1000  # feet
@@ -75,19 +88,15 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
                 "wind_speed_low",
                 dim=(1,),
                 unit="m/s",
-                default=15.0,
                 desc="Low altitude wind speed",
             )
             .declare_param(
                 "scale_length_high",
                 dim=(1,),
                 unit="m",
-                default=533.4,
                 desc="High altitude scale length (1750 ft)",
             )
-            .declare_param(
-                "wing_span", dim=(1,), unit="m", default=10.0, desc="Wing span"
-            )
+            .declare_param("wing_span", dim=(1,), unit="m", desc="Wing span")
         )
         return bd
 
@@ -120,19 +129,6 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
         )
 
         return interp
-
-    def initialize(self, p: dict[str, Symbol]) -> dict[str, dict[str, Symbol]]:
-        backend = self.backend
-        return {
-            "x": {
-                "u_gw": backend.zeros((1,)),
-                "v_gw": backend.zeros((2,)),
-                "w_gw": backend.zeros((2,)),
-                "p_gw": backend.zeros((1,)),
-                "q_gw": backend.zeros((1,)),
-                "r_gw": backend.zeros((1,)),
-            }
-        }
 
     def _calc_low_alt_params(
         self, alt_ft: Symbol, wind_speed_low_fps: Symbol
@@ -243,7 +239,7 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
                     (
                         backend.sqrt(0.8 / V)
                         / (backend.power(L_wg, 1 / 3))
-                        * np.power(np.pi / 4 / wing_span_ft, 1 / 6)
+                        * backend.power(np.pi / 4 / wing_span_ft, 1 / 6)
                         * noise[3]
                     )
                     - x_p_gw
@@ -267,10 +263,10 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
 
     def _compute_core(
         self,
-        x: dict[str, Symbol],
-        u: dict[str, Symbol],
-        p: dict[str, Symbol],
-    ):
+        x: SymbolGroup,
+        u: SymbolGroup,
+        p: SymbolGroup,
+    ) -> tuple[SymbolGroup, Symbol, Symbol]:
         backend = self.backend
 
         # Extract inputs
@@ -407,29 +403,29 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
             is_turb_off, backend.zeros_like(gust_omega), gust_omega
         )
 
-        return d_states, Speed.fps_to_mps(gust_body), gust_omega
+        return SymbolGroup(d_states), Speed.fps_to_mps(gust_body), gust_omega
 
     def compute_derivatives(
         self,
         t: Symbol,
-        x: dict[str, Symbol],
-        xd: dict[str, Symbol],
-        u: dict[str, Symbol],
-        p: dict[str, Symbol],
-    ) -> dict[str, Symbol]:
+        x: SymbolGroup,
+        xd: SymbolGroup,
+        u: SymbolGroup,
+        p: SymbolGroup,
+    ) -> SymbolGroup:
         d_states, _, _ = self._compute_core(x, u, p)
         return d_states
 
     def compute_outputs(
         self,
         t: Symbol,
-        x: dict[str, Symbol],
-        xd: dict[str, Symbol],
-        u: dict[str, Symbol],
-        p: dict[str, Symbol],
-    ) -> dict[str, Symbol]:
+        x: SymbolGroup,
+        xd: SymbolGroup,
+        u: SymbolGroup,
+        p: SymbolGroup,
+    ) -> SymbolGroup:
         _, gust_vel, gust_omega = self._compute_core(x, u, p)
-        return {
-            "gust_vel_body": gust_vel,
-            "gust_omega_body": gust_omega,
-        }
+        return SymbolGroup(
+            gust_vel_body=gust_vel,
+            gust_omega_body=gust_omega,
+        )

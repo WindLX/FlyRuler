@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from typing import Type, Any, TypeVar
-from pydantic import BaseModel, Field
+from typing import Any, Type, TypeVar
 
 from fly_ruler_core.core import Block, BlockDefinition
-
+from pydantic import BaseModel, Field
 
 # --- 数据交互模型 (DTOs) ---
 
@@ -79,7 +78,6 @@ class BlockRegistry:
         API 1: 获取所有注册 Block 的目录。
         前端在加载编辑器时调用此方法。
         """
-        categories = set(self._categories.values())
         catalog = []
         for type_id, cls in self._blocks.items():
             # 1. 获取 Config 类
@@ -91,7 +89,8 @@ class BlockRegistry:
             schema = ConfigClass.model_json_schema()
 
             # 3. 判断是否为无配置 Block
-            # 如果 Schema 只有 title 和 type='object' 而没有 properties，或者 properties 为空
+            # 如果 Schema 只有 title 和 type='object' 而没有 properties，
+            # 或者 properties 为空
             props = schema.get("properties", {})
             is_configless = len(props) == 0
 
@@ -105,7 +104,8 @@ class BlockRegistry:
                 except Exception as e:
                     # 容错：如果静态计算失败，就当作普通 Block 处理
                     print(
-                        f"Warning: Failed to pre-calculate definition for {type_id}: {e}"
+                        f"Warning: Failed to pre-calculate definition "
+                        f"for {type_id}: {e}"
                     )
                     is_configless = False
 
@@ -145,11 +145,12 @@ class BlockRegistry:
 
         except Exception as e:
             # 这里应该捕获 Pydantic 的 ValidationError 并转换成友好的错误信息
-            raise RuntimeError(f"Failed to define block '{request.type_id}': {str(e)}")
+            raise RuntimeError(
+                f"Failed to define block '{request.type_id}': {str(e)}"
+            ) from e
 
 
 # --- 全局单例实例 ---
-# 在其他地方使用 from fly_ruler.blocks.registry import global_registry
 global_registry = BlockRegistry()
 
 register = global_registry.register

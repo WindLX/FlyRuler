@@ -1,17 +1,17 @@
 from typing import Type
 
 import numpy as np
-from pydantic import Field
-
 from fly_ruler_core.core import (
+    Block,
+    BlockConfig,
+    BlockDefinition,
     MathBackend,
-    System,
     Symbol,
     SymbolGroup,
-    Block,
-    BlockDefinition,
-    BlockConfig,
+    System,
 )
+from pydantic import Field
+
 from ..registry import register
 
 

@@ -6,10 +6,9 @@ CasADi Backend for FlyRuler
 
 from typing import Any, Callable, cast
 
-import numpy as np
 import casadi as ca
-
-from fly_ruler_core.core import Interpolator, IndexExpr, MathBackend
+import numpy as np
+from fly_ruler_core.core import IndexExpr, Interpolator, MathBackend
 
 
 class CasADiInterpolator(Interpolator[ca.SX]):
@@ -144,14 +143,14 @@ class CasADiBackend(MathBackend[ca.SX]):
     def asarray(data: Any) -> np.ndarray:
         """Convert CasADi array to numpy array."""
         if isinstance(data, (ca.SX, ca.MX, ca.DM)):
-            # Convert to numpy, preserving shape but removing singleton dimensions carefully
+            # Convert to numpy, preserving shape
+            # but removing singleton dimensions carefully
             arr = np.array(data.full())
             # Only squeeze if it's a 2D column/row vector, preserve 1D arrays
-            if arr.ndim == 2:
-                if arr.shape[1] == 1:  # Column vector (n, 1) -> (n,)
-                    return arr.squeeze()
-                elif arr.shape[0] == 1:  # Row vector (1, n) -> (n,)
-                    return arr.squeeze()
+            if arr.ndim == 2 and (
+                arr.shape[1] == 1 or arr.shape[0] == 1
+            ):  # Column vector (n, 1) -> (n,)
+                return arr.squeeze()
             return arr
         return np.asarray(data)
 
@@ -376,6 +375,10 @@ class CasADiBackend(MathBackend[ca.SX]):
     @staticmethod
     def exp(x: ca.SX) -> ca.SX:
         return ca.exp(x)
+
+    @staticmethod
+    def power(x: ca.SX, y: ca.SX | float) -> ca.SX:
+        return ca.power(x, y)
 
     @staticmethod
     def log(x: ca.SX) -> ca.SX:
@@ -653,10 +656,10 @@ class CasADiBackend(MathBackend[ca.SX]):
         else:
             try:
                 arr = ca.DM(data).full()
-            except Exception:
+            except Exception as e:
                 raise RuntimeError(
                     "Cannot convert symbolic SX to numpy. Evaluate it first."
-                )
+                ) from e
 
         if arr.size == 1:
             return float(arr.item())
@@ -685,16 +688,13 @@ class CasADiBackend(MathBackend[ca.SX]):
             output_names: 输出参数名列表
         """
         args = []
-        for n, s in zip(input_names, input_shapes):
+        for n, s in zip(input_names, input_shapes, strict=False):
             size = int(np.prod(s))
             args.append(ca.SX.sym(n, size))  # type: ignore[arg-type]
 
         outs = func(*args)
 
-        if not isinstance(outs, (list, tuple)):
-            outs = [outs]
-        else:
-            outs = list(outs)
+        outs = [outs] if not isinstance(outs, (list, tuple)) else list(outs)
 
         return ca.Function(name, args, outs, input_names, output_names)
 

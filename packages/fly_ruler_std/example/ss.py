@@ -1,11 +1,10 @@
-from fly_ruler_core import Compiler
+import numpy as np
+from fly_ruler_core import Compiler, CompilerSpec
 from fly_ruler_core.core import System
 
-from fly_ruler_std.integrator import RK4Integrator, EulerIntegrator
+from fly_ruler_std.backends import NumpyBackend
 from fly_ruler_std.blocks.continous import StateSpace
-from fly_ruler_std.backends import CasADiBackend, NumpyBackend
-
-import numpy as np
+from fly_ruler_std.integrator import EulerIntegrator
 
 
 def main():
@@ -26,7 +25,9 @@ def main():
     C = np.array([[1.0, 0.0]])
     D = np.array([[0.0]])
 
-    model = Compiler(system).compile(EulerIntegrator, dt=0.1)
+    model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.1)).compile(
+        system=system
+    )
 
     p = model.build_p({ss.A.path: A, ss.B.path: B, ss.C.path: C, ss.D.path: D})
     x = model.build_x({ss.x.path: model.backend.ones((ss.config.xdim,))})
@@ -43,7 +44,8 @@ def main():
         x_map = model.get_x(x)
         y_map = model.get_y(y)
         print(
-            f"Time: {i * 0.1:.1f} s, State: {x_map[ss.x.path]}, Output: {y_map.output_y}"
+            f"Time: {i * 0.1:.1f} s, State: {x_map[ss.x.path]}, "
+            f"Output: {y_map.output_y}"
         )
 
 

@@ -1,14 +1,13 @@
 """新的 Recorder API 示例 - 高效的数据记录"""
 
-from fly_ruler_core import Compiler
+import numpy as np
+from fly_ruler_core import Compiler, CompilerSpec
 from fly_ruler_core.core import System
 
-from fly_ruler_std.integrator import EulerIntegrator
-from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.backends import NumpyBackend
+from fly_ruler_std.blocks.continous import StateSpace
+from fly_ruler_std.integrator import EulerIntegrator
 from fly_ruler_std.runtime.recorder import Recorder
-
-import numpy as np
 
 
 def example_step_by_step():
@@ -30,7 +29,9 @@ def example_step_by_step():
     C = np.array([[1.0, 0.0]])
     D = np.array([[0.0]])
 
-    model = Compiler(system).compile(EulerIntegrator, dt=0.1)
+    model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.1)).compile(
+        system=system
+    )
 
     # 初始化
     p = model.build_p({ss.A.path: A, ss.B.path: B, ss.C.path: C, ss.D.path: D})
@@ -93,7 +94,9 @@ def example_batch_recording():
     C = np.array([[1.0, 0.0]])
     D = np.array([[0.0]])
 
-    model = Compiler(system).compile(EulerIntegrator, dt=0.1)
+    model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.1)).compile(
+        system=system
+    )
 
     # 运行3个不同初始条件的批次
     batch_size = 3
