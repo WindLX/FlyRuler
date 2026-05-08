@@ -55,9 +55,13 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
     def define(cls, config: _SimpleActuatorConfig) -> BlockDefinition:
         bd = (
             BlockDefinition()
-            .declare_input("cmd", dim=(config.adim,), desc="Actuator command")
-            .declare_output("pos", dim=(config.adim,), desc="Actuator position")
-            .declare_state("pos", dim=(config.adim,), desc="Actuator position")
+            .declare_input("command", dim=(config.adim,), desc="Actuator command")
+            .declare_output(
+                "position_out", dim=(config.adim,), desc="Actuator position"
+            )
+            .declare_state(
+                "position", dim=(config.adim,), desc="Actuator position state"
+            )
             .declare_param(
                 "gain",
                 dim=(config.adim,),
@@ -96,8 +100,8 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
     ) -> SymbolGroup:
         backend = self.backend
 
-        val_cmd = u.cmd
-        val_pos = x.pos
+        val_cmd = u.command
+        val_pos = x.position
 
         gain = p.gain
         rate_limit = p.rate_limit
@@ -114,7 +118,7 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
             dpos = gain * error
             dpos = backend.clip(dpos, -rate_limit, rate_limit)
 
-        return SymbolGroup(pos=dpos)
+        return SymbolGroup(position=dpos)
 
     def compute_outputs(
         self,
@@ -124,5 +128,5 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
         u: SymbolGroup,
         p: SymbolGroup,
     ) -> SymbolGroup:
-        val_pos = x.pos
-        return SymbolGroup(pos=val_pos)
+        val_pos = x.position
+        return SymbolGroup(position_out=val_pos)

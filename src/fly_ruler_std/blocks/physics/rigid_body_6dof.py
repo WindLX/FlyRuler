@@ -73,16 +73,16 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
         )
 
         bd.declare_output(
-            "pos_ned", dim=(3,), unit="m", desc="Position in NED frame"
+            "pos_ned_out", dim=(3,), unit="m", desc="Position in NED frame"
         ).declare_output(
-            "vel_body", dim=(3,), unit="m/s", desc="Velocity in body frame"
+            "vel_body_out", dim=(3,), unit="m/s", desc="Velocity in body frame"
         ).declare_output(
-            "quat",
+            "quat_out",
             dim=(4,),
             unit="dimensionless",
             desc="Quaternion (body frame relative to NED frame)",
         ).declare_output(
-            "omega_body",
+            "omega_body_out",
             dim=(3,),
             unit="rad/s",
             desc="Angular velocity in body frame",
@@ -265,10 +265,10 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
         gamma_rad, chi_rad = body_vel_to_flight_path(backend, vel_body)
 
         return SymbolGroup(
-            pos_ned=pos_ned,
-            vel_body=vel_body,
-            quat=quat,
-            omega_body=omega_body,
+            pos_ned_out=pos_ned,
+            vel_body_out=vel_body,
+            quat_out=quat,
+            omega_body_out=omega_body,
             pos_lla=pos_lla,
             velocity_ned=vel_ned,
             euler_angles=euler_angles,

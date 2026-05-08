@@ -51,11 +51,14 @@ class ConstantGravity(ConfiglessBlock[Symbol]):
         u: SymbolGroup,
         p: SymbolGroup,
     ) -> SymbolGroup:
-        g0 = p.get("g0", self.backend.scalar(9.80665))  # 默认值 9.80665 m/s²
+        g0_val = p.get("g0", self.backend.scalar(9.80665))  # 默认值 9.80665 m/s²
 
         # 构造矢量 [0, 0, g0]
         # 注意: NED 系下，重力是指向地心的，即 Down 方向为正
-        g_vec = self.backend.vector([0.0, 0.0, g0])
+        g_vec = self.backend.concatenate(
+            [self.backend.vector([0.0, 0.0]), self.backend.reshape(g0_val, (1,))],
+            axis=0,
+        )
 
         return SymbolGroup(g_ned=g_vec)
 
