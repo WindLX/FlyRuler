@@ -14,7 +14,7 @@ from fly_ruler_core.serializers.schema import (
 class TestSerializationRoundtrip:
     """Integration tests for serialization roundtrip."""
 
-    def test_empty_system_roundtrip(self):
+    def test_empty_system_roundtrip(self) -> None:
         """Test empty system roundtrip serialization."""
         original = SystemData(name="EmptySystem")
 
@@ -28,7 +28,7 @@ class TestSerializationRoundtrip:
         assert restored.exposed_inputs == []
         assert restored.exposed_outputs == []
 
-    def test_single_block_roundtrip(self):
+    def test_single_block_roundtrip(self) -> None:
         """Test system with single block roundtrip."""
         block = BlockData(
             name="GainBlock",
@@ -45,7 +45,7 @@ class TestSerializationRoundtrip:
         assert restored.blocks[0].type_id == "fly_ruler_std.blocks.Gain"
         assert restored.blocks[0].config == {"gain": 2.5}
 
-    def test_multiple_blocks_with_connections_roundtrip(self):
+    def test_multiple_blocks_with_connections_roundtrip(self) -> None:
         """Test system with multiple blocks and connections roundtrip."""
         source = BlockData(name="Source", type_id="Source", config={})
         gain = BlockData(name="Gain", type_id="Gain", config={"gain": 1.0})
@@ -76,7 +76,7 @@ class TestSerializationRoundtrip:
         assert restored.connections[0].src.path == "Source::output"
         assert restored.connections[1].dst.path == "Sink::input"
 
-    def test_nested_subsystems_roundtrip(self):
+    def test_nested_subsystems_roundtrip(self) -> None:
         """Test deeply nested subsystems roundtrip."""
         level3 = SystemData(
             name="Level3",
@@ -98,7 +98,7 @@ class TestSerializationRoundtrip:
         assert restored.subsystems[0].subsystems[0].subsystems[0].name == "Level3"
         assert len(restored.subsystems[0].subsystems[0].subsystems[0].blocks) == 1
 
-    def test_exposed_ports_roundtrip(self):
+    def test_exposed_ports_roundtrip(self) -> None:
         """Test system with exposed ports roundtrip."""
         block = BlockData(name="Processor", type_id="Processor", config={})
         exposed_input = ExposedPortData(
@@ -127,7 +127,7 @@ class TestSerializationRoundtrip:
         assert restored.exposed_outputs[0].name == "system_output"
         assert restored.exposed_outputs[0].target.path == "Processor::output"
 
-    def test_complex_config_roundtrip(self):
+    def test_complex_config_roundtrip(self) -> None:
         """Test block with complex nested config roundtrip."""
         block = BlockData(
             name="ComplexBlock",
@@ -151,7 +151,7 @@ class TestSerializationRoundtrip:
         assert config["bool_param"] is True
         assert config["string_param"] == "test"
 
-    def test_ui_data_roundtrip(self):
+    def test_ui_data_roundtrip(self) -> None:
         """Test block and system UI data roundtrip."""
         block = BlockData(
             name="UIBlock",
@@ -173,7 +173,7 @@ class TestSerializationRoundtrip:
         assert restored.ui_data["canvas_offset"]["x"] == 0
         assert restored.ui_data["zoom"] == 1.5
 
-    def test_cross_subsystem_connection_roundtrip(self):
+    def test_cross_subsystem_connection_roundtrip(self) -> None:
         """Test connections crossing subsystem boundaries roundtrip."""
         inner_system = SystemData(
             name="InnerSystem",
@@ -199,7 +199,7 @@ class TestSerializationRoundtrip:
         assert restored.connections[0].src.path == "OuterBlock::output"
         assert restored.connections[0].dst.path == "InnerSystem.InnerBlock::input"
 
-    def test_special_characters_in_names_roundtrip(self):
+    def test_special_characters_in_names_roundtrip(self) -> None:
         """Test names with special characters roundtrip."""
         block = BlockData(
             name="Block_With_Underscores",
@@ -215,7 +215,7 @@ class TestSerializationRoundtrip:
         assert restored.blocks[0].name == "Block_With_Underscores"
         assert restored.blocks[0].type_id == "my.module.Block123"
 
-    def test_empty_subsystems_array_roundtrip(self):
+    def test_empty_subsystems_array_roundtrip(self) -> None:
         """Test that empty arrays are preserved."""
         original = SystemData(
             name="EmptyArrays",
@@ -235,7 +235,7 @@ class TestSerializationRoundtrip:
         assert restored.exposed_inputs == []
         assert restored.exposed_outputs == []
 
-    def test_direct_feedthrough_flag_roundtrip(self):
+    def test_direct_feedthrough_flag_roundtrip(self) -> None:
         """Test is_direct_feedthrough flag roundtrip."""
         feedthrough_block = BlockData(
             name="Feedthrough",

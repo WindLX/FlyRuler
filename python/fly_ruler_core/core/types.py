@@ -1,11 +1,11 @@
-from typing import Any, Generic, Mapping, Protocol, Self, Sequence, TypeVar, Union
+from typing import Any, Generic, Mapping, Protocol, Self, Sequence, TypeAlias, TypeVar
 
 from ..basic import Dimension
 
 # --- System Type ---
 
 # Define a generic type hint for indices/slices
-IndexExpr = Union[int, slice, Sequence[int], Sequence[bool], type(Ellipsis), None]
+IndexExpr: TypeAlias = int | slice | Sequence[int] | Sequence[bool] | None
 
 
 class SymbolLike(Protocol):

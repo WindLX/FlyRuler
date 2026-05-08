@@ -32,7 +32,7 @@ class SystemSerializer(Generic[Symbol]):
     def __init__(
         self,
         backend: Type[MathBackend[Symbol]],
-        block_registry: dict[str, Type[Block]],
+        block_registry: dict[str, Type[Block[Any, Any]]],
     ):
         """
         Args:
@@ -118,7 +118,7 @@ class SystemSerializer(Generic[Symbol]):
 
     def _dump_block(
         self,
-        block: Block,
+        block: Block[Any, Any],
         ui_metadata: dict[str, Any],
     ) -> BlockData:
         """序列化单个 Block"""
@@ -133,8 +133,8 @@ class SystemSerializer(Generic[Symbol]):
     def _dump_connection(
         self,
         system: System[Symbol],
-        src_port: Port,
-        dst_port: Port,
+        src_port: Port[Any],
+        dst_port: Port[Any],
     ) -> ConnectionData:
         """序列化连接，使用相对于 system 的路径"""
         return ConnectionData(
@@ -145,7 +145,7 @@ class SystemSerializer(Generic[Symbol]):
     def _get_relative_port_ref(
         self,
         system: System[Symbol],
-        port: Port,
+        port: Port[Any],
     ) -> PortRef:
         """
         获取端口相对于 system 的路径引用
@@ -249,7 +249,7 @@ class SystemSerializer(Generic[Symbol]):
         self,
         system: System[Symbol],
         block_data: BlockData,
-    ) -> Block:
+    ) -> Block[Any, Any]:
         """重建单个 Block"""
         block_cls = self.block_registry.get(block_data.type_id)
         if block_cls is None:
@@ -271,7 +271,7 @@ class SystemSerializer(Generic[Symbol]):
         self,
         system: System[Symbol],
         conn_data: ConnectionData,
-    ):
+    ) -> None:
         """重建连接"""
         src_port = self._resolve_port_ref(system, conn_data.src)
         dst_port = self._resolve_port_ref(system, conn_data.dst)
@@ -281,7 +281,7 @@ class SystemSerializer(Generic[Symbol]):
         self,
         system: System[Symbol],
         port_ref: PortRef,
-    ) -> Port:
+    ) -> Port[Any]:
         """
         解析端口引用，返回 Port 对象
 
@@ -299,7 +299,8 @@ class SystemSerializer(Generic[Symbol]):
             current = getattr(current, part)
 
         # 获取端口
-        return getattr(current, port_name)
+        result: Port[Any] = getattr(current, port_name)
+        return result
 
 
 # =========================================================
@@ -308,7 +309,7 @@ class SystemSerializer(Generic[Symbol]):
 
 
 def dump_system(
-    system: System,
+    system: System[Any],
     ui_metadata: dict[str, Any] | None = None,
 ) -> str:
     """将 System 序列化为 JSON 字符串"""
@@ -326,8 +327,8 @@ def dump_system(
 def load_system(
     json_str: str,
     backend: Type[MathBackend[Symbol]],
-    block_registry: dict[str, Type[Block]],
-) -> System:
+    block_registry: dict[str, Type[Block[Any, Any]]],
+) -> System[Any]:
     """从 JSON 字符串重建 System"""
     data = SystemData.from_json(json_str)
     serializer = SystemSerializer(
@@ -337,14 +338,14 @@ def load_system(
     return serializer.load(data)
 
 
-def _collect_block_types(system: System) -> dict[str, Type[Block]]:
+def _collect_block_types(system: System[Any]) -> dict[str, Type[Block[Any, Any]]]:
     """从 System 递归收集所有 Block 类型"""
-    types: dict[str, Type[Block]] = {}
+    collected: dict[str, Type[Block[Any, Any]]] = {}
 
     for block in system.blocks.values():
-        types[block.__class__.__name__] = block.__class__
+        collected[block.__class__.__name__] = block.__class__
 
     for subsys in system.subsystems.values():
-        types.update(_collect_block_types(subsys))
+        collected.update(_collect_block_types(subsys))
 
-    return types
+    return collected

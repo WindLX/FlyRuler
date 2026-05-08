@@ -52,7 +52,7 @@ rebuild: clean build
 # 运行 Python 单元测试
 test-py: develop
     echo "Running Python tests..."
-    uv run pytest tests/python -v
+    uv run pytest python/tests -v
 
 # 运行 Rust 单元测试
 test-rs:
@@ -62,7 +62,7 @@ test-rs:
 # 运行所有集成测试
 test-integration: develop
     echo "Running integration tests..."
-    uv run pytest tests/ -v
+    uv run pytest python/tests/integration -v
 
 # 运行所有测试（Rust + Python）
 test: test-rs test-py
@@ -71,7 +71,7 @@ test: test-rs test-py
 # 测试覆盖率
 test-coverage: develop
     echo "Generating test coverage..."
-    uv run pytest tests/python --cov=fly_ruler_core --cov-report=html --cov-report=term
+    uv run pytest python/tests --cov=fly_ruler_core --cov-report=html --cov-report=term
     echo "Coverage report generated in htmlcov/index.html"
 
 # ============================================================
@@ -83,7 +83,7 @@ fmt:
     echo "Formatting Rust code..."
     cargo fmt --all
     echo "Formatting Python code..."
-    uv run ruff format python/ tests/
+    uv run ruff format python/
     echo "✓ Formatting complete!"
 
 # 代码检查 (Lint + 格式 + 类型检查)
@@ -99,8 +99,8 @@ check-rust:
 # Python 代码检查
 check-python:
     echo "Checking Python code..."
-    uv run ruff check python/ tests/
-    uv run ruff format python/ tests/ --check
+    uv run ruff check python/
+    uv run ruff format python/ --check
     uv run mypy
 
 # 修复自动可修复的 linting 问题
@@ -108,8 +108,8 @@ fix:
     echo "Fixing Rust code..."
     cargo fmt --all
     echo "Fixing Python code..."
-    uv run ruff check --fix python/ tests/
-    uv run ruff format python/ tests/
+    uv run ruff check --fix python/
+    uv run ruff format python/
     echo "✓ Fixes applied!"
 
 # ============================================================

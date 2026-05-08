@@ -1,129 +1,64 @@
 """
 Pytest configuration and fixtures for fly_ruler_core Python tests.
+
+使用真实的类而非 Mock 进行测试。
 """
 
-# Mock the _core module before any imports
-import sys
-from unittest.mock import MagicMock
+from typing import Any
 
 import pytest
+from fly_ruler_core._core import BlockId, PortId, PyTopology, SystemId
+from fly_ruler_core.core.backend import MathBackend
 
 
-class _MockIdType:
-    """Base mock ID type for isinstance checks."""
-
-    pass
-
-
-class _SystemId(_MockIdType):
-    """Mock SystemId type for isinstance checks."""
+class _TestBackend(MathBackend[Any]):
+    """最小化的 MathBackend 具体子类，用于测试。"""
 
     pass
 
 
-class _BlockId(_MockIdType):
-    """Mock BlockId type for isinstance checks."""
-
-    pass
-
-
-class _PortId(_MockIdType):
-    """Mock PortId type for isinstance checks."""
-
-    pass
-
-
-# Create mock for _core module
-_mock_core = MagicMock()
-
-# Set the ID types to our mock types (not MagicMock instances)
-_mock_core.SystemId = _SystemId
-_mock_core.BlockId = _BlockId
-_mock_core.PortId = _PortId
-_mock_core.PyTopology = MagicMock
-
-sys.modules["fly_ruler_core._core"] = _mock_core
+# 绕过 ABC 检查以允许实例化
+_TestBackend.__abstractmethods__ = frozenset()
 
 
 @pytest.fixture
-def mock_topology():
-    """Create a mock PyTopology object with proper ID type returns."""
-    topo = MagicMock()
-    # Set up root to return a proper SystemId instance
-    topo.root = _SystemId()
-    # Set up add_* methods to return proper ID instances
-    topo.add_subsystem = MagicMock(return_value=_SystemId())
-    topo.add_block = MagicMock(return_value=_BlockId())
-    topo.add_input = MagicMock(return_value=_PortId())
-    topo.add_output = MagicMock(return_value=_PortId())
-    topo.add_state = MagicMock(return_value=_PortId())
-    topo.add_discrete_state = MagicMock(return_value=_PortId())
-    topo.add_param = MagicMock(return_value=_PortId())
-    topo.connect = MagicMock(return_value=None)
-    topo.expose_input = MagicMock(return_value=_PortId())
-    topo.expose_output = MagicMock(return_value=_PortId())
-    topo.get_system_path = MagicMock(return_value="")
-    topo.get_block_path = MagicMock(return_value="")
-    topo.get_port_path = MagicMock(return_value="")
-    return topo
+def backend_cls() -> type[MathBackend[Any]]:
+    """返回测试用 Backend 类。"""
+    return _TestBackend
 
 
 @pytest.fixture
-def system_id_type():
-    """Return the SystemId type for isinstance checks."""
-    return _SystemId
+def topology() -> PyTopology:
+    """创建一个真实的 PyTopology 实例。"""
+    return PyTopology()
 
 
 @pytest.fixture
-def block_id_type():
-    """Return the BlockId type for isinstance checks."""
-    return _BlockId
+def system_id(topology: PyTopology) -> SystemId:
+    """返回根系统的 SystemId。"""
+    return topology.root
 
 
 @pytest.fixture
-def port_id_type():
-    """Return the PortId type for isinstance checks."""
-    return _PortId
+def block_id(topology: PyTopology, system_id: SystemId) -> BlockId:
+    """通过添加一个真实 Block 来获取 BlockId。"""
+    return topology.add_block(system_id, "test_block", False)
 
 
 @pytest.fixture
-def mock_system_id():
-    """Create a mock SystemId instance."""
-    return _SystemId()
+def port_id(topology: PyTopology, block_id: BlockId) -> PortId:
+    """通过添加一个真实输入端口来获取 PortId。"""
+    return topology.add_input(block_id, "test_port", [1], "Float", "", "")
 
 
 @pytest.fixture
-def mock_block_id():
-    """Create a mock BlockId instance."""
-    return _BlockId()
-
-
-@pytest.fixture
-def mock_port_id():
-    """Create a mock PortId instance."""
-    return _PortId()
-
-
-@pytest.fixture
-def sample_dimension():
-    """Sample dimension for testing."""
-    return [1]
-
-
-@pytest.fixture
-def sample_dtype():
-    """Sample dtype for testing."""
-    return "Float"
-
-
-@pytest.fixture
-def sample_port_spec():
+def sample_port_spec() -> Any:
     """Sample port spec for testing."""
-    from fly_ruler_core.core.interface import Dimension, InputSpec
+    from fly_ruler_core.core.interface import InputSpec
 
     return InputSpec(
         name="test_input",
-        dim=Dimension([1]),
+        dim=(1,),
         dtype="Float",
         description="Test input port",
         unit="",

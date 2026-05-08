@@ -8,7 +8,7 @@ FlyRuler 编译器模块
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Generic, Type
+from typing import Any, Callable, Generic, Type, TypeAlias
 
 from ._core import (
     BlockId,
@@ -33,7 +33,7 @@ from .integrator import Integrator
 SignalBus = dict[PortId, Symbol]
 
 # 连续/离散步进函数签名: (t, x, xd, u, p) -> (x_next/dot, xd_next, y, monitor)
-StepFnType = Callable[
+StepFnType: TypeAlias = Callable[
     [Symbol, Symbol, Symbol, Symbol, Symbol],
     tuple[Symbol, Symbol, Symbol, Symbol],
 ]
@@ -102,9 +102,9 @@ class CompiledModel(Generic[Symbol]):
         self,
         plan: PySlicePlan,
         flat: Symbol,
-    ) -> SymbolGroup:
+    ) -> SymbolGroup[Symbol]:
         """使用切片计划解包平坦向量，恢复原始形状"""
-        result = SymbolGroup()
+        result: SymbolGroup[Symbol] = SymbolGroup()
         for start, size, shape, key in plan:
             # 从平坦向量中提取切片并恢复形状
             sliced = flat[start : start + size]
@@ -114,7 +114,7 @@ class CompiledModel(Generic[Symbol]):
     def _flatten_with_plan(
         self,
         plan: PySlicePlan,
-        data: SymbolGroup,
+        data: SymbolGroup[Symbol],
     ) -> Symbol:
         """使用切片计划打包为平坦向量"""
         total_size = plan.total_size
@@ -145,7 +145,7 @@ class CompiledModel(Generic[Symbol]):
             self.execution_plan.continuous_states_plan, SymbolGroup(symbols, **kwargs)
         )
 
-    def get_x(self, x_flat: Symbol) -> SymbolGroup:
+    def get_x(self, x_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原连续状态 SymbolGroup"""
         return self._unflatten_with_plan(
             self.execution_plan.continuous_states_plan, x_flat
@@ -164,7 +164,7 @@ class CompiledModel(Generic[Symbol]):
             self.execution_plan.discrete_states_plan, SymbolGroup(symbols, **kwargs)
         )
 
-    def get_xd(self, xd_flat: Symbol) -> SymbolGroup:
+    def get_xd(self, xd_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原离散状态 SymbolGroup"""
         return self._unflatten_with_plan(
             self.execution_plan.discrete_states_plan, xd_flat
@@ -183,7 +183,7 @@ class CompiledModel(Generic[Symbol]):
             self.execution_plan.inputs_plan, SymbolGroup(symbols, **kwargs)
         )
 
-    def get_u(self, u_flat: Symbol) -> SymbolGroup:
+    def get_u(self, u_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原输入 SymbolGroup"""
         return self._unflatten_with_plan(self.execution_plan.inputs_plan, u_flat)
 
@@ -200,7 +200,7 @@ class CompiledModel(Generic[Symbol]):
             self.execution_plan.parameters_plan, SymbolGroup(symbols, **kwargs)
         )
 
-    def get_p(self, p_flat: Symbol) -> SymbolGroup:
+    def get_p(self, p_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原参数 SymbolGroup"""
         return self._unflatten_with_plan(self.execution_plan.parameters_plan, p_flat)
 
@@ -209,7 +209,7 @@ class CompiledModel(Generic[Symbol]):
         """输出变量的路径列表"""
         return self.execution_plan.outputs_plan.keys
 
-    def get_y(self, y_flat: Symbol) -> SymbolGroup:
+    def get_y(self, y_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原输出 SymbolGroup"""
         return self._unflatten_with_plan(self.execution_plan.outputs_plan, y_flat)
 
@@ -218,9 +218,9 @@ class CompiledModel(Generic[Symbol]):
         """监控探针的路径列表"""
         return self.probe_layout.paths
 
-    def get_monitor(self, mon_flat: Symbol) -> SymbolGroup:
+    def get_monitor(self, mon_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原监控探针 SymbolGroup"""
-        result = SymbolGroup()
+        result: SymbolGroup[Symbol] = SymbolGroup()
         for path, start, size, shape in self.probe_layout:
             sliced = mon_flat[start : start + size]
             result[path] = _reshape(self.backend, sliced, shape)
@@ -322,9 +322,9 @@ class Compiler(Generic[Symbol]):
 
         递归遍历所有子系统，收集所有 Block。
         """
-        block_map = {}
+        block_map: dict[BlockId, Block[Any, Symbol]] = {}
 
-        def _collect_blocks_recursive(system: System):
+        def _collect_blocks_recursive(system: System[Symbol]) -> None:
             """递归收集系统及其子系统中的所有 Block"""
             for block in system.blocks.values():
                 block_map[block.id] = block
@@ -370,24 +370,24 @@ class Compiler(Generic[Symbol]):
             block.reset_probes()
 
             # 获取输入 (使用 BlockContext 的 input_routes)
-            blk_u = SymbolGroup()
+            blk_u: SymbolGroup[Symbol] = SymbolGroup()
             for port_name, source_port_id in ctx.input_routes:
                 blk_u[port_name] = signal_bus[source_port_id]
 
             # 获取状态 (使用 BlockContext 的切片信息，带形状)
-            blk_x = SymbolGroup()
+            blk_x: SymbolGroup[Symbol] = SymbolGroup()
             for state_name, start, size, shape in ctx.state_slices:
                 sliced = x_dummy[start : start + size]
                 blk_x[state_name] = _reshape(backend, sliced, shape)
 
             # 获取离散状态（带形状）
-            blk_xd = SymbolGroup()
+            blk_xd: SymbolGroup[Symbol] = SymbolGroup()
             for dstate_name, start, size, shape in ctx.discrete_state_slices:
                 sliced = xd_dummy[start : start + size]
                 blk_xd[dstate_name] = _reshape(backend, sliced, shape)
 
             # 获取参数（带形状）
-            blk_p = SymbolGroup()
+            blk_p: SymbolGroup[Symbol] = SymbolGroup()
             for param_name, start, size, shape in ctx.param_slices:
                 sliced = p_dummy[start : start + size]
                 blk_p[param_name] = _reshape(backend, sliced, shape)
@@ -413,8 +413,8 @@ class Compiler(Generic[Symbol]):
             # 记录 Probe 结构
             for probe_name, probe_val in block.probes.items():
                 full_path = f"{block.path}::{probe_name}"
-                shape = probe_val.shape
-                probe_layout.add(full_path, list(shape))
+                probe_shape = probe_val.shape
+                probe_layout.add(full_path, list(probe_shape))
 
         return probe_layout
 
@@ -426,7 +426,7 @@ class Compiler(Generic[Symbol]):
         layout: PyVectorLayout,
         probe_layout: PyProbeMapping,
         execution_plan: PyExecutionPlan,
-    ) -> StepFnType:
+    ) -> StepFnType[Symbol]:
         """生成连续动力学闭包函数"""
         # 捕获必要的引用
         contexts = execution_plan.contexts
@@ -455,22 +455,22 @@ class Compiler(Generic[Symbol]):
                 block.reset_probes()
 
                 # 2.1 收集输入 (使用 BlockContext 的 input_routes)
-                blk_u = SymbolGroup()
+                blk_u: SymbolGroup[Symbol] = SymbolGroup()
                 for port_name, source_port_id in ctx.input_routes:
                     blk_u[port_name] = signal_bus[source_port_id]
 
                 # 2.2 提取状态 (使用 BlockContext 的切片信息，带形状)
-                blk_x = SymbolGroup()
+                blk_x: SymbolGroup[Symbol] = SymbolGroup()
                 for state_name, start, size, shape in ctx.state_slices:
                     sliced = x_flat[start : start + size]
                     blk_x[state_name] = _reshape(backend, sliced, shape)
 
-                blk_xd = SymbolGroup()
+                blk_xd: SymbolGroup[Symbol] = SymbolGroup()
                 for dstate_name, start, size, shape in ctx.discrete_state_slices:
                     sliced = xd_flat[start : start + size]
                     blk_xd[dstate_name] = _reshape(backend, sliced, shape)
 
-                blk_p = SymbolGroup()
+                blk_p: SymbolGroup[Symbol] = SymbolGroup()
                 for param_name, start, size, shape in ctx.param_slices:
                     sliced = p_flat[start : start + size]
                     blk_p[param_name] = _reshape(backend, sliced, shape)
@@ -529,11 +529,12 @@ class Compiler(Generic[Symbol]):
             )
 
             # y (outputs)
-            y_parts = []
+            y_parts: list[Symbol] = []
             for port_id, _, _, _ in sorted(layout.outputs, key=lambda x: x[1]):
-                source_port_id = routing.get_source(port_id)
-                assert source_port_id is not None
-                y_parts.append(backend.flatten(signal_bus[source_port_id]))
+                maybe_src: PortId | None = routing.get_source(port_id)
+                assert maybe_src is not None
+                signal_val = signal_bus[maybe_src]
+                y_parts.append(backend.flatten(signal_val))
             y_flat = (
                 backend.concatenate(y_parts, axis=0) if y_parts else backend.zeros((0,))
             )
@@ -554,8 +555,8 @@ class Compiler(Generic[Symbol]):
 
     @staticmethod
     def _generate_discrete_function(
-        continuous_fn: StepFnType, integrator: Integrator[Symbol]
-    ) -> StepFnType:
+        continuous_fn: StepFnType[Symbol], integrator: Integrator[Symbol]
+    ) -> StepFnType[Symbol]:
         """基于连续函数和积分器生成离散步进函数"""
 
         def discrete_step(
@@ -567,6 +568,7 @@ class Compiler(Generic[Symbol]):
         ) -> tuple[Symbol, Symbol, Symbol, Symbol]:
             # ODE 适配器
             def ode_adapter(t_inner: Symbol, x_inner: Symbol) -> Symbol:
+                dx: Symbol
                 dx, _, _, _ = continuous_fn(t_inner, x_inner, xd, u, p)
                 return dx
 

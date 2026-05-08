@@ -4,3 +4,7 @@ target/
 .pytest_cache/
 .mypy_cache/
 __pycache__/
+
+*.so
+*.dll
+*.lib

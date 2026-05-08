@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Generic
+from typing import Any, Callable, Generic, Literal
 
 import numpy as np
 
@@ -11,7 +11,7 @@ class Interpolator(Generic[Symbol]):
     Protocol for an interpolator function.
     """
 
-    def __call__(self, coords: list[Symbol]) -> Symbol: ...
+    def __call__(self, coords: list[Symbol]) -> Symbol: ...  # type: ignore[empty-body]
 
 
 class MathBackend(Generic[Symbol], ABC):
@@ -678,10 +678,10 @@ class MathBackend(Generic[Symbol], ABC):
     def create_interpolator(
         grid_points: list[np.ndarray],
         values: np.ndarray,
-        method: str = "linear",
+        method: Literal["linear", "nearest"] = "linear",
         n_out: int | None = None,
         name: str | None = None,
-    ) -> Interpolator:
+    ) -> Interpolator[Symbol]:
         """
         Create an interpolator for given grid points and values.
         """
@@ -707,7 +707,7 @@ class MathBackend(Generic[Symbol], ABC):
     @staticmethod
     @abstractmethod
     def custom_call(
-        func: Callable,
+        func: Callable[..., Any],
         args: list[Symbol],
         kwargs: dict[str, Any] | None = None,
         name: str | None = None,

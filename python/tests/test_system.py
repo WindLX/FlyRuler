@@ -1,65 +1,77 @@
 """
 Unit tests for fly_ruler_core.core.system module.
+
+使用真实的 PyTopology、Backend、Block 进行测试。
 """
 
-from unittest.mock import MagicMock, patch
+from typing import Any
 
 import pytest
-from fly_ruler_core.core.interface import InputSpec, OutputSpec
+from fly_ruler_core.core.backend import MathBackend
+from fly_ruler_core.core.block import Block, ConfiglessBlock
+from fly_ruler_core.core.interface import BlockConfig, BlockDefinition
 from fly_ruler_core.core.system import System
+
+
+def _make_system(backend_cls: type[MathBackend[Any]]) -> System[Any]:
+    """Create a root System for testing."""
+    return System(backend=backend_cls, name="RootSystem")
+
+
+class SimpleBlock(ConfiglessBlock[Any]):
+    """A block with no ports."""
+
+    pass
+
+
+class IOBlock(ConfiglessBlock[Any]):
+    """A block with one input and one output."""
+
+    @classmethod
+    def define(cls, config: BlockConfig) -> BlockDefinition:
+        d = BlockDefinition()
+        d.declare_input("in", (1,))
+        d.declare_output("out", (1,))
+        return d
 
 
 class TestSystem:
     """Tests for the System class."""
 
     @pytest.fixture
-    def mock_backend(self):
-        """Create a mock backend class."""
-        backend = MagicMock()
-        return backend
+    def root_system(self, backend_cls: type[MathBackend[Any]]) -> System[Any]:
+        """Create a real root System."""
+        return _make_system(backend_cls)
 
-    @pytest.fixture
-    def root_system(self, mock_backend, mock_topology):
-        """Create a root System (no parent)."""
-        # Set up path return value before creating the system
-        # (path is cached on first access)
-        mock_topology.get_system_path.return_value = "RootSystem"
-        # Patch the PyTopology constructor to return our mock
-        with patch("fly_ruler_core.core.system.PyTopology", return_value=mock_topology):
-            return System(backend=mock_backend, name="RootSystem")
-
-    @pytest.fixture
-    def child_system(self, root_system):
-        """Create a child System."""
-        return root_system.add_subsystem("ChildSystem")
-
-    def test_root_system_creation(self, root_system, mock_backend, mock_topology):
+    def test_root_system_creation(
+        self, root_system: System[Any], backend_cls: type[MathBackend[Any]]
+    ) -> None:
         """Test creating a root system."""
         assert root_system.name == "RootSystem"
-        assert root_system.backend == mock_backend
+        assert root_system.backend == backend_cls
 
-    def test_root_system_has_topology(self, root_system, mock_topology):
+    def test_root_system_has_topology(self, root_system: System[Any]) -> None:
         """Test that root system has topology."""
-        assert root_system.topology is mock_topology
+        assert root_system.topology is not None
 
-    def test_root_system_empty_subsystems(self, root_system):
+    def test_root_system_empty_subsystems(self, root_system: System[Any]) -> None:
         """Test that root system starts with empty subsystems."""
         assert root_system.subsystems == {}
 
-    def test_root_system_empty_blocks(self, root_system):
+    def test_root_system_empty_blocks(self, root_system: System[Any]) -> None:
         """Test that root system starts with empty blocks."""
         assert root_system.blocks == {}
 
-    def test_root_system_empty_connections(self, root_system):
+    def test_root_system_empty_connections(self, root_system: System[Any]) -> None:
         """Test that root system starts with empty connections."""
         assert root_system.connections == []
 
-    def test_root_system_empty_exposed_ports(self, root_system):
+    def test_root_system_empty_exposed_ports(self, root_system: System[Any]) -> None:
         """Test that root system starts with empty exposed ports."""
         assert root_system.exposed_input_ports == {}
         assert root_system.exposed_output_ports == {}
 
-    def test_add_subsystem(self, root_system):
+    def test_add_subsystem(self, root_system: System[Any]) -> None:
         """Test adding a subsystem."""
         child = root_system.add_subsystem("ChildSystem")
 
@@ -67,7 +79,7 @@ class TestSystem:
         assert "ChildSystem" in root_system.subsystems
         assert root_system.subsystems["ChildSystem"] is child
 
-    def test_add_multiple_subsystems(self, root_system):
+    def test_add_multiple_subsystems(self, root_system: System[Any]) -> None:
         """Test adding multiple subsystems."""
         _child1 = root_system.add_subsystem("Subsystem1")
         _child2 = root_system.add_subsystem("Subsystem2")
@@ -76,11 +88,12 @@ class TestSystem:
         assert "Subsystem1" in root_system.subsystems
         assert "Subsystem2" in root_system.subsystems
 
-    def test_subsystem_parent_reference(self, root_system, child_system):
+    def test_subsystem_parent_reference(self, root_system: System[Any]) -> None:
         """Test that subsystem references parent topology."""
-        assert child_system.topology is root_system.topology
+        child = root_system.add_subsystem("ChildSystem")
+        assert child.topology is root_system.topology
 
-    def test_nested_subsystems(self, root_system):
+    def test_nested_subsystems(self, root_system: System[Any]) -> None:
         """Test creating nested subsystems."""
         level1 = root_system.add_subsystem("Level1")
         level2 = level1.add_subsystem("Level2")
@@ -89,163 +102,134 @@ class TestSystem:
         assert "Level2" in level1.subsystems
         assert level2 in root_system.subsystems["Level1"].subsystems.values()
 
-    def test_add_block(self, root_system):
+    def test_add_block(self, root_system: System[Any]) -> None:
         """Test adding a block to the system."""
-        # Create a mock block class
-        mock_block_cls = MagicMock()
-        mock_block_instance = MagicMock()
-        mock_block_cls.return_value = mock_block_instance
+        block = root_system.add_block(SimpleBlock, "TestBlock")
 
-        block = root_system.add_block(mock_block_cls, "TestBlock")
-
-        mock_block_cls.assert_called_once()
-        assert block is mock_block_instance
+        assert isinstance(block, Block)
+        assert block.name == "TestBlock"
         assert "TestBlock" in root_system.blocks
         assert root_system.blocks["TestBlock"] is block
 
-    def test_add_block_with_config(self, root_system):
+    def test_add_block_with_config(self, root_system: System[Any]) -> None:
         """Test adding a block with configuration."""
-        mock_block_cls = MagicMock()
-        mock_block_instance = MagicMock()
-        mock_block_cls.return_value = mock_block_instance
-        config = {"gain": 2.0}
 
-        root_system.add_block(mock_block_cls, "TestBlock", config=config)
+        class GainConfig(BlockConfig):
+            gain: float = 1.0
 
-        # Verify config was passed
-        call_kwargs = mock_block_cls.call_args.kwargs
-        assert call_kwargs.get("config") == config
+        class GainBlock(Block[GainConfig, Any]):
+            Config = GainConfig
 
-    def test_add_multiple_blocks(self, root_system):
+        block = root_system.add_block(
+            GainBlock, "GainBlock", config=GainConfig(gain=2.5)
+        )
+
+        assert isinstance(block, Block)
+        assert block.config.gain == 2.5
+
+    def test_add_multiple_blocks(self, root_system: System[Any]) -> None:
         """Test adding multiple blocks."""
-        mock_block_cls = MagicMock()
-
-        root_system.add_block(mock_block_cls, "Block1")
-        root_system.add_block(mock_block_cls, "Block2")
-        root_system.add_block(mock_block_cls, "Block3")
+        root_system.add_block(SimpleBlock, "Block1")
+        root_system.add_block(SimpleBlock, "Block2")
+        root_system.add_block(SimpleBlock, "Block3")
 
         assert len(root_system.blocks) == 3
         assert "Block1" in root_system.blocks
         assert "Block2" in root_system.blocks
         assert "Block3" in root_system.blocks
 
-    def test_connect_ports(self, root_system):
+    def test_connect_ports(self, root_system: System[Any]) -> None:
         """Test connecting two ports."""
-        # Create mock ports
-        src_port = MagicMock()
-        dst_port = MagicMock()
+        src = root_system.add_block(IOBlock, "Src")
+        dst = root_system.add_block(IOBlock, "Dst")
 
-        root_system.connect(src_port, dst_port)
+        root_system.connect(src.outputs["out"], dst.inputs["in"])
 
-        # Verify topology.connect was called
-        root_system.topology.connect.assert_called_once_with(src_port.id, dst_port.id)
-
-        # Verify connection was recorded
         assert len(root_system.connections) == 1
-        assert root_system.connections[0] == (src_port, dst_port)
+        assert root_system.connections[0][0] is src.outputs["out"]
+        assert root_system.connections[0][1] is dst.inputs["in"]
 
-    def test_connect_multiple_ports(self, root_system):
+    def test_connect_multiple_ports(self, root_system: System[Any]) -> None:
         """Test connecting multiple port pairs."""
-        for _ in range(3):
-            src = MagicMock()
-            dst = MagicMock()
-            root_system.connect(src, dst)
+        blocks = []
+        for i in range(3):
+            blk = root_system.add_block(IOBlock, f"Block{i}")
+            blocks.append(blk)
 
-        assert len(root_system.connections) == 3
+        # Connect Block0 -> Block1 -> Block2
+        root_system.connect(blocks[0].outputs["out"], blocks[1].inputs["in"])
+        root_system.connect(blocks[1].outputs["out"], blocks[2].inputs["in"])
 
-    def test_expose_input(self, root_system):
+        assert len(root_system.connections) == 2
+
+    def test_expose_input(self, root_system: System[Any]) -> None:
         """Test exposing an input port."""
-        target_port = MagicMock()
-        target_port.id = MagicMock()
-        target_port.path = "block::input"
-        target_port.spec = InputSpec(
-            name="input", dim=(1,), dtype="Float", description="", unit=""
-        )
+        block = root_system.add_block(IOBlock, "Block")
 
-        root_system.expose_input("external_input", target_port)
+        root_system.expose_input("external_input", block.inputs["in"])
 
-        root_system.topology.expose_input.assert_called_once()
         assert "external_input" in root_system.exposed_input_ports
+        assert root_system.exposed_input_ports["external_input"] is not None
 
-    def test_expose_output(self, root_system):
+    def test_expose_output(self, root_system: System[Any]) -> None:
         """Test exposing an output port."""
-        target_port = MagicMock()
-        target_port.id = MagicMock()
-        target_port.path = "block::output"
-        target_port.spec = OutputSpec(
-            name="output", dim=(1,), dtype="Float", description="", unit=""
-        )
+        block = root_system.add_block(IOBlock, "Block")
 
-        root_system.expose_output("external_output", target_port)
+        root_system.expose_output("external_output", block.outputs["out"])
 
-        root_system.topology.expose_output.assert_called_once()
         assert "external_output" in root_system.exposed_output_ports
+        assert root_system.exposed_output_ports["external_output"] is not None
 
-    def test_getattr_subsystem(self, root_system):
+    def test_getattr_subsystem(self, root_system: System[Any]) -> None:
         """Test accessing subsystem via __getattr__."""
         child = root_system.add_subsystem("Child")
 
-        # Access via attribute
         accessed = root_system.Child
 
         assert accessed is child
 
-    def test_getattr_block(self, root_system):
+    def test_getattr_block(self, root_system: System[Any]) -> None:
         """Test accessing block via __getattr__."""
-        mock_block_cls = MagicMock()
-        block = root_system.add_block(mock_block_cls, "TestBlock")
+        block = root_system.add_block(SimpleBlock, "TestBlock")
 
-        # Access via attribute
         accessed = root_system.TestBlock
 
         assert accessed is block
 
-    def test_getattr_exposed_input(self, root_system):
+    def test_getattr_exposed_input(self, root_system: System[Any]) -> None:
         """Test accessing exposed input via __getattr__."""
-        target_port = MagicMock()
-        target_port.id = MagicMock()
-        target_port.path = "block::input"
-        target_port.spec = InputSpec(
-            name="input", dim=(1,), dtype="Float", description="", unit=""
-        )
-        root_system.expose_input("input_port", target_port)
+        block = root_system.add_block(IOBlock, "Block")
+        root_system.expose_input("input_port", block.inputs["in"])
 
         accessed = root_system.input_port
 
         assert accessed is root_system.exposed_input_ports["input_port"]
 
-    def test_getattr_exposed_output(self, root_system):
+    def test_getattr_exposed_output(self, root_system: System[Any]) -> None:
         """Test accessing exposed output via __getattr__."""
-        target_port = MagicMock()
-        target_port.id = MagicMock()
-        target_port.path = "block::output"
-        target_port.spec = OutputSpec(
-            name="output", dim=(1,), dtype="Float", description="", unit=""
-        )
-        root_system.expose_output("output_port", target_port)
+        block = root_system.add_block(IOBlock, "Block")
+        root_system.expose_output("output_port", block.outputs["out"])
 
         accessed = root_system.output_port
 
         assert accessed is root_system.exposed_output_ports["output_port"]
 
-    def test_getattr_nonexistent_raises_error(self, root_system):
+    def test_getattr_nonexistent_raises_error(self, root_system: System[Any]) -> None:
         """Test that accessing nonexistent attribute raises AttributeError."""
         with pytest.raises(AttributeError) as exc_info:
             _ = root_system.Nonexistent
 
         assert "Nonexistent" in str(exc_info.value)
 
-    def test_system_str_representation(self, root_system):
+    def test_system_str_representation(self, root_system: System[Any]) -> None:
         """Test string representation of system."""
-        root_system.topology.get_system_path.return_value = "RootSystem"
         str_repr = str(root_system)
 
         assert "System" in str_repr
-        assert "RootSystem" in str_repr
+        assert root_system.path in str_repr
 
-    def test_system_repr_representation(self, root_system):
+    def test_system_repr_representation(self, root_system: System[Any]) -> None:
         """Test repr representation of system."""
-        root_system.topology.get_system_path.return_value = "RootSystem"
         repr_str = repr(root_system)
 
         assert "System" in repr_str

@@ -4,7 +4,8 @@ from .._core import PyTopology, SystemId
 from .backend import MathBackend
 from .base import FlyRulerObject
 from .block import Block, TConfig
-from .port import Port, SystemProxyPort, SystemProxySpec
+from .interface import SystemProxySpec
+from .port import Port, SystemProxyPort
 from .types import Symbol
 
 
@@ -37,7 +38,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
         # Hierarchy
         self._subsystems: dict[str, "System[Symbol]"] = {}
         self._blocks: dict[str, Block[Any, Symbol]] = {}
-        self._connections: list[tuple[Port, Port]] = []
+        self._connections: list[tuple[Port[Any], Port[Any]]] = []
         self._exposed_input_ports: dict[str, SystemProxyPort] = {}
         self._exposed_output_ports: dict[str, SystemProxyPort] = {}
 
@@ -61,7 +62,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
         return self._subsystems
 
     @property
-    def connections(self) -> list[tuple[Port, Port]]:
+    def connections(self) -> list[tuple[Port[Any], Port[Any]]]:
         """只读访问连接列表"""
         return self._connections
 
@@ -77,7 +78,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
 
     # --- Hierarchy Building ---
 
-    def add_subsystem(self, name: str) -> "System":
+    def add_subsystem(self, name: str) -> "System[Symbol]":
         sub = System(backend=self._backend, parent=self, name=name)
         self._subsystems[name] = sub
         return sub
@@ -99,7 +100,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
 
     # --- Connection ---
 
-    def connect(self, src: Port, dst: Port):
+    def connect(self, src: Port[Any], dst: Port[Any]) -> None:
         """连接两个端口: src -> dst"""
         # 所有的校验都在 Rust 侧完成
         self.topology.connect(src.id, dst.id)
@@ -107,7 +108,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
 
     # --- Port Exposure (Proxy) ---
 
-    def expose_input(self, name: str, target: Port):
+    def expose_input(self, name: str, target: Port[Any]) -> None:
         """将内部端口 target 暴露为 System 的 Input"""
         pid = self.topology.expose_input(self.id, name, target.id)
         self._exposed_input_ports[name] = SystemProxyPort(
@@ -117,7 +118,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
             target_port_id=target.id,
         )
 
-    def expose_output(self, name: str, target: Port):
+    def expose_output(self, name: str, target: Port[Any]) -> None:
         """将内部端口 target 暴露为 System 的 Output"""
         pid = self.topology.expose_output(self.id, name, target.id)
         self._exposed_output_ports[name] = SystemProxyPort(

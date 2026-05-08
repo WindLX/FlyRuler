@@ -30,7 +30,7 @@ requires = ["maturin>=1.0,<2.0"]
 build-backend = "maturin"
 
 [dependency-groups]
-dev = ["pytest>=9.0.2"]
+dev = ["mypy>=2.0.0", "pydantic>=2.13.4", "pytest>=9.0.2"]
 
 # --- Linting & Formatting (Ruff) ---
 [tool.ruff]
@@ -52,7 +52,7 @@ quote-style = "double"
 
 # --- Testing (Pytest) ---
 [tool.pytest.ini_options]
-testpaths = ["tests/python"]
+testpaths = ["python/tests"]
 python_files = ["test_*.py"]
 addopts = "-ra -q"
 
@@ -61,4 +61,5 @@ addopts = "-ra -q"
 python_version = "3.12"
 strict = true
 ignore_missing_imports = true
-files = ["python/fly_ruler_core", "tests/python"]
+plugins = ["pydantic.mypy"]
+files = ["python/fly_ruler_core", "python/tests"]

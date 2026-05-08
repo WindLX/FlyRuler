@@ -105,7 +105,7 @@ class SystemData(BaseModel):
     exposed_outputs: list[ExposedPortData] = Field(default_factory=list)
     ui_data: dict[str, Any] = Field(default_factory=dict)  # System 级别的 UI 元数据
 
-    def to_json(self, **kwargs) -> str:
+    def to_json(self, **kwargs: Any) -> str:
         return self.model_dump_json(**kwargs)
 
     @classmethod

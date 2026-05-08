@@ -8,6 +8,11 @@ IdType = TypeVar("IdType", PortId, BlockId, SystemId)
 class FlyRulerObject(Generic[IdType]):
     """所有 FlyRuler 对象的基类，持有 Topology 引用和自身 ID"""
 
+    _topo: PyTopology
+    _id: IdType
+    _type_name: str
+    _path: str
+
     def __init__(
         self,
         topology: PyTopology,
@@ -55,14 +60,14 @@ class FlyRulerObject(Generic[IdType]):
     def path(self) -> str:
         return self._path
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         return (
             isinstance(other, FlyRulerObject)
             and self._id == other._id
             and self._topo is other._topo
         )
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash((self._topo, self._id))
 
     def __str__(self) -> str:

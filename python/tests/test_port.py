@@ -1,11 +1,11 @@
 """
 Unit tests for fly_ruler_core.core.port module.
+
+使用真实的 PyTopology 和 PortId 进行测试。
 """
 
-from unittest.mock import MagicMock
-
 import pytest
-from fly_ruler_core._core import PortId
+from fly_ruler_core._core import BlockId, PortId, PyTopology
 from fly_ruler_core.core.interface import (
     DiscreteStateSpec,
     InputSpec,
@@ -25,29 +25,27 @@ from fly_ruler_core.core.port import (
 )
 
 
-# Module-level fixtures
+# Module-level fixtures using real objects
 @pytest.fixture
-def port_mock_topology():
-    """Create a mock topology for port tests."""
-    topo = MagicMock()
-    topo.root = MagicMock()
-    topo.add_input = MagicMock(return_value=PortId())
-    topo.add_output = MagicMock(return_value=PortId())
-    topo.add_state = MagicMock(return_value=PortId())
-    topo.add_discrete_state = MagicMock(return_value=PortId())
-    topo.add_param = MagicMock(return_value=PortId())
-    topo.get_port_path = MagicMock(return_value="")
-    return topo
+def port_topology() -> PyTopology:
+    """Create a real PyTopology for port tests."""
+    return PyTopology()
 
 
 @pytest.fixture
-def port_mock_port_id():
-    """Create a mock port id for port tests."""
-    return PortId()
+def port_block_id(port_topology: PyTopology) -> BlockId:
+    """Add a block to the topology for port tests."""
+    return port_topology.add_block(port_topology.root, "port_test_block", False)
 
 
 @pytest.fixture
-def port_input_spec():
+def port_id(port_topology: PyTopology, port_block_id: BlockId) -> PortId:
+    """Create a real PortId via the topology."""
+    return port_topology.add_input(port_block_id, "test_port", [1], "Float", "", "")
+
+
+@pytest.fixture
+def port_input_spec() -> InputSpec:
     """Create a sample InputSpec for port tests."""
     return InputSpec(
         name="test_input", dim=(1,), dtype="Float", description="Test input", unit="m"
@@ -57,51 +55,53 @@ def port_input_spec():
 class TestPort:
     """Tests for the Port base class."""
 
-    def test_init_port(self, port_mock_topology, port_mock_port_id, port_input_spec):
+    def test_init_port(
+        self, port_topology: PyTopology, port_id: PortId, port_input_spec: InputSpec
+    ) -> None:
         """Test Port initialization."""
-        port = Port(port_mock_topology, port_mock_port_id, port_input_spec)
+        port = Port(port_topology, port_id, port_input_spec)
 
-        assert port.topology == port_mock_topology
-        assert port.id == port_mock_port_id
+        assert port.topology is port_topology
+        assert port.id == port_id
         assert port.spec == port_input_spec
 
     def test_port_name_property(
-        self, port_mock_topology, port_mock_port_id, port_input_spec
-    ):
+        self, port_topology: PyTopology, port_id: PortId, port_input_spec: InputSpec
+    ) -> None:
         """Test port name property."""
-        port = Port(port_mock_topology, port_mock_port_id, port_input_spec)
+        port = Port(port_topology, port_id, port_input_spec)
 
         assert port.name == "test_input"
 
     def test_port_dim_property(
-        self, port_mock_topology, port_mock_port_id, port_input_spec
-    ):
+        self, port_topology: PyTopology, port_id: PortId, port_input_spec: InputSpec
+    ) -> None:
         """Test port dimension property."""
-        port = Port(port_mock_topology, port_mock_port_id, port_input_spec)
+        port = Port(port_topology, port_id, port_input_spec)
 
         assert port.dim == (1,)
 
     def test_port_dtype_property(
-        self, port_mock_topology, port_mock_port_id, port_input_spec
-    ):
+        self, port_topology: PyTopology, port_id: PortId, port_input_spec: InputSpec
+    ) -> None:
         """Test port dtype property."""
-        port = Port(port_mock_topology, port_mock_port_id, port_input_spec)
+        port = Port(port_topology, port_id, port_input_spec)
 
         assert port.dtype == "Float"
 
     def test_port_description_property(
-        self, port_mock_topology, port_mock_port_id, port_input_spec
-    ):
+        self, port_topology: PyTopology, port_id: PortId, port_input_spec: InputSpec
+    ) -> None:
         """Test port description property."""
-        port = Port(port_mock_topology, port_mock_port_id, port_input_spec)
+        port = Port(port_topology, port_id, port_input_spec)
 
         assert port.description == "Test input"
 
     def test_port_unit_property(
-        self, port_mock_topology, port_mock_port_id, port_input_spec
-    ):
+        self, port_topology: PyTopology, port_id: PortId, port_input_spec: InputSpec
+    ) -> None:
         """Test port unit property."""
-        port = Port(port_mock_topology, port_mock_port_id, port_input_spec)
+        port = Port(port_topology, port_id, port_input_spec)
 
         assert port.unit == "m"
 
@@ -110,19 +110,19 @@ class TestInputPort:
     """Tests for InputPort class."""
 
     def test_create_input_port(
-        self, port_mock_topology, port_mock_port_id, port_input_spec
-    ):
+        self, port_topology: PyTopology, port_id: PortId, port_input_spec: InputSpec
+    ) -> None:
         """Test creating an InputPort."""
-        port = InputPort(port_mock_topology, port_mock_port_id, port_input_spec)
+        port = InputPort(port_topology, port_id, port_input_spec)
 
         assert isinstance(port, Port)
         assert isinstance(port, InputPort)
 
     def test_input_port_is_input_spec(
-        self, port_mock_topology, port_mock_port_id, port_input_spec
-    ):
+        self, port_topology: PyTopology, port_id: PortId, port_input_spec: InputSpec
+    ) -> None:
         """Test that InputPort has InputSpec."""
-        port = InputPort(port_mock_topology, port_mock_port_id, port_input_spec)
+        port = InputPort(port_topology, port_id, port_input_spec)
 
         assert isinstance(port.spec, InputSpec)
 
@@ -130,20 +130,24 @@ class TestInputPort:
 class TestOutputPort:
     """Tests for OutputPort class."""
 
-    def test_create_output_port(self, port_mock_topology, port_mock_port_id):
+    def test_create_output_port(
+        self, port_topology: PyTopology, port_id: PortId
+    ) -> None:
         """Test creating an OutputPort."""
         spec = OutputSpec(
             name="output", dim=(2,), dtype="Float", description="", unit=""
         )
-        port = OutputPort(port_mock_topology, port_mock_port_id, spec)
+        port = OutputPort(port_topology, port_id, spec)
 
         assert isinstance(port, Port)
         assert isinstance(port, OutputPort)
 
-    def test_output_port_is_output_spec(self, port_mock_topology, port_mock_port_id):
+    def test_output_port_is_output_spec(
+        self, port_topology: PyTopology, port_id: PortId
+    ) -> None:
         """Test that OutputPort has OutputSpec."""
         spec = OutputSpec(name="output", dim=(1,))
-        port = OutputPort(port_mock_topology, port_mock_port_id, spec)
+        port = OutputPort(port_topology, port_id, spec)
 
         assert isinstance(port.spec, OutputSpec)
 
@@ -151,25 +155,31 @@ class TestOutputPort:
 class TestStatePort:
     """Tests for StatePort class."""
 
-    def test_create_state_port(self, port_mock_topology, port_mock_port_id):
+    def test_create_state_port(
+        self, port_topology: PyTopology, port_id: PortId
+    ) -> None:
         """Test creating a StatePort."""
         spec = StateSpec(name="state", dim=(3,), manifold="Quaternion")
-        port = StatePort(port_mock_topology, port_mock_port_id, spec)
+        port = StatePort(port_topology, port_id, spec)
 
         assert isinstance(port, Port)
         assert isinstance(port, StatePort)
 
-    def test_state_port_manifold_property(self, port_mock_topology, port_mock_port_id):
+    def test_state_port_manifold_property(
+        self, port_topology: PyTopology, port_id: PortId
+    ) -> None:
         """Test StatePort manifold property."""
         spec = StateSpec(name="state", dim=(3,), manifold="Quaternion")
-        port = StatePort(port_mock_topology, port_mock_port_id, spec)
+        port = StatePort(port_topology, port_id, spec)
 
         assert port.manifold == "Quaternion"
 
-    def test_state_port_euclidean_manifold(self, port_mock_topology, port_mock_port_id):
+    def test_state_port_euclidean_manifold(
+        self, port_topology: PyTopology, port_id: PortId
+    ) -> None:
         """Test StatePort with Euclidean manifold."""
         spec = StateSpec(name="position", dim=(3,), manifold="Euclidean")
-        port = StatePort(port_mock_topology, port_mock_port_id, spec)
+        port = StatePort(port_topology, port_id, spec)
 
         assert port.manifold == "Euclidean"
 
@@ -177,10 +187,12 @@ class TestStatePort:
 class TestDiscreteStatePort:
     """Tests for DiscreteStatePort class."""
 
-    def test_create_discrete_state_port(self, port_mock_topology, port_mock_port_id):
+    def test_create_discrete_state_port(
+        self, port_topology: PyTopology, port_id: PortId
+    ) -> None:
         """Test creating a DiscreteStatePort."""
         spec = DiscreteStateSpec(name="discrete", dim=(2,))
-        port = DiscreteStatePort(port_mock_topology, port_mock_port_id, spec)
+        port = DiscreteStatePort(port_topology, port_id, spec)
 
         assert isinstance(port, Port)
         assert isinstance(port, DiscreteStatePort)
@@ -189,18 +201,20 @@ class TestDiscreteStatePort:
 class TestParamPort:
     """Tests for ParamPort class."""
 
-    def test_create_param_port(self, port_mock_topology, port_mock_port_id):
+    def test_create_param_port(
+        self, port_topology: PyTopology, port_id: PortId
+    ) -> None:
         """Test creating a ParamPort."""
         spec = ParamSpec(name="gain", dim=(1,), unit="dB")
-        port = ParamPort(port_mock_topology, port_mock_port_id, spec)
+        port = ParamPort(port_topology, port_id, spec)
 
         assert isinstance(port, Port)
         assert isinstance(port, ParamPort)
 
-    def test_param_port_unit(self, port_mock_topology, port_mock_port_id):
+    def test_param_port_unit(self, port_topology: PyTopology, port_id: PortId) -> None:
         """Test ParamPort unit property."""
         spec = ParamSpec(name="gain", dim=(1,), unit="dB")
-        port = ParamPort(port_mock_topology, port_mock_port_id, spec)
+        port = ParamPort(port_topology, port_id, spec)
 
         assert port.unit == "dB"
 
@@ -208,31 +222,58 @@ class TestParamPort:
 class TestSystemProxyPort:
     """Tests for SystemProxyPort class."""
 
-    def test_create_proxy_port(self, port_mock_topology, port_mock_port_id):
+    def test_create_proxy_port(
+        self, port_topology: PyTopology, port_id: PortId
+    ) -> None:
         """Test creating a SystemProxyPort."""
         spec = SystemProxySpec(
             name="proxy_input", dim=(1,), target_port_path="Subsystem.block::input"
         )
-        target_id = MagicMock()
-        port = SystemProxyPort(port_mock_topology, port_mock_port_id, spec, target_id)
+        target_id = port_topology.add_input(
+            port_topology.add_block(port_topology.root, "target_block", False),
+            "target_in",
+            [1],
+            "Float",
+            "",
+            "",
+        )
+        port = SystemProxyPort(port_topology, port_id, spec, target_id)
 
         assert isinstance(port, Port)
         assert isinstance(port, SystemProxyPort)
 
-    def test_proxy_port_target_path(self, port_mock_topology, port_mock_port_id):
+    def test_proxy_port_target_path(
+        self, port_topology: PyTopology, port_id: PortId
+    ) -> None:
         """Test SystemProxyPort target_port_path property."""
         spec = SystemProxySpec(
             name="proxy_input", dim=(1,), target_port_path="Subsystem.block::input"
         )
-        target_id = MagicMock()
-        port = SystemProxyPort(port_mock_topology, port_mock_port_id, spec, target_id)
+        target_id = port_topology.add_input(
+            port_topology.add_block(port_topology.root, "target_block", False),
+            "target_in",
+            [1],
+            "Float",
+            "",
+            "",
+        )
+        port = SystemProxyPort(port_topology, port_id, spec, target_id)
 
         assert port.target_port_path == "Subsystem.block::input"
 
-    def test_proxy_port_target_id(self, port_mock_topology, port_mock_port_id):
+    def test_proxy_port_target_id(
+        self, port_topology: PyTopology, port_id: PortId
+    ) -> None:
         """Test SystemProxyPort target_port_id property."""
         spec = SystemProxySpec(name="proxy_input", dim=(1,), target_port_path="")
-        target_id = MagicMock()
-        port = SystemProxyPort(port_mock_topology, port_mock_port_id, spec, target_id)
+        target_id = port_topology.add_input(
+            port_topology.add_block(port_topology.root, "target_block", False),
+            "target_in",
+            [1],
+            "Float",
+            "",
+            "",
+        )
+        port = SystemProxyPort(port_topology, port_id, spec, target_id)
 
-        assert port.target_port_id is target_id
+        assert port.target_port_id == target_id

@@ -16,7 +16,7 @@ from fly_ruler_core.serializers.schema import (
 class TestPortRef:
     """Tests for PortRef type/string."""
 
-    def test_port_ref_format_block_port(self):
+    def test_port_ref_format_block_port(self) -> None:
         """Test PortRef format for block:port."""
         ref = PortRef(path="block_name::port_name")
 
@@ -24,7 +24,7 @@ class TestPortRef:
         assert owner_path == "block_name"
         assert port_name == "port_name"
 
-    def test_port_ref_format_nested(self):
+    def test_port_ref_format_nested(self) -> None:
         """Test PortRef format for nested path."""
         ref = PortRef(path="subsystem.block::port")
 
@@ -32,7 +32,7 @@ class TestPortRef:
         assert owner_path == "subsystem.block"
         assert port_name == "port"
 
-    def test_port_ref_format_simple(self):
+    def test_port_ref_format_simple(self) -> None:
         """Test PortRef format for simple path."""
         ref = PortRef(path="block::output")
 
@@ -40,7 +40,7 @@ class TestPortRef:
         assert owner_path == "block"
         assert port_name == "output"
 
-    def test_port_ref_path_property(self):
+    def test_port_ref_path_property(self) -> None:
         """Test PortRef path property."""
         ref = PortRef(path="test::port")
 
@@ -50,7 +50,7 @@ class TestPortRef:
 class TestSystemData:
     """Tests for SystemData schema."""
 
-    def test_create_system_data(self):
+    def test_create_system_data(self) -> None:
         """Test creating a SystemData."""
         data = SystemData(name="TestSystem")
 
@@ -61,7 +61,7 @@ class TestSystemData:
         assert data.exposed_inputs == []
         assert data.exposed_outputs == []
 
-    def test_system_data_with_subsystems(self):
+    def test_system_data_with_subsystems(self) -> None:
         """Test SystemData with subsystems."""
         subsys = SystemData(name="Subsystem")
 
@@ -70,7 +70,7 @@ class TestSystemData:
         assert len(data.subsystems) == 1
         assert data.subsystems[0].name == "Subsystem"
 
-    def test_system_data_with_blocks(self):
+    def test_system_data_with_blocks(self) -> None:
         """Test SystemData with blocks."""
         block = BlockData(name="TestBlock", type_id="Gain", config={"gain": 2.0})
 
@@ -79,7 +79,7 @@ class TestSystemData:
         assert len(data.blocks) == 1
         assert data.blocks[0].name == "TestBlock"
 
-    def test_system_data_with_connections(self):
+    def test_system_data_with_connections(self) -> None:
         """Test SystemData with connections."""
         conn = ConnectionData(
             src=PortRef(path="block1::output"), dst=PortRef(path="block2::input")
@@ -91,7 +91,7 @@ class TestSystemData:
         assert data.connections[0].src.path == "block1::output"
         assert data.connections[0].dst.path == "block2::input"
 
-    def test_system_data_with_exposed_ports(self):
+    def test_system_data_with_exposed_ports(self) -> None:
         """Test SystemData with exposed ports."""
         exposed_in = ExposedPortData(name="input", target=PortRef(path="block::input"))
         exposed_out = ExposedPortData(
@@ -107,7 +107,7 @@ class TestSystemData:
         assert len(data.exposed_inputs) == 1
         assert len(data.exposed_outputs) == 1
 
-    def test_system_data_json_serialization(self):
+    def test_system_data_json_serialization(self) -> None:
         """Test SystemData JSON serialization."""
         data = SystemData(
             name="TestSystem",
@@ -127,7 +127,7 @@ class TestSystemData:
         assert len(parsed["blocks"]) == 1
         assert len(parsed["connections"]) == 1
 
-    def test_system_data_json_deserialization(self):
+    def test_system_data_json_deserialization(self) -> None:
         """Test SystemData JSON deserialization."""
         json_str = '{"name": "TestSystem", "subsystems": [], "blocks": [], \
             "connections": [], "exposed_inputs": [], "exposed_outputs": [],\
@@ -137,7 +137,7 @@ class TestSystemData:
 
         assert data.name == "TestSystem"
 
-    def test_system_data_nested_roundtrip(self):
+    def test_system_data_nested_roundtrip(self) -> None:
         """Test nested SystemData roundtrip."""
         inner = SystemData(name="Inner")
         outer = SystemData(name="Outer", subsystems=[inner])
@@ -153,7 +153,7 @@ class TestSystemData:
 class TestBlockData:
     """Tests for BlockData schema."""
 
-    def test_create_block_data(self):
+    def test_create_block_data(self) -> None:
         """Test creating a BlockData."""
         data = BlockData(name="TestBlock", type_id="Gain", config={"gain": 1.0})
 
@@ -161,7 +161,7 @@ class TestBlockData:
         assert data.type_id == "Gain"
         assert data.config == {"gain": 1.0}
 
-    def test_block_data_default_values(self):
+    def test_block_data_default_values(self) -> None:
         """Test BlockData default values."""
         data = BlockData(name="TestBlock", type_id="Integrator")
 
@@ -169,14 +169,14 @@ class TestBlockData:
         assert data.config == {}
         assert data.ui_data == {}
 
-    def test_block_data_with_ui_data(self):
+    def test_block_data_with_ui_data(self) -> None:
         """Test BlockData with UI data."""
         ui_data = {"position": {"x": 100, "y": 200}}
         data = BlockData(name="TestBlock", type_id="Gain", ui_data=ui_data)
 
         assert data.ui_data == ui_data
 
-    def test_block_data_json_serialization(self):
+    def test_block_data_json_serialization(self) -> None:
         """Test BlockData JSON serialization."""
         data = BlockData(name="TestBlock", type_id="Gain", config={"gain": 2.5})
 
@@ -191,7 +191,7 @@ class TestBlockData:
 class TestConnectionData:
     """Tests for ConnectionData schema."""
 
-    def test_create_connection_data(self):
+    def test_create_connection_data(self) -> None:
         """Test creating a ConnectionData."""
         data = ConnectionData(
             src=PortRef(path="block1::output"), dst=PortRef(path="block2::input")
@@ -200,7 +200,7 @@ class TestConnectionData:
         assert data.src.path == "block1::output"
         assert data.dst.path == "block2::input"
 
-    def test_connection_data_reverse_direction(self):
+    def test_connection_data_reverse_direction(self) -> None:
         """Test ConnectionData with reverse direction."""
         data = ConnectionData(
             src=PortRef(path="output_block::out"), dst=PortRef(path="input_block::in")
@@ -209,7 +209,7 @@ class TestConnectionData:
         assert "output_block" in data.src.path
         assert "input_block" in data.dst.path
 
-    def test_connection_data_json_serialization(self):
+    def test_connection_data_json_serialization(self) -> None:
         """Test ConnectionData JSON serialization."""
         data = ConnectionData(
             src=PortRef(path="source::output"), dst=PortRef(path="dest::input")
@@ -225,14 +225,14 @@ class TestConnectionData:
 class TestExposedPortData:
     """Tests for ExposedPortData schema."""
 
-    def test_create_exposed_port_data(self):
+    def test_create_exposed_port_data(self) -> None:
         """Test creating an ExposedPortData."""
         data = ExposedPortData(name="system_input", target=PortRef(path="block::input"))
 
         assert data.name == "system_input"
         assert data.target.path == "block::input"
 
-    def test_exposed_port_data_output(self):
+    def test_exposed_port_data_output(self) -> None:
         """Test ExposedPortData for output."""
         data = ExposedPortData(
             name="system_output", target=PortRef(path="block::output")
@@ -241,7 +241,7 @@ class TestExposedPortData:
         assert data.name == "system_output"
         assert data.target.path == "block::output"
 
-    def test_exposed_port_data_nested_target(self):
+    def test_exposed_port_data_nested_target(self) -> None:
         """Test ExposedPortData with nested target."""
         data = ExposedPortData(
             name="nested_input", target=PortRef(path="subsystem.block::input")
@@ -253,7 +253,7 @@ class TestExposedPortData:
 class TestSchemaIntegration:
     """Integration tests for schema modules."""
 
-    def test_full_system_roundtrip(self):
+    def test_full_system_roundtrip(self) -> None:
         """Test full SystemData roundtrip serialization."""
         # Create a complete system structure
         inner_block = BlockData(name="InnerBlock", type_id="Gain", config={"gain": 1.0})

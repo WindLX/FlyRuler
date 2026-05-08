@@ -1,142 +1,140 @@
 """
 Unit tests for fly_ruler_core.core.base module.
+
+使用真实的 PyTopology 和 ID 类型进行测试。
 """
 
-from unittest.mock import MagicMock
-
+from fly_ruler_core._core import BlockId, PortId, PyTopology, SystemId
 from fly_ruler_core.core.base import FlyRulerObject
 
 
 class TestFlyRulerObject:
     """Tests for the FlyRulerObject base class."""
 
-    def test_init_with_system_id(self, mock_topology, mock_system_id):
+    def test_init_with_system_id(
+        self, topology: PyTopology, system_id: SystemId
+    ) -> None:
         """Test initialization with a SystemId."""
-        obj = FlyRulerObject(mock_topology, mock_system_id)
+        obj = FlyRulerObject(topology, system_id)
 
-        assert obj.topology == mock_topology
-        assert obj.id == mock_system_id
+        assert obj.topology is topology
+        assert obj.id == system_id
 
-    def test_init_with_block_id(self, mock_topology, mock_block_id):
+    def test_init_with_block_id(self, topology: PyTopology, block_id: BlockId) -> None:
         """Test initialization with a BlockId."""
-        obj = FlyRulerObject(mock_topology, mock_block_id)
+        obj = FlyRulerObject(topology, block_id)
 
-        assert obj.topology == mock_topology
-        assert obj.id == mock_block_id
+        assert obj.topology is topology
+        assert obj.id == block_id
 
-    def test_init_with_port_id(self, mock_topology, mock_port_id):
+    def test_init_with_port_id(self, topology: PyTopology, port_id: PortId) -> None:
         """Test initialization with a PortId."""
-        obj = FlyRulerObject(mock_topology, mock_port_id)
+        obj = FlyRulerObject(topology, port_id)
 
-        assert obj.topology == mock_topology
-        assert obj.id == mock_port_id
+        assert obj.topology is topology
+        assert obj.id == port_id
 
-    def test_path_property_system(self, mock_topology, mock_system_id):
+    def test_path_property_system(
+        self, topology: PyTopology, system_id: SystemId
+    ) -> None:
         """Test path property returns correct value for System."""
-        mock_topology.get_system_path.return_value = "TestSystem"
+        obj = FlyRulerObject(topology, system_id)
 
-        obj = FlyRulerObject(mock_topology, mock_system_id)
+        assert obj.path == topology.get_system_path(system_id)
 
-        assert obj.path == "TestSystem"
-
-    def test_path_property_block(self, mock_topology, mock_block_id):
+    def test_path_property_block(self, topology: PyTopology, block_id: BlockId) -> None:
         """Test path property returns correct value for Block."""
-        mock_topology.get_block_path.return_value = "TestSystem.TestBlock"
+        obj = FlyRulerObject(topology, block_id)
 
-        obj = FlyRulerObject(mock_topology, mock_block_id)
+        assert obj.path == topology.get_block_path(block_id)
 
-        assert obj.path == "TestSystem.TestBlock"
-
-    def test_path_property_port(self, mock_topology, mock_port_id):
+    def test_path_property_port(self, topology: PyTopology, port_id: PortId) -> None:
         """Test path property returns correct value for Port."""
-        mock_topology.get_port_path.return_value = "TestSystem.TestBlock.test_port"
+        obj = FlyRulerObject(topology, port_id)
 
-        obj = FlyRulerObject(mock_topology, mock_port_id)
+        assert obj.path == topology.get_port_path(port_id)
 
-        assert obj.path == "TestSystem.TestBlock.test_port"
-
-    def test_equality_same_object(self, mock_topology, mock_system_id):
+    def test_equality_same_object(
+        self, topology: PyTopology, system_id: SystemId
+    ) -> None:
         """Test that the same object is equal to itself."""
-        obj1 = FlyRulerObject(mock_topology, mock_system_id)
+        obj1 = FlyRulerObject(topology, system_id)
 
         assert obj1 == obj1
 
-    def test_equality_different_objects_same_id(self, mock_topology, mock_system_id):
+    def test_equality_different_objects_same_id(
+        self, topology: PyTopology, system_id: SystemId
+    ) -> None:
         """Test that two objects with the same ID and topology are equal."""
-        obj1 = FlyRulerObject(mock_topology, mock_system_id)
-        obj2 = FlyRulerObject(mock_topology, mock_system_id)
+        obj1 = FlyRulerObject(topology, system_id)
+        obj2 = FlyRulerObject(topology, system_id)
 
         assert obj1 == obj2
 
     def test_equality_different_objects_different_id(
-        self, mock_topology, mock_block_id
-    ):
+        self, topology: PyTopology
+    ) -> None:
         """Test that objects with different IDs are not equal."""
-        # Use different mock IDs - create a new one since mock_block_id is shared
-        from fly_ruler_core._core import BlockId
+        bid1 = topology.add_block(topology.root, "block_a", False)
+        bid2 = topology.add_block(topology.root, "block_b", False)
 
-        # Create two different BlockId instances
-        mock_id1 = BlockId()
-        mock_id2 = BlockId()
-
-        obj1 = FlyRulerObject(mock_topology, mock_id1)
-        obj2 = FlyRulerObject(mock_topology, mock_id2)
+        obj1 = FlyRulerObject(topology, bid1)
+        obj2 = FlyRulerObject(topology, bid2)
 
         assert obj1 != obj2
 
-    def test_equality_different_topology(self, mock_system_id):
+    def test_equality_different_topology(self, system_id: SystemId) -> None:
         """Test that objects with different topologies are not equal."""
-        topo1 = MagicMock()
-        topo2 = MagicMock()
+        topo1 = PyTopology()
+        topo2 = PyTopology()
 
-        obj1 = FlyRulerObject(topo1, mock_system_id)
-        obj2 = FlyRulerObject(topo2, mock_system_id)
+        obj1 = FlyRulerObject(topo1, system_id)
+        obj2 = FlyRulerObject(topo2, system_id)
 
         assert obj1 != obj2
 
-    def test_hash_consistency(self, mock_topology, mock_system_id):
+    def test_hash_consistency(self, topology: PyTopology, system_id: SystemId) -> None:
         """Test that hash is consistent for the same object."""
-        obj = FlyRulerObject(mock_topology, mock_system_id)
+        obj = FlyRulerObject(topology, system_id)
 
-        # Hash should be the same for the same object
         assert hash(obj) == hash(obj)
 
-    def test_hash_same_for_equal_objects(self, mock_topology, mock_system_id):
+    def test_hash_same_for_equal_objects(
+        self, topology: PyTopology, system_id: SystemId
+    ) -> None:
         """Test that equal objects have the same hash."""
-        obj1 = FlyRulerObject(mock_topology, mock_system_id)
-        obj2 = FlyRulerObject(mock_topology, mock_system_id)
+        obj1 = FlyRulerObject(topology, system_id)
+        obj2 = FlyRulerObject(topology, system_id)
 
         assert hash(obj1) == hash(obj2)
 
-    def test_str_representation(self, mock_topology, mock_system_id):
+    def test_str_representation(
+        self, topology: PyTopology, system_id: SystemId
+    ) -> None:
         """Test string representation of the object."""
-        mock_topology.get_system_path.return_value = "TestSystem"
+        expected_path = topology.get_system_path(system_id)
 
-        obj = FlyRulerObject(mock_topology, mock_system_id)
+        obj = FlyRulerObject(topology, system_id)
         str_repr = str(obj)
 
         assert "System" in str_repr
-        assert "TestSystem" in str_repr
+        assert expected_path in str_repr
 
-    def test_repr_representation(self, mock_topology, mock_block_id):
+    def test_repr_representation(self, topology: PyTopology, block_id: BlockId) -> None:
         """Test repr representation of the object."""
-        mock_topology.get_block_path.return_value = "TestSystem.TestBlock"
+        expected_path = topology.get_block_path(block_id)
 
-        obj = FlyRulerObject(mock_topology, mock_block_id)
+        obj = FlyRulerObject(topology, block_id)
         repr_str = repr(obj)
 
         assert "Block" in repr_str
-        assert "TestSystem.TestBlock" in repr_str
+        assert expected_path in repr_str
 
-    def test_path_cached(self, mock_topology, mock_system_id):
-        """Test that path is cached after initialization."""
-        mock_topology.get_system_path.return_value = "CachedPath"
+    def test_path_cached(self, topology: PyTopology, system_id: SystemId) -> None:
+        """Test that path is cached after initialization (computed once in __init__)."""
+        obj = FlyRulerObject(topology, system_id)
 
-        obj = FlyRulerObject(mock_topology, mock_system_id)
+        # path is set during __init__, so accessing it just returns the cached value
+        path = obj.path
 
-        # Access path multiple times
-        _ = obj.path
-        _ = obj.path
-
-        # get_system_path should only be called once (during init)
-        mock_topology.get_system_path.assert_called_once_with(mock_system_id)
+        assert path == topology.get_system_path(system_id)

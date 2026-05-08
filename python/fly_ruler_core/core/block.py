@@ -35,11 +35,11 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
         self,
         backend: Type[MathBackend[Symbol]],
         name: str,
-        parent: System,
+        parent: System[Symbol],
         is_direct_feedthrough: bool = True,
         config: TConfig | None = None,
     ):
-        config_val: TConfig = config if config is not None else self.Config()  # type: ignore
+        config_val: TConfig = config if config is not None else self.Config()  # type: ignore[assignment]
 
         block_id = parent.topology.add_block(
             parent.id, name, is_direct_feedthrough=is_direct_feedthrough
@@ -156,7 +156,7 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
         self._params[port_name] = port_proxy
         return port_proxy
 
-    def _apply_definition(self):
+    def _apply_definition(self) -> None:
         for input_spec in self.definition.inputs.values():
             pid = self.topology.add_input(
                 self.id,
@@ -238,7 +238,7 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
         self._probes[name] = value
         return value
 
-    def reset_probes(self):
+    def reset_probes(self) -> None:
         """清空探针，通常在每次 compute_outputs 调用前由编译器生成的代码调用"""
         self._probes.clear()
 
@@ -315,14 +315,15 @@ class ConfiglessBlock(Block[BlockConfig, Symbol], ABC, Generic[Symbol]):
     def __init__(
         self,
         backend: Type[MathBackend[Symbol]],
-        parent: System,
+        parent: System[Symbol],
         name: str,
         is_direct_feedthrough: bool = True,
+        config: BlockConfig | None = None,
     ):
         super().__init__(
             backend=backend,
             name=name,
             parent=parent,
             is_direct_feedthrough=is_direct_feedthrough,
-            config=self.Config(),
+            config=config if config is not None else self.Config(),
         )
