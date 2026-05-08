@@ -1,12 +1,12 @@
 [submodule "packages/fly_ruler_core"]
 	path = packages/fly_ruler_core
-	url = ../fly-ruler-core
+	url = git@github.com:WindLX/fly_ruler_core.git
 [submodule "packages/fly_ruler_std"]
 	path = packages/fly_ruler_std
-	url = ../fly-ruler-std
+	url = git@github.com:WindLX/fly_ruler_std.git
 [submodule "toolkit/fly_ruler_plot"]
 	path = toolkit/fly_ruler_plot
-	url = ../fly-ruler-plot
+	url = git@github.com:WindLX/fly_ruler_plot.git
 [submodule "fly_ruler_docs"]
 	path = fly_ruler_docs
-	url = ../fly-ruler-docs
+	url = git@github.com:WindLX/fly_ruler_docs.git
