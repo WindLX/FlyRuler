@@ -1,13 +1,14 @@
 from typing import Type
 
 from fly_ruler_core.core import (
+    BlockDefinition,
+    ConfiglessBlock,
     MathBackend,
-    System,
     Symbol,
     SymbolGroup,
-    ConfiglessBlock,
-    BlockDefinition,
+    System,
 )
+
 from ..registry import register
 
 

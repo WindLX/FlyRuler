@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import polars as pl
-
 from fly_ruler_core.compiler import CompiledModel
 
 
@@ -246,8 +245,9 @@ class Recorder:
         elif var_type == "p":
             plan = self.model.execution_plan.parameters_plan
         elif var_type == "monitor":
-            # Monitor uses probe_layout which has a different structure: (path, start, size, shape)
-            for path, start, size, shape in self.model.probe_layout:
+            # Monitor uses probe_layout which has a different structure:
+            # (path, start, size, shape)
+            for path, _start, _size, shape in self.model.probe_layout:
                 self._expand_name_by_shape(column_names, path, shape)
             self._column_names[var_type] = column_names
             return column_names
@@ -256,7 +256,7 @@ class Recorder:
 
         # For x, xd, y, u, p: iterate through the plan
         # Plan format: (start, size, shape, key)
-        for start, size, shape, key in plan:
+        for _start, _size, shape, key in plan:
             self._expand_name_by_shape(column_names, key, shape)
 
         self._column_names[var_type] = column_names

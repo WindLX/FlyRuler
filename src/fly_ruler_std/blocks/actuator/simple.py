@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 from typing import Type
-from pydantic import Field
 
 from fly_ruler_core.core import (
+    Block,
+    BlockConfig,
+    BlockDefinition,
     MathBackend,
     Symbol,
-    Block,
-    BlockDefinition,
-    BlockConfig,
-    System,
     SymbolGroup,
+    System,
 )
+from pydantic import Field
+
 from ..registry import register
 
 

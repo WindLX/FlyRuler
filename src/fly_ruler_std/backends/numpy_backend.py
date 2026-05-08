@@ -5,11 +5,10 @@ NumPy Backend for FlyRuler
 from typing import Any, Callable
 
 import numpy as np
+from fly_ruler_core.core import IndexExpr, Interpolator, MathBackend
 from numpy.typing import NDArray
 from scipy import linalg as sp_linalg
 from scipy.interpolate import RegularGridInterpolator
-
-from fly_ruler_core.core import Interpolator, MathBackend, IndexExpr
 
 
 class NumpyInterpolator(Interpolator[NDArray]):
@@ -159,7 +158,6 @@ class NumpyBackend(MathBackend[NDArray]):
     """
 
     # --- Constants & Creation ---
-
     @staticmethod
     def asarray(data: Any) -> np.ndarray:
         """Convert data to numpy array."""
@@ -310,6 +308,10 @@ class NumpyBackend(MathBackend[NDArray]):
     @staticmethod
     def exp(x: NDArray) -> NDArray:
         return np.exp(x)
+
+    @staticmethod
+    def power(x: NDArray, y: NDArray | float) -> NDArray:
+        return np.power(x, y)
 
     @staticmethod
     def log(x: NDArray) -> NDArray:

@@ -1,10 +1,11 @@
 from __future__ import annotations
+
 from enum import Enum, auto
-from typing import Type, NamedTuple, Generic
+from typing import Generic, NamedTuple, Type
 
-from fly_ruler_core.core import Symbol, MathBackend
+from fly_ruler_core.core import MathBackend, Symbol
+
 from .rotation import Quaternion
-
 
 # =========================================================
 # Coordinate Transformations between Frames
@@ -96,7 +97,8 @@ class CoordinateTransformer(Generic[Symbol]):
             # Wind -> Stability -> Body
             if state.alpha_rad is None or state.beta_rad is None:
                 raise ValueError(
-                    "Angle of Attack (alpha) and Sideslip Angle (beta) are required for Wind frame transform"
+                    "Angle of Attack (alpha) and Sideslip Angle (beta)"
+                    " are required for Wind frame transform"
                 )
             # 1. Wind -> Stability (绕 Z 轴逆旋转 -beta)
             #    v_s = R_z(beta) * v_w
@@ -133,7 +135,8 @@ class CoordinateTransformer(Generic[Symbol]):
             # 1. Body -> Stability
             if state.alpha_rad is None or state.beta_rad is None:
                 raise ValueError(
-                    "Angle of Attack (alpha) and Sideslip Angle (beta) are required for Wind frame transform"
+                    "Angle of Attack (alpha) and Sideslip Angle (beta)"
+                    " are required for Wind frame transform"
                 )
             v_s = self._rot_y(v_b, -state.alpha_rad)
             # 2. Stability -> Wind (绕 Z 轴旋转 beta)
@@ -252,9 +255,6 @@ def body_vel_to_flight_path(
         chi: Course Angle (rad)
     """
     u, v, w = uvw[0], uvw[1], uvw[2]
-
-    V2 = u**2 + v**2 + w**2
-    V_tas = backend.sqrt(V2)
 
     # Flight Path Angle: gamma = atan2(-w, sqrt(u^2 + v^2))
     # 注意 NED 系中，下降为正方向，所以 -w

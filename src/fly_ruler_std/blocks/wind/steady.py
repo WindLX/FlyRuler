@@ -1,19 +1,20 @@
 from typing import Type
 
-from pydantic import Field
-
 from fly_ruler_core.core import (
-    MathBackend,
-    System,
-    Symbol,
-    SymbolGroup,
-    ConfiglessBlock,
-    BlockDefinition,
     Block,
     BlockConfig,
+    BlockDefinition,
+    ConfiglessBlock,
+    MathBackend,
+    Symbol,
+    SymbolGroup,
+    System,
 )
+from pydantic import Field
+
 from fly_ruler_std.libs.rotation import Quaternion
 from fly_ruler_std.libs.units import Length
+
 from ..registry import register
 
 

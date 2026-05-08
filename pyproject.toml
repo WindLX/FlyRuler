@@ -10,7 +10,6 @@ dependencies = [
     "fly-ruler-core",
     "jax[cuda12]>=0.8.2",
     "polars>=1.37.0",
-    "rich>=14.2.0",
 ]
 
 [build-system]
@@ -20,5 +19,29 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/fly_ruler_std"]
 
-[tool.uv.sources]
-fly_ruler_core = { workspace = true }
+[dependency-groups]
+dev = ["pytest>=9.0.2"]
+
+# --- Linting & Formatting (Ruff) ---
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "B",
+    "SIM"
+] # Style, Errors, Import sort, Bugbear, Simplification
+ignore = []
+
+[tool.ruff.format]
+quote-style = "double"
+
+# --- Testing (Pytest) ---
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra -q"

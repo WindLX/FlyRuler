@@ -1,22 +1,24 @@
 from typing import Type
 
 from fly_ruler_core.core import (
+    Block,
+    BlockConfig,
+    BlockDefinition,
     MathBackend,
-    System,
     Symbol,
     SymbolGroup,
-    Block,
-    BlockDefinition,
-    BlockConfig,
+    System,
 )
-from fly_ruler_std.libs.rotation import Quaternion
+
 from fly_ruler_std.libs.coordinates import (
-    TransformState,
     CoordinateTransformer,
     Frame,
+    TransformState,
     body_vel_to_flight_path,
     ned_position_to_geodetic,
 )
+from fly_ruler_std.libs.rotation import Quaternion
+
 from ..registry import register
 
 
@@ -78,7 +80,7 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
             "quat",
             dim=(4,),
             unit="dimensionless",
-            desc="Quaternion representing orientation (body frame relative to NED frame)",
+            desc="Quaternion (body frame relative to NED frame)",
         ).declare_output(
             "omega_body",
             dim=(3,),

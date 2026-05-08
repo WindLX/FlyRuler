@@ -1,8 +1,9 @@
 from abc import ABC, abstractmethod
 from typing import Generic, Literal, Protocol, Type
 
-from fly_ruler_core import ManifoldIndicesPlan, Integrator
+from fly_ruler_core import Integrator, ManifoldIndicesPlan
 from fly_ruler_core.core import MathBackend, Symbol
+
 from fly_ruler_std.libs.rotation import Quaternion
 
 IntegratorType = Literal["rk4", "midpoint", "euler"]
@@ -89,12 +90,6 @@ class RK4Integrator(StdIntegrator[Symbol], Generic[Symbol]):
 
         # K2
         x_k1 = x + k1 * half_dt
-        # 注意：中间步是否需要归一化？
-        # 在严格的李群积分中，通常在切空间累加。
-        # 这里的简单做法是：中间步不强制归一化，或者归一化。
-        # 对于标准 RK4 应用于四元数，通常只在最后一步归一化即可，
-        # 或者每一步都归一化以保持在流形附近。
-        # 为了精度，我们在最后一步统一归一化是标准做法 (Projection Method)。
         k2 = ode_fn(t + half_dt, x_k1)
 
         # K3
