@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { ChartCurveStyle, ChartModel, ChartViewState, CurveKey, LayoutItem } from '../types'
-import { createChartCurveStyle, createChartId, makeChartTitle } from '../utils/workspace'
+import type { ChartCurveStyle, ChartModel, ChartViewState, CurveKey, LayoutItem } from '@/types'
+import { createChartCurveStyle, createChartId, makeChartTitle } from '@/utils/workspace'
 
 const DEFAULT_CHART_SIZE = { w: 6, h: 5 }
 
@@ -79,9 +79,9 @@ export const useChartStore = defineStore('chart', () => {
     charts.value = charts.value.map((chart) =>
       chart.id === chartId
         ? {
-            ...chart,
-            curveStyles: chart.curveStyles.filter((item) => item.curveKey !== curveKey),
-          }
+          ...chart,
+          curveStyles: chart.curveStyles.filter((item) => item.curveKey !== curveKey),
+        }
         : chart,
     )
   }
@@ -111,11 +111,11 @@ export const useChartStore = defineStore('chart', () => {
     charts.value = charts.value.map((chart) =>
       chart.id === chartId
         ? {
-            ...chart,
-            curveStyles: chart.curveStyles.map((curveStyle) =>
-              curveStyle.curveKey === curveKey ? { ...curveStyle, ...patch } : curveStyle,
-            ),
-          }
+          ...chart,
+          curveStyles: chart.curveStyles.map((curveStyle) =>
+            curveStyle.curveKey === curveKey ? { ...curveStyle, ...patch } : curveStyle,
+          ),
+        }
         : chart,
     )
   }
@@ -124,12 +124,12 @@ export const useChartStore = defineStore('chart', () => {
     charts.value = charts.value.map((chart) =>
       chart.id === chartId
         ? {
-            ...chart,
-            viewState: {
-              ...(chart.viewState ?? {}),
-              ...patch,
-            },
-          }
+          ...chart,
+          viewState: {
+            ...(chart.viewState ?? {}),
+            ...patch,
+          },
+        }
         : chart,
     )
   }

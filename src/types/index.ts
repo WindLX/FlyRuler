@@ -139,6 +139,20 @@ export interface WorkspacePreferences {
   basketDockExpanded: boolean
 }
 
+export interface WorkspaceSnapshot extends Partial<WorkspacePreferences> {
+  loadedSourceIds: string[]
+  activeSourceId: string | null
+  primaryBatchBySource: Record<string, number>
+  selectedBatchesBySource: Record<string, number[]>
+  charts: ChartModel[]
+  selectedChartId: string | null
+  syncCharts: boolean
+  basketCurveKeys: string[]
+  queryWindow: { start: number; end: number } | null
+  maxPoints: number
+  theme?: ThemeMode
+}
+
 export interface DialogRequest {
   open: boolean
   title: string

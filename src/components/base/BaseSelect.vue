@@ -28,7 +28,8 @@ const open = ref(false)
 
 const options = computed<SelectOption[]>(() => extractOptions(slots.default?.() ?? []))
 const selectedOption = computed(
-  () => options.value.find((option) => option.value === modelValue.value) ?? options.value[0] ?? null,
+  () =>
+    options.value.find((option) => option.value === modelValue.value) ?? options.value[0] ?? null,
 )
 
 function toggleOpen() {
@@ -84,7 +85,12 @@ function extractOptions(children: VNodeArrayChildren): SelectOption[] {
       continue
     }
 
-    if (!child || typeof child === 'string' || typeof child === 'number' || typeof child === 'boolean') {
+    if (
+      !child ||
+      typeof child === 'string' ||
+      typeof child === 'number' ||
+      typeof child === 'boolean'
+    ) {
       continue
     }
 

@@ -4,6 +4,7 @@ import path from 'node:path'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { createServer as createViteServer, type ViteDevServer } from 'vite'
 import { createDataAccess } from './data.ts'
+import { createWorkspaceStore } from './workspace.ts'
 
 type PlotApplicationOptions = {
   dataDir: string
@@ -23,6 +24,7 @@ export async function createPlotApplication({
   const app = express()
   const httpServer = createHttpServer(app)
   const dataAccess = await createDataAccess(dataDir)
+  const workspaceStore = createWorkspaceStore(rootDir, dataDir)
   let vite: ViteDevServer | undefined
 
   app.use(express.json())
@@ -71,6 +73,23 @@ export async function createPlotApplication({
       }
     },
   )
+
+  app.get('/api/workspace', async (_request: Request, response: Response, next: NextFunction) => {
+    try {
+      response.json(await workspaceStore.load())
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  app.put('/api/workspace', async (request: Request, response: Response, next: NextFunction) => {
+    try {
+      await workspaceStore.save(request.body)
+      response.json({ status: 'ok' as const })
+    } catch (error) {
+      next(error)
+    }
+  })
 
   app.get('/api/files', async (_request: Request, response: Response, next: NextFunction) => {
     try {

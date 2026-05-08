@@ -59,7 +59,7 @@ function toneLabel(tone?: ToastMessage['tone']) {
       <div
         v-for="toast in toasts"
         :key="toast.id"
-        class="pointer-events-auto rounded-md border px-3 py-3 shadow-[var(--shadow-elevated)]"
+        class="pointer-events-auto rounded-md border px-3 py-3 shadow-(--shadow-elevated)"
         :class="toneClass(toast.tone)"
       >
         <div class="flex items-start justify-between gap-3">

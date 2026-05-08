@@ -1,6 +1,7 @@
 import { computed } from 'vue'
-import { useSeriesStore } from '../stores/seriesStore'
-import type { ChartCurveStyle } from '../types'
+
+import { useSeriesStore } from '@/stores/seriesStore'
+import type { ChartCurveStyle } from '@/types'
 
 export function useChartSeriesFormatter(curveStyles: () => ChartCurveStyle[]) {
   const seriesStore = useSeriesStore()

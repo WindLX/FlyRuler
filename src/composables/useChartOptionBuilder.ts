@@ -1,9 +1,10 @@
 import { computed } from 'vue'
 import type { EChartsOption, LineSeriesOption } from 'echarts'
-import { translate } from '../i18n'
-import type { ChartCurveStyle, ChartViewState } from '../types'
-import { formatNumericValue } from '../utils/format'
-import { useSeriesStore } from '../stores/seriesStore'
+
+import { translate } from '@/i18n'
+import type { ChartCurveStyle, ChartViewState } from '@/types'
+import { formatNumericValue } from '@/utils/format'
+import { useSeriesStore } from '@/stores/seriesStore'
 
 export function useChartOptionBuilder(
   curveStyles: () => ChartCurveStyle[],

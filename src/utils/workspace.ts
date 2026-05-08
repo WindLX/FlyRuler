@@ -1,5 +1,5 @@
-import type { ChartCurveStyle, CurveKey, CurveSelection } from '../types'
-import { translate } from '../i18n'
+import type { ChartCurveStyle, CurveKey, CurveSelection } from '@/types'
+import { translate } from '@/i18n'
 
 const PALETTE = [
   '#38BDF8',

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
 import WorkspaceToolbar from '../workspace/WorkspaceToolbar.vue'
 import SourceLibraryPanel from '../workspace/SourceLibraryPanel.vue'
 import ChartCanvas from '../workspace/ChartCanvas.vue'

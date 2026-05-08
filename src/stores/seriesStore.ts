@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { querySeries } from '../api/client'
-import { translate } from '../i18n'
-import type { CompareBasketItem, CurveData, CurveKey, CurveRef, CurveSelection } from '../types'
-import { buildCurveLabel, createCurveKey, selectionFromCurveKey } from '../utils/workspace'
+
+import { querySeries } from '@/api/client'
+import { translate } from '@/i18n'
+import type { CompareBasketItem, CurveData, CurveKey, CurveRef, CurveSelection } from '@/types'
+import { buildCurveLabel, createCurveKey, selectionFromCurveKey } from '@/utils/workspace'
 
 const pendingLoads = new Map<string, Promise<void>>()
 

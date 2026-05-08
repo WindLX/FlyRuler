@@ -1,13 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+
 import type { DialogRequest, ThemeMode, ToastMessage, WorkspacePreferences } from '@/types'
 
 export const useUiStore = defineStore('ui', () => {
   const theme = ref<ThemeMode>('light')
   const leftPanelOpen = ref(true)
-  const rightPanelOpen = ref(true)
+  const rightPanelOpen = ref(false)
   const basketOpen = ref(true)
-  const basketDockExpanded = ref(false)
   const dialog = ref<DialogRequest>({
     open: false,
     title: '',
@@ -31,17 +31,8 @@ export const useUiStore = defineStore('ui', () => {
       leftPanelOpen.value = value
     } else if (panel === 'rightPanelOpen') {
       rightPanelOpen.value = value
-    } else if (panel === 'basketDockExpanded') {
-      basketDockExpanded.value = value
     } else {
       basketOpen.value = value
-    }
-  }
-
-  function toggleBasketDockExpanded() {
-    basketDockExpanded.value = !basketDockExpanded.value
-    if (basketDockExpanded.value) {
-      basketOpen.value = true
     }
   }
 
@@ -75,9 +66,8 @@ export const useUiStore = defineStore('ui', () => {
   function hydrateWorkspace(preferences: Partial<WorkspacePreferences> & { theme?: ThemeMode }) {
     theme.value = preferences.theme ?? 'light'
     leftPanelOpen.value = preferences.leftPanelOpen ?? true
-    rightPanelOpen.value = preferences.rightPanelOpen ?? true
+    rightPanelOpen.value = preferences.rightPanelOpen ?? false
     basketOpen.value = preferences.basketOpen ?? true
-    basketDockExpanded.value = preferences.basketDockExpanded ?? false
   }
 
   return {
@@ -85,13 +75,11 @@ export const useUiStore = defineStore('ui', () => {
     leftPanelOpen,
     rightPanelOpen,
     basketOpen,
-    basketDockExpanded,
     dialog,
     toasts,
     setTheme,
     toggleTheme,
     setPanelState,
-    toggleBasketDockExpanded,
     openDialog,
     closeDialog,
     pushToast,

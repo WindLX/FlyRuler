@@ -3,6 +3,7 @@ import type {
   FileStructure,
   SeriesQueryRequest,
   SeriesQueryResponse,
+  WorkspaceSnapshot,
 } from '@/types'
 import { translate } from '@/i18n'
 
@@ -42,4 +43,15 @@ export function querySeries(request: SeriesQueryRequest): Promise<SeriesQueryRes
 
 export function healthCheck(): Promise<{ status: string; data_dir: string }> {
   return apiFetch<{ status: string; data_dir: string }>('/health')
+}
+
+export function getWorkspace(): Promise<WorkspaceSnapshot | null> {
+  return apiFetch<WorkspaceSnapshot | null>('/workspace')
+}
+
+export function saveWorkspace(snapshot: WorkspaceSnapshot): Promise<{ status: 'ok' }> {
+  return apiFetch<{ status: 'ok' }>('/workspace', {
+    method: 'PUT',
+    body: JSON.stringify(snapshot),
+  })
 }

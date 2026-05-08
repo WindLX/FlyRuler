@@ -1,29 +1,13 @@
-import { watch } from 'vue'
-import { useCatalogStore } from '../stores/catalogStore'
-import { useChartStore } from '../stores/chartStore'
-import { useSeriesStore } from '../stores/seriesStore'
-import { useUiStore } from '../stores/uiStore'
-import type { ChartModel } from '../types'
+import { onBeforeUnmount, watch } from 'vue'
 
-const STORAGE_KEY = 'flyruler-plot-workspace-v2'
+import { getWorkspace, saveWorkspace } from '@/api/client'
+import { useCatalogStore } from '@/stores/catalogStore'
+import { useChartStore } from '@/stores/chartStore'
+import { useSeriesStore } from '@/stores/seriesStore'
+import { useUiStore } from '@/stores/uiStore'
+import type { WorkspaceSnapshot } from '@/types'
 
-type WorkspaceSnapshot = {
-  theme: 'dark' | 'light'
-  leftPanelOpen: boolean
-  rightPanelOpen: boolean
-  basketOpen: boolean
-  basketDockExpanded: boolean
-  loadedSourceIds: string[]
-  activeSourceId: string | null
-  primaryBatchBySource: Record<string, number>
-  selectedBatchesBySource: Record<string, number[]>
-  charts: ChartModel[]
-  selectedChartId: string | null
-  syncCharts: boolean
-  basketCurveKeys: string[]
-  queryWindow: { start: number; end: number } | null
-  maxPoints: number
-}
+const PERSIST_DELAY_MS = 180
 
 export function useWorkspacePersistence() {
   const catalogStore = useCatalogStore()
@@ -31,25 +15,15 @@ export function useWorkspacePersistence() {
   const seriesStore = useSeriesStore()
   const uiStore = useUiStore()
 
-  function readSnapshot(): WorkspaceSnapshot | null {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      return null
-    }
-    try {
-      return JSON.parse(raw) as WorkspaceSnapshot
-    } catch {
-      return null
-    }
-  }
+  let persistTimer: number | null = null
+  let hydrated = false
 
-  function persist() {
-    const snapshot: WorkspaceSnapshot = {
+  function buildSnapshot(): WorkspaceSnapshot {
+    return {
       theme: uiStore.theme,
       leftPanelOpen: uiStore.leftPanelOpen,
       rightPanelOpen: uiStore.rightPanelOpen,
       basketOpen: uiStore.basketOpen,
-      basketDockExpanded: uiStore.basketDockExpanded,
       loadedSourceIds: Object.keys(catalogStore.loadedSources),
       activeSourceId: catalogStore.activeSourceId,
       primaryBatchBySource: catalogStore.primaryBatchBySource,
@@ -61,13 +35,31 @@ export function useWorkspacePersistence() {
       queryWindow: seriesStore.queryWindow,
       maxPoints: seriesStore.maxPoints,
     }
+  }
 
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
+  async function persistNow() {
+    await saveWorkspace(buildSnapshot())
+  }
+
+  function schedulePersist() {
+    if (!hydrated) {
+      return
+    }
+
+    if (persistTimer !== null) {
+      window.clearTimeout(persistTimer)
+    }
+
+    persistTimer = window.setTimeout(() => {
+      persistTimer = null
+      void persistNow()
+    }, PERSIST_DELAY_MS)
   }
 
   async function hydrate() {
-    const snapshot = readSnapshot()
+    const snapshot = await getWorkspace()
     if (!snapshot) {
+      hydrated = true
       return
     }
 
@@ -75,11 +67,12 @@ export function useWorkspacePersistence() {
     chartStore.hydrateWorkspace(snapshot)
     seriesStore.hydrateWorkspace({
       ...snapshot,
-      chartCurveKeys: snapshot.charts.flatMap((chart: ChartModel) =>
+      chartCurveKeys: snapshot.charts.flatMap((chart) =>
         chart.curveStyles.map((curveStyle) => curveStyle.curveKey),
       ),
     })
     await catalogStore.hydrateWorkspace(snapshot)
+    hydrated = true
   }
 
   watch(
@@ -88,7 +81,6 @@ export function useWorkspacePersistence() {
       () => uiStore.leftPanelOpen,
       () => uiStore.rightPanelOpen,
       () => uiStore.basketOpen,
-      () => uiStore.basketDockExpanded,
       () => catalogStore.activeSourceId,
       () => catalogStore.loadedSources,
       () => catalogStore.primaryBatchBySource,
@@ -101,10 +93,16 @@ export function useWorkspacePersistence() {
       () => seriesStore.maxPoints,
     ],
     () => {
-      persist()
+      schedulePersist()
     },
     { deep: true },
   )
+
+  onBeforeUnmount(() => {
+    if (persistTimer !== null) {
+      window.clearTimeout(persistTimer)
+    }
+  })
 
   return {
     hydrate,

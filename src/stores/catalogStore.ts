@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+
 import { getCatalog, getSourceStructure } from '@/api/client'
 import { translate } from '@/i18n'
 import type { DataSourceSummary, FileStructure, LoadedSource, VariableTree } from '@/types'
