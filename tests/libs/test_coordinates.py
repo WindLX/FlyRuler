@@ -9,15 +9,15 @@ import pytest
 
 from fly_ruler_std.backends import NumpyBackend
 from fly_ruler_std.libs.coordinates import (
+    CoordinateTransformer,
     Frame,
     TransformState,
-    CoordinateTransformer,
-    body_vel_to_aero,
     aero_to_body_vel,
+    body_vel_to_aero,
     body_vel_to_flight_path,
-    ned_position_to_geodetic,
-    geodetic_to_ned_position,
     down_to_altitude,
+    geodetic_to_ned_position,
+    ned_position_to_geodetic,
 )
 from fly_ruler_std.libs.rotation import Quaternion
 
@@ -226,5 +226,5 @@ class TestWGS84Constants:
         """Test that WGS84 constants are defined."""
         from fly_ruler_std.libs.coordinates import WGS84_A, WGS84_F
 
-        assert WGS84_A == pytest.approx(6378137.0)
-        assert WGS84_F == pytest.approx(1 / 298.257223563)
+        assert pytest.approx(6378137.0) == WGS84_A
+        assert pytest.approx(1 / 298.257223563) == WGS84_F

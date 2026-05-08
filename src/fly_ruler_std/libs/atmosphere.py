@@ -24,7 +24,7 @@ class Atmosphere(Generic[Symbol], NamedTuple):
     @classmethod
     def atmos76(
         cls, backend: Type[MathBackend[Symbol]], altitude: Symbol
-    ) -> Atmosphere:
+    ) -> Atmosphere[Symbol]:
         """
         US Standard Atmosphere 1976 (Simplified to Troposphere/Stratosphere transition).
         Valid roughly up to 20km

@@ -12,7 +12,7 @@ from fly_ruler_std.backends import CasADiBackend
 
 def casadi_to_float(x):
     """Convert CasADi SX to float if possible."""
-    if hasattr(x, '__float__'):
+    if hasattr(x, "__float__"):
         return float(x)
     return np.array(x)
 

@@ -71,4 +71,4 @@ class Demux(Block[_DemuxConfig, Symbol]):
                 input_signal, slice(index, index + size)
             )
             index += size
-        return SymbolGroup(**outputs)
+        return SymbolGroup(outputs)

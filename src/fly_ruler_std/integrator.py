@@ -31,17 +31,17 @@ class StdIntegrator(Integrator[Symbol], ABC, Generic[Symbol]):
                     # 欧几里得空间不需要投影
                     continue
                 case "Quaternion":
-                    for i in indices:
-                        i = slice(i[0], i[1])
+                    for idx in indices:
+                        slc = slice(idx[0], idx[1])
 
                         # 1. 提取四元数分量
-                        q = self.backend.get_at(curr_x, i)
+                        q = self.backend.get_at(curr_x, slc)
 
                         # 2. 归一化
                         q_normalized = Quaternion.normalize(self.backend, q)
 
                         # 3. 写回
-                        curr_x = self.backend.update_at(curr_x, i, q_normalized)
+                        curr_x = self.backend.update_at(curr_x, slc, q_normalized)
                 case _:
                     raise NotImplementedError(
                         f"Manifold projection not implemented for type: {manifold}"

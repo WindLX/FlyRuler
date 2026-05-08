@@ -77,7 +77,7 @@ class TestRecorderInitialization:
 
         with tempfile.TemporaryDirectory() as tmpdir:
             new_dir = Path(tmpdir) / "new" / "nested" / "dir"
-            recorder = Recorder(mock_model, output_dir=new_dir)
+            Recorder(mock_model, output_dir=new_dir)
             assert new_dir.exists()
 
 
@@ -127,9 +127,7 @@ class TestRecorderRecord:
 
     def test_record_with_continuous_state(self):
         """Test recording with continuous state."""
-        mock_model = create_mock_model(
-            continuous_states_plan=[(0, 2, [2], "x")]
-        )
+        mock_model = create_mock_model(continuous_states_plan=[(0, 2, [2], "x")])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
@@ -178,9 +176,7 @@ class TestRecorderRecord:
 
     def test_record_with_scalar_input(self):
         """Test recording scalar input is converted to 1D array."""
-        mock_model = create_mock_model(
-            inputs_plan=[(0, 1, [1], "u")]
-        )
+        mock_model = create_mock_model(inputs_plan=[(0, 1, [1], "u")])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
@@ -195,9 +191,7 @@ class TestRecorderRecordBatch:
 
     def test_record_batch_with_times_array(self):
         """Test recording batch data with time array."""
-        mock_model = create_mock_model(
-            continuous_states_plan=[(0, 2, [2], "x")]
-        )
+        mock_model = create_mock_model(continuous_states_plan=[(0, 2, [2], "x")])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
@@ -214,9 +208,7 @@ class TestRecorderRecordBatch:
 
     def test_record_batch_with_multiple_batches(self):
         """Test recording batch data with multiple batches."""
-        mock_model = create_mock_model(
-            continuous_states_plan=[(0, 2, [2], "x")]
-        )
+        mock_model = create_mock_model(continuous_states_plan=[(0, 2, [2], "x")])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
@@ -240,9 +232,7 @@ class TestRecorderRecordBatch:
 
     def test_record_batch_with_1d_times(self):
         """Test that 1D times array is tiled for multiple batches."""
-        mock_model = create_mock_model(
-            continuous_states_plan=[(0, 1, [1], "x")]
-        )
+        mock_model = create_mock_model(continuous_states_plan=[(0, 1, [1], "x")])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
@@ -305,14 +295,16 @@ class TestRecorderColumnNames:
             recorder = Recorder(mock_model, output_dir=tmpdir)
             cols = recorder._get_column_names("x")
 
-            assert cols == ["matrix_var[0,0]", "matrix_var[0,1]",
-                           "matrix_var[1,0]", "matrix_var[1,1]"]
+            assert cols == [
+                "matrix_var[0,0]",
+                "matrix_var[0,1]",
+                "matrix_var[1,0]",
+                "matrix_var[1,1]",
+            ]
 
     def test_column_names_cached(self):
         """Test that column names are cached."""
-        mock_model = create_mock_model(
-            continuous_states_plan=[(0, 1, [1], "x")]
-        )
+        mock_model = create_mock_model(continuous_states_plan=[(0, 1, [1], "x")])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
@@ -351,8 +343,12 @@ class TestRecorderGetDataFrame:
             recorder = Recorder(mock_model, output_dir=tmpdir)
 
             # Record some data
-            recorder.record(step=0, time=0.0, x=np.array([1.0, 2.0]), xd=np.array([0.0, 0.1]))
-            recorder.record(step=1, time=0.1, x=np.array([3.0, 4.0]), xd=np.array([1.0, 1.1]))
+            recorder.record(
+                step=0, time=0.0, x=np.array([1.0, 2.0]), xd=np.array([0.0, 0.1])
+            )
+            recorder.record(
+                step=1, time=0.1, x=np.array([3.0, 4.0]), xd=np.array([1.0, 1.1])
+            )
 
             df = recorder.get_dataframe()
 
@@ -367,9 +363,7 @@ class TestRecorderGetDataFrame:
 
     def test_get_dataframe_has_correct_values(self):
         """Test that DataFrame contains correct values."""
-        mock_model = create_mock_model(
-            continuous_states_plan=[(0, 1, [1], "scalar")]
-        )
+        mock_model = create_mock_model(continuous_states_plan=[(0, 1, [1], "scalar")])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
@@ -396,9 +390,7 @@ class TestRecorderSave:
 
     def test_save_creates_parquet_file(self):
         """Test that save creates parquet file."""
-        mock_model = create_mock_model(
-            continuous_states_plan=[(0, 1, [1], "x")]
-        )
+        mock_model = create_mock_model(continuous_states_plan=[(0, 1, [1], "x")])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
@@ -410,9 +402,7 @@ class TestRecorderSave:
 
     def test_save_creates_metadata_file(self):
         """Test that save creates metadata JSON file."""
-        mock_model = create_mock_model(
-            continuous_states_plan=[(0, 1, [1], "x")]
-        )
+        mock_model = create_mock_model(continuous_states_plan=[(0, 1, [1], "x")])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
@@ -432,9 +422,7 @@ class TestRecorderSave:
 
     def test_save_with_multiple_records(self):
         """Test saving multiple records."""
-        mock_model = create_mock_model(
-            continuous_states_plan=[(0, 1, [1], "x")]
-        )
+        mock_model = create_mock_model(continuous_states_plan=[(0, 1, [1], "x")])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
@@ -449,6 +437,7 @@ class TestRecorderSave:
 
             # Read and verify
             import polars as pl
+
             df = pl.read_parquet(parquet_path)
             assert len(df) == 10
 
@@ -476,9 +465,7 @@ class TestRecorderMonitorData:
 
     def test_get_dataframe_with_monitor(self):
         """Test getting DataFrame with monitor data."""
-        mock_model = create_mock_model(
-            probe_layout=[("probe1", 0, 1, [1])]
-        )
+        mock_model = create_mock_model(probe_layout=[("probe1", 0, 1, [1])])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)

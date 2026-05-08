@@ -2,7 +2,7 @@
 NumPy Backend for FlyRuler
 """
 
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 import numpy as np
 from fly_ruler_core.core import IndexExpr, Interpolator, MathBackend
@@ -23,7 +23,7 @@ class NumpyInterpolator(Interpolator[NDArray]):
         self,
         grid_points: list[NDArray],
         values: NDArray,
-        method: str = "linear",
+        method: Literal["linear", "nearest"] = "linear",
         name: str | None = None,
         n_out: int | None = None,
     ):
@@ -461,11 +461,11 @@ class NumpyBackend(MathBackend[NDArray]):
 
     @staticmethod
     def argmax(x: NDArray, axis: int | None = None) -> NDArray:
-        return np.argmax(x, axis=axis)
+        return np.asarray(np.argmax(x, axis=axis))
 
     @staticmethod
     def argmin(x: NDArray, axis: int | None = None) -> NDArray:
-        return np.argmin(x, axis=axis)
+        return np.asarray(np.argmin(x, axis=axis))
 
     # --- Advanced Functions ---
 
@@ -493,7 +493,7 @@ class NumpyBackend(MathBackend[NDArray]):
     def create_interpolator(
         grid_points: list[np.ndarray],
         values: np.ndarray,
-        method: str = "linear",
+        method: Literal["linear", "nearest"] = "linear",
         n_out: int | None = None,
         name: str | None = None,
     ) -> Interpolator:

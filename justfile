@@ -109,16 +109,6 @@ example-recorder:
     echo "Running recorder example..."
     uv run python example/recorder_examples.py
 
-# 运行状态空间示例
-example-ss:
-    echo "Running state space example..."
-    uv run python example/ss.py
-
-# 运行绘图示例
-example-plot:
-    echo "Running plot demo..."
-    uv run python example/plot_demo.py
-
 # ============================================================
 # 清理
 # ============================================================

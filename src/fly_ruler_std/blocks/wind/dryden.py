@@ -236,14 +236,12 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
             / wing_span_ft
             * (
                 (
-                    (
-                        backend.sqrt(0.8 / V)
-                        / (backend.power(L_wg, 1 / 3))
-                        * backend.power(np.pi / 4 / wing_span_ft, 1 / 6)
-                        * noise[3]
-                    )
-                    - x_p_gw
+                    backend.sqrt(0.8 / V)
+                    / (backend.power(L_wg, 1 / 3))
+                    * backend.power(np.pi / 4 / wing_span_ft, 1 / 6)
+                    * noise[3]
                 )
+                - x_p_gw
             )
         )
 

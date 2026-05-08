@@ -267,16 +267,16 @@ class TestBlockImports:
 
     def test_import_all_blocks(self):
         """Test importing all block classes."""
-        from fly_ruler_std.blocks.physics.gravity import ConstantGravity, WGS84Gravity
-        from fly_ruler_std.blocks.discrete.memory import Memory
-        from fly_ruler_std.blocks.discrete.delay import Delay
-        from fly_ruler_std.blocks.connection.mux import Mux
-        from fly_ruler_std.blocks.connection.demux import Demux
-        from fly_ruler_std.blocks.connection.selector import Selector
         from fly_ruler_std.blocks.actuator.simple import SimpleActuator
+        from fly_ruler_std.blocks.connection.demux import Demux
+        from fly_ruler_std.blocks.connection.mux import Mux
+        from fly_ruler_std.blocks.connection.selector import Selector
         from fly_ruler_std.blocks.continous.state_space import StateSpace
-        from fly_ruler_std.blocks.wind.steady import SteadyWind, WindShear
+        from fly_ruler_std.blocks.discrete.delay import Delay
+        from fly_ruler_std.blocks.discrete.memory import Memory
+        from fly_ruler_std.blocks.physics.gravity import ConstantGravity, WGS84Gravity
         from fly_ruler_std.blocks.wind.dryden import DrydenTurbulence
+        from fly_ruler_std.blocks.wind.steady import SteadyWind, WindShear
 
         # Verify all classes exist
         assert ConstantGravity is not None

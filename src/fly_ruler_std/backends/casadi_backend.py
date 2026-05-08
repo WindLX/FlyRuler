@@ -4,7 +4,7 @@ CasADi Backend for FlyRuler
 用于符号计算和优化的 CasADi 实现后端。
 """
 
-from typing import Any, Callable, cast
+from typing import Any, Callable, Literal, cast
 
 import casadi as ca
 import numpy as np
@@ -23,7 +23,7 @@ class CasADiInterpolator(Interpolator[ca.SX]):
         self,
         grid_points: list[np.ndarray],
         values: np.ndarray,
-        method: str = "linear",
+        method: Literal["linear", "nearest"] = "linear",
         name: str | None = None,
         n_out: int | None = None,
     ):
@@ -615,7 +615,7 @@ class CasADiBackend(MathBackend[ca.SX]):
     def create_interpolator(
         grid_points: list[np.ndarray],
         values: np.ndarray,
-        method: str = "linear",
+        method: Literal["linear", "nearest"] = "linear",
         n_out: int | None = None,
         name: str | None = None,
     ) -> CasADiInterpolator:

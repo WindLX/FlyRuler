@@ -231,7 +231,7 @@ class Recorder:
         if var_type in self._column_names:
             return self._column_names[var_type]
 
-        column_names = []
+        column_names: list[str] = []
 
         # Use the model's plan to get key names and shapes directly
         if var_type == "x":

@@ -4,7 +4,7 @@ JAX Backend for FlyRuler
 用于高性能数值计算和自动微分的 JAX 实现后端。
 """
 
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 import jax.numpy as jnp
 import numpy as np
@@ -25,7 +25,7 @@ class JAXInterpolator(Interpolator[Array]):
         self,
         grid_points: list[np.ndarray],
         values: np.ndarray,
-        method: str = "linear",
+        method: Literal["linear", "nearest"] = "linear",
         name: str | None = None,
         n_out: int | None = None,
     ):
@@ -484,7 +484,7 @@ class JAXBackend(MathBackend[Array]):
     def create_interpolator(
         grid_points: list[np.ndarray],
         values: np.ndarray,
-        method: str = "linear",
+        method: Literal["linear", "nearest"] = "linear",
         n_out: int | None = None,
         name: str | None = None,
     ) -> JAXInterpolator:

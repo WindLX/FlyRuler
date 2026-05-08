@@ -64,7 +64,9 @@ class TestQuaternionMultiply:
         q_conj = Quaternion.conjugate(NumpyBackend, q)
         q_prod = Quaternion.multiply(NumpyBackend, q, q_conj)
         # Should be identity (or very close due to numerical precision)
-        np.testing.assert_array_almost_equal(np.array(q_prod), [1.0, 0.0, 0.0, 0.0], decimal=5)
+        np.testing.assert_array_almost_equal(
+            np.array(q_prod), [1.0, 0.0, 0.0, 0.0], decimal=5
+        )
 
 
 class TestQuaternionFromEuler:
@@ -74,7 +76,9 @@ class TestQuaternionFromEuler:
         """Test from Euler [0, 0, 0] gives identity."""
         rpy = NumpyBackend.vector([0.0, 0.0, 0.0])
         q = Quaternion.from_euler(NumpyBackend, rpy)
-        np.testing.assert_array_almost_equal(np.array(q), [1.0, 0.0, 0.0, 0.0], decimal=6)
+        np.testing.assert_array_almost_equal(
+            np.array(q), [1.0, 0.0, 0.0, 0.0], decimal=6
+        )
 
     def test_from_euler_90deg_roll(self):
         """Test 90 degree roll rotation."""
@@ -135,7 +139,9 @@ class TestQuaternionRotateVector:
         q = Quaternion.from_euler(NumpyBackend, rpy)
         v = NumpyBackend.vector([1.0, 0.0, 0.0])
         v_rot = Quaternion.rotate_vector(NumpyBackend, q, v)
-        np.testing.assert_array_almost_equal(np.array(v_rot), [0.0, 1.0, 0.0], decimal=5)
+        np.testing.assert_array_almost_equal(
+            np.array(v_rot), [0.0, 1.0, 0.0], decimal=5
+        )
 
     def test_rotate_y_axis(self):
         """Test rotating [0, 1, 0] by 90 deg around Z."""
@@ -144,7 +150,9 @@ class TestQuaternionRotateVector:
         q = Quaternion.from_euler(NumpyBackend, rpy)
         v = NumpyBackend.vector([0.0, 1.0, 0.0])
         v_rot = Quaternion.rotate_vector(NumpyBackend, q, v)
-        np.testing.assert_array_almost_equal(np.array(v_rot), [-1.0, 0.0, 0.0], decimal=5)
+        np.testing.assert_array_almost_equal(
+            np.array(v_rot), [-1.0, 0.0, 0.0], decimal=5
+        )
 
     def test_rotate_preserves_length(self):
         """Test that rotation preserves vector magnitude."""
