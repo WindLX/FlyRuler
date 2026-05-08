@@ -57,22 +57,33 @@ export function useWorkspacePersistence() {
   }
 
   async function hydrate() {
-    const snapshot = await getWorkspace()
-    if (!snapshot) {
-      hydrated = true
-      return
-    }
+    try {
+      const snapshot = await getWorkspace()
+      if (!snapshot) {
+        return
+      }
 
-    uiStore.hydrateWorkspace(snapshot)
-    chartStore.hydrateWorkspace(snapshot)
-    seriesStore.hydrateWorkspace({
-      ...snapshot,
-      chartCurveKeys: snapshot.charts.flatMap((chart) =>
+      const chartCurveKeys = snapshot.charts.flatMap((chart) =>
         chart.curveStyles.map((curveStyle) => curveStyle.curveKey),
-      ),
-    })
-    await catalogStore.hydrateWorkspace(snapshot)
-    hydrated = true
+      )
+      const persistedCurveKeys = [...new Set([...snapshot.basketCurveKeys, ...chartCurveKeys])]
+
+      uiStore.hydrateWorkspace(snapshot)
+      chartStore.hydrateWorkspace(snapshot)
+      seriesStore.hydrateWorkspace({
+        ...snapshot,
+        chartCurveKeys,
+      })
+      await catalogStore.hydrateWorkspace(snapshot)
+
+      if (persistedCurveKeys.length > 0) {
+        void seriesStore.ensureCurveData(persistedCurveKeys).catch((cause) => {
+          console.error('workspace curve preload failed', cause)
+        })
+      }
+    } finally {
+      hydrated = true
+    }
   }
 
   watch(

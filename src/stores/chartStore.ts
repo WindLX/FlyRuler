@@ -79,20 +79,25 @@ export const useChartStore = defineStore('chart', () => {
     charts.value = charts.value.map((chart) =>
       chart.id === chartId
         ? {
-          ...chart,
-          curveStyles: chart.curveStyles.filter((item) => item.curveKey !== curveKey),
-        }
+            ...chart,
+            curveStyles: chart.curveStyles.filter((item) => item.curveKey !== curveKey),
+          }
         : chart,
     )
   }
 
   function updateLayout(nextLayout: LayoutItem[]) {
     const layoutMap = new Map(nextLayout.map((item) => [item.i, item]))
-    charts.value = charts.value.map((chart) => {
+    let changed = false
+    const nextCharts = charts.value.map((chart) => {
       const next = layoutMap.get(chart.id)
       if (!next) {
         return chart
       }
+      if (chart.x === next.x && chart.y === next.y && chart.w === next.w && chart.h === next.h) {
+        return chart
+      }
+      changed = true
       return {
         ...chart,
         x: next.x,
@@ -101,6 +106,10 @@ export const useChartStore = defineStore('chart', () => {
         h: next.h,
       }
     })
+    if (!changed) {
+      return
+    }
+    charts.value = nextCharts
   }
 
   function updateChartTitle(chartId: string, title: string) {
@@ -111,11 +120,11 @@ export const useChartStore = defineStore('chart', () => {
     charts.value = charts.value.map((chart) =>
       chart.id === chartId
         ? {
-          ...chart,
-          curveStyles: chart.curveStyles.map((curveStyle) =>
-            curveStyle.curveKey === curveKey ? { ...curveStyle, ...patch } : curveStyle,
-          ),
-        }
+            ...chart,
+            curveStyles: chart.curveStyles.map((curveStyle) =>
+              curveStyle.curveKey === curveKey ? { ...curveStyle, ...patch } : curveStyle,
+            ),
+          }
         : chart,
     )
   }
@@ -124,12 +133,12 @@ export const useChartStore = defineStore('chart', () => {
     charts.value = charts.value.map((chart) =>
       chart.id === chartId
         ? {
-          ...chart,
-          viewState: {
-            ...(chart.viewState ?? {}),
-            ...patch,
-          },
-        }
+            ...chart,
+            viewState: {
+              ...(chart.viewState ?? {}),
+              ...patch,
+            },
+          }
         : chart,
     )
   }

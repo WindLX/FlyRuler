@@ -147,6 +147,7 @@ button {
 }
 
 .chart-grid-item {
+  touch-action: none;
   transition:
     box-shadow 120ms ease,
     transform 120ms ease;
@@ -165,6 +166,38 @@ button {
 
 .mono {
   font-family: var(--font-mono);
+}
+
+.break-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.text-clamp-2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.identity-chip {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--border-color) 85%, transparent);
+  border-radius: 9999px;
+  background: var(--panel-muted);
+  color: var(--text-secondary);
+  padding: 0.15rem 0.45rem;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.identity-chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chart-tooltip {
@@ -195,6 +228,11 @@ button {
 }
 
 .chart-tooltip-label {
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-secondary);
   font-size: 12px;
 }

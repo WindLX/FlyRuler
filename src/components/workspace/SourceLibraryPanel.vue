@@ -12,6 +12,7 @@ import { useCatalogStore } from '@/stores/catalogStore'
 import { useSeriesStore } from '@/stores/seriesStore'
 import { useUiStore } from '@/stores/uiStore'
 import type { VariableNode } from '@/types'
+import { formatPathDisplay } from '@/utils/display'
 import { formatRangeLabel } from '@/utils/format'
 
 const catalogStore = useCatalogStore()
@@ -62,27 +63,27 @@ function setPrimaryBatch(value: string) {
   catalogStore.setPrimaryBatch(activeSourceId.value, Number(value))
 }
 
-function previewPath(variable: VariableNode[] | VariableNode) {
-  if (Array.isArray(variable)) {
-    return variable[0]?.path ?? t('sourceLibrary.previewArray')
-  }
-  return variable.path ?? t('sourceLibrary.previewScalar')
+function variableGroupDisplay(name: string) {
+  return formatPathDisplay(name)
 }
 
 function variableEntries(name: string, variable: VariableNode[] | VariableNode) {
   if (Array.isArray(variable)) {
-    return variable.map((item) => ({
-      key: `${name}${item.index ?? ''}`,
-      label: `${name}${item.index ?? ''}`,
-      node: item as VariableNode,
-    }))
+    return variable.map((item) => {
+      const fallbackLabel = `${name}${item.index ?? ''}`
+      return {
+        key: fallbackLabel,
+        node: item as VariableNode,
+        path: formatPathDisplay(item.path ?? fallbackLabel),
+      }
+    })
   }
 
   return [
     {
       key: name,
-      label: name,
       node: variable,
+      path: formatPathDisplay(variable.path ?? name),
     },
   ]
 }
@@ -147,8 +148,11 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
             @click="activateSource(source.id)"
           >
             <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <div class="truncate text-sm font-semibold text-(--text-primary)">
+              <div class="min-w-0 flex-1">
+                <div
+                  class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)"
+                  :title="source.name"
+                >
                   {{ source.name }}
                 </div>
                 <div class="mt-1 text-xs text-(--text-muted)">
@@ -177,8 +181,11 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
         <section class="rounded-md border border-(--border-color) bg-(--card-bg)">
           <div class="border-b border-(--border-color) px-3 py-3">
             <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <h3 class="truncate text-sm font-semibold text-(--text-primary)">
+              <div class="min-w-0 flex-1">
+                <h3
+                  class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)"
+                  :title="catalogStore.activeSource.summary.name"
+                >
                   {{ catalogStore.activeSource.summary.name }}
                 </h3>
                 <p class="mt-1 text-xs text-(--text-muted)">
@@ -239,21 +246,37 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
           <div v-if="expandedCategories.has(category)" class="divide-y divide-(--border-color)">
             <article v-for="(variable, name) in group" :key="name" class="px-3 py-3">
               <div class="space-y-2">
-                <div v-if="Array.isArray(variable)" class="mb-1">
-                  <p class="truncate text-sm font-medium text-(--text-primary)">{{ name }}</p>
+                <div v-if="Array.isArray(variable)" class="mb-1 min-w-0" :title="String(name)">
+                  <p
+                    class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)"
+                  >
+                    {{ variableGroupDisplay(String(name)).leaf }}
+                  </p>
+                  <p
+                    v-if="variableGroupDisplay(String(name)).context"
+                    class="mono text-clamp-2 break-anywhere mt-1 text-[11px] text-(--text-muted)"
+                  >
+                    {{ variableGroupDisplay(String(name)).context }}
+                  </p>
                 </div>
 
                 <div
                   v-for="entry in variableEntries(String(name), variable)"
                   :key="entry.key"
                   class="flex items-start justify-between gap-3 rounded-md border border-(--border-color) bg-(--card-bg-soft) px-2.5 py-2"
+                  :title="entry.path.full"
                 >
                   <div class="flex min-w-0 flex-1 flex-col">
-                    <p class="truncate text-sm font-medium text-(--text-primary)">
-                      {{ entry.label }}
+                    <p
+                      class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)"
+                    >
+                      {{ entry.path.leaf }}
                     </p>
-                    <p class="mono mt-1 truncate text-xs text-(--text-muted)">
-                      {{ previewPath(entry.node) }}
+                    <p
+                      v-if="entry.path.context"
+                      class="mono text-clamp-2 break-anywhere mt-1 text-xs text-(--text-muted)"
+                    >
+                      {{ entry.path.context }}
                     </p>
                   </div>
                   <div class="flex shrink-0 flex-wrap items-center justify-center gap-1">

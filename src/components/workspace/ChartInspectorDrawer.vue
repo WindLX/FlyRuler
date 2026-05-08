@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Eye, EyeOff, SlidersHorizontal, Trash2 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 
@@ -9,11 +10,23 @@ import BaseSelect from '../base/BaseSelect.vue'
 import { useChartStore } from '@/stores/chartStore'
 import { useSeriesStore } from '@/stores/seriesStore'
 import { useUiStore } from '@/stores/uiStore'
+import { formatCurveDisplay } from '@/utils/display'
 
 const chartStore = useChartStore()
 const seriesStore = useSeriesStore()
 const uiStore = useUiStore()
 const { t } = useI18n()
+
+const curveCards = computed(
+  () =>
+    chartStore.selectedChart?.curveStyles.map((curveStyle) => ({
+      style: curveStyle,
+      display: formatCurveDisplay(
+        curveStyle.curveKey,
+        seriesStore.registry[curveStyle.curveKey] ?? null,
+      ),
+    })) ?? [],
+)
 
 function onTitleInput(event: Event) {
   const target = event.target as HTMLInputElement
@@ -112,26 +125,39 @@ function requestRemoveCurve(curveKey: string) {
       </div>
 
       <div
-        v-for="curveStyle in chartStore.selectedChart.curveStyles"
-        :key="curveStyle.curveKey"
+        v-for="curveCard in curveCards"
+        :key="curveCard.style.curveKey"
         class="rounded-md border border-(--border-color) bg-(--card-bg) p-3"
       >
         <div class="flex items-start justify-between gap-3">
-          <div>
-            <p class="text-sm font-semibold text-(--text-primary)">
-              {{ seriesStore.registry[curveStyle.curveKey]?.defaultLabel ?? curveStyle.curveKey }}
+          <div class="min-w-0 flex-1" :title="curveCard.display.fullLabel">
+            <div class="mb-2 flex min-w-0 flex-wrap items-center gap-1.5">
+              <span class="identity-chip max-w-full">
+                <span>{{ curveCard.display.sourceLabel }}</span>
+              </span>
+              <span class="identity-chip shrink-0">
+                <span>{{ curveCard.display.batchLabel }}</span>
+              </span>
+            </div>
+            <p class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)">
+              {{ curveCard.display.path.leaf }}
             </p>
-            <p class="mono mt-1 text-xs text-(--text-muted)">{{ curveStyle.curveKey }}</p>
+            <p
+              v-if="curveCard.display.path.context"
+              class="mono text-clamp-2 break-anywhere mt-1 text-xs text-(--text-muted)"
+            >
+              {{ curveCard.display.path.context }}
+            </p>
           </div>
           <BaseButton
             size="sm"
             tone="ghost"
             icon-only
-            :aria-label="curveStyle.visible ? t('common.hide') : t('common.show')"
-            :title="curveStyle.visible ? t('common.hide') : t('common.show')"
-            @click="toggleVisible(curveStyle.curveKey, curveStyle.visible)"
+            :aria-label="curveCard.style.visible ? t('common.hide') : t('common.show')"
+            :title="curveCard.style.visible ? t('common.hide') : t('common.show')"
+            @click="toggleVisible(curveCard.style.curveKey, curveCard.style.visible)"
           >
-            <EyeOff v-if="curveStyle.visible" class="h-4 w-4" />
+            <EyeOff v-if="curveCard.style.visible" class="h-4 w-4" />
             <Eye v-else class="h-4 w-4" />
           </BaseButton>
         </div>
@@ -140,10 +166,10 @@ function requestRemoveCurve(curveKey: string) {
           <label class="flex flex-col gap-2">
             <span class="tool-label">{{ t('inspector.alias') }}</span>
             <input
-              :value="curveStyle.alias"
+              :value="curveCard.style.alias"
               class="min-h-9 rounded-md border border-(--border-color) bg-(--card-bg) px-3 text-sm text-(--text-primary) focus-visible:ring-2 focus-visible:ring-(--accent) focus-visible:outline-none"
               :placeholder="t('inspector.aliasPlaceholder')"
-              @input="onAliasInput(curveStyle.curveKey, $event)"
+              @input="onAliasInput(curveCard.style.curveKey, $event)"
             />
           </label>
 
@@ -151,16 +177,16 @@ function requestRemoveCurve(curveKey: string) {
             <label class="flex flex-col gap-2">
               <span class="tool-label">{{ t('common.color') }}</span>
               <input
-                :value="curveStyle.color"
+                :value="curveCard.style.color"
                 type="color"
                 class="h-9 rounded-md border border-(--border-color) bg-(--card-bg) px-2"
-                @input="onColorInput(curveStyle.curveKey, $event)"
+                @input="onColorInput(curveCard.style.curveKey, $event)"
               />
             </label>
             <BaseSelect
-              :model-value="curveStyle.linePattern"
+              :model-value="curveCard.style.linePattern"
               :label="t('common.line')"
-              @update:model-value="(value) => setLinePattern(curveStyle.curveKey, value)"
+              @update:model-value="(value) => setLinePattern(curveCard.style.curveKey, value)"
             >
               <option value="solid">{{ t('inspector.linePattern.solid') }}</option>
               <option value="dashed">{{ t('inspector.linePattern.dashed') }}</option>
@@ -171,16 +197,16 @@ function requestRemoveCurve(curveKey: string) {
           <label class="flex flex-col gap-2">
             <span class="tool-label">{{ t('inspector.lineWidth') }}</span>
             <input
-              :value="curveStyle.lineWidth"
+              :value="curveCard.style.lineWidth"
               type="range"
               min="1"
               max="4"
               step="0.5"
-              @input="onLineWidthInput(curveStyle.curveKey, $event)"
+              @input="onLineWidthInput(curveCard.style.curveKey, $event)"
             />
           </label>
 
-          <BaseButton size="sm" tone="danger" @click="requestRemoveCurve(curveStyle.curveKey)">
+          <BaseButton size="sm" tone="danger" @click="requestRemoveCurve(curveCard.style.curveKey)">
             <Trash2 class="h-4 w-4" />
             {{ t('inspector.removeCurve') }}
           </BaseButton>

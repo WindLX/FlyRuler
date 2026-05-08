@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import WorkspaceToolbar from '../workspace/WorkspaceToolbar.vue'
@@ -21,6 +21,7 @@ const chartStore = useChartStore()
 const seriesStore = useSeriesStore()
 const uiStore = useUiStore()
 const { t } = useI18n()
+const workspaceReady = ref(false)
 
 const { hydrate } = useWorkspacePersistence()
 
@@ -34,15 +35,27 @@ watch(
 )
 
 onMounted(async () => {
-  await catalogStore.loadCatalog()
-  await hydrate()
-  if (!catalogStore.activeSourceId && catalogStore.catalog[0]?.id) {
-    await catalogStore.setActiveSource(catalogStore.catalog[0].id)
-    const activeRange = catalogStore.activeTimeRange
-    seriesStore.setQueryWindow({
-      start: activeRange.min,
-      end: activeRange.max,
+  try {
+    await catalogStore.loadCatalog()
+    await hydrate()
+    if (!catalogStore.activeSourceId && catalogStore.catalog[0]?.id) {
+      await catalogStore.setActiveSource(catalogStore.catalog[0].id)
+      const activeRange = catalogStore.activeTimeRange
+      seriesStore.setQueryWindow({
+        start: activeRange.min,
+        end: activeRange.max,
+      })
+    }
+  } catch (cause) {
+    console.error('workspace bootstrap failed', cause)
+    uiStore.pushToast({
+      title: t('errors.requestFailed', { status: 'workspace' }),
+      description: cause instanceof Error ? cause.message : undefined,
+      tone: 'warning',
     })
+  } finally {
+    await nextTick()
+    workspaceReady.value = true
   }
 })
 
@@ -80,10 +93,13 @@ function confirmDialog() {
 <template>
   <div class="flex h-full flex-col">
     <WorkspaceToolbar />
-    <div class="flex min-h-0 flex-1 gap-1 px-1 pb-1">
+    <div v-if="workspaceReady" class="flex min-h-0 flex-1 gap-1 px-1 pb-1">
       <SourceLibraryPanel v-if="uiStore.leftPanelOpen" class="w-75 shrink-0" />
       <ChartCanvas class="min-w-0 flex-1" />
       <ChartInspectorDrawer v-if="uiStore.rightPanelOpen" class="w-75 shrink-0" />
+    </div>
+    <div v-else class="flex min-h-0 flex-1 items-center justify-center px-1 pb-1">
+      <div class="text-sm text-(--text-muted)">{{ t('common.workspace') }}...</div>
     </div>
     <CompareBasketPanel v-if="uiStore.basketOpen" class="mx-1 mb-1" />
 

@@ -10,14 +10,16 @@ import BaseStatBadge from '../base/BaseStatBadge.vue'
 import ChartCard from './ChartCard.vue'
 
 import { useChartStore } from '@/stores/chartStore'
+import type { LayoutItem } from '@/types'
 
 const chartStore = useChartStore()
 const { t } = useI18n()
 
-const layoutModel = computed({
-  get: () => chartStore.layout,
-  set: (value) => chartStore.updateLayout(value),
-})
+const layoutModel = computed(() => chartStore.layout)
+
+function onLayoutUpdated(nextLayout: LayoutItem[]) {
+  chartStore.updateLayout(nextLayout)
+}
 </script>
 
 <template>
@@ -39,13 +41,14 @@ const layoutModel = computed({
     <div class="min-h-0 flex-1 overflow-auto">
       <grid-layout
         v-if="chartStore.charts.length > 0"
-        v-model:layout="layoutModel"
+        :layout="layoutModel"
         :col-num="12"
         :row-height="72"
         :is-draggable="true"
         :is-resizable="true"
         :responsive="false"
         :margin="[14, 14]"
+        @layout-updated="onLayoutUpdated"
       >
         <grid-item
           v-for="item in chartStore.layout"

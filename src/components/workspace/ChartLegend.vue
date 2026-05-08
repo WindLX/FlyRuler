@@ -15,8 +15,9 @@ defineProps<{
     <div
       v-for="item in items"
       :key="item.key"
-      class="flex items-center gap-2 rounded-full border border-(--border-color) bg-(--card-bg-soft) px-3 py-1.5 text-xs"
+      class="flex max-w-full min-w-0 items-center gap-2 rounded-full border border-(--border-color) bg-(--card-bg-soft) px-3 py-1.5 text-xs"
       :class="item.visible ? 'text-(--text-secondary)' : 'opacity-50'"
+      :title="item.label"
     >
       <span
         class="h-2.5 w-5 rounded-full"
@@ -30,7 +31,7 @@ defineProps<{
                 : '2px solid currentColor',
         }"
       />
-      <span class="mono truncate">{{ item.label }}</span>
+      <span class="mono max-w-60 min-w-0 truncate">{{ item.label }}</span>
     </div>
   </div>
 </template>

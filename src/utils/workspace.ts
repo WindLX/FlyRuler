@@ -29,7 +29,7 @@ export function makeChartTitle(_curveCount: number): string {
 }
 
 export function createChartCurveStyle(curveKey: CurveKey): ChartCurveStyle {
-  const [, , column = ''] = curveKey.split('::')
+  const column = curveKey.split('::').slice(2).join('::')
   return {
     curveKey,
     alias: '',
@@ -41,13 +41,15 @@ export function createChartCurveStyle(curveKey: CurveKey): ChartCurveStyle {
 }
 
 export function selectionFromCurveKey(curveKey: CurveKey): CurveSelection | null {
-  const [sourceId, batchText, column] = curveKey.split('::')
-  if (!sourceId || !batchText || !column) {
+  const [sourceId, batchText, ...columnParts] = curveKey.split('::')
+  const column = columnParts.join('::')
+  const batch = Number(batchText)
+  if (!sourceId || !batchText || !column || !Number.isInteger(batch)) {
     return null
   }
   return {
     sourceId,
-    batch: Number(batchText),
+    batch,
     column,
   }
 }

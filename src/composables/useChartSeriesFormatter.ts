@@ -2,6 +2,7 @@ import { computed } from 'vue'
 
 import { useSeriesStore } from '@/stores/seriesStore'
 import type { ChartCurveStyle } from '@/types'
+import { formatCurveShortLabel } from '@/utils/display'
 
 export function useChartSeriesFormatter(curveStyles: () => ChartCurveStyle[]) {
   const seriesStore = useSeriesStore()
@@ -24,7 +25,7 @@ export function useChartSeriesFormatter(curveStyles: () => ChartCurveStyle[]) {
       return [
         {
           key: style.curveKey,
-          label: style.alias || curveRef.defaultLabel,
+          label: style.alias || formatCurveShortLabel(style.curveKey, curveRef),
           color: style.color,
           linePattern: style.linePattern,
           visible: style.visible,

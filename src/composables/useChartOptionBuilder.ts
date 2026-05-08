@@ -3,6 +3,7 @@ import type { EChartsOption, LineSeriesOption } from 'echarts'
 
 import { translate } from '@/i18n'
 import type { ChartCurveStyle, ChartViewState } from '@/types'
+import { formatCurveShortLabel } from '@/utils/display'
 import { formatNumericValue } from '@/utils/format'
 import { useSeriesStore } from '@/stores/seriesStore'
 
@@ -25,7 +26,7 @@ export function useChartOptionBuilder(
 
         return [
           {
-            name: style.alias || curveRef.defaultLabel,
+            name: style.alias || formatCurveShortLabel(style.curveKey, curveRef),
             type: 'line',
             data: curveData.points,
             showSymbol: false,

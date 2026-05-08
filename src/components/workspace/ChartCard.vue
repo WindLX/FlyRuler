@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Eye, EyeOff, LineChart, Trash2 } from 'lucide-vue-next'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -31,10 +31,14 @@ const uiStore = useUiStore()
 const { t } = useI18n()
 
 const chartRef = ref<InstanceType<typeof VChart>>()
+const plotRef = ref<HTMLDivElement | null>(null)
 const persistZoomTimer = ref<number | null>(null)
+const plotReady = ref(false)
+const resizeObserver = ref<ResizeObserver | null>(null)
 const chart = computed(() => chartStore.charts.find((item) => item.id === props.chartId) ?? null)
 const curveStyles = computed(() => chart.value?.curveStyles ?? [])
 const hasVisibleSeries = computed(() => curveStyles.value.some((style) => style.visible))
+const shouldRenderChart = computed(() => hasVisibleSeries.value && plotReady.value)
 const visibleSeriesCount = computed(() => curveStyles.value.filter((style) => style.visible).length)
 const rowCountText = computed(() => {
   const counts = curveStyles.value
@@ -75,6 +79,33 @@ watch(
     }
   },
 )
+
+onMounted(() => {
+  const element = plotRef.value
+  if (!element) {
+    return
+  }
+
+  const updatePlotReady = () => {
+    plotReady.value = element.clientWidth > 0 && element.clientHeight > 0
+  }
+
+  updatePlotReady()
+  resizeObserver.value = new ResizeObserver(() => {
+    updatePlotReady()
+    if (plotReady.value) {
+      chartRef.value?.chart?.resize()
+    }
+  })
+  resizeObserver.value.observe(element)
+})
+
+onBeforeUnmount(() => {
+  if (persistZoomTimer.value !== null) {
+    window.clearTimeout(persistZoomTimer.value)
+  }
+  resizeObserver.value?.disconnect()
+})
 
 function requestRemoveChart() {
   chartStore.removeChart(props.chartId)
@@ -169,9 +200,9 @@ function onDataZoom(_event: unknown) {
       </div>
     </header>
 
-    <div class="relative min-h-0 flex-1 bg-(--card-bg) px-1 pt-1 pb-0">
+    <div ref="plotRef" class="relative min-h-0 flex-1 bg-(--card-bg) px-1 pt-1 pb-0">
       <v-chart
-        v-if="hasVisibleSeries"
+        v-if="shouldRenderChart"
         ref="chartRef"
         :autoresize="true"
         :option="chartOption"
@@ -179,7 +210,7 @@ function onDataZoom(_event: unknown) {
         @datazoom="onDataZoom"
       />
       <BaseEmptyState
-        v-else
+        v-else-if="!hasVisibleSeries"
         :title="t('chart.emptyTitle')"
         :description="t('chart.emptyDescription')"
       >

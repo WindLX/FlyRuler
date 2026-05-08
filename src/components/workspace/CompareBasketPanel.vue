@@ -10,6 +10,7 @@ import BaseStatBadge from '../base/BaseStatBadge.vue'
 import { useChartStore } from '@/stores/chartStore'
 import { useSeriesStore } from '@/stores/seriesStore'
 import { useUiStore } from '@/stores/uiStore'
+import { formatCurveDisplay } from '@/utils/display'
 
 const chartStore = useChartStore()
 const seriesStore = useSeriesStore()
@@ -20,10 +21,12 @@ const items = computed(() => seriesStore.basket)
 const canAppendToSelectedChart = computed(
   () => items.value.length > 0 && Boolean(chartStore.selectedChartId),
 )
-
-function labelFor(curveKey: string) {
-  return seriesStore.registry[curveKey]?.defaultLabel ?? curveKey
-}
+const basketRows = computed(() =>
+  items.value.map((item) => ({
+    item,
+    display: formatCurveDisplay(item.curveKey, seriesStore.registry[item.curveKey] ?? null),
+  })),
+)
 
 function addToActiveChart() {
   if (!chartStore.selectedChartId) {
@@ -93,18 +96,29 @@ function requestClear() {
           <span>{{ t('common.action') }}</span>
         </div>
         <div
-          v-for="item in items"
-          :key="item.curveKey"
+          v-for="row in basketRows"
+          :key="row.item.curveKey"
           class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] gap-3 border-b border-(--border-color) px-4 py-2.5 last:border-b-0"
         >
-          <div class="min-w-0">
-            <p class="truncate text-sm font-medium text-(--text-primary)">
-              {{ labelFor(item.curveKey) }}
+          <div class="min-w-0" :title="row.display.fullLabel">
+            <p class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)">
+              {{ row.display.path.leaf }}
+            </p>
+            <p
+              v-if="row.display.path.context"
+              class="mono text-clamp-2 break-anywhere mt-1 text-xs text-(--text-muted)"
+            >
+              {{ row.display.path.context }}
             </p>
           </div>
-          <p class="mono truncate text-xs text-(--text-muted)">
-            {{ item.curveKey }}
-          </p>
+          <div class="flex min-w-0 flex-wrap items-start gap-1.5">
+            <span class="identity-chip max-w-full">
+              <span>{{ row.display.sourceLabel }}</span>
+            </span>
+            <span class="identity-chip shrink-0">
+              <span>{{ row.display.batchLabel }}</span>
+            </span>
+          </div>
           <div class="flex justify-end">
             <BaseButton
               size="sm"
@@ -112,7 +126,7 @@ function requestClear() {
               icon-only
               :aria-label="t('common.remove')"
               :title="t('common.remove')"
-              @click="seriesStore.removeFromBasket(item.curveKey)"
+              @click="seriesStore.removeFromBasket(row.item.curveKey)"
             >
               <Trash2 class="h-4 w-4" />
             </BaseButton>
