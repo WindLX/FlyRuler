@@ -1,0 +1,12 @@
+[submodule "packages/fly_ruler_core"]
+	path = packages/fly_ruler_core
+	url = ../fly-ruler-core
+[submodule "packages/fly_ruler_std"]
+	path = packages/fly_ruler_std
+	url = ../fly-ruler-std
+[submodule "toolkit/fly_ruler_plot"]
+	path = toolkit/fly_ruler_plot
+	url = ../fly-ruler-plot
+[submodule "fly_ruler_docs"]
+	path = fly_ruler_docs
+	url = ../fly-ruler-docs
