@@ -16,7 +16,7 @@ from ._core import (
     SystemId,
 )
 from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
-from .compiler import CompiledModel, Compiler
+from .compiler import CompiledModel, Compiler, CompilerSpec
 from .integrator import Integrator
 
 __all__ = [
@@ -46,6 +46,7 @@ __all__ = [
     # Compiler 编译器类
     "PyCompiler",
     # 编译器
+    "CompilerSpec",
     "Compiler",
     "CompiledModel",
     # 积分器

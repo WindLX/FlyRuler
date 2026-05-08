@@ -11,6 +11,7 @@ use crate::model::{BlockId, PortId};
 
 // Iterator classes for Python iteration protocol
 
+/// Iterator for RoutingTable: yields (sink_port_id, source_port_id) tuples.
 #[pyclass]
 pub struct PyRoutingTableIterator {
     inner: std::vec::IntoIter<(PortId, PortId)>,
@@ -27,6 +28,7 @@ impl PyRoutingTableIterator {
     }
 }
 
+/// Iterator for ExecutionSchedule: yields BlockId in execution order.
 #[pyclass]
 pub struct PyExecutionScheduleIterator {
     inner: std::vec::IntoIter<BlockId>,
@@ -60,6 +62,7 @@ impl PySignalMappingIterator {
     }
 }
 
+/// Iterator for ManifoldMapping: yields (port_id, manifold_string) tuples.
 #[pyclass]
 pub struct PyManifoldMappingIterator {
     inner: std::vec::IntoIter<(PortId, String)>,
@@ -93,6 +96,12 @@ impl PyProbeMappingIterator {
     }
 }
 
+/// Python-facing routing table.
+///
+/// Maps each input port to its resolved source output port, accounting for
+/// proxy chains through subsystem boundaries.
+///
+/// Use `get_source(sink_port_id)` to find where an input gets its data from.
 #[pyclass]
 #[derive(Default, Clone)]
 pub struct PyRoutingTable {
@@ -150,6 +159,13 @@ impl PyRoutingTable {
     }
 }
 
+/// Python-facing execution schedule.
+///
+/// Provides the topologically sorted order in which blocks should be executed.
+/// The schedule respects both dependency order and direct feedthrough constraints.
+///
+/// Use `order` to get the execution sequence, or `position(block_id)` to find
+/// where a specific block appears in the order.
 #[pyclass]
 #[derive(Default, Clone)]
 pub struct PyExecutionSchedule {
@@ -207,6 +223,11 @@ impl PyExecutionSchedule {
     }
 }
 
+/// Python-facing signal mapping.
+///
+/// Maps port IDs to their layout (start index, size, shape) in a flat signal vector.
+/// Used for managing the memory layout of continuous states, discrete states,
+/// inputs, outputs, and parameters.
 #[pyclass]
 #[derive(Default, Clone)]
 pub struct PySignalMapping {
@@ -295,6 +316,11 @@ impl PySignalMapping {
     }
 }
 
+/// Python-facing manifold mapping.
+///
+/// Maps port IDs to their manifold type (Euclidean, Quaternion, SO3, SE3).
+/// This information is essential for proper geometric integration of states
+/// with different constraints.
 #[pyclass]
 #[derive(Default, Clone)]
 pub struct PyManifoldMapping {
@@ -452,6 +478,17 @@ impl PyProbeMapping {
     }
 }
 
+/// Python-facing model dimensions.
+///
+/// Holds the dimensions (sizes) of all signal vectors in the model:
+/// - Continuous states (x)
+/// - Discrete states (z or xd)
+/// - Parameters (p)
+/// - Inputs (u)
+/// - Outputs (y)
+///
+/// This is computed during topology analysis and used for allocating
+/// memory and slicing vectors during simulation.
 #[pyclass]
 #[derive(Default, Clone)]
 pub struct PyModelDimensions {
@@ -513,6 +550,17 @@ impl PyModelDimensions {
     }
 }
 
+/// Python-facing vector layout.
+///
+/// Contains all signal mappings for a model, organized by signal type:
+/// - Continuous states (x)
+/// - Discrete states (z)
+/// - Inputs (u)
+/// - Outputs (y)
+/// - Parameters (p)
+///
+/// This is the complete layout information needed to manage flat signal
+/// vectors during simulation.
 #[pyclass]
 #[derive(Default, Clone)]
 pub struct PyVectorLayout {

@@ -341,6 +341,14 @@ class MathBackend(Generic[Symbol], ABC):
 
     @staticmethod
     @abstractmethod
+    def power(x: Symbol, y: Symbol | float) -> Symbol:
+        """
+        Compute the element-wise power of x raised to y.
+        """
+        ...
+
+    @staticmethod
+    @abstractmethod
     def log(x: Symbol) -> Symbol:
         """
         Compute the element-wise natural logarithm of x.

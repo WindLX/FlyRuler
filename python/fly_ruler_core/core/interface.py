@@ -167,26 +167,47 @@ class BlockDefinition(BaseModel):
         if self.inputs:
             doc_str += "Inputs:\n"
             for input_spec in self.inputs.values():
-                doc_str += f"  - {input_spec.name} (dim={input_spec.dim}, dtype={input_spec.dtype}): {input_spec.description}\n"
+                doc_str += (
+                    f"  - {input_spec.name} "
+                    f"(dim={input_spec.dim}, dtype={input_spec.dtype}): "
+                    f"{input_spec.description}\n"
+                )
 
         if self.outputs:
             doc_str += "Outputs:\n"
             for output_spec in self.outputs.values():
-                doc_str += f"  - {output_spec.name} (dim={output_spec.dim}, dtype={output_spec.dtype}): {output_spec.description}\n"
+                doc_str += (
+                    f"  - {output_spec.name} "
+                    f"(dim={output_spec.dim}, dtype={output_spec.dtype}): "
+                    f"{output_spec.description}\n"
+                )
 
         if self.states:
             doc_str += "States:\n"
             for state_spec in self.states.values():
-                doc_str += f"  - {state_spec.name} (dim={state_spec.dim}, dtype={state_spec.dtype}, manifold={state_spec.manifold}): {state_spec.description}\n"
+                doc_str += (
+                    f"  - {state_spec.name} "
+                    f"(dim={state_spec.dim}, dtype={state_spec.dtype}, "
+                    f"manifold={state_spec.manifold}): "
+                    f"{state_spec.description}\n"
+                )
 
         if self.discrete_states:
             doc_str += "Discrete States:\n"
             for dspec in self.discrete_states.values():
-                doc_str += f"  - {dspec.name} (dim={dspec.dim}, dtype={dspec.dtype}): {dspec.description}\n"
+                doc_str += (
+                    f"  - {dspec.name} "
+                    f"(dim={dspec.dim}, dtype={dspec.dtype}): "
+                    f"{dspec.description}\n"
+                )
 
         if self.params:
             doc_str += "Parameters:\n"
             for param_spec in self.params.values():
-                doc_str += f"  - {param_spec.name} (dim={param_spec.dim}, dtype={param_spec.dtype}): {param_spec.description}\n"
+                doc_str += (
+                    f"  - {param_spec.name} "
+                    f"(dim={param_spec.dim}, dtype={param_spec.dtype}): "
+                    f"{param_spec.description}\n"
+                )
 
         return doc_str

@@ -104,6 +104,15 @@ impl PySlicePlan {
 /// Python-facing block execution context.
 ///
 /// Contains all pre-computed information needed to execute a single Block.
+/// This includes:
+/// - Block identification (ID, name)
+/// - Input routing (which source port provides each input)
+/// - State slices (where each state is located in the flat state vector)
+/// - Parameter slices (where each parameter is located in the flat parameter vector)
+/// - Output port IDs (for writing computed outputs)
+///
+/// The context is used during simulation to efficiently map between
+/// flat vectors and individual block signals.
 #[pyclass]
 #[derive(Clone)]
 pub struct PyBlockContext {
@@ -187,7 +196,12 @@ impl PyBlockContext {
 
 /// Python-facing execution plan.
 ///
-/// Contains all pre-computed information needed to execute the entire system.
+/// Contains all pre-computed information needed to execute the entire system:
+/// - Block contexts in execution order
+/// - Slice plans for each signal type (states, inputs, outputs, parameters)
+/// - Port ID mappings for system inputs/outputs
+///
+/// This is the complete "compiled" form of a model, ready for simulation.
 #[pyclass]
 #[derive(Clone)]
 pub struct PyExecutionPlan {

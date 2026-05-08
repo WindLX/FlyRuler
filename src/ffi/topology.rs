@@ -4,6 +4,34 @@ use crate::error::IntoPyResult;
 use crate::model::types::{DType, Dimension, Manifold};
 use crate::model::{BlockId, PortId, SystemId, Topology};
 
+/// Python-facing topology builder.
+///
+/// This is the main interface for building system models from Python.
+/// A topology represents the structure of a dynamic system, including:
+/// - Systems (hierarchical containers)
+/// - Blocks (computational units)
+/// - Ports (inputs, outputs, states, parameters)
+/// - Connections (data flow between ports)
+///
+/// # Example
+///
+/// ```python
+/// from fly_ruler_core import PyTopology
+///
+/// topo = PyTopology.new()
+/// root = topo.get_root()
+///
+/// # Add blocks
+/// gain = topo.add_block(root, "Gain", False)
+/// integrator = topo.add_block(root, "Integrator", False)
+///
+/// # Add ports
+/// input_port = topo.add_input(gain, "in", [1], "Float", "Input", "m")
+/// output_port = topo.add_output(integrator, "out", [1], "Float", "Output", "m")
+///
+/// # Connect blocks
+/// topo.connect(output_port, input_port)
+/// ```
 #[pyclass]
 #[derive(Default)]
 pub struct PyTopology {
