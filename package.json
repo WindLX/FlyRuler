@@ -5,10 +5,10 @@
   "type": "module",
   "packageManager": "pnpm@10.0.0",
   "scripts": {
-    "dev": "node --watch-path=server --import tsx server/cli.ts serve --dev",
+    "dev": "node --watch-path=server --import tsx server/cli.ts --dev",
     "build": "vue-tsc -b && tsc -p tsconfig.server.json && vite build",
-    "start": "node --import tsx server/cli.ts serve",
-    "preview": "node --import tsx server/cli.ts serve",
+    "start": "node --import tsx server/cli.ts",
+    "preview": "node --import tsx server/cli.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
@@ -17,6 +17,7 @@
   "dependencies": {
     "@duckdb/node-api": "^1.5.2-r.1",
     "@tailwindcss/vite": "^4.2.4",
+    "citty": "^0.2.2",
     "echarts": "^5.5.0",
     "express": "^5.1.0",
     "lucide-vue-next": "^0.562.0",

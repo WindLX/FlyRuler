@@ -4,75 +4,93 @@ import type { Server as HttpServer } from 'node:http'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
+import { defineCommand, runMain } from 'citty'
 import { createPlotApplication } from './app.ts'
+import pkg from '../version.json' with { type: 'json' }
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const rootDir = path.resolve(__dirname, '..')
+const { version } = pkg
 
-async function main(): Promise<void> {
-  const [command, ...restArgs] = process.argv.slice(2)
-
-  if (!command || command === 'serve') {
-    await serve(restArgs)
-    return
-  }
-
-  if (command === '--help' || command === '-h' || command === 'help') {
-    printHelp()
-    return
-  }
-
-  throw new Error(`Unknown command: ${command}`)
-}
-
-async function serve(args: string[]): Promise<void> {
-  const normalizedArgs = stripPassthroughMarker(args)
-
-  const { values } = parseArgs({
-    args: normalizedArgs,
-    options: {
-      'data-dir': { type: 'string' },
-      host: { type: 'string', default: '127.0.0.1' },
-      port: { type: 'string', default: '5173' },
-      dev: { type: 'boolean', default: false },
+const main = defineCommand({
+  meta: {
+    name: 'fly-ruler-plot',
+    version,
+    description: 'Start the FlyRuler Plot data visualization server',
+  },
+  args: {
+    'data-dir': {
+      type: 'string',
+      description: 'Path to the data directory containing result files',
     },
-    allowPositionals: true,
-  })
+    host: {
+      type: 'string',
+      description: 'Host to bind the server to',
+      default: '127.0.0.1',
+    },
+    port: {
+      type: 'string',
+      description: 'Port to listen on',
+      default: '5173',
+    },
+    dev: {
+      type: 'boolean',
+      description: 'Run in development mode with HMR',
+      default: false,
+    },
+  },
+  async run({ args }) {
+    const dataDir = resolveDataDir(args['data-dir'])
+    const port = Number(args.port)
 
-  const dataDir = resolveDataDir(values['data-dir'])
-  const port = Number(values.port)
+    if (!Number.isInteger(port) || port <= 0) {
+      throw new Error('port must be a positive integer')
+    }
 
-  if (!Number.isInteger(port) || port <= 0) {
-    throw new Error('port must be a positive integer')
-  }
-
-  const { httpServer, close } = await createPlotApplication({
-    dataDir,
-    rootDir,
-    host: values.host,
-    port,
-    dev: values.dev,
-  })
-
-  const server = await listen(httpServer, port, values.host, values.dev, dataDir)
-
-  const shutdown = (signal: NodeJS.Signals) => {
-    console.log(`\nReceived ${signal}, shutting down...`)
-    server.close(async () => {
-      await close()
-      process.exit(0)
+    const { httpServer, close } = await createPlotApplication({
+      dataDir,
+      rootDir,
+      host: args.host,
+      port,
+      dev: args.dev,
     })
-  }
 
-  process.on('SIGINT', shutdown)
-  process.on('SIGTERM', shutdown)
-}
+    const server = await listen(httpServer, port, args.host, args.dev, dataDir)
 
-function stripPassthroughMarker(args: string[]): string[] {
-  return args.filter((arg) => arg !== '--')
-}
+    let shuttingDown = false
+
+    const shutdown = async (signal: NodeJS.Signals) => {
+      if (shuttingDown) return
+      shuttingDown = true
+
+      process.off('SIGINT', shutdown)
+      process.off('SIGTERM', shutdown)
+
+      console.log(`\nReceived ${signal}, shutting down...`)
+
+      const forceExit = setTimeout(() => {
+        console.log('Forced shutdown after timeout.')
+        process.exit(1)
+      }, 5000)
+      forceExit.unref()
+
+      try {
+        await close()
+        server.close(() => {
+          clearTimeout(forceExit)
+          process.exit(0)
+        })
+      } catch {
+        clearTimeout(forceExit)
+        process.exit(1)
+      }
+    }
+
+    process.on('SIGINT', shutdown)
+    process.on('SIGTERM', shutdown)
+  },
+})
 
 async function listen(
   server: HttpServer,
@@ -108,16 +126,4 @@ function resolveDataDir(explicitDataDir?: string): string {
   return path.resolve(process.cwd(), candidate)
 }
 
-function printHelp(): void {
-  console.log(`Usage:
-  node --import tsx server/cli.ts serve --data-dir <path> [--host 127.0.0.1] [--port 5173] [--dev]
-
-Examples:
-  pnpm dev -- --data-dir ./plot_demo_data
-  pnpm build && pnpm start -- --data-dir ./plot_demo_data`)
-}
-
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error)
-  process.exit(1)
-})
+runMain(main)
