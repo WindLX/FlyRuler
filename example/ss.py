@@ -32,7 +32,7 @@ def main():
     p = model.build_p({ss.A.path: A, ss.B.path: B, ss.C.path: C, ss.D.path: D})
     x = model.build_x({ss.x.path: model.backend.ones((ss.config.xdim,))})
     xd = model.build_xd()
-    u = model.build_u(input_u=model.backend.scalar(1.0))
+    u = model.build_u({system.input_u.path: model.backend.scalar(1.0)})
 
     step_fn = model.discrete_fn
 
@@ -45,7 +45,7 @@ def main():
         y_map = model.get_y(y)
         print(
             f"Time: {i * 0.1:.1f} s, State: {x_map[ss.x.path]}, "
-            f"Output: {y_map.output_y}"
+            f"Output: {y_map[system.output_y.path]}"
         )
 
 

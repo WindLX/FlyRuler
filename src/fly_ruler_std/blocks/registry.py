@@ -38,9 +38,9 @@ BlockType = TypeVar("BlockType", bound=Block)
 class BlockRegistry:
     def __init__(self):
         # 存储 type_id -> BlockClass 的映射
-        self._blocks: dict[str, Type[Block]] = {}
+        self._blocks = {}
         # 存储 type_id -> category 的映射（可选）
-        self._categories: dict[str, str] = {}
+        self._categories = {}
 
     def register(self, category: str = "General"):
         """

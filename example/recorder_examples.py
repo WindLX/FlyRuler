@@ -37,7 +37,7 @@ def example_step_by_step():
     p = model.build_p({ss.A.path: A, ss.B.path: B, ss.C.path: C, ss.D.path: D})
     x = model.build_x({ss.x.path: model.backend.ones((2,))})
     xd = model.build_xd()
-    u = model.build_u(input_u=model.backend.scalar(1.0))
+    u = model.build_u({system.input_u.path: model.backend.scalar(1.0)})
 
     # 创建Recorder
     recorder = Recorder(model, output_dir="./results_step")
@@ -117,7 +117,7 @@ def example_batch_recording():
         xd = model.build_xd()
 
         p = model.build_p({ss.A.path: A, ss.B.path: B, ss.C.path: C, ss.D.path: D})
-        u = model.build_u(input_u=model.backend.scalar(1.0))
+        u = model.build_u({system.input_u.path: model.backend.scalar(1.0)})
 
         step_fn = model.discrete_fn
 

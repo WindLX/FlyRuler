@@ -77,7 +77,9 @@ def generate_sample_data():
 
             # 阶跃输入，不同批次不同幅值
             u_value = 1.0 + batch_idx * 0.5 if t > 1.0 else 0.0
-            u = model.build_u(control_input=model.backend.scalar(u_value))
+            u = model.build_u(
+                {system.control_input.path: model.backend.scalar(u_value)}
+            )
 
             # 存储数据
             x_batch[batch_idx, step_idx] = model.backend.asarray(x)
@@ -93,8 +95,8 @@ def generate_sample_data():
 
     # 保存数据
     print()
-    print("保存数据到 ./plot_demo_data ...")
-    recorder = Recorder(model, output_dir="./plot_demo_data")
+    print("保存数据到 ./results_plot_demo_data ...")
+    recorder = Recorder(model, output_dir="./results_plot_demo_data")
     recorder.record_batch(
         times=times,
         x=x_batch,

@@ -2,6 +2,8 @@
 
 import pytest
 
+from fly_ruler_std.blocks import std  # noqa: F401  # 触发所有 block 注册
+
 
 class TestBlockRegistry:
     def test_get_block_class(self):
