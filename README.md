@@ -17,24 +17,24 @@
 ```bash
 cd toolkit/fly_ruler_plot
 pnpm install
-pnpm dev -- --data-dir ../../results_batch
+pnpm dev --data-dir ../../results_batch
 ```
 
 ### 生产模式
 
 ```bash
 pnpm build
-pnpm start -- --data-dir ../../results_batch
+pnpm start --data-dir ../../results_batch
 ```
 
 ### CLI 参数
 
-| 参数 | 默认值 | 说明 |
-|------|--------|------|
-| `--data-dir` | `./data` | 挂载的数据目录 |
-| `--host` | `127.0.0.1` | 监听地址 |
-| `--port` | `5173` | 监听端口 |
-| `--dev` | `false` | 启用 Vite 中间件开发模式 |
+| 参数         | 默认值      | 说明                     |
+| ------------ | ----------- | ------------------------ |
+| `--data-dir` | `./data`    | 挂载的数据目录           |
+| `--host`     | `127.0.0.1` | 监听地址                 |
+| `--port`     | `5173`      | 监听端口                 |
+| `--dev`      | `false`     | 启用 Vite 中间件开发模式 |
 
 ## 部署
 
@@ -133,9 +133,9 @@ toolkit/fly_ruler_plot/
 
 ```bash
 pnpm install
-pnpm dev -- --data-dir ../../results_batch
+pnpm dev --data-dir ../../results_batch
 pnpm build
-pnpm start -- --data-dir ../../results_batch
+pnpm start --data-dir ../../results_batch
 ```
 
 ## 能力边界
