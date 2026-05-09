@@ -126,10 +126,10 @@ impl PyRoutingTable {
     }
 
     /// Get all routing as a dictionary.
-    pub fn to_dict(&self, py: Python) -> PyResult<Py<PyDict>> {
+    pub fn dump(&self, py: Python) -> PyResult<Py<PyDict>> {
         let dict = PyDict::new(py);
         for (sink, source) in self.inner.iter() {
-            dict.set_item(sink, source)?;
+            dict.set_item(sink.__str__(), source.__str__())?;
         }
         Ok(dict.into())
     }
@@ -265,10 +265,13 @@ impl PySignalMapping {
     }
 
     /// Get all port layouts as a dictionary.
-    pub fn to_dict(&self, py: Python) -> PyResult<Py<PyDict>> {
+    pub fn dump(&self, py: Python) -> PyResult<Py<PyDict>> {
         let dict = PyDict::new(py);
         for (port_id, start, shape) in self.inner.iter() {
-            dict.set_item(port_id, (start, shape.num_elements(), shape.to_vec()))?;
+            dict.set_item(
+                port_id.__str__(),
+                (start, shape.num_elements(), shape.to_vec()),
+            )?;
         }
         Ok(dict.into())
     }
@@ -340,10 +343,10 @@ impl PyManifoldMapping {
     }
 
     /// Get all port manifolds as a dictionary.
-    pub fn to_dict(&self, py: Python) -> PyResult<Py<PyDict>> {
+    pub fn dump(&self, py: Python) -> PyResult<Py<PyDict>> {
         let dict = PyDict::new(py);
         for (port_id, manifold) in self.inner.iter() {
-            dict.set_item(port_id, format!("{:?}", manifold))?;
+            dict.set_item(port_id.__str__(), format!("{:?}", manifold))?;
         }
         Ok(dict.into())
     }
@@ -434,7 +437,7 @@ impl PyProbeMapping {
     }
 
     /// Get all probe layouts as a dictionary.
-    pub fn to_dict(&self, py: Python) -> PyResult<Py<PyDict>> {
+    pub fn dump(&self, py: Python) -> PyResult<Py<PyDict>> {
         let dict = PyDict::new(py);
         for (path, start, dim) in self.inner.iter() {
             dict.set_item(path, (start, dim.num_elements(), dim.to_vec()))?;
@@ -522,14 +525,14 @@ impl PyModelDimensions {
         self.inner.n_outputs
     }
 
-    pub fn to_tuple(&self) -> (usize, usize, usize, usize, usize) {
-        (
-            self.inner.n_continuous_states,
-            self.inner.n_discrete_states,
-            self.inner.n_parameters,
-            self.inner.n_inputs,
-            self.inner.n_outputs,
-        )
+    pub fn dump(&self, py: Python) -> PyResult<Py<PyDict>> {
+        let dict = PyDict::new(py);
+        dict.set_item("n_continuous_states", self.inner.n_continuous_states)?;
+        dict.set_item("n_discrete_states", self.inner.n_discrete_states)?;
+        dict.set_item("n_parameters", self.inner.n_parameters)?;
+        dict.set_item("n_inputs", self.inner.n_inputs)?;
+        dict.set_item("n_outputs", self.inner.n_outputs)?;
+        Ok(dict.into())
     }
 
     pub fn __repr__(&self) -> String {

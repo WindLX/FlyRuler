@@ -132,7 +132,9 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
 
     # --- Property Access (Recursive Lookup) ---
 
-    def __getattr__(self, name: str) -> "Any":
+    def __getattr__(
+        self, name: str
+    ) -> "System[Symbol] | Block[Any, Symbol] | SystemProxyPort | Any":
         """
         支持 sys.sub_sys, sys.block, sys.exposed_port
         返回类型: System | Block | Port
@@ -153,6 +155,5 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
         if name in self._exposed_output_ports:
             return self._exposed_output_ports[name]
 
-        raise AttributeError(
-            f"System '{self.path}'({self.id}) has no child or port '{name}'"
-        )
+        # 回退到标准 Python 属性查找行为
+        return object.__getattribute__(self, name)

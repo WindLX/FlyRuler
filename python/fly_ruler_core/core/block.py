@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from abc import ABC
-from typing import TYPE_CHECKING, Generic, Type, TypeVar
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Generic, Type, TypeVar
 
 from .._core import BlockId, PortId
 from .backend import MathBackend
@@ -22,6 +23,21 @@ if TYPE_CHECKING:
     from .system import System
 
 TConfig = TypeVar("TConfig", bound=BlockConfig)
+
+
+@dataclass
+class ForwardResult(Generic[Symbol]):
+    """Block 单次前向传播的聚合产物。
+
+    Attributes:
+        y: 输出 SymbolGroup (对应 declare_output 的 name)
+        x_dot: 连续状态导数 SymbolGroup (对应 declare_state 的 name)
+        xd_next: 离散状态下一步值 SymbolGroup (对应 declare_discrete_state 的 name)
+    """
+
+    y: SymbolGroup[Symbol] = field(default_factory=lambda: SymbolGroup())
+    x_dot: SymbolGroup[Symbol] = field(default_factory=lambda: SymbolGroup())
+    xd_next: SymbolGroup[Symbol] = field(default_factory=lambda: SymbolGroup())
 
 
 class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
@@ -215,7 +231,7 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
 
     def __getattr__(
         self, name: str
-    ) -> InputPort | OutputPort | StatePort | DiscreteStatePort | ParamPort:
+    ) -> InputPort | OutputPort | StatePort | DiscreteStatePort | ParamPort | Any:
         if name in self._inputs:
             return self._inputs[name]
         if name in self._outputs:
@@ -226,7 +242,8 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
             return self._discrete_states[name]
         if name in self._params:
             return self._params[name]
-        raise AttributeError(f"Block '{self.id}' has no port '{name}'")
+        # 回退到标准 Python 属性查找行为
+        return object.__getattribute__(self, name)
 
     # --- 探针 ---
     def probe(self, name: str, value: Symbol) -> Symbol:
@@ -303,6 +320,50 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
             离散状态的下一个值字典 (key 对应 declare_discrete_state 的 name)
         """
         return SymbolGroup()
+
+    def forward(
+        self,
+        t: Symbol,
+        x: SymbolGroup[Symbol],
+        xd: SymbolGroup[Symbol],
+        u: SymbolGroup[Symbol],
+        p: SymbolGroup[Symbol],
+    ) -> ForwardResult[Symbol]:
+        """
+        单次前向传播，一次返回所有计算结果: y, x_dot, xd_next.
+
+        推荐覆写此方法以合并 compute_outputs / compute_derivatives / compute_next_step
+        的重复逻辑，减少符号图构建开销。
+
+        默认实现分别调用三个分离的方法。
+        若覆写此方法，可忽略分离式调用方法。
+        """
+        return ForwardResult(
+            y=self.compute_outputs(t, x, xd, u, p),
+            x_dot=self.compute_derivatives(t, x, xd, u, p),
+            xd_next=self.compute_next_step(t, x, xd, u, p),
+        )
+
+    def constrain_continuous_states(
+        self,
+        t: Symbol,
+        x: SymbolGroup[Symbol],
+        xd: SymbolGroup[Symbol],
+        u: SymbolGroup[Symbol],
+        p: SymbolGroup[Symbol],
+    ) -> SymbolGroup[Symbol]:
+        """
+        积分后状态约束钩子。
+
+        在积分器完成积分后调用，用于对连续状态施加边界约束，
+        例如积分器饱和 (anti-windup)。
+
+        返回约束后的状态 SymbolGroup，key 对应 declare_state 的 name。
+        未被约束的状态将保持原值。
+
+        默认实现透传原始状态（无约束）。
+        """
+        return x
 
 
 class ConfiglessBlock(Block[BlockConfig, Symbol], ABC, Generic[Symbol]):

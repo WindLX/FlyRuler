@@ -72,6 +72,12 @@ class CompiledModel(Generic[Symbol]):
     # 离散步进函数: (t, x, xd, u, p) -> (x_next, xd_next, y, monitor)
     discrete_fn: StepFnType[Symbol]
 
+    # 状态约束函数: (t, x, xd, u, p) -> x_constrained
+    constrain_fn: Callable[[Symbol, Symbol, Symbol, Symbol, Symbol], Symbol]
+
+    # Rust 路由表
+    routing: PyRoutingTable
+
     # Rust 布局信息
     layout: PyVectorLayout
 
@@ -226,6 +232,25 @@ class CompiledModel(Generic[Symbol]):
             result[path] = _reshape(self.backend, sliced, shape)
         return result
 
+    def dump(self) -> dict[str, Any]:
+        """调试用：导出编译模型的关键信息"""
+        return {
+            "dt": self.dt,
+            "backend": self.backend.__name__,
+            "routing": self.routing.dump(),
+            "dimensions": self.layout.dimensions.dump(),
+            "continuous_states_layout": self.layout.continuous_states.dump(),
+            "discrete_states_layout": self.layout.discrete_states.dump(),
+            "parameters_layout": self.layout.parameters.dump(),
+            "inputs_layout": self.layout.inputs.dump(),
+            "outputs_layout": self.layout.outputs.dump(),
+            "probe_layout": self.probe_layout.dump(),
+            "continuous_manifolds": self.layout.continuous_manifolds.dump(),
+            "manifold_indices_plan": self.layout.manifold_indices_plan,
+            "execution_order": [str(bid) for bid in self.execution_order],
+            "block_map": {str(bid): str(blk) for bid, blk in self.block_map.items()},
+        }
+
 
 # =========================================================
 # Compiler
@@ -295,16 +320,25 @@ class Compiler(Generic[Symbol]):
             backend, self._block_map, routing, layout, probe_layout, execution_plan
         )
 
-        # 6. 扫描流形索引并创建积分器
+        # 6. 生成约束函数
+        constrain_fn = self._generate_constraint_function(
+            backend, self._block_map, layout, execution_plan
+        )
+
+        # 7. 扫描流形索引并创建积分器
         manifold_indices_dict = layout.manifold_indices_plan
         integrator = integrator_cls(backend, dt, manifold_indices_dict)
 
-        # 7. 生成离散步进函数
-        discrete_fn = self._generate_discrete_function(continuous_fn, integrator)
+        # 8. 生成离散步进函数
+        discrete_fn = self._generate_discrete_function(
+            continuous_fn, integrator, constrain_fn
+        )
 
         return CompiledModel(
             continuous_fn=continuous_fn,
             discrete_fn=discrete_fn,
+            constrain_fn=constrain_fn,
+            routing=routing,
             layout=layout,
             execution_plan=execution_plan,
             probe_layout=probe_layout,
@@ -393,10 +427,9 @@ class Compiler(Generic[Symbol]):
                 blk_p[param_name] = _reshape(backend, sliced, shape)
 
             try:
-                # 执行计算以探测 probe
-                blk_y = block.compute_outputs(t_dummy, blk_x, blk_xd, blk_u, blk_p)
-                _ = block.compute_derivatives(t_dummy, blk_x, blk_xd, blk_u, blk_p)
-                _ = block.compute_next_step(t_dummy, blk_x, blk_xd, blk_u, blk_p)
+                # 执行前向传播以探测 probe
+                result = block.forward(t_dummy, blk_x, blk_xd, blk_u, blk_p)
+                blk_y = result.y
 
             except Exception as e:
                 raise RuntimeError(
@@ -475,33 +508,29 @@ class Compiler(Generic[Symbol]):
                     sliced = p_flat[start : start + size]
                     blk_p[param_name] = _reshape(backend, sliced, shape)
 
-                # 2.3 计算输出
-                blk_y = block.compute_outputs(t, blk_x, blk_xd, blk_u, blk_p)
+                # 2.3 单次前向传播
+                result = block.forward(t, blk_x, blk_xd, blk_u, blk_p)
                 for port_name, port_id in ctx.output_ports:
-                    if port_name in blk_y:
-                        signal_bus[port_id] = blk_y[port_name]
+                    if port_name in result.y:
+                        signal_bus[port_id] = result.y[port_name]
                     else:
                         raise_missing_output_error(block.path, port_name)
 
-                # 2.4 计算导数
-                blk_dx = block.compute_derivatives(t, blk_x, blk_xd, blk_u, blk_p)
                 for state_name, _, _, _ in ctx.state_slices:
-                    if state_name in blk_dx:
+                    if state_name in result.x_dot:
                         state_port = block.states[state_name]
-                        x_dot_bus[state_port.id] = blk_dx[state_name]
+                        x_dot_bus[state_port.id] = result.x_dot[state_name]
                     else:
                         raise_missing_derivative_error(block.path, state_name)
 
-                # 2.5 计算离散更新
-                blk_xd_next = block.compute_next_step(t, blk_x, blk_xd, blk_u, blk_p)
                 for dstate_name, _, _, _ in ctx.discrete_state_slices:
-                    if dstate_name in blk_xd_next:
+                    if dstate_name in result.xd_next:
                         dstate_port = block.discrete_states[dstate_name]
-                        xd_next_bus[dstate_port.id] = blk_xd_next[dstate_name]
+                        xd_next_bus[dstate_port.id] = result.xd_next[dstate_name]
                     else:
                         raise_missing_next_state_error(block.path, dstate_name)
 
-                # 2.6 收集探针
+                # 2.4 收集探针
                 for probe_name, val in block.probes.items():
                     monitor_collection[f"{block.path}::{probe_name}"] = val
 
@@ -554,8 +583,94 @@ class Compiler(Generic[Symbol]):
         return step
 
     @staticmethod
+    def _generate_constraint_function(
+        backend: Type[MathBackend[Symbol]],
+        block_map: dict[BlockId, Block[Any, Symbol]],
+        layout: PyVectorLayout,
+        execution_plan: PyExecutionPlan,
+    ) -> Callable[[Symbol, Symbol, Symbol, Symbol, Symbol], Symbol]:
+        """生成积分后状态约束闭包函数"""
+        contexts = execution_plan.contexts
+        # 编译期预计算：系统输入 PortId -> (start, size, shape)
+        input_layout_map: dict[PortId, tuple[int, int, list[int]]] = {}
+        for port_id, start, size, shape in layout.inputs:
+            input_layout_map[port_id] = (start, size, shape)
+        # 编译期预计算：每个 block 的输入名 -> u_flat 切片
+        ctx_input_maps: list[dict[str, tuple[int, int, list[int]]]] = []
+        for ctx in contexts:
+            mapping: dict[str, tuple[int, int, list[int]]] = {}
+            for port_name, source_port_id in ctx.input_routes:
+                if source_port_id in input_layout_map:
+                    mapping[port_name] = input_layout_map[source_port_id]
+            ctx_input_maps.append(mapping)
+
+        def constrain_fn(
+            t: Symbol,
+            x_flat: Symbol,
+            xd_flat: Symbol,
+            u_flat: Symbol,
+            p_flat: Symbol,
+        ) -> Symbol:
+            constrained_bus: SignalBus[Symbol] = {}
+
+            for i, ctx in enumerate(contexts):
+                block_id = ctx.block_id
+                block = block_map[block_id]
+
+                # 解包系统级输入
+                blk_u: SymbolGroup[Symbol] = SymbolGroup()
+                input_map = ctx_input_maps[i]
+                for port_name, (start, size, shape) in input_map.items():
+                    sliced = u_flat[start : start + size]
+                    blk_u[port_name] = _reshape(backend, sliced, shape)
+
+                # 解包连续状态
+                blk_x: SymbolGroup[Symbol] = SymbolGroup()
+                for state_name, start, size, shape in ctx.state_slices:
+                    sliced = x_flat[start : start + size]
+                    blk_x[state_name] = _reshape(backend, sliced, shape)
+
+                # 解包离散状态
+                blk_xd: SymbolGroup[Symbol] = SymbolGroup()
+                for dstate_name, start, size, shape in ctx.discrete_state_slices:
+                    sliced = xd_flat[start : start + size]
+                    blk_xd[dstate_name] = _reshape(backend, sliced, shape)
+
+                # 解包参数
+                blk_p: SymbolGroup[Symbol] = SymbolGroup()
+                for param_name, start, size, shape in ctx.param_slices:
+                    sliced = p_flat[start : start + size]
+                    blk_p[param_name] = _reshape(backend, sliced, shape)
+
+                # 调用约束钩子
+                blk_x_constrained = block.constrain_continuous_states(
+                    t, blk_x, blk_xd, blk_u, blk_p
+                )
+                for state_name, _, _, _ in ctx.state_slices:
+                    if state_name in blk_x_constrained:
+                        state_port = block.states[state_name]
+                        constrained_bus[state_port.id] = blk_x_constrained[state_name]
+
+            # 按 layout 组装结果：有约束用约束值，无约束保持原值
+            parts: list[Symbol] = []
+            for port_id, start, size, _ in sorted(
+                layout.continuous_states, key=lambda x: x[1]
+            ):
+                if port_id in constrained_bus:
+                    parts.append(backend.flatten(constrained_bus[port_id]))
+                else:
+                    parts.append(x_flat[start : start + size])
+            if not parts:
+                return backend.zeros((0,))
+            return backend.concatenate(parts, axis=0)
+
+        return constrain_fn
+
+    @staticmethod
     def _generate_discrete_function(
-        continuous_fn: StepFnType[Symbol], integrator: Integrator[Symbol]
+        continuous_fn: StepFnType[Symbol],
+        integrator: Integrator[Symbol],
+        constrain_fn: Callable[[Symbol, Symbol, Symbol, Symbol, Symbol], Symbol],
     ) -> StepFnType[Symbol]:
         """基于连续函数和积分器生成离散步进函数"""
 
@@ -574,6 +689,9 @@ class Compiler(Generic[Symbol]):
 
             # 积分
             x_next = integrator.step(t, x, ode_adapter)
+
+            # 积分后状态约束
+            x_next = constrain_fn(t, x_next, xd, u, p)
 
             # 计算输出和离散更新
             _, xd_next, y_curr, monitor_curr = continuous_fn(t, x, xd, u, p)

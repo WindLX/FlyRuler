@@ -486,7 +486,7 @@ class PyRoutingTable:
         """
         ...
 
-    def to_dict(self) -> dict[PortId, PortId]:
+    def dump(self) -> dict[str, str]:
         """
         转换为字典
 
@@ -656,7 +656,7 @@ class PySignalMapping:
         """
         ...
 
-    def to_dict(self) -> dict[PortId, tuple[int, int, list[int]]]:
+    def dump(self) -> dict[str, tuple[int, int, list[int]]]:
         """
         转换为字典
 
@@ -712,7 +712,7 @@ class PyManifoldMapping:
         """
         ...
 
-    def to_dict(self) -> dict[PortId, ManifoldType]:
+    def dump(self) -> dict[str, ManifoldType]:
         """
         转换为字典
 
@@ -821,7 +821,7 @@ class PyProbeMapping:
         """
         ...
 
-    def to_dict(self) -> dict[str, tuple[int, int, list[int]]]:
+    def dump(self) -> dict[str, tuple[int, int, list[int]]]:
         """
         转换为字典
 
@@ -870,7 +870,7 @@ class PyModelDimensions:
     def n_inputs(self) -> int: ...
     @property
     def n_outputs(self) -> int: ...
-    def to_tuple(self) -> tuple[int, int, int, int, int]: ...
+    def dump(self) -> dict[str, int]: ...
     def __repr__(self) -> str: ...
 
 class PyVectorLayout:

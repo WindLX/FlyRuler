@@ -12,6 +12,7 @@
 //! 3. Python can query the compiled results to understand the model structure
 
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 
 use crate::analysis::ExecutionPlan;
 use crate::error::{FlyRulerError, IntoPyResult};
@@ -176,9 +177,9 @@ impl PyCompiler {
     /// Returns a tuple of (n_continuous_states, n_discrete_states, n_parameters, n_inputs, n_outputs).
     /// Must call analyze() first.
     #[getter]
-    pub fn get_dimensions(&self) -> PyResult<(usize, usize, usize, usize, usize)> {
+    pub fn get_dimensions(&self, py: Python) -> PyResult<Py<PyDict>> {
         match &self.layout {
-            Some(layout) => Ok(layout.dimensions().to_tuple()),
+            Some(layout) => Ok(layout.dimensions().dump(py)?),
             None => Err(FlyRulerError::AnalysisNotPerformed).into_py(),
         }
     }

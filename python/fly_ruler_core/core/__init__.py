@@ -1,5 +1,5 @@
 from .backend import Interpolator, MathBackend
-from .block import Block, ConfiglessBlock
+from .block import Block, ConfiglessBlock, ForwardResult
 from .interface import (
     BlockConfig,
     BlockDefinition,
@@ -35,6 +35,7 @@ __all__ = [
     # Blocks
     "Block",
     "ConfiglessBlock",
+    "ForwardResult",
     # System
     "System",
     # Backend
