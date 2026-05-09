@@ -1,5 +1,5 @@
 """
-Unit tests for fly_ruler_core.core.interface module.
+Unit tests for fly_ruler_core.interface module.
 """
 
 from fly_ruler_core.core.interface import (

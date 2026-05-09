@@ -17,6 +17,33 @@ from ._core import (
 )
 from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
 from .compiler import CompiledModel, Compiler, CompilerSpec
+from .core import (
+    Block,
+    BlockConfig,
+    BlockDefinition,
+    ConfiglessBlock,
+    DiscreteStatePort,
+    DiscreteStateSpec,
+    ForwardResult,
+    IndexExpr,
+    InputPort,
+    InputSpec,
+    Interpolator,
+    MathBackend,
+    OutputPort,
+    OutputSpec,
+    ParamPort,
+    ParamSpec,
+    Port,
+    PortSpecBase,
+    StatePort,
+    StateSpec,
+    Symbol,
+    SymbolGroup,
+    System,
+    SystemProxyPort,
+    SystemProxySpec,
+)
 from .integrator import Integrator
 
 __all__ = [
@@ -51,4 +78,35 @@ __all__ = [
     "CompiledModel",
     # 积分器
     "Integrator",
+    # Ports
+    "Port",
+    "InputPort",
+    "OutputPort",
+    "StatePort",
+    "DiscreteStatePort",
+    "ParamPort",
+    "SystemProxyPort",
+    # Blocks
+    "Block",
+    "ConfiglessBlock",
+    "ForwardResult",
+    # System
+    "System",
+    # Backend
+    "MathBackend",
+    "Interpolator",
+    # Types
+    "Symbol",
+    "SymbolGroup",
+    "IndexExpr",
+    # Interface
+    "PortSpecBase",
+    "InputSpec",
+    "OutputSpec",
+    "StateSpec",
+    "DiscreteStateSpec",
+    "ParamSpec",
+    "SystemProxySpec",
+    "BlockConfig",
+    "BlockDefinition",
 ]

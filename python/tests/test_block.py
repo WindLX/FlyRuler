@@ -1,5 +1,5 @@
 """
-Unit tests for fly_ruler_core.core.block module.
+Unit tests for fly_ruler_core.block module.
 
 使用真实的 System、Backend 和 ConfiglessBlock 进行测试。
 """

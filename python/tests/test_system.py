@@ -1,5 +1,5 @@
 """
-Unit tests for fly_ruler_core.core.system module.
+Unit tests for fly_ruler_core.system module.
 
 使用真实的 PyTopology、Backend、Block 进行测试。
 """

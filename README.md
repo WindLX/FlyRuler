@@ -47,7 +47,7 @@ just fmt
 
 ```python
 from fly_ruler_core import Compiler
-from fly_ruler_core.core import System
+from fly_ruler_core import System
 
 system = System(...)
 compiler = Compiler(system)
@@ -74,20 +74,20 @@ Python 侧主要负责：
 
 ### Rust 模块
 
-| 模块 | 职责 |
-|------|------|
-| `model` | 系统、Block、端口、类型与拓扑数据结构 |
-| `analysis` | 路由、布局、调度与上下文分析 |
-| `ffi` | PyO3 绑定层 |
-| `error` | 错误类型与诊断 |
+| 模块       | 职责                                  |
+| ---------- | ------------------------------------- |
+| `model`    | 系统、Block、端口、类型与拓扑数据结构 |
+| `analysis` | 路由、布局、调度与上下文分析          |
+| `ffi`      | PyO3 绑定层                           |
+| `error`    | 错误类型与诊断                        |
 
 ### Python 包
 
-| 路径 | 职责 |
-|------|------|
-| `python/fly_ruler_core/core` | 用户可见的核心对象封装 |
-| `python/fly_ruler_core/compiler.py` | 编译入口 |
-| `python/fly_ruler_core/serializers` | 模型序列化与反序列化 |
+| 路径                                | 职责                   |
+| ----------------------------------- | ---------------------- |
+| `python/fly_ruler_core/core`        | 用户可见的核心对象封装 |
+| `python/fly_ruler_core/compiler.py` | 编译入口               |
+| `python/fly_ruler_core/serializers` | 模型序列化与反序列化   |
 
 ## 开发说明
 

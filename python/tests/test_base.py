@@ -1,5 +1,5 @@
 """
-Unit tests for fly_ruler_core.core.base module.
+Unit tests for fly_ruler_core.base module.
 
 使用真实的 PyTopology 和 ID 类型进行测试。
 """

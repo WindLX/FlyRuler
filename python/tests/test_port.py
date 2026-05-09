@@ -1,5 +1,5 @@
 """
-Unit tests for fly_ruler_core.core.port module.
+Unit tests for fly_ruler_core.port module.
 
 使用真实的 PyTopology 和 PortId 进行测试。
 """
