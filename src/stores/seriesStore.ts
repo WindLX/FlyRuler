@@ -25,6 +25,7 @@ export const useSeriesStore = defineStore('series', () => {
   const queryWindow = ref<{ start: number; end: number } | null>(null)
   const maxPoints = ref(1600)
   const error = ref<string | null>(null)
+  const refreshVersion = ref(0)
 
   const basketCurveKeys = computed(() => basket.value.map((item) => item.curveKey))
 
@@ -177,6 +178,11 @@ export const useSeriesStore = defineStore('series', () => {
     maxPoints.value = snapshot.maxPoints ?? 1600
   }
 
+  function invalidateCache() {
+    curveCache.value = {}
+    refreshVersion.value++
+  }
+
   return {
     registry,
     basket,
@@ -185,6 +191,7 @@ export const useSeriesStore = defineStore('series', () => {
     queryWindow,
     maxPoints,
     error,
+    refreshVersion,
     basketCurveKeys,
     ensureCurveRef,
     ensureCurveRefs,
@@ -196,5 +203,6 @@ export const useSeriesStore = defineStore('series', () => {
     getCurveData,
     ensureCurveData,
     hydrateWorkspace,
+    invalidateCache,
   }
 })

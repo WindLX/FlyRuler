@@ -8,6 +8,7 @@ import {
   MoveHorizontal,
   PanelLeft,
   Plus,
+  RefreshCw,
   Rows3,
   SunMoon,
 } from 'lucide-vue-next'
@@ -81,6 +82,31 @@ function toggleSync() {
 function createEmptyChart() {
   chartStore.addChart()
 }
+
+async function handleReload() {
+  try {
+    await catalogStore.loadCatalog()
+
+    const loadedSourceIds = Object.keys(catalogStore.loadedSources)
+    for (const sourceId of loadedSourceIds) {
+      await catalogStore.ensureSourceLoaded(sourceId)
+    }
+
+    seriesStore.invalidateCache()
+
+    uiStore.pushToast({
+      title: t('toolbar.reloadTitle'),
+      description: t('toolbar.reloadDescription'),
+      tone: 'success',
+    })
+  } catch {
+    uiStore.pushToast({
+      title: t('toolbar.reloadFailedTitle'),
+      description: t('toolbar.reloadFailedDescription'),
+      tone: 'danger',
+    })
+  }
+}
 </script>
 
 <template>
@@ -106,6 +132,10 @@ function createEmptyChart() {
 
     <div class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
       <div class="toolbar-group">
+        <BaseButton tone="ghost" size="sm" @click="handleReload">
+          <RefreshCw class="h-4 w-4" />
+          {{ t('common.reload') }}
+        </BaseButton>
         <BaseButton
           tone="ghost"
           size="sm"

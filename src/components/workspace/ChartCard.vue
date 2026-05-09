@@ -61,8 +61,9 @@ useChartSync(
 )
 
 watch(
-  () => curveStyles.value.map((style) => style.curveKey),
-  async (curveKeys) => {
+  () => [seriesStore.refreshVersion, ...curveStyles.value.map((style) => style.curveKey)],
+  async () => {
+    const curveKeys = curveStyles.value.map((style) => style.curveKey)
     if (curveKeys.length === 0) {
       return
     }
@@ -72,7 +73,12 @@ watch(
 )
 
 watch(
-  () => [seriesStore.queryWindow?.start, seriesStore.queryWindow?.end, seriesStore.maxPoints],
+  () => [
+    seriesStore.refreshVersion,
+    seriesStore.queryWindow?.start,
+    seriesStore.queryWindow?.end,
+    seriesStore.maxPoints,
+  ],
   async () => {
     if (curveStyles.value.length > 0) {
       await seriesStore.ensureCurveData(curveStyles.value.map((style) => style.curveKey))
