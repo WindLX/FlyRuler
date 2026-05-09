@@ -1,73 +1,199 @@
 import { defineConfig } from "vitepress";
+import texmath from "markdown-it-texmath";
+import katex from "katex";
 
 export default defineConfig({
   title: "FlyRuler",
-  description: "Flight modeling, simulation, and result inspection workspace",
+  description: "飞行器动力学建模、仿真与数据检查工具链文档",
   lang: "zh-CN",
+  markdown: {
+    config: (md) => {
+      md.use(texmath, { engine: katex });
+    },
+  },
+  head: [
+    [
+      "link",
+      {
+        rel: "stylesheet",
+        href: "https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css",
+      },
+    ],
+  ],
   themeConfig: {
     nav: [
-      { text: "概览", link: "/" },
-      { text: "快速开始", link: "/getting-started" },
-      { text: "开发", link: "/development" },
-      { text: "部署", link: "/deployment" },
+      { text: "用户手册", link: "/guide/" },
+      { text: "开发者手册", link: "/dev/" },
+      { text: "API 参考", link: "/api/" },
     ],
-    sidebar: [
-      {
-        text: "项目文档",
-        items: [
-          { text: "项目概览", link: "/" },
-          { text: "快速开始", link: "/getting-started" },
-          { text: "系统架构", link: "/architecture" },
-          { text: "fly_ruler_core", link: "/core" },
-          { text: "fly_ruler_plot", link: "/plot" },
-          { text: "API 概览", link: "/api" },
-          { text: "部署指南", link: "/deployment" },
-          { text: "开发指南", link: "/development" },
-        ],
-      },
-      {
-        text: "fly_ruler_std",
-        items: [
-          { text: "Standard Library Overview", link: "/std" },
-          { text: "Modeling Conventions", link: "/std/conventions" },
-        ],
-      },
-      {
-        text: "Block Libraries",
-        items: [
-          { text: "Actuators", link: "/std/blocks/actuators" },
-          { text: "SimpleActuator", link: "/std/blocks/simple-actuator" },
-          { text: "Connections", link: "/std/blocks/connections" },
-          { text: "Mux", link: "/std/blocks/mux" },
-          { text: "Demux", link: "/std/blocks/demux" },
-          { text: "Selector", link: "/std/blocks/selector" },
-          { text: "Continuous Systems", link: "/std/blocks/continuous-systems" },
-          { text: "StateSpace", link: "/std/blocks/state-space" },
-          { text: "Discrete Systems", link: "/std/blocks/discrete-systems" },
-          { text: "Delay", link: "/std/blocks/delay" },
-          { text: "Memory", link: "/std/blocks/memory" },
-          { text: "Physics", link: "/std/blocks/physics" },
-          { text: "ConstantGravity", link: "/std/blocks/constant-gravity" },
-          { text: "WGS84Gravity", link: "/std/blocks/wgs84-gravity" },
-          { text: "RigidBody6DOF", link: "/std/blocks/rigid-body-6dof" },
-          { text: "Wind", link: "/std/blocks/wind" },
-          { text: "WindShear", link: "/std/blocks/wind-shear" },
-          { text: "SteadyWind", link: "/std/blocks/steady-wind" },
-          { text: "DrydenTurbulence", link: "/std/blocks/dryden-turbulence" },
-        ],
-      },
-      {
-        text: "Function Libraries",
-        items: [
-          { text: "Libraries Overview", link: "/std/libs/overview" },
-          { text: "atmosphere", link: "/std/libs/atmosphere" },
-          { text: "coordinates", link: "/std/libs/coordinates" },
-          { text: "linear", link: "/std/libs/linear" },
-          { text: "rotation", link: "/std/libs/rotation" },
-          { text: "units", link: "/std/libs/units" },
-        ],
-      },
-    ],
+    sidebar: {
+      "/guide/": [
+        {
+          text: "用户手册",
+          items: [
+            { text: "概览", link: "/guide/" },
+            { text: "快速开始", link: "/guide/quickstart" },
+            { text: "环境搭建", link: "/guide/installation" },
+            { text: "端到端工作流", link: "/guide/workflow" },
+            { text: "系统搭建", link: "/guide/system-building" },
+          ],
+        },
+        {
+          text: "Block 参考",
+          collapsed: false,
+          items: [
+            { text: "Block 总览", link: "/guide/blocks/" },
+            {
+              text: "Physics",
+              collapsed: true,
+              items: [
+                { text: "概览", link: "/guide/blocks/physics/" },
+                { text: "RigidBody6DOF", link: "/guide/blocks/physics/rigid-body-6dof" },
+                { text: "ConstantGravity", link: "/guide/blocks/physics/constant-gravity" },
+                { text: "WGS84Gravity", link: "/guide/blocks/physics/wgs84-gravity" },
+              ],
+            },
+            {
+              text: "Wind",
+              collapsed: true,
+              items: [
+                { text: "概览", link: "/guide/blocks/wind/" },
+                { text: "SteadyWind", link: "/guide/blocks/wind/steady-wind" },
+                { text: "WindShear", link: "/guide/blocks/wind/wind-shear" },
+                { text: "DrydenTurbulence", link: "/guide/blocks/wind/dryden-turbulence" },
+              ],
+            },
+            {
+              text: "Continuous Systems",
+              collapsed: true,
+              items: [
+                { text: "概览", link: "/guide/blocks/continuous-systems/" },
+                { text: "StateSpace", link: "/guide/blocks/continuous-systems/state-space" },
+                { text: "TransferFunction", link: "/guide/blocks/continuous-systems/transfer-function" },
+                { text: "Integrator", link: "/guide/blocks/continuous-systems/integrator" },
+                { text: "Derivative", link: "/guide/blocks/continuous-systems/derivative" },
+                { text: "ZeroPole", link: "/guide/blocks/continuous-systems/zero-pole" },
+              ],
+            },
+            {
+              text: "Actuators",
+              collapsed: true,
+              items: [
+                { text: "概览", link: "/guide/blocks/actuators/" },
+                { text: "SimpleActuator", link: "/guide/blocks/actuators/simple-actuator" },
+              ],
+            },
+            {
+              text: "Connections",
+              collapsed: true,
+              items: [
+                { text: "概览", link: "/guide/blocks/connections/" },
+                { text: "Mux", link: "/guide/blocks/connections/mux" },
+                { text: "Demux", link: "/guide/blocks/connections/demux" },
+                { text: "Selector", link: "/guide/blocks/connections/selector" },
+              ],
+            },
+            {
+              text: "Discrete Systems",
+              collapsed: true,
+              items: [
+                { text: "概览", link: "/guide/blocks/discrete-systems/" },
+                { text: "Delay", link: "/guide/blocks/discrete-systems/delay" },
+                { text: "Memory", link: "/guide/blocks/discrete-systems/memory" },
+              ],
+            },
+          ],
+        },
+        {
+          text: "函数库",
+          collapsed: false,
+          items: [
+            { text: "库总览", link: "/guide/libs/" },
+            { text: "atmosphere", link: "/guide/libs/atmosphere" },
+            { text: "coordinates", link: "/guide/libs/coordinates" },
+            { text: "rotation", link: "/guide/libs/rotation" },
+            {
+              text: "linear_system",
+              collapsed: true,
+              items: [
+                { text: "概览", link: "/guide/libs/linear_system/" },
+                { text: "canonical", link: "/guide/libs/linear_system/canonical" },
+                { text: "analysis", link: "/guide/libs/linear_system/analysis" },
+                { text: "design", link: "/guide/libs/linear_system/design" },
+                { text: "transform", link: "/guide/libs/linear_system/transform" },
+              ],
+            },
+            { text: "units", link: "/guide/libs/units" },
+          ],
+        },
+        {
+          text: "运行时工具",
+          collapsed: true,
+          items: [
+            { text: "概览", link: "/guide/runtime" },
+            { text: "Recorder", link: "/guide/runtime/recorder" },
+            { text: "TrimSolver", link: "/guide/runtime/trim-solver" },
+            { text: "LinearizationSolver", link: "/guide/runtime/linearization-solver" },
+          ],
+        },
+        {
+          text: "参考",
+          items: [
+            { text: "建模约定", link: "/guide/conventions" },
+            { text: "Plot 工具", link: "/guide/plot" },
+          ],
+        },
+      ],
+      "/dev/": [
+        {
+          text: "开发者手册",
+          items: [
+            { text: "概览", link: "/dev/" },
+            { text: "系统架构", link: "/dev/architecture" },
+            { text: "部署指南", link: "/dev/deployment" },
+          ],
+        },
+        {
+          text: "内核 (fly_ruler_core)",
+          collapsed: false,
+          items: [
+            { text: "内核概览", link: "/dev/core/" },
+            { text: "拓扑模型", link: "/dev/core/model" },
+            { text: "分析管线", link: "/dev/core/analysis" },
+            { text: "Python 绑定 (FFI)", link: "/dev/core/ffi" },
+            { text: "编译器", link: "/dev/core/compiler" },
+          ],
+        },
+        {
+          text: "标准库 (fly_ruler_std)",
+          collapsed: false,
+          items: [
+            { text: "标准库架构", link: "/dev/std/" },
+            { text: "后端抽象", link: "/dev/std/backend" },
+            { text: "Block 开发", link: "/dev/std/block-dev" },
+            { text: "积分器与流形约束", link: "/dev/std/integrator" },
+            { text: "注册与发现", link: "/dev/std/registry" },
+          ],
+        },
+        {
+          text: "Plot 工具",
+          items: [
+            { text: "Plot 开发", link: "/dev/plot-dev" },
+          ],
+        },
+      ],
+      "/api/": [
+        {
+          text: "API 参考",
+          items: [
+            { text: "概览", link: "/api/" },
+            { text: "Core Python API", link: "/api/core-api" },
+            { text: "Std Python API", link: "/api/std-api" },
+            { text: "Plot HTTP API", link: "/api/plot-api" },
+          ],
+        },
+      ],
+    },
     socialLinks: [],
     search: {
       provider: "local",

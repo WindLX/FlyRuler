@@ -1,0 +1,110 @@
+# 编译器
+
+`Compiler` 是连接建模与分析管线到运行时的桥梁。它接收 `System`，利用分析管线产生 `CompiledModel`。
+
+## `CompilerSpec`
+
+```python
+from fly_ruler_core import Compiler, CompilerSpec
+from fly_ruler_std.integrator import RK4Integrator
+
+spec = CompilerSpec(
+    integrator_cls=RK4Integrator,  # 积分器类型
+    dt=0.01,                       # 时间步长 (s)
+)
+model = Compiler(spec).compile(system)
+```
+
+`CompilerSpec` 当前支持的字段：
+
+| 字段             | 类型  | 说明                                                            |
+| ---------------- | ----- | --------------------------------------------------------------- |
+| `integrator_cls` | Type  | 积分器类 (EulerIntegrator / MidpointIntegrator / RK4Integrator) |
+| `dt`             | float | 仿真步长                                                        |
+
+## 编译流程
+
+```
+System (Python)
+    ↓
+PyTopology (Rust FFI)
+    ↓
+分析管线 (Routing → Layout → Schedule)
+    ↓
+ExecutionPlan
+    ↓
+模板实例化（integrator + block code）
+    ↓
+CompiledModel (Python)
+```
+
+## `CompiledModel`
+
+编译后返回的核心对象，提供仿真所需的全部接口。
+
+### 关键属性
+
+| 属性                                      | 类型            | 说明             |
+| ----------------------------------------- | --------------- | ---------------- |
+| `backend`                                 | `MathBackend`   | 数学后端类型     |
+| `dt`                                      | float           | 时间步长         |
+| `x_keys` / `u_keys` / `y_keys` / `p_keys` | `list[str]`     | 扁平向量的键列表 |
+| `layout`                                  | `VectorLayout`  | 向量布局         |
+| `execution_plan`                          | `ExecutionPlan` | 执行计划         |
+
+### 关键方法
+
+```python
+# 向量构建
+x = model.build_x({port.path: value})
+u = model.build_u({port.path: value})
+p = model.build_p({port.path: value})
+xd = model.build_xd()
+
+# 向量解构
+x_map = model.get_x(x)  # → {port.path: ndarray}
+y_map = model.get_y(y)
+
+# 离散时间步进
+x, xd, y, mon = model.discrete_fn(t, x, xd, u, p)
+
+# 连续时间导数（用于 Trim/Linearize）
+x_dot, xd_next, y, mon = model.continuous_fn(t, x, xd, u, p)
+
+# 序列化
+model.dump()  # → dict (用于 Recorder metadata)
+```
+
+## `discrete_fn` 签名
+
+```python
+def discrete_fn(t, x, xd, u, p) -> tuple[x, xd, y, monitor]:
+    """
+    执行一个离散时间步。
+
+    参数:
+        t:    当前时间 (scalar)
+        x:    连续状态 (flat vector)
+        xd:   离散状态 (flat vector)
+        u:    输入    (flat vector)
+        p:    参数    (flat vector)
+
+    返回:
+        (x_next, xd_next, y, monitor)
+    """
+```
+
+内部先调用 Block 的 `forward` 计算导数，再调用积分器的 `step` 推进状态。
+
+## `continuous_fn` 签名
+
+```python
+def continuous_fn(t, x, xd, u, p) -> tuple[x_dot, xd_next, y, monitor]:
+    """仅计算导数，不推进状态。供 TrimSolver / LinearizationSolver 使用。"""
+```
+
+## 相关页面
+
+- [分析管线](/dev/core/analysis)
+- [积分器与流形约束](/dev/std/integrator)
+- [用户端使用](/guide/system-building)

@@ -3,51 +3,56 @@ layout: home
 
 hero:
   name: "FlyRuler"
-  text: "飞行器建模、仿真与结果检查工作区"
-  tagline: "统一的核心内核、标准库与本地可视化工具链"
+  text: "飞行器动力学建模与仿真工具链"
+  tagline: "Rust 内核 · Python 标准库 · 本地可视化"
   actions:
     - theme: brand
       text: 快速开始
-      link: /getting-started
+      link: /guide/quickstart
     - theme: alt
-      text: 系统架构
-      link: /architecture
+      text: 用户手册
+      link: /guide/
+    - theme: alt
+      text: 开发者手册
+      link: /dev/
 
 features:
-  - title: fly_ruler_core
-    details: Rust 内核，负责拓扑建模、结构分析、编译与 Python 绑定。
-  - title: fly_ruler_std
-    details: Python 标准库，负责标准 Block、后端抽象、积分器与结果记录。
-  - title: fly_ruler_plot
-    details: Node 单进程本地工具，用于浏览和分析 Parquet 仿真结果。
+  - title: 面向用户
+    details: 18 个标准 Block、5 个函数库、Recorder 记录、TrimSolver 配平、Plot 可视化——从搭模型到看结果的完整工作流。
+    link: /guide/
+  - title: 面向开发者
+    details: Rust 内核的拓扑模型、分析管线、PyO3 FFI 绑定；Python 标准库的后端抽象、Block 扩展、流形约束积分器。
+    link: /dev/
+  - title: API 参考
+    details: Core Python API、Std Python API、Plot HTTP API——所有公开接口的完整签名与参数说明。
+    link: /api/
 ---
 
-## 文档目标
+## 文档结构
 
-本套文档面向三类读者：
+| 手册           | 适合谁                 | 入口              |
+| -------------- | ---------------------- | ----------------- |
+| **用户手册**   | 建模工程师、仿真使用者 | [guide/](/guide/) |
+| **开发者手册** | 内核/标准库/工具贡献者 | [dev/](/dev/)     |
+| **API 参考**   | 需要查接口签名的开发者 | [api/](/api/)     |
 
-- 使用 FlyRuler 进行建模与仿真的工程师
-- 需要部署或集成工具链的开发者
-- 参与 FlyRuler 内核、标准库或工具开发的贡献者
+## 快速体验
 
-## 当前主线
+```python
+from fly_ruler_core import System
+from fly_ruler_std.blocks.continous import StateSpace
+from fly_ruler_std.backends import NumpyBackend
 
-FlyRuler 当前以三个活跃项目为主：
+system = System(NumpyBackend, name="demo")
+ss = system.add_block(StateSpace, name="plant",
+                      config=StateSpace.Config(xdim=2, udim=1, ydim=1))
+```
 
-- `packages/fly_ruler_core`
-- `packages/fly_ruler_std`
-- `toolkit/fly_ruler_plot`
+→ [完整教程](/guide/workflow)
 
-以下历史模块已不再作为主线交付对象：
+## 项目组成
 
-- `packages/fly_ruler`
-- `fly_ruler_link`
-- `fly_ruler_link_backend`
-
-## 阅读建议
-
-- 想尽快跑通示例：先看 [快速开始](/getting-started)
-- 想理解系统组成：看 [系统架构](/architecture)
-- 想开发内核：看 [fly_ruler_core](/core)
-- 想开发标准库：看 [fly_ruler_std](/std)
-- 想使用结果检查工具：看 [fly_ruler_plot](/plot)
+- `packages/fly_ruler_core` — Rust 内核，拓扑/分析/编译/Python 绑定
+- `packages/fly_ruler_std` — Python 标准库，Block/Backend/Integrator/Runtime
+- `toolkit/fly_ruler_plot` — Node/Vue 本地数据可视化工具
+- `fly_ruler_docs` — VitePress 文档站

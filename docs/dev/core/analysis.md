@@ -1,0 +1,96 @@
+# 分析管线
+
+`analysis` 模块将 Topology 转换为运行时可直接使用的执行结构和向量布局。管线分四步走。
+
+## 管线流程
+
+```
+Topology → Routing → Layout → Schedule → ExecutionPlan
+```
+
+## 1. Routing（路由解析）
+
+**输入**：`Topology`
+
+**输出**：`RoutingTable`（源端口映射）
+
+**职责**：
+- 解析每个输入端口的最终源端口
+- 穿透 SystemProxy 代理链路
+- 处理系统暴露端口（expose_input / expose_output）
+
+`RoutingTable` 提供可查询的 `source_port(input_port) → output_port` 映射。
+
+## 2. Layout（向量布局）
+
+**输入**：`Topology` + `RoutingTable`
+
+**输出**：`VectorLayout`、`ModelDimensions`、`SignalMapping`、`ManifoldMapping`、`ProbeMapping`
+
+**职责**：
+- 将所有逻辑端口映射到扁平向量空间
+- 确定连续状态、离散状态、输入、输出、参数在向量中的位置和尺寸
+- `SignalMapping`：变量名 → (offset, size) 映射
+- `ManifoldMapping`：标注哪些状态属于流形约束（如 Quaternion）
+- `ProbeMapping`：监测探针的位置信息
+
+### `VectorLayout`
+
+```
+layout.continuous_states: SubLayout  // x 向量的区间分配
+layout.discrete_states:   SubLayout  // xd
+layout.inputs:            SubLayout  // u
+layout.outputs:           SubLayout  // y
+layout.parameters:         SubLayout  // p
+```
+
+## 3. Schedule（执行调度）
+
+**输入**：`Topology` + `RoutingTable`
+
+**输出**：`ExecutionSchedule`
+
+**职责**：
+- 按连接依赖生成 Block 执行顺序（拓扑排序）
+- 检测不可执行的循环依赖
+- 为运行时提供稳定的遍历顺序
+
+## 4. Context（执行上下文）
+
+**输入**：以上所有
+
+**输出**：`ExecutionPlan`、`BlockContext`、`SlicePlan`
+
+**职责**：
+- 为每个 Block 生成 `SlicePlan`：描述该 Block 的输入/输出/状态在全局向量中的切片位置
+- `BlockContext` 聚合分析结果，供编译器和运行时使用
+
+## 模块结构
+
+```rust
+analysis/
+├── routing.rs    // RoutingTable + 路由算法
+├── layout.rs     // VectorLayout / SignalMapping / ManifoldMapping / ModelDimensions
+├── schedule.rs   // ExecutionSchedule
+├── context.rs    // ExecutionPlan / BlockContext / SlicePlan
+└── test_utils.rs // 测试辅助
+```
+
+## 可测试性
+
+每个分析步骤接受明确的输入、产生明确的输出，不依赖全局状态。测试策略：
+
+```rust
+// routing_test.rs
+let routing = compute_routing(&topology)?;
+assert_eq!(routing.source_port(input), Some(output));
+
+// layout_test.rs
+let layout = compute_layout(&topology, &routing)?;
+assert_eq!(layout.continuous_states.total_size, expected);
+```
+
+## 相关页面
+
+- [拓扑模型](/dev/core/model)
+- [编译器](/dev/core/compiler)
