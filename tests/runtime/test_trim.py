@@ -40,20 +40,20 @@ class TestTrimSpec:
     def test_state_value(self):
         from fly_ruler_std.runtime.trim import TrimSpec
 
-        spec = TrimSpec(state_value={"ss::x": 1.0})
-        assert spec.state_value["ss::x"] == 1.0
+        spec = TrimSpec(state_value={"Root.ss::x": 1.0})
+        assert spec.state_value["Root.ss::x"] == 1.0
 
     def test_state_derivative(self):
         from fly_ruler_std.runtime.trim import TrimSpec
 
-        spec = TrimSpec(state_derivative={"ss::x": 0.0})
-        assert spec.state_derivative["ss::x"] == 0.0
+        spec = TrimSpec(state_derivative={"Root.ss::x": 0.0})
+        assert spec.state_derivative["Root.ss::x"] == 0.0
 
     def test_bounds(self):
         from fly_ruler_std.runtime.trim import TrimSpec
 
-        spec = TrimSpec(input_bounds={"u_in": (-10.0, 10.0)})
-        assert spec.input_bounds["u_in"] == (-10.0, 10.0)
+        spec = TrimSpec(input_bounds={"Root::u_in": (-10.0, 10.0)})
+        assert spec.input_bounds["Root::u_in"] == (-10.0, 10.0)
 
     def test_objective_weights_custom(self):
         from fly_ruler_std.runtime.trim import TrimSpec
@@ -77,8 +77,8 @@ class TestTrimSolverValidation:
 
         spec = TrimSpec(
             state_derivative={k: 0.0 for k in ss_compiled_model.x_keys},
-            input_value={"u_in": 1.0},
-            output_value={"y_out": 0.0},
+            input_value={"Root::u_in": 1.0},
+            output_value={"Root::y_out": 0.0},
         )
         # Should not raise
         TrimSolver(ss_compiled_model, spec)
@@ -93,7 +93,7 @@ class TestTrimSolverSolve:
         model = ss_compiled_model
         spec = TrimSpec(
             state_derivative={k: 0.0 for k in model.x_keys},
-            input_value={"u_in": 0.5},
+            input_value={"Root::u_in": 0.5},
         )
         solver = TrimSolver(model, spec)
         result = solver.solve(verbose=False)
@@ -121,11 +121,11 @@ class TestTrimSolverSolve:
         model = ss_compiled_model
         spec = TrimSpec(
             state_derivative={k: 0.0 for k in model.x_keys},
-            input_bounds={"u_in": (-5.0, 5.0)},
+            input_bounds={"Root::u_in": (-5.0, 5.0)},
         )
         solver = TrimSolver(model, spec)
         result = solver.solve(verbose=False)
-        u_idx = model.u_keys.index("u_in")
+        u_idx = model.u_keys.index("Root::u_in")
         assert -5.0 <= result.u_opt[u_idx] <= 5.0
 
     def test_initial_guess(self, ss_compiled_model):
@@ -163,7 +163,7 @@ class TestTrimSolverSolve:
         ss = system.add_block(
             StateSpace, name="ss", config=StateSpace.Config(xdim=1, udim=1, ydim=1)
         )
-        system.expose_input("u_in", ss.u)
+        system.expose_input("Root::u_in", ss.u)
         model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.1)).compile(
             system=system
         )

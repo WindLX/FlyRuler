@@ -5,7 +5,7 @@ from fly_ruler_core.core import System
 from fly_ruler_std.backends import NumpyBackend
 from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.integrator import EulerIntegrator
-from fly_ruler_std.runtime.recorder import Recorder
+from fly_ruler_std.runtime.record import Recorder
 
 
 def generate_sample_data():

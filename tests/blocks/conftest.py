@@ -5,7 +5,7 @@ from fly_ruler_core.core.types import SymbolGroup
 
 from fly_ruler_std.backends import NumpyBackend
 
-_empty = SymbolGroup({})
+_empty: SymbolGroup = SymbolGroup({})
 
 
 def _sg(**kwargs):

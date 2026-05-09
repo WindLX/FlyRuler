@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
-from fly_ruler_std.runtime.recorder import Recorder
+from fly_ruler_std.runtime.record import Recorder
 
 
 def create_mock_model(
@@ -46,6 +46,34 @@ def create_mock_model(
 
     # Mock probe layout
     mock_model.probe_layout = probe_layout or []
+
+    # Mock dump() method — returns JSON-serializable dict
+    mock_model.dump = MagicMock(
+        return_value={
+            "backend": backend_name,
+            "dt": 0.1,
+            "execution_order": [0, 1, 2],
+            "block_map": {"0": "block1", "1": "block2", "2": "block3"},
+            "routing": {},
+            "dimensions": {
+                "n_continuous_states": 2,
+                "n_discrete_states": 0,
+                "n_parameters": 0,
+                "n_inputs": 1,
+                "n_outputs": 1,
+            },
+            "continuous_states_layout": {},
+            "discrete_states_layout": {},
+            "parameters_layout": {},
+            "inputs_layout": {},
+            "outputs_layout": {},
+            "probe_layout": {},
+            "continuous_manifolds": {},
+            "manifold_indices_plan": {},
+        }
+    )
+
+    return mock_model
 
     return mock_model
 
@@ -317,65 +345,6 @@ class TestRecorderColumnNames:
             assert cols1 is cols2
 
 
-class TestRecorderGetDataFrame:
-    """Tests for Recorder.get_dataframe() method."""
-
-    def test_get_dataframe_empty(self):
-        """Test getting DataFrame when no data recorded."""
-        mock_model = create_mock_model()
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            recorder = Recorder(mock_model, output_dir=tmpdir)
-            df = recorder.get_dataframe()
-
-            assert len(df) == 0
-
-    def test_get_dataframe_with_data(self):
-        """Test getting DataFrame with recorded data."""
-        mock_model = create_mock_model(
-            continuous_states_plan=[(0, 2, [2], "x")],
-            discrete_states_plan=[(0, 2, [2], "xd")],  # Use 2-element vector
-            outputs_plan=[(0, 1, [1], "y")],
-            inputs_plan=[(0, 1, [1], "u")],
-        )
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            recorder = Recorder(mock_model, output_dir=tmpdir)
-
-            # Record some data
-            recorder.record(
-                step=0, time=0.0, x=np.array([1.0, 2.0]), xd=np.array([0.0, 0.1])
-            )
-            recorder.record(
-                step=1, time=0.1, x=np.array([3.0, 4.0]), xd=np.array([1.0, 1.1])
-            )
-
-            df = recorder.get_dataframe()
-
-            assert len(df) == 2
-            assert "batch" in df.columns
-            assert "step" in df.columns
-            assert "time" in df.columns
-            assert "x:x[0]" in df.columns
-            assert "x:x[1]" in df.columns
-            assert "xd:xd[0]" in df.columns
-            assert "xd:xd[1]" in df.columns
-
-    def test_get_dataframe_has_correct_values(self):
-        """Test that DataFrame contains correct values."""
-        mock_model = create_mock_model(continuous_states_plan=[(0, 1, [1], "scalar")])
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            recorder = Recorder(mock_model, output_dir=tmpdir)
-
-            recorder.record(step=0, time=1.5, x=np.array([42.0]))
-
-            df = recorder.get_dataframe()
-
-            assert df["time"][0] == 1.5
-            assert df["x:scalar"][0] == 42.0
-
-
 class TestRecorderSave:
     """Tests for Recorder.save() method."""
 
@@ -415,8 +384,9 @@ class TestRecorderSave:
             with open(meta_path) as f:
                 metadata = json.load(f)
 
-            assert "backend" in metadata
-            assert "dt" in metadata
+            assert "compiled_model" in metadata
+            assert "backend" in metadata["compiled_model"]
+            assert "dt" in metadata["compiled_model"]
             assert "total_records" in metadata
             assert metadata["total_records"] == 1
 
@@ -463,38 +433,17 @@ class TestRecorderMonitorData:
                 recorder._monitor_data[0], [1.0, 2.0, 3.0]
             )
 
-    def test_get_dataframe_with_monitor(self):
-        """Test getting DataFrame with monitor data."""
-        mock_model = create_mock_model(probe_layout=[("probe1", 0, 1, [1])])
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            recorder = Recorder(mock_model, output_dir=tmpdir)
-            recorder.record(step=0, time=0.0, monitor=np.array([5.0]))
-
-            df = recorder.get_dataframe()
-
-            assert "monitor:probe1" in df.columns
-
 
 class TestRecorderMetadata:
     """Tests for Recorder metadata handling."""
 
     def test_metadata_contains_backend(self):
-        """Test that metadata contains backend info."""
+        """Test that metadata contains compiled model info."""
         mock_model = create_mock_model(backend_name="TestBackend")
 
         with tempfile.TemporaryDirectory() as tmpdir:
             recorder = Recorder(mock_model, output_dir=tmpdir)
 
-            assert recorder._metadata["backend"] == "TestBackend"
-            assert recorder._metadata["dt"] == 0.1
-
-    def test_metadata_contains_execution_order(self):
-        """Test that metadata contains execution order."""
-        mock_model = create_mock_model()
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            recorder = Recorder(mock_model, output_dir=tmpdir)
-
-            assert recorder._metadata["execution_order"] == ["0", "1", "2"]
-            assert recorder._metadata["block_map"]["0"] == "block1"
+            assert "compiled_model" in recorder._metadata
+            assert recorder._metadata["compiled_model"]["backend"] == "TestBackend"
+            assert recorder._metadata["compiled_model"]["dt"] == 0.1

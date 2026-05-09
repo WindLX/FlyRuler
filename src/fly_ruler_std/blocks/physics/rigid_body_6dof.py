@@ -4,6 +4,7 @@ from fly_ruler_core.core import (
     Block,
     BlockConfig,
     BlockDefinition,
+    ForwardResult,
     MathBackend,
     Symbol,
     SymbolGroup,
@@ -183,14 +184,14 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
         )
         return bd
 
-    def compute_derivatives(
+    def forward(
         self,
         t: Symbol,
         x: SymbolGroup,
         xd: SymbolGroup,
         u: SymbolGroup,
         p: SymbolGroup,
-    ) -> SymbolGroup:
+    ) -> ForwardResult[Symbol]:
         backend = self.backend
 
         # 提取状态变量
@@ -226,55 +227,33 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
             moment_body - backend.cross(omega_body, inertia @ omega_body)
         )
 
-        return SymbolGroup(
-            pos_ned=dpos_ned,
-            vel_body=dvel_body,
-            quat=dquat,
-            omega_body=domega_body,
-        )
-
-    def compute_outputs(
-        self,
-        t: Symbol,
-        x: SymbolGroup,
-        xd: SymbolGroup,
-        u: SymbolGroup,
-        p: SymbolGroup,
-    ) -> SymbolGroup:
-        backend = self.backend
-
-        pos_ned = x.pos_ned
-        vel_body = x.vel_body
-        quat = x.quat
-        omega_body = x.omega_body
-
+        # 输出代数计算（复用已算出的 acc_body / domega_body，不再重复）
         ref_lla = p.ref_lla
-
-        dx = self.compute_derivatives(t, x, xd, u, p)
-        acceleration_body = dx.vel_body
-        angular_acceleration_body = dx.omega_body
-
-        transformer = CoordinateTransformer(backend)
-
+        pos_ned = x.pos_ned
         pos_lla = ned_position_to_geodetic(backend, pos_ned, ref_lla)
         euler_angles = Quaternion.to_euler(backend, quat)
         DCM = Quaternion.to_dcm(backend, quat)
-        vel_ned = transformer.transform(
-            vel_body, Frame.BODY, Frame.NED, TransformState(q_bn=quat)
-        )
         gamma_rad, chi_rad = body_vel_to_flight_path(backend, vel_body)
 
-        return SymbolGroup(
-            pos_ned_out=pos_ned,
-            vel_body_out=vel_body,
-            quat_out=quat,
-            omega_body_out=omega_body,
-            pos_lla=pos_lla,
-            velocity_ned=vel_ned,
-            euler_angles=euler_angles,
-            DCM=DCM,
-            gamma_rad=gamma_rad,
-            chi_rad=chi_rad,
-            acceleration_body=acceleration_body,
-            angular_acceleration_body=angular_acceleration_body,
+        return ForwardResult(
+            y=SymbolGroup(
+                pos_ned_out=pos_ned,
+                vel_body_out=vel_body,
+                quat_out=quat,
+                omega_body_out=omega_body,
+                pos_lla=pos_lla,
+                velocity_ned=vel_ned,
+                euler_angles=euler_angles,
+                DCM=DCM,
+                gamma_rad=gamma_rad,
+                chi_rad=chi_rad,
+                acceleration_body=acc_body,
+                angular_acceleration_body=domega_body,
+            ),
+            x_dot=SymbolGroup(
+                pos_ned=dpos_ned,
+                vel_body=dvel_body,
+                quat=dquat,
+                omega_body=domega_body,
+            ),
         )

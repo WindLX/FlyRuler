@@ -91,7 +91,7 @@ lint:
 # 类型检查
 typecheck:
     echo "Running type check..."
-    uv run mypy src/
+    uv run mypy src/ tests/
 
 # 修复自动可修复的 linting 问题
 fix:

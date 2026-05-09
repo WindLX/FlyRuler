@@ -60,7 +60,7 @@ class TestStateSpaceCompute:
             C=np.array([[1.0, 0.0]]),
             D=np.array([[0.0]]),
         )
-        dx = ss.compute_derivatives(np.array(0.0), x, _empty, u, p)
+        dx = ss.forward(np.array(0.0), x, _empty, u, p).x_dot
         np.testing.assert_array_almost_equal(
             NumpyBackend.asarray(dx.x), np.array([2.0, -7.5])
         )
@@ -82,7 +82,7 @@ class TestStateSpaceCompute:
             C=np.array([[1.0, 0.0]]),
             D=np.array([[0.0]]),
         )
-        y_group = ss.compute_outputs(np.array(0.0), x, _empty, u, p)
+        y_group = ss.forward(np.array(0.0), x, _empty, u, p).y
         assert NumpyBackend.asarray(y_group.y).item() == pytest.approx(1.0)
 
     def test_with_feedthrough(self, ss_system):
@@ -102,7 +102,7 @@ class TestStateSpaceCompute:
             C=np.array([[0.0]]),
             D=np.array([[2.0]]),
         )
-        y_group = ss.compute_outputs(np.array(0.0), x, _empty, u, p)
+        y_group = ss.forward(np.array(0.0), x, _empty, u, p).y
         assert NumpyBackend.asarray(y_group.y).item() == pytest.approx(6.0)
 
     def test_mimo_system(self, ss_system):
@@ -117,11 +117,11 @@ class TestStateSpaceCompute:
         x = _sg(x=np.array([1.0, 0.0]))
         u = _sg(u=np.array([1.0, 2.0]))
         p = _sg(A=np.eye(2), B=np.eye(2), C=np.eye(2), D=np.zeros((2, 2)))
-        dx = ss.compute_derivatives(np.array(0.0), x, _empty, u, p)
+        dx = ss.forward(np.array(0.0), x, _empty, u, p).x_dot
         np.testing.assert_array_almost_equal(
             NumpyBackend.asarray(dx.x), np.array([2.0, 2.0])
         )
-        y_group = ss.compute_outputs(np.array(0.0), x, _empty, u, p)
+        y_group = ss.forward(np.array(0.0), x, _empty, u, p).y
         np.testing.assert_array_almost_equal(
             NumpyBackend.asarray(y_group.y), np.array([1.0, 0.0])
         )

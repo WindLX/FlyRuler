@@ -4,6 +4,7 @@ from fly_ruler_core.core import (
     Block,
     BlockConfig,
     BlockDefinition,
+    ForwardResult,
     MathBackend,
     Symbol,
     SymbolGroup,
@@ -55,34 +56,25 @@ class StateSpace(Block[_StateSpaceConfig, Symbol]):
         )
         return bd
 
-    def compute_derivatives(
+    def forward(
         self,
         t: Symbol,
         x: SymbolGroup,
         xd: SymbolGroup,
         u: SymbolGroup,
         p: SymbolGroup,
-    ) -> SymbolGroup:
+    ) -> ForwardResult[Symbol]:
         A = p.A
         B = p.B
-        val_x = x.x
-        val_u = u.u
-
-        dx = A @ val_x + B @ val_u
-        return SymbolGroup(x=dx)
-
-    def compute_outputs(
-        self,
-        t: Symbol,
-        x: SymbolGroup,
-        xd: SymbolGroup,
-        u: SymbolGroup,
-        p: SymbolGroup,
-    ) -> SymbolGroup:
         C = p.C
         D = p.D
         val_x = x.x
         val_u = u.u
 
+        dx = A @ val_x + B @ val_u
         y = C @ val_x + D @ val_u
-        return SymbolGroup(y=y)
+
+        return ForwardResult(
+            y=SymbolGroup(y=y),
+            x_dot=SymbolGroup(x=dx),
+        )

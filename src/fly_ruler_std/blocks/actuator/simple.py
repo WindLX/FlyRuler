@@ -6,6 +6,7 @@ from fly_ruler_core.core import (
     Block,
     BlockConfig,
     BlockDefinition,
+    ForwardResult,
     MathBackend,
     Symbol,
     SymbolGroup,
@@ -90,14 +91,14 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
         )
         return bd
 
-    def compute_derivatives(
+    def forward(
         self,
         t: Symbol,
         x: SymbolGroup,
         xd: SymbolGroup,
         u: SymbolGroup,
         p: SymbolGroup,
-    ) -> SymbolGroup:
+    ) -> ForwardResult[Symbol]:
         backend = self.backend
 
         val_cmd = u.command
@@ -107,9 +108,8 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
         rate_limit = p.rate_limit
         position_lower = p.position_lower
         position_upper = p.position_upper
-        is_trim = self.config.is_trim
 
-        if is_trim:
+        if self.config.is_trim:
             error = val_cmd - val_pos
             dpos = gain * error
         else:
@@ -118,15 +118,26 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
             dpos = gain * error
             dpos = backend.clip(dpos, -rate_limit, rate_limit)
 
-        return SymbolGroup(position=dpos)
+        return ForwardResult(
+            y=SymbolGroup(position_out=val_pos),
+            x_dot=SymbolGroup(position=dpos),
+        )
 
-    def compute_outputs(
+    def constrain_continuous_states(
         self,
         t: Symbol,
-        x: SymbolGroup,
-        xd: SymbolGroup,
-        u: SymbolGroup,
-        p: SymbolGroup,
-    ) -> SymbolGroup:
-        val_pos = x.position
-        return SymbolGroup(position_out=val_pos)
+        x: SymbolGroup[Symbol],
+        xd: SymbolGroup[Symbol],
+        u: SymbolGroup[Symbol],
+        p: SymbolGroup[Symbol],
+    ) -> SymbolGroup[Symbol]:
+        if self.config.is_trim:
+            return x
+        else:
+            backend = self.backend
+            position_lower = p.position_lower
+            position_upper = p.position_upper
+
+            return SymbolGroup(
+                position=backend.clip(x.position, position_lower, position_upper)
+            )

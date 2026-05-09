@@ -7,7 +7,7 @@ from fly_ruler_core.core import System
 from fly_ruler_std.backends import NumpyBackend
 from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.integrator import EulerIntegrator
-from fly_ruler_std.runtime.recorder import Recorder
+from fly_ruler_std.runtime.record import Recorder
 
 
 def example_step_by_step():
@@ -66,13 +66,6 @@ def example_step_by_step():
 
     # 保存
     recorder.save()
-
-    # 查看结果
-    df = recorder.get_dataframe()
-    print(f"记录了 {len(df)} 条数据")
-    print(f"列名: {df.columns}")
-    print(df.head(5))
-    print()
 
 
 def example_batch_recording():
@@ -146,12 +139,6 @@ def example_batch_recording():
     )
 
     recorder.save()
-
-    df = recorder.get_dataframe()
-    print(f"批量记录了 {len(df)} 条数据 ({batch_size} batches × {steps} steps)")
-    print(f"列名: {df.columns}")
-    print(df.head(5))
-    print()
 
 
 if __name__ == "__main__":

@@ -89,8 +89,8 @@ class TestSimpleActuatorCompute:
             position_upper=np.array([5.0]),
             initial_position=np.array([0.0]),
         )
-        dx = act.compute_derivatives(np.array(0.0), x, _empty, u, p)
-        assert NumpyBackend.asarray(dx.position).item() == pytest.approx(2.0)
+        result = act.forward(np.array(0.0), x, _empty, u, p)
+        assert NumpyBackend.asarray(result.x_dot.position).item() == pytest.approx(2.0)
 
     def test_non_trim_mode(self, system):
         from fly_ruler_std.blocks.actuator.simple import (
@@ -110,8 +110,8 @@ class TestSimpleActuatorCompute:
             position_upper=np.array([2.0]),
             initial_position=np.array([0.0]),
         )
-        dx = act.compute_derivatives(np.array(0.0), x, _empty, u, p)
-        assert NumpyBackend.asarray(dx.position).item() == pytest.approx(1.0)
+        result = act.forward(np.array(0.0), x, _empty, u, p)
+        assert NumpyBackend.asarray(result.x_dot.position).item() == pytest.approx(1.0)
 
     def test_output_is_position(self, system):
         from fly_ruler_std.blocks.actuator.simple import (
@@ -123,8 +123,16 @@ class TestSimpleActuatorCompute:
             system, SimpleActuator, "act", _SimpleActuatorConfig(adim=1, is_trim=False)
         )
         x = _sg(position=np.array([0.75]))
-        out = act.compute_outputs(np.array(0.0), x, _empty, _empty, _empty)
-        assert NumpyBackend.asarray(out.position_out).item() == pytest.approx(0.75)
+        u = _sg(command=np.array([0.0]))
+        p = _sg(
+            gain=np.array([1.0]),
+            rate_limit=np.array([10.0]),
+            position_lower=np.array([-5.0]),
+            position_upper=np.array([5.0]),
+            initial_position=np.array([0.0]),
+        )
+        result = act.forward(np.array(0.0), x, _empty, u, p)
+        assert NumpyBackend.asarray(result.y.position_out).item() == pytest.approx(0.75)
 
     def test_vector(self, system):
         from fly_ruler_std.blocks.actuator.simple import (
@@ -144,9 +152,9 @@ class TestSimpleActuatorCompute:
             position_upper=np.array([5.0, 5.0]),
             initial_position=np.array([0.0, 0.0]),
         )
-        dx = act.compute_derivatives(np.array(0.0), x, _empty, u, p)
+        result = act.forward(np.array(0.0), x, _empty, u, p)
         np.testing.assert_array_almost_equal(
-            NumpyBackend.asarray(dx.position), np.array([3.0, -3.0])
+            NumpyBackend.asarray(result.x_dot.position), np.array([3.0, -3.0])
         )
 
 

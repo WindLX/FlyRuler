@@ -74,11 +74,8 @@ class Recorder:
 
         # Metadata
         self._metadata: dict[str, Any] = {
-            "backend": model.backend.__name__,
-            "dt": model.dt,
             "timestamp": datetime.now().isoformat(),
-            "execution_order": [str(bid) for bid in model.execution_order],
-            "block_map": {str(bid): str(blk) for bid, blk in model.block_map.items()},
+            "compiled_model": self.model.dump(),
         }
 
     def record(
@@ -368,60 +365,3 @@ class Recorder:
         with open(meta_path, "w") as f:
             json.dump(self._metadata, f, indent=2)
         print(f"Metadata saved to {meta_path}")
-
-    def get_dataframe(self) -> pl.DataFrame:
-        """
-        Get current recorded data as a Polars DataFrame.
-
-        Returns:
-            DataFrame containing all recorded data
-        """
-        if not self._times:
-            return pl.DataFrame()
-
-        # Build DataFrame with same logic as save()
-        data_dict = {
-            "batch": self._batch_indices,
-            "step": self._step_indices,
-            "time": self._times,
-        }
-
-        if self._x_data:
-            x_array = np.array(self._x_data)
-            x_cols = self._get_column_names("x")
-            for i, col in enumerate(x_cols):
-                data_dict[f"x:{col}"] = x_array[:, i] if i < x_array.shape[1] else []
-
-        if self._xd_data:
-            xd_array = np.array(self._xd_data)
-            xd_cols = self._get_column_names("xd")
-            for i, col in enumerate(xd_cols):
-                data_dict[f"xd:{col}"] = xd_array[:, i] if i < xd_array.shape[1] else []
-
-        if self._y_data:
-            y_array = np.array(self._y_data)
-            y_cols = self._get_column_names("y")
-            for i, col in enumerate(y_cols):
-                data_dict[f"y:{col}"] = y_array[:, i] if i < y_array.shape[1] else []
-
-        if self._u_data:
-            u_array = np.array(self._u_data)
-            u_cols = self._get_column_names("u")
-            for i, col in enumerate(u_cols):
-                data_dict[f"u:{col}"] = u_array[:, i] if i < u_array.shape[1] else []
-
-        if self._p_data:
-            p_array = np.array(self._p_data)
-            p_cols = self._get_column_names("p")
-            for i, col in enumerate(p_cols):
-                data_dict[f"p:{col}"] = p_array[:, i] if i < p_array.shape[1] else []
-
-        if self._monitor_data:
-            mon_array = np.array(self._monitor_data)
-            mon_cols = self._get_column_names("monitor")
-            for i, col in enumerate(mon_cols):
-                data_dict[f"monitor:{col}"] = (
-                    mon_array[:, i] if i < mon_array.shape[1] else []
-                )
-
-        return pl.DataFrame(data_dict)
