@@ -54,3 +54,10 @@ Use the top-level `justfile` for cross-repository checks:
 just bootstrap
 just check
 ```
+
+## TODO
+
+- [ ] 更多积分器
+- [ ] 更多 block
+- [ ] debugger
+- [ ] fly_ruler_plot install
