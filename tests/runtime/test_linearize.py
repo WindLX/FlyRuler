@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from fly_ruler_core import System
 from fly_ruler_core.compiler import Compiler, CompilerSpec
-from fly_ruler_core.core import System
 
 from fly_ruler_std.backends import CasADiBackend
 from fly_ruler_std.blocks.continous.state_space import (

@@ -1,5 +1,4 @@
-from fly_ruler_core import Compiler, CompilerSpec
-from fly_ruler_core.core import System
+from fly_ruler_core import Compiler, CompilerSpec, System
 
 from fly_ruler_std.backends import CasADiBackend
 from fly_ruler_std.blocks.continous import StateSpace

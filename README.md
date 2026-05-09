@@ -41,7 +41,7 @@ uv add fly-ruler-std
 ### 1. 创建系统
 
 ```python
-from fly_ruler_core.core import System
+from fly_ruler_core import System
 from fly_ruler_std.backends import NumpyBackend
 
 system = System(backend=NumpyBackend, name="Demo")

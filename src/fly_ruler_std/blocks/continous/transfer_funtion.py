@@ -11,7 +11,7 @@ H(s) = (b0* s^n + b1* s^{n-1} + ... + bn) / (s^n + a1* s^{n-1} + ... + an)
 
 from typing import Type
 
-from fly_ruler_core.core import (
+from fly_ruler_core import (
     Block,
     BlockConfig,
     BlockDefinition,

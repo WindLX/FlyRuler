@@ -3,7 +3,7 @@ from __future__ import annotations
 from enum import Enum, auto
 from typing import Generic, NamedTuple, Type
 
-from fly_ruler_core.core import MathBackend, Symbol
+from fly_ruler_core import MathBackend, Symbol
 
 from .rotation import Quaternion
 

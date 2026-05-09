@@ -8,7 +8,7 @@ from typing import Any, Callable, Literal, cast
 
 import casadi as ca
 import numpy as np
-from fly_ruler_core.core import IndexExpr, Interpolator, MathBackend
+from fly_ruler_core import IndexExpr, Interpolator, MathBackend
 
 
 class CasADiInterpolator(Interpolator[ca.SX]):

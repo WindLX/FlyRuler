@@ -1,8 +1,7 @@
 """新的 Recorder API 示例 - 高效的数据记录"""
 
 import numpy as np
-from fly_ruler_core import Compiler, CompilerSpec
-from fly_ruler_core.core import System
+from fly_ruler_core import Compiler, CompilerSpec, System
 
 from fly_ruler_std.backends import NumpyBackend
 from fly_ruler_std.blocks.continous import StateSpace

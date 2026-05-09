@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Type
 
-from fly_ruler_core.core import (
+from fly_ruler_core import (
     Block,
     BlockConfig,
     BlockDefinition,

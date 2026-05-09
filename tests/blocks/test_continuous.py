@@ -37,7 +37,7 @@ class TestStateSpaceDefinition:
 
 @pytest.fixture
 def ss_system():
-    from fly_ruler_core.core import System
+    from fly_ruler_core import System
 
     return System(NumpyBackend, name="ss_test")
 

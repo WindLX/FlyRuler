@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Type, TypeVar
 
-from fly_ruler_core.core import Block, BlockDefinition
+from fly_ruler_core import Block, BlockDefinition
 from pydantic import BaseModel, Field
 
 # --- 数据交互模型 (DTOs) ---

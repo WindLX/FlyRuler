@@ -1,7 +1,7 @@
 from typing import Type
 
 import numpy as np
-from fly_ruler_core.core import (
+from fly_ruler_core import (
     BlockDefinition,
     ConfiglessBlock,
     Interpolator,

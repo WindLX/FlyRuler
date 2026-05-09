@@ -8,7 +8,7 @@ from typing import Any, Callable, Literal
 
 import jax.numpy as jnp
 import numpy as np
-from fly_ruler_core.core import IndexExpr, Interpolator, MathBackend
+from fly_ruler_core import IndexExpr, Interpolator, MathBackend
 from jax import Array, lax
 from jax.scipy.interpolate import RegularGridInterpolator
 

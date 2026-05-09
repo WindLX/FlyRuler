@@ -1,8 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Generic, Literal, Protocol, Type
 
-from fly_ruler_core import Integrator, ManifoldIndicesPlan
-from fly_ruler_core.core import MathBackend, Symbol
+from fly_ruler_core import Integrator, ManifoldIndicesPlan, MathBackend, Symbol
 
 from fly_ruler_std.libs.rotation import Quaternion
 

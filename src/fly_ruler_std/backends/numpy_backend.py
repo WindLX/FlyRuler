@@ -5,7 +5,7 @@ NumPy Backend for FlyRuler
 from typing import Any, Callable, Literal
 
 import numpy as np
-from fly_ruler_core.core import IndexExpr, Interpolator, MathBackend
+from fly_ruler_core import IndexExpr, Interpolator, MathBackend
 from numpy.typing import NDArray
 from scipy import linalg as sp_linalg
 from scipy.interpolate import RegularGridInterpolator

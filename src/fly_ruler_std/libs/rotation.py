@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import Type
 
-from fly_ruler_core.core import MathBackend, Symbol
+from fly_ruler_core import MathBackend, Symbol
 
 
 class RotationType(Enum):

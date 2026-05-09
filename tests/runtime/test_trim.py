@@ -9,8 +9,7 @@ from fly_ruler_std.backends import CasADiBackend
 @pytest.fixture
 def ss_compiled_model():
     """Build a simple StateSpace compiled model with CasADiBackend."""
-    from fly_ruler_core import Compiler, CompilerSpec
-    from fly_ruler_core.core import System
+    from fly_ruler_core import Compiler, CompilerSpec, System
 
     from fly_ruler_std.blocks.continous.state_space import StateSpace
     from fly_ruler_std.integrator import EulerIntegrator
@@ -151,8 +150,7 @@ class TestTrimSolverSolve:
         assert "TrimResult" in repr_str
 
     def test_non_casadi_backend_raises(self):
-        from fly_ruler_core import Compiler, CompilerSpec
-        from fly_ruler_core.core import System
+        from fly_ruler_core import Compiler, CompilerSpec, System
 
         from fly_ruler_std.backends import NumpyBackend
         from fly_ruler_std.blocks.continous.state_space import StateSpace

@@ -10,7 +10,7 @@ H(s) = k * ((s-z1)(s-z2)...(s-zm)) / ((s-p1)(s-p2)...(s-pn))
 from typing import Type
 
 import numpy as np
-from fly_ruler_core.core import (
+from fly_ruler_core import (
     Block,
     BlockConfig,
     BlockDefinition,

@@ -18,7 +18,7 @@ def _sg(**kwargs):
 @pytest.fixture
 def system():
     """Create a simple test System."""
-    from fly_ruler_core.core import System
+    from fly_ruler_core import System
 
     return System(NumpyBackend, name="test_system")
 

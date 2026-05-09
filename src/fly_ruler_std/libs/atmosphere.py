@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Generic, NamedTuple, Type
 
-from fly_ruler_core.core import MathBackend, Symbol
+from fly_ruler_core import MathBackend, Symbol
 
 
 class Atmosphere(Generic[Symbol], NamedTuple):
