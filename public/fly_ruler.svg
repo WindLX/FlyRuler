@@ -1,47 +1,53 @@
-<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg
+  width="512"
+  height="512"
+  viewBox="0 0 512 512"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
   <!-- Background -->
-  <rect width="512" height="512" rx="112" fill="#EEF6FF"/>
+  <rect width="512" height="512" rx="112" fill="#EEF6FF" />
 
   <g transform="scale(1.1) translate(-40 15)">
     <!-- Ruler -->
     <g transform="rotate(-28 256 256)">
-    <rect x="116" y="284" width="300" height="64" rx="18" fill="#FFD166"/>
-    
-    <!-- Ruler marks -->
-    <rect x="148" y="284" width="6" height="24" rx="3" fill="#B98500"/>
-    <rect x="184" y="284" width="6" height="16" rx="3" fill="#B98500"/>
-    <rect x="220" y="284" width="6" height="24" rx="3" fill="#B98500"/>
-    <rect x="256" y="284" width="6" height="16" rx="3" fill="#B98500"/>
-    <rect x="292" y="284" width="6" height="24" rx="3" fill="#B98500"/>
-    <rect x="328" y="284" width="6" height="16" rx="3" fill="#B98500"/>
-    <rect x="364" y="284" width="6" height="24" rx="3" fill="#B98500"/>
-  </g>
+      <rect x="116" y="284" width="300" height="64" rx="18" fill="#FFD166" />
 
-  <!-- Airplane -->
-  <g transform="translate(256 232) rotate(-18) translate(-256 -232)">
-    <!-- Main body -->
-    <path
-      d="M104 239C99.5 236.5 99.5 230.5 104 228L389 70C399 64.5 410.5 73.5 407 84.5L365 214L407 343.5C410.5 354.5 399 363.5 389 358L104 239Z"
-      fill="#2F80ED"
-    />
+      <!-- Ruler marks -->
+      <rect x="148" y="284" width="6" height="24" rx="3" fill="#B98500" />
+      <rect x="184" y="284" width="6" height="16" rx="3" fill="#B98500" />
+      <rect x="220" y="284" width="6" height="24" rx="3" fill="#B98500" />
+      <rect x="256" y="284" width="6" height="16" rx="3" fill="#B98500" />
+      <rect x="292" y="284" width="6" height="24" rx="3" fill="#B98500" />
+      <rect x="328" y="284" width="6" height="16" rx="3" fill="#B98500" />
+      <rect x="364" y="284" width="6" height="24" rx="3" fill="#B98500" />
+    </g>
 
-    <!-- Wing cut / highlight -->
-    <path
-      d="M198 230L350 107L274 244L198 230Z"
-      fill="#66A7FF"
-    />
+    <!-- Airplane -->
+    <g transform="translate(256 232) rotate(-18) translate(-256 -232)">
+      <!-- Main body -->
+      <path
+        d="M104 239C99.5 236.5 99.5 230.5 104 228L389 70C399 64.5 410.5 73.5 407 84.5L365 214L407 343.5C410.5 354.5 399 363.5 389 358L104 239Z"
+        fill="#2F80ED"
+      />
 
-    <!-- Lower wing -->
-    <path
-      d="M274 220L350 321L199 239L274 220Z"
-      fill="#1C63C7"
-    />
+      <!-- Wing cut / highlight -->
+      <path
+        d="M198 230L350 107L274 244L198 230Z"
+        fill="#66A7FF"
+      />
 
-    <!-- Tail -->
-    <path
-      d="M104 228L188 233L104 239C99.5 236.5 99.5 230.5 104 228Z"
-      fill="#155BB5"
-    />
-  </g>
+      <!-- Lower wing -->
+      <path
+        d="M274 220L350 321L199 239L274 220Z"
+        fill="#1C63C7"
+      />
+
+      <!-- Tail -->
+      <path
+        d="M104 228L188 233L104 239C99.5 236.5 99.5 230.5 104 228Z"
+        fill="#155BB5"
+      />
+    </g>
   </g>
 </svg>

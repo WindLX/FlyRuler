@@ -1,182 +1,152 @@
-import { createServer as createHttpServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
-import express, { type NextFunction, type Request, type Response } from 'express'
-import { createServer as createViteServer, type ViteDevServer } from 'vite'
-import { createDataAccess } from './data.ts'
-import { createWorkspaceStore } from './workspace.ts'
+import { Hono } from "hono";
+import { join } from "@std/path";
+import { createDataAccess } from "./data.ts";
+import { createWorkspaceStore } from "./workspace.ts";
 
 type PlotApplicationOptions = {
-  dataDir: string
-  rootDir: string
-  host: string
-  port: number
-  dev?: boolean
-}
+  dataDir: string;
+  rootDir: string;
+  host: string;
+  port: number;
+  dev?: boolean;
+};
+
+const MIME_TYPES: Record<string, string> = {
+  ".html": "text/html",
+  ".js": "application/javascript",
+  ".mjs": "application/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+};
 
 export async function createPlotApplication({
   dataDir,
   rootDir,
-  host,
-  port,
-  dev = false,
+  host: _host,
+  port: _port,
+  dev: _dev = false,
 }: PlotApplicationOptions) {
-  const app = express()
-  const httpServer = createHttpServer(app)
-  const dataAccess = await createDataAccess(dataDir)
-  const workspaceStore = createWorkspaceStore(rootDir, dataDir)
-  let vite: ViteDevServer | undefined
+  const app = new Hono();
+  const dataAccess = await createDataAccess(dataDir);
+  const workspaceStore = await createWorkspaceStore(rootDir, dataDir);
 
-  app.use(express.json())
+  const distDir = import.meta.dirname
+    ? join(import.meta.dirname, "..", "dist")
+    : join(rootDir, "dist");
 
-  app.get('/api/health', (_request: Request, response: Response) => {
-    response.json({
-      status: 'ok',
+  // API routes
+  app.get("/api/health", (c) => {
+    return c.json({
+      status: "ok",
       data_dir: dataAccess.dataDir,
-    })
-  })
+    });
+  });
 
-  app.get('/api/catalog', async (_request: Request, response: Response, next: NextFunction) => {
-    try {
-      response.json(await dataAccess.listFiles())
-    } catch (error) {
-      next(error)
+  app.get("/api/catalog", async (c) => {
+    return c.json(await dataAccess.listFiles());
+  });
+
+  app.get("/api/catalog/:sourceId", async (c) => {
+    const sourceId = c.req.param("sourceId");
+    if (!sourceId) {
+      throw new Error("Source id is required");
     }
-  })
+    return c.json(await dataAccess.getStructure(sourceId));
+  });
 
-  app.get(
-    '/api/catalog/:sourceId',
-    async (request: Request, response: Response, next: NextFunction) => {
-      try {
-        const sourceId = Array.isArray(request.params.sourceId)
-          ? request.params.sourceId[0]
-          : request.params.sourceId
+  app.post("/api/series/query", async (c) => {
+    const body = await c.req.json();
+    return c.json(await dataAccess.querySeries(body));
+  });
 
-        if (!sourceId) {
-          throw new Error('Source id is required')
-        }
+  app.get("/api/workspace", async (c) => {
+    return c.json(await workspaceStore.load());
+  });
 
-        response.json(await dataAccess.getStructure(sourceId))
-      } catch (error) {
-        next(error)
+  app.put("/api/workspace", async (c) => {
+    const body = await c.req.json();
+    await workspaceStore.save(body);
+    return c.json({ status: "ok" as const });
+  });
+
+  app.get("/api/files", async (c) => {
+    return c.json(await dataAccess.listFiles());
+  });
+
+  app.get("/api/structure/:filename", async (c) => {
+    const filename = c.req.param("filename");
+    if (!filename) {
+      throw new Error("Filename is required");
+    }
+    return c.json(await dataAccess.getStructure(filename));
+  });
+
+  app.post("/api/data", async (c) => {
+    const body = await c.req.json();
+    return c.json(await dataAccess.queryData(body));
+  });
+
+  // Static file serving
+  app.use("*", async (c, next) => {
+    const url = new URL(c.req.url);
+    if (url.pathname.startsWith("/api/")) {
+      return next();
+    }
+
+    let filePath = join(distDir, decodeURIComponent(url.pathname));
+
+    try {
+      const fileInfo = await Deno.stat(filePath);
+      if (fileInfo.isDirectory) {
+        filePath = join(filePath, "index.html");
       }
-    },
-  )
-
-  app.post(
-    '/api/series/query',
-    async (request: Request, response: Response, next: NextFunction) => {
-      try {
-        response.json(await dataAccess.querySeries(request.body))
-      } catch (error) {
-        next(error)
-      }
-    },
-  )
-
-  app.get('/api/workspace', async (_request: Request, response: Response, next: NextFunction) => {
-    try {
-      response.json(await workspaceStore.load())
-    } catch (error) {
-      next(error)
+      const content = await Deno.readFile(filePath);
+      const ext = filePath.slice(filePath.lastIndexOf("."));
+      const contentType = MIME_TYPES[ext] || "application/octet-stream";
+      return new Response(content, {
+        headers: { "Content-Type": contentType },
+      });
+    } catch {
+      return next();
     }
-  })
+  });
 
-  app.put('/api/workspace', async (request: Request, response: Response, next: NextFunction) => {
-    try {
-      await workspaceStore.save(request.body)
-      response.json({ status: 'ok' as const })
-    } catch (error) {
-      next(error)
+  // SPA fallback
+  app.notFound(async (c) => {
+    const url = new URL(c.req.url);
+    if (url.pathname.startsWith("/api/")) {
+      return c.json({ detail: "Not found" }, 404);
     }
-  })
-
-  app.get('/api/files', async (_request: Request, response: Response, next: NextFunction) => {
     try {
-      response.json(await dataAccess.listFiles())
-    } catch (error) {
-      next(error)
+      const html = await Deno.readFile(join(distDir, "index.html"));
+      return new Response(html, { headers: { "Content-Type": "text/html" } });
+    } catch {
+      return c.json({ detail: "Not found" }, 404);
     }
-  })
+  });
 
-  app.get(
-    '/api/structure/:filename',
-    async (request: Request, response: Response, next: NextFunction) => {
-      try {
-        const filename = Array.isArray(request.params.filename)
-          ? request.params.filename[0]
-          : request.params.filename
-
-        if (!filename) {
-          throw new Error('Filename is required')
-        }
-
-        response.json(await dataAccess.getStructure(filename))
-      } catch (error) {
-        next(error)
-      }
-    },
-  )
-
-  app.post('/api/data', async (request: Request, response: Response, next: NextFunction) => {
-    try {
-      response.json(await dataAccess.queryData(request.body))
-    } catch (error) {
-      next(error)
-    }
-  })
-
-  if (dev) {
-    vite = await createViteServer({
-      root: rootDir,
-      server: {
-        middlewareMode: true,
-        hmr: {
-          server: httpServer,
-          host,
-          clientPort: port,
-          port,
-        },
-      },
-      appType: 'spa',
-    })
-    app.use(vite.middlewares)
-  } else {
-    const distDir = path.join(rootDir, 'dist')
-    app.use(express.static(distDir))
-    app.get(/^(?!\/api).*/, async (_request: Request, response: Response, next: NextFunction) => {
-      try {
-        response
-          .status(200)
-          .type('html')
-          .send(await readFile(path.join(distDir, 'index.html'), 'utf8'))
-      } catch (error) {
-        next(error)
-      }
-    })
-  }
-
-  app.use(
-    (
-      error: Error & { statusCode?: number },
-      _request: Request,
-      response: Response,
-      _next: NextFunction,
-    ) => {
-      response.status(error.statusCode ?? 500).json({
-        detail: error.message || 'Internal server error',
-      })
-    },
-  )
+  // Error handler
+  app.onError((err, c) => {
+    const status = (err as Error & { statusCode?: number }).statusCode ?? 500;
+    return c.json(
+      { detail: err.message || "Internal server error" },
+      status as never,
+    );
+  });
 
   return {
-    httpServer,
+    app,
     dataDir: dataAccess.dataDir,
     async close() {
-      if (vite) {
-        await vite.close()
-      }
-      await dataAccess.close()
+      await dataAccess.close();
     },
-  }
+  };
 }

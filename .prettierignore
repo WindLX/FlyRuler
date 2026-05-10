@@ -3,3 +3,4 @@ node_modules
 public
 pnpm-lock.yaml
 *.md
+deno.jsonc

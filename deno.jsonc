@@ -1,0 +1,21 @@
+{
+  "version": "0.1.0",
+  "nodeModulesDir": "auto",
+  "imports": {
+    "hono": "jsr:@hono/hono",
+    "zod": "npm:zod@^4.1.5",
+    "@duckdb/node-api": "npm:@duckdb/node-api@^1.5.2-r.1",
+    "@std/path": "jsr:@std/path@^1",
+    "@std/cli/parse-args": "jsr:@std/cli/parse-args",
+    "@std/fmt/colors": "jsr:@std/fmt@^1/colors"
+  },
+  "tasks": {
+    "dev": "deno run --allow-read --allow-net --allow-write --allow-ffi server/cli.ts",
+    "compile": "deno task compile:linux",
+    "compile:linux": "deno compile --include dist/ --self-extracting --allow-read --allow-net --allow-write --allow-ffi -o bin/fly-ruler-plot server/cli.ts",
+    "compile:windows": "deno compile --target x86_64-pc-windows-msvc --include dist/ --self-extracting --allow-read --allow-net --allow-write --allow-ffi -o bin/fly-ruler-plot.exe server/cli.ts",
+    "build": "deno task compile:linux && deno task compile:windows",
+    "preview": "deno task compile:linux && ./bin/fly-ruler-plot",
+    "clean": "rm -f bin/fly-ruler-plot bin/fly-ruler-plot.exe deno.lock"
+  }
+}

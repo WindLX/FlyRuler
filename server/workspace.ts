@@ -1,17 +1,18 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
-import path from 'node:path'
-import { z } from 'zod'
+import { join } from "@std/path";
+import { z } from "zod";
+import type { WorkspaceSnapshot } from "../src/types/index.ts";
 
 const workspaceSnapshotSchema = z.object({
-  theme: z.enum(['dark', 'light']).optional(),
+  theme: z.enum(["dark", "light"]).optional(),
   leftPanelOpen: z.boolean().optional(),
   rightPanelOpen: z.boolean().optional(),
   basketOpen: z.boolean().optional(),
   loadedSourceIds: z.array(z.string()).default([]),
   activeSourceId: z.string().nullable().default(null),
   primaryBatchBySource: z.record(z.string(), z.number()).default({}),
-  selectedBatchesBySource: z.record(z.string(), z.array(z.number())).default({}),
+  selectedBatchesBySource: z.record(z.string(), z.array(z.number())).default(
+    {},
+  ),
   charts: z
     .array(
       z.object({
@@ -26,7 +27,7 @@ const workspaceSnapshotSchema = z.object({
             curveKey: z.string(),
             alias: z.string(),
             color: z.string(),
-            linePattern: z.enum(['solid', 'dashed', 'dotted']),
+            linePattern: z.enum(["solid", "dashed", "dotted"]),
             lineWidth: z.number(),
             visible: z.boolean(),
           }),
@@ -53,41 +54,55 @@ const workspaceSnapshotSchema = z.object({
     .nullable()
     .default(null),
   maxPoints: z.number().default(1600),
-})
+});
 
-export type WorkspaceSnapshot = z.infer<typeof workspaceSnapshotSchema>
+async function sha1Hex(input: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(input);
+  const hashBuffer = await crypto.subtle.digest("SHA-1", data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
-export function createWorkspaceStore(rootDir: string, dataDir: string) {
-  const stateDir = path.join(rootDir, '.runtime', 'workspaces')
-  const workspaceId = createHash('sha1').update(dataDir).digest('hex').slice(0, 12)
-  const workspacePath = path.join(stateDir, `${workspaceId}.json`)
+export async function createWorkspaceStore(rootDir: string, dataDir: string) {
+  const stateDir = join(rootDir, ".runtime", "workspaces");
+  const workspaceId = (await sha1Hex(dataDir)).slice(0, 12);
+  const workspacePath = join(stateDir, `${workspaceId}.json`);
 
   async function load(): Promise<WorkspaceSnapshot | null> {
     try {
-      const raw = await readFile(workspacePath, 'utf8')
-      return workspaceSnapshotSchema.parse(JSON.parse(raw))
+      const raw = await Deno.readTextFile(workspacePath);
+      return workspaceSnapshotSchema.parse(JSON.parse(raw));
     } catch (error) {
       if (isMissingFile(error)) {
-        return null
+        return null;
       }
-      throw error
+      throw error;
     }
   }
 
   async function save(snapshot: unknown): Promise<WorkspaceSnapshot> {
-    const parsed = workspaceSnapshotSchema.parse(snapshot)
-    await mkdir(stateDir, { recursive: true })
-    await writeFile(workspacePath, `${JSON.stringify(parsed, null, 2)}\n`, 'utf8')
-    return parsed
+    const parsed = workspaceSnapshotSchema.parse(snapshot);
+    await Deno.mkdir(stateDir, { recursive: true });
+    await Deno.writeTextFile(
+      workspacePath,
+      `${JSON.stringify(parsed, null, 2)}\n`,
+    );
+    return parsed;
   }
 
   return {
     workspacePath,
     load,
     save,
-  }
+  };
 }
 
-function isMissingFile(error: unknown): error is NodeJS.ErrnoException {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+function isMissingFile(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as Record<string, unknown>).code === "ENOENT"
+  );
 }

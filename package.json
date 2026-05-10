@@ -3,31 +3,33 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "packageManager": "pnpm@10.0.0",
+  "packageManager": "pnpm@11.0.9",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "vue-demi"
+    ]
+  },
   "scripts": {
-    "dev": "node --watch-path=server --import tsx server/cli.ts --dev",
-    "build": "vue-tsc -b && tsc -p tsconfig.server.json && vite build",
-    "start": "node --import tsx server/cli.ts",
-    "preview": "node --import tsx server/cli.ts",
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview",
+    "start": "deno task dev",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
-    "@duckdb/node-api": "^1.5.2-r.1",
     "@tailwindcss/vite": "^4.2.4",
-    "citty": "^0.2.2",
     "echarts": "^5.5.0",
-    "express": "^5.1.0",
     "lucide-vue-next": "^0.562.0",
     "pinia": "^3.0.4",
     "tailwindcss": "^4.2.4",
     "vue": "^3.5.24",
     "vue-echarts": "^7.0.3",
     "vue-i18n": "^11.4.2",
-    "vue3-grid-layout-next": "^1.0.7",
-    "zod": "^4.1.5"
+    "vue3-grid-layout-next": "^1.0.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
