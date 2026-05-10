@@ -176,6 +176,6 @@ just example-plot
 
 ## TODO
 
-- [ ] trim
-- [ ] linearize
+- [x] trim
+- [x] linearize
 - [ ] debugger
