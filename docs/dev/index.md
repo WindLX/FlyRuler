@@ -34,8 +34,14 @@ cd packages/fly_ruler_core && just setup && just test
 # 标准库
 cd packages/fly_ruler_std && just setup && just test
 
-# Plot 工具
-cd toolkit/fly_ruler_plot && pnpm build
+# Plot 工具（前端构建 + CLI 编译）
+cd toolkit/fly_ruler_plot && pnpm build && deno task compile
+
+# Plot 前端开发（HMR）
+cd toolkit/fly_ruler_plot && pnpm dev
+
+# Plot 后端开发（Deno API）
+cd toolkit/fly_ruler_plot && deno task dev -- --data-dir ../../packages/fly_ruler_std/results_batch
 
 # 文档站
 cd fly_ruler_docs && pnpm docs:dev

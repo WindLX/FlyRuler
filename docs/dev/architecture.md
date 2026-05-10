@@ -1,13 +1,13 @@
 # 系统架构
 
-FlyRuler 采用「Rust 内核 + Python 标准库 + Node 可视化工具」三层结构。
+FlyRuler 采用「Rust 内核 + Python 标准库 + Deno 可视化工具」三层结构。
 
 ## 总体视图
 
 ```text
 User / Engineer
    │
-   ├── fly_ruler_plot (Node)      ← Parquet 可视化
+   ├── fly_ruler_plot (Deno)      ← Parquet 可视化
    │
    └── fly_ruler_std (Python)     ← 建模、运行、记录
          │
@@ -40,7 +40,9 @@ User / Engineer
 
 ### `fly_ruler_plot` — 可视化工具
 
-Node 单进程应用：Express.js + DuckDB + Vue 3 + ECharts。
+Deno 单进程应用：Hono + DuckDB + Vue 3 + ECharts。
+
+支持编译为单文件 CLI 可执行程序，无需运行时依赖。
 
 ## 数据流
 
@@ -49,11 +51,11 @@ Python 建模          编译          仿真推进         持久化        可
 ──────────        ──────        ────────        ────────       ───────
 System           Compiler      discrete_fn      Recorder      fly_ruler_plot
   ↓                              ↓                ↓               ↓
-Block.connect    Analysis        step_fn(t,x,     .save()        Express
+Block.connect    Analysis        step_fn(t,x,     .save()        Hono
   ↓              Pipeline         xd, u, p)       → .parquet     API
-Block.add        (Routing →      → (x', y)        + .json        → ECharts
-                 Layout →
-                 Schedule)
+Block.add        (Routing →      → (x', y)        + .json        API
+                 Layout →                                                ↓
+                 Schedule)                                               ECharts
 ```
 
 ## 分析管线（Rust Core 内部）

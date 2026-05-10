@@ -27,26 +27,37 @@ just setup
 
 ## `fly_ruler_plot`
 
-### 本地部署
+### 单文件 CLI 部署（推荐）
+
+编译为独立可执行文件，无需 Node/Deno 运行时：
 
 ```bash
 cd toolkit/fly_ruler_plot
-pnpm install
-pnpm build
-pnpm start --data-dir /path/to/results_batch
+pnpm build                         # 构建前端 dist/
+deno task compile:linux             # Linux 二进制 → bin/fly-ruler-plot
+deno task compile:windows           # Windows 二进制 → bin/fly-ruler-plot.exe
+```
+
+分发二进制到目标机器后直接运行：
+
+```bash
+./bin/fly-ruler-plot --data-dir /path/to/results
+```
+
+### Deno 源码部署
+
+在已安装 Deno 的环境中直接运行：
+
+```bash
+cd toolkit/fly_ruler_plot
+deno task dev -- --data-dir /path/to/results
 ```
 
 ### 部署关注点
 
 - 数据目录需可读
 - 运行端口未被占用（默认 5173）
-- 开发模式 HMR 与主服务共用端口
-
-### 自定义端口
-
-```bash
-pnpm start --data-dir /path/to/data --port 8080
-```
+- 开发模式下前端（Vite 5173）与后端（Deno 5174）分离，通过 Vite proxy 通信
 
 ## 文档站
 

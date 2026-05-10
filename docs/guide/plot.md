@@ -4,19 +4,35 @@
 
 ## 启动
 
+### 快速启动（单文件 CLI）
+
 ```bash
 cd toolkit/fly_ruler_plot
-pnpm install
-
-# 开发模式
-pnpm dev --data-dir ../../packages/fly_ruler_std/results_batch
-
-# 生产模式
-pnpm build
-pnpm start --data-dir ../../packages/fly_ruler_std/results_batch
+pnpm build                        # 构建前端
+deno task compile                 # 编译为单文件
+./bin/fly-ruler-plot --data-dir ../../packages/fly_ruler_std/results_batch
 ```
 
-浏览器打开 `http://127.0.0.1:5173`。
+### 开发模式（前端 HMR + 后端 API）
+
+需要同时启动前后端：
+
+```bash
+# 终端1：启动 Deno 后端
+deno task dev -- --data-dir ../../packages/fly_ruler_std/results_batch
+
+# 终端2：启动 Vite 前端（自动代理 /api → 后端）
+pnpm dev
+```
+
+浏览器打开 `http://localhost:5173`。
+
+### 生产模式
+
+```bash
+pnpm build
+deno task dev -- --data-dir ../../packages/fly_ruler_std/results_batch
+```
 
 ## 基本操作
 
@@ -30,9 +46,9 @@ pnpm start --data-dir ../../packages/fly_ruler_std/results_batch
 
 ## 技术栈
 
-- 后端：Express.js + TypeScript + DuckDB（原生 Parquet 查询）
+- 后端：Deno + Hono + TypeScript + DuckDB（原生 Parquet 查询）
 - 前端：Vue 3 + Pinia + ECharts
-- 单进程 Node.js，无 Python 依赖
+- 打包：`deno compile` 单文件 CLI，无需运行时依赖
 
 ## 数据要求
 

@@ -4,19 +4,20 @@
 
 ## 技术栈
 
-| 层   | 技术                             | 说明                         |
-| ---- | -------------------------------- | ---------------------------- |
-| 后端 | Express.js + TypeScript + DuckDB | HTTP API + 原生 Parquet 查询 |
-| 前端 | Vue 3 + Pinia + ECharts          | 交互式图表                   |
-| 构建 | Vite + Tailwind CSS              | 开发/生产构建                |
+| 层   | 技术                              | 说明                         |
+| ---- | --------------------------------- | ---------------------------- |
+| 后端 | Deno + Hono + TypeScript + DuckDB | HTTP API + 原生 Parquet 查询 |
+| 前端 | Vue 3 + Pinia + ECharts           | 交互式图表                   |
+| 构建 | Vite + Tailwind CSS               | 前端开发/生产构建            |
+| 打包 | `deno compile`                    | 单文件 CLI 可执行程序        |
 
 ## 目录结构
 
 ```
 toolkit/fly_ruler_plot/
-├── server/            # Express 后端
-│   ├── app.ts         # 路由注册
-│   ├── cli.ts         # CLI 参数解析 (--data-dir, --port 等)
+├── server/            # Deno + Hono 后端
+│   ├── cli.ts         # CLI 入口（参数解析、信号处理）
+│   ├── app.ts         # Hono HTTP 应用（路由、静态文件、SPA fallback）
 │   ├── data.ts        # DuckDB 查询引擎
 │   └── workspace.ts   # 工作区持久化
 ├── src/               # Vue 前端
@@ -28,13 +29,16 @@ toolkit/fly_ruler_plot/
 │   ├── stores/        # Pinia 状态管理
 │   ├── types/         # TypeScript 类型
 │   └── utils/         # 工具函数
+├── bin/               # CLI 编译产物
+├── deno.jsonc         # Deno 配置（imports、tasks）
+└── vite.config.ts     # Vite 配置（含 proxy）
 ```
 
 ## 数据流
 
 ```
 CLI (--data-dir) → DuckDB 扫描 .parquet 文件
-     → Express API (/api/catalog, /api/structure/:file, /api/data)
+     → Hono API (/api/catalog, /api/structure/:file, /api/data)
      → Vue 前端 (api/catalog.ts, api/data.ts)
      → Pinia Store → ECharts
 ```
@@ -77,8 +81,20 @@ CLI (--data-dir) → DuckDB 扫描 .parquet 文件
 ```bash
 cd toolkit/fly_ruler_plot
 pnpm install
-pnpm dev --data-dir ../../packages/fly_ruler_std/results_batch
+
+# 前端开发（HMR，自动代理 /api → Deno 后端）
+pnpm dev
+
+# 启动 Deno 后端（端口 5174）
+pnpm backend -- --data-dir ../../packages/fly_ruler_std/results_batch
+# 或：deno task dev -- --data-dir ../../packages/fly_ruler_std/results_batch
+
+# 构建前端
 pnpm build
+
+# 编译 CLI 单文件
+pnpm preview          # 编译 Linux 并运行
+# 或：deno task compile:linux / compile:windows
 ```
 
 ## 相关页面
