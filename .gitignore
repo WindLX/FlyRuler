@@ -32,7 +32,6 @@ coverage/
 
 # --- IDEs & OS ---
 .idea/
-.vscode/
 *.swp
 .DS_Store
 

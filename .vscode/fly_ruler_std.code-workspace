@@ -1,0 +1,11 @@
+{
+  "folders": [
+    {
+      "path": "../packages/fly_ruler_core",
+    },
+    {
+      "path": "../packages/fly_ruler_std",
+    },
+  ],
+  "settings": {},
+}
