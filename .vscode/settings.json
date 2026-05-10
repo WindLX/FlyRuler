@@ -18,5 +18,8 @@
   },
   "[json]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
-  }
+  },
+  "deno.enable": false,
+  "deno.enablePaths": ["server"],
+  "deno.config": "./deno.jsonc"
 }
