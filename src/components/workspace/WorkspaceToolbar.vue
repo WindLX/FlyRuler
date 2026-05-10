@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import {
   Check,
-  LineChart,
   Link2,
   Languages,
   MoveHorizontal,
@@ -114,10 +113,8 @@ async function handleReload() {
     class="mx-1 mt-1 mb-1 flex min-h-14 items-center justify-between gap-3 rounded-md border border-(--border-color) bg-(--panel-elevated) px-3 py-2 shadow-(--shadow-soft)"
   >
     <div class="flex min-w-0 items-center gap-3">
-      <div
-        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-(--border-color) bg-(--card-bg) text-(--accent)"
-      >
-        <LineChart class="h-4 w-4" />
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-(--card-bg)">
+        <img src="/fly_ruler.svg" alt="FlyRuler" class="h-10 w-10" />
       </div>
       <div class="min-w-0">
         <div class="flex items-center gap-2 leading-none">
