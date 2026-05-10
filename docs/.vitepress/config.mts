@@ -16,11 +16,12 @@ export default defineConfig({
       "link",
       {
         rel: "stylesheet",
-        href: "https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css",
+        href: "/katex.min.css",
       },
     ],
   ],
   themeConfig: {
+    logo: "/fly_ruler.svg",
     nav: [
       { text: "用户手册", link: "/guide/" },
       { text: "开发者手册", link: "/dev/" },

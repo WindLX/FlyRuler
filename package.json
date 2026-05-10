@@ -1,5 +1,8 @@
 {
   "devDependencies": {
+    "katex": "^0.16.45",
+    "markdown-it": "^14.1.1",
+    "markdown-it-texmath": "^1.0.0",
     "vitepress": "2.0.0-alpha.17"
   },
   "scripts": {
@@ -8,7 +11,6 @@
     "docs:preview": "vitepress preview docs"
   },
   "dependencies": {
-    "katex": "^0.16.45",
-    "markdown-it-texmath": "^1.0.0"
+    "@types/markdown-it": "^14.1.2"
   }
 }
