@@ -7,7 +7,13 @@ from typing import Any
 import jax.numpy as jnp
 import numpy as np
 
-from fly_ruler_env import FlyRulerEnv, FlyRulerVectorizedEnv, State
+from fly_ruler_env import (
+    JaxEnv,
+    JaxVectorizedEnv,
+    NumpyEnv,
+    NumpyVectorizedEnv,
+    State,
+)
 
 
 def _numeric_params(ss: Any) -> dict[str, np.ndarray]:
@@ -27,31 +33,31 @@ class TestFlyRulerEnv:
         model, ss = numpy_model
         p = model.build_p(_numeric_params(ss))
 
-        env = FlyRulerEnv(model)
+        env = NumpyEnv(model)
         state = env.reset(p=p)
 
         assert isinstance(state, State)
-        assert isinstance(state.step_count, jnp.ndarray)
+        assert isinstance(state.step_count, np.ndarray)
         assert state.step_count.item() == 0
-        assert isinstance(state.t, jnp.ndarray)
+        assert isinstance(state.t, np.ndarray)
         assert state.t.item() == 0.0
-        assert isinstance(state.x, jnp.ndarray)
+        assert isinstance(state.x, np.ndarray)
         assert state.x.shape == (2,)
-        assert isinstance(state.y, jnp.ndarray)
+        assert isinstance(state.y, np.ndarray)
         assert state.y.shape == (1,)
-        assert isinstance(state.monitor, jnp.ndarray)
+        assert isinstance(state.monitor, np.ndarray)
 
-        new_state, info = env.step(state, jnp.array([0.5]))
+        new_state, info = env.step(state, np.array([0.5]))
         assert new_state.step_count.item() == 1
         assert np.isclose(new_state.t.item(), 0.01)
-        assert isinstance(new_state.x, jnp.ndarray)
-        assert isinstance(new_state.monitor, jnp.ndarray)
+        assert isinstance(new_state.x, np.ndarray)
+        assert isinstance(new_state.monitor, np.ndarray)
 
     def test_reset_step_jax(self, jax_model: tuple[Any, Any]) -> None:
         model, ss = jax_model
         p = model.build_p(_numeric_params(ss))
 
-        env = FlyRulerEnv(model)
+        env = JaxEnv(model)
         state = env.reset(p=p)
 
         assert isinstance(state.x, jnp.ndarray)
@@ -69,7 +75,7 @@ class TestFlyRulerEnv:
         model, ss = casadi_model
         p = model.build_p(_numeric_params(ss))
 
-        env = FlyRulerEnv(model, use_codegen=True)
+        env = JaxEnv(model, use_codegen=True)
         state = env.reset(p=p)
 
         assert isinstance(state.x, jnp.ndarray)
@@ -86,7 +92,7 @@ class TestFlyRulerEnv:
     def test_default_initial_state(self, numpy_model: tuple[Any, Any]) -> None:
         """reset without arguments should zero-initialise all fields."""
         model, _ss = numpy_model
-        env = FlyRulerEnv(model)
+        env = NumpyEnv(model)
         state = env.reset()
 
         assert state.step_count.item() == 0
@@ -103,7 +109,7 @@ class TestFlyRulerVectorizedEnv:
         p_single = model.build_p(_numeric_params(ss))
         p = jnp.tile(jnp.array(p_single), (4, 1))
 
-        env = FlyRulerVectorizedEnv(model, num_envs=4)
+        env = JaxVectorizedEnv(model, num_envs=4)
         state = env.reset(p=p)
 
         assert state.x.shape == (4, 2)
@@ -122,16 +128,16 @@ class TestFlyRulerVectorizedEnv:
         p_single = model.build_p(_numeric_params(ss))
         p = np.tile(np.asarray(p_single), (4, 1))
 
-        env = FlyRulerVectorizedEnv(model, num_envs=4, use_codegen=True)
+        env = NumpyVectorizedEnv(model, num_envs=4, use_codegen=True)
         state = env.reset(p=p)
 
         assert state.x.shape == (4, 2)
         assert state.y.shape == (4, 1)
         assert state.step_count.item() == 0
-        assert isinstance(state.monitor, jnp.ndarray)
+        assert isinstance(state.monitor, np.ndarray)
 
-        new_state, info = env.step(state, jnp.ones((4, 1)) * 0.5)
+        new_state, info = env.step(state, np.ones((4, 1)) * 0.5)
         assert new_state.step_count.item() == 1
         assert np.isclose(new_state.t.item(), 0.01)
         assert new_state.x.shape == (4, 2)
-        assert isinstance(new_state.monitor, jnp.ndarray)
+        assert isinstance(new_state.monitor, np.ndarray)
