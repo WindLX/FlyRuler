@@ -55,4 +55,4 @@ python_version = "3.12"
 strict = true
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
-files = ["src/fly_ruler_env", "tests"]
+files = ["src/fly_ruler_env", "tests", "example"]
