@@ -7,6 +7,7 @@ from the sources emitted by :func:`generator.generate_native_code`.
 
 from __future__ import annotations
 
+import platform
 import shutil
 import subprocess
 from pathlib import Path
@@ -20,10 +21,21 @@ def _ensure_cmake() -> str:
     if cmake is None:
         raise RuntimeError(
             "cmake is required to build the native module but was not found "
-            "on PATH. Install it (e.g.  apt install cmake  or  pip install cmake) "
-            "and try again."
+            "on PATH. Install it (e.g.  apt install cmake  or  pip install cmake  "
+            "or  choco install cmake) and try again."
         )
     return cmake
+
+
+def _get_extension_suffix() -> str:
+    """Return the platform-native Python extension suffix.
+
+    * Linux / macOS -> ``.so``
+    * Windows -> ``.pyd``
+    """
+    if platform.system() == "Windows":
+        return ".pyd"
+    return ".so"
 
 
 def build_native_module(
@@ -33,13 +45,15 @@ def build_native_module(
 ) -> Path:
     """Configure and build the native extension module.
 
+    Supports Linux, macOS and Windows (MSVC / MinGW).
+
     Args:
         source_dir: Directory containing ``CMakeLists.txt`` and generated sources.
         build_dir: CMake build directory.
         config: Build configuration.
 
     Returns:
-        Path to the compiled shared library (``.so`` / ``.pyd``).
+        Path to the compiled shared library (``.so`` / ``.pyd`` / ``.dll``).
     """
     cmake = _ensure_cmake()
 
@@ -56,6 +70,13 @@ def build_native_module(
         f"-DCMAKE_BUILD_TYPE={config.build_type}",
     ]
 
+    # On Windows with MSVC, ensure we use the correct architecture matching Python.
+    if platform.system() == "Windows":
+        import struct
+
+        if struct.calcsize("P") * 8 == 64:
+            configure_cmd.extend(["-A", "x64"])
+
     subprocess.run(configure_cmd, check=True)
     subprocess.run(
         [cmake, "--build", str(build_dir), "--config", config.build_type],
@@ -63,16 +84,12 @@ def build_native_module(
     )
 
     # Search for the produced extension module
-    # First try the module name from CMakeLists.txt
-    candidates = sorted(build_dir.glob("_fly_ruler_native_*.so"))
-    if not candidates:
-        candidates = sorted(build_dir.glob("_fly_ruler_native_*.pyd"))
+    ext = _get_extension_suffix()
+    candidates = sorted(build_dir.glob(f"_fly_ruler_native_*{ext}"))
     if not candidates:
         # Fallback: look in output_dir if CMake placed it there
         output_dir = source_dir
-        candidates = sorted(output_dir.glob("_fly_ruler_native_*.so"))
-        if not candidates:
-            candidates = sorted(output_dir.glob("_fly_ruler_native_*.pyd"))
+        candidates = sorted(output_dir.glob(f"_fly_ruler_native_*{ext}"))
 
     if not candidates:
         raise RuntimeError(

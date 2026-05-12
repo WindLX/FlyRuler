@@ -34,8 +34,8 @@ class NativeCompiledModel(CompiledModel[np.ndarray]):
     native functions return NumPy arrays.
     """
 
+    build_info: dict[str, Any] = field(repr=False, compare=False)
     _native_module: Any = field(repr=False, compare=False)
-    _build_info: dict[str, Any] = field(repr=False, compare=False)
 
     @classmethod
     def from_compiled_model(
@@ -77,6 +77,6 @@ class NativeCompiledModel(CompiledModel[np.ndarray]):
             system=compiled_model.system,
             dt=compiled_model.dt,
             backend=NumpyBackend,
+            build_info=build_info,
             _native_module=native_module,
-            _build_info=build_info,
         )

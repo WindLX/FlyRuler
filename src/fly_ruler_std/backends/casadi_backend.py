@@ -697,10 +697,3 @@ class CasADiBackend(MathBackend[ca.SX]):
         outs = [outs] if not isinstance(outs, (list, tuple)) else list(outs)
 
         return ca.Function(name, args, outs, input_names, output_names)
-
-    @staticmethod
-    def generate_c_code(func: ca.Function, filename: str, options: dict | None = None):
-        """生成 C 代码"""
-        if options is None:
-            options = {"main": False, "with_header": True}
-        func.generate(filename, options)

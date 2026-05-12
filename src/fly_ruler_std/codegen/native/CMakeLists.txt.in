@@ -18,10 +18,24 @@ set(SOURCES
   wrapper.cpp
 )
 
-find_package(OpenMP)
-if(OpenMP_FOUND AND ${ENABLE_OPENMP})
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
-  add_compile_definitions(ENABLE_OPENMP)
+# Platform-specific settings
+if(MSVC)
+  # MSVC-specific flags
+  add_compile_options(/W3 /EHsc)
+  if(${ENABLE_OPENMP})
+    find_package(OpenMP)
+    if(OpenMP_FOUND)
+      add_compile_options(/openmp)
+      add_compile_definitions(ENABLE_OPENMP)
+    endif()
+  endif()
+else()
+  # GCC / Clang / MinGW
+  find_package(OpenMP)
+  if(OpenMP_FOUND AND ${ENABLE_OPENMP})
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
+    add_compile_definitions(ENABLE_OPENMP)
+  endif()
 endif()
 
 pybind11_add_module(${MODULE_NAME} MODULE ${SOURCES})

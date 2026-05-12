@@ -273,10 +273,10 @@ class TestCodegenCache:
         config = CodegenConfig(batch_size=1, cache_dir=cache_dir)
 
         native1 = codegen(model, config)
-        assert not native1._build_info["cached"]
+        assert not native1.build_info["cached"]
 
         native2 = codegen(model, config)
-        assert native2._build_info["cached"]
+        assert native2.build_info["cached"]
 
     def test_codegen_rejects_non_casadi(self):
         """codegen must raise TypeError for non-CasADi backends."""
