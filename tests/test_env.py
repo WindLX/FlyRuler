@@ -8,10 +8,11 @@ import jax.numpy as jnp
 import numpy as np
 
 from fly_ruler_env import (
+    CasADiEnv,
+    CasADiVectorizedEnv,
     JaxEnv,
     JaxVectorizedEnv,
     NumpyEnv,
-    NumpyVectorizedEnv,
     State,
 )
 
@@ -75,19 +76,19 @@ class TestFlyRulerEnv:
         model, ss = casadi_model
         p = model.build_p(_numeric_params(ss))
 
-        env = JaxEnv(model, use_codegen=True)
+        env = CasADiEnv(model)
         state = env.reset(p=p)
 
-        assert isinstance(state.x, jnp.ndarray)
+        assert isinstance(state.x, np.ndarray)
         assert state.x.shape == (2,)
-        assert isinstance(state.y, jnp.ndarray)
+        assert isinstance(state.y, np.ndarray)
         assert state.y.shape == (1,)
-        assert isinstance(state.monitor, jnp.ndarray)
+        assert isinstance(state.monitor, np.ndarray)
 
-        new_state, info = env.step(state, jnp.array([0.5]))
+        new_state, info = env.step(state, np.array([0.5]))
         assert new_state.step_count.item() == 1
         assert np.isclose(new_state.t.item(), 0.01)
-        assert isinstance(new_state.monitor, jnp.ndarray)
+        assert isinstance(new_state.monitor, np.ndarray)
 
     def test_default_initial_state(self, numpy_model: tuple[Any, Any]) -> None:
         """reset without arguments should zero-initialise all fields."""
@@ -128,7 +129,7 @@ class TestFlyRulerVectorizedEnv:
         p_single = model.build_p(_numeric_params(ss))
         p = np.tile(np.asarray(p_single), (4, 1))
 
-        env = NumpyVectorizedEnv(model, num_envs=4, use_codegen=True)
+        env = CasADiVectorizedEnv(model, num_envs=4)
         state = env.reset(p=p)
 
         assert state.x.shape == (4, 2)
