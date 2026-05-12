@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.20)
+project(${MODULE_NAME} LANGUAGES CXX C)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(CMAKE_BUILD_TYPE ${BUILD_TYPE})
+
+find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
+
+if(NOT TARGET pybind11::module)
+  add_subdirectory("${PYBIND11_ROOT}" "${CMAKE_BINARY_DIR}/pybind11-build" EXCLUDE_FROM_ALL)
+endif()
+
+set(SOURCES
+  combined.c
+  wrapper.cpp
+)
+
+find_package(OpenMP)
+if(OpenMP_FOUND AND ${ENABLE_OPENMP})
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
+  add_compile_definitions(ENABLE_OPENMP)
+endif()
+
+pybind11_add_module(${MODULE_NAME} MODULE ${SOURCES})
+
+target_include_directories(${MODULE_NAME} PRIVATE "${CASADI_INCLUDE}")
+
+set_target_properties(${MODULE_NAME}
+  PROPERTIES
+  LIBRARY_OUTPUT_DIRECTORY "${OUTPUT_DIR}"
+  RUNTIME_OUTPUT_DIRECTORY "${OUTPUT_DIR}"
+)

@@ -58,6 +58,11 @@ test-runtime:
     echo "Running runtime tests..."
     uv run pytest tests/runtime/ -v
 
+# 运行 codegen 测试
+test-codegen:
+    echo "Running codegen tests..."
+    uv run pytest tests/codegen/ -v
+
 # 运行特定测试文件
 test-single TEST:
     uv run pytest {{TEST}} -v
@@ -85,19 +90,19 @@ check: lint typecheck
 # Lint 检查
 lint:
     echo "Checking Python code..."
-    uv run ruff check src/ tests/
-    uv run ruff format src/ tests/ --check
+    uv run ruff check src/ tests/ example/
+    uv run ruff format src/ tests/ example/ --check
 
 # 类型检查
 typecheck:
     echo "Running type check..."
-    uv run mypy src/ tests/
+    uv run mypy src/ tests/ example/
 
 # 修复自动可修复的 linting 问题
 fix:
     echo "Fixing Python code..."
-    uv run ruff check --fix src/ tests/
-    uv run ruff format src/ tests/
+    uv run ruff check --fix src/ tests/ example/
+    uv run ruff format src/ tests/ example/
     echo "✓ Fixes applied!"
 
 # ============================================================
@@ -108,6 +113,11 @@ fix:
 example-recorder:
     echo "Running recorder example..."
     uv run python example/recorder_examples.py
+
+# 运行 codegen 示例
+example-codegen:
+    echo "Running codegen demo..."
+    uv run python example/codegen_demo.py
 
 # ============================================================
 # 清理

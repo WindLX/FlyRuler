@@ -25,7 +25,7 @@ packages = ["src/fly_ruler_std"]
 "fly-ruler-core" = { path = "../fly_ruler_core", editable = true }
 
 [dependency-groups]
-dev = ["mypy>=2.0.0", "pytest>=9.0.2", "scipy-stubs>=1.17.1.4"]
+dev = ["mypy>=2.0.0", "pytest>=9.0.2", "ruff>=0.11.0", "scipy-stubs>=1.17.1.4"]
 
 # --- Linting & Formatting (Ruff) ---
 [tool.ruff]
@@ -54,7 +54,7 @@ addopts = "-ra -q"
 # --- Type Checking (MyPy) ---
 [tool.mypy]
 python_version = "3.12"
-files = ["src/fly_ruler_std"]
+files = ["src/fly_ruler_std", "tests", "example"]
 
 # 第三方库：忽略缺少 stubs 的库
 [[tool.mypy.overrides]]

@@ -12,14 +12,15 @@
 
 ## 模块结构
 
-| 模块            | 职责                          |
-| --------------- | ----------------------------- |
-| `backends`      | NumPy、CasADi、JAX 等后端抽象 |
-| `blocks`        | 标准 Block 定义               |
-| `libs`          | 数学与工程工具函数            |
-| `runtime`       | Recorder、调试与运行时支持    |
-| `integrator.py` | 积分器封装                    |
-| `example`       | 示例程序                      |
+| 模块            | 职责                                   |
+| --------------- | -------------------------------------- |
+| `backends`      | NumPy、CasADi、JAX 等后端抽象          |
+| `blocks`        | 标准 Block 定义                        |
+| `codegen`       | CasADi 模型 → 原生 C++ 代码生成        |
+| `libs`          | 数学与工程工具函数                     |
+| `runtime`       | Recorder、调试与运行时支持             |
+| `integrator.py` | 积分器封装                             |
+| `example`       | 示例程序                               |
 
 ## 安装
 
@@ -62,13 +63,39 @@ plant = system.add_block(
 ### 3. 编译并运行
 
 ```python
-from fly_ruler_core import Compiler
+from fly_ruler_core import Compiler, CompilerSpec
 from fly_ruler_std.integrator import EulerIntegrator
 
-model = Compiler(system).compile(EulerIntegrator, dt=0.01)
+model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01)).compile(system)
 ```
 
-### 4. 记录仿真结果
+### 4. 原生代码生成（可选）
+
+若模型使用 `CasADiBackend` 编译，可进一步生成 C++ 原生实现，
+获得更高执行效率并支持 OpenMP 批量化：
+
+```python
+from fly_ruler_std.codegen import codegen, CodegenConfig
+
+# 单例 native 模型
+native = codegen(model, CodegenConfig(batch_size=1))
+x_next, xd_next, y, mon = native.discrete_fn(t, x, xd, u, p)
+
+# OpenMP 批量 native 模型（batch_size 编译时固定）
+native_batch = codegen(
+    model,
+    CodegenConfig(vectorize=True, batch_size=16, num_threads=4),
+)
+# 输入增加 batch 维度：x.shape == (16, n_x)
+x_next_b, xd_next_b, y_b, mon_b = native_batch.discrete_fn(t, x_b, xd_b, u_b, p_b)
+```
+
+关键特性：
+- `codegen()` 将 `continuous_fn`、`discrete_fn`、`constrain_fn` 全部下沉到 C++
+- 基于内容哈希的缓存机制，相同模型重复调用直接加载缓存
+- 自动检测 OpenMP 依赖，无 OpenMP 时回退到串行执行
+
+### 5. 记录仿真结果
 
 ```python
 from fly_ruler_std.runtime import Recorder
@@ -79,6 +106,23 @@ recorder.save()
 ```
 
 ## 主要能力
+
+### Codegen
+
+`fly_ruler_std.codegen` 提供将 `CasADiBackend` 编译产物转换为原生 C++
+实现的能力：
+
+| 功能              | 说明                                    |
+| ----------------- | --------------------------------------- |
+| `codegen()`       | 顶层 API：CompiledModel → NativeCompiledModel |
+| `CodegenConfig`   | 配置：vectorize、batch_size、num_threads、build_type、cache_dir |
+| `NativeCompiledModel` | 子类，字段与原 CompiledModel 完全一致，backend 替换为 NumpyBackend |
+
+生成流程：
+1. 用 `CasADiBackend.to_function()` 将 Python 闭包追踪为 `ca.Function`
+2. `ca.CodeGenerator` 生成 `combined.c` + `combined.h`
+3. 渲染 `wrapper.cpp`（pybind11 numpy binding）和 `CMakeLists.txt`
+4. CMake 编译为 `.so`，动态加载并构造 `NativeCompiledModel`
 
 ### Backends
 
@@ -141,6 +185,7 @@ just fmt
 just example-recorder
 just example-ss
 just example-plot
+just example-codegen
 ```
 
 ### 添加新 Block
@@ -178,4 +223,5 @@ just example-plot
 
 - [x] trim
 - [x] linearize
+- [x] codegen (CasADi → native C++ with OpenMP batch)
 - [ ] debugger

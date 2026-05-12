@@ -1,0 +1,126 @@
+"""
+Top-level API for FlyRuler native code generation.
+
+Example::
+
+    from fly_ruler_core import Compiler, CompilerSpec
+    from fly_ruler_std.backends import CasADiBackend
+    from fly_ruler_std.codegen import codegen, CodegenConfig
+
+    model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01))
+    compiled = model.compile(system)
+    native = codegen(compiled, CodegenConfig(vectorize=True, batch_size=16))
+
+    x_dot, xd_next, y, monitor = native.continuous_fn(t, x, xd, u, p)
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+import tempfile
+from pathlib import Path
+from types import ModuleType
+
+import casadi as ca
+from fly_ruler_core import CompiledModel
+
+from fly_ruler_std.backends import CasADiBackend
+
+from .builder import build_native_module
+from .cache import compute_cache_key, get_cached_module, save_build_artifacts
+from .config import CodegenConfig
+from .generator import generate_native_code
+from .model import NativeCompiledModel
+
+
+def _load_native_module(module_path: Path, module_name: str) -> ModuleType:
+    """Dynamically load a compiled native extension module."""
+    spec = importlib.util.spec_from_file_location(module_name, module_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Failed to load native module from {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def codegen(
+    model: CompiledModel[ca.SX],
+    config: CodegenConfig | None = None,
+) -> NativeCompiledModel:
+    """Generate a native C++ implementation of a CasADi-based CompiledModel.
+
+    The returned :class:`NativeCompiledModel` has the exact same fields as
+    the input ``CompiledModel``, but its ``continuous_fn``,
+    ``discrete_fn`` and ``constrain_fn`` are backed by a compiled C++
+    module generated via CasADi's C code generation and pybind11.
+
+    When ``config.vectorize`` is ``True`` and ``config.batch_size > 1``,
+    the native functions process multiple samples in parallel using OpenMP.
+
+    Args:
+        model: A ``CompiledModel`` produced with :class:`CasADiBackend`.
+        config: Code generation and build options. ``None`` uses defaults.
+
+    Returns:
+        A ``NativeCompiledModel`` with native function implementations.
+
+    Raises:
+        TypeError: If ``model`` was not compiled with :class:`CasADiBackend`.
+        RuntimeError: If cmake is not available on PATH.
+    """
+    if config is None:
+        config = CodegenConfig()
+
+    if model.backend is not CasADiBackend:
+        raise TypeError(
+            f"codegen only supports CasADiBackend, got {model.backend.__name__}"
+        )
+
+    with tempfile.TemporaryDirectory(prefix="fly_ruler_codegen_") as tmpdir:
+        tmp_path = Path(tmpdir)
+
+        # 1. First pass: generate with dummy name to obtain C source for hashing
+        dummy_name = "_fly_ruler_codegen_temp"
+        generate_native_code(model, config, tmp_path, dummy_name)
+        c_source_for_cache = (tmp_path / "combined.c").read_text(encoding="utf-8")
+        cache_key = compute_cache_key(c_source_for_cache, config)
+        module_name = f"_fly_ruler_native_{cache_key}"
+
+        cached = get_cached_module(cache_key, config.cache_dir_path)
+        if cached is not None:
+            cached_path, cached_name = cached
+            native_mod = _load_native_module(cached_path, cached_name)
+            return NativeCompiledModel.from_compiled_model(
+                model,
+                native_mod,
+                {"cached": True, "cache_key": cache_key, "path": str(cached_path)},
+            )
+
+        # Cache miss — clean temp dir and regenerate with deterministic name
+        import shutil
+
+        for child in tmp_path.iterdir():
+            if child.is_file():
+                child.unlink()
+            elif child.is_dir():
+                shutil.rmtree(child)
+        generate_native_code(model, config, tmp_path, module_name)
+
+        build_dir = tmp_path / "build"
+        module_path = build_native_module(tmp_path, build_dir, config)
+
+        cached_path = save_build_artifacts(
+            cache_key, module_path, config.cache_dir_path, module_name
+        )
+        native_mod = _load_native_module(cached_path, module_name)
+
+        build_info = {
+            "cached": False,
+            "cache_key": cache_key,
+            "module_path": str(cached_path),
+            "build_dir": str(build_dir),
+        }
+
+    return NativeCompiledModel.from_compiled_model(model, native_mod, build_info)
