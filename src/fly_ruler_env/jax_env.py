@@ -12,7 +12,7 @@ from .env import FlyRulerEnv, FlyRulerVectorizedEnv
 class JaxEnv(FlyRulerEnv[jnp.ndarray]):
     """单环境 JAX backend."""
 
-    def __init__(self, model: CompiledModel[Any]):
+    def __init__(self, model: CompiledModel[jnp.ndarray]):
         if model.backend is not JAXBackend:
             raise TypeError(f"JaxEnv requires JAXBackend, got {model.backend.__name__}")
         super().__init__(model, array_type=jnp.ndarray)
@@ -24,7 +24,7 @@ class JaxEnv(FlyRulerEnv[jnp.ndarray]):
 class JaxVectorizedEnv(FlyRulerVectorizedEnv[jnp.ndarray]):
     """向量化 JAX backend，使用 jax.vmap."""
 
-    def __init__(self, model: CompiledModel[Any], num_envs: int):
+    def __init__(self, model: CompiledModel[jnp.ndarray], num_envs: int):
         if model.backend is not JAXBackend:
             raise TypeError(
                 f"JaxVectorizedEnv requires JAXBackend, got {model.backend.__name__}"

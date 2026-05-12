@@ -12,7 +12,7 @@ from .env import FlyRulerEnv
 class NumpyEnv(FlyRulerEnv[np.ndarray]):
     """单环境 NumPy backend（直接使用 NumpyBackend 编译的模型）."""
 
-    def __init__(self, model: CompiledModel[Any]):
+    def __init__(self, model: CompiledModel[np.ndarray]):
         if model.backend is not NumpyBackend:
             raise TypeError(
                 f"NumpyEnv requires NumpyBackend, got {model.backend.__name__}"

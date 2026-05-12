@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import casadi as ca
 import numpy as np
 from fly_ruler_core import CompiledModel
 from fly_ruler_std.backends import CasADiBackend
@@ -15,7 +16,7 @@ class CasADiEnv(FlyRulerEnv[np.ndarray]):
 
     def __init__(
         self,
-        model: CompiledModel[Any],
+        model: CompiledModel[ca.SX],
         codegen_config: CodegenConfig | None = None,
     ):
         if model.backend is not CasADiBackend:
@@ -40,7 +41,7 @@ class CasADiVectorizedEnv(FlyRulerVectorizedEnv[np.ndarray]):
 
     def __init__(
         self,
-        model: CompiledModel[Any],
+        model: CompiledModel[ca.SX],
         num_envs: int,
         codegen_config: CodegenConfig | None = None,
     ):
