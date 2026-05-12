@@ -10,3 +10,6 @@
 [submodule "fly_ruler_docs"]
 	path = fly_ruler_docs
 	url = git@github.com:WindLX/fly_ruler_docs.git
+[submodule "packages/fly_ruler_env"]
+	path = packages/fly_ruler_env
+	url = git@github.com:WindLX/fly_ruler_env.git
