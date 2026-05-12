@@ -1,24 +1,27 @@
 # FlyRuler Env
 
-`fly_ruler_env` 是 FlyRuler 的强化学习环境接口包。它接受 `fly_ruler_std` 构建好的模型，
-生成面向 RL 训练的无状态环境，提供 `reset` 和 `step` 接口，并对齐 JAX 函数式编程生态。
+`fly_ruler_env` 是 FlyRuler 的强化学习环境接口包。它接受 `fly_ruler_std` 编译好的模型，
+生成面向 RL 训练的无状态环境，提供 `reset` 和 `step` 接口，并同时支持 NumPy 与 JAX
+函数式编程生态。
 
 ## 设计原则
 
 - **无状态（Stateless）**：环境类本身不维护状态，所有状态通过 `State` 对象外部传递和回传。
-- **JAX 为中心**：`State` 的所有数组字段均为 `jnp.ndarray`，非 JAX backend 的模型会自动转换。
-- **函数式风格**：`step(state, u) -> (next_state, info)` 纯函数语义，天然兼容 `jax.vmap`、
-  `jax.jit` 与 `jax.lax.scan`。
-- **可选原生加速**：传入 CasADi 模型时可开启 `codegen`，自动编译为 C++ 原生模块执行。
+- **按 backend 拆分**：`NumpyEnv`、`CasADiEnv`、`JaxEnv` 各自接受对应 backend 编译的模型，
+  类型完全显式，无需运行时转换。
+- **函数式风格**：`step(state, u) -> (next_state, info)` 纯函数语义，`JaxEnv` 天然兼容
+  `jax.vmap`、`jax.jit` 与 `jax.lax.scan`。
+- **原生加速**：`CasADiEnv` / `CasADiVectorizedEnv` 自动通过 codegen 编译为 C++ 原生模块。
 
 ## 功能概览
 
-| 功能 | 说明 |
-|------|------|
-| `FlyRulerEnv` | 单环境接口，支持 NumPy / JAX / CasADi backend |
-| `FlyRulerVectorizedEnv` | 向量化环境，JAX 用 `vmap`，CasADi 用 OpenMP batch codegen |
-| `State` | 环境状态命名元组，含 `x, xd, p, u, y, monitor` 等 JAX 数组 |
-| 自动类型转换 | NumPy / CasADi 数组在 reset / step 时自动转为 `jnp.ndarray` |
+| 类 | 接受的 Backend | 返回数组类型 | 说明 |
+|------|--------------|------------|------|
+| `NumpyEnv` | `NumpyBackend` | `np.ndarray` | 单环境，直接使用 Python NumPy 执行 |
+| `CasADiEnv` | `CasADiBackend` | `np.ndarray` | 单环境，自动 codegen 为 C++ |
+| `JaxEnv` | `JAXBackend` | `jnp.ndarray` | 单环境，JAX 执行 |
+| `CasADiVectorizedEnv` | `CasADiBackend` | `np.ndarray` | 向量化，codegen + OpenMP batch |
+| `JaxVectorizedEnv` | `JAXBackend` | `jnp.ndarray` | 向量化，`jax.vmap` |
 
 ## 安装
 
@@ -60,12 +63,12 @@ system.expose_output("position", ss.y)
 model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
 ```
 
-### 2. 创建环境
+### 2. 创建单环境
 
 ```python
-from fly_ruler_env import FlyRulerEnv
+from fly_ruler_env import JaxEnv
 
-env = FlyRulerEnv(model)
+env = JaxEnv(model)
 
 # 设置参数
 p = model.build_p({
@@ -84,13 +87,12 @@ print(new_state.step_count)  # Array(1, dtype=int32)
 print(new_state.t)           # Array(0.01, dtype=float32)
 ```
 
-### 3. 向量化环境
+### 3. 向量化环境（JAX）
 
 ```python
-from fly_ruler_env import FlyRulerVectorizedEnv
+from fly_ruler_env import JaxVectorizedEnv
 
-# JAX backend 自动使用 jax.vmap
-env = FlyRulerVectorizedEnv(model, num_envs=16)
+env = JaxVectorizedEnv(model, num_envs=16)
 
 # 批量参数 —— shape: (16, n_parameters)
 p_batch = jnp.tile(p, (16, 1))
@@ -113,11 +115,26 @@ system = System(CasADiBackend, name="plant")
 # ... 同上构建 ...
 model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
 
-# 单环境 —— 编译为 native C++
-env = FlyRulerEnv(model, use_codegen=True)
+# 单环境 —— 自动编译为 native C++
+env = CasADiEnv(model)
 
 # 向量化环境 —— 编译为 OpenMP batch native C++
-venv = FlyRulerVectorizedEnv(model, num_envs=16, use_codegen=True)
+venv = CasADiVectorizedEnv(model, num_envs=16)
+```
+
+### 5. NumPy 模型（纯 Python）
+
+```python
+from fly_ruler_std.backends import NumpyBackend
+from fly_ruler_env import NumpyEnv
+
+system = System(NumpyBackend, name="plant")
+# ... 同上构建 ...
+model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
+
+env = NumpyEnv(model)
+state = env.reset(p=p)
+new_state, info = env.step(state, np.array([0.5]))
 ```
 
 ## API 说明
@@ -128,58 +145,79 @@ venv = FlyRulerVectorizedEnv(model, num_envs=16, use_codegen=True)
 from fly_ruler_env import State
 
 State(
-    step_count: jnp.ndarray,  # 步数计数器
-    t: jnp.ndarray,           # 当前时间
-    x: jnp.ndarray,           # 连续状态
-    xd: jnp.ndarray,          # 离散状态
-    p: jnp.ndarray,           # 参数
-    u: jnp.ndarray,           # 当前控制输入
-    y: jnp.ndarray,           # 观测输出
-    monitor: jnp.ndarray,     # 监控信号
-    custom_data: dict[str, jnp.ndarray] | None = None,
+    step_count: ArrayT,  # 步数计数器
+    t: ArrayT,           # 当前时间
+    x: ArrayT,           # 连续状态
+    xd: ArrayT,          # 离散状态
+    p: ArrayT,           # 参数
+    u: ArrayT,           # 当前控制输入
+    y: ArrayT,           # 观测输出
+    monitor: ArrayT,     # 监控信号
+    custom_data: dict[str, ArrayT] | None = None,
 )
 ```
 
-所有数组字段均为 `jnp.ndarray`，可直接参与 JAX 变换。
+`State` 是泛型容器，`ArrayT` 为 `np.ndarray`（`NumpyEnv` / `CasADiEnv`）或
+`jnp.ndarray`（`JaxEnv`）。
 
-### `FlyRulerEnv`
+### `NumpyEnv`
 
 ```python
-FlyRulerEnv(
-    model: CompiledModel,
-    *,
-    use_codegen: bool = False,        # 仅对 CasADiBackend 生效
-    codegen_config: CodegenConfig | None = None,
-)
+NumpyEnv(model: CompiledModel[np.ndarray])
 ```
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `reset` | `(*, x, xd, p, u, custom_data) -> State` | 初始化环境状态，缺失字段自动零初始化 |
-| `step` | `(state, u) -> (State, dict)` | 执行一步仿真，返回新状态与 info |
+| `reset` | `(*, x, xd, p, u, custom_data) -> State[np.ndarray]` | 初始化状态，缺失字段自动零初始化 |
+| `step` | `(state, u) -> (State[np.ndarray], dict)` | 执行一步仿真 |
 
-### `FlyRulerVectorizedEnv`
+### `JaxEnv`
 
 ```python
-FlyRulerVectorizedEnv(
-    model: CompiledModel,
-    *,
-    num_envs: int,
-    use_codegen: bool = False,
+JaxEnv(model: CompiledModel[jnp.ndarray])
+```
+
+签名与 `NumpyEnv` 相同，数组类型为 `jnp.ndarray`，兼容 JAX 变换。
+
+### `CasADiEnv`
+
+```python
+CasADiEnv(
+    model: CompiledModel[ca.SX],
     codegen_config: CodegenConfig | None = None,
 )
 ```
 
-向量化环境要求 backend 为 `JAXBackend` 或 `CasADiBackend`（后者需开启 `use_codegen`）。
-`reset` 与 `step` 的数组字段 shape 为 `(num_envs, dim)`。
+`codegen_config` 用于控制 C++ 代码生成行为；默认 `batch_size=1`。
+
+### `JaxVectorizedEnv`
+
+```python
+JaxVectorizedEnv(model: CompiledModel[jnp.ndarray], num_envs: int)
+```
+
+内部使用 `jax.vmap(model.discrete_fn, in_axes=(None, 0, 0, 0, 0))` 实现向量化。
+`reset` / `step` 的数组 shape 为 `(num_envs, dim)`。
+
+### `CasADiVectorizedEnv`
+
+```python
+CasADiVectorizedEnv(
+    model: CompiledModel[ca.SX],
+    num_envs: int,
+    codegen_config: CodegenConfig | None = None,
+)
+```
+
+默认 `CodegenConfig(vectorize=True, batch_size=num_envs)`，编译为 OpenMP 并行 C++。
 
 ## 后端支持矩阵
 
 | Backend | 单环境 | 向量化 | 加速方式 |
 |---------|--------|--------|----------|
-| `NumpyBackend` | ✅ | ❌ | — |
-| `JAXBackend` | ✅ | ✅（`jax.vmap`） | JIT / GPU |
-| `CasADiBackend` | ✅ | ✅（`use_codegen=True`） | C++ OpenMP |
+| `NumpyBackend` | `NumpyEnv` | — | 纯 Python NumPy |
+| `JAXBackend` | `JaxEnv` | `JaxVectorizedEnv` | JIT / GPU |
+| `CasADiBackend` | `CasADiEnv` | `CasADiVectorizedEnv` | C++ / OpenMP |
 
 ## 开发
 
@@ -198,7 +236,6 @@ just fix
 
 ```
 fly_ruler_env
-├── fly_ruler_std  (模型构建、backend、codegen)
-│   └── fly_ruler_core  (编译器、System、CompiledModel)
-└── jax[cuda12]    (JAX 数组与变换)
+├── fly_ruler_core
+└── fly_ruler_std
 ```
