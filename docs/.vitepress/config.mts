@@ -138,6 +138,12 @@ export default defineConfig({
           ],
         },
         {
+          text: "RL 环境",
+          items: [
+            { text: "概览", link: "/guide/env" },
+          ],
+        },
+        {
           text: "参考",
           items: [
             { text: "建模约定", link: "/guide/conventions" },
@@ -190,6 +196,7 @@ export default defineConfig({
             { text: "概览", link: "/api/" },
             { text: "Core Python API", link: "/api/core-api" },
             { text: "Std Python API", link: "/api/std-api" },
+            { text: "Env Python API", link: "/api/env-api" },
             { text: "Plot HTTP API", link: "/api/plot-api" },
           ],
         },

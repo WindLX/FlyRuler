@@ -103,6 +103,94 @@ from fly_ruler_std.integrator import EulerIntegrator, MidpointIntegrator, RK4Int
 
 详见 [积分器与流形约束](/dev/std/integrator)。
 
+## `fly_ruler_std.codegen` — 原生代码生成
+
+将基于 `CasADiBackend` 编译得到的 `CompiledModel` 转换为原生 C++ 模块，消除 Python/CasADi 运行时开销，并可选地通过 OpenMP 实现批量并行执行。
+
+### 导入
+
+```python
+from fly_ruler_std.codegen import codegen, CodegenConfig, NativeCompiledModel
+```
+
+### 基本用法
+
+```python
+from fly_ruler_core import Compiler, CompilerSpec, System
+from fly_ruler_std.backends import CasADiBackend
+from fly_ruler_std.codegen import codegen, CodegenConfig
+from fly_ruler_std.integrator import RK4Integrator
+
+# 1. 用 CasADiBackend 构建并编译系统
+system = System(CasADiBackend, name="demo")
+# ... 添加 Block、连接、暴露端口 ...
+
+model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
+
+# 2. 生成原生代码（单样本）
+native = codegen(model, CodegenConfig(batch_size=1))
+
+# 3. 调用方式与 CompiledModel 完全一致，但返回 NumPy 数组
+x_next, xd_next, y, mon = native.discrete_fn(0.0, x, xd, u, p)
+```
+
+### 批量执行（OpenMP）
+
+当 `vectorize=True` 且 `batch_size > 1` 时，原生函数会在内部通过 OpenMP 并行处理多条样本：
+
+```python
+native_batch = codegen(
+    model,
+    CodegenConfig(vectorize=True, batch_size=16, num_threads=4)
+)
+
+# x_batch.shape == (16, n_x)
+x_next_b, xd_next_b, y_b, mon_b = native_batch.discrete_fn(0.0, x_batch, xd_batch, u_batch, p_batch)
+# x_next_b.shape == (16, n_x)
+```
+
+### `CodegenConfig`
+
+```python
+@dataclass
+class CodegenConfig:
+    vectorize: bool = False      # 是否启用 OpenMP 批量并行
+    batch_size: int = 1          # 每批样本数（vectorize=True 时生效）
+    num_threads: int | None = None   # OpenMP 线程数，None 表示 omp_get_max_threads()
+    build_type: str = "Release"  # CMake 构建类型
+    clean_build: bool = False    # 是否清理构建目录
+    cache_dir: Path | None = None    # 编译产物缓存目录，默认 ~/.cache/fly_ruler_codegen
+```
+
+缓存机制基于生成 C 源码与配置的内容哈希（SHA-256）。相同模型与配置在首次编译后会被缓存，后续调用直接加载已编译的共享库。
+
+### `NativeCompiledModel`
+
+`codegen()` 返回的 `NativeCompiledModel` 与输入的 `CompiledModel` 字段完全一致：
+
+- `continuous_fn(t, x, xd, u, p)`
+- `discrete_fn(t, x, xd, u, p)`
+- `constrain_fn(t, x, xd, u, p)`
+- 布局信息：`layout`、`routing`、`execution_plan`、`probe_layout` 等
+
+区别仅在于：
+
+1. `backend` 被替换为 `NumpyBackend`（函数返回 NumPy `ndarray`）。
+2. 底层由编译后的 C++ / pybind11 模块执行，而非 CasADi Python 前端。
+
+### 跨平台支持
+
+`codegen` 的 CMake 构建流程已适配 Linux、macOS 和 Windows（MSVC / MinGW）：
+
+- Linux / macOS → 生成 `.so` 共享库
+- Windows → 生成 `.pyd` 扩展模块，CMake 配置阶段会自动检测 Python 架构并传入 `-A x64`
+
+### 依赖要求
+
+- 系统 PATH 中必须有 `cmake`（用于构建 C++ 扩展）。
+- 编译器需支持 C++11 及以上标准。
+- 如需 OpenMP 批量并行，编译器需支持 OpenMP。
+
 ## 相关页面
 
 - [Core Python API](/api/core-api)

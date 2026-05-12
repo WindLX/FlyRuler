@@ -9,6 +9,8 @@ User / Engineer
    │
    ├── fly_ruler_plot (Deno)      ← Parquet 可视化
    │
+   ├── fly_ruler_env (Python)     ← RL 训练环境（可选）
+   │
    └── fly_ruler_std (Python)     ← 建模、运行、记录
          │
          ▼
@@ -37,6 +39,16 @@ User / Engineer
 | `backends/`   | NumPy / CasADi / JAX 三种数学后端                          |
 | `runtime/`    | Recorder、TrimSolver、LinearizationSolver                  |
 | `integrator/` | Euler / Midpoint / RK4 积分器 + 流形投影                   |
+| `codegen/`    | CasADi 模型 → C++ 原生代码生成（含 OpenMP 批量执行）       |
+
+### `fly_ruler_env` — 强化学习环境
+
+| 模块            | 职责                                                           |
+| --------------- | -------------------------------------------------------------- |
+| `env.py`        | `FlyRulerEnv` / `FlyRulerVectorizedEnv` 抽象基类，`State` 容器 |
+| `numpy_env.py`  | `NumpyEnv` — NumPy 后端单环境                                  |
+| `casadi_env.py` | `CasADiEnv` / `CasADiVectorizedEnv` — 自动 codegen 原生加速    |
+| `jax_env.py`    | `JaxEnv` / `JaxVectorizedEnv` — JAX 后端，兼容 `vmap` / `jit`  |
 
 ### `fly_ruler_plot` — 可视化工具
 
@@ -47,15 +59,18 @@ Deno 单进程应用：Hono + DuckDB + Vue 3 + ECharts。
 ## 数据流
 
 ```text
-Python 建模          编译          仿真推进         持久化        可视化
-──────────        ──────        ────────        ────────       ───────
+Python 建模          编译          仿真推进         持久化        可视化 / RL
+──────────        ──────        ────────        ────────       ─────────
 System           Compiler      discrete_fn      Recorder      fly_ruler_plot
   ↓                              ↓                ↓               ↓
 Block.connect    Analysis        step_fn(t,x,     .save()        Hono
   ↓              Pipeline         xd, u, p)       → .parquet     API
 Block.add        (Routing →      → (x', y)        + .json        API
-                 Layout →                                                ↓
-                 Schedule)                                               ECharts
+                 Layout →                                               ECharts
+                 Schedule)
+                                      ↓
+                              fly_ruler_env
+                              (reset / step)
 ```
 
 ## 分析管线（Rust Core 内部）

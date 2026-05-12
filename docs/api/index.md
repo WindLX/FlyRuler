@@ -24,8 +24,24 @@ FlyRuler 的公开接口分为三层：
 | `fly_ruler_std.libs`     | `Atmosphere`, `CoordinateTransformer`, `Quaternion`, `lqr`, 等                   |
 | `fly_ruler_std.runtime`  | `Recorder`, `TrimSolver`, `TrimSpec`, `LinearizationSolver`, `LinearizationSpec` |
 | `fly_ruler_std.backends` | `NumpyBackend`, `CasADiBackend`, `JAXBackend`                                    |
+| `fly_ruler_std.codegen`  | `codegen`, `CodegenConfig`, `NativeCompiledModel`                                |
 
 详见 [Std Python API](/api/std-api)。
+
+## Env Python API
+
+`fly_ruler_env` 面向 RL 训练的无状态环境接口。
+
+| 类                    | 说明                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| `State`               | 环境状态容器（`step_count`, `t`, `x`, `xd`, `p`, `u`, `y`, `monitor`） |
+| `NumpyEnv`            | NumPy 后端单环境                                                       |
+| `CasADiEnv`           | CasADi 后端单环境，自动 codegen 为原生 C++                             |
+| `JaxEnv`              | JAX 后端单环境，兼容 `jax.jit` / `jax.vmap`                            |
+| `CasADiVectorizedEnv` | CasADi 向量化环境，codegen + OpenMP 批量执行                           |
+| `JaxVectorizedEnv`    | JAX 向量化环境，`jax.vmap` 实现                                        |
+
+详见 [Env Python API](/api/env-api)。
 
 ## Plot HTTP API
 

@@ -18,7 +18,7 @@ hero:
 
 features:
   - title: 面向用户
-    details: 18 个标准 Block、5 个函数库、Recorder 记录、TrimSolver 配平、Plot 可视化——从搭模型到看结果的完整工作流。
+    details: 18 个标准 Block、5 个函数库、Recorder 记录、TrimSolver 配平、RL 环境、Plot 可视化——从搭模型到看结果的完整工作流。
     link: /guide/
   - title: 面向开发者
     details: Rust 内核的拓扑模型、分析管线、PyO3 FFI 绑定；Python 标准库的后端抽象、Block 扩展、流形约束积分器。
@@ -53,6 +53,7 @@ ss = system.add_block(StateSpace, name="plant",
 ## 项目组成
 
 - `packages/fly_ruler_core` — Rust 内核，拓扑/分析/编译/Python 绑定
-- `packages/fly_ruler_std` — Python 标准库，Block/Backend/Integrator/Runtime
+- `packages/fly_ruler_std` — Python 标准库，Block/Backend/Integrator/Runtime/Codegen
+- `packages/fly_ruler_env` — 强化学习环境接口，支持 NumPy / CasADi / JAX 后端
 - `toolkit/fly_ruler_plot` — Node/Vue 本地数据可视化工具
 - `fly_ruler_docs` — VitePress 文档站
