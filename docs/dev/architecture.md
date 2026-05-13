@@ -80,9 +80,11 @@ Topology → Routing → Layout → Schedule → ExecutionPlan
 ```
 
 1. **Routing**：解析端口连接，穿透代理链路，建立源端口映射
-2. **Layout**：将逻辑端口映射到扁平向量空间，确定状态/输入/输出/参数布局
+2. **Layout**：将逻辑端口映射到扁平向量空间，确定状态/输入/输出/参数布局。系统级输入和输出按暴露名称排序后分配 offset，避免 `HashMap` 迭代顺序导致跨进程布局漂移
 3. **Schedule**：按拓扑依赖生成 Block 执行顺序
 4. **ExecutionPlan**：最终输出 `CompiledModel`，包含 `discrete_fn` 和各类构建器
+
+参数默认值存在于 Python 元数据层，由 `fly_ruler_core` 在编译阶段收集，不影响 Rust 拓扑语义。`CompiledModel.param_defaults` 供 `build_p()` 在缺失参数时自动填充。
 
 ## 扩展原则
 

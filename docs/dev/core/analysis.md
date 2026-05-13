@@ -34,6 +34,8 @@ Topology → Routing → Layout → Schedule → ExecutionPlan
 - `ManifoldMapping`：标注哪些状态属于流形约束（如 Quaternion）
 - `ProbeMapping`：监测探针的位置信息
 
+**布局稳定化**：系统级输入和输出按暴露名称字典序排序后分配 offset，避免 `HashMap` 迭代顺序导致跨进程布局漂移。这让 codegen 缓存和 batch 记录在不同运行间保持兼容。
+
 ### `VectorLayout`
 
 ```

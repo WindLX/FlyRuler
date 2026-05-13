@@ -45,6 +45,17 @@ block.x         # 状态 Symbol
 
 `block.config` 返回 Config 对象（如 `StateSpace.Config(xdim=2, udim=1, ydim=1)`）。
 
+### 参数默认值
+
+所有标准 Block 的参数都声明了默认值。默认策略尽量保持中性且数值安全：
+
+- 物理常量使用常见工程默认值，例如 `g0=9.80665`
+- 矩阵模型默认静止系统，`A/B/D=0`，`C` 为可用的矩形单位阵
+- 限幅类参数使用较大的有限边界（如 `1.0e12`），避免默认把信号夹到 0
+- 会参与除法的参数使用非零默认值，例如质量、惯量、时间常数、翼展
+
+用户仍应在真实模型中用 `model.build_p({...})` 覆盖物理参数；默认值主要用于快速原型、测试和避免缺省参数造成的无意义 warning。缺省时 `model.build_p({})` 会自动填充已声明的默认值。
+
 详见 [Block 总览](/guide/blocks/) 中各 Block 的 Config 和端口定义。
 
 ## `fly_ruler_std.libs`
@@ -98,7 +109,16 @@ from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSp
 ## `fly_ruler_std.integrator`
 
 ```python
-from fly_ruler_std.integrator import EulerIntegrator, MidpointIntegrator, RK4Integrator
+from fly_ruler_std.integrator import (
+    EulerIntegrator,
+    MidpointIntegrator,
+    HeunIntegrator, ODE2Integrator,
+    BogackiShampineIntegrator, ODE3Integrator,
+    RK4Integrator,
+    DormandPrince5Integrator, ODE5Integrator,
+    DormandPrince8Integrator, ODE8Integrator,
+    create_integrator,
+)
 ```
 
 详见 [积分器与流形约束](/dev/std/integrator)。
@@ -164,6 +184,8 @@ class CodegenConfig:
 
 缓存机制基于生成 C 源码与配置的内容哈希（SHA-256）。相同模型与配置在首次编译后会被缓存，后续调用直接加载已编译的共享库。
 
+由于 `fly_ruler_core` 已稳定系统级输入/输出布局（按暴露名称排序后分配 offset），同一模型跨进程重复 codegen 时应命中缓存。
+
 ### `NativeCompiledModel`
 
 `codegen()` 返回的 `NativeCompiledModel` 与输入的 `CompiledModel` 字段完全一致：
@@ -177,6 +199,7 @@ class CodegenConfig:
 
 1. `backend` 被替换为 `NumpyBackend`（函数返回 NumPy `ndarray`）。
 2. 底层由编译后的 C++ / pybind11 模块执行，而非 CasADi Python 前端。
+3. 构建时显式绑定当前运行 `codegen()` 的 Python 解释器（`sys.executable`），避免 CMake 误选系统 Python。
 
 ### 跨平台支持
 

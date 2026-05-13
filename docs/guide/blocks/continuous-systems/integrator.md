@@ -8,8 +8,15 @@
 | ------------- | ---------------- | ------- | ---------------- |
 | `xdot`        | Input            | (xdim,) | 状态导数输入     |
 | `x`           | Continuous State | (xdim,) | 积分结果（状态） |
-| `upper_limit` | Parameter | (xdim,) | 状态上界         |
-| `lower_limit` | Parameter | (xdim,) | 状态下界         |
+| `upper_limit` | Parameter        | (xdim,) | 状态上界         |
+| `lower_limit` | Parameter        | (xdim,) | 状态下界         |
+
+## 参数
+
+| 名称          | 维度    | 默认值    | 说明     |
+| ------------- | ------- | --------- | -------- |
+| `upper_limit` | (xdim,) | `1.0e12`  | 状态上界 |
+| `lower_limit` | (xdim,) | `-1.0e12` | 状态下界 |
 
 ## Config
 

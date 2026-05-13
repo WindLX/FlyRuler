@@ -12,13 +12,13 @@
 
 ## 参数
 
-| 名称               | 维度    | 说明                          |
-| ------------------ | ------- | ----------------------------- |
-| `gain`             | (adim,) | 跟踪增益（带宽 = gain rad/s） |
-| `rate_limit`       | (adim,) | 速率上限                      |
-| `position_lower`   | (adim,) | 位置下限                      |
-| `position_upper`   | (adim,) | 位置上限                      |
-| `initial_position` | (adim,) | 初始位置                      |
+| 名称               | 维度    | 默认值    | 说明                          |
+| ------------------ | ------- | --------- | ----------------------------- |
+| `gain`             | (adim,) | `1.0`     | 跟踪增益（带宽 = gain rad/s） |
+| `rate_limit`       | (adim,) | `1.0e12`  | 速率上限                      |
+| `position_lower`   | (adim,) | `-1.0e12` | 位置下限                      |
+| `position_upper`   | (adim,) | `1.0e12`  | 位置上限                      |
+| `initial_position` | (adim,) | `0.0`     | 初始位置                      |
 
 ## Config
 

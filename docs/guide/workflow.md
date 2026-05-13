@@ -74,6 +74,8 @@ xd = model.build_xd()  # 离散状态初值（本例无离散状态）
 - `model.build_x(...)` 按端口路径设置连续状态初值
 - 端口路径通过 `ss.A.path` 获取，这是编译器分配的唯一标识
 
+> **提示**：标准 Block 已声明安全默认值。快速原型时可以直接写 `p = model.build_p({})`，缺失的参数会自动填充。真实模型建议显式覆盖物理参数。
+
 ## 第四步：推进仿真
 
 ```python
@@ -128,7 +130,7 @@ pnpm dev --data-dir ../../packages/fly_ruler_std/results
 
 ## 完整可运行脚本
 
-以上代码的合并版本（可直接 `python` 执行）参见仓库中的 `packages/fly_ruler_std/example/plot_demo.py`。
+以上代码的合并版本（可直接 `python` 执行）参见仓库中的 `packages/fly_ruler_std/examples/plot_demo.py`。
 
 ## 下一步
 

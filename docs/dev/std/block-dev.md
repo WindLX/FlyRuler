@@ -43,7 +43,7 @@ class MyBlock(Block[_MyBlockConfig, Symbol]):
 .declare_state("name", dim=..., desc="..."       # 连续状态
                manifold=Manifold.QUATERNION)     # 可选流形约束
 .declare_discrete_state("name", dim=..., desc="...")  # 离散状态
-.declare_param("name", dim=..., desc="...")      # 参数端口
+.declare_param("name", dim=..., desc="...", default=...)  # 参数端口（建议提供安全默认值）
 ```
 
 `source` 参数说明：
@@ -89,6 +89,17 @@ return SymbolGroup(mem=...)
 from .registry import catalog
 blocks = catalog()  # → {category: [metadata, ...]}
 ```
+
+## 参数默认值
+
+`declare_param(..., default=...)` 可为参数提供安全默认值。默认值存在于 Python 元数据层，不参与 Rust 拓扑或布局计算；仅在 `CompiledModel.build_p()` 缺失参数时自动填充，没有 `default` 时补 `0`。
+
+默认策略建议：
+
+- 物理常量 → 使用常见工程默认值（如 `g0=9.80665`）
+- 矩阵模型 → 默认静止中性系统（`A/B/D=0`，`C` 为矩形单位阵）
+- 限幅类 → 使用较大有限边界（如 `±1.0e12`），避免默认夹零
+- 除法分母 → 使用非零默认值（质量、惯量、时间常数等）
 
 ## `Config` 规范
 

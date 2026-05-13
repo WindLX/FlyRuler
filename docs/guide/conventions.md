@@ -27,9 +27,9 @@ FlyRuler 标准库中的模型、端口、单位和数据记录格式遵循以�
 | 物理量 | 单位                                |
 | ------ | ----------------------------------- |
 | 长度   | $\mathrm{m}$                        |
-| 速度   | $\mathrm{m} \/ \mathrm{s }$         |
+| 速度   | $\mathrm{m} / \mathrm{s }$          |
 | 角速度 | $\mathrm{rad} / \mathrm{s}$         |
-| 加速度 | $\mathrm{m} \/ \mathrm{s}^2$        |
+| 加速度 | $\mathrm{m} / \mathrm{s}^2$         |
 | 力     | $\mathrm{N}$                        |
 | 力矩   | $\mathrm{N} \cdot  \mathrm{m}$      |
 | 质量   | kg                                  |

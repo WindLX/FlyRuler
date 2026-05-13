@@ -106,6 +106,23 @@ model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(sy
 - `model.build_x(...)` / `model.build_u(...)` / `model.build_p(...)` — 向量构造器
 - `model.get_x(...)` / `model.get_y(...)` — 从扁平向量反解为端口映射
 
+### 参数默认值
+
+`model.build_p({})` 允许传入空字典。标准 Block 已声明安全默认值，缺失参数会自动填充：
+
+```python
+# 快速原型：使用默认参数
+p0 = model.build_p({})
+
+# 覆盖部分参数
+p = model.build_p({
+    body.mass.path: 10000.0,
+    body.inertia.path: np.diag([5000, 20000, 20000]),
+})
+```
+
+无默认值的参数自动补 `0`。建议在真实模型中显式覆盖物理参数。
+
 ## 下一步
 
 - 全部 Block 列表：[Block 总览](/guide/blocks/)

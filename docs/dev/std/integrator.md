@@ -4,11 +4,15 @@
 
 ## 可用积分器
 
-| 积分器               | 阶数 | 特点                      |
-| -------------------- | ---- | ------------------------- |
-| `EulerIntegrator`    | 1 阶 | 最简单，适合快速原型      |
-| `MidpointIntegrator` | 2 阶 | RK2 中点法，精度/效率平衡 |
-| `RK4Integrator`      | 4 阶 | 经典四阶 Runge-Kutta      |
+| 积分器                      | 阶数 | Butcher 阶段 | 特点                                          |
+| --------------------------- | ---- | ------------ | --------------------------------------------- |
+| `EulerIntegrator`           | 1 阶 | 1            | 最简单，适合快速原型（`ODE1Integrator` 别名） |
+| `MidpointIntegrator`        | 2 阶 | 2            | RK2 中点法，精度/效率平衡                     |
+| `HeunIntegrator`            | 2 阶 | 2            | 显式梯形法（`ODE2Integrator` 别名）           |
+| `BogackiShampineIntegrator` | 3 阶 | 4            | 三阶 RK，`ODE3Integrator` 别名                |
+| `RK4Integrator`             | 4 阶 | 4            | 经典四阶 Runge-Kutta（`ODE4Integrator` 别名） |
+| `DormandPrince5Integrator`  | 5 阶 | 7            | DOPRI5，`ODE5Integrator` 别名                 |
+| `DormandPrince8Integrator`  | 8 阶 | 12           | DOP853，`ODE8Integrator` 别名                 |
 
 ## 积分器选择
 
@@ -19,11 +23,26 @@ from fly_ruler_std.integrator import RK4Integrator
 model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
 ```
 
-| 场景           | 推荐                 |
-| -------------- | -------------------- |
-| 控制律快速原型 | `EulerIntegrator`    |
-| 一般飞行动力学 | `RK4Integrator`      |
-| 精度/速度折中  | `MidpointIntegrator` |
+| 场景               | 推荐                        |
+| ------------------ | --------------------------- |
+| 控制律快速原型     | `EulerIntegrator`           |
+| 一般飞行动力学     | `RK4Integrator`             |
+| 精度/速度折中      | `MidpointIntegrator`        |
+| 需要二阶且稳定输出 | `HeunIntegrator`            |
+| 需要三阶、步长较小 | `BogackiShampineIntegrator` |
+| 需要五阶高精度     | `DormandPrince5Integrator`  |
+| 需要八阶极高精度   | `DormandPrince8Integrator`  |
+
+积分器也可通过字符串工厂创建：
+
+```python
+from fly_ruler_std.integrator import create_integrator
+
+integrator = create_integrator("rk4", backend, dt, manifold_indices_plan)
+# 支持的字符串: euler/ode1, midpoint, rk4/ode4,
+#               heun/ode2, bogacki_shampine/ode3,
+#               dormand_prince5/dopri5/ode5, dormand_prince8/dop853/ode8
+```
 
 ## 流形约束 (Manifold Projection)
 

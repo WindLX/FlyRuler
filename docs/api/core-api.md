@@ -34,17 +34,28 @@ class CompiledModel:
     xd_keys: list[str]     # 离散状态键列表
     layout: VectorLayout   # 向量布局
     execution_plan: ExecutionPlan  # 执行计划
+    param_defaults: dict[str, Any] # 参数路径 → 默认值
 
     def build_x(self, values: dict) -> ndarray       # 构造连续状态向量
     def build_xd(self) -> ndarray                    # 构造零离散状态向量
     def build_u(self, values: dict) -> ndarray       # 构造输入向量
-    def build_p(self, values: dict) -> ndarray       # 构造参数向量
+    def build_p(self, values: dict) -> ndarray       # 构造参数向量（缺失参数用默认值或 0）
     def get_x(self, flat: ndarray) -> dict           # 解构连续状态
     def get_y(self, flat: ndarray) -> dict           # 解构输出
     def get_u(self, flat: ndarray) -> dict           # 解构输入
     def discrete_fn(self, t, x, xd, u, p) -> tuple   # 离散时间步
     def continuous_fn(self, t, x, xd, u, p) -> tuple # 连续时间导数
     def dump(self) -> dict                           # 序列化
+```
+
+`build_p({})` 允许传入空字典或部分字典。缺失的参数会按以下优先级填充：
+1. `BlockDefinition.declare_param(..., default=...)` 声明的默认值
+2. 无默认值时补零向量
+
+这让快速原型和结构检查时可以省略物理参数，例如：
+
+```python
+p0 = model.build_p({})  # 使用所有 Block 的默认参数
 ```
 
 ## `fly_ruler_core.core`
@@ -86,6 +97,20 @@ class SymbolGroup:
     # 每个属性返回对应端口的 Symbol
 ```
 
+### `BlockDefinition`
+
+```python
+definition = (
+    BlockDefinition()
+    .declare_input("u", dim=(1,))
+    .declare_output("y", dim=(1,), source="input")
+    .declare_state("x", dim=(1,))
+    .declare_param("gain", dim=(1,), default=[1.0])   # ← 支持默认值
+)
+```
+
+`declare_param(..., default=...)` 可为参数提供安全默认值。默认值存在于 Python Block 元数据层，不参与 Rust 拓扑或布局计算；仅在 `CompiledModel.build_p()` 缺失参数时自动填充，没有 `default` 时补 `0`。
+
 ### `Block` 计算接口
 
 ```python
@@ -112,15 +137,31 @@ class Integrator:
 
 ### `EulerIntegrator`
 
-一阶欧拉法。
+一阶欧拉法（`ODE1Integrator` 别名）。
 
 ### `MidpointIntegrator`
 
 二阶 RK2 中点法。
 
+### `HeunIntegrator`
+
+二阶 Heun 显式梯形法（`ODE2Integrator` 别名）。
+
+### `BogackiShampineIntegrator`
+
+三阶 Bogacki-Shampine 方法（`ODE3Integrator` 别名）。
+
 ### `RK4Integrator`
 
-四阶 Runge-Kutta。
+四阶 Runge-Kutta（`ODE4Integrator` 别名）。
+
+### `DormandPrince5Integrator`
+
+五阶 Dormand-Prince 方法（`ODE5Integrator` / `DOPRI5Integrator` 别名）。
+
+### `DormandPrince8Integrator`
+
+八阶 DOP853 Dormand-Prince 方法（`ODE8Integrator` / `DOP853Integrator` 别名）。
 
 ## 相关页面
 

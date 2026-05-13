@@ -9,14 +9,23 @@ FlyRuler 需要 Python 3.12 或更高版本。推荐使用 `uv` 管理依赖：
 uv sync
 ```
 
-这会安装 `fly_ruler_core` 和 `fly_ruler_std` 作为可编辑路径依赖。
-
-如果要单独安装标准库：
+根目录 `pyproject.toml` 声明了 editable 源映射，但核心包和标准库需要在各自目录中独立安装：
 
 ```bash
+# 构建内核扩展
+cd packages/fly_ruler_core
+just setup
+
+# 安装标准库
 cd packages/fly_ruler_std
 just setup
+
+# （可选）安装 RL 环境
+cd packages/fly_ruler_env
+just setup
 ```
+
+各包的依赖通过 `[tool.uv.sources]` 以 editable 路径方式解析，修改源码后无需重新 `uv sync`。
 
 ## Rust 工具链
 
@@ -64,4 +73,5 @@ pnpm install
 ```bash
 python -c "import fly_ruler_core; print('core OK')"
 python -c "import fly_ruler_std; print('std OK')"
+python -c "import fly_ruler_env; print('env OK')"
 ```

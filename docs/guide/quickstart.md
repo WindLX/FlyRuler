@@ -42,7 +42,7 @@ just test
 
 ```bash
 cd packages/fly_ruler_std
-just example-recorder
+just examples-recorder
 ```
 
 这会在 `results_batch/` 目录输出 Parquet 文件和 metadata JSON。
