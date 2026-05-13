@@ -86,15 +86,19 @@ class SymbolGroup:
     # 每个属性返回对应端口的 Symbol
 ```
 
-### `ForwardResult`
+### `Block` 计算接口
 
 ```python
-@dataclass
-class ForwardResult:
-    y: SymbolGroup | None        # 输出
-    x_dot: SymbolGroup | None    # 连续状态导数
-    x_next: SymbolGroup | None   # 离散状态更新
-    monitor: SymbolGroup | None   # 监测值
+# Phase 1 — 恢复仅依赖状态的输出
+compute_state_dep_outputs(t, x, xd, p) -> SymbolGroup
+
+# Phase 2 — 计算输入相关输出、导数与离散更新
+compute_input_dep_outputs(t, x, xd, u, p) -> SymbolGroup
+compute_derivatives(t, x, xd, u, p) -> SymbolGroup
+compute_next_step(t, x, xd, u, p) -> SymbolGroup
+
+# 积分后约束
+constrain_continuous_states(t, x, xd, u, p) -> SymbolGroup
 ```
 
 ## `fly_ruler_core.integrator`

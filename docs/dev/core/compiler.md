@@ -94,7 +94,7 @@ def discrete_fn(t, x, xd, u, p) -> tuple[x, xd, y, monitor]:
     """
 ```
 
-内部先调用 Block 的 `forward` 计算导数，再调用积分器的 `step` 推进状态。
+内部按两阶段执行：Phase 1 恢复 `source="state"` 的输出，Phase 2 按拓扑顺序计算 `source="input"` 的输出、导数与离散更新，最后调用积分器推进状态。
 
 ## `continuous_fn` 签名
 

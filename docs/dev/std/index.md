@@ -44,7 +44,7 @@ class Block:
     def __init__(self, backend: Type[MathBackend[Symbol]], ...):
         self.backend = backend  # 泛型依赖注入
 
-    def forward(self, t, x, xd, u, p):
+    def compute_input_dep_outputs(self, t, x, xd, u, p):
         backend = self.backend
         # backend.add(...), backend.matmul(...), backend.sin(...)
 ```

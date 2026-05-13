@@ -8,11 +8,11 @@ FlyRuler 的公开接口分为三层：
 
 ## Core Python API
 
-| 模块                        | 主要类/函数                                                      |
-| --------------------------- | ---------------------------------------------------------------- |
-| `fly_ruler_core`            | `Compiler`, `CompilerSpec`, `CompiledModel`                      |
-| `fly_ruler_core.core`       | `System`, `Block`, `BlockConfig`, `SymbolGroup`, `ForwardResult` |
-| `fly_ruler_core.integrator` | `EulerIntegrator`, `MidpointIntegrator`, `RK4Integrator`         |
+| 模块                        | 主要类/函数                                                   |
+| --------------------------- | ------------------------------------------------------------- |
+| `fly_ruler_core`            | `Compiler`, `CompilerSpec`, `CompiledModel`                   |
+| `fly_ruler_core.core`       | `System`, `Block`, `BlockConfig`, `SymbolGroup`, `OutputSpec` |
+| `fly_ruler_core.integrator` | `EulerIntegrator`, `MidpointIntegrator`, `RK4Integrator`      |
 
 详见 [Core Python API](/api/core-api)。
 

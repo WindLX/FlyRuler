@@ -12,7 +12,7 @@ recorder = Recorder(model, output_dir="./results")
 # 逐步记录
 for step in range(steps):
     t = step * dt
-    x, xd, y, mon = step_fn(t, x, xd, u, p)
+    x, xd, y, mon = discrete_fn(t, x, xd, u, p)
     recorder.record(
         step=step, time=t,
         x=x, y=y, u=u,

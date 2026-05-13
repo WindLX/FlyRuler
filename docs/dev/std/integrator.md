@@ -49,11 +49,13 @@ $$q \leftarrow \frac{q}{||q||}$$
 
 ```
 step(t, x, xd, u, p):
-    1. 调用所有 Block.forward() → x_dot, xd_next, y, monitor
-    2. 按积分方法推进 x → x_next
-    3. 调用 constrain_continuous_states() 施加 Block 自定义约束
-    4. 执行流形投影（如四元数归一化）
-    5. 返回 (x_next, xd_next, y, monitor)
+    1. Phase 1: 恢复 state-dependent 输出（自动透传 + compute_state_dep_outputs）
+    2. Phase 2: 按拓扑顺序计算 input-dep 输出、导数和离散更新
+       → compute_input_dep_outputs, compute_derivatives, compute_next_step
+    3. 按积分方法推进 x → x_next
+    4. 调用 constrain_continuous_states() 施加 Block 自定义约束
+    5. 执行流形投影（如四元数归一化）
+    6. 返回 (x_next, xd_next, y, monitor)
 ```
 
 ## 相关页面

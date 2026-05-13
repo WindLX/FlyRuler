@@ -77,7 +77,7 @@ xd = model.build_xd()  # 离散状态初值（本例无离散状态）
 ## 第四步：推进仿真
 
 ```python
-step_fn = model.discrete_fn
+discrete_fn = model.discrete_fn
 T = 5.0
 steps = int(T / 0.01)
 
@@ -86,10 +86,10 @@ for i in range(steps):
     u_val = 1.0 if t > 1.0 else 0.0  # 1s 时阶跃
     u = model.build_u({system.control_input.path: u_val})
 
-    x, xd, y, mon = step_fn(t, x, xd, u, p)
+    x, xd, y, mon = discrete_fn(t, x, xd, u, p)
 ```
 
-- `step_fn(t, x, xd, u, p)` 执行一个时间步，返回新的状态 `x`、离散状态 `xd`、输出 `y` 和监测值 `mon`
+- `discrete_fn(t, x, xd, u, p)` 执行一个时间步，返回新的状态 `x`、离散状态 `xd`、输出 `y` 和监测值 `mon`
 - `model.build_u(...)` 构造输入向量
 
 ## 第五步：用 Recorder 输出 Parquet

@@ -63,8 +63,8 @@ Python 建模          编译          仿真推进         持久化        可
 ──────────        ──────        ────────        ────────       ─────────
 System           Compiler      discrete_fn      Recorder      fly_ruler_plot
   ↓                              ↓                ↓               ↓
-Block.connect    Analysis        step_fn(t,x,     .save()        Hono
-  ↓              Pipeline         xd, u, p)       → .parquet     API
+Block.connect    Analysis        discrete_fn     .save()        Hono
+  ↓              Pipeline        (t,x,xd,u,p)     → .parquet     API
 Block.add        (Routing →      → (x', y)        + .json        API
                  Layout →                                               ECharts
                  Schedule)

@@ -6,7 +6,7 @@
 
 ```python
 from pydantic import Field
-from fly_ruler_core import Block, BlockConfig, BlockDefinition, ForwardResult, MathBackend, SymbolGroup, System
+from fly_ruler_core import Block, BlockConfig, BlockDefinition, MathBackend, SymbolGroup, System
 from .registry import register
 
 class _MyBlockConfig(BlockConfig):
@@ -21,16 +21,16 @@ class MyBlock(Block[_MyBlockConfig, Symbol]):
         return (
             BlockDefinition()
             .declare_input("u", dim=(config.param,))
-            .declare_output("y", dim=(1,))
+            .declare_output("y", dim=(1,), source="input")
             .declare_state("x", dim=(config.param,))
             .declare_param("K", dim=(config.param, config.param))
         )
 
-    def forward(self, t, x, xd, u, p) -> ForwardResult:
-        return ForwardResult(
-            y=SymbolGroup(y=self.backend.matmul(u.u, p.K)),
-            x_dot=SymbolGroup(x=self.backend.zeros(config.param)),
-        )
+    def compute_input_dep_outputs(self, t, x, xd, u, p):
+        return SymbolGroup(y=self.backend.matmul(u.u, p.K))
+
+    def compute_derivatives(self, t, x, xd, u, p):
+        return SymbolGroup(x=self.backend.zeros(config.param))
 ```
 
 ## `BlockDefinition` API
@@ -39,34 +39,47 @@ class MyBlock(Block[_MyBlockConfig, Symbol]):
 
 ```python
 .declare_input("name", dim=..., desc="...")      # 输入端口
-.declare_output("name", dim=..., desc="...")     # 输出端口
+.declare_output("name", dim=..., desc="...", source="input")  # 输出端口
 .declare_state("name", dim=..., desc="..."       # 连续状态
                manifold=Manifold.QUATERNION)     # 可选流形约束
 .declare_discrete_state("name", dim=..., desc="...")  # 离散状态
 .declare_param("name", dim=..., desc="...")      # 参数端口
 ```
 
-## `ForwardResult`
+`source` 参数说明：
+- `"state"`：输出仅依赖状态和离散状态（不依赖当前输入），可在 Phase 1 恢复
+- `"input"`：输出依赖当前输入，必须在 Phase 2 按拓扑顺序计算
+
+## 四个核心方法
+
+Block 通过覆写以下方法实现计算逻辑：
+
+| 方法                                          | 触发时机 | 用途                                                              |
+| --------------------------------------------- | -------- | ----------------------------------------------------------------- |
+| `compute_state_dep_outputs(t, x, xd, p)`      | Phase 1  | 计算 `source="state"` 且非自动透传的输出                          |
+| `compute_input_dep_outputs(t, x, xd, u, p)`   | Phase 2  | 计算 `source="input"` 的输出（**至少实现 input 或 derivatives**） |
+| `compute_derivatives(t, x, xd, u, p)`         | Phase 2  | 计算连续状态导数 `x_dot = f(t, x, xd, u, p)`                      |
+| `compute_next_step(t, x, xd, u, p)`           | Phase 2  | 计算离散状态更新 `xd[k+1] = g(t, x, xd, u, p)`                    |
+| `constrain_continuous_states(t, x, xd, u, p)` | 积分器后 | 状态约束（如限幅）                                                |
+
+### 自动透传规则
+
+以 `_out` 结尾且与状态同名的输出（如 `declare_state("x")` + `declare_output("x_out", source="state")`）会自动从状态中恢复，无需在 `compute_state_dep_outputs` 中实现。
+
+### 返回值约定
+
+每个方法返回 `SymbolGroup`，key 对应端口的 `name`：
 
 ```python
-@dataclass
-class ForwardResult:
-    y: SymbolGroup = None      # 输出
-    x_dot: SymbolGroup = None  # 连续状态导数
-    x_next: SymbolGroup = None # 离散状态更新
-    monitor: SymbolGroup = None # 监测值
+# compute_derivatives 返回的 key 对应 declare_state 的 name
+return SymbolGroup(x=..., y=...)
+
+# compute_input_dep_outputs 返回的 key 对应 declare_output 的 name
+return SymbolGroup(y=...)
+
+# compute_next_step 返回的 key 对应 declare_discrete_state 的 name
+return SymbolGroup(mem=...)
 ```
-
-## 三个核心方法
-
-Block 可以通过覆写以下方法定制行为：
-
-| 方法                                          | 触发时机       | 用途                                         |
-| --------------------------------------------- | -------------- | -------------------------------------------- |
-| `forward(t, x, xd, u, p)`                     | 每步           | 计算导数、输出和离散状态更新（**必须实现**） |
-| `compute_outputs(t, x, xd, u, p)`             | 需要输出时     | 额外输出计算（默认调用 `forward`）           |
-| `compute_next_state(t, x, xd, u, p)`          | 需要离散状态时 | 离散状态更新（默认调用 `forward`）           |
-| `constrain_continuous_states(t, x, xd, u, p)` | 积分器后       | 状态约束（如限幅）                           |
 
 ## 注册机制
 

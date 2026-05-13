@@ -18,7 +18,7 @@
 
 - 名称、类型标签
 - 所属系统
-- 是否直通（`is_direct_feedthrough`）
+- 输出端口的 `source` 属性（`"state"` 或 `"input"`）
 - 关联的所有端口
 
 ### `PortData`
