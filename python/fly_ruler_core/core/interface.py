@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -48,7 +48,7 @@ class DiscreteStateSpec(PortSpecBase):
 class ParamSpec(PortSpecBase):
     """描述一个静态参数 (Parameter) 的元数据"""
 
-    ...
+    default: Any | None = None
 
 
 class SystemProxySpec(PortSpecBase):
@@ -156,6 +156,7 @@ class BlockDefinition(BaseModel):
         dtype: DType = "Float",
         unit: str = "",
         desc: str = "",
+        default: Any | None = None,
     ) -> "BlockDefinition":
         self.params[name] = ParamSpec(
             name=name,
@@ -163,6 +164,7 @@ class BlockDefinition(BaseModel):
             dtype=dtype,
             unit=unit,
             description=desc,
+            default=default,
         )
 
         return self

@@ -291,21 +291,23 @@ impl VectorLayout {
         // Also collect top-level system inputs/outputs
         // These are SystemProxy ports that connect to external world
         let root_system = topo.get_root_system()?;
-        let inputs = SignalMapping::from_ports_iter(root_system.iter_inputs().filter_map(
-            |(_, &port_id)| {
+        let mut root_inputs: Vec<_> = root_system.iter_inputs().collect();
+        root_inputs.sort_by(|(left_name, _), (right_name, _)| left_name.cmp(right_name));
+        let inputs =
+            SignalMapping::from_ports_iter(root_inputs.into_iter().filter_map(|(_, &port_id)| {
                 topo.get_port_data(port_id)
                     .ok()
                     .map(|port| (port_id, port.dim()))
-            },
-        ));
+            }));
 
-        let outputs = SignalMapping::from_ports_iter(root_system.iter_outputs().filter_map(
-            |(_, &port_id)| {
+        let mut root_outputs: Vec<_> = root_system.iter_outputs().collect();
+        root_outputs.sort_by(|(left_name, _), (right_name, _)| left_name.cmp(right_name));
+        let outputs =
+            SignalMapping::from_ports_iter(root_outputs.into_iter().filter_map(|(_, &port_id)| {
                 topo.get_port_data(port_id)
                     .ok()
                     .map(|port| (port_id, port.dim()))
-            },
-        ));
+            }));
 
         Ok(Self {
             continuous_states: SignalMapping::from_ports(&continuous_states_ports),

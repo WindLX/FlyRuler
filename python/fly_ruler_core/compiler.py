@@ -8,7 +8,7 @@ FlyRuler 编译器模块
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Generic, Type, TypeAlias
+from typing import Any, Callable, Generic, Mapping, Type, TypeAlias
 
 from ._core import (
     BlockId,
@@ -51,6 +51,23 @@ def _reshape(
     else:
         # 标量情况
         return flat
+
+
+def _to_backend_value(
+    backend: Type[MathBackend[Symbol]],
+    value: Any,
+) -> Symbol:
+    """Convert a Python value into a backend value."""
+    shape = getattr(value, "shape", None)
+    if shape is not None and len(shape) > 1:
+        return backend.matrix(value)
+    if (
+        isinstance(value, list | tuple)
+        and len(value) > 0
+        and isinstance(value[0], list | tuple)
+    ):
+        return backend.matrix(value)
+    return backend.vector(value)
 
 
 # =========================================================
@@ -96,6 +113,9 @@ class CompiledModel(Generic[Symbol]):
     # System 引用（用于拓扑访问）
     system: System[Symbol]
 
+    # 参数默认值，key 为参数路径
+    param_defaults: dict[str, Any]
+
     # 编译参数
     dt: float
     backend: Type[MathBackend[Symbol]]
@@ -121,22 +141,35 @@ class CompiledModel(Generic[Symbol]):
         self,
         plan: PySlicePlan,
         data: SymbolGroup[Symbol],
+        defaults: Mapping[str, Any] | None = None,
+    ) -> Symbol:
+        """使用切片计划打包为平坦向量"""
+        return self._flatten_plan(self.backend, plan, data, defaults)
+
+    @staticmethod
+    def _flatten_plan(
+        backend: Type[MathBackend[Symbol]],
+        plan: PySlicePlan,
+        data: SymbolGroup[Symbol],
+        defaults: Mapping[str, Any] | None = None,
     ) -> Symbol:
         """使用切片计划打包为平坦向量"""
         total_size = plan.total_size
         if total_size == 0:
-            return self.backend.zeros((0,))
+            return backend.zeros((0,))
 
         parts = []
         for _, size, _, key in plan:
             if key in data:
-                parts.append(self.backend.flatten(data[key]))
+                parts.append(backend.flatten(data[key]))
+            elif defaults is not None and key in defaults:
+                parts.append(backend.flatten(_to_backend_value(backend, defaults[key])))
             else:
-                parts.append(self.backend.zeros((size,)))
+                parts.append(backend.zeros((size,)))
 
         if not parts:
-            return self.backend.zeros((total_size,))
-        return self.backend.concatenate(parts, axis=0)
+            return backend.zeros((total_size,))
+        return backend.concatenate(parts, axis=0)
 
     @property
     def x_keys(self) -> list[str]:
@@ -203,7 +236,9 @@ class CompiledModel(Generic[Symbol]):
     ) -> Symbol:
         """根据 SymbolGroup 构建参数扁平向量"""
         return self._flatten_with_plan(
-            self.execution_plan.parameters_plan, SymbolGroup(symbols, **kwargs)
+            self.execution_plan.parameters_plan,
+            SymbolGroup(symbols, **kwargs),
+            self.param_defaults,
         )
 
     def get_p(self, p_flat: Symbol) -> SymbolGroup[Symbol]:
@@ -309,10 +344,11 @@ class Compiler(Generic[Symbol]):
         execution_plan = self._rust_compiler.execution_plan
         layout = self._rust_compiler.layout
         execution_order = self._rust_compiler.execution_order
+        param_defaults = self._build_param_defaults(self._block_map, execution_plan)
 
         # 4. Trace 探针以构建 probe layout
         probe_layout = self._trace_probes(
-            backend, self._block_map, layout, execution_plan
+            backend, self._block_map, layout, execution_plan, param_defaults
         )
 
         # 5. 生成连续动力学函数
@@ -345,6 +381,7 @@ class Compiler(Generic[Symbol]):
             execution_order=execution_order,
             block_map=self._block_map,
             system=system,
+            param_defaults=param_defaults,
             dt=dt,
             backend=backend,
         )
@@ -370,11 +407,29 @@ class Compiler(Generic[Symbol]):
         return block_map
 
     @staticmethod
+    def _build_param_defaults(
+        block_map: dict[BlockId, Block[Any, Symbol]],
+        execution_plan: PyExecutionPlan,
+    ) -> dict[str, Any]:
+        """Collect declared parameter defaults keyed by fully qualified path."""
+        defaults: dict[str, Any] = {}
+
+        for ctx in execution_plan.contexts:
+            block = block_map[ctx.block_id]
+            for param_name, _, _, _ in ctx.param_slices:
+                spec = block.definition.params[param_name]
+                if spec.default is not None:
+                    defaults[block.params[param_name].path] = spec.default
+
+        return defaults
+
+    @staticmethod
     def _trace_probes(
         backend: Type[MathBackend[Symbol]],
         block_map: dict[BlockId, Block[Any, Symbol]],
         layout: PyVectorLayout,
         execution_plan: PyExecutionPlan,
+        param_defaults: Mapping[str, Any] | None = None,
     ) -> PyProbeMapping:
         """
         使用 Dummy 数据执行一次以探测 Probe 结构（两阶段执行）。
@@ -387,7 +442,12 @@ class Compiler(Generic[Symbol]):
         x_dummy = backend.zeros((dims.n_continuous_states,))
         xd_dummy = backend.zeros((dims.n_discrete_states,))
         u_dummy = backend.zeros((dims.n_inputs,))
-        p_dummy = backend.zeros((dims.n_parameters,))
+        p_dummy = CompiledModel._flatten_plan(
+            backend,
+            execution_plan.parameters_plan,
+            SymbolGroup(),
+            param_defaults,
+        )
 
         signal_bus: SignalBus[Symbol] = {}
 

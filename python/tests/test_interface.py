@@ -148,6 +148,13 @@ class TestParamSpec:
 
         assert isinstance(spec, PortSpecBase)
         assert spec.name == "gain"
+        assert spec.default is None
+
+    def test_create_param_spec_with_default(self) -> None:
+        """Test creating a ParamSpec with a default value."""
+        spec = ParamSpec(name="gain", dim=(1,), default=[2.0])
+
+        assert spec.default == [2.0]
 
 
 class TestSystemProxySpec:
@@ -257,10 +264,11 @@ class TestBlockDefinition:
     def test_declare_param(self) -> None:
         """Test declaring a param."""
         definition = BlockDefinition()
-        result = definition.declare_param("param1", dim=(1,), unit="m/s")
+        result = definition.declare_param("param1", dim=(1,), unit="m/s", default=[1.5])
 
         assert "param1" in definition.params
         assert definition.params["param1"].unit == "m/s"
+        assert definition.params["param1"].default == [1.5]
         assert result is definition
 
     def test_declare_multiple_ports(self) -> None:

@@ -7,6 +7,7 @@
 - 系统、Block、端口与连接的拓扑建模
 - 连续状态、离散状态、输入、输出、参数的统一表达
 - 路由分析、向量布局分析、执行顺序分析
+- 参数默认值：`declare_param(..., default=...)` 可为缺失参数提供安全默认值
 - Python 绑定与序列化支持
 - 面向标准库与运行时的低层基础能力
 
@@ -46,13 +47,18 @@ just fmt
 ### Python 侧基本流程
 
 ```python
-from fly_ruler_core import Compiler
-from fly_ruler_core import System
+from fly_ruler_core import BlockDefinition, Compiler, CompilerSpec, System
+
+definition = BlockDefinition().declare_param("gain", dim=(1,), default=[1.0])
 
 system = System(...)
-compiler = Compiler(system)
-compiled = compiler.compile(...)
+compiled = Compiler(CompilerSpec(...)).compile(system)
+p = compiled.build_p({})  # 缺失参数会使用声明时的 default；没有 default 时补 0
 ```
+
+`default` 存在于 Python Block 元数据层，Rust 侧仍只负责拓扑、布局和调度。
+因此它不会改变端口维度或布局，只影响 `CompiledModel.build_p()` 以及编译期
+probe tracing 使用的参数值。
 
 ### Rust 侧能力边界
 
@@ -61,13 +67,14 @@ Rust 侧主要负责：
 - 拓扑实体管理
 - 结构合法性检查
 - 端口连接关系解析
-- 执行计划准备
+- 稳定的向量布局与执行计划准备
 
 Python 侧主要负责：
 
 - 面向用户的建模体验
 - 高层对象包装
 - 标准库 Block 定义
+- 参数默认值与运行时向量构建
 - 与运行时工具协作
 
 ## 对外接口

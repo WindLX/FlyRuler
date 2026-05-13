@@ -279,7 +279,10 @@ impl ExecutionPlan {
 
         let root = topo.get_root_system()?;
 
-        for (_name, &port_id) in root.iter_inputs() {
+        let mut root_inputs: Vec<_> = root.iter_inputs().collect();
+        root_inputs.sort_by(|(left_name, _), (right_name, _)| left_name.cmp(right_name));
+
+        for (_name, &port_id) in root_inputs {
             if let Some((start, dim)) = layout.inputs.get_layout(port_id) {
                 let port_path = topo.get_port_path(port_id);
                 plan.add(start, dim, port_path.clone());
@@ -302,7 +305,10 @@ impl ExecutionPlan {
 
         let root = topo.get_root_system()?;
 
-        for (_name, &port_id) in root.iter_outputs() {
+        let mut root_outputs: Vec<_> = root.iter_outputs().collect();
+        root_outputs.sort_by(|(left_name, _), (right_name, _)| left_name.cmp(right_name));
+
+        for (_name, &port_id) in root_outputs {
             if let Some((start, dim)) = layout.outputs.get_layout(port_id) {
                 let port_path = topo.get_port_path(port_id);
                 plan.add(start, dim, port_path.clone());
