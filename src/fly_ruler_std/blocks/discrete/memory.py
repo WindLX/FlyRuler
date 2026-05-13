@@ -44,16 +44,16 @@ class Memory(Block[_MemoryConfig, Symbol]):
         parent: System,
         config: _MemoryConfig,
     ):
-        super().__init__(
-            backend, name, is_direct_feedthrough=False, config=config, parent=parent
-        )
+        super().__init__(backend, name, config=config, parent=parent)
 
     @classmethod
     def define(cls, config: _MemoryConfig) -> BlockDefinition:
         bd = (
             BlockDefinition()
             .declare_input("in", dim=config.shape, desc="Input signal")
-            .declare_output("out", dim=config.shape, desc="Output signal")
+            .declare_output(
+                "out", dim=config.shape, desc="Output signal", source="state"
+            )
             .declare_discrete_state("mem", dim=config.shape, desc="Memory value")
             .declare_param(
                 "initial_value",
@@ -74,12 +74,11 @@ class Memory(Block[_MemoryConfig, Symbol]):
         val_in = u["in"]
         return SymbolGroup(mem=val_in)
 
-    def compute_outputs(
+    def compute_state_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,
         xd: SymbolGroup,
-        u: SymbolGroup,
         p: SymbolGroup,
     ) -> SymbolGroup:
         val_mem = xd.mem

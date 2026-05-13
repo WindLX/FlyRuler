@@ -42,9 +42,7 @@ class Mux(Block[_MuxConfig, Symbol]):
         parent: System,
         config: _MuxConfig,
     ):
-        super().__init__(
-            backend, name, is_direct_feedthrough=True, parent=parent, config=config
-        )
+        super().__init__(backend, name, parent=parent, config=config)
 
     @classmethod
     def define(cls, config: _MuxConfig) -> BlockDefinition:
@@ -52,10 +50,12 @@ class Mux(Block[_MuxConfig, Symbol]):
         for i, size in enumerate(config.input_sizes):
             bd = bd.declare_input(f"in{i}", dim=(size,), desc=f"Input signal {i}")
         total_size = sum(config.input_sizes)
-        bd = bd.declare_output("out", dim=(total_size,), desc="Muxed output signal")
+        bd = bd.declare_output(
+            "out", dim=(total_size,), desc="Muxed output signal", source="input"
+        )
         return bd
 
-    def compute_outputs(
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,

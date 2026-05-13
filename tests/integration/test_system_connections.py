@@ -1,0 +1,659 @@
+"""Integration tests for complex system-level connections.
+
+These tests verify that the compiler correctly handles:
+- Signal processing chains (mux / demux / selector)
+- Nested subsystems
+- Discrete-state blocks in loops
+- Algebraic loop detection
+- Multi-backend consistency
+- Fan-out / deep chains / mixed discrete-continuous
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from fly_ruler_core import Compiler, CompilerSpec, System
+
+from fly_ruler_std.backends import CasADiBackend, NumpyBackend
+from fly_ruler_std.blocks.actuator import SimpleActuator
+from fly_ruler_std.blocks.connection import Demux, Mux, Selector
+from fly_ruler_std.blocks.continous import StateSpace
+from fly_ruler_std.blocks.discrete import Memory
+from fly_ruler_std.integrator import RK4Integrator
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _compile(system: System):
+    """Compile a system with RK4 and dt=0.01."""
+    spec = CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)
+    return Compiler(spec).compile(system)
+
+
+# ===========================================================================
+# 1. Fan-out: one output drives multiple inputs
+# ===========================================================================
+
+
+class TestFanOut:
+    """A single block output connected to multiple downstream blocks."""
+
+    @pytest.fixture
+    def fanout_system(self):
+        """Topology:
+            ref -> ss1 -> [ss2, ss3] -> [out2, out3]
+        ss1.y fans out to both ss2.u and ss3.u.
+        """
+        sys = System(NumpyBackend, name="fanout")
+
+        ss1 = sys.add_block(
+            StateSpace,
+            name="ss1",
+            config=StateSpace.Config(xdim=1, udim=1, ydim=1),
+        )
+        ss2 = sys.add_block(
+            StateSpace,
+            name="ss2",
+            config=StateSpace.Config(xdim=1, udim=1, ydim=1),
+        )
+        ss3 = sys.add_block(
+            StateSpace,
+            name="ss3",
+            config=StateSpace.Config(xdim=1, udim=1, ydim=1),
+        )
+
+        sys.connect(ss1.y, ss2.u)
+        sys.connect(ss1.y, ss3.u)
+
+        sys.expose_input("ref", ss1.u)
+        sys.expose_output("out2", ss2.y)
+        sys.expose_output("out3", ss3.y)
+
+        return sys, ss1, ss2, ss3
+
+    def test_compiles(self, fanout_system):
+        sys, _ss1, _ss2, _ss3 = fanout_system
+        compiled = _compile(sys)
+        assert compiled.layout.dimensions.n_continuous_states == 3
+
+    def test_both_branches_receive_same_signal(self, fanout_system):
+        """Both downstream blocks should see the same ss1 output."""
+        sys, ss1, ss2, ss3 = fanout_system
+        compiled = _compile(sys)
+
+        # All blocks are pure integrators
+        p = compiled.build_p(
+            {
+                ss1.A.path: np.array([[0.0]]),
+                ss1.B.path: np.array([[1.0]]),
+                ss1.C.path: np.array([[1.0]]),
+                ss1.D.path: np.array([[0.0]]),
+                ss2.A.path: np.array([[0.0]]),
+                ss2.B.path: np.array([[1.0]]),
+                ss2.C.path: np.array([[1.0]]),
+                ss2.D.path: np.array([[0.0]]),
+                ss3.A.path: np.array([[0.0]]),
+                ss3.B.path: np.array([[1.0]]),
+                ss3.C.path: np.array([[1.0]]),
+                ss3.D.path: np.array([[0.0]]),
+            }
+        )
+        x0 = compiled.build_x(
+            {
+                ss1.x.path: np.array([2.0]),
+                ss2.x.path: np.array([0.0]),
+                ss3.x.path: np.array([0.0]),
+            }
+        )
+        u0 = compiled.build_u({sys.ref.path: np.array([0.0])})
+
+        x_next = compiled.discrete_fn(
+            0.0, x0, np.zeros(compiled.layout.dimensions.n_discrete_states), u0, p
+        )[0]
+        # ss1: xdot = 0 -> x1 stays 2.0
+        # ss2: xdot = ss1.y = 2.0 -> x2 = 0 + 0.01*2 = 0.02
+        # ss3: xdot = ss1.y = 2.0 -> x3 = 0 + 0.01*2 = 0.02
+        np.testing.assert_allclose(
+            x_next,
+            np.array([2.0, 0.02, 0.02]),
+            rtol=1e-6,
+        )
+
+
+# ===========================================================================
+# 2. Signal processing chain: Mux -> StateSpace -> Demux
+# ===========================================================================
+
+
+class TestSignalProcessingChain:
+    """Mux multiple inputs, process through MIMO state-space, demux outputs."""
+
+    @pytest.fixture
+    def chain_system(self):
+        """Topology:
+        in0, in1  ->  Mux  ->  MIMO plant  ->  Demux  ->  out0, out1
+        """
+        sys = System(NumpyBackend, name="chain")
+
+        mux = sys.add_block(Mux, name="mux", config=Mux.Config(input_sizes=[1, 1]))
+        plant = sys.add_block(
+            StateSpace,
+            name="plant",
+            config=StateSpace.Config(xdim=2, udim=2, ydim=2),
+        )
+        demux = sys.add_block(
+            Demux, name="demux", config=Demux.Config(output_sizes=[1, 1])
+        )
+
+        sys.connect(mux.out, plant.u)
+        sys.connect(plant.y, getattr(demux, "in"))
+
+        sys.expose_input("in0", mux.in0)
+        sys.expose_input("in1", mux.in1)
+        sys.expose_output("out0", demux.out0)
+        sys.expose_output("out1", demux.out1)
+
+        return sys, mux, plant, demux
+
+    def test_compiles(self, chain_system):
+        sys, _mux, _plant, _demux = chain_system
+        compiled = _compile(sys)
+        assert compiled.layout.dimensions.n_inputs == 2
+        assert compiled.layout.dimensions.n_outputs == 2
+
+    def test_mimo_identity(self, chain_system):
+        """With identity plant, output should equal state after one step."""
+        sys, _mux, plant, _demux = chain_system
+        compiled = _compile(sys)
+
+        p = compiled.build_p(
+            {
+                plant.A.path: np.zeros((2, 2)),
+                plant.B.path: np.eye(2),
+                plant.C.path: np.eye(2),
+                plant.D.path: np.zeros((2, 2)),
+            }
+        )
+        x0 = compiled.build_x({plant.x.path: np.array([3.0, 5.0])})
+        u0 = compiled.build_u(
+            {
+                sys.in0.path: np.array([0.0]),
+                sys.in1.path: np.array([0.0]),
+            }
+        )
+
+        x_next = compiled.discrete_fn(
+            0.0, x0, np.zeros(compiled.layout.dimensions.n_discrete_states), u0, p
+        )[0]
+        # With zero input and A=0, x_next = x0 + dt * (B @ u) = x0
+        np.testing.assert_allclose(x_next, x0, rtol=1e-12, atol=1e-12)
+
+
+# ===========================================================================
+# 3. Mixed source types: state-dep + input-dep blocks in series
+# ===========================================================================
+
+
+class TestMixedSourceSystem:
+    """SimpleActuator (state-dep output) followed by Selector (input-dep)."""
+
+    @pytest.fixture
+    def mixed_system(self):
+        """Topology:
+        cmd  ->  actuator  ->  selector  ->  selected_pos
+        """
+        sys = System(NumpyBackend, name="mixed")
+
+        act = sys.add_block(
+            SimpleActuator,
+            name="act",
+            config=SimpleActuator.Config(adim=2, is_trim=False),
+        )
+        sel = sys.add_block(
+            Selector,
+            name="sel",
+            config=Selector.Config(input_size=2, output_size=1, select_indices=[0]),
+        )
+
+        sys.connect(act.position_out, getattr(sel, "in"))
+        sys.expose_input("cmd", act.command)
+        sys.expose_output("pos0", sel.out)
+
+        return sys, act, sel
+
+    def test_compiles(self, mixed_system):
+        sys, _act, _sel = mixed_system
+        compiled = _compile(sys)
+        assert compiled.layout.dimensions.n_continuous_states == 2
+
+    def test_selector_sees_actuator_output(self, mixed_system):
+        """The selector should correctly pick the first actuator channel."""
+        sys, act, _sel = mixed_system
+        compiled = _compile(sys)
+
+        p = compiled.build_p(
+            {
+                act.gain.path: np.array([1.0, 2.0]),
+                act.rate_limit.path: np.array([10.0, 10.0]),
+                act.position_lower.path: np.array([-5.0, -5.0]),
+                act.position_upper.path: np.array([5.0, 5.0]),
+                act.initial_position.path: np.array([0.0, 0.0]),
+            }
+        )
+        # state = [1.0, 3.0]
+        x0 = compiled.build_x({act.position.path: np.array([1.0, 3.0])})
+        u0 = compiled.build_u({sys.cmd.path: np.array([0.0, 0.0])})
+
+        _, _, y, _ = compiled.continuous_fn(0.0, x0, np.zeros(0), u0, p)
+        # selector picks index 0 -> 1.0
+        assert y.shape == (1,)
+        np.testing.assert_allclose(y, np.array([1.0]), rtol=1e-12)
+
+
+# ===========================================================================
+# 4. Nested subsystems
+# ===========================================================================
+
+
+class TestNestedSubsystems:
+    """A subsystem containing blocks with internal wiring and exposed output."""
+
+    @pytest.fixture
+    def nested_system(self):
+        """Topology:
+            ref  ->  [inner: plant]  ->  out
+
+        Inner exposes input and output; outer provides the reference source.
+        """
+        outer = System(NumpyBackend, name="outer")
+        inner = outer.add_subsystem("inner")
+
+        plant = inner.add_block(
+            StateSpace,
+            name="plant",
+            config=StateSpace.Config(xdim=2, udim=1, ydim=1),
+        )
+
+        inner.expose_input("u", plant.u)
+        inner.expose_output("y", plant.y)
+
+        # Outer provides a reference source wired to inner input
+        ref_src = outer.add_block(
+            StateSpace,
+            name="ref_src",
+            config=StateSpace.Config(xdim=1, udim=1, ydim=1),
+        )
+        outer.connect(ref_src.y, inner.u)
+        outer.expose_input("ref", ref_src.u)
+        outer.expose_output("out", inner.y)
+
+        return outer, inner, ref_src, plant
+
+    def test_compiles(self, nested_system):
+        outer, _inner, _ref_src, _plant = nested_system
+        compiled = _compile(outer)
+        assert compiled.layout.dimensions.n_continuous_states == 3
+
+    def test_step_runs(self, nested_system):
+        outer, _inner, ref_src, plant = nested_system
+        compiled = _compile(outer)
+
+        p = compiled.build_p(
+            {
+                ref_src.A.path: np.array([[0.0]]),
+                ref_src.B.path: np.array([[0.0]]),
+                ref_src.C.path: np.array([[0.0]]),
+                ref_src.D.path: np.array([[1.0]]),
+                plant.A.path: np.array([[0.0, 1.0], [-1.0, -0.5]]),
+                plant.B.path: np.array([[0.0], [1.0]]),
+                plant.C.path: np.array([[1.0, 0.0]]),
+                plant.D.path: np.array([[0.0]]),
+            }
+        )
+        x0 = compiled.build_x(
+            {
+                ref_src.x.path: np.array([0.0]),
+                plant.x.path: np.array([0.0, 0.0]),
+            }
+        )
+        u0 = compiled.build_u({outer.ref.path: np.array([1.0])})
+
+        x_next = compiled.discrete_fn(
+            0.0, x0, np.zeros(compiled.layout.dimensions.n_discrete_states), u0, p
+        )[0]
+        assert x_next.shape == (3,)
+        assert np.isfinite(x_next).all()
+
+
+# ===========================================================================
+# 5. Discrete-state block in a loop
+# ===========================================================================
+
+
+class TestDiscreteStateFeedback:
+    """Memory block used as a unit-delay in a feedback path."""
+
+    @pytest.fixture
+    def discrete_loop_system(self):
+        """Topology:
+            ref_src  ->  plant
+            plant.y  ->  mem  ->  sel  ->  out
+
+        A passthrough ref_src provides the plant input so plant.u is driven.
+        The memory delays plant output, which selector passes through.
+        """
+        sys = System(NumpyBackend, name="discrete_loop")
+
+        ref_src = sys.add_block(
+            StateSpace,
+            name="ref_src",
+            config=StateSpace.Config(xdim=1, udim=1, ydim=1),
+        )
+        plant = sys.add_block(
+            StateSpace,
+            name="plant",
+            config=StateSpace.Config(xdim=1, udim=1, ydim=1),
+        )
+        mem = sys.add_block(
+            Memory,
+            name="mem",
+            config=Memory.Config(shape=(1,)),
+        )
+        sel = sys.add_block(
+            Selector,
+            name="sel",
+            config=Selector.Config(input_size=1, output_size=1, select_indices=[0]),
+        )
+
+        sys.connect(ref_src.y, plant.u)
+        sys.connect(plant.y, getattr(mem, "in"))
+        sys.connect(mem.out, getattr(sel, "in"))
+
+        sys.expose_input("ref", ref_src.u)
+        sys.expose_output("out", sel.out)
+
+        return sys, ref_src, plant, mem, sel
+
+    def test_compiles(self, discrete_loop_system):
+        sys, _ref_src, _plant, _mem, _sel = discrete_loop_system
+        compiled = _compile(sys)
+        assert compiled.layout.dimensions.n_discrete_states == 1
+
+    def test_memory_delays_signal(self, discrete_loop_system):
+        """The memory should delay the plant output by one step."""
+        sys, ref_src, plant, mem, _sel = discrete_loop_system
+        compiled = _compile(sys)
+
+        # Integrator plant, passthrough ref_src
+        p = compiled.build_p(
+            {
+                ref_src.A.path: np.array([[0.0]]),
+                ref_src.B.path: np.array([[0.0]]),
+                ref_src.C.path: np.array([[0.0]]),
+                ref_src.D.path: np.array([[1.0]]),
+                plant.A.path: np.array([[0.0]]),
+                plant.B.path: np.array([[1.0]]),
+                plant.C.path: np.array([[1.0]]),
+                plant.D.path: np.array([[0.0]]),
+            }
+        )
+        x0 = compiled.build_x(
+            {
+                ref_src.x.path: np.array([0.0]),
+                plant.x.path: np.array([0.0]),
+            }
+        )
+        xd0 = compiled.build_xd({mem.mem.path: np.array([5.0])})
+        u0 = compiled.build_u({sys.ref.path: np.array([0.0])})
+
+        # step 1: plant input = ref_src.y = 0, mem output = 5 -> sel output = 5
+        x1, xd1, y1, _ = compiled.discrete_fn(0.0, x0, xd0, u0, p)
+        # plant is integrator: x_next = x + dt * u = 0 + 0.01*0 = 0.0
+        x1_group = compiled.get_x(x1)
+        np.testing.assert_allclose(
+            x1_group[plant.x.path],
+            np.array([0.0]),
+            rtol=1e-12,
+        )
+        # sel output = mem output = 5.0
+        np.testing.assert_allclose(y1, np.array([5.0]), rtol=1e-12)
+        # xd1 = plant output = 0.0 (before update)
+        xd1_group = compiled.get_xd(xd1)
+        np.testing.assert_allclose(
+            xd1_group[mem.mem.path],
+            np.array([0.0]),
+            rtol=1e-12,
+        )
+
+
+# ===========================================================================
+# 6. Algebraic loop detection
+# ===========================================================================
+
+
+class TestAlgebraicLoopDetection:
+    """Two input-dep blocks wired in a cycle must raise an error."""
+
+    def test_two_selectors_in_cycle_raises(self):
+        """Selector A -> Selector B -> Selector A should fail."""
+        sys = System(NumpyBackend, name="algebraic")
+
+        sel_a = sys.add_block(
+            Selector,
+            name="sel_a",
+            config=Selector.Config(input_size=1, output_size=1, select_indices=[0]),
+        )
+        sel_b = sys.add_block(
+            Selector,
+            name="sel_b",
+            config=Selector.Config(input_size=1, output_size=1, select_indices=[0]),
+        )
+
+        sys.connect(sel_a.out, getattr(sel_b, "in"))
+        sys.connect(sel_b.out, getattr(sel_a, "in"))
+
+        spec = CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)
+        with pytest.raises(ValueError):
+            Compiler(spec).compile(sys)
+
+    def test_self_loop_raises(self):
+        """A block feeding back into itself should fail."""
+        sys = System(NumpyBackend, name="self_loop")
+
+        sel = sys.add_block(
+            Selector,
+            name="sel",
+            config=Selector.Config(input_size=1, output_size=1, select_indices=[0]),
+        )
+
+        sys.connect(sel.out, getattr(sel, "in"))
+
+        spec = CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)
+        with pytest.raises(ValueError):
+            Compiler(spec).compile(sys)
+
+
+# ===========================================================================
+# 7. Complex parameter routing
+# ===========================================================================
+
+
+class TestComplexParameterRouting:
+    """Multiple blocks with independent parameters."""
+
+    @pytest.fixture
+    def multi_param_system(self):
+        """Three independent StateSpace blocks, each with unique params."""
+        sys = System(NumpyBackend, name="multi_param")
+
+        ss1 = sys.add_block(
+            StateSpace,
+            name="ss1",
+            config=StateSpace.Config(xdim=1, udim=1, ydim=1),
+        )
+        ss2 = sys.add_block(
+            StateSpace,
+            name="ss2",
+            config=StateSpace.Config(xdim=1, udim=1, ydim=1),
+        )
+        ss3 = sys.add_block(
+            StateSpace,
+            name="ss3",
+            config=StateSpace.Config(xdim=1, udim=1, ydim=1),
+        )
+
+        sys.connect(ss1.y, ss2.u)
+        sys.connect(ss2.y, ss3.u)
+
+        sys.expose_input("in1", ss1.u)
+        sys.expose_output("out3", ss3.y)
+
+        return sys, ss1, ss2, ss3
+
+    def test_all_params_are_independent(self, multi_param_system):
+        sys, ss1, ss2, ss3 = multi_param_system
+        compiled = _compile(sys)
+
+        # Each block has A, B, C, D -> 12 scalar params total
+        assert compiled.layout.dimensions.n_parameters == 12
+
+        p = compiled.build_p(
+            {
+                ss1.A.path: np.array([[1.0]]),
+                ss1.B.path: np.array([[0.0]]),
+                ss1.C.path: np.array([[1.0]]),
+                ss1.D.path: np.array([[0.0]]),
+                ss2.A.path: np.array([[2.0]]),
+                ss2.B.path: np.array([[0.0]]),
+                ss2.C.path: np.array([[1.0]]),
+                ss2.D.path: np.array([[0.0]]),
+                ss3.A.path: np.array([[3.0]]),
+                ss3.B.path: np.array([[0.0]]),
+                ss3.C.path: np.array([[1.0]]),
+                ss3.D.path: np.array([[0.0]]),
+            }
+        )
+        assert p.shape == (12,)
+
+    def test_step_with_unique_params(self, multi_param_system):
+        sys, ss1, ss2, ss3 = multi_param_system
+        compiled = _compile(sys)
+
+        p = compiled.build_p(
+            {
+                ss1.A.path: np.array([[0.0]]),
+                ss1.B.path: np.array([[1.0]]),
+                ss1.C.path: np.array([[1.0]]),
+                ss1.D.path: np.array([[0.0]]),
+                ss2.A.path: np.array([[0.0]]),
+                ss2.B.path: np.array([[1.0]]),
+                ss2.C.path: np.array([[1.0]]),
+                ss2.D.path: np.array([[0.0]]),
+                ss3.A.path: np.array([[0.0]]),
+                ss3.B.path: np.array([[1.0]]),
+                ss3.C.path: np.array([[1.0]]),
+                ss3.D.path: np.array([[0.0]]),
+            }
+        )
+        x0 = compiled.build_x(
+            {
+                ss1.x.path: np.array([1.0]),
+                ss2.x.path: np.array([2.0]),
+                ss3.x.path: np.array([3.0]),
+            }
+        )
+        u0 = compiled.build_u({sys.in1.path: np.array([0.5])})
+
+        x_next = compiled.discrete_fn(
+            0.0, x0, np.zeros(compiled.layout.dimensions.n_discrete_states), u0, p
+        )[0]
+        # All are integrators: xdot = u
+        # ss1: xdot = 0.5 -> x1 = 1.0 + 0.01*0.5 = 1.005
+        # ss2: xdot = ss1.y = 1.0 -> x2 = 2.0 + 0.01*1.0 = 2.01
+        # ss3: xdot = ss2.y = 2.0 -> x3 = 3.0 + 0.01*2.0 = 3.02
+        np.testing.assert_allclose(
+            x_next,
+            np.array([1.005, 2.01, 3.02]),
+            rtol=1e-4,
+        )
+
+
+# ===========================================================================
+# 8. Multi-backend consistency
+# ===========================================================================
+
+
+class TestMultiBackendConsistency:
+    """Same topology compiled with NumpyBackend and CasADiBackend
+    must produce numerically identical step results.
+    """
+
+    @pytest.fixture
+    def topology(self):
+        """Return a topology builder function."""
+
+        def build(backend_cls):
+            sys = System(backend_cls, name="consistency")
+
+            ss = sys.add_block(
+                StateSpace,
+                name="ss",
+                config=StateSpace.Config(xdim=2, udim=2, ydim=2),
+            )
+
+            sys.expose_input("u", ss.u)
+            sys.expose_output("y", ss.y)
+            return sys, ss
+
+        return build
+
+    def test_numpy_vs_casadi_step(self, topology):
+        build = topology
+
+        sys_np, ss_np = build(NumpyBackend)
+        sys_ca, ss_ca = build(CasADiBackend)
+
+        compiled_np = _compile(sys_np)
+        compiled_ca = Compiler(
+            CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)
+        ).compile(sys_ca)
+
+        A = np.array([[0.0, 1.0], [-1.0, -0.2]])
+        B = np.eye(2)
+        C = np.eye(2)
+        D = np.zeros((2, 2))
+
+        p_np = compiled_np.build_p(
+            {
+                ss_np.A.path: A,
+                ss_np.B.path: B,
+                ss_np.C.path: C,
+                ss_np.D.path: D,
+            }
+        )
+        p_ca = compiled_ca.build_p(
+            {
+                ss_ca.A.path: A,
+                ss_ca.B.path: B,
+                ss_ca.C.path: C,
+                ss_ca.D.path: D,
+            }
+        )
+
+        x0_np = compiled_np.build_x({ss_np.x.path: np.array([1.0, 0.5])})
+        u0_np = compiled_np.build_u({sys_np.u.path: np.array([0.1, -0.1])})
+        xd0_np = np.zeros(compiled_np.layout.dimensions.n_discrete_states)
+
+        x0_ca = compiled_ca.build_x({ss_ca.x.path: np.array([1.0, 0.5])})
+        u0_ca = compiled_ca.build_u({sys_ca.u.path: np.array([0.1, -0.1])})
+        xd0_ca = np.zeros(compiled_ca.layout.dimensions.n_discrete_states)
+
+        x_np, _, _, _ = compiled_np.discrete_fn(0.0, x0_np, xd0_np, u0_np, p_np)
+        x_ca, _, _, _ = compiled_ca.discrete_fn(0.0, x0_ca, xd0_ca, u0_ca, p_ca)
+
+        np.testing.assert_allclose(
+            x_np, CasADiBackend.to_numpy(x_ca), rtol=1e-12, atol=1e-12
+        )

@@ -42,9 +42,7 @@ class Demux(Block[_DemuxConfig, Symbol]):
         parent: System,
         config: _DemuxConfig,
     ):
-        super().__init__(
-            backend, name, is_direct_feedthrough=True, parent=parent, config=config
-        )
+        super().__init__(backend, name, parent=parent, config=config)
 
     @classmethod
     def define(cls, config: _DemuxConfig) -> BlockDefinition:
@@ -52,10 +50,12 @@ class Demux(Block[_DemuxConfig, Symbol]):
         total_size = sum(config.output_sizes)
         bd = bd.declare_input("in", dim=(total_size,), desc="Input signal")
         for i, size in enumerate(config.output_sizes):
-            bd = bd.declare_output(f"out{i}", dim=(size,), desc=f"Output signal {i}")
+            bd = bd.declare_output(
+                f"out{i}", dim=(size,), desc=f"Output signal {i}", source="input"
+            )
         return bd
 
-    def compute_outputs(
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,

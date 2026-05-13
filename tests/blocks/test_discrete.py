@@ -41,7 +41,7 @@ class TestMemoryCompute:
 
         mem = _add_block(system, Memory, "mem", _MemoryConfig(shape=(1,)))
         xd = _sg(mem=np.array([42.0]))
-        out = mem.compute_outputs(np.array(0.0), _empty, xd, _empty, _empty)
+        out = mem.compute_state_dep_outputs(np.array(0.0), _empty, xd, _empty)
         assert NumpyBackend.asarray(out.out).item() == 42.0
 
     def test_scalar_shape(self, system):
@@ -91,7 +91,7 @@ class TestDelayCompute:
 
         delay = _add_block(system, Delay, "delay", _DelayConfig(shape=(1,), steps=1))
         xd = _sg(buffer=np.zeros((1, 1)))
-        out = delay.compute_outputs(np.array(0.0), _empty, xd, _empty, _empty)
+        out = delay.compute_state_dep_outputs(np.array(0.0), _empty, xd, _empty)
         assert NumpyBackend.asarray(out.y).item() == 0.0
 
     def test_one_step_after_update(self, system):
@@ -101,7 +101,7 @@ class TestDelayCompute:
         u = _sg(u=np.array([5.0]))
         xd = _sg(buffer=np.zeros((1, 1)))
         next_xd = delay.compute_next_step(np.array(0.0), _empty, xd, u, _empty)
-        out = delay.compute_outputs(np.array(0.0), _empty, next_xd, _empty, _empty)
+        out = delay.compute_state_dep_outputs(np.array(0.0), _empty, next_xd, _empty)
         assert NumpyBackend.asarray(out.y).item() == 5.0
 
     def test_two_steps(self, system):
@@ -113,11 +113,11 @@ class TestDelayCompute:
         u2 = _sg(u=np.array([20.0]))
 
         xd = delay.compute_next_step(np.array(0.0), _empty, xd, u1, _empty)
-        out1 = delay.compute_outputs(np.array(0.0), _empty, xd, _empty, _empty)
+        out1 = delay.compute_state_dep_outputs(np.array(0.0), _empty, xd, _empty)
         assert NumpyBackend.asarray(out1.y).item() == 0.0
 
         xd = delay.compute_next_step(np.array(0.0), _empty, xd, u2, _empty)
-        out2 = delay.compute_outputs(np.array(0.0), _empty, xd, _empty, _empty)
+        out2 = delay.compute_state_dep_outputs(np.array(0.0), _empty, xd, _empty)
         assert NumpyBackend.asarray(out2.y).item() == 10.0
 
     def test_vector_input(self, system):
@@ -127,7 +127,7 @@ class TestDelayCompute:
         xd = _sg(buffer=np.zeros((1, 3)))
         u = _sg(u=np.array([1.0, 2.0, 3.0]))
         xd = delay.compute_next_step(np.array(0.0), _empty, xd, u, _empty)
-        out = delay.compute_outputs(np.array(0.0), _empty, xd, _empty, _empty)
+        out = delay.compute_state_dep_outputs(np.array(0.0), _empty, xd, _empty)
         np.testing.assert_array_equal(
             NumpyBackend.asarray(out.y), np.array([1.0, 2.0, 3.0])
         )

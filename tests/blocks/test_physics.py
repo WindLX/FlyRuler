@@ -31,7 +31,7 @@ class TestConstantGravityCompute:
         from fly_ruler_std.blocks.physics.gravity import ConstantGravity
 
         grav = _add_configless_block(system, ConstantGravity, "grav")
-        out = grav.compute_outputs(np.array(0.0), _empty, _empty, _empty, _empty)
+        out = grav.compute_state_dep_outputs(np.array(0.0), _empty, _empty, _empty)
         g_vec = NumpyBackend.asarray(out.g_ned)
         np.testing.assert_array_equal(g_vec, np.array([0.0, 0.0, 9.80665]))
 
@@ -40,7 +40,7 @@ class TestConstantGravityCompute:
 
         grav = _add_configless_block(system, ConstantGravity, "grav")
         p = _sg(g0=np.array([9.81]))
-        out = grav.compute_outputs(np.array(0.0), _empty, _empty, _empty, p)
+        out = grav.compute_state_dep_outputs(np.array(0.0), _empty, _empty, p)
         g_vec = NumpyBackend.asarray(out.g_ned)
         np.testing.assert_array_equal(g_vec, np.array([0.0, 0.0, 9.81]))
 
@@ -67,7 +67,7 @@ class TestWGS84GravityCompute:
 
         grav = _add_configless_block(system, WGS84Gravity, "grav")
         u = _sg(lla=np.array([0.0, 0.0, 0.0]))
-        out = grav.compute_outputs(np.array(0.0), _empty, _empty, u, _empty)
+        out = grav.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, _empty)
         g_vec = NumpyBackend.asarray(out.g_ned)
         assert g_vec[0] == 0.0 and g_vec[1] == 0.0
         assert g_vec[2] == pytest.approx(9.78033, rel=1e-4)
@@ -77,7 +77,7 @@ class TestWGS84GravityCompute:
 
         grav = _add_configless_block(system, WGS84Gravity, "grav")
         u = _sg(lla=np.array([90.0, 0.0, 0.0]))
-        out = grav.compute_outputs(np.array(0.0), _empty, _empty, u, _empty)
+        out = grav.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, _empty)
         g_vec = NumpyBackend.asarray(out.g_ned)
         assert g_vec[2] == pytest.approx(9.832, rel=1e-3)
 
@@ -87,10 +87,12 @@ class TestWGS84GravityCompute:
         grav = _add_configless_block(system, WGS84Gravity, "grav")
         u_surface = _sg(lla=np.array([0.0, 0.0, 0.0]))
         u_high = _sg(lla=np.array([0.0, 0.0, 10000.0]))
-        out_surface = grav.compute_outputs(
+        out_surface = grav.compute_input_dep_outputs(
             np.array(0.0), _empty, _empty, u_surface, _empty
         )
-        out_high = grav.compute_outputs(np.array(0.0), _empty, _empty, u_high, _empty)
+        out_high = grav.compute_input_dep_outputs(
+            np.array(0.0), _empty, _empty, u_high, _empty
+        )
         g_surface = NumpyBackend.asarray(out_surface.g_ned)[2]
         g_high = NumpyBackend.asarray(out_high.g_ned)[2]
         assert g_high < g_surface

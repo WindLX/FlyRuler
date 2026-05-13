@@ -30,25 +30,28 @@ class ConstantGravity(ConfiglessBlock[Symbol]):
         *,
         parent: System,
     ):
-        super().__init__(backend, name=name, is_direct_feedthrough=True, parent=parent)
+        super().__init__(backend, name=name, parent=parent)
 
     @classmethod
     def define(cls, config) -> BlockDefinition:
         bd = (
             BlockDefinition()
             .declare_output(
-                "g_ned", dim=(3,), unit="m/s^2", desc="Gravity vector in NED frame"
+                "g_ned",
+                dim=(3,),
+                unit="m/s^2",
+                desc="Gravity vector in NED frame",
+                source="state",
             )
             .declare_param("g0", dim=(1,), unit="m/s^2")
         )
         return bd
 
-    def compute_outputs(
+    def compute_state_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,
         xd: SymbolGroup,
-        u: SymbolGroup,
         p: SymbolGroup,
     ) -> SymbolGroup:
         g0_val = p.get("g0", self.backend.scalar(9.80665))  # 默认值 9.80665 m/s²
@@ -84,18 +87,22 @@ class WGS84Gravity(ConfiglessBlock[Symbol]):
         *,
         parent: System,
     ):
-        super().__init__(backend, name=name, is_direct_feedthrough=True, parent=parent)
+        super().__init__(backend, name=name, parent=parent)
 
     @classmethod
     def define(cls, config) -> BlockDefinition:
         bd = BlockDefinition()
         bd.declare_input("lla", dim=(3,), unit="deg,deg,m", desc="Geodetic position")
         bd.declare_output(
-            "g_ned", dim=(3,), unit="m/s^2", desc="Local gravity vector in NED"
+            "g_ned",
+            dim=(3,),
+            unit="m/s^2",
+            desc="Local gravity vector in NED",
+            source="input",
         )
         return bd
 
-    def compute_outputs(
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,

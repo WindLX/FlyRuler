@@ -32,7 +32,7 @@ class WindShear(ConfiglessBlock[Symbol]):
         *,
         parent: System,
     ):
-        super().__init__(backend, name=name, is_direct_feedthrough=True, parent=parent)
+        super().__init__(backend, name=name, parent=parent)
 
     @classmethod
     def define(cls, config) -> BlockDefinition:
@@ -46,6 +46,7 @@ class WindShear(ConfiglessBlock[Symbol]):
                 dim=(1,),
                 unit="dimensionless",
                 desc="Wind shear factor",
+                source="input",
             )
             .declare_param(
                 "runway_altitude",
@@ -56,7 +57,7 @@ class WindShear(ConfiglessBlock[Symbol]):
         )
         return bd
 
-    def compute_outputs(
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,
@@ -108,9 +109,7 @@ class SteadyWind(Block[_SteadyWindConfig, Symbol]):
         parent: System,
         config: _SteadyWindConfig,
     ):
-        super().__init__(
-            backend, name=name, is_direct_feedthrough=True, parent=parent, config=config
-        )
+        super().__init__(backend, name=name, parent=parent, config=config)
 
     @classmethod
     def define(cls, config: _SteadyWindConfig) -> BlockDefinition:
@@ -135,7 +134,11 @@ class SteadyWind(Block[_SteadyWindConfig, Symbol]):
                 desc="Wind direction at reference altitude",
             )
             .declare_output(
-                "steady_wind", dim=(3,), unit="m/s", desc="Steady wind in body frame"
+                "steady_wind",
+                dim=(3,),
+                unit="m/s",
+                desc="Steady wind in body frame",
+                source="input",
             )
         )
 
@@ -148,7 +151,7 @@ class SteadyWind(Block[_SteadyWindConfig, Symbol]):
 
         return bd
 
-    def compute_outputs(
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,

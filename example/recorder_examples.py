@@ -42,14 +42,14 @@ def example_step_by_step():
     recorder = Recorder(model, output_dir="./results_step")
 
     # 仿真循环
-    step_fn = model.discrete_fn
+    discrete_fn = model.discrete_fn
     steps = 100
 
     for i in range(steps):
         t = i * 0.1
 
         # 执行一步
-        x_next, xd_next, y, mon = step_fn(model.backend.scalar(t), x, xd, u, p)
+        x_next, xd_next, y, mon = discrete_fn(model.backend.scalar(t), x, xd, u, p)
 
         # 直接传入 Symbol，Recorder 会自动转换为 numpy array
         recorder.record(
@@ -111,7 +111,7 @@ def example_batch_recording():
         p = model.build_p({ss.A.path: A, ss.B.path: B, ss.C.path: C, ss.D.path: D})
         u = model.build_u({system.input_u.path: model.backend.scalar(1.0)})
 
-        step_fn = model.discrete_fn
+        discrete_fn = model.discrete_fn
 
         # 仿真这个批次
         for step_idx in range(steps):
@@ -121,7 +121,7 @@ def example_batch_recording():
             x_batch[batch_idx, step_idx] = model.backend.asarray(x)
             u_batch[batch_idx, step_idx] = model.backend.asarray(u)
 
-            x_next, xd_next, y, mon = step_fn(t, x, xd, u, p)
+            x_next, xd_next, y, mon = discrete_fn(t, x, xd, u, p)
 
             y_batch[batch_idx, step_idx] = model.backend.asarray(y)
 

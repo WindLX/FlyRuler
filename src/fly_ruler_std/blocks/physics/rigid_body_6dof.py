@@ -4,7 +4,6 @@ from fly_ruler_core import (
     Block,
     BlockConfig,
     BlockDefinition,
-    ForwardResult,
     MathBackend,
     Symbol,
     SymbolGroup,
@@ -57,7 +56,6 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
         super().__init__(
             backend,
             name=name,
-            is_direct_feedthrough=False,
             config=config,
             parent=parent,
         )
@@ -74,47 +72,65 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
         )
 
         bd.declare_output(
-            "pos_ned_out", dim=(3,), unit="m", desc="Position in NED frame"
+            "pos_ned_out",
+            dim=(3,),
+            unit="m",
+            desc="Position in NED frame",
+            source="state",
         ).declare_output(
-            "vel_body_out", dim=(3,), unit="m/s", desc="Velocity in body frame"
+            "vel_body_out",
+            dim=(3,),
+            unit="m/s",
+            desc="Velocity in body frame",
+            source="state",
         ).declare_output(
             "quat_out",
             dim=(4,),
             unit="dimensionless",
             desc="Quaternion (body frame relative to NED frame)",
+            source="state",
         ).declare_output(
             "omega_body_out",
             dim=(3,),
             unit="rad/s",
             desc="Angular velocity in body frame",
+            source="state",
         ).declare_output(
-            "pos_lla", dim=(3,), unit="deg,m", desc="Position in LLA"
+            "pos_lla", dim=(3,), unit="deg,m", desc="Position in LLA", source="state"
         ).declare_output(
-            "velocity_ned", dim=(3,), unit="m/s", desc="Velocity in NED frame"
+            "velocity_ned",
+            dim=(3,),
+            unit="m/s",
+            desc="Velocity in NED frame",
+            source="state",
         ).declare_output(
             "euler_angles",
             dim=(3,),
             unit="rad",
             desc="Euler angles (roll, pitch, yaw)",
+            source="state",
         ).declare_output(
             "DCM",
             dim=(3, 3),
             unit="dimensionless",
             desc="Direction Cosine Matrix (Body to NED)",
+            source="state",
         ).declare_output(
-            "gamma_rad", dim=(1,), unit="rad", desc="Flight path angle"
+            "gamma_rad", dim=(1,), unit="rad", desc="Flight path angle", source="state"
         ).declare_output(
-            "chi_rad", dim=(1,), unit="rad", desc="Course angle"
+            "chi_rad", dim=(1,), unit="rad", desc="Course angle", source="state"
         ).declare_output(
             "acceleration_body",
             dim=(3,),
             unit="m/s^2",
             desc="Acceleration in body frame",
+            source="input",
         ).declare_output(
             "angular_acceleration_body",
             dim=(3,),
             unit="rad/s^2",
             desc="Angular acceleration in body frame",
+            source="input",
         )
 
         # 声明状态
@@ -159,101 +175,109 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
                 desc="Inverse of inertia matrix",
             )
 
-        bd.declare_param(
-            "ref_lla", dim=(3,), unit="deg,m", desc="Reference LLA"
-        ).declare_param(
-            "init_pos_ned",
-            dim=(3,),
-            unit="m",
-            desc="Initial position in NED",
-        ).declare_param(
-            "init_vel_body",
-            dim=(3,),
-            unit="m/s",
-            desc="Initial velocity in body frame",
-        ).declare_param(
-            "init_euler_angles",
-            dim=(3,),
-            unit="rad",
-            desc="Initial orientation Euler angles (roll, pitch, yaw) in radians",
-        ).declare_param(
-            "init_omega_body",
-            dim=(3,),
-            unit="rad/s",
-            desc="Initial angular velocity in body frame",
-        )
+        bd.declare_param("ref_lla", dim=(3,), unit="deg,m", desc="Reference LLA")
         return bd
 
-    def forward(
+    def compute_state_dep_outputs(
+        self,
+        t: Symbol,
+        x: SymbolGroup,
+        xd: SymbolGroup,
+        p: SymbolGroup,
+    ) -> SymbolGroup[Symbol]:
+        """计算 state-dependent 输出（自动透传 + 自定义计算）"""
+        backend = self.backend
+
+        vel_body = x.vel_body
+        quat = x.quat
+        pos_ned = x.pos_ned
+
+        ref_lla = p.ref_lla
+        pos_lla = ned_position_to_geodetic(backend, pos_ned, ref_lla)
+        euler_angles = Quaternion.to_euler(backend, quat)
+        DCM = Quaternion.to_dcm(backend, quat)
+        gamma_rad, chi_rad = body_vel_to_flight_path(backend, vel_body)
+
+        transformer = CoordinateTransformer(backend)
+        vel_ned = transformer.transform(
+            vel_body, Frame.BODY, Frame.NED, TransformState(q_bn=quat)
+        )
+
+        return SymbolGroup(
+            pos_lla=pos_lla,
+            velocity_ned=vel_ned,
+            euler_angles=euler_angles,
+            DCM=DCM,
+            gamma_rad=gamma_rad,
+            chi_rad=chi_rad,
+        )
+
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,
         xd: SymbolGroup,
         u: SymbolGroup,
         p: SymbolGroup,
-    ) -> ForwardResult[Symbol]:
+    ) -> SymbolGroup[Symbol]:
+        """计算 input-dependent 输出（依赖当前输入）"""
         backend = self.backend
 
-        # 提取状态变量
         vel_body = x.vel_body
-        quat = x.quat
         omega_body = x.omega_body
-
-        # 提取输入变量
         force_body = u.force_body
         moment_body = u.moment_body
-
-        # 提取参数
         mass = p.mass
         inertia = p.inertia
         inertia_inv = p.inertia_inv
 
-        # 计算位置导数 (速度在 NED 系下)
+        acc_body = force_body / mass - backend.cross(omega_body, vel_body)
+        domega_body = inertia_inv @ (
+            moment_body - backend.cross(omega_body, inertia @ omega_body)
+        )
+
+        return SymbolGroup(
+            acceleration_body=acc_body,
+            angular_acceleration_body=domega_body,
+        )
+
+    def compute_derivatives(
+        self,
+        t: Symbol,
+        x: SymbolGroup,
+        xd: SymbolGroup,
+        u: SymbolGroup,
+        p: SymbolGroup,
+    ) -> SymbolGroup[Symbol]:
+        """计算状态导数"""
+        backend = self.backend
+
+        vel_body = x.vel_body
+        quat = x.quat
+        omega_body = x.omega_body
+        force_body = u.force_body
+        moment_body = u.moment_body
+        mass = p.mass
+        inertia = p.inertia
+        inertia_inv = p.inertia_inv
+
         transformer = CoordinateTransformer(backend)
         vel_ned = transformer.transform(
             vel_body, Frame.BODY, Frame.NED, TransformState(q_bn=quat)
         )
         dpos_ned = vel_ned
 
-        # 计算速度导数 (加速度在机体系下)
         acc_body = force_body / mass - backend.cross(omega_body, vel_body)
         dvel_body = acc_body
 
-        # 计算四元数导数
         dquat = Quaternion.derivative(backend, quat, omega_body)
-
-        # 计算角速度导数
         domega_body = inertia_inv @ (
             moment_body - backend.cross(omega_body, inertia @ omega_body)
         )
 
-        # 输出代数计算（复用已算出的 acc_body / domega_body，不再重复）
-        ref_lla = p.ref_lla
-        pos_ned = x.pos_ned
-        pos_lla = ned_position_to_geodetic(backend, pos_ned, ref_lla)
-        euler_angles = Quaternion.to_euler(backend, quat)
-        DCM = Quaternion.to_dcm(backend, quat)
-        gamma_rad, chi_rad = body_vel_to_flight_path(backend, vel_body)
-
-        return ForwardResult(
-            y=SymbolGroup(
-                pos_ned_out=pos_ned,
-                vel_body_out=vel_body,
-                quat_out=quat,
-                omega_body_out=omega_body,
-                pos_lla=pos_lla,
-                velocity_ned=vel_ned,
-                euler_angles=euler_angles,
-                DCM=DCM,
-                gamma_rad=gamma_rad,
-                chi_rad=chi_rad,
-                acceleration_body=acc_body,
-                angular_acceleration_body=domega_body,
-            ),
-            x_dot=SymbolGroup(
-                pos_ned=dpos_ned,
-                vel_body=dvel_body,
-                quat=dquat,
-                omega_body=domega_body,
-            ),
+        return SymbolGroup(
+            pos_ned=dpos_ned,
+            vel_body=dvel_body,
+            quat=dquat,
+            omega_body=domega_body,
         )

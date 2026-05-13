@@ -30,11 +30,11 @@ def _create_casadi_functions(
     n_u = dims.n_inputs
     n_p = dims.n_parameters
 
-    t_sym = ca.SX.sym("t", 1)
-    x_sym = ca.SX.sym("x", n_x)
-    xd_sym = ca.SX.sym("xd", n_xd)
-    u_sym = ca.SX.sym("u", n_u)
-    p_sym = ca.SX.sym("p", n_p)
+    t_sym = ca.SX.sym("t", 1)  # type: ignore[assignment]
+    x_sym = ca.SX.sym("x", n_x)  # type: ignore[assignment]
+    xd_sym = ca.SX.sym("xd", n_xd)  # type: ignore[assignment]
+    u_sym = ca.SX.sym("u", n_u)  # type: ignore[assignment]
+    p_sym = ca.SX.sym("p", n_p)  # type: ignore[assignment]
 
     # continuous_fn
     x_dot, xd_next, y, monitor = model.continuous_fn(t_sym, x_sym, xd_sym, u_sym, p_sym)

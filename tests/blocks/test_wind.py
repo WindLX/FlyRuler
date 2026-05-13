@@ -49,7 +49,7 @@ class TestWindShearCompute:
         shear = _add_configless_block(system, WindShear, "shear")
         u = _sg(altitude=np.array([100.0]))
         p = _sg(runway_altitude=np.array([10.0]))
-        out = shear.compute_outputs(np.array(0.0), _empty, _empty, u, p)
+        out = shear.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, p)
         factor = NumpyBackend.asarray(out.shear_factor)
         assert factor.item() > 0.0
 

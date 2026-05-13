@@ -15,7 +15,6 @@ from fly_ruler_core import (
     Block,
     BlockConfig,
     BlockDefinition,
-    ForwardResult,
     MathBackend,
     Symbol,
     SymbolGroup,
@@ -74,31 +73,36 @@ class TransferFunction(Block[_TransferFunctionConfig, Symbol]):
         return (
             BlockDefinition()
             .declare_input("u", dim=(1,), desc="Input signal")
-            .declare_output("y", dim=(1,), desc="Output signal")
+            .declare_output("y", dim=(1,), desc="Output signal", source="input")
             .declare_state("x", dim=(n,), desc="State vector")
         )
 
-    def forward(
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup[Symbol],
         xd: SymbolGroup[Symbol],
         u: SymbolGroup[Symbol],
         p: SymbolGroup[Symbol],
-    ) -> ForwardResult[Symbol]:
-        # 将编译期计算的 numpy 矩阵转为后端符号常量
-        A = self.backend.matrix(self._A)
-        B = self.backend.matrix(self._B)
+    ) -> SymbolGroup[Symbol]:
         C = self.backend.matrix(self._C)
         D = self.backend.matrix(self._D)
-
         val_x = x.x
         val_u = u.u
-
-        dx = A @ val_x + B @ val_u
         y = C @ val_x + D @ val_u
+        return SymbolGroup(y=y)
 
-        return ForwardResult(
-            y=SymbolGroup(y=y),
-            x_dot=SymbolGroup(x=dx),
-        )
+    def compute_derivatives(
+        self,
+        t: Symbol,
+        x: SymbolGroup[Symbol],
+        xd: SymbolGroup[Symbol],
+        u: SymbolGroup[Symbol],
+        p: SymbolGroup[Symbol],
+    ) -> SymbolGroup[Symbol]:
+        A = self.backend.matrix(self._A)
+        B = self.backend.matrix(self._B)
+        val_x = x.x
+        val_u = u.u
+        dx = A @ val_x + B @ val_u
+        return SymbolGroup(x=dx)

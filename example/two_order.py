@@ -43,7 +43,7 @@ def main():
     x = model.build_x({ss.x.path: np.array([1.0, 0.0])})  # 初值
     xd = model.build_xd()  # 离散状态初值（本例无离散状态）
 
-    step_fn = model.discrete_fn
+    discrete_fn = model.discrete_fn
     T = 5.0
     steps = int(T / 0.01)
 
@@ -54,7 +54,7 @@ def main():
         u_val = 1.0 if t > 1.0 else 0.0  # 1s 时阶跃
         u = model.build_u({system.control_input.path: u_val})
 
-        x, xd, y, mon = step_fn(t, x, xd, u, p)
+        x, xd, y, mon = discrete_fn(t, x, xd, u, p)
 
         recorder.record(
             step=i,

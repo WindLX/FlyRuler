@@ -33,13 +33,13 @@ def main():
     xd = model.build_xd()
     u = model.build_u({system.input_u.path: model.backend.scalar(1.0)})
 
-    step_fn = model.discrete_fn
+    discrete_fn = model.discrete_fn
 
     T = 10.0
     steps = int(T / 0.1)
     for i in range(steps):
         t = model.backend.scalar(i * 0.1)
-        x, xd, y, mon = step_fn(t, x, xd, u, p)
+        x, xd, y, mon = discrete_fn(t, x, xd, u, p)
         x_map = model.get_x(x)
         y_map = model.get_y(y)
         print(

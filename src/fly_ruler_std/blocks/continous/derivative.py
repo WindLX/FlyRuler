@@ -11,7 +11,6 @@ from fly_ruler_core import (
     Block,
     BlockConfig,
     BlockDefinition,
-    ForwardResult,
     MathBackend,
     Symbol,
     SymbolGroup,
@@ -62,30 +61,37 @@ class Derivative(Block[_DerivativeConfig, Symbol]):
         return (
             BlockDefinition()
             .declare_input("u", dim=(config.xdim,), desc="Input signal")
-            .declare_output("dy", dim=(config.xdim,), desc="Filtered derivative")
+            .declare_output(
+                "dy", dim=(config.xdim,), desc="Filtered derivative", source="input"
+            )
             .declare_state("x", dim=(config.xdim,), desc="Filter internal state")
             .declare_param("tau", dim=(1,), desc="Time constant")
         )
 
-    def forward(
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup[Symbol],
         xd: SymbolGroup[Symbol],
         u: SymbolGroup[Symbol],
         p: SymbolGroup[Symbol],
-    ) -> ForwardResult[Symbol]:
+    ) -> SymbolGroup[Symbol]:
         tau = p.tau
         val_u = u.u
         val_x = x.x
-
-        # G(s) = s / (tau*s + 1) → 状态空间:
-        #   dx = (u - x) / tau
-        #   dy = (u - x) / tau
         dx = (val_u - val_x) / tau
-        dy = dx  # 导数输出 = 状态导数
+        return SymbolGroup(dy=dx)
 
-        return ForwardResult(
-            y=SymbolGroup(dy=dy),
-            x_dot=SymbolGroup(x=dx),
-        )
+    def compute_derivatives(
+        self,
+        t: Symbol,
+        x: SymbolGroup[Symbol],
+        xd: SymbolGroup[Symbol],
+        u: SymbolGroup[Symbol],
+        p: SymbolGroup[Symbol],
+    ) -> SymbolGroup[Symbol]:
+        tau = p.tau
+        val_u = u.u
+        val_x = x.x
+        dx = (val_u - val_x) / tau
+        return SymbolGroup(x=dx)

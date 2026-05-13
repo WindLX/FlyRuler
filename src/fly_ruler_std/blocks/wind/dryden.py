@@ -33,7 +33,7 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
         *,
         parent: System,
     ):
-        super().__init__(backend, name=name, is_direct_feedthrough=False, parent=parent)
+        super().__init__(backend, name=name, parent=parent)
 
         # Internal constants
         self.max_height_low = 1000  # feet
@@ -71,12 +71,14 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
                 dim=(3,),
                 unit="m/s",
                 desc="Gust velocity in body frame [u, v, w]",
+                source="input",
             )
             .declare_output(
                 "gust_omega_body",
                 dim=(3,),
                 unit="rad/s",
                 desc="Gust angular velocity in body frame [p, q, r]",
+                source="input",
             )
             .declare_state("u_gw", dim=(1,), desc="State for u-gust")
             .declare_state("v_gw", dim=(2,), desc="State for v-gust")
@@ -414,7 +416,7 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
         d_states, _, _ = self._compute_core(x, u, p)
         return d_states
 
-    def compute_outputs(
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,

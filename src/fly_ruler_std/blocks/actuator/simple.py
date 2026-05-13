@@ -6,7 +6,6 @@ from fly_ruler_core import (
     Block,
     BlockConfig,
     BlockDefinition,
-    ForwardResult,
     MathBackend,
     Symbol,
     SymbolGroup,
@@ -47,7 +46,6 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
         super().__init__(
             backend=backend,
             name=name,
-            is_direct_feedthrough=False,
             parent=parent,
             config=config,
         )
@@ -58,7 +56,10 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
             BlockDefinition()
             .declare_input("command", dim=(config.adim,), desc="Actuator command")
             .declare_output(
-                "position_out", dim=(config.adim,), desc="Actuator position"
+                "position_out",
+                dim=(config.adim,),
+                desc="Actuator position",
+                source="state",
             )
             .declare_state(
                 "position", dim=(config.adim,), desc="Actuator position state"
@@ -91,14 +92,23 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
         )
         return bd
 
-    def forward(
+    def compute_state_dep_outputs(
+        self,
+        t: Symbol,
+        x: SymbolGroup,
+        xd: SymbolGroup,
+        p: SymbolGroup,
+    ) -> SymbolGroup[Symbol]:
+        return SymbolGroup(position_out=x.position)
+
+    def compute_derivatives(
         self,
         t: Symbol,
         x: SymbolGroup,
         xd: SymbolGroup,
         u: SymbolGroup,
         p: SymbolGroup,
-    ) -> ForwardResult[Symbol]:
+    ) -> SymbolGroup[Symbol]:
         backend = self.backend
 
         val_cmd = u.command
@@ -118,10 +128,7 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
             dpos = gain * error
             dpos = backend.clip(dpos, -rate_limit, rate_limit)
 
-        return ForwardResult(
-            y=SymbolGroup(position_out=val_pos),
-            x_dot=SymbolGroup(position=dpos),
-        )
+        return SymbolGroup(position=dpos)
 
     def constrain_continuous_states(
         self,

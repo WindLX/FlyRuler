@@ -4,7 +4,6 @@ from fly_ruler_core import (
     Block,
     BlockConfig,
     BlockDefinition,
-    ForwardResult,
     MathBackend,
     Symbol,
     SymbolGroup,
@@ -45,7 +44,9 @@ class StateSpace(Block[_StateSpaceConfig, Symbol]):
         bd = (
             BlockDefinition()
             .declare_input("u", dim=(config.udim,), desc="Control input")
-            .declare_output("y", dim=(config.ydim,), desc="System output")
+            .declare_output(
+                "y", dim=(config.ydim,), desc="System output", source="input"
+            )
             .declare_state("x", dim=(config.xdim,), desc="System state")
             .declare_param("A", dim=(config.xdim, config.xdim), desc="State matrix")
             .declare_param("B", dim=(config.xdim, config.udim), desc="Input matrix")
@@ -56,25 +57,32 @@ class StateSpace(Block[_StateSpaceConfig, Symbol]):
         )
         return bd
 
-    def forward(
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,
         xd: SymbolGroup,
         u: SymbolGroup,
         p: SymbolGroup,
-    ) -> ForwardResult[Symbol]:
-        A = p.A
-        B = p.B
+    ) -> SymbolGroup[Symbol]:
         C = p.C
         D = p.D
         val_x = x.x
         val_u = u.u
-
-        dx = A @ val_x + B @ val_u
         y = C @ val_x + D @ val_u
+        return SymbolGroup(y=y)
 
-        return ForwardResult(
-            y=SymbolGroup(y=y),
-            x_dot=SymbolGroup(x=dx),
-        )
+    def compute_derivatives(
+        self,
+        t: Symbol,
+        x: SymbolGroup,
+        xd: SymbolGroup,
+        u: SymbolGroup,
+        p: SymbolGroup,
+    ) -> SymbolGroup[Symbol]:
+        A = p.A
+        B = p.B
+        val_x = x.x
+        val_u = u.u
+        dx = A @ val_x + B @ val_u
+        return SymbolGroup(x=dx)

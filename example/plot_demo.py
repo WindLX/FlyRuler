@@ -69,7 +69,7 @@ def generate_sample_data():
         p = model.build_p({ss.A.path: A, ss.B.path: B, ss.C.path: C, ss.D.path: D})
 
         # 不同的控制输入
-        step_fn = model.discrete_fn
+        discrete_fn = model.discrete_fn
 
         for step_idx in range(steps):
             t = step_idx * dt
@@ -85,7 +85,7 @@ def generate_sample_data():
             u_batch[batch_idx, step_idx] = model.backend.asarray(u)
 
             # 执行一步
-            x_next, xd_next, y, mon = step_fn(model.backend.scalar(t), x, xd, u, p)
+            x_next, xd_next, y, mon = discrete_fn(model.backend.scalar(t), x, xd, u, p)
 
             y_batch[batch_idx, step_idx] = model.backend.asarray(y)
 

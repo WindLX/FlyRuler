@@ -4,7 +4,6 @@ from fly_ruler_core import (
     Block,
     BlockConfig,
     BlockDefinition,
-    ForwardResult,
     MathBackend,
     Symbol,
     SymbolGroup,
@@ -44,6 +43,9 @@ class Integrator(Block[_IntegratorConfig, Symbol]):
             BlockDefinition()
             .declare_input("xdot", dim=(config.xdim,), desc="State derivative")
             .declare_state("x", dim=(config.xdim,), desc="State")
+            .declare_output(
+                "x_out", dim=(config.xdim,), desc="State output", source="state"
+            )
             .declare_param(
                 "upper_limit",
                 dim=(config.xdim,),
@@ -57,17 +59,15 @@ class Integrator(Block[_IntegratorConfig, Symbol]):
         )
         return bd
 
-    def forward(
+    def compute_derivatives(
         self,
         t: Symbol,
         x: SymbolGroup[Symbol],
         xd: SymbolGroup[Symbol],
         u: SymbolGroup[Symbol],
         p: SymbolGroup[Symbol],
-    ) -> ForwardResult[Symbol]:
-        return ForwardResult(
-            x_dot=SymbolGroup(x=u.xdot),
-        )
+    ) -> SymbolGroup[Symbol]:
+        return SymbolGroup(x=u.xdot)
 
     def constrain_continuous_states(
         self,

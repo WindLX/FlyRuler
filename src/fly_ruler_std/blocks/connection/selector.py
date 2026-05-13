@@ -44,9 +44,7 @@ class Selector(Block[_SelectorConfig, Symbol]):
         parent: System,
         config: _SelectorConfig,
     ):
-        super().__init__(
-            backend, name, is_direct_feedthrough=True, parent=parent, config=config
-        )
+        super().__init__(backend, name, parent=parent, config=config)
 
     @classmethod
     def define(cls, config: _SelectorConfig) -> BlockDefinition:
@@ -54,12 +52,15 @@ class Selector(Block[_SelectorConfig, Symbol]):
             BlockDefinition()
             .declare_input("in", dim=(config.input_size,), desc="Input signal")
             .declare_output(
-                "out", dim=(config.output_size,), desc="Selected output signal"
+                "out",
+                dim=(config.output_size,),
+                desc="Selected output signal",
+                source="input",
             )
         )
         return bd
 
-    def compute_outputs(
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,

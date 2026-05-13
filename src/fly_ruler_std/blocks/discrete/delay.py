@@ -45,9 +45,7 @@ class Delay(Block[_DelayConfig, Symbol]):
         parent: System,
         config: _DelayConfig,
     ):
-        super().__init__(
-            backend, name, is_direct_feedthrough=False, config=config, parent=parent
-        )
+        super().__init__(backend, name, config=config, parent=parent)
 
         self.flatten_shape = (1, np.prod(config.shape).item())
 
@@ -58,7 +56,7 @@ class Delay(Block[_DelayConfig, Symbol]):
         bd = (
             BlockDefinition()
             .declare_input("u", dim=config.shape, desc="Input signal")
-            .declare_output("y", dim=config.shape, desc="Output signal")
+            .declare_output("y", dim=config.shape, desc="Output signal", source="state")
             .declare_discrete_state("buffer", dim=buffer_shape, desc="Delay buffer")
             .declare_param(
                 "initial_value",
@@ -68,12 +66,11 @@ class Delay(Block[_DelayConfig, Symbol]):
         )
         return bd
 
-    def compute_outputs(
+    def compute_state_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup,
         xd: SymbolGroup,
-        u: SymbolGroup,
         p: SymbolGroup,
     ) -> SymbolGroup:
         # y = buffer 的最后一个元素 (最旧的数据)
