@@ -6,24 +6,27 @@ A FlyRuler quadcopter model built on `fly_ruler_core` and `fly_ruler_std`.
 
 | File                       | Description                                       |
 | -------------------------- | ------------------------------------------------- |
-| `src/quad/blocks/rotor.py` | `QuadRotorMotor` — motor dynamics + aerodynamics  |
-| `src/quad/system.py`       | `build_quad_system` — wires rotor + rigid body    |
-| `src/quad/config.py`       | Configuration loader from `config.toml`           |
+| `src/fr_quad/blocks/rotor.py` | Motor dynamics, aerodynamic force/moment, gravity force helpers |
+| `src/fr_quad/system.py`       | `build_quad_system` — wires motor, aero, gravity + rigid body |
+| `src/fr_quad/config.py`       | Configuration loader from `config.toml`           |
 | `config.toml`              | Physical parameters (mass, inertia, motor tables) |
 
 ## Topology
 
 ```
-motor_cmds  →  QuadRotorMotor  →  force_body   →  RigidBody6DOF
-                                   moment_body  →  RigidBody6DOF
-RigidBody6DOF.vel_body_out  →  QuadRotorMotor.vel_body
+motor_cmds -> QuadRotorMotor -> QuadRotorAerodynamics -> moment_body -> RigidBody6DOF
+                                      |
+ConstantGravity -> GravityForce ------+-> BodyForceSum -> force_body -> RigidBody6DOF
+
+RigidBody6DOF.vel_body_out -> QuadRotorAerodynamics.vel_body
+RigidBody6DOF.quat_out     -> GravityForce.quat
 ```
 
 ## Usage
 
 ```python
-from quad.system import build_quad_system, build_initial_state
-from quad.blocks import QuadRotorConfig
+from fr_quad.system import build_quad_system, build_initial_state
+from fr_quad.blocks import QuadRotorConfig
 from fly_ruler_core import Compiler, CompilerSpec
 from fly_ruler_std.backends import NumpyBackend
 from fly_ruler_std.integrator import RK4Integrator
@@ -40,11 +43,10 @@ xd0 = model.build_xd()
 x, xd, y, mon = model.discrete_fn(0.0, x0, xd0, u0, p0)
 ```
 
-`RigidBody6DOF` now declares safe parameter defaults (`mass=1 kg`,
-identity inertia, zero reference LLA), so `model.build_p({})` is valid for
-smoke tests and structural checks. For physically meaningful quadrotor
-simulation, load `config.toml` and override the rigid-body parameters, as the
-examples do.
+`RigidBody6DOF`, `ConstantGravity`, and `GravityForce` declare safe parameter
+defaults, so `model.build_p({})` is valid for smoke tests and structural
+checks. For physically meaningful quadrotor simulation, load `config.toml` and
+override both the rigid-body mass and `gravity_force.mass`, as the examples do.
 
 ## Examples
 
@@ -66,7 +68,7 @@ should reuse the cached module.
 ## Development
 
 ```bash
-cd models/quad
-uv sync
-uv run pytest tests/
+just setup
+# uv sync
+# uv run pytest tests/
 ```

@@ -1,8 +1,4 @@
-"""Quadrotor System builder.
-
-Wires :class:`QuadRotorMotor` and :class:`RigidBody6DOF` into a
-complete quadcopter model.
-"""
+"""Quadrotor System builder."""
 
 from __future__ import annotations
 
@@ -10,9 +6,15 @@ from typing import Any, Type
 
 import numpy as np
 from fly_ruler_core import CompiledModel, System
-from fly_ruler_std.blocks.physics import RigidBody6DOF
+from fly_ruler_std.blocks.physics import ConstantGravity, RigidBody6DOF
 
-from fr_quad.blocks import QuadRotorConfig, QuadRotorMotor
+from fr_quad.blocks import (
+    BodyForceSum,
+    GravityForce,
+    QuadRotorAerodynamics,
+    QuadRotorConfig,
+    QuadRotorMotor,
+)
 
 
 def build_quad_system(
@@ -24,9 +26,11 @@ def build_quad_system(
 
     The topology is::
 
-        motor_cmds  ->  QuadRotorMotor  ->  force_body  ->  RigidBody6DOF
-                                          ->  moment_body ->  RigidBody6DOF
-        RigidBody6DOF.vel_body_out  ->  QuadRotorMotor.vel_body
+        motor_cmds -> QuadRotorMotor -> QuadRotorAerodynamics -> moment_body
+                                             |                    -> RigidBody6DOF
+        ConstantGravity -> GravityForce -----+-> BodyForceSum -> force_body
+        RigidBody6DOF.vel_body_out  -> QuadRotorAerodynamics.vel_body
+        RigidBody6DOF.quat_out      -> GravityForce.quat
 
     Args:
         backend: Math backend class (e.g. ``NumpyBackend``, ``CasADiBackend``).
@@ -45,20 +49,41 @@ def build_quad_system(
         config=RigidBody6DOF.Config(enable_external_mass=False),
     )
 
-    # --- Rotor / motor + aerodynamics ---
+    # --- Rotor motor dynamics ---
     rotor = system.add_block(
         QuadRotorMotor,
         name="rotor",
         config=rotor_config,
     )
 
+    # --- Aerodynamic force / moment ---
+    aero = system.add_block(
+        QuadRotorAerodynamics,
+        name="aerodynamics",
+        config=rotor_config,
+    )
+
+    # --- Gravity force ---
+    gravity = system.add_block(ConstantGravity, name="gravity")
+    gravity_force = system.add_block(GravityForce, name="gravity_force")
+    force_sum = system.add_block(BodyForceSum, name="body_force_sum")
+
     # --- Connections ---
-    # Aerodynamic force / moment -> rigid body
-    system.connect(rotor.outputs["force_body"], rb.inputs["force_body"])
-    system.connect(rotor.outputs["moment_body"], rb.inputs["moment_body"])
+    # Motor RPMs drive the aerodynamic lookup.
+    system.connect(rotor.outputs["motor_rpms_out"], aero.inputs["motor_rpms"])
 
     # Body velocity feedback for drag computation
-    system.connect(rb.outputs["vel_body_out"], rotor.inputs["vel_body"])
+    system.connect(rb.outputs["vel_body_out"], aero.inputs["vel_body"])
+
+    # Gravity is produced in NED and converted to a body-frame force.
+    system.connect(gravity.outputs["g_ned"], gravity_force.inputs["g_ned"])
+    system.connect(rb.outputs["quat_out"], gravity_force.inputs["quat"])
+
+    # Total body-frame force and moment -> rigid body
+    system.connect(aero.outputs["force_body"], force_sum.inputs["force_a"])
+    system.connect(gravity_force.outputs["force_body"], force_sum.inputs["force_b"])
+    system.connect(force_sum.outputs["force_body"], rb.inputs["force_body"])
+    system.connect(aero.outputs["moment_body"], rb.inputs["moment_body"])
 
     # --- Expose system ports ---
     system.expose_input("motor_cmds", rotor.inputs["motor_cmds"])

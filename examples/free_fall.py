@@ -31,6 +31,7 @@ def main() -> None:
 
     # Load physical parameters from config.toml
     rb = sys.blocks["rigid_body"]
+    gravity_force = sys.blocks["gravity_force"]
     config_path = Path(__file__).parent.parent / "config.toml"
     _rotor_cfg, rb_params = load_config(config_path)
     p0 = model.build_p(
@@ -39,6 +40,7 @@ def main() -> None:
             rb.params["inertia"].path: rb_params["inertia"],
             rb.params["inertia_inv"].path: rb_params["inertia_inv"],
             rb.params["ref_lla"].path: rb_params["ref_lla"],
+            gravity_force.params["mass"].path: rb_params["mass"],
         }
     )
 
@@ -74,7 +76,7 @@ def main() -> None:
 
     recorder.save()
 
-    print("\nExpected: z decreases (free fall), vz becomes negative.")
+    print("\nExpected: NED z increases during free fall, vz becomes positive.")
 
 
 if __name__ == "__main__":

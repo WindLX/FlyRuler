@@ -60,12 +60,14 @@ class TestQuadCompilation:
         inertia = np.array(uav["inertia"], dtype=np.float64).reshape(3, 3)
         inertia_inv = np.linalg.inv(inertia)
         rb = sys.blocks["rigid_body"]
+        gravity_force = sys.blocks["gravity_force"]
         return model.build_p(
             {
                 rb.params["mass"].path: np.array([uav["mass"]]),
                 rb.params["inertia"].path: inertia,
                 rb.params["inertia_inv"].path: inertia_inv,
                 rb.params["ref_lla"].path: np.zeros(3),
+                gravity_force.params["mass"].path: np.array([uav["mass"]]),
             }
         )
 
@@ -89,10 +91,10 @@ class TestQuadCompilation:
             t = i * 0.01
             x, xd, y, _ = model.discrete_fn(t, x, xd, u0, p0)
 
-        # After free-fall, NED z-position should decrease (negative)
+        # After free-fall, NED z-position should increase (Down is positive).
         y_group = model.get_y(y)
         pos_ned = y_group[sys.pos_ned.path]
-        assert pos_ned[2] < 0.0  # falling down
+        assert pos_ned[2] > 0.0
 
     def test_motor_spin_up(self, rotor_config: QuadRotorConfig) -> None:
         """With full throttle, motor RPMs should increase."""
