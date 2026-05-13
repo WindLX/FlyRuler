@@ -3,12 +3,17 @@ export type LinePattern = 'solid' | 'dashed' | 'dotted'
 export type CurveKey = string
 
 export interface FileMetadata {
-  backend: string
-  dt: number
+  backend?: string
+  dt?: number
   timestamp: string
   total_records: number
   save_timestamp: string
   columns: string[]
+  compiled_model?: {
+    backend?: string
+    dt?: number
+    [key: string]: unknown
+  }
 }
 
 export interface DataSourceSummary {

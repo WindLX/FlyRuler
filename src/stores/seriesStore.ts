@@ -127,7 +127,11 @@ export const useSeriesStore = defineStore('series', () => {
 
       const nextCache = { ...curveCache.value }
       for (const series of response.series) {
-        nextCache[createCacheKey(series.key, queryWindow.value, maxPoints.value)] = series
+        const curveKey = createCurveKey(series.sourceId, series.batch, series.column)
+        nextCache[createCacheKey(curveKey, queryWindow.value, maxPoints.value)] = {
+          ...series,
+          key: curveKey,
+        }
       }
       curveCache.value = nextCache
     })()

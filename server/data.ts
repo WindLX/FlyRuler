@@ -333,13 +333,29 @@ async function readMetadata(
 ): Promise<DataSourceSummary["metadata"] | undefined> {
   try {
     const content = await Deno.readTextFile(metadataPath);
-    return JSON.parse(content) as DataSourceSummary["metadata"];
+    return normalizeMetadata(
+      JSON.parse(content) as DataSourceSummary["metadata"],
+    );
   } catch (error: unknown) {
     if (isNotFound(error)) {
       return undefined;
     }
     throw error;
   }
+}
+
+function normalizeMetadata(
+  metadata: DataSourceSummary["metadata"] | undefined,
+): DataSourceSummary["metadata"] | undefined {
+  if (!metadata) {
+    return undefined;
+  }
+
+  return {
+    ...metadata,
+    backend: metadata.backend ?? metadata.compiled_model?.backend,
+    dt: metadata.dt ?? metadata.compiled_model?.dt,
+  };
 }
 
 async function runRowObjects(
@@ -434,7 +450,7 @@ function createCurveKey(
   batch: number,
   column: string,
 ): string {
-  return `${sourceId}:${batch}:${column}`;
+  return `${sourceId}::${batch}::${column}`;
 }
 
 function isNotFound(error: unknown): boolean {
