@@ -13,6 +13,12 @@ from pydantic import Field
 
 from ..registry import register
 
+_NO_LIMIT = 1.0e12
+
+
+def _filled(size: int, value: float) -> list[float]:
+    return [value] * size
+
 
 class _IntegratorConfig(BlockConfig):
     xdim: int = Field(1, gt=0, description="Dimension of state vector")
@@ -50,11 +56,13 @@ class Integrator(Block[_IntegratorConfig, Symbol]):
                 "upper_limit",
                 dim=(config.xdim,),
                 desc="Upper limits for state variables",
+                default=_filled(config.xdim, _NO_LIMIT),
             )
             .declare_param(
                 "lower_limit",
                 dim=(config.xdim,),
                 desc="Lower limits for state variables",
+                default=_filled(config.xdim, -_NO_LIMIT),
             )
         )
         return bd

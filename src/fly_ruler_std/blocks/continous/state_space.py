@@ -14,6 +14,14 @@ from pydantic import Field
 from ..registry import register
 
 
+def _zeros(rows: int, cols: int) -> list[list[float]]:
+    return [[0.0 for _ in range(cols)] for _ in range(rows)]
+
+
+def _rect_identity(rows: int, cols: int) -> list[list[float]]:
+    return [[1.0 if row == col else 0.0 for col in range(cols)] for row in range(rows)]
+
+
 class _StateSpaceConfig(BlockConfig):
     xdim: int = Field(1, gt=0, description="Dimension of state vector")
     udim: int = Field(1, gt=0, description="Dimension of input vector")
@@ -48,11 +56,29 @@ class StateSpace(Block[_StateSpaceConfig, Symbol]):
                 "y", dim=(config.ydim,), desc="System output", source="input"
             )
             .declare_state("x", dim=(config.xdim,), desc="System state")
-            .declare_param("A", dim=(config.xdim, config.xdim), desc="State matrix")
-            .declare_param("B", dim=(config.xdim, config.udim), desc="Input matrix")
-            .declare_param("C", dim=(config.ydim, config.xdim), desc="Output matrix")
             .declare_param(
-                "D", dim=(config.ydim, config.udim), desc="Feedthrough matrix"
+                "A",
+                dim=(config.xdim, config.xdim),
+                desc="State matrix",
+                default=_zeros(config.xdim, config.xdim),
+            )
+            .declare_param(
+                "B",
+                dim=(config.xdim, config.udim),
+                desc="Input matrix",
+                default=_zeros(config.xdim, config.udim),
+            )
+            .declare_param(
+                "C",
+                dim=(config.ydim, config.xdim),
+                desc="Output matrix",
+                default=_rect_identity(config.ydim, config.xdim),
+            )
+            .declare_param(
+                "D",
+                dim=(config.ydim, config.udim),
+                desc="Feedthrough matrix",
+                default=_zeros(config.ydim, config.udim),
             )
         )
         return bd

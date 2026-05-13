@@ -165,17 +165,40 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
             )
         else:
             bd.declare_param(
-                "mass", dim=(1,), unit="kg", desc="Mass of the vehicle"
+                "mass",
+                dim=(1,),
+                unit="kg",
+                desc="Mass of the vehicle",
+                default=[1.0],
             ).declare_param(
-                "inertia", dim=(3, 3), unit="kg*m^2", desc="Inertia matrix"
+                "inertia",
+                dim=(3, 3),
+                unit="kg*m^2",
+                desc="Inertia matrix",
+                default=[
+                    [1.0, 0.0, 0.0],
+                    [0.0, 1.0, 0.0],
+                    [0.0, 0.0, 1.0],
+                ],
             ).declare_param(
                 "inertia_inv",
                 dim=(3, 3),
                 unit="1/(kg*m^2)",
                 desc="Inverse of inertia matrix",
+                default=[
+                    [1.0, 0.0, 0.0],
+                    [0.0, 1.0, 0.0],
+                    [0.0, 0.0, 1.0],
+                ],
             )
 
-        bd.declare_param("ref_lla", dim=(3,), unit="deg,m", desc="Reference LLA")
+        bd.declare_param(
+            "ref_lla",
+            dim=(3,),
+            unit="deg,m",
+            desc="Reference LLA",
+            default=[0.0, 0.0, 0.0],
+        )
         return bd
 
     def compute_state_dep_outputs(

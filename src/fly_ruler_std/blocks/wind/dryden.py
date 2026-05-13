@@ -91,14 +91,22 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
                 dim=(1,),
                 unit="m/s",
                 desc="Low altitude wind speed",
+                default=[15.0],
             )
             .declare_param(
                 "scale_length_high",
                 dim=(1,),
                 unit="m",
                 desc="High altitude scale length (1750 ft)",
+                default=[533.4],
             )
-            .declare_param("wing_span", dim=(1,), unit="m", desc="Wing span")
+            .declare_param(
+                "wing_span",
+                dim=(1,),
+                unit="m",
+                desc="Wing span",
+                default=[10.0],
+            )
         )
         return bd
 

@@ -75,6 +75,7 @@ class NativeCompiledModel(CompiledModel[np.ndarray]):
             execution_order=compiled_model.execution_order,
             block_map=compiled_model.block_map,
             system=compiled_model.system,
+            param_defaults=compiled_model.param_defaults,
             dt=compiled_model.dt,
             backend=NumpyBackend,
             build_info=build_info,

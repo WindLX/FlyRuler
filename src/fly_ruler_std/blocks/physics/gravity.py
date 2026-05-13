@@ -43,7 +43,7 @@ class ConstantGravity(ConfiglessBlock[Symbol]):
                 desc="Gravity vector in NED frame",
                 source="state",
             )
-            .declare_param("g0", dim=(1,), unit="m/s^2")
+            .declare_param("g0", dim=(1,), unit="m/s^2", default=[9.80665])
         )
         return bd
 

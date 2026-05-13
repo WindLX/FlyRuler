@@ -65,7 +65,7 @@ class Derivative(Block[_DerivativeConfig, Symbol]):
                 "dy", dim=(config.xdim,), desc="Filtered derivative", source="input"
             )
             .declare_state("x", dim=(config.xdim,), desc="Filter internal state")
-            .declare_param("tau", dim=(1,), desc="Time constant")
+            .declare_param("tau", dim=(1,), desc="Time constant", default=[config.tau])
         )
 
     def compute_input_dep_outputs(

@@ -15,6 +15,13 @@ from pydantic import Field
 from ..registry import register
 
 
+def _zeros(shape: tuple[int, ...]) -> list[float] | list[list[float]]:
+    if len(shape) == 1:
+        return [0.0] * shape[0]
+    rows, cols = shape
+    return [[0.0 for _ in range(cols)] for _ in range(rows)]
+
+
 class _DelayConfig(BlockConfig):
     steps: int = Field(1, gt=0, description="Number of delay steps")
     shape: tuple[int,] | tuple[int, int] = Field(
@@ -62,6 +69,7 @@ class Delay(Block[_DelayConfig, Symbol]):
                 "initial_value",
                 dim=config.shape,
                 desc="Initial value for delay buffer",
+                default=_zeros(config.shape),
             )
         )
         return bd

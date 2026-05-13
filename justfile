@@ -90,19 +90,19 @@ check: lint typecheck
 # Lint 检查
 lint:
     echo "Checking Python code..."
-    uv run ruff check src/ tests/ example/
-    uv run ruff format src/ tests/ example/ --check
+    uv run ruff check src/ tests/ examples/
+    uv run ruff format src/ tests/ examples/ --check
 
 # 类型检查
 typecheck:
     echo "Running type check..."
-    uv run mypy src/ tests/ example/
+    uv run mypy src/ tests/ examples/
 
 # 修复自动可修复的 linting 问题
 fix:
     echo "Fixing Python code..."
-    uv run ruff check --fix src/ tests/ example/
-    uv run ruff format src/ tests/ example/
+    uv run ruff check --fix src/ tests/ examples/
+    uv run ruff format src/ tests/ examples/
     echo "✓ Fixes applied!"
 
 # ============================================================
@@ -110,14 +110,14 @@ fix:
 # ============================================================
 
 # 运行 recorder 示例
-example-recorder:
-    echo "Running recorder example..."
-    uv run python example/recorder_examples.py
+examples-recorder:
+    echo "Running recorder examples..."
+    uv run python examples/recorder_exampless.py
 
 # 运行 codegen 示例
-example-codegen:
+examples-codegen:
     echo "Running codegen demo..."
-    uv run python example/codegen_demo.py
+    uv run python examples/codegen_demo.py
 
 # ============================================================
 # 清理

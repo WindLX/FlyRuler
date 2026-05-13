@@ -10,6 +10,7 @@ from __future__ import annotations
 import platform
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from .config import CodegenConfig
@@ -36,6 +37,11 @@ def _get_extension_suffix() -> str:
     if platform.system() == "Windows":
         return ".pyd"
     return ".so"
+
+
+def _python_cmake_args() -> list[str]:
+    """Return CMake arguments that bind pybind11 to this Python interpreter."""
+    return [f"-DPython_EXECUTABLE={sys.executable}"]
 
 
 def build_native_module(
@@ -68,6 +74,7 @@ def build_native_module(
         "-B",
         str(build_dir),
         f"-DCMAKE_BUILD_TYPE={config.build_type}",
+        *_python_cmake_args(),
     ]
 
     # On Windows with MSVC, ensure we use the correct architecture matching Python.

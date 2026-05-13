@@ -14,6 +14,13 @@ from pydantic import Field
 from ..registry import register
 
 
+def _zeros(shape: tuple[int, ...]) -> list[float] | list[list[float]]:
+    if len(shape) == 1:
+        return [0.0] * shape[0]
+    rows, cols = shape
+    return [[0.0 for _ in range(cols)] for _ in range(rows)]
+
+
 class _MemoryConfig(BlockConfig):
     shape: tuple[int,] | tuple[int, int] = Field(
         (1,), description="Shape of the input signal"
@@ -59,6 +66,7 @@ class Memory(Block[_MemoryConfig, Symbol]):
                 "initial_value",
                 dim=config.shape,
                 desc="Initial memory value",
+                default=_zeros(config.shape),
             )
         )
         return bd

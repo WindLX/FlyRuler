@@ -53,6 +53,7 @@ class WindShear(ConfiglessBlock[Symbol]):
                 dim=(1,),
                 unit="m",
                 desc="Runway altitude in meters ",
+                default=[0.0],
             )
         )
         return bd

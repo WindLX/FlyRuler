@@ -15,6 +15,12 @@ from pydantic import Field
 
 from ..registry import register
 
+_NO_LIMIT = 1.0e12
+
+
+def _filled(size: int, value: float) -> list[float]:
+    return [value] * size
+
 
 class _SimpleActuatorConfig(BlockConfig):
     adim: int = Field(1, gt=0, description="Actuator dimension")
@@ -68,26 +74,31 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
                 "gain",
                 dim=(config.adim,),
                 desc="Actuator gain",
+                default=_filled(config.adim, 1.0),
             )
             .declare_param(
                 "rate_limit",
                 dim=(config.adim,),
                 desc="Actuator rate limit",
+                default=_filled(config.adim, _NO_LIMIT),
             )
             .declare_param(
                 "position_lower",
                 dim=(config.adim,),
                 desc="Actuator position lower limit",
+                default=_filled(config.adim, -_NO_LIMIT),
             )
             .declare_param(
                 "position_upper",
                 dim=(config.adim,),
                 desc="Actuator position upper limit",
+                default=_filled(config.adim, _NO_LIMIT),
             )
             .declare_param(
                 "initial_position",
                 dim=(config.adim,),
                 desc="Initial actuator position",
+                default=_filled(config.adim, 0.0),
             )
         )
         return bd
