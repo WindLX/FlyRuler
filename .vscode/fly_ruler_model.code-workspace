@@ -1,0 +1,25 @@
+{
+  "folders": [
+    {
+      "path": "../packages/fly_ruler_core",
+    },
+    {
+      "path": "../packages/fly_ruler_std",
+    },
+    {
+      "path": "../models/fr_quad",
+    },
+    {
+      "path": "../models/fr_f16",
+    },
+    {
+      "path": "../models/fr_gtm",
+    },
+  ],
+  "settings": {
+    "[python]": {
+      "editor.defaultFormatter": "charliermarsh.ruff",
+      "editor.formatOnSave": true,
+    },
+  },
+}

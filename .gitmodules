@@ -13,3 +13,6 @@
 [submodule "packages/fly_ruler_env"]
 	path = packages/fly_ruler_env
 	url = git@github.com:WindLX/fly_ruler_env.git
+[submodule "models/fr_quad"]
+	path = models/fr_quad
+	url = git@github.com:WindLX/fr_quad.git
