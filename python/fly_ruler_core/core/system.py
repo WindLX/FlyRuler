@@ -3,7 +3,7 @@ from typing import Any, Generic, Type, TypeVar
 from .._core import PyTopology, SystemId
 from .backend import MathBackend
 from .base import FlyRulerObject
-from .block import Block
+from .block import Block, ConfiglessBlock
 from .interface import BlockConfig, SystemProxySpec
 from .port import Port, SystemProxyPort
 from .types import Symbol
@@ -91,12 +91,19 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
         name: str,
         config: BlockConfig | None = None,
     ) -> TBlock:
-        blk = block_cls(
-            backend=self._backend,
-            parent=self,
-            name=name,
-            config=config,
-        )
+        if issubclass(block_cls, ConfiglessBlock):
+            blk = block_cls(
+                backend=self._backend,
+                parent=self,
+                name=name,
+            )
+        else:
+            blk = block_cls(
+                backend=self._backend,
+                parent=self,
+                name=name,
+                config=config,
+            )
         self._blocks[name] = blk
         return blk
 
