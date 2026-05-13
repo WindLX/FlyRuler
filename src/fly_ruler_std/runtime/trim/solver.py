@@ -51,6 +51,7 @@ class TrimSolver:
         valid_x = set(self.model.x_keys)
         valid_u = set(self.model.u_keys)
         valid_y = set(self.model.y_keys)
+        valid_p = set(self.model.p_keys)
 
         for d in (
             self.spec.state_value,
@@ -71,6 +72,10 @@ class TrimSolver:
                 if key not in valid_y:
                     raise KeyError(f"TrimSpec key '{key}' 不在 model y_keys 中。")
 
+        for key in self.spec.param_value:
+            if key not in valid_p:
+                raise KeyError(f"TrimSpec key '{key}' 不在 model p_keys 中。")
+
     # --- 求解 ---
 
     def solve(self, verbose: bool = False) -> TrimResult:
@@ -81,9 +86,8 @@ class TrimSolver:
         # 固定离散状态 & 参数
         t_sym = ca.SX.zeros(1)  # type: ignore
         n_xd = self.model.layout.discrete_states.total_size
-        n_p = self.model.layout.parameters.total_size
         xd_fixed = ca.SX.zeros(n_xd)  # type: ignore
-        p_fixed = ca.SX.zeros(n_p)  # type: ignore
+        p_fixed = self.model.build_p(self.spec.param_value)
 
         # 2. 调用 continuous_fn → 符号表达式
         x_dot_raw, _, y_raw, _ = self.model.continuous_fn(
@@ -112,18 +116,23 @@ class TrimSolver:
         lbg: list[float] = []
         ubg: list[float] = []
 
-        def _add_eq(sym_expr: ca.SX, target: float) -> None:
-            expr = sym_expr - target
+        def _add_eq(sym_expr: ca.SX, target: float | np.ndarray) -> None:
+            n = int(sym_expr.numel())
+            target_vec = _constraint_vector(target, n, "equality target")
+            expr = sym_expr - ca.DM(target_vec)
             g.append(expr)
-            n = int(expr.numel())
             lbg.extend([0.0] * n)
             ubg.extend([0.0] * n)
 
-        def _add_bound(sym_expr: ca.SX, lb: float | None, ub: float | None) -> None:
+        def _add_bound(
+            sym_expr: ca.SX,
+            lb: float | np.ndarray | None,
+            ub: float | np.ndarray | None,
+        ) -> None:
             g.append(sym_expr)
             n = int(sym_expr.numel())
-            lbg.extend([lb if lb is not None else -np.inf] * n)
-            ubg.extend([ub if ub is not None else np.inf] * n)
+            lbg.extend(_bound_vector(lb, n, -np.inf, "lower bound"))
+            ubg.extend(_bound_vector(ub, n, np.inf, "upper bound"))
 
         for key, val in self.spec.state_value.items():
             if val is not None:
@@ -256,21 +265,45 @@ def _build_z0(
     z0 = np.zeros(nx + nu)
 
     for key, guess_val in spec.initial_guess.items():
-        arr = np.atleast_1d(np.asarray(guess_val, dtype=float))
         slc = x_slices.get(key) or u_slices.get(key)
         if slc is not None:
             n = slc.stop - slc.start
+            arr = _constraint_vector(guess_val, n, f"initial_guess[{key!r}]")
             z0[
                 nx + slc.start if key in u_slices else slc.start : (
                     nx + slc.stop if key in u_slices else slc.stop
                 )
-            ] = arr[:n]
+            ] = arr
 
     # state_value as fallback initial guess
     for key, sv_val in spec.state_value.items():
         if sv_val is not None and key not in spec.initial_guess:
             slc = x_slices.get(key)
             if slc is not None:
-                z0[slc] = float(sv_val)  # type: ignore[arg-type]
+                z0[slc] = _constraint_vector(sv_val, slc.stop - slc.start, key)
 
     return z0
+
+
+def _constraint_vector(
+    value: float | np.ndarray | list[float],
+    size: int,
+    label: str,
+) -> np.ndarray:
+    arr = np.atleast_1d(np.asarray(value, dtype=float)).reshape(-1)
+    if arr.size == 1:
+        return np.full(size, float(arr[0]))
+    if arr.size != size:
+        raise ValueError(f"{label} has size {arr.size}, expected 1 or {size}.")
+    return arr
+
+
+def _bound_vector(
+    value: float | np.ndarray | None,
+    size: int,
+    default: float,
+    label: str,
+) -> list[float]:
+    if value is None:
+        return [default] * size
+    return _constraint_vector(value, size, label).tolist()

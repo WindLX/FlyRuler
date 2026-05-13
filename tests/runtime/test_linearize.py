@@ -91,6 +91,25 @@ class TestLinearizationBasic:
         result = LinearizationSolver(model, spec).solve()
         np.testing.assert_allclose(result.A, [[0.0, 1.0], [-2.0, -3.0]], atol=1e-10)
 
+    def test_param_defaults_are_used_for_missing_overrides(self, linear_system_model):
+        """Missing p_override entries should come from model param defaults."""
+        model, km = linear_system_model
+        spec = LinearizationSpec(
+            x_op={km["x"]: [0.0, 0.0]},
+            u_op={km["u"]: [0.0]},
+            y_keys=[km["y"]],
+            p_override={
+                km["A"]: [[0.0, 1.0], [-2.0, -3.0]],
+                km["B"]: [[0.0], [1.0]],
+            },
+        )
+        result = LinearizationSolver(model, spec).solve()
+
+        np.testing.assert_allclose(result.A, [[0.0, 1.0], [-2.0, -3.0]], atol=1e-10)
+        np.testing.assert_allclose(result.B, [[0.0], [1.0]], atol=1e-10)
+        np.testing.assert_allclose(result.C, [[1.0, 0.0]], atol=1e-10)
+        np.testing.assert_allclose(result.D, [[0.0]], atol=1e-10)
+
     def test_output_channels_are_recorded(self, linear_system_model):
         """y_op and x_dot_op should be computed."""
         model, km = linear_system_model

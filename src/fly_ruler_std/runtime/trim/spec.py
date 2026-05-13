@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias
 
-from pydantic import BaseModel, Field, model_validator
+import numpy as np
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+ConstraintValue: TypeAlias = float | np.ndarray
+OptionalConstraintValue: TypeAlias = ConstraintValue | None
+BoundValue: TypeAlias = float | np.ndarray | None
 
 
 class TrimSpec(BaseModel):
@@ -23,22 +28,28 @@ class TrimSpec(BaseModel):
     """
 
     # --- 固定值约束 (= target) ---
-    state_value: dict[str, float | None] = Field(
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    state_value: dict[str, OptionalConstraintValue] = Field(
         default_factory=dict,
         description="状态固定值约束: {key: value}。\
             如果 value 为 None 则该状态完全自由。",
     )
-    input_value: dict[str, float | None] = Field(
+    input_value: dict[str, OptionalConstraintValue] = Field(
         default_factory=dict,
         description="输入固定值约束: {key: value}",
     )
-    output_value: dict[str, float | None] = Field(
+    output_value: dict[str, OptionalConstraintValue] = Field(
         default_factory=dict,
         description="输出固定值约束: {key: value}",
     )
+    param_value: dict[str, ConstraintValue] = Field(
+        default_factory=dict,
+        description="固定参数值: {key: value}。未指定参数使用 CompiledModel 默认值。",
+    )
 
     # --- 导数约束 ---
-    state_derivative: dict[str, float] = Field(
+    state_derivative: dict[str, ConstraintValue] = Field(
         default_factory=dict,
         description=(
             "状态导数值约束 (默认 0 表示稳态): "
@@ -47,21 +58,21 @@ class TrimSpec(BaseModel):
     )
 
     # --- 范围约束 (lb, ub) ---
-    state_bounds: dict[str, tuple[float | None, float | None]] = Field(
+    state_bounds: dict[str, tuple[BoundValue, BoundValue]] = Field(
         default_factory=dict,
         description="状态范围约束: {key: (lb, ub)}。None 表示无界。",
     )
-    input_bounds: dict[str, tuple[float | None, float | None]] = Field(
+    input_bounds: dict[str, tuple[BoundValue, BoundValue]] = Field(
         default_factory=dict,
         description="输入范围约束: {key: (lb, ub)}",
     )
-    output_bounds: dict[str, tuple[float | None, float | None]] = Field(
+    output_bounds: dict[str, tuple[BoundValue, BoundValue]] = Field(
         default_factory=dict,
         description="输出范围约束: {key: (lb, ub)}",
     )
 
     # --- 初始猜测 ---
-    initial_guess: dict[str, float | list[float]] = Field(
+    initial_guess: dict[str, ConstraintValue | list[float]] = Field(
         default_factory=dict,
         description=(
             "用户指定的初始猜测值，格式同 state_value。"

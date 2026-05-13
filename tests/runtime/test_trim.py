@@ -42,6 +42,20 @@ class TestTrimSpec:
         spec = TrimSpec(state_value={"Root.ss::x": 1.0})
         assert spec.state_value["Root.ss::x"] == 1.0
 
+    def test_vector_constraint_values(self):
+        from fly_ruler_std.runtime.trim import TrimSpec
+
+        target = np.array([0.0, 1.0])
+        spec = TrimSpec(
+            state_value={"Root.ss::x": target},
+            state_derivative={"Root.ss::x": np.zeros(2)},
+            input_bounds={"Root::u_in": (np.array([-1.0]), np.array([1.0]))},
+            param_value={"Root.ss::A": np.zeros((2, 2))},
+        )
+
+        np.testing.assert_allclose(spec.state_value["Root.ss::x"], target)
+        np.testing.assert_allclose(spec.state_derivative["Root.ss::x"], np.zeros(2))
+
     def test_state_derivative(self):
         from fly_ruler_std.runtime.trim import TrimSpec
 
@@ -80,6 +94,24 @@ class TestTrimSolverValidation:
             output_value={"Root::y_out": 0.0},
         )
         # Should not raise
+        TrimSolver(ss_compiled_model, spec)
+
+    def test_invalid_param_key_raises(self, ss_compiled_model):
+        from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
+
+        spec = TrimSpec(param_value={"nonexistent_param": 1.0})
+        with pytest.raises(KeyError, match="nonexistent_param"):
+            TrimSolver(ss_compiled_model, spec)
+
+    def test_vector_constraints_ok(self, ss_compiled_model):
+        from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
+
+        spec = TrimSpec(
+            state_derivative={ss_compiled_model.x_keys[0]: np.zeros(2)},
+            state_bounds={ss_compiled_model.x_keys[0]: (np.array([-1.0, -1.0]), None)},
+            initial_guess={ss_compiled_model.x_keys[0]: np.array([0.1, -0.1])},
+        )
+
         TrimSolver(ss_compiled_model, spec)
 
 
@@ -138,6 +170,18 @@ class TestTrimSolverSolve:
         solver = TrimSolver(model, spec)
         result = solver.solve(verbose=False)
         assert result.x_opt is not None
+
+    def test_vector_state_derivative_constraint_solves(self, ss_compiled_model):
+        from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
+
+        model = ss_compiled_model
+        spec = TrimSpec(
+            state_derivative={model.x_keys[0]: np.zeros(2)},
+            input_bounds={"Root::u_in": (np.array([-5.0]), np.array([5.0]))},
+        )
+
+        result = TrimSolver(model, spec).solve(verbose=False)
+        assert len(result.x_opt) == 2
 
     def test_result_repr(self, ss_compiled_model):
         from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec

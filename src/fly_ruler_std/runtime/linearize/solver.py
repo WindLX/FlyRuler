@@ -111,9 +111,7 @@ class LinearizationSolver:
         n_xd = self.model.layout.discrete_states.total_size
         t_sym = ca.SX.zeros(1)  # type: ignore
         xd_fixed_sym = ca.SX.zeros(n_xd)  # type: ignore
-        p_flat = self._build_op_vec(
-            self.model.p_keys, self._p_sizes, self.spec.p_override
-        )
+        p_flat = self._build_param_vec()
 
         # 2. build symbolic variables
         x_sym = ca.SX.sym("x", self.nx_full)  # type: ignore
@@ -220,6 +218,14 @@ class LinearizationSolver:
                 vec[slc.start : slc.stop] = flat[:n]
         return vec
 
+    def _build_param_vec(self) -> np.ndarray:
+        """Build parameter vector from model defaults plus user overrides."""
+        overrides = {
+            key: np.asarray(value, dtype=float)
+            for key, value in self.spec.p_override.items()
+        }
+        return np.asarray(self.model.build_p(overrides), dtype=float)
+
     @staticmethod
     def _slice_symbol(sym: ca.SX, slices: dict[str, slice], keys: list[str]) -> ca.SX:
         parts = [sym[int(slices[k].start) : int(slices[k].stop)] for k in keys]
@@ -233,9 +239,7 @@ class LinearizationSolver:
         n_xd = int(self.model.layout.discrete_states.total_size)
         t_sym = ca.SX.zeros(1)  # type: ignore
         xd_fixed_sym = ca.SX.zeros(n_xd)  # type: ignore
-        p_flat = self._build_op_vec(
-            self.model.p_keys, self._p_sizes, self.spec.p_override
-        )
+        p_flat = self._build_param_vec()
         _, _, y_raw, _ = self.model.continuous_fn(
             t_sym,
             x_sym,
