@@ -1,0 +1,46 @@
+[uav_model]
+mass = 1.612868879
+
+# 惯量矩阵 [Ixx, -Ixy, -Ixz, -Ixy, Iyy, -Iyz, -Ixz, -Iyz, Izz]
+# 按照行主序排列
+inertia = [
+  0.00937366, -0.00011772,  0.00007083,
+ -0.00011772,  0.01175506, -0.00011032,
+  0.00007083, -0.00011032,  0.01753355
+]
+
+[fm_model]
+drag_coefficient = 0.073
+
+# MotorParams 字段被直接嵌入
+cmd_min = -1.0
+cmd_max = 1.0
+pwm_min = 1000.0
+pwm_max = 2000.0
+
+pwm_saturation_min = 0.0
+pwm_saturation_max = 2400.0
+
+pwm_to_rpm_breakpoints = [
+    1301.0, 1347.0, 1402.0, 1459.0, 1522.0, 1591.0, 1661.0, 1702.0, 1778.0, 1932.0,
+]
+pwm_to_rpm_table = [
+    2847.0, 3689.0, 4585.0, 5400.0, 6400.0, 7000.0, 7800.0, 8222.0, 9300.0, 10700.0,
+]
+
+motor_time_constant = 0.02
+initial_rpm = 5271.2117152035735 # 552 / pi / 2 * 60
+
+rpm_to_thrust_breakpoints = [
+    2847.0, 3689.0, 4585.0, 5400.0, 6400.0, 7000.0, 7800.0, 8222.0, 9300.0, 10700.0,
+]
+rpm_to_thrust_table = [
+    0.6664, 1.4308, 2.3422, 3.3418, 4.9098, 5.929, 7.399, 7.6244, 10.976, 13.72,
+]
+
+thrust_saturation_max = 13.72 # 1.4 * 9.8
+
+arm_length = 0.205
+rpm_to_rads_gain = 0.104719755119660
+z_torque_coefficient = 1.779e-07
+motor_directions = [1.0, 1.0, -1.0, -1.0]
