@@ -42,28 +42,7 @@ class TestBlock:
         assert block.backend == backend_cls
         assert "TestBlock" in parent_system.blocks
 
-    def test_block_is_direct_feedthrough_default(
-        self, backend_cls: type[MathBackend[Any]], parent_system: System[Any]
-    ) -> None:
-        """Test that is_direct_feedthrough defaults to True."""
-        block = parent_system.add_block(SimpleBlock, "TestBlock")
-
-        assert block.is_direct_feedthrough is True
-
-    def test_block_is_direct_feedthrough_false(
-        self, backend_cls: type[MathBackend[Any]], parent_system: System[Any]
-    ) -> None:
-        """Test setting is_direct_feedthrough to False."""
-        block = SimpleBlock(
-            backend=backend_cls,
-            name="TestBlock",
-            parent=parent_system,
-            is_direct_feedthrough=False,
-        )
-
-        assert block.is_direct_feedthrough is False
-
-    def test_block_has_topology(
+    def test_block_has_input_dependent_outputs(
         self, backend_cls: type[MathBackend[Any]], parent_system: System[Any]
     ) -> None:
         """Test that block has topology reference (same as parent system)."""
@@ -99,15 +78,15 @@ class TestBlock:
 
         assert block.probes == {}
 
-    def test_block_compute_outputs_returns_empty_by_default(
+    def test_block_compute_state_dep_outputs_returns_empty_by_default(
         self, backend_cls: type[MathBackend[Any]], parent_system: System[Any]
     ) -> None:
-        """Test that compute_outputs returns empty SymbolGroup by default."""
+        """Test that compute_state_dep_outputs returns empty SymbolGroup by default."""
         block = parent_system.add_block(SimpleBlock, "TestBlock")
         from fly_ruler_core.core.types import SymbolGroup
 
         empty: SymbolGroup[Any] = SymbolGroup()
-        result = block.compute_outputs(t=0.0, x=empty, xd=empty, u=empty, p=empty)
+        result = block.compute_state_dep_outputs(t=0.0, x=empty, xd=empty, p=empty)
 
         assert isinstance(result, SymbolGroup)
         assert len(result) == 0

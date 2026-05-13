@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
 
 from ..basic import Dimension, DType, ManifoldType
@@ -16,15 +18,19 @@ class PortSpecBase(BaseModel):
 
 
 class InputSpec(PortSpecBase):
-    """描述一个输入或输出端口的元数据"""
+    """描述一个输入端口的元数据"""
 
     ...
 
 
 class OutputSpec(PortSpecBase):
-    """描述一个输入或输出端口的元数据"""
+    """描述一个输出端口的元数据
 
-    ...
+    source: "state" 表示该输出可直接从状态恢复（不依赖当前输入）。
+            "input" 表示该输出依赖当前输入，需要在前向传播阶段计算。
+    """
+
+    source: Literal["state", "input"] = "input"
 
 
 class StateSpec(PortSpecBase):
@@ -101,9 +107,10 @@ class BlockDefinition(BaseModel):
         dtype: DType = "Float",
         unit: str = "",
         desc: str = "",
+        source: Literal["state", "input"] = "input",
     ) -> "BlockDefinition":
         self.outputs[name] = OutputSpec(
-            name=name, dim=dim, dtype=dtype, unit=unit, description=desc
+            name=name, dim=dim, dtype=dtype, unit=unit, description=desc, source=source
         )
 
         return self

@@ -22,8 +22,8 @@ use crate::model::{BlockId, PortId, SystemId, Topology};
 /// root = topo.get_root()
 ///
 /// # Add blocks
-/// gain = topo.add_block(root, "Gain", False)
-/// integrator = topo.add_block(root, "Integrator", False)
+/// gain = topo.add_block(root, "Gain")
+/// integrator = topo.add_block(root, "Integrator")
 ///
 /// # Add ports
 /// input_port = topo.add_input(gain, "in", [1], "Float", "Input", "m")
@@ -56,15 +56,8 @@ impl PyTopology {
         self.inner.add_subsystem(parent_id, name).into_py()
     }
 
-    pub fn add_block(
-        &mut self,
-        system_id: SystemId,
-        name: &str,
-        is_direct_feedthrough: bool,
-    ) -> PyResult<BlockId> {
-        self.inner
-            .add_block(system_id, name, is_direct_feedthrough)
-            .into_py()
+    pub fn add_block(&mut self, system_id: SystemId, name: &str) -> PyResult<BlockId> {
+        self.inner.add_block(system_id, name).into_py()
     }
 
     pub fn add_input(
@@ -96,6 +89,7 @@ impl PyTopology {
         dtype: &str,
         description: &str,
         unit: &str,
+        is_input_dependent: bool,
     ) -> PyResult<PortId> {
         self.inner
             .add_output_to_block(
@@ -105,6 +99,7 @@ impl PyTopology {
                 DType::from(dtype),
                 description,
                 unit,
+                is_input_dependent,
             )
             .into_py()
     }

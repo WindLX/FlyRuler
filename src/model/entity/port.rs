@@ -35,6 +35,37 @@ impl StateSpec {
     }
 }
 
+/// 输出端口规格 (OutputSpec)
+///
+/// 定义输出端口的特性。输出端口可以向其他块发送计算结果。
+///
+/// # 字段说明
+///
+/// - `is_input_dependent` - 该输出是否依赖于当前输入（即是否为 input-dep 输出）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutputSpec {
+    is_input_dependent: bool,
+}
+
+impl OutputSpec {
+    /// 创建新的输出端口规格
+    ///
+    /// # 参数
+    ///
+    /// - `is_input_dependent` - 该输出是否依赖于当前输入
+    ///
+    /// # 返回值
+    ///
+    /// 返回新创建的 `OutputSpec` 实例
+    pub fn new(is_input_dependent: bool) -> Self {
+        OutputSpec { is_input_dependent }
+    }
+
+    pub fn is_input_dependent(&self) -> bool {
+        self.is_input_dependent
+    }
+}
+
 /// 系统代理端口规格 (SystemProxySpec)
 ///
 /// 定义系统代理端口，用于在子系统的边界上代理内部块的端口。
@@ -75,7 +106,7 @@ impl SystemProxySpec {
 /// # 变体说明
 ///
 /// - `Input` - 输入端口，接收来自其他块的数据
-/// - `Output` - 输出端口，发送计算结果到其他块
+/// - `Output(OutputSpec)` - 输出端口，发送计算结果到其他块。`OutputSpec` 标记该输出是否依赖当前输入
 /// - `State(StateSpec)` - 连续状态端口，在 ODE 求解器中使用
 /// - `DiscreteState` - 离散状态端口，在采样时刻更新
 /// - `Parameter` - 参数端口，表示块的可配置参数
@@ -84,7 +115,7 @@ impl SystemProxySpec {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum PortKind {
     Input,
-    Output,
+    Output(OutputSpec),
     State(StateSpec),
     DiscreteState,
     Parameter,
@@ -97,8 +128,8 @@ impl PortKind {
         PortKind::Input
     }
 
-    pub fn output() -> Self {
-        PortKind::Output
+    pub fn output(is_input_dependent: bool) -> Self {
+        PortKind::Output(OutputSpec::new(is_input_dependent))
     }
 
     pub fn state(manifold: Manifold) -> Self {

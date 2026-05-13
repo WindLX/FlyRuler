@@ -165,7 +165,6 @@ class TestBlockData:
         """Test BlockData default values."""
         data = BlockData(name="TestBlock", type_id="Integrator")
 
-        assert data.is_direct_feedthrough is True
         assert data.config == {}
         assert data.ui_data == {}
 

@@ -10,7 +10,7 @@ pub(crate) fn create_simple_topology() -> (Topology, BlockId, PortId, PortId) {
     let mut topo = Topology::new();
     let root = topo.get_root_id();
 
-    let block_id = topo.add_block(root, "TestBlock", false).unwrap();
+    let block_id = topo.add_block(root, "TestBlock").unwrap();
 
     let input_port = topo
         .add_input_to_block(
@@ -31,6 +31,7 @@ pub(crate) fn create_simple_topology() -> (Topology, BlockId, PortId, PortId) {
             DType::Float,
             "Test output",
             "",
+            false,
         )
         .unwrap();
 
@@ -47,8 +48,8 @@ pub(crate) fn create_two_block_topology()
     let root = topo.get_root_id();
 
     // Create two blocks
-    let block1_id = topo.add_block(root, "Block1", false).unwrap();
-    let block2_id = topo.add_block(root, "Block2", false).unwrap();
+    let block1_id = topo.add_block(root, "Block1").unwrap();
+    let block2_id = topo.add_block(root, "Block2").unwrap();
 
     // Add ports to block1 (output)
     let block1_output = topo
@@ -59,6 +60,7 @@ pub(crate) fn create_two_block_topology()
             DType::Float,
             "Output from block 1",
             "",
+            true,
         )
         .unwrap();
 
@@ -82,6 +84,7 @@ pub(crate) fn create_two_block_topology()
             DType::Float,
             "Output from block 2",
             "",
+            false,
         )
         .unwrap();
 
@@ -112,7 +115,7 @@ pub(crate) fn create_three_block_chain() -> (Topology, Vec<BlockId>, Vec<PortId>
 
     // Create three blocks
     for i in 0..3 {
-        let block_id = topo.add_block(root, &format!("Block{}", i), false).unwrap();
+        let block_id = topo.add_block(root, &format!("Block{}", i)).unwrap();
         block_ids.push(block_id);
 
         let input_port = topo
@@ -127,6 +130,7 @@ pub(crate) fn create_three_block_chain() -> (Topology, Vec<BlockId>, Vec<PortId>
                 DType::Float,
                 "",
                 "",
+                true,
             )
             .unwrap();
 

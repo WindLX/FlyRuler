@@ -137,7 +137,6 @@ class PyTopology:
         self,
         system_id: SystemId,
         name: str,
-        is_direct_feedthrough: bool,
     ) -> BlockId:
         """
         在系统中添加一个块
@@ -148,7 +147,6 @@ class PyTopology:
         Args:
             system_id: 块所属的系统 ID
             name: 块的名称，在所属系统中必须唯一
-            is_direct_feedthrough: 标记该块是否存在直馈关系
 
         Returns:
             BlockId: 新创建的块的 ID
@@ -194,6 +192,7 @@ class PyTopology:
         dtype: DType,
         description: str,
         unit: str,
+        is_input_dependent: bool,
     ) -> PortId:
         """
         为块添加输出端口
@@ -205,6 +204,7 @@ class PyTopology:
             dtype: 端口的数据类型（"f32"、"f64"、"bool"）
             description: 端口的描述文本
             unit: 端口数据的单位
+            is_input_dependent: 是否为输入依赖的输出端口（即是否存在直接馈通）
 
         Returns:
             PortId: 端口的 ID

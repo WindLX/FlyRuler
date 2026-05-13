@@ -24,7 +24,6 @@ from .core import (
     ConfiglessBlock,
     DiscreteStatePort,
     DiscreteStateSpec,
-    ForwardResult,
     IndexExpr,
     InputPort,
     InputSpec,
@@ -89,7 +88,6 @@ __all__ = [
     # Blocks
     "Block",
     "ConfiglessBlock",
-    "ForwardResult",
     # System
     "System",
     # Backend

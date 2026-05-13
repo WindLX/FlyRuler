@@ -14,8 +14,6 @@ use super::port::PortKind;
 /// # 字段说明
 ///
 /// - `name` - 块的文本名称，用于调试和用户界面显示
-/// - `type_name` - 块的类型名称（如 "Integrator"、"Gain"、"Add"），用于标识块的行为
-/// - `is_direct_feedthrough` - 布尔标志，指示是否为直接传递块（输出直接依赖于输入）
 /// - `parent` - 该块所属的父系统 ID，用于构建系统层次结构
 /// - `ports` - 块内所有端口的映射，键为端口名称，值为端口 ID
 ///
@@ -26,12 +24,10 @@ use super::port::PortKind;
 /// - `continuous_states` - 连续状态端口的 ID 列表（用于 ODE 求解器）
 /// - `discrete_states` - 离散状态端口的 ID 列表（用于离散更新）
 /// - `parameters` - 参数端口的 ID 列表，表示可配置的块参数
-/// - `probes` - 探针端口的 ID 列表，用于监测和诊断
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlockData {
     // Metadata
     name: String,
-    is_direct_feedthrough: bool,
 
     /// Hierarchy
     parent: SystemId,
@@ -56,16 +52,14 @@ impl BlockData {
     ///
     /// - `name` - 块的文本名称
     /// - `parent` - 父系统的 ID
-    /// - `is_direct_feedthrough` - 是否为直接传递块
     ///
     /// # 返回值
     ///
     /// 返回一个新的 `BlockData` 实例，所有端口列表均为空。
-    pub fn new(name: &str, parent: SystemId, is_direct_feedthrough: bool) -> Self {
+    pub fn new(name: &str, parent: SystemId) -> Self {
         BlockData {
             name: name.to_string(),
             parent,
-            is_direct_feedthrough,
             ports: HashMap::new(),
             inputs: Vec::new(),
             outputs: Vec::new(),
@@ -77,10 +71,6 @@ impl BlockData {
 
     pub fn name(&self) -> &str {
         &self.name
-    }
-
-    pub fn is_direct_feedthrough(&self) -> bool {
-        self.is_direct_feedthrough
     }
 
     pub fn parent(&self) -> SystemId {
@@ -99,7 +89,7 @@ impl BlockData {
         self.ports.insert(port_name.to_string(), port_id);
         match port_kind {
             PortKind::Input => self.inputs.push(port_id),
-            PortKind::Output => self.outputs.push(port_id),
+            PortKind::Output(_) => self.outputs.push(port_id),
             PortKind::State(_) => self.continuous_states.push(port_id),
             PortKind::DiscreteState => self.discrete_states.push(port_id),
             PortKind::Parameter => self.parameters.push(port_id),
@@ -126,11 +116,17 @@ impl BlockData {
     pub fn iter_parameters(&self) -> impl Iterator<Item = &PortId> {
         self.parameters.iter()
     }
-}
 
-#[cfg(test)]
-impl BlockData {
-    pub fn set_is_direct_feedthrough(&mut self, value: bool) {
-        self.is_direct_feedthrough = value;
+    /// 判断该块是否含有任何 input-dep 的输出端口
+    pub fn has_input_dependent_outputs(&self, topo: &crate::model::Topology) -> bool {
+        for &output_port_id in self.iter_outputs() {
+            if let Ok(port_data) = topo.get_port_data(output_port_id)
+                && let crate::model::entity::PortKind::Output(spec) = port_data.kind()
+                && spec.is_input_dependent()
+            {
+                return true;
+            }
+        }
+        false
     }
 }

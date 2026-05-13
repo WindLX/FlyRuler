@@ -42,7 +42,7 @@ def system_id(topology: PyTopology) -> SystemId:
 @pytest.fixture
 def block_id(topology: PyTopology, system_id: SystemId) -> BlockId:
     """通过添加一个真实 Block 来获取 BlockId。"""
-    return topology.add_block(system_id, "test_block", False)
+    return topology.add_block(system_id, "test_block")
 
 
 @pytest.fixture

@@ -75,8 +75,8 @@ class TestFlyRulerObject:
         self, topology: PyTopology
     ) -> None:
         """Test that objects with different IDs are not equal."""
-        bid1 = topology.add_block(topology.root, "block_a", False)
-        bid2 = topology.add_block(topology.root, "block_b", False)
+        bid1 = topology.add_block(topology.root, "block_a")
+        bid2 = topology.add_block(topology.root, "block_b")
 
         obj1 = FlyRulerObject(topology, bid1)
         obj2 = FlyRulerObject(topology, bid2)

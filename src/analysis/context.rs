@@ -110,12 +110,12 @@ impl BlockContext {
         let block = topo.get_block_data(block_id)?;
         let block_name = block.name().to_string();
 
-        // 收集输入路由
+        // 收集输入路由（通过 RoutingTable 解析完整代理链）
         let mut input_routes = Vec::new();
         for &input_port_id in block.iter_inputs() {
             let port = topo.get_port_data(input_port_id)?;
             let port_name = port.name().to_string();
-            let source_port_id = routing.get_source(input_port_id).unwrap(); // 已验证存在源
+            let source_port_id = routing.resolve_source(input_port_id).unwrap(); // 已验证存在源
             input_routes.push((port_name, source_port_id));
         }
 
@@ -369,13 +369,9 @@ mod tests {
 
     #[test]
     fn test_execution_plan_from_two_block_topology() {
-        let (mut topo, b1_id, b2_id, _b1_out, _b2_in, _b2_out, _) = create_two_block_topology();
+        let (topo, b1_id, b2_id, _b1_out, _b2_in, _b2_out, _) = create_two_block_topology();
 
-        // Mark block 2 as having direct feedthrough to create dependency
-        if let Ok(block2) = topo.get_block_data_mut(b2_id) {
-            block2.set_is_direct_feedthrough(true);
-        }
-
+        // Block1's output is input-dependent, creating a dependency edge.
         let routing = RoutingTable::from_topology(&topo).unwrap();
         let layout = VectorLayout::from_topology(&topo).unwrap();
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
@@ -385,8 +381,7 @@ mod tests {
         // Two blocks in execution order
         assert_eq!(plan.contexts.len(), 2);
 
-        // With direct feedthrough, Block1 should execute before Block2
-        // (since Block2 depends on Block1's output)
+        // With input-dependent output, Block1 should execute before Block2
         assert_eq!(plan.contexts[0].block_name, "Block1");
         assert_eq!(plan.contexts[0].block_id, b1_id);
         assert_eq!(plan.contexts[1].block_name, "Block2");

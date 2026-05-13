@@ -522,14 +522,30 @@ mod tests {
         let mut topo = Topology::new();
         let root = topo.get_root_id();
 
-        let block1 = topo.add_block(root, "Block1", false).unwrap();
+        let block1 = topo.add_block(root, "Block1").unwrap();
 
         // Create multiple ports with different dimensions
         let p1 = topo
-            .add_output_to_block(block1, "out1", Dimension::Vector(3), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "out1",
+                Dimension::Vector(3),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
         let p2 = topo
-            .add_output_to_block(block1, "out2", Dimension::Vector(2), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "out2",
+                Dimension::Vector(2),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         let sp1 = topo.expose_output_for_system(root, "out1", p1).unwrap();

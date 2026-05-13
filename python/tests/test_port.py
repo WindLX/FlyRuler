@@ -35,7 +35,7 @@ def port_topology() -> PyTopology:
 @pytest.fixture
 def port_block_id(port_topology: PyTopology) -> BlockId:
     """Add a block to the topology for port tests."""
-    return port_topology.add_block(port_topology.root, "port_test_block", False)
+    return port_topology.add_block(port_topology.root, "port_test_block")
 
 
 @pytest.fixture
@@ -230,7 +230,7 @@ class TestSystemProxyPort:
             name="proxy_input", dim=(1,), target_port_path="Subsystem.block::input"
         )
         target_id = port_topology.add_input(
-            port_topology.add_block(port_topology.root, "target_block", False),
+            port_topology.add_block(port_topology.root, "target_block"),
             "target_in",
             [1],
             "Float",
@@ -250,7 +250,7 @@ class TestSystemProxyPort:
             name="proxy_input", dim=(1,), target_port_path="Subsystem.block::input"
         )
         target_id = port_topology.add_input(
-            port_topology.add_block(port_topology.root, "target_block", False),
+            port_topology.add_block(port_topology.root, "target_block"),
             "target_in",
             [1],
             "Float",
@@ -267,7 +267,7 @@ class TestSystemProxyPort:
         """Test SystemProxyPort target_port_id property."""
         spec = SystemProxySpec(name="proxy_input", dim=(1,), target_port_path="")
         target_id = port_topology.add_input(
-            port_topology.add_block(port_topology.root, "target_block", False),
+            port_topology.add_block(port_topology.root, "target_block"),
             "target_in",
             [1],
             "Float",

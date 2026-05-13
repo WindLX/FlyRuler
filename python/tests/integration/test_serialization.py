@@ -235,28 +235,26 @@ class TestSerializationRoundtrip:
         assert restored.exposed_inputs == []
         assert restored.exposed_outputs == []
 
-    def test_direct_feedthrough_flag_roundtrip(self) -> None:
-        """Test is_direct_feedthrough flag roundtrip."""
-        feedthrough_block = BlockData(
-            name="Feedthrough",
+    def test_block_data_roundtrip(self) -> None:
+        """Test BlockData roundtrip serialization."""
+        block1 = BlockData(
+            name="Block1",
             type_id="Gain",
-            config={},
-            is_direct_feedthrough=True,
+            config={"gain": 1.0},
         )
-        nonfeedthrough_block = BlockData(
-            name="NonFeedthrough",
+        block2 = BlockData(
+            name="Block2",
             type_id="Integrator",
             config={},
-            is_direct_feedthrough=False,
         )
 
         original = SystemData(
-            name="FeedthroughTest",
-            blocks=[feedthrough_block, nonfeedthrough_block],
+            name="BlockDataTest",
+            blocks=[block1, block2],
         )
 
         json_str = original.model_dump_json()
         restored = SystemData.model_validate_json(json_str)
 
-        assert restored.blocks[0].is_direct_feedthrough is True
-        assert restored.blocks[1].is_direct_feedthrough is False
+        assert restored.blocks[0].name == "Block1"
+        assert restored.blocks[1].type_id == "Integrator"

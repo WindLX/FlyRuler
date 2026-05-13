@@ -126,7 +126,6 @@ class SystemSerializer(Generic[Symbol]):
             name=block.name,
             type_id=block.__class__.__name__,
             config=(block.config.model_dump()),
-            is_direct_feedthrough=block.is_direct_feedthrough,
             ui_data=ui_metadata.get(block.path, {}),
         )
 

@@ -49,7 +49,7 @@ use super::types::{DType, Dimension, Manifold};
 /// let subsys_id = topology.add_subsystem(Some(root), "MySubsystem").unwrap();
 ///
 /// // 添加块
-/// let block_id = topology.add_block(subsys_id, "MyBlock", "SomeType", false).unwrap();
+/// let block_id = topology.add_block(subsys_id, "MyBlock").unwrap();
 ///
 /// // 添加输入和输出端口
 /// let input_port = topology.add_input_port_to_block(
@@ -223,7 +223,6 @@ impl Topology {
     ///
     /// - `system_id`: 块所属的系统 ID
     /// - `name`: 块的名称，在所属系统中必须唯一
-    /// - `is_direct_feedthrough`: 标记该块是否存在直馈关系
     ///
     /// # 返回值
     ///
@@ -242,14 +241,9 @@ impl Topology {
     /// let mut topology = Topology::new();
     /// let root = topology.get_root_id();
     ///
-    /// let block_id = topology.add_block(root, "MyGain", false).unwrap();
+    /// let block_id = topology.add_block(root, "MyGain").unwrap();
     /// ```
-    pub fn add_block(
-        &mut self,
-        system_id: SystemId,
-        name: &str,
-        is_direct_feedthrough: bool,
-    ) -> FlyRulerResult<BlockId> {
+    pub fn add_block(&mut self, system_id: SystemId, name: &str) -> FlyRulerResult<BlockId> {
         // 1. 检查系统中是否已存在同名块
         if let Some(system_data) = self.systems.get(system_id) {
             if system_data.contains_block(name) {
@@ -265,7 +259,7 @@ impl Topology {
         }
 
         // 2. 创建 BlockData
-        let block_data = BlockData::new(name, system_id, is_direct_feedthrough);
+        let block_data = BlockData::new(name, system_id);
 
         // 3. 插入 SlotMap
         let block_id = self.blocks.insert(block_data);
@@ -327,6 +321,7 @@ impl Topology {
     /// - `dtype`: 端口的数据类型
     /// - `description`: 端口的描述文本
     /// - `unit`: 端口数据的单位
+    /// - `is_input_dependent`: 该输出是否依赖于当前输入
     ///
     /// # 返回值
     ///
@@ -344,11 +339,12 @@ impl Topology {
         dtype: DType,
         description: &str,
         unit: &str,
+        is_input_dependent: bool,
     ) -> FlyRulerResult<PortId> {
         self.add_port_to_block(
             block_id,
             name,
-            PortKind::output(),
+            PortKind::output(is_input_dependent),
             dimension,
             dtype,
             description,
@@ -634,7 +630,7 @@ impl Topology {
         let port = match self.ports.get(target_port_id) {
             Some(port) => {
                 // Port 必须是 Output 或 OutputProxy
-                if !matches!(port.kind(), PortKind::Output | PortKind::OutputProxy(_)) {
+                if !matches!(port.kind(), PortKind::Output(_) | PortKind::OutputProxy(_)) {
                     let port_name = self.get_port_path(target_port_id);
                     let system_name = self.get_system_path(system_id);
                     return Err(FlyRulerError::InvalidPortExpose {
@@ -763,8 +759,8 @@ impl Topology {
     /// let mut topology = Topology::new();
     /// let root = topology.get_root_id();
     ///
-    /// let block1 = topology.add_block(root, "Block1", "Type1", false).unwrap();
-    /// let block2 = topology.add_block(root, "Block2", "Type2", false).unwrap();
+    /// let block1 = topology.add_block(root, "Block1").unwrap();
+    /// let block2 = topology.add_block(root, "Block2").unwrap();
     ///
     /// let output = topology.add_output_port_to_block(
     ///     block1, "out", Dimension::scalar(), DType::F64, "", ""
@@ -794,7 +790,10 @@ impl Topology {
         // 校验 PortKind
         // Src 必须是 Output 或 OutputProxy（子系统的输出）
         // Dst 必须是 Input 或 InputProxy（子系统的输入）
-        let is_src_valid = matches!(src_port.kind(), PortKind::Output | PortKind::OutputProxy(_));
+        let is_src_valid = matches!(
+            src_port.kind(),
+            PortKind::Output(_) | PortKind::OutputProxy(_)
+        );
         let is_dst_valid = matches!(dst_port.kind(), PortKind::Input | PortKind::InputProxy(_));
 
         if !is_src_valid {
@@ -1508,8 +1507,8 @@ mod tests {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", false).unwrap();
+        let block1 = topology.add_block(root, "Block1").unwrap();
+        let block2 = topology.add_block(root, "Block2").unwrap();
 
         let out_port = topology
             .add_output_to_block(
@@ -1519,6 +1518,7 @@ mod tests {
                 DType::Float,
                 "Output port",
                 "unit",
+                false,
             )
             .unwrap();
 
@@ -1617,18 +1617,19 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
         assert!(topology.blocks.contains_key(block));
     }
 
     #[test]
-    fn test_add_block_with_direct_feedthrough() {
+    fn test_add_block_no_feedthrough() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block = topology.add_block(root, "Block1", true).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
         let block_data = topology.blocks.get(block).unwrap();
-        assert_eq!(block_data.is_direct_feedthrough(), true);
+        // No more is_direct_feedthrough; blocks have no output-dependent flag.
+        assert_eq!(block_data.has_input_dependent_outputs(&topology), false);
     }
 
     #[test]
@@ -1636,8 +1637,8 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        topology.add_block(root, "Block1", false).unwrap();
-        let result = topology.add_block(root, "Block1", false);
+        topology.add_block(root, "Block1").unwrap();
+        let result = topology.add_block(root, "Block1");
 
         assert!(result.is_err());
     }
@@ -1647,7 +1648,7 @@ mod tests {
         let mut topology = setup_basic_topology();
         let fake_id = SystemId::default();
 
-        let result = topology.add_block(fake_id, "Block1", false);
+        let result = topology.add_block(fake_id, "Block1");
         assert!(result.is_err());
     }
 
@@ -1656,7 +1657,7 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
         let retrieved = topology.get_child_block(root, "Block1").unwrap();
         assert_eq!(block, retrieved);
     }
@@ -1675,8 +1676,8 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        topology.add_block(root, "Block1", false).unwrap();
-        topology.add_block(root, "Block2", false).unwrap();
+        topology.add_block(root, "Block1").unwrap();
+        topology.add_block(root, "Block2").unwrap();
 
         let count = topology.iter_blocks().count();
         assert_eq!(count, 2);
@@ -1688,7 +1689,7 @@ mod tests {
     fn test_add_input_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let port = topology
             .add_input_to_block(
@@ -1708,7 +1709,7 @@ mod tests {
     fn test_add_output_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let port = topology
             .add_output_to_block(
@@ -1718,6 +1719,7 @@ mod tests {
                 DType::Float,
                 "description",
                 "unit",
+                false,
             )
             .unwrap();
 
@@ -1728,7 +1730,7 @@ mod tests {
     fn test_add_optional_input_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let port = topology
             .add_input_to_block(
@@ -1752,7 +1754,7 @@ mod tests {
     fn test_add_parameter_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let port = topology
             .add_param_to_block(
@@ -1772,7 +1774,7 @@ mod tests {
     fn test_add_state_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let port = topology
             .add_state_to_block(
@@ -1795,7 +1797,7 @@ mod tests {
     fn test_add_discrete_state_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let port = topology
             .add_discrete_state_to_block(
@@ -1817,7 +1819,7 @@ mod tests {
     fn test_add_duplicate_port_fails() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         topology
             .add_input_to_block(block, "port", Dimension::Scalar(), DType::Float, "", "")
@@ -1832,10 +1834,18 @@ mod tests {
     fn test_get_block_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let port = topology
-            .add_output_to_block(block, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         let retrieved = topology.get_block_port(block, "output").unwrap();
@@ -1846,7 +1856,7 @@ mod tests {
     fn test_get_nonexistent_port_fails() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let result = topology.get_block_port(block, "NonExistent");
         assert!(result.is_err());
@@ -1858,7 +1868,7 @@ mod tests {
     fn test_expose_input_port_to_system() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let block_port = topology
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -1875,10 +1885,18 @@ mod tests {
     fn test_expose_output_port_to_system() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let block_port = topology
-            .add_output_to_block(block, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         let exposed_port = topology
@@ -1892,7 +1910,7 @@ mod tests {
     fn test_expose_duplicate_port_fails() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let block_port = topology
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -1915,7 +1933,7 @@ mod tests {
     fn test_get_system_port() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let block_port = topology
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -1963,11 +1981,19 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", false).unwrap();
+        let block1 = topology.add_block(root, "Block1").unwrap();
+        let block2 = topology.add_block(root, "Block2").unwrap();
 
         let out_port = topology
-            .add_output_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         let in_port = topology
@@ -1983,15 +2009,31 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", false).unwrap();
+        let block1 = topology.add_block(root, "Block1").unwrap();
+        let block2 = topology.add_block(root, "Block2").unwrap();
 
         let out_port1 = topology
-            .add_output_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         let out_port2 = topology
-            .add_output_to_block(block2, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block2,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         let result = topology.connect(out_port1, out_port2);
@@ -2003,8 +2045,8 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", false).unwrap();
+        let block1 = topology.add_block(root, "Block1").unwrap();
+        let block2 = topology.add_block(root, "Block2").unwrap();
 
         let in_port1 = topology
             .add_input_to_block(block1, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2042,10 +2084,18 @@ mod tests {
     fn test_resolve_source_returns_physical_output() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let block_port = topology
-            .add_output_to_block(block, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         let resolved = topology.resolve_source(block_port).unwrap();
@@ -2056,10 +2106,18 @@ mod tests {
     fn test_resolve_source_through_output_proxy() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let block_output = topology
-            .add_output_to_block(block, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         let proxy_output = topology
@@ -2074,7 +2132,7 @@ mod tests {
     fn test_resolve_source_root_system_input_proxy() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let block_input = topology
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2095,7 +2153,7 @@ mod tests {
         let root = topology.get_root_id();
 
         let subsystem = topology.add_subsystem(Some(root), "SubSystem").unwrap();
-        let block = topology.add_block(subsystem, "Block1", false).unwrap();
+        let block = topology.add_block(subsystem, "Block1").unwrap();
 
         let block_input = topology
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2121,10 +2179,8 @@ mod tests {
         let control_sys = topology.add_subsystem(Some(root), "ControlSystem").unwrap();
 
         // 在子系统中创建块
-        let controller = topology
-            .add_block(control_sys, "Controller", false)
-            .unwrap();
-        let filter = topology.add_block(control_sys, "Filter", false).unwrap();
+        let controller = topology.add_block(control_sys, "Controller").unwrap();
+        let filter = topology.add_block(control_sys, "Filter").unwrap();
 
         // 为块添加端口
         let error_input = topology
@@ -2146,6 +2202,7 @@ mod tests {
                 DType::Float,
                 "Control output",
                 "",
+                false,
             )
             .unwrap();
 
@@ -2168,6 +2225,7 @@ mod tests {
                 DType::Float,
                 "Filter output",
                 "",
+                false,
             )
             .unwrap();
 
@@ -2193,9 +2251,9 @@ mod tests {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
 
-        let source_block = topology.add_block(root, "Source", false).unwrap();
-        let target1 = topology.add_block(root, "Target1", false).unwrap();
-        let target2 = topology.add_block(root, "Target2", false).unwrap();
+        let source_block = topology.add_block(root, "Source").unwrap();
+        let target1 = topology.add_block(root, "Target1").unwrap();
+        let target2 = topology.add_block(root, "Target2").unwrap();
 
         let output = topology
             .add_output_to_block(
@@ -2205,6 +2263,7 @@ mod tests {
                 DType::Float,
                 "",
                 "",
+                true,
             )
             .unwrap();
 
@@ -2250,7 +2309,7 @@ mod tests {
     fn test_input_proxy_targets_index_is_maintained() {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let block_input = topology
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2271,7 +2330,7 @@ mod tests {
     fn test_is_proxied_as_input_uses_index() {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let input1 = topology
             .add_input_to_block(block, "input1", Dimension::Scalar(), DType::Float, "", "")
@@ -2296,11 +2355,19 @@ mod tests {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", false).unwrap();
+        let block1 = topology.add_block(root, "Block1").unwrap();
+        let block2 = topology.add_block(root, "Block2").unwrap();
 
         let output = topology
-            .add_output_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
         let input = topology
             .add_input_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2322,15 +2389,31 @@ mod tests {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", false).unwrap();
-        let block3 = topology.add_block(root, "Block3", false).unwrap();
+        let block1 = topology.add_block(root, "Block1").unwrap();
+        let block2 = topology.add_block(root, "Block2").unwrap();
+        let block3 = topology.add_block(root, "Block3").unwrap();
 
         let out1 = topology
-            .add_output_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
         let out2 = topology
-            .add_output_to_block(block2, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block2,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
         let input = topology
             .add_input_to_block(block3, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2350,11 +2433,19 @@ mod tests {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", false).unwrap();
+        let block1 = topology.add_block(root, "Block1").unwrap();
+        let block2 = topology.add_block(root, "Block2").unwrap();
 
         let block_output = topology
-            .add_output_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
         let block_input = topology
             .add_input_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2376,11 +2467,19 @@ mod tests {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", false).unwrap();
+        let block1 = topology.add_block(root, "Block1").unwrap();
+        let block2 = topology.add_block(root, "Block2").unwrap();
 
         let block_output = topology
-            .add_output_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
         let block_input = topology
             .add_input_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2402,11 +2501,19 @@ mod tests {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", false).unwrap();
+        let block1 = topology.add_block(root, "Block1").unwrap();
+        let block2 = topology.add_block(root, "Block2").unwrap();
 
         let output = topology
-            .add_output_to_block(block1, "output", Dimension::Vector(3), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "output",
+                Dimension::Vector(3),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
         let input = topology
             .add_input_to_block(block2, "input", Dimension::Vector(5), DType::Float, "", "")
@@ -2425,11 +2532,19 @@ mod tests {
         let subsys1 = topology.add_subsystem(Some(root), "SubSys1").unwrap();
         let subsys2 = topology.add_subsystem(Some(root), "SubSys2").unwrap();
 
-        let block1 = topology.add_block(subsys1, "Block1", false).unwrap();
-        let block2 = topology.add_block(subsys2, "Block2", false).unwrap();
+        let block1 = topology.add_block(subsys1, "Block1").unwrap();
+        let block2 = topology.add_block(subsys2, "Block2").unwrap();
 
         let output = topology
-            .add_output_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
         let input = topology
             .add_input_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2447,10 +2562,18 @@ mod tests {
     fn test_expose_output_as_input_fails() {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let output = topology
-            .add_output_to_block(block, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         // 尝试将 Output 暴露为系统输入应失败
@@ -2462,7 +2585,7 @@ mod tests {
     fn test_expose_input_as_output_fails() {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let input = topology
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2478,11 +2601,19 @@ mod tests {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "Block1", false).unwrap();
-        let block2 = topology.add_block(root, "Block2", false).unwrap();
+        let block1 = topology.add_block(root, "Block1").unwrap();
+        let block2 = topology.add_block(root, "Block2").unwrap();
 
         let output = topology
-            .add_output_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
         let input = topology
             .add_input_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2501,7 +2632,7 @@ mod tests {
     fn test_expose_same_port_twice_fails() {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let input = topology
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
@@ -2525,7 +2656,7 @@ mod tests {
         let subsys1 = topology.add_subsystem(Some(root), "SubSys1").unwrap();
         let subsys2 = topology.add_subsystem(Some(root), "SubSys2").unwrap();
 
-        let block = topology.add_block(subsys1, "Block1", false).unwrap();
+        let block = topology.add_block(subsys1, "Block1").unwrap();
         let input = topology
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
@@ -2545,7 +2676,7 @@ mod tests {
 
         // 创建子系统和内部块
         let subsys = topology.add_subsystem(Some(root), "SubSys").unwrap();
-        let inner_block = topology.add_block(subsys, "InnerBlock", false).unwrap();
+        let inner_block = topology.add_block(subsys, "InnerBlock").unwrap();
         let inner_input = topology
             .add_input_to_block(
                 inner_block,
@@ -2563,7 +2694,7 @@ mod tests {
             .unwrap();
 
         // 在根系统创建源块
-        let outer_block = topology.add_block(root, "OuterBlock", false).unwrap();
+        let outer_block = topology.add_block(root, "OuterBlock").unwrap();
         let outer_output = topology
             .add_output_to_block(
                 outer_block,
@@ -2572,6 +2703,7 @@ mod tests {
                 DType::Float,
                 "",
                 "",
+                false,
             )
             .unwrap();
 
@@ -2591,7 +2723,7 @@ mod tests {
 
         // 创建子系统和内部块
         let subsys = topology.add_subsystem(Some(root), "SubSys").unwrap();
-        let inner_block = topology.add_block(subsys, "InnerBlock", false).unwrap();
+        let inner_block = topology.add_block(subsys, "InnerBlock").unwrap();
         let inner_output = topology
             .add_output_to_block(
                 inner_block,
@@ -2600,6 +2732,7 @@ mod tests {
                 DType::Float,
                 "",
                 "",
+                false,
             )
             .unwrap();
 
@@ -2609,7 +2742,7 @@ mod tests {
             .unwrap();
 
         // 在根系统创建目标块
-        let outer_block = topology.add_block(root, "OuterBlock", false).unwrap();
+        let outer_block = topology.add_block(root, "OuterBlock").unwrap();
         let outer_input = topology
             .add_input_to_block(
                 outer_block,
@@ -2640,16 +2773,24 @@ mod tests {
         let subsys2 = topology.add_subsystem(Some(root), "SubSys2").unwrap();
 
         // SubSys1 内部
-        let block1 = topology.add_block(subsys1, "Block1", false).unwrap();
+        let block1 = topology.add_block(subsys1, "Block1").unwrap();
         let out1 = topology
-            .add_output_to_block(block1, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block1,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
         let subsys1_out = topology
             .expose_output_for_system(subsys1, "out", out1)
             .unwrap();
 
         // SubSys2 内部
-        let block2 = topology.add_block(subsys2, "Block2", false).unwrap();
+        let block2 = topology.add_block(subsys2, "Block2").unwrap();
         let in2 = topology
             .add_input_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
@@ -2678,7 +2819,7 @@ mod tests {
         let level2 = topology.add_subsystem(Some(level1), "Level2").unwrap();
 
         // 在最内层创建块
-        let block = topology.add_block(level2, "DeepBlock", false).unwrap();
+        let block = topology.add_block(level2, "DeepBlock").unwrap();
         let block_input = topology
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
@@ -2710,9 +2851,17 @@ mod tests {
         let level2 = topology.add_subsystem(Some(level1), "Level2").unwrap();
 
         // 在最内层创建块
-        let block = topology.add_block(level2, "DeepBlock", false).unwrap();
+        let block = topology.add_block(level2, "DeepBlock").unwrap();
         let block_output = topology
-            .add_output_to_block(block, "output", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                block,
+                "output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         // 逐层暴露
@@ -2740,7 +2889,7 @@ mod tests {
 
         // 创建子系统
         let subsys = topology.add_subsystem(Some(root), "SubSys").unwrap();
-        let inner_block = topology.add_block(subsys, "InnerBlock", false).unwrap();
+        let inner_block = topology.add_block(subsys, "InnerBlock").unwrap();
         let inner_input = topology
             .add_input_to_block(
                 inner_block,
@@ -2756,7 +2905,7 @@ mod tests {
             .unwrap();
 
         // 创建外部源块并连接
-        let source_block = topology.add_block(root, "SourceBlock", false).unwrap();
+        let source_block = topology.add_block(root, "SourceBlock").unwrap();
         let source_output = topology
             .add_output_to_block(
                 source_block,
@@ -2765,6 +2914,7 @@ mod tests {
                 DType::Float,
                 "",
                 "",
+                true,
             )
             .unwrap();
         topology.connect(source_output, subsys_input).unwrap();
@@ -2795,7 +2945,7 @@ mod tests {
         let root = topology.get_root_id();
 
         let subsys = topology.add_subsystem(Some(root), "SubSys").unwrap();
-        let block = topology.add_block(subsys, "MyBlock", false).unwrap();
+        let block = topology.add_block(subsys, "MyBlock").unwrap();
 
         let path = topology.get_block_path(block);
         assert!(path.contains("SubSys"));
@@ -2808,7 +2958,7 @@ mod tests {
         let root = topology.get_root_id();
 
         let subsys = topology.add_subsystem(Some(root), "SubSys").unwrap();
-        let block = topology.add_block(subsys, "MyBlock", false).unwrap();
+        let block = topology.add_block(subsys, "MyBlock").unwrap();
         let port = topology
             .add_input_to_block(block, "my_input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
@@ -2825,7 +2975,7 @@ mod tests {
     fn test_state_port_with_different_manifolds() {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let euclidean = topology
             .add_state_to_block(
@@ -2861,7 +3011,7 @@ mod tests {
     fn test_parameter_port() {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1", false).unwrap();
+        let block = topology.add_block(root, "Block1").unwrap();
 
         let param = topology
             .add_param_to_block(
@@ -2892,7 +3042,7 @@ mod tests {
         let pid_sys = topology.add_subsystem(Some(root), "PIDController").unwrap();
 
         // 创建误差计算块
-        let error_block = topology.add_block(pid_sys, "ErrorCalc", false).unwrap();
+        let error_block = topology.add_block(pid_sys, "ErrorCalc").unwrap();
         let setpoint = topology
             .add_input_to_block(
                 error_block,
@@ -2921,11 +3071,12 @@ mod tests {
                 DType::Float,
                 "",
                 "",
+                true,
             )
             .unwrap();
 
         // 创建 P 块
-        let p_block = topology.add_block(pid_sys, "PGain", false).unwrap();
+        let p_block = topology.add_block(pid_sys, "PGain").unwrap();
         let p_in = topology
             .add_input_to_block(p_block, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
@@ -2933,11 +3084,19 @@ mod tests {
             .add_param_to_block(p_block, "Kp", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
         let p_out = topology
-            .add_output_to_block(p_block, "out", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                p_block,
+                "out",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         // 创建 I 块（带状态）
-        let i_block = topology.add_block(pid_sys, "Integrator", false).unwrap();
+        let i_block = topology.add_block(pid_sys, "Integrator").unwrap();
         let i_in = topology
             .add_input_to_block(i_block, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
@@ -2953,11 +3112,19 @@ mod tests {
             )
             .unwrap();
         let i_out = topology
-            .add_output_to_block(i_block, "out", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                i_block,
+                "out",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         // 创建求和块
-        let sum_block = topology.add_block(pid_sys, "Sum", false).unwrap();
+        let sum_block = topology.add_block(pid_sys, "Sum").unwrap();
         let sum_p = topology
             .add_input_to_block(sum_block, "p", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
@@ -2965,7 +3132,15 @@ mod tests {
             .add_input_to_block(sum_block, "i", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
         let sum_out = topology
-            .add_output_to_block(sum_block, "out", Dimension::Scalar(), DType::Float, "", "")
+            .add_output_to_block(
+                sum_block,
+                "out",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+                false,
+            )
             .unwrap();
 
         // 内部连接
@@ -3001,7 +3176,7 @@ mod tests {
         let outer_sys = topology
             .add_subsystem(Some(root), "OuterController")
             .unwrap();
-        let outer_block = topology.add_block(outer_sys, "Controller", false).unwrap();
+        let outer_block = topology.add_block(outer_sys, "Controller").unwrap();
         let outer_in = topology
             .add_input_to_block(
                 outer_block,
@@ -3020,6 +3195,7 @@ mod tests {
                 DType::Float,
                 "",
                 "",
+                false,
             )
             .unwrap();
         let outer_sys_in = topology
@@ -3033,7 +3209,7 @@ mod tests {
         let inner_sys = topology
             .add_subsystem(Some(root), "InnerController")
             .unwrap();
-        let inner_block = topology.add_block(inner_sys, "Controller", false).unwrap();
+        let inner_block = topology.add_block(inner_sys, "Controller").unwrap();
         let inner_in = topology
             .add_input_to_block(
                 inner_block,
@@ -3052,6 +3228,7 @@ mod tests {
                 DType::Float,
                 "",
                 "",
+                false,
             )
             .unwrap();
         let inner_sys_in = topology
@@ -3081,14 +3258,15 @@ mod tests {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
-        let direct_block = topology.add_block(root, "DirectBlock", true).unwrap();
-        let normal_block = topology.add_block(root, "NormalBlock", false).unwrap();
+        let direct_block = topology.add_block(root, "DirectBlock").unwrap();
+        let normal_block = topology.add_block(root, "NormalBlock").unwrap();
 
         let direct_data = topology.blocks.get(direct_block).unwrap();
         let normal_data = topology.blocks.get(normal_block).unwrap();
 
-        assert!(direct_data.is_direct_feedthrough());
-        assert!(!normal_data.is_direct_feedthrough());
+        // No more is_direct_feedthrough on BlockData; instead check output ports.
+        assert_eq!(direct_data.has_input_dependent_outputs(&topology), false);
+        assert_eq!(normal_data.has_input_dependent_outputs(&topology), false);
     }
 
     #[test]
@@ -3096,8 +3274,8 @@ mod tests {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
-        let block1 = topology.add_block(root, "MatrixSource", false).unwrap();
-        let block2 = topology.add_block(root, "MatrixSink", false).unwrap();
+        let block1 = topology.add_block(root, "MatrixSource").unwrap();
+        let block2 = topology.add_block(root, "MatrixSink").unwrap();
 
         // 矩阵输出
         let matrix_out = topology
@@ -3108,6 +3286,7 @@ mod tests {
                 DType::Float,
                 "3x3 Matrix",
                 "",
+                true,
             )
             .unwrap();
 

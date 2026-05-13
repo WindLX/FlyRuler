@@ -3,6 +3,7 @@ use petgraph::graph::{DiGraph, NodeIndex};
 use std::collections::HashMap;
 
 use crate::error::{FlyRulerError, FlyRulerResult};
+use crate::model::entity::PortKind;
 use crate::model::{BlockId, Topology};
 
 use super::routing::RoutingTable;
@@ -29,8 +30,9 @@ impl ExecutionSchedule {
     ///
     /// This performs a topological sort based on:
     /// 1. Direct connections between block outputs and inputs
-    /// 2. The `is_direct_feedthrough` flag which indicates if a block's
-    ///    output depends directly on its current inputs (vs only on state)
+    /// 2. Per-output dependency: an edge is added only if the source output
+    ///    is `input_dependent` (its value depends on current inputs).
+    ///    State-dependent outputs do not create scheduling dependencies.
     pub fn from_topology(topo: &Topology, routing: &RoutingTable) -> FlyRulerResult<Self> {
         // Create a directed graph
         let mut graph: DiGraph<BlockId, ()> = DiGraph::new();
@@ -49,25 +51,23 @@ impl ExecutionSchedule {
             })
             .unzip();
 
-        // Build dependency edges based on connections and feedthrough
+        // Build dependency edges based on per-output dependency
         for &block_id in &sorted_block_ids {
             let block = topo.get_block_data(block_id)?;
 
-            // Check if this block has direct feedthrough
-            // For blocks with direct feedthrough, output depends on current inputs
-            if !block.is_direct_feedthrough() {
-                continue;
-            }
-
-            // For blocks without direct feedthrough, output depends on state (computed in previous step)
-            // Find all blocks that provide inputs to this block
+            // For each input, check if its source output is input-dependent.
+            // Only input-dependent outputs create scheduling edges.
             block.iter_inputs().try_for_each(|&input_port| {
-                if let Some(source_port) = routing.get_source(input_port) {
-                    // Find which block owns the source port
-                    if let Some(source_block) = topo.get_port_owner_block(source_port)?
-                        && source_block != block_id
-                    {
-                        // Add edge: source_block -> block_id
+                if let Some(source_port) = routing.get_source(input_port)
+                    && let Some(source_block) = topo.get_port_owner_block(source_port)?
+                {
+                    let src_port_data = topo.get_port_data(source_port)?;
+                    let is_input_dep = match src_port_data.kind() {
+                        PortKind::Output(spec) => spec.is_input_dependent(),
+                        // OutputProxy / other kinds default to input-dependent
+                        _ => true,
+                    };
+                    if is_input_dep {
                         let source_node = block_to_node[&source_block];
                         let target_node = block_to_node[&block_id];
                         graph.add_edge(source_node, target_node, ());
@@ -187,13 +187,9 @@ mod tests {
 
     #[test]
     fn test_execution_schedule_two_block_chain() {
-        let (mut topo, b1_id, b2_id, _, _, _, _) = create_two_block_topology();
+        let (topo, b1_id, b2_id, _, _, _, _) = create_two_block_topology();
 
-        // Mark block 2 as having direct feedthrough to create dependency
-        if let Ok(block2) = topo.get_block_data_mut(b2_id) {
-            block2.set_is_direct_feedthrough(true);
-        }
-
+        // Block1's output is input-dependent (true), creating a dependency edge.
         let routing = RoutingTable::from_topology(&topo).unwrap();
 
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
@@ -201,26 +197,17 @@ mod tests {
         // Both blocks should be in schedule
         assert_eq!(schedule.len(), 2);
 
-        // Block 1 should execute before block 2 (since block2 has direct feedthrough
-        // and depends on block1's output)
+        // Block 1 should execute before block 2
         let pos1 = schedule.position(b1_id).unwrap();
         let pos2 = schedule.position(b2_id).unwrap();
-
-        // Block 1 should execute before block 2
         assert!(pos1 < pos2);
     }
 
     #[test]
     fn test_execution_schedule_three_block_chain() {
-        let (mut topo, block_ids, _, _) = create_three_block_chain();
+        let (topo, block_ids, _, _) = create_three_block_chain();
 
-        // Mark blocks 1 and 2 as having direct feedthrough to create dependencies
-        for i in 1..3 {
-            if let Ok(block) = topo.get_block_data_mut(block_ids[i]) {
-                block.set_is_direct_feedthrough(true);
-            }
-        }
-
+        // All outputs are input-dependent (true), creating dependency edges.
         let routing = RoutingTable::from_topology(&topo).unwrap();
 
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
@@ -239,15 +226,9 @@ mod tests {
 
     #[test]
     fn test_execution_schedule_iteration() {
-        let (mut topo, block_ids, _, _) = create_three_block_chain();
+        let (topo, block_ids, _, _) = create_three_block_chain();
 
-        // Mark blocks 1 and 2 as having direct feedthrough
-        for i in 1..3 {
-            if let Ok(block) = topo.get_block_data_mut(block_ids[i]) {
-                block.set_is_direct_feedthrough(true);
-            }
-        }
-
+        // All outputs are input-dependent (true).
         let routing = RoutingTable::from_topology(&topo).unwrap();
 
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
@@ -263,15 +244,9 @@ mod tests {
 
     #[test]
     fn test_execution_schedule_order_method() {
-        let (mut topo, block_ids, _, _) = create_three_block_chain();
+        let (topo, block_ids, _, _) = create_three_block_chain();
 
-        // Mark blocks 1 and 2 as having direct feedthrough
-        for i in 1..3 {
-            if let Ok(block) = topo.get_block_data_mut(block_ids[i]) {
-                block.set_is_direct_feedthrough(true);
-            }
-        }
-
+        // All outputs are input-dependent (true).
         let routing = RoutingTable::from_topology(&topo).unwrap();
 
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
@@ -298,11 +273,8 @@ mod tests {
 
     #[test]
     fn test_schedule_dependencies_two_block_topology() {
-        let (mut topo, b1_id, b2_id, _, _, _, _) = create_two_block_topology();
-        // 使 block2 有直接传递
-        if let Ok(block2) = topo.get_block_data_mut(b2_id) {
-            block2.set_is_direct_feedthrough(true);
-        }
+        let (topo, b1_id, b2_id, _, _, _, _) = create_two_block_topology();
+        // Block1's output is input-dependent, creating a dependency.
         let routing = RoutingTable::from_topology(&topo).unwrap();
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
         // b2 依赖 b1
@@ -315,13 +287,8 @@ mod tests {
 
     #[test]
     fn test_schedule_dependencies_three_block_chain() {
-        let (mut topo, block_ids, _, _) = create_three_block_chain();
-        // 使 block1, block2 有直接传递
-        for i in 1..3 {
-            if let Ok(block) = topo.get_block_data_mut(block_ids[i]) {
-                block.set_is_direct_feedthrough(true);
-            }
-        }
+        let (topo, block_ids, _, _) = create_three_block_chain();
+        // All outputs are input-dependent.
         let routing = RoutingTable::from_topology(&topo).unwrap();
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
         // 依赖链: 0 <- 1 <- 2
@@ -357,18 +324,14 @@ mod tests {
     }
 
     #[test]
-    fn test_execution_schedule_respects_feedthrough() {
-        let (mut topo, b1_id, b2_id, _b1_out, _b2_in, _, _) = create_two_block_topology();
+    fn test_execution_schedule_respects_input_dependency() {
+        let (topo, b1_id, b2_id, _b1_out, _b2_in, _, _) = create_two_block_topology();
 
-        // Mark block 2 as having direct feedthrough
-        if let Ok(block2) = topo.get_block_data_mut(b2_id) {
-            block2.set_is_direct_feedthrough(true);
-        }
-
+        // Block1's output is input-dependent (true), creating a dependency edge.
         let routing = RoutingTable::from_topology(&topo).unwrap();
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
 
-        // With feedthrough, block1 must execute before block2
+        // With input-dependent output, block1 must execute before block2
         let pos1 = schedule.position(b1_id).unwrap();
         let pos2 = schedule.position(b2_id).unwrap();
         assert!(pos1 < pos2);
@@ -380,17 +343,41 @@ mod tests {
         let mut topo = Topology::new();
         let root = topo.get_root_id();
 
-        let block1 = topo.add_block(root, "Block1", false).unwrap();
-        let block2 = topo.add_block(root, "Block2", false).unwrap();
-        let block3 = topo.add_block(root, "Block3", false).unwrap();
+        let block1 = topo.add_block(root, "Block1").unwrap();
+        let block2 = topo.add_block(root, "Block2").unwrap();
+        let block3 = topo.add_block(root, "Block3").unwrap();
 
         // Add some ports but don't connect them
-        topo.add_output_to_block(block1, "out", Dimension::Scalar(), DType::Float, "", "")
-            .unwrap();
-        topo.add_output_to_block(block2, "out", Dimension::Scalar(), DType::Float, "", "")
-            .unwrap();
-        topo.add_output_to_block(block3, "out", Dimension::Scalar(), DType::Float, "", "")
-            .unwrap();
+        topo.add_output_to_block(
+            block1,
+            "out",
+            Dimension::Scalar(),
+            DType::Float,
+            "",
+            "",
+            false,
+        )
+        .unwrap();
+        topo.add_output_to_block(
+            block2,
+            "out",
+            Dimension::Scalar(),
+            DType::Float,
+            "",
+            "",
+            false,
+        )
+        .unwrap();
+        topo.add_output_to_block(
+            block3,
+            "out",
+            Dimension::Scalar(),
+            DType::Float,
+            "",
+            "",
+            false,
+        )
+        .unwrap();
 
         let routing = RoutingTable::from_topology(&topo).unwrap();
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();

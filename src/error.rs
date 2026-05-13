@@ -188,7 +188,7 @@ pub enum FlyRulerError {
     #[diagnostic(
         code(flyruler::compiler::algebraic_loop),
         help(
-            "Algebraic loops are typically caused by circular dependencies between direct feedthrough blocks.\nCheck the is_direct_feedthrough flag or add delay blocks to break the loop."
+            "Algebraic loops are typically caused by circular dependencies between input-dependent outputs.\nCheck the output 'source' field or add delay blocks to break the loop."
         )
     )]
     AlgebraicLoop { message: String },
@@ -203,7 +203,9 @@ pub enum FlyRulerError {
     #[error("Missing output in block '{block_path}': output '{port_name}' was not computed")]
     #[diagnostic(
         code(flyruler::runtime::missing_output),
-        help("Ensure compute_outputs() returns a dict containing key '{port_name}'")
+        help(
+            "Ensure compute_input_dep_outputs() or compute_state_dep_outputs() returns a dict containing key '{port_name}'"
+        )
     )]
     MissingOutputError {
         block_path: String,

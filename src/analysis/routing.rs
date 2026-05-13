@@ -104,9 +104,22 @@ impl RoutingTable {
         Ok(route)
     }
 
-    /// Get the resolved source port for a sink port.
+    /// Get the direct source port for a sink port (one hop).
     pub fn get_source(&self, sink: PortId) -> Option<PortId> {
         self.routes.get(sink).copied()
+    }
+
+    /// Resolve the final source port for a sink port, following proxy chains.
+    ///
+    /// Walks the routing table recursively until reaching a port that has
+    /// no further source mapping (e.g. a physical block output or a root
+    /// system input proxy).
+    pub fn resolve_source(&self, sink: PortId) -> Option<PortId> {
+        let mut current = sink;
+        while let Some(next) = self.routes.get(current) {
+            current = *next;
+        }
+        Some(current)
     }
 
     /// Check if a port has a source connection.

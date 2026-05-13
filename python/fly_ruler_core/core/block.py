@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from abc import ABC
-from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Generic, Type, TypeVar
 
 from .._core import BlockId, PortId
@@ -25,21 +24,6 @@ if TYPE_CHECKING:
 TConfig = TypeVar("TConfig", bound=BlockConfig)
 
 
-@dataclass
-class ForwardResult(Generic[Symbol]):
-    """Block 单次前向传播的聚合产物。
-
-    Attributes:
-        y: 输出 SymbolGroup (对应 declare_output 的 name)
-        x_dot: 连续状态导数 SymbolGroup (对应 declare_state 的 name)
-        xd_next: 离散状态下一步值 SymbolGroup (对应 declare_discrete_state 的 name)
-    """
-
-    y: SymbolGroup[Symbol] = field(default_factory=lambda: SymbolGroup())
-    x_dot: SymbolGroup[Symbol] = field(default_factory=lambda: SymbolGroup())
-    xd_next: SymbolGroup[Symbol] = field(default_factory=lambda: SymbolGroup())
-
-
 class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
     """
     所有仿真模型的基类。
@@ -52,19 +36,15 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
         backend: Type[MathBackend[Symbol]],
         name: str,
         parent: System[Symbol],
-        is_direct_feedthrough: bool = True,
         config: TConfig | None = None,
     ):
         config_val: TConfig = config if config is not None else self.Config()  # type: ignore[assignment]
 
-        block_id = parent.topology.add_block(
-            parent.id, name, is_direct_feedthrough=is_direct_feedthrough
-        )
+        block_id = parent.topology.add_block(parent.id, name)
         super().__init__(parent.topology, block_id)
 
         # Rust Metadata
         self._name = name
-        self._is_direct_feedthrough = is_direct_feedthrough
 
         # Python Metadata
         self._backend = backend
@@ -85,19 +65,13 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
     # --- 属性访问器 ---
     @property
     def doc(self) -> str:
-        doc_str = (
-            f"Block: {self.name}, Is Direct Feedthrough: {self.is_direct_feedthrough}\n"
-        )
+        doc_str = f"Block: {self.name}\n"
         doc_str += self.definition.doc
         return doc_str
 
     @property
     def name(self) -> str:
         return self._name
-
-    @property
-    def is_direct_feedthrough(self) -> bool:
-        return self._is_direct_feedthrough
 
     @property
     def backend(self) -> Type[MathBackend[Symbol]]:
@@ -185,6 +159,7 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
             self._add_input(input_spec.name, pid, input_spec)
 
         for output_spec in self.definition.outputs.values():
+            is_input_dep = output_spec.source == "input"
             pid = self.topology.add_output(
                 self.id,
                 output_spec.name,
@@ -192,6 +167,7 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
                 output_spec.dtype,
                 output_spec.description,
                 output_spec.unit,
+                is_input_dep,
             )
             self._add_output(output_spec.name, pid, output_spec)
 
@@ -256,7 +232,7 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
         return value
 
     def reset_probes(self) -> None:
-        """清空探针，通常在每次 compute_outputs 调用前由编译器生成的代码调用"""
+        """清空探针，通常在每次执行阶段由编译器生成的代码调用"""
         self._probes.clear()
 
     # --- 用户需实现的方法 ---
@@ -265,7 +241,31 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
     def define(cls, config: TConfig) -> BlockDefinition:
         return BlockDefinition()
 
-    def compute_outputs(
+    def compute_state_dep_outputs(
+        self,
+        t: Symbol,
+        x: SymbolGroup[Symbol],
+        xd: SymbolGroup[Symbol],
+        p: SymbolGroup[Symbol],
+    ) -> SymbolGroup[Symbol]:
+        """
+        计算 state-dependent 输出: y_state = h_state(t, x, xd, p)
+
+        用于输出 `source="state"` 且非自动透传的情况。
+        以 `_out` 结尾且对应 state 同名的输出会自动恢复，无需在此实现。
+
+        Args:
+            t: 当前时间
+            x: 状态字典
+            xd: 离散状态字典
+            p: 参数字典
+
+        Returns:
+            state-dependent 输出字典
+        """
+        return SymbolGroup()
+
+    def compute_input_dep_outputs(
         self,
         t: Symbol,
         x: SymbolGroup[Symbol],
@@ -274,18 +274,20 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
         p: SymbolGroup[Symbol],
     ) -> SymbolGroup[Symbol]:
         """
-        计算代数输出方程: y = h(t, x, xd, u, p)
+        计算 input-dependent 输出: y_input = h_input(t, x, xd, u, p)
+
+        用于输出 `source="input"` 的情况。这些输出依赖当前输入，
+        必须在 signal_bus 初始化后、按拓扑顺序计算。
 
         Args:
-            backend: 数学后端类 (CasadiBackend 或 JaxBackend)
             t: 当前时间
-            x: 状态字典 (key 对应 declare_state 的 name)
-            xd: 离散状态字典 (key 对应 declare_discrete_state 的 name)
-            u: 输入字典 (key 对应 declare_input 的 name)
-            p: 参数字典 (key 对应 declare_param 的 name)
+            x: 状态字典
+            xd: 离散状态字典
+            u: 输入字典
+            p: 参数字典
 
         Returns:
-            输出字典 (key 对应 declare_output 的 name)
+            input-dependent 输出字典
         """
         return SymbolGroup()
 
@@ -321,29 +323,6 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
         """
         return SymbolGroup()
 
-    def forward(
-        self,
-        t: Symbol,
-        x: SymbolGroup[Symbol],
-        xd: SymbolGroup[Symbol],
-        u: SymbolGroup[Symbol],
-        p: SymbolGroup[Symbol],
-    ) -> ForwardResult[Symbol]:
-        """
-        单次前向传播，一次返回所有计算结果: y, x_dot, xd_next.
-
-        推荐覆写此方法以合并 compute_outputs / compute_derivatives / compute_next_step
-        的重复逻辑，减少符号图构建开销。
-
-        默认实现分别调用三个分离的方法。
-        若覆写此方法，可忽略分离式调用方法。
-        """
-        return ForwardResult(
-            y=self.compute_outputs(t, x, xd, u, p),
-            x_dot=self.compute_derivatives(t, x, xd, u, p),
-            xd_next=self.compute_next_step(t, x, xd, u, p),
-        )
-
     def constrain_continuous_states(
         self,
         t: Symbol,
@@ -378,13 +357,11 @@ class ConfiglessBlock(Block[BlockConfig, Symbol], ABC, Generic[Symbol]):
         backend: Type[MathBackend[Symbol]],
         parent: System[Symbol],
         name: str,
-        is_direct_feedthrough: bool = True,
         config: BlockConfig | None = None,
     ):
         super().__init__(
             backend=backend,
             name=name,
             parent=parent,
-            is_direct_feedthrough=is_direct_feedthrough,
             config=config if config is not None else self.Config(),
         )

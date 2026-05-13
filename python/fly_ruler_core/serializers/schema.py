@@ -82,7 +82,6 @@ class BlockData(BaseModel):
     name: str  # Block 名称
     type_id: str  # Block 类名（用于从 registry 获取类）
     config: dict[str, Any] = Field(default_factory=dict)  # Block 配置
-    is_direct_feedthrough: bool = True
     ui_data: dict[str, Any] = Field(default_factory=dict)  # UI 元数据（位置等）
 
 

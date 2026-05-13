@@ -377,7 +377,7 @@ class Compiler(Generic[Symbol]):
         execution_plan: PyExecutionPlan,
     ) -> PyProbeMapping:
         """
-        使用 Dummy 数据执行一次以探测 Probe 结构。
+        使用 Dummy 数据执行一次以探测 Probe 结构（两阶段执行）。
         """
         probe_layout = PyProbeMapping()
         dims = layout.dimensions
@@ -389,59 +389,96 @@ class Compiler(Generic[Symbol]):
         u_dummy = backend.zeros((dims.n_inputs,))
         p_dummy = backend.zeros((dims.n_parameters,))
 
-        # 初始化信号总线，注入系统输入 - 使用带形状的迭代器恢复原始形状
         signal_bus: SignalBus[Symbol] = {}
 
-        # 将系统输入注入信号总线 - 使用 layout 获取 PortId 和形状
+        # Phase 0: 注入系统输入
         for port_id, start, size, shape in layout.inputs:
             sliced = u_dummy[start : start + size]
             signal_bus[port_id] = _reshape(backend, sliced, shape)
 
-        # 按执行顺序处理每个 Block
+        # Phase 1: 恢复 state-dependent 输出（探测 probe）
         for ctx in execution_plan.contexts:
             block_id = ctx.block_id
             block = block_map[block_id]
-            block.reset_probes()
 
-            # 获取输入 (使用 BlockContext 的 input_routes)
-            blk_u: SymbolGroup[Symbol] = SymbolGroup()
-            for port_name, source_port_id in ctx.input_routes:
-                blk_u[port_name] = signal_bus[source_port_id]
-
-            # 获取状态 (使用 BlockContext 的切片信息，带形状)
             blk_x: SymbolGroup[Symbol] = SymbolGroup()
             for state_name, start, size, shape in ctx.state_slices:
                 sliced = x_dummy[start : start + size]
                 blk_x[state_name] = _reshape(backend, sliced, shape)
 
-            # 获取离散状态（带形状）
             blk_xd: SymbolGroup[Symbol] = SymbolGroup()
             for dstate_name, start, size, shape in ctx.discrete_state_slices:
                 sliced = xd_dummy[start : start + size]
                 blk_xd[dstate_name] = _reshape(backend, sliced, shape)
 
-            # 获取参数（带形状）
             blk_p: SymbolGroup[Symbol] = SymbolGroup()
             for param_name, start, size, shape in ctx.param_slices:
                 sliced = p_dummy[start : start + size]
                 blk_p[param_name] = _reshape(backend, sliced, shape)
 
+            # 自动透传
+            for port_name, port_id in ctx.output_ports:
+                spec = block.definition.outputs[port_name]
+                if spec.source == "state":
+                    auto_name = port_name.removesuffix("_out")
+                    if auto_name in block.states:
+                        signal_bus[port_id] = blk_x[auto_name]
+
+            # 用户自定义 state_dep 输出（探测 probe）
+            user_y_state = block.compute_state_dep_outputs(
+                t_dummy, blk_x, blk_xd, blk_p
+            )
+            for port_name, port_id in ctx.output_ports:
+                spec = block.definition.outputs[port_name]
+                if spec.source == "state" and port_name in user_y_state:
+                    signal_bus[port_id] = user_y_state[port_name]
+
+        # Phase 2: 计算 input-dep 输出 + derivatives（探测 probe）
+        for ctx in execution_plan.contexts:
+            block_id = ctx.block_id
+            block = block_map[block_id]
+            block.reset_probes()
+
+            blk_u: SymbolGroup[Symbol] = SymbolGroup()
+            for port_name, source_port_id in ctx.input_routes:
+                blk_u[port_name] = signal_bus[source_port_id]
+
+            blk_x = SymbolGroup()
+            for state_name, start, size, shape in ctx.state_slices:
+                sliced = x_dummy[start : start + size]
+                blk_x[state_name] = _reshape(backend, sliced, shape)
+
+            blk_xd = SymbolGroup()
+            for dstate_name, start, size, shape in ctx.discrete_state_slices:
+                sliced = xd_dummy[start : start + size]
+                blk_xd[dstate_name] = _reshape(backend, sliced, shape)
+
+            blk_p = SymbolGroup()
+            for param_name, start, size, shape in ctx.param_slices:
+                sliced = p_dummy[start : start + size]
+                blk_p[param_name] = _reshape(backend, sliced, shape)
+
             try:
-                # 执行前向传播以探测 probe
-                result = block.forward(t_dummy, blk_x, blk_xd, blk_u, blk_p)
-                blk_y = result.y
+                # input-dep 输出
+                user_y_input = block.compute_input_dep_outputs(
+                    t_dummy, blk_x, blk_xd, blk_u, blk_p
+                )
+                for port_name, port_id in ctx.output_ports:
+                    spec = block.definition.outputs[port_name]
+                    if spec.source == "input":
+                        if port_name in user_y_input:
+                            signal_bus[port_id] = user_y_input[port_name]
+                        else:
+                            raise_missing_output_error(block.path, port_name)
+
+                # derivatives（用于探测 probe）
+                _x_dot = block.compute_derivatives(t_dummy, blk_x, blk_xd, blk_u, blk_p)
+                _xd_next = block.compute_next_step(t_dummy, blk_x, blk_xd, blk_u, blk_p)
 
             except Exception as e:
                 raise RuntimeError(
                     f"Failed to trace block '{block.path}' for probes. Details: {e!s}"
                 ) from e
-
-            # 将输出添加到信号总线 (使用 BlockContext 的 output_ports)
-            for port_name, port_id in ctx.output_ports:
-                if port_name in blk_y:
-                    signal_bus[port_id] = blk_y[port_name]
-                else:
-                    raise_missing_output_error(block.path, port_name)
 
             # 记录 Probe 结构
             for probe_name, probe_val in block.probes.items():
@@ -460,8 +497,7 @@ class Compiler(Generic[Symbol]):
         probe_layout: PyProbeMapping,
         execution_plan: PyExecutionPlan,
     ) -> StepFnType[Symbol]:
-        """生成连续动力学闭包函数"""
-        # 捕获必要的引用
+        """生成连续动力学闭包函数（两阶段执行）"""
         contexts = execution_plan.contexts
 
         def step(
@@ -471,28 +507,18 @@ class Compiler(Generic[Symbol]):
             u_flat: Symbol,
             p_flat: Symbol,
         ) -> tuple[Symbol, Symbol, Symbol, Symbol]:
-            # 1. 初始化信号总线，注入系统输入 - 使用带形状的迭代器恢复原始形状
+            # Phase 0: 初始化信号总线，注入系统输入
             signal_bus: SignalBus[Symbol] = {}
             for port_id, start, size, shape in layout.inputs:
                 sliced = u_flat[start : start + size]
                 signal_bus[port_id] = _reshape(backend, sliced, shape)
 
-            # 2. 执行各 Block
-            x_dot_bus: SignalBus[Symbol] = {}
-            xd_next_bus: SignalBus[Symbol] = {}
-            monitor_collection: dict[str, Symbol] = {}
-
+            # Phase 1: 恢复所有 state-dependent 输出（任意顺序，不依赖拓扑）
             for ctx in contexts:
                 block_id = ctx.block_id
                 block = block_map[block_id]
-                block.reset_probes()
 
-                # 2.1 收集输入 (使用 BlockContext 的 input_routes)
-                blk_u: SymbolGroup[Symbol] = SymbolGroup()
-                for port_name, source_port_id in ctx.input_routes:
-                    blk_u[port_name] = signal_bus[source_port_id]
-
-                # 2.2 提取状态 (使用 BlockContext 的切片信息，带形状)
+                # 解包状态
                 blk_x: SymbolGroup[Symbol] = SymbolGroup()
                 for state_name, start, size, shape in ctx.state_slices:
                     sliced = x_flat[start : start + size]
@@ -508,29 +534,82 @@ class Compiler(Generic[Symbol]):
                     sliced = p_flat[start : start + size]
                     blk_p[param_name] = _reshape(backend, sliced, shape)
 
-                # 2.3 单次前向传播
-                result = block.forward(t, blk_x, blk_xd, blk_u, blk_p)
+                # 1a. 自动透传: 以 _out 结尾且对应 state 存在的 output
                 for port_name, port_id in ctx.output_ports:
-                    if port_name in result.y:
-                        signal_bus[port_id] = result.y[port_name]
-                    else:
-                        raise_missing_output_error(block.path, port_name)
+                    spec = block.definition.outputs[port_name]
+                    if spec.source == "state":
+                        auto_name = port_name.removesuffix("_out")
+                        if auto_name in block.states:
+                            signal_bus[port_id] = blk_x[auto_name]
 
+                # 1b. 用户自定义 state_dep 输出
+                user_y_state = block.compute_state_dep_outputs(t, blk_x, blk_xd, blk_p)
+                for port_name, port_id in ctx.output_ports:
+                    spec = block.definition.outputs[port_name]
+                    if spec.source == "state" and port_name in user_y_state:
+                        signal_bus[port_id] = user_y_state[port_name]
+
+            # Phase 2: 计算 input-dep 输出 + derivatives（拓扑顺序）
+            x_dot_bus: SignalBus[Symbol] = {}
+            xd_next_bus: SignalBus[Symbol] = {}
+            monitor_collection: dict[str, Symbol] = {}
+
+            for ctx in contexts:
+                block_id = ctx.block_id
+                block = block_map[block_id]
+                block.reset_probes()
+
+                # 2.1 收集输入（signal_bus 已包含 state_dep outputs）
+                blk_u: SymbolGroup[Symbol] = SymbolGroup()
+                for port_name, source_port_id in ctx.input_routes:
+                    blk_u[port_name] = signal_bus[source_port_id]
+
+                # 2.2 解包状态
+                blk_x = SymbolGroup()
+                for state_name, start, size, shape in ctx.state_slices:
+                    sliced = x_flat[start : start + size]
+                    blk_x[state_name] = _reshape(backend, sliced, shape)
+
+                blk_xd = SymbolGroup()
+                for dstate_name, start, size, shape in ctx.discrete_state_slices:
+                    sliced = xd_flat[start : start + size]
+                    blk_xd[dstate_name] = _reshape(backend, sliced, shape)
+
+                blk_p = SymbolGroup()
+                for param_name, start, size, shape in ctx.param_slices:
+                    sliced = p_flat[start : start + size]
+                    blk_p[param_name] = _reshape(backend, sliced, shape)
+
+                # 2.3 计算 input-dependent 输出
+                user_y_input = block.compute_input_dep_outputs(
+                    t, blk_x, blk_xd, blk_u, blk_p
+                )
+                for port_name, port_id in ctx.output_ports:
+                    spec = block.definition.outputs[port_name]
+                    if spec.source == "input":
+                        if port_name not in user_y_input:
+                            raise_missing_output_error(block.path, port_name)
+                        signal_bus[port_id] = user_y_input[port_name]
+
+                # 2.4 计算 derivatives
+                x_dot = block.compute_derivatives(t, blk_x, blk_xd, blk_u, blk_p)
                 for state_name, _, _, _ in ctx.state_slices:
-                    if state_name in result.x_dot:
+                    if state_name in x_dot:
                         state_port = block.states[state_name]
-                        x_dot_bus[state_port.id] = result.x_dot[state_name]
+                        x_dot_bus[state_port.id] = x_dot[state_name]
                     else:
                         raise_missing_derivative_error(block.path, state_name)
 
+                # 2.5 计算离散状态下一步
+                xd_next = block.compute_next_step(t, blk_x, blk_xd, blk_u, blk_p)
                 for dstate_name, _, _, _ in ctx.discrete_state_slices:
-                    if dstate_name in result.xd_next:
+                    if dstate_name in xd_next:
                         dstate_port = block.discrete_states[dstate_name]
-                        xd_next_bus[dstate_port.id] = result.xd_next[dstate_name]
+                        xd_next_bus[dstate_port.id] = xd_next[dstate_name]
                     else:
                         raise_missing_next_state_error(block.path, dstate_name)
 
-                # 2.4 收集探针
+                # 2.6 收集探针
                 for probe_name, val in block.probes.items():
                     monitor_collection[f"{block.path}::{probe_name}"] = val
 
