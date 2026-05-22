@@ -78,9 +78,7 @@ class TestQuadRotorSimulation:
         )
         return model, system, rotor
 
-    def _build_aero_system(
-        self, rotor_config: QuadRotorConfig
-    ) -> tuple[Any, Any, Any]:
+    def _build_aero_system(self, rotor_config: QuadRotorConfig) -> tuple[Any, Any, Any]:
         """Build a minimal System with only the aerodynamic block."""
         system = System(NumpyBackend, name="aero_only")
         aero = system.add_block(

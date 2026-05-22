@@ -30,23 +30,20 @@ def main() -> None:
     recorder = Recorder(model, output_dir="./results")
 
     # Load physical parameters from config.toml
-    rb = sys.blocks["rigid_body"]
-    gravity_force = sys.blocks["gravity_force"]
     config_path = Path(__file__).parent.parent / "config.toml"
     _rotor_cfg, rb_params = load_config(config_path)
-    p0 = model.build_p(
+    p0 = model.p.build(
         {
-            rb.params["mass"].path: rb_params["mass"],
-            rb.params["inertia"].path: rb_params["inertia"],
-            rb.params["inertia_inv"].path: rb_params["inertia_inv"],
-            rb.params["ref_lla"].path: rb_params["ref_lla"],
-            gravity_force.params["mass"].path: rb_params["mass"],
+            "mass": rb_params["mass"],
+            "inertia": rb_params["inertia"],
+            "inertia_inv": rb_params["inertia_inv"],
+            "ref_lla": rb_params["ref_lla"],
         }
     )
 
     x0 = build_initial_state(model, sys, config)
-    xd0 = model.build_xd()
-    u0 = model.build_u({sys.motor_cmds.path: np.zeros(4)})
+    xd0 = model.xd.build()
+    u0 = model.u.build({"motor_cmds": np.zeros(4)})
 
     x = x0
     xd = xd0
@@ -59,9 +56,9 @@ def main() -> None:
         t = i * 0.01
         x, xd, y, _ = model.discrete_fn(t, x, xd, u0, p0)
         if i % 50 == 0:
-            y_group = model.get_y(y)
-            pos = y_group[sys.pos_ned.path]
-            vel = y_group[sys.vel_ned.path]
+            y_group = model.y.read(y)
+            pos = y_group["pos_ned"]
+            vel = y_group["vel_ned"]
             print(
                 f"{t:6.2f}  {pos[0]:8.3f}  {pos[1]:8.3f}  {pos[2]:8.3f}  "
                 f"{vel[0]:10.3f}  {vel[1]:10.3f}  {vel[2]:10.3f}"

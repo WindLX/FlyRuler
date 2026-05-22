@@ -32,14 +32,11 @@ def build_param_values(
     model: CompiledModel,
     rb_params: dict[str, np.ndarray],
 ) -> dict[str, np.ndarray]:
-    rb = model.system.blocks["rigid_body"]
-    gravity_force = model.system.blocks["gravity_force"]
     return {
-        rb.params["mass"].path: rb_params["mass"],
-        rb.params["inertia"].path: rb_params["inertia"],
-        rb.params["inertia_inv"].path: rb_params["inertia_inv"],
-        rb.params["ref_lla"].path: rb_params["ref_lla"],
-        gravity_force.params["mass"].path: rb_params["mass"],
+        "mass": rb_params["mass"],
+        "inertia": rb_params["inertia"],
+        "inertia_inv": rb_params["inertia_inv"],
+        "ref_lla": rb_params["ref_lla"],
     }
 
 
@@ -48,7 +45,6 @@ def trim_model(
     rb_params: dict[str, np.ndarray],
 ) -> TrimResult:
     sys = model.system
-    rb = sys.blocks["rigid_body"]
     rotor = sys.blocks["rotor"]
     rotor_cfg = rotor.config
     param_values = build_param_values(model, rb_params)
@@ -56,25 +52,25 @@ def trim_model(
     spec = TrimSpec(
         param_value=param_values,
         state_value={
-            rb.states["quat"].path: np.array([1.0, 0.0, 0.0, 0.0]),
-            rb.states["vel_body"].path: np.zeros(3),
-            rb.states["omega_body"].path: np.zeros(3),
+            "quat": np.array([1.0, 0.0, 0.0, 0.0]),
+            "vel_body": np.zeros(3),
+            "omega_body": np.zeros(3),
         },
         state_derivative={
-            rotor.states["motor_rpms"].path: np.zeros(4),
+            "motor_rpms": np.zeros(4),
         },
         input_bounds={
-            sys.motor_cmds.path: (
+            "motor_cmds": (
                 np.full(4, rotor_cfg.cmd_min),
                 np.full(4, rotor_cfg.cmd_max),
             )
         },
         initial_guess={
-            rb.states["pos_ned"].path: np.zeros(3),
-            rb.states["vel_body"].path: np.zeros(3),
-            rb.states["omega_body"].path: np.zeros(3),
-            sys.motor_cmds.path: np.zeros(4),
-            rotor.states["motor_rpms"].path: np.full(4, rotor_cfg.initial_rpm),
+            "pos_ned": np.zeros(3),
+            "vel_body": np.zeros(3),
+            "omega_body": np.zeros(3),
+            "motor_cmds": np.zeros(4),
+            "motor_rpms": np.full(4, rotor_cfg.initial_rpm),
         },
         objective_weights={"u": 1e-4, "x_dot": 1.0},
         solver_opts={
@@ -100,15 +96,13 @@ def main() -> None:
     # Create a Recorder to save simulation data
     recorder = Recorder(native_model, output_dir="./results")
 
-    sys = model.system
-    p0 = native_model.build_p(param_values)
+    p0 = native_model.p.build(param_values)
     x_trim = trim_result.x_opt
     u_trim = trim_result.u_opt
-    xd0 = native_model.build_xd()
+    xd0 = native_model.xd.build()
 
-    x_group = native_model.get_x(x_trim)
-    rotor = sys.blocks["rotor"]
-    rpm_trim = x_group[rotor.states["motor_rpms"].path]
+    x_group = native_model.x.read(x_trim)
+    rpm_trim = x_group["motor_rpms"]
     print("Hover trim:")
     print(f"  success: {trim_result.success}")
     print(f"  motor_cmds: {u_trim}")
@@ -118,7 +112,7 @@ def main() -> None:
     # Try small command offsets around the trimmed input.
     for batch_idx, delta in enumerate([-0.05, 0.0, 0.05]):
         u_cmd = np.clip(u_trim + delta, -1.0, 1.0)
-        u = native_model.build_u({sys.motor_cmds.path: u_cmd})
+        u = native_model.u.build({"motor_cmds": u_cmd})
         x = x_trim.copy()
         xd = xd0
         print(f"\nCollective trim offset = {delta:+.2f}")
@@ -127,10 +121,10 @@ def main() -> None:
             t = i * 0.01
             x, xd, y, monitor = native_model.discrete_fn(t, x, xd, u, p0)
             if i % 50 == 0:
-                y_group = native_model.get_y(y)
-                pos = y_group[sys.pos_ned.path]
-                vel = y_group[sys.vel_ned.path]
-                rpm = y_group[sys.rpm.path]
+                y_group = native_model.y.read(y)
+                pos = y_group["pos_ned"]
+                vel = y_group["vel_ned"]
+                rpm = y_group["rpm"]
                 print(f"{t:6.2f}  {pos[2]:10.3f}  {vel[2]:12.3f}  {rpm.mean():12.1f}")
             recorder.record(
                 step=i,

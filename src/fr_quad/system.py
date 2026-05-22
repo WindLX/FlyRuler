@@ -69,32 +69,45 @@ def build_quad_system(
     force_sum = system.add_block(BodyForceSum, name="body_force_sum")
 
     # --- Connections ---
-    # Motor RPMs drive the aerodynamic lookup.
-    system.connect(rotor.outputs["motor_rpms_out"], aero.inputs["motor_rpms"])
-
-    # Body velocity feedback for drag computation
-    system.connect(rb.outputs["vel_body_out"], aero.inputs["vel_body"])
-
-    # Gravity is produced in NED and converted to a body-frame force.
-    system.connect(gravity.outputs["g_ned"], gravity_force.inputs["g_ned"])
-    system.connect(rb.outputs["quat_out"], gravity_force.inputs["quat"])
-
-    # Total body-frame force and moment -> rigid body
-    system.connect(aero.outputs["force_body"], force_sum.inputs["force_a"])
-    system.connect(gravity_force.outputs["force_body"], force_sum.inputs["force_b"])
-    system.connect(force_sum.outputs["force_body"], rb.inputs["force_body"])
-    system.connect(aero.outputs["moment_body"], rb.inputs["moment_body"])
+    system.wire(
+        # Motor RPMs drive the aerodynamic lookup.
+        rotor.motor_rpms_out >> aero.motor_rpms,
+        # Body velocity feedback for drag computation.
+        rb.vel_body_out >> aero.vel_body,
+        # Gravity is produced in NED and converted to a body-frame force.
+        gravity.g_ned >> gravity_force.g_ned,
+        rb.quat_out >> gravity_force.quat,
+        # Total body-frame force and moment -> rigid body.
+        aero.force_body >> force_sum.force_a,
+        gravity_force.force_body >> force_sum.force_b,
+        force_sum.force_body >> rb.force_body,
+        aero.moment_body >> rb.moment_body,
+    )
 
     # --- Expose system ports ---
-    system.expose_input("motor_cmds", rotor.inputs["motor_cmds"])
+    system.expose_input("motor_cmds", rotor.motor_cmds)
 
-    system.expose_output("pos_ned", rb.outputs["pos_ned_out"])
-    system.expose_output("vel_body", rb.outputs["vel_body_out"])
-    system.expose_output("vel_ned", rb.outputs["velocity_ned"])
-    system.expose_output("quat", rb.outputs["quat_out"])
-    system.expose_output("omega_body", rb.outputs["omega_body_out"])
-    system.expose_output("euler", rb.outputs["euler_angles"])
-    system.expose_output("rpm", rotor.outputs["motor_rpms_out"])
+    system.expose_output("pos_ned", rb.pos_ned_out)
+    system.expose_output("vel_body", rb.vel_body_out)
+    system.expose_output("vel_ned", rb.velocity_ned)
+    system.expose_output("quat", rb.quat_out)
+    system.expose_output("omega_body", rb.omega_body_out)
+    system.expose_output("euler", rb.euler_angles)
+    system.expose_output("rpm", rotor.motor_rpms_out)
+
+    system.interface.alias("motor_cmds", system.motor_cmds)
+    system.interface.alias("pos_ned", system.pos_ned, rb.pos_ned)
+    system.interface.alias("vel_body", system.vel_body, rb.vel_body)
+    system.interface.alias("vel_ned", system.vel_ned)
+    system.interface.alias("quat", system.quat, rb.quat)
+    system.interface.alias("omega_body", system.omega_body, rb.omega_body)
+    system.interface.alias("euler", system.euler)
+    system.interface.alias("rpm", system.rpm)
+    system.interface.alias("motor_rpms", rotor.motor_rpms)
+    system.interface.alias("mass", rb.mass, gravity_force.mass)
+    system.interface.alias("inertia", rb.inertia)
+    system.interface.alias("inertia_inv", rb.inertia_inv)
+    system.interface.alias("ref_lla", rb.ref_lla)
 
     return system
 
@@ -114,17 +127,12 @@ def build_initial_state(
     Returns:
         Flat continuous state vector compatible with the model backend.
     """
-    rb = system.blocks["rigid_body"]
-    rotor = system.blocks["rotor"]
-
     state_values: dict[str, np.ndarray] = {
-        rb.states["pos_ned"].path: np.zeros(3),
-        rb.states["vel_body"].path: np.zeros(3),
-        rb.states["quat"].path: np.array([1.0, 0.0, 0.0, 0.0]),
-        rb.states["omega_body"].path: np.zeros(3),
-        rotor.states["motor_rpms"].path: np.full(
-            4, rotor_config.initial_rpm, dtype=np.float64
-        ),
+        "pos_ned": np.zeros(3),
+        "vel_body": np.zeros(3),
+        "quat": np.array([1.0, 0.0, 0.0, 0.0]),
+        "omega_body": np.zeros(3),
+        "motor_rpms": np.full(4, rotor_config.initial_rpm, dtype=np.float64),
     }
 
-    return model.build_x(state_values)
+    return model.x.build(state_values)
