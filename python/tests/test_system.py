@@ -162,6 +162,22 @@ class TestSystem:
 
         assert len(root_system.connections) == 2
 
+    def test_wire_multiple_connections(self, root_system: System[Any]) -> None:
+        """Test connecting multiple declared port pairs."""
+        src = root_system.add_block(IOBlock, "Src")
+        mid = root_system.add_block(IOBlock, "Mid")
+        dst = root_system.add_block(IOBlock, "Dst")
+
+        root_system.wire(
+            src.outputs["out"] >> mid.inputs["in"],
+            mid.outputs["out"] >> dst.inputs["in"],
+        )
+
+        assert root_system.connections == [
+            (src.outputs["out"], mid.inputs["in"]),
+            (mid.outputs["out"], dst.inputs["in"]),
+        ]
+
     def test_expose_input(self, root_system: System[Any]) -> None:
         """Test exposing an input port."""
         block = root_system.add_block(IOBlock, "Block")
@@ -180,44 +196,54 @@ class TestSystem:
         assert "external_output" in root_system.exposed_output_ports
         assert root_system.exposed_output_ports["external_output"] is not None
 
-    def test_getattr_subsystem(self, root_system: System[Any]) -> None:
-        """Test accessing subsystem via __getattr__."""
+    def test_added_subsystem_is_bound_as_attribute(
+        self, root_system: System[Any]
+    ) -> None:
+        """Test accessing subsystem via a bound attribute."""
         child = root_system.add_subsystem("Child")
 
-        accessed = root_system.Child
+        assert hasattr(root_system, "Child")
+        accessed = root_system.__dict__["Child"]
 
         assert accessed is child
 
-    def test_getattr_block(self, root_system: System[Any]) -> None:
-        """Test accessing block via __getattr__."""
+    def test_added_block_is_bound_as_attribute(self, root_system: System[Any]) -> None:
+        """Test accessing block via a bound attribute."""
         block = root_system.add_block(SimpleBlock, "TestBlock")
 
-        accessed = root_system.TestBlock
+        assert hasattr(root_system, "TestBlock")
+        accessed = root_system.__dict__["TestBlock"]
 
         assert accessed is block
 
-    def test_getattr_exposed_input(self, root_system: System[Any]) -> None:
-        """Test accessing exposed input via __getattr__."""
+    def test_exposed_input_is_bound_as_attribute(
+        self, root_system: System[Any]
+    ) -> None:
+        """Test accessing exposed input via a bound attribute."""
         block = root_system.add_block(IOBlock, "Block")
         root_system.expose_input("input_port", block.inputs["in"])
 
-        accessed = root_system.input_port
+        assert hasattr(root_system, "input_port")
+        accessed = root_system.__dict__["input_port"]
 
         assert accessed is root_system.exposed_input_ports["input_port"]
 
-    def test_getattr_exposed_output(self, root_system: System[Any]) -> None:
-        """Test accessing exposed output via __getattr__."""
+    def test_exposed_output_is_bound_as_attribute(
+        self, root_system: System[Any]
+    ) -> None:
+        """Test accessing exposed output via a bound attribute."""
         block = root_system.add_block(IOBlock, "Block")
         root_system.expose_output("output_port", block.outputs["out"])
 
-        accessed = root_system.output_port
+        assert hasattr(root_system, "output_port")
+        accessed = root_system.__dict__["output_port"]
 
         assert accessed is root_system.exposed_output_ports["output_port"]
 
-    def test_getattr_nonexistent_raises_error(self, root_system: System[Any]) -> None:
+    def test_nonexistent_attribute_raises_error(self, root_system: System[Any]) -> None:
         """Test that accessing nonexistent attribute raises AttributeError."""
         with pytest.raises(AttributeError) as exc_info:
-            _ = root_system.Nonexistent
+            object.__getattribute__(root_system, "Nonexistent")
 
         assert "Nonexistent" in str(exc_info.value)
 

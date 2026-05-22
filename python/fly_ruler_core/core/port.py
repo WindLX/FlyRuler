@@ -1,4 +1,5 @@
-from typing import Generic, TypeVar
+from dataclasses import dataclass
+from typing import Any, Generic, TypeVar
 
 from .._core import PortId, PyTopology
 from .base import FlyRulerObject
@@ -13,6 +14,14 @@ from .interface import (
 )
 
 TSpec = TypeVar("TSpec", bound=PortSpecBase)
+
+
+@dataclass(frozen=True)
+class PortConnection:
+    """A declarative connection created by ``src >> dst``."""
+
+    src: "Port[Any]"
+    dst: "Port[Any]"
 
 
 class Port(FlyRulerObject[PortId], Generic[TSpec]):
@@ -49,6 +58,9 @@ class Port(FlyRulerObject[PortId], Generic[TSpec]):
     @property
     def unit(self) -> str:
         return self._spec.unit
+
+    def __rshift__(self, dst: "Port[Any]") -> PortConnection:
+        return PortConnection(src=self, dst=dst)
 
 
 class InputPort(Port[InputSpec]):

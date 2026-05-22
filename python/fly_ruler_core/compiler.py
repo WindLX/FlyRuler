@@ -7,7 +7,7 @@ FlyRuler 编译器模块
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Generic, Mapping, Type, TypeAlias
 
 from ._core import (
@@ -24,7 +24,8 @@ from ._core import (
     raise_missing_next_state_error,
     raise_missing_output_error,
 )
-from .core import Block, MathBackend, Symbol, SymbolGroup, System
+from .core import Block, MathBackend, Port, Symbol, SymbolGroup, System
+from .core.variable import VariableRef, VariableSpace
 from .integrator import Integrator
 
 # === 类型别名 ===
@@ -68,6 +69,20 @@ def _to_backend_value(
     ):
         return backend.matrix(value)
     return backend.vector(value)
+
+
+def _short_variable_name(path: str) -> str:
+    return path.rsplit("::", 1)[-1]
+
+
+def _qualified_variable_name(path: str) -> str:
+    owner, name = path.rsplit("::", 1)
+    parts = owner.split(".")
+    if parts and parts[0] == "Root":
+        parts = parts[1:]
+    if not parts:
+        return name
+    return f"{'.'.join(parts)}.{name}"
 
 
 # =========================================================
@@ -119,6 +134,138 @@ class CompiledModel(Generic[Symbol]):
     # 编译参数
     dt: float
     backend: Type[MathBackend[Symbol]]
+
+    # User-facing variable spaces, built from compiled vector layouts.
+    x: VariableSpace[Symbol] = field(init=False)
+    xd: VariableSpace[Symbol] = field(init=False)
+    u: VariableSpace[Symbol] = field(init=False)
+    p: VariableSpace[Symbol] = field(init=False)
+    y: VariableSpace[Symbol] = field(init=False)
+
+    def __post_init__(self) -> None:
+        path_to_port = self._collect_ports_by_path(self.system)
+        alias_groups = {
+            name: [port.path for port in ports]
+            for name, ports in self.system.interface.aliases.items()
+        }
+
+        self.x = self._make_variable_space(
+            "x",
+            self.execution_plan.continuous_states_plan,
+            path_to_port,
+            alias_groups,
+            self.build_x,
+            self.get_x,
+        )
+        self.xd = self._make_variable_space(
+            "xd",
+            self.execution_plan.discrete_states_plan,
+            path_to_port,
+            alias_groups,
+            self.build_xd,
+            self.get_xd,
+        )
+        self.u = self._make_variable_space(
+            "u",
+            self.execution_plan.inputs_plan,
+            path_to_port,
+            alias_groups,
+            self.build_u,
+            self.get_u,
+        )
+        self.p = self._make_variable_space(
+            "p",
+            self.execution_plan.parameters_plan,
+            path_to_port,
+            alias_groups,
+            self.build_p,
+            self.get_p,
+        )
+        self.y = self._make_variable_space(
+            "y",
+            self.execution_plan.outputs_plan,
+            path_to_port,
+            alias_groups,
+            None,
+            self.get_y,
+        )
+
+    @staticmethod
+    def _collect_ports_by_path(system: System[Symbol]) -> dict[str, Port[Any]]:
+        ports: dict[str, Port[Any]] = {}
+
+        def _collect(sys: System[Symbol]) -> None:
+            for port in sys.exposed_input_ports.values():
+                ports[port.path] = port
+            for port in sys.exposed_output_ports.values():
+                ports[port.path] = port
+            for block in sys.blocks.values():
+                port_groups: tuple[Mapping[str, Port[Any]], ...] = (
+                    block.inputs,
+                    block.outputs,
+                    block.states,
+                    block.discrete_states,
+                    block.params,
+                )
+                for group in port_groups:
+                    for block_port in group.values():
+                        ports[block_port.path] = block_port
+            for child in sys.subsystems.values():
+                _collect(child)
+
+        _collect(system)
+        return ports
+
+    @staticmethod
+    def _make_variable_space(
+        kind: str,
+        plan: PySlicePlan,
+        path_to_port: dict[str, Port[Any]],
+        alias_groups: dict[str, list[str]],
+        build_fn: Callable[[dict[str, Symbol]], Symbol] | None,
+        read_fn: Callable[[Symbol], Mapping[str, Symbol]] | None,
+    ) -> VariableSpace[Symbol]:
+        paths = list(plan.keys)
+        aliases_by_path: dict[str, str] = {}
+        for alias, alias_paths in alias_groups.items():
+            matched = [path for path in alias_paths if path in paths]
+            if matched:
+                for path in matched:
+                    aliases_by_path[path] = alias
+
+        auto_names = {
+            path: aliases_by_path.get(path, _short_variable_name(path))
+            for path in paths
+        }
+        counts: dict[str, int] = {}
+        for name in auto_names.values():
+            counts[name] = counts.get(name, 0) + 1
+
+        refs: list[VariableRef] = []
+        for _start, _size, shape, path in plan:
+            port = path_to_port.get(path)
+            name = auto_names[path]
+            if counts[name] > 1 and path not in aliases_by_path:
+                name = _qualified_variable_name(path)
+            spec = port.spec if port is not None else None
+            refs.append(
+                VariableRef(
+                    name=name,
+                    path=path,
+                    kind=kind,
+                    dim=tuple(shape),
+                    unit=getattr(spec, "unit", ""),
+                    description=getattr(spec, "description", ""),
+                    port=port,
+                )
+            )
+
+        return VariableSpace(
+            kind=kind,
+            refs=refs,
+            build_fn=build_fn,
+            read_fn=read_fn,
+        )
 
     # =========================================================
     # 辅助方法: 平坦向量 <-> 结构化 SymbolGroup 转换

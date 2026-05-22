@@ -17,15 +17,18 @@ from .port import (
     OutputPort,
     ParamPort,
     Port,
+    PortConnection,
     StatePort,
     SystemProxyPort,
 )
-from .system import System
+from .system import System, SystemInterface
 from .types import IndexExpr, Symbol, SymbolGroup
+from .variable import VariableRef, VariableSpace
 
 __all__ = [
     # Ports
     "Port",
+    "PortConnection",
     "InputPort",
     "OutputPort",
     "StatePort",
@@ -37,6 +40,7 @@ __all__ = [
     "ConfiglessBlock",
     # System
     "System",
+    "SystemInterface",
     # Backend
     "MathBackend",
     "Interpolator",
@@ -44,6 +48,8 @@ __all__ = [
     "Symbol",
     "SymbolGroup",
     "IndexExpr",
+    "VariableRef",
+    "VariableSpace",
     # Interface
     "PortSpecBase",
     "InputSpec",

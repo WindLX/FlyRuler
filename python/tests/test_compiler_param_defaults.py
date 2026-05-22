@@ -70,7 +70,7 @@ def test_build_p_uses_declared_param_defaults() -> None:
     p = model.build_p()
 
     np.testing.assert_allclose(p, np.array([2.5, 1.0, 0.0, 0.0, 1.0]))
-    assert model.param_defaults[block.gain.path] == [2.5]
+    assert model.param_defaults[block.params["gain"].path] == [2.5]
 
 
 def test_build_p_overrides_only_provided_params() -> None:
@@ -80,6 +80,6 @@ def test_build_p_overrides_only_provided_params() -> None:
         CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01)
     ).compile(system)
 
-    p = model.build_p({block.gain.path: np.array([4.0])})
+    p = model.build_p({block.params["gain"].path: np.array([4.0])})
 
     np.testing.assert_allclose(p, np.array([4.0, 1.0, 0.0, 0.0, 1.0]))

@@ -34,14 +34,18 @@ from .core import (
     ParamPort,
     ParamSpec,
     Port,
+    PortConnection,
     PortSpecBase,
     StatePort,
     StateSpec,
     Symbol,
     SymbolGroup,
     System,
+    SystemInterface,
     SystemProxyPort,
     SystemProxySpec,
+    VariableRef,
+    VariableSpace,
 )
 from .integrator import Integrator
 
@@ -79,6 +83,7 @@ __all__ = [
     "Integrator",
     # Ports
     "Port",
+    "PortConnection",
     "InputPort",
     "OutputPort",
     "StatePort",
@@ -90,6 +95,7 @@ __all__ = [
     "ConfiglessBlock",
     # System
     "System",
+    "SystemInterface",
     # Backend
     "MathBackend",
     "Interpolator",
@@ -97,6 +103,8 @@ __all__ = [
     "Symbol",
     "SymbolGroup",
     "IndexExpr",
+    "VariableRef",
+    "VariableSpace",
     # Interface
     "PortSpecBase",
     "InputSpec",

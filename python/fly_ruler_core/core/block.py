@@ -15,7 +15,7 @@ from .interface import (
     ParamSpec,
     StateSpec,
 )
-from .port import DiscreteStatePort, InputPort, OutputPort, ParamPort, StatePort
+from .port import DiscreteStatePort, InputPort, OutputPort, ParamPort, Port, StatePort
 from .types import Symbol, SymbolGroup
 
 if TYPE_CHECKING:
@@ -117,9 +117,14 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
 
     # --- Definition ---
 
+    def _bind_port_attr(self, port_name: str, port: Port[Any]) -> None:
+        if not hasattr(self, port_name):
+            setattr(self, port_name, port)
+
     def _add_input(self, port_name: str, port_id: PortId, spec: InputSpec) -> InputPort:
         port_proxy = InputPort(self.topology, port_id, spec)
         self._inputs[port_name] = port_proxy
+        self._bind_port_attr(port_name, port_proxy)
         return port_proxy
 
     def _add_output(
@@ -127,11 +132,13 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
     ) -> OutputPort:
         port_proxy = OutputPort(self.topology, port_id, spec)
         self._outputs[port_name] = port_proxy
+        self._bind_port_attr(port_name, port_proxy)
         return port_proxy
 
     def _add_state(self, port_name: str, port_id: PortId, spec: StateSpec) -> StatePort:
         port_proxy = StatePort(self.topology, port_id, spec)
         self._states[port_name] = port_proxy
+        self._bind_port_attr(port_name, port_proxy)
         return port_proxy
 
     def _add_discrete_state(
@@ -139,11 +146,13 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
     ) -> DiscreteStatePort:
         port_proxy = DiscreteStatePort(self.topology, port_id, spec)
         self._discrete_states[port_name] = port_proxy
+        self._bind_port_attr(port_name, port_proxy)
         return port_proxy
 
     def _add_param(self, port_name: str, port_id: PortId, spec: ParamSpec) -> ParamPort:
         port_proxy = ParamPort(self.topology, port_id, spec)
         self._params[port_name] = port_proxy
+        self._bind_port_attr(port_name, port_proxy)
         return port_proxy
 
     def _apply_definition(self) -> None:
@@ -204,22 +213,6 @@ class Block(FlyRulerObject[BlockId], ABC, Generic[TConfig, Symbol]):
                 param_spec.unit,
             )
             self._add_param(param_spec.name, pid, param_spec)
-
-    def __getattr__(
-        self, name: str
-    ) -> InputPort | OutputPort | StatePort | DiscreteStatePort | ParamPort | Any:
-        if name in self._inputs:
-            return self._inputs[name]
-        if name in self._outputs:
-            return self._outputs[name]
-        if name in self._states:
-            return self._states[name]
-        if name in self._discrete_states:
-            return self._discrete_states[name]
-        if name in self._params:
-            return self._params[name]
-        # 回退到标准 Python 属性查找行为
-        return object.__getattribute__(self, name)
 
     # --- 探针 ---
     def probe(self, name: str, value: Symbol) -> Symbol:

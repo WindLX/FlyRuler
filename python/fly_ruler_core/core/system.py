@@ -1,14 +1,30 @@
-from typing import Any, Generic, Type, TypeVar
+from typing import Any, Generic, Type, TypeVar, cast
 
 from .._core import PyTopology, SystemId
 from .backend import MathBackend
 from .base import FlyRulerObject
 from .block import Block, ConfiglessBlock
 from .interface import BlockConfig, SystemProxySpec
-from .port import Port, SystemProxyPort
+from .port import Port, PortConnection, SystemProxyPort
 from .types import Symbol
 
 TBlock = TypeVar("TBlock", bound=Block[Any, Any])
+
+
+class SystemInterface:
+    """User-facing semantic aliases for compiled model variables."""
+
+    def __init__(self) -> None:
+        self._aliases: dict[str, list[Port[Any]]] = {}
+
+    def alias(self, name: str, port: Port[Any], *ports: Port[Any]) -> None:
+        if not name:
+            raise ValueError("Interface alias name cannot be empty.")
+        self._aliases.setdefault(name, []).extend((port, *ports))
+
+    @property
+    def aliases(self) -> dict[str, list[Port[Any]]]:
+        return self._aliases
 
 
 class System(FlyRulerObject[SystemId], Generic[Symbol]):
@@ -43,6 +59,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
         self._connections: list[tuple[Port[Any], Port[Any]]] = []
         self._exposed_input_ports: dict[str, SystemProxyPort] = {}
         self._exposed_output_ports: dict[str, SystemProxyPort] = {}
+        self._interface = SystemInterface() if parent is None else parent.interface
 
     # --- Properties ---
     @property
@@ -78,11 +95,24 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
         """只读访问暴露的输出端口字典"""
         return self._exposed_output_ports
 
+    @property
+    def interface(self) -> SystemInterface:
+        return self._interface
+
     # --- Hierarchy Building ---
+
+    def _bind_child_attr(
+        self,
+        name: str,
+        child: "System[Symbol] | Block[Any, Symbol] | SystemProxyPort",
+    ) -> None:
+        if not hasattr(self, name):
+            setattr(self, name, child)
 
     def add_subsystem(self, name: str) -> "System[Symbol]":
         sub = System(backend=self._backend, parent=self, name=name)
         self._subsystems[name] = sub
+        self._bind_child_attr(name, sub)
         return sub
 
     def add_block(
@@ -92,10 +122,13 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
         config: BlockConfig | None = None,
     ) -> TBlock:
         if issubclass(block_cls, ConfiglessBlock):
-            blk = block_cls(
-                backend=self._backend,
-                parent=self,
-                name=name,
+            blk = cast(
+                TBlock,
+                block_cls(
+                    backend=self._backend,
+                    parent=self,
+                    name=name,
+                ),
             )
         else:
             blk = block_cls(
@@ -105,6 +138,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
                 config=config,
             )
         self._blocks[name] = blk
+        self._bind_child_attr(name, blk)
         return blk
 
     # --- Connection ---
@@ -115,52 +149,33 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
         self.topology.connect(src.id, dst.id)
         self._connections.append((src, dst))
 
+    def wire(self, *connections: PortConnection) -> None:
+        """Connect multiple ``src >> dst`` declarations."""
+        for connection in connections:
+            self.connect(connection.src, connection.dst)
+
     # --- Port Exposure (Proxy) ---
 
     def expose_input(self, name: str, target: Port[Any]) -> None:
         """将内部端口 target 暴露为 System 的 Input"""
         pid = self.topology.expose_input(self.id, name, target.id)
-        self._exposed_input_ports[name] = SystemProxyPort(
+        port = SystemProxyPort(
             self.topology,
             pid,
             spec=SystemProxySpec.from_target_port(target.spec, target.path),
             target_port_id=target.id,
         )
+        self._exposed_input_ports[name] = port
+        self._bind_child_attr(name, port)
 
     def expose_output(self, name: str, target: Port[Any]) -> None:
         """将内部端口 target 暴露为 System 的 Output"""
         pid = self.topology.expose_output(self.id, name, target.id)
-        self._exposed_output_ports[name] = SystemProxyPort(
+        port = SystemProxyPort(
             self.topology,
             pid,
             spec=SystemProxySpec.from_target_port(target.spec, target.path),
             target_port_id=target.id,
         )
-
-    # --- Property Access (Recursive Lookup) ---
-
-    def __getattr__(
-        self, name: str
-    ) -> "System[Symbol] | Block[Any, Symbol] | SystemProxyPort | Any":
-        """
-        支持 sys.sub_sys, sys.block, sys.exposed_port
-        返回类型: System | Block | Port
-        """
-
-        # 1. 查子系统
-        if name in self._subsystems:
-            return self._subsystems[name]
-
-        # 2. 查子 Block
-        if name in self._blocks:
-            return self._blocks[name]
-
-        # 3. 查暴露的端口 (Proxy)
-        if name in self._exposed_input_ports:
-            return self._exposed_input_ports[name]
-
-        if name in self._exposed_output_ports:
-            return self._exposed_output_ports[name]
-
-        # 回退到标准 Python 属性查找行为
-        return object.__getattribute__(self, name)
+        self._exposed_output_ports[name] = port
+        self._bind_child_attr(name, port)
