@@ -6,7 +6,7 @@ import globals from "globals";
 
 export default [
   {
-    ignores: ["dist/**", "node_modules/**", "public/**"],
+    ignores: ["bin/**", "dist/**", "node_modules/**", "public/**"],
   },
   {
     languageOptions: {
