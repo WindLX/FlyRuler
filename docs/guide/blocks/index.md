@@ -53,7 +53,7 @@ FlyRuler 标准库提供 18 个 Block，分为 6 大类。每个 Block 有独立
 
 ## 参数默认值
 
-所有标准 Block 的 `declare_param()` 都声明了安全默认值。`model.build_p({})` 会自动填充缺失参数：
+所有标准 Block 的 `declare_param()` 都声明了安全默认值。`model.p.build({})` 会自动填充缺失参数：
 
 - 物理常量 → 常见工程默认值（如 `g0=9.80665`）
 - 矩阵模型 → 静止中性系统（`A/B/D=0`，`C` 为矩形单位阵）

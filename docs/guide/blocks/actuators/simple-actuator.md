@@ -61,11 +61,11 @@ act = system.add_block(
     config=SimpleActuator.Config(adim=1, is_trim=False),
 )
 
-p = model.build_p({
-    act.gain.path: 20.0,
-    act.rate_limit.path: 60.0,       # 60 rad/s (≈ 573 deg/s)
-    act.position_lower.path: -0.5,    # -0.5 rad (≈ -28.6 deg)
-    act.position_upper.path: 0.5,
+p = model.p.build({
+    "gain": 20.0,
+    "rate_limit": 60.0,       # 60 rad/s (≈ 573 deg/s)
+    "position_lower": -0.5,   # -0.5 rad (≈ -28.6 deg)
+    "position_upper": 0.5,
 })
 ```
 

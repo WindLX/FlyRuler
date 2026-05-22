@@ -37,12 +37,32 @@ ss = system.add_block(
 - `name`: 系统内唯一名称
 - `config`: Block 的 Config 对象（Pydantic）
 
+Block 创建后会把端口绑定为真实 Python 属性，因此可以写 `ss.u`、`ss.y`、
+`body.quat`。如果端口名是 Python 关键字或与已有属性冲突，也可以使用字典访问：
+
+```python
+mem_in = mem.inputs["in"]
+gain = actuator.params["gain"]
+```
+
 ## 连接端口
 
 ```python
 # Block A 的输出 → Block B 的输入
-system.connect(block_a.output_port, block_b.input_port)
+system.wire(block_a.output_port >> block_b.input_port)
 ```
+
+`wire()` 可一次接收多条连接：
+
+```python
+system.wire(
+    sensor.y >> controller.u,
+    controller.y >> plant.u,
+)
+```
+
+兼容模式下也可以使用 `system.connect(src, dst)` 逐条连接；推荐新模型使用
+`wire(src >> dst)`，因为它更接近系统框图。
 
 连接遵循两条规则：
 1. 一个输入端口只能连到一个输出端口（多对一）
@@ -55,7 +75,25 @@ system.expose_input("sys_input", block.in_port)
 system.expose_output("sys_output", block.out_port)
 ```
 
-`expose_input / expose_output` 把内部端口提升为系统级接口。外部通过 `system.sys_input.path` 和 `system.sys_output.path` 访问。
+`expose_input / expose_output` 把内部端口提升为系统级接口。编译后，暴露端口会进入
+`model.u` 或 `model.y` 顶层变量空间。
+
+```python
+model.u.names()  # ["sys_input"]
+model.y.names()  # ["sys_output"]
+```
+
+如果希望顶层状态或参数使用更稳定的语义名，可以给接口加 alias：
+
+```python
+system.interface.alias("mass", body.mass)
+system.interface.alias("rpm", rotor.motor_rpms_out)
+
+# 一个语义名也可以同时写入多个底层参数，例如刚体质量和重力力模块质量
+system.interface.alias("mass", body.mass, gravity_force.mass)
+```
+
+Alias 只影响 `model.u/y/x/xd/p` 中的用户可见名字，不改变底层拓扑 path。
 
 ## 常用组合范式
 
@@ -76,8 +114,10 @@ ctrl = system.add_block(StateSpace, name="controller", config=...)
 plant = system.add_block(StateSpace, name="plant", config=...)
 
 system.expose_input("ref", ctrl.u)
-system.connect(ctrl.y, plant.u)      # 控制器输出 → 对象输入
-system.connect(plant.y, ctrl.u)      # 对象输出 → 控制器输入（反馈）
+system.wire(
+    ctrl.y >> plant.u,      # 控制器输出 → 对象输入
+    plant.y >> ctrl.u,      # 对象输出 → 控制器输入（反馈）
+)
 system.expose_output("y", plant.y)
 ```
 
@@ -88,7 +128,7 @@ rb = system.add_block(RigidBody6DOF, name="airframe", config=...)
 grav = system.add_block(WGS84Gravity, name="gravity", config=...)
 wind = system.add_block(SteadyWind, name="wind", config=SteadyWind.Config(enable_wind_shear=True))
 
-system.connect(rb.quat, wind.quat)
+system.wire(rb.quat >> wind.quat)
 # ... 进一步连接力、力矩等
 ```
 
@@ -103,25 +143,55 @@ model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(sy
 
 编译后的 `CompiledModel` 提供：
 - `model.discrete_fn(t, x, xd, u, p)` — 离散时间步进函数
-- `model.build_x(...)` / `model.build_u(...)` / `model.build_p(...)` — 向量构造器
-- `model.get_x(...)` / `model.get_y(...)` — 从扁平向量反解为端口映射
+- `model.u` / `model.x` / `model.xd` / `model.p` — 顶层变量空间，用语义名构造扁平向量
+- `model.y` — 顶层输出空间，用语义名读取输出向量
+
+```python
+model.u.names()
+model.y.names()
+
+u = model.u.build({"sys_input": 0.5})
+outputs = model.y.read(y_flat)
+```
 
 ### 参数默认值
 
-`model.build_p({})` 允许传入空字典。标准 Block 已声明安全默认值，缺失参数会自动填充：
+`model.p.build({})` 允许传入空字典。标准 Block 已声明安全默认值，缺失参数会自动填充：
 
 ```python
 # 快速原型：使用默认参数
-p0 = model.build_p({})
+p0 = model.p.build({})
 
 # 覆盖部分参数
-p = model.build_p({
-    body.mass.path: 10000.0,
-    body.inertia.path: np.diag([5000, 20000, 20000]),
+p = model.p.build({
+    "mass": 10000.0,
+    "inertia": np.diag([5000, 20000, 20000]),
 })
 ```
 
 无默认值的参数自动补 `0`。建议在真实模型中显式覆盖物理参数。
+
+底层兼容 API `model.build_x/build_u/build_p/get_x/get_y` 仍然可用，适合调试编译器布局或需要完整拓扑 path 的高级场景。
+
+### 变量空间细节
+
+每个变量空间都支持：
+
+```python
+model.u.names()       # 变量名列表
+model.p.table()       # name/kind/dim/unit/description/paths
+model.x["quat"]       # VariableRef，含 name/path/dim/unit/port
+model.p.refs("mass")  # alias 映射到多个底层端口时查看全部引用
+```
+
+构造向量时可以使用顶层名、完整 path 或 `VariableRef`：
+
+```python
+u = model.u.build({"sys_input": 0.5})
+p = model.p.build({model.p["inertia"]: inertia})
+```
+
+推荐应用代码使用顶层名；完整 path 主要用于编译器调试、序列化和高级工具。
 
 ## 下一步
 

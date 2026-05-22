@@ -59,22 +59,22 @@ B = np.array([[0.0], [1.0]])
 C = np.array([[1.0, 0.0]])
 D = np.array([[0.0]])
 
-p = model.build_p({
-    ss.A.path: A,
-    ss.B.path: B,
-    ss.C.path: C,
-    ss.D.path: D,
+p = model.p.build({
+    "A": A,
+    "B": B,
+    "C": C,
+    "D": D,
 })
 
-x = model.build_x({ss.x.path: np.array([1.0, 0.0])})  # 初值
-xd = model.build_xd()  # 离散状态初值（本例无离散状态）
+x = model.x.build({"x": np.array([1.0, 0.0])})  # 初值
+xd = model.xd.build()  # 离散状态初值（本例无离散状态）
 ```
 
-- `model.build_p(...)` 按端口路径填充参数
-- `model.build_x(...)` 按端口路径设置连续状态初值
-- 端口路径通过 `ss.A.path` 获取，这是编译器分配的唯一标识
+- `model.p.build(...)` 按顶层参数名填充参数
+- `model.x.build(...)` 按顶层状态名设置连续状态初值
+- `model.u.names()`、`model.y.names()` 可以查看模型公开输入和输出
 
-> **提示**：标准 Block 已声明安全默认值。快速原型时可以直接写 `p = model.build_p({})`，缺失的参数会自动填充。真实模型建议显式覆盖物理参数。
+> **提示**：标准 Block 已声明安全默认值。快速原型时可以直接写 `p = model.p.build({})`，缺失的参数会自动填充。真实模型建议显式覆盖物理参数。
 
 ## 第四步：推进仿真
 
@@ -86,13 +86,14 @@ steps = int(T / 0.01)
 for i in range(steps):
     t = model.backend.scalar(i * 0.01)
     u_val = 1.0 if t > 1.0 else 0.0  # 1s 时阶跃
-    u = model.build_u({system.control_input.path: u_val})
+    u = model.u.build({"control_input": u_val})
 
     x, xd, y, mon = discrete_fn(t, x, xd, u, p)
+    outputs = model.y.read(y)
 ```
 
 - `discrete_fn(t, x, xd, u, p)` 执行一个时间步，返回新的状态 `x`、离散状态 `xd`、输出 `y` 和监测值 `mon`
-- `model.build_u(...)` 构造输入向量
+- `model.u.build(...)` 构造输入向量，`model.y.read(...)` 读取输出
 
 ## 第五步：用 Recorder 输出 Parquet
 

@@ -36,6 +36,14 @@ class CompiledModel:
     execution_plan: ExecutionPlan  # 执行计划
     param_defaults: dict[str, Any] # 参数路径 → 默认值
 
+    x, xd, u, p, y: VariableSpace   # 顶层变量空间
+
+    # 推荐：用顶层变量名构造/读取
+    model.u.build({"control_input": 0.5})
+    model.p.build({"mass": 10000.0})
+    model.y.read(y_flat)
+
+    # 兼容：用完整 path 构造/读取
     def build_x(self, values: dict) -> ndarray       # 构造连续状态向量
     def build_xd(self) -> ndarray                    # 构造零离散状态向量
     def build_u(self, values: dict) -> ndarray       # 构造输入向量
@@ -48,14 +56,14 @@ class CompiledModel:
     def dump(self) -> dict                           # 序列化
 ```
 
-`build_p({})` 允许传入空字典或部分字典。缺失的参数会按以下优先级填充：
+`model.p.build({})` 或 `build_p({})` 允许传入空字典或部分字典。缺失的参数会按以下优先级填充：
 1. `BlockDefinition.declare_param(..., default=...)` 声明的默认值
 2. 无默认值时补零向量
 
 这让快速原型和结构检查时可以省略物理参数，例如：
 
 ```python
-p0 = model.build_p({})  # 使用所有 Block 的默认参数
+p0 = model.p.build({})  # 使用所有 Block 的默认参数
 ```
 
 ## `fly_ruler_core.core`
@@ -69,13 +77,16 @@ class System:
     # Block 管理
     def add_block(self, cls, *, name: str, config: BlockConfig) -> Block
     # 连接
-    def connect(self, src: PortDescriptor, tgt: PortDescriptor)
+    def wire(self, *connections: PortConnection)
+    def connect(self, src: PortDescriptor, tgt: PortDescriptor)  # 兼容逐条连接
     # 端口暴露
     def expose_input(self, name: str, port: PortDescriptor)
     def expose_output(self, name: str, port: PortDescriptor)
 ```
 
-`PortDescriptor` 可以是 `Symbol` 或端口路径字符串。
+推荐用 `system.wire(src >> dst)` 批量连接，`connect(src, dst)` 仍可用于底层或渐进迁移。
+
+`system.interface.alias(name, port, *ports)` 可为编译后的 `model.u/y/x/xd/p` 提供顶层语义名。
 
 ### `Block`
 

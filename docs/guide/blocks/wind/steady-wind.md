@@ -57,7 +57,7 @@ wind = system.add_block(
     name="steady_wind",
     config=SteadyWind.Config(enable_wind_shear=True),
 )
-system.connect(body.quat, wind.quat)
+system.wire(body.quat >> wind.quat)
 ```
 
 ## 相关页面

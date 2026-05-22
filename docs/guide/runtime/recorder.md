@@ -35,6 +35,21 @@ recorder.record(
 
 输入可以是后端 Symbol（自动转为 numpy）或 numpy 数组。
 
+也可以直接传入顶层变量名映射，Recorder 会通过 `model.x/u/y/p` 构造扁平向量：
+
+```python
+recorder.record(
+    step=0,
+    time=0.0,
+    x={"x": [1.0, 0.0]},
+    u={"control_input": 0.5},
+    y={"position": 1.0},
+    p={"A": A, "B": B, "C": C, "D": D},
+)
+```
+
+推荐应用代码使用顶层变量名；完整 path 和扁平向量仍然兼容。
+
 ## `record_batch()` 批量记录
 
 ```python
@@ -54,8 +69,10 @@ recorder.save()
 
 `Recorder.save()` 在 `output_dir` 中生成：
 
-- `simulation_data.parquet` — 主数据文件，列名为 `batch`、`step`、`time`、`x:plant.x[0]`、`y:output` 等
+- `simulation_data.parquet` — 主数据文件，列名为 `batch`、`step`、`time`、`x:x[0]`、`y:position` 等
 - `simulation_data_metadata.json` — 模型元信息（CompiledModel 序列化）
+
+列名优先使用 `model.x/u/y/p` 中的语义名。若一个 alias 映射到多个底层变量，列名会自动加上底层限定名以保持唯一。
 
 列命名约定参见 [Modeling Conventions](/guide/conventions)。
 

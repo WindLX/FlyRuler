@@ -37,7 +37,7 @@ from fly_ruler_std.blocks.physics import WGS84Gravity
 g = system.add_block(WGS84Gravity, name="wgs84_g")
 
 # 连接到 RigidBody6DOF 的位置输出
-system.connect(body.pos_lla, g.lla)
+system.wire(body.pos_lla >> g.lla)
 ```
 
 ## 相关页面

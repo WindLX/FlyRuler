@@ -85,7 +85,7 @@ $$\dot{\omega}_{\text{body}} = I^{-1}(M_{\text{body}} - \omega_{\text{body}} \ti
 - Block **不包含**气动、推进或地球自转项
 - `enable_external_mass=True` 时质量和惯量可在运行时变化，适合燃油消耗或构型切换
 - 四元数归一化依赖积分器的流形投影（`Quaternion` manifold），不在 Block 内显式执行
-- `mass`、`inertia`、`inertia_inv`、`ref_lla` 已声明安全默认值（`1.0 kg`、单位惯量、零原点），`model.build_p({})` 即可用于结构检查和快速原型。真实模型应显式覆盖
+- `mass`、`inertia`、`inertia_inv`、`ref_lla` 已声明安全默认值（`1.0 kg`、单位惯量、零原点），`model.p.build({})` 即可用于结构检查和快速原型。真实模型应显式覆盖
 
 ## 示例
 
@@ -99,12 +99,11 @@ body = system.add_block(
 )
 
 # 设置参数
-p = model.build_p({
-    body.mass.path: 10000.0,
-    body.inertia.path: np.diag([5000, 20000, 20000]),
-    body.inertia_inv.path: np.linalg.inv(np.diag([5000, 20000, 20000])),
-    body.ref_lla.path: [30.0, 120.0, 0.0],
-    body.init_euler_angles.path: [0.0, 0.0, 0.0],
+p = model.p.build({
+    "mass": 10000.0,
+    "inertia": np.diag([5000, 20000, 20000]),
+    "inertia_inv": np.linalg.inv(np.diag([5000, 20000, 20000])),
+    "ref_lla": [30.0, 120.0, 0.0],
 })
 ```
 

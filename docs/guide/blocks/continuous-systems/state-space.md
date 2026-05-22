@@ -32,11 +32,11 @@
 $$\dot{x} = A x + B u$$
 $$y = C x + D u$$
 
-A, B, C, D 矩阵作为**参数**，每步可通过 `model.build_p` 更新，因此支持参数时变系统。
+A, B, C, D 矩阵作为**参数**，每步可通过 `model.p.build` 更新，因此支持参数时变系统。
 
 ## 使用说明
 
-- 矩阵维度由 Config 定义，实际值在 `build_p` 时传入
+- 矩阵维度由 Config 定义，实际值在 `model.p.build` 时传入
 - 输出包含 `D @ u` 项，因此存在直接传递
 - 对物理单位保持中立，解析由外部模型定义
 - 是最通用的线性动态 Block——`TransferFunction` 和 `ZeroPole` 都是其特例
@@ -54,11 +54,11 @@ ss = system.add_block(
     config=StateSpace.Config(xdim=2, udim=1, ydim=1),
 )
 
-p = model.build_p({
-    ss.A.path: np.array([[0.0, 1.0], [-2.0, -3.0]]),
-    ss.B.path: np.array([[0.0], [1.0]]),
-    ss.C.path: np.array([[1.0, 0.0]]),
-    ss.D.path: np.array([[0.0]]),
+p = model.p.build({
+    "A": np.array([[0.0, 1.0], [-2.0, -3.0]]),
+    "B": np.array([[0.0], [1.0]]),
+    "C": np.array([[1.0, 0.0]]),
+    "D": np.array([[0.0]]),
 })
 ```
 
