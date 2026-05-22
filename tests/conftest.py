@@ -19,8 +19,8 @@ def _make_test_model(backend_cls: type[Any]) -> tuple[CompiledModel[Any], Any]:
         name="plant",
         config=StateSpace.Config(xdim=2, udim=1, ydim=1),
     )
-    system.expose_input("control_input", ss.u)
-    system.expose_output("position", ss.y)
+    system.expose_input("control_input", ss.inputs["u"])
+    system.expose_output("position", ss.outputs["y"])
     model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(
         system
     )

@@ -71,11 +71,11 @@ from fly_ruler_env import JaxEnv
 env = JaxEnv(model)
 
 # 设置参数
-p = model.build_p({
-    ss.A.path: np.array([[0.0, 1.0], [-4.0, -1.2]]),
-    ss.B.path: np.array([[0.0], [1.0]]),
-    ss.C.path: np.array([[1.0, 0.0]]),
-    ss.D.path: np.array([[0.0]]),
+p = model.p.build({
+    "A": np.array([[0.0, 1.0], [-4.0, -1.2]]),
+    "B": np.array([[0.0], [1.0]]),
+    "C": np.array([[1.0, 0.0]]),
+    "D": np.array([[0.0]]),
 })
 
 state = env.reset(p=p)
