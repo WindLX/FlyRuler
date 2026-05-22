@@ -9,7 +9,11 @@ from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
+from fly_ruler_core import Compiler, CompilerSpec, System
 
+from fly_ruler_std.backends import NumpyBackend
+from fly_ruler_std.blocks.continous import StateSpace
+from fly_ruler_std.integrator import EulerIntegrator
 from fly_ruler_std.runtime.record import Recorder
 
 
@@ -213,6 +217,41 @@ class TestRecorderRecord:
             assert len(recorder._u_data) == 1
             assert recorder._u_data[0].shape == (1,)
 
+    def test_record_accepts_top_level_variable_mappings(self):
+        """Test recording with new model.x/u/y/p mapping inputs."""
+        system = System(NumpyBackend, name="recorder_mapping")
+        ss = system.add_block(
+            StateSpace,
+            name="plant",
+            config=StateSpace.Config(xdim=2, udim=1, ydim=1),
+        )
+        system.expose_input("control", ss.u)
+        system.expose_output("position", ss.y)
+        model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01)).compile(
+            system
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            recorder = Recorder(model, output_dir=tmpdir)
+            recorder.record(
+                step=0,
+                time=0.0,
+                x={"x": [1.0, 2.0]},
+                u={"control": [0.5]},
+                y={"position": [1.0]},
+                p={
+                    "A": [[0.0, 1.0], [-2.0, -3.0]],
+                    "B": [[0.0], [1.0]],
+                    "C": [[1.0, 0.0]],
+                    "D": [[0.0]],
+                },
+            )
+
+            np.testing.assert_allclose(recorder._x_data[0], [1.0, 2.0])
+            np.testing.assert_allclose(recorder._u_data[0], [0.5])
+            np.testing.assert_allclose(recorder._y_data[0], [1.0])
+            assert recorder._p_data[0].shape == (9,)
+
 
 class TestRecorderRecordBatch:
     """Tests for Recorder.record_batch() method."""
@@ -343,6 +382,26 @@ class TestRecorderColumnNames:
 
             # Should be same object (cached)
             assert cols1 is cols2
+
+    def test_column_names_use_top_level_variable_space(self):
+        system = System(NumpyBackend, name="recorder_columns")
+        ss = system.add_block(
+            StateSpace,
+            name="plant",
+            config=StateSpace.Config(xdim=2, udim=1, ydim=1),
+        )
+        system.expose_input("control", ss.u)
+        system.expose_output("position", ss.y)
+        model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01)).compile(
+            system
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            recorder = Recorder(model, output_dir=tmpdir)
+
+            assert recorder._get_column_names("u") == ["control"]
+            assert recorder._get_column_names("y") == ["position"]
+            assert recorder._get_column_names("x") == ["x[0]", "x[1]"]
 
 
 class TestRecorderSave:

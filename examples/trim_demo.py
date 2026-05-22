@@ -11,8 +11,8 @@ if __name__ == "__main__":
     ss = system.add_block(
         StateSpace, name="ss", config=StateSpace.Config(xdim=2, udim=1, ydim=1)
     )
-    system.expose_input("u_in", ss.u)
-    system.expose_output("y_out", ss.y)
+    system.expose_input("u_in", ss.inputs["u"])
+    system.expose_output("y_out", ss.outputs["y"])
     model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.1)).compile(
         system=system
     )
@@ -20,8 +20,8 @@ if __name__ == "__main__":
     # 2. 定义配平目标
     spec = TrimSpec(
         state_derivative={k: 0.0 for k in model.x_keys},  # 稳态
-        input_value={system.u_in.path: 0.5},  # 固定输入
-        input_bounds={system.u_in.path: (-10, 10)},  # 输入范围
+        input_value={"u_in": 0.5},  # 固定输入
+        input_bounds={"u_in": (-10, 10)},  # 输入范围
     )
 
     # 3. 求解

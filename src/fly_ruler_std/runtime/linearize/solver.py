@@ -6,12 +6,19 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import casadi as ca
 import numpy as np
 from fly_ruler_core import CompiledModel
 
 from fly_ruler_std.backends.casadi_backend import CasADiBackend
 from fly_ruler_std.runtime.trim.solver import _build_slices
+from fly_ruler_std.runtime.variables import (
+    expand_key_list,
+    expand_mapping,
+    expand_pair_mapping,
+)
 
 from .result import LinearizationResult
 from .spec import LinearizationSpec
@@ -36,10 +43,24 @@ class LinearizationSolver:
                 f"got {self.backend.__name__}"
             )
 
+        self._normalize_spec_keys()
         self._validate_keys()
         self._resolve_keys_and_sizes()
 
     # ---- validation --------------------------------------------------
+
+    def _normalize_spec_keys(self) -> None:
+        self.spec.x_op = expand_mapping(self.model.x, self.spec.x_op)
+        self.spec.u_op = expand_mapping(self.model.u, self.spec.u_op)
+        self.spec.p_override = expand_mapping(self.model.p, self.spec.p_override)
+        self.spec.x_keys = expand_key_list(self.model.x, self.spec.x_keys)
+        self.spec.u_keys = expand_key_list(self.model.u, self.spec.u_keys)
+        self.spec.y_keys = expand_key_list(self.model.y, self.spec.y_keys)
+        self.spec.state_mapping = expand_pair_mapping(
+            self.model.x,
+            self.model.y,
+            self.spec.state_mapping,
+        )
 
     def _validate_keys(self) -> None:
         valid_x = set(self.model.x_keys)
@@ -220,11 +241,11 @@ class LinearizationSolver:
 
     def _build_param_vec(self) -> np.ndarray:
         """Build parameter vector from model defaults plus user overrides."""
-        overrides = {
+        overrides: dict[Any, Any] = {
             key: np.asarray(value, dtype=float)
             for key, value in self.spec.p_override.items()
         }
-        return np.asarray(self.model.build_p(overrides), dtype=float)
+        return np.asarray(self.model.p.build(overrides), dtype=float)
 
     @staticmethod
     def _slice_symbol(sym: ca.SX, slices: dict[str, slice], keys: list[str]) -> ca.SX:

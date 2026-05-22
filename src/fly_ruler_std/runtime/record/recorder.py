@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,11 @@ from typing import Any
 import numpy as np
 import polars as pl
 from fly_ruler_core.compiler import CompiledModel
+
+from fly_ruler_std.runtime.variables import (
+    build_flat_from_mapping,
+    semantic_names_by_path,
+)
 
 
 class Recorder:
@@ -111,23 +117,35 @@ class Recorder:
         # Store raw arrays (will be interpreted during save())
         # Use backend.asarray to convert Symbol to numpy, or np.asarray for numpy arrays
         if x is not None:
-            x_np = self.model.backend.asarray(x)
+            x_np = self._to_flat_array("x", x)
             self._x_data.append(np.atleast_1d(x_np).flatten())
         if xd is not None:
-            xd_np = self.model.backend.asarray(xd)
+            xd_np = self._to_flat_array("xd", xd)
             self._xd_data.append(np.atleast_1d(xd_np).flatten())
         if y is not None:
-            y_np = self.model.backend.asarray(y)
+            y_np = self._to_flat_array("y", y)
             self._y_data.append(np.atleast_1d(y_np).flatten())
         if u is not None:
-            u_np = self.model.backend.asarray(u)
+            u_np = self._to_flat_array("u", u)
             self._u_data.append(np.atleast_1d(u_np).flatten())
         if p is not None:
-            p_np = self.model.backend.asarray(p)
+            p_np = self._to_flat_array("p", p)
             self._p_data.append(np.atleast_1d(p_np).flatten())
         if monitor is not None:
             mon_np = self.model.backend.asarray(monitor)
             self._monitor_data.append(np.atleast_1d(mon_np).flatten())
+
+    def _to_flat_array(self, var_type: str, value: Any) -> np.ndarray:
+        if isinstance(value, Mapping):
+            space = self.model.__dict__.get(var_type)
+            if space is not None:
+                if var_type != "y":
+                    build = getattr(space, "build", None)
+                    if build is not None:
+                        return np.asarray(self.model.backend.asarray(build(value)))
+                plan = self._plan_for(var_type)
+                return build_flat_from_mapping(space, plan, value)
+        return np.asarray(self.model.backend.asarray(value))
 
     def record_batch(
         self,
@@ -230,34 +248,46 @@ class Recorder:
 
         column_names: list[str] = []
 
-        # Use the model's plan to get key names and shapes directly
-        if var_type == "x":
-            plan = self.model.execution_plan.continuous_states_plan
-        elif var_type == "xd":
-            plan = self.model.execution_plan.discrete_states_plan
-        elif var_type == "y":
-            plan = self.model.execution_plan.outputs_plan
-        elif var_type == "u":
-            plan = self.model.execution_plan.inputs_plan
-        elif var_type == "p":
-            plan = self.model.execution_plan.parameters_plan
-        elif var_type == "monitor":
+        if var_type == "monitor":
             # Monitor uses probe_layout which has a different structure:
             # (path, start, size, shape)
             for path, _start, _size, shape in self.model.probe_layout:
                 self._expand_name_by_shape(column_names, path, shape)
             self._column_names[var_type] = column_names
             return column_names
-        else:
+
+        plan = self._plan_for(var_type)
+        if plan is None:
             return []
 
-        # For x, xd, y, u, p: iterate through the plan
+        semantic_names = self._semantic_names_for(var_type)
+
         # Plan format: (start, size, shape, key)
         for _start, _size, shape, key in plan:
-            self._expand_name_by_shape(column_names, key, shape)
+            name = semantic_names.get(key, key)
+            self._expand_name_by_shape(column_names, name, shape)
 
         self._column_names[var_type] = column_names
         return column_names
+
+    def _plan_for(self, var_type: str):
+        if var_type == "x":
+            return self.model.execution_plan.continuous_states_plan
+        if var_type == "xd":
+            return self.model.execution_plan.discrete_states_plan
+        if var_type == "y":
+            return self.model.execution_plan.outputs_plan
+        if var_type == "u":
+            return self.model.execution_plan.inputs_plan
+        if var_type == "p":
+            return self.model.execution_plan.parameters_plan
+        return None
+
+    def _semantic_names_for(self, var_type: str) -> dict[str, str]:
+        space = self.model.__dict__.get(var_type)
+        if space is None:
+            return {}
+        return semantic_names_by_path(space)
 
     @staticmethod
     def _expand_name_by_shape(

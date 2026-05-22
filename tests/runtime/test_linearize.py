@@ -74,6 +74,29 @@ class TestLinearizationBasic:
         assert result.num_inputs == 1
         assert result.num_outputs == 1
 
+    def test_top_level_variable_names_are_supported(self, linear_system_model):
+        model, _km = linear_system_model
+        spec = LinearizationSpec(
+            x_op={"x": [0.0, 0.0]},
+            u_op={"u_cmd": [0.0]},
+            y_keys=["y_out"],
+            p_override={
+                "A": [[0.0, 1.0], [-2.0, -3.0]],
+                "B": [[0.0], [1.0]],
+                "C": [[1.0, 0.0]],
+                "D": [[0.0]],
+            },
+        )
+        result = LinearizationSolver(model, spec).solve()
+
+        np.testing.assert_allclose(result.A, [[0.0, 1.0], [-2.0, -3.0]], atol=1e-10)
+        np.testing.assert_allclose(result.B, [[0.0], [1.0]], atol=1e-10)
+        np.testing.assert_allclose(result.C, [[1.0, 0.0]], atol=1e-10)
+        np.testing.assert_allclose(result.D, [[0.0]], atol=1e-10)
+        assert result.x_keys == model.x_keys
+        assert result.u_keys == model.u_keys
+        assert result.y_keys == model.y_keys
+
     def test_non_zero_op_point(self, linear_system_model):
         """Same linear system → same A, B, C, D regardless of op point."""
         model, km = linear_system_model

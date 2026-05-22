@@ -5,11 +5,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any, cast
+
 import casadi as ca
 import numpy as np
-from fly_ruler_core import CompiledModel
+from fly_ruler_core import CompiledModel, VariableRef
 
 from fly_ruler_std.backends.casadi_backend import CasADiBackend
+from fly_ruler_std.runtime.variables import expand_mapping
 
 from .result import TrimResult
 from .spec import TrimSpec
@@ -34,6 +38,8 @@ class TrimSolver:
             raise TypeError(f"TrimSolver 需要 CasADiBackend，当前: {backend.__name__}")
         self.backend = backend
 
+        self._normalize_spec_keys()
+
         # 校验用户 key
         self._validate_keys()
 
@@ -46,6 +52,22 @@ class TrimSolver:
         self._nu = sum(self._u_sizes.values())
 
     # --- 校验 ---
+
+    def _normalize_spec_keys(self) -> None:
+        self.spec.state_value = expand_mapping(self.model.x, self.spec.state_value)
+        self.spec.input_value = expand_mapping(self.model.u, self.spec.input_value)
+        self.spec.output_value = expand_mapping(self.model.y, self.spec.output_value)
+        self.spec.param_value = expand_mapping(self.model.p, self.spec.param_value)
+        self.spec.state_derivative = expand_mapping(
+            self.model.x, self.spec.state_derivative
+        )
+        self.spec.state_bounds = expand_mapping(self.model.x, self.spec.state_bounds)
+        self.spec.input_bounds = expand_mapping(self.model.u, self.spec.input_bounds)
+        self.spec.output_bounds = expand_mapping(self.model.y, self.spec.output_bounds)
+        self.spec.initial_guess = {
+            **expand_mapping(self.model.x, self.spec.initial_guess),
+            **expand_mapping(self.model.u, self.spec.initial_guess),
+        }
 
     def _validate_keys(self) -> None:
         valid_x = set(self.model.x_keys)
@@ -87,7 +109,8 @@ class TrimSolver:
         t_sym = ca.SX.zeros(1)  # type: ignore
         n_xd = self.model.layout.discrete_states.total_size
         xd_fixed = ca.SX.zeros(n_xd)  # type: ignore
-        p_fixed = self.model.build_p(self.spec.param_value)
+        p_values = cast(Mapping[str | VariableRef, Any], self.spec.param_value)
+        p_fixed = self.model.p.build(p_values)
 
         # 2. 调用 continuous_fn → 符号表达式
         x_dot_raw, _, y_raw, _ = self.model.continuous_fn(

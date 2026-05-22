@@ -70,6 +70,14 @@ from fly_ruler_std.integrator import EulerIntegrator
 model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01)).compile(system)
 ```
 
+编译后的模型推荐通过顶层变量空间构造和读取数据：
+
+```python
+p = model.p.build({"A": A, "B": B, "C": C, "D": D})
+u = model.u.build({"control_input": 0.5})
+outputs = model.y.read(y)
+```
+
 ### 4. 原生代码生成（可选）
 
 若模型使用 `CasADiBackend` 编译，可进一步生成 C++ 原生实现，
@@ -161,7 +169,7 @@ recorder.save()
 - 限幅类参数使用较大的有限边界，避免默认把信号夹到 0
 - 会参与除法的参数使用非零默认值，例如质量、惯量、时间常数、翼展
 
-用户仍应在真实模型中用 `model.build_p({...})` 覆盖物理参数；默认值主要用于
+用户仍应在真实模型中用 `model.p.build({...})` 覆盖物理参数；默认值主要用于
 快速原型、测试和避免缺省参数造成的无意义 warning。
 
 ### Runtime
