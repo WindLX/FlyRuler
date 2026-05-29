@@ -4,6 +4,10 @@ Pytest configuration and fixtures for fly_ruler_std tests.
 
 import pytest
 
+from fly_ruler_std.backends import JAXBackend
+
+jax_available = JAXBackend is not None
+
 
 @pytest.fixture
 def numpy_backend():
@@ -24,15 +28,24 @@ def casadi_backend():
 @pytest.fixture
 def jax_backend():
     """Provide JAX backend for testing."""
-    from fly_ruler_std.backends import JAXBackend
-
+    if not jax_available:
+        pytest.skip("JAX is not installed")
     return JAXBackend
 
 
-@pytest.fixture(params=["numpy", "casadi", "jax"])
+@pytest.fixture(
+    params=[
+        "numpy",
+        "casadi",
+        pytest.param(
+            "jax",
+            marks=pytest.mark.skipif(not jax_available, reason="JAX is not installed"),
+        ),
+    ]
+)
 def all_backends(request):
     """Parametrized fixture that provides all backends for consistency tests."""
-    from fly_ruler_std.backends import CasADiBackend, JAXBackend, NumpyBackend
+    from fly_ruler_std.backends import CasADiBackend, NumpyBackend
 
     backends = {
         "numpy": NumpyBackend,
@@ -42,10 +55,18 @@ def all_backends(request):
     return backends[request.param]
 
 
-@pytest.fixture(params=["numpy", "jax"])
+@pytest.fixture(
+    params=[
+        "numpy",
+        pytest.param(
+            "jax",
+            marks=pytest.mark.skipif(not jax_available, reason="JAX is not installed"),
+        ),
+    ]
+)
 def numeric_backends(request):
     """Parametrized fixture for numeric-only backends (not symbolic)."""
-    from fly_ruler_std.backends import JAXBackend, NumpyBackend
+    from fly_ruler_std.backends import NumpyBackend
 
     backends = {
         "numpy": NumpyBackend,

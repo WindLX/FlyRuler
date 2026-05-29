@@ -8,11 +8,13 @@ requires-python = ">=3.12"
 dependencies = [
     "fly-ruler-core",
     "casadi>=3.7.2",
-    "jax[cuda12]>=0.8.2",
     "polars>=1.37.0",
     "numpy>=2.4.4",
     "typer>=0.25.1",
 ]
+
+[project.optional-dependencies]
+jax = ["jax[cuda12]>=0.8.2"]
 
 [build-system]
 requires = ["hatchling"]

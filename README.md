@@ -35,8 +35,14 @@ just setup
 ### Python 包使用
 
 ```bash
+# 基础安装（不含 JAX）
 uv add fly-ruler-std
+
+# 若需 JAX 后端（GPU 加速 / 自动微分 / vmap）
+uv add "fly-ruler-std[jax]"
 ```
+
+> **注意**：JAX 是可选依赖。未安装 `jax` 时，`JAXBackend` 不可用，但 `NumpyBackend` 与 `CasADiBackend` 不受影响。
 
 ## 使用
 
@@ -182,7 +188,7 @@ recorder.save()
 
 ### Integrators
 
-`fly_ruler_std.integrator` 提供固定步长显式 ODE 方法，均支持 core 的流形投影：
+`fly_ruler_std.integrator` 提供固定步长显式 ODE 方法。普通状态按欧氏空间积分；`SO3` 状态以 unit quaternion 存储，并自动使用 Lie group / RKMK 形式推进：
 
 | 类 / 方法名 | 阶数 | 说明 |
 | ----------- | ---- | ---- |
@@ -264,3 +270,4 @@ just example-codegen
 - [x] linearize
 - [x] codegen (CasADi → native C++ with OpenMP batch)
 - [ ] debugger
+- [x] jax 为可选依赖

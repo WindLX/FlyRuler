@@ -12,6 +12,10 @@ import pytest
 
 from fly_ruler_std.backends import JAXBackend, NumpyBackend
 
+jax_available = JAXBackend is not None
+
+pytestmark = pytest.mark.skipif(not jax_available, reason="JAX is not installed")
+
 
 def to_numpy(x):
     """Convert any backend result to numpy for comparison."""
