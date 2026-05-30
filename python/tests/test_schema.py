@@ -5,54 +5,111 @@ Unit tests for fly_ruler_core.serializers.schema module.
 import json
 
 from fly_ruler_core.serializers.schema import (
-    BlockData,
-    ConnectionData,
-    ExposedPortData,
-    PortRef,
-    SystemData,
+    BlockSchema,
+    ConnectionSchema,
+    ExposedPortSchema,
+    SystemSchema,
 )
 
 
-class TestPortRef:
-    """Tests for PortRef type/string."""
+class TestConnectionSchema:
+    """Tests for ConnectionSchema."""
 
-    def test_port_ref_format_block_port(self) -> None:
-        """Test PortRef format for block:port."""
-        ref = PortRef(path="block_name::port_name")
+    def test_create_connection(self) -> None:
+        data = ConnectionSchema(src="block1::output", dst="block2::input")
 
-        owner_path, port_name = ref.split()
-        assert owner_path == "block_name"
-        assert port_name == "port_name"
+        assert data.src == "block1::output"
+        assert data.dst == "block2::input"
 
-    def test_port_ref_format_nested(self) -> None:
-        """Test PortRef format for nested path."""
-        ref = PortRef(path="subsystem.block::port")
+    def test_connection_json_serialization(self) -> None:
+        data = ConnectionSchema(src="source::output", dst="dest::input")
 
-        owner_path, port_name = ref.split()
-        assert owner_path == "subsystem.block"
-        assert port_name == "port"
+        json_str = data.model_dump_json()
+        parsed = json.loads(json_str)
 
-    def test_port_ref_format_simple(self) -> None:
-        """Test PortRef format for simple path."""
-        ref = PortRef(path="block::output")
+        assert parsed["src"] == "source::output"
+        assert parsed["dst"] == "dest::input"
 
-        owner_path, port_name = ref.split()
-        assert owner_path == "block"
-        assert port_name == "output"
+    def test_connection_nested_path(self) -> None:
+        data = ConnectionSchema(
+            src="subsys.block::output", dst="other_subsys.block::input"
+        )
 
-    def test_port_ref_path_property(self) -> None:
-        """Test PortRef path property."""
-        ref = PortRef(path="test::port")
-
-        assert ref.path == "test::port"
+        assert "::" in data.src
+        assert "::" in data.dst
+        assert "." in data.src
 
 
-class TestSystemData:
-    """Tests for SystemData schema."""
+class TestExposedPortSchema:
+    """Tests for ExposedPortSchema."""
 
-    def test_create_system_data(self) -> None:
-        """Test creating a SystemData."""
-        data = SystemData(name="TestSystem")
+    def test_create_exposed_port(self) -> None:
+        data = ExposedPortSchema(name="system_input", target="block::input")
+
+        assert data.name == "system_input"
+        assert data.target == "block::input"
+
+    def test_exposed_port_nested_target(self) -> None:
+        data = ExposedPortSchema(name="nested", target="subsystem.block::input")
+
+        assert data.target == "subsystem.block::input"
+
+
+class TestBlockSchema:
+    """Tests for BlockSchema."""
+
+    def test_create_block(self) -> None:
+        data = BlockSchema(name="Gain", type_id="Gain", config={"gain": 2.5})
+
+        assert data.name == "Gain"
+        assert data.type_id == "Gain"
+        assert data.config == {"gain": 2.5}
+        assert data.definition == {}
+
+    def test_block_with_definition(self) -> None:
+        definition = {
+            "inputs": {
+                "in": {
+                    "name": "in",
+                    "dim": [1],
+                    "dtype": "Float",
+                    "description": "Input",
+                    "unit": "",
+                }
+            },
+            "outputs": {},
+            "states": {},
+            "discrete_states": {},
+            "params": {},
+        }
+        data = BlockSchema(name="Block", type_id="Block", definition=definition)
+
+        assert "inputs" in data.definition
+        assert "in" in data.definition["inputs"]
+        assert data.definition["inputs"]["in"]["dim"] == [1]
+
+    def test_block_json_serialization(self) -> None:
+        data = BlockSchema(name="Block", type_id="Gain", config={"gain": 2.5})
+
+        json_str = data.model_dump_json()
+        parsed = json.loads(json_str)
+
+        assert parsed["name"] == "Block"
+        assert parsed["type_id"] == "Gain"
+        assert parsed["config"]["gain"] == 2.5
+
+    def test_block_default_values(self) -> None:
+        data = BlockSchema(name="Block", type_id="Integrator")
+
+        assert data.config == {}
+        assert data.definition == {}
+
+
+class TestSystemSchema:
+    """Tests for SystemSchema."""
+
+    def test_create_empty_system(self) -> None:
+        data = SystemSchema(name="TestSystem")
 
         assert data.name == "TestSystem"
         assert data.subsystems == []
@@ -61,45 +118,32 @@ class TestSystemData:
         assert data.exposed_inputs == []
         assert data.exposed_outputs == []
 
-    def test_system_data_with_subsystems(self) -> None:
-        """Test SystemData with subsystems."""
-        subsys = SystemData(name="Subsystem")
+    def test_system_with_blocks(self) -> None:
+        block = BlockSchema(name="Block", type_id="Gain", config={"gain": 2.0})
+        data = SystemSchema(name="Test", blocks=[block])
 
-        data = SystemData(name="RootSystem", subsystems=[subsys])
+        assert len(data.blocks) == 1
+        assert data.blocks[0].name == "Block"
+
+    def test_system_with_subsystems(self) -> None:
+        subsys = SystemSchema(name="Subsystem")
+        data = SystemSchema(name="Root", subsystems=[subsys])
 
         assert len(data.subsystems) == 1
         assert data.subsystems[0].name == "Subsystem"
 
-    def test_system_data_with_blocks(self) -> None:
-        """Test SystemData with blocks."""
-        block = BlockData(name="TestBlock", type_id="Gain", config={"gain": 2.0})
-
-        data = SystemData(name="TestSystem", blocks=[block])
-
-        assert len(data.blocks) == 1
-        assert data.blocks[0].name == "TestBlock"
-
-    def test_system_data_with_connections(self) -> None:
-        """Test SystemData with connections."""
-        conn = ConnectionData(
-            src=PortRef(path="block1::output"), dst=PortRef(path="block2::input")
-        )
-
-        data = SystemData(name="TestSystem", connections=[conn])
+    def test_system_with_connections(self) -> None:
+        conn = ConnectionSchema(src="b1::output", dst="b2::input")
+        data = SystemSchema(name="Test", connections=[conn])
 
         assert len(data.connections) == 1
-        assert data.connections[0].src.path == "block1::output"
-        assert data.connections[0].dst.path == "block2::input"
+        assert data.connections[0].src == "b1::output"
 
-    def test_system_data_with_exposed_ports(self) -> None:
-        """Test SystemData with exposed ports."""
-        exposed_in = ExposedPortData(name="input", target=PortRef(path="block::input"))
-        exposed_out = ExposedPortData(
-            name="output", target=PortRef(path="block::output")
-        )
-
-        data = SystemData(
-            name="TestSystem",
+    def test_system_with_exposed_ports(self) -> None:
+        exposed_in = ExposedPortSchema(name="in", target="block::input")
+        exposed_out = ExposedPortSchema(name="out", target="block::output")
+        data = SystemSchema(
+            name="Test",
             exposed_inputs=[exposed_in],
             exposed_outputs=[exposed_out],
         )
@@ -107,174 +151,88 @@ class TestSystemData:
         assert len(data.exposed_inputs) == 1
         assert len(data.exposed_outputs) == 1
 
-    def test_system_data_json_serialization(self) -> None:
-        """Test SystemData JSON serialization."""
-        data = SystemData(
-            name="TestSystem",
-            blocks=[BlockData(name="Block1", type_id="Gain", config={})],
-            connections=[
-                ConnectionData(
-                    src=PortRef(path="Block1::output"),
-                    dst=PortRef(path="Block2::input"),
-                )
-            ],
+    def test_system_json_serialization(self) -> None:
+        data = SystemSchema(
+            name="Test",
+            blocks=[BlockSchema(name="B1", type_id="Gain", config={})],
+            connections=[ConnectionSchema(src="B1::output", dst="B2::input")],
         )
 
         json_str = data.model_dump_json()
         parsed = json.loads(json_str)
 
-        assert parsed["name"] == "TestSystem"
+        assert parsed["name"] == "Test"
         assert len(parsed["blocks"]) == 1
         assert len(parsed["connections"]) == 1
+        assert parsed["connections"][0]["src"] == "B1::output"
 
-    def test_system_data_json_deserialization(self) -> None:
-        """Test SystemData JSON deserialization."""
-        json_str = '{"name": "TestSystem", "subsystems": [], "blocks": [], \
-            "connections": [], "exposed_inputs": [], "exposed_outputs": [],\
-                "ui_data": {}}'
+    def test_system_json_deserialization(self) -> None:
+        json_str = """{
+            "name": "TestSystem",
+            "subsystems": [],
+            "blocks": [],
+            "connections": [],
+            "exposed_inputs": [],
+            "exposed_outputs": []
+        }"""
 
-        data = SystemData.model_validate_json(json_str)
-
+        data = SystemSchema.model_validate_json(json_str)
         assert data.name == "TestSystem"
 
-    def test_system_data_nested_roundtrip(self) -> None:
-        """Test nested SystemData roundtrip."""
-        inner = SystemData(name="Inner")
-        outer = SystemData(name="Outer", subsystems=[inner])
+    def test_nested_subsystems_roundtrip(self) -> None:
+        inner = SystemSchema(name="Inner")
+        outer = SystemSchema(name="Outer", subsystems=[inner])
 
         json_str = outer.model_dump_json()
-        restored = SystemData.model_validate_json(json_str)
+        restored = SystemSchema.model_validate_json(json_str)
 
         assert restored.name == "Outer"
         assert len(restored.subsystems) == 1
         assert restored.subsystems[0].name == "Inner"
 
+    def test_to_json(self) -> None:
+        data = SystemSchema(name="Test")
+        json_str = data.to_json(indent=2)
 
-class TestBlockData:
-    """Tests for BlockData schema."""
-
-    def test_create_block_data(self) -> None:
-        """Test creating a BlockData."""
-        data = BlockData(name="TestBlock", type_id="Gain", config={"gain": 1.0})
-
-        assert data.name == "TestBlock"
-        assert data.type_id == "Gain"
-        assert data.config == {"gain": 1.0}
-
-    def test_block_data_default_values(self) -> None:
-        """Test BlockData default values."""
-        data = BlockData(name="TestBlock", type_id="Integrator")
-
-        assert data.config == {}
-        assert data.ui_data == {}
-
-    def test_block_data_with_ui_data(self) -> None:
-        """Test BlockData with UI data."""
-        ui_data = {"position": {"x": 100, "y": 200}}
-        data = BlockData(name="TestBlock", type_id="Gain", ui_data=ui_data)
-
-        assert data.ui_data == ui_data
-
-    def test_block_data_json_serialization(self) -> None:
-        """Test BlockData JSON serialization."""
-        data = BlockData(name="TestBlock", type_id="Gain", config={"gain": 2.5})
-
-        json_str = data.model_dump_json()
-        parsed = json.loads(json_str)
-
-        assert parsed["name"] == "TestBlock"
-        assert parsed["type_id"] == "Gain"
-        assert parsed["config"]["gain"] == 2.5
-
-
-class TestConnectionData:
-    """Tests for ConnectionData schema."""
-
-    def test_create_connection_data(self) -> None:
-        """Test creating a ConnectionData."""
-        data = ConnectionData(
-            src=PortRef(path="block1::output"), dst=PortRef(path="block2::input")
-        )
-
-        assert data.src.path == "block1::output"
-        assert data.dst.path == "block2::input"
-
-    def test_connection_data_reverse_direction(self) -> None:
-        """Test ConnectionData with reverse direction."""
-        data = ConnectionData(
-            src=PortRef(path="output_block::out"), dst=PortRef(path="input_block::in")
-        )
-
-        assert "output_block" in data.src.path
-        assert "input_block" in data.dst.path
-
-    def test_connection_data_json_serialization(self) -> None:
-        """Test ConnectionData JSON serialization."""
-        data = ConnectionData(
-            src=PortRef(path="source::output"), dst=PortRef(path="dest::input")
-        )
-
-        json_str = data.model_dump_json()
-        parsed = json.loads(json_str)
-
-        assert parsed["src"]["path"] == "source::output"
-        assert parsed["dst"]["path"] == "dest::input"
-
-
-class TestExposedPortData:
-    """Tests for ExposedPortData schema."""
-
-    def test_create_exposed_port_data(self) -> None:
-        """Test creating an ExposedPortData."""
-        data = ExposedPortData(name="system_input", target=PortRef(path="block::input"))
-
-        assert data.name == "system_input"
-        assert data.target.path == "block::input"
-
-    def test_exposed_port_data_output(self) -> None:
-        """Test ExposedPortData for output."""
-        data = ExposedPortData(
-            name="system_output", target=PortRef(path="block::output")
-        )
-
-        assert data.name == "system_output"
-        assert data.target.path == "block::output"
-
-    def test_exposed_port_data_nested_target(self) -> None:
-        """Test ExposedPortData with nested target."""
-        data = ExposedPortData(
-            name="nested_input", target=PortRef(path="subsystem.block::input")
-        )
-
-        assert data.target.path == "subsystem.block::input"
+        assert "Test" in json_str
 
 
 class TestSchemaIntegration:
     """Integration tests for schema modules."""
 
     def test_full_system_roundtrip(self) -> None:
-        """Test full SystemData roundtrip serialization."""
-        # Create a complete system structure
-        inner_block = BlockData(name="InnerBlock", type_id="Gain", config={"gain": 1.0})
-
-        inner_system = SystemData(name="InnerSystem", blocks=[inner_block])
-
-        outer_block = BlockData(name="OuterBlock", type_id="Integrator")
-
-        connection = ConnectionData(
-            src=PortRef(path="OuterBlock::output"),
-            dst=PortRef(path="InnerSystem.InnerBlock::input"),
+        inner_block = BlockSchema(
+            name="InnerBlock",
+            type_id="Gain",
+            config={"gain": 1.0},
+            definition={
+                "inputs": {},
+                "outputs": {
+                    "out": {
+                        "name": "out",
+                        "dim": [1],
+                        "dtype": "Float",
+                        "description": "",
+                        "unit": "",
+                    }
+                },
+                "states": {},
+                "discrete_states": {},
+                "params": {},
+            },
+        )
+        inner_system = SystemSchema(name="InnerSystem", blocks=[inner_block])
+        outer_block = BlockSchema(name="OuterBlock", type_id="Integrator")
+        connection = ConnectionSchema(
+            src="OuterBlock::output",
+            dst="InnerSystem.InnerBlock::input",
+        )
+        exposed_in = ExposedPortSchema(name="input", target="OuterBlock::input")
+        exposed_out = ExposedPortSchema(
+            name="output", target="InnerSystem.InnerBlock::output"
         )
 
-        exposed_in = ExposedPortData(
-            name="input", target=PortRef(path="OuterBlock::input")
-        )
-
-        exposed_out = ExposedPortData(
-            name="output", target=PortRef(path="InnerSystem.InnerBlock::output")
-        )
-
-        full_system = SystemData(
+        full_system = SystemSchema(
             name="FullSystem",
             blocks=[outer_block],
             subsystems=[inner_system],
@@ -283,9 +241,8 @@ class TestSchemaIntegration:
             exposed_outputs=[exposed_out],
         )
 
-        # Roundtrip
         json_str = full_system.model_dump_json()
-        restored = SystemData.model_validate_json(json_str)
+        restored = SystemSchema.model_validate_json(json_str)
 
         assert restored.name == "FullSystem"
         assert len(restored.blocks) == 1

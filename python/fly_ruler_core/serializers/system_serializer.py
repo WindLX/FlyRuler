@@ -14,14 +14,14 @@ System 序列化器
 
 from __future__ import annotations
 
-from typing import Any
 from pathlib import Path
+from typing import Any
 
 from ..core import Block, System
 from .schema import BlockSchema, ConnectionSchema, ExposedPortSchema, SystemSchema
 
 
-def _make_relative_port_path(system: System, port_path: str) -> str:
+def _make_relative_port_path(system: System[Any], port_path: str) -> str:
     """将端口的绝对路径转换为相对于 system 的路径"""
     system_path = system.path
     if port_path.startswith(system_path + "."):
@@ -31,7 +31,7 @@ def _make_relative_port_path(system: System, port_path: str) -> str:
     return port_path
 
 
-def _dump_block(block: Block) -> BlockSchema:
+def _dump_block(block: Block[Any, Any]) -> BlockSchema:
     """序列化单个 Block"""
     definition = block.define(block.config)
     return BlockSchema(
@@ -42,7 +42,7 @@ def _dump_block(block: Block) -> BlockSchema:
     )
 
 
-def dump_system(system: System) -> SystemSchema:
+def dump_system(system: System[Any]) -> SystemSchema:
     """递归序列化 System，返回 SystemSchema 对象"""
 
     subsystems = [dump_system(sub) for sub in system.subsystems.values()]
@@ -82,7 +82,7 @@ def dump_system(system: System) -> SystemSchema:
     )
 
 
-def dump_system_to_file(system: System, filepath: str | Path) -> Path:
+def dump_system_to_file(system: System[Any], filepath: str | Path) -> Path:
     """
     将 System 序列化并写入 JSON 文件
 
