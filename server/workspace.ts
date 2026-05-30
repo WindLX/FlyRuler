@@ -1,5 +1,6 @@
 import { join } from '@std/path'
 import { z } from 'zod'
+import { getWorkspaceDir } from './cache.ts'
 import type { WorkspaceSnapshot } from '../src/types/index.ts'
 
 const workspaceSnapshotSchema = z.object({
@@ -62,8 +63,46 @@ async function sha1Hex(input: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+async function migrateOldWorkspace(
+  rootDir: string,
+  workspaceId: string,
+  targetPath: string,
+): Promise<void> {
+  const oldPath = join(rootDir, '.runtime', 'workspaces', `${workspaceId}.json`)
+  try {
+    const raw = await Deno.readTextFile(oldPath)
+    await Deno.mkdir(getWorkspaceDir(), { recursive: true })
+    await Deno.writeTextFile(targetPath, raw)
+    await Deno.remove(oldPath)
+    try {
+      // clean up empty old directories
+      const oldWsDir = join(rootDir, '.runtime', 'workspaces')
+      const entries: string[] = []
+      for await (const _entry of Deno.readDir(oldWsDir)) {
+        entries.push('')
+      }
+      if (entries.length === 0) {
+        try {
+          await Deno.remove(oldWsDir)
+        } catch {
+          // ignore
+        }
+        try {
+          await Deno.remove(join(rootDir, '.runtime'))
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // old dirs don't exist, nothing to clean
+    }
+  } catch {
+    // old file doesn't exist, nothing to migrate
+  }
+}
+
 export async function createWorkspaceStore(rootDir: string, dataDir: string) {
-  const stateDir = join(rootDir, '.runtime', 'workspaces')
+  const stateDir = getWorkspaceDir()
   const workspaceId = (await sha1Hex(dataDir)).slice(0, 12)
   const workspacePath = join(stateDir, `${workspaceId}.json`)
 
@@ -73,7 +112,14 @@ export async function createWorkspaceStore(rootDir: string, dataDir: string) {
       return workspaceSnapshotSchema.parse(JSON.parse(raw))
     } catch (error) {
       if (isMissingFile(error)) {
-        return null
+        // try old location
+        await migrateOldWorkspace(rootDir, workspaceId, workspacePath)
+        try {
+          const raw = await Deno.readTextFile(workspacePath)
+          return workspaceSnapshotSchema.parse(JSON.parse(raw))
+        } catch {
+          return null
+        }
       }
       throw error
     }

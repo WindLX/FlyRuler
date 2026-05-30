@@ -5,7 +5,7 @@ import { messages } from './messages'
 export type AppLocale = keyof typeof messages
 
 const DEFAULT_LOCALE: AppLocale = 'zh-CN'
-const STORAGE_KEY = 'fly-ruler-plot-locale'
+const STORAGE_KEY = 'fr-plot-locale'
 
 function isSupportedLocale(locale: string | null | undefined): locale is AppLocale {
   return locale === 'zh-CN' || locale === 'en-US'

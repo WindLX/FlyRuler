@@ -1,111 +1,138 @@
 #!/usr/bin/env -S deno run --allow-read --allow-net --allow-write --allow-ffi
 
-import { parseArgs } from '@std/cli/parse-args'
-import { bold, cyan, gray, green, red, yellow } from '@std/fmt/colors'
+import { Command } from '@cliffy/command'
+import { gray, green, red, yellow } from '@std/fmt/colors'
 import { resolve } from '@std/path'
 import { createPlotApplication } from './app.ts'
+import { clearCache, getCacheDir } from './cache.ts'
 import pkg from '../version.json' with { type: 'json' }
 
 const { version } = pkg
-
-const args = parseArgs(Deno.args, {
-  string: ['data-dir', 'host', 'port'],
-  boolean: ['dev', 'help', 'version'],
-  alias: { h: 'help', v: 'version' },
-  default: {
-    host: '127.0.0.1',
-    port: '8000',
-    dev: false,
-  },
-})
-
-if (args.version) {
-  console.log(bold(`fly-ruler-plot v${version}`))
-  Deno.exit(0)
-}
-
-if (args.help) {
-  console.log(`
-${bold(cyan('fly-ruler-plot'))} ${gray(`v${version}`)}
-
-${bold('Usage:')} fly-ruler-plot ${gray('[options]')}
-
-${bold(cyan('Options:'))}
-  ${yellow('--data-dir')} <path>  Path to the data directory containing result files
-  ${yellow('--host')}     <host>  Host to bind the server to ${gray('(default: 127.0.0.1)')}
-  ${yellow('--port')}     <port>  Port to listen on ${gray('(default: 8000)')}
-  ${yellow('--dev')}              Run in development mode
-  ${yellow('--version')}, ${yellow('-v')}      Show version
-  ${yellow('--help')}, ${yellow('-h')}         Show this help message
-`)
-  Deno.exit(0)
-}
-
-const dataDir = resolveDataDir(args['data-dir'])
-const port = Number(args.port)
-
-if (!Number.isInteger(port) || port <= 0) {
-  console.error(`${red('✗ Error:')} port must be a positive integer`)
-  Deno.exit(1)
-}
-
-const rootDir = resolve(import.meta.dirname!, '..')
-
-const { app, close } = await createPlotApplication({
-  dataDir,
-  rootDir,
-  host: args.host,
-  port,
-  dev: args.dev,
-})
-
-const controller = new AbortController()
-
-const server = Deno.serve(
-  {
-    hostname: args.host,
-    port,
-    signal: controller.signal,
-    onListen({ hostname, port }) {
-      const mode = args.dev ? 'development' : 'production'
-      console.log(`\n${green('✓')} FlyRuler Plot ${cyan(mode)} server running`)
-      console.log(`  ${gray('URL:')}    http://${hostname}:${port}`)
-      console.log(`  ${gray('Data:')}    ${dataDir}\n`)
-    },
-  },
-  app.fetch,
-)
-
-let shuttingDown = false
-
-const shutdown = async (signal: string) => {
-  if (shuttingDown) return
-  shuttingDown = true
-
-  console.log(`\n${yellow('⚠')} Received ${signal}, shutting down...`)
-
-  const forceExit = setTimeout(() => {
-    console.log(`${red('✗')} Forced shutdown after timeout.`)
-    Deno.exit(1)
-  }, 5000)
-
-  try {
-    controller.abort()
-    await server.finished
-    await close()
-    clearTimeout(forceExit)
-    console.log(`${green('✓')} Shutdown complete.`)
-    Deno.exit(0)
-  } catch {
-    clearTimeout(forceExit)
-    Deno.exit(1)
-  }
-}
-
-Deno.addSignalListener('SIGINT', () => shutdown('SIGINT'))
-Deno.addSignalListener('SIGTERM', () => shutdown('SIGTERM'))
 
 function resolveDataDir(explicitDataDir?: string): string {
   const candidate = explicitDataDir || Deno.env.get('DATA_DIR') || 'results'
   return resolve(Deno.cwd(), candidate)
 }
+
+async function runServer(options: { dataDir?: string; host: string; port: number; dev: boolean }) {
+  const dataDir = resolveDataDir(options.dataDir)
+  const { host, port, dev } = options
+
+  const rootDir = resolve(import.meta.dirname!, '..')
+
+  const { app, close, broadcast } = await createPlotApplication({
+    dataDir,
+    rootDir,
+    host,
+    port,
+    dev,
+  })
+
+  // Watch data directory for parquet file changes and broadcast updates
+  let broadcastTimer: ReturnType<typeof setTimeout> | null = null
+  const DEBOUNCE_MS = 300
+
+  function scheduleBroadcast() {
+    if (broadcastTimer !== null) {
+      clearTimeout(broadcastTimer)
+    }
+    broadcastTimer = setTimeout(() => {
+      broadcastTimer = null
+      broadcast({ type: 'catalogChanged' })
+    }, DEBOUNCE_MS)
+  }
+
+  const watcher = Deno.watchFs(dataDir, { recursive: false })
+  const watchTask = (async () => {
+    for await (const event of watcher) {
+      const hasParquet = event.paths.some((p) => p.toLowerCase().endsWith('.parquet'))
+      if (hasParquet) {
+        scheduleBroadcast()
+      }
+    }
+  })()
+
+  const controller = new AbortController()
+
+  const server = Deno.serve(
+    {
+      hostname: host,
+      port,
+      signal: controller.signal,
+      onListen({ hostname, port }) {
+        const mode = dev ? 'development' : 'production'
+        console.log(`\n${green('✓')} FlyRuler Plot ${mode} server running`)
+        console.log(`  ${gray('URL:')}    http://${hostname}:${port}`)
+        console.log(`  ${gray('Data:')}    ${dataDir}`)
+        console.log(`  ${gray('Cache:')}   ${getCacheDir()}\n`)
+      },
+    },
+    app.fetch,
+  )
+
+  let shuttingDown = false
+
+  const shutdown = async (signal: string) => {
+    if (shuttingDown) return
+    shuttingDown = true
+
+    console.log(`\n${yellow('⚠')} Received ${signal}, shutting down...`)
+
+    const forceExit = setTimeout(() => {
+      console.log(`${red('✗')} Forced shutdown after timeout.`)
+      Deno.exit(1)
+    }, 5000)
+
+    try {
+      controller.abort()
+      await server.finished
+      watcher.close()
+      await watchTask.catch(() => {
+        // ignore watcher errors during shutdown
+      })
+      if (broadcastTimer !== null) {
+        clearTimeout(broadcastTimer)
+        broadcastTimer = null
+      }
+      await close()
+      clearTimeout(forceExit)
+      console.log(`${green('✓')} Shutdown complete.`)
+      Deno.exit(0)
+    } catch {
+      clearTimeout(forceExit)
+      Deno.exit(1)
+    }
+  }
+
+  Deno.addSignalListener('SIGINT', () => shutdown('SIGINT'))
+  Deno.addSignalListener('SIGTERM', () => shutdown('SIGTERM'))
+}
+
+const serveCommand = new Command()
+  .description('Start the FlyRuler Plot server')
+  .option('--data-dir <path:string>', 'Path to the data directory')
+  .option('--host <host:string>', 'Host to bind the server to', {
+    default: '127.0.0.1',
+  })
+  .option('--port <port:number>', 'Port to listen on', {
+    default: 18000,
+  })
+  .option('--dev', 'Run in development mode', { default: false })
+  .action((options) => runServer(options))
+
+const cacheCommand = new Command()
+  .description('Manage cache')
+  .command('clear', 'Clear all cached data')
+  .action(async () => {
+    const result = await clearCache()
+    console.log(`${green('✓')} Cache cleared: ${result.path} (${result.removed} items)`)
+  })
+
+new Command()
+  .name('fr-plot')
+  .version(version)
+  .description('Local simulation result viewer for FlyRuler — browse and plot Parquet data.')
+  .default('serve')
+  .command('serve', serveCommand)
+  .command('cache', cacheCommand)
+  .parse(Deno.args)

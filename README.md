@@ -4,6 +4,27 @@
 Web 界面与数据 API，用于浏览、筛选和绘制仿真输出的 Parquet 数据。
 支持编译为单文件 CLI 可执行程序，无需依赖即可运行。
 
+## 快速安装
+
+```bash
+# 1. 编译二进制
+pnpm build               # 构建前端 dist/
+deno task compile        # 编译 → bin/fr-plot
+
+# 2. 安装到系统 PATH
+bash scripts/install.sh
+
+# 3. 卸载
+bash scripts/install.sh --uninstall
+```
+
+安装后可直接使用：
+
+```bash
+fr-plot serve --data-dir /path/to/results
+fr-plot cache clear
+```
+
 ## 功能概览
 
 - 自动发现数据目录中的 Parquet 文件
@@ -21,7 +42,7 @@ Web 界面与数据 API，用于浏览、筛选和绘制仿真输出的 Parquet 
 cd toolkit/fly_ruler_plot
 pnpm build               # 构建前端
 deno task compile        # 编译为单文件
-./bin/fly-ruler-plot --data-dir ../../results_batch
+./bin/fr-plot serve --data-dir ../../results_batch
 ```
 
 ### 开发模式（前端 HMR + 后端 API）
@@ -45,15 +66,23 @@ pnpm build
 deno task dev -- --data-dir ../../results_batch
 ```
 
-### CLI 参数
+### CLI 命令
 
-| 参数         | 默认值      | 说明           |
-| ------------ | ----------- | -------------- |
-| `--data-dir` | `./results` | 挂载的数据目录 |
-| `--host`     | `127.0.0.1` | 监听地址       |
-| `--port`     | `5173`      | 监听端口       |
-| `--version`  | -           | 显示版本号     |
-| `--help`     | -           | 显示帮助信息   |
+| 命令                         | 说明                 |
+| ---------------------------- | -------------------- |
+| `fr-plot serve`       | 启动服务（默认命令） |
+| `fr-plot cache clear` | 清理缓存目录         |
+| `fr-plot --version`   | 显示版本号           |
+| `fr-plot --help`      | 显示帮助信息         |
+
+### serve 参数
+
+| 参数         | 默认值                              | 说明           |
+| ------------ | ----------------------------------- | -------------- |
+| `--data-dir` | `results`（或 `DATA_DIR` 环境变量） | 挂载的数据目录 |
+| `--host`     | `127.0.0.1`                         | 监听地址       |
+| `--port`     | `18000`                             | 监听端口       |
+| `--dev`      | -                                   | 开发模式       |
 
 ## 部署
 
@@ -63,14 +92,36 @@ deno task dev -- --data-dir ../../results_batch
 
 ```bash
 pnpm build               # 构建前端 dist/
-deno task compile        # 编译 Linux 二进制 → bin/fly-ruler-plot
-deno task compile:windows # 编译 Windows 二进制 → bin/fly-ruler-plot.exe
+deno task compile        # 编译 Linux 二进制 → bin/fr-plot
+deno task compile:windows # 编译 Windows 二进制 → bin/fr-plot.exe
 ```
 
-分发 `bin/fly-ruler-plot` 到目标机器，直接运行：
+安装到系统 PATH：
 
 ```bash
-./fly-ruler-plot --data-dir /path/to/results
+bash scripts/install.sh
+```
+
+或手动分发 `bin/fr-plot` 到目标机器，直接运行：
+
+```bash
+./fr-plot serve --data-dir /path/to/results
+```
+
+### 缓存管理
+
+程序运行时会在平台缓存目录存储 workspace 状态：
+
+- Linux: `~/.cache/fr-plot/`
+- macOS: `~/Library/Caches/fr-plot/`
+- Windows: `%LOCALAPPDATA%/fr-plot/Cache/`
+
+清理缓存：
+
+```bash
+fr-plot cache clear
+# 或通过 API
+curl -X DELETE http://127.0.0.1:18000/api/cache
 ```
 
 ### Deno 源码部署
@@ -141,12 +192,20 @@ deno task dev -- --data-dir /path/to/results
 - `t_end`
 - `max_points`
 
+### `DELETE /api/cache`
+
+清理所有缓存数据。
+
+### `GET /api/workspace` / `PUT /api/workspace`
+
+读取/保存工作区快照（图表布局、曲线样式、面板状态）。
+
 ## 开发
 
 ### 技术栈
 
 - **运行时**：Deno（后端）、Node.js（仅前端构建）
-- **后端**：Hono + DuckDB Node API
+- **后端**：Hono + DuckDB Node API + Cliffy CLI
 - **前端**：Vue 3 + Pinia + ECharts
 - **构建**：Vite + Tailwind CSS
 - **打包**：`deno compile` 单文件可执行程序
@@ -156,10 +215,15 @@ deno task dev -- --data-dir /path/to/results
 ```text
 toolkit/fly_ruler_plot/
 ├── server/        # Deno 服务端
-│   ├── cli.ts     # CLI 入口与参数解析
+│   ├── cli.ts     # CLI 入口（Cliffy）
 │   ├── app.ts     # Hono HTTP 应用
 │   ├── data.ts    # DuckDB 查询引擎
-│   └── workspace.ts # 工作区持久化
+│   ├── workspace.ts # 工作区持久化
+│   └── cache.ts   # 缓存目录管理
+├── tests/         # 服务端测试
+│   └── server/
+├── scripts/       # 安装与工具脚本
+│   └── install.sh # 一键安装脚本
 ├── src/           # Vue 前端
 ├── public/        # 静态资源
 ├── dist/          # 前端构建产物
@@ -176,7 +240,9 @@ pnpm dev
 
 # 启动后端 API
 deno task dev -- --data-dir ../../results_batch
-# 或：pnpm backend -- --data-dir ../../results_batch
+
+# 运行测试
+deno task test
 
 # 构建前端
 pnpm build
@@ -187,6 +253,9 @@ deno task compile:windows # Windows
 
 # 编译并运行
 pnpm preview
+
+# 安装到系统
+bash scripts/install.sh
 ```
 
 ## 能力边界
