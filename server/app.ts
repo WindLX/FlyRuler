@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { join } from "@std/path";
-import { createSystemAccess, SystemData } from "./data.ts";
+import { createSystemAccess } from "./data.ts";
 
 type GraphApplicationOptions = {
   filePath: string;

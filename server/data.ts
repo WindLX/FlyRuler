@@ -19,25 +19,39 @@ export interface BlockData {
 }
 
 export interface BlockDefinition {
-  inputs: Record<string, PortSpec>;
-  outputs: Record<string, PortSpec>;
-  states: Record<string, PortSpec>;
-  discrete_states: Record<string, PortSpec>;
+  inputs: Record<string, InputSpec>;
+  outputs: Record<string, OutputSpec>;
+  states: Record<string, StateSpec>;
+  discrete_states: Record<string, DiscreteStateSpec>;
   params: Record<string, ParamSpec>;
 }
 
-export interface PortSpec {
+export interface PortSpecBase {
   name: string;
   dim: number[];
   dtype: "Float" | "Bool";
   description: string;
   unit: string;
-  manifold?: string | null;
-  source?: "state" | "input";
 }
 
-export interface ParamSpec extends PortSpec {
+export interface InputSpec extends PortSpecBase {}
+
+export interface OutputSpec extends PortSpecBase {
+  source: "state" | "input";
+}
+
+export interface StateSpec extends PortSpecBase {
+  manifold: "Euclidean" | "SO3";
+}
+
+export interface DiscreteStateSpec extends PortSpecBase {}
+
+export interface ParamSpec extends PortSpecBase {
   default?: unknown;
+}
+
+export interface SystemProxySpec extends PortSpecBase {
+  target_port_path: string; // "owner::port_name"
 }
 
 export interface ConnectionData {
@@ -52,7 +66,7 @@ export interface ExposedPortData {
 
 // ─── Public API ──────────────────────────────────────────────────
 
-export async function createSystemAccess(filePath: string) {
+export function createSystemAccess(filePath: string) {
   const resolvedPath = resolve(filePath);
 
   return {

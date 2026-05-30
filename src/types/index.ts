@@ -1,22 +1,35 @@
 // ─── Server response types (matches Python serializers schema) ───
 
-export interface PortSpec {
+export interface PortSpecBase {
   name: string;
   dim: number[];
   dtype: "Float" | "Bool";
   description: string;
   unit: string;
-  manifold?: string | null;
-  source?: "state" | "input";
+}
+
+export interface InputSpec extends PortSpecBase {}
+
+export interface OutputSpec extends PortSpecBase {
+  source: "state" | "input";
+}
+
+export interface StateSpec extends PortSpecBase {
+  manifold: "Euclidean" | "SO3";
+}
+
+export interface DiscreteStateSpec extends PortSpecBase {}
+
+export interface ParamSpec extends PortSpecBase {
   default?: unknown;
 }
 
 export interface BlockDefinition {
-  inputs: Record<string, PortSpec>;
-  outputs: Record<string, PortSpec>;
-  states: Record<string, PortSpec>;
-  discrete_states: Record<string, PortSpec>;
-  params: Record<string, PortSpec>;
+  inputs: Record<string, InputSpec>;
+  outputs: Record<string, OutputSpec>;
+  states: Record<string, StateSpec>;
+  discrete_states: Record<string, DiscreteStateSpec>;
+  params: Record<string, ParamSpec>;
 }
 
 export interface BlockData {

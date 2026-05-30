@@ -4,16 +4,16 @@ import { getSystem } from "@/api/client";
 import type {
   BlockData,
   BlockDefinition,
-  ExposedPortData,
   GraphEdge,
   GraphNode,
   PortData,
   PortKind,
-  PortSpec,
+  PortSpecBase,
+  StateSpec,
   SystemData,
 } from "@/types";
 
-function specToPort(spec: PortSpec, kind: PortKind): PortData {
+function specToPort(spec: PortSpecBase, kind: PortKind): PortData {
   return {
     name: spec.name,
     kind,
@@ -21,7 +21,7 @@ function specToPort(spec: PortSpec, kind: PortKind): PortData {
     dim: spec.dim,
     description: spec.description,
     unit: spec.unit,
-    manifold: spec.manifold ?? undefined,
+    manifold: (spec as StateSpec).manifold ?? undefined,
   };
 }
 
@@ -39,22 +39,6 @@ function splitPortRef(path: string): { owner: string; port: string } {
   const idx = path.lastIndexOf("::");
   if (idx < 0) return { owner: path, port: "" };
   return { owner: path.slice(0, idx), port: path.slice(idx + 2) };
-}
-
-function makeEdge(
-  id: string,
-  srcPath: string,
-  dstPath: string,
-): GraphEdge {
-  const src = splitPortRef(srcPath);
-  const dst = splitPortRef(dstPath);
-  return {
-    id,
-    source: src.owner,
-    target: dst.owner,
-    sourceHandle: src.port,
-    targetHandle: dst.port,
-  };
 }
 
 export const useSystemStore = defineStore("system", () => {
@@ -81,7 +65,6 @@ export const useSystemStore = defineStore("system", () => {
 
     const nodes: GraphNode[] = [];
 
-    // Blocks
     for (const block of sys.blocks) {
       nodes.push({
         id: block.name,
@@ -96,7 +79,6 @@ export const useSystemStore = defineStore("system", () => {
       });
     }
 
-    // Subsystems
     for (const sub of sys.subsystems) {
       nodes.push({
         id: sub.name,
@@ -111,7 +93,6 @@ export const useSystemStore = defineStore("system", () => {
       });
     }
 
-    // Exposed inputs
     for (const exp of sys.exposed_inputs) {
       nodes.push({
         id: `__in_${exp.name}`,
@@ -131,7 +112,6 @@ export const useSystemStore = defineStore("system", () => {
       });
     }
 
-    // Exposed outputs
     for (const exp of sys.exposed_outputs) {
       nodes.push({
         id: `__out_${exp.name}`,
@@ -162,7 +142,15 @@ export const useSystemStore = defineStore("system", () => {
 
     for (let i = 0; i < sys.connections.length; i++) {
       const conn = sys.connections[i];
-      edges.push(makeEdge(`e_${i}`, conn.src, conn.dst));
+      const src = splitPortRef(conn.src);
+      const dst = splitPortRef(conn.dst);
+      edges.push({
+        id: `e_${i}`,
+        source: src.owner,
+        target: dst.owner,
+        sourceHandle: src.port,
+        targetHandle: dst.port,
+      });
     }
 
     for (const exp of sys.exposed_inputs) {
