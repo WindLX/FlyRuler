@@ -198,6 +198,7 @@ class TestDumpSystem:
         assert result.connections == []
         assert result.exposed_inputs == []
         assert result.exposed_outputs == []
+        assert result.interface_aliases == []
 
     def test_dump_system_with_blocks(self, root_system: System[Any]) -> None:
         root_system.add_block(IOBlock, "Src")
@@ -312,6 +313,36 @@ class TestDumpSystem:
         assert defn["states"]["integrator"]["manifold"] == "Euclidean"
         assert "gain" in defn["params"]
         assert defn["params"]["gain"]["default"] == 1.0
+
+    def test_dump_system_with_interface_aliases(self, root_system: System[Any]) -> None:
+        b1 = root_system.add_block(IOBlock, "SensorIMU")
+        b2 = root_system.add_block(IOBlock, "SensorGPS")
+        root_system.interface.alias("attitude", b1.outputs["out"])
+        root_system.interface.alias("navigation", b1.outputs["out"], b2.outputs["out"])
+
+        result = dump_system(root_system)
+
+        assert len(result.interface_aliases) == 2
+        assert result.interface_aliases[0].name == "attitude"
+        assert result.interface_aliases[0].port_paths == ["SensorIMU::out"]
+        assert result.interface_aliases[1].name == "navigation"
+        assert result.interface_aliases[1].port_paths == [
+            "SensorIMU::out",
+            "SensorGPS::out",
+        ]
+
+    def test_dump_subsystem_interface_aliases_use_relative_paths(
+        self, root_system: System[Any]
+    ) -> None:
+        sub = root_system.add_subsystem("Sub")
+        b = sub.add_block(IOBlock, "Block")
+        sub.interface.alias("output", b.outputs["out"])
+
+        result = dump_system(root_system)
+
+        assert len(result.subsystems[0].interface_aliases) == 1
+        assert result.subsystems[0].interface_aliases[0].name == "output"
+        assert result.subsystems[0].interface_aliases[0].port_paths == ["Block::out"]
 
 
 class TestDumpSystemToFile:

@@ -10,12 +10,13 @@ FlyRuler 序列化模块
 - "root.controller::setpoint"
 """
 
-from .schema import BlockSchema, ConnectionSchema, SystemSchema
+from .schema import BlockSchema, ConnectionSchema, InterfaceAliasSchema, SystemSchema
 from .system_serializer import dump_system, dump_system_to_file
 
 __all__ = [
     "BlockSchema",
     "ConnectionSchema",
+    "InterfaceAliasSchema",
     "SystemSchema",
     "dump_system",
     "dump_system_to_file",

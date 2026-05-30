@@ -7,6 +7,7 @@ import json
 from fly_ruler_core.serializers.schema import (
     BlockSchema,
     ConnectionSchema,
+    InterfaceAliasSchema,
     SystemSchema,
 )
 
@@ -89,6 +90,36 @@ class TestBlockSchema:
         assert data.definition == {}
 
 
+class TestInterfaceAliasSchema:
+    """Tests for InterfaceAliasSchema."""
+
+    def test_create_interface_alias(self) -> None:
+        data = InterfaceAliasSchema(
+            name="attitude", port_paths=["IMU::q", "IMU::omega"]
+        )
+
+        assert data.name == "attitude"
+        assert data.port_paths == ["IMU::q", "IMU::omega"]
+
+    def test_interface_alias_default_values(self) -> None:
+        data = InterfaceAliasSchema(name="position")
+
+        assert data.name == "position"
+        assert data.port_paths == []
+
+    def test_interface_alias_json_serialization(self) -> None:
+        data = InterfaceAliasSchema(
+            name="control_inputs",
+            port_paths=["Controller::thrust", "Controller::torque"],
+        )
+
+        json_str = data.model_dump_json()
+        parsed = json.loads(json_str)
+
+        assert parsed["name"] == "control_inputs"
+        assert parsed["port_paths"] == ["Controller::thrust", "Controller::torque"]
+
+
 class TestSystemSchema:
     """Tests for SystemSchema."""
 
@@ -101,6 +132,7 @@ class TestSystemSchema:
         assert data.connections == []
         assert data.exposed_inputs == []
         assert data.exposed_outputs == []
+        assert data.interface_aliases == []
 
     def test_system_with_blocks(self) -> None:
         block = BlockSchema(name="Block", type_id="Gain", config={"gain": 2.0})
@@ -150,6 +182,23 @@ class TestSystemSchema:
 
         assert len(data.exposed_inputs) == 1
         assert len(data.exposed_outputs) == 1
+
+    def test_system_with_interface_aliases(self) -> None:
+        data = SystemSchema(
+            name="Test",
+            interface_aliases=[
+                InterfaceAliasSchema(
+                    name="attitude", port_paths=["IMU::q", "IMU::omega"]
+                ),
+                InterfaceAliasSchema(name="position", port_paths=["GPS::pos"]),
+            ],
+        )
+
+        assert len(data.interface_aliases) == 2
+        assert data.interface_aliases[0].name == "attitude"
+        assert data.interface_aliases[0].port_paths == ["IMU::q", "IMU::omega"]
+        assert data.interface_aliases[1].name == "position"
+        assert data.interface_aliases[1].port_paths == ["GPS::pos"]
 
     def test_system_json_serialization(self) -> None:
         data = SystemSchema(
@@ -243,6 +292,10 @@ class TestSchemaIntegration:
             "unit": "",
             "target_port_path": "InnerSystem.InnerBlock::output",
         }
+        alias = InterfaceAliasSchema(
+            name="control",
+            port_paths=["OuterBlock::input", "InnerSystem.InnerBlock::output"],
+        )
 
         full_system = SystemSchema(
             name="FullSystem",
@@ -251,6 +304,7 @@ class TestSchemaIntegration:
             connections=[connection],
             exposed_inputs=[exposed_in],
             exposed_outputs=[exposed_out],
+            interface_aliases=[alias],
         )
 
         json_str = full_system.model_dump_json()
@@ -262,3 +316,5 @@ class TestSchemaIntegration:
         assert len(restored.connections) == 1
         assert len(restored.exposed_inputs) == 1
         assert len(restored.exposed_outputs) == 1
+        assert len(restored.interface_aliases) == 1
+        assert restored.interface_aliases[0].name == "control"

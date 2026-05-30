@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core import Block, System
-from .schema import BlockSchema, ConnectionSchema, SystemSchema
+from .schema import BlockSchema, ConnectionSchema, InterfaceAliasSchema, SystemSchema
 
 
 def _make_relative_port_path(system: System[Any], port_path: str) -> str:
@@ -74,6 +74,14 @@ def dump_system(system: System[Any]) -> SystemSchema:
         for name, proxy in system.exposed_output_ports.items()
     ]
 
+    interface_aliases = [
+        InterfaceAliasSchema(
+            name=name,
+            port_paths=[_make_relative_port_path(system, p.path) for p in ports],
+        )
+        for name, ports in system.interface.aliases.items()
+    ]
+
     return SystemSchema(
         name=system.name,
         subsystems=subsystems,
@@ -81,6 +89,7 @@ def dump_system(system: System[Any]) -> SystemSchema:
         connections=connections,
         exposed_inputs=exposed_inputs,
         exposed_outputs=exposed_outputs,
+        interface_aliases=interface_aliases,
     )
 
 

@@ -36,6 +36,13 @@ class ConnectionSchema(BaseModel):
     dst: str  # "owner::port_name"
 
 
+class InterfaceAliasSchema(BaseModel):
+    """SystemInterface alias — semantic name for a group of compiled model variables."""
+
+    name: str
+    port_paths: list[str] = Field(default_factory=list)
+
+
 class SystemSchema(BaseModel):
     """
     System 描述（递归结构）
@@ -45,6 +52,7 @@ class SystemSchema(BaseModel):
     - subsystems: 递归嵌套
     - connections: 内部连线
     - exposed_inputs/outputs: SystemProxySpec.model_dump() 字典列表
+    - interface_aliases: SystemInterface 别名映射
     """
 
     name: str
@@ -53,6 +61,7 @@ class SystemSchema(BaseModel):
     connections: list[ConnectionSchema] = Field(default_factory=list)
     exposed_inputs: list[dict[str, Any]] = Field(default_factory=list)
     exposed_outputs: list[dict[str, Any]] = Field(default_factory=list)
+    interface_aliases: list[InterfaceAliasSchema] = Field(default_factory=list)
 
     def to_json(self, **kwargs: Any) -> str:
         return self.model_dump_json(**kwargs)
