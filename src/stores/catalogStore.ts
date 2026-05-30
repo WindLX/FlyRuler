@@ -115,6 +115,34 @@ export const useCatalogStore = defineStore('catalog', () => {
     }
   }
 
+  async function reloadSource(sourceId: string) {
+    const summary = catalog.value.find((item) => item.id === sourceId)
+    if (!summary) {
+      const next = { ...loadedSources.value }
+      delete next[sourceId]
+      loadedSources.value = next
+      if (activeSourceId.value === sourceId) {
+        activeSourceId.value = catalog.value[0]?.id ?? null
+      }
+      return
+    }
+
+    loading.value = true
+    error.value = null
+    try {
+      const structure = await getSourceStructure(sourceId)
+      loadedSources.value = {
+        ...loadedSources.value,
+        [sourceId]: { summary, structure },
+      }
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : translate('errors.loadSource')
+      throw cause
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function hydrateWorkspace(snapshot: {
     activeSourceId?: string | null
     loadedSourceIds?: string[]
@@ -156,6 +184,7 @@ export const useCatalogStore = defineStore('catalog', () => {
     activeTimeRange,
     loadCatalog,
     ensureSourceLoaded,
+    reloadSource,
     setActiveSource,
     setPrimaryBatch,
     toggleBatchSelection,
