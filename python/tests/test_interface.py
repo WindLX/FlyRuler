@@ -108,23 +108,11 @@ class TestStateSpec:
 
         assert spec.manifold == "Euclidean"
 
-    def test_create_state_spec_quaternion_manifold(self) -> None:
-        """Test creating a StateSpec with Quaternion manifold."""
-        spec = StateSpec(name="quaternion", dim=(4,), manifold="Quaternion")
-
-        assert spec.manifold == "Quaternion"
-
     def test_create_state_spec_so3_manifold(self) -> None:
         """Test creating a StateSpec with SO3 manifold."""
-        spec = StateSpec(name="rotation", dim=(9,), manifold="SO3")
+        spec = StateSpec(name="rotation", dim=(4,), manifold="SO3")
 
         assert spec.manifold == "SO3"
-
-    def test_create_state_spec_se3_manifold(self) -> None:
-        """Test creating a StateSpec with SE3 manifold."""
-        spec = StateSpec(name="pose", dim=(12,), manifold="SE3")
-
-        assert spec.manifold == "SE3"
 
 
 class TestDiscreteStateSpec:
@@ -247,10 +235,10 @@ class TestBlockDefinition:
     def test_declare_state(self) -> None:
         """Test declaring a state."""
         definition = BlockDefinition()
-        result = definition.declare_state("state1", dim=(3,), manifold="Quaternion")
+        result = definition.declare_state("state1", dim=(4,), manifold="SO3")
 
         assert "state1" in definition.states
-        assert definition.states["state1"].manifold == "Quaternion"
+        assert definition.states["state1"].manifold == "SO3"
         assert result is definition
 
     def test_declare_discrete_state(self) -> None:
@@ -312,14 +300,14 @@ class TestBlockDefinition:
         """Test doc property with states."""
         definition = BlockDefinition()
         definition.declare_state(
-            "attitude", dim=(4,), manifold="Quaternion", desc="Quaternion attitude"
+            "attitude", dim=(4,), manifold="SO3", desc="SO3 attitude"
         )
 
         doc = definition.doc
 
         assert "States:" in doc
         assert "attitude" in doc
-        assert "Quaternion" in doc
+        assert "SO3" in doc
 
     def test_model_dump(self) -> None:
         """Test that model_dump works correctly."""

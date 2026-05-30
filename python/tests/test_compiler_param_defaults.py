@@ -39,9 +39,6 @@ _NumpyMiniBackend.__abstractmethods__ = frozenset()
 
 
 class _PassthroughIntegrator(Integrator[Any]):
-    def apply_manifold_projection(self, x_next: Any) -> Any:
-        return x_next
-
     def step(self, t: Any, x: Any, ode_fn: ContinuousODE[Any]) -> Any:
         return x
 

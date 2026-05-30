@@ -7,7 +7,6 @@ import json
 from fly_ruler_core.serializers.schema import (
     BlockSchema,
     ConnectionSchema,
-    ExposedPortSchema,
     SystemSchema,
 )
 
@@ -38,21 +37,6 @@ class TestConnectionSchema:
         assert "::" in data.src
         assert "::" in data.dst
         assert "." in data.src
-
-
-class TestExposedPortSchema:
-    """Tests for ExposedPortSchema."""
-
-    def test_create_exposed_port(self) -> None:
-        data = ExposedPortSchema(name="system_input", target="block::input")
-
-        assert data.name == "system_input"
-        assert data.target == "block::input"
-
-    def test_exposed_port_nested_target(self) -> None:
-        data = ExposedPortSchema(name="nested", target="subsystem.block::input")
-
-        assert data.target == "subsystem.block::input"
 
 
 class TestBlockSchema:
@@ -140,12 +124,28 @@ class TestSystemSchema:
         assert data.connections[0].src == "b1::output"
 
     def test_system_with_exposed_ports(self) -> None:
-        exposed_in = ExposedPortSchema(name="in", target="block::input")
-        exposed_out = ExposedPortSchema(name="out", target="block::output")
         data = SystemSchema(
             name="Test",
-            exposed_inputs=[exposed_in],
-            exposed_outputs=[exposed_out],
+            exposed_inputs=[
+                {
+                    "name": "in",
+                    "dim": [1],
+                    "dtype": "Float",
+                    "description": "",
+                    "unit": "",
+                    "target_port_path": "block::input",
+                }
+            ],
+            exposed_outputs=[
+                {
+                    "name": "out",
+                    "dim": [1],
+                    "dtype": "Float",
+                    "description": "",
+                    "unit": "",
+                    "target_port_path": "block::output",
+                }
+            ],
         )
 
         assert len(data.exposed_inputs) == 1
@@ -227,10 +227,22 @@ class TestSchemaIntegration:
             src="OuterBlock::output",
             dst="InnerSystem.InnerBlock::input",
         )
-        exposed_in = ExposedPortSchema(name="input", target="OuterBlock::input")
-        exposed_out = ExposedPortSchema(
-            name="output", target="InnerSystem.InnerBlock::output"
-        )
+        exposed_in = {
+            "name": "input",
+            "dim": [1],
+            "dtype": "Float",
+            "description": "",
+            "unit": "",
+            "target_port_path": "OuterBlock::input",
+        }
+        exposed_out = {
+            "name": "output",
+            "dim": [1],
+            "dtype": "Float",
+            "description": "",
+            "unit": "",
+            "target_port_path": "InnerSystem.InnerBlock::output",
+        }
 
         full_system = SystemSchema(
             name="FullSystem",

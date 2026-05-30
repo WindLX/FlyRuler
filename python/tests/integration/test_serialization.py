@@ -14,7 +14,6 @@ from fly_ruler_core.core.system import System
 from fly_ruler_core.serializers import (
     BlockSchema,
     ConnectionSchema,
-    ExposedPortSchema,
     SystemSchema,
     dump_system,
     dump_system_to_file,
@@ -126,23 +125,39 @@ class TestSystemSchema:
         assert restored.subsystems[0].subsystems[0].subsystems[0].name == "Level3"
 
     def test_exposed_ports_roundtrip(self) -> None:
-        exposed_in = ExposedPortSchema(name="sys_in", target="Block::input")
-        exposed_out = ExposedPortSchema(name="sys_out", target="Block::output")
         system = SystemSchema(
             name="Exposed",
-            exposed_inputs=[exposed_in],
-            exposed_outputs=[exposed_out],
+            exposed_inputs=[
+                {
+                    "name": "sys_in",
+                    "dim": [1],
+                    "dtype": "Float",
+                    "description": "",
+                    "unit": "",
+                    "target_port_path": "Block::input",
+                }
+            ],
+            exposed_outputs=[
+                {
+                    "name": "sys_out",
+                    "dim": [1],
+                    "dtype": "Float",
+                    "description": "",
+                    "unit": "",
+                    "target_port_path": "Block::output",
+                }
+            ],
         )
 
         json_str = system.model_dump_json()
         restored = SystemSchema.model_validate_json(json_str)
 
         assert len(restored.exposed_inputs) == 1
-        assert restored.exposed_inputs[0].name == "sys_in"
-        assert restored.exposed_inputs[0].target == "Block::input"
+        assert restored.exposed_inputs[0]["name"] == "sys_in"
+        assert restored.exposed_inputs[0]["target_port_path"] == "Block::input"
         assert len(restored.exposed_outputs) == 1
-        assert restored.exposed_outputs[0].name == "sys_out"
-        assert restored.exposed_outputs[0].target == "Block::output"
+        assert restored.exposed_outputs[0]["name"] == "sys_out"
+        assert restored.exposed_outputs[0]["target_port_path"] == "Block::output"
 
     def test_cross_subsystem_connection(self) -> None:
         conn = ConnectionSchema(
@@ -220,11 +235,11 @@ class TestDumpSystem:
         result = dump_system(root_system)
 
         assert len(result.exposed_inputs) == 1
-        assert result.exposed_inputs[0].name == "sys_in"
-        assert result.exposed_inputs[0].target == "Block::in"
+        assert result.exposed_inputs[0]["name"] == "sys_in"
+        assert result.exposed_inputs[0]["target_port_path"] == "Block::in"
         assert len(result.exposed_outputs) == 1
-        assert result.exposed_outputs[0].name == "sys_out"
-        assert result.exposed_outputs[0].target == "Block::out"
+        assert result.exposed_outputs[0]["name"] == "sys_out"
+        assert result.exposed_outputs[0]["target_port_path"] == "Block::out"
 
     def test_dump_system_with_nested_subsystems(self, root_system: System[Any]) -> None:
         sub = root_system.add_subsystem("Sub")

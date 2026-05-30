@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core import Block, System
-from .schema import BlockSchema, ConnectionSchema, ExposedPortSchema, SystemSchema
+from .schema import BlockSchema, ConnectionSchema, SystemSchema
 
 
 def _make_relative_port_path(system: System[Any], port_path: str) -> str:
@@ -42,6 +42,14 @@ def _dump_block(block: Block[Any, Any]) -> BlockSchema:
     )
 
 
+def _proxy_spec_dict(system: System[Any], name: str, proxy: Any) -> dict[str, Any]:
+    """序列化 SystemProxySpec，使用暴露名称并转换 target_port_path 为相对路径"""
+    d = proxy.spec.model_dump()
+    d["name"] = name  # 使用暴露名称，而非内部目标端口名
+    d["target_port_path"] = _make_relative_port_path(system, d["target_port_path"])
+    return d
+
+
 def dump_system(system: System[Any]) -> SystemSchema:
     """递归序列化 System，返回 SystemSchema 对象"""
 
@@ -57,18 +65,12 @@ def dump_system(system: System[Any]) -> SystemSchema:
     ]
 
     exposed_inputs = [
-        ExposedPortSchema(
-            name=name,
-            target=_make_relative_port_path(system, proxy.target_port_path),
-        )
+        _proxy_spec_dict(system, name, proxy)
         for name, proxy in system.exposed_input_ports.items()
     ]
 
     exposed_outputs = [
-        ExposedPortSchema(
-            name=name,
-            target=_make_relative_port_path(system, proxy.target_port_path),
-        )
+        _proxy_spec_dict(system, name, proxy)
         for name, proxy in system.exposed_output_ports.items()
     ]
 

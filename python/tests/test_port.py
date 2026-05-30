@@ -159,7 +159,7 @@ class TestStatePort:
         self, port_topology: PyTopology, port_id: PortId
     ) -> None:
         """Test creating a StatePort."""
-        spec = StateSpec(name="state", dim=(3,), manifold="Quaternion")
+        spec = StateSpec(name="state", dim=(4,), manifold="SO3")
         port = StatePort(port_topology, port_id, spec)
 
         assert isinstance(port, Port)
@@ -169,10 +169,10 @@ class TestStatePort:
         self, port_topology: PyTopology, port_id: PortId
     ) -> None:
         """Test StatePort manifold property."""
-        spec = StateSpec(name="state", dim=(3,), manifold="Quaternion")
+        spec = StateSpec(name="state", dim=(4,), manifold="SO3")
         port = StatePort(port_topology, port_id, spec)
 
-        assert port.manifold == "Quaternion"
+        assert port.manifold == "SO3"
 
     def test_state_port_euclidean_manifold(
         self, port_topology: PyTopology, port_id: PortId

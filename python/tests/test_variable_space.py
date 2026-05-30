@@ -38,9 +38,6 @@ _NumpyMiniBackend.__abstractmethods__ = frozenset()
 
 
 class _PassthroughIntegrator(Integrator[Any]):
-    def apply_manifold_projection(self, x_next: Any) -> Any:
-        return x_next
-
     def step(self, t: Any, x: Any, ode_fn: ContinuousODE[Any]) -> Any:
         return x
 
@@ -88,6 +85,24 @@ class _VariableBlock(ConfiglessBlock[Any]):
         return SymbolGroup(mem=xd.mem)
 
 
+class _SO3Block(ConfiglessBlock[Any]):
+    @classmethod
+    def define(cls, config: BlockConfig) -> BlockDefinition:
+        return BlockDefinition().declare_state(
+            "quat", dim=(4,), manifold="SO3", desc="SO3 attitude"
+        )
+
+    def compute_derivatives(
+        self,
+        t: Any,
+        x: SymbolGroup[Any],
+        xd: SymbolGroup[Any],
+        u: SymbolGroup[Any],
+        p: SymbolGroup[Any],
+    ) -> SymbolGroup[Any]:
+        return SymbolGroup(quat=np.array([0.0, 0.0, 1.0]))
+
+
 def _compile(system: System[Any]) -> Any:
     compiler = Compiler(CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01))
     return compiler.compile(system)
@@ -108,6 +123,25 @@ def test_variable_spaces_collect_top_level_names_and_metadata() -> None:
     assert model.p.names() == ["gain"]
     assert model.p["gain"].path == block.params["gain"].path
     assert model.y["position"].unit == "m"
+
+
+def test_so3_state_has_tangent_variable_space() -> None:
+    system = System(_NumpyMiniBackend, name="so3")  # type: ignore[type-abstract]
+    block = system.add_block(_SO3Block, "rb")
+
+    model = _compile(system)
+
+    assert model.x["quat"].dim == (4,)
+    assert model.xdot["quat"].dim == (3,)
+    xdot, _xd, _y, _mon = model.continuous_fn(
+        np.array([0.0]),
+        model.x.build({"quat": np.array([1.0, 0.0, 0.0, 0.0])}),
+        model.xd.build({}),
+        model.u.build({}),
+        model.p.build({}),
+    )
+    np.testing.assert_allclose(xdot, np.array([0.0, 0.0, 1.0]))
+    assert model.xdot["quat"].path == block.states["quat"].path
 
 
 def test_variable_space_build_and_read_match_legacy_methods() -> None:

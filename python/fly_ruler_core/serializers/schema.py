@@ -36,13 +36,6 @@ class ConnectionSchema(BaseModel):
     dst: str  # "owner::port_name"
 
 
-class ExposedPortSchema(BaseModel):
-    """暴露端口数据"""
-
-    name: str  # 暴露的端口名称
-    target: str  # 目标端口相对路径 "owner::port_name"
-
-
 class SystemSchema(BaseModel):
     """
     System 描述（递归结构）
@@ -51,15 +44,15 @@ class SystemSchema(BaseModel):
     - blocks: 含 BlockDefinition 完整端口信息
     - subsystems: 递归嵌套
     - connections: 内部连线
-    - exposed_inputs/outputs: 对外暴露端口
+    - exposed_inputs/outputs: SystemProxySpec.model_dump() 字典列表
     """
 
     name: str
     blocks: list[BlockSchema] = Field(default_factory=list)
     subsystems: list["SystemSchema"] = Field(default_factory=list)
     connections: list[ConnectionSchema] = Field(default_factory=list)
-    exposed_inputs: list[ExposedPortSchema] = Field(default_factory=list)
-    exposed_outputs: list[ExposedPortSchema] = Field(default_factory=list)
+    exposed_inputs: list[dict[str, Any]] = Field(default_factory=list)
+    exposed_outputs: list[dict[str, Any]] = Field(default_factory=list)
 
     def to_json(self, **kwargs: Any) -> str:
         return self.model_dump_json(**kwargs)
