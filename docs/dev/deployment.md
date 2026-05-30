@@ -34,14 +34,21 @@ just setup
 ```bash
 cd toolkit/fly_ruler_plot
 pnpm build                         # 构建前端 dist/
-deno task compile:linux             # Linux 二进制 → bin/fly-ruler-plot
-deno task compile:windows           # Windows 二进制 → bin/fly-ruler-plot.exe
+deno task compile:linux             # Linux 二进制 → bin/fr-plot
+deno task compile:windows           # Windows 二进制 → bin/fr-plot.exe
 ```
 
 分发二进制到目标机器后直接运行：
 
 ```bash
-./bin/fly-ruler-plot --data-dir /path/to/results
+./bin/fr-plot serve --data-dir /path/to/results
+```
+
+### 安装到系统 PATH
+
+```bash
+bash scripts/install.sh             # 安装到 ~/.local/bin
+bash scripts/install.sh --uninstall # 卸载
 ```
 
 ### Deno 源码部署
@@ -53,11 +60,25 @@ cd toolkit/fly_ruler_plot
 deno task dev -- --data-dir /path/to/results
 ```
 
+### 缓存管理
+
+程序运行时会在平台缓存目录存储 workspace 状态：
+
+- Linux: `~/.cache/fr-plot/`
+- macOS: `~/Library/Caches/fr-plot/`
+- Windows: `%LOCALAPPDATA%/fr-plot/Cache/`
+
+清理缓存：
+
+```bash
+fr-plot cache clear
+```
+
 ### 部署关注点
 
 - 数据目录需可读
-- 运行端口未被占用（默认 5173）
-- 开发模式下前端（Vite 5173）与后端（Deno 5174）分离，通过 Vite proxy 通信
+- 运行端口未被占用（默认 18000）
+- 开发模式下前端（Vite 5173）与后端（Deno 18000）分离，通过 Vite proxy 通信
 
 ## 文档站
 

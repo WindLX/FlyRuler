@@ -1,6 +1,6 @@
 # Plot HTTP API
 
-`fly_ruler_plot` 提供的本地 HTTP API。默认运行在 `http://127.0.0.1:5173`。
+`fly_ruler_plot` 提供的本地 HTTP API。默认运行在 `http://127.0.0.1:18000`。
 
 ## `GET /api/health`
 
@@ -167,42 +167,48 @@
 }
 ```
 
-## 工作区持久化
+## `GET /api/workspace`
 
-用户布局和曲线设置保存在 `.runtime/workspaces/{datadir_sha1}.json`。
+读取工作区快照（图表布局、曲线样式、面板状态）。
 
-### `WorkspaceSnapshot`
+**响应：** 返回当前存储的 `WorkspaceSnapshot` JSON，无快照时返回 `null`。
 
-```typescript
-interface WorkspaceSnapshot {
-  version: string;
-  charts: ChartModel[];
-  activeChartIndex: number;
-}
+## `PUT /api/workspace`
 
-interface ChartModel {
-  id: string;
-  curves: CurveModel[];
-  timeRange: [number, number] | null;
-  syncTimeRange: boolean;
-  layout: { x: number; y: number; w: number; h: number };
-}
+保存工作区快照。
 
-interface CurveModel {
-  id: string;
-  source: string;       // filename
-  batchIdx: number;
-  column: string;
-  style: CurveStyle;
-  visible: boolean;
-}
+**请求体：** `WorkspaceSnapshot` JSON 对象。
 
-interface CurveStyle {
-  color: string;
-  lineType: 'solid' | 'dashed' | 'dotted';
-  lineWidth: number;
+**响应：**
+
+```json
+{ "status": "ok" }
+```
+
+## `DELETE /api/cache`
+
+清理所有缓存数据（workspace 文件等）。
+
+**响应：**
+
+```json
+{
+  "status": "ok",
+  "message": "Cache cleared",
+  "path": "/home/user/.cache/fr-plot",
+  "removed": 3
 }
 ```
+
+## 工作区持久化
+
+工作区快照文件存储在平台缓存目录中：
+
+- Linux: `~/.cache/fr-plot/workspaces/{datadir_sha1}.json`
+- macOS: `~/Library/Caches/fr-plot/workspaces/{datadir_sha1}.json`
+- Windows: `%LOCALAPPDATA%/fr-plot/Cache/workspaces/{datadir_sha1}.json`
+
+首次访问时自动从旧的 `.runtime/workspaces/` 路径迁移。
 
 ## 相关页面
 

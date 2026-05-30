@@ -7,6 +7,7 @@
 | 层   | 技术                              | 说明                         |
 | ---- | --------------------------------- | ---------------------------- |
 | 后端 | Deno + Hono + TypeScript + DuckDB | HTTP API + 原生 Parquet 查询 |
+| CLI  | Cliffy                          | 命令行框架，支持子命令与类型安全 |
 | 前端 | Vue 3 + Pinia + ECharts           | 交互式图表                   |
 | 构建 | Vite + Tailwind CSS               | 前端开发/生产构建            |
 | 打包 | `deno compile`                    | 单文件 CLI 可执行程序        |
@@ -16,10 +17,15 @@
 ```
 toolkit/fly_ruler_plot/
 ├── server/            # Deno + Hono 后端
-│   ├── cli.ts         # CLI 入口（参数解析、信号处理）
+│   ├── cli.ts         # CLI 入口（Cliffy 命令、信号处理）
 │   ├── app.ts         # Hono HTTP 应用（路由、静态文件、SPA fallback）
 │   ├── data.ts        # DuckDB 查询引擎
-│   └── workspace.ts   # 工作区持久化
+│   ├── workspace.ts   # 工作区持久化
+│   └── cache.ts       # 缓存目录管理（XDG 标准路径）
+├── tests/             # 服务端测试
+│   └── server/        # cache、workspace、app 的单元测试
+├── scripts/           # 安装与工具脚本
+│   └── install.sh     # 一键安装/卸载脚本
 ├── src/               # Vue 前端
 │   ├── App.vue
 │   ├── main.ts
@@ -45,30 +51,29 @@ CLI (--data-dir) → DuckDB 扫描 .parquet 文件
 
 ## 后端 API
 
-| 路由                       | 方法 | 说明                       |
-| -------------------------- | ---- | -------------------------- |
-| `/api/health`              | GET  | 健康检查                   |
-| `/api/catalog`             | GET  | 列出所有数据集             |
-| `/api/catalog/:id`         | GET  | 单个数据集详情             |
-| `/api/structure/:filename` | GET  | 变量树、批次、时间范围     |
-| `/api/series/query`        | POST | 按条件查询时间序列         |
-| `/api/data`                | POST | 按列/批次/时间范围读取数据 |
+| 路由                       | 方法   | 说明                       |
+| -------------------------- | ------ | -------------------------- |
+| `/api/health`              | GET    | 健康检查                   |
+| `/api/catalog`             | GET    | 列出所有数据集             |
+| `/api/catalog/:id`         | GET    | 单个数据集详情             |
+| `/api/structure/:filename` | GET    | 变量树、批次、时间范围     |
+| `/api/series/query`        | POST   | 按条件查询时间序列         |
+| `/api/data`                | POST   | 按列/批次/时间范围读取数据 |
+| `/api/workspace`           | GET    | 读取工作区快照             |
+| `/api/workspace`           | PUT    | 保存工作区快照             |
+| `/api/cache`               | DELETE | 清理所有缓存数据           |
 
 详见 [Plot HTTP API](/api/plot-api)。
 
 ## 工作区持久化
 
-用户布局和曲线设置保存在：
+用户布局和曲线设置保存在平台缓存目录中：
 
-```
-.runtime/workspaces/{datadir_sha1}.json
-```
+- Linux: `~/.cache/fr-plot/workspaces/{datadir_sha1}.json`
+- macOS: `~/Library/Caches/fr-plot/workspaces/{datadir_sha1}.json`
+- Windows: `%LOCALAPPDATA%/fr-plot/Cache/workspaces/{datadir_sha1}.json`
 
-工作区快照结构（Zod schema）：
-
-```typescript
-// 包含 charts[], curves[], timeRange, 等
-```
+首次访问时自动从旧的 `.runtime/workspaces/` 路径迁移。
 
 ## 扩展点
 
@@ -85,16 +90,21 @@ pnpm install
 # 前端开发（HMR，自动代理 /api → Deno 后端）
 pnpm dev
 
-# 启动 Deno 后端（端口 5174）
-pnpm backend -- --data-dir ../../packages/fly_ruler_std/results_batch
-# 或：deno task dev -- --data-dir ../../packages/fly_ruler_std/results_batch
+# 启动 Deno 后端（端口 18000）
+deno task dev -- --data-dir ../../packages/fly_ruler_std/results_batch
+
+# 运行服务端测试
+deno task test
 
 # 构建前端
 pnpm build
 
 # 编译 CLI 单文件
-pnpm preview          # 编译 Linux 并运行
-# 或：deno task compile:linux / compile:windows
+deno task compile        # Linux → bin/fr-plot
+deno task compile:windows # Windows → bin/fr-plot.exe
+
+# 安装到系统 PATH
+bash scripts/install.sh
 ```
 
 ## 相关页面

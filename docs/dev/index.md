@@ -43,6 +43,9 @@ cd toolkit/fly_ruler_plot && pnpm dev
 # Plot 后端开发（Deno API）
 cd toolkit/fly_ruler_plot && deno task dev -- --data-dir ../../packages/fly_ruler_std/results_batch
 
+# Plot 服务端测试
+cd toolkit/fly_ruler_plot && deno task test
+
 # 文档站
 cd fly_ruler_docs && pnpm docs:dev
 ```
