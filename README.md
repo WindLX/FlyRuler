@@ -42,14 +42,14 @@ bash scripts/install.sh --uninstall
 ### 快速启动
 
 ```bash
-fr-graph --file /path/to/system.json
+fr-graph serve --file /path/to/system.json
 ```
 
 ### 开发模式（前端 HMR + 后端 API）
 
 ```bash
 # 终端1：启动 Deno API 后端
-deno task dev -- --file test_data/test_system.json
+deno task dev serve --file test_data/test_system.json
 
 # 终端2：启动 Vite 前端（自动代理 /api → 后端）
 pnpm dev
@@ -57,12 +57,12 @@ pnpm dev
 
 ### CLI 参数
 
-| 参数       | 默认值      | 说明             |
-| ---------- | ----------- | ---------------- |
-| `--file`   | (必填)      | 系统 JSON 文件路径 |
-| `--host`   | `127.0.0.1` | 监听地址         |
-| `--port`   | `18001`     | 监听端口         |
-| `--help`   | -           | 显示帮助信息     |
+| 参数     | 默认值      | 说明               |
+| -------- | ----------- | ------------------ |
+| `--file` | (必填)      | 系统 JSON 文件路径 |
+| `--host` | `127.0.0.1` | 监听地址           |
+| `--port` | `18001`     | 监听端口           |
+| `--help` | -           | 显示帮助信息       |
 
 ## 数据格式
 
@@ -104,10 +104,10 @@ pnpm dev
 
 ## API
 
-| 路由             | 方法 | 说明                   |
-| ---------------- | ---- | ---------------------- |
-| `/api/health`    | GET  | 健康检查 + 当前文件路径 |
-| `/api/system`    | GET  | 返回完整 SystemData JSON |
+| 路由          | 方法 | 说明                     |
+| ------------- | ---- | ------------------------ |
+| `/api/health` | GET  | 健康检查 + 当前文件路径  |
+| `/api/system` | GET  | 返回完整 SystemData JSON |
 
 ## 开发
 
@@ -135,12 +135,3 @@ toolkit/fly_ruler_graph/
 └── package.json   # Node 前端依赖
 ```
 
-### 常用命令
-
-```bash
-pnpm dev                          # 前端 HMR
-deno task dev -- --file test_data/test_system.json  # 后端
-deno task test                    # 运行测试
-pnpm build && deno task compile   # 编译 CLI
-bash scripts/install.sh           # 安装到系统
-```

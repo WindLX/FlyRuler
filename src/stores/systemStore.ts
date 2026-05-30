@@ -11,6 +11,7 @@ import type {
   PortSpecBase,
   StateSpec,
   SystemData,
+  SystemProxySpec,
 } from "@/types";
 
 function specToPort(spec: PortSpecBase, kind: PortKind): PortData {
@@ -102,11 +103,11 @@ export const useSystemStore = defineStore("system", () => {
           name: exp.name,
           ports: [{
             name: exp.name,
-            kind: "output",
-            dtype: "Float",
-            dim: [],
-            description: "",
-            unit: "",
+            kind: "output" as PortKind,
+            dtype: exp.dtype,
+            dim: exp.dim,
+            description: exp.description,
+            unit: exp.unit,
           }],
         },
       });
@@ -121,11 +122,11 @@ export const useSystemStore = defineStore("system", () => {
           name: exp.name,
           ports: [{
             name: exp.name,
-            kind: "input",
-            dtype: "Float",
-            dim: [],
-            description: "",
-            unit: "",
+            kind: "input" as PortKind,
+            dtype: exp.dtype,
+            dim: exp.dim,
+            description: exp.description,
+            unit: exp.unit,
           }],
         },
       });
@@ -154,7 +155,7 @@ export const useSystemStore = defineStore("system", () => {
     }
 
     for (const exp of sys.exposed_inputs) {
-      const tgt = splitPortRef(exp.target);
+      const tgt = splitPortRef(exp.target_port_path);
       edges.push({
         id: `e_in_${exp.name}`,
         source: `__in_${exp.name}`,
@@ -165,7 +166,7 @@ export const useSystemStore = defineStore("system", () => {
     }
 
     for (const exp of sys.exposed_outputs) {
-      const tgt = splitPortRef(exp.target);
+      const tgt = splitPortRef(exp.target_port_path);
       edges.push({
         id: `e_out_${exp.name}`,
         source: tgt.owner,

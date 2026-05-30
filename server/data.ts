@@ -7,8 +7,8 @@ export interface SystemData {
   blocks: BlockData[];
   subsystems: SystemData[];
   connections: ConnectionData[];
-  exposed_inputs: ExposedPortData[];
-  exposed_outputs: ExposedPortData[];
+  exposed_inputs: SystemProxySpec[];
+  exposed_outputs: SystemProxySpec[];
 }
 
 export interface BlockData {
@@ -57,11 +57,6 @@ export interface SystemProxySpec extends PortSpecBase {
 export interface ConnectionData {
   src: string; // "owner::port_name"
   dst: string;
-}
-
-export interface ExposedPortData {
-  name: string;
-  target: string; // "owner::port_name"
 }
 
 // ─── Public API ──────────────────────────────────────────────────

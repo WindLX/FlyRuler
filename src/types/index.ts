@@ -24,6 +24,10 @@ export interface ParamSpec extends PortSpecBase {
   default?: unknown;
 }
 
+export interface SystemProxySpec extends PortSpecBase {
+  target_port_path: string; // "owner::port_name"
+}
+
 export interface BlockDefinition {
   inputs: Record<string, InputSpec>;
   outputs: Record<string, OutputSpec>;
@@ -44,18 +48,13 @@ export interface ConnectionData {
   dst: string;
 }
 
-export interface ExposedPortData {
-  name: string;
-  target: string; // "owner::port_name"
-}
-
 export interface SystemData {
   name: string;
   blocks: BlockData[];
   subsystems: SystemData[];
   connections: ConnectionData[];
-  exposed_inputs: ExposedPortData[];
-  exposed_outputs: ExposedPortData[];
+  exposed_inputs: SystemProxySpec[];
+  exposed_outputs: SystemProxySpec[];
 }
 
 // ─── Vue Flow component types (kept for frontend compatibility) ───

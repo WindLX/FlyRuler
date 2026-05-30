@@ -130,10 +130,10 @@
       "subsystems": [],
       "connections": [],
       "exposed_inputs": [
-        { "name": "cmd_in", "target": "InnerPID::setpoint" }
+        { "name": "cmd_in", "dim": [1], "dtype": "Float", "description": "Command input", "unit": "", "target_port_path": "InnerPID::setpoint" }
       ],
       "exposed_outputs": [
-        { "name": "cmd_out", "target": "InnerPID::control" }
+        { "name": "cmd_out", "dim": [1], "dtype": "Float", "description": "Command output", "unit": "", "target_port_path": "InnerPID::control" }
       ]
     }
   ],
@@ -144,6 +144,6 @@
   ],
   "exposed_inputs": [],
   "exposed_outputs": [
-    { "name": "plant_out", "target": "Plant::output" }
+    { "name": "plant_out", "dim": [1], "dtype": "Float", "description": "Plant output", "unit": "", "target_port_path": "Plant::output" }
   ]
 }
