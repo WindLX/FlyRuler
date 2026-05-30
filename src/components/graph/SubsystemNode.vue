@@ -36,7 +36,7 @@ function onDoubleClick() {
       type="target"
       :position="Position.Left"
       id="__subsystem_in"
-      class="!-left-[5px] !h-2 !w-2 !border !border-[var(--card-bg)] !bg-[var(--success)]"
+      class="-left-[5px]! h-2! w-2! border! border-(--card-bg)! bg-(--success)]"
     />
 
     <!-- Exposed output handle on right -->
@@ -44,7 +44,7 @@ function onDoubleClick() {
       type="source"
       :position="Position.Right"
       id="__subsystem_out"
-      class="!-right-[5px] !h-2 !w-2 !border !border-[var(--card-bg)] !bg-[var(--accent)]"
+      class="-right-[5px]! h-2! w-2! border! border-(--card-bg)! bg-(--accent)!"
     />
   </div>
 </template>

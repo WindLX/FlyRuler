@@ -2,12 +2,33 @@
 import { computed } from "vue";
 import { Box, Layers } from "lucide-vue-next";
 import { useSystemStore } from "@/stores/systemStore";
-import type { PortKind } from "@/types";
+import type { PortData, PortKind } from "@/types";
 
 const systemStore = useSystemStore();
 
 const block = computed(() => systemStore.selectedBlock);
 const subsystem = computed(() => systemStore.selectedSubsystem);
+
+const blockPorts = computed<PortData[]>(() => {
+  const def = block.value?.definition;
+  if (!def) return [];
+  const ports: PortData[] = [];
+  for (const s of Object.values(def.inputs ?? {}))
+    ports.push({ ...s, kind: "input" as PortKind, manifold: undefined });
+  for (const s of Object.values(def.outputs ?? {}))
+    ports.push({ ...s, kind: "output" as PortKind, manifold: undefined });
+  for (const s of Object.values(def.states ?? {}))
+    ports.push({ ...s, kind: "state" as PortKind, manifold: s.manifold });
+  for (const s of Object.values(def.discrete_states ?? {}))
+    ports.push({
+      ...s,
+      kind: "discrete_state" as PortKind,
+      manifold: undefined,
+    });
+  for (const s of Object.values(def.params ?? {}))
+    ports.push({ ...s, kind: "param" as PortKind, manifold: undefined });
+  return ports;
+});
 
 const kindColor: Record<PortKind, string> = {
   input: "text-[var(--success)]",
@@ -66,7 +87,7 @@ const kindLabel: Record<PortKind, string> = {
       </div>
 
       <!-- Ports -->
-      <div v-if="block.ports.length > 0" class="flex flex-col gap-1">
+      <div v-if="blockPorts.length > 0" class="flex flex-col gap-1">
         <h3
           class="text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
         >
@@ -74,15 +95,15 @@ const kindLabel: Record<PortKind, string> = {
         </h3>
         <div class="flex flex-col gap-1">
           <div
-            v-for="port in block.ports"
-            :key="port.name"
+            v-for="port in blockPorts"
+            :key="`${port.kind}_${port.name}`"
             class="flex items-center gap-2 rounded-md border border-(--border-color) bg-(--card-bg-soft) px-2 py-1.5"
           >
             <span
               class="rounded px-1 py-0.5 text-[10px] font-bold"
-              :class="kindColor[port.kind]"
+              :class="kindColor[port.kind as PortKind]"
             >
-              {{ kindLabel[port.kind] }}
+              {{ kindLabel[port.kind as PortKind] }}
             </span>
             <span class="text-sm text-(--text-primary)">{{ port.name }}</span>
             <span class="ml-auto font-mono text-[10px] text-(--text-disabled)">

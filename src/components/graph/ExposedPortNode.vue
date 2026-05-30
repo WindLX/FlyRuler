@@ -22,14 +22,14 @@ const props = defineProps<{
       type="source"
       :position="Position.Right"
       :id="data.name"
-      class="!-right-[5px] !h-2 !w-2 !border !border-[var(--card-bg)] !bg-[var(--success)]"
+      class="-right-[5px]! h-2! w-2! border! border-(--card-bg)! bg-(--success)]"
     />
     <Handle
       v-if="type === 'exposedOutput'"
       type="target"
       :position="Position.Left"
       :id="data.name"
-      class="!-left-[5px] !h-2 !w-2 !border !border-[var(--card-bg)] !bg-[var(--accent)]"
+      class="-left-[5px]! h-2! w-2! border! border-(--card-bg)! bg-(--accent)!"
     />
     {{ data.name }}
   </div>

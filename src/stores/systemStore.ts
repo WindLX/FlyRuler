@@ -11,7 +11,6 @@ import type {
   PortSpecBase,
   StateSpec,
   SystemData,
-  SystemProxySpec,
 } from "@/types";
 
 function specToPort(spec: PortSpecBase, kind: PortKind): PortData {
@@ -28,11 +27,16 @@ function specToPort(spec: PortSpecBase, kind: PortKind): PortData {
 
 function flattenPorts(def: BlockDefinition): PortData[] {
   const ports: PortData[] = [];
-  for (const s of Object.values(def.inputs ?? {})) ports.push(specToPort(s, "input"));
-  for (const s of Object.values(def.outputs ?? {})) ports.push(specToPort(s, "output"));
-  for (const s of Object.values(def.states ?? {})) ports.push(specToPort(s, "state"));
-  for (const s of Object.values(def.discrete_states ?? {})) ports.push(specToPort(s, "discrete_state"));
-  for (const s of Object.values(def.params ?? {})) ports.push(specToPort(s, "param"));
+  for (const s of Object.values(def.inputs ?? {}))
+    ports.push(specToPort(s, "input"));
+  for (const s of Object.values(def.outputs ?? {}))
+    ports.push(specToPort(s, "output"));
+  for (const s of Object.values(def.states ?? {}))
+    ports.push(specToPort(s, "state"));
+  for (const s of Object.values(def.discrete_states ?? {}))
+    ports.push(specToPort(s, "discrete_state"));
+  for (const s of Object.values(def.params ?? {}))
+    ports.push(specToPort(s, "param"));
   return ports;
 }
 
@@ -101,14 +105,16 @@ export const useSystemStore = defineStore("system", () => {
         position: { x: 0, y: 0 },
         data: {
           name: exp.name,
-          ports: [{
-            name: exp.name,
-            kind: "output" as PortKind,
-            dtype: exp.dtype,
-            dim: exp.dim,
-            description: exp.description,
-            unit: exp.unit,
-          }],
+          ports: [
+            {
+              name: exp.name,
+              kind: "output" as PortKind,
+              dtype: exp.dtype,
+              dim: exp.dim,
+              description: exp.description,
+              unit: exp.unit,
+            },
+          ],
         },
       });
     }
@@ -120,14 +126,16 @@ export const useSystemStore = defineStore("system", () => {
         position: { x: 0, y: 0 },
         data: {
           name: exp.name,
-          ports: [{
-            name: exp.name,
-            kind: "input" as PortKind,
-            dtype: exp.dtype,
-            dim: exp.dim,
-            description: exp.description,
-            unit: exp.unit,
-          }],
+          ports: [
+            {
+              name: exp.name,
+              kind: "input" as PortKind,
+              dtype: exp.dtype,
+              dim: exp.dim,
+              description: exp.description,
+              unit: exp.unit,
+            },
+          ],
         },
       });
     }

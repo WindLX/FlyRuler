@@ -21,14 +21,11 @@ watch([() => nodes.value.length, () => edges.value.length], async () => {
   fitView({ padding: 0.2, duration: 300 });
 });
 
-function onNodeClick(_event: MouseEvent, node: { id: string }) {
+function onNodeClick({ node }: { event: MouseEvent; node: { id: string } }) {
   systemStore.selectNode(node.id);
 }
 
-function onNodeDoubleClick(
-  _event: MouseEvent,
-  node: { id: string; type?: string },
-) {
+function onNodeDoubleClick({ node }: { event: MouseEvent; node: { id: string; type?: string } }) {
   if (node.type === "subsystem") {
     systemStore.enterSubsystem(node.id);
   }
@@ -96,7 +93,7 @@ function onPaneClick() {
 
     <!-- Empty state -->
     <div
-      v-else-if="!systemStore.graph"
+      v-else-if="!systemStore.system"
       class="absolute inset-0 flex flex-col items-center justify-center gap-2 z-10"
     >
       <div class="text-sm font-medium text-(--text-muted)">No system data</div>
