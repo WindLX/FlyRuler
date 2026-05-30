@@ -4,7 +4,9 @@ FlyRuler 的公开接口分为三层：
 
 - **Core Python API** — `fly_ruler_core` 和 `_core` 的 Python 接口
 - **Std Python API** — `fly_ruler_std` 的公开类和函数
+- **Env Python API** — `fly_ruler_env` 的 RL 环境接口
 - **Plot HTTP API** — `fly_ruler_plot` 的本地 HTTP 接口
+- **Graph HTTP API** — `fly_ruler_graph` 的本地 HTTP 接口
 
 ## Core Python API
 
@@ -46,6 +48,10 @@ FlyRuler 的公开接口分为三层：
 ## Plot HTTP API
 
 本地 HTTP 接口，完整文档见 [Plot HTTP API](/api/plot-api)。
+
+## Graph HTTP API
+
+本地 HTTP 接口，完整文档见 [Graph HTTP API](/api/graph-api)。
 
 ## 相关页面
 

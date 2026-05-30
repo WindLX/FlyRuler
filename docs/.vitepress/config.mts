@@ -148,6 +148,7 @@ export default defineConfig({
           items: [
             { text: "建模约定", link: "/guide/conventions" },
             { text: "Plot 工具", link: "/guide/plot" },
+            { text: "Graph 工具", link: "/guide/graph" },
           ],
         },
       ],
@@ -188,6 +189,12 @@ export default defineConfig({
             { text: "Plot 开发", link: "/dev/plot-dev" },
           ],
         },
+        {
+          text: "Graph 工具",
+          items: [
+            { text: "Graph 开发", link: "/dev/graph-dev" },
+          ],
+        },
       ],
       "/api/": [
         {
@@ -198,6 +205,7 @@ export default defineConfig({
             { text: "Std Python API", link: "/api/std-api" },
             { text: "Env Python API", link: "/api/env-api" },
             { text: "Plot HTTP API", link: "/api/plot-api" },
+            { text: "Graph HTTP API", link: "/api/graph-api" },
           ],
         },
       ],

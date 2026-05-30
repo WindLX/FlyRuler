@@ -35,6 +35,13 @@ system.expose_output("position", ss.y)
 - `add_block(...)` 实例化一个二阶 `StateSpace` Block
 - `expose_input / expose_output` 把 Block 端口提升为系统级接口
 
+> **查看拓扑**：可以用 Graph 工具可视化系统结构：
+> ```python
+> from fly_ruler_core.serializers import dump_system_to_file
+> dump_system_to_file(system, "demo_system.json")
+> ```
+> 然后 `fr-graph serve --file demo_system.json` 在浏览器中查看交互式节点图。详见 [Graph 工具](/guide/graph)。
+
 ## 第二步：编译模型
 
 ```python

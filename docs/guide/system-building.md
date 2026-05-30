@@ -191,10 +191,11 @@ u = model.u.build({"sys_input": 0.5})
 p = model.p.build({model.p["inertia"]: inertia})
 ```
 
-推荐应用代码使用顶层名；完整 path 主要用于编译器调试、序列化和高级工具。
+推荐应用代码使用顶层名；完整 path 主要用于编译器调试、序列化和高级工具。序列化后的系统 JSON 可以通过 [Graph 工具](/guide/graph) 可视化浏览拓扑结构。
 
 ## 下一步
 
 - 全部 Block 列表：[Block 总览](/guide/blocks/)
+- 查看拓扑结构：[Graph 工具](/guide/graph)
 - 编译内部机制：[编译器](/dev/core/compiler)
-- 积分器选择与流形约束：[积分器](/dev/std/integrator)
+- 积分器选择与流形状态：[积分器](/dev/std/integrator)
