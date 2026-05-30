@@ -6,11 +6,14 @@ import type {
   BlockDefinition,
   GraphEdge,
   GraphNode,
+  OutputSpec,
+  ParamSpec,
   PortData,
   PortKind,
   PortSpecBase,
   StateSpec,
   SystemData,
+  SystemProxySpec,
 } from "@/types";
 
 function specToPort(spec: PortSpecBase, kind: PortKind): PortData {
@@ -22,6 +25,8 @@ function specToPort(spec: PortSpecBase, kind: PortKind): PortData {
     description: spec.description,
     unit: spec.unit,
     manifold: (spec as StateSpec).manifold ?? undefined,
+    source: (spec as OutputSpec).source,
+    default: (spec as ParamSpec).default,
   };
 }
 
@@ -38,6 +43,17 @@ function flattenPorts(def: BlockDefinition): PortData[] {
   for (const s of Object.values(def.params ?? {}))
     ports.push(specToPort(s, "param"));
   return ports;
+}
+
+function proxyToPort(spec: SystemProxySpec, kind: PortKind): PortData {
+  return {
+    name: spec.name,
+    kind,
+    dtype: spec.dtype,
+    dim: spec.dim,
+    description: spec.description,
+    unit: spec.unit,
+  };
 }
 
 function splitPortRef(path: string): { owner: string; port: string } {
@@ -91,7 +107,10 @@ export const useSystemStore = defineStore("system", () => {
         position: { x: 0, y: 0 },
         data: {
           name: sub.name,
-          ports: [],
+          ports: [
+            ...sub.exposed_inputs.map((p) => proxyToPort(p, "input")),
+            ...sub.exposed_outputs.map((p) => proxyToPort(p, "output")),
+          ],
           blockCount: sub.blocks.length,
           subsystemCount: sub.subsystems.length,
         },
@@ -199,6 +218,41 @@ export const useSystemStore = defineStore("system", () => {
     return sys.subsystems.find((s) => s.name === selectedNodeId.value) ?? null;
   });
 
+  const selectedExposedInput = computed<SystemProxySpec | null>(() => {
+    const sys = currentSystem.value;
+    if (!sys || !selectedNodeId.value?.startsWith("__in_")) return null;
+    const name = selectedNodeId.value.slice(5);
+    return sys.exposed_inputs.find((p) => p.name === name) ?? null;
+  });
+
+  const selectedExposedOutput = computed<SystemProxySpec | null>(() => {
+    const sys = currentSystem.value;
+    if (!sys || !selectedNodeId.value?.startsWith("__out_")) return null;
+    const name = selectedNodeId.value.slice(6);
+    return sys.exposed_outputs.find((p) => p.name === name) ?? null;
+  });
+
+  const selectedKind = computed<
+    "block" | "subsystem" | "exposedInput" | "exposedOutput" | null
+  >(() => {
+    if (selectedBlock.value) return "block";
+    if (selectedSubsystem.value) return "subsystem";
+    if (selectedExposedInput.value) return "exposedInput";
+    if (selectedExposedOutput.value) return "exposedOutput";
+    return null;
+  });
+
+  const selectedItem = computed<
+    BlockData | SystemData | SystemProxySpec | null
+  >(() => {
+    return (
+      selectedBlock.value ??
+      selectedSubsystem.value ??
+      selectedExposedInput.value ??
+      selectedExposedOutput.value
+    );
+  });
+
   const breadcrumb = computed(() => {
     if (!system.value) return [];
     return [system.value.name, ...pathStack.value];
@@ -252,6 +306,10 @@ export const useSystemStore = defineStore("system", () => {
     currentEdges,
     selectedBlock,
     selectedSubsystem,
+    selectedExposedInput,
+    selectedExposedOutput,
+    selectedKind,
+    selectedItem,
     breadcrumb,
     loadSystem,
     enterSubsystem,

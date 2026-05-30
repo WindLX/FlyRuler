@@ -25,9 +25,9 @@ Deno.test("getSystem returns valid SystemData", async () => {
   assertExists(system.subsystems);
   assertExists(system.connections);
 
-  // Verify block structure
-  assert(system.blocks.length > 0, "should have blocks");
-  const block = system.blocks[0];
+  // Verify block structure (blocks may be in subsystems)
+  assert(system.blocks.length > 0 || system.subsystems.length > 0, "should have blocks or subsystems");
+  const block = system.blocks.length > 0 ? system.blocks[0] : system.subsystems[0].blocks[0];
   assertEquals(typeof block.name, "string");
   assertEquals(typeof block.type_id, "string");
   assertExists(block.definition);

@@ -85,8 +85,8 @@ do_install() {
   fi
 
   printf "\n  ${BOLD}Usage:${RESET}\n"
-  printf "    ${APP_NAME} serve --data-dir /path/to/systems\n"
-  printf "    ${APP_NAME} cache clear\n"
+  printf "    ${APP_NAME} serve --file /path/to/system.json\n"
+  printf "    ${APP_NAME} serve --file system.json --port 8080\n"
 }
 
 do_uninstall() {

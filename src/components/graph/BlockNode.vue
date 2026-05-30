@@ -5,6 +5,7 @@ import type { GraphNode } from "@/types";
 
 const props = defineProps<{
   data: GraphNode["data"];
+  selected?: boolean;
 }>();
 
 const inputs = computed(
@@ -14,98 +15,153 @@ const outputs = computed(
   () => props.data.ports?.filter((p) => p.kind === "output") ?? [],
 );
 const states = computed(
-  () =>
-    props.data.ports?.filter(
-      (p) => p.kind === "state" || p.kind === "discrete_state",
-    ) ?? [],
+  () => props.data.ports?.filter((p) => p.kind === "state") ?? [],
+);
+const discreteStates = computed(
+  () => props.data.ports?.filter((p) => p.kind === "discrete_state") ?? [],
 );
 const params = computed(
   () => props.data.ports?.filter((p) => p.kind === "param") ?? [],
 );
-
-const height = computed(() => {
-  const base = 48;
-  const perPort = 18;
-  const totalPorts =
-    inputs.value.length +
-    outputs.value.length +
-    states.value.length +
-    params.value.length;
-  return base + totalPorts * perPort;
-});
 </script>
 
 <template>
   <div
-    class="relative rounded-md border border-(--border-color) bg-(--card-bg) shadow-sm"
-    :style="{ minWidth: '160px', minHeight: `${height}px` }"
+    class="min-w-45 cursor-pointer rounded-lg border bg-(--card-bg) shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
+    :class="
+      selected
+        ? 'border-(--accent) ring-2 ring-(--accent-soft)'
+        : 'border-(--border-color)'
+    "
   >
-    <div class="border-b border-(--border-color) px-3 py-2">
-      <div class="text-xs font-semibold text-(--text-primary) truncate">
-        {{ data.name }}
-      </div>
-      <div class="text-[10px] text-(--text-muted) truncate">
+    <!-- Header -->
+    <div
+      class="rounded-t-lg border-b border-(--border-color) bg-(--card-bg-soft) px-3 py-2"
+    >
+      <span
+        class="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-(--accent-soft) text-(--accent)"
+      >
         {{ data.typeId }}
+      </span>
+      <div class="mt-1 text-xs font-semibold text-(--text-primary) truncate">
+        {{ data.name }}
       </div>
     </div>
 
-    <div class="relative px-3 py-1.5">
+    <div class="px-2 py-1.5 space-y-0.5">
+      <!-- Inputs with handles (left) -->
       <div
-        v-for="(port, idx) in inputs"
+        v-for="port in inputs"
         :key="port.name"
-        class="flex items-center gap-1.5 text-[11px] text-(--text-secondary)"
-        :style="{ marginBottom: idx < inputs.length - 1 ? '2px' : '0' }"
+        class="relative flex items-center gap-1.5 py-0.5 text-[11px] justify-start"
       >
         <Handle
           type="target"
           :position="Position.Left"
           :id="port.name"
-          class="-left-1.25! h-2! w-2! border! border-(--card-bg)! bg-(--success)!"
+          class="-left-2! h-2! w-2! rounded-full! bg-(--success)! shadow-(--shadow-elevated)!"
         />
         <span
-          class="truncate"
-          :title="`${port.name} [${port.dtype}] [${port.dim.join(',')}]`"
+          class="rounded px-1 py-px text-[10px] font-semibold text-(--success) bg-(--success)/10 shrink-0"
+          >IN</span
         >
-          {{ port.name }}
-        </span>
+        <span class="text-(--text-secondary) truncate">{{ port.name }}</span>
+        <span class="font-mono text-[10px] text-(--text-disabled) shrink-0"
+          >[{{ port.dim?.join(",") || "-" }}]</span
+        >
       </div>
 
-      <div v-for="port in states" :key="port.name">
-        <Handle
-          type="target"
-          :position="Position.Top"
-          :id="port.name"
-          class="-top-1.25! h-2! w-2! border! border-(--card-bg)! bg-(--warning)!"
-        />
-      </div>
-
-      <div v-for="port in params" :key="port.name">
-        <Handle
-          type="target"
-          :position="Position.Bottom"
-          :id="port.name"
-          class="-bottom-1.25! h-2! w-2! border! border-(--card-bg)! bg-(--text-disabled)!"
-        />
-      </div>
-
+      <!-- Outputs with handles (right) -->
       <div
-        v-for="(port, idx) in outputs"
+        v-for="port in outputs"
         :key="port.name"
-        class="flex items-center justify-end gap-1.5 text-[11px] text-(--text-secondary)"
-        :style="{ marginBottom: idx < outputs.length - 1 ? '2px' : '0' }"
+        class="relative flex items-center justify-end gap-1.5 py-0.5 text-[11px]"
       >
-        <span
-          class="truncate"
-          :title="`${port.name} [${port.dtype}] [${port.dim.join(',')}]`"
+        <span class="font-mono text-[10px] text-(--text-disabled) shrink-0"
+          >[{{ port.dim?.join(",") || "-" }}]</span
         >
-          {{ port.name }}
-        </span>
+        <span class="text-(--text-secondary) truncate">{{ port.name }}</span>
+        <span
+          class="rounded px-1 py-px text-[10px] font-semibold text-(--accent) bg-(--accent)/10 shrink-0"
+          >OUT</span
+        >
         <Handle
           type="source"
           :position="Position.Right"
           :id="port.name"
-          class="-right-1.25! h-2! w-2! border! border-(--card-bg)! bg-(--accent)!"
+          class="-right-2! h-2! w-2! rounded-full! bg-(--accent)! shadow-(--shadow-elevated)!"
         />
+      </div>
+
+      <!-- Separator if we have both connectable and non-connectable ports -->
+      <div
+        v-if="
+          (states.length > 0 ||
+            discreteStates.length > 0 ||
+            params.length > 0) &&
+          (inputs.length > 0 || outputs.length > 0)
+        "
+        class="my-1 border-t border-(--border-color)"
+      />
+
+      <!-- States (info only, no handles) -->
+      <div
+        v-for="port in states"
+        :key="port.name"
+        class="flex items-center gap-1.5 px-2 py-0.5 text-[10px]"
+      >
+        <span
+          class="rounded px-1 py-px text-[10px] font-semibold text-(--warning) bg-(--warning)/10 shrink-0"
+        >
+          {{ port.kind === "discrete_state" ? "XD" : "X" }}
+        </span>
+        <span class="text-(--text-muted) truncate flex-1">{{ port.name }}</span>
+        <span class="font-mono text-[9px] text-(--text-disabled) shrink-0"
+          >[{{ port.dim?.join(",") || "-" }}]</span
+        >
+        <span
+          v-if="port.manifold"
+          class="font-mono text-[9px] text-(--warning)/70 shrink-0"
+          >{{ port.manifold }}</span
+        >
+      </div>
+
+      <!-- Discrete states (info only, no handles) -->
+      <div
+        v-for="port in discreteStates"
+        :key="port.name"
+        class="flex items-center gap-1.5 px-2 py-0.5 text-[10px]"
+      >
+        <span
+          class="shrink-0 rounded bg-(--warning)/10 px-1 py-px text-[10px] font-semibold text-(--warning)"
+        >
+          XD
+        </span>
+        <span class="flex-1 truncate text-(--text-muted)">{{ port.name }}</span>
+        <span class="shrink-0 font-mono text-[9px] text-(--text-disabled)"
+          >[{{ port.dim?.join(",") || "-" }}]</span
+        >
+      </div>
+
+      <!-- Params (info only, no handles) -->
+      <div
+        v-for="port in params"
+        :key="port.name"
+        class="flex items-center gap-1.5 px-2 py-0.5 text-[10px]"
+      >
+        <span
+          class="rounded px-1 py-px text-[10px] font-semibold text-(--text-disabled) bg-(--text-disabled)/10 shrink-0"
+          >P</span
+        >
+        <span class="text-(--text-muted) truncate flex-1">{{ port.name }}</span>
+        <span class="font-mono text-[9px] text-(--text-disabled) shrink-0"
+          >[{{ port.dim?.join(",") || "-" }}]</span
+        >
+        <span
+          v-if="port.default !== undefined"
+          class="font-mono text-[9px] text-(--text-muted) shrink-0"
+          >={{ port.default }}</span
+        >
       </div>
     </div>
   </div>

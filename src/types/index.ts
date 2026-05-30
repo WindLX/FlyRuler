@@ -48,6 +48,11 @@ export interface ConnectionData {
   dst: string;
 }
 
+export interface InterfaceAlias {
+  name: string;
+  port_paths: string[];
+}
+
 export interface SystemData {
   name: string;
   blocks: BlockData[];
@@ -55,6 +60,7 @@ export interface SystemData {
   connections: ConnectionData[];
   exposed_inputs: SystemProxySpec[];
   exposed_outputs: SystemProxySpec[];
+  interface_aliases: InterfaceAlias[];
 }
 
 // ─── Vue Flow component types (kept for frontend compatibility) ───
@@ -74,6 +80,8 @@ export interface PortData {
   description: string;
   unit: string;
   manifold?: string;
+  source?: "state" | "input";
+  default?: unknown;
 }
 
 export interface GraphNode {

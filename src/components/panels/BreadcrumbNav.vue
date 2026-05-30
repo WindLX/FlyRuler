@@ -2,7 +2,9 @@
 import { computed } from "vue";
 import { ChevronRight, Home } from "lucide-vue-next";
 import { useSystemStore } from "@/stores/systemStore";
+import { useI18n } from "vue-i18n";
 
+const { t } = useI18n();
 const systemStore = useSystemStore();
 
 const items = computed(() => {
@@ -20,9 +22,12 @@ function navigateTo(level: number) {
 </script>
 
 <template>
-  <nav class="flex items-center gap-1 px-3 py-2 text-sm">
+  <nav
+    class="flex min-w-0 items-center gap-1 rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5 text-sm shadow-(--shadow-soft)"
+  >
     <button
-      class="flex items-center gap-1 rounded px-1.5 py-0.5 text-(--text-muted) hover:bg-(--panel-muted) hover:text-(--text-secondary) transition-colors"
+      class="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-transparent text-(--text-muted) transition-colors hover:border-(--border-color) hover:bg-(--panel-muted) hover:text-(--text-secondary)"
+      :title="t('breadcrumb.root')"
       @click="navigateTo(0)"
     >
       <Home class="h-3.5 w-3.5" />
@@ -30,10 +35,10 @@ function navigateTo(level: number) {
     <template v-for="item in items.slice(1)" :key="item.level">
       <ChevronRight class="h-3.5 w-3.5 text-(--text-disabled)" />
       <button
-        class="rounded px-1.5 py-0.5 transition-colors"
+        class="min-w-0 cursor-pointer rounded px-2 py-1 text-xs transition-colors disabled:cursor-default"
         :class="[
           item.isLast
-            ? 'font-medium text-(--text-primary)'
+            ? 'bg-(--accent-soft) font-semibold text-(--accent)'
             : 'text-(--text-muted) hover:bg-(--panel-muted) hover:text-(--text-secondary)',
         ]"
         :disabled="item.isLast"

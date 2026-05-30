@@ -5,14 +5,18 @@ import { Background } from "@vue-flow/background";
 import { Controls } from "@vue-flow/controls";
 import { MiniMap } from "@vue-flow/minimap";
 import { useSystemStore } from "@/stores/systemStore";
+import { autoLayout } from "@/composables/useAutoLayout";
 import BlockNode from "./BlockNode.vue";
 import SubsystemNode from "./SubsystemNode.vue";
 import ExposedPortNode from "./ExposedPortNode.vue";
 
 const systemStore = useSystemStore();
 
-const nodes = computed(() => systemStore.currentNodes);
-const edges = computed(() => systemStore.currentEdges);
+const rawNodes = computed(() => systemStore.currentNodes);
+const rawEdges = computed(() => systemStore.currentEdges);
+
+const nodes = computed(() => autoLayout(rawNodes.value, rawEdges.value));
+const edges = computed(() => rawEdges.value);
 
 const { fitView } = useVueFlow();
 
@@ -46,6 +50,7 @@ function onPaneClick() {
       :nodes="nodes"
       :edges="edges"
       :fit-view-on-init="true"
+      :nodes-connectable="false"
       :snap-to-grid="true"
       :snap-grid="[10, 10]"
       @node-click="onNodeClick"
@@ -61,19 +66,28 @@ function onPaneClick() {
       />
 
       <template #node-block="nodeProps">
-        <BlockNode :data="nodeProps.data" />
+        <BlockNode :data="nodeProps.data" :selected="nodeProps.selected" />
       </template>
       <template #node-subsystem="nodeProps">
         <SubsystemNode
           :data="nodeProps.data"
+          :selected="nodeProps.selected"
           @enter="systemStore.enterSubsystem(nodeProps.id)"
         />
       </template>
       <template #node-exposedInput="nodeProps">
-        <ExposedPortNode :data="nodeProps.data" type="exposedInput" />
+        <ExposedPortNode
+          :data="nodeProps.data"
+          :selected="nodeProps.selected"
+          type="exposedInput"
+        />
       </template>
       <template #node-exposedOutput="nodeProps">
-        <ExposedPortNode :data="nodeProps.data" type="exposedOutput" />
+        <ExposedPortNode
+          :data="nodeProps.data"
+          :selected="nodeProps.selected"
+          type="exposedOutput"
+        />
       </template>
     </VueFlow>
 

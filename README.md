@@ -94,11 +94,15 @@ pnpm dev
     { "src": "RefSource::output", "dst": "PID::setpoint" }
   ],
   "exposed_inputs": [],
-  "exposed_outputs": []
+  "exposed_outputs": [],
+  "interface_aliases": [
+    { "name": "attitude", "port_paths": ["IMU::quat", "IMU::omega"] }
+  ]
 }
 ```
 
 - `definition` 直接来自 `BlockDefinition.model_dump()`，按类别组织端口（inputs/outputs/states/discrete_states/params）
+- `interface_aliases` 来自 `SystemInterface.alias()`，将多个编译变量端口按语义名分组
 - 连接路径格式：`owner::port_name`（相对路径）
 - 层级导航通过递归 `subsystems` 实现
 
@@ -135,3 +139,4 @@ toolkit/fly_ruler_graph/
 └── package.json   # Node 前端依赖
 ```
 
+claude --resume 287ab8c1-b580-4a57-b858-cbc96093bb0e
