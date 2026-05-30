@@ -42,7 +42,7 @@ fr-plot cache clear
 cd toolkit/fly_ruler_plot
 pnpm build               # 构建前端
 deno task compile        # 编译为单文件
-./bin/fr-plot serve --data-dir ../../results_batch
+./bin/fr-plot serve --data-dir /path/to/results
 ```
 
 ### 开发模式（前端 HMR + 后端 API）
@@ -51,7 +51,7 @@ deno task compile        # 编译为单文件
 
 ```bash
 # 终端1：启动 Deno API 后端
-deno task dev -- --data-dir ../../results_batch
+deno task dev serve --data-dir /path/to/results
 
 # 终端2：启动 Vite 前端（自动代理 /api 到后端）
 pnpm dev
@@ -59,17 +59,10 @@ pnpm dev
 
 浏览器打开 `http://localhost:5173`，前端热更新由 Vite 提供，API 请求自动代理到 Deno 后端。
 
-### 生产模式
-
-```bash
-pnpm build
-deno task dev -- --data-dir ../../results_batch
-```
-
 ### CLI 命令
 
-| 命令                         | 说明                 |
-| ---------------------------- | -------------------- |
+| 命令                  | 说明                 |
+| --------------------- | -------------------- |
 | `fr-plot serve`       | 启动服务（默认命令） |
 | `fr-plot cache clear` | 清理缓存目录         |
 | `fr-plot --version`   | 显示版本号           |
@@ -129,7 +122,7 @@ curl -X DELETE http://127.0.0.1:18000/api/cache
 在已安装 Deno 的环境中直接运行源码：
 
 ```bash
-deno task dev -- --data-dir /path/to/results
+deno task dev serve --data-dir /path/to/results
 ```
 
 适合：
@@ -230,32 +223,6 @@ toolkit/fly_ruler_plot/
 ├── bin/           # CLI 编译产物
 ├── deno.jsonc     # Deno 配置
 └── package.json   # Node 前端依赖
-```
-
-### 常用命令
-
-```bash
-# 前端开发（HMR）
-pnpm dev
-
-# 启动后端 API
-deno task dev -- --data-dir ../../results_batch
-
-# 运行测试
-deno task test
-
-# 构建前端
-pnpm build
-
-# 编译 CLI（单文件可执行程序）
-deno task compile        # Linux
-deno task compile:windows # Windows
-
-# 编译并运行
-pnpm preview
-
-# 安装到系统
-bash scripts/install.sh
 ```
 
 ## 能力边界
