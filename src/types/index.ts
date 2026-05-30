@@ -1,3 +1,52 @@
+// ─── Server response types (matches Python serializers schema) ───
+
+export interface PortSpec {
+  name: string;
+  dim: number[];
+  dtype: "Float" | "Bool";
+  description: string;
+  unit: string;
+  manifold?: string | null;
+  source?: "state" | "input";
+  default?: unknown;
+}
+
+export interface BlockDefinition {
+  inputs: Record<string, PortSpec>;
+  outputs: Record<string, PortSpec>;
+  states: Record<string, PortSpec>;
+  discrete_states: Record<string, PortSpec>;
+  params: Record<string, PortSpec>;
+}
+
+export interface BlockData {
+  name: string;
+  type_id: string;
+  config: Record<string, unknown>;
+  definition: BlockDefinition;
+}
+
+export interface ConnectionData {
+  src: string; // "owner::port_name"
+  dst: string;
+}
+
+export interface ExposedPortData {
+  name: string;
+  target: string; // "owner::port_name"
+}
+
+export interface SystemData {
+  name: string;
+  blocks: BlockData[];
+  subsystems: SystemData[];
+  connections: ConnectionData[];
+  exposed_inputs: ExposedPortData[];
+  exposed_outputs: ExposedPortData[];
+}
+
+// ─── Vue Flow component types (kept for frontend compatibility) ───
+
 export type PortKind =
   | "input"
   | "output"
@@ -13,38 +62,6 @@ export interface PortData {
   description: string;
   unit: string;
   manifold?: string;
-}
-
-export interface PortRef {
-  path: string;
-}
-
-export interface ExposedPortData {
-  name: string;
-  target: PortRef;
-}
-
-export interface BlockData {
-  name: string;
-  type_id: string;
-  config: Record<string, unknown>;
-  ports: PortData[];
-  ui_data: Record<string, unknown>;
-}
-
-export interface ConnectionData {
-  src: PortRef;
-  dst: PortRef;
-}
-
-export interface SystemData {
-  name: string;
-  subsystems: SystemData[];
-  blocks: BlockData[];
-  connections: ConnectionData[];
-  exposed_inputs: ExposedPortData[];
-  exposed_outputs: ExposedPortData[];
-  ui_data: Record<string, unknown>;
 }
 
 export interface GraphNode {
@@ -69,12 +86,7 @@ export interface GraphEdge {
   targetHandle?: string;
 }
 
-export interface SystemGraph {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  name: string;
-  raw: SystemData;
-}
+// ─── UI types ───
 
 export type ThemeMode = "dark" | "light";
 

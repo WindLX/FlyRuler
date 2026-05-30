@@ -1,25 +1,72 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { getSystemGraph } from "@/api/client";
+import { getSystem } from "@/api/client";
 import type {
   BlockData,
+  BlockDefinition,
+  ExposedPortData,
   GraphEdge,
   GraphNode,
+  PortData,
+  PortKind,
+  PortSpec,
   SystemData,
-  SystemGraph,
 } from "@/types";
 
+function specToPort(spec: PortSpec, kind: PortKind): PortData {
+  return {
+    name: spec.name,
+    kind,
+    dtype: spec.dtype,
+    dim: spec.dim,
+    description: spec.description,
+    unit: spec.unit,
+    manifold: spec.manifold ?? undefined,
+  };
+}
+
+function flattenPorts(def: BlockDefinition): PortData[] {
+  const ports: PortData[] = [];
+  for (const s of Object.values(def.inputs ?? {})) ports.push(specToPort(s, "input"));
+  for (const s of Object.values(def.outputs ?? {})) ports.push(specToPort(s, "output"));
+  for (const s of Object.values(def.states ?? {})) ports.push(specToPort(s, "state"));
+  for (const s of Object.values(def.discrete_states ?? {})) ports.push(specToPort(s, "discrete_state"));
+  for (const s of Object.values(def.params ?? {})) ports.push(specToPort(s, "param"));
+  return ports;
+}
+
+function splitPortRef(path: string): { owner: string; port: string } {
+  const idx = path.lastIndexOf("::");
+  if (idx < 0) return { owner: path, port: "" };
+  return { owner: path.slice(0, idx), port: path.slice(idx + 2) };
+}
+
+function makeEdge(
+  id: string,
+  srcPath: string,
+  dstPath: string,
+): GraphEdge {
+  const src = splitPortRef(srcPath);
+  const dst = splitPortRef(dstPath);
+  return {
+    id,
+    source: src.owner,
+    target: dst.owner,
+    sourceHandle: src.port,
+    targetHandle: dst.port,
+  };
+}
+
 export const useSystemStore = defineStore("system", () => {
-  const graph = ref<SystemGraph | null>(null);
+  const system = ref<SystemData | null>(null);
   const loading = ref(false);
   const error = ref<string | null>(null);
   const pathStack = ref<string[]>([]);
   const selectedNodeId = ref<string | null>(null);
 
-  // Drill down into current system path
   const currentSystem = computed<SystemData | null>(() => {
-    if (!graph.value) return null;
-    let sys = graph.value.raw;
+    if (!system.value) return null;
+    let sys = system.value;
     for (const name of pathStack.value) {
       const next = sys.subsystems.find((s) => s.name === name);
       if (!next) return null;
@@ -30,25 +77,20 @@ export const useSystemStore = defineStore("system", () => {
 
   const currentNodes = computed<GraphNode[]>(() => {
     const sys = currentSystem.value;
-    if (!sys || !graph.value) return [];
+    if (!sys) return [];
 
     const nodes: GraphNode[] = [];
 
     // Blocks
     for (const block of sys.blocks) {
-      const ui = block.ui_data as Record<string, number>;
-      const pos =
-        ui?.x !== undefined && ui?.y !== undefined
-          ? { x: ui.x, y: ui.y }
-          : { x: 0, y: 0 };
       nodes.push({
         id: block.name,
         type: "block",
-        position: pos,
+        position: { x: 0, y: 0 },
         data: {
           name: block.name,
           typeId: block.type_id,
-          ports: block.ports,
+          ports: flattenPorts(block.definition),
           config: block.config,
         },
       });
@@ -56,15 +98,10 @@ export const useSystemStore = defineStore("system", () => {
 
     // Subsystems
     for (const sub of sys.subsystems) {
-      const ui = sub.ui_data as Record<string, number>;
-      const pos =
-        ui?.x !== undefined && ui?.y !== undefined
-          ? { x: ui.x, y: ui.y }
-          : { x: 0, y: 0 };
       nodes.push({
         id: sub.name,
         type: "subsystem",
-        position: pos,
+        position: { x: 0, y: 0 },
         data: {
           name: sub.name,
           ports: [],
@@ -82,16 +119,14 @@ export const useSystemStore = defineStore("system", () => {
         position: { x: 0, y: 0 },
         data: {
           name: exp.name,
-          ports: [
-            {
-              name: exp.name,
-              kind: "output",
-              dtype: "f64",
-              dim: [],
-              description: "",
-              unit: "",
-            },
-          ],
+          ports: [{
+            name: exp.name,
+            kind: "output",
+            dtype: "Float",
+            dim: [],
+            description: "",
+            unit: "",
+          }],
         },
       });
     }
@@ -104,16 +139,14 @@ export const useSystemStore = defineStore("system", () => {
         position: { x: 0, y: 0 },
         data: {
           name: exp.name,
-          ports: [
-            {
-              name: exp.name,
-              kind: "input",
-              dtype: "f64",
-              dim: [],
-              description: "",
-              unit: "",
-            },
-          ],
+          ports: [{
+            name: exp.name,
+            kind: "input",
+            dtype: "Float",
+            dim: [],
+            description: "",
+            unit: "",
+          }],
         },
       });
     }
@@ -127,20 +160,13 @@ export const useSystemStore = defineStore("system", () => {
 
     const edges: GraphEdge[] = [];
 
-    for (const conn of sys.connections) {
-      const src = splitPortRef(conn.src.path);
-      const dst = splitPortRef(conn.dst.path);
-      edges.push({
-        id: `e_${conn.src.path}_${conn.dst.path}`,
-        source: src.owner,
-        target: dst.owner,
-        sourceHandle: src.port,
-        targetHandle: dst.port,
-      });
+    for (let i = 0; i < sys.connections.length; i++) {
+      const conn = sys.connections[i];
+      edges.push(makeEdge(`e_${i}`, conn.src, conn.dst));
     }
 
     for (const exp of sys.exposed_inputs) {
-      const tgt = splitPortRef(exp.target.path);
+      const tgt = splitPortRef(exp.target);
       edges.push({
         id: `e_in_${exp.name}`,
         source: `__in_${exp.name}`,
@@ -151,7 +177,7 @@ export const useSystemStore = defineStore("system", () => {
     }
 
     for (const exp of sys.exposed_outputs) {
-      const tgt = splitPortRef(exp.target.path);
+      const tgt = splitPortRef(exp.target);
       edges.push({
         id: `e_out_${exp.name}`,
         source: tgt.owner,
@@ -177,15 +203,15 @@ export const useSystemStore = defineStore("system", () => {
   });
 
   const breadcrumb = computed(() => {
-    if (!graph.value) return [];
-    return [graph.value.raw.name, ...pathStack.value];
+    if (!system.value) return [];
+    return [system.value.name, ...pathStack.value];
   });
 
   async function loadSystem() {
     loading.value = true;
     error.value = null;
     try {
-      graph.value = await getSystemGraph();
+      system.value = await getSystem();
       pathStack.value = [];
       selectedNodeId.value = null;
     } catch (cause) {
@@ -212,14 +238,14 @@ export const useSystemStore = defineStore("system", () => {
   }
 
   function reset() {
-    graph.value = null;
+    system.value = null;
     pathStack.value = [];
     selectedNodeId.value = null;
     error.value = null;
   }
 
   return {
-    graph,
+    system,
     loading,
     error,
     pathStack,
@@ -237,9 +263,3 @@ export const useSystemStore = defineStore("system", () => {
     reset,
   };
 });
-
-function splitPortRef(path: string): { owner: string; port: string } {
-  const idx = path.lastIndexOf("::");
-  if (idx < 0) return { owner: path, port: "" };
-  return { owner: path.slice(0, idx), port: path.slice(idx + 2) };
-}

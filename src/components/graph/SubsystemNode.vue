@@ -17,7 +17,7 @@ function onDoubleClick() {
 
 <template>
   <div
-    class="relative rounded-md border-2 border-dashed border-(--warning) bg-(--card-bg-soft) shadow-sm cursor-pointer hover:border-[var(--accent)] transition-colors"
+    class="relative rounded-md border-2 border-dashed border-(--warning) bg-(--card-bg-soft) shadow-sm cursor-pointer hover:border-(--accent) transition-colors"
     :style="{ minWidth: '140px', minHeight: '60px' }"
     @dblclick="onDoubleClick"
   >
@@ -26,7 +26,7 @@ function onDoubleClick() {
       <div class="text-xs font-semibold text-(--text-primary) truncate">
         {{ data.name }}
       </div>
-      <div class="text-[10px] text-[var(--text-muted)]">
+      <div class="text-[10px] text-(--text-muted)">
         {{ data.blockCount }} blocks, {{ data.subsystemCount }} subsystems
       </div>
     </div>

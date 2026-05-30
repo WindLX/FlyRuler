@@ -1,200 +1,149 @@
 {
-    "name": "AircraftControl",
-    "subsystems": [
-        {
-            "name": "Controller",
-            "blocks": [
-                {
-                    "name": "PID",
-                    "type_id": "PID",
-                    "config": {
-                        "Kp": 1.0,
-                        "Ki": 0.1,
-                        "Kd": 0.05
-                    },
-                    "ports": [
-                        {
-                            "name": "input",
-                            "kind": "input",
-                            "dtype": "f64",
-                            "dim": [
-                                3
-                            ],
-                            "description": "Error signal",
-                            "unit": "rad"
-                        },
-                        {
-                            "name": "output",
-                            "kind": "output",
-                            "dtype": "f64",
-                            "dim": [
-                                3
-                            ],
-                            "description": "Control signal",
-                            "unit": "N.m"
-                        }
-                    ],
-                    "ui_data": {
-                        "x": 200,
-                        "y": 100
-                    }
-                }
-            ],
-            "connections": [],
-            "exposed_inputs": [
-                {
-                    "name": "error",
-                    "target": {
-                        "path": "PID::input"
-                    }
-                }
-            ],
-            "exposed_outputs": [
-                {
-                    "name": "control",
-                    "target": {
-                        "path": "PID::output"
-                    }
-                }
-            ],
-            "subsystems": [],
-            "ui_data": {}
-        }
-    ],
-    "blocks": [
-        {
-            "name": "RefSource",
-            "type_id": "Constant",
-            "config": {
-                "value": [
-                    0.0,
-                    0.0,
-                    0.0
-                ]
-            },
-            "ports": [
-                {
-                    "name": "output",
-                    "kind": "output",
-                    "dtype": "f64",
-                    "dim": [
-                        3
-                    ],
-                    "description": "Reference signal",
-                    "unit": "rad"
-                }
-            ],
-            "ui_data": {
-                "x": 50,
-                "y": 50
-            }
+  "name": "AircraftControl",
+  "blocks": [
+    {
+      "name": "RefSource",
+      "type_id": "Constant",
+      "config": { "value": 1.0 },
+      "definition": {
+        "inputs": {},
+        "outputs": {
+          "output": {
+            "name": "output",
+            "dim": [1],
+            "dtype": "Float",
+            "description": "Constant output value",
+            "unit": ""
+          }
         },
-        {
-            "name": "Plant",
-            "type_id": "StateSpace",
-            "config": {
-                "A": [
-                    [
-                        0,
-                        1
-                    ],
-                    [
-                        -1,
-                        -2
-                    ]
-                ],
-                "B": [
-                    [
-                        0
-                    ],
-                    [
-                        1
-                    ]
-                ],
-                "C": [
-                    [
-                        1,
-                        0
-                    ]
-                ],
-                "D": [
-                    [
-                        0
-                    ]
-                ]
-            },
-            "ports": [
-                {
-                    "name": "input",
-                    "kind": "input",
-                    "dtype": "f64",
-                    "dim": [
-                        1
-                    ],
-                    "description": "Control input",
-                    "unit": "N.m"
-                },
-                {
-                    "name": "output",
-                    "kind": "output",
-                    "dtype": "f64",
-                    "dim": [
-                        2
-                    ],
-                    "description": "State output",
-                    "unit": "m"
-                },
-                {
-                    "name": "x",
-                    "kind": "state",
-                    "dtype": "f64",
-                    "dim": [
-                        2
-                    ],
-                    "description": "Continuous state",
-                    "unit": "m",
-                    "manifold": "Euclidean"
-                }
-            ],
-            "ui_data": {
-                "x": 400,
-                "y": 150
-            }
-        }
-    ],
-    "connections": [
-        {
-            "src": {
-                "path": "RefSource::output"
-            },
-            "dst": {
-                "path": "Plant::input"
-            }
+        "states": {},
+        "discrete_states": {},
+        "params": {}
+      }
+    },
+    {
+      "name": "PID",
+      "type_id": "PID",
+      "config": { "kp": 1.0, "ki": 0.1, "kd": 0.01 },
+      "definition": {
+        "inputs": {
+          "setpoint": {
+            "name": "setpoint",
+            "dim": [1],
+            "dtype": "Float",
+            "description": "Setpoint input",
+            "unit": ""
+          },
+          "measurement": {
+            "name": "measurement",
+            "dim": [1],
+            "dtype": "Float",
+            "description": "Measurement feedback",
+            "unit": ""
+          }
         },
+        "outputs": {
+          "control": {
+            "name": "control",
+            "dim": [1],
+            "dtype": "Float",
+            "description": "Control output",
+            "unit": ""
+          }
+        },
+        "states": {},
+        "discrete_states": {},
+        "params": {}
+      }
+    },
+    {
+      "name": "Plant",
+      "type_id": "StateSpace",
+      "config": {},
+      "definition": {
+        "inputs": {
+          "input": {
+            "name": "input",
+            "dim": [1],
+            "dtype": "Float",
+            "description": "Plant input",
+            "unit": ""
+          }
+        },
+        "outputs": {
+          "output": {
+            "name": "output",
+            "dim": [1],
+            "dtype": "Float",
+            "description": "Plant output",
+            "unit": ""
+          }
+        },
+        "states": {
+          "x": {
+            "name": "x",
+            "dim": [2],
+            "dtype": "Float",
+            "description": "State",
+            "unit": "",
+            "manifold": "Euclidean"
+          }
+        },
+        "discrete_states": {},
+        "params": {}
+      }
+    }
+  ],
+  "subsystems": [
+    {
+      "name": "Controller",
+      "blocks": [
         {
-            "src": {
-                "path": "Controller::control"
+          "name": "InnerPID",
+          "type_id": "PID",
+          "config": {},
+          "definition": {
+            "inputs": {
+              "setpoint": {
+                "name": "setpoint",
+                "dim": [1],
+                "dtype": "Float",
+                "description": "Setpoint",
+                "unit": ""
+              }
             },
-            "dst": {
-                "path": "Plant::input"
-            }
+            "outputs": {
+              "control": {
+                "name": "control",
+                "dim": [1],
+                "dtype": "Float",
+                "description": "Control",
+                "unit": ""
+              }
+            },
+            "states": {},
+            "discrete_states": {},
+            "params": {}
+          }
         }
-    ],
-    "exposed_inputs": [
-        {
-            "name": "reference",
-            "target": {
-                "path": "RefSource::output"
-            }
-        }
-    ],
-    "exposed_outputs": [
-        {
-            "name": "position",
-            "target": {
-                "path": "Plant::output"
-            }
-        }
-    ],
-    "ui_data": {}
+      ],
+      "subsystems": [],
+      "connections": [],
+      "exposed_inputs": [
+        { "name": "cmd_in", "target": "InnerPID::setpoint" }
+      ],
+      "exposed_outputs": [
+        { "name": "cmd_out", "target": "InnerPID::control" }
+      ]
+    }
+  ],
+  "connections": [
+    { "src": "RefSource::output", "dst": "PID::setpoint" },
+    { "src": "PID::control", "dst": "Plant::input" },
+    { "src": "Plant::output", "dst": "PID::measurement" }
+  ],
+  "exposed_inputs": [],
+  "exposed_outputs": [
+    { "name": "plant_out", "target": "Plant::output" }
+  ]
 }

@@ -45,7 +45,7 @@ const height = computed(() => {
       <div class="text-xs font-semibold text-(--text-primary) truncate">
         {{ data.name }}
       </div>
-      <div class="text-[10px] text-[var(--text-muted)] truncate">
+      <div class="text-[10px] text-(--text-muted) truncate">
         {{ data.typeId }}
       </div>
     </div>

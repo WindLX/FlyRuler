@@ -1,4 +1,4 @@
-import type { SystemGraph } from "@/types";
+import type { SystemData } from "@/types";
 
 async function apiFetch<T>(input: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${input}`, {
@@ -19,14 +19,10 @@ async function apiFetch<T>(input: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function getSystemGraph(): Promise<SystemGraph | null> {
-  return apiFetch<SystemGraph | null>("/system");
+export function getSystem(): Promise<SystemData> {
+  return apiFetch<SystemData>("/system");
 }
 
-export function getRawSystem(): Promise<unknown | null> {
-  return apiFetch<unknown | null>("/system/raw");
-}
-
-export function healthCheck(): Promise<{ status: string; data_dir: string }> {
-  return apiFetch<{ status: string; data_dir: string }>("/health");
+export function healthCheck(): Promise<{ status: string; file: string }> {
+  return apiFetch<{ status: string; file: string }>("/health");
 }

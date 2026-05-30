@@ -1,19 +1,12 @@
 import { Hono } from "hono";
 import { join } from "@std/path";
-import { createSystemAccess } from "./data.ts";
-import { createWorkspaceStore } from "./workspace.ts";
-import { clearCache } from "./cache.ts";
+import { createSystemAccess, SystemData } from "./data.ts";
 
 type GraphApplicationOptions = {
-  dataDir: string;
+  filePath: string;
   rootDir: string;
   host: string;
   port: number;
-  dev?: boolean;
-};
-
-type SyncEvent = {
-  type: "systemChanged" | "connected";
 };
 
 const MIME_TYPES: Record<string, string> = {
@@ -33,29 +26,11 @@ const MIME_TYPES: Record<string, string> = {
 };
 
 export async function createGraphApplication({
-  dataDir,
+  filePath,
   rootDir,
-  host: _host,
-  port: _port,
-  dev: _dev = false,
 }: GraphApplicationOptions) {
   const app = new Hono();
-  const systemAccess = await createSystemAccess(dataDir);
-  const workspaceStore = await createWorkspaceStore(rootDir, dataDir);
-  const clients = new Set<ReadableStreamDefaultController>();
-  const encoder = new TextEncoder();
-
-  function broadcast(payload: SyncEvent) {
-    const data = `data: ${JSON.stringify(payload)}\n\n`;
-    const chunk = encoder.encode(data);
-    for (const controller of clients) {
-      try {
-        controller.enqueue(chunk);
-      } catch {
-        clients.delete(controller);
-      }
-    }
-  }
+  const systemAccess = await createSystemAccess(filePath);
 
   const distDir = import.meta.dirname
     ? join(import.meta.dirname, "..", "dist")
@@ -66,52 +41,12 @@ export async function createGraphApplication({
   app.get("/api/health", (c) => {
     return c.json({
       status: "ok",
-      data_dir: systemAccess.dataDir,
+      file: systemAccess.filePath,
     });
   });
 
   app.get("/api/system", async (c) => {
-    return c.json(await systemAccess.getSystemGraph());
-  });
-
-  app.get("/api/system/raw", async (c) => {
-    return c.json(await systemAccess.getRawSystem());
-  });
-
-  app.get("/api/workspace", async (c) => {
-    return c.json(await workspaceStore.load());
-  });
-
-  app.put("/api/workspace", async (c) => {
-    const body = await c.req.json();
-    await workspaceStore.save(body);
-    return c.json({ status: "ok" as const });
-  });
-
-  app.delete("/api/cache", async (c) => {
-    const result = await clearCache();
-    return c.json({ status: "ok", message: "Cache cleared", ...result });
-  });
-
-  // SSE endpoint for real-time sync
-  app.get("/api/events", (_c) => {
-    const stream = new ReadableStream({
-      start(controller) {
-        clients.add(controller);
-        const connectEvent = `data: ${JSON.stringify({ type: "connected" })}\n\n`;
-        controller.enqueue(encoder.encode(connectEvent));
-      },
-      cancel(controller) {
-        clients.delete(controller);
-      },
-    });
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        Connection: "keep-alive",
-      },
-    });
+    return c.json(await systemAccess.getSystem());
   });
 
   // Static file serving
@@ -164,15 +99,8 @@ export async function createGraphApplication({
 
   return {
     app,
-    dataDir: systemAccess.dataDir,
-    broadcast,
+    filePath: systemAccess.filePath,
     async close() {
-      for (const controller of clients) {
-        try {
-          controller.close();
-        } catch { /* ignore */ }
-      }
-      clients.clear();
       await systemAccess.close();
     },
   };

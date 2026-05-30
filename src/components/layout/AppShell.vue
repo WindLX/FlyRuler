@@ -10,15 +10,12 @@ import BlockInspectorPanel from "../panels/BlockInspectorPanel.vue";
 
 import { useSystemStore } from "@/stores/systemStore";
 import { useUiStore } from "@/stores/uiStore";
-import { useSystemSync } from "@/composables/useSystemSync";
 
 const systemStore = useSystemStore();
 const uiStore = useUiStore();
 const { t } = useI18n();
 
 const workspaceReady = ref(false);
-
-useSystemSync();
 
 watch(
   () => uiStore.theme,
