@@ -10,28 +10,14 @@ FlyRuler 序列化模块
 - "root.controller::setpoint"
 """
 
-from .schema import (
-    BlockData,
-    ConnectionData,
-    ExposedPortData,
-    PortRef,
-    SystemData,
-)
-from .system_serializer import (
-    SystemSerializer,
-    dump_system,
-    load_system,
-)
+from .schema import BlockSchema, ConnectionSchema, ExposedPortSchema, SystemSchema
+from .system_serializer import dump_system, dump_system_to_file
 
 __all__ = [
-    # Schema
-    "BlockData",
-    "ConnectionData",
-    "ExposedPortData",
-    "PortRef",
-    "SystemData",
-    # Serializer
-    "SystemSerializer",
+    "BlockSchema",
+    "ConnectionSchema",
+    "ExposedPortSchema",
+    "SystemSchema",
     "dump_system",
-    "load_system",
+    "dump_system_to_file",
 ]
