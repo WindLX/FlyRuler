@@ -1,31 +1,147 @@
+@import "tailwindcss";
+
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  color-scheme: light;
+  --font-ui:
+    "Fira Sans", "Segoe UI", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    "Fira Code", "SFMono-Regular", "JetBrains Mono", "Cascadia Code", monospace;
+  --shell-bg: #e7eaee;
+  --workspace-bg: #eef1f4;
+  --panel-bg: #f7f8fa;
+  --panel-muted: #f2f4f7;
+  --panel-elevated: #fbfcfd;
+  --dock-bg: #f4f6f8;
+  --card-bg: #ffffff;
+  --card-bg-soft: #f7f8fa;
+  --border-color: #cfd6df;
+  --border-strong: #b8c2ce;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #526173;
+  --text-disabled: #7f8a98;
+  --accent: #1666c5;
+  --accent-strong: #0d56a8;
+  --accent-soft: #d9e8fb;
+  --success: #1f8f53;
+  --warning: #b66b0f;
+  --danger: #c73a42;
+  --shadow-elevated: 0 3px 10px rgba(15, 23, 42, 0.08);
+  --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+[data-theme="dark"] {
+  color-scheme: dark;
+  --shell-bg: #14181d;
+  --workspace-bg: #191e24;
+  --panel-bg: #212730;
+  --panel-muted: #1b2129;
+  --panel-elevated: #252c35;
+  --dock-bg: #1f252d;
+  --card-bg: #252d37;
+  --card-bg-soft: #2a3340;
+  --border-color: #3b4654;
+  --border-strong: #4c596a;
+  --text-primary: #edf2f7;
+  --text-secondary: #ced6df;
+  --text-muted: #98a4b3;
+  --text-disabled: #748092;
+  --accent: #4b92f0;
+  --accent-strong: #357edc;
+  --accent-soft: rgba(75, 146, 240, 0.18);
+  --success: #38a169;
+  --warning: #d69e2e;
+  --danger: #fc8181;
+  --shadow-elevated: 0 3px 10px rgba(0, 0, 0, 0.25);
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+html,
+body,
+#app {
+  height: 100%;
+  font-family: var(--font-ui);
+  background: var(--shell-bg);
+  color: var(--text-primary);
+}
 
-  @media (max-width: 1024px) {
+/* Vue Flow custom styles */
+.vue-flow {
+  --vf-handle: var(--accent);
+  --vf-handle-hover: var(--accent-strong);
+  --vf-connection-line: var(--accent);
+  --vf-node-color: var(--text-primary);
+  --vf-box-shadow: var(--shadow-elevated);
+}
+
+.vue-flow__node {
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-soft);
+}
+
+.vue-flow__node.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.vue-flow__handle {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--card-bg);
+}
+
+.vue-flow__handle.input {
+  background: var(--success);
+}
+
+.vue-flow__handle.output {
+  background: var(--accent);
+}
+
+.vue-flow__handle.param {
+  background: var(--text-disabled);
+}
+
+.vue-flow__edge-path {
+  stroke: var(--border-strong);
+  stroke-width: 2;
+}
+
+.vue-flow__edge.selected .vue-flow__edge-path {
+  stroke: var(--accent);
+}
+
+.vue-flow__background {
+  background: var(--workspace-bg);
+}
+
+.vue-flow__minimap {
+  background: var(--panel-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+.vue-flow__controls {
+  background: var(--panel-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+.vue-flow__controls-button {
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.vue-flow__controls-button:hover {
+  background: var(--panel-muted);
+}
+
+@media (max-width: 1024px) {
+  html {
     font-size: 16px;
   }
 }
@@ -279,7 +395,7 @@ code {
 
   &::before,
   &::after {
-    content: '';
+    content: "";
     position: absolute;
     top: -4.5px;
     border: 5px solid transparent;
