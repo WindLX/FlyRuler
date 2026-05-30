@@ -21,11 +21,13 @@ watch([() => nodes.value.length, () => edges.value.length], async () => {
   fitView({ padding: 0.2, duration: 300 });
 });
 
-function onNodeClick({ node }: { event: MouseEvent; node: { id: string } }) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function onNodeClick({ node }: any) {
   systemStore.selectNode(node.id);
 }
 
-function onNodeDoubleClick({ node }: { event: MouseEvent; node: { id: string; type?: string } }) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function onNodeDoubleClick({ node }: any) {
   if (node.type === "subsystem") {
     systemStore.enterSubsystem(node.id);
   }
