@@ -174,6 +174,44 @@ class Integrator:
 
 八阶 DOP853 Dormand-Prince 方法（`ODE8Integrator` / `DOP853Integrator` 别名）。
 
+## `fly_ruler_core.serializers`
+
+System 拓扑序列化模块，将 System 对象序列化为 JSON 文件，供 `fly_ruler_graph` 可视化。
+
+### `dump_system`
+
+```python
+def dump_system(system: System) -> SystemSchema
+```
+
+递归序列化 System 为 `SystemSchema` 对象，包含 blocks（含 `BlockDefinition` 完整端口信息）、subsystems、connections、exposed ports。
+
+### `dump_system_to_file`
+
+```python
+def dump_system_to_file(system: System, filepath: str | Path) -> Path
+```
+
+序列化并直接写入 JSON 文件。
+
+```python
+from fly_ruler_core.serializers import dump_system_to_file
+
+# 一行完成序列化 + 写入
+dump_system_to_file(system, "my_system.json")
+```
+
+### Schema 类型
+
+| 类型 | 说明 |
+|------|------|
+| `SystemSchema` | 递归 System 描述（name、blocks、subsystems、connections、exposed ports） |
+| `BlockSchema` | Block 实例（name、type_id、config、definition） |
+| `ConnectionSchema` | 连线（src/dst 为 `"owner::port_name"` 路径字符串） |
+| `ExposedPortSchema` | 暴露端口（name、target 路径字符串） |
+
+`BlockSchema.definition` 直接来自 `BlockDefinition.model_dump()`，包含 `inputs`、`outputs`、`states`、`discrete_states`、`params` 五个字典。
+
 ## 相关页面
 
 - [Std Python API](/api/std-api)
