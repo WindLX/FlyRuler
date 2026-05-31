@@ -26,7 +26,7 @@ const outputs = computed(
 
 <template>
   <div
-    class="min-w-45 cursor-pointer rounded-lg border bg-(--card-bg) shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
+    class="w-50 cursor-pointer overflow-hidden rounded-lg border bg-(--card-bg) shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
     :class="
       selected
         ? 'border-(--accent) ring-2 ring-(--accent-soft)'
@@ -53,7 +53,7 @@ const outputs = computed(
       <div
         v-for="port in inputs"
         :key="port.name"
-        class="relative flex items-center gap-1.5 py-0.5 text-[11px]"
+        class="relative flex items-center justify-start gap-1.5 py-0.5 text-[11px]"
       >
         <Handle
           type="target"
@@ -65,9 +65,7 @@ const outputs = computed(
           class="shrink-0 rounded bg-(--success)/10 px-1 py-px text-[10px] font-semibold text-(--success)"
           >IN</span
         >
-        <span class="flex-1 truncate text-(--text-secondary)">{{
-          port.name
-        }}</span>
+        <span class="truncate text-(--text-secondary)">{{ port.name }}</span>
         <span class="shrink-0 font-mono text-[10px] text-(--text-disabled)"
           >[{{ port.dim?.join(",") || "-" }}]</span
         >

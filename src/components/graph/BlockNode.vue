@@ -27,7 +27,7 @@ const params = computed(
 
 <template>
   <div
-    class="min-w-45 cursor-pointer rounded-lg border bg-(--card-bg) shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
+    class="w-50 cursor-pointer overflow-hidden rounded-lg border bg-(--card-bg) shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
     :class="
       selected
         ? 'border-(--accent) ring-2 ring-(--accent-soft)'
@@ -159,7 +159,7 @@ const params = computed(
         >
         <span
           v-if="port.default !== undefined"
-          class="font-mono text-[9px] text-(--text-muted) shrink-0"
+          class="font-mono text-[9px] text-(--text-muted) truncate"
           >={{ port.default }}</span
         >
       </div>
