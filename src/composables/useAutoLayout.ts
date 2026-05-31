@@ -2,8 +2,8 @@ import dagre from "dagre";
 import type { GraphEdge, GraphNode, PortData } from "@/types";
 
 const NODE_WIDTH = 200;
-const NODE_HEIGHT_BASE = 60;
-const NODE_HEIGHT_PER_PORT = 18;
+const NODE_HEIGHT_BASE = 40;
+const NODE_HEIGHT_PER_PORT = 16;
 
 function nodeHeight(node: GraphNode): number {
   if (node.type === "exposedInput" || node.type === "exposedOutput") {
@@ -98,10 +98,10 @@ export function autoLayout(
   const g = new dagre.graphlib.Graph();
   g.setGraph({
     rankdir: "LR",
-    nodesep: 80,
-    ranksep: 120,
-    marginx: 40,
-    marginy: 40,
+    nodesep: 100,
+    ranksep: 100,
+    marginx: 20,
+    marginy: 20,
   });
   g.setDefaultEdgeLabel(() => ({}));
 
