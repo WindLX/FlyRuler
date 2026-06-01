@@ -115,7 +115,7 @@ class System:
         self,
         inputs: dict[str, OutputPort | SystemInputPort | SystemOutputPort],
         outputs: dict[str, dict[str, Any] | OutputSpec],
-        compute: Callable[[Symbol, SymbolGroup[Symbol], MathBackend[Symbol]], dict[str, Symbol]],
+        compute: Callable[[Symbol, SymbolGroup[Symbol], type[MathBackend[Symbol]]], dict[str, Symbol]],
         name: str | None = None,
     ) -> tuple[tuple[OutputPort, ...], Block[Any, Symbol]]
     # 连接
@@ -142,7 +142,7 @@ def add_anonymous_block(
     self,
     inputs: dict[str, OutputPort | SystemInputPort | SystemOutputPort],
     outputs: dict[str, dict[str, Any] | OutputSpec],
-    compute: Callable[[Symbol, SymbolGroup[Symbol]], dict[str, Symbol]],
+    compute: Callable[[Symbol, SymbolGroup[Symbol], type[MathBackend[Symbol]]], dict[str, Symbol]],
     name: str | None = None,
 ) -> tuple[tuple[OutputPort, ...], Block[Any, Symbol]]
 ```
