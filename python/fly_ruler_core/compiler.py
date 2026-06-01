@@ -137,6 +137,7 @@ class CompiledModel(Generic[Symbol]):
 
     # User-facing variable spaces, built from compiled vector layouts.
     x: VariableSpace[Symbol] = field(init=False)
+    xdot: VariableSpace[Symbol] = field(init=False)
     xd: VariableSpace[Symbol] = field(init=False)
     u: VariableSpace[Symbol] = field(init=False)
     p: VariableSpace[Symbol] = field(init=False)
@@ -156,6 +157,14 @@ class CompiledModel(Generic[Symbol]):
             alias_groups,
             self.build_x,
             self.get_x,
+        )
+        self.xdot = self._make_variable_space(
+            "xdot",
+            self.execution_plan.continuous_tangents_plan,
+            path_to_port,
+            alias_groups,
+            self.build_xdot,
+            self.get_xdot,
         )
         self.xd = self._make_variable_space(
             "xd",
@@ -195,10 +204,10 @@ class CompiledModel(Generic[Symbol]):
         ports: dict[str, Port[Any]] = {}
 
         def _collect(sys: System[Symbol]) -> None:
-            for port in sys.exposed_input_ports.values():
-                ports[port.path] = port
-            for port in sys.exposed_output_ports.values():
-                ports[port.path] = port
+            for input_port in sys.input_ports.values():
+                ports[input_port.path] = input_port
+            for output_port in sys.output_ports.values():
+                ports[output_port.path] = output_port
             for block in sys.blocks.values():
                 port_groups: tuple[Mapping[str, Port[Any]], ...] = (
                     block.inputs,
@@ -338,6 +347,25 @@ class CompiledModel(Generic[Symbol]):
         )
 
     @property
+    def xdot_keys(self) -> list[str]:
+        """连续状态切空间速度变量的路径列表"""
+        return self.execution_plan.continuous_tangents_plan.keys
+
+    def build_xdot(
+        self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
+    ) -> Symbol:
+        """根据 SymbolGroup 构建连续状态切空间速度扁平向量"""
+        return self._flatten_with_plan(
+            self.execution_plan.continuous_tangents_plan, SymbolGroup(symbols, **kwargs)
+        )
+
+    def get_xdot(self, xdot_flat: Symbol) -> SymbolGroup[Symbol]:
+        """根据扁平向量还原连续状态切空间速度 SymbolGroup"""
+        return self._unflatten_with_plan(
+            self.execution_plan.continuous_tangents_plan, xdot_flat
+        )
+
+    @property
     def xd_keys(self) -> list[str]:
         """离散状态变量的路径列表"""
         return self.execution_plan.discrete_states_plan.keys
@@ -422,6 +450,7 @@ class CompiledModel(Generic[Symbol]):
             "routing": self.routing.dump(),
             "dimensions": self.layout.dimensions.dump(),
             "continuous_states_layout": self.layout.continuous_states.dump(),
+            "continuous_tangents_layout": self.layout.continuous_tangents.dump(),
             "discrete_states_layout": self.layout.discrete_states.dump(),
             "parameters_layout": self.layout.parameters.dump(),
             "inputs_layout": self.layout.inputs.dump(),
@@ -824,7 +853,7 @@ class Compiler(Generic[Symbol]):
             # x_dot
             x_dot_parts = []
             for port_id, _, _, _ in sorted(
-                layout.continuous_states, key=lambda x: x[1]
+                layout.continuous_tangents, key=lambda x: x[1]
             ):
                 x_dot_parts.append(backend.flatten(x_dot_bus[port_id]))
             x_dot_flat = (

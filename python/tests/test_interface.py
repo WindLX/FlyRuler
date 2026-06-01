@@ -11,7 +11,8 @@ from fly_ruler_core.core.interface import (
     ParamSpec,
     PortSpecBase,
     StateSpec,
-    SystemProxySpec,
+    SystemInputSpec,
+    SystemOutputSpec,
 )
 
 
@@ -145,39 +146,26 @@ class TestParamSpec:
         assert spec.default == [2.0]
 
 
-class TestSystemProxySpec:
-    """Tests for SystemProxySpec class."""
+class TestSystemInputSpec:
+    """Tests for SystemInputSpec class."""
 
-    def test_create_proxy_spec(self) -> None:
-        """Test creating a SystemProxySpec."""
-        spec = SystemProxySpec(
-            name="proxy", dim=(1,), target_port_path="Subsystem.block::output"
-        )
+    def test_create_input_spec(self) -> None:
+        """Test creating a SystemInputSpec."""
+        spec = SystemInputSpec(name="sys_in", dim=(1,))
 
         assert isinstance(spec, PortSpecBase)
-        assert spec.name == "proxy"
-        assert spec.target_port_path == "Subsystem.block::output"
+        assert spec.name == "sys_in"
 
-    def test_from_target_port(self) -> None:
-        """Test creating SystemProxySpec from another spec."""
-        input_spec = InputSpec(
-            name="inner_port",
-            dim=(1,),
-            dtype="Float",
-            description="Inner port",
-            unit="m",
-        )
 
-        proxy_spec = SystemProxySpec.from_target_port(
-            input_spec, "Subsystem.block::inner_port"
-        )
+class TestSystemOutputSpec:
+    """Tests for SystemOutputSpec class."""
 
-        assert proxy_spec.name == "inner_port"
-        assert proxy_spec.dim == (1,)
-        assert proxy_spec.dtype == "Float"
-        assert proxy_spec.description == "Inner port"
-        assert proxy_spec.unit == "m"
-        assert proxy_spec.target_port_path == "Subsystem.block::inner_port"
+    def test_create_output_spec(self) -> None:
+        """Test creating a SystemOutputSpec."""
+        spec = SystemOutputSpec(name="sys_out", dim=(3,))
+
+        assert isinstance(spec, PortSpecBase)
+        assert spec.name == "sys_out"
 
 
 class TestBlockConfig:

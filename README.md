@@ -123,3 +123,12 @@ just check
 - `fly_ruler_core` 提供内核能力
 - `fly_ruler_std` 基于 core 构建标准库与运行时
 - `fly_ruler_plot` 消费 `fly_ruler_std` 记录出的 Parquet 数据
+
+
+## TODO
+
+- [x] fanout 问题，一个输入应该可直接连接多个输入，不需要手动创建 fanout 组件，可能通过 systeminputprxy支持代理多个来实现？还是为 system 显式引入 input port 更好？
+- [ ] subsystem 增强，应该支持 param 代理和显示，且支持为多个 param slot 代理同一个 param
+- [x] 匿名 block，来简化常见的 block 代数操作，如切片，拼接等等
+- [x] fr_graph Node 的最大宽度
+- [ ] fr_graph 的连接点排序似乎有问题? 但是现在又没有了

@@ -308,51 +308,59 @@ class PyTopology:
         """
         ...
 
-    def expose_input(
+    def add_input_to_system(
         self,
         system_id: SystemId,
         name: str,
-        target_port_id: PortId,
+        dim: list[float],
+        dtype: DType,
+        description: str,
+        unit: str,
     ) -> PortId:
         """
-        向系统暴露一个输入端口
-
-        这允许外部系统通过暴露的端口连接到内部块的端口。
+        为系统添加输入端口
 
         Args:
             system_id: 系统的 ID
-            name: 暴露的端口名称，在系统中必须唯一
-            target_port_id: 被暴露的块内端口的 ID
+            name: 端口名称，在系统中必须唯一
+            dim: 端口的维度
+            dtype: 数据类型（DType）
+            description: 描述文本
+            unit: 单位
 
         Returns:
-            PortId: 暴露的端口的 ID
+            PortId: 系统输入端口的 ID
 
         Raises:
-            Exception: 如果系统中已存在同名的暴露端口，或指定的系统/端口不存在
+            Exception: 如果系统中已存在同名端口，或指定的系统不存在
         """
         ...
 
-    def expose_output(
+    def add_output_to_system(
         self,
         system_id: SystemId,
         name: str,
-        target_port_id: PortId,
+        dim: list[float],
+        dtype: DType,
+        description: str,
+        unit: str,
     ) -> PortId:
         """
-        向系统暴露一个输出端口
-
-        这允许外部系统通过暴露的端口连接到内部块的端口。
+        为系统添加输出端口
 
         Args:
             system_id: 系统的 ID
-            name: 暴露的端口名称，在系统中必须唯一
-            target_port_id: 被暴露的块内端口的 ID
+            name: 端口名称，在系统中必须唯一
+            dim: 端口的维度
+            dtype: 数据类型（DType）
+            description: 描述文本
+            unit: 单位
 
         Returns:
-            PortId: 暴露的端口的 ID
+            PortId: 系统输出端口的 ID
 
         Raises:
-            Exception: 如果系统中已存在同名的暴露端口，或指定的系统/端口不存在
+            Exception: 如果系统中已存在同名端口，或指定的系统不存在
         """
         ...
 
@@ -684,7 +692,7 @@ class PyManifoldMapping:
     流形映射
 
     将端口 ID 映射到其所在的流形类型。
-    用于跟踪每个状态端口的流形类型（欧几里得、SO3、SE3 等），
+    用于跟踪每个状态端口的流形类型（Euclidean、SO3），
     这对于正确的状态积分和数值计算至关重要。
     """
 
@@ -910,6 +918,11 @@ class PyVectorLayout:
         ...
 
     @property
+    def continuous_tangents(self) -> PySignalMapping:
+        """获取连续状态切空间速度布局"""
+        ...
+
+    @property
     def discrete_states(self) -> PySignalMapping:
         """获取离散状态布局"""
         ...
@@ -1074,6 +1087,11 @@ class PyExecutionPlan:
     @property
     def continuous_states_plan(self) -> PySlicePlan:
         """连续状态向量切片计划"""
+        ...
+
+    @property
+    def continuous_tangents_plan(self) -> PySlicePlan:
+        """连续状态切空间速度向量切片计划"""
         ...
 
     @property

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core import Block, System
+from ..core.port import SystemInputPort, SystemOutputPort
 from .schema import BlockSchema, ConnectionSchema, InterfaceAliasSchema, SystemSchema
 
 
@@ -42,11 +43,12 @@ def _dump_block(block: Block[Any, Any]) -> BlockSchema:
     )
 
 
-def _proxy_spec_dict(system: System[Any], name: str, proxy: Any) -> dict[str, Any]:
-    """序列化 SystemProxySpec，使用暴露名称并转换 target_port_path 为相对路径"""
-    d = proxy.spec.model_dump()
-    d["name"] = name  # 使用暴露名称，而非内部目标端口名
-    d["target_port_path"] = _make_relative_port_path(system, d["target_port_path"])
+def _system_port_dict(
+    system: System[Any], name: str, port: SystemInputPort | SystemOutputPort
+) -> dict[str, Any]:
+    """序列化系统端口（SystemInputPort / SystemOutputPort）"""
+    d = port.spec.model_dump()
+    d["name"] = name
     return d
 
 
@@ -65,13 +67,13 @@ def dump_system(system: System[Any]) -> SystemSchema:
     ]
 
     exposed_inputs = [
-        _proxy_spec_dict(system, name, proxy)
-        for name, proxy in system.exposed_input_ports.items()
+        _system_port_dict(system, name, port)
+        for name, port in system.input_ports.items()
     ]
 
     exposed_outputs = [
-        _proxy_spec_dict(system, name, proxy)
-        for name, proxy in system.exposed_output_ports.items()
+        _system_port_dict(system, name, port)
+        for name, port in system.output_ports.items()
     ]
 
     interface_aliases = [

@@ -35,8 +35,28 @@ pub(crate) fn create_simple_topology() -> (Topology, BlockId, PortId, PortId) {
         )
         .unwrap();
 
-    let _ = topo.expose_input_for_system(root, "input", input_port);
-    let _ = topo.expose_output_for_system(root, "output", output_port);
+    let sys_input = topo
+        .add_input_to_system(
+            root,
+            "input",
+            Dimension::Scalar(),
+            DType::Float,
+            "Test system input",
+            "",
+        )
+        .unwrap();
+    let sys_output = topo
+        .add_output_to_system(
+            root,
+            "output",
+            Dimension::Scalar(),
+            DType::Float,
+            "Test system output",
+            "",
+        )
+        .unwrap();
+    topo.connect(sys_input, input_port).unwrap();
+    topo.connect(output_port, sys_output).unwrap();
 
     (topo, block_id, input_port, output_port)
 }
@@ -91,7 +111,17 @@ pub(crate) fn create_two_block_topology()
     // Connect block1's output to block2's input
     topo.connect(block1_output, block2_input).unwrap();
 
-    let _ = topo.expose_output_for_system(root, "output", block2_output);
+    let sys_output = topo
+        .add_output_to_system(
+            root,
+            "output",
+            Dimension::Scalar(),
+            DType::Float,
+            "System output",
+            "",
+        )
+        .unwrap();
+    topo.connect(block2_output, sys_output).unwrap();
 
     (
         topo,
@@ -142,8 +172,28 @@ pub(crate) fn create_three_block_chain() -> (Topology, Vec<BlockId>, Vec<PortId>
     topo.connect(output_ports[0], input_ports[1]).unwrap();
     topo.connect(output_ports[1], input_ports[2]).unwrap();
 
-    let _ = topo.expose_output_for_system(root, "output", output_ports[2]);
-    let _ = topo.expose_input_for_system(root, "input", input_ports[0]);
+    let sys_input = topo
+        .add_input_to_system(
+            root,
+            "input",
+            Dimension::Scalar(),
+            DType::Float,
+            "System input",
+            "",
+        )
+        .unwrap();
+    let sys_output = topo
+        .add_output_to_system(
+            root,
+            "output",
+            Dimension::Scalar(),
+            DType::Float,
+            "System output",
+            "",
+        )
+        .unwrap();
+    topo.connect(sys_input, input_ports[0]).unwrap();
+    topo.connect(output_ports[2], sys_output).unwrap();
 
     (topo, block_ids, input_ports, output_ports)
 }

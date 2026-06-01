@@ -17,28 +17,28 @@ pub struct RoutingTable {
 impl RoutingTable {
     /// Build routing table from topology.
     ///
-    /// Iterates through all connections and resolves proxy chains to find
+    /// Iterates through all connections and resolves system port chains to find
     /// the actual source port for each sink port.
     ///
     /// # Resolution Strategy
     ///
     /// ## For Block Input ports:
-    /// - Look up `connections` for direct connections from other blocks
-    /// - The source is resolved through any proxy chains
+    /// - Look up `connections` for direct connections
+    /// - The source is resolved through any SystemInput chains
     ///
-    /// ## For OutputProxy ports:
-    /// - Data flows from `target_port_id` (Block Output) to this proxy
-    /// - The source is the target port (resolved through any chains)
+    /// ## For SystemOutput ports:
+    /// - Must have an incoming connection from a block output (or another system output)
+    /// - The source is resolved through any chains
     ///
-    /// ## For InputProxy ports:
-    /// - Input proxies are data entry points for the system
-    /// - Root system input proxies are external inputs (no route needed)
-    /// - Non-root system input proxies without connections are errors
-    /// - Creates route from target block input to this proxy
+    /// ## For SystemInput ports:
+    /// - System inputs are data entry points for the system
+    /// - Root system inputs are external inputs (no route needed)
+    /// - Non-root system inputs without connections are errors
     ///
     /// # Errors
     ///
-    /// Returns `UnconnectedSystemProxy` if a non-root InputProxy has no incoming connection.
+    /// Returns `UnconnectedSystemInput` if a non-root SystemInput has no incoming connection.
+    /// Returns `UnconnectedSystemOutput` if a SystemOutput has no incoming connection.
     /// Returns `UnconnectedBlockInput` if any block input has no source connection.
     pub fn from_topology(topo: &Topology) -> FlyRulerResult<Self> {
         let mut routes = SecondaryMap::new();
@@ -52,34 +52,32 @@ impl RoutingTable {
                         let resolved_source = topo.resolve_source(source_id)?;
                         routes.insert(port_id, resolved_source);
                     }
-                    // If no connection, the input might be fed by an input proxy (handled below)
                 }
-                PortKind::OutputProxy(spec) => {
-                    // Output proxy: data flows from target_port_id to this proxy
-                    // The source is the target port (resolved through any chains)
-                    let resolved_source = topo.resolve_source(spec.target_port_id())?;
-                    routes.insert(port_id, resolved_source);
-                }
-                PortKind::InputProxy(spec) => {
-                    // Input proxy: this is a data entry point
-                    // Check if it has an incoming connection (from parent system)
+                PortKind::SystemOutput => {
+                    // System output: must have an incoming connection
                     if let Some(source_id) = topo.get_incoming_connection(port_id)? {
                         let resolved_source = topo.resolve_source(source_id)?;
                         routes.insert(port_id, resolved_source);
-                    } else if !topo.is_root_system_port(port_id)? {
-                        // Non-root input proxy without connection is an error
-                        return Err(FlyRulerError::UnconnectedSystemProxy {
+                    } else {
+                        return Err(FlyRulerError::UnconnectedSystemOutput {
                             port_id,
                             port_name: topo.get_port_path(port_id),
                         });
                     }
-                    // Root system input proxy without connection is valid - external input
-
-                    // Create route from target block input to this proxy
-                    // This connects the internal block input to the system's input proxy
-                    if !routes.contains_key(spec.target_port_id()) {
-                        routes.insert(spec.target_port_id(), port_id);
+                }
+                PortKind::SystemInput => {
+                    // System input: data entry point
+                    if let Some(source_id) = topo.get_incoming_connection(port_id)? {
+                        let resolved_source = topo.resolve_source(source_id)?;
+                        routes.insert(port_id, resolved_source);
+                    } else if !topo.is_root_system_port(port_id)? {
+                        // Non-root system input without connection is an error
+                        return Err(FlyRulerError::UnconnectedSystemInput {
+                            port_id,
+                            port_name: topo.get_port_path(port_id),
+                        });
                     }
+                    // Root system input without connection is valid - external input
                 }
                 _ => {
                     // Output, State, DiscreteState, Parameter are data producers, not consumers
@@ -159,9 +157,9 @@ mod tests {
 
         let routing = RoutingTable::from_topology(&topo).unwrap();
 
-        // Simple topology has exposed input and output:
-        // - expose_input creates: input_proxy -> block_input (1 route for block_input)
-        // - expose_output creates: block_output -> output_proxy (1 route for output_proxy)
+        // Simple topology has system input/output connected to block:
+        // - connect(sys_input, block_input): 1 route
+        // - connect(block_output, sys_output): 1 route
         assert_eq!(routing.len(), 2);
     }
 
@@ -173,7 +171,7 @@ mod tests {
 
         // Two block topology:
         // - connect(block1_output, block2_input): 1 route
-        // - expose_output creates: block2_output -> output_proxy (1 route)
+        // - connect(block2_output, sys_output): 1 route
         assert_eq!(routing.len(), 2);
         assert_eq!(routing.get_source(b2_in), Some(b1_out));
     }
@@ -212,18 +210,18 @@ mod tests {
         // Three block chain:
         // - connect(block0_output, block1_input): 1 route
         // - connect(block1_output, block2_input): 1 route
-        // - expose_input creates: input_proxy -> block0_input (1 route for block0_input)
-        // - expose_output creates: block2_output -> output_proxy (1 route for output_proxy)
+        // - connect(sys_input, block0_input): 1 route
+        // - connect(block2_output, sys_output): 1 route
         assert_eq!(routing.len(), 4);
         assert_eq!(routing.get_source(input_ports[1]), Some(output_ports[0]));
         assert_eq!(routing.get_source(input_ports[2]), Some(output_ports[1]));
     }
 
     #[test]
-    fn test_routing_table_resolves_proxies() {
+    fn test_routing_table_handles_system_ports() {
         let (topo, _, _, _) = create_simple_topology();
 
-        // The routing table should be able to handle topology with proxies
+        // The routing table should be able to handle topology with system ports
         // This test verifies that from_topology doesn't panic and returns valid results
         let routing = RoutingTable::from_topology(&topo).unwrap();
 

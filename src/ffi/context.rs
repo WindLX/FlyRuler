@@ -226,6 +226,12 @@ impl PyExecutionPlan {
         PySlicePlan::new(self.inner.continuous_states_plan.clone())
     }
 
+    /// Get the continuous tangent/velocity slice plan.
+    #[getter]
+    pub fn continuous_tangents_plan(&self) -> PySlicePlan {
+        PySlicePlan::new(self.inner.continuous_tangents_plan.clone())
+    }
+
     /// Get the discrete states slice plan.
     #[getter]
     pub fn discrete_states_plan(&self) -> PySlicePlan {

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::error::FlyRulerResult;
+use crate::error::{FlyRulerError, FlyRulerResult};
 use crate::model::types::{Dimension, Manifold};
 use crate::model::{PortId, Topology};
 
@@ -8,7 +8,8 @@ use crate::model::{PortId, Topology};
 ///
 /// Groups state indices by their manifold type for proper geometric integration.
 /// Key: Manifold type, Value: List of index ranges (start, end)
-pub type ManifoldIndicesPlan = HashMap<Manifold, Vec<(usize, usize)>>;
+/// (storage_start, storage_end, tangent_start, tangent_end)
+pub type ManifoldIndicesPlan = HashMap<Manifold, Vec<(usize, usize, usize, usize)>>;
 
 /// Maps port IDs to indices in flat signal vectors.
 ///
@@ -84,7 +85,7 @@ impl SignalMapping {
 
 /// Maps port IDs to their manifold information.
 ///
-/// This is used to track the manifold type (Euclidean, SO3, SE3, etc.)
+/// This is used to track the manifold type (Euclidean, SO3, etc.)
 /// for each state port, which is essential for proper state integration
 /// and numerical computation.
 #[derive(Debug, Clone, Default)]
@@ -229,6 +230,8 @@ pub struct ModelDimensions {
 pub struct VectorLayout {
     /// Continuous state vector layout: x
     pub(crate) continuous_states: SignalMapping,
+    /// Continuous tangent/velocity vector layout: xdot
+    pub(crate) continuous_tangents: SignalMapping,
     /// Discrete state vector layout: z
     pub(crate) discrete_states: SignalMapping,
     /// Parameter vector layout: p
@@ -247,6 +250,7 @@ impl VectorLayout {
         let sorted_block_ids = topo.sorted_block_ids();
 
         let mut continuous_states_ports = Vec::new();
+        let mut continuous_tangent_ports = Vec::new();
         let mut discrete_states_ports = Vec::new();
         let mut parameter_ports = Vec::new();
         let mut continuous_manifolds_data = Vec::new();
@@ -256,11 +260,20 @@ impl VectorLayout {
             let block = topo.get_block_data(block_id)?;
 
             // Collect continuous states, discrete states, and parameters using iterators
-            continuous_states_ports.extend(block.iter_continuous_states().filter_map(|&port_id| {
-                topo.get_port_data(port_id)
-                    .ok()
-                    .map(|port| (port_id, port.dim()))
-            }));
+            for &port_id in block.iter_continuous_states() {
+                let port = topo.get_port_data(port_id)?;
+                let storage_dim = port.dim();
+                let manifold = if let crate::model::entity::PortKind::State(spec) = port.kind() {
+                    spec.manifold()
+                } else {
+                    Manifold::Euclidean
+                };
+                let tangent_dim = manifold
+                    .tangent_dim(storage_dim)
+                    .map_err(|message| FlyRulerError::InvalidManifold { message })?;
+                continuous_states_ports.push((port_id, storage_dim));
+                continuous_tangent_ports.push((port_id, tangent_dim));
+            }
 
             // Collect continuous state manifolds
             continuous_manifolds_data.extend(block.iter_continuous_states().filter_map(
@@ -289,7 +302,7 @@ impl VectorLayout {
         }
 
         // Also collect top-level system inputs/outputs
-        // These are SystemProxy ports that connect to external world
+        // These are SystemInput / SystemOutput ports that connect to external world
         let root_system = topo.get_root_system()?;
         let mut root_inputs: Vec<_> = root_system.iter_inputs().collect();
         root_inputs.sort_by(|(left_name, _), (right_name, _)| left_name.cmp(right_name));
@@ -311,6 +324,7 @@ impl VectorLayout {
 
         Ok(Self {
             continuous_states: SignalMapping::from_ports(&continuous_states_ports),
+            continuous_tangents: SignalMapping::from_ports(&continuous_tangent_ports),
             discrete_states: SignalMapping::from_ports(&discrete_states_ports),
             parameters: SignalMapping::from_ports(&parameter_ports),
             inputs,
@@ -346,20 +360,29 @@ impl VectorLayout {
     /// maps to a list of (start, end) index ranges in the flat state vector.
     ///
     /// This is used by the integrator to apply geometric integration
-    /// methods (e.g., quaternion normalization for SO3/Quaternion states).
+    /// methods.
     pub fn build_manifold_indices_plan(&self) -> ManifoldIndicesPlan {
         let mut plan: ManifoldIndicesPlan = HashMap::new();
 
         for (port_id, manifold) in self.continuous_manifolds.iter() {
-            if let Some((start, dim)) = self.continuous_states.get_layout(port_id) {
-                let end = start + dim.num_elements();
-                plan.entry(manifold).or_default().push((start, end));
+            if let (Some((state_start, state_dim)), Some((tangent_start, tangent_dim))) = (
+                self.continuous_states.get_layout(port_id),
+                self.continuous_tangents.get_layout(port_id),
+            ) {
+                let state_end = state_start + state_dim.num_elements();
+                let tangent_end = tangent_start + tangent_dim.num_elements();
+                plan.entry(manifold).or_default().push((
+                    state_start,
+                    state_end,
+                    tangent_start,
+                    tangent_end,
+                ));
             }
         }
 
         // Sort indices within each manifold type for deterministic order
         for indices in plan.values_mut() {
-            indices.sort_by_key(|(start, _)| *start);
+            indices.sort_by_key(|(start, _, _, _)| *start);
         }
 
         plan
@@ -437,6 +460,34 @@ mod tests {
         assert_eq!(mapping.get_layout(p_missing), None);
         assert_eq!(mapping.get_start(p_missing), None);
         assert_eq!(mapping.get_size(p_missing), None);
+    }
+
+    #[test]
+    fn test_so3_state_has_three_dimensional_tangent_layout() {
+        let mut topo = Topology::new();
+        let root = topo.get_root_id();
+        let block = topo.add_block(root, "attitude").unwrap();
+        topo.add_state_to_block(
+            block,
+            "quat",
+            Dimension::Vector(4),
+            crate::model::types::Manifold::SO3,
+            DType::Float,
+            "SO3 attitude",
+            "",
+        )
+        .unwrap();
+
+        let layout = VectorLayout::from_topology(&topo).unwrap();
+
+        assert_eq!(layout.continuous_states.total_size(), 4);
+        assert_eq!(layout.continuous_tangents.total_size(), 3);
+        assert_eq!(
+            layout
+                .build_manifold_indices_plan()
+                .get(&crate::model::types::Manifold::SO3),
+            Some(&vec![(0, 4, 0, 3)])
+        );
     }
 
     #[test]
@@ -550,8 +601,14 @@ mod tests {
             )
             .unwrap();
 
-        let sp1 = topo.expose_output_for_system(root, "out1", p1).unwrap();
-        let sp2 = topo.expose_output_for_system(root, "out2", p2).unwrap();
+        let sp1 = topo
+            .add_output_to_system(root, "out1", Dimension::Vector(3), DType::Float, "", "")
+            .unwrap();
+        let sp2 = topo
+            .add_output_to_system(root, "out2", Dimension::Vector(2), DType::Float, "", "")
+            .unwrap();
+        topo.connect(p1, sp1).unwrap();
+        topo.connect(p2, sp2).unwrap();
 
         let layout = VectorLayout::from_topology(&topo).unwrap();
 

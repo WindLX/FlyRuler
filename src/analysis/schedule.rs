@@ -64,7 +64,7 @@ impl ExecutionSchedule {
                     let src_port_data = topo.get_port_data(source_port)?;
                     let is_input_dep = match src_port_data.kind() {
                         PortKind::Output(spec) => spec.is_input_dependent(),
-                        // OutputProxy / other kinds default to input-dependent
+                        // SystemOutput / other kinds default to input-dependent
                         _ => true,
                     };
                     if is_input_dep {

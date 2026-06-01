@@ -12,7 +12,8 @@ from fly_ruler_core.core.interface import (
     OutputSpec,
     ParamSpec,
     StateSpec,
-    SystemProxySpec,
+    SystemInputSpec,
+    SystemOutputSpec,
 )
 from fly_ruler_core.core.port import (
     DiscreteStatePort,
@@ -21,7 +22,8 @@ from fly_ruler_core.core.port import (
     ParamPort,
     Port,
     StatePort,
-    SystemProxyPort,
+    SystemInputPort,
+    SystemOutputPort,
 )
 
 
@@ -219,61 +221,29 @@ class TestParamPort:
         assert port.unit == "dB"
 
 
-class TestSystemProxyPort:
-    """Tests for SystemProxyPort class."""
+class TestSystemInputPort:
+    """Tests for SystemInputPort class."""
 
-    def test_create_proxy_port(
+    def test_create_input_port(
         self, port_topology: PyTopology, port_id: PortId
     ) -> None:
-        """Test creating a SystemProxyPort."""
-        spec = SystemProxySpec(
-            name="proxy_input", dim=(1,), target_port_path="Subsystem.block::input"
-        )
-        target_id = port_topology.add_input(
-            port_topology.add_block(port_topology.root, "target_block"),
-            "target_in",
-            [1],
-            "Float",
-            "",
-            "",
-        )
-        port = SystemProxyPort(port_topology, port_id, spec, target_id)
+        """Test creating a SystemInputPort."""
+        spec = SystemInputSpec(name="sys_in", dim=(1,))
+        port = SystemInputPort(port_topology, port_id, spec)
 
         assert isinstance(port, Port)
-        assert isinstance(port, SystemProxyPort)
+        assert isinstance(port, SystemInputPort)
 
-    def test_proxy_port_target_path(
+
+class TestSystemOutputPort:
+    """Tests for SystemOutputPort class."""
+
+    def test_create_output_port(
         self, port_topology: PyTopology, port_id: PortId
     ) -> None:
-        """Test SystemProxyPort target_port_path property."""
-        spec = SystemProxySpec(
-            name="proxy_input", dim=(1,), target_port_path="Subsystem.block::input"
-        )
-        target_id = port_topology.add_input(
-            port_topology.add_block(port_topology.root, "target_block"),
-            "target_in",
-            [1],
-            "Float",
-            "",
-            "",
-        )
-        port = SystemProxyPort(port_topology, port_id, spec, target_id)
+        """Test creating a SystemOutputPort."""
+        spec = SystemOutputSpec(name="sys_out", dim=(3,))
+        port = SystemOutputPort(port_topology, port_id, spec)
 
-        assert port.target_port_path == "Subsystem.block::input"
-
-    def test_proxy_port_target_id(
-        self, port_topology: PyTopology, port_id: PortId
-    ) -> None:
-        """Test SystemProxyPort target_port_id property."""
-        spec = SystemProxySpec(name="proxy_input", dim=(1,), target_port_path="")
-        target_id = port_topology.add_input(
-            port_topology.add_block(port_topology.root, "target_block"),
-            "target_in",
-            [1],
-            "Float",
-            "",
-            "",
-        )
-        port = SystemProxyPort(port_topology, port_id, spec, target_id)
-
-        assert port.target_port_id == target_id
+        assert isinstance(port, Port)
+        assert isinstance(port, SystemOutputPort)

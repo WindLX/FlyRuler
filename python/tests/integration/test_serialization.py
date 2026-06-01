@@ -134,7 +134,6 @@ class TestSystemSchema:
                     "dtype": "Float",
                     "description": "",
                     "unit": "",
-                    "target_port_path": "Block::input",
                 }
             ],
             exposed_outputs=[
@@ -144,7 +143,6 @@ class TestSystemSchema:
                     "dtype": "Float",
                     "description": "",
                     "unit": "",
-                    "target_port_path": "Block::output",
                 }
             ],
         )
@@ -154,10 +152,8 @@ class TestSystemSchema:
 
         assert len(restored.exposed_inputs) == 1
         assert restored.exposed_inputs[0]["name"] == "sys_in"
-        assert restored.exposed_inputs[0]["target_port_path"] == "Block::input"
         assert len(restored.exposed_outputs) == 1
         assert restored.exposed_outputs[0]["name"] == "sys_out"
-        assert restored.exposed_outputs[0]["target_port_path"] == "Block::output"
 
     def test_cross_subsystem_connection(self) -> None:
         conn = ConnectionSchema(
@@ -230,17 +226,17 @@ class TestDumpSystem:
 
     def test_dump_system_with_exposed_ports(self, root_system: System[Any]) -> None:
         block = root_system.add_block(IOBlock, "Block")
-        root_system.expose_input("sys_in", block.inputs["in"])
-        root_system.expose_output("sys_out", block.outputs["out"])
+        sys_in = root_system.add_input("sys_in", dim=block.inputs["in"].dim)
+        root_system.connect(sys_in, block.inputs["in"])
+        sys_out = root_system.add_output("sys_out", dim=block.outputs["out"].dim)
+        root_system.connect(block.outputs["out"], sys_out)
 
         result = dump_system(root_system)
 
         assert len(result.exposed_inputs) == 1
         assert result.exposed_inputs[0]["name"] == "sys_in"
-        assert result.exposed_inputs[0]["target_port_path"] == "Block::in"
         assert len(result.exposed_outputs) == 1
         assert result.exposed_outputs[0]["name"] == "sys_out"
-        assert result.exposed_outputs[0]["target_port_path"] == "Block::out"
 
     def test_dump_system_with_nested_subsystems(self, root_system: System[Any]) -> None:
         sub = root_system.add_subsystem("Sub")

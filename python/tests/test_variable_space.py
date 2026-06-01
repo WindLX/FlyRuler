@@ -111,8 +111,10 @@ def _compile(system: System[Any]) -> Any:
 def test_variable_spaces_collect_top_level_names_and_metadata() -> None:
     system = System(_NumpyMiniBackend, name="vars")  # type: ignore[type-abstract]
     block = system.add_block(_VariableBlock, "block")
-    system.expose_input("command", block.inputs["u"])
-    system.expose_output("position", block.outputs["y"])
+    system.add_input("command", dim=(1,))
+    system.connect(system.command, block.inputs["u"])  # type: ignore[attr-defined]
+    system.add_output("position", dim=(1,), unit="m")
+    system.connect(block.outputs["y"], system.position)  # type: ignore[attr-defined]
 
     model = _compile(system)
 
@@ -147,14 +149,16 @@ def test_so3_state_has_tangent_variable_space() -> None:
 def test_variable_space_build_and_read_match_legacy_methods() -> None:
     system = System(_NumpyMiniBackend, name="vars")  # type: ignore[type-abstract]
     block = system.add_block(_VariableBlock, "block")
-    system.expose_input("command", block.inputs["u"])
-    system.expose_output("position", block.outputs["y"])
+    system.add_input("command", dim=(1,))
+    system.connect(system.command, block.inputs["u"])  # type: ignore[attr-defined]
+    system.add_output("position", dim=(1,))
+    system.connect(block.outputs["y"], system.position)  # type: ignore[attr-defined]
 
     model = _compile(system)
 
     np.testing.assert_allclose(
         model.u.build({"command": np.array([3.0])}),
-        model.build_u({system.exposed_input_ports["command"].path: np.array([3.0])}),
+        model.build_u({system.input_ports["command"].path: np.array([3.0])}),
     )
     np.testing.assert_allclose(
         model.x.build({"x": np.array([4.0])}),
@@ -179,8 +183,10 @@ def test_variable_space_qualifies_conflicting_auto_names() -> None:
     system = System(_NumpyMiniBackend, name="vars")  # type: ignore[type-abstract]
     a = system.add_block(_VariableBlock, "a")
     b = system.add_block(_VariableBlock, "b")
-    system.expose_input("a_command", a.inputs["u"])
-    system.expose_input("b_command", b.inputs["u"])
+    system.add_input("a_command", dim=(1,))
+    system.connect(system.a_command, a.inputs["u"])  # type: ignore[attr-defined]
+    system.add_input("b_command", dim=(1,))
+    system.connect(system.b_command, b.inputs["u"])  # type: ignore[attr-defined]
 
     model = _compile(system)
 
@@ -195,7 +201,8 @@ def test_variable_space_qualifies_conflicting_auto_names() -> None:
 def test_interface_alias_overrides_auto_name() -> None:
     system = System(_NumpyMiniBackend, name="vars")  # type: ignore[type-abstract]
     block = system.add_block(_VariableBlock, "block")
-    system.expose_input("command", block.inputs["u"])
+    system.add_input("command", dim=(1,))
+    system.connect(system.command, block.inputs["u"])  # type: ignore[attr-defined]
     system.interface.alias("position_state", block.states["x"])
 
     model = _compile(system)
@@ -211,8 +218,10 @@ def test_interface_alias_can_group_multiple_variables_for_building() -> None:
     system = System(_NumpyMiniBackend, name="vars")  # type: ignore[type-abstract]
     a = system.add_block(_VariableBlock, "a")
     b = system.add_block(_VariableBlock, "b")
-    system.expose_input("a_command", a.inputs["u"])
-    system.expose_input("b_command", b.inputs["u"])
+    system.add_input("a_command", dim=(1,))
+    system.connect(system.a_command, a.inputs["u"])  # type: ignore[attr-defined]
+    system.add_input("b_command", dim=(1,))
+    system.connect(system.b_command, b.inputs["u"])  # type: ignore[attr-defined]
     system.interface.alias("shared_gain", a.params["gain"], b.params["gain"])
 
     model = _compile(system)
@@ -222,3 +231,135 @@ def test_interface_alias_can_group_multiple_variables_for_building() -> None:
         model.p.build({"shared_gain": [9.0]}),
         model.build_p({a.params["gain"].path: [9.0], b.params["gain"].path: [9.0]}),
     )
+
+
+def test_anonymous_block_compiles_and_runs() -> None:
+    """Test that an anonymous block can be compiled and executed."""
+    system = System(_NumpyMiniBackend, name="anon")  # type: ignore[type-abstract]
+    a = system.add_block(_VariableBlock, "a")
+    b = system.add_block(_VariableBlock, "b")
+
+    anon_outputs, anon = system.add_anonymous_block(
+        inputs={"sig": a.outputs["y"]},
+        outputs={"out": {"dim": (1,), "dtype": "Float"}},
+        compute=lambda t, u: {"out": u.sig * 2},
+    )
+
+    system.add_input("cmd", dim=(1,))
+    system.connect(system.cmd, a.inputs["u"])  # type: ignore[attr-defined]
+    system.wire(
+        anon.outputs["out"] >> b.inputs["u"],
+    )
+
+    model = _compile(system)
+
+    # Verify topology includes the anonymous block
+    assert anon.name in system.blocks
+    assert anon.name.startswith("_anon_")
+
+    # Run one step: cmd=0 so a.u=0, a.y=0, anon.out=0, b.xdot=0
+    t = np.array([0.0])
+    u = model.u.build({"cmd": [0.0]})
+    x = model.x.build({"a.x": [1.0], "b.x": [0.0]})
+    xd = model.xd.build({})
+    p = model.p.build({})
+    xdot, _xd, y, _mon = model.continuous_fn(t, x, xd, u, p)
+    np.testing.assert_allclose(xdot, [0.0, 0.0])
+
+
+def test_anonymous_block_with_port_input_inference_compiles() -> None:
+    """Test anonymous block with Port-based input dimension inference."""
+    system = System(_NumpyMiniBackend, name="anon")  # type: ignore[type-abstract]
+    a = system.add_block(_VariableBlock, "a")
+    b = system.add_block(_VariableBlock, "b")
+
+    # Use an existing Port to infer dim, dtype, unit, description
+    anon_outputs, anon = system.add_anonymous_block(
+        inputs={"sig": a.outputs["y"]},
+        outputs={"out": {"dim": (1,), "dtype": "Float"}},
+        compute=lambda t, u: {"out": u.sig + 1},
+    )
+
+    system.add_input("cmd", dim=(1,))
+    system.connect(system.cmd, a.inputs["u"])  # type: ignore[attr-defined]
+    system.wire(
+        anon.outputs["out"] >> b.inputs["u"],
+    )
+
+    model = _compile(system)
+
+    # Verify inferred metadata
+    assert anon.inputs["sig"].dim == (1,)
+    assert anon.inputs["sig"].unit == "m"
+
+    # Run and verify: anon.out = a.y + 1 = a.u + 1 = cmd + 1 = 1.0
+    t = np.array([0.0])
+    u = model.u.build({"cmd": [0.0]})
+    x = model.x.build({"a.x": [3.0], "b.x": [0.0]})
+    xd = model.xd.build({})
+    p = model.p.build({})
+    xdot, _xd, y, _mon = model.continuous_fn(t, x, xd, u, p)
+    # a.xdot = a.u = 0.0, b.xdot = b.u = anon.out = 1.0
+    np.testing.assert_allclose(xdot, [0.0, 1.0])
+
+
+def test_anonymous_block_multiple_outputs() -> None:
+    """Test anonymous block with multiple outputs (slicing)."""
+    system = System(_NumpyMiniBackend, name="anon")  # type: ignore[type-abstract]
+
+    # Create a block with a 3-element output
+    class _VectorBlock(ConfiglessBlock[Any]):
+        @classmethod
+        def define(cls, config: BlockConfig) -> BlockDefinition:
+            return (
+                BlockDefinition()
+                .declare_input("u", dim=(1,))
+                .declare_output("y", dim=(3,))
+            )
+
+        def compute_input_dep_outputs(
+            self, t: Any, x: Any, xd: Any, u: Any, p: Any
+        ) -> SymbolGroup[Any]:
+            return SymbolGroup(y=np.array([u.u[0], u.u[0] + 1, u.u[0] + 2]))
+
+        def compute_derivatives(
+            self, t: Any, x: Any, xd: Any, u: Any, p: Any
+        ) -> SymbolGroup[Any]:
+            return SymbolGroup(x=u.u)
+
+    src = system.add_block(_VectorBlock, "src")
+    dst0 = system.add_block(_VariableBlock, "dst0")
+    dst1 = system.add_block(_VariableBlock, "dst1")
+
+    anon_outputs, anon = system.add_anonymous_block(
+        inputs={"sig": src.outputs["y"]},
+        outputs={
+            "out0": {"dim": (1,), "dtype": "Float"},
+            "out1": {"dim": (1,), "dtype": "Float"},
+        },
+        compute=lambda t, u: {
+            "out0": u.sig[0:1],
+            "out1": u.sig[1:2],
+        },
+    )
+
+    system.add_input("cmd", dim=(1,))
+    system.connect(system.cmd, src.inputs["u"])  # type: ignore[attr-defined]
+    system.wire(
+        anon.outputs["out0"] >> dst0.inputs["u"],
+        anon.outputs["out1"] >> dst1.inputs["u"],
+    )
+
+    model = _compile(system)
+
+    t = np.array([0.0])
+    u = model.u.build({"cmd": [0.0]})
+    # _VectorBlock has no state, only _VariableBlock (dst0, dst1) have states
+    x = model.x.build({"dst0.x": [0.0], "dst1.x": [0.0]})
+    xd = model.xd.build({})
+    p = model.p.build({})
+    xdot, _xd, y, _mon = model.continuous_fn(t, x, xd, u, p)
+
+    # src.y = [0, 1, 2], anon.out0 = [0], anon.out1 = [1]
+    # dst0.xdot = [0], dst1.xdot = [1]
+    np.testing.assert_allclose(xdot, [0.0, 1.0])

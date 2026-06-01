@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::ids::{BlockId, PortId, SystemId};
+use crate::model::ids::{BlockId, SystemId};
 use crate::model::types::{DType, Dimension, Manifold};
 
 /// 连续状态端口规格 (StateSpec)
@@ -10,7 +10,7 @@ use crate::model::types::{DType, Dimension, Manifold};
 ///
 /// # 字段说明
 ///
-/// - `manifold` - 状态所在的流形（欧几里得、四元数、SO3、SE3 等）
+/// - `manifold` - 状态所在的流形（Euclidean 或 SO3）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StateSpec {
     manifold: Manifold,
@@ -66,52 +66,19 @@ impl OutputSpec {
     }
 }
 
-/// 系统代理端口规格 (SystemProxySpec)
-///
-/// 定义系统代理端口，用于在子系统的边界上代理内部块的端口。
-/// 这允许外部系统通过子系统的代理端口访问内部块的端口，
-/// 实现了端口的可视化和逻辑分组。
-///
-/// # 字段说明
-///
-/// - `target_port_id` - 被代理的目标端口 ID（通常是子系统内部块的端口）
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SystemProxySpec {
-    target_port_id: PortId,
-}
-
-impl SystemProxySpec {
-    /// 创建新的系统代理端口规格
-    ///
-    /// # 参数
-    ///
-    /// - `target_port_id` - 被代理的目标端口 ID
-    ///
-    /// # 返回值
-    ///
-    /// 返回新创建的 `SystemProxySpec` 实例
-    pub fn new(target_port_id: PortId) -> Self {
-        SystemProxySpec { target_port_id }
-    }
-
-    pub fn target_port_id(&self) -> PortId {
-        self.target_port_id
-    }
-}
-
 /// 端口类型枚举 (PortKind)
 ///
 /// 表示端口的不同类型和对应的规格。每种端口类型都有其特定的含义和用途。
 ///
 /// # 变体说明
 ///
-/// - `Input` - 输入端口，接收来自其他块的数据
-/// - `Output(OutputSpec)` - 输出端口，发送计算结果到其他块。`OutputSpec` 标记该输出是否依赖当前输入
+/// - `Input` - 块的输入端口，接收来自其他块的数据
+/// - `Output(OutputSpec)` - 块的输出端口，发送计算结果到其他块。`OutputSpec` 标记该输出是否依赖当前输入
 /// - `State(StateSpec)` - 连续状态端口，在 ODE 求解器中使用
 /// - `DiscreteState` - 离散状态端口，在采样时刻更新
 /// - `Parameter` - 参数端口，表示块的可配置参数
-/// - `InputProxy(SystemProxySpec)` - 输入代理端口，代理子系统的输入，target 指向内部 Block 的 Input
-/// - `OutputProxy(SystemProxySpec)` - 输出代理端口，代理子系统的输出，target 指向内部 Block 的 Output
+/// - `SystemInput` - 系统的输入端口，可作为 `connect` 的源，向多个块输入分发数据
+/// - `SystemOutput` - 系统的输出端口，可作为 `connect` 的目标，聚合单个块输出
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum PortKind {
     Input,
@@ -119,8 +86,8 @@ pub enum PortKind {
     State(StateSpec),
     DiscreteState,
     Parameter,
-    InputProxy(SystemProxySpec),
-    OutputProxy(SystemProxySpec),
+    SystemInput,
+    SystemOutput,
 }
 
 impl PortKind {
@@ -144,12 +111,12 @@ impl PortKind {
         PortKind::Parameter
     }
 
-    pub fn input_proxy(target_port_id: PortId) -> Self {
-        PortKind::InputProxy(SystemProxySpec::new(target_port_id))
+    pub fn system_input() -> Self {
+        PortKind::SystemInput
     }
 
-    pub fn output_proxy(target_port_id: PortId) -> Self {
-        PortKind::OutputProxy(SystemProxySpec::new(target_port_id))
+    pub fn system_output() -> Self {
+        PortKind::SystemOutput
     }
 }
 
@@ -160,7 +127,7 @@ impl PortKind {
 /// # 变体说明
 ///
 /// - `Block(BlockId)` - 端口属于某个块
-/// - `System(SystemId)` - 端口属于某个子系统（通常是代理端口）
+/// - `System(SystemId)` - 端口属于某个子系统（系统级输入/输出端口）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum PortOwner {
     Block(BlockId),
@@ -235,9 +202,8 @@ impl PortData {
         }
     }
 
-    pub fn system_input_proxy(
+    pub fn system_input(
         name: &str,
-        target_port_id: PortId,
         dim: Dimension,
         dtype: DType,
         description: &str,
@@ -246,7 +212,7 @@ impl PortData {
     ) -> Self {
         PortData {
             name: name.to_string(),
-            kind: PortKind::input_proxy(target_port_id),
+            kind: PortKind::system_input(),
             dtype,
             dim,
             description: description.into(),
@@ -255,9 +221,8 @@ impl PortData {
         }
     }
 
-    pub fn system_output_proxy(
+    pub fn system_output(
         name: &str,
-        target_port_id: PortId,
         dim: Dimension,
         dtype: DType,
         description: &str,
@@ -266,7 +231,7 @@ impl PortData {
     ) -> Self {
         PortData {
             name: name.to_string(),
-            kind: PortKind::output_proxy(target_port_id),
+            kind: PortKind::system_output(),
             dtype,
             dim,
             description: description.into(),

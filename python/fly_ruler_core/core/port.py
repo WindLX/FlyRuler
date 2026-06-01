@@ -10,7 +10,8 @@ from .interface import (
     ParamSpec,
     PortSpecBase,
     StateSpec,
-    SystemProxySpec,
+    SystemInputSpec,
+    SystemOutputSpec,
 )
 
 TSpec = TypeVar("TSpec", bound=PortSpecBase)
@@ -95,23 +96,13 @@ class ParamPort(Port[ParamSpec]):
     ...
 
 
-class SystemProxyPort(Port[SystemProxySpec]):
-    """系统代理端口代理"""
+class SystemInputPort(Port[SystemInputSpec]):
+    """系统输入端口代理"""
 
-    def __init__(
-        self,
-        topology: PyTopology,
-        id: PortId,
-        spec: SystemProxySpec,
-        target_port_id: PortId,
-    ):
-        super().__init__(topology, id, spec)
-        self._target_port_id = target_port_id
+    ...
 
-    @property
-    def target_port_path(self) -> str:
-        return self._spec.target_port_path
 
-    @property
-    def target_port_id(self) -> PortId:
-        return self._target_port_id
+class SystemOutputPort(Port[SystemOutputSpec]):
+    """系统输出端口代理"""
+
+    ...

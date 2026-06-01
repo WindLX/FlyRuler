@@ -165,7 +165,6 @@ class TestSystemSchema:
                     "dtype": "Float",
                     "description": "",
                     "unit": "",
-                    "target_port_path": "block::input",
                 }
             ],
             exposed_outputs=[
@@ -175,7 +174,6 @@ class TestSystemSchema:
                     "dtype": "Float",
                     "description": "",
                     "unit": "",
-                    "target_port_path": "block::output",
                 }
             ],
         )
@@ -282,7 +280,6 @@ class TestSchemaIntegration:
             "dtype": "Float",
             "description": "",
             "unit": "",
-            "target_port_path": "OuterBlock::input",
         }
         exposed_out = {
             "name": "output",
@@ -290,7 +287,6 @@ class TestSchemaIntegration:
             "dtype": "Float",
             "description": "",
             "unit": "",
-            "target_port_path": "InnerSystem.InnerBlock::output",
         }
         alias = InterfaceAliasSchema(
             name="control",

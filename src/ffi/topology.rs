@@ -1,5 +1,6 @@
 use pyo3::prelude::*;
 
+use crate::error::FlyRulerError;
 use crate::error::IntoPyResult;
 use crate::model::types::{DType, Dimension, Manifold};
 use crate::model::{BlockId, PortId, SystemId, Topology};
@@ -119,7 +120,8 @@ impl PyTopology {
                 block_id,
                 name,
                 Dimension::from_vec(&dim)?,
-                Manifold::from(manifold),
+                Manifold::try_from_str(manifold)
+                    .map_err(|message| FlyRulerError::InvalidManifold { message })?,
                 DType::from(dtype),
                 description,
                 unit,
@@ -169,25 +171,45 @@ impl PyTopology {
             .into_py()
     }
 
-    pub fn expose_input(
+    pub fn add_input_to_system(
         &mut self,
         system_id: SystemId,
         name: &str,
-        target_port_id: PortId,
+        dim: Vec<usize>,
+        dtype: &str,
+        description: &str,
+        unit: &str,
     ) -> PyResult<PortId> {
         self.inner
-            .expose_input_for_system(system_id, name, target_port_id)
+            .add_input_to_system(
+                system_id,
+                name,
+                Dimension::from_vec(&dim)?,
+                DType::from(dtype),
+                description,
+                unit,
+            )
             .into_py()
     }
 
-    pub fn expose_output(
+    pub fn add_output_to_system(
         &mut self,
         system_id: SystemId,
         name: &str,
-        target_port_id: PortId,
+        dim: Vec<usize>,
+        dtype: &str,
+        description: &str,
+        unit: &str,
     ) -> PyResult<PortId> {
         self.inner
-            .expose_output_for_system(system_id, name, target_port_id)
+            .add_output_to_system(
+                system_id,
+                name,
+                Dimension::from_vec(&dim)?,
+                DType::from(dtype),
+                description,
+                unit,
+            )
             .into_py()
     }
 

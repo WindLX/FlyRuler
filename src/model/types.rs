@@ -205,9 +205,7 @@ impl Dimension {
 /// # 变体
 ///
 /// - `Euclidean` - 欧几里得空间（默认），标准的向量空间
-/// - `Quaternion` - 四元数，用于表示三维旋转，位于 ℝ⁴ 中，但只有 3 个自由度
-/// - `SO3` - 特殊正交群，3×3 旋转矩阵，9 个元素但只有 3 个自由度
-/// - `SE3` - 特殊欧几里得群，刚体变换群，包括旋转和平移
+/// - `SO3` - 特殊正交群，v1 以 unit quaternion 存储，切空间为 3 维角速度
 ///
 /// # 例子
 ///
@@ -215,28 +213,45 @@ impl Dimension {
 /// use fly_ruler_core::types::basic::Manifold;
 ///
 /// let euclidean = Manifold::Euclidean;
-/// let quat = Manifold::Quaternion;
 /// let rotation = Manifold::SO3;
-/// let transform = Manifold::SE3;
 ///
 /// assert_eq!(Manifold::default(), Manifold::Euclidean);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Manifold {
     Euclidean,
-    Quaternion,
     SO3,
-    SE3,
 }
 
 impl From<&str> for Manifold {
     fn from(s: &str) -> Self {
+        Self::try_from_str(s).unwrap_or_default()
+    }
+}
+
+impl Manifold {
+    pub fn try_from_str(s: &str) -> Result<Self, String> {
         match s {
-            "Euclidean" => Manifold::Euclidean,
-            "Quaternion" => Manifold::Quaternion,
-            "SO3" => Manifold::SO3,
-            "SE3" => Manifold::SE3,
-            _ => Manifold::default(),
+            "Euclidean" => Ok(Manifold::Euclidean),
+            "SO3" => Ok(Manifold::SO3),
+            _ => Err(format!(
+                "Unsupported manifold '{s}'. Supported manifolds are 'Euclidean' and 'SO3'."
+            )),
+        }
+    }
+
+    pub fn tangent_dim(&self, storage_dim: Dimension) -> Result<Dimension, String> {
+        match self {
+            Manifold::Euclidean => Ok(storage_dim),
+            Manifold::SO3 => {
+                if storage_dim == Dimension::Vector(4) {
+                    Ok(Dimension::Vector(3))
+                } else {
+                    Err(format!(
+                        "SO3 states must use dim=(4,) unit-quaternion storage, got {storage_dim:?}."
+                    ))
+                }
+            }
         }
     }
 }

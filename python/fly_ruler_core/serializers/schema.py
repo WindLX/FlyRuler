@@ -51,7 +51,7 @@ class SystemSchema(BaseModel):
     - blocks: 含 BlockDefinition 完整端口信息
     - subsystems: 递归嵌套
     - connections: 内部连线
-    - exposed_inputs/outputs: SystemProxySpec.model_dump() 字典列表
+    - exposed_inputs/outputs: SystemInputSpec/SystemOutputSpec.model_dump() 字典列表
     - interface_aliases: SystemInterface 别名映射
     """
 

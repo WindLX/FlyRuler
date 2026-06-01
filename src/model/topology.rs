@@ -26,7 +26,8 @@ use super::types::{DType, Dimension, Manifold};
 /// - **State**: 连续状态端口，伴随有导数端口
 /// - **DiscreteState**: 离散状态端口，伴随有更新端口
 /// - **Parameter**: 参数端口，具有默认值
-/// - **SystemProxy**: 系统代理端口，指向块的实际端口
+/// - **SystemInput**: 系统的输入端口，可作为连接的源向多个块输入分发数据
+/// - **SystemOutput**: 系统的输出端口，可作为连接的目标聚合单个块输出
 ///
 /// # 连接规则
 ///
@@ -35,6 +36,8 @@ use super::types::{DType, Dimension, Manifold};
 /// 3. 连接的两端维度必须兼容
 /// 4. 输出端口不能连接到其他输出端口
 /// 5. 输入端口不能连接到其他输入端口
+/// 6. 系统输入端口可以作为源，连接到多个块输入（天然一对多）
+/// 7. 系统输出端口可以作为目标，接收单个块输出
 ///
 /// # 例子
 ///
@@ -70,11 +73,6 @@ pub struct Topology {
     /// 图关系 Connectivity
     #[serde(serialize_with = "serialize_connections")]
     connections: SecondaryMap<PortId, PortId>,
-
-    /// 反向索引: target_port_id -> input_proxy_port_id
-    /// 用于快速查询某个端口是否被 InputProxy 代理
-    #[serde(serialize_with = "serialize_connections")]
-    input_proxy_targets: SecondaryMap<PortId, PortId>,
 
     root_id: SystemId,
 }
@@ -120,7 +118,6 @@ impl Topology {
             ports: SlotMap::with_key(),
             systems,
             connections: SecondaryMap::new(),
-            input_proxy_targets: SecondaryMap::new(),
             root_id,
         }
     }
@@ -384,6 +381,9 @@ impl Topology {
         description: &str,
         unit: &str,
     ) -> FlyRulerResult<PortId> {
+        manifold
+            .tangent_dim(dimension)
+            .map_err(|message| crate::error::FlyRulerError::InvalidManifold { message })?;
         self.add_port_to_block(
             block_id,
             name,
@@ -468,244 +468,121 @@ impl Topology {
         )
     }
 
-    /// 向系统暴露一个输入端口
+    /// 向系统添加一个输入端口
     ///
-    /// 这允许外部系统通过暴露的端口连接到内部块的端口。
+    /// 创建一个独立的系统级输入端口，可通过 `connect` 连接到系统内部的多个块输入。
     ///
     /// # 参数
     ///
     /// - `system_id`: 系统的 ID
-    /// - `name`: 暴露的端口名称，在系统中必须唯一
-    /// - `target_port_id`: 被暴露的块内端口的 ID
+    /// - `name`: 端口名称，在系统中必须唯一
+    /// - `dim`: 端口数据的维度
+    /// - `dtype`: 端口数据的数值类型
+    /// - `description`: 端口描述
+    /// - `unit`: 端口数据的物理单位
     ///
     /// # 返回值
     ///
-    /// 成功时返回暴露的端口的 ID，失败时返回错误。
+    /// 成功时返回新创建的端口 ID，失败时返回错误。
     ///
     /// # 错误
     ///
-    /// - `InvalidPortExpose`: 端口暴露无效
-    ///     - 目标端口必须是 Input 或 InputProxy 端口
-    ///     - 目标端口必须属于其子系统/块
-    ///     - 不能重复暴露同名端口
-    ///     - 不能重复暴露同一目标端口
+    /// - `InvalidPortExpose`: 端口创建无效（如同名端口已存在）
     /// - `SystemNotFound`: 指定的系统不存在
-    /// - `PortNotFound`: 指定的目标端口不存在
-    pub fn expose_input_for_system(
+    pub fn add_input_to_system(
         &mut self,
         system_id: SystemId,
         name: &str,
-        target_port_id: PortId,
+        dim: Dimension,
+        dtype: DType,
+        description: &str,
+        unit: &str,
     ) -> FlyRulerResult<PortId> {
-        // 2. 创建 PortData
-        let port = match self.ports.get(target_port_id) {
-            Some(port) => {
-                // Port 必须是 Input 或 InputProxy
-                if !matches!(port.kind(), PortKind::Input | PortKind::InputProxy(_)) {
-                    let port_name = self.get_port_path(target_port_id);
-                    let system_name = self.get_system_path(system_id);
-                    return Err(FlyRulerError::InvalidPortExpose {
-                        port_name,
-                        port_id: target_port_id,
-                        system_name,
-                        system_id,
-                        reason: "Target port must be an Input or InputProxy port.".to_string(),
-                    });
-                }
-                // Port 必须属于子系统或者子 Block
-                if !self.is_port_in_system(target_port_id, system_id) {
-                    let port_name = self.get_port_path(target_port_id);
-                    let system_name = self.get_system_path(system_id);
-                    return Err(FlyRulerError::InvalidPortExpose {
-                        port_name,
-                        port_id: target_port_id,
-                        system_name,
-                        system_id,
-                        reason: "Target port does not belong to the specified system.".to_string(),
-                    });
-                }
-                // Port 不能已经被暴露
-                if let Some(system_data) = self.systems.get(system_id) {
-                    // 1. 检查系统中是否已存在同名端口
-                    if system_data.contains_exposed_input_name(name) {
-                        let system_name = self.get_system_path(system_id);
-                        return Err(FlyRulerError::InvalidPortExpose {
-                            port_name: name.to_string(),
-                            port_id: target_port_id,
-                            system_name,
-                            system_id,
-                            reason: "An exposed input port with the same name already exists in the system."
-                                .to_string(),
-                        });
-                    }
-                } else {
-                    return Err(FlyRulerError::SystemNotFound { system_id });
-                }
-                // 2. 检查目标端口是否已经被任意 InputProxy 代理（使用反向索引）
-                if self.input_proxy_targets.contains_key(target_port_id) {
-                    let port_name = self.get_port_path(target_port_id);
-                    let system_name = self.get_system_path(system_id);
-                    return Err(FlyRulerError::InvalidPortExpose {
-                        port_name,
-                        port_id: target_port_id,
-                        system_name,
-                        system_id,
-                        reason: "The target port is already exposed as an input.".to_string(),
-                    });
-                }
-                // 检查目标端口是否已经有连接
-                if self.connections.contains_key(target_port_id) {
-                    let port_name = self.get_port_path(target_port_id);
-                    let system_name = self.get_system_path(system_id);
-                    return Err(FlyRulerError::InvalidPortExpose {
-                        port_name,
-                        port_id: target_port_id,
-                        system_name,
-                        system_id,
-                        reason: "Target port already has an incoming connection.".to_string(),
-                    });
-                }
-                port
-            }
-            None => {
-                return Err(FlyRulerError::PortNotFound {
-                    port_id: target_port_id,
-                });
-            }
-        };
-        let port_data = PortData::system_input_proxy(
-            name,
-            target_port_id,
-            port.dim(),
-            port.dtype(),
-            port.description(),
-            port.unit(),
-            system_id,
-        );
+        // 1. 验证系统存在
+        let system_data = self
+            .systems
+            .get(system_id)
+            .ok_or(FlyRulerError::SystemNotFound { system_id })?;
 
-        // 3. 插入 SlotMap
+        // 2. 检查系统中是否已存在同名端口
+        if system_data.contains_exposed_input_name(name) {
+            let system_name = self.get_system_path(system_id);
+            return Err(FlyRulerError::InvalidPortExpose {
+                port_name: name.to_string(),
+                port_id: PortId::default(),
+                system_name,
+                system_id,
+                reason: "An input port with the same name already exists in the system."
+                    .to_string(),
+            });
+        }
+
+        // 3. 创建 PortData
+        let port_data = PortData::system_input(name, dim, dtype, description, unit, system_id);
         let port_id = self.ports.insert(port_data);
 
-        // 4. 更新系统的 ports
+        // 4. 注册到系统
         if let Some(system_data) = self.systems.get_mut(system_id) {
             system_data.add_exposed_input(name.to_string(), port_id);
         }
 
-        // 5. 更新反向索引
-        self.input_proxy_targets.insert(target_port_id, port_id);
-
         Ok(port_id)
     }
 
-    /// 向系统暴露一个输出端口
+    /// 向系统添加一个输出端口
     ///
-    /// 这允许外部系统通过暴露的端口连接到内部块的端口。
+    /// 创建一个独立的系统级输出端口，可通过 `connect` 接收单个块输出。
     ///
     /// # 参数
     ///
     /// - `system_id`: 系统的 ID
-    /// - `name`: 暴露的端口名称，在系统中必须唯一
-    /// - `target_port_id`: 被暴露的块内端口的 ID
+    /// - `name`: 端口名称，在系统中必须唯一
+    /// - `dim`: 端口数据的维度
+    /// - `dtype`: 端口数据的数值类型
+    /// - `description`: 端口描述
+    /// - `unit`: 端口数据的物理单位
     ///
     /// # 返回值
     ///
-    /// 成功时返回暴露的端口的 ID，失败时返回错误。
+    /// 成功时返回新创建的端口 ID，失败时返回错误。
     ///
     /// # 错误
     ///
-    /// - `InvalidPortExpose`: 端口暴露无效
-    ///     - 目标端口必须是 Output 或 OutputProxy 端口
-    ///     - 目标端口必须属于其子系统/块
-    ///     - 不能重复暴露同名端口
-    ///     - 不能重复暴露同一目标端口
+    /// - `InvalidPortExpose`: 端口创建无效（如同名端口已存在）
     /// - `SystemNotFound`: 指定的系统不存在
-    /// - `PortNotFound`: 指定的目标端口不存在
-    pub fn expose_output_for_system(
+    pub fn add_output_to_system(
         &mut self,
         system_id: SystemId,
         name: &str,
-        target_port_id: PortId,
+        dim: Dimension,
+        dtype: DType,
+        description: &str,
+        unit: &str,
     ) -> FlyRulerResult<PortId> {
-        // 2. 创建 PortData
-        let port = match self.ports.get(target_port_id) {
-            Some(port) => {
-                // Port 必须是 Output 或 OutputProxy
-                if !matches!(port.kind(), PortKind::Output(_) | PortKind::OutputProxy(_)) {
-                    let port_name = self.get_port_path(target_port_id);
-                    let system_name = self.get_system_path(system_id);
-                    return Err(FlyRulerError::InvalidPortExpose {
-                        port_name,
-                        port_id: target_port_id,
-                        system_name,
-                        system_id,
-                        reason: "Target port must be an Output or OutputProxy port.".to_string(),
-                    });
-                }
-                // Port 必须属于子系统或者子 Block
-                if !self.is_port_in_system(target_port_id, system_id) {
-                    let port_name = self.get_port_path(target_port_id);
-                    let system_name = self.get_system_path(system_id);
-                    return Err(FlyRulerError::InvalidPortExpose {
-                        port_name,
-                        port_id: target_port_id,
-                        system_name,
-                        system_id,
-                        reason: "Target port does not belong to the specified system.".to_string(),
-                    });
-                }
-                // Port 不能已经被暴露
-                if let Some(system_data) = self.systems.get(system_id) {
-                    // 1. 检查系统中是否已存在同名端口
-                    if system_data.contains_exposed_output_name(name) {
-                        let system_name = self.get_system_path(system_id);
-                        return Err(FlyRulerError::InvalidPortExpose {
-                            port_name: name.to_string(),
-                            port_id: target_port_id,
-                            system_name,
-                            system_id,
-                            reason: "An exposed output port with the same name already exists in the system."
-                                .to_string(),
-                        });
-                    }
-                    // 2. 检查目标端口是否已经被暴露为输出端口
-                    if system_data.contains_exposed_output(&target_port_id) {
-                        let port_name = self.get_port_path(target_port_id);
-                        let system_name = self.get_system_path(system_id);
-                        return Err(FlyRulerError::InvalidPortExpose {
-                            port_name,
-                            port_id: target_port_id,
-                            system_name,
-                            system_id,
-                            reason:
-                                "The target port is already exposed as an output in the system."
-                                    .to_string(),
-                        });
-                    }
-                } else {
-                    return Err(FlyRulerError::SystemNotFound { system_id });
-                }
-                port
-            }
-            None => {
-                return Err(FlyRulerError::PortNotFound {
-                    port_id: target_port_id,
-                });
-            }
-        };
-        let port_data = PortData::system_output_proxy(
-            name,
-            target_port_id,
-            port.dim(),
-            port.dtype(),
-            port.description(),
-            port.unit(),
-            system_id,
-        );
+        // 1. 验证系统存在
+        let system_data = self
+            .systems
+            .get(system_id)
+            .ok_or(FlyRulerError::SystemNotFound { system_id })?;
 
-        // 3. 插入 SlotMap
+        // 2. 检查系统中是否已存在同名端口
+        if system_data.contains_exposed_output_name(name) {
+            let system_name = self.get_system_path(system_id);
+            return Err(FlyRulerError::InvalidPortExpose {
+                port_name: name.to_string(),
+                port_id: PortId::default(),
+                system_name,
+                system_id,
+                reason: "An output port with the same name already exists in the system."
+                    .to_string(),
+            });
+        }
+
+        // 3. 创建 PortData
+        let port_data = PortData::system_output(name, dim, dtype, description, unit, system_id);
         let port_id = self.ports.insert(port_data);
 
-        // 4. 更新系统的 ports
+        // 4. 注册到系统
         if let Some(system_data) = self.systems.get_mut(system_id) {
             system_data.add_exposed_output(name.to_string(), port_id);
         }
@@ -717,20 +594,19 @@ impl Topology {
     ///
     /// 建立从源端口到目标端口的连接。此操作会验证：
     /// 1. 两个端口都存在
-    /// 2. 源端口是有效的输出端口
-    /// 3. 目标端口是有效的输入端口
+    /// 2. 源端口是有效的输出端口或系统输入端口
+    /// 3. 目标端口是有效的输入端口或系统输出端口
     /// 4. 源端口未被连接到根系统的输出端口
     /// 5. 目标端口未被连接到根系统的输入端口
     /// 6. 目标和源端口属于同一个系统层级
     /// 7. 目标端口未被连接
-    /// 8. 目标端口未被 InputProxy 代理
-    /// 9. 两个端口的数据类型相同
-    /// 10. 两个端口的维度兼容
+    /// 8. 两个端口的数据类型相同
+    /// 9. 两个端口的维度兼容
     ///
     /// # 参数
     ///
-    /// - `src_port_id`: 源端口（输出端口）的 ID
-    /// - `dst_port_id`: 目标端口（输入端口）的 ID
+    /// - `src_port_id`: 源端口（输出端口或系统输入端口）的 ID
+    /// - `dst_port_id`: 目标端口（输入端口或系统输出端口）的 ID
     ///
     /// # 返回值
     ///
@@ -740,13 +616,12 @@ impl Topology {
     ///
     /// - `PortNotFound`: 源或目标端口不存在
     /// - `ConnectionError`: 连接无效，原因可能包括：
-    ///   - 源端口不是有效的输出端口
-    ///   - 目标端口不是有效的输入端口
+    ///   - 源端口不是有效的输出端口或系统输入端口
+    ///   - 目标端口不是有效的输入端口或系统输出端口
     ///   - 源端口是根系统的输出端口
     ///   - 目标端口是根系统的输入端口
     ///   - 源和目标端口不在同一系统层级下
     ///   - 目标端口已被连接
-    ///   - 目标端口已被 InputProxy 代理
     ///   - 数据类型不匹配
     ///   - 维度不兼容
     ///
@@ -788,13 +663,20 @@ impl Topology {
             })?;
 
         // 校验 PortKind
-        // Src 必须是 Output 或 OutputProxy（子系统的输出）
-        // Dst 必须是 Input 或 InputProxy（子系统的输入）
-        let is_src_valid = matches!(
+        // 有效的源：Output（块输出）、SystemInput（系统输入）、SystemOutput（系统输出）
+        // 有效的目标：Input（块输入）、SystemInput（系统输入）、SystemOutput（系统输出）
+        // 不允许：Input/State/DiscreteState/Parameter 作为源；Output/State/DiscreteState/Parameter 作为目标
+        let is_src_valid = !matches!(
             src_port.kind(),
-            PortKind::Output(_) | PortKind::OutputProxy(_)
+            PortKind::Input | PortKind::State(_) | PortKind::DiscreteState | PortKind::Parameter
         );
-        let is_dst_valid = matches!(dst_port.kind(), PortKind::Input | PortKind::InputProxy(_));
+        let is_dst_valid = !matches!(
+            dst_port.kind(),
+            PortKind::Output(_)
+                | PortKind::State(_)
+                | PortKind::DiscreteState
+                | PortKind::Parameter
+        );
 
         if !is_src_valid {
             return Err(FlyRulerError::ConnectionError {
@@ -802,7 +684,8 @@ impl Topology {
                 src_port_id,
                 tgt_port_name: self.get_port_path(dst_port_id),
                 tgt_port_id: dst_port_id,
-                reason: "Source port must be an Output or OutputProxy port.".to_string(),
+                reason: "Source port must be an Output, SystemInput or SystemOutput port."
+                    .to_string(),
             });
         }
 
@@ -812,38 +695,15 @@ impl Topology {
                 src_port_id,
                 tgt_port_name: self.get_port_path(dst_port_id),
                 tgt_port_id: dst_port_id,
-                reason: "Target port must be an Input or InputProxy port.".to_string(),
+                reason: "Target port must be an Input, SystemInput or SystemOutput port."
+                    .to_string(),
             });
         }
 
-        // 校验源端口不能是根系统的输出端口
-        if let PortOwner::System(sys_id) = src_port.owner()
-            && *sys_id == self.root_id
-        {
-            return Err(FlyRulerError::ConnectionError {
-                src_port_name: self.get_port_path(src_port_id),
-                src_port_id,
-                tgt_port_name: self.get_port_path(dst_port_id),
-                tgt_port_id: dst_port_id,
-                reason: "Source port cannot be a root system output port.".to_string(),
-            });
-        }
-
-        // 校验目标端口不能是根系统的输入端口
-        if let PortOwner::System(sys_id) = dst_port.owner()
-            && *sys_id == self.root_id
-        {
-            return Err(FlyRulerError::ConnectionError {
-                src_port_name: self.get_port_path(src_port_id),
-                src_port_id,
-                tgt_port_name: self.get_port_path(dst_port_id),
-                tgt_port_id: dst_port_id,
-                reason: "Target port cannot be a root system input port.".to_string(),
-            });
-        }
-
-        // 检查源端口的Owner和目标端口的Owner是否在同一系统层级下
-        let src_owner_system = match src_port.owner() {
+        // 检查源端口和目标端口是否在同一连接作用域内
+        // 块的连接作用域是其父系统
+        // 系统端口的连接作用域是其所属系统本身，或其父系统（用于跨层级连接）
+        let src_scope = match src_port.owner() {
             PortOwner::Block(bid) => {
                 let block = self
                     .blocks
@@ -851,15 +711,9 @@ impl Topology {
                     .ok_or(FlyRulerError::BlockNotFound { block_id: *bid })?;
                 block.parent()
             }
-            PortOwner::System(sid) => {
-                let system = self
-                    .systems
-                    .get(*sid)
-                    .ok_or(FlyRulerError::SystemNotFound { system_id: *sid })?;
-                system.parent().unwrap()
-            }
+            PortOwner::System(sid) => *sid,
         };
-        let dst_owner_system = match dst_port.owner() {
+        let dst_scope = match dst_port.owner() {
             PortOwner::Block(bid) => {
                 let block = self
                     .blocks
@@ -867,15 +721,40 @@ impl Topology {
                     .ok_or(FlyRulerError::BlockNotFound { block_id: *bid })?;
                 block.parent()
             }
-            PortOwner::System(sid) => {
-                let system = self
-                    .systems
-                    .get(*sid)
-                    .ok_or(FlyRulerError::SystemNotFound { system_id: *sid })?;
-                system.parent().unwrap()
-            }
+            PortOwner::System(sid) => *sid,
         };
-        if src_owner_system != dst_owner_system {
+
+        let same_scope = src_scope == dst_scope;
+
+        // 系统端口与块之间的跨层级连接：
+        // 允许系统端口连接到其所在系统内的块，或其父系统内的块
+        let sys_port_cross_scope = match (src_port.owner(), dst_port.owner()) {
+            (PortOwner::System(sid), PortOwner::Block(bid)) => {
+                let block_parent = self.blocks.get(*bid).map(|b| b.parent());
+                let sys_parent = self.systems.get(*sid).and_then(|s| s.parent());
+                block_parent == Some(*sid) || sys_parent == block_parent
+            }
+            (PortOwner::Block(bid), PortOwner::System(sid)) => {
+                let block_parent = self.blocks.get(*bid).map(|b| b.parent());
+                let sys_parent = self.systems.get(*sid).and_then(|s| s.parent());
+                block_parent == Some(*sid) || sys_parent == block_parent
+            }
+            _ => false,
+        };
+
+        // 系统端口之间的连接：同级子系统（同一父系统）或祖孙关系
+        let related_sys_ports = match (src_port.owner(), dst_port.owner()) {
+            (PortOwner::System(s1), PortOwner::System(s2)) if s1 != s2 => {
+                let p1 = self.systems.get(*s1).and_then(|s| s.parent());
+                let p2 = self.systems.get(*s2).and_then(|s| s.parent());
+                let siblings = p1.is_some() && p1 == p2;
+                let ancestor = p1 == Some(*s2) || p2 == Some(*s1);
+                siblings || ancestor
+            }
+            _ => false,
+        };
+
+        if !same_scope && !sys_port_cross_scope && !related_sys_ports {
             return Err(FlyRulerError::ConnectionError {
                 src_port_name: self.get_port_path(src_port_id),
                 src_port_id,
@@ -894,17 +773,6 @@ impl Topology {
                 tgt_port_name: self.get_port_path(dst_port_id),
                 tgt_port_id: dst_port_id,
                 reason: "Target port is already connected.".to_string(),
-            });
-        }
-
-        // 检查目标端口是否已被 InputProxy 代理
-        if self.is_proxied_as_input(dst_port_id)? {
-            return Err(FlyRulerError::ConnectionError {
-                src_port_name: self.get_port_path(src_port_id),
-                src_port_id,
-                tgt_port_name: self.get_port_path(dst_port_id),
-                tgt_port_id: dst_port_id,
-                reason: "Target port is already proxied by an InputProxy.".to_string(),
             });
         }
 
@@ -1253,41 +1121,48 @@ impl Topology {
         }
     }
 
-    /// Resolve a source port through proxy chains.
+    /// Resolve a source port through connection chains.
     ///
-    /// Stops when reaching:
-    /// - A non-proxy port (Output, Input, State, etc.)
-    /// - An InputProxy that has no incoming connection (system-level input)
+    /// Walks from a sink port (Input or SystemOutput) to its ultimate source
+    /// (Output, SystemInput, or root-level SystemInput).
     ///
     /// # Errors
     ///
-    /// Returns `UnconnectedSystemProxy` if a non-root InputProxy has no incoming connection.
+    /// Returns `UnconnectedSystemInput` if a non-root SystemInput has no incoming connection.
+    /// Returns `UnconnectedSystemOutput` if a SystemOutput has no incoming connection.
     pub(crate) fn resolve_source(&self, port_id: PortId) -> FlyRulerResult<PortId> {
         let mut current_id = port_id;
         loop {
             let port = self.get_port_data(current_id)?;
 
             match port.kind() {
-                PortKind::OutputProxy(spec) => {
-                    // Output proxy: resolve to the target port (Block Output)
-                    current_id = spec.target_port_id();
-                }
-                PortKind::InputProxy(_) => {
-                    // Input proxy: check if it has an incoming connection
+                PortKind::SystemInput => {
+                    // SystemInput: check if it has an incoming connection
                     if let Some(source) = self.get_incoming_connection(current_id)? {
                         current_id = source;
                     } else {
                         // No incoming connection
                         if self.is_root_system_port(current_id)? {
-                            // Root system input proxy, stop here
+                            // Root system input, stop here (external input)
                             return Ok(current_id);
                         } else {
-                            // Unconnected internal proxy - error
-                            return Err(FlyRulerError::UnconnectedSystemProxy {
+                            // Unconnected internal system input - error
+                            return Err(FlyRulerError::UnconnectedSystemInput {
                                 port_id: current_id,
                                 port_name: self.get_port_path(current_id),
                             });
                         }
+                    }
+                }
+                PortKind::SystemOutput => {
+                    // SystemOutput: must have an incoming connection
+                    if let Some(source) = self.get_incoming_connection(current_id)? {
+                        current_id = source;
+                    } else {
+                        return Err(FlyRulerError::UnconnectedSystemOutput {
+                            port_id: current_id,
+                            port_name: self.get_port_path(current_id),
+                        });
                     }
                 }
                 _ => return Ok(current_id),
@@ -1452,35 +1327,6 @@ impl Topology {
         }
 
         Ok(port_id)
-    }
-
-    fn is_port_in_system(&self, port_id: PortId, system_id: SystemId) -> bool {
-        // 获取端口数据
-        if let Some(port) = self.ports.get(port_id) {
-            match port.owner() {
-                PortOwner::Block(block_id) => {
-                    // 获取块数据
-                    if let Some(block) = self.blocks.get(*block_id) {
-                        // 检查块所属的系统是否是指定的系统
-                        return block.parent() == system_id;
-                    }
-                }
-                PortOwner::System(owner_system_id) => {
-                    // 获取系统数据
-                    if let Some(system) = self.systems.get(*owner_system_id) {
-                        // 检查子系统所属的系统是否是指定的系统
-                        return system.parent() == Some(system_id);
-                    }
-                }
-            }
-        }
-        false
-    }
-
-    /// 检查端口是否已被某个 InputProxy 代理
-    /// 使用反向索引 input_proxy_targets 实现 O(1) 查询
-    fn is_proxied_as_input(&self, port_id: PortId) -> FlyRulerResult<bool> {
-        Ok(self.input_proxy_targets.contains_key(port_id))
     }
 }
 
@@ -1865,7 +1711,7 @@ mod tests {
     // ===================== 端口暴露相关测试 =====================
 
     #[test]
-    fn test_expose_input_port_to_system() {
+    fn test_add_input_to_system() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
         let block = topology.add_block(root, "Block1").unwrap();
@@ -1874,15 +1720,16 @@ mod tests {
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
-        let exposed_port = topology
-            .expose_input_for_system(root, "exposed_input", block_port)
+        let sys_in = topology
+            .add_input_to_system(root, "sys_input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+        topology.connect(sys_in, block_port).unwrap();
 
-        assert!(topology.ports.contains_key(exposed_port));
+        assert!(topology.ports.contains_key(sys_in));
     }
 
     #[test]
-    fn test_expose_output_port_to_system() {
+    fn test_add_system_output_and_connect() {
         let mut topology = setup_basic_topology();
         let root = topology.get_root_id();
         let block = topology.add_block(root, "Block1").unwrap();
@@ -1900,8 +1747,17 @@ mod tests {
             .unwrap();
 
         let exposed_port = topology
-            .expose_output_for_system(root, "exposed_output", block_port)
+            .add_output_to_system(
+                root,
+                "exposed_output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
+
+        topology.connect(block_port, exposed_port).unwrap();
 
         assert!(topology.ports.contains_key(exposed_port));
     }
@@ -1916,16 +1772,29 @@ mod tests {
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
-        topology
-            .expose_input_for_system(root, "exposed", block_port)
+        let _sys_in = topology
+            .add_input_to_system(root, "exposed", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(_sys_in, block_port).unwrap();
 
         // 尝试暴露另一个端口但使用相同的暴露名称
         let block_port2 = topology
             .add_input_to_block(block, "input2", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
-        let result = topology.expose_input_for_system(root, "exposed", block_port2);
+        let result = (|| -> FlyRulerResult<PortId> {
+            let sys_in = topology.add_input_to_system(
+                root,
+                "exposed",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )?;
+            topology.connect(sys_in, block_port2)?;
+            Ok(sys_in)
+        })();
         assert!(result.is_err());
     }
 
@@ -1940,8 +1809,10 @@ mod tests {
             .unwrap();
 
         let exposed_port = topology
-            .expose_input_for_system(root, "exposed", block_port)
+            .add_input_to_system(root, "exposed", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(exposed_port, block_port).unwrap();
 
         let retrieved = topology.get_system_port(root, "exposed").unwrap();
         assert_eq!(exposed_port, retrieved);
@@ -2121,8 +1992,17 @@ mod tests {
             .unwrap();
 
         let proxy_output = topology
-            .expose_output_for_system(root, "exposed_output", block_output)
+            .add_output_to_system(
+                root,
+                "exposed_output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
+
+        topology.connect(block_output, proxy_output).unwrap();
 
         let resolved = topology.resolve_source(proxy_output).unwrap();
         assert_eq!(resolved, block_output);
@@ -2139,8 +2019,17 @@ mod tests {
             .unwrap();
 
         let proxy_input = topology
-            .expose_input_for_system(root, "exposed_input", block_input)
+            .add_input_to_system(
+                root,
+                "exposed_input",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
+
+        topology.connect(proxy_input, block_input).unwrap();
 
         // Root system input proxy with no incoming connection should return itself
         let resolved = topology.resolve_source(proxy_input).unwrap();
@@ -2160,8 +2049,17 @@ mod tests {
             .unwrap();
 
         let proxy_input = topology
-            .expose_input_for_system(subsystem, "exposed_input", block_input)
+            .add_input_to_system(
+                subsystem,
+                "exposed_input",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
+
+        topology.connect(proxy_input, block_input).unwrap();
 
         // Non-root system input proxy with no incoming connection should error
         let result = topology.resolve_source(proxy_input);
@@ -2234,12 +2132,30 @@ mod tests {
 
         // 暴露系统接口
         let _sys_input = topology
-            .expose_input_for_system(control_sys, "error_in", error_input)
+            .add_input_to_system(
+                control_sys,
+                "error_in",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
 
+        topology.connect(_sys_input, error_input).unwrap();
+
         let _sys_output = topology
-            .expose_output_for_system(control_sys, "output_out", filter_output)
+            .add_output_to_system(
+                control_sys,
+                "output_out",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
+
+        topology.connect(filter_output, _sys_output).unwrap();
 
         // 验证结构
         assert_eq!(topology.iter_blocks().count(), 2);
@@ -2316,14 +2232,16 @@ mod tests {
             .unwrap();
 
         // 暴露前，反向索引应为空
-        assert!(!topology.input_proxy_targets.contains_key(block_input));
+        assert!(!topology.connections.contains_key(block_input));
 
         let _proxy = topology
-            .expose_input_for_system(root, "exposed", block_input)
+            .add_input_to_system(root, "exposed", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
+        topology.connect(_proxy, block_input).unwrap();
+
         // 暴露后，反向索引应包含该端口
-        assert!(topology.input_proxy_targets.contains_key(block_input));
+        assert!(topology.connections.contains_key(block_input));
     }
 
     #[test]
@@ -2340,18 +2258,20 @@ mod tests {
             .unwrap();
 
         // 只暴露 input1
-        topology
-            .expose_input_for_system(root, "exposed", input1)
+        let _sys_in = topology
+            .add_input_to_system(root, "exposed", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
-        assert!(topology.is_proxied_as_input(input1).unwrap());
-        assert!(!topology.is_proxied_as_input(input2).unwrap());
+        topology.connect(_sys_in, input1).unwrap();
+
+        assert!(topology.connections.contains_key(input1));
+        assert!(!topology.connections.contains_key(input2));
     }
 
     // ===================== 连接验证测试 =====================
 
     #[test]
-    fn test_connect_to_already_proxied_input_fails() {
+    fn test_connect_to_already_connected_input_fails() {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
 
@@ -2373,15 +2293,16 @@ mod tests {
             .add_input_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
-        // 先将 input 暴露为系统输入
-        topology
-            .expose_input_for_system(root, "exposed", input)
+        // 先将 input 连接到系统输入
+        let _sys_in = topology
+            .add_input_to_system(root, "exposed", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+        topology.connect(_sys_in, input).unwrap();
 
-        // 再尝试连接到已代理的端口应失败
+        // 再尝试连接到已连接的端口应失败
         let result = topology.connect(output, input);
         assert!(result.is_err());
-        assert!(format!("{:?}", result).contains("proxied"));
+        assert!(format!("{:?}", result).contains("already connected"));
     }
 
     #[test]
@@ -2426,74 +2347,6 @@ mod tests {
         let result = topology.connect(out2, input);
         assert!(result.is_err());
         assert!(format!("{:?}", result).contains("already connected"));
-    }
-
-    #[test]
-    fn test_connect_root_system_output_as_source_fails() {
-        let mut topology = Topology::new();
-        let root = topology.get_root_id();
-
-        let block1 = topology.add_block(root, "Block1").unwrap();
-        let block2 = topology.add_block(root, "Block2").unwrap();
-
-        let block_output = topology
-            .add_output_to_block(
-                block1,
-                "output",
-                Dimension::Scalar(),
-                DType::Float,
-                "",
-                "",
-                false,
-            )
-            .unwrap();
-        let block_input = topology
-            .add_input_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
-            .unwrap();
-
-        // 暴露为根系统的输出
-        let root_output = topology
-            .expose_output_for_system(root, "sys_out", block_output)
-            .unwrap();
-
-        // 尝试用根系统输出作为连接源应失败
-        let result = topology.connect(root_output, block_input);
-        assert!(result.is_err());
-        assert!(format!("{:?}", result).contains("root system"));
-    }
-
-    #[test]
-    fn test_connect_root_system_input_as_target_fails() {
-        let mut topology = Topology::new();
-        let root = topology.get_root_id();
-
-        let block1 = topology.add_block(root, "Block1").unwrap();
-        let block2 = topology.add_block(root, "Block2").unwrap();
-
-        let block_output = topology
-            .add_output_to_block(
-                block1,
-                "output",
-                Dimension::Scalar(),
-                DType::Float,
-                "",
-                "",
-                false,
-            )
-            .unwrap();
-        let block_input = topology
-            .add_input_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
-            .unwrap();
-
-        // 暴露为根系统的输入
-        let root_input = topology
-            .expose_input_for_system(root, "sys_in", block_input)
-            .unwrap();
-
-        // 尝试连接到根系统输入应失败
-        let result = topology.connect(block_output, root_input);
-        assert!(result.is_err());
-        assert!(format!("{:?}", result).contains("root system"));
     }
 
     #[test]
@@ -2556,10 +2409,10 @@ mod tests {
         assert!(format!("{:?}", result).contains("same parent"));
     }
 
-    // ===================== 暴露端口验证测试 =====================
+    // ===================== 系统端口验证测试 =====================
 
     #[test]
-    fn test_expose_output_as_input_fails() {
+    fn test_connect_output_as_system_input_fails() {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
         let block = topology.add_block(root, "Block1").unwrap();
@@ -2576,13 +2429,24 @@ mod tests {
             )
             .unwrap();
 
-        // 尝试将 Output 暴露为系统输入应失败
-        let result = topology.expose_input_for_system(root, "exposed", output);
+        // 尝试将 Output 连接到系统输入应失败
+        let result = (|| -> FlyRulerResult<PortId> {
+            let sys_in = topology.add_input_to_system(
+                root,
+                "sys_in",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )?;
+            topology.connect(sys_in, output)?;
+            Ok(sys_in)
+        })();
         assert!(result.is_err());
     }
 
     #[test]
-    fn test_expose_input_as_output_fails() {
+    fn test_connect_input_as_system_output_fails() {
         let mut topology = Topology::new();
         let root = topology.get_root_id();
         let block = topology.add_block(root, "Block1").unwrap();
@@ -2591,8 +2455,19 @@ mod tests {
             .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
 
-        // 尝试将 Input 暴露为系统输出应失败
-        let result = topology.expose_output_for_system(root, "exposed", input);
+        // 尝试将 Input 连接到系统输出应失败
+        let result = (|| -> FlyRulerResult<PortId> {
+            let sys_out = topology.add_output_to_system(
+                root,
+                "exposed",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )?;
+            topology.connect(input, sys_out)?;
+            Ok(sys_out)
+        })();
         assert!(result.is_err());
     }
 
@@ -2623,29 +2498,20 @@ mod tests {
         topology.connect(output, input).unwrap();
 
         // 再尝试暴露已连接的端口应失败
-        let result = topology.expose_input_for_system(root, "exposed", input);
+        let result = (|| -> FlyRulerResult<PortId> {
+            let sys_in = topology.add_input_to_system(
+                root,
+                "exposed",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )?;
+            topology.connect(sys_in, input)?;
+            Ok(sys_in)
+        })();
         assert!(result.is_err());
-        assert!(format!("{:?}", result).contains("incoming connection"));
-    }
-
-    #[test]
-    fn test_expose_same_port_twice_fails() {
-        let mut topology = Topology::new();
-        let root = topology.get_root_id();
-        let block = topology.add_block(root, "Block1").unwrap();
-
-        let input = topology
-            .add_input_to_block(block, "input", Dimension::Scalar(), DType::Float, "", "")
-            .unwrap();
-
-        topology
-            .expose_input_for_system(root, "exposed1", input)
-            .unwrap();
-
-        // 尝试再次暴露同一端口（不同名称）应失败
-        let result = topology.expose_input_for_system(root, "exposed2", input);
-        assert!(result.is_err());
-        assert!(format!("{:?}", result).contains("already exposed"));
+        assert!(format!("{:?}", result).contains("Target port is already connected"));
     }
 
     #[test]
@@ -2662,9 +2528,20 @@ mod tests {
             .unwrap();
 
         // 尝试在 subsys2 上暴露 subsys1 的端口应失败
-        let result = topology.expose_input_for_system(subsys2, "exposed", input);
+        let result = (|| -> FlyRulerResult<PortId> {
+            let sys_in = topology.add_input_to_system(
+                subsys2,
+                "exposed",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )?;
+            topology.connect(sys_in, input)?;
+            Ok(sys_in)
+        })();
         assert!(result.is_err());
-        assert!(format!("{:?}", result).contains("does not belong"));
+        assert!(format!("{:?}", result).contains("same parent system"));
     }
 
     // ===================== 嵌套子系统连接测试 =====================
@@ -2690,8 +2567,17 @@ mod tests {
 
         // 暴露子系统输入
         let subsys_input = topology
-            .expose_input_for_system(subsys, "sys_input", inner_input)
+            .add_input_to_system(
+                subsys,
+                "sys_input",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
+
+        topology.connect(subsys_input, inner_input).unwrap();
 
         // 在根系统创建源块
         let outer_block = topology.add_block(root, "OuterBlock").unwrap();
@@ -2738,8 +2624,17 @@ mod tests {
 
         // 暴露子系统输出
         let subsys_output = topology
-            .expose_output_for_system(subsys, "sys_output", inner_output)
+            .add_output_to_system(
+                subsys,
+                "sys_output",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
+
+        topology.connect(inner_output, subsys_output).unwrap();
 
         // 在根系统创建目标块
         let outer_block = topology.add_block(root, "OuterBlock").unwrap();
@@ -2786,8 +2681,10 @@ mod tests {
             )
             .unwrap();
         let subsys1_out = topology
-            .expose_output_for_system(subsys1, "out", out1)
+            .add_output_to_system(subsys1, "out", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(out1, subsys1_out).unwrap();
 
         // SubSys2 内部
         let block2 = topology.add_block(subsys2, "Block2").unwrap();
@@ -2795,8 +2692,10 @@ mod tests {
             .add_input_to_block(block2, "input", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
         let subsys2_in = topology
-            .expose_input_for_system(subsys2, "in", in2)
+            .add_input_to_system(subsys2, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(subsys2_in, in2).unwrap();
 
         // 在根系统层级连接两个子系统
         topology.connect(subsys1_out, subsys2_in).unwrap();
@@ -2826,14 +2725,20 @@ mod tests {
 
         // 逐层暴露: Block -> Level2 -> Level1 -> Root
         let level2_input = topology
-            .expose_input_for_system(level2, "in", block_input)
+            .add_input_to_system(level2, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(level2_input, block_input).unwrap();
         let level1_input = topology
-            .expose_input_for_system(level1, "in", level2_input)
+            .add_input_to_system(level1, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(level1_input, level2_input).unwrap();
         let root_input = topology
-            .expose_input_for_system(root, "in", level1_input)
+            .add_input_to_system(root, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(root_input, level1_input).unwrap();
 
         // 验证代理链
         assert!(topology.ports.contains_key(root_input));
@@ -2866,14 +2771,20 @@ mod tests {
 
         // 逐层暴露
         let level2_output = topology
-            .expose_output_for_system(level2, "out", block_output)
+            .add_output_to_system(level2, "out", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(block_output, level2_output).unwrap();
         let level1_output = topology
-            .expose_output_for_system(level1, "out", level2_output)
+            .add_output_to_system(level1, "out", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(level2_output, level1_output).unwrap();
         let root_output = topology
-            .expose_output_for_system(root, "out", level1_output)
+            .add_output_to_system(root, "out", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(level1_output, root_output).unwrap();
 
         // 通过 resolve_source 应该能解析到最终的块输出
         let resolved = topology.resolve_source(root_output).unwrap();
@@ -2901,8 +2812,10 @@ mod tests {
             )
             .unwrap();
         let subsys_input = topology
-            .expose_input_for_system(subsys, "in", inner_input)
+            .add_input_to_system(subsys, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(subsys_input, inner_input).unwrap();
 
         // 创建外部源块并连接
         let source_block = topology.add_block(root, "SourceBlock").unwrap();
@@ -2989,20 +2902,20 @@ mod tests {
             )
             .unwrap();
 
-        let quaternion = topology
+        let so3 = topology
             .add_state_to_block(
                 block,
-                "state_q",
+                "state_so3",
                 Dimension::Vector(4),
-                Manifold::Quaternion,
+                Manifold::SO3,
                 DType::Float,
-                "Quaternion state",
+                "SO3 state",
                 "",
             )
             .unwrap();
 
         assert!(topology.ports.contains_key(euclidean));
-        assert!(topology.ports.contains_key(quaternion));
+        assert!(topology.ports.contains_key(so3));
     }
 
     // ===================== 参数端口测试 =====================
@@ -3151,14 +3064,41 @@ mod tests {
 
         // 暴露系统接口
         let _sys_setpoint = topology
-            .expose_input_for_system(pid_sys, "setpoint", setpoint)
+            .add_input_to_system(
+                pid_sys,
+                "setpoint",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
+
+        topology.connect(_sys_setpoint, setpoint).unwrap();
         let _sys_feedback = topology
-            .expose_input_for_system(pid_sys, "feedback", feedback)
+            .add_input_to_system(
+                pid_sys,
+                "feedback",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
+
+        topology.connect(_sys_feedback, feedback).unwrap();
         let _sys_output = topology
-            .expose_output_for_system(pid_sys, "control", sum_out)
+            .add_output_to_system(
+                pid_sys,
+                "control",
+                Dimension::Scalar(),
+                DType::Float,
+                "",
+                "",
+            )
             .unwrap();
+
+        topology.connect(sum_out, _sys_output).unwrap();
 
         // 验证
         assert_eq!(topology.iter_blocks().count(), 4);
@@ -3199,11 +3139,15 @@ mod tests {
             )
             .unwrap();
         let outer_sys_in = topology
-            .expose_input_for_system(outer_sys, "in", outer_in)
+            .add_input_to_system(outer_sys, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(outer_sys_in, outer_in).unwrap();
         let outer_sys_out = topology
-            .expose_output_for_system(outer_sys, "out", outer_out)
+            .add_output_to_system(outer_sys, "out", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(outer_out, outer_sys_out).unwrap();
 
         // 内环控制器
         let inner_sys = topology
@@ -3232,19 +3176,25 @@ mod tests {
             )
             .unwrap();
         let inner_sys_in = topology
-            .expose_input_for_system(inner_sys, "in", inner_in)
+            .add_input_to_system(inner_sys, "in", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(inner_sys_in, inner_in).unwrap();
         let _inner_sys_out = topology
-            .expose_output_for_system(inner_sys, "out", inner_out)
+            .add_output_to_system(inner_sys, "out", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(inner_out, _inner_sys_out).unwrap();
 
         // 级联连接: outer -> inner
         topology.connect(outer_sys_out, inner_sys_in).unwrap();
 
         // 暴露外环输入到根系统
         let _root_in = topology
-            .expose_input_for_system(root, "reference", outer_sys_in)
+            .add_input_to_system(root, "reference", Dimension::Scalar(), DType::Float, "", "")
             .unwrap();
+
+        topology.connect(_root_in, outer_sys_in).unwrap();
 
         // 验证级联连接
         assert_eq!(

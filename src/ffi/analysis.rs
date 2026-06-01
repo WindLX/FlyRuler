@@ -321,7 +321,7 @@ impl PySignalMapping {
 
 /// Python-facing manifold mapping.
 ///
-/// Maps port IDs to their manifold type (Euclidean, Quaternion, SO3, SE3).
+/// Maps port IDs to their manifold type (Euclidean, SO3).
 /// This information is essential for proper geometric integration of states
 /// with different constraints.
 #[pyclass]
@@ -599,6 +599,12 @@ impl PyVectorLayout {
         PySignalMapping::new(self.inner.continuous_states.clone())
     }
 
+    /// Get continuous tangent/velocity signal mapping.
+    #[getter]
+    pub fn continuous_tangents(&self) -> PySignalMapping {
+        PySignalMapping::new(self.inner.continuous_tangents.clone())
+    }
+
     /// Get discrete states signal mapping.
     #[getter]
     pub fn discrete_states(&self) -> PySignalMapping {
@@ -632,9 +638,9 @@ impl PyVectorLayout {
     /// Get manifold indices plan for geometric integration.
     ///
     /// Returns a dictionary mapping manifold type strings to lists of
-    /// (start, end) index ranges in the flat state vector.
+    /// (state_start, state_end, tangent_start, tangent_end) ranges.
     ///
-    /// Example: {"Quaternion": [(0, 4), (10, 14)], "SO3": [(4, 7)]}
+    /// Example: {"SO3": [(0, 4, 0, 3)], "Euclidean": [(4, 7, 3, 6)]}
     #[getter]
     pub fn manifold_indices_plan(&self, py: Python) -> PyResult<Py<PyDict>> {
         let dict = PyDict::new(py);

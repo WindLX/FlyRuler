@@ -112,7 +112,7 @@ pub enum FlyRulerError {
     #[error("Port '{port_name}' not found on system '{system_name}' (ID: {system_id:?})")]
     #[diagnostic(
         code(flyruler::topology::port_not_in_system),
-        help("First expose the port using expose_input/expose_output methods")
+        help("First add the port using add_system_input/add_system_output methods")
     )]
     PortNotInSystem {
         port_name: String,
@@ -149,15 +149,26 @@ pub enum FlyRulerError {
     },
 
     #[error(
-        "Unconnected system proxy: Port '{port_name}' (ID: {port_id:?}) has no incoming connection"
+        "Unconnected system input: Port '{port_name}' (ID: {port_id:?}) has no incoming connection"
     )]
     #[diagnostic(
-        code(flyruler::compiler::unconnected_system_proxy),
+        code(flyruler::compiler::unconnected_system_input),
         help(
-            "Non-root system proxies must have incoming connections.\nEither connect to this proxy or remove it if unused."
+            "Non-root system inputs must have incoming connections.\nEither connect to this system input or remove it if unused."
         )
     )]
-    UnconnectedSystemProxy { port_id: PortId, port_name: String },
+    UnconnectedSystemInput { port_id: PortId, port_name: String },
+
+    #[error(
+        "Unconnected system output: Port '{port_name}' (ID: {port_id:?}) has no incoming connection"
+    )]
+    #[diagnostic(
+        code(flyruler::compiler::unconnected_system_output),
+        help(
+            "System outputs must have incoming connections.\nConnect a block output to this system output."
+        )
+    )]
+    UnconnectedSystemOutput { port_id: PortId, port_name: String },
 
     #[error(
         "Unconnected block input: Port '{port_name}' (ID: {port_id:?}) has no source connection"
@@ -167,8 +178,7 @@ pub enum FlyRulerError {
         help(
             "All block inputs must be connected to either:\n\
              - Another block's output\n\
-             - A subsystem's output proxy\n\
-             - The root system's input proxy (via expose_input)"
+             - A system input (via connect)"
         )
     )]
     UnconnectedBlockInput { port_id: PortId, port_name: String },
@@ -182,6 +192,15 @@ pub enum FlyRulerError {
         )
     )]
     InvalidDimension { dimension: usize },
+
+    #[error("Invalid manifold: {message}")]
+    #[diagnostic(
+        code(flyruler::types::invalid_manifold),
+        help(
+            "Supported continuous state manifolds are 'Euclidean' and 'SO3'. SO3 states must use dim=(4,) unit-quaternion storage."
+        )
+    )]
+    InvalidManifold { message: String },
 
     // Compilation-Schedule errors
     #[error("Algebraic loop detected: {message}")]

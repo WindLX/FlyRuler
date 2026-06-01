@@ -1,8 +1,11 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+import json
+from typing import Any, Literal, cast
 
+import numpy as np
 from pydantic import BaseModel, ConfigDict
+from pydantic import Field as PydanticField
 
 from ..basic import Dimension, DType, ManifoldType
 
@@ -51,30 +54,104 @@ class ParamSpec(PortSpecBase):
     default: Any | None = None
 
 
-class SystemProxySpec(PortSpecBase):
-    """描述一个系统代理端口的元数据"""
+class SystemInputSpec(PortSpecBase):
+    """描述一个系统输入端口的元数据"""
 
-    target_port_path: str
+    ...
 
-    @staticmethod
-    def from_target_port(
-        spec: PortSpecBase,
-        target_port_path: str,
-    ) -> SystemProxySpec:
-        return SystemProxySpec(
-            name=spec.name,
-            dim=spec.dim,
-            dtype=spec.dtype,
-            description=spec.description,
-            unit=spec.unit,
-            target_port_path=target_port_path,
-        )
+
+class SystemOutputSpec(PortSpecBase):
+    """描述一个系统输出端口的元数据"""
+
+    ...
 
 
 class BlockConfig(BaseModel):
     """Block 配置基类"""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    def model_dump(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Dump config with numpy values converted to JSON-friendly objects."""
+        include_non_dump = kwargs.pop("include_non_dump", False)
+        if not include_non_dump:
+            kwargs["exclude"] = _merge_exclude(
+                kwargs.get("exclude"),
+                _dump_exclude_for_model(self),
+            )
+        return cast(dict[str, Any], _to_jsonable(super().model_dump(*args, **kwargs)))
+
+    def model_dump_json(self, **kwargs: Any) -> str:
+        """Dump config JSON while supporting numpy arrays and scalars."""
+        json_kwargs = {
+            key: kwargs.pop(key) for key in ("indent", "ensure_ascii") if key in kwargs
+        }
+        return json.dumps(self.model_dump(**kwargs), **json_kwargs)
+
+
+def Field(*args: Any, dump: bool = True, **kwargs: Any) -> Any:
+    """Create a Pydantic field with optional FlyRuler dump visibility."""
+    extra = dict(kwargs.pop("json_schema_extra", {}) or {})
+    extra["fly_ruler_dump"] = dump
+    return PydanticField(*args, json_schema_extra=extra, **kwargs)
+
+
+def _field_allows_dump(field: Any) -> bool:
+    extra = field.json_schema_extra or {}
+    if not isinstance(extra, dict):
+        return True
+    return bool(extra.get("fly_ruler_dump", True))
+
+
+def _dump_exclude_for_model(model: "BlockConfig") -> dict[str, Any]:
+    exclude: dict[str, Any] = {}
+    for name, field in type(model).model_fields.items():
+        if not _field_allows_dump(field):
+            exclude[name] = True
+            continue
+        value = getattr(model, name, None)
+        if isinstance(value, BlockConfig):
+            nested = _dump_exclude_for_model(value)
+            if nested:
+                exclude[name] = nested
+    return exclude
+
+
+def _merge_exclude(existing: Any, generated: dict[str, Any]) -> Any:
+    if not generated:
+        return existing
+    if existing is None:
+        return generated
+    if isinstance(existing, set):
+        merged: dict[str, Any] = {key: True for key in existing}
+        merged.update(generated)
+        return merged
+    if isinstance(existing, dict):
+        merged = dict(existing)
+        for key, value in generated.items():
+            if merged.get(key) is True:
+                continue
+            if isinstance(merged.get(key), dict) and isinstance(value, dict):
+                merged[key] = _merge_exclude(merged[key], value)
+            else:
+                merged[key] = value
+        return merged
+    return existing
+
+
+def _to_jsonable(value: Any) -> Any:
+    """Recursively convert numpy containers/scalars into plain Python values."""
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, dict):
+        return {key: _to_jsonable(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_to_jsonable(item) for item in value]
+    if isinstance(value, tuple):
+        return [_to_jsonable(item) for item in value]
+    return value
 
 
 class BlockDefinition(BaseModel):
@@ -124,6 +201,10 @@ class BlockDefinition(BaseModel):
         desc: str = "",
         manifold: ManifoldType = "Euclidean",
     ) -> "BlockDefinition":
+        if manifold == "SO3" and dim != (4,):
+            raise ValueError(
+                "SO3 states must use dim=(4,) unit-quaternion storage in v1."
+            )
         self.states[name] = StateSpec(
             name=name,
             dim=dim,

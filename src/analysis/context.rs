@@ -180,6 +180,9 @@ pub struct ExecutionPlan {
     /// 连续状态切片计划 (用于 unflatten/flatten x)
     pub continuous_states_plan: SlicePlan,
 
+    /// 连续状态切空间速度切片计划 (用于 flatten xdot)
+    pub continuous_tangents_plan: SlicePlan,
+
     /// 离散状态切片计划 (用于 unflatten/flatten xd)
     pub discrete_states_plan: SlicePlan,
 
@@ -222,6 +225,10 @@ impl ExecutionPlan {
         let continuous_states_plan =
             Self::build_block_port_plan(topo, layout.continuous_states.iter())?;
 
+        // 构建连续状态切空间速度切片计划
+        let continuous_tangents_plan =
+            Self::build_block_port_plan(topo, layout.continuous_tangents.iter())?;
+
         // 构建离散状态切片计划
         let discrete_states_plan =
             Self::build_block_port_plan(topo, layout.discrete_states.iter())?;
@@ -238,6 +245,7 @@ impl ExecutionPlan {
         Ok(Self {
             contexts,
             continuous_states_plan,
+            continuous_tangents_plan,
             discrete_states_plan,
             parameters_plan,
             inputs_plan,
@@ -456,6 +464,10 @@ mod tests {
         assert_eq!(
             plan.continuous_states_plan.total_size(),
             dims.n_continuous_states
+        );
+        assert_eq!(
+            plan.continuous_tangents_plan.total_size(),
+            layout.continuous_tangents.total_size()
         );
         assert_eq!(
             plan.discrete_states_plan.total_size(),

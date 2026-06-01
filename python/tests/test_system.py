@@ -68,8 +68,8 @@ class TestSystem:
 
     def test_root_system_empty_exposed_ports(self, root_system: System[Any]) -> None:
         """Test that root system starts with empty exposed ports."""
-        assert root_system.exposed_input_ports == {}
-        assert root_system.exposed_output_ports == {}
+        assert root_system.input_ports == {}
+        assert root_system.output_ports == {}
 
     def test_add_subsystem(self, root_system: System[Any]) -> None:
         """Test adding a subsystem."""
@@ -178,23 +178,25 @@ class TestSystem:
             (mid.outputs["out"], dst.inputs["in"]),
         ]
 
-    def test_expose_input(self, root_system: System[Any]) -> None:
-        """Test exposing an input port."""
+    def test_add_input(self, root_system: System[Any]) -> None:
+        """Test adding a system input port."""
         block = root_system.add_block(IOBlock, "Block")
 
-        root_system.expose_input("external_input", block.inputs["in"])
+        inp = root_system.add_input("external_input", dim=block.inputs["in"].dim)
+        root_system.connect(inp, block.inputs["in"])
 
-        assert "external_input" in root_system.exposed_input_ports
-        assert root_system.exposed_input_ports["external_input"] is not None
+        assert "external_input" in root_system.input_ports
+        assert root_system.input_ports["external_input"] is not None
 
-    def test_expose_output(self, root_system: System[Any]) -> None:
-        """Test exposing an output port."""
+    def test_add_output(self, root_system: System[Any]) -> None:
+        """Test adding a system output port."""
         block = root_system.add_block(IOBlock, "Block")
 
-        root_system.expose_output("external_output", block.outputs["out"])
+        out = root_system.add_output("external_output", dim=block.outputs["out"].dim)
+        root_system.connect(block.outputs["out"], out)
 
-        assert "external_output" in root_system.exposed_output_ports
-        assert root_system.exposed_output_ports["external_output"] is not None
+        assert "external_output" in root_system.output_ports
+        assert root_system.output_ports["external_output"] is not None
 
     def test_added_subsystem_is_bound_as_attribute(
         self, root_system: System[Any]
@@ -216,29 +218,27 @@ class TestSystem:
 
         assert accessed is block
 
-    def test_exposed_input_is_bound_as_attribute(
-        self, root_system: System[Any]
-    ) -> None:
-        """Test accessing exposed input via a bound attribute."""
+    def test_input_port_is_bound_as_attribute(self, root_system: System[Any]) -> None:
+        """Test accessing system input via a bound attribute."""
         block = root_system.add_block(IOBlock, "Block")
-        root_system.expose_input("input_port", block.inputs["in"])
+        inp = root_system.add_input("input_port", dim=block.inputs["in"].dim)
+        root_system.connect(inp, block.inputs["in"])
 
         assert hasattr(root_system, "input_port")
         accessed = root_system.__dict__["input_port"]
 
-        assert accessed is root_system.exposed_input_ports["input_port"]
+        assert accessed is root_system.input_ports["input_port"]
 
-    def test_exposed_output_is_bound_as_attribute(
-        self, root_system: System[Any]
-    ) -> None:
-        """Test accessing exposed output via a bound attribute."""
+    def test_output_port_is_bound_as_attribute(self, root_system: System[Any]) -> None:
+        """Test accessing system output via a bound attribute."""
         block = root_system.add_block(IOBlock, "Block")
-        root_system.expose_output("output_port", block.outputs["out"])
+        out = root_system.add_output("output_port", dim=block.outputs["out"].dim)
+        root_system.connect(block.outputs["out"], out)
 
         assert hasattr(root_system, "output_port")
         accessed = root_system.__dict__["output_port"]
 
-        assert accessed is root_system.exposed_output_ports["output_port"]
+        assert accessed is root_system.output_ports["output_port"]
 
     def test_nonexistent_attribute_raises_error(self, root_system: System[Any]) -> None:
         """Test that accessing nonexistent attribute raises AttributeError."""
@@ -259,3 +259,110 @@ class TestSystem:
         repr_str = repr(root_system)
 
         assert "System" in repr_str
+
+    def test_add_anonymous_block_auto_naming(self, root_system: System[Any]) -> None:
+        """Test anonymous blocks get unique auto-generated names."""
+        cmd = root_system.add_input("cmd", dim=(1,))
+
+        anon1_outputs, anon1 = root_system.add_anonymous_block(
+            inputs={"sig": cmd},
+            outputs={"out": {"dim": (1,), "dtype": "Float"}},
+            compute=lambda t, u: {"out": u.sig},
+        )
+        anon2_outputs, anon2 = root_system.add_anonymous_block(
+            inputs={"sig": cmd},
+            outputs={"out": {"dim": (1,), "dtype": "Float"}},
+            compute=lambda t, u: {"out": u.sig},
+        )
+
+        assert anon1.name.startswith("_anon_")
+        assert anon2.name.startswith("_anon_")
+        assert anon1.name != anon2.name
+        assert anon1.name in root_system.blocks
+        assert anon2.name in root_system.blocks
+
+    def test_add_anonymous_block_custom_name(self, root_system: System[Any]) -> None:
+        """Test anonymous block with a custom name."""
+        cmd = root_system.add_input("cmd", dim=(1,))
+
+        anon_outputs, anon = root_system.add_anonymous_block(
+            inputs={"sig": cmd},
+            outputs={"out": {"dim": (1,), "dtype": "Float"}},
+            compute=lambda t, u: {"out": u.sig},
+            name="my_slice",
+        )
+
+        assert anon.name == "my_slice"
+        assert "my_slice" in root_system.blocks
+        assert hasattr(root_system, "my_slice")
+
+    def test_add_anonymous_block_duplicate_name_fails(
+        self, root_system: System[Any]
+    ) -> None:
+        """Test that duplicate anonymous block names raise an error."""
+        cmd = root_system.add_input("cmd", dim=(1,))
+        root_system.add_anonymous_block(
+            inputs={"sig": cmd},
+            outputs={"out": {"dim": (1,), "dtype": "Float"}},
+            compute=lambda t, u: {"out": u.sig},
+            name="dup",
+        )
+
+        with pytest.raises(ValueError, match="already exists"):
+            root_system.add_anonymous_block(
+                inputs={"sig": cmd},
+                outputs={"out": {"dim": (1,), "dtype": "Float"}},
+                compute=lambda t, u: {"out": u.sig},
+                name="dup",
+            )
+
+    def test_add_anonymous_block_port_inference(self, root_system: System[Any]) -> None:
+        """Test that input dimensions are inferred from Port objects."""
+        src = root_system.add_block(IOBlock, "Src")
+
+        anon_outputs, anon = root_system.add_anonymous_block(
+            inputs={"sig": src.outputs["out"]},
+            outputs={"out": {"dim": (1,), "dtype": "Float"}},
+            compute=lambda t, u: {"out": u.sig},
+        )
+
+        assert anon.inputs["sig"].dim == (1,)
+        assert anon.inputs["sig"].dtype == "Float"
+
+    def test_add_anonymous_block_wiring(self, root_system: System[Any]) -> None:
+        """Test wiring anonymous blocks into the topology."""
+        src = root_system.add_block(IOBlock, "Src")
+        dst = root_system.add_block(IOBlock, "Dst")
+
+        anon_outputs, anon = root_system.add_anonymous_block(
+            inputs={"sig": src.outputs["out"]},
+            outputs={"out": {"dim": (1,), "dtype": "Float"}},
+            compute=lambda t, u: {"out": u.sig},
+        )
+
+        # anon.inputs["sig"] is already wired by add_anonymous_block
+        root_system.wire(
+            anon.outputs["out"] >> dst.inputs["in"],
+        )
+
+        assert len(root_system.connections) == 2
+
+    def test_add_anonymous_block_multiple_outputs(
+        self, root_system: System[Any]
+    ) -> None:
+        """Test anonymous block with multiple outputs."""
+        cmd = root_system.add_input("cmd", dim=(3,))
+
+        anon_outputs, anon = root_system.add_anonymous_block(
+            inputs={"sig": cmd},
+            outputs={
+                "out0": {"dim": (1,), "dtype": "Float"},
+                "out1": {"dim": (2,), "dtype": "Float"},
+            },
+            compute=lambda t, u: {"out0": u.sig[0:1], "out1": u.sig[1:3]},
+        )
+
+        assert "out0" in anon.outputs
+        assert "out1" in anon.outputs
+        assert anon.outputs["out0"].dim == (1,)
+        assert anon.outputs["out1"].dim == (2,)

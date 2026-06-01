@@ -4,12 +4,14 @@ from .interface import (
     BlockConfig,
     BlockDefinition,
     DiscreteStateSpec,
+    Field,
     InputSpec,
     OutputSpec,
     ParamSpec,
     PortSpecBase,
     StateSpec,
-    SystemProxySpec,
+    SystemInputSpec,
+    SystemOutputSpec,
 )
 from .port import (
     DiscreteStatePort,
@@ -19,7 +21,8 @@ from .port import (
     Port,
     PortConnection,
     StatePort,
-    SystemProxyPort,
+    SystemInputPort,
+    SystemOutputPort,
 )
 from .system import System, SystemInterface
 from .types import IndexExpr, Symbol, SymbolGroup
@@ -34,7 +37,8 @@ __all__ = [
     "StatePort",
     "DiscreteStatePort",
     "ParamPort",
-    "SystemProxyPort",
+    "SystemInputPort",
+    "SystemOutputPort",
     # Blocks
     "Block",
     "ConfiglessBlock",
@@ -57,7 +61,9 @@ __all__ = [
     "StateSpec",
     "DiscreteStateSpec",
     "ParamSpec",
-    "SystemProxySpec",
+    "SystemInputSpec",
+    "SystemOutputSpec",
     "BlockConfig",
     "BlockDefinition",
+    "Field",
 ]
