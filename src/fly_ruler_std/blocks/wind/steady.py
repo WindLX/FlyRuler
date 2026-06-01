@@ -1,194 +1,120 @@
-from typing import Type
+"""
+风切变模型 Component。
 
-from fly_ruler_core import (
-    Block,
-    BlockConfig,
-    BlockDefinition,
-    MathBackend,
-    Symbol,
-    SymbolGroup,
-    System,
-)
+实现基于 MIL-F-8785C 的风切变计算。
+"""
+
+import fly_ruler_core as fr
+import numpy as np
 from pydantic import Field
 
-from fly_ruler_std.libs.rotation import Quaternion
 from fly_ruler_std.libs.units import Length
 
-from ..registry import register
 
-
-class _WindShearConfig(BlockConfig):
+class WindShearConfig(fr.BaseConfig):
     runway_altitude: float = Field(0.0, description="Runway altitude in meters")
 
 
-@register(category="Wind")
-class WindShear(Block[_WindShearConfig, Symbol]):
+_DEFAULT_SHEAR_CONFIG = WindShearConfig()
+
+
+@fr.block
+def WindShear(cfg: WindShearConfig = _DEFAULT_SHEAR_CONFIG):
     """
-    风切变模型 Block。
+    风切变模型 Component。
     实现基于 MIL-F-8785C 的风切变计算。
+
+    端口:
+        altitude: 高度 (m)
+        shear_factor: 风切变因子
     """
+    altitude = fr.input(
+        "altitude", (1,), unit="m", description="Altitude above ground level"
+    )
+    runway_alt = fr.param(
+        "runway_altitude",
+        (1,),
+        unit="m",
+        default=np.array([cfg.runway_altitude]),
+        description="Runway altitude in meters",
+    )
 
-    Config = _WindShearConfig
+    altitude_ft = Length.m_to_ft(altitude)
+    runway_ft = Length.m_to_ft(runway_alt)
+    ref_alt_ft = fr.math.clip(altitude_ft - runway_ft, 1, 1000)
+    shear = (1 / 1.8) * (
+        fr.math.log(ref_alt_ft * 1 / 0.15)
+        / fr.math.log(fr.math.vector(np.array([20 / 0.15])))
+    )
 
-    def __init__(
-        self,
-        backend: Type[MathBackend[Symbol]],
-        name: str = "wind_shear",
-        *,
-        parent: System,
-        config: _WindShearConfig | None = None,
-    ):
-        super().__init__(
-            backend, name=name, parent=parent, config=config or _WindShearConfig()
+    return fr.io(
+        shear_factor=fr.output(
+            shear, dim=(1,), unit="dimensionless", description="Wind shear factor"
         )
-
-    @classmethod
-    def define(cls, config: _WindShearConfig) -> BlockDefinition:
-        bd = (
-            BlockDefinition()
-            .declare_input(
-                "altitude", dim=(1,), unit="m", desc="Altitude above ground level"
-            )
-            .declare_output(
-                "shear_factor",
-                dim=(1,),
-                unit="dimensionless",
-                desc="Wind shear factor",
-                source="input",
-            )
-            .declare_param(
-                "runway_altitude",
-                dim=(1,),
-                unit="m",
-                desc="Runway altitude in meters ",
-                default=[config.runway_altitude],
-            )
-        )
-        return bd
-
-    def compute_input_dep_outputs(
-        self,
-        t: Symbol,
-        x: SymbolGroup,
-        xd: SymbolGroup,
-        u: SymbolGroup,
-        p: SymbolGroup,
-    ) -> SymbolGroup:
-        backend = self.backend
-
-        altitude = u.altitude
-        altitude_ft = Length.m_to_ft(altitude)
-
-        runway_altitude = p.runway_altitude
-        self.runway_altitude_ft = Length.m_to_ft(runway_altitude)
-
-        # Shear factor = ln(h/0.15) / ln(h/20) as per MIL-Spec: MIL-F-8785C
-        ref_altitude_clamped = backend.clip(
-            altitude_ft - self.runway_altitude_ft, 1, 1000
-        )
-        shear_factor = (
-            1
-            / 1.8
-            * backend.log(ref_altitude_clamped * 1 / 0.15)
-            / backend.log(backend.vector(20 / 0.15))
-        )
-        return SymbolGroup(shear_factor=shear_factor)
+    )
 
 
-class _SteadyWindConfig(BlockConfig):
+class SteadyWindConfig(fr.BaseConfig):
     enable_wind_shear: bool = Field(
         False, description="Enable wind shear effect based on altitude"
     )
 
 
-@register(category="Wind")
-class SteadyWind(Block[_SteadyWindConfig, Symbol]):
+_DEFAULT_STEADY_CONFIG = SteadyWindConfig()
+
+
+@fr.block
+def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG):
     """
-    稳定风模型 Block。
+    稳定风模型 Component。
     计算机体轴系下的稳定风速矢量。
+
+    端口:
+        quat: 姿态四元数 (Body to NED)
+        wind_speed: 参考高度风速 (m/s)
+        wind_direction: 参考高度风向 (deg)
+        [wind_shear_factor]: 风切变因子 (enable_wind_shear=True 时)
+        steady_wind: 机体轴系稳定风速 (m/s)
     """
+    from fly_ruler_std.libs.rotation import Quaternion
 
-    Config = _SteadyWindConfig
+    quat = fr.input(
+        "quat", (4,), unit="dimensionless", description="Body to NED quaternion"
+    )
+    ws = fr.input(
+        "wind_speed", (1,), unit="m/s", description="Wind speed at reference altitude"
+    )
+    wd = fr.input(
+        "wind_direction",
+        (1,),
+        unit="deg",
+        description="Wind direction at reference altitude",
+    )
 
-    def __init__(
-        self,
-        backend: Type[MathBackend[Symbol]],
-        name: str = "steady_wind",
-        *,
-        parent: System,
-        config: _SteadyWindConfig,
-    ):
-        super().__init__(backend, name=name, parent=parent, config=config)
+    if cfg.enable_wind_shear:
+        shear = fr.input("wind_shear_factor", (1,), description="Wind shear factor")
+    else:
+        shear = fr.math.vector(np.array([1.0]))
 
-    @classmethod
-    def define(cls, config: _SteadyWindConfig) -> BlockDefinition:
-        bd = (
-            BlockDefinition()
-            .declare_input(
-                "quat",
-                dim=(4,),
-                unit="dimensionless",
-                desc="Quaternion (Body to NED)",
-            )
-            .declare_input(
-                "wind_speed",
-                dim=(1,),
-                unit="m/s",
-                desc="Wind speed at reference altitude",
-            )
-            .declare_input(
-                "wind_direction",
-                dim=(1,),
-                unit="deg",
-                desc="Wind direction at reference altitude",
-            )
-            .declare_output(
-                "steady_wind",
-                dim=(3,),
-                unit="m/s",
-                desc="Steady wind in body frame",
-                source="input",
-            )
-        )
-
-        if config.enable_wind_shear:
-            bd = bd.declare_input(
-                "wind_shear_factor",
-                dim=(1,),
-                desc="Wind shear factor for wind shear calculation",
-            )
-
-        return bd
-
-    def compute_input_dep_outputs(
-        self,
-        t: Symbol,
-        x: SymbolGroup,
-        xd: SymbolGroup,
-        u: SymbolGroup,
-        p: SymbolGroup,
-    ) -> SymbolGroup:
-        backend = self.backend
-
-        q_bn = u.quat  # Body to NED
-        wind_speed = u.wind_speed
-        wind_direction = u.wind_direction
-
-        V_wind_ned = -wind_speed * backend.vector(
+    # NED 系中的风矢量
+    V_wind_ned = (
+        -ws
+        * fr.math.vector(
             [
-                backend.cos(backend.radians(wind_direction)),
-                backend.sin(backend.radians(wind_direction)),
+                fr.math.cos(fr.math.radians(wd)),
+                fr.math.sin(fr.math.radians(wd)),
                 0.0,
             ]
         )
+        * shear
+    )
 
-        wind_shear_factor = u.get("wind_shear_factor", backend.vector(1.0))
-        V_wind_ned = V_wind_ned * wind_shear_factor
+    # 旋转到机体轴系
+    q_nb = Quaternion.conjugate(quat)
+    V_wind_body = Quaternion.rotate_vector(q_nb, V_wind_ned)
 
-        q_nb = Quaternion.conjugate(backend, q_bn)
-
-        V_wind_body = Quaternion.rotate_vector(backend, q_nb, V_wind_ned)
-
-        steady_wind = V_wind_body  # in body axis
-
-        return SymbolGroup(steady_wind=steady_wind)
+    return fr.io(
+        steady_wind=fr.output(
+            V_wind_body, dim=(3,), unit="m/s", description="Steady wind in body frame"
+        )
+    )

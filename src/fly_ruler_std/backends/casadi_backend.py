@@ -624,7 +624,12 @@ class CasADiBackend(MathBackend[ca.SX]):
         n_out: int | None = None,
         name: str | None = None,
     ) -> CasADiInterpolator:
-        return CasADiInterpolator(grid_points, values, method, name, n_out)
+        # Sanitize name: CasADi requires names starting with a letter,
+        # letters/numbers only, no consecutive underscores.
+        import re
+        safe_name = re.sub(r"[^a-zA-Z0-9_]", "_", name) if name else name
+        safe_name = re.sub(r"__+", "_", safe_name) if safe_name else safe_name
+        return CasADiInterpolator(grid_points, values, method, safe_name, n_out)
 
     @staticmethod
     def stop_gradient(x: ca.SX) -> ca.SX:

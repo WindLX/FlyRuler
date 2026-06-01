@@ -20,7 +20,7 @@ from fly_ruler_std.integrator import (
     RK4Integrator,
     create_integrator,
 )
-from fly_ruler_std.libs.rotation import Quaternion
+from fly_ruler_std.numeric.rotation import Quaternion
 
 
 def _exp_rhs(_t: np.ndarray, x: np.ndarray) -> np.ndarray:
@@ -88,7 +88,7 @@ def test_so3_euler_integrates_constant_body_rate() -> None:
         return omega
 
     q_next = integrator.step(
-        NumpyBackend.vector([0.0]), Quaternion.identity(NumpyBackend), rhs
+        NumpyBackend.vector([0.0]), Quaternion.identity(), rhs
     )
     np.testing.assert_allclose(q_next, _quat_exp(dt * omega), atol=1e-10)
     np.testing.assert_allclose(np.linalg.norm(q_next), 1.0, atol=1e-12)
@@ -109,7 +109,7 @@ def test_so3_mixed_with_euclidean_state() -> None:
     def rhs(_t: np.ndarray, _x: np.ndarray) -> np.ndarray:
         return np.concatenate([[2.0], omega])
 
-    x0 = np.concatenate([[3.0], Quaternion.identity(NumpyBackend)])
+    x0 = np.concatenate([[3.0], Quaternion.identity()])
     x_next = integrator.step(NumpyBackend.vector([0.0]), x0, rhs)
     np.testing.assert_allclose(x_next[0], 3.0 + 2.0 * dt, atol=1e-12)
     np.testing.assert_allclose(x_next[1:5], _quat_exp(dt * omega), atol=1e-10)

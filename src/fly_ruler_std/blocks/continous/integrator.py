@@ -1,17 +1,12 @@
-from typing import Type
+"""
+有界积分器 Component。
 
-from fly_ruler_core import (
-    Block,
-    BlockConfig,
-    BlockDefinition,
-    MathBackend,
-    Symbol,
-    SymbolGroup,
-    System,
-)
+将状态导数积分得到状态更新，支持状态变量的上下限约束。
+"""
+
+import fly_ruler_core as fr
+import numpy as np
 from pydantic import Field
-
-from ..registry import register
 
 _NO_LIMIT = 1.0e12
 
@@ -20,75 +15,44 @@ def _filled(size: int, value: float) -> list[float]:
     return [value] * size
 
 
-class _IntegratorConfig(BlockConfig):
+class IntegratorConfig(fr.BaseConfig):
     xdim: int = Field(1, gt=0, description="Dimension of state vector")
 
 
-@register(category="Continuous Systems")
-class Integrator(Block[_IntegratorConfig, Symbol]):
+_DEFAULT_CONFIG = IntegratorConfig()
+
+
+@fr.block
+def BoundedIntegrator(cfg: IntegratorConfig = _DEFAULT_CONFIG):
     """
-    简单的积分器 Block。
-    将状态导数积分得到状态更新，支持状态变量的上下限约束。
+    有界积分器 Component。
+
+    将状态导数积分得到状态更新，支持状态上下限约束。
+
+    端口:
+        xdot:        状态导数输入
+        x:           积分状态
+        x_out:       状态输出（直通状态值）
+        upper_limit: 状态上限
+        lower_limit: 状态下限
     """
+    xdot = fr.input("xdot", (cfg.xdim,), description="State derivative")
+    x = fr.state("x", (cfg.xdim,), description="State")
+    upper = fr.param(
+        "upper_limit",
+        (cfg.xdim,),
+        default=np.array(_filled(cfg.xdim, _NO_LIMIT)),
+        description="Upper limits for state variables",
+    )
+    lower = fr.param(
+        "lower_limit",
+        (cfg.xdim,),
+        default=np.array(_filled(cfg.xdim, -_NO_LIMIT)),
+        description="Lower limits for state variables",
+    )
 
-    Config: Type = _IntegratorConfig
-
-    def __init__(
-        self,
-        backend: Type[MathBackend[Symbol]],
-        name: str = "integrator",
-        *,
-        parent: System,
-        config: _IntegratorConfig,
-    ):
-        super().__init__(backend, name, config=config, parent=parent)
-
-    @classmethod
-    def define(cls, config: _IntegratorConfig) -> BlockDefinition:
-        bd = (
-            BlockDefinition()
-            .declare_input("xdot", dim=(config.xdim,), desc="State derivative")
-            .declare_state("x", dim=(config.xdim,), desc="State")
-            .declare_output(
-                "x_out", dim=(config.xdim,), desc="State output", source="state"
-            )
-            .declare_param(
-                "upper_limit",
-                dim=(config.xdim,),
-                desc="Upper limits for state variables",
-                default=_filled(config.xdim, _NO_LIMIT),
-            )
-            .declare_param(
-                "lower_limit",
-                dim=(config.xdim,),
-                desc="Lower limits for state variables",
-                default=_filled(config.xdim, -_NO_LIMIT),
-            )
-        )
-        return bd
-
-    def compute_derivatives(
-        self,
-        t: Symbol,
-        x: SymbolGroup[Symbol],
-        xd: SymbolGroup[Symbol],
-        u: SymbolGroup[Symbol],
-        p: SymbolGroup[Symbol],
-    ) -> SymbolGroup[Symbol]:
-        return SymbolGroup(x=u.xdot)
-
-    def constrain_continuous_states(
-        self,
-        t: Symbol,
-        x: SymbolGroup[Symbol],
-        xd: SymbolGroup[Symbol],
-        u: SymbolGroup[Symbol],
-        p: SymbolGroup[Symbol],
-    ) -> SymbolGroup[Symbol]:
-        backend = self.backend
-        upper = p.upper_limit
-        lower = p.lower_limit
-
-        return SymbolGroup(
-            x=backend.clip(x.x, lower, upper),
-        )
+    return fr.io(
+        x_out=fr.output(x, dim=(cfg.xdim,), description="State output"),
+        dynamics=fr.dynamics({x: xdot}),
+        constraints=fr.constrain({x: fr.math.clip(x, lower, upper)}),
+    )

@@ -1,106 +1,54 @@
 """
-零极点 Block。
+零极点 Component。
 
 将零极点形式转换为传递函数系数，再以可控规范型实现。
 H(s) = k * ((s-z1)(s-z2)...(s-zm)) / ((s-p1)(s-p2)...(s-pn))
-
-内部自动转换为可控规范型矩阵 (A, B, C, D)，用户只需提供零点/极点/增益。
 """
 
-from typing import Type
-
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    Block,
-    BlockConfig,
-    BlockDefinition,
-    MathBackend,
-    Symbol,
-    SymbolGroup,
-    System,
-)
 from pydantic import Field
 
 from ...libs.linear_system import controllable_canonical_form
-from ..registry import register
 
 
-class _ZeroPoleConfig(BlockConfig):
+class ZeroPoleConfig(fr.BaseConfig):
     zeros: list[complex] = Field(default_factory=list, description="Zero locations")
     poles: list[complex] = Field(default_factory=list, description="Pole locations")
     gain: float = Field(1.0, description="System gain")
 
 
-@register(category="Continuous Systems")
-class ZeroPole(Block[_ZeroPoleConfig, Symbol]):
+_DEFAULT_CONFIG = ZeroPoleConfig()
+
+
+@fr.block
+def ZeroPole(cfg: ZeroPoleConfig = _DEFAULT_CONFIG):
     """
-    零极点形式 Block。
+    零极点形式 Component。
 
-    自动将零极点转换为传递函数系数，以可控规范型实现。
-        H(s) = k * Pi(s - zi) / Pi(s - pi)
+    H(s) = k * Pi(s - zi) / Pi(s - pi)
 
-    状态变量:
-        x: 规范型状态向量 (n 维，n = len(poles))
-    输入变量:
-        u: 输入信号 (标量)
-    输出变量:
-        y: 输出信号 (标量)
+    端口:
+        u: 输入信号
+        y: 输出信号
+        x: 状态向量 (n 维, n = len(poles))
     """
+    n = len(cfg.poles)
+    num_poly = np.real(np.poly(cfg.zeros)) * cfg.gain
+    den_poly = np.real(np.poly(cfg.poles))
+    A_np, B_np, C_np, D_np = controllable_canonical_form(num_poly, den_poly)
 
-    Config = _ZeroPoleConfig
+    u = fr.input("u", (1,), description="Input signal")
+    x = fr.state("x", (n,), description="State vector")
+    A = fr.param("A", (n, n), default=np.array(A_np), description="State matrix A")
+    B = fr.param("B", (n, 1), default=np.array(B_np), description="Input matrix B")
+    C = fr.param("C", (1, n), default=np.array(C_np), description="Output matrix C")
+    D = fr.param("D", (1, 1), default=np.array(D_np), description="Feedthrough D")
 
-    def __init__(
-        self,
-        backend: Type[MathBackend[Symbol]],
-        name: str = "zero_pole",
-        *,
-        parent: System,
-        config: _ZeroPoleConfig,
-    ):
-        super().__init__(backend, name, config=config, parent=parent)
-        # 编译期：零极点 -> 多项式系数 -> 可控规范型矩阵
-        num_poly = np.real(np.poly(config.zeros)) * config.gain
-        den_poly = np.real(np.poly(config.poles))
-        self._A, self._B, self._C, self._D = controllable_canonical_form(
-            num_poly, den_poly
-        )
+    y = C @ x + D @ u
+    dx = A @ x + B @ u
 
-    @classmethod
-    def define(cls, config: _ZeroPoleConfig) -> BlockDefinition:
-        n = len(config.poles)
-        return (
-            BlockDefinition()
-            .declare_input("u", dim=(1,), desc="Input signal")
-            .declare_output("y", dim=(1,), desc="Output signal", source="input")
-            .declare_state("x", dim=(n,), desc="State vector")
-        )
-
-    def compute_input_dep_outputs(
-        self,
-        t: Symbol,
-        x: SymbolGroup[Symbol],
-        xd: SymbolGroup[Symbol],
-        u: SymbolGroup[Symbol],
-        p: SymbolGroup[Symbol],
-    ) -> SymbolGroup[Symbol]:
-        C = self.backend.matrix(self._C)
-        D = self.backend.matrix(self._D)
-        val_x = x.x
-        val_u = u.u
-        y = C @ val_x + D @ val_u
-        return SymbolGroup(y=y)
-
-    def compute_derivatives(
-        self,
-        t: Symbol,
-        x: SymbolGroup[Symbol],
-        xd: SymbolGroup[Symbol],
-        u: SymbolGroup[Symbol],
-        p: SymbolGroup[Symbol],
-    ) -> SymbolGroup[Symbol]:
-        A = self.backend.matrix(self._A)
-        B = self.backend.matrix(self._B)
-        val_x = x.x
-        val_u = u.u
-        dx = A @ val_x + B @ val_u
-        return SymbolGroup(x=dx)
+    return fr.io(
+        y=fr.output(y, dim=(1,), description="Output signal"),
+        dynamics=fr.dynamics({x: dx}),
+    )

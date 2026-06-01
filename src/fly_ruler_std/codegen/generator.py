@@ -177,6 +177,6 @@ def _module_name_from_model(model: CompiledModel[ca.SX]) -> str:
     # Use the system id hash for uniqueness
     import hashlib
 
-    topo = model.system.topology
+    topo = model.topology
     uid = hashlib.sha256(str(topo).encode()).hexdigest()[:8]
     return f"_fly_ruler_native_{uid}"

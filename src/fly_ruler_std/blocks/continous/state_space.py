@@ -1,17 +1,7 @@
-from typing import Type
+from __future__ import annotations
 
-from fly_ruler_core import (
-    Block,
-    BlockConfig,
-    BlockDefinition,
-    MathBackend,
-    Symbol,
-    SymbolGroup,
-    System,
-)
+import fly_ruler_core as fr
 from pydantic import Field
-
-from ..registry import register
 
 
 def _zeros(rows: int, cols: int) -> list[list[float]]:
@@ -22,93 +12,51 @@ def _rect_identity(rows: int, cols: int) -> list[list[float]]:
     return [[1.0 if row == col else 0.0 for col in range(cols)] for row in range(rows)]
 
 
-class _StateSpaceConfig(BlockConfig):
+class StateSpaceConfig(fr.BaseConfig):
     xdim: int = Field(1, gt=0, description="Dimension of state vector")
     udim: int = Field(1, gt=0, description="Dimension of input vector")
     ydim: int = Field(1, gt=0, description="Dimension of output vector")
 
 
-@register(category="Continuous Systems")
-class StateSpace(Block[_StateSpaceConfig, Symbol]):
-    """
-    状态空间模型 Block。
-    支持线性和非线性系统的状态更新和输出计算。
-    """
+_DEFAULT_STATE_SPACE_CONFIG = StateSpaceConfig()
 
-    Config: Type = _StateSpaceConfig
 
-    def __init__(
-        self,
-        backend: Type[MathBackend[Symbol]],
-        name: str = "state_space",
-        *,
-        parent: System,
-        config: _StateSpaceConfig,
-    ):
-        super().__init__(backend, name, config=config, parent=parent)
+@fr.block
+def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG):
+    """Linear continuous state-space model."""
 
-    @classmethod
-    def define(cls, config: _StateSpaceConfig) -> BlockDefinition:
-        bd = (
-            BlockDefinition()
-            .declare_input("u", dim=(config.udim,), desc="Control input")
-            .declare_output(
-                "y", dim=(config.ydim,), desc="System output", source="input"
-            )
-            .declare_state("x", dim=(config.xdim,), desc="System state")
-            .declare_param(
-                "A",
-                dim=(config.xdim, config.xdim),
-                desc="State matrix",
-                default=_zeros(config.xdim, config.xdim),
-            )
-            .declare_param(
-                "B",
-                dim=(config.xdim, config.udim),
-                desc="Input matrix",
-                default=_zeros(config.xdim, config.udim),
-            )
-            .declare_param(
-                "C",
-                dim=(config.ydim, config.xdim),
-                desc="Output matrix",
-                default=_rect_identity(config.ydim, config.xdim),
-            )
-            .declare_param(
-                "D",
-                dim=(config.ydim, config.udim),
-                desc="Feedthrough matrix",
-                default=_zeros(config.ydim, config.udim),
-            )
-        )
-        return bd
+    x = fr.state("x", (cfg.xdim,), description="System state")
+    u = fr.input("u", (cfg.udim,), description="Control input")
 
-    def compute_input_dep_outputs(
-        self,
-        t: Symbol,
-        x: SymbolGroup,
-        xd: SymbolGroup,
-        u: SymbolGroup,
-        p: SymbolGroup,
-    ) -> SymbolGroup[Symbol]:
-        C = p.C
-        D = p.D
-        val_x = x.x
-        val_u = u.u
-        y = C @ val_x + D @ val_u
-        return SymbolGroup(y=y)
+    A = fr.param(
+        "A",
+        (cfg.xdim, cfg.xdim),
+        default=_zeros(cfg.xdim, cfg.xdim),
+        description="State matrix",
+    )
+    B = fr.param(
+        "B",
+        (cfg.xdim, cfg.udim),
+        default=_zeros(cfg.xdim, cfg.udim),
+        description="Input matrix",
+    )
+    C = fr.param(
+        "C",
+        (cfg.ydim, cfg.xdim),
+        default=_rect_identity(cfg.ydim, cfg.xdim),
+        description="Output matrix",
+    )
+    D = fr.param(
+        "D",
+        (cfg.ydim, cfg.udim),
+        default=_zeros(cfg.ydim, cfg.udim),
+        description="Feedthrough matrix",
+    )
 
-    def compute_derivatives(
-        self,
-        t: Symbol,
-        x: SymbolGroup,
-        xd: SymbolGroup,
-        u: SymbolGroup,
-        p: SymbolGroup,
-    ) -> SymbolGroup[Symbol]:
-        A = p.A
-        B = p.B
-        val_x = x.x
-        val_u = u.u
-        dx = A @ val_x + B @ val_u
-        return SymbolGroup(x=dx)
+    y = C @ x + D @ u
+    dx = A @ x + B @ u
+
+    return fr.io(
+        y=fr.output(y, dim=(cfg.ydim,), description="System output"),
+        dynamics=fr.dynamics({x: dx}),
+    )

@@ -71,10 +71,10 @@ class TrimSolver:
         }
 
     def _validate_keys(self) -> None:
-        valid_x = set(self.model.x_keys)
-        valid_u = set(self.model.u_keys)
-        valid_y = set(self.model.y_keys)
-        valid_p = set(self.model.p_keys)
+        valid_x = set(self.model.x_keys) | set(self.model.x.names())
+        valid_u = set(self.model.u_keys) | set(self.model.u.names())
+        valid_y = set(self.model.y_keys) | set(self.model.y.names())
+        valid_p = set(self.model.p_keys) | set(self.model.p.names())
 
         for d in (
             self.spec.state_value,

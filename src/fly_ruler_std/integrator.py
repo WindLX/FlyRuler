@@ -17,8 +17,6 @@ from typing import Generic, Literal, Protocol, Type
 
 from fly_ruler_core import Integrator, ManifoldIndicesPlan, MathBackend, Symbol
 
-from fly_ruler_std.libs.rotation import Quaternion
-
 IntegratorType = Literal[
     "euler",
     "ode1",
@@ -59,6 +57,20 @@ class StdIntegrator(Integrator[Symbol], ABC, Generic[Symbol]):
     SO3 slices are 4 storage values and 3 tangent values.
     """
 
+
+    def _quat_normalize(self, q: Symbol) -> Symbol:
+        return q / (self.backend.norm(q) + 1e-9)
+
+    def _quat_multiply(self, q1: Symbol, q2: Symbol) -> Symbol:
+        w1, x1, y1, z1 = q1[0], q1[1], q1[2], q1[3]
+        w2, x2, y2, z2 = q2[0], q2[1], q2[2], q2[3]
+        return self.backend.vector([
+            w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+            w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+            w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+            w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+        ])
+
     def _normalize_so3_states(self, x_next: Symbol) -> Symbol:
         """Normalize SO3 quaternion storage as numerical hygiene.
 
@@ -80,7 +92,7 @@ class StdIntegrator(Integrator[Symbol], ABC, Generic[Symbol]):
             slc = slice(state_start, state_end)
             q = self.backend.get_at(curr_x, slc)
             curr_x = self.backend.update_at(
-                curr_x, slc, Quaternion.normalize(self.backend, q)
+                curr_x, slc, self._quat_normalize(q)
             )
         return curr_x
 
@@ -178,11 +190,11 @@ class StdIntegrator(Integrator[Symbol], ABC, Generic[Symbol]):
                         q = self.backend.get_at(x_stage, state_slc)
                         phi = self.backend.get_at(eta, tan_slc)
                         q_delta = self._so3_exp(phi)
-                        q_next = Quaternion.multiply(self.backend, q, q_delta)
+                        q_next = self._quat_multiply(q, q_delta)
                         x_stage = self.backend.update_at(
                             x_stage,
                             state_slc,
-                            Quaternion.normalize(self.backend, q_next),
+                            self._quat_normalize(q_next),
                         )
                 case _:
                     raise NotImplementedError(f"Unsupported manifold: {manifold}")

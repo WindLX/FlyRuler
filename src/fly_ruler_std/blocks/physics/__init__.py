@@ -3,6 +3,6 @@ from .rigid_body_6dof import RigidBody6DOF
 
 __all__ = [
     "ConstantGravity",
-    "WGS84Gravity",
     "RigidBody6DOF",
+    "WGS84Gravity",
 ]

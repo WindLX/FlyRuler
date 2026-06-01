@@ -1,32 +1,20 @@
 """
-传递函数 Block。
+传递函数 Component。
 
 以可控规范型（controllable canonical form）将 SISO 传递函数
 实现为连续状态空间模型。
 
-H(s) = (b0* s^n + b1* s^{n-1} + ... + bn) / (s^n + a1* s^{n-1} + ... + an)
-
-内部自动计算可控规范型矩阵 (A, B, C, D)，用户只需提供 num/den 系数。
+H(s) = (b0*s^n + b1*s^{n-1} + ... + bn) / (s^n + a1*s^{n-1} + ... + an)
 """
 
-from typing import Type
-
-from fly_ruler_core import (
-    Block,
-    BlockConfig,
-    BlockDefinition,
-    MathBackend,
-    Symbol,
-    SymbolGroup,
-    System,
-)
+import fly_ruler_core as fr
+import numpy as np
 from pydantic import Field
 
 from ...libs.linear_system import controllable_canonical_form
-from ..registry import register
 
 
-class _TransferFunctionConfig(BlockConfig):
+class TransferFunctionConfig(fr.BaseConfig):
     num: list[float] = Field(
         ..., min_length=1, description="Numerator coefficients [b0, b1, ..., bn]"
     )
@@ -35,74 +23,35 @@ class _TransferFunctionConfig(BlockConfig):
     )
 
 
-@register(category="Continuous Systems")
-class TransferFunction(Block[_TransferFunctionConfig, Symbol]):
+_DEFAULT_CONFIG = TransferFunctionConfig(num=[0.0, 1.0], den=[1.0, 1.0])
+
+
+@fr.block
+def TransferFunction(cfg: TransferFunctionConfig = _DEFAULT_CONFIG):
     """
-    SISO 传递函数 Block。
+    SISO 传递函数 Component。
 
-    以可控规范型实现连续传递函数：
-        H(s) = (b0 s^n + b1 s^{n-1} + ... + bn) / (s^n + a1 s^{n-1} + ... + an)
+    H(s) = (b0 s^n + b1 s^{n-1} + ... + bn) / (s^n + a1 s^{n-1} + ... + an)
 
-    状态变量:
-        x: 规范型状态向量 (n 维)
-    输入变量:
-        u: 输入信号 (标量)
-    输出变量:
-        y: 输出信号 (标量)
+    端口:
+        u: 输入信号
+        y: 输出信号
+        x: 状态向量 (n 维)
     """
+    n = len(cfg.den) - 1
+    A_np, B_np, C_np, D_np = controllable_canonical_form(cfg.num, cfg.den)
 
-    Config = _TransferFunctionConfig
+    u = fr.input("u", (1,), description="Input signal")
+    x = fr.state("x", (n,), description="State vector")
+    A = fr.param("A", (n, n), default=np.array(A_np), description="A matrix")
+    B = fr.param("B", (n, 1), default=np.array(B_np), description="B matrix")
+    C = fr.param("C", (1, n), default=np.array(C_np), description="C matrix")
+    D = fr.param("D", (1, 1), default=np.array(D_np), description="D matrix")
 
-    def __init__(
-        self,
-        backend: Type[MathBackend[Symbol]],
-        name: str = "transfer_function",
-        *,
-        parent: System,
-        config: _TransferFunctionConfig,
-    ):
-        super().__init__(backend, name, config=config, parent=parent)
-        # 编译期计算可控规范型矩阵
-        self._A, self._B, self._C, self._D = controllable_canonical_form(
-            config.num, config.den
-        )
+    y = C @ x + D @ u
+    dx = A @ x + B @ u
 
-    @classmethod
-    def define(cls, config: _TransferFunctionConfig) -> BlockDefinition:
-        n = len(config.den) - 1
-        return (
-            BlockDefinition()
-            .declare_input("u", dim=(1,), desc="Input signal")
-            .declare_output("y", dim=(1,), desc="Output signal", source="input")
-            .declare_state("x", dim=(n,), desc="State vector")
-        )
-
-    def compute_input_dep_outputs(
-        self,
-        t: Symbol,
-        x: SymbolGroup[Symbol],
-        xd: SymbolGroup[Symbol],
-        u: SymbolGroup[Symbol],
-        p: SymbolGroup[Symbol],
-    ) -> SymbolGroup[Symbol]:
-        C = self.backend.matrix(self._C)
-        D = self.backend.matrix(self._D)
-        val_x = x.x
-        val_u = u.u
-        y = C @ val_x + D @ val_u
-        return SymbolGroup(y=y)
-
-    def compute_derivatives(
-        self,
-        t: Symbol,
-        x: SymbolGroup[Symbol],
-        xd: SymbolGroup[Symbol],
-        u: SymbolGroup[Symbol],
-        p: SymbolGroup[Symbol],
-    ) -> SymbolGroup[Symbol]:
-        A = self.backend.matrix(self._A)
-        B = self.backend.matrix(self._B)
-        val_x = x.x
-        val_u = u.u
-        dx = A @ val_x + B @ val_u
-        return SymbolGroup(x=dx)
+    return fr.io(
+        y=fr.output(y, dim=(1,), description="Output signal"),
+        dynamics=fr.dynamics({x: dx}),
+    )
