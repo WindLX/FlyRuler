@@ -242,7 +242,7 @@ def test_anonymous_block_compiles_and_runs() -> None:
     anon_outputs, anon = system.add_anonymous_block(
         inputs={"sig": a.outputs["y"]},
         outputs={"out": {"dim": (1,), "dtype": "Float"}},
-        compute=lambda t, u: {"out": u.sig * 2},
+        compute=lambda t, u, _: {"out": u.sig * 2},
     )
 
     system.add_input("cmd", dim=(1,))
@@ -277,7 +277,7 @@ def test_anonymous_block_with_port_input_inference_compiles() -> None:
     anon_outputs, anon = system.add_anonymous_block(
         inputs={"sig": a.outputs["y"]},
         outputs={"out": {"dim": (1,), "dtype": "Float"}},
-        compute=lambda t, u: {"out": u.sig + 1},
+        compute=lambda t, u, _: {"out": u.sig + 1},
     )
 
     system.add_input("cmd", dim=(1,))
@@ -337,7 +337,7 @@ def test_anonymous_block_multiple_outputs() -> None:
             "out0": {"dim": (1,), "dtype": "Float"},
             "out1": {"dim": (1,), "dtype": "Float"},
         },
-        compute=lambda t, u: {
+        compute=lambda t, u, _: {
             "out0": u.sig[0:1],
             "out1": u.sig[1:2],
         },

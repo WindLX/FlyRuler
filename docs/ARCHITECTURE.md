@@ -85,7 +85,7 @@ Block 是最小计算单元。核心内核只关心 Block 的结构信息，而�
 
 - **输入推断**：`inputs` 只接受已存在的 `Port` 对象（`OutputPort`、`SystemInputPort`、`SystemOutputPort`），维度、数据类型、单位、描述自动从源端口继承。
 - **输出声明**：`outputs` 接受 `dict`（含 `dim`、`dtype`、`unit`、`description`）或 `OutputSpec` 对象。
-- **计算函数**：`compute(t, u)` 接收时间与输入命名空间，返回 `dict[str, Symbol]` 映射输出名到计算结果。
+- **计算函数**：`compute(t, u, backend)` 接收时间、输入命名空间和数学后端，返回 `dict[str, Symbol]` 映射输出名到计算结果。
 - **自动命名**：若未提供 `name`，按 `_anon_0`、`_anon_1` … 顺序生成唯一名称。
 - **自动连线**：调用时内部已自动将输入端口连接到匿名块，用户只需连接匿名块的输出即可。
 - **返回值**：返回 `(tuple[OutputPort, ...], Block)`，前者用于下游连线，后者用于元数据检查。

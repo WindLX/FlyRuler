@@ -267,12 +267,12 @@ class TestSystem:
         anon1_outputs, anon1 = root_system.add_anonymous_block(
             inputs={"sig": cmd},
             outputs={"out": {"dim": (1,), "dtype": "Float"}},
-            compute=lambda t, u: {"out": u.sig},
+            compute=lambda t, u, _: {"out": u.sig},
         )
         anon2_outputs, anon2 = root_system.add_anonymous_block(
             inputs={"sig": cmd},
             outputs={"out": {"dim": (1,), "dtype": "Float"}},
-            compute=lambda t, u: {"out": u.sig},
+            compute=lambda t, u, _: {"out": u.sig},
         )
 
         assert anon1.name.startswith("_anon_")
@@ -288,7 +288,7 @@ class TestSystem:
         anon_outputs, anon = root_system.add_anonymous_block(
             inputs={"sig": cmd},
             outputs={"out": {"dim": (1,), "dtype": "Float"}},
-            compute=lambda t, u: {"out": u.sig},
+            compute=lambda t, u, _: {"out": u.sig},
             name="my_slice",
         )
 
@@ -304,7 +304,7 @@ class TestSystem:
         root_system.add_anonymous_block(
             inputs={"sig": cmd},
             outputs={"out": {"dim": (1,), "dtype": "Float"}},
-            compute=lambda t, u: {"out": u.sig},
+            compute=lambda t, u, _: {"out": u.sig},
             name="dup",
         )
 
@@ -312,7 +312,7 @@ class TestSystem:
             root_system.add_anonymous_block(
                 inputs={"sig": cmd},
                 outputs={"out": {"dim": (1,), "dtype": "Float"}},
-                compute=lambda t, u: {"out": u.sig},
+                compute=lambda t, u, _: {"out": u.sig},
                 name="dup",
             )
 
@@ -323,7 +323,7 @@ class TestSystem:
         anon_outputs, anon = root_system.add_anonymous_block(
             inputs={"sig": src.outputs["out"]},
             outputs={"out": {"dim": (1,), "dtype": "Float"}},
-            compute=lambda t, u: {"out": u.sig},
+            compute=lambda t, u, _: {"out": u.sig},
         )
 
         assert anon.inputs["sig"].dim == (1,)
@@ -337,7 +337,7 @@ class TestSystem:
         anon_outputs, anon = root_system.add_anonymous_block(
             inputs={"sig": src.outputs["out"]},
             outputs={"out": {"dim": (1,), "dtype": "Float"}},
-            compute=lambda t, u: {"out": u.sig},
+            compute=lambda t, u, _: {"out": u.sig},
         )
 
         # anon.inputs["sig"] is already wired by add_anonymous_block
@@ -359,7 +359,7 @@ class TestSystem:
                 "out0": {"dim": (1,), "dtype": "Float"},
                 "out1": {"dim": (2,), "dtype": "Float"},
             },
-            compute=lambda t, u: {"out0": u.sig[0:1], "out1": u.sig[1:3]},
+            compute=lambda t, u, _: {"out0": u.sig[0:1], "out1": u.sig[1:3]},
         )
 
         assert "out0" in anon.outputs

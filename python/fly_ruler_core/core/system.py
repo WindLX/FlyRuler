@@ -168,7 +168,9 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
         self,
         inputs: dict[str, OutputPort | SystemInputPort | SystemOutputPort],
         outputs: dict[str, dict[str, Any] | OutputSpec],
-        compute: Callable[[Symbol, SymbolGroup[Symbol]], dict[str, Symbol]],
+        compute: Callable[
+            [Symbol, SymbolGroup[Symbol], type[MathBackend[Symbol]]], dict[str, Symbol]
+        ],
         name: str | None = None,
     ) -> tuple[tuple[OutputPort, ...], Block[Any, Symbol]]:
         """Add a lightweight anonymous block for common transformations.
@@ -180,8 +182,8 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
             inputs: Mapping of input port names to connected Port objects.
             outputs: Mapping of output port names to either OutputSpec or dicts
                 with keys 'dim', 'dtype', 'unit', 'description'.
-            compute: A function that takes (t, u) and returns a dict mapping output
-                    names to their computed Symbol expressions.
+            compute: A function that takes (t, u, backend) and returns
+                a dict mapping output names to their computed Symbol expressions.
             name: Optional name for the block. If None, a unique name will be generated.
 
         Returns:
@@ -198,7 +200,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
             ...             "description": "Sum of inputs"
             ...         }
             ...     },
-            ...     compute=lambda t, u: {"sum": u.in1 + u.in2},
+            ...     compute=lambda t, u, bk: {"sum": u.in1 + u.in2},
             ...     name="sum_block",
             ... )
         """
@@ -250,7 +252,7 @@ class System(FlyRulerObject[SystemId], Generic[Symbol]):
                 u: SymbolGroup[Symbol],
                 p: SymbolGroup[Symbol],
             ) -> SymbolGroup[Symbol]:
-                result = compute(t, u)
+                result = compute(t, u, self._backend)
                 return SymbolGroup(result)
 
         blk = _AnonymousBlock(
