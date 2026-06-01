@@ -225,8 +225,10 @@ class TestRecorderRecord:
             name="plant",
             config=StateSpace.Config(xdim=2, udim=1, ydim=1),
         )
-        system.expose_input("control", ss.u)
-        system.expose_output("position", ss.y)
+        system.add_input("control", dim=ss.u.dim)
+        system.connect(system.control, ss.u)
+        system.add_output("position", dim=ss.y.dim)
+        system.connect(ss.y, system.position)
         model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01)).compile(
             system
         )
@@ -390,8 +392,10 @@ class TestRecorderColumnNames:
             name="plant",
             config=StateSpace.Config(xdim=2, udim=1, ydim=1),
         )
-        system.expose_input("control", ss.u)
-        system.expose_output("position", ss.y)
+        system.add_input("control", dim=ss.u.dim)
+        system.connect(system.control, ss.u)
+        system.add_output("position", dim=ss.y.dim)
+        system.connect(ss.y, system.position)
         model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01)).compile(
             system
         )

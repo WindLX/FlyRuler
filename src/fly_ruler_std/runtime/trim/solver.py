@@ -45,6 +45,7 @@ class TrimSolver:
 
         # 计算尺寸
         self._x_sizes = _compute_sizes(model, "x")
+        self._xdot_sizes = _compute_sizes(model, "xdot")
         self._u_sizes = _compute_sizes(model, "u")
         self._y_sizes = _compute_sizes(model, "y")
 
@@ -59,7 +60,7 @@ class TrimSolver:
         self.spec.output_value = expand_mapping(self.model.y, self.spec.output_value)
         self.spec.param_value = expand_mapping(self.model.p, self.spec.param_value)
         self.spec.state_derivative = expand_mapping(
-            self.model.x, self.spec.state_derivative
+            self.model.xdot, self.spec.state_derivative
         )
         self.spec.state_bounds = expand_mapping(self.model.x, self.spec.state_bounds)
         self.spec.input_bounds = expand_mapping(self.model.u, self.spec.input_bounds)
@@ -125,11 +126,17 @@ class TrimSolver:
 
         # 3. 切片映射
         x_slices = _build_slices(self.model.x_keys, self._x_sizes)
+        xdot_slices = _build_slices(self.model.xdot_keys, self._xdot_sizes)
         u_slices = _build_slices(self.model.u_keys, self._u_sizes)
         y_slices = _build_slices(self.model.y_keys, self._y_sizes)
 
         def _get(flat: ca.SX, key: str) -> ca.SX:
-            slc = x_slices.get(key) or u_slices.get(key) or y_slices.get(key)
+            slc = (
+                x_slices.get(key)
+                or xdot_slices.get(key)
+                or u_slices.get(key)
+                or y_slices.get(key)
+            )
             if slc is None:
                 raise KeyError(f"Key '{key}' not found")
             return flat[slc.start : slc.stop]  # type: ignore[operator]
@@ -165,7 +172,8 @@ class TrimSolver:
             _add_bound(_get(x_sym, key), lb, ub)
 
         for key, target in self.spec.state_derivative.items():
-            _add_eq(_get(x_dot_vec, key), target)
+            slc = xdot_slices[key]
+            _add_eq(x_dot_vec[slc.start : slc.stop], target)
 
         for key, val in self.spec.input_value.items():
             if val is not None:
@@ -190,7 +198,7 @@ class TrimSolver:
         constrained_xd = set(self.spec.state_derivative.keys())
         for key in self.model.x_keys:
             if key not in constrained_xd:
-                slc = _get(x_dot_vec, key)
+                slc = x_dot_vec[xdot_slices[key].start : xdot_slices[key].stop]
                 obj += w_xd * ca.dot(slc, slc)
 
         # 6. 初始猜测
@@ -261,6 +269,7 @@ def _compute_sizes(model: CompiledModel, category: str) -> dict[str, int]:
     # plan 属性名映射
     plan_attr = {
         "x": "continuous_states_plan",
+        "xdot": "continuous_tangents_plan",
         "u": "inputs_plan",
         "y": "outputs_plan",
     }

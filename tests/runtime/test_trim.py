@@ -18,8 +18,10 @@ def ss_compiled_model():
     ss = system.add_block(
         StateSpace, name="ss", config=StateSpace.Config(xdim=2, udim=1, ydim=1)
     )
-    system.expose_input("u_in", ss.u)
-    system.expose_output("y_out", ss.y)
+    system.add_input("u_in", dim=ss.u.dim)
+    system.connect(system.u_in, ss.u)
+    system.add_output("y_out", dim=ss.y.dim)
+    system.connect(ss.y, system.y_out)
     model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.1)).compile(
         system=system
     )
@@ -205,7 +207,8 @@ class TestTrimSolverSolve:
         ss = system.add_block(
             StateSpace, name="ss", config=StateSpace.Config(xdim=1, udim=1, ydim=1)
         )
-        system.expose_input("Root::u_in", ss.u)
+        system.add_input("u_in", dim=ss.u.dim)
+        system.connect(system.u_in, ss.u)
         model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.1)).compile(
             system=system
         )

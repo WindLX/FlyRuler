@@ -4,6 +4,7 @@ Unit tests for CasADiBackend.
 
 import math
 
+import casadi as ca
 import numpy as np
 import pytest
 
@@ -332,3 +333,23 @@ class TestCasADiBackendSymbolic:
 
         # Should be a CasADi SX type
         assert str(type(expr)) == "<class 'casadi.casadi.SX'>"
+
+    def test_update_at_preserves_original_symbol(self):
+        """update_at must not mutate symbolic inputs used as Function args."""
+        x = ca.SX.sym("x", 4)
+        y = CasADiBackend.update_at(x, slice(0, 2), ca.SX([1.0, 2.0]))
+
+        assert x.is_symbolic()
+        assert not y.is_symbolic()
+        assert str(x) == "[x_0, x_1, x_2, x_3]"
+        assert str(y) == "[1, 2, x_2, x_3]"
+
+    def test_add_at_preserves_original_symbol(self):
+        """add_at must follow the same immutable expression contract."""
+        x = ca.SX.sym("x", 3)
+        y = CasADiBackend.add_at(x, 1, 2.0)
+
+        assert x.is_symbolic()
+        assert not y.is_symbolic()
+        assert str(x) == "[x_0, x_1, x_2]"
+        assert str(y) == "[x_0, (x_1+2), x_2]"

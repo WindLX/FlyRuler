@@ -91,6 +91,7 @@ def generate_native_code(
 
     dims = model.layout.dimensions
     n_x = dims.n_continuous_states
+    n_xdot = model.execution_plan.continuous_tangents_plan.total_size
     n_xd = dims.n_discrete_states
     n_u = dims.n_inputs
     n_p = dims.n_parameters
@@ -111,6 +112,7 @@ def generate_native_code(
     # 3. Write model info JSON (used by tests / debug)
     model_info = {
         "n_x": n_x,
+        "n_xdot": n_xdot,
         "n_xd": n_xd,
         "n_u": n_u,
         "n_p": n_p,
@@ -136,6 +138,7 @@ def generate_native_code(
     wrapper_cpp = wrapper_template.substitute(
         MODULE_NAME=module_name,
         N_X=n_x,
+        N_XDOT=n_xdot,
         N_XD=n_xd,
         N_U=n_u,
         N_P=n_p,

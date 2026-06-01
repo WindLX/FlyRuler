@@ -11,13 +11,16 @@ from fly_ruler_std.integrator import (
     BogackiShampineIntegrator,
     DormandPrince5Integrator,
     DormandPrince8Integrator,
+    EulerIntegrator,
     HeunIntegrator,
     ODE2Integrator,
     ODE3Integrator,
     ODE5Integrator,
     ODE8Integrator,
+    RK4Integrator,
     create_integrator,
 )
+from fly_ruler_std.libs.rotation import Quaternion
 
 
 def _exp_rhs(_t: np.ndarray, x: np.ndarray) -> np.ndarray:
@@ -67,3 +70,46 @@ def test_create_integrator_supports_ode_aliases() -> None:
     for method, integrator_cls in expected.items():
         integrator = create_integrator(method, NumpyBackend, 0.1, {})  # type: ignore[arg-type]
         assert isinstance(integrator, integrator_cls)
+
+
+def _quat_exp(phi: np.ndarray) -> np.ndarray:
+    theta = np.linalg.norm(phi)
+    if theta < 1e-12:
+        return np.array([1.0, 0.0, 0.0, 0.0])
+    return np.concatenate([[np.cos(theta * 0.5)], np.sin(theta * 0.5) * phi / theta])
+
+
+def test_so3_euler_integrates_constant_body_rate() -> None:
+    omega = np.array([0.1, -0.2, 0.3])
+    dt = 0.25
+    integrator = EulerIntegrator(NumpyBackend, dt, {"SO3": [(0, 4, 0, 3)]})
+
+    def rhs(_t: np.ndarray, _x: np.ndarray) -> np.ndarray:
+        return omega
+
+    q_next = integrator.step(
+        NumpyBackend.vector([0.0]), Quaternion.identity(NumpyBackend), rhs
+    )
+    np.testing.assert_allclose(q_next, _quat_exp(dt * omega), atol=1e-10)
+    np.testing.assert_allclose(np.linalg.norm(q_next), 1.0, atol=1e-12)
+
+
+def test_so3_mixed_with_euclidean_state() -> None:
+    omega = np.array([0.0, 0.0, 0.4])
+    dt = 0.1
+    integrator = RK4Integrator(
+        NumpyBackend,
+        dt,
+        {
+            "Euclidean": [(0, 1, 0, 1)],
+            "SO3": [(1, 5, 1, 4)],
+        },
+    )
+
+    def rhs(_t: np.ndarray, _x: np.ndarray) -> np.ndarray:
+        return np.concatenate([[2.0], omega])
+
+    x0 = np.concatenate([[3.0], Quaternion.identity(NumpyBackend)])
+    x_next = integrator.step(NumpyBackend.vector([0.0]), x0, rhs)
+    np.testing.assert_allclose(x_next[0], 3.0 + 2.0 * dt, atol=1e-12)
+    np.testing.assert_allclose(x_next[1:5], _quat_exp(dt * omega), atol=1e-10)

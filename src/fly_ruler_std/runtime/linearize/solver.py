@@ -98,6 +98,7 @@ class LinearizationSolver:
         """Compute flat-vector sizes for each key."""
         plan_attr = {
             "x": "continuous_states_plan",
+            "xdot": "continuous_tangents_plan",
             "u": "inputs_plan",
             "y": "outputs_plan",
             "p": "parameters_plan",
@@ -112,6 +113,7 @@ class LinearizationSolver:
         self.y_keys = list(self.spec.y_keys if self.spec.y_keys else self.model.y_keys)
 
         self._x_sizes = self._compute_sizes("x")
+        self._xdot_sizes = self._compute_sizes("xdot")
         self._u_sizes = self._compute_sizes("u")
         self._y_sizes = self._compute_sizes("y")
         self._p_sizes = self._compute_sizes("p")
@@ -151,12 +153,13 @@ class LinearizationSolver:
 
         # 4. slice to selected variables
         x_slices = _build_slices(self.model.x_keys, self._x_sizes)
+        xdot_slices = _build_slices(self.model.xdot_keys, self._xdot_sizes)
         u_slices = _build_slices(self.model.u_keys, self._u_sizes)
         y_slices = _build_slices(self.model.y_keys, self._y_sizes)
 
         x_sub = self._slice_symbol(x_sym, x_slices, self.x_keys)
         u_sub = self._slice_symbol(u_sym, u_slices, self.u_keys)
-        x_dot_sub = self._slice_symbol(x_dot_vec, x_slices, self.x_keys)
+        x_dot_sub = self._slice_symbol(x_dot_vec, xdot_slices, self.x_keys)
         y_sub = self._slice_symbol(y_vec, y_slices, self.y_keys)
 
         # 5. compute Jacobians via CasADi function

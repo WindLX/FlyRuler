@@ -26,8 +26,10 @@ def linear_system_model():
     ss_block = system.add_block(
         StateSpace, "ss", _StateSpaceConfig(xdim=2, udim=1, ydim=1)
     )
-    system.expose_input("u_cmd", ss_block.u)
-    system.expose_output("y_out", ss_block.y)
+    system.add_input("u_cmd", dim=ss_block.u.dim)
+    system.connect(system.u_cmd, ss_block.u)
+    system.add_output("y_out", dim=ss_block.y.dim)
+    system.connect(ss_block.y, system.y_out)
 
     spec = CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01)
     compiler = Compiler(spec)
@@ -156,8 +158,10 @@ class TestLinearizationBasic:
         system = System(CasADiBackend, name="test_mimo")
         config = _StateSpaceConfig(xdim=2, udim=2, ydim=2)
         ss_block = system.add_block(StateSpace, "ss", config)
-        system.expose_input("u_cmd", ss_block.u)
-        system.expose_output("y_out", ss_block.y)
+        system.add_input("u_cmd", dim=ss_block.u.dim)
+        system.connect(system.u_cmd, ss_block.u)
+        system.add_output("y_out", dim=ss_block.y.dim)
+        system.connect(ss_block.y, system.y_out)
 
         spec = CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01)
         model = Compiler(spec).compile(system)

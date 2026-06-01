@@ -598,13 +598,18 @@ class CasADiBackend(MathBackend[ca.SX]):
 
     @staticmethod
     def update_at(x: ca.SX, indices: IndexExpr, values: ca.SX | float) -> ca.SX:
-        x[indices] = values
-        return x
+        # SX slice assignment mutates the object in place. Copy first so helper
+        # calls preserve the backend contract used by integrators: update_at
+        # returns a new expression and leaves the input expression symbolic.
+        y = ca.SX(x)
+        y[indices] = values
+        return y
 
     @staticmethod
     def add_at(x: ca.SX, indices: IndexExpr, values: ca.SX | float) -> ca.SX:
-        x[indices] += values
-        return x
+        y = ca.SX(x)
+        y[indices] += values
+        return y
 
     @staticmethod
     def polyval(coeffs: np.ndarray, x: ca.SX) -> ca.SX:
