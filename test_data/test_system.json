@@ -15,14 +15,18 @@
             "inputs": {
               "force_body": {
                 "name": "force_body",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Body-frame force [N]",
                 "unit": "N"
               },
               "moment_body": {
                 "name": "moment_body",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Body-frame moment [Nm]",
                 "unit": "N*m"
@@ -31,7 +35,9 @@
             "outputs": {
               "pos_ned_out": {
                 "name": "pos_ned_out",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "NED position",
                 "unit": "m",
@@ -39,7 +45,9 @@
               },
               "vel_body_out": {
                 "name": "vel_body_out",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Body-frame velocity",
                 "unit": "m/s",
@@ -47,7 +55,9 @@
               },
               "quat_out": {
                 "name": "quat_out",
-                "dim": [4],
+                "dim": [
+                  4
+                ],
                 "dtype": "Float",
                 "description": "Attitude quaternion",
                 "unit": "",
@@ -55,7 +65,9 @@
               },
               "omega_body_out": {
                 "name": "omega_body_out",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Body-frame angular velocity",
                 "unit": "rad/s",
@@ -63,7 +75,9 @@
               },
               "euler_angles": {
                 "name": "euler_angles",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Roll/Pitch/Yaw",
                 "unit": "rad",
@@ -71,7 +85,9 @@
               },
               "velocity_ned": {
                 "name": "velocity_ned",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "NED velocity",
                 "unit": "m/s",
@@ -79,7 +95,9 @@
               },
               "acceleration_body": {
                 "name": "acceleration_body",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Body-frame acceleration",
                 "unit": "m/s2",
@@ -87,7 +105,9 @@
               },
               "angular_acceleration_body": {
                 "name": "angular_acceleration_body",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Body-frame angular acceleration",
                 "unit": "rad/s2",
@@ -97,7 +117,9 @@
             "states": {
               "pos_ned": {
                 "name": "pos_ned",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Position NED",
                 "unit": "m",
@@ -105,7 +127,9 @@
               },
               "vel_body": {
                 "name": "vel_body",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Velocity body",
                 "unit": "m/s",
@@ -113,7 +137,9 @@
               },
               "quat": {
                 "name": "quat",
-                "dim": [4],
+                "dim": [
+                  4
+                ],
                 "dtype": "Float",
                 "description": "Quaternion",
                 "unit": "",
@@ -121,7 +147,9 @@
               },
               "omega_body": {
                 "name": "omega_body",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Angular velocity body",
                 "unit": "rad/s",
@@ -132,7 +160,9 @@
             "params": {
               "mass": {
                 "name": "mass",
-                "dim": [1],
+                "dim": [
+                  1
+                ],
                 "dtype": "Float",
                 "description": "Total mass",
                 "unit": "kg",
@@ -140,21 +170,29 @@
               },
               "inertia": {
                 "name": "inertia",
-                "dim": [3, 3],
+                "dim": [
+                  3,
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Inertia matrix",
                 "unit": "kg*m2"
               },
               "inertia_inv": {
                 "name": "inertia_inv",
-                "dim": [3, 3],
+                "dim": [
+                  3,
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Inverse inertia",
                 "unit": "1/(kg*m2)"
               },
               "ref_lla": {
                 "name": "ref_lla",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Reference LLA",
                 "unit": "rad,rad,m"
@@ -171,7 +209,9 @@
             "outputs": {
               "g_ned": {
                 "name": "g_ned",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Gravity vector NED",
                 "unit": "m/s2",
@@ -183,7 +223,9 @@
             "params": {
               "g0": {
                 "name": "g0",
-                "dim": [1],
+                "dim": [
+                  1
+                ],
                 "dtype": "Float",
                 "description": "Gravity constant",
                 "unit": "m/s2",
@@ -208,7 +250,9 @@
                 "inputs": {
                   "command": {
                     "name": "command",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Actuator command",
                     "unit": ""
@@ -217,7 +261,9 @@
                 "outputs": {
                   "position_out": {
                     "name": "position_out",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Actuator position",
                     "unit": "rad",
@@ -227,7 +273,9 @@
                 "states": {
                   "position": {
                     "name": "position",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Position state",
                     "unit": "rad",
@@ -238,7 +286,9 @@
                 "params": {
                   "gain": {
                     "name": "gain",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Gain",
                     "unit": "",
@@ -246,7 +296,9 @@
                   },
                   "rate_limit": {
                     "name": "rate_limit",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Rate limit",
                     "unit": "rad/s",
@@ -254,7 +306,9 @@
                   },
                   "position_lower": {
                     "name": "position_lower",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Lower bound",
                     "unit": "rad",
@@ -262,7 +316,9 @@
                   },
                   "position_upper": {
                     "name": "position_upper",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Upper bound",
                     "unit": "rad",
@@ -270,7 +326,9 @@
                   },
                   "initial_position": {
                     "name": "initial_position",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Initial position",
                     "unit": "rad",
@@ -290,7 +348,9 @@
                 "inputs": {
                   "command": {
                     "name": "command",
-                    "dim": [2],
+                    "dim": [
+                      2
+                    ],
                     "dtype": "Float",
                     "description": "Actuator command",
                     "unit": ""
@@ -299,7 +359,9 @@
                 "outputs": {
                   "position_out": {
                     "name": "position_out",
-                    "dim": [2],
+                    "dim": [
+                      2
+                    ],
                     "dtype": "Float",
                     "description": "Actuator position",
                     "unit": "rad",
@@ -309,7 +371,9 @@
                 "states": {
                   "position": {
                     "name": "position",
-                    "dim": [2],
+                    "dim": [
+                      2
+                    ],
                     "dtype": "Float",
                     "description": "Position state",
                     "unit": "rad",
@@ -320,7 +384,9 @@
                 "params": {
                   "gain": {
                     "name": "gain",
-                    "dim": [2],
+                    "dim": [
+                      2
+                    ],
                     "dtype": "Float",
                     "description": "Gain",
                     "unit": "",
@@ -328,7 +394,9 @@
                   },
                   "rate_limit": {
                     "name": "rate_limit",
-                    "dim": [2],
+                    "dim": [
+                      2
+                    ],
                     "dtype": "Float",
                     "description": "Rate limit",
                     "unit": "rad/s",
@@ -336,7 +404,9 @@
                   },
                   "position_lower": {
                     "name": "position_lower",
-                    "dim": [2],
+                    "dim": [
+                      2
+                    ],
                     "dtype": "Float",
                     "description": "Lower bound",
                     "unit": "rad",
@@ -344,7 +414,9 @@
                   },
                   "position_upper": {
                     "name": "position_upper",
-                    "dim": [2],
+                    "dim": [
+                      2
+                    ],
                     "dtype": "Float",
                     "description": "Upper bound",
                     "unit": "rad",
@@ -352,7 +424,9 @@
                   },
                   "initial_position": {
                     "name": "initial_position",
-                    "dim": [2],
+                    "dim": [
+                      2
+                    ],
                     "dtype": "Float",
                     "description": "Initial position",
                     "unit": "rad",
@@ -372,7 +446,9 @@
                 "inputs": {
                   "command": {
                     "name": "command",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Actuator command",
                     "unit": ""
@@ -381,7 +457,9 @@
                 "outputs": {
                   "position_out": {
                     "name": "position_out",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Actuator position",
                     "unit": "rad",
@@ -391,7 +469,9 @@
                 "states": {
                   "position": {
                     "name": "position",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Position state",
                     "unit": "rad",
@@ -402,7 +482,9 @@
                 "params": {
                   "gain": {
                     "name": "gain",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Gain",
                     "unit": "",
@@ -410,7 +492,9 @@
                   },
                   "rate_limit": {
                     "name": "rate_limit",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Rate limit",
                     "unit": "rad/s",
@@ -418,7 +502,9 @@
                   },
                   "position_lower": {
                     "name": "position_lower",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Lower bound",
                     "unit": "rad",
@@ -426,7 +512,9 @@
                   },
                   "position_upper": {
                     "name": "position_upper",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Upper bound",
                     "unit": "rad",
@@ -434,7 +522,9 @@
                   },
                   "initial_position": {
                     "name": "initial_position",
-                    "dim": [1],
+                    "dim": [
+                      1
+                    ],
                     "dtype": "Float",
                     "description": "Initial position",
                     "unit": "rad",
@@ -445,57 +535,88 @@
             }
           ],
           "subsystems": [],
-          "connections": [],
+          "connections": [
+            {
+              "src": "elev_cmd",
+              "dst": "elevator::command"
+            },
+            {
+              "src": "ail_cmd",
+              "dst": "aileron::command"
+            },
+            {
+              "src": "rud_cmd",
+              "dst": "rudder::command"
+            },
+            {
+              "src": "elevator::position_out",
+              "dst": "elev_pos"
+            },
+            {
+              "src": "aileron::position_out",
+              "dst": "ail_pos"
+            },
+            {
+              "src": "rudder::position_out",
+              "dst": "rud_pos"
+            }
+          ],
           "exposed_inputs": [
             {
               "name": "elev_cmd",
-              "dim": [1],
+              "dim": [
+                1
+              ],
               "dtype": "Float",
               "description": "Elevator command",
-              "unit": "",
-              "target_port_path": "elevator::command"
+              "unit": ""
             },
             {
               "name": "ail_cmd",
-              "dim": [2],
+              "dim": [
+                2
+              ],
               "dtype": "Float",
               "description": "Aileron command",
-              "unit": "",
-              "target_port_path": "aileron::command"
+              "unit": ""
             },
             {
               "name": "rud_cmd",
-              "dim": [1],
+              "dim": [
+                1
+              ],
               "dtype": "Float",
               "description": "Rudder command",
-              "unit": "",
-              "target_port_path": "rudder::command"
+              "unit": ""
             }
           ],
           "exposed_outputs": [
             {
               "name": "elev_pos",
-              "dim": [1],
+              "dim": [
+                1
+              ],
               "dtype": "Float",
               "description": "Elevator position",
-              "unit": "rad",
-              "target_port_path": "elevator::position_out"
+              "unit": "rad"
             },
             {
               "name": "ail_pos",
-              "dim": [2],
+              "dim": [
+                2
+              ],
               "dtype": "Float",
               "description": "Aileron position",
-              "unit": "rad",
-              "target_port_path": "aileron::position_out"
+              "unit": "rad"
             },
             {
               "name": "rud_pos",
-              "dim": [1],
+              "dim": [
+                1
+              ],
               "dtype": "Float",
               "description": "Rudder position",
-              "unit": "rad",
-              "target_port_path": "rudder::position_out"
+              "unit": "rad"
             }
           ],
           "interface_aliases": [
@@ -522,72 +643,110 @@
         {
           "src": "gravity::g_ned",
           "dst": "rigid_body::force_body"
+        },
+        {
+          "src": "force_in",
+          "dst": "rigid_body::force_body"
+        },
+        {
+          "src": "moment_in",
+          "dst": "rigid_body::moment_body"
+        },
+        {
+          "src": "rigid_body::pos_ned_out",
+          "dst": "pos_ned"
+        },
+        {
+          "src": "rigid_body::vel_body_out",
+          "dst": "vel_body"
+        },
+        {
+          "src": "rigid_body::quat_out",
+          "dst": "quat"
+        },
+        {
+          "src": "rigid_body::omega_body_out",
+          "dst": "omega_body"
+        },
+        {
+          "src": "rigid_body::euler_angles",
+          "dst": "euler"
         }
       ],
       "exposed_inputs": [
         {
           "name": "force_in",
-          "dim": [3],
+          "dim": [
+            3
+          ],
           "dtype": "Float",
           "description": "External force [N]",
-          "unit": "N",
-          "target_port_path": "rigid_body::force_body"
+          "unit": "N"
         },
         {
           "name": "moment_in",
-          "dim": [3],
+          "dim": [
+            3
+          ],
           "dtype": "Float",
           "description": "External moment [Nm]",
-          "unit": "N*m",
-          "target_port_path": "rigid_body::moment_body"
+          "unit": "N*m"
         }
       ],
       "exposed_outputs": [
         {
           "name": "pos_ned",
-          "dim": [3],
+          "dim": [
+            3
+          ],
           "dtype": "Float",
           "description": "NED position",
-          "unit": "m",
-          "target_port_path": "rigid_body::pos_ned_out"
+          "unit": "m"
         },
         {
           "name": "vel_body",
-          "dim": [3],
+          "dim": [
+            3
+          ],
           "dtype": "Float",
           "description": "Body velocity",
-          "unit": "m/s",
-          "target_port_path": "rigid_body::vel_body_out"
+          "unit": "m/s"
         },
         {
           "name": "quat",
-          "dim": [4],
+          "dim": [
+            4
+          ],
           "dtype": "Float",
           "description": "Quaternion",
-          "unit": "",
-          "target_port_path": "rigid_body::quat_out"
+          "unit": ""
         },
         {
           "name": "omega_body",
-          "dim": [3],
+          "dim": [
+            3
+          ],
           "dtype": "Float",
           "description": "Angular velocity",
-          "unit": "rad/s",
-          "target_port_path": "rigid_body::omega_body_out"
+          "unit": "rad/s"
         },
         {
           "name": "euler",
-          "dim": [3],
+          "dim": [
+            3
+          ],
           "dtype": "Float",
           "description": "Euler angles",
-          "unit": "rad",
-          "target_port_path": "rigid_body::euler_angles"
+          "unit": "rad"
         }
       ],
       "interface_aliases": [
         {
           "name": "inertial_navigation",
-          "port_paths": ["rigid_body::pos_ned_out", "rigid_body::quat_out"]
+          "port_paths": [
+            "rigid_body::pos_ned_out",
+            "rigid_body::quat_out"
+          ]
         },
         {
           "name": "body_motion",
@@ -598,7 +757,9 @@
         },
         {
           "name": "euler_attitude",
-          "port_paths": ["rigid_body::euler_angles"]
+          "port_paths": [
+            "rigid_body::euler_angles"
+          ]
         }
       ]
     },
@@ -617,7 +778,9 @@
             "inputs": {
               "u": {
                 "name": "u",
-                "dim": [6],
+                "dim": [
+                  6
+                ],
                 "dtype": "Float",
                 "description": "State feedback input",
                 "unit": ""
@@ -626,7 +789,9 @@
             "outputs": {
               "y": {
                 "name": "y",
-                "dim": [4],
+                "dim": [
+                  4
+                ],
                 "dtype": "Float",
                 "description": "Control output",
                 "unit": "",
@@ -636,7 +801,9 @@
             "states": {
               "x": {
                 "name": "x",
-                "dim": [6],
+                "dim": [
+                  6
+                ],
                 "dtype": "Float",
                 "description": "Controller state",
                 "unit": "",
@@ -647,28 +814,40 @@
             "params": {
               "A": {
                 "name": "A",
-                "dim": [6, 6],
+                "dim": [
+                  6,
+                  6
+                ],
                 "dtype": "Float",
                 "description": "System matrix",
                 "unit": ""
               },
               "B": {
                 "name": "B",
-                "dim": [6, 6],
+                "dim": [
+                  6,
+                  6
+                ],
                 "dtype": "Float",
                 "description": "Input matrix",
                 "unit": ""
               },
               "C": {
                 "name": "C",
-                "dim": [4, 6],
+                "dim": [
+                  4,
+                  6
+                ],
                 "dtype": "Float",
                 "description": "Output matrix",
                 "unit": ""
               },
               "D": {
                 "name": "D",
-                "dim": [4, 6],
+                "dim": [
+                  4,
+                  6
+                ],
                 "dtype": "Float",
                 "description": "Feedforward matrix",
                 "unit": ""
@@ -680,27 +859,37 @@
           "name": "cmd_mux",
           "type_id": "Mux",
           "config": {
-            "input_sizes": [1, 2, 1]
+            "input_sizes": [
+              1,
+              2,
+              1
+            ]
           },
           "definition": {
             "inputs": {
               "in0": {
                 "name": "in0",
-                "dim": [1],
+                "dim": [
+                  1
+                ],
                 "dtype": "Float",
                 "description": "Elevator cmd",
                 "unit": ""
               },
               "in1": {
                 "name": "in1",
-                "dim": [2],
+                "dim": [
+                  2
+                ],
                 "dtype": "Float",
                 "description": "Aileron cmd",
                 "unit": ""
               },
               "in2": {
                 "name": "in2",
-                "dim": [1],
+                "dim": [
+                  1
+                ],
                 "dtype": "Float",
                 "description": "Rudder cmd",
                 "unit": ""
@@ -709,7 +898,9 @@
             "outputs": {
               "out": {
                 "name": "out",
-                "dim": [4],
+                "dim": [
+                  4
+                ],
                 "dtype": "Float",
                 "description": "Muxed actuator command",
                 "unit": "",
@@ -725,13 +916,20 @@
           "name": "state_demux",
           "type_id": "Demux",
           "config": {
-            "output_sizes": [3, 3, 4, 3]
+            "output_sizes": [
+              3,
+              3,
+              4,
+              3
+            ]
           },
           "definition": {
             "inputs": {
               "in": {
                 "name": "in",
-                "dim": [13],
+                "dim": [
+                  13
+                ],
                 "dtype": "Float",
                 "description": "Full state vector",
                 "unit": ""
@@ -740,7 +938,9 @@
             "outputs": {
               "out0": {
                 "name": "out0",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Position NED",
                 "unit": "m",
@@ -748,7 +948,9 @@
               },
               "out1": {
                 "name": "out1",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Velocity body",
                 "unit": "m/s",
@@ -756,7 +958,9 @@
               },
               "out2": {
                 "name": "out2",
-                "dim": [4],
+                "dim": [
+                  4
+                ],
                 "dtype": "Float",
                 "description": "Quaternion",
                 "unit": "",
@@ -764,7 +968,9 @@
               },
               "out3": {
                 "name": "out3",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Angular velocity",
                 "unit": "rad/s",
@@ -794,26 +1000,36 @@
         {
           "src": "LQR::y",
           "dst": "cmd_mux::in2"
+        },
+        {
+          "src": "state_vector",
+          "dst": "state_demux::in"
+        },
+        {
+          "src": "cmd_mux::out",
+          "dst": "actuator_cmds"
         }
       ],
       "exposed_inputs": [
         {
           "name": "state_vector",
-          "dim": [13],
+          "dim": [
+            13
+          ],
           "dtype": "Float",
           "description": "Full state feedback input",
-          "unit": "",
-          "target_port_path": "state_demux::in"
+          "unit": ""
         }
       ],
       "exposed_outputs": [
         {
           "name": "actuator_cmds",
-          "dim": [4],
+          "dim": [
+            4
+          ],
           "dtype": "Float",
           "description": "Muxed actuator commands",
-          "unit": "",
-          "target_port_path": "cmd_mux::out"
+          "unit": ""
         }
       ],
       "interface_aliases": [
@@ -828,7 +1044,9 @@
         },
         {
           "name": "control_law",
-          "port_paths": ["LQR::y"]
+          "port_paths": [
+            "LQR::y"
+          ]
         }
       ]
     },
@@ -845,7 +1063,9 @@
             "inputs": {
               "xdot": {
                 "name": "xdot",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Angular velocity input",
                 "unit": "rad/s"
@@ -854,7 +1074,9 @@
             "outputs": {
               "x_out": {
                 "name": "x_out",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Integrated angle",
                 "unit": "rad",
@@ -864,7 +1086,9 @@
             "states": {
               "x": {
                 "name": "x",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Angle state",
                 "unit": "rad",
@@ -875,7 +1099,9 @@
             "params": {
               "upper_limit": {
                 "name": "upper_limit",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Upper saturation",
                 "unit": "rad",
@@ -883,7 +1109,9 @@
               },
               "lower_limit": {
                 "name": "lower_limit",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Lower saturation",
                 "unit": "rad",
@@ -903,7 +1131,9 @@
             "inputs": {
               "u": {
                 "name": "u",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Velocity input",
                 "unit": "m/s"
@@ -912,7 +1142,9 @@
             "outputs": {
               "dy": {
                 "name": "dy",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Acceleration estimate",
                 "unit": "m/s2",
@@ -922,7 +1154,9 @@
             "states": {
               "x": {
                 "name": "x",
-                "dim": [3],
+                "dim": [
+                  3
+                ],
                 "dtype": "Float",
                 "description": "Filter state",
                 "unit": "",
@@ -933,7 +1167,9 @@
             "params": {
               "tau": {
                 "name": "tau",
-                "dim": [1],
+                "dim": [
+                  1
+                ],
                 "dtype": "Float",
                 "description": "Time constant",
                 "unit": "s",
@@ -944,51 +1180,76 @@
         }
       ],
       "subsystems": [],
-      "connections": [],
+      "connections": [
+        {
+          "src": "omega_input",
+          "dst": "gyro_integrator::xdot"
+        },
+        {
+          "src": "vel_input",
+          "dst": "accel_derivative::u"
+        },
+        {
+          "src": "gyro_integrator::x_out",
+          "dst": "angle"
+        },
+        {
+          "src": "accel_derivative::dy",
+          "dst": "acceleration"
+        }
+      ],
       "exposed_inputs": [
         {
           "name": "omega_input",
-          "dim": [3],
+          "dim": [
+            3
+          ],
           "dtype": "Float",
           "description": "Angular velocity input",
-          "unit": "rad/s",
-          "target_port_path": "gyro_integrator::xdot"
+          "unit": "rad/s"
         },
         {
           "name": "vel_input",
-          "dim": [3],
+          "dim": [
+            3
+          ],
           "dtype": "Float",
           "description": "Velocity input",
-          "unit": "m/s",
-          "target_port_path": "accel_derivative::u"
+          "unit": "m/s"
         }
       ],
       "exposed_outputs": [
         {
           "name": "angle",
-          "dim": [3],
+          "dim": [
+            3
+          ],
           "dtype": "Float",
           "description": "Integrated angle",
-          "unit": "rad",
-          "target_port_path": "gyro_integrator::x_out"
+          "unit": "rad"
         },
         {
           "name": "acceleration",
-          "dim": [3],
+          "dim": [
+            3
+          ],
           "dtype": "Float",
           "description": "Acceleration estimate",
-          "unit": "m/s2",
-          "target_port_path": "accel_derivative::dy"
+          "unit": "m/s2"
         }
       ],
       "interface_aliases": [
         {
           "name": "gyro_data",
-          "port_paths": ["gyro_integrator::x_out"]
+          "port_paths": [
+            "gyro_integrator::x_out"
+          ]
         },
         {
           "name": "accel_data",
-          "port_paths": ["accel_derivative::dy"]
+          "port_paths": [
+            "accel_derivative::dy"
+          ]
         }
       ]
     }
@@ -1021,80 +1282,124 @@
     {
       "src": "FlightDynamics::omega_body",
       "dst": "Controller::state_vector"
+    },
+    {
+      "src": "pilot_cmds",
+      "dst": "Controller::actuator_cmds"
+    },
+    {
+      "src": "FlightDynamics::pos_ned",
+      "dst": "position"
+    },
+    {
+      "src": "FlightDynamics::quat",
+      "dst": "attitude"
+    },
+    {
+      "src": "FlightDynamics::vel_body",
+      "dst": "body_velocity"
+    },
+    {
+      "src": "FlightDynamics::omega_body",
+      "dst": "angular_rate"
+    },
+    {
+      "src": "Sensors::angle",
+      "dst": "sensor_angle"
+    },
+    {
+      "src": "Sensors::acceleration",
+      "dst": "sensor_accel"
     }
   ],
   "exposed_inputs": [
     {
       "name": "pilot_cmds",
-      "dim": [4],
+      "dim": [
+        4
+      ],
       "dtype": "Float",
       "description": "Pilot commands [elev,ail_L,ail_R,rud]",
-      "unit": "",
-      "target_port_path": "Controller::actuator_cmds"
+      "unit": ""
     }
   ],
   "exposed_outputs": [
     {
       "name": "position",
-      "dim": [3],
+      "dim": [
+        3
+      ],
       "dtype": "Float",
       "description": "NED position",
-      "unit": "m",
-      "target_port_path": "FlightDynamics::pos_ned"
+      "unit": "m"
     },
     {
       "name": "attitude",
-      "dim": [4],
+      "dim": [
+        4
+      ],
       "dtype": "Float",
       "description": "Quaternion attitude",
-      "unit": "",
-      "target_port_path": "FlightDynamics::quat"
+      "unit": ""
     },
     {
       "name": "body_velocity",
-      "dim": [3],
+      "dim": [
+        3
+      ],
       "dtype": "Float",
       "description": "Body-frame velocity",
-      "unit": "m/s",
-      "target_port_path": "FlightDynamics::vel_body"
+      "unit": "m/s"
     },
     {
       "name": "angular_rate",
-      "dim": [3],
+      "dim": [
+        3
+      ],
       "dtype": "Float",
       "description": "Angular velocity",
-      "unit": "rad/s",
-      "target_port_path": "FlightDynamics::omega_body"
+      "unit": "rad/s"
     },
     {
       "name": "sensor_angle",
-      "dim": [3],
+      "dim": [
+        3
+      ],
       "dtype": "Float",
       "description": "Integrated gyro angle",
-      "unit": "rad",
-      "target_port_path": "Sensors::angle"
+      "unit": "rad"
     },
     {
       "name": "sensor_accel",
-      "dim": [3],
+      "dim": [
+        3
+      ],
       "dtype": "Float",
       "description": "Acceleration estimate",
-      "unit": "m/s2",
-      "target_port_path": "Sensors::acceleration"
+      "unit": "m/s2"
     }
   ],
   "interface_aliases": [
     {
       "name": "navigation",
-      "port_paths": ["FlightDynamics::pos_ned", "FlightDynamics::quat"]
+      "port_paths": [
+        "FlightDynamics::pos_ned",
+        "FlightDynamics::quat"
+      ]
     },
     {
       "name": "motion",
-      "port_paths": ["FlightDynamics::vel_body", "FlightDynamics::omega_body"]
+      "port_paths": [
+        "FlightDynamics::vel_body",
+        "FlightDynamics::omega_body"
+      ]
     },
     {
       "name": "sensor_measurements",
-      "port_paths": ["Sensors::angle", "Sensors::acceleration"]
+      "port_paths": [
+        "Sensors::angle",
+        "Sensors::acceleration"
+      ]
     }
   ]
 }

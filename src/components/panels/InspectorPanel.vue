@@ -17,7 +17,8 @@ import type {
   BlockDefinition,
   PortData,
   PortKind,
-  SystemProxySpec,
+  SystemInputSpec,
+  SystemOutputSpec,
 } from "@/types";
 
 const { t } = useI18n();
@@ -117,7 +118,7 @@ const exposedOutputPorts = computed<PortData[]>(() =>
   })),
 );
 
-const selectedExposed = computed<SystemProxySpec | null>(
+const selectedExposed = computed<SystemInputSpec | SystemOutputSpec | null>(
   () => exposedInput.value ?? exposedOutput.value,
 );
 
@@ -133,14 +134,6 @@ function formatValue(value: unknown): string {
 
 function isComplexValue(value: unknown): boolean {
   return Array.isArray(value) || (typeof value === "object" && value !== null);
-}
-
-function targetOwner(path: string): string {
-  return path.split("::")[0] ?? path;
-}
-
-function targetPort(path: string): string {
-  return path.split("::")[1] ?? "";
 }
 
 function toneClass(tone: string) {
@@ -519,27 +512,6 @@ function outputSourceClass(source: PortData["source"]) {
             class="mt-2 text-xs leading-4 text-(--text-muted)"
           >
             {{ selectedExposed.description }}
-          </div>
-        </div>
-
-        <div
-          class="rounded-md border border-(--border-color) bg-(--card-bg) p-2"
-        >
-          <div class="text-xs font-semibold uppercase text-(--text-muted)">
-            {{ t("inspector.target") }}
-          </div>
-          <div class="mt-1 font-mono text-xs text-(--text-secondary)">
-            {{ selectedExposed.target_port_path }}
-          </div>
-          <div class="mt-2 flex gap-1.5 text-xs">
-            <span class="rounded bg-(--card-bg-soft) px-1.5 py-0.5">{{
-              targetOwner(selectedExposed.target_port_path)
-            }}</span>
-            <span
-              v-if="targetPort(selectedExposed.target_port_path)"
-              class="rounded bg-(--card-bg-soft) px-1.5 py-0.5"
-              >{{ targetPort(selectedExposed.target_port_path) }}</span
-            >
           </div>
         </div>
       </section>

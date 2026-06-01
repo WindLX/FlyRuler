@@ -13,7 +13,8 @@ import type {
   PortSpecBase,
   StateSpec,
   SystemData,
-  SystemProxySpec,
+  SystemInputSpec,
+  SystemOutputSpec,
 } from "@/types";
 
 function specToPort(spec: PortSpecBase, kind: PortKind): PortData {
@@ -45,7 +46,10 @@ function flattenPorts(def: BlockDefinition): PortData[] {
   return ports;
 }
 
-function proxyToPort(spec: SystemProxySpec, kind: PortKind): PortData {
+function systemPortToPort(
+  spec: SystemInputSpec | SystemOutputSpec,
+  kind: PortKind,
+): PortData {
   return {
     name: spec.name,
     kind,
@@ -108,8 +112,8 @@ export const useSystemStore = defineStore("system", () => {
         data: {
           name: sub.name,
           ports: [
-            ...sub.exposed_inputs.map((p) => proxyToPort(p, "input")),
-            ...sub.exposed_outputs.map((p) => proxyToPort(p, "output")),
+            ...sub.exposed_inputs.map((p) => systemPortToPort(p, "input")),
+            ...sub.exposed_outputs.map((p) => systemPortToPort(p, "output")),
           ],
           blockCount: sub.blocks.length,
           subsystemCount: sub.subsystems.length,
@@ -172,34 +176,16 @@ export const useSystemStore = defineStore("system", () => {
       const conn = sys.connections[i];
       const src = splitPortRef(conn.src);
       const dst = splitPortRef(conn.dst);
+      // System ports have no "::" separator (e.g., "u" vs "block::port").
+      // Map them to the exposed input/output node IDs.
+      const srcIsSystemPort = src.port === "";
+      const dstIsSystemPort = dst.port === "";
       edges.push({
         id: `e_${i}`,
-        source: src.owner,
-        target: dst.owner,
-        sourceHandle: src.port,
-        targetHandle: dst.port,
-      });
-    }
-
-    for (const exp of sys.exposed_inputs) {
-      const tgt = splitPortRef(exp.target_port_path);
-      edges.push({
-        id: `e_in_${exp.name}`,
-        source: `__in_${exp.name}`,
-        target: tgt.owner,
-        sourceHandle: exp.name,
-        targetHandle: tgt.port,
-      });
-    }
-
-    for (const exp of sys.exposed_outputs) {
-      const tgt = splitPortRef(exp.target_port_path);
-      edges.push({
-        id: `e_out_${exp.name}`,
-        source: tgt.owner,
-        target: `__out_${exp.name}`,
-        sourceHandle: tgt.port,
-        targetHandle: exp.name,
+        source: srcIsSystemPort ? `__in_${src.owner}` : src.owner,
+        target: dstIsSystemPort ? `__out_${dst.owner}` : dst.owner,
+        sourceHandle: srcIsSystemPort ? src.owner : src.port,
+        targetHandle: dstIsSystemPort ? dst.owner : dst.port,
       });
     }
 
@@ -218,14 +204,14 @@ export const useSystemStore = defineStore("system", () => {
     return sys.subsystems.find((s) => s.name === selectedNodeId.value) ?? null;
   });
 
-  const selectedExposedInput = computed<SystemProxySpec | null>(() => {
+  const selectedExposedInput = computed<SystemInputSpec | null>(() => {
     const sys = currentSystem.value;
     if (!sys || !selectedNodeId.value?.startsWith("__in_")) return null;
     const name = selectedNodeId.value.slice(5);
     return sys.exposed_inputs.find((p) => p.name === name) ?? null;
   });
 
-  const selectedExposedOutput = computed<SystemProxySpec | null>(() => {
+  const selectedExposedOutput = computed<SystemOutputSpec | null>(() => {
     const sys = currentSystem.value;
     if (!sys || !selectedNodeId.value?.startsWith("__out_")) return null;
     const name = selectedNodeId.value.slice(6);
@@ -243,7 +229,7 @@ export const useSystemStore = defineStore("system", () => {
   });
 
   const selectedItem = computed<
-    BlockData | SystemData | SystemProxySpec | null
+    BlockData | SystemData | SystemInputSpec | SystemOutputSpec | null
   >(() => {
     return (
       selectedBlock.value ??

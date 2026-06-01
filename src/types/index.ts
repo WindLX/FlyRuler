@@ -24,9 +24,9 @@ export interface ParamSpec extends PortSpecBase {
   default?: unknown;
 }
 
-export interface SystemProxySpec extends PortSpecBase {
-  target_port_path: string; // "owner::port_name"
-}
+export interface SystemInputSpec extends PortSpecBase {}
+
+export interface SystemOutputSpec extends PortSpecBase {}
 
 export interface BlockDefinition {
   inputs: Record<string, InputSpec>;
@@ -58,8 +58,8 @@ export interface SystemData {
   blocks: BlockData[];
   subsystems: SystemData[];
   connections: ConnectionData[];
-  exposed_inputs: SystemProxySpec[];
-  exposed_outputs: SystemProxySpec[];
+  exposed_inputs: SystemInputSpec[];
+  exposed_outputs: SystemOutputSpec[];
   interface_aliases: InterfaceAlias[];
 }
 

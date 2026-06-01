@@ -27,7 +27,7 @@ const params = computed(
 
 <template>
   <div
-    class="w-50 cursor-pointer overflow-hidden rounded-lg border bg-(--card-bg) shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
+    class="w-50 cursor-pointer rounded-lg border bg-(--card-bg) shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
     :class="
       selected
         ? 'border-(--accent) ring-2 ring-(--accent-soft)'
