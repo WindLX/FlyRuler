@@ -68,9 +68,12 @@ class TestFanOut:
         sys.connect(ss1.y, ss2.u)
         sys.connect(ss1.y, ss3.u)
 
-        sys.expose_input("ref", ss1.u)
-        sys.expose_output("out2", ss2.y)
-        sys.expose_output("out3", ss3.y)
+        sys.add_input("ref", dim=ss1.u.dim)
+        sys.connect(sys.ref, ss1.u)
+        sys.add_output("out2", dim=ss2.y.dim)
+        sys.connect(ss2.y, sys.out2)
+        sys.add_output("out3", dim=ss3.y.dim)
+        sys.connect(ss3.y, sys.out3)
 
         return sys, ss1, ss2, ss3
 
@@ -151,10 +154,14 @@ class TestSignalProcessingChain:
         sys.connect(mux.out, plant.u)
         sys.connect(plant.y, getattr(demux, "in"))
 
-        sys.expose_input("in0", mux.in0)
-        sys.expose_input("in1", mux.in1)
-        sys.expose_output("out0", demux.out0)
-        sys.expose_output("out1", demux.out1)
+        sys.add_input("in0", dim=mux.in0.dim)
+        sys.connect(sys.in0, mux.in0)
+        sys.add_input("in1", dim=mux.in1.dim)
+        sys.connect(sys.in1, mux.in1)
+        sys.add_output("out0", dim=demux.out0.dim)
+        sys.connect(demux.out0, sys.out0)
+        sys.add_output("out1", dim=demux.out1.dim)
+        sys.connect(demux.out1, sys.out1)
 
         return sys, mux, plant, demux
 
@@ -219,8 +226,10 @@ class TestMixedSourceSystem:
         )
 
         sys.connect(act.position_out, getattr(sel, "in"))
-        sys.expose_input("cmd", act.command)
-        sys.expose_output("pos0", sel.out)
+        sys.add_input("cmd", dim=act.command.dim)
+        sys.connect(sys.cmd, act.command)
+        sys.add_output("pos0", dim=sel.out.dim)
+        sys.connect(sel.out, sys.pos0)
 
         return sys, act, sel
 
@@ -277,8 +286,10 @@ class TestNestedSubsystems:
             config=StateSpace.Config(xdim=2, udim=1, ydim=1),
         )
 
-        inner.expose_input("u", plant.u)
-        inner.expose_output("y", plant.y)
+        inner.add_input("u", dim=plant.u.dim)
+        inner.connect(inner.u, plant.u)
+        inner.add_output("y", dim=plant.y.dim)
+        inner.connect(plant.y, inner.y)
 
         # Outer provides a reference source wired to inner input
         ref_src = outer.add_block(
@@ -287,8 +298,10 @@ class TestNestedSubsystems:
             config=StateSpace.Config(xdim=1, udim=1, ydim=1),
         )
         outer.connect(ref_src.y, inner.u)
-        outer.expose_input("ref", ref_src.u)
-        outer.expose_output("out", inner.y)
+        outer.add_input("ref", dim=ref_src.u.dim)
+        outer.connect(outer.ref, ref_src.u)
+        outer.add_output("out", dim=inner.y.dim)
+        outer.connect(inner.y, outer.out)
 
         return outer, inner, ref_src, plant
 
@@ -372,8 +385,10 @@ class TestDiscreteStateFeedback:
         sys.connect(plant.y, getattr(mem, "in"))
         sys.connect(mem.out, getattr(sel, "in"))
 
-        sys.expose_input("ref", ref_src.u)
-        sys.expose_output("out", sel.out)
+        sys.add_input("ref", dim=ref_src.u.dim)
+        sys.connect(sys.ref, ref_src.u)
+        sys.add_output("out", dim=sel.out.dim)
+        sys.connect(sel.out, sys.out)
 
         return sys, ref_src, plant, mem, sel
 
@@ -508,8 +523,10 @@ class TestComplexParameterRouting:
         sys.connect(ss1.y, ss2.u)
         sys.connect(ss2.y, ss3.u)
 
-        sys.expose_input("in1", ss1.u)
-        sys.expose_output("out3", ss3.y)
+        sys.add_input("in1", dim=ss1.u.dim)
+        sys.connect(sys.in1, ss1.u)
+        sys.add_output("out3", dim=ss3.y.dim)
+        sys.connect(ss3.y, sys.out3)
 
         return sys, ss1, ss2, ss3
 
@@ -604,8 +621,10 @@ class TestMultiBackendConsistency:
                 config=StateSpace.Config(xdim=2, udim=2, ydim=2),
             )
 
-            sys.expose_input("u", ss.u)
-            sys.expose_output("y", ss.y)
+            sys.add_input("u", dim=ss.u.dim)
+            sys.connect(sys.u, ss.u)
+            sys.add_output("y", dim=ss.y.dim)
+            sys.connect(ss.y, sys.y)
             return sys, ss
 
         return build

@@ -4,7 +4,6 @@ from fly_ruler_core import (
     Block,
     BlockConfig,
     BlockDefinition,
-    ConfiglessBlock,
     MathBackend,
     Symbol,
     SymbolGroup,
@@ -18,12 +17,18 @@ from fly_ruler_std.libs.units import Length
 from ..registry import register
 
 
+class _WindShearConfig(BlockConfig):
+    runway_altitude: float = Field(0.0, description="Runway altitude in meters")
+
+
 @register(category="Wind")
-class WindShear(ConfiglessBlock[Symbol]):
+class WindShear(Block[_WindShearConfig, Symbol]):
     """
     风切变模型 Block。
     实现基于 MIL-F-8785C 的风切变计算。
     """
+
+    Config = _WindShearConfig
 
     def __init__(
         self,
@@ -31,11 +36,14 @@ class WindShear(ConfiglessBlock[Symbol]):
         name: str = "wind_shear",
         *,
         parent: System,
+        config: _WindShearConfig | None = None,
     ):
-        super().__init__(backend, name=name, parent=parent)
+        super().__init__(
+            backend, name=name, parent=parent, config=config or _WindShearConfig()
+        )
 
     @classmethod
-    def define(cls, config) -> BlockDefinition:
+    def define(cls, config: _WindShearConfig) -> BlockDefinition:
         bd = (
             BlockDefinition()
             .declare_input(
@@ -53,7 +61,7 @@ class WindShear(ConfiglessBlock[Symbol]):
                 dim=(1,),
                 unit="m",
                 desc="Runway altitude in meters ",
-                default=[0.0],
+                default=[config.runway_altitude],
             )
         )
         return bd

@@ -20,8 +20,10 @@ def example_step_by_step():
         name="ss",
         config=StateSpace.Config(xdim=2, udim=1, ydim=1),
     )
-    system.expose_input("input_u", ss.u)
-    system.expose_output("output_y", ss.y)
+    system.add_input("input_u", dim=ss.u.dim)
+    system.connect(system.input_u, ss.u)
+    system.add_output("output_y", dim=ss.y.dim)
+    system.connect(ss.y, system.output_y)
 
     A = np.array([[0.0, 1.0], [-2.0, -3.0]])
     B = np.array([[0.0], [1.0]])
@@ -78,8 +80,10 @@ def example_batch_recording():
         name="ss",
         config=StateSpace.Config(xdim=2, udim=1, ydim=1),
     )
-    system.expose_input("input_u", ss.u)
-    system.expose_output("output_y", ss.y)
+    system.add_input("input_u", dim=ss.u.dim)
+    system.connect(system.input_u, ss.u)
+    system.add_output("output_y", dim=ss.y.dim)
+    system.connect(ss.y, system.output_y)
 
     A = np.array([[0.0, 1.0], [-2.0, -3.0]])
     B = np.array([[0.0], [1.0]])

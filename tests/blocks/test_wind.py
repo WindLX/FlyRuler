@@ -5,7 +5,7 @@ import numpy as np
 from fly_ruler_std.backends import NumpyBackend
 
 from .conftest import (
-    _add_configless_block,
+    _add_block,
     _empty,
     _sg,
 )  # noqa: F401
@@ -23,6 +23,9 @@ class TestDrydenTurbulenceDefinition:
         assert "noise" in definition.inputs
         assert "airspeed" in definition.inputs
         assert "altitude" in definition.inputs
+        assert "quat" in definition.inputs
+        assert "wind_direction" in definition.inputs
+        assert "turb_prob" in definition.inputs
         assert "gust_vel_body" in definition.outputs
         assert definition.inputs["noise"].dim == (4,)
 
@@ -46,7 +49,7 @@ class TestWindShearCompute:
     def test_shear_factor(self, system):
         from fly_ruler_std.blocks.wind.steady import WindShear
 
-        shear = _add_configless_block(system, WindShear, "shear")
+        shear = _add_block(system, WindShear, "shear", config=WindShear.Config())
         u = _sg(altitude=np.array([100.0]))
         p = _sg(runway_altitude=np.array([10.0]))
         out = shear.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, p)

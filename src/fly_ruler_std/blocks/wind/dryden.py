@@ -2,14 +2,16 @@ from typing import Type
 
 import numpy as np
 from fly_ruler_core import (
+    Block,
+    BlockConfig,
     BlockDefinition,
-    ConfiglessBlock,
     Interpolator,
     MathBackend,
     Symbol,
     SymbolGroup,
     System,
 )
+from pydantic import Field
 
 from fly_ruler_std.libs.rotation import Quaternion
 from fly_ruler_std.libs.units import Length, Speed
@@ -17,8 +19,18 @@ from fly_ruler_std.libs.units import Length, Speed
 from ..registry import register
 
 
+class _DrydenConfig(BlockConfig):
+    wind_speed_low: float | None = Field(
+        None, description="Low altitude wind speed (m/s, overrides default)"
+    )
+    scale_length_high: float | None = Field(
+        None, description="High altitude scale length in meters"
+    )
+    wing_span: float | None = Field(None, description="Wing span in meters")
+
+
 @register(category="Wind")
-class DrydenTurbulence(ConfiglessBlock[Symbol]):
+class DrydenTurbulence(Block[_DrydenConfig, Symbol]):
     """
     Dryden Turbulence Model Block.
     Implements MIL-F-8785C Dryden Turbulence Model.
@@ -26,14 +38,19 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
     实现 MIL-F-8785C Dryden 湍流模型。
     """
 
+    Config = _DrydenConfig
+
     def __init__(
         self,
         backend: Type[MathBackend[Symbol]],
         name: str = "dryden_turbulence",
         *,
         parent: System,
+        config: _DrydenConfig | None = None,
     ):
-        super().__init__(backend, name=name, parent=parent)
+        super().__init__(
+            backend, name=name, parent=parent, config=config or _DrydenConfig()
+        )
 
         # Internal constants
         self.max_height_low = 1000  # feet
@@ -42,7 +59,7 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
         self._interpolator = self._get_interpolator()
 
     @classmethod
-    def define(cls, config) -> BlockDefinition:
+    def define(cls, config: _DrydenConfig) -> BlockDefinition:
         bd = (
             BlockDefinition()
             .declare_input(
@@ -53,7 +70,9 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
             )
             .declare_input("airspeed", dim=(1,), unit="m/s", desc="True airspeed")
             .declare_input("altitude", dim=(1,), unit="m", desc="Altitude")
-            .declare_input("wind_dir", dim=(1,), unit="rad", desc="Wind direction")
+            .declare_input(
+                "wind_direction", dim=(1,), unit="rad", desc="Wind direction"
+            )
             .declare_input(
                 "turb_prob",
                 dim=(1,),
@@ -91,21 +110,25 @@ class DrydenTurbulence(ConfiglessBlock[Symbol]):
                 dim=(1,),
                 unit="m/s",
                 desc="Low altitude wind speed",
-                default=[15.0],
+                default=[config.wind_speed_low]
+                if config.wind_speed_low is not None
+                else [15.0],
             )
             .declare_param(
                 "scale_length_high",
                 dim=(1,),
                 unit="m",
                 desc="High altitude scale length (1750 ft)",
-                default=[533.4],
+                default=[config.scale_length_high]
+                if config.scale_length_high is not None
+                else [533.4],
             )
             .declare_param(
                 "wing_span",
                 dim=(1,),
                 unit="m",
                 desc="Wing span",
-                default=[10.0],
+                default=[config.wing_span] if config.wing_span is not None else [10.0],
             )
         )
         return bd

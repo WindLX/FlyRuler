@@ -24,8 +24,10 @@ def generate_sample_data():
         config=StateSpace.Config(xdim=2, udim=1, ydim=1),
     )
 
-    system.expose_input("control_input", ss.u)
-    system.expose_output("position", ss.y)
+    system.add_input("control_input", dim=ss.u.dim)
+    system.connect(system.control_input, ss.u)
+    system.add_output("position", dim=ss.y.dim)
+    system.connect(ss.y, system.position)
 
     # 系统矩阵 - 阻尼振荡器
     omega = 2.0  # 固有频率

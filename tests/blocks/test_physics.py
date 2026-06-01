@@ -6,6 +6,7 @@ import pytest
 from fly_ruler_std.backends import NumpyBackend
 
 from .conftest import (
+    _add_block,
     _add_configless_block,
     _empty,
     _sg,
@@ -30,7 +31,9 @@ class TestConstantGravityCompute:
     def test_default_gravity(self, system):
         from fly_ruler_std.blocks.physics.gravity import ConstantGravity
 
-        grav = _add_configless_block(system, ConstantGravity, "grav")
+        grav = _add_block(
+            system, ConstantGravity, "grav", config=ConstantGravity.Config()
+        )
         out = grav.compute_state_dep_outputs(np.array(0.0), _empty, _empty, _empty)
         g_vec = NumpyBackend.asarray(out.g_ned)
         np.testing.assert_array_equal(g_vec, np.array([0.0, 0.0, 9.80665]))
@@ -38,7 +41,9 @@ class TestConstantGravityCompute:
     def test_custom_gravity(self, system):
         from fly_ruler_std.blocks.physics.gravity import ConstantGravity
 
-        grav = _add_configless_block(system, ConstantGravity, "grav")
+        grav = _add_block(
+            system, ConstantGravity, "grav", config=ConstantGravity.Config()
+        )
         p = _sg(g0=np.array([9.81]))
         out = grav.compute_state_dep_outputs(np.array(0.0), _empty, _empty, p)
         g_vec = NumpyBackend.asarray(out.g_ned)
@@ -116,8 +121,8 @@ class TestRigidBody6DOFDefinition:
         assert "pos_lla" in definition.outputs
         assert "euler_angles" in definition.outputs
         assert "DCM" in definition.outputs
-        assert "gamma_rad" in definition.outputs
-        assert "chi_rad" in definition.outputs
+        assert "gamma" in definition.outputs
+        assert "chi" in definition.outputs
 
     def test_output_names(self):
         from fly_ruler_std.blocks.physics.rigid_body_6dof import (

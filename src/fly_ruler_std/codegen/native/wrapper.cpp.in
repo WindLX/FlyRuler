@@ -12,6 +12,7 @@ namespace py = pybind11;
 
 // Compile-time dimensions (filled by the generator)
 constexpr int N_X = ${N_X};
+constexpr int N_XDOT = ${N_XDOT};
 constexpr int N_XD = ${N_XD};
 constexpr int N_U = ${N_U};
 constexpr int N_P = ${N_P};
@@ -95,8 +96,8 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
     double* p_ptr = static_cast<double*>(p_arr.request().ptr);
 
     std::vector<ssize_t> x_dot_shape = (BATCH_SIZE == 1)
-        ? std::vector<ssize_t>{N_X}
-        : std::vector<ssize_t>{BATCH_SIZE, N_X};
+        ? std::vector<ssize_t>{N_XDOT}
+        : std::vector<ssize_t>{BATCH_SIZE, N_XDOT};
     std::vector<ssize_t> xd_next_shape = (BATCH_SIZE == 1)
         ? std::vector<ssize_t>{N_XD}
         : std::vector<ssize_t>{BATCH_SIZE, N_XD};
@@ -134,7 +135,7 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
             p_ptr + b * N_P
         };
         casadi_real* res[4] = {
-            x_dot_ptr + b * N_X,
+            x_dot_ptr + b * N_XDOT,
             xd_next_ptr + b * N_XD,
             y_ptr_out + b * N_Y,
             monitor_ptr + b * N_MONITOR

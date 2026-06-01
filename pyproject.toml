@@ -56,7 +56,8 @@ addopts = "-ra -q"
 # --- Type Checking (MyPy) ---
 [tool.mypy]
 python_version = "3.12"
-files = ["src/fly_ruler_std", "tests", "example"]
+plugins = ["pydantic.mypy"]
+files = ["src/fly_ruler_std", "tests", "examples"]
 
 # 第三方库：忽略缺少 stubs 的库
 [[tool.mypy.overrides]]

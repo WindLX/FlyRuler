@@ -9,6 +9,7 @@ from fly_ruler_core import (
     SymbolGroup,
     System,
 )
+from pydantic import Field
 
 from fly_ruler_std.libs.coordinates import (
     CoordinateTransformer,
@@ -24,6 +25,19 @@ from ..registry import register
 
 class _RigidBody6DOFConfig(BlockConfig):
     enable_external_mass: bool = False
+    ref_lla: list[float] = Field(
+        default=[0.0, 0.0, 0.0],
+        description="Reference LLA [lat, lon, alt]",
+    )
+    mass: list[float] = Field(default=[1.0], description="Mass of the vehicle (kg)")
+    inertia: list[list[float]] = Field(
+        default=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        description="Inertia matrix (kg*m^2)",
+    )
+    inertia_inv: list[list[float]] = Field(
+        default=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        description="Inverse of inertia matrix",
+    )
 
 
 @register(category="Physics")
@@ -116,9 +130,9 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
             desc="Direction Cosine Matrix (Body to NED)",
             source="state",
         ).declare_output(
-            "gamma_rad", dim=(1,), unit="rad", desc="Flight path angle", source="state"
+            "gamma", dim=(1,), unit="rad", desc="Flight path angle", source="state"
         ).declare_output(
-            "chi_rad", dim=(1,), unit="rad", desc="Course angle", source="state"
+            "chi", dim=(1,), unit="rad", desc="Course angle", source="state"
         ).declare_output(
             "acceleration_body",
             dim=(3,),
@@ -142,8 +156,8 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
             "quat",
             dim=(4,),
             unit="dimensionless",
-            desc="Orientation quaternion (body relative to NED)",
-            manifold="Quaternion",
+            desc="SO3 attitude stored as unit quaternion (body relative to NED)",
+            manifold="SO3",
         ).declare_state(
             "omega_body",
             dim=(3,),
@@ -169,27 +183,19 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
                 dim=(1,),
                 unit="kg",
                 desc="Mass of the vehicle",
-                default=[1.0],
+                default=config.mass,
             ).declare_param(
                 "inertia",
                 dim=(3, 3),
                 unit="kg*m^2",
                 desc="Inertia matrix",
-                default=[
-                    [1.0, 0.0, 0.0],
-                    [0.0, 1.0, 0.0],
-                    [0.0, 0.0, 1.0],
-                ],
+                default=config.inertia,
             ).declare_param(
                 "inertia_inv",
                 dim=(3, 3),
                 unit="1/(kg*m^2)",
                 desc="Inverse of inertia matrix",
-                default=[
-                    [1.0, 0.0, 0.0],
-                    [0.0, 1.0, 0.0],
-                    [0.0, 0.0, 1.0],
-                ],
+                default=config.inertia_inv,
             )
 
         bd.declare_param(
@@ -197,7 +203,7 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
             dim=(3,),
             unit="deg,m",
             desc="Reference LLA",
-            default=[0.0, 0.0, 0.0],
+            default=config.ref_lla,
         )
         return bd
 
@@ -293,7 +299,6 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
         acc_body = force_body / mass - backend.cross(omega_body, vel_body)
         dvel_body = acc_body
 
-        dquat = Quaternion.derivative(backend, quat, omega_body)
         domega_body = inertia_inv @ (
             moment_body - backend.cross(omega_body, inertia @ omega_body)
         )
@@ -301,6 +306,6 @@ class RigidBody6DOF(Block[_RigidBody6DOFConfig, Symbol]):
         return SymbolGroup(
             pos_ned=dpos_ned,
             vel_body=dvel_body,
-            quat=dquat,
+            quat=omega_body,
             omega_body=domega_body,
         )

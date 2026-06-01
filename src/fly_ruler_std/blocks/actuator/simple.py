@@ -25,6 +25,21 @@ def _filled(size: int, value: float) -> list[float]:
 class _SimpleActuatorConfig(BlockConfig):
     adim: int = Field(1, gt=0, description="Actuator dimension")
     is_trim: bool = Field(False, description="Whether the actuator is in trimmed mode")
+    gain: list[float] | None = Field(
+        None, description="Actuator gain (overrides default)"
+    )
+    rate_limit: list[float] | None = Field(
+        None, description="Actuator rate limit (overrides default)"
+    )
+    position_lower: list[float] | None = Field(
+        None, description="Actuator position lower limit"
+    )
+    position_upper: list[float] | None = Field(
+        None, description="Actuator position upper limit"
+    )
+    initial_position: list[float] | None = Field(
+        None, description="Initial actuator position"
+    )
 
 
 @register(category="Actuators")
@@ -74,31 +89,41 @@ class SimpleActuator(Block[_SimpleActuatorConfig, Symbol]):
                 "gain",
                 dim=(config.adim,),
                 desc="Actuator gain",
-                default=_filled(config.adim, 1.0),
+                default=config.gain
+                if config.gain is not None
+                else _filled(config.adim, 1.0),
             )
             .declare_param(
                 "rate_limit",
                 dim=(config.adim,),
                 desc="Actuator rate limit",
-                default=_filled(config.adim, _NO_LIMIT),
+                default=config.rate_limit
+                if config.rate_limit is not None
+                else _filled(config.adim, _NO_LIMIT),
             )
             .declare_param(
                 "position_lower",
                 dim=(config.adim,),
                 desc="Actuator position lower limit",
-                default=_filled(config.adim, -_NO_LIMIT),
+                default=config.position_lower
+                if config.position_lower is not None
+                else _filled(config.adim, -_NO_LIMIT),
             )
             .declare_param(
                 "position_upper",
                 dim=(config.adim,),
                 desc="Actuator position upper limit",
-                default=_filled(config.adim, _NO_LIMIT),
+                default=config.position_upper
+                if config.position_upper is not None
+                else _filled(config.adim, _NO_LIMIT),
             )
             .declare_param(
                 "initial_position",
                 dim=(config.adim,),
                 desc="Initial actuator position",
-                default=_filled(config.adim, 0.0),
+                default=config.initial_position
+                if config.initial_position is not None
+                else _filled(config.adim, 0.0),
             )
         )
         return bd

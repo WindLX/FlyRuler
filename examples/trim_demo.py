@@ -11,8 +11,10 @@ if __name__ == "__main__":
     ss = system.add_block(
         StateSpace, name="ss", config=StateSpace.Config(xdim=2, udim=1, ydim=1)
     )
-    system.expose_input("u_in", ss.inputs["u"])
-    system.expose_output("y_out", ss.outputs["y"])
+    system.add_input("u_in", dim=ss.inputs["u"].dim)
+    system.connect(system.u_in, ss.inputs["u"])  # type: ignore[attr-defined]
+    system.add_output("y_out", dim=ss.outputs["y"].dim)
+    system.connect(ss.outputs["y"], system.y_out)  # type: ignore[attr-defined]
     model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.1)).compile(
         system=system
     )

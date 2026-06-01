@@ -1,6 +1,8 @@
 from typing import Type
 
 from fly_ruler_core import (
+    Block,
+    BlockConfig,
     BlockDefinition,
     ConfiglessBlock,
     MathBackend,
@@ -8,12 +10,17 @@ from fly_ruler_core import (
     SymbolGroup,
     System,
 )
+from pydantic import Field
 
 from ..registry import register
 
 
+class _ConstantGravityConfig(BlockConfig):
+    g0: float = Field(9.80665, description="Gravity acceleration constant (m/s^2)")
+
+
 @register(category="Physics")
-class ConstantGravity(ConfiglessBlock[Symbol]):
+class ConstantGravity(Block[_ConstantGravityConfig, Symbol]):
     """
     低精度重力模型。
     假设重力加速度恒定，且始终垂直向下 (NED Frame)。
@@ -23,17 +30,22 @@ class ConstantGravity(ConfiglessBlock[Symbol]):
         g_ned = [0, 0, g0]
     """
 
+    Config = _ConstantGravityConfig
+
     def __init__(
         self,
         backend: Type[MathBackend[Symbol]],
         name: str = "gravity",
         *,
         parent: System,
+        config: _ConstantGravityConfig | None = None,
     ):
-        super().__init__(backend, name=name, parent=parent)
+        super().__init__(
+            backend, name=name, parent=parent, config=config or _ConstantGravityConfig()
+        )
 
     @classmethod
-    def define(cls, config) -> BlockDefinition:
+    def define(cls, config: _ConstantGravityConfig) -> BlockDefinition:
         bd = (
             BlockDefinition()
             .declare_output(
@@ -43,7 +55,7 @@ class ConstantGravity(ConfiglessBlock[Symbol]):
                 desc="Gravity vector in NED frame",
                 source="state",
             )
-            .declare_param("g0", dim=(1,), unit="m/s^2", default=[9.80665])
+            .declare_param("g0", dim=(1,), unit="m/s^2", default=[config.g0])
         )
         return bd
 

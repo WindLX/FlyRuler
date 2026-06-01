@@ -145,10 +145,14 @@ source = { editable = "." }
 dependencies = [
     { name = "casadi" },
     { name = "fly-ruler-core" },
-    { name = "jax", extra = ["cuda12"] },
     { name = "numpy" },
     { name = "polars" },
     { name = "typer" },
+]
+
+[package.optional-dependencies]
+jax = [
+    { name = "jax", extra = ["cuda12"] },
 ]
 
 [package.dev-dependencies]
@@ -163,11 +167,12 @@ dev = [
 requires-dist = [
     { name = "casadi", specifier = ">=3.7.2" },
     { name = "fly-ruler-core", editable = "../fly_ruler_core" },
-    { name = "jax", extras = ["cuda12"], specifier = ">=0.8.2" },
+    { name = "jax", extras = ["cuda12"], marker = "extra == 'jax'", specifier = ">=0.8.2" },
     { name = "numpy", specifier = ">=2.4.4" },
     { name = "polars", specifier = ">=1.37.0" },
     { name = "typer", specifier = ">=0.25.1" },
 ]
+provides-extras = ["jax"]
 
 [package.metadata.requires-dev]
 dev = [
