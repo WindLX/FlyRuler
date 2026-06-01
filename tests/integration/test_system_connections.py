@@ -174,7 +174,7 @@ class TestSignalProcessingChain:
         _mux_out, mux = sys.add_anonymous_block(
             inputs={"in0": sys.in0, "in1": sys.in1},
             outputs={"out": {"dim": (2,), "dtype": "Float"}},
-            compute=lambda t, u: {"out": NumpyBackend.concatenate([u.in0, u.in1])},
+            compute=lambda t, u, _: {"out": NumpyBackend.concatenate([u.in0, u.in1])},
             name="mux",
         )
 
@@ -193,7 +193,7 @@ class TestSignalProcessingChain:
                 "out0": {"dim": (1,), "dtype": "Float"},
                 "out1": {"dim": (1,), "dtype": "Float"},
             },
-            compute=lambda t, u: {"out0": u["in"][0:1], "out1": u["in"][1:2]},
+            compute=lambda t, u, _: {"out0": u["in"][0:1], "out1": u["in"][1:2]},
             name="demux",
         )
 
@@ -265,7 +265,7 @@ class TestMixedSourceSystem:
         _sel_out, sel = sys.add_anonymous_block(
             inputs={"in": act.position_out},
             outputs={"out": {"dim": (1,), "dtype": "Float"}},
-            compute=lambda t, u: {"out": u["in"][0:1]},
+            compute=lambda t, u, _: {"out": u["in"][0:1]},
             name="sel",
         )
 
@@ -423,7 +423,7 @@ class TestDiscreteStateFeedback:
         _sel_out, sel = sys.add_anonymous_block(
             inputs={"in": mem.output},
             outputs={"out": {"dim": (1,), "dtype": "Float"}},
-            compute=lambda t, u: {"out": u["in"]},
+            compute=lambda t, u, _: {"out": u["in"]},
             name="sel",
         )
 

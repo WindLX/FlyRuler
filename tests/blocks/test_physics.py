@@ -7,7 +7,6 @@ from fly_ruler_std.backends import NumpyBackend
 
 from .conftest import (
     _add_block,
-    _add_configless_block,
     _empty,
     _sg,
 )  # noqa: F401
@@ -24,7 +23,18 @@ class TestConstantGravityDefinition:
         definition = ConstantGravity.define(ConstantGravity.Config())
         assert "g_ned" in definition.outputs
         assert "g0" in definition.params
+        assert "mass" in definition.params
         assert definition.outputs["g_ned"].dim == (3,)
+
+    def test_definition_with_external_mass(self):
+        from fly_ruler_std.blocks.physics.gravity import ConstantGravity
+
+        definition = ConstantGravity.define(
+            ConstantGravity.Config(enable_external_mass=True)
+        )
+        assert "g_ned" in definition.outputs
+        assert "mass" in definition.inputs
+        assert "g0" in definition.params
 
 
 class TestConstantGravityCompute:
@@ -34,7 +44,8 @@ class TestConstantGravityCompute:
         grav = _add_block(
             system, ConstantGravity, "grav", config=ConstantGravity.Config()
         )
-        out = grav.compute_state_dep_outputs(np.array(0.0), _empty, _empty, _empty)
+        p = _sg(g0=np.array([9.80665]), mass=np.array([1.0]))
+        out = grav.compute_state_dep_outputs(np.array(0.0), _empty, _empty, p)
         g_vec = NumpyBackend.asarray(out.g_ned)
         np.testing.assert_array_equal(g_vec, np.array([0.0, 0.0, 9.80665]))
 
@@ -44,10 +55,36 @@ class TestConstantGravityCompute:
         grav = _add_block(
             system, ConstantGravity, "grav", config=ConstantGravity.Config()
         )
-        p = _sg(g0=np.array([9.81]))
+        p = _sg(g0=np.array([9.81]), mass=np.array([1.0]))
         out = grav.compute_state_dep_outputs(np.array(0.0), _empty, _empty, p)
         g_vec = NumpyBackend.asarray(out.g_ned)
         np.testing.assert_array_equal(g_vec, np.array([0.0, 0.0, 9.81]))
+
+    def test_with_custom_mass(self, system):
+        from fly_ruler_std.blocks.physics.gravity import ConstantGravity
+
+        grav = _add_block(
+            system, ConstantGravity, "grav", config=ConstantGravity.Config()
+        )
+        p = _sg(g0=np.array([9.80665]), mass=np.array([2.0]))
+        out = grav.compute_state_dep_outputs(np.array(0.0), _empty, _empty, p)
+        g_vec = NumpyBackend.asarray(out.g_ned)
+        np.testing.assert_array_equal(g_vec, np.array([0.0, 0.0, 19.6133]))
+
+    def test_with_external_mass(self, system):
+        from fly_ruler_std.blocks.physics.gravity import ConstantGravity
+
+        grav = _add_block(
+            system,
+            ConstantGravity,
+            "grav",
+            config=ConstantGravity.Config(enable_external_mass=True),
+        )
+        p = _sg(g0=np.array([9.80665]))
+        u = _sg(mass=np.array([3.0]))
+        out = grav.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, p)
+        g_vec = NumpyBackend.asarray(out.g_ned)
+        np.testing.assert_array_equal(g_vec, np.array([0.0, 0.0, 29.41995]))
 
 
 # ============================================================================
@@ -62,17 +99,27 @@ class TestWGS84GravityDefinition:
         definition = WGS84Gravity.define(WGS84Gravity.Config())
         assert "lla" in definition.inputs
         assert "g_ned" in definition.outputs
+        assert "mass" in definition.params
         assert definition.inputs["lla"].dim == (3,)
         assert definition.outputs["g_ned"].dim == (3,)
+
+    def test_definition_with_external_mass(self):
+        from fly_ruler_std.blocks.physics.gravity import WGS84Gravity
+
+        definition = WGS84Gravity.define(WGS84Gravity.Config(enable_external_mass=True))
+        assert "lla" in definition.inputs
+        assert "mass" in definition.inputs
+        assert "g_ned" in definition.outputs
 
 
 class TestWGS84GravityCompute:
     def test_sea_level_equator(self, system):
         from fly_ruler_std.blocks.physics.gravity import WGS84Gravity
 
-        grav = _add_configless_block(system, WGS84Gravity, "grav")
+        grav = _add_block(system, WGS84Gravity, "grav", config=WGS84Gravity.Config())
         u = _sg(lla=np.array([0.0, 0.0, 0.0]))
-        out = grav.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, _empty)
+        p = _sg(mass=np.array([1.0]))
+        out = grav.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, p)
         g_vec = NumpyBackend.asarray(out.g_ned)
         assert g_vec[0] == 0.0 and g_vec[1] == 0.0
         assert g_vec[2] == pytest.approx(9.78033, rel=1e-4)
@@ -80,27 +127,54 @@ class TestWGS84GravityCompute:
     def test_sea_level_pole(self, system):
         from fly_ruler_std.blocks.physics.gravity import WGS84Gravity
 
-        grav = _add_configless_block(system, WGS84Gravity, "grav")
+        grav = _add_block(system, WGS84Gravity, "grav", config=WGS84Gravity.Config())
         u = _sg(lla=np.array([90.0, 0.0, 0.0]))
-        out = grav.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, _empty)
+        p = _sg(mass=np.array([1.0]))
+        out = grav.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, p)
         g_vec = NumpyBackend.asarray(out.g_ned)
         assert g_vec[2] == pytest.approx(9.832, rel=1e-3)
 
     def test_altitude_attenuation(self, system):
         from fly_ruler_std.blocks.physics.gravity import WGS84Gravity
 
-        grav = _add_configless_block(system, WGS84Gravity, "grav")
+        grav = _add_block(system, WGS84Gravity, "grav", config=WGS84Gravity.Config())
         u_surface = _sg(lla=np.array([0.0, 0.0, 0.0]))
         u_high = _sg(lla=np.array([0.0, 0.0, 10000.0]))
+        p = _sg(mass=np.array([1.0]))
         out_surface = grav.compute_input_dep_outputs(
-            np.array(0.0), _empty, _empty, u_surface, _empty
+            np.array(0.0), _empty, _empty, u_surface, p
         )
         out_high = grav.compute_input_dep_outputs(
-            np.array(0.0), _empty, _empty, u_high, _empty
+            np.array(0.0), _empty, _empty, u_high, p
         )
         g_surface = NumpyBackend.asarray(out_surface.g_ned)[2]
         g_high = NumpyBackend.asarray(out_high.g_ned)[2]
         assert g_high < g_surface
+
+    def test_with_custom_mass(self, system):
+        from fly_ruler_std.blocks.physics.gravity import WGS84Gravity
+
+        grav = _add_block(system, WGS84Gravity, "grav", config=WGS84Gravity.Config())
+        u = _sg(lla=np.array([0.0, 0.0, 0.0]))
+        p = _sg(mass=np.array([2.0]))
+        out = grav.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, p)
+        g_vec = NumpyBackend.asarray(out.g_ned)
+        assert g_vec[2] == pytest.approx(19.56066, rel=1e-4)
+
+    def test_with_external_mass(self, system):
+        from fly_ruler_std.blocks.physics.gravity import WGS84Gravity
+
+        grav = _add_block(
+            system,
+            WGS84Gravity,
+            "grav",
+            config=WGS84Gravity.Config(enable_external_mass=True),
+        )
+        u = _sg(lla=np.array([0.0, 0.0, 0.0]), mass=np.array([3.0]))
+        p = _sg()
+        out = grav.compute_input_dep_outputs(np.array(0.0), _empty, _empty, u, p)
+        g_vec = NumpyBackend.asarray(out.g_ned)
+        assert g_vec[2] == pytest.approx(29.34099, rel=1e-4)
 
 
 # ============================================================================
