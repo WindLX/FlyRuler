@@ -1,6 +1,6 @@
 from typing import Any, Generic, Mapping, Protocol, Self, Sequence, TypeAlias, TypeVar
 
-from ..basic import Dimension
+from ...basic import Dimension
 
 # --- System Type ---
 

@@ -1,116 +1,179 @@
-"""
-System 序列化器
-
-将 System 对象序列化为 JSON 文件，供 fly_ruler_graph 可视化。
-
-用法:
-    from fly_ruler_core.serializers import dump_system
-    dump_system(system, "output.json")
-
-路径分隔符规则：
-- System/Subsystem/Block 之间用 `.` 连接
-- Port 和其父级用 `::` 连接
-"""
+"""Serialize FlyRuler SystemIR for inspection and graph visualization."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-from ..core import Block, System
-from ..core.port import SystemInputPort, SystemOutputPort
-from .schema import BlockSchema, ConnectionSchema, InterfaceAliasSchema, SystemSchema
+import numpy as np
+
+from ..core import SystemIR
+from ..core.analysis import block_interface_from_ir
+from ..core.ir.expr import Expr, ResourceIR, Signal
+from .schema import (
+    BlockSchema,
+    ConnectionSchema,
+    PortSchema,
+    ResourceSchema,
+    SystemSchema,
+)
 
 
-def _make_relative_port_path(system: System[Any], port_path: str) -> str:
-    """将端口的绝对路径转换为相对于 system 的路径"""
-    system_path = system.path
-    if port_path.startswith(system_path + "."):
-        return port_path[len(system_path) + 1 :]
-    if port_path.startswith(system_path + "::"):
-        return port_path[len(system_path) + 2 :]
-    return port_path
+def _jsonable(value: Any) -> Any:
+    """
+    Recursively convert numpy arrays and scalars into JSON-serializable Python types.
+    """
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, tuple):
+        return list(_jsonable(v) for v in value)
+    if isinstance(value, slice):
+        return str(value)
+    return value
 
 
-def _dump_block(block: Block[Any, Any]) -> BlockSchema:
-    """序列化单个 Block"""
-    definition = block.define(block.config)
-    return BlockSchema(
-        name=block.name,
-        type_id=block.__class__.__name__,
-        config=block.config.model_dump(),
-        definition=definition.model_dump(),
+def _dump_expr_value(value: Any) -> Any:
+    if isinstance(value, Signal):
+        return {
+            "kind": "signal",
+            "name": value.name,
+            "path": value.path,
+            "signal_kind": value.kind,
+            "dim": value.dim,
+            "dtype": value.dtype,
+            "unit": value.unit,
+            "description": value.description,
+            "expr": _dump_expr_value(value.expr) if value.expr is not None else None,
+        }
+    if isinstance(value, Expr):
+        return {
+            "kind": "expr",
+            "op": value.op,
+            "args": [_dump_expr_value(arg) for arg in value.args],
+            "kwargs": {
+                key: _dump_expr_value(_jsonable(arg))
+                for key, arg in value.kwargs.items()
+            },
+            "shape": value.shape,
+            "dtype": value.dtype,
+        }
+    if isinstance(value, ResourceIR):
+        return {
+            "kind": "resource",
+            "path": value.path,
+            "name": value.name,
+            "resource_kind": value.kind,
+            "data": _jsonable(value.data),
+        }
+    if isinstance(value, list | tuple):
+        return [_dump_expr_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _dump_expr_value(_jsonable(item)) for key, item in value.items()}
+    return _jsonable(value)
+
+
+def _dump_system_port(sig: Signal) -> PortSchema:
+    return PortSchema(
+        name=sig.name,
+        path=sig.path,
+        dim=sig.dim,
+        dtype=sig.dtype,
+        unit=sig.unit,
+        description=sig.description,
+        expr=_dump_expr_value(sig.expr) if sig.expr is not None else None,
     )
 
 
-def _system_port_dict(
-    system: System[Any], name: str, port: SystemInputPort | SystemOutputPort
-) -> dict[str, Any]:
-    """序列化系统端口（SystemInputPort / SystemOutputPort）"""
-    d = port.spec.model_dump()
-    d["name"] = name
-    return d
-
-
-def dump_system(system: System[Any]) -> SystemSchema:
-    """递归序列化 System，返回 SystemSchema 对象"""
-
-    subsystems = [dump_system(sub) for sub in system.subsystems.values()]
-    blocks = [_dump_block(b) for b in system.blocks.values()]
-
-    connections = [
-        ConnectionSchema(
-            src=_make_relative_port_path(system, src.path),
-            dst=_make_relative_port_path(system, dst.path),
+def dump_system(system_ir: SystemIR) -> SystemSchema:
+    """Serialize a traced SystemIR."""
+    blocks = {
+        path: BlockSchema(
+            key=block.key,
+            type_id=block.type_id,
+            config=_jsonable(block.config.model_dump())
+            if block.config is not None
+            else {},
+            interface=_jsonable(block_interface_from_ir(block).model_dump()),
+            outputs={
+                name: _dump_expr_value(sig) for name, sig in block.outputs.items()
+            },
+            dynamics={
+                state.path: _dump_expr_value(expr)
+                for state, expr in block.dynamics.items()
+            },
+            next_step={
+                state.path: _dump_expr_value(expr)
+                for state, expr in block.next_step.items()
+            },
+            constraints={
+                state.path: _dump_expr_value(expr)
+                for state, expr in block.constraints.items()
+            },
+            effects={
+                name: _dump_expr_value(expr) for name, expr in block.effects.items()
+            },
         )
-        for src, dst in system.connections
-    ]
+        for path, block in system_ir.blocks.items()
+    }
 
-    exposed_inputs = [
-        _system_port_dict(system, name, port)
-        for name, port in system.input_ports.items()
-    ]
-
-    exposed_outputs = [
-        _system_port_dict(system, name, port)
-        for name, port in system.output_ports.items()
-    ]
-
-    interface_aliases = [
-        InterfaceAliasSchema(
-            name=name,
-            port_paths=[_make_relative_port_path(system, p.path) for p in ports],
+    resources = {
+        path: ResourceSchema(
+            path=res.path,
+            name=res.name,
+            kind=res.kind,
+            data=_jsonable(res.data),
         )
-        for name, ports in system.interface.aliases.items()
-    ]
+        for path, res in system_ir.resources.items()
+    }
 
     return SystemSchema(
-        name=system.name,
-        subsystems=subsystems,
+        name=system_ir.name,
         blocks=blocks,
-        connections=connections,
-        exposed_inputs=exposed_inputs,
-        exposed_outputs=exposed_outputs,
-        interface_aliases=interface_aliases,
+        connections=[
+            ConnectionSchema(src=conn.src.path, dst=conn.dst.path)
+            for conn in system_ir.connections
+        ],
+        system_inputs=[_dump_system_port(sig) for sig in system_ir.inputs.values()],
+        system_outputs=[_dump_system_port(sig) for sig in system_ir.outputs.values()],
+        resources=resources,
+        implicit_connections=_infer_implicit_connections(system_ir),
     )
 
 
-def dump_system_to_file(system: System[Any], filepath: str | Path) -> Path:
+def _infer_implicit_connections(ir: SystemIR) -> list[ConnectionSchema]:
+    """从 system outputs 的 expr (identity) 解析出隐式连接。
+
+    fr.outputs(y=block.out) 不在 SystemIR.connections 中，
+    但 system_output Signal 的 expr 为 Expr("identity", (source_signal,))。
+    通过 source_signal.path 生成 ConnectionSchema 供 fly_ruler_graph 可视化。
     """
-    将 System 序列化并写入 JSON 文件
 
-    Args:
-        system: 要序列化的 System 对象
-        filepath: 输出文件路径
+    def _source_path(sig: Signal) -> str | None:
+        if sig.expr is None:
+            return (
+                sig.path if sig.kind not in ("expr", "const", "system_output") else None
+            )
+        if sig.expr.op == "identity" and len(sig.expr.args) == 1:
+            return sig.expr.args[0].path
+        return None
 
-    Returns:
-        写入的文件 Path
+    implicit: list[ConnectionSchema] = []
+    for out_sig in ir.outputs.values():
+        src = _source_path(out_sig)
+        if src:
+            implicit.append(ConnectionSchema(src=src, dst=out_sig.path))
+    return implicit
 
-    Example:
-        >>> dump_system_to_file(system, "quadcopter.json")
-        PosixPath('quadcopter.json')
-    """
+
+def dump_system_to_file(system_ir: SystemIR, filepath: str | Path) -> Path:
+    """Serialize SystemIR and write JSON to a file."""
     filepath = Path(filepath)
-    data = dump_system(system)
-    filepath.write_text(data.to_json(indent=2))
+    data = dump_system(system_ir)
+    filepath.write_text(data.to_json(indent=2, by_alias=True))
     return filepath

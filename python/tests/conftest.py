@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from fly_ruler_core._core import BlockId, PortId, PyTopology, SystemId
-from fly_ruler_core.core.backend import MathBackend
+from fly_ruler_core.core.runtime.backend import MathBackend
 
 
 class _TestBackend(MathBackend[Any]):
@@ -54,7 +54,7 @@ def port_id(topology: PyTopology, block_id: BlockId) -> PortId:
 @pytest.fixture
 def sample_port_spec() -> Any:
     """Sample port spec for testing."""
-    from fly_ruler_core.core.interface import InputSpec
+    from fly_ruler_core.core.ir.metadata import InputSpec
 
     return InputSpec(
         name="test_input",

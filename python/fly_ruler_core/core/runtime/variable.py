@@ -3,8 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Generic, Iterable, Mapping, TypeVar
 
-from .port import Port
-
 Symbol = TypeVar("Symbol")
 
 
@@ -18,7 +16,7 @@ class VariableRef:
     dim: tuple[int, ...]
     unit: str
     description: str
-    port: Port[Any] | None = None
+    port: Any | None = None  # port objects are no longer carried by core
 
 
 class VariableSpace(Generic[Symbol]):

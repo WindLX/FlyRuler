@@ -1,71 +1,70 @@
-"""
-序列化 Schema 定义
-
-采用递归树形结构，自然映射 System 层级关系。
-
-Block 端口信息直接来自 BlockDefinition.model_dump()，
-不需要自定义 PortData —— BlockDefinition 本身就是 Pydantic BaseModel。
-
-路径分隔符规则：
-- System/Subsystem/Block 之间用 `.` 连接
-- Port 和其父级用 `::` 连接
-"""
+"""Pydantic schema for serialized FlyRuler SystemIR."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-
-class BlockSchema(BaseModel):
-    """Block 实例数据"""
-
-    name: str  # Block 名称
-    type_id: str  # Block 类名
-    config: dict[str, Any] = Field(default_factory=dict)  # Block.Config.model_dump()
-    definition: dict[str, Any] = Field(
-        default_factory=dict
-    )  # BlockDefinition.model_dump()
+SCHEMA_NAME = "fly-ruler.system-ir"
 
 
 class ConnectionSchema(BaseModel):
-    """连接数据，使用相对路径字符串"""
+    """Connection between two absolute signal paths."""
 
-    src: str  # "owner::port_name"
-    dst: str  # "owner::port_name"
+    src: str
+    dst: str
 
 
-class InterfaceAliasSchema(BaseModel):
-    """SystemInterface alias — semantic name for a group of compiled model variables."""
+class BlockSchema(BaseModel):
+    """Serialized block IR."""
+
+    key: str
+    type_id: str
+    config: dict[str, Any] = Field(default_factory=dict)
+    interface: dict[str, Any] = Field(default_factory=dict)
+    outputs: dict[str, Any] = Field(default_factory=dict)
+    dynamics: dict[str, Any] = Field(default_factory=dict)
+    next_step: dict[str, Any] = Field(default_factory=dict)
+    constraints: dict[str, Any] = Field(default_factory=dict)
+    effects: dict[str, Any] = Field(default_factory=dict)
+
+
+class ResourceSchema(BaseModel):
+    """Serialized resource declaration."""
+
+    path: str
+    name: str
+    kind: str
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class PortSchema(BaseModel):
+    """Serialized system port metadata."""
 
     name: str
-    port_paths: list[str] = Field(default_factory=list)
+    path: str
+    dim: tuple[int, ...]
+    dtype: Literal["Float", "Bool"]
+    description: str = ""
+    unit: str = ""
+    expr: Any | None = None
 
 
 class SystemSchema(BaseModel):
-    """
-    System 描述（递归结构）
+    """Serialized FlyRuler SystemIR."""
 
-    纯结构信息，用于 graph 可视化：
-    - blocks: 含 BlockDefinition 完整端口信息
-    - subsystems: 递归嵌套
-    - connections: 内部连线
-    - exposed_inputs/outputs: SystemInputSpec/SystemOutputSpec.model_dump() 字典列表
-    - interface_aliases: SystemInterface 别名映射
-    """
+    model_config = ConfigDict(populate_by_name=True)
 
+    schema_: str = Field(default=SCHEMA_NAME, alias="schema")
     name: str
-    blocks: list[BlockSchema] = Field(default_factory=list)
-    subsystems: list["SystemSchema"] = Field(default_factory=list)
+    blocks: dict[str, BlockSchema] = Field(default_factory=dict)
     connections: list[ConnectionSchema] = Field(default_factory=list)
-    exposed_inputs: list[dict[str, Any]] = Field(default_factory=list)
-    exposed_outputs: list[dict[str, Any]] = Field(default_factory=list)
-    interface_aliases: list[InterfaceAliasSchema] = Field(default_factory=list)
+    system_inputs: list[PortSchema] = Field(default_factory=list)
+    system_outputs: list[PortSchema] = Field(default_factory=list)
+    resources: dict[str, ResourceSchema] = Field(default_factory=dict)
+    implicit_connections: list[ConnectionSchema] = Field(default_factory=list)
 
     def to_json(self, **kwargs: Any) -> str:
+        kwargs.setdefault("by_alias", True)
         return self.model_dump_json(**kwargs)
-
-
-# 支持递归模型
-SystemSchema.model_rebuild()

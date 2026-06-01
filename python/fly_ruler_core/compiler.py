@@ -1,8 +1,20 @@
 """
 FlyRuler 编译器模块
+==================
 
-将 System 对象转换为可执行的数学函数（闭包）。
-利用 Rust 端的拓扑分析结果构建高效的仿真执行流程。
+将 ``SystemIR`` 编译为可执行的数学函数（闭包）。
+
+编译流程
+--------
+1. ``TopologyMaterializer`` 将 ``SystemIR`` 直接转换为 ``PyTopology`` + ``BlockIR`` 映射
+2. Rust 分析管线（PyCompiler.analyze）执行路由/调度/布局分析
+3. Python 端生成连续动力学闭包（两阶段执行）
+4. 生成约束闭包 → 包裹积分器 → 生成离散步进闭包
+
+核心类型
+--------
+- ``Compiler`` — 编译入口，只接受 ``SystemIR``
+- ``CompiledModel`` — 编译产物，包含 continuous_fn, discrete_fn, constrain_fn 和变量空间
 """
 
 from __future__ import annotations
@@ -24,8 +36,20 @@ from ._core import (
     raise_missing_next_state_error,
     raise_missing_output_error,
 )
-from .core import Block, MathBackend, Port, Symbol, SymbolGroup, System
-from .core.variable import VariableRef, VariableSpace
+from .core import MathBackend, Signal, Symbol, SymbolGroup, SystemIR
+from .core.ir.metadata import BlockInterface
+from .core.ir.model import BlockIR
+from .core.lowering.topology_materializer import TopologyMaterializer
+from .core.runtime.evaluator import (
+    EvalContext,
+    block_env,
+    eval_constraints,
+    eval_dynamics,
+    eval_effects,
+    eval_next_step,
+    eval_outputs,
+)
+from .core.runtime.variable import VariableRef, VariableSpace
 from .integrator import Integrator
 
 # === 类型别名 ===
@@ -46,11 +70,9 @@ def _reshape(
     shape: list[int],
 ) -> Symbol:
     """辅助函数：将平坦向量重塑为指定形状"""
-    # 从平坦向量中提取切片并恢复形状
     if len(shape) > 1 or (len(shape) == 1 and shape[0] > 1):
         return backend.reshape(flat, tuple(shape))
     else:
-        # 标量情况
         return flat
 
 
@@ -122,11 +144,20 @@ class CompiledModel(Generic[Symbol]):
     # 执行顺序 (BlockId 列表)
     execution_order: list[BlockId]
 
-    # BlockId -> Block 实例映射
-    block_map: dict[BlockId, Block[Any, Symbol]]
+    # BlockId → BlockIR block mapping
+    block_map: dict[BlockId, BlockIR]
 
-    # System 引用（用于拓扑访问）
-    system: System[Symbol]
+    # BlockId → interface metadata mapping
+    block_interfaces: dict[BlockId, BlockInterface]
+
+    # Signal object id → Rust PortId mapping
+    signal_to_port: dict[int, PortId]
+
+    # 系统 IR（建模端信息）
+    system_ir: SystemIR
+
+    # 端口元数据路径 → Signal（用于 VariableSpace 构建）
+    port_metadata: dict[str, Signal]
 
     # 参数默认值，key 为参数路径
     param_defaults: dict[str, Any]
@@ -134,6 +165,9 @@ class CompiledModel(Generic[Symbol]):
     # 编译参数
     dt: float
     backend: Type[MathBackend[Symbol]]
+
+    # Topology — 通过此属性访问底层拓扑（兼容 fly_ruler_std codegen）
+    topology: PyTopology = field(repr=False)
 
     # User-facing variable spaces, built from compiled vector layouts.
     x: VariableSpace[Symbol] = field(init=False)
@@ -144,16 +178,14 @@ class CompiledModel(Generic[Symbol]):
     y: VariableSpace[Symbol] = field(init=False)
 
     def __post_init__(self) -> None:
-        path_to_port = self._collect_ports_by_path(self.system)
-        alias_groups = {
-            name: [port.path for port in ports]
-            for name, ports in self.system.interface.aliases.items()
-        }
+        """Build VariableSpace instances from port metadata and execution plan."""
+        alias_groups: dict[
+            str, list[str]
+        ] = {}  # SystemInterface aliases not present in SystemIR
 
         self.x = self._make_variable_space(
             "x",
             self.execution_plan.continuous_states_plan,
-            path_to_port,
             alias_groups,
             self.build_x,
             self.get_x,
@@ -161,7 +193,6 @@ class CompiledModel(Generic[Symbol]):
         self.xdot = self._make_variable_space(
             "xdot",
             self.execution_plan.continuous_tangents_plan,
-            path_to_port,
             alias_groups,
             self.build_xdot,
             self.get_xdot,
@@ -169,7 +200,6 @@ class CompiledModel(Generic[Symbol]):
         self.xd = self._make_variable_space(
             "xd",
             self.execution_plan.discrete_states_plan,
-            path_to_port,
             alias_groups,
             self.build_xd,
             self.get_xd,
@@ -177,7 +207,6 @@ class CompiledModel(Generic[Symbol]):
         self.u = self._make_variable_space(
             "u",
             self.execution_plan.inputs_plan,
-            path_to_port,
             alias_groups,
             self.build_u,
             self.get_u,
@@ -185,7 +214,6 @@ class CompiledModel(Generic[Symbol]):
         self.p = self._make_variable_space(
             "p",
             self.execution_plan.parameters_plan,
-            path_to_port,
             alias_groups,
             self.build_p,
             self.get_p,
@@ -193,47 +221,20 @@ class CompiledModel(Generic[Symbol]):
         self.y = self._make_variable_space(
             "y",
             self.execution_plan.outputs_plan,
-            path_to_port,
             alias_groups,
             None,
             self.get_y,
         )
 
-    @staticmethod
-    def _collect_ports_by_path(system: System[Symbol]) -> dict[str, Port[Any]]:
-        ports: dict[str, Port[Any]] = {}
-
-        def _collect(sys: System[Symbol]) -> None:
-            for input_port in sys.input_ports.values():
-                ports[input_port.path] = input_port
-            for output_port in sys.output_ports.values():
-                ports[output_port.path] = output_port
-            for block in sys.blocks.values():
-                port_groups: tuple[Mapping[str, Port[Any]], ...] = (
-                    block.inputs,
-                    block.outputs,
-                    block.states,
-                    block.discrete_states,
-                    block.params,
-                )
-                for group in port_groups:
-                    for block_port in group.values():
-                        ports[block_port.path] = block_port
-            for child in sys.subsystems.values():
-                _collect(child)
-
-        _collect(system)
-        return ports
-
-    @staticmethod
     def _make_variable_space(
+        self,
         kind: str,
         plan: PySlicePlan,
-        path_to_port: dict[str, Port[Any]],
         alias_groups: dict[str, list[str]],
         build_fn: Callable[[dict[str, Symbol]], Symbol] | None,
         read_fn: Callable[[Symbol], Mapping[str, Symbol]] | None,
     ) -> VariableSpace[Symbol]:
+        """Build a VariableSpace from a SlicePlan and port metadata."""
         paths = list(plan.keys)
         aliases_by_path: dict[str, str] = {}
         for alias, alias_paths in alias_groups.items():
@@ -252,20 +253,19 @@ class CompiledModel(Generic[Symbol]):
 
         refs: list[VariableRef] = []
         for _start, _size, shape, path in plan:
-            port = path_to_port.get(path)
+            sig = self.port_metadata.get(path)
             name = auto_names[path]
             if counts[name] > 1 and path not in aliases_by_path:
                 name = _qualified_variable_name(path)
-            spec = port.spec if port is not None else None
             refs.append(
                 VariableRef(
                     name=name,
                     path=path,
                     kind=kind,
                     dim=tuple(shape),
-                    unit=getattr(spec, "unit", ""),
-                    description=getattr(spec, "description", ""),
-                    port=port,
+                    unit=sig.unit if sig is not None else "",
+                    description=sig.description if sig is not None else "",
+                    port=None,  # Port objects not available in SystemIR path
                 )
             )
 
@@ -288,7 +288,6 @@ class CompiledModel(Generic[Symbol]):
         """使用切片计划解包平坦向量，恢复原始形状"""
         result: SymbolGroup[Symbol] = SymbolGroup()
         for start, size, shape, key in plan:
-            # 从平坦向量中提取切片并恢复形状
             sliced = flat[start : start + size]
             result[key] = _reshape(self.backend, sliced, shape)
         return result
@@ -459,7 +458,9 @@ class CompiledModel(Generic[Symbol]):
             "continuous_manifolds": self.layout.continuous_manifolds.dump(),
             "manifold_indices_plan": self.layout.manifold_indices_plan,
             "execution_order": [str(bid) for bid in self.execution_order],
-            "block_map": {str(bid): str(blk) for bid, blk in self.block_map.items()},
+            "block_map": {
+                str(bid): block.path for bid, block in self.block_map.items()
+            },
         }
 
 
@@ -480,64 +481,87 @@ class Compiler(Generic[Symbol]):
     """
     FlyRuler 编译器。
 
-    将 System 对象转换为可执行的数学函数。
+    将 ``SystemIR`` 转换为可执行的数学函数。
     使用 Rust 端的拓扑分析来确定执行顺序和布局。
+
+    Usage::
+
+        model = Compiler(
+            CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01)
+        ).compile(system_ir)
     """
 
     def __init__(self, spec: CompilerSpec[Symbol]):
         self.spec = spec
 
-    def compile(
-        self,
-        system: System[Symbol],
-    ) -> CompiledModel[Symbol]:
+    def compile(self, system_ir: SystemIR) -> CompiledModel[Symbol]:
         """
         执行编译流程。
 
-        Args:
-            backend: 目标数学后端 (CasadiBackend 或 JaxBackend)
-            dt: 时间步长
-            method: 积分方法 ('rk4', 'euler', 'midpoint')
+        Parameters
+        ----------
+        system_ir : SystemIR
+            由 ``@fr.system`` 构造的系统 IR。
 
-        Returns:
-            CompiledModel: 编译产物，包含可执行的仿真函数
+        Returns
+        -------
+        CompiledModel
+            编译产物，包含可执行的仿真函数。
         """
-        backend: Type[MathBackend[Symbol]] = system.backend
-        topology: PyTopology = system.topology
+        backend: Type[MathBackend[Symbol]] = system_ir.backend
 
-        integrator_cls = self.spec.integrator_cls
-        dt = self.spec.dt
+        # 1. TopologyMaterializer：SystemIR → PyTopology + BlockIR map
+        bundle = TopologyMaterializer(system_ir).materialize()
+        topology = bundle.topology
+        block_map = bundle.block_map
+        block_interfaces = bundle.block_interfaces
+        signal_to_port = bundle.signal_to_port
 
-        # 1. 调用 Rust 端的拓扑分析
+        # 2. 调用 Rust 端的拓扑分析
         self._rust_compiler = PyCompiler(topology)
         self._rust_compiler.analyze()
-
-        # 2. 构建 BlockId -> Block 实例映射（递归遍历所有子系统）
-        self._block_map = self._build_block_map(system)
 
         # 3. 获取执行计划和布局
         routing = self._rust_compiler.routing
         execution_plan = self._rust_compiler.execution_plan
         layout = self._rust_compiler.layout
         execution_order = self._rust_compiler.execution_order
-        param_defaults = self._build_param_defaults(self._block_map, execution_plan)
+        param_defaults = bundle.param_defaults
 
         # 4. Trace 探针以构建 probe layout
         probe_layout = self._trace_probes(
-            backend, self._block_map, layout, execution_plan, param_defaults
+            backend,
+            block_map,
+            block_interfaces,
+            layout,
+            execution_plan,
+            param_defaults,
         )
 
         # 5. 生成连续动力学函数
         continuous_fn = self._generate_continuous_function(
-            backend, self._block_map, routing, layout, probe_layout, execution_plan
+            backend,
+            block_map,
+            block_interfaces,
+            signal_to_port,
+            routing,
+            layout,
+            probe_layout,
+            execution_plan,
         )
 
         # 6. 生成约束函数
         constrain_fn = self._generate_constraint_function(
-            backend, self._block_map, layout, execution_plan
+            backend,
+            block_map,
+            signal_to_port,
+            layout,
+            execution_plan,
         )
 
         # 7. 扫描流形索引并创建积分器
+        integrator_cls = self.spec.integrator_cls
+        dt = self.spec.dt
         manifold_indices_dict = layout.manifold_indices_plan
         integrator = integrator_cls(backend, dt, manifold_indices_dict)
 
@@ -555,54 +579,22 @@ class Compiler(Generic[Symbol]):
             execution_plan=execution_plan,
             probe_layout=probe_layout,
             execution_order=execution_order,
-            block_map=self._block_map,
-            system=system,
+            block_map=block_map,
+            block_interfaces=block_interfaces,
+            signal_to_port=signal_to_port,
+            system_ir=system_ir,
+            port_metadata=bundle.port_metadata,
             param_defaults=param_defaults,
             dt=dt,
             backend=backend,
+            topology=topology,
         )
-
-    @staticmethod
-    def _build_block_map(system: System[Symbol]) -> dict[BlockId, Block[Any, Symbol]]:
-        """
-        构建 BlockId -> Block 实例的映射。
-
-        递归遍历所有子系统，收集所有 Block。
-        """
-        block_map: dict[BlockId, Block[Any, Symbol]] = {}
-
-        def _collect_blocks_recursive(system: System[Symbol]) -> None:
-            """递归收集系统及其子系统中的所有 Block"""
-            for block in system.blocks.values():
-                block_map[block.id] = block
-
-            for subsys in system.subsystems.values():
-                _collect_blocks_recursive(subsys)
-
-        _collect_blocks_recursive(system)
-        return block_map
-
-    @staticmethod
-    def _build_param_defaults(
-        block_map: dict[BlockId, Block[Any, Symbol]],
-        execution_plan: PyExecutionPlan,
-    ) -> dict[str, Any]:
-        """Collect declared parameter defaults keyed by fully qualified path."""
-        defaults: dict[str, Any] = {}
-
-        for ctx in execution_plan.contexts:
-            block = block_map[ctx.block_id]
-            for param_name, _, _, _ in ctx.param_slices:
-                spec = block.definition.params[param_name]
-                if spec.default is not None:
-                    defaults[block.params[param_name].path] = spec.default
-
-        return defaults
 
     @staticmethod
     def _trace_probes(
         backend: Type[MathBackend[Symbol]],
-        block_map: dict[BlockId, Block[Any, Symbol]],
+        block_map: dict[BlockId, BlockIR],
+        block_interfaces: dict[BlockId, BlockInterface],
         layout: PyVectorLayout,
         execution_plan: PyExecutionPlan,
         param_defaults: Mapping[str, Any] | None = None,
@@ -626,6 +618,7 @@ class Compiler(Generic[Symbol]):
         )
 
         signal_bus: SignalBus[Symbol] = {}
+        eval_context = EvalContext()
 
         # Phase 0: 注入系统输入
         for port_id, start, size, shape in layout.inputs:
@@ -636,6 +629,7 @@ class Compiler(Generic[Symbol]):
         for ctx in execution_plan.contexts:
             block_id = ctx.block_id
             block = block_map[block_id]
+            interface = block_interfaces[block_id]
 
             blk_x: SymbolGroup[Symbol] = SymbolGroup()
             for state_name, start, size, shape in ctx.state_slices:
@@ -654,18 +648,19 @@ class Compiler(Generic[Symbol]):
 
             # 自动透传
             for port_name, port_id in ctx.output_ports:
-                spec = block.definition.outputs[port_name]
+                spec = interface.outputs[port_name]
                 if spec.source == "state":
                     auto_name = port_name.removesuffix("_out")
                     if auto_name in block.states:
                         signal_bus[port_id] = blk_x[auto_name]
 
             # 用户自定义 state_dep 输出（探测 probe）
-            user_y_state = block.compute_state_dep_outputs(
-                t_dummy, blk_x, blk_xd, blk_p
+            env = block_env(block, t_dummy, x=blk_x, xd=blk_xd, p=blk_p)
+            user_y_state = eval_outputs(
+                backend, block, interface, "state", env, eval_context
             )
             for port_name, port_id in ctx.output_ports:
-                spec = block.definition.outputs[port_name]
+                spec = interface.outputs[port_name]
                 if spec.source == "state" and port_name in user_y_state:
                     signal_bus[port_id] = user_y_state[port_name]
 
@@ -673,7 +668,7 @@ class Compiler(Generic[Symbol]):
         for ctx in execution_plan.contexts:
             block_id = ctx.block_id
             block = block_map[block_id]
-            block.reset_probes()
+            interface = block_interfaces[block_id]
 
             blk_u: SymbolGroup[Symbol] = SymbolGroup()
             for port_name, source_port_id in ctx.input_routes:
@@ -695,12 +690,20 @@ class Compiler(Generic[Symbol]):
                 blk_p[param_name] = _reshape(backend, sliced, shape)
 
             try:
+                env = block_env(
+                    block,
+                    t_dummy,
+                    x=blk_x,
+                    xd=blk_xd,
+                    u=blk_u,
+                    p=blk_p,
+                )
                 # input-dep 输出
-                user_y_input = block.compute_input_dep_outputs(
-                    t_dummy, blk_x, blk_xd, blk_u, blk_p
+                user_y_input = eval_outputs(
+                    backend, block, interface, "input", env, eval_context
                 )
                 for port_name, port_id in ctx.output_ports:
-                    spec = block.definition.outputs[port_name]
+                    spec = interface.outputs[port_name]
                     if spec.source == "input":
                         if port_name in user_y_input:
                             signal_bus[port_id] = user_y_input[port_name]
@@ -708,8 +711,9 @@ class Compiler(Generic[Symbol]):
                             raise_missing_output_error(block.path, port_name)
 
                 # derivatives（用于探测 probe）
-                _x_dot = block.compute_derivatives(t_dummy, blk_x, blk_xd, blk_u, blk_p)
-                _xd_next = block.compute_next_step(t_dummy, blk_x, blk_xd, blk_u, blk_p)
+                _x_dot = eval_dynamics(backend, block, env, eval_context)
+                _xd_next = eval_next_step(backend, block, env, eval_context)
+                effects = eval_effects(backend, block, env, eval_context)
 
             except Exception as e:
                 raise RuntimeError(
@@ -717,7 +721,7 @@ class Compiler(Generic[Symbol]):
                 ) from e
 
             # 记录 Probe 结构
-            for probe_name, probe_val in block.probes.items():
+            for probe_name, probe_val in effects.items():
                 full_path = f"{block.path}::{probe_name}"
                 probe_shape = probe_val.shape
                 probe_layout.add(full_path, list(probe_shape))
@@ -727,7 +731,9 @@ class Compiler(Generic[Symbol]):
     @staticmethod
     def _generate_continuous_function(
         backend: Type[MathBackend[Symbol]],
-        block_map: dict[BlockId, Block[Any, Symbol]],
+        block_map: dict[BlockId, BlockIR],
+        block_interfaces: dict[BlockId, BlockInterface],
+        signal_to_port: dict[int, PortId],
         routing: PyRoutingTable,
         layout: PyVectorLayout,
         probe_layout: PyProbeMapping,
@@ -735,6 +741,7 @@ class Compiler(Generic[Symbol]):
     ) -> StepFnType[Symbol]:
         """生成连续动力学闭包函数（两阶段执行）"""
         contexts = execution_plan.contexts
+        eval_context = EvalContext()
 
         def step(
             t: Symbol,
@@ -753,6 +760,7 @@ class Compiler(Generic[Symbol]):
             for ctx in contexts:
                 block_id = ctx.block_id
                 block = block_map[block_id]
+                interface = block_interfaces[block_id]
 
                 # 解包状态
                 blk_x: SymbolGroup[Symbol] = SymbolGroup()
@@ -772,16 +780,19 @@ class Compiler(Generic[Symbol]):
 
                 # 1a. 自动透传: 以 _out 结尾且对应 state 存在的 output
                 for port_name, port_id in ctx.output_ports:
-                    spec = block.definition.outputs[port_name]
+                    spec = interface.outputs[port_name]
                     if spec.source == "state":
                         auto_name = port_name.removesuffix("_out")
                         if auto_name in block.states:
                             signal_bus[port_id] = blk_x[auto_name]
 
                 # 1b. 用户自定义 state_dep 输出
-                user_y_state = block.compute_state_dep_outputs(t, blk_x, blk_xd, blk_p)
+                env = block_env(block, t, x=blk_x, xd=blk_xd, p=blk_p)
+                user_y_state = eval_outputs(
+                    backend, block, interface, "state", env, eval_context
+                )
                 for port_name, port_id in ctx.output_ports:
-                    spec = block.definition.outputs[port_name]
+                    spec = interface.outputs[port_name]
                     if spec.source == "state" and port_name in user_y_state:
                         signal_bus[port_id] = user_y_state[port_name]
 
@@ -793,7 +804,7 @@ class Compiler(Generic[Symbol]):
             for ctx in contexts:
                 block_id = ctx.block_id
                 block = block_map[block_id]
-                block.reset_probes()
+                interface = block_interfaces[block_id]
 
                 # 2.1 收集输入（signal_bus 已包含 state_dep outputs）
                 blk_u: SymbolGroup[Symbol] = SymbolGroup()
@@ -816,37 +827,50 @@ class Compiler(Generic[Symbol]):
                     sliced = p_flat[start : start + size]
                     blk_p[param_name] = _reshape(backend, sliced, shape)
 
+                env = block_env(
+                    block,
+                    t,
+                    x=blk_x,
+                    xd=blk_xd,
+                    u=blk_u,
+                    p=blk_p,
+                )
+
                 # 2.3 计算 input-dependent 输出
-                user_y_input = block.compute_input_dep_outputs(
-                    t, blk_x, blk_xd, blk_u, blk_p
+                user_y_input = eval_outputs(
+                    backend, block, interface, "input", env, eval_context
                 )
                 for port_name, port_id in ctx.output_ports:
-                    spec = block.definition.outputs[port_name]
+                    spec = interface.outputs[port_name]
                     if spec.source == "input":
                         if port_name not in user_y_input:
                             raise_missing_output_error(block.path, port_name)
                         signal_bus[port_id] = user_y_input[port_name]
 
                 # 2.4 计算 derivatives
-                x_dot = block.compute_derivatives(t, blk_x, blk_xd, blk_u, blk_p)
+                x_dot = eval_dynamics(backend, block, env, eval_context)
                 for state_name, _, _, _ in ctx.state_slices:
                     if state_name in x_dot:
-                        state_port = block.states[state_name]
-                        x_dot_bus[state_port.id] = x_dot[state_name]
+                        state_sig = block.states[state_name]
+                        x_dot_bus[signal_to_port[id(state_sig)]] = x_dot[state_name]
                     else:
                         raise_missing_derivative_error(block.path, state_name)
 
                 # 2.5 计算离散状态下一步
-                xd_next = block.compute_next_step(t, blk_x, blk_xd, blk_u, blk_p)
+                xd_next = eval_next_step(backend, block, env, eval_context)
                 for dstate_name, _, _, _ in ctx.discrete_state_slices:
                     if dstate_name in xd_next:
-                        dstate_port = block.discrete_states[dstate_name]
-                        xd_next_bus[dstate_port.id] = xd_next[dstate_name]
+                        dstate_sig = block.discrete_states[dstate_name]
+                        xd_next_bus[signal_to_port[id(dstate_sig)]] = xd_next[
+                            dstate_name
+                        ]
                     else:
                         raise_missing_next_state_error(block.path, dstate_name)
 
                 # 2.6 收集探针
-                for probe_name, val in block.probes.items():
+                for probe_name, val in eval_effects(
+                    backend, block, env, eval_context
+                ).items():
                     monitor_collection[f"{block.path}::{probe_name}"] = val
 
             # 3. 组装结果
@@ -900,12 +924,14 @@ class Compiler(Generic[Symbol]):
     @staticmethod
     def _generate_constraint_function(
         backend: Type[MathBackend[Symbol]],
-        block_map: dict[BlockId, Block[Any, Symbol]],
+        block_map: dict[BlockId, BlockIR],
+        signal_to_port: dict[int, PortId],
         layout: PyVectorLayout,
         execution_plan: PyExecutionPlan,
     ) -> Callable[[Symbol, Symbol, Symbol, Symbol, Symbol], Symbol]:
         """生成积分后状态约束闭包函数"""
         contexts = execution_plan.contexts
+        eval_context = EvalContext()
         # 编译期预计算：系统输入 PortId -> (start, size, shape)
         input_layout_map: dict[PortId, tuple[int, int, list[int]]] = {}
         for port_id, start, size, shape in layout.inputs:
@@ -957,14 +983,23 @@ class Compiler(Generic[Symbol]):
                     sliced = p_flat[start : start + size]
                     blk_p[param_name] = _reshape(backend, sliced, shape)
 
-                # 调用约束钩子
-                blk_x_constrained = block.constrain_continuous_states(
-                    t, blk_x, blk_xd, blk_u, blk_p
+                env = block_env(
+                    block,
+                    t,
+                    x=blk_x,
+                    xd=blk_xd,
+                    u=blk_u,
+                    p=blk_p,
+                )
+                blk_x_constrained = eval_constraints(
+                    backend, block, env, blk_x, eval_context
                 )
                 for state_name, _, _, _ in ctx.state_slices:
                     if state_name in blk_x_constrained:
-                        state_port = block.states[state_name]
-                        constrained_bus[state_port.id] = blk_x_constrained[state_name]
+                        state_sig = block.states[state_name]
+                        constrained_bus[signal_to_port[id(state_sig)]] = (
+                            blk_x_constrained[state_name]
+                        )
 
             # 按 layout 组装结果：有约束用约束值，无约束保持原值
             parts: list[Symbol] = []

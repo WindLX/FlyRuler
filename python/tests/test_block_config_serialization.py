@@ -1,4 +1,4 @@
-"""Tests for BlockConfig serialization helpers."""
+"""Tests for BaseConfig serialization helpers."""
 
 from __future__ import annotations
 
@@ -6,15 +6,15 @@ import json
 from typing import Any
 
 import numpy as np
-from fly_ruler_core import BlockConfig, Field
+from fly_ruler_core import BaseConfig, Field
 
 
-class ArrayConfig(BlockConfig):
+class ArrayConfig(BaseConfig):
     table: Any
     nested: dict[str, Any]
 
 
-class DumpConfig(BlockConfig):
+class DumpConfig(BaseConfig):
     visible: int = 1
     hidden: Any = Field(default=None, dump=False)
 
@@ -58,7 +58,7 @@ def test_model_dump_can_skip_non_dump_fields() -> None:
 
 
 def test_model_dump_skips_nested_non_dump_fields() -> None:
-    class NestedConfig(BlockConfig):
+    class NestedConfig(BaseConfig):
         child: DumpConfig
 
     cfg = NestedConfig(child=DumpConfig(visible=3, hidden=np.array([4, 5])))

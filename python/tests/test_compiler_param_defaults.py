@@ -1,15 +1,14 @@
-"""Tests for compiled parameter defaults."""
+"""
+Tests for compiled parameter defaults using Signal-first API.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core.compiler import Compiler, CompilerSpec
-from fly_ruler_core.core.backend import MathBackend
-from fly_ruler_core.core.block import ConfiglessBlock
-from fly_ruler_core.core.interface import BlockConfig, BlockDefinition
-from fly_ruler_core.core.system import System
+from fly_ruler_core.core.runtime.backend import MathBackend
 from fly_ruler_core.integrator import ContinuousODE, Integrator
 
 
@@ -23,6 +22,10 @@ class _NumpyMiniBackend(MathBackend[Any]):
         return np.asarray(data)
 
     @staticmethod
+    def scalar(value: float) -> np.ndarray:
+        return np.asarray([value], dtype=float)
+
+    @staticmethod
     def zeros(shape: tuple[int, ...]) -> np.ndarray:
         return np.zeros(shape)
 
@@ -34,6 +37,15 @@ class _NumpyMiniBackend(MathBackend[Any]):
     def concatenate(arrays: list[np.ndarray], axis: int = 0) -> np.ndarray:
         return np.concatenate(arrays, axis=axis)
 
+    def ones(shape: tuple[int, ...]) -> np.ndarray:
+        return np.ones(shape)
+
+    def eye(n: int) -> np.ndarray:
+        return np.eye(n)
+
+    def reshape(x: Any, shape: tuple[int, ...]) -> np.ndarray:
+        return np.reshape(x, shape)
+
 
 _NumpyMiniBackend.__abstractmethods__ = frozenset()
 
@@ -43,40 +55,41 @@ class _PassthroughIntegrator(Integrator[Any]):
         return x
 
 
-class _ParamDefaultsBlock(ConfiglessBlock[Any]):
-    @classmethod
-    def define(cls, config: BlockConfig) -> BlockDefinition:
-        return (
-            BlockDefinition()
-            .declare_param("gain", dim=(1,), default=[2.5])
-            .declare_param(
-                "matrix",
-                dim=(2, 2),
-                default=[[1.0, 0.0], [0.0, 1.0]],
-            )
-        )
+def _compile(ir: fr.SystemIR) -> fr.CompiledModel[Any]:
+    return fr.Compiler(
+        fr.CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01)
+    ).compile(ir)
+
+
+@fr.block
+def ParamDefaultsComp():
+    fr.param("gain", (1,), default=np.array([2.5]))
+    fr.param("matrix", (2, 2), default=np.array([[1.0, 0.0], [0.0, 1.0]]))
+    return fr.io()
 
 
 def test_build_p_uses_declared_param_defaults() -> None:
-    system = System(_NumpyMiniBackend, name="default_param_test")  # type: ignore
-    block = system.add_block(_ParamDefaultsBlock, "block")
-    model = Compiler(
-        CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01)
-    ).compile(system)
+    @fr.system
+    def Sys():
+        ParamDefaultsComp(key="block")
+        return fr.outputs()
+
+    ir = Sys(backend=_NumpyMiniBackend, name="default_param_test")
+    model = _compile(ir)
 
     p = model.build_p()
-
     np.testing.assert_allclose(p, np.array([2.5, 1.0, 0.0, 0.0, 1.0]))
-    assert model.param_defaults[block.params["gain"].path] == [2.5]
+    assert model.param_defaults["Root.block::gain"] == [2.5]
 
 
 def test_build_p_overrides_only_provided_params() -> None:
-    system = System(_NumpyMiniBackend, name="default_param_override_test")  # type: ignore
-    block = system.add_block(_ParamDefaultsBlock, "block")
-    model = Compiler(
-        CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01)
-    ).compile(system)
+    @fr.system
+    def Sys():
+        ParamDefaultsComp(key="block")
+        return fr.outputs()
 
-    p = model.build_p({block.params["gain"].path: np.array([4.0])})
+    ir = Sys(backend=_NumpyMiniBackend, name="default_param_override_test")
+    model = _compile(ir)
 
+    p = model.build_p({"Root.block::gain": np.array([4.0])})
     np.testing.assert_allclose(p, np.array([4.0, 1.0, 0.0, 0.0, 1.0]))
