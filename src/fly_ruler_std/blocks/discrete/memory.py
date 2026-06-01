@@ -57,9 +57,9 @@ class Memory(Block[_MemoryConfig, Symbol]):
     def define(cls, config: _MemoryConfig) -> BlockDefinition:
         bd = (
             BlockDefinition()
-            .declare_input("in", dim=config.shape, desc="Input signal")
+            .declare_input("input", dim=config.shape, desc="Input signal")
             .declare_output(
-                "out", dim=config.shape, desc="Output signal", source="state"
+                "output", dim=config.shape, desc="Output signal", source="state"
             )
             .declare_discrete_state("mem", dim=config.shape, desc="Memory value")
             .declare_param(
@@ -79,7 +79,7 @@ class Memory(Block[_MemoryConfig, Symbol]):
         u: SymbolGroup,
         p: SymbolGroup,
     ) -> SymbolGroup:
-        val_in = u["in"]
+        val_in = u["input"]
         return SymbolGroup(mem=val_in)
 
     def compute_state_dep_outputs(
@@ -90,4 +90,4 @@ class Memory(Block[_MemoryConfig, Symbol]):
         p: SymbolGroup,
     ) -> SymbolGroup:
         val_mem = xd.mem
-        return SymbolGroup(out=val_mem)
+        return SymbolGroup(output=val_mem)

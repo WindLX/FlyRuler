@@ -11,13 +11,17 @@ These tests verify that the compiler correctly handles:
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pytest
 from fly_ruler_core import Compiler, CompilerSpec, System
+from fly_ruler_core.core.block import ConfiglessBlock
+from fly_ruler_core.core.interface import BlockConfig, BlockDefinition
+from fly_ruler_core.core.types import SymbolGroup
 
 from fly_ruler_std.backends import CasADiBackend, NumpyBackend
 from fly_ruler_std.blocks.actuator import SimpleActuator
-from fly_ruler_std.blocks.connection import Demux, Mux, Selector
 from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.blocks.discrete import Memory
 from fly_ruler_std.integrator import RK4Integrator
@@ -25,6 +29,28 @@ from fly_ruler_std.integrator import RK4Integrator
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+class _PassthroughBlock(ConfiglessBlock[Any]):
+    """A minimal input-dependent passthrough block for algebraic-loop tests."""
+
+    @classmethod
+    def define(cls, config: BlockConfig) -> BlockDefinition:
+        return (
+            BlockDefinition()
+            .declare_input("in", dim=(1,))
+            .declare_output("out", dim=(1,), source="input")
+        )
+
+    def compute_input_dep_outputs(
+        self,
+        t: Any,
+        x: SymbolGroup[Any],
+        xd: SymbolGroup[Any],
+        u: SymbolGroup[Any],
+        p: SymbolGroup[Any],
+    ) -> SymbolGroup[Any]:
+        return SymbolGroup(out=u["in"])
 
 
 def _compile(system: System):
@@ -65,15 +91,15 @@ class TestFanOut:
             config=StateSpace.Config(xdim=1, udim=1, ydim=1),
         )
 
-        sys.connect(ss1.y, ss2.u)
-        sys.connect(ss1.y, ss3.u)
+        sys.wire(ss1.y >> ss2.u)
+        sys.wire(ss1.y >> ss3.u)
 
         sys.add_input("ref", dim=ss1.u.dim)
-        sys.connect(sys.ref, ss1.u)
+        sys.wire(sys.ref >> ss1.u)
         sys.add_output("out2", dim=ss2.y.dim)
-        sys.connect(ss2.y, sys.out2)
+        sys.wire(ss2.y >> sys.out2)
         sys.add_output("out3", dim=ss3.y.dim)
-        sys.connect(ss3.y, sys.out3)
+        sys.wire(ss3.y >> sys.out3)
 
         return sys, ss1, ss2, ss3
 
@@ -132,36 +158,49 @@ class TestFanOut:
 
 
 class TestSignalProcessingChain:
-    """Mux multiple inputs, process through MIMO state-space, demux outputs."""
+    """Anonymous blocks emulate Mux/Demux around a MIMO state-space plant."""
 
     @pytest.fixture
     def chain_system(self):
         """Topology:
-        in0, in1  ->  Mux  ->  MIMO plant  ->  Demux  ->  out0, out1
+        in0, in1  ->  mux_anon  ->  MIMO plant  ->  demux_anon  ->  out0, out1
         """
         sys = System(NumpyBackend, name="chain")
 
-        mux = sys.add_block(Mux, name="mux", config=Mux.Config(input_sizes=[1, 1]))
+        sys.add_input("in0", dim=(1,))
+        sys.add_input("in1", dim=(1,))
+
+        # Mux: concatenate two 1-D signals into one 2-D signal
+        _mux_out, mux = sys.add_anonymous_block(
+            inputs={"in0": sys.in0, "in1": sys.in1},
+            outputs={"out": {"dim": (2,), "dtype": "Float"}},
+            compute=lambda t, u: {"out": NumpyBackend.concatenate([u.in0, u.in1])},
+            name="mux",
+        )
+
         plant = sys.add_block(
             StateSpace,
             name="plant",
             config=StateSpace.Config(xdim=2, udim=2, ydim=2),
         )
-        demux = sys.add_block(
-            Demux, name="demux", config=Demux.Config(output_sizes=[1, 1])
+
+        sys.wire(mux.out >> plant.u)
+
+        # Demux: slice 2-D signal into two 1-D signals
+        _demux_out, demux = sys.add_anonymous_block(
+            inputs={"in": plant.y},
+            outputs={
+                "out0": {"dim": (1,), "dtype": "Float"},
+                "out1": {"dim": (1,), "dtype": "Float"},
+            },
+            compute=lambda t, u: {"out0": u["in"][0:1], "out1": u["in"][1:2]},
+            name="demux",
         )
 
-        sys.connect(mux.out, plant.u)
-        sys.connect(plant.y, getattr(demux, "in"))
-
-        sys.add_input("in0", dim=mux.in0.dim)
-        sys.connect(sys.in0, mux.in0)
-        sys.add_input("in1", dim=mux.in1.dim)
-        sys.connect(sys.in1, mux.in1)
-        sys.add_output("out0", dim=demux.out0.dim)
-        sys.connect(demux.out0, sys.out0)
-        sys.add_output("out1", dim=demux.out1.dim)
-        sys.connect(demux.out1, sys.out1)
+        sys.add_output("out0", dim=(1,))
+        sys.wire(demux.out0 >> sys.out0)
+        sys.add_output("out1", dim=(1,))
+        sys.wire(demux.out1 >> sys.out1)
 
         return sys, mux, plant, demux
 
@@ -205,12 +244,14 @@ class TestSignalProcessingChain:
 
 
 class TestMixedSourceSystem:
-    """SimpleActuator (state-dep output) followed by Selector (input-dep)."""
+    """
+    SimpleActuator (state-dep output) followed by an anonymous slice block (input-dep).
+    """
 
     @pytest.fixture
     def mixed_system(self):
         """Topology:
-        cmd  ->  actuator  ->  selector  ->  selected_pos
+        cmd  ->  actuator  ->  anon_slice  ->  selected_pos
         """
         sys = System(NumpyBackend, name="mixed")
 
@@ -219,17 +260,19 @@ class TestMixedSourceSystem:
             name="act",
             config=SimpleActuator.Config(adim=2, is_trim=False),
         )
-        sel = sys.add_block(
-            Selector,
+
+        # Anonymous block: pick the first channel (index 0) from a 2-D input
+        _sel_out, sel = sys.add_anonymous_block(
+            inputs={"in": act.position_out},
+            outputs={"out": {"dim": (1,), "dtype": "Float"}},
+            compute=lambda t, u: {"out": u["in"][0:1]},
             name="sel",
-            config=Selector.Config(input_size=2, output_size=1, select_indices=[0]),
         )
 
-        sys.connect(act.position_out, getattr(sel, "in"))
         sys.add_input("cmd", dim=act.command.dim)
-        sys.connect(sys.cmd, act.command)
-        sys.add_output("pos0", dim=sel.out.dim)
-        sys.connect(sel.out, sys.pos0)
+        sys.wire(sys.cmd >> act.command)
+        sys.add_output("pos0", dim=(1,))
+        sys.wire(sel.out >> sys.pos0)
 
         return sys, act, sel
 
@@ -287,9 +330,9 @@ class TestNestedSubsystems:
         )
 
         inner.add_input("u", dim=plant.u.dim)
-        inner.connect(inner.u, plant.u)
+        inner.wire(inner.u >> plant.u)
         inner.add_output("y", dim=plant.y.dim)
-        inner.connect(plant.y, inner.y)
+        inner.wire(plant.y >> inner.y)
 
         # Outer provides a reference source wired to inner input
         ref_src = outer.add_block(
@@ -297,11 +340,11 @@ class TestNestedSubsystems:
             name="ref_src",
             config=StateSpace.Config(xdim=1, udim=1, ydim=1),
         )
-        outer.connect(ref_src.y, inner.u)
+        outer.wire(ref_src.y >> inner.u)
         outer.add_input("ref", dim=ref_src.u.dim)
-        outer.connect(outer.ref, ref_src.u)
+        outer.wire(outer.ref >> ref_src.u)
         outer.add_output("out", dim=inner.y.dim)
-        outer.connect(inner.y, outer.out)
+        outer.wire(inner.y >> outer.out)
 
         return outer, inner, ref_src, plant
 
@@ -353,10 +396,10 @@ class TestDiscreteStateFeedback:
     def discrete_loop_system(self):
         """Topology:
             ref_src  ->  plant
-            plant.y  ->  mem  ->  sel  ->  out
+            plant.y  ->  mem  ->  anon_passthrough  ->  out
 
         A passthrough ref_src provides the plant input so plant.u is driven.
-        The memory delays plant output, which selector passes through.
+        The memory delays plant output, which an anonymous block passes through.
         """
         sys = System(NumpyBackend, name="discrete_loop")
 
@@ -375,20 +418,22 @@ class TestDiscreteStateFeedback:
             name="mem",
             config=Memory.Config(shape=(1,)),
         )
-        sel = sys.add_block(
-            Selector,
+
+        # Anonymous block: passthrough (identity) for a 1-D signal
+        _sel_out, sel = sys.add_anonymous_block(
+            inputs={"in": mem.output},
+            outputs={"out": {"dim": (1,), "dtype": "Float"}},
+            compute=lambda t, u: {"out": u["in"]},
             name="sel",
-            config=Selector.Config(input_size=1, output_size=1, select_indices=[0]),
         )
 
-        sys.connect(ref_src.y, plant.u)
-        sys.connect(plant.y, getattr(mem, "in"))
-        sys.connect(mem.out, getattr(sel, "in"))
+        sys.wire(ref_src.y >> plant.u)
+        sys.wire(plant.y >> mem.input)
 
         sys.add_input("ref", dim=ref_src.u.dim)
-        sys.connect(sys.ref, ref_src.u)
-        sys.add_output("out", dim=sel.out.dim)
-        sys.connect(sel.out, sys.out)
+        sys.wire(sys.ref >> ref_src.u)
+        sys.add_output("out", dim=(1,))
+        sys.wire(sel.out >> sys.out)
 
         return sys, ref_src, plant, mem, sel
 
@@ -452,23 +497,17 @@ class TestDiscreteStateFeedback:
 class TestAlgebraicLoopDetection:
     """Two input-dep blocks wired in a cycle must raise an error."""
 
-    def test_two_selectors_in_cycle_raises(self):
-        """Selector A -> Selector B -> Selector A should fail."""
+    def test_two_passthrough_in_cycle_raises(self):
+        """Two _PassthroughBlock instances wired in a cycle should fail."""
         sys = System(NumpyBackend, name="algebraic")
 
-        sel_a = sys.add_block(
-            Selector,
-            name="sel_a",
-            config=Selector.Config(input_size=1, output_size=1, select_indices=[0]),
-        )
-        sel_b = sys.add_block(
-            Selector,
-            name="sel_b",
-            config=Selector.Config(input_size=1, output_size=1, select_indices=[0]),
-        )
+        sel_a = sys.add_block(_PassthroughBlock, "sel_a")
+        sel_b = sys.add_block(_PassthroughBlock, "sel_b")
 
-        sys.connect(sel_a.out, getattr(sel_b, "in"))
-        sys.connect(sel_b.out, getattr(sel_a, "in"))
+        sys.wire(
+            sel_a.out >> sel_b.inputs["in"],
+            sel_b.out >> sel_a.inputs["in"],
+        )
 
         spec = CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)
         with pytest.raises(ValueError):
@@ -478,13 +517,9 @@ class TestAlgebraicLoopDetection:
         """A block feeding back into itself should fail."""
         sys = System(NumpyBackend, name="self_loop")
 
-        sel = sys.add_block(
-            Selector,
-            name="sel",
-            config=Selector.Config(input_size=1, output_size=1, select_indices=[0]),
-        )
+        sel = sys.add_block(_PassthroughBlock, "sel")
 
-        sys.connect(sel.out, getattr(sel, "in"))
+        sys.wire(sel.out >> sel.inputs["in"])
 
         spec = CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)
         with pytest.raises(ValueError):
@@ -520,13 +555,13 @@ class TestComplexParameterRouting:
             config=StateSpace.Config(xdim=1, udim=1, ydim=1),
         )
 
-        sys.connect(ss1.y, ss2.u)
-        sys.connect(ss2.y, ss3.u)
+        sys.wire(ss1.y >> ss2.u)
+        sys.wire(ss2.y >> ss3.u)
 
         sys.add_input("in1", dim=ss1.u.dim)
-        sys.connect(sys.in1, ss1.u)
+        sys.wire(sys.in1 >> ss1.u)
         sys.add_output("out3", dim=ss3.y.dim)
-        sys.connect(ss3.y, sys.out3)
+        sys.wire(ss3.y >> sys.out3)
 
         return sys, ss1, ss2, ss3
 
@@ -622,9 +657,9 @@ class TestMultiBackendConsistency:
             )
 
             sys.add_input("u", dim=ss.u.dim)
-            sys.connect(sys.u, ss.u)
+            sys.wire(sys.u >> ss.u)
             sys.add_output("y", dim=ss.y.dim)
-            sys.connect(ss.y, sys.y)
+            sys.wire(ss.y >> sys.y)
             return sys, ss
 
         return build

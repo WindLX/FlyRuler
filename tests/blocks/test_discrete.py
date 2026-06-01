@@ -19,11 +19,11 @@ class TestMemoryDefinition:
 
         config = _MemoryConfig(shape=(2,))
         definition = Memory.define(config)
-        assert "in" in definition.inputs
-        assert "out" in definition.outputs
+        assert "input" in definition.inputs
+        assert "output" in definition.outputs
         assert "mem" in definition.discrete_states
-        assert definition.inputs["in"].dim == (2,)
-        assert definition.outputs["out"].dim == (2,)
+        assert definition.inputs["input"].dim == (2,)
+        assert definition.outputs["output"].dim == (2,)
 
 
 class TestMemoryCompute:
@@ -31,7 +31,7 @@ class TestMemoryCompute:
         from fly_ruler_std.blocks.discrete.memory import Memory, _MemoryConfig
 
         mem = _add_block(system, Memory, "mem", _MemoryConfig(shape=(2,)))
-        u = SymbolGroup({"in": np.array([3.0, 4.0])})
+        u = SymbolGroup({"input": np.array([3.0, 4.0])})
         xd = _sg(mem=np.array([0.0, 0.0]))
         next_xd = mem.compute_next_step(np.array(0.0), _empty, xd, u, _empty)
         assert NumpyBackend.asarray(next_xd.mem).tolist() == [3.0, 4.0]
@@ -42,13 +42,13 @@ class TestMemoryCompute:
         mem = _add_block(system, Memory, "mem", _MemoryConfig(shape=(1,)))
         xd = _sg(mem=np.array([42.0]))
         out = mem.compute_state_dep_outputs(np.array(0.0), _empty, xd, _empty)
-        assert NumpyBackend.asarray(out.out).item() == 42.0
+        assert NumpyBackend.asarray(out.output).item() == 42.0
 
     def test_scalar_shape(self, system):
         from fly_ruler_std.blocks.discrete.memory import Memory, _MemoryConfig
 
         mem = _add_block(system, Memory, "mem", _MemoryConfig(shape=(1,)))
-        u = SymbolGroup({"in": np.array([-5.0])})
+        u = SymbolGroup({"input": np.array([-5.0])})
         xd = _sg(mem=np.array([10.0]))
         next_xd = mem.compute_next_step(np.array(0.0), _empty, xd, u, _empty)
         assert NumpyBackend.asarray(next_xd.mem).item() == -5.0

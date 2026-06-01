@@ -63,9 +63,6 @@ class TestBlockRegistryExtended:
             "WGS84Gravity",
             "Memory",
             "Delay",
-            "Mux",
-            "Demux",
-            "Selector",
             "RigidBody6DOF",
             "SimpleActuator",
             "StateSpace",
@@ -94,9 +91,6 @@ class TestBlockImports:
 
     def test_import_all_blocks(self):
         from fly_ruler_std.blocks.actuator.simple import SimpleActuator
-        from fly_ruler_std.blocks.connection.demux import Demux
-        from fly_ruler_std.blocks.connection.mux import Mux
-        from fly_ruler_std.blocks.connection.selector import Selector
         from fly_ruler_std.blocks.continous.state_space import StateSpace
         from fly_ruler_std.blocks.discrete.delay import Delay
         from fly_ruler_std.blocks.discrete.memory import Memory
@@ -108,9 +102,6 @@ class TestBlockImports:
         assert WGS84Gravity is not None
         assert Memory is not None
         assert Delay is not None
-        assert Mux is not None
-        assert Demux is not None
-        assert Selector is not None
         assert SimpleActuator is not None
         assert StateSpace is not None
         assert SteadyWind is not None
