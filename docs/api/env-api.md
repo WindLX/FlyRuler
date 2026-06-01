@@ -22,6 +22,14 @@ from fly_ruler_env import (
 )
 ```
 
+::: tip JAX 是可选依赖
+`JaxEnv` / `JaxVectorizedEnv` 依赖 `fly_ruler_std` 的 `JAXBackend`。使用前请先安装：
+
+```bash
+uv add "fly-ruler-std[jax]"
+```
+:::
+
 ## `State`
 
 ```python

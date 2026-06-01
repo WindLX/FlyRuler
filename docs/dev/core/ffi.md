@@ -31,7 +31,7 @@ Rust Core (model, analysis)
 | `PyVectorLayout`      | `VectorLayout`      | 向量空间布局    |
 | `PyModelDimensions`   | `ModelDimensions`   | 各子空间维度    |
 | `PySignalMapping`     | `SignalMapping`     | 变量名→偏移映射 |
-| `PyManifoldMapping`   | `ManifoldMapping`   | 流形约束标记    |
+| `PyManifoldMapping`   | `ManifoldMapping`   | 流形语义标记    |
 | `PyProbeMapping`      | `ProbeMapping`      | 监测探针信息    |
 | `PyExecutionSchedule` | `ExecutionSchedule` | Block 执行顺序  |
 

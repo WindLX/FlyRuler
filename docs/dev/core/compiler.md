@@ -48,7 +48,7 @@ CompiledModel (Python)
 | ----------------------------------------- | ---------------- | ----------------- |
 | `backend`                                 | `MathBackend`    | 数学后端类型      |
 | `dt`                                      | float            | 时间步长          |
-| `x_keys` / `u_keys` / `y_keys` / `p_keys` | `list[str]`      | 扁平向量的键列表  |
+| `x_keys` / `xdot_keys` / `xd_keys` / `u_keys` / `y_keys` / `p_keys` / `probe_keys` | `list[str]` | 各扁平向量的键列表 |
 | `layout`                                  | `VectorLayout`   | 向量布局          |
 | `execution_plan`                          | `ExecutionPlan`  | 执行计划          |
 | `param_defaults`                          | `dict[str, Any]` | 参数路径 → 默认值 |
@@ -69,7 +69,7 @@ y_map = model.get_y(y)
 # 离散时间步进
 x, xd, y, mon = model.discrete_fn(t, x, xd, u, p)
 
-# 连续时间导数（用于 Trim/Linearize）
+# 连续时间速度（用于 Trim/Linearize）
 x_dot, xd_next, y, mon = model.continuous_fn(t, x, xd, u, p)
 
 # 序列化
@@ -97,17 +97,19 @@ def discrete_fn(t, x, xd, u, p) -> tuple[x, xd, y, monitor]:
     """
 ```
 
-内部按两阶段执行：Phase 1 恢复 `source="state"` 的输出，Phase 2 按拓扑顺序计算 `source="input"` 的输出、导数与离散更新，最后调用积分器推进状态。
+`discrete_fn` 内部将 `continuous_fn` 适配为紧凑向量场 `ode_fn(t, x)` 传入积分器；积分器完成状态推进后，再施加 `constrain_fn` 约束，并再次调用 `continuous_fn` 获取当前步的输出与监测值。两阶段执行（Phase 1 state-dependent 输出透传 + Phase 2 input-dependent 输出计算、导数与离散更新）发生在 `continuous_fn` 内部，而非积分器中。
 
 ## `continuous_fn` 签名
 
 ```python
 def continuous_fn(t, x, xd, u, p) -> tuple[x_dot, xd_next, y, monitor]:
-    """仅计算导数，不推进状态。供 TrimSolver / LinearizationSolver 使用。"""
+    """仅计算连续速度，不推进状态。供 TrimSolver / LinearizationSolver 使用。"""
 ```
+
+`x_dot` 使用 `layout.continuous_tangents` 解读：Euclidean 状态的速度维度与状态相同；`SO3` 状态以 4 维 unit quaternion 存储，但速度是 3 维角速度。`layout.manifold_indices_plan` 提供每种流形类型的 `(state_start, state_end, tangent_start, tangent_end)` 索引，供积分器在 step 内做几何积分。
 
 ## 相关页面
 
 - [分析管线](/dev/core/analysis)
-- [积分器与流形约束](/dev/std/integrator)
+- [积分器与流形状态](/dev/std/integrator)
 - [用户端使用](/guide/system-building)

@@ -4,11 +4,21 @@ FlyRuler 通过 `MathBackend` 泛型接口支持三种数学后端，实现同�
 
 ## 三种后端
 
-| 后端            | 适合场景                       | 底层库        |
-| --------------- | ------------------------------ | ------------- |
-| `NumpyBackend`  | 常规数值仿真、单元测试         | NumPy + SciPy |
-| `CasADiBackend` | 配平优化、符号求导、自动微分   | CasADi SX/MX  |
-| `JAXBackend`    | 大批量仿真、GPU 加速、自动微分 | JAX + CUDA 12 |
+| 后端            | 适合场景                       | 底层库        | 依赖类型 |
+| --------------- | ------------------------------ | ------------- | -------- |
+| `NumpyBackend`  | 常规数值仿真、单元测试         | NumPy + SciPy | 必需     |
+| `CasADiBackend` | 配平优化、符号求导、自动微分   | CasADi SX/MX  | 必需     |
+| `JAXBackend`    | 大批量仿真、GPU 加速、自动微分 | JAX + CUDA 12 | **可选** |
+
+::: tip JAX 是可选依赖
+`JAXBackend` 不会随 `fly-ruler-std` 默认安装。如需使用，请显式安装：
+
+```bash
+uv add "fly-ruler-std[jax]"
+```
+
+未安装 JAX 时，`from fly_ruler_std.backends import JAXBackend` 会返回 `None`，`NumpyBackend` 与 `CasADiBackend` 不受影响。
+:::
 
 ## `MathBackend` 接口
 

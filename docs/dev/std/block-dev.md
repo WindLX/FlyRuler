@@ -41,7 +41,7 @@ class MyBlock(Block[_MyBlockConfig, Symbol]):
 .declare_input("name", dim=..., desc="...")      # 输入端口
 .declare_output("name", dim=..., desc="...", source="input")  # 输出端口
 .declare_state("name", dim=..., desc="..."       # 连续状态
-               manifold=Manifold.QUATERNION)     # 可选流形约束
+               manifold="SO3")                    # 可选流形语义
 .declare_discrete_state("name", dim=..., desc="...")  # 离散状态
 .declare_param("name", dim=..., desc="...", default=...)  # 参数端口（建议提供安全默认值）
 ```
@@ -111,9 +111,11 @@ blocks = catalog()  # → {category: [metadata, ...]}
 ## 测试
 
 ```python
-# 测试三种后端
+# 测试三种后端（JAX 为可选依赖，未安装时可跳过）
 @pytest.mark.parametrize("backend", [NumpyBackend, CasADiBackend, JAXBackend])
 def test_my_block(backend):
+    if backend is None:
+        pytest.skip("JAX not installed")
     system = System(backend, name="test")
     block = system.add_block(MyBlock, name="b", config=MyBlock.Config(param=3))
     ...

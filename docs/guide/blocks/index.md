@@ -34,7 +34,7 @@ FlyRuler 标准库提供 15 个 Block，分为 5 大类。每个 Block 有独立
 
 | $\mathrm{Block}$                                          | 状态数          | 输入                                          | 输出                        | 用途                       |
 | --------------------------------------------------------- | --------------- | --------------------------------------------- | --------------------------- | -------------------------- |
-| [SimpleActuator](/guide/blocks/actuators/simple-actuator) | $\mathrm{adim}$ | command (adim,), [rate_limit, position_limit] | $\mathrm{position (adim,)}$ | 一阶执行器 + 速率/位移限幅 |
+| [SimpleActuator](/guide/blocks/actuators/simple-actuator) | $\mathrm{adim}$ | command (adim,)                               | $\mathrm{position\_out (adim,)}$ | 一阶执行器 + 速率/位移限幅 |
 
 ### Discrete Systems（离散系统）
 

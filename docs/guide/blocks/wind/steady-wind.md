@@ -11,7 +11,7 @@
 | `quat`              | (4,) | —                          | Body→NED 四元数                      |
 | `wind_speed`        | (1,) | $\mathrm{m} / \mathrm{s }$ | 参考高度风速                         |
 | `wind_direction`    | (1,) | $\mathrm{}^{\circ}$        | 参考高度风向                         |
-| `wind_shear_factor` | (1,) | —                          | 仅在 `enable_wind_shear=True` 时出现 |
+| `wind_shear_factor` | (1,) | —                          | 仅在 `enable_wind_shear=True` 时出现；内部默认值为 `1.0` |
 
 ### 输出
 

@@ -4,11 +4,11 @@
 
 ## 端口
 
-| 名称  | 类型             | 维度    | 说明           |
-| ----- | ---------------- | ------- | -------------- |
-| `cmd` | Input            | (adim,) | 执行器命令     |
-| `pos` | Output           | (adim,) | 执行器位置响应 |
-| `pos` | Continuous State | (adim,) | 执行器位置状态 |
+| 名称            | 类型             | 维度    | 说明           |
+| --------------- | ---------------- | ------- | -------------- |
+| `command`       | Input            | (adim,) | 执行器命令     |
+| `position_out`  | Output           | (adim,) | 执行器位置响应 |
+| `position`      | Continuous State | (adim,) | 执行器位置状态 |
 
 ## 参数
 
@@ -22,10 +22,15 @@
 
 ## Config
 
-| 字段      | 类型 | 默认值 | 说明                    |
-| --------- | ---- | ------ | ----------------------- |
-| `adim`    | int  | 1      | 执行器维度              |
-| `is_trim` | bool | False  | Trim 模式：旁路所有限幅 |
+| 字段               | 类型        | 默认值    | 说明                                     |
+| ------------------ | ----------- | --------- | ---------------------------------------- |
+| `adim`             | int         | 1         | 执行器维度                               |
+| `is_trim`          | bool        | False     | Trim 模式：旁路所有限幅                  |
+| `gain`             | list[float] | None      | 覆盖参数默认值；为 None 时使用 `1.0`     |
+| `rate_limit`       | list[float] | None      | 覆盖参数默认值；为 None 时使用 `1.0e12`  |
+| `position_lower`   | list[float] | None      | 覆盖参数默认值；为 None 时使用 `-1.0e12` |
+| `position_upper`   | list[float] | None      | 覆盖参数默认值；为 None 时使用 `1.0e12`  |
+| `initial_position` | list[float] | None      | 覆盖参数默认值；为 None 时使用 `0.0`     |
 
 ## 数学模型
 
@@ -47,8 +52,9 @@ $$\dot{\text{pos}} = g \cdot (\text{cmd} - \text{pos})$$
 
 - 适合舵面、油门、喷口等执行机构的简化建模
 - Trim 模式用于平衡点求解，避免限幅导致 NLP 无解
-- 非直接馈通：输出仅由状态 `pos` 决定
+- 非直接馈通：输出仅由状态 `position` 决定
 - 参数维度应与 `adim` 一致
+- 参数默认值既可通过 `Config` 字段传入，也可编译后通过 `model.p.build()` 覆盖
 
 ## 示例
 
@@ -58,15 +64,15 @@ from fly_ruler_std.blocks.actuator import SimpleActuator
 act = system.add_block(
     SimpleActuator,
     name="elevator",
-    config=SimpleActuator.Config(adim=1, is_trim=False),
+    config=SimpleActuator.Config(
+        adim=1,
+        is_trim=False,
+        gain=[20.0],
+        rate_limit=[60.0],
+        position_lower=[-0.5],
+        position_upper=[0.5],
+    ),
 )
-
-p = model.p.build({
-    "gain": 20.0,
-    "rate_limit": 60.0,       # 60 rad/s (≈ 573 deg/s)
-    "position_lower": -0.5,   # -0.5 rad (≈ -28.6 deg)
-    "position_upper": 0.5,
-})
 ```
 
 ## 相关页面

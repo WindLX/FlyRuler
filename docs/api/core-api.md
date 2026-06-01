@@ -24,36 +24,70 @@ class CompilerSpec:
 ### `CompiledModel`
 
 ```python
-class CompiledModel:
-    backend: type          # 数学后端类型
-    dt: float              # 时间步长
-    x_keys: list[str]      # 连续状态键列表
-    u_keys: list[str]      # 输入键列表
-    y_keys: list[str]      # 输出键列表
-    p_keys: list[str]      # 参数键列表
-    xd_keys: list[str]     # 离散状态键列表
-    layout: VectorLayout   # 向量布局
-    execution_plan: ExecutionPlan  # 执行计划
-    param_defaults: dict[str, Any] # 参数路径 → 默认值
+@dataclass
+class CompiledModel(Generic[Symbol]):
+    # ── 可执行函数 ──
+    continuous_fn: StepFnType   # (t, x, xd, u, p) -> (x_dot, xd_next, y, monitor)
+    discrete_fn: StepFnType     # (t, x, xd, u, p) -> (x_next, xd_next, y, monitor)
+    constrain_fn: Callable      # (t, x, xd, u, p) -> x_constrained
 
-    x, xd, u, p, y: VariableSpace   # 顶层变量空间
+    # ── 分析结果 ──
+    routing: PyRoutingTable         # 路由表（端口连接解析结果）
+    layout: PyVectorLayout          # 向量布局（信号→偏移映射）
+    execution_plan: PyExecutionPlan # 执行计划（Block 级切片计划）
+    probe_layout: PyProbeMapping    # 探针布局（动态发现）
+    execution_order: list[BlockId]  # Block 拓扑排序执行顺序
+    block_map: dict[BlockId, Block] # BlockId → Block 实例映射
+    system: System                  # 原始 System 引用
 
-    # 推荐：用顶层变量名构造/读取
-    model.u.build({"control_input": 0.5})
-    model.p.build({"mass": 10000.0})
-    model.y.read(y_flat)
+    # ── 参数与配置 ──
+    param_defaults: dict[str, Any]  # 参数路径 → 默认值
+    dt: float                       # 时间步长
+    backend: type                   # 数学后端类型
 
-    # 兼容：用完整 path 构造/读取
-    def build_x(self, values: dict) -> ndarray       # 构造连续状态向量
-    def build_xd(self) -> ndarray                    # 构造零离散状态向量
-    def build_u(self, values: dict) -> ndarray       # 构造输入向量
-    def build_p(self, values: dict) -> ndarray       # 构造参数向量（缺失参数用默认值或 0）
-    def get_x(self, flat: ndarray) -> dict           # 解构连续状态
-    def get_y(self, flat: ndarray) -> dict           # 解构输出
-    def get_u(self, flat: ndarray) -> dict           # 解构输入
-    def discrete_fn(self, t, x, xd, u, p) -> tuple   # 离散时间步
-    def continuous_fn(self, t, x, xd, u, p) -> tuple # 连续时间导数
-    def dump(self) -> dict                           # 序列化
+    # ── 顶层变量空间（post_init 构造） ──
+    x: VariableSpace                # 连续状态
+    xdot: VariableSpace             # 连续状态切空间速度
+    xd: VariableSpace               # 离散状态
+    u: VariableSpace                # 输入
+    p: VariableSpace                # 参数
+    y: VariableSpace                # 输出
+
+    # ── 键列表属性 ──
+    x_keys: list[str]               # 连续状态变量路径
+    xdot_keys: list[str]            # 切空间速度变量路径
+    xd_keys: list[str]              # 离散状态变量路径
+    u_keys: list[str]               # 输入变量路径
+    y_keys: list[str]               # 输出变量路径
+    p_keys: list[str]               # 参数变量路径
+    probe_keys: list[str]           # 探针变量路径
+
+    # ── 构造方法（推荐用顶层变量空间替代） ──
+    def build_x(self, symbols: dict = None, **kwargs) -> Symbol
+    def build_xdot(self, symbols: dict = None, **kwargs) -> Symbol
+    def build_xd(self, symbols: dict = None, **kwargs) -> Symbol
+    def build_u(self, symbols: dict = None, **kwargs) -> Symbol
+    def build_p(self, symbols: dict = None, **kwargs) -> Symbol
+
+    # ── 解构方法 ──
+    def get_x(self, flat: Symbol) -> SymbolGroup
+    def get_xdot(self, flat: Symbol) -> SymbolGroup
+    def get_xd(self, flat: Symbol) -> SymbolGroup
+    def get_u(self, flat: Symbol) -> SymbolGroup
+    def get_p(self, flat: Symbol) -> SymbolGroup
+    def get_y(self, flat: Symbol) -> SymbolGroup
+    def get_monitor(self, flat: Symbol) -> SymbolGroup
+
+    # ── 序列化 ──
+    def dump(self) -> dict
+```
+
+推荐使用顶层变量空间构造/读取，替代直接调用 `build_*` / `get_*`：
+
+```python
+model.u.build({"control_input": 0.5})
+model.p.build({"mass": 10000.0})
+model.y.read(y_flat)
 ```
 
 `model.p.build({})` 或 `build_p({})` 允许传入空字典或部分字典。缺失的参数会按以下优先级填充：
@@ -76,17 +110,126 @@ class System:
 
     # Block 管理
     def add_block(self, cls, *, name: str, config: BlockConfig) -> Block
+    # 匿名 Block — 无需定义 Block 子类即可创建轻量级计算块
+    def add_anonymous_block(
+        self,
+        inputs: dict[str, OutputPort | SystemInputPort | SystemOutputPort],
+        outputs: dict[str, dict[str, Any] | OutputSpec],
+        compute: Callable[[Symbol, SymbolGroup[Symbol]], dict[str, Symbol]],
+        name: str | None = None,
+    ) -> tuple[tuple[OutputPort, ...], Block[Any, Symbol]]
     # 连接
     def wire(self, *connections: PortConnection)
     def connect(self, src: PortDescriptor, tgt: PortDescriptor)  # 兼容逐条连接
-    # 端口暴露
-    def expose_input(self, name: str, port: PortDescriptor)
-    def expose_output(self, name: str, port: PortDescriptor)
+    # 系统端口
+    def add_input(self, name: str, dim: tuple, dtype="Float", description="", unit="") -> SystemInputPort
+    def add_output(self, name: str, dim: tuple, dtype="Float", description="", unit="") -> SystemOutputPort
+    def connect(self, src: PortDescriptor, dst: PortDescriptor)
 ```
 
 推荐用 `system.wire(src >> dst)` 批量连接，`connect(src, dst)` 仍可用于底层或渐进迁移。
 
 `system.interface.alias(name, port, *ports)` 可为编译后的 `model.u/y/x/xd/p` 提供顶层语义名。
+
+#### `System.add_anonymous_block`
+
+`add_anonymous_block` 用于创建**匿名 Block**——无需显式定义 `Block` 子类，即可 inline 声明轻量级信号变换（切片、拼接、算术、单位换算等）。匿名块在拓扑、路由、调度层面与普通 `Block` 完全等价。
+
+**签名**
+
+```python
+def add_anonymous_block(
+    self,
+    inputs: dict[str, OutputPort | SystemInputPort | SystemOutputPort],
+    outputs: dict[str, dict[str, Any] | OutputSpec],
+    compute: Callable[[Symbol, SymbolGroup[Symbol]], dict[str, Symbol]],
+    name: str | None = None,
+) -> tuple[tuple[OutputPort, ...], Block[Any, Symbol]]
+```
+
+**参数**
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `inputs` | `dict[str, Port]` | 输入端口名 → 已存在的 Port 对象。维度、数据类型（`dtype`）、单位（`unit`）、描述（`description`）**自动从源端口推断**，不再接受裸 `tuple`。 |
+| `outputs` | `dict[str, dict \| OutputSpec]` | 输出端口名 → 输出规格。`dict` 可含键 `dim`（必需）、`dtype`（默认 `"Float"`）、`unit`（默认 `""`）、`description`（默认 `""`）。 |
+| `compute` | `Callable` | 计算函数，签名为 `(t, u) -> dict[str, Symbol]`。`t` 为时间符号，`u` 为输入命名空间（通过属性访问各输入，如 `u.sig`），返回值映射输出名到计算结果。 |
+| `name` | `str \| None` | 可选自定义名称。为 `None` 时按 `_anon_0`、`_anon_1` … 自动生成唯一名称。若名称冲突则抛出 `ValueError`。 |
+
+**返回值**
+
+返回二元组：
+1. `tuple[OutputPort, ...]` — 匿名块的所有输出端口，可直接用于 `system.wire(...)` 的下游连线。
+2. `Block[Any, Symbol]` — 匿名块实例本身，可用于检查 `.name`、`.inputs`、`.outputs` 等元数据。
+
+**自动连线行为**
+
+`add_anonymous_block` 内部已自动调用 `system.wire(port >> blk.inputs[name])` 完成输入连线。用户**只需连接匿名块的输出到下游**，无需重复连接输入。
+
+**完整示例**
+
+```python
+# 1. 基础算术：两个信号相加
+anon_outputs, anon = system.add_anonymous_block(
+    inputs={
+        "vel": some_block.outputs.velocity,
+        "wind": system.wind_input,      # SystemInputPort
+    },
+    outputs={
+        "airspeed": {
+            "dim": (1,),
+            "dtype": "Float",
+            "unit": "m/s",
+            "description": "True airspeed",
+        }
+    },
+    compute=lambda t, u: {"airspeed": u.vel + u.wind},
+    name="airspeed_computation",
+)
+system.wire(anon.outputs["airspeed"] >> next_block.inputs["u"])
+
+# 2. 信号切片：将 3 维向量拆分为标量
+anon_outputs, anon = system.add_anonymous_block(
+    inputs={"vec": vector_block.outputs.y},
+    outputs={
+        "x": {"dim": (1,), "description": "X component"},
+        "y": {"dim": (1,), "description": "Y component"},
+        "z": {"dim": (1,), "description": "Z component"},
+    },
+    compute=lambda t, u: {
+        "x": u.vec[0:1],
+        "y": u.vec[1:2],
+        "z": u.vec[2:3],
+    },
+)
+system.wire(
+    anon.outputs["x"] >> x_ctrl.inputs["u"],
+    anon.outputs["y"] >> y_ctrl.inputs["u"],
+    anon.outputs["z"] >> z_ctrl.inputs["u"],
+)
+
+# 3. 自动命名与批量创建
+anon1_out, anon1 = system.add_anonymous_block(
+    inputs={"sig": block_a.outputs.out},
+    outputs={"out": {"dim": (1,)}},
+    compute=lambda t, u: {"out": u.sig * 2},
+)
+anon2_out, anon2 = system.add_anonymous_block(
+    inputs={"sig": block_b.outputs.out},
+    outputs={"out": {"dim": (1,)}},
+    compute=lambda t, u: {"out": u.sig + 1},
+)
+# anon1.name == "_anon_0", anon2.name == "_anon_1"
+```
+
+**与显式 `Block` 子类的对比**
+
+| 特性 | 显式 `Block` 子类 | `add_anonymous_block` |
+|------|-------------------|----------------------|
+| 适用场景 | 可复用、有状态的复杂模型 | 一次性、无状态的轻量变换 |
+| 定义方式 | 类定义 + `define()` + 计算接口 | 内联 `dict` + `lambda` |
+| 状态支持 | 可声明 `state`、`discrete_state`、`param` | 仅输入相关输出（`source="input"`） |
+| 拓扑等价性 | 完整 `Block` | 完整 `Block`（内部动态生成 `_AnonymousBlock`） |
 
 ### `Block`
 
@@ -139,12 +282,25 @@ constrain_continuous_states(t, x, xd, u, p) -> SymbolGroup
 
 ## `fly_ruler_core.integrator`
 
+### `ContinuousODE`
+
+```python
+class ContinuousODE(Protocol):
+    """积分器消费的紧凑向量场签名"""
+    def __call__(self, t: Symbol, x: Symbol, /) -> Symbol
+```
+
+`ContinuousODE` 是积分器与编译模型之间的适配协议。编译器将 `CompiledModel.continuous_fn` 适配为该紧凑签名：接收时间 `t` 和全量存储向量 `x`，返回全量切空间速度。对 Euclidean 状态返回普通导数，对 SO3 状态返回 3 维 body/right-trivialized 角速度。
+
 ### 积分器基类
 
 ```python
-class Integrator:
-    def step(self, t, x, xd, u, p, block_forward_fn) -> tuple[x, xd, y, monitor]
+class Integrator(ABC, Generic[Symbol]):
+    def __init__(self, backend, dt, manifold_indices_plan)
+    def step(self, t: Symbol, x: Symbol, ode_fn: ContinuousODE) -> Symbol
 ```
+
+`step()` 仅负责从 `x[k]` 推进到 `x[k+1]`，接收紧凑的 `ode_fn(t, x) -> x_dot` 向量场，返回下一时刻的存储向量。它不接触 Phase 1/2 执行流程、约束函数或输出组装——这些在 `CompiledModel.discrete_fn` 中完成。
 
 ### `EulerIntegrator`
 
@@ -203,12 +359,12 @@ dump_system_to_file(system, "my_system.json")
 
 ### Schema 类型
 
-| 类型 | 说明 |
-|------|------|
-| `SystemSchema` | 递归 System 描述（name、blocks、subsystems、connections、exposed ports） |
-| `BlockSchema` | Block 实例（name、type_id、config、definition） |
-| `ConnectionSchema` | 连线（src/dst 为 `"owner::port_name"` 路径字符串） |
-| `ExposedPortSchema` | 暴露端口（name、target 路径字符串） |
+| 类型                | 说明                                                                     |
+| ------------------- | ------------------------------------------------------------------------ |
+| `SystemSchema`      | 递归 System 描述（name、blocks、subsystems、connections、exposed ports） |
+| `BlockSchema`       | Block 实例（name、type_id、config、definition）                          |
+| `ConnectionSchema`  | 连线（src/dst 为 `"owner::port_name"` 路径字符串）                       |
+| `ExposedPortSchema` | 暴露端口（name、target 路径字符串）                                      |
 
 `BlockSchema.definition` 直接来自 `BlockDefinition.model_dump()`，包含 `inputs`、`outputs`、`states`、`discrete_states`、`params` 五个字典。
 
