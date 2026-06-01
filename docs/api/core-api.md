@@ -115,7 +115,7 @@ class System:
         self,
         inputs: dict[str, OutputPort | SystemInputPort | SystemOutputPort],
         outputs: dict[str, dict[str, Any] | OutputSpec],
-        compute: Callable[[Symbol, SymbolGroup[Symbol]], dict[str, Symbol]],
+        compute: Callable[[Symbol, SymbolGroup[Symbol], MathBackend[Symbol]], dict[str, Symbol]],
         name: str | None = None,
     ) -> tuple[tuple[OutputPort, ...], Block[Any, Symbol]]
     # 连接
@@ -153,7 +153,7 @@ def add_anonymous_block(
 |------|------|------|
 | `inputs` | `dict[str, Port]` | 输入端口名 → 已存在的 Port 对象。维度、数据类型（`dtype`）、单位（`unit`）、描述（`description`）**自动从源端口推断**，不再接受裸 `tuple`。 |
 | `outputs` | `dict[str, dict \| OutputSpec]` | 输出端口名 → 输出规格。`dict` 可含键 `dim`（必需）、`dtype`（默认 `"Float"`）、`unit`（默认 `""`）、`description`（默认 `""`）。 |
-| `compute` | `Callable` | 计算函数，签名为 `(t, u) -> dict[str, Symbol]`。`t` 为时间符号，`u` 为输入命名空间（通过属性访问各输入，如 `u.sig`），返回值映射输出名到计算结果。 |
+| `compute` | `Callable` | 计算函数，签名为 `(t, u, backend) -> dict[str, Symbol]`。`t` 为时间符号，`u` 为输入命名空间（通过属性访问各输入，如 `u.sig`），`backend` 为数学后端实例，返回值映射输出名到计算结果。 |
 | `name` | `str \| None` | 可选自定义名称。为 `None` 时按 `_anon_0`、`_anon_1` … 自动生成唯一名称。若名称冲突则抛出 `ValueError`。 |
 
 **返回值**
@@ -183,7 +183,7 @@ anon_outputs, anon = system.add_anonymous_block(
             "description": "True airspeed",
         }
     },
-    compute=lambda t, u: {"airspeed": u.vel + u.wind},
+    compute=lambda t, u, _: {"airspeed": u.vel + u.wind},
     name="airspeed_computation",
 )
 system.wire(anon.outputs["airspeed"] >> next_block.inputs["u"])
@@ -196,7 +196,7 @@ anon_outputs, anon = system.add_anonymous_block(
         "y": {"dim": (1,), "description": "Y component"},
         "z": {"dim": (1,), "description": "Z component"},
     },
-    compute=lambda t, u: {
+    compute=lambda t, u, _: {
         "x": u.vec[0:1],
         "y": u.vec[1:2],
         "z": u.vec[2:3],
@@ -212,12 +212,12 @@ system.wire(
 anon1_out, anon1 = system.add_anonymous_block(
     inputs={"sig": block_a.outputs.out},
     outputs={"out": {"dim": (1,)}},
-    compute=lambda t, u: {"out": u.sig * 2},
+    compute=lambda t, u, _: {"out": u.sig * 2},
 )
 anon2_out, anon2 = system.add_anonymous_block(
     inputs={"sig": block_b.outputs.out},
     outputs={"out": {"dim": (1,)}},
-    compute=lambda t, u: {"out": u.sig + 1},
+    compute=lambda t, u, _: {"out": u.sig + 1},
 )
 # anon1.name == "_anon_0", anon2.name == "_anon_1"
 ```

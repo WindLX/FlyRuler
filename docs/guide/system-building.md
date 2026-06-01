@@ -60,7 +60,7 @@ anon_outputs, anon = system.add_anonymous_block(
             "description": "True airspeed",
         }
     },
-    compute=lambda t, u: {"airspeed": u.vel - u.wind},
+    compute=lambda t, u, _: {"airspeed": u.vel - u.wind},
     name="airspeed",
 )
 ```
@@ -69,7 +69,7 @@ anon_outputs, anon = system.add_anonymous_block(
 
 - **`inputs` 只接受 Port 对象**：必须传入已存在的 `OutputPort`、`SystemInputPort` 或 `SystemOutputPort`，维度、数据类型、单位、描述**自动从源端口推断**。
 - **`outputs` 用字典声明规格**：每个输出可指定 `dim`（必需）、`dtype`（默认 `"Float"`）、`unit`、`description`。
-- **`compute(t, u)` 返回 `dict[str, Symbol]`**：`t` 为时间符号，`u` 是输入命名空间（如 `u.vel` 访问名为 `"vel"` 的输入）。
+- **`compute(t, u, backend)` 返回 `dict[str, Symbol]`**：`t` 为时间符号，`u` 是输入命名空间（如 `u.vel` 访问名为 `"vel"` 的输入），`backend` 为数学后端实例，可用于调用后端函数（如 `backend.concatenate(...)`）。
 - **自动命名**：省略 `name` 时按 `_anon_0`、`_anon_1` … 生成唯一名称；自定义名称冲突会抛 `ValueError`。
 - **自动连线**：`add_anonymous_block` 内部已自动将 `inputs` 中的 Port 连到匿名块对应输入，用户**只需连接匿名块的输出到下游**。
 - **返回值**：`(tuple[OutputPort, ...], Block)`。前者可直接用于 `system.wire(...)`，后者用于检查元数据。
@@ -85,7 +85,7 @@ anon_out, anon = system.add_anonymous_block(
         "y": {"dim": (1,), "description": "Y component"},
         "z": {"dim": (1,), "description": "Z component"},
     },
-    compute=lambda t, u: {
+    compute=lambda t, u, _: {
         "x": u.vec[0:1],
         "y": u.vec[1:2],
         "z": u.vec[2:3],

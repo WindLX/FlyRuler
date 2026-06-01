@@ -7,7 +7,7 @@
 | $\mathrm{Block}$                                             | 核心功能                                                                          |
 | ------------------------------------------------- | --------------------------------------------------------------------------------- |
 | [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)    | 完整的六自由度运动/动力学方程：位置、速度、姿态四元数、角速度，提供 12 种派生输出 |
-| [ConstantGravity](/guide/blocks/physics/constant-gravity) | 常值重力加速度 `[0, 0, g0]`，不随位置/高度变化                                    |
+| [ConstantGravity](/guide/blocks/physics/constant-gravity) | 常值重力 `[0, 0, m·g0]`，支持外部/参数两种质量传入方式                            |
 | [WGS84Gravity](/guide/blocks/physics/wgs84-gravity)       | 基于 WGS84 椭球的纬度/高度修正重力，使用 Somigliana 公式 + 高度平方反比修正       |
 
 ## 典型组合
