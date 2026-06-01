@@ -45,6 +45,61 @@ mem_in = mem.inputs["in"]
 gain = actuator.params["gain"]
 ```
 
+## 匿名 Block
+
+对于切片、拼接、算术运算、单位换算等一次性轻量变换，不必定义完整的 `Block` 子类，可用 `add_anonymous_block` 直接 inline 声明：
+
+```python
+anon_outputs, anon = system.add_anonymous_block(
+    inputs={"vel": airdata.outputs.velocity, "wind": wind.outputs.v},
+    outputs={
+        "airspeed": {
+            "dim": (1,),
+            "dtype": "Float",
+            "unit": "m/s",
+            "description": "True airspeed",
+        }
+    },
+    compute=lambda t, u: {"airspeed": u.vel - u.wind},
+    name="airspeed",
+)
+```
+
+**关键要点：**
+
+- **`inputs` 只接受 Port 对象**：必须传入已存在的 `OutputPort`、`SystemInputPort` 或 `SystemOutputPort`，维度、数据类型、单位、描述**自动从源端口推断**。
+- **`outputs` 用字典声明规格**：每个输出可指定 `dim`（必需）、`dtype`（默认 `"Float"`）、`unit`、`description`。
+- **`compute(t, u)` 返回 `dict[str, Symbol]`**：`t` 为时间符号，`u` 是输入命名空间（如 `u.vel` 访问名为 `"vel"` 的输入）。
+- **自动命名**：省略 `name` 时按 `_anon_0`、`_anon_1` … 生成唯一名称；自定义名称冲突会抛 `ValueError`。
+- **自动连线**：`add_anonymous_block` 内部已自动将 `inputs` 中的 Port 连到匿名块对应输入，用户**只需连接匿名块的输出到下游**。
+- **返回值**：`(tuple[OutputPort, ...], Block)`。前者可直接用于 `system.wire(...)`，后者用于检查元数据。
+
+**信号切片示例：**
+
+```python
+# 将 3 维向量拆成 3 个标量
+anon_out, anon = system.add_anonymous_block(
+    inputs={"vec": sensor.outputs.y},
+    outputs={
+        "x": {"dim": (1,), "description": "X component"},
+        "y": {"dim": (1,), "description": "Y component"},
+        "z": {"dim": (1,), "description": "Z component"},
+    },
+    compute=lambda t, u: {
+        "x": u.vec[0:1],
+        "y": u.vec[1:2],
+        "z": u.vec[2:3],
+    },
+)
+system.wire(
+    anon.outputs["x"] >> ctrl_x.inputs["u"],
+    anon.outputs["y"] >> ctrl_y.inputs["u"],
+    anon.outputs["z"] >> ctrl_z.inputs["u"],
+)
+```
+
+匿名块在拓扑、路由、调度层面与普通 `Block` 完全等价，区别仅在于生命周期由 `System` 托管、定义以内联闭包形式提供。适合快速原型和无需复用的辅助信号处理。
+
 ## 连接端口
 
 ```python
@@ -61,9 +116,6 @@ system.wire(
 )
 ```
 
-兼容模式下也可以使用 `system.connect(src, dst)` 逐条连接；推荐新模型使用
-`wire(src >> dst)`，因为它更接近系统框图。
-
 连接遵循两条规则：
 1. 一个输入端口只能连到一个输出端口（多对一）
 2. 连接的两端维度必须兼容
@@ -71,12 +123,13 @@ system.wire(
 ## 暴露系统端口
 
 ```python
-system.expose_input("sys_input", block.in_port)
-system.expose_output("sys_output", block.out_port)
+system.add_input("sys_input", dim=block.in_port.dim)
+system.wire(system.sys_input >> block.in_port)
+system.add_output("sys_output", dim=block.out_port.dim)
+system.wire(block.out_port >> system.sys_output)
 ```
 
-`expose_input / expose_output` 把内部端口提升为系统级接口。编译后，暴露端口会进入
-`model.u` 或 `model.y` 顶层变量空间。
+`add_input / add_output` 创建系统级输入/输出端口，随后用 `wire` 将其与内部 Block 端口关联。编译后，这些端口会进入 `model.u` 或 `model.y` 顶层变量空间。
 
 ```python
 model.u.names()  # ["sys_input"]
@@ -102,8 +155,10 @@ Alias 只影响 `model.u/y/x/xd/p` 中的用户可见名字，不改变底层拓
 ```python
 # 信号发生器 → StateSpace → 记录
 ss = system.add_block(StateSpace, name="plant", config=StateSpace.Config(xdim=2, udim=1, ydim=1))
-system.expose_input("u", ss.u)
-system.expose_output("y", ss.y)
+system.add_input("u", dim=ss.u.dim)
+system.wire(system.u >> ss.u)
+system.add_output("y", dim=ss.y.dim)
+system.wire(ss.y >> system.y)
 ```
 
 ### 范式 2：闭环控制
@@ -113,12 +168,14 @@ system.expose_output("y", ss.y)
 ctrl = system.add_block(StateSpace, name="controller", config=...)
 plant = system.add_block(StateSpace, name="plant", config=...)
 
-system.expose_input("ref", ctrl.u)
+system.add_input("ref", dim=ctrl.u.dim)
 system.wire(
+    system.ref >> ctrl.u,   # 参考输入 → 控制器
     ctrl.y >> plant.u,      # 控制器输出 → 对象输入
     plant.y >> ctrl.u,      # 对象输出 → 控制器输入（反馈）
 )
-system.expose_output("y", plant.y)
+system.add_output("y", dim=plant.y.dim)
+system.wire(plant.y >> system.y)
 ```
 
 ### 范式 3：六自由度 + 重力 + 风

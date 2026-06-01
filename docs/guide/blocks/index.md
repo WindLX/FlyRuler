@@ -1,6 +1,6 @@
 # Block 总览
 
-FlyRuler 标准库提供 18 个 Block，分为 6 大类。每个 Block 有独立的配置、端口和数学模型页面。
+FlyRuler 标准库提供 15 个 Block，分为 5 大类。每个 Block 有独立的配置、端口和数学模型页面。
 
 ## 速查表
 
@@ -36,14 +36,6 @@ FlyRuler 标准库提供 18 个 Block，分为 6 大类。每个 Block 有独立
 | --------------------------------------------------------- | --------------- | --------------------------------------------- | --------------------------- | -------------------------- |
 | [SimpleActuator](/guide/blocks/actuators/simple-actuator) | $\mathrm{adim}$ | command (adim,), [rate_limit, position_limit] | $\mathrm{position (adim,)}$ | 一阶执行器 + 速率/位移限幅 |
 
-### Connections（连接）
-
-| $\mathrm{Block}$                               | 状态数 | 输入                 | 输出                   | 用途           |
-| ---------------------------------------------- | ------ | -------------------- | ---------------------- | -------------- |
-| [Mux](/guide/blocks/connections/mux)           | 0      | in0, in1, ... (N 个) | out (sum,)             | 多信号拼接     |
-| [Demux](/guide/blocks/connections/demux)       | 0      | in (sum,)            | out0, out1, ... (N 个) | 信号按索引拆分 |
-| [Selector](/guide/blocks/connections/selector) | 0      | in (input_size,)     | out (output_size,)     | 按索引选择子集 |
-
 ### Discrete Systems（离散系统）
 
 | $\mathrm{Block}$                                | 状态数         | 输入     | 输出     | 用途         |
@@ -69,5 +61,5 @@ FlyRuler 标准库提供 18 个 Block，分为 6 大类。每个 Block 有独立
 | 六自由度飞行动力学 | RigidBody6DOF + WGS84Gravity + SteadyWind           |
 | 控制律验证         | StateSpace + SimpleActuator + Recorder              |
 | 风场扰动注入       | SteadyWind + WindShear + DrydenTurbulence           |
-| 信号路由           | $\mathrm{Mux} / \mathrm{Demux} / \mathrm{Selector}$ |
+| 信号路由           | `add_anonymous_block`（拼接 / 切片 / 索引） |
 | 滤波与观测         | TransferFunction / ZeroPole / Derivative            |

@@ -16,8 +16,8 @@ Topology → Routing → Layout → Schedule → ExecutionPlan
 
 **职责**：
 - 解析每个输入端口的最终源端口
-- 穿透 SystemProxy 代理链路
-- 处理系统暴露端口（expose_input / expose_output）
+- 处理系统输入/输出端口（add_input / add_output + connect）
+- 处理跨子系统连接
 
 `RoutingTable` 提供可查询的 `source_port(input_port) → output_port` 映射。
 
@@ -31,7 +31,7 @@ Topology → Routing → Layout → Schedule → ExecutionPlan
 - 将所有逻辑端口映射到扁平向量空间
 - 确定连续状态、离散状态、输入、输出、参数在向量中的位置和尺寸
 - `SignalMapping`：变量名 → (offset, size) 映射
-- `ManifoldMapping`：标注哪些状态属于流形约束（如 Quaternion）
+- `ManifoldMapping`：标注连续状态的流形语义（`Euclidean` 或 `SO3`）
 - `ProbeMapping`：监测探针的位置信息
 
 **布局稳定化**：系统级输入和输出按暴露名称字典序排序后分配 offset，避免 `HashMap` 迭代顺序导致跨进程布局漂移。这让 codegen 缓存和 batch 记录在不同运行间保持兼容。
@@ -40,11 +40,21 @@ Topology → Routing → Layout → Schedule → ExecutionPlan
 
 ```
 layout.continuous_states: SubLayout  // x 向量的区间分配
+layout.continuous_tangents: SubLayout // continuous_fn 返回的切空间速度区间分配
 layout.discrete_states:   SubLayout  // xd
 layout.inputs:            SubLayout  // u
 layout.outputs:           SubLayout  // y
 layout.parameters:         SubLayout  // p
 ```
+
+`continuous_states` 和 `continuous_tangents` 在欧氏状态上通常一一对应，但在流形状态上会分离。例如 `SO3` 状态以 4 维 unit quaternion 存储在 `x` 中，但连续速度是 3 维 body/right-trivialized angular velocity：
+
+$$
+q \in SO(3)\ \text{stored as}\ [w,x,y,z],\qquad
+v_q=\omega_{\text{body}}\in\mathfrak{so}(3)\simeq\mathbb{R}^3
+$$
+
+因此编译器必须同时生成状态存储 layout 和切空间速度 layout。积分器读取 `continuous_tangents`，用 Lie group update 把切空间增量推进回 `continuous_states`。完整数学解释见 [积分器与流形状态](/dev/std/integrator)。
 
 ## 3. Schedule（执行调度）
 

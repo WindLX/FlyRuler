@@ -85,16 +85,6 @@ export default defineConfig({
               ],
             },
             {
-              text: "Connections",
-              collapsed: true,
-              items: [
-                { text: "概览", link: "/guide/blocks/connections/" },
-                { text: "Mux", link: "/guide/blocks/connections/mux" },
-                { text: "Demux", link: "/guide/blocks/connections/demux" },
-                { text: "Selector", link: "/guide/blocks/connections/selector" },
-              ],
-            },
-            {
               text: "Discrete Systems",
               collapsed: true,
               items: [

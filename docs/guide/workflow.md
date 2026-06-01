@@ -27,13 +27,15 @@ ss = system.add_block(
     config=StateSpace.Config(xdim=2, udim=1, ydim=1),
 )
 
-system.expose_input("control_input", ss.u)
-system.expose_output("position", ss.y)
+system.add_input("control_input", dim=ss.u.dim)
+system.connect(system.control_input, ss.u)
+system.add_output("position", dim=ss.y.dim)
+system.connect(ss.y, system.position)
 ```
 
 - `System(NumpyBackend, name)` 创建系统，指定 NumPy 数值后端
 - `add_block(...)` 实例化一个二阶 `StateSpace` Block
-- `expose_input / expose_output` 把 Block 端口提升为系统级接口
+- `add_input / add_output` 创建系统级输入/输出端口，再用 `connect` 与内部 Block 端口关联
 
 > **查看拓扑**：可以用 Graph 工具可视化系统结构：
 > ```python

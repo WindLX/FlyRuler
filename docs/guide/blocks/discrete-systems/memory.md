@@ -6,8 +6,8 @@
 
 | 名称  | 类型           | 维度             | 说明       |
 | ----- | -------------- | ---------------- | ---------- |
-| `in`  | Input          | $\mathrm{shape}$ | 输入信号   |
-| `out` | Output         | $\mathrm{shape}$ | 上一拍输入 |
+| `input`  | Input          | $\mathrm{shape}$ | 输入信号   |
+| `output` | Output         | $\mathrm{shape}$ | 上一拍输入 |
 | `mem` | Discrete State | $\mathrm{shape}$ | 记忆值     |
 
 ## 参数
@@ -24,8 +24,8 @@
 
 ## 数学模型
 
-$$\text{out}[k] = \text{mem}[k]$$
-$$\text{mem}[k+1] = \text{in}[k]$$
+$$\text{output}[k] = \text{mem}[k]$$
+$$\text{mem}[k+1] = \text{input}[k]$$
 
 ## 使用说明
 
