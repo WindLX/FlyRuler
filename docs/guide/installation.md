@@ -16,9 +16,13 @@ uv sync
 cd packages/fly_ruler_core
 just setup
 
-# 安装标准库
+# 安装标准库（基础依赖，不含 JAX）
 cd packages/fly_ruler_std
 just setup
+
+# 若需 JAX 后端（GPU 加速 / 自动微分 / vmap）
+cd packages/fly_ruler_std
+uv sync --extra jax
 
 # （可选）安装 RL 环境
 cd packages/fly_ruler_env

@@ -116,6 +116,9 @@ system.wire(
 )
 ```
 
+兼容模式下也可以使用 `system.connect(src, dst)` 逐条连接；推荐新模型使用
+`wire(src >> dst)`，因为它更接近系统框图。
+
 连接遵循两条规则：
 1. 一个输入端口只能连到一个输出端口（多对一）
 2. 连接的两端维度必须兼容
@@ -124,12 +127,12 @@ system.wire(
 
 ```python
 system.add_input("sys_input", dim=block.in_port.dim)
-system.wire(system.sys_input >> block.in_port)
+system.connect(system.sys_input, block.in_port)
 system.add_output("sys_output", dim=block.out_port.dim)
-system.wire(block.out_port >> system.sys_output)
+system.connect(block.out_port, system.sys_output)
 ```
 
-`add_input / add_output` 创建系统级输入/输出端口，随后用 `wire` 将其与内部 Block 端口关联。编译后，这些端口会进入 `model.u` 或 `model.y` 顶层变量空间。
+`add_input / add_output` 创建系统级输入/输出端口，随后用 `connect` 将其与内部 Block 端口关联。编译后，这些端口会进入 `model.u` 或 `model.y` 顶层变量空间。
 
 ```python
 model.u.names()  # ["sys_input"]
@@ -156,9 +159,9 @@ Alias 只影响 `model.u/y/x/xd/p` 中的用户可见名字，不改变底层拓
 # 信号发生器 → StateSpace → 记录
 ss = system.add_block(StateSpace, name="plant", config=StateSpace.Config(xdim=2, udim=1, ydim=1))
 system.add_input("u", dim=ss.u.dim)
-system.wire(system.u >> ss.u)
+system.connect(system.u, ss.u)
 system.add_output("y", dim=ss.y.dim)
-system.wire(ss.y >> system.y)
+system.connect(ss.y, system.y)
 ```
 
 ### 范式 2：闭环控制
@@ -169,13 +172,13 @@ ctrl = system.add_block(StateSpace, name="controller", config=...)
 plant = system.add_block(StateSpace, name="plant", config=...)
 
 system.add_input("ref", dim=ctrl.u.dim)
+system.connect(system.ref, ctrl.u)
 system.wire(
-    system.ref >> ctrl.u,   # 参考输入 → 控制器
     ctrl.y >> plant.u,      # 控制器输出 → 对象输入
     plant.y >> ctrl.u,      # 对象输出 → 控制器输入（反馈）
 )
 system.add_output("y", dim=plant.y.dim)
-system.wire(plant.y >> system.y)
+system.connect(plant.y, system.y)
 ```
 
 ### 范式 3：六自由度 + 重力 + 风

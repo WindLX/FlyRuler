@@ -10,6 +10,16 @@ from fly_ruler_std.backends import NumpyBackend, CasADiBackend, JAXBackend
 
 三种数学后端。详见 [后端抽象](/dev/std/backend)。
 
+::: tip JAX 是可选依赖
+`JAXBackend` 不会随 `fly-ruler-std` 默认安装。如需使用，请显式安装：
+
+```bash
+uv add "fly-ruler-std[jax]"
+```
+
+未安装 JAX 时，`JAXBackend` 为 `None`。
+:::
+
 ## `fly_ruler_std.blocks` — Block 类
 
 ### 导入
@@ -123,7 +133,7 @@ from fly_ruler_std.integrator import (
 )
 ```
 
-详见 [积分器与流形约束](/dev/std/integrator)。
+详见 [积分器与流形状态](/dev/std/integrator)。
 
 ## `fly_ruler_std.codegen` — 原生代码生成
 
