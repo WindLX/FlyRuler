@@ -83,6 +83,9 @@ pub struct BlockContext {
     /// Block 名称
     pub block_name: String,
 
+    /// Block 在 IR 中的路径（如 "Root.block_name"）
+    pub block_path: String,
+
     /// 输入路由: [(input_port_name, source_port_id)]
     pub input_routes: Vec<(String, PortId)>,
 
@@ -97,6 +100,15 @@ pub struct BlockContext {
 
     /// 输出端口: [(output_name, port_id)]
     pub output_ports: Vec<(String, PortId)>,
+
+    /// 连续状态 name → PortId 映射（用于 xdot_bus 组装）
+    pub state_port_ids: Vec<(String, PortId)>,
+
+    /// 离散状态 name → PortId 映射（用于 xd_next_bus 组装）
+    pub dstate_port_ids: Vec<(String, PortId)>,
+
+    /// 输出 source 分类: {output_name → "state" | "input"}
+    pub output_sources: std::collections::HashMap<String, String>,
 }
 
 impl BlockContext {
@@ -106,9 +118,11 @@ impl BlockContext {
         block_id: BlockId,
         routing: &RoutingTable,
         layout: &VectorLayout,
+        output_sources: Option<&std::collections::HashMap<String, String>>,
     ) -> FlyRulerResult<Self> {
         let block = topo.get_block_data(block_id)?;
         let block_name = block.name().to_string();
+        let block_path = topo.get_block_path(block_id);
 
         // 收集输入路由（通过 RoutingTable 解析完整代理链）
         let mut input_routes = Vec::new();
@@ -119,23 +133,27 @@ impl BlockContext {
             input_routes.push((port_name, source_port_id));
         }
 
-        // 收集连续状态切片
+        // 收集连续状态切片 + PortId 映射
         let mut state_slices = Vec::new();
+        let mut state_port_ids = Vec::new();
         for &state_port_id in block.iter_continuous_states() {
             let port = topo.get_port_data(state_port_id)?;
             let port_name = port.name().to_string();
             if let Some((start, dim)) = layout.continuous_states.get_layout(state_port_id) {
-                state_slices.push((port_name, start, dim));
+                state_slices.push((port_name.clone(), start, dim));
+                state_port_ids.push((port_name, state_port_id));
             }
         }
 
-        // 收集离散状态切片
+        // 收集离散状态切片 + PortId 映射
         let mut discrete_state_slices = Vec::new();
+        let mut dstate_port_ids = Vec::new();
         for &dstate_port_id in block.iter_discrete_states() {
             let port = topo.get_port_data(dstate_port_id)?;
             let port_name = port.name().to_string();
             if let Some((start, dim)) = layout.discrete_states.get_layout(dstate_port_id) {
-                discrete_state_slices.push((port_name, start, dim));
+                discrete_state_slices.push((port_name.clone(), start, dim));
+                dstate_port_ids.push((port_name, dstate_port_id));
             }
         }
 
@@ -157,14 +175,20 @@ impl BlockContext {
             output_ports.push((port_name, output_port_id));
         }
 
+        let output_sources = output_sources.cloned().unwrap_or_default();
+
         Ok(Self {
             block_id,
             block_name,
+            block_path,
             input_routes,
             state_slices,
             discrete_state_slices,
             param_slices,
             output_ports,
+            state_port_ids,
+            dstate_port_ids,
+            output_sources,
         })
     }
 }
@@ -213,11 +237,28 @@ impl ExecutionPlan {
         routing: &RoutingTable,
         schedule: &ExecutionSchedule,
         layout: &VectorLayout,
+        block_interfaces: Option<&std::collections::HashMap<String, crate::semantic::interface::BlockInterface>>,
     ) -> FlyRulerResult<Self> {
         // 构建 Block 上下文列表
         let mut contexts = Vec::new();
         for block_id in schedule.order() {
-            let ctx = BlockContext::from_topology(topo, *block_id, routing, layout)?;
+            let block_path = topo.get_block_path(*block_id);
+            let output_sources = block_interfaces.and_then(|ifaces| {
+                ifaces.get(&block_path).map(|iface| {
+                    iface
+                        .outputs
+                        .iter()
+                        .map(|(name, spec)| {
+                            let source = match spec.source {
+                                crate::semantic::interface::OutputSource::State => "state",
+                                crate::semantic::interface::OutputSource::Input => "input",
+                            };
+                            (name.clone(), source.to_string())
+                        })
+                        .collect()
+                })
+            });
+            let ctx = BlockContext::from_topology(topo, *block_id, routing, layout, output_sources.as_ref())?;
             contexts.push(ctx);
         }
 
@@ -372,7 +413,7 @@ mod tests {
         let routing = RoutingTable::from_topology(&topo).unwrap();
         let layout = VectorLayout::from_topology(&topo).unwrap();
 
-        let ctx = BlockContext::from_topology(&topo, block_id, &routing, &layout).unwrap();
+        let ctx = BlockContext::from_topology(&topo, block_id, &routing, &layout, None).unwrap();
 
         assert_eq!(ctx.block_id, block_id);
         assert_eq!(ctx.block_name, "TestBlock");
@@ -390,7 +431,7 @@ mod tests {
         let layout = VectorLayout::from_topology(&topo).unwrap();
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
 
-        let plan = ExecutionPlan::from_analysis(&topo, &routing, &schedule, &layout).unwrap();
+        let plan = ExecutionPlan::from_analysis(&topo, &routing, &schedule, &layout, None).unwrap();
 
         // Two blocks in execution order
         assert_eq!(plan.contexts.len(), 2);
@@ -443,7 +484,7 @@ mod tests {
         let layout = VectorLayout::from_topology(&topo).unwrap();
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
 
-        let plan = ExecutionPlan::from_analysis(&topo, &routing, &schedule, &layout).unwrap();
+        let plan = ExecutionPlan::from_analysis(&topo, &routing, &schedule, &layout, None).unwrap();
 
         // Empty topology should have no contexts
         assert_eq!(plan.contexts.len(), 0);
@@ -457,7 +498,7 @@ mod tests {
         let layout = VectorLayout::from_topology(&topo).unwrap();
         let schedule = ExecutionSchedule::from_topology(&topo, &routing).unwrap();
 
-        let plan = ExecutionPlan::from_analysis(&topo, &routing, &schedule, &layout).unwrap();
+        let plan = ExecutionPlan::from_analysis(&topo, &routing, &schedule, &layout, None).unwrap();
 
         // Verify slice plan sizes match layout dimensions
         let dims = layout.dimensions();
@@ -485,7 +526,7 @@ mod tests {
         let routing = RoutingTable::from_topology(&topo).unwrap();
         let layout = VectorLayout::from_topology(&topo).unwrap();
 
-        let ctx = BlockContext::from_topology(&topo, b2_id, &routing, &layout).unwrap();
+        let ctx = BlockContext::from_topology(&topo, b2_id, &routing, &layout, None).unwrap();
 
         // Block2 has one input connected to Block1's output
         assert_eq!(ctx.input_routes.len(), 1);

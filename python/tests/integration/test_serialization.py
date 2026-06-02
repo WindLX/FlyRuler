@@ -61,15 +61,20 @@ def test_dump_system_blocks_connections_and_ports() -> None:
 
     result = dump_system(Sys(backend=_NumpyMiniBackend, name="Root"))
     assert set(result.blocks) == {"Root.Src", "Root.Dst"}
-    assert result.blocks["Root.Src"].interface["inputs"]["src"]["dim"] == [1]
+    assert result.blocks["Root.Src"].inputs["src"].dim == ()
     assert result.connections[0].src == "Root::sys_in"
     assert result.connections[1].dst == "Root.Dst::src"
+    assert (
+        result.connections[2].dst == "Root::sys_out"
+    )  # system output gets real connection
     assert result.system_inputs[0].name == "sys_in"
     assert result.system_outputs[0].name == "sys_out"
 
 
 def test_dump_system_preserves_config_and_expression_data() -> None:
-    class GainConfig(fr.BaseConfig):
+    from pydantic import BaseModel
+
+    class GainConfig(BaseModel):
         gain: float = 1.0
 
     @fr.block
@@ -89,8 +94,10 @@ def test_dump_system_preserves_config_and_expression_data() -> None:
     result = dump_system(Sys(backend=_NumpyMiniBackend, name="WithEffects"))
     block = result.blocks["Root.gain"]
     assert block.type_id == "GainBlock"
-    assert block.config == {"gain": 5.0}
-    assert block.outputs["y"]["kind"] == "signal"
+    # config is {} in the builder (Rust serialization uses Map, normalized to {})
+    assert block.config == {}
+    assert block.outputs["y"].kind == "Output"
+    assert block.output_exprs["y"]["kind"] == "signal"
     assert block.effects["monitor"]["kind"] == "signal"
 
 

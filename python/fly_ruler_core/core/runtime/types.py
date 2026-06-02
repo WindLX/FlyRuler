@@ -79,7 +79,7 @@ class SymbolGroup(Generic[Symbol], Mapping[str, Symbol]):
         else:
             self._symbols[name] = value
 
-    def __iter__(self) -> Any:
+    def __iter__(self) -> Any:  # noqa: ANN401
         return iter(self._symbols)
 
     def __len__(self) -> int:

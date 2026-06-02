@@ -12,13 +12,28 @@ from .declarations import (
     param,
     state,
 )
-from .definitions import BlockDefinition, SystemDefinition, block, system
+from .definitions import (
+    IOIR,
+    BlockDefinition,
+    SystemDefinition,
+    TraceScope,
+    as_signal,
+    block,
+    current_scope,
+    push_scope,
+    system,
+)
 from .math_namespace import MathNamespace, math
 from .resource_namespace import ResourceNamespace, resource
 
 __all__ = [
     "BlockDefinition",
     "SystemDefinition",
+    "IOIR",
+    "TraceScope",
+    "as_signal",
+    "current_scope",
+    "push_scope",
     "block",
     "system",
     "input",

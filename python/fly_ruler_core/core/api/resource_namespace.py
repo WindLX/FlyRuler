@@ -5,7 +5,7 @@ fr.resource 资源命名空间
 通过 ``fr.resource`` 访问的外部资源声明。
 
 资源声明在追踪期间被记录到 ``SystemIR.resources`` 和/或
-``BlockIR.resources`` 中，并在运行时通过 ``ResourceIR.__call__``
+``BlockIR.resources`` 中，并在运行时通过 ``PyResource.__call__``
 生成求值表达式。
 
 当前支持
@@ -17,8 +17,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..ir.expr import ResourceIR
-from ..trace.tracer import current_scope
+from ..._core import PyResource
+from .definitions import current_scope
 
 
 class ResourceNamespace:
@@ -36,7 +36,7 @@ class ResourceNamespace:
         *,
         method: str = "linear",
         n_out: int | None = None,
-    ) -> ResourceIR:
+    ) -> PyResource:
         """
         声明一个查找表/插值器资源。
 
@@ -63,24 +63,18 @@ class ResourceNamespace:
         """
         scope = current_scope()
         path = f"{scope.path}::{name}"
-        res = ResourceIR(
-            path=path,
-            name=name,
-            kind="interpolator",
-            data={
+        # Register with the builder
+        res = scope.builder.add_resource(
+            path,
+            name,
+            "interpolator",
+            {
                 "grid_points": grid_points,
                 "values": values,
                 "method": method,
                 "n_out": n_out,
             },
         )
-
-        # 若在组件作用域内声明，同时也注册到组件
-        if scope.kind == "block":
-            assert scope.block is not None
-            scope.block.resources[name] = res
-
-        scope.system.resources[path] = res
         return res
 
 

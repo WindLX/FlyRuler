@@ -60,7 +60,7 @@ impl From<&str> for DType {
 /// assert_eq!(vector.num_elements(), 10);
 /// assert_eq!(matrix.num_elements(), 12);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Dimension {
     /// 标量 (单个数值)
     Scalar(),

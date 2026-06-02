@@ -58,10 +58,10 @@ class _PassthroughIntegrator(Integrator[Any]):
         return x
 
 
-def _compile(ir: fr.SystemIR) -> fr.CompiledModel[Any]:
+def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
     return fr.Compiler(
         fr.CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01)
-    ).compile(ir)
+    ).compile(ir, backend=_NumpyMiniBackend)
 
 
 # ---- Test components ----

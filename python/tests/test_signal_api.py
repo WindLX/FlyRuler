@@ -5,6 +5,7 @@ from typing import Any
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core._core import PyCompiler, PyResource, PySignal, expr
 from fly_ruler_core.core.runtime.backend import MathBackend
 from fly_ruler_core.integrator import ContinuousODE, Integrator
 
@@ -93,10 +94,12 @@ class _PassthroughIntegrator(Integrator[Any]):
         return x
 
 
-def _compile(system: fr.SystemIR) -> fr.CompiledModel[Any]:
+def _compile(
+    builder: fr.PyIrBuilder, backend: type = _NumpyMiniBackend
+) -> fr.CompiledModel[Any]:
     return fr.Compiler(
         fr.CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01)
-    ).compile(system)
+    ).compile(builder, backend=backend)
 
 
 def test_old_public_imports_are_absent() -> None:
@@ -109,6 +112,20 @@ def test_old_public_imports_are_absent() -> None:
 def test_signal_bool_is_invalid() -> None:
     with pytest.raises(TypeError, match="Signal cannot be used"):
         bool(fr.math.vector([1.0]))
+
+
+def test_rust_backed_signal_authoring_handle_builds_expr_nodes() -> None:
+    x = PySignal("x", [3], kind="input", path="Root.b::x")
+    y = expr("add", x, 1.0)
+    table = PyResource("Root::table", "table", "interpolator", {"method": "linear"})
+
+    payload = y.to_expr_dict()
+    assert payload["kind"] == "signal"
+    assert payload["expr"]["op"] == "add"
+    assert (x + 2.0).T.to_expr_dict()["expr"]["op"] == "transpose"
+    assert table(x).to_expr_dict()["expr"]["op"] == "resource_call"
+    with pytest.raises(TypeError, match="Signal cannot be used"):
+        bool(x)
 
 
 def test_component_requires_explicit_key_and_stable_paths() -> None:
@@ -131,7 +148,33 @@ def test_component_requires_explicit_key_and_stable_paths() -> None:
         return fr.outputs(y=g.y)
 
     sys = Good(backend=_NumpyMiniBackend, name="good")
-    assert sys.blocks["Root.g"].outputs["y"].path == "Root.g::y"
+    j = sys.to_json()
+    import json
+
+    d = json.loads(j)
+    assert d["blocks"]["Root.g"]["outputs"]["y"]["path"] == "Root.g::y"
+
+
+def test_system_ir_can_compile_through_rust_owned_object_entry() -> None:
+    @fr.block
+    def Gain():
+        u = fr.input("u", (1,))
+        return fr.io(y=fr.output(u + 1.0, dim=(1,)))
+
+    @fr.system
+    def Sys():
+        u = fr.input("u", (1,))
+        g = Gain(key="g")
+        fr.connect(u, g.u)
+        return fr.outputs(y=g.y)
+
+    sys = Sys(backend=_NumpyMiniBackend, name="rust_ir_entry")
+    builder = sys  # Now returns PyIrBuilder
+    plan = PyCompiler.compile_from_builder(builder)
+
+    assert builder.name == "rust_ir_entry"
+    assert builder.block_count == 1
+    assert plan.block_programs_json
 
 
 def test_stateless_system_expression_compiles_and_traces_effect() -> None:

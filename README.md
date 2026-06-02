@@ -121,3 +121,9 @@ uv run ruff check python/fly_ruler_core python/tests
 FlyRuler Core 是领域建模编译器，不是 JAX/CasADi 的替代品。它编译控制与
 飞行动力学系统的组件语义、拓扑、布局和仿真契约；数值表达式、自动微分、
 JIT 和优化继续由后端生态承担。
+
+
+## TODO
+
+- [ ] fr.output 连接/恒等行为
+- [ ] fr.system 作用域内 expr 隐式创建 block

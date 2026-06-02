@@ -7,7 +7,7 @@
 作用域感知
 ----------
 所有声明函数都通过 ``current_scope()`` 获取当前追踪作用域，
-从而知道应该将端口/连接写入哪个 ``SystemIR`` 或 ``BlockIR``。
+从而知道应该将端口/连接写入哪个 Rust ``PyIrBuilder``。
 
 - 在 **system 作用域** 中：``fr.input`` 声明系统根输入端口，
   其他声明函数（state/dstate/param 等）不可用。
@@ -42,91 +42,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, cast
 
+from ..._core import PySignal
+from ..._core import expr as _expr_fn
 from ...basic import Dimension, DType, ManifoldType
-from ..ir.expr import Expr, Signal, SignalKind
-from ..ir.model import IOIR, ConnectionIR
-from ..trace.tracer import as_signal, current_scope
-
-# ---------------------------------------------------------------------------
-# 内部通用声明逻辑
-# ---------------------------------------------------------------------------
-
-
-def _declare(
-    kind: SignalKind,
-    name: str,
-    dim: Dimension,
-    *,
-    dtype: DType = "Float",
-    unit: str = "",
-    description: str = "",
-    default: Any | None = None,
-    manifold: ManifoldType = "Euclidean",
-) -> Signal:
-    """
-    内部通用端口声明函数。
-
-    根据当前作用域类型决定将 Signal 写入 SystemIR 还是 BlockIR。
-    在 system 作用域下只允许 ``system_input`` 类型的声明；
-    其他类型（state/dstate/param/input）只能在组件作用域下使用。
-
-    Raises
-    ------
-    RuntimeError
-        在 system 作用域下尝试声明非 system_input 类型。
-    ValueError
-        同作用域下重复声明同名端口。
-    """
-    scope = current_scope()
-
-    # ---- 系统作用域：仅允许系统输入 ----
-    if scope.kind == "system":
-        if kind != "system_input":
-            raise RuntimeError(f"fr.{kind} is only valid inside @fr.block.")
-        if name in scope.system.inputs:
-            raise ValueError(
-                f"Duplicate system input '{name}' in '{scope.system.name}'."
-            )
-        sig = Signal(
-            name=name,
-            dim=dim,
-            dtype=dtype,
-            unit=unit,
-            description=description,
-            kind=kind,
-            path=f"{scope.path}::{name}",
-        )
-        scope.system.inputs[name] = sig
-        return sig
-
-    # ---- 组件作用域 ----
-    comp = scope.block
-    assert comp is not None
-    group = {
-        "input": comp.inputs,
-        "state": comp.states,
-        "dstate": comp.discrete_states,
-        "param": comp.params,
-    }[kind]
-
-    if name in group:
-        raise ValueError(f"Duplicate {kind} '{name}' in block '{comp.path}'.")
-
-    sig = Signal(
-        name=name,
-        dim=dim,
-        dtype=dtype,
-        unit=unit,
-        description=description,
-        kind=kind,
-        path=f"{comp.path}::{name}",
-        default=default,
-        manifold=manifold,
-        owner=comp,
-    )
-    group[name] = sig
-    return sig
-
+from .definitions import IOIR, as_signal, current_scope
 
 # ---------------------------------------------------------------------------
 # 端口声明
@@ -140,7 +59,7 @@ def input(
     dtype: DType = "Float",
     unit: str = "",
     description: str = "",
-) -> Signal:
+) -> PySignal:
     """
     声明输入端口。
 
@@ -162,12 +81,12 @@ def input(
 
     Returns
     -------
-    Signal
+    PySignal
         声明的输入端口 Signal。
     """
-    scope = current_scope()
-    kind: SignalKind = "system_input" if scope.kind == "system" else "input"
-    return _declare(kind, name, dim, dtype=dtype, unit=unit, description=description)
+    return current_scope().builder.add_input(
+        name, dim, dtype=dtype, unit=unit, description=description
+    )
 
 
 def state(
@@ -178,7 +97,7 @@ def state(
     unit: str = "",
     description: str = "",
     manifold: ManifoldType = "Euclidean",
-) -> Signal:
+) -> PySignal:
     """
     声明连续状态端口。
 
@@ -194,14 +113,8 @@ def state(
         流形类型。``"Euclidean"``（默认）用于欧氏空间状态；
         ``"SO3"`` 用于四元数/旋转状态（使用 RKMK 积分）。
     """
-    return _declare(
-        "state",
-        name,
-        dim,
-        dtype=dtype,
-        unit=unit,
-        description=description,
-        manifold=manifold,
+    return current_scope().builder.add_state(
+        name, dim, manifold=manifold, dtype=dtype, unit=unit, description=description
     )
 
 
@@ -212,15 +125,15 @@ def dstate(
     dtype: DType = "Float",
     unit: str = "",
     description: str = "",
-) -> Signal:
+) -> PySignal:
     """
     声明离散状态端口。
 
     仅可在 ``@fr.block`` 函数体内使用。
     离散状态的更新规则由 ``fr.next_step(...)`` 定义。
     """
-    return _declare(
-        "dstate", name, dim, dtype=dtype, unit=unit, description=description
+    return current_scope().builder.add_dstate(
+        name, dim, dtype=dtype, unit=unit, description=description
     )
 
 
@@ -232,7 +145,7 @@ def param(
     dtype: DType = "Float",
     unit: str = "",
     description: str = "",
-) -> Signal:
+) -> PySignal:
     """
     声明参数端口。
 
@@ -245,14 +158,13 @@ def param(
         参数的默认值（numpy 数组或 Python 数值）。
         编译时此值被写入 ``param_defaults``，运行时若未覆盖则使用。
     """
-    return _declare(
-        "param",
+    return current_scope().builder.add_param(
         name,
         dim,
+        default_value=default,
         dtype=dtype,
         unit=unit,
         description=description,
-        default=default,
     )
 
 
@@ -268,16 +180,16 @@ def output(
     dtype: DType = "Float",
     unit: str = "",
     description: str = "",
-) -> Signal:
+) -> PySignal:
     """
     声明组件输出值。
 
-    将表达式（Signal 或 Python 常量）标记为命名的组件输出端口。
+    将表达式（PySignal 或 Python 常量）包装为命名的组件输出信号。
 
     Parameters
     ----------
     value : Any
-        输出的表达式（Signal）或 Python 常量值。
+        输出的表达式（PySignal）或 Python 常量值。
     dim : Dimension
         输出端口维度。
     dtype : DType
@@ -289,19 +201,13 @@ def output(
 
     Returns
     -------
-    Signal
-        带有 "output" kind 的新 Signal。
+    PySignal
+        带有 "output" kind 的新 PySignal (expression marker).
     """
     sig = as_signal(value)
-    return Signal(
-        name="",
-        dim=dim,
-        dtype=dtype,
-        unit=unit,
-        description=description,
-        kind="output",
-        expr=sig.expr if sig.kind in {"expr", "const"} else Expr("identity", (sig,)),
-    )
+    # Wrap in identity expression to override inferred dim with explicit one.
+    # This ensures fr.io() reads the correct dim when calling add_output.
+    return _expr_fn("identity", sig, shape=dim, dtype=dtype)
 
 
 # ---------------------------------------------------------------------------
@@ -309,7 +215,7 @@ def output(
 # ---------------------------------------------------------------------------
 
 
-def effects(**items: Any) -> dict[str, Signal]:
+def effects(**items: Any) -> dict[str, PySignal]:
     """
     构建探针（effects/probes）字典。
 
@@ -321,13 +227,13 @@ def effects(**items: Any) -> dict[str, Signal]:
 
     Returns
     -------
-    dict[str, Signal]
-        名称 -> Signal 的探针映射。
+    dict[str, PySignal]
+        名称 -> PySignal 的探针映射。
     """
     return {name: as_signal(value) for name, value in items.items()}
 
 
-def dynamics(items: Mapping[Signal, Any]) -> dict[Signal, Signal]:
+def dynamics(items: Mapping[PySignal, Any]) -> dict[PySignal, PySignal]:
     """
     构建连续动力学映射 ``{state_signal: rhs_expression}``。
 
@@ -337,19 +243,19 @@ def dynamics(items: Mapping[Signal, Any]) -> dict[Signal, Signal]:
 
     Parameters
     ----------
-    items : Mapping[Signal, Any]
+    items : Mapping[PySignal, Any]
         状态 Signal → 右侧表达式 的映射。键必须是 ``fr.state(...)``
-        返回的 Signal。
+        返回的 PySignal。
 
     Returns
     -------
-    dict[Signal, Signal]
+    dict[PySignal, PySignal]
         状态 → 导数的映射。
     """
     return {state_sig: as_signal(value) for state_sig, value in items.items()}
 
 
-def next_step(items: Mapping[Signal, Any]) -> dict[Signal, Signal]:
+def next_step(items: Mapping[PySignal, Any]) -> dict[PySignal, PySignal]:
     """
     构建离散状态更新映射 ``{dstate_signal: next_value_expression}``。
 
@@ -359,14 +265,14 @@ def next_step(items: Mapping[Signal, Any]) -> dict[Signal, Signal]:
 
     Parameters
     ----------
-    items : Mapping[Signal, Any]
+    items : Mapping[PySignal, Any]
         离散状态 Signal → 下一步值表达式 的映射。键必须是 ``fr.dstate(...)``
-        返回的 Signal。
+        返回的 PySignal。
     """
     return {dstate_sig: as_signal(value) for dstate_sig, value in items.items()}
 
 
-def constrain(items: Mapping[Signal, Any]) -> dict[Signal, Signal]:
+def constrain(items: Mapping[PySignal, Any]) -> dict[PySignal, PySignal]:
     """
     构建状态约束映射 ``{state_signal: constraint_expression}``。
 
@@ -379,7 +285,7 @@ def constrain(items: Mapping[Signal, Any]) -> dict[Signal, Signal]:
 
     Parameters
     ----------
-    items : Mapping[Signal, Any]
+    items : Mapping[PySignal, Any]
         状态 Signal → 约束表达式 的映射。
     """
     return {state_sig: as_signal(value) for state_sig, value in items.items()}
@@ -397,11 +303,11 @@ def io(**items: Any) -> IOIR:
     每个 ``@fr.block`` 函数必须以 ``return fr.io(...)`` 结尾。
     ``fr.io`` 根据关键字参数名称分发到 ``IOIR`` 的不同字段：
 
-    - ``output_name=signal`` → ``IOIR.outputs``
-    - ``dynamics=fr.dynamics(...)`` → ``IOIR.dynamics``
-    - ``next_step=fr.next_step(...)`` → ``IOIR.next_step``
-    - ``constraints=fr.constrain(...)`` → ``IOIR.constraints``
-    - ``effects=fr.effects(...)`` → ``IOIR.effects``
+    - ``output_name=signal`` → 写入 builder.add_output
+    - ``dynamics=fr.dynamics(...)`` → 写入 builder.add_dynamics
+    - ``next_step=fr.next_step(...)`` → 写入 builder.add_next_step
+    - ``constraints=fr.constrain(...)`` → 写入 builder.add_constraints
+    - ``effects=fr.effects(...)`` → 写入 builder.add_effects
 
     Usage::
 
@@ -414,29 +320,39 @@ def io(**items: Any) -> IOIR:
     Raises
     ------
     TypeError
-        如果某个关键字参数不是 Signal、dynamics/next_step/constraints/effects 字典。
+        如果某个关键字参数不是 PySignal、dynamics/next_step/constraints/effects 字典。
     """
+    builder = current_scope().builder
     result = IOIR()
     for name, value in items.items():
         if name == "dynamics":
-            result.dynamics.update(cast(Mapping[Signal, Signal], value))
+            builder.add_dynamics(cast(Mapping[PySignal, PySignal], value))
+            result.dynamics.update(cast(Mapping[Any, Any], value))
         elif name == "next_step":
-            result.next_step.update(cast(Mapping[Signal, Signal], value))
+            builder.add_next_step(cast(Mapping[PySignal, PySignal], value))
+            result.next_step.update(cast(Mapping[Any, Any], value))
         elif name == "constraints":
-            result.constraints.update(cast(Mapping[Signal, Signal], value))
+            builder.add_constraints(cast(Mapping[PySignal, PySignal], value))
+            result.constraints.update(cast(Mapping[Any, Any], value))
         elif name == "effects":
-            result.effects.update(cast(Mapping[str, Signal], value))
-        elif isinstance(value, Signal):
-            # 普通 output 声明：在写入 IOIR 时同时设置 name 和 path
-            value.name = name
-            value.path = f"{current_scope().path}::{name}"
+            builder.add_effects(cast(Mapping[str, PySignal], value))
+            result.effects.update(cast(Mapping[str, Any], value))
+        elif isinstance(value, PySignal):
+            builder.add_output(
+                name,
+                value,
+                dim=value.dim,
+                dtype=value.dtype,
+                unit=value.unit,
+                description=value.description,
+            )
             result.outputs[name] = value
         else:
             raise TypeError(f"Unsupported fr.io item '{name}': {type(value)!r}")
     return result
 
 
-def outputs(**items: Any) -> dict[str, Signal]:
+def outputs(**items: Any) -> dict[str, PySignal]:
     """
     构建系统根输出字典（``@fr.system`` 的返回值）。
 
@@ -453,8 +369,8 @@ def outputs(**items: Any) -> dict[str, Signal]:
 
     Returns
     -------
-    dict[str, Signal]
-        名称 → 系统输出 Signal 的映射。
+    dict[str, PySignal]
+        名称 → 系统输出 PySignal 的映射。
     """
     scope = current_scope()
     if scope.kind != "system":
@@ -462,23 +378,18 @@ def outputs(**items: Any) -> dict[str, Signal]:
             "fr.outputs(...) is only valid as an @fr.system return value."
         )
 
-    result: dict[str, Signal] = {}
+    builder = scope.builder
+    result: dict[str, PySignal] = {}
     for name, value in items.items():
-        sig = value if isinstance(value, Signal) else output(value, dim=())
-        sys_sig = Signal(
-            name=name,
+        sig = value if isinstance(value, PySignal) else as_signal(value)
+        result[name] = builder.add_system_output(
+            name,
+            sig,
             dim=sig.dim,
             dtype=sig.dtype,
             unit=sig.unit,
             description=sig.description,
-            kind="system_output",
-            path=f"{scope.path}::{name}",
-            expr=sig.expr
-            if sig.kind in {"expr", "const"}
-            else Expr("identity", (sig,)),
         )
-        scope.system.outputs[name] = sys_sig
-        result[name] = sys_sig
     return result
 
 
@@ -487,12 +398,12 @@ def outputs(**items: Any) -> dict[str, Signal]:
 # ---------------------------------------------------------------------------
 
 
-def connect(src: Signal, dst: Signal) -> None:
+def connect(src: PySignal, dst: PySignal) -> None:
     """
     连接两个端口：源 → 目标。
 
     目标端口必须是组件输入端口（kind="input"）。
-    连接会被记录到当前系统的 ``SystemIR.connections`` 列表中。
+    连接会被记录到当前系统的 builder 中。
 
     Usage::
 
@@ -504,12 +415,4 @@ def connect(src: Signal, dst: Signal) -> None:
     ValueError
         如果 dst 的 kind 不是 "input"。
     """
-    scope = current_scope()
-    if src.kind == "expr":
-        raise ValueError(
-            "fr.connect source must be a port Signal (input/output/state/...), "
-            "not an expression Signal. Wrap the expression in an @fr.block first."
-        )
-    if dst.kind != "input":
-        raise ValueError("fr.connect destination must be a block input Signal.")
-    scope.system.connections.append(ConnectionIR(src=src, dst=dst))
+    current_scope().builder.add_connection(src, dst)

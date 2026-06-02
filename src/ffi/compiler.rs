@@ -17,8 +17,67 @@ use pyo3::types::PyDict;
 use crate::analysis::ExecutionPlan;
 use crate::error::{FlyRulerError, IntoPyResult};
 use crate::ffi::analysis::{PyExecutionSchedule, PyRoutingTable, PyVectorLayout};
+use crate::ffi::authoring::PySystemIr;
+use crate::ffi::builder::PyIrBuilder;
 use crate::ffi::context::PyExecutionPlan;
 use crate::ffi::topology::PyTopology;
+use crate::semantic::ir::SystemIr;
+
+fn compile_system_ir_inner(
+    py: Python,
+    system_ir: SystemIr,
+) -> PyResult<crate::ffi::semantic::PyCompiledPlan> {
+    use crate::analysis::{ExecutionPlan, ExecutionSchedule, RoutingTable, VectorLayout};
+    use crate::semantic::checker::validate;
+    use crate::semantic::materializer::materialize;
+    use crate::semantic::planned::CompiledPlan;
+
+    // 1. Validate
+    let ops = crate::semantic::ops::OpRegistry::new();
+    let diagnostics = validate(&system_ir, &ops);
+
+    // 2. Materialize (SystemIR → Topology)
+    let mat = materialize(&system_ir).map_err(|e| {
+        pyo3::exceptions::PyRuntimeError::new_err(format!("Materialization failed: {e}"))
+    })?;
+
+    let topo_inner = mat.topology;
+
+    // 3. Analyze (existing Rust pipeline)
+    let routing = RoutingTable::from_topology(&topo_inner)
+        .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(format!("Routing: {e}")))?;
+    let layout = VectorLayout::from_topology(&topo_inner)
+        .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(format!("Layout: {e}")))?;
+    let schedule = ExecutionSchedule::from_topology(&topo_inner, &routing)
+        .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(format!("Schedule: {e}")))?;
+    let execution_plan = ExecutionPlan::from_analysis(&topo_inner, &routing, &schedule, &layout, Some(&mat.block_interfaces))
+        .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(format!("Execution plan: {e}")))?;
+    let execution_order: Vec<crate::model::BlockId> = schedule.order().to_vec();
+
+    let py_topo = Py::new(py, PyTopology::from_inner(topo_inner))?;
+
+    // 4. Static probe layout from effects IR
+    let probe_layout = crate::semantic::materializer::build_probe_layout(&system_ir);
+    let block_programs = crate::semantic::materializer::build_block_programs(&system_ir);
+
+    Ok(crate::ffi::semantic::PyCompiledPlan::new(
+        CompiledPlan {
+            routing: Some(routing),
+            schedule: Some(schedule),
+            layout: Some(layout),
+            execution_plan: Some(execution_plan),
+            execution_order,
+            signal_to_port: mat.signal_to_port,
+            port_metadata: mat.port_metadata,
+            param_defaults: mat.param_defaults,
+            block_interfaces: mat.block_interfaces,
+            block_programs,
+            probe_layout,
+            diagnostics,
+        },
+        py_topo,
+    ))
+}
 
 /// Python-facing compiler that orchestrates topology analysis.
 ///
@@ -92,6 +151,7 @@ impl PyCompiler {
             routing.inner(),
             schedule.inner(),
             layout.inner(),
+            None,
         )?;
 
         // Store results
@@ -188,6 +248,40 @@ impl PyCompiler {
     #[getter]
     pub fn get_topology(&self, py: Python) -> Py<PyTopology> {
         self.topology.clone_ref(py)
+    }
+
+    /// Compile directly from SystemIR JSON, bypassing Python TopologyMaterializer.
+    ///
+    /// This is the new unified entry point: deserialize → validate →
+    /// materialize → analyze — all in Rust. Returns a [`PyCompiledPlan`].
+    #[staticmethod]
+    pub fn compile_system_ir(
+        py: Python,
+        ir_json: &str,
+    ) -> PyResult<crate::ffi::semantic::PyCompiledPlan> {
+        let system_ir: SystemIr = serde_json::from_str(ir_json).map_err(|e| {
+            pyo3::exceptions::PyValueError::new_err(format!("Invalid SystemIR JSON: {e}"))
+        })?;
+        compile_system_ir_inner(py, system_ir)
+    }
+
+    /// Compile directly from a Rust-owned PySystemIr object.
+    #[staticmethod]
+    pub fn compile_py_system_ir(
+        py: Python,
+        system_ir: PyRef<'_, PySystemIr>,
+    ) -> PyResult<crate::ffi::semantic::PyCompiledPlan> {
+        compile_system_ir_inner(py, system_ir.clone_inner())
+    }
+
+    /// Compile directly from a PyIrBuilder (no JSON roundtrip).
+    #[staticmethod]
+    pub fn compile_from_builder(
+        py: Python,
+        builder: PyRef<'_, PyIrBuilder>,
+    ) -> PyResult<crate::ffi::semantic::PyCompiledPlan> {
+        let system_ir = builder.ir.clone();
+        compile_system_ir_inner(py, system_ir)
     }
 
     pub fn __bool__(&self) -> bool {

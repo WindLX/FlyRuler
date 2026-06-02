@@ -175,6 +175,30 @@ impl PyBlockContext {
         self.inner.output_ports.clone()
     }
 
+    /// Get continuous state name → PortId mapping.
+    #[getter]
+    pub fn state_port_ids(&self) -> Vec<(String, PortId)> {
+        self.inner.state_port_ids.clone()
+    }
+
+    /// Get discrete state name → PortId mapping.
+    #[getter]
+    pub fn dstate_port_ids(&self) -> Vec<(String, PortId)> {
+        self.inner.dstate_port_ids.clone()
+    }
+
+    /// Get output source classification: {output_name → "state" | "input"}.
+    #[getter]
+    pub fn output_sources(&self) -> std::collections::HashMap<String, String> {
+        self.inner.output_sources.clone()
+    }
+
+    /// Get the block's IR path (e.g., "Root.block_name").
+    #[getter]
+    pub fn block_path(&self) -> String {
+        self.inner.block_path.clone()
+    }
+
     pub fn __repr__(&self) -> String {
         format!(
             "BlockContext(name='{}', inputs={}, outputs={}, states={}, dstates={}, params={})",

@@ -234,4 +234,8 @@ impl PyTopology {
     pub(crate) fn inner(&self) -> &Topology {
         &self.inner
     }
+
+    pub(crate) fn from_inner(inner: Topology) -> Self {
+        Self { inner }
+    }
 }

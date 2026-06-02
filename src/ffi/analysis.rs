@@ -157,6 +157,10 @@ impl PyRoutingTable {
     pub(crate) fn inner(&self) -> &RoutingTable {
         &self.inner
     }
+
+    pub(crate) fn new(inner: RoutingTable) -> Self {
+        Self { inner }
+    }
 }
 
 /// Python-facing execution schedule.
@@ -220,6 +224,10 @@ impl PyExecutionSchedule {
 impl PyExecutionSchedule {
     pub(crate) fn inner(&self) -> &ExecutionSchedule {
         &self.inner
+    }
+
+    pub(crate) fn new(inner: ExecutionSchedule) -> Self {
+        Self { inner }
     }
 }
 
@@ -390,6 +398,12 @@ impl PyManifoldMapping {
 #[derive(Default, Clone)]
 pub struct PyProbeMapping {
     inner: ProbeMapping,
+}
+
+impl PyProbeMapping {
+    pub(crate) fn from_inner(inner: ProbeMapping) -> Self {
+        Self { inner }
+    }
 }
 
 #[pymethods]
@@ -667,5 +681,9 @@ impl PyVectorLayout {
 impl PyVectorLayout {
     pub(crate) fn inner(&self) -> &VectorLayout {
         &self.inner
+    }
+
+    pub(crate) fn new(inner: VectorLayout) -> Self {
+        Self { inner }
     }
 }

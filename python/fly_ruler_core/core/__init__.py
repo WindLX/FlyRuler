@@ -1,13 +1,21 @@
-"""FlyRuler core package organized by declaration, IR, and runtime stage."""
+"""FlyRuler core package organized by declaration and runtime stage."""
 
+# Re-export Rust types under their Python names
+from .._core import PyBlockHandle as BlockHandle  # noqa: F401
+from .._core import PyIrBuilder  # noqa: F401
+from .._core import PySignal as Signal  # noqa: F401
 from .api import (
+    IOIR,
     BlockDefinition,
     MathNamespace,
     ResourceNamespace,
     SystemDefinition,
+    TraceScope,
+    as_signal,
     block,
     connect,
     constrain,
+    current_scope,
     dstate,
     dynamics,
     effects,
@@ -18,29 +26,10 @@ from .api import (
     output,
     outputs,
     param,
+    push_scope,
     resource,
     state,
     system,
-)
-from .ir import (
-    IOIR,
-    BaseConfig,
-    BlockHandle,
-    BlockInterface,
-    BlockIR,
-    ConnectionIR,
-    DiscreteStateSpec,
-    Expr,
-    Field,
-    InputSpec,
-    OutputSpec,
-    ParamSpec,
-    ResourceIR,
-    Signal,
-    StateSpec,
-    SystemInputSpec,
-    SystemIR,
-    SystemOutputSpec,
 )
 from .runtime import (
     IndexExpr,
@@ -51,19 +40,16 @@ from .runtime import (
     VariableRef,
     VariableSpace,
 )
-from .trace import TraceScope
 
 __all__ = [
-    "Signal",
-    "Expr",
-    "BlockIR",
-    "SystemIR",
-    "ResourceIR",
-    "ConnectionIR",
-    "IOIR",
     "BlockHandle",
     "BlockDefinition",
     "SystemDefinition",
+    "IOIR",
+    "TraceScope",
+    "as_signal",
+    "current_scope",
+    "push_scope",
     "block",
     "system",
     "input",
@@ -89,15 +75,5 @@ __all__ = [
     "IndexExpr",
     "VariableRef",
     "VariableSpace",
-    "BlockInterface",
-    "BaseConfig",
-    "Field",
-    "InputSpec",
-    "OutputSpec",
-    "StateSpec",
-    "DiscreteStateSpec",
-    "ParamSpec",
-    "SystemInputSpec",
-    "SystemOutputSpec",
-    "TraceScope",
+    "PyIrBuilder",
 ]

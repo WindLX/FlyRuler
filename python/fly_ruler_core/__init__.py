@@ -1,54 +1,28 @@
 """FlyRuler Core — 飞行器建模与仿真的 Rust 内核 + Python 绑定
 
 Signal-first 公共 API：
-    @fr.block / @fr.system + 表达式 IR → SystemIR → Compiler.compile()
+    @fr.block / @fr.system + 表达式 IR → PyIrBuilder → Compiler.compile()
 """
 
 from ._core import (
-    BlockId,
-    PortId,
-    PyBlockContext,
     PyCompiler,
-    PyExecutionPlan,
-    PyExecutionSchedule,
-    PyManifoldMapping,
-    PyModelDimensions,
-    PyProbeMapping,
-    PyRoutingTable,
-    PySignalMapping,
-    PySlicePlan,
-    PyTopology,
-    PyVectorLayout,
-    SystemId,
+    PyIrBuilder,
 )
 from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
 from .compiler import CompiledModel, Compiler, CompilerSpec
 from .core import (
     IOIR,
-    BaseConfig,
     BlockDefinition,
     BlockHandle,
-    BlockInterface,
-    BlockIR,
-    ConnectionIR,
-    DiscreteStateSpec,
-    Expr,
-    Field,
     IndexExpr,
-    InputSpec,
     Interpolator,
     MathBackend,
-    OutputSpec,
-    ParamSpec,
-    ResourceIR,
+    MathNamespace,
+    ResourceNamespace,
     Signal,
-    StateSpec,
     Symbol,
     SymbolGroup,
     SystemDefinition,
-    SystemInputSpec,
-    SystemIR,
-    SystemOutputSpec,
     VariableRef,
     VariableSpace,
     block,
@@ -76,39 +50,16 @@ __all__ = [
     "DType",
     "ManifoldType",
     "ManifoldIndicesPlan",
-    # ID 类型
-    "PortId",
-    "SystemId",
-    "BlockId",
-    # Topology 类
-    "PyTopology",
-    # Analysis 分析类
-    "PyRoutingTable",
-    "PyExecutionSchedule",
-    "PySignalMapping",
-    "PyManifoldMapping",
-    "PyProbeMapping",
-    "PyModelDimensions",
-    "PyVectorLayout",
-    # Execution Context 执行上下文类
-    "PySlicePlan",
-    "PyBlockContext",
-    "PyExecutionPlan",
     # Compiler
-    "PyCompiler",
     "CompilerSpec",
     "Compiler",
     "CompiledModel",
+    # Builder
+    "PyIrBuilder",
     # 积分器
     "Integrator",
     # Signal-first public API
     "Signal",
-    "Expr",
-    "BlockIR",
-    "SystemIR",
-    "ResourceIR",
-    "ConnectionIR",
-    "IOIR",
     "BlockHandle",
     "BlockDefinition",
     "SystemDefinition",
@@ -130,22 +81,14 @@ __all__ = [
     "resource",
     # Backend
     "MathBackend",
-    "Interpolator",
+    "MathNamespace",
+    "ResourceNamespace",
     # Types
     "Symbol",
     "SymbolGroup",
-    "IndexExpr",
     "VariableRef",
     "VariableSpace",
-    # Interface (spec types and config)
-    "BlockInterface",
-    "BaseConfig",
-    "Field",
-    "InputSpec",
-    "OutputSpec",
-    "StateSpec",
-    "DiscreteStateSpec",
-    "ParamSpec",
-    "SystemInputSpec",
-    "SystemOutputSpec",
+    "IOIR",
+    "IndexExpr",
+    "Interpolator",
 ]
