@@ -8,11 +8,11 @@ use std::collections::{HashMap, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use pyo3::exceptions::{PyKeyError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySlice, PyTuple};
 use serde_json::{Map, Value, json};
 
+use crate::error::FlyRulerError;
 use crate::ir::kind::{ResourceKind, SignalKind};
 use crate::ir::ops::OP_REGISTRY;
 use crate::ir::{ExprNode, SystemIr};
@@ -45,9 +45,10 @@ fn signal_kind_from_str(kind: &str) -> PyResult<SignalKind> {
         "system_output" => Ok(SignalKind::SystemOutput),
         "expr" => Ok(SignalKind::Expr),
         "const" => Ok(SignalKind::Const),
-        _ => Err(PyValueError::new_err(format!(
-            "Unknown SignalKind '{kind}'."
-        ))),
+        _ => Err(FlyRulerError::InvalidSignalKind {
+            kind: kind.to_string(),
+        }
+        .into()),
     }
 }
 
@@ -68,9 +69,10 @@ fn signal_kind_to_str(kind: SignalKind) -> &'static str {
 fn resource_kind_from_str(kind: &str) -> PyResult<ResourceKind> {
     match kind {
         "interpolator" => Ok(ResourceKind::Interpolator),
-        _ => Err(PyValueError::new_err(format!(
-            "Unknown ResourceKind '{kind}'."
-        ))),
+        _ => Err(FlyRulerError::InvalidResourceKind {
+            kind: kind.to_string(),
+        }
+        .into()),
     }
 }
 
@@ -176,10 +178,13 @@ pub fn py_to_json_value(_py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Val
         let value = obj.call_method0("tolist")?;
         return py_to_json_value(_py, &value);
     }
-    Err(PyTypeError::new_err(format!(
-        "Cannot convert object of type {} to a FlyRuler literal.",
-        obj.get_type().name()?
-    )))
+    Err(FlyRulerError::TypeConversionError {
+        message: format!(
+            "Cannot convert object of type {} to a FlyRuler literal.",
+            obj.get_type().name()?
+        ),
+    }
+    .into())
 }
 
 pub fn py_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
@@ -227,9 +232,10 @@ fn make_expr_signal(
 ) -> PyResult<PySignal> {
     let registry = &*OP_REGISTRY;
     if !registry.contains(op) {
-        return Err(PyValueError::new_err(format!(
-            "Unknown FlyRuler op '{op}'."
-        )));
+        return Err(FlyRulerError::InvalidOperation {
+            operation: op.to_string(),
+        }
+        .into());
     }
     let expr_id = next_expr_id();
     let expr = ExprNode::Expr {
@@ -364,13 +370,19 @@ impl PySignal {
     }
 
     fn to_expr_json(&self) -> PyResult<String> {
-        serde_json::to_string(&self.to_expr_node())
-            .map_err(|err| PyValueError::new_err(err.to_string()))
+        serde_json::to_string(&self.to_expr_node()).map_err(|err| {
+            PyErr::from(FlyRulerError::SerializationError {
+                message: err.to_string(),
+            })
+        })
     }
 
     fn to_expr_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let value = serde_json::to_string(&self.to_expr_node())
-            .map_err(|err| PyValueError::new_err(err.to_string()))?;
+        let value = serde_json::to_string(&self.to_expr_node()).map_err(|err| {
+            PyErr::from(FlyRulerError::SerializationError {
+                message: err.to_string(),
+            })
+        })?;
         let json_mod = py.import("json")?;
         json_mod.call_method1("loads", (value,))
     }
@@ -394,9 +406,12 @@ impl PySignal {
     }
 
     fn __bool__(&self) -> PyResult<bool> {
-        Err(PyTypeError::new_err(
-            "Signal cannot be used as a Python boolean. Use fr.math.where or fr.math.if_else.",
-        ))
+        Err(FlyRulerError::TypeConversionError {
+            message:
+                "Signal cannot be used as a Python boolean. Use fr.math.where or fr.math.if_else."
+                    .into(),
+        }
+        .into())
     }
 
     fn __add__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
@@ -575,8 +590,12 @@ impl PyResource {
     }
 
     fn to_expr_json(&self) -> PyResult<String> {
-        serde_json::to_string(&self.to_expr_node())
-            .map_err(|err| PyValueError::new_err(err.to_string()))
+        serde_json::to_string(&self.to_expr_node()).map_err(|err| {
+            FlyRulerError::SerializationError {
+                message: err.to_string(),
+            }
+            .into()
+        })
     }
 
     #[pyo3(signature = (*coords, **kwargs))]
@@ -587,9 +606,10 @@ impl PyResource {
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<PySignal> {
         if kwargs.is_some_and(|kw| !kw.is_empty()) {
-            return Err(PyTypeError::new_err(
-                "Resource calls only accept positional coordinates.",
-            ));
+            return Err(FlyRulerError::TypeConversionError {
+                message: "Resource calls only accept positional coordinates.".into(),
+            }
+            .into());
         }
         let mut args = Vec::new();
         for coord in coords.iter() {
@@ -667,10 +687,11 @@ impl PyBlockHandle {
 
     fn __getitem__(&self, name: &str) -> PyResult<PySignal> {
         self.signals.get(name).cloned().ok_or_else(|| {
-            PyKeyError::new_err(format!(
-                "No signal named '{name}' on block '{}'.",
-                self.path
-            ))
+            FlyRulerError::SignalNotFound {
+                name: name.to_string(),
+                location: format!("block '{}'", self.path),
+            }
+            .into()
         })
     }
 
@@ -694,8 +715,11 @@ pub struct PySystemIr {
 impl PySystemIr {
     #[staticmethod]
     fn from_json(ir_json: &str) -> PyResult<Self> {
-        let ir: SystemIr = serde_json::from_str(ir_json)
-            .map_err(|err| PyValueError::new_err(format!("Invalid SystemIR JSON: {err}")))?;
+        let ir: SystemIr = serde_json::from_str(ir_json).map_err(|err| {
+            PyErr::from(FlyRulerError::SerializationError {
+                message: format!("Invalid SystemIR JSON: {err}"),
+            })
+        })?;
         Ok(Self {
             ir,
             original_json: Some(ir_json.to_string()),
@@ -715,8 +739,12 @@ impl PySystemIr {
     fn to_json(&self) -> PyResult<String> {
         match &self.original_json {
             Some(json) => Ok(json.clone()),
-            None => serde_json::to_string(&self.ir)
-                .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}"))),
+            None => serde_json::to_string(&self.ir).map_err(|e| {
+                FlyRulerError::SerializationError {
+                    message: format!("Serialization failed: {e}"),
+                }
+                .into()
+            }),
         }
     }
 
@@ -795,7 +823,12 @@ pub fn registered_ops_json() -> PyResult<String> {
         .map(str::to_string)
         .collect();
     names.sort();
-    serde_json::to_string(&names).map_err(|err| PyValueError::new_err(err.to_string()))
+    serde_json::to_string(&names).map_err(|err| {
+        FlyRulerError::SerializationError {
+            message: err.to_string(),
+        }
+        .into()
+    })
 }
 
 /// Python-facing operation specification.
@@ -824,9 +857,11 @@ impl PyOpSpec {
 #[pyfunction]
 pub fn get_op_spec(name: &str) -> PyResult<PyOpSpec> {
     let registry = &*OP_REGISTRY;
-    let spec = registry
-        .get(name)
-        .ok_or_else(|| PyValueError::new_err(format!("Unknown FlyRuler op: '{}'", name)))?;
+    let spec = registry.get(name).ok_or_else(|| {
+        PyErr::from(FlyRulerError::InvalidOperation {
+            operation: name.to_string(),
+        })
+    })?;
     Ok(PyOpSpec {
         name: spec.name.to_string(),
         lowering: match spec.lowering {

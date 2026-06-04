@@ -7,7 +7,6 @@
 
 use std::collections::HashMap;
 
-use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
@@ -326,10 +325,6 @@ fn has_error_diagnostic(diagnostics: &[Diagnostic]) -> bool {
         .any(|diag| diag.level == DiagnosticLevel::Error)
 }
 
-fn py_runtime_error(stage: &str, err: impl std::fmt::Display) -> PyErr {
-    PyRuntimeError::new_err(format!("{stage} failed: {err}"))
-}
-
 fn compile_system_ir_inner(system_ir: SystemIr) -> PyResult<PyCompiledPlan> {
     let diagnostics = validate(&system_ir, &OP_REGISTRY);
 
@@ -340,23 +335,19 @@ fn compile_system_ir_inner(system_ir: SystemIr) -> PyResult<PyCompiledPlan> {
         }));
     }
 
-    let mat = materialize(&system_ir).map_err(|err| py_runtime_error("Materialization", err))?;
+    let mat = materialize(&system_ir)?;
 
     let topology = mat.topology;
-    let routing =
-        RoutingTable::from_topology(&topology).map_err(|err| py_runtime_error("Routing", err))?;
-    let layout =
-        VectorLayout::from_topology(&topology).map_err(|err| py_runtime_error("Layout", err))?;
-    let schedule = ExecutionSchedule::from_topology(&topology, &routing)
-        .map_err(|err| py_runtime_error("Schedule", err))?;
+    let routing = RoutingTable::from_topology(&topology)?;
+    let layout = VectorLayout::from_topology(&topology)?;
+    let schedule = ExecutionSchedule::from_topology(&topology, &routing)?;
     let execution_plan = ExecutionPlan::from_analysis(
         &topology,
         &routing,
         &schedule,
         &layout,
         Some(&mat.block_interfaces),
-    )
-    .map_err(|err| py_runtime_error("Execution plan", err))?;
+    )?;
     let execution_order = schedule.order().to_vec();
 
     let probe_layout = build_probe_layout(&system_ir);

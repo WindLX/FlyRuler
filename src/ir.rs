@@ -13,7 +13,6 @@ pub mod port;
 pub mod serde_helpers;
 pub mod system;
 
-pub(crate) use analysis::{output_source, signal_ref_paths};
 pub use expr::ExprNode;
 pub use interface::{BlockInterface, InputSpec, OutputSpec, StateSpec};
 pub use kind::{ResourceKind, SignalKind};

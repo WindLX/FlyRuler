@@ -8,12 +8,12 @@
 
 use std::collections::HashMap;
 
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use serde_json::Value;
 
 use crate::compiler::lower::{SyntheticExprBlock, auto_expr_block, synth_to_block_ir};
+use crate::error::FlyRulerError;
 use crate::ir::kind::{ResourceKind, SignalKind};
 use crate::ir::{BlockIr, ConnectionIr, ExprNode, PortDecl, PortIr, ResourceIr, SystemIr};
 use crate::model::{DType, Dimension, Manifold};
@@ -72,33 +72,40 @@ impl PyIrBuilder {
     fn current_block_path(&self) -> Result<&str, PyErr> {
         match self.scope_stack.last() {
             Some(ScopeFrame::Block { path, .. }) => Ok(path),
-            _ => Err(PyRuntimeError::new_err("Not in a block scope.")),
+            _ => Err(FlyRulerError::BuilderError {
+                message: "Not in a block scope.".into(),
+            }
+            .into()),
         }
     }
 
     fn current_block_mut(&mut self) -> Result<&mut BlockIr, PyErr> {
         let path = self.current_block_path()?.to_string();
-        self.ir
-            .blocks
-            .get_mut(&path)
-            .ok_or_else(|| PyRuntimeError::new_err(format!("Block '{path}' not found in IR.")))
+        self.ir.blocks.get_mut(&path).ok_or_else(|| {
+            FlyRulerError::BuilderError {
+                message: format!("Block '{path}' not found in IR."),
+            }
+            .into()
+        })
     }
 
     fn require_block_scope(&self, fn_name: &str) -> Result<(), PyErr> {
         match self.scope_stack.last() {
             Some(ScopeFrame::Block { .. }) => Ok(()),
-            _ => Err(PyRuntimeError::new_err(format!(
-                "{fn_name}: only valid inside @fr.block."
-            ))),
+            _ => Err(FlyRulerError::BuilderError {
+                message: format!("{fn_name}: only valid inside @fr.block."),
+            }
+            .into()),
         }
     }
 
     fn require_system_scope(&self, fn_name: &str) -> Result<(), PyErr> {
         match self.scope_stack.last() {
             Some(ScopeFrame::System { .. }) => Ok(()),
-            _ => Err(PyRuntimeError::new_err(format!(
-                "{fn_name}: only valid inside @fr.system."
-            ))),
+            _ => Err(FlyRulerError::BuilderError {
+                message: format!("{fn_name}: only valid inside @fr.system."),
+            }
+            .into()),
         }
     }
 
@@ -144,9 +151,10 @@ impl PyIrBuilder {
 
     fn begin_system(&mut self, name: &str) -> PyResult<()> {
         if !self.scope_stack.is_empty() {
-            return Err(PyRuntimeError::new_err(
-                "begin_system: already inside a scope.",
-            ));
+            return Err(FlyRulerError::BuilderError {
+                message: "begin_system: already inside a scope.".into(),
+            }
+            .into());
         }
         self.ir.name = name.to_string();
         self.scope_stack.push(ScopeFrame::System {
@@ -161,9 +169,10 @@ impl PyIrBuilder {
                 self.scope_stack.pop();
                 Ok(())
             }
-            _ => Err(PyRuntimeError::new_err(
-                "end_system: not in a system scope.",
-            )),
+            _ => Err(FlyRulerError::BuilderError {
+                message: "end_system: not in a system scope.".into(),
+            }
+            .into()),
         }
     }
 
@@ -209,7 +218,10 @@ impl PyIrBuilder {
                 self.scope_stack.pop();
                 Ok(handle)
             }
-            _ => Err(PyRuntimeError::new_err("end_block: not in a block scope.")),
+            _ => Err(FlyRulerError::BuilderError {
+                message: "end_block: not in a block scope.".into(),
+            }
+            .into()),
         }
     }
 
@@ -229,7 +241,12 @@ impl PyIrBuilder {
         let kind = match self.scope_stack.last() {
             Some(ScopeFrame::System { .. }) => SignalKind::SystemInput,
             Some(ScopeFrame::Block { .. }) => SignalKind::Input,
-            None => return Err(PyRuntimeError::new_err("fr.input: no active scope.")),
+            None => {
+                return Err(FlyRulerError::BuilderError {
+                    message: "fr.input: no active scope.".into(),
+                }
+                .into());
+            }
         };
         let scope_path = self.scope_stack.last().unwrap().path().to_string();
         let port_path = format!("{scope_path}::{name}");
@@ -532,9 +549,10 @@ impl PyIrBuilder {
         let src_path = src_signal.path().to_string();
         let dst_path = dst_signal.path().to_string();
         if dst_signal.kind() != "input" {
-            return Err(PyValueError::new_err(
-                "fr.connect: destination must be a block input signal.",
-            ));
+            return Err(FlyRulerError::BuilderError {
+                message: "fr.connect: destination must be a block input signal.".into(),
+            }
+            .into());
         }
 
         // If src is an expression (no path), auto-lower to ExprBlock
@@ -554,9 +572,10 @@ impl PyIrBuilder {
         }
 
         if src_path.is_empty() {
-            return Err(PyValueError::new_err(
-                "fr.connect: source signal has no path — cannot connect.",
-            ));
+            return Err(FlyRulerError::BuilderError {
+                message: "fr.connect: source signal has no path — cannot connect.".into(),
+            }
+            .into());
         }
         self.ir.connections.push(ConnectionIr {
             src: src_path,
@@ -642,9 +661,10 @@ impl PyIrBuilder {
         let resource_kind = match kind {
             "interpolator" => ResourceKind::Interpolator,
             other => {
-                return Err(PyValueError::new_err(format!(
-                    "Unknown resource kind: {other}"
-                )));
+                return Err(FlyRulerError::InvalidResourceKind {
+                    kind: other.to_string(),
+                }
+                .into());
             }
         };
         let data_val = data
@@ -679,16 +699,21 @@ impl PyIrBuilder {
 
     fn finalize(&self) -> PyResult<PySystemIr> {
         if !self.scope_stack.is_empty() {
-            return Err(PyRuntimeError::new_err(
-                "Cannot finalize: scope stack is not empty.",
-            ));
+            return Err(FlyRulerError::BuilderError {
+                message: "Cannot finalize: scope stack is not empty.".into(),
+            }
+            .into());
         }
         Ok(PySystemIr::from_ir(self.ir.clone()))
     }
 
     fn to_json(&self) -> PyResult<String> {
-        serde_json::to_string(&self.ir)
-            .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
+        serde_json::to_string(&self.ir).map_err(|e| {
+            FlyRulerError::SerializationError {
+                message: format!("Serialization failed: {e}"),
+            }
+            .into()
+        })
     }
 
     /// Build a normalized schema dict directly (bypassing JSON round-trip).
@@ -744,9 +769,10 @@ fn extract_signal_path(_py: Python<'_>, key: &Bound<'_, PyAny>) -> PyResult<Stri
             return Ok(s);
         }
     }
-    Err(PyValueError::new_err(
-        "Expected a PySignal with a non-empty path.",
-    ))
+    Err(FlyRulerError::BuilderError {
+        message: "Expected a PySignal with a non-empty path.".into(),
+    }
+    .into())
 }
 
 #[allow(clippy::too_many_arguments)]

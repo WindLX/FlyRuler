@@ -209,6 +209,60 @@ pub enum FlyRulerError {
     )]
     InvalidDataType { data_type: String },
 
+    // FFI / Builder errors
+    #[error("Builder error: {message}")]
+    #[diagnostic(
+        code(flyruler::ffi::builder_error),
+        help(
+            "This is an internal builder error. Check the builder scope and state before calling this method."
+        )
+    )]
+    BuilderError { message: String },
+
+    #[error("Invalid signal kind: '{kind}'")]
+    #[diagnostic(
+        code(flyruler::ffi::invalid_signal_kind),
+        help(
+            "Supported signal kinds are: 'input', 'state', 'dstate', 'param', 'output', 'system_input', 'system_output', 'expr', 'const'"
+        )
+    )]
+    InvalidSignalKind { kind: String },
+
+    #[error("Invalid resource kind: '{kind}'")]
+    #[diagnostic(
+        code(flyruler::ffi::invalid_resource_kind),
+        help("Supported resource kinds are: 'interpolator'")
+    )]
+    InvalidResourceKind { kind: String },
+
+    #[error("Invalid operation: '{operation}'")]
+    #[diagnostic(
+        code(flyruler::ffi::invalid_operation),
+        help("Use registered_ops() to list all valid FlyRuler operations")
+    )]
+    InvalidOperation { operation: String },
+
+    #[error("Serialization error: {message}")]
+    #[diagnostic(
+        code(flyruler::ffi::serialization_error),
+        help("Check the data being serialized or deserialized for correctness")
+    )]
+    SerializationError { message: String },
+
+    #[error("Type conversion error: {message}")]
+    #[diagnostic(
+        code(flyruler::ffi::type_conversion_error),
+        help("Ensure the Python object type is compatible with FlyRuler's type system")
+    )]
+    TypeConversionError { message: String },
+
+    #[error("Signal '{name}' not found on {location}")]
+    #[diagnostic(
+        code(flyruler::ffi::signal_not_found),
+        help("List available signals on the block using the block handle's signals attribute")
+    )]
+    SignalNotFound { name: String, location: String },
+
     // Compilation-Schedule errors
     #[error("Algebraic loop detected: {message}")]
     #[diagnostic(
@@ -258,9 +312,22 @@ pub enum FlyRulerError {
 
 impl From<FlyRulerError> for PyErr {
     fn from(err: FlyRulerError) -> PyErr {
-        // 使用 miette 的 Report 格式化错误消息
+        // Match on variant first to determine the Python exception type,
+        // then construct the miette report for the formatted message.
+        let exception_type = match &err {
+            FlyRulerError::TypeConversionError { .. } => "type_error",
+            FlyRulerError::SignalNotFound { .. } => "key_error",
+            _ => "value_error",
+        };
+
         let report = miette::Report::new(err);
-        PyValueError::new_err(format!("{:?}", report))
+        let message = format!("{:?}", report);
+
+        match exception_type {
+            "type_error" => pyo3::exceptions::PyTypeError::new_err(message),
+            "key_error" => pyo3::exceptions::PyKeyError::new_err(message),
+            _ => PyValueError::new_err(message),
+        }
     }
 }
 
