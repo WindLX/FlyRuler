@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-use crate::model::ids::{PortId, SystemId};
+use crate::ids::{PortId, SystemId};
 
 use super::port::PortKind;
 
@@ -56,7 +56,7 @@ impl BlockData {
     /// # 返回值
     ///
     /// 返回一个新的 `BlockData` 实例，所有端口列表均为空。
-    pub fn new(name: &str, parent: SystemId) -> Self {
+    pub(crate) fn new(name: &str, parent: SystemId) -> Self {
         BlockData {
             name: name.to_string(),
             parent,
@@ -69,23 +69,23 @@ impl BlockData {
         }
     }
 
-    pub fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         &self.name
     }
 
-    pub fn parent(&self) -> SystemId {
+    pub(crate) fn parent(&self) -> SystemId {
         self.parent
     }
 
-    pub fn contains_port(&self, port_name: &str) -> bool {
+    pub(crate) fn contains_port(&self, port_name: &str) -> bool {
         self.ports.contains_key(port_name)
     }
 
-    pub fn get_port(&self, port_name: &str) -> Option<&PortId> {
+    pub(crate) fn get_port(&self, port_name: &str) -> Option<&PortId> {
         self.ports.get(port_name)
     }
 
-    pub fn add_port(&mut self, port_name: &str, port_id: PortId, port_kind: &PortKind) {
+    pub(crate) fn add_port(&mut self, port_name: &str, port_id: PortId, port_kind: &PortKind) {
         self.ports.insert(port_name.to_string(), port_id);
         match port_kind {
             PortKind::Input => self.inputs.push(port_id),
@@ -93,35 +93,38 @@ impl BlockData {
             PortKind::State(_) => self.continuous_states.push(port_id),
             PortKind::DiscreteState => self.discrete_states.push(port_id),
             PortKind::Parameter => self.parameters.push(port_id),
-            _ => {}
+            PortKind::SystemInput | PortKind::SystemOutput => {}
         }
     }
 
-    pub fn iter_inputs(&self) -> impl Iterator<Item = &PortId> {
+    pub(crate) fn iter_inputs(&self) -> impl Iterator<Item = &PortId> {
         self.inputs.iter()
     }
 
-    pub fn iter_outputs(&self) -> impl Iterator<Item = &PortId> {
+    pub(crate) fn iter_outputs(&self) -> impl Iterator<Item = &PortId> {
         self.outputs.iter()
     }
 
-    pub fn iter_continuous_states(&self) -> impl Iterator<Item = &PortId> {
+    pub(crate) fn iter_continuous_states(&self) -> impl Iterator<Item = &PortId> {
         self.continuous_states.iter()
     }
 
-    pub fn iter_discrete_states(&self) -> impl Iterator<Item = &PortId> {
+    pub(crate) fn iter_discrete_states(&self) -> impl Iterator<Item = &PortId> {
         self.discrete_states.iter()
     }
 
-    pub fn iter_parameters(&self) -> impl Iterator<Item = &PortId> {
+    pub(crate) fn iter_parameters(&self) -> impl Iterator<Item = &PortId> {
         self.parameters.iter()
     }
+}
 
+#[cfg(test)]
+impl BlockData {
     /// 判断该块是否含有任何 input-dep 的输出端口
-    pub fn has_input_dependent_outputs(&self, topo: &crate::model::Topology) -> bool {
+    pub(crate) fn has_input_dependent_outputs(&self, topo: &crate::model::Topology) -> bool {
         for &output_port_id in self.iter_outputs() {
             if let Ok(port_data) = topo.get_port_data(output_port_id)
-                && let crate::model::entity::PortKind::Output(spec) = port_data.kind()
+                && let PortKind::Output(spec) = port_data.kind()
                 && spec.is_input_dependent()
             {
                 return true;

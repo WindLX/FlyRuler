@@ -1,8 +1,9 @@
-pub mod analysis;
+pub mod compiler;
 pub mod error;
 pub mod ffi;
+pub mod ids;
+pub mod ir;
 pub mod model;
-pub mod semantic;
 
 use pyo3::prelude::*;
 
@@ -14,7 +15,10 @@ mod _core {
     use pyo3::prelude::*;
 
     #[pymodule_export]
-    use crate::ffi::authoring::{PyBlockHandle, PyOpSpec, PyResource, PySignal, PySystemIr, expr_py, registered_ops_json, get_op_spec};
+    use crate::ffi::authoring::{
+        PyBlockHandle, PyOpSpec, PyResource, PySignal, PySystemIr, expr_py, get_op_spec,
+        registered_ops_json,
+    };
 
     #[pymodule_export]
     use crate::ffi::block_interface::{PyBlockInterface, PyPortSpec};
@@ -23,13 +27,18 @@ mod _core {
     use crate::ffi::builder::PyIrBuilder;
 
     #[pymodule_export]
-    use crate::ffi::compiler::PyCompiler;
+    use crate::ffi::compiled::PyCompiler;
 
     #[pymodule_export]
     use crate::ffi::diagnostic::PyDiagnostic;
 
     #[pymodule_export]
-    use crate::ffi::semantic::{PyCompiledPlan, PyPortMetadata};
+    use crate::ffi::compiled::{
+        PyBlockProgram, PyBlockProgramEntry, PyCompiledPlan, PyExprNode, PyPortMetadata,
+    };
+
+    #[pymodule_export]
+    use crate::ffi::runtime::PyConnectionPlan;
 
     #[pymodule_export]
     use crate::ffi::errors::{

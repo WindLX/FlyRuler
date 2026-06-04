@@ -68,45 +68,22 @@ def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
 
 
 @fr.block
-def VariableComp():
-    fr.input("u", (1,), unit="N", description="Input")
-    fr.state("x", (1,), unit="m", description="State")
-    fr.dstate("mem", (1,), description="Memory")
-    fr.param("gain", (1,), default=np.array([2.0]), description="Gain")
-    return fr.io(
-        y=fr.output(fr.input("u", (1,)), dim=(1,), unit="m", description="Output"),
-        # Re-declare for dynamics (needs the state signal)
-    )
-
-
-@fr.block
-def SO3Comp():
-    fr.state("quat", (4,), manifold="SO3", description="SO3 attitude")
-    return fr.io(dynamics=fr.dynamics({}))
-
-
-# V2 — keep to rewrite:
-
-
-@fr.block
 def VariableBlock():
     u = fr.input("u", (1,), unit="N", description="Input")
     x = fr.state("x", (1,), unit="m", description="State")
     mem = fr.dstate("mem", (1,), description="Memory")
     fr.param("gain", (1,), default=np.array([2.0]), description="Gain")
-    return fr.io(
-        y=fr.output(u, dim=(1,), unit="m", description="Output"),
-        dynamics=fr.dynamics({x: u}),
-        next_step=fr.next_step({mem: mem}),
-    )
+    fr.output("y", u, dim=(1,), unit="m", description="Output")
+    fr.dynamics({x: u})
+    fr.next_step({mem: mem})
 
 
 @fr.block
 def SO3Block():
     q = fr.state("quat", (4,), manifold="SO3", description="SO3 attitude")
-    # Use a simple constant-rate dummy derivative
+    # Use a simple constant-rate dummy derivative on SO3 tangent
     omega = fr.math.vector([0.0, 0.0, 1.0])
-    return fr.io(dynamics=fr.dynamics({q: omega}))
+    fr.dynamics({q: omega})
 
 
 # ---- Tests ----

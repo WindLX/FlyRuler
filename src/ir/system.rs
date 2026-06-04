@@ -1,0 +1,245 @@
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+use super::expr::ExprNode;
+use super::kind::ResourceKind;
+use super::port::{PortDecl, PortIr};
+use super::serde_helpers::{deserialize_dim_opt, deserialize_dim_vec};
+use crate::model::Dimension;
+
+// ---------------------------------------------------------------------------
+// Top-level SystemIr
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct SystemIr {
+    #[serde(rename = "schema")]
+    pub schema_: String,
+    pub name: String,
+    #[serde(default)]
+    pub blocks: HashMap<String, BlockIr>,
+    #[serde(default)]
+    pub connections: Vec<ConnectionIr>,
+    #[serde(default)]
+    pub system_inputs: Vec<PortIr>,
+    #[serde(default)]
+    pub system_outputs: Vec<PortIr>,
+    #[serde(default)]
+    pub resources: HashMap<String, ResourceIr>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct BlockIr {
+    pub key: String,
+    pub type_id: String,
+    #[serde(default)]
+    pub config: serde_json::Value,
+    #[serde(default)]
+    pub inputs: HashMap<String, PortDecl>,
+    #[serde(default)]
+    pub states: HashMap<String, PortDecl>,
+    #[serde(default)]
+    pub discrete_states: HashMap<String, PortDecl>,
+    #[serde(default)]
+    pub params: HashMap<String, PortDecl>,
+    #[serde(default)]
+    pub outputs: HashMap<String, PortDecl>,
+    #[serde(default)]
+    pub output_exprs: HashMap<String, ExprNode>,
+    #[serde(default)]
+    pub dynamics: HashMap<String, ExprNode>,
+    #[serde(default)]
+    pub next_step: HashMap<String, ExprNode>,
+    #[serde(default)]
+    pub constraints: HashMap<String, ExprNode>,
+    #[serde(default)]
+    pub effects: HashMap<String, ExprNode>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ConnectionIr {
+    pub src: String,
+    pub dst: String,
+}
+
+// ---------------------------------------------------------------------------
+// ResourceIr
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResourceIr {
+    pub path: String,
+    pub name: String,
+    pub kind: ResourceKind,
+    #[serde(default)]
+    pub data: serde_json::Value,
+    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_dim_vec")]
+    pub input_dims: Vec<Dimension>,
+    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_dim_opt")]
+    pub output_dim: Option<Dimension>,
+    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_dim_opt")]
+    pub value_shape: Option<Dimension>,
+    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_dim_opt")]
+    pub grid_shape: Option<Dimension>,
+    #[serde(default)]
+    pub method: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ir::kind::{ResourceKind, SignalKind};
+    use crate::model::{DType, Dimension, Manifold};
+
+    use super::*;
+
+    #[test]
+    fn test_deserialize_system_ir_header() {
+        let json = r#"{
+          "schema": "fly-ruler.system-ir",
+          "name": "test_system"
+        }"#;
+        let ir: SystemIr = serde_json::from_str(json).unwrap();
+        assert_eq!(ir.schema_, "fly-ruler.system-ir");
+        assert_eq!(ir.name, "test_system");
+    }
+
+    #[test]
+    fn test_deserialize_block_ir() {
+        let json = r#"{
+          "schema": "fly-ruler.system-ir",
+          "name": "test",
+          "blocks": {
+            "Root.b1": {
+              "key": "b1",
+              "type_id": "MyBlock"
+            }
+          }
+        }"#;
+        let ir: SystemIr = serde_json::from_str(json).unwrap();
+        assert_eq!(ir.blocks.len(), 1);
+        assert_eq!(ir.blocks["Root.b1"].type_id, "MyBlock");
+    }
+
+    #[test]
+    fn test_deserialize_port_ir_strong_types() {
+        let json = r#"{
+          "name": "x",
+          "path": "Root.plant::x",
+          "dim": [3],
+          "dtype": "Float",
+          "signal_kind": "state",
+          "manifold": "Euclidean"
+        }"#;
+        let p: PortIr = serde_json::from_str(json).unwrap();
+        assert_eq!(p.dim, Dimension::Vector(3));
+        assert_eq!(p.dtype, DType::Float);
+        assert_eq!(p.signal_kind, Some(SignalKind::State));
+        assert_eq!(p.manifold, Some(Manifold::Euclidean));
+    }
+
+    #[test]
+    fn test_deserialize_port_ir_default_manifold() {
+        let json = r#"{
+          "name": "u",
+          "path": "Root.a::u",
+          "dim": [1],
+          "dtype": "Float",
+          "signal_kind": "input"
+        }"#;
+        let p: PortIr = serde_json::from_str(json).unwrap();
+        assert_eq!(p.dim, Dimension::Scalar());
+        assert_eq!(p.signal_kind, Some(SignalKind::Input));
+        assert_eq!(p.manifold, None);
+    }
+
+    #[test]
+    fn test_deserialize_expr_node_signal() {
+        let json = r#"{
+          "kind": "signal",
+          "name": "x",
+          "path": "Root.plant::x",
+          "signal_kind": "state",
+          "dim": [3],
+          "dtype": "Float",
+          "unit": "m",
+          "description": "position"
+        }"#;
+        let node: ExprNode = serde_json::from_str(json).unwrap();
+        assert!(node.is_signal());
+        assert_eq!(node.signal_kind(), Some(SignalKind::State));
+    }
+
+    #[test]
+    fn test_deserialize_expr_nested_with_strong_types() {
+        let json = r#"{
+          "kind": "expr",
+          "op": "add",
+          "args": [
+            {
+              "kind": "signal",
+              "name": "x",
+              "path": "Root.plant::x",
+              "signal_kind": "state",
+              "dim": [2],
+              "dtype": "Float"
+            },
+            {
+              "kind": "literal",
+              "dtype": "Float",
+              "shape": [],
+              "value": 1.0
+            }
+          ]
+        }"#;
+        let node: ExprNode = serde_json::from_str(json).unwrap();
+        assert!(node.is_expr());
+        assert_eq!(node.op(), Some("add"));
+        let args = node.args().unwrap();
+        assert_eq!(args.len(), 2);
+    }
+
+    #[test]
+    fn test_deserialize_literal_dimension() {
+        let json = r#"{
+          "kind": "literal",
+          "dtype": "Float",
+          "shape": [2, 3],
+          "value": [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
+        }"#;
+        let node: ExprNode = serde_json::from_str(json).unwrap();
+        match node {
+            ExprNode::Literal { shape, .. } => assert_eq!(shape, Dimension::Matrix(2, 3)),
+            _ => panic!("expected literal"),
+        }
+    }
+
+    #[test]
+    fn test_deserialize_resource_strong_kind() {
+        let json = r#"{
+          "schema": "fly-ruler.system-ir",
+          "name": "test",
+          "resources": {
+            "Root::interp": {
+              "path": "Root::interp",
+              "name": "interp",
+              "kind": "interpolator",
+              "data": {},
+              "input_dims": [[2], [1]],
+              "method": "linear"
+            }
+          }
+        }"#;
+        let ir: SystemIr = serde_json::from_str(json).unwrap();
+        let r = &ir.resources["Root::interp"];
+        assert_eq!(r.kind, ResourceKind::Interpolator);
+        assert_eq!(
+            r.input_dims,
+            vec![Dimension::Vector(2), Dimension::Scalar()]
+        );
+    }
+}

@@ -13,10 +13,10 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySlice, PyTuple};
 use serde_json::{Map, Value, json};
 
+use crate::ir::kind::{ResourceKind, SignalKind};
+use crate::ir::ops::OP_REGISTRY;
+use crate::ir::{ExprNode, SystemIr};
 use crate::model::{DType, Dimension, Manifold};
-use crate::semantic::ir::{ExprNode, SystemIr};
-use crate::semantic::kind::{ResourceKind, SignalKind};
-use crate::semantic::ops::OpRegistry;
 
 static NEXT_EXPR_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -24,31 +24,12 @@ fn next_expr_id() -> String {
     format!("e{}", NEXT_EXPR_ID.fetch_add(1, Ordering::Relaxed))
 }
 
-fn dim_to_vec(dim: Dimension) -> Vec<usize> {
-    dim.to_vec()
-}
-
-fn dim_from_vec(shape: &[usize]) -> PyResult<Dimension> {
-    Dimension::from_vec(shape).map_err(|err| PyValueError::new_err(err.to_string()))
-}
-
-fn dtype_to_str(dtype: DType) -> &'static str {
-    match dtype {
-        DType::Float => "Float",
-        DType::Bool => "Bool",
-    }
-}
-
-fn dtype_from_str(dtype: &str) -> DType {
-    DType::from(dtype)
-}
-
 fn json_to_expr_node(value: Value) -> ExprNode {
     let shape = infer_json_shape(&value);
     let dtype = infer_json_dtype(&value);
     ExprNode::Literal {
         dtype,
-        shape: Dimension::from_vec(&shape).unwrap_or(Dimension::Scalar()),
+        shape: Dimension::try_from_vec(&shape).unwrap_or(Dimension::Scalar()),
         value,
     }
 }
@@ -122,7 +103,7 @@ fn infer_json_dtype(value: &Value) -> DType {
     }
 }
 
-pub fn py_to_json_value(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Value> {
+pub fn py_to_json_value(_py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Value> {
     if obj.is_none() {
         return Ok(Value::Null);
     }
@@ -141,21 +122,21 @@ pub fn py_to_json_value(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Valu
     if let Ok(list) = obj.cast::<PyList>() {
         return list
             .iter()
-            .map(|item| py_to_json_value(py, &item))
+            .map(|item| py_to_json_value(_py, &item))
             .collect::<PyResult<Vec<_>>>()
             .map(Value::Array);
     }
     if let Ok(tuple) = obj.cast::<PyTuple>() {
         return tuple
             .iter()
-            .map(|item| py_to_json_value(py, &item))
+            .map(|item| py_to_json_value(_py, &item))
             .collect::<PyResult<Vec<_>>>()
             .map(Value::Array);
     }
     if let Ok(dict) = obj.cast::<PyDict>() {
         let mut out = Map::new();
         for (key, value) in dict.iter() {
-            out.insert(key.extract::<String>()?, py_to_json_value(py, &value)?);
+            out.insert(key.extract::<String>()?, py_to_json_value(_py, &value)?);
         }
         return Ok(Value::Object(out));
     }
@@ -193,7 +174,7 @@ pub fn py_to_json_value(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Valu
     }
     if obj.hasattr("tolist")? {
         let value = obj.call_method0("tolist")?;
-        return py_to_json_value(py, &value);
+        return py_to_json_value(_py, &value);
     }
     Err(PyTypeError::new_err(format!(
         "Cannot convert object of type {} to a FlyRuler literal.",
@@ -244,7 +225,7 @@ fn make_expr_signal(
     shape: Option<Dimension>,
     dtype: Option<DType>,
 ) -> PyResult<PySignal> {
-    let registry = OpRegistry::new();
+    let registry = &*OP_REGISTRY;
     if !registry.contains(op) {
         return Err(PyValueError::new_err(format!(
             "Unknown FlyRuler op '{op}'."
@@ -294,6 +275,7 @@ pub struct PySignal {
 impl PySignal {
     #[new]
     #[pyo3(signature = (name, dim=None, *, kind="expr", path="", dtype="Float", unit="", description="", default_value=None, manifold=None))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         name: String,
@@ -310,8 +292,8 @@ impl PySignal {
             name,
             path: path.to_string(),
             kind: signal_kind_from_str(kind)?,
-            dim: dim_from_vec(&dim.unwrap_or_else(|| vec![1]))?,
-            dtype: dtype_from_str(dtype),
+            dim: Dimension::try_from_vec(&dim.unwrap_or_else(|| vec![1]))?,
+            dtype: DType::try_from_str(dtype)?,
             unit: unit.to_string(),
             description: description.to_string(),
             expr: None,
@@ -320,7 +302,7 @@ impl PySignal {
                 .as_ref()
                 .map(|value| py_to_json_value(py, value.bind(py)))
                 .transpose()?,
-            manifold: manifold.map(Manifold::from),
+            manifold: manifold.map(Manifold::try_from_str).transpose()?,
         })
     }
 
@@ -341,12 +323,12 @@ impl PySignal {
 
     #[getter]
     fn dim(&self) -> Vec<usize> {
-        dim_to_vec(self.dim)
+        self.dim.to_vec()
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        dtype_to_str(self.dtype)
+    fn dtype(&self) -> String {
+        self.dtype.to_string()
     }
 
     #[getter]
@@ -366,13 +348,7 @@ impl PySignal {
 
     #[getter]
     fn manifold(&self) -> Option<String> {
-        self.manifold.map(|m| {
-            match m {
-                Manifold::Euclidean => "Euclidean",
-                Manifold::SO3 => "SO3",
-            }
-            .to_string()
-        })
+        self.manifold.map(|m| m.to_string())
     }
 
     #[getter]
@@ -536,7 +512,7 @@ impl PySignal {
             description,
             expr,
             expr_id,
-            manifold: manifold.map(|m| Manifold::from(m.as_str())),
+            manifold: manifold.map(|m| Manifold::try_from_str(&m).unwrap_or(Manifold::Euclidean)),
             default_value: default_value.map(Value::String),
         }
     }
@@ -746,7 +722,7 @@ impl PySystemIr {
 
     /// Build a normalized schema dict directly (bypassing JSON round-trip).
     fn to_schema_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        crate::ffi::semantic::system_ir_to_schema_dict(&self.ir, py)
+        crate::ffi::utils::system_ir_to_schema_dict(&self.ir, py)
     }
 
     fn __repr__(&self) -> String {
@@ -796,9 +772,9 @@ pub fn expr_py(
                 } else {
                     vec![value.extract::<usize>()?]
                 };
-                shape = Some(dim_from_vec(&dims)?);
+                shape = Some(Dimension::try_from_vec(&dims)?);
             } else if key == "dtype" {
-                dtype = Some(dtype_from_str(&value.extract::<String>()?));
+                dtype = Some(DType::try_from_str(value.extract::<String>()?.as_str())?);
             } else {
                 expr_kwargs.insert(key, py_to_expr_node(py, &value)?);
             }
@@ -813,7 +789,7 @@ pub fn expr_py(
 
 #[pyfunction]
 pub fn registered_ops_json() -> PyResult<String> {
-    let mut names: Vec<String> = OpRegistry::new()
+    let mut names: Vec<String> = OP_REGISTRY
         .names()
         .into_iter()
         .map(str::to_string)
@@ -847,16 +823,16 @@ impl PyOpSpec {
 /// Look up an op spec by name.
 #[pyfunction]
 pub fn get_op_spec(name: &str) -> PyResult<PyOpSpec> {
-    let registry = OpRegistry::new();
-    let spec = registry.get(name).ok_or_else(|| {
-        PyValueError::new_err(format!("Unknown FlyRuler op: '{}'", name))
-    })?;
+    let registry = &*OP_REGISTRY;
+    let spec = registry
+        .get(name)
+        .ok_or_else(|| PyValueError::new_err(format!("Unknown FlyRuler op: '{}'", name)))?;
     Ok(PyOpSpec {
         name: spec.name.to_string(),
         lowering: match spec.lowering {
-            crate::semantic::ops::LoweringKind::Builtin => "builtin".to_string(),
-            crate::semantic::ops::LoweringKind::Backend => "backend".to_string(),
-            crate::semantic::ops::LoweringKind::Alias => "alias".to_string(),
+            crate::ir::LoweringKind::Builtin => "builtin".to_string(),
+            crate::ir::LoweringKind::Backend => "backend".to_string(),
+            crate::ir::LoweringKind::Alias => "alias".to_string(),
         },
         backend_name: spec.backend_name.map(str::to_string),
     })

@@ -6,7 +6,10 @@ use std::collections::HashMap;
 
 use pyo3::prelude::*;
 
-use crate::semantic::interface::{BlockInterface, OutputSource};
+use crate::ir::interface::{
+    BlockInterface, DiscreteStateSpec, InputSpec, OutputSpec, ParamSpec, StateSpec,
+};
+use crate::model::OutputSource;
 
 /// Python-facing port specification.
 #[pyclass]
@@ -31,19 +34,16 @@ pub struct PyPortSpec {
 #[pymethods]
 impl PyPortSpec {
     fn __repr__(&self) -> String {
-        format!(
-            "PyPortSpec(name='{}', dim={:?})",
-            self.name, self.dim
-        )
+        format!("PyPortSpec(name='{}', dim={:?})", self.name, self.dim)
     }
 }
 
 impl PyPortSpec {
-    pub fn from_input_spec(spec: &crate::semantic::interface::InputSpec) -> Self {
+    pub fn from_input_spec(spec: &InputSpec) -> Self {
         Self {
             name: spec.name.clone(),
             dim: spec.dim.to_vec(),
-            dtype: format!("{:?}", spec.dtype),
+            dtype: spec.dtype.to_string(),
             unit: spec.unit.clone(),
             description: spec.description.clone(),
             manifold: None,
@@ -51,11 +51,11 @@ impl PyPortSpec {
         }
     }
 
-    pub fn from_output_spec(spec: &crate::semantic::interface::OutputSpec) -> Self {
+    pub fn from_output_spec(spec: &OutputSpec) -> Self {
         Self {
             name: spec.name.clone(),
             dim: spec.dim.to_vec(),
-            dtype: format!("{:?}", spec.dtype),
+            dtype: spec.dtype.to_string(),
             unit: spec.unit.clone(),
             description: spec.description.clone(),
             manifold: None,
@@ -66,25 +66,23 @@ impl PyPortSpec {
         }
     }
 
-    pub fn from_state_spec(spec: &crate::semantic::interface::StateSpec) -> Self {
+    pub fn from_state_spec(spec: &StateSpec) -> Self {
         Self {
             name: spec.name.clone(),
             dim: spec.dim.to_vec(),
-            dtype: format!("{:?}", spec.dtype),
+            dtype: spec.dtype.to_string(),
             unit: spec.unit.clone(),
             description: spec.description.clone(),
-            manifold: Some(format!("{:?}", spec.manifold)),
+            manifold: Some(spec.manifold.to_string()),
             source: None,
         }
     }
 
-    pub fn from_discrete_state_spec(
-        spec: &crate::semantic::interface::DiscreteStateSpec,
-    ) -> Self {
+    pub fn from_discrete_state_spec(spec: &DiscreteStateSpec) -> Self {
         Self {
             name: spec.name.clone(),
             dim: spec.dim.to_vec(),
-            dtype: format!("{:?}", spec.dtype),
+            dtype: spec.dtype.to_string(),
             unit: spec.unit.clone(),
             description: spec.description.clone(),
             manifold: None,
@@ -92,11 +90,11 @@ impl PyPortSpec {
         }
     }
 
-    pub fn from_param_spec(spec: &crate::semantic::interface::ParamSpec) -> Self {
+    pub fn from_param_spec(spec: &ParamSpec) -> Self {
         Self {
             name: spec.name.clone(),
             dim: spec.dim.to_vec(),
-            dtype: format!("{:?}", spec.dtype),
+            dtype: spec.dtype.to_string(),
             unit: spec.unit.clone(),
             description: spec.description.clone(),
             manifold: None,
@@ -119,26 +117,36 @@ pub struct PyBlockInterface {
 
 #[pymethods]
 impl PyBlockInterface {
+    /// Returns a clone of the inputs map. Callers that access this
+    /// repeatedly should cache the result at the Python level.
     #[getter]
     fn inputs(&self) -> HashMap<String, PyPortSpec> {
         self.inner_inputs.clone()
     }
 
+    /// Returns a clone of the outputs map. Callers that access this
+    /// repeatedly should cache the result at the Python level.
     #[getter]
     fn outputs(&self) -> HashMap<String, PyPortSpec> {
         self.inner_outputs.clone()
     }
 
+    /// Returns a clone of the states map. Callers that access this
+    /// repeatedly should cache the result at the Python level.
     #[getter]
     fn states(&self) -> HashMap<String, PyPortSpec> {
         self.inner_states.clone()
     }
 
+    /// Returns a clone of the discrete states map. Callers that access this
+    /// repeatedly should cache the result at the Python level.
     #[getter]
     fn discrete_states(&self) -> HashMap<String, PyPortSpec> {
         self.inner_discrete_states.clone()
     }
 
+    /// Returns a clone of the params map. Callers that access this
+    /// repeatedly should cache the result at the Python level.
     #[getter]
     fn params(&self) -> HashMap<String, PyPortSpec> {
         self.inner_params.clone()
@@ -194,4 +202,3 @@ impl PyBlockInterface {
         self
     }
 }
-

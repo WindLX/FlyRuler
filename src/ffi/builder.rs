@@ -13,12 +13,10 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use serde_json::Value;
 
+use crate::compiler::lower::{SyntheticExprBlock, auto_expr_block, synth_to_block_ir};
+use crate::ir::kind::{ResourceKind, SignalKind};
+use crate::ir::{BlockIr, ConnectionIr, ExprNode, PortDecl, PortIr, ResourceIr, SystemIr};
 use crate::model::{DType, Dimension, Manifold};
-use crate::semantic::expr_blocks::{auto_expr_block, block_local_name};
-use crate::semantic::ir::{
-    BlockIr, ConnectionIr, ExprNode, PortDecl, PortIr, ResourceIr, SystemIr,
-};
-use crate::semantic::kind::{ResourceKind, SignalKind};
 
 use super::authoring::{
     PyBlockHandle, PyResource, PySignal, PySystemIr, py_to_expr_node, py_to_json_value,
@@ -109,58 +107,12 @@ impl PyIrBuilder {
         format!("_expr_{}_{}", hint, self.expr_counter)
     }
 
-    fn register_synthetic_block(
-        &mut self,
-        synth: &crate::semantic::expr_blocks::SyntheticExprBlock,
-    ) {
-        let local_name = block_local_name(&synth.path).to_string();
-        let mut blk = BlockIr {
-            key: local_name.clone(),
-            type_id: synth.type_id.clone(),
-            config: Value::Object(serde_json::Map::new()),
-            inputs: HashMap::new(),
-            states: HashMap::new(),
-            discrete_states: HashMap::new(),
-            params: HashMap::new(),
-            outputs: HashMap::new(),
-            output_exprs: HashMap::new(),
-            dynamics: HashMap::new(),
-            next_step: HashMap::new(),
-            constraints: HashMap::new(),
-            effects: HashMap::new(),
-        };
-        for port in &synth.input_ports {
-            blk.inputs.insert(
-                port.name.clone(),
-                PortDecl {
-                    name: port.name.clone(),
-                    path: port.path.clone(),
-                    dim: port.dim,
-                    dtype: port.dtype,
-                    description: port.description.clone(),
-                    unit: port.unit.clone(),
-                    kind: SignalKind::Input,
-                    manifold: port.manifold,
-                    default_value: None,
-                },
-            );
-        }
-        let out_path = format!("{}::out", synth.path);
-        let out_decl = PortDecl {
-            name: "out".to_string(),
-            path: out_path,
-            dim: Dimension::Scalar(),
-            dtype: DType::Float,
-            description: String::new(),
-            unit: String::new(),
-            kind: SignalKind::Output,
-            manifold: Some(Manifold::Euclidean),
-            default_value: None,
-        };
-        blk.outputs.insert("out".to_string(), out_decl);
-        blk.output_exprs
-            .insert("out".to_string(), synth.output_expr_node.clone());
+    fn register_synthetic_block(&mut self, synth: &SyntheticExprBlock) {
+        let (blk, connections) = synth_to_block_ir(synth);
         self.ir.blocks.insert(synth.path.clone(), blk);
+        for conn in connections {
+            self.ir.connections.push(conn);
+        }
     }
 }
 
@@ -272,8 +224,8 @@ impl PyIrBuilder {
         unit: &str,
         description: &str,
     ) -> PyResult<PySignal> {
-        let dim = dim_from_vec(&dim)?;
-        let dtype_enum = dtype_from_str(dtype);
+        let dim = Dimension::try_from_vec(&dim)?;
+        let dtype_enum = DType::try_from_str(dtype)?;
         let kind = match self.scope_stack.last() {
             Some(ScopeFrame::System { .. }) => SignalKind::SystemInput,
             Some(ScopeFrame::Block { .. }) => SignalKind::Input,
@@ -346,9 +298,9 @@ impl PyIrBuilder {
         description: &str,
     ) -> PyResult<PySignal> {
         self.require_block_scope("fr.state")?;
-        let dim = dim_from_vec(&dim)?;
-        let dtype_enum = dtype_from_str(dtype);
-        let mf = Manifold::try_from_str(manifold).map_err(PyValueError::new_err)?;
+        let dim = Dimension::try_from_vec(&dim)?;
+        let dtype_enum = DType::try_from_str(dtype)?;
+        let manifold_enum = Manifold::try_from_str(manifold)?;
         let block_path = self.current_block_path()?.to_string();
         let blk = self.current_block_mut()?;
         let port_path = format!("{block_path}::{name}");
@@ -362,7 +314,7 @@ impl PyIrBuilder {
                 description: description.to_string(),
                 unit: unit.to_string(),
                 kind: SignalKind::State,
-                manifold: Some(mf),
+                manifold: Some(manifold_enum),
                 default_value: None,
             },
         );
@@ -391,8 +343,8 @@ impl PyIrBuilder {
         description: &str,
     ) -> PyResult<PySignal> {
         self.require_block_scope("fr.dstate")?;
-        let dim = dim_from_vec(&dim)?;
-        let dtype_enum = dtype_from_str(dtype);
+        let dim = Dimension::try_from_vec(&dim)?;
+        let dtype_enum = DType::try_from_str(dtype)?;
         let block_path = self.current_block_path()?.to_string();
         let blk = self.current_block_mut()?;
         let port_path = format!("{block_path}::{name}");
@@ -437,8 +389,8 @@ impl PyIrBuilder {
         description: &str,
     ) -> PyResult<PySignal> {
         self.require_block_scope("fr.param")?;
-        let dim = dim_from_vec(&dim)?;
-        let dtype_enum = dtype_from_str(dtype);
+        let dim = Dimension::try_from_vec(&dim)?;
+        let dtype_enum = DType::try_from_str(dtype)?;
         let default_json = default_value
             .as_ref()
             .map(|v| py_to_json_value(py, v.bind(py)))
@@ -489,8 +441,8 @@ impl PyIrBuilder {
         description: &str,
     ) -> PyResult<PySignal> {
         self.require_block_scope("fr.output")?;
-        let dim = dim_from_vec(&dim)?;
-        let dtype_enum = dtype_from_str(dtype);
+        let dim = Dimension::try_from_vec(&dim)?;
+        let dtype_enum = DType::try_from_str(dtype)?;
         let expr_node = signal.to_expr_node();
         let block_path = self.current_block_path()?.to_string();
         let blk = self.current_block_mut()?;
@@ -591,16 +543,8 @@ impl PyIrBuilder {
             if src_kind == "expr" || src_kind == "const" {
                 let expr_node = src_signal.to_expr_node();
                 let synth_name = self.next_expr_name("connect");
-                let synth = auto_expr_block(&synth_name, &expr_node);
+                let synth = auto_expr_block(&synth_name, &expr_node, &self.ir);
                 self.register_synthetic_block(&synth);
-                for port in &synth.input_ports {
-                    if !port.path.is_empty() {
-                        self.ir.connections.push(ConnectionIr {
-                            src: port.path.clone(),
-                            dst: format!("{}::{}", synth.path, port.name),
-                        });
-                    }
-                }
                 self.ir.connections.push(ConnectionIr {
                     src: format!("{}::out", synth.path),
                     dst: dst_path,
@@ -635,23 +579,15 @@ impl PyIrBuilder {
         description: &str,
     ) -> PyResult<PySignal> {
         self.require_system_scope("fr.outputs")?;
-        let dim = dim_from_vec(&dim)?;
-        let dtype_enum = dtype_from_str(dtype);
+        let dim = Dimension::try_from_vec(&dim)?;
+        let dtype_enum = DType::try_from_str(dtype)?;
         let out_path = format!("Root::{name}");
         let expr_node = signal.to_expr_node();
 
         if !is_simple_identity_ref(&expr_node) {
             let synth_name = self.next_expr_name(name);
-            let synth = auto_expr_block(&synth_name, &expr_node);
+            let synth = auto_expr_block(&synth_name, &expr_node, &self.ir);
             self.register_synthetic_block(&synth);
-            for port in &synth.input_ports {
-                if !port.path.is_empty() {
-                    self.ir.connections.push(ConnectionIr {
-                        src: port.path.clone(),
-                        dst: format!("{}::{}", synth.path, port.name),
-                    });
-                }
-            }
             self.ir.connections.push(ConnectionIr {
                 src: format!("{}::out", synth.path),
                 dst: out_path.clone(),
@@ -757,7 +693,7 @@ impl PyIrBuilder {
 
     /// Build a normalized schema dict directly (bypassing JSON round-trip).
     fn to_schema_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        crate::ffi::semantic::system_ir_to_schema_dict(&self.ir, py)
+        crate::ffi::utils::system_ir_to_schema_dict(&self.ir, py)
     }
 
     #[getter]
@@ -798,14 +734,6 @@ impl PyIrBuilder {
 // Free functions
 // ---------------------------------------------------------------------------
 
-fn dim_from_vec(v: &[usize]) -> PyResult<Dimension> {
-    Dimension::from_vec(v).map_err(|e| PyValueError::new_err(e.to_string()))
-}
-
-fn dtype_from_str(s: &str) -> DType {
-    DType::from(s)
-}
-
 fn extract_signal_path(_py: Python<'_>, key: &Bound<'_, PyAny>) -> PyResult<String> {
     if let Ok(sig) = key.extract::<PyRef<'_, PySignal>>() {
         return Ok(sig.path().to_string());
@@ -821,6 +749,7 @@ fn extract_signal_path(_py: Python<'_>, key: &Bound<'_, PyAny>) -> PyResult<Stri
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn make_port_signal(
     name: &str,
     path: &str,

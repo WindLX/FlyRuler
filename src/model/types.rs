@@ -1,3 +1,5 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 /// 数值数据类型
@@ -27,12 +29,31 @@ pub enum DType {
     Bool,
 }
 
-impl From<&str> for DType {
-    fn from(s: &str) -> Self {
+impl fmt::Display for DType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DType::Float => write!(f, "Float"),
+            DType::Bool => write!(f, "Bool"),
+        }
+    }
+}
+
+impl DType {
+    /// 从字符串转换为 DType
+    ///
+    /// 支持 "Float" 和 "Bool" 两种字符串表示。
+    /// # 参数
+    /// - `s` - 输入字符串
+    /// # 返回值
+    /// - `Ok(DType)` - 转换成功
+    /// - `Err(FlyRulerError)` - 转换失败，返回错误消息
+    pub(crate) fn try_from_str(s: &str) -> Result<Self, crate::error::FlyRulerError> {
         match s {
-            "Float" => DType::Float,
-            "Bool" => DType::Bool,
-            _ => DType::default(),
+            "Float" => Ok(DType::Float),
+            "Bool" => Ok(DType::Bool),
+            _ => Err(crate::error::FlyRulerError::InvalidDataType {
+                data_type: s.to_string(),
+            }),
         }
     }
 }
@@ -95,7 +116,7 @@ impl Dimension {
     /// assert_eq!(Dimension::from_vec(&[3, 4]).unwrap(), Dimension::Matrix(3, 4));
     /// assert!(Dimension::from_vec(&[2, 3, 4]).is_err());
     /// ```
-    pub fn from_vec(shape_vec: &[usize]) -> Result<Self, crate::error::FlyRulerError> {
+    pub(crate) fn try_from_vec(shape_vec: &[usize]) -> Result<Self, crate::error::FlyRulerError> {
         match shape_vec.len() {
             0 => Ok(Dimension::Scalar()),
             1 => {
@@ -131,7 +152,7 @@ impl Dimension {
     /// assert_eq!(Dimension::Vector(5).to_vec(), vec![5]);
     /// assert_eq!(Dimension::Matrix(3, 4).to_vec(), vec![3, 4]);
     /// ```
-    pub fn to_vec(&self) -> Vec<usize> {
+    pub(crate) fn to_vec(&self) -> Vec<usize> {
         match self {
             Dimension::Scalar() => vec![1],
             Dimension::Vector(n) => vec![*n],
@@ -154,7 +175,7 @@ impl Dimension {
     /// assert_eq!(Dimension::Vector(10).num_elements(), 10);
     /// assert_eq!(Dimension::Matrix(3, 5).num_elements(), 15);
     /// ```
-    pub fn num_elements(&self) -> usize {
+    pub(crate) fn num_elements(&self) -> usize {
         match self {
             Dimension::Scalar() => 1,
             Dimension::Vector(n) => *n,
@@ -191,7 +212,7 @@ impl Dimension {
     /// assert!(!vector.is_compatible(&matrix));
     /// assert!(matrix.is_compatible(&other_matrix));
     /// ```
-    pub fn is_compatible(&self, other: &Dimension) -> bool {
+    pub(crate) fn is_compatible(&self, other: &Dimension) -> bool {
         (self == other)
             || (self.num_elements() == other.num_elements()
                 && (self == &Dimension::Scalar() || other == &Dimension::Scalar()))
@@ -223,33 +244,43 @@ pub enum Manifold {
     SO3,
 }
 
-impl From<&str> for Manifold {
-    fn from(s: &str) -> Self {
-        Self::try_from_str(s).unwrap_or_default()
+impl fmt::Display for Manifold {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Manifold::Euclidean => write!(f, "Euclidean"),
+            Manifold::SO3 => write!(f, "SO3"),
+        }
     }
 }
 
 impl Manifold {
-    pub fn try_from_str(s: &str) -> Result<Self, String> {
+    pub(crate) fn try_from_str(s: &str) -> Result<Self, crate::error::FlyRulerError> {
         match s {
             "Euclidean" => Ok(Manifold::Euclidean),
             "SO3" => Ok(Manifold::SO3),
-            _ => Err(format!(
-                "Unsupported manifold '{s}'. Supported manifolds are 'Euclidean' and 'SO3'."
-            )),
+            _ => Err(crate::error::FlyRulerError::InvalidManifold {
+                message: format!(
+                    "Unsupported manifold '{s}'. Supported manifolds are 'Euclidean' and 'SO3'."
+                ),
+            }),
         }
     }
 
-    pub fn tangent_dim(&self, storage_dim: Dimension) -> Result<Dimension, String> {
+    pub(crate) fn try_get_tangent_dim(
+        &self,
+        storage_dim: Dimension,
+    ) -> Result<Dimension, crate::error::FlyRulerError> {
         match self {
             Manifold::Euclidean => Ok(storage_dim),
             Manifold::SO3 => {
                 if storage_dim == Dimension::Vector(4) {
                     Ok(Dimension::Vector(3))
                 } else {
-                    Err(format!(
-                        "SO3 states must use dim=(4,) unit-quaternion storage, got {storage_dim:?}."
-                    ))
+                    Err(crate::error::FlyRulerError::InvalidManifold {
+                        message: format!(
+                            "SO3 states must use dim=(4,) unit-quaternion storage, got {storage_dim:?}."
+                        ),
+                    })
                 }
             }
         }
@@ -263,6 +294,29 @@ impl Default for Manifold {
     }
 }
 
+/// 输出依赖源分类 —— 决定 Phase 1（state-dependent）vs Phase 2（input-dependent）执行顺序。
+///
+/// 如果一个 output 的表达式路径中引用了当前 block 的 input，它被分类为 `Input`；
+/// 否则仅依赖 state/param，被分类为 `State`，可在 Phase 1 任意顺序计算。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OutputSource {
+    /// 输出仅依赖 state/param —— 可在 Phase 1 计算。
+    #[serde(rename = "state")]
+    State,
+    /// 输出依赖当前 input —— 必须在 Phase 2 按拓扑序计算。
+    #[serde(rename = "input")]
+    Input,
+}
+
+impl fmt::Display for OutputSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            OutputSource::State => write!(f, "State"),
+            OutputSource::Input => write!(f, "Input"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,40 +325,40 @@ mod tests {
 
     #[test]
     fn test_dimension_from_vec_empty() {
-        let result = Dimension::from_vec(&[]);
+        let result = Dimension::try_from_vec(&[]);
         assert_eq!(result.unwrap(), Dimension::Scalar());
     }
 
     #[test]
     fn test_dimension_from_vec_single_one() {
-        let result = Dimension::from_vec(&[1]);
+        let result = Dimension::try_from_vec(&[1]);
         assert_eq!(result.unwrap(), Dimension::Scalar());
     }
 
     #[test]
     fn test_dimension_from_vec_single_n() {
-        let result = Dimension::from_vec(&[5]);
+        let result = Dimension::try_from_vec(&[5]);
         assert_eq!(result.unwrap(), Dimension::Vector(5));
 
-        let result = Dimension::from_vec(&[100]);
+        let result = Dimension::try_from_vec(&[100]);
         assert_eq!(result.unwrap(), Dimension::Vector(100));
     }
 
     #[test]
     fn test_dimension_from_vec_two_d() {
-        let result = Dimension::from_vec(&[3, 4]);
+        let result = Dimension::try_from_vec(&[3, 4]);
         assert_eq!(result.unwrap(), Dimension::Matrix(3, 4));
 
-        let result = Dimension::from_vec(&[10, 20]);
+        let result = Dimension::try_from_vec(&[10, 20]);
         assert_eq!(result.unwrap(), Dimension::Matrix(10, 20));
     }
 
     #[test]
     fn test_dimension_from_vec_too_many_dims() {
-        let result = Dimension::from_vec(&[2, 3, 4]);
+        let result = Dimension::try_from_vec(&[2, 3, 4]);
         assert!(result.is_err());
 
-        let result = Dimension::from_vec(&[1, 2, 3, 4]);
+        let result = Dimension::try_from_vec(&[1, 2, 3, 4]);
         assert!(result.is_err());
     }
 
@@ -337,11 +391,11 @@ mod tests {
     #[test]
     fn test_dimension_roundtrip_conversion() {
         let original = vec![3, 4];
-        let dim = Dimension::from_vec(&original).unwrap();
+        let dim = Dimension::try_from_vec(&original).unwrap();
         assert_eq!(dim.to_vec(), original);
 
         let original = vec![5];
-        let dim = Dimension::from_vec(&original).unwrap();
+        let dim = Dimension::try_from_vec(&original).unwrap();
         assert_eq!(dim.to_vec(), original);
     }
 
@@ -441,7 +495,7 @@ mod tests {
     #[test]
     fn test_dimension_clone() {
         let dim1 = Dimension::Matrix(3, 4);
-        let dim2 = dim1.clone();
+        let dim2 = dim1;
         assert_eq!(dim1, dim2);
     }
 }

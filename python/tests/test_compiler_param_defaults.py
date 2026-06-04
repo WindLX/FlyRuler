@@ -65,7 +65,6 @@ def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
 def ParamDefaultsComp():
     fr.param("gain", (1,), default=np.array([2.5]))
     fr.param("matrix", (2, 2), default=np.array([[1.0, 0.0], [0.0, 1.0]]))
-    return fr.io()
 
 
 def test_build_p_uses_declared_param_defaults() -> None:

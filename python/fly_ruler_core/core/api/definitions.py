@@ -9,7 +9,7 @@
 - 当用户写 ``@fr.block`` 时，函数被包装为 ``BlockDefinition`` 实例。
 - 在 ``@fr.system`` 函数体内调用 ``MyBlock(key="x")`` 时，
   ``BlockDefinition.__call__`` 被触发，创建一个追踪子作用域，
-  执行组件函数体，收集端口声明和语义信息。
+  执行组件函数体，所有声明直接写入 Rust PyIrBuilder。
 - 返回 ``PyBlockHandle`` 供用户引用组件端口。
 
 ``SystemDefinition``
@@ -17,6 +17,9 @@
 - 当用户写 ``@fr.system`` 时，函数被包装为 ``SystemDefinition`` 实例。
 - 调用 ``MySystem(backend=..., name=...)`` 创建 ``PyIrBuilder``，
   推入追踪作用域，执行系统函数体，收集根输入、组件实例、连接和输出。
+
+所有声明函数（fr.input, fr.state, fr.output, fr.dynamics 等）在调用时
+直接写入 Rust builder，不需要 Python-side IR 聚合。
 """
 
 from __future__ import annotations
@@ -25,15 +28,15 @@ import inspect
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Generic, Iterator, Literal, TypeVar
 
 from pydantic import BaseModel
 
-from ..._core import PyBlockHandle, PyIrBuilder, PySignal
+from ..._core import PyBlockHandle, PyIrBuilder
 
 # ---------------------------------------------------------------------------
-# 追踪作用域基础设施（原 tracer.py，内联至此）
+# 追踪作用域基础设施
 # ---------------------------------------------------------------------------
 
 
@@ -44,7 +47,6 @@ class TraceScope:
     kind: Literal["system", "block"]
     path: str
     builder: PyIrBuilder
-    keys: set[str] = field(default_factory=set)
 
 
 _scope_stack: ContextVar[tuple[TraceScope, ...]] = ContextVar(
@@ -70,31 +72,6 @@ def push_scope(scope: TraceScope) -> Iterator[None]:
         yield
     finally:
         _scope_stack.reset(token)
-
-
-def as_signal(value: Any) -> PySignal:
-    """将非 PySignal 值包装为常量 Signal。"""
-    from ..._core import expr as _expr_fn
-
-    if isinstance(value, PySignal):
-        return value
-    return _expr_fn("const", value)
-
-
-# ---------------------------------------------------------------------------
-# IOIR — 组件函数的返回值（原 ir/model.py，内联至此）
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class IOIR:
-    """组件函数的返回值容器。"""
-
-    outputs: dict[str, Any] = field(default_factory=dict)
-    dynamics: dict[Any, Any] = field(default_factory=dict)
-    next_step: dict[Any, Any] = field(default_factory=dict)
-    constraints: dict[Any, Any] = field(default_factory=dict)
-    effects: dict[str, Any] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -161,23 +138,15 @@ class BlockDefinition(Generic[T]):
             raise TypeError(f"{self.type_id}(...) requires an explicit key='...'.")
 
         parent = current_scope()
-        if key in parent.keys:
-            raise ValueError(f"Duplicate block key '{key}' under '{parent.path}'.")
-        parent.keys.add(key)
-
         builder = parent.builder
         block_path = builder.begin_block(key, self.type_id)
 
         child_scope = TraceScope("block", path=block_path, builder=builder)
 
         with push_scope(child_scope):
-            declared = self.fn(*args, **kwargs)
-
-            if not isinstance(declared, IOIR):
-                raise TypeError(
-                    f"@fr.block '{self.type_id}' must return fr.io(...), "
-                    f"got {type(declared)!r}."
-                )
+            # 执行用户函数体，声明直接写入 Rust builder
+            # 不需要返回值，所有声明已直接写入
+            self.fn(*args, **kwargs)
 
         return builder.end_block()
 
@@ -207,11 +176,8 @@ class SystemDefinition(Generic[T]):
         builder.begin_system(name or self.fn.__name__)
         scope = TraceScope("system", path="Root", builder=builder)
         with push_scope(scope):
-            declared = self.fn(*args, **kwargs)
-            if declared is None:
-                declared = {}
-            if not isinstance(declared, dict):
-                raise TypeError("@fr.system functions must return fr.outputs(...).")
+            # 执行用户函数体，声明直接写入 Rust builder
+            self.fn(*args, **kwargs)
         builder.end_system()
         return builder
 

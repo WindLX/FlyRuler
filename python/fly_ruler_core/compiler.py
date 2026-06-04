@@ -19,7 +19,7 @@ FlyRuler 编译器模块
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Generic, Mapping, Type, TypeAlias
+from typing import TYPE_CHECKING, Any, Callable, Generic, Mapping, Type, TypeAlias
 
 from ._core import (
     PyCompiledPlan,
@@ -41,6 +41,17 @@ from .core.runtime.evaluator import (
 )
 from .core.runtime.variable import VariableRef, VariableSpace
 from .integrator import Integrator
+
+if TYPE_CHECKING:
+    from ._core import (
+        PyBlockContext,
+        PyBlockProgram,
+        PyConnectionPlan,
+        PyProbeMapping,
+        PySlicePlan,
+        PyVariableSpacePlan,
+        PyVectorLayout,
+    )
 
 # === 类型别名 ===
 
@@ -80,24 +91,6 @@ def _to_backend_value(
     return backend.vector(value)
 
 
-def _short_variable_name(path: str) -> str:
-    """Extract short variable name from a full path."""
-    if "::" in path:
-        return path.rsplit("::", 1)[-1]
-    return path.rsplit(".", 1)[-1]
-
-
-def _qualified_variable_name(path: str) -> str:
-    """Build qualified name like 'a.x' from 'Root.a::x'."""
-    owner, name = path.rsplit("::", 1)
-    parts = owner.split(".")
-    if parts and parts[0] == "Root":
-        parts = parts[1:]
-    if not parts:
-        return name
-    return f"{'.'.join(parts)}.{name}"
-
-
 # =========================================================
 # CompiledModel
 # =========================================================
@@ -123,9 +116,6 @@ class CompiledModel(Generic[Symbol]):
     dt: float
     backend: Type[MathBackend[Symbol]]
 
-    # Cached execution plan reference (set in __post_init__)
-    _ep: Any = field(init=False, repr=False)
-
     # 用户变量接口
     x: VariableSpace[Symbol] = field(init=False)
     xdot: VariableSpace[Symbol] = field(init=False)
@@ -135,49 +125,37 @@ class CompiledModel(Generic[Symbol]):
     y: VariableSpace[Symbol] = field(init=False)
 
     def __post_init__(self) -> None:
-        """Build VariableSpace instances from execution plan slice plans."""
-        ep = self._plan.execution_plan
-        if ep is None:
+        """Build VariableSpace instances from Rust-owned execution metadata."""
+        if self._plan.continuous_states_plan is None:
             raise RuntimeError("Compiled plan has no execution plan")
-        self._ep = ep
-        self.x = self._make_variable_space("x", ep.continuous_states_plan)
-        self.xdot = self._make_variable_space("xdot", ep.continuous_tangents_plan)
-        self.xd = self._make_variable_space("xd", ep.discrete_states_plan)
-        self.u = self._make_variable_space("u", ep.inputs_plan)
-        self.p = self._make_variable_space("p", ep.parameters_plan)
-        self.y = self._make_variable_space("y", ep.outputs_plan)
+        self.x = self._variable_space_from_plan("x", self._plan.x_plan)
+        self.xdot = self._variable_space_from_plan("xdot", self._plan.xdot_plan)
+        self.xd = self._variable_space_from_plan("xd", self._plan.xd_plan)
+        self.u = self._variable_space_from_plan("u", self._plan.u_plan)
+        self.p = self._variable_space_from_plan("p", self._plan.p_plan)
+        self.y = self._variable_space_from_plan("y", self._plan.y_plan)
 
-    def _make_variable_space(
+    def _variable_space_from_plan(
         self,
         kind: str,
-        plan: Any,  # PySlicePlan
+        plan: PyVariableSpacePlan | None,
     ) -> VariableSpace[Symbol]:
-        """Build a VariableSpace from a SlicePlan and port metadata."""
-        paths = [path for _, _, _, path in plan]
-        auto_names = {path: _short_variable_name(path) for path in paths}
-        counts: dict[str, int] = {}
-        for name in auto_names.values():
-            counts[name] = counts.get(name, 0) + 1
-
-        refs: list[VariableRef] = []
-        for _start, _size, shape, path in plan:
-            meta = self._plan.port_metadata(path)
-            unit = meta.unit if meta is not None else ""
-            description = meta.description if meta is not None else ""
-            name = auto_names[path]
-            if counts[name] > 1:
-                name = _qualified_variable_name(path)
-            refs.append(
-                VariableRef(
-                    name=name,
-                    path=path,
-                    kind=kind,
-                    dim=tuple(shape),
-                    unit=unit,
-                    description=description,
-                    port=None,
-                )
+        """Build a VariableSpace from a Rust-owned VariableSpacePlan."""
+        if plan is None:
+            raise RuntimeError(f"Compiled plan missing variable plan for '{kind}'")
+        refs = [
+            VariableRef(
+                name=ref.name,
+                path=ref.path,
+                kind=ref.kind,
+                dim=tuple(ref.dim),
+                unit=ref.unit,
+                description=ref.description,
+                default_value=ref.default_value,
+                port=None,
             )
+            for ref in plan.refs
+        ]
 
         build_fn = getattr(self, f"build_{kind}", None)
         read_fn = getattr(self, f"get_{kind}", None)
@@ -195,7 +173,7 @@ class CompiledModel(Generic[Symbol]):
 
     def _unflatten_with_plan(
         self,
-        plan: Any,
+        plan: PySlicePlan,
         flat: Symbol,
     ) -> SymbolGroup[Symbol]:
         """使用切片计划解包平坦向量，恢复原始形状"""
@@ -207,7 +185,7 @@ class CompiledModel(Generic[Symbol]):
 
     def _flatten_with_plan(
         self,
-        plan: Any,
+        plan: PySlicePlan,
         data: SymbolGroup[Symbol],
         defaults: Mapping[str, Any] | None = None,
     ) -> Symbol:
@@ -217,7 +195,7 @@ class CompiledModel(Generic[Symbol]):
     @staticmethod
     def _flatten_plan(
         backend: Type[MathBackend[Symbol]],
-        plan: Any,
+        plan: PySlicePlan,
         data: SymbolGroup[Symbol],
         defaults: Mapping[str, Any] | None = None,
     ) -> Symbol:
@@ -242,98 +220,129 @@ class CompiledModel(Generic[Symbol]):
     @property
     def x_keys(self) -> list[str]:
         """连续状态变量的路径列表"""
-        return self._ep.continuous_states_plan.keys
+        plan = self._plan.continuous_states_plan
+        return [] if plan is None else plan.keys
 
     def build_x(
         self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
     ) -> Symbol:
         """根据 SymbolGroup 构建连续状态扁平向量"""
-        return self._flatten_with_plan(
-            self._ep.continuous_states_plan, SymbolGroup(symbols, **kwargs)
-        )
+        plan = self._plan.continuous_states_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing continuous_states_plan")
+        return self._flatten_with_plan(plan, SymbolGroup(symbols, **kwargs))
 
     def get_x(self, x_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原连续状态 SymbolGroup"""
-        return self._unflatten_with_plan(self._ep.continuous_states_plan, x_flat)
+        plan = self._plan.continuous_states_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing continuous_states_plan")
+        return self._unflatten_with_plan(plan, x_flat)
 
     @property
     def xdot_keys(self) -> list[str]:
         """连续状态切空间速度变量的路径列表"""
-        return self._ep.continuous_tangents_plan.keys
+        plan = self._plan.continuous_tangents_plan
+        return [] if plan is None else plan.keys
 
     def build_xdot(
         self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
     ) -> Symbol:
         """根据 SymbolGroup 构建连续状态切空间速度扁平向量"""
-        return self._flatten_with_plan(
-            self._ep.continuous_tangents_plan, SymbolGroup(symbols, **kwargs)
-        )
+        plan = self._plan.continuous_tangents_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing continuous_tangents_plan")
+        return self._flatten_with_plan(plan, SymbolGroup(symbols, **kwargs))
 
     def get_xdot(self, xdot_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原连续状态切空间速度 SymbolGroup"""
-        return self._unflatten_with_plan(self._ep.continuous_tangents_plan, xdot_flat)
+        plan = self._plan.continuous_tangents_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing continuous_tangents_plan")
+        return self._unflatten_with_plan(plan, xdot_flat)
 
     @property
     def xd_keys(self) -> list[str]:
         """离散状态变量的路径列表"""
-        return self._ep.discrete_states_plan.keys
+        plan = self._plan.discrete_states_plan
+        return [] if plan is None else plan.keys
 
     def build_xd(
         self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
     ) -> Symbol:
         """根据 SymbolGroup 构建离散状态扁平向量"""
-        return self._flatten_with_plan(
-            self._ep.discrete_states_plan, SymbolGroup(symbols, **kwargs)
-        )
+        plan = self._plan.discrete_states_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing discrete_states_plan")
+        return self._flatten_with_plan(plan, SymbolGroup(symbols, **kwargs))
 
     def get_xd(self, xd_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原离散状态 SymbolGroup"""
-        return self._unflatten_with_plan(self._ep.discrete_states_plan, xd_flat)
+        plan = self._plan.discrete_states_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing discrete_states_plan")
+        return self._unflatten_with_plan(plan, xd_flat)
 
     @property
     def u_keys(self) -> list[str]:
         """输入变量的路径列表"""
-        return self._ep.inputs_plan.keys
+        plan = self._plan.inputs_plan
+        return [] if plan is None else plan.keys
 
     def build_u(
         self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
     ) -> Symbol:
         """根据 SymbolGroup 构建输入扁平向量"""
-        return self._flatten_with_plan(
-            self._ep.inputs_plan, SymbolGroup(symbols, **kwargs)
-        )
+        plan = self._plan.inputs_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing inputs_plan")
+        return self._flatten_with_plan(plan, SymbolGroup(symbols, **kwargs))
 
     def get_u(self, u_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原输入 SymbolGroup"""
-        return self._unflatten_with_plan(self._ep.inputs_plan, u_flat)
+        plan = self._plan.inputs_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing inputs_plan")
+        return self._unflatten_with_plan(plan, u_flat)
 
     @property
     def p_keys(self) -> list[str]:
         """参数变量的路径列表"""
-        return self._ep.parameters_plan.keys
+        plan = self._plan.parameters_plan
+        return [] if plan is None else plan.keys
 
     def build_p(
         self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
     ) -> Symbol:
         """根据 SymbolGroup 构建参数扁平向量"""
+        plan = self._plan.parameters_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing parameters_plan")
         return self._flatten_with_plan(
-            self._ep.parameters_plan,
+            plan,
             SymbolGroup(symbols, **kwargs),
             self._plan.param_defaults,
         )
 
     def get_p(self, p_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原参数 SymbolGroup"""
-        return self._unflatten_with_plan(self._ep.parameters_plan, p_flat)
+        plan = self._plan.parameters_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing parameters_plan")
+        return self._unflatten_with_plan(plan, p_flat)
 
     @property
     def y_keys(self) -> list[str]:
         """输出变量的路径列表"""
-        return self._ep.outputs_plan.keys
+        plan = self._plan.outputs_plan
+        return [] if plan is None else plan.keys
 
     def get_y(self, y_flat: Symbol) -> SymbolGroup[Symbol]:
         """根据扁平向量还原输出 SymbolGroup"""
-        return self._unflatten_with_plan(self._ep.outputs_plan, y_flat)
+        plan = self._plan.outputs_plan
+        if plan is None:
+            raise RuntimeError("Compiled plan missing outputs_plan")
+        return self._unflatten_with_plan(plan, y_flat)
 
     @property
     def probe_keys(self) -> list[str]:
@@ -359,7 +368,7 @@ class CompiledModel(Generic[Symbol]):
             "dt": self.dt,
             "backend": self.backend.__name__,
             "dimensions": self._plan.layout.dimensions.dump(),
-            "execution_order": [str(bid) for bid in self._plan.execution_order],
+            "execution_order": list(self._plan.execution_order),
             "probe_layout": self._plan.probe_layout.dump(),
         }
 
@@ -419,7 +428,7 @@ class Compiler(Generic[Symbol]):
             diags = plan.diagnostics_list
             raise RuntimeError(f"Compilation failed with errors: {diags}")
 
-        # Get block programs directly as dict[BlockId, dict] (no JSON)
+        # Get block programs as dict[block_path, PyBlockProgram]
         block_programs = plan.block_programs
 
         # Generate continuous function
@@ -459,13 +468,15 @@ class Compiler(Generic[Symbol]):
     def _generate_continuous_function(
         backend: Type[MathBackend[Symbol]],
         plan: PyCompiledPlan,
-        block_programs: dict[Any, dict[str, Any]],
+        block_programs: dict[str, PyBlockProgram],
     ) -> StepFnType[Symbol]:
         """生成连续动力学闭包函数（两阶段执行）"""
-        contexts = plan.execution_plan.contexts
-        layout = plan.layout
-        routing = plan.routing
-        probe_layout = plan.probe_layout
+        contexts: list[PyBlockContext] = plan.contexts
+        layout: PyVectorLayout | None = plan.layout
+        routing: PyConnectionPlan | None = plan.routing
+        probe_layout: PyProbeMapping = plan.probe_layout
+        if layout is None or routing is None:
+            raise RuntimeError("Compiled plan is missing layout or routing metadata")
         eval_context = EvalContext()
 
         def step(
@@ -475,15 +486,15 @@ class Compiler(Generic[Symbol]):
             u_flat: Symbol,
             p_flat: Symbol,
         ) -> tuple[Symbol, Symbol, Symbol, Symbol]:
-            # Phase 0: 初始化信号总线，注入系统输入
-            signal_bus: dict[Any, Symbol] = {}
-            for port_id, start, size, shape in layout.inputs:
+            # Phase 0: 初始化信号总线，注入系统输入（path-keyed）
+            signal_bus: dict[str, Symbol] = {}
+            for signal_path, start, size, shape in layout.inputs:
                 sliced = u_flat[start : start + size]
-                signal_bus[port_id] = _reshape(backend, sliced, shape)
+                signal_bus[signal_path] = _reshape(backend, sliced, shape)
 
             # Phase 1: 恢复所有 state-dependent 输出（任意顺序，不依赖拓扑）
             for ctx in contexts:
-                block_id = ctx.block_id
+                block_path = ctx.block_path
 
                 # 解包状态
                 blk_x: SymbolGroup[Symbol] = SymbolGroup()
@@ -503,27 +514,31 @@ class Compiler(Generic[Symbol]):
 
                 # 1. state_dep 输出
                 env = block_env(ctx, t, x=blk_x, xd=blk_xd, p=blk_p)
-                block_prog_p1 = block_programs.get(block_id, {})
+                block_prog_p1 = block_programs.get(block_path)
+                if block_prog_p1 is None:
+                    raise RuntimeError(
+                        f"Missing block program for '{ctx.block_path}' during phase 1"
+                    )
                 user_y_state = eval_outputs(backend, block_prog_p1, env, eval_context)
-                for port_name, port_id in ctx.output_ports:
+                for port_name, output_path in ctx.output_ports:
                     if (
                         ctx.output_sources.get(port_name) == "state"
                         and port_name in user_y_state
                     ):
-                        signal_bus[port_id] = user_y_state[port_name]
+                        signal_bus[output_path] = user_y_state[port_name]
 
             # Phase 2: 计算 input-dep 输出 + derivatives（拓扑顺序）
-            x_dot_bus: dict[Any, Symbol] = {}
-            xd_next_bus: dict[Any, Symbol] = {}
+            x_dot_bus: dict[str, Symbol] = {}
+            xd_next_bus: dict[str, Symbol] = {}
             monitor_collection: dict[str, Symbol] = {}
 
             for ctx in contexts:
-                block_id = ctx.block_id
+                block_path = ctx.block_path
 
                 # 2.1 收集输入（signal_bus 已包含 state_dep outputs）
                 blk_u: SymbolGroup[Symbol] = SymbolGroup()
-                for port_name, source_port_id in ctx.input_routes:
-                    blk_u[port_name] = signal_bus[source_port_id]
+                for port_name, source_path in ctx.input_routes:
+                    blk_u[port_name] = signal_bus[source_path]
 
                 # 2.2 解包状态
                 blk_x = SymbolGroup()
@@ -551,28 +566,36 @@ class Compiler(Generic[Symbol]):
                 )
 
                 # 2.3 计算 input-dependent 输出
-                block_prog_p2 = block_programs.get(block_id, {})
+                block_prog_p2 = block_programs.get(block_path)
+                if block_prog_p2 is None:
+                    raise RuntimeError(
+                        f"Missing block program for '{ctx.block_path}' during phase 2"
+                    )
                 user_y_input = eval_outputs(backend, block_prog_p2, env, eval_context)
-                for port_name, port_id in ctx.output_ports:
+                for port_name, output_path in ctx.output_ports:
                     if ctx.output_sources.get(port_name) == "input":
                         if port_name not in user_y_input:
                             raise_missing_output_error(ctx.block_path, port_name)
-                        signal_bus[port_id] = user_y_input[port_name]
+                        signal_bus[output_path] = user_y_input[port_name]
 
                 # 2.4 计算 derivatives
-                block_prog_dyn = block_programs.get(block_id, {})
+                block_prog_dyn = block_programs.get(block_path)
+                if block_prog_dyn is None:
+                    raise RuntimeError(
+                        f"Missing block program for '{ctx.block_path}' during dynamics"
+                    )
                 x_dot = eval_dynamics(backend, block_prog_dyn, env, eval_context)
-                for state_name, port_id in ctx.state_port_ids:
+                for state_name, state_path in ctx.state_port_paths:
                     if state_name in x_dot:
-                        x_dot_bus[port_id] = x_dot[state_name]
+                        x_dot_bus[state_path] = x_dot[state_name]
                     else:
                         raise_missing_derivative_error(ctx.block_path, state_name)
 
                 # 2.5 计算离散状态下一步
                 xd_next = eval_next_step(backend, block_prog_dyn, env, eval_context)
-                for dstate_name, port_id in ctx.dstate_port_ids:
+                for dstate_name, dstate_path in ctx.dstate_port_paths:
                     if dstate_name in xd_next:
-                        xd_next_bus[port_id] = xd_next[dstate_name]
+                        xd_next_bus[dstate_path] = xd_next[dstate_name]
                     else:
                         raise_missing_next_state_error(ctx.block_path, dstate_name)
 
@@ -585,15 +608,14 @@ class Compiler(Generic[Symbol]):
             # 3. 组装结果
             # x_dot
             x_dot_parts = []
-            for port_id, _, _, _ in sorted(
+            for signal_path, _start, _size, _shape in sorted(
                 layout.continuous_tangents, key=lambda x: x[1]
             ):
-                val = x_dot_bus.get(port_id)
+                val = x_dot_bus.get(signal_path)
                 if val is not None:
                     x_dot_parts.append(backend.flatten(val))
                 else:
-                    # get size for zeros
-                    size = layout.continuous_tangents.get_size(port_id) or 0
+                    size = layout.continuous_tangents.get_size(signal_path) or 0
                     x_dot_parts.append(backend.zeros((size,)))
             x_dot_flat = (
                 backend.concatenate(x_dot_parts, axis=0)
@@ -603,8 +625,15 @@ class Compiler(Generic[Symbol]):
 
             # xd_next
             xd_next_parts = []
-            for port_id, _, _, _ in sorted(layout.discrete_states, key=lambda x: x[1]):
-                xd_next_parts.append(backend.flatten(xd_next_bus[port_id]))
+            for signal_path, _start, _size, _shape in sorted(
+                layout.discrete_states, key=lambda x: x[1]
+            ):
+                val = xd_next_bus.get(signal_path)
+                if val is not None:
+                    xd_next_parts.append(backend.flatten(val))
+                else:
+                    size = layout.discrete_states.get_size(signal_path) or 0
+                    xd_next_parts.append(backend.zeros((size,)))
             xd_next_flat = (
                 backend.concatenate(xd_next_parts, axis=0)
                 if xd_next_parts
@@ -613,8 +642,10 @@ class Compiler(Generic[Symbol]):
 
             # y (outputs)
             y_parts: list[Symbol] = []
-            for port_id, _, _, _ in sorted(layout.outputs, key=lambda x: x[1]):
-                maybe_src = routing.get_source(port_id)
+            for signal_path, _start, _size, _shape in sorted(
+                layout.outputs, key=lambda x: x[1]
+            ):
+                maybe_src = routing.get_source(signal_path)
                 if maybe_src is None or maybe_src not in signal_bus:
                     continue
                 signal_val = signal_bus[maybe_src]
@@ -625,12 +656,11 @@ class Compiler(Generic[Symbol]):
 
             # monitor (probes)
             mon_parts = []
-            for path, _, _, _ in probe_layout:
+            for path, _start, _size, _shape in probe_layout:
                 val = monitor_collection.get(path)
                 if val is not None:
                     mon_parts.append(backend.flatten(val))
                 else:
-                    # use size from probe_layout
                     start = probe_layout.get_start(path) or 0
                     size = probe_layout.get_size(path) or 0
                     mon_parts.append(backend.zeros((size,)))
@@ -648,23 +678,25 @@ class Compiler(Generic[Symbol]):
     def _generate_constraint_function(
         backend: Type[MathBackend[Symbol]],
         plan: PyCompiledPlan,
-        block_programs: dict[Any, dict[str, Any]],
+        block_programs: dict[str, PyBlockProgram],
     ) -> Callable[[Symbol, Symbol, Symbol, Symbol, Symbol], Symbol]:
         """生成积分后状态约束闭包函数"""
-        contexts = plan.execution_plan.contexts
-        layout = plan.layout
+        contexts: list[PyBlockContext] = plan.contexts
+        layout: PyVectorLayout | None = plan.layout
+        if layout is None:
+            raise RuntimeError("Compiled plan is missing layout metadata")
         eval_context = EvalContext()
-        # 编译期预计算：系统输入 PortId -> (start, size, shape)
-        input_layout_map: dict[Any, tuple[int, int, list[int]]] = {}
-        for port_id, start, size, shape in layout.inputs:
-            input_layout_map[port_id] = (start, size, shape)
+        # 编译期预计算：系统输入 path -> (start, size, shape)
+        input_layout_map: dict[str, tuple[int, int, list[int]]] = {}
+        for signal_path, start, size, shape in layout.inputs:
+            input_layout_map[signal_path] = (start, size, shape)
         # 编译期预计算：每个 block 的输入名 -> u_flat 切片
         ctx_input_maps: list[dict[str, tuple[int, int, list[int]]]] = []
         for ctx in contexts:
             mapping: dict[str, tuple[int, int, list[int]]] = {}
-            for port_name, source_port_id in ctx.input_routes:
-                if source_port_id in input_layout_map:
-                    mapping[port_name] = input_layout_map[source_port_id]
+            for port_name, source_path in ctx.input_routes:
+                if source_path in input_layout_map:
+                    mapping[port_name] = input_layout_map[source_path]
             ctx_input_maps.append(mapping)
 
         def constrain_fn(
@@ -674,10 +706,10 @@ class Compiler(Generic[Symbol]):
             u_flat: Symbol,
             p_flat: Symbol,
         ) -> Symbol:
-            constrained_bus: dict[Any, Symbol] = {}
+            constrained_bus: dict[str, Symbol] = {}
 
             for i, ctx in enumerate(contexts):
-                block_id = ctx.block_id
+                block_path = ctx.block_path
 
                 # 解包系统级输入
                 blk_u: SymbolGroup[Symbol] = SymbolGroup()
@@ -712,21 +744,28 @@ class Compiler(Generic[Symbol]):
                     u=blk_u,
                     p=blk_p,
                 )
+                block_program = block_programs.get(block_path)
+                if block_program is None:
+                    raise RuntimeError(
+                        "Missing block program for "
+                        f"'{ctx.block_path}' during constraints"
+                    )
                 blk_x_constrained = eval_constraints(
-                    backend, block_programs.get(block_id, {}), env, blk_x, eval_context
+                    backend, block_program, env, blk_x, eval_context
                 )
-                for state_name, port_id in ctx.state_port_ids:
+                for state_name, state_path in ctx.state_port_paths:
                     if state_name in blk_x_constrained:
-                        constrained_bus[port_id] = blk_x_constrained[state_name]
+                        constrained_bus[state_path] = blk_x_constrained[state_name]
 
             # 按 layout 组装结果：有约束用约束值，无约束保持原值
             parts: list[Symbol] = []
-            for port_id, start, size, _ in sorted(
+            for signal_path, start, _size, _shape in sorted(
                 layout.continuous_states, key=lambda x: x[1]
             ):
-                if port_id in constrained_bus:
-                    parts.append(backend.flatten(constrained_bus[port_id]))
+                if signal_path in constrained_bus:
+                    parts.append(backend.flatten(constrained_bus[signal_path]))
                 else:
+                    size = layout.continuous_states.get_size(signal_path) or 0
                     parts.append(x_flat[start : start + size])
             if not parts:
                 return backend.zeros((0,))

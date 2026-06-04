@@ -5,13 +5,11 @@ Signal-first 公共 API：
 """
 
 from ._core import (
-    PyCompiler,
     PyIrBuilder,
 )
 from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
 from .compiler import CompiledModel, Compiler, CompilerSpec
 from .core import (
-    IOIR,
     BlockDefinition,
     BlockHandle,
     IndexExpr,
@@ -32,17 +30,16 @@ from .core import (
     dynamics,
     effects,
     input,
-    io,
     math,
     next_step,
     output,
     outputs,
     param,
-    resource,
     state,
     system,
 )
 from .integrator import Integrator
+from .serializers import dump_system, dump_system_to_file
 
 __all__ = [
     # 类型别名
@@ -74,11 +71,9 @@ __all__ = [
     "dynamics",
     "next_step",
     "constrain",
-    "io",
     "outputs",
     "connect",
     "math",
-    "resource",
     # Backend
     "MathBackend",
     "MathNamespace",
@@ -88,7 +83,6 @@ __all__ = [
     "SymbolGroup",
     "VariableRef",
     "VariableSpace",
-    "IOIR",
     "IndexExpr",
     "Interpolator",
 ]

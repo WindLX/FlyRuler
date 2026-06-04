@@ -16,6 +16,7 @@ class VariableRef:
     dim: tuple[int, ...]
     unit: str
     description: str
+    default_value: Any | None = None
     port: Any | None = None  # port objects are no longer carried by core
 
 
@@ -64,6 +65,7 @@ class VariableSpace(Generic[Symbol]):
                     "dim": first.dim,
                     "unit": first.unit,
                     "description": first.description,
+                    "default_value": first.default_value,
                     "paths": [ref.path for ref in refs],
                 }
             )

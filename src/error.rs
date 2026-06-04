@@ -9,7 +9,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use thiserror::Error;
 
-use crate::model::{BlockId, PortId, SystemId};
+use crate::ids::{BlockId, PortId, SystemId};
 
 /// All FlyRuler system error types.
 #[derive(Error, Debug, Diagnostic)]
@@ -202,6 +202,13 @@ pub enum FlyRulerError {
     )]
     InvalidManifold { message: String },
 
+    #[error("Invalid data type: Unsupported data type '{data_type}'")]
+    #[diagnostic(
+        code(flyruler::types::invalid_data_type),
+        help("Supported data types are 'Float' and 'Bool'")
+    )]
+    InvalidDataType { data_type: String },
+
     // Compilation-Schedule errors
     #[error("Algebraic loop detected: {message}")]
     #[diagnostic(
@@ -211,13 +218,6 @@ pub enum FlyRulerError {
         )
     )]
     AlgebraicLoop { message: String },
-
-    #[error("Analysis has not been performed yet")]
-    #[diagnostic(
-        code(flyruler::compiler::analysis_not_performed),
-        help("Call analyze() before accessing compiled data")
-    )]
-    AnalysisNotPerformed,
 
     #[error("Missing output in block '{block_path}': output '{port_name}' was not computed")]
     #[diagnostic(

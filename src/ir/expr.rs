@@ -1,0 +1,114 @@
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+use super::kind::{ResourceKind, SignalKind};
+use super::serde_helpers::{
+    deserialize_dim, deserialize_dim_opt, deserialize_dtype, deserialize_dtype_opt,
+};
+use crate::model::{DType, Dimension};
+
+// ---------------------------------------------------------------------------
+// ExprNode — recursive expression tree with strong types
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum ExprNode {
+    #[serde(rename = "list")]
+    List {
+        #[serde(default)]
+        items: Vec<ExprNode>,
+    },
+    #[serde(rename = "expr")]
+    Expr {
+        op: String,
+        #[serde(default)]
+        args: Vec<ExprNode>,
+        #[serde(default)]
+        kwargs: HashMap<String, ExprNode>,
+        #[serde(default)]
+        #[serde(deserialize_with = "deserialize_dim_opt")]
+        shape: Option<Dimension>,
+        #[serde(default)]
+        #[serde(deserialize_with = "deserialize_dtype_opt")]
+        dtype: Option<DType>,
+        #[serde(default)]
+        expr_id: Option<String>,
+    },
+    #[serde(rename = "signal")]
+    Signal {
+        name: String,
+        path: String,
+        signal_kind: SignalKind,
+        #[serde(deserialize_with = "deserialize_dim")]
+        dim: Dimension,
+        #[serde(deserialize_with = "deserialize_dtype")]
+        dtype: DType,
+        #[serde(default)]
+        unit: String,
+        #[serde(default)]
+        description: String,
+        #[serde(default)]
+        expr: Option<Box<ExprNode>>,
+        #[serde(default)]
+        expr_id: Option<String>,
+    },
+    #[serde(rename = "literal")]
+    Literal {
+        #[serde(deserialize_with = "deserialize_dtype")]
+        dtype: DType,
+        #[serde(deserialize_with = "deserialize_dim")]
+        shape: Dimension,
+        value: serde_json::Value,
+    },
+    #[serde(rename = "resource")]
+    Resource {
+        path: String,
+        name: String,
+        resource_kind: ResourceKind,
+        data: serde_json::Value,
+    },
+}
+
+impl ExprNode {
+    pub(crate) fn is_expr(&self) -> bool {
+        matches!(self, ExprNode::Expr { .. })
+    }
+
+    pub(crate) fn is_signal(&self) -> bool {
+        matches!(self, ExprNode::Signal { .. })
+    }
+
+    pub(crate) fn is_literal(&self) -> bool {
+        matches!(self, ExprNode::Literal { .. })
+    }
+
+    pub(crate) fn op(&self) -> Option<&str> {
+        match self {
+            ExprNode::Expr { op, .. } => Some(op.as_str()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn args(&self) -> Option<&[ExprNode]> {
+        match self {
+            ExprNode::Expr { args, .. } => Some(args.as_slice()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn signal_kind(&self) -> Option<SignalKind> {
+        match self {
+            ExprNode::Signal { signal_kind, .. } => Some(*signal_kind),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn signal_path(&self) -> Option<&str> {
+        match self {
+            ExprNode::Signal { path, .. } => Some(path.as_str()),
+            _ => None,
+        }
+    }
+}

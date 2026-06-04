@@ -2,7 +2,7 @@
 
 use pyo3::prelude::*;
 
-use crate::semantic::diagnostics::Diagnostic;
+use crate::compiler::diagnostics::{Diagnostic, DiagnosticLevel};
 
 /// Python-facing compilation diagnostic.
 #[pyclass]
@@ -34,9 +34,9 @@ impl From<&Diagnostic> for PyDiagnostic {
     fn from(d: &Diagnostic) -> Self {
         Self {
             level: match d.level {
-                crate::semantic::diagnostics::DiagnosticLevel::Error => "error",
-                crate::semantic::diagnostics::DiagnosticLevel::Warning => "warning",
-                crate::semantic::diagnostics::DiagnosticLevel::Info => "info",
+                DiagnosticLevel::Error => "error",
+                DiagnosticLevel::Warning => "warning",
+                DiagnosticLevel::Info => "info",
             }
             .to_string(),
             code: d.code.clone(),
