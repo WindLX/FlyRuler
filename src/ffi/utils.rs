@@ -11,9 +11,10 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::{
-    compiler::{layout::ProbeMapping, plan::SlicePlan},
+    compiler::{layout::EffectLayout, plan::SlicePlan},
     ffi::runtime::{PyVariableRefPlan, PyVariableSpacePlan},
     ir::{ExprNode, PortDecl, PortIr, SystemIr},
+    model::path::{BLOCK_SEPARATOR, qualified_name, port_name, split_port_path},
 };
 
 // ---------------------------------------------------------------------------
@@ -21,30 +22,22 @@ use crate::{
 // ---------------------------------------------------------------------------
 
 pub fn short_variable_name(path: &str) -> String {
-    if let Some((_, name)) = path.rsplit_once("::") {
+    if let Some((_, name)) = split_port_path(path) {
         name.to_string()
     } else {
-        path.rsplit('.').next().unwrap_or(path).to_string()
+        path.rsplit_once(BLOCK_SEPARATOR)
+            .map(|(_, n)| n)
+            .unwrap_or(path)
+            .to_string()
     }
 }
 
 pub fn qualified_variable_name(path: &str) -> String {
-    let Some((owner, name)) = path.rsplit_once("::") else {
-        return short_variable_name(path);
-    };
-    let mut parts: Vec<&str> = owner.split('.').collect();
-    if parts.first() == Some(&"Root") {
-        parts.remove(0);
-    }
-    if parts.is_empty() {
-        name.to_string()
-    } else {
-        format!("{}.{}", parts.join("."), name)
-    }
+    qualified_name(path)
 }
 
 pub fn local_name_from_path(path: &str) -> String {
-    path.rsplit("::").next().unwrap_or(path).to_string()
+    port_name(path).to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -308,8 +301,8 @@ pub fn build_variable_space_plan(
     Ok(PyVariableSpacePlan::new(kind, refs, plan.total_size()))
 }
 
-pub fn build_probe_space_plan(kind: &str, probe_layout: &ProbeMapping) -> PyVariableSpacePlan {
-    let paths: Vec<String> = probe_layout
+pub fn build_effect_space_plan(kind: &str, effect_layout: &EffectLayout) -> PyVariableSpacePlan {
+    let paths: Vec<String> = effect_layout
         .iter()
         .map(|(path, _, _)| path.to_string())
         .collect();
@@ -322,7 +315,7 @@ pub fn build_probe_space_plan(kind: &str, probe_layout: &ProbeMapping) -> PyVari
         *counts.entry(name.clone()).or_insert(0) += 1;
     }
 
-    let refs = probe_layout
+    let refs = effect_layout
         .iter()
         .map(|(path, start, dim)| {
             let short = auto_names
@@ -348,7 +341,7 @@ pub fn build_probe_space_plan(kind: &str, probe_layout: &ProbeMapping) -> PyVari
         })
         .collect();
 
-    PyVariableSpacePlan::new(kind, refs, probe_layout.total_size())
+    PyVariableSpacePlan::new(kind, refs, effect_layout.total_size())
 }
 
 pub fn system_ir_to_schema_dict<'a>(ir: &SystemIr, py: Python<'a>) -> PyResult<Bound<'a, PyDict>> {

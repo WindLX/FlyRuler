@@ -2,6 +2,7 @@
 
 use crate::ids::{BlockId, PortId, SystemId};
 use crate::model::entity::PortOwner;
+use crate::model::path::{make_block_path, make_port_path, BLOCK_SEPARATOR};
 use crate::model::topology::builder::Topology;
 
 impl Topology {
@@ -16,7 +17,7 @@ impl Topology {
             }
         }
         parts.reverse();
-        parts.join(".")
+        parts.join(BLOCK_SEPARATOR)
     }
 
     pub(crate) fn get_block_path(&self, id: BlockId) -> String {
@@ -25,7 +26,7 @@ impl Topology {
         if system_path.is_empty() {
             block.name().to_string()
         } else {
-            format!("{}.{}", system_path, block.name())
+            make_block_path(&system_path, block.name())
         }
     }
 
@@ -33,10 +34,10 @@ impl Topology {
         let port = self.ports.get(id).expect("Port not found");
         match port.owner() {
             PortOwner::Block(block_id) => {
-                format!("{}::{}", self.get_block_path(*block_id), port.name())
+                make_port_path(&self.get_block_path(*block_id), port.name())
             }
             PortOwner::System(system_id) => {
-                format!("{}::{}", self.get_system_path(*system_id), port.name())
+                make_port_path(&self.get_system_path(*system_id), port.name())
             }
         }
     }

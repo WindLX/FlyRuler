@@ -39,7 +39,7 @@ impl PyPortSpec {
 }
 
 impl PyPortSpec {
-    pub fn from_input_spec(spec: &InputSpec) -> Self {
+    pub(crate) fn from_input_spec(spec: &InputSpec) -> Self {
         Self {
             name: spec.name.clone(),
             dim: spec.dim.to_vec(),
@@ -51,7 +51,7 @@ impl PyPortSpec {
         }
     }
 
-    pub fn from_output_spec(spec: &OutputSpec) -> Self {
+    pub(crate) fn from_output_spec(spec: &OutputSpec) -> Self {
         Self {
             name: spec.name.clone(),
             dim: spec.dim.to_vec(),
@@ -66,7 +66,7 @@ impl PyPortSpec {
         }
     }
 
-    pub fn from_state_spec(spec: &StateSpec) -> Self {
+    pub(crate) fn from_state_spec(spec: &StateSpec) -> Self {
         Self {
             name: spec.name.clone(),
             dim: spec.dim.to_vec(),
@@ -78,7 +78,7 @@ impl PyPortSpec {
         }
     }
 
-    pub fn from_discrete_state_spec(spec: &DiscreteStateSpec) -> Self {
+    pub(crate) fn from_discrete_state_spec(spec: &DiscreteStateSpec) -> Self {
         Self {
             name: spec.name.clone(),
             dim: spec.dim.to_vec(),
@@ -90,7 +90,7 @@ impl PyPortSpec {
         }
     }
 
-    pub fn from_param_spec(spec: &ParamSpec) -> Self {
+    pub(crate) fn from_param_spec(spec: &ParamSpec) -> Self {
         Self {
             name: spec.name.clone(),
             dim: spec.dim.to_vec(),
@@ -166,7 +166,7 @@ impl PyBlockInterface {
 }
 
 impl PyBlockInterface {
-    pub fn from_block_interface(iface: &BlockInterface) -> Self {
+    pub(crate) fn from_block_interface(iface: &BlockInterface) -> Self {
         Self {
             type_id: String::new(), // Filled by caller with actual type_id
             inner_inputs: iface
@@ -197,8 +197,4 @@ impl PyBlockInterface {
         }
     }
 
-    pub fn with_type_id(mut self, type_id: String) -> Self {
-        self.type_id = type_id;
-        self
-    }
 }

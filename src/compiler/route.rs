@@ -41,7 +41,7 @@ impl RoutingTable {
     /// Returns `UnconnectedSystemInput` if a non-root SystemInput has no incoming connection.
     /// Returns `UnconnectedSystemOutput` if a SystemOutput has no incoming connection.
     /// Returns `UnconnectedBlockInput` if any block input has no source connection.
-    pub fn from_topology(topo: &Topology) -> FlyRulerResult<Self> {
+    pub(crate) fn from_topology(topo: &Topology) -> FlyRulerResult<Self> {
         let mut routes = SecondaryMap::new();
 
         // Process all ports
@@ -104,7 +104,7 @@ impl RoutingTable {
     }
 
     /// Get the direct source port for a sink port (one hop).
-    pub fn get_source(&self, sink: PortId) -> Option<PortId> {
+    pub(crate) fn get_source(&self, sink: PortId) -> Option<PortId> {
         self.routes.get(sink).copied()
     }
 
@@ -113,7 +113,7 @@ impl RoutingTable {
     /// Walks the routing table recursively until reaching a port that has
     /// no further source mapping (e.g. a physical block output or a root
     /// system input proxy).
-    pub fn resolve_source(&self, sink: PortId) -> Option<PortId> {
+    pub(crate) fn resolve_source(&self, sink: PortId) -> Option<PortId> {
         let mut current = sink;
         while let Some(next) = self.routes.get(current) {
             current = *next;
@@ -122,22 +122,22 @@ impl RoutingTable {
     }
 
     /// Check if a port has a source connection.
-    pub fn has_source(&self, sink: PortId) -> bool {
+    pub(crate) fn has_source(&self, sink: PortId) -> bool {
         self.routes.contains_key(sink)
     }
 
     /// Iterate over all (sink, source) pairs.
-    pub fn iter(&self) -> impl Iterator<Item = (PortId, PortId)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (PortId, PortId)> {
         self.routes.iter().map(|(k, v)| (k, *v))
     }
 
     /// Number of routes in the table.
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.routes.len()
     }
 
     /// Check if the routing table is empty.
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.routes.is_empty()
     }
 }

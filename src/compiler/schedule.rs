@@ -34,7 +34,7 @@ impl ExecutionSchedule {
     /// 2. Per-output dependency: an edge is added only if the source output
     ///    is `input_dependent` (its value depends on current inputs).
     ///    State-dependent outputs do not create scheduling dependencies.
-    pub fn from_topology(topo: &Topology, routing: &RoutingTable) -> FlyRulerResult<Self> {
+    pub(crate) fn from_topology(topo: &Topology, routing: &RoutingTable) -> FlyRulerResult<Self> {
         // Create a directed graph
         let mut graph: DiGraph<BlockId, ()> = DiGraph::new();
 
@@ -129,27 +129,27 @@ impl ExecutionSchedule {
     }
 
     /// Get the execution order.
-    pub fn order(&self) -> &[BlockId] {
+    pub(crate) fn order(&self) -> &[BlockId] {
         &self.order
     }
 
     /// Get the position of a block in the schedule.
-    pub fn position(&self, block: BlockId) -> Option<usize> {
+    pub(crate) fn position(&self, block: BlockId) -> Option<usize> {
         self.position.get(&block).copied()
     }
 
     /// Number of blocks in the schedule.
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.order.len()
     }
 
     /// Check if the schedule is empty.
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.order.is_empty()
     }
 
     /// 获取一个 Block 的直接前向依赖 (它依赖谁)
-    pub fn dependencies_of(&self, block_id: BlockId) -> impl Iterator<Item = BlockId> {
+    pub(crate) fn dependencies_of(&self, block_id: BlockId) -> impl Iterator<Item = BlockId> {
         let node_idx = self.block_to_node[&block_id];
         self.graph
             .neighbors_directed(node_idx, petgraph::Direction::Incoming)
@@ -157,7 +157,7 @@ impl ExecutionSchedule {
     }
 
     /// 获取一个 Block 的直接反向依赖 (谁依赖它)
-    pub fn dependents_of(&self, block_id: BlockId) -> impl Iterator<Item = BlockId> {
+    pub(crate) fn dependents_of(&self, block_id: BlockId) -> impl Iterator<Item = BlockId> {
         let node_idx = self.block_to_node[&block_id];
         self.graph
             .neighbors_directed(node_idx, petgraph::Direction::Outgoing)

@@ -15,8 +15,6 @@ from .definitions import (
     BlockDefinition,
     SystemDefinition,
     block,
-    current_scope,
-    push_scope,
     system,
 )
 from .math_namespace import MathNamespace, math

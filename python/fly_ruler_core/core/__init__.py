@@ -1,9 +1,10 @@
 """FlyRuler core package organized by declaration and runtime stage."""
 
 # Re-export Rust types under their Python names
-from .._core import PyBlockHandle as BlockHandle  # noqa: F401
-from .._core import PyIrBuilder  # noqa: F401
-from .._core import PySignal as Signal  # noqa: F401
+from .._core import PyBlockHandle as BlockHandle
+from .._core import PyIrBuilder
+from .._core import PySignal as Signal
+from .._core import PySubsystemHandle as SubsystemHandle
 from .api import (
     BlockDefinition,
     MathNamespace,
@@ -12,7 +13,6 @@ from .api import (
     block,
     connect,
     constrain,
-    current_scope,
     dstate,
     dynamics,
     effects,
@@ -39,6 +39,8 @@ from .runtime import (
 __all__ = [
     "BlockHandle",
     "BlockDefinition",
+    "Signal",
+    "SubsystemHandle",
     "SystemDefinition",
     "block",
     "system",

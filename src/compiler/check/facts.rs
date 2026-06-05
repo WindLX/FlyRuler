@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use crate::ir::SystemIr;
 use crate::ir::interface::BlockInterface;
 use crate::ir::kind::ResourceKind;
+use crate::model::path::{make_port_path, port_name, owner_path};
 
 pub(super) fn known_signal_paths(ir: &SystemIr) -> Vec<String> {
     let mut paths = Vec::new();
@@ -15,19 +16,19 @@ pub(super) fn known_signal_paths(ir: &SystemIr) -> Vec<String> {
     for (block_path, block_ir) in &ir.blocks {
         let iface = BlockInterface::from_block_ir(block_ir);
         for name in iface.inputs.keys() {
-            paths.push(format!("{block_path}::{name}"));
+            paths.push(make_port_path(block_path, name));
         }
         for name in iface.outputs.keys() {
-            paths.push(format!("{block_path}::{name}"));
+            paths.push(make_port_path(block_path, name));
         }
         for name in iface.states.keys() {
-            paths.push(format!("{block_path}::{name}"));
+            paths.push(make_port_path(block_path, name));
         }
         for name in iface.discrete_states.keys() {
-            paths.push(format!("{block_path}::{name}"));
+            paths.push(make_port_path(block_path, name));
         }
         for name in iface.params.keys() {
-            paths.push(format!("{block_path}::{name}"));
+            paths.push(make_port_path(block_path, name));
         }
     }
     paths
@@ -49,9 +50,9 @@ pub(super) fn known_resource_kinds(ir: &SystemIr) -> HashMap<String, ResourceKin
 }
 
 pub(super) fn local_signal_name(path: &str) -> &str {
-    path.rsplit("::").next().unwrap_or(path)
+    port_name(path)
 }
 
 pub(super) fn signal_owner_path(path: &str) -> Option<&str> {
-    path.rsplit_once("::").map(|(owner, _)| owner)
+    owner_path(path)
 }

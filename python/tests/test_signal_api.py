@@ -5,7 +5,7 @@ from typing import Any
 import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core._core import PyCompiler, PyResource, PySignal, expr
+from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.core.runtime.backend import MathBackend
 from fly_ruler_core.integrator import ContinuousODE, Integrator
 
@@ -114,20 +114,6 @@ def test_signal_bool_is_invalid() -> None:
         bool(fr.math.vector([1.0]))
 
 
-def test_rust_backed_signal_authoring_handle_builds_expr_nodes() -> None:
-    x = PySignal("x", [3], kind="input", path="Root.b::x")
-    y = expr("add", x, 1.0)
-    table = PyResource("Root::table", "table", "interpolator", {"method": "linear"})
-
-    payload = y.to_expr_dict()
-    assert payload["kind"] == "signal"
-    assert payload["expr"]["op"] == "add"
-    assert (x + 2.0).T.to_expr_dict()["expr"]["op"] == "transpose"
-    assert table(x).to_expr_dict()["expr"]["op"] == "resource_call"
-    with pytest.raises(TypeError, match="Signal cannot be used"):
-        bool(x)
-
-
 def test_component_requires_explicit_key_and_stable_paths() -> None:
     @fr.block
     def Gain():
@@ -140,14 +126,14 @@ def test_component_requires_explicit_key_and_stable_paths() -> None:
         return fr.outputs()
 
     with pytest.raises(TypeError, match="requires an explicit key"):
-        Bad(backend=_NumpyMiniBackend)
+        Bad()
 
     @fr.system
     def Good():
         g = Gain(key="g")
         return fr.outputs(y=g.y)
 
-    sys = Good(backend=_NumpyMiniBackend, name="good")
+    sys = Good(name="good")
     d = sys.to_schema_dict()
     assert d["blocks"]["Root.g"]["outputs"]["y"]["path"] == "Root.g::y"
 
@@ -165,7 +151,7 @@ def test_system_ir_can_compile_through_rust_owned_object_entry() -> None:
         fr.connect(u, g.u)
         return fr.outputs(y=g.y)
 
-    sys = Sys(backend=_NumpyMiniBackend, name="rust_ir_entry")
+    sys = Sys(name="rust_ir_entry")
     builder = sys  # Now returns PyIrBuilder
     plan = PyCompiler.compile_from_builder(builder)
 
@@ -196,15 +182,15 @@ def test_stateless_system_expression_compiles_and_traces_effect() -> None:
         fr.connect(b, s.b)
         return fr.outputs(y=s.y)
 
-    model = _compile(Sys(backend=_NumpyMiniBackend, name="sum"))
+    model = _compile(Sys(name="sum"))
     u = model.u.build({"a": np.array([2.0]), "b": np.array([3.0])})
-    _, _, y_flat, monitor = model.continuous_fn(
+    _, _, y_flat, effects = model.continuous_fn(
         np.array([0.0]), model.x.build(), model.xd.build(), u, model.p.build()
     )
 
     np.testing.assert_allclose(model.y.read(y_flat)["y"], np.array([5.0]))
-    assert any(path.endswith("sum::sum_value") for path in model.probe_keys)
-    np.testing.assert_allclose(model.get_monitor(monitor)[model.probe_keys[0]], [5.0])
+    assert any(path.endswith("sum::sum_value") for path in model.effect_keys)
+    np.testing.assert_allclose(model.get_effects(effects)[model.effect_keys[0]], [5.0])
 
 
 def test_continuous_dynamics_and_param_defaults_compile() -> None:
@@ -223,7 +209,7 @@ def test_continuous_dynamics_and_param_defaults_compile() -> None:
         fr.connect(u, block.u)
         return fr.outputs(y=block.y)
 
-    model = _compile(Sys(backend=_NumpyMiniBackend, name="plant"))
+    model = _compile(Sys(name="plant"))
     u = model.u.build({"u": np.array([4.0])})
     xdot, _, y_flat, _ = model.continuous_fn(
         np.array([0.0]),

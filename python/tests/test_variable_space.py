@@ -97,7 +97,7 @@ def test_variable_spaces_collect_top_level_names_and_metadata() -> None:
         fr.connect(u, b.u)
         return fr.outputs(position=b.y)
 
-    ir = Sys(backend=_NumpyMiniBackend, name="vars")
+    ir = Sys(name="vars")
     model = _compile(ir)
 
     assert model.u.names() == ["command"]
@@ -116,7 +116,7 @@ def test_so3_state_has_tangent_variable_space() -> None:
         SO3Block(key="rb")
         return fr.outputs()
 
-    ir = Sys(backend=_NumpyMiniBackend, name="so3")
+    ir = Sys(name="so3")
     model = _compile(ir)
 
     assert model.x["quat"].dim == (4,)
@@ -140,7 +140,7 @@ def test_variable_space_build_and_read_match() -> None:
         fr.connect(u, b.u)
         return fr.outputs(position=b.y)
 
-    ir = Sys(backend=_NumpyMiniBackend, name="vars")
+    ir = Sys(name="vars")
     model = _compile(ir)
 
     # build and read round-trips
@@ -165,7 +165,7 @@ def test_variable_space_qualifies_conflicting_auto_names() -> None:
         fr.connect(ub, b.u)
         return fr.outputs()
 
-    ir = Sys(backend=_NumpyMiniBackend, name="vars")
+    ir = Sys(name="vars")
     model = _compile(ir)
 
     # both blocks have "x", "mem", "gain" → qualified names

@@ -1,243 +1,290 @@
 # FlyRuler Core Architecture
 
-本文档描述 `fly_ruler_core` 的设计目标、模块边界、核心数据流与扩展约束，用于支持内核开发与架构讨论。
+本文档描述 `fly_ruler_core` 的设计目标、模块边界、核心数据流、Python↔Rust FFI 交互边界与扩展约束，用于支持内核开发与架构讨论。
+
+> 更新日期: 2026-06-04 | 状态: post subsystem-refactor + pre FFI-refactor
 
 ## 1. 设计目标
 
 `fly_ruler_core` 的职责不是直接提供完整的仿真工作流，而是提供一个稳定、可分析、可绑定的建模核心。设计目标包括：
 
-- 使用显式拓扑表达系统结构
-- 将分析、布局、调度从运行时逻辑中解耦
-- 为 Python 标准库提供高性能内核
-- 让 Rust 和 Python 两侧共享同一套结构语义
+- 使用显式拓扑表达系统结构（层级化 System/Block/Port 图）
+- 将分析、布局、调度从运行时逻辑中解耦到 Rust 编译管线
+- Rust 负责正确性与性能；Python 负责用户 API 体验与后端适配
+- 编译产物为 path-keyed 只读元数据，Python 运行时闭包直接消费
 
 ## 2. 分层结构
 
 ```text
-User Code / fly_ruler_std
+User Code / fly_ruler_std（Python）
         │
         ▼
-Python API Layer
+Python 声明层（@fr.system / @fr.block 装饰器 + 表达式构造）
+        │  写入 PyIrBuilder
+        ▼
+═══════════════════ FFI 边界 ════════════════════
         │
         ▼
-PyO3 FFI Layer
+Rust 内核
+  ├── model/      # 基础类型 + 拓扑图（DType, Dimension, Manifold, Topology）
+  ├── ir/         # 中间表示（SystemIr, BlockIr, ExprNode, OpRegistry）
+  ├── compiler/   # 编译管线（Check → Materialize → Route → Layout → Schedule → Plan → Artifact）
+  ├── error.rs    # 统一错误类型
+  └── ffi/        # PyO3 薄封装（PyIrBuilder, PyCompiler, PyCompiledPlan, ...）
         │
         ▼
-Rust Core
-  ├── model
-  ├── analysis
-  ├── error
-  └── ffi
+═══════════════════ FFI 边界 ════════════════════
+        │  返回 PyCompiledPlan（path-keyed 只读元数据）
+        ▼
+Python 运行时层（compiler.py → CompiledModel）
+  ├── 闭包生成（continuous_fn, discrete_fn, constrain_fn）
+  ├── 表达式求值器（lower_expr_node → MathBackend 分发）
+  ├── 平坦向量 ↔ 结构化 SymbolGroup 转换
+  └── 积分器（ODE 适配 + 约束施加）
 ```
 
-### `model`
+## 3. FFI 交互边界详解
 
-负责表达静态结构：
+这是本文档最重要的部分。FFI 边界将系统切分为两个明确的阶段，每个阶段有清晰的数据所有权和流向。
 
-- System
-- Block
-- Port
-- Topology
-- 类型信息与维度信息
+### 3.1 声明/Tracing 阶段（Python → Rust 写入）
 
-### `analysis`
+用户通过 `@fr.system` / `@fr.block` 装饰器声明模型拓扑。所有声明调用都直接写入 Rust 侧的 `PyIrBuilder`，Python 侧不保存任何 IR 状态。
 
-负责把拓扑变成可执行准备结果：
+```
+Python 用户代码                     Rust PyIrBuilder 方法
+─────────────────────────────────  ──────────────────────────────
+fr.input("u", (3,))             →  builder.add_input("u", [3])
+fr.state("x", (6,))             →  builder.add_state("x", [6])
+fr.param("K", (2,2))            →  builder.add_param("K", [2,2])
+fr.output("y", x + u)           →  builder.add_output("y", expr_signal)
+fr.dynamics({x: -x + u})        →  builder.add_dynamics(dict)
+fr.connect(src, dst)             →  builder.add_connection(src, dst)
+fr.outputs(pos=x, vel=v)        →  builder.add_system_output(...) × N
+fr.math.sin(x)                   →  Rust expr("sin", x) → PySignal
+x @ y                            →  PySignal.__matmul__ → Rust expr("matmul", ...)
+fr.resource.interpolator(...)   →  builder.add_resource(...) → PyResource
+```
 
-- 路由解析
-- 向量布局
-- 执行顺序
-- 运行时上下文准备
+**关键设计决策**：
+- Python 侧 `PySignal` 是 Rust 表达式树的句柄，不是 Python 数据对象。所有算术操作（`+`, `-`, `*`, `@`, `T`, `[idx]`）直接在 Rust 侧构造 `ExprNode` 树。
+- `BlockDefinition.__call__` 创建新的 tracing scope，`begin_block`/`end_block` 管理 Rust builder 状态。
+- 复杂表达式（非简单 identity signal）自动触发 `auto_expr_block()`，在 Rust 侧合成匿名 Expr Block。
+- **零 JSON 往返**：声明期间 IR 通过 PyO3 方法调用直接累积在 `PyIrBuilder.ir: SystemIr` 中，不经过序列化。
 
-### `ffi`
+### 3.2 编译阶段（Python → Rust → Python）
 
-负责：
+编译是单向的：Python 将 `PyIrBuilder` 传递给 Rust，Rust 返回 `PyCompiledPlan`。
 
-- Rust 类型到 Python 对象的映射
-- 错误向 Python 的传播
-- 高层 API 所需的桥接
+```
+Python                             Rust 编译管线
+─────────────────────────────────  ──────────────────────────────────────
+Compiler.compile(builder, backend)
+  │
+  └─ PyCompiler.compile_from_builder(builder)
+       │                               ┌─ [1] check::validate(&ir, &ops)
+       │                               ├─ [2] materialize::materialize(&ir)
+       │                               ├─ [3] RoutingTable::from_topology()
+       │                               ├─ [4] VectorLayout::from_topology()
+       │                               ├─ [5] ExecutionSchedule::from_topology()
+       │                               ├─ [6] ExecutionPlan::from_analysis()
+       │                               └─ [7] build_block_programs() + aggregate
+       │                                      │
+       └─ PyCompiledPlan ◄────────────────────┘
+              │
+              ├─ .routing          → PyConnectionPlan (sink_path → source_path)
+              ├─ .layout           → PyVectorLayout (6 × SignalMapping + manifold_indices)
+              ├─ .contexts         → [PyBlockContext] (按执行序)
+              ├─ .*_plan           → PySlicePlan / PyVariableSpacePlan
+              ├─ .block_programs   → {block_path: PyBlockProgram}
+              ├─ .diagnostics_list → [PyDiagnostic]
+              └─ .param_defaults   → {path: value}
+```
 
-### `error`
+**关键设计决策**：
+- 所有编译产物使用 **path-keyed 字符串**（如 `"Root.block::port"`）而非 Rust 内部 slotmap ID。Python 不感知 `BlockId`/`PortId`。
+- `PyBlockContext` 中的 slice（`(start, size, shape, name)` 元组）直接用于 Python 闭包中的平坦向量切片，无需额外查找。
+- `PyExprNode` 表达式树是只读的——Python 求值器按照 kind 分发（`signal` / `expr` / `literal` / `list` / `resource`），通过 `get_op_spec()` 查找后端方法名。
+- 编译产物是**不可变快照**：`PyCompiledPlan` 持有 `CompiledPlan`，Python 只读取，不修改。
 
-负责定义内核层错误语义，确保：
+### 3.3 执行阶段（纯 Python，Rust 元数据只读）
 
-- 可诊断
-- 可测试
-- 可安全暴露给 Python
+执行阶段完全在 Python 侧，**无数值数据跨越 FFI 边界**：
 
-## 3. 核心实体模型
+```python
+# compiler.py — _generate_continuous_function()
+
+def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat):
+    # Phase 0: 注入系统输入（从 Rust layout 读取切片信息）
+    for signal_path, start, size, shape in layout.inputs:
+        signal_bus[signal_path] = _reshape(backend, u_flat[start:start+size], shape)
+
+    # Phase 1: state-dependent outputs（从 Rust contexts 读取输出分类）
+    for ctx in plan.contexts:
+        for port_name, output_path in ctx.output_ports:
+            if ctx.output_sources[port_name] == "state":
+                signal_bus[output_path] = user_y_state[port_name]
+
+    # Phase 2: input-dependent outputs + derivatives（拓扑序）
+    for ctx in plan.contexts:
+        blk_u = {name: signal_bus[src] for name, src in ctx.input_routes}
+        x_dot = eval_dynamics(backend, block_prog, env, eval_context)
+        # ...
+
+    return x_dot_flat, xd_next_flat, y_flat, monitor_flat
+```
+
+**关键设计决策**：
+- Python 闭包中的 `signal_bus` 是 `dict[str, Symbol]`，key 为 path 字符串，value 为 `MathBackend[Symbol]` 实例（numpy array / CasADi MX / JAX array）。
+- Rust 不参与执行——不需要 GIL 持有、不涉及 numpy 内存传递。
+- 唯一在执行时跨越 FFI 的调用是 `get_op_spec(op_name)`（查找操作符的后端方法名，返回字符串）。
+- `MathBackend[Symbol]` 是 Python ABC，NumPy/CasADi/JAX 各自实现。Rust 核对此一无所知。
+
+### 3.4 跨边界对象总览
+
+| 方向 | 阶段 | 跨边界的对象 | 说明 |
+|------|------|-------------|------|
+| Python→Rust | 声明 | `PySignal`, `PyResource` | 表达式树句柄，按需创建 |
+| Python→Rust | 声明 | `PyIrBuilder` 方法调用 | `add_input`, `add_connection`, ... |
+| Python→Rust | 编译 | `PyIrBuilder` (整个 builder) | `PyCompiler.compile_from_builder(builder)` |
+| Rust→Python | 编译 | `PyCompiledPlan` | 完整编译产物（只读） |
+| Rust→Python | 编译 | `PyBlockContext[]` | 每块执行上下文（path, slices, routes） |
+| Rust→Python | 编译 | `PyBlockProgram[]` | 每块表达式程序（PyExprNode 树） |
+| Rust→Python | 编译 | `PyVectorLayout` | 6 路 SignalMapping + manifold_indices |
+| Rust→Python | 编译 | `PyConnectionPlan` | 路由表（sink→source） |
+| Rust→Python | 编译 | `PySlicePlan` × 6 | 平坦向量切片方案 |
+| Rust→Python | 编译 | `PyVariableSpacePlan` × 6 | 变量空间元数据（refs + defaults） |
+| Rust→Python | 运行时 | `get_op_spec(op)` | 唯一的执行时 FFI 调用（返回字符串） |
+
+### 3.5 不跨越 FFI 边界的内容
+
+| 对象 | 原因 |
+|------|------|
+| 数值数组（numpy/CasADi/JAX） | 编译产物只描述布局，数值在 Python 闭包内流动 |
+| `BlockId`, `PortId`, `SystemId` | 编译时转换为稳定 path 字符串 |
+| `MathBackend` 实现 | Rust 核不知后端存在；通过 `get_op_spec` 按名分发 |
+| 积分器 | Python 侧 pure-Python 抽象类 |
+| `VariableSpace` | Python 侧从 `PyVariableSpacePlan` 构建 |
+
+## 4. 核心实体模型
 
 ### System
 
-System 是层级化容器，用于组织：
+System 是层级化容器。`Topology` 通过 `SystemId` 父子关系支持嵌套子系统：
 
-- 子系统
-- Block
-- 系统输入/输出端口
+- `SystemData { parent: Option<SystemId>, children_systems: Vec<SystemId>, children_blocks: Vec<BlockId> }`
+- 每个 System 可暴露 SystemInput/SystemOutput 端口（通过 Proxy Port 机制连接到内部 Block）
+- `@fr.system` 嵌套调用自动创建子系统（`PyIrBuilder.begin_subsystem()` / `end_subsystem()`）
 
 ### Block
 
-Block 是最小计算单元。核心内核只关心 Block 的结构信息，而不直接承担上层物理语义。
+Block 是最小计算单元。
 
-#### 匿名 Block
+- 端口类型：Input, Output(State/Input dependent), State(Manifold), DiscreteState, Parameter
+- Block 声明通过 Rust `BlockInterface::from_block_ir()` 自动分类：`OutputSource::State` → Phase 1（可并行），`OutputSource::Input` → Phase 2（需拓扑序）
+- 参数端口支持 `default_value`，由 Rust 编译产物携带，Python `build_p()` 缺失参数时使用
 
-为减少样板代码，`System` 支持通过 `add_anonymous_block` 直接创建轻量级计算块，无需显式声明 `Block` 子类。匿名块适用于切片、拼接、算术运算、坐标变换等临时信号操作：
+### 匿名 Block
 
-- **输入推断**：`inputs` 只接受已存在的 `Port` 对象（`OutputPort`、`SystemInputPort`、`SystemOutputPort`），维度、数据类型、单位、描述自动从源端口继承。
-- **输出声明**：`outputs` 接受 `dict`（含 `dim`、`dtype`、`unit`、`description`）或 `OutputSpec` 对象。
-- **计算函数**：`compute(t, u, backend)` 接收时间、输入命名空间和数学后端，返回 `dict[str, Symbol]` 映射输出名到计算结果。
-- **自动命名**：若未提供 `name`，按 `_anon_0`、`_anon_1` … 顺序生成唯一名称。
-- **自动连线**：调用时内部已自动将输入端口连接到匿名块，用户只需连接匿名块的输出即可。
-- **返回值**：返回 `(tuple[OutputPort, ...], Block)`，前者用于下游连线，后者用于元数据检查。
+为减少样板代码，复杂表达式自动通过 `auto_expr_block()` 降级为合成 Expr Block。匿名块在拓扑、路由、布局、调度上与普通 Block 完全等价。
 
-匿名块在拓扑、路由、布局、调度上与普通 `Block` 完全等价，区别仅在于生命周期由 `System` 托管、定义以内联闭包形式提供。
+### Port
 
-Port 统一表示：
-
-- 输入
-- 输出
-- 连续状态
-- 离散状态
-- 参数
-- 系统输入
-- 系统输出
-
-Port 绑定以下属性：
-
-- 名称
-- 维度
-- 数据类型
-- 所属者
-- 描述与单位
-- 输出端口的 `source`（`"state"` / `"input"`，用于调度分析）
-
-参数端口可以在 Python `BlockDefinition` 中声明 `default`。默认值不属于
-Rust 拓扑语义，不参与路由或布局计算；它由 Python 编译产物保存，并在
-`CompiledModel.build_p()` 缺失参数时使用。这样可以让标准 Block 提供
-数值安全的默认参数，同时保持核心拓扑模型简单稳定。
+Port 统一表示 7 种端口类型（`PortKind` 枚举）。属性包括名称、维度（Scalar/Vector/Matrix）、数据类型（Float/Bool）、Manifold（Euclidean/SO3）、所属者、单位、描述。
 
 ### Topology
 
 Topology 是核心协调器，维护：
+- 所有实体的 SlotMap 注册表（O(1) 访问）
+- 连接关系（支持跨系统）
+- 层级关系（System 父子树）
+- Proxy Port 自动解析（`resolve_source()`）
 
-- 所有实体的注册表
-- 连接关系
-- 层级关系
-- 根系统引用
-
-它是分析阶段的唯一权威输入。
-
-## 4. 分析流水线
-
-分析流水线从 `Topology` 开始，逐步生成更适合运行时消费的结构。
+## 5. 编译管线（Rust 7 步管道）
 
 ```text
-Topology
-  → Routing
-  → Layout
-  → Schedule
-  → Runtime Context
+compile_system_ir_inner(system_ir)  [ffi/compiled.rs]
+
+  ├─[1] check::validate(&system_ir, &ops)          → Vec<Diagnostic>
+  │     └─ 子系统递归 IR → 展平为 flat IR → 8 类检查
+  │     └─ 有 Error → 短路返回
+  │
+  ├─[2] materialize::materialize(&system_ir)       → MaterializationResult
+  │     └─ 双路径：has_subsystems() → 递归 materialize_system()
+  │               无子系统 → 原 flat 路径（向后兼容）
+  │
+  ├─[3] RoutingTable::from_topology()               → 代理链解析
+  ├─[4] VectorLayout::from_topology()               → 平坦向量布局
+  ├─[5] ExecutionSchedule::from_topology()          → Tarjan SCC 拓扑排序
+  ├─[6] ExecutionPlan::from_analysis()              → BlockContext[] + SlicePlan[]
+  └─[7] build_probe_layout() + build_block_programs() → CompiledPlan
 ```
 
-### Routing
-
-Routing 解决“一个输入端口最终连接到哪个源端口”的问题。这里会处理：
-
-- 普通连接
-- 系统输入/输出端口
-- 跨子系统连接
-
-输出结果应当是稳定、可查询的源端口映射。
-
-### Layout
-
-Layout 把逻辑端口映射到扁平向量空间。它负责回答：
-
-- 某个端口对应哪个向量区间
-- 连续状态与离散状态如何布局
-- 输入、输出、参数如何组织
-
-这是积分器、记录器、运行时函数的关键前提。
-系统级输入和输出会按端口名称排序后分配 offset，避免 `HashMap` 迭代顺序
-导致跨进程布局漂移；参数默认值只填充已有布局，不改变 offset。
-
-### Schedule
-
-Schedule 根据连接依赖生成执行顺序。调度边基于输出端口的 `source` 属性创建：只有 `source="input"` 的输出才会产生 Block 间的调度依赖。它负责：
-
-- 保证依赖有序
-- 识别不可执行拓扑（代数环）
-- 为运行时提供稳定的 Block 遍历顺序
-
-## 5. Python 绑定策略
-
-`fly_ruler_core` 不直接暴露所有 Rust 内部结构，而是通过 Python 包装层提供更符合建模习惯的接口。
-
-### Rust 侧职责
-
-- 保证正确性
-- 保证性能
-- 提供低层能力
-
-### Python 侧职责
-
-- 提供用户友好 API
-- 提供对象组合体验
-- 对接 `fly_ruler_std`
+两级执行模型：
+- **Phase 1**：state-dependent outputs（无依赖顺序约束，可并行）
+- **Phase 2**：input-dependent outputs（按拓扑序执行，有调度边）
 
 ## 6. 数据流视角
 
 从建模到运行时准备，整体数据流如下：
 
-1. 用户在 Python 侧构建系统
-2. Python 对象调用核心 API 生成/更新拓扑
-3. 核心分析拓扑并生成执行计划
-4. Python 编译产物收集参数默认值并生成运行时闭包
-5. 上层运行时根据执行计划调用实际计算逻辑
-6. 记录器将结果输出为 Parquet 等外部格式
+1. 用户在 Python 侧用 `@fr.system` / `@fr.block` 声明系统拓扑
+2. 所有声明调用通过 PyO3 写入 Rust `PyIrBuilder`，表达式树在 Rust 侧构造
+3. `PyCompiler.compile_from_builder()` 在 Rust 侧完成全部拓扑分析
+4. `PyCompiledPlan` 返回 Python 侧，携带所有 path-keyed 执行元数据
+5. Python `compiler.py` 消费 plan 生成两阶段闭包（continuous_fn / constrain_fn / discrete_fn）
+6. 运行时闭包读取 `PyBlockContext` / `PyBlockProgram` 元数据，通过 `MathBackend` 操作数值
+7. 积分器以 ODE 适配器模式包裹 continuous_fn + constrain_fn
+8. 记录器将结果输出为 Parquet 等外部格式
 
-`fly_ruler_core` 主要覆盖第 2 到第 5 步之间的结构、分析与 Python 闭包生成。
+`fly_ruler_core` 覆盖第 2 到第 6 步之间的 Rust 编译与 Python 闭包生成。
 
 ## 7. 扩展原则
+
+### 新增 FFI 暴露
+
+新增绑定时优先暴露稳定抽象（path-keyed 字符串 + 只读 getter），而不是直接映射内部实现细节（PortId / slotmap）。
 
 ### 新增类型
 
 如果新增维度类型、端口语义或分析元数据，需要同时考虑：
-
-- Rust 数据结构定义
-- 序列化兼容性
-- Python 包装层接口
-- 现有测试覆盖
+- Rust 数据结构定义（含 serde）
+- `_core.pyi` 类型桩更新
+- Python 包装层接口（如有包装逻辑）
+- 现有测试覆盖（Rust + Python）
 
 ### 新增分析步骤
 
 新增分析步骤时建议满足：
-
 - 输入和输出明确
 - 不污染 `Topology` 的原始结构语义
 - 可独立测试
 - 能与现有编译流程清晰组合
 
-### 新增 FFI 暴露
+### FFI 边界原则
 
-新增绑定时优先暴露稳定抽象，而不是直接映射内部实现细节。
+- **Rust 侧拥有所有权**：编译产物在 Rust 侧分配，Python 持有只读引用（PyO3 引用计数）
+- **Path-keyed 字符串**：所有 Python 可见接口使用 `"Root.block::port"` 格式的稳定路径
+- **无数值跨越**：编译阶段不传递数值数组；运行时 `get_op_spec` 是唯一例外
+- **薄封装**：`ffi/` 模块只做类型适配，不包含业务逻辑
 
 ## 8. 非目标
 
 以下能力不属于 `fly_ruler_core` 的职责边界：
 
-- 标准物理模型库
-- 积分算法的业务包装
-- Parquet 数据浏览
-- Web 界面
+- 标准物理模型库（属于 `fly_ruler_std`）
+- 积分算法的具体实现（属于 `fly_ruler_std` 的 `Integrator` 子类）
+- Parquet 数据浏览（属于 `fly_ruler_plot`）
+- Web 界面（属于 `fly_ruler_graph` / `fly_ruler_plot`）
+- 自动微分和 JIT 编译（由 `MathBackend` 实现方提供，如 CasADi/JAX）
 - 面向最终用户的完整项目脚手架
 
-这些能力分别由 `fly_ruler_std`、`fly_ruler_plot` 或上层工具承担。
+这些能力分别由 `fly_ruler_std`、`fly_ruler_plot`、`fly_ruler_graph` 或上层工具承担。
 
 ## 9. 开发建议
 
 - 结构变更优先补 Rust 单元测试
-- Python 绑定变更同步补 Python 接口测试
-- 参数默认值、向量构建等 Python 层行为优先补 Python 编译器测试
+- Python 绑定变更同步补 Python 接口测试 + 更新 `_core.pyi` 类型桩
+- 参数默认值、向量构建等 Python 层行为优先补 `test_compiler.py`
 - 任何布局、调度、路由变更都应从行为角度补回归用例
-- 更新架构时，先改 `ARCHITECTURE.md`，再改 README 和文档站摘要
+- 更新架构时，先改 `ARCHITECTURE.md`（详细分析），再改 `docs/ARCHITECTURE.md`（设计概述），最后同步 VitePress 文档站

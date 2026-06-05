@@ -6,8 +6,8 @@
 
 作用域感知
 ----------
-所有声明函数都通过 ``current_scope()`` 获取当前追踪作用域，
-从而知道应该将端口/连接写入哪个 Rust ``PyIrBuilder``。
+所有声明函数都通过 Rust thread-local ``CURRENT_BUILDER`` 获取当前 builder，
+由 Rust ``PyIrBuilder.scope_stack`` 负责 scope 管理。
 
 - 在 **system 作用域** 中：``fr.input`` 声明系统根输入端口，
   其他声明函数（state/dstate/param 等）不可用。
@@ -23,10 +23,24 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from ..._core import PySignal
-from ..._core import expr as _expr_fn
+from ..._core import (
+    PySignal,
+    _fr_connect,
+    _fr_constrain,
+    _fr_dstate,
+    _fr_dynamics,
+    _fr_effects,
+    _fr_input,
+    _fr_next_step,
+    _fr_output,
+    _fr_param,
+    _fr_resource,
+    _fr_state,
+    _fr_system_output,
+    _get_current_builder,
+    expr,
+)
 from ...basic import Dimension, DType, ManifoldType
-from .definitions import current_scope
 
 # ---------------------------------------------------------------------------
 # Signal helpers
@@ -37,7 +51,7 @@ def _as_signal(value: Any) -> PySignal:
     """将非 PySignal 值包装为常量 Signal。"""
     if isinstance(value, PySignal):
         return value
-    return _expr_fn("const", value)
+    return expr("const", value)
 
 
 # ---------------------------------------------------------------------------
@@ -59,9 +73,7 @@ def input(
     在 ``@fr.system`` 函数体内调用时声明系统根输入端口；
     在 ``@fr.block`` 函数体内调用时声明组件输入端口。
     """
-    return current_scope().builder.add_input(
-        name, dim, dtype=dtype, unit=unit, description=description
-    )
+    return _fr_input(name, dim, dtype=dtype, unit=unit, description=description)
 
 
 def state(
@@ -78,7 +90,7 @@ def state(
 
     仅可在 ``@fr.block`` 函数体内使用。
     """
-    return current_scope().builder.add_state(
+    return _fr_state(
         name, dim, manifold=manifold, dtype=dtype, unit=unit, description=description
     )
 
@@ -96,9 +108,7 @@ def dstate(
 
     仅可在 ``@fr.block`` 函数体内使用。
     """
-    return current_scope().builder.add_dstate(
-        name, dim, dtype=dtype, unit=unit, description=description
-    )
+    return _fr_dstate(name, dim, dtype=dtype, unit=unit, description=description)
 
 
 def param(
@@ -115,7 +125,7 @@ def param(
 
     仅可在 ``@fr.block`` 函数体内使用。
     """
-    return current_scope().builder.add_param(
+    return _fr_param(
         name,
         dim,
         default_value=default,
@@ -151,8 +161,8 @@ def output(
     """
     sig = _as_signal(value)
     # Wrap in identity expression to override inferred dim with explicit one.
-    wrapped = _expr_fn("identity", sig, shape=dim, dtype=dtype)
-    return current_scope().builder.add_output(
+    wrapped = expr("identity", sig, shape=dim, dtype=dtype)
+    return _fr_output(
         name, wrapped, dim=dim, dtype=dtype, unit=unit, description=description
     )
 
@@ -164,17 +174,15 @@ def output(
 
 def effects(**items: Any) -> None:
     """
-    声明探针（effects/probes）。
+    声明 effects。
 
-    探针是任意表达式，在每个仿真步被求值并记录，用于监控。
+    effects 是任意表达式，在每个仿真步被求值并记录。
 
     Usage::
 
         fr.effects(energy=0.5 * m * v**2, speed=v)
     """
-    current_scope().builder.add_effects(
-        {name: _as_signal(value) for name, value in items.items()}
-    )
+    _fr_effects({name: _as_signal(value) for name, value in items.items()})
 
 
 def dynamics(items: Mapping[PySignal, Any]) -> None:
@@ -191,9 +199,7 @@ def dynamics(items: Mapping[PySignal, Any]) -> None:
         状态 Signal → 右侧表达式 的映射。键必须是 ``fr.state(...)``
         返回的 PySignal。
     """
-    current_scope().builder.add_dynamics(
-        {state_sig: _as_signal(value) for state_sig, value in items.items()}
-    )
+    _fr_dynamics({state_sig: _as_signal(value) for state_sig, value in items.items()})
 
 
 def next_step(items: Mapping[PySignal, Any]) -> None:
@@ -204,7 +210,7 @@ def next_step(items: Mapping[PySignal, Any]) -> None:
 
         fr.next_step({counter: counter + 1})
     """
-    current_scope().builder.add_next_step(
+    _fr_next_step(
         {dstate_sig: _as_signal(value) for dstate_sig, value in items.items()}
     )
 
@@ -219,9 +225,7 @@ def constrain(items: Mapping[PySignal, Any]) -> None:
 
         fr.constrain({q: q / norm(q)})  # 四元数归一化
     """
-    current_scope().builder.add_constraints(
-        {state_sig: _as_signal(value) for state_sig, value in items.items()}
-    )
+    _fr_constrain({state_sig: _as_signal(value) for state_sig, value in items.items()})
 
 
 # ---------------------------------------------------------------------------
@@ -249,17 +253,16 @@ def outputs(**items: Any) -> dict[str, PySignal]:
     dict[str, PySignal]
         名称 → 系统输出 PySignal 的映射。
     """
-    scope = current_scope()
-    if scope.kind != "system":
+    builder = _get_current_builder()
+    if builder.scope_kind not in ("system", "subsystem"):
         raise RuntimeError(
             "fr.outputs(...) is only valid as an @fr.system return value."
         )
 
-    builder = scope.builder
     result: dict[str, PySignal] = {}
     for name, value in items.items():
         sig = value if isinstance(value, PySignal) else _as_signal(value)
-        result[name] = builder.add_system_output(
+        result[name] = _fr_system_output(
             name,
             sig,
             dim=sig.dim,
@@ -287,4 +290,4 @@ def connect(src: PySignal, dst: PySignal) -> None:
         fr.connect(u, plant.u)           # 系统输入 → 组件输入
         fr.connect(plant1.y, plant2.u)   # 组件输出 → 组件输入
     """
-    current_scope().builder.add_connection(src, dst)
+    _fr_connect(src, dst)

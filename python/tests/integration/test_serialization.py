@@ -39,7 +39,7 @@ def test_dump_empty_system() -> None:
     def Sys():
         return fr.outputs()
 
-    result = fr.dump_system(Sys(backend=_NumpyMiniBackend, name="Root"))
+    result = fr.dump_system(Sys(name="Root"))
     assert isinstance(result, dict)
     assert result["name"] == "Root"
     assert result["blocks"] == {}
@@ -58,9 +58,9 @@ def test_dump_system_blocks_connections_and_ports() -> None:
         fr.connect(src.y, dst.src)
         return fr.outputs(sys_out=dst.y)
 
-    result = fr.dump_system(Sys(backend=_NumpyMiniBackend, name="Root"))
+    result = fr.dump_system(Sys(name="Root"))
     assert set(result["blocks"]) == {"Root.Src", "Root.Dst"}
-    assert result["blocks"]["Root.Src"]["inputs"]["src"]["dim"] == []
+    assert result["blocks"]["Root.Src"]["inputs"]["src"]["dim"] == [1]
     assert result["connections"][0]["src"] == "Root::sys_in"
     assert result["connections"][1]["dst"] == "Root.Dst::src"
     assert (
@@ -91,12 +91,12 @@ def test_dump_system_preserves_config_and_expression_data() -> None:
         fr.connect(u, g.u)
         return fr.outputs(y=g.y)
 
-    result = fr.dump_system(Sys(backend=_NumpyMiniBackend, name="WithEffects"))
+    result = fr.dump_system(Sys(name="WithEffects"))
     block = result["blocks"]["Root.gain"]
     assert block["type_id"] == "GainBlock"
     # config is {} in the builder (Rust serialization uses Map, normalized to {})
     assert block["config"] == {}
-    assert block["outputs"]["y"]["kind"] == "Output"
+    assert block["outputs"]["y"]["kind"] == "output"
     assert block["output_exprs"]["y"]["kind"] == "signal"
     assert block["effects"]["monitor"]["kind"] == "signal"
 
@@ -107,7 +107,7 @@ def test_dump_to_file_writes_formal_schema() -> None:
         IOBlock(key="Block")
         return fr.outputs()
 
-    ir = Sys(backend=_NumpyMiniBackend, name="Root")
+    ir = Sys(name="Root")
     filepath = Path(mkdtemp()) / "system.json"
     result = fr.dump_system_to_file(ir, filepath)
     assert result == filepath

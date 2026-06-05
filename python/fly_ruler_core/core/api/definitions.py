@@ -1,6 +1,6 @@
 """
 @fr.block 和 @fr.system 装饰器
-=================================
+==================================
 
 定义了将 Python 函数转换为组件/系统定义的核心装饰器。
 
@@ -15,64 +15,25 @@
 ``SystemDefinition``
 --------------------
 - 当用户写 ``@fr.system`` 时，函数被包装为 ``SystemDefinition`` 实例。
-- 调用 ``MySystem(backend=..., name=...)`` 创建 ``PyIrBuilder``，
+- 调用 ``MySystem(name=...)`` 创建 ``PyIrBuilder``，
   推入追踪作用域，执行系统函数体，收集根输入、组件实例、连接和输出。
 
 所有声明函数（fr.input, fr.state, fr.output, fr.dynamics 等）在调用时
 直接写入 Rust builder，不需要 Python-side IR 聚合。
+
+Scope 管理完全由 Rust PyIrBuilder 负责。各个声明函数通过 Rust thread-local
+查找当前 builder，Python 侧不再维护 builder 栈。
 """
 
 from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Mapping
-from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass
-from typing import Any, Generic, Iterator, Literal, TypeVar
+from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel
 
-from ..._core import PyBlockHandle, PyIrBuilder
-
-# ---------------------------------------------------------------------------
-# 追踪作用域基础设施
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class TraceScope:
-    """追踪栈中的一个帧，代表当前正在声明的 system 或 block。"""
-
-    kind: Literal["system", "block"]
-    path: str
-    builder: PyIrBuilder
-
-
-_scope_stack: ContextVar[tuple[TraceScope, ...]] = ContextVar(
-    "fly_ruler_signal_scope_stack", default=()
-)
-
-
-def current_scope() -> TraceScope:
-    """获取当前追踪作用域（栈顶帧）。"""
-    stack = _scope_stack.get()
-    if not stack:
-        raise RuntimeError(
-            "FlyRuler declarations must run inside @fr.system or @fr.block."
-        )
-    return stack[-1]
-
-
-@contextmanager
-def push_scope(scope: TraceScope) -> Iterator[None]:
-    """推入一个新作用域，退出时自动弹出。"""
-    token = _scope_stack.set((*_scope_stack.get(), scope))
-    try:
-        yield
-    finally:
-        _scope_stack.reset(token)
-
+from ..._core import PyBlockHandle, PyIrBuilder, PySubsystemHandle, _get_current_builder
 
 # ---------------------------------------------------------------------------
 # 泛型参数
@@ -137,17 +98,13 @@ class BlockDefinition(Generic[T]):
         if key is None:
             raise TypeError(f"{self.type_id}(...) requires an explicit key='...'.")
 
-        parent = current_scope()
-        builder = parent.builder
-        block_path = builder.begin_block(key, self.type_id)
-
-        child_scope = TraceScope("block", path=block_path, builder=builder)
-
-        with push_scope(child_scope):
-            # 执行用户函数体，声明直接写入 Rust builder
-            # 不需要返回值，所有声明已直接写入
+        builder = _get_current_builder()
+        builder.begin_block(key, self.type_id)
+        try:
             self.fn(*args, **kwargs)
-
+        except Exception:
+            builder.end_block()
+            raise
         return builder.end_block()
 
 
@@ -157,7 +114,11 @@ class BlockDefinition(Generic[T]):
 
 
 class SystemDefinition(Generic[T]):
-    """装饰后的系统定义。"""
+    """装饰后的系统定义。
+
+    当作为顶级系统调用时创建一个新的系统 IR builder。
+    当嵌套在另一个系统定义内调用时创建一个子系统。
+    """
 
     def __init__(self, fn: Callable[..., T]):
         self.fn = fn
@@ -167,19 +128,45 @@ class SystemDefinition(Generic[T]):
     def __call__(
         self,
         *args: Any,
-        backend: type | None = None,
+        key: str | None = None,
         name: str | None = None,
         **kwargs: Any,
-    ) -> PyIrBuilder:
-        """创建系统 IR builder。"""
-        builder = PyIrBuilder()
-        builder.begin_system(name or self.fn.__name__)
-        scope = TraceScope("system", path="Root", builder=builder)
-        with push_scope(scope):
-            # 执行用户函数体，声明直接写入 Rust builder
-            self.fn(*args, **kwargs)
-        builder.end_system()
-        return builder
+    ) -> PyIrBuilder | "PySubsystemHandle":
+        """创建系统 IR builder 或嵌套子系统。
+
+        当没有父作用域时（顶级调用），创建新的 PyIrBuilder 并返回。
+        当在 @fr.system 或子系统内部调用时，将子系统附加到父 builder。
+        """
+        name = key or name or self.fn.__name__
+
+        try:
+            parent_builder = _get_current_builder()
+        except (RuntimeError, ValueError):
+            parent_builder = None
+
+        if parent_builder is not None and parent_builder.scope_kind in (
+            "system",
+            "subsystem",
+        ):
+            # 嵌套子系统路径
+            parent_builder.begin_subsystem(name)
+            try:
+                self.fn(*args, **kwargs)
+            except Exception:
+                parent_builder.end_subsystem()
+                raise
+            return parent_builder.end_subsystem()
+        else:
+            # 顶级系统路径
+            builder = PyIrBuilder()
+            builder.begin_system(name)  # Rust 侧自动注册 TLS
+            try:
+                self.fn(*args, **kwargs)
+            except Exception:
+                builder.end_system()  # 异常时清理 TLS
+                raise
+            builder.end_system()  # Rust 侧自动注销 TLS
+            return builder
 
 
 # ---------------------------------------------------------------------------

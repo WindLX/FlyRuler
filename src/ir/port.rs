@@ -78,15 +78,3 @@ impl From<&PortDecl> for PortIr {
         }
     }
 }
-
-impl PortIr {
-    /// Return `true` if this port is a block input (kind = `Input`).
-    pub(crate) fn is_input(&self) -> bool {
-        self.signal_kind == Some(SignalKind::Input)
-    }
-
-    /// Return `true` if this port is a system input (kind = `SystemInput`).
-    pub(crate) fn is_system_input(&self) -> bool {
-        self.signal_kind == Some(SignalKind::SystemInput)
-    }
-}

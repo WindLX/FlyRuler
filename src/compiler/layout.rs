@@ -26,7 +26,7 @@ pub struct SignalMapping {
 }
 
 impl SignalMapping {
-    pub fn from_ports_iter(ports: impl Iterator<Item = (PortId, Dimension)>) -> Self {
+    pub(crate) fn from_ports_iter(ports: impl Iterator<Item = (PortId, Dimension)>) -> Self {
         let (port_layout, offset) = ports.fold(
             (HashMap::new(), 0),
             |(mut layout, mut offset), (port_id, dim)| {
@@ -44,41 +44,24 @@ impl SignalMapping {
     }
 
     /// Build signal mapping from a list of ports with their dimensions.
-    pub fn from_ports(ports: &[(PortId, Dimension)]) -> Self {
+    pub(crate) fn from_ports(ports: &[(PortId, Dimension)]) -> Self {
         Self::from_ports_iter(ports.iter().cloned())
     }
 
     /// Get the (start_index,shape) for a port.
-    pub fn get_layout(&self, port: PortId) -> Option<(usize, Dimension)> {
+    pub(crate) fn get_layout(&self, port: PortId) -> Option<(usize, Dimension)> {
         self.port_layout
             .get(&port)
             .map(|(start, dim)| (*start, *dim))
     }
 
-    /// Get the start index for a port.
-    pub fn get_start(&self, port: PortId) -> Option<usize> {
-        self.port_layout.get(&port).map(|(start, _)| *start)
-    }
-
-    /// Get the size for a port.
-    pub fn get_size(&self, port: PortId) -> Option<usize> {
-        self.port_layout
-            .get(&port)
-            .map(|(_, dim)| dim.num_elements())
-    }
-
-    /// Get the dimension for a port.
-    pub fn get_dim(&self, port: PortId) -> Option<Dimension> {
-        self.port_layout.get(&port).map(|(_, dim)| *dim)
-    }
-
     /// Total size of the flat vector.
-    pub fn total_size(&self) -> usize {
+    pub(crate) fn total_size(&self) -> usize {
         self.total_size
     }
 
     /// Iterate over all (port_id, start, dimension) tuples.
-    pub fn iter(&self) -> impl Iterator<Item = (PortId, usize, Dimension)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (PortId, usize, Dimension)> {
         self.port_layout
             .iter()
             .map(|(&k, &(start, dim))| (k, start, dim))
@@ -98,116 +81,91 @@ pub struct ManifoldMapping {
 
 impl ManifoldMapping {
     /// Build manifold mapping from a list of ports with their manifolds.
-    pub fn from_ports(ports: &[(PortId, Manifold)]) -> Self {
+    pub(crate) fn from_ports(ports: &[(PortId, Manifold)]) -> Self {
         let port_manifolds = ports.iter().copied().collect();
         Self { port_manifolds }
     }
 
-    /// Get the manifold for a port.
-    pub fn get_manifold(&self, port: PortId) -> Option<Manifold> {
-        self.port_manifolds.get(&port).copied()
-    }
-
-    /// Check if a port has manifold information.
-    pub fn has_manifold(&self, port: PortId) -> bool {
-        self.port_manifolds.contains_key(&port)
-    }
-
     /// Iterate over all (port_id, manifold) tuples.
-    pub fn iter(&self) -> impl Iterator<Item = (PortId, Manifold)> + '_ {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (PortId, Manifold)> + '_ {
         self.port_manifolds.iter().map(|(&k, &v)| (k, v))
-    }
-
-    /// Number of ports with manifold information.
-    pub fn len(&self) -> usize {
-        self.port_manifolds.len()
-    }
-
-    /// Check if the mapping is empty.
-    pub fn is_empty(&self) -> bool {
-        self.port_manifolds.is_empty()
     }
 }
 
-/// Maps string keys (probe names) to indices in flat signal vectors.
+/// Maps string keys (effect names) to indices in flat signal vectors.
 ///
-/// This is used for dynamic probe/monitor signals that are discovered
+/// This is used for dynamic effect signals that are discovered
 /// during tracing phase of compilation. Unlike SignalMapping which uses
-/// PortId, this uses string paths like "block_name.probe_name".
+/// PortId, this uses string paths like "block_name.effect_name".
 #[derive(Debug, Clone, Default)]
-pub struct ProbeMapping {
-    /// Map from probe path to (start_index, dimension)
-    probe_layout: HashMap<String, (usize, Dimension)>,
-    /// Ordered list of probe paths (preserves insertion order)
+pub struct EffectLayout {
+    /// Map from effect path to (start_index, dimension)
+    effect_layout: HashMap<String, (usize, Dimension)>,
+    /// Ordered list of effect paths (preserves insertion order)
     ordered_paths: Vec<String>,
     /// Total size of the flat vector
     total_size: usize,
 }
 
-impl ProbeMapping {
-    /// Create a new empty probe mapping.
-    pub fn new() -> Self {
+impl EffectLayout {
+    /// Create a new empty effect layout.
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    /// Add a probe entry with given path and size.
-    /// Returns the start index of the added probe.
-    pub fn add(&mut self, path: impl Into<String>, dim: Dimension) -> usize {
+    /// Add an effect entry with given path and size.
+    /// Returns the start index of the added effect.
+    pub(crate) fn add(&mut self, path: impl Into<String>, dim: Dimension) -> usize {
         let path = path.into();
         let start = self.total_size;
-        self.probe_layout.insert(path.clone(), (start, dim));
+        self.effect_layout.insert(path.clone(), (start, dim));
         self.ordered_paths.push(path);
         self.total_size += dim.num_elements();
         start
     }
 
-    /// Get the (start_index, dimension) for a probe path.
-    pub fn get_layout(&self, path: &str) -> Option<(usize, Dimension)> {
-        self.probe_layout.get(path).copied()
+    /// Get the (start_index, dimension) for an effect path.
+    pub(crate) fn get_layout(&self, path: &str) -> Option<(usize, Dimension)> {
+        self.effect_layout.get(path).copied()
     }
 
-    /// Get the start index for a probe path.
-    pub fn get_start(&self, path: &str) -> Option<usize> {
-        self.probe_layout.get(path).map(|(start, _)| *start)
+    /// Get the start index for an effect path.
+    pub(crate) fn get_start(&self, path: &str) -> Option<usize> {
+        self.effect_layout.get(path).map(|(start, _)| *start)
     }
 
-    /// Get the size for a probe path.
-    pub fn get_size(&self, path: &str) -> Option<usize> {
-        self.probe_layout
+    /// Get the size for an effect path.
+    pub(crate) fn get_size(&self, path: &str) -> Option<usize> {
+        self.effect_layout
             .get(path)
             .map(|(_, dim)| dim.num_elements())
     }
 
-    /// Check if a probe path exists.
-    pub fn contains(&self, path: &str) -> bool {
-        self.probe_layout.contains_key(path)
+    /// Check if an effect path exists.
+    pub(crate) fn contains(&self, path: &str) -> bool {
+        self.effect_layout.contains_key(path)
     }
 
     /// Total size of the flat vector.
-    pub fn total_size(&self) -> usize {
+    pub(crate) fn total_size(&self) -> usize {
         self.total_size
     }
 
-    /// Number of probes.
-    pub fn len(&self) -> usize {
-        self.probe_layout.len()
-    }
-
-    /// Check if the mapping is empty.
-    pub fn is_empty(&self) -> bool {
-        self.probe_layout.is_empty()
+    /// Number of effects.
+    pub(crate) fn len(&self) -> usize {
+        self.effect_layout.len()
     }
 
     /// Iterate over all (path, start, shape) tuples in insertion order.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, usize, Dimension)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, usize, Dimension)> {
         self.ordered_paths.iter().map(|path| {
-            let (start, dim) = self.probe_layout[path];
+            let (start, dim) = self.effect_layout[path];
             (path.as_str(), start, dim)
         })
     }
 
     /// Get the ordered paths.
-    pub fn paths(&self) -> &[String] {
+    pub(crate) fn paths(&self) -> &[String] {
         &self.ordered_paths
     }
 }
@@ -248,7 +206,7 @@ pub struct VectorLayout {
 
 impl VectorLayout {
     /// Build vector layout from topology.
-    pub fn from_topology(topo: &Topology) -> FlyRulerResult<Self> {
+    pub(crate) fn from_topology(topo: &Topology) -> FlyRulerResult<Self> {
         let sorted_block_ids = topo.sorted_block_ids();
 
         let mut continuous_states_ports = Vec::new();
@@ -334,7 +292,7 @@ impl VectorLayout {
     }
 
     /// Get dimension info for the model.
-    pub fn dimensions(&self) -> ModelDimensions {
+    pub(crate) fn dimensions(&self) -> ModelDimensions {
         ModelDimensions {
             n_continuous_states: self.continuous_states.total_size(),
             n_discrete_states: self.discrete_states.total_size(),
@@ -344,16 +302,6 @@ impl VectorLayout {
         }
     }
 
-    /// Check if the model has any continuous states.
-    pub fn has_continuous_dynamics(&self) -> bool {
-        self.continuous_states.total_size() > 0
-    }
-
-    /// Check if the model has any discrete states.
-    pub fn has_discrete_dynamics(&self) -> bool {
-        self.discrete_states.total_size() > 0
-    }
-
     /// Build manifold indices plan for integration.
     ///
     /// Groups state indices by their manifold type. Each manifold type
@@ -361,7 +309,7 @@ impl VectorLayout {
     ///
     /// This is used by the integrator to apply geometric integration
     /// methods.
-    pub fn build_manifold_indices_plan(&self) -> ManifoldIndicesPlan {
+    pub(crate) fn build_manifold_indices_plan(&self) -> ManifoldIndicesPlan {
         let mut plan: ManifoldIndicesPlan = HashMap::new();
 
         for (port_id, manifold) in self.continuous_manifolds.iter() {
@@ -398,6 +346,20 @@ mod tests {
     use crate::ids::PortId;
     use crate::model::Topology;
     use crate::model::types::{DType, Dimension, Manifold, OutputSource};
+
+    impl SignalMapping {
+        /// Get the start index for a port.
+        pub(crate) fn get_start(&self, port: PortId) -> Option<usize> {
+            self.port_layout.get(&port).map(|(start, _)| *start)
+        }
+
+        /// Get the size for a port.
+        pub(crate) fn get_size(&self, port: PortId) -> Option<usize> {
+            self.port_layout
+                .get(&port)
+                .map(|(_, dim)| dim.num_elements())
+        }
+    }
 
     #[test]
     fn test_signal_mapping_from_single_port() {
@@ -545,26 +507,6 @@ mod tests {
         let dims = layout.dimensions();
         assert_eq!(dims.n_inputs, 1);
         assert_eq!(dims.n_outputs, 1);
-    }
-
-    #[test]
-    fn test_compiler_analysis_has_continuous_dynamics() {
-        let (topo, _, _, _) = create_simple_topology();
-
-        let layout = VectorLayout::from_topology(&topo).unwrap();
-
-        // Simple topology has no continuous states
-        assert!(!layout.has_continuous_dynamics());
-    }
-
-    #[test]
-    fn test_compiler_analysis_has_discrete_dynamics() {
-        let (topo, _, _, _) = create_simple_topology();
-
-        let layout = VectorLayout::from_topology(&topo).unwrap();
-
-        // Simple topology has no discrete states
-        assert!(!layout.has_discrete_dynamics());
     }
 
     #[test]

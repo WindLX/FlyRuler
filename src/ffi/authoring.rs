@@ -34,54 +34,6 @@ fn json_to_expr_node(value: Value) -> ExprNode {
     }
 }
 
-fn signal_kind_from_str(kind: &str) -> PyResult<SignalKind> {
-    match kind {
-        "input" => Ok(SignalKind::Input),
-        "state" => Ok(SignalKind::State),
-        "dstate" => Ok(SignalKind::DiscreteState),
-        "param" => Ok(SignalKind::Param),
-        "output" => Ok(SignalKind::Output),
-        "system_input" => Ok(SignalKind::SystemInput),
-        "system_output" => Ok(SignalKind::SystemOutput),
-        "expr" => Ok(SignalKind::Expr),
-        "const" => Ok(SignalKind::Const),
-        _ => Err(FlyRulerError::InvalidSignalKind {
-            kind: kind.to_string(),
-        }
-        .into()),
-    }
-}
-
-fn signal_kind_to_str(kind: SignalKind) -> &'static str {
-    match kind {
-        SignalKind::Input => "input",
-        SignalKind::State => "state",
-        SignalKind::DiscreteState => "dstate",
-        SignalKind::Param => "param",
-        SignalKind::Output => "output",
-        SignalKind::SystemInput => "system_input",
-        SignalKind::SystemOutput => "system_output",
-        SignalKind::Expr => "expr",
-        SignalKind::Const => "const",
-    }
-}
-
-fn resource_kind_from_str(kind: &str) -> PyResult<ResourceKind> {
-    match kind {
-        "interpolator" => Ok(ResourceKind::Interpolator),
-        _ => Err(FlyRulerError::InvalidResourceKind {
-            kind: kind.to_string(),
-        }
-        .into()),
-    }
-}
-
-fn resource_kind_to_str(kind: ResourceKind) -> &'static str {
-    match kind {
-        ResourceKind::Interpolator => "interpolator",
-    }
-}
-
 fn infer_json_shape(value: &Value) -> Vec<usize> {
     match value {
         Value::Array(items) => {
@@ -279,39 +231,6 @@ pub struct PySignal {
 
 #[pymethods]
 impl PySignal {
-    #[new]
-    #[pyo3(signature = (name, dim=None, *, kind="expr", path="", dtype="Float", unit="", description="", default_value=None, manifold=None))]
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        py: Python<'_>,
-        name: String,
-        dim: Option<Vec<usize>>,
-        kind: &str,
-        path: &str,
-        dtype: &str,
-        unit: &str,
-        description: &str,
-        default_value: Option<Py<PyAny>>,
-        manifold: Option<&str>,
-    ) -> PyResult<Self> {
-        Ok(Self {
-            name,
-            path: path.to_string(),
-            kind: signal_kind_from_str(kind)?,
-            dim: Dimension::try_from_vec(&dim.unwrap_or_else(|| vec![1]))?,
-            dtype: DType::try_from_str(dtype)?,
-            unit: unit.to_string(),
-            description: description.to_string(),
-            expr: None,
-            expr_id: None,
-            default_value: default_value
-                .as_ref()
-                .map(|value| py_to_json_value(py, value.bind(py)))
-                .transpose()?,
-            manifold: manifold.map(Manifold::try_from_str).transpose()?,
-        })
-    }
-
     #[getter]
     fn name(&self) -> &str {
         &self.name
@@ -323,8 +242,18 @@ impl PySignal {
     }
 
     #[getter]
-    pub fn kind(&self) -> String {
-        signal_kind_to_str(self.kind).to_string()
+    pub fn kind(&self) -> &'static str {
+        match self.kind {
+            SignalKind::Input => "input",
+            SignalKind::State => "state",
+            SignalKind::DiscreteState => "dstate",
+            SignalKind::Param => "param",
+            SignalKind::Output => "output",
+            SignalKind::SystemInput => "system_input",
+            SignalKind::SystemOutput => "system_output",
+            SignalKind::Expr => "expr",
+            SignalKind::Const => "const",
+        }
     }
 
     #[getter]
@@ -488,7 +417,7 @@ impl PySignal {
 }
 
 impl PySignal {
-    pub fn to_expr_node(&self) -> ExprNode {
+    pub(crate) fn to_expr_node(&self) -> ExprNode {
         ExprNode::Signal {
             name: self.name.clone(),
             path: self.path.clone(),
@@ -504,7 +433,7 @@ impl PySignal {
 
     /// Construct a PySignal from its constituent parts (used by PyIrBuilder).
     #[allow(clippy::too_many_arguments)]
-    pub fn from_parts(
+    pub(crate) fn from_parts(
         name: String,
         path: String,
         kind: SignalKind,
@@ -514,8 +443,8 @@ impl PySignal {
         description: String,
         expr: Option<Box<ExprNode>>,
         expr_id: Option<String>,
-        manifold: Option<String>,
-        default_value: Option<String>,
+        manifold: Option<Manifold>,
+        default_value: Option<Value>,
     ) -> Self {
         Self {
             name,
@@ -527,8 +456,8 @@ impl PySignal {
             description,
             expr,
             expr_id,
-            manifold: manifold.map(|m| Manifold::try_from_str(&m).unwrap_or(Manifold::Euclidean)),
-            default_value: default_value.map(Value::String),
+            manifold,
+            default_value,
         }
     }
 
@@ -553,27 +482,6 @@ pub struct PyResource {
 
 #[pymethods]
 impl PyResource {
-    #[new]
-    #[pyo3(signature = (path, name, kind, data=None))]
-    fn new(
-        py: Python<'_>,
-        path: String,
-        name: String,
-        kind: &str,
-        data: Option<Py<PyAny>>,
-    ) -> PyResult<Self> {
-        Ok(Self {
-            path,
-            name,
-            resource_kind: resource_kind_from_str(kind)?,
-            data: data
-                .as_ref()
-                .map(|value| py_to_json_value(py, value.bind(py)))
-                .transpose()?
-                .unwrap_or_else(|| json!({})),
-        })
-    }
-
     #[getter]
     fn path(&self) -> &str {
         &self.path
@@ -586,7 +494,7 @@ impl PyResource {
 
     #[getter]
     fn kind(&self) -> String {
-        resource_kind_to_str(self.resource_kind).to_string()
+        self.resource_kind.to_string()
     }
 
     fn to_expr_json(&self) -> PyResult<String> {
@@ -626,7 +534,7 @@ impl PyResource {
 }
 
 impl PyResource {
-    pub fn to_expr_node(&self) -> ExprNode {
+    pub(crate) fn to_expr_node(&self) -> ExprNode {
         ExprNode::Resource {
             path: self.path.clone(),
             name: self.name.clone(),
@@ -636,7 +544,7 @@ impl PyResource {
     }
 
     /// Construct a PyResource from parts (used by PyIrBuilder).
-    pub fn from_parts(
+    pub(crate) fn from_parts(
         path: String,
         name: String,
         resource_kind: ResourceKind,
@@ -651,7 +559,7 @@ impl PyResource {
     }
 
     /// Access the resource data.
-    pub fn data(&self) -> &Value {
+    pub(crate) fn data(&self) -> &Value {
         &self.data
     }
 }
@@ -672,14 +580,6 @@ impl PyBlockHandle {
 
 #[pymethods]
 impl PyBlockHandle {
-    #[new]
-    fn new(path: String) -> Self {
-        Self {
-            path,
-            signals: HashMap::new(),
-        }
-    }
-
     #[getter]
     fn path(&self) -> &str {
         &self.path
@@ -701,6 +601,61 @@ impl PyBlockHandle {
 
     fn __repr__(&self) -> String {
         format!("BlockHandle({})", self.path)
+    }
+}
+
+/// Handle returned by ``PyIrBuilder.end_subsystem()``.
+///
+/// Provides attribute access to the subsystem's exposed ports (those declared
+/// via ``fr.outputs()`` / ``builder.add_system_output()``).  Internally the
+/// ports are populated from the completed subsystem IR's ``system_outputs``
+/// list at the time ``end_subsystem`` is called, so they are always available.
+#[pyclass]
+#[derive(Clone)]
+pub struct PySubsystemHandle {
+    path: String,
+    name: String,
+    ports: HashMap<String, PySignal>,
+}
+
+impl PySubsystemHandle {
+    pub fn new(path: String, name: String, ports: HashMap<String, PySignal>) -> Self {
+        Self { path, name, ports }
+    }
+}
+
+#[pymethods]
+impl PySubsystemHandle {
+    #[getter]
+    fn path(&self) -> &str {
+        &self.path
+    }
+
+    #[getter]
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn __getitem__(&self, port_name: &str) -> PyResult<PySignal> {
+        self.ports.get(port_name).cloned().ok_or_else(|| {
+            FlyRulerError::SignalNotFound {
+                name: port_name.to_string(),
+                location: format!("subsystem '{}' ({})", self.name, self.path),
+            }
+            .into()
+        })
+    }
+
+    fn __getattr__(&self, port_name: &str) -> PyResult<PySignal> {
+        self.__getitem__(port_name)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "SubsystemHandle(path='{}', ports={:?})",
+            self.path,
+            self.ports.keys().collect::<Vec<_>>()
+        )
     }
 }
 
@@ -763,16 +718,8 @@ impl PySystemIr {
 }
 
 impl PySystemIr {
-    pub fn inner(&self) -> &SystemIr {
-        &self.ir
-    }
-
-    pub fn clone_inner(&self) -> SystemIr {
-        self.ir.clone()
-    }
-
     /// Construct a PySystemIr from a built SystemIr (used by PyIrBuilder).
-    pub fn from_ir(ir: SystemIr) -> Self {
+    pub(crate) fn from_ir(ir: SystemIr) -> Self {
         Self {
             ir,
             original_json: None,

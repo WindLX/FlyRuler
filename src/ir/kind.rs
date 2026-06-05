@@ -40,11 +40,6 @@ impl SignalKind {
             SignalKind::Expr | SignalKind::Const | SignalKind::SystemOutput
         )
     }
-
-    /// Return `true` if this is a block or system input kind.
-    pub(crate) fn is_input(&self) -> bool {
-        matches!(self, SignalKind::Input | SignalKind::SystemInput)
-    }
 }
 
 impl fmt::Display for SignalKind {

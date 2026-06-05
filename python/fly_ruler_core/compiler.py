@@ -46,8 +46,8 @@ if TYPE_CHECKING:
     from ._core import (
         PyBlockContext,
         PyBlockProgram,
-        PyConnectionPlan,
-        PyProbeMapping,
+        PyEffectLayout,
+        PyRouting,
         PySlicePlan,
         PyVariableSpacePlan,
         PyVectorLayout,
@@ -55,7 +55,7 @@ if TYPE_CHECKING:
 
 # === 类型别名 ===
 
-# 连续/离散步进函数签名: (t, x, xd, u, p) -> (x_next/dot, xd_next, y, monitor)
+# 连续/离散步进函数签名: (t, x, xd, u, p) -> (x_next/dot, xd_next, y, effects)
 StepFnType: TypeAlias = Callable[
     [Symbol, Symbol, Symbol, Symbol, Symbol],
     tuple[Symbol, Symbol, Symbol, Symbol],
@@ -89,6 +89,103 @@ def _to_backend_value(
     ):
         return backend.matrix(value)
     return backend.vector(value)
+
+
+# =========================================================
+# 共享 Helper — closure 生成时使用的解包/组装逻辑
+# =========================================================
+
+
+def _unpack_block_state(
+    ctx: PyBlockContext,
+    x_flat: Symbol,
+    xd_flat: Symbol,
+    p_flat: Symbol,
+    backend: Type[MathBackend[Symbol]],
+) -> tuple[SymbolGroup[Symbol], SymbolGroup[Symbol], SymbolGroup[Symbol]]:
+    """从一个 BlockContext 解包连续状态、离散状态和参数 SymbolGroup。"""
+    blk_x: SymbolGroup[Symbol] = SymbolGroup()
+    for state_name, start, size, shape in ctx.state_slices:
+        sliced = x_flat[start : start + size]
+        blk_x[state_name] = _reshape(backend, sliced, shape)
+
+    blk_xd: SymbolGroup[Symbol] = SymbolGroup()
+    for dstate_name, start, size, shape in ctx.discrete_state_slices:
+        sliced = xd_flat[start : start + size]
+        blk_xd[dstate_name] = _reshape(backend, sliced, shape)
+
+    blk_p: SymbolGroup[Symbol] = SymbolGroup()
+    for param_name, start, size, shape in ctx.param_slices:
+        sliced = p_flat[start : start + size]
+        blk_p[param_name] = _reshape(backend, sliced, shape)
+
+    return blk_x, blk_xd, blk_p
+
+
+def _assemble_flat_from_mapping(
+    mapping: PySignalMapping,
+    bus: dict[str, Symbol],
+    backend: Type[MathBackend[Symbol]],
+    *,
+    fallback_from_flat: Symbol | None = None,
+) -> Symbol:
+    """按 SignalMapping 顺序从 bus dict 组装平坦向量。
+
+    缺失值的行为:
+    - 若 ``fallback_from_flat`` 为 None: 缺失位置填零
+    - 否则: 缺失位置从 ``fallback_from_flat[start:start+size]`` 切片
+    """
+    parts: list[Symbol] = []
+    for signal_path, start, _, _ in sorted(mapping, key=lambda x: x[1]):
+        val = bus.get(signal_path)
+        if val is not None:
+            parts.append(backend.flatten(val))
+        elif fallback_from_flat is not None:
+            size = mapping.get_size(signal_path) or 0
+            parts.append(fallback_from_flat[start : start + size])
+        else:
+            size = mapping.get_size(signal_path) or 0
+            parts.append(backend.zeros((size,)))
+    if not parts:
+        return backend.zeros((0,))
+    return backend.concatenate(parts, axis=0)
+
+
+def _assemble_y_flat(
+    layout_outputs: PySignalMapping,
+    routing: PyRouting,
+    signal_bus: dict[str, Symbol],
+    backend: Type[MathBackend[Symbol]],
+) -> Symbol:
+    """组装输出平坦向量: routing 查找 source → 取 signal_bus → flatten。"""
+    parts: list[Symbol] = []
+    for signal_path, _, _, _ in sorted(layout_outputs, key=lambda x: x[1]):
+        src = routing.get_source(signal_path)
+        if src is None or src not in signal_bus:
+            continue
+        parts.append(backend.flatten(signal_bus[src]))
+    if not parts:
+        return backend.zeros((0,))
+    return backend.concatenate(parts, axis=0)
+
+
+def _assemble_effects_flat(
+    effect_layout: PyEffectLayout,
+    effects_collection: dict[str, Symbol],
+    backend: Type[MathBackend[Symbol]],
+) -> Symbol:
+    """组装 effects 平坦向量。"""
+    parts: list[Symbol] = []
+    for path, _, _, _ in effect_layout:
+        val = effects_collection.get(path)
+        if val is not None:
+            parts.append(backend.flatten(val))
+        else:
+            size = effect_layout.get_size(path) or 0
+            parts.append(backend.zeros((size,)))
+    if not parts:
+        return backend.zeros((0,))
+    return backend.concatenate(parts, axis=0)
 
 
 # =========================================================
@@ -345,15 +442,15 @@ class CompiledModel(Generic[Symbol]):
         return self._unflatten_with_plan(plan, y_flat)
 
     @property
-    def probe_keys(self) -> list[str]:
-        """监控探针的路径列表"""
-        return self._plan.probe_layout.paths
+    def effect_keys(self) -> list[str]:
+        """effects 探针的路径列表"""
+        return self._plan.effect_layout.paths
 
-    def get_monitor(self, mon_flat: Symbol) -> SymbolGroup[Symbol]:
-        """根据扁平向量还原监控探针 SymbolGroup"""
+    def get_effects(self, effects_flat: Symbol) -> SymbolGroup[Symbol]:
+        """根据扁平向量还原 effects SymbolGroup"""
         result: SymbolGroup[Symbol] = SymbolGroup()
-        for path, start, size, shape in self._plan.probe_layout:
-            sliced = mon_flat[start : start + size]
+        for path, start, size, shape in self._plan.effect_layout:
+            sliced = effects_flat[start : start + size]
             result[path] = _reshape(self.backend, sliced, shape)
         return result
 
@@ -369,7 +466,7 @@ class CompiledModel(Generic[Symbol]):
             "backend": self.backend.__name__,
             "dimensions": self._plan.layout.dimensions.dump(),
             "execution_order": list(self._plan.execution_order),
-            "probe_layout": self._plan.probe_layout.dump(),
+            "effect_layout": self._plan.effect_layout.dump(),
         }
 
 
@@ -473,8 +570,8 @@ class Compiler(Generic[Symbol]):
         """生成连续动力学闭包函数（两阶段执行）"""
         contexts: list[PyBlockContext] = plan.contexts
         layout: PyVectorLayout | None = plan.layout
-        routing: PyConnectionPlan | None = plan.routing
-        probe_layout: PyProbeMapping = plan.probe_layout
+        routing: PyRouting | None = plan.routing
+        effect_layout: PyEffectLayout = plan.effect_layout
         if layout is None or routing is None:
             raise RuntimeError("Compiled plan is missing layout or routing metadata")
         eval_context = EvalContext()
@@ -496,23 +593,10 @@ class Compiler(Generic[Symbol]):
             for ctx in contexts:
                 block_path = ctx.block_path
 
-                # 解包状态
-                blk_x: SymbolGroup[Symbol] = SymbolGroup()
-                for state_name, start, size, shape in ctx.state_slices:
-                    sliced = x_flat[start : start + size]
-                    blk_x[state_name] = _reshape(backend, sliced, shape)
+                blk_x, blk_xd, blk_p = _unpack_block_state(
+                    ctx, x_flat, xd_flat, p_flat, backend
+                )
 
-                blk_xd: SymbolGroup[Symbol] = SymbolGroup()
-                for dstate_name, start, size, shape in ctx.discrete_state_slices:
-                    sliced = xd_flat[start : start + size]
-                    blk_xd[dstate_name] = _reshape(backend, sliced, shape)
-
-                blk_p: SymbolGroup[Symbol] = SymbolGroup()
-                for param_name, start, size, shape in ctx.param_slices:
-                    sliced = p_flat[start : start + size]
-                    blk_p[param_name] = _reshape(backend, sliced, shape)
-
-                # 1. state_dep 输出
                 env = block_env(ctx, t, x=blk_x, xd=blk_xd, p=blk_p)
                 block_prog_p1 = block_programs.get(block_path)
                 if block_prog_p1 is None:
@@ -530,147 +614,71 @@ class Compiler(Generic[Symbol]):
             # Phase 2: 计算 input-dep 输出 + derivatives（拓扑顺序）
             x_dot_bus: dict[str, Symbol] = {}
             xd_next_bus: dict[str, Symbol] = {}
-            monitor_collection: dict[str, Symbol] = {}
+            effects_collection: dict[str, Symbol] = {}
 
             for ctx in contexts:
                 block_path = ctx.block_path
 
-                # 2.1 收集输入（signal_bus 已包含 state_dep outputs）
+                # 收集输入（signal_bus 已包含 state_dep outputs）
                 blk_u: SymbolGroup[Symbol] = SymbolGroup()
                 for port_name, source_path in ctx.input_routes:
                     blk_u[port_name] = signal_bus[source_path]
 
-                # 2.2 解包状态
-                blk_x = SymbolGroup()
-                for state_name, start, size, shape in ctx.state_slices:
-                    sliced = x_flat[start : start + size]
-                    blk_x[state_name] = _reshape(backend, sliced, shape)
-
-                blk_xd = SymbolGroup()
-                for dstate_name, start, size, shape in ctx.discrete_state_slices:
-                    sliced = xd_flat[start : start + size]
-                    blk_xd[dstate_name] = _reshape(backend, sliced, shape)
-
-                blk_p = SymbolGroup()
-                for param_name, start, size, shape in ctx.param_slices:
-                    sliced = p_flat[start : start + size]
-                    blk_p[param_name] = _reshape(backend, sliced, shape)
-
-                env = block_env(
-                    ctx,
-                    t,
-                    x=blk_x,
-                    xd=blk_xd,
-                    u=blk_u,
-                    p=blk_p,
+                blk_x, blk_xd, blk_p = _unpack_block_state(
+                    ctx, x_flat, xd_flat, p_flat, backend
                 )
 
-                # 2.3 计算 input-dependent 输出
-                block_prog_p2 = block_programs.get(block_path)
-                if block_prog_p2 is None:
+                env = block_env(ctx, t, x=blk_x, xd=blk_xd, u=blk_u, p=blk_p)
+
+                block_prog = block_programs.get(block_path)
+                if block_prog is None:
                     raise RuntimeError(
-                        f"Missing block program for '{ctx.block_path}' during phase 2"
+                        f"Missing block program for '{block_path}' during phase 2"
                     )
-                user_y_input = eval_outputs(backend, block_prog_p2, env, eval_context)
+
+                # input-dependent 输出
+                user_y_input = eval_outputs(backend, block_prog, env, eval_context)
                 for port_name, output_path in ctx.output_ports:
                     if ctx.output_sources.get(port_name) == "input":
                         if port_name not in user_y_input:
                             raise_missing_output_error(ctx.block_path, port_name)
                         signal_bus[output_path] = user_y_input[port_name]
 
-                # 2.4 计算 derivatives
-                block_prog_dyn = block_programs.get(block_path)
-                if block_prog_dyn is None:
-                    raise RuntimeError(
-                        f"Missing block program for '{ctx.block_path}' during dynamics"
-                    )
-                x_dot = eval_dynamics(backend, block_prog_dyn, env, eval_context)
+                # derivatives
+                x_dot = eval_dynamics(backend, block_prog, env, eval_context)
                 for state_name, state_path in ctx.state_port_paths:
                     if state_name in x_dot:
                         x_dot_bus[state_path] = x_dot[state_name]
                     else:
                         raise_missing_derivative_error(ctx.block_path, state_name)
 
-                # 2.5 计算离散状态下一步
-                xd_next = eval_next_step(backend, block_prog_dyn, env, eval_context)
+                # 离散状态下一步
+                xd_next = eval_next_step(backend, block_prog, env, eval_context)
                 for dstate_name, dstate_path in ctx.dstate_port_paths:
                     if dstate_name in xd_next:
                         xd_next_bus[dstate_path] = xd_next[dstate_name]
                     else:
                         raise_missing_next_state_error(ctx.block_path, dstate_name)
 
-                # 2.6 收集探针
-                for probe_name, val in eval_effects(
-                    backend, block_prog_dyn, env, eval_context
+                # 收集 effects
+                for effect_name, val in eval_effects(
+                    backend, block_prog, env, eval_context
                 ).items():
-                    monitor_collection[f"{ctx.block_path}::{probe_name}"] = val
+                    effects_collection[f"{ctx.block_path}::{effect_name}"] = val
 
             # 3. 组装结果
-            # x_dot
-            x_dot_parts = []
-            for signal_path, _start, _size, _shape in sorted(
-                layout.continuous_tangents, key=lambda x: x[1]
-            ):
-                val = x_dot_bus.get(signal_path)
-                if val is not None:
-                    x_dot_parts.append(backend.flatten(val))
-                else:
-                    size = layout.continuous_tangents.get_size(signal_path) or 0
-                    x_dot_parts.append(backend.zeros((size,)))
-            x_dot_flat = (
-                backend.concatenate(x_dot_parts, axis=0)
-                if x_dot_parts
-                else backend.zeros((0,))
+            x_dot_flat = _assemble_flat_from_mapping(
+                layout.continuous_tangents, x_dot_bus, backend
+            )
+            xd_next_flat = _assemble_flat_from_mapping(
+                layout.discrete_states, xd_next_bus, backend
+            )
+            y_flat = _assemble_y_flat(layout.outputs, routing, signal_bus, backend)
+            effects_flat = _assemble_effects_flat(
+                effect_layout, effects_collection, backend
             )
 
-            # xd_next
-            xd_next_parts = []
-            for signal_path, _start, _size, _shape in sorted(
-                layout.discrete_states, key=lambda x: x[1]
-            ):
-                val = xd_next_bus.get(signal_path)
-                if val is not None:
-                    xd_next_parts.append(backend.flatten(val))
-                else:
-                    size = layout.discrete_states.get_size(signal_path) or 0
-                    xd_next_parts.append(backend.zeros((size,)))
-            xd_next_flat = (
-                backend.concatenate(xd_next_parts, axis=0)
-                if xd_next_parts
-                else backend.zeros((0,))
-            )
-
-            # y (outputs)
-            y_parts: list[Symbol] = []
-            for signal_path, _start, _size, _shape in sorted(
-                layout.outputs, key=lambda x: x[1]
-            ):
-                maybe_src = routing.get_source(signal_path)
-                if maybe_src is None or maybe_src not in signal_bus:
-                    continue
-                signal_val = signal_bus[maybe_src]
-                y_parts.append(backend.flatten(signal_val))
-            y_flat = (
-                backend.concatenate(y_parts, axis=0) if y_parts else backend.zeros((0,))
-            )
-
-            # monitor (probes)
-            mon_parts = []
-            for path, _start, _size, _shape in probe_layout:
-                val = monitor_collection.get(path)
-                if val is not None:
-                    mon_parts.append(backend.flatten(val))
-                else:
-                    start = probe_layout.get_start(path) or 0
-                    size = probe_layout.get_size(path) or 0
-                    mon_parts.append(backend.zeros((size,)))
-            monitor_flat = (
-                backend.concatenate(mon_parts, axis=0)
-                if mon_parts
-                else backend.zeros((0,))
-            )
-
-            return x_dot_flat, xd_next_flat, y_flat, monitor_flat
+            return x_dot_flat, xd_next_flat, y_flat, effects_flat
 
         return step
 
@@ -718,32 +726,11 @@ class Compiler(Generic[Symbol]):
                     sliced = u_flat[start : start + size]
                     blk_u[port_name] = _reshape(backend, sliced, shape)
 
-                # 解包连续状态
-                blk_x: SymbolGroup[Symbol] = SymbolGroup()
-                for state_name, start, size, shape in ctx.state_slices:
-                    sliced = x_flat[start : start + size]
-                    blk_x[state_name] = _reshape(backend, sliced, shape)
-
-                # 解包离散状态
-                blk_xd: SymbolGroup[Symbol] = SymbolGroup()
-                for dstate_name, start, size, shape in ctx.discrete_state_slices:
-                    sliced = xd_flat[start : start + size]
-                    blk_xd[dstate_name] = _reshape(backend, sliced, shape)
-
-                # 解包参数
-                blk_p: SymbolGroup[Symbol] = SymbolGroup()
-                for param_name, start, size, shape in ctx.param_slices:
-                    sliced = p_flat[start : start + size]
-                    blk_p[param_name] = _reshape(backend, sliced, shape)
-
-                env = block_env(
-                    ctx,
-                    t,
-                    x=blk_x,
-                    xd=blk_xd,
-                    u=blk_u,
-                    p=blk_p,
+                blk_x, blk_xd, blk_p = _unpack_block_state(
+                    ctx, x_flat, xd_flat, p_flat, backend
                 )
+
+                env = block_env(ctx, t, x=blk_x, xd=blk_xd, u=blk_u, p=blk_p)
                 block_program = block_programs.get(block_path)
                 if block_program is None:
                     raise RuntimeError(
@@ -758,18 +745,12 @@ class Compiler(Generic[Symbol]):
                         constrained_bus[state_path] = blk_x_constrained[state_name]
 
             # 按 layout 组装结果：有约束用约束值，无约束保持原值
-            parts: list[Symbol] = []
-            for signal_path, start, _size, _shape in sorted(
-                layout.continuous_states, key=lambda x: x[1]
-            ):
-                if signal_path in constrained_bus:
-                    parts.append(backend.flatten(constrained_bus[signal_path]))
-                else:
-                    size = layout.continuous_states.get_size(signal_path) or 0
-                    parts.append(x_flat[start : start + size])
-            if not parts:
-                return backend.zeros((0,))
-            return backend.concatenate(parts, axis=0)
+            return _assemble_flat_from_mapping(
+                layout.continuous_states,
+                constrained_bus,
+                backend,
+                fallback_from_flat=x_flat,
+            )
 
         return constrain_fn
 
@@ -801,8 +782,8 @@ class Compiler(Generic[Symbol]):
             x_next = constrain_fn(t, x_next, xd, u, p)
 
             # 计算输出和离散更新
-            _, xd_next, y_curr, monitor_curr = continuous_fn(t, x, xd, u, p)
+            _, xd_next, y_curr, effects_curr = continuous_fn(t, x, xd, u, p)
 
-            return x_next, xd_next, y_curr, monitor_curr
+            return x_next, xd_next, y_curr, effects_curr
 
         return discrete_step

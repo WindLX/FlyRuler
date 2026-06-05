@@ -1,4 +1,5 @@
 use crate::ir::{ExprNode, SystemIr};
+use crate::model::path::make_port_path;
 use crate::model::Dimension;
 
 pub(super) fn infer_expr_dim(node: &ExprNode) -> Option<Dimension> {
@@ -39,7 +40,7 @@ where
 {
     for (block_path, block_ir) in &ir.blocks {
         for (name, node) in &block_ir.output_exprs {
-            let location = format!("{block_path}::{name}");
+            let location = make_port_path(block_path, name);
             f(&location, node);
         }
         for (path, node) in &block_ir.dynamics {
@@ -52,7 +53,7 @@ where
             f(path, node);
         }
         for (name, node) in &block_ir.effects {
-            let location = format!("{block_path}::{name}");
+            let location = make_port_path(block_path, name);
             f(&location, node);
         }
     }

@@ -6,6 +6,7 @@
 //! read-only compiled metadata to Python.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -14,7 +15,7 @@ use crate::compiler::artifact::CompiledPlan;
 use crate::compiler::check::validate;
 use crate::compiler::diagnostics::{Diagnostic, DiagnosticLevel};
 use crate::compiler::layout::VectorLayout;
-use crate::compiler::materialize::{build_block_programs, build_probe_layout, materialize};
+use crate::compiler::materialize::{build_block_programs, build_effect_layout, materialize};
 use crate::compiler::plan::ExecutionPlan;
 use crate::compiler::route::RoutingTable;
 use crate::compiler::schedule::ExecutionSchedule;
@@ -22,11 +23,11 @@ use crate::ffi::block_interface::PyBlockInterface;
 use crate::ffi::builder::PyIrBuilder;
 use crate::ffi::diagnostic::PyDiagnostic;
 use crate::ffi::runtime::{
-    PyBlockContext, PyConnectionPlan, PyProbeMapping, PySlicePlan, PyVariableSpacePlan,
-    PyVectorLayout,
+    PyBlockContext, PyEffectLayout, PyExecutionSchedule, PyRouting, PySlicePlan,
+    PyVariableSpacePlan, PyVectorLayout, build_port_to_path,
 };
 use crate::ffi::utils::{
-    build_probe_space_plan, build_variable_space_plan, expr_node_to_py, local_name_from_path,
+    build_effect_space_plan, build_variable_space_plan, expr_node_to_py, local_name_from_path,
     serde_json_to_py,
 };
 use crate::ids::PortId;
@@ -350,7 +351,7 @@ fn compile_system_ir_inner(system_ir: SystemIr) -> PyResult<PyCompiledPlan> {
     )?;
     let execution_order = schedule.order().to_vec();
 
-    let probe_layout = build_probe_layout(&system_ir);
+    let effect_layout = build_effect_layout(&system_ir);
     let block_programs = build_block_programs(&system_ir);
 
     Ok(PyCompiledPlan::new(CompiledPlan {
@@ -364,7 +365,7 @@ fn compile_system_ir_inner(system_ir: SystemIr) -> PyResult<PyCompiledPlan> {
         param_defaults: mat.param_defaults,
         block_interfaces: mat.block_interfaces,
         block_programs,
-        probe_layout,
+        effect_layout,
         diagnostics,
     }))
 }
@@ -402,13 +403,46 @@ impl PyCompiledPlan {
         Self { inner }
     }
 
-    /// Build signal_to_port → port_to_path reverse mapping.
-    fn port_to_path(&self) -> std::collections::HashMap<PortId, String> {
-        self.inner
-            .signal_to_port
-            .iter()
-            .map(|(path, port_id)| (*port_id, path.clone()))
-            .collect()
+    /// Build signal_to_port → port_to_path reverse mapping (Arc-shared).
+    fn port_to_path(&self) -> crate::ffi::runtime::PortPathMap {
+        build_port_to_path(&self.inner.signal_to_port)
+    }
+
+    /// Build a shared Arc<path → PortId> forward mapping for reverse lookups.
+    fn path_to_port_arc(&self) -> Arc<HashMap<String, PortId>> {
+        Arc::new(self.inner.signal_to_port.clone())
+    }
+
+    /// Build block_id → block_path map from the execution plan.
+    fn block_path_map(&self) -> crate::ffi::runtime::BlockPathMap {
+        Arc::new(
+            self.inner
+                .execution_plan
+                .as_ref()
+                .map(|plan| {
+                    plan.contexts
+                        .iter()
+                        .map(|ctx| (ctx.block_id, ctx.block_path.clone()))
+                        .collect::<HashMap<_, _>>()
+                })
+                .unwrap_or_default(),
+        )
+    }
+
+    /// Build block_path → block_id reverse map.
+    fn path_to_block_arc(&self) -> Arc<HashMap<String, crate::ids::BlockId>> {
+        Arc::new(
+            self.inner
+                .execution_plan
+                .as_ref()
+                .map(|plan| {
+                    plan.contexts
+                        .iter()
+                        .map(|ctx| (ctx.block_path.clone(), ctx.block_id))
+                        .collect::<HashMap<_, _>>()
+                })
+                .unwrap_or_default(),
+        )
     }
 }
 
@@ -417,11 +451,17 @@ impl PyCompiledPlan {
     // --- Analysis getters (path-keyed) ---
 
     #[getter]
-    pub fn routing(&self) -> Option<PyConnectionPlan> {
+    pub fn routing(&self) -> Option<PyRouting> {
         self.inner
             .routing
             .as_ref()
-            .map(|r| PyConnectionPlan::new(r, &self.inner.signal_to_port))
+            .map(|r| {
+                PyRouting::new(
+                    r.clone(),
+                    self.port_to_path(),
+                    self.path_to_port_arc(),
+                )
+            })
     }
 
     #[getter]
@@ -429,7 +469,7 @@ impl PyCompiledPlan {
         self.inner
             .layout
             .as_ref()
-            .map(|l| PyVectorLayout::new(l.clone(), &self.inner.signal_to_port))
+            .map(|l| PyVectorLayout::new(l.clone(), self.port_to_path()))
     }
 
     #[getter]
@@ -442,7 +482,7 @@ impl PyCompiledPlan {
                 plan.contexts
                     .iter()
                     .cloned()
-                    .map(|ctx| PyBlockContext::new(ctx, &self.inner.signal_to_port, &port_to_path))
+                    .map(|ctx| PyBlockContext::new(ctx, port_to_path.clone()))
                     .collect()
             })
             .unwrap_or_default()
@@ -509,6 +549,21 @@ impl PyCompiledPlan {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// Full `ExecutionSchedule` with dependency graph (path-keyed).
+    ///
+    /// Superset of `execution_order`: also exposes `dependencies_of`,
+    /// `dependents_of`, `position`, and iteration.
+    #[getter]
+    pub fn execution_schedule(&self) -> Option<PyExecutionSchedule> {
+        self.inner.schedule.as_ref().map(|schedule| {
+            PyExecutionSchedule::new(
+                schedule.clone(),
+                self.block_path_map(),
+                self.path_to_block_arc(),
+            )
+        })
     }
 
     #[getter]
@@ -614,8 +669,8 @@ impl PyCompiledPlan {
     }
 
     #[getter]
-    pub fn probe_plan(&self) -> PyVariableSpacePlan {
-        build_probe_space_plan("monitor", &self.inner.probe_layout)
+    pub fn effect_plan(&self) -> PyVariableSpacePlan {
+        build_effect_space_plan("effects", &self.inner.effect_layout)
     }
 
     // --- Materialization getters (path-keyed) ---
@@ -718,10 +773,10 @@ impl PyCompiledPlan {
         })
     }
 
-    /// Static probe layout (computed from effects IR — no dummy-data execution needed).
+    /// Static effect layout (computed from effects IR — no dummy-data execution needed).
     #[getter]
-    pub fn probe_layout(&self) -> PyProbeMapping {
-        PyProbeMapping::from_inner(self.inner.probe_layout.clone())
+    pub fn effect_layout(&self) -> PyEffectLayout {
+        PyEffectLayout::new(self.inner.effect_layout.clone())
     }
 
     #[getter]

@@ -16,15 +16,19 @@ mod _core {
 
     #[pymodule_export]
     use crate::ffi::authoring::{
-        PyBlockHandle, PyOpSpec, PyResource, PySignal, PySystemIr, expr_py, get_op_spec,
-        registered_ops_json,
+        PyBlockHandle, PyOpSpec, PyResource, PySignal, PySubsystemHandle, PySystemIr, expr_py,
+        get_op_spec, registered_ops_json,
     };
 
     #[pymodule_export]
     use crate::ffi::block_interface::{PyBlockInterface, PyPortSpec};
 
     #[pymodule_export]
-    use crate::ffi::builder::PyIrBuilder;
+    use crate::ffi::builder::{
+        PyIrBuilder, fr_connect, fr_constrain, fr_dstate, fr_dynamics, fr_effects, fr_input,
+        fr_next_step, fr_output, fr_param, fr_resource, fr_state, fr_system_output,
+        get_current_builder,
+    };
 
     #[pymodule_export]
     use crate::ffi::compiled::PyCompiler;
@@ -38,7 +42,7 @@ mod _core {
     };
 
     #[pymodule_export]
-    use crate::ffi::runtime::PyConnectionPlan;
+    use crate::ffi::runtime::{PyEffectLayout, PyRouting};
 
     #[pymodule_export]
     use crate::ffi::errors::{

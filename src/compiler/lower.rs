@@ -14,21 +14,8 @@ use std::collections::HashMap;
 use crate::ir::analysis::signal_ref_paths;
 use crate::ir::kind::SignalKind;
 use crate::ir::{BlockIr, ConnectionIr, ExprNode, PortDecl, PortIr, SystemIr};
+use crate::model::path::{make_block_path, make_port_path, port_name, block_local_name};
 use crate::model::{DType, Dimension, Manifold};
-
-pub fn block_local_name(path: &str) -> &str {
-    path.rsplit('.').next().unwrap_or(path)
-}
-
-pub fn needs_expr_block(port: &PortIr) -> bool {
-    port.expr
-        .as_ref()
-        .is_some_and(|node| !is_simple_identity(node))
-}
-
-fn is_simple_identity(node: &ExprNode) -> bool {
-    matches!(node, ExprNode::Signal { .. })
-}
 
 pub struct SyntheticExprBlock {
     pub path: String,
@@ -108,7 +95,7 @@ fn substitute_signal_refs(node: &ExprNode, ref_map: &HashMap<String, String>) ->
             ..
         } => {
             if let Some(new_path) = ref_map.get(path) {
-                let new_name = new_path.rsplit("::").next().unwrap_or(new_path).to_string();
+                let new_name = port_name(new_path).to_string();
                 ExprNode::Signal {
                     name: new_name,
                     path: new_path.clone(),
@@ -180,8 +167,8 @@ fn infer_output_meta(node: &ExprNode) -> (Dimension, DType) {
 // Auto expr block
 // ---------------------------------------------------------------------------
 
-pub fn auto_expr_block(name: &str, expr_node: &ExprNode, ir: &SystemIr) -> SyntheticExprBlock {
-    let path = format!("Root.{name}");
+pub(crate) fn auto_expr_block(name: &str, expr_node: &ExprNode, ir: &SystemIr) -> SyntheticExprBlock {
+    let path = make_block_path(crate::model::path::ROOT_NAME, name);
     let mut ref_paths: Vec<String> = signal_ref_paths(expr_node, false).into_iter().collect();
     ref_paths.sort();
 
@@ -189,7 +176,7 @@ pub fn auto_expr_block(name: &str, expr_node: &ExprNode, ir: &SystemIr) -> Synth
     let mut ref_map: HashMap<String, String> = HashMap::new();
     for (idx, ref_path) in ref_paths.iter().enumerate() {
         let input_name = format!("in{idx}");
-        let block_local_path = format!("{}::{}", path, input_name);
+        let block_local_path = make_port_path(&path, &input_name);
 
         let meta = lookup_signal_meta(ir, ref_path);
         let (dim, dtype, unit, manifold) = match meta {
@@ -238,7 +225,7 @@ pub fn auto_expr_block(name: &str, expr_node: &ExprNode, ir: &SystemIr) -> Synth
 
 /// Convert a SyntheticExprBlock into a BlockIr and generate the connection
 /// specs needed to wire its inputs to the original source signals.
-pub fn synth_to_block_ir(synth: &SyntheticExprBlock) -> (BlockIr, Vec<ConnectionIr>) {
+pub(crate) fn synth_to_block_ir(synth: &SyntheticExprBlock) -> (BlockIr, Vec<ConnectionIr>) {
     let mut blk = BlockIr {
         key: block_local_name(&synth.path).to_string(),
         type_id: synth.type_id.clone(),
@@ -287,7 +274,7 @@ pub fn synth_to_block_ir(synth: &SyntheticExprBlock) -> (BlockIr, Vec<Connection
         }
     }
 
-    let out_path = format!("{}::out", synth.path);
+    let out_path = make_port_path(&synth.path, "out");
     let out_decl = PortDecl {
         name: "out".to_string(),
         path: out_path.clone(),
@@ -313,7 +300,7 @@ mod tests {
     use crate::model::{DType, Dimension};
 
     fn make_signal(path: &str, kind: SignalKind) -> ExprNode {
-        let name = path.rsplit("::").next().unwrap_or(path).to_string();
+        let name = port_name(path).to_string();
         ExprNode::Signal {
             name,
             path: path.to_string(),

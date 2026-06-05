@@ -29,12 +29,12 @@ pub struct SlicePlan {
 
 impl SlicePlan {
     /// 创建新的空切片计划
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
     /// 添加一个切片
-    pub fn add(&mut self, start: usize, dim: Dimension, key: impl Into<String>) {
+    pub(crate) fn add(&mut self, start: usize, dim: Dimension, key: impl Into<String>) {
         self.slices.push((start, dim, key.into()));
         let end = start + dim.num_elements();
         if end > self.total_size {
@@ -43,39 +43,34 @@ impl SlicePlan {
     }
 
     /// 按 start offset 排序
-    pub fn sort(&mut self) {
+    pub(crate) fn sort(&mut self) {
         self.slices.sort_by_key(|(start, _, _)| *start);
     }
 
-    /// 获取所有切片 (包含 Dimension)
-    pub fn slices(&self) -> &[(usize, Dimension, String)] {
-        &self.slices
-    }
-
     /// 获取所有切片的 key 列表
-    pub fn keys(&self) -> Vec<&str> {
+    pub(crate) fn keys(&self) -> Vec<&str> {
         self.slices.iter().map(|(_, _, key)| key.as_str()).collect()
     }
 
     /// 迭代所有切片 (包含 Dimension)
-    pub fn iter(&self) -> impl Iterator<Item = (usize, Dimension, &str)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (usize, Dimension, &str)> {
         self.slices
             .iter()
             .map(|(start, dim, key)| (*start, *dim, key.as_str()))
     }
 
     /// 总大小
-    pub fn total_size(&self) -> usize {
+    pub(crate) fn total_size(&self) -> usize {
         self.total_size
     }
 
     /// 切片数量
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.slices.len()
     }
 
     /// 是否为空
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.slices.is_empty()
     }
 }
@@ -120,7 +115,7 @@ pub struct BlockContext {
 
 impl BlockContext {
     /// 从 Topology 构建 Block 上下文
-    pub fn from_topology(
+    pub(crate) fn from_topology(
         topo: &Topology,
         block_id: BlockId,
         routing: &RoutingTable,
@@ -239,7 +234,7 @@ pub struct ExecutionPlan {
 
 impl ExecutionPlan {
     /// 从已分析的编译器结果构建执行计划
-    pub fn from_analysis(
+    pub(crate) fn from_analysis(
         topo: &Topology,
         routing: &RoutingTable,
         schedule: &ExecutionSchedule,

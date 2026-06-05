@@ -286,7 +286,7 @@ def eval_effects(
     env: dict[str, Any],
     context: EvalContext | None = None,
 ) -> dict[str, Any]:
-    """Evaluate effects (probes)."""
+    """Evaluate effects."""
     effects = (
         getattr(block, "effects", None)
         if not isinstance(block, dict)
@@ -294,8 +294,8 @@ def eval_effects(
     )
     effects = effects or {}
     result: dict[str, Any] = {}
-    for probe_name, expr_node in effects.items():
-        result[probe_name] = lower_expr_node(backend, expr_node, env, context)
+    for effect_name, expr_node in effects.items():
+        result[effect_name] = lower_expr_node(backend, expr_node, env, context)
     return result
 
 

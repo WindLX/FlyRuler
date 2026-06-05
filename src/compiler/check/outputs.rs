@@ -1,6 +1,7 @@
 use crate::compiler::diagnostics::DiagnosticCollector;
 use crate::ir::SystemIr;
 use crate::ir::interface::BlockInterface;
+use crate::model::path::make_port_path;
 
 use super::expr_helpers::infer_expr_dim;
 
@@ -15,7 +16,7 @@ pub(super) fn check_output_targets(ir: &SystemIr, diags: &mut DiagnosticCollecto
                         "Block '{}' defines output expression for undeclared output '{}'",
                         block_path, name
                     ),
-                    format!("{block_path}::{name}"),
+                    make_port_path(block_path, name),
                 );
             }
         }
@@ -36,7 +37,7 @@ pub(super) fn check_output_dims(ir: &SystemIr, diags: &mut DiagnosticCollector) 
                         "Output '{}::{}': RHS {:?} != declared {:?}",
                         block_path, name, rhs_dim, spec.dim
                     ),
-                    format!("{block_path}::{name}"),
+                    make_port_path(block_path, name),
                 );
             }
         }

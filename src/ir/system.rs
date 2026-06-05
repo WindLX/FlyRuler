@@ -6,6 +6,7 @@ use super::expr::ExprNode;
 use super::kind::ResourceKind;
 use super::port::{PortDecl, PortIr};
 use super::serde_helpers::{deserialize_dim_opt, deserialize_dim_vec};
+use crate::model::path::{make_block_path, BLOCK_SEPARATOR, ROOT_NAME};
 use crate::model::Dimension;
 
 // ---------------------------------------------------------------------------
@@ -20,6 +21,8 @@ pub struct SystemIr {
     #[serde(default)]
     pub blocks: HashMap<String, BlockIr>,
     #[serde(default)]
+    pub subsystems: HashMap<String, SystemIr>,
+    #[serde(default)]
     pub connections: Vec<ConnectionIr>,
     #[serde(default)]
     pub system_inputs: Vec<PortIr>,
@@ -27,6 +30,56 @@ pub struct SystemIr {
     pub system_outputs: Vec<PortIr>,
     #[serde(default)]
     pub resources: HashMap<String, ResourceIr>,
+}
+
+impl SystemIr {
+    /// Check whether this IR contains any nested subsystems.
+    pub fn has_subsystems(&self) -> bool {
+        !self.subsystems.is_empty()
+    }
+
+    /// Recursively flatten all blocks (including from subsystems) into a
+    /// single `HashMap` keyed by full path (e.g. `"Root.wind.shear"`).
+    pub fn flatten_blocks(&self) -> HashMap<String, BlockIr> {
+        let mut out = HashMap::new();
+        collect_blocks(self, ROOT_NAME, &mut out);
+        out
+    }
+
+    /// Recursively collect all connections from this system and its subsystems.
+    pub fn all_connections(&self) -> Vec<&ConnectionIr> {
+        let mut out: Vec<&ConnectionIr> = self.connections.iter().collect();
+        for sub in self.subsystems.values() {
+            out.extend(sub.all_connections());
+        }
+        out
+    }
+}
+
+/// Internal helper: recursively walk `SystemIr` and insert blocks with full
+/// `parent_path . local_key` keys.
+fn collect_blocks(
+    ir: &SystemIr,
+    system_path: &str,
+    out: &mut HashMap<String, BlockIr>,
+) {
+    for (local_key, block_ir) in &ir.blocks {
+        // If this is the root system and the key already looks like a full
+        // path (contains a dot or starts with "Root."), use it as-is —
+        // this is the backward-compatible flat-IR mode.
+        let full_path = if system_path == ROOT_NAME
+            && (local_key.contains(BLOCK_SEPARATOR) || local_key.starts_with("Root."))
+        {
+            local_key.clone()
+        } else {
+            make_block_path(system_path, local_key)
+        };
+        out.insert(full_path, block_ir.clone());
+    }
+    for (sub_name, sub_ir) in &ir.subsystems {
+        let sub_path = make_block_path(system_path, sub_name);
+        collect_blocks(sub_ir, &sub_path, out);
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

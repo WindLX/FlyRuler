@@ -73,7 +73,7 @@ def test_build_p_uses_declared_param_defaults() -> None:
         ParamDefaultsComp(key="block")
         return fr.outputs()
 
-    ir = Sys(backend=_NumpyMiniBackend, name="default_param_test")
+    ir = Sys(name="default_param_test")
     model = _compile(ir)
 
     p = model.build_p()
@@ -87,7 +87,7 @@ def test_build_p_overrides_only_provided_params() -> None:
         ParamDefaultsComp(key="block")
         return fr.outputs()
 
-    ir = Sys(backend=_NumpyMiniBackend, name="default_param_override_test")
+    ir = Sys(name="default_param_override_test")
     model = _compile(ir)
 
     p = model.build_p({"Root.block::gain": np.array([4.0])})
