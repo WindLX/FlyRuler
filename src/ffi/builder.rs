@@ -17,7 +17,7 @@ use crate::compiler::lower::{SyntheticExprBlock, auto_expr_block, synth_to_block
 use crate::error::FlyRulerError;
 use crate::ir::kind::{ResourceKind, SignalKind};
 use crate::ir::{BlockIr, ConnectionIr, ExprNode, PortDecl, PortIr, ResourceIr, SystemIr};
-use crate::model::path::{make_block_path, make_port_path, ROOT_NAME};
+use crate::model::path::{ROOT_NAME, make_block_path, make_port_path};
 use crate::model::{DType, Dimension, Manifold};
 
 use super::authoring::{
@@ -71,9 +71,7 @@ where
 enum ScopeFrame {
     System,
     Subsystem { name: String, path: String },
-    Block {
-        path: String,
-    },
+    Block { path: String },
 }
 
 impl ScopeFrame {
@@ -149,9 +147,7 @@ impl PyIrBuilder {
         match self.scope_stack.last() {
             Some(ScopeFrame::System { .. }) | Some(ScopeFrame::Subsystem { .. }) => Ok(()),
             _ => Err(FlyRulerError::BuilderError {
-                message: format!(
-                    "{fn_name}: only valid inside @fr.system or a subsystem."
-                ),
+                message: format!("{fn_name}: only valid inside @fr.system or a subsystem."),
             }
             .into()),
         }
@@ -199,10 +195,7 @@ impl PyIrBuilder {
 
     // --- Scope management ---
 
-    fn begin_system(
-        mut slf: PyRefMut<'_, Self>,
-        name: &str,
-    ) -> PyResult<()> {
+    fn begin_system(mut slf: PyRefMut<'_, Self>, name: &str) -> PyResult<()> {
         if !slf.scope_stack.is_empty() {
             return Err(FlyRulerError::BuilderError {
                 message: "begin_system: already inside a scope.".into(),
@@ -251,8 +244,7 @@ impl PyIrBuilder {
             Some(ScopeFrame::System { .. }) | Some(ScopeFrame::Subsystem { .. }) => {}
             _ => {
                 return Err(FlyRulerError::BuilderError {
-                    message: "begin_subsystem: must be inside a system or subsystem scope."
-                        .into(),
+                    message: "begin_subsystem: must be inside a system or subsystem scope.".into(),
                 }
                 .into());
             }
@@ -296,12 +288,11 @@ impl PyIrBuilder {
                 self.scope_stack.pop();
                 let sub_ir = std::mem::replace(
                     &mut self.ir,
-                    self.subsystem_save.pop().ok_or_else(|| {
-                        FlyRulerError::BuilderError {
-                            message: "end_subsystem: internal error — no saved parent IR."
-                                .into(),
-                        }
-                    })?,
+                    self.subsystem_save
+                        .pop()
+                        .ok_or_else(|| FlyRulerError::BuilderError {
+                            message: "end_subsystem: internal error — no saved parent IR.".into(),
+                        })?,
                 );
                 (sub_path, sub_name, sub_ir)
             }
@@ -364,7 +355,8 @@ impl PyIrBuilder {
             },
         );
         self.current_signals.clear();
-        self.scope_stack.push(ScopeFrame::Block { path: path.clone() });
+        self.scope_stack
+            .push(ScopeFrame::Block { path: path.clone() });
         Ok(path)
     }
 
@@ -463,15 +455,18 @@ impl PyIrBuilder {
     /// Raises RuntimeError if no scope is active.
     #[getter]
     fn scope_path(&self) -> PyResult<&str> {
-        self.scope_stack
-            .last()
-            .map(|s| s.path())
-            .ok_or_else(|| {
-                FlyRulerError::BuilderError {
-                    message: "No active scope.".into(),
-                }
-                .into()
-            })
+        self.scope_stack.last().map(|s| s.path()).ok_or_else(|| {
+            FlyRulerError::BuilderError {
+                message: "No active scope.".into(),
+            }
+            .into()
+        })
+    }
+
+    /// Return the paths of all resources declared in this IR.
+    #[getter]
+    fn resource_paths(&self) -> Vec<String> {
+        self.ir.resources.keys().cloned().collect()
     }
 }
 
@@ -546,10 +541,20 @@ pub fn fr_input(
         }
 
         let sig = make_port_signal(
-            name, &port_path, kind, dim, dtype_enum, unit, description, None, None,
+            name,
+            &port_path,
+            kind,
+            dim,
+            dtype_enum,
+            unit,
+            description,
+            None,
+            None,
         );
         if kind == SignalKind::Input {
-            builder.current_signals.insert(name.to_string(), sig.clone());
+            builder
+                .current_signals
+                .insert(name.to_string(), sig.clone());
         }
         Ok(sig)
     })
@@ -599,7 +604,9 @@ pub fn fr_state(
             Some(manifold_enum),
             None,
         );
-        builder.current_signals.insert(name.to_string(), sig.clone());
+        builder
+            .current_signals
+            .insert(name.to_string(), sig.clone());
         Ok(sig)
     })
 }
@@ -636,9 +643,19 @@ pub fn fr_dstate(
             },
         );
         let sig = make_port_signal(
-            name, &port_path, SignalKind::DiscreteState, dim, dtype_enum, unit, description, None, None,
+            name,
+            &port_path,
+            SignalKind::DiscreteState,
+            dim,
+            dtype_enum,
+            unit,
+            description,
+            None,
+            None,
         );
-        builder.current_signals.insert(name.to_string(), sig.clone());
+        builder
+            .current_signals
+            .insert(name.to_string(), sig.clone());
         Ok(sig)
     })
 }
@@ -681,10 +698,19 @@ pub fn fr_param(
             },
         );
         let sig = make_port_signal(
-            name, &port_path, SignalKind::Param, dim, dtype_enum, unit, description, None,
+            name,
+            &port_path,
+            SignalKind::Param,
+            dim,
+            dtype_enum,
+            unit,
+            description,
+            None,
             default_json.clone(),
         );
-        builder.current_signals.insert(name.to_string(), sig.clone());
+        builder
+            .current_signals
+            .insert(name.to_string(), sig.clone());
         Ok(sig)
     })
 }
@@ -727,9 +753,19 @@ pub fn fr_output(
         );
         blk.output_exprs.insert(name.to_string(), expr_node);
         let sig = make_port_signal(
-            name, &port_path, SignalKind::Output, dim, dtype_enum, unit, description, None, None,
+            name,
+            &port_path,
+            SignalKind::Output,
+            dim,
+            dtype_enum,
+            unit,
+            description,
+            None,
+            None,
         );
-        builder.current_signals.insert(name.to_string(), sig.clone());
+        builder
+            .current_signals
+            .insert(name.to_string(), sig.clone());
         Ok(sig)
     })
 }
@@ -792,11 +828,7 @@ pub fn fr_effects(py: Python<'_>, items: &Bound<'_, PyDict>) -> PyResult<()> {
 
 #[pyfunction(name = "_fr_connect")]
 #[pyo3(signature = (src_signal, dst_signal))]
-pub fn fr_connect(
-    py: Python<'_>,
-    src_signal: PySignal,
-    dst_signal: PySignal,
-) -> PyResult<()> {
+pub fn fr_connect(py: Python<'_>, src_signal: PySignal, dst_signal: PySignal) -> PyResult<()> {
     let src_path = src_signal.path().to_string();
     let dst_path = dst_signal.path().to_string();
     let dst_kind = dst_signal.kind().to_string();
@@ -899,8 +931,15 @@ pub fn fr_system_output(
         });
 
         Ok(make_port_signal(
-            name, &out_path, SignalKind::SystemOutput, dim, dtype_enum, unit, description,
-            None, None,
+            name,
+            &out_path,
+            SignalKind::SystemOutput,
+            dim,
+            dtype_enum,
+            unit,
+            description,
+            None,
+            None,
         ))
     })
 }
@@ -908,14 +947,8 @@ pub fn fr_system_output(
 // --- Resources ---
 
 #[pyfunction(name = "_fr_resource")]
-#[pyo3(signature = (path, name, kind, data=None))]
-pub fn fr_resource(
-    py: Python<'_>,
-    path: &str,
-    name: &str,
-    kind: &str,
-    data: Option<Py<PyAny>>,
-) -> PyResult<PyResource> {
+#[pyo3(signature = (path, name, kind))]
+pub fn fr_resource(py: Python<'_>, path: &str, name: &str, kind: &str) -> PyResult<PyResource> {
     let resource_kind = match kind {
         "interpolator" => ResourceKind::Interpolator,
         other => {
@@ -925,25 +958,14 @@ pub fn fr_resource(
             .into());
         }
     };
-    let data_val = data
-        .as_ref()
-        .map(|v| py_to_json_value(py, v.bind(py)))
-        .transpose()?
-        .unwrap_or(Value::Object(serde_json::Map::new()));
     with_current_builder(py, "fr.resource", |builder| {
-        let resource = PyResource::from_parts(
-            path.to_string(),
-            name.to_string(),
-            resource_kind,
-            data_val.clone(),
-        );
+        let resource = PyResource::from_parts(path.to_string(), name.to_string(), resource_kind);
         builder.ir.resources.insert(
             path.to_string(),
             ResourceIr {
                 path: path.to_string(),
                 name: name.to_string(),
                 kind: resource_kind,
-                data: data_val,
                 input_dims: Vec::new(),
                 output_dim: None,
                 value_shape: None,

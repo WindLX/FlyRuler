@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use crate::ir::analysis::signal_ref_paths;
 use crate::ir::kind::SignalKind;
 use crate::ir::{BlockIr, ConnectionIr, ExprNode, PortDecl, PortIr, SystemIr};
-use crate::model::path::{make_block_path, make_port_path, port_name, block_local_name};
+use crate::model::path::{block_local_name, make_block_path, make_port_path, port_name};
 use crate::model::{DType, Dimension, Manifold};
 
 pub struct SyntheticExprBlock {
@@ -167,7 +167,11 @@ fn infer_output_meta(node: &ExprNode) -> (Dimension, DType) {
 // Auto expr block
 // ---------------------------------------------------------------------------
 
-pub(crate) fn auto_expr_block(name: &str, expr_node: &ExprNode, ir: &SystemIr) -> SyntheticExprBlock {
+pub(crate) fn auto_expr_block(
+    name: &str,
+    expr_node: &ExprNode,
+    ir: &SystemIr,
+) -> SyntheticExprBlock {
     let path = make_block_path(crate::model::path::ROOT_NAME, name);
     let mut ref_paths: Vec<String> = signal_ref_paths(expr_node, false).into_iter().collect();
     ref_paths.sort();

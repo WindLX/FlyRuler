@@ -20,7 +20,10 @@ from .types import SymbolGroup
 class EvalContext:
     """Reusable runtime state for evaluating one compiled model."""
 
+    # Cached interpolator/builder callables (built lazily on first use).
     resources: dict[str, Any] = field(default_factory=dict)
+    # Raw resource data from Python-side registry (path -> data dict).
+    resource_data: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def _backend_value(backend: Type[MathBackend[Any]], value: Any) -> Any:
@@ -114,21 +117,28 @@ def lower_expr_node(
             if context is not None and resource_path in context.resources:
                 return context.resources[resource_path](args)
 
-            resource_data = resource_node.data or {}
+            if context is None or resource_path not in context.resource_data:
+                raise ValueError(
+                    f"Resource '{resource_path}' data not registered. "
+                    "Ensure resources are declared before compilation."
+                )
+
+            raw_data = context.resource_data[resource_path]
             resource_kind = str(resource_node.resource_kind or "").lower()
             if resource_kind != "interpolator":
                 raise NotImplementedError(
-                    f"Unsupported FlyRuler resource kind '{resource_node.resource_kind}'."
+                    f"Unsupported FlyRuler resource kind "
+                    f"'{resource_node.resource_kind}'."
                 )
             grid_points = [
-                backend.asarray(grid) for grid in resource_data.get("grid_points", [])
+                backend.asarray(grid) for grid in raw_data.get("grid_points", [])
             ]
-            values = backend.asarray(resource_data.get("values"))
+            values = backend.asarray(raw_data.get("values"))
             fn = backend.create_interpolator(
                 grid_points=grid_points,
                 values=values,
-                method=resource_data.get("method", "linear"),
-                n_out=resource_data.get("n_out"),
+                method=raw_data.get("method", "linear"),
+                n_out=raw_data.get("n_out"),
                 name=resource_node.name,
             )
             if context is not None:

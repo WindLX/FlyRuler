@@ -44,7 +44,13 @@ pub(crate) fn validate(ir: &SystemIr, ops: &OpRegistry) -> Vec<Diagnostic> {
     connections::check_connection_paths(&flat_ir, &known, &mut diags);
     connections::check_connection_compat(&flat_ir, &mut diags);
     ops::check_ops_exist(&flat_ir, ops, &mut diags);
-    expr_refs::check_expr_refs_and_resources(&flat_ir, &known, &resources, &resource_kinds, &mut diags);
+    expr_refs::check_expr_refs_and_resources(
+        &flat_ir,
+        &known,
+        &resources,
+        &resource_kinds,
+        &mut diags,
+    );
     outputs::check_output_targets(&flat_ir, &mut diags);
     outputs::check_output_dims(&flat_ir, &mut diags);
     state_updates::check_dynamics_dims(&flat_ir, &mut diags);

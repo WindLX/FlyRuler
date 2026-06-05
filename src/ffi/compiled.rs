@@ -230,7 +230,8 @@ impl PyExprNode {
     #[getter]
     pub fn data(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         match &self.inner {
-            ExprNode::Resource { data, .. } => serde_json_to_py(data, py).map(Some),
+            ExprNode::Resource { .. } => Ok(Some(pyo3::types::PyDict::new(py).into())),
+            ExprNode::Literal { value, .. } => serde_json_to_py(value, py).map(Some),
             _ => Ok(None),
         }
     }
@@ -455,13 +456,7 @@ impl PyCompiledPlan {
         self.inner
             .routing
             .as_ref()
-            .map(|r| {
-                PyRouting::new(
-                    r.clone(),
-                    self.port_to_path(),
-                    self.path_to_port_arc(),
-                )
-            })
+            .map(|r| PyRouting::new(r.clone(), self.port_to_path(), self.path_to_port_arc()))
     }
 
     #[getter]

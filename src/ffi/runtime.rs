@@ -41,9 +41,7 @@ pub(crate) type PortPathMap = Arc<HashMap<PortId, String>>;
 pub(crate) type BlockPathMap = Arc<HashMap<BlockId, String>>;
 
 /// Build a `PortPathMap` from the `signal_to_port` forward mapping.
-pub(crate) fn build_port_to_path(
-    signal_to_port: &HashMap<String, PortId>,
-) -> PortPathMap {
+pub(crate) fn build_port_to_path(signal_to_port: &HashMap<String, PortId>) -> PortPathMap {
     Arc::new(
         signal_to_port
             .iter()
@@ -178,9 +176,7 @@ impl PyBlockContext {
         self.inner
             .input_routes
             .iter()
-            .map(|(name, port_id)| {
-                (name.clone(), port_to_path_str(*port_id, &self.port_to_path))
-            })
+            .map(|(name, port_id)| (name.clone(), port_to_path_str(*port_id, &self.port_to_path)))
             .collect()
     }
 
@@ -190,9 +186,7 @@ impl PyBlockContext {
         self.inner
             .output_ports
             .iter()
-            .map(|(name, port_id)| {
-                (name.clone(), port_to_path_str(*port_id, &self.port_to_path))
-            })
+            .map(|(name, port_id)| (name.clone(), port_to_path_str(*port_id, &self.port_to_path)))
             .collect()
     }
 
@@ -202,9 +196,7 @@ impl PyBlockContext {
         self.inner
             .state_slices
             .iter()
-            .map(|(name, start, dim)| {
-                (name.clone(), *start, dim.num_elements(), dim.to_vec())
-            })
+            .map(|(name, start, dim)| (name.clone(), *start, dim.num_elements(), dim.to_vec()))
             .collect()
     }
 
@@ -214,9 +206,7 @@ impl PyBlockContext {
         self.inner
             .discrete_state_slices
             .iter()
-            .map(|(name, start, dim)| {
-                (name.clone(), *start, dim.num_elements(), dim.to_vec())
-            })
+            .map(|(name, start, dim)| (name.clone(), *start, dim.num_elements(), dim.to_vec()))
             .collect()
     }
 
@@ -226,9 +216,7 @@ impl PyBlockContext {
         self.inner
             .param_slices
             .iter()
-            .map(|(name, start, dim)| {
-                (name.clone(), *start, dim.num_elements(), dim.to_vec())
-            })
+            .map(|(name, start, dim)| (name.clone(), *start, dim.num_elements(), dim.to_vec()))
             .collect()
     }
 
@@ -238,9 +226,7 @@ impl PyBlockContext {
         self.inner
             .state_port_ids
             .iter()
-            .map(|(name, port_id)| {
-                (name.clone(), port_to_path_str(*port_id, &self.port_to_path))
-            })
+            .map(|(name, port_id)| (name.clone(), port_to_path_str(*port_id, &self.port_to_path)))
             .collect()
     }
 
@@ -250,9 +236,7 @@ impl PyBlockContext {
         self.inner
             .dstate_port_ids
             .iter()
-            .map(|(name, port_id)| {
-                (name.clone(), port_to_path_str(*port_id, &self.port_to_path))
-            })
+            .map(|(name, port_id)| (name.clone(), port_to_path_str(*port_id, &self.port_to_path)))
             .collect()
     }
 
@@ -321,9 +305,7 @@ impl PySignalMapping {
         // Linear scan — acceptable for the small number of signals per category.
         self.inner
             .iter()
-            .find(|(port_id, _, _)| {
-                port_to_path_str(*port_id, &self.port_to_path) == path
-            })
+            .find(|(port_id, _, _)| port_to_path_str(*port_id, &self.port_to_path) == path)
             .map(|(_, start, dim)| (start, dim.num_elements(), dim.to_vec()))
     }
 
@@ -655,17 +637,26 @@ impl PyVectorLayout {
 
     #[getter]
     pub fn continuous_states(&self) -> PySignalMapping {
-        PySignalMapping::new(self.inner.continuous_states.clone(), self.port_to_path.clone())
+        PySignalMapping::new(
+            self.inner.continuous_states.clone(),
+            self.port_to_path.clone(),
+        )
     }
 
     #[getter]
     pub fn continuous_tangents(&self) -> PySignalMapping {
-        PySignalMapping::new(self.inner.continuous_tangents.clone(), self.port_to_path.clone())
+        PySignalMapping::new(
+            self.inner.continuous_tangents.clone(),
+            self.port_to_path.clone(),
+        )
     }
 
     #[getter]
     pub fn discrete_states(&self) -> PySignalMapping {
-        PySignalMapping::new(self.inner.discrete_states.clone(), self.port_to_path.clone())
+        PySignalMapping::new(
+            self.inner.discrete_states.clone(),
+            self.port_to_path.clone(),
+        )
     }
 
     #[getter]

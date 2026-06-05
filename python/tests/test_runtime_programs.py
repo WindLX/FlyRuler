@@ -287,18 +287,18 @@ def test_resource_call_reuses_runtime_cache() -> None:
                     "path": "Root::lookup",
                     "name": "lookup",
                     "resource_kind": "interpolator",
-                    "data": {
-                        "grid_points": [[0.0, 1.0]],
-                        "values": [0.0, 10.0],
-                        "method": "linear",
-                        "n_out": 1,
-                    },
                 }
             },
         }
     )
     env = {"Root.plant::u": np.asarray([0.5])}
     context = EvalContext()
+    context.resource_data["Root::lookup"] = {
+        "grid_points": [[0.0, 1.0]],
+        "values": [0.0, 10.0],
+        "method": "linear",
+        "n_out": 1,
+    }
 
     first = lower_expr_node(_RuntimeBackend, node, env, context)
     second = lower_expr_node(_RuntimeBackend, node, env, context)

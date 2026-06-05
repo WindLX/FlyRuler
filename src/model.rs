@@ -1,8 +1,8 @@
 pub mod entity;
 mod ids;
+pub mod path;
 mod topology;
 pub mod types;
-pub mod path;
 
 pub use ids::{BlockId, PortId, SystemId};
 pub use topology::Topology;

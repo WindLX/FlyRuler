@@ -1,6 +1,6 @@
 use crate::ir::{ExprNode, SystemIr};
-use crate::model::path::make_port_path;
 use crate::model::Dimension;
+use crate::model::path::make_port_path;
 
 pub(super) fn infer_expr_dim(node: &ExprNode) -> Option<Dimension> {
     match node {

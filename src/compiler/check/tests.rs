@@ -250,7 +250,6 @@ fn test_unknown_resource_detected() {
                     path: "Root::lookup".into(),
                     name: "lookup".into(),
                     resource_kind: ResourceKind::Interpolator,
-                    data: serde_json::json!({}),
                 },
             )]
             .into(),
@@ -294,7 +293,6 @@ fn test_known_resource_call_passes() {
                     path: "Root::lookup".into(),
                     name: "lookup".into(),
                     resource_kind: ResourceKind::Interpolator,
-                    data: serde_json::json!({}),
                 },
             )]
             .into(),
@@ -317,7 +315,6 @@ fn test_known_resource_call_passes() {
                 path: "Root::lookup".into(),
                 name: "lookup".into(),
                 kind: ResourceKind::Interpolator,
-                data: serde_json::json!({}),
                 input_dims: vec![],
                 output_dim: None,
                 value_shape: None,

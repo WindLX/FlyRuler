@@ -14,7 +14,7 @@ use crate::{
     compiler::{layout::EffectLayout, plan::SlicePlan},
     ffi::runtime::{PyVariableRefPlan, PyVariableSpacePlan},
     ir::{ExprNode, PortDecl, PortIr, SystemIr},
-    model::path::{BLOCK_SEPARATOR, qualified_name, port_name, split_port_path},
+    model::path::{BLOCK_SEPARATOR, port_name, qualified_name, split_port_path},
 };
 
 // ---------------------------------------------------------------------------
@@ -167,13 +167,11 @@ pub fn expr_node_to_py(node: &ExprNode, py: Python<'_>) -> PyResult<Py<PyAny>> {
             path,
             name,
             resource_kind,
-            data,
         } => {
             dict.set_item("kind", "resource")?;
             dict.set_item("path", path)?;
             dict.set_item("name", name)?;
             dict.set_item("resource_kind", resource_kind.to_string())?;
-            dict.set_item("data", serde_json_to_py(data, py)?)?;
         }
     }
     Ok(dict.into())
@@ -409,7 +407,6 @@ pub fn system_ir_to_schema_dict<'a>(ir: &SystemIr, py: Python<'a>) -> PyResult<B
         r.set_item("path", &res.path)?;
         r.set_item("name", &res.name)?;
         r.set_item("kind", res.kind.to_string().to_lowercase())?;
-        r.set_item("data", serde_json_to_py(&res.data, py)?)?;
         let input_dims = pyo3::types::PyList::empty(py);
         for dim in &res.input_dims {
             input_dims.append(dim.to_vec().into_pyobject(py)?.into_any().unbind())?;

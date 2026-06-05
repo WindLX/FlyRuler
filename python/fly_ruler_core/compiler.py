@@ -528,11 +528,22 @@ class Compiler(Generic[Symbol]):
         # Get block programs as dict[block_path, PyBlockProgram]
         block_programs = plan.block_programs
 
+        # Collect resource data from Python-side registry
+        from fly_ruler_core.core.api.resource_namespace import _get_resource_data
+
+        resource_paths = source.resource_paths
+        resource_map: dict[str, dict[str, Any]] = {}
+        for path in resource_paths:
+            data = _get_resource_data(path)
+            if data is not None:
+                resource_map[path] = data
+
         # Generate continuous function
         continuous_fn = self._generate_continuous_function(
             backend,
             plan,
             block_programs,
+            resource_map,
         )
 
         # Generate constraint function
@@ -540,6 +551,7 @@ class Compiler(Generic[Symbol]):
             backend,
             plan,
             block_programs,
+            resource_map,
         )
 
         # Create integrator and generate discrete function
@@ -566,6 +578,7 @@ class Compiler(Generic[Symbol]):
         backend: Type[MathBackend[Symbol]],
         plan: PyCompiledPlan,
         block_programs: dict[str, PyBlockProgram],
+        resource_map: dict[str, dict[str, Any]] | None = None,
     ) -> StepFnType[Symbol]:
         """生成连续动力学闭包函数（两阶段执行）"""
         contexts: list[PyBlockContext] = plan.contexts
@@ -574,7 +587,9 @@ class Compiler(Generic[Symbol]):
         effect_layout: PyEffectLayout = plan.effect_layout
         if layout is None or routing is None:
             raise RuntimeError("Compiled plan is missing layout or routing metadata")
-        eval_context = EvalContext()
+        eval_context = EvalContext(
+            resource_data=resource_map if resource_map is not None else {}
+        )
 
         def step(
             t: Symbol,
@@ -687,13 +702,16 @@ class Compiler(Generic[Symbol]):
         backend: Type[MathBackend[Symbol]],
         plan: PyCompiledPlan,
         block_programs: dict[str, PyBlockProgram],
+        resource_map: dict[str, dict[str, Any]] | None = None,
     ) -> Callable[[Symbol, Symbol, Symbol, Symbol, Symbol], Symbol]:
         """生成积分后状态约束闭包函数"""
         contexts: list[PyBlockContext] = plan.contexts
         layout: PyVectorLayout | None = plan.layout
         if layout is None:
             raise RuntimeError("Compiled plan is missing layout metadata")
-        eval_context = EvalContext()
+        eval_context = EvalContext(
+            resource_data=resource_map if resource_map is not None else {}
+        )
         # 编译期预计算：系统输入 path -> (start, size, shape)
         input_layout_map: dict[str, tuple[int, int, list[int]]] = {}
         for signal_path, start, size, shape in layout.inputs:

@@ -17,7 +17,7 @@ use crate::ids::{BlockId, PortId, SystemId};
 use crate::ir::interface::BlockInterface;
 use crate::ir::kind::SignalKind;
 use crate::ir::{ExprNode, PortIr, SystemIr};
-use crate::model::path::{make_block_path, make_port_path, ROOT_NAME, block_local_name};
+use crate::model::path::{ROOT_NAME, block_local_name, make_block_path, make_port_path};
 use crate::model::{DType, Dimension, Manifold, Topology};
 
 fn sorted_names<T>(items: &HashMap<String, T>) -> Vec<String> {
@@ -189,8 +189,7 @@ fn materialize_system(
 ) -> FlyRulerResult<()> {
     // 1. System inputs (for THIS system, not just root)
     for port_ir in &ir.system_inputs {
-        let pid =
-            topo.add_input_to_system(parent_id, &port_ir.name, port_ir.dim, port_ir.dtype)?;
+        let pid = topo.add_input_to_system(parent_id, &port_ir.name, port_ir.dim, port_ir.dtype)?;
         signal_to_port.insert(port_ir.path.clone(), pid);
         port_metadata.insert(port_ir.path.clone(), port_ir.clone());
     }
@@ -264,8 +263,15 @@ fn register_block_ports(
         port_metadata.insert(
             p.clone(),
             make_port_ir(
-                &name, &p, spec.dim, spec.dtype, &spec.description, &spec.unit,
-                SignalKind::Input, Manifold::Euclidean, None,
+                &name,
+                &p,
+                spec.dim,
+                spec.dtype,
+                &spec.description,
+                &spec.unit,
+                SignalKind::Input,
+                Manifold::Euclidean,
+                None,
             ),
         );
     }
@@ -277,8 +283,15 @@ fn register_block_ports(
         port_metadata.insert(
             p.clone(),
             make_port_ir(
-                &name, &p, spec.dim, spec.dtype, &spec.description, &spec.unit,
-                SignalKind::Output, Manifold::Euclidean, None,
+                &name,
+                &p,
+                spec.dim,
+                spec.dtype,
+                &spec.description,
+                &spec.unit,
+                SignalKind::Output,
+                Manifold::Euclidean,
+                None,
             ),
         );
     }
@@ -290,8 +303,15 @@ fn register_block_ports(
         port_metadata.insert(
             p.clone(),
             make_port_ir(
-                &name, &p, spec.dim, spec.dtype, &spec.description, &spec.unit,
-                SignalKind::State, spec.manifold, None,
+                &name,
+                &p,
+                spec.dim,
+                spec.dtype,
+                &spec.description,
+                &spec.unit,
+                SignalKind::State,
+                spec.manifold,
+                None,
             ),
         );
     }
@@ -303,8 +323,15 @@ fn register_block_ports(
         port_metadata.insert(
             p.clone(),
             make_port_ir(
-                &name, &p, spec.dim, spec.dtype, &spec.description, &spec.unit,
-                SignalKind::DiscreteState, Manifold::Euclidean, None,
+                &name,
+                &p,
+                spec.dim,
+                spec.dtype,
+                &spec.description,
+                &spec.unit,
+                SignalKind::DiscreteState,
+                Manifold::Euclidean,
+                None,
             ),
         );
     }
@@ -316,8 +343,15 @@ fn register_block_ports(
         port_metadata.insert(
             p.clone(),
             make_port_ir(
-                &name, &p, spec.dim, spec.dtype, &spec.description, &spec.unit,
-                SignalKind::Param, Manifold::Euclidean, spec.default.clone(),
+                &name,
+                &p,
+                spec.dim,
+                spec.dtype,
+                &spec.description,
+                &spec.unit,
+                SignalKind::Param,
+                Manifold::Euclidean,
+                spec.default.clone(),
             ),
         );
     }
@@ -325,10 +359,7 @@ fn register_block_ports(
 }
 
 /// Recursively collect parameter defaults from a SystemIr and its subsystems.
-fn collect_param_defaults(
-    ir: &SystemIr,
-    param_defaults: &mut HashMap<String, serde_json::Value>,
-) {
+fn collect_param_defaults(ir: &SystemIr, param_defaults: &mut HashMap<String, serde_json::Value>) {
     for (block_path, block_ir) in &ir.blocks {
         let iface = BlockInterface::from_block_ir(block_ir);
         for (name, spec) in &iface.params {
@@ -373,10 +404,7 @@ pub(crate) fn build_block_programs(ir: &SystemIr) -> HashMap<String, BlockProgra
     programs
 }
 
-fn collect_block_programs(
-    ir: &SystemIr,
-    programs: &mut HashMap<String, BlockProgram>,
-) {
+fn collect_block_programs(ir: &SystemIr, programs: &mut HashMap<String, BlockProgram>) {
     for (block_path, block_ir) in &ir.blocks {
         let interface = BlockInterface::from_block_ir(block_ir);
         let mut program = BlockProgram {

@@ -517,15 +517,19 @@ def AeroLookup():
 建模期：
   Python 用户代码 → fr.resource.interpolator(name="cl", grid_points=arr, values=arr)
     │
-    ├──→ Python 侧：保存 resource 数据 {name: (grid_points, values, method)}
-    └──→ Rust 侧：只收到 {name: "cl", kind: "interpolator", shape: (41,), dtype: "Float"}
+    ├──→ Python 侧：保存 resource 数据到 `_RESOURCE_REGISTRY[path]`
+    │              {grid_points, values, method, n_out}
+    └──→ Rust 侧：只收到 {name: "cl", kind: "interpolator"}
+                   // 不含数据内容
 
 编译产物：
-  ExprNode::ResourceRef { path: "Root.AeroLookup::cl", name: "cl", kind: "interpolator" }
+  ExprNode::Resource { path: "Root.AeroLookup::cl", name: "cl", resource_kind: "interpolator" }
   // 注意：没有 data 字段！
 
-运行时/CodeGen：
-  通过 path 从 Python 侧的 resource registry 查找实际数据
+运行时：
+  Compiler.compile() 收集 builder.resource_paths，
+  从 `_RESOURCE_REGISTRY` 提取数据注入 EvalContext.resource_data。
+  evaluator.py 的 resource_call 从 context.resource_data[resource_path] 读取数据。
 ```
 
 ### 10.3 为什么 Rust 不应该持有 resource 数据

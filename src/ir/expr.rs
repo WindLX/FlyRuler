@@ -67,7 +67,6 @@ pub enum ExprNode {
         path: String,
         name: String,
         resource_kind: ResourceKind,
-        data: serde_json::Value,
     },
 }
 

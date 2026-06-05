@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use crate::ir::SystemIr;
 use crate::ir::interface::BlockInterface;
 use crate::ir::kind::ResourceKind;
-use crate::model::path::{make_port_path, port_name, owner_path};
+use crate::model::path::{make_port_path, owner_path, port_name};
 
 pub(super) fn known_signal_paths(ir: &SystemIr) -> Vec<String> {
     let mut paths = Vec::new();

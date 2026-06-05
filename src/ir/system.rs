@@ -6,8 +6,8 @@ use super::expr::ExprNode;
 use super::kind::ResourceKind;
 use super::port::{PortDecl, PortIr};
 use super::serde_helpers::{deserialize_dim_opt, deserialize_dim_vec};
-use crate::model::path::{make_block_path, BLOCK_SEPARATOR, ROOT_NAME};
 use crate::model::Dimension;
+use crate::model::path::{BLOCK_SEPARATOR, ROOT_NAME, make_block_path};
 
 // ---------------------------------------------------------------------------
 // Top-level SystemIr
@@ -58,11 +58,7 @@ impl SystemIr {
 
 /// Internal helper: recursively walk `SystemIr` and insert blocks with full
 /// `parent_path . local_key` keys.
-fn collect_blocks(
-    ir: &SystemIr,
-    system_path: &str,
-    out: &mut HashMap<String, BlockIr>,
-) {
+fn collect_blocks(ir: &SystemIr, system_path: &str, out: &mut HashMap<String, BlockIr>) {
     for (local_key, block_ir) in &ir.blocks {
         // If this is the root system and the key already looks like a full
         // path (contains a dot or starts with "Root."), use it as-is —
@@ -125,8 +121,6 @@ pub struct ResourceIr {
     pub path: String,
     pub name: String,
     pub kind: ResourceKind,
-    #[serde(default)]
-    pub data: serde_json::Value,
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_dim_vec")]
     pub input_dims: Vec<Dimension>,

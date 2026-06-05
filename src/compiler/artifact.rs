@@ -62,4 +62,3 @@ impl CompiledPlan {
             .any(|d| d.level == crate::compiler::diagnostics::DiagnosticLevel::Error)
     }
 }
-

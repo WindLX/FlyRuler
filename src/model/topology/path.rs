@@ -2,7 +2,7 @@
 
 use crate::ids::{BlockId, PortId, SystemId};
 use crate::model::entity::PortOwner;
-use crate::model::path::{make_block_path, make_port_path, BLOCK_SEPARATOR};
+use crate::model::path::{BLOCK_SEPARATOR, make_block_path, make_port_path};
 use crate::model::topology::builder::Topology;
 
 impl Topology {

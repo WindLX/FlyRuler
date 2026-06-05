@@ -59,8 +59,7 @@ pub fn make_block_path(parent_path: &str, block_key: &str) -> String {
 /// make_port_path("Root", "u")       → "Root::u"
 /// ```
 pub fn make_port_path(owner_path: &str, port_name: &str) -> String {
-    let mut s =
-        String::with_capacity(owner_path.len() + PORT_SEPARATOR.len() + port_name.len());
+    let mut s = String::with_capacity(owner_path.len() + PORT_SEPARATOR.len() + port_name.len());
     s.push_str(owner_path);
     s.push_str(PORT_SEPARATOR);
     s.push_str(port_name);
@@ -158,10 +157,7 @@ mod tests {
 
     #[test]
     fn test_make_block_path_nested() {
-        assert_eq!(
-            make_block_path("Root.SubSys", "gain"),
-            "Root.SubSys.gain"
-        );
+        assert_eq!(make_block_path("Root.SubSys", "gain"), "Root.SubSys.gain");
     }
 
     #[test]
@@ -247,10 +243,7 @@ mod tests {
 
     #[test]
     fn test_split_port_path_normal() {
-        assert_eq!(
-            split_port_path("Root.plant::x"),
-            Some(("Root.plant", "x"))
-        );
+        assert_eq!(split_port_path("Root.plant::x"), Some(("Root.plant", "x")));
     }
 
     #[test]
@@ -277,10 +270,7 @@ mod tests {
 
     #[test]
     fn test_qualified_name_nested() {
-        assert_eq!(
-            qualified_name("Root.outer.inner::x"),
-            "outer.inner.x"
-        );
+        assert_eq!(qualified_name("Root.outer.inner::x"), "outer.inner.x");
     }
 
     #[test]
