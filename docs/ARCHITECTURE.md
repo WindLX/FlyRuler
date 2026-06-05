@@ -60,6 +60,7 @@ fr.param("K", (2,2))            →  builder.add_param("K", [2,2])
 fr.output("y", x + u)           →  builder.add_output("y", expr_signal)
 fr.dynamics({x: -x + u})        →  builder.add_dynamics(dict)
 fr.connect(src, dst)             →  builder.add_connection(src, dst)
+src >> dst                      →  builder._fr_rshift_connect(src, dst)
 fr.outputs(pos=x, vel=v)        →  builder.add_system_output(...) × N
 fr.math.sin(x)                   →  Rust expr("sin", x) → PySignal
 x @ y                            →  PySignal.__matmul__ → Rust expr("matmul", ...)
@@ -71,6 +72,7 @@ fr.resource.interpolator(...)   →  builder.add_resource(...) → PyResource
 - `BlockDefinition.__call__` 创建新的 tracing scope，`begin_block`/`end_block` 管理 Rust builder 状态。
 - 复杂表达式（非简单 identity signal）自动触发 `auto_expr_block()`，在 Rust 侧合成匿名 Expr Block。
 - **零 JSON 往返**：声明期间 IR 通过 PyO3 方法调用直接累积在 `PyIrBuilder.ir: SystemIr` 中，不经过序列化。
+- **`>>` 操作符**（`PySignal::__rshift__`）是 `fr.connect()` 的语法糖，返回目标 signal 自身以支持链式连接。
 
 ### 3.2 编译阶段（Python → Rust → Python）
 

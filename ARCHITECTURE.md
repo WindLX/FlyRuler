@@ -434,6 +434,8 @@ add_effects(items)        // name → ExprNode
 // 拓扑连接
 add_connection(src_signal, dst_signal)
   → 复杂表达式自动触发 auto_expr_block() → 合成匿名 Expr Block
+_fr_rshift_connect(src_signal, dst_signal)
+  → `>>` 操作符后端，语义同 connect，返回 dst_signal 支持链式
 add_system_output(name, signal, dim, ...)
 
 // 最终化
@@ -564,6 +566,8 @@ CompiledModel (compiler.py):
 | P9 | 已完成 | 所有 FFI 层 manifold 格式化已统一使用 `to_string()` (Display)，无 Debug 格式化残留 |
 | Phase A (F1) | 已完成 | `compiler.py` 提取 `_unpack_block_state` / `_assemble_flat_from_mapping` / `_assemble_y_flat` / `_assemble_monitor_flat` 四个 helper，消除 ~90 行重复 |
 | clippy: `to_string_trait_impl` | 已完成 | `DType` / `Manifold` 实现 `Display` |
+| `fr.output` identity 包装移除 | 已完成 | Python 侧 `declarations.py::output()` 不再调用 `expr("identity", ...)`；Rust 侧 `fr_output()` 调用 `override_expr_meta()` 直接覆盖 ExprNode shape/dtype |
+| `>>` 操作符 | 已完成 | `PySignal::__rshift__` 调用 `_fr_rshift_connect`，语义等价于 `fr.connect(src, dst)`，返回 `dst` 支持链式 `a >> b.u >> c.u` |
 | clippy: `needless_question_mark` | 已完成 | plan getter 使用 `.map(...).transpose()` 形式 |
 | clippy: `collapsible_if` | 已完成 | `PyConnectionPlan` 构造使用 chained `if let` |
 

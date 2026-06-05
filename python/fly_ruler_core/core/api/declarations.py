@@ -34,7 +34,6 @@ from ..._core import (
     _fr_next_step,
     _fr_output,
     _fr_param,
-    _fr_resource,
     _fr_state,
     _fr_system_output,
     _get_current_builder,
@@ -160,10 +159,8 @@ def output(
         fr.output("z", x + u, dim=(1,))
     """
     sig = _as_signal(value)
-    # Wrap in identity expression to override inferred dim with explicit one.
-    wrapped = expr("identity", sig, shape=dim, dtype=dtype)
     return _fr_output(
-        name, wrapped, dim=dim, dtype=dtype, unit=unit, description=description
+        name, sig, dim=dim, dtype=dtype, unit=unit, description=description
     )
 
 
@@ -284,6 +281,11 @@ def connect(src: PySignal, dst: PySignal) -> None:
 
     目标端口必须是组件输入端口（kind="input"）。
     连接会被记录到当前系统的 builder 中。
+
+    也可以用 ``>>`` 操作符（推荐）::
+
+        u >> plant.u
+        plant1.y >> plant2.u
 
     Usage::
 

@@ -41,7 +41,7 @@ thread_local! {
 
 /// Borrow the current builder from TLS, or return a clear error.
 /// `fn_name` is included in error messages (e.g. "fr.input").
-fn with_current_builder<F, R>(py: Python<'_>, fn_name: &str, f: F) -> PyResult<R>
+pub(crate) fn with_current_builder<F, R>(py: Python<'_>, fn_name: &str, f: F) -> PyResult<R>
 where
     F: FnOnce(&mut PyIrBuilder) -> PyResult<R>,
 {
@@ -704,6 +704,8 @@ pub fn fr_output(
     let expr_node = signal.borrow().to_expr_node();
     let dim = Dimension::try_from_vec(&dim)?;
     let dtype_enum = DType::try_from_str(dtype)?;
+    // Override the expr_node's shape/dtype with the explicitly declared ones.
+    let expr_node = override_expr_meta(expr_node, dim, dtype_enum);
     with_current_builder(py, "fr.output", |builder| {
         builder.require_block_scope("fr.output")?;
         let block_path = builder.current_block_path()?.to_string();
@@ -792,17 +794,15 @@ pub fn fr_effects(py: Python<'_>, items: &Bound<'_, PyDict>) -> PyResult<()> {
 #[pyo3(signature = (src_signal, dst_signal))]
 pub fn fr_connect(
     py: Python<'_>,
-    src_signal: &Bound<'_, PySignal>,
-    dst_signal: &Bound<'_, PySignal>,
+    src_signal: PySignal,
+    dst_signal: PySignal,
 ) -> PyResult<()> {
-    // Extract data BEFORE entering the closure.
-    let src_path = src_signal.borrow().path().to_string();
-    let dst_path = dst_signal.borrow().path().to_string();
-    let dst_kind = dst_signal.borrow().kind().to_string();
-    // For expr/const sources, extract the expr_node.
-    let src_kind = src_signal.borrow().kind().to_string();
+    let src_path = src_signal.path().to_string();
+    let dst_path = dst_signal.path().to_string();
+    let dst_kind = dst_signal.kind().to_string();
+    let src_kind = src_signal.kind().to_string();
     let src_expr_node = if src_path.is_empty() && (src_kind == "expr" || src_kind == "const") {
-        Some(src_signal.borrow().to_expr_node())
+        Some(src_signal.to_expr_node())
     } else {
         None
     };
@@ -1019,6 +1019,55 @@ fn make_port_signal(
     )
 }
 
+// ---------------------------------------------------------------------------
+// Override expression node metadata with explicitly declared shape/dtype
+// ---------------------------------------------------------------------------
+
+/// Recursively override the top-level shape/dtype fields of an ExprNode with
+/// the explicitly declared ones.  This replaces the old Python-side
+/// `expr("identity", sig, shape=dim, dtype=dtype)` wrapper.
+fn override_expr_meta(node: ExprNode, dim: Dimension, dtype: DType) -> ExprNode {
+    match node {
+        ExprNode::Expr {
+            op,
+            args,
+            kwargs,
+            shape: _,
+            dtype: _,
+            expr_id,
+        } => ExprNode::Expr {
+            op,
+            args,
+            kwargs,
+            shape: Some(dim),
+            dtype: Some(dtype),
+            expr_id,
+        },
+        ExprNode::Signal {
+            name,
+            path,
+            signal_kind,
+            dim: _,
+            dtype: _,
+            unit,
+            description,
+            expr,
+            expr_id,
+        } => ExprNode::Signal {
+            name,
+            path,
+            signal_kind,
+            dim,
+            dtype,
+            unit,
+            description,
+            expr,
+            expr_id,
+        },
+        other => other,
+    }
+}
+
 fn is_simple_identity_ref(node: &ExprNode) -> bool {
     match node {
         ExprNode::Signal {
@@ -1039,6 +1088,7 @@ fn is_simple_identity_ref(node: &ExprNode) -> bool {
         ExprNode::Expr {
             op, args, kwargs, ..
         } => {
+            // Legacy: Python-side `expr("identity", sig, shape=...)` wrapper.
             op == "identity"
                 && args.len() == 1
                 && kwargs.is_empty()

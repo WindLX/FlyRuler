@@ -23,19 +23,11 @@ Rust FFI 内部仍使用 topology block/system/port 术语；这些是执行图�
 import fly_ruler_core as fr
 
 
-class GainConfig(fr.BaseConfig):
-    gain: list[float] = [2.0]
-
-
 @fr.block
-def Gain(cfg: GainConfig = GainConfig()):
+def Gain():
     u = fr.input("u", (1,))
-    k = fr.param("gain", (1,), default=cfg.gain)
-    y = k * u
-    return fr.io(
-        y=fr.output(y, dim=(1,)),
-        effects=fr.effects(y_norm=y),
-    )
+    k = fr.param("gain", (1,), default=[2.0])
+    fr.output("y", k * u, dim=(1,))
 
 
 @fr.block
@@ -46,10 +38,8 @@ def StateSpace():
     B = fr.param("B", (1, 1), default=[[1.0]])
     y = x
     dx = A @ x + B @ u
-    return fr.io(
-        y=fr.output(y, dim=(1,)),
-        dynamics=fr.dynamics({x: dx}),
-    )
+    fr.output("y", y, dim=(1,))
+    fr.dynamics({x: dx})
 
 
 @fr.system
@@ -57,12 +47,12 @@ def Demo():
     cmd = fr.input("cmd", (1,))
     gain = Gain(key="gain")
     plant = StateSpace(key="plant")
-    fr.connect(cmd, gain.u)
-    fr.connect(gain.y, plant.u)
+    cmd >> gain.u
+    gain.y >> plant.u
     return fr.outputs(y=plant.y + gain.y)
 
 
-system_ir = Demo(backend=SomeBackend, name="demo")
+system_ir = Demo(name="demo")
 model = fr.Compiler(fr.CompilerSpec(integrator_cls=SomeIntegrator, dt=0.01)).compile(
     system_ir
 )
@@ -125,5 +115,7 @@ JIT 和优化继续由后端生态承担。
 
 ## TODO
 
-- [ ] fr.output 连接/恒等行为
-- [ ] fr.system 作用域内 expr 隐式创建 block
+- [x] ~~fr.output 连接/恒等行为~~ — `fr.output` 不再通过 `identity` 表达式包装，
+  改在 Rust 侧 `override_expr_meta()` 直接覆盖 shape/dtype，消除冗余 wrapper。
+- [x] ~~fr.system 作用域内 expr 隐式创建 block~~ — `auto_expr_block()` 已在 Rust 侧
+  实现，由 `fr.connect` 和 `>>` 操作符自动触发。

@@ -414,6 +414,16 @@ impl PySignal {
             None,
         )
     }
+
+    /// `src >> dst` — sugar for `fr.connect(src, dst)`.
+    /// Returns `dst` itself so chaining is possible:
+    /// `a >> b.u >> c.u` means connect(a, b.u) then connect(b.u, c.u).
+    fn __rshift__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
+        use crate::ffi::builder::fr_connect;
+        let dst = other.bind(py).extract::<PySignal>()?;
+        fr_connect(py, self.clone(), dst.clone())?;
+        Ok(dst)
+    }
 }
 
 impl PySignal {
