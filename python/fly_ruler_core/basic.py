@@ -2,7 +2,7 @@ from typing import Literal
 
 DType = Literal["Float", "Bool"]
 
-Dimension = tuple[int, ...]
+Dimension = int | tuple[int, ...] | list[int]
 
 ManifoldType = Literal["Euclidean", "SO3"]
 

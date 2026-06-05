@@ -99,12 +99,11 @@ uv run ruff check python/fly_ruler_core python/tests
 | 路径 | 职责 |
 | --- | --- |
 | `python/fly_ruler_core/core/api/` | `@fr.block`、`@fr.system`、声明函数、`fr.math`、`fr.resource` |
-| `python/fly_ruler_core/core/ir/` | `Signal`、`Expr`、`BlockIR`、`SystemIR`、block metadata |
-| `python/fly_ruler_core/core/trace/` | 追踪作用域 |
-| `python/fly_ruler_core/core/analysis/` | 依赖与接口分析 |
-| `python/fly_ruler_core/core/lowering/` | `SystemIR` 到 Rust topology |
-| `python/fly_ruler_core/core/runtime/` | IR 表达式运行时求值与变量空间 |
-| `python/fly_ruler_core/compiler.py` | `Compiler.compile(SystemIR)` |
+| `python/fly_ruler_core/core/runtime/` | 编译产物运行时、表达式求值、变量空间 |
+| `python/fly_ruler_core/compiler.py` | `Compiler.compile(PyIrBuilder)` |
+| `src/ir/` | Rust SystemIR、ExprNode、op registry、接口定义 |
+| `src/compiler/` | validate → materialize → route → layout → schedule → plan → artifact |
+| `src/ffi/` | PyO3 authoring/builder/compiled/runtime 薄封装 |
 
 ## 设计边界
 
@@ -119,3 +118,5 @@ JIT 和优化继续由后端生态承担。
   改在 Rust 侧 `override_expr_meta()` 直接覆盖 shape/dtype，消除冗余 wrapper。
 - [x] ~~fr.system 作用域内 expr 隐式创建 block~~ — `auto_expr_block()` 已在 Rust 侧
   实现，由 `fr.connect` 和 `>>` 操作符自动触发。
+- [x] ~~fr.output dim 必填~~ — `fr.output(name, value)` 已可从 Signal/常量/常见表达式推断 `dim`/`dtype`，显式参数仍可覆盖。
+- [x] ~~fr.param dim 必填~~ — `fr.param(name, default=...)` 已可从 default 推断 `dim`，旧式 `fr.param(name, dim, ...)` 保留。

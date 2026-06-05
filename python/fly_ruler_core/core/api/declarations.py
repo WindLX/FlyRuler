@@ -46,11 +46,80 @@ from ...basic import Dimension, DType, ManifoldType
 # ---------------------------------------------------------------------------
 
 
+def _normalize_dim(dim: Any) -> tuple[int, ...]:
+    """Normalize public dimension input before crossing the FFI boundary."""
+    if isinstance(dim, int):
+        dims = (dim,)
+    elif isinstance(dim, list | tuple):
+        dims = tuple(int(item) for item in dim)
+    else:
+        msg = f"dimension must be an int or tuple/list of ints, got {type(dim)!r}"
+        raise TypeError(msg)
+
+    if len(dims) > 2:
+        msg = "FlyRuler dimensions currently support only scalar/vector/matrix values"
+        raise TypeError(msg)
+    if any(item < 0 for item in dims):
+        raise TypeError("dimension entries must be non-negative")
+    return dims
+
+
+def _infer_sequence_dim(value: list[Any] | tuple[Any, ...]) -> tuple[int, ...]:
+    if not value:
+        return (0,)
+
+    child_dims = [_infer_dim(item) for item in value]
+    first = child_dims[0]
+    if any(dim != first for dim in child_dims[1:]):
+        raise TypeError("cannot infer dimension from ragged nested sequence")
+
+    if first == (1,):
+        return (len(value),)
+    return _normalize_dim((len(value), *first))
+
+
+def _infer_dim(value: Any) -> tuple[int, ...]:
+    """Infer a FlyRuler dimension from a declaration value or default."""
+    if isinstance(value, PySignal):
+        return _normalize_dim(value.dim)
+
+    shape = getattr(value, "shape", None)
+    if shape is not None:
+        dims = tuple(int(item) for item in shape)
+        return _normalize_dim(dims or (1,))
+
+    if isinstance(value, list | tuple):
+        return _infer_sequence_dim(value)
+
+    return (1,)
+
+
+def _infer_dtype(value: Any) -> DType:
+    """Infer the public DType used for output declarations and constants."""
+    if isinstance(value, PySignal):
+        return value.dtype  # type: ignore[return-value]
+
+    dtype = getattr(value, "dtype", None)
+    dtype_kind = getattr(dtype, "kind", "")
+    if dtype_kind == "b":
+        return "Bool"
+
+    if isinstance(value, bool):
+        return "Bool"
+
+    if isinstance(value, list | tuple):
+        child_dtypes = [_infer_dtype(item) for item in value]
+        if child_dtypes and all(child_dtype == "Bool" for child_dtype in child_dtypes):
+            return "Bool"
+
+    return "Float"
+
+
 def _as_signal(value: Any) -> PySignal:
-    """将非 PySignal 值包装为常量 Signal。"""
+    """将非 PySignal 值包装为带有推断元数据的常量 Signal。"""
     if isinstance(value, PySignal):
         return value
-    return expr("const", value)
+    return expr("const", value, shape=_infer_dim(value), dtype=_infer_dtype(value))
 
 
 # ---------------------------------------------------------------------------
@@ -112,7 +181,7 @@ def dstate(
 
 def param(
     name: str,
-    dim: Dimension,
+    dim: Dimension | None = None,
     *,
     default: Any | None = None,
     dtype: DType = "Float",
@@ -122,8 +191,17 @@ def param(
     """
     声明参数端口。
 
-    仅可在 ``@fr.block`` 函数体内使用。
+    仅可在 ``@fr.block`` 函数体内使用。``dim`` 可显式传入；省略时
+    从 ``default`` 推断。若两者都未提供，则无法确定参数布局。
     """
+    if dim is None:
+        if default is None:
+            msg = "fr.param requires either dim or default to infer dimension"
+            raise TypeError(msg)
+        dim = _infer_dim(default)
+    else:
+        dim = _normalize_dim(dim)
+
     return _fr_param(
         name,
         dim,
@@ -143,22 +221,30 @@ def output(
     name: str,
     value: Any,
     *,
-    dim: Dimension,
-    dtype: DType = "Float",
+    dim: Dimension | None = None,
+    dtype: DType | None = None,
     unit: str = "",
     description: str = "",
 ) -> PySignal:
     """
     声明组件输出值。
 
-    直接写入 Rust builder，不需要 fr.io() 包装。
+    直接写入 Rust builder，不需要 fr.io() 包装。``dim``/``dtype``
+    省略时从 ``value`` 推断，显式传入时覆盖推断结果。
 
     Usage::
 
-        fr.output("y", u, dim=(1,))
+        fr.output("y", u)
         fr.output("z", x + u, dim=(1,))
     """
     sig = _as_signal(value)
+    if dim is None:
+        dim = _infer_dim(sig)
+    else:
+        dim = _normalize_dim(dim)
+    if dtype is None:
+        dtype = _infer_dtype(sig)
+
     return _fr_output(
         name, sig, dim=dim, dtype=dtype, unit=unit, description=description
     )
@@ -258,7 +344,7 @@ def outputs(**items: Any) -> dict[str, PySignal]:
 
     result: dict[str, PySignal] = {}
     for name, value in items.items():
-        sig = value if isinstance(value, PySignal) else _as_signal(value)
+        sig = _as_signal(value)
         result[name] = _fr_system_output(
             name,
             sig,

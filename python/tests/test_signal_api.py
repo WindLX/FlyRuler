@@ -118,7 +118,7 @@ def test_component_requires_explicit_key_and_stable_paths() -> None:
     @fr.block
     def Gain():
         u = fr.input("u", (1,))
-        fr.output("y", u, dim=(1,))
+        fr.output("y", u)
 
     @fr.system
     def Bad():
@@ -142,7 +142,7 @@ def test_system_ir_can_compile_through_rust_owned_object_entry() -> None:
     @fr.block
     def Gain():
         u = fr.input("u", (1,))
-        fr.output("y", u + 1.0, dim=(1,))
+        fr.output("y", u + 1.0)
 
     @fr.system
     def Sys():
@@ -170,7 +170,7 @@ def test_stateless_system_expression_compiles_and_traces_effect() -> None:
         a = fr.input("a", (1,))
         b = fr.input("b", (1,))
         y = a + b
-        fr.output("y", y, dim=(1,))
+        fr.output("y", y)
         fr.effects(sum_value=y)
 
     @fr.system
@@ -198,8 +198,8 @@ def test_continuous_dynamics_and_param_defaults_compile() -> None:
     def GainIntegrator():
         x = fr.state("x", (1,))
         u = fr.input("u", (1,))
-        gain = fr.param("gain", (1,), default=[2.0])
-        fr.output("y", x, dim=(1,))
+        gain = fr.param("gain", default=[2.0])
+        fr.output("y", x)
         fr.dynamics({x: gain * u})
 
     @fr.system

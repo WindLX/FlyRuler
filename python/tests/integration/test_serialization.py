@@ -31,7 +31,7 @@ _NumpyMiniBackend.__abstractmethods__ = frozenset()
 @fr.block
 def IOBlock():
     u = fr.input("src", (1,))
-    fr.output("y", u, dim=(1,))
+    fr.output("y", u)
 
 
 def test_dump_empty_system() -> None:
@@ -79,9 +79,9 @@ def test_dump_system_preserves_config_and_expression_data() -> None:
     @fr.block
     def GainBlock(cfg: GainConfig):
         u = fr.input("u", (1,))
-        k = fr.param("k", (1,), default=np.array([3.0]))
+        k = fr.param("k", default=np.array([3.0]))
         y = k * u * fr.math.scalar(cfg.gain)
-        fr.output("y", y, dim=(1,))
+        fr.output("y", y)
         fr.effects(monitor=y)
 
     @fr.system

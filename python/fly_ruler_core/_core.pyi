@@ -98,6 +98,8 @@ class PyIrBuilder:
     def scope_kind(self) -> str: ...
     @property
     def scope_path(self) -> str: ...
+    @property
+    def resource_paths(self) -> list[str]: ...
 
 def expr(op: str, *args: Any, **kwargs: Any) -> PySignal: ...
 def registered_ops_json() -> str: ...
@@ -106,7 +108,7 @@ def registered_ops_json() -> str: ...
 
 def _fr_input(
     name: str,
-    dim: list[int],
+    dim: list[int] | tuple[int, ...],
     *,
     dtype: str = "Float",
     unit: str = "",
@@ -114,7 +116,7 @@ def _fr_input(
 ) -> PySignal: ...
 def _fr_state(
     name: str,
-    dim: list[int],
+    dim: list[int] | tuple[int, ...],
     *,
     manifold: str = "Euclidean",
     dtype: str = "Float",
@@ -123,7 +125,7 @@ def _fr_state(
 ) -> PySignal: ...
 def _fr_dstate(
     name: str,
-    dim: list[int],
+    dim: list[int] | tuple[int, ...],
     *,
     dtype: str = "Float",
     unit: str = "",
@@ -131,7 +133,7 @@ def _fr_dstate(
 ) -> PySignal: ...
 def _fr_param(
     name: str,
-    dim: list[int],
+    dim: list[int] | tuple[int, ...],
     *,
     default_value: Any | None = None,
     dtype: str = "Float",
@@ -141,7 +143,7 @@ def _fr_param(
 def _fr_output(
     name: str,
     signal: PySignal,
-    dim: list[int],
+    dim: list[int] | tuple[int, ...],
     *,
     dtype: str = "Float",
     unit: str = "",
@@ -155,15 +157,13 @@ def _fr_connect(src_signal: PySignal, dst_signal: PySignal) -> None: ...
 def _fr_system_output(
     name: str,
     signal: PySignal,
-    dim: list[int],
+    dim: list[int] | tuple[int, ...],
     *,
     dtype: str = "Float",
     unit: str = "",
     description: str = "",
 ) -> PySignal: ...
-def _fr_resource(
-    path: str, name: str, kind: str, data: Any | None = None
-) -> PyResource: ...
+def _fr_resource(path: str, name: str, kind: str) -> PyResource: ...
 def _get_current_builder() -> PyIrBuilder: ...
 
 # ===================== Typed metadata types =====================

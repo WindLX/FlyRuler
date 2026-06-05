@@ -175,6 +175,207 @@ pub fn py_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprN
     Ok(json_to_expr_node(py_to_json_value(py, obj)?))
 }
 
+fn infer_op_meta(
+    op: &str,
+    args: &[ExprNode],
+    kwargs: &HashMap<String, ExprNode>,
+) -> (Option<Dimension>, Option<DType>) {
+    match op {
+        "const" | "scalar" | "vector" | "matrix" => args
+            .first()
+            .and_then(expr_node_meta)
+            .map_or((None, None), |(shape, dtype)| (Some(shape), Some(dtype))),
+        "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" | "where"
+        | "if_else" => infer_first_nonscalar_meta(args),
+        "neg" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "sinh" | "cosh" | "tanh"
+        | "asinh" | "acosh" | "atanh" | "exp" | "log" | "log10" | "sqrt" | "abs" | "sign"
+        | "ceil" | "floor" | "round" | "stop_gradient" | "ste" | "radians" | "degrees" => args
+            .first()
+            .and_then(expr_node_meta)
+            .map_or((None, None), |(shape, dtype)| (Some(shape), Some(dtype))),
+        "zeros" | "ones" => kwargs
+            .get("shape")
+            .or_else(|| args.first())
+            .and_then(expr_node_literal_usize_vec)
+            .and_then(|dims| Dimension::try_from_vec(&dims).ok())
+            .map_or((None, Some(DType::Float)), |shape| {
+                (Some(shape), Some(DType::Float))
+            }),
+        "zeros_like" | "ones_like" => args
+            .first()
+            .and_then(expr_node_meta)
+            .map_or((None, Some(DType::Float)), |(shape, _)| {
+                (Some(shape), Some(DType::Float))
+            }),
+        "eye" => args
+            .first()
+            .and_then(expr_node_literal_usize)
+            .map_or((None, Some(DType::Float)), |n| {
+                (Some(Dimension::Matrix(n, n)), Some(DType::Float))
+            }),
+        "reshape" => args
+            .get(1)
+            .and_then(expr_node_literal_usize_vec)
+            .and_then(|dims| {
+                Dimension::try_from_vec(&dims).ok().map(|shape| {
+                    (Some(shape), args.first().and_then(expr_node_dtype))
+                })
+            })
+            .unwrap_or((None, None)),
+        "flatten" => args
+            .first()
+            .and_then(expr_node_meta)
+            .map_or((None, None), |(shape, dtype)| {
+                (Some(Dimension::Vector(shape.num_elements())), Some(dtype))
+            }),
+        "transpose" => args
+            .first()
+            .and_then(expr_node_meta)
+            .map_or((None, None), |(shape, dtype)| {
+                let shape = match shape {
+                    Dimension::Matrix(rows, cols) => Dimension::Matrix(cols, rows),
+                    other => other,
+                };
+                (Some(shape), Some(dtype))
+            }),
+        "matmul" => infer_matmul_meta(args),
+        "dot" | "norm" | "det" | "sum" | "mean" | "prod" | "max_reduce" | "min_reduce" => {
+            (Some(Dimension::Scalar()), Some(DType::Float))
+        }
+        "logic_and" | "logic_or" | "logic_not" => {
+            let (shape, _) = infer_first_nonscalar_meta(args);
+            (shape.or(Some(Dimension::Scalar())), Some(DType::Bool))
+        }
+        "argmax" | "argmin" => (Some(Dimension::Scalar()), Some(DType::Float)),
+        _ => (None, None),
+    }
+}
+
+fn expr_node_meta(node: &ExprNode) -> Option<(Dimension, DType)> {
+    match node {
+        ExprNode::Signal {
+            dim,
+            dtype,
+            expr,
+            signal_kind,
+            ..
+        } => {
+            if signal_kind.is_physical() {
+                Some((*dim, *dtype))
+            } else {
+                expr.as_deref().and_then(expr_node_meta).or(Some((*dim, *dtype)))
+            }
+        }
+        ExprNode::Expr {
+            op,
+            args,
+            kwargs,
+            shape,
+            dtype,
+            ..
+        } => {
+            let (inferred_shape, inferred_dtype) = infer_op_meta(op, args, kwargs);
+            Some((shape.or(inferred_shape)?, dtype.or(inferred_dtype)?))
+        }
+        ExprNode::Literal { shape, dtype, .. } => Some((*shape, *dtype)),
+        ExprNode::List { items } => infer_list_meta(items),
+        ExprNode::Resource { .. } => None,
+    }
+}
+
+fn expr_node_dtype(node: &ExprNode) -> Option<DType> {
+    expr_node_meta(node).map(|(_, dtype)| dtype)
+}
+
+fn infer_list_meta(items: &[ExprNode]) -> Option<(Dimension, DType)> {
+    let len = items.len();
+    let first = items.first()?;
+    let (first_shape, first_dtype) = expr_node_meta(first)?;
+    if items
+        .iter()
+        .skip(1)
+        .any(|item| expr_node_meta(item).is_some_and(|(shape, _)| shape != first_shape))
+    {
+        return None;
+    }
+    let shape = match first_shape {
+        Dimension::Scalar() => Dimension::try_from_vec(&[len]).ok()?,
+        Dimension::Vector(cols) => Dimension::Matrix(len, cols),
+        Dimension::Matrix(_, _) => return None,
+    };
+    let dtype = if items.iter().all(|item| expr_node_dtype(item) == Some(DType::Bool)) {
+        DType::Bool
+    } else {
+        first_dtype
+    };
+    Some((shape, dtype))
+}
+
+fn infer_first_nonscalar_meta(args: &[ExprNode]) -> (Option<Dimension>, Option<DType>) {
+    let mut first_meta = None;
+    for arg in args {
+        if let Some((shape, dtype)) = expr_node_meta(arg) {
+            first_meta.get_or_insert((shape, dtype));
+            if shape != Dimension::Scalar() {
+                return (Some(shape), Some(dtype));
+            }
+        }
+    }
+    first_meta.map_or((None, None), |(shape, dtype)| (Some(shape), Some(dtype)))
+}
+
+fn infer_matmul_meta(args: &[ExprNode]) -> (Option<Dimension>, Option<DType>) {
+    let lhs = args.first().and_then(expr_node_meta);
+    let rhs = args.get(1).and_then(expr_node_meta);
+    match (lhs, rhs) {
+        (Some((Dimension::Matrix(rows, _), dtype)), Some((Dimension::Matrix(_, cols), _))) => {
+            (Some(Dimension::Matrix(rows, cols)), Some(dtype))
+        }
+        (Some((Dimension::Matrix(rows, _), dtype)), Some((Dimension::Vector(_), _))) => {
+            (Some(Dimension::Vector(rows)), Some(dtype))
+        }
+        (Some((Dimension::Vector(_), dtype)), Some((Dimension::Matrix(_, cols), _))) => {
+            (Some(Dimension::Vector(cols)), Some(dtype))
+        }
+        (Some((Dimension::Vector(_), dtype)), Some((Dimension::Vector(_), _))) => {
+            (Some(Dimension::Scalar()), Some(dtype))
+        }
+        (Some((shape, dtype)), None) | (None, Some((shape, dtype))) => {
+            (Some(shape), Some(dtype))
+        }
+        _ => (None, None),
+    }
+}
+
+fn expr_node_literal_usize(node: &ExprNode) -> Option<usize> {
+    match node {
+        ExprNode::Literal { value, .. } => value.as_u64().map(|value| value as usize),
+        ExprNode::Signal { expr: Some(inner), .. } => expr_node_literal_usize(inner),
+        ExprNode::Expr { op, args, .. } if op == "const" => {
+            args.first().and_then(expr_node_literal_usize)
+        }
+        _ => None,
+    }
+}
+
+fn expr_node_literal_usize_vec(node: &ExprNode) -> Option<Vec<usize>> {
+    match node {
+        ExprNode::Literal { value, .. } => match value {
+            Value::Array(items) => items
+                .iter()
+                .map(|item| item.as_u64().map(|value| value as usize))
+                .collect(),
+            _ => value.as_u64().map(|value| vec![value as usize]),
+        },
+        ExprNode::List { items } => items.iter().map(expr_node_literal_usize).collect(),
+        ExprNode::Signal { expr: Some(inner), .. } => expr_node_literal_usize_vec(inner),
+        ExprNode::Expr { op, args, .. } if op == "const" => {
+            args.first().and_then(expr_node_literal_usize_vec)
+        }
+        _ => None,
+    }
+}
+
 fn make_expr_signal(
     op: &str,
     args: Vec<ExprNode>,
@@ -190,20 +391,23 @@ fn make_expr_signal(
         .into());
     }
     let expr_id = next_expr_id();
+    let (inferred_shape, inferred_dtype) = infer_op_meta(op, &args, &kwargs);
+    let resolved_shape = shape.or(inferred_shape);
+    let resolved_dtype = dtype.or(inferred_dtype);
     let expr = ExprNode::Expr {
         op: op.to_string(),
         args,
         kwargs,
-        shape,
-        dtype,
+        shape: resolved_shape,
+        dtype: resolved_dtype,
         expr_id: Some(expr_id.clone()),
     };
     Ok(PySignal {
         name: op.to_string(),
         path: String::new(),
         kind: SignalKind::Expr,
-        dim: shape.unwrap_or_else(Dimension::Scalar),
-        dtype: dtype.unwrap_or(DType::Float),
+        dim: resolved_shape.unwrap_or_else(Dimension::Scalar),
+        dtype: resolved_dtype.unwrap_or(DType::Float),
         unit: String::new(),
         description: String::new(),
         expr: Some(Box::new(expr)),
@@ -487,7 +691,6 @@ pub struct PyResource {
     path: String,
     name: String,
     resource_kind: ResourceKind,
-    data: Value,
 }
 
 #[pymethods]
@@ -549,28 +752,16 @@ impl PyResource {
             path: self.path.clone(),
             name: self.name.clone(),
             resource_kind: self.resource_kind,
-            data: self.data.clone(),
         }
     }
 
     /// Construct a PyResource from parts (used by PyIrBuilder).
-    pub(crate) fn from_parts(
-        path: String,
-        name: String,
-        resource_kind: ResourceKind,
-        data: Value,
-    ) -> Self {
+    pub(crate) fn from_parts(path: String, name: String, resource_kind: ResourceKind) -> Self {
         Self {
             path,
             name,
             resource_kind,
-            data,
         }
-    }
-
-    /// Access the resource data.
-    pub(crate) fn data(&self) -> &Value {
-        &self.data
     }
 }
 

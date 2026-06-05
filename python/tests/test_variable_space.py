@@ -72,8 +72,8 @@ def VariableBlock():
     u = fr.input("u", (1,), unit="N", description="Input")
     x = fr.state("x", (1,), unit="m", description="State")
     mem = fr.dstate("mem", (1,), description="Memory")
-    fr.param("gain", (1,), default=np.array([2.0]), description="Gain")
-    fr.output("y", u, dim=(1,), unit="m", description="Output")
+    fr.param("gain", default=np.array([2.0]), description="Gain")
+    fr.output("y", u, unit="m", description="Output")
     fr.dynamics({x: u})
     fr.next_step({mem: mem})
 
