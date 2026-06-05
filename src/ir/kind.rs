@@ -35,10 +35,7 @@ pub enum SignalKind {
 impl SignalKind {
     /// Return `true` if this kind is a physical port (not an expr/const node).
     pub(crate) fn is_physical(&self) -> bool {
-        !matches!(
-            self,
-            SignalKind::Expr | SignalKind::Const | SignalKind::SystemOutput
-        )
+        !matches!(self, SignalKind::Expr | SignalKind::Const)
     }
 }
 

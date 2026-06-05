@@ -238,10 +238,7 @@ def output(
         fr.output("z", x + u, dim=(1,))
     """
     sig = _as_signal(value)
-    if dim is None:
-        dim = _infer_dim(sig)
-    else:
-        dim = _normalize_dim(dim)
+    dim = _infer_dim(sig) if dim is None else _normalize_dim(dim)
     if dtype is None:
         dtype = _infer_dtype(sig)
 
@@ -335,6 +332,9 @@ def outputs(**items: Any) -> dict[str, PySignal]:
     -------
     dict[str, PySignal]
         名称 → 系统输出 PySignal 的映射。
+
+    .. deprecated::
+        使用 ``fr.export(**items)`` 替代。
     """
     builder = _get_current_builder()
     if builder.scope_kind not in ("system", "subsystem"):
@@ -354,6 +354,43 @@ def outputs(**items: Any) -> dict[str, PySignal]:
             description=sig.description,
         )
     return result
+
+
+def export(**items: Any) -> None:
+    """
+    声明系统输出端口（纯声明动作，无返回值）。
+
+    仅可在 ``@fr.system`` 函数体内使用。
+
+    Usage::
+
+        @fr.system
+        def MySystem():
+            u = fr.input("u", (1,))
+            plant = MyBlock(key="plant")
+            fr.connect(u, plant.u)
+            fr.export(y=plant.y)
+            fr.export(err=ref - plant.y)
+
+    .. note::
+        ``fr.export()`` 是 ``fr.outputs()`` 的替代。差异在于：
+        - ``export()`` 返回 ``None``（声明动作），不是 dict
+        - System 函数体不需要 ``return``
+    """
+    builder = _get_current_builder()
+    if builder.scope_kind not in ("system", "subsystem"):
+        raise RuntimeError("fr.export(...) is only valid inside an @fr.system body.")
+
+    for name, value in items.items():
+        sig = _as_signal(value)
+        _fr_system_output(
+            name,
+            sig,
+            dim=sig.dim,
+            dtype=sig.dtype,
+            unit=sig.unit,
+            description=sig.description,
+        )
 
 
 # ---------------------------------------------------------------------------

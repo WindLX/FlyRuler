@@ -123,7 +123,7 @@ def test_component_requires_explicit_key_and_stable_paths() -> None:
     @fr.system
     def Bad():
         Gain()
-        return fr.outputs()
+        fr.export()
 
     with pytest.raises(TypeError, match="requires an explicit key"):
         Bad()
@@ -131,7 +131,7 @@ def test_component_requires_explicit_key_and_stable_paths() -> None:
     @fr.system
     def Good():
         g = Gain(key="g")
-        return fr.outputs(y=g.y)
+        fr.export(y=g.y)
 
     sys = Good(name="good")
     d = sys.to_schema_dict()
@@ -149,7 +149,7 @@ def test_system_ir_can_compile_through_rust_owned_object_entry() -> None:
         u = fr.input("u", (1,))
         g = Gain(key="g")
         fr.connect(u, g.u)
-        return fr.outputs(y=g.y)
+        fr.export(y=g.y)
 
     sys = Sys(name="rust_ir_entry")
     builder = sys  # Now returns PyIrBuilder
@@ -180,7 +180,7 @@ def test_stateless_system_expression_compiles_and_traces_effect() -> None:
         s = Sum(key="sum")
         fr.connect(a, s.a)
         fr.connect(b, s.b)
-        return fr.outputs(y=s.y)
+        fr.export(y=s.y)
 
     model = _compile(Sys(name="sum"))
     u = model.u.build({"a": np.array([2.0]), "b": np.array([3.0])})
@@ -207,7 +207,7 @@ def test_continuous_dynamics_and_param_defaults_compile() -> None:
         u = fr.input("u", (1,))
         block = GainIntegrator(key="plant")
         fr.connect(u, block.u)
-        return fr.outputs(y=block.y)
+        fr.export(y=block.y)
 
     model = _compile(Sys(name="plant"))
     u = model.u.build({"u": np.array([4.0])})

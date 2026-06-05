@@ -117,18 +117,27 @@ mod tests {
     }
 
     #[test]
-    fn test_signal_ref_paths_filters_system_output() {
+    fn test_signal_ref_paths_includes_system_output() {
         let node = make_signal("Root.out", SignalKind::SystemOutput);
         let refs = signal_ref_paths(&node, false);
-        assert!(refs.is_empty());
+        // SystemOutput is now physical, so its path is collected as a ref.
+        assert!(refs.contains("Root.out"));
     }
 
     #[test]
     fn test_output_source_explicit_input() {
-        let node = make_expr(
-            "identity",
-            vec![make_signal("Root.a::u", SignalKind::Input)],
-        );
+        // Use a direct Signal node (Input kind) — no identity wrapper needed.
+        let node = ExprNode::Signal {
+            name: "u".into(),
+            path: "Root.a::u".into(),
+            signal_kind: SignalKind::Input,
+            dim: Dimension::Scalar(),
+            dtype: DType::Float,
+            unit: "".into(),
+            description: "".into(),
+            expr: None,
+            expr_id: None,
+        };
         let input_paths: HashSet<String> = ["Root.a::u".into()].into();
         let source = output_source(&node, &input_paths);
         assert_eq!(source, OutputSource::Input);

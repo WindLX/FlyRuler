@@ -95,7 +95,7 @@ def test_variable_spaces_collect_top_level_names_and_metadata() -> None:
         u = fr.input("command", (1,))
         b = VariableBlock(key="block")
         fr.connect(u, b.u)
-        return fr.outputs(position=b.y)
+        fr.export(position=b.y)
 
     ir = Sys(name="vars")
     model = _compile(ir)
@@ -114,7 +114,7 @@ def test_so3_state_has_tangent_variable_space() -> None:
     @fr.system
     def Sys():
         SO3Block(key="rb")
-        return fr.outputs()
+        fr.export()
 
     ir = Sys(name="so3")
     model = _compile(ir)
@@ -138,7 +138,7 @@ def test_variable_space_build_and_read_match() -> None:
         u = fr.input("command", (1,))
         b = VariableBlock(key="block")
         fr.connect(u, b.u)
-        return fr.outputs(position=b.y)
+        fr.export(position=b.y)
 
     ir = Sys(name="vars")
     model = _compile(ir)
@@ -163,7 +163,7 @@ def test_variable_space_qualifies_conflicting_auto_names() -> None:
         ub = fr.input("b_command", (1,))
         fr.connect(ua, a.u)
         fr.connect(ub, b.u)
-        return fr.outputs()
+        fr.export()
 
     ir = Sys(name="vars")
     model = _compile(ir)

@@ -1046,8 +1046,7 @@ fn make_port_signal(
 // ---------------------------------------------------------------------------
 
 /// Recursively override the top-level shape/dtype fields of an ExprNode with
-/// the explicitly declared ones.  This replaces the old Python-side
-/// `expr("identity", sig, shape=dim, dtype=dtype)` wrapper.
+/// the explicitly declared ones.
 fn override_expr_meta(node: ExprNode, dim: Dimension, dtype: DType) -> ExprNode {
     match node {
         ExprNode::Expr {
@@ -1106,15 +1105,6 @@ fn is_simple_identity_ref(node: &ExprNode) -> bool {
                 return is_simple_identity_ref(inner);
             }
             false
-        }
-        ExprNode::Expr {
-            op, args, kwargs, ..
-        } => {
-            // Legacy: Python-side `expr("identity", sig, shape=...)` wrapper.
-            op == "identity"
-                && args.len() == 1
-                && kwargs.is_empty()
-                && is_simple_identity_ref(&args[0])
         }
         _ => false,
     }

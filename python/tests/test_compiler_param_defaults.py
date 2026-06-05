@@ -71,7 +71,7 @@ def test_build_p_uses_declared_param_defaults() -> None:
     @fr.system
     def Sys():
         ParamDefaultsComp(key="block")
-        return fr.outputs()
+        fr.export()
 
     ir = Sys(name="default_param_test")
     model = _compile(ir)
@@ -85,7 +85,7 @@ def test_build_p_overrides_only_provided_params() -> None:
     @fr.system
     def Sys():
         ParamDefaultsComp(key="block")
-        return fr.outputs()
+        fr.export()
 
     ir = Sys(name="default_param_override_test")
     model = _compile(ir)

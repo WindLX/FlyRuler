@@ -86,8 +86,6 @@ def lower_expr_node(
             if node_args:
                 return _backend_value(backend, _expr_node_value(node_args[0]))
             raise ValueError("const expr has no args")
-        if op == "identity":
-            return args[0]
         if op == "add":
             return args[0] + args[1]
         if op == "sub":

@@ -217,9 +217,9 @@ fn infer_op_meta(
             .get(1)
             .and_then(expr_node_literal_usize_vec)
             .and_then(|dims| {
-                Dimension::try_from_vec(&dims).ok().map(|shape| {
-                    (Some(shape), args.first().and_then(expr_node_dtype))
-                })
+                Dimension::try_from_vec(&dims)
+                    .ok()
+                    .map(|shape| (Some(shape), args.first().and_then(expr_node_dtype)))
             })
             .unwrap_or((None, None)),
         "flatten" => args
@@ -228,16 +228,17 @@ fn infer_op_meta(
             .map_or((None, None), |(shape, dtype)| {
                 (Some(Dimension::Vector(shape.num_elements())), Some(dtype))
             }),
-        "transpose" => args
-            .first()
-            .and_then(expr_node_meta)
-            .map_or((None, None), |(shape, dtype)| {
-                let shape = match shape {
-                    Dimension::Matrix(rows, cols) => Dimension::Matrix(cols, rows),
-                    other => other,
-                };
-                (Some(shape), Some(dtype))
-            }),
+        "transpose" => {
+            args.first()
+                .and_then(expr_node_meta)
+                .map_or((None, None), |(shape, dtype)| {
+                    let shape = match shape {
+                        Dimension::Matrix(rows, cols) => Dimension::Matrix(cols, rows),
+                        other => other,
+                    };
+                    (Some(shape), Some(dtype))
+                })
+        }
         "matmul" => infer_matmul_meta(args),
         "dot" | "norm" | "det" | "sum" | "mean" | "prod" | "max_reduce" | "min_reduce" => {
             (Some(Dimension::Scalar()), Some(DType::Float))
@@ -263,7 +264,9 @@ fn expr_node_meta(node: &ExprNode) -> Option<(Dimension, DType)> {
             if signal_kind.is_physical() {
                 Some((*dim, *dtype))
             } else {
-                expr.as_deref().and_then(expr_node_meta).or(Some((*dim, *dtype)))
+                expr.as_deref()
+                    .and_then(expr_node_meta)
+                    .or(Some((*dim, *dtype)))
             }
         }
         ExprNode::Expr {
@@ -303,7 +306,10 @@ fn infer_list_meta(items: &[ExprNode]) -> Option<(Dimension, DType)> {
         Dimension::Vector(cols) => Dimension::Matrix(len, cols),
         Dimension::Matrix(_, _) => return None,
     };
-    let dtype = if items.iter().all(|item| expr_node_dtype(item) == Some(DType::Bool)) {
+    let dtype = if items
+        .iter()
+        .all(|item| expr_node_dtype(item) == Some(DType::Bool))
+    {
         DType::Bool
     } else {
         first_dtype
@@ -340,9 +346,7 @@ fn infer_matmul_meta(args: &[ExprNode]) -> (Option<Dimension>, Option<DType>) {
         (Some((Dimension::Vector(_), dtype)), Some((Dimension::Vector(_), _))) => {
             (Some(Dimension::Scalar()), Some(dtype))
         }
-        (Some((shape, dtype)), None) | (None, Some((shape, dtype))) => {
-            (Some(shape), Some(dtype))
-        }
+        (Some((shape, dtype)), None) | (None, Some((shape, dtype))) => (Some(shape), Some(dtype)),
         _ => (None, None),
     }
 }
@@ -350,7 +354,9 @@ fn infer_matmul_meta(args: &[ExprNode]) -> (Option<Dimension>, Option<DType>) {
 fn expr_node_literal_usize(node: &ExprNode) -> Option<usize> {
     match node {
         ExprNode::Literal { value, .. } => value.as_u64().map(|value| value as usize),
-        ExprNode::Signal { expr: Some(inner), .. } => expr_node_literal_usize(inner),
+        ExprNode::Signal {
+            expr: Some(inner), ..
+        } => expr_node_literal_usize(inner),
         ExprNode::Expr { op, args, .. } if op == "const" => {
             args.first().and_then(expr_node_literal_usize)
         }
@@ -368,7 +374,9 @@ fn expr_node_literal_usize_vec(node: &ExprNode) -> Option<Vec<usize>> {
             _ => value.as_u64().map(|value| vec![value as usize]),
         },
         ExprNode::List { items } => items.iter().map(expr_node_literal_usize).collect(),
-        ExprNode::Signal { expr: Some(inner), .. } => expr_node_literal_usize_vec(inner),
+        ExprNode::Signal {
+            expr: Some(inner), ..
+        } => expr_node_literal_usize_vec(inner),
         ExprNode::Expr { op, args, .. } if op == "const" => {
             args.first().and_then(expr_node_literal_usize_vec)
         }

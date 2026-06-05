@@ -53,12 +53,6 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             arity: (1, Some(1)),
         },
         OpSpec {
-            name: "identity",
-            lowering: LoweringKind::Builtin,
-            backend_name: None,
-            arity: (1, Some(1)),
-        },
-        OpSpec {
             name: "add",
             lowering: LoweringKind::Builtin,
             backend_name: None,
@@ -636,7 +630,6 @@ mod tests {
         let reg = reg();
         for name in &[
             "const",
-            "identity",
             "add",
             "sub",
             "mul",
@@ -659,9 +652,9 @@ mod tests {
             .values()
             .filter(|s| matches!(s.lowering, LoweringKind::Builtin))
             .count();
-        // 11 builtins: const, identity, add, sub, mul, truediv, matmul, pow, neg, getitem, resource_call
+        // 10 builtins: const, add, sub, mul, truediv, matmul, pow, neg, getitem, resource_call
         // plus "transpose" (explicitly builtin in Python evaluator)
-        assert!(builtin_count >= 11);
+        assert!(builtin_count >= 10);
     }
 
     #[test]

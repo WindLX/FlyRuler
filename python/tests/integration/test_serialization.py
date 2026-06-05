@@ -37,7 +37,7 @@ def IOBlock():
 def test_dump_empty_system() -> None:
     @fr.system
     def Sys():
-        return fr.outputs()
+        fr.export()
 
     result = fr.dump_system(Sys(name="Root"))
     assert isinstance(result, dict)
@@ -56,7 +56,7 @@ def test_dump_system_blocks_connections_and_ports() -> None:
         dst = IOBlock(key="Dst")
         fr.connect(u, src.src)
         fr.connect(src.y, dst.src)
-        return fr.outputs(sys_out=dst.y)
+        fr.export(sys_out=dst.y)
 
     result = fr.dump_system(Sys(name="Root"))
     assert set(result["blocks"]) == {"Root.Src", "Root.Dst"}
@@ -89,7 +89,7 @@ def test_dump_system_preserves_config_and_expression_data() -> None:
         u = fr.input("u", (1,))
         g = GainBlock(key="gain", cfg=GainConfig(gain=5.0))
         fr.connect(u, g.u)
-        return fr.outputs(y=g.y)
+        fr.export(y=g.y)
 
     result = fr.dump_system(Sys(name="WithEffects"))
     block = result["blocks"]["Root.gain"]
@@ -105,7 +105,7 @@ def test_dump_to_file_writes_formal_schema() -> None:
     @fr.system
     def Sys():
         IOBlock(key="Block")
-        return fr.outputs()
+        fr.export()
 
     ir = Sys(name="Root")
     filepath = Path(mkdtemp()) / "system.json"

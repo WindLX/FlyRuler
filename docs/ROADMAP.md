@@ -34,10 +34,10 @@
 | Phase A | Resource 数据不传入 Rust；Rust 只收元数据 | IDEAL_API_DESIGN §10 | ✅ 已完成 | Python 侧引入 `_RESOURCE_REGISTRY`，`EvalContext` 新增 `resource_data` |
 | Phase B | `fr.output()` dim 改为可选（从 value 推断） | IDEAL_API_DESIGN §4.5 | ✅ 已完成 | `dim`/`dtype` 可省略，显式传入仍覆盖推断 |
 | Phase C | `fr.param()` dim 从 default 推断 | IDEAL_API_DESIGN §4.4 | ✅ 已完成 | 保留 `fr.param(name, dim, ...)`，新增 `fr.param(name, default=...)` |
-| Phase D | `fr.export()` 替代 `fr.outputs()`；System 无 return | IDEAL_API_DESIGN §6.2 | 🔄 待实现 | — |
-| Phase E | 删除 `identity` op 和 `is_simple_identity_ref` | IDEAL_API_DESIGN §13 | 🔄 待实现 | — |
-| Phase F | 删除 `override_expr_meta` 冗余调用 | API_SEMANTICS_AUDIT | 🔄 待实现 | — |
-| Phase G | `SignalKind::is_physical()` 包含 SystemOutput | IDEAL_API_DESIGN §13 | 🔄 待实现 | — |
+| Phase D | `fr.export()` 替代 `fr.outputs()`；System 无 return | IDEAL_API_DESIGN §6.2 | ✅ 已完成 | 新增 `fr.export()` 返回 None，`outputs()` 标记 deprecated |
+| Phase E | 删除 `identity` op 和 `is_simple_identity_ref` | IDEAL_API_DESIGN §13 | ✅ 已完成 | 清理 ops.rs/builder.rs/evaluator.py/analysis.rs |
+| Phase F | 删除 `override_expr_meta` 冗余调用 | API_SEMANTICS_AUDIT | ✅ 已完成 | `fr_system_output` 中的冗余调用此前已删除；`fr_output` 中的调用有意保留 |
+| Phase G | `SignalKind::is_physical()` 包含 SystemOutput | IDEAL_API_DESIGN §13 | ✅ 已完成 | 从排除列表移除 SystemOutput |
 | Phase H | CodeGen 框架搭建（CompilationReport → Python 生成） | COMPILER_BACKEND_DESIGN | 🔄 待实现 | — |
 | Phase I | `GeneratedModel` + 语义化接口 | RUNTIME_API_DESIGN | 🔄 待实现 | — |
 | Phase J | 移除 eval 模式（CodeGen 稳定后） | COMPILER_BACKEND_DESIGN §10.1 | 🔮 远期 | — |
@@ -95,11 +95,39 @@
 
 ---
 
+### Phase D/G/E/F — API 语义修复（低耦合批量）
+
+**时间**: 2026-06-05
+
+**Phase D**: `fr.export()` 替代 `fr.outputs()`；System 无 return
+- 新增 `export(**items) -> None`，纯声明动作不返回值
+- `outputs()` 保留为 deprecated 向后兼容
+- 全部 19 处测试用例改为 `fr.export()`
+
+**Phase G**: `is_physical()` 包含 SystemOutput
+- 移除 `SignalKind::SystemOutput` 从排除列表（仅剩 `Expr | Const`）
+- 更新测试验证 SystemOutput 路径被正确收集
+
+**Phase E**: 删除 `identity` op 和 `is_simple_identity_ref`
+- `src/ir/ops.rs`: 从注册表移除 `identity` OpSpec
+- `src/ffi/builder.rs`: 删除 `is_simple_identity_ref` 中的 legacy `ExprNode::Expr` 分支
+- `python/.../evaluator.py`: 删除 `identity` 运行时分支
+- `src/ir/analysis.rs`: 更新测试不再使用 `identity` op
+
+**Phase F**: 标记 `override_expr_meta` 冗余调用已解决
+- `fr_system_output` 中的调用此前已删除
+- `fr_output` 中保留的调用是必要的（用户显式声明覆盖表达式推断）
+
+**涉及文件**:
+- Rust: `src/ir/kind.rs`, `src/ir/ops.rs`, `src/ir/analysis.rs`, `src/ffi/builder.rs`
+- Python: `python/fly_ruler_core/core/api/declarations.py`, `python/fly_ruler_core/core/api/__init__.py`, `python/fly_ruler_core/core/__init__.py`, `python/fly_ruler_core/__init__.py`, `python/fly_ruler_core/core/runtime/evaluator.py`
+- 测试: 全部 25 个 Python 测试（声明语法 + 集成）
+- 文档: `docs/ROADMAP.md`
+
+---
+
 ## 下一阶段候选
 
-**Phase D + Phase G** 是下一组低耦合 API 语义修复：
-
-- Phase D: `fr.export()` 替代 `fr.outputs()`；System 无 return
-- Phase G: `SignalKind::is_physical()` 包含 SystemOutput，修复 subsystem/system output 物理端口语义
-
-随后再推进 Phase E/F（删除 `identity` op / `is_simple_identity_ref` / 冗余 `override_expr_meta`），避免和导出 API 重构混在同一批变更中。
+**Phase H**: CodeGen 框架搭建（CompilationReport → Python 生成）
+**Phase I**: `GeneratedModel` + 语义化接口
+**Phase J**: 移除 eval 模式（CodeGen 稳定后）
