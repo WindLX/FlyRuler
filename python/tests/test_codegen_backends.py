@@ -27,10 +27,10 @@ from .test_api_compliance import _NumpyMiniBackend  # noqa: E402
 
 def _call_continuous(model):
     """Call continuous_fn with zero-filled vectors of correct sizes."""
-    n_x = model._module.n_x
-    n_xd = model._module.n_xd
-    n_u = model._module.n_u
-    n_p = model._module.n_p
+    n_x = model.module.n_x
+    n_xd = model.module.n_xd
+    n_u = model.module.n_u
+    n_p = model.module.n_p
     return model.continuous_fn(
         0.0,
         np.zeros(n_x),
@@ -42,10 +42,10 @@ def _call_continuous(model):
 
 def _call_continuous_with(model, *, x=None, u=None):
     """Call continuous_fn with specific x and u vectors."""
-    n_x = model._module.n_x
-    n_xd = model._module.n_xd
-    n_u = model._module.n_u
-    n_p = model._module.n_p
+    n_x = model.module.n_x
+    n_xd = model.module.n_xd
+    n_u = model.module.n_u
+    n_p = model.module.n_p
     return model.continuous_fn(
         0.0,
         np.zeros(n_x) if x is None else x,

@@ -1,10 +1,9 @@
-from .backend import Interpolator, MathBackend
+from .backend import Backend
 from .types import IndexExpr, Symbol, SymbolGroup
 from .variable import VariableRef, VariableSpace
 
 __all__ = [
-    "Interpolator",
-    "MathBackend",
+    "Backend",
     "Symbol",
     "SymbolGroup",
     "IndexExpr",

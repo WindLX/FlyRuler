@@ -49,6 +49,7 @@ class CompiledModule:
     continuous_fn: StepFnType
     discrete_fn: StepFnType | None = None
     constrain_fn: Callable[..., Any] | None = None
+    simulate: Callable[..., Any] | None = None
 
     # Dimension info
     n_x: int = 0
@@ -63,13 +64,19 @@ class CompiledModule:
 class CompiledModel(ModelMixin, Generic[Symbol]):
     """Compiled model produced by FlyRuler CodeGen."""
 
-    _module: CompiledModule
-    _plan: PyCompiledPlan
+    module: CompiledModule
+    plan: PyCompiledPlan
     backend: Type[Any]
 
     # Extra metadata
     dt: float = 0.0
     source_path: str | None = None
+
+    @property
+    def simulate(self) -> Callable[..., Any] | None:
+        if self.module.simulate is None:
+            return None
+        return self.module.simulate
 
     # Variable spaces — built in __post_init__
     x: VariableSpace[Symbol] = field(init=False)
@@ -80,12 +87,12 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
     y: VariableSpace[Symbol] = field(init=False)
 
     def __post_init__(self) -> None:
-        self.x = self._variable_space_from_plan("x", self._plan.x_plan)
-        self.xdot = self._variable_space_from_plan("xdot", self._plan.xdot_plan)
-        self.xd = self._variable_space_from_plan("xd", self._plan.xd_plan)
-        self.u = self._variable_space_from_plan("u", self._plan.u_plan)
-        self.p = self._variable_space_from_plan("p", self._plan.p_plan)
-        self.y = self._variable_space_from_plan("y", self._plan.y_plan)
+        self.x = self._variable_space_from_plan("x", self.plan.x_plan)
+        self.xdot = self._variable_space_from_plan("xdot", self.plan.xdot_plan)
+        self.xd = self._variable_space_from_plan("xd", self.plan.xd_plan)
+        self.u = self._variable_space_from_plan("u", self.plan.u_plan)
+        self.p = self._variable_space_from_plan("p", self.plan.p_plan)
+        self.y = self._variable_space_from_plan("y", self.plan.y_plan)
 
     # ------------------------------------------------------------------
     # Delegated callables
@@ -93,19 +100,19 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
 
     @property
     def continuous_fn(self) -> StepFnType:
-        return self._module.continuous_fn
+        return self.module.continuous_fn
 
     @property
     def discrete_fn(self) -> StepFnType:
-        if self._module.discrete_fn is None:
+        if self.module.discrete_fn is None:
             raise RuntimeError("Generated module has no discrete_fn")
-        return self._module.discrete_fn
+        return self.module.discrete_fn
 
     @property
     def constrain_fn(self) -> Callable[..., Any]:
-        if self._module.constrain_fn is None:
+        if self.module.constrain_fn is None:
             raise RuntimeError("Generated module has no constrain_fn")
-        return self._module.constrain_fn
+        return self.module.constrain_fn
 
     # ------------------------------------------------------------------
     # Variable space helpers
@@ -149,11 +156,11 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
             if hasattr(self.backend, "__name__")
             else str(self.backend),
             "dt": self.dt,
-            "source_code_snippet": self._module.source_code[:500] + "..."
-            if len(self._module.source_code) > 500
-            else self._module.source_code,
-            "n_x": self._module.n_x,
-            "n_u": self._module.n_u,
-            "n_y": self._module.n_y,
-            "execution_order": list(self._plan.execution_order),
+            "source_code_snippet": self.module.source_code[:500] + "..."
+            if len(self.module.source_code) > 500
+            else self.module.source_code,
+            "n_x": self.module.n_x,
+            "n_u": self.module.n_u,
+            "n_y": self.module.n_y,
+            "execution_order": list(self.plan.execution_order),
         }

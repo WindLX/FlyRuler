@@ -30,15 +30,13 @@ import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core.core.api.resource_namespace import resource as _resource_ns
-from fly_ruler_core.core.runtime.backend import MathBackend
-from fly_ruler_core.integrator import ContinuousODE, Integrator
 
 # ============================================================================
 # Shared test infrastructure
 # ============================================================================
 
 
-class _NumpyMiniBackend(MathBackend[Any]):
+class _NumpyMiniBackend:
     """Minimal NumPy backend for compilation tests."""
 
     @staticmethod
@@ -399,21 +397,11 @@ class _NumpyMiniBackend(MathBackend[Any]):
         return _fn
 
 
-_NumpyMiniBackend.__abstractmethods__ = frozenset()
-
-
-class _PassthroughIntegrator(Integrator[Any]):
-    """Pass-through integrator (returns x unchanged)."""
-
-    def step(self, t: Any, x: Any, ode_fn: ContinuousODE[Any]) -> Any:
-        return x
-
-
 def _compile(
     builder: fr.PyIrBuilder, backend: type = _NumpyMiniBackend
 ) -> fr.CompiledModel[Any]:
     return fr.Compiler(
-        fr.CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01)
+        fr.CompilerSpec(dt=0.01)
     ).compile(builder, backend=backend)
 
 
@@ -1728,11 +1716,9 @@ class TestRuntimeExecution:
             u_flat,
             model.p.build(),
         )
-        # With passthrough integrator: x_next = x (no integration step,
-        # step returns x unchanged).
-        # constrain_fn then runs but there are no constraints,
-        # so x_next stays = original x
-        np.testing.assert_allclose(model.x.read(x_next)["x"], np.array([10.0]))
+        # Euler integration: x_next ≈ x + dt * xdot = 10.0 + 0.01 * 2.0 = 10.02
+        # constrain_fn runs but there are no constraints, so x_next stays = 10.02
+        np.testing.assert_allclose(model.x.read(x_next)["x"], np.array([10.02]))
 
     def test_constrain_fn_modifies_state(self) -> None:
         @fr.block

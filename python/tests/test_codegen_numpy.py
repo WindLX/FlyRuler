@@ -15,7 +15,7 @@ import pytest
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen import CompiledModel, NumPyCodeGen
 
-from .test_api_compliance import _NumpyMiniBackend, _PassthroughIntegrator
+from .test_api_compliance import _NumpyMiniBackend
 
 # =============================================================================
 # Helpers
@@ -479,13 +479,13 @@ class TestCompilerIntegration:
             fr.export(y=u)
 
         compiler = fr.Compiler(
-            fr.CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01))
+            fr.CompilerSpec(dt=0.01))
         model = compiler.compile(S(), _NumpyMiniBackend)
         assert isinstance(model, CompiledModel)
 
     def test_codegen_backend_default_is_numpy(self):
         compiler = fr.Compiler(
-            fr.CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01))
+            fr.CompilerSpec(dt=0.01))
         assert compiler.spec.codegen_backend == "numpy"
 
     def test_unknown_codegen_backend_raises(self):
@@ -494,7 +494,6 @@ class TestCompilerIntegration:
             pass
 
         compiler = fr.Compiler(fr.CompilerSpec(
-            integrator_cls=_PassthroughIntegrator,
             dt=0.01,
             codegen_backend="nonexistent",
         ))
@@ -507,7 +506,7 @@ class TestCompilerIntegration:
             pass
 
         compiler = fr.Compiler(
-            fr.CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01))
+            fr.CompilerSpec(dt=0.01))
         model = compiler.compile(S(), _NumpyMiniBackend)
         assert model.dt == 0.01
 

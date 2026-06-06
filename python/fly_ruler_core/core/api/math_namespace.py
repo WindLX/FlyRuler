@@ -4,10 +4,10 @@ fr.math 数学运算命名空间
 
 通过 ``fr.math`` 访问的符号数学操作集合。
 
-所有操作返回表达式 ``PySignal``，在运行时由 ``eval_expr`` 分派到
-``MathBackend`` 的对应方法。
+所有操作返回表达式 ``PySignal``，在 CodeGen 阶段 lower 为
+对应后端的 Python 源码（``np.*`` / ``ca.*`` / ``jnp.*``）。
 
-每一类操作按 MathBackend 分组：
+每一类操作：
 - 创建: vector / matrix / scalar / zeros / ones / eye / zeros_like / ones_like
 - 形状: reshape / concatenate / stack / flatten /
         split / squeeze / unsqueeze / expand_dims
@@ -33,6 +33,11 @@ from ..._core import PySignal, expr
 from ...basic import Dimension
 
 
+def _normalize_shape(shape: Dimension) -> tuple[int, ...]:
+    """Normalize dimension to tuple for expr()."""
+    return (shape,) if isinstance(shape, int) else tuple(shape)
+
+
 class MathNamespace:
     """
     数学运算命名空间，通过 ``fr.math`` 访问。
@@ -54,7 +59,7 @@ class MathNamespace:
 
     def zeros(self, shape: Dimension) -> PySignal:
         """创建 shape 形状的全零张量。"""
-        return expr("zeros", tuple(shape), shape=shape)
+        return expr("zeros", _normalize_shape(shape), shape=_normalize_shape(shape))
 
     def zeros_like(self, x: Any) -> PySignal:
         """创建与 x 同形状的全零张量。"""
@@ -62,7 +67,7 @@ class MathNamespace:
 
     def ones(self, shape: Dimension) -> PySignal:
         """创建 shape 形状的全一张量。"""
-        return expr("ones", tuple(shape), shape=shape)
+        return expr("ones", _normalize_shape(shape), shape=_normalize_shape(shape))
 
     def ones_like(self, x: Any) -> PySignal:
         """创建与 x 同形状的全一张量。"""
@@ -76,7 +81,9 @@ class MathNamespace:
 
     def reshape(self, x: Any, shape: Dimension) -> PySignal:
         """将 x 重塑为 shape 形状。"""
-        return expr("reshape", x, tuple(shape), shape=shape)
+        return expr(
+            "reshape", x, _normalize_shape(shape), shape=_normalize_shape(shape)
+        )
 
     def concatenate(self, arrays: list[Any], axis: int = 0) -> PySignal:
         """沿指定轴连接一组数组。"""

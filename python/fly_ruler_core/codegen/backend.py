@@ -34,6 +34,7 @@ class CodeGenBackend(ABC):
         self,
         plan: "PyCompiledPlan",
         resource_map: dict[str, dict[str, Any]] | None = None,
+        dt: float = 0.01,
     ) -> Any:
         """Generate a complete Python module from a compilation plan.
 
@@ -56,6 +57,7 @@ class CodeGenBackend(ABC):
         self,
         plan: "PyCompiledPlan",
         resource_map: dict[str, dict[str, Any]] | None = None,
+        dt: float = 0.01,
     ) -> str:
         """Generate source code only (no exec).
 

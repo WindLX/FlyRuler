@@ -8,11 +8,9 @@ from typing import Any
 
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core.core.runtime.backend import MathBackend
-from fly_ruler_core.integrator import ContinuousODE, Integrator
 
 
-class _NumpyMiniBackend(MathBackend[Any]):
+class _NumpyMiniBackend:
     @staticmethod
     def vector(data: Any) -> np.ndarray:
         return np.asarray(data).flatten()
@@ -50,17 +48,9 @@ class _NumpyMiniBackend(MathBackend[Any]):
         return np.concatenate(arrays, axis=axis)
 
 
-_NumpyMiniBackend.__abstractmethods__ = frozenset()
-
-
-class _PassthroughIntegrator(Integrator[Any]):
-    def step(self, t: Any, x: Any, ode_fn: ContinuousODE[Any]) -> Any:
-        return x
-
-
 def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
     return fr.Compiler(
-        fr.CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01)
+        fr.CompilerSpec(dt=0.01)
     ).compile(ir, backend=_NumpyMiniBackend)
 
 

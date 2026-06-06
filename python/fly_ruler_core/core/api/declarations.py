@@ -49,7 +49,7 @@ from ...basic import Dimension, DType, ManifoldType
 def _normalize_dim(dim: Any) -> tuple[int, ...]:
     """Normalize public dimension input before crossing the FFI boundary."""
     if isinstance(dim, int):
-        dims = (dim,)
+        dims: tuple[int, ...] = (dim,)
     elif isinstance(dim, list | tuple):
         dims = tuple(int(item) for item in dim)
     else:

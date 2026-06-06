@@ -238,7 +238,9 @@ class NumPyCodeGen(StructuralCodeGen):
     # Resource initialization (NumPy-specific: uses np.interp)
     # ------------------------------------------------------------------
 
-    def _emit_resource_init(self, w, resource_map: dict[str, dict[str, Any]]) -> None:
+    def _emit_resource_init(
+        self, w: Any, resource_map: dict[str, dict[str, Any]]
+    ) -> None:
         """Emit the resource initialization function for NumPy interpolators."""
         w("def _build_interpolator(data):")
         w("    import numpy as _np")

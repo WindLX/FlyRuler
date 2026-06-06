@@ -6,11 +6,9 @@ import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.core.runtime.backend import MathBackend
-from fly_ruler_core.integrator import ContinuousODE, Integrator
 
 
-class _NumpyMiniBackend(MathBackend[Any]):
+class _NumpyMiniBackend:
     @staticmethod
     def asarray(data: Any) -> np.ndarray:
         return np.asarray(data)
@@ -86,19 +84,11 @@ class _NumpyMiniBackend(MathBackend[Any]):
         return np.clip(x, lower, upper)
 
 
-_NumpyMiniBackend.__abstractmethods__ = frozenset()
-
-
-class _PassthroughIntegrator(Integrator[Any]):
-    def step(self, t: Any, x: Any, ode_fn: ContinuousODE[Any]) -> Any:
-        return x
-
-
 def _compile(
     builder: fr.PyIrBuilder, backend: type = _NumpyMiniBackend
 ) -> fr.CompiledModel[Any]:
     return fr.Compiler(
-        fr.CompilerSpec(integrator_cls=_PassthroughIntegrator, dt=0.01)
+        fr.CompilerSpec(dt=0.01)
     ).compile(builder, backend=backend)
 
 

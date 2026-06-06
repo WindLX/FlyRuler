@@ -28,9 +28,8 @@ from .api import (
     system,
 )
 from .runtime import (
+    Backend,
     IndexExpr,
-    Interpolator,
-    MathBackend,
     Symbol,
     SymbolGroup,
     VariableRef,
@@ -61,8 +60,7 @@ __all__ = [
     "resource",
     "MathNamespace",
     "ResourceNamespace",
-    "MathBackend",
-    "Interpolator",
+    "Backend",
     "Symbol",
     "SymbolGroup",
     "IndexExpr",

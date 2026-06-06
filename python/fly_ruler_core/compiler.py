@@ -15,7 +15,7 @@ FlyRuler 编译器模块
 - ``Compiler`` — 编译入口，只接受 ``PyIrBuilder``
 - ``CompiledModel`` — 编译产物 (codegen/models.py),
   包含 continuous_fn, discrete_fn, constrain_fn 和变量空间
-- ``CompilerSpec`` — 编译规格 (integrator_cls, dt, codegen_backend)
+- ``CompilerSpec`` — 编译规格 (integrator, dt, codegen_backend)
 """
 
 from __future__ import annotations
@@ -28,8 +28,8 @@ from ._core import (
     PyCompiler,
     PyIrBuilder,
 )
-from .codegen.models import CompiledModel  # noqa: F401 — re-export
-from .core import MathBackend, Symbol
+from .codegen.models import CompiledModel
+from .core import Symbol
 
 # =========================================================
 # CompilerSpec
@@ -42,16 +42,18 @@ class CompilerSpec:
 
     Attributes
     ----------
-    integrator_cls:
-        积分器类引用 (保留用于下游包接口兼容)。
+    integrator:
+        积分器方法名称: ``"rk4"`` / ``"euler"`` / ``"midpoint"`` / …
+        或 ``None``（不绑定积分器）。CodeGen 不消费此字段——它仅供
+        下游仿真循环使用。
     dt:
         仿真步长。
     codegen_backend:
         代码生成后端名称: ``"numpy"`` / ``"casadi"`` / ``"jax"``。
     """
 
-    integrator_cls: type
-    dt: float
+    integrator: str | None = None
+    dt: float = 0.01
     codegen_backend: str = "numpy"
 
 
@@ -65,7 +67,7 @@ class Compiler(Generic[Symbol]):
 
     Usage::
 
-        spec = CompilerSpec(integrator_cls=SomeIntegrator, dt=0.01)
+        spec = CompilerSpec(integrator="rk4", dt=0.01)
         compiler = Compiler(spec)
         model = compiler.compile(builder, NumpyBackend)
     """
@@ -77,16 +79,13 @@ class Compiler(Generic[Symbol]):
     }
 
     def __init__(self, spec: CompilerSpec | None = None):
-        self.spec = spec or CompilerSpec(
-            integrator_cls=type("_DummyIntegrator", (), {}),
-            dt=0.01,
-        )
+        self.spec = spec or CompilerSpec()
 
     # ------------------------------------------------------------------
     # Backend resolution
     # ------------------------------------------------------------------
 
-    def _get_codegen_backend(self):
+    def _get_codegen_backend(self):  # type: ignore[no-untyped-def]
         """Resolve the CodeGen backend from ``CompilerSpec.codegen_backend``."""
         backend_name = self.spec.codegen_backend
         base_name = self._CODEGEN_BACKENDS.get(backend_name)
@@ -102,7 +101,7 @@ class Compiler(Generic[Symbol]):
             NumPyCodeGen,
         )
 
-        _BACKENDS = {
+        _BACKENDS: dict[str, Any] = {
             "numpy": NumPyCodeGen,
             "casadi": CasADiCodeGen,
             "jax": JAXCodeGen,
@@ -119,7 +118,7 @@ class Compiler(Generic[Symbol]):
     def compile(
         self,
         source: PyIrBuilder,
-        backend: Type[MathBackend[Symbol]],
+        backend: Type[Any],
     ) -> CompiledModel[Symbol]:
         """Compile *source* into a ``CompiledModel``.
 
@@ -128,8 +127,8 @@ class Compiler(Generic[Symbol]):
         source:
             The ``PyIrBuilder`` produced by a ``@fr.system`` invocation.
         backend:
-            MathBackend class (e.g. ``NumpyBackend``).  The codegen backend
-            is selected via ``CompilerSpec.codegen_backend``.
+            Backend class for flat-vector pack/unpack (e.g. ``NumpyBackend``).
+            The codegen backend is selected via ``CompilerSpec.codegen_backend``.
 
         Returns
         -------
@@ -146,12 +145,12 @@ class Compiler(Generic[Symbol]):
             if data is not None:
                 resource_map[path] = data
 
-        codegen = self._get_codegen_backend()
-        module = codegen.generate(plan, resource_map=resource_map)
+        codegen = self._get_codegen_backend()  # type: ignore[no-untyped-call]
+        module = codegen.generate(plan, resource_map=resource_map, dt=self.spec.dt)
 
         return CompiledModel(
-            _module=module,
-            _plan=plan,
+            module=module,
+            plan=plan,
             backend=backend,
             dt=self.spec.dt,
         )
@@ -171,6 +170,6 @@ class Compiler(Generic[Symbol]):
                 _RESOURCE_REGISTRY as _reg,
             )
 
-            return _reg[path]  # type: ignore[no-any-return]
+            return _reg[path]
         except (KeyError, ImportError):
             return None

@@ -81,7 +81,9 @@ class StructuralCodeGen(CodeGenBackend):
         """Import statement for the generated module, e.g. ``'import numpy as np'``."""
         raise NotImplementedError("Subclass must define _import")
 
-    def _emit_resource_init(self, w, resource_map: dict[str, dict[str, Any]]) -> None:
+    def _emit_resource_init(
+        self, w: Any, resource_map: dict[str, dict[str, Any]]
+    ) -> None:
         """Emit the resource initialization function.
 
         Must be implemented by the subclass because resource handling
@@ -169,6 +171,7 @@ class StructuralCodeGen(CodeGenBackend):
         self,
         plan: PyCompiledPlan,
         resource_map: dict[str, dict[str, Any]] | None = None,
+        dt: float = 0.01,
     ) -> str:
         """Generate the complete Python source code (no exec).
 
@@ -200,6 +203,7 @@ class StructuralCodeGen(CodeGenBackend):
         w(f"_N_U = {dims.n_inputs}")
         w(f"_N_P = {dims.n_parameters}")
         w(f"_N_Y = {dims.n_outputs}")
+        w(f"_DT = {dt!r}")
         w("")
 
         # ---- param defaults ----
@@ -233,12 +237,16 @@ class StructuralCodeGen(CodeGenBackend):
         w("")
         self._emit_discrete_fn(w)
 
+        w("")
+        self._emit_simulate_fn(w)
+
         return "\n".join(lines)
 
     def generate(
         self,
         plan: PyCompiledPlan,
         resource_map: dict[str, dict[str, Any]] | None = None,
+        dt: float = 0.01,
     ) -> "CompiledModule":
         """Generate a complete Python module from *plan*.
 
@@ -252,7 +260,7 @@ class StructuralCodeGen(CodeGenBackend):
 
         _ = resource_map  # consumed in generate_source()
 
-        source_code = self.generate_source(plan, resource_map)
+        source_code = self.generate_source(plan, resource_map, dt=dt)
 
         # Execute the generated code to extract callables.
         namespace: dict[str, Any] = {}
@@ -279,6 +287,7 @@ class StructuralCodeGen(CodeGenBackend):
             continuous_fn=continuous_fn,
             discrete_fn=namespace.get("discrete_fn"),
             constrain_fn=namespace.get("constrain_fn"),
+            simulate=namespace.get("simulate"),
             n_x=dims.n_continuous_states,
             n_xdot=n_xdot,
             n_xd=n_xd,
@@ -291,7 +300,7 @@ class StructuralCodeGen(CodeGenBackend):
     # Structural emitters (shared across all backends)
     # =========================================================================
 
-    def _emit_output_routing(self, w, layout, routing) -> None:
+    def _emit_output_routing(self, w: Any, layout: Any, routing: Any) -> None:
         """Emit output routing map for y_flat assembly."""
         w("# Output routing: sink_path -> source_path")
         w("_OUTPUT_ROUTES = [")
@@ -303,7 +312,7 @@ class StructuralCodeGen(CodeGenBackend):
         w("]")
         w("")
 
-    def _emit_unpack_pack(self, w, plan: PyCompiledPlan) -> None:
+    def _emit_unpack_pack(self, w: Any, plan: "PyCompiledPlan") -> None:
         """Generate unpack/pack helpers for all variable categories."""
         layout = plan.layout
         if layout is None:
@@ -413,8 +422,8 @@ class StructuralCodeGen(CodeGenBackend):
 
     def _emit_block_functions(
         self,
-        w,
-        plan: PyCompiledPlan,
+        w: Any,
+        plan: "PyCompiledPlan",
         ctx: Any,
     ) -> None:
         """Generate phase1 and phase2 functions for a single block."""
@@ -510,11 +519,11 @@ class StructuralCodeGen(CodeGenBackend):
 
     def _emit_continuous_fn(
         self,
-        w,
-        plan: PyCompiledPlan,
+        w: Any,
+        plan: "PyCompiledPlan",
         contexts: list[Any],
-        layout,
-        routing,
+        layout: Any,
+        routing: Any,
     ) -> None:
         """Emit the system-level continuous_fn."""
         w("def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):")
@@ -624,10 +633,10 @@ class StructuralCodeGen(CodeGenBackend):
 
     def _emit_constrain_fn(
         self,
-        w,
-        plan: PyCompiledPlan,
+        w: Any,
+        plan: "PyCompiledPlan",
         contexts: list[Any],
-        layout,
+        layout: Any,
     ) -> None:
         """Emit the system-level constrain_fn."""
         w("def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):")
@@ -684,19 +693,45 @@ class StructuralCodeGen(CodeGenBackend):
         w("        return x_flat")
         w(f"    return {self._concatenate('parts')}")
 
-    def _emit_discrete_fn(self, w) -> None:
-        """Emit discrete_fn that wraps continuous_fn + constrain_fn."""
+    def _emit_discrete_fn(self, w: Any) -> None:
+        """Emit discrete_fn that integrates continuous_fn with Euler step.
+
+        ``discrete_fn`` = ``continuous_fn`` → Euler (x_next = x + dt·xdot)
+        → ``constrain_fn``. Constraint is applied *after* the Euler step
+        so that post-integration invariants are enforced.
+        """
         w("def discrete_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):")
+        w('    """Discrete step: Euler-integrates dynamics, then constrains."""')
         w(
-            '    """Discrete step function.'
-            ' Applies constrain_fn after continuous_fn."""'
-        )
-        w(
-            "    _, xd_next, y, effects = continuous_fn("
+            "    xdot, xd_next, y, effects = continuous_fn("
             "t, x_flat, xd_flat, u_flat, p_flat, resource_data)"
         )
+        w("    x_euler = x_flat + xdot * _DT")
         w(
             "    x_next = constrain_fn("
-            "t, x_flat, xd_flat, u_flat, p_flat, resource_data)"
+            "t, x_euler, xd_flat, u_flat, p_flat, resource_data)"
         )
         w("    return x_next, xd_next, y, effects")
+
+    def _emit_simulate_fn(self, w: Any) -> None:
+        """Emit simulate function for multi-step trajectory roll-out.
+
+        Runs ``discrete_fn`` in a loop. For JAX this is jax.lax.scan;
+        for NumPy/CasADi this is a plain Python for-loop.
+        """
+        w("def simulate(")
+        w("    t0, x0_flat, xd0_flat, u_flat, p_flat,")
+        w("    n_steps, resource_data=None,")
+        w("):")
+        w('    """Simulate n_steps, returning state/output/effects trajectories."""')
+        w("    x, xd = x0_flat, xd0_flat")
+        w("    xs, ys, effects_list = [], [], []")
+        w("    for step in range(n_steps):")
+        w(
+            "        x, xd, y, effects = discrete_fn("
+            "t0 + step * _DT, x, xd, u_flat, p_flat, resource_data)"
+        )
+        w("        xs.append(x)")
+        w("        ys.append(y)")
+        w("        effects_list.append(effects)")
+        w("    return xs, ys, effects_list")

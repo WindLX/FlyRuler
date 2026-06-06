@@ -242,7 +242,9 @@ class JAXCodeGen(StructuralCodeGen):
     # Resource initialization (JAX-specific: uses jnp.interp)
     # ------------------------------------------------------------------
 
-    def _emit_resource_init(self, w, resource_map: dict[str, dict[str, Any]]) -> None:
+    def _emit_resource_init(
+        self, w: Any, resource_map: dict[str, dict[str, Any]]
+    ) -> None:
         """Emit the resource initialization function for JAX interpolators."""
         w("def _build_interpolator(data):")
         w("    import jax.numpy as _jnp")

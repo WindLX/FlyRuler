@@ -4,10 +4,9 @@ from typing import Any
 
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core.core.runtime.backend import MathBackend
 
 
-class _NumpyMiniBackend(MathBackend[Any]):
+class _NumpyMiniBackend:
     @staticmethod
     def vector(data: Any) -> np.ndarray:
         return np.asarray(data).flatten()
@@ -23,9 +22,6 @@ class _NumpyMiniBackend(MathBackend[Any]):
     @staticmethod
     def zeros(shape: tuple[int, ...]) -> np.ndarray:
         return np.zeros(shape)
-
-
-_NumpyMiniBackend.__abstractmethods__ = frozenset()
 
 
 @fr.block

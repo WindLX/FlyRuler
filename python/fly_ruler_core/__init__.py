@@ -10,11 +10,10 @@ from ._core import (
 from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
 from .compiler import Compiler, CompilerSpec
 from .core import (
+    Backend,
     BlockDefinition,
     BlockHandle,
     IndexExpr,
-    Interpolator,
-    MathBackend,
     MathNamespace,
     ResourceNamespace,
     Signal,
@@ -41,7 +40,12 @@ from .core import (
     state,
     system,
 )
-from .integrator import Integrator
+from .integrator import (
+    Integrator,
+    IntegratorType,
+    PassthroughIntegrator,
+    create_integrator,
+)
 from .serializers import dump_system, dump_system_to_file
 
 __all__ = [
@@ -58,6 +62,9 @@ __all__ = [
     "PyIrBuilder",
     # 积分器
     "Integrator",
+    "IntegratorType",
+    "PassthroughIntegrator",
+    "create_integrator",
     # Signal-first public API
     "Signal",
     "BlockHandle",
@@ -81,7 +88,7 @@ __all__ = [
     "math",
     "resource",
     # Backend
-    "MathBackend",
+    "Backend",
     "MathNamespace",
     "ResourceNamespace",
     # Types
@@ -90,7 +97,6 @@ __all__ = [
     "VariableRef",
     "VariableSpace",
     "IndexExpr",
-    "Interpolator",
     "dump_system",
     "dump_system_to_file",
 ]

@@ -14,9 +14,9 @@ use std::sync::LazyLock;
 /// How an op is lowered / dispatched at runtime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoweringKind {
-    /// Handled directly by `eval_expr` in the Python evaluator.
+    /// Handled directly by CodeGen lowering (inline Python operator syntax).
     Builtin,
-    /// Dispatched to a method of the same name on the MathBackend.
+    /// Dispatched via ``get_op_spec(op)`` for CodeGen backend method lookup.
     Backend,
     /// Alias — dispatched to a different backend method name.
     Alias,

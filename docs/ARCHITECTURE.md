@@ -2,7 +2,7 @@
 
 本文档描述 `fly_ruler_core` 的设计目标、模块边界、核心数据流、Python↔Rust FFI 交互边界与扩展约束，用于支持内核开发与架构讨论。
 
-> 更新日期: 2026-06-04 | 状态: post subsystem-refactor + pre FFI-refactor
+> 更新日期: 2026-06-06 | 状态: post eval-mode removal + CodeGen-first architecture
 
 ## 1. 设计目标
 
@@ -36,9 +36,9 @@ Rust 内核
 ═══════════════════ FFI 边界 ════════════════════
         │  返回 PyCompiledPlan（path-keyed 只读元数据）
         ▼
-Python 运行时层（compiler.py → CompiledModel）
-  ├── 闭包生成（continuous_fn, discrete_fn, constrain_fn）
-  ├── 表达式求值器（lower_expr_node → MathBackend 分发）
+Python 运行时层（compiler.py → CodeGen → CompiledModel）
+  ├── CodeGen 源码生成（StructuralCodeGen → NumPy/CasADi/JAX backend）
+  ├── 生成的纯 Python 源码（unpack/pack helpers, block functions, system orchestration）
   ├── 平坦向量 ↔ 结构化 SymbolGroup 转换
   └── 积分器（ODE 适配 + 约束施加）
 ```
@@ -109,38 +109,36 @@ Compiler.compile(builder, backend)
 - `PyExprNode` 表达式树是只读的——Python 求值器按照 kind 分发（`signal` / `expr` / `literal` / `list` / `resource`），通过 `get_op_spec()` 查找后端方法名。
 - 编译产物是**不可变快照**：`PyCompiledPlan` 持有 `CompiledPlan`，Python 只读取，不修改。
 
-### 3.3 执行阶段（纯 Python，Rust 元数据只读）
+### 3.3 执行阶段（纯 Python，CodeGen 生成，Rust 元数据只读）
 
-执行阶段完全在 Python 侧，**无数值数据跨越 FFI 边界**：
+执行阶段完全在 Python 侧。CodeGen 后端将 `PyCompiledPlan` 编译为纯 Python 源码，
+通过 `exec()` 提取 callable，**无数值数据跨越 FFI 边界**：
 
 ```python
-# compiler.py — _generate_continuous_function()
+# CodeGen 生成的 continuous_fn 结构（简化示意）
 
-def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat):
-    # Phase 0: 注入系统输入（从 Rust layout 读取切片信息）
-    for signal_path, start, size, shape in layout.inputs:
-        signal_bus[signal_path] = _reshape(backend, u_flat[start:start+size], shape)
+def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
+    # Unpack flat vectors → signal_bus (生成的内联代码)
+    signal_bus = {}
+    _unpack_x(signal_bus, x_flat)   # 展开连续状态
+    _unpack_u(signal_bus, u_flat)   # 展开输入
+    _unpack_p(signal_bus, p_flat)   # 展开参数
 
-    # Phase 1: state-dependent outputs（从 Rust contexts 读取输出分类）
-    for ctx in plan.contexts:
-        for port_name, output_path in ctx.output_ports:
-            if ctx.output_sources[port_name] == "state":
-                signal_bus[output_path] = user_y_state[port_name]
+    # Phase 1: state-dependent outputs（生成的内联 block 调用）
+    _phase1_root__block(signal_bus, p_flat, resource_data)
 
-    # Phase 2: input-dependent outputs + derivatives（拓扑序）
-    for ctx in plan.contexts:
-        blk_u = {name: signal_bus[src] for name, src in ctx.input_routes}
-        x_dot = eval_dynamics(backend, block_prog, env, eval_context)
-        # ...
+    # Phase 2: input-dependent outputs + dynamics（生成的内联 block 调用）
+    xdot_flat, xd_next_flat, y_flat, effects_flat = \
+        _phase2_root__block(signal_bus, x_flat, xd_flat, p_flat, resource_data)
 
-    return x_dot_flat, xd_next_flat, y_flat, monitor_flat
+    return xdot_flat, xd_next_flat, y_flat, effects_flat
 ```
 
 **关键设计决策**：
-- Python 闭包中的 `signal_bus` 是 `dict[str, Symbol]`，key 为 path 字符串，value 为 `MathBackend[Symbol]` 实例（numpy array / CasADi MX / JAX array）。
+- **CodeGen-first**：不再有 AST 解释执行。所有运行时逻辑内联为生成的 Python 源码。
+- 三个 CodeGen backend（NumPy/CasADi/JAX）通过 `StructuralCodeGen` Template Method 共享结构逻辑，仅表达式 lowering 不同。
 - Rust 不参与执行——不需要 GIL 持有、不涉及 numpy 内存传递。
-- 唯一在执行时跨越 FFI 的调用是 `get_op_spec(op_name)`（查找操作符的后端方法名，返回字符串）。
-- `MathBackend[Symbol]` 是 Python ABC，NumPy/CasADi/JAX 各自实现。Rust 核对此一无所知。
+- 唯一在执行时跨越 FFI 的调用是 `get_op_spec(op_name)`（查找操作符的后端方法名，返回字符串，仅在源码生成时使用）。
 
 ### 3.4 跨边界对象总览
 
@@ -234,12 +232,12 @@ compile_system_ir_inner(system_ir)  [ffi/compiled.rs]
 2. 所有声明调用通过 PyO3 写入 Rust `PyIrBuilder`，表达式树在 Rust 侧构造
 3. `PyCompiler.compile_from_builder()` 在 Rust 侧完成全部拓扑分析
 4. `PyCompiledPlan` 返回 Python 侧，携带所有 path-keyed 执行元数据
-5. Python `compiler.py` 消费 plan 生成两阶段闭包（continuous_fn / constrain_fn / discrete_fn）
-6. 运行时闭包读取 `PyBlockContext` / `PyBlockProgram` 元数据，通过 `MathBackend` 操作数值
+5. Python `compiler.py` 消费 plan，通过 CodeGen backend 生成纯 Python 源码（NumPy/CasADi/JAX）
+6. 生成的源码中有 `continuous_fn` / `constrain_fn` / `discrete_fn`，所有表达式内联为 `np.*` / `ca.*` / `jnp.*` 调用
 7. 积分器以 ODE 适配器模式包裹 continuous_fn + constrain_fn
 8. 记录器将结果输出为 Parquet 等外部格式
 
-`fly_ruler_core` 覆盖第 2 到第 6 步之间的 Rust 编译与 Python 闭包生成。
+`fly_ruler_core` 覆盖第 2 到第 6 步之间的 Rust 编译与 CodeGen 源码生成。
 
 ## 7. 扩展原则
 
@@ -278,7 +276,7 @@ compile_system_ir_inner(system_ir)  [ffi/compiled.rs]
 - 积分算法的具体实现（属于 `fly_ruler_std` 的 `Integrator` 子类）
 - Parquet 数据浏览（属于 `fly_ruler_plot`）
 - Web 界面（属于 `fly_ruler_graph` / `fly_ruler_plot`）
-- 自动微分和 JIT 编译（由 `MathBackend` 实现方提供，如 CasADi/JAX）
+- 自动微分和 JIT 编译（由 CodeGen 后端生态提供，如 CasADi/JAX）
 - 面向最终用户的完整项目脚手架
 
 这些能力分别由 `fly_ruler_std`、`fly_ruler_plot`、`fly_ruler_graph` 或上层工具承担。

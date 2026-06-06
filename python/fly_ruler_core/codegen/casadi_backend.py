@@ -351,7 +351,9 @@ class CasADiCodeGen(StructuralCodeGen):
     # Resource initialization (CasADi-specific: uses ca.interpolant)
     # ------------------------------------------------------------------
 
-    def _emit_resource_init(self, w, resource_map: dict[str, dict[str, Any]]) -> None:
+    def _emit_resource_init(
+        self, w: Any, resource_map: dict[str, dict[str, Any]]
+    ) -> None:
         """Emit the resource initialization function for CasADi interpolators.
 
         Uses ``ca.interpolant`` for creating lookup-table functions.
