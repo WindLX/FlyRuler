@@ -146,7 +146,13 @@ class Compiler(Generic[Symbol]):
                 resource_map[path] = data
 
         codegen = self._get_codegen_backend()  # type: ignore[no-untyped-call]
-        module = codegen.generate(plan, resource_map=resource_map, dt=self.spec.dt)
+        integrator = self.spec.integrator or "euler"
+        module = codegen.generate(
+            plan,
+            resource_map=resource_map,
+            dt=self.spec.dt,
+            integrator=integrator,
+        )
 
         return CompiledModel(
             module=module,

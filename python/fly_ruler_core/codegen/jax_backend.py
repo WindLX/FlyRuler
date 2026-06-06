@@ -54,6 +54,88 @@ class JAXCodeGen(StructuralCodeGen):
     def _import(self) -> str:
         return "import jax.numpy as jnp"
 
+    def _emit_extra_imports(self, w: Any) -> None:
+        """Emit JAX-specific extra imports for lax.scan."""
+        w("import jax")
+        w("import jax.lax as lax")
+        w("")
+
+    # ------------------------------------------------------------------
+    # SO3 helpers — JAX-specific overrides (jnp.where for trace-safety)
+    # ------------------------------------------------------------------
+
+    def _emit_so3_helpers(
+        self,
+        w: Any,
+        so3_slices: list[tuple[int, int, int, int]],
+    ) -> None:
+        """Emit SO3 helpers using jnp.where for JAX trace compatibility."""
+        w("# ------------------------------------------------------------------")
+        w("# SO3 Lie-group math helpers (JAX variant — trace-safe)")
+        w("# ------------------------------------------------------------------")
+        w("")
+        w("def _so3_quat_normalize(q):")
+        w("    return q / (jnp.linalg.norm(q) + 1e-9)")
+        w("")
+        w("def _so3_quat_multiply(q1, q2):")
+        w("    w1, x1, y1, z1 = q1[0], q1[1], q1[2], q1[3]")
+        w("    w2, x2, y2, z2 = q2[0], q2[1], q2[2], q2[3]")
+        w("    return jnp.array([")
+        w("        w1*w2 - x1*x2 - y1*y2 - z1*z2,")
+        w("        w1*x2 + x1*w2 + y1*z2 - z1*y2,")
+        w("        w1*y2 - x1*z2 + y1*w2 + z1*x2,")
+        w("        w1*z2 + x1*y2 - y1*x2 + z1*w2,")
+        w("    ])")
+        w("")
+        w("def _so3_exp(phi):")
+        w("    theta = jnp.linalg.norm(phi)")
+        w("    # Use jnp.where for JAX trace-safety (no Python if/else)")
+        w("    sinc_half = jnp.where(")
+        w("        theta < 1e-9,")
+        w("        0.5 - theta**2 / 48.0,")
+        w("        jnp.sin(0.5 * theta) / theta,")
+        w("    )")
+        w("    half_phi = 0.5 * phi")
+        w("    return jnp.array([")
+        w("        jnp.cos(0.5 * theta),")
+        w("        sinc_half * phi[0],")
+        w("        sinc_half * phi[1],")
+        w("        sinc_half * phi[2],")
+        w("    ])")
+        w("")
+        w("def _so3_dexp_inv(phi, omega):")
+        w("    \"\"\"Inverse differential of Exp on SO(3) — JAX safe.\"\"\"")
+        w("    th = 0.5 * phi")
+        w("    theta = jnp.linalg.norm(th) + 1e-9")
+        w("    cross = jnp.cross(th, omega)")
+        w("    cross2 = jnp.cross(th, cross)")
+        w("    c = jnp.where(")
+        w("        theta < 1e-9,")
+        w("        1.0 / 12.0,")
+        w("        (1.0 - theta / (theta + 1e-9)) / (theta * theta),")
+        w("    )")
+        w("    return omega - cross + c * cross2")
+        w("")
+
+    # ------------------------------------------------------------------
+    # Step loop — JAX uses lax.scan instead of Python for-loop
+    # ------------------------------------------------------------------
+
+    def _emit_step_loop_open(self, w: Any) -> None:
+        """Emit lax.scan preamble (carry init, scan step function)."""
+        w("    # Build scan step function (closure over t0, u, p, resource_data)")
+        w("    def _scan_step(carry, step):")
+        w("        x, xd = carry")
+
+    def _emit_step_loop_close(self, w: Any) -> None:
+        """Emit lax.scan call + jnp.stack returns."""
+        w("        return (x_next, xd_next), (x_next, y, effects)")
+        w("")
+        w("    init = (x0_flat, xd0_flat)")
+        w("    _, (xs, ys, effects) = lax.scan(")
+        w("        _scan_step, init, jnp.arange(n_steps))")
+        w("    return jnp.stack(xs), jnp.stack(ys), jnp.stack(effects)")
+
     # ------------------------------------------------------------------
     # Op → inline Python expression builder.
     # JAX supports the same Python operator overloading as NumPy.

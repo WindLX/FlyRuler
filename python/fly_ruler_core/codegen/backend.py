@@ -35,6 +35,7 @@ class CodeGenBackend(ABC):
         plan: "PyCompiledPlan",
         resource_map: dict[str, dict[str, Any]] | None = None,
         dt: float = 0.01,
+        integrator: str = "euler",
     ) -> Any:
         """Generate a complete Python module from a compilation plan.
 
@@ -44,6 +45,11 @@ class CodeGenBackend(ABC):
             Rust-compiled plan containing block programs, layouts, and metadata.
         resource_map : dict[str, dict[str, Any]] | None
             Optional mapping of resource path → raw resource data dict.
+        dt : float
+            Simulation timestep (default 0.01).
+        integrator : str
+            Integrator method name (e.g. ``"euler"``, ``"rk4"``, ``"midpoint"``).
+            Codegens an inlined Butcher-tableau-based integrator.
 
         Returns
         -------
@@ -58,6 +64,7 @@ class CodeGenBackend(ABC):
         plan: "PyCompiledPlan",
         resource_map: dict[str, dict[str, Any]] | None = None,
         dt: float = 0.01,
+        integrator: str = "euler",
     ) -> str:
         """Generate source code only (no exec).
 

@@ -1721,10 +1721,9 @@ class TestRuntimeExecution:
             n_steps=1,
         )
         # Euler integration: x_next ≈ x + dt * xdot = 10.0 + 0.01 * 2.0 = 10.02
-        # constrain_fn runs but there are no constraints, so x_next stays = 10.02
-        # y is captured from continuous_fn at time t (before Euler step)
+        # y is captured from continuous_fn at t+dt (after Euler step, the new behavior)
         np.testing.assert_allclose(model.x.read(xs[0])["x"], np.array([10.02]))
-        np.testing.assert_allclose(model.y.read(ys[0])["y"], np.array([10.0]))
+        np.testing.assert_allclose(model.y.read(ys[0])["y"], np.array([10.02]))
 
     def test_constrain_fn_modifies_state(self) -> None:
         @fr.block
