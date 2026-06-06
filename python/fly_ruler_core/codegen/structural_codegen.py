@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from fly_ruler_core._core import PyCompiledPlan
 from fly_ruler_core.codegen.backend import CodeGenBackend
+from fly_ruler_core.codegen.templates import render
 
 if TYPE_CHECKING:
     from .models import CompiledModule
@@ -117,6 +118,55 @@ class StructuralCodeGen(CodeGenBackend):
         Subclasses override this to add imports like ``import jax.lax``.
         Default: no extra imports.
         """
+
+    # =========================================================================
+    # Backend function-name hooks — subclasses MAY override for API differences
+    # =========================================================================
+
+    @property
+    def _norm_fn(self) -> str:
+        """Norm function name, e.g. ``"linalg.norm"`` (NumPy/JAX).
+
+        CasADi overrides to ``"norm_2"``.
+        """
+        return "linalg.norm"
+
+    @property
+    def _array_fn(self) -> str:
+        """Array-creation function, e.g. ``"array"`` (NumPy/JAX).
+
+        CasADi overrides to ``"vertcat"``.
+        """
+        return "array"
+
+    @property
+    def _concat_fn(self) -> str:
+        """Concatenation function, e.g. ``"concatenate"``.
+
+        CasADi overrides to ``"vertcat"``.
+        """
+        return "concatenate"
+
+    @property
+    def _where_fn(self) -> str:
+        """Conditional function, e.g. ``"where"`` (NumPy/JAX).
+
+        CasADi overrides to ``"if_else"``.
+        """
+        return "where"
+
+    @property
+    def _cross_fn(self) -> str:
+        """Cross-product function, ``"cross"`` on all backends."""
+        return "cross"
+
+    @property
+    def _sin_fn(self) -> str:
+        return "sin"
+
+    @property
+    def _cos_fn(self) -> str:
+        return "cos"
 
     def _zeros(self, shape: str) -> str:
         """Emit a zeros-creation expression, e.g. ``'np.zeros((3,))'``."""
@@ -732,59 +782,23 @@ class StructuralCodeGen(CodeGenBackend):
         w: Any,
         so3_slices: list[tuple[int, int, int, int]],
     ) -> None:
-        """Emit module-level SO3 math helpers for the generated code.
+        """Emit module-level SO3 math helpers using the Jinja2 template.
 
-        These are pure backend-agnostic functions that operate on flat
-        state vectors using the backend primitives (``self._alias``).
-
-        Subclasses (e.g. JAX) can override to use ``jnp.where`` etc.
+        Backend API differences (``norm_2`` vs ``linalg.norm``, etc.) are
+        resolved via property hooks; all backends share the same template.
         """
-        a = self._alias
-        w("# ------------------------------------------------------------------")
-        w("# SO3 Lie-group math helpers (inlined for codegen)")
-        w("# ------------------------------------------------------------------")
-        w("")
-        w("def _so3_quat_normalize(q):")
-        w(f"    return q / ({a}.linalg.norm(q) + 1e-9)")
-        w("")
-        w("def _so3_quat_multiply(q1, q2):")
-        w("    w1, x1, y1, z1 = q1[0], q1[1], q1[2], q1[3]")
-        w("    w2, x2, y2, z2 = q2[0], q2[1], q2[2], q2[3]")
-        w(f"    return {a}.array([")
-        w("        w1*w2 - x1*x2 - y1*y2 - z1*z2,")
-        w("        w1*x2 + x1*w2 + y1*z2 - z1*y2,")
-        w("        w1*y2 - x1*z2 + y1*w2 + z1*x2,")
-        w("        w1*z2 + x1*y2 - y1*x2 + z1*w2,")
-        w("    ])")
-        w("")
-        w("def _so3_exp(phi):")
-        w(f"    theta = {a}.linalg.norm(phi)")
-        w("    # small-angle guard for numerical stability")
-        w("    sinc_half = 0.5 - theta**2 / 48.0 if theta < 1e-9 "
-          f"else {a}.sin(0.5 * theta) / theta")
-        w("    half_phi = 0.5 * phi")
-        w(f"    return {a}.array([")
-        w(f"        {a}.cos(0.5 * theta),")
-        w("        sinc_half * phi[0],")
-        w("        sinc_half * phi[1],")
-        w("        sinc_half * phi[2],")
-        w("    ])")
-        w("")
-        w("def _so3_dexp_inv(phi, omega):")
-        w("    \"\"\"Inverse differential of Exp on SO(3).\"\"\"")
-        w("    th = 0.5 * phi")
-        w(f"    theta = {a}.linalg.norm(th)")
-        w("    # cross = th x omega")
-        w(f"    cross = {a}.cross(th, omega)")
-        w("    if theta < 1e-9:")
-        w("        return omega - cross")
-        w(f"    cross2 = {a}.cross(th, cross)")
-        w("    # c ≈ 1/12 for small theta")
-        w(
-            "    c = (1.0 - theta / (theta + 1e-9))"
-            " / (theta * theta)"
+        src = render(
+            "so3_helpers.jinja2",
+            alias=self._alias,
+            norm_fn=self._norm_fn,
+            array_fn=self._array_fn,
+            concat_fn=self._concat_fn,
+            where_fn=self._where_fn,
+            cross_fn=self._cross_fn,
+            sin_fn=self._sin_fn,
+            cos_fn=self._cos_fn,
         )
-        w("    return omega - cross + c * cross2")
+        w(src)
         w("")
 
     def _emit_so3_apply_exp(
@@ -796,23 +810,26 @@ class StructuralCodeGen(CodeGenBackend):
     ) -> None:
         """Emit code that applies Exp(eta) to each SO3 slice of x.
 
-        For each SO3 slice (state_start, state_end, tangent_start, tangent_end):
-          q = x[state_start:state_end]   (4D quaternion)
-          phi = eta[tangent_start:tangent_end]  (3D rotation vector)
-          q_new = _so3_quat_multiply(q, _so3_exp(phi))
-          x[state_start:state_end] = _so3_quat_normalize(q_new)
+        Uses ``self._concat_fn`` for backend-compatible concatenation.
         """
         a = self._alias
+        c = self._concat_fn
         for i, (ss, se, ts, te) in enumerate(so3_slices):
             w(f"    # SO3 slice {i}: state[{ss}:{se}], tangent[{ts}:{te}]")
             w(f"    q_{i} = {x_var}[{ss}:{se}]")
             w(f"    phi_{i} = {eta_var}[{ts}:{te}]")
             w(f"    q_new_{i} = _so3_quat_multiply(q_{i}, _so3_exp(phi_{i}))")
-            w(f"    {x_var} = {a}.concatenate([")
-            w(f"        {x_var}[:{ss}],")
-            w(f"        _so3_quat_normalize(q_new_{i}),")
-            w(f"        {x_var}[{se}:],")
-            w("    ])")
+            if c == "concatenate":
+                w(f"    {x_var} = {a}.{c}([")
+                w(f"        {x_var}[:{ss}],")
+                w(f"        _so3_quat_normalize(q_new_{i}),")
+                w(f"        {x_var}[{se}:],")
+                w("    ])")
+            else:
+                w(f"    {x_var} = {a}.{c}("
+                  f"{x_var}[:{ss}], "
+                  f"_so3_quat_normalize(q_new_{i}), "
+                  f"{x_var}[{se}:])")
 
     def _emit_so3_dexp_inv_correction(
         self,
@@ -823,23 +840,26 @@ class StructuralCodeGen(CodeGenBackend):
     ) -> None:
         """Emit code that applies dexp^{-1} to each SO3 tangent slice.
 
-        For each SO3 slice:
-          phi = eta[tangent_start:tangent_end]
-          k_so3 = k[tangent_start:tangent_end]
-          k_corrected = _so3_dexp_inv(phi, k_so3)
-          k[tangent_start:tangent_end] = k_corrected
+        Uses ``self._concat_fn`` for backend-compatible concatenation.
         """
         a = self._alias
+        c = self._concat_fn
         for i, (_ss, _se, ts, te) in enumerate(so3_slices):
             w(f"    # dexp_inv correction for SO3 slice {i}")
             w(f"    phi_{i} = {eta_var}[{ts}:{te}]")
             w(f"    k_{i} = {k_var}[{ts}:{te}]")
             w(f"    k_corr_{i} = _so3_dexp_inv(phi_{i}, k_{i})")
-            w(f"    {k_var} = {a}.concatenate([")
-            w(f"        {k_var}[:{ts}],")
-            w(f"        k_corr_{i},")
-            w(f"        {k_var}[{te}:],")
-            w("    ])")
+            if c == "concatenate":
+                w(f"    {k_var} = {a}.{c}([")
+                w(f"        {k_var}[:{ts}],")
+                w(f"        k_corr_{i},")
+                w(f"        {k_var}[{te}:],")
+                w("    ])")
+            else:
+                w(f"    {k_var} = {a}.{c}("
+                  f"{k_var}[:{ts}], "
+                  f"k_corr_{i}, "
+                  f"{k_var}[{te}:])")
 
     # =========================================================================
     # discrete_fn emitter
@@ -854,13 +874,8 @@ class StructuralCodeGen(CodeGenBackend):
     ) -> None:
         """Emit discrete_fn with an inlined Butcher-tableau integrator.
 
-        The integrator method is resolved via ``get_tableau(integrator)``
-        at **code-generation time**.  The tableau is then expanded into
-        inline stage-iteration code so the generated module has no
-        dependency on the integrator package.
-
-        When ``so3_slices`` is non-empty, the RKMK (Lie-group) path is
-        taken instead of classical Euclidean RK.
+        Uses a Jinja2 template (``discrete_fn.jinja2``).  Backend-specific
+        API tokens are resolved via property hooks on ``self``.
         """
         from fly_ruler_core.integrator.tableau import get_tableau
 
@@ -872,88 +887,58 @@ class StructuralCodeGen(CodeGenBackend):
                 f"dormand-prince_5, dormand-prince_8"
             )
 
-        euclidean = euclidean_slices or []
         so3 = so3_slices or []
-        has_so3 = bool(so3)
 
-        w("def discrete_fn(")
-        w("    t0, x0_flat, xd0_flat, u_flat, p_flat,")
-        w("    n_steps, resource_data=None,")
-        w("):")
-        w('    """Multi-step integrator with inlined ' + tableau.name + ' tableau."""')
-        w("")
-
-        if has_so3:
-            w("    # ---- state/tangent index helpers ----")
-            w("    _E_SLICES = " + repr(euclidean))
-            w("    _S_SLICES = " + repr(so3))
-            w("")
-
-        # --- Outer loop: Python for (NumPy/CasADi) or lax.scan (JAX) ---
-        self._emit_step_loop_open(w)
-
-        # --- Per-step body ---
-        w("        # Single integrator step")
-        w("        t_step = t0 + step * _DT")
-
-        # Emit stage iterations
+        # Build template context: stages
+        stages = []
         for i, c_i in enumerate(tableau.c):
             active = tableau.active_weights[i]
-            if not active:  # first stage (c=0), no predecessors
-                w(f"        # Stage {i}: c = {c_i}")
-                w(
-                    f"        k{i}, _, _, _ = continuous_fn("
-                    f"t_step + _DT * {c_i!r}, x, xd, u_flat, p_flat, resource_data)"
-                )
+            if active:
+                deps = [j for j, _ in active]
+                stages.append({
+                    "index": i,
+                    "c": c_i,
+                    "active_weights": active,
+                    "deps": deps,
+                })
             else:
-                # Accumulate x_stage from previous stages
-                w(f"        # Stage {i}: c = {c_i}, depends on {[j for j,_ in active]}")
-                terms = []
-                for j, a_ij in active:
-                    terms.append(f"k{j} * (_DT * {a_ij!r})")
-                x_stage_expr = "x + " + " + ".join(terms)
-                w(f"        x_stage = {x_stage_expr}")
-                w(
-                    f"        k{i}, _, _, _ = continuous_fn("
-                    f"t_step + _DT * {c_i!r}, x_stage, xd, u_flat, p_flat, "
-                    f"resource_data)"
-                )
+                stages.append({
+                    "index": i,
+                    "c": c_i,
+                    "active_weights": [],
+                    "deps": [],
+                })
 
-        # Assembly: combine stages with b weights
-        w("        # Assembly (combine stages)")
-        b_terms = []
-        for j, b_j in tableau.active_b:
-            b_terms.append(f"k{j} * (_DT * {b_j!r})")
-        if b_terms:
-            w(f"        x_next = x + {' + '.join(b_terms)}")
-        else:
-            w("        x_next = x")
+        # Build template context: active_b
+        active_b = list(tableau.active_b)
 
-        # Post-integration constrain
-        w("        x_next = constrain_fn(")
-        w("            t_step + _DT, x_next, xd, u_flat, p_flat, resource_data)")
-
-        # Get outputs at the final state
-        w("        _, xd_next, y, effects = continuous_fn(")
-        w("            t_step + _DT, x_next, xd, u_flat, p_flat, resource_data)")
-
-        # --- Close loop + return ---
-        self._emit_step_loop_close(w)
+        src = render(
+            self._discrete_fn_template,
+            integrator_name=tableau.name,
+            stages=stages,
+            active_b=active_b,
+            has_so3=bool(so3),
+            alias=self._alias,
+            norm_fn=self._norm_fn,
+            array_fn=self._array_fn,
+            concat_fn=self._concat_fn,
+            where_fn=self._where_fn,
+            cross_fn=self._cross_fn,
+            sin_fn=self._sin_fn,
+            cos_fn=self._cos_fn,
+        )
+        # Strip trailing whitespace and add blank line
+        w(src.rstrip())
+        w("")
 
     # =========================================================================
-    # Step loop hooks (default: Python for-loop; JAX overrides with lax.scan)
+    # Template selection hook (default vs JAX scan)
     # =========================================================================
 
-    def _emit_step_loop_open(self, w: Any) -> None:
-        """Open the outer time-stepping loop. Default: Python for-loop."""
-        w("    x, xd = x0_flat, xd0_flat")
-        w("    xs, ys, effects_list = [], [], []")
-        w("    for step in range(n_steps):")
+    @property
+    def _discrete_fn_template(self) -> str:
+        """Jinja2 template name for the discrete function.
 
-    def _emit_step_loop_close(self, w: Any) -> None:
-        """Close the outer time-stepping loop. Default: append + return lists."""
-        w("        x, xd = x_next, xd_next")
-        w("        xs.append(x)")
-        w("        ys.append(y)")
-        w("        effects_list.append(effects)")
-        w("    return xs, ys, effects_list")
+        Subclasses can override (e.g. JAX → ``discrete_fn_scan.jinja2``).
+        """
+        return "discrete_fn.jinja2"

@@ -1,0 +1,72 @@
+# ---------------------------------------------------------------------------
+# SO3 Lie-group math helpers (backend-parameterized, generated at codegen time)
+# ---------------------------------------------------------------------------
+
+def _so3_quat_normalize(q):
+    """Normalize a quaternion to unit length."""
+    return q / ({{ alias }}.{{ norm_fn }}(q) + 1e-9)
+
+
+def _so3_quat_multiply(q1, q2):
+    """Hamilton product (right composition convention)."""
+    w1, x1, y1, z1 = q1[0], q1[1], q1[2], q1[3]
+    w2, x2, y2, z2 = q2[0], q2[1], q2[2], q2[3]
+    return {{ alias }}.{{ array_fn }}([
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+    ])
+
+
+def _so3_exp(phi):
+    """Exponential map from so(3) to SO(3) — rotation vector → quaternion."""
+    theta = {{ alias }}.{{ norm_fn }}(phi)
+{% if where_fn == "where" %}
+    sinc_half = {{ alias }}.{{ where_fn }}(
+        theta < 1e-9,
+        0.5 - theta ** 2 / 48.0,
+        {{ alias }}.{{ sin_fn }}(0.5 * theta) / theta,
+    )
+{% else %}
+    sinc_half = {{ alias }}.{{ where_fn }}(
+        theta < 1e-9,
+        0.5 - theta ** 2 / 48.0,
+        {{ alias }}.{{ sin_fn }}(0.5 * theta) / theta,
+    )
+{% endif %}
+    half_phi = 0.5 * phi
+    return {{ alias }}.{{ array_fn }}([
+        {{ alias }}.{{ cos_fn }}(0.5 * theta),
+        sinc_half * phi[0],
+        sinc_half * phi[1],
+        sinc_half * phi[2],
+    ])
+
+
+def _so3_dexp_inv(phi, omega):
+    """Inverse differential of Exp on SO(3).
+
+    ``dexp^{-1}(phi) · omega`` = omega - 1/2 [phi×omega] + c [phi×[phi×omega]]
+    where c ≈ 1/12 for small phi.
+    """
+    th = 0.5 * phi
+    theta = {{ alias }}.{{ norm_fn }}(th)
+    cross = {{ alias }}.{{ cross_fn }}(th, omega)
+{% if where_fn == "where" %}
+    return {{ alias }}.{{ where_fn }}(
+        theta < 1e-9,
+        omega - cross,
+        omega - cross + (
+            (1.0 - theta / (theta + 1e-9)) / (theta * theta)
+        ) * {{ alias }}.{{ cross_fn }}(th, cross),
+    )
+{% else %}
+    return {{ alias }}.{{ where_fn }}(
+        theta < 1e-9,
+        omega - cross,
+        omega - cross + (
+            (1.0 - theta / (theta + 1e-9)) / (theta * theta)
+        ) * {{ alias }}.{{ cross_fn }}(th, cross),
+    )
+{% endif %}

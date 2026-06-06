@@ -40,12 +40,7 @@ from .core import (
     state,
     system,
 )
-from .integrator import (
-    Integrator,
-    IntegratorType,
-    PassthroughIntegrator,
-    create_integrator,
-)
+from .integrator.tableau import ButcherTableau, get_tableau
 from .serializers import dump_system, dump_system_to_file
 
 __all__ = [
@@ -61,10 +56,8 @@ __all__ = [
     # Builder
     "PyIrBuilder",
     # 积分器
-    "Integrator",
-    "IntegratorType",
-    "PassthroughIntegrator",
-    "create_integrator",
+    "ButcherTableau",
+    "get_tableau",
     # Signal-first public API
     "Signal",
     "BlockHandle",

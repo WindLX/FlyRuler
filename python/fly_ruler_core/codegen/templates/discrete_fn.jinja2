@@ -1,0 +1,37 @@
+def discrete_fn(
+    t0, x0_flat, xd0_flat, u_flat, p_flat,
+    n_steps, resource_data=None,
+):
+    """Multi-step integrator with inlined {{ integrator_name }} tableau."""
+
+    x, xd = x0_flat, xd0_flat
+    xs, ys, effects_list = [], [], []
+    for step in range(n_steps):
+        # Single integrator step
+        t_step = t0 + step * _DT
+
+{% for s in stages %}
+{% if s.active_weights %}
+        # Stage {{ s.index }}: c = {{ s.c }}, depends on {{ s.deps }}
+        x_stage = x{% for j, a_ij in s.active_weights %} + k{{ j }} * (_DT * {{ a_ij }}){% endfor %}
+
+        k{{ s.index }}, _, _, _ = continuous_fn(
+            t_step + _DT * {{ s.c }}, x_stage, xd, u_flat, p_flat, resource_data)
+{% else %}
+        # Stage {{ s.index }}: c = {{ s.c }}
+        k{{ s.index }}, _, _, _ = continuous_fn(
+            t_step + _DT * {{ s.c }}, x, xd, u_flat, p_flat, resource_data)
+{% endif %}
+{% endfor %}
+        # Assembly (combine stages)
+        x_next = x{% for j, b_j in active_b %} + k{{ j }} * (_DT * {{ b_j }}){% endfor %}
+
+        x_next = constrain_fn(
+            t_step + _DT, x_next, xd, u_flat, p_flat, resource_data)
+        _, xd_next, y, effects = continuous_fn(
+            t_step + _DT, x_next, xd, u_flat, p_flat, resource_data)
+        x, xd = x_next, xd_next
+        xs.append(x)
+        ys.append(y)
+        effects_list.append(effects)
+    return xs, ys, effects_list

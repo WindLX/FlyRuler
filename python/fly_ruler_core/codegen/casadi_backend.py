@@ -57,6 +57,26 @@ class CasADiCodeGen(StructuralCodeGen):
     def name(self) -> str:
         return "casadi"
 
+    # ------------------------------------------------------------------
+    # Backend function-name overrides for CasADi API differences
+    # ------------------------------------------------------------------
+
+    @property
+    def _norm_fn(self) -> str:
+        return "norm_2"
+
+    @property
+    def _array_fn(self) -> str:
+        return "vertcat"
+
+    @property
+    def _concat_fn(self) -> str:
+        return "vertcat"
+
+    @property
+    def _where_fn(self) -> str:
+        return "if_else"
+
     @property
     def _alias(self) -> str:
         return "ca"

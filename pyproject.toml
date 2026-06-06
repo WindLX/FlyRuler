@@ -6,6 +6,7 @@ readme = "README.md"
 authors = [{ name = "windlx", email = "1418043337@qq.com" }]
 requires-python = ">=3.12"
 dependencies = [
+    "jinja2>=3.1.6",
     "numpy>=2.3.5",
     "pydantic>=2.13.4",
     "rich>=14.3.1",
