@@ -220,3 +220,133 @@ class TestBackendExecution:
 
         np.testing.assert_allclose(self._as_numpy(xdot_ca), xdot_np, rtol=1e-10)
         np.testing.assert_allclose(self._as_numpy(y_ca), y_np, rtol=1e-10)
+
+
+# =============================================================================
+# Discrete function cross-backend tests
+# =============================================================================
+
+
+def _make_simple_ode():
+    """dx/dt = -x + u system for integrator tests."""
+
+    @fr.block
+    def B():
+        x = fr.state("x", 1)
+        u = fr.input("u", 1)
+        fr.dynamics({x: -x + u})
+        fr.output("y", x)
+
+    @fr.system
+    def S():
+        u = fr.input("u", 1)
+        b = B(key="b")
+        fr.connect(u, b.u)
+        fr.export(y=b.y)
+
+    return S()
+
+
+class TestDiscreteFnCrossBackend:
+    """discrete_fn consistency across NumPy / JAX / CasADi."""
+
+    def test_numpy_euler_vs_jax_euler(self):
+        pytest.importorskip("jax")
+        builder = _make_simple_ode()
+        plan = PyCompiler.compile_from_builder(builder)
+        x0 = np.array([2.0])
+        u0 = np.array([3.0])
+
+        gen_np = NumPyCodeGen()
+        mod_np = gen_np.generate(plan, dt=0.01, integrator="euler")
+        model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend)
+        xs_np, _, _ = model_np.discrete_fn(0.0, x0, model_np.xd.build(),
+                                           u0, model_np.p.build(), n_steps=3)
+
+        gen_jax = JAXCodeGen()
+        mod_jax = gen_jax.generate(plan, dt=0.01, integrator="euler")
+        model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend)
+        xs_jax, _, _ = model_jax.discrete_fn(0.0, x0, model_jax.xd.build(),
+                                             u0, model_jax.p.build(), n_steps=3)
+
+        for i in range(3):
+            np.testing.assert_allclose(
+                xs_jax[i], xs_np[i], rtol=1e-6,
+                err_msg=f"JAX vs NumPy mismatch at step {i}")
+
+    def test_numpy_rk4_vs_jax_rk4(self):
+        pytest.importorskip("jax")
+        builder = _make_simple_ode()
+        plan = PyCompiler.compile_from_builder(builder)
+        x0 = np.array([2.0])
+        u0 = np.array([3.0])
+
+        gen_np = NumPyCodeGen()
+        mod_np = gen_np.generate(plan, dt=0.01, integrator="rk4")
+        model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend)
+        xs_np, _, _ = model_np.discrete_fn(0.0, x0, model_np.xd.build(),
+                                           u0, model_np.p.build(), n_steps=3)
+
+        gen_jax = JAXCodeGen()
+        mod_jax = gen_jax.generate(plan, dt=0.01, integrator="rk4")
+        model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend)
+        xs_jax, _, _ = model_jax.discrete_fn(0.0, x0, model_jax.xd.build(),
+                                             u0, model_jax.p.build(), n_steps=3)
+
+        for i in range(3):
+            np.testing.assert_allclose(
+                xs_jax[i], xs_np[i], rtol=1e-5,
+                err_msg=f"JAX vs NumPy RK4 mismatch at step {i}")
+
+    def test_numpy_euler_vs_casadi_euler(self):
+        pytest.importorskip("casadi")
+        builder = _make_simple_ode()
+        plan = PyCompiler.compile_from_builder(builder)
+        x0 = np.array([2.0])
+        u0 = np.array([3.0])
+
+        gen_np = NumPyCodeGen()
+        mod_np = gen_np.generate(plan, dt=0.01, integrator="euler")
+        model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend)
+        xs_np, _, _ = model_np.discrete_fn(0.0, x0, model_np.xd.build(),
+                                           u0, model_np.p.build(), n_steps=3)
+
+        gen_ca = CasADiCodeGen()
+        mod_ca = gen_ca.generate(plan, dt=0.01, integrator="euler")
+        model_ca = CompiledModel(mod_ca, plan, backend=_NumpyMiniBackend)
+        xs_ca, _, _ = model_ca.discrete_fn(0.0, x0, model_ca.xd.build(),
+                                           u0, model_ca.p.build(), n_steps=3)
+
+        for i in range(3):
+            np.testing.assert_allclose(
+                self._as_numpy(xs_ca[i]), xs_np[i], rtol=1e-10,
+                err_msg=f"CasADi vs NumPy mismatch at step {i}")
+
+    @staticmethod
+    def _as_numpy(val):
+        """Convert CasADi/JAX value to numpy for comparison."""
+        try:
+            import casadi as ca
+            if isinstance(val, (ca.SX, ca.MX, ca.DM)):
+                return np.array(ca.DM(val)).flatten()
+        except ImportError:
+            pass
+        return np.asarray(val).flatten()
+
+    def test_casadi_source_uses_casadi_api(self):
+        """CasADi generated source uses ca.norm_2 not ca.linalg.norm."""
+        builder = _make_simple_ode()
+        plan = PyCompiler.compile_from_builder(builder)
+        gen = CasADiCodeGen()
+        src = gen.generate_source(plan, integrator="euler")
+        assert "linalg.norm" not in src, (
+            "CasADi should use norm_2, not linalg.norm")
+
+    def test_jax_source_uses_lax_scan(self):
+        """JAX generated discrete_fn uses lax.scan."""
+        builder = _make_simple_ode()
+        plan = PyCompiler.compile_from_builder(builder)
+        gen = JAXCodeGen()
+        src = gen.generate_source(plan, integrator="euler")
+        assert "lax.scan" in src
+        assert "jnp.stack" in src

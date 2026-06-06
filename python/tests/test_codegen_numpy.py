@@ -723,7 +723,12 @@ class TestEdgeCases:
             0.0, np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0))
         np.testing.assert_allclose(y, np.array([42.0]))
 
-    def test_discrete_fn_calls_continuous_fn(self):
+    # =============================================================================
+    # discrete_fn integrator tests
+    # =============================================================================
+
+    def test_discrete_fn_euler_one_step(self):
+        """Euler step: x_next ≈ x + dt * xdot for a simple dx = -x + u."""
         @fr.block
         def B():
             x = fr.state("x", 1)
@@ -740,13 +745,131 @@ class TestEdgeCases:
 
         model, _ = _compile_codegen(S())
         x0 = np.array([2.0])
-        xd0 = np.zeros(0)
         u0 = np.array([3.0])
-        p0 = np.zeros(0)
-        xs, ys, effects_list = model.discrete_fn(0.0, x0, xd0, u0, p0, n_steps=1)
-        assert len(xs) == 1
-        assert isinstance(xs[0], np.ndarray)
-        assert isinstance(ys[0], np.ndarray)
+        # Euler: dx = -2 + 3 = 1, x_next = 2 + 0.01 * 1 = 2.01
+        xs, _, _ = model.discrete_fn(0.0, x0, model.xd.build(),
+                                     u0, model.p.build(), n_steps=1)
+        np.testing.assert_allclose(xs[0], np.array([2.01]), rtol=1e-10)
+
+    def test_discrete_fn_rk4_more_accurate_than_euler(self):
+        """RK4 should be closer to analytic solution than Euler."""
+        @fr.block
+        def B():
+            x = fr.state("x", 1)
+            u = fr.input("u", 1)
+            fr.dynamics({x: -x + u})
+            fr.output("y", x)
+
+        @fr.system
+        def S():
+            inp = fr.input("u", 1)
+            b = B(key="b")
+            inp >> b.u
+            fr.export(y=b.y)
+
+        builder = S()
+        x0 = np.array([2.0])
+        u0 = np.array([3.0])
+        # Analytic: x(t) = 3 - e^{-t}, at t=0.01: 3 - e^{-0.01} ≈ 2.009950
+        x_analytic = np.array([3.0 - np.exp(-0.01)])
+
+        # Euler
+        plan = PyCompiler.compile_from_builder(builder)
+        gen_euler = NumPyCodeGen()
+        mod_euler = gen_euler.generate(plan, dt=0.01, integrator="euler")
+        model_euler = CompiledModel(mod_euler, plan, backend=_NumpyMiniBackend)
+        xs_e, _, _ = model_euler.discrete_fn(0.0, x0, model_euler.xd.build(),
+                                             u0, model_euler.p.build(), n_steps=1)
+        err_euler = abs(float(xs_e[0][0]) - float(x_analytic[0]))
+
+        # RK4
+        gen_rk4 = NumPyCodeGen()
+        mod_rk4 = gen_rk4.generate(plan, dt=0.01, integrator="rk4")
+        model_rk4 = CompiledModel(mod_rk4, plan, backend=_NumpyMiniBackend)
+        xs_rk4, _, _ = model_rk4.discrete_fn(0.0, x0, model_rk4.xd.build(),
+                                             u0, model_rk4.p.build(), n_steps=1)
+        err_rk4 = abs(float(xs_rk4[0][0]) - float(x_analytic[0]))
+        assert err_rk4 < err_euler, f"RK4 err {err_rk4:e} >= Euler err {err_euler:e}"
+
+    def test_discrete_fn_midpoint_two_steps_convergence(self):
+        """Midpoint should be more accurate than Euler for 2-step integration."""
+        @fr.block
+        def B():
+            x = fr.state("x", 1)
+            fr.dynamics({x: -x})
+            fr.output("y", x)
+
+        @fr.system
+        def S():
+            b = B(key="b")
+            fr.export(y=b.y)
+
+        builder = S()
+        x0 = np.array([1.0])
+        # Analytic: x(t) = e^{-t}, after 2*0.01 = 0.02: e^{-0.02} ≈ 0.980199
+        x_analytic = np.array([np.exp(-0.02)])
+
+        # Euler
+        plan = PyCompiler.compile_from_builder(builder)
+        gen_euler = NumPyCodeGen()
+        mod_euler = gen_euler.generate(plan, dt=0.01, integrator="euler")
+        model_euler = CompiledModel(mod_euler, plan, backend=_NumpyMiniBackend)
+        xs_e, _, _ = model_euler.discrete_fn(0.0, x0, model_euler.xd.build(),
+                                             model_euler.u.build(),
+                                             model_euler.p.build(), n_steps=2)
+        err_euler = abs(float(xs_e[-1][0]) - float(x_analytic[0]))
+
+        # Midpoint
+        gen_mp = NumPyCodeGen()
+        mod_mp = gen_mp.generate(plan, dt=0.01, integrator="midpoint")
+        model_mp = CompiledModel(mod_mp, plan, backend=_NumpyMiniBackend)
+        xs_mp, _, _ = model_mp.discrete_fn(0.0, x0, model_mp.xd.build(),
+                                           model_mp.u.build(),
+                                           model_mp.p.build(), n_steps=2)
+        err_mp = abs(float(xs_mp[-1][0]) - float(x_analytic[0]))
+        assert err_mp < err_euler, f"Midpoint err {err_mp:e} >= Euler err {err_euler:e}"
+
+    def test_discrete_fn_constrain_applied_after_integration(self):
+        """Constrain should modify the post-integration state."""
+        @fr.block
+        def Clamper():
+            x = fr.state("x", 1)
+            fr.output("x_out", x)
+            fr.dynamics({x: fr.math.scalar(100.0)})
+            fr.constrain({x: x * 0.0})
+
+        @fr.system
+        def S():
+            Clamper(key="c")
+            fr.export()
+
+        model, _ = _compile_codegen(S())
+        x0 = np.array([1.0])
+        xs, _, _ = model.discrete_fn(0.0, x0, model.xd.build(),
+                                     model.u.build(), model.p.build(), n_steps=1)
+        np.testing.assert_allclose(model.x.read(xs[0])["x"], np.array([0.0]))
+
+    def test_generated_source_has_inlined_integrator(self):
+        """Verify generated source has the integrator name in the docstring."""
+        @fr.block
+        def B():
+            x = fr.state("x", 1)
+            fr.dynamics({x: -x})
+            fr.output("y", x)
+
+        @fr.system
+        def S():
+            b = B(key="b")
+            fr.export(y=b.y)
+
+        plan = PyCompiler.compile_from_builder(S(name="test"))
+        gen = NumPyCodeGen()
+        src = gen.generate_source(plan, integrator="rk4")
+        assert "inlined RK4" in src
+        assert "Stage 0" in src
+        assert "Stage 1" in src
+        assert "Stage 2" in src
+        assert "Stage 3" in src
 
     def test_constrain_fn_on_system_without_constraints(self):
         @fr.block
