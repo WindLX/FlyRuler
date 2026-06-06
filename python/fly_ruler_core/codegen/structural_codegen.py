@@ -237,9 +237,6 @@ class StructuralCodeGen(CodeGenBackend):
         w("")
         self._emit_discrete_fn(w)
 
-        w("")
-        self._emit_simulate_fn(w)
-
         return "\n".join(lines)
 
     def generate(
@@ -287,7 +284,6 @@ class StructuralCodeGen(CodeGenBackend):
             continuous_fn=continuous_fn,
             discrete_fn=namespace.get("discrete_fn"),
             constrain_fn=namespace.get("constrain_fn"),
-            simulate=namespace.get("simulate"),
             n_x=dims.n_continuous_states,
             n_xdot=n_xdot,
             n_xd=n_xd,
@@ -694,32 +690,13 @@ class StructuralCodeGen(CodeGenBackend):
         w(f"    return {self._concatenate('parts')}")
 
     def _emit_discrete_fn(self, w: Any) -> None:
-        """Emit discrete_fn that integrates continuous_fn with Euler step.
+        """Emit discrete_fn for multi-step trajectory roll-out.
 
-        ``discrete_fn`` = ``continuous_fn`` → Euler (x_next = x + dt·xdot)
-        → ``constrain_fn``. Constraint is applied *after* the Euler step
-        so that post-integration invariants are enforced.
+        ``discrete_fn`` performs n_steps of Euler integration
+        (continuous_fn → Euler → constrain_fn), returning
+        state/output/effects trajectories.
         """
-        w("def discrete_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):")
-        w('    """Discrete step: Euler-integrates dynamics, then constrains."""')
-        w(
-            "    xdot, xd_next, y, effects = continuous_fn("
-            "t, x_flat, xd_flat, u_flat, p_flat, resource_data)"
-        )
-        w("    x_euler = x_flat + xdot * _DT")
-        w(
-            "    x_next = constrain_fn("
-            "t, x_euler, xd_flat, u_flat, p_flat, resource_data)"
-        )
-        w("    return x_next, xd_next, y, effects")
-
-    def _emit_simulate_fn(self, w: Any) -> None:
-        """Emit simulate function for multi-step trajectory roll-out.
-
-        Runs ``discrete_fn`` in a loop. For JAX this is jax.lax.scan;
-        for NumPy/CasADi this is a plain Python for-loop.
-        """
-        w("def simulate(")
+        w("def discrete_fn(")
         w("    t0, x0_flat, xd0_flat, u_flat, p_flat,")
         w("    n_steps, resource_data=None,")
         w("):")
@@ -728,9 +705,15 @@ class StructuralCodeGen(CodeGenBackend):
         w("    xs, ys, effects_list = [], [], []")
         w("    for step in range(n_steps):")
         w(
-            "        x, xd, y, effects = discrete_fn("
+            "        xdot, xd_next, y, effects = continuous_fn("
             "t0 + step * _DT, x, xd, u_flat, p_flat, resource_data)"
         )
+        w("        x = x + xdot * _DT")
+        w(
+            "        x = constrain_fn("
+            "t0 + step * _DT, x, xd_next, u_flat, p_flat, resource_data)"
+        )
+        w("        xd = xd_next")
         w("        xs.append(x)")
         w("        ys.append(y)")
         w("        effects_list.append(effects)")

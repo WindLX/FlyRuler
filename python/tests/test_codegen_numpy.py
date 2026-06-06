@@ -743,11 +743,10 @@ class TestEdgeCases:
         xd0 = np.zeros(0)
         u0 = np.array([3.0])
         p0 = np.zeros(0)
-        result = model.discrete_fn(0.0, x0, xd0, u0, p0)
-        assert len(result) == 4
-        x_next, xd_next, y, effects = result
-        assert isinstance(x_next, np.ndarray)
-        assert isinstance(y, np.ndarray)
+        xs, ys, effects_list = model.discrete_fn(0.0, x0, xd0, u0, p0, n_steps=1)
+        assert len(xs) == 1
+        assert isinstance(xs[0], np.ndarray)
+        assert isinstance(ys[0], np.ndarray)
 
     def test_constrain_fn_on_system_without_constraints(self):
         @fr.block

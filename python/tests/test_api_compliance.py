@@ -1000,14 +1000,15 @@ class TestBlockSemantics:
         model = _compile(S(name="sys"))
         x_flat = model.x.build({"q": np.array([3.0, 4.0])})
 
-        x_next, _, _, _ = model.discrete_fn(
+        xs, _, _ = model.discrete_fn(
             np.array([0.0]),
             x_flat,
             model.xd.build(),
             model.u.build(),
             model.p.build(),
+            n_steps=1,
         )
-        q_next = model.x.read(x_next)["q"]
+        q_next = model.x.read(xs[0])["q"]
         np.testing.assert_allclose(np.linalg.norm(q_next), 1.0, atol=1e-10)
 
     def test_constrain_applied_after_integration(self) -> None:
@@ -1026,14 +1027,15 @@ class TestBlockSemantics:
         model = _compile(S(name="sys"))
         x_flat = model.x.build({"x": np.array([1.0])})
 
-        x_next, _, _, _ = model.discrete_fn(
+        xs, _, _ = model.discrete_fn(
             np.array([0.0]),
             x_flat,
             model.xd.build(),
             model.u.build(),
             model.p.build(),
+            n_steps=1,
         )
-        np.testing.assert_allclose(model.x.read(x_next)["x"], np.array([0.0]))
+        np.testing.assert_allclose(model.x.read(xs[0])["x"], np.array([0.0]))
 
     # ---- effects ----
 
@@ -1194,14 +1196,15 @@ class TestBlockSemantics:
         norm_path = [k for k in model.effect_keys if "norm_sq" in k][0]
         np.testing.assert_allclose(effects[norm_path], np.array([1.0]))
 
-        x_next, _, _, _ = model.discrete_fn(
+        xs, _, _ = model.discrete_fn(
             np.array([0.0]),
             x_flat,
             model.xd.build(),
             model.u.build(),
             model.p.build(),
+            n_steps=1,
         )
-        q_next = model.x.read(x_next)["q"]
+        q_next = model.x.read(xs[0])["q"]
         np.testing.assert_allclose(np.linalg.norm(q_next), 1.0, atol=1e-10)
 
 
@@ -1709,16 +1712,19 @@ class TestRuntimeExecution:
         u_flat = model.u.build({"u": np.array([2.0])})
         x_flat = model.x.build({"x": np.array([10.0])})
 
-        x_next, _, y_flat, _ = model.discrete_fn(
+        xs, ys, _ = model.discrete_fn(
             np.array([0.0]),
             x_flat,
             model.xd.build(),
             u_flat,
             model.p.build(),
+            n_steps=1,
         )
         # Euler integration: x_next ≈ x + dt * xdot = 10.0 + 0.01 * 2.0 = 10.02
         # constrain_fn runs but there are no constraints, so x_next stays = 10.02
-        np.testing.assert_allclose(model.x.read(x_next)["x"], np.array([10.02]))
+        # y is captured from continuous_fn at time t (before Euler step)
+        np.testing.assert_allclose(model.x.read(xs[0])["x"], np.array([10.02]))
+        np.testing.assert_allclose(model.y.read(ys[0])["y"], np.array([10.0]))
 
     def test_constrain_fn_modifies_state(self) -> None:
         @fr.block
@@ -1736,14 +1742,15 @@ class TestRuntimeExecution:
         model = _compile(S(name="sys"))
         x_flat = model.x.build({"q": np.array([3.0, 4.0])})
 
-        x_next, _, _, _ = model.discrete_fn(
+        xs, _, _ = model.discrete_fn(
             np.array([0.0]),
             x_flat,
             model.xd.build(),
             model.u.build(),
             model.p.build(),
+            n_steps=1,
         )
-        q = model.x.read(x_next)["q"]
+        q = model.x.read(xs[0])["q"]
         np.testing.assert_allclose(np.linalg.norm(q), 1.0, atol=1e-10)
 
     def test_multi_block_execution_order(self) -> None:

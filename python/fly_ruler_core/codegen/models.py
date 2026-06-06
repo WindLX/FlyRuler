@@ -47,9 +47,8 @@ class CompiledModule:
 
     source_code: str
     continuous_fn: StepFnType
-    discrete_fn: StepFnType | None = None
+    discrete_fn: Callable[..., Any] | None = None
     constrain_fn: Callable[..., Any] | None = None
-    simulate: Callable[..., Any] | None = None
 
     # Dimension info
     n_x: int = 0
@@ -71,12 +70,6 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
     # Extra metadata
     dt: float = 0.0
     source_path: str | None = None
-
-    @property
-    def simulate(self) -> Callable[..., Any] | None:
-        if self.module.simulate is None:
-            return None
-        return self.module.simulate
 
     # Variable spaces — built in __post_init__
     x: VariableSpace[Symbol] = field(init=False)
