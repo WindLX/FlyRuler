@@ -6,12 +6,12 @@
 
 import fly_ruler_core as fr
 import numpy as np
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from fly_ruler_std.libs.units import Length
 
 
-class WindShearConfig(fr.BaseConfig):
+class WindShearConfig(BaseModel):
     runway_altitude: float = Field(0.0, description="Runway altitude in meters")
 
 
@@ -54,7 +54,7 @@ def WindShear(cfg: WindShearConfig = _DEFAULT_SHEAR_CONFIG):
     )
 
 
-class SteadyWindConfig(fr.BaseConfig):
+class SteadyWindConfig(BaseModel):
     enable_wind_shear: bool = Field(
         False, description="Enable wind shear effect based on altitude"
     )

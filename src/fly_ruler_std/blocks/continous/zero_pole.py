@@ -7,12 +7,12 @@ H(s) = k * ((s-z1)(s-z2)...(s-zm)) / ((s-p1)(s-p2)...(s-pn))
 
 import fly_ruler_core as fr
 import numpy as np
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from ...libs.linear_system import controllable_canonical_form
 
 
-class ZeroPoleConfig(fr.BaseConfig):
+class ZeroPoleConfig(BaseModel):
     zeros: list[complex] = Field(default_factory=list, description="Zero locations")
     poles: list[complex] = Field(default_factory=list, description="Pole locations")
     gain: float = Field(1.0, description="System gain")

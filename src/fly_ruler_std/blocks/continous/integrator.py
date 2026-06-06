@@ -6,7 +6,7 @@
 
 import fly_ruler_core as fr
 import numpy as np
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 _NO_LIMIT = 1.0e12
 
@@ -15,7 +15,7 @@ def _filled(size: int, value: float) -> list[float]:
     return [value] * size
 
 
-class IntegratorConfig(fr.BaseConfig):
+class IntegratorConfig(BaseModel):
     xdim: int = Field(1, gt=0, description="Dimension of state vector")
 
 

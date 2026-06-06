@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import fly_ruler_core as fr
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 
-class ConstantGravityConfig(fr.BaseConfig):
+class ConstantGravityConfig(BaseModel):
     g0: float = Field(9.80665, description="Gravity acceleration constant (m/s^2)")
     enable_external_mass: bool = Field(
         False, description="Whether mass is provided as external input"
@@ -46,7 +46,7 @@ def ConstantGravity(cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFI
     )
 
 
-class WGS84GravityConfig(fr.BaseConfig):
+class WGS84GravityConfig(BaseModel):
     enable_external_mass: bool = Field(
         False, description="Whether mass is provided as external input"
     )

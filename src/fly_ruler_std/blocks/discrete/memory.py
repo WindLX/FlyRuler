@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import fly_ruler_core as fr
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 
 def _zeros(shape: tuple[int, ...]) -> list[float] | list[list[float]]:
@@ -11,7 +11,7 @@ def _zeros(shape: tuple[int, ...]) -> list[float] | list[list[float]]:
     return [[0.0 for _ in range(cols)] for _ in range(rows)]
 
 
-class MemoryConfig(fr.BaseConfig):
+class MemoryConfig(BaseModel):
     shape: tuple[int,] | tuple[int, int] = Field(
         (1,), description="Shape of the input signal"
     )

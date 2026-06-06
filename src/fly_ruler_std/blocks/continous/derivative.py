@@ -7,10 +7,10 @@
 
 import fly_ruler_core as fr
 import numpy as np
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 
-class DerivativeConfig(fr.BaseConfig):
+class DerivativeConfig(BaseModel):
     xdim: int = Field(1, gt=0, description="Signal dimension")
     tau: float = Field(
         1e-5, gt=0, description="Filter time constant (smaller = sharper derivative)"

@@ -17,21 +17,41 @@ from fly_ruler_std.blocks.physics.gravity import (
 from fly_ruler_std.integrator import EulerIntegrator
 
 
-def _compile(system: fr.SystemIR) -> fr.CompiledModel:
+def _compile(system: fr.SystemIR, backend: type[NumpyBackend] = NumpyBackend) -> fr.CompiledModel:
     compiler = fr.Compiler(fr.CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01))
-    return compiler.compile(system)
+    return compiler.compile(system, backend)
 
 
 def test_gravity_definitions_are_signal_blocks() -> None:
-    definition = ConstantGravity.define()
-    assert "g_ned" in definition.outputs
-    assert "g0" in definition.params
-    assert "mass" in definition.params
-    assert definition.outputs["g_ned"].source == "state"
+    @fr.system
+    def Sys():
+        gravity = ConstantGravity(key="gravity")
+        return fr.outputs(g_ned=gravity.g_ned)
 
-    external = WGS84Gravity.define(WGS84GravityConfig(enable_external_mass=True))
-    assert "lla" in external.inputs
-    assert "mass" in external.inputs
+    model = _compile(Sys(backend=NumpyBackend, name="gravity"))
+    iface = model._plan.block_interface("Root.gravity")
+    assert iface is not None
+    assert "g_ned" in iface.outputs
+    assert "g0" in iface.params
+    assert "mass" in iface.params
+    srcs = model._plan.output_sources("Root.gravity")
+    assert srcs is not None
+    assert srcs["g_ned"] == "state"
+
+    @fr.system
+    def ExtSys():
+        lla = fr.input("lla", (3,))
+        mass = fr.input("mass", (1,))
+        gravity = WGS84Gravity(WGS84GravityConfig(enable_external_mass=True), key="gravity")
+        fr.connect(lla, gravity.lla)
+        fr.connect(mass, gravity.mass)
+        return fr.outputs(g_ned=gravity.g_ned)
+
+    ext_model = _compile(ExtSys(backend=NumpyBackend, name="ext"))
+    ext_iface = ext_model._plan.block_interface("Root.gravity")
+    assert ext_iface is not None
+    assert "lla" in ext_iface.inputs
+    assert "mass" in ext_iface.inputs
 
 
 def test_constant_gravity_compiles() -> None:

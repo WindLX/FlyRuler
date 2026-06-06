@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import fly_ruler_core as fr
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 _NO_LIMIT = 1.0e12
 
@@ -10,7 +10,7 @@ def _filled(size: int, value: float) -> list[float]:
     return [value] * size
 
 
-class SimpleActuatorConfig(fr.BaseConfig):
+class SimpleActuatorConfig(BaseModel):
     adim: int = Field(1, gt=0, description="Actuator dimension")
     is_trim: bool = Field(False, description="Whether the actuator is in trimmed mode")
     gain: list[float] | None = Field(

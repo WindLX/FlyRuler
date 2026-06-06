@@ -9,12 +9,12 @@ H(s) = (b0*s^n + b1*s^{n-1} + ... + bn) / (s^n + a1*s^{n-1} + ... + an)
 
 import fly_ruler_core as fr
 import numpy as np
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from ...libs.linear_system import controllable_canonical_form
 
 
-class TransferFunctionConfig(fr.BaseConfig):
+class TransferFunctionConfig(BaseModel):
     num: list[float] = Field(
         ..., min_length=1, description="Numerator coefficients [b0, b1, ..., bn]"
     )

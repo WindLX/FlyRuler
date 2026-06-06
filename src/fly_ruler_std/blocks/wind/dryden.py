@@ -6,13 +6,13 @@ Dryden Turbulence Component。
 
 import fly_ruler_core as fr
 import numpy as np
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from fly_ruler_std.libs.rotation import Quaternion
 from fly_ruler_std.libs.units import Length, Speed
 
 
-class DrydenConfig(fr.BaseConfig):
+class DrydenConfig(BaseModel):
     wind_speed_low: float | None = Field(
         None, description="Low altitude wind speed (m/s)"
     )

@@ -16,7 +16,7 @@
 
 import fly_ruler_core as fr
 import numpy as np
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from fly_ruler_std.libs.coordinates import (
     body_vel_to_flight_path,
@@ -25,7 +25,7 @@ from fly_ruler_std.libs.coordinates import (
 from fly_ruler_std.libs.rotation import Quaternion
 
 
-class RigidBody6DOFConfig(fr.BaseConfig):
+class RigidBody6DOFConfig(BaseModel):
     enable_external_mass: bool = False
     ref_lla: list[float] = Field(
         default=[0.0, 0.0, 0.0], description="Reference LLA [lat, lon, alt]"
