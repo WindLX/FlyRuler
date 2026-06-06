@@ -82,7 +82,10 @@ fn lookup_signal_meta(ir: &SystemIr, path: &str) -> Option<PortIr> {
 ///
 /// Replaces `ExprNode::Signal` nodes whose path matches a key in `ref_map`
 /// with a new Signal node using the mapped path and `Input` kind.
-fn substitute_signal_refs(node: &ExprNode, ref_map: &HashMap<String, String>) -> ExprNode {
+pub(crate) fn substitute_signal_refs(
+    node: &ExprNode,
+    ref_map: &HashMap<String, String>,
+) -> ExprNode {
     match node {
         ExprNode::Signal {
             path,
@@ -92,6 +95,8 @@ fn substitute_signal_refs(node: &ExprNode, ref_map: &HashMap<String, String>) ->
             description,
             expr,
             expr_id,
+            name,
+            signal_kind,
             ..
         } => {
             if let Some(new_path) = ref_map.get(path) {
@@ -110,7 +115,22 @@ fn substitute_signal_refs(node: &ExprNode, ref_map: &HashMap<String, String>) ->
                     expr_id: expr_id.clone(),
                 }
             } else {
-                node.clone()
+                // Recurse into inner expression even when the wrapper's
+                // path doesn't match — necessary for Expr/Const-kind Signal
+                // nodes that wrap the real expression tree.
+                ExprNode::Signal {
+                    name: name.clone(),
+                    path: path.clone(),
+                    signal_kind: *signal_kind,
+                    dim: *dim,
+                    dtype: *dtype,
+                    unit: unit.clone(),
+                    description: description.clone(),
+                    expr: expr
+                        .as_ref()
+                        .map(|e| Box::new(substitute_signal_refs(e, ref_map))),
+                    expr_id: expr_id.clone(),
+                }
             }
         }
         ExprNode::Expr {

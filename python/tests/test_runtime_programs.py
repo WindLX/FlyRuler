@@ -195,7 +195,9 @@ class _MockBlockProgram:
         }
 
 
-def _signal_node(path: str, dim: list[int] = [1]) -> dict[str, Any]:
+def _signal_node(path: str, dim: list[int] | None = None) -> dict[str, Any]:
+    if dim is None:
+        dim = [1]
     return {
         "kind": "signal",
         "name": path.rsplit("::", 1)[-1],

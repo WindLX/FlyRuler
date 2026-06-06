@@ -13,11 +13,13 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use serde_json::Value;
 
-use crate::compiler::lower::{SyntheticExprBlock, auto_expr_block, synth_to_block_ir};
+use crate::compiler::lower::{
+    SyntheticExprBlock, auto_expr_block, substitute_signal_refs, synth_to_block_ir,
+};
 use crate::error::FlyRulerError;
 use crate::ir::kind::{ResourceKind, SignalKind};
 use crate::ir::{BlockIr, ConnectionIr, ExprNode, PortDecl, PortIr, ResourceIr, SystemIr};
-use crate::model::path::{ROOT_NAME, make_block_path, make_port_path};
+use crate::model::path::{ROOT_NAME, block_local_name, make_block_path, make_port_path};
 use crate::model::{DType, Dimension, Manifold};
 
 use super::authoring::{
@@ -158,12 +160,48 @@ impl PyIrBuilder {
         format!("_expr_{}_{}", hint, self.expr_counter)
     }
 
-    fn register_synthetic_block(&mut self, synth: &SyntheticExprBlock) {
+    fn register_synthetic_block(&mut self, synth: &SyntheticExprBlock) -> String {
+        // Use current scope path as the block key prefix (not always ROOT_NAME).
+        let scope_path = self
+            .scope_stack
+            .last()
+            .map(|s| s.path().to_string())
+            .unwrap_or_else(|| ROOT_NAME.to_string());
+        let local_name = block_local_name(&synth.path);
+        let key = make_block_path(&scope_path, local_name);
         let (blk, connections) = synth_to_block_ir(synth);
-        self.ir.blocks.insert(synth.path.clone(), blk);
-        for conn in connections {
+        // Re-write all internal port paths and connection paths to use the
+        // correct scope-prefixed key instead of synth.path.
+        let mut blk = blk;
+        let mut fixed_connections = Vec::new();
+        let old_prefix = &synth.path;
+        for (_, decl) in blk.inputs.iter_mut() {
+            decl.path = decl.path.replacen(old_prefix, &key, 1);
+        }
+        for (_, _decl) in blk.outputs.iter_mut() {
+            _decl.path = _decl.path.replacen(old_prefix, &key, 1);
+        }
+        for conn in &connections {
+            fixed_connections.push(ConnectionIr {
+                src: conn.src.replacen(old_prefix, &key, 1),
+                dst: conn.dst.replacen(old_prefix, &key, 1),
+            });
+        }
+        // Also fix output_exprs — substitute old paths with new paths
+        for (_, expr) in blk.output_exprs.iter_mut() {
+            let mut map = std::collections::HashMap::new();
+            for (pname, _decl) in &blk.inputs {
+                let old_in_path = make_port_path(old_prefix, pname);
+                let new_in_path = make_port_path(&key, pname);
+                map.insert(old_in_path, new_in_path);
+            }
+            *expr = substitute_signal_refs(expr, &map);
+        }
+        self.ir.blocks.insert(key.clone(), blk);
+        for conn in fixed_connections {
             self.ir.connections.push(conn);
         }
+        key
     }
 }
 
@@ -304,13 +342,30 @@ impl PyIrBuilder {
             }
         };
 
-        // Build port handles from the subsystem IR's system_outputs.
+        // Build port handles from the subsystem IR's system_outputs
+        // AND system_inputs (both are externally visible ports).
         let mut ports = HashMap::new();
         for port_ir in &sub_ir.system_outputs {
             let sig = PySignal::from_parts(
                 port_ir.name.clone(),
                 make_port_path(&sub_path, &port_ir.name),
                 SignalKind::SystemOutput,
+                port_ir.dim,
+                port_ir.dtype,
+                port_ir.unit.clone(),
+                port_ir.description.clone(),
+                None,
+                None,
+                port_ir.manifold,
+                port_ir.default_value.clone(),
+            );
+            ports.insert(port_ir.name.clone(), sig);
+        }
+        for port_ir in &sub_ir.system_inputs {
+            let sig = PySignal::from_parts(
+                port_ir.name.clone(),
+                make_port_path(&sub_path, &port_ir.name),
+                SignalKind::SystemInput,
                 port_ir.dim,
                 port_ir.dtype,
                 port_ir.unit.clone(),
@@ -841,9 +896,10 @@ pub fn fr_connect(py: Python<'_>, src_signal: PySignal, dst_signal: PySignal) ->
 
     with_current_builder(py, "fr.connect", |builder| {
         builder.require_system_or_subsystem_scope("fr.connect")?;
-        if dst_kind != "input" {
+        if dst_kind != "input" && dst_kind != "system_input" {
             return Err(FlyRulerError::BuilderError {
-                message: "fr.connect: destination must be a block input signal.".into(),
+                message: "fr.connect: destination must be a block input or subsystem input signal."
+                    .into(),
             }
             .into());
         }
@@ -853,9 +909,9 @@ pub fn fr_connect(py: Python<'_>, src_signal: PySignal, dst_signal: PySignal) ->
             if let Some(expr_node) = src_expr_node {
                 let synth_name = builder.next_expr_name("connect");
                 let synth = auto_expr_block(&synth_name, &expr_node, &builder.ir);
-                builder.register_synthetic_block(&synth);
+                let correct_path = builder.register_synthetic_block(&synth);
                 builder.ir.connections.push(ConnectionIr {
-                    src: make_port_path(&synth.path, "out"),
+                    src: make_port_path(&correct_path, "out"),
                     dst: dst_path,
                 });
                 return Ok(());
@@ -902,9 +958,9 @@ pub fn fr_system_output(
         if !is_simple_identity_ref(&expr_node) {
             let synth_name = builder.next_expr_name(name);
             let synth = auto_expr_block(&synth_name, &expr_node, &builder.ir);
-            builder.register_synthetic_block(&synth);
+            let correct_path = builder.register_synthetic_block(&synth);
             builder.ir.connections.push(ConnectionIr {
-                src: make_port_path(&synth.path, "out"),
+                src: make_port_path(&correct_path, "out"),
                 dst: out_path.clone(),
             });
         } else if let Some(src_path) = expr_node.signal_path()

@@ -141,7 +141,9 @@ def input(
     在 ``@fr.system`` 函数体内调用时声明系统根输入端口；
     在 ``@fr.block`` 函数体内调用时声明组件输入端口。
     """
-    return _fr_input(name, dim, dtype=dtype, unit=unit, description=description)
+    return _fr_input(
+        name, _normalize_dim(dim), dtype=dtype, unit=unit, description=description
+    )
 
 
 def state(
@@ -159,7 +161,12 @@ def state(
     仅可在 ``@fr.block`` 函数体内使用。
     """
     return _fr_state(
-        name, dim, manifold=manifold, dtype=dtype, unit=unit, description=description
+        name,
+        _normalize_dim(dim),
+        manifold=manifold,
+        dtype=dtype,
+        unit=unit,
+        description=description,
     )
 
 
@@ -176,7 +183,9 @@ def dstate(
 
     仅可在 ``@fr.block`` 函数体内使用。
     """
-    return _fr_dstate(name, dim, dtype=dtype, unit=unit, description=description)
+    return _fr_dstate(
+        name, _normalize_dim(dim), dtype=dtype, unit=unit, description=description
+    )
 
 
 def param(

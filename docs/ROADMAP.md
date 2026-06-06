@@ -38,6 +38,8 @@
 | Phase E | 删除 `identity` op 和 `is_simple_identity_ref` | IDEAL_API_DESIGN §13 | ✅ 已完成 | 清理 ops.rs/builder.rs/evaluator.py/analysis.rs |
 | Phase F | 删除 `override_expr_meta` 冗余调用 | API_SEMANTICS_AUDIT | ✅ 已完成 | `fr_system_output` 中的冗余调用此前已删除；`fr_output` 中的调用有意保留 |
 | Phase G | `SignalKind::is_physical()` 包含 SystemOutput | IDEAL_API_DESIGN §13 | ✅ 已完成 | 从排除列表移除 SystemOutput |
+| Phase K | API 合规性测试套件 | IDEAL_API_DESIGN | ✅ 已完成 (69/69) | 全部测试通过 (2026-06-06) |
+| Phase L | Bug 修复: subsystem + norm + auto_expr_block | — | ✅ 已完成 | B1/B2/B3 全部修复 (2026-06-06) |
 | Phase H | CodeGen 框架搭建（CompilationReport → Python 生成） | COMPILER_BACKEND_DESIGN | 🔄 待实现 | — |
 | Phase I | `GeneratedModel` + 语义化接口 | RUNTIME_API_DESIGN | 🔄 待实现 | — |
 | Phase J | 移除 eval 模式（CodeGen 稳定后） | COMPILER_BACKEND_DESIGN §10.1 | 🔮 远期 | — |
@@ -45,6 +47,29 @@
 ---
 
 ## 已完成阶段的详细记录
+
+### Phase L — Bug 修复: subsystem + norm + auto_expr_block
+
+**时间**: 2026-06-05 ~ 2026-06-06
+
+**核心改动**: 修复 TDD 合规性测试套件发现的 3 个 Bug。
+
+**B1 (norm op)**: `_NumpyMiniBackend` 补充全部 ~55 个 MathBackend 协议方法。
+
+**B2 (auto_expr_block)**: `substitute_signal_refs()` 的 else 分支在处理 wrapper Signal (path="") 时只做 `node.clone()` 未递归进入内部表达式树 → 信号路径未被替换为 block-local 路径 → `output_source()` 错误分类为 `state` → 运行时 Phase 1/Phase 2 均跳过该输出。修复: else 分支改为显式构造并递归处理 inner expr。
+
+**B3 (subsystem)**: 
+- Phase 2B (2026-06-05): 7 处 DSL/编译器层修复 — `end_subsystem` 暴露 system_inputs；`fr_connect` 接受 system_input dst；`materialize_system`/`collect_blocks` 路径加倍修复；validate 递归收集 port；`register_synthetic_block` scope 感知
+- Phase 2C (2026-06-06): 与 B2 共同根因修复 — `substitute_signal_refs()` 递归缺失导致 subsystem 内 Expr block 输出被错误分类
+
+**涉及文件**:
+- Rust: `src/compiler/lower.rs`, `src/ffi/builder.rs`, `src/compiler/materialize.rs`, `src/ir/system.rs`, `src/compiler/check.rs`, `src/ffi/utils.rs`
+- Python: `python/tests/test_api_compliance.py`
+- 文档: `docs/BUG_TRACKER.md`
+
+**验证**: Python 94 passed, Rust 179 passed
+
+---
 
 ### Phase 3 — 删除 legacy shim 目录
 
@@ -126,7 +151,40 @@
 
 ---
 
+### Phase K — API 合规性测试套件
+
+**时间**: 2026-06-05
+
+**核心改动**: 创建 `python/tests/test_api_compliance.py`，69 个测试覆盖 9 大类 API，对照 IDEAL_API_DESIGN.md 和 API_SEMANTICS_AUDIT.md 评估当前实现。
+
+**测试覆盖**:
+1. 端口声明（input/state/dstate/param/output）— 25 tests
+2. Block 语义（dynamics/next_step/constrain/effects）— 14 tests
+3. 连接（connect/>>）— 6 tests
+4. System 声明（export/input/empty）— 6 tests
+5. Subsystem — 3 tests（xfail，待 Phase L 修复）
+6. 错误路径 — 6 tests
+7. 运行时执行 — 8 tests
+8. Resource — 2 tests
+9. 集成测试（spring-mass/MIMO）— 3 tests
+
+**结果**: 69 passed, 0 failed, 0 xfailed
+
+**发现的 3 个 Bug** (全部已在 Phase L 修复):
+1. **Subsystem 编译** — `PySubsystemHandle` 未暴露系统输入端口，编译器层路径加倍
+2. **`fr.math.norm()` 运行时** — `_NumpyMiniBackend` 缺少 MathBackend 协议方法
+3. **Auto_expr_block 路由** — Expression >> port 产生的合成 Block 输出未进入 signal_bus
+
+**顺带修复**: `fr.input()`/`fr.state()`/`fr.dstate()` 现在支持 bare-int dim（如 `fr.input("u", 3)`），在 Python 侧通过 `_normalize_dim` 归一化。
+
+**涉及文件**:
+- Python: `python/fly_ruler_core/core/api/declarations.py`, `python/tests/test_api_compliance.py`
+
+---
+
 ## 下一阶段候选
+
+当前处于 Phase H/I 准备期。重构至 Phase L 全部完成，API 合规性测试 69/69 通过。
 
 **Phase H**: CodeGen 框架搭建（CompilationReport → Python 生成）
 **Phase I**: `GeneratedModel` + 语义化接口

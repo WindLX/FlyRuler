@@ -194,15 +194,15 @@ fn materialize_system(
         port_metadata.insert(port_ir.path.clone(), port_ir.clone());
     }
 
-    // 2. Materialize blocks (using local key → full path)
+    // 2. Materialize blocks (local_key is already a full path like "Root.inner.Block1")
     for local_key in sorted_names(&ir.blocks) {
         let block_ir = &ir.blocks[&local_key];
-        let block_id = topo.add_block(parent_id, &local_key)?;
-        let block_path = make_block_path(system_path, &local_key);
+        let local_name = block_local_name(&local_key).to_string();
+        let block_id = topo.add_block(parent_id, &local_name)?;
         register_block_ports(
             topo,
             block_id,
-            &block_path,
+            &local_key,
             block_ir,
             signal_to_port,
             port_metadata,
@@ -399,13 +399,9 @@ fn collect_effect_layout(ir: &SystemIr, effects: &mut EffectLayout) {
 
 /// Build path-keyed runtime expression programs from typed SystemIR.
 pub(crate) fn build_block_programs(ir: &SystemIr) -> HashMap<String, BlockProgram> {
+    let flat_blocks = ir.flatten_blocks();
     let mut programs = HashMap::new();
-    collect_block_programs(ir, &mut programs);
-    programs
-}
-
-fn collect_block_programs(ir: &SystemIr, programs: &mut HashMap<String, BlockProgram>) {
-    for (block_path, block_ir) in &ir.blocks {
+    for (block_path, block_ir) in &flat_blocks {
         let interface = BlockInterface::from_block_ir(block_ir);
         let mut program = BlockProgram {
             path: block_path.clone(),
@@ -428,9 +424,7 @@ fn collect_block_programs(ir: &SystemIr, programs: &mut HashMap<String, BlockPro
         }
         programs.insert(block_path.clone(), program);
     }
-    for sub_ir in ir.subsystems.values() {
-        collect_block_programs(sub_ir, programs);
-    }
+    programs
 }
 
 fn infer_dim(node: &ExprNode) -> Dimension {

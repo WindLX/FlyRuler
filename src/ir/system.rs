@@ -54,21 +54,40 @@ impl SystemIr {
         }
         out
     }
+
+    /// Recursively collect all system_inputs (including from subsystems).
+    pub fn all_system_inputs(&self) -> Vec<&PortIr> {
+        let mut out: Vec<&PortIr> = self.system_inputs.iter().collect();
+        for sub in self.subsystems.values() {
+            out.extend(sub.all_system_inputs());
+        }
+        out
+    }
+
+    /// Recursively collect all system_outputs (including from subsystems).
+    pub fn all_system_outputs(&self) -> Vec<&PortIr> {
+        let mut out: Vec<&PortIr> = self.system_outputs.iter().collect();
+        for sub in self.subsystems.values() {
+            out.extend(sub.all_system_outputs());
+        }
+        out
+    }
 }
 
 /// Internal helper: recursively walk `SystemIr` and insert blocks with full
 /// `parent_path . local_key` keys.
 fn collect_blocks(ir: &SystemIr, system_path: &str, out: &mut HashMap<String, BlockIr>) {
     for (local_key, block_ir) in &ir.blocks {
-        // If this is the root system and the key already looks like a full
-        // path (contains a dot or starts with "Root."), use it as-is —
-        // this is the backward-compatible flat-IR mode.
+        // Keys are always full paths already (set by builder.begin_block),
+        // regardless of root or nested system context.
         let full_path = if system_path == ROOT_NAME
             && (local_key.contains(BLOCK_SEPARATOR) || local_key.starts_with("Root."))
         {
             local_key.clone()
         } else {
-            make_block_path(system_path, local_key)
+            // local_key is already a full path (e.g. "Root.inner.Block1");
+            // do NOT prepend system_path again.
+            local_key.clone()
         };
         out.insert(full_path, block_ir.clone());
     }

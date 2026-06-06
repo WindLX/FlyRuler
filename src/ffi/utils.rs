@@ -445,5 +445,12 @@ pub fn system_ir_to_schema_dict<'a>(ir: &SystemIr, py: Python<'a>) -> PyResult<B
     }
     dict.set_item("resources", resources)?;
 
+    // Serialize subsystems recursively
+    let subsystems = pyo3::types::PyList::empty(py);
+    for (_sub_name, sub_ir) in &ir.subsystems {
+        subsystems.append(system_ir_to_schema_dict(sub_ir, py)?.into_any().unbind())?;
+    }
+    dict.set_item("subsystems", subsystems)?;
+
     Ok(dict)
 }

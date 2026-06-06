@@ -846,6 +846,46 @@ def infer_dtype(value):
 
 ---
 
+## 11. TDD 测试发现的运行时 Bug（Phase K → L / 2026-06-05 ~ 2026-06-06）
+
+`python/tests/test_api_compliance.py`（69 测试，9 大类）对照 IDEAL_API_DESIGN.md 进行 TDD 评估时发现 3 个运行时 bug，已于 Phase L 全部修复。
+
+### Bug 1: `fr.math.norm()` 运行时失败 — ✅ Fixed (Phase L / 2026-06-05)
+
+**现象**: `fr.constrain({q: q / fr.math.norm(q)})` 在 `lower_expr_node` 中，对 `truediv` 求值时 `args[1]` 为 None。
+
+**根因**: MathBackend 协议通过 `getattr(backend, "norm")` 动态分发 op。测试后端 `_NumpyMiniBackend` 缺少 `norm`、`dot`、`sqrt` 等方法。OpRegistry 正确，evaluator 分发正确 — 仅测试后端不完整。
+
+**修复**: `_NumpyMiniBackend` 补充了全部 ~55 个 MathBackend 协议方法
+
+**涉及**: `python/tests/test_api_compliance.py`（`_NumpyMiniBackend` 类）
+
+### Bug 2: Auto_expr_block 输出未进入 `signal_bus` — ✅ Fixed (Phase L / 2026-06-06)
+
+**现象**: `(u + 1.0) >> dst.v` 或 `fr.export(scaled=b.y * 2.0)` 在编译时正确创建 synthetic Expr Block，但运行时 Phase 2 的 `signal_bus["Root._expr_connect_1::out"]` 抛出 KeyError。
+
+**根因**: `src/compiler/lower.rs:substitute_signal_refs()` 的 else 分支在 wrapper Signal (path="", signal_kind=Expr) 未匹配时只做 `node.clone()`，未递归进入内部表达式树。信号路径（如 `Root::u`）未被替换为 block-local 路径（如 `Root._expr_connect_1::in0`），导致 `output_source()` 找不到匹配的 input 路径，输出被错误分类为 `state`。Phase 1 在无 input 信号下求值失败（KeyError 被静默吞掉），Phase 2 又只处理 `input` 分类的输出 → 输出永远丢失。
+
+**修复**: else 分支改为显式构造 `ExprNode::Signal { ..., expr: recursively_substituted }`，即使 wrapper path 不匹配也递归处理 inner expr
+
+**涉及**: `src/compiler/lower.rs`
+
+### Bug 3: Subsystem 编译链断裂 — ✅ Fixed (Phase L / 2026-06-05 ~ 2026-06-06)
+
+**现象**: `@fr.system` 嵌套在其他 system 内时，`inner.x` 在 DSL 层即抛 SignalNotFound。
+
+**根因（四层）**:
+1. **Python DSL 层** — `end_subsystem()` 只将 `system_outputs` 注册到 `PySubsystemHandle.ports`，未注册 `system_inputs`（`src/ffi/builder.rs:307-329`）
+2. **Materialize 层** — `materialize_system()` 将 full-path key（如 `"Root.inner.Block1"`）当作 local name 再次拼接，产生双重路径（`src/compiler/materialize.rs:198-210`）
+3. **System IR 层** — `collect_blocks()` 非 root 路径时同样的路径加倍 bug（`src/ir/system.rs:61-78`）
+4. **Expr block 路由** — 与 Bug 2 相同根因：`substitute_signal_refs()` 递归缺失导致 subsystem 内 Expr block 输出被错误分类
+
+**修复**: Phase 2B 修复了 DSL/构建/验证层的 7 处问题；Phase 2C 修复了与 Bug 2 共同的 `substitute_signal_refs()` 递归缺失
+
+**涉及**: `src/ffi/builder.rs`、`src/compiler/materialize.rs`、`src/ir/system.rs`、`src/compiler/check.rs`、`src/compiler/lower.rs`
+
+---
+
 ## 附录：相关代码位置速查
 
 | 符号 | 文件 | 行号 |

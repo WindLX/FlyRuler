@@ -48,6 +48,7 @@ if TYPE_CHECKING:
         PyBlockProgram,
         PyEffectLayout,
         PyRouting,
+        PySignalMapping,
         PySlicePlan,
         PyVariableSpacePlan,
         PyVectorLayout,

@@ -89,4 +89,6 @@ __all__ = [
     "VariableSpace",
     "IndexExpr",
     "Interpolator",
+    "dump_system",
+    "dump_system_to_file",
 ]
