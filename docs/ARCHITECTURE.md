@@ -233,7 +233,7 @@ compile_system_ir_inner(system_ir)  [ffi/compiled.rs]
 3. `PyCompiler.compile_from_builder()` 在 Rust 侧完成全部拓扑分析
 4. `PyCompiledPlan` 返回 Python 侧，携带所有 path-keyed 执行元数据
 5. Python `compiler.py` 消费 plan，通过 CodeGen backend 生成纯 Python 源码（NumPy/CasADi/JAX）
-6. 生成的源码中有 `continuous_fn` / `constrain_fn` / `discrete_fn`，所有表达式内联为 `np.*` / `ca.*` / `jnp.*` 调用
+6. 生成的源码中有 `continuous_fn` / `constrain_fn` / `discrete_fn`；`discrete_fn` 内联 Euler 积分循环返回多步轨迹，所有表达式内联为 `np.*` / `ca.*` / `jnp.*` 调用
 7. 积分器以 ODE 适配器模式包裹 continuous_fn + constrain_fn
 8. 记录器将结果输出为 Parquet 等外部格式
 

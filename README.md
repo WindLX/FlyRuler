@@ -52,7 +52,7 @@ def Demo():
 
 
 system_ir = Demo(name="demo")
-model = fr.Compiler(fr.CompilerSpec(integrator_cls=SomeIntegrator, dt=0.01)).compile(
+model = fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(
     system_ir
 )
 p = model.p.build({})  # 缺失参数使用 fr.param(default=...)，否则补 0

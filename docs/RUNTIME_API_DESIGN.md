@@ -66,9 +66,9 @@ class GeneratedModel:
     """编译后的模型。"""
 
     # === 底层函数 ===
-    continuous_fn: Callable   # (t, x_flat, u_flat, p_flat) -> (xdot_flat, y_flat, effects_flat)
-    discrete_fn: Callable     # (t, x_flat, xd_flat, u_flat, p_flat) -> (xd_next_flat, y_flat)
-    constrain_fn: Callable    # (x_flat, p_flat) -> x_constrained_flat
+    continuous_fn: Callable   # (t, x_flat, xd_flat, u_flat, p_flat) -> (xdot_flat, xd_next_flat, y_flat, effects_flat)
+    discrete_fn: Callable     # (t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps) -> (xs, ys, effects_list): Euler 多步仿真
+    constrain_fn: Callable    # (t, x_flat, xd_flat, u_flat, p_flat) -> x_constrained_flat
 
     # === 语义化接口 ===
     x: VariableSpace          # 连续状态
@@ -325,19 +325,22 @@ integrator = RK4(dt=0.01)
 x_next = integrator.step(model.continuous_fn, t, x_flat, u_flat, p_flat)
 ```
 
-### 5.2 批量仿真（simulate）
+### 5.2 多步仿真（discrete_fn）
+
+``discrete_fn`` 直接执行多步 Euler 轨迹展开（无需单独 `simulate` 函数）：
 
 ```python
-result = model.simulate(
-    t_span=(0.0, 10.0),           # 仿真时间范围
-    x0=x0,                         # 初始状态
-    u=u_fn,                        # 输入函数: t -> u_flat
-    p=p0,                          # 参数向量
-    dt=0.01,                       # 步长
-    integrator="rk4",              # 积分器
-    record_outputs=True,           # 是否记录输出
-    record_effects=True,           # 是否记录 effects
+xs, ys, effects_list = model.discrete_fn(
+    t0=0.0,                    # 起始时间
+    x0_flat=x0,                # 初始状态
+    xd0_flat=xd0,              # 初始离散状态
+    u_flat=u0,                 # 输入向量
+    p_flat=p0,                 # 参数向量
+    n_steps=100,               # 步数
 )
+# xs: 连续状态轨迹，shape=list[n_steps] of flat vectors
+# ys: 输出轨迹，shape=list[n_steps] of flat vectors
+# effects_list: effects 轨迹，shape=list[n_steps] of flat vectors
 ```
 
 ### 5.3 SimulationResult
@@ -472,21 +475,16 @@ x0 = model.x.build(plant__x=1.0, plant__v=0.0)
 u_fn = lambda t: model.u.build(ref=np.sin(t))
 p0 = model.p.build()
 
-# === 5. 仿真 ===
-result = model.simulate(
-    t_span=(0.0, 10.0),
-    x0=x0,
-    u=u_fn,
-    p=p0,
-    dt=0.01,
-    record_outputs=True,
+# === 5. 多步仿真 ===
+xs, ys, effects_list = model.discrete_fn(
+    t0=0.0, x0_flat=x0, xd0_flat=xd0,
+    u_flat=u0, p_flat=p0, n_steps=1000,
 )
 
 # === 6. 分析结果 ===
-t = result.t
-x = result.get_x(model, "plant::x")
-v = result.get_x(model, "plant::v")
-y = result.get_y(model, "y")
+# xs: 连续状态轨迹，ys: 输出轨迹
+x_last = model.x.read(xs[-1])
+y_traj = [model.y.read(y) for y in ys]
 
 # === 7. 保存 ===
 result.save("spring_mass_result.parquet")
@@ -551,6 +549,6 @@ sol = opti.solve()
 | `model.get_x(x_flat)` | `model.x.parse(x_flat)` | 更名 |
 | `model.x` (VariableSpace) | `model.x` (VariableSpace) | 保留，但数据来源是编译报告 |
 | `model._plan` | `model.report` | 更名，更公开 |
-| `fr.Integrator` | `model.simulate()` | 集成到模型对象 |
+| `fr.Integrator` | `model.discrete_fn(n_steps=...)` | 多步仿真集成在生成的函数中 |
 | `Recorder` | `SimulationResult` | 更名，更语义化 |
-| 手动调用积分器 | `model.simulate()` | 提供高级接口 |
+| 手动调用积分器 | `model.discrete_fn()` | 提供高级接口 |

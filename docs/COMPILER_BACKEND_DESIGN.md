@@ -395,12 +395,21 @@ def continuous_fn(t, x_flat, u_flat, p_flat):
 
     return xdot_flat, y_flat, effects_flat
 
-# === 系统级离散函数 ===
-def discrete_fn(t, x_flat, xd_flat, u_flat, p_flat):
-    """..."""
-    ...
-
-# === 约束函数 ===
+# === 系统级离散函数（多步 Euler 轨迹展开） ===
+def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps, resource_data=None):
+    """多步 Euler 仿真: continuous_fn → Euler → constrain_fn，返回轨迹。
+    Returns (xs, ys, effects_list) — 各为长度为 n_steps 的 list。
+    """
+    x, xd = x0_flat, xd0_flat
+    xs, ys, effects_list = [], [], []
+    for step in range(n_steps):
+        xdot, xd_next, y, effects = continuous_fn(
+            t0 + step * _DT, x, xd, u_flat, p_flat, resource_data)
+        x = x + xdot * _DT
+        x = constrain_fn(t0 + step * _DT, x, xd_next, u_flat, p_flat, resource_data)
+        xd = xd_next
+        xs.append(x); ys.append(y); effects_list.append(effects)
+    return xs, ys, effects_list
 def constrain_fn(x_flat, p_flat):
     """..."""
     ...
@@ -849,7 +858,7 @@ class GeneratedModule:
 
     # 生成的函数
     continuous_fn: Callable              # (t, x_flat, u_flat, p_flat) -> (xdot_flat, y_flat, effects_flat)
-    discrete_fn: Callable                # (t, x_flat, xd_flat, u_flat, p_flat) -> (xd_next_flat, y_flat)
+    discrete_fn: Callable                # (t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps) -> (xs, ys, effects_list)
     constrain_fn: Callable               # (x_flat, p_flat) -> x_constrained_flat
 
     # 元数据
@@ -925,19 +934,7 @@ class GeneratedModel:
     提供：
     1. 底层函数（continuous_fn / discrete_fn / constrain_fn）
     2. 语义化接口（build_x / get_x / ...）
-    3. 仿真工具（simulate / step）
     """
-
-    def __init__(self, module: GeneratedModule, report: CompilationReport):
-        self._module = module
-        self._report = report
-
-    # === 底层函数 ===
-    @property
-    def continuous_fn(self):
-        return self._module.continuous_fn
-
-    @property
     def discrete_fn(self):
         return self._module.discrete_fn
 
@@ -970,28 +967,6 @@ class GeneratedModel:
     def get_xdot(self, xdot_flat: np.ndarray) -> dict[str, np.ndarray]:
         """从切空间扁平向量解析端口值。"""
         return self._report.xdot_space.parse(xdot_flat)
-
-    # === 仿真工具 ===
-    def simulate(
-        self,
-        t_span: tuple[float, float],
-        x0: np.ndarray,
-        u_fn: Callable[[float], np.ndarray],
-        p: np.ndarray | None = None,
-        dt: float = 0.01,
-    ) -> SimulationResult:
-        """
-        运行仿真。
-
-        Parameters
-        ----------
-        t_span : (t_start, t_end)
-        x0 : 初始状态扁平向量
-        u_fn : t -> u_flat
-        p : 参数扁平向量
-        dt : 步长
-        """
-        ...
 ```
 
 ---
