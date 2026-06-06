@@ -395,19 +395,28 @@ def continuous_fn(t, x_flat, u_flat, p_flat):
 
     return xdot_flat, y_flat, effects_flat
 
-# === 系统级离散函数（多步 Euler 轨迹展开） ===
-def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps, resource_data=None):
-    """多步 Euler 仿真: continuous_fn → Euler → constrain_fn，返回轨迹。
+# === 系统级离散函数（多步 Butcher tableau 积分器） ===
+# CodeGen 时通过 get_tableau(integrator) 展开 stages
+def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps,
+                resource_data=None):
+    """多步仿真: 使用内联 RK 积分器（default: Euler）。
     Returns (xs, ys, effects_list) — 各为长度为 n_steps 的 list。
     """
     x, xd = x0_flat, xd0_flat
     xs, ys, effects_list = [], [], []
     for step in range(n_steps):
-        xdot, xd_next, y, effects = continuous_fn(
-            t0 + step * _DT, x, xd, u_flat, p_flat, resource_data)
-        x = x + xdot * _DT
-        x = constrain_fn(t0 + step * _DT, x, xd_next, u_flat, p_flat, resource_data)
-        xd = xd_next
+        # Stage 0 (c=0): k0 = continuous_fn(t, x, ...)
+        k0, _, _, _ = continuous_fn(t0 + step * _DT, x, xd, ...)
+        # Stage 1 (c=0.5): k1 = continuous_fn(t + 0.5*dt, x + 0.5*dt*k0, ...)
+        k1, _, _, _ = continuous_fn(
+            t0 + (step+0.5) * _DT, x + _DT*(0.5*k0), xd, ...)
+        # ... additional stages depending on tableau ...
+        # Assembly: x_next = x + dt * sum(b_j * k_j)
+        x_next = x + _DT*(b0*k0 + b1*k1 + ...)
+        x_next = constrain_fn(t0 + (step+1)*_DT, x_next, xd, ...)
+        _, xd_next, y, effects = continuous_fn(
+            t0 + (step+1)*_DT, x_next, xd, ...)
+        x, xd = x_next, xd_next
         xs.append(x); ys.append(y); effects_list.append(effects)
     return xs, ys, effects_list
 def constrain_fn(x_flat, p_flat):
