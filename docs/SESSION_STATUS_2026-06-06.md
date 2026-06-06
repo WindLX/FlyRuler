@@ -1,8 +1,70 @@
-# Session Status Report — 2026-06-06 (UPDATE: 2026-06-06 — B2/B3 Fixed)
+# Session Status Report — 2026-06-06 (UPDATE: Phase H CodeGen 完成)
 
 ## Summary
 
-This session fixed the remaining 2 open bugs (B2 + B3-remaining). Root cause: `substitute_signal_refs()` in `src/compiler/lower.rs` did not recurse into wrapped expression trees when the wrapper's `path=""` didn't match any ref_map key.
+本会话分两个阶段：(1) 修复 B2/B3 Bug，(2) 实现 Phase H CodeGen 框架。
+
+## Phase H — CodeGen 框架搭建
+
+### 设计
+
+在 Python 侧新增 `codegen/` 子包，从 `PyCompiledPlan` 生成纯 NumPy Python 源码，消除运行时 AST 解释开销。与现有 eval 模式并行（`Compiler.compile(mode="codegen")`）。
+
+### 架构
+
+- **`CodeGenBackend` ABC**: `name`, `generate(plan, resource_map)`, `lower_expr(node, var_env)`
+- **`NumPyCodeGen`**: ExprNode → Python 代码字符串降低 + 完整模块生成
+- **`GeneratedModule`**: 生成的源码 + 提取的 callable
+- **`GeneratedModel`**: 包装 GeneratedModule，暴露与 CompiledModel 同构的语义接口
+
+### ExprNode 降低规则
+
+| kind | 生成的 Python 代码 |
+|------|-------------------|
+| signal | var_env 查找 → 变量名 |
+| literal | `np.array([val])` |
+| expr (add/sub/mul/...) | `(a + b)`, `(-a)`, `np.power(a, b)` |
+| expr (getitem/transpose) | `a[i]`, `a.T` |
+| expr (backend op) | `np.sin(x)`, `np.cos(x)` |
+| expr (resource_call) | `_RESOURCES["path"]([args])` |
+| list | `[item0, item1]` |
+| resource | `_RESOURCES['path']` |
+
+### 生成的代码结构
+
+```
+import numpy as np
+_PARAM_DEFAULTS = {...}
+_unpack_x / _unpack_u / _unpack_p / ...  (local name keys)
+_pack_xdot / _pack_y / _pack_effects / ...
+_block_X__phase1(x, xd, p, t, _RESOURCES) → {out_name: expr}
+_block_X__phase2(x, xd, p, u, t, _RESOURCES) → {..., dynamics, next_step, effects}
+continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None)
+    Phase 0: signal_bus inject system inputs
+    Phase 1: eval all block phase1's
+    Phase 2: eval all block phase2's (topological order)
+    Assembly: pack xdot/y/effects
+constrain_fn / discrete_fn
+```
+
+### 变更文件
+
+**新增**:
+- `python/fly_ruler_core/codegen/__init__.py`
+- `python/fly_ruler_core/codegen/backend.py` — `CodeGenBackend` ABC
+- `python/fly_ruler_core/codegen/numpy_backend.py` — `NumPyCodeGen` (~700 lines)
+- `python/fly_ruler_core/codegen/models.py` — `GeneratedModule` + `GeneratedModel`
+- `python/tests/test_codegen_numpy.py` — 34 TDD tests
+
+**修改**:
+- `python/fly_ruler_core/compiler.py` — `mode="eval"|"codegen"` 参数
+- `src/lib.rs` — 导出 `PyBlockContext`, `PySlicePlan`, `PyVariableSpacePlan` 等
+
+### 验证
+
+Python: 128 passed (34 codegen + 94 existing), Rust: 179 passed
+
+## B2/B3 Bug 修复（本会话前半段）
 
 ## What was accomplished
 

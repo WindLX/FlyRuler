@@ -1930,12 +1930,20 @@ class TestResource:
 
         model = _compile(S(name="sys"))
         u_flat = model.u.build({"alpha": np.array([0.5])})
+        # Pass resource_data to continuous_fn for the interpolator lookup
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
             model.x.build(),
             model.xd.build(),
             u_flat,
             model.p.build(),
+            resource_data={
+                "Root.lk::cl": {
+                    "grid_points": [np.array([0.0, 1.0, 2.0])],
+                    "values": np.array([10.0, 20.0, 30.0]),
+                    "method": "linear",
+                }
+            },
         )
         np.testing.assert_allclose(
             model.y.read(y_flat)["cl"], np.array([15.0]), atol=0.1

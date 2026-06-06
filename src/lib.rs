@@ -42,7 +42,10 @@ mod _core {
     };
 
     #[pymodule_export]
-    use crate::ffi::runtime::{PyEffectLayout, PyRouting};
+    use crate::ffi::runtime::{
+        PyBlockContext, PyEffectLayout, PyExecutionSchedule, PyModelDimensions, PyRouting,
+        PySignalMapping, PySlicePlan, PyVariableRefPlan, PyVariableSpacePlan, PyVectorLayout,
+    };
 
     #[pymodule_export]
     use crate::ffi::errors::{

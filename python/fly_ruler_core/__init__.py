@@ -8,7 +8,7 @@ from ._core import (
     PyIrBuilder,
 )
 from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
-from .compiler import CompiledModel, Compiler, CompilerSpec
+from .compiler import Compiler, CompilerSpec
 from .core import (
     BlockDefinition,
     BlockHandle,
@@ -37,6 +37,7 @@ from .core import (
     output,
     outputs,
     param,
+    resource,
     state,
     system,
 )
@@ -78,6 +79,7 @@ __all__ = [
     "outputs",
     "connect",
     "math",
+    "resource",
     # Backend
     "MathBackend",
     "MathNamespace",

@@ -40,9 +40,10 @@
 | Phase G | `SignalKind::is_physical()` 包含 SystemOutput | IDEAL_API_DESIGN §13 | ✅ 已完成 | 从排除列表移除 SystemOutput |
 | Phase K | API 合规性测试套件 | IDEAL_API_DESIGN | ✅ 已完成 (69/69) | 全部测试通过 (2026-06-06) |
 | Phase L | Bug 修复: subsystem + norm + auto_expr_block | — | ✅ 已完成 | B1/B2/B3 全部修复 (2026-06-06) |
-| Phase H | CodeGen 框架搭建（CompilationReport → Python 生成） | COMPILER_BACKEND_DESIGN | 🔄 待实现 | — |
-| Phase I | `GeneratedModel` + 语义化接口 | RUNTIME_API_DESIGN | 🔄 待实现 | — |
-| Phase J | 移除 eval 模式（CodeGen 稳定后） | COMPILER_BACKEND_DESIGN §10.1 | 🔮 远期 | — |
+| Phase H | CodeGen 框架搭建（CompilationReport → Python 生成） | COMPILER_BACKEND_DESIGN | ✅ 已完成 (2026-06-06) | NumPyCodeGen + GeneratedModel 34/34 测试通过 |
+| Phase H2 | CodeGen 后端架构重构（StructuralCodeGen 提取） | — | ✅ 已完成 (2026-06-06) | Template Method + 9 backend hooks，NumPyCodeGen 775→251 行 |
+| Phase I | `GeneratedModel` + 语义化接口 + Hook 完善 + TDD | RUNTIME_API_DESIGN | ✅ 已完成 (2026-06-06) | Hook 9→17、ModelMixin 提取、dt/source_path、backend 选择、测试 51→66 |
+| Phase J | 移除 eval 模式（CodeGen 稳定后） | COMPILER_BACKEND_DESIGN §10.1 | ✅ 已完成 (2026-06-06) | 删除 evaluator.py/test_runtime_programs.py，CompiledModel 统一为 codegen 生成 |
 
 ---
 
@@ -184,8 +185,99 @@
 
 ## 下一阶段候选
 
-当前处于 Phase H/I 准备期。重构至 Phase L 全部完成，API 合规性测试 69/69 通过。
+当前 Phase I/K/L 已完成。CodeGen 已有 3 个 backend (NumPy/CasADi/JAX)，203 测试全过（2026-06-06）。
 
-**Phase H**: CodeGen 框架搭建（CompilationReport → Python 生成）
-**Phase I**: `GeneratedModel` + 语义化接口
-**Phase J**: 移除 eval 模式（CodeGen 稳定后）
+---
+
+### Phase M — CasADi & JAX CodeGen 后端 + Symbol/resource_namespace 审视
+
+**时间**: 2026-06-06
+
+**核心改动**: 实现 CasADi 和 JAX 两个 CodeGen 后端，审视并确认保留 Symbol 抽象和 resource_namespace。
+
+**CasADi 后端** (`codegen/casadi_backend.py`, ~300 行):
+- 覆盖 10 个 hook: `_zeros`(ca.DM.zeros), `_reshape`(解包参数), `_flatten`(ca.vec), `_concatenate`(ca.vertcat), `_asarray`(ca.DM), 等
+- matmul → `ca.mtimes(a, b)` (不是 Python `@`)
+- 字面量: 标量 `ca.SX(1.0)`, 数组 `ca.DM([[1,2],[3,4]])`
+- `generate_source()` 新增方法，允许无 CasADi 安装时获取生成源码
+
+**JAX 后端** (`codegen/jax_backend.py`, ~150 行):
+- JAX 镜像 NumPy API，几乎零 hook 覆盖
+- 仅改 `import`、`_alias`(jnp)、`lower_expr`(np.→jnp.)、`_literal_py`
+
+**Symbol 审视结论: 保留，修复重复定义**
+- `Symbol = TypeVar("Symbol", bound=SymbolLike)` — 1 行代码，为 8 个泛型类提供类型安全
+- 修复: `core/runtime/variable.py` 中无 bound 的重复 `Symbol = TypeVar("Symbol")` 改为从 `types.py` 导入
+
+**resource_namespace 审视结论: 保留，修复 fr 顶层暴露缺口**
+- `PyResource` 与 `PySignal` 返回类型不兼容，无法合并到 `math_namespace`
+- 数据留在 Python 侧是有意设计（避免大数组跨 FFI、支持运行时热换资源）
+- 修复: `fly_ruler_core/__init__.py` 新增 `resource` 单例导出
+
+**新增文件**:
+- `codegen/casadi_backend.py` — CasADi CodeGen 后端
+- `codegen/jax_backend.py` — JAX CodeGen 后端
+- `tests/test_codegen_casadi.py` — CasADi 结构测试（无需 casadi 安装）
+- `tests/test_codegen_jax.py` — JAX 结构测试（无需 jax 安装）
+- `tests/test_codegen_backends.py` — 跨后端一致性测试（可选依赖）
+
+**修改文件**:
+- `codegen/__init__.py` — 导出 CasADiCodeGen/JAXCodeGen
+- `codegen/backend.py` — 新增 `generate_source()` 抽象方法
+- `codegen/structural_codegen.py` — 提取 `generate_source()`，`generate()` 委托之
+- `compiler.py` — `_BACKENDS` 注册 3 个 backend
+- `core/runtime/variable.py` — Symbol 从 types.py 导入
+- `__init__.py` — 导出 `resource` 单例
+
+**验证**: Python 203 passed, Rust 179 passed
+
+---
+
+### Phase H — CodeGen 框架搭建
+
+**时间**: 2026-06-06
+
+**核心改动**: 实现 CodeGen 框架，从 `PyCompiledPlan` 生成纯 Python 源代码（NumPy 后端），消除运行时 AST 解释开销。与现有 eval 模式并行运行。
+
+**架构**:
+- 代码生成在 **Python 侧**，表达式树已通过 `PyExprNode` 跨越 FFI
+- `GeneratedModel` 暴露与 `CompiledModel` 相同的公共接口
+- 生成代码：unpack/pack helpers → Block 级 phase1/phase2 → system-level `continuous_fn`/`constrain_fn`/`discrete_fn`
+
+**ExprNode 降低**: signal → var_env 查找, literal → `np.array([val])`, expr → builtin/backend op, list → `[...]`, resource → `_RESOURCES['path']`
+
+**新增文件**:
+- `python/fly_ruler_core/codegen/` — 子包（`backend.py`, `numpy_backend.py`, `models.py`, `__init__.py`）
+- `python/tests/test_codegen_numpy.py` — 34 个 TDD 测试
+
+**修改文件**:
+- `python/fly_ruler_core/compiler.py` — `mode="eval"|"codegen"` 参数
+- `src/lib.rs` — 导出 `PyBlockContext`, `PySlicePlan`, `PyVariableSpacePlan` 等运行时类型
+
+**验证**: Python 128 passed (34 codegen + 94 existing), Rust 179 passed
+
+---
+
+### Phase H2 — CodeGen 后端架构重构
+
+**时间**: 2026-06-06
+
+**核心改动**: 提取 `StructuralCodeGen` 基类，用 Template Method + Strategy 模式分离"结构代码生成"和"后端特定表达式降低"。新增 backend 只需覆盖 9 个 hook + `lower_expr()`。
+
+**架构**:
+```
+CodeGenBackend (ABC)
+└── StructuralCodeGen (CodeGenBackend)   ← 新增，~380 行结构逻辑
+    ├── Backend hooks (9 个)：_alias, _import, _zeros(), _asarray(), ...
+    ├── 结构 emitter：_emit_unpack_pack, _emit_block_functions, ...
+    └── generate() — 模板方法
+
+NumPyCodeGen (StructuralCodeGen)         ← 775→251 行
+CasADiCodeGen / JAXCodeGen               ← 未来 ~200 行
+```
+
+**设计决策**: 不使用 Jinja2（重型依赖）、Python AST（太底层）、新 IR（PyExprNode 已是 IR）。结构代码中所有 `np.xxx` 替换为 hook 调用（如 `self._zeros(shape)`），字节级一致。
+
+**新增文件**: `codegen/structural_codegen.py`
+**修改文件**: `codegen/numpy_backend.py` (775→251 行), `codegen/__init__.py`, `codegen/backend.py`
+**验证**: Python 128 passed, Rust 179 passed

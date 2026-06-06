@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Generic, Iterable, Mapping, TypeVar
+from typing import Any, Callable, Generic, Iterable, Mapping
 
-Symbol = TypeVar("Symbol")
+from fly_ruler_core.core.runtime.types import Symbol
 
 
 @dataclass(frozen=True)
