@@ -261,9 +261,8 @@ class JAXCodeGen(StructuralCodeGen):
     def _literal_py(self, value: object) -> str:
         """Convert a Python value to a literal expression.
 
-        * Scalars (int, float, bool) → bare Python literals (``1.0``, ``True``)
-          so that stacking e.g. ``[1.0, 2.0]`` produces a 1-D array instead
-          of a (N,1) column vector.
+        * Scalars → ``jnp.float64(1.0)`` — 0-d JAX scalar that broadcasts
+          correctly with array operations.
         * Lists → ``jnp.array([...])``.
         * Strings → Python-string repr.
         * numpy arrays → ``jnp.array(...)`` via ``.tolist()``.
@@ -271,7 +270,7 @@ class JAXCodeGen(StructuralCodeGen):
         if isinstance(value, bool):
             return repr(value)
         if isinstance(value, int | float):
-            return repr(value)
+            return f"jnp.float64({value!r})"
         if isinstance(value, list):
             return self._list_to_jnp(value)
         if isinstance(value, str):

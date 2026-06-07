@@ -243,9 +243,10 @@ class NumPyCodeGen(StructuralCodeGen):
     def _literal_py(self, value: object) -> str:
         """Convert a Python value to a literal expression.
 
-        * Scalars (int, float, bool) → bare Python literals (``1.0``, ``True``)
-          so that stacking e.g. ``[1.0, 2.0, 3.0]`` produces a 1-D array
-          instead of a (N,1) column vector.
+        * Scalars → ``np.float64(1.0)`` — 0-d NumPy scalar that broadcasts
+          correctly with array operations, so mixed-shape arithmetic
+          (e.g. ``np.float64(0.0) + np.array([1.0, 2.0])``) produces a
+          proper (N,) result instead of a 0-d scalar.
         * Lists → ``np.array([...])``.
         * Strings → Python-string repr.
         * numpy arrays → ``np.array(...)`` via ``.tolist()``.
@@ -253,7 +254,7 @@ class NumPyCodeGen(StructuralCodeGen):
         if isinstance(value, bool):
             return repr(value)
         if isinstance(value, int | float):
-            return repr(value)
+            return f"np.float64({value!r})"
         if isinstance(value, list):
             return self._list_to_np(value)
         if isinstance(value, str):
