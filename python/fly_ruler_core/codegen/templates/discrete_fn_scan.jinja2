@@ -13,8 +13,14 @@ def discrete_fn(
 {% for s in stages %}
 {% if s.active_weights %}
         # Stage {{ s.index }}: c = {{ s.c }}, depends on {{ s.deps }}
+{% if has_so3 %}
+        # Build stage x with RKMK for SO3 states
+        _kdt_stage_{{ s.index }} = ({% for j, a_ij in s.active_weights %}k{{ j }} * (_DT * {{ a_ij }}){% if not loop.last %} + {% endif %}{% endfor %})
+        x_stage = _so3_rkmk_sum(x, _kdt_stage_{{ s.index }})
+{% else %}
         x_stage = x{% for j, a_ij in s.active_weights %} + k{{ j }} * (_DT * {{ a_ij }}){% endfor %}
 
+{% endif %}
         k{{ s.index }}, _, _, _ = continuous_fn(
             t_step + _DT * {{ s.c }}, x_stage, xd, u_flat, p_flat, resource_data)
 {% else %}
@@ -24,7 +30,13 @@ def discrete_fn(
 {% endif %}
 {% endfor %}
         # Assembly (combine stages)
+{% if has_so3 %}
+        _kdt_assembly = ({% for j, b_j in active_b %}k{{ j }} * (_DT * {{ b_j }}){% if not loop.last %} + {% endif %}{% endfor %})
+        x_next = _so3_rkmk_sum(x, _kdt_assembly)
+{% else %}
         x_next = x{% for j, b_j in active_b %} + k{{ j }} * (_DT * {{ b_j }}){% endfor %}
+
+{% endif %}
 
         x_next = constrain_fn(
             t_step + _DT, x_next, xd, u_flat, p_flat, resource_data)
