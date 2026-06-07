@@ -350,13 +350,13 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
         OpSpec {
             name: "max",
             lowering: LoweringKind::Backend,
-            backend_name: None,
+            backend_name: Some("maximum"),
             arity: (2, Some(2)),
         },
         OpSpec {
             name: "min",
             lowering: LoweringKind::Backend,
-            backend_name: None,
+            backend_name: Some("minimum"),
             arity: (2, Some(2)),
         },
         OpSpec {
