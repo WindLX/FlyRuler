@@ -61,7 +61,7 @@ fr.output("y", x + u)           →  builder.add_output("y", expr_signal)
 fr.dynamics({x: -x + u})        →  builder.add_dynamics(dict)
 fr.connect(src, dst)             →  builder.add_connection(src, dst)
 src >> dst                      →  builder._fr_rshift_connect(src, dst)
-fr.outputs(pos=x, vel=v)        →  builder.add_system_output(...) × N
+fr.export(pos=x, vel=v)        →  builder.add_system_output(...) × N
 fr.math.sin(x)                   →  Rust expr("sin", x) → PySignal
 x @ y                            →  PySignal.__matmul__ → Rust expr("matmul", ...)
 fr.resource.interpolator(...)   →  builder.add_resource(...) → PyResource

@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+// import infer_expr_dim for the mul dimension test
+use crate::compiler::check::expr_helpers::infer_expr_dim;
 use crate::ir::kind::{ResourceKind, SignalKind};
 use crate::ir::ops::OP_REGISTRY;
 use crate::ir::{BlockIr, ExprNode, PortDecl, ResourceIr, SystemIr};
@@ -329,6 +331,193 @@ fn test_known_resource_call_passes() {
     assert!(
         diags.is_empty(),
         "known resource call should validate cleanly, got: {:?}",
+        diags
+    );
+}
+
+// ============================================================
+// Dimension inference / op-arg-dim validation tests
+// ============================================================
+
+#[test]
+fn test_scalar_times_vector_dim_passes_validation() {
+    // Ensure `param(1,) * vector(3,)` does NOT produce output_dim error
+    // when the shape is pre-filled by infer_op_meta during authoring.
+    // The mul op infers Vector(3) via first_non_scalar_dim.
+    let mut block = test_block();
+    // Change the output declaration to Vector(3) to match
+    block.outputs.clear();
+    block.outputs.insert(
+        "y".into(),
+        PortDecl {
+            name: "y".into(),
+            path: "Root.b::y".into(),
+            dim: Dimension::Vector(3),
+            dtype: DType::Float,
+            description: String::new(),
+            unit: String::new(),
+            kind: SignalKind::Output,
+            manifold: None,
+            default_value: None,
+        },
+    );
+
+    // Build "expr(mul, [Scalar(), Vector(3)])" WITHOUT pre-set shape —
+    // infer_op_dim should correctly compute Vector(3).
+    let expr = ExprNode::Expr {
+        op: "mul".into(),
+        args: vec![
+            ExprNode::Literal {
+                dtype: DType::Float,
+                shape: Dimension::Scalar(),
+                value: serde_json::json!(1.0),
+            },
+            ExprNode::Literal {
+                dtype: DType::Float,
+                shape: Dimension::Vector(3),
+                value: serde_json::json!([1.0, 2.0, 3.0]),
+            },
+        ],
+        kwargs: HashMap::new(),
+        shape: None, // rely on infer_op_dim
+        dtype: None,
+        expr_id: None,
+    };
+
+    // Verify infer_op_dim returns Vector(3) before validate
+    let inferred = infer_expr_dim(&expr);
+    assert_eq!(
+        inferred,
+        Some(Dimension::Vector(3)),
+        "infer_op_dim for mul(Scalar, Vector(3)) should return Vector(3)"
+    );
+
+    block.output_exprs.insert("y".into(), expr);
+
+    let ir = SystemIr {
+        schema_: "fly-ruler.system-ir".into(),
+        name: "test".into(),
+        blocks: [("Root.b".into(), block)].into(),
+        subsystems: HashMap::new(),
+        connections: vec![],
+        system_inputs: vec![],
+        system_outputs: vec![],
+        resources: HashMap::new(),
+    };
+
+    let diags = validate(&ir, &OP_REGISTRY);
+    // No errors — shape matches declared dim
+    assert!(
+        diags.iter().all(|d| d.level != crate::compiler::diagnostics::DiagnosticLevel::Error),
+        "Scalar * Vector(3) with Vector(3) output should validate cleanly, got: {:?}",
+        diags
+    );
+}
+
+#[test]
+fn test_matmul_dim_mismatch_detected() {
+    let mut block = test_block();
+    block.output_exprs.insert(
+        "y".into(),
+        ExprNode::Expr {
+            op: "matmul".into(),
+            args: vec![
+                ExprNode::Literal {
+                    dtype: DType::Float,
+                    shape: Dimension::Matrix(2, 3),
+                    value: serde_json::json!([]),
+                },
+                ExprNode::Literal {
+                    dtype: DType::Float,
+                    shape: Dimension::Matrix(4, 5),
+                    value: serde_json::json!([]),
+                },
+            ],
+            kwargs: HashMap::new(),
+            shape: None,
+            dtype: None,
+            expr_id: None,
+        },
+    );
+
+    let ir = SystemIr {
+        schema_: "fly-ruler.system-ir".into(),
+        name: "test".into(),
+        blocks: [("Root.b".into(), block)].into(),
+        subsystems: HashMap::new(),
+        connections: vec![],
+        system_inputs: vec![],
+        system_outputs: vec![],
+        resources: HashMap::new(),
+    };
+
+    let diags = validate(&ir, &OP_REGISTRY);
+    assert!(
+        diags.iter().any(|d| d.code == "flyruler::check::matmul_dim"),
+        "matmul Matrix(2,3) @ Matrix(4,5) should produce matmul_dim error, got: {:?}",
+        diags
+    );
+}
+
+#[test]
+fn test_broadcast_dim_mismatch_detected() {
+    let mut block = test_block();
+    // Declare output as Vector(5) to avoid output_dim diagnostic
+    // (we're testing broadcast_dim, not output_dim)
+    block.outputs.clear();
+    block.outputs.insert(
+        "y".into(),
+        PortDecl {
+            name: "y".into(),
+            path: "Root.b::y".into(),
+            dim: Dimension::Scalar(),
+            dtype: DType::Float,
+            description: String::new(),
+            unit: String::new(),
+            kind: SignalKind::Output,
+            manifold: None,
+            default_value: None,
+        },
+    );
+
+    block.output_exprs.insert(
+        "y".into(),
+        ExprNode::Expr {
+            op: "add".into(),
+            args: vec![
+                ExprNode::Literal {
+                    dtype: DType::Float,
+                    shape: Dimension::Vector(3),
+                    value: serde_json::json!([]),
+                },
+                ExprNode::Literal {
+                    dtype: DType::Float,
+                    shape: Dimension::Vector(5),
+                    value: serde_json::json!([]),
+                },
+            ],
+            kwargs: HashMap::new(),
+            shape: None,
+            dtype: None,
+            expr_id: None,
+        },
+    );
+
+    let ir = SystemIr {
+        schema_: "fly-ruler.system-ir".into(),
+        name: "test".into(),
+        blocks: [("Root.b".into(), block)].into(),
+        subsystems: HashMap::new(),
+        connections: vec![],
+        system_inputs: vec![],
+        system_outputs: vec![],
+        resources: HashMap::new(),
+    };
+
+    let diags = validate(&ir, &OP_REGISTRY);
+    assert!(
+        diags.iter().any(|d| d.code == "flyruler::check::broadcast_dim"),
+        "add(Vector(3), Vector(5)) should produce broadcast_dim error, got: {:?}",
         diags
     );
 }

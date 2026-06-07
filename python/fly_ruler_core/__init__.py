@@ -10,10 +10,14 @@ from ._core import (
 from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
 from .compiler import Compiler, CompilerSpec
 from .core import (
+    Backend,
     BlockDefinition,
     BlockHandle,
+    CasADiBackend,
     IndexExpr,
+    JAXBackend,
     MathNamespace,
+    NumPyBackend,
     ResourceNamespace,
     Signal,
     SubsystemHandle,
@@ -33,12 +37,12 @@ from .core import (
     math,
     next_step,
     output,
-    outputs,
     param,
     resource,
     state,
     system,
 )
+from .codegen.models import CompiledModel
 from .integrator.tableau import ButcherTableau, get_tableau
 from .serializers import dump_system, dump_system_to_file
 
@@ -57,6 +61,11 @@ __all__ = [
     # 积分器
     "ButcherTableau",
     "get_tableau",
+    # Backend protocol
+    "Backend",
+    "CasADiBackend",
+    "JAXBackend",
+    "NumPyBackend",
     # Signal-first public API
     "Signal",
     "BlockHandle",
@@ -75,7 +84,6 @@ __all__ = [
     "next_step",
     "constrain",
     "export",
-    "outputs",
     "connect",
     "math",
     "resource",

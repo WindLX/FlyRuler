@@ -3,7 +3,7 @@ use crate::ir::SystemIr;
 use crate::ir::interface::BlockInterface;
 use crate::model::path::make_port_path;
 
-use super::expr_helpers::infer_expr_dim;
+use super::expr_helpers::infer_expr_dim_strict;
 
 pub(super) fn check_output_targets(ir: &SystemIr, diags: &mut DiagnosticCollector) {
     for (block_path, block_ir) in &ir.blocks {
@@ -28,7 +28,7 @@ pub(super) fn check_output_dims(ir: &SystemIr, diags: &mut DiagnosticCollector) 
         let iface = BlockInterface::from_block_ir(block_ir);
         for (name, expr) in &block_ir.output_exprs {
             if let Some(spec) = iface.outputs.get(name)
-                && let Some(rhs_dim) = infer_expr_dim(expr)
+                && let Some(rhs_dim) = infer_expr_dim_strict(expr, diags)
                 && rhs_dim != spec.dim
             {
                 diags.error_at(
@@ -45,7 +45,7 @@ pub(super) fn check_output_dims(ir: &SystemIr, diags: &mut DiagnosticCollector) 
 
     for port_ir in &ir.system_outputs {
         if let Some(expr) = &port_ir.expr
-            && let Some(rhs_dim) = infer_expr_dim(expr)
+            && let Some(rhs_dim) = infer_expr_dim_strict(expr, diags)
             && rhs_dim != port_ir.dim
         {
             diags.error_at(

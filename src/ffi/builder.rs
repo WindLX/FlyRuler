@@ -1,7 +1,7 @@
 //! PyIrBuilder — Rust-backed incremental SystemIR builder for Python trace.
 //!
 //! During `@fr.system` / `@fr.block` execution, Python declaration functions
-//! (`fr.input`, `fr.state`, `fr.connect`, `fr.outputs`, etc.) call methods on
+//! (`fr.input`, `fr.state`, `fr.connect`, `fr.export`, etc.) call methods on
 //! a `PyIrBuilder` instance. The builder accumulates a Rust `SystemIr` struct
 //! directly, eliminating the Python-dataclass → JSON → Rust deserialization
 //! roundtrip.
@@ -144,7 +144,7 @@ impl PyIrBuilder {
     }
 
     /// Allow operations that are valid in both `System` and `Subsystem` scopes
-    /// (e.g., `fr.connect`, `fr.outputs`).
+    /// (e.g., `fr.connect`, `fr.export`).
     fn require_system_or_subsystem_scope(&self, fn_name: &str) -> Result<(), PyErr> {
         match self.scope_stack.last() {
             Some(ScopeFrame::System { .. }) | Some(ScopeFrame::Subsystem { .. }) => Ok(()),
@@ -950,8 +950,8 @@ pub fn fr_system_output(
     let dim = Dimension::try_from_vec(&dim)?;
     let dtype_enum = DType::try_from_str(dtype)?;
 
-    with_current_builder(py, "fr.outputs", |builder| {
-        builder.require_system_or_subsystem_scope("fr.outputs")?;
+    with_current_builder(py, "fr.export", |builder| {
+        builder.require_system_or_subsystem_scope("fr.export")?;
         let scope_path = builder.scope_stack.last().unwrap().path().to_string();
         let out_path = make_port_path(&scope_path, name);
 

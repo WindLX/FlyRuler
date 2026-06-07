@@ -48,7 +48,7 @@ def Demo():
     plant = StateSpace(key="plant")
     cmd >> gain.u
     gain.y >> plant.u
-    return fr.outputs(y=plant.y + gain.y)
+    return fr.export(y=plant.y + gain.y)
 
 
 system_ir = Demo(name="demo")

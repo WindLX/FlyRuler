@@ -48,7 +48,7 @@
 | Phase H2 | CodeGen 后端架构重构（StructuralCodeGen 提取） | — | ✅ 已完成 (2026-06-06) | Template Method + 9 backend hooks，NumPyCodeGen 775→251 行 |
 | Phase I | `GeneratedModel` + 语义化接口 + Hook 完善 + TDD | RUNTIME_API_DESIGN | ✅ 已完成 (2026-06-06) | Hook 9→17、ModelMixin 提取、dt/source_path、backend 选择、测试 51→66 |
 | Phase J | 移除 eval 模式（CodeGen 稳定后） | COMPILER_BACKEND_DESIGN §10.1 | ✅ 已完成 (2026-06-06) | 删除 evaluator.py/test_runtime_programs.py，CompiledModel 统一为 codegen 生成 |
-| Phase M | 积分器内联 + Jinja2 模板化 + JAX lax.scan + RKMK | — | ✅ 已完成 (2026-06-07) | discrete_fn 内联 Butcher tableau、Jinja2 模板化 discrete_fn/so3_helpers、JAX lax.scan、CasADi SO3 兼容、删除 8 个旧积分器文件 (844行)、Hook 扩充 17→25 |
+| Phase N | Rust 编译器维度推断增强 + 测试补全 | — | ✅ 已完成 (2026-06-07) | infer_op_dim 70+ ops、infer_expr_dim_strict 警告、concatenate/stack 维度推断修复、op 参数维度验证、消除 unwrap、Rust 179→204 tests |
 
 ---
 
@@ -121,7 +121,54 @@ Butcher tableau 内联展开；引入 Jinja2 模板引擎替换字符串 `w("...
 - Python: `python/tests/test_api_compliance.py`
 - 文档: `docs/BUG_TRACKER.md`
 
-**验证**: Python 94 passed, Rust 179 passed
+**验证**: Python 212 passed, Rust 204 passed
+
+---
+
+### Phase N — Rust 编译器维度推断增强 + 测试补全
+
+**时间**: 2026-06-07
+
+**核心改动**: 修复下游发现的 `shape (1,)` param × `shape (3,)` vector
+维度推断错误（RHS Scalar != declared Vector(3)），补全编译器维度推断空白，消除代码中的 panic/unwrap 隐患。
+
+**A. `infer_op_dim` 补全** (`src/compiler/check/expr_helpers.rs`):
+- 从仅处理 3 个 op（scalar/vector/matrix）扩展到 70+ 个 op
+- 新增 `first_non_scalar_dim` 函数处理 element-wise 广播语义
+- 新增 `infer_matmul_dim` 函数处理 matrix multiply 维度规则
+- 新增 `concatenate`/`stack` op 的维度推断
+
+**B. `infer_expr_dim_strict` 新增**:
+- 当维度无法推断时 emit `flyruler::check::uninferrable_dim` warning（而非静默跳过）
+- `resource_call` 和 `getitem` 豁免（维度由 resource/container 定义）
+- 所有 check pass（outputs/state_updates）切换到 `infer_expr_dim_strict`
+
+**C. `concatenate` op 维度推断修复** (`src/ffi/authoring.rs`):
+- `infer_op_meta` 中 `concatenate` 匹配到 `_ => (None, None)` 分支，导致 shape 为 None → fallback Scalar()
+- 新增 `concatenate` 和 `stack` 两个 op 的维度推断：从 List node 子元素求和/计数计算输出维度
+- 这是下游 bug `RHS Scalar != declared Vector(3)` 的根因
+
+**D. op 参数维度兼容性验证** (`src/compiler/check/op_dims.rs` 新文件):
+- matmul: Matrix(M,K) @ Matrix(N,L) 且 K≠N → `flyruler::check::matmul_dim`
+- broadcast: Vector(3) + Vector(5) → `flyruler::check::broadcast_dim`
+- concatenate: 元素维度不一致 → `flyruler::check::broadcast_dim`
+
+**E. 消除 panic 隐患** (`src/compiler/plan.rs`):
+- `routing.resolve_source().unwrap()` → `.ok_or_else(|| FlyRulerError::Internal { .. })?`
+
+**F. 消除错误吞没** (`src/compiler/check/state_updates.rs`):
+- `try_get_tangent_dim(...).unwrap_or(state_spec.dim)` → match 分支 emit `flyruler::check::invalid_tangent` diagnostic
+
+**G. 测试补全** (Rust 179 → 204 tests):
+- `src/compiler/check/expr_helpers_tests.rs` 新文件: 22 个 `infer_op_dim` 专项测试
+- `src/compiler/check/tests.rs` 扩展: 3 个维度推断 diagnostic 触发测试
+
+**涉及文件**:
+- Rust: `src/ffi/authoring.rs`, `src/compiler/check/expr_helpers.rs`, `src/compiler/check/op_dims.rs` (新), `src/compiler/check/outputs.rs`, `src/compiler/check/state_updates.rs`, `src/compiler/check.rs`, `src/compiler/check/tests.rs`, `src/compiler/check/expr_helpers_tests.rs` (新), `src/compiler/plan.rs`, `src/error.rs`
+- Python: `python/fly_ruler_core/core/runtime/backend.py` (恢复 + 补充 NumPyBackend/CasADiBackend/JAXBackend), `python/fly_ruler_core/codegen/models.py` (恢复 backend 字段 + DiscreteFnType), `python/fly_ruler_core/compiler.py` (恢复 backend 参数)
+- 文档: `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`
+
+**验证**: Rust 204 passed, Python 212 passed, ruff/clippy 零错误
 
 ---
 

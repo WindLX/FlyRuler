@@ -261,11 +261,15 @@ class StructuralCodeGen(CodeGenBackend):
         resource_map: dict[str, dict[str, object]] | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
+        output_dir: str | None = None,
     ) -> str:
         """Generate the complete Python source code (no exec).
 
         Returns the source text only — useful for tests that inspect
         generated code without needing the target library installed.
+
+        If *output_dir* is provided, the source is also written to
+        ``<output_dir>/<plan_name>_<backend>.py`` for user inspection.
         """
 
         resource_map = resource_map or {}
@@ -344,7 +348,20 @@ class StructuralCodeGen(CodeGenBackend):
             so3_slices=so3_slices,
         )
 
-        return "\n".join(lines)
+        source_text = "\n".join(lines)
+
+        # Optionally write generated source to disk for user inspection
+        if output_dir:
+            import os
+
+            os.makedirs(output_dir, exist_ok=True)
+            plan_name = getattr(plan, "name", None) or "generated"
+            filename = f"{plan_name}_{self.name}_flyruler.py"
+            filepath = os.path.join(output_dir, filename)
+            with open(filepath, "w", encoding="utf-8") as f:
+                f.write(source_text)
+
+        return source_text
 
     def generate(
         self,
@@ -352,17 +369,21 @@ class StructuralCodeGen(CodeGenBackend):
         resource_map: dict[str, dict[str, object]] | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
+        output_dir: str | None = None,
     ) -> object:
         """Generate a complete Python module from *plan*.
 
         This is the template method — it calls all ``_emit_*`` hooks in
         the canonical order, and then exec's the generated source to
         extract callables.  Subclasses normally don't need to override it.
+
+        If *output_dir* is provided, the generated source is written to
+        ``<output_dir>/<plan_name>_<backend>.py``.
         """
         from .models import CompiledModule  # lazy to avoid circular import
 
         source_code = self.generate_source(
-            plan, resource_map, dt=dt, integrator=integrator
+            plan, resource_map, dt=dt, integrator=integrator, output_dir=output_dir
         )
 
         # Execute the generated code to extract callables.

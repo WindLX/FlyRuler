@@ -7,12 +7,15 @@ mod expr_helpers;
 mod expr_refs;
 mod facts;
 mod ops;
+mod op_dims;
 mod outputs;
 mod ports;
 mod state_updates;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod expr_helpers_tests;
 
 use crate::compiler::diagnostics::{Diagnostic, DiagnosticCollector};
 use crate::ir::SystemIr;
@@ -44,6 +47,7 @@ pub(crate) fn validate(ir: &SystemIr, ops: &OpRegistry) -> Vec<Diagnostic> {
     connections::check_connection_paths(&flat_ir, &known, &mut diags);
     connections::check_connection_compat(&flat_ir, &mut diags);
     ops::check_ops_exist(&flat_ir, ops, &mut diags);
+    op_dims::check_op_arg_dims(&flat_ir, &mut diags);
     expr_refs::check_expr_refs_and_resources(
         &flat_ir,
         &known,

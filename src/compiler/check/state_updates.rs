@@ -2,7 +2,7 @@ use crate::compiler::diagnostics::DiagnosticCollector;
 use crate::ir::SystemIr;
 use crate::ir::interface::BlockInterface;
 
-use super::expr_helpers::infer_expr_dim;
+use super::expr_helpers::infer_expr_dim_strict;
 use super::facts::{local_signal_name, signal_owner_path};
 
 pub(super) fn check_dynamics_dims(ir: &SystemIr, diags: &mut DiagnosticCollector) {
@@ -11,11 +11,24 @@ pub(super) fn check_dynamics_dims(ir: &SystemIr, diags: &mut DiagnosticCollector
         for (state_path, rhs) in &block_ir.dynamics {
             let state_name = local_signal_name(state_path);
             if let Some(state_spec) = iface.states.get(state_name) {
-                let tangent = state_spec
+                let tangent = match state_spec
                     .manifold
                     .try_get_tangent_dim(state_spec.dim)
-                    .unwrap_or(state_spec.dim);
-                if let Some(rhs_dim) = infer_expr_dim(rhs)
+                {
+                    Ok(t) => t,
+                    Err(_) => {
+                        diags.error_at(
+                            "flyruler::check::invalid_tangent",
+                            format!(
+                                "State '{}' manifold {:?} incompatible with dimension {:?}",
+                                state_path, state_spec.manifold, state_spec.dim
+                            ),
+                            state_path.clone(),
+                        );
+                        continue;
+                    }
+                };
+                if let Some(rhs_dim) = infer_expr_dim_strict(rhs, diags)
                     && rhs_dim != tangent
                 {
                     diags.error_at(
@@ -47,7 +60,7 @@ pub(super) fn check_next_step_dims(ir: &SystemIr, diags: &mut DiagnosticCollecto
         for (dstate_path, rhs) in &block_ir.next_step {
             let name = local_signal_name(dstate_path);
             if let Some(spec) = iface.discrete_states.get(name)
-                && let Some(rhs_dim) = infer_expr_dim(rhs)
+                && let Some(rhs_dim) = infer_expr_dim_strict(rhs, diags)
                 && rhs_dim != spec.dim
             {
                 diags.error_at(
@@ -78,7 +91,7 @@ pub(super) fn check_constraint_dims(ir: &SystemIr, diags: &mut DiagnosticCollect
         for (state_path, rhs) in &block_ir.constraints {
             let state_name = local_signal_name(state_path);
             if let Some(state_spec) = iface.states.get(state_name) {
-                if let Some(rhs_dim) = infer_expr_dim(rhs)
+                if let Some(rhs_dim) = infer_expr_dim_strict(rhs, diags)
                     && rhs_dim != state_spec.dim
                 {
                     diags.error_at(

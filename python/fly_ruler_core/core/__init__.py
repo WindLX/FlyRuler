@@ -21,14 +21,17 @@ from .api import (
     math,
     next_step,
     output,
-    outputs,
     param,
     resource,
     state,
     system,
 )
 from .runtime import (
+    Backend,
+    CasADiBackend,
     IndexExpr,
+    JAXBackend,
+    NumPyBackend,
     Symbol,
     SymbolGroup,
     VariableRef,
@@ -36,8 +39,12 @@ from .runtime import (
 )
 
 __all__ = [
+    "Backend",
     "BlockHandle",
     "BlockDefinition",
+    "CasADiBackend",
+    "JAXBackend",
+    "NumPyBackend",
     "Signal",
     "SubsystemHandle",
     "SystemDefinition",
@@ -53,7 +60,6 @@ __all__ = [
     "next_step",
     "constrain",
     "export",
-    "outputs",
     "connect",
     "math",
     "resource",

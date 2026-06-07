@@ -11,11 +11,16 @@ from fly_ruler_core.codegen.model_mixin import ModelMixin
 from fly_ruler_core.core import Symbol
 from fly_ruler_core.core.runtime.variable import VariableRef, VariableSpace
 
-# Type aliases matching compiler.py
+# Type alias for continuous_fn:
+#   (t, x_flat, xd_flat, u_flat, p_flat, **kw) -> (xdot, xd_next, y, effects)
 StepFnType = Callable[
     [Any, Any, Any, Any, Any],
     tuple[Any, Any, Any, Any],
 ]
+
+# Type alias for discrete_fn:
+#   (t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps, **kw) -> (xs, ys, effects_list)
+DiscreteFnType = Callable[..., tuple[list[Any], list[Any], list[Any]]]
 
 
 @dataclass
@@ -97,7 +102,7 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
         return self.module.continuous_fn
 
     @property
-    def discrete_fn(self) -> StepFnType:
+    def discrete_fn(self) -> DiscreteFnType:
         if self.module.discrete_fn is None:
             raise RuntimeError("Generated module has no discrete_fn")
         return self.module.discrete_fn

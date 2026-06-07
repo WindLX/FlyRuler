@@ -308,6 +308,14 @@ pub enum FlyRulerError {
         block_path: String,
         state_name: String,
     },
+
+    /// Internal compiler error — should never occur in valid user code.
+    #[error("Internal compiler error: {message}")]
+    #[diagnostic(
+        code(flyruler::internal::error),
+        help("This is a bug in fly_ruler_core. Please report it.")
+    )]
+    Internal { message: String },
 }
 
 impl From<FlyRulerError> for PyErr {

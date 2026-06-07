@@ -322,49 +322,6 @@ def constrain(items: Mapping[PySignal, Any]) -> None:
 # ---------------------------------------------------------------------------
 
 
-def outputs(**items: Any) -> dict[str, PySignal]:
-    """
-    构建系统根输出字典（``@fr.system`` 的返回值）。
-
-    仅可在 ``@fr.system`` 函数体内使用。
-
-    Usage::
-
-        @fr.system
-        def MySystem():
-            u = fr.input("u", (1,))
-            plant = MyBlock(key="plant")
-            fr.connect(u, plant.u)
-            return fr.outputs(y=plant.y)
-
-    Returns
-    -------
-    dict[str, PySignal]
-        名称 → 系统输出 PySignal 的映射。
-
-    .. deprecated::
-        使用 ``fr.export(**items)`` 替代。
-    """
-    builder = _get_current_builder()
-    if builder.scope_kind not in ("system", "subsystem"):
-        raise RuntimeError(
-            "fr.outputs(...) is only valid as an @fr.system return value."
-        )
-
-    result: dict[str, PySignal] = {}
-    for name, value in items.items():
-        sig = _as_signal(value)
-        result[name] = _fr_system_output(
-            name,
-            sig,
-            dim=sig.dim,
-            dtype=sig.dtype,
-            unit=sig.unit,
-            description=sig.description,
-        )
-    return result
-
-
 def export(**items: Any) -> None:
     """
     声明系统输出端口（纯声明动作，无返回值）。

@@ -21,13 +21,14 @@ FlyRuler 编译器模块
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Generic, Type
+from typing import Any, Generic
 
 from ._core import (
     PyCompiledPlan,
     PyCompiler,
     PyIrBuilder,
 )
+from .codegen.backend import CodeGenBackend
 from .codegen.models import CompiledModel
 from .core import Symbol
 
@@ -55,6 +56,7 @@ class CompilerSpec:
     integrator: str | None = None
     dt: float = 0.01
     codegen_backend: str = "numpy"
+    output_dir: str | None = None
 
 
 # =========================================================
@@ -67,9 +69,10 @@ class Compiler(Generic[Symbol]):
 
     Usage::
 
+        from fly_ruler_core.core.runtime import NumPyBackend
         spec = CompilerSpec(integrator="rk4", dt=0.01)
         compiler = Compiler(spec)
-        model = compiler.compile(builder, NumpyBackend)
+        model = compiler.compile(builder, NumPyBackend)
     """
 
     _CODEGEN_BACKENDS: dict[str, str] = {
@@ -101,7 +104,7 @@ class Compiler(Generic[Symbol]):
             NumPyCodeGen,
         )
 
-        _BACKENDS: dict[str, Any] = {
+        _BACKENDS: dict[str, type[CodeGenBackend]] = {
             "numpy": NumPyCodeGen,
             "casadi": CasADiCodeGen,
             "jax": JAXCodeGen,
@@ -118,7 +121,7 @@ class Compiler(Generic[Symbol]):
     def compile(
         self,
         source: PyIrBuilder,
-        backend: Type[Any],
+        backend: type,
     ) -> CompiledModel[Symbol]:
         """Compile *source* into a ``CompiledModel``.
 
@@ -127,7 +130,7 @@ class Compiler(Generic[Symbol]):
         source:
             The ``PyIrBuilder`` produced by a ``@fr.system`` invocation.
         backend:
-            Backend class for flat-vector pack/unpack (e.g. ``NumpyBackend``).
+            Backend class for flat-vector pack/unpack (e.g. ``NumPyBackend``).
             The codegen backend is selected via ``CompilerSpec.codegen_backend``.
 
         Returns

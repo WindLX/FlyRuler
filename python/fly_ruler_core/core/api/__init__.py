@@ -8,7 +8,6 @@ from .declarations import (
     input,
     next_step,
     output,
-    outputs,
     param,
     state,
 )
@@ -36,7 +35,6 @@ __all__ = [
     "next_step",
     "constrain",
     "export",
-    "outputs",
     "connect",
     "MathNamespace",
     "math",

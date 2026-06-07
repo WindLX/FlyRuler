@@ -248,6 +248,46 @@ fn infer_op_meta(
             (shape.or(Some(Dimension::Scalar())), Some(DType::Bool))
         }
         "argmax" | "argmin" => (Some(Dimension::Scalar()), Some(DType::Float)),
+        "concatenate" => {
+            // args[0] is a List node — sum the element counts of its children
+            args.first()
+                .and_then(|list_node| {
+                    if let ExprNode::List { items } = list_node {
+                        let total: usize = items
+                            .iter()
+                            .filter_map(expr_node_meta)
+                            .map(|(d, _)| d.num_elements())
+                            .sum();
+                        Some((
+                            Some(Dimension::Vector(total)),
+                            args.first().and_then(expr_node_dtype),
+                        ))
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or((None, None))
+        }
+        "stack" => {
+            args.first()
+                .and_then(|list_node| {
+                    if let ExprNode::List { items } = list_node {
+                        let count = items.len();
+                        let dim = items
+                            .first()
+                            .and_then(expr_node_meta)
+                            .map(|(d, _)| d.num_elements())
+                            .unwrap_or(0);
+                        Some((
+                            Some(Dimension::Matrix(count, dim)),
+                            args.first().and_then(expr_node_dtype),
+                        ))
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or((None, None))
+        }
         _ => (None, None),
     }
 }
@@ -816,7 +856,7 @@ impl PyBlockHandle {
 /// Handle returned by ``PyIrBuilder.end_subsystem()``.
 ///
 /// Provides attribute access to the subsystem's exposed ports (those declared
-/// via ``fr.outputs()`` / ``builder.add_system_output()``).  Internally the
+/// via ``fr.export()`` / ``builder.add_system_output()``).  Internally the
 /// ports are populated from the completed subsystem IR's ``system_outputs``
 /// list at the time ``end_subsystem`` is called, so they are always available.
 #[pyclass]

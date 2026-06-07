@@ -278,8 +278,8 @@ class CasADiCodeGen(StructuralCodeGen):
         if op == "resource_call":
             return self._lower_resource_call(node, var_env)
 
-        # --- vector / matrix / scalar / flatten ---
-        if op in ("vector", "matrix", "scalar", "flatten"):
+        # --- vector / matrix / scalar / flatten / concatenate ---
+        if op in ("vector", "matrix", "scalar", "flatten", "concatenate"):
             args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
             if not args_lowered:
                 return f"{self._alias}.DM([])"
@@ -291,6 +291,17 @@ class CasADiCodeGen(StructuralCodeGen):
                 return f"{self._alias}.SX({args_lowered[0]})"
             if op == "flatten":
                 return f"{self._alias}.vec({args_lowered[0]})"
+            if op == "concatenate":
+                # args[0] is the list of arrays; extract children directly.
+                # Use vertcat(varargs) — CasADi's equivalent of concatenate.
+                first = (node.args or [None])[0]
+                if first is not None and first.kind == "list":
+                    items = first.items or []
+                    lowered = [self.lower_expr(item, var_env) for item in items]
+                    if lowered:
+                        return f"{self._alias}.vertcat({', '.join(lowered)})"
+                    return f"{self._alias}.DM([])"
+                return f"{self._alias}.vertcat({args_lowered[0]})"
 
         # --- All other ops: dispatch to ca.<op_name>(...) ---
         spec = get_op_spec(op)

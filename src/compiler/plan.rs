@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use crate::compiler::layout::VectorLayout;
 use crate::compiler::route::RoutingTable;
 use crate::compiler::schedule::ExecutionSchedule;
-use crate::error::FlyRulerResult;
+use crate::error::{FlyRulerError, FlyRulerResult};
 use crate::ids::{BlockId, PortId};
 use crate::ir::interface::BlockInterface;
 use crate::model::OutputSource;
@@ -131,7 +131,16 @@ impl BlockContext {
         for &input_port_id in block.iter_inputs() {
             let port = topo.get_port_data(input_port_id)?;
             let port_name = port.name().to_string();
-            let source_port_id = routing.resolve_source(input_port_id).unwrap(); // 已验证存在源
+            let source_port_id = routing
+                .resolve_source(input_port_id)
+                .ok_or_else(|| {
+                    FlyRulerError::Internal {
+                        message: format!(
+                            "Routing resolved to None for input port {:?} in block '{}'",
+                            input_port_id, block_path
+                        ),
+                    }
+                })?;
             input_routes.push((port_name, source_port_id));
         }
 

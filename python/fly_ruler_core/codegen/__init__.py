@@ -15,10 +15,11 @@ Architecture
 Usage::
 
     from fly_ruler_core.codegen import NumPyCodeGen, CompiledModel
+    from fly_ruler_core.core.runtime import NumPyBackend
 
     gen = NumPyCodeGen()
     module = gen.generate(plan, resource_map=...)
-    model = CompiledModel(module, plan, backend=NumpyBackend)
+    model = CompiledModel(module, plan, backend=NumPyBackend)
     xdot, xd_next, y, effects = model.continuous_fn(t, x0, xd0, u0, p0)
 """
 

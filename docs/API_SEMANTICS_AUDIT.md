@@ -150,7 +150,7 @@ pub fn expr_py(op, args, kwargs) -> PyResult<PySignal> {
 | `fr.constrain({x: expr})` | block | mapping: Signal → expr | `blk.constraints` | None |
 | `fr.effects(**items)` | block | name → expr | `blk.effects` | None |
 | `fr.connect(src, dst)` | system | src_signal, dst_signal | `ir.connections` | None |
-| `fr.outputs(**items)` | system | name → value | `ir.system_outputs` + connections | dict |
+| `fr.export(**items)` | system | name → value | `ir.system_outputs` + connections | dict |
 
 ### 3.2 output() 的语义
 
@@ -238,7 +238,7 @@ def MyBlock():
 
 **特点**：表达式**不创建 auto_expr_block**，直接存入 block 的 output_exprs。运行时由 `eval_outputs()` 求值。
 
-### 4.2 场景二：System 输出（fr.outputs）
+### 4.2 场景二：System 输出（fr.export）
 
 ```python
 @fr.system
@@ -246,7 +246,7 @@ def MySystem():
     u = fr.input("u", (3,))
     plant = PlantBlock(key="plant")
     fr.connect(u, plant.u)
-    return fr.outputs(y=plant.y + u)  # 表达式 → 创建 auto_expr_block
+    return fr.export(y=plant.y + u)  # 表达式 → 创建 auto_expr_block
 ```
 
 处理流程：
@@ -449,7 +449,7 @@ ExprNode::Signal { signal_kind=State, expr=None, path="Root.MyBlock::x", ... }
 @fr.system
 def MySystem():
     plant = PlantBlock(key="plant")
-    return fr.outputs(y=plant.y)  # plant.y 的 PySignal.kind = Output
+    return fr.export(y=plant.y)  # plant.y 的 PySignal.kind = Output
 ```
 
 `plant.y` 的 `to_expr_node()` 返回：
@@ -569,7 +569,7 @@ def _as_signal(value):
 fr.output("y", [1.0, 2.0, 3.0], dim=(3,))  # ✅ 用户显式传入 dim
 
 # 场景 2：常量系统输出
-fr.outputs(y=[1.0, 2.0, 3.0])  # ❌ sig.dim=Scalar()，错误的维度信息
+fr.export(y=[1.0, 2.0, 3.0])  # ❌ sig.dim=Scalar()，错误的维度信息
 
 # 场景 3：dynamics 中的常量
 fr.dynamics({x: [1.0, 2.0, 3.0]})  # ❌ 常量维度为 Scalar()
@@ -618,7 +618,7 @@ def _as_signal(value):
 
 ### 矛盾 1：output vs outputs 的参数模式不一致
 
-| 维度 | `fr.output()` | `fr.outputs()` |
+| 维度 | `fr.output()` | `fr.export()` |
 |------|--------------|----------------|
 | dim | 必填参数 | 从 sig 自动推断 |
 | dtype | 默认 "Float" | 从 sig 自动推断 |
@@ -633,7 +633,7 @@ def _as_signal(value):
 | 场景 | 简单引用处理 | 复杂表达式处理 |
 |------|------------|--------------|
 | `fr.connect(src, dst)` | 直接 connection | auto_expr_block |
-| `fr.outputs(y=src)` | 直接 connection | auto_expr_block |
+| `fr.export(y=src)` | 直接 connection | auto_expr_block |
 
 看起来两者都区分简单引用和复杂表达式。但：
 - `connect` 用 `src_path.is_empty()` 判断
