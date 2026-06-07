@@ -831,17 +831,26 @@ class StructuralCodeGen(CodeGenBackend):
         if so3_slices:
             sorted_slices = sorted(so3_slices, key=lambda x: x[0])
 
-            # Build segments: split the ENTIRE x vector [0, total_nx)
-            # into euclidean and SO3 pieces, including tail after last SO3
+            # Build segments covering the ENTIRE x vector [0, total_nx).
+            # Each segment carries x-range AND k_dt-range (which differs
+            # for the euclidean tail: x cursor ≠ k_dt cursor because
+            # SO3 consumed 4 x-elements but only 3 k_dt-elements).
             segments = []
-            cursor = 0
+            x_cursor = 0
+            kdt_cursor = 0
             for i, (ss, se, ts, te) in enumerate(sorted_slices):
-                if cursor < ss:
+                # Euclidean segment before SO3: x and k_dt same offset
+                if x_cursor < ss:
+                    size = ss - x_cursor
                     segments.append({
                         "kind": "euclidean",
-                        "start": cursor,
-                        "end": ss,
+                        "x_start": x_cursor,
+                        "x_end": ss,
+                        "kdt_start": kdt_cursor,
+                        "kdt_end": kdt_cursor + size,
                     })
+                    kdt_cursor += size
+                # SO3 segment: 4 x-elements, 3 k_dt-elements
                 segments.append({
                     "kind": "so3",
                     "index": i,
@@ -850,13 +859,17 @@ class StructuralCodeGen(CodeGenBackend):
                     "ts": ts,
                     "te": te,
                 })
-                cursor = se
-            # Euclidean tail after the last SO3 slice
-            if cursor < total_nx:
+                x_cursor = se
+                kdt_cursor = te
+            # Euclidean tail AFTER the last SO3: x_cursor ≠ kdt_cursor
+            if x_cursor < total_nx:
+                size = total_nx - x_cursor
                 segments.append({
                     "kind": "euclidean",
-                    "start": cursor,
-                    "end": total_nx,
+                    "x_start": x_cursor,
+                    "x_end": total_nx,
+                    "kdt_start": kdt_cursor,
+                    "kdt_end": kdt_cursor + size,
                 })
             rkmk_src = render(
                 "so3_rkmk_sum.jinja2",
