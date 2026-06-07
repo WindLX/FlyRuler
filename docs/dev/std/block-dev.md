@@ -1,128 +1,91 @@
 # Block 开发
 
-标准 Block 遵循一致的开发模式。实现新 Block 需要两个核心部分：`Config` 和 `Block` 类。
+FlyRuler 的 Block 使用 `@fr.block` 装饰器定义：配置继承 `BaseConfig`，端口和动力学在函数体内声明。
 
 ## 基本结构
 
 ```python
+import fly_ruler_core as fr
+import numpy as np
 from pydantic import Field
-from fly_ruler_core import Block, BlockConfig, BlockDefinition, MathBackend, SymbolGroup, System
-from .registry import register
 
-class _MyBlockConfig(BlockConfig):
-    param: int = Field(1, gt=0, description="...")
+class MyBlockConfig(fr.BaseConfig):
+    dim: int = Field(1, gt=0)
+    gain: float = Field(1.0)
 
-@register(category="MyCategory")
-class MyBlock(Block[_MyBlockConfig, Symbol]):
-    Config = _MyBlockConfig
+@fr.block
+def MyBlock(cfg: MyBlockConfig = MyBlockConfig()):
+    u = fr.input("u", (cfg.dim,), description="Input signal")
+    x = fr.state("x", (cfg.dim,), description="State")
+    K = fr.param("K", (cfg.dim, cfg.dim), default=np.eye(cfg.dim) * cfg.gain)
 
-    @classmethod
-    def define(cls, config: _MyBlockConfig) -> BlockDefinition:
-        return (
-            BlockDefinition()
-            .declare_input("u", dim=(config.param,))
-            .declare_output("y", dim=(1,), source="input")
-            .declare_state("x", dim=(config.param,))
-            .declare_param("K", dim=(config.param, config.param))
-        )
+    y = K @ u
+    dx = u - x / cfg.gain
 
-    def compute_input_dep_outputs(self, t, x, xd, u, p):
-        return SymbolGroup(y=self.backend.matmul(u.u, p.K))
-
-    def compute_derivatives(self, t, x, xd, u, p):
-        return SymbolGroup(x=self.backend.zeros(config.param))
+    return fr.io(
+        y=fr.output(y, dim=(cfg.dim,), description="Scaled output"),
+        dynamics=fr.dynamics({x: dx}),
+        effects=fr.effects(norm=fr.math.norm(x)),
+    )
 ```
 
-## `BlockDefinition` API
+## 端口与语义
 
-链式声明端口：
+| 声明函数 | 说明 |
+|---------|------|
+| `fr.input(name, dim, **meta)` | 输入端口 |
+| `fr.state(name, dim, manifold="Euclidean", **meta)` | 连续状态 |
+| `fr.dstate(name, dim, **meta)` | 离散状态 |
+| `fr.param(name, dim, *, default=..., **meta)` | 静态参数，`default=` 指定默认值 |
 
-```python
-.declare_input("name", dim=..., desc="...")      # 输入端口
-.declare_output("name", dim=..., desc="...", source="input")  # 输出端口
-.declare_state("name", dim=..., desc="..."       # 连续状态
-               manifold="SO3")                    # 可选流形语义
-.declare_discrete_state("name", dim=..., desc="...")  # 离散状态
-.declare_param("name", dim=..., desc="...", default=...)  # 参数端口（建议提供安全默认值）
-```
-
-`source` 参数说明：
-- `"state"`：输出仅依赖状态和离散状态（不依赖当前输入），可在 Phase 1 恢复
-- `"input"`：输出依赖当前输入，必须在 Phase 2 按拓扑顺序计算
-
-## 四个核心方法
-
-Block 通过覆写以下方法实现计算逻辑：
-
-| 方法                                          | 触发时机 | 用途                                                              |
-| --------------------------------------------- | -------- | ----------------------------------------------------------------- |
-| `compute_state_dep_outputs(t, x, xd, p)`      | Phase 1  | 计算 `source="state"` 且非自动透传的输出                          |
-| `compute_input_dep_outputs(t, x, xd, u, p)`   | Phase 2  | 计算 `source="input"` 的输出（**至少实现 input 或 derivatives**） |
-| `compute_derivatives(t, x, xd, u, p)`         | Phase 2  | 计算连续状态导数 `x_dot = f(t, x, xd, u, p)`                      |
-| `compute_next_step(t, x, xd, u, p)`           | Phase 2  | 计算离散状态更新 `xd[k+1] = g(t, x, xd, u, p)`                    |
-| `constrain_continuous_states(t, x, xd, u, p)` | 积分器后 | 状态约束（如限幅）                                                |
-
-### 自动透传规则
-
-以 `_out` 结尾且与状态同名的输出（如 `declare_state("x")` + `declare_output("x_out", source="state")`）会自动从状态中恢复，无需在 `compute_state_dep_outputs` 中实现。
-
-### 返回值约定
-
-每个方法返回 `SymbolGroup`，key 对应端口的 `name`：
-
-```python
-# compute_derivatives 返回的 key 对应 declare_state 的 name
-return SymbolGroup(x=..., y=...)
-
-# compute_input_dep_outputs 返回的 key 对应 declare_output 的 name
-return SymbolGroup(y=...)
-
-# compute_next_step 返回的 key 对应 declare_discrete_state 的 name
-return SymbolGroup(mem=...)
-```
-
-## 注册机制
-
-`@register(category="...")` 将 Block 自动加入全局目录：
-
-```python
-from .registry import catalog
-blocks = catalog()  # → {category: [metadata, ...]}
-```
+| fr.io 参数 | 说明 |
+|-----------|------|
+| `output_name=fr.output(expr, dim, **meta)` | 输出端口（可多个） |
+| `dynamics=fr.dynamics({state: expr})` | 连续动力学 dx/dt |
+| `next_step=fr.next_step({dstate: expr})` | 离散状态更新 |
+| `constraints=fr.constrain({state: expr})` | 积分后约束（如四元数归一化） |
+| `effects=fr.effects(name=expr, ...)` | 监控探针 |
 
 ## 参数默认值
 
-`declare_param(..., default=...)` 可为参数提供安全默认值。默认值存在于 Python 元数据层，不参与 Rust 拓扑或布局计算；仅在 `CompiledModel.build_p()` 缺失参数时自动填充，没有 `default` 时补 `0`。
+`fr.param("gain", (1,), default=np.array([2.5]))` 为参数提供默认值。
+编译时 `model.p.build({})` 自动填充默认值；`model.p.build({"gain": [3.0]})` 可覆盖。
 
-默认策略建议：
+## 数学表达式
 
-- 物理常量 → 使用常见工程默认值（如 `g0=9.80665`）
-- 矩阵模型 → 默认静止中性系统（`A/B/D=0`，`C` 为矩形单位阵）
-- 限幅类 → 使用较大有限边界（如 `±1.0e12`），避免默认夹零
-- 除法分母 → 使用非零默认值（质量、惯量、时间常数等）
+所有 `MathBackend` 操作均可通过 `fr.math` 符号化调用：
+`fr.math.sin(x)`, `fr.math.cos(x)`, `fr.math.exp(x)`, `fr.math.log(x)`,
+`fr.math.sqrt(x)`, `fr.math.clip(x, lo, hi)`, `fr.math.where(cond, x, y)`,
+`fr.math.cross(a, b)`, `fr.math.norm(x)`, `fr.math.matmul(a, b)` 等。
 
-## `Config` 规范
+详见 [Core API](/api/core-api#frmath)。
 
-- 继承 `BlockConfig`
-- 字段使用 Pydantic `Field`，提供 `gt`/`ge` 等校验
-- 配置决定端口结构（如 `xdim` 决定状态维度）
-- 自动生成 JSON Schema 供外部发现
-
-## 测试
+## 插值表
 
 ```python
-# 测试三种后端（JAX 为可选依赖，未安装时可跳过）
-@pytest.mark.parametrize("backend", [NumpyBackend, CasADiBackend, JAXBackend])
-def test_my_block(backend):
-    if backend is None:
-        pytest.skip("JAX not installed")
-    system = System(backend, name="test")
-    block = system.add_block(MyBlock, name="b", config=MyBlock.Config(param=3))
-    ...
+table = fr.resource.interpolator(
+    "my_table", grid_points=[x_bp, y_bp], values=z_data, method="linear")
+# 运行时：val = table(x, y)
+```
+
+## 测试建议
+
+每个 Block 编写编译级测试：
+
+```python
+@fr.system
+def TestSys():
+    u = fr.input("u", (1,))
+    b = MyBlock(key="b")
+    fr.connect(u, b.u)
+    return fr.outputs(y=b.y)
+
+sys_ir = TestSys(backend=NumpyBackend)
+model = Compiler(CompilerSpec(...)).compile(sys_ir)
+# verify model.continuous_fn / model.discrete_fn outputs
 ```
 
 ## 相关页面
 
+- [Core Python API](/api/core-api)
 - [标准库架构](/dev/std/)
-- [后端抽象](/dev/std/backend)
-- [注册与发现](/dev/std/registry)

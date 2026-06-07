@@ -73,7 +73,7 @@ Vue Flow 画布 + 侧边栏面板
 
 管理系统数据的加载、缓存和当前视图状态：
 
-- `loadSystem()` — 从 API 获取 `SystemData` 并存入 Pinia ref
+- `loadSystemIR()` — 从 API 获取 `SystemData` 并存入 Pinia ref
 - `pathStack` — 层级导航栈，支持进入子系统 (`enterSubsystem`) 和逐级返回 (`navigateToLevel`)
 - `currentSystem` — 根据当前路径栈计算当前作用域的系统数据
 - `currentNodes` / `currentEdges` — 将当前系统数据转换为 Vue Flow 格式（含 dagre 布局坐标）

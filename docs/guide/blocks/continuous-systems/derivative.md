@@ -42,7 +42,7 @@ $$y = \frac{u - x}{\tau}$$
 ```python
 from fly_ruler_std.blocks.continous import Derivative
 
-deriv = system.add_block(
+deriv = component(key=
     Derivative,
     name="rate_estimator",
     config=Derivative.Config(xdim=1, tau=0.01),

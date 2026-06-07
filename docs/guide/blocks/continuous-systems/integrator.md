@@ -47,7 +47,7 @@ $$x = \text{clip}(x, x_{\text{lower}}, x_{\text{upper}})$$
 ```python
 from fly_ruler_std.blocks.continous import Integrator
 
-integrator = system.add_block(
+integrator = component(key=
     Integrator,
     name="integrator",
     config=Integrator.Config(xdim=2),

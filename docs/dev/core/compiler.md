@@ -1,115 +1,69 @@
 # 编译器
 
-`Compiler` 是连接建模与分析管线到运行时的桥梁。它接收 `System`，利用分析管线产生 `CompiledModel`。
+`Compiler` 只接受 `SystemIR`。它不是 JAX/CasADi 的替代品，而是 FlyRuler 的
+领域编译器：负责组件语义、拓扑、执行顺序、向量布局、effects monitor 和
+仿真步进契约；数值表达式最终委托 `MathBackend`。
 
-## `CompilerSpec`
+## CompilerSpec
 
 ```python
-from fly_ruler_core import Compiler, CompilerSpec
-from fly_ruler_std.integrator import RK4Integrator
-
-spec = CompilerSpec(
-    integrator_cls=RK4Integrator,  # 积分器类型
-    dt=0.01,                       # 时间步长 (s)
-)
-model = Compiler(spec).compile(system)
+spec = fr.CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)
+model = fr.Compiler(spec).compile(system_ir)
 ```
 
-`CompilerSpec` 当前支持的字段：
-
-| 字段             | 类型  | 说明                                                                                                                                                                        |
-| ---------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `integrator_cls` | Type  | 积分器类（`EulerIntegrator`、`MidpointIntegrator`、`HeunIntegrator`、`BogackiShampineIntegrator`、`RK4Integrator`、`DormandPrince5Integrator`、`DormandPrince8Integrator`） |
-| `dt`             | float | 仿真步长                                                                                                                                                                    |
+| 字段 | 说明 |
+| --- | --- |
+| `integrator_cls` | 积分器类 |
+| `dt` | 仿真步长 |
 
 ## 编译流程
 
-```
-System (Python)
-    ↓
-PyTopology (Rust FFI)
-    ↓
-分析管线 (Routing → Layout → Schedule)
-    ↓
-ExecutionPlan
-    ↓
-模板实例化（integrator + block code）
-    ↓
-CompiledModel (Python)
+```text
+SystemIR
+  -> TopologyMaterializer
+  -> PyTopology (Rust FFI)
+  -> PyCompiler.analyze()
+  -> routing / schedule / layout / execution_plan
+  -> IR evaluator + integrator
+  -> CompiledModel
 ```
 
-## `CompiledModel`
+`TopologyMaterializer` 是 Python 侧唯一直接调用 `PyTopology.add_block`、
+`add_input`、`add_output`、`connect` 的模块。这里的 Rust block 是 topology
+execution node，不是用户继承的 Python 类。
 
-编译后返回的核心对象，提供仿真所需的全部接口。
+## 运行时执行
 
-### 关键属性
+`continuous_fn(t, x, xd, u, p)` 使用两阶段执行：
 
-| 属性                                      | 类型             | 说明              |
-| ----------------------------------------- | ---------------- | ----------------- |
-| `backend`                                 | `MathBackend`    | 数学后端类型      |
-| `dt`                                      | float            | 时间步长          |
-| `x_keys` / `xdot_keys` / `xd_keys` / `u_keys` / `y_keys` / `p_keys` / `probe_keys` | `list[str]` | 各扁平向量的键列表 |
-| `layout`                                  | `VectorLayout`   | 向量布局          |
-| `execution_plan`                          | `ExecutionPlan`  | 执行计划          |
-| `param_defaults`                          | `dict[str, Any]` | 参数路径 → 默认值 |
+1. 注入系统输入。
+2. 恢复所有 state-dependent outputs。
+3. 按 Rust schedule 计算 input-dependent outputs。
+4. 直接对 `BlockIR` 求值，得到 dynamics、next_step、effects。
+5. 按 layout 拼接 `x_dot`、`xd_next`、`y`、`monitor`。
 
-### 关键方法
+`discrete_fn` 将 `continuous_fn` 包装为积分器需要的 ODE，积分后执行
+`fr.constrain(...)` 声明的状态约束，再返回当前步输出和 monitor。
 
-```python
-# 向量构建
-x = model.build_x({port.path: value})
-u = model.build_u({port.path: value})
-p = model.build_p({port.path: value})   # 缺失参数用 Block 声明的 default 或 0
-xd = model.build_xd()
+## CompiledModel
 
-# 向量解构
-x_map = model.get_x(x)  # → {port.path: ndarray}
-y_map = model.get_y(y)
+| 属性 / 方法 | 说明 |
+| --- | --- |
+| `backend` / `dt` | 编译后端与步长 |
+| `layout` / `execution_plan` / `routing` | Rust 分析结果 |
+| `component_map` | `BlockId -> BlockIR` |
+| `param_defaults` | 参数路径到默认值 |
+| `x`, `xdot`, `xd`, `u`, `p`, `y` | 变量空间 |
+| `build_x/build_xd/build_u/build_p` | 构建扁平向量 |
+| `get_x/get_y/get_monitor` | 读取扁平向量 |
 
-# 离散时间步进
-x, xd, y, mon = model.discrete_fn(t, x, xd, u, p)
+## 参数默认值
 
-# 连续时间速度（用于 Trim/Linearize）
-x_dot, xd_next, y, mon = model.continuous_fn(t, x, xd, u, p)
+`fr.param(default=...)` 的默认值保存在 `CompiledModel.param_defaults` 中。
+`model.p.build({})` 会自动使用默认值；没有默认值的参数补零。默认值不改变
+Rust layout，只影响参数向量构建和 probe tracing。
 
-# 序列化
-model.dump()  # → dict (用于 Recorder metadata)
-```
+## 设计边界
 
-`build_p` 的默认值机制：编译阶段通过 `execution_plan.contexts` 遍历每个 Block 的参数切片，收集 `BlockDefinition` 中声明的 `default`。这些默认值保存在 `CompiledModel.param_defaults` 中，构建参数向量时按路径自动填充，不影响 Rust 侧的拓扑、布局或调度。
-
-## `discrete_fn` 签名
-
-```python
-def discrete_fn(t, x, xd, u, p) -> tuple[x, xd, y, monitor]:
-    """
-    执行一个离散时间步。
-
-    参数:
-        t:    当前时间 (scalar)
-        x:    连续状态 (flat vector)
-        xd:   离散状态 (flat vector)
-        u:    输入    (flat vector)
-        p:    参数    (flat vector)
-
-    返回:
-        (x_next, xd_next, y, monitor)
-    """
-```
-
-`discrete_fn` 内部将 `continuous_fn` 适配为紧凑向量场 `ode_fn(t, x)` 传入积分器；积分器完成状态推进后，再施加 `constrain_fn` 约束，并再次调用 `continuous_fn` 获取当前步的输出与监测值。两阶段执行（Phase 1 state-dependent 输出透传 + Phase 2 input-dependent 输出计算、导数与离散更新）发生在 `continuous_fn` 内部，而非积分器中。
-
-## `continuous_fn` 签名
-
-```python
-def continuous_fn(t, x, xd, u, p) -> tuple[x_dot, xd_next, y, monitor]:
-    """仅计算连续速度，不推进状态。供 TrimSolver / LinearizationSolver 使用。"""
-```
-
-`x_dot` 使用 `layout.continuous_tangents` 解读：Euclidean 状态的速度维度与状态相同；`SO3` 状态以 4 维 unit quaternion 存储，但速度是 3 维角速度。`layout.manifold_indices_plan` 提供每种流形类型的 `(state_start, state_end, tangent_start, tangent_end)` 索引，供积分器在 step 内做几何积分。
-
-## 相关页面
-
-- [分析管线](/dev/core/analysis)
-- [积分器与流形状态](/dev/std/integrator)
-- [用户端使用](/guide/system-building)
+FlyRuler compiler 不实现 AD、JIT、通用 array frontend 或优化器。它只编译
+系统建模 IR；数值能力由 NumPy/CasADi/JAX 后端提供。

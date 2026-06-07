@@ -15,26 +15,26 @@ $$
 ## 第一步：构建 System
 
 ```python
-from fly_ruler_core import System
+
 from fly_ruler_std.backends import NumpyBackend
 from fly_ruler_std.blocks.continous import StateSpace
 
-system = System(NumpyBackend, name="demo")
+system = @fr.system, name="demo")
 
-ss = system.add_block(
+ss = component(key="
     StateSpace,
     name="plant",
     config=StateSpace.Config(xdim=2, udim=1, ydim=1),
 )
 
-system.add_input("control_input", dim=ss.u.dim)
-system.connect(system.control_input, ss.u)
-system.add_output("position", dim=ss.y.dim)
-system.connect(ss.y, system.position)
+fr.add_input("control_input", dim=ss.u.dim)
+fr.connect(system.control_input, ss.u)
+fr.add_output("position", dim=ss.y.dim)
+fr.connect(ss.y, system.position)
 ```
 
-- `System(NumpyBackend, name)` 创建系统，指定 NumPy 数值后端
-- `add_block(...)` 实例化一个二阶 `StateSpace` Block
+- `@fr.system, name)` 创建系统，指定 NumPy 数值后端
+- `instantiate_component(...)` 实例化一个二阶 `StateSpace` Block
 - `add_input / add_output` 创建系统级输入/输出端口，再用 `connect` 与内部 Block 端口关联
 
 > **查看拓扑**：可以用 Graph 工具可视化系统结构：

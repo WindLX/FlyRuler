@@ -42,7 +42,7 @@ $$\text{buffer}[k+1] = [u[k], \text{buffer}[k][0], \ldots, \text{buffer}[k][N-2]
 ```python
 from fly_ruler_std.blocks.discrete import Delay
 
-delay = system.add_block(
+delay = component(key=
     Delay,
     name="sensor_delay",
     config=Delay.Config(steps=3, shape=(3,)),

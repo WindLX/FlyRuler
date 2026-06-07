@@ -56,7 +56,7 @@ class Block:
 每个 Block 有 `Config` 类（Pydantic），定义可配置参数：
 
 ```python
-class _StateSpaceConfig(BlockConfig):
+class _StateSpaceConfig(BaseConfig):
     xdim: int = Field(1, gt=0)
     udim: int = Field(1, gt=0)
     ydim: int = Field(1, gt=0)

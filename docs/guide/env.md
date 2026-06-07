@@ -20,16 +20,16 @@ from fly_ruler_std.backends import JAXBackend
 from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.integrator import RK4Integrator
 
-system = System(JAXBackend, name="plant")
-ss = system.add_block(
+system = fr.system
+ss = component(key="
     StateSpace,
     name="ss",
     config=StateSpace.Config(xdim=2, udim=1, ydim=1),
 )
-system.add_input("control_input", dim=ss.u.dim)
-system.connect(system.control_input, ss.u)
-system.add_output("position", dim=ss.y.dim)
-system.connect(ss.y, system.position)
+fr.add_input("control_input", dim=ss.u.dim)
+fr.connect(system.control_input, ss.u)
+fr.add_output("position", dim=ss.y.dim)
+fr.connect(ss.y, system.position)
 
 model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
 ```
@@ -69,7 +69,7 @@ new_state, info = env.step(state, jnp.ones((16, 1)) * 0.5)
 from fly_ruler_std.backends import CasADiBackend
 from fly_ruler_env import CasADiEnv, CasADiVectorizedEnv
 
-system = System(CasADiBackend, name="plant")
+system = fr.system
 model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
 
 # 单环境 —— 自动编译为 native C++

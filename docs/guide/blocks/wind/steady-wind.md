@@ -52,12 +52,12 @@ $$V_{\text{body}} = \operatorname{rotate}(q^*, V_{\text{ned}})$$
 ```python
 from fly_ruler_std.blocks.wind import SteadyWind
 
-wind = system.add_block(
+wind = component(key=
     SteadyWind,
     name="steady_wind",
     config=SteadyWind.Config(enable_wind_shear=True),
 )
-system.wire(body.quat >> wind.quat)
+fr.wire(body.quat >> wind.quat)
 ```
 
 ## 相关页面

@@ -61,7 +61,7 @@ $$\dot{\text{pos}} = g \cdot (\text{cmd} - \text{pos})$$
 ```python
 from fly_ruler_std.blocks.actuator import SimpleActuator
 
-act = system.add_block(
+act = component(key=
     SimpleActuator,
     name="elevator",
     config=SimpleActuator.Config(

@@ -45,7 +45,7 @@ Block 初始化时执行以下转换：
 from fly_ruler_std.blocks.continous import ZeroPole
 
 # 带一对共轭极点 + 一个实极点的系统
-zp = system.add_block(
+zp = component(key=
     ZeroPole,
     name="filter",
     config=ZeroPole.Config(

@@ -101,7 +101,7 @@ pnpm dev
       "name": "PID",
       "type_id": "PIDController",
       "config": { "kp": 1.0, "ki": 0.1 },
-      "definition": {
+      "interface": {
         "inputs": {
           "setpoint": { "name": "setpoint", "dim": [1], "dtype": "Float", "description": "目标值", "unit": "" }
         },
@@ -129,14 +129,14 @@ pnpm dev
 | 字段 | 说明 |
 | ---- | ---- |
 | `name` | 系统名称 |
-| `blocks` | Block 列表，含 `type_id`、`config` 和完整 `definition`（端口按类别分组） |
+| `blocks` | Block 列表，含 `type_id`、`config` 和完整 `interface`（端口按类别分组） |
 | `subsystems` | 递归嵌套的子系统列表 |
 | `connections` | 内部连接列表，路径格式 `owner::port_name` |
 | `exposed_inputs` | 暴露输入端口，含 `target_port_path` 指向内部真实端口 |
 | `exposed_outputs` | 暴露输出端口 |
 | `interface_aliases` | 接口别名，`port_paths` 为相对路径的端口列表 |
 
-- `definition` 直接来自 `BlockDefinition.model_dump()`，按类别组织端口（inputs / outputs / states / discrete_states / params）
+- `interface` 直接来自 `BlockInterface.model_dump()`，按类别组织端口（inputs / outputs / states / discrete_states / params）
 - 连接和别名路径使用相对路径（相对于当前系统层级）
 - 层级导航通过递归 `subsystems` 实现
 

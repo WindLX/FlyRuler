@@ -29,7 +29,7 @@
       "name": "PID",
       "type_id": "PIDController",
       "config": { "kp": 1.0 },
-      "definition": {
+      "interface": {
         "inputs": {
           "setpoint": { "name": "setpoint", "dim": [1], "dtype": "Float", "description": "", "unit": "" }
         },
@@ -63,7 +63,7 @@
 | `blocks[].name` | string | Block 实例名称 |
 | `blocks[].type_id` | string | Block 类名 |
 | `blocks[].config` | object | Block 实例化配置参数 |
-| `blocks[].definition` | object | `BlockDefinition` 端口元数据，按类别分组（inputs / outputs / states / discrete_states / params） |
+| `blocks[path].interface` | object | `BlockInterface` 端口元数据，按类别分组（inputs / outputs / states / discrete_states / params） |
 | `subsystems` | object[] | 递归嵌套的子系统列表，结构与顶层相同 |
 | `connections` | object[] | 当前层级内部连接列表 |
 | `connections[].src` | string | 源端口相对路径，格式 `owner::port_name` |

@@ -48,7 +48,7 @@ A, B, C, D 矩阵作为**参数**，每步可通过 `model.p.build` 更新，因
 import numpy as np
 from fly_ruler_std.blocks.continous import StateSpace
 
-ss = system.add_block(
+ss = component(key=
     StateSpace,
     name="plant",
     config=StateSpace.Config(xdim=2, udim=1, ydim=1),

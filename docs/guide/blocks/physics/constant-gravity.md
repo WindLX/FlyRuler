@@ -45,13 +45,12 @@ NED 系中 Down 为正，所以重力第三分量为正。
 from fly_ruler_std.blocks.physics import ConstantGravity
 
 # 默认：质量由参数提供（1.0 kg）
-g = system.add_block(ConstantGravity, name="gravity")
+g = system.add("gravity", ConstantGravity())
 
 # 外部传入质量
-g = system.add_block(
-    ConstantGravity,
-    name="gravity",
-    config=ConstantGravity.Config(enable_external_mass=True),
+g = system.add(
+    "gravity",
+    ConstantGravity(ConstantGravity.Config(enable_external_mass=True)),
 )
 ```
 

@@ -38,7 +38,7 @@ from fly_ruler_std.blocks.discrete import Delay, Memory
 所有 Block 遵循统一构造：
 
 ```python
-block = system.add_block(
+block = component_instance(key="
     BlockClass,
     name="unique_name",
     config=BlockClass.Config(param=value, ...),
@@ -154,7 +154,7 @@ from fly_ruler_std.codegen import codegen, CodegenConfig
 from fly_ruler_std.integrator import RK4Integrator
 
 # 1. 用 CasADiBackend 构建并编译系统
-system = System(CasADiBackend, name="demo")
+system = fr.system
 # ... 添加 Block、连接、暴露端口 ...
 
 model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)

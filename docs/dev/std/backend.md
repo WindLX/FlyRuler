@@ -63,7 +63,7 @@ class MathBackend(Generic[Symbol]):
 ## 后端消费方式
 
 ```python
-system = System(NumpyBackend, name="demo")
+system = fr.system
 # 系统中所有 Block 自动使用指定后端
 ```
 

@@ -61,5 +61,5 @@ FlyRuler 标准库提供 15 个 Block，分为 5 大类。每个 Block 有独立
 | 六自由度飞行动力学 | RigidBody6DOF + WGS84Gravity + SteadyWind           |
 | 控制律验证         | StateSpace + SimpleActuator + Recorder              |
 | 风场扰动注入       | SteadyWind + WindShear + DrydenTurbulence           |
-| 信号路由           | `add_anonymous_block`（拼接 / 切片 / 索引） |
+| 信号路由           | `System.expr`（拼接 / 切片 / 索引） |
 | 滤波与观测         | TransferFunction / ZeroPole / Derivative            |
