@@ -104,9 +104,9 @@ class CasADiCodeGen(StructuralCodeGen):
         """Convert a Python tuple string like ``"(3,)"`` or ``"(2, 3)"``
         into comma-separated integers for CasADi's positional args.
 
-        ``"(3,)"`` → ``"3"``
+        ``"(3,)"`` → ``"3, 1"``   (CasADi reshape needs at least 2 args)
         ``"(2, 3)"`` → ``"2, 3"``
-        ``"(0,)"`` → ``"0"``
+        ``"(0,)"`` → ``"0, 1"``
         """
         if not _SHAPE_RE.match(shape):
             return shape  # pass through if not a simple tuple
@@ -116,6 +116,9 @@ class CasADiCodeGen(StructuralCodeGen):
             return shape  # empty tuple, shouldn't happen
         # Split by comma, strip whitespace
         dims = [d.strip() for d in inner.split(",") if d.strip()]
+        if len(dims) == 1:
+            # CasADi reshape requires at least 2 args
+            return f"{dims[0]}, 1"
         return ", ".join(dims)
 
     @staticmethod
@@ -267,6 +270,21 @@ class CasADiCodeGen(StructuralCodeGen):
         # --- getitem ---
         if op == "getitem":
             args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            if len(args_lowered) >= 2:
+                index_node = (node.args or [None])[1]
+                if index_node is not None and index_node.kind == "literal":
+                    val = index_node.value
+                    if isinstance(val, dict) and val.get("_type") == "slice":
+                        start = val.get("start")
+                        stop = val.get("stop")
+                        step = val.get("step")
+                        s_start = str(start) if start is not None else ""
+                        s_stop = str(stop) if stop is not None else ""
+                        if step is not None:
+                            slice_str = f"{s_start}:{s_stop}:{step}"
+                        else:
+                            slice_str = f"{s_start}:{s_stop}"
+                        return f"{args_lowered[0]}[{slice_str}]"
             return f"{args_lowered[0]}[{args_lowered[1]}]"
 
         # --- transpose ---

@@ -890,50 +890,48 @@ class GeneratedModule:
 ### 9.3 编译器接口
 
 ```python
-class Compiler:
-    """编译器入口。"""
+@dataclass
+class CompilerSpec:
+    """编译规格 — 单字段控制 codegen + runtime backend。"""
+    backend: str = "numpy"            # "numpy" / "casadi" / "jax"
+    integrator: str | None = None     # "euler" / "rk4" / … (默认 "euler")
+    dt: float = 0.01
+    output_dir: str | None = None     # 可选：导出生成源码到文件系统
 
-    def __init__(self, backend: str = "numpy"):
-        self.backend = backend
-        self.codegen = get_codegen_backend(backend)
+class Compiler(Generic[Symbol]):
+    """将 PyIrBuilder 编译为 CompiledModel。"""
+
+    def __init__(self, spec: CompilerSpec | None = None):
+        self.spec = spec or CompilerSpec()
 
     def compile(
         self,
-        builder: PyIrBuilder,
-        resource_provider: ResourceProvider | None = None,
-        output_path: str | None = None,
-    ) -> GeneratedModel:
+        source: PyIrBuilder,
+        backend: type | None = None,  # 可选覆盖 runtime backend
+    ) -> CompiledModel:
+        """编译 source 为 CompiledModel。
+        
+        backend 若为 None 则从 CompilerSpec.backend 自动解析。
         """
-        编译模型。
+        plan = PyCompiler.compile_from_builder(source)
 
-        Parameters
-        ----------
-        builder : PyIrBuilder
-            由 @fr.system 构造的 builder
-        resource_provider : ResourceProvider, optional
-            Resource 数据提供者。如果未提供，从 builder 自动构建
-        output_path : str, optional
-            生成代码文件的保存路径。如果未提供，生成临时文件
+        # 收集 resource 数据
+        resource_map = {path: self._get_resource_data(path) 
+                        for path in source.resource_paths}
 
-        Returns
-        -------
-        GeneratedModel
-            包含生成的函数 + 语义化接口
-        """
-        # 1. Rust 编译 → CompilationReport
-        report = PyCompiler.compile_from_builder(builder)
-        if report.has_errors:
-            raise CompilationError(report.diagnostics)
+        codegen = self._get_codegen_backend()  # 从 spec.backend 解析
+        module = codegen.generate(
+            plan, resource_map=resource_map,
+            dt=self.spec.dt, integrator=self.spec.integrator or "euler",
+            output_dir=self.spec.output_dir,
+        )
 
-        # 2. 构建 ResourceProvider
-        if resource_provider is None:
-            resource_provider = ResourceProvider.from_builder(builder)
-
-        # 3. CodeGen 生成代码
-        module = self.codegen.generate(report, output_path, resource_provider)
-
-        # 4. 包装为 GeneratedModel（添加语义化接口）
-        return GeneratedModel(module, report)
+        runtime_backend = backend if backend is not None \
+                          else self._get_runtime_backend()
+        return CompiledModel(
+            module=module, plan=plan,
+            backend=runtime_backend, dt=self.spec.dt,
+        )
 ```
 
 ### 9.4 GeneratedModel（运行时接口）
@@ -1024,15 +1022,15 @@ CodeGen 支持可选的 `output_dir` 参数，将生成的 Python 源码写入�
 
 ```python
 from fly_ruler_core import Compiler, CompilerSpec
-from fly_ruler_core.core.runtime import NumPyBackend
 
 spec = CompilerSpec(
+    backend="numpy",      # 同时决定 codegen + runtime backend
     integrator="rk4",
     dt=0.01,
     output_dir="./generated",  # 输出目录
 )
 compiler = Compiler(spec)
-model = compiler.compile(my_system(), NumPyBackend)
+model = compiler.compile(my_system())
 # 源码将写入 ./generated/<system_name>_numpy_flyruler.py
 ```
 

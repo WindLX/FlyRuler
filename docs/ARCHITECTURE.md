@@ -81,7 +81,7 @@ fr.resource.interpolator(...)   →  builder.add_resource(...) → PyResource
 ```
 Python                             Rust 编译管线
 ─────────────────────────────────  ──────────────────────────────────────
-Compiler.compile(builder, backend)
+Compiler.compile(builder)
   │
   └─ PyCompiler.compile_from_builder(builder)
        │                               ┌─ [1] check::validate(&ir, &ops)

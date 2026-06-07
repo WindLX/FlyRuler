@@ -158,6 +158,21 @@ class JAXCodeGen(StructuralCodeGen):
         # --- getitem ---
         if op == "getitem":
             args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            if len(args_lowered) >= 2:
+                index_node = (node.args or [None])[1]
+                if index_node is not None and index_node.kind == "literal":
+                    val = index_node.value
+                    if isinstance(val, dict) and val.get("_type") == "slice":
+                        start = val.get("start")
+                        stop = val.get("stop")
+                        step = val.get("step")
+                        s_start = str(start) if start is not None else ""
+                        s_stop = str(stop) if stop is not None else ""
+                        if step is not None:
+                            slice_str = f"{s_start}:{s_stop}:{step}"
+                        else:
+                            slice_str = f"{s_start}:{s_stop}"
+                        return f"{args_lowered[0]}[{slice_str}]"
             return f"{args_lowered[0]}[{args_lowered[1]}]"
 
         # --- transpose ---

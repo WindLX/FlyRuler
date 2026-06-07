@@ -49,6 +49,7 @@
 | Phase I | `GeneratedModel` + 语义化接口 + Hook 完善 + TDD | RUNTIME_API_DESIGN | ✅ 已完成 (2026-06-06) | Hook 9→17、ModelMixin 提取、dt/source_path、backend 选择、测试 51→66 |
 | Phase J | 移除 eval 模式（CodeGen 稳定后） | COMPILER_BACKEND_DESIGN §10.1 | ✅ 已完成 (2026-06-06) | 删除 evaluator.py/test_runtime_programs.py，CompiledModel 统一为 codegen 生成 |
 | Phase N | Rust 编译器维度推断增强 + 测试补全 | — | ✅ 已完成 (2026-06-07) | infer_op_dim 70+ ops、infer_expr_dim_strict 警告、concatenate/stack 维度推断修复、op 参数维度验证、消除 unwrap、Rust 179→204 tests |
+| Phase O | CompilerSpec API 重构 + CasADi reshape 修复 + 下游 bug 修复 | — | ✅ 已完成 (2026-06-07) | CompilerSpec.backend 统一 codegen+runtime、恢复 Backend Protocol、CasADi reshape 2参数修复、dyn/constrain 前缀隔离、slice lowering |
 
 ---
 

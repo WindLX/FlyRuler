@@ -29,7 +29,7 @@ pub(super) fn check_dynamics_dims(ir: &SystemIr, diags: &mut DiagnosticCollector
                     }
                 };
                 if let Some(rhs_dim) = infer_expr_dim_strict(rhs, diags)
-                    && rhs_dim != tangent
+                    && !rhs_dim.is_compatible(&tangent)
                 {
                     diags.error_at(
                         "flyruler::check::dynamics_dim",
@@ -61,7 +61,7 @@ pub(super) fn check_next_step_dims(ir: &SystemIr, diags: &mut DiagnosticCollecto
             let name = local_signal_name(dstate_path);
             if let Some(spec) = iface.discrete_states.get(name)
                 && let Some(rhs_dim) = infer_expr_dim_strict(rhs, diags)
-                && rhs_dim != spec.dim
+                && !rhs_dim.is_compatible(&spec.dim)
             {
                 diags.error_at(
                     "flyruler::check::next_step_dim",

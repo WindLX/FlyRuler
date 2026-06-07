@@ -248,20 +248,116 @@ fn infer_op_meta(
             (shape.or(Some(Dimension::Scalar())), Some(DType::Bool))
         }
         "argmax" | "argmin" => (Some(Dimension::Scalar()), Some(DType::Float)),
+        "getitem" => {
+            args.first()
+                .and_then(expr_node_meta)
+                .map(|(shape, dtype)| {
+                    let index = args.get(1);
+                    let slice_info = index.and_then(|idx| match idx {
+                        ExprNode::Literal { value, .. } => {
+                            value.as_object().and_then(|o| {
+                                o.get("_type").and_then(|t| {
+                                    if t == "slice" {
+                                        let start = o.get("start").and_then(|v| v.as_i64());
+                                        let stop = o.get("stop").and_then(|v| v.as_i64());
+                                        let step = o.get("step").and_then(|v| v.as_i64());
+                                        Some((start, stop, step))
+                                    } else {
+                                        None
+                                    }
+                                })
+                            })
+                        }
+                        _ => None,
+                    });
+                    if let Some((start_opt, stop_opt, step_opt)) = slice_info {
+                        // Approximate slice dimension: Matrix(r,c)[start:stop] → Matrix(r',c),
+                        // Vector(n)[start:stop] → Vector(n').  For full precision we'd need
+                        // the actual dimension value at authoring time, but when it's known
+                        // as a constant we can compute it.
+                        let step = step_opt.unwrap_or(1);
+                        if step < 0 {
+                            // Negative step — fall back, too complex
+                            (Some(shape), Some(dtype))
+                        } else {
+                            // Positive step only
+                            let new_shape = match shape {
+                                Dimension::Matrix(rows, cols) => {
+                                    let r_start = start_opt.unwrap_or(0) as usize;
+                                    let r_stop = stop_opt.unwrap_or(rows as i64);
+                                    let r_stop = if r_stop < 0 { rows as i64 + r_stop } else { r_stop };
+                                    let new_rows = ((r_stop as isize - r_start as isize).max(0) as usize + step as usize - 1) / step as usize;
+                                    if new_rows <= 1 { Dimension::Vector(cols) }
+                                    else { Dimension::Matrix(new_rows, cols) }
+                                }
+                                Dimension::Vector(n) => {
+                                    let n_start = start_opt.unwrap_or(0) as usize;
+                                    let n_stop = stop_opt.unwrap_or(n as i64);
+                                    let n_stop = if n_stop < 0 { n as i64 + n_stop } else { n_stop };
+                                    let new_n = ((n_stop as isize - n_start as isize).max(0) as usize + step as usize - 1) / step as usize;
+                                    if new_n <= 1 { Dimension::Scalar() }
+                                    else { Dimension::Vector(new_n) }
+                                }
+                                Dimension::Scalar() => Dimension::Scalar(),
+                            };
+                            (Some(new_shape), Some(dtype))
+                        }
+                    } else {
+                        // Integer index → dimension drops rank
+                        let new_shape = match shape {
+                            Dimension::Matrix(_, cols) => Dimension::Vector(cols),
+                            Dimension::Vector(_) | Dimension::Scalar() => Dimension::Scalar(),
+                        };
+                        (Some(new_shape), Some(dtype))
+                    }
+                })
+                .unwrap_or((None, None))
+        },
         "concatenate" => {
-            // args[0] is a List node — sum the element counts of its children
+            // args[0] is a List node.
+            // Determine output: if all items share a consistent "column width",
+            // promote to Matrix(total_rows, width).  A Vector(n) is treated as
+            // Matrix(1, n) when mixed with Matrix items.
+            // Otherwise fall back to Vector(total_elements).
             args.first()
                 .and_then(|list_node| {
                     if let ExprNode::List { items } = list_node {
-                        let total: usize = items
+                        if items.is_empty() {
+                            return Some((None, None));
+                        }
+                        // For each item, get (rows, cols) with Vector(N)→(1, N), Scalar→(1, 1)
+                        let shapes: Vec<Option<(usize, usize)>> = items
                             .iter()
-                            .filter_map(expr_node_meta)
-                            .map(|(d, _)| d.num_elements())
-                            .sum();
-                        Some((
-                            Some(Dimension::Vector(total)),
-                            args.first().and_then(expr_node_dtype),
-                        ))
+                            .map(|item| {
+                                expr_node_meta(item).map(|(d, _)| match d {
+                                    Dimension::Matrix(r, c) => (r, c),
+                                    Dimension::Vector(n) => (1, n),
+                                    Dimension::Scalar() => (1, 1),
+                                })
+                            })
+                            .collect();
+                        let first = shapes.first().and_then(|s| *s)?;
+                        let (_, first_cols) = first;
+                        // Check all items have the same cols
+                        let all_same_cols = shapes.iter().all(|s| s.map(|(_, c)| c == first_cols).unwrap_or(false));
+                        if all_same_cols {
+                            let total_rows: usize = shapes.iter().filter_map(|s| s.map(|(r, _)| r)).sum();
+                            if total_rows == 1 {
+                                // Single row → Vector(first_cols)
+                                let out = if first_cols == 1 {
+                                    Dimension::Scalar()
+                                } else {
+                                    Dimension::Vector(first_cols)
+                                };
+                                Some((Some(out), args.first().and_then(expr_node_dtype)))
+                            } else {
+                                Some((Some(Dimension::Matrix(total_rows, first_cols)), args.first().and_then(expr_node_dtype)))
+                            }
+                        } else {
+                            // Mismatched columns → flat Vector
+                            let total: usize = shapes.iter().filter_map(|s| s.map(|(r, c)| r * c)).sum();
+                            Some((Some(Dimension::Vector(total)), args.first().and_then(expr_node_dtype)))
+                        }
                     } else {
                         None
                     }

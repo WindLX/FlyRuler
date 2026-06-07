@@ -135,6 +135,23 @@ class NumPyCodeGen(StructuralCodeGen):
         # --- getitem ---
         if op == "getitem":
             args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            # Handle Python slice objects (e.g. buffer[:-1], buffer[1:])
+            if len(args_lowered) >= 2:
+                index_node = (node.args or [None])[1]
+                if index_node is not None and index_node.kind == "literal":
+                    val = index_node.value
+                    if isinstance(val, dict) and val.get("_type") == "slice":
+                        start = val.get("start")
+                        stop = val.get("stop")
+                        step = val.get("step")
+                        # Build Python slice string: start:stop or start:stop:step
+                        s_start = str(start) if start is not None else ""
+                        s_stop = str(stop) if stop is not None else ""
+                        if step is not None:
+                            slice_str = f"{s_start}:{s_stop}:{step}"
+                        else:
+                            slice_str = f"{s_start}:{s_stop}"
+                        return f"{args_lowered[0]}[{slice_str}]"
             return f"{args_lowered[0]}[{args_lowered[1]}]"
 
         # --- transpose ---
@@ -169,7 +186,19 @@ class NumPyCodeGen(StructuralCodeGen):
 
         args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
         kwargs = node.kwargs or {}
-        kwargs_lowered = {k: self.lower_expr(v, var_env) for k, v in kwargs.items()}
+
+        # For concatenate/stack: axis kwarg should be an int literal, not np.array([0])
+        # The kwarg value travels through lower_expr which wraps ints in np.array([...])
+        kwargs_lowered: dict[str, str] = {}
+        for k, v in kwargs.items():
+            if k == "axis" and v.kind == "literal" and v.value is not None:
+                val = v.value
+                if isinstance(val, int | float):
+                    kwargs_lowered[k] = str(int(val))
+                else:
+                    kwargs_lowered[k] = self.lower_expr(v, var_env)
+            else:
+                kwargs_lowered[k] = self.lower_expr(v, var_env)
 
         all_args = args_lowered + [f"{k}={v}" for k, v in kwargs_lowered.items()]
         return f"np.{target}({', '.join(all_args)})"

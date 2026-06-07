@@ -24,10 +24,10 @@ def _block_{{ safe_name }}__phase2(x, xd, p, u, t, _RESOURCES):
 {% for entry in dynamics %}
     result[{{ entry.name }}] = {{ entry.code }}
 {% endfor %}
-{% for entry in next_step %}
-    result[{{ entry.name }}] = {{ entry.code }}
-{% endfor %}
 {% for entry in constraints %}
+    result['_constrain::' + {{ entry.name }}] = {{ entry.code }}
+{% endfor %}
+{% for entry in next_step %}
     result[{{ entry.name }}] = {{ entry.code }}
 {% endfor %}
 {% for entry in effects %}

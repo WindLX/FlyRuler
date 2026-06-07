@@ -480,13 +480,13 @@ class TestCompilerIntegration:
 
         compiler = fr.Compiler(
             fr.CompilerSpec(dt=0.01))
-        model = compiler.compile(S(), _NumpyMiniBackend)
+        model = compiler.compile(S())
         assert isinstance(model, CompiledModel)
 
     def test_codegen_backend_default_is_numpy(self):
         compiler = fr.Compiler(
             fr.CompilerSpec(dt=0.01))
-        assert compiler.spec.codegen_backend == "numpy"
+        assert compiler.spec.backend == "numpy"
 
     def test_unknown_codegen_backend_raises(self):
         @fr.system
@@ -495,10 +495,10 @@ class TestCompilerIntegration:
 
         compiler = fr.Compiler(fr.CompilerSpec(
             dt=0.01,
-            codegen_backend="nonexistent",
+            backend="nonexistent",
         ))
-        with pytest.raises(ValueError, match="Unknown codegen backend"):
-            compiler.compile(S(), _NumpyMiniBackend)
+        with pytest.raises(ValueError, match="Unknown backend"):
+            compiler.compile(S())
 
     def test_compiled_model_has_dt(self):
         @fr.system
@@ -507,7 +507,7 @@ class TestCompilerIntegration:
 
         compiler = fr.Compiler(
             fr.CompilerSpec(dt=0.01))
-        model = compiler.compile(S(), _NumpyMiniBackend)
+        model = compiler.compile(S())
         assert model.dt == 0.01
 
 

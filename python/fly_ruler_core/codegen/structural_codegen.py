@@ -742,7 +742,7 @@ class StructuralCodeGen(CodeGenBackend):
             for state_name, state_path in ctx.state_port_paths:
                 cblk["state_ports"].append(
                     {
-                        "port": repr(state_name),
+                        "port": repr(f"_constrain::{state_name}"),
                         "state_path": repr(state_path),
                     }
                 )

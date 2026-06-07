@@ -29,7 +29,7 @@ pub(super) fn check_output_dims(ir: &SystemIr, diags: &mut DiagnosticCollector) 
         for (name, expr) in &block_ir.output_exprs {
             if let Some(spec) = iface.outputs.get(name)
                 && let Some(rhs_dim) = infer_expr_dim_strict(expr, diags)
-                && rhs_dim != spec.dim
+                && !rhs_dim.is_compatible(&spec.dim)
             {
                 diags.error_at(
                     "flyruler::check::output_dim",
@@ -46,7 +46,7 @@ pub(super) fn check_output_dims(ir: &SystemIr, diags: &mut DiagnosticCollector) 
     for port_ir in &ir.system_outputs {
         if let Some(expr) = &port_ir.expr
             && let Some(rhs_dim) = infer_expr_dim_strict(expr, diags)
-            && rhs_dim != port_ir.dim
+            && !rhs_dim.is_compatible(&port_ir.dim)
         {
             diags.error_at(
                 "flyruler::check::system_output_dim",

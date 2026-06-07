@@ -15,7 +15,7 @@ FlyRuler 编译器模块
 - ``Compiler`` — 编译入口，只接受 ``PyIrBuilder``
 - ``CompiledModel`` — 编译产物 (codegen/models.py),
   包含 continuous_fn, discrete_fn, constrain_fn 和变量空间
-- ``CompilerSpec`` — 编译规格 (integrator, dt, codegen_backend)
+- ``CompilerSpec`` — 编译规格 (backend, integrator, dt)
 """
 
 from __future__ import annotations
@@ -33,6 +33,38 @@ from .codegen.models import CompiledModel
 from .core import Symbol
 
 # =========================================================
+# Backend mapping — single source of truth for codegen + runtime
+# =========================================================
+
+_CODEGEN_CLASSES: dict[str, type[CodeGenBackend]] = {}
+_RUNTIME_CLASSES: dict[str, type] = {}
+
+def _init_backend_maps() -> None:
+    """Populate backend class maps lazily (avoids circular imports)."""
+    if _CODEGEN_CLASSES:  # already initialized
+        return
+    from fly_ruler_core.codegen import (
+        CasADiCodeGen,
+        JAXCodeGen,
+        NumPyCodeGen,
+    )
+    from fly_ruler_core.core.runtime import (
+        CasADiBackend,
+        JAXBackend,
+        NumPyBackend,
+    )
+    _CODEGEN_CLASSES.update({
+        "numpy": NumPyCodeGen,
+        "casadi": CasADiCodeGen,
+        "jax": JAXCodeGen,
+    })
+    _RUNTIME_CLASSES.update({
+        "numpy": NumPyBackend,
+        "casadi": CasADiBackend,
+        "jax": JAXBackend,
+    })
+
+# =========================================================
 # CompilerSpec
 # =========================================================
 
@@ -43,24 +75,43 @@ class CompilerSpec:
 
     Attributes
     ----------
+    backend:
+        后端名称: ``"numpy"`` / ``"casadi"`` / ``"jax"``。
+        同时决定 CodeGen 代码生成后端和运行时 flat-vector 后端。
     integrator:
         积分器方法名称: ``"rk4"`` / ``"euler"`` / ``"midpoint"`` / …
-        或 ``None``（不绑定积分器）。CodeGen 不消费此字段——它仅供
-        下游仿真循环使用。
+        或 ``None``（默认 ``"euler"``）。
     dt:
         仿真步长。
-    codegen_backend:
-        代码生成后端名称: ``"numpy"`` / ``"casadi"`` / ``"jax"``。
     output_dir:
         可选，生成代码的输出目录。若设置，编译后的 Python 源码将写入
         ``<output_dir>/<system_name>_<backend>_flyruler.py``，方便用户
         直接阅读和调试生成的代码。
+
+    Usage::
+
+        spec = CompilerSpec(backend="casadi", integrator="rk4", dt=0.01)
+        compiler = Compiler(spec)
+        model = compiler.compile(my_system())
     """
 
+    backend: str = "numpy"
     integrator: str | None = None
     dt: float = 0.01
-    codegen_backend: str = "numpy"
     output_dir: str | None = None
+
+    # ------------------------------------------------------------------
+    # Backwards-compat: codegen_backend aliases to backend
+    # ------------------------------------------------------------------
+
+    @property
+    def codegen_backend(self) -> str:
+        """Deprecated alias for ``backend``."""
+        return self.backend
+
+    @codegen_backend.setter
+    def codegen_backend(self, value: str) -> None:
+        self.backend = value
 
 
 # =========================================================
@@ -73,17 +124,10 @@ class Compiler(Generic[Symbol]):
 
     Usage::
 
-        from fly_ruler_core.core.runtime import NumPyBackend
-        spec = CompilerSpec(integrator="rk4", dt=0.01)
+        spec = CompilerSpec(backend="numpy", integrator="rk4", dt=0.01)
         compiler = Compiler(spec)
-        model = compiler.compile(builder, NumPyBackend)
+        model = compiler.compile(my_system())
     """
-
-    _CODEGEN_BACKENDS: dict[str, str] = {
-        "numpy": "NumPyCodeGen",
-        "casadi": "CasADiCodeGen",
-        "jax": "JAXCodeGen",
-    }
 
     def __init__(self, spec: CompilerSpec | None = None):
         self.spec = spec or CompilerSpec()
@@ -92,31 +136,29 @@ class Compiler(Generic[Symbol]):
     # Backend resolution
     # ------------------------------------------------------------------
 
-    def _get_codegen_backend(self):  # type: ignore[no-untyped-def]
-        """Resolve the CodeGen backend from ``CompilerSpec.codegen_backend``."""
-        backend_name = self.spec.codegen_backend
-        base_name = self._CODEGEN_BACKENDS.get(backend_name)
-        if base_name is None:
-            available = list(self._CODEGEN_BACKENDS.keys())
-            raise ValueError(
-                f"Unknown codegen backend '{backend_name}'. Available: {available}"
-            )
-
-        from fly_ruler_core.codegen import (
-            CasADiCodeGen,
-            JAXCodeGen,
-            NumPyCodeGen,
-        )
-
-        _BACKENDS: dict[str, type[CodeGenBackend]] = {
-            "numpy": NumPyCodeGen,
-            "casadi": CasADiCodeGen,
-            "jax": JAXCodeGen,
-        }
-        cls = _BACKENDS.get(backend_name)
+    def _get_codegen_backend(self) -> CodeGenBackend:
+        """Resolve the CodeGen backend from ``CompilerSpec.backend``."""
+        _init_backend_maps()
+        backend_name = self.spec.backend
+        cls = _CODEGEN_CLASSES.get(backend_name)
         if cls is None:
-            raise ValueError(f"Backend '{backend_name}' not available")
+            available = list(_CODEGEN_CLASSES.keys())
+            raise ValueError(
+                f"Unknown backend '{backend_name}'. Available: {available}"
+            )
         return cls()
+
+    def _get_runtime_backend(self) -> type:
+        """Resolve the runtime (flat-vector) backend from ``CompilerSpec.backend``."""
+        _init_backend_maps()
+        backend_name = self.spec.backend
+        cls = _RUNTIME_CLASSES.get(backend_name)
+        if cls is None:
+            available = list(_RUNTIME_CLASSES.keys())
+            raise ValueError(
+                f"Unknown backend '{backend_name}'. Available: {available}"
+            )
+        return cls
 
     # ------------------------------------------------------------------
     # Compilation entry point
@@ -125,7 +167,7 @@ class Compiler(Generic[Symbol]):
     def compile(
         self,
         source: PyIrBuilder,
-        backend: type,
+        backend: type | None = None,
     ) -> CompiledModel[Symbol]:
         """Compile *source* into a ``CompiledModel``.
 
@@ -134,8 +176,10 @@ class Compiler(Generic[Symbol]):
         source:
             The ``PyIrBuilder`` produced by a ``@fr.system`` invocation.
         backend:
-            Backend class for flat-vector pack/unpack (e.g. ``NumPyBackend``).
-            The codegen backend is selected via ``CompilerSpec.codegen_backend``.
+            Optional override for the flat-vector pack/unpack backend.
+            If ``None`` (recommended), the backend is auto-resolved from
+            ``CompilerSpec.backend``.  Pass a backend class only if you
+            need a different pack/unpack backend than the codegen backend.
 
         Returns
         -------
@@ -152,7 +196,7 @@ class Compiler(Generic[Symbol]):
             if data is not None:
                 resource_map[path] = data
 
-        codegen = self._get_codegen_backend()  # type: ignore[no-untyped-call]
+        codegen = self._get_codegen_backend()
         integrator = self.spec.integrator or "euler"
         module = codegen.generate(
             plan,
@@ -162,10 +206,14 @@ class Compiler(Generic[Symbol]):
             output_dir=self.spec.output_dir,
         )
 
+        runtime_backend: type = (
+            backend if backend is not None else self._get_runtime_backend()
+        )
+
         return CompiledModel(
             module=module,
             plan=plan,
-            backend=backend,
+            backend=runtime_backend,
             dt=self.spec.dt,
         )
 
