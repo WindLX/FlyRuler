@@ -202,6 +202,9 @@ class NumPyCodeGen(StructuralCodeGen):
                 val = v.value
                 if isinstance(val, int | float):
                     kwargs_lowered[k] = str(int(val))
+                elif val is None or (isinstance(val, list) and len(val) == 0):
+                    # None or empty list → omit axis kwarg entirely
+                    pass
                 else:
                     kwargs_lowered[k] = self.lower_expr(v, var_env)
             else:
