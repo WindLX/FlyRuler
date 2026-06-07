@@ -8,6 +8,7 @@ from ._core import (
     PyIrBuilder,
 )
 from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
+from .codegen.models import CompiledModel
 from .compiler import Compiler, CompilerSpec
 from .core import (
     Backend,
@@ -42,7 +43,6 @@ from .core import (
     state,
     system,
 )
-from .codegen.models import CompiledModel
 from .integrator.tableau import ButcherTableau, get_tableau
 from .serializers import dump_system, dump_system_to_file
 

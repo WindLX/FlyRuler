@@ -17,6 +17,7 @@
 8. [代码生成示例](#8-代码生成示例)
 9. [后端接口规范](#9-后端接口规范)
 10. [与现有 eval 模式的对比](#10-与现有-eval-模式的对比)
+11. [生成代码文件导出](#11-生成代码文件导出)
 
 ---
 
@@ -1008,3 +1009,59 @@ eval 模式已完全移除（Phase J，2026-06-06）。当前只有 CodeGen 模�
 | **VariableSpacePlan** | 包含丰富元数据的变量空间计划（含名称、维度、流形等） |
 | **Flat Vector** | 连续的一维数组，所有信号按 SlicePlan 排列 |
 | **Semantic Interface** | 通过端口名（字符串）操作信号的接口，如 build_x / get_x |
+
+---
+
+## 11. 生成代码文件导出
+
+### 11.1 概述
+
+CodeGen 支持可选的 `output_dir` 参数，将生成的 Python 源码写入文件系统，方便用户直接阅读和调试生成的代码。
+
+### 11.2 使用方式
+
+**CompilerSpec 配置：**
+
+```python
+from fly_ruler_core import Compiler, CompilerSpec
+from fly_ruler_core.core.runtime import NumPyBackend
+
+spec = CompilerSpec(
+    integrator="rk4",
+    dt=0.01,
+    output_dir="./generated",  # 输出目录
+)
+compiler = Compiler(spec)
+model = compiler.compile(my_system(), NumPyBackend)
+# 源码将写入 ./generated/<system_name>_numpy_flyruler.py
+```
+
+**直接使用 CodeGen backend：**
+
+```python
+from fly_ruler_core.codegen import NumPyCodeGen
+
+gen = NumPyCodeGen()
+source = gen.generate_source(plan, output_dir="./generated")
+# 源码将写入 ./generated/<plan_name>_numpy_flyruler.py
+```
+
+### 11.3 文件命名规则
+
+生成的文件命名格式为 `<plan_name>_<backend>_flyruler.py`：
+- `plan_name`: 系统名称（如 `MySystem`）
+- `backend`: CodeGen 后端名称（`numpy` / `casadi` / `jax`）
+
+### 11.4 生成文件内容
+
+生成的 `.py` 文件是完整的、自包含的 Python 模块，包含：
+- Backend import（`import numpy as np` / `import casadi as ca` / `import jax.numpy as jnp`）
+- 维度常量（`_N_X`, `_N_U`, `_N_Y` 等）
+- 参数默认值（`_PARAM_DEFAULTS`）
+- 资源初始化（`_init_resources`）
+- Unpack/Pack 辅助函数（`_unpack_x`, `_pack_xdot`, `_pack_y` 等）
+- Block 级函数（`_block_<name>__phase1`, `_block_<name>__phase2`）
+- 系统级函数（`continuous_fn`, `discrete_fn`, `constrain_fn`）
+- SO3 辅助函数（如有 SO3 状态）
+
+用户可以直接 `import` 或阅读生成的文件来理解编译器的输出。

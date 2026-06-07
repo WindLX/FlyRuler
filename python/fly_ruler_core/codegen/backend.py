@@ -35,6 +35,7 @@ class CodeGenBackend(ABC):
         resource_map: dict[str, dict] | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
+        output_dir: str | None = None,
     ) -> object:
         """Generate a complete Python module from a compilation plan.
 
@@ -49,6 +50,10 @@ class CodeGenBackend(ABC):
         integrator : str
             Integrator method name (e.g. ``"euler"``, ``"rk4"``, ``"midpoint"``).
             Codegens an inlined Butcher-tableau-based integrator.
+        output_dir : str | None
+            Optional output directory. When set, the generated Python source
+            is written to ``<output_dir>/<plan_name>_<backend>_flyruler.py``
+            for user inspection and debugging.
 
         Returns
         -------
@@ -64,6 +69,7 @@ class CodeGenBackend(ABC):
         resource_map: dict[str, dict] | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
+        output_dir: str | None = None,
     ) -> str:
         """Generate source code only (no exec).
 

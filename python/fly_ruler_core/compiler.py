@@ -51,6 +51,10 @@ class CompilerSpec:
         仿真步长。
     codegen_backend:
         代码生成后端名称: ``"numpy"`` / ``"casadi"`` / ``"jax"``。
+    output_dir:
+        可选，生成代码的输出目录。若设置，编译后的 Python 源码将写入
+        ``<output_dir>/<system_name>_<backend>_flyruler.py``，方便用户
+        直接阅读和调试生成的代码。
     """
 
     integrator: str | None = None
@@ -155,6 +159,7 @@ class Compiler(Generic[Symbol]):
             resource_map=resource_map,
             dt=self.spec.dt,
             integrator=integrator,
+            output_dir=self.spec.output_dir,
         )
 
         return CompiledModel(
