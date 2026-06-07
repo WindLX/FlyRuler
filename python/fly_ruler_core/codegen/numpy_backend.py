@@ -194,17 +194,17 @@ class NumPyCodeGen(StructuralCodeGen):
         args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
         kwargs = node.kwargs or {}
 
-        # For concatenate/stack: axis kwarg should be an int literal, not np.array([0])
-        # The kwarg value travels through lower_expr which wraps ints in np.array([...])
+        # For concatenate/stack/sum: axis kwarg should be a plain int, not
+        # np.array([0]) or np.array([]).  None / [] means "no axis" → omit.
         kwargs_lowered: dict[str, str] = {}
         for k, v in kwargs.items():
-            if k == "axis" and v.kind == "literal" and v.value is not None:
+            if k == "axis" and v.kind == "literal":
                 val = v.value
-                if isinstance(val, int | float):
-                    kwargs_lowered[k] = str(int(val))
-                elif val is None or (isinstance(val, list) and len(val) == 0):
+                if val is None or (isinstance(val, list) and len(val) == 0):
                     # None or empty list → omit axis kwarg entirely
                     pass
+                elif isinstance(val, int | float):
+                    kwargs_lowered[k] = str(int(val))
                 else:
                     kwargs_lowered[k] = self.lower_expr(v, var_env)
             else:
