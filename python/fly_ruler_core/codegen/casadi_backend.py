@@ -95,6 +95,15 @@ class CasADiCodeGen(StructuralCodeGen):
         "neg": "(-{})",
     }
 
+    # CasADi-specific backend name overrides for op → CasADi function mapping.
+    # NumPy names that differ in CasADi: abs→fabs, sum→sum1, max/min_reduce→mmax/mmin
+    _CASADI_NAME_MAP: dict[str, str] = {
+        "abs": "fabs",
+        "max_reduce": "mmax",
+        "min_reduce": "mmin",
+        "sum": "sum1",
+    }
+
     # ------------------------------------------------------------------
     # Shape helpers
     # ------------------------------------------------------------------
@@ -335,6 +344,8 @@ class CasADiCodeGen(StructuralCodeGen):
         # --- All other ops: dispatch to ca.<op_name>(...) ---
         spec = get_op_spec(op)
         target = spec.backend_name or spec.name
+        # Apply CasADi-specific name remapping (abs→fabs, sum→sum1, etc.)
+        target = self._CASADI_NAME_MAP.get(target, target)
 
         args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
         kwargs = node.kwargs or {}
