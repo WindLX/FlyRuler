@@ -97,14 +97,11 @@ class CasADiCodeGen(StructuralCodeGen):
 
     # CasADi-specific backend name overrides for op → CasADi function mapping.
     # NumPy names that differ in CasADi: abs→fabs, sum→sum1, max/min_reduce→mmax/mmin
-    # radians/degrees are in CasADi's numpy compat layer: ca.np.radians / ca.np.degrees
     _CASADI_NAME_MAP: dict[str, str] = {
         "abs": "fabs",
         "max_reduce": "mmax",
         "min_reduce": "mmin",
         "sum": "sum1",
-        "radians": "np.radians",
-        "degrees": "np.degrees",
     }
 
     # ------------------------------------------------------------------
@@ -368,6 +365,16 @@ class CasADiCodeGen(StructuralCodeGen):
                     return f"ca.norm_fro({args_lowered[0]})"
             # Default: L2 norm
             return f"ca.norm_2({args_lowered[0]})"
+
+        # --- radians / degrees: CasADi has no top-level functions.
+        # Use explicit multiplication: x * pi/180 or x * 180/pi.
+        # ca.pi is available as a symbolic constant.
+        if op == "radians":
+            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            return f"({args_lowered[0]} * ca.pi / 180.0)"
+        if op == "degrees":
+            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            return f"({args_lowered[0]} * 180.0 / ca.pi)"
 
         # --- All other ops: dispatch to ca.<op_name>(...) ---
         spec = get_op_spec(op)
