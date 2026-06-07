@@ -97,11 +97,14 @@ class CasADiCodeGen(StructuralCodeGen):
 
     # CasADi-specific backend name overrides for op → CasADi function mapping.
     # NumPy names that differ in CasADi: abs→fabs, sum→sum1, max/min_reduce→mmax/mmin
+    # radians/degrees are in CasADi's numpy compat layer: ca.np.radians / ca.np.degrees
     _CASADI_NAME_MAP: dict[str, str] = {
         "abs": "fabs",
         "max_reduce": "mmax",
         "min_reduce": "mmin",
         "sum": "sum1",
+        "radians": "np.radians",
+        "degrees": "np.degrees",
     }
 
     # ------------------------------------------------------------------
