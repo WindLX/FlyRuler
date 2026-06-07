@@ -316,7 +316,30 @@ class CasADiCodeGen(StructuralCodeGen):
             if op == "vector":
                 return f"{self._alias}.vec({self._alias}.vertcat({args_lowered[0]}))"
             if op == "matrix":
-                return f"{self._alias}.DM({args_lowered[0]})"
+                # ca.DM() converts to a numeric matrix, destroying symbolic
+                # expressions. Use ca.reshape() instead to preserve
+                # symbolic nature and produce the correct 2-D shape.
+                # The input is a list-of-lists or vertcat of rows.
+                # We need to flatten then reshape.
+                # Strategy: ca.reshape(ca.vertcat(flattened_rows), r, c)
+                # Extract the list children to count rows and cols if possible
+                first = (node.args or [None])[0]
+                if first is not None and first.kind == "list":
+                    items = first.items or []
+                    n_rows = len(items)
+                    # Each row is assumed to be a vector — we flatten via vertcat
+                    # and reshape to (n_rows, -1)
+                    if n_rows > 0:
+                        return (
+                            f"{self._alias}.reshape("
+                            f"{self._alias}.vertcat({args_lowered[0]}), "
+                            f"{n_rows}, -1)"
+                        )
+                # Fallback: reshape the vertcat, caller provides dims
+                return (
+                    f"{self._alias}.reshape("
+                    f"{self._alias}.vertcat({args_lowered[0]}), -1, 1)"
+                )
             if op == "scalar":
                 return f"{self._alias}.SX({args_lowered[0]})"
             if op == "flatten":
