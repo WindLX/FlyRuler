@@ -23,14 +23,18 @@ User / Engineer
 
 ### `fly_ruler_core` — 内核
 
-| 模块       | 职责                                      |
-| ---------- | ----------------------------------------- |
-| `model`    | System / Block / Port / Topology 数据结构 |
-| `analysis` | Routing → Layout → Schedule 分析管线      |
-| `ffi`      | PyO3 绑定，Rust ↔ Python 桥接             |
-| `error`    | 统一错误类型，可安全暴露给 Python         |
+| 模块        | 职责                                                            |
+| ----------- | --------------------------------------------------------------- |
+| `model`     | System / Block / Port / Topology 数据结构                       |
+| `ir`        | 中间表示（SystemIr / ExprNode / OpRegistry）                    |
+| `compiler`  | 7 步编译管线 + CodeGen 后端（NumPy / CasADi / JAX）             |
+| `ffi`       | PyO3 绑定：`PyIrBuilder`、`PyCompiler`、`PyCompiledPlan` 等   |
+| `integrator`| `ButcherTableau` + Jinja2 模板内联积分（替代运行时 integrator 类） |
+| `error`     | 统一错误类型，可安全暴露给 Python                               |
 
-不包含：物理模型、积分算法、Parquet 输出、Web 界面。
+Python 侧对应：建模 DSL（`@fr.block` / `@fr.system`）、`Compiler` / `CompilerSpec`、CodeGen 后端（NumPy / CasADi / JAX）和运行时产物 `CompiledModel`。
+
+不包含：物理模型、Parquet 输出、Web 界面。
 
 ### `fly_ruler_std` — 标准库
 
@@ -40,7 +44,6 @@ User / Engineer
 | `libs/`       | 坐标、姿态、大气、单位、线性系统工具函数                   |
 | `backends/`   | NumPy / CasADi / JAX（可选）三种数学后端                   |
 | `runtime/`    | Recorder、TrimSolver、LinearizationSolver                  |
-| `integrator/` | Euler → DOP853 等 7 种固定步长显式积分器 + SO3 RKMK 流形积分 |
 | `codegen/`    | CasADi 模型 → C++ 原生代码生成（含 OpenMP 批量执行）       |
 
 ### `fly_ruler_env` — 强化学习环境
@@ -67,38 +70,45 @@ Deno 单进程应用：Hono + DuckDB + Vue 3 + ECharts。
 ## 数据流
 
 ```text
-Python 建模          编译          仿真推进         持久化        可视化 / 浏览
-──────────        ──────        ────────        ────────       ─────────────
-System           Compiler      discrete_fn      Recorder      fly_ruler_plot
-  ↓                              ↓                ↓               ↓
-Block.connect    Analysis        discrete_fn     .save()        Hono API
-  ↓              Pipeline        (t,x,xd,u,p)     → .parquet    → ECharts
-Block.add        (Routing →      → (x', y)        + .json       (数据)
-                 Layout →                                       
-                 Schedule)                           fly_ruler_graph
-                                      ↓               ↓
-                              fly_ruler_env        Hono API
-                              (reset / step)       → Vue Flow
-                                                   (拓扑)
+Python 建模              编译                      仿真推进              持久化        可视化 / 浏览
+──────────            ──────                    ────────             ────────       ─────────────
+@fr.system body    PyCompiler.compile       discrete_fn           Recorder      fly_ruler_plot
+  ↓                  from_builder()            ↓                    ↓               ↓
+PyIrBuilder   →   Rust 7-step pipeline   continuous_fn          .save()        Hono API
+  ↓             →   PyCompiledPlan      constrain_fn            → .parquet    → ECharts
+fr.connect          ↓                     (xs, ys, effects)      + .json       (数据)
+fr.export      CodeGen backend
+               (NumPy / CasADi / JAX)
+                   ↓
+                CompiledModel                                  fly_ruler_graph
+                   ↓                                                ↓
+            fly_ruler_env                                    Hono API
+            (reset / step)                                   → Vue Flow
+                                                                (拓扑)
 ```
 
 ## 分析管线（Rust Core 内部）
 
 ```text
-Topology → Routing → Layout → Schedule → ExecutionPlan
+SystemIr
+  → validate → materialize → route → layout → schedule → plan → artifact
+  → PyCompiledPlan
 ```
 
-1. **Routing**：解析端口连接，穿透代理链路，建立源端口映射
-2. **Layout**：将逻辑端口映射到扁平向量空间，确定状态/输入/输出/参数布局。系统级输入和输出按暴露名称排序后分配 offset，避免 `HashMap` 迭代顺序导致跨进程布局漂移
-3. **Schedule**：按拓扑依赖生成 Block 执行顺序
-4. **ExecutionPlan**：将分析结果打包为 Block 级切片计划，供 Compiler 生成 `CompiledModel` 中的 `continuous_fn`、`discrete_fn` 等闭包
+1. **validate**：检查端口连接、维度/类型兼容性和 Block 接口契约，输出 `Diagnostic` 列表
+2. **materialize**：将 `SystemIr` 实例化为 Rust `Topology`
+3. **route**：解析端口连接，穿透代理链路，输出 `Routing`（旧名 `RoutingTable`）
+4. **layout**：将逻辑端口映射到扁平向量空间，输出 `VectorLayout`、`SignalMapping`、`EffectLayout`（旧名 `ProbeMapping`）等；系统级输入和输出按暴露名称排序后分配 offset，避免 `HashMap` 迭代顺序导致跨进程布局漂移
+5. **schedule**：按拓扑依赖生成 Block 执行顺序
+6. **plan**：生成 `BlockContext`、`SlicePlan`、`VariableSpacePlan`、`VariableRefPlan`
+7. **artifact**：打包为 `PyCompiledPlan`，供 Python CodeGen 后端生成 `CompiledModel` 中的 `continuous_fn`、`discrete_fn`、`constrain_fn`
 
 参数默认值存在于 Python 元数据层，由 `fly_ruler_core` 在编译阶段收集，不影响 Rust 拓扑语义。`CompiledModel.param_defaults` 供 `build_p()` 在缺失参数时自动填充。
 
 ## 扩展原则
 
 - 新增 Block：在 `fly_ruler_std` 中实现，使用 `@register` 自动注册
-- 新增分析步骤：在 Rust `analysis/` 中添加，保持输入/输出独立可测
+- 新增分析步骤：在 Rust `compiler/` 中添加（`check.rs` → `artifact.rs` 之间的任意步骤），保持输入/输出独立可测
 - 新增 Python 绑定：通过 `ffi/` 暴露稳定抽象，不直接映射内部结构
 
 ## 非目标

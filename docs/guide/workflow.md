@@ -15,45 +15,43 @@ $$
 ## 第一步：构建 System
 
 ```python
-
-from fly_ruler_std.backends import NumpyBackend
+import fly_ruler_core as fr
+from fly_ruler_core import NumpyBackend
 from fly_ruler_std.blocks.continous import StateSpace
 
-system = @fr.system, name="demo")
+@fr.system
+def Demo():
+    u = fr.input("control_input", (1,))
+    ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="plant")
+    u >> ss.u
+    fr.export(position=ss.y)
 
-ss = component(key="
-    StateSpace,
-    name="plant",
-    config=StateSpace.Config(xdim=2, udim=1, ydim=1),
-)
-
-fr.add_input("control_input", dim=ss.u.dim)
-fr.connect(system.control_input, ss.u)
-fr.add_output("position", dim=ss.y.dim)
-fr.connect(ss.y, system.position)
+builder = Demo(name="demo")
 ```
 
-- `@fr.system, name)` 创建系统，指定 NumPy 数值后端
-- `instantiate_component(...)` 实例化一个二阶 `StateSpace` Block
-- `add_input / add_output` 创建系统级输入/输出端口，再用 `connect` 与内部 Block 端口关联
+- `@fr.system` 创建系统声明函数
+- `StateSpace(Config(...), key="plant")` 实例化一个二阶 StateSpace Block
+- `fr.input(...)` 声明系统级输入，`fr.export(...)` 声明系统输出
+- `>>` 操作符连接信号
 
 > **查看拓扑**：可以用 Graph 工具可视化系统结构：
 > ```python
-> from fly_ruler_core.serializers import dump_system_to_file
-> dump_system_to_file(system, "demo_system.json")
+> from fly_ruler_core import dump_system_to_file
+> dump_system_to_file(builder, "demo_system.json")
 > ```
 > 然后 `fr-graph serve --file demo_system.json` 在浏览器中查看交互式节点图。详见 [Graph 工具](/guide/graph)。
 
 ## 第二步：编译模型
 
 ```python
-from fly_ruler_core import Compiler, CompilerSpec
-from fly_ruler_std.integrator import RK4Integrator
+from fly_ruler_core import Compiler, CompilerSpec, NumpyBackend
 
-model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
+model = Compiler(
+    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+).compile(builder, NumpyBackend)
 ```
 
-`CompilerSpec` 指定积分方法（`RK4Integrator`）和时间步长（`dt=0.01`）。编译输出 `CompiledModel`，它是后续所有仿真的入口。
+`CompilerSpec` 指定积分方法（`"rk4"`）、时间步长（`dt=0.01`）和代码生成后端（`"numpy"`）。编译输出 `CompiledModel`，它是后续所有仿真的入口。
 
 ## 第三步：设置参数和初值
 
@@ -92,29 +90,37 @@ discrete_fn = model.discrete_fn
 T = 5.0
 steps = int(T / 0.01)
 
-for i in range(steps):
-    t = model.backend.scalar(i * 0.01)
-    u_val = 1.0 if t > 1.0 else 0.0  # 1s 时阶跃
-    u = model.u.build({"control_input": u_val})
+# discrete_fn 返回多步轨迹
+xs, ys, effects_list = discrete_fn(
+    0.0, x, xd,
+    model.u.build({"control_input": 1.0}),
+    p,
+    n_steps=steps,
+)
 
-    x, xd, y, mon = discrete_fn(t, x, xd, u, p)
-    outputs = model.y.read(y)
+# 读取最后一步的输出
+outputs = model.y.read(ys[-1])
 ```
 
-- `discrete_fn(t, x, xd, u, p)` 执行一个时间步，返回新的状态 `x`、离散状态 `xd`、输出 `y` 和监测值 `mon`
+- `discrete_fn(t, x, xd, u, p, n_steps=...)` 执行多步仿真，返回状态轨迹 `xs`、输出轨迹 `ys` 和效果轨迹 `effects_list`
 - `model.u.build(...)` 构造输入向量，`model.y.read(...)` 读取输出
 
 ## 第五步：用 Recorder 输出 Parquet
 
 ```python
-from fly_ruler_std.runtime.record import Recorder
+from fly_ruler_std.runtime import Recorder
 
 recorder = Recorder(model, output_dir="./results")
 
 for i in range(steps):
-    # ...仿真循环...
+    t = i * 0.01
+    u_val = 1.0 if t > 1.0 else 0.0  # 1s 时阶跃
+    u = model.u.build({"control_input": u_val})
+
+    x, xd, y, effects = model.continuous_fn(t, x, xd, u, p)
+
     recorder.record(
-        step=i, time=i * 0.01,
+        step=i, time=t,
         x=model.backend.asarray(x),
         y=model.backend.asarray(y),
         u=model.backend.asarray(u),

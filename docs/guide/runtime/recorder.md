@@ -5,14 +5,14 @@
 ## 基本用法
 
 ```python
-from fly_ruler_std.runtime.record import Recorder
+from fly_ruler_std.runtime import Recorder
 
 recorder = Recorder(model, output_dir="./results")
 
 # 逐步记录
 for step in range(steps):
     t = step * dt
-    x, xd, y, mon = discrete_fn(t, x, xd, u, p)
+    x, xd, y, effects = model.continuous_fn(t, x, xd, u, p)
     recorder.record(
         step=step, time=t,
         x=x, y=y, u=u,
@@ -28,7 +28,7 @@ recorder.save()  # 输出 simulation_data.parquet + metadata JSON
 recorder.record(
     step: int,
     time: float,
-    x=None, xd=None, y=None, u=None, p=None, monitor=None,
+    x=None, xd=None, y=None, u=None, p=None, effects=None,
     batch_idx=0,
 )
 ```

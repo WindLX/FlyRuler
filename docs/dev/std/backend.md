@@ -1,8 +1,14 @@
 # 后端抽象
 
-FlyRuler 通过 `MathBackend` 泛型接口支持三种数学后端，实现同一套 Block 代码在不同计算后端上运行。
+FlyRuler 通过 `Backend` 泛型接口支持三种数学后端，实现同一套 Block 代码在不同计算后端上运行。
 
 ## 三种后端
+
+Backend 类由 `fly_ruler_core` 统一提供：
+
+```python
+from fly_ruler_core import NumpyBackend, CasADiBackend, JAXBackend
+```
 
 | 后端            | 适合场景                       | 底层库        | 依赖类型 |
 | --------------- | ------------------------------ | ------------- | -------- |
@@ -17,39 +23,22 @@ FlyRuler 通过 `MathBackend` 泛型接口支持三种数学后端，实现同�
 uv add "fly-ruler-std[jax]"
 ```
 
-未安装 JAX 时，`from fly_ruler_std.backends import JAXBackend` 会返回 `None`，`NumpyBackend` 与 `CasADiBackend` 不受影响。
+未安装 JAX 时，`JAXBackend` 为 `None`，`NumpyBackend` 与 `CasADiBackend` 不受影响。
 :::
 
-## `MathBackend` 接口
-
-后端必须提供的基础操作：
+## 后端选择
 
 ```python
-class MathBackend(Generic[Symbol]):
-    # 构造
-    def scalar(value: float) -> Symbol
-    def ones(shape) -> Symbol
-    def zeros(shape) -> Symbol
-    def matrix(data) -> Symbol
+from fly_ruler_core import Compiler, CompilerSpec, NumpyBackend
 
-    # 算术
-    def add(a, b) -> Symbol
-    def sub(a, b) -> Symbol
-    def mul(a, b) -> Symbol
-    def div(a, b) -> Symbol
-    def matmul(a, b) -> Symbol
-
-    # 数学函数
-    def sin(x) -> Symbol
-    def cos(x) -> Symbol
-    def exp(x) -> Symbol
-    def sqrt(x) -> Symbol
-    def clip(x, lo, hi) -> Symbol
-    # ...
-
-    # 转换
-    def asarray(symbol) -> np.ndarray  # Symbol → numpy
+# 后端通过 Compiler.compile(builder, backend) 传入
+model = Compiler(
+    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+).compile(builder, NumpyBackend)
 ```
+
+`backend` 参数负责 flat vector 的 pack/unpack 和 runtime 类型适配。
+`codegen_backend` 指定 CodeGen 后端（`"numpy"` / `"casadi"` / `"jax"`），用于生成 block 表达式代码。
 
 ## 选择指南
 
@@ -62,18 +51,14 @@ class MathBackend(Generic[Symbol]):
 
 ## 后端消费方式
 
-```python
-system = fr.system
-# 系统中所有 Block 自动使用指定后端
-```
-
-Block 通过 `self.backend` 访问后端，不直接导入具体后端模块。
+Block 不直接导入具体后端模块。所有数学运算通过 `fr.math` 符号化调用，
+CodeGen 后端在生成代码时 lower 到对应目标库。
 
 ## 添加新后端
 
-1. 实现 `MathBackend` 接口
-2. 在 `blocks/__init__.py` 中注册后端类型
-3. 确保所有标准 Block 的 `forward` 方法中使用的后端操作均被实现
+1. 实现 `Backend` 协议
+2. 实现对应的 `CodeGenBackend` 子类（继承 `StructuralCodeGen`）
+3. 在 `CompilerSpec.codegen_backend` 中注册新后端名称
 
 ## 相关页面
 

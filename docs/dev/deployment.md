@@ -9,6 +9,22 @@ cd packages/fly_ruler_core
 just develop
 ```
 
+运行测试：
+
+```bash
+just test              # Rust + Python 测试
+just test-rs           # 仅 cargo test
+just test-py           # 仅 pytest
+```
+
+针对 CodeGen 后端的测试：
+
+```bash
+pytest python/tests/test_codegen_numpy.py
+pytest python/tests/test_codegen_casadi.py
+pytest python/tests/test_codegen_jax.py
+```
+
 打包 Wheel：
 
 ```bash

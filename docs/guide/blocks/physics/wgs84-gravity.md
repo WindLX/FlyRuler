@@ -52,15 +52,16 @@ $$g_{\text{ned}} = [0, 0, m \cdot g(h)]$$
 from fly_ruler_std.blocks.physics import WGS84Gravity
 
 # 默认：质量由参数提供（1.0 kg）
-g = system.add("wgs84_g", WGS84Gravity())
+g = WGS84Gravity(key="wgs84_g")
 
 # 连接到 RigidBody6DOF 的位置输出
-system.wire(body.pos_lla_out >> g.lla)
+# 在 @fr.system 中：
+#   body.pos_lla_out >> g.lla
 
 # 外部传入质量
-g = system.add(
-    "wgs84_g",
-    WGS84Gravity(WGS84Gravity.Config(enable_external_mass=True)),
+g = WGS84Gravity(
+    WGS84Gravity.Config(enable_external_mass=True),
+    key="wgs84_g_ext",
 )
 ```
 

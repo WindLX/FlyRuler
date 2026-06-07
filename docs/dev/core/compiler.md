@@ -1,67 +1,131 @@
 # 编译器
 
-`Compiler` 只接受 `SystemIR`。它不是 JAX/CasADi 的替代品，而是 FlyRuler 的
-领域编译器：负责组件语义、拓扑、执行顺序、向量布局、effects monitor 和
-仿真步进契约；数值表达式最终委托 `MathBackend`。
+`Compiler` 只接受 `PyIrBuilder`（由 `@fr.system` 返回）。它不是 JAX/CasADi 的
+替代品，而是 FlyRuler 的领域编译器：负责组件语义、拓扑、执行顺序、向量布局、
+effects 和仿真步进契约；数值表达式最终委托 `MathBackend`。
 
 ## CompilerSpec
 
 ```python
-spec = fr.CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)
-model = fr.Compiler(spec).compile(system_ir)
+spec = fr.CompilerSpec(
+    integrator="rk4",
+    dt=0.01,
+    codegen_backend="numpy",
+)
+model = fr.Compiler(spec).compile(builder, NumpyBackend)
 ```
 
-| 字段 | 说明 |
-| --- | --- |
-| `integrator_cls` | 积分器类 |
-| `dt` | 仿真步长 |
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `integrator` | `str \| None` | 积分器名称，如 `"euler"`、`"rk4"`、`"midpoint"`、`"dop853"`；`None` 时 `discrete_fn` 只做单步代数推进 |
+| `dt` | `float` | 仿真步长 |
+| `codegen_backend` | `str` | 代码生成后端：`"numpy"`、`"casadi"`、`"jax"` |
+
+`Compiler.compile(builder, backend)` 的第二个参数 `backend` 是 Python 后端类（如 `NumpyBackend`），负责 flat vector 的 pack/unpack 和 runtime 类型适配。
 
 ## 编译流程
 
 ```text
-SystemIR
-  -> TopologyMaterializer
-  -> PyTopology (Rust FFI)
-  -> PyCompiler.analyze()
-  -> routing / schedule / layout / execution_plan
-  -> IR evaluator + integrator
+@fr.system body
+  -> PyIrBuilder (Rust TLS-backed)
+  -> PyCompiler.compile_from_builder(builder)
+  -> Rust 7-step pipeline (validate / materialize / route / layout / schedule / plan / artifact)
+  -> PyCompiledPlan
+  -> CodeGen backend (NumPyCodeGen / CasADiCodeGen / JAXCodeGen)
+  -> Jinja2 templates
+  -> generated Python source
+  -> exec() -> CompiledModule
   -> CompiledModel
 ```
 
-`TopologyMaterializer` 是 Python 侧唯一直接调用 `PyTopology.add_block`、
-`add_input`、`add_output`、`connect` 的模块。这里的 Rust block 是 topology
-execution node，不是用户继承的 Python 类。
+Rust 只处理元数据（路径、维度、类型、连接关系）；真正的 block 表达式求值代码和系统编排代码由 Python CodeGen 生成。Resource 数据也完全留在 Python 侧，Rust IR 只保存资源元数据。
 
-## 运行时执行
+## CodeGen 后端
 
-`continuous_fn(t, x, xd, u, p)` 使用两阶段执行：
+### `NumPyCodeGen`
 
-1. 注入系统输入。
-2. 恢复所有 state-dependent outputs。
-3. 按 Rust schedule 计算 input-dependent outputs。
-4. 直接对 `BlockIR` 求值，得到 dynamics、next_step、effects。
-5. 按 layout 拼接 `x_dot`、`xd_next`、`y`、`monitor`。
+生成调用 `np.*` 的纯 Python 函数，可直接在 NumPy 上运行。支持 batch 维度。
 
-`discrete_fn` 将 `continuous_fn` 包装为积分器需要的 ODE，积分后执行
-`fr.constrain(...)` 声明的状态约束，再返回当前步输出和 monitor。
+### `CasADiCodeGen`
+
+生成 `ca.SX` / `ca.DM` / `ca.mtimes` / `ca.vertcat` 代码，兼容 CasADi 符号求值和自动微分。
+
+### `JAXCodeGen`
+
+生成 `jnp.*` 代码；`discrete_fn` 使用 `jax.lax.scan` 实现多步轨迹积分，天然兼容 `vmap` / `jit`。
+
+### 共享结构
+
+三种后端都继承 `StructuralCodeGen`（模板方法基类），复用模块结构：
+
+- unpack/pack helper（扁平向量 ↔ 符号变量）
+- block functions（每个 Block 的 `compute`、`dynamics`、`next_step`、`constrain`、`effects`）
+- system functions（`continuous_fn`、`discrete_fn`、`constrain_fn`）
+- SO3 RKMK helper（`so3_helpers.jinja2`）
+
+Jinja2 模板位于 `codegen/templates/`，包括：
+
+- `block_functions.jinja2`
+- `system_functions.jinja2`
+- `discrete_fn.jinja2`
+- `discrete_fn_scan.jinja2`（JAX 专用）
+- `so3_helpers.jinja2`
+- `unpack_pack.jinja2`
+- `resource_init.jinja2`
+
+## 生成函数的语义
+
+`continuous_fn(t, x, xd, u, p, **kw)`：
+
+```text
+返回 (xdot, xd_next, y, effects)
+```
+
+- `xdot`：连续状态的切空间速度（已考虑 SO3 切空间）
+- `xd_next`：离散状态更新值
+- `y`：系统输出
+- `effects`：flat effect 向量
+
+`discrete_fn(t, x, xd, u, p, **kw)`：
+
+```text
+返回 (xs, ys, effects_list)
+```
+
+- 在内部使用 `ButcherTableau` 内联积分多步
+- 支持 SO3 RKMK：四元数状态按 $q_{next} = q * Exp(\phi)$ 推进
+- 返回整条轨迹，而不是单步结果
+
+`constrain_fn(t, x, xd, u, p, **kw)`：
+
+```text
+返回 x_constrained
+```
+
+- 在 `discrete_fn` 积分后调用
+- 用于 `fr.constrain({state: expr})` 声明的状态约束，例如四元数归一化
 
 ## CompiledModel
 
 | 属性 / 方法 | 说明 |
 | --- | --- |
-| `backend` / `dt` | 编译后端与步长 |
-| `layout` / `execution_plan` / `routing` | Rust 分析结果 |
-| `component_map` | `BlockId -> BlockIR` |
-| `param_defaults` | 参数路径到默认值 |
-| `x`, `xdot`, `xd`, `u`, `p`, `y` | 变量空间 |
-| `build_x/build_xd/build_u/build_p` | 构建扁平向量 |
-| `get_x/get_y/get_monitor` | 读取扁平向量 |
+| `plan` | `PyCompiledPlan`，包含 routing / layout / schedule / contexts 等元数据 |
+| `dt` | 仿真步长 |
+| `backend` | 生成该模型时使用的 Python backend 类 |
+| `x`, `xdot`, `xd`, `u`, `p`, `y` | `VariableSpace`，用于 pack/unpack 扁平向量 |
+| `continuous_fn` | `(t, x, xd, u, p, **kw) -> (xdot, xd_next, y, effects)` |
+| `discrete_fn` | `(t, x, xd, u, p, **kw) -> (xs, ys, effects_list)` |
+| `constrain_fn` | `(t, x, xd, u, p, **kw) -> x_constrained` |
+| `build_x / build_xdot / build_xd / build_u / build_p` | 从路径字典构建扁平向量 |
+| `get_x / get_xdot / get_xd / get_u / get_p / get_y` | 从扁平向量读取路径字典 |
+| `get_effects(flat)` | 读取 effects（替代旧版的 `get_monitor`） |
+| `param_defaults` | 路径到默认值的 dict，来自 `fr.param(default=...)` |
 
 ## 参数默认值
 
 `fr.param(default=...)` 的默认值保存在 `CompiledModel.param_defaults` 中。
 `model.p.build({})` 会自动使用默认值；没有默认值的参数补零。默认值不改变
-Rust layout，只影响参数向量构建和 probe tracing。
+Rust layout，只影响参数向量构建和 effect tracing。
 
 ## 设计边界
 

@@ -1,74 +1,105 @@
 # 内核概览
 
-`fly_ruler_core` 是 Rust 编写的仿真内核，通过 PyO3 绑定为 Python 扩展模块。
+`fly_ruler_core` 是 FlyRuler 的编译与执行内核。它对外提供 Python-first 的建模 API，内部由 Rust 负责拓扑验证、向量布局和执行计划生成，最终通过 Python CodeGen 生成可直接运行的 `continuous_fn` / `discrete_fn` / `constrain_fn`。
 
 ## 模块结构
 
-```rust
-src/
-├── lib.rs          // PyO3 模块入口，声明 _core Python 模块
-├── model.rs        // 模型层聚合导出
-├── model/
-│   ├── topology.rs // 核心 Topology 结构
-│   ├── ids.rs      // BlockId / PortId / SystemId
-│   ├── entity.rs   // BlockData / PortData / SystemData
-│   └── types.rs    // DType / Dimension / Manifold
-├── analysis.rs     // 分析管线聚合导出
-├── analysis/
-│   ├── routing.rs  // 路由解析
-│   ├── layout.rs   // 向量布局
-│   ├── schedule.rs // 执行调度
-│   └── context.rs  // 执行上下文
-├── ffi.rs          // FFI 层聚合
-├── ffi/
-│   ├── topology.rs // PyTopology
-│   ├── analysis.rs // PyRoutingTable / PyVectorLayout ...
-│   ├── compiler.rs // PyCompiler
-│   └── errors.rs   // Python 异常映射
-└── error.rs        // FlyRulerError 类型定义
+```text
+python/fly_ruler_core/
+├── core/api/
+│   ├── definitions.py      # @fr.block / @fr.system
+│   ├── declarations.py     # fr.input / fr.state / fr.output / fr.dynamics ...
+│   ├── math_namespace.py   # fr.math
+│   └── resource_namespace.py # fr.resource
+├── compiler.py             # Compiler / CompilerSpec
+├── codegen/
+│   ├── numpy_codegen.py    # NumPyCodeGen
+│   ├── casadi_codegen.py   # CasADiCodeGen
+│   ├── jax_codegen.py      # JAXCodeGen
+│   ├── structural_codegen.py  # 模板方法基类
+│   ├── models.py           # CompiledModule / CompiledModel / VariableSpace
+│   ├── model_mixin.py
+│   └── templates/          # Jinja2 模板（discrete_fn、so3_helpers 等）
+├── integrator/
+│   ├── tableau.py          # ButcherTableau / get_tableau
+│   └── so3.py              # SO3 RKMK 辅助
+└── _core                   # PyO3 FFI 扩展模块（内部使用）
+
+packages/fly_ruler_core/src/
+├── lib.rs                  # _core Python 模块入口
+├── model/                  # System / Block / Port / Topology 数据结构
+├── ir/                     # 中间表示（SystemIr / ExprNode / OpRegistry）
+├── compiler/               # 7 步编译管线
+│   ├── check.rs
+│   ├── materialize.rs
+│   ├── route.rs
+│   ├── layout.rs
+│   ├── schedule.rs
+│   ├── plan.rs
+│   └── artifact.rs
+├── ffi/                    # PyO3 薄封装
+│   ├── builder.rs          # PyIrBuilder
+│   ├── compiled.rs         # PyCompiledPlan / PyBlockProgram
+│   ├── runtime.rs          # PyRouting / PyVectorLayout / PyEffectLayout ...
+│   ├── compiler.rs         # PyCompiler
+│   └── errors.rs           # Python 异常映射
+└── error.rs                # FlyRulerError
 ```
 
 ## Python 暴露
 
-`_core` 模块暴露的关键类型：
+用户只应导入 `fly_ruler_core` 公开包，不直接依赖 `_core` FFI 模块：
 
 ```python
-from fly_ruler_core._core import (
-    # Model
-    BlockId, PortId, SystemId,
-    PyTopology,
-
-    # Analysis
-    PyRoutingTable, PyVectorLayout, PyModelDimensions,
-    PySignalMapping, PyManifoldMapping, PyProbeMapping,
-    PyExecutionSchedule,
-
-    # Execution
-    PyBlockContext, PyExecutionPlan, PySlicePlan,
-
-    # Compiler
-    PyCompiler,
-)
+import fly_ruler_core as fr
 ```
+
+主要公开符号：
+
+- **装饰器与声明**：`@fr.block`、`@fr.system`、`fr.input`、`fr.state`、`fr.dstate`、
+  `fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.constrain`、
+  `fr.effects`、`fr.export`、`fr.connect`（以及 `>>` 操作符）、`fr.outputs`（兼容旧写法）
+- **命名空间**：`fr.math`、`fr.resource`
+- **核心类型**：`Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、
+  `SystemDefinition`、`VariableSpace`
+- **编译器**：`Compiler`、`CompilerSpec`、`CompiledModel`
+- **积分器**：`ButcherTableau`、`get_tableau`
+- **序列化**：`dump_system`、`dump_system_to_file`
+
+`_core` 中的 `PyIrBuilder`、`PyCompiler`、`PyCompiledPlan` 等类型仅作为内部 FFI 实现，
+文档见 [Python 绑定](/dev/core/ffi)。
 
 ## 与 std 的关系
 
-- `fly_ruler_core` 提供 Python 包装层：`Compiler`、`CompiledModel`、`System` 等
-- `fly_ruler_std` 使用 `fly_ruler_core` 作为底层，在此之上构建 Block 和运行时
+- `fly_ruler_core` 负责：建模 DSL、拓扑分析、代码生成、编译产物（`CompiledModel`）。
+- `fly_ruler_std` 负责：标准 Block 实现、`MathBackend` 后端协议、物理库、Recorder/Trim/Linearization 运行时工具。
+
+`fly_ruler_std` 完全构建在 `fly_ruler_core` 之上；新增标准 Block 不涉及 core 变更。
 
 ## 开发命令
 
 ```bash
 cd packages/fly_ruler_core
-just setup       # 创建 venv + 安装 maturin
-just develop     # 开发模式构建（maturin develop）
+
+just setup       # uv sync，准备 Rust/Python 开发环境
+just develop     # maturin develop，将 _core 安装到当前 venv
 just test        # cargo test + pytest
-just check       # cargo clippy + cargo fmt --check
+just test-rs     # 仅 Rust 测试
+just test-py     # 仅 Python 测试
+just check       # clippy + ruff + mypy
+```
+
+针对 CodeGen 后端的测试示例：
+
+```bash
+pytest python/tests/test_codegen_numpy.py
+pytest python/tests/test_codegen_casadi.py
+pytest python/tests/test_codegen_jax.py
 ```
 
 ## 相关页面
 
 - [拓扑模型](/dev/core/model)
 - [分析管线](/dev/core/analysis)
-- [Python 绑定](/dev/core/ffi)
 - [编译器](/dev/core/compiler)
+- [Python 绑定](/dev/core/ffi)

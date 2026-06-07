@@ -4,8 +4,10 @@
 
 ## `fly_ruler_std.backends`
 
+Backend 类由 `fly_ruler_core` 提供并统一导出：
+
 ```python
-from fly_ruler_std.backends import NumpyBackend, CasADiBackend, JAXBackend
+from fly_ruler_core import NumpyBackend, CasADiBackend, JAXBackend
 ```
 
 三种数学后端。详见 [后端抽象](/dev/std/backend)。
@@ -27,9 +29,8 @@ uv add "fly-ruler-std[jax]"
 ```python
 from fly_ruler_std.blocks.physics import RigidBody6DOF, ConstantGravity, WGS84Gravity
 from fly_ruler_std.blocks.wind import SteadyWind, WindShear, DrydenTurbulence
-from fly_ruler_std.blocks.continous import StateSpace, TransferFunction, Integrator, Derivative, ZeroPole
+from fly_ruler_std.blocks.continous import StateSpace, TransferFunction, BoundedIntegrator, Derivative, ZeroPole
 from fly_ruler_std.blocks.actuator import SimpleActuator
-from fly_ruler_std.blocks.connection import Mux, Demux, Selector
 from fly_ruler_std.blocks.discrete import Delay, Memory
 ```
 
@@ -38,22 +39,17 @@ from fly_ruler_std.blocks.discrete import Delay, Memory
 所有 Block 遵循统一构造：
 
 ```python
-block = component_instance(key="
-    BlockClass,
-    name="unique_name",
-    config=BlockClass.Config(param=value, ...),
-)
+@fr.system
+def MySys():
+    block = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="plant")
+    # 访问端口：
+    block.u  # 输入 Signal
+    block.y  # 输出 Signal
 ```
 
-实例化后可访问端口：
+实例化后可通过属性访问端口（如 `block.in_port`、`block.out_port`、`block.x`）。
 
-```python
-block.in_port  # Symbol —— 作为连接目标或参数填充键
-block.out_port
-block.x         # 状态 Symbol
-```
-
-`block.config` 返回 Config 对象（如 `StateSpace.Config(xdim=2, udim=1, ydim=1)`）。
+`BlockClass.Config(param=value, ...)` 返回 Pydantic `BaseModel` 配置对象。
 
 ### 参数默认值
 
@@ -65,8 +61,6 @@ block.x         # 状态 Symbol
 - 会参与除法的参数使用非零默认值，例如质量、惯量、时间常数、翼展
 
 用户仍应在真实模型中用 `model.p.build({...})` 覆盖物理参数；默认值主要用于快速原型、测试和避免缺省参数造成的无意义 warning。缺省时 `model.p.build({})` 会自动填充已声明的默认值。
-
-底层 `model.build_p({path: value})` 仍然保留，适合调试完整拓扑 path 和布局。
 
 详见 [Block 总览](/guide/blocks/) 中各 Block 的 Config 和端口定义。
 
@@ -107,7 +101,7 @@ from fly_ruler_std.libs.units import Length, Speed, Mass, Force, Angle, Pressure
 
 ```python
 # Recorder
-from fly_ruler_std.runtime.record import Recorder
+from fly_ruler_std.runtime import Recorder
 
 # Trim
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
@@ -118,22 +112,20 @@ from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSp
 
 详见 [运行时工具](/guide/runtime)。
 
-## `fly_ruler_std.integrator`
+## 积分器
+
+积分器已从 `fly_ruler_std` 迁移到 `fly_ruler_core`。不再有运行时分派的积分器类，改用 `CompilerSpec(integrator="rk4")` 字符串接口：
 
 ```python
-from fly_ruler_std.integrator import (
-    EulerIntegrator,
-    MidpointIntegrator,
-    HeunIntegrator, ODE2Integrator,
-    BogackiShampineIntegrator, ODE3Integrator,
-    RK4Integrator,
-    DormandPrince5Integrator, ODE5Integrator,
-    DormandPrince8Integrator, ODE8Integrator,
-    create_integrator,
-)
+from fly_ruler_core import Compiler, CompilerSpec, ButcherTableau, get_tableau
+
+tableau = get_tableau("rk4")  # ButcherTableau(order=4, ...)
+model = Compiler(
+    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+).compile(builder, NumpyBackend)
 ```
 
-详见 [积分器与流形状态](/dev/std/integrator)。
+可用积分器名称：`"euler"`、`"midpoint"`、`"heun"`、`"bogacki_shampine"`、`"rk4"`、`"dormand_prince5"`、`"dormand_prince8"`（及对应别名）。详见 [积分器与流形状态](/dev/std/integrator)。
 
 ## `fly_ruler_std.codegen` — 原生代码生成
 
@@ -148,22 +140,20 @@ from fly_ruler_std.codegen import codegen, CodegenConfig, NativeCompiledModel
 ### 基本用法
 
 ```python
-from fly_ruler_core import Compiler, CompilerSpec, System
-from fly_ruler_std.backends import CasADiBackend
+from fly_ruler_core import Compiler, CompilerSpec, CasADiBackend
 from fly_ruler_std.codegen import codegen, CodegenConfig
-from fly_ruler_std.integrator import RK4Integrator
 
 # 1. 用 CasADiBackend 构建并编译系统
-system = fr.system
-# ... 添加 Block、连接、暴露端口 ...
-
-model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
+builder = MySys(name="demo")
+model = Compiler(
+    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="casadi")
+).compile(builder, CasADiBackend)
 
 # 2. 生成原生代码（单样本）
 native = codegen(model, CodegenConfig(batch_size=1))
 
 # 3. 调用方式与 CompiledModel 完全一致，但返回 NumPy 数组
-x_next, xd_next, y, mon = native.discrete_fn(0.0, x, xd, u, p)
+x_next, xd_next, y, effects = native.discrete_fn(0.0, x, xd, u, p)
 ```
 
 ### 批量执行（OpenMP）
@@ -177,8 +167,7 @@ native_batch = codegen(
 )
 
 # x_batch.shape == (16, n_x)
-x_next_b, xd_next_b, y_b, mon_b = native_batch.discrete_fn(0.0, x_batch, xd_batch, u_batch, p_batch)
-# x_next_b.shape == (16, n_x)
+x_next_b, xd_next_b, y_b, effects_b = native_batch.discrete_fn(0.0, x_batch, xd_batch, u_batch, p_batch)
 ```
 
 ### `CodegenConfig`
@@ -196,18 +185,16 @@ class CodegenConfig:
 
 缓存机制基于生成 C 源码与配置的内容哈希（SHA-256）。相同模型与配置在首次编译后会被缓存，后续调用直接加载已编译的共享库。
 
-由于 `fly_ruler_core` 已稳定系统级输入/输出布局（按暴露名称排序后分配 offset），同一模型跨进程重复 codegen 时应命中缓存。
-
 ### `NativeCompiledModel`
 
 `codegen()` 返回的 `NativeCompiledModel` 与输入的 `CompiledModel` 字段完全一致：
 
-- `continuous_fn(t, x, xd, u, p)`
-- `discrete_fn(t, x, xd, u, p)`
-- `constrain_fn(t, x, xd, u, p)`
-- 布局信息：`layout`、`routing`、`execution_plan`、`probe_layout` 等
+- `continuous_fn(t, x, xd, u, p)` — 返回 `(xdot, xd_next, y, effects)`
+- `discrete_fn(t, x, xd, u, p)` — 返回 `(xs, ys, effects_list)`
+- `constrain_fn(t, x, xd, u, p)` — 返回约束后的 `x`
+- `plan` — `PyCompiledPlan`
 
-区别仅在于：
+区别在于：
 
 1. `backend` 被替换为 `NumpyBackend`（函数返回 NumPy `ndarray`）。
 2. 底层由编译后的 C++ / pybind11 模块执行，而非 CasADi Python 前端。

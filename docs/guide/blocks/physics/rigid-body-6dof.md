@@ -100,10 +100,9 @@ $$\dot{\omega}_{\text{body}} = I^{-1}(M_{\text{body}} - \omega_{\text{body}} \ti
 ```python
 from fly_ruler_std.blocks.physics import RigidBody6DOF
 
-body = component(key=
-    RigidBody6DOF,
-    name="airframe",
-    config=RigidBody6DOF.Config(enable_external_mass=False),
+body = RigidBody6DOF(
+    RigidBody6DOF.Config(enable_external_mass=False),
+    key="airframe",
 )
 
 # 设置参数

@@ -45,10 +45,9 @@ $$y = C x + D u$$
 from fly_ruler_std.blocks.continous import TransferFunction
 
 # H(s) = (2s + 1) / (s^2 + 3s + 2)
-tf = component(key=
-    TransferFunction,
-    name="lowpass",
-    config=TransferFunction.Config(num=[0, 2, 1], den=[1, 3, 2]),
+tf = TransferFunction(
+    TransferFunction.Config(num=[0, 2, 1], den=[1, 3, 2]),
+    key="lowpass",
 )
 ```
 

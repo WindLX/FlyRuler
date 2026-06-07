@@ -15,23 +15,21 @@ just setup
 
 ```python
 import numpy as np
-from fly_ruler_core import Compiler, CompilerSpec, System
-from fly_ruler_std.backends import JAXBackend
+from fly_ruler_core import Compiler, CompilerSpec
+from fly_ruler_core import NumpyBackend
 from fly_ruler_std.blocks.continous import StateSpace
-from fly_ruler_std.integrator import RK4Integrator
 
-system = fr.system
-ss = component(key="
-    StateSpace,
-    name="ss",
-    config=StateSpace.Config(xdim=2, udim=1, ydim=1),
-)
-fr.add_input("control_input", dim=ss.u.dim)
-fr.connect(system.control_input, ss.u)
-fr.add_output("position", dim=ss.y.dim)
-fr.connect(ss.y, system.position)
+@fr.system
+def MySys():
+    u = fr.input("control_input", (1,))
+    ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="ss")
+    u >> ss.u
+    fr.export(position=ss.y)
 
-model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
+builder = MySys(name="my_sys")
+model = Compiler(
+    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+).compile(builder, NumpyBackend)
 ```
 
 ### 2. 创建单环境
@@ -66,11 +64,12 @@ new_state, info = env.step(state, jnp.ones((16, 1)) * 0.5)
 ### 4. CasADi + 原生加速
 
 ```python
-from fly_ruler_std.backends import CasADiBackend
+from fly_ruler_core import CasADiBackend
 from fly_ruler_env import CasADiEnv, CasADiVectorizedEnv
 
-system = fr.system
-model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
+model = Compiler(
+    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="casadi")
+).compile(builder, CasADiBackend)
 
 # 单环境 —— 自动编译为 native C++
 env = CasADiEnv(model)

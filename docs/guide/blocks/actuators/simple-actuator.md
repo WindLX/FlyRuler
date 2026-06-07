@@ -61,10 +61,8 @@ $$\dot{\text{pos}} = g \cdot (\text{cmd} - \text{pos})$$
 ```python
 from fly_ruler_std.blocks.actuator import SimpleActuator
 
-act = component(key=
-    SimpleActuator,
-    name="elevator",
-    config=SimpleActuator.Config(
+act = SimpleActuator(
+    SimpleActuator.Config(
         adim=1,
         is_trim=False,
         gain=[20.0],
@@ -72,6 +70,7 @@ act = component(key=
         position_lower=[-0.5],
         position_upper=[0.5],
     ),
+    key="elevator",
 )
 ```
 

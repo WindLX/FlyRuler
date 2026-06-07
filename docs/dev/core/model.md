@@ -1,27 +1,41 @@
 # 拓扑模型
 
-`model` 模块定义 FlyRuler 的核心数据结构：System、Block、Port 和 Topology。这些结构是分析、编译和执行的唯一权威来源。
+`model` 模块定义 FlyRuler 的核心数据结构：System、Block、Port 和 Topology。它们是 Rust 内核分析、编译和执行的唯一权威来源。对于普通用户而言，这些结构通过 `PyIrBuilder` 间接创建，不直接操作 `Topology`。
+
+## 用户可见的入口：PyIrBuilder
+
+`PyIrBuilder` 是 Python 声明层与 Rust 内核之间的 authoring-time 对象。
+
+- `@fr.block` 和 `@fr.system` 函数体中的所有声明（`fr.input`、`fr.state`、`fr.connect` 等）都写入当前线程的 `PyIrBuilder`。
+- 用户拿到的是 `BlockHandle` / `SubsystemHandle` / `Signal` 等路径化对象，不是内部 Rust ID。
+- `PyIrBuilder` 最终通过 `PyCompiler.compile_from_builder()` 进入 Rust 7 步编译管线。
 
 ## 核心实体
 
-### `SystemId`, `BlockId`, `PortId`
+### `SystemDefinition` / `BlockDefinition`
 
-基于 `slotmap` 的无序稳定 ID，支持 `Copy` 和序列化。
+`@fr.system` 和 `@fr.block` 返回的装饰器包装对象。调用它们会触发一次声明执行，生成新的作用域并写入 `PyIrBuilder`。
 
-### `SystemData`
+### `BlockHandle` / `SubsystemHandle`
 
-层级化系统容器，管理子系统、Block 和系统输入/输出端口。默认包含一个根系统。
+Python 侧拿到的句柄，携带 `path` 字段（例如 `"Root::plant"`、`"Root::ctrl::gain"`）。用于连接和引用端口：
 
-### `BlockData`
+```python
+gain = Gain(key="gain")
+ctrl >> gain.u      # 或 fr.connect(ctrl, gain.u)
+```
 
-最小计算单元的结构描述：
+### `Signal`（`PySignal`）
 
-- 名称、类型标签
-- 所属系统
-- 输出端口的 `source` 属性（`"state"` 或 `"input"`）
-- 关联的所有端口
+路径化的信号对象，支持重载的代数运算：
 
-### `PortData`
+```python
+y = 2.0 * u + bias
+```
+
+每个 `Signal` 携带：名称、路径、维度、数据类型、单位、描述，以及可选的流形语义（`Euclidean` 或 `SO3`）。
+
+### `PortKind`
 
 端口统一表示七种接口：
 
@@ -39,48 +53,47 @@
 
 ### `Topology`
 
-核心协调器，维护：
+Rust 内部协调器，维护 system / block / port 三个 slot map 以及连接关系。Python 用户不直接构造 `Topology`，它由 Rust `materialize` 步骤从 `SystemIr` 生成。
 
-```
-systems: SlotMap<SystemId, SystemData>
-blocks:  SlotMap<BlockId, BlockData>
-ports:   SlotMap<PortId, PortData>
-connections: SecondaryMap<PortId, PortId>  // src → tgt
-```
+## 作用域规则
+
+- **Block 作用域**：可调用 `fr.input`、`fr.state`、`fr.dstate`、`fr.param`、`fr.output`、
+  `fr.dynamics`、`fr.next_step`、`fr.constrain`、`fr.effects`。
+- **System 作用域**：可调用 `fr.input`、`fr.export`、`fr.connect`、`>>`。
+- **嵌套子系统**：通过 `begin_subsystem` / `end_subsystem` 管理层级路径。
 
 ## 连接规则
 
-1. 一个输入端口只能连接一个输出端口（多对一）
-2. 两端数据类型相同
-3. 两端维度兼容
-4. 输出不能连输出，输入不能连输入
+1. 一个输入端口只能连接一个输出端口（多对一）。
+2. 两端数据类型相同。
+3. 两端维度兼容。
+4. 输出不能连输出，输入不能连输入。
 
-## API 示意
+推荐使用操作符语法：
 
-```rust
-let mut topology = Topology::new();
-
-// 添加子系统
-let subsys = topology.add_subsystem(Some(root), "Subsystem")?;
-
-// 添加 Block
-let block = topology.add_block(subsys, "BlockName", "TypeName", false)?;
-
-// 添加端口
-let in_port = topology.add_input_port_to_block(
-    block, "input", Dimension::scalar(), false, DType::F64, "...", "unit"
-)?;
-let out_port = topology.add_output_port_to_block(
-    block, "output", Dimension::scalar(), DType::F64, "...", "unit"
-)?;
-
-// 连接
-topology.connect(out_port, in_port)?;
+```python
+src >> dst
 ```
 
-Topology 序列化由 `serde` 支持，使用自定义序列化器处理 `SecondaryMap`。
+等效于：
+
+```python
+fr.connect(src, dst)
+```
+
+## 路径作为稳定标识
+
+所有运行时暴露的类型都使用**路径字符串**作为稳定标识，例如：
+
+```text
+Root::plant::force_body
+Root::ctrl::gain::y
+```
+
+Rust 内部 `SystemId` / `BlockId` / `PortId` 从不跨越 FFI 边界。这一设计保证了编译产物在不同运行、不同进程间可复用，也使得 codegen 缓存和 Parquet 列名稳定。
 
 ## 相关页面
 
-- [分析管线](/dev/core/analysis) — Topology 的下游消费者
-- [Python 绑定](/dev/core/ffi) — PyTopology 暴露
+- [内核概览](/dev/core/)
+- [分析管线](/dev/core/analysis)
+- [Python 绑定](/dev/core/ffi)
