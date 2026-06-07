@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Generic, Type
+from typing import Any, Generic
 
 from fly_ruler_core._core import PyCompiledPlan, PyVariableSpacePlan
 from fly_ruler_core.codegen.model_mixin import ModelMixin
@@ -27,10 +28,10 @@ class CompiledModule:
         The complete generated Python source (for debugging / inspection).
     continuous_fn : callable
         ``(t, x_flat, xd_flat, u_flat, p_flat, **kw) -> (xdot, xd_next, y, effects)``
-    discrete_fn : callable
-        ``(t, x_flat, xd_flat, u_flat, p_flat, **kw) -> (x_next, xd_next, y, effects)``
-    constrain_fn : callable
-        ``(t, x_flat, xd_flat, u_flat, p_flat, **kw) -> x_constrained_flat``
+    discrete_fn : callable | None
+        Multi-step integration function.
+    constrain_fn : callable | None
+        Post-integration constraint function.
     n_x : int
         Continuous state dimension.
     n_xdot : int
@@ -47,8 +48,8 @@ class CompiledModule:
 
     source_code: str
     continuous_fn: StepFnType
-    discrete_fn: Callable[..., Any] | None = None
-    constrain_fn: Callable[..., Any] | None = None
+    discrete_fn: Callable[..., object] | None = None
+    constrain_fn: Callable[..., object] | None = None
 
     # Dimension info
     n_x: int = 0
@@ -65,7 +66,7 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
 
     module: CompiledModule
     plan: PyCompiledPlan
-    backend: Type[Any]
+    backend: type
 
     # Extra metadata
     dt: float = 0.0
@@ -102,7 +103,7 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
         return self.module.discrete_fn
 
     @property
-    def constrain_fn(self) -> Callable[..., Any]:
+    def constrain_fn(self) -> Callable[..., object]:
         if self.module.constrain_fn is None:
             raise RuntimeError("Generated module has no constrain_fn")
         return self.module.constrain_fn
@@ -128,7 +129,6 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
                 unit=ref.unit,
                 description=ref.description,
                 default_value=ref.default_value,
-                port=None,
             )
             for ref in plan.refs
         ]
@@ -143,7 +143,7 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
             read_fn=read_fn,
         )
 
-    def dump(self) -> dict[str, Any]:
+    def dump(self) -> dict[str, object]:
         return {
             "backend": self.backend.__name__
             if hasattr(self.backend, "__name__")

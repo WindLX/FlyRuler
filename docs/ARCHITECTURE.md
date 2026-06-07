@@ -2,7 +2,7 @@
 
 本文档描述 `fly_ruler_core` 的设计目标、模块边界、核心数据流、Python↔Rust FFI 交互边界与扩展约束，用于支持内核开发与架构讨论。
 
-> 更新日期: 2026-06-06 | 状态: post eval-mode removal + CodeGen-first architecture
+> 更新日期: 2026-06-07 | 状态: post Phase M + Jinja2 template engine
 
 ## 1. 设计目标
 
@@ -37,10 +37,10 @@ Rust 内核
         │  返回 PyCompiledPlan（path-keyed 只读元数据）
         ▼
 Python 运行时层（compiler.py → CodeGen → CompiledModel）
-  ├── CodeGen 源码生成（StructuralCodeGen → NumPy/CasADi/JAX backend）
+  ├── CodeGen 源码生成（StructuralCodeGen → Jinja2 模板 → NumPy/CasADi/JAX backend）
   ├── 生成的纯 Python 源码（unpack/pack helpers, block functions, system orchestration）
   ├── 平坦向量 ↔ 结构化 SymbolGroup 转换
-  └── 积分器（ODE 适配 + 约束施加）
+  └── 内联 Butcher tableau 积分器（discrete_fn 返回多步轨迹）
 ```
 
 ## 3. FFI 交互边界详解
@@ -136,7 +136,7 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 
 **关键设计决策**：
 - **CodeGen-first**：不再有 AST 解释执行。所有运行时逻辑内联为生成的 Python 源码。
-- 三个 CodeGen backend（NumPy/CasADi/JAX）通过 `StructuralCodeGen` Template Method 共享结构逻辑，仅表达式 lowering 不同。
+- 三个 CodeGen backend（NumPy/CasADi/JAX）通过 `StructuralCodeGen` Template Method + Jinja2 模板共享结构逻辑，仅表达式 lowering 不同。
 - Rust 不参与执行——不需要 GIL 持有、不涉及 numpy 内存传递。
 - 唯一在执行时跨越 FFI 的调用是 `get_op_spec(op_name)`（查找操作符的后端方法名，返回字符串，仅在源码生成时使用）。
 
@@ -163,7 +163,7 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 | 数值数组（numpy/CasADi/JAX） | 编译产物只描述布局，数值在 Python 闭包内流动 |
 | `BlockId`, `PortId`, `SystemId` | 编译时转换为稳定 path 字符串 |
 | `MathBackend` 实现 | Rust 核不知后端存在；通过 `get_op_spec` 按名分发 |
-| 积分器 | Python 侧 pure-Python 抽象类 |
+| 积分器运行时类 | 已移除 — 积分器在 codegen 时内联为 Butcher tableau |
 | `VariableSpace` | Python 侧从 `PyVariableSpacePlan` 构建 |
 
 ## 4. 核心实体模型
@@ -232,9 +232,9 @@ compile_system_ir_inner(system_ir)  [ffi/compiled.rs]
 2. 所有声明调用通过 PyO3 写入 Rust `PyIrBuilder`，表达式树在 Rust 侧构造
 3. `PyCompiler.compile_from_builder()` 在 Rust 侧完成全部拓扑分析
 4. `PyCompiledPlan` 返回 Python 侧，携带所有 path-keyed 执行元数据
-5. Python `compiler.py` 消费 plan，通过 CodeGen backend 生成纯 Python 源码（NumPy/CasADi/JAX）
-6. 生成的源码中有 `continuous_fn` / `constrain_fn` / `discrete_fn`；`discrete_fn` 内联 Euler 积分循环返回多步轨迹，所有表达式内联为 `np.*` / `ca.*` / `jnp.*` 调用
-7. 积分器以 ODE 适配器模式包裹 continuous_fn + constrain_fn
+5. Python `compiler.py` 消费 plan，通过 CodeGen backend + Jinja2 模板生成纯 Python 源码（NumPy/CasADi/JAX）
+6. 生成的源码中有 `continuous_fn` / `constrain_fn` / `discrete_fn`；`discrete_fn` 内联 Butcher tableau 积分器返回多步轨迹 `(xs, ys, effects_list)`，支持 Euler / Midpoint / Heun / RK4 / Bogacki-Shampine / Dormand-Prince 5/8
+7. 约束在积分后通过 `constrain_fn` 施加；JAX 后端使用 `lax.scan` 优化循环
 8. 记录器将结果输出为 Parquet 等外部格式
 
 `fly_ruler_core` 覆盖第 2 到第 6 步之间的 Rust 编译与 CodeGen 源码生成。
@@ -273,7 +273,6 @@ compile_system_ir_inner(system_ir)  [ffi/compiled.rs]
 以下能力不属于 `fly_ruler_core` 的职责边界：
 
 - 标准物理模型库（属于 `fly_ruler_std`）
-- 积分算法的具体实现（属于 `fly_ruler_std` 的 `Integrator` 子类）
 - Parquet 数据浏览（属于 `fly_ruler_plot`）
 - Web 界面（属于 `fly_ruler_graph` / `fly_ruler_plot`）
 - 自动微分和 JIT 编译（由 CodeGen 后端生态提供，如 CasADi/JAX）

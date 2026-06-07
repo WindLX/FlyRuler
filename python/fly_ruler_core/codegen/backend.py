@@ -10,7 +10,6 @@ system-level orchestration).  See ``structural_codegen.py``.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any
 
 from fly_ruler_core._core import PyCompiledPlan, PyExprNode
 
@@ -32,18 +31,18 @@ class CodeGenBackend(ABC):
     @abstractmethod
     def generate(
         self,
-        plan: "PyCompiledPlan",
-        resource_map: dict[str, dict[str, Any]] | None = None,
+        plan: PyCompiledPlan,
+        resource_map: dict[str, dict] | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
-    ) -> Any:
+    ) -> object:
         """Generate a complete Python module from a compilation plan.
 
         Parameters
         ----------
         plan : PyCompiledPlan
             Rust-compiled plan containing block programs, layouts, and metadata.
-        resource_map : dict[str, dict[str, Any]] | None
+        resource_map : dict | None
             Optional mapping of resource path → raw resource data dict.
         dt : float
             Simulation timestep (default 0.01).
@@ -61,8 +60,8 @@ class CodeGenBackend(ABC):
     @abstractmethod
     def generate_source(
         self,
-        plan: "PyCompiledPlan",
-        resource_map: dict[str, dict[str, Any]] | None = None,
+        plan: PyCompiledPlan,
+        resource_map: dict[str, dict] | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
     ) -> str:
@@ -77,7 +76,7 @@ class CodeGenBackend(ABC):
     @abstractmethod
     def lower_expr(
         self,
-        node: "PyExprNode",
+        node: PyExprNode,
         var_env: dict[str, str],
     ) -> str:
         """Lower a single ``PyExprNode`` to a Python source string.

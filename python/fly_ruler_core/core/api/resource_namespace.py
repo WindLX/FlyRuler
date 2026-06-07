@@ -25,11 +25,6 @@ from ..._core import PyResource, _fr_resource, _get_current_builder
 _RESOURCE_REGISTRY: dict[str, dict[str, Any]] = {}
 
 
-def _get_resource_data(path: str) -> dict[str, Any] | None:
-    """Retrieve raw resource data for a given path."""
-    return _RESOURCE_REGISTRY.get(path)
-
-
 class ResourceNamespace:
     """资源声明命名空间，通过 ``fr.resource`` 访问。"""
 

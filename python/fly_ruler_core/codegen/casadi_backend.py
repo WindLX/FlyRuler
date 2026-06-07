@@ -22,13 +22,9 @@ Key differences from NumPy
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
 
-from fly_ruler_core._core import get_op_spec
+from fly_ruler_core._core import PyExprNode, get_op_spec
 from fly_ruler_core.codegen.structural_codegen import StructuralCodeGen
-
-if TYPE_CHECKING:
-    from fly_ruler_core._core import PyExprNode
 
 # Regex to parse a Python tuple-of-ints string, e.g. "(2, 3)" or "(3,)"
 _SHAPE_RE = re.compile(r"^\((\s*\d+\s*,)*(\s*\d+\s*)?\)$")
@@ -197,7 +193,7 @@ class CasADiCodeGen(StructuralCodeGen):
 
     def lower_expr(
         self,
-        node: "PyExprNode",
+        node: PyExprNode,
         var_env: dict[str, str],
     ) -> str:
         """Recursively lower a PyExprNode to a Python expression string."""
@@ -216,7 +212,7 @@ class CasADiCodeGen(StructuralCodeGen):
         else:
             return f"{self._alias}.DM([])  # unknown kind: {kind}"
 
-    def _lower_signal(self, node: "PyExprNode", var_env: dict[str, str]) -> str:
+    def _lower_signal(self, node: PyExprNode, var_env: dict[str, str]) -> str:
         """Lower a signal node to a variable reference."""
         path = node.path or ""
         name = node.name or ""
@@ -239,7 +235,7 @@ class CasADiCodeGen(StructuralCodeGen):
             return f"{self._alias}.DM([])"
         return self._literal_py(value)
 
-    def _lower_expr(self, node: "PyExprNode", var_env: dict[str, str]) -> str:
+    def _lower_expr(self, node: PyExprNode, var_env: dict[str, str]) -> str:
         """Lower an expression node."""
         op = node.op
         if op is None:
@@ -307,7 +303,7 @@ class CasADiCodeGen(StructuralCodeGen):
         all_args = args_lowered + [f"{k}={v}" for k, v in kwargs_lowered.items()]
         return f"{self._alias}.{target}({', '.join(all_args)})"
 
-    def _lower_resource_call(self, node: "PyExprNode", var_env: dict[str, str]) -> str:
+    def _lower_resource_call(self, node: PyExprNode, var_env: dict[str, str]) -> str:
         """Lower a resource_call expression."""
         resource_node = (node.kwargs or {}).get("resource")
         if resource_node is None or resource_node.kind != "resource":
@@ -318,7 +314,7 @@ class CasADiCodeGen(StructuralCodeGen):
         args_str = ", ".join(args_lowered)
         return f"_RESOURCES[{resource_path!r}]([{args_str}])"
 
-    def _lower_list(self, node: "PyExprNode", var_env: dict[str, str]) -> str:
+    def _lower_list(self, node: PyExprNode, var_env: dict[str, str]) -> str:
         """Lower a list node to a CasADi vertical concatenation."""
         items = node.items or []
         if not items:
@@ -335,7 +331,7 @@ class CasADiCodeGen(StructuralCodeGen):
     # Literal Python representation (CasADi-specific)
     # ------------------------------------------------------------------
 
-    def _literal_py(self, value: Any) -> str:
+    def _literal_py(self, value: object) -> str:
         """Convert a Python value to a CasADi literal expression.
 
         Scalars → ``ca.SX(1.0)``
@@ -353,14 +349,14 @@ class CasADiCodeGen(StructuralCodeGen):
             return self._list_to_dm(value.tolist())
         return f"{self._alias}.DM({value!r})"
 
-    def _list_to_dm(self, lst: list[Any]) -> str:
+    def _list_to_dm(self, lst: list) -> str:
         """Convert a nested Python list to ``ca.DM([[1, 2], [3, 4]])`` code."""
         if not lst:
             return f"{self._alias}.DM([])"
         flat = self._flatten_list(lst, 0)
         return f"{self._alias}.DM({flat})"
 
-    def _flatten_list(self, lst: list[Any], depth: int) -> str:
+    def _flatten_list(self, lst: list, depth: int) -> str:
         """Recursively format a nested list."""
         if not isinstance(lst, list):
             return repr(lst)
@@ -368,46 +364,9 @@ class CasADiCodeGen(StructuralCodeGen):
         return "[" + ", ".join(items) + "]"
 
     # ------------------------------------------------------------------
-    # Resource initialization (CasADi-specific: uses ca.interpolant)
+    # Resource initialization (delegated to shared Jinja2 template)
     # ------------------------------------------------------------------
-
-    def _emit_resource_init(
-        self, w: Any, resource_map: dict[str, dict[str, Any]]
-    ) -> None:
-        """Emit the resource initialization function for CasADi interpolators.
-
-        Uses ``ca.interpolant`` for creating lookup-table functions.
-        """
-        w("def _build_interpolator(data):")
-        w("    import casadi as _ca")
-        w("    grid_points = [_ca.DM(g) for g in data.get('grid_points', [])]")
-        w("    values = _ca.DM(data.get('values', []))")
-        w("    method = data.get('method', 'linear')")
-        w("    n_out = data.get('n_out')")
-        w("    ")
-        w("    # CasADi interpolant: name, interpolator_type, grid, values")
-        w("    if len(grid_points) != 1:")
-        w("        raise NotImplementedError(")
-        w("            'Multi-dimensional interpolants not yet'")
-        w("            ' supported in CasADi CodeGen'")
-        w("        )")
-        w("    grid = grid_points[0]")
-        w("    solver = 'linear' if method == 'linear' else 'bspline'")
-        w("    ")
-        w("    def _interpolate(coords):")
-        w("        if len(coords) != 1:")
-        w("            raise ValueError(f'Expected 1 coordinate, got {len(coords)}')")
-        w("        x_sym = _ca.SX.sym('x')")
-        w("        interp = _ca.interpolant('f', solver, [grid], values)")
-        w("        f = _ca.Function('f', [x_sym], [interp(_ca.vertcat(x_sym))])")
-        w("        coord_scalar = float(_ca.DM(coords[0]))")
-        w("        return f(coord_scalar)")
-        w("    return _interpolate")
-        w("")
-        w("def _init_resources(resource_data):")
-        w("    _RESOURCES = {}")
-        w("    if resource_data:")
-        w("        for path, data in resource_data.items():")
-        w("            _RESOURCES[path] = _build_interpolator(data)")
-        w("    return _RESOURCES")
-        w("")
+    # _emit_resource_init is implemented in StructuralCodeGen via
+    # the resource_init.jinja2 template.  CasADi's default property values
+    # (_resource_init_backend_type="casadi", _resource_init_backend_module="casadi",
+    # _resource_init_local_alias="_ca") match CasADi exactly.

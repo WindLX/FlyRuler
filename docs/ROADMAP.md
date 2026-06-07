@@ -13,11 +13,15 @@
 | # | 决策 | 说明 |
 |---|------|------|
 | 1 | **Resource 数据留在 Python 侧** | Rust 只接收 `{name, kind, shape, dtype}` 元数据 |
-| 2 | **CodeGen 替代 eval** | Rust 编译器输出 `CompilationReport`，Python CodeGen 生成 `.py` 文件 |
+| 2 | **CodeGen 替代 eval** | Rust 编译器输出编译产物，Python CodeGen 生成 `.py` 文件 |
 | 3 | **System 无 return** | `fr.export()` 是声明动作，不是返回值 |
 | 4 | **Param/Output dim 自动推断** | 从 default/value 推导，用户可覆盖 |
 | 5 | **删除 identity op** | 语义已被 `override_expr_meta` 覆盖，保留造成混淆 |
 | 6 | **path-keyed 设计保持不变** | FFI 继续返回字符串路径，不暴露内部 ID |
+| 7 | **Jinja2 模板化 CodeGen** | 源码生成使用 Jinja2 模板代替字符串 emit（可读性、可调试性、可测试性） |
+| 8 | **Butcher tableau 内联** | 积分器在 codegen 时展开，不依赖运行时积分器类 |
+| 9 | **discrete_fn = 多步轨迹** | discrete_fn 返回 `(xs, ys, effects_list)` 列表，已合并 simulate 行为 |
+| 10 | **JAX lax.scan** | JAX 后端使用 `jax.lax.scan` 代替 Python for 循环，支持 jit |
 
 ---
 
@@ -44,10 +48,59 @@
 | Phase H2 | CodeGen 后端架构重构（StructuralCodeGen 提取） | — | ✅ 已完成 (2026-06-06) | Template Method + 9 backend hooks，NumPyCodeGen 775→251 行 |
 | Phase I | `GeneratedModel` + 语义化接口 + Hook 完善 + TDD | RUNTIME_API_DESIGN | ✅ 已完成 (2026-06-06) | Hook 9→17、ModelMixin 提取、dt/source_path、backend 选择、测试 51→66 |
 | Phase J | 移除 eval 模式（CodeGen 稳定后） | COMPILER_BACKEND_DESIGN §10.1 | ✅ 已完成 (2026-06-06) | 删除 evaluator.py/test_runtime_programs.py，CompiledModel 统一为 codegen 生成 |
+| Phase M | 积分器内联 + Jinja2 模板化 + JAX lax.scan + RKMK | — | ✅ 已完成 (2026-06-07) | discrete_fn 内联 Butcher tableau、Jinja2 模板化 discrete_fn/so3_helpers、JAX lax.scan、CasADi SO3 兼容、删除 8 个旧积分器文件 (844行)、Hook 扩充 17→25 |
 
 ---
 
 ## 已完成阶段的详细记录
+
+### Phase M — 积分器内联 + Jinja2 模板化 + JAX lax.scan + RKMK 支持
+
+**时间**: 2026-06-06 ~ 2026-06-07
+
+**核心改动**: discrete_fn 合并 simulate 行为为多步轨迹返回；积分器在 CodeGen 时通过
+Butcher tableau 内联展开；引入 Jinja2 模板引擎替换字符串 `w("...")` emit；JAX 后端
+使用 `jax.lax.scan` 实现循环优化；删除已废弃的运行时积分器代码。
+
+**关键设计变更**:
+- `discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps) -> (xs, ys, effects_list)`
+- `CompilerSpec.integrator: str | None` → codegen 消费（默认 "euler"）
+- 7 个可用积分器: euler, midpoint, heun, rk4, bogacki-shampine, dormand-prince_5, dormand-prince_8
+- Jinja2 模板位于 `codegen/templates/`:
+  - `discrete_fn.jinja2` — NumPy/CasADi 标准循环
+  - `discrete_fn_scan.jinja2` — JAX lax.scan 变体
+  - `so3_helpers.jinja2` — SO3 数学帮助函数（backend hook 参数化）
+- Backend function-name hook 属性（`_norm_fn`, `_array_fn`, `_concat_fn`, `_where_fn`, `_cross_fn`, `_sin_fn`, `_cos_fn`）解决 CasADi/NP/JAX API 差异
+- Hook 扩充 17→25（8 个新 function-name hooks + 3 个 template/import hooks）
+
+**删除文件** (8 个，844 行):
+- `integrator/rk.py`, `integrator/so3.py`, `integrator/base.py`, `integrator/backend.py`, `integrator/config.py`, `integrator/factory.py`, `integrator/methods.py`, `integrator/passthrough.py`
+
+**保留文件**: `integrator/__init__.py`（仅导出 `ButcherTableau`, `get_tableau`）, `integrator/tableau.py`
+
+**新增文件**:
+- `codegen/templates/__init__.py` — Jinja2 环境 + render() 辅助函数
+- `codegen/templates/discrete_fn.jinja2` — 标准 discrete_fn 模板
+- `codegen/templates/discrete_fn_scan.jinja2` — JAX lax.scan discrete_fn 模板
+- `codegen/templates/so3_helpers.jinja2` — SO3 数学帮助函数模板
+
+**修改文件**:
+- `codegen/structural_codegen.py` — 新增 backend hook 属性 + Jinja2 render 调用 + `_emit_so3_helpers` 模板化
+- `codegen/jax_backend.py` — `_discrete_fn_template` override + `_emit_extra_imports`
+- `codegen/casadi_backend.py` — 5 个 backend function-name hook override
+- `codegen/backend.py` — `generate()`/`generate_source()` 新增 `integrator` 参数
+- `codegen/models.py` — 移除 `simulate` 字段，更新 `discrete_fn` 类型
+- `compiler.py` — 传递 `integrator` 参数
+- `__init__.py` — 更新 integrator 导出
+- `tests/test_codegen_numpy.py` — 新增 integrator 测试
+- `tests/test_codegen_backends.py` — 新增跨 backend discrete_fn 一致性测试
+- `tests/test_api_compliance.py` — 更新 discrete_fn 调用
+
+**验证**: 212 tests 通过 (Python), 179 tests 通过 (Rust)
+
+---
+
+### Phase L — Bug 修复: subsystem + norm + auto_expr_block
 
 ### Phase L — Bug 修复: subsystem + norm + auto_expr_block
 
@@ -185,7 +238,11 @@
 
 ## 下一阶段候选
 
-当前 Phase I/K/L 已完成。CodeGen 已有 3 个 backend (NumPy/CasADi/JAX)，203 测试全过（2026-06-06）。
+Phase J/M 已完成，eval 模式已彻底移除。CodeGen 有 3 个 backend (NumPy/CasADi/JAX，212 tests 全部通过（2026-06-07）。
+
+Phase 4（当前）：文档更新 + 深度 Jinja2 模板化（continuous_fn, constrain_fn, unpack_pack, block_functions, resource_init）。
+
+剩余字符串 emit 代码已识别：`_emit_unpack_pack`, `_emit_block_functions`, `_emit_continuous_fn`, `_emit_constrain_fn`, `_emit_resource_init`（3 backends 重复）, `_emit_so3_apply_exp`, `_emit_so3_dexp_inv_correction`。
 
 ---
 
@@ -267,17 +324,20 @@
 **架构**:
 ```
 CodeGenBackend (ABC)
-└── StructuralCodeGen (CodeGenBackend)   ← 新增，~380 行结构逻辑
-    ├── Backend hooks (9 个)：_alias, _import, _zeros(), _asarray(), ...
+└── StructuralCodeGen (CodeGenBackend)   ← ~930 行结构逻辑 + Jinja2 模板
+    ├── Backend hooks (~25 个)：_alias, _import, _zeros(), _asarray(), ...
+    │   + 8 function-name hooks (_norm_fn, _array_fn, _concat_fn, ...)
+    │   + _discrete_fn_template (Jinja2 模板选择)
     ├── 结构 emitter：_emit_unpack_pack, _emit_block_functions, ...
+    │   (部分已迁移到 Jinja2 模板，如 discrete_fn, so3_helpers)
     └── generate() — 模板方法
 
-NumPyCodeGen (StructuralCodeGen)         ← 775→251 行
-CasADiCodeGen / JAXCodeGen               ← 未来 ~200 行
+NumPyCodeGen (StructuralCodeGen)         ← ~270 行
+CasADiCodeGen / JAXCodeGen               ← ~410 / ~290 行
 ```
 
-**设计决策**: 不使用 Jinja2（重型依赖）、Python AST（太底层）、新 IR（PyExprNode 已是 IR）。结构代码中所有 `np.xxx` 替换为 hook 调用（如 `self._zeros(shape)`），字节级一致。
+**设计决策**: Phase M 引入了 Jinja2 模板引擎（`discrete_fn.jinja2`, `discrete_fn_scan.jinja2`, `so3_helpers.jinja2`），解决了字符串 emit 在可读性、可调试性和跨 backend 兼容性上的痛点。模板通过 backend hook 属性（如 `_norm_fn`, `_where_fn`）参数化，同一模板适配 NumPy/CasADi/JAX。
 
-**新增文件**: `codegen/structural_codegen.py`
-**修改文件**: `codegen/numpy_backend.py` (775→251 行), `codegen/__init__.py`, `codegen/backend.py`
-**验证**: Python 128 passed, Rust 179 passed
+**新增文件**: `codegen/templates/`（`__init__.py` + 3 个 `.jinja2` 模板）
+**修改文件**: `codegen/structural_codegen.py`, `codegen/numpy_backend.py`, `codegen/casadi_backend.py`, `codegen/jax_backend.py`
+**验证**: 212 tests 通过 (Python), 179 tests 通过 (Rust)

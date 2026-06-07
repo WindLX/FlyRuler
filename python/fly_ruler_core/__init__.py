@@ -10,7 +10,6 @@ from ._core import (
 from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
 from .compiler import Compiler, CompilerSpec
 from .core import (
-    Backend,
     BlockDefinition,
     BlockHandle,
     IndexExpr,
@@ -80,8 +79,6 @@ __all__ = [
     "connect",
     "math",
     "resource",
-    # Backend
-    "Backend",
     "MathNamespace",
     "ResourceNamespace",
     # Types

@@ -49,7 +49,8 @@ Python 运行时层
   ├── 闭包生成（continuous_fn, discrete_fn, constrain_fn）
   ├── 表达式求值器（lower_expr_node → MathBackend）
   ├── 扁平向量 ↔ SymbolGroup 转换
-  └── EvalContext（resource_data, resources 缓存）
+  ├── EvalContext（resource_data, resources 缓存）
+  └── CodeGen Jinja2 模板生成源码（3 个 backend: NumPy/CasADi/JAX）
 ```
 
 ### 单向依赖
@@ -116,7 +117,7 @@ FFI 层所有 Python 可见类型使用稳定字符串路径（如 `"Root.block:
 | `COMPILER_BACKEND_DESIGN.md` | 编译器后端/CodeGen 设计（v1.0） |
 | `RUNTIME_API_DESIGN.md` | 运行时 API 设计（v1.0） |
 
-当前处于 Phase 3（删除 shim 目录）→ Phase B/C（dim 自动推断）过渡期。
+当前处于 Phase 3（删除 shim 目录）→ Phase B/C（dim 自动推断）过渡期 → Phase M（积分器内联 + Jinja2 模板化）已完成。
 
 ## 工作规则与约束
 

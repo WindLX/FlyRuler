@@ -16,13 +16,12 @@ prefix differ (``jnp`` instead of ``np``).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
 
-from fly_ruler_core._core import get_op_spec
+from fly_ruler_core._core import PyExprNode, get_op_spec
 from fly_ruler_core.codegen.structural_codegen import StructuralCodeGen
 
-if TYPE_CHECKING:
-    from fly_ruler_core._core import PyExprNode
+_EM = Callable[[str], None]
 
 
 class JAXCodeGen(StructuralCodeGen):
@@ -54,7 +53,7 @@ class JAXCodeGen(StructuralCodeGen):
     def _import(self) -> str:
         return "import jax.numpy as jnp"
 
-    def _emit_extra_imports(self, w: Any) -> None:
+    def _emit_extra_imports(self, w: _EM) -> None:
         """Emit JAX-specific extra imports for lax.scan."""
         w("import jax")
         w("import jax.lax as lax")
@@ -88,7 +87,7 @@ class JAXCodeGen(StructuralCodeGen):
 
     def lower_expr(
         self,
-        node: "PyExprNode",
+        node: PyExprNode,
         var_env: dict[str, str],
     ) -> str:
         """Recursively lower a PyExprNode to a Python expression string."""
@@ -107,7 +106,7 @@ class JAXCodeGen(StructuralCodeGen):
         else:
             return f"{self._alias}.array([])  # unknown kind: {kind}"
 
-    def _lower_signal(self, node: "PyExprNode", var_env: dict[str, str]) -> str:
+    def _lower_signal(self, node: PyExprNode, var_env: dict[str, str]) -> str:
         """Lower a signal node to a variable reference."""
         path = node.path or ""
         name = node.name or ""
@@ -130,7 +129,7 @@ class JAXCodeGen(StructuralCodeGen):
             return f"{self._alias}.array([])"
         return self._literal_py(value)
 
-    def _lower_expr(self, node: "PyExprNode", var_env: dict[str, str]) -> str:
+    def _lower_expr(self, node: PyExprNode, var_env: dict[str, str]) -> str:
         """Lower an expression node."""
         op = node.op
         if op is None:
@@ -198,7 +197,7 @@ class JAXCodeGen(StructuralCodeGen):
         all_args = args_lowered + [f"{k}={v}" for k, v in kwargs_lowered.items()]
         return f"{self._alias}.{target}({', '.join(all_args)})"
 
-    def _lower_resource_call(self, node: "PyExprNode", var_env: dict[str, str]) -> str:
+    def _lower_resource_call(self, node: PyExprNode, var_env: dict[str, str]) -> str:
         """Lower a resource_call expression."""
         resource_node = (node.kwargs or {}).get("resource")
         if resource_node is None or resource_node.kind != "resource":
@@ -209,7 +208,7 @@ class JAXCodeGen(StructuralCodeGen):
         args_str = ", ".join(args_lowered)
         return f"_RESOURCES[{resource_path!r}]([{args_str}])"
 
-    def _lower_list(self, node: "PyExprNode", var_env: dict[str, str]) -> str:
+    def _lower_list(self, node: PyExprNode, var_env: dict[str, str]) -> str:
         """Lower a list node."""
         items = node.items or []
         lowered = [self.lower_expr(item, var_env) for item in items]
@@ -224,7 +223,7 @@ class JAXCodeGen(StructuralCodeGen):
     # Literal Python representation (JAX-specific)
     # ------------------------------------------------------------------
 
-    def _literal_py(self, value: Any) -> str:
+    def _literal_py(self, value: object) -> str:
         """Convert a Python value to a jnp.array(...) literal string."""
         if isinstance(value, bool):
             return f"{self._alias}.array([{value}])"
@@ -238,14 +237,14 @@ class JAXCodeGen(StructuralCodeGen):
             return self._list_to_jnp(value.tolist())
         return f"{self._alias}.array({value!r})"
 
-    def _list_to_jnp(self, lst: list[Any]) -> str:
+    def _list_to_jnp(self, lst: list) -> str:
         """Convert a nested Python list to jnp.array(...) code."""
         if not lst:
             return f"{self._alias}.array([])"
         flat = self._flatten_list(lst, 0)
         return f"{self._alias}.array({flat})"
 
-    def _flatten_list(self, lst: list[Any], depth: int) -> str:
+    def _flatten_list(self, lst: list, depth: int) -> str:
         """Recursively format a nested list."""
         if not isinstance(lst, list):
             return repr(lst)
@@ -253,36 +252,16 @@ class JAXCodeGen(StructuralCodeGen):
         return "[" + ", ".join(items) + "]"
 
     # ------------------------------------------------------------------
-    # Resource initialization (JAX-specific: uses jnp.interp)
+    # Resource initialization (delegated to shared Jinja2 template)
     # ------------------------------------------------------------------
+    # _emit_resource_init is implemented in StructuralCodeGen via
+    # the resource_init.jinja2 template.  JAX uses the "numpy" backend_type
+    # since jax.numpy mirrors the NumPy API.
 
-    def _emit_resource_init(
-        self, w: Any, resource_map: dict[str, dict[str, Any]]
-    ) -> None:
-        """Emit the resource initialization function for JAX interpolators."""
-        w("def _build_interpolator(data):")
-        w("    import jax.numpy as _jnp")
-        w("    grid_points = [_jnp.asarray(g) for g in data.get('grid_points', [])]")
-        w("    values = _jnp.asarray(data.get('values', []))")
-        w("    method = data.get('method', 'linear')")
-        w("    n_out = data.get('n_out')")
-        w("    ")
-        w("    def _interpolate(coords):")
-        w("        if len(coords) != len(grid_points):")
-        w("            raise ValueError(")
-        w(
-            "                f'Expected {len(grid_points)} coordinates,"
-            " got {len(coords)}')"
-        )
-        w("        coord = float(_jnp.asarray(coords[0]).reshape(-1)[0])")
-        w("        grid = grid_points[0]")
-        w("        return _jnp.array([_jnp.interp(coord, grid, values)])")
-        w("    return _interpolate")
-        w("")
-        w("def _init_resources(resource_data):")
-        w("    _RESOURCES = {}")
-        w("    if resource_data:")
-        w("        for path, data in resource_data.items():")
-        w("            _RESOURCES[path] = _build_interpolator(data)")
-        w("    return _RESOURCES")
-        w("")
+    @property
+    def _resource_init_backend_module(self) -> str:
+        return "jax.numpy"
+
+    @property
+    def _resource_init_local_alias(self) -> str:
+        return "_jnp"

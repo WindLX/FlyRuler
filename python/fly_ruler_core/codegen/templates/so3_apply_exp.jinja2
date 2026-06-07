@@ -1,0 +1,18 @@
+{% for s in so3_slices %}
+    # SO3 slice {{ s.index }}: state[{{ s.ss }}:{{ s.se }}], tangent[{{ s.ts }}:{{ s.te }}]
+    q_{{ s.index }} = {{ x_var }}[{{ s.ss }}:{{ s.se }}]
+    phi_{{ s.index }} = {{ eta_var }}[{{ s.ts }}:{{ s.te }}]
+    q_new_{{ s.index }} = _so3_quat_multiply(q_{{ s.index }}, _so3_exp(phi_{{ s.index }}))
+{% if concat_fn == "concatenate" %}
+    {{ x_var }} = {{ alias }}.{{ concat_fn }}([
+        {{ x_var }}[:{{ s.ss }}],
+        _so3_quat_normalize(q_new_{{ s.index }}),
+        {{ x_var }}[{{ s.se }}:],
+    ])
+{% else %}
+    {{ x_var }} = {{ alias }}.{{ concat_fn }}(
+        {{ x_var }}[:{{ s.ss }}],
+        _so3_quat_normalize(q_new_{{ s.index }}),
+        {{ x_var }}[{{ s.se }}:])
+{% endif %}
+{% endfor %}

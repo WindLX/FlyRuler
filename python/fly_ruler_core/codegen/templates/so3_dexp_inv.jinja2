@@ -1,0 +1,18 @@
+{% for s in so3_slices %}
+    # dexp_inv correction for SO3 slice {{ s.index }}
+    phi_{{ s.index }} = {{ eta_var }}[{{ s.ts }}:{{ s.te }}]
+    k_{{ s.index }} = {{ k_var }}[{{ s.ts }}:{{ s.te }}]
+    k_corr_{{ s.index }} = _so3_dexp_inv(phi_{{ s.index }}, k_{{ s.index }})
+{% if concat_fn == "concatenate" %}
+    {{ k_var }} = {{ alias }}.{{ concat_fn }}([
+        {{ k_var }}[:{{ s.ts }}],
+        k_corr_{{ s.index }},
+        {{ k_var }}[{{ s.te }}:],
+    ])
+{% else %}
+    {{ k_var }} = {{ alias }}.{{ concat_fn }}(
+        {{ k_var }}[:{{ s.ts }}],
+        k_corr_{{ s.index }},
+        {{ k_var }}[{{ s.te }}:])
+{% endif %}
+{% endfor %}

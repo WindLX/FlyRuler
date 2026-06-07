@@ -1,0 +1,80 @@
+{% for label, items_ in unpack_categories %}
+{% if not items_ %}
+def _unpack_{{ label }}(flat):
+    return {}
+
+{% else %}
+def _unpack_{{ label }}(flat):
+    """Unpack flat {{ label }} vector into {local_name: value}."""
+    result = {}
+{% for item in items_ %}
+{% if item.needs_reshape %}
+    result[{{ item.local }}] = {{ item.reshape_expr }}
+{% else %}
+    result[{{ item.local }}] = flat[{{ item.start }}:{{ item.start + item.size }}]
+{% endif %}
+{% endfor %}
+    return result
+
+{% endif %}
+{% endfor %}
+{% for label, items_ in pack_categories %}
+def _pack_{{ label }}(data, default=None):
+    """Pack {path: value} into flat {{ label }} vector."""
+{% if not items_ %}
+    return {{ zeros0 }}
+
+{% else %}
+    parts = []
+{% for item in items_ %}
+    if {{ item.path }} in data:
+        parts.append({{ item.flatten_expr }})
+    elif default is not None:
+        parts.append(default[{{ item.start }}:{{ item.start + item.size }}])
+    else:
+        parts.append({{ item.zeros_expr }})
+{% endfor %}
+    if not parts:
+        return {{ zeros0 }}
+    return {{ concat_parts }}
+
+{% endif %}
+{% endfor %}
+def _pack_y(data, default=None):
+    """Pack {path: value} into flat y vector."""
+{% if not output_items %}
+    return {{ zeros0 }}
+
+{% else %}
+    parts = []
+{% for item in output_items %}
+    if {{ item.path }} in data:
+        parts.append({{ item.flatten_expr }})
+    elif default is not None:
+        parts.append(default[{{ item.start }}:{{ item.start + item.size }}])
+    else:
+        parts.append({{ item.zeros_expr }})
+{% endfor %}
+    if not parts:
+        return {{ zeros0 }}
+    return {{ concat_parts }}
+
+{% endif %}
+def _pack_effects(data):
+    """Pack effects dict into flat vector."""
+{% if not effect_items %}
+    return {{ zeros0 }}
+
+{% else %}
+    parts = []
+{% for item in effect_items %}
+    if {{ item.path }} in data:
+        parts.append({{ item.flatten_expr }})
+    else:
+        parts.append({{ item.zeros_expr }})
+{% endfor %}
+    if not parts:
+        return {{ zeros0 }}
+    return {{ concat_parts }}
+
+{% endif %}

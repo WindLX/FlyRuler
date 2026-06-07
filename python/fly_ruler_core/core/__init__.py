@@ -28,7 +28,6 @@ from .api import (
     system,
 )
 from .runtime import (
-    Backend,
     IndexExpr,
     Symbol,
     SymbolGroup,
@@ -60,7 +59,6 @@ __all__ = [
     "resource",
     "MathNamespace",
     "ResourceNamespace",
-    "Backend",
     "Symbol",
     "SymbolGroup",
     "IndexExpr",

@@ -5,14 +5,14 @@ that are identical between the two model types.
 
 Requires the class to provide:
   - ``self.plan``: PyCompiledPlan
-  - ``self.backend``: Type[Any]  (backend with vector/matrix/zeros/flatten/
+  - ``self.backend``: type  (backend with vector/matrix/zeros/flatten/
     reshape/concatenate)
   - ``_variable_space_from_plan(kind, plan) -> VariableSpace``
 """
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Type
+from collections.abc import Mapping
 
 from fly_ruler_core._core import PyCompiledPlan, PySlicePlan
 from fly_ruler_core.core import Symbol, SymbolGroup
@@ -27,7 +27,7 @@ class ModelMixin:
 
     # Concrete class must provide these:
     plan: PyCompiledPlan
-    backend: Type[Any]
+    backend: type
 
     # _variable_space_from_plan is provided by the subclass (CompiledModel).
 
@@ -37,10 +37,10 @@ class ModelMixin:
 
     @staticmethod
     def _reshape(
-        backend: Type[Any],
-        flat: Any,
+        backend: type,
+        flat: object,
         shape: list[int],
-    ) -> Any:
+    ) -> object:
         """Reshape flat vector back to the specified shape."""
         if len(shape) > 1 or (len(shape) == 1 and shape[0] > 1):
             return backend.reshape(flat, tuple(shape))
@@ -48,9 +48,9 @@ class ModelMixin:
 
     @staticmethod
     def _to_backend_value(
-        backend: Type[Any],
-        value: Any,
-    ) -> Any:
+        backend: type,
+        value: object,
+    ) -> object:
         """Convert a Python value into a backend value (vector or matrix)."""
         shape = getattr(value, "shape", None)
         if shape is not None and len(shape) > 1:
@@ -65,11 +65,11 @@ class ModelMixin:
 
     @staticmethod
     def _flatten_plan(
-        backend: Type[Any],
-        plan: "PySlicePlan",
-        data: Any,
-        defaults: Mapping[str, Any] | None = None,
-    ) -> Any:
+        backend: type,
+        plan: PySlicePlan,
+        data: object,
+        defaults: Mapping[str, object] | None = None,
+    ) -> object:
         """Pack a SymbolGroup into a flat vector using a SlicePlan."""
         total_size = plan.total_size
         if total_size == 0:
@@ -108,10 +108,10 @@ class ModelMixin:
 
     def _flatten_with_plan(
         self,
-        plan: "PySlicePlan",
+        plan: PySlicePlan,
         data: SymbolGroup[Symbol],
-        defaults: Mapping[str, Any] | None = None,
-    ) -> Any:
+        defaults: Mapping[str, object] | None = None,
+    ) -> object:
         """Use a slice plan to pack into flat vector."""
         return self._flatten_plan(self.backend, plan, data, defaults)
 
@@ -126,7 +126,7 @@ class ModelMixin:
 
     def build_x(
         self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
-    ) -> Any:
+    ) -> object:
         plan = self.plan.continuous_states_plan
         if plan is None:
             raise RuntimeError("Compiled plan missing continuous_states_plan")
@@ -149,7 +149,7 @@ class ModelMixin:
 
     def build_xdot(
         self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
-    ) -> Any:
+    ) -> object:
         plan = self.plan.continuous_tangents_plan
         if plan is None:
             raise RuntimeError("Compiled plan missing continuous_tangents_plan")
@@ -172,7 +172,7 @@ class ModelMixin:
 
     def build_xd(
         self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
-    ) -> Any:
+    ) -> object:
         plan = self.plan.discrete_states_plan
         if plan is None:
             raise RuntimeError("Compiled plan missing discrete_states_plan")
@@ -195,7 +195,7 @@ class ModelMixin:
 
     def build_u(
         self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
-    ) -> Any:
+    ) -> object:
         plan = self.plan.inputs_plan
         if plan is None:
             raise RuntimeError("Compiled plan missing inputs_plan")
@@ -218,7 +218,7 @@ class ModelMixin:
 
     def build_p(
         self, symbols: dict[str, Symbol] | None = None, **kwargs: Symbol
-    ) -> Any:
+    ) -> object:
         plan = self.plan.parameters_plan
         if plan is None:
             raise RuntimeError("Compiled plan missing parameters_plan")
@@ -269,5 +269,5 @@ class ModelMixin:
     # ------------------------------------------------------------------
 
     @property
-    def param_defaults(self) -> dict[str, Any]:
+    def param_defaults(self) -> dict[str, object]:
         return self.plan.param_defaults

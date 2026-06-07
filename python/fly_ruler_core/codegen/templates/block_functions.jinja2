@@ -1,0 +1,37 @@
+# Block: {{ block_path }}
+def _block_{{ safe_name }}__phase1(x, xd, p, t, _RESOURCES):
+    """Phase 1: state-dependent outputs for {{ block_path }}."""
+{% if not state_outputs %}
+    return {}
+{% else %}
+    result = {}
+{% for entry in state_outputs %}
+    result[{{ entry.name }}] = {{ entry.code }}
+{% endfor %}
+    return result
+{% endif %}
+
+def _block_{{ safe_name }}__phase2(x, xd, p, u, t, _RESOURCES):
+    """Phase 2: input-dep outputs + dynamics for {{ block_path }}."""
+{% if not has_phase2 %}
+    return {}
+{% else %}
+    result = {}
+{% for entry in input_outputs %}
+    if {{ entry.name }} not in result:
+        result[{{ entry.name }}] = {{ entry.code }}
+{% endfor %}
+{% for entry in dynamics %}
+    result[{{ entry.name }}] = {{ entry.code }}
+{% endfor %}
+{% for entry in next_step %}
+    result[{{ entry.name }}] = {{ entry.code }}
+{% endfor %}
+{% for entry in constraints %}
+    result[{{ entry.name }}] = {{ entry.code }}
+{% endfor %}
+{% for entry in effects %}
+    result[{{ entry.name }}] = {{ entry.code }}
+{% endfor %}
+    return result
+{% endif %}

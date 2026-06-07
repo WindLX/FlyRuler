@@ -1,0 +1,114 @@
+def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
+    """System-level continuous dynamics function."""
+    _RESOURCES = _init_resources(resource_data) if resource_data else {}
+
+    x = _unpack_x(x_flat)
+    xd = _unpack_xd(xd_flat)
+    u_sys = _unpack_u(u_flat)
+    p = _unpack_p(p_flat)
+
+    signal_bus = {}
+
+    # Phase 0: inject system inputs
+{% for si in system_inputs %}
+    signal_bus[{{ si.path }}] = u_sys.get({{ si.local }}, {{ si.zeros }})
+{% endfor %}
+
+    # Phase 1: state-dependent outputs
+{% for blk in phase1_blocks %}
+    p1 = _block_{{ blk.safe_name }}__phase1(x, xd, p, t, _RESOURCES)
+{% for po in blk.state_outputs %}
+    if {{ po.port }} in p1:
+        signal_bus[{{ po.output_path }}] = p1[{{ po.port }}]
+{% endfor %}
+{% endfor %}
+
+    # Phase 2: input-dependent outputs + dynamics
+    xdot_bus = {}
+    xd_next_bus = {}
+    effects_bus = {}
+
+{% for blk in phase2_blocks %}
+    # Block: {{ blk.block_path }}
+    bu = {}
+{% for route in blk.input_routes %}
+    bu[{{ route.port }}] = signal_bus.get({{ route.source_path }}, {{ route.zeros }})
+{% endfor %}
+
+    p2 = _block_{{ blk.safe_name }}__phase2(x, xd, p, bu, t, _RESOURCES)
+
+{% for po in blk.input_outputs %}
+    if {{ po.port }} in p2:
+        signal_bus[{{ po.output_path }}] = p2[{{ po.port }}]
+{% endfor %}
+{% for st in blk.state_ports %}
+    if {{ st.port }} in p2:
+        xdot_bus[{{ st.state_path }}] = p2[{{ st.port }}]
+{% endfor %}
+{% for dst in blk.dstate_ports %}
+    if {{ dst.port }} in p2:
+        xd_next_bus[{{ dst.dstate_path }}] = p2[{{ dst.port }}]
+{% endfor %}
+{% for eff in blk.effects %}
+    if {{ eff.name }} in p2:
+        effects_bus[{{ eff.eff_path }}] = p2[{{ eff.name }}]
+{% endfor %}
+
+{% endfor %}
+    # Assembly
+    xdot_flat = _pack_xdot(xdot_bus)
+    xd_next_flat = _pack_xd(xd_next_bus)
+
+    # Assemble y from output routing
+    y_parts = []
+    for _sink, src_path, _start, size in _OUTPUT_ROUTES:
+        if src_path and src_path in signal_bus:
+            y_parts.append({{ flatten_fn }})
+        else:
+            y_parts.append({{ zeros_fn }})  # placeholder
+    y_flat = {{ cat_fn }} if y_parts else {{ zeros0_fn }}
+
+    effects_flat = _pack_effects(effects_bus)
+
+    return xdot_flat, xd_next_flat, y_flat, effects_flat
+
+
+def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
+    """Post-integration constraint function."""
+    _RESOURCES = _init_resources(resource_data) if resource_data else {}
+    x = _unpack_x(x_flat)
+    xd = _unpack_xd(xd_flat)
+    u_sys = _unpack_u(u_flat)
+    p = _unpack_p(p_flat)
+
+    constrained_bus = {}
+
+{% for blk in constrain_blocks %}
+    # Block: {{ blk.block_path }}
+    bu = {}
+{% for route in blk.input_routes %}
+    bu[{{ route.port }}] = u_sys.get({{ route.source_path }}, {{ route.zeros }})
+{% endfor %}
+
+{% if blk.has_constraints %}
+    p2 = _block_{{ blk.safe_name }}__phase2(x, xd, p, bu, t, _RESOURCES)
+{% for st in blk.state_ports %}
+    if {{ st.port }} in p2:
+        constrained_bus[{{ st.state_path }}] = p2[{{ st.port }}]
+{% endfor %}
+{% else %}
+    pass  # no constraints
+{% endif %}
+
+{% endfor %}
+    # Assemble: constrained values replace originals, rest keep original
+    parts = []
+{% for st in continuous_states %}
+    if {{ st.path }} in constrained_bus:
+        parts.append({{ st.flatten_fn }})
+    else:
+        parts.append(x_flat[{{ st.start }}:{{ st.start + st.size }}])
+{% endfor %}
+    if not parts:
+        return x_flat
+    return {{ const_cat_fn }}

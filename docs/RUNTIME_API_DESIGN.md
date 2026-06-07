@@ -48,7 +48,7 @@ model.x.manifolds   # ['Euclidean', 'Euclidean', 'Euclidean']
 ### 1.3 可调试性
 
 用户应该能：
-- 查看生成的代码文件
+- 查看生成的代码文件（含 Jinja2 模板生成的源码）
 - 理解编译报告中的调度顺序
 - 在仿真过程中观察任意信号的值
 
@@ -67,7 +67,7 @@ class GeneratedModel:
 
     # === 底层函数 ===
     continuous_fn: Callable   # (t, x_flat, xd_flat, u_flat, p_flat) -> (xdot_flat, xd_next_flat, y_flat, effects_flat)
-    discrete_fn: Callable     # (t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps) -> (xs, ys, effects_list): Euler 多步仿真
+    discrete_fn: Callable     # (t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps) -> (xs, ys, effects_list): Butcher tableau 多步仿真
     constrain_fn: Callable    # (t, x_flat, xd_flat, u_flat, p_flat) -> x_constrained_flat
 
     # === 语义化接口 ===
@@ -316,18 +316,12 @@ print(model.report.execution_order)
 
 ```python
 # 手动调用底层函数
-xdot, y, effects = model.continuous_fn(t, x_flat, u_flat, p_flat)
-
-# 使用积分器（NumPy 后端）
-from fly_ruler import RK4
-
-integrator = RK4(dt=0.01)
-x_next = integrator.step(model.continuous_fn, t, x_flat, u_flat, p_flat)
+xdot, xd_next, y, effects = model.continuous_fn(t, x_flat, xd_flat, u_flat, p_flat)
 ```
 
 ### 5.2 多步仿真（discrete_fn）
 
-``discrete_fn`` 直接执行多步 Euler 轨迹展开（无需单独 `simulate` 函数）：
+``discrete_fn`` 直接执行多步 Butcher tableau 轨迹展开（内联积分器，无运行时依赖）：
 
 ```python
 xs, ys, effects_list = model.discrete_fn(
@@ -342,6 +336,13 @@ xs, ys, effects_list = model.discrete_fn(
 # ys: 输出轨迹，shape=list[n_steps] of flat vectors
 # effects_list: effects 轨迹，shape=list[n_steps] of flat vectors
 ```
+
+积分器选择在编译时通过 `CompilerSpec.integrator` 指定：
+```python
+model = fr.Compiler(fr.CompilerSpec(dt=0.01, integrator="rk4")).compile(builder)
+```
+
+可用积分器：`euler`, `midpoint`, `heun`, `rk4`, `bogacki-shampine`, `dormand-prince_5`, `dormand-prince_8`。
 
 ### 5.3 SimulationResult
 
@@ -544,11 +545,11 @@ sol = opti.solve()
 | 现有 API | 理想 API | 变化 |
 |---------|---------|------|
 | `CompiledModel` | `GeneratedModel` | 更名，反映 CodeGen 模式 |
-| `model.continuous_fn(t, x, u, p)` | 相同 | 保留，但函数是生成的纯函数 |
+| `model.continuous_fn(t, x, u, p)` | `model.continuous_fn(t, x, xd, u, p)` | 新增 xd 参数 |
 | `model.build_x(symbols)` | `model.x.build(**kwargs)` | 更语义化 |
 | `model.get_x(x_flat)` | `model.x.parse(x_flat)` | 更名 |
 | `model.x` (VariableSpace) | `model.x` (VariableSpace) | 保留，但数据来源是编译报告 |
 | `model._plan` | `model.report` | 更名，更公开 |
-| `fr.Integrator` | `model.discrete_fn(n_steps=...)` | 多步仿真集成在生成的函数中 |
+| `fr.Integrator` / `IntegratorType` | `ButcherTableau` / `get_tableau`（codegen 内联） | 不再有运行时积分器类，codegen 展开 |
 | `Recorder` | `SimulationResult` | 更名，更语义化 |
-| 手动调用积分器 | `model.discrete_fn()` | 提供高级接口 |
+| `model.discrete_fn(n_steps=...)` | `model.discrete_fn(n_steps=...)` → `(xs, ys, effects)` | 返回多步轨迹列表 |

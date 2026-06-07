@@ -17,7 +17,6 @@ class VariableRef:
     unit: str
     description: str
     default_value: Any | None = None
-    port: Any | None = None  # port objects are no longer carried by core
 
 
 class VariableSpace(Generic[Symbol]):
@@ -110,5 +109,5 @@ class VariableSpace(Generic[Symbol]):
             if len(refs) == 1:
                 result[name] = path_values[refs[0].path]
             else:
-                result[name] = {ref.path: path_values[ref.path] for ref in refs}  # type: ignore[assignment]
+                result[name] = {ref.path: path_values[ref.path] for ref in refs}
         return result

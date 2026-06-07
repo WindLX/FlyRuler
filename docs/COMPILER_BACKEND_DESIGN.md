@@ -276,7 +276,7 @@ CodeGen 是 Python 侧模块，职责：
 
 ### 5.2 生成的代码结构
 
-生成的 Python 文件包含：
+生成的 Python 代码（由 Jinja2 模板 + StructuralCodeGen emitter 产生）包含：
 
 ```python
 # 文件: generated_f16.py
@@ -395,28 +395,27 @@ def continuous_fn(t, x_flat, u_flat, p_flat):
 
     return xdot_flat, y_flat, effects_flat
 
-# === 系统级离散函数（多步 Butcher tableau 积分器） ===
-# CodeGen 时通过 get_tableau(integrator) 展开 stages
+# === 系统级离散函数（多步 Butcher tableau 积分器，Jinja2 模板生成）===
+# 源码在 codegen/templates/discrete_fn.jinja2（或 discrete_fn_scan.jinja2 for JAX）
 def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps,
                 resource_data=None):
-    """多步仿真: 使用内联 RK 积分器（default: Euler）。
-    Returns (xs, ys, effects_list) — 各为长度为 n_steps 的 list。
+    """Multi-step simulation with inlined Butcher tableau integrator.
+    Returns (xs, ys, effects_list) — each a list of length n_steps.
     """
     x, xd = x0_flat, xd0_flat
     xs, ys, effects_list = [], [], []
     for step in range(n_steps):
-        # Stage 0 (c=0): k0 = continuous_fn(t, x, ...)
-        k0, _, _, _ = continuous_fn(t0 + step * _DT, x, xd, ...)
+        t_step = t0 + step * _DT
+
+        # --- Inlined stages from Butcher tableau ---
+        # Stage 0 (c=0): k0 = continuous_fn(...)
         # Stage 1 (c=0.5): k1 = continuous_fn(t + 0.5*dt, x + 0.5*dt*k0, ...)
-        k1, _, _, _ = continuous_fn(
-            t0 + (step+0.5) * _DT, x + _DT*(0.5*k0), xd, ...)
         # ... additional stages depending on tableau ...
+        # RKMK: SO3 states use q_next = q * Exp(phi) instead of x + dt*k
+
         # Assembly: x_next = x + dt * sum(b_j * k_j)
-        x_next = x + _DT*(b0*k0 + b1*k1 + ...)
-        x_next = constrain_fn(t0 + (step+1)*_DT, x_next, xd, ...)
-        _, xd_next, y, effects = continuous_fn(
-            t0 + (step+1)*_DT, x_next, xd, ...)
-        x, xd = x_next, xd_next
+        x_next = constrain_fn(t_step + _DT, x_next, xd, u_flat, p_flat, ...)
+        _, xd_next, y, effects = continuous_fn(t_step + _DT, x_next, xd, ...)
         xs.append(x); ys.append(y); effects_list.append(effects)
     return xs, ys, effects_list
 def constrain_fn(x_flat, p_flat):
@@ -471,6 +470,8 @@ def continuous_fn(t, x_flat, u_flat, p_flat):
     return xdot, y_flat, effects_flat
 ```
 
+backend 别名前缀（``np``/``ca``/``jnp``）。模板文件位于 `codegen/templates/`。
+
 **JAX 后端**：
 ```python
 def continuous_fn(t, x_flat, u_flat, p_flat):
@@ -478,6 +479,7 @@ def continuous_fn(t, x_flat, u_flat, p_flat):
     y = jnp.sin(x) + u
     return xdot_flat, y_flat, effects_flat
 
+# discrete_fn 使用 lax.scan 优化循环（discrete_fn_scan.jinja2）
 # 用户可以在外部做：
 # continuous_fn_jit = jax.jit(continuous_fn)
 ```
@@ -982,30 +984,13 @@ class GeneratedModel:
 
 ## 10. 与现有 eval 模式的对比
 
-| 维度 | 现有 eval 模式 | CodeGen 模式 |
-|------|--------------|-------------|
-| 执行方式 | 运行时遍历 ExprNode 树，反射调用 backend 方法 | 调用预生成的纯 Python 函数 |
-| 性能 | 慢（每步都有解释开销） | 快（纯函数调用） |
-| JAX 兼容性 | 差（动态图，无法 jit） | 好（静态函数，可直接 jit） |
-| CasADi 兼容性 | 差（每步重建 MX 图） | 好（一次构建，重复使用） |
-| 可调试性 | 差（看不到中间代码） | 好（可查看生成的 .py 文件） |
-| 代码体积 | 小（不生成文件） | 中（生成一个 .py 文件） |
-| 编译时间 | 快 | 稍慢（需要 CodeGen） |
-| Resource 处理 | 运行时通过 PyExprNode.data 访问 | 生成代码中通过路径引用访问 |
-| 灵活性 | 高（运行时可修改表达式） | 中（修改模型需重新编译） |
+eval 模式已完全移除（Phase J，2026-06-06）。当前只有 CodeGen 模式。
 
-### 10.1 迁移路径
+### 10.1 迁移路径（已完成）
 
-Phase 1：并行支持两种模式
-- 保留现有 eval 模式（用于快速原型）
-- 新增 CodeGen 模式（用于生产）
-
-Phase 2：CodeGen 成为默认
-- `Compiler.compile()` 默认使用 CodeGen
-- eval 模式作为 `Compiler.compile_eval()` 保留
-
-Phase 3：移除 eval 模式
-- 当 CodeGen 模式稳定后，移除 eval 模式代码
+- Phase 1：并行支持两种模式 ✅
+- Phase 2：CodeGen 成为默认 ✅
+- Phase 3：移除 eval 模式 ✅（Phase J，2026-06-06）
 
 ---
 
