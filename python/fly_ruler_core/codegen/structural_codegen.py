@@ -692,11 +692,14 @@ class StructuralCodeGen(CodeGenBackend):
                 "effects": [],
             }
             for port_name, source_path in ctx.input_routes:
+                # Resolve correct default-zeros size from the input layout
+                src_info = input_layout_map.get(source_path)
+                src_size = src_info[1] if src_info else 1
                 blk["input_routes"].append(
                     {
                         "port": repr(port_name),
                         "source_path": repr(source_path),
-                        "zeros": self._zeros("(1,)"),
+                        "zeros": self._zeros(f"({src_size},)"),
                     }
                 )
             for port_name, output_path in ctx.output_ports:
@@ -740,11 +743,12 @@ class StructuralCodeGen(CodeGenBackend):
             }
             for port_name, source_path in ctx.input_routes:
                 if source_path in input_layout_map:
+                    src_size = input_layout_map[source_path][1]
                     cblk["input_routes"].append(
                         {
                             "port": repr(port_name),
                             "source_path": repr(source_path),
-                            "zeros": self._zeros("(1,)"),
+                            "zeros": self._zeros(f"({src_size},)"),
                         }
                     )
             block_prog = plan.block_program(block_path)
