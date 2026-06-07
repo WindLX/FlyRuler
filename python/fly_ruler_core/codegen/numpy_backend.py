@@ -100,7 +100,12 @@ class NumPyCodeGen(StructuralCodeGen):
         raise KeyError(f"No variable mapping for signal '{path or name}'")
 
     def _lower_literal(self, node: PyExprNode) -> str:
-        """Lower a literal to np.array(...) code."""
+        """Lower a literal to a Python numeric expression.
+
+        Scalars produce bare ``float(v)`` / ``int(v)`` so that stacking
+        e.g. ``[float(v1), float(v2)]`` yields a 1-D array instead of a
+        column vector.  Arrays use ``np.array(...)``.
+        """
         value = node.value
         if value is None:
             return "np.array([])"
@@ -119,7 +124,7 @@ class NumPyCodeGen(StructuralCodeGen):
                 val = node_args[0].value
                 if val is not None:
                     return self._literal_py(val)
-            return "np.array([0.0])"
+            return "0.0"
 
         # --- Builtin ops with special syntax ---
         if op in self._BUILTIN_OPS:
@@ -173,7 +178,9 @@ class NumPyCodeGen(StructuralCodeGen):
             if op == "matrix":
                 return f"{self._alias}.asarray({args_lowered[0]})"
             if op == "scalar":
-                return f"{self._alias}.asarray([{args_lowered[0]}])"
+                # Pass through bare float — no np.asarray() wrapping.
+                # np.asarray(9.8) is a 0-d array that breaks list stacking.
+                return args_lowered[0]
             if op == "flatten":
                 return f"{self._alias}.asarray({args_lowered[0]}).flatten()"
 
@@ -230,11 +237,19 @@ class NumPyCodeGen(StructuralCodeGen):
     # ------------------------------------------------------------------
 
     def _literal_py(self, value: object) -> str:
-        """Convert a Python value to an np.array(...) literal string."""
+        """Convert a Python value to a literal expression.
+
+        * Scalars (int, float, bool) → bare Python literals (``1.0``, ``True``)
+          so that stacking e.g. ``[1.0, 2.0, 3.0]`` produces a 1-D array
+          instead of a (N,1) column vector.
+        * Lists → ``np.array([...])``.
+        * Strings → Python-string repr.
+        * numpy arrays → ``np.array(...)`` via ``.tolist()``.
+        """
         if isinstance(value, bool):
-            return f"np.array([{value}])"
+            return repr(value)
         if isinstance(value, int | float):
-            return f"np.array([{value!r}])"
+            return repr(value)
         if isinstance(value, list):
             return self._list_to_np(value)
         if isinstance(value, str):

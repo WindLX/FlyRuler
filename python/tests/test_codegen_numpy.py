@@ -909,3 +909,160 @@ class TestEdgeCases:
         assert "def _block_" in src
         assert "Phase 1" in src or "phase1" in src
         assert "Phase 2" in src or "phase2" in src
+
+
+# =============================================================================
+# 8. Scalar literal lowering (regression: np.array([v]) → bare float)
+# =============================================================================
+
+
+class TestScalarLiteralLowering:
+    """Scalar literals must be bare Python numbers, not np.array([v]).
+
+    Wrapping scalars in np.array([val]) creates shape-(1,) arrays that
+    break row-stacking in DCM / quat_to_dcm and downstream ``@`` matmul.
+    """
+
+    # ------------------------------------------------------------------
+    # Source inspection
+    # ------------------------------------------------------------------
+
+    def test_scalar_literal_is_bare_float_not_array(self):
+        """Scalar literal 42.0 should appear as ``42.0``, not ``np.array([42.0])``."""
+
+        @fr.block
+        def Const():
+            fr.output("y", 42.0)
+
+        @fr.system
+        def S():
+            c = Const(key="c")
+            fr.export(y=c.y)
+
+        _, src = _compile_codegen(S())
+        assert "42.0" in src
+        # Must NOT appear wrapped in np.array[...]
+        assert "np.array([42.0" not in src
+
+    def test_param_default_scalar_is_bare_float(self):
+        """Param default 3.0 → ``3.0`` in _PARAM_DEFAULTS, not ``np.array([3.0])``."""
+
+        @fr.block
+        def P():
+            u = fr.input("u", 1)
+            k = fr.param("k", default=3.0)
+            fr.output("y", k * u)
+
+        @fr.system
+        def S():
+            inp = fr.input("inp", 1)
+            p = P(key="p")
+            inp >> p.u
+            fr.export(y=p.y)
+
+        _, src = _compile_codegen(S())
+        # _PARAM_DEFAULTS should contain bare Python float, not np.array([3.0])
+        assert "_PARAM_DEFAULTS" in src
+        assert "3.0" in src
+        assert "np.array([3.0" not in src
+
+    def test_bool_literal_is_bare_bool(self):
+        """Bool literal True → ``True``, not ``np.array([True])``."""
+
+        @fr.block
+        def B():
+            fr.param("flag", default=True)
+            fr.output("y", fr.math.scalar(1.0))
+
+        @fr.system
+        def S():
+            b = B(key="b")
+            fr.export(y=b.y)
+
+        _, src = _compile_codegen(S())
+        assert "_PARAM_DEFAULTS" in src
+        assert "True" in src
+        assert "np.array([True" not in src
+
+    def test_const_fallback_is_zero_not_array(self):
+        """const with None value → bare ``0.0`` not ``np.array([0.0])``."""
+
+        @fr.block
+        def B():
+            x = fr.state("x", 1)
+            # const(0.0) emitted by system for zero-initialized param fallback
+            fr.output("y", x)
+
+        @fr.system
+        def S():
+            b = B(key="b")
+            fr.export(y=b.y)
+
+        _, src = _compile_codegen(S())
+        # The const fallback "0.0" should appear as bare float, not array
+        assert "np.array([0.0]" not in src, (
+            f"const fallback should be bare '0.0', not np.array([0.0])\n{src}"
+        )
+
+    # ------------------------------------------------------------------
+    # Numerical verification — row stacking produces correct shapes
+    # ------------------------------------------------------------------
+
+    def test_row_stacking_scalars_produces_1d_row(self):
+        """Stacking scalar literals via fr.math.vector should produce 1-D vector.
+
+        The generated code must NOT wrap each scalar in ``np.array([v])``,
+        because that would produce a (N,1) column vector from stacking.
+        """
+        from fly_ruler_core._core import PyCompiler
+
+        @fr.block
+        def RowBlock():
+            # Explicit scalars that will be lowered to expressions
+            a = fr.math.scalar(1.0)
+            b = fr.math.scalar(2.0)
+            c = fr.math.scalar(3.0)
+            row = fr.math.vector([a, b, c])
+            fr.output("row", row)
+
+        @fr.system
+        def S():
+            rb = RowBlock(key="rb")
+            fr.export(row=rb.row)
+
+        plan = PyCompiler.compile_from_builder(S())
+        gen = NumPyCodeGen()
+        module = gen.generate(plan)
+        x0 = np.zeros(module.n_x)
+        u0 = np.zeros(module.n_u)
+        p0 = np.zeros(module.n_p)
+        _, _, y, _ = module.continuous_fn(0.0, x0, np.zeros(0), u0, p0)
+        assert y.ndim == 1, f"Expected 1-D, got shape {y.shape}"
+        np.testing.assert_allclose(y, np.array([1.0, 2.0, 3.0]), rtol=1e-10)
+
+    def test_scalar_wrapping_must_not_produce_np_array_of_scalar(self):
+        """Verify generated source does NOT wrap scalars in np.array([v]).
+
+        This is the source-level regression test for the downstream bug.
+        """
+        from fly_ruler_core._core import PyCompiler
+
+        @fr.block
+        def GravBlock():
+            s = fr.math.scalar(9.8)
+            vec = fr.math.vector([s, s, s])
+            fr.output("g", vec, dim=(3,))
+
+        @fr.system
+        def S():
+            gb = GravBlock(key="gb")
+            fr.export(g=gb.g)
+
+        plan = PyCompiler.compile_from_builder(S())
+        gen = NumPyCodeGen()
+        src = gen.generate_source(plan)
+        # Must NOT have np.asarray([np.asarray(...)]) pattern
+        # A correct pattern: np.asarray([value]).flatten() where value is bare float
+        assert "np.asarray([np.asarray(" not in src, (
+            f"Scalar should not be wrapped in np.asarray([np.asarray(...)])\n{src}"
+        )

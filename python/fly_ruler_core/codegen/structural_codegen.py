@@ -236,9 +236,10 @@ class StructuralCodeGen(CodeGenBackend):
     def _scalar(self, value: str) -> str:
         """Emit a scalar-creation expression.
 
-        e.g. ``'np.array([1.0])'`` or ``'ca.SX(1.0)'``.
+        Returns a bare Python literal (e.g. ``"1.0"``) instead of
+        ``np.array([1.0])`` — 0-d values stack into 1-D rows correctly.
         """
-        return f"{self._alias}.array([{value}])"
+        return value
 
     def _flatten(self, expr: str) -> str:
         """Emit a flatten expression, e.g. ``'np.asarray(x).flatten()'``."""

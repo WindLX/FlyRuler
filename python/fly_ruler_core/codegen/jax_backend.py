@@ -123,7 +123,12 @@ class JAXCodeGen(StructuralCodeGen):
         raise KeyError(f"No variable mapping for signal '{path or name}'")
 
     def _lower_literal(self, node: "PyExprNode") -> str:
-        """Lower a literal to jnp.array(...) code."""
+        """Lower a literal to a Python numeric expression.
+
+        Scalars produce bare ``float(v)`` / ``int(v)`` so that stacking
+        e.g. ``[float(v1), float(v2)]`` yields a 1-D array instead of a
+        column vector.  Arrays use ``jnp.array(...)``.
+        """
         value = node.value
         if value is None:
             return f"{self._alias}.array([])"
@@ -142,7 +147,7 @@ class JAXCodeGen(StructuralCodeGen):
                 val = node_args[0].value
                 if val is not None:
                     return self._literal_py(val)
-            return f"{self._alias}.array([0.0])"
+            return "0.0"
 
         # --- Builtin ops with special syntax ---
         if op in self._BUILTIN_OPS:
@@ -194,7 +199,9 @@ class JAXCodeGen(StructuralCodeGen):
             if op == "matrix":
                 return f"{self._alias}.asarray({args_lowered[0]})"
             if op == "scalar":
-                return f"{self._alias}.asarray([{args_lowered[0]}])"
+                # Pass through bare float — no jnp.asarray() wrapping.
+                # jnp.asarray(9.8) is a 0-d array that breaks list stacking.
+                return args_lowered[0]
             if op == "flatten":
                 return f"{self._alias}.asarray({args_lowered[0]}).flatten()"
 
@@ -239,11 +246,19 @@ class JAXCodeGen(StructuralCodeGen):
     # ------------------------------------------------------------------
 
     def _literal_py(self, value: object) -> str:
-        """Convert a Python value to a jnp.array(...) literal string."""
+        """Convert a Python value to a literal expression.
+
+        * Scalars (int, float, bool) → bare Python literals (``1.0``, ``True``)
+          so that stacking e.g. ``[1.0, 2.0]`` produces a 1-D array instead
+          of a (N,1) column vector.
+        * Lists → ``jnp.array([...])``.
+        * Strings → Python-string repr.
+        * numpy arrays → ``jnp.array(...)`` via ``.tolist()``.
+        """
         if isinstance(value, bool):
-            return f"{self._alias}.array([{value}])"
+            return repr(value)
         if isinstance(value, int | float):
-            return f"{self._alias}.array([{value!r}])"
+            return repr(value)
         if isinstance(value, list):
             return self._list_to_jnp(value)
         if isinstance(value, str):
