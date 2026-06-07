@@ -344,7 +344,8 @@ class StructuralCodeGen(CodeGenBackend):
 
         # ---- SO3 helpers (only when needed) ----
         if has_so3:
-            self._emit_so3_helpers(w, so3_slices)
+            total_nx = dims.n_continuous_states
+            self._emit_so3_helpers(w, so3_slices, total_nx)
 
         # ---- system-level functions ----
         w("")
@@ -801,6 +802,7 @@ class StructuralCodeGen(CodeGenBackend):
         self,
         w: _Emitter,
         so3_slices: list[tuple[int, int, int, int]],
+        total_nx: int = 0,
     ) -> None:
         """Emit module-level SO3 math helpers using the Jinja2 template.
 
@@ -827,18 +829,10 @@ class StructuralCodeGen(CodeGenBackend):
 
         # RKMK sum helper — piecewise x + k*dt with Lie-group for SO3
         if so3_slices:
-            # Compute total n_x: the plan layout tells us the total continuous
-            # state dimension. The last SO3 slice's se may not be the full
-            # dimension if there are euclidean states after it.
-            # We get this from the plan dimensions, but here we only have
-            # slices. The max_se gives us the end of the highest SO3 slice.
-            # For a system with only SO3 states this is correct.
-            max_se = max(s[1] for s in so3_slices)
-            # Build template context for Jinja2
-            # We must use a list (not set) for iteration since Jinja2
-            # can't reassign variables from inside for loops with 'set'
             sorted_slices = sorted(so3_slices, key=lambda x: x[0])
-            # Pre-compute segments to pass as template context
+
+            # Build segments: split the ENTIRE x vector [0, total_nx)
+            # into euclidean and SO3 pieces, including tail after last SO3
             segments = []
             cursor = 0
             for i, (ss, se, ts, te) in enumerate(sorted_slices):
@@ -857,11 +851,12 @@ class StructuralCodeGen(CodeGenBackend):
                     "te": te,
                 })
                 cursor = se
-            if cursor < max_se:
+            # Euclidean tail after the last SO3 slice
+            if cursor < total_nx:
                 segments.append({
                     "kind": "euclidean",
                     "start": cursor,
-                    "end": max_se,
+                    "end": total_nx,
                 })
             rkmk_src = render(
                 "so3_rkmk_sum.jinja2",
