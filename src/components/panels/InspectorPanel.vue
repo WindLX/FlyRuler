@@ -44,7 +44,7 @@ function specToPort(
 }
 
 const blockPorts = computed<PortData[]>(() => {
-  const def = block.value?.definition;
+  const def = block.value?.interface;
   if (!def) return [];
   return [
     ...Object.values(def.inputs ?? {}).map((p) => specToPort(p, "input")),
@@ -106,13 +106,13 @@ const params = computed(() => portGroups.value[4].ports);
 const configEntries = computed(() => Object.entries(block.value?.config ?? {}));
 
 const exposedInputPorts = computed<PortData[]>(() =>
-  (subsystem.value?.exposed_inputs ?? []).map((p) => ({
+  (subsystem.value?.system_inputs ?? []).map((p) => ({
     ...p,
     kind: "input",
   })),
 );
 const exposedOutputPorts = computed<PortData[]>(() =>
-  (subsystem.value?.exposed_outputs ?? []).map((p) => ({
+  (subsystem.value?.system_outputs ?? []).map((p) => ({
     ...p,
     kind: "output",
   })),
@@ -306,9 +306,8 @@ function outputSourceClass(source: PortData["source"]) {
             </div>
             <div class="mt-1 text-xs text-(--text-muted)">
               {{
-                t("inspector.blocksAndSubsystems", {
-                  b: subsystem.blocks.length,
-                  s: subsystem.subsystems.length,
+                t("inspector.blocksCount", {
+                  b: Object.keys(subsystem.blocks).length,
                 })
               }}
             </div>
@@ -333,8 +332,8 @@ function outputSourceClass(source: PortData["source"]) {
           >
             <div class="text-lg font-semibold text-(--text-primary)">
               {{
-                subsystem.exposed_inputs.length +
-                subsystem.exposed_outputs.length
+                subsystem.system_inputs.length +
+                subsystem.system_outputs.length
               }}
             </div>
             <div class="text-xs text-(--text-muted)">
@@ -399,34 +398,28 @@ function outputSourceClass(source: PortData["source"]) {
       </section>
 
       <section
-        v-if="subsystem.interface_aliases?.length"
+        v-if="Object.keys(subsystem.blocks ?? {}).length"
         class="border-b border-(--border-color) px-4 py-3"
       >
         <div
           class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
         >
           <Tag class="h-3.5 w-3.5 text-(--info)" />
-          {{ t("inspector.interfaceAliases") }} ({{
-            subsystem.interface_aliases.length
+          {{ t("inspector.blocks") }} ({{
+            Object.keys(subsystem.blocks).length
           }})
         </div>
         <div class="space-y-1.5">
           <div
-            v-for="alias in subsystem.interface_aliases"
-            :key="alias.name"
+            v-for="comp in Object.entries(subsystem.blocks).map(([path, block]) => ({ ...block, name: path }))"
+            :key="comp.name"
             class="rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5"
           >
             <div class="text-sm font-medium text-(--text-primary)">
-              {{ alias.name }}
+              {{ comp.name }}
             </div>
-            <div class="mt-0.5 space-y-0.5">
-              <div
-                v-for="(p, idx) in alias.port_paths"
-                :key="idx"
-                class="truncate font-mono text-[11px] text-(--text-disabled)"
-              >
-                {{ p }}
-              </div>
+            <div class="mt-0.5 flex items-center gap-1 text-xs text-(--text-disabled)">
+              <span class="font-mono">{{ comp.type_id }}</span>
             </div>
           </div>
         </div>

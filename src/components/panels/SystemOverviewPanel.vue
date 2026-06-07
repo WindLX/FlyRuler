@@ -2,12 +2,9 @@
 import { computed } from "vue";
 import {
   ArrowLeft,
-  ArrowRight,
   Box,
   CircleDot,
-  Layers,
   Route,
-  Tag,
 } from "lucide-vue-next";
 import { useSystemStore } from "@/stores/systemStore";
 import { useI18n } from "vue-i18n";
@@ -22,19 +19,14 @@ const stats = computed(() => {
   const s = sys.value;
   if (!s) return null;
   return {
-    blocks: s.blocks.length,
-    subsystems: s.subsystems.length,
+    blocks: Object.keys(s.blocks).length,
     connections: s.connections.length,
-    ports: s.exposed_inputs.length + s.exposed_outputs.length,
+    ports: s.system_inputs.length + s.system_outputs.length,
   };
 });
 
 function selectNode(name: string) {
   systemStore.selectNode(name);
-}
-
-function enterSubsystem(name: string) {
-  systemStore.enterSubsystem(name);
 }
 
 function goBack() {
@@ -85,7 +77,7 @@ function rowClass(id: string) {
       </div>
     </div>
 
-    <section v-if="sys && sys.exposed_inputs.length > 0" class="mb-4">
+    <section v-if="sys && sys.system_inputs.length > 0" class="mb-4">
       <div
         class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
       >
@@ -94,7 +86,7 @@ function rowClass(id: string) {
       </div>
       <div class="space-y-1">
         <button
-          v-for="inp in sys.exposed_inputs"
+          v-for="inp in sys.system_inputs"
           :key="inp.name"
           class="flex w-full min-w-0 items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition-colors"
           :class="rowClass(`__in_${inp.name}`)"
@@ -111,7 +103,7 @@ function rowClass(id: string) {
       </div>
     </section>
 
-    <section v-if="sys && sys.exposed_outputs.length > 0" class="mb-4">
+    <section v-if="sys && sys.system_outputs.length > 0" class="mb-4">
       <div
         class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
       >
@@ -120,7 +112,7 @@ function rowClass(id: string) {
       </div>
       <div class="space-y-1">
         <button
-          v-for="out in sys.exposed_outputs"
+          v-for="out in sys.system_outputs"
           :key="out.name"
           class="flex w-full min-w-0 items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition-colors"
           :class="rowClass(`__out_${out.name}`)"
@@ -137,75 +129,9 @@ function rowClass(id: string) {
       </div>
     </section>
 
-    <section v-if="sys?.interface_aliases?.length" class="mb-4">
-      <div
-        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
-      >
-        <Tag class="h-3.5 w-3.5 text-(--info)" />
-        {{ t("overview.interfaceAliases") }}
-      </div>
-      <div class="space-y-1">
-        <div
-          v-for="alias in sys.interface_aliases"
-          :key="alias.name"
-          class="rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5"
-        >
-          <div class="text-sm font-medium text-(--text-primary)">
-            {{ alias.name }}
-          </div>
-          <div class="mt-0.5 space-y-0.5">
-            <div
-              v-for="(p, idx) in alias.port_paths"
-              :key="idx"
-              class="truncate font-mono text-[11px] text-(--text-disabled)"
-            >
-              {{ p }}
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
 
-    <section v-if="sys && sys.subsystems.length > 0" class="mb-4">
-      <div
-        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
-      >
-        <Layers class="h-3.5 w-3.5 text-(--warning)" />
-        {{ t("common.subsystems") }}
-      </div>
-      <div class="space-y-1">
-        <div
-          v-for="sub in sys.subsystems"
-          :key="sub.name"
-          class="group flex min-w-0 cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-sm transition-colors"
-          :class="rowClass(sub.name)"
-          @click="selectNode(sub.name)"
-          @dblclick="enterSubsystem(sub.name)"
-        >
-          <Layers class="h-3.5 w-3.5 shrink-0 text-(--warning)" />
-          <div class="min-w-0 flex-1">
-            <div class="truncate font-medium">{{ sub.name }}</div>
-            <div class="text-xs text-(--text-muted)">
-              {{
-                t("overview.blocksAndPorts", {
-                  b: sub.blocks.length,
-                  p: sub.exposed_inputs.length + sub.exposed_outputs.length,
-                })
-              }}
-            </div>
-          </div>
-          <button
-            class="rounded p-1 text-(--text-disabled) hover:bg-(--panel-muted) hover:text-(--text-secondary)"
-            title="Enter subsystem"
-            @click.stop="enterSubsystem(sub.name)"
-          >
-            <ArrowRight class="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-    </section>
 
-    <section v-if="sys && sys.blocks.length > 0" class="mb-4">
+    <section v-if="sys && Object.keys(sys.blocks).length > 0" class="mb-4">
       <div
         class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
       >
@@ -214,7 +140,7 @@ function rowClass(id: string) {
       </div>
       <div class="space-y-1">
         <button
-          v-for="block in sys.blocks"
+          v-for="block in Object.entries(sys.blocks).map(([path, block]) => ({ ...block, name: path }))"
           :key="block.name"
           class="flex w-full min-w-0 items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition-colors"
           :class="rowClass(block.name)"

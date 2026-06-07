@@ -1,4 +1,4 @@
-// ─── Server response types (matches Python serializers schema) ───
+// Server response types matching FlyRuler SystemIR schema.
 
 export interface PortSpecBase {
   name: string;
@@ -24,11 +24,12 @@ export interface ParamSpec extends PortSpecBase {
   default?: unknown;
 }
 
-export interface SystemInputSpec extends PortSpecBase {}
+export interface PortMeta extends PortSpecBase {
+  path: string;
+  expr?: unknown;
+}
 
-export interface SystemOutputSpec extends PortSpecBase {}
-
-export interface BlockDefinition {
+export interface BlockInterface {
   inputs: Record<string, InputSpec>;
   outputs: Record<string, OutputSpec>;
   states: Record<string, StateSpec>;
@@ -36,34 +37,45 @@ export interface BlockDefinition {
   params: Record<string, ParamSpec>;
 }
 
+export type SystemInputSpec = PortMeta;
+export type SystemOutputSpec = PortMeta;
+export type BlockDefinition = BlockInterface;
+
 export interface BlockData {
-  name: string;
+  name?: string;
+  key: string;
   type_id: string;
   config: Record<string, unknown>;
-  definition: BlockDefinition;
+  interface: BlockInterface;
+  outputs: Record<string, unknown>;
+  dynamics: Record<string, unknown>;
+  next_step: Record<string, unknown>;
+  constraints: Record<string, unknown>;
+  effects: Record<string, unknown>;
 }
 
 export interface ConnectionData {
-  src: string; // "owner::port_name"
+  src: string;
   dst: string;
 }
 
-export interface InterfaceAlias {
+export interface ResourceMeta {
+  path: string;
   name: string;
-  port_paths: string[];
+  kind: string;
+  data: Record<string, unknown>;
 }
 
 export interface SystemData {
+  schema: "fly-ruler.system-ir";
   name: string;
-  blocks: BlockData[];
-  subsystems: SystemData[];
+  blocks: Record<string, BlockData>;
   connections: ConnectionData[];
-  exposed_inputs: SystemInputSpec[];
-  exposed_outputs: SystemOutputSpec[];
-  interface_aliases: InterfaceAlias[];
+  system_inputs: PortMeta[];
+  system_outputs: PortMeta[];
+  resources: Record<string, ResourceMeta>;
+  implicit_connections: ConnectionData[];
 }
-
-// ─── Vue Flow component types (kept for frontend compatibility) ───
 
 export type PortKind =
   | "input"
@@ -105,8 +117,6 @@ export interface GraphEdge {
   sourceHandle?: string;
   targetHandle?: string;
 }
-
-// ─── UI types ───
 
 export type ThemeMode = "dark" | "light";
 

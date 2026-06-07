@@ -76,7 +76,7 @@ pnpm dev
       "name": "PID",
       "type_id": "PID",
       "config": { "kp": 1.0 },
-      "definition": {
+      "interface": {
         "inputs": {
           "setpoint": { "name": "setpoint", "dim": [1], "dtype": "Float", "description": "", "unit": "" }
         },
@@ -101,7 +101,7 @@ pnpm dev
 }
 ```
 
-- `definition` 直接来自 `BlockDefinition.model_dump()`，按类别组织端口（inputs/outputs/states/discrete_states/params）
+- `interface` 直接来自 `BlockInterface.model_dump()`，按类别组织端口（inputs/outputs/states/discrete_states/params）
 - `interface_aliases` 来自 `SystemInterface.alias()`，将多个编译变量端口按语义名分组
 - 连接路径格式：`owner::port_name`（相对路径）
 - 层级导航通过递归 `subsystems` 实现

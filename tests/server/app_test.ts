@@ -1,48 +1,38 @@
 import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
-import { createGraphApplication } from "../../server/app.ts";
 import { join } from "@std/path";
+import { createGraphApplication } from "../../server/app.ts";
 
 Deno.test("GET /api/health returns ok with file path", async () => {
   const repoRoot = join(import.meta.dirname!, "..", "..");
   const filePath = join(repoRoot, "test_data", "test_system.json");
-
-  const { app, filePath: appFilePath, close } = await createGraphApplication({
-    filePath,
-    rootDir: repoRoot,
-    host: "127.0.0.1",
-    port: 0,
-  });
-
-  const req = new Request("http://localhost/api/health");
-  const res = await app.fetch(req);
-
-  assertEquals(res.status, 200);
-  const body = await res.json();
-  assertEquals(body.status, "ok");
-  assertStringIncludes(body.file, "test_system.json");
-
-  await close();
-});
-
-Deno.test("GET /api/system returns SystemData", async () => {
-  const repoRoot = join(import.meta.dirname!, "..", "..");
-  const filePath = join(repoRoot, "test_data", "test_system.json");
-
   const { app, close } = await createGraphApplication({
     filePath,
     rootDir: repoRoot,
     host: "127.0.0.1",
     port: 0,
   });
+  const res = await app.fetch(new Request("http://localhost/api/health"));
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.status, "ok");
+  assertStringIncludes(body.file, "test_system.json");
+  await close();
+});
 
-  const req = new Request("http://localhost/api/system");
-  const res = await app.fetch(req);
-
+Deno.test("GET /api/system returns SystemData", async () => {
+  const repoRoot = join(import.meta.dirname!, "..", "..");
+  const filePath = join(repoRoot, "test_data", "test_system.json");
+  const { app, close } = await createGraphApplication({
+    filePath,
+    rootDir: repoRoot,
+    host: "127.0.0.1",
+    port: 0,
+  });
+  const res = await app.fetch(new Request("http://localhost/api/system"));
   assertEquals(res.status, 200);
   const body = await res.json();
   assertExists(body);
-  assertEquals(typeof body.name, "string");
+  assertEquals(body.schema, "fly-ruler.system-ir");
   assertExists(body.blocks);
-
   await close();
 });

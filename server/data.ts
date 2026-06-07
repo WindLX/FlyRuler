@@ -1,32 +1,37 @@
 import { resolve } from "@std/path";
 
-// ─── Types matching Python serialization schema ───────────────────
-
 export interface SystemData {
+  schema: "fly-ruler.system-ir";
   name: string;
-  blocks: BlockData[];
-  subsystems: SystemData[];
+  blocks: Record<string, BlockData>;
   connections: ConnectionData[];
-  exposed_inputs: SystemInputSpec[];
-  exposed_outputs: SystemOutputSpec[];
+  implicit_connections: ConnectionData[];
+  system_inputs: PortMeta[];
+  system_outputs: PortMeta[];
+  resources: Record<string, ResourceMeta>;
 }
 
 export interface BlockData {
-  name: string;
+  key: string;
   type_id: string;
   config: Record<string, unknown>;
-  definition: BlockDefinition;
+  interface: BlockInterfaceData;
+  outputs: Record<string, unknown>;
+  dynamics: Record<string, unknown>;
+  next_step: Record<string, unknown>;
+  constraints: Record<string, unknown>;
+  effects: Record<string, unknown>;
 }
 
-export interface BlockDefinition {
-  inputs: Record<string, InputSpec>;
-  outputs: Record<string, OutputSpec>;
-  states: Record<string, StateSpec>;
-  discrete_states: Record<string, DiscreteStateSpec>;
-  params: Record<string, ParamSpec>;
+export interface BlockInterfaceData {
+  inputs: Record<string, PortSpec>;
+  outputs: Record<string, PortSpec & { source: "state" | "input" }>;
+  states: Record<string, PortSpec & { manifold: "Euclidean" | "SO3" }>;
+  discrete_states: Record<string, PortSpec>;
+  params: Record<string, PortSpec & { default?: unknown }>;
 }
 
-export interface PortSpecBase {
+export interface PortSpec {
   name: string;
   dim: number[];
   dtype: "Float" | "Bool";
@@ -34,32 +39,22 @@ export interface PortSpecBase {
   unit: string;
 }
 
-export interface InputSpec extends PortSpecBase {}
-
-export interface OutputSpec extends PortSpecBase {
-  source: "state" | "input";
+export interface PortMeta extends PortSpec {
+  path: string;
+  expr?: unknown;
 }
 
-export interface StateSpec extends PortSpecBase {
-  manifold: "Euclidean" | "SO3";
+export interface ResourceMeta {
+  path: string;
+  name: string;
+  kind: string;
+  data: Record<string, unknown>;
 }
-
-export interface DiscreteStateSpec extends PortSpecBase {}
-
-export interface ParamSpec extends PortSpecBase {
-  default?: unknown;
-}
-
-export interface SystemInputSpec extends PortSpecBase {}
-
-export interface SystemOutputSpec extends PortSpecBase {}
 
 export interface ConnectionData {
-  src: string; // "owner::port_name"
+  src: string;
   dst: string;
 }
-
-// ─── Public API ──────────────────────────────────────────────────
 
 export function createSystemAccess(filePath: string) {
   const resolvedPath = resolve(filePath);
