@@ -324,6 +324,14 @@ class CasADiCodeGen(StructuralCodeGen):
                     return f"{self._alias}.DM([])"
                 return f"{self._alias}.vertcat({args_lowered[0]})"
 
+        # --- clip: CasADi has no ca.clip, use ca.fmax(ca.fmin(x, upper), lower) ---
+        if op == "clip":
+            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            if len(args_lowered) == 3:
+                x, lower, upper = args_lowered
+                return f"{self._alias}.fmax({self._alias}.fmin({x}, {upper}), {lower})"
+            return f"{self._alias}.DM([])"
+
         # --- All other ops: dispatch to ca.<op_name>(...) ---
         spec = get_op_spec(op)
         target = spec.backend_name or spec.name
