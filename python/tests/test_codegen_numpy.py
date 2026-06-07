@@ -1066,3 +1066,125 @@ class TestScalarLiteralLowering:
         assert "np.asarray([np.asarray(" not in src, (
             f"Scalar should not be wrapped in np.asarray([np.asarray(...)])\n{src}"
         )
+
+
+# =============================================================================
+# 9. SO3 RKMK Lie-group integration
+# =============================================================================
+
+
+class TestSO3Integration:
+    """Integration tests for SO3 quaternion dynamics with RKMK."""
+
+    def test_so3_continuous_fn_returns_tangent_dim(self):
+        """continuous_fn returns tangent (3,) for SO3 state (4,)."""
+        from fly_ruler_core._core import PyCompiler
+
+        @fr.block
+        def Rotor():
+            q = fr.state("q", (4,), manifold="SO3")
+            omega = fr.input("omega", 3)
+            fr.dynamics({q: omega})
+            fr.output("q_out", q)
+
+        @fr.system
+        def S():
+            w = fr.input("omega", 3)
+            r = Rotor(key="r")
+            fr.connect(w, r.omega)
+            fr.export(q_out=r.q_out)
+
+        plan = PyCompiler.compile_from_builder(S())
+        gen = NumPyCodeGen()
+        module = gen.generate(plan)
+        x0 = np.array([1.0, 0.0, 0.0, 0.0])
+        u0 = np.array([0.1, 0.2, 0.3])
+        xdot, _, y, _ = module.continuous_fn(
+            0.0, x0, np.zeros(0), u0, np.zeros(0))
+        # Tangent vector for SO3 state is 3-dim
+        assert xdot.shape == (3,), f"Expected tangent shape (3,), got {xdot.shape}"
+
+    def test_so3_discrete_fn_rkmk_numerical(self):
+        """discrete_fn with SO3 uses RKMK (q_next = q * Exp(k*dt))."""
+        from fly_ruler_core._core import PyCompiler
+
+        @fr.block
+        def Rotor():
+            q = fr.state("q", (4,), manifold="SO3")
+            omega = fr.input("omega", 3)
+            fr.dynamics({q: omega})
+            fr.output("q_out", q)
+
+        @fr.system
+        def S():
+            w = fr.input("omega", 3)
+            r = Rotor(key="r")
+            fr.connect(w, r.omega)
+            fr.export(q_out=r.q_out)
+
+        plan = PyCompiler.compile_from_builder(S())
+        gen = NumPyCodeGen()
+        module = gen.generate(plan)
+        x0 = np.array([1.0, 0.0, 0.0, 0.0])
+        u0 = np.array([0.0, 0.0, 0.5])  # rotate around z
+        xs, ys, _ = module.discrete_fn(
+            0.0, x0, np.zeros(0), u0, np.zeros(0), 5)
+        # All quaternions should be unit norm
+        for x in xs:
+            assert abs(np.linalg.norm(x) - 1.0) < 1e-7, (
+                f"Quaternion norm drifted: {np.linalg.norm(x)}"
+            )
+
+    def test_so3_rkmk_stage_accumulation(self):
+        """RKMK works with multi-stage integrators (RK4 has 4 stages)."""
+        from fly_ruler_core._core import PyCompiler
+
+        @fr.block
+        def Rotor():
+            q = fr.state("q", (4,), manifold="SO3")
+            omega = fr.input("omega", 3)
+            fr.dynamics({q: omega})
+            fr.output("q_out", q)
+
+        @fr.system
+        def S():
+            w = fr.input("omega", 3)
+            r = Rotor(key="r")
+            fr.connect(w, r.omega)
+            fr.export(q_out=r.q_out)
+
+        plan = PyCompiler.compile_from_builder(S())
+        gen = NumPyCodeGen()
+        module = gen.generate(plan, integrator="rk4")
+        x0 = np.array([1.0, 0.0, 0.0, 0.0])
+        u0 = np.array([0.0, 0.1, 0.0])
+        xs, ys, _ = module.discrete_fn(
+            0.0, x0, np.zeros(0), u0, np.zeros(0), 5)
+        # RK4 with RKMK should preserve unit norm
+        for x in xs:
+            assert abs(np.linalg.norm(x) - 1.0) < 1e-7, (
+                f"Quaternion norm drifted: {np.linalg.norm(x)}"
+            )
+
+    def test_so3_source_contains_rkmk_markers(self):
+        """Generated source for SO3 system must contain RKMK markers."""
+        from fly_ruler_core._core import PyCompiler
+
+        @fr.block
+        def Rotor():
+            q = fr.state("q", (4,), manifold="SO3")
+            omega = fr.input("omega", 3)
+            fr.dynamics({q: omega})
+            fr.output("q_out", q)
+
+        @fr.system
+        def S():
+            w = fr.input("omega", 3)
+            r = Rotor(key="r")
+            fr.connect(w, r.omega)
+            fr.export(q_out=r.q_out)
+
+        plan = PyCompiler.compile_from_builder(S())
+        gen = NumPyCodeGen()
+        src = gen.generate_source(plan)
+        assert "_so3_rkmk_sum" in src

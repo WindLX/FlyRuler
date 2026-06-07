@@ -1,0 +1,23 @@
+def _so3_rkmk_sum(x, k_dt):
+    """Compute x + k_dt with RKMK for SO3 states.
+
+    Euclidean states use element-wise addition: ``x_eucl + k_dt_eucl``.
+    SO3 states use quaternion multiplication with Exp map:
+    ``q_next = q * Exp(phi)`` where phi is the tangent portion of k_dt.
+    """
+    import numpy as np
+    parts = []
+{% for seg in segments %}
+{% if seg.kind == "euclidean" %}
+    parts.append(x[{{ seg.start }}:{{ seg.end }}] + k_dt[{{ seg.start }}:{{ seg.end }}])
+{% else %}
+    q_{{ seg.index }} = x[{{ seg.ss }}:{{ seg.se }}]
+    phi_{{ seg.index }} = k_dt[{{ seg.ts }}:{{ seg.te }}]
+    q_new_{{ seg.index }} = _so3_quat_normalize(
+        _so3_quat_multiply(q_{{ seg.index }}, _so3_exp(phi_{{ seg.index }})))
+    parts.append(q_new_{{ seg.index }})
+{% endif %}
+{% endfor %}
+    if len(parts) == 1:
+        return parts[0]
+    return np.concatenate(parts)

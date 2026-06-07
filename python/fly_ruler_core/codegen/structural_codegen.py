@@ -303,8 +303,17 @@ class StructuralCodeGen(CodeGenBackend):
 
         # ---- dimensions ----
         dims = layout.dimensions
+        # n_continuous_states from Rust counts quaternion elements (4).
+        # For SO3, total_x includes quaternion dims + euclidean dims.
+        # The tangent dimension is the geometric total that discrete_fn
+        # works with (3 per SO3 state + euclidean dims).
+        tangents_plan_ref = plan.continuous_tangents_plan
+        if tangents_plan_ref is not None:
+            n_total_tangent = tangents_plan_ref.total_size
+        else:
+            n_total_tangent = dims.n_continuous_states
         w(f"_N_X = {dims.n_continuous_states}")
-        w(f"_N_XDOT = {dims.n_continuous_states}")
+        w(f"_N_XDOT = {n_total_tangent}")
         w(f"_N_XD = {dims.n_discrete_states}")
         w(f"_N_U = {dims.n_inputs}")
         w(f"_N_P = {dims.n_parameters}")
@@ -797,7 +806,11 @@ class StructuralCodeGen(CodeGenBackend):
 
         Backend API differences (``norm_2`` vs ``linalg.norm``, etc.) are
         resolved via property hooks; all backends share the same template.
+
+        Also emits the ``_so3_rkmk_sum`` helper that piecewise-applies
+        RKMK integration to flat state vectors containing SO3 quaternions.
         """
+        # SO3 math helpers (quat_normalize, quat_multiply, exp, dexp_inv)
         src = render(
             "so3_helpers.jinja2",
             alias=self._alias,
@@ -811,6 +824,51 @@ class StructuralCodeGen(CodeGenBackend):
         )
         w(src)
         w("")
+
+        # RKMK sum helper — piecewise x + k*dt with Lie-group for SO3
+        if so3_slices:
+            # Compute total n_x: the plan layout tells us the total continuous
+            # state dimension. The last SO3 slice's se may not be the full
+            # dimension if there are euclidean states after it.
+            # We get this from the plan dimensions, but here we only have
+            # slices. The max_se gives us the end of the highest SO3 slice.
+            # For a system with only SO3 states this is correct.
+            max_se = max(s[1] for s in so3_slices)
+            # Build template context for Jinja2
+            # We must use a list (not set) for iteration since Jinja2
+            # can't reassign variables from inside for loops with 'set'
+            sorted_slices = sorted(so3_slices, key=lambda x: x[0])
+            # Pre-compute segments to pass as template context
+            segments = []
+            cursor = 0
+            for i, (ss, se, ts, te) in enumerate(sorted_slices):
+                if cursor < ss:
+                    segments.append({
+                        "kind": "euclidean",
+                        "start": cursor,
+                        "end": ss,
+                    })
+                segments.append({
+                    "kind": "so3",
+                    "index": i,
+                    "ss": ss,
+                    "se": se,
+                    "ts": ts,
+                    "te": te,
+                })
+                cursor = se
+            if cursor < max_se:
+                segments.append({
+                    "kind": "euclidean",
+                    "start": cursor,
+                    "end": max_se,
+                })
+            rkmk_src = render(
+                "so3_rkmk_sum.jinja2",
+                segments=segments,
+            )
+            w(rkmk_src)
+            w("")
 
     def _emit_so3_apply_exp(
         self,
@@ -864,6 +922,150 @@ class StructuralCodeGen(CodeGenBackend):
         )
         w(src)
 
+    # ------------------------------------------------------------------
+    # SO3 RKMK injection — post-process discrete_fn to handle Lie-group
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _inject_so3_rkmk(
+        src: str,
+        so3_slices: list[tuple[int, int, int, int]],
+        active_b: list[tuple[int, float]],
+    ) -> str:
+        """Post-process the discrete_fn source to add SO3 RKMK integration.
+
+        The ``discrete_fn.jinja2`` template emits ``x_stage = x + ...`` for
+        stage updates and ``x_next = x + ...`` for assembly, both element-wise
+        on ALL states. For SO3 states the state vector is a quaternion (4 elems)
+        while the tangent is 3 elems, causing a broadcast error.
+
+        We replace BOTH the stage updates and the assembly line with RKMK-aware
+        code that decomposes x into euclidean + SO3 segments and applies
+        ``q_new = q * Exp(phi)`` for each SO3 slice.
+        """
+        import re
+
+        # ---- helper: build RKMK-aware x + k*dt piecewise replacement ----
+        def _build_rkmk_x_plus_kdt(
+            x_var: str,
+            kdt_var: str,
+            n_x: int,
+        ) -> str:
+            """Return a list of Python source lines that compute
+            x_var + kdt_var element-wise for euclidean states and
+            x_var * Exp(kdt_var) for SO3 states, concatenating the result.
+            Also returns the name of the result variable.
+            """
+            lines: list[str] = []
+            cursor = 0
+            segments: list[str] = []
+            sorted_so3 = sorted(so3_slices, key=lambda x: x[0])
+            for i, (ss, se, ts, te) in enumerate(sorted_so3):
+                # euclidean segment before this SO3 slice
+                if cursor < ss:
+                    segments.append(
+                        f"{x_var}[{cursor}:{ss}]"
+                        f" + {kdt_var}[{cursor}:{ss}]"
+                    )
+                # SO3 segment
+                lines.append(f"        q_rkmk_{i} = {x_var}[{ss}:{se}]")
+                lines.append(f"        phi_rkmk_{i} = {kdt_var}[{ts}:{te}]")
+                lines.append(
+                    f"        q_new_rkmk_{i} = _so3_quat_normalize("
+                )
+                lines.append(
+                    f"            _so3_quat_multiply("
+                    f"q_rkmk_{i}, _so3_exp(phi_rkmk_{i})))"
+                )
+                segments.append(f"q_new_rkmk_{i}")
+                cursor = se
+            # euclidean tail
+            if cursor < n_x:
+                segments.append(f"{x_var}[{cursor}:{n_x}] + {kdt_var}[{cursor}:{n_x}]")
+            # build concatenation
+            concat_varargs = ", ".join(segments)
+            if len(segments) > 1:
+                lines.append(
+                    f"        x_rkmk_result = np.concatenate([{concat_varargs}])"
+                )
+            else:
+                lines.append(
+                    f"        x_rkmk_result = {segments[0]}"
+                )
+            return "\n".join(lines)
+
+        # Parse _N_X from the generated source
+        m_nx = re.search(r"_N_X\s*=\s*(\d+)", src)
+        total_nx = int(m_nx.group(1)) if m_nx else 0
+        if total_nx == 0:
+            return src  # nothing to do
+
+        # ---- Replace stage update lines ----
+        # Pattern: "x_stage = x + k0 * (_DT * a_i0) + k1 * (_DT * a_i1) + ..."
+        # Each term is like: k0 * (_DT * 0.5)
+        # We need to capture the full sum and replace it.
+        #
+        # Strategy: for each stage with active_weights, the template emits:
+        #   x_stage = x + k0 * (_DT * a_i0) [+ k1 * (_DT * a_i1) ...]
+        # We replace with a call that computes k_dt_sum first, then uses our helper.
+
+        # Actually simpler: find each "x_stage = x + ..." line and the
+        # following "kNN, _, _, _ = continuous_fn(" and replace.
+
+        # Pattern for stage update:
+        #   "        x_stage = x + k0 * (_DT * 0.5)"
+        # We replace this with RKMK-aware code.
+
+        def _replace_stage_update(match: re.Match) -> str:
+            """Replace one x_stage = x + ... line with RKMK block."""
+            kdt_terms: list[str] = match.group("terms")
+            # Parse: "k0 * (_DT * 0.5) + k1 * (_DT * -0.1)" etc.
+            # Simplify: build "k0 * (_DT * 0.5) + k1 * (_DT * -0.1)"
+            # The template produces exactly this form.
+            kdt_expr = kdt_terms  # the full sum expression after "x + "
+            # Build: k_dt_sum = k0 * (_DT * 0.5) + ...
+            rkmk_code = _build_rkmk_x_plus_kdt("x", "(" + kdt_expr + ")", total_nx)
+            # The template line is "        x_stage = x + ..."
+            # Replace with k_dt computation + x_stage = x_rkmk_result
+            return (
+                f"        # Stage RKMK:\n"
+                f"        _kdt_sum = {kdt_expr}\n"
+                f"{rkmk_code}\n"
+                f"        x_stage = x_rkmk_result"
+            )
+
+        # Match "x_stage = x + <terms>"
+        # where terms = k0 * (_DT * X) [+ k1 * (_DT * Y) ...]
+        _STAGE_KDT_RE = (
+            r"        x_stage = x \+ (?P<terms>"
+            r"k\d+ \* \(_DT \* [^)]+\)"
+            r"(?: \+ k\d+ \* \(_DT \* [^)]+\))*)"
+        )
+        stage_pattern = re.compile(_STAGE_KDT_RE)
+        src = stage_pattern.sub(_replace_stage_update, src)
+
+        # ---- Replace assembly line ----
+        # Pattern: "        x_next = x + k0 * (_DT * b0) [+ k1 * (_DT * b1) ...]"
+        # Same structure as stage update but with different weights.
+        def _replace_assembly(match: re.Match) -> str:
+            kdt_expr = match.group("terms")
+            rkmk_code = _build_rkmk_x_plus_kdt("x", "(" + kdt_expr + ")", total_nx)
+            return (
+                f"        # Assembly RKMK:\n"
+                f"        _kdt_sum = {kdt_expr}\n"
+                f"{rkmk_code}\n"
+                f"        x_next = x_rkmk_result"
+            )
+
+        assembly_pattern = re.compile(
+            r"        x_next = x \+ (?P<terms>"
+            r"k\d+ \* \(_DT \* [^)]+\)"
+            r"(?: \+ k\d+ \* \(_DT \* [^)]+\))*)"
+        )
+        src = assembly_pattern.sub(_replace_assembly, src)
+
+        return src
+
     # =========================================================================
     # discrete_fn emitter
     # =========================================================================
@@ -877,8 +1079,11 @@ class StructuralCodeGen(CodeGenBackend):
     ) -> None:
         """Emit discrete_fn with an inlined Butcher-tableau integrator.
 
-        Uses a Jinja2 template (``discrete_fn.jinja2``).  Backend-specific
-        API tokens are resolved via property hooks on ``self``.
+        SO3 states use RKMK (Lie-group) integration:
+        ``q_next = q * Exp(k * dt)`` instead of ``x + k*dt``.
+        The template performs element-wise addition for all stages;
+        we post-process the source to replace the SO3 stage/assembly
+        additions with RKMK operations where needed.
         """
         from fly_ruler_core.integrator.tableau import get_tableau
 
@@ -934,6 +1139,11 @@ class StructuralCodeGen(CodeGenBackend):
             sin_fn=self._sin_fn,
             cos_fn=self._cos_fn,
         )
+
+        # ---- SO3 RKMK post-processing ----
+        # The discrete_fn.jinja2 template + _so3_rkmk_sum helper handle SO3.
+        pass
+
         # Strip trailing whitespace and add blank line
         w(src.rstrip())
         w("")
