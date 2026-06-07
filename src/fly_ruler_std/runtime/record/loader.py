@@ -3,13 +3,11 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 import polars as pl
-
-if TYPE_CHECKING:
-    from fly_ruler_core.compiler import CompiledModel
+from fly_ruler_core import CompiledModel
 
 
 class Loader:
@@ -73,33 +71,35 @@ class Loader:
         return var_type, path, index
 
     def _build_column_map(self) -> None:
-        """Map (var_type, path) → {col_indices, shape} using the CompiledModel."""
+        """Map (var_type, path) -> {col_indices, shape} using the CompiledModel."""
         self._col_map.clear()
 
         # Build shape lookup from model plans
         shape_lookup: dict[tuple[str, str], list[int]] = {}
 
+        plan = self._model.plan
         plan_map = {
-            "x": self._model.execution_plan.continuous_states_plan,
-            "xd": self._model.execution_plan.discrete_states_plan,
-            "y": self._model.execution_plan.outputs_plan,
-            "u": self._model.execution_plan.inputs_plan,
-            "p": self._model.execution_plan.parameters_plan,
+            "x": plan.continuous_states_plan,
+            "xd": plan.discrete_states_plan,
+            "y": plan.outputs_plan,
+            "u": plan.inputs_plan,
+            "p": plan.parameters_plan,
         }
 
-        for var_type, plan in plan_map.items():
-            for _, _, shape, key in plan:
-                shape_lookup[(var_type, key)] = shape
+        for var_type, plan_obj in plan_map.items():
+            if plan_obj is not None:
+                for _, _, shape, key in plan_obj:
+                    shape_lookup[(var_type, key)] = shape
 
-        # Monitor uses probe_layout
-        for path, _, _, shape in self._model.probe_layout:
+        # Monitor uses effect_layout
+        for path, _start, _size, shape in plan.effect_layout:
             shape_lookup[("monitor", path)] = shape
 
         # Walk DataFrame columns and group by (var_type, path).
         # Skip metadata columns (batch, step, time) that don't match the pattern.
         groups: dict[tuple[str, str], list[int]] = {}
         for col_idx, col_name in enumerate(self._df.columns):
-            m = self._COL_PATTERN.match(col_name)
+            m = Loader._COL_PATTERN.match(col_name)
             if m is None:
                 continue
             vt = m.group(1)

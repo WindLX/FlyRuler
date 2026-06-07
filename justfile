@@ -38,11 +38,6 @@ test:
     uv run pytest tests/ -v
     echo "✓ All tests passed!"
 
-# 运行 backends 测试
-test-backends:
-    echo "Running backends tests..."
-    uv run pytest tests/backends/ -v
-
 # 运行 libs 测试
 test-libs:
     echo "Running libs tests..."
@@ -112,7 +107,7 @@ fix:
 # 运行 recorder 示例
 examples-recorder:
     echo "Running recorder examples..."
-    uv run python examples/recorder_exampless.py
+    uv run python examples/recorder_examples.py
 
 # 运行 codegen 示例
 examples-codegen:

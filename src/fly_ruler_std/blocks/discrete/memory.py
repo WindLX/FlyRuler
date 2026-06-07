@@ -33,7 +33,5 @@ def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG):
         description="Initial memory value",
     )
 
-    return fr.io(
-        output=fr.output(mem, dim=cfg.shape, description="Output signal"),
-        next_step=fr.next_step({mem: u}),
-    )
+    fr.output("output", mem, dim=cfg.shape, description="Output signal")
+    fr.next_step({mem: u})

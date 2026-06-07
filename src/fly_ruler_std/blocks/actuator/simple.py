@@ -85,16 +85,9 @@ def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG):
     dpos = gain * (clipped_command - position)
     dpos = dpos if cfg.is_trim else m.clip(dpos, -rate_limit, rate_limit)
 
-    result = {
-        "position_out": fr.output(
-            position,
-            dim=(cfg.adim,),
-            description="Actuator position",
-        ),
-        "dynamics": fr.dynamics({position: dpos}),
-    }
+    fr.output(
+        "position_out", position, dim=(cfg.adim,), description="Actuator position"
+    )
+    fr.dynamics({position: dpos})
     if not cfg.is_trim:
-        result["constraints"] = fr.constrain(
-            {position: m.clip(position, position_lower, position_upper)}
-        )
-    return fr.io(**result)
+        fr.constrain({position: m.clip(position, position_lower, position_upper)})

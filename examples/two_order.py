@@ -3,10 +3,8 @@
 import fly_ruler_core as fr
 import numpy as np
 
-from fly_ruler_std.backends import NumpyBackend
 from fly_ruler_std.blocks.continous import StateSpace
-from fly_ruler_std.integrator import RK4Integrator
-from fly_ruler_std.runtime.record import Recorder
+from fly_ruler_std.runtime import Recorder
 
 
 def main():
@@ -21,37 +19,33 @@ def main():
     def Sys():
         u = fr.input("control_input", (1,))
         ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="plant")
-        fr.connect(u, ss.u)
-        return fr.outputs(position=ss.y)
+        u >> ss.u
+        fr.export(position=ss.y)
 
-    sys_ir = Sys(backend=NumpyBackend, name="demo")
-    model = fr.Compiler(fr.CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(
-        sys_ir
-    )
+    compiler = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01))
+    model = compiler.compile(Sys())
 
-    p_paths = {
-        k: v for k, v in zip(model.p_keys, [A_np, B_np, C_np, D_np], strict=True)
-    }
-    p = model.build_p(p_paths)
-    x = model.build_x({"x": np.array([1.0, 0.0])})
-    xd = model.build_xd()
+    p = model.p.build({"A": A_np, "B": B_np, "C": C_np, "D": D_np})
+    x = model.x.build({"x": np.array([1.0, 0.0])})
+    xd = model.xd.build()
 
-    discrete_fn = model.discrete_fn
     T = 5.0
     steps = int(T / 0.01)
     recorder = Recorder(model, output_dir="./results")
 
     for i in range(steps):
-        t = model.backend.scalar(i * 0.01)
-        u_val = 1.0 if i * 0.01 > 1.0 else 0.0
-        u = model.build_u({"control_input": u_val})
-        x, xd, y, mon = discrete_fn(t, x, xd, u, p)
+        t = i * 0.01
+        u_val = 1.0 if t > 1.0 else 0.0
+        u = model.u.build({"control_input": u_val})
+        xs, ys, _ = model.discrete_fn(t, x, xd, u, p, n_steps=1)
+        x = xs[0]
+        y = ys[0]
         recorder.record(
             step=i,
-            time=i * 0.01,
-            x=model.backend.asarray(x),
-            y=model.backend.asarray(y),
-            u=model.backend.asarray(u),
+            time=t,
+            x=x,
+            y=y,
+            u=u,
             batch_idx=0,
         )
 

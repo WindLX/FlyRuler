@@ -19,7 +19,6 @@ _DEFAULT_CONSTANT_GRAVITY_CONFIG = ConstantGravityConfig()
 def ConstantGravity(cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFIG):
     """Low-fidelity constant gravity model in NED frame."""
 
-    m = fr.math
     g0 = fr.param("g0", (1,), default=[cfg.g0], unit="m/s^2")
     if cfg.enable_external_mass:
         mass = fr.input("mass", (1,), unit="kg", description="Mass of the vehicle")
@@ -32,18 +31,17 @@ def ConstantGravity(cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFI
             description="Mass of the vehicle",
         )
 
-    g_vec = m.concatenate([m.vector([0.0, 0.0]), m.reshape(g0, (1,))], axis=0)
-    g_ned = mass * g_vec
+    # Use explicit vector instead of concatenate to avoid dim-inference issues
+    g_ned = mass * fr.math.vector([0.0, 0.0, g0[0]])
 
-    return fr.io(
-        g_ned=fr.output(
-            g_ned,
-            dim=(3,),
-            unit="N",
-            description="Gravity force vector in NED frame",
-        ),
-        effects=fr.effects(gravity_norm=mass * g0),
+    fr.output(
+        "g_ned",
+        g_ned,
+        dim=(3,),
+        unit="N",
+        description="Gravity force vector in NED frame",
     )
+    fr.effects(gravity_norm=mass * g0)
 
 
 class WGS84GravityConfig(BaseModel):
@@ -84,17 +82,15 @@ def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG):
     g0 = ge * (1.0 + k * sin2_lat) / m.sqrt(1.0 - e2 * sin2_lat)
     ratio = re / (re + lla[2])
     g_h = g0 * (ratio * ratio)
-    g_ned = m.concatenate(
-        [m.vector([0.0, 0.0]), mass * m.reshape(g_h, (1,))],
-        axis=0,
-    )
 
-    return fr.io(
-        g_ned=fr.output(
-            g_ned,
-            dim=(3,),
-            unit="N",
-            description="Gravity force vector in NED frame",
-        ),
-        effects=fr.effects(gravity_norm=mass * m.reshape(g_h, (1,))),
+    # Use explicit vector instead of concatenate
+    g_ned = mass * fr.math.vector([0.0, 0.0, g_h[0]])
+
+    fr.output(
+        "g_ned",
+        g_ned,
+        dim=(3,),
+        unit="N",
+        description="Gravity force vector in NED frame",
     )
+    fr.effects(gravity_norm=mass * fr.math.vector([g_h[0]]))

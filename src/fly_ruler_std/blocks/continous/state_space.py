@@ -56,7 +56,5 @@ def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG):
     y = C @ x + D @ u
     dx = A @ x + B @ u
 
-    return fr.io(
-        y=fr.output(y, dim=(cfg.ydim,), description="System output"),
-        dynamics=fr.dynamics({x: dx}),
-    )
+    fr.output("y", y, dim=(cfg.ydim,), description="System output")
+    fr.dynamics({x: dx})

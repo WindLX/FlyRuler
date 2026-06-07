@@ -12,7 +12,6 @@ import casadi as ca
 import numpy as np
 from fly_ruler_core import CompiledModel, VariableRef
 
-from fly_ruler_std.backends.casadi_backend import CasADiBackend
 from fly_ruler_std.runtime.variables import expand_mapping
 
 from .result import TrimResult
@@ -26,17 +25,16 @@ class TrimSolver:
     使用方法:
         solver = TrimSolver(compiled_model, trim_spec)
         result = solver.solve(verbose=True)
+
+    注意: 模型必须使用 backend="casadi" 编译。
     """
 
     def __init__(self, model: CompiledModel[ca.SX], spec: TrimSpec):
         self.model = model
         self.spec = spec
 
-        # 校验 backend
-        backend = model.backend
-        if not issubclass(backend, CasADiBackend):
-            raise TypeError(f"TrimSolver 需要 CasADiBackend，当前: {backend.__name__}")
-        self.backend = backend
+        # 校验后端
+        self._validate_casadi_backend()
 
         self._normalize_spec_keys()
 
@@ -52,7 +50,14 @@ class TrimSolver:
         self._nx = sum(self._x_sizes.values())
         self._nu = sum(self._u_sizes.values())
 
-    # --- 校验 ---
+    def _validate_casadi_backend(self) -> None:
+        """Verify the model was compiled with CasADi codegen backend."""
+        src = self.model.module.source_code
+        if "casadi" not in src and "ca." not in src:
+            raise TypeError(
+                "TrimSolver requires a model compiled with "
+                "CompilerSpec(backend='casadi')."
+            )
 
     def _normalize_spec_keys(self) -> None:
         self.spec.state_value = expand_mapping(self.model.x, self.spec.state_value)
@@ -99,8 +104,6 @@ class TrimSolver:
             if key not in valid_p:
                 raise KeyError(f"TrimSpec key '{key}' 不在 model p_keys 中。")
 
-    # --- 求解 ---
-
     def solve(self, verbose: bool = False) -> TrimResult:
         # 1. 符号变量
         x_sym = ca.SX.sym("x", self._nx)  # type: ignore
@@ -108,7 +111,11 @@ class TrimSolver:
 
         # 固定离散状态 & 参数
         t_sym = ca.SX.zeros(1)  # type: ignore
-        n_xd = self.model.layout.discrete_states.total_size
+        n_xd = (
+            self.model.plan.layout.discrete_states.total_size
+            if self.model.plan.layout
+            else 0
+        )
         xd_fixed = ca.SX.zeros(n_xd)  # type: ignore
         p_values = cast(Mapping[str | VariableRef, Any], self.spec.param_value)
         p_fixed = self.model.p.build(p_values)
@@ -273,7 +280,7 @@ def _compute_sizes(model: CompiledModel, category: str) -> dict[str, int]:
         "u": "inputs_plan",
         "y": "outputs_plan",
     }
-    plan = getattr(model.execution_plan, plan_attr[category])
+    plan = getattr(model.plan, plan_attr[category])
     return {key: size for _, size, _, key in plan}
 
 

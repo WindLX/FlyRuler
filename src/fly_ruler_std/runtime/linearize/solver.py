@@ -12,7 +12,6 @@ import casadi as ca
 import numpy as np
 from fly_ruler_core import CompiledModel
 
-from fly_ruler_std.backends.casadi_backend import CasADiBackend
 from fly_ruler_std.runtime.trim.solver import _build_slices
 from fly_ruler_std.runtime.variables import (
     expand_key_list,
@@ -30,24 +29,27 @@ class LinearizationSolver:
 
     在操作点处计算 Jacobian 得到 (A, B, C, D)。
     可选后处理相似变换实现状态替换。
+
+    注意: 模型必须使用 backend="casadi" 编译。
     """
 
     def __init__(self, model: CompiledModel[ca.SX], spec: LinearizationSpec):
         self.model = model
         self.spec = spec
-        self.backend = model.backend
 
-        if not issubclass(self.backend, CasADiBackend):
-            raise TypeError(
-                "LinearizationSolver requires CasADiBackend, "
-                f"got {self.backend.__name__}"
-            )
-
+        self._validate_casadi_backend()
         self._normalize_spec_keys()
         self._validate_keys()
         self._resolve_keys_and_sizes()
 
-    # ---- validation --------------------------------------------------
+    def _validate_casadi_backend(self) -> None:
+        """Verify the model was compiled with CasADi codegen backend."""
+        src = self.model.module.source_code
+        if "casadi" not in src and "ca." not in src:
+            raise TypeError(
+                "LinearizationSolver requires a model compiled with "
+                "CompilerSpec(backend='casadi')."
+            )
 
     def _normalize_spec_keys(self) -> None:
         self.spec.x_op = expand_mapping(self.model.x, self.spec.x_op)
@@ -92,8 +94,6 @@ class LinearizationSolver:
             if yk not in valid_y:
                 raise KeyError(f"state_mapping value {yk!r} not in model.y_keys")
 
-    # ---- key/slice resolution ----------------------------------------
-
     def _compute_sizes(self, category: str) -> dict[str, int]:
         """Compute flat-vector sizes for each key."""
         plan_attr = {
@@ -104,7 +104,7 @@ class LinearizationSolver:
             "p": "parameters_plan",
             "xd": "discrete_states_plan",
         }
-        plan = getattr(self.model.execution_plan, plan_attr[category])
+        plan = getattr(self.model.plan, plan_attr[category])
         return {key: size for _, size, _, key in plan}
 
     def _resolve_keys_and_sizes(self) -> None:
@@ -124,14 +124,16 @@ class LinearizationSolver:
         self.nx_full = sum(self._x_sizes.values())
         self.nu_full = sum(self._u_sizes.values())
 
-    # ---- solve -------------------------------------------------------
-
     def solve(self) -> LinearizationResult:
         # 1. build operating-point vectors
         x_op_flat = self._build_op_vec(self.model.x_keys, self._x_sizes, self.spec.x_op)
         u_op_flat = self._build_op_vec(self.model.u_keys, self._u_sizes, self.spec.u_op)
         # T = 0 for steady-state linearization
-        n_xd = self.model.layout.discrete_states.total_size
+        n_xd = (
+            self.model.plan.layout.discrete_states.total_size
+            if self.model.plan.layout
+            else 0
+        )
         t_sym = ca.SX.zeros(1)  # type: ignore
         xd_fixed_sym = ca.SX.zeros(n_xd)  # type: ignore
         p_flat = self._build_param_vec()
@@ -219,8 +221,6 @@ class LinearizationSolver:
             state_mapping=(self.spec.state_mapping if used_transform else None),
         )
 
-    # ---- helpers -----------------------------------------------------
-
     def _build_op_vec(
         self,
         all_keys: list[str],
@@ -255,12 +255,14 @@ class LinearizationSolver:
         parts = [sym[int(slices[k].start) : int(slices[k].stop)] for k in keys]
         return ca.vertcat(*parts) if parts else ca.SX.zeros(0)  # type: ignore
 
-    # ---- state mapping (similarity transform) ------------------------
-
     def _get_y_sym(self, x_sym: ca.SX) -> ca.SX:
         """Evaluate y = h(x, u_op) symbolically."""
         u_sym = ca.SX.sym("u", self.nu_full)  # type: ignore
-        n_xd = int(self.model.layout.discrete_states.total_size)
+        n_xd = (
+            self.model.plan.layout.discrete_states.total_size
+            if self.model.plan.layout
+            else 0
+        )
         t_sym = ca.SX.zeros(1)  # type: ignore
         xd_fixed_sym = ca.SX.zeros(n_xd)  # type: ignore
         p_flat = self._build_param_vec()

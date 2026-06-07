@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 import polars as pl
-from fly_ruler_core.compiler import CompiledModel
+from fly_ruler_core import CompiledModel
 
 from fly_ruler_std.runtime.variables import (
     build_flat_from_mapping,
@@ -36,8 +36,10 @@ class Recorder:
         # Option 1: Record step by step (pass Symbol directly)
         for i in range(steps):
             t = i * dt
-            x, xd, y, mon = step_fn(t, x, xd, u, p)
-            # No need to convert - recorder handles it automatically
+            xdot, xd_next, y, effects = model.continuous_fn(t, x, xd, u, p)
+            # Simple Euler update for demonstration
+            x = x + xdot * dt
+            xd = xd_next
             recorder.record(step=i, time=t, x=x, y=y, u=u)
         recorder.save()
 
@@ -115,7 +117,6 @@ class Recorder:
         self._times.append(time)
 
         # Store raw arrays (will be interpreted during save())
-        # Use backend.asarray to convert Symbol to numpy, or np.asarray for numpy arrays
         if x is not None:
             x_np = self._to_flat_array("x", x)
             self._x_data.append(np.atleast_1d(x_np).flatten())
@@ -132,20 +133,20 @@ class Recorder:
             p_np = self._to_flat_array("p", p)
             self._p_data.append(np.atleast_1d(p_np).flatten())
         if monitor is not None:
-            mon_np = self.model.backend.asarray(monitor)
+            mon_np = np.asarray(monitor)
             self._monitor_data.append(np.atleast_1d(mon_np).flatten())
 
     def _to_flat_array(self, var_type: str, value: Any) -> np.ndarray:
         if isinstance(value, Mapping):
-            space = self.model.__dict__.get(var_type)
+            space = getattr(self.model, var_type, None)
             if space is not None:
                 if var_type != "y":
                     build = getattr(space, "build", None)
                     if build is not None:
-                        return np.asarray(self.model.backend.asarray(build(value)))
+                        return np.asarray(build(value))
                 plan = self._plan_for(var_type)
                 return build_flat_from_mapping(space, plan, value)
-        return np.asarray(self.model.backend.asarray(value))
+        return np.asarray(value)
 
     def record_batch(
         self,
@@ -249,9 +250,9 @@ class Recorder:
         column_names: list[str] = []
 
         if var_type == "monitor":
-            # Monitor uses probe_layout which has a different structure:
+            # Monitor uses effect_layout which has a different structure:
             # (path, start, size, shape)
-            for path, _start, _size, shape in self.model.probe_layout:
+            for path, _start, _size, shape in self.model.plan.effect_layout:
                 self._expand_name_by_shape(column_names, path, shape)
             self._column_names[var_type] = column_names
             return column_names
@@ -271,20 +272,21 @@ class Recorder:
         return column_names
 
     def _plan_for(self, var_type: str):
+        plan = self.model.plan
         if var_type == "x":
-            return self.model.execution_plan.continuous_states_plan
+            return plan.continuous_states_plan
         if var_type == "xd":
-            return self.model.execution_plan.discrete_states_plan
+            return plan.discrete_states_plan
         if var_type == "y":
-            return self.model.execution_plan.outputs_plan
+            return plan.outputs_plan
         if var_type == "u":
-            return self.model.execution_plan.inputs_plan
+            return plan.inputs_plan
         if var_type == "p":
-            return self.model.execution_plan.parameters_plan
+            return plan.parameters_plan
         return None
 
     def _semantic_names_for(self, var_type: str) -> dict[str, str]:
-        space = self.model.__dict__.get(var_type)
+        space = getattr(self.model, var_type, None)
         if space is None:
             return {}
         return semantic_names_by_path(space)

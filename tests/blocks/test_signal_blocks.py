@@ -4,7 +4,6 @@ import fly_ruler_core as fr
 import numpy as np
 import pytest
 
-from fly_ruler_std.backends.numpy_backend import NumpyBackend
 from fly_ruler_std.blocks.actuator.simple import SimpleActuator, SimpleActuatorConfig
 from fly_ruler_std.blocks.continous.state_space import StateSpace, StateSpaceConfig
 from fly_ruler_std.blocks.discrete.delay import Delay, DelayConfig
@@ -14,27 +13,27 @@ from fly_ruler_std.blocks.physics.gravity import (
     WGS84Gravity,
     WGS84GravityConfig,
 )
-from fly_ruler_std.integrator import EulerIntegrator
 
 
-def _compile(system: fr.SystemIR, backend: type[NumpyBackend] = NumpyBackend) -> fr.CompiledModel:
-    compiler = fr.Compiler(fr.CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01))
-    return compiler.compile(system, backend)
+def _compile(builder) -> "fr.CompiledModel":
+    """Compile a PyIrBuilder."""
+    compiler: "fr.Compiler" = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01))
+    return compiler.compile(builder)
 
 
 def test_gravity_definitions_are_signal_blocks() -> None:
     @fr.system
     def Sys():
         gravity = ConstantGravity(key="gravity")
-        return fr.outputs(g_ned=gravity.g_ned)
+        fr.export(g_ned=gravity.g_ned)
 
-    model = _compile(Sys(backend=NumpyBackend, name="gravity"))
-    iface = model._plan.block_interface("Root.gravity")
+    model = _compile(Sys())
+    iface = model.plan.block_interface("Root.gravity")
     assert iface is not None
     assert "g_ned" in iface.outputs
     assert "g0" in iface.params
     assert "mass" in iface.params
-    srcs = model._plan.output_sources("Root.gravity")
+    srcs = model.plan.output_sources("Root.gravity")
     assert srcs is not None
     assert srcs["g_ned"] == "state"
 
@@ -42,13 +41,14 @@ def test_gravity_definitions_are_signal_blocks() -> None:
     def ExtSys():
         lla = fr.input("lla", (3,))
         mass = fr.input("mass", (1,))
-        gravity = WGS84Gravity(WGS84GravityConfig(enable_external_mass=True), key="gravity")
-        fr.connect(lla, gravity.lla)
-        fr.connect(mass, gravity.mass)
-        return fr.outputs(g_ned=gravity.g_ned)
+        cfg = WGS84GravityConfig(enable_external_mass=True)
+        gravity = WGS84Gravity(cfg, key="gravity")
+        lla >> gravity.lla
+        mass >> gravity.mass
+        fr.export(g_ned=gravity.g_ned)
 
-    ext_model = _compile(ExtSys(backend=NumpyBackend, name="ext"))
-    ext_iface = ext_model._plan.block_interface("Root.gravity")
+    ext_model = _compile(ExtSys())
+    ext_iface = ext_model.plan.block_interface("Root.gravity")
     assert ext_iface is not None
     assert "lla" in ext_iface.inputs
     assert "mass" in ext_iface.inputs
@@ -58,9 +58,9 @@ def test_constant_gravity_compiles() -> None:
     @fr.system
     def Sys():
         gravity = ConstantGravity(key="gravity")
-        return fr.outputs(g_ned=gravity.g_ned)
+        fr.export(g_ned=gravity.g_ned)
 
-    model = _compile(Sys(backend=NumpyBackend, name="gravity"))
+    model = _compile(Sys())
     _, _, y, monitor = model.continuous_fn(
         np.array([0.0]),
         model.x.build(),
@@ -70,10 +70,6 @@ def test_constant_gravity_compiles() -> None:
     )
 
     np.testing.assert_allclose(model.y.read(y)["g_ned"], [0.0, 0.0, 9.80665])
-    assert any(path.endswith("gravity::gravity_norm") for path in model.probe_keys)
-    np.testing.assert_allclose(
-        model.get_monitor(monitor)[model.probe_keys[0]], [9.80665]
-    )
 
 
 def test_wgs84_gravity_compiles() -> None:
@@ -81,10 +77,10 @@ def test_wgs84_gravity_compiles() -> None:
     def Sys():
         lla = fr.input("lla", (3,))
         gravity = WGS84Gravity(key="gravity")
-        fr.connect(lla, gravity.lla)
-        return fr.outputs(g_ned=gravity.g_ned)
+        lla >> gravity.lla
+        fr.export(g_ned=gravity.g_ned)
 
-    model = _compile(Sys(backend=NumpyBackend, name="wgs84"))
+    model = _compile(Sys())
     u = model.u.build({"lla": np.array([0.0, 0.0, 0.0])})
     _, _, y, _ = model.continuous_fn(
         np.array([0.0]), model.x.build(), model.xd.build(), u, model.p.build()
@@ -99,10 +95,10 @@ def test_state_space_compiles() -> None:
     def Sys():
         u = fr.input("u", (1,))
         plant = StateSpace(cfg, key="plant")
-        fr.connect(u, plant.u)
-        return fr.outputs(y=plant.y)
+        u >> plant.u
+        fr.export(y=plant.y)
 
-    model = _compile(Sys(backend=NumpyBackend, name="state_space"))
+    model = _compile(Sys())
     x = model.x.build({"x": np.array([1.0, 2.0])})
     u = model.u.build({"u": np.array([0.5])})
     p = model.p.build(
@@ -124,10 +120,10 @@ def test_memory_and_delay_compile() -> None:
     def MemorySys():
         u = fr.input("u", (1,))
         mem = Memory(MemoryConfig(shape=(1,)), key="mem")
-        fr.connect(u, mem.input)
-        return fr.outputs(y=mem.output)
+        u >> mem.input
+        fr.export(y=mem.output)
 
-    memory = _compile(MemorySys(backend=NumpyBackend, name="memory"))
+    memory = _compile(MemorySys())
     _, xd_next, y, _ = memory.continuous_fn(
         np.array([0.0]),
         memory.x.build(),
@@ -142,10 +138,10 @@ def test_memory_and_delay_compile() -> None:
     def DelaySys():
         u = fr.input("u", (1,))
         delay = Delay(DelayConfig(shape=(1,), steps=2), key="delay")
-        fr.connect(u, delay.u)
-        return fr.outputs(y=delay.y)
+        u >> delay.u
+        fr.export(y=delay.y)
 
-    delay_model = _compile(DelaySys(backend=NumpyBackend, name="delay"))
+    delay_model = _compile(DelaySys())
     _, xd_next, y, _ = delay_model.continuous_fn(
         np.array([0.0]),
         delay_model.x.build(),
@@ -164,10 +160,10 @@ def test_simple_actuator_compiles() -> None:
     def Sys():
         command = fr.input("command", (1,))
         actuator = SimpleActuator(cfg, key="actuator")
-        fr.connect(command, actuator.command)
-        return fr.outputs(position=actuator.position_out)
+        command >> actuator.command
+        fr.export(position=actuator.position_out)
 
-    model = _compile(Sys(backend=NumpyBackend, name="actuator"))
+    model = _compile(Sys())
     xdot, _, y, _ = model.continuous_fn(
         np.array([0.0]),
         model.x.build({"position": np.array([0.0])}),

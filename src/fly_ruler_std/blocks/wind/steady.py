@@ -47,10 +47,12 @@ def WindShear(cfg: WindShearConfig = _DEFAULT_SHEAR_CONFIG):
         / fr.math.log(fr.math.vector(np.array([20 / 0.15])))
     )
 
-    return fr.io(
-        shear_factor=fr.output(
-            shear, dim=(1,), unit="dimensionless", description="Wind shear factor"
-        )
+    fr.output(
+        "shear_factor",
+        shear,
+        dim=(1,),
+        unit="dimensionless",
+        description="Wind shear factor",
     )
 
 
@@ -113,8 +115,10 @@ def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG):
     q_nb = Quaternion.conjugate(quat)
     V_wind_body = Quaternion.rotate_vector(q_nb, V_wind_ned)
 
-    return fr.io(
-        steady_wind=fr.output(
-            V_wind_body, dim=(3,), unit="m/s", description="Steady wind in body frame"
-        )
+    fr.output(
+        "steady_wind",
+        V_wind_body,
+        dim=(3,),
+        unit="m/s",
+        description="Steady wind in body frame",
     )

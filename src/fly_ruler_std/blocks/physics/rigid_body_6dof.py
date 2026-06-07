@@ -118,18 +118,6 @@ def RigidBody6DOF(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
     )
 
     # ---- 导数计算 ----
-    # 需要 MathBackend，但这些 fr.math 表达式在 eval 时 dispatch
-    # 由于 libs 中函数需要 backend 作为第一个参数，这里作为 param 传入
-    # 实际运行时 eval_expr 会调用 backend 方法
-
-    # 速度 → NED 系（需要 Quaternion rotate，简化处理：在 eval 时通过 backend dispatch）
-    # 直接用 bodied velocity + quaternion 的状态方程
-
-    # dpos_ned = DCM @ vel_body (DCM from quat)
-    # dvel_body = force_body / mass - omega_body × vel_body
-    # dquat ∈ so3 tangent: omega_body
-    # domega_body = I^{-1} @ (moment_body - omega_body × I @ omega_body)
-
     acc = f_body / mass - fr.math.cross(omega_body, vel_body)
     domega = inertia_inv @ (m_body - fr.math.cross(omega_body, inertia @ omega_body))
 
@@ -144,54 +132,72 @@ def RigidBody6DOF(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
     # Velocity in NED frame
     vel_ned = DCM @ vel_body  # approximation: pos_ned dot
 
-    return fr.io(
-        # State-pass-through outputs
-        pos_ned_out=fr.output(
-            pos_ned, dim=(3,), unit="m", description="Position in NED frame"
-        ),
-        vel_body_out=fr.output(
-            vel_body, dim=(3,), unit="m/s", description="Velocity in body frame"
-        ),
-        quat_out=fr.output(
-            quat, dim=(4,), unit="dimensionless", description="Quaternion"
-        ),
-        omega_body_out=fr.output(
-            omega_body, dim=(3,), unit="rad/s", description="Angular velocity"
-        ),
-        # Derived outputs
-        pos_lla=fr.output(
-            pos_lla, dim=(3,), unit="deg,m", description="Position in LLA"
-        ),
-        velocity_ned=fr.output(
-            vel_ned, dim=(3,), unit="m/s", description="Velocity in NED frame"
-        ),
-        euler_angles=fr.output(
-            euler_angles, dim=(3,), unit="rad", description="Euler angles"
-        ),
-        DCM=fr.output(
-            DCM, dim=(3, 3), unit="dimensionless", description="Direction Cosine Matrix"
-        ),
-        gamma=fr.output(
-            gamma_rad, dim=(1,), unit="rad", description="Flight path angle"
-        ),
-        chi=fr.output(chi_rad, dim=(1,), unit="rad", description="Course angle"),
-        # Input-dependent outputs
-        acceleration_body=fr.output(
-            acc, dim=(3,), unit="m/s^2", description="Acceleration in body frame"
-        ),
-        angular_acceleration_body=fr.output(
-            domega,
-            dim=(3,),
-            unit="rad/s^2",
-            description="Angular acceleration in body frame",
-        ),
-        # Dynamics
-        dynamics=fr.dynamics(
-            {
-                pos_ned: vel_ned,
-                vel_body: acc,
-                quat: omega_body,  # SO3 tangent: omega is the Lie algebra element
-                omega_body: domega,
-            }
-        ),
+    # 输出声明
+    fr.output(
+        "pos_ned_out", pos_ned, dim=(3,), unit="m", description="Position in NED frame"
+    )
+    fr.output(
+        "vel_body_out",
+        vel_body,
+        dim=(3,),
+        unit="m/s",
+        description="Velocity in body frame",
+    )
+    fr.output(
+        "quat_out", quat, dim=(4,), unit="dimensionless", description="Quaternion"
+    )
+    fr.output(
+        "omega_body_out",
+        omega_body,
+        dim=(3,),
+        unit="rad/s",
+        description="Angular velocity",
+    )
+    fr.output("pos_lla", pos_lla, dim=(3,), unit="deg,m", description="Position in LLA")
+    fr.output(
+        "velocity_ned",
+        vel_ned,
+        dim=(3,),
+        unit="m/s",
+        description="Velocity in NED frame",
+    )
+    fr.output(
+        "euler_angles",
+        euler_angles,
+        dim=(3,),
+        unit="rad",
+        description="Euler angles",
+    )
+    fr.output(
+        "DCM",
+        DCM,
+        dim=(3, 3),
+        unit="dimensionless",
+        description="Direction Cosine Matrix",
+    )
+    fr.output("gamma", gamma_rad, dim=(1,), unit="rad", description="Flight path angle")
+    fr.output("chi", chi_rad, dim=(1,), unit="rad", description="Course angle")
+    fr.output(
+        "acceleration_body",
+        acc,
+        dim=(3,),
+        unit="m/s^2",
+        description="Acceleration in body frame",
+    )
+    fr.output(
+        "angular_acceleration_body",
+        domega,
+        dim=(3,),
+        unit="rad/s^2",
+        description="Angular acceleration in body frame",
+    )
+
+    # 动力学
+    fr.dynamics(
+        {
+            pos_ned: vel_ned,
+            vel_body: acc,
+            quat: omega_body,  # SO3 tangent: omega is the Lie algebra element
+            omega_body: domega,
+        }
     )

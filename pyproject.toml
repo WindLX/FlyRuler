@@ -7,7 +7,6 @@ authors = [{ name = "windlx", email = "1418043337@qq.com" }]
 requires-python = ">=3.12"
 dependencies = [
     "fly-ruler-core",
-    "casadi>=3.7.2",
     "polars>=1.37.0",
     "numpy>=2.4.4",
     "typer>=0.25.1",
@@ -15,6 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 jax = ["jax[cuda12]>=0.8.2"]
+codegen = ["casadi>=3.7.2"]
 
 [build-system]
 requires = ["hatchling"]

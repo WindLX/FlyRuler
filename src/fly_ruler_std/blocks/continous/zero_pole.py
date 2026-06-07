@@ -48,7 +48,5 @@ def ZeroPole(cfg: ZeroPoleConfig = _DEFAULT_CONFIG):
     y = C @ x + D @ u
     dx = A @ x + B @ u
 
-    return fr.io(
-        y=fr.output(y, dim=(1,), description="Output signal"),
-        dynamics=fr.dynamics({x: dx}),
-    )
+    fr.output("y", y, dim=(1,), description="Output signal")
+    fr.dynamics({x: dx})

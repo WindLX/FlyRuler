@@ -51,8 +51,6 @@ def BoundedIntegrator(cfg: IntegratorConfig = _DEFAULT_CONFIG):
         description="Lower limits for state variables",
     )
 
-    return fr.io(
-        x_out=fr.output(x, dim=(cfg.xdim,), description="State output"),
-        dynamics=fr.dynamics({x: xdot}),
-        constraints=fr.constrain({x: fr.math.clip(x, lower, upper)}),
-    )
+    fr.output("x_out", x, dim=(cfg.xdim,), description="State output")
+    fr.dynamics({x: xdot})
+    fr.constrain({x: fr.math.clip(x, lower, upper)})

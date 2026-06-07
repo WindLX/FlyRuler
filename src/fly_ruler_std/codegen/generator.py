@@ -24,11 +24,11 @@ def _create_casadi_functions(
     model: CompiledModel[ca.SX],
 ) -> tuple[ca.Function, ca.Function, ca.Function]:
     """Convert CompiledModel Python closures into CasADi Function objects."""
-    dims = model.layout.dimensions
-    n_x = dims.n_continuous_states
-    n_xd = dims.n_discrete_states
-    n_u = dims.n_inputs
-    n_p = dims.n_parameters
+    layout = model.plan.layout
+    n_x = layout.dimensions.n_continuous_states if layout else 0
+    n_xd = layout.dimensions.n_discrete_states if layout else 0
+    n_u = layout.dimensions.n_inputs if layout else 0
+    n_p = layout.dimensions.n_parameters if layout else 0
 
     t_sym = ca.SX.sym("t", 1)  # type: ignore[assignment]
     x_sym = ca.SX.sym("x", n_x)  # type: ignore[assignment]
@@ -56,16 +56,19 @@ def _create_casadi_functions(
         ["x_constrained"],
     )
 
-    # discrete_fn (integrator + constrain + outputs are all CasADi SX ops)
-    x_next, xd_next_d, y_d, monitor_d = model.discrete_fn(
-        t_sym, x_sym, xd_sym, u_sym, p_sym
+    # discrete_fn returns (xs, ys, effects_list) for multi-step
+    xs, ys_d, effects_d = model.discrete_fn(
+        t_sym, x_sym, xd_sym, u_sym, p_sym, n_steps=1
     )
+    x_next = xs[0]
+    y_d = ys_d[0]
+    # effects discarded for native codegen
     ca_discrete = ca.Function(
         "discrete_fn",
         [t_sym, x_sym, xd_sym, u_sym, p_sym],
-        [x_next, xd_next_d, y_d, monitor_d],
+        [x_next, y_d],
         ["t", "x", "xd", "u", "p"],
-        ["x_next", "xd_next", "y", "monitor"],
+        ["x_next", "y"],
     )
 
     return ca_continuous, ca_constrain, ca_discrete
@@ -89,14 +92,17 @@ def generate_native_code(
     """
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    dims = model.layout.dimensions
-    n_x = dims.n_continuous_states
-    n_xdot = model.execution_plan.continuous_tangents_plan.total_size
-    n_xd = dims.n_discrete_states
-    n_u = dims.n_inputs
-    n_p = dims.n_parameters
-    n_y = dims.n_outputs
-    n_monitor = model.probe_layout.total_size
+    plan = model.plan
+    layout = plan.layout
+    n_x = layout.dimensions.n_continuous_states if layout else 0
+    n_xdot = (
+        plan.continuous_tangents_plan.total_size if plan.continuous_tangents_plan else 0
+    )
+    n_xd = layout.dimensions.n_discrete_states if layout else 0
+    n_u = layout.dimensions.n_inputs if layout else 0
+    n_p = layout.dimensions.n_parameters if layout else 0
+    n_y = layout.dimensions.n_outputs if layout else 0
+    n_monitor = plan.effect_layout.total_size
 
     # 1. Build CasADi functions from the model closures
     ca_continuous, ca_constrain, ca_discrete = _create_casadi_functions(model)
@@ -177,6 +183,6 @@ def _module_name_from_model(model: CompiledModel[ca.SX]) -> str:
     # Use the system id hash for uniqueness
     import hashlib
 
-    topo = model.topology
+    topo = model.plan.routing.dump() if model.plan.routing else ""
     uid = hashlib.sha256(str(topo).encode()).hexdigest()[:8]
     return f"_fly_ruler_native_{uid}"

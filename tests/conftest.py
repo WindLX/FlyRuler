@@ -2,74 +2,63 @@
 Pytest configuration and fixtures for fly_ruler_std tests.
 """
 
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
 import pytest
 
-from fly_ruler_std.backends import JAXBackend
 
-jax_available = JAXBackend is not None
+class _NumpyMiniBackend:
+    """Minimal NumPy backend for compilation tests.
+
+    This is the flat-vector pack/unpack class required by
+    Compiler.compile(), NOT a full MathBackend.
+    """
+
+    @staticmethod
+    def asarray(data: Any) -> np.ndarray:
+        return np.asarray(data)
+
+    @staticmethod
+    def scalar(value: float) -> np.ndarray:
+        return np.asarray([value], dtype=float)
+
+    @staticmethod
+    def vector(data: Any) -> np.ndarray:
+        return np.asarray(data, dtype=float).flatten()
+
+    @staticmethod
+    def matrix(data: Any) -> np.ndarray:
+        return np.asarray(data, dtype=float)
+
+    @staticmethod
+    def zeros(shape: tuple[int, ...]) -> np.ndarray:
+        return np.zeros(shape)
+
+    @staticmethod
+    def ones(shape: tuple[int, ...]) -> np.ndarray:
+        return np.ones(shape)
+
+    @staticmethod
+    def eye(n: int) -> np.ndarray:
+        return np.eye(n)
+
+    @staticmethod
+    def reshape(x: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
+        return np.reshape(x, shape)
+
+    @staticmethod
+    def concatenate(arrays: list[np.ndarray], axis: int = 0) -> np.ndarray:
+        return np.concatenate(arrays, axis=axis)
+
+    @staticmethod
+    def flatten(x: np.ndarray) -> np.ndarray:
+        return np.asarray(x).flatten()
 
 
 @pytest.fixture
-def numpy_backend():
-    """Provide NumPy backend for testing."""
-    from fly_ruler_std.backends import NumpyBackend
-
-    return NumpyBackend
-
-
-@pytest.fixture
-def casadi_backend():
-    """Provide CasADi backend for testing."""
-    from fly_ruler_std.backends import CasADiBackend
-
-    return CasADiBackend
-
-
-@pytest.fixture
-def jax_backend():
-    """Provide JAX backend for testing."""
-    if not jax_available:
-        pytest.skip("JAX is not installed")
-    return JAXBackend
-
-
-@pytest.fixture(
-    params=[
-        "numpy",
-        "casadi",
-        pytest.param(
-            "jax",
-            marks=pytest.mark.skipif(not jax_available, reason="JAX is not installed"),
-        ),
-    ]
-)
-def all_backends(request):
-    """Parametrized fixture that provides all backends for consistency tests."""
-    from fly_ruler_std.backends import CasADiBackend, NumpyBackend
-
-    backends = {
-        "numpy": NumpyBackend,
-        "casadi": CasADiBackend,
-        "jax": JAXBackend,
-    }
-    return backends[request.param]
-
-
-@pytest.fixture(
-    params=[
-        "numpy",
-        pytest.param(
-            "jax",
-            marks=pytest.mark.skipif(not jax_available, reason="JAX is not installed"),
-        ),
-    ]
-)
-def numeric_backends(request):
-    """Parametrized fixture for numeric-only backends (not symbolic)."""
-    from fly_ruler_std.backends import NumpyBackend
-
-    backends = {
-        "numpy": NumpyBackend,
-        "jax": JAXBackend,
-    }
-    return backends[request.param]
+def numpy_mini_backend():
+    """Provide the minimal NumPy backend for compilation tests."""
+    return _NumpyMiniBackend

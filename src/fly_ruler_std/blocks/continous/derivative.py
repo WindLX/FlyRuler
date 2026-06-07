@@ -40,7 +40,6 @@ def Derivative(cfg: DerivativeConfig = _DEFAULT_CONFIG):
         "tau", (1,), default=np.array([cfg.tau]), description="Time constant"
     )
     dx = (u - x) / tau
-    return fr.io(
-        dy=fr.output(dx, dim=(cfg.xdim,), description="Filtered derivative"),
-        dynamics=fr.dynamics({x: dx}),
-    )
+
+    fr.output("dy", dx, dim=(cfg.xdim,), description="Filtered derivative")
+    fr.dynamics({x: dx})

@@ -42,8 +42,7 @@ def Delay(cfg: DelayConfig = _DEFAULT_DELAY_CONFIG):
     y = fr.math.reshape(buffer[-1], cfg.shape)
     u_reshaped = fr.math.reshape(u, flattened_input_shape)
     next_buffer = fr.math.concatenate([u_reshaped, buffer[:-1]], axis=0)
+    next_buffer = fr.math.reshape(next_buffer, buffer_shape)
 
-    return fr.io(
-        y=fr.output(y, dim=cfg.shape, description="Output signal"),
-        next_step=fr.next_step({buffer: next_buffer}),
-    )
+    fr.output("y", y, dim=cfg.shape, description="Output signal")
+    fr.next_step({buffer: next_buffer})

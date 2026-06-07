@@ -197,13 +197,12 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
     )
     gust_omega_body = fr.math.vector([dp_gw, dq_gw, dr_gw])
 
-
     # 将 v/w 的二阶滤波器导数打包
     dv_gw = fr.math.concatenate([dv0, dv1], axis=0)
     dw_gw = fr.math.concatenate([dw0, dw1], axis=0)
 
     # 动力学
-    dx = fr.dynamics(
+    fr.dynamics(
         {
             u_gw: du_gw,
             v_gw: dv_gw,
@@ -214,18 +213,17 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
         }
     )
 
-    return fr.io(
-        gust_vel_body=fr.output(
-            Speed.fps_to_mps(gust_vel_body),
-            dim=(3,),
-            unit="m/s",
-            description="Gust velocity in body frame",
-        ),
-        gust_omega_body=fr.output(
-            gust_omega_body,
-            dim=(3,),
-            unit="rad/s",
-            description="Gust angular velocity in body frame",
-        ),
-        dynamics=dx,
+    fr.output(
+        "gust_vel_body",
+        Speed.fps_to_mps(gust_vel_body),
+        dim=(3,),
+        unit="m/s",
+        description="Gust velocity in body frame",
+    )
+    fr.output(
+        "gust_omega_body",
+        gust_omega_body,
+        dim=(3,),
+        unit="rad/s",
+        description="Gust angular velocity in body frame",
     )

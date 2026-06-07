@@ -3,9 +3,7 @@
 import fly_ruler_core as fr
 import numpy as np
 
-from fly_ruler_std.backends import NumpyBackend
 from fly_ruler_std.blocks.continous import StateSpace
-from fly_ruler_std.integrator import EulerIntegrator
 
 
 def main():
@@ -18,29 +16,28 @@ def main():
     def Sys():
         u = fr.input("input_u", (1,))
         ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="ss")
-        fr.connect(u, ss.u)
-        return fr.outputs(output_y=ss.y)
+        u >> ss.u
+        fr.export(output_y=ss.y)
 
-    sys_ir = Sys(backend=NumpyBackend, name="Ba Ba")
-    model = fr.Compiler(
-        fr.CompilerSpec(integrator_cls=EulerIntegrator, dt=0.1)
-    ).compile(sys_ir)
+    compiler = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.1))
+    model = compiler.compile(Sys())
 
-    p = model.build_p(
+    p = model.p.build(
         {"Root.ss::A": A, "Root.ss::B": B, "Root.ss::C": C, "Root.ss::D": D}
     )
-    x = model.build_x({"x": model.backend.ones((2,))})
-    xd = model.build_xd()
-    u = model.build_u({"input_u": model.backend.scalar(1.0)})
+    x = model.x.build()
+    xd = model.xd.build()
+    u = model.u.build({"input_u": np.array([1.0])})
 
-    discrete_fn = model.discrete_fn
     T = 10.0
     steps = int(T / 0.1)
     for i in range(steps):
-        t = model.backend.scalar(i * 0.1)
-        x, xd, y, mon = discrete_fn(t, x, xd, u, p)
-        x_map = model.get_x(x)
-        y_map = model.get_y(y)
+        t = i * 0.1
+        # discrete_fn returns (xs, ys, effects_list) for multi-step
+        xs, ys, _ = model.discrete_fn(t, x, xd, u, p, n_steps=1)
+        x = xs[0]
+        x_map = model.x.read(x)
+        y_map = model.y.read(ys[0])
         print(
             f"Time: {i * 0.1:.1f} s, State: {x_map['x']}, Output: {y_map['output_y']}"
         )
