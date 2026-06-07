@@ -178,8 +178,9 @@ class NumPyCodeGen(StructuralCodeGen):
             if op == "matrix":
                 return f"{self._alias}.asarray({args_lowered[0]})"
             if op == "scalar":
-                # Pass through bare float — no np.asarray() wrapping.
-                # np.asarray(9.8) is a 0-d array that breaks list stacking.
+                # Return bare value — building-blocks (from _literal_py) are
+                # bare Python numbers, and arithmetic on them produces
+                # Python numbers.  fr.math.vector([...]) wraps the result.
                 return args_lowered[0]
             if op == "flatten":
                 return f"{self._alias}.asarray({args_lowered[0]}).flatten()"

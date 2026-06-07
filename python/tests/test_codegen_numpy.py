@@ -1041,9 +1041,10 @@ class TestScalarLiteralLowering:
         np.testing.assert_allclose(y, np.array([1.0, 2.0, 3.0]), rtol=1e-10)
 
     def test_scalar_wrapping_must_not_produce_np_array_of_scalar(self):
-        """Verify generated source does NOT wrap scalars in np.array([v]).
+        """Verify generated source does NOT wrap scalars in np.asarray([...]).
 
         This is the source-level regression test for the downstream bug.
+        fr.math.scalar(9.8) → bare float 9.8 in generated code.
         """
         from fly_ruler_core._core import PyCompiler
 
