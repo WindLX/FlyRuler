@@ -285,6 +285,9 @@ class CasADiCodeGen(StructuralCodeGen):
                         else:
                             slice_str = f"{s_start}:{s_stop}"
                         return f"{args_lowered[0]}[{slice_str}]"
+                    if isinstance(val, int):
+                        # Bare int index — CasADi can't index with symbols
+                        return f"{args_lowered[0]}[{val}]"
             return f"{args_lowered[0]}[{args_lowered[1]}]"
 
         # --- transpose ---
@@ -363,12 +366,17 @@ class CasADiCodeGen(StructuralCodeGen):
     def _literal_py(self, value: object) -> str:
         """Convert a Python value to a CasADi literal expression.
 
-        Scalars → ``ca.SX(1.0)``
-        Arrays → ``ca.DM([[1, 2], [3, 4]])``
+        * int → bare Python int (used as array indices, e.g. ``g0[0]``).
+          CasADi DM/SX can't be indexed with symbolic expressions.
+        * float → ``ca.SX(1.0)``
+        * bool → ``ca.SX(True)``
+        * Arrays → ``ca.DM([[1, 2], [3, 4]])``
         """
         if isinstance(value, bool):
             return f"{self._alias}.SX({value})"
-        if isinstance(value, int | float):
+        if isinstance(value, int):
+            return repr(value)
+        if isinstance(value, float):
             return f"{self._alias}.SX({value!r})"
         if isinstance(value, list):
             return self._list_to_dm(value)
