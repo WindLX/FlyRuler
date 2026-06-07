@@ -8,17 +8,21 @@ inside ``@fr.block`` declarations. Quaternion storage is scalar-first
 from __future__ import annotations
 
 import fly_ruler_core as fr
+from fly_ruler_core import Signal
 
 
-def normalize(q):
+def normalize(q: Signal) -> Signal:
+    """Normalize a quaternion to unit length."""
     return q / (fr.math.norm(q) + 1e-9)
 
 
-def conjugate(q):
+def conjugate(q: Signal) -> Signal:
+    """Quaternion conjugate: [w, -x, -y, -z]."""
     return fr.math.vector([q[0], -q[1], -q[2], -q[3]])
 
 
-def multiply(q1, q2):
+def multiply(q1: Signal, q2: Signal) -> Signal:
+    """Hamilton product: q1 ⊗ q2."""
     w1, x1, y1, z1 = q1[0], q1[1], q1[2], q1[3]
     w2, x2, y2, z2 = q2[0], q2[1], q2[2], q2[3]
     return fr.math.vector(
@@ -31,19 +35,28 @@ def multiply(q1, q2):
     )
 
 
-def rotate_vector(q_ab, v_a):
-    u = q_ab[1:4]
-    s = q_ab[0]
-    uv = fr.math.cross(u, v_a)
-    uuv = fr.math.cross(u, uv)
+def rotate_vector(q_ab: Signal, v_a: Signal) -> Signal:
+    """
+    Rotate vector *v_a* from frame A to frame B using quaternion *q_ab*.
+
+    v_b = q_ab ⊗ [0, v_a] ⊗ q_ab^*
+    """
+    u: Signal = q_ab[1:4]
+    s: Signal = q_ab[0]
+    uv: Signal = fr.math.cross(u, v_a)
+    uuv: Signal = fr.math.cross(u, uv)
     return v_a + (uv * s + uuv) * 2.0
 
 
-def euler_to_quat(rpy):
+def euler_to_quat(rpy: Signal) -> Signal:
+    """Roll-Pitch-Yaw (rad) → quaternion (scalar-first)."""
     phi, theta, psi = rpy[0], rpy[1], rpy[2]
-    cp, sp = fr.math.cos(phi * 0.5), fr.math.sin(phi * 0.5)
-    ct, st = fr.math.cos(theta * 0.5), fr.math.sin(theta * 0.5)
-    cy, sy = fr.math.cos(psi * 0.5), fr.math.sin(psi * 0.5)
+    cp: Signal = fr.math.cos(phi * 0.5)
+    sp: Signal = fr.math.sin(phi * 0.5)
+    ct: Signal = fr.math.cos(theta * 0.5)
+    st: Signal = fr.math.sin(theta * 0.5)
+    cy: Signal = fr.math.cos(psi * 0.5)
+    sy: Signal = fr.math.sin(psi * 0.5)
     return fr.math.vector(
         [
             cp * ct * cy + sp * st * sy,
@@ -54,15 +67,17 @@ def euler_to_quat(rpy):
     )
 
 
-def quat_to_euler(q):
+def quat_to_euler(q: Signal) -> Signal:
+    """Quaternion (scalar-first) → Roll-Pitch-Yaw (rad)."""
     q0, q1, q2, q3 = q[0], q[1], q[2], q[3]
-    phi = fr.math.atan2(2 * (q0 * q1 + q2 * q3), 1 - 2 * (q1**2 + q2**2))
-    theta = fr.math.asin(fr.math.clip(2 * (q0 * q2 - q3 * q1), -1.0, 1.0))
-    psi = fr.math.atan2(2 * (q0 * q3 + q1 * q2), 1 - 2 * (q2**2 + q3**2))
+    phi: Signal = fr.math.atan2(2 * (q0 * q1 + q2 * q3), 1 - 2 * (q1**2 + q2**2))
+    theta: Signal = fr.math.asin(fr.math.clip(2 * (q0 * q2 - q3 * q1), -1.0, 1.0))
+    psi: Signal = fr.math.atan2(2 * (q0 * q3 + q1 * q2), 1 - 2 * (q2**2 + q3**2))
     return fr.math.vector([phi, theta, psi])
 
 
-def quat_to_dcm(q):
+def quat_to_dcm(q: Signal) -> Signal:
+    """Quaternion (scalar-first) → Direction Cosine Matrix (3×3)."""
     q0, q1, q2, q3 = q[0], q[1], q[2], q[3]
     return fr.math.matrix(
         [
@@ -74,6 +89,8 @@ def quat_to_dcm(q):
 
 
 class Quaternion:
+    """Quaternion operations as static methods (for use inside @fr.block)."""
+
     identity = staticmethod(lambda: fr.math.vector([1.0, 0.0, 0.0, 0.0]))
     normalize = staticmethod(normalize)
     conjugate = staticmethod(conjugate)
@@ -84,6 +101,18 @@ class Quaternion:
     to_dcm = staticmethod(quat_to_dcm)
 
     @staticmethod
-    def derivative(q, omega):
-        omega_quat = fr.math.vector([0.0, omega[0], omega[1], omega[2]])
+    def derivative(q: Signal, omega: Signal) -> Signal:
+        """
+        Quaternion kinematics.
+
+        q̇ = 0.5 * q ⊗ [0, ω]
+
+        Args:
+            q: Current quaternion (scalar-first).
+            omega: Angular velocity in body frame (3,)。
+
+        Returns:
+            Quaternion derivative。
+        """
+        omega_quat: Signal = fr.math.vector([0.0, omega[0], omega[1], omega[2]])
         return multiply(q, omega_quat) * 0.5

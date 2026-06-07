@@ -4,10 +4,26 @@
 所有方法返回 ``fr.Signal`` 表达式，可在 ``@fr.block`` 中直接使用。
 """
 
+from __future__ import annotations
+
 import fly_ruler_core as fr
+from fly_ruler_core import Signal
 
 
-def atmos76(altitude: fr.Signal):
+class AtmResult(dict[str, Signal]):
+    """Atmos76 return type — dict-like with known keys."""
+
+    density: Signal
+    pressure: Signal
+    temperature: Signal
+    speed_of_sound: Signal
+    pressure_ratio: Signal
+    density_ratio: Signal
+    sqrt_density_ratio: Signal
+    temp_ratio: Signal
+
+
+def atmos76(altitude: Signal) -> AtmResult:
     """
     US Standard Atmosphere 1976 (简化到对流层/平流层过渡)。
 
@@ -26,22 +42,24 @@ def atmos76(altitude: fr.Signal):
     rho0 = 1.225
     L = -0.0065
 
-    H = (RE * altitude) / (RE + altitude)
-    H_clamped = fr.math.clip(H, 0.0, 11000.0)
-    T = T0 + L * H_clamped
+    H: Signal = (RE * altitude) / (RE + altitude)
+    H_clamped: Signal = fr.math.clip(H, 0.0, 11000.0)
+    T: Signal = T0 + L * H_clamped
 
-    theta = T / T0
-    exponent = -9.80665 / (R * L)
-    delta = theta**exponent
-    sigma = delta / theta
+    theta: Signal = T / T0
+    exponent: float = -9.80665 / (R * L)
+    delta: Signal = theta**exponent
+    sigma: Signal = delta / theta
 
-    return {
-        "density": rho0 * sigma,
-        "pressure": P0 * delta,
-        "temperature": T,
-        "speed_of_sound": fr.math.sqrt(gamma * R * T),
-        "pressure_ratio": delta,
-        "density_ratio": sigma,
-        "sqrt_density_ratio": fr.math.sqrt(sigma),
-        "temp_ratio": theta,
-    }
+    return AtmResult(
+        {
+            "density": rho0 * sigma,
+            "pressure": P0 * delta,
+            "temperature": T,
+            "speed_of_sound": fr.math.sqrt(gamma * R * T),
+            "pressure_ratio": delta,
+            "density_ratio": sigma,
+            "sqrt_density_ratio": fr.math.sqrt(sigma),
+            "temp_ratio": theta,
+        }
+    )
