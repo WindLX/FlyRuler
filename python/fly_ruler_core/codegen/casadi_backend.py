@@ -341,6 +341,31 @@ class CasADiCodeGen(StructuralCodeGen):
                 return f"{self._alias}.fmax({self._alias}.fmin({x}, {upper}), {lower})"
             return f"{self._alias}.DM([])"
 
+        # --- norm: CasADi norm_2 is fine, but norm also needs norm_1 and norm_fro ---
+        if op == "norm":
+            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            kwargs = node.kwargs or {}
+            # Check if an explicit ord kwarg requests L1 or Frobenius norm
+            ord_node = kwargs.get("ord")
+            if (
+                ord_node is not None
+                and ord_node.kind == "literal"
+                and ord_node.value is not None
+            ):
+                ord_val = ord_node.value
+                if isinstance(ord_val, int | float):
+                    if ord_val == 1:
+                        return f"ca.norm_1({args_lowered[0]})"
+                    if ord_val == 2:
+                        return f"ca.norm_2({args_lowered[0]})"
+                if (
+                    isinstance(ord_val, str)
+                    and ord_val.lower() in ("fro", "frobenius")
+                ):
+                    return f"ca.norm_fro({args_lowered[0]})"
+            # Default: L2 norm
+            return f"ca.norm_2({args_lowered[0]})"
+
         # --- All other ops: dispatch to ca.<op_name>(...) ---
         spec = get_op_spec(op)
         target = spec.backend_name or spec.name
