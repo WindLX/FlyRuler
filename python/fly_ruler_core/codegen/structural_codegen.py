@@ -919,35 +919,41 @@ class StructuralCodeGen(CodeGenBackend):
                 # Euclidean segment before SO3: x and k_dt same offset
                 if x_cursor < ss:
                     size = ss - x_cursor
-                    segments.append({
-                        "kind": "euclidean",
-                        "x_start": x_cursor,
-                        "x_end": ss,
-                        "kdt_start": kdt_cursor,
-                        "kdt_end": kdt_cursor + size,
-                    })
+                    segments.append(
+                        {
+                            "kind": "euclidean",
+                            "x_start": x_cursor,
+                            "x_end": ss,
+                            "kdt_start": kdt_cursor,
+                            "kdt_end": kdt_cursor + size,
+                        }
+                    )
                     kdt_cursor += size
                 # SO3 segment: 4 x-elements, 3 k_dt-elements
-                segments.append({
-                    "kind": "so3",
-                    "index": i,
-                    "ss": ss,
-                    "se": se,
-                    "ts": ts,
-                    "te": te,
-                })
+                segments.append(
+                    {
+                        "kind": "so3",
+                        "index": i,
+                        "ss": ss,
+                        "se": se,
+                        "ts": ts,
+                        "te": te,
+                    }
+                )
                 x_cursor = se
                 kdt_cursor = te
             # Euclidean tail AFTER the last SO3: x_cursor ≠ kdt_cursor
             if x_cursor < total_nx:
                 size = total_nx - x_cursor
-                segments.append({
-                    "kind": "euclidean",
-                    "x_start": x_cursor,
-                    "x_end": total_nx,
-                    "kdt_start": kdt_cursor,
-                    "kdt_end": kdt_cursor + size,
-                })
+                segments.append(
+                    {
+                        "kind": "euclidean",
+                        "x_start": x_cursor,
+                        "x_end": total_nx,
+                        "kdt_start": kdt_cursor,
+                        "kdt_end": kdt_cursor + size,
+                    }
+                )
             rkmk_src = render(
                 "so3_rkmk_sum.jinja2",
                 segments=segments,
@@ -1050,15 +1056,12 @@ class StructuralCodeGen(CodeGenBackend):
                 # euclidean segment before this SO3 slice
                 if cursor < ss:
                     segments.append(
-                        f"{x_var}[{cursor}:{ss}]"
-                        f" + {kdt_var}[{cursor}:{ss}]"
+                        f"{x_var}[{cursor}:{ss}] + {kdt_var}[{cursor}:{ss}]"
                     )
                 # SO3 segment
                 lines.append(f"        q_rkmk_{i} = {x_var}[{ss}:{se}]")
                 lines.append(f"        phi_rkmk_{i} = {kdt_var}[{ts}:{te}]")
-                lines.append(
-                    f"        q_new_rkmk_{i} = _so3_quat_normalize("
-                )
+                lines.append(f"        q_new_rkmk_{i} = _so3_quat_normalize(")
                 lines.append(
                     f"            _so3_quat_multiply("
                     f"q_rkmk_{i}, _so3_exp(phi_rkmk_{i})))"
@@ -1075,9 +1078,7 @@ class StructuralCodeGen(CodeGenBackend):
                     f"        x_rkmk_result = np.concatenate([{concat_varargs}])"
                 )
             else:
-                lines.append(
-                    f"        x_rkmk_result = {segments[0]}"
-                )
+                lines.append(f"        x_rkmk_result = {segments[0]}")
             return "\n".join(lines)
 
         # Parse _N_X from the generated source
