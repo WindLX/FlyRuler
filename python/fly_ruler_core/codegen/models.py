@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Generic
 
 from fly_ruler_core._core import PyCompiledPlan, PyVariableSpacePlan
@@ -67,7 +68,14 @@ class CompiledModule:
 
 @dataclass
 class CompiledModel(ModelMixin, Generic[Symbol]):
-    """Compiled model produced by FlyRuler CodeGen."""
+    """Compiled model produced by FlyRuler CodeGen.
+
+    Generated callables (``continuous_fn``, ``discrete_fn``,
+    ``constrain_fn``) accept an optional ``resource_data`` kwarg.  When
+    *resource_data* is provided at compile time, ``CompiledModel``
+    automatically injects it into every call, so the user never needs
+    to pass it manually during simulation.
+    """
 
     module: CompiledModule
     plan: PyCompiledPlan
@@ -76,6 +84,10 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
     # Extra metadata
     dt: float = 0.0
     source_path: str | None = None
+
+    # Resource data — automatically injected into generated callables.
+    # ``None`` means "no resources" (generated code handles the None case).
+    resource_data: dict[str, Any] | None = None
 
     # Variable spaces — built in __post_init__
     x: VariableSpace[Symbol] = field(init=False)
@@ -94,24 +106,33 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
         self.y = self._variable_space_from_plan("y", self.plan.y_plan)
 
     # ------------------------------------------------------------------
-    # Delegated callables
+    # Delegated callables (auto-inject resource_data when available)
     # ------------------------------------------------------------------
 
     @property
     def continuous_fn(self) -> StepFnType:
-        return self.module.continuous_fn
+        fn = self.module.continuous_fn
+        if self.resource_data is not None:
+            return partial(fn, resource_data=self.resource_data)
+        return fn
 
     @property
     def discrete_fn(self) -> DiscreteFnType:
         if self.module.discrete_fn is None:
             raise RuntimeError("Generated module has no discrete_fn")
-        return self.module.discrete_fn
+        fn = self.module.discrete_fn
+        if self.resource_data is not None:
+            return partial(fn, resource_data=self.resource_data)
+        return fn
 
     @property
     def constrain_fn(self) -> Callable[..., object]:
         if self.module.constrain_fn is None:
             raise RuntimeError("Generated module has no constrain_fn")
-        return self.module.constrain_fn
+        fn = self.module.constrain_fn
+        if self.resource_data is not None:
+            return partial(fn, resource_data=self.resource_data)
+        return fn
 
     # ------------------------------------------------------------------
     # Variable space helpers

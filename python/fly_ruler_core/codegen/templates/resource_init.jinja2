@@ -1,25 +1,35 @@
 def _build_interpolator(data):
     import {{ backend_module }} as {{ local_alias }}
 {% if backend_type == "casadi" %}
-    grid_points = [{{ local_alias }}.DM(g) for g in data.get('grid_points', [])]
-    values = {{ local_alias }}.DM(data.get('values', []))
+    grid_points = data.get('grid_points', [])
+    values_raw = data.get('values', [])
     method = data.get('method', 'linear')
     n_out = data.get('n_out')
 
-    # CasADi interpolant: name, interpolator_type, grid, values
+    # Helper: convert CasADi DM / numpy array / list → plain Python list.
+    # ca.interpolant requires plain Python lists for grid and values.
+    def _to_list(x):
+        if hasattr(x, 'tolist'):
+            return x.tolist()
+        if hasattr(x, 'full'):
+            # CasADi DM.full() returns a plain numpy array → tolist
+            return x.full().flatten().tolist()
+        return list(x) if not isinstance(x, list) else x
+
     if len(grid_points) != 1:
         raise NotImplementedError(
             'Multi-dimensional interpolants not yet'
             ' supported in CasADi CodeGen'
         )
-    grid = grid_points[0]
+    grid_1d = _to_list(grid_points[0])
+    values = _to_list(values_raw)
     solver = 'linear' if method == 'linear' else 'bspline'
 
     def _interpolate(coords):
         if len(coords) != 1:
             raise ValueError(f'Expected 1 coordinate, got {len(coords)}')
         x_sym = {{ local_alias }}.SX.sym('x')
-        interp = {{ local_alias }}.interpolant('f', solver, [grid], values)
+        interp = {{ local_alias }}.interpolant('f', solver, [grid_1d], values)
         f = {{ local_alias }}.Function('f', [x_sym], [interp({{ local_alias }}.vertcat(x_sym))])
         coord_scalar = float({{ local_alias }}.DM(coords[0]))
         return f(coord_scalar)

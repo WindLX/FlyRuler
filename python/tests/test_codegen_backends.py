@@ -260,19 +260,24 @@ class TestDiscreteFnCrossBackend:
         gen_np = NumPyCodeGen()
         mod_np = gen_np.generate(plan, dt=0.01, integrator="euler")
         model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend)
-        xs_np, _, _ = model_np.discrete_fn(0.0, x0, model_np.xd.build(),
-                                           u0, model_np.p.build(), n_steps=3)
+        xs_np, _, _ = model_np.discrete_fn(
+            0.0, x0, model_np.xd.build(), u0, model_np.p.build(), n_steps=3
+        )
 
         gen_jax = JAXCodeGen()
         mod_jax = gen_jax.generate(plan, dt=0.01, integrator="euler")
         model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend)
-        xs_jax, _, _ = model_jax.discrete_fn(0.0, x0, model_jax.xd.build(),
-                                             u0, model_jax.p.build(), n_steps=3)
+        xs_jax, _, _ = model_jax.discrete_fn(
+            0.0, x0, model_jax.xd.build(), u0, model_jax.p.build(), n_steps=3
+        )
 
         for i in range(3):
             np.testing.assert_allclose(
-                xs_jax[i], xs_np[i], rtol=1e-6,
-                err_msg=f"JAX vs NumPy mismatch at step {i}")
+                xs_jax[i],
+                xs_np[i],
+                rtol=1e-6,
+                err_msg=f"JAX vs NumPy mismatch at step {i}",
+            )
 
     def test_numpy_rk4_vs_jax_rk4(self):
         pytest.importorskip("jax")
@@ -284,19 +289,24 @@ class TestDiscreteFnCrossBackend:
         gen_np = NumPyCodeGen()
         mod_np = gen_np.generate(plan, dt=0.01, integrator="rk4")
         model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend)
-        xs_np, _, _ = model_np.discrete_fn(0.0, x0, model_np.xd.build(),
-                                           u0, model_np.p.build(), n_steps=3)
+        xs_np, _, _ = model_np.discrete_fn(
+            0.0, x0, model_np.xd.build(), u0, model_np.p.build(), n_steps=3
+        )
 
         gen_jax = JAXCodeGen()
         mod_jax = gen_jax.generate(plan, dt=0.01, integrator="rk4")
         model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend)
-        xs_jax, _, _ = model_jax.discrete_fn(0.0, x0, model_jax.xd.build(),
-                                             u0, model_jax.p.build(), n_steps=3)
+        xs_jax, _, _ = model_jax.discrete_fn(
+            0.0, x0, model_jax.xd.build(), u0, model_jax.p.build(), n_steps=3
+        )
 
         for i in range(3):
             np.testing.assert_allclose(
-                xs_jax[i], xs_np[i], rtol=1e-5,
-                err_msg=f"JAX vs NumPy RK4 mismatch at step {i}")
+                xs_jax[i],
+                xs_np[i],
+                rtol=1e-5,
+                err_msg=f"JAX vs NumPy RK4 mismatch at step {i}",
+            )
 
     def test_numpy_euler_vs_casadi_euler(self):
         pytest.importorskip("casadi")
@@ -308,25 +318,31 @@ class TestDiscreteFnCrossBackend:
         gen_np = NumPyCodeGen()
         mod_np = gen_np.generate(plan, dt=0.01, integrator="euler")
         model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend)
-        xs_np, _, _ = model_np.discrete_fn(0.0, x0, model_np.xd.build(),
-                                           u0, model_np.p.build(), n_steps=3)
+        xs_np, _, _ = model_np.discrete_fn(
+            0.0, x0, model_np.xd.build(), u0, model_np.p.build(), n_steps=3
+        )
 
         gen_ca = CasADiCodeGen()
         mod_ca = gen_ca.generate(plan, dt=0.01, integrator="euler")
         model_ca = CompiledModel(mod_ca, plan, backend=_NumpyMiniBackend)
-        xs_ca, _, _ = model_ca.discrete_fn(0.0, x0, model_ca.xd.build(),
-                                           u0, model_ca.p.build(), n_steps=3)
+        xs_ca, _, _ = model_ca.discrete_fn(
+            0.0, x0, model_ca.xd.build(), u0, model_ca.p.build(), n_steps=3
+        )
 
         for i in range(3):
             np.testing.assert_allclose(
-                self._as_numpy(xs_ca[i]), xs_np[i], rtol=1e-10,
-                err_msg=f"CasADi vs NumPy mismatch at step {i}")
+                self._as_numpy(xs_ca[i]),
+                xs_np[i],
+                rtol=1e-10,
+                err_msg=f"CasADi vs NumPy mismatch at step {i}",
+            )
 
     @staticmethod
     def _as_numpy(val):
         """Convert CasADi/JAX value to numpy for comparison."""
         try:
             import casadi as ca
+
             if isinstance(val, (ca.SX, ca.MX, ca.DM)):
                 return np.array(ca.DM(val)).flatten()
         except ImportError:
@@ -339,8 +355,7 @@ class TestDiscreteFnCrossBackend:
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiCodeGen()
         src = gen.generate_source(plan, integrator="euler")
-        assert "linalg.norm" not in src, (
-            "CasADi should use norm_2, not linalg.norm")
+        assert "linalg.norm" not in src, "CasADi should use norm_2, not linalg.norm"
 
     def test_jax_source_uses_lax_scan(self):
         """JAX generated discrete_fn uses lax.scan."""
@@ -350,3 +365,440 @@ class TestDiscreteFnCrossBackend:
         src = gen.generate_source(plan, integrator="euler")
         assert "lax.scan" in src
         assert "jnp.stack" in src
+
+
+# =============================================================================
+# Cross-backend numerical equivalence: basic arithmetic
+# =============================================================================
+
+
+class TestCrossBackendArithmetic:
+    """
+    Verify basic arithmetic produces numerically identical results across backends.
+    """
+
+    @staticmethod
+    def _as_numpy(val):
+        """Convert CasADi/JAX value to numpy for comparison."""
+        try:
+            import casadi as ca
+
+            if isinstance(val, (ca.SX, ca.MX, ca.DM)):
+                return np.array(ca.DM(val)).flatten()
+        except ImportError:
+            pass
+        return np.asarray(val).flatten()
+
+    def _compile_and_run(self, backend_cls, builder, x0=None, u0=None):
+        """Compile builder with given backend and run continuous_fn."""
+        plan = PyCompiler.compile_from_builder(builder)
+        gen = backend_cls()
+        module = gen.generate(plan)
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+        n_x = model.module.n_x
+        n_xd = model.module.n_xd
+        n_u = model.module.n_u
+        n_p = model.module.n_p
+        return model.continuous_fn(
+            0.0,
+            np.zeros(n_x) if x0 is None else x0,
+            np.zeros(n_xd),
+            np.zeros(n_u) if u0 is None else u0,
+            np.zeros(n_p),
+        )
+
+    def _compare_backend_outputs(
+        self, builder, *backends, x0=None, u0=None, rtol=1e-10
+    ):
+        """Run builder through all given backends and compare outputs."""
+        results = []
+        for b_cls in backends:
+            xdot, xd_next, y, effects = self._compile_and_run(
+                b_cls, builder, x0=x0, u0=u0
+            )
+            results.append(
+                {
+                    "xdot": self._as_numpy(xdot),
+                    "y": self._as_numpy(y),
+                }
+            )
+
+        ref = results[0]
+        for i, r in enumerate(results[1:], 1):
+            np.testing.assert_allclose(
+                r["xdot"], ref["xdot"], rtol=rtol, err_msg=f"Backend {i} xdot mismatch"
+            )
+            np.testing.assert_allclose(
+                r["y"], ref["y"], rtol=rtol, err_msg=f"Backend {i} y mismatch"
+            )
+        return results
+
+    # ------------------------------------------------------------------
+    # Identity (passthrough)
+    # ------------------------------------------------------------------
+
+    def test_all_backends_identity(self):
+        """y = u — all backends should agree."""
+
+        @fr.system
+        def S():
+            u = fr.input("u", 1)
+            fr.export(y=u)
+
+        # JAX uses float32 by default, so use a looser tolerance
+        self._compare_backend_outputs(
+            S(), NumPyCodeGen, JAXCodeGen, CasADiCodeGen, u0=np.array([3.14]), rtol=1e-5
+        )
+
+    # ------------------------------------------------------------------
+    # Arithmetic: add, sub, mul, div
+    # ------------------------------------------------------------------
+
+    def test_all_backends_addition(self):
+        @fr.block
+        def B():
+            a = fr.input("a", 1)
+            b = fr.input("b", 1)
+            fr.output("y", a + b)
+
+        @fr.system
+        def S():
+            a = fr.input("a", 1)
+            b = fr.input("b", 1)
+            blk = B(key="b")
+            a >> blk.a
+            b >> blk.b
+            fr.export(y=blk.y)
+
+        u0 = None
+        # Build u for the model
+        plan = PyCompiler.compile_from_builder(S())
+        gen = NumPyCodeGen()
+        module = gen.generate(plan)
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+        u0 = model.u.build({"a": np.array([3.0]), "b": np.array([5.0])})
+
+        # JAX default float32 might lose precision
+        self._compare_backend_outputs(
+            S(), NumPyCodeGen, JAXCodeGen, CasADiCodeGen, u0=u0, rtol=1e-5
+        )
+
+    def test_all_backends_multiplication(self):
+        @fr.block
+        def B():
+            a = fr.input("a", 1)
+            b = fr.input("b", 1)
+            fr.output("y", a * b)
+
+        @fr.system
+        def S():
+            a = fr.input("a", 1)
+            b = fr.input("b", 1)
+            blk = B(key="b")
+            a >> blk.a
+            b >> blk.b
+            fr.export(y=blk.y)
+
+        plan = PyCompiler.compile_from_builder(S())
+        gen = NumPyCodeGen()
+        module = gen.generate(plan)
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+        u0 = model.u.build({"a": np.array([3.0]), "b": np.array([5.0])})
+
+        self._compare_backend_outputs(
+            S(), NumPyCodeGen, JAXCodeGen, CasADiCodeGen, u0=u0, rtol=1e-5
+        )
+
+    def test_all_backends_sine(self):
+        """Sin function should agree across backends."""
+
+        @fr.block
+        def B():
+            x = fr.input("x", 1)
+            fr.output("y", fr.math.sin(x))
+
+        @fr.system
+        def S():
+            inp = fr.input("x", 1)
+            b = B(key="b")
+            inp >> b.x
+            fr.export(y=b.y)
+
+        plan = PyCompiler.compile_from_builder(S())
+        gen = NumPyCodeGen()
+        module = gen.generate(plan)
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+        u0 = model.u.build({"x": np.array([np.pi / 6])})
+
+        self._compare_backend_outputs(
+            S(), NumPyCodeGen, JAXCodeGen, CasADiCodeGen, u0=u0, rtol=1e-6
+        )
+
+    def test_all_backends_exp(self):
+        """Exp function should agree across backends."""
+
+        @fr.block
+        def B():
+            x = fr.input("x", 1)
+            fr.output("y", fr.math.exp(x))
+
+        @fr.system
+        def S():
+            inp = fr.input("x", 1)
+            b = B(key="b")
+            inp >> b.x
+            fr.export(y=b.y)
+
+        plan = PyCompiler.compile_from_builder(S())
+        gen = NumPyCodeGen()
+        module = gen.generate(plan)
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+        u0 = model.u.build({"x": np.array([1.0])})
+
+        self._compare_backend_outputs(
+            S(), NumPyCodeGen, JAXCodeGen, CasADiCodeGen, u0=u0, rtol=1e-6
+        )
+
+
+# =============================================================================
+# Cross-backend numerical equivalence: resource interpolation
+# =============================================================================
+
+
+class TestCrossBackendResources:
+    """Verify resource interpolation produces consistent results across backends."""
+
+    @staticmethod
+    def _as_numpy(val):
+        try:
+            import casadi as ca
+
+            if isinstance(val, (ca.SX, ca.MX, ca.DM)):
+                return np.array(ca.DM(val)).flatten()
+        except ImportError:
+            pass
+        return np.asarray(val).flatten()
+
+    def test_interpolator_all_backends(self):
+        """Interpolation result should agree across NumPy, JAX, CasADi."""
+
+        @fr.block
+        def Lookup():
+            alpha = fr.input("alpha", (1,))
+            cl = fr.resource.interpolator(
+                name="cl",
+                grid_points=[np.array([0.0, 1.0, 2.0])],
+                values=np.array([10.0, 20.0, 30.0]),
+            )
+            fr.output("cl", cl(alpha))
+
+        @fr.system
+        def S():
+            alpha = fr.input("alpha", (1,))
+            lk = Lookup(key="lk")
+            fr.connect(alpha, lk.alpha)
+            fr.export(cl=lk.cl)
+
+        resource_data = {
+            "Root.lk::cl": {
+                "grid_points": [np.array([0.0, 1.0, 2.0])],
+                "values": np.array([10.0, 20.0, 30.0]),
+                "method": "linear",
+            },
+        }
+
+        builder = S()
+        plan = PyCompiler.compile_from_builder(builder)
+
+        # NumPy
+        gen_np = NumPyCodeGen()
+        mod_np = gen_np.generate(plan, resource_map=resource_data)
+        model_np = CompiledModel(
+            mod_np, plan, backend=_NumpyMiniBackend, resource_data=resource_data
+        )
+        u_np = model_np.u.build({"alpha": np.array([0.5])})
+        _, _, y_np, _ = model_np.continuous_fn(
+            0.0,
+            np.zeros(model_np.module.n_x),
+            np.zeros(model_np.module.n_xd),
+            u_np,
+            np.zeros(model_np.module.n_p),
+        )
+
+        # JAX
+        gen_jax = JAXCodeGen()
+        mod_jax = gen_jax.generate(plan, resource_map=resource_data)
+        model_jax = CompiledModel(
+            mod_jax, plan, backend=_NumpyMiniBackend, resource_data=resource_data
+        )
+        u_jax = model_jax.u.build({"alpha": np.array([0.5])})
+        _, _, y_jax, _ = model_jax.continuous_fn(
+            0.0,
+            np.zeros(model_jax.module.n_x),
+            np.zeros(model_jax.module.n_xd),
+            u_jax,
+            np.zeros(model_jax.module.n_p),
+        )
+
+        # CasADi
+        gen_ca = CasADiCodeGen()
+        mod_ca = gen_ca.generate(plan, resource_map=resource_data)
+        model_ca = CompiledModel(
+            mod_ca, plan, backend=_NumpyMiniBackend, resource_data=resource_data
+        )
+        u_ca = model_ca.u.build({"alpha": np.array([0.5])})
+        _, _, y_ca, _ = model_ca.continuous_fn(
+            0.0,
+            np.zeros(model_ca.module.n_x),
+            np.zeros(model_ca.module.n_xd),
+            u_ca,
+            np.zeros(model_ca.module.n_p),
+        )
+
+        np_y = np.ravel(model_np.y.read(y_np)["cl"])[0]
+        jax_y = np.ravel(model_jax.y.read(y_jax)["cl"])[0]
+        ca_y = np.ravel(model_ca.y.read(y_ca)["cl"])[0]
+
+        assert abs(np_y - 15.0) < 0.1, f"NumPy interp: expected ~15.0, got {np_y}"
+        assert abs(jax_y - 15.0) < 0.1, f"JAX interp: expected ~15.0, got {jax_y}"
+        assert abs(ca_y - 15.0) < 0.1, f"CasADi interp: expected ~15.0, got {ca_y}"
+
+    def test_interpolator_at_grid_point_all_backends(self):
+        """Interpolation at a grid point should be exact for all backends."""
+
+        @fr.block
+        def Lookup():
+            alpha = fr.input("alpha", (1,))
+            cl = fr.resource.interpolator(
+                name="cl",
+                grid_points=[np.array([0.0, 2.0, 4.0])],
+                values=np.array([0.0, 100.0, 400.0]),
+            )
+            fr.output("cl", cl(alpha))
+
+        @fr.system
+        def S():
+            alpha = fr.input("alpha", (1,))
+            lk = Lookup(key="lk")
+            fr.connect(alpha, lk.alpha)
+            fr.export(cl=lk.cl)
+
+        resource_data = {
+            "Root.lk::cl": {
+                "grid_points": [np.array([0.0, 2.0, 4.0])],
+                "values": np.array([0.0, 100.0, 400.0]),
+                "method": "linear",
+            },
+        }
+
+        builder = S()
+        plan = PyCompiler.compile_from_builder(builder)
+
+        for backend_cls, name in [
+            (NumPyCodeGen, "NumPy"),
+            (JAXCodeGen, "JAX"),
+            (CasADiCodeGen, "CasADi"),
+        ]:
+            gen = backend_cls()
+            mod = gen.generate(plan, resource_map=resource_data)
+            model = CompiledModel(
+                mod, plan, backend=_NumpyMiniBackend, resource_data=resource_data
+            )
+            u = model.u.build({"alpha": np.array([2.0])})
+            _, _, y, _ = model.continuous_fn(
+                0.0,
+                np.zeros(model.module.n_x),
+                np.zeros(model.module.n_xd),
+                u,
+                np.zeros(model.module.n_p),
+            )
+            val = np.ravel(model.y.read(y)["cl"])[0]
+            assert abs(val - 100.0) < 1e-6, f"{name}: expected 100.0, got {val}"
+
+
+# =============================================================================
+# Cross-backend: more integrators (discrete_fn)
+# =============================================================================
+
+
+class TestCrossBackendMoreIntegrators:
+    """Verify additional integrators produce consistent results across backends."""
+
+    @staticmethod
+    def _as_numpy(val):
+        try:
+            import casadi as ca
+
+            if isinstance(val, (ca.SX, ca.MX, ca.DM)):
+                return np.array(ca.DM(val)).flatten()
+        except ImportError:
+            pass
+        return np.asarray(val).flatten()
+
+    def test_all_backends_euler_simple_ode(self):
+        """Euler integrator should agree across NumPy, JAX, CasADi."""
+        builder = _make_simple_ode()
+        plan = PyCompiler.compile_from_builder(builder)
+        x0 = np.array([2.0])
+        u0 = np.array([3.0])
+
+        xs_list = []
+        for backend_cls in (NumPyCodeGen, JAXCodeGen, CasADiCodeGen):
+            gen = backend_cls()
+            mod = gen.generate(plan, dt=0.01, integrator="euler")
+            model = CompiledModel(mod, plan, backend=_NumpyMiniBackend)
+            xs, _, _ = model.discrete_fn(
+                0.0,
+                x0,
+                np.zeros(model.module.n_xd),
+                u0,
+                np.zeros(model.module.n_p),
+                n_steps=3,
+            )
+            xs_list.append([self._as_numpy(xs[i]) for i in range(3)])
+
+        ref = xs_list[0]
+        for i, xs in enumerate(xs_list[1:], 1):
+            for step in range(3):
+                np.testing.assert_allclose(
+                    xs[step],
+                    ref[step],
+                    rtol=1e-6,
+                    err_msg=f"Backend {i} step {step} mismatch",
+                )
+
+    def test_all_backends_rk4_simple_ode(self):
+        """RK4 integrator should agree across NumPy, JAX, CasADi."""
+        builder = _make_simple_ode()
+        plan = PyCompiler.compile_from_builder(builder)
+        x0 = np.array([2.0])
+        u0 = np.array([3.0])
+
+        xs_list = []
+        for backend_cls in (NumPyCodeGen, JAXCodeGen, CasADiCodeGen):
+            gen = backend_cls()
+            mod = gen.generate(plan, dt=0.01, integrator="rk4")
+            model = CompiledModel(mod, plan, backend=_NumpyMiniBackend)
+            xs, _, _ = model.discrete_fn(
+                0.0,
+                x0,
+                np.zeros(model.module.n_xd),
+                u0,
+                np.zeros(model.module.n_p),
+                n_steps=3,
+            )
+            xs_list.append([self._as_numpy(xs[i]) for i in range(3)])
+
+        ref = xs_list[0]
+        for i, xs in enumerate(xs_list[1:], 1):
+            for step in range(3):
+                np.testing.assert_allclose(
+                    xs[step],
+                    ref[step],
+                    rtol=1e-6,
+                    err_msg=f"Backend {i} step {step} mismatch",
+                )
+
+    # Note: SO3 manifold tests omitted — @fr.block(manifold=...) is not yet
+    # supported in the current @fr.block API. When manifold support is added,
+    # add cross-backend SO3 integration tests here.
