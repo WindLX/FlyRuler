@@ -496,6 +496,31 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             backend_name: None,
             arity: (1, Some(2)),
         },
+        // ---- Comparison (element-wise binary → Bool) ----
+        OpSpec {
+            name: "greater_than",
+            lowering: LoweringKind::Backend,
+            backend_name: None,
+            arity: (2, Some(2)),
+        },
+        OpSpec {
+            name: "less_than",
+            lowering: LoweringKind::Backend,
+            backend_name: None,
+            arity: (2, Some(2)),
+        },
+        OpSpec {
+            name: "greater_equal",
+            lowering: LoweringKind::Backend,
+            backend_name: None,
+            arity: (2, Some(2)),
+        },
+        OpSpec {
+            name: "less_equal",
+            lowering: LoweringKind::Backend,
+            backend_name: None,
+            arity: (2, Some(2)),
+        },
         // ---- Indexing ----
         OpSpec {
             name: "get_at",

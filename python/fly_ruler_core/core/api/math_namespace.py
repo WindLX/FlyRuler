@@ -256,6 +256,24 @@ class MathNamespace:
     def logic_not(self, x: Any) -> PySignal:
         return expr("logic_not", x)
 
+    # ---- 比较 ----
+
+    def greater_than(self, x: Any, y: Any) -> PySignal:
+        """逐元素比较 x > y，返回布尔信号。"""
+        return expr("greater_than", x, y)
+
+    def less_than(self, x: Any, y: Any) -> PySignal:
+        """逐元素比较 x < y，返回布尔信号。"""
+        return expr("less_than", x, y)
+
+    def greater_equal(self, x: Any, y: Any) -> PySignal:
+        """逐元素比较 x >= y，返回布尔信号。"""
+        return expr("greater_equal", x, y)
+
+    def less_equal(self, x: Any, y: Any) -> PySignal:
+        """逐元素比较 x <= y，返回布尔信号。"""
+        return expr("less_equal", x, y)
+
     # ---- 归约 ----
 
     def sum(self, x: Any, axis: int | None = None) -> PySignal:

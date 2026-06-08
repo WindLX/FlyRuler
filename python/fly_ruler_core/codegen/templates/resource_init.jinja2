@@ -6,15 +6,26 @@ def _build_interpolator(data):
     method = data.get('method', 'linear')
     n_out = data.get('n_out')
 
-    # Helper: convert CasADi DM / numpy array / list → plain Python list.
-    # ca.interpolant requires plain Python lists for grid and values.
+    # Helper: convert CasADi DM / numpy array / nested list → flat Python list.
+    # ca.interpolant requires a flat 1-D list in row-major layout:
+    #   [out0@grid0, out1@grid0, …, out0@grid1, out1@grid1, …]
     def _to_list(x):
         if hasattr(x, 'tolist'):
-            return x.tolist()
+            # numpy/casadi array → Python list → recurse to flatten
+            return _to_list(x.tolist())
         if hasattr(x, 'full'):
-            # CasADi DM.full() returns a plain numpy array → tolist
-            return x.full().flatten().tolist()
-        return list(x) if not isinstance(x, list) else x
+            # CasADi DM → numpy → tolist → recurse
+            return _to_list(x.full().flatten().tolist())
+        if isinstance(x, list):
+            result = []
+            for item in x:
+                sub = _to_list(item)
+                if isinstance(sub, list):
+                    result.extend(sub)
+                else:
+                    result.append(sub)
+            return result
+        return x  # scalar number
 
     if len(grid_points) != 1:
         raise NotImplementedError(
@@ -25,7 +36,18 @@ def _build_interpolator(data):
     values = _to_list(values_raw)
     solver = 'linear' if method == 'linear' else 'bspline'
 
+    # Safety: verify n_out is consistent with flat values length
+    if n_out is not None:
+        expected_len = len(grid_1d) * n_out
+        if len(values) != expected_len:
+            raise ValueError(
+                f'Interpolant values length {len(values)} does not match '
+                f'grid_points[0] length {len(grid_1d)} × n_out {n_out} '
+                f'(expected {expected_len})'
+            )
+
     # Build the CasADi interpolant Function ONCE.
+    # ca.interpolant auto-detects n_out from flat values: len(values)/len(grid).
     # A casadi.Function accepts both numeric (DM) and symbolic (SX) inputs:
     #   - numeric input  → returns DM (for forward simulation)
     #   - symbolic input → returns SX expression (for trimming/Opti)
@@ -42,7 +64,7 @@ def _build_interpolator(data):
     return _interpolate
 {% else %}
     grid_points = [{{ local_alias }}.asarray(g) for g in data.get('grid_points', [])]
-    values = {{ local_alias }}.asarray(data.get('values', []))
+    values_arr = {{ local_alias }}.asarray(data.get('values', []))
     method = data.get('method', 'linear')
     n_out = data.get('n_out')
 
@@ -53,7 +75,18 @@ def _build_interpolator(data):
                 f' got {len(coords)}')
         coord = float({{ local_alias }}.asarray(coords[0]).reshape(-1)[0])
         grid = grid_points[0]
-        return {{ local_alias }}.array([{{ local_alias }}.interp(coord, grid, values)])
+        # Single-output (values is 1D or n_out=1)
+        if values_arr.ndim == 1 or (n_out is not None and n_out == 1):
+            return {{ local_alias }}.array([
+                {{ local_alias }}.interp(coord, grid, values_arr)
+            ])
+        # Multi-output: values has shape (n_grid, n_out)
+        # Interpolate each output dimension independently
+        n = n_out if n_out is not None else values_arr.shape[1]
+        return {{ local_alias }}.array([
+            {{ local_alias }}.interp(coord, grid, values_arr[:, i])
+            for i in range(n)
+        ])
     return _interpolate
 {% endif %}
 

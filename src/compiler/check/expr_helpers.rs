@@ -61,7 +61,8 @@ fn infer_op_dim(op: &str, args: &[ExprNode]) -> Option<Dimension> {
 
         // ---- element-wise (binary + unary) — first non-scalar arg wins ----
         "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip"
-        | "where" | "if_else" | "logic_and" | "logic_or" | "logic_not" => {
+        | "where" | "if_else" | "logic_and" | "logic_or" | "logic_not"
+        | "greater_than" | "less_than" | "greater_equal" | "less_equal" => {
             first_non_scalar_dim(args)
         }
         "neg" | "abs" | "sign" | "ceil" | "floor" | "round" | "sin" | "cos"

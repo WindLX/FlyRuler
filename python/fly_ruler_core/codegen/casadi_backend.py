@@ -108,7 +108,12 @@ class CasADiCodeGen(StructuralCodeGen):
         "minimum": "fmin",  # fr.math.min(a, b) — element-wise binary min
         "max_reduce": "mmax",  # fr.math.max_reduce(x) — reduction max
         "min_reduce": "mmin",  # fr.math.min_reduce(x) — reduction min
-        "hadamard": "times",  # element-wise product (ca.times, not ca.hadamard)
+        "hadamard": "times",  # element-wise product (ca.times)
+        # Comparison ops — CasADi uses short names (gt/lt/ge/le)
+        "greater_than": "gt",   # ca.gt(x, y)
+        "less_than": "lt",      # ca.lt(x, y)
+        "greater_equal": "ge",  # ca.ge(x, y)
+        "less_equal": "le",     # ca.le(x, y)
     }
 
     # ------------------------------------------------------------------

@@ -325,6 +325,11 @@ _CASADI_NAME_MAP = {
     "max_reduce": "mmax",  # fr.math.max_reduce(x) → ca.mmax (reduction)
     "min_reduce": "mmin",  # fr.math.min_reduce(x) → ca.mmin (reduction)
     "hadamard": "times",   # element-wise product (ca.times)
+    # Comparison ops — CasADi uses short names
+    "greater_than": "gt",   # ca.gt(x, y)
+    "less_than": "lt",      # ca.lt(x, y)
+    "greater_equal": "ge",  # ca.ge(x, y)
+    "less_equal": "le",     # ca.le(x, y)
     # NOTE: sum/mean/prod/argmax/argmin have explicit dispatch in _lower_expr
     # and are NOT mapped here.
 }
@@ -480,6 +485,8 @@ _DECOMPOSITION_OPS = [
 _LOGIC_UNARY_OPS = ["logic_not"]
 _LOGIC_BINARY_OPS = ["logic_and", "logic_or"]
 _LOGIC_TERNARY_OPS = ["if_else", "where"]
+
+_COMPARISON_OPS = ["greater_than", "less_than", "greater_equal", "less_equal"]
 
 _REDUCTION_OPS = ["sum", "mean", "prod", "max_reduce", "min_reduce", "argmax", "argmin"]
 
@@ -790,6 +797,32 @@ class TestLogicTernaryOps:
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         assert matcher is not None
         _assert_source_contains(src, matcher, backend_spec.alias)
+
+
+# =============================================================================
+# 8b. Comparison ops
+# =============================================================================
+
+
+@pytest.mark.parametrize("op_name", _COMPARISON_OPS)
+@pytest.mark.parametrize("backend_spec", _get_backends(), ids=lambda b: b.alias)
+class TestComparisonOps:
+    """Verify comparison ops (>, <, >=, <=) lower correctly on all backends.
+
+    CasADi: greater_than→ca.gt, less_than→ca.lt,
+            greater_equal→ca.ge, less_equal→ca.le
+    NumPy: np.greater, np.less, np.greater_equal, np.less_equal
+    """
+
+    def test_op_lowered_correctly(self, op_name, backend_spec):
+        src = _generate_source(_make_binary_op_system(op_name), backend_spec)
+        matcher = _op_source_matcher(op_name, backend_spec.alias)
+        assert matcher is not None, f"No matcher for {op_name} on {backend_spec.alias}"
+        _assert_source_contains(src, matcher, backend_spec.alias)
+
+    def test_source_compiles(self, op_name, backend_spec):
+        src = _generate_source(_make_binary_op_system(op_name), backend_spec)
+        compile(src, f"<test_cmp_{op_name}_{backend_spec.alias}>", "exec")
 
 
 # =============================================================================
@@ -1446,6 +1479,7 @@ class TestOpCoverage:
         tested_ops.update(_LOGIC_UNARY_OPS)
         tested_ops.update(_LOGIC_BINARY_OPS)
         tested_ops.update(_LOGIC_TERNARY_OPS)
+        tested_ops.update(_COMPARISON_OPS)
         tested_ops.update(_REDUCTION_OPS)
         tested_ops.update(_SHAPE_UNARY_OPS)
         tested_ops.update(_SHAPE_MULTI_OPS)

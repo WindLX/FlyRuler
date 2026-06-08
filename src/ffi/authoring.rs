@@ -186,7 +186,10 @@ fn infer_op_meta(
             .and_then(expr_node_meta)
             .map_or((None, None), |(shape, dtype)| (Some(shape), Some(dtype))),
         "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" | "where"
-        | "if_else" => infer_first_nonscalar_meta(args),
+        | "if_else"
+        | "greater_than" | "less_than" | "greater_equal" | "less_equal" => {
+            infer_first_nonscalar_meta(args)
+        }
         "neg" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "sinh" | "cosh" | "tanh"
         | "asinh" | "acosh" | "atanh" | "exp" | "log" | "log10" | "sqrt" | "abs" | "sign"
         | "ceil" | "floor" | "round" | "stop_gradient" | "ste" | "radians" | "degrees" => args
@@ -783,6 +786,20 @@ impl PySignal {
             None,
             None,
         )
+    }
+
+    // ---- Comparison operators ----
+    fn __gt__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
+        self.binary(py, "greater_than", other, false)
+    }
+    fn __lt__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
+        self.binary(py, "less_than", other, false)
+    }
+    fn __ge__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
+        self.binary(py, "greater_equal", other, false)
+    }
+    fn __le__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
+        self.binary(py, "less_equal", other, false)
     }
 
     /// `src >> dst` — sugar for `fr.connect(src, dst)`.
