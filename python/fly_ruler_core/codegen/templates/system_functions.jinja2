@@ -96,15 +96,9 @@ def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 {% endif %}
 
 {% endfor %}
-    # Assemble: constrained values replace originals, rest keep original
+    # Assemble: constrained values replace originals, rest keep original.
+    # constrained_bus.get() returns original x_flat slice when no constraint exists.
 {% if continuous_states %}
-    parts = []
-{% for st in continuous_states %}
-    if {{ st.path }} in constrained_bus:       {# ← 保留：state 可能无 constraint #}
-        parts.append({{ st.flatten_fn }})
-    else:
-        parts.append(x_flat[{{ st.start }}:{{ st.start + st.size }}])
-{% endfor %}
     return {{ const_cat_fn }}
 {% else %}
     return x_flat

@@ -837,19 +837,27 @@ class StructuralCodeGen(CodeGenBackend):
 
         # Continuous states for constrain assembly
         continuous_states = []
+        constrain_parts: list[str] = []
         for path, start, size, _shape in sorted(
             layout.continuous_states, key=lambda x: x[1]
         ):
+            constrain_parts.append(
+                self._asarray_reshape_minus_one(
+                    f"constrained_bus.get({path!r}, x_flat[{start}:{start + size}])"
+                )
+            )
             continuous_states.append(
                 {
                     "path": repr(path),
                     "start": start,
                     "size": size,
-                    "flatten_fn": self._asarray_reshape_minus_one(
-                        f"constrained_bus[{path!r}]"
-                    ),
                 }
             )
+        constrain_concat_expr = (
+            self._concatenate(f"[{', '.join(constrain_parts)}]")
+            if constrain_parts
+            else self._zeros("(0,)")
+        )
 
         src = render(
             "system_functions.jinja2",
@@ -863,7 +871,7 @@ class StructuralCodeGen(CodeGenBackend):
             zeros_fn=self._zeros("(size,)"),
             zeros0_fn=self._zeros("(0,)"),
             cat_fn=self._concatenate("y_parts"),
-            const_cat_fn=self._concatenate("parts"),
+            const_cat_fn=constrain_concat_expr,
         )
         w(src.rstrip())
         w("")
