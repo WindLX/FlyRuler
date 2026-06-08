@@ -59,10 +59,10 @@
 | `flatten` | 🔧 `.flatten()` | 🔧 `.flatten()` | 🔧 `ca.vec(x)` | 显式分派（方法调用，非函数） |
 | `concatenate` | ✅ `np.concatenate(...)` | ✅ `jnp.concatenate(...)` | 🔧 `ca.vertcat(*parts)` | CasADi axis 0 用 vertcat，axis 1 用 horzcat |
 | `stack` | ✅ `np.stack(...)` | ✅ `jnp.stack(...)` | ✅ 通用分派 | |
-| `split` | ⚠️ 编译器 gap | ⚠️ 编译器 gap | ⚠️ 编译器 gap | `infer_op_meta` 未处理 |
-| `squeeze` | ⚠️ 编译器 gap | ⚠️ 编译器 gap | ⚠️ 编译器 gap | `infer_op_meta` 未处理 |
-| `unsqueeze` | ⚠️ 编译器 gap | ⚠️ 编译器 gap | ⚠️ 编译器 gap | `infer_op_meta` 未处理 |
-| `expand_dims` | ⚠️ 编译器 gap | ⚠️ 编译器 gap | ⚠️ 编译器 gap | `infer_op_meta` 未处理 |
+| `split` | ✅ 通用分派 | ✅ 通用分派 | ✅ 通用分派 | |
+| `squeeze` | ✅ 通用分派 | ✅ 通用分派 | ✅ 通用分派 | |
+| `unsqueeze` | ✅ 通用分派 | ✅ 通用分派 | ✅ 通用分派 | |
+| `expand_dims` | ✅ 通用分派 | ✅ 通用分派 | ✅ 通用分派 | |
 
 ---
 
@@ -175,7 +175,7 @@
 | `mean` | ✅ `np.mean(x, axis=...)` | ✅ `jnp.mean(x, axis=...)` | 🔧 `(ca.sum1(x) / ca.numel(x))` 等 | CasADi 无 `mean`，用 sum/n 实现 |
 | `max_reduce` | ✅ `np.max(x, axis=...)` | ✅ `jnp.max(x, axis=...)` | ⚠️ `ca.mmax(x)`（仅 `axis=None`） | CasADi 无逐轴 `mmax`; `axis≠None` 抛出 `NotImplementedError` |
 | `min_reduce` | ✅ `np.min(x, axis=...)` | ✅ `jnp.min(x, axis=...)` | ⚠️ `ca.mmin(x)`（仅 `axis=None`） | 同上 |
-| `prod` | ✅ `np.prod(x, axis=...)` | ✅ `jnp.prod(x, axis=...)` | ❌ 抛出 `NotImplementedError` | CasADi 无 `prod` |
+| `prod` | ✅ `np.prod(x, axis=...)` | ✅ `jnp.prod(x, axis=...)` | 🔧 `ca.exp(ca.sum1(ca.log(x + eps)))` | CasADi 无 `prod`，用 `exp(sum(log(x)))` 实现 |
 | `argmax` | ✅ `np.argmax(x, axis=...)` | ✅ `jnp.argmax(x, axis=...)` | ❌ 抛出 `NotImplementedError` | CasADi 无 `argmax` |
 | `argmin` | ✅ `np.argmin(x, axis=...)` | ✅ `jnp.argmin(x, axis=...)` | ❌ 抛出 `NotImplementedError` | CasADi 无 `argmin` |
 
@@ -185,9 +185,9 @@
 
 | Op | NumPy | JAX | CasADi | 备注 |
 |----|-------|-----|--------|------|
-| `get_at` | ⚠️ 编译器 gap | ⚠️ 编译器 gap | ⚠️ 编译器 gap | `infer_op_meta` 未处理 |
-| `update_at` | ⚠️ 编译器 gap | ⚠️ 编译器 gap | ⚠️ 编译器 gap | `infer_op_meta` 未处理 |
-| `add_at` | ⚠️ 编译器 gap | ⚠️ 编译器 gap | ⚠️ 编译器 gap | `infer_op_meta` 未处理 |
+| `get_at` | ✅ 通用分派 | ✅ 通用分派 | ✅ 通用分派 | |
+| `update_at` | ✅ 通用分派 | ✅ 通用分派 | ✅ 通用分派 | |
+| `add_at` | ✅ 通用分派 | ✅ 通用分派 | ✅ 通用分派 | |
 
 ---
 
@@ -197,7 +197,7 @@
 |----|-------|-----|--------|------|
 | `polyval` | ✅ 通用分派 | ✅ 通用分派 | ✅ 通用分派 `ca.polyval` | |
 | `stop_gradient` | ✅ 通用分派 | ✅ 通用分派 | ⚠️ 恒等透传 | `ca.stop_diff` 仅 MX（非 SX）；CasADi 后端直通 |
-| `ste` | ⚠️ 编译器 gap | ⚠️ 编译器 gap | ⚠️ 编译器 gap | `infer_op_meta` 未处理 |
+| `ste` | 🔧 恒等透传 | 🔧 恒等透传 | 🔧 恒等透传 | `ste(fwd, bwd) = fwd`，所有后端显式分派为 identity
 | `custom_call` | ⚠️ 编译器 gap | ⚠️ 编译器 gap | ⚠️ 编译器 gap | 需要运行时函数注入 |
 
 ---
@@ -231,24 +231,15 @@
 | `inv` | `np.linalg.inv` / `jnp.linalg.inv` | 同上 |
 | `solve` | `np.linalg.solve` / `jnp.linalg.solve` | 同上 |
 
-## 已知编译器 Gap（10 个 op）
+## 已知编译器 Gap（2 个 op）
 
-以下 op 在 Rust 注册表中存在，但编译器 `infer_op_meta` 不处理它们，导致无法完成 CodeGen：
+以下 op 在 Rust 注册表中存在，但编译器或后端有限制：
 
 | Op | 类别 | 原因 |
 |----|------|------|
-| `split` | Shape | `infer_op_meta` 无 shape/dtype 推断 |
-| `squeeze` | Shape | 同上 |
-| `unsqueeze` | Shape | 同上 |
-| `expand_dims` | Shape | 同上 |
-| `ste` | Advanced | 同上 |
-| `get_at` | Indexing | 同上 |
-| `update_at` | Indexing | 同上 |
-| `add_at` | Indexing | 同上 |
+| `argmax` | Reduction | CasADi 抛出 `NotImplementedError`——无内置函数 |
+| `argmin` | Reduction | CasADi 抛出 `NotImplementedError`——无内置函数 |
 | `custom_call` | Advanced | 需要运行时函数注入 |
-| `prod` | Reduction | CasADi 抛出 `NotImplementedError` |
-| `argmax` | Reduction | CasADi 抛出 `NotImplementedError` |
-| `argmin` | Reduction | CasADi 抛出 `NotImplementedError` |
 
 ## 各后端显式分派汇总
 
