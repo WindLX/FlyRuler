@@ -20,5 +20,5 @@ def _so3_rkmk_sum(x, k_dt):
 {% if segments|length == 1 %}
     return parts[0]
 {% else %}
-    return {{ alias }}.{{ concat_fn }}(*parts)
+    return {{ concat_fn }}(parts)
 {% endif %}

@@ -951,8 +951,7 @@ class StructuralCodeGen(CodeGenBackend):
             rkmk_src = render(
                 "so3_rkmk_sum.jinja2",
                 segments=segments,
-                alias=self._alias,
-                concat_fn=self._concat_fn,
+                concat_fn=self._concatenate("parts"),
             )
             w(rkmk_src)
             w("")
