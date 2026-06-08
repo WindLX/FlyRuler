@@ -27,19 +27,8 @@ def _pack_{{ label }}(data, default=None):
 {% else %}
     parts = []
 {% for item in items_ %}
-{% if always_present %}
     parts.append({{ item.flatten_expr }})
-{% else %}
-    if {{ item.path }} in data:
-        parts.append({{ item.flatten_expr }})
-    elif default is not None:
-        parts.append(default[{{ item.start }}:{{ item.start + item.size }}])
-    else:
-        parts.append({{ item.zeros_expr }})
-{% endif %}
 {% endfor %}
-    if not parts:
-        return {{ zeros0 }}
     return {{ concat_parts }}
 
 {% endif %}
@@ -50,6 +39,7 @@ def _pack_y(data, default=None):
     return {{ zeros0 }}
 
 {% else %}
+{% if output_items %}
     parts = []
 {% for item in output_items %}
     if {{ item.path }} in data:
@@ -59,9 +49,10 @@ def _pack_y(data, default=None):
     else:
         parts.append({{ item.zeros_expr }})
 {% endfor %}
-    if not parts:
-        return {{ zeros0 }}
     return {{ concat_parts }}
+{% else %}
+    return {{ zeros0 }}
+{% endif %}
 
 {% endif %}
 def _pack_effects(data):
@@ -70,15 +61,14 @@ def _pack_effects(data):
     return {{ zeros0 }}
 
 {% else %}
+{% if effect_items %}
     parts = []
 {% for item in effect_items %}
-    if {{ item.path }} in data:
-        parts.append({{ item.flatten_expr }})
-    else:
-        parts.append({{ item.zeros_expr }})
+    parts.append({{ item.flatten_expr }})
 {% endfor %}
-    if not parts:
-        return {{ zeros0 }}
     return {{ concat_parts }}
+{% else %}
+    return {{ zeros0 }}
+{% endif %}
 
 {% endif %}

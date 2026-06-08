@@ -35,7 +35,6 @@ def _so3_exp(phi):
         {{ alias }}.{{ sin_fn }}(0.5 * theta) / theta,
     )
 {% endif %}
-    half_phi = 0.5 * phi
     return {{ alias }}.{{ array_fn }}([
         {{ alias }}.{{ cos_fn }}(0.5 * theta),
         sinc_half * phi[0],
