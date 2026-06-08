@@ -25,14 +25,20 @@ def _build_interpolator(data):
     values = _to_list(values_raw)
     solver = 'linear' if method == 'linear' else 'bspline'
 
+    # Build the CasADi interpolant Function ONCE.
+    # A casadi.Function accepts both numeric (DM) and symbolic (SX) inputs:
+    #   - numeric input  → returns DM (for forward simulation)
+    #   - symbolic input → returns SX expression (for trimming/Opti)
+    x_sym = {{ local_alias }}.SX.sym('x')
+    interp = {{ local_alias }}.interpolant('f', solver, [grid_1d], values)
+    _interp_fn = {{ local_alias }}.Function(
+        'f', [x_sym], [interp({{ local_alias }}.vertcat(x_sym))]
+    )
+
     def _interpolate(coords):
         if len(coords) != 1:
             raise ValueError(f'Expected 1 coordinate, got {len(coords)}')
-        x_sym = {{ local_alias }}.SX.sym('x')
-        interp = {{ local_alias }}.interpolant('f', solver, [grid_1d], values)
-        f = {{ local_alias }}.Function('f', [x_sym], [interp({{ local_alias }}.vertcat(x_sym))])
-        coord_scalar = float({{ local_alias }}.DM(coords[0]))
-        return f(coord_scalar)
+        return _interp_fn(coords[0])
     return _interpolate
 {% else %}
     grid_points = [{{ local_alias }}.asarray(g) for g in data.get('grid_points', [])]
