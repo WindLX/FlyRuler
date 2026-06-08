@@ -1,6 +1,6 @@
 def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
     """System-level continuous dynamics function."""
-    _RESOURCES = _init_resources(resource_data) if resource_data else {}
+    _RESOURCES = _init_resources(resource_data)
 
     x = _unpack_x(x_flat)
     xd = _unpack_xd(xd_flat)
@@ -55,10 +55,14 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
     xd_next_flat = _pack_xd(xd_next_bus)
 
     # Assemble y from output routing
+{% if output_routes %}
     y_parts = []
     for _sink, src_path, _start, size in _OUTPUT_ROUTES:
         y_parts.append({{ flatten_fn }})
-    y_flat = {{ cat_fn }} if y_parts else {{ zeros0_fn }}
+    y_flat = {{ cat_fn }}
+{% else %}
+    y_flat = {{ zeros0_fn }}
+{% endif %}
 
     effects_flat = _pack_effects(effects_bus)
 
@@ -67,7 +71,7 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 
 def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
     """Post-integration constraint function."""
-    _RESOURCES = _init_resources(resource_data) if resource_data else {}
+    _RESOURCES = _init_resources(resource_data)
     x = _unpack_x(x_flat)
     xd = _unpack_xd(xd_flat)
     u_sys = _unpack_u(u_flat)
@@ -93,13 +97,15 @@ def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 
 {% endfor %}
     # Assemble: constrained values replace originals, rest keep original
+{% if continuous_states %}
     parts = []
 {% for st in continuous_states %}
-    if {{ st.path }} in constrained_bus:
+    if {{ st.path }} in constrained_bus:       {# ← 保留：state 可能无 constraint #}
         parts.append({{ st.flatten_fn }})
     else:
         parts.append(x_flat[{{ st.start }}:{{ st.start + st.size }}])
 {% endfor %}
-    if not parts:
-        return x_flat
     return {{ const_cat_fn }}
+{% else %}
+    return x_flat
+{% endif %}

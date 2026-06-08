@@ -5,7 +5,6 @@ def _so3_rkmk_sum(x, k_dt):
     SO3 states use quaternion multiplication with Exp map:
     ``q_next = q * Exp(phi)`` where phi is the tangent portion of k_dt.
     """
-    import numpy as np
     parts = []
 {% for seg in segments %}
 {% if seg.kind == "euclidean" %}
@@ -18,6 +17,8 @@ def _so3_rkmk_sum(x, k_dt):
     parts.append(q_new_{{ seg.index }})
 {% endif %}
 {% endfor %}
-    if len(parts) == 1:
-        return parts[0]
-    return np.concatenate(parts)
+{% if segments|length == 1 %}
+    return parts[0]
+{% else %}
+    return {{ concat_fn }}(*parts)
+{% endif %}

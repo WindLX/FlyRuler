@@ -15,6 +15,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
+import numpy as np
+
 from fly_ruler_core._core import PyCompiledPlan
 from fly_ruler_core.codegen.backend import CodeGenBackend
 from fly_ruler_core.codegen.templates import render
@@ -23,7 +25,7 @@ from fly_ruler_core.codegen.templates import render
 _Emitter = Callable[[str], None]
 
 # ---------------------------------------------------------------------------
-# Path → safe Python identifier (shared across all backends)
+# Path -> safe Python identifier (shared across all backends)
 # ---------------------------------------------------------------------------
 
 _SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_]")
@@ -32,6 +34,29 @@ _SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_]")
 def _sanitize(name: str) -> str:
     """Replace non-identifier characters with ``_``."""
     return _SANITIZE_RE.sub("_", name)
+
+
+def _recursive_to_list(x: object) -> list[float]:
+    """Recursively flatten any nested array-like to a flat Python list of floats.
+
+    Handles numpy arrays, CasADi DM objects, and nested Python lists.
+    Used at codegen time to preprocess resource data — not in generated code.
+    """
+    if hasattr(x, "tolist"):
+        return _recursive_to_list(x.tolist())
+    if hasattr(x, "full"):
+        # CasADi DM -> numpy → flat list
+        return _recursive_to_list(x.full().flatten())
+    if isinstance(x, list):
+        result: list[float] = []
+        for item in x:
+            sub = _recursive_to_list(item)
+            if isinstance(sub, list):
+                result.extend(sub)
+            else:
+                result.append(sub)
+        return result
+    return [float(x)]
 
 
 # ---------------------------------------------------------------------------
@@ -77,20 +102,63 @@ class StructuralCodeGen(CodeGenBackend):
     ) -> None:
         """Emit resource initialization using a Jinja2 template.
 
-        Backends customize via the ``_backend_module`` and
-        ``_backend_local_alias`` properties, and the ``_backend_type``
-        class variable (``"numpy"`` / ``"casadi"`` / ``"jax"``).
-
-        The *resource_map* parameter is accepted for API compatibility
-        (older backends that override this hook may use it).  The default
-        implementation ignores it and delegates to ``resource_init.jinja2``.
+        Preprocesses resource data at codegen time to eliminate runtime
+        type checks (hasattr/isinstance) and constant folding in the
+        generated source.
         """
-        _ = resource_map
+        # Preprocess: normalize values to backend-native types and flatten
+        # multi-output values so the template can emit direct code without
+        # runtime type dispatch (hasattr/isinstance/to_list).
+        import numpy as np
+
+        resources: list[dict[str, object]] = []
+        for path, data in (resource_map or {}).items():
+            grid_raw = data.get("grid_points", [])
+            values_raw = data.get("values", [])
+            method = str(data.get("method", "linear"))
+            n_out = data.get("n_out")
+
+            if self.name == "casadi":
+                # CasADi: recursively flatten to pure Python list (row-major)
+                grid_flat = [_recursive_to_list(g) for g in grid_raw]
+                values_flat = _recursive_to_list(values_raw)
+                n_out_actual = (
+                    len(values_flat) // len(grid_flat[0])
+                    if grid_flat and grid_flat[0] and len(grid_flat[0]) > 0
+                    else 1
+                )
+                resources.append(
+                    {
+                        "path": path,
+                        "grid": grid_flat[0] if grid_flat else [],
+                        "values": values_flat,
+                        "method": method,
+                        "n_out": n_out or n_out_actual,
+                        "solver": "linear" if method == "linear" else "bspline",
+                    }
+                )
+            else:
+                # NumPy/JAX: convert to Python repr strings for Jinja template
+                grid_arrs = [np.asarray(g) for g in grid_raw]
+                values_arr = np.asarray(values_raw)
+                resources.append(
+                    {
+                        "path": path,
+                        "grid": repr(grid_arrs[0].tolist()) if grid_arrs else "[]",
+                        "values": repr(values_arr.tolist()),
+                        "method": method,
+                        "n_out": n_out,
+                        "is_multi_output": values_arr.ndim > 1
+                        or (n_out is not None and n_out > 1),
+                    }
+                )
+
         src = render(
             "resource_init.jinja2",
             backend_type=self._resource_init_backend_type,
             backend_module=self._resource_init_backend_module,
             local_alias=self._resource_init_local_alias,
+            resources=resources,
         )
         w(src)
         w("")
@@ -565,7 +633,7 @@ class StructuralCodeGen(CodeGenBackend):
         if block_prog is None:
             return
 
-        # Build var_env: name → dict-access expression
+        # Build var_env: name -> dict-access expression
         var_env: dict[str, str] = {}
         for state_name, _start, _size, _shape in ctx.state_slices:
             var_env[state_name] = f"x[{state_name!r}]"
@@ -640,6 +708,7 @@ class StructuralCodeGen(CodeGenBackend):
         Both use ``system_functions.jinja2`` — a single template that emits
         both functions to avoid splitting tightly-coupled context-building.
         """
+        output_routes = list(layout.outputs) if layout else []
 
         def _local(path: str) -> str:
             return path.rsplit("::", 1)[-1] if "::" in path else path
@@ -789,6 +858,7 @@ class StructuralCodeGen(CodeGenBackend):
             phase2_blocks=phase2_blocks,
             constrain_blocks=constrain_blocks,
             continuous_states=continuous_states,
+            output_routes=output_routes,
             flatten_fn=self._asarray_reshape_minus_one("signal_bus[src_path]"),
             zeros_fn=self._zeros("(size,)"),
             zeros0_fn=self._zeros("(0,)"),
@@ -1171,6 +1241,6 @@ class StructuralCodeGen(CodeGenBackend):
     def _discrete_fn_template(self) -> str:
         """Jinja2 template name for the discrete function.
 
-        Subclasses can override (e.g. JAX → ``discrete_fn_scan.jinja2``).
+        Subclasses can override (e.g. JAX -> ``discrete_fn_scan.jinja2``).
         """
         return "discrete_fn.jinja2"
