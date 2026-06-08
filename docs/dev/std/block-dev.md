@@ -85,7 +85,7 @@ def TestSys():
 
 builder = TestSys(name="test")
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+    CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
 ).compile(builder, NumpyBackend)
 # verify model.continuous_fn / model.discrete_fn outputs
 ```

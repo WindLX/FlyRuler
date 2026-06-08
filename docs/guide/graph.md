@@ -72,9 +72,12 @@ pnpm dev
 ### 拓扑浏览
 
 1. **查看系统概览**：左侧栏显示当前层级的全部 Block 和 Subsystem 列表，点击可选中
-2. **进入子系统**：双击画布中的 Subsystem 节点或左侧列表中的子系统行，进入子层级
-3. **返回上级**：使用左上角的"返回上级"按钮或顶部面包屑导航，回到父系统
-4. **选中节点**：单击节点在右侧检查器查看详细信息
+2. **选中节点**：单击节点在右侧检查器查看详细信息
+3. **主题切换**：支持暗色/亮色主题，设置持久化到 localStorage
+
+::: warning 子系统导航
+子系统层级导航（双击进入子系统/面包屑返回）已在 UI 框架中预留，当前版本暂未启用。显示内容始终为根系统层级。
+:::
 
 ### 检查器详情
 
@@ -91,54 +94,53 @@ pnpm dev
 
 ## 数据格式
 
-系统 JSON 由 `fly_ruler_core.serializers.dump_system_to_file()` 生成，采用递归树形结构：
+系统 JSON 由 `fly_ruler_core.dump_system_to_file()` 生成，采用递归树形结构：
 
 ```json
 {
   "name": "AircraftSystem",
-  "blocks": [
-    {
+  "blocks": {
+    "PID": {
       "name": "PID",
       "type_id": "PIDController",
       "config": { "kp": 1.0, "ki": 0.1 },
-      "interface": {
-        "inputs": {
-          "setpoint": { "name": "setpoint", "dim": [1], "dtype": "Float", "description": "目标值", "unit": "" }
-        },
-        "outputs": {
-          "control": { "name": "control", "dim": [1], "dtype": "Float", "description": "控制输出", "unit": "" }
-        },
-        "states": {},
-        "discrete_states": {},
-        "params": {}
-      }
+      "inputs": {
+        "setpoint": { "name": "setpoint", "dim": [1], "dtype": "Float", "description": "目标值", "unit": "" }
+      },
+      "outputs": {
+        "control": { "name": "control", "dim": [1], "dtype": "Float", "description": "控制输出", "unit": "" }
+      },
+      "states": {},
+      "discrete_states": {},
+      "params": {},
+      "output_exprs": {},
+      "dynamics": {},
+      "next_step": {},
+      "constraints": {},
+      "effects": {}
     }
-  ],
-  "subsystems": [],
+  },
+  "subsystems": {},
   "connections": [
     { "src": "RefSource::output", "dst": "PID::setpoint" }
   ],
-  "exposed_inputs": [],
-  "exposed_outputs": [],
-  "interface_aliases": [
-    { "name": "attitude", "port_paths": ["IMU::quat", "IMU::omega"] }
-  ]
+  "system_inputs": {},
+  "system_outputs": {},
+  "resources": {}
 }
 ```
 
 | 字段 | 说明 |
 | ---- | ---- |
 | `name` | 系统名称 |
-| `blocks` | Block 列表，含 `type_id`、`config` 和完整 `interface`（端口按类别分组） |
-| `subsystems` | 递归嵌套的子系统列表 |
+| `blocks` | `Record<string, BlockData>`，按路径名索引的 Block 字典（非数组） |
+| `subsystems` | `Record<string, SystemData>`，递归嵌套的子系统 |
 | `connections` | 内部连接列表，路径格式 `owner::port_name` |
-| `exposed_inputs` | 暴露输入端口，含 `target_port_path` 指向内部真实端口 |
-| `exposed_outputs` | 暴露输出端口 |
-| `interface_aliases` | 接口别名，`port_paths` 为相对路径的端口列表 |
+| `system_inputs` | 暴露输入端口，含 `target_port_path` 指向内部真实端口 |
+| `system_outputs` | 暴露输出端口 |
+| `resources` | 资源元数据（`Record<string, ResourceMeta>`） |
 
-- `interface` 直接来自 `BlockInterface.model_dump()`，按类别组织端口（inputs / outputs / states / discrete_states / params）
-- 连接和别名路径使用相对路径（相对于当前系统层级）
-- 层级导航通过递归 `subsystems` 实现
+Block 端口（`inputs`、`outputs`、`states`、`discrete_states`、`params`）在顶层直接出现，不再嵌套在 `interface` 包装中。Block 还包含代码生成元数据字段（`output_exprs`、`dynamics`、`next_step`、`constraints`、`effects`）。
 
 ## 技术栈
 

@@ -68,8 +68,8 @@ def MySys():
 
 ```python
 # 大气
-from fly_ruler_std.libs.atmosphere import Atmosphere
-atm = Atmosphere.atmos76(backend, altitude)
+from fly_ruler_std.libs.atmosphere import atmos76
+atm = atmos76(altitude)  # 返回 AtmResult（density, pressure, temperature, speed_of_sound 等）
 
 # 坐标
 from fly_ruler_std.libs.coordinates import (
@@ -100,8 +100,8 @@ from fly_ruler_std.libs.units import Length, Speed, Mass, Force, Angle, Pressure
 ## `fly_ruler_std.runtime`
 
 ```python
-# Recorder
-from fly_ruler_std.runtime import Recorder
+# Recorder & Loader
+from fly_ruler_std.runtime import Recorder, Loader
 
 # Trim
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
@@ -121,7 +121,7 @@ from fly_ruler_core import Compiler, CompilerSpec, ButcherTableau, get_tableau
 
 tableau = get_tableau("rk4")  # ButcherTableau(order=4, ...)
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+    CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
 ).compile(builder, NumpyBackend)
 ```
 
@@ -146,7 +146,7 @@ from fly_ruler_std.codegen import codegen, CodegenConfig
 # 1. 用 CasADiBackend 构建并编译系统
 builder = MySys(name="demo")
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="casadi")
+    CompilerSpec(integrator="rk4", dt=0.01, backend="casadi")
 ).compile(builder, CasADiBackend)
 
 # 2. 生成原生代码（单样本）

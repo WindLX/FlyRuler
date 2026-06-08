@@ -63,8 +63,8 @@ builder = Demo(name="demo")
 ```
 
 `builder` 是 `PyIrBuilder` 实例，作为 `Compiler.compile` 的唯一输入。
-系统调用不再接收 `backend=` 参数；后端由 `CompilerSpec.codegen_backend` 和
-`Compiler.compile(builder, backend)` 的 `backend` 参数共同决定。
+系统调用不再接收 `backend=` 参数；后端由 `CompilerSpec.backend` 和
+`Compiler.compile(builder, backend)` 的 `backend` 参数共同决定。若不传 `backend`，自动从 `CompilerSpec.backend` 解析。
 
 ## Signal Expressions
 
@@ -114,7 +114,7 @@ norm = m.norm(vec)
 - **取整/绝对值**：`abs`, `sign`, `ceil`, `floor`, `round`
 - **比较/裁剪**：`max`, `min`, `clip`
 - **线性代数**：`matmul`, `transpose`, `dot`, `cross`, `hadamard`, `norm`
-- **矩阵分解**：`det`, `inv`, `solve`, `eig`, `svd`, `pinv`, `lu`, `cholesky`, `qr`
+- **矩阵分解**：`det`, `inv`, `solve`
 - **逻辑选择**：`where`, `if_else`, `logic_and`, `logic_or`, `logic_not`
 - **归约**：`sum`, `mean`, `prod`, `max_reduce`, `min_reduce`, `argmax`, `argmin`
 - **索引**：`get_at`, `update_at`, `add_at`
@@ -139,10 +139,10 @@ coeff = table(alpha, beta)
 ## Compiler
 
 ```python
-from fly_ruler_std.backends import NumpyBackend
+from fly_ruler_core import NumpyBackend
 
 model = fr.Compiler(
-    fr.CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+    fr.CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
 ).compile(builder, NumpyBackend)
 ```
 
@@ -165,5 +165,6 @@ model = fr.Compiler(
 `Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、
 `SystemDefinition`、`VariableSpace`、`Compiler`、`CompilerSpec`、
 `CompiledModel`、`MathNamespace`、`ResourceNamespace`、`ButcherTableau`、
-`Backend`、`NumPyBackend`、`CasADiBackend`、`JAXBackend`、
+`get_tableau`、`Backend`、`NumPyBackend`、`CasADiBackend`、`JAXBackend`、
+`ManifoldType`、`ManifoldIndicesPlan`、
 `dump_system`、`dump_system_to_file`。

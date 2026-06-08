@@ -63,21 +63,28 @@ pnpm dev
 
 ## 基本操作
 
-1. **加载数据**：工具启动后自动扫描 `--data-dir` 中的 Parquet 文件，列出可用数据集
+1. **加载数据**：工具启动后自动扫描 `--data-dir` 中的 Parquet 文件，列出可用数据集；支持多源交叉比较
 2. **浏览变量**：左侧变量树按 `x:`、`y:`、`u:` 等前缀分类，点击展开查看各信号
-3. **绘制曲线**：将变量从树中拖入图表区域，自动绘制时间曲线
-4. **多图管理**：支持多图表网格布局，拖动边缘调整大小
-5. **曲线样式**：点击图例可修改颜色、线型、线宽和可见性
-6. **时间范围**：底部滑块可选择显示的时间区间
-7. **工作区记忆**：布局和曲线设置自动保存在系统缓存目录中，下次打开自动恢复
+3. **选择变量到 Basket**：点击变量旁的"加入 Basket"按钮，将变量加入对比篮
+4. **创建图表**：在 Basket 面板中选中曲线后点击"添加到选中图表"或"新建图表"
+5. **多图管理**：支持可拖动/可调整大小的多图表网格布局（12 列，行高 72px）
+6. **图表联动**：所有图表之间自动联动缩放/平移（通过 ECharts connect 实现）
+7. **检查器面板**：选中图表后右侧抽屉可编辑图表标题，每根曲线可独立设置颜色、线型（实线/虚线/点线）、线宽（0.5-4）和可见性
+8. **时间范围**：每个图表内置 datazoom 滑块
+9. **实时同步**：工具运行时自动监视 `--data-dir` 中 Parquet 文件的变化（新建/修改/删除），通过 SSE 推送实时刷新目录和图表数据
+10. **工作区自动持久化**：所有图表布局、曲线设置、UI 状态每 180ms 自动保存到本地缓存目录，下次打开自动恢复。支持工作区自动迁移（旧 `.runtime/workspaces/` → 新缓存目录）
+
+:::
 
 ## 缓存管理
 
 程序运行时会在平台缓存目录存储 workspace 状态：
 
-- Linux: `~/.cache/fr-plot/`
-- macOS: `~/Library/Caches/fr-plot/`
-- Windows: `%LOCALAPPDATA%/fr-plot/Cache/`
+- Linux: `~/.cache/fr-plot/workspaces/{datadir_sha1}.json`
+- macOS: `~/Library/Caches/fr-plot/workspaces/{datadir_sha1}.json`
+- Windows: `%LOCALAPPDATA%/fr-plot/Cache/workspaces/{datadir_sha1}.json`
+
+首次访问时自动从旧的 `.runtime/workspaces/` 路径迁移。
 
 清理缓存：
 

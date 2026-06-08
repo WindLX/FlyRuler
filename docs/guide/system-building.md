@@ -38,7 +38,7 @@ def MySystem():
 builder = MySystem(name="my_system")
 ```
 
-系统函数返回 `PyIrBuilder`，不再接收 `backend=` 参数。后端由 `CompilerSpec.codegen_backend`
+系统函数返回 `PyIrBuilder`，不再接收 `backend=` 参数。后端由 `CompilerSpec.backend`
 和 `Compiler.compile(builder, backend)` 的 `backend` 参数共同决定。
 
 | Backend | 适合场景 |
@@ -112,7 +112,7 @@ fr.math.norm(v)
 from fly_ruler_core import Compiler, CompilerSpec, NumpyBackend
 
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+    CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
 ).compile(builder, NumpyBackend)
 ```
 

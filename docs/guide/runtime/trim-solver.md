@@ -61,8 +61,9 @@ print(f"success: {result.success}")
 | `output_bounds`     | `dict[str, (float\|None, float\|None)]` | 输出范围                          |
 | `initial_guess`     | `dict[str, float\|list[float]]`         | 初始猜测值                        |
 | `objective_weights` | `dict`                                  | 目标权重 `{"u": w1, "x_dot": w2}` |
-| `solver_name`       | `str`                                   | CasADi NLP 求解器（默认 `ipopt`） |
-| `solver_opts`       | `dict`                                  | 求解器选项                        |
+| `solver_name`       | `str`                                   | CasADi NLP 求解器（默认 `ipopt`，支持其他 CasADi 求解器） |
+| `solver_opts`       | `dict`                                  | 求解器选项，合并到 CasADi solver option dict 中 |
+| `p_override`        | `dict[str, float\|ndarray]`             | 覆盖编译后的参数值，对求解器中使用的参数值进行重写 |
 
 ## `TrimResult`
 

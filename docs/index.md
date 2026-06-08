@@ -19,7 +19,7 @@ def Demo():
 
 builder = Demo(name="demo")
 model = fr.Compiler(
-    fr.CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+    fr.CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
 ).compile(builder, NumpyBackend)
 
 A = np.array([[0.0, 1.0], [-4.0, -1.2]])

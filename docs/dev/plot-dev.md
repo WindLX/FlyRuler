@@ -44,8 +44,8 @@ toolkit/fly_ruler_plot/
 
 ```
 CLI (--data-dir) → DuckDB 扫描 .parquet 文件
-     → Hono API (/api/catalog, /api/structure/:file, /api/data)
-     → Vue 前端 (api/catalog.ts, api/data.ts)
+     → Hono API (/api/catalog, /api/structure/:file, /api/data, /api/events)
+     → Vue 前端 (api/client.ts)
      → Pinia Store → ECharts
 ```
 
@@ -57,6 +57,8 @@ CLI (--data-dir) → DuckDB 扫描 .parquet 文件
 | `/api/catalog`             | GET    | 列出所有数据集             |
 | `/api/catalog/:id`         | GET    | 单个数据集详情             |
 | `/api/structure/:filename` | GET    | 变量树、批次、时间范围     |
+| `/api/files`               | GET    | 列出所有数据文件（与 catalog 重复） |
+| `/api/events`              | GET    | SSE 实时推送：Parquet 文件变化时广播 `catalogChanged` 事件 |
 | `/api/series/query`        | POST   | 按条件查询时间序列         |
 | `/api/data`                | POST   | 按列/批次/时间范围读取数据 |
 | `/api/workspace`           | GET    | 读取工作区快照             |

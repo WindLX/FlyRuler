@@ -28,7 +28,7 @@ def MySys():
 
 builder = MySys(name="my_sys")
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+    CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
 ).compile(builder, NumpyBackend)
 ```
 
@@ -68,7 +68,7 @@ from fly_ruler_core import CasADiBackend
 from fly_ruler_env import CasADiEnv, CasADiVectorizedEnv
 
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="casadi")
+    CompilerSpec(integrator="rk4", dt=0.01, backend="casadi")
 ).compile(builder, CasADiBackend)
 
 # 单环境 —— 自动编译为 native C++

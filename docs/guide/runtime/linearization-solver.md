@@ -42,9 +42,9 @@ print(f"D = {result.D}")
 | --------------- | ------------------------------- | ----------------------------------- |
 | `x_op`          | `dict[str, float\|list[float]]` | 状态操作点值                        |
 | `u_op`          | `dict[str, float\|list[float]]` | 输入操作点值                        |
-| `x_keys`        | `list[str]`                     | 保留的状态通道（None = 全部）       |
-| `u_keys`        | `list[str]`                     | 保留的输入通道（None = 全部）       |
-| `y_keys`        | `list[str]`                     | 保留的输出通道（None = 全部）       |
+| `x_keys`        | `list[str]`                     | 保留的状态通道（`None` = 全部，子集线性化时只选取指定通道） |
+| `u_keys`        | `list[str]`                     | 保留的输入通道（`None` = 全部，子集线性化时只选取指定通道） |
+| `y_keys`        | `list[str]`                     | 保留的输出通道（`None` = 全部，子集线性化时只选取指定通道） |
 | `p_override`    | `dict[str, float\|ndarray]`     | 覆盖参数值                          |
 | `state_mapping` | `dict[str, str]`                | 将状态 x 映射到输出 y，用于状态替换 |
 
@@ -59,6 +59,12 @@ print(f"D = {result.D}")
 | `B`  | 输入矩阵 (nx × nu) |
 | `C`  | 输出矩阵 (ny × nx) |
 | `D`  | 直通矩阵 (ny × nu) |
+| `x_op` | 操作点状态值 |
+| `u_op` | 操作点输入值 |
+| `y_op` | 操作点输出值 |
+| `x_dot_op` | 操作点状态导数值 |
+| `T` | 相似变换矩阵（仅在使用 `state_mapping` 时非空） |
+| `state_mapping` | 实际应用的 state→output 映射 |
 
 ## 工作原理
 

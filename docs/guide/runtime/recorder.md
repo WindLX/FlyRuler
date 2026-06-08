@@ -76,6 +76,32 @@ recorder.save()
 
 列命名约定参见 [Modeling Conventions](/guide/conventions)。
 
+## Loader — 回读 Recorded 数据
+
+`Loader` 用于读取 Recorder 保存的 Parquet + 元数据，支持按路径和变量名结构化访问：
+
+```python
+from fly_ruler_std.runtime import Loader
+
+loader = Loader("./results", model=None)
+# 若提供 CompiledModel，支持按顶层变量名访问：
+# loader = Loader("./results", model=model)
+
+# 按路径读取信号
+x_data = loader.get_x("Root.ss::x", index=0)
+y_data = loader.get_y(timerange=(0.0, 1.0))
+
+# 按 batch 获取 DataFrame
+df = loader.get_dataframe(batch_idx=0)
+
+# 查询元数据
+print(f"Total records: {loader.total_records}")
+print(f"Batches: {loader.batches}")
+print(f"Time range: {loader.time_range}")
+```
+
+`Loader` 属性：`columns`、`total_records`、`batches`、`time_range`、`compiled_model_info`、`dataframe`、`model`（可选）。
+
 ## 相关页面
 
 - [Plot 工具](/guide/plot)

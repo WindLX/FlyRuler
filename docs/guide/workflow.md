@@ -47,7 +47,7 @@ builder = Demo(name="demo")
 from fly_ruler_core import Compiler, CompilerSpec, NumpyBackend
 
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+    CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
 ).compile(builder, NumpyBackend)
 ```
 

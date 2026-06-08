@@ -33,12 +33,12 @@ from fly_ruler_core import Compiler, CompilerSpec, NumpyBackend
 
 # 后端通过 Compiler.compile(builder, backend) 传入
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, codegen_backend="numpy")
+    CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
 ).compile(builder, NumpyBackend)
 ```
 
 `backend` 参数负责 flat vector 的 pack/unpack 和 runtime 类型适配。
-`codegen_backend` 指定 CodeGen 后端（`"numpy"` / `"casadi"` / `"jax"`），用于生成 block 表达式代码。
+`backend` 指定 CodeGen 后端（`"numpy"` / `"casadi"` / `"jax"`），用于生成 block 表达式代码。
 
 ## 选择指南
 
@@ -58,7 +58,7 @@ CodeGen 后端在生成代码时 lower 到对应目标库。
 
 1. 实现 `Backend` 协议
 2. 实现对应的 `CodeGenBackend` 子类（继承 `StructuralCodeGen`）
-3. 在 `CompilerSpec.codegen_backend` 中注册新后端名称
+3. 在 `CompilerSpec.backend` 中注册新后端名称
 
 ## 相关页面
 

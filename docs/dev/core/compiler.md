@@ -10,18 +10,20 @@ effects 和仿真步进契约；数值表达式最终委托 `MathBackend`。
 spec = fr.CompilerSpec(
     integrator="rk4",
     dt=0.01,
-    codegen_backend="numpy",
+    backend="numpy",
 )
 model = fr.Compiler(spec).compile(builder, NumpyBackend)
 ```
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `integrator` | `str \| None` | 积分器名称，如 `"euler"`、`"rk4"`、`"midpoint"`、`"dop853"`；`None` 时 `discrete_fn` 只做单步代数推进 |
+| `integrator` | `str \| None` | 积分器名称，如 `"euler"`、`"rk4"`、`"midpoint"`、`"dop853"`；`None` 时不做积分 |
 | `dt` | `float` | 仿真步长 |
-| `codegen_backend` | `str` | 代码生成后端：`"numpy"`、`"casadi"`、`"jax"` |
+| `backend` | `str` | 代码生成后端：`"numpy"`、`"casadi"`、`"jax"` |
+| `output_dir` | `str \| None` | 可选，将生成的 Python 源码写入磁盘 |
 
-`Compiler.compile(builder, backend)` 的第二个参数 `backend` 是 Python 后端类（如 `NumpyBackend`），负责 flat vector 的 pack/unpack 和 runtime 类型适配。
+`compile(builder, backend)` 的第二个参数 `backend` 是运行时后端类（如 `NumpyBackend`），
+负责 flat vector 的 pack/unpack 和类型适配。该参数可选：未提供时自动从 `CompilerSpec.backend` 解析。
 
 ## 编译流程
 
@@ -109,6 +111,8 @@ Jinja2 模板位于 `codegen/templates/`，包括：
 
 | 属性 / 方法 | 说明 |
 | --- | --- |
+| `resource_data` | 编译时收集的资源数据 dict，通过 `functools.partial` 自动注入到 `continuous_fn` / `discrete_fn` / `constrain_fn` 调用中 |
+| `dump()` | 返回包含 `backend`、`dt`、`source_code_snippet`、维度、执行顺序等元数据的字典 |
 | `plan` | `PyCompiledPlan`，包含 routing / layout / schedule / contexts 等元数据 |
 | `dt` | 仿真步长 |
 | `backend` | 生成该模型时使用的 Python backend 类 |
