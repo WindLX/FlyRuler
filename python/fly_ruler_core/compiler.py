@@ -39,6 +39,7 @@ from .core import Symbol
 _CODEGEN_CLASSES: dict[str, type[CodeGenBackend]] = {}
 _RUNTIME_CLASSES: dict[str, type] = {}
 
+
 def _init_backend_maps() -> None:
     """Populate backend class maps lazily (avoids circular imports)."""
     if _CODEGEN_CLASSES:  # already initialized
@@ -53,16 +54,22 @@ def _init_backend_maps() -> None:
         JAXBackend,
         NumPyBackend,
     )
-    _CODEGEN_CLASSES.update({
-        "numpy": NumPyCodeGen,
-        "casadi": CasADiCodeGen,
-        "jax": JAXCodeGen,
-    })
-    _RUNTIME_CLASSES.update({
-        "numpy": NumPyBackend,
-        "casadi": CasADiBackend,
-        "jax": JAXBackend,
-    })
+
+    _CODEGEN_CLASSES.update(
+        {
+            "numpy": NumPyCodeGen,
+            "casadi": CasADiCodeGen,
+            "jax": JAXCodeGen,
+        }
+    )
+    _RUNTIME_CLASSES.update(
+        {
+            "numpy": NumPyBackend,
+            "casadi": CasADiBackend,
+            "jax": JAXBackend,
+        }
+    )
+
 
 # =========================================================
 # CompilerSpec

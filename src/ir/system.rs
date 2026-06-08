@@ -72,6 +72,15 @@ impl SystemIr {
         }
         out
     }
+
+    /// Recursively collect all resources (including from subsystems).
+    pub fn all_resources(&self) -> HashMap<String, ResourceIr> {
+        let mut out: HashMap<String, ResourceIr> = self.resources.clone();
+        for sub in self.subsystems.values() {
+            out.extend(sub.all_resources());
+        }
+        out
+    }
 }
 
 /// Internal helper: recursively walk `SystemIr` and insert blocks with full

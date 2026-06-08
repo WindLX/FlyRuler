@@ -39,11 +39,11 @@ pub(super) fn known_set(paths: &[String]) -> HashSet<&str> {
 }
 
 pub(super) fn known_resource_paths(ir: &SystemIr) -> HashSet<String> {
-    ir.resources.keys().cloned().collect()
+    ir.all_resources().keys().cloned().collect()
 }
 
 pub(super) fn known_resource_kinds(ir: &SystemIr) -> HashMap<String, ResourceKind> {
-    ir.resources
+    ir.all_resources()
         .iter()
         .map(|(path, resource)| (path.clone(), resource.kind))
         .collect()

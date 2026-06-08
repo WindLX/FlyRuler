@@ -38,7 +38,7 @@ pub(crate) fn validate(ir: &SystemIr, ops: &OpRegistry) -> Vec<Diagnostic> {
         connections: ir.all_connections().into_iter().cloned().collect(),
         system_inputs: ir.all_system_inputs().into_iter().cloned().collect(),
         system_outputs: ir.all_system_outputs().into_iter().cloned().collect(),
-        resources: ir.resources.clone(),
+        resources: ir.all_resources(),
     };
 
     let known = facts::known_signal_paths(&flat_ir);
