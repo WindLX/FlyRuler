@@ -324,13 +324,17 @@ _CASADI_NAME_MAP = {
     "minimum": "fmin",     # fr.math.min(a,b) → ca.fmin (element-wise)
     "max_reduce": "mmax",  # fr.math.max_reduce(x) → ca.mmax (reduction)
     "min_reduce": "mmin",  # fr.math.min_reduce(x) → ca.mmin (reduction)
+    "hadamard": "times",   # element-wise product (ca.times)
     # NOTE: sum/mean/prod/argmax/argmin have explicit dispatch in _lower_expr
-    # and are NOT mapped here. sum is handled with axis-aware logic.
+    # and are NOT mapped here.
 }
 
 # NumPy-specific name overrides
 _NUMPY_NAME_MAP = {
     "norm": "linalg.norm",
+    "det": "linalg.det",
+    "inv": "linalg.inv",
+    "solve": "linalg.solve",
 }
 
 # Ops that have backend_name overrides in Rust's OpSpec (applied to all backends)
@@ -395,6 +399,12 @@ _SPECIAL_LOWERING: dict[tuple[str, str], str] = {
     # max_reduce → ca.mmax(x), min_reduce → ca.mmin(x)
     ("max_reduce", "ca"): "ca.mmax(",
     ("min_reduce", "ca"): "ca.mmin(",
+    # round → CasADi: ca.floor(x + 0.5) (no ca.round)
+    ("round", "ca"): "ca.floor",
+    # stop_gradient → CasADi: passthrough (identity, stop_diff MX-only)
+    # No specific ca.* call to check — source compiles as-is
+    # hadamard → CasADi: ca.times (via _CASADI_NAME_MAP)
+    ("hadamard", "ca"): "ca.times(",
 }
 
 
@@ -408,7 +418,7 @@ def _expected_fn_name(op_name: str, alias: str) -> str:
 
     if alias == "ca":
         fn = _CASADI_NAME_MAP.get(fn, fn)
-    elif alias == "np":
+    elif alias in ("np", "jnp"):
         fn = _NUMPY_NAME_MAP.get(fn, fn)
 
     return fn
@@ -459,13 +469,7 @@ _DECOMPOSITION_OPS = [
     "det",
     "inv",
     "solve",
-    "eig",
-    "svd",
-    "pinv",
-    "lu",
-    "cholesky",
-    "qr",
-]
+]  # eig, svd, pinv, lu, cholesky, qr: removed — incompatible with CasADi backend
 
 _LOGIC_UNARY_OPS = ["logic_not"]
 _LOGIC_BINARY_OPS = ["logic_and", "logic_or"]
@@ -961,6 +965,13 @@ class TestAdvancedOps:
                 fr.export(y=b.y)
         else:
             # stop_gradient is unary
+            # CasADi: passthrough (identity, stop_diff is MX-only)
+            # NumPy/JAX: generic dispatch to np.stop_gradient / jnp.stop_gradient
+            if backend_spec.alias == "ca" and op_name == "stop_gradient":
+                # CasADi passthrough — no ca.* call, source still compiles
+                src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+                compile(src, f"<test_adv_{op_name}_{backend_spec.alias}>", "exec")
+                return
             src = _generate_source(_make_unary_op_system(op_name), backend_spec)
             matcher = _op_source_matcher(op_name, backend_spec.alias)
             if matcher is not None:

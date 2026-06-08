@@ -108,6 +108,7 @@ class CasADiCodeGen(StructuralCodeGen):
         "minimum": "fmin",      # fr.math.min(a, b) — element-wise binary min
         "max_reduce": "mmax",   # fr.math.max_reduce(x) — reduction max
         "min_reduce": "mmin",   # fr.math.min_reduce(x) — reduction min
+        "hadamard": "times",    # element-wise product (ca.times, not ca.hadamard)
     }
 
     # ------------------------------------------------------------------
@@ -476,6 +477,19 @@ class CasADiCodeGen(StructuralCodeGen):
         if op == "degrees":
             args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
             return f"({args_lowered[0]} * 180.0 / ca.pi)"
+
+        # --- round: CasADi has no round built-in.
+        # Use floor(x + 0.5) as a standard workaround.
+        if op == "round":
+            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            return f"(ca.floor({args_lowered[0]} + 0.5))"
+
+        # --- stop_gradient: CasADi's stop_diff is MX-only, not available on SX.
+        # Pass through as identity (no gradient can be stopped in SX graph).
+        # Users targeting CasADi Opti should use MX-level stop_diff directly.
+        if op == "stop_gradient":
+            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            return args_lowered[0]
 
         # --- All other ops: dispatch to ca.<op_name>(...) ---
         spec = get_op_spec(op)

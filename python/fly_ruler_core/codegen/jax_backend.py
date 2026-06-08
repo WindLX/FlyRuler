@@ -210,8 +210,10 @@ class JAXCodeGen(StructuralCodeGen):
         spec = get_op_spec(op)
         target = spec.backend_name or spec.name
         # Map numpy-incompatible names
-        if target == "norm":
-            target = "linalg.norm"
+        # jax.numpy uses linalg.<fn> for norm, det, inv, solve
+        _LINALG_PREFIX = {"norm", "det", "inv", "solve"}
+        if target in _LINALG_PREFIX:
+            target = f"linalg.{target}"
 
         args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
         kwargs = node.kwargs or {}

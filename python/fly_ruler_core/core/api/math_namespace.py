@@ -17,7 +17,7 @@ fr.math 数学运算命名空间
 - 取整: ceil / floor / round / abs / sign
 - 比较: max / min / clip
 - 线性代数: matmul / transpose / dot / cross / hadamard / norm
-- 矩阵分解: det / inv / solve / eig / svd / pinv / lu / cholesky / qr
+- 矩阵分解: det / inv / solve
 - 逻辑: if_else / where / logic_and / logic_or / logic_not
 - 归约: sum / mean / prod / max_reduce / min_reduce / argmax / argmin
 - 索引: get_at / update_at / add_at
@@ -223,7 +223,10 @@ class MathNamespace:
     def norm(self, x: Any, ord: int | float = 2) -> PySignal:
         return expr("norm", x, ord=ord)
 
-    # ---- 矩阵分解 ----
+    # ---- 线性代数 / 矩阵分解 ----
+    # 注：eig, svd, pinv, lu, cholesky, qr 已删除。
+    # 这些 op 在 CasADi 中或不存在 (svd, lu)、或仅 MX (pinv)、
+    # 或 API 返回格式与 NumPy 不兼容 (eig, cholesky, qr)。
 
     def det(self, x: Any) -> PySignal:
         return expr("det", x)
@@ -233,24 +236,6 @@ class MathNamespace:
 
     def solve(self, a: Any, b: Any) -> PySignal:
         return expr("solve", a, b)
-
-    def eig(self, x: Any) -> PySignal:
-        return expr("eig", x)
-
-    def svd(self, x: Any) -> PySignal:
-        return expr("svd", x)
-
-    def pinv(self, x: Any) -> PySignal:
-        return expr("pinv", x)
-
-    def lu(self, x: Any) -> PySignal:
-        return expr("lu", x)
-
-    def cholesky(self, x: Any) -> PySignal:
-        return expr("cholesky", x)
-
-    def qr(self, x: Any) -> PySignal:
-        return expr("qr", x)
 
     # ---- 逻辑 ----
 

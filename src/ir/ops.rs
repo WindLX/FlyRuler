@@ -415,42 +415,13 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             backend_name: None,
             arity: (2, Some(2)),
         },
-        OpSpec {
-            name: "eig",
-            lowering: LoweringKind::Backend,
-            backend_name: None,
-            arity: (1, Some(1)),
-        },
-        OpSpec {
-            name: "svd",
-            lowering: LoweringKind::Backend,
-            backend_name: None,
-            arity: (1, Some(1)),
-        },
-        OpSpec {
-            name: "pinv",
-            lowering: LoweringKind::Backend,
-            backend_name: None,
-            arity: (1, Some(1)),
-        },
-        OpSpec {
-            name: "lu",
-            lowering: LoweringKind::Backend,
-            backend_name: None,
-            arity: (1, Some(1)),
-        },
-        OpSpec {
-            name: "cholesky",
-            lowering: LoweringKind::Backend,
-            backend_name: None,
-            arity: (1, Some(1)),
-        },
-        OpSpec {
-            name: "qr",
-            lowering: LoweringKind::Backend,
-            backend_name: None,
-            arity: (1, Some(1)),
-        },
+        // eig, svd, pinv, lu, cholesky, qr removed:
+        //   - eig: CasADi eig_symbolic API differs from NumPy; return format incompatible
+        //   - svd: CasADi 3.7.2 has no ca.svd
+        //   - pinv: CasADi pinv is MX-only (not usable in SX expression graph)
+        //   - lu: CasADi 3.7.2 has no ca.lu
+        //   - cholesky: CasADi ca.chol API differs from NumPy linalg.cholesky
+        //   - qr: CasADi ca.qr return format (Q, R tuple) incompatible with NumPy
         // ---- Logic ----
         OpSpec {
             name: "where",
@@ -677,6 +648,6 @@ mod tests {
     fn test_registry_count() {
         let reg = reg();
         // Python _OPS has 89 keys; allow small delta for tracking
-        assert!(reg.len() >= 85, "expected ~89 ops, got {}", reg.len());
+        assert!(reg.len() >= 80, "expected ~81 ops, got {}", reg.len());
     }
 }
