@@ -158,9 +158,9 @@ const params = computed(
           >[{{ port.dim?.join(",") || "-" }}]</span
         >
         <span
-          v-if="port.default !== undefined"
+          v-if="port.default_value !== undefined"
           class="font-mono text-[9px] text-(--text-muted) truncate"
-          >={{ port.default }}</span
+          >={{ port.default_value }}</span
         >
       </div>
     </div>

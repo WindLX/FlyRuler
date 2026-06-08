@@ -5,42 +5,50 @@ export interface SystemData {
   name: string;
   blocks: Record<string, BlockData>;
   connections: ConnectionData[];
-  implicit_connections: ConnectionData[];
-  system_inputs: PortMeta[];
-  system_outputs: PortMeta[];
+  system_inputs: PortIr[];
+  system_outputs: PortIr[];
   resources: Record<string, ResourceMeta>;
+  subsystems: SystemData[];
 }
 
 export interface BlockData {
   key: string;
   type_id: string;
   config: Record<string, unknown>;
-  interface: BlockInterfaceData;
-  outputs: Record<string, unknown>;
+  inputs: Record<string, PortDecl>;
+  outputs: Record<string, PortDecl>;
+  states: Record<string, PortDecl>;
+  discrete_states: Record<string, PortDecl>;
+  params: Record<string, PortDecl>;
+  output_exprs: Record<string, unknown>;
   dynamics: Record<string, unknown>;
   next_step: Record<string, unknown>;
   constraints: Record<string, unknown>;
   effects: Record<string, unknown>;
 }
 
-export interface BlockInterfaceData {
-  inputs: Record<string, PortSpec>;
-  outputs: Record<string, PortSpec & { source: "state" | "input" }>;
-  states: Record<string, PortSpec & { manifold: "Euclidean" | "SO3" }>;
-  discrete_states: Record<string, PortSpec>;
-  params: Record<string, PortSpec & { default?: unknown }>;
+export interface PortDecl {
+  name: string;
+  path: string;
+  dim: number[];
+  dtype: "Float" | "Bool";
+  kind: "input" | "output" | "state" | "discrete_state" | "param";
+  description: string;
+  unit: string;
+  manifold?: "Euclidean" | "SO3";
+  default_value?: unknown;
 }
 
-export interface PortSpec {
+export interface PortIr {
   name: string;
+  path: string;
   dim: number[];
   dtype: "Float" | "Bool";
   description: string;
   unit: string;
-}
-
-export interface PortMeta extends PortSpec {
-  path: string;
+  signal_kind?: "system_input" | "system_output";
+  default_value?: unknown;
+  manifold?: "Euclidean" | "SO3";
   expr?: unknown;
 }
 
@@ -48,7 +56,11 @@ export interface ResourceMeta {
   path: string;
   name: string;
   kind: string;
-  data: Record<string, unknown>;
+  input_dims: number[][];
+  output_dim: number[] | null;
+  value_shape: number[] | null;
+  grid_shape: number[] | null;
+  method: string;
 }
 
 export interface ConnectionData {

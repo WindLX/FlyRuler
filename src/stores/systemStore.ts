@@ -3,46 +3,43 @@ import { computed, ref } from "vue";
 import { getSystem } from "@/api/client";
 import type {
   BlockData,
-  BlockInterface,
   GraphEdge,
   GraphNode,
-  OutputSpec,
-  ParamSpec,
   PortData,
   PortKind,
-  PortSpecBase,
-  StateSpec,
   SystemData,
-  SystemInputSpec,
-  SystemOutputSpec,
 } from "@/types";
 
-function specToPort(spec: PortSpecBase, kind: PortKind): PortData {
+function specToPort(spec: {
+  name: string;
+  kind: string;
+  dim: number[];
+  dtype: string;
+  description: string;
+  unit: string;
+  manifold?: string;
+  default_value?: unknown;
+}): PortData {
   return {
     name: spec.name,
-    kind,
+    kind: spec.kind as PortKind,
     dtype: spec.dtype,
     dim: spec.dim,
     description: spec.description,
     unit: spec.unit,
-    manifold: (spec as StateSpec).manifold ?? undefined,
-    source: (spec as OutputSpec).source,
-    default: (spec as ParamSpec).default,
+    manifold: spec.manifold,
+    default_value: spec.default_value,
   };
 }
 
-function flattenPorts(def: BlockInterface): PortData[] {
+function flattenPorts(block: BlockData): PortData[] {
   const ports: PortData[] = [];
-  for (const s of Object.values(def.inputs ?? {}))
-    ports.push(specToPort(s, "input"));
-  for (const s of Object.values(def.outputs ?? {}))
-    ports.push(specToPort(s, "output"));
-  for (const s of Object.values(def.states ?? {}))
-    ports.push(specToPort(s, "state"));
-  for (const s of Object.values(def.discrete_states ?? {}))
-    ports.push(specToPort(s, "discrete_state"));
-  for (const s of Object.values(def.params ?? {}))
-    ports.push(specToPort(s, "param"));
+  for (const s of Object.values(block.inputs ?? {})) ports.push(specToPort(s));
+  for (const s of Object.values(block.outputs ?? {})) ports.push(specToPort(s));
+  for (const s of Object.values(block.states ?? {})) ports.push(specToPort(s));
+  for (const s of Object.values(block.discrete_states ?? {}))
+    ports.push(specToPort(s));
+  for (const s of Object.values(block.params ?? {})) ports.push(specToPort(s));
   return ports;
 }
 
@@ -75,7 +72,7 @@ export const useSystemStore = defineStore("system", () => {
         data: {
           name: path,
           typeId: block.type_id,
-          ports: flattenPorts(block.interface),
+          ports: flattenPorts(block),
           config: block.config,
         },
       });
@@ -132,13 +129,8 @@ export const useSystemStore = defineStore("system", () => {
 
     const edges: GraphEdge[] = [];
 
-    // Merge explicit + implicit connections
-    const allConnections = [
-      ...sys.connections,
-      ...(sys.implicit_connections || []),
-    ];
-    for (let i = 0; i < allConnections.length; i++) {
-      const conn = allConnections[i];
+    for (let i = 0; i < sys.connections.length; i++) {
+      const conn = sys.connections[i];
       const src = splitPortRef(conn.src);
       const dst = splitPortRef(conn.dst);
       const srcIsSystemInput =
@@ -160,18 +152,17 @@ export const useSystemStore = defineStore("system", () => {
   const selectedBlock = computed<BlockData | null>(() => {
     const sys = currentSystem.value;
     if (!sys || !selectedNodeId.value) return null;
-    const block = sys.blocks[selectedNodeId.value];
-    return block ? { ...block, name: selectedNodeId.value } : null;
+    return sys.blocks[selectedNodeId.value] ?? null;
   });
 
-  const selectedExposedInput = computed<SystemInputSpec | null>(() => {
+  const selectedExposedInput = computed(() => {
     const sys = currentSystem.value;
     if (!sys || !selectedNodeId.value?.startsWith("__in_")) return null;
     const name = selectedNodeId.value.slice(5);
     return sys.system_inputs.find((p) => p.name === name) ?? null;
   });
 
-  const selectedExposedOutput = computed<SystemOutputSpec | null>(() => {
+  const selectedExposedOutput = computed(() => {
     const sys = currentSystem.value;
     if (!sys || !selectedNodeId.value?.startsWith("__out_")) return null;
     const name = selectedNodeId.value.slice(6);
@@ -192,12 +183,13 @@ export const useSystemStore = defineStore("system", () => {
   });
 
   const selectedItem = computed<
-    BlockData | SystemInputSpec | SystemOutputSpec | null
+    BlockData | typeof selectedExposedInput.value | typeof selectedExposedOutput.value | null
   >(() => {
     return (
       selectedBlock.value ??
       selectedExposedInput.value ??
-      selectedExposedOutput.value
+      selectedExposedOutput.value ??
+      null
     );
   });
 

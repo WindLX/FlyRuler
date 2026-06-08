@@ -129,8 +129,6 @@ function rowClass(id: string) {
       </div>
     </section>
 
-
-
     <section v-if="sys && Object.keys(sys.blocks).length > 0" class="mb-4">
       <div
         class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"

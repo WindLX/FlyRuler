@@ -6,46 +6,43 @@
       "key": "plant",
       "type_id": "StateSpace",
       "config": {},
-      "interface": {
-        "inputs": {
-          "u": {
-            "name": "u",
-            "dim": [
-              1
-            ],
-            "dtype": "Float",
-            "description": "",
-            "unit": ""
-          }
-        },
-        "outputs": {
-          "y": {
-            "name": "y",
-            "dim": [
-              1
-            ],
-            "dtype": "Float",
-            "description": "",
-            "unit": "",
-            "source": "input"
-          }
-        },
-        "states": {
-          "x": {
-            "name": "x",
-            "dim": [
-              1
-            ],
-            "dtype": "Float",
-            "description": "",
-            "unit": "",
-            "manifold": "Euclidean"
-          }
-        },
-        "discrete_states": {},
-        "params": {}
+      "inputs": {
+        "u": {
+          "name": "u",
+          "path": "Root.plant::u",
+          "dim": [1],
+          "dtype": "Float",
+          "kind": "input",
+          "description": "",
+          "unit": ""
+        }
       },
-      "outputs": {},
+      "outputs": {
+        "y": {
+          "name": "y",
+          "path": "Root.plant::y",
+          "dim": [1],
+          "dtype": "Float",
+          "kind": "output",
+          "description": "",
+          "unit": ""
+        }
+      },
+      "states": {
+        "x": {
+          "name": "x",
+          "path": "Root.plant::x",
+          "dim": [1],
+          "dtype": "Float",
+          "kind": "state",
+          "description": "",
+          "unit": "",
+          "manifold": "Euclidean"
+        }
+      },
+      "discrete_states": {},
+      "params": {},
+      "output_exprs": {},
       "dynamics": {},
       "next_step": {},
       "constraints": {},
@@ -66,26 +63,24 @@
     {
       "name": "command",
       "path": "Root::command",
-      "dim": [
-        1
-      ],
+      "dim": [1],
       "dtype": "Float",
       "description": "",
-      "unit": ""
+      "unit": "",
+      "signal_kind": "system_input"
     }
   ],
   "system_outputs": [
     {
       "name": "response",
       "path": "Root::response",
-      "dim": [
-        1
-      ],
+      "dim": [1],
       "dtype": "Float",
       "description": "",
       "unit": "",
-      "expr": null
+      "signal_kind": "system_output"
     }
   ],
-  "resources": {}
+  "resources": {},
+  "subsystems": []
 }

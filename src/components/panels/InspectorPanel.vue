@@ -13,13 +13,7 @@ import {
 } from "lucide-vue-next";
 import { useSystemStore } from "@/stores/systemStore";
 import { useI18n } from "vue-i18n";
-import type {
-  BlockDefinition,
-  PortData,
-  PortKind,
-  SystemInputSpec,
-  SystemOutputSpec,
-} from "@/types";
+import type { BlockData, PortData, PortKind } from "@/types";
 
 const { t } = useI18n();
 const systemStore = useSystemStore();
@@ -30,62 +24,71 @@ const exposedInput = computed(() => systemStore.selectedExposedInput);
 const exposedOutput = computed(() => systemStore.selectedExposedOutput);
 const selectedKind = computed(() => systemStore.selectedKind);
 
-function specToPort(
-  spec: BlockDefinition[keyof BlockDefinition][string],
-  kind: PortKind,
-): PortData {
+function declToPort(spec: {
+  name: string;
+  kind: string;
+  dim: number[];
+  dtype: string;
+  description: string;
+  unit: string;
+  manifold?: string;
+  default_value?: unknown;
+}): PortData {
   return {
-    ...spec,
-    kind,
-    manifold: "manifold" in spec ? spec.manifold : undefined,
-    source: "source" in spec ? spec.source : undefined,
-    default: "default" in spec ? spec.default : undefined,
+    name: spec.name,
+    kind: spec.kind as PortKind,
+    dtype: spec.dtype,
+    dim: spec.dim,
+    description: spec.description,
+    unit: spec.unit,
+    manifold: spec.manifold,
+    default_value: spec.default_value,
   };
 }
 
-const blockPorts = computed<PortData[]>(() => {
-  const def = block.value?.interface;
+function collectBlockPorts(def: BlockData): PortData[] {
   if (!def) return [];
   return [
-    ...Object.values(def.inputs ?? {}).map((p) => specToPort(p, "input")),
-    ...Object.values(def.outputs ?? {}).map((p) => specToPort(p, "output")),
-    ...Object.values(def.states ?? {}).map((p) => specToPort(p, "state")),
-    ...Object.values(def.discrete_states ?? {}).map((p) =>
-      specToPort(p, "discrete_state"),
-    ),
-    ...Object.values(def.params ?? {}).map((p) => specToPort(p, "param")),
+    ...Object.values(def.inputs ?? {}).map((p) => declToPort(p)),
+    ...Object.values(def.outputs ?? {}).map((p) => declToPort(p)),
+    ...Object.values(def.states ?? {}).map((p) => declToPort(p)),
+    ...Object.values(def.discrete_states ?? {}).map((p) => declToPort(p)),
+    ...Object.values(def.params ?? {}).map((p) => declToPort(p)),
   ];
-});
+}
 
 type GroupKind = "inputs" | "outputs" | "states" | "discreteStates" | "params";
 
-const portGroups = computed(() => [
-  {
-    kind: "inputs" as GroupKind,
-    tone: "success",
-    ports: blockPorts.value.filter((p) => p.kind === "input"),
-  },
-  {
-    kind: "outputs" as GroupKind,
-    tone: "accent",
-    ports: blockPorts.value.filter((p) => p.kind === "output"),
-  },
-  {
-    kind: "states" as GroupKind,
-    tone: "warning",
-    ports: blockPorts.value.filter((p) => p.kind === "state"),
-  },
-  {
-    kind: "discreteStates" as GroupKind,
-    tone: "warning",
-    ports: blockPorts.value.filter((p) => p.kind === "discrete_state"),
-  },
-  {
-    kind: "params" as GroupKind,
-    tone: "muted",
-    ports: blockPorts.value.filter((p) => p.kind === "param"),
-  },
-]);
+const portGroups = computed(() => {
+  const ports = collectBlockPorts(block.value!);
+  return [
+    {
+      kind: "inputs" as GroupKind,
+      tone: "success",
+      ports: ports.filter((p) => p.kind === "input"),
+    },
+    {
+      kind: "outputs" as GroupKind,
+      tone: "accent",
+      ports: ports.filter((p) => p.kind === "output"),
+    },
+    {
+      kind: "states" as GroupKind,
+      tone: "warning",
+      ports: ports.filter((p) => p.kind === "state"),
+    },
+    {
+      kind: "discreteStates" as GroupKind,
+      tone: "warning",
+      ports: ports.filter((p) => p.kind === "discrete_state"),
+    },
+    {
+      kind: "params" as GroupKind,
+      tone: "muted",
+      ports: ports.filter((p) => p.kind === "param"),
+    },
+  ];
+});
 
 function groupLabel(kind: GroupKind): string {
   const map: Record<GroupKind, string> = {
@@ -107,18 +110,28 @@ const configEntries = computed(() => Object.entries(block.value?.config ?? {}));
 
 const exposedInputPorts = computed<PortData[]>(() =>
   (subsystem.value?.system_inputs ?? []).map((p) => ({
-    ...p,
-    kind: "input",
+    name: p.name,
+    kind: "input" as PortKind,
+    dtype: p.dtype,
+    dim: p.dim,
+    description: p.description,
+    unit: p.unit,
+    default_value: p.default_value,
   })),
 );
 const exposedOutputPorts = computed<PortData[]>(() =>
   (subsystem.value?.system_outputs ?? []).map((p) => ({
-    ...p,
-    kind: "output",
+    name: p.name,
+    kind: "output" as PortKind,
+    dtype: p.dtype,
+    dim: p.dim,
+    description: p.description,
+    unit: p.unit,
+    default_value: p.default_value,
   })),
 );
 
-const selectedExposed = computed<SystemInputSpec | SystemOutputSpec | null>(
+const selectedExposed = computed(
   () => exposedInput.value ?? exposedOutput.value,
 );
 
@@ -142,13 +155,6 @@ function toneClass(tone: string) {
   if (tone === "warning") return "bg-(--warning)/10 text-(--warning)";
   return "bg-(--text-disabled)/10 text-(--text-muted)";
 }
-
-function outputSourceClass(source: PortData["source"]) {
-  if (source === "state") {
-    return "bg-(--warning)/10 text-(--warning)";
-  }
-  return "bg-(--success)/10 text-(--success)";
-}
 </script>
 
 <template>
@@ -161,7 +167,7 @@ function outputSourceClass(source: PortData["source"]) {
           <Box class="mt-0.5 h-4 w-4 text-(--accent)" />
           <div class="min-w-0">
             <div class="truncate text-sm font-semibold text-(--text-primary)">
-              {{ block.name }}
+              {{ systemStore.selectedNodeId }}
             </div>
             <div class="mt-1 flex flex-wrap items-center gap-1.5">
               <span
@@ -247,9 +253,7 @@ function outputSourceClass(source: PortData["source"]) {
             class="rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5"
           >
             <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span class="text-sm font-medium text-(--text-primary)">{{
-                port.name
-              }}</span>
+              <span class="text-sm font-medium text-(--text-primary)">{{ port.name }}</span>
               <span class="font-mono text-xs text-(--text-disabled)">{{
                 port.dtype
               }}</span>
@@ -259,12 +263,6 @@ function outputSourceClass(source: PortData["source"]) {
               <span v-if="port.unit" class="text-xs text-(--text-muted)">{{
                 port.unit
               }}</span>
-              <span
-                v-if="port.source"
-                class="rounded px-1.5 py-0.5 text-[11px]"
-                :class="outputSourceClass(port.source)"
-                >{{ port.source }}</span
-              >
               <span
                 v-if="port.manifold"
                 class="rounded bg-(--warning)/10 px-1.5 py-0.5 text-[11px] text-(--warning)"
@@ -277,16 +275,16 @@ function outputSourceClass(source: PortData["source"]) {
             >
               {{ port.description }}
             </div>
-            <div v-if="port.default !== undefined" class="mt-1">
+            <div v-if="port.default_value !== undefined" class="mt-1">
               <pre
-                v-if="isComplexValue(port.default)"
+                v-if="isComplexValue(port.default_value)"
                 class="max-h-36 overflow-auto rounded bg-(--card-bg-soft) p-2 font-mono text-xs text-(--text-secondary)"
-                >{{ formatValue(port.default) }}</pre
+                >{{ formatValue(port.default_value) }}</pre
               >
               <code
                 v-else
                 class="rounded bg-(--card-bg-soft) px-1.5 py-0.5 font-mono text-xs text-(--text-muted)"
-                >= {{ formatValue(port.default) }}</code
+                >= {{ formatValue(port.default_value) }}</code
               >
             </div>
           </div>
@@ -435,7 +433,7 @@ function outputSourceClass(source: PortData["source"]) {
         <div class="space-y-1">
           <div
             v-for="conn in subsystem.connections"
-            :key="`${conn.src}->${conn.dst}`"
+            :key="`${conn.src}→${conn.dst}`"
             class="rounded-md bg-(--card-bg) px-2 py-1 font-mono text-[11px] text-(--text-muted)"
           >
             {{ conn.src }} -> {{ conn.dst }}

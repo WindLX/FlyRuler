@@ -1,53 +1,40 @@
 // Server response types matching FlyRuler SystemIR schema.
 
-export interface PortSpecBase {
+export interface PortDecl {
   name: string;
+  path: string;
+  dim: number[];
+  dtype: "Float" | "Bool";
+  kind: "input" | "output" | "state" | "discrete_state" | "param";
+  description: string;
+  unit: string;
+  manifold?: "Euclidean" | "SO3";
+  default_value?: unknown;
+}
+
+export interface PortIr {
+  name: string;
+  path: string;
   dim: number[];
   dtype: "Float" | "Bool";
   description: string;
   unit: string;
-}
-
-export interface InputSpec extends PortSpecBase {}
-
-export interface OutputSpec extends PortSpecBase {
-  source: "state" | "input";
-}
-
-export interface StateSpec extends PortSpecBase {
-  manifold: "Euclidean" | "SO3";
-}
-
-export interface DiscreteStateSpec extends PortSpecBase {}
-
-export interface ParamSpec extends PortSpecBase {
-  default?: unknown;
-}
-
-export interface PortMeta extends PortSpecBase {
-  path: string;
+  signal_kind?: "system_input" | "system_output";
+  default_value?: unknown;
+  manifold?: "Euclidean" | "SO3";
   expr?: unknown;
 }
 
-export interface BlockInterface {
-  inputs: Record<string, InputSpec>;
-  outputs: Record<string, OutputSpec>;
-  states: Record<string, StateSpec>;
-  discrete_states: Record<string, DiscreteStateSpec>;
-  params: Record<string, ParamSpec>;
-}
-
-export type SystemInputSpec = PortMeta;
-export type SystemOutputSpec = PortMeta;
-export type BlockDefinition = BlockInterface;
-
 export interface BlockData {
-  name?: string;
   key: string;
   type_id: string;
   config: Record<string, unknown>;
-  interface: BlockInterface;
-  outputs: Record<string, unknown>;
+  inputs: Record<string, PortDecl>;
+  outputs: Record<string, PortDecl>;
+  states: Record<string, PortDecl>;
+  discrete_states: Record<string, PortDecl>;
+  params: Record<string, PortDecl>;
+  output_exprs: Record<string, unknown>;
   dynamics: Record<string, unknown>;
   next_step: Record<string, unknown>;
   constraints: Record<string, unknown>;
@@ -63,7 +50,11 @@ export interface ResourceMeta {
   path: string;
   name: string;
   kind: string;
-  data: Record<string, unknown>;
+  input_dims: number[][];
+  output_dim: number[] | null;
+  value_shape: number[] | null;
+  grid_shape: number[] | null;
+  method: string;
 }
 
 export interface SystemData {
@@ -71,10 +62,10 @@ export interface SystemData {
   name: string;
   blocks: Record<string, BlockData>;
   connections: ConnectionData[];
-  system_inputs: PortMeta[];
-  system_outputs: PortMeta[];
+  system_inputs: PortIr[];
+  system_outputs: PortIr[];
   resources: Record<string, ResourceMeta>;
-  implicit_connections: ConnectionData[];
+  subsystems: SystemData[];
 }
 
 export type PortKind =
@@ -92,8 +83,7 @@ export interface PortData {
   description: string;
   unit: string;
   manifold?: string;
-  source?: "state" | "input";
-  default?: unknown;
+  default_value?: unknown;
 }
 
 export interface GraphNode {
