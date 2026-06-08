@@ -405,6 +405,12 @@ _SPECIAL_LOWERING: dict[tuple[str, str], str] = {
     # No specific ca.* call to check — source compiles as-is
     # hadamard → CasADi: ca.times (via _CASADI_NAME_MAP)
     ("hadamard", "ca"): "ca.times(",
+    # prod → CasADi: ca.exp(ca.sum1(ca.log(...))) — no ca.prod
+    ("prod", "ca"): "ca.exp(ca.sum1",
+    # ste → identity passthrough on all backends (no np.ste/ca.ste)
+    ("ste", "np"): None,  # identity passthrough, no np.ste call expected
+    ("ste", "ca"): None,  # identity passthrough
+    ("ste", "jnp"): None,  # identity passthrough
 }
 
 
@@ -480,7 +486,11 @@ _REDUCTION_OPS = ["sum", "mean", "prod", "max_reduce", "min_reduce", "argmax", "
 _SHAPE_UNARY_OPS = [
     "flatten",
     "reshape",
-]  # squeeze/unsqueeze/expand_dims/split: not yet in compiler infer_op_meta
+    "squeeze",
+    "unsqueeze",
+    "expand_dims",
+    "split",
+]
 _SHAPE_MULTI_OPS = ["concatenate", "stack"]
 
 _CREATION_OPS = ["zeros", "ones", "zeros_like", "ones_like", "eye"]
@@ -494,8 +504,8 @@ _ANGLE_OPS = ["radians", "degrees"]
 _ADVANCED_OPS = [
     "polyval",
     "stop_gradient",
-]  # ste: plan missing layout (infer_op_meta not handled)
-# custom_call: not tested — requires runtime function injection
+    "ste",
+]  # custom_call: not tested — requires runtime function injection
 
 
 # =============================================================================
@@ -798,8 +808,8 @@ class TestReductionOps:
     """
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
-        if backend_spec.alias == "ca" and op_name in ("prod", "argmax", "argmin"):
-            # CasADi raises NotImplementedError for unsupported reduction ops
+        if backend_spec.alias == "ca" and op_name in ("argmax", "argmin"):
+            # CasADi raises NotImplementedError for argmax/argmin (no built-in)
             with pytest.raises(NotImplementedError, match=op_name):
                 _generate_source(_make_reduction_op_system(op_name), backend_spec)
             return
@@ -1208,9 +1218,7 @@ class TestGetitemBuiltin:
 # =============================================================================
 
 
-_INDEXING_OPS: list[
-    str
-] = []  # get_at/update_at/add_at: plan missing layout (not yet in infer_op_meta)
+_INDEXING_OPS: list[str] = ["get_at", "update_at", "add_at"]
 
 
 @pytest.mark.parametrize("op_name", _INDEXING_OPS)
@@ -1454,14 +1462,6 @@ class TestOpCoverage:
         # These are in the Rust OpRegistry but the compiler's infer_op_meta
         # doesn't handle them yet, so they can't be lowered through codegen.
         KNOWN_COMPILER_GAPS = {
-            "squeeze",
-            "unsqueeze",
-            "expand_dims",
-            "split",
-            "ste",
-            "get_at",
-            "update_at",
-            "add_at",
             "custom_call",  # requires runtime function injection
         }
 

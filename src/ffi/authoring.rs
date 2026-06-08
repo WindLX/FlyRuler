@@ -384,6 +384,28 @@ fn infer_op_meta(
                 })
                 .unwrap_or((None, None))
         }
+        // shape ops: propagate first arg's shape/dtype
+        "split" | "squeeze" | "unsqueeze" | "expand_dims" => {
+            match args.first().and_then(expr_node_meta) {
+                Some((shape, dtype)) => (Some(shape), Some(dtype)),
+                None => (None, None),
+            }
+        }
+        // indexing ops
+        "get_at" => {
+            // shape = shape of indices (2nd arg), dtype from x (1st arg)
+            let dim = args.get(1).and_then(expr_node_meta).map(|(d, _)| d);
+            let dtype = args.first()
+                .and_then(expr_node_dtype)
+                .unwrap_or(DType::Float);
+            (dim, Some(dtype))
+        }
+        "update_at" | "add_at" => {
+            match args.first().and_then(expr_node_meta) {
+                Some((shape, dtype)) => (Some(shape), Some(dtype)),
+                None => (None, None),
+            }
+        }
         _ => (None, None),
     }
 }

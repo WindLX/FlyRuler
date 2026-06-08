@@ -115,6 +115,19 @@ fn infer_op_dim(op: &str, args: &[ExprNode]) -> Option<Dimension> {
                 None
             }
         }
+        // shape ops: propagate first arg's dimension
+        "split" | "squeeze" | "unsqueeze" | "expand_dims" => {
+            args.first().and_then(infer_expr_dim)
+        }
+        // indexing ops
+        "get_at" => {
+            // shape = shape of indices (2nd arg), like gather
+            args.get(1).and_then(infer_expr_dim)
+        }
+        "update_at" | "add_at" => {
+            // shape = shape of x (1st arg), unchanged
+            args.first().and_then(infer_expr_dim)
+        }
 
         _ => None,
     }

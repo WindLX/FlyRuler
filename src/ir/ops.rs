@@ -196,13 +196,13 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             name: "unsqueeze",
             lowering: LoweringKind::Backend,
             backend_name: None,
-            arity: (2, Some(2)),
+            arity: (1, Some(2)),
         },
         OpSpec {
             name: "expand_dims",
             lowering: LoweringKind::Backend,
             backend_name: None,
-            arity: (2, Some(2)),
+            arity: (1, Some(2)),
         },
         // ---- Trig ----
         OpSpec {
@@ -501,7 +501,7 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             name: "get_at",
             lowering: LoweringKind::Backend,
             backend_name: None,
-            arity: (3, Some(3)),
+            arity: (2, Some(2)),
         },
         OpSpec {
             name: "update_at",
@@ -532,7 +532,7 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             name: "ste",
             lowering: LoweringKind::Backend,
             backend_name: None,
-            arity: (1, Some(1)),
+            arity: (2, Some(2)),
         },
         OpSpec {
             name: "custom_call",

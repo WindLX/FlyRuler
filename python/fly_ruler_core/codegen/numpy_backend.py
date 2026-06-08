@@ -185,6 +185,12 @@ class NumPyCodeGen(StructuralCodeGen):
             if op == "flatten":
                 return f"{self._alias}.asarray({args_lowered[0]}).flatten()"
 
+        # --- ste: straight-through estimator, identity in forward pass ---
+        # ste(fwd, bwd) = fwd (gradient semantics handled by AD framework, not codegen)
+        if op == "ste":
+            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            return args_lowered[0]  # forward value is the first arg
+
         # --- All other ops: dispatch to np.<backend_name>(...) ---
         spec = get_op_spec(op)
         target = spec.backend_name or spec.name

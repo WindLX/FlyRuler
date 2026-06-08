@@ -104,11 +104,11 @@ class CasADiCodeGen(StructuralCodeGen):
     #   explicit dispatch in _lower_expr() that handles the axis kwarg.
     _CASADI_NAME_MAP: dict[str, str] = {
         "abs": "fabs",
-        "maximum": "fmax",      # fr.math.max(a, b) — element-wise binary max
-        "minimum": "fmin",      # fr.math.min(a, b) — element-wise binary min
-        "max_reduce": "mmax",   # fr.math.max_reduce(x) — reduction max
-        "min_reduce": "mmin",   # fr.math.min_reduce(x) — reduction min
-        "hadamard": "times",    # element-wise product (ca.times, not ca.hadamard)
+        "maximum": "fmax",  # fr.math.max(a, b) — element-wise binary max
+        "minimum": "fmin",  # fr.math.min(a, b) — element-wise binary min
+        "max_reduce": "mmax",  # fr.math.max_reduce(x) — reduction max
+        "min_reduce": "mmin",  # fr.math.min_reduce(x) — reduction min
+        "hadamard": "times",  # element-wise product (ca.times, not ca.hadamard)
     }
 
     # ------------------------------------------------------------------
@@ -388,10 +388,7 @@ class CasADiCodeGen(StructuralCodeGen):
                         return f"ca.norm_1({args_lowered[0]})"
                     if ord_val == 2:
                         return f"ca.norm_2({args_lowered[0]})"
-                if (
-                    isinstance(ord_val, str)
-                    and ord_val.lower() in ("fro", "frobenius")
-                ):
+                if isinstance(ord_val, str) and ord_val.lower() in ("fro", "frobenius"):
                     return f"ca.norm_fro({args_lowered[0]})"
             # Default: L2 norm
             return f"ca.norm_2({args_lowered[0]})"
@@ -400,7 +397,15 @@ class CasADiCodeGen(StructuralCodeGen):
         # CasADi has no mean/prod/argmax/argmin built-in, and its sum/mmax/mmin
         # API differs significantly from NumPy's (positional dim, no axis kwarg).
         # We handle axis dispatch explicitly, like norm above.
-        if op in ("sum", "mean", "prod", "max_reduce", "min_reduce", "argmax", "argmin"):
+        if op in (
+            "sum",
+            "mean",
+            "prod",
+            "max_reduce",
+            "min_reduce",
+            "argmax",
+            "argmin",
+        ):
             args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
             kwargs = node.kwargs or {}
             axis_node = kwargs.get("axis")
@@ -433,10 +438,7 @@ class CasADiCodeGen(StructuralCodeGen):
                     return f"(ca.sum1({args_lowered[0]}) / ca.numel({args_lowered[0]}))"
                 elif axis == 0:
                     # sum2 sums over rows (dim 1) → divide by size in dim 0
-                    return (
-                        f"(ca.sum2({args_lowered[0]})"
-                        f" / ca.size1({args_lowered[0]}))"
-                    )
+                    return f"(ca.sum2({args_lowered[0]}) / ca.size1({args_lowered[0]}))"
                 else:
                     dim = axis + 1  # 1-based
                     return (
@@ -456,10 +458,23 @@ class CasADiCodeGen(StructuralCodeGen):
 
             # ---- prod ----
             if op == "prod":
-                raise NotImplementedError(
-                    "CasADi backend does not support fr.math.prod(). "
-                    "Use a loop or exp(sum(log(x))) pattern instead."
-                )
+                # CasADi has no prod built-in.
+                # Implement as exp(sum(log(x + eps))) for numerical stability.
+                # Only valid for non-negative inputs (common in simulation).
+                if axis is None:
+                    return (
+                        f"(ca.exp(ca.sum1(ca.log({args_lowered[0]} + 1e-300))))"
+                    )
+                elif axis == 0:
+                    return (
+                        f"(ca.exp(ca.sum2(ca.log({args_lowered[0]} + 1e-300))))"
+                    )
+                else:
+                    dim = axis + 1  # 1-based
+                    return (
+                        f"(ca.exp(ca.sum(ca.log({args_lowered[0]} + 1e-300)"
+                        f", {dim})))"
+                    )
 
             # ---- argmax / argmin ----
             if op in ("argmax", "argmin"):
@@ -488,6 +503,12 @@ class CasADiCodeGen(StructuralCodeGen):
         # Pass through as identity (no gradient can be stopped in SX graph).
         # Users targeting CasADi Opti should use MX-level stop_diff directly.
         if op == "stop_gradient":
+            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            return args_lowered[0]
+
+        # --- ste: straight-through estimator, identity in forward pass ---
+        # ste(fwd, bwd) = fwd (backward pass uses bwd, not handled by codegen)
+        if op == "ste":
             args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
             return args_lowered[0]
 
