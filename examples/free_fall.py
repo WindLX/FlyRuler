@@ -1,77 +1,67 @@
-"""Free-fall simulation example.
-
-The quadcopter starts at the origin with zero velocity and zero motor
-commands.  Under gravity it free-falls along the NED z-axis.
-"""
-
-from __future__ import annotations
+"""Free-fall simulation example (Signal-first API)."""
 
 from pathlib import Path
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import Compiler, CompilerSpec
-from fly_ruler_std.backends import CasADiBackend
-from fly_ruler_std.codegen import codegen
-from fly_ruler_std.integrator import RK4Integrator
-from fly_ruler_std.runtime.record import Recorder
 
 from fr_quad.blocks import QuadRotorConfig
 from fr_quad.config import load_config
-from fr_quad.system import build_initial_state, build_quad_system
+from fr_quad.system import QuadSystem, build_initial_state
+
+
+def _get_resource_map(ir: fr.PyIrBuilder) -> dict:
+    from fly_ruler_core.core.api.resource_namespace import _RESOURCE_REGISTRY
+
+    return {
+        p: _RESOURCE_REGISTRY[p] for p in ir.resource_paths if p in _RESOURCE_REGISTRY
+    }
 
 
 def main() -> None:
     config = QuadRotorConfig()
-    sys = build_quad_system(CasADiBackend, config)
-    model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(sys)
-    model = codegen(model)
+    ir = QuadSystem(config, name="free_fall")
+    model = fr.Compiler(
+        fr.CompilerSpec(backend="numpy", integrator="rk4", dt=0.01)
+    ).compile(ir)
+    resources = _get_resource_map(ir)
 
-    # Create a Recorder to save simulation data
-    recorder = Recorder(model, output_dir="./results")
-
-    # Load physical parameters from config.toml
     config_path = Path(__file__).parent.parent / "config.toml"
     _rotor_cfg, rb_params = load_config(config_path)
+    # Map rb_params short names → path-based p_keys
     p0 = model.p.build(
         {
-            "mass": rb_params["mass"],
-            "inertia": rb_params["inertia"],
-            "inertia_inv": rb_params["inertia_inv"],
-            "ref_lla": rb_params["ref_lla"],
+            "Root.rb::mass": rb_params["mass"],
+            "Root.rb::inertia": rb_params["inertia"],
+            "Root.rb::inertia_inv": rb_params["inertia_inv"],
+            "Root.rb::ref_lla": rb_params["ref_lla"],
         }
     )
 
-    x0 = build_initial_state(model, sys, config)
+    x0 = build_initial_state(model, config)
     xd0 = model.xd.build()
     u0 = model.u.build({"motor_cmds": np.zeros(4)})
 
-    x = x0
-    xd = xd0
+    x, xd = x0, xd0
     print("Free-fall simulation (dt=0.01 s, 500 steps = 5 s)")
     print(
-        f"{'t/s':>6}  {'x/m':>8}  {'y/m':>8}  {'z/m':>8}  {'vx/(m/s)':>10}\
-  {'vy/(m/s)':>10}  {'vz/(m/s)':>10}"
+        f"{'t/s':>6}  {'x/m':>8}  {'y/m':>8}  {'z/m':>8}  "
+        f"{'vx/(m/s)':>10}  {'vy/(m/s)':>10}  {'vz/(m/s)':>10}"
     )
+
     for i in range(501):
         t = i * 0.01
-        x, xd, y, _ = model.discrete_fn(t, x, xd, u0, p0)
+        xs, ys, _effects = model.discrete_fn(
+            t, x, xd, u0, p0, 1, resource_data=resources
+        )
+        x = xs[0]
+        y = model.get_y(ys[0])
         if i % 50 == 0:
-            y_group = model.y.read(y)
-            pos = y_group["pos_ned"]
-            vel = y_group["vel_ned"]
+            pos, vel = y["Root::pos_ned"], y["Root::vel_ned"]
             print(
                 f"{t:6.2f}  {pos[0]:8.3f}  {pos[1]:8.3f}  {pos[2]:8.3f}  "
                 f"{vel[0]:10.3f}  {vel[1]:10.3f}  {vel[2]:10.3f}"
             )
-        recorder.record(
-            step=i,
-            time=t,
-            x=x,
-            y=y,
-            u=u0,
-        )
-
-    recorder.save()
 
     print("\nExpected: NED z increases during free fall, vz becomes positive.")
 

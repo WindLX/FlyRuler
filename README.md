@@ -15,7 +15,7 @@
 - 简化机体系二次阻力
 - 常值重力，转换到机体系后与气动力合成
 - 标准 `RigidBody6DOF` 刚体平动和转动方程
-- 四元数姿态状态和积分器流形投影
+- SO3 姿态状态，使用 unit quaternion 存储并由积分器在流形上推进
 
 模型不包含：
 
@@ -45,7 +45,8 @@ RigidBody6DOF.quat_out     -> GravityForce.quat
 构建入口在 `src/fr_quad/system.py`：
 
 ```python
-system = build_quad_system(NumpyBackend, rotor_config)
+ir = QuadSystem(rotor_config, name="quad")
+model = Compiler(CompilerSpec(backend="numpy", integrator="rk4", dt=0.01)).compile(ir)
 ```
 
 内部连接使用 FlyRuler 推荐的 `wire(src >> dst)` 形式：
@@ -54,11 +55,11 @@ system = build_quad_system(NumpyBackend, rotor_config)
 system.wire(
     rotor.motor_rpms_out >> aero.motor_rpms,
     rb.vel_body_out >> aero.vel_body,
-    gravity.g_ned >> gravity_force.g_ned,
-    rb.quat_out >> gravity_force.quat,
-    aero.force_body >> force_sum.force_a,
-    gravity_force.force_body >> force_sum.force_b,
-    force_sum.force_body >> rb.force_body,
+    gravity.g_ned >> grav_force.g_ned,
+    rb.quat_out >> grav_force.quat,
+    aero.force_body >> force_sum.fa,
+    grav_force.force_body >> force_sum.fb,
+    force_sum.total >> rb.force_body,
     aero.moment_body >> rb.moment_body,
 )
 ```
@@ -91,7 +92,7 @@ system.wire(
 | ------------ | ---- | -------------------------- |
 | `pos_ned`    | (3,) | 位置状态                   |
 | `vel_body`   | (3,) | 机体系速度状态             |
-| `quat`       | (4,) | 姿态四元数状态             |
+| `quat`       | (4,) | SO3 姿态状态，unit quaternion 存储 |
 | `omega_body` | (3,) | 角速度状态                 |
 | `motor_rpms` | (4,) | 四个电机的 RPM 状态        |
 
@@ -169,7 +170,7 @@ force_gravity_body = rotate_ned_to_body(g_ned, quat) * mass
 - 位置使用 NED 坐标系：North、East、Down。
 - `pos_ned[2] > 0` 表示向下，`pos_ned[2] < 0` 表示高于参考平面。
 - 机体系采用刚体 Block 的 body 坐标约定。
-- 四元数输出 `quat` 为 body 相对于 NED 的姿态表示，标量在前。
+- 四元数输出 `quat` 为 body 相对于 NED 的姿态表示，标量在前；它是 `SO3` 流形状态的存储表示，积分器使用 3 维角速度在流形上推进。
 - 推力沿机体系负 z 方向，因此悬停时电机推力项通常为负 z，重力项在机体系中抵消它。
 
 ## Configuration
@@ -215,52 +216,43 @@ p = model.p.build({
 ## Basic Usage
 
 ```python
-from fr_quad.config import load_config
-from fr_quad.system import build_initial_state, build_quad_system
+from fr_quad.blocks import QuadRotorConfig
+from fr_quad.system import QuadSystem, build_initial_state
 from fly_ruler_core import Compiler, CompilerSpec
-from fly_ruler_std.backends import NumpyBackend
-from fly_ruler_std.integrator import RK4Integrator
 
-rotor_config, rb_params = load_config("config.toml")
+config = QuadRotorConfig()
+ir = QuadSystem(config, name="quad")
+model = Compiler(CompilerSpec(backend="numpy", integrator="rk4", dt=0.01)).compile(ir)
 
-system = build_quad_system(NumpyBackend, rotor_config)
-model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(system)
-
-x = build_initial_state(model, system, rotor_config)
+x = build_initial_state(model, config)
 xd = model.xd.build()
 u = model.u.build({"motor_cmds": [0.0, 0.0, 0.0, 0.0]})
-p = model.p.build({
-    "mass": rb_params["mass"],
-    "inertia": rb_params["inertia"],
-    "inertia_inv": rb_params["inertia_inv"],
-    "ref_lla": rb_params["ref_lla"],
-})
+p = model.p.build({})
 
-x, xd, y, monitor = model.discrete_fn(0.0, x, xd, u, p)
-outputs = model.y.read(y)
+xs, ys, _effects = model.discrete_fn(0.0, x, xd, u, p, 1)
+y = model.get_y(ys[0])
 
-print(outputs["pos_ned"])
-print(outputs["rpm"])
+print(y["Root::pos_ned"])
+print(y["Root::rpm"])
 ```
 
 You can inspect the public model contract at runtime:
 
 ```python
-model.u.names()
-model.x.names()
-model.p.table()
-model.y.names()
+model.u.refs()
+model.x.refs()
+model.p.refs()
+model.y.refs()
 ```
 
 ## Trim and Simulation
 
 `examples/hover_sim.py` demonstrates a hover trim workflow:
 
-1. Build the model with `CasADiBackend`.
+1. Build the model with `CompilerSpec(backend="casadi")`.
 2. Use `TrimSolver` to solve a steady hover operating point.
-3. Generate a native model with `fly_ruler_std.codegen`.
-4. Simulate small collective command offsets around the trimmed input.
-5. Save results with `Recorder`.
+3. Simulate small collective command offsets around the trimmed input.
+4. Save results with `Recorder`.
 
 The trim specification uses top-level semantic names:
 

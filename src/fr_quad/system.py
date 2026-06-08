@@ -1,138 +1,107 @@
-"""Quadrotor System builder."""
+"""Quadrotor System builder (Signal-first API)."""
 
-from __future__ import annotations
-
-from typing import Any, Type
-
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import CompiledModel, System
-from fly_ruler_std.blocks.physics import ConstantGravity, RigidBody6DOF
-
-from fr_quad.blocks import (
-    BodyForceSum,
-    GravityForce,
-    QuadRotorAerodynamics,
-    QuadRotorConfig,
-    QuadRotorMotor,
+from fly_ruler_std.blocks.physics import (
+    ConstantGravity,
+    RigidBody6DOF,
 )
+from fly_ruler_std.libs.rotation import conjugate, rotate_vector
+
+from fr_quad.blocks import QuadRotorAerodynamics, QuadRotorConfig, QuadRotorMotor
+
+_DEFAULT_CONFIG = QuadRotorConfig()
 
 
-def build_quad_system(
-    backend: Type[Any],
-    rotor_config: QuadRotorConfig,
-    name: str = "quadcopter",
-) -> System[Any]:
-    """Build a quadcopter :class:`System`.
+@fr.system
+def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
+    """Build a quadcopter system.
 
-    The topology is::
+    Topology::
 
-        motor_cmds -> QuadRotorMotor -> QuadRotorAerodynamics -> moment_body
-                                             |                    -> RigidBody6DOF
-        ConstantGravity -> GravityForce -----+-> BodyForceSum -> force_body
-        RigidBody6DOF.vel_body_out  -> QuadRotorAerodynamics.vel_body
-        RigidBody6DOF.quat_out      -> GravityForce.quat
-
-    Args:
-        backend: Math backend class (e.g. ``NumpyBackend``, ``CasADiBackend``).
-        rotor_config: Configuration for the :class:`QuadRotorMotor` block.
-        name: System name.
-
-    Returns:
-        A :class:`System` ready for compilation.
+        motor_cmds → QuadRotorMotor → QuadRotorAerodynamics → force_body
+                                                            → moment_body
+        RigidBody6DOF ← TotalForce(force_body + gravity_force)
+                      ← moment_body
+        ConstantGravity → GravityForce → gravity_force_body
     """
-    system = System(backend, name=name)
-
-    # --- Rigid body (6-DOF) ---
-    rb = system.add_block(
-        RigidBody6DOF,
-        name="rigid_body",
-        config=RigidBody6DOF.Config(enable_external_mass=False),
+    motor_cmds = fr.input(
+        "motor_cmds", (4,), description="Normalized motor commands [-1,1]"
     )
 
-    # --- Rotor motor dynamics ---
-    rotor = system.add_block(
-        QuadRotorMotor,
-        name="rotor",
-        config=rotor_config,
+    # 6-DOF rigid body
+    rb = RigidBody6DOF(key="rb")
+
+    # Motor dynamics
+    rotor = QuadRotorMotor(cfg, key="rotor")
+
+    # Aerodynamic force/moment
+    aero = QuadRotorAerodynamics(cfg, key="aero")
+
+    # Gravity: ConstantGravity outputs force (N) in NED frame,
+    # already multiplied by mass. The mass config must match
+    # RigidBody6DOF's mass for consistency.
+    gravity = ConstantGravity(key="gravity")
+
+    # Rotate gravity force from NED to body frame only (no mass multiplication —
+    # ConstantGravity already includes mass).
+    @fr.block
+    def _GravityForce():
+        """Rotate gravity force from NED to body frame."""
+        g_ned = fr.input("g_ned", (3,), description="Gravity force in NED (N)")
+        quat = fr.input("quat", (4,), description="Body->NED quaternion")
+        q_nb = conjugate(quat)
+        g_body = rotate_vector(q_nb, g_ned)
+        fr.output(
+            "force_body",
+            g_body,
+            dim=(3,),
+            description="Gravity force in body frame (N)",
+        )
+
+    grav_force = _GravityForce(key="grav_force")
+    fr.connect(gravity.g_ned, grav_force.g_ned)
+    fr.connect(rb.quat_out, grav_force.quat)
+
+    # Force sum block
+    @fr.block
+    def _ForceSum():
+        fa = fr.input("fa", (3,))
+        fb = fr.input("fb", (3,))
+        fr.output("total", fa + fb, dim=(3,))
+
+    force_sum = _ForceSum(key="force_sum")
+    fr.connect(aero.force_body, force_sum.fa)
+    fr.connect(grav_force.force_body, force_sum.fb)
+    fr.connect(force_sum.total, rb.force_body)
+
+    # Connections
+    fr.connect(motor_cmds, rotor.motor_cmds)
+    fr.connect(rotor.motor_rpms_out, aero.motor_rpms)
+    fr.connect(rb.vel_body_out, aero.vel_body)
+    fr.connect(aero.moment_body, rb.moment_body)
+
+    fr.export(
+        pos_ned=rb.pos_ned_out,
+        vel_body=rb.vel_body_out,
+        vel_ned=rb.velocity_ned,
+        quat=rb.quat_out,
+        omega_body=rb.omega_body_out,
+        euler=rb.euler_angles,
+        rpm=rotor.motor_rpms_out,
     )
-
-    # --- Aerodynamic force / moment ---
-    aero = system.add_block(
-        QuadRotorAerodynamics,
-        name="aerodynamics",
-        config=rotor_config,
-    )
-
-    # --- Gravity force ---
-    gravity = system.add_block(ConstantGravity, name="gravity")
-    gravity_force = system.add_block(GravityForce, name="gravity_force")
-    force_sum = system.add_block(BodyForceSum, name="body_force_sum")
-
-    # --- Connections ---
-    system.wire(
-        # Motor RPMs drive the aerodynamic lookup.
-        rotor.motor_rpms_out >> aero.motor_rpms,
-        # Body velocity feedback for drag computation.
-        rb.vel_body_out >> aero.vel_body,
-        # Gravity is produced in NED and converted to a body-frame force.
-        gravity.g_ned >> gravity_force.g_ned,
-        rb.quat_out >> gravity_force.quat,
-        # Total body-frame force and moment -> rigid body.
-        aero.force_body >> force_sum.force_a,
-        gravity_force.force_body >> force_sum.force_b,
-        force_sum.force_body >> rb.force_body,
-        aero.moment_body >> rb.moment_body,
-    )
-
-    # --- Expose system ports ---
-    system.expose_input("motor_cmds", rotor.motor_cmds)
-
-    system.expose_output("pos_ned", rb.pos_ned_out)
-    system.expose_output("vel_body", rb.vel_body_out)
-    system.expose_output("vel_ned", rb.velocity_ned)
-    system.expose_output("quat", rb.quat_out)
-    system.expose_output("omega_body", rb.omega_body_out)
-    system.expose_output("euler", rb.euler_angles)
-    system.expose_output("rpm", rotor.motor_rpms_out)
-
-    system.interface.alias("motor_cmds", system.motor_cmds)
-    system.interface.alias("pos_ned", system.pos_ned, rb.pos_ned)
-    system.interface.alias("vel_body", system.vel_body, rb.vel_body)
-    system.interface.alias("vel_ned", system.vel_ned)
-    system.interface.alias("quat", system.quat, rb.quat)
-    system.interface.alias("omega_body", system.omega_body, rb.omega_body)
-    system.interface.alias("euler", system.euler)
-    system.interface.alias("rpm", system.rpm)
-    system.interface.alias("motor_rpms", rotor.motor_rpms)
-    system.interface.alias("mass", rb.mass, gravity_force.mass)
-    system.interface.alias("inertia", rb.inertia)
-    system.interface.alias("inertia_inv", rb.inertia_inv)
-    system.interface.alias("ref_lla", rb.ref_lla)
-
-    return system
 
 
 def build_initial_state(
-    model: CompiledModel[Any],
-    system: System[Any],
-    rotor_config: QuadRotorConfig,
-) -> Any:
-    """Build the initial continuous state vector for :meth:`CompiledModel.build_x`.
-
-    Args:
-        model: A compiled model from :func:`build_quad_system`.
-        system: The :class:`System` used to compile *model*.
-        rotor_config: Rotor configuration (used for initial RPM).
-
-    Returns:
-        Flat continuous state vector compatible with the model backend.
-    """
-    state_values: dict[str, np.ndarray] = {
-        "pos_ned": np.zeros(3),
-        "vel_body": np.zeros(3),
-        "quat": np.array([1.0, 0.0, 0.0, 0.0]),
-        "omega_body": np.zeros(3),
-        "motor_rpms": np.full(4, rotor_config.initial_rpm, dtype=np.float64),
-    }
-
-    return model.x.build(state_values)
+    model: fr.CompiledModel, cfg: QuadRotorConfig = _DEFAULT_CONFIG
+):
+    """Build initial continuous state vector."""
+    return model.x.build(
+        {
+            "pos_ned": np.zeros(3),
+            "vel_body": np.zeros(3),
+            "quat": np.array([1.0, 0.0, 0.0, 0.0]),
+            "omega_body": np.zeros(3),
+            "motor_rpms": np.full(4, cfg.initial_rpm, dtype=np.float64),
+        }
+    )

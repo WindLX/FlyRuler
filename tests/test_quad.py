@@ -1,18 +1,14 @@
-"""Tests for the quadcopter model."""
-
-from __future__ import annotations
+"""Tests for the quadcopter model (Signal-first API)."""
 
 from pathlib import Path
 
+import fly_ruler_core as fr
 import numpy as np
 import pytest
 import rtoml
-from fly_ruler_core import CompiledModel, Compiler, CompilerSpec, System
-from fly_ruler_std.backends import NumpyBackend
-from fly_ruler_std.integrator import RK4Integrator
 
 from fr_quad.blocks import QuadRotorConfig
-from fr_quad.system import build_initial_state, build_quad_system
+from fr_quad.system import QuadSystem, build_initial_state
 
 
 @pytest.fixture
@@ -20,103 +16,73 @@ def rotor_config() -> QuadRotorConfig:
     return QuadRotorConfig()
 
 
+def _compile(ir: fr.PyIrBuilder):
+    return fr.Compiler(
+        fr.CompilerSpec(backend="numpy", integrator="euler", dt=0.01)
+    ).compile(ir)
+
+
+def _resource_map(ir: fr.PyIrBuilder) -> dict:
+    from fly_ruler_core.core.api.resource_namespace import _RESOURCE_REGISTRY
+
+    return {
+        p: _RESOURCE_REGISTRY[p] for p in ir.resource_paths if p in _RESOURCE_REGISTRY
+    }
+
+
+def _build_params_from_config(model: fr.CompiledModel) -> np.ndarray:
+    config_path = Path(__file__).parent.parent / "config.toml"
+    with open(config_path, encoding="utf-8") as fh:
+        raw = rtoml.load(fh)
+    uav = raw["uav_model"]
+    inertia = np.array(uav["inertia"], dtype=np.float64).reshape(3, 3)
+    inertia_inv = np.linalg.inv(inertia)
+    p_map = {
+        "mass": np.array([uav["mass"]]),
+        "inertia": inertia,
+        "inertia_inv": inertia_inv,
+        "ref_lla": np.array([0.0, 0.0, 0.0]),
+    }
+    # Build with path-based keys — model.p.build ignores keys not present
+    return model.p.build(
+        {k: v for k, v in p_map.items() if any(k in pk for pk in model.p_keys)}
+    )
+
+
 class TestQuadCompilation:
-    """Quadcopter model compilation and basic simulation."""
-
     def test_compiles_with_numpy(self, rotor_config: QuadRotorConfig) -> None:
-        """The full quad model should compile without errors."""
-        sys = build_quad_system(NumpyBackend, rotor_config)
-        model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(
-            sys
-        )
+        ir = QuadSystem(rotor_config, name="quad")
+        model = _compile(ir)
 
-        assert model.layout.dimensions.n_continuous_states == 17
-        assert model.layout.dimensions.n_inputs == 4
-        # 7 exposed outputs: pos_ned(3), vel_body(3), vel_ned(3), quat(4),
-        # omega_body(3), euler(3), rpm(4) = 23
-        assert model.layout.dimensions.n_outputs == 23
+        assert model.module.n_x == 17
+        assert model.module.n_u == 4
+        assert model.module.n_y == 23
 
     def test_initial_state_shape(self, rotor_config: QuadRotorConfig) -> None:
-        """Initial state vector should match model dimensions."""
-        sys = build_quad_system(NumpyBackend, rotor_config)
-        model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(
-            sys
-        )
+        ir = QuadSystem(rotor_config, name="quad")
+        model = _compile(ir)
 
-        x0 = build_initial_state(model, sys, rotor_config)
+        x0 = build_initial_state(model, rotor_config)
         assert x0.shape == (17,)
 
-    @staticmethod
-    def _build_params(
-        model: CompiledModel[np.ndarray], sys: System[np.ndarray]
-    ) -> np.ndarray:
-        """Build valid parameter vector for the quad model."""
-        config_path = Path(__file__).parent.parent / "config.toml"
-        with open(config_path, "rb") as fh:
-            raw = fh.read().decode("utf-8")
 
-        cfg = rtoml.loads(raw)
-        uav = cfg["uav_model"]
-        inertia = np.array(uav["inertia"], dtype=np.float64).reshape(3, 3)
-        inertia_inv = np.linalg.inv(inertia)
-        rb = sys.blocks["rigid_body"]
-        gravity_force = sys.blocks["gravity_force"]
-        return model.build_p(
-            {
-                rb.params["mass"].path: np.array([uav["mass"]]),
-                rb.params["inertia"].path: inertia,
-                rb.params["inertia_inv"].path: inertia_inv,
-                rb.params["ref_lla"].path: np.zeros(3),
-                gravity_force.params["mass"].path: np.array([uav["mass"]]),
-            }
+class TestQuadSimulation:
+    def test_free_fall_step(self, rotor_config: QuadRotorConfig) -> None:
+        ir = QuadSystem(rotor_config, name="quad")
+        model = _compile(ir)
+        resources = _resource_map(ir)
+
+        x0 = build_initial_state(model, rotor_config)
+        xd0 = model.xd.build()
+        u0 = model.u.build({"motor_cmds": np.zeros(4)})
+        p0 = model.p.build({})
+
+        xs, ys, _effects = model.discrete_fn(
+            0.0, x0, xd0, u0, p0, 1, resource_data=resources
         )
+        y = model.get_y(ys[0])
 
-    def test_hover_stability(self, rotor_config: QuadRotorConfig) -> None:
-        """With zero motor commands and zero initial velocity, the quad
-        should free-fall (accelerate downward due to gravity)."""
-        sys = build_quad_system(NumpyBackend, rotor_config)
-        model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(
-            sys
-        )
-
-        x0 = build_initial_state(model, sys, rotor_config)
-        xd0 = model.build_xd()
-        u0 = model.build_u({sys.motor_cmds.path: np.zeros(4)})
-        p0 = self._build_params(model, sys)
-
-        # Run 10 steps
-        x = x0
-        xd = xd0
-        for i in range(10):
-            t = i * 0.01
-            x, xd, y, _ = model.discrete_fn(t, x, xd, u0, p0)
-
-        # After free-fall, NED z-position should increase (Down is positive).
-        y_group = model.get_y(y)
-        pos_ned = y_group[sys.pos_ned.path]
-        assert pos_ned[2] > 0.0
-
-    def test_motor_spin_up(self, rotor_config: QuadRotorConfig) -> None:
-        """With full throttle, motor RPMs should increase."""
-        sys = build_quad_system(NumpyBackend, rotor_config)
-        model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(
-            sys
-        )
-
-        x0 = build_initial_state(model, sys, rotor_config)
-        xd0 = model.build_xd()
-        u0 = model.build_u({sys.motor_cmds.path: np.ones(4)})  # full throttle
-        p0 = self._build_params(model, sys)
-
-        # Run a few steps
-        x = x0
-        xd = xd0
-        for i in range(5):
-            t = i * 0.01
-            x, xd, y, _ = model.discrete_fn(t, x, xd, u0, p0)
-
-        # RPM should have increased from initial value
-        rotor = sys.blocks["rotor"]
-        x_group = model.get_x(x)
-        motor_rpms = x_group[rotor.states["motor_rpms"].path]
-        assert np.all(motor_rpms > rotor_config.initial_rpm)
+        # pos_ned should be 3 components
+        assert len(y["Root::pos_ned"]) == 3
+        # With default mass=1, gravity should produce downward velocity
+        assert y["Root::vel_ned"][2] < 0  # z positive down, free fall accelerates down

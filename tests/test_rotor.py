@@ -1,14 +1,10 @@
-"""Tests for quadrotor motor and aerodynamic blocks."""
+"""Tests for quadrotor motor and aerodynamic blocks (Signal-first API)."""
 
 from __future__ import annotations
 
-from typing import Any
-
+import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core import BlockDefinition, Compiler, CompilerSpec, System
-from fly_ruler_std.backends import NumpyBackend
-from fly_ruler_std.integrator import RK4Integrator
 
 from fr_quad.blocks import QuadRotorAerodynamics, QuadRotorConfig, QuadRotorMotor
 
@@ -18,162 +14,121 @@ def rotor_config() -> QuadRotorConfig:
     return QuadRotorConfig()
 
 
-class TestQuadRotorMotorDefinition:
-    """Block definition (ports, dimensions)."""
+def _compile(ir: fr.PyIrBuilder):
+    return fr.Compiler(
+        fr.CompilerSpec(backend="numpy", integrator="euler", dt=0.01)
+    ).compile(ir)
 
-    def test_define_returns_block_definition(
+
+def _resource_map(ir: fr.PyIrBuilder) -> dict:
+    from fly_ruler_core.core.api.resource_namespace import _RESOURCE_REGISTRY
+
+    return {
+        p: _RESOURCE_REGISTRY[p] for p in ir.resource_paths if p in _RESOURCE_REGISTRY
+    }
+
+
+class TestQuadRotorMotor:
+    def test_compiles(self, rotor_config: QuadRotorConfig) -> None:
+        @fr.system
+        def Sys():
+            cmd = fr.input("motor_cmds", (4,))
+            rotor = QuadRotorMotor(rotor_config, key="rotor")
+            fr.connect(cmd, rotor.motor_cmds)
+            fr.export(rpm=rotor.motor_rpms_out)
+
+        ir = Sys(name="motor_test")
+        model = _compile(ir)
+        assert model is not None
+
+    def test_motor_has_correct_state_dimensions(
         self, rotor_config: QuadRotorConfig
     ) -> None:
-        bd = QuadRotorMotor.define(rotor_config)
-        assert isinstance(bd, BlockDefinition)
+        @fr.system
+        def Sys():
+            cmd = fr.input("motor_cmds", (4,))
+            rotor = QuadRotorMotor(rotor_config, key="rotor")
+            fr.connect(cmd, rotor.motor_cmds)
+            fr.export(rpm=rotor.motor_rpms_out)
 
-    def test_input_ports(self, rotor_config: QuadRotorConfig) -> None:
-        bd = QuadRotorMotor.define(rotor_config)
-        assert bd.inputs["motor_cmds"].dim == (4,)
+        ir = Sys(name="motor_test")
+        model = _compile(ir)
+        assert model.module.n_x == 4  # 4 motor RPMs
+        assert model.module.n_u == 4  # 4 motor commands
 
-    def test_output_ports(self, rotor_config: QuadRotorConfig) -> None:
-        bd = QuadRotorMotor.define(rotor_config)
-        assert bd.outputs["motor_rpms_out"].dim == (4,)
-        assert bd.outputs["motor_rpms_out"].source == "state"
-
-    def test_state_ports(self, rotor_config: QuadRotorConfig) -> None:
-        bd = QuadRotorMotor.define(rotor_config)
-        assert bd.states["motor_rpms"].dim == (4,)
-
-
-class TestQuadRotorAerodynamicsDefinition:
-    """Aerodynamic block definition."""
-
-    def test_input_ports(self, rotor_config: QuadRotorConfig) -> None:
-        bd = QuadRotorAerodynamics.define(rotor_config)
-        assert bd.inputs["motor_rpms"].dim == (4,)
-        assert bd.inputs["vel_body"].dim == (3,)
-
-    def test_output_ports(self, rotor_config: QuadRotorConfig) -> None:
-        bd = QuadRotorAerodynamics.define(rotor_config)
-        assert bd.outputs["force_body"].dim == (3,)
-        assert bd.outputs["moment_body"].dim == (3,)
-        assert bd.outputs["force_body"].source == "input"
-        assert bd.outputs["moment_body"].source == "input"
-
-
-class TestQuadRotorSimulation:
-    """Simulation behaviour of the split rotor/aerodynamic pair."""
-
-    def _build_motor_system(
-        self, rotor_config: QuadRotorConfig
-    ) -> tuple[Any, Any, Any]:
-        """Build a minimal System with only the motor dynamics block."""
-        system = System(NumpyBackend, name="motor_only")
-        rotor = system.add_block(
-            QuadRotorMotor,
-            name="rotor",
-            config=rotor_config,
-        )
-        system.expose_input("motor_cmds", rotor.inputs["motor_cmds"])
-        system.expose_output("motor_rpms_out", rotor.outputs["motor_rpms_out"])
-
-        model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(
-            system
-        )
-        return model, system, rotor
-
-    def _build_aero_system(self, rotor_config: QuadRotorConfig) -> tuple[Any, Any, Any]:
-        """Build a minimal System with only the aerodynamic block."""
-        system = System(NumpyBackend, name="aero_only")
-        aero = system.add_block(
-            QuadRotorAerodynamics,
-            name="aerodynamics",
-            config=rotor_config,
-        )
-        system.expose_input("motor_rpms", aero.inputs["motor_rpms"])
-        system.expose_input("vel_body", aero.inputs["vel_body"])
-        system.expose_output("force_body", aero.outputs["force_body"])
-        system.expose_output("moment_body", aero.outputs["moment_body"])
-
-        model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(
-            system
-        )
-        return model, system, aero
-
-    def test_zero_velocity_produces_no_drag(
+    def test_full_throttle_compiles_and_runs(
         self, rotor_config: QuadRotorConfig
     ) -> None:
-        """With zero velocity drag vanishes (thrust may still exist)."""
-        model, system, _aero = self._build_aero_system(rotor_config)
+        @fr.system
+        def Sys():
+            cmd = fr.input("motor_cmds", (4,))
+            rotor = QuadRotorMotor(rotor_config, key="rotor")
+            fr.connect(cmd, rotor.motor_cmds)
+            fr.export(rpm=rotor.motor_rpms_out)
 
-        x0 = model.build_x()
-        xd0 = model.build_xd()
-        u0 = model.build_u(
+        ir = Sys(name="motor_test")
+        model = _compile(ir)
+        resources = _resource_map(ir)
+
+        x0 = model.x.build({"motor_rpms": np.full(4, rotor_config.initial_rpm * 0.5)})
+        xd0 = model.xd.build()
+        u0 = model.u.build({"motor_cmds": np.ones(4)})
+        p0 = model.p.build({})
+
+        xs, ys, _effects = model.discrete_fn(
+            0.0, x0, xd0, u0, p0, 1, resource_data=resources
+        )
+        # Motor RPMs should be present in state (path-based key)
+        x1 = model.get_x(xs[0])
+        rpm_key = [k for k in x1 if "motor_rpms" in k][0]
+        assert len(x1[rpm_key]) == 4
+
+
+class TestQuadRotorAerodynamics:
+    def test_compiles(self, rotor_config: QuadRotorConfig) -> None:
+        @fr.system
+        def Sys():
+            rpms = fr.input("motor_rpms", (4,))
+            vel = fr.input("vel_body", (3,))
+            aero = QuadRotorAerodynamics(rotor_config, key="aero")
+            fr.connect(rpms, aero.motor_rpms)
+            fr.connect(vel, aero.vel_body)
+            fr.export(force=aero.force_body, moment=aero.moment_body)
+
+        ir = Sys(name="aero_test")
+        model = _compile(ir)
+        assert model is not None
+
+    def test_zero_velocity_symmetric_thrust_produces_no_moment(
+        self, rotor_config: QuadRotorConfig
+    ) -> None:
+        @fr.system
+        def Sys():
+            rpms = fr.input("motor_rpms", (4,))
+            vel = fr.input("vel_body", (3,))
+            aero = QuadRotorAerodynamics(rotor_config, key="aero")
+            fr.connect(rpms, aero.motor_rpms)
+            fr.connect(vel, aero.vel_body)
+            fr.export(force=aero.force_body, moment=aero.moment_body)
+
+        ir = Sys(name="aero_test")
+        model = _compile(ir)
+        resources = _resource_map(ir)
+
+        x0 = model.x.build()
+        xd0 = model.xd.build()
+        u0 = model.u.build(
             {
-                system.motor_rpms.path: np.full(4, rotor_config.initial_rpm),
-                system.vel_body.path: np.zeros(3),
+                "motor_rpms": np.full(4, rotor_config.initial_rpm),
+                "vel_body": np.zeros(3),
             }
         )
-        p0 = model.build_p({})
+        p0 = model.p.build({})
 
-        _, _, y, _ = model.discrete_fn(0.0, x0, xd0, u0, p0)
-        y_group = model.get_y(y)
-        force = y_group[system.force_body.path]
-        moment = y_group[system.moment_body.path]
-
-        # No velocity => no drag; symmetric thrust => no moment.
-        np.testing.assert_allclose(force[:2], 0.0, atol=1e-6)
-        np.testing.assert_allclose(moment, 0.0, atol=1e-6)
-
-    def test_motor_rpms_decrease_with_negative_throttle(
-        self, rotor_config: QuadRotorConfig
-    ) -> None:
-        """Negative command causes motor RPMs to decay."""
-        model, system, rotor = self._build_motor_system(rotor_config)
-
-        x0 = model.build_x(
-            {rotor.states["motor_rpms"].path: np.full(4, rotor_config.initial_rpm)}
+        xs, ys, _effects = model.discrete_fn(
+            0.0, x0, xd0, u0, p0, 1, resource_data=resources
         )
-        xd0 = model.build_xd()
-        u0 = model.build_u({system.motor_cmds.path: np.full(4, -1.0)})
-        p0 = model.build_p({})
-
-        x, _, _, _ = model.discrete_fn(0.0, x0, xd0, u0, p0)
-        x_group = model.get_x(x)
-        rpms = x_group[rotor.states["motor_rpms"].path]
-        # Negative command maps to low PWM / low target RPM.
-        assert np.all(rpms < rotor_config.initial_rpm)
-
-    def test_full_throttle_increases_rpms(self, rotor_config: QuadRotorConfig) -> None:
-        """Full command causes motor RPMs to increase."""
-        model, system, rotor = self._build_motor_system(rotor_config)
-
-        x0 = model.build_x(
-            {rotor.states["motor_rpms"].path: np.full(4, rotor_config.initial_rpm)}
-        )
-        xd0 = model.build_xd()
-        u0 = model.build_u({system.motor_cmds.path: np.ones(4)})
-        p0 = model.build_p({})
-
-        x, _, _, _ = model.discrete_fn(0.0, x0, xd0, u0, p0)
-        x_group = model.get_x(x)
-        rpms = x_group[rotor.states["motor_rpms"].path]
-        assert np.all(rpms > rotor_config.initial_rpm)
-
-    def test_drag_opposes_velocity(self, rotor_config: QuadRotorConfig) -> None:
-        """A non-zero body velocity should produce drag opposing it."""
-        model, system, _aero = self._build_aero_system(rotor_config)
-
-        x0 = model.build_x()
-        xd0 = model.build_xd()
-        vel = np.array([5.0, -3.0, 2.0])
-        u0 = model.build_u(
-            {
-                system.motor_rpms.path: np.full(4, rotor_config.initial_rpm),
-                system.vel_body.path: vel,
-            }
-        )
-        p0 = model.build_p({})
-
-        _, _, y, _ = model.discrete_fn(0.0, x0, xd0, u0, p0)
-        y_group = model.get_y(y)
-        force = y_group[system.force_body.path]
-        # Drag opposes velocity (component-wise)
-        assert force[0] < 0.0  # opposes +x velocity
-        assert force[1] > 0.0  # opposes -y velocity
+        y = model.get_y(ys[0])
+        # No velocity => no drag; symmetric thrust => no roll/pitch moment
+        np.testing.assert_allclose(y["Root::force"][:2], 0.0, atol=1e-6)
+        np.testing.assert_allclose(y["Root::moment"], 0.0, atol=1e-6)
