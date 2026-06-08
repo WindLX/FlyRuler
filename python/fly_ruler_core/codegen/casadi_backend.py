@@ -97,16 +97,17 @@ class CasADiCodeGen(StructuralCodeGen):
 
     # CasADi-specific backend name overrides for op → CasADi function mapping.
     # NumPy names that differ in CasADi:
-    #   abs→fabs, sum→sum1,
+    #   abs→fabs,
     #   max/min→fmax/fmin (element-wise, CasADi has no maximum/minimum),
     #   max_reduce/min_reduce→mmax/mmin (reduction along axis)
+    # NOTE: sum/mean/prod/argmax/argmin are NOT mapped here — they have
+    #   explicit dispatch in _lower_expr() that handles the axis kwarg.
     _CASADI_NAME_MAP: dict[str, str] = {
         "abs": "fabs",
         "maximum": "fmax",      # fr.math.max(a, b) — element-wise binary max
         "minimum": "fmin",      # fr.math.min(a, b) — element-wise binary min
         "max_reduce": "mmax",   # fr.math.max_reduce(x) — reduction max
         "min_reduce": "mmin",   # fr.math.min_reduce(x) — reduction min
-        "sum": "sum1",
     }
 
     # ------------------------------------------------------------------
@@ -393,6 +394,78 @@ class CasADiCodeGen(StructuralCodeGen):
                     return f"ca.norm_fro({args_lowered[0]})"
             # Default: L2 norm
             return f"ca.norm_2({args_lowered[0]})"
+
+        # --- Reduction ops: sum, mean, prod, max_reduce, min_reduce, argmax, argmin ---
+        # CasADi has no mean/prod/argmax/argmin built-in, and its sum/mmax/mmin
+        # API differs significantly from NumPy's (positional dim, no axis kwarg).
+        # We handle axis dispatch explicitly, like norm above.
+        if op in ("sum", "mean", "prod", "max_reduce", "min_reduce", "argmax", "argmin"):
+            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            kwargs = node.kwargs or {}
+            axis_node = kwargs.get("axis")
+
+            # Determine axis value: None means "reduce all", int means specific axis.
+            # The IR stores axis=None as literal None or empty list [].
+            axis: int | None = None
+            if axis_node is not None and axis_node.kind == "literal":
+                val = axis_node.value
+                if val is None or (isinstance(val, list) and len(val) == 0):
+                    axis = None
+                elif isinstance(val, int | float):
+                    axis = int(val)
+
+            # ---- sum ----
+            if op == "sum":
+                if axis is None:
+                    return f"ca.sum1({args_lowered[0]})"
+                elif axis == 0:
+                    # sum over rows → sum2 (CasADi dim 1)
+                    return f"ca.sum2({args_lowered[0]})"
+                else:
+                    # ca.sum(x, dim) with 1-based dim (axis+1)
+                    return f"ca.sum({args_lowered[0]}, {axis + 1})"
+
+            # ---- mean ----
+            if op == "mean":
+                # CasADi has no mean built-in: mean = sum / count
+                if axis is None:
+                    return f"(ca.sum1({args_lowered[0]}) / ca.numel({args_lowered[0]}))"
+                elif axis == 0:
+                    # sum2 sums over rows (dim 1) → divide by size in dim 0
+                    return (
+                        f"(ca.sum2({args_lowered[0]})"
+                        f" / ca.size1({args_lowered[0]}))"
+                    )
+                else:
+                    dim = axis + 1  # 1-based
+                    return (
+                        f"(ca.sum({args_lowered[0]}, {dim})"
+                        f" / ca.size({args_lowered[0]}, {dim}))"
+                    )
+
+            # ---- max_reduce / min_reduce ----
+            if op in ("max_reduce", "min_reduce"):
+                fn = "ca.mmax" if op == "max_reduce" else "ca.mmin"
+                if axis is not None:
+                    raise NotImplementedError(
+                        f"CasADi backend does not support {op}() with axis={axis}. "
+                        f"CasADi mmax/mmin only support global (axis=None) reduction."
+                    )
+                return f"{fn}({args_lowered[0]})"
+
+            # ---- prod ----
+            if op == "prod":
+                raise NotImplementedError(
+                    "CasADi backend does not support fr.math.prod(). "
+                    "Use a loop or exp(sum(log(x))) pattern instead."
+                )
+
+            # ---- argmax / argmin ----
+            if op in ("argmax", "argmin"):
+                raise NotImplementedError(
+                    f"CasADi backend does not support {op}(). "
+                    "CasADi has no built-in argmax/argmin function."
+                )
 
         # --- radians / degrees: CasADi has no top-level functions.
         # Use explicit multiplication: x * pi/180 or x * 180/pi.

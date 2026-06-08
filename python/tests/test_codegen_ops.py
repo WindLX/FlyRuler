@@ -322,9 +322,10 @@ _CASADI_NAME_MAP = {
     "abs": "fabs",
     "maximum": "fmax",     # fr.math.max(a,b) → ca.fmax (element-wise)
     "minimum": "fmin",     # fr.math.min(a,b) → ca.fmin (element-wise)
-    "max_reduce": "mmax",
-    "min_reduce": "mmin",
-    "sum": "sum1",
+    "max_reduce": "mmax",  # fr.math.max_reduce(x) → ca.mmax (reduction)
+    "min_reduce": "mmin",  # fr.math.min_reduce(x) → ca.mmin (reduction)
+    # NOTE: sum/mean/prod/argmax/argmin have explicit dispatch in _lower_expr
+    # and are NOT mapped here. sum is handled with axis-aware logic.
 }
 
 # NumPy-specific name overrides
@@ -386,6 +387,14 @@ _SPECIAL_LOWERING: dict[tuple[str, str], str] = {
     ("vector", "ca"): "ca.vec(",
     ("vector", "np"): ".flatten()",
     ("vector", "jnp"): ".flatten()",
+    # Reduction ops: CasADi has explicit dispatch (not generic path)
+    # sum → ca.sum1 (axis=None) / ca.sum2 (axis=0) / ca.sum(x, dim) (axis>=1)
+    ("sum", "ca"): "ca.sum1(",
+    # mean → (ca.sum1(x) / ca.numel(x)) in CasADi
+    ("mean", "ca"): "ca.sum1(",
+    # max_reduce → ca.mmax(x), min_reduce → ca.mmin(x)
+    ("max_reduce", "ca"): "ca.mmax(",
+    ("min_reduce", "ca"): "ca.mmin(",
 }
 
 
@@ -779,10 +788,18 @@ class TestLogicTernaryOps:
 class TestReductionOps:
     """Verify reduction ops lower correctly on all backends.
 
-    CasADi name map: sum→sum1, max_reduce→mmax, min_reduce→mmin
+    CasADi: sum→ca.sum1/ca.sum2/ca.sum(dim), mean→(ca.sum1/ca.numel),
+            max_reduce→ca.mmax, min_reduce→ca.mmin.
+            prod/argmax/argmin: NotImplementedError (CasADi has no built-in).
     """
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
+        if backend_spec.alias == "ca" and op_name in ("prod", "argmax", "argmin"):
+            # CasADi raises NotImplementedError for unsupported reduction ops
+            with pytest.raises(NotImplementedError, match=op_name):
+                _generate_source(_make_reduction_op_system(op_name), backend_spec)
+            return
+
         src = _generate_source(_make_reduction_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         if matcher is not None:
