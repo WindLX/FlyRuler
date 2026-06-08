@@ -96,11 +96,16 @@ class CasADiCodeGen(StructuralCodeGen):
     }
 
     # CasADi-specific backend name overrides for op → CasADi function mapping.
-    # NumPy names that differ in CasADi: abs→fabs, sum→sum1, max/min_reduce→mmax/mmin
+    # NumPy names that differ in CasADi:
+    #   abs→fabs, sum→sum1,
+    #   max/min→fmax/fmin (element-wise, CasADi has no maximum/minimum),
+    #   max_reduce/min_reduce→mmax/mmin (reduction along axis)
     _CASADI_NAME_MAP: dict[str, str] = {
         "abs": "fabs",
-        "max_reduce": "mmax",
-        "min_reduce": "mmin",
+        "maximum": "fmax",      # fr.math.max(a, b) — element-wise binary max
+        "minimum": "fmin",      # fr.math.min(a, b) — element-wise binary min
+        "max_reduce": "mmax",   # fr.math.max_reduce(x) — reduction max
+        "min_reduce": "mmin",   # fr.math.min_reduce(x) — reduction min
         "sum": "sum1",
     }
 

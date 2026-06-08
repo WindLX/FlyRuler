@@ -320,6 +320,8 @@ def _make_matmul_system() -> fr.PyIrBuilder:
 # CasADi name overrides (applied at lowering time)
 _CASADI_NAME_MAP = {
     "abs": "fabs",
+    "maximum": "fmax",     # fr.math.max(a,b) → ca.fmax (element-wise)
+    "minimum": "fmin",     # fr.math.min(a,b) → ca.fmin (element-wise)
     "max_reduce": "mmax",
     "min_reduce": "mmin",
     "sum": "sum1",
