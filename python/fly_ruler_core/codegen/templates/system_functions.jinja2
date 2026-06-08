@@ -18,8 +18,7 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 {% for blk in phase1_blocks %}
     p1 = _block_{{ blk.safe_name }}__phase1(x, xd, p, t, _RESOURCES)
 {% for po in blk.state_outputs %}
-    if {{ po.port }} in p1:
-        signal_bus[{{ po.output_path }}] = p1[{{ po.port }}]
+    signal_bus[{{ po.output_path }}] = p1[{{ po.port }}]
 {% endfor %}
 {% endfor %}
 
@@ -38,20 +37,16 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
     p2 = _block_{{ blk.safe_name }}__phase2(x, xd, p, bu, t, _RESOURCES)
 
 {% for po in blk.input_outputs %}
-    if {{ po.port }} in p2:
-        signal_bus[{{ po.output_path }}] = p2[{{ po.port }}]
+    signal_bus[{{ po.output_path }}] = p2[{{ po.port }}]
 {% endfor %}
 {% for st in blk.state_ports %}
-    if {{ st.port }} in p2:
-        xdot_bus[{{ st.state_path }}] = p2[{{ st.port }}]
+    xdot_bus[{{ st.state_path }}] = p2[{{ st.port }}]
 {% endfor %}
 {% for dst in blk.dstate_ports %}
-    if {{ dst.port }} in p2:
-        xd_next_bus[{{ dst.dstate_path }}] = p2[{{ dst.port }}]
+    xd_next_bus[{{ dst.dstate_path }}] = p2[{{ dst.port }}]
 {% endfor %}
 {% for eff in blk.effects %}
-    if {{ eff.name }} in p2:
-        effects_bus[{{ eff.eff_path }}] = p2[{{ eff.name }}]
+    effects_bus[{{ eff.eff_path }}] = p2[{{ eff.name }}]
 {% endfor %}
 
 {% endfor %}
@@ -62,10 +57,7 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
     # Assemble y from output routing
     y_parts = []
     for _sink, src_path, _start, size in _OUTPUT_ROUTES:
-        if src_path and src_path in signal_bus:
-            y_parts.append({{ flatten_fn }})
-        else:
-            y_parts.append({{ zeros_fn }})  # placeholder
+        y_parts.append({{ flatten_fn }})
     y_flat = {{ cat_fn }} if y_parts else {{ zeros0_fn }}
 
     effects_flat = _pack_effects(effects_bus)
@@ -93,8 +85,7 @@ def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 {% if blk.has_constraints %}
     p2 = _block_{{ blk.safe_name }}__phase2(x, xd, p, bu, t, _RESOURCES)
 {% for st in blk.state_ports %}
-    if {{ st.port }} in p2:
-        constrained_bus[{{ st.state_path }}] = p2[{{ st.port }}]
+    constrained_bus[{{ st.state_path }}] = p2[{{ st.port }}]
 {% endfor %}
 {% else %}
     pass  # no constraints

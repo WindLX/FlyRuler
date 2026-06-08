@@ -18,8 +18,7 @@ def _block_{{ safe_name }}__phase2(x, xd, p, u, t, _RESOURCES):
 {% else %}
     result = {}
 {% for entry in input_outputs %}
-    if {{ entry.name }} not in result:
-        result[{{ entry.name }}] = {{ entry.code }}
+    result[{{ entry.name }}] = {{ entry.code }}
 {% endfor %}
 {% for entry in dynamics %}
     result[{{ entry.name }}] = {{ entry.code }}

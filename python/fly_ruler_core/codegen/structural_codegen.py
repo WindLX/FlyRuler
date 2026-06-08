@@ -540,6 +540,9 @@ class StructuralCodeGen(CodeGenBackend):
             effect_items=effect_items,
             zeros0=self._zeros("(0,)"),
             concat_parts=self._concatenate("parts"),
+            # Pack categories have all entries always present in data.
+            # Unlike _pack_y (output routing) where a signal may not be exported.
+            always_present=True,
         )
         w(src.rstrip())
         w("")

@@ -27,12 +27,16 @@ def _pack_{{ label }}(data, default=None):
 {% else %}
     parts = []
 {% for item in items_ %}
+{% if always_present %}
+    parts.append({{ item.flatten_expr }})
+{% else %}
     if {{ item.path }} in data:
         parts.append({{ item.flatten_expr }})
     elif default is not None:
         parts.append(default[{{ item.start }}:{{ item.start + item.size }}])
     else:
         parts.append({{ item.zeros_expr }})
+{% endif %}
 {% endfor %}
     if not parts:
         return {{ zeros0 }}
