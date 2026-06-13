@@ -40,7 +40,7 @@ onMounted(async () => {
     <div v-if="workspaceReady" class="flex min-h-0 flex-1 gap-1 px-1 pb-1">
       <SystemOverviewPanel
         v-if="uiStore.leftPanelOpen"
-        class="min-h-0 w-64 shrink-0 overflow-hidden rounded-md border border-(--border-color) bg-(--panel-bg)"
+        class="min-h-0 w-75 shrink-0 overflow-hidden rounded-md border border-(--border-color) bg-(--panel-bg)"
       />
       <FlowCanvas class="min-w-0 flex-1" />
       <InspectorPanel

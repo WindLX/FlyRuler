@@ -3,7 +3,10 @@
 :root {
   color-scheme: light;
   --font-ui:
-    "Fira Sans", "Segoe UI", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    "Fira Sans", "Segoe UI", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI",
+    "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC",
+    "Hiragino Sans GB", "WenQuanYi Micro Hei", "Helvetica Neue", Arial,
+    sans-serif;
   --font-mono:
     "Fira Code", "SFMono-Regular", "JetBrains Mono", "Cascadia Code", monospace;
   --shell-bg: #e7eaee;

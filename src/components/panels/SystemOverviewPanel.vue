@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import {
-  ArrowLeft,
-  Box,
-  CircleDot,
-  Route,
-} from "lucide-vue-next";
+import { ArrowLeft, Box, CircleDot, Route } from "lucide-vue-next";
 import { useSystemStore } from "@/stores/systemStore";
 import { useI18n } from "vue-i18n";
+import type { BlockData, PortDecl } from "@/types";
+
+type OverviewBlock = BlockData & {
+  path: string;
+  statesList: PortDecl[];
+  discreteStatesList: PortDecl[];
+  paramsList: PortDecl[];
+};
+
+type VariableKind = "state" | "discrete_state" | "param";
 
 const { t } = useI18n();
 const systemStore = useSystemStore();
@@ -24,6 +29,17 @@ const stats = computed(() => {
     ports: s.system_inputs.length + s.system_outputs.length,
   };
 });
+const blockEntries = computed<OverviewBlock[]>(() => {
+  const s = sys.value;
+  if (!s) return [];
+  return Object.entries(s.blocks).map(([path, block]) => ({
+    ...block,
+    path,
+    statesList: Object.values(block.states ?? {}),
+    discreteStatesList: Object.values(block.discrete_states ?? {}),
+    paramsList: Object.values(block.params ?? {}),
+  }));
+});
 
 function selectNode(name: string) {
   systemStore.selectNode(name);
@@ -37,6 +53,42 @@ function rowClass(id: string) {
   return selectedId.value === id
     ? "border-(--accent) bg-(--accent-soft) text-(--accent)"
     : "border-transparent bg-(--card-bg) text-(--text-secondary) hover:border-(--border-color) hover:bg-(--card-bg-soft)";
+}
+
+function variableBadge(kind: VariableKind) {
+  if (kind === "state") return "X";
+  if (kind === "discrete_state") return "XD";
+  return "P";
+}
+
+function variableBadgeClass(kind: VariableKind) {
+  if (kind === "param") {
+    return "bg-(--text-disabled)/10 text-(--text-disabled)";
+  }
+  return "bg-(--warning)/10 text-(--warning)";
+}
+
+function dimText(dim: number[] | undefined) {
+  return `[${dim?.join(",") || "-"}]`;
+}
+
+function hasVariables(block: OverviewBlock) {
+  return (
+    block.statesList.length > 0 ||
+    block.discreteStatesList.length > 0 ||
+    block.paramsList.length > 0
+  );
+}
+
+function defaultPreview(value: unknown) {
+  if (value === undefined) return "";
+  if (Array.isArray(value)) {
+    return value.length > 3 ? "default" : JSON.stringify(value);
+  }
+  if (typeof value === "object" && value !== null) {
+    return "default";
+  }
+  return String(value);
 }
 </script>
 
@@ -129,7 +181,7 @@ function rowClass(id: string) {
       </div>
     </section>
 
-    <section v-if="sys && Object.keys(sys.blocks).length > 0" class="mb-4">
+    <section v-if="blockEntries.length > 0" class="mb-4">
       <div
         class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
       >
@@ -137,21 +189,99 @@ function rowClass(id: string) {
         {{ t("common.blocks") }}
       </div>
       <div class="space-y-1">
-        <button
-          v-for="block in Object.entries(sys.blocks).map(([path, block]) => ({ ...block, name: path }))"
-          :key="block.name"
-          class="flex w-full min-w-0 items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition-colors"
-          :class="rowClass(block.name)"
-          @click="selectNode(block.name)"
+        <div
+          v-for="block in blockEntries"
+          :key="block.path"
+          class="overflow-hidden rounded-md border transition-colors"
+          :class="rowClass(block.path)"
         >
-          <Box class="h-3.5 w-3.5 shrink-0 text-(--accent)" />
-          <span class="min-w-0 flex-1 truncate font-medium">{{
-            block.name
-          }}</span>
-          <span class="shrink-0 truncate text-xs text-(--text-disabled)">{{
-            block.type_id
-          }}</span>
-        </button>
+          <button
+            class="flex w-full min-w-0 items-center gap-2 px-2 py-1.5 text-left text-sm"
+            @click="selectNode(block.path)"
+          >
+            <Box class="h-3.5 w-3.5 shrink-0 text-(--accent)" />
+            <span class="min-w-0 flex-1 truncate font-medium">{{
+              block.path
+            }}</span>
+            <span class="shrink-0 truncate text-xs text-(--text-disabled)">{{
+              block.type_id
+            }}</span>
+          </button>
+
+          <div
+            v-if="hasVariables(block)"
+            class="border-t border-(--border-color)/70 px-2 py-1.5"
+          >
+            <div class="space-y-1">
+              <div
+                v-for="port in block.statesList"
+                :key="port.path"
+                class="flex min-w-0 items-center gap-1.5 text-[11px]"
+              >
+                <span
+                  class="shrink-0 rounded px-1 py-px text-[10px] font-semibold"
+                  :class="variableBadgeClass('state')"
+                  >{{ variableBadge("state") }}</span
+                >
+                <span class="min-w-0 flex-1 truncate text-(--text-muted)">{{
+                  port.name
+                }}</span>
+                <span
+                  class="shrink-0 font-mono text-[10px] text-(--text-disabled)"
+                  >{{ dimText(port.dim) }}</span
+                >
+                <span
+                  v-if="port.manifold"
+                  class="shrink-0 font-mono text-[10px] text-(--warning)/75"
+                  >{{ port.manifold }}</span
+                >
+              </div>
+
+              <div
+                v-for="port in block.discreteStatesList"
+                :key="port.path"
+                class="flex min-w-0 items-center gap-1.5 text-[11px]"
+              >
+                <span
+                  class="shrink-0 rounded px-1 py-px text-[10px] font-semibold"
+                  :class="variableBadgeClass('discrete_state')"
+                  >{{ variableBadge("discrete_state") }}</span
+                >
+                <span class="min-w-0 flex-1 truncate text-(--text-muted)">{{
+                  port.name
+                }}</span>
+                <span
+                  class="shrink-0 font-mono text-[10px] text-(--text-disabled)"
+                  >{{ dimText(port.dim) }}</span
+                >
+              </div>
+
+              <div
+                v-for="port in block.paramsList"
+                :key="port.path"
+                class="flex min-w-0 items-center gap-1.5 text-[11px]"
+              >
+                <span
+                  class="shrink-0 rounded px-1 py-px text-[10px] font-semibold"
+                  :class="variableBadgeClass('param')"
+                  >{{ variableBadge("param") }}</span
+                >
+                <span class="min-w-0 flex-1 truncate text-(--text-muted)">{{
+                  port.name
+                }}</span>
+                <span
+                  class="shrink-0 font-mono text-[10px] text-(--text-disabled)"
+                  >{{ dimText(port.dim) }}</span
+                >
+                <span
+                  v-if="port.default_value !== undefined"
+                  class="min-w-0 shrink truncate font-mono text-[10px] text-(--text-muted)"
+                  >={{ defaultPreview(port.default_value) }}</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
