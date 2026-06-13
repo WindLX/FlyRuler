@@ -74,6 +74,11 @@ example-hover:
     echo "Running step-response example..."
     uv run python examples/hover_sim.py
 
+# 对比 CasADi / NumPy / JAX 代码生成后端
+example-backends:
+    echo "Comparing CodeGen backends..."
+    uv run python examples/backend_compare.py
+
 # ============================================================
 # 清理
 # ============================================================

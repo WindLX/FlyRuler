@@ -69,7 +69,7 @@ All block parameters live here: look-up table breakpoints/values, motor time con
 
 - Blocks are decorated with `@fr.block`; systems with `@fr.system`.
 - Within `@fr.block`: declare `fr.input`, `fr.state`, `fr.param`; call `fr.output(name, value)`, `fr.dynamics({})`, `fr.constrain({})` — **no `return` statement**.
-- Within `@fr.system`: declare `fr.input`, instantiate blocks with `key="..."`, wire with `fr.connect(src, dst)` or `src >> dst`, call `fr.export(...)` — **no `return` statement**.
+- Within `@fr.system`: declare `fr.input`, instantiate blocks with `name="..."`, wire with `fr.connect(src, dst)` or `src >> dst`, call `fr.export(...)` — **no `return` statement**.
 - `@fr.block` functions receive config via `cfg: SomeConfig = default` keyword argument (config classes are `pydantic.BaseModel`).
 - Interpolator resources: `fr.resource.interpolator(name, grid_points, values, method)` returns a callable used like `interp(motor_rpms[i])`.
 - Constraints: `fr.constrain({state: expr})` enforces state bounds after integration (e.g., `rpm ≥ 0`).

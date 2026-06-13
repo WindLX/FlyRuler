@@ -33,7 +33,7 @@ class TestQuadRotorMotor:
         @fr.system
         def Sys():
             cmd = fr.input("motor_cmds", (4,))
-            rotor = QuadRotorMotor(rotor_config, key="rotor")
+            rotor = QuadRotorMotor(rotor_config, name="rotor")
             fr.connect(cmd, rotor.motor_cmds)
             fr.export(rpm=rotor.motor_rpms_out)
 
@@ -47,7 +47,7 @@ class TestQuadRotorMotor:
         @fr.system
         def Sys():
             cmd = fr.input("motor_cmds", (4,))
-            rotor = QuadRotorMotor(rotor_config, key="rotor")
+            rotor = QuadRotorMotor(rotor_config, name="rotor")
             fr.connect(cmd, rotor.motor_cmds)
             fr.export(rpm=rotor.motor_rpms_out)
 
@@ -62,7 +62,7 @@ class TestQuadRotorMotor:
         @fr.system
         def Sys():
             cmd = fr.input("motor_cmds", (4,))
-            rotor = QuadRotorMotor(rotor_config, key="rotor")
+            rotor = QuadRotorMotor(rotor_config, name="rotor")
             fr.connect(cmd, rotor.motor_cmds)
             fr.export(rpm=rotor.motor_rpms_out)
 
@@ -90,7 +90,7 @@ class TestQuadRotorAerodynamics:
         def Sys():
             rpms = fr.input("motor_rpms", (4,))
             vel = fr.input("vel_body", (3,))
-            aero = QuadRotorAerodynamics(rotor_config, key="aero")
+            aero = QuadRotorAerodynamics(rotor_config, name="aero")
             fr.connect(rpms, aero.motor_rpms)
             fr.connect(vel, aero.vel_body)
             fr.export(force=aero.force_body, moment=aero.moment_body)
@@ -106,7 +106,7 @@ class TestQuadRotorAerodynamics:
         def Sys():
             rpms = fr.input("motor_rpms", (4,))
             vel = fr.input("vel_body", (3,))
-            aero = QuadRotorAerodynamics(rotor_config, key="aero")
+            aero = QuadRotorAerodynamics(rotor_config, name="aero")
             fr.connect(rpms, aero.motor_rpms)
             fr.connect(vel, aero.vel_body)
             fr.export(force=aero.force_body, moment=aero.moment_body)

@@ -30,56 +30,34 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
     )
 
     # 6-DOF rigid body
-    rb = RigidBody6DOF(key="rb")
+    rb = RigidBody6DOF(name="rb")
 
     # Motor dynamics
-    rotor = QuadRotorMotor(cfg, key="rotor")
+    rotor = QuadRotorMotor(cfg, name="rotor")
 
     # Aerodynamic force/moment
-    aero = QuadRotorAerodynamics(cfg, key="aero")
+    aero = QuadRotorAerodynamics(cfg, name="aero")
 
     # Gravity: ConstantGravity outputs force (N) in NED frame,
     # already multiplied by mass. The mass config must match
     # RigidBody6DOF's mass for consistency.
-    gravity = ConstantGravity(key="gravity")
+    gravity = ConstantGravity(name="gravity")
 
     # Rotate gravity force from NED to body frame only (no mass multiplication —
     # ConstantGravity already includes mass).
-    @fr.block
-    def _GravityForce():
-        """Rotate gravity force from NED to body frame."""
-        g_ned = fr.input("g_ned", (3,), description="Gravity force in NED (N)")
-        quat = fr.input("quat", (4,), description="Body->NED quaternion")
-        q_nb = conjugate(quat)
-        g_body = rotate_vector(q_nb, g_ned)
-        fr.output(
-            "force_body",
-            g_body,
-            dim=(3,),
-            description="Gravity force in body frame (N)",
-        )
-
-    grav_force = _GravityForce(key="grav_force")
-    fr.connect(gravity.g_ned, grav_force.g_ned)
-    fr.connect(rb.quat_out, grav_force.quat)
+    g_body = rotate_vector(conjugate(rb.quat_out), gravity.g_ned)
 
     # Force sum block
-    @fr.block
-    def _ForceSum():
-        fa = fr.input("fa", (3,))
-        fb = fr.input("fb", (3,))
-        fr.output("total", fa + fb, dim=(3,))
-
-    force_sum = _ForceSum(key="force_sum")
-    fr.connect(aero.force_body, force_sum.fa)
-    fr.connect(grav_force.force_body, force_sum.fb)
-    fr.connect(force_sum.total, rb.force_body)
+    force_sum = aero.force_body + g_body
 
     # Connections
-    fr.connect(motor_cmds, rotor.motor_cmds)
-    fr.connect(rotor.motor_rpms_out, aero.motor_rpms)
-    fr.connect(rb.vel_body_out, aero.vel_body)
-    fr.connect(aero.moment_body, rb.moment_body)
+    motor_cmds >> rotor.motor_cmds
+
+    rotor.motor_rpms_out >> aero.motor_rpms
+    rb.vel_body_out >> aero.vel_body
+
+    force_sum >> rb.force_body
+    aero.moment_body >> rb.moment_body
 
     fr.export(
         pos_ned=rb.pos_ned_out,

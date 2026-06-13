@@ -274,11 +274,17 @@ TrimSpec(
 
 `examples/free_fall.py` demonstrates the zero-throttle behavior. Because NED z is positive downward, free fall should increase `pos_ned[2]` and `vel_ned[2]`.
 
+`examples/backend_compare.py` compiles the same model with CasADi, NumPy, and
+JAX when installed. It writes `generated_casadi_flyruler.py`,
+`generated_numpy_flyruler.py`, and `generated_jax_flyruler.py`, then compares
+one continuous dynamics evaluation against the NumPy result.
+
 Run examples:
 
 ```bash
 uv run python examples/free_fall.py
 uv run python examples/hover_sim.py
+uv run python examples/backend_compare.py
 ```
 
 ## Files
@@ -291,6 +297,7 @@ uv run python examples/hover_sim.py
 | `config.toml`                 | Physical parameters and lookup tables                 |
 | `examples/free_fall.py`       | Zero-throttle free-fall example                       |
 | `examples/hover_sim.py`       | Hover trim and command-offset simulation              |
+| `examples/backend_compare.py` | CasADi/NumPy/JAX codegen comparison                   |
 
 ## Development
 

@@ -10,21 +10,12 @@ from fr_quad.config import load_config
 from fr_quad.system import QuadSystem, build_initial_state
 
 
-def _get_resource_map(ir: fr.PyIrBuilder) -> dict:
-    from fly_ruler_core.core.api.resource_namespace import _RESOURCE_REGISTRY
-
-    return {
-        p: _RESOURCE_REGISTRY[p] for p in ir.resource_paths if p in _RESOURCE_REGISTRY
-    }
-
-
 def main() -> None:
     config = QuadRotorConfig()
     ir = QuadSystem(config, name="free_fall")
     model = fr.Compiler(
         fr.CompilerSpec(backend="numpy", integrator="rk4", dt=0.01)
     ).compile(ir)
-    resources = _get_resource_map(ir)
 
     config_path = Path(__file__).parent.parent / "config.toml"
     _rotor_cfg, rb_params = load_config(config_path)
@@ -51,9 +42,7 @@ def main() -> None:
 
     for i in range(501):
         t = i * 0.01
-        xs, ys, _effects = model.discrete_fn(
-            t, x, xd, u0, p0, 1, resource_data=resources
-        )
+        xs, ys, _effects = model.discrete_fn(t, x, xd, u0, p0, 1)
         x = xs[0]
         y = model.get_y(ys[0])
         if i % 50 == 0:

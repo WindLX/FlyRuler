@@ -10,7 +10,6 @@ from pathlib import Path
 
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core.core.api.resource_namespace import _RESOURCE_REGISTRY
 from fly_ruler_std.runtime.trim import TrimResult, TrimSolver, TrimSpec
 
 from fr_quad.config import load_config
@@ -71,12 +70,6 @@ def trim_model(model: fr.CompiledModel, rb_params: dict[str, np.ndarray]) -> Tri
     return result
 
 
-def _get_resource_map(ir: fr.PyIrBuilder) -> dict:
-    return {
-        p: _RESOURCE_REGISTRY[p] for p in ir.resource_paths if p in _RESOURCE_REGISTRY
-    }
-
-
 def main() -> None:
     config_path = Path(__file__).parent.parent / "config.toml"
     rotor_config, rb_params = load_config(config_path)
@@ -85,7 +78,7 @@ def main() -> None:
     ir_casadi = QuadSystem(rotor_config, name="hover")
     fr.dump_system_to_file(ir_casadi, "quad_system.json")
     model_casadi = fr.Compiler(
-        fr.CompilerSpec(backend="casadi", integrator="rk4", dt=0.01)
+        fr.CompilerSpec(backend="casadi", integrator="rk4", dt=0.01, output_dir="./")
     ).compile(ir_casadi)
 
     trim_result = trim_model(model_casadi, rb_params)
@@ -104,7 +97,6 @@ def main() -> None:
     model = fr.Compiler(
         fr.CompilerSpec(backend="numpy", integrator="rk4", dt=0.01)
     ).compile(ir_numpy)
-    resources = _get_resource_map(ir_numpy)
 
     p_map = _build_p_map(model, rb_params)
     p0 = model.p.build(p_map)
@@ -118,9 +110,7 @@ def main() -> None:
         print(f"{'t/s':>6}  {'z/m':>10}  {'vz/(m/s)':>12}  {'rpm_mean':>12}")
         for i in range(501):
             t = i * 0.01
-            xs, ys, _effects = model.discrete_fn(
-                t, x, xd0, u, p0, 1, resource_data=resources
-            )
+            xs, ys, _effects = model.discrete_fn(t, x, xd0, u, p0, 1)
             x = xs[0]
             y = model.get_y(ys[0])
             if i % 50 == 0:
