@@ -4,13 +4,13 @@
 
 ## 可用函数
 
-| 函数                                    | 说明                   |
-| --------------------------------------- | ---------------------- |
-| `Atmosphere.atmos76(backend, altitude)` | 计算给定高度的大气状态 |
+| 函数              | 说明                   |
+| ----------------- | ---------------------- |
+| `atmos76(altitude)` | 计算给定高度的大气状态 |
 
-## `Atmosphere` 结构
+## `AtmResult` 结构
 
-`atmos76()` 返回一个具名结构，字段包括：
+`atmos76()` 返回一个 `TypedDict`，字段包括：
 
 | 字段                 | 单位                           | 说明            |
 | -------------------- | ------------------------------ | --------------- |
@@ -23,12 +23,13 @@
 | `sqrt_density_ratio` | —                              | √σ              |
 | `temp_ratio`         | —                              | 温度比 θ = T/T₀ |
 
-## `Atmosphere.atmos76(backend, altitude)`
+## `atmos76(altitude)`
 
 | 参数       | 单位         | 说明          |
 | ---------- | ------------ | ------------- |
-| `backend`  | —            | 数学后端      |
 | `altitude` | $\mathrm{m}$ | 几何/位势高度 |
+
+返回类型为 `AtmResult`，可直接按字段访问。
 
 ## 使用说明
 
@@ -39,11 +40,11 @@
 ## 示例
 
 ```python
-from fly_ruler_std.libs.atmosphere import Atmosphere
+from fly_ruler_std.libs.atmosphere import atmos76
 
-atm = Atmosphere.atmos76(NumpyBackend, 5000.0)  # 5 km
-rho = atm.density         # 密度
-a = atm.speed_of_sound    # 声速
+atm = atmos76(5000.0)  # 5 km
+rho = atm["density"]         # 密度
+a = atm["speed_of_sound"]    # 声速
 ```
 
 ## 相关页面

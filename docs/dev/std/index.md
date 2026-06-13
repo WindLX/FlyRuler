@@ -6,14 +6,13 @@
 
 ```
 fly_ruler_std/
-├── blocks/          # 15 个标准 Block
+├── blocks/          # 标准 Block（@fr.block 函数）
 │   ├── physics/     # RigidBody6DOF, ConstantGravity, WGS84Gravity
 │   ├── wind/        # SteadyWind, WindShear, DrydenTurbulence
 │   ├── continous/   # StateSpace, TransferFunction, BoundedIntegrator, Derivative, ZeroPole
 │   ├── actuator/    # SimpleActuator
 │   ├── discrete/    # Delay, Memory
-│   ├── registry.py  # @register 装饰器 + catalog
-│   └── std.py       # Block 基类包装
+│   └── registry.py  # @register 装饰器 + catalog
 ├── libs/            # 工程函数库
 │   ├── atmosphere.py
 │   ├── coordinates.py
@@ -21,14 +20,14 @@ fly_ruler_std/
 │   ├── units.py
 │   └── linear_system/
 ├── runtime/         # 运行时工具
-│   ├── record/      # Recorder
+│   ├── record/      # Recorder + Loader
 │   ├── trim/        # TrimSolver + TrimSpec
 │   ├── linearize/   # LinearizationSolver
 │   └── debugger/    # Debugger (WIP)
 └── codegen/         # CasADi → C++ 原生代码生成
 ```
 
-注意：`backends/` 和 `integrator/` 已迁移到 `fly_ruler_core`。
+注意：`backends/` 和 `integrator/` 已迁移到 `fly_ruler_core`。标准 Block 不再基于类继承，而是使用 `@fr.block` signal-first 函数。
 
 ## 设计原则
 

@@ -23,34 +23,36 @@
 
 ```json
 {
+  "schema": "fly-ruler.system-ir",
   "name": "AircraftSystem",
-  "blocks": [
-    {
-      "name": "PID",
+  "blocks": {
+    "PID": {
+      "key": "PID",
       "type_id": "PIDController",
       "config": { "kp": 1.0 },
-      "interface": {
-        "inputs": {
-          "setpoint": { "name": "setpoint", "dim": [1], "dtype": "Float", "description": "", "unit": "" }
-        },
-        "outputs": {
-          "control": { "name": "control", "dim": [1], "dtype": "Float", "description": "", "unit": "" }
-        },
-        "states": {},
-        "discrete_states": {},
-        "params": {}
-      }
+      "inputs": {
+        "setpoint": { "name": "setpoint", "path": "Root.PID::setpoint", "dim": [1], "dtype": "Float", "kind": "input", "description": "", "unit": "" }
+      },
+      "outputs": {
+        "control": { "name": "control", "path": "Root.PID::control", "dim": [1], "dtype": "Float", "kind": "output", "description": "", "unit": "" }
+      },
+      "states": {},
+      "discrete_states": {},
+      "params": {},
+      "output_exprs": {},
+      "dynamics": {},
+      "next_step": {},
+      "constraints": {},
+      "effects": {}
     }
-  ],
-  "subsystems": [],
+  },
   "connections": [
     { "src": "RefSource::output", "dst": "PID::setpoint" }
   ],
-  "exposed_inputs": [],
-  "exposed_outputs": [],
-  "interface_aliases": [
-    { "name": "attitude", "port_paths": ["IMU::quat", "IMU::omega"] }
-  ]
+  "system_inputs": [],
+  "system_outputs": [],
+  "resources": {},
+  "subsystems": []
 }
 ```
 
@@ -58,21 +60,21 @@
 
 | 字段 | 类型 | 说明 |
 | ---- | ---- | ---- |
+| `schema` | string | 固定为 `"fly-ruler.system-ir"` |
 | `name` | string | 系统名称 |
-| `blocks` | object[] | 当前层级的 Block 列表 |
-| `blocks[].name` | string | Block 实例名称 |
+| `blocks` | `Record<string, BlockData>` | 按路径名索引的 Block 字典 |
+| `blocks[].key` | string | Block 实例名 / 路径 |
 | `blocks[].type_id` | string | Block 类名 |
 | `blocks[].config` | object | Block 实例化配置参数 |
-| `blocks[path].interface` | object | `BlockInterface` 端口元数据，按类别分组（inputs / outputs / states / discrete_states / params） |
-| `subsystems` | object[] | 递归嵌套的子系统列表，结构与顶层相同 |
+| `blocks[].inputs` / `outputs` / `states` / `discrete_states` / `params` | object | 顶层端口声明，键为端口名，值为 `PortDecl` |
+| `blocks[].output_exprs` / `dynamics` / `next_step` / `constraints` / `effects` | object | 代码生成元数据 |
 | `connections` | object[] | 当前层级内部连接列表 |
 | `connections[].src` | string | 源端口相对路径，格式 `owner::port_name` |
 | `connections[].dst` | string | 目标端口相对路径 |
-| `exposed_inputs` | object[] | 暴露输入端口列表，含 `target_port_path` 指向内部目标端口 |
-| `exposed_outputs` | object[] | 暴露输出端口列表 |
-| `interface_aliases` | object[] | `SystemInterface.alias()` 定义的语义变量组 |
-| `interface_aliases[].name` | string | 别名名称 |
-| `interface_aliases[].port_paths` | string[] | 该别名绑定的端口路径列表 |
+| `system_inputs` | object[] | 暴露输入端口列表，含 `signal_kind` 标记 |
+| `system_outputs` | object[] | 暴露输出端口列表 |
+| `resources` | object | 资源元数据（`Record<string, ResourceMeta>`） |
+| `subsystems` | object[] | 递归嵌套的子系统列表（当前实现恒为空） |
 
 ### 端口路径规则
 

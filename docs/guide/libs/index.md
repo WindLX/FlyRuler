@@ -18,7 +18,7 @@
 | ------------------------ | ------------------------------------------------- |
 | 机体系速度 → 迎角/侧滑角 | `coordinates.body_vel_to_aero()`                  |
 | 四元数 → Euler 角        | `rotation.Quaternion.to_euler()`                  |
-| 高度 → 大气密度          | `atmosphere.Atmosphere.atmos76()`                 |
+| 高度 → 大气密度          | `atmosphere.atmos76()`                            |
 | 状态空间 → 传递函数      | `linear_system.tf2ss()` / `linear_system.ss2tf()` |
 | LQR 控制器增益           | `linear_system.lqr()`                             |
 | ft → m                   | `units.Length.ft_to_m()`                          |

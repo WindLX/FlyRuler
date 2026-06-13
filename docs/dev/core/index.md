@@ -58,7 +58,7 @@ import fly_ruler_core as fr
 
 - **装饰器与声明**：`@fr.block`、`@fr.system`、`fr.input`、`fr.state`、`fr.dstate`、
   `fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.constrain`、
-  `fr.effects`、`fr.export`、`fr.connect`（以及 `>>` 操作符）、`fr.outputs`（兼容旧写法）
+  `fr.effects`、`fr.export`、`fr.connect`（以及 `>>` 操作符）、`fr.outputs`（旧兼容写法）
 - **命名空间**：`fr.math`、`fr.resource`
 - **核心类型**：`Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、
   `SystemDefinition`、`VariableSpace`
@@ -71,8 +71,8 @@ import fly_ruler_core as fr
 
 ## 与 std 的关系
 
-- `fly_ruler_core` 负责：建模 DSL、拓扑分析、代码生成、编译产物（`CompiledModel`）。
-- `fly_ruler_std` 负责：标准 Block 实现、`MathBackend` 后端协议、物理库、Recorder/Trim/Linearization 运行时工具。
+- `fly_ruler_core` 负责：建模 DSL、拓扑分析、代码生成、编译产物（`CompiledModel`）、`MathBackend` 后端协议。
+- `fly_ruler_std` 负责：标准 Block 实现、物理库、Recorder/Trim/Linearization 运行时工具。
 
 `fly_ruler_std` 完全构建在 `fly_ruler_core` 之上；新增标准 Block 不涉及 core 变更。
 

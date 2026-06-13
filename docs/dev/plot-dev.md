@@ -44,7 +44,7 @@ toolkit/fly_ruler_plot/
 
 ```
 CLI (--data-dir) → DuckDB 扫描 .parquet 文件
-     → Hono API (/api/catalog, /api/structure/:file, /api/data, /api/events)
+     → Hono API (/api/catalog, /api/catalog/:sourceId, /api/data, /api/events)
      → Vue 前端 (api/client.ts)
      → Pinia Store → ECharts
 ```

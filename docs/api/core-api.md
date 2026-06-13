@@ -23,7 +23,7 @@ def Gain(cfg: dict | None = None):
     fr.effects(y_norm=fr.math.norm(y))
 ```
 
-block 调用必须显式传 `key`：
+block 调用必须显式传 `name`：
 
 ```python
 gain = Gain(name="gain")
@@ -112,7 +112,7 @@ norm = m.norm(vec)
 - **双曲函数**：`sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`
 - **指数/对数**：`exp`, `log`, `log10`, `sqrt`, `power`
 - **取整/绝对值**：`abs`, `sign`, `ceil`, `floor`, `round`
-- **比较/裁剪**：`max`, `min`, `clip`
+- **比较/裁剪**：`max`, `min`, `clip`, `greater_than`, `less_than`, `greater_equal`, `less_equal`
 - **线性代数**：`matmul`, `transpose`, `dot`, `cross`, `hadamard`, `norm`
 - **矩阵分解**：`det`, `inv`, `solve`
 - **逻辑选择**：`where`, `if_else`, `logic_and`, `logic_or`, `logic_not`

@@ -39,7 +39,7 @@ FlyRuler 标准库中的模型、端口、单位和数据记录格式遵循以�
 
 - `SteadyWind.wind_direction` → **deg**
 - `WGS84Gravity.lla` 纬经度 → **deg**
-- `Atmosphere.atmos76()` 高度 → **m**（内部转位势高度）
+- `atmos76()` 高度 → **m**（内部转位势高度）
 
 ## 端口命名
 
