@@ -85,7 +85,7 @@ class TestCasADiSourceStructure:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             u >> b.u
             fr.export(y=b.y)
 
@@ -118,7 +118,7 @@ class TestCasADiSourceStructure:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -139,7 +139,7 @@ class TestCasADiSourceStructure:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y1=b.y1, y2=b.y2)
 
@@ -159,7 +159,7 @@ class TestCasADiSourceStructure:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             u >> b.u
             fr.export(y=b.y)
 
@@ -197,7 +197,7 @@ class TestCasADiExpressionLowering:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -217,7 +217,7 @@ class TestCasADiExpressionLowering:
         @fr.system
         def S():
             inp = fr.input("u", (2, 3))
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -233,7 +233,7 @@ class TestCasADiExpressionLowering:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.y)
 
         src = _compile_casadi(S())
@@ -246,7 +246,7 @@ class TestCasADiExpressionLowering:
 
         @fr.system
         def S():
-            c = Const(key="c")
+            c = Const(name="c")
             fr.export(y=c.y)
 
         src = _compile_casadi(S())
@@ -262,7 +262,7 @@ class TestCasADiExpressionLowering:
         @fr.system
         def S():
             inp = fr.input("inp", 1)
-            p = P(key="p")
+            p = P(name="p")
             inp >> p.u
             fr.export(y=p.y)
 
@@ -296,7 +296,7 @@ class TestCasADiExpressionLowering:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.y)
 
         src = _compile_casadi(S())
@@ -322,7 +322,7 @@ class TestCasADiMultiDim:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.y)
 
         src = _compile_casadi(S())
@@ -339,7 +339,7 @@ class TestCasADiMultiDim:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -365,7 +365,7 @@ class TestCasADiParamDefaults:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            p = P(key="p")
+            p = P(name="p")
             inp >> p.u
             fr.export(y=p.y)
 
@@ -382,7 +382,7 @@ class TestCasADiParamDefaults:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            p = P(key="p")
+            p = P(name="p")
             inp >> p.u
             fr.export(y=p.y)
 
@@ -404,13 +404,27 @@ class TestCasADiResourceInit:
             pass
 
         src = _compile_casadi(Empty())
-        assert "_init_resources" in src
-        assert "_build_interpolator" in src
+        assert "_RESOURCES = {" in src
+        assert "_init_resources" not in src
+        assert "_build_interpolator" not in src
 
     def test_interpolant_used_in_resource_init(self):
-        @fr.system
-        def Empty():
-            pass
+        @fr.block
+        def Lookup():
+            x = fr.input("x", 1)
+            tbl = fr.resource.interpolator(
+                "tbl",
+                grid_points=[[0.0, 1.0]],
+                values=[0.0, 1.0],
+            )
+            fr.output("y", tbl(x))
 
-        src = _compile_casadi(Empty())
+        @fr.system
+        def S():
+            x = fr.input("x", 1)
+            lk = Lookup(name="lk")
+            x >> lk.x
+            fr.export(y=lk.y)
+
+        src = _compile_casadi(S())
         assert "interpolant" in src.lower()

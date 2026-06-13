@@ -59,7 +59,7 @@ System 是一个作用域，不是函数。`fr.export()` 是一个声明动作�
 @fr.system
 def ClosedLoop():
     ref = fr.input("ref", 3)
-    plant = Plant(key="plant")
+    plant = Plant(name="plant")
     
     ref >> plant.u
     fr.export(y=plant.y)      # 声明系统输出，不 return
@@ -353,7 +353,7 @@ def ControlLoop():
 @fr.system
 def ControlLoop():
     ref = fr.input("ref", 3)
-    plant = Plant(key="plant")
+    plant = Plant(name="plant")
     
     ref >> plant.u
     fr.export(y=plant.y)
@@ -439,7 +439,7 @@ fr.math.norm(a), fr.math.dot(a, b), fr.math.stack([a, b])
 @fr.system
 def MySystem():
     u = fr.input("u", 3)
-    plant = Plant(key="plant")
+    plant = Plant(name="plant")
     
     (u + [1.0, 2.0, 3.0]) >> plant.u    # 自动创建 Expr Block
     fr.export(y=plant.y * 2.0)           # 自动创建 Expr Block
@@ -556,7 +556,7 @@ def InnerController():
 @fr.system
 def OuterSystem():
     ref = fr.input("ref", 3)
-    inner = InnerController(key="inner")
+    inner = InnerController(name="inner")
     
     ref >> inner.err
     fr.export(cmd=inner.cmd)
@@ -603,7 +603,7 @@ def SpringMass(m: float = 1.0, k: float = 1.0, c: float = 0.1):
 @fr.system
 def ClosedLoop():
     ref = fr.input("ref", 1)
-    plant = SpringMass(key="plant", m=2.0, k=10.0)
+    plant = SpringMass(name="plant", m=2.0, k=10.0)
     
     ref >> plant.f
     fr.export(x=plant.x, v=plant.v, energy=plant.energy)
@@ -633,7 +633,7 @@ def AeroForce():
 @fr.system
 def Aircraft():
     alpha = fr.input("alpha", 1)
-    aero = AeroForce(key="aero")
+    aero = AeroForce(name="aero")
     
     alpha >> aero.alpha
     fr.export(cl=aero.cl)

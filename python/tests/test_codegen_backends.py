@@ -103,7 +103,7 @@ def _make_spring_mass():
     @fr.system
     def S():
         u = fr.input("u", 1)
-        sm = SM(key="sm")
+        sm = SM(name="sm")
         u >> sm.f
         fr.export(y=sm.pos)
 
@@ -240,7 +240,7 @@ def _make_simple_ode():
     @fr.system
     def S():
         u = fr.input("u", 1)
-        b = B(key="b")
+        b = B(name="b")
         fr.connect(u, b.u)
         fr.export(y=b.y)
 
@@ -465,7 +465,7 @@ class TestCrossBackendArithmetic:
         def S():
             a = fr.input("a", 1)
             b = fr.input("b", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             a >> blk.a
             b >> blk.b
             fr.export(y=blk.y)
@@ -494,7 +494,7 @@ class TestCrossBackendArithmetic:
         def S():
             a = fr.input("a", 1)
             b = fr.input("b", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             a >> blk.a
             b >> blk.b
             fr.export(y=blk.y)
@@ -520,7 +520,7 @@ class TestCrossBackendArithmetic:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -545,7 +545,7 @@ class TestCrossBackendArithmetic:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -595,7 +595,7 @@ class TestCrossBackendResources:
         @fr.system
         def S():
             alpha = fr.input("alpha", (1,))
-            lk = Lookup(key="lk")
+            lk = Lookup(name="lk")
             fr.connect(alpha, lk.alpha)
             fr.export(cl=lk.cl)
 
@@ -679,7 +679,7 @@ class TestCrossBackendResources:
         @fr.system
         def S():
             alpha = fr.input("alpha", (1,))
-            lk = Lookup(key="lk")
+            lk = Lookup(name="lk")
             fr.connect(alpha, lk.alpha)
             fr.export(cl=lk.cl)
 

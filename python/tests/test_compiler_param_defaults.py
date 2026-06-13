@@ -46,9 +46,7 @@ class _NumpyMiniBackend:
 
 
 def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
-    return fr.Compiler(
-        fr.CompilerSpec(dt=0.01)
-    ).compile(ir, backend=_NumpyMiniBackend)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir, backend=_NumpyMiniBackend)
 
 
 @fr.block
@@ -60,7 +58,7 @@ def ParamDefaultsComp():
 def test_build_p_uses_declared_param_defaults() -> None:
     @fr.system
     def Sys():
-        ParamDefaultsComp(key="block")
+        ParamDefaultsComp(name="block")
         fr.export()
 
     ir = Sys(name="default_param_test")
@@ -74,7 +72,7 @@ def test_build_p_uses_declared_param_defaults() -> None:
 def test_build_p_overrides_only_provided_params() -> None:
     @fr.system
     def Sys():
-        ParamDefaultsComp(key="block")
+        ParamDefaultsComp(name="block")
         fr.export()
 
     ir = Sys(name="default_param_override_test")

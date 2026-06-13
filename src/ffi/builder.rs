@@ -38,7 +38,7 @@ thread_local! {
     /// Must always be accessed while the Python GIL is held.
     /// `RefCell` provides runtime borrow checking; `Py<T>` ensures
     /// the Python object is kept alive while registered.
-    static CURRENT_BUILDER: RefCell<Option<Py<PyIrBuilder>>> = RefCell::new(None);
+    static CURRENT_BUILDER: RefCell<Option<Py<PyIrBuilder>>> = const { RefCell::new(None) };
 }
 
 /// Borrow the current builder from TLS, or return a clear error.
@@ -53,7 +53,7 @@ where
             Some(py_builder) => {
                 let bound = py_builder.bind(py);
                 let mut builder = bound.borrow_mut();
-                f(&mut *builder)
+                f(&mut builder)
             }
             None => Err(FlyRulerError::BuilderError {
                 message: format!(
@@ -79,14 +79,14 @@ enum ScopeFrame {
 impl ScopeFrame {
     fn kind_str(&self) -> &'static str {
         match self {
-            ScopeFrame::System { .. } => "system",
+            ScopeFrame::System => "system",
             ScopeFrame::Subsystem { .. } => "subsystem",
             ScopeFrame::Block { .. } => "block",
         }
     }
     fn path(&self) -> &str {
         match self {
-            ScopeFrame::System { .. } => "Root",
+            ScopeFrame::System => "Root",
             ScopeFrame::Subsystem { path, .. } => path.as_str(),
             ScopeFrame::Block { path, .. } => path.as_str(),
         }
@@ -147,7 +147,7 @@ impl PyIrBuilder {
     /// (e.g., `fr.connect`, `fr.export`).
     fn require_system_or_subsystem_scope(&self, fn_name: &str) -> Result<(), PyErr> {
         match self.scope_stack.last() {
-            Some(ScopeFrame::System { .. }) | Some(ScopeFrame::Subsystem { .. }) => Ok(()),
+            Some(ScopeFrame::System) | Some(ScopeFrame::Subsystem { .. }) => Ok(()),
             _ => Err(FlyRulerError::BuilderError {
                 message: format!("{fn_name}: only valid inside @fr.system or a subsystem."),
             }
@@ -190,7 +190,7 @@ impl PyIrBuilder {
         // Also fix output_exprs — substitute old paths with new paths
         for (_, expr) in blk.output_exprs.iter_mut() {
             let mut map = std::collections::HashMap::new();
-            for (pname, _decl) in &blk.inputs {
+            for pname in blk.inputs.keys() {
                 let old_in_path = make_port_path(old_prefix, pname);
                 let new_in_path = make_port_path(&key, pname);
                 map.insert(old_in_path, new_in_path);
@@ -257,7 +257,7 @@ impl PyIrBuilder {
 
     fn end_system(mut slf: PyRefMut<'_, Self>) -> PyResult<()> {
         match slf.scope_stack.last() {
-            Some(ScopeFrame::System { .. }) => {
+            Some(ScopeFrame::System) => {
                 slf.scope_stack.pop();
                 // Deregister from thread-local.
                 CURRENT_BUILDER.with(|cell| {
@@ -279,7 +279,7 @@ impl PyIrBuilder {
     /// etc.) operate on the subsystem IR until `end_subsystem` is called.
     fn begin_subsystem(&mut self, name: &str) -> PyResult<String> {
         match self.scope_stack.last() {
-            Some(ScopeFrame::System { .. }) | Some(ScopeFrame::Subsystem { .. }) => {}
+            Some(ScopeFrame::System) | Some(ScopeFrame::Subsystem { .. }) => {}
             _ => {
                 return Err(FlyRulerError::BuilderError {
                     message: "begin_subsystem: must be inside a system or subsystem scope.".into(),
@@ -384,17 +384,17 @@ impl PyIrBuilder {
         Ok(PySubsystemHandle::new(sub_path, sub_name, ports))
     }
 
-    fn begin_block(&mut self, key: &str, type_id: &str) -> PyResult<String> {
+    fn begin_block(&mut self, name: &str, type_id: &str) -> PyResult<String> {
         let parent_path = self
             .scope_stack
             .last()
             .map(|s| s.path().to_string())
             .unwrap_or_else(|| ROOT_NAME.to_string());
-        let path = make_block_path(&parent_path, key);
+        let path = make_block_path(&parent_path, name);
         self.ir.blocks.insert(
             path.clone(),
             BlockIr {
-                key: key.to_string(),
+                name: name.to_string(),
                 type_id: type_id.to_string(),
                 config: Value::Object(serde_json::Map::new()),
                 inputs: HashMap::new(),
@@ -471,7 +471,7 @@ impl PyIrBuilder {
             .ir
             .blocks
             .iter()
-            .map(|(p, b)| (p.clone(), b.key.clone(), b.type_id.clone()))
+            .map(|(p, b)| (p.clone(), b.name.clone(), b.type_id.clone()))
             .collect();
         blocks.sort_by(|a, b| a.0.cmp(&b.0));
         blocks
@@ -545,7 +545,7 @@ pub fn fr_input(
     let dtype_enum = DType::try_from_str(dtype)?;
     with_current_builder(py, "fr.input", |builder| {
         let kind = match builder.scope_stack.last() {
-            Some(ScopeFrame::System { .. }) | Some(ScopeFrame::Subsystem { .. }) => {
+            Some(ScopeFrame::System) | Some(ScopeFrame::Subsystem { .. }) => {
                 SignalKind::SystemInput
             }
             Some(ScopeFrame::Block { .. }) => SignalKind::Input,
@@ -905,17 +905,17 @@ pub fn fr_connect(py: Python<'_>, src_signal: PySignal, dst_signal: PySignal) ->
         }
 
         // If src is an expression (no path), auto-lower to ExprBlock
-        if src_path.is_empty() {
-            if let Some(expr_node) = src_expr_node {
-                let synth_name = builder.next_expr_name("connect");
-                let synth = auto_expr_block(&synth_name, &expr_node, &builder.ir);
-                let correct_path = builder.register_synthetic_block(&synth);
-                builder.ir.connections.push(ConnectionIr {
-                    src: make_port_path(&correct_path, "out"),
-                    dst: dst_path,
-                });
-                return Ok(());
-            }
+        if src_path.is_empty()
+            && let Some(expr_node) = src_expr_node
+        {
+            let synth_name = builder.next_expr_name("connect");
+            let synth = auto_expr_block(&synth_name, &expr_node, &builder.ir);
+            let correct_path = builder.register_synthetic_block(&synth);
+            builder.ir.connections.push(ConnectionIr {
+                src: make_port_path(&correct_path, "out"),
+                dst: dst_path,
+            });
+            return Ok(());
         }
 
         if src_path.is_empty() {

@@ -458,7 +458,7 @@ def Plant(m: float = 1.0, k: float = 1.0):
 @fr.system
 def ClosedLoop():
     ref = fr.input("ref", 1)
-    plant = Plant(key="plant", m=2.0, k=10.0)
+    plant = Plant(name="plant", m=2.0, k=10.0)
     ref >> plant.f
     fr.export(y=plant.x)
 

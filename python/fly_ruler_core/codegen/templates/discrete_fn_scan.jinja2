@@ -1,6 +1,6 @@
 def discrete_fn(
     t0, x0_flat, xd0_flat, u_flat, p_flat,
-    n_steps, resource_data=None,
+    n_steps,
 ):
     """Multi-step integrator with inlined {{ integrator_name }} tableau
     (JAX ``lax.scan`` variant)."""
@@ -22,11 +22,11 @@ def discrete_fn(
 
 {% endif %}
         k{{ s.index }}, _, _, _ = continuous_fn(
-            t_step + _DT * {{ s.c }}, x_stage, xd, u_flat, p_flat, resource_data)
+            t_step + _DT * {{ s.c }}, x_stage, xd, u_flat, p_flat)
 {% else %}
         # Stage {{ s.index }}: c = {{ s.c }}
         k{{ s.index }}, _, _, _ = continuous_fn(
-            t_step + _DT * {{ s.c }}, x, xd, u_flat, p_flat, resource_data)
+            t_step + _DT * {{ s.c }}, x, xd, u_flat, p_flat)
 {% endif %}
 {% endfor %}
         # Assembly (combine stages)
@@ -39,9 +39,9 @@ def discrete_fn(
 {% endif %}
 
         x_next = constrain_fn(
-            t_step + _DT, x_next, xd, u_flat, p_flat, resource_data)
+            t_step + _DT, x_next, xd, u_flat, p_flat)
         _, xd_next, y, effects = continuous_fn(
-            t_step + _DT, x_next, xd, u_flat, p_flat, resource_data)
+            t_step + _DT, x_next, xd, u_flat, p_flat)
         return (x_next, xd_next), (x_next, y, effects)
 
     init = (x0_flat, xd0_flat)

@@ -400,9 +400,7 @@ class _NumpyMiniBackend:
 def _compile(
     builder: fr.PyIrBuilder, backend: type = _NumpyMiniBackend
 ) -> fr.CompiledModel[Any]:
-    return fr.Compiler(
-        fr.CompilerSpec(dt=0.01)
-    ).compile(builder, backend=backend)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(builder, backend=backend)
 
 
 # ----- Schema helpers -----
@@ -458,7 +456,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -472,7 +470,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -497,7 +495,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -513,7 +511,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -527,7 +525,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -541,7 +539,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -556,7 +554,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -573,7 +571,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -592,7 +590,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -610,7 +608,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -624,7 +622,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -640,7 +638,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -656,7 +654,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -672,7 +670,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -687,7 +685,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         with pytest.raises(TypeError, match="requires either dim or default"):
@@ -703,7 +701,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -717,7 +715,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -732,7 +730,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -748,7 +746,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -763,7 +761,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -778,7 +776,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -794,7 +792,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -810,7 +808,7 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         schema = S(name="Root").to_schema_dict()
@@ -840,7 +838,7 @@ class TestBlockSemantics:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Integrator(key="plant")
+            b = Integrator(name="plant")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
@@ -872,7 +870,7 @@ class TestBlockSemantics:
         @fr.system
         def S():
             f = fr.input("f", (1,))
-            sm = SpringMass(key="plant")
+            sm = SpringMass(name="plant")
             fr.connect(f, sm.f)
             fr.export(pos_out=sm.pos, vel_out=sm.vel)
 
@@ -908,7 +906,7 @@ class TestBlockSemantics:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = GainInt(key="plant")
+            b = GainInt(name="plant")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
@@ -937,7 +935,7 @@ class TestBlockSemantics:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Counter(key="counter")
+            b = Counter(name="counter")
             fr.connect(u, b.inc)
             fr.export(y=b.out)
 
@@ -965,7 +963,7 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            dc = DualCounter(key="dc")
+            dc = DualCounter(name="dc")
             fr.export(sum=dc.sum)
 
         model = _compile(S(name="sys"))
@@ -994,7 +992,7 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            NormBlock(key="nb")
+            NormBlock(name="nb")
             fr.export()
 
         model = _compile(S(name="sys"))
@@ -1021,7 +1019,7 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            ClampBlock(key="cb")
+            ClampBlock(name="cb")
             fr.export()
 
         model = _compile(S(name="sys"))
@@ -1049,7 +1047,7 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            Energy(key="e")
+            Energy(name="e")
             fr.export()
 
         model = _compile(S(name="sys"))
@@ -1077,7 +1075,7 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            MultiEffects(key="me")
+            MultiEffects(name="me")
             fr.export()
 
         model = _compile(S(name="sys"))
@@ -1111,7 +1109,7 @@ class TestBlockSemantics:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Combined(key="cb")
+            b = Combined(name="cb")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
@@ -1147,7 +1145,7 @@ class TestBlockSemantics:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Hybrid(key="hybrid")
+            b = Hybrid(name="hybrid")
             fr.connect(u, b.u)
             fr.export(x_out=b.x_out, d_out=b.d_out)
 
@@ -1179,7 +1177,7 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            FullBlock(key="fb")
+            FullBlock(name="fb")
             fr.export()
 
         model = _compile(S(name="sys"))
@@ -1230,8 +1228,8 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            src = Src(key="src")
-            dst = Dst(key="dst")
+            src = Src(name="src")
+            dst = Dst(name="dst")
             fr.connect(u, src.u)
             fr.connect(src.y, dst.v)
             fr.export(z=dst.z)
@@ -1261,8 +1259,8 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            src = Src(key="src")
-            dst = Dst(key="dst")
+            src = Src(name="src")
+            dst = Dst(name="dst")
             u >> src.u
             src.y >> dst.v
             fr.export(z=dst.z)
@@ -1299,9 +1297,9 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            a = Src(key="a")
-            b = Mid(key="b")
-            c = Dst(key="c")
+            a = Src(name="a")
+            b = Mid(name="b")
+            c = Dst(name="c")
             fr.connect(u, a.u)
             # Chain using output ports as sources:
             a.y >> b.v
@@ -1329,7 +1327,7 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            dst = Dst(key="dst")
+            dst = Dst(name="dst")
             (u + 1.0) >> dst.v
             fr.export(z=dst.z)
 
@@ -1353,7 +1351,7 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            g = Gain(key="g")
+            g = Gain(name="g")
             fr.connect(u + fr.math.vector([3.0]), g.v)
             fr.export(y=g.y)
 
@@ -1377,7 +1375,7 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (2,))
-            p = Pass(key="p")
+            p = Pass(name="p")
             fr.connect(u, p.u)
             fr.export(y=p.y)
 
@@ -1410,7 +1408,7 @@ class TestSystemDeclaration:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = B(key="b")
+            b = B(name="b")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
@@ -1427,7 +1425,7 @@ class TestSystemDeclaration:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = B(key="b")
+            b = B(name="b")
             fr.connect(u, b.u)
             fr.export(a=b.a, b=b.b)
 
@@ -1445,7 +1443,7 @@ class TestSystemDeclaration:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = B(key="b")
+            b = B(name="b")
             fr.connect(u, b.u)
             fr.export(scaled=b.y * 2.0)
 
@@ -1517,7 +1515,7 @@ class TestSubsystem:
         @fr.system
         def Outer():
             u = fr.input("u", (1,))
-            inner = Inner(key="inner")
+            inner = Inner(name="inner")
             u >> inner.x
             fr.export(out=inner.y)
 
@@ -1534,7 +1532,7 @@ class TestSubsystem:
         @fr.system
         def Outer():
             ref = fr.input("ref", (1,))
-            inner = Inner(key="inner")
+            inner = Inner(name="inner")
             ref >> inner.err
             fr.export(cmd=inner.cmd)
 
@@ -1558,14 +1556,14 @@ class TestSubsystem:
         @fr.system
         def Middle():
             x = fr.input("x", (1,))
-            inner = Inner(key="inner")
+            inner = Inner(name="inner")
             x >> inner.x
             fr.export(y=inner.y)
 
         @fr.system
         def Outer():
             u = fr.input("u", (1,))
-            mid = Middle(key="mid")
+            mid = Middle(name="mid")
             u >> mid.x
             fr.export(out=mid.y)
 
@@ -1596,7 +1594,7 @@ class TestErrorPaths:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         with pytest.raises(TypeError, match="requires either dim or default"):
@@ -1609,7 +1607,7 @@ class TestErrorPaths:
 
         @fr.system
         def S():
-            B(key="b")
+            B(name="b")
             fr.export()
 
         with pytest.raises(TypeError, match="ragged"):
@@ -1675,7 +1673,7 @@ class TestRuntimeExecution:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Integrator(key="int")
+            b = Integrator(name="int")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
@@ -1704,7 +1702,7 @@ class TestRuntimeExecution:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Integrator(key="int")
+            b = Integrator(name="int")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
@@ -1735,7 +1733,7 @@ class TestRuntimeExecution:
 
         @fr.system
         def S():
-            Normalizer(key="n")
+            Normalizer(name="n")
             fr.export()
 
         model = _compile(S(name="sys"))
@@ -1766,8 +1764,8 @@ class TestRuntimeExecution:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            a = A(key="a")
-            b = B(key="b")
+            a = A(name="a")
+            b = B(name="b")
             fr.connect(u, a.u)
             fr.connect(a.y, b.v)
             fr.export(z=b.z)
@@ -1793,7 +1791,7 @@ class TestRuntimeExecution:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            g = Gain(key="g")
+            g = Gain(name="g")
             fr.connect(u, g.u)
             fr.export(y=g.y)
 
@@ -1831,7 +1829,7 @@ class TestRuntimeExecution:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            acc = Accumulator(key="acc")
+            acc = Accumulator(name="acc")
             fr.connect(u, acc.inc)
             fr.export(y=acc.out)
 
@@ -1890,7 +1888,7 @@ class TestResource:
         @fr.system
         def S():
             alpha = fr.input("alpha", (1,))
-            lk = Lookup(key="lk")
+            lk = Lookup(name="lk")
             fr.connect(alpha, lk.alpha)
             fr.export(cl=lk.cl)
 
@@ -1916,7 +1914,7 @@ class TestResource:
         @fr.system
         def S():
             alpha = fr.input("alpha", (1,))
-            lk = Lookup(key="lk")
+            lk = Lookup(name="lk")
             fr.connect(alpha, lk.alpha)
             fr.export(cl=lk.cl)
 
@@ -1967,7 +1965,7 @@ class TestIntegration:
         @fr.system
         def ClosedLoop():
             ref = fr.input("ref", (1,))
-            plant = SpringMass(key="plant")
+            plant = SpringMass(name="plant")
             ref >> plant.f
             fr.export(x_out=plant.pos, v_out=plant.vel, energy_out=plant.energy)
 
@@ -2011,8 +2009,8 @@ class TestIntegration:
         @fr.system
         def Feedforward():
             ref = fr.input("ref", (1,))
-            plant = Plant(key="plant")
-            ctrl = Controller(key="ctrl")
+            plant = Plant(name="plant")
+            ctrl = Controller(name="ctrl")
             ref >> ctrl.e
             ctrl.cmd >> plant.u
             fr.export(y=plant.y)
@@ -2049,8 +2047,8 @@ class TestIntegration:
         def Calc():
             u1 = fr.input("u1", (1,))
             u2 = fr.input("u2", (1,))
-            add = Adder(key="add")
-            mul = Multiplier(key="mul")
+            add = Adder(name="add")
+            mul = Multiplier(name="mul")
             fr.connect(u1, add.a)
             fr.connect(u2, add.b)
             fr.connect(add.sum, mul.x)

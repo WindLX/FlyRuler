@@ -251,7 +251,7 @@ pub(crate) fn auto_expr_block(
 /// specs needed to wire its inputs to the original source signals.
 pub(crate) fn synth_to_block_ir(synth: &SyntheticExprBlock) -> (BlockIr, Vec<ConnectionIr>) {
     let mut blk = BlockIr {
-        key: block_local_name(&synth.path).to_string(),
+        name: block_local_name(&synth.path).to_string(),
         type_id: synth.type_id.clone(),
         config: serde_json::Value::Object(serde_json::Map::new()),
         inputs: HashMap::new(),

@@ -200,6 +200,32 @@ impl PyBlockContext {
             .collect()
     }
 
+    /// (state_path, start, size, shape)
+    #[getter]
+    pub fn state_slice_paths(&self) -> Vec<(String, usize, usize, Vec<usize>)> {
+        self.inner
+            .state_port_ids
+            .iter()
+            .filter_map(|(_name, port_id)| {
+                self.inner
+                    .state_slices
+                    .iter()
+                    .find(|(slice_name, _, _)| {
+                        let path = port_to_path_str(*port_id, &self.port_to_path);
+                        path.ends_with(&format!("::{slice_name}"))
+                    })
+                    .map(|(_name, start, dim)| {
+                        (
+                            port_to_path_str(*port_id, &self.port_to_path),
+                            *start,
+                            dim.num_elements(),
+                            dim.to_vec(),
+                        )
+                    })
+            })
+            .collect()
+    }
+
     /// (dstate_name, start, size, shape)
     #[getter]
     pub fn discrete_state_slices(&self) -> Vec<(String, usize, usize, Vec<usize>)> {
@@ -210,6 +236,32 @@ impl PyBlockContext {
             .collect()
     }
 
+    /// (dstate_path, start, size, shape)
+    #[getter]
+    pub fn discrete_state_slice_paths(&self) -> Vec<(String, usize, usize, Vec<usize>)> {
+        self.inner
+            .dstate_port_ids
+            .iter()
+            .filter_map(|(_name, port_id)| {
+                self.inner
+                    .discrete_state_slices
+                    .iter()
+                    .find(|(slice_name, _, _)| {
+                        let path = port_to_path_str(*port_id, &self.port_to_path);
+                        path.ends_with(&format!("::{slice_name}"))
+                    })
+                    .map(|(_name, start, dim)| {
+                        (
+                            port_to_path_str(*port_id, &self.port_to_path),
+                            *start,
+                            dim.num_elements(),
+                            dim.to_vec(),
+                        )
+                    })
+            })
+            .collect()
+    }
+
     /// (param_name, start, size, shape)
     #[getter]
     pub fn param_slices(&self) -> Vec<(String, usize, usize, Vec<usize>)> {
@@ -217,6 +269,23 @@ impl PyBlockContext {
             .param_slices
             .iter()
             .map(|(name, start, dim)| (name.clone(), *start, dim.num_elements(), dim.to_vec()))
+            .collect()
+    }
+
+    /// (param_path, start, size, shape)
+    #[getter]
+    pub fn param_slice_paths(&self) -> Vec<(String, usize, usize, Vec<usize>)> {
+        self.inner
+            .param_slices
+            .iter()
+            .map(|(name, start, dim)| {
+                (
+                    format!("{}::{}", self.inner.block_path, name),
+                    *start,
+                    dim.num_elements(),
+                    dim.to_vec(),
+                )
+            })
             .collect()
     }
 

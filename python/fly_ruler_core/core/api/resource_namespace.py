@@ -5,7 +5,7 @@ fr.resource 资源命名空间
 通过 ``fr.resource`` 访问的外部资源声明。
 
 资源数据留在 Python 侧，Rust IR 只接收元数据（path, name, kind）。
-运行时通过 ``EvalContext.resource_data`` 注入。
+CodeGen 在生成阶段读取注册表并把资源固化进生成模块。
 
 当前支持
 --------
@@ -16,11 +16,13 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+
 from ..._core import PyResource, _fr_resource, _get_current_builder
 
 # ---------------------------------------------------------------------------
-# Module-level registry: path -> raw data dict
-# Rust 侧不持有资源数据，只保留元数据；运行时从这里读取。
+# Module-level registry: path -> normalized resource spec.
+# Rust 侧不持有资源数据，只保留元数据；CodeGen 从这里读取并静态生成资源。
 # ---------------------------------------------------------------------------
 _RESOURCE_REGISTRY: dict[str, dict[str, Any]] = {}
 
@@ -37,19 +39,43 @@ class ResourceNamespace:
         method: str = "linear",
         n_out: int | None = None,
     ) -> PyResource:
-        """声明一个查找表/插值器资源。
-
-        数据存储在 Python 侧 ``_RESOURCE_REGISTRY`` 中；
-        仅元数据（path, name, kind）传入 Rust IR。
-        """
+        """声明一个查找表/插值器资源。"""
         builder = _get_current_builder()
         path = f"{builder.scope_path}::{name}"
 
+        if method not in {"linear", "cubic"}:
+            raise ValueError(f"Unsupported interpolator method: {method!r}")
+
+        grid_arrays = [np.asarray(g, dtype=float).reshape(-1) for g in grid_points]
+        if len(grid_arrays) != 1:
+            raise ValueError("Only 1-D interpolator resources are currently supported")
+        if grid_arrays[0].ndim != 1 or grid_arrays[0].size == 0:
+            raise ValueError("Interpolator grid must be a non-empty 1-D array")
+
+        values_arr = np.asarray(values, dtype=float)
+        if values_arr.ndim == 0:
+            raise ValueError("Interpolator values must be at least 1-D")
+        if values_arr.shape[0] != grid_arrays[0].size:
+            raise ValueError(
+                "Interpolator values first dimension must match grid length"
+            )
+
+        output_shape = tuple(values_arr.shape[1:])
+        inferred_n_out = int(np.prod(output_shape)) if output_shape else 1
+        if n_out is not None and n_out != inferred_n_out:
+            raise ValueError(
+                f"n_out={n_out} does not match values output size {inferred_n_out}"
+            )
+
         _RESOURCE_REGISTRY[path] = {
-            "grid_points": grid_points,
-            "values": values,
+            "kind": "interpolator",
+            "path": path,
+            "name": name,
+            "grid_points": grid_arrays,
+            "values": values_arr,
             "method": method,
-            "n_out": n_out,
+            "n_out": inferred_n_out,
+            "output_shape": output_shape,
         }
 
         res = _fr_resource(path, name, "interpolator")

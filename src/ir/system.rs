@@ -108,7 +108,7 @@ fn collect_blocks(ir: &SystemIr, system_path: &str, out: &mut HashMap<String, Bl
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct BlockIr {
-    pub key: String,
+    pub name: String,
     pub type_id: String,
     #[serde(default)]
     pub config: serde_json::Value,

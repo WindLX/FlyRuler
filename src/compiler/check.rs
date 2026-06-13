@@ -6,16 +6,16 @@ mod connections;
 mod expr_helpers;
 mod expr_refs;
 mod facts;
-mod ops;
 mod op_dims;
+mod ops;
 mod outputs;
 mod ports;
 mod state_updates;
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod expr_helpers_tests;
+#[cfg(test)]
+mod tests;
 
 use crate::compiler::diagnostics::{Diagnostic, DiagnosticCollector};
 use crate::ir::SystemIr;

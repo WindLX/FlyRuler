@@ -55,6 +55,71 @@ def _assert_values_close(result, expected, rtol=1e-10):
             np.testing.assert_allclose(actual, exp, rtol=rtol)
 
 
+class TestPathKeyedCodegen:
+    """Regression tests for full-path bus keys in generated code."""
+
+    def test_same_local_param_names_do_not_collide(self):
+        @fr.block
+        def A():
+            mass = fr.param("mass", default=[2.0])
+            u = fr.input("u", 1)
+            fr.output("y", mass * u)
+
+        @fr.block
+        def B():
+            mass = fr.param("mass", default=[3.0])
+            u = fr.input("u", 1)
+            fr.output("y", mass * u)
+
+        @fr.system
+        def S():
+            u = fr.input("u", 1)
+            a = A(name="a")
+            b = B(name="b")
+            u >> a.u
+            u >> b.u
+            fr.export(ya=a.y, yb=b.y)
+
+        model, src = _compile_codegen(S(name="Root"))
+
+        assert 'result["mass"]' not in src
+        assert "result['Root.a::mass']" in src
+        assert "result['Root.b::mass']" in src
+        assert "p['Root.a::mass']" in src
+        assert "p['Root.b::mass']" in src
+
+        u_flat = model.u.build({"u": np.array([10.0])})
+        p_flat = model.p.build({})
+        _, _, y_flat, _ = model.continuous_fn(
+            0.0, model.x.build({}), model.xd.build({}), u_flat, p_flat
+        )
+        y = model.y.read(y_flat)
+        np.testing.assert_allclose(y["ya"], np.array([20.0]))
+        np.testing.assert_allclose(y["yb"], np.array([30.0]))
+
+    def test_generated_default_p_matches_compiled_model_defaults(self):
+        @fr.block
+        def P():
+            k = fr.param("k", default=[2.5])
+            m = fr.param("m", default=[[1.0, 2.0], [3.0, 4.0]])
+            u = fr.input("u", 2)
+            fr.output("y", k * (m @ u))
+
+        @fr.system
+        def S():
+            u = fr.input("u", 2)
+            p = P(name="p")
+            u >> p.u
+            fr.export(y=p.y)
+
+        model, src = _compile_codegen(S(name="Root"))
+        namespace: dict[str, object] = {}
+        exec(src, namespace)
+
+        default_p = namespace["_default_p"]()
+        np.testing.assert_allclose(default_p, model.p.build({}))
+
+
 # =============================================================================
 # 1. Module source structure (inspect generated code)
 # =============================================================================
@@ -106,7 +171,7 @@ class TestSourceStructure:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            p = P(key="p")
+            p = P(name="p")
             u >> p.u
             fr.export(y=p.y)
 
@@ -125,7 +190,7 @@ class TestSourceStructure:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             u >> b.u
             fr.export(y=b.y)
 
@@ -150,7 +215,7 @@ class TestEndToEnd:
 
         @fr.system
         def S():
-            c = Const(key="c")
+            c = Const(name="c")
             fr.export(y=c.y)
 
         model, _ = _compile_codegen(S())
@@ -169,7 +234,7 @@ class TestEndToEnd:
         @fr.system
         def Sys():
             inp = fr.input("inp", 1)
-            g = Gain(key="g")
+            g = Gain(name="g")
             inp >> g.u
             fr.export(y=g.y)
 
@@ -188,7 +253,7 @@ class TestEndToEnd:
         @fr.system
         def Sys():
             inp = fr.input("inp", 2)
-            b = Identity(key="b")
+            b = Identity(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -234,7 +299,7 @@ class TestEndToEnd:
         @fr.system
         def ClosedLoop():
             ref = fr.input("ref", 1)
-            plant = SpringMass(key="plant")
+            plant = SpringMass(name="plant")
             ref >> plant.f
             fr.export(x=plant.pos, v=plant.vel)
 
@@ -264,8 +329,8 @@ class TestEndToEnd:
         @fr.system
         def Sys():
             inp = fr.input("inp", 1)
-            s = Scale(key="s")
-            o = Offset(key="o")
+            s = Scale(name="s")
+            o = Offset(name="o")
             inp >> s.u
             s.y >> o.u
             fr.export(y=o.y)
@@ -290,7 +355,7 @@ class TestEndToEnd:
         @fr.system
         def Sys():
             inp = fr.input("inp", 1)
-            c = Counter(key="c")
+            c = Counter(name="c")
             inp >> c.inc
             fr.export(out=c.out)
 
@@ -346,7 +411,7 @@ class TestCompiledModelInterface:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            sm = SM(key="sm")
+            sm = SM(name="sm")
             u >> sm.f
             fr.export(x=sm.pos)
 
@@ -424,7 +489,7 @@ class TestSourceLowering:
 
         @fr.system
         def S():
-            c = Const(key="c")
+            c = Const(name="c")
             fr.export(y=c.y)
 
         _, src = _compile_codegen(S())
@@ -449,7 +514,7 @@ class TestSourceLowering:
         @fr.system
         def S():
             inp = fr.input("inp", 1)
-            p = P(key="p")
+            p = P(name="p")
             inp >> p.u
             fr.export(y=p.y)
 
@@ -533,7 +598,7 @@ class TestEffects:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -555,7 +620,7 @@ class TestEffects:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.pos)
 
         model, _ = _compile_codegen(S())
@@ -600,7 +665,7 @@ class TestComplexExpressions:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -623,7 +688,7 @@ class TestComplexExpressions:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -644,7 +709,7 @@ class TestComplexExpressions:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -667,7 +732,7 @@ class TestComplexExpressions:
         def S():
             u1 = fr.input("u1", 1)
             u2 = fr.input("u2", 1)
-            blk = B(key="blk")
+            blk = B(name="blk")
             u1 >> blk.a
             u2 >> blk.b
             fr.export(sum=blk.sum, diff=blk.diff, prod=blk.prod)
@@ -698,7 +763,7 @@ class TestEdgeCases:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.y)
 
         model, _ = _compile_codegen(S())
@@ -713,7 +778,7 @@ class TestEdgeCases:
 
         @fr.system
         def S():
-            c = Const(key="c")
+            c = Const(name="c")
             fr.export(y=c.y)
 
         model, _ = _compile_codegen(S())
@@ -739,7 +804,7 @@ class TestEdgeCases:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -765,7 +830,7 @@ class TestEdgeCases:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -806,7 +871,7 @@ class TestEdgeCases:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.y)
 
         builder = S()
@@ -856,7 +921,7 @@ class TestEdgeCases:
 
         @fr.system
         def S():
-            Clamper(key="c")
+            Clamper(name="c")
             fr.export()
 
         model, _ = _compile_codegen(S())
@@ -877,7 +942,7 @@ class TestEdgeCases:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.y)
 
         plan = PyCompiler.compile_from_builder(S(name="test"))
@@ -898,7 +963,7 @@ class TestEdgeCases:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.y)
 
         model, _ = _compile_codegen(S())
@@ -919,7 +984,7 @@ class TestEdgeCases:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             u >> b.u
             fr.export(y=b.y)
 
@@ -955,7 +1020,7 @@ class TestScalarLiteralLowering:
 
         @fr.system
         def S():
-            c = Const(key="c")
+            c = Const(name="c")
             fr.export(y=c.y)
 
         _, src = _compile_codegen(S())
@@ -975,7 +1040,7 @@ class TestScalarLiteralLowering:
         @fr.system
         def S():
             inp = fr.input("inp", 1)
-            p = P(key="p")
+            p = P(name="p")
             inp >> p.u
             fr.export(y=p.y)
 
@@ -995,7 +1060,7 @@ class TestScalarLiteralLowering:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.y)
 
         _, src = _compile_codegen(S())
@@ -1014,7 +1079,7 @@ class TestScalarLiteralLowering:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.y)
 
         _, src = _compile_codegen(S())
@@ -1046,7 +1111,7 @@ class TestScalarLiteralLowering:
 
         @fr.system
         def S():
-            rb = RowBlock(key="rb")
+            rb = RowBlock(name="rb")
             fr.export(row=rb.row)
 
         plan = PyCompiler.compile_from_builder(S())
@@ -1075,7 +1140,7 @@ class TestScalarLiteralLowering:
 
         @fr.system
         def S():
-            gb = GravBlock(key="gb")
+            gb = GravBlock(name="gb")
             fr.export(g=gb.g)
 
         plan = PyCompiler.compile_from_builder(S())
@@ -1110,7 +1175,7 @@ class TestSO3Integration:
         @fr.system
         def S():
             w = fr.input("omega", 3)
-            r = Rotor(key="r")
+            r = Rotor(name="r")
             fr.connect(w, r.omega)
             fr.export(q_out=r.q_out)
 
@@ -1137,7 +1202,7 @@ class TestSO3Integration:
         @fr.system
         def S():
             w = fr.input("omega", 3)
-            r = Rotor(key="r")
+            r = Rotor(name="r")
             fr.connect(w, r.omega)
             fr.export(q_out=r.q_out)
 
@@ -1167,7 +1232,7 @@ class TestSO3Integration:
         @fr.system
         def S():
             w = fr.input("omega", 3)
-            r = Rotor(key="r")
+            r = Rotor(name="r")
             fr.connect(w, r.omega)
             fr.export(q_out=r.q_out)
 
@@ -1197,7 +1262,7 @@ class TestSO3Integration:
         @fr.system
         def S():
             w = fr.input("omega", 3)
-            r = Rotor(key="r")
+            r = Rotor(name="r")
             fr.connect(w, r.omega)
             fr.export(q_out=r.q_out)
 
@@ -1267,7 +1332,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1282,7 +1347,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1297,7 +1362,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1312,7 +1377,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1327,7 +1392,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1346,7 +1411,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1362,7 +1427,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1378,7 +1443,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1398,7 +1463,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1414,7 +1479,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1429,7 +1494,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1446,7 +1511,7 @@ class TestOpNumerical:
         def S():
             a_in = fr.input("a", 1)
             b_in = fr.input("b", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             a_in >> blk.a
             b_in >> blk.b
             fr.export(y=blk.y)
@@ -1475,7 +1540,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1491,7 +1556,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1507,7 +1572,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1522,7 +1587,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1537,7 +1602,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1558,7 +1623,7 @@ class TestOpNumerical:
         def S():
             a_in = fr.input("a", 1)
             b_in = fr.input("b", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             a_in >> blk.a
             b_in >> blk.b
             fr.export(y=blk.y)
@@ -1585,7 +1650,7 @@ class TestOpNumerical:
         def S():
             a_in = fr.input("a", 1)
             b_in = fr.input("b", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             a_in >> blk.a
             b_in >> blk.b
             fr.export(y=blk.y)
@@ -1610,7 +1675,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             inp >> blk.x
             fr.export(y=blk.y)
 
@@ -1633,7 +1698,7 @@ class TestOpNumerical:
         def S():
             a_in = fr.input("a", 3)
             b_in = fr.input("b", 3)
-            blk = B(key="b")
+            blk = B(name="b")
             a_in >> blk.a
             b_in >> blk.b
             fr.export(y=blk.y)
@@ -1666,7 +1731,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 3)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1699,7 +1764,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 4)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1714,7 +1779,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 4)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1729,7 +1794,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 4)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1754,7 +1819,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1769,7 +1834,7 @@ class TestOpNumerical:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 

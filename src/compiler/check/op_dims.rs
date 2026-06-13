@@ -13,8 +13,7 @@ pub(super) fn check_op_arg_dims(ir: &SystemIr, diags: &mut DiagnosticCollector) 
                 "matmul" => check_matmul_dims(args, diags, location),
                 "concatenate" => check_concatenate_dims(args, diags, location),
                 "stack" => check_stack_dims(args, diags, location),
-                "add" | "sub" | "mul" | "truediv" | "pow"
-                | "max" | "min" | "clip" => {
+                "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" => {
                     check_broadcast_dims(args, op, diags, location)
                 }
                 _ => {}
@@ -23,11 +22,7 @@ pub(super) fn check_op_arg_dims(ir: &SystemIr, diags: &mut DiagnosticCollector) 
     });
 }
 
-fn check_matmul_dims(
-    args: &[ExprNode],
-    diags: &mut DiagnosticCollector,
-    location: &str,
-) {
+fn check_matmul_dims(args: &[ExprNode], diags: &mut DiagnosticCollector, location: &str) {
     let lhs = args.first().and_then(infer_expr_dim);
     let rhs = args.get(1).and_then(infer_expr_dim);
 
@@ -58,63 +53,57 @@ fn check_matmul_dims(
     }
 }
 
-fn check_concatenate_dims(
-    args: &[ExprNode],
-    diags: &mut DiagnosticCollector,
-    location: &str,
-) {
-    let Some(list_node) = args.first() else { return };
+fn check_concatenate_dims(args: &[ExprNode], diags: &mut DiagnosticCollector, location: &str) {
+    let Some(list_node) = args.first() else {
+        return;
+    };
     if let ExprNode::List { items } = list_node {
-        let dims: Vec<Option<Dimension>> =
-            items.iter().map(infer_expr_dim).collect();
+        let dims: Vec<Option<Dimension>> = items.iter().map(infer_expr_dim).collect();
 
         // Check all items infer to the same element size
         if let Some(first_dim) = dims.first().and_then(|d| *d) {
             for (i, dim_opt) in dims.iter().enumerate().skip(1) {
-                if let Some(dim) = dim_opt {
-                    if dim.num_elements() != first_dim.num_elements() {
-                        diags.error_at(
-                            "flyruler::check::broadcast_dim",
-                            format!(
-                                "concatenate: item {} has {} elements, \
+                if let Some(dim) = dim_opt
+                    && dim.num_elements() != first_dim.num_elements()
+                {
+                    diags.error_at(
+                        "flyruler::check::broadcast_dim",
+                        format!(
+                            "concatenate: item {} has {} elements, \
                                  expected {} (same as item 0)",
-                                i,
-                                dim.num_elements(),
-                                first_dim.num_elements()
-                            ),
-                            location.to_string(),
-                        );
-                    }
+                            i,
+                            dim.num_elements(),
+                            first_dim.num_elements()
+                        ),
+                        location.to_string(),
+                    );
                 }
             }
         }
     }
 }
 
-fn check_stack_dims(
-    args: &[ExprNode],
-    diags: &mut DiagnosticCollector,
-    location: &str,
-) {
-    let Some(list_node) = args.first() else { return };
+fn check_stack_dims(args: &[ExprNode], diags: &mut DiagnosticCollector, location: &str) {
+    let Some(list_node) = args.first() else {
+        return;
+    };
     if let ExprNode::List { items } = list_node {
-        let dims: Vec<Option<Dimension>> =
-            items.iter().map(infer_expr_dim).collect();
+        let dims: Vec<Option<Dimension>> = items.iter().map(infer_expr_dim).collect();
 
         // All items must have matching dimensions
         if let Some(first_dim) = dims.first().and_then(|d| *d) {
             for (i, dim_opt) in dims.iter().enumerate().skip(1) {
-                if let Some(dim) = dim_opt {
-                    if *dim != first_dim {
-                        diags.error_at(
-                            "flyruler::check::broadcast_dim",
-                            format!(
-                                "stack: item {} has {:?}, expected {:?} (same as item 0)",
-                                i, dim, first_dim
-                            ),
-                            location.to_string(),
-                        );
-                    }
+                if let Some(dim) = dim_opt
+                    && *dim != first_dim
+                {
+                    diags.error_at(
+                        "flyruler::check::broadcast_dim",
+                        format!(
+                            "stack: item {} has {:?}, expected {:?} (same as item 0)",
+                            i, dim, first_dim
+                        ),
+                        location.to_string(),
+                    );
                 }
             }
         }
@@ -137,7 +126,8 @@ fn check_broadcast_dims(
 
     if let Some(&expected) = dominant {
         for (i, dim) in dims.iter().enumerate() {
-            if *dim != expected && *dim != Dimension::Scalar()
+            if *dim != expected
+                && *dim != Dimension::Scalar()
                 && dim.num_elements() != expected.num_elements()
             {
                 diags.error_at(

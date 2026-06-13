@@ -15,8 +15,6 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-import numpy as np
-
 from fly_ruler_core._core import PyCompiledPlan
 from fly_ruler_core.codegen.backend import CodeGenBackend
 from fly_ruler_core.codegen.templates import render
@@ -34,29 +32,6 @@ _SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_]")
 def _sanitize(name: str) -> str:
     """Replace non-identifier characters with ``_``."""
     return _SANITIZE_RE.sub("_", name)
-
-
-def _recursive_to_list(x: object) -> list[float]:
-    """Recursively flatten any nested array-like to a flat Python list of floats.
-
-    Handles numpy arrays, CasADi DM objects, and nested Python lists.
-    Used at codegen time to preprocess resource data — not in generated code.
-    """
-    if hasattr(x, "tolist"):
-        return _recursive_to_list(x.tolist())
-    if hasattr(x, "full"):
-        # CasADi DM -> numpy → flat list
-        return _recursive_to_list(x.full().flatten())
-    if isinstance(x, list):
-        result: list[float] = []
-        for item in x:
-            sub = _recursive_to_list(item)
-            if isinstance(sub, list):
-                result.extend(sub)
-            else:
-                result.append(sub)
-        return result
-    return [float(x)]
 
 
 # ---------------------------------------------------------------------------
@@ -100,15 +75,7 @@ class StructuralCodeGen(CodeGenBackend):
     def _emit_resource_init(
         self, w: _Emitter, resource_map: dict[str, dict[str, object]]
     ) -> None:
-        """Emit resource initialization using a Jinja2 template.
-
-        Preprocesses resource data at codegen time to eliminate runtime
-        type checks (hasattr/isinstance) and constant folding in the
-        generated source.
-        """
-        # Preprocess: normalize values to backend-native types and flatten
-        # multi-output values so the template can emit direct code without
-        # runtime type dispatch (hasattr/isinstance/to_list).
+        """Emit static resource functions using a Jinja2 template."""
         import numpy as np
 
         resources: list[dict[str, object]] = []
@@ -116,40 +83,52 @@ class StructuralCodeGen(CodeGenBackend):
             grid_raw = data.get("grid_points", [])
             values_raw = data.get("values", [])
             method = str(data.get("method", "linear"))
-            n_out = data.get("n_out")
+            grid_arrs = [np.asarray(g, dtype=float).reshape(-1) for g in grid_raw]
+            if len(grid_arrs) != 1:
+                raise ValueError(
+                    f"Resource {path!r}: only 1-D interpolators are supported"
+                )
+            values_arr = np.asarray(values_raw, dtype=float)
+            if values_arr.shape[0] != grid_arrs[0].size:
+                raise ValueError(
+                    f"Resource {path!r}: values length does not match grid length"
+                )
+            values_2d = values_arr.reshape((grid_arrs[0].size, -1))
+            n_out = int(values_2d.shape[1])
+            safe_name = _sanitize(path)
+            function_base = re.sub(r"_+", "_", f"fr_{safe_name}")
 
             if self.name == "casadi":
-                # CasADi: recursively flatten to pure Python list (row-major)
-                grid_flat = [_recursive_to_list(g) for g in grid_raw]
-                values_flat = _recursive_to_list(values_raw)
-                n_out_actual = (
-                    len(values_flat) // len(grid_flat[0])
-                    if grid_flat and grid_flat[0] and len(grid_flat[0]) > 0
-                    else 1
-                )
+                value_columns = [
+                    {
+                        "function_name": f"{function_base}_{i}",
+                        "values": repr(values_2d[:, i].tolist()),
+                    }
+                    for i in range(n_out)
+                ]
                 resources.append(
                     {
                         "path": path,
-                        "grid": grid_flat[0] if grid_flat else [],
-                        "values": values_flat,
+                        "safe_name": safe_name,
+                        "grid": repr(grid_arrs[0].tolist()),
                         "method": method,
-                        "n_out": n_out or n_out_actual,
+                        "n_out": n_out,
                         "solver": "linear" if method == "linear" else "bspline",
+                        "function_name": function_base,
+                        "symbol_name": f"x_{function_base}",
+                        "value_columns": value_columns,
                     }
                 )
             else:
-                # NumPy/JAX: convert to Python repr strings for Jinja template
-                grid_arrs = [np.asarray(g) for g in grid_raw]
-                values_arr = np.asarray(values_raw)
                 resources.append(
                     {
                         "path": path,
+                        "safe_name": safe_name,
                         "grid": repr(grid_arrs[0].tolist()) if grid_arrs else "[]",
-                        "values": repr(values_arr.tolist()),
+                        "values": repr(values_2d.tolist()),
                         "method": method,
                         "n_out": n_out,
-                        "is_multi_output": values_arr.ndim > 1
-                        or (n_out is not None and n_out > 1),
+                        "columns": list(range(n_out)),
                     }
                 )
 
@@ -157,7 +136,7 @@ class StructuralCodeGen(CodeGenBackend):
             "resource_init.jinja2",
             backend_type=self._resource_init_backend_type,
             backend_module=self._resource_init_backend_module,
-            local_alias=self._resource_init_local_alias,
+            local_alias=self._alias,
             resources=resources,
         )
         w(src)
@@ -341,7 +320,17 @@ class StructuralCodeGen(CodeGenBackend):
         ``<output_dir>/<plan_name>_<backend>.py`` for user inspection.
         """
 
-        resource_map = resource_map or {}
+        if not resource_map:
+            try:
+                from fly_ruler_core.core.api.resource_namespace import (
+                    _RESOURCE_REGISTRY,
+                )
+
+                resource_map = dict(_RESOURCE_REGISTRY)
+            except ImportError:
+                resource_map = {}
+        else:
+            resource_map = dict(resource_map)
 
         contexts: list[object] = plan.contexts
         layout = plan.layout
@@ -397,6 +386,8 @@ class StructuralCodeGen(CodeGenBackend):
         w("}")
         w("")
 
+        self._emit_default_p(w, layout)
+
         # ---- resource init ----
         self._emit_resource_init(w, resource_map)
 
@@ -417,13 +408,12 @@ class StructuralCodeGen(CodeGenBackend):
 
         # ---- system-level functions ----
         w("")
-        self._emit_continuous_fn(w, plan, contexts, layout, routing)
+        self._emit_continuous_fn(w, plan, contexts, layout)
 
         w("")
         self._emit_discrete_fn(
             w,
             integrator=integrator,
-            euclidean_slices=euclidean_slices,
             so3_slices=so3_slices,
         )
 
@@ -516,29 +506,40 @@ class StructuralCodeGen(CodeGenBackend):
         w("]")
         w("")
 
+    def _emit_default_p(self, w: _Emitter, layout: object) -> None:
+        """Emit a generated helper that materializes default parameters."""
+        w("def _default_p():")
+        if not layout.parameters:
+            w(f"    return {self._zeros('(0,)')}")
+            w("")
+            return
+
+        w("    parts = []")
+        for path, _start, size, _shape in sorted(layout.parameters, key=lambda x: x[1]):
+            expr = f"_PARAM_DEFAULTS.get({path!r}, {self._zeros(f'({size},)')})"
+            w(f"    parts.append({self._asarray_reshape_minus_one(expr)})")
+        w(f"    return {self._concatenate('parts')}")
+        w("")
+
     def _emit_unpack_pack(self, w: _Emitter, plan: PyCompiledPlan) -> None:
         """Generate unpack/pack helpers using the ``unpack_pack.jinja2`` template."""
         layout = plan.layout
         if layout is None:
             return
 
-        def _local_name(path: str) -> str:
-            return path.rsplit("::", 1)[-1] if "::" in path else path
-
         def _build_unpack_items(mapping):
             """Build template context for unpack items.
 
-            Returns [{local, start, size, needs_reshape, reshape_expr}].
+            Returns [{path, start, size, needs_reshape, reshape_expr}].
             """
             items = []
             for path, start, size, shape in sorted(mapping, key=lambda x: x[1]):
-                local = _local_name(path)
                 if shape and (len(shape) > 1 or (len(shape) == 1 and shape[0] > 1)):
                     flat_slice = f"flat[{start}:{start + size}]"
                     reshape_expr = self._reshape(flat_slice, repr(tuple(shape)))
                     items.append(
                         {
-                            "local": repr(local),
+                            "path": repr(path),
                             "start": start,
                             "size": size,
                             "needs_reshape": True,
@@ -548,7 +549,7 @@ class StructuralCodeGen(CodeGenBackend):
                 else:
                     items.append(
                         {
-                            "local": repr(local),
+                            "path": repr(path),
                             "start": start,
                             "size": size,
                             "needs_reshape": False,
@@ -635,12 +636,24 @@ class StructuralCodeGen(CodeGenBackend):
 
         # Build var_env: name -> dict-access expression
         var_env: dict[str, str] = {}
-        for state_name, _start, _size, _shape in ctx.state_slices:
-            var_env[state_name] = f"x[{state_name!r}]"
-        for dstate_name, _start, _size, _shape in ctx.discrete_state_slices:
-            var_env[dstate_name] = f"xd[{dstate_name!r}]"
-        for param_name, _start, _size, _shape in ctx.param_slices:
-            var_env[param_name] = f"p[{param_name!r}]"
+        state_slices = getattr(ctx, "state_slice_paths", None) or [
+            (f"{block_path}::{name}", start, size, shape)
+            for name, start, size, shape in ctx.state_slices
+        ]
+        dstate_slices = getattr(ctx, "discrete_state_slice_paths", None) or [
+            (f"{block_path}::{name}", start, size, shape)
+            for name, start, size, shape in ctx.discrete_state_slices
+        ]
+        param_slices = getattr(ctx, "param_slice_paths", None) or [
+            (f"{block_path}::{name}", start, size, shape)
+            for name, start, size, shape in ctx.param_slices
+        ]
+        for state_path, _start, _size, _shape in state_slices:
+            var_env[state_path] = f"x[{state_path!r}]"
+        for dstate_path, _start, _size, _shape in dstate_slices:
+            var_env[dstate_path] = f"xd[{dstate_path!r}]"
+        for param_path, _start, _size, _shape in param_slices:
+            var_env[param_path] = f"p[{param_path!r}]"
         for port_name, _source_path in ctx.input_routes:
             var_env[port_name] = f"u[{port_name!r}]"
         var_env["t"] = "t"
@@ -701,7 +714,6 @@ class StructuralCodeGen(CodeGenBackend):
         plan: PyCompiledPlan,
         contexts: list[object],
         layout: object,
-        routing: object,
     ) -> None:
         """Emit the system-level continuous_fn AND constrain_fn.
 
@@ -877,6 +889,87 @@ class StructuralCodeGen(CodeGenBackend):
         w("")
         w("")
 
+        w("")
+
+    # =========================================================================
+    # discrete_fn emitter
+    # =========================================================================
+
+    def _emit_discrete_fn(
+        self,
+        w: _Emitter,
+        integrator: str = "euler",
+        so3_slices: list[tuple[int, int, int, int]] | None = None,
+    ) -> None:
+        """Emit discrete_fn with an inlined Butcher-tableau integrator.
+
+        SO3 states use RKMK (Lie-group) integration:
+        ``q_next = q * Exp(k * dt)`` instead of ``x + k*dt``.
+        The template performs element-wise addition for all stages;
+        we post-process the source to replace the SO3 stage/assembly
+        additions with RKMK operations where needed.
+        """
+        from fly_ruler_core.integrator.tableau import get_tableau
+
+        tableau = get_tableau(integrator)
+        if tableau is None:
+            raise ValueError(
+                f"Unknown integrator '{integrator}'. "
+                f"Available: euler, midpoint, heun, rk4, bogacki-shampine, "
+                f"dormand-prince_5, dormand-prince_8"
+            )
+
+        so3 = so3_slices or []
+
+        # Build template context: stages
+        stages = []
+        for i, c_i in enumerate(tableau.c):
+            active = tableau.active_weights[i]
+            if active:
+                deps = [j for j, _ in active]
+                stages.append(
+                    {
+                        "index": i,
+                        "c": c_i,
+                        "active_weights": active,
+                        "deps": deps,
+                    }
+                )
+            else:
+                stages.append(
+                    {
+                        "index": i,
+                        "c": c_i,
+                        "active_weights": [],
+                        "deps": [],
+                    }
+                )
+
+        # Build template context: active_b
+        active_b = list(tableau.active_b)
+
+        src = render(
+            self._discrete_fn_template,
+            integrator_name=tableau.name,
+            stages=stages,
+            active_b=active_b,
+            has_so3=bool(so3),
+            alias=self._alias,
+            norm_fn=self._norm_fn,
+            array_fn=self._array_fn,
+            concat_fn=self._concat_fn,
+            where_fn=self._where_fn,
+            cross_fn=self._cross_fn,
+            sin_fn=self._sin_fn,
+            cos_fn=self._cos_fn,
+        )
+
+        # ---- SO3 RKMK post-processing ----
+        # The discrete_fn.jinja2 template + _so3_rkmk_sum helper handle SO3.
+        pass
+
+        # Strip trailing whitespace and add blank line
+        w(src.rstrip())
         w("")
 
     # =========================================================================
@@ -1160,88 +1253,6 @@ class StructuralCodeGen(CodeGenBackend):
         src = assembly_pattern.sub(_replace_assembly, src)
 
         return src
-
-    # =========================================================================
-    # discrete_fn emitter
-    # =========================================================================
-
-    def _emit_discrete_fn(
-        self,
-        w: _Emitter,
-        integrator: str = "euler",
-        euclidean_slices: list[tuple[int, int, int, int]] | None = None,
-        so3_slices: list[tuple[int, int, int, int]] | None = None,
-    ) -> None:
-        """Emit discrete_fn with an inlined Butcher-tableau integrator.
-
-        SO3 states use RKMK (Lie-group) integration:
-        ``q_next = q * Exp(k * dt)`` instead of ``x + k*dt``.
-        The template performs element-wise addition for all stages;
-        we post-process the source to replace the SO3 stage/assembly
-        additions with RKMK operations where needed.
-        """
-        from fly_ruler_core.integrator.tableau import get_tableau
-
-        tableau = get_tableau(integrator)
-        if tableau is None:
-            raise ValueError(
-                f"Unknown integrator '{integrator}'. "
-                f"Available: euler, midpoint, heun, rk4, bogacki-shampine, "
-                f"dormand-prince_5, dormand-prince_8"
-            )
-
-        so3 = so3_slices or []
-
-        # Build template context: stages
-        stages = []
-        for i, c_i in enumerate(tableau.c):
-            active = tableau.active_weights[i]
-            if active:
-                deps = [j for j, _ in active]
-                stages.append(
-                    {
-                        "index": i,
-                        "c": c_i,
-                        "active_weights": active,
-                        "deps": deps,
-                    }
-                )
-            else:
-                stages.append(
-                    {
-                        "index": i,
-                        "c": c_i,
-                        "active_weights": [],
-                        "deps": [],
-                    }
-                )
-
-        # Build template context: active_b
-        active_b = list(tableau.active_b)
-
-        src = render(
-            self._discrete_fn_template,
-            integrator_name=tableau.name,
-            stages=stages,
-            active_b=active_b,
-            has_so3=bool(so3),
-            alias=self._alias,
-            norm_fn=self._norm_fn,
-            array_fn=self._array_fn,
-            concat_fn=self._concat_fn,
-            where_fn=self._where_fn,
-            cross_fn=self._cross_fn,
-            sin_fn=self._sin_fn,
-            cos_fn=self._cos_fn,
-        )
-
-        # ---- SO3 RKMK post-processing ----
-        # The discrete_fn.jinja2 template + _so3_rkmk_sum helper handle SO3.
-        pass
-
-        # Strip trailing whitespace and add blank line
-        w(src.rstrip())
-        w("")
 
     # =========================================================================
     # Template selection hook (default vs JAX scan)

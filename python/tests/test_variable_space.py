@@ -49,9 +49,7 @@ class _NumpyMiniBackend:
 
 
 def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
-    return fr.Compiler(
-        fr.CompilerSpec(dt=0.01)
-    ).compile(ir, backend=_NumpyMiniBackend)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir, backend=_NumpyMiniBackend)
 
 
 # ---- Test components ----
@@ -83,7 +81,7 @@ def test_variable_spaces_collect_top_level_names_and_metadata() -> None:
     @fr.system
     def Sys():
         u = fr.input("command", (1,))
-        b = VariableBlock(key="block")
+        b = VariableBlock(name="block")
         fr.connect(u, b.u)
         fr.export(position=b.y)
 
@@ -103,7 +101,7 @@ def test_variable_spaces_collect_top_level_names_and_metadata() -> None:
 def test_so3_state_has_tangent_variable_space() -> None:
     @fr.system
     def Sys():
-        SO3Block(key="rb")
+        SO3Block(name="rb")
         fr.export()
 
     ir = Sys(name="so3")
@@ -126,7 +124,7 @@ def test_variable_space_build_and_read_match() -> None:
     @fr.system
     def Sys():
         u = fr.input("command", (1,))
-        b = VariableBlock(key="block")
+        b = VariableBlock(name="block")
         fr.connect(u, b.u)
         fr.export(position=b.y)
 
@@ -147,8 +145,8 @@ def test_variable_space_build_and_read_match() -> None:
 def test_variable_space_qualifies_conflicting_auto_names() -> None:
     @fr.system
     def Sys():
-        a = VariableBlock(key="a")
-        b = VariableBlock(key="b")
+        a = VariableBlock(name="a")
+        b = VariableBlock(name="b")
         ua = fr.input("a_command", (1,))
         ub = fr.input("b_command", (1,))
         fr.connect(ua, a.u)

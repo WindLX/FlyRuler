@@ -152,11 +152,11 @@ impl Dimension {
     /// assert_eq!(Dimension::Vector(5).to_vec(), vec![5]);
     /// assert_eq!(Dimension::Matrix(3, 4).to_vec(), vec![3, 4]);
     /// ```
-    pub(crate) fn to_vec(&self) -> Vec<usize> {
+    pub(crate) fn to_vec(self) -> Vec<usize> {
         match self {
             Dimension::Scalar() => vec![1],
-            Dimension::Vector(n) => vec![*n],
-            Dimension::Matrix(r, c) => vec![*r, *c],
+            Dimension::Vector(n) => vec![n],
+            Dimension::Matrix(r, c) => vec![r, c],
         }
     }
 

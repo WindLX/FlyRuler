@@ -350,7 +350,7 @@ pub fn system_ir_to_schema_dict<'a>(ir: &SystemIr, py: Python<'a>) -> PyResult<B
     let blocks = PyDict::new(py);
     for (path, blk) in &ir.blocks {
         let b = PyDict::new(py);
-        b.set_item("key", &blk.key)?;
+        b.set_item("key", &blk.name)?;
         b.set_item("type_id", &blk.type_id)?;
         let cfg = if blk.config.is_null()
             || blk.config == serde_json::Value::Object(serde_json::Map::new())
@@ -447,7 +447,7 @@ pub fn system_ir_to_schema_dict<'a>(ir: &SystemIr, py: Python<'a>) -> PyResult<B
 
     // Serialize subsystems recursively
     let subsystems = pyo3::types::PyList::empty(py);
-    for (_sub_name, sub_ir) in &ir.subsystems {
+    for sub_ir in ir.subsystems.values() {
         subsystems.append(system_ir_to_schema_dict(sub_ir, py)?.into_any().unbind())?;
     }
     dict.set_item("subsystems", subsystems)?;

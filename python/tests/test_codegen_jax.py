@@ -77,7 +77,7 @@ class TestJAXSourceStructure:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             u >> b.u
             fr.export(y=b.y)
 
@@ -103,7 +103,7 @@ class TestJAXSourceStructure:
 
         @fr.system
         def S():
-            b = B(key="b")
+            b = B(name="b")
             fr.export(y=b.y)
 
         src = _compile_jax(S())
@@ -121,7 +121,7 @@ class TestJAXSourceStructure:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y1=b.y1, y2=b.y2)
 
@@ -144,7 +144,7 @@ class TestJAXSourceLowering:
 
         @fr.system
         def S():
-            c = Const(key="c")
+            c = Const(name="c")
             fr.export(y=c.y)
 
         src = _compile_jax(S())
@@ -160,7 +160,7 @@ class TestJAXSourceLowering:
         @fr.system
         def S():
             inp = fr.input("inp", 1)
-            p = P(key="p")
+            p = P(name="p")
             inp >> p.u
             fr.export(y=p.y)
 
@@ -198,7 +198,7 @@ class TestJAXSourceLowering:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -215,7 +215,7 @@ class TestJAXSourceLowering:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -234,7 +234,7 @@ class TestJAXSourceLowering:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            b = B(key="b")
+            b = B(name="b")
             u >> b.u
             fr.export(y=b.y)
 
@@ -270,7 +270,7 @@ class TestJAXParamDefaults:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            p = P(key="p")
+            p = P(name="p")
             inp >> p.u
             fr.export(y=p.y)
 
@@ -288,14 +288,15 @@ class TestJAXResourceInit:
     """Verify JAX resource init code."""
 
     def test_resource_init_function_present(self):
-        # Even without resources, JAX backend should emit _init_resources
+        # Even without resources, JAX backend should emit a static _RESOURCES map.
         @fr.system
         def Empty():
             pass
 
         src = _compile_jax(Empty())
-        assert "_init_resources" in src
-        assert "_build_interpolator" in src
+        assert "_RESOURCES = {" in src
+        assert "_init_resources" not in src
+        assert "_build_interpolator" not in src
 
     def test_resource_init_uses_jnp_interp(self):
         @fr.system

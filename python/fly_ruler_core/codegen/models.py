@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import partial
 from typing import Any, Generic
 
 from fly_ruler_core._core import PyCompiledPlan, PyVariableSpacePlan
@@ -71,10 +70,7 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
     """Compiled model produced by FlyRuler CodeGen.
 
     Generated callables (``continuous_fn``, ``discrete_fn``,
-    ``constrain_fn``) accept an optional ``resource_data`` kwarg.  When
-    *resource_data* is provided at compile time, ``CompiledModel``
-    automatically injects it into every call, so the user never needs
-    to pass it manually during simulation.
+    ``constrain_fn``) use resources statically embedded by CodeGen.
     """
 
     module: CompiledModule
@@ -84,9 +80,6 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
     # Extra metadata
     dt: float = 0.0
     source_path: str | None = None
-
-    # Resource data — automatically injected into generated callables.
-    # ``None`` means "no resources" (generated code handles the None case).
     resource_data: dict[str, Any] | None = None
 
     # Variable spaces — built in __post_init__
@@ -112,27 +105,45 @@ class CompiledModel(ModelMixin, Generic[Symbol]):
     @property
     def continuous_fn(self) -> StepFnType:
         fn = self.module.continuous_fn
-        if self.resource_data is not None:
-            return partial(fn, resource_data=self.resource_data)
-        return fn
+
+        def _call(t, x_flat, xd_flat, u_flat, p_flat, **kwargs):
+            kwargs.pop("resource_data", None)
+            if kwargs:
+                unexpected = ", ".join(sorted(kwargs))
+                raise TypeError(f"Unexpected keyword argument(s): {unexpected}")
+            return fn(t, x_flat, xd_flat, u_flat, p_flat)
+
+        return _call
 
     @property
     def discrete_fn(self) -> DiscreteFnType:
         if self.module.discrete_fn is None:
             raise RuntimeError("Generated module has no discrete_fn")
         fn = self.module.discrete_fn
-        if self.resource_data is not None:
-            return partial(fn, resource_data=self.resource_data)
-        return fn
+
+        def _call(t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps, **kwargs):
+            kwargs.pop("resource_data", None)
+            if kwargs:
+                unexpected = ", ".join(sorted(kwargs))
+                raise TypeError(f"Unexpected keyword argument(s): {unexpected}")
+            return fn(t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps)
+
+        return _call
 
     @property
     def constrain_fn(self) -> Callable[..., object]:
         if self.module.constrain_fn is None:
             raise RuntimeError("Generated module has no constrain_fn")
         fn = self.module.constrain_fn
-        if self.resource_data is not None:
-            return partial(fn, resource_data=self.resource_data)
-        return fn
+
+        def _call(t, x_flat, xd_flat, u_flat, p_flat, **kwargs):
+            kwargs.pop("resource_data", None)
+            if kwargs:
+                unexpected = ", ".join(sorted(kwargs))
+                raise TypeError(f"Unexpected keyword argument(s): {unexpected}")
+            return fn(t, x_flat, xd_flat, u_flat, p_flat)
+
+        return _call
 
     # ------------------------------------------------------------------
     # Variable space helpers

@@ -186,8 +186,7 @@ fn infer_op_meta(
             .and_then(expr_node_meta)
             .map_or((None, None), |(shape, dtype)| (Some(shape), Some(dtype))),
         "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" | "where"
-        | "if_else"
-        | "greater_than" | "less_than" | "greater_equal" | "less_equal" => {
+        | "if_else" | "greater_than" | "less_than" | "greater_equal" | "less_equal" => {
             infer_first_nonscalar_meta(args)
         }
         "neg" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "sinh" | "cosh" | "tanh"
@@ -257,20 +256,18 @@ fn infer_op_meta(
                 .map(|(shape, dtype)| {
                     let index = args.get(1);
                     let slice_info = index.and_then(|idx| match idx {
-                        ExprNode::Literal { value, .. } => {
-                            value.as_object().and_then(|o| {
-                                o.get("_type").and_then(|t| {
-                                    if t == "slice" {
-                                        let start = o.get("start").and_then(|v| v.as_i64());
-                                        let stop = o.get("stop").and_then(|v| v.as_i64());
-                                        let step = o.get("step").and_then(|v| v.as_i64());
-                                        Some((start, stop, step))
-                                    } else {
-                                        None
-                                    }
-                                })
+                        ExprNode::Literal { value, .. } => value.as_object().and_then(|o| {
+                            o.get("_type").and_then(|t| {
+                                if t == "slice" {
+                                    let start = o.get("start").and_then(|v| v.as_i64());
+                                    let stop = o.get("stop").and_then(|v| v.as_i64());
+                                    let step = o.get("step").and_then(|v| v.as_i64());
+                                    Some((start, stop, step))
+                                } else {
+                                    None
+                                }
                             })
-                        }
+                        }),
                         _ => None,
                     });
                     if let Some((start_opt, stop_opt, step_opt)) = slice_info {
@@ -288,18 +285,36 @@ fn infer_op_meta(
                                 Dimension::Matrix(rows, cols) => {
                                     let r_start = start_opt.unwrap_or(0) as usize;
                                     let r_stop = stop_opt.unwrap_or(rows as i64);
-                                    let r_stop = if r_stop < 0 { rows as i64 + r_stop } else { r_stop };
-                                    let new_rows = ((r_stop as isize - r_start as isize).max(0) as usize + step as usize - 1) / step as usize;
-                                    if new_rows <= 1 { Dimension::Vector(cols) }
-                                    else { Dimension::Matrix(new_rows, cols) }
+                                    let r_stop = if r_stop < 0 {
+                                        rows as i64 + r_stop
+                                    } else {
+                                        r_stop
+                                    };
+                                    let new_rows = ((r_stop as isize - r_start as isize).max(0)
+                                        as usize)
+                                        .div_ceil(step as usize);
+                                    if new_rows <= 1 {
+                                        Dimension::Vector(cols)
+                                    } else {
+                                        Dimension::Matrix(new_rows, cols)
+                                    }
                                 }
                                 Dimension::Vector(n) => {
                                     let n_start = start_opt.unwrap_or(0) as usize;
                                     let n_stop = stop_opt.unwrap_or(n as i64);
-                                    let n_stop = if n_stop < 0 { n as i64 + n_stop } else { n_stop };
-                                    let new_n = ((n_stop as isize - n_start as isize).max(0) as usize + step as usize - 1) / step as usize;
-                                    if new_n <= 1 { Dimension::Scalar() }
-                                    else { Dimension::Vector(new_n) }
+                                    let n_stop = if n_stop < 0 {
+                                        n as i64 + n_stop
+                                    } else {
+                                        n_stop
+                                    };
+                                    let new_n = ((n_stop as isize - n_start as isize).max(0)
+                                        as usize)
+                                        .div_ceil(step as usize);
+                                    if new_n <= 1 {
+                                        Dimension::Scalar()
+                                    } else {
+                                        Dimension::Vector(new_n)
+                                    }
                                 }
                                 Dimension::Scalar() => Dimension::Scalar(),
                             };
@@ -315,7 +330,7 @@ fn infer_op_meta(
                     }
                 })
                 .unwrap_or((None, None))
-        },
+        }
         "concatenate" => {
             // args[0] is a List node.
             // Determine output: if all items share a consistent "column width",
@@ -342,9 +357,12 @@ fn infer_op_meta(
                         let first = shapes.first().and_then(|s| *s)?;
                         let (_, first_cols) = first;
                         // Check all items have the same cols
-                        let all_same_cols = shapes.iter().all(|s| s.map(|(_, c)| c == first_cols).unwrap_or(false));
+                        let all_same_cols = shapes
+                            .iter()
+                            .all(|s| s.map(|(_, c)| c == first_cols).unwrap_or(false));
                         if all_same_cols {
-                            let total_rows: usize = shapes.iter().filter_map(|s| s.map(|(r, _)| r)).sum();
+                            let total_rows: usize =
+                                shapes.iter().filter_map(|s| s.map(|(r, _)| r)).sum();
                             if total_rows == 1 {
                                 // Single row → Vector(first_cols)
                                 let out = if first_cols == 1 {
@@ -354,12 +372,19 @@ fn infer_op_meta(
                                 };
                                 Some((Some(out), args.first().and_then(expr_node_dtype)))
                             } else {
-                                Some((Some(Dimension::Matrix(total_rows, first_cols)), args.first().and_then(expr_node_dtype)))
+                                Some((
+                                    Some(Dimension::Matrix(total_rows, first_cols)),
+                                    args.first().and_then(expr_node_dtype),
+                                ))
                             }
                         } else {
                             // Mismatched columns → flat Vector
-                            let total: usize = shapes.iter().filter_map(|s| s.map(|(r, c)| r * c)).sum();
-                            Some((Some(Dimension::Vector(total)), args.first().and_then(expr_node_dtype)))
+                            let total: usize =
+                                shapes.iter().filter_map(|s| s.map(|(r, c)| r * c)).sum();
+                            Some((
+                                Some(Dimension::Vector(total)),
+                                args.first().and_then(expr_node_dtype),
+                            ))
                         }
                     } else {
                         None
@@ -367,26 +392,25 @@ fn infer_op_meta(
                 })
                 .unwrap_or((None, None))
         }
-        "stack" => {
-            args.first()
-                .and_then(|list_node| {
-                    if let ExprNode::List { items } = list_node {
-                        let count = items.len();
-                        let dim = items
-                            .first()
-                            .and_then(expr_node_meta)
-                            .map(|(d, _)| d.num_elements())
-                            .unwrap_or(0);
-                        Some((
-                            Some(Dimension::Matrix(count, dim)),
-                            args.first().and_then(expr_node_dtype),
-                        ))
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or((None, None))
-        }
+        "stack" => args
+            .first()
+            .and_then(|list_node| {
+                if let ExprNode::List { items } = list_node {
+                    let count = items.len();
+                    let dim = items
+                        .first()
+                        .and_then(expr_node_meta)
+                        .map(|(d, _)| d.num_elements())
+                        .unwrap_or(0);
+                    Some((
+                        Some(Dimension::Matrix(count, dim)),
+                        args.first().and_then(expr_node_dtype),
+                    ))
+                } else {
+                    None
+                }
+            })
+            .unwrap_or((None, None)),
         // shape ops: propagate first arg's shape/dtype
         "split" | "squeeze" | "unsqueeze" | "expand_dims" => {
             match args.first().and_then(expr_node_meta) {
@@ -398,17 +422,16 @@ fn infer_op_meta(
         "get_at" => {
             // shape = shape of indices (2nd arg), dtype from x (1st arg)
             let dim = args.get(1).and_then(expr_node_meta).map(|(d, _)| d);
-            let dtype = args.first()
+            let dtype = args
+                .first()
                 .and_then(expr_node_dtype)
                 .unwrap_or(DType::Float);
             (dim, Some(dtype))
         }
-        "update_at" | "add_at" => {
-            match args.first().and_then(expr_node_meta) {
-                Some((shape, dtype)) => (Some(shape), Some(dtype)),
-                None => (None, None),
-            }
-        }
+        "update_at" | "add_at" => match args.first().and_then(expr_node_meta) {
+            Some((shape, dtype)) => (Some(shape), Some(dtype)),
+            None => (None, None),
+        },
         _ => (None, None),
     }
 }

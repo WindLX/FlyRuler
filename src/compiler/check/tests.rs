@@ -58,7 +58,7 @@ fn test_block() -> BlockIr {
     );
 
     BlockIr {
-        key: "b".into(),
+        name: "b".into(),
         type_id: "T".into(),
         config: serde_json::Value::Null,
         inputs,
@@ -101,7 +101,7 @@ fn test_unknown_op_detected() {
             m.insert(
                 "Root.b".into(),
                 BlockIr {
-                    key: "b".into(),
+                    name: "b".into(),
                     type_id: "T".into(),
                     config: serde_json::Value::Null,
                     inputs: HashMap::new(),
@@ -408,7 +408,9 @@ fn test_scalar_times_vector_dim_passes_validation() {
     let diags = validate(&ir, &OP_REGISTRY);
     // No errors — shape matches declared dim
     assert!(
-        diags.iter().all(|d| d.level != crate::compiler::diagnostics::DiagnosticLevel::Error),
+        diags
+            .iter()
+            .all(|d| d.level != crate::compiler::diagnostics::DiagnosticLevel::Error),
         "Scalar * Vector(3) with Vector(3) output should validate cleanly, got: {:?}",
         diags
     );
@@ -453,7 +455,9 @@ fn test_matmul_dim_mismatch_detected() {
 
     let diags = validate(&ir, &OP_REGISTRY);
     assert!(
-        diags.iter().any(|d| d.code == "flyruler::check::matmul_dim"),
+        diags
+            .iter()
+            .any(|d| d.code == "flyruler::check::matmul_dim"),
         "matmul Matrix(2,3) @ Matrix(4,5) should produce matmul_dim error, got: {:?}",
         diags
     );
@@ -516,7 +520,9 @@ fn test_broadcast_dim_mismatch_detected() {
 
     let diags = validate(&ir, &OP_REGISTRY);
     assert!(
-        diags.iter().any(|d| d.code == "flyruler::check::broadcast_dim"),
+        diags
+            .iter()
+            .any(|d| d.code == "flyruler::check::broadcast_dim"),
         "add(Vector(3), Vector(5)) should produce broadcast_dim error, got: {:?}",
         diags
     );

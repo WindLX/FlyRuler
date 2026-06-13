@@ -87,9 +87,7 @@ class _NumpyMiniBackend:
 def _compile(
     builder: fr.PyIrBuilder, backend: type = _NumpyMiniBackend
 ) -> fr.CompiledModel[Any]:
-    return fr.Compiler(
-        fr.CompilerSpec(dt=0.01)
-    ).compile(builder, backend=backend)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(builder, backend=backend)
 
 
 def test_old_public_imports_are_absent() -> None:
@@ -120,7 +118,7 @@ def test_component_requires_explicit_key_and_stable_paths() -> None:
 
     @fr.system
     def Good():
-        g = Gain(key="g")
+        g = Gain(name="g")
         fr.export(y=g.y)
 
     sys = Good(name="good")
@@ -137,7 +135,7 @@ def test_system_ir_can_compile_through_rust_owned_object_entry() -> None:
     @fr.system
     def Sys():
         u = fr.input("u", (1,))
-        g = Gain(key="g")
+        g = Gain(name="g")
         fr.connect(u, g.u)
         fr.export(y=g.y)
 
@@ -167,7 +165,7 @@ def test_stateless_system_expression_compiles_and_traces_effect() -> None:
     def Sys():
         a = fr.input("a", (1,))
         b = fr.input("b", (1,))
-        s = Sum(key="sum")
+        s = Sum(name="sum")
         fr.connect(a, s.a)
         fr.connect(b, s.b)
         fr.export(y=s.y)
@@ -195,7 +193,7 @@ def test_continuous_dynamics_and_param_defaults_compile() -> None:
     @fr.system
     def Sys():
         u = fr.input("u", (1,))
-        block = GainIntegrator(key="plant")
+        block = GainIntegrator(name="plant")
         fr.connect(u, block.u)
         fr.export(y=block.y)
 

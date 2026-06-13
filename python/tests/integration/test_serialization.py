@@ -48,8 +48,8 @@ def test_dump_system_blocks_connections_and_ports() -> None:
     @fr.system
     def Sys():
         u = fr.input("sys_in", (1,))
-        src = IOBlock(key="Src")
-        dst = IOBlock(key="Dst")
+        src = IOBlock(name="Src")
+        dst = IOBlock(name="Dst")
         fr.connect(u, src.src)
         fr.connect(src.y, dst.src)
         fr.export(sys_out=dst.y)
@@ -83,7 +83,7 @@ def test_dump_system_preserves_config_and_expression_data() -> None:
     @fr.system
     def Sys():
         u = fr.input("u", (1,))
-        g = GainBlock(key="gain", cfg=GainConfig(gain=5.0))
+        g = GainBlock(name="gain", cfg=GainConfig(gain=5.0))
         fr.connect(u, g.u)
         fr.export(y=g.y)
 
@@ -100,7 +100,7 @@ def test_dump_system_preserves_config_and_expression_data() -> None:
 def test_dump_to_file_writes_formal_schema() -> None:
     @fr.system
     def Sys():
-        IOBlock(key="Block")
+        IOBlock(name="Block")
         fr.export()
 
     ir = Sys(name="Root")

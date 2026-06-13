@@ -186,7 +186,7 @@ def simple_block_plan():
     @fr.system
     def S():
         u = fr.input("u", 1)
-        b = B(key="b")
+        b = B(name="b")
         u >> b.u
         fr.export(y=b.y)
 
@@ -209,7 +209,7 @@ def param_block_plan():
     @fr.system
     def S():
         u = fr.input("u", 1)
-        p = P(key="p")
+        p = P(name="p")
         u >> p.u
         fr.export(y=p.y)
 

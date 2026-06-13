@@ -121,7 +121,7 @@ def _make_unary_op_system(
     @fr.system
     def S():
         inp = fr.input("x", 1)
-        b = OpBlock(key="b")
+        b = OpBlock(name="b")
         inp >> b.x
         fr.export(y=b.y)
 
@@ -146,7 +146,7 @@ def _make_binary_op_system(op_name: str) -> fr.PyIrBuilder:
     def S():
         a_in = fr.input("a", 1)
         b_in = fr.input("b", 1)
-        block = OpBlock(key="b")
+        block = OpBlock(name="b")
         a_in >> block.a
         b_in >> block.b
         fr.export(y=block.y)
@@ -174,7 +174,7 @@ def _make_ternary_op_system(op_name: str) -> fr.PyIrBuilder:
         c_in = fr.input("cond", 1)
         a_in = fr.input("a", 1)
         b_in = fr.input("b", 1)
-        block = OpBlock(key="b")
+        block = OpBlock(name="b")
         c_in >> block.cond
         a_in >> block.a
         b_in >> block.b
@@ -200,7 +200,7 @@ def _make_clip_system() -> fr.PyIrBuilder:
         x_in = fr.input("x", 1)
         lo_in = fr.input("lo", 1)
         hi_in = fr.input("hi", 1)
-        block = OpBlock(key="b")
+        block = OpBlock(name="b")
         x_in >> block.x
         lo_in >> block.lo
         hi_in >> block.hi
@@ -236,7 +236,7 @@ def _make_shape_op_system(op_name: str) -> fr.PyIrBuilder:
     @fr.system
     def S():
         inp = fr.input("x", 4)
-        b = OpBlock(key="b")
+        b = OpBlock(name="b")
         inp >> b.x
         fr.export(y=b.y)
 
@@ -262,10 +262,10 @@ def _make_creation_op_system(op_name: str) -> fr.PyIrBuilder:
     def S():
         if op_name in ("zeros_like", "ones_like"):
             inp = fr.input("x", 3)
-            b = OpBlock(key="b")
+            b = OpBlock(name="b")
             inp >> b.x
         else:
-            b = OpBlock(key="b")
+            b = OpBlock(name="b")
         fr.export(y=b.y)
 
     return S()
@@ -284,7 +284,7 @@ def _make_reduction_op_system(op_name: str) -> fr.PyIrBuilder:
     @fr.system
     def S():
         inp = fr.input("x", 4)
-        b = OpBlock(key="b")
+        b = OpBlock(name="b")
         inp >> b.x
         fr.export(y=b.y)
 
@@ -305,7 +305,7 @@ def _make_matmul_system() -> fr.PyIrBuilder:
     def S():
         a_in = fr.input("A", (2, 3))
         v_in = fr.input("v", 3)
-        b = OpBlock(key="b")
+        b = OpBlock(name="b")
         a_in >> b.A
         v_in >> b.v
         fr.export(y=b.y)
@@ -320,16 +320,16 @@ def _make_matmul_system() -> fr.PyIrBuilder:
 # CasADi name overrides (applied at lowering time)
 _CASADI_NAME_MAP = {
     "abs": "fabs",
-    "maximum": "fmax",     # fr.math.max(a,b) → ca.fmax (element-wise)
-    "minimum": "fmin",     # fr.math.min(a,b) → ca.fmin (element-wise)
+    "maximum": "fmax",  # fr.math.max(a,b) → ca.fmax (element-wise)
+    "minimum": "fmin",  # fr.math.min(a,b) → ca.fmin (element-wise)
     "max_reduce": "mmax",  # fr.math.max_reduce(x) → ca.mmax (reduction)
     "min_reduce": "mmin",  # fr.math.min_reduce(x) → ca.mmin (reduction)
-    "hadamard": "times",   # element-wise product (ca.times)
+    "hadamard": "times",  # element-wise product (ca.times)
     # Comparison ops — CasADi uses short names
-    "greater_than": "gt",   # ca.gt(x, y)
-    "less_than": "lt",      # ca.lt(x, y)
+    "greater_than": "gt",  # ca.gt(x, y)
+    "less_than": "lt",  # ca.lt(x, y)
     "greater_equal": "ge",  # ca.ge(x, y)
-    "less_equal": "le",     # ca.le(x, y)
+    "less_equal": "le",  # ca.le(x, y)
     # NOTE: sum/mean/prod/argmax/argmin have explicit dispatch in _lower_expr
     # and are NOT mapped here.
 }
@@ -693,7 +693,7 @@ class TestNormOp:
         @fr.system
         def S():
             inp = fr.input("x", 3)
-            b = OpBlock(key="b")
+            b = OpBlock(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -739,12 +739,12 @@ class TestDecompositionOps:
             if op_name == "solve":
                 a_in = fr.input("A", (2, 2))
                 b_in = fr.input("b", 2)
-                block = OpBlock(key="b")
+                block = OpBlock(name="b")
                 a_in >> block.A
                 b_in >> block.b
             else:
                 a_in = fr.input("A", (2, 2))
-                block = OpBlock(key="b")
+                block = OpBlock(name="b")
                 a_in >> block.A
             fr.export(y=block.y)
 
@@ -985,7 +985,7 @@ class TestAdvancedOps:
             def S():
                 c_in = fr.input("coeffs", 3)
                 x_in = fr.input("x", 1)
-                b = OpBlock(key="b")
+                b = OpBlock(name="b")
                 c_in >> b.coeffs
                 x_in >> b.x
                 fr.export(y=b.y)
@@ -1002,7 +1002,7 @@ class TestAdvancedOps:
             def S():
                 f_in = fr.input("fwd", 1)
                 b_in = fr.input("bwd", 1)
-                b = OpBlock(key="b")
+                b = OpBlock(name="b")
                 f_in >> b.fwd
                 b_in >> b.bwd
                 fr.export(y=b.y)
@@ -1047,7 +1047,7 @@ class TestBuiltinOpsSource:
         def S():
             a_in = fr.input("a", 1)
             b_in = fr.input("b", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             a_in >> blk.a
             b_in >> blk.b
             fr.export(y=blk.y)
@@ -1067,7 +1067,7 @@ class TestBuiltinOpsSource:
         def S():
             a_in = fr.input("a", 1)
             b_in = fr.input("b", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             a_in >> blk.a
             b_in >> blk.b
             fr.export(y=blk.y)
@@ -1086,7 +1086,7 @@ class TestBuiltinOpsSource:
         def S():
             a_in = fr.input("a", 1)
             b_in = fr.input("b", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             a_in >> blk.a
             b_in >> blk.b
             fr.export(y=blk.y)
@@ -1105,7 +1105,7 @@ class TestBuiltinOpsSource:
         def S():
             a_in = fr.input("a", 1)
             b_in = fr.input("b", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             a_in >> blk.a
             b_in >> blk.b
             fr.export(y=blk.y)
@@ -1130,7 +1130,7 @@ class TestBuiltinOpsSource:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             inp >> blk.x
             fr.export(y=blk.y)
 
@@ -1148,7 +1148,7 @@ class TestBuiltinOpsSource:
         @fr.system
         def S():
             inp = fr.input("x", 1)
-            blk = B(key="b")
+            blk = B(name="b")
             inp >> blk.x
             fr.export(y=blk.y)
 
@@ -1177,7 +1177,7 @@ class TestTransposeOp:
         @fr.system
         def S():
             inp = fr.input("x", 3)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1210,13 +1210,13 @@ class TestResourceCallBuiltin:
         @fr.system
         def S():
             alpha = fr.input("alpha", (1,))
-            lk = Lookup(key="lk")
+            lk = Lookup(name="lk")
             fr.connect(alpha, lk.alpha)
             fr.export(cl=lk.cl)
 
         src = _generate_source(S(), backend_spec)
         assert "_RESOURCES[" in src
-        assert "_init_resources" in src
+        assert "_init_resources" not in src
 
 
 # =============================================================================
@@ -1237,7 +1237,7 @@ class TestGetitemBuiltin:
         @fr.system
         def S():
             inp = fr.input("x", 3)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1271,7 +1271,7 @@ class TestIndexingOps:
         @fr.system
         def S():
             inp = fr.input("x", 4)
-            b = OpBlock(key="b")
+            b = OpBlock(name="b")
             inp >> b.x
             fr.export(y=b.y)
 
@@ -1310,7 +1310,7 @@ class TestEdgeCases:
 
             @fr.system
             def S():
-                c = Const(key="c")
+                c = Const(name="c")
                 fr.export(y=c.y)
 
             src = _generate_source(S(), backend_spec)
@@ -1334,7 +1334,7 @@ class TestEdgeCases:
             @fr.system
             def S():
                 inp = fr.input("x", (2, 2))
-                b = B(key="b")
+                b = B(name="b")
                 inp >> b.x
                 fr.export(y=b.y)
 
@@ -1356,7 +1356,7 @@ class TestEdgeCases:
 
             @fr.system
             def S():
-                b = B(key="b")
+                b = B(name="b")
                 fr.export(y=b.y)
 
             src = _generate_source(S(), backend_spec)
@@ -1409,7 +1409,7 @@ class TestCasADiSpecificLowering:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            b = B(key="b")
+            b = B(name="b")
             inp >> b.u
             fr.export(y=b.y)
 
@@ -1438,7 +1438,7 @@ class TestCasADiSpecificLowering:
         @fr.system
         def S():
             inp = fr.input("u", 3)
-            b = Complex(key="b")
+            b = Complex(name="b")
             inp >> b.u
             fr.export(y1=b.y1, y2=b.y2, y3=b.y3, y4=b.y4, y5=b.y5, y6=b.y6)
 

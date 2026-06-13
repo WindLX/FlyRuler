@@ -15,7 +15,7 @@ def test_output_infers_signal_and_expression_metadata() -> None:
 
     @fr.system
     def Sys():
-        Gain(key="gain")
+        Gain(name="gain")
         fr.export()
 
     schema = Sys(name="Root").to_schema_dict()
@@ -39,7 +39,7 @@ def test_output_infers_constant_metadata() -> None:
 
     @fr.system
     def Sys():
-        Constants(key="constants")
+        Constants(name="constants")
         fr.export()
 
     outputs = Sys(name="Root").to_schema_dict()["blocks"]["Root.constants"]["outputs"]
@@ -62,7 +62,7 @@ def test_param_infers_dimension_from_default() -> None:
 
     @fr.system
     def Sys():
-        Params(key="params")
+        Params(name="params")
         fr.export()
 
     params = Sys(name="Root").to_schema_dict()["blocks"]["Root.params"]["params"]
@@ -80,7 +80,7 @@ def test_param_requires_dim_or_default() -> None:
 
     @fr.system
     def Sys():
-        Bad(key="bad")
+        Bad(name="bad")
         fr.export()
 
     with pytest.raises(TypeError, match="requires either dim or default"):
@@ -94,7 +94,7 @@ def test_ragged_sequence_inference_errors() -> None:
 
     @fr.system
     def Sys():
-        Bad(key="bad")
+        Bad(name="bad")
         fr.export()
 
     with pytest.raises(TypeError, match="ragged"):

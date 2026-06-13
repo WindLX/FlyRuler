@@ -1,59 +1,57 @@
-def _build_interpolator(data):
-    import {{ backend_module }} as {{ local_alias }}
-
-    grid_points = data.get('grid_points', [])
-    values_raw = data.get('values', [])
-    method = data.get('method', 'linear')
+{% for res in resources %}
 {% if backend_type == "casadi" %}
-    # CasADi: recursive flatten needed for values that may arrive as
-    # nested lists, numpy arrays, or CasADi DM objects at runtime.
-    def _to_list(x):
-        if hasattr(x, 'tolist'):
-            return _to_list(x.tolist())
-        if hasattr(x, 'full'):
-            return _to_list(x.full().flatten().tolist())
-        if isinstance(x, list):
-            result = []
-            for item in x:
-                sub = _to_list(item)
-                if isinstance(sub, list):
-                    result.extend(sub)
-                else:
-                    result.append(sub)
-            return result
-        return x
-    grid_1d = _to_list(grid_points[0]) if grid_points else []
-    values = _to_list(values_raw)
-    solver = 'linear' if method == 'linear' else 'bspline'
-    x_sym = {{ local_alias }}.SX.sym('x')
-    interp = {{ local_alias }}.interpolant('f', solver, [grid_1d], values)
-    fn2 = {{ local_alias }}.Function(
-        'f', [x_sym], [interp({{ local_alias }}.vertcat(x_sym))]
-    )
-    def _interpolate(coords):
-        return fn2(coords[0])
-    return _interpolate
+_RESOURCE_X_{{ res.safe_name }} = {{ local_alias }}.SX.sym({{ res.symbol_name|tojson }})
+{% for col in res.value_columns %}
+_RESOURCE_INTERP_{{ res.safe_name }}_{{ loop.index0 }} = {{ local_alias }}.interpolant(
+    {{ col.function_name|tojson }}, {{ res.solver|tojson }},
+    [{{ res.grid }}], {{ col["values"] }}
+)
+_RESOURCE_FN_{{ res.safe_name }}_{{ loop.index0 }} = {{ local_alias }}.Function(
+    {{ col.function_name|tojson }},
+    [_RESOURCE_X_{{ res.safe_name }}],
+    [_RESOURCE_INTERP_{{ res.safe_name }}_{{ loop.index0 }}(
+        {{ local_alias }}.vertcat(_RESOURCE_X_{{ res.safe_name }})
+    )]
+)
+{% endfor %}
+def _resource_{{ res.safe_name }}(coords):
+{% if res.n_out == 1 %}
+    return _RESOURCE_FN_{{ res.safe_name }}_0(coords[0])
 {% else %}
-    grid = [{{ local_alias }}.asarray(g) for g in grid_points]
-    values_arr = {{ local_alias }}.asarray(values_raw)
-    if values_arr.ndim == 1:
-        def _interpolate(coords):
-            coord = float({{ local_alias }}.asarray(coords[0]).reshape(-1)[0])
-            return {{ local_alias }}.array([
-                {{ local_alias }}.interp(coord, grid[0], values_arr)
-            ])
-    else:
-        def _interpolate(coords):
-            coord = float({{ local_alias }}.asarray(coords[0]).reshape(-1)[0])
-            return {{ local_alias }}.array([
-                {{ local_alias }}.interp(coord, grid[0], values_arr[:, i])
-                for i in range(values_arr.shape[1])
-            ])
-    return _interpolate
+    return {{ local_alias }}.vertcat(
+{% for col in res.value_columns %}
+        _RESOURCE_FN_{{ res.safe_name }}_{{ loop.index0 }}(coords[0]){% if not loop.last %},{% endif %}
+{% endfor %}
+    )
 {% endif %}
 
-def _init_resources(resource_data):
-    _RESOURCES = {}
-    for path, data in (resource_data or {}).items():
-        _RESOURCES[path] = _build_interpolator(data)
-    return _RESOURCES
+{% else %}
+_RESOURCE_GRID_{{ res.safe_name }} = {{ local_alias }}.array({{ res.grid }})
+_RESOURCE_VALUES_{{ res.safe_name }} = {{ local_alias }}.array({{ res["values"] }})
+def _resource_{{ res.safe_name }}(coords):
+    coord = {{ local_alias }}.asarray(coords[0]).reshape(-1)[0]
+{% if res.n_out == 1 %}
+    return {{ local_alias }}.array([
+        {{ local_alias }}.interp(
+            coord, _RESOURCE_GRID_{{ res.safe_name }},
+            _RESOURCE_VALUES_{{ res.safe_name }}[:, 0]
+        )
+    ])
+{% else %}
+    return {{ local_alias }}.array([
+{% for col in res.columns %}
+        {{ local_alias }}.interp(
+            coord, _RESOURCE_GRID_{{ res.safe_name }},
+            _RESOURCE_VALUES_{{ res.safe_name }}[:, {{ col }}]
+        ){% if not loop.last %},{% endif %}
+{% endfor %}
+    ])
+{% endif %}
+
+{% endif %}
+{% endfor %}
+_RESOURCES = {
+{% for res in resources %}
+    {{ res.path|tojson }}: _resource_{{ res.safe_name }},
+{% endfor %}
+}

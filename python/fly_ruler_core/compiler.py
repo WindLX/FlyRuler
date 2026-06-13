@@ -222,7 +222,6 @@ class Compiler(Generic[Symbol]):
             plan=plan,
             backend=runtime_backend,
             dt=self.spec.dt,
-            resource_data=resource_map if resource_map else None,
         )
 
     # ------------------------------------------------------------------

@@ -131,16 +131,15 @@ impl BlockContext {
         for &input_port_id in block.iter_inputs() {
             let port = topo.get_port_data(input_port_id)?;
             let port_name = port.name().to_string();
-            let source_port_id = routing
-                .resolve_source(input_port_id)
-                .ok_or_else(|| {
-                    FlyRulerError::Internal {
+            let source_port_id =
+                routing
+                    .resolve_source(input_port_id)
+                    .ok_or_else(|| FlyRulerError::Internal {
                         message: format!(
                             "Routing resolved to None for input port {:?} in block '{}'",
                             input_port_id, block_path
                         ),
-                    }
-                })?;
+                    })?;
             input_routes.push((port_name, source_port_id));
         }
 

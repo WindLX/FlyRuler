@@ -11,10 +11,7 @@ pub(super) fn check_dynamics_dims(ir: &SystemIr, diags: &mut DiagnosticCollector
         for (state_path, rhs) in &block_ir.dynamics {
             let state_name = local_signal_name(state_path);
             if let Some(state_spec) = iface.states.get(state_name) {
-                let tangent = match state_spec
-                    .manifold
-                    .try_get_tangent_dim(state_spec.dim)
-                {
+                let tangent = match state_spec.manifold.try_get_tangent_dim(state_spec.dim) {
                     Ok(t) => t,
                     Err(_) => {
                         diags.error_at(

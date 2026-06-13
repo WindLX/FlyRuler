@@ -333,7 +333,7 @@ def export(**items: Any) -> None:
         @fr.system
         def MySystem():
             u = fr.input("u", (1,))
-            plant = MyBlock(key="plant")
+            plant = MyBlock(name="plant")
             fr.connect(u, plant.u)
             fr.export(y=plant.y)
             fr.export(err=ref - plant.y)

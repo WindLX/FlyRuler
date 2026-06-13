@@ -95,7 +95,7 @@ def _make_interpolator_system(method: str = "linear") -> fr.PyIrBuilder:
     @fr.system
     def S():
         alpha = fr.input("alpha", (1,))
-        lk = Lookup(key="lk")
+        lk = Lookup(name="lk")
         fr.connect(alpha, lk.alpha)
         fr.export(cl=lk.cl)
 
@@ -124,7 +124,7 @@ def _make_multi_resource_system() -> fr.PyIrBuilder:
     @fr.system
     def S():
         alpha = fr.input("alpha", (1,))
-        lk = Lookup(key="lk")
+        lk = Lookup(name="lk")
         fr.connect(alpha, lk.alpha)
         fr.export(cl=lk.cl, cd=lk.cd)
 
@@ -147,15 +147,13 @@ class TestResourceSourceStructure:
             (JAXCodeGen, "jax"),
         ],
     )
-    def test_init_resources_present(self, backend_cls, backend_name):
-        """_init_resources and _build_interpolator functions appear."""
+    def test_static_resources_present(self, backend_cls, backend_name):
+        """Resources are embedded statically without runtime builders."""
         src = _compile_source(_make_interpolator_system(), backend_cls)
-        assert "_init_resources" in src, (
-            f"Missing _init_resources in {backend_name} source"
-        )
-        assert "_build_interpolator" in src, (
-            f"Missing _build_interpolator in {backend_name} source"
-        )
+        assert "_RESOURCES = {" in src
+        assert "_resource_Root_lk__cl" in src
+        assert "_init_resources" not in src
+        assert "_build_interpolator" not in src
 
     @pytest.mark.parametrize(
         "backend_cls,backend_name",
@@ -173,15 +171,15 @@ class TestResourceSourceStructure:
     @pytest.mark.parametrize(
         "backend_cls,backend_name,expected_module",
         [
-            (NumPyCodeGen, "numpy", "numpy as _np"),
-            (CasADiCodeGen, "casadi", "casadi as _ca"),
-            (JAXCodeGen, "jax", "jax.numpy as _jnp"),
+            (NumPyCodeGen, "numpy", "np."),
+            (CasADiCodeGen, "casadi", "ca."),
+            (JAXCodeGen, "jax", "jnp."),
         ],
     )
     def test_resource_init_imports_backend(
         self, backend_cls, backend_name, expected_module
     ):
-        """Resource init should import the correct backend module."""
+        """Static resources should use the module-level backend alias."""
         src = _compile_source(_make_interpolator_system(), backend_cls)
         assert expected_module in src, (
             f"Expected '{expected_module}' in {backend_name} resource init"
@@ -192,12 +190,12 @@ class TestResourceSourceStructure:
         src = _compile_source(_make_interpolator_system(), CasADiCodeGen)
         assert "interpolant" in src.lower() or "interp" in src.lower()
 
-    def test_casadi_to_list_helper_present(self):
-        """CasADi resource init should contain _to_list helper for DM conversion."""
+    def test_casadi_to_list_helper_absent(self):
+        """CasADi resource init should not contain runtime conversion helpers."""
         src = _compile_source(_make_interpolator_system(), CasADiCodeGen)
-        assert "_to_list" in src, (
-            f"CasADi resource init must have _to_list helper:\n{src[:1000]}"
-        )
+        assert "_to_list" not in src
+        assert "hasattr" not in src
+        assert "isinstance" not in src
 
     def test_numpy_uses_interp(self):
         """NumPy resource init should use np.interp."""
@@ -334,30 +332,19 @@ class TestResourceInjection:
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
 
-    def test_resource_data_none_does_not_crash(self):
-        """resource_data=None or omitted should not crash."""
+    def test_embedded_resource_does_not_need_runtime_data(self):
+        """Embedded resources should run without runtime resource_data."""
         model = _compile_model(_make_interpolator_system())
         u_flat = model.u.build({"alpha": np.array([0.5])})
-        # Without resource_data, should at least not crash
-        # (generated code handles None case)
-        try:
-            model.continuous_fn(
-                0.0,
-                np.zeros(model.module.n_x),
-                np.zeros(model.module.n_xd),
-                u_flat,
-                np.zeros(model.module.n_p),
-            )
-            # If it doesn't crash, that's the expected behavior
-        except Exception as e:
-            # When resource is missing, the generated code raises KeyError
-            # with the resource path — that's a clear enough error message
-            assert (
-                isinstance(e, KeyError)
-                or "resource" in str(e).lower()
-                or "key" in str(e).lower()
-                or "Root" in str(e)
-            ), f"Error should be KeyError, got: {type(e).__name__}: {e}"
+        _, _, y_flat, _ = model.continuous_fn(
+            0.0,
+            np.zeros(model.module.n_x),
+            np.zeros(model.module.n_xd),
+            u_flat,
+            np.zeros(model.module.n_p),
+        )
+        result = model.y.read(y_flat)["cl"]
+        np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
 
 
 # =============================================================================
@@ -406,7 +393,7 @@ class TestMultipleResources:
         @fr.system
         def S():
             alpha = fr.input("alpha", (1,))
-            lk = Lookup(key="lk")
+            lk = Lookup(name="lk")
             fr.connect(alpha, lk.alpha)
             fr.export(cl_doubled=lk.cl_doubled)
 
@@ -651,7 +638,7 @@ class TestResourceViaCompiler:
         @fr.system
         def S():
             x = fr.input("x", (1,))
-            lk = Lookup(key="lk")
+            lk = Lookup(name="lk")
             fr.connect(x, lk.x)
             fr.export(y=lk.y)
 
@@ -679,16 +666,17 @@ class TestResourceViaCompiler:
 class TestResourceEdgeCases:
     """Edge case tests for resource handling."""
 
-    def test_system_without_resources_still_has_init(self):
-        """Even without declared resources, _init_resources should exist."""
+    def test_system_without_resources_has_empty_resources(self):
+        """Even without declared resources, _RESOURCES should exist."""
 
         @fr.system
         def Empty():
             pass
 
         src = _compile_source(Empty(), NumPyCodeGen)
-        assert "_init_resources" in src
-        assert "_build_interpolator" in src
+        assert "_RESOURCES = {" in src
+        assert "_init_resources" not in src
+        assert "_build_interpolator" not in src
 
     def test_resource_paths_in_builder(self):
         """PyIrBuilder.resource_paths should list declared resources."""
@@ -731,7 +719,7 @@ class TestResourceEdgeCases:
         @fr.system
         def S():
             x = fr.input("x", (1,))
-            lk = Lookup(key="lk")
+            lk = Lookup(name="lk")
             fr.connect(x, lk.x)
             fr.export(y=lk.y)
 
@@ -769,7 +757,7 @@ class TestResourceEdgeCases:
         @fr.system
         def S():
             x = fr.input("x", (1,))
-            lk = Lookup(key="lk")
+            lk = Lookup(name="lk")
             fr.connect(x, lk.x)
             fr.export(y=lk.y)
 

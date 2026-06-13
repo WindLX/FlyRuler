@@ -5,13 +5,13 @@ def _unpack_{{ label }}(flat):
 
 {% else %}
 def _unpack_{{ label }}(flat):
-    """Unpack flat {{ label }} vector into {local_name: value}."""
+    """Unpack flat {{ label }} vector into {path: value}."""
     result = {}
 {% for item in items_ %}
 {% if item.needs_reshape %}
-    result[{{ item.local }}] = {{ item.reshape_expr }}
+    result[{{ item.path }}] = {{ item.reshape_expr }}
 {% else %}
-    result[{{ item.local }}] = flat[{{ item.start }}:{{ item.start + item.size }}]
+    result[{{ item.path }}] = flat[{{ item.start }}:{{ item.start + item.size }}]
 {% endif %}
 {% endfor %}
     return result
@@ -19,7 +19,7 @@ def _unpack_{{ label }}(flat):
 {% endif %}
 {% endfor %}
 {% for label, items_ in pack_categories %}
-def _pack_{{ label }}(data, default=None):
+def _pack_{{ label }}(data):
     """Pack {path: value} into flat {{ label }} vector."""
 {% if not items_ %}
     return {{ zeros0 }}
@@ -33,7 +33,7 @@ def _pack_{{ label }}(data, default=None):
 
 {% endif %}
 {% endfor %}
-def _pack_y(data, default=None):
+def _pack_y(data):
     """Pack {path: value} into flat y vector."""
 {% if not output_items %}
     return {{ zeros0 }}
@@ -42,12 +42,7 @@ def _pack_y(data, default=None):
 {% if output_items %}
     parts = []
 {% for item in output_items %}
-    if {{ item.path }} in data:
-        parts.append({{ item.flatten_expr }})
-    elif default is not None:
-        parts.append(default[{{ item.start }}:{{ item.start + item.size }}])
-    else:
-        parts.append({{ item.zeros_expr }})
+    parts.append({{ item.flatten_expr }})
 {% endfor %}
     return {{ concat_parts }}
 {% else %}

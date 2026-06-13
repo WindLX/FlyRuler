@@ -3,7 +3,7 @@ mod tests {
     use crate::compiler::check::expr_helpers::infer_expr_dim;
     use crate::ir::ExprNode;
     use crate::ir::kind::SignalKind;
-    use crate::model::{Dimension, DType};
+    use crate::model::{DType, Dimension};
     use std::collections::HashMap;
 
     // ---- helpers ----
@@ -50,25 +50,49 @@ mod tests {
     #[test]
     fn test_scalar_times_vector_is_vector() {
         // Scalar() * Vector(3) → Vector(3)
-        let node = expr_op("mul", vec![lit_shape(Dimension::Scalar()), lit_shape(Dimension::Vector(3))]);
+        let node = expr_op(
+            "mul",
+            vec![
+                lit_shape(Dimension::Scalar()),
+                lit_shape(Dimension::Vector(3)),
+            ],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(3)));
     }
 
     #[test]
     fn test_vector_times_scalar_is_vector() {
-        let node = expr_op("mul", vec![lit_shape(Dimension::Vector(3)), lit_shape(Dimension::Scalar())]);
+        let node = expr_op(
+            "mul",
+            vec![
+                lit_shape(Dimension::Vector(3)),
+                lit_shape(Dimension::Scalar()),
+            ],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(3)));
     }
 
     #[test]
     fn test_scalar_plus_matrix_is_matrix() {
-        let node = expr_op("add", vec![lit_shape(Dimension::Scalar()), lit_shape(Dimension::Matrix(2, 3))]);
+        let node = expr_op(
+            "add",
+            vec![
+                lit_shape(Dimension::Scalar()),
+                lit_shape(Dimension::Matrix(2, 3)),
+            ],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Matrix(2, 3)));
     }
 
     #[test]
     fn test_vector_div_scalar_is_vector() {
-        let node = expr_op("truediv", vec![lit_shape(Dimension::Vector(5)), lit_shape(Dimension::Scalar())]);
+        let node = expr_op(
+            "truediv",
+            vec![
+                lit_shape(Dimension::Vector(5)),
+                lit_shape(Dimension::Scalar()),
+            ],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(5)));
     }
 
@@ -88,46 +112,61 @@ mod tests {
 
     #[test]
     fn test_matmul_matrix_matrix() {
-        let node = expr_op("matmul", vec![
-            lit_shape(Dimension::Matrix(2, 3)),
-            lit_shape(Dimension::Matrix(3, 4)),
-        ]);
+        let node = expr_op(
+            "matmul",
+            vec![
+                lit_shape(Dimension::Matrix(2, 3)),
+                lit_shape(Dimension::Matrix(3, 4)),
+            ],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Matrix(2, 4)));
     }
 
     #[test]
     fn test_matmul_matrix_vector() {
-        let node = expr_op("matmul", vec![
-            lit_shape(Dimension::Matrix(3, 2)),
-            lit_shape(Dimension::Vector(2)),
-        ]);
+        let node = expr_op(
+            "matmul",
+            vec![
+                lit_shape(Dimension::Matrix(3, 2)),
+                lit_shape(Dimension::Vector(2)),
+            ],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(3)));
     }
 
     #[test]
     fn test_matmul_vector_matrix() {
-        let node = expr_op("matmul", vec![
-            lit_shape(Dimension::Vector(3)),
-            lit_shape(Dimension::Matrix(3, 2)),
-        ]);
+        let node = expr_op(
+            "matmul",
+            vec![
+                lit_shape(Dimension::Vector(3)),
+                lit_shape(Dimension::Matrix(3, 2)),
+            ],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(2)));
     }
 
     #[test]
     fn test_matmul_vector_vector_is_scalar() {
-        let node = expr_op("matmul", vec![
-            lit_shape(Dimension::Vector(3)),
-            lit_shape(Dimension::Vector(3)),
-        ]);
+        let node = expr_op(
+            "matmul",
+            vec![
+                lit_shape(Dimension::Vector(3)),
+                lit_shape(Dimension::Vector(3)),
+            ],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Scalar()));
     }
 
     #[test]
     fn test_dot_is_scalar() {
-        let node = expr_op("dot", vec![
-            lit_shape(Dimension::Vector(3)),
-            lit_shape(Dimension::Vector(3)),
-        ]);
+        let node = expr_op(
+            "dot",
+            vec![
+                lit_shape(Dimension::Vector(3)),
+                lit_shape(Dimension::Vector(3)),
+            ],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Scalar()));
     }
 
@@ -172,30 +211,39 @@ mod tests {
     #[test]
     fn test_concatenate_sums_elements() {
         // concat([Vector(3), Vector(2)]) → Vector(5)
-        let node = expr_op("concatenate", vec![list_node(vec![
-            lit_shape(Dimension::Vector(3)),
-            lit_shape(Dimension::Vector(2)),
-        ])]);
+        let node = expr_op(
+            "concatenate",
+            vec![list_node(vec![
+                lit_shape(Dimension::Vector(3)),
+                lit_shape(Dimension::Vector(2)),
+            ])],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(5)));
     }
 
     #[test]
     fn test_concatenate_scalars() {
         // concat([Scalar(), Scalar()]) → Vector(2)
-        let node = expr_op("concatenate", vec![list_node(vec![
-            lit_shape(Dimension::Scalar()),
-            lit_shape(Dimension::Scalar()),
-        ])]);
+        let node = expr_op(
+            "concatenate",
+            vec![list_node(vec![
+                lit_shape(Dimension::Scalar()),
+                lit_shape(Dimension::Scalar()),
+            ])],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(2)));
     }
 
     #[test]
     fn test_stack_creates_matrix() {
         // stack([Vector(3), Vector(3)]) → Matrix(2, 3)
-        let node = expr_op("stack", vec![list_node(vec![
-            lit_shape(Dimension::Vector(3)),
-            lit_shape(Dimension::Vector(3)),
-        ])]);
+        let node = expr_op(
+            "stack",
+            vec![list_node(vec![
+                lit_shape(Dimension::Vector(3)),
+                lit_shape(Dimension::Vector(3)),
+            ])],
+        );
         assert_eq!(infer_expr_dim(&node), Some(Dimension::Matrix(2, 3)));
     }
 

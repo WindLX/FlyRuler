@@ -1,7 +1,5 @@
-def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
+def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat):
     """System-level continuous dynamics function."""
-    _RESOURCES = _init_resources(resource_data)
-
     x = _unpack_x(x_flat)
     xd = _unpack_xd(xd_flat)
     u_sys = _unpack_u(u_flat)
@@ -11,7 +9,7 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 
     # Phase 0: inject system inputs
 {% for si in system_inputs %}
-    signal_bus[{{ si.path }}] = u_sys.get({{ si.local }}, {{ si.zeros }})
+    signal_bus[{{ si.path }}] = u_sys.get({{ si.path }}, {{ si.zeros }})
 {% endfor %}
 
     # Phase 1: state-dependent outputs
@@ -57,7 +55,7 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
     # Assemble y from output routing
 {% if output_routes %}
     y_parts = []
-    for _sink, src_path, _start, size in _OUTPUT_ROUTES:
+    for _sink, src_path, _start, _size in _OUTPUT_ROUTES:
         y_parts.append({{ flatten_fn }})
     y_flat = {{ cat_fn }}
 {% else %}
@@ -69,9 +67,8 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
     return xdot_flat, xd_next_flat, y_flat, effects_flat
 
 
-def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
+def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat):
     """Post-integration constraint function."""
-    _RESOURCES = _init_resources(resource_data)
     x = _unpack_x(x_flat)
     xd = _unpack_xd(xd_flat)
     u_sys = _unpack_u(u_flat)

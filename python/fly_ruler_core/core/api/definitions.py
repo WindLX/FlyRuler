@@ -7,7 +7,7 @@
 ``BlockDefinition``
 -----------------------
 - 当用户写 ``@fr.block`` 时，函数被包装为 ``BlockDefinition`` 实例。
-- 在 ``@fr.system`` 函数体内调用 ``MyBlock(key="x")`` 时，
+- 在 ``@fr.system`` 函数体内调用 ``MyBlock(name="x")`` 时，
   ``BlockDefinition.__call__`` 被触发，创建一个追踪子作用域，
   执行组件函数体，所有声明直接写入 Rust PyIrBuilder。
 - 返回 ``PyBlockHandle`` 供用户引用组件端口。
@@ -92,14 +92,14 @@ class BlockDefinition(Generic[T]):
         return BaseModel
 
     def __call__(
-        self, *args: Any, key: str | None = None, **kwargs: Any
+        self, *args: Any, name: str | None = None, **kwargs: Any
     ) -> "PyBlockHandle":
         """在 system 作用域内实例化组件。"""
-        if key is None:
-            raise TypeError(f"{self.type_id}(...) requires an explicit key='...'.")
+        if name is None:
+            raise TypeError(f"{self.type_id}(...) requires an explicit name='...'.")
 
         builder = _get_current_builder()
-        builder.begin_block(key, self.type_id)
+        builder.begin_block(name, self.type_id)
         try:
             self.fn(*args, **kwargs)
         except Exception:
@@ -128,7 +128,6 @@ class SystemDefinition(Generic[T]):
     def __call__(
         self,
         *args: Any,
-        key: str | None = None,
         name: str | None = None,
         **kwargs: Any,
     ) -> PyIrBuilder | "PySubsystemHandle":
@@ -137,7 +136,7 @@ class SystemDefinition(Generic[T]):
         当没有父作用域时（顶级调用），创建新的 PyIrBuilder 并返回。
         当在 @fr.system 或子系统内部调用时，将子系统附加到父 builder。
         """
-        name = key or name or self.fn.__name__
+        name = name or self.fn.__name__
 
         try:
             parent_builder = _get_current_builder()

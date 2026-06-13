@@ -33,21 +33,21 @@ pub(super) fn infer_expr_dim_strict(
     diags: &mut DiagnosticCollector,
 ) -> Option<Dimension> {
     let result = infer_expr_dim(node);
-    if result.is_none() {
-        if let ExprNode::Expr { op, .. } = node {
-            // resource_call delegates to a resource (lookup table etc.);
-            // its dimension is resource-defined and not inferrable from args.
-            // Other ops that lack inference rules get a warning.
-            if op != "resource_call" {
-                diags.warning(
-                    "flyruler::check::uninferrable_dim",
-                    format!(
-                        "Cannot infer dimension for op '{}'; dimension check skipped. \
+    if result.is_none()
+        && let ExprNode::Expr { op, .. } = node
+    {
+        // resource_call delegates to a resource (lookup table etc.);
+        // its dimension is resource-defined and not inferrable from args.
+        // Other ops that lack inference rules get a warning.
+        if op != "resource_call" {
+            diags.warning(
+                "flyruler::check::uninferrable_dim",
+                format!(
+                    "Cannot infer dimension for op '{}'; dimension check skipped. \
                          This may hide type errors.",
-                        op
-                    ),
-                );
-            }
+                    op
+                ),
+            );
         }
     }
     result
@@ -60,22 +60,19 @@ fn infer_op_dim(op: &str, args: &[ExprNode]) -> Option<Dimension> {
         "vector" | "matrix" => args.first().and_then(infer_expr_dim),
 
         // ---- element-wise (binary + unary) — first non-scalar arg wins ----
-        "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip"
-        | "where" | "if_else" | "logic_and" | "logic_or" | "logic_not"
-        | "greater_than" | "less_than" | "greater_equal" | "less_equal" => {
-            first_non_scalar_dim(args)
-        }
-        "neg" | "abs" | "sign" | "ceil" | "floor" | "round" | "sin" | "cos"
-        | "tan" | "asin" | "acos" | "atan" | "sinh" | "cosh" | "tanh"
-        | "asinh" | "acosh" | "atanh" | "exp" | "log" | "log10" | "sqrt"
-        | "radians" | "degrees" | "stop_gradient" | "ste" => {
+        "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" | "where"
+        | "if_else" | "logic_and" | "logic_or" | "logic_not" | "greater_than" | "less_than"
+        | "greater_equal" | "less_equal" => first_non_scalar_dim(args),
+        "neg" | "abs" | "sign" | "ceil" | "floor" | "round" | "sin" | "cos" | "tan" | "asin"
+        | "acos" | "atan" | "sinh" | "cosh" | "tanh" | "asinh" | "acosh" | "atanh" | "exp"
+        | "log" | "log10" | "sqrt" | "radians" | "degrees" | "stop_gradient" | "ste" => {
             args.first().and_then(infer_expr_dim)
         }
 
         // ---- linear algebra ----
         "matmul" => infer_matmul_dim(args),
-        "dot" | "norm" | "det" | "sum" | "mean" | "prod" | "max_reduce"
-        | "min_reduce" | "argmax" | "argmin" => Some(Dimension::Scalar()),
+        "dot" | "norm" | "det" | "sum" | "mean" | "prod" | "max_reduce" | "min_reduce"
+        | "argmax" | "argmin" => Some(Dimension::Scalar()),
 
         // ---- creation ops ----
         "zeros" | "ones" | "zeros_like" | "ones_like" | "eye" => {
@@ -83,9 +80,10 @@ fn infer_op_dim(op: &str, args: &[ExprNode]) -> Option<Dimension> {
         }
 
         // ---- shape ops ----
-        "flatten" => args.first().and_then(infer_expr_dim).map(|d| {
-            Dimension::Vector(d.num_elements())
-        }),
+        "flatten" => args
+            .first()
+            .and_then(infer_expr_dim)
+            .map(|d| Dimension::Vector(d.num_elements())),
         "reshape" => args.first().and_then(infer_expr_dim),
         "transpose" => args.first().and_then(infer_expr_dim).map(|d| match d {
             Dimension::Matrix(r, c) => Dimension::Matrix(c, r),
@@ -117,9 +115,7 @@ fn infer_op_dim(op: &str, args: &[ExprNode]) -> Option<Dimension> {
             }
         }
         // shape ops: propagate first arg's dimension
-        "split" | "squeeze" | "unsqueeze" | "expand_dims" => {
-            args.first().and_then(infer_expr_dim)
-        }
+        "split" | "squeeze" | "unsqueeze" | "expand_dims" => args.first().and_then(infer_expr_dim),
         // indexing ops
         "get_at" => {
             // shape = shape of indices (2nd arg), like gather
@@ -138,10 +134,10 @@ fn infer_op_dim(op: &str, args: &[ExprNode]) -> Option<Dimension> {
 /// Falls back to the first available dimension if all are scalar.
 fn first_non_scalar_dim(args: &[ExprNode]) -> Option<Dimension> {
     for arg in args {
-        if let Some(dim) = infer_expr_dim(arg) {
-            if dim != Dimension::Scalar() {
-                return Some(dim);
-            }
+        if let Some(dim) = infer_expr_dim(arg)
+            && dim != Dimension::Scalar()
+        {
+            return Some(dim);
         }
     }
     args.first().and_then(infer_expr_dim)
@@ -161,9 +157,7 @@ fn infer_matmul_dim(args: &[ExprNode]) -> Option<Dimension> {
         (Some(Dimension::Vector(_)), Some(Dimension::Matrix(_, cols))) => {
             Some(Dimension::Vector(cols))
         }
-        (Some(Dimension::Vector(_)), Some(Dimension::Vector(_))) => {
-            Some(Dimension::Scalar())
-        }
+        (Some(Dimension::Vector(_)), Some(Dimension::Vector(_))) => Some(Dimension::Scalar()),
         (Some(shape), None) | (None, Some(shape)) => Some(shape),
         _ => None,
     }

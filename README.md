@@ -44,8 +44,8 @@ def StateSpace():
 @fr.system
 def Demo():
     cmd = fr.input("cmd", (1,))
-    gain = Gain(key="gain")
-    plant = StateSpace(key="plant")
+    gain = Gain(name="gain")
+    plant = StateSpace(name="plant")
     cmd >> gain.u
     gain.y >> plant.u
     return fr.export(y=plant.y + gain.y)

@@ -244,7 +244,7 @@ def MyBlock():
 @fr.system
 def MySystem():
     u = fr.input("u", (3,))
-    plant = PlantBlock(key="plant")
+    plant = PlantBlock(name="plant")
     fr.connect(u, plant.u)
     return fr.export(y=plant.y + u)  # 表达式 → 创建 auto_expr_block
 ```
@@ -448,7 +448,7 @@ ExprNode::Signal { signal_kind=State, expr=None, path="Root.MyBlock::x", ... }
 ```python
 @fr.system
 def MySystem():
-    plant = PlantBlock(key="plant")
+    plant = PlantBlock(name="plant")
     return fr.export(y=plant.y)  # plant.y 的 PySignal.kind = Output
 ```
 
