@@ -2,18 +2,28 @@ export type ThemeMode = 'dark' | 'light'
 export type LinePattern = 'solid' | 'dashed' | 'dotted'
 export type CurveKey = string
 
+export interface CompiledModelMeta {
+  backend?: string
+  dt?: number
+  source_code_snippet?: string
+  n_x?: number
+  n_u?: number
+  n_y?: number
+  execution_order?: string[]
+}
+
 export interface FileMetadata {
   backend?: string
   dt?: number
+  n_x?: number
+  n_u?: number
+  n_y?: number
+  execution_order?: string[]
   timestamp: string
   total_records: number
   save_timestamp: string
   columns: string[]
-  compiled_model?: {
-    backend?: string
-    dt?: number
-    [key: string]: unknown
-  }
+  compiled_model?: CompiledModelMeta
 }
 
 export interface DataSourceSummary {

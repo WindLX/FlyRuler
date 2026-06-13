@@ -89,3 +89,103 @@ Deno.test('GET /api/health returns ok with data_dir', async () => {
   await close()
   await Deno.remove(tmpDir, { recursive: true })
 })
+
+// ── Upstream-compat tests (new compiled_model metadata, monitor category) ──
+
+const TEST_DATA_DIR = join(import.meta.dirname!, 'test-data')
+
+Deno.test('GET /api/catalog returns metadata with compiled_model fields', async () => {
+  const { app, close } = await createPlotApplication({
+    dataDir: TEST_DATA_DIR,
+    rootDir: TEST_DATA_DIR,
+    host: '127.0.0.1',
+    port: 0,
+  })
+
+  const req = new Request('http://localhost/api/catalog')
+  const res = await app.fetch(req)
+
+  assertEquals(res.status, 200)
+  const body = (await res.json()) as Array<Record<string, unknown>>
+  assertExists(body.length > 0)
+  const entry = body[0]!
+  assertExists(entry.metadata)
+  const meta = entry.metadata as Record<string, unknown>
+
+  // Top-level backend / dt should be lifted from compiled_model
+  assertEquals(meta.backend, 'NumPyBackend')
+  assertEquals(meta.dt, 0.01)
+
+  // New fields lifted from compiled_model
+  assertEquals(meta.n_x, 2)
+  assertEquals(meta.n_u, 1)
+  assertEquals(meta.n_y, 2)
+  assertExists(Array.isArray(meta.execution_order))
+  assertEquals((meta.execution_order as string[])[0], 'Root.ss')
+
+  await close()
+})
+
+Deno.test('GET /api/catalog/:id structure includes monitor category in variable tree', async () => {
+  const { app, close } = await createPlotApplication({
+    dataDir: TEST_DATA_DIR,
+    rootDir: TEST_DATA_DIR,
+    host: '127.0.0.1',
+    port: 0,
+  })
+
+  const req = new Request('http://localhost/api/catalog/test_data')
+  const res = await app.fetch(req)
+  assertEquals(res.status, 200)
+  const body = (await res.json()) as { variables: Record<string, unknown> }
+
+  // Should have monitor category
+  assertExists(body.variables.monitor)
+  const monitorGroup = body.variables.monitor as Record<string, unknown>
+  assertExists(monitorGroup['Root.ss::energy'])
+
+  // Should have p (parameters) category with array entries
+  assertExists(body.variables.p)
+  const paramGroup = body.variables.p as Record<string, unknown>
+  assertExists(paramGroup['Root.ss::A'])
+  assertExists(Array.isArray(paramGroup['Root.ss::A']))
+  assertEquals((paramGroup['Root.ss::A'] as Array<unknown>).length, 2)
+
+  await close()
+})
+
+Deno.test('POST /api/series/query returns data for monitor and parameter columns', async () => {
+  const { app, close } = await createPlotApplication({
+    dataDir: TEST_DATA_DIR,
+    rootDir: TEST_DATA_DIR,
+    host: '127.0.0.1',
+    port: 0,
+  })
+
+  const req = new Request('http://localhost/api/series/query', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      selections: [
+        { sourceId: 'test_data', batch: 0, column: 'monitor:Root.ss::energy' },
+        { sourceId: 'test_data', batch: 0, column: 'p:Root.ss::A[0]' },
+      ],
+    }),
+  })
+  const res = await app.fetch(req)
+  assertEquals(res.status, 200)
+  const body = (await res.json()) as { series: Array<Record<string, unknown>> }
+  assertEquals(body.series.length, 2)
+
+  const monitorSeries = body.series.find(
+    (s) => s.column === 'monitor:Root.ss::energy',
+  )
+  assertExists(monitorSeries)
+  assertExists((monitorSeries!.points as Array<unknown>).length > 0)
+
+  const paramSeries = body.series.find((s) => s.column === 'p:Root.ss::A[0]')
+  assertExists(paramSeries)
+  assertExists((paramSeries!.points as Array<unknown>).length > 0)
+
+  await close()
+})

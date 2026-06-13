@@ -332,10 +332,16 @@ function normalizeMetadata(
     return undefined
   }
 
+  const cm = metadata.compiled_model
+
   return {
     ...metadata,
-    backend: metadata.backend ?? metadata.compiled_model?.backend,
-    dt: metadata.dt ?? metadata.compiled_model?.dt,
+    backend: metadata.backend ?? cm?.backend,
+    dt: metadata.dt ?? cm?.dt,
+    n_x: cm?.n_x ?? metadata.n_x,
+    n_u: cm?.n_u ?? metadata.n_u,
+    n_y: cm?.n_y ?? metadata.n_y,
+    execution_order: cm?.execution_order ?? metadata.execution_order,
   }
 }
 

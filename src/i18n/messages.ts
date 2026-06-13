@@ -91,6 +91,7 @@ export const messages = {
       compareEmptyDescription: '请先加载多个包含同名变量的数据件。',
       crossSourceAddedTitle: '跨来源曲线已加入 Basket',
       crossSourceAddedDescription: '已准备 {count} 条曲线用于比较',
+      varStats: '{n_x} 状态 · {n_u} 输入 · {n_y} 输出',
       category: {
         x: '连续状态',
         xd: '离散状态',
@@ -250,6 +251,7 @@ export const messages = {
       compareEmptyDescription: 'Load multiple recordings that share the same signal names first.',
       crossSourceAddedTitle: 'Cross-source curves added to the Basket',
       crossSourceAddedDescription: '{count} curves are ready for comparison',
+      varStats: '{n_x} states · {n_u} inputs · {n_y} outputs',
       category: {
         x: 'Continuous States',
         xd: 'Discrete States',

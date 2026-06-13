@@ -20,7 +20,7 @@ const seriesStore = useSeriesStore()
 const uiStore = useUiStore()
 const { t } = useI18n()
 
-const expandedCategories = ref(new Set(['y', 'x', 'u']))
+const expandedCategories = ref(new Set(['y', 'x', 'u', 'monitor']))
 
 const activeSourceId = computed(() => catalogStore.activeSourceId ?? '')
 const currentPrimaryBatch = computed(
@@ -157,6 +157,13 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
                 </div>
                 <div class="mt-1 text-xs text-(--text-muted)">
                   {{ source.metadata?.backend ?? t('common.unknownBackend') }}
+                  <template v-if="source.metadata?.n_x !== undefined">
+                    · {{ t('sourceLibrary.varStats', {
+                      n_x: source.metadata.n_x ?? 0,
+                      n_u: source.metadata.n_u ?? 0,
+                      n_y: source.metadata.n_y ?? 0,
+                    }) }}
+                  </template>
                 </div>
               </div>
               <BaseStatBadge v-if="catalogStore.loadedSources[source.id]" tone="success">
