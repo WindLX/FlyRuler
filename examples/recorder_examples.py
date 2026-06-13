@@ -18,7 +18,7 @@ def example_step_by_step():
     @fr.system
     def Sys():
         u = fr.input("input_u", (1,))
-        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="ss")
+        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="ss")
         u >> ss.u
         fr.export(output_y=ss.y)
 
@@ -48,7 +48,7 @@ def example_batch_recording():
     @fr.system
     def Sys():
         u = fr.input("input_u", (1,))
-        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="ss")
+        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="ss")
         u >> ss.u
         fr.export(output_y=ss.y)
 

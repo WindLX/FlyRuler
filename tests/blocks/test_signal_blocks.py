@@ -24,7 +24,7 @@ def _compile(builder) -> "fr.CompiledModel":
 def test_gravity_definitions_are_signal_blocks() -> None:
     @fr.system
     def Sys():
-        gravity = ConstantGravity(key="gravity")
+        gravity = ConstantGravity(name="gravity")
         fr.export(g_ned=gravity.g_ned)
 
     model = _compile(Sys())
@@ -42,7 +42,7 @@ def test_gravity_definitions_are_signal_blocks() -> None:
         lla = fr.input("lla", (3,))
         mass = fr.input("mass", (1,))
         cfg = WGS84GravityConfig(enable_external_mass=True)
-        gravity = WGS84Gravity(cfg, key="gravity")
+        gravity = WGS84Gravity(cfg, name="gravity")
         lla >> gravity.lla
         mass >> gravity.mass
         fr.export(g_ned=gravity.g_ned)
@@ -57,7 +57,7 @@ def test_gravity_definitions_are_signal_blocks() -> None:
 def test_constant_gravity_compiles() -> None:
     @fr.system
     def Sys():
-        gravity = ConstantGravity(key="gravity")
+        gravity = ConstantGravity(name="gravity")
         fr.export(g_ned=gravity.g_ned)
 
     model = _compile(Sys())
@@ -76,7 +76,7 @@ def test_wgs84_gravity_compiles() -> None:
     @fr.system
     def Sys():
         lla = fr.input("lla", (3,))
-        gravity = WGS84Gravity(key="gravity")
+        gravity = WGS84Gravity(name="gravity")
         lla >> gravity.lla
         fr.export(g_ned=gravity.g_ned)
 
@@ -94,7 +94,7 @@ def test_state_space_compiles() -> None:
     @fr.system
     def Sys():
         u = fr.input("u", (1,))
-        plant = StateSpace(cfg, key="plant")
+        plant = StateSpace(cfg, name="plant")
         u >> plant.u
         fr.export(y=plant.y)
 
@@ -119,7 +119,7 @@ def test_memory_and_delay_compile() -> None:
     @fr.system
     def MemorySys():
         u = fr.input("u", (1,))
-        mem = Memory(MemoryConfig(shape=(1,)), key="mem")
+        mem = Memory(MemoryConfig(shape=(1,)), name="mem")
         u >> mem.input
         fr.export(y=mem.output)
 
@@ -137,7 +137,7 @@ def test_memory_and_delay_compile() -> None:
     @fr.system
     def DelaySys():
         u = fr.input("u", (1,))
-        delay = Delay(DelayConfig(shape=(1,), steps=2), key="delay")
+        delay = Delay(DelayConfig(shape=(1,), steps=2), name="delay")
         u >> delay.u
         fr.export(y=delay.y)
 
@@ -159,7 +159,7 @@ def test_simple_actuator_compiles() -> None:
     @fr.system
     def Sys():
         command = fr.input("command", (1,))
-        actuator = SimpleActuator(cfg, key="actuator")
+        actuator = SimpleActuator(cfg, name="actuator")
         command >> actuator.command
         fr.export(position=actuator.position_out)
 

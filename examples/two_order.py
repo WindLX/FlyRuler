@@ -18,7 +18,7 @@ def main():
     @fr.system
     def Sys():
         u = fr.input("control_input", (1,))
-        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="plant")
+        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="plant")
         u >> ss.u
         fr.export(position=ss.y)
 
