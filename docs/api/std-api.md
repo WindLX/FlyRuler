@@ -41,7 +41,7 @@ from fly_ruler_std.blocks.discrete import Delay, Memory
 ```python
 @fr.system
 def MySys():
-    block = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="plant")
+    block = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="plant")
     # 访问端口：
     block.u  # 输入 Signal
     block.y  # 输出 Signal

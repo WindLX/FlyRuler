@@ -54,7 +54,7 @@ from fly_ruler_std.blocks.wind import SteadyWind
 
 wind = SteadyWind(
     SteadyWind.Config(enable_wind_shear=True),
-    key="steady_wind",
+    name="steady_wind",
 )
 # 在 @fr.system 中用 >> 连接：
 #   body.quat >> wind.quat

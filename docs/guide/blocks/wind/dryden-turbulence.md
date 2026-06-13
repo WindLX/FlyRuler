@@ -70,7 +70,7 @@ MIL-F-8785C Dryden 随机湍流模型。以白噪声驱动，输出机体系阵�
 ```python
 from fly_ruler_std.blocks.wind import DrydenTurbulence
 
-gust = DrydenTurbulence(key="gust")
+gust = DrydenTurbulence(name="gust")
 ```
 
 ## 相关页面

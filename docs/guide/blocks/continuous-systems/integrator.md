@@ -47,7 +47,7 @@ $$x = \text{clip}(x, x_{\text{lower}}, x_{\text{upper}})$$
 ```python
 from fly_ruler_std.blocks.continous import BoundedIntegrator
 
-integrator = BoundedIntegrator(BoundedIntegrator.Config(xdim=2), key="integrator")
+integrator = BoundedIntegrator(BoundedIntegrator.Config(xdim=2), name="integrator")
 ```
 
 ## 相关页面

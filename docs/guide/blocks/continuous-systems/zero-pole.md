@@ -51,7 +51,7 @@ zp = ZeroPole(
         poles=[-2+1j, -2-1j, -0.5],
         gain=2.0,
     ),
-    key="filter",
+    name="filter",
 )
 ```
 

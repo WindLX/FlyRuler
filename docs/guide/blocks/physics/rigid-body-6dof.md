@@ -102,7 +102,7 @@ from fly_ruler_std.blocks.physics import RigidBody6DOF
 
 body = RigidBody6DOF(
     RigidBody6DOF.Config(enable_external_mass=False),
-    key="airframe",
+    name="airframe",
 )
 
 # 设置参数

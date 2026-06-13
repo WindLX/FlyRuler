@@ -38,7 +38,7 @@ $$\text{mem}[k+1] = \text{input}[k]$$
 ```python
 from fly_ruler_std.blocks.discrete import Memory
 
-mem = Memory(Memory.Config(shape=(3,)), key="u_prev")
+mem = Memory(Memory.Config(shape=(3,)), name="u_prev")
 ```
 
 ## 相关页面

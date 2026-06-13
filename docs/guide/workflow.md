@@ -22,7 +22,7 @@ from fly_ruler_std.blocks.continous import StateSpace
 @fr.system
 def Demo():
     u = fr.input("control_input", (1,))
-    ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="plant")
+    ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="plant")
     u >> ss.u
     fr.export(position=ss.y)
 
@@ -30,7 +30,7 @@ builder = Demo(name="demo")
 ```
 
 - `@fr.system` 创建系统声明函数
-- `StateSpace(Config(...), key="plant")` 实例化一个二阶 StateSpace Block
+- `StateSpace(Config(...), name="plant")` 实例化一个二阶 StateSpace Block
 - `fr.input(...)` 声明系统级输入，`fr.export(...)` 声明系统输出
 - `>>` 操作符连接信号
 

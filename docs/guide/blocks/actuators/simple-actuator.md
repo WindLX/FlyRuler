@@ -70,7 +70,7 @@ act = SimpleActuator(
         position_lower=[-0.5],
         position_upper=[0.5],
     ),
-    key="elevator",
+    name="elevator",
 )
 ```
 

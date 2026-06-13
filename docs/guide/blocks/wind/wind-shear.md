@@ -40,7 +40,7 @@ $$f_{\text{shear}} = \frac{1}{1.8} \cdot \frac{\ln(h / 0.15)}{\ln(20 / 0.15)}$$
 ```python
 from fly_ruler_std.blocks.wind import WindShear
 
-shear = WindShear(key="shear")
+shear = WindShear(name="shear")
 ```
 
 ## 相关页面

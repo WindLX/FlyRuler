@@ -26,7 +26,7 @@ def Gain(cfg: dict | None = None):
 block 调用必须显式传 `key`：
 
 ```python
-gain = Gain(key="gain")
+gain = Gain(name="gain")
 ```
 
 ### Declarations
@@ -54,7 +54,7 @@ gain = Gain(key="gain")
 @fr.system
 def Demo():
     u = fr.input("u", (1,))
-    gain = Gain(key="gain")
+    gain = Gain(name="gain")
     u >> gain.u
     fr.export(y=gain.y)
 

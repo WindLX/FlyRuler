@@ -22,7 +22,7 @@ from fly_ruler_std.blocks.continous import StateSpace
 @fr.system
 def MySys():
     u = fr.input("control_input", (1,))
-    ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), key="ss")
+    ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="ss")
     u >> ss.u
     fr.export(position=ss.y)
 

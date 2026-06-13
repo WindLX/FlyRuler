@@ -20,7 +20,7 @@ def Gain(cfg: GainConfig | None = None):
     fr.output("y", y)
 ```
 
-配置类使用 Pydantic `BaseModel`，block 通过 `Block(key="...")` 实例化。Block 函数无
+配置类使用 Pydantic `BaseModel`，block 通过 `Block(name="...")` 实例化。Block 函数无
 返回值，所有声明直接写入当前 `PyIrBuilder`。
 
 ## 搭建 System
@@ -31,7 +31,7 @@ import fly_ruler_core as fr
 @fr.system
 def MySystem():
     u = fr.input("u", (1,))
-    g = Gain(GainConfig(gain=3.0), key="gain")
+    g = Gain(GainConfig(gain=3.0), name="gain")
     u >> g.u
     fr.export(y=g.y)
 

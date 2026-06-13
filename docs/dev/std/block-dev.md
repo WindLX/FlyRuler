@@ -79,7 +79,7 @@ from fly_ruler_core import NumpyBackend
 @fr.system
 def TestSys():
     u = fr.input("u", (1,))
-    b = MyBlock(key="b")
+    b = MyBlock(name="b")
     u >> b.u
     fr.export(y=b.y)
 
