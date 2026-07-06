@@ -41,20 +41,27 @@ class ResourceNamespace:
             raise ValueError(f"Unsupported interpolator method: {method!r}")
 
         grid_arrays = [np.asarray(g, dtype=float).reshape(-1) for g in grid_points]
-        if len(grid_arrays) != 1:
-            raise ValueError("Only 1-D interpolator resources are currently supported")
-        if grid_arrays[0].ndim != 1 or grid_arrays[0].size == 0:
-            raise ValueError("Interpolator grid must be a non-empty 1-D array")
+        if not grid_arrays:
+            raise ValueError("Interpolator requires at least one grid dimension")
+        if any(grid.ndim != 1 or grid.size < 2 for grid in grid_arrays):
+            raise ValueError(
+                "Each interpolator grid must be a 1-D array with at least two points"
+            )
+        if len(grid_arrays) > 1 and method != "linear":
+            raise ValueError("Multi-dimensional interpolators support method='linear'")
 
         values_arr = np.asarray(values, dtype=float)
-        if values_arr.ndim == 0:
-            raise ValueError("Interpolator values must be at least 1-D")
-        if values_arr.shape[0] != grid_arrays[0].size:
+        grid_shape = tuple(grid.size for grid in grid_arrays)
+        if values_arr.ndim < len(grid_arrays):
             raise ValueError(
-                "Interpolator values first dimension must match grid length"
+                "Interpolator values must include one leading axis per grid"
+            )
+        if values_arr.shape[: len(grid_arrays)] != grid_shape:
+            raise ValueError(
+                "Interpolator values leading dimensions must match grid lengths"
             )
 
-        output_shape = tuple(values_arr.shape[1:])
+        output_shape = tuple(values_arr.shape[len(grid_arrays) :])
         inferred_n_out = int(np.prod(output_shape)) if output_shape else 1
         if n_out is not None and n_out != inferred_n_out:
             raise ValueError(
@@ -68,6 +75,12 @@ class ResourceNamespace:
             "n_out": inferred_n_out,
             "output_shape": list(output_shape),
         }
+        value_shape_meta = (
+            list(values_arr.shape) if values_arr.ndim <= 2 else [int(values_arr.size)]
+        )
+        grid_shape_meta = (
+            list(grid_shape) if len(grid_shape) <= 2 else [int(np.prod(grid_shape))]
+        )
 
         return _fr_resource(
             path,
@@ -76,8 +89,8 @@ class ResourceNamespace:
             data=data,
             input_dims=[list(arr.shape) for arr in grid_arrays],
             output_dim=[inferred_n_out],
-            value_shape=list(values_arr.shape),
-            grid_shape=list(grid_arrays[0].shape),
+            value_shape=value_shape_meta,
+            grid_shape=grid_shape_meta,
             method=method,
             n_out=inferred_n_out,
             output_shape=list(output_shape) if output_shape else [1],

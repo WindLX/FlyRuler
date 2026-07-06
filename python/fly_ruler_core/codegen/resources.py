@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from itertools import product
 from typing import Any, cast
 
 import numpy as np
@@ -36,15 +37,20 @@ def resource_template_context(
         values_raw: Any = data.get("values", [])
         method = str(data.get("method", "linear"))
         grid_arrs = [np.asarray(g, dtype=float).reshape(-1) for g in grid_raw]
-        if len(grid_arrs) != 1:
-            raise ValueError(f"Resource {path!r}: only 1-D interpolators are supported")
-        values_arr = np.asarray(values_raw, dtype=float)
-        if values_arr.shape[0] != grid_arrs[0].size:
+        if not grid_arrs:
+            raise ValueError(f"Resource {path!r}: missing interpolation grid")
+        if len(grid_arrs) > 1 and method != "linear":
             raise ValueError(
-                f"Resource {path!r}: values length does not match grid length"
+                f"Resource {path!r}: ND interpolation only supports linear method"
             )
-        values_2d = values_arr.reshape((grid_arrs[0].size, -1))
-        n_out = int(values_2d.shape[1])
+        values_arr = np.asarray(values_raw, dtype=float)
+        grid_shape = tuple(grid.size for grid in grid_arrs)
+        if values_arr.shape[: len(grid_arrs)] != grid_shape:
+            raise ValueError(
+                f"Resource {path!r}: values leading shape does not match grid"
+            )
+        values_grid = values_arr.reshape((*grid_shape, -1))
+        n_out = int(values_grid.shape[-1])
         safe_name = sanitize_identifier(path)
         function_base = re.sub(r"_+", "_", f"fr_{safe_name}")
 
@@ -52,7 +58,7 @@ def resource_template_context(
             value_columns = [
                 {
                     "function_name": f"{function_base}_{i}",
-                    "values": repr(values_2d[:, i].tolist()),
+                    "values": repr(values_grid[..., i].flatten(order="F").tolist()),
                 }
                 for i in range(n_out)
             ]
@@ -60,7 +66,8 @@ def resource_template_context(
                 {
                     "path": path,
                     "safe_name": safe_name,
-                    "grid": repr(grid_arrs[0].tolist()),
+                    "grids": [repr(grid.tolist()) for grid in grid_arrs],
+                    "ndim": len(grid_arrs),
                     "method": method,
                     "n_out": n_out,
                     "solver": "linear" if method == "linear" else "bspline",
@@ -74,11 +81,17 @@ def resource_template_context(
                 {
                     "path": path,
                     "safe_name": safe_name,
-                    "grid": repr(grid_arrs[0].tolist()) if grid_arrs else "[]",
-                    "values": repr(values_2d.tolist()),
+                    "grids": [repr(grid.tolist()) for grid in grid_arrs],
+                    "grid_sizes": [int(grid.size) for grid in grid_arrs],
+                    "values": repr(values_grid.tolist()),
                     "method": method,
                     "n_out": n_out,
-                    "columns": list(range(n_out)),
+                    "ndim": len(grid_arrs),
+                    "dimensions": list(range(len(grid_arrs))),
+                    "corners": [
+                        {"bits": list(bits)}
+                        for bits in product((0, 1), repeat=len(grid_arrs))
+                    ],
                 }
             )
     return resources

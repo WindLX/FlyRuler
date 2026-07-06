@@ -131,6 +131,44 @@ def _make_multi_resource_system() -> fr.PyIrBuilder:
     return S()
 
 
+def _make_nd_interpolator_system() -> fr.PyIrBuilder:
+    """Build a 2-D interpolator with two outputs."""
+
+    @fr.block
+    def Lookup():
+        x = fr.input("x", (1,))
+        y = fr.input("y", (1,))
+        table = fr.resource.interpolator(
+            name="surface",
+            grid_points=[
+                np.array([0.0, 1.0, 2.0]),
+                np.array([-1.0, 1.0]),
+            ],
+            values=np.array(
+                [
+                    [[-1.0, 1.0], [1.0, -1.0]],
+                    [[0.0, 2.0], [2.0, 0.0]],
+                    [[1.0, 3.0], [3.0, 1.0]],
+                ]
+            ),
+            n_out=2,
+        )
+        fr.output("value", table(x[0], y[0]), dim=(2,))
+
+    @fr.system
+    def S():
+        x = fr.input("x", (1,))
+        y = fr.input("y", (1,))
+        lookup = Lookup(name="lookup")
+        fr.connect(x, lookup.x)
+        fr.connect(y, lookup.y)
+        fr.export(value=lookup.value)
+
+    builder = S()
+    assert isinstance(builder, fr.PyIrBuilder)
+    return builder
+
+
 # =============================================================================
 # 1. Source structure — all backends
 # =============================================================================
@@ -168,6 +206,11 @@ class TestResourceSourceStructure:
         src = _compile_source(_make_interpolator_system(), backend_cls)
         compile(src, f"<test_res_{backend_name}>", "exec")
 
+    @pytest.mark.parametrize("backend_cls", [NumPyCodeGen, CasADiCodeGen, JAXCodeGen])
+    def test_nd_source_compiles_as_valid_python(self, backend_cls):
+        src = _compile_source(_make_nd_interpolator_system(), backend_cls)
+        compile(src, "<test_nd_resource>", "exec")
+
     @pytest.mark.parametrize(
         "backend_cls,backend_name,expected_module",
         [
@@ -198,14 +241,14 @@ class TestResourceSourceStructure:
         assert "isinstance" not in src
 
     def test_numpy_uses_interp(self):
-        """NumPy resource init should use np.interp."""
+        """NumPy resource init should use generated multilinear lookup."""
         src = _compile_source(_make_interpolator_system(), NumPyCodeGen)
-        assert "interp" in src
+        assert "searchsorted" in src
 
     def test_jax_uses_jnp_interp(self):
-        """JAX resource init should use jnp.interp."""
+        """JAX resource init should use JAX-compatible multilinear lookup."""
         src = _compile_source(_make_interpolator_system(), JAXCodeGen)
-        assert "jnp.interp" in src or "_jnp.interp" in src
+        assert "searchsorted" in src
 
 
 # =============================================================================
@@ -257,6 +300,24 @@ class TestResourceRuntimeNumPy:
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([30.0]), atol=1e-10)
+
+    def test_multidimensional_vector_interpolation(self):
+        model = _compile_model(_make_nd_interpolator_system())
+        u_flat = model.u.build(
+            {
+                "Root::x": np.array([0.5]),
+                "Root::y": np.array([0.0]),
+            }
+        )
+        _, _, y_flat, _ = model.continuous_fn(
+            0.0,
+            np.zeros(model.module.n_x),
+            np.zeros(model.module.n_xd),
+            u_flat,
+            np.zeros(model.module.n_p),
+        )
+        result = model.y.read(y_flat)["value"]
+        np.testing.assert_allclose(result, np.array([0.5, 0.5]), atol=1e-12)
 
 
 # =============================================================================

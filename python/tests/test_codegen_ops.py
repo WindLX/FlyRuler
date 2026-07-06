@@ -340,6 +340,12 @@ _NUMPY_NAME_MAP = {
     "det": "linalg.det",
     "inv": "linalg.inv",
     "solve": "linalg.solve",
+    "if_else": "where",
+    "greater_than": "greater",
+    "less_than": "less",
+    "logic_and": "logical_and",
+    "logic_or": "logical_or",
+    "logic_not": "logical_not",
 }
 
 # Ops that have backend_name overrides in Rust's OpSpec (applied to all backends)

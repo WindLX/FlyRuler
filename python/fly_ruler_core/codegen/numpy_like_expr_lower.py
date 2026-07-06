@@ -28,6 +28,14 @@ class NumPyLikeExpressionLowerer(ExpressionLoweringCommon):
 
     # NumPy-incompatible names that live under the linalg submodule.
     _LINALG_PREFIX: frozenset[str] = frozenset({"norm", "det", "inv", "solve"})
+    _NAME_MAP: dict[str, str] = {
+        "if_else": "where",
+        "greater_than": "greater",
+        "less_than": "less",
+        "logic_and": "logical_and",
+        "logic_or": "logical_or",
+        "logic_not": "logical_not",
+    }
 
     # Operator overloads whose syntax is just Python operators.
     _BUILTIN_OPS: dict[str, str] = {
@@ -122,6 +130,7 @@ class NumPyLikeExpressionLowerer(ExpressionLoweringCommon):
         # --- All other ops: dispatch to np./jnp.<backend_name>(...) ---
         spec = get_op_spec(op)
         target = spec.backend_name or spec.name
+        target = self._NAME_MAP.get(target, target)
         if target in self._LINALG_PREFIX:
             target = f"linalg.{target}"
 

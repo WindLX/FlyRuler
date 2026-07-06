@@ -1,52 +1,69 @@
 {% for res in resources %}
 {% if backend_type == "casadi" %}
-_RESOURCE_X_{{ res.safe_name }} = {{ local_alias }}.SX.sym({{ res.symbol_name|tojson }})
+_RESOURCE_X_{{ res.safe_name }} = {{ local_alias }}.SX.sym(
+    {{ res.symbol_name|tojson }}, {{ res.ndim }})
 {% for col in res.value_columns %}
 _RESOURCE_INTERP_{{ res.safe_name }}_{{ loop.index0 }} = {{ local_alias }}.interpolant(
     {{ col.function_name|tojson }}, {{ res.solver|tojson }},
-    [{{ res.grid }}], {{ col["values"] }}
+    [{% for grid in res.grids %}{{ grid }}{% if not loop.last %}, {% endif %}{% endfor %}],
+    {{ col["values"] }}
 )
 _RESOURCE_FN_{{ res.safe_name }}_{{ loop.index0 }} = {{ local_alias }}.Function(
     {{ col.function_name|tojson }},
     [_RESOURCE_X_{{ res.safe_name }}],
     [_RESOURCE_INTERP_{{ res.safe_name }}_{{ loop.index0 }}(
-        {{ local_alias }}.vertcat(_RESOURCE_X_{{ res.safe_name }})
+        _RESOURCE_X_{{ res.safe_name }}
     )]
 )
 {% endfor %}
 def _resource_{{ res.safe_name }}(coords):
+    point = {{ local_alias }}.vertcat(*coords)
 {% if res.n_out == 1 %}
-    return _RESOURCE_FN_{{ res.safe_name }}_0(coords[0])
+    return _RESOURCE_FN_{{ res.safe_name }}_0(point)
 {% else %}
     return {{ local_alias }}.vertcat(
 {% for col in res.value_columns %}
-        _RESOURCE_FN_{{ res.safe_name }}_{{ loop.index0 }}(coords[0]){% if not loop.last %},{% endif %}
+        _RESOURCE_FN_{{ res.safe_name }}_{{ loop.index0 }}(point){% if not loop.last %},{% endif %}
 {% endfor %}
     )
 {% endif %}
 
 {% else %}
-_RESOURCE_GRID_{{ res.safe_name }} = {{ local_alias }}.array({{ res.grid }})
+{% for grid in res.grids %}
+_RESOURCE_GRID_{{ res.safe_name }}_{{ loop.index0 }} = {{ local_alias }}.array({{ grid }})
+{% endfor %}
 _RESOURCE_VALUES_{{ res.safe_name }} = {{ local_alias }}.array({{ res["values"] }})
 def _resource_{{ res.safe_name }}(coords):
-    coord = {{ local_alias }}.asarray(coords[0]).reshape(-1)[0]
-{% if res.n_out == 1 %}
-    return {{ local_alias }}.array([
-        {{ local_alias }}.interp(
-            coord, _RESOURCE_GRID_{{ res.safe_name }},
-            _RESOURCE_VALUES_{{ res.safe_name }}[:, 0]
-        )
-    ])
-{% else %}
-    return {{ local_alias }}.array([
-{% for col in res.columns %}
-        {{ local_alias }}.interp(
-            coord, _RESOURCE_GRID_{{ res.safe_name }},
-            _RESOURCE_VALUES_{{ res.safe_name }}[:, {{ col }}]
-        ){% if not loop.last %},{% endif %}
+{% for dim in res.dimensions %}
+    coord_{{ dim }} = {{ local_alias }}.asarray(coords[{{ dim }}]).reshape(-1)[0]
+    grid_{{ dim }} = _RESOURCE_GRID_{{ res.safe_name }}_{{ dim }}
+    index_{{ dim }} = {{ local_alias }}.clip(
+        {{ local_alias }}.searchsorted(grid_{{ dim }}, coord_{{ dim }}, side="right") - 1,
+        0, {{ res.grid_sizes[dim] - 2 }})
+    lower_{{ dim }} = grid_{{ dim }}[index_{{ dim }}]
+    upper_{{ dim }} = grid_{{ dim }}[index_{{ dim }} + 1]
+    fraction_{{ dim }} = (coord_{{ dim }} - lower_{{ dim }}) / (
+        upper_{{ dim }} - lower_{{ dim }})
 {% endfor %}
-    ])
+    result = {{ local_alias }}.zeros(({{ res.n_out }},))
+{% for corner in res.corners %}
+    result = result + _RESOURCE_VALUES_{{ res.safe_name }}[
+{% for dim in res.dimensions %}
+        index_{{ dim }} + {{ corner.bits[dim] }},
+{% endfor %}
+        :
+    ] * (
+{% for dim in res.dimensions %}
+{% if corner.bits[dim] == 0 %}
+        (1.0 - fraction_{{ dim }})
+{% else %}
+        fraction_{{ dim }}
 {% endif %}
+{% if not loop.last %}        *{% endif %}
+{% endfor %}
+    )
+{% endfor %}
+    return result
 
 {% endif %}
 {% endfor %}
