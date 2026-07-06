@@ -12,8 +12,9 @@ from __future__ import annotations
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import CompiledModel
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen import CompiledModel, NumPyCodeGen
+from fly_ruler_core.codegen import NumPyCodeGen
 
 from .test_api_compliance import _NumpyMiniBackend
 
@@ -27,7 +28,7 @@ def _compile_codegen(builder: fr.PyIrBuilder) -> tuple[CompiledModel, str]:
     plan = PyCompiler.compile_from_builder(builder)
     gen = NumPyCodeGen()
     module = gen.generate(plan)
-    model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+    model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
     return model, module.source_code
 
 
@@ -116,7 +117,7 @@ class TestPathKeyedCodegen:
         namespace: dict[str, object] = {}
         exec(src, namespace)
 
-        default_p = namespace["_default_p"]()
+        default_p = namespace["default_p"]()
         np.testing.assert_allclose(default_p, model.p.build({}))
 
 
@@ -338,9 +339,7 @@ class TestEndToEnd:
         model, _ = _compile_codegen(Sys())
         u0 = np.array([2.0])
         # Param order: build_p defaults or using keys 'Root.o::b', 'Root.s::s'
-        p0 = model.build_p(
-            **{"Root.o::b": np.array([1.0]), "Root.s::s": np.array([3.0])}
-        )
+        p0 = model.p.build({"Root.o::b": np.array([1.0]), "Root.s::s": np.array([3.0])})
         _, _, y, _ = model.continuous_fn(0.0, np.zeros(0), np.zeros(0), u0, p0)
         np.testing.assert_allclose(y, np.array([7.0]))
 
@@ -426,40 +425,40 @@ class TestCompiledModelInterface:
         assert simple_model.y is not None
 
     def test_u_keys(self, simple_model):
-        assert simple_model.u_keys == ["Root::u"]
+        assert simple_model.u.keys == ["Root::u"]
 
     def test_y_keys(self, simple_model):
-        assert simple_model.y_keys == ["Root::y"]
+        assert simple_model.y.keys == ["Root::y"]
 
     def test_build_u_and_get_u_roundtrip(self, simple_model):
         original = np.array([3.0, 7.0])
-        flat = simple_model.build_u(**{"Root::u": original})
+        flat = simple_model.u.build({"Root::u": original})
         np.testing.assert_array_equal(flat, original)
-        parsed = simple_model.get_u(flat)
+        parsed = simple_model.u.read(flat, by="path")
         np.testing.assert_array_equal(parsed["Root::u"], original)
 
     def test_build_x_and_get_x_roundtrip(self, spring_mass_model):
-        x_flat = spring_mass_model.build_x(
-            **{
+        x_flat = spring_mass_model.x.build(
+            {
                 "Root.sm::v": np.array([5.0]),
                 "Root.sm::x": np.array([1.0]),
             }
         )
         np.testing.assert_array_equal(x_flat, np.array([5.0, 1.0]))
-        parsed = spring_mass_model.get_x(x_flat)
+        parsed = spring_mass_model.x.read(x_flat, by="path")
         np.testing.assert_array_equal(parsed["Root.sm::v"], np.array([5.0]))
         np.testing.assert_array_equal(parsed["Root.sm::x"], np.array([1.0]))
 
     def test_x_keys(self, spring_mass_model):
-        assert "Root.sm::x" in spring_mass_model.x_keys
-        assert "Root.sm::v" in spring_mass_model.x_keys
+        assert "Root.sm::x" in spring_mass_model.x.keys
+        assert "Root.sm::v" in spring_mass_model.x.keys
 
     def test_xdot_keys(self, spring_mass_model):
-        assert "Root.sm::x" in spring_mass_model.xdot_keys
-        assert "Root.sm::v" in spring_mass_model.xdot_keys
+        assert "Root.sm::x" in spring_mass_model.xdot.keys
+        assert "Root.sm::v" in spring_mass_model.xdot.keys
 
     def test_build_p_with_defaults(self, spring_mass_model):
-        flat = spring_mass_model.build_p()
+        flat = spring_mass_model.p.build()
         assert flat.shape == (0,)
 
     def test_dump_returns_dict(self, simple_model):
@@ -552,21 +551,11 @@ class TestCompilerIntegration:
 
     def test_codegen_backend_default_is_numpy(self):
         compiler = fr.Compiler(fr.CompilerSpec(dt=0.01))
-        assert compiler.spec.backend == "numpy"
+        assert compiler.spec.backend is fr.backends.numpy
 
-    def test_unknown_codegen_backend_raises(self):
-        @fr.system
-        def S():
-            pass
-
-        compiler = fr.Compiler(
-            fr.CompilerSpec(
-                dt=0.01,
-                backend="nonexistent",
-            )
-        )
-        with pytest.raises(ValueError, match="Unknown backend"):
-            compiler.compile(S())
+    def test_string_backend_raises(self):
+        with pytest.raises(TypeError, match="backend object"):
+            fr.Compiler(fr.CompilerSpec(dt=0.01, backend="nonexistent"))
 
     def test_compiled_model_has_dt(self):
         @fr.system
@@ -844,7 +833,9 @@ class TestEdgeCases:
         plan = PyCompiler.compile_from_builder(builder)
         gen_euler = NumPyCodeGen()
         mod_euler = gen_euler.generate(plan, dt=0.01, integrator="euler")
-        model_euler = CompiledModel(mod_euler, plan, backend=_NumpyMiniBackend)
+        model_euler = CompiledModel(
+            mod_euler, plan, backend=_NumpyMiniBackend.as_backend()
+        )
         xs_e, _, _ = model_euler.discrete_fn(
             0.0, x0, model_euler.xd.build(), u0, model_euler.p.build(), n_steps=1
         )
@@ -853,7 +844,7 @@ class TestEdgeCases:
         # RK4
         gen_rk4 = NumPyCodeGen()
         mod_rk4 = gen_rk4.generate(plan, dt=0.01, integrator="rk4")
-        model_rk4 = CompiledModel(mod_rk4, plan, backend=_NumpyMiniBackend)
+        model_rk4 = CompiledModel(mod_rk4, plan, backend=_NumpyMiniBackend.as_backend())
         xs_rk4, _, _ = model_rk4.discrete_fn(
             0.0, x0, model_rk4.xd.build(), u0, model_rk4.p.build(), n_steps=1
         )
@@ -883,7 +874,9 @@ class TestEdgeCases:
         plan = PyCompiler.compile_from_builder(builder)
         gen_euler = NumPyCodeGen()
         mod_euler = gen_euler.generate(plan, dt=0.01, integrator="euler")
-        model_euler = CompiledModel(mod_euler, plan, backend=_NumpyMiniBackend)
+        model_euler = CompiledModel(
+            mod_euler, plan, backend=_NumpyMiniBackend.as_backend()
+        )
         xs_e, _, _ = model_euler.discrete_fn(
             0.0,
             x0,
@@ -897,7 +890,7 @@ class TestEdgeCases:
         # Midpoint
         gen_mp = NumPyCodeGen()
         mod_mp = gen_mp.generate(plan, dt=0.01, integrator="midpoint")
-        model_mp = CompiledModel(mod_mp, plan, backend=_NumpyMiniBackend)
+        model_mp = CompiledModel(mod_mp, plan, backend=_NumpyMiniBackend.as_backend())
         xs_mp, _, _ = model_mp.discrete_fn(
             0.0,
             x0,

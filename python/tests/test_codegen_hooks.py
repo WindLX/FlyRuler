@@ -18,8 +18,10 @@ from typing import Any
 
 import numpy as np
 import pytest
+from fly_ruler_core import CompiledModel
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen import CompiledModel, NumPyCodeGen
+from fly_ruler_core.artifacts import ResourceMap
+from fly_ruler_core.codegen import NumPyCodeGen
 from fly_ruler_core.codegen.structural_codegen import StructuralCodeGen
 
 from .test_api_compliance import _NumpyMiniBackend
@@ -94,7 +96,7 @@ class FakeCodeGen(StructuralCodeGen):
             return f"FK.list({value!r})"
         return f"FK.val({value!r})"
 
-    def _emit_resource_init(self, w, resource_map: dict[str, dict[str, Any]]) -> None:
+    def _emit_resource_init(self, w, resource_map: ResourceMap | None) -> None:
         self.calls.append(("_emit_resource_init", (resource_map,), {}))
         w("# FK: resource init")
         w("def _init_resources(data):")
@@ -382,7 +384,9 @@ class TestNumPyCodeGenHooks:
     def test_numpy_generates_executable_continuous_fn(self, simple_block_plan):
         gen = NumPyCodeGen()
         module = gen.generate(simple_block_plan)
-        model = CompiledModel(module, simple_block_plan, backend=_NumpyMiniBackend)
+        model = CompiledModel(
+            module, simple_block_plan, backend=_NumpyMiniBackend.as_backend()
+        )
 
         n_x = module.n_x
         n_xd = module.n_xd

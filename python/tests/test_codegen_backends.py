@@ -14,10 +14,10 @@ from __future__ import annotations
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import CompiledModel
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen import (
     CasADiCodeGen,
-    CompiledModel,
     JAXCodeGen,
     NumPyCodeGen,
 )
@@ -60,7 +60,7 @@ def _compile_with(backend_cls, builder: fr.PyIrBuilder) -> CompiledModel:
     plan = PyCompiler.compile_from_builder(builder)
     gen = backend_cls()
     module = gen.generate(plan)
-    return CompiledModel(module, plan, backend=_NumpyMiniBackend)
+    return CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
 
 # =============================================================================
@@ -259,14 +259,14 @@ class TestDiscreteFnCrossBackend:
 
         gen_np = NumPyCodeGen()
         mod_np = gen_np.generate(plan, dt=0.01, integrator="euler")
-        model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend)
+        model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend.as_backend())
         xs_np, _, _ = model_np.discrete_fn(
             0.0, x0, model_np.xd.build(), u0, model_np.p.build(), n_steps=3
         )
 
         gen_jax = JAXCodeGen()
         mod_jax = gen_jax.generate(plan, dt=0.01, integrator="euler")
-        model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend)
+        model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend.as_backend())
         xs_jax, _, _ = model_jax.discrete_fn(
             0.0, x0, model_jax.xd.build(), u0, model_jax.p.build(), n_steps=3
         )
@@ -288,14 +288,14 @@ class TestDiscreteFnCrossBackend:
 
         gen_np = NumPyCodeGen()
         mod_np = gen_np.generate(plan, dt=0.01, integrator="rk4")
-        model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend)
+        model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend.as_backend())
         xs_np, _, _ = model_np.discrete_fn(
             0.0, x0, model_np.xd.build(), u0, model_np.p.build(), n_steps=3
         )
 
         gen_jax = JAXCodeGen()
         mod_jax = gen_jax.generate(plan, dt=0.01, integrator="rk4")
-        model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend)
+        model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend.as_backend())
         xs_jax, _, _ = model_jax.discrete_fn(
             0.0, x0, model_jax.xd.build(), u0, model_jax.p.build(), n_steps=3
         )
@@ -317,14 +317,14 @@ class TestDiscreteFnCrossBackend:
 
         gen_np = NumPyCodeGen()
         mod_np = gen_np.generate(plan, dt=0.01, integrator="euler")
-        model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend)
+        model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend.as_backend())
         xs_np, _, _ = model_np.discrete_fn(
             0.0, x0, model_np.xd.build(), u0, model_np.p.build(), n_steps=3
         )
 
         gen_ca = CasADiCodeGen()
         mod_ca = gen_ca.generate(plan, dt=0.01, integrator="euler")
-        model_ca = CompiledModel(mod_ca, plan, backend=_NumpyMiniBackend)
+        model_ca = CompiledModel(mod_ca, plan, backend=_NumpyMiniBackend.as_backend())
         xs_ca, _, _ = model_ca.discrete_fn(
             0.0, x0, model_ca.xd.build(), u0, model_ca.p.build(), n_steps=3
         )
@@ -394,7 +394,7 @@ class TestCrossBackendArithmetic:
         plan = PyCompiler.compile_from_builder(builder)
         gen = backend_cls()
         module = gen.generate(plan)
-        model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
         n_x = model.module.n_x
         n_xd = model.module.n_xd
         n_u = model.module.n_u
@@ -475,7 +475,7 @@ class TestCrossBackendArithmetic:
         plan = PyCompiler.compile_from_builder(S())
         gen = NumPyCodeGen()
         module = gen.generate(plan)
-        model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
         u0 = model.u.build({"a": np.array([3.0]), "b": np.array([5.0])})
 
         # JAX default float32 might lose precision
@@ -502,7 +502,7 @@ class TestCrossBackendArithmetic:
         plan = PyCompiler.compile_from_builder(S())
         gen = NumPyCodeGen()
         module = gen.generate(plan)
-        model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
         u0 = model.u.build({"a": np.array([3.0]), "b": np.array([5.0])})
 
         self._compare_backend_outputs(
@@ -527,7 +527,7 @@ class TestCrossBackendArithmetic:
         plan = PyCompiler.compile_from_builder(S())
         gen = NumPyCodeGen()
         module = gen.generate(plan)
-        model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
         u0 = model.u.build({"x": np.array([np.pi / 6])})
 
         self._compare_backend_outputs(
@@ -552,7 +552,7 @@ class TestCrossBackendArithmetic:
         plan = PyCompiler.compile_from_builder(S())
         gen = NumPyCodeGen()
         module = gen.generate(plan)
-        model = CompiledModel(module, plan, backend=_NumpyMiniBackend)
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
         u0 = model.u.build({"x": np.array([1.0])})
 
         self._compare_backend_outputs(
@@ -613,9 +613,7 @@ class TestCrossBackendResources:
         # NumPy
         gen_np = NumPyCodeGen()
         mod_np = gen_np.generate(plan, resource_map=resource_data)
-        model_np = CompiledModel(
-            mod_np, plan, backend=_NumpyMiniBackend, resource_data=resource_data
-        )
+        model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend.as_backend())
         u_np = model_np.u.build({"alpha": np.array([0.5])})
         _, _, y_np, _ = model_np.continuous_fn(
             0.0,
@@ -628,9 +626,7 @@ class TestCrossBackendResources:
         # JAX
         gen_jax = JAXCodeGen()
         mod_jax = gen_jax.generate(plan, resource_map=resource_data)
-        model_jax = CompiledModel(
-            mod_jax, plan, backend=_NumpyMiniBackend, resource_data=resource_data
-        )
+        model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend.as_backend())
         u_jax = model_jax.u.build({"alpha": np.array([0.5])})
         _, _, y_jax, _ = model_jax.continuous_fn(
             0.0,
@@ -643,9 +639,7 @@ class TestCrossBackendResources:
         # CasADi
         gen_ca = CasADiCodeGen()
         mod_ca = gen_ca.generate(plan, resource_map=resource_data)
-        model_ca = CompiledModel(
-            mod_ca, plan, backend=_NumpyMiniBackend, resource_data=resource_data
-        )
+        model_ca = CompiledModel(mod_ca, plan, backend=_NumpyMiniBackend.as_backend())
         u_ca = model_ca.u.build({"alpha": np.array([0.5])})
         _, _, y_ca, _ = model_ca.continuous_fn(
             0.0,
@@ -701,9 +695,7 @@ class TestCrossBackendResources:
         ]:
             gen = backend_cls()
             mod = gen.generate(plan, resource_map=resource_data)
-            model = CompiledModel(
-                mod, plan, backend=_NumpyMiniBackend, resource_data=resource_data
-            )
+            model = CompiledModel(mod, plan, backend=_NumpyMiniBackend.as_backend())
             u = model.u.build({"alpha": np.array([2.0])})
             _, _, y, _ = model.continuous_fn(
                 0.0,
@@ -746,7 +738,7 @@ class TestCrossBackendMoreIntegrators:
         for backend_cls in (NumPyCodeGen, JAXCodeGen, CasADiCodeGen):
             gen = backend_cls()
             mod = gen.generate(plan, dt=0.01, integrator="euler")
-            model = CompiledModel(mod, plan, backend=_NumpyMiniBackend)
+            model = CompiledModel(mod, plan, backend=_NumpyMiniBackend.as_backend())
             xs, _, _ = model.discrete_fn(
                 0.0,
                 x0,
@@ -778,7 +770,7 @@ class TestCrossBackendMoreIntegrators:
         for backend_cls in (NumPyCodeGen, JAXCodeGen, CasADiCodeGen):
             gen = backend_cls()
             mod = gen.generate(plan, dt=0.01, integrator="rk4")
-            model = CompiledModel(mod, plan, backend=_NumpyMiniBackend)
+            model = CompiledModel(mod, plan, backend=_NumpyMiniBackend.as_backend())
             xs, _, _ = model.discrete_fn(
                 0.0,
                 x0,

@@ -29,7 +29,7 @@ from typing import Any
 import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core.core.api.resource_namespace import resource as _resource_ns
+from fly_ruler_core.api.resource_namespace import resource as _resource_ns
 
 # ============================================================================
 # Shared test infrastructure
@@ -108,6 +108,15 @@ class _NumpyMiniBackend:
     @staticmethod
     def expand_dims(x: Any, axis: int) -> np.ndarray:
         return np.expand_dims(x, axis)
+
+    @classmethod
+    def as_backend(cls) -> fr.Backend[Any]:
+
+        return fr.Backend(
+            name="numpy_mini",
+            codegen_factory=lambda: None,  # type: ignore[return-value]
+            runtime_factory=lambda: cls,
+        )
 
     @staticmethod
     def clip(x: Any, lower: Any, upper: Any) -> np.ndarray:
@@ -400,7 +409,7 @@ class _NumpyMiniBackend:
 def _compile(
     builder: fr.PyIrBuilder, backend: type = _NumpyMiniBackend
 ) -> fr.CompiledModel[Any]:
-    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(builder, backend=backend)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(builder)
 
 
 # ----- Schema helpers -----
@@ -1060,8 +1069,8 @@ class TestBlockSemantics:
             model.u.build(),
             model.p.build(),
         )
-        effects = model.get_effects(effects_flat)
-        effect_path = [k for k in model.effect_keys if "x_squared" in k][0]
+        effects = model.effects.read(effects_flat, by="path")
+        effect_path = [k for k in model.effects.keys if "x_squared" in k][0]
         np.testing.assert_allclose(effects[effect_path], np.array([9.0]))
 
     def test_effects_multiple(self) -> None:
@@ -1089,9 +1098,9 @@ class TestBlockSemantics:
             model.u.build(),
             p_flat,
         )
-        effects = model.get_effects(effects_flat)
-        ke_path = [k for k in model.effect_keys if "ke" in k][0]
-        speed_path = [k for k in model.effect_keys if "speed" in k][0]
+        effects = model.effects.read(effects_flat, by="path")
+        ke_path = [k for k in model.effects.keys if "ke" in k][0]
+        speed_path = [k for k in model.effects.keys if "speed" in k][0]
         np.testing.assert_allclose(effects[ke_path], np.array([100.0]))
         np.testing.assert_allclose(effects[speed_path], np.array([10.0]))
 
@@ -1126,9 +1135,9 @@ class TestBlockSemantics:
         )
         np.testing.assert_allclose(model.xdot.read(xdot)["x"], np.array([2.0]))
         np.testing.assert_allclose(model.y.read(y_flat)["y"], np.array([3.0]))
-        energy_path = [k for k in model.effect_keys if "energy" in k][0]
+        energy_path = [k for k in model.effects.keys if "energy" in k][0]
         np.testing.assert_allclose(
-            model.get_effects(effects_flat)[energy_path], np.array([9.0])
+            model.effects.read(effects_flat, by="path")[energy_path], np.array([9.0])
         )
 
     def test_combined_continuous_and_discrete_states(self) -> None:
@@ -1190,8 +1199,8 @@ class TestBlockSemantics:
             model.u.build(),
             model.p.build(),
         )
-        effects = model.get_effects(effects_flat)
-        norm_path = [k for k in model.effect_keys if "norm_sq" in k][0]
+        effects = model.effects.read(effects_flat, by="path")
+        norm_path = [k for k in model.effects.keys if "norm_sq" in k][0]
         np.testing.assert_allclose(effects[norm_path], np.array([1.0]))
 
         xs, _, _ = model.discrete_fn(
@@ -1624,7 +1633,7 @@ class TestErrorPaths:
             B()
             fr.export()
 
-        with pytest.raises(TypeError, match="requires an explicit key"):
+        with pytest.raises(TypeError, match="requires an explicit name"):
             S()
 
     def test_invalid_dim_negative(self) -> None:
@@ -1892,8 +1901,8 @@ class TestResource:
             fr.connect(alpha, lk.alpha)
             fr.export(cl=lk.cl)
 
-        # Resources are tracked via PyIrBuilder.resource_paths, not in schema dict
-        S(name="Root").to_schema_dict()
+        schema = S(name="Root").to_schema_dict()
+        assert any("cl" in p for p in schema["resources"])
         resource_paths = S(name="Root2").resource_paths
         assert any("cl" in p for p in resource_paths), (
             f"resource 'cl' not in {resource_paths}"
@@ -1927,13 +1936,6 @@ class TestResource:
             model.xd.build(),
             u_flat,
             model.p.build(),
-            resource_data={
-                "Root.lk::cl": {
-                    "grid_points": [np.array([0.0, 1.0, 2.0])],
-                    "values": np.array([10.0, 20.0, 30.0]),
-                    "method": "linear",
-                }
-            },
         )
         np.testing.assert_allclose(
             model.y.read(y_flat)["cl"], np.array([15.0]), atol=0.1

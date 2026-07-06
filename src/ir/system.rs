@@ -150,6 +150,8 @@ pub struct ResourceIr {
     pub name: String,
     pub kind: ResourceKind,
     #[serde(default)]
+    pub data: serde_json::Value,
+    #[serde(default)]
     #[serde(deserialize_with = "deserialize_dim_vec")]
     pub input_dims: Vec<Dimension>,
     #[serde(default)]
@@ -163,6 +165,11 @@ pub struct ResourceIr {
     pub grid_shape: Option<Dimension>,
     #[serde(default)]
     pub method: Option<String>,
+    #[serde(default)]
+    pub n_out: Option<usize>,
+    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_dim_opt")]
+    pub output_shape: Option<Dimension>,
 }
 
 #[cfg(test)]
@@ -190,7 +197,7 @@ mod tests {
           "name": "test",
           "blocks": {
             "Root.b1": {
-              "key": "b1",
+              "name": "b1",
               "type_id": "MyBlock"
             }
           }

@@ -4,8 +4,8 @@ fr.resource 资源命名空间
 
 通过 ``fr.resource`` 访问的外部资源声明。
 
-资源数据留在 Python 侧，Rust IR 只接收元数据（path, name, kind）。
-CodeGen 在生成阶段读取注册表并把资源固化进生成模块。
+资源数据直接写入 Rust-owned SystemIR。CodeGen 从编译后的 plan 读取资源
+payload 并把资源固化进生成模块。
 
 当前支持
 --------
@@ -18,13 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from ..._core import PyResource, _fr_resource, _get_current_builder
-
-# ---------------------------------------------------------------------------
-# Module-level registry: path -> normalized resource spec.
-# Rust 侧不持有资源数据，只保留元数据；CodeGen 从这里读取并静态生成资源。
-# ---------------------------------------------------------------------------
-_RESOURCE_REGISTRY: dict[str, dict[str, Any]] = {}
+from .._core import PyResource, _fr_resource, _get_current_builder
 
 
 class ResourceNamespace:
@@ -67,19 +61,27 @@ class ResourceNamespace:
                 f"n_out={n_out} does not match values output size {inferred_n_out}"
             )
 
-        _RESOURCE_REGISTRY[path] = {
-            "kind": "interpolator",
-            "path": path,
-            "name": name,
-            "grid_points": grid_arrays,
-            "values": values_arr,
+        data = {
+            "grid_points": [arr.tolist() for arr in grid_arrays],
+            "values": values_arr.tolist(),
             "method": method,
             "n_out": inferred_n_out,
-            "output_shape": output_shape,
+            "output_shape": list(output_shape),
         }
 
-        res = _fr_resource(path, name, "interpolator")
-        return res
+        return _fr_resource(
+            path,
+            name,
+            "interpolator",
+            data=data,
+            input_dims=[list(arr.shape) for arr in grid_arrays],
+            output_dim=[inferred_n_out],
+            value_shape=list(values_arr.shape),
+            grid_shape=list(grid_arrays[0].shape),
+            method=method,
+            n_out=inferred_n_out,
+            output_shape=list(output_shape) if output_shape else [1],
+        )
 
 
 # 单例实例，作为 ``fr.resource`` 被导出

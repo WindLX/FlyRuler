@@ -46,7 +46,7 @@ class _NumpyMiniBackend:
 
 
 def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
-    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir, backend=_NumpyMiniBackend)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir)
 
 
 @fr.block
@@ -64,7 +64,7 @@ def test_build_p_uses_declared_param_defaults() -> None:
     ir = Sys(name="default_param_test")
     model = _compile(ir)
 
-    p = model.build_p()
+    p = model.p.build()
     np.testing.assert_allclose(p, np.array([2.5, 1.0, 0.0, 0.0, 1.0]))
     assert model.param_defaults["Root.block::gain"] == [2.5]
 
@@ -78,5 +78,5 @@ def test_build_p_overrides_only_provided_params() -> None:
     ir = Sys(name="default_param_override_test")
     model = _compile(ir)
 
-    p = model.build_p({"Root.block::gain": np.array([4.0])})
+    p = model.p.build({"Root.block::gain": np.array([4.0])})
     np.testing.assert_allclose(p, np.array([4.0, 1.0, 0.0, 0.0, 1.0]))

@@ -1,8 +1,9 @@
-"""Structural code generation — backend-agnostic module structure.
+"""Python module code generation — backend-agnostic module structure.
 
-Provides ``StructuralCodeGen``, the base class for all code-generation backends.
-It owns the shared module structure (unpack/pack, block functions, system-level
-orchestration) and delegates backend-specific details to subclasses via hooks.
+Provides ``PythonModuleCodeGen``, the concrete template-method base used by
+all Python-source code-generation backends. It owns the shared module structure
+(unpack/pack, block functions, system-level orchestration) and delegates
+backend-specific details to subclasses via hooks.
 
 Subclasses only need to override:
   - Expression lowering (``lower_expr()``)
@@ -12,35 +13,38 @@ Subclasses only need to override:
 
 from __future__ import annotations
 
-import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from typing import Any, cast
 
-from fly_ruler_core._core import PyCompiledPlan
-from fly_ruler_core.codegen.backend import CodeGenBackend
-from fly_ruler_core.codegen.templates import render
+from .._core import (
+    PyBlockContext,
+    PyCompiledPlan,
+    PyRouting,
+    PyVectorLayout,
+)
+from ..artifacts import (
+    ConstrainFn,
+    DefaultPFn,
+    DiscreteFn,
+    GeneratedModule,
+    ResourceMap,
+    StepFn,
+)
+from .backend import CodeGenBackend
+from .resources import (
+    resource_map_from_plan,
+    resource_template_context,
+    sanitize_identifier,
+)
+from .templates import render
 
 # Type alias for the line-emitter callback used by _emit_* methods.
 _Emitter = Callable[[str], None]
-
-# ---------------------------------------------------------------------------
-# Path -> safe Python identifier (shared across all backends)
-# ---------------------------------------------------------------------------
-
-_SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_]")
+_TemplateItem = dict[str, object]
 
 
-def _sanitize(name: str) -> str:
-    """Replace non-identifier characters with ``_``."""
-    return _SANITIZE_RE.sub("_", name)
-
-
-# ---------------------------------------------------------------------------
-# StructuralCodeGen
-# ---------------------------------------------------------------------------
-
-
-class StructuralCodeGen(CodeGenBackend):
-    """Base class with shared structural code generation logic.
+class PythonModuleCodeGen(CodeGenBackend):
+    """Base class with shared Python module code generation logic.
 
     All ``_emit_*`` methods produce backend-agnostic Python code structure.
     Backend-specific tokens (``np.zeros``, ``np.asarray``, etc.) are
@@ -73,65 +77,10 @@ class StructuralCodeGen(CodeGenBackend):
         raise NotImplementedError("Subclass must define _import")
 
     def _emit_resource_init(
-        self, w: _Emitter, resource_map: dict[str, dict[str, object]]
+        self, w: _Emitter, resource_map: ResourceMap | None
     ) -> None:
         """Emit static resource functions using a Jinja2 template."""
-        import numpy as np
-
-        resources: list[dict[str, object]] = []
-        for path, data in (resource_map or {}).items():
-            grid_raw = data.get("grid_points", [])
-            values_raw = data.get("values", [])
-            method = str(data.get("method", "linear"))
-            grid_arrs = [np.asarray(g, dtype=float).reshape(-1) for g in grid_raw]
-            if len(grid_arrs) != 1:
-                raise ValueError(
-                    f"Resource {path!r}: only 1-D interpolators are supported"
-                )
-            values_arr = np.asarray(values_raw, dtype=float)
-            if values_arr.shape[0] != grid_arrs[0].size:
-                raise ValueError(
-                    f"Resource {path!r}: values length does not match grid length"
-                )
-            values_2d = values_arr.reshape((grid_arrs[0].size, -1))
-            n_out = int(values_2d.shape[1])
-            safe_name = _sanitize(path)
-            function_base = re.sub(r"_+", "_", f"fr_{safe_name}")
-
-            if self.name == "casadi":
-                value_columns = [
-                    {
-                        "function_name": f"{function_base}_{i}",
-                        "values": repr(values_2d[:, i].tolist()),
-                    }
-                    for i in range(n_out)
-                ]
-                resources.append(
-                    {
-                        "path": path,
-                        "safe_name": safe_name,
-                        "grid": repr(grid_arrs[0].tolist()),
-                        "method": method,
-                        "n_out": n_out,
-                        "solver": "linear" if method == "linear" else "bspline",
-                        "function_name": function_base,
-                        "symbol_name": f"x_{function_base}",
-                        "value_columns": value_columns,
-                    }
-                )
-            else:
-                resources.append(
-                    {
-                        "path": path,
-                        "safe_name": safe_name,
-                        "grid": repr(grid_arrs[0].tolist()) if grid_arrs else "[]",
-                        "values": repr(values_2d.tolist()),
-                        "method": method,
-                        "n_out": n_out,
-                        "columns": list(range(n_out)),
-                    }
-                )
-
+        resources = resource_template_context(resource_map, backend_name=self.name)
         src = render(
             "resource_init.jinja2",
             backend_type=self._resource_init_backend_type,
@@ -306,7 +255,7 @@ class StructuralCodeGen(CodeGenBackend):
     def generate_source(
         self,
         plan: PyCompiledPlan,
-        resource_map: dict[str, dict[str, object]] | None = None,
+        resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
         output_dir: str | None = None,
@@ -320,19 +269,11 @@ class StructuralCodeGen(CodeGenBackend):
         ``<output_dir>/<plan_name>_<backend>.py`` for user inspection.
         """
 
-        if not resource_map:
-            try:
-                from fly_ruler_core.core.api.resource_namespace import (
-                    _RESOURCE_REGISTRY,
-                )
+        resource_map = (
+            resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
+        )
 
-                resource_map = dict(_RESOURCE_REGISTRY)
-            except ImportError:
-                resource_map = {}
-        else:
-            resource_map = dict(resource_map)
-
-        contexts: list[object] = plan.contexts
+        contexts: list[PyBlockContext] = plan.contexts
         layout = plan.layout
         routing = plan.routing
         if layout is None or routing is None:
@@ -435,11 +376,11 @@ class StructuralCodeGen(CodeGenBackend):
     def generate(
         self,
         plan: PyCompiledPlan,
-        resource_map: dict[str, dict[str, object]] | None = None,
+        resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
         output_dir: str | None = None,
-    ) -> object:
+    ) -> GeneratedModule[object]:
         """Generate a complete Python module from *plan*.
 
         This is the template method — it calls all ``_emit_*`` hooks in
@@ -449,8 +390,6 @@ class StructuralCodeGen(CodeGenBackend):
         If *output_dir* is provided, the generated source is written to
         ``<output_dir>/<plan_name>_<backend>.py``.
         """
-        from .models import CompiledModule  # lazy to avoid circular import
-
         source_code = self.generate_source(
             plan, resource_map, dt=dt, integrator=integrator, output_dir=output_dir
         )
@@ -475,11 +414,12 @@ class StructuralCodeGen(CodeGenBackend):
         discrete_states_plan = plan.discrete_states_plan
         n_xd = discrete_states_plan.total_size if discrete_states_plan else 0
 
-        return CompiledModule(
+        return GeneratedModule(
             source_code=source_code,
-            continuous_fn=continuous_fn,
-            discrete_fn=namespace.get("discrete_fn"),
-            constrain_fn=namespace.get("constrain_fn"),
+            continuous_fn=cast(StepFn[object], continuous_fn),
+            discrete_fn=cast(DiscreteFn[object], namespace.get("discrete_fn")),
+            constrain_fn=cast(ConstrainFn[object], namespace.get("constrain_fn")),
+            default_p_fn=cast(DefaultPFn[object], namespace.get("default_p")),
             n_x=dims.n_continuous_states,
             n_xdot=n_xdot,
             n_xd=n_xd,
@@ -493,7 +433,7 @@ class StructuralCodeGen(CodeGenBackend):
     # =========================================================================
 
     def _emit_output_routing(
-        self, w: _Emitter, layout: object, routing: object
+        self, w: _Emitter, layout: PyVectorLayout, routing: PyRouting
     ) -> None:
         """Emit output routing map for y_flat assembly."""
         w("# Output routing: sink_path -> source_path")
@@ -506,9 +446,9 @@ class StructuralCodeGen(CodeGenBackend):
         w("]")
         w("")
 
-    def _emit_default_p(self, w: _Emitter, layout: object) -> None:
+    def _emit_default_p(self, w: _Emitter, layout: PyVectorLayout) -> None:
         """Emit a generated helper that materializes default parameters."""
-        w("def _default_p():")
+        w("def default_p():")
         if not layout.parameters:
             w(f"    return {self._zeros('(0,)')}")
             w("")
@@ -527,12 +467,12 @@ class StructuralCodeGen(CodeGenBackend):
         if layout is None:
             return
 
-        def _build_unpack_items(mapping):
+        def _build_unpack_items(mapping: Any) -> list[_TemplateItem]:
             """Build template context for unpack items.
 
             Returns [{path, start, size, needs_reshape, reshape_expr}].
             """
-            items = []
+            items: list[_TemplateItem] = []
             for path, start, size, shape in sorted(mapping, key=lambda x: x[1]):
                 if shape and (len(shape) > 1 or (len(shape) == 1 and shape[0] > 1)):
                     flat_slice = f"flat[{start}:{start + size}]"
@@ -558,12 +498,12 @@ class StructuralCodeGen(CodeGenBackend):
                     )
             return items
 
-        def _build_pack_items(mapping):
+        def _build_pack_items(mapping: Any) -> list[_TemplateItem]:
             """Build template context for pack items.
 
             Returns [{path, start, size, flatten_expr, zeros_expr}].
             """
-            items = []
+            items: list[_TemplateItem] = []
             for path, start, size, _shape in sorted(mapping, key=lambda x: x[1]):
                 flatten_expr = self._asarray_reshape_minus_one(f"data[{path!r}]")
                 zeros_expr = self._zeros(f"({size},)")
@@ -621,14 +561,14 @@ class StructuralCodeGen(CodeGenBackend):
         self,
         w: _Emitter,
         plan: PyCompiledPlan,
-        ctx: object,
+        ctx: PyBlockContext,
     ) -> None:
         """Generate phase1 and phase2 functions for a single block.
 
         Uses the ``block_functions.jinja2`` template.
         """
         block_path = ctx.block_path
-        safe_name = _sanitize(block_path)
+        safe_name = sanitize_identifier(block_path)
 
         block_prog = plan.block_program(block_path)
         if block_prog is None:
@@ -658,12 +598,15 @@ class StructuralCodeGen(CodeGenBackend):
             var_env[port_name] = f"u[{port_name!r}]"
         var_env["t"] = "t"
 
-        def _lower_entries(entries=None, source_dict=None):
+        def _lower_entries(
+            entries: Sequence[Any] | None = None,
+            source_dict: dict[str, Any] | None = None,
+        ) -> list[_TemplateItem]:
             """Lower expression entries, skipping KeyError silently.
 
             Returns list of {name, code} where *name* is already Python-repr'd.
             """
-            result = []
+            result: list[_TemplateItem] = []
             if source_dict is not None:
                 items = sorted(source_dict.items())
                 for out_name, expr_node in items:
@@ -712,8 +655,8 @@ class StructuralCodeGen(CodeGenBackend):
         self,
         w: _Emitter,
         plan: PyCompiledPlan,
-        contexts: list[object],
-        layout: object,
+        contexts: list[PyBlockContext],
+        layout: PyVectorLayout,
     ) -> None:
         """Emit the system-level continuous_fn AND constrain_fn.
 
@@ -726,7 +669,7 @@ class StructuralCodeGen(CodeGenBackend):
             return path.rsplit("::", 1)[-1] if "::" in path else path
 
         # Phase 0: system inputs
-        system_inputs = []
+        system_inputs: list[_TemplateItem] = []
         for signal_path, _start, size, _shape in sorted(
             layout.inputs, key=lambda x: x[1]
         ):
@@ -739,34 +682,34 @@ class StructuralCodeGen(CodeGenBackend):
             )
 
         # Phase 1 blocks
-        phase1_blocks = []
+        phase1_blocks: list[dict[str, Any]] = []
         for ctx in contexts:
-            blk = {
-                "safe_name": _sanitize(ctx.block_path),
+            phase1_blk: dict[str, Any] = {
+                "safe_name": sanitize_identifier(ctx.block_path),
                 "state_outputs": [],
             }
             for port_name, output_path in ctx.output_ports:
                 if ctx.output_sources.get(port_name) == "state":
-                    blk["state_outputs"].append(
+                    phase1_blk["state_outputs"].append(
                         {
                             "port": repr(port_name),
                             "output_path": repr(output_path),
                         }
                     )
-            if blk["state_outputs"]:
-                phase1_blocks.append(blk)
+            if phase1_blk["state_outputs"]:
+                phase1_blocks.append(phase1_blk)
 
         # Phase 2 blocks
-        phase2_blocks = []
-        constrain_blocks = []
-        input_layout_map = {}
+        phase2_blocks: list[dict[str, Any]] = []
+        constrain_blocks: list[dict[str, Any]] = []
+        input_layout_map: dict[str, tuple[int, int, Sequence[int]]] = {}
         for signal_path, start, size, shape in layout.inputs:
             input_layout_map[signal_path] = (start, size, shape)
 
         for ctx in contexts:
             block_path = ctx.block_path
-            safe_name = _sanitize(block_path)
-            blk = {
+            safe_name = sanitize_identifier(block_path)
+            blk: dict[str, Any] = {
                 "block_path": block_path,
                 "safe_name": safe_name,
                 "input_routes": [],
@@ -819,7 +762,7 @@ class StructuralCodeGen(CodeGenBackend):
             phase2_blocks.append(blk)
 
             # Constrain block — build from same ctx, check constraints
-            cblk = {
+            cblk: dict[str, Any] = {
                 "block_path": block_path,
                 "safe_name": safe_name,
                 "input_routes": [],
@@ -848,7 +791,7 @@ class StructuralCodeGen(CodeGenBackend):
             constrain_blocks.append(cblk)
 
         # Continuous states for constrain assembly
-        continuous_states = []
+        continuous_states: list[_TemplateItem] = []
         constrain_parts: list[str] = []
         for path, start, size, _shape in sorted(
             layout.continuous_states, key=lambda x: x[1]
@@ -909,7 +852,7 @@ class StructuralCodeGen(CodeGenBackend):
         we post-process the source to replace the SO3 stage/assembly
         additions with RKMK operations where needed.
         """
-        from fly_ruler_core.integrator.tableau import get_tableau
+        from ..integrator.tableau import get_tableau
 
         tableau = get_tableau(integrator)
         if tableau is None:
@@ -1003,6 +946,7 @@ class StructuralCodeGen(CodeGenBackend):
             cos_fn=self._cos_fn,
         )
         w(src)
+
         w("")
 
         # RKMK sum helper — piecewise x + k*dt with Lie-group for SO3
@@ -1204,9 +1148,9 @@ class StructuralCodeGen(CodeGenBackend):
         #   "        x_stage = x + k0 * (_DT * 0.5)"
         # We replace this with RKMK-aware code.
 
-        def _replace_stage_update(match: re.Match) -> str:
+        def _replace_stage_update(match: re.Match[str]) -> str:
             """Replace one x_stage = x + ... line with RKMK block."""
-            kdt_terms: list[str] = match.group("terms")
+            kdt_terms = match.group("terms")
             # Parse: "k0 * (_DT * 0.5) + k1 * (_DT * -0.1)" etc.
             # Simplify: build "k0 * (_DT * 0.5) + k1 * (_DT * -0.1)"
             # The template produces exactly this form.
@@ -1235,7 +1179,7 @@ class StructuralCodeGen(CodeGenBackend):
         # ---- Replace assembly line ----
         # Pattern: "        x_next = x + k0 * (_DT * b0) [+ k1 * (_DT * b1) ...]"
         # Same structure as stage update but with different weights.
-        def _replace_assembly(match: re.Match) -> str:
+        def _replace_assembly(match: re.Match[str]) -> str:
             kdt_expr = match.group("terms")
             rkmk_code = _build_rkmk_x_plus_kdt("x", "(" + kdt_expr + ")", total_nx)
             return (
@@ -1265,3 +1209,6 @@ class StructuralCodeGen(CodeGenBackend):
         Subclasses can override (e.g. JAX -> ``discrete_fn_scan.jinja2``).
         """
         return "discrete_fn.jinja2"
+
+
+StructuralCodeGen = PythonModuleCodeGen

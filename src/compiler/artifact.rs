@@ -16,7 +16,7 @@ use crate::compiler::route::RoutingTable;
 use crate::compiler::schedule::ExecutionSchedule;
 use crate::ids::{BlockId, PortId};
 use crate::ir::interface::BlockInterface;
-use crate::ir::{ExprNode, PortIr};
+use crate::ir::{ExprNode, PortIr, ResourceIr};
 
 /// Runtime expression program for one semantic block.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -46,6 +46,7 @@ pub struct CompiledPlan {
     pub param_defaults: HashMap<String, serde_json::Value>,
     pub block_interfaces: HashMap<String, BlockInterface>,
     pub block_programs: HashMap<String, BlockProgram>,
+    pub resources: HashMap<String, ResourceIr>,
 
     // --- Static effect layout ---
     pub effect_layout: EffectLayout,

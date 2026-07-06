@@ -3,6 +3,27 @@ from __future__ import annotations
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core.api.shape import infer_dim, infer_dtype, normalize_dim
+
+
+def test_shape_helpers_normalize_and_infer_literals() -> None:
+    assert normalize_dim(3) == (3,)
+    assert normalize_dim([2, 3]) == (2, 3)
+    assert infer_dim(1.0) == (1,)
+    assert infer_dim([1.0, 2.0, 3.0]) == (3,)
+    assert infer_dim([[1.0, 2.0], [3.0, 4.0]]) == (2, 2)
+    assert infer_dim(np.zeros((2, 3))) == (2, 3)
+    assert infer_dtype(True) == "Bool"
+    assert infer_dtype([True, False]) == "Bool"
+
+
+def test_shape_helpers_reject_invalid_dimensions() -> None:
+    with pytest.raises(TypeError, match="support only"):
+        normalize_dim((1, 2, 3))
+    with pytest.raises(TypeError, match="non-negative"):
+        normalize_dim((-1,))
+    with pytest.raises(TypeError, match="ragged"):
+        infer_dim([[1.0], [2.0, 3.0]])
 
 
 def test_output_infers_signal_and_expression_metadata() -> None:
@@ -26,6 +47,27 @@ def test_output_infers_signal_and_expression_metadata() -> None:
     assert outputs["shifted"]["dim"] == [3]
     assert outputs["forced"]["dim"] == [2]
     assert outputs["forced"]["dtype"] == "Bool"
+
+
+def test_math_shape_ops_use_same_dimension_normalization() -> None:
+    @fr.block
+    def ShapeOps():
+        z = fr.math.zeros([2, 3])
+        o = fr.math.ones(2)
+        r = fr.math.reshape(z, (3, 2))
+        fr.output("z", z)
+        fr.output("o", o)
+        fr.output("r", r)
+
+    @fr.system
+    def Sys():
+        ShapeOps(name="shape")
+        fr.export()
+
+    outputs = Sys(name="Root").to_schema_dict()["blocks"]["Root.shape"]["outputs"]
+    assert outputs["z"]["dim"] == [2, 3]
+    assert outputs["o"]["dim"] == [2]
+    assert outputs["r"]["dim"] == [3, 2]
 
 
 def test_output_infers_constant_metadata() -> None:

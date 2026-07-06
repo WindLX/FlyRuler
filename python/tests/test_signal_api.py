@@ -87,7 +87,7 @@ class _NumpyMiniBackend:
 def _compile(
     builder: fr.PyIrBuilder, backend: type = _NumpyMiniBackend
 ) -> fr.CompiledModel[Any]:
-    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(builder, backend=backend)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(builder)
 
 
 def test_old_public_imports_are_absent() -> None:
@@ -113,7 +113,7 @@ def test_component_requires_explicit_key_and_stable_paths() -> None:
         Gain()
         fr.export()
 
-    with pytest.raises(TypeError, match="requires an explicit key"):
+    with pytest.raises(TypeError, match="requires an explicit name"):
         Bad()
 
     @fr.system
@@ -177,8 +177,10 @@ def test_stateless_system_expression_compiles_and_traces_effect() -> None:
     )
 
     np.testing.assert_allclose(model.y.read(y_flat)["y"], np.array([5.0]))
-    assert any(path.endswith("sum::sum_value") for path in model.effect_keys)
-    np.testing.assert_allclose(model.get_effects(effects)[model.effect_keys[0]], [5.0])
+    assert any(path.endswith("sum::sum_value") for path in model.effects.keys)
+    np.testing.assert_allclose(
+        model.effects.read(effects, by="path")[model.effects.keys[0]], [5.0]
+    )
 
 
 def test_continuous_dynamics_and_param_defaults_compile() -> None:

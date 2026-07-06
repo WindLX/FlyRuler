@@ -407,6 +407,7 @@ pub fn system_ir_to_schema_dict<'a>(ir: &SystemIr, py: Python<'a>) -> PyResult<B
         r.set_item("path", &res.path)?;
         r.set_item("name", &res.name)?;
         r.set_item("kind", res.kind.to_string().to_lowercase())?;
+        r.set_item("data", serde_json_to_py(&res.data, py)?)?;
         let input_dims = pyo3::types::PyList::empty(py);
         for dim in &res.input_dims {
             input_dims.append(dim.to_vec().into_pyobject(py)?.into_any().unbind())?;
@@ -440,6 +441,19 @@ pub fn system_ir_to_schema_dict<'a>(ir: &SystemIr, py: Python<'a>) -> PyResult<B
             r.set_item("method", method)?;
         } else {
             r.set_item("method", "linear")?;
+        }
+        if let Some(n_out) = res.n_out {
+            r.set_item("n_out", n_out)?;
+        } else {
+            r.set_item("n_out", py.None())?;
+        }
+        if let Some(os) = res.output_shape {
+            r.set_item(
+                "output_shape",
+                os.to_vec().into_pyobject(py)?.into_any().unbind(),
+            )?;
+        } else {
+            r.set_item("output_shape", py.None())?;
         }
         resources.set_item(path, r)?;
     }

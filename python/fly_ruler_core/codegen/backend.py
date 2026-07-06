@@ -10,8 +10,10 @@ system-level orchestration).  See ``structural_codegen.py``.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Any
 
-from fly_ruler_core._core import PyCompiledPlan, PyExprNode
+from .._core import PyCompiledPlan, PyExprNode
+from ..artifacts import GeneratedModule, ResourceMap
 
 
 class CodeGenBackend(ABC):
@@ -32,11 +34,11 @@ class CodeGenBackend(ABC):
     def generate(
         self,
         plan: PyCompiledPlan,
-        resource_map: dict[str, dict] | None = None,
+        resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
         output_dir: str | None = None,
-    ) -> object:
+    ) -> GeneratedModule[Any]:
         """Generate a complete Python module from a compilation plan.
 
         Parameters
@@ -57,7 +59,7 @@ class CodeGenBackend(ABC):
 
         Returns
         -------
-        CompiledModule
+        GeneratedModule
             Container with the generated source code and extracted callables.
         """
         ...
@@ -66,7 +68,7 @@ class CodeGenBackend(ABC):
     def generate_source(
         self,
         plan: PyCompiledPlan,
-        resource_map: dict[str, dict] | None = None,
+        resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
         output_dir: str | None = None,

@@ -366,6 +366,7 @@ fn compile_system_ir_inner(system_ir: SystemIr) -> PyResult<PyCompiledPlan> {
         param_defaults: mat.param_defaults,
         block_interfaces: mat.block_interfaces,
         block_programs,
+        resources: system_ir.all_resources(),
         effect_layout,
         diagnostics,
     }))
@@ -746,6 +747,33 @@ impl PyCompiledPlan {
         let dict = PyDict::new(py);
         for (path, value) in &self.inner.param_defaults {
             dict.set_item(path, serde_json_to_py(value, py)?)?;
+        }
+        Ok(dict.into())
+    }
+
+    /// Get all resource payloads as a dict[path, resource-data].
+    #[getter]
+    pub fn resources(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let dict = PyDict::new(py);
+        for (path, resource) in &self.inner.resources {
+            let item = PyDict::new(py);
+            item.set_item("kind", resource.kind.to_string().to_lowercase())?;
+            item.set_item("path", &resource.path)?;
+            item.set_item("name", &resource.name)?;
+            item.set_item("data", serde_json_to_py(&resource.data, py)?)?;
+            item.set_item(
+                "grid_points",
+                serde_json_to_py(&resource.data["grid_points"], py)?,
+            )?;
+            item.set_item("values", serde_json_to_py(&resource.data["values"], py)?)?;
+            item.set_item("method", resource.method.as_deref().unwrap_or("linear"))?;
+            item.set_item("n_out", resource.n_out)?;
+            if let Some(shape) = resource.output_shape {
+                item.set_item("output_shape", shape.to_vec())?;
+            } else {
+                item.set_item("output_shape", py.None())?;
+            }
+            dict.set_item(path, item)?;
         }
         Ok(dict.into())
     }

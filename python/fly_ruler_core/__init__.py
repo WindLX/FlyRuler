@@ -4,29 +4,22 @@ Signal-first 公共 API：
     @fr.block / @fr.system + 表达式 IR → PyIrBuilder → Compiler.compile()
 """
 
+from . import backends
+from ._core import (
+    PyBlockHandle as BlockHandle,
+)
 from ._core import (
     PyIrBuilder,
 )
-from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
-from .codegen.models import CompiledModel
-from .compiler import Compiler, CompilerSpec
-from .core import (
-    Backend,
+from ._core import (
+    PySignal as Signal,
+)
+from ._core import (
+    PySubsystemHandle as SubsystemHandle,
+)
+from .api import (
     BlockDefinition,
-    BlockHandle,
-    CasADiBackend,
-    IndexExpr,
-    JAXBackend,
-    MathNamespace,
-    NumPyBackend,
-    ResourceNamespace,
-    Signal,
-    SubsystemHandle,
-    Symbol,
-    SymbolGroup,
     SystemDefinition,
-    VariableRef,
-    VariableSpace,
     block,
     connect,
     constrain,
@@ -35,15 +28,23 @@ from .core import (
     effects,
     export,
     input,
-    math,
     next_step,
     output,
     param,
-    resource,
     state,
     system,
 )
+from .api.math_namespace import MathNamespace, math
+from .api.resource_namespace import ResourceNamespace, resource
+from .backend_spec import Backend
+from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType
+from .compiler import Compiler, CompilerSpec
 from .integrator.tableau import ButcherTableau, get_tableau
+from .runtime import (
+    CompiledModel,
+    VariableInfo,
+    VariableView,
+)
 from .serializers import dump_system, dump_system_to_file
 
 __all__ = [
@@ -56,16 +57,13 @@ __all__ = [
     "CompilerSpec",
     "Compiler",
     "CompiledModel",
+    "Backend",
+    "backends",
     # Builder
     "PyIrBuilder",
     # 积分器
     "ButcherTableau",
     "get_tableau",
-    # Backend protocol
-    "Backend",
-    "CasADiBackend",
-    "JAXBackend",
-    "NumPyBackend",
     # Signal-first public API
     "Signal",
     "BlockHandle",
@@ -90,11 +88,8 @@ __all__ = [
     "MathNamespace",
     "ResourceNamespace",
     # Types
-    "Symbol",
-    "SymbolGroup",
-    "VariableRef",
-    "VariableSpace",
-    "IndexExpr",
+    "VariableInfo",
+    "VariableView",
     "dump_system",
     "dump_system_to_file",
 ]

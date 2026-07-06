@@ -167,7 +167,20 @@ def _fr_system_output(
     unit: str = "",
     description: str = "",
 ) -> PySignal: ...
-def _fr_resource(path: str, name: str, kind: str) -> PyResource: ...
+def _fr_resource(
+    path: str,
+    name: str,
+    kind: str,
+    *,
+    data: Any | None = None,
+    input_dims: list[list[int]] | None = None,
+    output_dim: list[int] | None = None,
+    value_shape: list[int] | None = None,
+    grid_shape: list[int] | None = None,
+    method: str | None = None,
+    n_out: int | None = None,
+    output_shape: list[int] | None = None,
+) -> PyResource: ...
 def _get_current_builder() -> PyIrBuilder: ...
 
 # ===================== Typed metadata types =====================
@@ -491,6 +504,8 @@ class PyCompiledPlan:
     def param_default(self, port_path: str) -> Any | None: ...
     @property
     def param_defaults(self) -> dict[str, Any]: ...
+    @property
+    def resources(self) -> dict[str, Any]: ...
     def output_sources(self, block_path: str) -> dict[str, str] | None: ...
     @property
     def effect_layout(self) -> PyEffectLayout: ...

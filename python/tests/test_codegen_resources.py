@@ -12,10 +12,10 @@ from __future__ import annotations
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import CompiledModel
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen import (
     CasADiCodeGen,
-    CompiledModel,
     JAXCodeGen,
     NumPyCodeGen,
 )
@@ -37,8 +37,8 @@ def _compile_model(
         backend_cls = NumPyCodeGen
     plan = PyCompiler.compile_from_builder(builder)
     gen = backend_cls()
-    module = gen.generate(plan, resource_map=resource_map or {})
-    return CompiledModel(module, plan, backend=_NumpyMiniBackend)
+    module = gen.generate(plan, resource_map=resource_map)
+    return CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
 
 def _compile_source(
@@ -220,18 +220,12 @@ class TestResourceRuntimeNumPy:
         """Interpolate at a known point."""
         model = _compile_model(_make_interpolator_system())
         u_flat = model.u.build({"alpha": np.array([0.5])})
-        resource_data = {
-            "Root.lk::cl": _make_simple_resource_data(
-                [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
-            ),
-        }
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
             np.zeros(model.module.n_x),
             np.zeros(model.module.n_xd),
             u_flat,
             np.zeros(model.module.n_p),
-            resource_data=resource_data,
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
@@ -240,18 +234,12 @@ class TestResourceRuntimeNumPy:
         """Interpolate exactly at a grid point."""
         model = _compile_model(_make_interpolator_system())
         u_flat = model.u.build({"alpha": np.array([1.0])})
-        resource_data = {
-            "Root.lk::cl": _make_simple_resource_data(
-                [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
-            ),
-        }
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
             np.zeros(model.module.n_x),
             np.zeros(model.module.n_xd),
             u_flat,
             np.zeros(model.module.n_p),
-            resource_data=resource_data,
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([20.0]), atol=1e-10)
@@ -260,18 +248,12 @@ class TestResourceRuntimeNumPy:
         """Interpolate at the last grid point."""
         model = _compile_model(_make_interpolator_system())
         u_flat = model.u.build({"alpha": np.array([2.0])})
-        resource_data = {
-            "Root.lk::cl": _make_simple_resource_data(
-                [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
-            ),
-        }
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
             np.zeros(model.module.n_x),
             np.zeros(model.module.n_xd),
             u_flat,
             np.zeros(model.module.n_p),
-            resource_data=resource_data,
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([30.0]), atol=1e-10)
@@ -296,9 +278,7 @@ class TestResourceInjection:
             ),
         }
         module = gen.generate(plan, resource_map=resource_data)
-        model = CompiledModel(
-            module, plan, backend=_NumpyMiniBackend, resource_data=resource_data
-        )
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
         # No explicit resource_data kwarg — should be auto-injected
@@ -316,18 +296,12 @@ class TestResourceInjection:
         """Explicit kwarg should work for overriding."""
         model = _compile_model(_make_interpolator_system())
         u_flat = model.u.build({"alpha": np.array([0.5])})
-        resource_data = {
-            "Root.lk::cl": _make_simple_resource_data(
-                [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
-            ),
-        }
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
             np.zeros(model.module.n_x),
             np.zeros(model.module.n_xd),
             u_flat,
             np.zeros(model.module.n_p),
-            resource_data=resource_data,
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
@@ -359,19 +333,12 @@ class TestMultipleResources:
         """Two interpolators should produce distinct correct outputs."""
         model = _compile_model(_make_multi_resource_system())
         u_flat = model.u.build({"alpha": np.array([0.5])})
-        resource_data = {
-            "Root.lk::cl": _make_simple_resource_data(
-                [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
-            ),
-            "Root.lk::cd": _make_simple_resource_data([0.0, 1.0, 2.0], [1.0, 2.0, 3.0]),
-        }
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
             np.zeros(model.module.n_x),
             np.zeros(model.module.n_xd),
             u_flat,
             np.zeros(model.module.n_p),
-            resource_data=resource_data,
         )
         y_dict = model.y.read(y_flat)
         np.testing.assert_allclose(y_dict["cl"], np.array([15.0]), atol=0.1)
@@ -399,18 +366,12 @@ class TestMultipleResources:
 
         model = _compile_model(S())
         u_flat = model.u.build({"alpha": np.array([0.5])})
-        resource_data = {
-            "Root.lk::cl": _make_simple_resource_data(
-                [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
-            ),
-        }
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
             np.zeros(model.module.n_x),
             np.zeros(model.module.n_xd),
             u_flat,
             np.zeros(model.module.n_p),
-            resource_data=resource_data,
         )
         result = model.y.read(y_flat)["cl_doubled"]
         np.testing.assert_allclose(result, np.array([30.0]), atol=0.2)
@@ -428,18 +389,12 @@ class TestInterpolationMethods:
         """Linear interpolation between grid points."""
         model = _compile_model(_make_interpolator_system(method="linear"))
         u_flat = model.u.build({"alpha": np.array([0.5])})
-        resource_data = {
-            "Root.lk::cl": _make_simple_resource_data(
-                [0.0, 1.0, 2.0], [10.0, 20.0, 30.0], method="linear"
-            ),
-        }
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
             np.zeros(model.module.n_x),
             np.zeros(model.module.n_xd),
             u_flat,
             np.zeros(model.module.n_p),
-            resource_data=resource_data,
         )
         result = model.y.read(y_flat)["cl"]
         # Linear interp: at 0.5 between (0,10) and (1,20) → 15.0
@@ -449,18 +404,12 @@ class TestInterpolationMethods:
         """Cubic spline interpolation (NumPy only)."""
         model = _compile_model(_make_interpolator_system(method="cubic"))
         u_flat = model.u.build({"alpha": np.array([0.5])})
-        resource_data = {
-            "Root.lk::cl": _make_simple_resource_data(
-                [0.0, 1.0, 2.0], [10.0, 20.0, 30.0], method="cubic"
-            ),
-        }
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
             np.zeros(model.module.n_x),
             np.zeros(model.module.n_xd),
             u_flat,
             np.zeros(model.module.n_p),
-            resource_data=resource_data,
         )
         # Should produce a value (not crash)
         result = model.y.read(y_flat)["cl"]
@@ -499,9 +448,7 @@ class TestCasADiResourceRuntime:
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiCodeGen()
         module = gen.generate(plan, resource_map=resource_data)
-        model = CompiledModel(
-            module, plan, backend=_NumpyMiniBackend, resource_data=resource_data
-        )
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
@@ -537,9 +484,7 @@ class TestCasADiResourceRuntime:
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiCodeGen()
         module = gen.generate(plan, resource_map=resource_data)
-        model = CompiledModel(
-            module, plan, backend=_NumpyMiniBackend, resource_data=resource_data
-        )
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
         u_flat = model.u.build({"alpha": np.array([1.0])})
         _, _, y_flat, _ = model.continuous_fn(
@@ -575,13 +520,10 @@ class TestJAXResourceRuntime:
                 [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
             ),
         }
-
         plan = PyCompiler.compile_from_builder(builder)
         gen = JAXCodeGen()
         module = gen.generate(plan, resource_map=resource_data)
-        model = CompiledModel(
-            module, plan, backend=_NumpyMiniBackend, resource_data=resource_data
-        )
+        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
@@ -607,7 +549,7 @@ class TestResourceViaCompiler:
         """Compiler.compile() should auto-inject resource_data."""
         builder = _make_interpolator_system()
 
-        spec = fr.CompilerSpec(backend="numpy", integrator="euler", dt=0.01)
+        spec = fr.CompilerSpec(backend=fr.backends.numpy, integrator="euler", dt=0.01)
         compiler = fr.Compiler(spec)
         model = compiler.compile(builder)
 
@@ -692,6 +634,21 @@ class TestResourceEdgeCases:
         assert any("cl" in p for p in paths), f"Missing 'cl' in {paths}"
         assert any("cd" in p for p in paths), f"Missing 'cd' in {paths}"
 
+    def test_resource_payload_lives_in_schema_and_plan(self):
+        """Resource table data is carried by Rust-owned IR/plan."""
+        builder = _make_interpolator_system()
+        schema = builder.to_schema_dict()
+        path = next(path for path in builder.resource_paths if "cl" in path)
+
+        schema_resource = schema["resources"][path]
+        assert schema_resource["data"]["grid_points"] == [[0.0, 1.0, 2.0]]
+        assert schema_resource["data"]["values"] == [10.0, 20.0, 30.0]
+
+        plan = PyCompiler.compile_from_builder(builder)
+        plan_resource = plan.resources[path]
+        assert plan_resource["grid_points"] == [[0.0, 1.0, 2.0]]
+        assert plan_resource["values"] == [10.0, 20.0, 30.0]
+
     def test_resource_in_source_uses_resources_dict(self):
         """Generated source should reference _RESOURCES dict."""
         src = _compile_source(_make_interpolator_system())
@@ -725,18 +682,12 @@ class TestResourceEdgeCases:
 
         model = _compile_model(S())
         u_flat = model.u.build({"x": np.array([-5.0])})
-        resource_data = {
-            "Root.lk::tbl": _make_simple_resource_data(
-                [-10.0, 0.0, 10.0], [-5.0, 0.0, 5.0]
-            ),
-        }
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
             np.zeros(model.module.n_x),
             np.zeros(model.module.n_xd),
             u_flat,
             np.zeros(model.module.n_p),
-            resource_data=resource_data,
         )
         result = model.y.read(y_flat)["y"]
         np.testing.assert_allclose(result, np.array([-2.5]), atol=0.1)
@@ -763,16 +714,12 @@ class TestResourceEdgeCases:
 
         model = _compile_model(S())
         u_flat = model.u.build({"x": np.array([0.5])})
-        resource_data = {
-            "Root.lk::tbl": _make_simple_resource_data([0.0, 1.0], [0.0, 100.0]),
-        }
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
             np.zeros(model.module.n_x),
             np.zeros(model.module.n_xd),
             u_flat,
             np.zeros(model.module.n_p),
-            resource_data=resource_data,
         )
         result = model.y.read(y_flat)["y"]
         np.testing.assert_allclose(result, np.array([50.0]), atol=0.1)

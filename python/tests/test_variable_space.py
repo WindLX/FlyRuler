@@ -1,5 +1,5 @@
 """
-Tests for CompiledModel VariableSpace using Signal-first API.
+Tests for CompiledModel VariableView using Signal-first API.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ class _NumpyMiniBackend:
 
 
 def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
-    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir, backend=_NumpyMiniBackend)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir)
 
 
 # ---- Test components ----
@@ -88,13 +88,13 @@ def test_variable_spaces_collect_top_level_names_and_metadata() -> None:
     ir = Sys(name="vars")
     model = _compile(ir)
 
-    assert model.u.names() == ["command"]
-    assert model.y.names() == ["position"]
-    assert model.x.names() == ["x"]
-    assert model.xd.names() == ["mem"]
-    assert model.p.names() == ["gain"]
+    assert model.u.names == ["command"]
+    assert model.y.names == ["position"]
+    assert model.x.names == ["x"]
+    assert model.xd.names == ["mem"]
+    assert model.p.names == ["gain"]
 
-    # Verify metadata dimensions from VariableRef
+    # Verify metadata dimensions from VariableInfo
     assert model.p["gain"].dim == (1,)
 
 
@@ -157,9 +157,16 @@ def test_variable_space_qualifies_conflicting_auto_names() -> None:
     model = _compile(ir)
 
     # both blocks have "x", "mem", "gain" → qualified names
-    assert model.x.names() == ["a.x", "b.x"]
-    assert model.p.names() == ["a.gain", "b.gain"]
+    assert model.x.names == ["a.x", "b.x"]
+    assert model.p.names == ["a.gain", "b.gain"]
 
     # build with qualified names
     p_flat = model.p.build({"a.gain": np.array([1.0]), "b.gain": np.array([3.0])})
     np.testing.assert_allclose(p_flat, np.array([1.0, 3.0]))
+
+
+def test_old_runtime_symbols_are_not_public() -> None:
+    assert not hasattr(fr, "SymbolGroup")
+    assert not hasattr(fr, "VariableRef")
+    assert not hasattr(fr, "VariableSpace")
+    assert not hasattr(fr, "ModelMixin")

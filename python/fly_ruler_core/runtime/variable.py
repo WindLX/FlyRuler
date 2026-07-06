@@ -1,0 +1,207 @@
+"""Compiled-model variable views."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Generic, Literal, TypeVar, cast
+
+from .._core import PyVariableRefPlan, PyVariableSpacePlan
+from ..backend_spec import Backend
+
+ArrayT = TypeVar("ArrayT")
+
+
+@dataclass(frozen=True)
+class VariableInfo:
+    """User-facing metadata for one compiled variable."""
+
+    name: str
+    path: str
+    kind: str
+    dim: tuple[int, ...]
+    unit: str
+    description: str
+    default_value: Any | None = None
+
+
+@dataclass(frozen=True)
+class _VariableItem:
+    info: VariableInfo
+    start: int
+    size: int
+
+
+class VariableView(Generic[ArrayT]):
+    """Named view over one compiled flat vector space."""
+
+    def __init__(
+        self,
+        *,
+        plan: PyVariableSpacePlan,
+        backend: Backend[ArrayT],
+        defaults: Mapping[str, object] | None = None,
+        buildable: bool = True,
+        readable: bool = True,
+    ):
+        self.kind = plan.kind
+        self.total_size = plan.total_size
+        self._backend = backend
+        self._defaults = defaults or {}
+        self._buildable = buildable
+        self._readable = readable
+
+        self._items = self._build_items(plan.refs)
+        self._by_path = {item.info.path: item for item in self._items}
+        self._by_name = {item.info.name: item for item in self._items}
+
+    @staticmethod
+    def _build_items(refs: list[PyVariableRefPlan]) -> list[_VariableItem]:
+        raw_names = [ref.name for ref in refs]
+        duplicate_names = {name for name in raw_names if raw_names.count(name) > 1}
+
+        items: list[_VariableItem] = []
+        for ref in refs:
+            name = ref.name
+            if name in duplicate_names:
+                # qualified name is the path with the leading "Root." removed,
+                # if present
+                owner, name = (
+                    ref.path.rsplit("::", 1) if "::" in ref.path else ("", ref.path)
+                )
+                parts = owner.split(".") if owner else []
+                if parts and parts[0] == "Root":
+                    parts = parts[1:]
+                name = f"{'.'.join(parts)}.{name}" if parts else name
+            info = VariableInfo(
+                name=name,
+                path=ref.path,
+                kind=ref.kind,
+                dim=tuple(ref.dim),
+                unit=ref.unit,
+                description=ref.description,
+                default_value=ref.default_value,
+            )
+            items.append(_VariableItem(info=info, start=ref.start, size=ref.size))
+        return items
+
+    @property
+    def keys(self) -> list[str]:
+        return [item.info.path for item in self._items]
+
+    @property
+    def names(self) -> list[str]:
+        return [item.info.name for item in self._items]
+
+    @property
+    def infos(self) -> list[VariableInfo]:
+        return [item.info for item in self._items]
+
+    def info(self, key_or_name: str) -> VariableInfo:
+        return self._resolve_one(key_or_name).info
+
+    def resolve(self, key_or_name: str) -> list[str]:
+        return [self._resolve_one(key_or_name).info.path]
+
+    def __getitem__(self, key_or_name: str) -> VariableInfo:
+        return self.info(key_or_name)
+
+    def build(
+        self,
+        values: Mapping[str | VariableInfo, Any] | None = None,
+    ) -> ArrayT:
+        if not self._buildable:
+            raise TypeError(f"{self.kind} variables cannot be built into a vector.")
+
+        values_by_path = self._normalize_values(values or {})
+        if self.total_size == 0:
+            return self._backend.zeros((0,))
+
+        parts: list[ArrayT] = []
+        for item in self._items:
+            path = item.info.path
+            if path in values_by_path:
+                parts.append(
+                    self._backend.flatten(
+                        _to_backend_value(self._backend, values_by_path[path])
+                    )
+                )
+            elif path in self._defaults:
+                parts.append(
+                    self._backend.flatten(
+                        _to_backend_value(self._backend, self._defaults[path])
+                    )
+                )
+            else:
+                parts.append(self._backend.zeros((item.size,)))
+
+        if not parts:
+            return self._backend.zeros((self.total_size,))
+        return self._backend.concatenate(parts, axis=0)
+
+    def read(
+        self,
+        flat: ArrayT,
+        *,
+        by: Literal["name", "path"] = "name",
+    ) -> dict[str, ArrayT]:
+        if not self._readable:
+            raise TypeError(f"{self.kind} variables cannot be read from a vector.")
+        if by not in {"name", "path"}:
+            raise ValueError("VariableView.read(by=...) must be 'name' or 'path'.")
+
+        result: dict[str, ArrayT] = {}
+        flat_any = cast(Any, flat)
+        for item in self._items:
+            sliced = flat_any[item.start : item.start + item.size]
+
+            # reshape to original shape if not 1-D
+            shape = list(item.info.dim)
+            if len(shape) > 1 or (len(shape) == 1 and shape[0] > 1):
+                sliced = self._backend.reshape(sliced, tuple(shape))
+
+            key = item.info.name if by == "name" else item.info.path
+            result[key] = sliced
+        return result
+
+    def default(self) -> ArrayT:
+        if self.kind != "p":
+            raise TypeError("Only parameter variables provide default().")
+        return self.build()
+
+    def _normalize_values(
+        self, values: Mapping[str | VariableInfo, Any]
+    ) -> dict[str, Any]:
+        path_values: dict[str, Any] = {}
+        for key, value in values.items():
+            if isinstance(key, VariableInfo):
+                self._ensure_known_path(key.path)
+                path_values[key.path] = value
+                continue
+            item = self._resolve_one(key)
+            path_values[item.info.path] = value
+        return path_values
+
+    def _resolve_one(self, key_or_name: str) -> _VariableItem:
+        if key_or_name in self._by_path:
+            return self._by_path[key_or_name]
+        if key_or_name in self._by_name:
+            return self._by_name[key_or_name]
+        raise KeyError(f"Unknown {self.kind} variable '{key_or_name}'.")
+
+    def _ensure_known_path(self, path: str) -> None:
+        if path not in self._by_path:
+            raise KeyError(f"Unknown {self.kind} variable path '{path}'.")
+
+
+def _to_backend_value(backend: Backend[ArrayT], value: Any) -> ArrayT:
+    shape = getattr(value, "shape", None)
+    if shape is not None and len(shape) > 1:
+        return backend.matrix(value)
+    if (
+        isinstance(value, list | tuple)
+        and len(value) > 0
+        and isinstance(value[0], list | tuple)
+    ):
+        return backend.matrix(value)
+    return backend.vector(value)

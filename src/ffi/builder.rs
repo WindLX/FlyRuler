@@ -1002,9 +1002,52 @@ pub fn fr_system_output(
 
 // --- Resources ---
 
+fn dim_from_vec(value: Option<Vec<usize>>) -> PyResult<Option<Dimension>> {
+    value
+        .as_deref()
+        .map(Dimension::try_from_vec)
+        .transpose()
+        .map_err(Into::into)
+}
+
+fn dims_from_vecs(value: Option<Vec<Vec<usize>>>) -> PyResult<Vec<Dimension>> {
+    value
+        .unwrap_or_default()
+        .iter()
+        .map(|dims| Dimension::try_from_vec(dims).map_err(Into::into))
+        .collect()
+}
+
 #[pyfunction(name = "_fr_resource")]
-#[pyo3(signature = (path, name, kind))]
-pub fn fr_resource(py: Python<'_>, path: &str, name: &str, kind: &str) -> PyResult<PyResource> {
+#[allow(clippy::too_many_arguments)]
+#[pyo3(signature = (
+    path,
+    name,
+    kind,
+    *,
+    data=None,
+    input_dims=None,
+    output_dim=None,
+    value_shape=None,
+    grid_shape=None,
+    method=None,
+    n_out=None,
+    output_shape=None
+))]
+pub fn fr_resource(
+    py: Python<'_>,
+    path: &str,
+    name: &str,
+    kind: &str,
+    data: Option<Bound<'_, PyAny>>,
+    input_dims: Option<Vec<Vec<usize>>>,
+    output_dim: Option<Vec<usize>>,
+    value_shape: Option<Vec<usize>>,
+    grid_shape: Option<Vec<usize>>,
+    method: Option<String>,
+    n_out: Option<usize>,
+    output_shape: Option<Vec<usize>>,
+) -> PyResult<PyResource> {
     let resource_kind = match kind {
         "interpolator" => ResourceKind::Interpolator,
         other => {
@@ -1014,6 +1057,15 @@ pub fn fr_resource(py: Python<'_>, path: &str, name: &str, kind: &str) -> PyResu
             .into());
         }
     };
+    let data_value = match data {
+        Some(value) => py_to_json_value(py, &value)?,
+        None => Value::Null,
+    };
+    let input_dims = dims_from_vecs(input_dims)?;
+    let output_dim = dim_from_vec(output_dim)?;
+    let value_shape = dim_from_vec(value_shape)?;
+    let grid_shape = dim_from_vec(grid_shape)?;
+    let output_shape = dim_from_vec(output_shape)?;
     with_current_builder(py, "fr.resource", |builder| {
         let resource = PyResource::from_parts(path.to_string(), name.to_string(), resource_kind);
         builder.ir.resources.insert(
@@ -1022,11 +1074,14 @@ pub fn fr_resource(py: Python<'_>, path: &str, name: &str, kind: &str) -> PyResu
                 path: path.to_string(),
                 name: name.to_string(),
                 kind: resource_kind,
-                input_dims: Vec::new(),
-                output_dim: None,
-                value_shape: None,
-                grid_shape: None,
-                method: None,
+                data: data_value,
+                input_dims,
+                output_dim,
+                value_shape,
+                grid_shape,
+                method,
+                n_out,
+                output_shape,
             },
         );
         Ok(resource)

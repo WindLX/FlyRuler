@@ -29,18 +29,11 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Mapping
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 from pydantic import BaseModel
 
-from ..._core import PyBlockHandle, PyIrBuilder, PySubsystemHandle, _get_current_builder
-
-# ---------------------------------------------------------------------------
-# 泛型参数
-# ---------------------------------------------------------------------------
-
-T = TypeVar("T")
-
+from .._core import PyBlockHandle, PyIrBuilder, PySubsystemHandle, _get_current_builder
 
 # ---------------------------------------------------------------------------
 # 工具函数
@@ -63,7 +56,7 @@ def first_config(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> BaseModel 
 # ---------------------------------------------------------------------------
 
 
-class BlockDefinition(Generic[T]):
+class BlockDefinition:
     """
     装饰后的组件定义。
 
@@ -71,7 +64,7 @@ class BlockDefinition(Generic[T]):
     在 system 作用域内调用时写入 Rust PyIrBuilder。
     """
 
-    def __init__(self, fn: Callable[..., T]):
+    def __init__(self, fn: Callable[..., object]):
         self.fn = fn
         self.type_id = fn.__name__
         self.__name__ = fn.__name__
@@ -113,14 +106,14 @@ class BlockDefinition(Generic[T]):
 # ---------------------------------------------------------------------------
 
 
-class SystemDefinition(Generic[T]):
+class SystemDefinition:
     """装饰后的系统定义。
 
     当作为顶级系统调用时创建一个新的系统 IR builder。
     当嵌套在另一个系统定义内调用时创建一个子系统。
     """
 
-    def __init__(self, fn: Callable[..., T]):
+    def __init__(self, fn: Callable[..., object]):
         self.fn = fn
         self.__name__ = fn.__name__
         self.__doc__ = fn.__doc__
@@ -130,7 +123,7 @@ class SystemDefinition(Generic[T]):
         *args: Any,
         name: str | None = None,
         **kwargs: Any,
-    ) -> PyIrBuilder | "PySubsystemHandle":
+    ) -> PyIrBuilder | PySubsystemHandle:
         """创建系统 IR builder 或嵌套子系统。
 
         当没有父作用域时（顶级调用），创建新的 PyIrBuilder 并返回。
@@ -173,11 +166,11 @@ class SystemDefinition(Generic[T]):
 # ---------------------------------------------------------------------------
 
 
-def block(fn: Callable[..., T]) -> BlockDefinition[T]:
+def block(fn: Callable[..., object]) -> BlockDefinition:
     """将函数装饰为 FlyRuler Block 定义。"""
     return BlockDefinition(fn)
 
 
-def system(fn: Callable[..., T]) -> SystemDefinition[T]:
+def system(fn: Callable[..., object]) -> SystemDefinition:
     """将函数装饰为 FlyRuler 系统定义。"""
     return SystemDefinition(fn)
