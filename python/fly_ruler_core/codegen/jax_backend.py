@@ -90,7 +90,7 @@ class JAXCodeGen(NumPyLikeExpressionLowerer, PythonModuleCodeGen):
         if isinstance(value, str):
             return repr(value)
         if hasattr(value, "tolist"):
-            return self._list_to_jnp(value.tolist())  # type: ignore
+            return self._list_to_jnp(value.tolist())
         return f"{self._alias}.array({value!r})"
 
     def _list_to_jnp(self, lst: list[Any]) -> str:

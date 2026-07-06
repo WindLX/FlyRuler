@@ -81,6 +81,7 @@ impl BlockData {
         self.ports.contains_key(port_name)
     }
 
+    #[cfg(test)]
     pub(crate) fn get_port(&self, port_name: &str) -> Option<&PortId> {
         self.ports.get(port_name)
     }

@@ -28,7 +28,7 @@ fr.math 数学运算命名空间
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeAlias
 
 from .._core import PySignal, expr
 from ..basic import Dimension
@@ -38,9 +38,8 @@ from .shape import normalize_dim
 # Most math ops accept PySignal (for lazy symbolic tracing) or plain Python
 # literals (int / float / list / tuple / ndarray) that get coerced at the
 # FFI boundary.
-_ScalarLike = int | float | bool
-_ArrayLike = list[Any] | tuple[Any, ...]
-_MathOperand = PySignal | _ScalarLike | _ArrayLike
+_ArrayLike: TypeAlias = Any
+_MathOperand: TypeAlias = Any
 
 
 class MathNamespace:

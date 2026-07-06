@@ -1211,6 +1211,43 @@ class TestSO3Integration:
                 f"Quaternion norm drifted: {np.linalg.norm(x)}"
             )
 
+    def test_so3_zero_rate_does_not_warn(self):
+        """Zero rotation must not evaluate a hidden 0/0 branch."""
+        import warnings
+
+        from fly_ruler_core._core import PyCompiler
+
+        @fr.block
+        def Rotor():
+            q = fr.state("q", (4,), manifold="SO3")
+            omega = fr.input("omega", 3)
+            fr.dynamics({q: omega})
+            fr.output("q_out", q)
+
+        @fr.system
+        def S():
+            w = fr.input("omega", 3)
+            r = Rotor(name="r")
+            fr.connect(w, r.omega)
+            fr.export(q_out=r.q_out)
+
+        plan = PyCompiler.compile_from_builder(S())
+        module = NumPyCodeGen().generate(plan)
+        x0 = np.array([1.0, 0.0, 0.0, 0.0])
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            xs, _, _ = module.discrete_fn(
+                0.0,
+                x0,
+                np.zeros(0),
+                np.zeros(3),
+                np.zeros(0),
+                1,
+            )
+
+        np.testing.assert_allclose(xs[0], x0, atol=1e-9)
+
     def test_so3_rkmk_stage_accumulation(self):
         """RKMK works with multi-stage integrators (RK4 has 4 stages)."""
         from fly_ruler_core._core import PyCompiler

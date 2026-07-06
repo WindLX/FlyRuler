@@ -201,7 +201,7 @@ class CasADiCodeGen(CasADiExpressionLowerer, PythonModuleCodeGen):
         if isinstance(value, str):
             return repr(value)
         if hasattr(value, "tolist"):
-            return self._list_to_dm(value.tolist())  # type: ignore
+            return self._list_to_dm(value.tolist())
         return f"{self._alias}.DM({value!r})"
 
     def _list_to_dm(self, lst: list[Any]) -> str:

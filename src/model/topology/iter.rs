@@ -1,7 +1,11 @@
 //! Iteration helpers for Topology.
 
-use crate::ids::{BlockId, PortId, SystemId};
-use crate::model::entity::{BlockData, PortData, SystemData};
+#[cfg(test)]
+use crate::ids::SystemId;
+use crate::ids::{BlockId, PortId};
+use crate::model::entity::PortData;
+#[cfg(test)]
+use crate::model::entity::{BlockData, SystemData};
 use crate::model::topology::builder::Topology;
 
 impl Topology {
@@ -13,11 +17,13 @@ impl Topology {
     }
 
     /// 迭代拓扑中的所有系统
+    #[cfg(test)]
     pub(crate) fn iter_systems(&self) -> impl Iterator<Item = (SystemId, &SystemData)> {
         self.systems.iter()
     }
 
     /// 迭代拓扑中的所有块
+    #[cfg(test)]
     pub(crate) fn iter_blocks(&self) -> impl Iterator<Item = (BlockId, &BlockData)> {
         self.blocks.iter()
     }

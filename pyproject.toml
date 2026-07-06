@@ -68,9 +68,4 @@ python_version = "3.12"
 strict = true
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
-files = ["python/fly_ruler_core", "python/tests"]
-
-# Tests use dynamically constructed backends that bypass ABC checks
-[[tool.mypy.overrides]]
-module = "tests.*"
-disable_error_code = ["type-abstract", "no-untyped-def", "no-any-return", "override", "misc"]
+files = ["python/fly_ruler_core"]

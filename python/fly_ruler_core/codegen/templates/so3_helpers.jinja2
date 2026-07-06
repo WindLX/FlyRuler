@@ -22,19 +22,12 @@ def _so3_quat_multiply(q1, q2):
 def _so3_exp(phi):
     """Exponential map from so(3) to SO(3) — rotation vector → quaternion."""
     theta = {{ alias }}.{{ norm_fn }}(phi)
-{% if where_fn == "where" %}
+    theta_safe = {{ alias }}.{{ where_fn }}(theta < 1e-9, 1.0, theta)
     sinc_half = {{ alias }}.{{ where_fn }}(
         theta < 1e-9,
         0.5 - theta ** 2 / 48.0,
-        {{ alias }}.{{ sin_fn }}(0.5 * theta) / theta,
+        {{ alias }}.{{ sin_fn }}(0.5 * theta) / theta_safe,
     )
-{% else %}
-    sinc_half = {{ alias }}.{{ where_fn }}(
-        theta < 1e-9,
-        0.5 - theta ** 2 / 48.0,
-        {{ alias }}.{{ sin_fn }}(0.5 * theta) / theta,
-    )
-{% endif %}
     return {{ alias }}.{{ array_fn }}([
         {{ alias }}.{{ cos_fn }}(0.5 * theta),
         sinc_half * phi[0],
@@ -52,20 +45,12 @@ def _so3_dexp_inv(phi, omega):
     th = 0.5 * phi
     theta = {{ alias }}.{{ norm_fn }}(th)
     cross = {{ alias }}.{{ cross_fn }}(th, omega)
-{% if where_fn == "where" %}
+    theta_sq_safe = {{ alias }}.{{ where_fn }}(
+        theta < 1e-9, 1.0, theta * theta)
     return {{ alias }}.{{ where_fn }}(
         theta < 1e-9,
         omega - cross,
         omega - cross + (
-            (1.0 - theta / (theta + 1e-9)) / (theta * theta)
+            (1.0 - theta / (theta + 1e-9)) / theta_sq_safe
         ) * {{ alias }}.{{ cross_fn }}(th, cross),
     )
-{% else %}
-    return {{ alias }}.{{ where_fn }}(
-        theta < 1e-9,
-        omega - cross,
-        omega - cross + (
-            (1.0 - theta / (theta + 1e-9)) / (theta * theta)
-        ) * {{ alias }}.{{ cross_fn }}(th, cross),
-    )
-{% endif %}

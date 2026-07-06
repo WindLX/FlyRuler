@@ -6,28 +6,57 @@ import the other for function signatures or generated module containers.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Generic, TypeAlias, TypedDict, TypeVar
+from typing import Any, Generic, Protocol, TypeAlias, TypedDict, TypeVar
 
 ArrayT = TypeVar("ArrayT")
+ArrayCovT = TypeVar("ArrayCovT", covariant=True)
 
-StepFn: TypeAlias = Callable[
-    [Any, ArrayT, ArrayT, ArrayT, ArrayT],
-    tuple[ArrayT, ArrayT, ArrayT, ArrayT],
-]
 
-DiscreteFn: TypeAlias = Callable[
-    [Any, ArrayT, ArrayT, ArrayT, ArrayT, int],
-    tuple[list[ArrayT], list[ArrayT], list[ArrayT]],
-]
+class StepFn(Protocol[ArrayT]):
+    """Generated single-step function, including its public keyword names."""
 
-ConstrainFn: TypeAlias = Callable[
-    [Any, ArrayT, ArrayT, ArrayT, ArrayT],
-    ArrayT,
-]
+    def __call__(
+        self,
+        t0: Any,
+        x0: ArrayT,
+        xd0: ArrayT,
+        u: ArrayT,
+        p: ArrayT,
+    ) -> tuple[ArrayT, ArrayT, ArrayT, ArrayT]: ...
 
-DefaultPFn: TypeAlias = Callable[[], ArrayT]
+
+class DiscreteFn(Protocol[ArrayT]):
+    """Generated multi-step function, including its public keyword names."""
+
+    def __call__(
+        self,
+        t0: Any,
+        x0: ArrayT,
+        xd0: ArrayT,
+        u: ArrayT,
+        p: ArrayT,
+        n_steps: int,
+    ) -> tuple[list[ArrayT], list[ArrayT], list[ArrayT]]: ...
+
+
+class ConstrainFn(Protocol[ArrayT]):
+    """Generated constraint function, including its public keyword names."""
+
+    def __call__(
+        self,
+        t0: Any,
+        x0: ArrayT,
+        xd0: ArrayT,
+        u: ArrayT,
+        p: ArrayT,
+    ) -> ArrayT: ...
+
+
+class DefaultPFn(Protocol[ArrayCovT]):
+    """Generated default parameter function, including its public keyword names."""
+
+    def __call__(self) -> ArrayCovT: ...
 
 
 class ResourceSpec(TypedDict, total=False):

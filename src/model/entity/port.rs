@@ -69,6 +69,7 @@ impl OutputKind {
     }
 
     /// 获取输出的依赖源分类。
+    #[cfg(test)]
     pub(crate) fn source(&self) -> OutputSource {
         self.source
     }

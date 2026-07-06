@@ -2,11 +2,16 @@
 
 use crate::error::{FlyRulerError, FlyRulerResult};
 
-use crate::ids::{BlockId, PortId, SystemId};
-use crate::model::entity::{BlockData, PortData, PortKind, PortOwner, SystemData};
+#[cfg(test)]
+use crate::ids::SystemId;
+use crate::ids::{BlockId, PortId};
+#[cfg(test)]
+use crate::model::entity::SystemData;
+use crate::model::entity::{BlockData, PortData, PortKind, PortOwner};
 use crate::model::topology::builder::Topology;
 
 impl Topology {
+    #[cfg(test)]
     pub(crate) fn get_system_data(&self, system_id: SystemId) -> FlyRulerResult<&SystemData> {
         self.systems
             .get(system_id)
@@ -66,6 +71,7 @@ impl Topology {
     ///
     /// - `SystemNotFound`: 父系统不存在
     /// - `SubsystemNotInSystem`: 父系统中不存在指定名称的子系统
+    #[cfg(test)]
     pub(crate) fn get_child_system(
         &self,
         parent_id: SystemId,
@@ -103,6 +109,7 @@ impl Topology {
     ///
     /// - `SystemNotFound`: 系统不存在
     /// - `BlockNotInSystem`: 系统中不存在指定名称的块
+    #[cfg(test)]
     pub(crate) fn get_child_block(
         &self,
         parent_id: SystemId,
@@ -140,6 +147,7 @@ impl Topology {
     ///
     /// - `BlockNotFound`: 块不存在
     /// - `PortNotInBlock`: 块中不存在指定名称的端口
+    #[cfg(test)]
     pub(crate) fn get_block_port(&self, block_id: BlockId, name: &str) -> FlyRulerResult<PortId> {
         if let Some(block_data) = self.blocks.get(block_id) {
             if let Some(&port_id) = block_data.get_port(name) {
@@ -173,6 +181,7 @@ impl Topology {
     ///
     /// - `SystemNotFound`: 系统不存在
     /// - `PortNotInSystem`: 系统中不存在指定名称的端口
+    #[cfg(test)]
     pub(crate) fn get_system_port(
         &self,
         system_id: SystemId,

@@ -45,6 +45,7 @@ impl DiagnosticCollector {
     }
 
     /// Record an error-level diagnostic.
+    #[cfg(test)]
     pub(crate) fn error(&mut self, code: impl Into<String>, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic {
             level: DiagnosticLevel::Error,
@@ -74,6 +75,7 @@ impl DiagnosticCollector {
     }
 
     /// Record an error with location and help.
+    #[cfg(test)]
     pub(crate) fn error_with_help(
         &mut self,
         code: impl Into<String>,
@@ -103,6 +105,7 @@ impl DiagnosticCollector {
     }
 
     /// Record a warning with location.
+    #[cfg(test)]
     pub(crate) fn warning_at(
         &mut self,
         code: impl Into<String>,
@@ -119,6 +122,7 @@ impl DiagnosticCollector {
     }
 
     /// Record an info message.
+    #[cfg(test)]
     pub(crate) fn info(&mut self, code: impl Into<String>, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic {
             level: DiagnosticLevel::Info,
@@ -130,21 +134,25 @@ impl DiagnosticCollector {
     }
 
     /// Return `true` if any errors have been recorded.
+    #[cfg(test)]
     pub(crate) fn has_errors(&self) -> bool {
         self.error_count > 0
     }
 
     /// Number of diagnostics collected.
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.diagnostics.len()
     }
 
     /// Check if the collector is empty.
+    #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         self.diagnostics.is_empty()
     }
 
     /// Iterate over all diagnostics.
+    #[cfg(test)]
     pub(crate) fn iter(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics.iter()
     }
@@ -165,6 +173,7 @@ impl DiagnosticCollector {
     /// If any errors were recorded, returns `Err(diagnostics)`.
     /// Otherwise returns `Ok(())`. Warnings and info messages alone
     /// do not cause a failure; they are available via [`into_sorted`].
+    #[cfg(test)]
     pub(crate) fn into_result(self) -> Result<(), Vec<Diagnostic>> {
         if self.has_errors() {
             Err(self.into_sorted())
@@ -174,6 +183,7 @@ impl DiagnosticCollector {
     }
 
     /// Merge another collector's diagnostics into this one.
+    #[cfg(test)]
     pub(crate) fn merge(&mut self, other: DiagnosticCollector) {
         self.error_count += other.error_count;
         self.diagnostics.extend(other.diagnostics);
