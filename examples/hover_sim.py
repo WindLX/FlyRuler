@@ -7,6 +7,7 @@ Requires: casadi (optional dependency for trim)
 """
 
 from pathlib import Path
+from typing import cast
 
 import fly_ruler_core as fr
 import numpy as np
@@ -16,45 +17,40 @@ from fr_quad.config import load_config
 from fr_quad.system import QuadSystem
 
 
-def _param_path_to_short(path: str) -> str:
-    """Extract short name from path key, e.g. 'Root.rb::mass' -> 'mass'."""
-    return path.split("::")[-1] if "::" in path else path
+def _to_numpy_param(value: object) -> np.ndarray:
+    """Convert backend parameter values to NumPy for TrimSpec validation."""
+    if hasattr(value, "full"):
+        arr = np.asarray(value.full(), dtype=float)
+    else:
+        arr = np.asarray(value, dtype=float)
+
+    if arr.ndim == 2 and arr.shape[1] == 1:
+        return arr.reshape(-1)
+    return arr
 
 
-def _build_p_map(
-    model: fr.CompiledModel, rb_params: dict[str, np.ndarray]
-) -> dict[str, np.ndarray]:
-    """Map rb_params short names to path-based p_keys using exact suffix match."""
-    p_map: dict[str, np.ndarray] = {}
-    for pk in model.p_keys:
-        short = _param_path_to_short(pk)
-        if short in rb_params:
-            p_map[pk] = rb_params[short]
-    for pk in model.p_keys:
-        if pk not in p_map and "g0" in pk:
-            p_map[pk] = np.array([9.80665])
-    return p_map
-
-
-def trim_model(model: fr.CompiledModel, rb_params: dict[str, np.ndarray]) -> TrimResult:
+def trim_model(model: fr.CompiledModel) -> TrimResult:
     """Find hover trim point using CasADi-based TrimSolver."""
-    p_map = _build_p_map(model, rb_params)
+    p_map: dict[str, float | np.ndarray] = {
+        name: _to_numpy_param(value)
+        for name, value in model.p.read(model.p.default(), by="path").items()
+    }
 
     spec = TrimSpec(
         param_value=p_map,
         state_value={
-            "quat": np.array([1.0, 0.0, 0.0, 0.0]),
-            "vel_body": np.zeros(3),
-            "omega_body": np.zeros(3),
+            "Root.rb::quat": np.array([1.0, 0.0, 0.0, 0.0]),
+            "Root.rb::vel_body": np.zeros(3),
+            "Root.rb::omega_body": np.zeros(3),
         },
-        state_derivative={"motor_rpms": np.zeros(4)},
-        input_bounds={"motor_cmds": (np.full(4, -1.0), np.full(4, 1.0))},
+        state_derivative={"Root.rotor::motor_rpms": np.zeros(4)},
+        input_bounds={"Root::motor_cmds": (np.full(4, -1.0), np.full(4, 1.0))},
         initial_guess={
-            "pos_ned": np.zeros(3),
-            "vel_body": np.zeros(3),
-            "omega_body": np.zeros(3),
-            "motor_cmds": np.zeros(4),
-            "motor_rpms": np.full(4, 5271.21),
+            "Root.rb::pos_ned": np.zeros(3),
+            "Root.rb::vel_body": np.zeros(3),
+            "Root.rb::omega_body": np.zeros(3),
+            "Root::motor_cmds": np.zeros(4),
+            "Root.rotor::motor_rpms": np.full(4, 5271.21),
         },
         objective_weights={"u": 1e-4, "x_dot": 1.0},
         solver_opts={
@@ -72,19 +68,21 @@ def trim_model(model: fr.CompiledModel, rb_params: dict[str, np.ndarray]) -> Tri
 
 def main() -> None:
     config_path = Path(__file__).parent.parent / "config.toml"
-    rotor_config, rb_params = load_config(config_path)
+    rotor_config = load_config(config_path)
 
     # Step 1: Trim with CasADi backend (symbolic optimization)
-    ir_casadi = QuadSystem(rotor_config, name="hover")
+    ir_casadi = cast(fr.PyIrBuilder, QuadSystem(rotor_config, name="hover"))
     fr.dump_system_to_file(ir_casadi, "quad_system.json")
     model_casadi = fr.Compiler(
-        fr.CompilerSpec(backend="casadi", integrator="rk4", dt=0.01, output_dir="./")
+        fr.CompilerSpec(
+            backend=fr.backends.casadi, integrator="rk4", dt=0.01, output_dir="./"
+        )
     ).compile(ir_casadi)
 
-    trim_result = trim_model(model_casadi, rb_params)
+    trim_result = trim_model(model_casadi)
     x_trim, u_trim = trim_result.x_opt, trim_result.u_opt
 
-    rpm_trim = model_casadi.get_x(x_trim)
+    rpm_trim = model_casadi.x.read(x_trim, by="path")
     rpm_key = [k for k in rpm_trim if "motor_rpms" in k][0]
     print("Hover trim:")
     print(f"  success: {trim_result.success}")
@@ -93,18 +91,17 @@ def main() -> None:
     print(f"  max |x_dot|: {np.max(np.abs(trim_result.x_dot_opt)):.3e}")
 
     # Step 2: Simulate with Numpy backend (faster, no CasADi SO3 integrator issues)
-    ir_numpy = QuadSystem(rotor_config, name="hover")
+    ir_numpy = cast(fr.PyIrBuilder, QuadSystem(rotor_config, name="hover"))
     model = fr.Compiler(
-        fr.CompilerSpec(backend="numpy", integrator="rk4", dt=0.01)
+        fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
     ).compile(ir_numpy)
 
-    p_map = _build_p_map(model, rb_params)
-    p0 = model.p.build(p_map)
+    p0 = model.p.default()
     xd0 = model.xd.build()
 
     for _batch_idx, delta in enumerate([-0.05, 0.0, 0.05]):
         u_cmd = np.clip(u_trim + delta, -1.0, 1.0)
-        u = model.u.build({"motor_cmds": u_cmd})
+        u = model.u.build({"Root::motor_cmds": u_cmd})
         x = x_trim.copy()
         print(f"\nCollective trim offset = {delta:+.2f}")
         print(f"{'t/s':>6}  {'z/m':>10}  {'vz/(m/s)':>12}  {'rpm_mean':>12}")
@@ -112,7 +109,7 @@ def main() -> None:
             t = i * 0.01
             xs, ys, _effects = model.discrete_fn(t, x, xd0, u, p0, 1)
             x = xs[0]
-            y = model.get_y(ys[0])
+            y = model.y.read(ys[0], by="path")
             if i % 50 == 0:
                 pos = y["Root::pos_ned"]
                 vel_ned = y["Root::vel_ned"]

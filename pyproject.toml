@@ -56,3 +56,7 @@ addopts = "-ra -q"
 [tool.mypy]
 python_version = "3.12"
 files = ["src/fr_quad", "tests", "examples"]
+
+[[tool.mypy.overrides]]
+module = ["casadi"]
+ignore_missing_imports = true

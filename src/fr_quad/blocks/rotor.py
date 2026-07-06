@@ -79,6 +79,21 @@ class QuadRotorConfig(BaseModel):
     motor_directions: list[float] = [1.0, 1.0, -1.0, -1.0]
     drag_coefficient: float = 0.073
 
+    mass: float = 1.612868879
+    inertia: list[list[float]] = Field(
+        default=[
+            [0.00937366, -0.00011772, 0.00007083],
+            [-0.00011772, 0.01175506, -0.00011032],
+            [0.00007083, -0.00011032, 0.01753355],
+        ]
+    )
+    inertia_inv: list[list[float]] = Field(default_factory=list)
+
+    def model_post_init(self, __context: object) -> None:
+        if not self.inertia_inv:
+            inertia_matrix = np.array(self.inertia, dtype=np.float64)
+            self.inertia_inv = np.linalg.inv(inertia_matrix).tolist()
+
 
 _DEFAULT_CONFIG = QuadRotorConfig()
 

@@ -4,7 +4,9 @@ import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_std.blocks.physics import (
     ConstantGravity,
+    ConstantGravityConfig,
     RigidBody6DOF,
+    RigidBody6DOFConfig,
 )
 from fly_ruler_std.libs.rotation import conjugate, rotate_vector
 
@@ -23,14 +25,19 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
                                                             → moment_body
         RigidBody6DOF ← TotalForce(force_body + gravity_force)
                       ← moment_body
-        ConstantGravity → GravityForce → gravity_force_body
+        ConstantGravity → rotate NED→body → gravity_force_body
     """
     motor_cmds = fr.input(
         "motor_cmds", (4,), description="Normalized motor commands [-1,1]"
     )
 
     # 6-DOF rigid body
-    rb = RigidBody6DOF(name="rb")
+    rb = RigidBody6DOF(
+        name="rb",
+        cfg=RigidBody6DOFConfig(
+            mass=cfg.mass, inertia=cfg.inertia, inertia_inv=cfg.inertia_inv
+        ),
+    )
 
     # Motor dynamics
     rotor = QuadRotorMotor(cfg, name="rotor")
@@ -41,7 +48,14 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
     # Gravity: ConstantGravity outputs force (N) in NED frame,
     # already multiplied by mass. The mass config must match
     # RigidBody6DOF's mass for consistency.
-    gravity = ConstantGravity(name="gravity")
+    gravity = ConstantGravity(
+        ConstantGravityConfig(
+            g0=9.80665,
+            enable_external_mass=False,
+            mass=[cfg.mass],
+        ),
+        name="gravity",
+    )
 
     # Rotate gravity force from NED to body frame only (no mass multiplication —
     # ConstantGravity already includes mass).
@@ -76,10 +90,10 @@ def build_initial_state(
     """Build initial continuous state vector."""
     return model.x.build(
         {
-            "pos_ned": np.zeros(3),
-            "vel_body": np.zeros(3),
-            "quat": np.array([1.0, 0.0, 0.0, 0.0]),
-            "omega_body": np.zeros(3),
-            "motor_rpms": np.full(4, cfg.initial_rpm, dtype=np.float64),
+            "Root.rb::pos_ned": np.zeros(3),
+            "Root.rb::vel_body": np.zeros(3),
+            "Root.rb::quat": np.array([1.0, 0.0, 0.0, 0.0]),
+            "Root.rb::omega_body": np.zeros(3),
+            "Root.rotor::motor_rpms": np.full(4, cfg.initial_rpm, dtype=np.float64),
         }
     )

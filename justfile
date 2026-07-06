@@ -43,8 +43,8 @@ fmt:
     uv run ruff format src/ tests/ examples/
     echo "✓ Formatting complete!"
 
-# 代码检查 (Lint + 格式)
-check: lint
+# 代码检查 (Lint + 格式 + 类型检查)
+check: lint typecheck
     echo "✓ All checks passed!"
 
 # Lint 检查
@@ -52,6 +52,11 @@ lint:
     echo "Checking Python code..."
     uv run ruff check src/ tests/ examples/
     uv run ruff format src/ tests/ examples/ --check
+
+# 类型检查
+typecheck:
+    echo "Running type check..."
+    uv run mypy src/ tests/ examples/
 
 # 修复自动可修复的 linting 问题
 fix:

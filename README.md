@@ -34,34 +34,31 @@ motor_cmds
   -> QuadRotorMotor
   -> QuadRotorAerodynamics
        -> moment_body ---------------------> RigidBody6DOF
-       -> force_body -> BodyForceSum -------^
+       -> force_body --+--------------------^
 
-ConstantGravity -> GravityForce -> BodyForceSum
+ConstantGravity -> rotate NED→body --+
 
 RigidBody6DOF.vel_body_out -> QuadRotorAerodynamics.vel_body
-RigidBody6DOF.quat_out     -> GravityForce.quat
+RigidBody6DOF.quat_out     -> gravity-force rotation
 ```
 
 构建入口在 `src/fr_quad/system.py`：
 
 ```python
 ir = QuadSystem(rotor_config, name="quad")
-model = Compiler(CompilerSpec(backend="numpy", integrator="rk4", dt=0.01)).compile(ir)
+model = Compiler(
+    CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+).compile(ir)
 ```
 
-内部连接使用 FlyRuler 推荐的 `wire(src >> dst)` 形式：
+内部连接直接使用 Signal 的 `>>`：
 
 ```python
-system.wire(
-    rotor.motor_rpms_out >> aero.motor_rpms,
-    rb.vel_body_out >> aero.vel_body,
-    gravity.g_ned >> grav_force.g_ned,
-    rb.quat_out >> grav_force.quat,
-    aero.force_body >> force_sum.fa,
-    grav_force.force_body >> force_sum.fb,
-    force_sum.total >> rb.force_body,
-    aero.moment_body >> rb.moment_body,
-)
+motor_cmds >> rotor.motor_cmds
+rotor.motor_rpms_out >> aero.motor_rpms
+rb.vel_body_out >> aero.vel_body
+(aero.force_body + gravity_force_body) >> rb.force_body
+aero.moment_body >> rb.moment_body
 ```
 
 ## Public Interface
@@ -106,7 +103,8 @@ system.wire(
 | `ref_lla`     | (3,)  | NED 坐标参考原点的 LLA                    |
 | `g0`          | (1,)  | 常值重力加速度，默认来自 `ConstantGravity` |
 
-`mass` 是一个语义 alias，会同时覆盖 `RigidBody6DOF.mass` 和 `GravityForce.mass`。这能避免用户必须知道“质量参数在两个内部 block 中各有一份”。
+`QuadRotorConfig.mass` 会同时写入 `RigidBody6DOF` 和 `ConstantGravity`
+的编译期参数默认值，保证重力与刚体质量一致。
 
 ## Dynamics
 
@@ -151,13 +149,13 @@ moment_body = motor_moments
 
 ### Gravity and Rigid Body
 
-`ConstantGravity` 产生 NED 系重力加速度。`GravityForce` 使用四元数把 NED 重力转到机体系，并乘以质量得到机体系重力：
+`ConstantGravity` 直接产生 NED 系重力力。系统使用四元数把它转到机体系：
 
 ```text
-force_gravity_body = rotate_ned_to_body(g_ned, quat) * mass
+force_gravity_body = rotate_ned_to_body(gravity_force_ned, quat)
 ```
 
-`BodyForceSum` 将气动力和重力相加后输入 `RigidBody6DOF`。刚体 Block 负责：
+系统表达式将气动力和重力相加后输入 `RigidBody6DOF`。刚体 Block 负责：
 
 - NED 位置积分
 - 机体系速度积分
@@ -199,18 +197,13 @@ force_gravity_body = rotate_ned_to_body(g_ned, quat) * mass
 from pathlib import Path
 from fr_quad.config import load_config
 
-rotor_config, rb_params = load_config(Path("config.toml"))
+config = load_config(Path("config.toml"))
 ```
 
-`rotor_config` 用于创建电机和气动 Block，`rb_params` 可直接用顶层参数名构造参数向量：
+质量、惯量及其逆矩阵已经包含在配置中，并成为编译模型的默认参数：
 
 ```python
-p = model.p.build({
-    "mass": rb_params["mass"],
-    "inertia": rb_params["inertia"],
-    "inertia_inv": rb_params["inertia_inv"],
-    "ref_lla": rb_params["ref_lla"],
-})
+p = model.p.default()
 ```
 
 ## Basic Usage
@@ -218,19 +211,21 @@ p = model.p.build({
 ```python
 from fr_quad.blocks import QuadRotorConfig
 from fr_quad.system import QuadSystem, build_initial_state
-from fly_ruler_core import Compiler, CompilerSpec
+import fly_ruler_core as fr
 
 config = QuadRotorConfig()
 ir = QuadSystem(config, name="quad")
-model = Compiler(CompilerSpec(backend="numpy", integrator="rk4", dt=0.01)).compile(ir)
+model = fr.Compiler(
+    fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+).compile(ir)
 
 x = build_initial_state(model, config)
 xd = model.xd.build()
-u = model.u.build({"motor_cmds": [0.0, 0.0, 0.0, 0.0]})
-p = model.p.build({})
+u = model.u.build({"Root::motor_cmds": [0.0, 0.0, 0.0, 0.0]})
+p = model.p.default()
 
 xs, ys, _effects = model.discrete_fn(0.0, x, xd, u, p, 1)
-y = model.get_y(ys[0])
+y = model.y.read(ys[0], by="path")
 
 print(y["Root::pos_ned"])
 print(y["Root::rpm"])
@@ -239,35 +234,35 @@ print(y["Root::rpm"])
 You can inspect the public model contract at runtime:
 
 ```python
-model.u.refs()
-model.x.refs()
-model.p.refs()
-model.y.refs()
+model.u.infos
+model.x.infos
+model.p.infos
+model.y.infos
 ```
 
 ## Trim and Simulation
 
 `examples/hover_sim.py` demonstrates a hover trim workflow:
 
-1. Build the model with `CompilerSpec(backend="casadi")`.
+1. Build the model with `CompilerSpec(backend=fr.backends.casadi)`.
 2. Use `TrimSolver` to solve a steady hover operating point.
 3. Simulate small collective command offsets around the trimmed input.
 4. Save results with `Recorder`.
 
-The trim specification uses top-level semantic names:
+The trim specification uses complete compiled paths:
 
 ```python
 TrimSpec(
     state_value={
-        "quat": [1.0, 0.0, 0.0, 0.0],
-        "vel_body": [0.0, 0.0, 0.0],
-        "omega_body": [0.0, 0.0, 0.0],
+        "Root.rb::quat": [1.0, 0.0, 0.0, 0.0],
+        "Root.rb::vel_body": [0.0, 0.0, 0.0],
+        "Root.rb::omega_body": [0.0, 0.0, 0.0],
     },
     state_derivative={
-        "motor_rpms": [0.0, 0.0, 0.0, 0.0],
+        "Root.rotor::motor_rpms": [0.0, 0.0, 0.0, 0.0],
     },
     input_bounds={
-        "motor_cmds": ([-1.0] * 4, [1.0] * 4),
+        "Root::motor_cmds": ([-1.0] * 4, [1.0] * 4),
     },
 )
 ```
@@ -292,7 +287,7 @@ uv run python examples/backend_compare.py
 | File                          | Description                                           |
 | ----------------------------- | ----------------------------------------------------- |
 | `src/fr_quad/blocks/rotor.py` | Motor dynamics, aero force/moment, gravity helpers    |
-| `src/fr_quad/system.py`       | `build_quad_system` and top-level interface aliases   |
+| `src/fr_quad/system.py`       | `QuadSystem` and initial-state construction            |
 | `src/fr_quad/config.py`       | Loader from `config.toml` to model configs/parameters |
 | `config.toml`                 | Physical parameters and lookup tables                 |
 | `examples/free_fall.py`       | Zero-throttle free-fall example                       |

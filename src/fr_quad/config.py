@@ -14,15 +14,15 @@ import rtoml
 from fr_quad.blocks import QuadRotorConfig
 
 
-def load_config(path: str | Path) -> tuple[QuadRotorConfig, dict[str, np.ndarray]]:
-    """Load a ``config.toml`` and return (rotor_config, rigid_body_params).
+def load_config(path: str | Path) -> QuadRotorConfig:
+    """Load a ``config.toml`` and return rotor_config.
 
     Args:
         path: Path to the TOML configuration file.
 
     Returns:
-        ``(rotor_config, rigid_body_params)`` where *rigid_body_params*
-        is a ``dict`` suitable for :meth:`CompiledModel.build_p`.
+        ``rotor_config``
+        :class:`QuadRotorConfig` instance with motor and aerodynamic parameters.
     """
     with open(path, "r", encoding="utf-8") as fh:
         raw = rtoml.load(fh.read())
@@ -53,17 +53,9 @@ def load_config(path: str | Path) -> tuple[QuadRotorConfig, dict[str, np.ndarray
         z_torque_coefficient=fm["z_torque_coefficient"],
         motor_directions=fm["motor_directions"],
         drag_coefficient=fm["drag_coefficient"],
+        mass=uav["mass"],
+        inertia=inertia.tolist(),
+        inertia_inv=inertia_inv.tolist(),
     )
 
-    rigid_body_params = {
-        "mass": np.array([uav["mass"]]),
-        "inertia": inertia,
-        "inertia_inv": inertia_inv,
-        "ref_lla": np.array([0.0, 0.0, 0.0]),
-        "init_pos_ned": np.array([0.0, 0.0, 0.0]),
-        "init_vel_body": np.array([0.0, 0.0, 0.0]),
-        "init_euler_angles": np.array([0.0, 0.0, 0.0]),
-        "init_omega_body": np.array([0.0, 0.0, 0.0]),
-    }
-
-    return rotor_cfg, rigid_body_params
+    return rotor_cfg

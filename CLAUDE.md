@@ -29,13 +29,13 @@ just example-hover
 
 ```
 motor_cmds(4) → QuadRotorMotor → motor_rpms(4) → QuadRotorAerodynamics
-                                                       ├── force_body(3)  ──→ BodyForceSum ──→ RigidBody6DOF
-                                                       └── moment_body(3) ────────────────────→ RigidBody6DOF
+                                                       ├── force_body(3)  ──┐
+                                                       └── moment_body(3) ──┼→ RigidBody6DOF
 
-ConstantGravity → g_ned(3) → GravityForce → gravity_force_body(3) ──→ BodyForceSum
+ConstantGravity → gravity_force_ned(3) → rotate NED→body ───────────┘
 
 RigidBody6DOF.vel_body_out → QuadRotorAerodynamics.vel_body   (feedback)
-RigidBody6DOF.quat_out     → GravityForce.quat                (feedback)
+RigidBody6DOF.quat_out     → gravity-force rotation           (feedback)
 ```
 
 ### Block inventory
@@ -44,8 +44,7 @@ RigidBody6DOF.quat_out     → GravityForce.quat                (feedback)
 |-------|------|------|
 | `QuadRotorMotor` | `blocks/rotor.py` | cmd→PWM→target RPM look-up + 1st-order RPM dynamics, state constraint `rpm ≥ 0` |
 | `QuadRotorAerodynamics` | `blocks/rotor.py` | RPM→thrust look-up, X-frame moment allocation, quadratic body drag |
-| `_GravityForce` | `system.py` | NED gravity rotated to body frame via quaternion conjugate |
-| `_ForceSum` | `system.py` | Adder block: aero force + gravity force |
+| force expression | `system.py` | Rotate NED gravity to body and add aerodynamic force |
 | `RigidBody6DOF` | `fly_ruler_std` | 6-DOF rigid body (position, velocity, quaternion, angular velocity) |
 | `ConstantGravity` | `fly_ruler_std` | Produces force vector `mass * [0, 0, g_ned]` in NED (N) — already multiplied by mass |
 
@@ -55,7 +54,7 @@ All block parameters live here: look-up table breakpoints/values, motor time con
 
 ### `config.py` → TOML bridge
 
-`load_config(path)` reads `config.toml` (sections `[uav_model]` + `[fm_model]`) and returns `(QuadRotorConfig, rigid_body_params_dict)`. The dict has keys `mass`, `inertia`, `inertia_inv`, `ref_lla`, and init conditions.
+`load_config(path)` reads `config.toml` (sections `[uav_model]` + `[fm_model]`) and returns one `QuadRotorConfig`. Rigid-body mass/inertia are part of that config and become compiled parameter defaults.
 
 ## Key Conventions
 
@@ -73,10 +72,10 @@ All block parameters live here: look-up table breakpoints/values, motor time con
 - `@fr.block` functions receive config via `cfg: SomeConfig = default` keyword argument (config classes are `pydantic.BaseModel`).
 - Interpolator resources: `fr.resource.interpolator(name, grid_points, values, method)` returns a callable used like `interp(motor_rpms[i])`.
 - Constraints: `fr.constrain({state: expr})` enforces state bounds after integration (e.g., `rpm ≥ 0`).
-- Compilation: `Compiler(CompilerSpec(backend="numpy", integrator="rk4", dt=0.01)).compile(ir)`. Backend and integrator are strings.
-- Variable access: `model.get_x(x_flat)`, `model.get_y(y_flat)` return `SymbolGroup` (dict-like); `model.x.build(...)`, `model.p.build(...)` take dict of path-keyed values.
-- `discrete_fn(t0, x0, xd0, u, p, n_steps, resource_data=r)` returns `(xs, ys, effects)` lists.
-- Resource data must be passed explicitly: `resource_data={path: data}`. Use `_RESOURCE_REGISTRY` from `fly_ruler_core.core.api.resource_namespace`.
+- Compilation: `Compiler(CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)).compile(ir)`.
+- Variable access: `model.x.read(x_flat, by="path")`, `model.y.read(y_flat, by="path")`; runtime mappings use full paths such as `Root.rb::quat` and `Root::motor_cmds`.
+- `discrete_fn(t0, x0, xd0, u, p, n_steps)` returns `(xs, ys, effects)` lists.
+- Resource payloads are embedded in the compiled plan; callers do not pass a resource registry.
 
 ### State / input / output dimensions
 
@@ -89,4 +88,4 @@ All block parameters live here: look-up table breakpoints/values, motor time con
 
 ### Testing pattern
 
-Tests use `CompilerSpec(integrator="euler")` for fast compilation. Access state/output via path-based keys like `model.get_x(xs[0])["Root.rotor::motor_rpms"]` or iterate keys by substring match. Resource data is injected via `_RESOURCE_REGISTRY`.
+Tests use `CompilerSpec(integrator="euler")` for fast compilation. Access state/output via path-based keys like `model.x.read(xs[0], by="path")["Root.rotor::motor_rpms"]`.

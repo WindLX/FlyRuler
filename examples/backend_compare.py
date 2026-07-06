@@ -11,14 +11,14 @@ import importlib.util
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
-from typing import Any
+from typing import Any, cast
 
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen import JAXCodeGen
-from fly_ruler_core.core.runtime import NumPyBackend
 
+from fr_quad.blocks import QuadRotorConfig
 from fr_quad.config import load_config
 from fr_quad.system import QuadSystem, build_initial_state
 
@@ -37,24 +37,6 @@ class BackendResult:
     source_path: Path
 
 
-def _param_path_to_short(path: str) -> str:
-    return path.split("::")[-1] if "::" in path else path
-
-
-def _build_p_map(
-    model: fr.CompiledModel, rb_params: dict[str, np.ndarray]
-) -> dict[str, np.ndarray]:
-    p_map: dict[str, np.ndarray] = {}
-    for key in model.p_keys:
-        short = _param_path_to_short(key)
-        if short in rb_params:
-            p_map[key] = rb_params[short]
-    for key in model.p_keys:
-        if key not in p_map and "g0" in key:
-            p_map[key] = np.array([9.80665])
-    return p_map
-
-
 def _to_numpy(value: Any) -> np.ndarray:
     if hasattr(value, "full"):
         return np.asarray(value.full(), dtype=float).reshape(-1)
@@ -65,28 +47,35 @@ def _generated_source_path(backend: str) -> Path:
     return PROJECT_ROOT / f"generated_{backend}_flyruler.py"
 
 
+def _backend_obj(name: str) -> fr.Backend:
+    return {
+        "numpy": fr.backends.numpy,
+        "jax": fr.backends.jax,
+        "casadi": fr.backends.casadi,
+    }[name]
+
+
 def _compile_and_eval(
     backend: str,
-    rotor_config: object,
-    rb_params: dict[str, np.ndarray],
+    rotor_config: QuadRotorConfig,
 ) -> BackendResult:
-    ir = QuadSystem(rotor_config, name="quad")
+    ir = cast(fr.PyIrBuilder, QuadSystem(rotor_config, name="quad"))
 
     t0 = perf_counter()
     model = fr.Compiler(
         fr.CompilerSpec(
-            backend=backend,
+            backend=_backend_obj(backend),
             integrator=INTEGRATOR,
             dt=DT,
             output_dir=str(PROJECT_ROOT),
         )
-    ).compile(ir, backend=NumPyBackend)
+    ).compile(ir)
     compile_ms = (perf_counter() - t0) * 1000.0
 
-    p0 = model.p.build(_build_p_map(model, rb_params))
+    p0 = model.p.default()
     x0 = build_initial_state(model, rotor_config)
     xd0 = model.xd.build()
-    u0 = model.u.build({"motor_cmds": np.zeros(4)})
+    u0 = model.u.build({"Root::motor_cmds": np.zeros(4)})
 
     if backend == "casadi":
         import casadi as ca
@@ -117,8 +106,8 @@ def _compile_and_eval(
     )
 
 
-def _generate_jax_source_only(rotor_config: object) -> Path:
-    ir = QuadSystem(rotor_config, name="quad")
+def _generate_jax_source_only(rotor_config: QuadRotorConfig) -> Path:
+    ir = cast(fr.PyIrBuilder, QuadSystem(rotor_config, name="quad"))
     plan = PyCompiler.compile_from_builder(ir)
     JAXCodeGen().generate_source(
         plan,
@@ -142,7 +131,7 @@ def _source_quality_flags(path: Path) -> str:
         "_build_interpolator",
         "_to_list",
         "hasattr",
-        "result[\"mass\"]",
+        'result["mass"]',
         "result['mass']",
     ]
     bad = [token for token in forbidden if token in src]
@@ -150,7 +139,7 @@ def _source_quality_flags(path: Path) -> str:
 
 
 def main() -> None:
-    rotor_config, rb_params = load_config(PROJECT_ROOT / "config.toml")
+    rotor_config = load_config(PROJECT_ROOT / "config.toml")
 
     backends = ["casadi", "numpy"]
     source_only: list[tuple[str, Path]] = []
@@ -163,7 +152,7 @@ def main() -> None:
     results: list[BackendResult] = []
     for backend in backends:
         print(f"Compiling {backend} backend...")
-        results.append(_compile_and_eval(backend, rotor_config, rb_params))
+        results.append(_compile_and_eval(backend, rotor_config))
 
     ref = next(r for r in results if r.backend == "numpy")
 
