@@ -4,9 +4,8 @@
 
 ## 功能概览
 
-- 多后端数学抽象
-- 标准 Block 库
-- 固定步长显式 ODE 积分器与运行时工具
+- backend-independent 标准 Block 库
+- CasADi 配平、线性化与原生代码生成
 - Parquet 结果记录
 - 标准 Block 参数默认值，缺省运行时避免常见除零/非法限幅
 - 面向示例和测试的参考实现
@@ -15,12 +14,10 @@
 
 | 模块            | 职责                                   |
 | --------------- | -------------------------------------- |
-| `backends`      | NumPy、CasADi、JAX 等后端抽象          |
 | `blocks`        | 标准 Block 定义                        |
 | `codegen`       | CasADi 模型 → 原生 C++ 代码生成        |
 | `libs`          | 数学与工程工具函数                     |
-| `runtime`       | Recorder、调试与运行时支持             |
-| `integrator.py` | 积分器封装                             |
+| `runtime`       | Recorder、配平、线性化与运行时支持     |
 | `examples`      | 示例程序                               |
 
 ## 安装
@@ -35,58 +32,53 @@ just setup
 ### Python 包使用
 
 ```bash
-# 基础安装（不含 JAX）
 uv add fly-ruler-std
-
-# 若需 JAX 后端（GPU 加速 / 自动微分 / vmap）
-uv add "fly-ruler-std[jax]"
 ```
 
-> **注意**：JAX 是可选依赖。未安装 `jax` 时，`JAXBackend` 不可用，但 `NumpyBackend` 与 `CasADiBackend` 不受影响。
+具体数值后端由 `fly_ruler_core` 的 `fr.backends` 提供。
 
 ## 使用
 
-### 1. 创建系统
+### 1. 声明并编译系统
 
 ```python
-from fly_ruler_core import System
-from fly_ruler_std.backends import NumpyBackend
-
-system = System(backend=NumpyBackend, name="Demo")
-```
-
-### 2. 添加标准 Block
-
-```python
+import fly_ruler_core as fr
 from fly_ruler_std.blocks.continous import StateSpace
 
-plant = system.add_block(
-    StateSpace,
-    name="plant",
-    config=StateSpace.Config(xdim=2, udim=1, ydim=1),
-)
-```
+@fr.system
+def Demo():
+    u = fr.input("u", (1,))
+    plant = StateSpace(
+        StateSpace.Config(xdim=2, udim=1, ydim=1),
+        name="plant",
+    )
+    u >> plant.u
+    fr.export(y=plant.y)
 
-### 3. 编译并运行
-
-```python
-from fly_ruler_core import Compiler, CompilerSpec
-from fly_ruler_std.integrator import EulerIntegrator
-
-model = Compiler(CompilerSpec(integrator_cls=EulerIntegrator, dt=0.01)).compile(system)
+model = fr.Compiler(
+    fr.CompilerSpec(
+        backend=fr.backends.numpy,
+        integrator="rk4",
+        dt=0.01,
+    )
+).compile(Demo())
 ```
 
 编译后的模型推荐通过顶层变量空间构造和读取数据：
 
 ```python
-p = model.p.build({"A": A, "B": B, "C": C, "D": D})
-u = model.u.build({"control_input": 0.5})
-outputs = model.y.read(y)
+p = model.p.default()
+u = model.u.build({"Root::u": [0.5]})
+x = model.x.build()
+xd = model.xd.build()
+
+xdot, xd_next, y, effects = model.continuous_fn(0.0, x, xd, u, p)
+outputs = model.y.read(y, by="path")
 ```
 
 ### 4. 原生代码生成（可选）
 
-若模型使用 `CasADiBackend` 编译，可进一步生成 C++ 原生实现，
+若模型使用 `fr.backends.casadi` 编译，可进一步生成 C++ 原生实现，
 获得更高执行效率并支持 OpenMP 批量化：
 
 ```python
@@ -132,10 +124,10 @@ recorder.save()
 | ----------------- | --------------------------------------- |
 | `codegen()`       | 顶层 API：CompiledModel → NativeCompiledModel |
 | `CodegenConfig`   | 配置：vectorize、batch_size、num_threads、build_type、cache_dir |
-| `NativeCompiledModel` | 子类，字段与原 CompiledModel 完全一致，backend 替换为 NumpyBackend |
+| `NativeCompiledModel` | 原生 C++ 执行包装器 |
 
 生成流程：
-1. 用 `CasADiBackend.to_function()` 将 Python 闭包追踪为 `ca.Function`
+1. 将 CasADi backend 的生成函数封装为 `ca.Function`
 2. `ca.CodeGenerator` 生成 `combined.c` + `combined.h`
 3. 渲染 `wrapper.cpp`（pybind11 numpy binding）和 `CMakeLists.txt`
 4. CMake 使用 `sys.executable` 对应的 Python 编译 `.so`
@@ -146,11 +138,11 @@ recorder.save()
 
 ### Backends
 
-| 后端            | 用途                             |
-| --------------- | -------------------------------- |
-| `NumpyBackend`  | 调试、单元测试、快速原型         |
-| `CasadiBackend` | 符号推导、优化、代码生成相关工作 |
-| `JaxBackend`    | 高性能数值计算与自动微分         |
+| 后端                  | 用途                             |
+| --------------------- | -------------------------------- |
+| `fr.backends.numpy`   | 调试、单元测试、快速原型         |
+| `fr.backends.casadi`  | 符号推导、优化、代码生成相关工作 |
+| `fr.backends.jax`     | 高性能数值计算与自动微分         |
 
 约束原则：
 
@@ -186,19 +178,8 @@ recorder.save()
 - 积分器支持
 - 与编译结果协同的运行时调用
 
-### Integrators
-
-`fly_ruler_std.integrator` 提供固定步长显式 ODE 方法。普通状态按欧氏空间积分；`SO3` 状态以 unit quaternion 存储，并自动使用 Lie group / RKMK 形式推进：
-
-| 类 / 方法名 | 阶数 | 说明 |
-| ----------- | ---- | ---- |
-| `EulerIntegrator` / `euler` | 1 | 显式 Euler |
-| `MidpointIntegrator` / `midpoint` | 2 | 显式 midpoint |
-| `HeunIntegrator`, `ODE2Integrator` / `heun`, `ode2` | 2 | Heun 显式梯形法 |
-| `BogackiShampineIntegrator`, `ODE3Integrator` / `bogacki_shampine`, `ode3` | 3 | Bogacki-Shampine |
-| `RK4Integrator` / `rk4` | 4 | 经典四阶 Runge-Kutta |
-| `DormandPrince5Integrator`, `ODE5Integrator` / `dormand_prince5`, `dopri5`, `ode5` | 5 | Dormand-Prince 5 |
-| `DormandPrince8Integrator`, `ODE8Integrator` / `dormand_prince8`, `dop853`, `ode8` | 8 | DOP853 / Dormand-Prince 8 |
+积分器由 `CompilerSpec(integrator="...")` 选择。普通状态按欧氏空间积分；
+`SO3` 状态由 core 的 RKMK 代码生成路径推进。
 
 ## 输出数据与 Plot 工具
 
@@ -238,7 +219,7 @@ just example-codegen
 
 1. 在合适的 `blocks/` 子模块中新增文件
 2. 定义配置对象与结构
-3. 为每个 `declare_param()` 提供合理 `default`
+3. 为每个 `fr.param()` 提供合理 `default`
 4. 保持 backend 无关实现
 5. 补充测试
 6. 在注册表中登记
@@ -247,10 +228,9 @@ just example-codegen
 
 从使用者视角，最常接触的接口通常是：
 
-- `fly_ruler_std.backends.*`
+- `fly_ruler_core.backends.*`
 - `fly_ruler_std.blocks.*`
-- `fly_ruler_std.integrator.*`
-- `fly_ruler_std.runtime.Recorder`
+- `fly_ruler_std.runtime.*`
 
 如果要理解这些 API 如何建立在核心拓扑和编译结果之上，请结合：
 

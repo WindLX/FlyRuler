@@ -9,15 +9,11 @@ from __future__ import annotations
 from typing import Any
 
 import casadi as ca
+import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core import CompiledModel
 
 from fly_ruler_std.runtime.trim.solver import _build_slices
-from fly_ruler_std.runtime.variables import (
-    expand_key_list,
-    expand_mapping,
-    expand_pair_mapping,
-)
 
 from .result import LinearizationResult
 from .spec import LinearizationSpec
@@ -30,7 +26,7 @@ class LinearizationSolver:
     在操作点处计算 Jacobian 得到 (A, B, C, D)。
     可选后处理相似变换实现状态替换。
 
-    注意: 模型必须使用 backend="casadi" 编译。
+    注意: 模型必须使用 ``CompilerSpec(backend=fr.backends.casadi)`` 编译。
     """
 
     def __init__(self, model: CompiledModel[ca.SX], spec: LinearizationSpec):
@@ -38,44 +34,32 @@ class LinearizationSolver:
         self.spec = spec
 
         self._validate_casadi_backend()
-        self._normalize_spec_keys()
         self._validate_keys()
         self._resolve_keys_and_sizes()
 
     def _validate_casadi_backend(self) -> None:
         """Verify the model was compiled with CasADi codegen backend."""
-        src = self.model.module.source_code
-        if "casadi" not in src and "ca." not in src:
+        if (
+            self.model.backend is not fr.backends.casadi
+            and self.model.backend.name != "casadi"
+        ):
             raise TypeError(
                 "LinearizationSolver requires a model compiled with "
-                "CompilerSpec(backend='casadi')."
+                "CompilerSpec(backend=fr.backends.casadi)."
             )
 
-    def _normalize_spec_keys(self) -> None:
-        self.spec.x_op = expand_mapping(self.model.x, self.spec.x_op)
-        self.spec.u_op = expand_mapping(self.model.u, self.spec.u_op)
-        self.spec.p_override = expand_mapping(self.model.p, self.spec.p_override)
-        self.spec.x_keys = expand_key_list(self.model.x, self.spec.x_keys)
-        self.spec.u_keys = expand_key_list(self.model.u, self.spec.u_keys)
-        self.spec.y_keys = expand_key_list(self.model.y, self.spec.y_keys)
-        self.spec.state_mapping = expand_pair_mapping(
-            self.model.x,
-            self.model.y,
-            self.spec.state_mapping,
-        )
-
     def _validate_keys(self) -> None:
-        valid_x = set(self.model.x_keys)
-        valid_u = set(self.model.u_keys)
-        valid_y = set(self.model.y_keys)
-        valid_p = set(self.model.p_keys)
+        valid_x = set(self.model.x.keys)
+        valid_u = set(self.model.u.keys)
+        valid_y = set(self.model.y.keys)
+        valid_p = set(self.model.p.keys)
 
         for k in self.spec.x_op:
             if k not in valid_x:
-                raise KeyError(f"x_op key {k!r} not in model.x_keys")
+                raise KeyError(f"x_op key {k!r} not in model.x.keys")
         for k in self.spec.u_op:
             if k not in valid_u:
-                raise KeyError(f"u_op key {k!r} not in model.u_keys")
+                raise KeyError(f"u_op key {k!r} not in model.u.keys")
         for klist, domain, name in [
             (self.spec.x_keys, valid_x, "x_keys"),
             (self.spec.u_keys, valid_u, "u_keys"),
@@ -87,12 +71,12 @@ class LinearizationSolver:
                         raise KeyError(f"{name} {k!r} not in model.{name}")
         for k in self.spec.p_override:
             if k not in valid_p:
-                raise KeyError(f"p_override key {k!r} not in model.p_keys")
+                raise KeyError(f"p_override key {k!r} not in model.p.keys")
         for xk, yk in self.spec.state_mapping.items():
             if xk not in valid_x:
-                raise KeyError(f"state_mapping key {xk!r} not in model.x_keys")
+                raise KeyError(f"state_mapping key {xk!r} not in model.x.keys")
             if yk not in valid_y:
-                raise KeyError(f"state_mapping value {yk!r} not in model.y_keys")
+                raise KeyError(f"state_mapping value {yk!r} not in model.y.keys")
 
     def _compute_sizes(self, category: str) -> dict[str, int]:
         """Compute flat-vector sizes for each key."""
@@ -108,9 +92,9 @@ class LinearizationSolver:
         return {key: size for _, size, _, key in plan}
 
     def _resolve_keys_and_sizes(self) -> None:
-        self.x_keys = list(self.spec.x_keys if self.spec.x_keys else self.model.x_keys)
-        self.u_keys = list(self.spec.u_keys if self.spec.u_keys else self.model.u_keys)
-        self.y_keys = list(self.spec.y_keys if self.spec.y_keys else self.model.y_keys)
+        self.x_keys = list(self.spec.x_keys if self.spec.x_keys else self.model.x.keys)
+        self.u_keys = list(self.spec.u_keys if self.spec.u_keys else self.model.u.keys)
+        self.y_keys = list(self.spec.y_keys if self.spec.y_keys else self.model.y.keys)
 
         self._x_sizes = self._compute_sizes("x")
         self._xdot_sizes = self._compute_sizes("xdot")
@@ -126,8 +110,8 @@ class LinearizationSolver:
 
     def solve(self) -> LinearizationResult:
         # 1. build operating-point vectors
-        x_op_flat = self._build_op_vec(self.model.x_keys, self._x_sizes, self.spec.x_op)
-        u_op_flat = self._build_op_vec(self.model.u_keys, self._u_sizes, self.spec.u_op)
+        x_op_flat = self._build_op_vec(self.model.x.keys, self._x_sizes, self.spec.x_op)
+        u_op_flat = self._build_op_vec(self.model.u.keys, self._u_sizes, self.spec.u_op)
         # T = 0 for steady-state linearization
         n_xd = (
             self.model.plan.layout.discrete_states.total_size
@@ -154,10 +138,10 @@ class LinearizationSolver:
         y_vec = ca.vec(y_raw)
 
         # 4. slice to selected variables
-        x_slices = _build_slices(self.model.x_keys, self._x_sizes)
-        xdot_slices = _build_slices(self.model.xdot_keys, self._xdot_sizes)
-        u_slices = _build_slices(self.model.u_keys, self._u_sizes)
-        y_slices = _build_slices(self.model.y_keys, self._y_sizes)
+        x_slices = _build_slices(self.model.x.keys, self._x_sizes)
+        xdot_slices = _build_slices(self.model.xdot.keys, self._xdot_sizes)
+        u_slices = _build_slices(self.model.u.keys, self._u_sizes)
+        y_slices = _build_slices(self.model.y.keys, self._y_sizes)
 
         x_sub = self._slice_symbol(x_sym, x_slices, self.x_keys)
         u_sub = self._slice_symbol(u_sym, u_slices, self.u_keys)
@@ -329,8 +313,8 @@ class LinearizationSolver:
 
         # compute C_sub = d(y_mapped)/d(x) numerically
         x_sym = ca.SX.sym("x", nx)  # type: ignore
-        x_slices = _build_slices(self.model.x_keys, self._x_sizes)
-        y_slices = _build_slices(self.model.y_keys, self._y_sizes)
+        x_slices = _build_slices(self.model.x.keys, self._x_sizes)
+        y_slices = _build_slices(self.model.y.keys, self._y_sizes)
         x_full_sym = self._slice_symbol(x_sym, x_slices, self.x_keys)
         y_full = self._get_y_sym(x_full_sym)
         y_sel = self._slice_symbol(y_full, y_slices, self.y_keys)

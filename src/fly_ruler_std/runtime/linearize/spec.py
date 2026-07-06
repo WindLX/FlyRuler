@@ -12,31 +12,33 @@ class LinearizationSpec(BaseModel):
 
     x_op: dict[str, float | list[float]] = Field(
         default_factory=dict,
-        description="状态操作点 {key: value}。未指定维度用零填充。",
+        description="状态操作点 {完整状态路径: value}。未指定维度用零填充。",
     )
     u_op: dict[str, float | list[float]] = Field(
         default_factory=dict,
-        description="输入操作点 {key: value}。",
+        description="输入操作点 {完整输入路径: value}。",
     )
     p_override: dict[str, Any] = Field(
         default_factory=dict,
-        description="参数覆盖值（支持 scalar, list, 嵌套 list 等）。\
-            默认使用编译时的值。",
+        description=(
+            "参数覆盖值 {完整参数路径: value}（支持 scalar, list, 嵌套 list 等）。"
+            "默认使用编译时的值。"
+        ),
     )
 
     x_keys: list[str] | None = Field(
-        default=None, description="要线性化的状态。None = 全选。"
+        default=None, description="要线性化的完整状态路径。None = 全选。"
     )
     u_keys: list[str] | None = Field(
-        default=None, description="要线性化的输入。None = 全选。"
+        default=None, description="要线性化的完整输入路径。None = 全选。"
     )
     y_keys: list[str] | None = Field(
-        default=None, description="要线性化的输出。None = 全选。"
+        default=None, description="要线性化的完整输出路径。None = 全选。"
     )
 
     state_mapping: dict[str, str] = Field(
         default_factory=dict,
-        description="状态变换: {x_key: y_key}。用 y_key 替换 x_key。",
+        description="状态变换: {完整状态路径: 完整输出路径}。",
     )
 
     @model_validator(mode="after")

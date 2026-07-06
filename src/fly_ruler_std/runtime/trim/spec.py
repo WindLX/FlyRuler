@@ -16,14 +16,14 @@ class TrimSpec(BaseModel):
     """
     配平目标规格，类似 Simulink 的 trim tool。
 
-    通过 CompiledModel 的 x_keys / u_keys / y_keys 路径
-    精确引用任意 block 的任意端口。
+    通过 CompiledModel 的 ``x.keys`` / ``u.keys`` / ``y.keys`` 完整路径
+    精确引用任意 block 的任意端口，不接受短名称。
 
     使用方式:
         spec = TrimSpec(
-            state_derivative={"rigid_body_6dof.vel_body": [0, 0, 0]},
-            input_bounds={"actuator.command": (-20, 20)},
-            state_value={"rigid_body_6dof.pos_ned[2]": -1000.0},
+            state_derivative={"Root.rigid_body::vel_body": [0, 0, 0]},
+            input_bounds={"Root::command": (-20, 20)},
+            state_value={"Root.rigid_body::pos_ned": [0, 0, -1000]},
         )
     """
 
@@ -32,20 +32,20 @@ class TrimSpec(BaseModel):
 
     state_value: dict[str, OptionalConstraintValue] = Field(
         default_factory=dict,
-        description="状态固定值约束: {key: value}。\
+        description="状态固定值约束: {完整状态路径: value}。\
             如果 value 为 None 则该状态完全自由。",
     )
     input_value: dict[str, OptionalConstraintValue] = Field(
         default_factory=dict,
-        description="输入固定值约束: {key: value}",
+        description="输入固定值约束: {完整输入路径: value}",
     )
     output_value: dict[str, OptionalConstraintValue] = Field(
         default_factory=dict,
-        description="输出固定值约束: {key: value}",
+        description="输出固定值约束: {完整输出路径: value}",
     )
     param_value: dict[str, ConstraintValue] = Field(
         default_factory=dict,
-        description="固定参数值: {key: value}。未指定参数使用 CompiledModel 默认值。",
+        description="固定参数值: {完整参数路径: value}。未指定参数使用默认值。",
     )
 
     # --- 导数约束 ---
@@ -53,22 +53,22 @@ class TrimSpec(BaseModel):
         default_factory=dict,
         description=(
             "状态导数值约束 (默认 0 表示稳态): "
-            "{key: target_value}。只有在此字典中出现的 key 才会被约束。"
+            "{完整状态路径: target_value}。只有出现的路径才会被约束。"
         ),
     )
 
     # --- 范围约束 (lb, ub) ---
     state_bounds: dict[str, tuple[BoundValue, BoundValue]] = Field(
         default_factory=dict,
-        description="状态范围约束: {key: (lb, ub)}。None 表示无界。",
+        description="状态范围约束: {完整状态路径: (lb, ub)}。None 表示无界。",
     )
     input_bounds: dict[str, tuple[BoundValue, BoundValue]] = Field(
         default_factory=dict,
-        description="输入范围约束: {key: (lb, ub)}",
+        description="输入范围约束: {完整输入路径: (lb, ub)}",
     )
     output_bounds: dict[str, tuple[BoundValue, BoundValue]] = Field(
         default_factory=dict,
-        description="输出范围约束: {key: (lb, ub)}",
+        description="输出范围约束: {完整输出路径: (lb, ub)}",
     )
 
     # --- 初始猜测 ---
@@ -77,7 +77,7 @@ class TrimSpec(BaseModel):
         description=(
             "用户指定的初始猜测值，格式同 state_value。"
             "未指定的维度的使用零初始化。"
-            "也可指定输入值: {'actuator.command': [0.1, 0.2]}"
+            "也可指定输入值: {'Root::command': [0.1, 0.2]}"
         ),
     )
 

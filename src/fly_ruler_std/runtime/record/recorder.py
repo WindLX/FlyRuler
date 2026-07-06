@@ -10,11 +10,6 @@ import numpy as np
 import polars as pl
 from fly_ruler_core import CompiledModel
 
-from fly_ruler_std.runtime.variables import (
-    build_flat_from_mapping,
-    semantic_names_by_path,
-)
-
 
 class Recorder:
     """
@@ -145,8 +140,37 @@ class Recorder:
                     if build is not None:
                         return np.asarray(build(value))
                 plan = self._plan_for(var_type)
-                return build_flat_from_mapping(space, plan, value)
+                return self._build_flat_from_mapping(space, plan, value)
         return np.asarray(value)
+
+    @staticmethod
+    def _build_flat_from_mapping(
+        space: Any,
+        plan: Any,
+        values: Mapping[str, Any],
+    ) -> np.ndarray:
+        """Build a flat vector for non-buildable views such as model.y."""
+        path_values: dict[str, Any] = {}
+        for key, value in values.items():
+            try:
+                paths = space.resolve(key)
+            except KeyError:
+                paths = [key]
+            for path in paths:
+                path_values[path] = value
+
+        total = int(getattr(plan, "total_size", 0))
+        if total == 0:
+            total = sum(int(size) for _start, size, _shape, _key in plan)
+
+        flat = np.zeros(total)
+        for start, size, _shape, key in plan:
+            if key not in path_values:
+                continue
+            value = np.asarray(path_values[key], dtype=float)
+            values_flat = value.ravel(order="F") if value.ndim == 2 else value.ravel()
+            flat[int(start) : int(start) + int(size)] = values_flat[: int(size)]
+        return flat
 
     def record_batch(
         self,
@@ -289,7 +313,7 @@ class Recorder:
         space = getattr(self.model, var_type, None)
         if space is None:
             return {}
-        return semantic_names_by_path(space)
+        return {info.path: info.name for info in space.infos}
 
     @staticmethod
     def _expand_name_by_shape(

@@ -9,10 +9,9 @@ from collections.abc import Mapping
 from typing import Any, cast
 
 import casadi as ca
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import CompiledModel, VariableRef
-
-from fly_ruler_std.runtime.variables import expand_mapping
+from fly_ruler_core import CompiledModel, VariableInfo
 
 from .result import TrimResult
 from .spec import TrimSpec
@@ -26,7 +25,7 @@ class TrimSolver:
         solver = TrimSolver(compiled_model, trim_spec)
         result = solver.solve(verbose=True)
 
-    注意: 模型必须使用 backend="casadi" 编译。
+    注意: 模型必须使用 ``CompilerSpec(backend=fr.backends.casadi)`` 编译。
     """
 
     def __init__(self, model: CompiledModel[ca.SX], spec: TrimSpec):
@@ -35,8 +34,6 @@ class TrimSolver:
 
         # 校验后端
         self._validate_casadi_backend()
-
-        self._normalize_spec_keys()
 
         # 校验用户 key
         self._validate_keys()
@@ -52,57 +49,52 @@ class TrimSolver:
 
     def _validate_casadi_backend(self) -> None:
         """Verify the model was compiled with CasADi codegen backend."""
-        src = self.model.module.source_code
-        if "casadi" not in src and "ca." not in src:
+        if (
+            self.model.backend is not fr.backends.casadi
+            and self.model.backend.name != "casadi"
+        ):
             raise TypeError(
                 "TrimSolver requires a model compiled with "
-                "CompilerSpec(backend='casadi')."
+                "CompilerSpec(backend=fr.backends.casadi)."
             )
 
-    def _normalize_spec_keys(self) -> None:
-        self.spec.state_value = expand_mapping(self.model.x, self.spec.state_value)
-        self.spec.input_value = expand_mapping(self.model.u, self.spec.input_value)
-        self.spec.output_value = expand_mapping(self.model.y, self.spec.output_value)
-        self.spec.param_value = expand_mapping(self.model.p, self.spec.param_value)
-        self.spec.state_derivative = expand_mapping(
-            self.model.xdot, self.spec.state_derivative
-        )
-        self.spec.state_bounds = expand_mapping(self.model.x, self.spec.state_bounds)
-        self.spec.input_bounds = expand_mapping(self.model.u, self.spec.input_bounds)
-        self.spec.output_bounds = expand_mapping(self.model.y, self.spec.output_bounds)
-        self.spec.initial_guess = {
-            **expand_mapping(self.model.x, self.spec.initial_guess),
-            **expand_mapping(self.model.u, self.spec.initial_guess),
-        }
-
     def _validate_keys(self) -> None:
-        valid_x = set(self.model.x_keys) | set(self.model.x.names())
-        valid_u = set(self.model.u_keys) | set(self.model.u.names())
-        valid_y = set(self.model.y_keys) | set(self.model.y.names())
-        valid_p = set(self.model.p_keys) | set(self.model.p.names())
+        valid_x = set(self.model.x.keys)
+        valid_xdot = set(self.model.xdot.keys)
+        valid_u = set(self.model.u.keys)
+        valid_y = set(self.model.y.keys)
+        valid_p = set(self.model.p.keys)
 
-        for d in (
-            self.spec.state_value,
-            self.spec.state_bounds,
-            self.spec.state_derivative,
-        ):
+        for d in (self.spec.state_value, self.spec.state_bounds):
             for key in d:
                 if key not in valid_x:
-                    raise KeyError(f"TrimSpec key '{key}' 不在 model x_keys 中。")
+                    raise KeyError(f"TrimSpec key {key!r} not in model.x.keys")
+
+        for key in self.spec.state_derivative:
+            if key not in valid_xdot:
+                raise KeyError(f"TrimSpec key {key!r} not in model.xdot.keys")
 
         for d in (self.spec.input_value, self.spec.input_bounds):
             for key in d:
                 if key not in valid_u:
-                    raise KeyError(f"TrimSpec key '{key}' 不在 model u_keys 中。")
+                    raise KeyError(f"TrimSpec key {key!r} not in model.u.keys")
 
         for d in (self.spec.output_value, self.spec.output_bounds):
             for key in d:
                 if key not in valid_y:
-                    raise KeyError(f"TrimSpec key '{key}' 不在 model y_keys 中。")
+                    raise KeyError(f"TrimSpec key {key!r} not in model.y.keys")
 
         for key in self.spec.param_value:
             if key not in valid_p:
-                raise KeyError(f"TrimSpec key '{key}' 不在 model p_keys 中。")
+                raise KeyError(f"TrimSpec key {key!r} not in model.p.keys")
+
+        valid_guess = valid_x | valid_u
+        for key in self.spec.initial_guess:
+            if key not in valid_guess:
+                raise KeyError(
+                    f"TrimSpec initial_guess key {key!r} must be in "
+                    "model.x.keys or model.u.keys"
+                )
 
     def solve(self, verbose: bool = False) -> TrimResult:
         # 1. 符号变量
@@ -117,7 +109,10 @@ class TrimSolver:
             else 0
         )
         xd_fixed = ca.SX.zeros(n_xd)  # type: ignore
-        p_values = cast(Mapping[str | VariableRef, Any], self.spec.param_value)
+        p_values = cast(
+            Mapping[str | VariableInfo, Any],
+            self.spec.param_value,
+        )
         p_fixed = self.model.p.build(p_values)
 
         # 2. 调用 continuous_fn → 符号表达式
@@ -132,10 +127,10 @@ class TrimSolver:
         y_vec = ca.vec(y_raw)
 
         # 3. 切片映射
-        x_slices = _build_slices(self.model.x_keys, self._x_sizes)
-        xdot_slices = _build_slices(self.model.xdot_keys, self._xdot_sizes)
-        u_slices = _build_slices(self.model.u_keys, self._u_sizes)
-        y_slices = _build_slices(self.model.y_keys, self._y_sizes)
+        x_slices = _build_slices(self.model.x.keys, self._x_sizes)
+        xdot_slices = _build_slices(self.model.xdot.keys, self._xdot_sizes)
+        u_slices = _build_slices(self.model.u.keys, self._u_sizes)
+        y_slices = _build_slices(self.model.y.keys, self._y_sizes)
 
         def _get(flat: ca.SX, key: str) -> ca.SX:
             slc = (
@@ -203,7 +198,7 @@ class TrimSolver:
         if self._nu > 0:
             obj += w_u * ca.dot(u_sym, u_sym)
         constrained_xd = set(self.spec.state_derivative.keys())
-        for key in self.model.x_keys:
+        for key in self.model.x.keys:
             if key not in constrained_xd:
                 slc = x_dot_vec[xdot_slices[key].start : xdot_slices[key].stop]
                 obj += w_xd * ca.dot(slc, slc)
@@ -261,9 +256,9 @@ class TrimSolver:
             y_opt=y_val,
             x_dot_opt=x_dot_val,
             stats=stats,
-            x_keys=list(self.model.x_keys),
-            u_keys=list(self.model.u_keys),
-            y_keys=list(self.model.y_keys),
+            x_keys=list(self.model.x.keys),
+            u_keys=list(self.model.u.keys),
+            y_keys=list(self.model.y.keys),
         )
 
 

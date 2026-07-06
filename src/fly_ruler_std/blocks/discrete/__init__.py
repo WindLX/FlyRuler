@@ -1,4 +1,4 @@
-from .delay import Delay
-from .memory import Memory
+from .delay import Delay, DelayConfig
+from .memory import Memory, MemoryConfig
 
-__all__ = ["Delay", "Memory"]
+__all__ = ["Delay", "DelayConfig", "Memory", "MemoryConfig"]

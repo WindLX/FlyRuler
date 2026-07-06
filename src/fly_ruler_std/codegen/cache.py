@@ -9,17 +9,23 @@ from __future__ import annotations
 
 import hashlib
 import json
+import platform
 import shutil
+import sys
 from pathlib import Path
 
+import pybind11
+
 from .config import CodegenConfig
+
+_NATIVE_DIR = Path(__file__).resolve().parent / "native"
 
 
 def compute_cache_key(c_code: str, config: CodegenConfig) -> str:
     """Compute a content-addressable cache key.
 
-    The key is derived from a hash of the generated C source and the
-    serialised configuration, so any change to either invalidates the cache.
+    The key covers generated C, wrapper/build templates, configuration,
+    Python ABI, platform, and pybind11 version.
     """
     config_json = json.dumps(
         {
@@ -27,10 +33,16 @@ def compute_cache_key(c_code: str, config: CodegenConfig) -> str:
             "batch_size": config.batch_size,
             "num_threads": config.num_threads,
             "build_type": config.build_type,
+            "python_abi": sys.implementation.cache_tag,
+            "platform": platform.system(),
+            "machine": platform.machine(),
+            "pybind11": pybind11.__version__,
         },
         sort_keys=True,
     )
-    payload = (c_code + config_json).encode("utf-8")
+    wrapper = (_NATIVE_DIR / "wrapper.cpp.in").read_text(encoding="utf-8")
+    cmake = (_NATIVE_DIR / "CMakeLists.txt.in").read_text(encoding="utf-8")
+    payload = (c_code + wrapper + cmake + config_json).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()[:16]
 
 

@@ -15,15 +15,15 @@ def _filled(size: int, value: float) -> list[float]:
     return [value] * size
 
 
-class IntegratorConfig(BaseModel):
+class BoundedIntegratorConfig(BaseModel):
     xdim: int = Field(1, gt=0, description="Dimension of state vector")
 
 
-_DEFAULT_CONFIG = IntegratorConfig()
+_DEFAULT_CONFIG = BoundedIntegratorConfig()
 
 
 @fr.block
-def BoundedIntegrator(cfg: IntegratorConfig = _DEFAULT_CONFIG):
+def BoundedIntegrator(cfg: BoundedIntegratorConfig = _DEFAULT_CONFIG):
     """
     有界积分器 Component。
 

@@ -7,7 +7,7 @@ Example::
     from fly_ruler_std.codegen import codegen, CodegenConfig
 
     model = Compiler(CompilerSpec(
-        integrator="rk4", dt=0.01, backend="casadi"
+        integrator="rk4", dt=0.01, backend=fr.backends.casadi
     )).compile(builder)
     native = codegen(model, CodegenConfig(vectorize=True, batch_size=16))
 
@@ -23,6 +23,7 @@ from pathlib import Path
 from types import ModuleType
 
 import casadi as ca
+import fly_ruler_core as fr
 from fly_ruler_core import CompiledModel
 
 from .builder import build_native_module
@@ -45,8 +46,7 @@ def _load_native_module(module_path: Path, module_name: str) -> ModuleType:
 
 def _is_casadi_backend(model: CompiledModel) -> bool:
     """Check whether the model was compiled with CasADi codegen backend."""
-    src = model.module.source_code
-    return "casadi" in src or "ca." in src
+    return model.backend is fr.backends.casadi or model.backend.name == "casadi"
 
 
 def codegen(
@@ -65,7 +65,7 @@ def codegen(
 
     Args:
         model: A ``CompiledModel`` produced with
-            ``CompilerSpec(backend="casadi")``.
+            ``CompilerSpec(backend=fr.backends.casadi)``.
         config: Code generation and build options. ``None`` uses defaults.
 
     Returns:
@@ -80,7 +80,8 @@ def codegen(
 
     if not _is_casadi_backend(model):
         raise TypeError(
-            "codegen only supports models compiled with CompilerSpec(backend='casadi')."
+            "codegen only supports models compiled with "
+            "CompilerSpec(backend=fr.backends.casadi)."
         )
 
     with tempfile.TemporaryDirectory(prefix="fly_ruler_codegen_") as tmpdir:

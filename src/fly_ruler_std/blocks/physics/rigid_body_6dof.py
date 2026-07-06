@@ -30,7 +30,7 @@ class RigidBody6DOFConfig(BaseModel):
     ref_lla: list[float] = Field(
         default=[0.0, 0.0, 0.0], description="Reference LLA [lat, lon, alt]"
     )
-    mass: list[float] = Field(default=[1.0], description="Mass of the vehicle (kg)")
+    mass: float = Field(default=1.0, description="Mass of the vehicle (kg)")
     inertia: list[list[float]] = Field(
         default=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
         description="Inertia matrix (kg*m^2)",
@@ -92,7 +92,7 @@ def RigidBody6DOF(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
         )
     else:
         mass = fr.param(
-            "mass", (1,), unit="kg", default=np.array(cfg.mass), description="Mass"
+            "mass", (1,), unit="kg", default=np.array([cfg.mass]), description="Mass"
         )
         inertia = fr.param(
             "inertia",

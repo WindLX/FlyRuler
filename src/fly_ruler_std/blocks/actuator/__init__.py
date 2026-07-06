@@ -1,3 +1,3 @@
-from .simple import SimpleActuator
+from .simple import SimpleActuator, SimpleActuatorConfig
 
-__all__ = ["SimpleActuator"]
+__all__ = ["SimpleActuator", "SimpleActuatorConfig"]

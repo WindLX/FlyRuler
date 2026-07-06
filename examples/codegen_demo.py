@@ -26,7 +26,9 @@ def main():
         u >> ss.u
         fr.export(position=ss.y)
 
-    compiler = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01, backend="casadi"))
+    compiler = fr.Compiler(
+        fr.CompilerSpec(integrator="rk4", dt=0.01, backend=fr.backends.casadi)
+    )
     model = compiler.compile(Sys())
 
     p = model.p.build({"A": A_np, "B": B_np, "C": C_np, "D": D_np})

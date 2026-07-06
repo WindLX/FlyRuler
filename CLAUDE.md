@@ -76,12 +76,13 @@ def MyBlock(cfg: Config = ...):
 
 ### 配平与线性化（`runtime/trim/`、`runtime/linearize/`）
 
-两者均**要求 CasADi backend**（`CompilerSpec(backend="casadi")`）：
+两者均**要求 CasADi backend**（`CompilerSpec(backend=fr.backends.casadi)`）：
 
 - **TrimSolver**：构建 NLP 问题（IPOPT），目标最小化 `u² + 未约束导数²`
 - **LinearizationSolver**：在操作点计算 Jacobian 得 `(A, B, C, D)`
 
-键名通过 `runtime/variables.py` 的 `expand_mapping`/`expand_key_list` 解析。
+规格中的状态、输入、输出和参数均使用 `model.x.keys`、`model.u.keys`
+等暴露的完整路径；短名称不再自动展开。
 
 ### Codegen（`codegen/`）
 

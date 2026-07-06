@@ -84,7 +84,7 @@ def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG):
     g_h = g0 * (ratio * ratio)
 
     # Use explicit vector instead of concatenate
-    g_ned = mass * fr.math.vector([0.0, 0.0, g_h[0]])
+    g_ned = mass * fr.math.vector([0.0, 0.0, g_h])
 
     fr.output(
         "g_ned",
@@ -93,4 +93,4 @@ def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG):
         unit="N",
         description="Gravity force vector in NED frame",
     )
-    fr.effects(gravity_norm=mass * fr.math.vector([g_h[0]]))
+    fr.effects(gravity_norm=mass * fr.math.vector([g_h]))

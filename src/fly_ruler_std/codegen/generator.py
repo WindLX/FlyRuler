@@ -13,6 +13,7 @@ from pathlib import Path
 from string import Template
 
 import casadi as ca
+import pybind11
 from fly_ruler_core import CompiledModel
 
 from .config import CodegenConfig
@@ -56,19 +57,24 @@ def _create_casadi_functions(
         ["x_constrained"],
     )
 
-    # discrete_fn returns (xs, ys, effects_list) for multi-step
-    xs, ys_d, effects_d = model.discrete_fn(
-        t_sym, x_sym, xd_sym, u_sym, p_sym, n_steps=1
-    )
+    # Build one native step.  The public multi-step function does not return
+    # the final discrete state, so evaluate continuous_fn once at the new
+    # continuous state to recover the same xd/y/effects tuple used internally.
+    xs, _, _ = model.discrete_fn(t_sym, x_sym, xd_sym, u_sym, p_sym, n_steps=1)
     x_next = xs[0]
-    y_d = ys_d[0]
-    # effects discarded for native codegen
+    _, xd_next_d, y_d, effects_d = model.continuous_fn(
+        t_sym + model.dt,
+        x_next,
+        xd_sym,
+        u_sym,
+        p_sym,
+    )
     ca_discrete = ca.Function(
         "discrete_fn",
         [t_sym, x_sym, xd_sym, u_sym, p_sym],
-        [x_next, y_d],
+        [x_next, xd_next_d, y_d, effects_d],
         ["t", "x", "xd", "u", "p"],
-        ["x_next", "y"],
+        ["x_next", "xd_next", "y", "monitor"],
     )
 
     return ca_continuous, ca_constrain, ca_discrete
@@ -156,7 +162,7 @@ def generate_native_code(
     (output_dir / "wrapper.cpp").write_text(wrapper_cpp, encoding="utf-8")
 
     # 5. Generate CMakeLists.txt from template file
-    pybind11_root = Path(__file__).resolve().parents[3] / "extern" / "pybind11"
+    pybind11_cmake_dir = Path(pybind11.get_cmake_dir())
     casadi_include = Path(ca.__file__).parent / "include"
     enable_openmp = "ON" if config.vectorize else "OFF"
 
@@ -168,7 +174,7 @@ def generate_native_code(
     cmake_content = cmake_template.safe_substitute(
         MODULE_NAME=module_name,
         BUILD_TYPE=config.build_type,
-        PYBIND11_ROOT=str(pybind11_root),
+        PYBIND11_CMAKE_DIR=str(pybind11_cmake_dir),
         ENABLE_OPENMP=enable_openmp,
         OUTPUT_DIR=str(output_dir),
         CASADI_INCLUDE=str(casadi_include),

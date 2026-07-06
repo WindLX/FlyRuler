@@ -15,14 +15,14 @@ def main():
         fr.export(y_out=ss.y)
 
     compiler = fr.Compiler(
-        fr.CompilerSpec(integrator="euler", dt=0.1, backend="casadi")
+        fr.CompilerSpec(integrator="euler", dt=0.1, backend=fr.backends.casadi)
     )
     model = compiler.compile(Sys())
 
     spec = TrimSpec(
-        state_derivative={k: 0.0 for k in model.x_keys},
-        input_value={"u_in": 0.5},
-        input_bounds={"u_in": (-10, 10)},
+        state_derivative={k: 0.0 for k in model.x.keys},
+        input_value={"Root::u_in": 0.5},
+        input_bounds={"Root::u_in": (-10, 10)},
     )
 
     solver = TrimSolver(model, spec)

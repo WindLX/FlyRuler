@@ -6,11 +6,13 @@
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 import fly_ruler_core as fr
 from fly_ruler_core import Signal
 
 
-class AtmResult(dict[str, Signal]):
+class AtmResult(NamedTuple):
     """Atmos76 return type — dict-like with known keys."""
 
     density: Signal
@@ -52,14 +54,12 @@ def atmos76(altitude: Signal) -> AtmResult:
     sigma: Signal = delta / theta
 
     return AtmResult(
-        {
-            "density": rho0 * sigma,
-            "pressure": P0 * delta,
-            "temperature": T,
-            "speed_of_sound": fr.math.sqrt(gamma * R * T),
-            "pressure_ratio": delta,
-            "density_ratio": sigma,
-            "sqrt_density_ratio": fr.math.sqrt(sigma),
-            "temp_ratio": theta,
-        }
+        density=rho0 * sigma,
+        pressure=P0 * delta,
+        temperature=T,
+        speed_of_sound=fr.math.sqrt(gamma * R * T),
+        pressure_ratio=delta,
+        density_ratio=sigma,
+        sqrt_density_ratio=fr.math.sqrt(sigma),
+        temp_ratio=theta,
     )

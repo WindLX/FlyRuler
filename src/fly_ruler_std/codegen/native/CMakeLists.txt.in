@@ -9,9 +9,8 @@ set(CMAKE_BUILD_TYPE ${BUILD_TYPE})
 
 find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
 
-if(NOT TARGET pybind11::module)
-  add_subdirectory("${PYBIND11_ROOT}" "${CMAKE_BINARY_DIR}/pybind11-build" EXCLUDE_FROM_ALL)
-endif()
+list(APPEND CMAKE_PREFIX_PATH "${PYBIND11_CMAKE_DIR}")
+find_package(pybind11 CONFIG REQUIRED)
 
 set(SOURCES
   combined.c
