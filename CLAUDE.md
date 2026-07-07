@@ -74,7 +74,7 @@ All block parameters live here: look-up table breakpoints/values, motor time con
 - Constraints: `fr.constrain({state: expr})` enforces state bounds after integration (e.g., `rpm ≥ 0`).
 - Compilation: `Compiler(CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)).compile(ir)`.
 - Variable access: `model.x.read(x_flat, by="path")`, `model.y.read(y_flat, by="path")`; runtime mappings use full paths such as `Root.rb::quat` and `Root::motor_cmds`.
-- `discrete_fn(t0, x0, xd0, u, p, n_steps)` returns `(xs, ys, effects)` lists.
+- `discrete_fn(t0, x0, xd0, u, p)` returns `(x_next, xd_next, y, effects)`.
 - Resource payloads are embedded in the compiled plan; callers do not pass a resource registry.
 
 ### State / input / output dimensions
@@ -88,4 +88,4 @@ All block parameters live here: look-up table breakpoints/values, motor time con
 
 ### Testing pattern
 
-Tests use `CompilerSpec(integrator="euler")` for fast compilation. Access state/output via path-based keys like `model.x.read(xs[0], by="path")["Root.rotor::motor_rpms"]`.
+Tests use `CompilerSpec(integrator="euler")` for fast compilation. Access state/output via path-based keys like `model.x.read(x_next, by="path")["Root.rotor::motor_rpms"]`.

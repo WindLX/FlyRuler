@@ -103,17 +103,17 @@ def main() -> None:
         u_cmd = np.clip(u_trim + delta, -1.0, 1.0)
         u = model.u.build({"Root::motor_cmds": u_cmd})
         x = x_trim.copy()
+        xd = xd0.copy()
         print(f"\nCollective trim offset = {delta:+.2f}")
         print(f"{'t/s':>6}  {'z/m':>10}  {'vz/(m/s)':>12}  {'rpm_mean':>12}")
         for i in range(501):
             t = i * 0.01
-            xs, ys, _effects = model.discrete_fn(t, x, xd0, u, p0, 1)
-            x = xs[0]
-            y = model.y.read(ys[0], by="path")
+            x, xd, y, effects = model.discrete_fn(t, x, xd, u, p0)
+            y_map = model.y.read(y, by="path")
             if i % 50 == 0:
-                pos = y["Root::pos_ned"]
-                vel_ned = y["Root::vel_ned"]
-                rpm = y["Root::rpm"]
+                pos = y_map["Root::pos_ned"]
+                vel_ned = y_map["Root::vel_ned"]
+                rpm = y_map["Root::rpm"]
                 print(
                     f"{t:6.2f}  {pos[2]:10.3f}  {vel_ned[2]:12.3f}  {rpm.mean():12.1f}"
                 )

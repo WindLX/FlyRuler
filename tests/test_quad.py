@@ -56,8 +56,8 @@ class TestQuadSimulation:
         u0 = model.u.build({"Root::motor_cmds": np.zeros(4)})
         p0 = model.p.default()
 
-        xs, ys, _effects = model.discrete_fn(0.0, x0, xd0, u0, p0, 1)
-        y = model.y.read(ys[0], by="path")
+        x, xd, y, effects = model.discrete_fn(0.0, x0, xd0, u0, p0)
+        y = model.y.read(y, by="path")
 
         # pos_ned should be 3 components
         assert len(y["Root::pos_ned"]) == 3

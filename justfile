@@ -74,9 +74,29 @@ example-free-fall:
     echo "Running free-fall example..."
     uv run python examples/free_fall.py
 
-# 运行阶跃响应示例
+# 检查模型拓扑、布局和生成代码接口
+example-inspect:
+    echo "Inspecting model layout..."
+    uv run python examples/inspect_model.py
+
+# 运行标称仿真并使用标准 Recorder 保存结果
+example-simulate:
+    echo "Running nominal simulation..."
+    uv run python examples/simulate.py
+
+# 运行简单扰动场景
+example-disturbances:
+    echo "Running disturbance scenarios..."
+    uv run python examples/disturbances.py
+
+# 使用标准 trim / linearize API
+example-trim:
+    echo "Running trim and linearization example..."
+    uv run python examples/trim_linearize.py
+
+# 旧名称：运行 hover trim + simulation 示例
 example-hover:
-    echo "Running step-response example..."
+    echo "Running hover example..."
     uv run python examples/hover_sim.py
 
 # 对比 CasADi / NumPy / JAX 代码生成后端

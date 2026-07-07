@@ -224,8 +224,8 @@ xd = model.xd.build()
 u = model.u.build({"Root::motor_cmds": [0.0, 0.0, 0.0, 0.0]})
 p = model.p.default()
 
-xs, ys, _effects = model.discrete_fn(0.0, x, xd, u, p, 1)
-y = model.y.read(ys[0], by="path")
+x, xd, y, _effects = model.discrete_fn(0.0, x, xd, u, p)
+y = model.y.read(y, by="path")
 
 print(y["Root::pos_ned"])
 print(y["Root::rpm"])

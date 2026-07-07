@@ -38,11 +38,10 @@ def main() -> None:
 
     for i in range(501):
         t = i * 0.01
-        xs, ys, _effects = model.discrete_fn(t, x, xd, u0, p0, 1)
-        x = xs[0]
-        y = model.y.read(ys[0], by="path")
+        x, xd, y, effects = model.discrete_fn(t, x, xd, u0, p0)
+        y_map = model.y.read(y, by="path")
         if i % 50 == 0:
-            pos, vel = y["Root::pos_ned"], y["Root::vel_ned"]
+            pos, vel = y_map["Root::pos_ned"], y_map["Root::vel_ned"]
             print(
                 f"{t:6.2f}  {pos[0]:8.3f}  {pos[1]:8.3f}  {pos[2]:8.3f}  "
                 f"{vel[0]:10.3f}  {vel[1]:10.3f}  {vel[2]:10.3f}"

@@ -70,9 +70,9 @@ class TestQuadRotorMotor:
         u0 = model.u.build({"Root::motor_cmds": np.ones(4)})
         p0 = model.p.default()
 
-        xs, _ys, _effects = model.discrete_fn(0.0, x0, xd0, u0, p0, 1)
+        x, xd, y, effects = model.discrete_fn(0.0, x0, xd0, u0, p0)
         # Motor RPMs should be present in state (path-based key)
-        x1 = model.x.read(xs[0], by="path")
+        x1 = model.x.read(x, by="path")
         rpm_key = [k for k in x1 if "motor_rpms" in k][0]
         assert len(x1[rpm_key]) == 4
 
@@ -117,8 +117,8 @@ class TestQuadRotorAerodynamics:
         )
         p0 = model.p.default()
 
-        _xs, ys, _effects = model.discrete_fn(0.0, x0, xd0, u0, p0, 1)
-        y = model.y.read(ys[0], by="path")
+        _x, xd, y, effects = model.discrete_fn(0.0, x0, xd0, u0, p0)
+        y = model.y.read(y, by="path")
         # No velocity => no drag; symmetric thrust => no roll/pitch moment
         np.testing.assert_allclose(y["Root::force"][:2], 0.0, atol=1e-6)
         np.testing.assert_allclose(y["Root::moment"], 0.0, atol=1e-6)

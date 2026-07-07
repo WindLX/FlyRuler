@@ -11,20 +11,19 @@ import importlib.util
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
-from typing import Any, cast
+from typing import Any
 
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen import JAXCodeGen
-
-from fr_quad.blocks import QuadRotorConfig
-from fr_quad.config import load_config
-from fr_quad.system import QuadSystem, build_initial_state
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DT = 0.01
-INTEGRATOR = "rk4"
+from _common import (
+    DT,
+    INTEGRATOR,
+    PROJECT_ROOT,
+    build_system,
+    load_example_config,
+    nominal_state,
+    to_numpy,
+)
 
 
 @dataclass
@@ -38,9 +37,7 @@ class BackendResult:
 
 
 def _to_numpy(value: Any) -> np.ndarray:
-    if hasattr(value, "full"):
-        return np.asarray(value.full(), dtype=float).reshape(-1)
-    return np.asarray(value, dtype=float).reshape(-1)
+    return to_numpy(value)
 
 
 def _generated_source_path(backend: str) -> Path:
@@ -57,10 +54,8 @@ def _backend_obj(name: str) -> fr.Backend:
 
 def _compile_and_eval(
     backend: str,
-    rotor_config: QuadRotorConfig,
+    rotor_config: Any,
 ) -> BackendResult:
-    ir = cast(fr.PyIrBuilder, QuadSystem(rotor_config, name="quad"))
-
     t0 = perf_counter()
     model = fr.Compiler(
         fr.CompilerSpec(
@@ -69,11 +64,11 @@ def _compile_and_eval(
             dt=DT,
             output_dir=str(PROJECT_ROOT),
         )
-    ).compile(ir)
+    ).compile(build_system(rotor_config))
     compile_ms = (perf_counter() - t0) * 1000.0
 
     p0 = model.p.default()
-    x0 = build_initial_state(model, rotor_config)
+    x0 = nominal_state(model, rotor_config)
     xd0 = model.xd.build()
     u0 = model.u.build({"Root::motor_cmds": np.zeros(4)})
 
@@ -106,18 +101,6 @@ def _compile_and_eval(
     )
 
 
-def _generate_jax_source_only(rotor_config: QuadRotorConfig) -> Path:
-    ir = cast(fr.PyIrBuilder, QuadSystem(rotor_config, name="quad"))
-    plan = PyCompiler.compile_from_builder(ir)
-    JAXCodeGen().generate_source(
-        plan,
-        dt=DT,
-        integrator=INTEGRATOR,
-        output_dir=str(PROJECT_ROOT),
-    )
-    return _generated_source_path("jax")
-
-
 def _max_abs_diff(a: np.ndarray, b: np.ndarray) -> float:
     if a.size == 0 and b.size == 0:
         return 0.0
@@ -139,15 +122,13 @@ def _source_quality_flags(path: Path) -> str:
 
 
 def main() -> None:
-    rotor_config = load_config(PROJECT_ROOT / "config.toml")
+    rotor_config = load_example_config()
 
     backends = ["casadi", "numpy"]
-    source_only: list[tuple[str, Path]] = []
     if importlib.util.find_spec("jax") is not None:
         backends.append("jax")
     else:
-        print("JAX is not installed; generating JAX source only.")
-        source_only.append(("jax", _generate_jax_source_only(rotor_config)))
+        print("JAX is not installed; skipping JAX runtime comparison.")
 
     results: list[BackendResult] = []
     for backend in backends:
@@ -174,8 +155,6 @@ def main() -> None:
     print("\nGenerated files:")
     for result in results:
         print(f"  {result.backend}: {result.source_path}")
-    for backend, path in source_only:
-        print(f"  {backend}: {path} ({_source_quality_flags(path)}, source only)")
 
 
 if __name__ == "__main__":
