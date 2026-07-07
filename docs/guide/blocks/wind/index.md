@@ -1,6 +1,6 @@
 # Wind
 
-风场类 Block 提供从前端稳态风到随机湍流的全套外界扰动模型。
+风场类 Block 提供从稳态风、风切变到随机湍流的外界扰动模型。稳态风和风向由 `SteadyWind` 负责，风切变由 `WindShear` 负责，`DrydenTurbulence` 只负责标准 Dryden 阵风滤波。
 
 ## Block 列表
 

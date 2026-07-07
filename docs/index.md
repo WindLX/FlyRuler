@@ -19,15 +19,15 @@ def Demo():
 
 builder = Demo(name="demo")
 model = fr.Compiler(
-    fr.CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
-).compile(builder, NumpyBackend)
+    fr.CompilerSpec(integrator="rk4", dt=0.01, backend=fr.backends.numpy)
+).compile(builder)
 
 A = np.array([[0.0, 1.0], [-4.0, -1.2]])
 B = np.array([[0.0], [1.0]])
 C = np.array([[1.0, 0.0]])
 D = np.array([[0.0]])
 
-p_paths = {k: v for k, v in zip(model.p_keys, [A, B, C, D])}
+p_paths = {k: v for k, v in zip(model.p.keys, [A, B, C, D])}
 p = model.p.build(p_paths)
 x = model.x.build({"x": np.array([1.0, 0.0])})
 xd = model.xd.build()

@@ -23,6 +23,8 @@ FlyRuler 开发者手册面向需要理解内核机制、扩展标准库或参�
 | [内核](/dev/core/)            | Rust 内核：拓扑模型、分析管线、FFI 绑定、编译器       |
 | [标准库](/dev/std/)           | Python 标准库：后端抽象、Block 开发、积分器、注册机制 |
 | [Plot 开发](/dev/plot-dev)    | `fly_ruler_plot` 的架构与扩展                         |
+| [Graph 开发](/dev/graph-dev)  | `fly_ruler_graph` 的拓扑浏览、布局和前端状态管理       |
+| [fly_ruler_proto](/dev/proto) | 协议运行时、时序 Store、Web 控制台和外部绑定           |
 | [部署指南](/dev/deployment)   | 各组件的构建与部署                                    |
 
 ## 开发命令速查
@@ -45,6 +47,12 @@ cd toolkit/fly_ruler_plot && deno task dev -- --data-dir ../../packages/fly_rule
 
 # Plot 服务端测试
 cd toolkit/fly_ruler_plot && deno task test
+
+# Graph 工具
+cd toolkit/fly_ruler_graph && pnpm build && deno task test
+
+# 协议运行时
+cd packages/fly_ruler_proto && just check && just test
 
 # 文档站
 cd fly_ruler_docs && pnpm docs:dev

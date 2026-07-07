@@ -128,6 +128,15 @@ export default defineConfig({
           ],
         },
         {
+          text: "模型库",
+          collapsed: false,
+          items: [
+            { text: "概览", link: "/guide/models/" },
+            { text: "fr_quad", link: "/guide/models/fr-quad" },
+            { text: "fr_gtm", link: "/guide/models/fr-gtm" },
+          ],
+        },
+        {
           text: "RL 环境",
           items: [
             { text: "概览", link: "/guide/env" },
@@ -185,6 +194,12 @@ export default defineConfig({
             { text: "Graph 开发", link: "/dev/graph-dev" },
           ],
         },
+        {
+          text: "协议运行时",
+          items: [
+            { text: "fly_ruler_proto", link: "/dev/proto" },
+          ],
+        },
       ],
       "/api/": [
         {
@@ -196,6 +211,7 @@ export default defineConfig({
             { text: "Env Python API", link: "/api/env-api" },
             { text: "Plot HTTP API", link: "/api/plot-api" },
             { text: "Graph HTTP API", link: "/api/graph-api" },
+            { text: "Proto Runtime API", link: "/api/proto-api" },
           ],
         },
       ],

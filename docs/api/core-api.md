@@ -124,7 +124,7 @@ norm = m.norm(vec)
 ## Resources
 
 资源是可序列化的外部对象声明。数据完全留在 Python 侧，Rust IR 只保存资源
-元数据（名称、种类、形状、数据类型）。目前支持插值器：
+元数据（名称、种类、形状、数据类型）。大数组默认外置为 payload，避免系统 JSON 和生成源码包含完整查表数据。目前支持插值器：
 
 ```python
 table = fr.resource.interpolator(
@@ -153,17 +153,20 @@ model = fr.Compiler(
 | `continuous_fn(t, x, xd, u, p, **kw)` | 返回 `(xdot, xd_next, y, effects)` |
 | `discrete_fn(t, x, xd, u, p, **kw)` | 返回 `(xs, ys, effects_list)`，支持多步轨迹 |
 | `constrain_fn(t, x, xd, u, p, **kw)` | 返回约束后的 `x` |
-| `x / xdot / xd / u / p / y` | `VariableSpace` |
+| `x / xdot / xd / u / p / y / effects` | `VariableView` |
 | `model.p.build({})` | 用 `fr.param(default=...)` 自动补缺失参数 |
-| `get_effects(flat)` | 读取 effects（替代旧版 `get_monitor`） |
+| `model.effects.read(flat)` | 读取 effects（替代旧版 `get_monitor`） |
 | `param_defaults` | 路径到默认值的 dict |
+| `export_layout_markdown(path=None, *, include_defaults=False)` | 导出 `x/xdot/xd/u/p/y` 向量布局说明 |
 | `plan` | `PyCompiledPlan` |
 | `dt` | 步长 |
+
+`dump_system()` / `dump_system_to_file()` 默认输出轻量 payload。需要调试完整表达式或内联数组时，使用显式参数切换 payload 输出模式。
 
 ## Public Types
 
 `Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、
-`SystemDefinition`、`VariableSpace`、`Compiler`、`CompilerSpec`、
+`SystemDefinition`、`VariableView`、`Compiler`、`CompilerSpec`、
 `CompiledModel`、`MathNamespace`、`ResourceNamespace`、`ButcherTableau`、
 `get_tableau`、`Backend`、`NumPyBackend`、`CasADiBackend`、`JAXBackend`、
 `ManifoldType`、`ManifoldIndicesPlan`、

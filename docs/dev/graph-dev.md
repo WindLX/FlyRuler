@@ -8,8 +8,8 @@
 | ---- | ----------------------------- | -------------------------------- |
 | 后端 | Deno + Hono + TypeScript      | HTTP API + 静态文件服务 + SPA fallback |
 | CLI  | Cliffy                        | 命令行框架，支持子命令与类型安全 |
-| 前端 | Vue 3 + Pinia + Vue Flow      | 交互式节点图编辑器               |
-| 布局 | dagre                         | 自动节点布局（从左到右 LR）      |
+| 前端 | Vue 3 + Pinia + Vue Flow      | 交互式节点图浏览器               |
+| 布局 | dagre                         | 中间语义节点布局，根输入/输出固定两侧 |
 | 样式 | Tailwind CSS 4                | 暗色 / 亮色主题                  |
 | 图标 | lucide-vue-next               | SVG 图标库                       |
 | 打包 | `deno compile --self-extracting` | 单文件 CLI 可执行程序         |
@@ -50,7 +50,7 @@ toolkit/fly_ruler_graph/
 
 ```
 Python System 对象
-  │  dump_system_to_file()
+  │  dump_system_to_file(payloads="external")
   ▼
 磁盘 JSON 文件
   │  Deno.readTextFile() + JSON.parse()
@@ -76,7 +76,8 @@ Vue Flow 画布 + 侧边栏面板
 - `loadSystem()` — 从 API 获取 `SystemData` 并存入 Pinia ref
 - `pathStack` — 层级导航栈（当前版本中 `currentSystem` 始终为根系统）
 - `currentSystem` — 根据当前路径栈计算当前作用域的系统数据
-- `currentNodes` / `currentEdges` — 将当前系统数据转换为 Vue Flow 格式（含 dagre 布局坐标）
+- `currentNodes` / `currentEdges` — 将当前系统数据转换为 Vue Flow 格式
+- `showExpressionNodes` — 控制 synthetic expression block 是 mini 节点还是完整 Block
 - `selectedNodeId` — 当前选中节点 ID
 - `selectedBlock` / `selectedSubsystem` / `selectedExposedInput` / `selectedExposedOutput` — 基于选中 ID 的计算属性
 
@@ -103,7 +104,15 @@ Vue Flow 画布 + 侧边栏面板
 - **BlockNode** — 带输入/输出/状态/参数句柄的 Vue Flow 节点
 - **SubsystemNode** — 子系统节点，可双击进入
 - **ExposedPortNode** — 暴露端口节点（IN / OUT）
-- **FlowCanvas** — 画布容器，含 dagre 自动布局和空的系统提示
+- **ExpressionNode** — 紧凑表达式节点，保留连接细节但降低拓扑噪声
+- **FlowCanvas** — 画布容器，含分层自动布局、表达式节点开关和稳定 fitView
+
+### 布局策略
+
+- 系统输入固定在最左侧紧凑列，系统输出固定在最右侧紧凑列。
+- Block、Subsystem 和表达式节点作为中间语义节点参与 dagre。
+- 默认将 `_expr_` synthetic block 渲染为 mini 节点；调试时可展开为完整 Block。
+- 子系统和面包屑导航完成布局后再执行 `fitView`，避免聚焦到旧节点或局部节点。
 
 ## 后端 API
 

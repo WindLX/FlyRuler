@@ -5,3 +5,4 @@
 - [Env API](./env-api) — 仿真环境集成
 - [Plot API](./plot-api) — 数据可视化工具
 - [Graph API](./graph-api) — 可视化建模工具
+- [Proto Runtime API](./proto-api) — 实时状态协议、会话和回放接口

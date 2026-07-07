@@ -17,7 +17,7 @@
 
 ## `GET /api/system`
 
-返回完整的 `SystemData` JSON，即由 `fly_ruler_core.serializers.dump_system_to_file()` 生成的系统拓扑数据。
+返回 `SystemData` JSON，即由 `fly_ruler_core.serializers.dump_system_to_file()` 生成的系统拓扑数据。默认建议使用轻量 payload 输出，避免大插值表或大参数默认值阻塞前端。
 
 **响应：**
 
@@ -67,13 +67,13 @@
 | `blocks[].type_id` | string | Block 类名 |
 | `blocks[].config` | object | Block 实例化配置参数 |
 | `blocks[].inputs` / `outputs` / `states` / `discrete_states` / `params` | object | 顶层端口声明，键为端口名，值为 `PortDecl` |
-| `blocks[].output_exprs` / `dynamics` / `next_step` / `constraints` / `effects` | object | 代码生成元数据 |
+| `blocks[].output_exprs` / `dynamics` / `next_step` / `constraints` / `effects` | object | 代码生成元数据；轻量 JSON 可省略完整表达式 |
 | `connections` | object[] | 当前层级内部连接列表 |
 | `connections[].src` | string | 源端口相对路径，格式 `owner::port_name` |
 | `connections[].dst` | string | 目标端口相对路径 |
 | `system_inputs` | object[] | 暴露输入端口列表，含 `signal_kind` 标记 |
 | `system_outputs` | object[] | 暴露输出端口列表 |
-| `resources` | object | 资源元数据（`Record<string, ResourceMeta>`） |
+| `resources` | object | 资源元数据（`Record<string, ResourceMeta>`），大 payload 以外置引用或摘要表示 |
 | `subsystems` | object[] | 递归嵌套的子系统列表（当前实现恒为空） |
 
 ### 端口路径规则

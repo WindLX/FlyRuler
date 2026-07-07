@@ -35,11 +35,14 @@ MIL-F-8785C Dryden 随机湍流模型。以白噪声驱动，输出机体系阵�
 
 ## Config
 
-| 字段                | 类型  | 默认值 | 说明                                           |
-| ------------------- | ----- | ------ | ---------------------------------------------- |
-| `wind_speed_low`    | float | None   | 覆盖参数默认值；为 None 时使用 `15.0` m/s     |
-| `scale_length_high` | float | None   | 覆盖参数默认值；为 None 时使用 `533.4` m      |
-| `wing_span`         | float | None   | 覆盖参数默认值；为 None 时使用 `10.0` m       |
+| 字段                       | 类型  | 默认值 | 说明                                      |
+| -------------------------- | ----- | ------ | ----------------------------------------- |
+| `wind_speed_low`           | float | None   | 覆盖参数默认值；为 None 时使用 `15.0` m/s |
+| `scale_length_high`        | float | None   | 覆盖参数默认值；为 None 时使用 `533.4` m  |
+| `wing_span`                | float | None   | 覆盖参数默认值；为 None 时使用 `10.0` m   |
+| `expose_wind_speed_low`    | bool  | True   | 是否声明低空风速为运行时参数              |
+| `expose_scale_length_high` | bool  | True   | 是否声明高空尺度长度为运行时参数          |
+| `expose_wing_span`         | bool  | True   | 是否声明翼展为运行时参数                  |
 
 ## 参数
 
@@ -61,7 +64,7 @@ MIL-F-8785C Dryden 随机湍流模型。以白噪声驱动，输出机体系阵�
 
 ## 使用说明
 
-- `turb_prob <= 1e-3` 时输出全部置零（关闭湍流）
+- `DrydenTurbulence` 只实现标准湍流成形滤波；是否按场景关闭湍流由上层模型处理
 - 空速和高度输入为 SI 单位，内部转换为 ft/fts 计算后再转回
 - 输出在 BODY 坐标系，可直接叠加到 `RigidBody6DOF` 的力/力矩输入
 

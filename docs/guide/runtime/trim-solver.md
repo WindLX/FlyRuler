@@ -14,7 +14,7 @@ spec = TrimSpec(
     state_value={"rigid_body_6dof.pos_ned[2]": -1000.0},
 
     # 状态导数 = 0（稳态条件）
-    state_derivative={k: 0.0 for k in model.x_keys},
+    state_derivative={k: 0.0 for k in model.x.keys},
 
     # 固定输入
     input_value={"control_input": 0.5},

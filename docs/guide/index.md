@@ -13,9 +13,11 @@ FlyRuler 用户手册面向使用本工具链进行飞行器动力学建模与�
 | [Block 参考](/guide/blocks/)       | 需要查 Block         | 全部 18 个标准 Block 的端口、参数、数学方程和使用说明      |
 | [函数库](/guide/libs/)             | 需要算坐标/大气/姿态 | 坐标变换、标准大气、四元数、单位换算等工具函数             |
 | [运行时工具](/guide/runtime)       | 需要记录/配平/线性化 | Recorder 输出、TrimSolver 配平、LinearizationSolver 线性化 |
+| [模型库](/guide/models/)           | 需要现成模型         | `fr_quad`、`fr_gtm` 等可运行模型和示例                      |
 | [RL 环境](/guide/env)              | 需要强化学习训练     | NumpyEnv / JaxEnv / CasADiEnv、向量化环境                  |
 | [建模约定](/guide/conventions)     | 需要知道规范         | 坐标系、单位、端口命名、Recorder 列格式等统一约定          |
 | [Plot 工具](/guide/plot)           | 需要可视化           | 如何启动 fly_ruler_plot 并交互式分析仿真结果               |
+| [Graph 工具](/guide/graph)         | 需要检查拓扑         | 如何浏览 System JSON、子系统和表达式节点                   |
 
 ## 典型工作流
 

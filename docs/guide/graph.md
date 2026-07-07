@@ -1,6 +1,6 @@
 # Graph 工具
 
-`fly_ruler_graph` 是系统拓扑可视化编辑器，用于浏览和检查由 `fly_ruler_core` 构建的分层 System 模型。它将 `dump_system_to_file()` 生成的 JSON 文件渲染为交互式节点图，支持层级导航、端口检查和接口别名展示。
+`fly_ruler_graph` 是系统拓扑可视化浏览器，用于检查由 `fly_ruler_core` 构建的分层 System 模型。它将 `dump_system_to_file()` 生成的轻量 JSON 渲染为交互式节点图，支持层级导航、端口检查、接口别名、表达式 mini 节点和分层自动布局。
 
 ## 快速安装
 
@@ -66,18 +66,18 @@ pnpm dev
 启动后界面分为三个区域：
 
 - **左侧概览栏**：当前层级的系统名称、统计信息（Blocks / Subsystems / Connections）、暴露端口列表、接口别名和子系统/Block 清单
-- **中央画布**：Vue Flow 交互式节点图，展示 Block、Subsystem 和暴露端口节点，通过 dagre 自动布局
+- **中央画布**：Vue Flow 交互式节点图，展示 Block、Subsystem、表达式 mini 节点和暴露端口节点，通过分层 dagre 自动布局
 - **右侧检查器**：选中节点的详细信息，根据节点类型（Block / Subsystem / 暴露端口）展示不同内容
 
 ### 拓扑浏览
 
 1. **查看系统概览**：左侧栏显示当前层级的全部 Block 和 Subsystem 列表，点击可选中
 2. **选中节点**：单击节点在右侧检查器查看详细信息
-3. **主题切换**：支持暗色/亮色主题，设置持久化到 localStorage
+3. **进入子系统**：双击 Subsystem 节点进入内部层级，使用面包屑返回上级
+4. **表达式节点**：默认显示为紧凑 mini 节点；打开“展开表达式节点”后可查看完整低层表达式拓扑
+5. **主题切换**：支持暗色/亮色主题，设置持久化到 localStorage
 
-::: warning 子系统导航
-子系统层级导航（双击进入子系统/面包屑返回）已在 UI 框架中预留，当前版本暂未启用。显示内容始终为根系统层级。
-:::
+自动布局会把系统输入固定在左侧紧凑列，系统输出固定在右侧紧凑列，中间只让语义 Block、Subsystem 和表达式节点参与 dagre 排布。
 
 ### 检查器详情
 
@@ -140,7 +140,7 @@ pnpm dev
 | `system_outputs` | 暴露输出端口 |
 | `resources` | 资源元数据（`Record<string, ResourceMeta>`） |
 
-Block 端口（`inputs`、`outputs`、`states`、`discrete_states`、`params`）在顶层直接出现，不再嵌套在 `interface` 包装中。Block 还包含代码生成元数据字段（`output_exprs`、`dynamics`、`next_step`、`constraints`、`effects`）。
+Block 端口（`inputs`、`outputs`、`states`、`discrete_states`、`params`）在顶层直接出现，不再嵌套在 `interface` 包装中。轻量 JSON 默认不展开完整表达式 payload；大 resource 和参数默认值以摘要或外置引用展示。Block 仍可包含代码生成元数据字段（`output_exprs`、`dynamics`、`next_step`、`constraints`、`effects`），Graph 会将 synthetic expression block 渲染为 mini 节点。
 
 ## 技术栈
 

@@ -106,7 +106,7 @@ $$
 
 **职责**：
 - 为每个 Block 生成 `SlicePlan`：描述该 Block 的输入/输出/状态/参数在全局向量中的切片位置
-- 生成 `VariableSpacePlan` 和 `VariableRefPlan`，供 Python `VariableSpace` 进行 pack/unpack
+- 生成 `VariableSpacePlan` 和 `VariableRefPlan`，供 Python `VariableView` 进行 pack/unpack
 - `BlockContext` 聚合分析结果，供 CodeGen 模板生成 block 函数
 
 ## 7. artifact（产物）
@@ -143,7 +143,7 @@ src/compiler/
 | `ProbeMapping`        | `EffectLayout`          | effect / probe 布局     |
 | `ExecutionPlan`（顶层） | 吸收进 `CompiledPlan`   | 由 `PyCompiledPlan` 暴露 |
 | —                     | `BlockProgram`          | 每个 Block 的编译元数据 |
-| —                     | `VariableSpacePlan`     | 变量空间 pack/unpack    |
+| —                     | `VariableSpacePlan`     | `VariableView` 的布局计划 |
 | —                     | `VariableRefPlan`       | 单个变量的引用计划      |
 
 ## 可测试性

@@ -79,7 +79,7 @@ xd = model.xd.build()  # 离散状态初值（本例无离散状态）
 
 - `model.p.build(...)` 按顶层参数名填充参数
 - `model.x.build(...)` 按顶层状态名设置连续状态初值
-- `model.u.names()`、`model.y.names()` 可以查看模型公开输入和输出
+- `model.u.names`、`model.y.names` 可以查看模型公开输入和输出
 
 > **提示**：标准 Block 已声明安全默认值。快速原型时可以直接写 `p = model.p.build({})`，缺失的参数会自动填充。真实模型建议显式覆盖物理参数。
 

@@ -1,6 +1,6 @@
 # 系统架构
 
-FlyRuler 采用「Rust 内核 + Python 标准库 + Deno 工具链」三层结构。
+FlyRuler 采用「Rust 内核 + Python 标准库 + Deno/Node 工具链」三层结构，并通过 `fly_ruler_proto` 连接实时状态流和外部仿真器。
 
 ## 总体视图
 
@@ -10,6 +10,8 @@ User / Engineer
    ├── fly_ruler_graph (Deno)     ← 拓扑可视化浏览
    │
    ├── fly_ruler_plot (Deno)      ← Parquet 数据可视化
+   │
+   ├── fly_ruler_proto (Rust)     ← 实时协议、时序数据和外部桥接
    │
    ├── fly_ruler_env (Python)     ← RL 训练环境（可选）
    │
@@ -67,6 +69,12 @@ Deno 单进程应用：Hono + DuckDB + Vue 3 + ECharts。
 
 支持编译为单文件 CLI 可执行程序，无需运行时依赖。
 
+### `fly_ruler_proto` — 协议运行时
+
+Rust + Vue 应用：protobuf/UDP 状态流、内存时序 Store、Parquet 持久化、HTTP/WS 管理 API 和内置 Web 控制台。
+
+它面向实时状态流、会话回放和外部仿真器桥接。Python、Godot 和 MSFS 2024 绑定复用同一套 `proto/fly_ruler.proto` wire schema。
+
 ## 数据流
 
 ```text
@@ -85,6 +93,8 @@ fr.export      CodeGen backend
             fly_ruler_env                                    Hono API
             (reset / step)                                   → Vue Flow
                                                                 (拓扑)
+
+fly_ruler_proto 位于仿真推进链路外侧，接收外部状态流并提供实时监控、会话保存和回放；它可与 FlyRuler 生成的模型配合使用，也可作为独立状态中间件运行。
 ```
 
 ## 分析管线（Rust Core 内部）
@@ -127,3 +137,4 @@ SystemIr
 - [编译器](/dev/core/compiler)
 - [Graph 开发](/dev/graph-dev)
 - [Plot 开发](/dev/plot-dev)
+- [fly_ruler_proto](/dev/proto)

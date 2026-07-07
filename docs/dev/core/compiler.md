@@ -42,6 +42,8 @@ model = fr.Compiler(spec).compile(builder, NumpyBackend)
 
 Rust 只处理元数据（路径、维度、类型、连接关系）；真正的 block 表达式求值代码和系统编排代码由 Python CodeGen 生成。Resource 数据也完全留在 Python 侧，Rust IR 只保存资源元数据。
 
+大数组 payload（默认超过 1024 个元素）会从系统 JSON 和生成源码中剥离。落盘 codegen 时，编译器在源码旁生成 `<model>_<backend>_assets.npz` 和 `<model>_<backend>_layout.md`；内存编译时，payload 直接注入执行命名空间。
+
 ## CodeGen 后端
 
 ### `NumPyCodeGen`
@@ -116,20 +118,23 @@ Jinja2 模板位于 `codegen/templates/`，包括：
 | `plan` | `PyCompiledPlan`，包含 routing / layout / schedule / contexts 等元数据 |
 | `dt` | 仿真步长 |
 | `backend` | 生成该模型时使用的 Python backend 类 |
-| `x`, `xdot`, `xd`, `u`, `p`, `y` | `VariableSpace`，用于 pack/unpack 扁平向量 |
+| `x`, `xdot`, `xd`, `u`, `p`, `y`, `effects` | `VariableView`，用于 pack/unpack 扁平向量 |
 | `continuous_fn` | `(t, x, xd, u, p, **kw) -> (xdot, xd_next, y, effects)` |
 | `discrete_fn` | `(t, x, xd, u, p, **kw) -> (xs, ys, effects_list)` |
 | `constrain_fn` | `(t, x, xd, u, p, **kw) -> x_constrained` |
-| `build_x / build_xdot / build_xd / build_u / build_p` | 从路径字典构建扁平向量 |
-| `get_x / get_xdot / get_xd / get_u / get_p / get_y` | 从扁平向量读取路径字典 |
+| `model.<space>.build(...)` | 从路径/变量名字典构建扁平向量 |
+| `model.<space>.read(..., by="path" \| "name")` | 从扁平向量读取字典 |
 | `get_effects(flat)` | 读取 effects（替代旧版的 `get_monitor`） |
 | `param_defaults` | 路径到默认值的 dict，来自 `fr.param(default=...)` |
+| `export_layout_markdown(path=None, *, include_defaults=False)` | 导出 `x/xdot/xd/u/p/y` 向量布局说明 |
 
 ## 参数默认值
 
 `fr.param(default=...)` 的默认值保存在 `CompiledModel.param_defaults` 中。
 `model.p.build({})` 会自动使用默认值；没有默认值的参数补零。默认值不改变
 Rust layout，只影响参数向量构建和 effect tracing。
+
+较大的参数默认值会进入 payload registry；Graph 和轻量 JSON 只显示形状、dtype、大小和 checksum 摘要，`model.p.build()` 对外行为不变。
 
 ## 设计边界
 
