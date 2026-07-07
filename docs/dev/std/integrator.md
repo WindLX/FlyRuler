@@ -278,7 +278,7 @@ discrete_fn(t, x, xd, u, p):
            apply RK update（Euclidean: 加法; SO3: q * Exp(phi)）
     2. 每步结束后调用 constrain_fn → x_normalized
     3. 组装当前步的输出 y 和 effects
-    4. 返回 (xs, ys, effects_list)
+    4. 返回 (x_next, xd_next, y, effects)
 ```
 
 关键分工：

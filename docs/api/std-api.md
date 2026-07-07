@@ -190,7 +190,7 @@ class CodegenConfig:
 `codegen()` 返回的 `NativeCompiledModel` 与输入的 `CompiledModel` 字段完全一致：
 
 - `continuous_fn(t, x, xd, u, p)` — 返回 `(xdot, xd_next, y, effects)`
-- `discrete_fn(t, x, xd, u, p)` — 返回 `(xs, ys, effects_list)`
+- `discrete_fn(t, x, xd, u, p)` — 返回 `(x_next, xd_next, y, effects)`
 - `constrain_fn(t, x, xd, u, p)` — 返回约束后的 `x`
 - `plan` — `PyCompiledPlan`
 

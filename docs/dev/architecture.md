@@ -13,7 +13,7 @@ User / Engineer
    │
    ├── fly_ruler_proto (Rust)     ← 实时协议、时序数据和外部桥接
    │
-   ├── fly_ruler_env (Python)     ← RL 训练环境（可选）
+   ├── fly_ruler_rl (Python)      ← RL 训练环境（可选）
    │
    └── fly_ruler_std (Python)     ← 建模、运行、记录
          │
@@ -48,7 +48,7 @@ Python 侧对应：建模 DSL（`@fr.block` / `@fr.system`）、`Compiler` / `Co
 | `runtime/`    | Recorder、TrimSolver、LinearizationSolver                  |
 | `codegen/`    | CasADi 模型 → C++ 原生代码生成（含 OpenMP 批量执行）       |
 
-### `fly_ruler_env` — 强化学习环境
+### `fly_ruler_rl` — 强化学习环境
 
 | 模块            | 职责                                                           |
 | --------------- | -------------------------------------------------------------- |
@@ -84,13 +84,13 @@ Python 建模              编译                      仿真推进             
   ↓                  from_builder()            ↓                    ↓               ↓
 PyIrBuilder   →   Rust 7-step pipeline   continuous_fn          .save()        Hono API
   ↓             →   PyCompiledPlan      constrain_fn            → .parquet    → ECharts
-fr.connect          ↓                     (xs, ys, effects)      + .json       (数据)
+fr.connect          ↓                     (x_next, xd_next, y, effects)      + .json       (数据)
 fr.export      CodeGen backend
                (NumPy / CasADi / JAX)
                    ↓
                 CompiledModel                                  fly_ruler_graph
                    ↓                                                ↓
-            fly_ruler_env                                    Hono API
+            fly_ruler_rl                                     Hono API
             (reset / step)                                   → Vue Flow
                                                                 (拓扑)
 

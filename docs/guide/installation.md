@@ -25,7 +25,7 @@ cd packages/fly_ruler_std
 uv sync --extra jax
 
 # （可选）安装 RL 环境
-cd packages/fly_ruler_env
+cd packages/fly_ruler_rl
 just setup
 ```
 
@@ -77,5 +77,5 @@ pnpm install
 ```bash
 python -c "import fly_ruler_core; print('core OK')"
 python -c "import fly_ruler_std; print('std OK')"
-python -c "import fly_ruler_env; print('env OK')"
+python -c "import fly_ruler_rl; print('rl OK')"
 ```

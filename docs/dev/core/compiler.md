@@ -56,7 +56,7 @@ Rust 只处理元数据（路径、维度、类型、连接关系）；真正的
 
 ### `JAXCodeGen`
 
-生成 `jnp.*` 代码；`discrete_fn` 使用 `jax.lax.scan` 实现多步轨迹积分，天然兼容 `vmap` / `jit`。
+生成 `jnp.*` 代码；`discrete_fn` 使用 `单步 JAX 函数` 实现单步积分积分，天然兼容 `vmap` / `jit`。
 
 ### 共享结构
 
@@ -93,7 +93,7 @@ Jinja2 模板位于 `codegen/templates/`，包括：
 `discrete_fn(t, x, xd, u, p, **kw)`：
 
 ```text
-返回 (xs, ys, effects_list)
+返回 (x_next, xd_next, y, effects)
 ```
 
 - 在内部使用 `ButcherTableau` 内联积分多步
@@ -120,7 +120,7 @@ Jinja2 模板位于 `codegen/templates/`，包括：
 | `backend` | 生成该模型时使用的 Python backend 类 |
 | `x`, `xdot`, `xd`, `u`, `p`, `y`, `effects` | `VariableView`，用于 pack/unpack 扁平向量 |
 | `continuous_fn` | `(t, x, xd, u, p, **kw) -> (xdot, xd_next, y, effects)` |
-| `discrete_fn` | `(t, x, xd, u, p, **kw) -> (xs, ys, effects_list)` |
+| `discrete_fn` | `(t, x, xd, u, p, **kw) -> (x_next, xd_next, y, effects)` |
 | `constrain_fn` | `(t, x, xd, u, p, **kw) -> x_constrained` |
 | `model.<space>.build(...)` | 从路径/变量名字典构建扁平向量 |
 | `model.<space>.read(..., by="path" \| "name")` | 从扁平向量读取字典 |

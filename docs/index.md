@@ -32,6 +32,6 @@ p = model.p.build(p_paths)
 x = model.x.build({"x": np.array([1.0, 0.0])})
 xd = model.xd.build()
 u = model.u.build({"control_input": 0.0})
-xs, ys, effects_list = model.discrete_fn(np.array([0.0]), x, xd, u, p)
-print(model.y.read(ys[-1]))
+x, xd, y, effects = model.discrete_fn(np.array([0.0]), x, xd, u, p)
+print(model.y.read(y))
 ```

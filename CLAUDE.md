@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库定位
 
-`fly_ruler_docs` 是 FlyRuler 的 VitePress 文档站，为 Rust 内核（`fly_ruler_core`）、Python 标准库（`fly_ruler_std`）、仿真环境（`fly_ruler_env`）以及 Deno 工具链（`fly_ruler_plot`、`fly_ruler_graph`）提供统一文档入口。文档源码全部位于 `docs/`，构建产物输出到 `docs/.vitepress/dist/`。
+`fly_ruler_docs` 是 FlyRuler 的 VitePress 文档站，为 Rust 内核（`fly_ruler_core`）、Python 标准库（`fly_ruler_std`）、强化学习环境（`fly_ruler_rl`）以及 Deno 工具链（`fly_ruler_plot`、`fly_ruler_graph`）提供统一文档入口。文档源码全部位于 `docs/`，构建产物输出到 `docs/.vitepress/dist/`。
 
 ## 常用命令
 
@@ -74,6 +74,6 @@ docs/
 
 ### 与其他子模块的关系
 
-- 文档中引用的架构、API 和部署说明，必须与 `packages/fly_ruler_core`、`packages/fly_ruler_std`、`packages/fly_ruler_env`、`toolkit/fly_ruler_plot`、`toolkit/fly_ruler_graph` 的当前实现保持一致。
+- 文档中引用的架构、API 和部署说明，必须与 `packages/fly_ruler_core`、`packages/fly_ruler_std`、`packages/fly_ruler_rl`、`toolkit/fly_ruler_plot`、`toolkit/fly_ruler_graph` 的当前实现保持一致。
 - 若在其他子模块中修改了公共 API、Block 签名、CLI 命令或部署方式，应同步更新本站对应页面，避免文档漂移。
 - `docs/dev/architecture.md` 和 `docs/dev/deployment.md` 是跨组件信息的聚合点；新增组件时通常需要在这里补充一栏。

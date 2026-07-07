@@ -90,19 +90,16 @@ discrete_fn = model.discrete_fn
 T = 5.0
 steps = int(T / 0.01)
 
-# discrete_fn 返回多步轨迹
-xs, ys, effects_list = discrete_fn(
-    0.0, x, xd,
-    model.u.build({"control_input": 1.0}),
-    p,
-    n_steps=steps,
-)
+# discrete_fn 返回单步积分；多步仿真由用户循环组织
+u = model.u.build({"control_input": 1.0})
+for step in range(steps):
+    x, xd, y, effects = discrete_fn(step * 0.01, x, xd, u, p)
 
-# 读取最后一步的输出
-outputs = model.y.read(ys[-1])
+# 读取当前输出
+outputs = model.y.read(y)
 ```
 
-- `discrete_fn(t, x, xd, u, p, n_steps=...)` 执行多步仿真，返回状态轨迹 `xs`、输出轨迹 `ys` 和效果轨迹 `effects_list`
+- `discrete_fn(t, x, xd, u, p)` 执行单步积分，返回 `x_next`、`xd_next`、`y` 和 `effects`
 - `model.u.build(...)` 构造输入向量，`model.y.read(...)` 读取输出
 
 ## 第五步：用 Recorder 输出 Parquet

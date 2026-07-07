@@ -151,7 +151,7 @@ model = fr.Compiler(
 | API | 说明 |
 | --- | --- |
 | `continuous_fn(t, x, xd, u, p, **kw)` | 返回 `(xdot, xd_next, y, effects)` |
-| `discrete_fn(t, x, xd, u, p, **kw)` | 返回 `(xs, ys, effects_list)`，支持多步轨迹 |
+| `discrete_fn(t, x, xd, u, p, **kw)` | 返回 `(x_next, xd_next, y, effects)`，执行单步积分 |
 | `constrain_fn(t, x, xd, u, p, **kw)` | 返回约束后的 `x` |
 | `x / xdot / xd / u / p / y / effects` | `VariableView` |
 | `model.p.build({})` | 用 `fr.param(default=...)` 自动补缺失参数 |
