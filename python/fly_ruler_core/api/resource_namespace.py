@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from .._core import PyResource, _fr_resource, _get_current_builder
+from ..payloads import maybe_externalize_array
 
 
 class ResourceNamespace:
@@ -69,8 +70,21 @@ class ResourceNamespace:
             )
 
         data = {
-            "grid_points": [arr.tolist() for arr in grid_arrays],
-            "values": values_arr.tolist(),
+            "grid_points": [
+                maybe_externalize_array(
+                    arr,
+                    kind="resource",
+                    path=path,
+                    role=f"grid_points_{index}",
+                )
+                for index, arr in enumerate(grid_arrays)
+            ],
+            "values": maybe_externalize_array(
+                values_arr,
+                kind="resource",
+                path=path,
+                role="values",
+            ),
             "method": method,
             "n_out": inferred_n_out,
             "output_shape": list(output_shape),

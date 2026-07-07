@@ -30,6 +30,7 @@ from ..artifacts import (
     ResourceMap,
     StepFn,
 )
+from ..payloads import collect_payload_arrays, payload_expr, write_payload_npz
 from .backend import CodeGenBackend
 from .resources import (
     resource_map_from_plan,
@@ -290,6 +291,11 @@ class PythonModuleCodeGen(CodeGenBackend):
         euclidean_slices.sort(key=lambda x: x[0])
         so3_slices.sort(key=lambda x: x[0])
 
+        plan_name = getattr(plan, "name", None) or "generated"
+        asset_filename = f"{plan_name}_{self.name}_assets.npz"
+        payload_arrays = collect_payload_arrays(plan.param_defaults)
+        payload_arrays.update(collect_payload_arrays(resource_map))
+
         lines: list[str] = []
         w = lines.append
 
@@ -298,6 +304,7 @@ class PythonModuleCodeGen(CodeGenBackend):
         w(self._import)
         self._emit_extra_imports(w)
         w("")
+        self._emit_payload_loader(w, asset_filename if payload_arrays else None)
 
         # ---- dimensions ----
         dims = layout.dimensions
@@ -323,7 +330,8 @@ class PythonModuleCodeGen(CodeGenBackend):
         param_defaults = plan.param_defaults
         w("_PARAM_DEFAULTS = {")
         for path, val in sorted(param_defaults.items()):
-            w(f"    {path!r}: {self._literal_py(val)},")
+            expr = payload_expr(val, alias=self._alias, literal_fn=self._literal_py)
+            w(f"    {path!r}: {expr},")
         w("}")
         w("")
 
@@ -365,9 +373,12 @@ class PythonModuleCodeGen(CodeGenBackend):
             import os
 
             os.makedirs(output_dir, exist_ok=True)
-            plan_name = getattr(plan, "name", None) or "generated"
             filename = f"{plan_name}_{self.name}_flyruler.py"
             filepath = os.path.join(output_dir, filename)
+            if payload_arrays:
+                write_payload_npz(
+                    os.path.join(output_dir, asset_filename), payload_arrays
+                )
             with open(filepath, "w", encoding="utf-8") as f:
                 f.write(source_text)
 
@@ -395,7 +406,12 @@ class PythonModuleCodeGen(CodeGenBackend):
         )
 
         # Execute the generated code to extract callables.
-        namespace: dict[str, object] = {}
+        resource_map = (
+            resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
+        )
+        payload_arrays = collect_payload_arrays(plan.param_defaults)
+        payload_arrays.update(collect_payload_arrays(resource_map))
+        namespace: dict[str, object] = {"_EXTERNAL_PAYLOADS": payload_arrays}
         compile(source_code, "<generated_fly_ruler>", "exec")
         exec(source_code, namespace)
 
@@ -431,6 +447,31 @@ class PythonModuleCodeGen(CodeGenBackend):
     # =========================================================================
     # Structural emitters (shared across all backends)
     # =========================================================================
+
+    def _emit_payload_loader(self, w: _Emitter, asset_filename: str | None) -> None:
+        """Emit helper used by generated modules for external payload arrays."""
+        w(f"_ASSET_FILENAME = {asset_filename!r}")
+        w("_EXTERNAL_PAYLOADS = globals().get('_EXTERNAL_PAYLOADS', {})")
+        if asset_filename is None:
+            w("def _load_payload_array(asset_key):")
+            w(
+                "    raise RuntimeError("
+                "f'Payload asset {asset_key!r} is not embedded "
+                "and no asset file is configured.'"
+                ")"
+            )
+            w("")
+            return
+        w("def _load_payload_array(asset_key):")
+        w("    if asset_key in _EXTERNAL_PAYLOADS:")
+        w("        return _EXTERNAL_PAYLOADS[asset_key]")
+        w("    import numpy as _np")
+        w("    from pathlib import Path as _Path")
+        w("    base = _Path(globals().get('__file__', '.')).resolve().parent")
+        w("    asset_path = base / _ASSET_FILENAME")
+        w("    with _np.load(asset_path, allow_pickle=False) as _payload_file:")
+        w("        return _payload_file[asset_key]")
+        w("")
 
     def _emit_output_routing(
         self, w: _Emitter, layout: PyVectorLayout, routing: PyRouting

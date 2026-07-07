@@ -38,6 +38,7 @@ from .._core import (
     _get_current_builder,
 )
 from ..basic import Dimension, DType, ManifoldType
+from ..payloads import maybe_externalize_array
 from .shape import ApiValue, as_signal, infer_dim, infer_dtype, normalize_dim
 
 # -- Value types accepted across the declaration API -----------------------
@@ -139,10 +140,19 @@ def param(
     else:
         dim = normalize_dim(dim)
 
+    builder = _get_current_builder()
+    block_path = builder.scope_path
+    path = f"{block_path}::{name}"
+    stored_default = (
+        maybe_externalize_array(default, kind="param", path=path, role="default")
+        if default is not None
+        else None
+    )
+
     return _fr_param(
         name,
         dim,
-        default_value=default,
+        default_value=stored_default,
         dtype=dtype,
         unit=unit,
         description=description,

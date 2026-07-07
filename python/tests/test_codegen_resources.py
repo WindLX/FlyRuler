@@ -9,6 +9,8 @@ Run with:
 
 from __future__ import annotations
 
+import importlib.util
+
 import fly_ruler_core as fr
 import numpy as np
 import pytest
@@ -784,3 +786,57 @@ class TestResourceEdgeCases:
         )
         result = model.y.read(y_flat)["y"]
         np.testing.assert_allclose(result, np.array([50.0]), atol=0.1)
+
+    def test_large_resource_externalized_and_output_dir_assets_load(self, tmp_path):
+        @fr.block
+        def Lookup():
+            x = fr.input("x", (1,))
+            p = fr.param("big", default=np.arange(2000.0))
+            tbl = fr.resource.interpolator(
+                name="tbl",
+                grid_points=[np.linspace(0.0, 1.0, 2000)],
+                values=np.linspace(0.0, 10.0, 2000),
+            )
+            fr.output("y", p[3] + tbl(x[0]))
+
+        @fr.system
+        def S():
+            x = fr.input("x", (1,))
+            lk = Lookup(name="lk")
+            fr.connect(x, lk.x)
+            fr.export(y=lk.y)
+
+        builder = S(name="Root")
+        schema = fr.dump_system(builder)
+        resource = schema["resources"]["Root.lk::tbl"]
+        assert resource["data"]["values"]["__flyruler_payload__"] == "external_array"
+
+        model = fr.Compiler(
+            fr.CompilerSpec(
+                backend=fr.backends.numpy,
+                output_dir=str(tmp_path),
+            )
+        ).compile(builder)
+        assert (tmp_path / "generated_numpy_assets.npz").exists()
+        assert (tmp_path / "generated_numpy_layout.md").exists()
+
+        source = (tmp_path / "generated_numpy_flyruler.py").read_text()
+        assert "1999.0" not in source
+        assert "_load_payload_array" in source
+
+        spec = importlib.util.spec_from_file_location(
+            "generated_numpy_flyruler",
+            tmp_path / "generated_numpy_flyruler.py",
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        p = module.default_p()
+        _, _, y, _ = module.continuous_fn(
+            0.0,
+            np.zeros(model.module.n_x),
+            np.zeros(model.module.n_xd),
+            np.array([0.5]),
+            p,
+        )
+        np.testing.assert_allclose(y, np.array([8.0]), atol=1e-9)

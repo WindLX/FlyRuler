@@ -30,9 +30,9 @@ def _resource_{{ res.safe_name }}(coords):
 
 {% else %}
 {% for grid in res.grids %}
-_RESOURCE_GRID_{{ res.safe_name }}_{{ loop.index0 }} = {{ local_alias }}.array({{ grid }})
+_RESOURCE_GRID_{{ res.safe_name }}_{{ loop.index0 }} = {{ grid }}
 {% endfor %}
-_RESOURCE_VALUES_{{ res.safe_name }} = {{ local_alias }}.array({{ res["values"] }})
+_RESOURCE_VALUES_{{ res.safe_name }} = {{ res["values_expr"] }}
 def _resource_{{ res.safe_name }}(coords):
 {% for dim in res.dimensions %}
     coord_{{ dim }} = {{ local_alias }}.asarray(coords[{{ dim }}]).reshape(-1)[0]

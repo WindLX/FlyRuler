@@ -97,6 +97,24 @@ class VariableView(Generic[ArrayT]):
     def infos(self) -> list[VariableInfo]:
         return [item.info for item in self._items]
 
+    def layout_rows(self) -> list[dict[str, Any]]:
+        """Return rows with vector slice metadata for documentation."""
+        return [
+            {
+                "name": item.info.name,
+                "path": item.info.path,
+                "kind": item.info.kind,
+                "dim": item.info.dim,
+                "unit": item.info.unit,
+                "description": item.info.description,
+                "default_value": item.info.default_value,
+                "start": item.start,
+                "stop": item.start + item.size,
+                "size": item.size,
+            }
+            for item in self._items
+        ]
+
     def info(self, key_or_name: str) -> VariableInfo:
         return self._resolve_one(key_or_name).info
 

@@ -342,7 +342,11 @@ pub fn build_effect_space_plan(kind: &str, effect_layout: &EffectLayout) -> PyVa
     PyVariableSpacePlan::new(kind, refs, effect_layout.total_size())
 }
 
-pub fn system_ir_to_schema_dict<'a>(ir: &SystemIr, py: Python<'a>) -> PyResult<Bound<'a, PyDict>> {
+pub fn system_ir_to_schema_dict<'a>(
+    ir: &SystemIr,
+    py: Python<'a>,
+    include_exprs: bool,
+) -> PyResult<Bound<'a, PyDict>> {
     let dict = PyDict::new(py);
     dict.set_item("schema", &ir.schema_)?;
     dict.set_item("name", &ir.name)?;
@@ -368,14 +372,22 @@ pub fn system_ir_to_schema_dict<'a>(ir: &SystemIr, py: Python<'a>) -> PyResult<B
             port_decls_to_py_dict(&blk.discrete_states, py)?,
         )?;
         b.set_item("params", port_decls_to_py_dict(&blk.params, py)?)?;
-        b.set_item(
-            "output_exprs",
-            expr_nodes_to_py_dict(&blk.output_exprs, py)?,
-        )?;
-        b.set_item("dynamics", expr_nodes_to_py_dict(&blk.dynamics, py)?)?;
-        b.set_item("next_step", expr_nodes_to_py_dict(&blk.next_step, py)?)?;
-        b.set_item("constraints", expr_nodes_to_py_dict(&blk.constraints, py)?)?;
-        b.set_item("effects", expr_nodes_to_py_dict(&blk.effects, py)?)?;
+        if include_exprs {
+            b.set_item(
+                "output_exprs",
+                expr_nodes_to_py_dict(&blk.output_exprs, py)?,
+            )?;
+            b.set_item("dynamics", expr_nodes_to_py_dict(&blk.dynamics, py)?)?;
+            b.set_item("next_step", expr_nodes_to_py_dict(&blk.next_step, py)?)?;
+            b.set_item("constraints", expr_nodes_to_py_dict(&blk.constraints, py)?)?;
+            b.set_item("effects", expr_nodes_to_py_dict(&blk.effects, py)?)?;
+        } else {
+            b.set_item("output_exprs", PyDict::new(py))?;
+            b.set_item("dynamics", PyDict::new(py))?;
+            b.set_item("next_step", PyDict::new(py))?;
+            b.set_item("constraints", PyDict::new(py))?;
+            b.set_item("effects", PyDict::new(py))?;
+        }
         blocks.set_item(path, b)?;
     }
     dict.set_item("blocks", blocks)?;
@@ -462,7 +474,11 @@ pub fn system_ir_to_schema_dict<'a>(ir: &SystemIr, py: Python<'a>) -> PyResult<B
     // Serialize subsystems recursively
     let subsystems = pyo3::types::PyList::empty(py);
     for sub_ir in ir.subsystems.values() {
-        subsystems.append(system_ir_to_schema_dict(sub_ir, py)?.into_any().unbind())?;
+        subsystems.append(
+            system_ir_to_schema_dict(sub_ir, py, include_exprs)?
+                .into_any()
+                .unbind(),
+        )?;
     }
     dict.set_item("subsystems", subsystems)?;
 

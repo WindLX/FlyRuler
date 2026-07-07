@@ -28,10 +28,14 @@ fr.math 数学运算命名空间
 
 from __future__ import annotations
 
+import warnings
 from typing import Any, TypeAlias
+
+import numpy as np
 
 from .._core import PySignal, expr
 from ..basic import Dimension
+from ..payloads import DEFAULT_EXTERNALIZE_THRESHOLD
 from .shape import normalize_dim
 
 # -- Acceptable operand types for math operations --------------------------
@@ -51,10 +55,12 @@ class MathNamespace:
 
     def vector(self, data: _ArrayLike) -> PySignal:
         """将 Python 一维数组转换为后端向量。"""
+        _warn_large_literal(data, op="fr.math.vector")
         return expr("vector", data)
 
     def matrix(self, data: _ArrayLike) -> PySignal:
         """将 Python 二维数组转换为后端矩阵。"""
+        _warn_large_literal(data, op="fr.math.matrix")
         return expr("matrix", data)
 
     def scalar(self, value: float) -> PySignal:
@@ -350,3 +356,18 @@ class MathNamespace:
 
 # 单例实例
 math = MathNamespace()
+
+
+def _warn_large_literal(data: Any, *, op: str) -> None:
+    try:
+        array = np.asarray(data)
+    except Exception:
+        return
+    if array.ndim > 0 and array.size > DEFAULT_EXTERNALIZE_THRESHOLD:
+        warnings.warn(
+            f"{op} received a literal with {array.size} elements; large expression "
+            "literals are embedded in generated source. Prefer fr.param(default=...) "
+            "or fr.resource.interpolator(...) for externalized payloads.",
+            RuntimeWarning,
+            stacklevel=3,
+        )

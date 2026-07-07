@@ -93,8 +93,13 @@ def test_dump_system_preserves_config_and_expression_data() -> None:
     # config is {} in the builder (Rust serialization uses Map, normalized to {})
     assert block["config"] == {}
     assert block["outputs"]["y"]["kind"] == "output"
-    assert block["output_exprs"]["y"]["kind"] == "signal"
-    assert block["effects"]["monitor"]["kind"] == "signal"
+    assert block["output_exprs"] == {}
+    assert block["effects"] == {}
+
+    full = fr.dump_system(Sys(name="WithEffects"), include_exprs=True)
+    full_block = full["blocks"]["Root.gain"]
+    assert full_block["output_exprs"]["y"]["kind"] == "signal"
+    assert full_block["effects"]["monitor"]["kind"] == "signal"
 
 
 def test_dump_to_file_writes_formal_schema() -> None:
@@ -110,3 +115,26 @@ def test_dump_to_file_writes_formal_schema() -> None:
     content = filepath.read_text()
     assert '"schema": "fly-ruler.system-ir"' in content
     assert '"blocks"' in content
+
+
+def test_dump_system_external_payload_default_and_inline_override() -> None:
+    @fr.block
+    def LargeDefaults():
+        fr.param("big", default=np.arange(2000.0))
+
+    @fr.system
+    def Sys():
+        LargeDefaults(name="block")
+        fr.export()
+
+    builder = Sys(name="Root")
+    light = fr.dump_system(builder)
+    inline = fr.dump_system(builder, payloads="inline")
+
+    light_default = light["blocks"]["Root.block"]["params"]["big"]["default_value"]
+    assert light_default["__flyruler_payload__"] == "external_array"
+    assert light_default["shape"] == [2000]
+
+    inline_default = inline["blocks"]["Root.block"]["params"]["big"]["default_value"]
+    assert inline_default[:4] == [0.0, 1.0, 2.0, 3.0]
+    assert len(inline_default) == 2000

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Generic, TypeVar, cast
 
 from ._core import PyCompiledPlan, PyCompiler, PyIrBuilder
@@ -58,9 +59,19 @@ class Compiler(Generic[ArrayT]):
             ),
         )
 
-        return CompiledModel(
+        model = CompiledModel(
             module=module,
             plan=plan,
             backend=self.spec.backend,
             dt=self.spec.dt,
         )
+        if self.spec.output_dir:
+            output_dir = Path(self.spec.output_dir)
+            plan_name = getattr(plan, "name", None) or "generated"
+            model.source_path = str(
+                output_dir / f"{plan_name}_{self.spec.backend.name}_flyruler.py"
+            )
+            model.export_layout_markdown(
+                output_dir / f"{plan_name}_{self.spec.backend.name}_layout.md"
+            )
+        return model

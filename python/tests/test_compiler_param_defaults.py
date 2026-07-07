@@ -80,3 +80,25 @@ def test_build_p_overrides_only_provided_params() -> None:
 
     p = model.p.build({"Root.block::gain": np.array([4.0])})
     np.testing.assert_allclose(p, np.array([4.0, 1.0, 0.0, 0.0, 1.0]))
+
+
+def test_large_param_default_is_externalized_but_builds_normally() -> None:
+    @fr.block
+    def LargeParam():
+        fr.param("big", default=np.arange(2000.0), description="large default")
+
+    @fr.system
+    def Sys():
+        LargeParam(name="block")
+        fr.export()
+
+    builder = Sys(name="Root")
+    schema = fr.dump_system(builder)
+    default_value = schema["blocks"]["Root.block"]["params"]["big"]["default_value"]
+    assert default_value["__flyruler_payload__"] == "external_array"
+    assert default_value["size"] == 2000
+
+    model = _compile(builder)
+    p = model.p.default()
+    np.testing.assert_allclose(p[:4], np.array([0.0, 1.0, 2.0, 3.0]))
+    assert p.shape == (2000,)
