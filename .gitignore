@@ -14,4 +14,6 @@ __pycache__/
 results/
 
 generated_*_flyruler.py
+generated_*_assets.npz
+generated_*_layout.md
 quad_system.json

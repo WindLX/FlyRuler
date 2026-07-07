@@ -35,7 +35,10 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
     rb = RigidBody6DOF(
         name="rb",
         cfg=RigidBody6DOFConfig(
-            mass=cfg.mass, inertia=cfg.inertia, inertia_inv=cfg.inertia_inv
+            enable_geodetic_output=False,
+            mass=cfg.mass,
+            inertia=cfg.inertia,
+            inertia_inv=cfg.inertia_inv,
         ),
     )
 
