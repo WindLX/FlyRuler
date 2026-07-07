@@ -49,14 +49,78 @@ function splitPortRef(path: string): { owner: string; port: string } {
   return { owner: path.slice(0, idx), port: path.slice(idx + 2) };
 }
 
+function isSyntheticPath(path: string): boolean {
+  return path.includes("._expr_") || path.includes("::_expr_");
+}
+
+function isDevMode(): boolean {
+  const meta = import.meta as ImportMeta & { env?: { DEV?: boolean } };
+  return meta.env?.DEV === true;
+}
+
+function systemPath(sys: SystemData): string {
+  const firstInput = sys.system_inputs[0]?.path;
+  if (firstInput) return splitPortRef(firstInput).owner;
+  const firstOutput = sys.system_outputs[0]?.path;
+  if (firstOutput) return splitPortRef(firstOutput).owner;
+  return sys.name;
+}
+
+function findSubsystem(
+  parent: SystemData,
+  idOrName: string,
+): SystemData | null {
+  return (
+    parent.subsystems.find(
+      (subsystem) =>
+        subsystem.name === idOrName || systemPath(subsystem) === idOrName,
+    ) ?? null
+  );
+}
+
+function subsystemPorts(subsystem: SystemData): PortData[] {
+  const ports: PortData[] = [];
+  for (const port of subsystem.system_inputs) {
+    ports.push({
+      name: port.name,
+      kind: "input",
+      dtype: port.dtype,
+      dim: port.dim,
+      description: port.description,
+      unit: port.unit,
+      manifold: port.manifold,
+    });
+  }
+  for (const port of subsystem.system_outputs) {
+    ports.push({
+      name: port.name,
+      kind: "output",
+      dtype: port.dtype,
+      dim: port.dim,
+      description: port.description,
+      unit: port.unit,
+      manifold: port.manifold,
+    });
+  }
+  return ports;
+}
+
 export const useSystemStore = defineStore("system", () => {
   const system = ref<SystemData | null>(null);
   const loading = ref(false);
   const error = ref<string | null>(null);
   const selectedNodeId = ref<string | null>(null);
+  const pathStack = ref<string[]>([]);
+  const showExpressionNodes = ref(false);
 
-  // No nested subsystems in new schema — currentSystem is always the root.
-  const currentSystem = computed<SystemData | null>(() => system.value);
+  const currentSystem = computed<SystemData | null>(() => {
+    let current = system.value;
+    for (const path of pathStack.value) {
+      if (!current) return null;
+      current = findSubsystem(current, path);
+    }
+    return current;
+  });
 
   const currentNodes = computed<GraphNode[]>(() => {
     const sys = currentSystem.value;
@@ -65,15 +129,32 @@ export const useSystemStore = defineStore("system", () => {
     const nodes: GraphNode[] = [];
 
     for (const [path, block] of Object.entries(sys.blocks)) {
+      const synthetic = isSyntheticPath(path);
       nodes.push({
         id: path,
-        type: "block",
+        type: synthetic && !showExpressionNodes.value ? "expression" : "block",
         position: { x: 0, y: 0 },
         data: {
           name: path,
           typeId: block.type_id,
           ports: flattenPorts(block),
           config: block.config,
+          synthetic,
+        },
+      });
+    }
+
+    for (const subsystem of sys.subsystems) {
+      const path = systemPath(subsystem);
+      nodes.push({
+        id: path,
+        type: "subsystem",
+        position: { x: 0, y: 0 },
+        data: {
+          name: path,
+          ports: subsystemPorts(subsystem),
+          blockCount: Object.keys(subsystem.blocks).length,
+          subsystemCount: subsystem.subsystems.length,
         },
       });
     }
@@ -127,26 +208,46 @@ export const useSystemStore = defineStore("system", () => {
     const sys = currentSystem.value;
     if (!sys) return [];
 
-    const edges: GraphEdge[] = [];
+    const nodeIds = new Set(currentNodes.value.map((node) => node.id));
+    const ownerPath = systemPath(sys);
+    const rawEdges: GraphEdge[] = [];
 
     for (let i = 0; i < sys.connections.length; i++) {
       const conn = sys.connections[i];
       const src = splitPortRef(conn.src);
       const dst = splitPortRef(conn.dst);
       const srcIsSystemInput =
-        src.owner === "Root" && sys.system_inputs.some((p) => p.name === src.port);
+        src.owner === ownerPath &&
+        sys.system_inputs.some((p) => p.name === src.port);
       const dstIsSystemOutput =
-        dst.owner === "Root" && sys.system_outputs.some((p) => p.name === dst.port);
-      edges.push({
+        dst.owner === ownerPath &&
+        sys.system_outputs.some((p) => p.name === dst.port);
+      const source = srcIsSystemInput ? `__in_${src.port}` : src.owner;
+      const target = dstIsSystemOutput ? `__out_${dst.port}` : dst.owner;
+      rawEdges.push({
         id: `e_${i}`,
-        source: srcIsSystemInput ? `__in_${src.port}` : src.owner,
-        target: dstIsSystemOutput ? `__out_${dst.port}` : dst.owner,
+        source,
+        target,
         sourceHandle: src.port,
         targetHandle: dst.port,
       });
     }
 
-    return edges;
+    if (isDevMode()) {
+      const missing = rawEdges.filter(
+        (edge) => !nodeIds.has(edge.source) || !nodeIds.has(edge.target),
+      );
+      if (missing.length > 0) {
+        console.warn(
+          `[fr-graph] dropped ${missing.length} edges with missing nodes`,
+          missing,
+        );
+      }
+    }
+
+    return rawEdges.filter(
+      (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target),
+    );
   });
 
   const selectedBlock = computed<BlockData | null>(() => {
@@ -169,24 +270,36 @@ export const useSystemStore = defineStore("system", () => {
     return sys.system_outputs.find((p) => p.name === name) ?? null;
   });
 
-  const pathStack = ref<string[]>([]);
-  const breadcrumb = computed(() => [system.value?.name ?? "System"]);
-  const selectedSubsystem = computed<SystemData | null>(() => null);
+  const breadcrumb = computed(() => [
+    system.value?.name ?? "System",
+    ...pathStack.value,
+  ]);
+  const selectedSubsystem = computed<SystemData | null>(() => {
+    const sys = currentSystem.value;
+    if (!sys || !selectedNodeId.value) return null;
+    return findSubsystem(sys, selectedNodeId.value);
+  });
 
   const selectedKind = computed<
-    "block" | "exposedInput" | "exposedOutput" | null
+    "block" | "subsystem" | "exposedInput" | "exposedOutput" | null
   >(() => {
     if (selectedBlock.value) return "block";
+    if (selectedSubsystem.value) return "subsystem";
     if (selectedExposedInput.value) return "exposedInput";
     if (selectedExposedOutput.value) return "exposedOutput";
     return null;
   });
 
   const selectedItem = computed<
-    BlockData | typeof selectedExposedInput.value | typeof selectedExposedOutput.value | null
+    | BlockData
+    | SystemData
+    | typeof selectedExposedInput.value
+    | typeof selectedExposedOutput.value
+    | null
   >(() => {
     return (
       selectedBlock.value ??
+      selectedSubsystem.value ??
       selectedExposedInput.value ??
       selectedExposedOutput.value ??
       null
@@ -199,6 +312,7 @@ export const useSystemStore = defineStore("system", () => {
     try {
       system.value = await getSystem();
       selectedNodeId.value = null;
+      pathStack.value = [];
     } catch (cause) {
       error.value =
         cause instanceof Error ? cause.message : "Failed to load system";
@@ -212,10 +326,28 @@ export const useSystemStore = defineStore("system", () => {
     selectedNodeId.value = id;
   }
 
+  function setShowExpressionNodes(value: boolean) {
+    showExpressionNodes.value = value;
+  }
+
+  function enterSubsystem(idOrName: string) {
+    const sys = currentSystem.value;
+    const subsystem = sys ? findSubsystem(sys, idOrName) : null;
+    if (!subsystem) return;
+    pathStack.value = [...pathStack.value, systemPath(subsystem)];
+    selectedNodeId.value = null;
+  }
+
+  function navigateToLevel(level: number) {
+    pathStack.value = pathStack.value.slice(0, Math.max(0, level));
+    selectedNodeId.value = null;
+  }
+
   function reset() {
     system.value = null;
     selectedNodeId.value = null;
     error.value = null;
+    pathStack.value = [];
   }
 
   return {
@@ -223,6 +355,7 @@ export const useSystemStore = defineStore("system", () => {
     loading,
     error,
     selectedNodeId,
+    showExpressionNodes,
     currentSystem,
     currentNodes,
     currentEdges,
@@ -234,8 +367,9 @@ export const useSystemStore = defineStore("system", () => {
     pathStack,
     breadcrumb,
     selectedSubsystem,
-    enterSubsystem: (_name: string) => {},
-    navigateToLevel: (_level: number) => {},
+    setShowExpressionNodes,
+    enterSubsystem,
+    navigateToLevel,
     loadSystem,
     selectNode,
     reset,

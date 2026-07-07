@@ -88,7 +88,7 @@ export interface PortData {
 
 export interface GraphNode {
   id: string;
-  type: "block" | "subsystem" | "exposedInput" | "exposedOutput";
+  type: "block" | "expression" | "subsystem" | "exposedInput" | "exposedOutput";
   position: { x: number; y: number };
   data: {
     name: string;
@@ -97,6 +97,7 @@ export interface GraphNode {
     config?: Record<string, unknown>;
     blockCount?: number;
     subsystemCount?: number;
+    synthetic?: boolean;
   };
 }
 

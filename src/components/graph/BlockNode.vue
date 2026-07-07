@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { Handle, Position } from "@vue-flow/core";
 import type { GraphNode } from "@/types";
+import { previewDefaultValue } from "@/utils/payload";
 
 const props = defineProps<{
   data: GraphNode["data"];
@@ -56,9 +57,9 @@ const params = computed(
         class="relative flex items-center gap-1.5 py-0.5 text-[11px] justify-start"
       >
         <Handle
+          :id="port.name"
           type="target"
           :position="Position.Left"
-          :id="port.name"
           class="-left-2! h-2! w-2! rounded-full! bg-(--success)! shadow-(--shadow-elevated)!"
         />
         <span
@@ -86,9 +87,9 @@ const params = computed(
           >OUT</span
         >
         <Handle
+          :id="port.name"
           type="source"
           :position="Position.Right"
-          :id="port.name"
           class="-right-2! h-2! w-2! rounded-full! bg-(--accent)! shadow-(--shadow-elevated)!"
         />
       </div>
@@ -160,7 +161,7 @@ const params = computed(
         <span
           v-if="port.default_value !== undefined"
           class="font-mono text-[9px] text-(--text-muted) truncate"
-          >={{ port.default_value }}</span
+          >={{ previewDefaultValue(port.default_value) }}</span
         >
       </div>
     </div>

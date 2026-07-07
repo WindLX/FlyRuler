@@ -12,6 +12,7 @@ import {
   Tag,
 } from "lucide-vue-next";
 import { useSystemStore } from "@/stores/systemStore";
+import { formatPayloadRef, isExternalPayloadRef } from "@/utils/payload";
 import { useI18n } from "vue-i18n";
 import type { BlockData, PortData, PortKind } from "@/types";
 
@@ -138,6 +139,7 @@ const selectedExposed = computed(
 function formatValue(value: unknown): string {
   if (value === undefined) return "undefined";
   if (value === null) return "null";
+  if (isExternalPayloadRef(value)) return formatPayloadRef(value);
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") {
     return String(value);
@@ -146,6 +148,7 @@ function formatValue(value: unknown): string {
 }
 
 function isComplexValue(value: unknown): boolean {
+  if (isExternalPayloadRef(value)) return false;
   return Array.isArray(value) || (typeof value === "object" && value !== null);
 }
 
@@ -223,8 +226,8 @@ function toneClass(tone: string) {
 
       <section
         v-for="group in portGroups"
-        :key="group.kind"
         v-show="group.ports.length > 0"
+        :key="group.kind"
         class="border-b border-(--border-color) px-4 py-3 last:border-b-0"
       >
         <div
@@ -253,7 +256,9 @@ function toneClass(tone: string) {
             class="rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5"
           >
             <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span class="text-sm font-medium text-(--text-primary)">{{ port.name }}</span>
+              <span class="text-sm font-medium text-(--text-primary)">{{
+                port.name
+              }}</span>
               <span class="font-mono text-xs text-(--text-disabled)">{{
                 port.dtype
               }}</span>
@@ -330,8 +335,7 @@ function toneClass(tone: string) {
           >
             <div class="text-lg font-semibold text-(--text-primary)">
               {{
-                subsystem.system_inputs.length +
-                subsystem.system_outputs.length
+                subsystem.system_inputs.length + subsystem.system_outputs.length
               }}
             </div>
             <div class="text-xs text-(--text-muted)">
@@ -409,14 +413,18 @@ function toneClass(tone: string) {
         </div>
         <div class="space-y-1.5">
           <div
-            v-for="comp in Object.entries(subsystem.blocks).map(([path, block]) => ({ ...block, name: path }))"
+            v-for="comp in Object.entries(subsystem.blocks).map(
+              ([path, block]) => ({ ...block, name: path }),
+            )"
             :key="comp.name"
             class="rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5"
           >
             <div class="text-sm font-medium text-(--text-primary)">
               {{ comp.name }}
             </div>
-            <div class="mt-0.5 flex items-center gap-1 text-xs text-(--text-disabled)">
+            <div
+              class="mt-0.5 flex items-center gap-1 text-xs text-(--text-disabled)"
+            >
               <span class="font-mono">{{ comp.type_id }}</span>
             </div>
           </div>

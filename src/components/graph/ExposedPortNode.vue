@@ -26,9 +26,9 @@ const port = computed(() => props.data.ports?.[0]);
   >
     <Handle
       v-if="type === 'exposedInput'"
+      :id="data.name"
       type="source"
       :position="Position.Right"
-      :id="data.name"
       class="h-2! w-2! rounded-full! bg-(--success)! shadow-(--shadow-elevated)!"
     />
     <span
@@ -51,9 +51,9 @@ const port = computed(() => props.data.ports?.[0]);
     }}</span>
     <Handle
       v-if="type === 'exposedOutput'"
+      :id="data.name"
       type="target"
       :position="Position.Left"
-      :id="data.name"
       class="h-2! w-2! rounded-full! bg-(--accent)! shadow-(--shadow-elevated)!"
     />
   </div>

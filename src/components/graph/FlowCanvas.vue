@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, watch } from "vue";
-import { VueFlow, useVueFlow } from "@vue-flow/core";
+import {
+  VueFlow,
+  useNodesInitialized,
+  useVueFlow,
+  type NodeMouseEvent,
+} from "@vue-flow/core";
 import { Background } from "@vue-flow/background";
 import { Controls } from "@vue-flow/controls";
 import { MiniMap } from "@vue-flow/minimap";
 import { useSystemStore } from "@/stores/systemStore";
 import { autoLayout } from "@/composables/useAutoLayout";
 import BlockNode from "./BlockNode.vue";
+import ExpressionNode from "./ExpressionNode.vue";
 import SubsystemNode from "./SubsystemNode.vue";
 import ExposedPortNode from "./ExposedPortNode.vue";
 
@@ -17,21 +23,66 @@ const rawEdges = computed(() => systemStore.currentEdges);
 
 const nodes = computed(() => autoLayout(rawNodes.value, rawEdges.value));
 const edges = computed(() => rawEdges.value);
-
-const { fitView } = useVueFlow();
-
-watch([() => nodes.value.length, () => edges.value.length], async () => {
-  await nextTick();
-  fitView({ padding: 0.2, duration: 300 });
+const expandExpressionNodes = computed({
+  get: () => systemStore.showExpressionNodes,
+  set: (value: boolean) => systemStore.setShowExpressionNodes(value),
 });
+const layoutKey = computed(() =>
+  [
+    systemStore.pathStack.join("/"),
+    nodes.value.map((node) => node.id).join("|"),
+    edges.value
+      .map(
+        (edge) =>
+          `${edge.id}:${edge.source}:${edge.sourceHandle ?? ""}->${edge.target}:${edge.targetHandle ?? ""}`,
+      )
+      .join("|"),
+  ].join("::"),
+);
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function onNodeClick({ node }: any) {
+const nodesInitialized = useNodesInitialized();
+const { fitView, setViewport } = useVueFlow();
+let fitRequestId = 0;
+
+function nextAnimationFrame() {
+  return new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+}
+
+async function settleLayout() {
+  await nextTick();
+  await nextAnimationFrame();
+  await nextAnimationFrame();
+}
+
+watch(
+  [layoutKey, nodesInitialized],
+  async ([, initialized], [, oldInitialized]) => {
+    if (!initialized) return;
+    const requestId = ++fitRequestId;
+    await settleLayout();
+    if (requestId !== fitRequestId || nodes.value.length === 0) return;
+
+    if (!oldInitialized) {
+      await setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 0 });
+    }
+    await fitView({
+      nodes: nodes.value.map((node) => node.id),
+      padding: 0.16,
+      maxZoom: 1.1,
+      minZoom: 0.03,
+      duration: 0,
+    });
+  },
+  { immediate: true, flush: "post" },
+);
+
+function onNodeClick({ node }: NodeMouseEvent) {
   systemStore.selectNode(node.id);
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function onNodeDoubleClick({ node }: any) {
+function onNodeDoubleClick({ node }: NodeMouseEvent) {
   if (node.type === "subsystem") {
     systemStore.enterSubsystem(node.id);
   }
@@ -49,7 +100,7 @@ function onPaneClick() {
     <VueFlow
       :nodes="nodes"
       :edges="edges"
-      :fit-view-on-init="true"
+      :fit-view-on-init="false"
       :nodes-connectable="false"
       :snap-to-grid="true"
       :snap-grid="[10, 10]"
@@ -65,8 +116,25 @@ function onPaneClick() {
         :node-border-radius="4"
       />
 
+      <div
+        class="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-md border border-(--border-color) bg-(--card-bg)/90 px-2.5 py-1.5 text-xs text-(--text-secondary) shadow-(--shadow-soft) backdrop-blur"
+      >
+        <input
+          id="expand-expression-nodes"
+          v-model="expandExpressionNodes"
+          type="checkbox"
+          class="h-3.5 w-3.5 accent-(--accent)"
+        />
+        <label for="expand-expression-nodes" class="cursor-pointer select-none">
+          展开表达式节点
+        </label>
+      </div>
+
       <template #node-block="nodeProps">
         <BlockNode :data="nodeProps.data" :selected="nodeProps.selected" />
+      </template>
+      <template #node-expression="nodeProps">
+        <ExpressionNode :data="nodeProps.data" :selected="nodeProps.selected" />
       </template>
       <template #node-subsystem="nodeProps">
         <SubsystemNode

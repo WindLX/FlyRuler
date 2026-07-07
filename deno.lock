@@ -24,7 +24,7 @@
     "npm:@vue/tsconfig@~0.9.1": "0.9.1_typescript@6.0.3_vue@3.5.35__typescript@6.0.3",
     "npm:dagre@~0.8.5": "0.8.5",
     "npm:eslint-config-prettier@^10.1.8": "10.1.8_eslint@10.3.0",
-    "npm:eslint-plugin-vue@^10.9.1": "10.9.1_eslint@10.3.0_vue-eslint-parser@10.4.0__eslint@10.3.0",
+    "npm:eslint-plugin-vue@^10.9.1": "10.9.1_@typescript-eslint+parser@8.62.1__eslint@10.3.0__typescript@6.0.3_eslint@10.3.0_typescript@6.0.3",
     "npm:eslint@^10.3.0": "10.3.0",
     "npm:globals@^17.6.0": "17.6.0",
     "npm:lucide-vue-next@0.562": "0.562.0_vue@3.5.35__typescript@6.0.3",
@@ -32,6 +32,7 @@
     "npm:prettier-plugin-tailwindcss@0.8": "0.8.0_prettier@3.8.3",
     "npm:prettier@^3.8.3": "3.8.3",
     "npm:tailwindcss@^4.2.4": "4.3.0",
+    "npm:typescript-eslint@^8.62.1": "8.62.1_eslint@10.3.0_typescript@6.0.3",
     "npm:typescript@~6.0.2": "6.0.3",
     "npm:vite@^8.0.12": "8.0.14_@types+node@24.12.4",
     "npm:vue-i18n@^11.4.2": "11.4.2_vue@3.5.35__typescript@6.0.3",
@@ -540,6 +541,114 @@
       "integrity": "sha512-g9gZnnXVq7gM7v3tJCWV/qw7w+KeOlSHAhgF9RytFyifW6AF61hdT2ucrYhPq9hLs5JIryeupHV3qGk95dH9ow==",
       "tarball": "https://registry.npmmirror.com/@types/web-bluetooth/-/web-bluetooth-0.0.20.tgz"
     },
+    "@typescript-eslint/eslint-plugin@8.62.1_@typescript-eslint+parser@8.62.1__eslint@10.3.0__typescript@6.0.3_eslint@10.3.0_typescript@6.0.3": {
+      "integrity": "sha512-4EQM77WgVNxj7OkL/5b/D/xZsw00G577+UriYTC7JF5opcF3T2AuoeY7ueLaZgSVjSgCS6yOAJB5bRGLPSJUzA==",
+      "dependencies": [
+        "@eslint-community/regexpp",
+        "@typescript-eslint/parser",
+        "@typescript-eslint/scope-manager",
+        "@typescript-eslint/type-utils",
+        "@typescript-eslint/utils",
+        "@typescript-eslint/visitor-keys",
+        "eslint",
+        "ignore@7.0.5",
+        "natural-compare",
+        "ts-api-utils",
+        "typescript"
+      ],
+      "tarball": "https://registry.npmmirror.com/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.62.1.tgz"
+    },
+    "@typescript-eslint/parser@8.62.1_eslint@10.3.0_typescript@6.0.3": {
+      "integrity": "sha512-sPhE4iHuJDSvoAiec+Ro8JyXw8f0ql13HFR82P99nCm9GwTEKG0KYLvDe6REk8BCXuit6vJAv/Yxg5ABaNS2rA==",
+      "dependencies": [
+        "@typescript-eslint/scope-manager",
+        "@typescript-eslint/types",
+        "@typescript-eslint/typescript-estree",
+        "@typescript-eslint/visitor-keys",
+        "debug",
+        "eslint",
+        "typescript"
+      ],
+      "tarball": "https://registry.npmmirror.com/@typescript-eslint/parser/-/parser-8.62.1.tgz"
+    },
+    "@typescript-eslint/project-service@8.62.1_typescript@6.0.3": {
+      "integrity": "sha512-yQ3RgY5RkSBpsNS1Bx/JQEcA24FOSdfGktoyprAr5u18390UQdtVcfnEv4nIrIshNnavlVyZBKxQwT1fIAE6cg==",
+      "dependencies": [
+        "@typescript-eslint/tsconfig-utils",
+        "@typescript-eslint/types",
+        "debug",
+        "typescript"
+      ],
+      "tarball": "https://registry.npmmirror.com/@typescript-eslint/project-service/-/project-service-8.62.1.tgz"
+    },
+    "@typescript-eslint/scope-manager@8.62.1": {
+      "integrity": "sha512-r4d249KbQ1SFdpeStvob8Ih6aPPIzfqllPVOtvhve6ZcpuVcYo5/7zUWckKpHE7StASX4kTKZTLf0WQm/wPkcg==",
+      "dependencies": [
+        "@typescript-eslint/types",
+        "@typescript-eslint/visitor-keys"
+      ],
+      "tarball": "https://registry.npmmirror.com/@typescript-eslint/scope-manager/-/scope-manager-8.62.1.tgz"
+    },
+    "@typescript-eslint/tsconfig-utils@8.62.1_typescript@6.0.3": {
+      "integrity": "sha512-xadytJqX9vJVQ2fdQjkcIVigwaOJNWkpjdLt6cEQ+xPnrI1fkp+/jZE/I97k9KUjqtpd25i0HeyZf3T6dutv2g==",
+      "dependencies": [
+        "typescript"
+      ],
+      "tarball": "https://registry.npmmirror.com/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.62.1.tgz"
+    },
+    "@typescript-eslint/type-utils@8.62.1_eslint@10.3.0_typescript@6.0.3": {
+      "integrity": "sha512-aXM5xlqXiTxPibXB93cLAURfT3rlizf7uMXISCXy66Isr/9hISJx3yDsKl0L7lKa51b8JpFuNKby0/O0pEm9jg==",
+      "dependencies": [
+        "@typescript-eslint/types",
+        "@typescript-eslint/typescript-estree",
+        "@typescript-eslint/utils",
+        "debug",
+        "eslint",
+        "ts-api-utils",
+        "typescript"
+      ],
+      "tarball": "https://registry.npmmirror.com/@typescript-eslint/type-utils/-/type-utils-8.62.1.tgz"
+    },
+    "@typescript-eslint/types@8.62.1": {
+      "integrity": "sha512-ooCzJFaf+Hg+uG6fA3NRFGuFjlfNlDhBthbv4ZPU/0elCAFUfnyXUvf/WOpHz/jYwSmvU2GkR2LtyUfy1AxZ1Q==",
+      "tarball": "https://registry.npmmirror.com/@typescript-eslint/types/-/types-8.62.1.tgz"
+    },
+    "@typescript-eslint/typescript-estree@8.62.1_typescript@6.0.3": {
+      "integrity": "sha512-xMcW9oP9u7fAMXYs9A65CVmtLQe2r//oXINHfi8HV+oiqhih17sbLdhXr4540YWlgpDKQdY854OL5ZrdCiQsAA==",
+      "dependencies": [
+        "@typescript-eslint/project-service",
+        "@typescript-eslint/tsconfig-utils",
+        "@typescript-eslint/types",
+        "@typescript-eslint/visitor-keys",
+        "debug",
+        "minimatch",
+        "semver",
+        "tinyglobby",
+        "ts-api-utils",
+        "typescript"
+      ],
+      "tarball": "https://registry.npmmirror.com/@typescript-eslint/typescript-estree/-/typescript-estree-8.62.1.tgz"
+    },
+    "@typescript-eslint/utils@8.62.1_eslint@10.3.0_typescript@6.0.3": {
+      "integrity": "sha512-sHtbPfuKNZCG+ih8SyjjucqRntSVmp8XgL5u6o9mAhiSn8ds5o/M/XdM0abweme2Tln3szOstOrZ9OXitvPh0g==",
+      "dependencies": [
+        "@eslint-community/eslint-utils",
+        "@typescript-eslint/scope-manager",
+        "@typescript-eslint/types",
+        "@typescript-eslint/typescript-estree",
+        "eslint",
+        "typescript"
+      ],
+      "tarball": "https://registry.npmmirror.com/@typescript-eslint/utils/-/utils-8.62.1.tgz"
+    },
+    "@typescript-eslint/visitor-keys@8.62.1": {
+      "integrity": "sha512-4g3BLxfdTMy8iZG0MaBkadnlRrCJ74cQiFbyEVMrkwIoqdyaXXQM22cotDvrl4x28wgIZ9rEJRoM+mmhSJpJ1g==",
+      "dependencies": [
+        "@typescript-eslint/types",
+        "eslint-visitor-keys@5.0.1"
+      ],
+      "tarball": "https://registry.npmmirror.com/@typescript-eslint/visitor-keys/-/visitor-keys-8.62.1.tgz"
+    },
     "@vitejs/plugin-vue@6.0.7_vite@8.0.14__@types+node@24.12.4_vue@3.5.35__typescript@6.0.3_@types+node@24.12.4_typescript@6.0.3": {
       "integrity": "sha512-km+p+XdSz9Sxm5rqUbqcSfZYaAniKxWBj1KURl+Jr7UaPvvX7BmaWMdP69I5rrFDeQGyxAG7NXdc57vz+snhWg==",
       "dependencies": [
@@ -939,10 +1048,11 @@
       "bin": true,
       "tarball": "https://registry.npmmirror.com/eslint-config-prettier/-/eslint-config-prettier-10.1.8.tgz"
     },
-    "eslint-plugin-vue@10.9.1_eslint@10.3.0_vue-eslint-parser@10.4.0__eslint@10.3.0": {
+    "eslint-plugin-vue@10.9.1_@typescript-eslint+parser@8.62.1__eslint@10.3.0__typescript@6.0.3_eslint@10.3.0_typescript@6.0.3": {
       "integrity": "sha512-cHB0Tf4Duvzwecwd/AqWzZvF/QszE13BhjVUpVXWCy9AeMR5GjkAjP3i85vqgLgOuTmkHR1OJ5oMeqLHtuw8zg==",
       "dependencies": [
         "@eslint-community/eslint-utils",
+        "@typescript-eslint/parser",
         "eslint",
         "natural-compare",
         "nth-check",
@@ -950,6 +1060,9 @@
         "semver",
         "vue-eslint-parser",
         "xml-name-validator"
+      ],
+      "optionalPeers": [
+        "@typescript-eslint/parser"
       ],
       "tarball": "https://registry.npmmirror.com/eslint-plugin-vue/-/eslint-plugin-vue-10.9.1.tgz"
     },
@@ -997,7 +1110,7 @@
         "file-entry-cache",
         "find-up",
         "glob-parent",
-        "ignore",
+        "ignore@5.3.2",
         "imurmurhash",
         "is-glob",
         "json-stable-stringify-without-jsonify",
@@ -1127,6 +1240,10 @@
     "ignore@5.3.2": {
       "integrity": "sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g==",
       "tarball": "https://registry.npmmirror.com/ignore/-/ignore-5.3.2.tgz"
+    },
+    "ignore@7.0.5": {
+      "integrity": "sha512-Hs59xBNfUIunMFgWAbGX5cq6893IbWg4KnrjbYwX3tx0ztorVgTDA6B2sxf8ejHJ4wz8BqGUMYlnzNBer5NvGg==",
+      "tarball": "https://registry.npmmirror.com/ignore/-/ignore-7.0.5.tgz"
     },
     "imurmurhash@0.1.4": {
       "integrity": "sha512-JmXMZ6wuvDmLiHEml9ykzqO6lwFbof0GG4IkcGaENdCRDDmMVnny7s5HsIgHCbaq0w2MyPhDqkhTUgS2LU2PHA==",
@@ -1505,6 +1622,13 @@
       ],
       "tarball": "https://registry.npmmirror.com/tinyglobby/-/tinyglobby-0.2.16.tgz"
     },
+    "ts-api-utils@2.5.0_typescript@6.0.3": {
+      "integrity": "sha512-OJ/ibxhPlqrMM0UiNHJ/0CKQkoKF243/AEmplt3qpRgkW8VG7IfOS41h7V8TjITqdByHzrjcS/2si+y4lIh8NA==",
+      "dependencies": [
+        "typescript"
+      ],
+      "tarball": "https://registry.npmmirror.com/ts-api-utils/-/ts-api-utils-2.5.0.tgz"
+    },
     "tslib@2.8.1": {
       "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
       "tarball": "https://registry.npmmirror.com/tslib/-/tslib-2.8.1.tgz"
@@ -1515,6 +1639,18 @@
         "prelude-ls"
       ],
       "tarball": "https://registry.npmmirror.com/type-check/-/type-check-0.4.0.tgz"
+    },
+    "typescript-eslint@8.62.1_eslint@10.3.0_typescript@6.0.3": {
+      "integrity": "sha512-vymnnM5g0AKQDSAyfP12nMIBvgwgA42syg74kkuZ4x1VuTzwQKwc5h9rGxeShCjny5o+zWAb6OEoz7XLgrIkIw==",
+      "dependencies": [
+        "@typescript-eslint/eslint-plugin",
+        "@typescript-eslint/parser",
+        "@typescript-eslint/typescript-estree",
+        "@typescript-eslint/utils",
+        "eslint",
+        "typescript"
+      ],
+      "tarball": "https://registry.npmmirror.com/typescript-eslint/-/typescript-eslint-8.62.1.tgz"
     },
     "typescript@6.0.3": {
       "integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
@@ -1644,7 +1780,8 @@
       "jsr:@hono/hono@*",
       "jsr:@std/assert@1",
       "jsr:@std/fmt@1",
-      "jsr:@std/path@1"
+      "jsr:@std/path@1",
+      "npm:dagre@~0.8.5"
     ],
     "packageJson": {
       "dependencies": [
@@ -1668,6 +1805,7 @@
         "npm:prettier-plugin-tailwindcss@0.8",
         "npm:prettier@^3.8.3",
         "npm:tailwindcss@^4.2.4",
+        "npm:typescript-eslint@^8.62.1",
         "npm:typescript@~6.0.2",
         "npm:vite@^8.0.12",
         "npm:vue-i18n@^11.4.2",

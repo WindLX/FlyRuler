@@ -56,9 +56,9 @@ const outputs = computed(
         class="relative flex items-center justify-start gap-1.5 py-0.5 text-[11px]"
       >
         <Handle
+          :id="port.name"
           type="target"
           :position="Position.Left"
-          :id="port.name"
           class="-left-2! h-2! w-2! rounded-full! bg-(--success)! shadow-(--shadow-elevated)!"
         />
         <span
@@ -85,9 +85,9 @@ const outputs = computed(
           >OUT</span
         >
         <Handle
+          :id="port.name"
           type="source"
           :position="Position.Right"
-          :id="port.name"
           class="-right-2! h-2! w-2! rounded-full! bg-(--accent)! shadow-(--shadow-elevated)!"
         />
       </div>

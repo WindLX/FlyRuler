@@ -1,0 +1,134 @@
+import { assert, assertEquals } from "@std/assert";
+import { createPinia, setActivePinia } from "pinia";
+import { useSystemStore } from "../../src/stores/systemStore.ts";
+import type {
+  BlockData,
+  GraphEdge,
+  GraphNode,
+  PortDecl,
+  PortIr,
+  SystemData,
+} from "../../src/types/index.ts";
+
+function portDecl(
+  path: string,
+  name: string,
+  kind: PortDecl["kind"],
+): PortDecl {
+  return {
+    name,
+    path,
+    kind,
+    dim: [1],
+    dtype: "Float",
+    description: "",
+    unit: "",
+  };
+}
+
+function portIr(path: string, name: string): PortIr {
+  return {
+    name,
+    path,
+    dim: [1],
+    dtype: "Float",
+    description: "",
+    unit: "",
+  };
+}
+
+function block(path: string, inputs: string[], outputs: string[]): BlockData {
+  return {
+    key: path,
+    type_id: "test",
+    config: {},
+    inputs: Object.fromEntries(
+      inputs.map((name) => [name, portDecl(`${path}::${name}`, name, "input")]),
+    ),
+    outputs: Object.fromEntries(
+      outputs.map((name) => [
+        name,
+        portDecl(`${path}::${name}`, name, "output"),
+      ]),
+    ),
+    states: {},
+    discrete_states: {},
+    params: {},
+    output_exprs: {},
+    dynamics: {},
+    next_step: {},
+    constraints: {},
+    effects: {},
+  };
+}
+
+function sampleSystem(): SystemData {
+  return {
+    schema: "fly-ruler.system-ir",
+    name: "Root",
+    blocks: {
+      "Root._expr_sum": block("Root._expr_sum", ["a"], ["y"]),
+      "Root.plant": block("Root.plant", ["u"], ["y"]),
+    },
+    connections: [
+      { src: "Root::u", dst: "Root._expr_sum::a" },
+      { src: "Root._expr_sum::y", dst: "Root.plant::u" },
+      { src: "Root.plant::y", dst: "Root::y" },
+    ],
+    system_inputs: [portIr("Root::u", "u")],
+    system_outputs: [portIr("Root::y", "y")],
+    resources: {},
+    subsystems: [],
+  };
+}
+
+Deno.test(
+  "systemStore renders expression nodes as mini nodes by default",
+  () => {
+    setActivePinia(createPinia());
+    const store = useSystemStore();
+    store.system = sampleSystem();
+    const nodes: GraphNode[] = store.currentNodes;
+    const edges: GraphEdge[] = store.currentEdges;
+
+    const expression = nodes.find((node) => node.id === "Root._expr_sum");
+
+    assert(expression);
+    assertEquals(expression.type, "expression");
+    assertEquals(expression.data.synthetic, true);
+    assert(
+      edges.some(
+        (edge) => edge.source === "__in_u" && edge.target === "Root._expr_sum",
+      ),
+    );
+    assert(
+      edges.some(
+        (edge) =>
+          edge.source === "Root._expr_sum" && edge.target === "Root.plant",
+      ),
+    );
+  },
+);
+
+Deno.test(
+  "systemStore can expand expression nodes for low-level graph debugging",
+  () => {
+    setActivePinia(createPinia());
+    const store = useSystemStore();
+    store.system = sampleSystem();
+    store.setShowExpressionNodes(true);
+    const nodes: GraphNode[] = store.currentNodes;
+    const edges: GraphEdge[] = store.currentEdges;
+
+    const expression = nodes.find((node) => node.id === "Root._expr_sum");
+
+    assert(expression);
+    assertEquals(expression.type, "block");
+    assertEquals(edges.length, 3);
+    assert(
+      edges.some(
+        (edge) => edge.source === "__in_u" && edge.target === "Root._expr_sum",
+      ),
+    );
+  },
+);

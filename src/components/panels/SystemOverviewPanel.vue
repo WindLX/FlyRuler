@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { ArrowLeft, Box, CircleDot, Route } from "lucide-vue-next";
 import { useSystemStore } from "@/stores/systemStore";
+import { previewDefaultValue } from "@/utils/payload";
 import { useI18n } from "vue-i18n";
 import type { BlockData, PortDecl } from "@/types";
 
@@ -81,14 +82,7 @@ function hasVariables(block: OverviewBlock) {
 }
 
 function defaultPreview(value: unknown) {
-  if (value === undefined) return "";
-  if (Array.isArray(value)) {
-    return value.length > 3 ? "default" : JSON.stringify(value);
-  }
-  if (typeof value === "object" && value !== null) {
-    return "default";
-  }
-  return String(value);
+  return previewDefaultValue(value);
 }
 </script>
 
