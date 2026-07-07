@@ -13,6 +13,14 @@ from fly_ruler_std.blocks.physics.gravity import (
     WGS84Gravity,
     WGS84GravityConfig,
 )
+from fly_ruler_std.blocks.wind import (
+    DrydenConfig,
+    DrydenTurbulence,
+    SteadyWind,
+    SteadyWindConfig,
+    WindShear,
+    WindShearConfig,
+)
 
 
 def _compile(builder) -> "fr.CompiledModel":
@@ -175,3 +183,127 @@ def test_simple_actuator_compiles() -> None:
     )
     np.testing.assert_allclose(model.xdot.read(xdot)["position"], [1.0])
     np.testing.assert_allclose(model.y.read(y)["position"], [0.0])
+
+
+def test_simple_actuator_can_use_config_constants() -> None:
+    cfg = SimpleActuatorConfig(
+        adim=1,
+        gain=[2.0],
+        rate_limit=[1.0],
+        position_lower=[-2.0],
+        position_upper=[2.0],
+        expose_params=False,
+    )
+
+    @fr.system
+    def Sys():
+        command = fr.input("command", (1,))
+        actuator = SimpleActuator(cfg, name="actuator")
+        command >> actuator.command
+        fr.export(position=actuator.position_out)
+
+    model = _compile(Sys())
+    assert model.module.n_p == 0
+    xdot, _, _, _ = model.continuous_fn(
+        np.array([0.0]),
+        model.x.build({"position": np.array([0.0])}),
+        model.xd.build(),
+        model.u.build({"command": np.array([3.0])}),
+        model.p.build(),
+    )
+    np.testing.assert_allclose(model.xdot.read(xdot)["position"], [1.0])
+
+
+def test_wind_blocks_compose_with_scalar_inputs() -> None:
+    @fr.system
+    def Sys():
+        altitude = fr.input("altitude", (1,))
+        quat = fr.input("quat", (4,))
+        ws = fr.input("wind_speed", (1,))
+        wd = fr.input("wind_direction", (1,))
+        shear = WindShear(WindShearConfig(expose_params=False), name="shear")
+        steady = SteadyWind(SteadyWindConfig(enable_wind_shear=True), name="steady")
+        altitude >> shear.altitude
+        quat >> steady.quat
+        ws >> steady.wind_speed
+        wd >> steady.wind_direction
+        shear.shear_factor >> steady.wind_shear_factor
+        fr.export(wind=steady.steady_wind, shear=shear.shear_factor)
+
+    model = _compile(Sys())
+    assert model.module.n_p == 0
+    _, _, y, _ = model.continuous_fn(
+        np.array([0.0]),
+        model.x.build(),
+        model.xd.build(),
+        model.u.build(
+            {
+                "altitude": np.array([100.0]),
+                "quat": np.array([1.0, 0.0, 0.0, 0.0]),
+                "wind_speed": np.array([10.0]),
+                "wind_direction": np.array([0.0]),
+            }
+        ),
+        model.p.build(),
+    )
+    output = model.y.read(y)
+    assert np.isfinite(output["wind"]).all()
+    assert output["wind"].shape == (3,)
+    assert output["shear"].shape == (1,)
+
+
+def test_dryden_compiles_with_standard_matlab_style_outputs() -> None:
+    cfg = DrydenConfig(
+        wind_speed_low=15.0,
+        scale_length_high=533.4,
+        wing_span=10.0,
+        expose_wing_span=False,
+    )
+
+    @fr.system
+    def Sys():
+        noise = fr.input("noise", (4,))
+        airspeed = fr.input("airspeed", (1,))
+        altitude = fr.input("altitude", (1,))
+        wind_direction = fr.input("wind_direction", (1,))
+        turb_prob = fr.input("turb_prob", (1,))
+        quat = fr.input("quat", (4,))
+        dryden = DrydenTurbulence(cfg, name="dryden")
+        noise >> dryden.noise
+        airspeed >> dryden.airspeed
+        altitude >> dryden.altitude
+        wind_direction >> dryden.wind_direction
+        turb_prob >> dryden.turb_prob
+        quat >> dryden.quat
+        fr.export(gust=dryden.gust_vel_body, omega=dryden.gust_omega_body)
+
+    model = _compile(Sys())
+    x = model.x.build(
+        {
+            "u_gw": np.array([0.0]),
+            "v_gw": np.array([0.0, 0.0]),
+            "w_gw": np.array([0.0, 0.0]),
+            "p_gw": np.array([0.0]),
+            "q_gw": np.array([0.0]),
+            "r_gw": np.array([0.0]),
+        }
+    )
+    xdot, _, y, _ = model.continuous_fn(
+        np.array([0.0]),
+        x,
+        model.xd.build(),
+        model.u.build(
+            {
+                "noise": np.zeros(4),
+                "airspeed": np.array([50.0]),
+                "altitude": np.array([500.0]),
+                "wind_direction": np.array([0.0]),
+                "turb_prob": np.array([3.0]),
+                "quat": np.array([1.0, 0.0, 0.0, 0.0]),
+            }
+        ),
+        model.p.build(),
+    )
+    np.testing.assert_allclose(model.y.read(y)["gust"], np.zeros(3))
+    np.testing.assert_allclose(model.y.read(y)["omega"], np.zeros(3))
+    np.testing.assert_allclose(np.asarray(xdot), np.zeros(model.module.n_xdot))

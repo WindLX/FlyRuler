@@ -51,13 +51,15 @@ def atmos76(altitude: Signal) -> AtmResult:
     theta: Signal = T / T0
     exponent: float = -9.80665 / (R * L)
     delta: Signal = theta**exponent
-    sigma: Signal = delta / theta
+    pressure: Signal = P0 * delta
+    density: Signal = pressure / (R * T)
+    sigma: Signal = density / rho0
 
     return AtmResult(
-        density=rho0 * sigma,
-        pressure=P0 * delta,
+        density=density,
+        pressure=pressure,
         temperature=T,
-        speed_of_sound=fr.math.sqrt(gamma * R * T),
+        speed_of_sound=fr.math.sqrt(gamma * R * T + 1e-8),
         pressure_ratio=delta,
         density_ratio=sigma,
         sqrt_density_ratio=fr.math.sqrt(sigma),

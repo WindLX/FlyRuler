@@ -20,6 +20,15 @@ class DrydenConfig(BaseModel):
         None, description="High altitude scale length (m)"
     )
     wing_span: float | None = Field(None, description="Wing span (m)")
+    expose_wind_speed_low: bool = Field(
+        True, description="Declare low-altitude wind speed as a runtime parameter"
+    )
+    expose_scale_length_high: bool = Field(
+        True, description="Declare high-altitude scale length as a runtime parameter"
+    )
+    expose_wing_span: bool = Field(
+        True, description="Declare wing span as a runtime parameter"
+    )
 
 
 _DEFAULT_DRYDEN = DrydenConfig()
@@ -54,7 +63,7 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
         noise:            带限白噪声 [nu, nv, nw, np] (4,)
         airspeed:         真空速 (m/s)
         altitude:         海拔高度 (m)
-        wind_direction:   风向 (rad)
+        wind_direction:   低空平均风向 (rad)
         turb_prob:        湍流概率/强度
         quat:             姿态四元数 (Body to Earth)
         gust_vel_body:    机体轴系阵风速度 [u, v, w] (m/s)
@@ -94,41 +103,58 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
     r_gw = fr.state("r_gw", (1,), description="State for r-gust")
 
     # Parameters
-    ws_low = fr.param(
-        "wind_speed_low",
-        (1,),
-        unit="m/s",
-        description="Low altitude wind speed",
-        default=np.array([cfg.wind_speed_low or 15.0]),
-    )
-    scale_high = fr.param(
-        "scale_length_high",
-        (1,),
-        unit="m",
-        description="High altitude scale length",
-        default=np.array([cfg.scale_length_high or 533.4]),
-    )
-    wing_span = fr.param(
-        "wing_span",
-        (1,),
-        unit="m",
-        description="Wing span",
-        default=np.array([cfg.wing_span or 10.0]),
-    )
+    ws_low_default = np.array([cfg.wind_speed_low or 15.0])
+    scale_high_default = np.array([cfg.scale_length_high or 533.4])
+    wing_span_default = np.array([cfg.wing_span or 10.0])
+    if cfg.expose_wind_speed_low:
+        ws_low = fr.param(
+            "wind_speed_low",
+            (1,),
+            unit="m/s",
+            description="Low altitude wind speed",
+            default=ws_low_default,
+        )
+    else:
+        ws_low = fr.math.vector(ws_low_default)
+    if cfg.expose_scale_length_high:
+        scale_high = fr.param(
+            "scale_length_high",
+            (1,),
+            unit="m",
+            description="High altitude scale length",
+            default=scale_high_default,
+        )
+    else:
+        scale_high = fr.math.vector(scale_high_default)
+    if cfg.expose_wing_span:
+        wing_span = fr.param(
+            "wing_span",
+            (1,),
+            unit="m",
+            description="Wing span",
+            default=wing_span_default,
+        )
+    else:
+        wing_span = fr.math.vector(wing_span_default)
 
     # ---- 单位换算 ----
     alt_ft = Length.m_to_ft(altitude)
     V_fps = Speed.mps_to_fps(airspeed)
+    wind_dir_value = wind_dir[0]
     ws_low_fps = Speed.mps_to_fps(ws_low)
     L_high_ft = Length.m_to_ft(scale_high)
     wing_ft = Length.m_to_ft(wing_span)
 
+    V_fps = fr.math.max(V_fps, 1e-6)
+
     # ---- 低空参数 ----
     alt_low = fr.math.clip(alt_ft, 0.0, MAX_HEIGHT_LOW)
     L_ug_low = alt_low / fr.math.power(0.177 + 0.000823 * alt_low, 1.2)
+    L_wg_low = alt_low
     low_intensity = 1.0 / fr.math.power(0.177 + 0.000823 * alt_low, 0.4)
-    sigma_wg_low = fr.math.vector(np.array([0.1])) * ws_low_fps
+    sigma_wg_low = 0.1 * ws_low_fps
     sigma_ug_low = sigma_wg_low * low_intensity
+    sigma_vg_low = sigma_ug_low
 
     # ---- 高空参数（通过 fr.resource.interpolator 声明插值表）----
     sigma_interp = fr.resource.interpolator(
@@ -139,77 +165,115 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
         n_out=1,
     )
     sigma_high = sigma_interp(alt_ft[0], turb_prob[0])
+    L_high = L_high_ft
 
     # ---- 混合因子 ----
     alpha = fr.math.clip(
         (alt_ft - MAX_HEIGHT_LOW) / (MIN_HEIGHT_HIGH - MAX_HEIGHT_LOW), 0.0, 1.0
     )
 
-    # ---- 合成 L 和 sigma ----
-    L_u = L_ug_low * (1.0 - alpha) + L_high_ft * alpha
-    sigma_u = sigma_ug_low * (1.0 - alpha) + sigma_high * alpha
-
     # ---- 速度成形滤波器 ----
     pi_val = np.pi
-    sqrt_2_over_pi = fr.math.vector(np.array([np.sqrt(2.0 / pi_val)]))
+    sqrt3 = np.sqrt(3.0)
 
-    # u_gust dynamics
-    du_gw = (sqrt_2_over_pi * L_u / V_fps * noise[0] - u_gw) / (L_u / V_fps)
+    def velocity_filter(
+        length_u,
+        length_v,
+        length_w,
+        sigma_u,
+        sigma_v,
+        sigma_w,
+    ):
+        tau_u = fr.math.max(length_u / V_fps, 1e-9)
+        tau_v = fr.math.max(length_v / V_fps, 1e-9)
+        tau_w = fr.math.max(length_w / V_fps, 1e-9)
+        du = (
+            fr.math.sqrt(2.0 * length_u / (pi_val * V_fps)) * noise[0] - u_gw[0]
+        ) / tau_u
+        dv0 = (fr.math.sqrt(length_v / (pi_val * V_fps)) * noise[1] - v_gw[0]) / tau_v
+        dv1 = (v_gw[0] - v_gw[1] + dv0 * tau_v * sqrt3) / tau_v
+        dw0 = (fr.math.sqrt(length_w / (pi_val * V_fps)) * noise[2] - w_gw[0]) / tau_w
+        dw1 = (w_gw[0] - w_gw[1] + dw0 * tau_w * sqrt3) / tau_w
+        derivative = fr.math.vector([du, dv0, dv1, dw0, dw1])
+        gust = fr.math.vector([sigma_u * u_gw[0], sigma_v * v_gw[1], sigma_w * w_gw[1]])
+        return derivative, gust
 
-    # v_gust dynamics (二阶滤波器)
-    v0 = v_gw[0]
-    v1 = v_gw[1]
-    dv0 = (fr.math.sqrt(L_u / (pi_val * V_fps)) * noise[1] - v0) / (L_u / V_fps)
-    dv1 = (
-        v0 - v1 + dv0 * L_u / V_fps * fr.math.sqrt(fr.math.vector(np.array([3.0])))
-    ) / (L_u / V_fps)
+    def angular_filter(length_w, sigma_w, lateral_gust, vertical_gust):
+        dp = (pi_val * V_fps / 4.0 / wing_ft) * (
+            fr.math.sqrt(0.8 / V_fps)
+            / fr.math.power(fr.math.max(length_w, 1e-9), 1.0 / 3.0)
+            * fr.math.power(pi_val / 4.0 / wing_ft, 1.0 / 6.0)
+            * noise[3]
+            - p_gw[0]
+        )
+        dq = V_fps * pi_val / 4.0 / wing_ft * (vertical_gust / V_fps - q_gw[0])
+        dr = V_fps * pi_val / 3.0 / wing_ft * (lateral_gust / V_fps - r_gw[0])
+        return fr.math.vector([dp, dq, dr]), fr.math.vector([sigma_w * p_gw[0], dq, dr])
 
-    # w_gust dynamics (二阶滤波器)
-    w0 = w_gw[0]
-    w1 = w_gw[1]
-    dw0 = (fr.math.sqrt(L_u / (pi_val * V_fps)) * noise[2] - w0) / (L_u / V_fps)
-    dw1 = (
-        w0 - w1 + dw0 * L_u / V_fps * fr.math.sqrt(fr.math.vector(np.array([3.0])))
-    ) / (L_u / V_fps)
-
-    # ---- 角速度成形滤波器 ----
-    # p-gust
-    dp_gw = (pi_val * V_fps / 4.0 / wing_ft) * (
-        fr.math.sqrt(0.8 / V_fps)
-        / fr.math.power(L_u, 1.0 / 3.0)
-        * fr.math.power(pi_val / 4.0 / wing_ft, 1.0 / 6.0)
-        * noise[3]
-        - p_gw
+    low_derivative, low_gust_wind = velocity_filter(
+        L_ug_low,
+        L_ug_low,
+        L_wg_low,
+        sigma_ug_low,
+        sigma_vg_low,
+        sigma_wg_low,
+    )
+    low_angular_derivative, low_angular_gust = angular_filter(
+        L_wg_low,
+        sigma_wg_low,
+        low_gust_wind[1],
+        low_gust_wind[2],
+    )
+    high_derivative, high_gust_wind = velocity_filter(
+        L_high,
+        L_high,
+        L_high,
+        sigma_high,
+        sigma_high,
+        sigma_high,
+    )
+    high_angular_derivative, high_angular_gust = angular_filter(
+        L_high,
+        sigma_high,
+        high_gust_wind[1],
+        high_gust_wind[2],
     )
 
-    # q-gust and r-gust
-    dq_gw = V_fps * pi_val / 4.0 / wing_ft * (w1 / V_fps - q_gw)
-    dr_gw = V_fps * pi_val / 3.0 / wing_ft * (v1 / V_fps - r_gw)
-
-    # ---- 速度输出 ----
-    gust_vel_earth = fr.math.vector([sigma_u * u_gw, sigma_u * v1, sigma_u * w1])
-    cos_dir = fr.math.cos(wind_dir)
-    sin_dir = fr.math.sin(wind_dir)
-    R = fr.math.matrix([[cos_dir, -sin_dir, 0], [sin_dir, cos_dir, 0], [0, 0, 1]])
-    gust_vel_earth_rot = R @ gust_vel_earth
-    gust_vel_body = Quaternion.rotate_vector(
-        Quaternion.conjugate(quat), gust_vel_earth_rot
+    derivative = low_derivative * (1.0 - alpha) + high_derivative * alpha
+    angular_derivative = (
+        low_angular_derivative * (1.0 - alpha) + high_angular_derivative * alpha
     )
-    gust_omega_body = fr.math.vector([dp_gw, dq_gw, dr_gw])
 
-    # 将 v/w 的二阶滤波器导数打包
-    dv_gw = fr.math.concatenate([dv0, dv1], axis=0)
-    dw_gw = fr.math.concatenate([dw0, dw1], axis=0)
+    # MATLAB/Aerospace Blockset convention:
+    # - below 1000 ft, turbulence axes follow the horizontal mean-wind direction
+    #   and the result is transformed to body coordinates;
+    # - above 2000 ft, isotropic turbulence axes are aligned with body axes;
+    # - between those altitudes, low/high outputs are blended.
+    cos_dir = fr.math.cos(wind_dir_value)
+    sin_dir = fr.math.sin(wind_dir_value)
+    zero = wind_dir_value * 0.0
+    wind_to_ned = fr.math.matrix(
+        [
+            [cos_dir, -sin_dir, zero],
+            [sin_dir, cos_dir, zero],
+            [zero, zero, zero + 1.0],
+        ]
+    )
+    low_gust_earth = wind_to_ned @ low_gust_wind
+    low_gust_body = Quaternion.rotate_vector(Quaternion.conjugate(quat), low_gust_earth)
+    high_gust_body = high_gust_wind
+    gust_vel_body = low_gust_body * (1.0 - alpha) + high_gust_body * alpha
+    gust_omega_body = low_angular_gust * (1.0 - alpha) + high_angular_gust * alpha
 
     # 动力学
     fr.dynamics(
         {
-            u_gw: du_gw,
-            v_gw: dv_gw,
-            w_gw: dw_gw,
-            p_gw: dp_gw,
-            q_gw: dq_gw,
-            r_gw: dr_gw,
+            u_gw: derivative[0:1],
+            v_gw: derivative[1:3],
+            w_gw: derivative[3:5],
+            p_gw: angular_derivative[0:1],
+            q_gw: angular_derivative[1:2],
+            r_gw: angular_derivative[2:3],
         }
     )
 

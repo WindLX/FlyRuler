@@ -1,4 +1,11 @@
-from .dryden import DrydenTurbulence
-from .steady import SteadyWind, WindShear
+from .dryden import DrydenConfig, DrydenTurbulence
+from .steady import SteadyWind, SteadyWindConfig, WindShear, WindShearConfig
 
-__all__ = ["DrydenTurbulence", "SteadyWind", "WindShear"]
+__all__ = [
+    "DrydenConfig",
+    "DrydenTurbulence",
+    "SteadyWind",
+    "SteadyWindConfig",
+    "WindShear",
+    "WindShearConfig",
+]

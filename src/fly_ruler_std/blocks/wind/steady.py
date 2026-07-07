@@ -13,6 +13,9 @@ from fly_ruler_std.libs.units import Length
 
 class WindShearConfig(BaseModel):
     runway_altitude: float = Field(0.0, description="Runway altitude in meters")
+    expose_params: bool = Field(
+        True, description="Declare runway altitude as a runtime parameter"
+    )
 
 
 _DEFAULT_SHEAR_CONFIG = WindShearConfig()
@@ -31,13 +34,16 @@ def WindShear(cfg: WindShearConfig = _DEFAULT_SHEAR_CONFIG):
     altitude = fr.input(
         "altitude", (1,), unit="m", description="Altitude above ground level"
     )
-    runway_alt = fr.param(
-        "runway_altitude",
-        (1,),
-        unit="m",
-        default=np.array([cfg.runway_altitude]),
-        description="Runway altitude in meters",
-    )
+    if cfg.expose_params:
+        runway_alt = fr.param(
+            "runway_altitude",
+            (1,),
+            unit="m",
+            default=np.array([cfg.runway_altitude]),
+            description="Runway altitude in meters",
+        )
+    else:
+        runway_alt = fr.math.vector(np.array([cfg.runway_altitude]))
 
     altitude_ft = Length.m_to_ft(altitude)
     runway_ft = Length.m_to_ft(runway_alt)
@@ -99,16 +105,20 @@ def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG):
         shear = fr.math.vector(np.array([1.0]))
 
     # NED 系中的风矢量
+    ws_value = ws[0]
+    wd_value = wd[0]
+    shear_value = shear[0]
+
     V_wind_ned = (
-        -ws
+        -ws_value
         * fr.math.vector(
             [
-                fr.math.cos(fr.math.radians(wd)),
-                fr.math.sin(fr.math.radians(wd)),
+                fr.math.cos(fr.math.radians(wd_value)),
+                fr.math.sin(fr.math.radians(wd_value)),
                 0.0,
             ]
         )
-        * shear
+        * shear_value
     )
 
     # 旋转到机体轴系

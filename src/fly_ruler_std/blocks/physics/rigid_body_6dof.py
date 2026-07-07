@@ -27,6 +27,10 @@ from fly_ruler_std.libs.rotation import Quaternion
 
 class RigidBody6DOFConfig(BaseModel):
     enable_external_mass: bool = False
+    enable_geodetic_output: bool = Field(
+        True,
+        description="Declare ref_lla parameter and pos_lla output",
+    )
     ref_lla: list[float] = Field(
         default=[0.0, 0.0, 0.0], description="Reference LLA [lat, lon, alt]"
     )
@@ -109,20 +113,11 @@ def RigidBody6DOF(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
             description="Inverse of inertia matrix",
         )
 
-    ref_lla = fr.param(
-        "ref_lla",
-        (3,),
-        unit="deg,m",
-        default=np.array(cfg.ref_lla),
-        description="Reference LLA",
-    )
-
     # ---- 导数计算 ----
     acc = f_body / mass - fr.math.cross(omega_body, vel_body)
     domega = inertia_inv @ (m_body - fr.math.cross(omega_body, inertia @ omega_body))
 
     # State-dependent outputs (can be computed from states alone)
-    pos_lla = ned_position_to_geodetic(pos_ned, ref_lla)
     euler_angles = Quaternion.to_euler(quat)
     DCM = Quaternion.to_dcm(quat)
 
@@ -153,7 +148,18 @@ def RigidBody6DOF(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
         unit="rad/s",
         description="Angular velocity",
     )
-    fr.output("pos_lla", pos_lla, dim=(3,), unit="deg,m", description="Position in LLA")
+    if cfg.enable_geodetic_output:
+        ref_lla = fr.param(
+            "ref_lla",
+            (3,),
+            unit="deg,m",
+            default=np.array(cfg.ref_lla),
+            description="Reference LLA",
+        )
+        pos_lla = ned_position_to_geodetic(pos_ned, ref_lla)
+        fr.output(
+            "pos_lla", pos_lla, dim=(3,), unit="deg,m", description="Position in LLA"
+        )
     fr.output(
         "velocity_ned",
         vel_ned,

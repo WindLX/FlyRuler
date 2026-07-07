@@ -13,6 +13,10 @@ def _filled(size: int, value: float) -> list[float]:
 class SimpleActuatorConfig(BaseModel):
     adim: int = Field(1, gt=0, description="Actuator dimension")
     is_trim: bool = Field(False, description="Whether the actuator is in trimmed mode")
+    expose_params: bool = Field(
+        True,
+        description="Declare gains and limits as runtime parameters",
+    )
     gain: list[float] | None = Field(
         None, description="Actuator gain (overrides default)"
     )
@@ -40,44 +44,62 @@ def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG):
     m = fr.math
     command = fr.input("command", (cfg.adim,), description="Actuator command")
     position = fr.state("position", (cfg.adim,), description="Actuator position state")
-    gain = fr.param(
-        "gain",
-        (cfg.adim,),
-        default=cfg.gain if cfg.gain is not None else _filled(cfg.adim, 1.0),
-        description="Actuator gain",
+    gain_default = cfg.gain if cfg.gain is not None else _filled(cfg.adim, 1.0)
+    rate_limit_default = (
+        cfg.rate_limit if cfg.rate_limit is not None else _filled(cfg.adim, _NO_LIMIT)
     )
-    rate_limit = fr.param(
-        "rate_limit",
-        (cfg.adim,),
-        default=cfg.rate_limit
-        if cfg.rate_limit is not None
-        else _filled(cfg.adim, _NO_LIMIT),
-        description="Actuator rate limit",
-    )
-    position_lower = fr.param(
-        "position_lower",
-        (cfg.adim,),
-        default=cfg.position_lower
+    lower_default = (
+        cfg.position_lower
         if cfg.position_lower is not None
-        else _filled(cfg.adim, -_NO_LIMIT),
-        description="Actuator position lower limit",
+        else _filled(cfg.adim, -_NO_LIMIT)
     )
-    position_upper = fr.param(
-        "position_upper",
-        (cfg.adim,),
-        default=cfg.position_upper
+    upper_default = (
+        cfg.position_upper
         if cfg.position_upper is not None
-        else _filled(cfg.adim, _NO_LIMIT),
-        description="Actuator position upper limit",
+        else _filled(cfg.adim, _NO_LIMIT)
     )
-    fr.param(
-        "initial_position",
-        (cfg.adim,),
-        default=cfg.initial_position
+    initial_default = (
+        cfg.initial_position
         if cfg.initial_position is not None
-        else _filled(cfg.adim, 0.0),
-        description="Initial actuator position",
+        else _filled(cfg.adim, 0.0)
     )
+
+    if cfg.expose_params:
+        gain = fr.param(
+            "gain",
+            (cfg.adim,),
+            default=gain_default,
+            description="Actuator gain",
+        )
+        rate_limit = fr.param(
+            "rate_limit",
+            (cfg.adim,),
+            default=rate_limit_default,
+            description="Actuator rate limit",
+        )
+        position_lower = fr.param(
+            "position_lower",
+            (cfg.adim,),
+            default=lower_default,
+            description="Actuator position lower limit",
+        )
+        position_upper = fr.param(
+            "position_upper",
+            (cfg.adim,),
+            default=upper_default,
+            description="Actuator position upper limit",
+        )
+        fr.param(
+            "initial_position",
+            (cfg.adim,),
+            default=initial_default,
+            description="Initial actuator position",
+        )
+    else:
+        gain = m.vector(gain_default)
+        rate_limit = m.vector(rate_limit_default)
+        position_lower = m.vector(lower_default)
+        position_upper = m.vector(upper_default)
 
     clipped_command = (
         command if cfg.is_trim else m.clip(command, position_lower, position_upper)
