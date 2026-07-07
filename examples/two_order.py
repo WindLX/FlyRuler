@@ -37,9 +37,9 @@ def main():
         t = i * 0.01
         u_val = 1.0 if t > 1.0 else 0.0
         u = model.u.build({"control_input": u_val})
-        xs, ys, _ = model.discrete_fn(t, x, xd, u, p, n_steps=1)
-        x = xs[0]
-        y = ys[0]
+        x, xd, y, effects = model.discrete_fn(t, x, xd, u, p)
+        x = x
+        y = y
         recorder.record(
             step=i,
             time=t,

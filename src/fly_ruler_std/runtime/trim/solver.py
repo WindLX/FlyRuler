@@ -324,7 +324,7 @@ def _constraint_vector(
     size: int,
     label: str,
 ) -> np.ndarray:
-    arr = np.atleast_1d(np.asarray(value, dtype=float)).reshape(-1)
+    arr = np.asarray(value, dtype=float).reshape(-1)
     if arr.size == 1:
         return np.full(size, float(arr[0]))
     if arr.size != size:

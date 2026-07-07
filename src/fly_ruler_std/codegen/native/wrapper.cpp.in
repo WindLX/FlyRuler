@@ -6,6 +6,8 @@
 #include <omp.h>
 #endif
 
+#include <algorithm>
+#include <stdexcept>
 #include <vector>
 
 namespace py = pybind11;
@@ -17,9 +19,10 @@ constexpr int N_XD = ${N_XD};
 constexpr int N_U = ${N_U};
 constexpr int N_P = ${N_P};
 constexpr int N_Y = ${N_Y};
-constexpr int N_MONITOR = ${N_MONITOR};
+constexpr int N_EFFECTS = ${N_EFFECTS};
 constexpr int BATCH_SIZE = ${BATCH_SIZE};
 constexpr int NUM_THREADS = ${NUM_THREADS};
+constexpr double DT = ${DT};
 
 // Thread-safe CasADi function context
 struct CasadiFnContext {
@@ -104,19 +107,19 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
     std::vector<ssize_t> y_shape = (BATCH_SIZE == 1)
         ? std::vector<ssize_t>{N_Y}
         : std::vector<ssize_t>{BATCH_SIZE, N_Y};
-    std::vector<ssize_t> monitor_shape = (BATCH_SIZE == 1)
-        ? std::vector<ssize_t>{N_MONITOR}
-        : std::vector<ssize_t>{BATCH_SIZE, N_MONITOR};
+    std::vector<ssize_t> effects_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_EFFECTS}
+        : std::vector<ssize_t>{BATCH_SIZE, N_EFFECTS};
 
     py::array_t<double> x_dot_arr(x_dot_shape);
     py::array_t<double> xd_next_arr(xd_next_shape);
     py::array_t<double> y_arr(y_shape);
-    py::array_t<double> monitor_arr(monitor_shape);
+    py::array_t<double> effects_arr(effects_shape);
 
     double* x_dot_ptr = static_cast<double*>(x_dot_arr.request().ptr);
     double* xd_next_ptr = static_cast<double*>(xd_next_arr.request().ptr);
     double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
-    double* monitor_ptr = static_cast<double*>(monitor_arr.request().ptr);
+    double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
 
 #ifdef ENABLE_OPENMP
     omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
@@ -138,7 +141,7 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
             x_dot_ptr + b * N_XDOT,
             xd_next_ptr + b * N_XD,
             y_ptr_out + b * N_Y,
-            monitor_ptr + b * N_MONITOR
+            effects_ptr + b * N_EFFECTS
         };
         continuous_fn(arg, res,
                       g_continuous_ctx.iw_pool[tid].data(),
@@ -146,7 +149,7 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
                       g_continuous_ctx.mem_pool[tid]);
     }
 
-    return py::make_tuple(x_dot_arr, xd_next_arr, y_arr, monitor_arr);
+    return py::make_tuple(x_dot_arr, xd_next_arr, y_arr, effects_arr);
 }
 
 // -------------------------------------------------------------------------
@@ -221,19 +224,19 @@ py::tuple discrete_fn_py(py::array_t<double> t_arr,
     std::vector<ssize_t> y_shape = (BATCH_SIZE == 1)
         ? std::vector<ssize_t>{N_Y}
         : std::vector<ssize_t>{BATCH_SIZE, N_Y};
-    std::vector<ssize_t> monitor_shape = (BATCH_SIZE == 1)
-        ? std::vector<ssize_t>{N_MONITOR}
-        : std::vector<ssize_t>{BATCH_SIZE, N_MONITOR};
+    std::vector<ssize_t> effects_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_EFFECTS}
+        : std::vector<ssize_t>{BATCH_SIZE, N_EFFECTS};
 
     py::array_t<double> x_next_arr(x_next_shape);
     py::array_t<double> xd_next_arr(xd_next_shape);
     py::array_t<double> y_arr(y_shape);
-    py::array_t<double> monitor_arr(monitor_shape);
+    py::array_t<double> effects_arr(effects_shape);
 
     double* x_next_ptr = static_cast<double*>(x_next_arr.request().ptr);
     double* xd_next_ptr = static_cast<double*>(xd_next_arr.request().ptr);
     double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
-    double* monitor_ptr = static_cast<double*>(monitor_arr.request().ptr);
+    double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
 
 #ifdef ENABLE_OPENMP
     omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
@@ -255,7 +258,7 @@ py::tuple discrete_fn_py(py::array_t<double> t_arr,
             x_next_ptr + b * N_X,
             xd_next_ptr + b * N_XD,
             y_ptr_out + b * N_Y,
-            monitor_ptr + b * N_MONITOR
+            effects_ptr + b * N_EFFECTS
         };
         discrete_fn(arg, res,
                     g_discrete_ctx.iw_pool[tid].data(),
@@ -263,7 +266,7 @@ py::tuple discrete_fn_py(py::array_t<double> t_arr,
                     g_discrete_ctx.mem_pool[tid]);
     }
 
-    return py::make_tuple(x_next_arr, xd_next_arr, y_arr, monitor_arr);
+    return py::make_tuple(x_next_arr, xd_next_arr, y_arr, effects_arr);
 }
 
 // -------------------------------------------------------------------------
@@ -279,7 +282,7 @@ PYBIND11_MODULE(${MODULE_NAME}, m) {
     m.def("constrain_fn", &constrain_fn_py,
           "Evaluate the state constraint function");
     m.def("discrete_fn", &discrete_fn_py,
-          "Evaluate the discrete step function");
+          "Evaluate one discrete integration step");
 
     // Register cleanup on interpreter exit
     auto atexit = py::module_::import("atexit");

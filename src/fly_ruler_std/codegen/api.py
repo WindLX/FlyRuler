@@ -11,7 +11,7 @@ Example::
     )).compile(builder)
     native = codegen(model, CodegenConfig(vectorize=True, batch_size=16))
 
-    x_dot, xd_next, y, monitor = native.continuous_fn(t, x, xd, u, p)
+    x_dot, xd_next, y, effects = native.continuous_fn(t, x, xd, u, p)
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 from types import ModuleType
+from typing import cast
 
 import casadi as ca
 import fly_ruler_core as fr
@@ -30,7 +31,7 @@ from .builder import build_native_module
 from .cache import compute_cache_key, get_cached_module, save_build_artifacts
 from .config import CodegenConfig
 from .generator import generate_native_code
-from .model import NativeCompiledModel
+from .model import NativeCompiledModel, _NativeModule
 
 
 def _load_native_module(module_path: Path, module_name: str) -> ModuleType:
@@ -100,7 +101,7 @@ def codegen(
             native_mod = _load_native_module(cached_path, cached_name)
             return NativeCompiledModel(
                 model=model,
-                native_module=native_mod,
+                native_module=cast(_NativeModule, native_mod),
                 build_info={
                     "cached": True,
                     "cache_key": cache_key,
@@ -135,6 +136,6 @@ def codegen(
 
     return NativeCompiledModel(
         model=model,
-        native_module=native_mod,
+        native_module=cast(_NativeModule, native_mod),
         build_info=build_info,
     )

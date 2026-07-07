@@ -34,9 +34,9 @@ def example_step_by_step():
 
     for i in range(100):
         t = i * 0.1
-        xs, ys, _ = model.discrete_fn(t, x, xd, u, p, n_steps=1)
-        x = xs[0]
-        y = ys[0]
+        x, xd, y, effects = model.discrete_fn(t, x, xd, u, p)
+        x = x
+        y = y
         recorder.record(step=i, time=t, x=x, y=y, u=u)
 
     recorder.save()
@@ -75,9 +75,9 @@ def example_batch_recording():
             t = step_idx * dt
             x_batch[batch_idx, step_idx] = x
             u_batch[batch_idx, step_idx] = u
-            xs, ys, _ = model.discrete_fn(t, x, xd, u, p, n_steps=1)
-            y_batch[batch_idx, step_idx] = ys[0]
-            x = xs[0]
+            x, xd, y, effects = model.discrete_fn(t, x, xd, u, p)
+            y_batch[batch_idx, step_idx] = y
+            x = x
 
     recorder = Recorder(model, output_dir="./results_batch")
     recorder.record_batch(times=times, x=x_batch, y=y_batch, u=u_batch)

@@ -84,9 +84,9 @@ outputs = model.y.read(y, by="path")
 ```python
 from fly_ruler_std.codegen import codegen, CodegenConfig
 
-# 单例 native 模型
+# 单例 native 模型，与 core CompiledModel 保持相同 discrete_fn 契约
 native = codegen(model, CodegenConfig(batch_size=1))
-x_next, xd_next, y, mon = native.discrete_fn(t, x, xd, u, p)
+x_next, xd_next, y, effects = native.discrete_fn(t, x, xd, u, p)
 
 # OpenMP 批量 native 模型（batch_size 编译时固定）
 native_batch = codegen(
@@ -94,7 +94,9 @@ native_batch = codegen(
     CodegenConfig(vectorize=True, batch_size=16, num_threads=4),
 )
 # 输入增加 batch 维度：x.shape == (16, n_x)
-x_next_b, xd_next_b, y_b, mon_b = native_batch.discrete_fn(t, x_b, xd_b, u_b, p_b)
+xs_b, xds_b, ys_b, effects_b = native_batch.discrete_fn(
+    t, x_b, xd_b, u_b, p_b
+)
 ```
 
 关键特性：

@@ -5,18 +5,50 @@ NativeCompiledModel — C++ backed variant of CompiledModel.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Protocol, cast
 
 import numpy as np
 from fly_ruler_core import CompiledModel
-from numpy.typing import DTypeLike
+from fly_ruler_core.artifacts import ConstrainFn, DiscreteFn, StepFn
+from numpy.typing import DTypeLike, NDArray
+
+NativeArray = NDArray[np.float64]
 
 
-def _ensure_array(x: Any, dtype: DTypeLike = np.float64) -> np.ndarray:
+class _NativeModule(Protocol):
+    def continuous_fn(
+        self,
+        t: NativeArray,
+        x: NativeArray,
+        xd: NativeArray,
+        u: NativeArray,
+        p: NativeArray,
+    ) -> tuple[NativeArray, NativeArray, NativeArray, NativeArray]: ...
+
+    def discrete_fn(
+        self,
+        t: NativeArray,
+        x: NativeArray,
+        xd: NativeArray,
+        u: NativeArray,
+        p: NativeArray,
+    ) -> tuple[NativeArray, NativeArray, NativeArray, NativeArray]: ...
+
+    def constrain_fn(
+        self,
+        t: NativeArray,
+        x: NativeArray,
+        xd: NativeArray,
+        u: NativeArray,
+        p: NativeArray,
+    ) -> NativeArray: ...
+
+
+def _ensure_array(x: Any, dtype: DTypeLike = np.float64) -> NativeArray:
     """Ensure *x* is a C-contiguous NumPy array of the requested dtype."""
     if isinstance(x, np.ndarray):
-        return np.ascontiguousarray(x, dtype=dtype)
-    return np.ascontiguousarray(np.asarray(x, dtype=dtype), dtype=dtype)
+        return cast(NativeArray, np.ascontiguousarray(x, dtype=dtype))
+    return cast(NativeArray, np.ascontiguousarray(np.asarray(x, dtype=dtype)))
 
 
 @dataclass
@@ -29,31 +61,64 @@ class NativeCompiledModel:
     """
 
     # Core model (provides plan, variable spaces, dt, etc.)
-    model: CompiledModel
-    native_module: Any
+    model: CompiledModel[Any]
+    native_module: _NativeModule
     build_info: dict[str, Any] = field(repr=False, compare=False, default_factory=dict)
 
     # Callable wrappers
-    continuous_fn: Callable = field(init=False, repr=False)
-    discrete_fn: Callable = field(init=False, repr=False)
-    constrain_fn: Callable = field(init=False, repr=False)
+    continuous_fn: StepFn[NativeArray] = field(init=False, repr=False)
+    discrete_fn: DiscreteFn[NativeArray] = field(init=False, repr=False)
+    constrain_fn: ConstrainFn[NativeArray] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        def _wrap(fn: Callable) -> Callable:
-            def wrapper(t: Any, x: Any, xd: Any, u: Any, p: Any) -> Any:
-                return fn(
-                    _ensure_array(t),
-                    _ensure_array(x),
-                    _ensure_array(xd),
-                    _ensure_array(u),
-                    _ensure_array(p),
-                )
+        def continuous_fn(
+            t0: Any,
+            x0: NativeArray,
+            xd0: NativeArray,
+            u: NativeArray,
+            p: NativeArray,
+        ) -> tuple[NativeArray, NativeArray, NativeArray, NativeArray]:
+            return self.native_module.continuous_fn(
+                _ensure_array(t0),
+                _ensure_array(x0),
+                _ensure_array(xd0),
+                _ensure_array(u),
+                _ensure_array(p),
+            )
 
-            return wrapper
+        def discrete_fn(
+            t0: Any,
+            x0: NativeArray,
+            xd0: NativeArray,
+            u: NativeArray,
+            p: NativeArray,
+        ) -> tuple[NativeArray, NativeArray, NativeArray, NativeArray]:
+            return self.native_module.discrete_fn(
+                _ensure_array(t0),
+                _ensure_array(x0),
+                _ensure_array(xd0),
+                _ensure_array(u),
+                _ensure_array(p),
+            )
 
-        self.continuous_fn = _wrap(self.native_module.continuous_fn)
-        self.discrete_fn = _wrap(self.native_module.discrete_fn)
-        self.constrain_fn = _wrap(self.native_module.constrain_fn)
+        def constrain_fn(
+            t0: Any,
+            x0: NativeArray,
+            xd0: NativeArray,
+            u: NativeArray,
+            p: NativeArray,
+        ) -> NativeArray:
+            return self.native_module.constrain_fn(
+                _ensure_array(t0),
+                _ensure_array(x0),
+                _ensure_array(xd0),
+                _ensure_array(u),
+                _ensure_array(p),
+            )
+
+        self.continuous_fn = continuous_fn
+        self.discrete_fn = discrete_fn
+        self.constrain_fn = constrain_fn
 
     # Forward all other attributes to the underlying CompiledModel
     def __getattr__(self, name: str) -> Any:

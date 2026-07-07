@@ -33,11 +33,11 @@ def main():
     steps = int(T / 0.1)
     for i in range(steps):
         t = i * 0.1
-        # discrete_fn returns (xs, ys, effects_list) for multi-step
-        xs, ys, _ = model.discrete_fn(t, x, xd, u, p, n_steps=1)
-        x = xs[0]
+        # discrete_fn returns (x_next, xd_next, y, effects) for one step
+        x, xd, y, effects = model.discrete_fn(t, x, xd, u, p)
+        x = x
         x_map = model.x.read(x)
-        y_map = model.y.read(ys[0])
+        y_map = model.y.read(y)
         print(
             f"Time: {i * 0.1:.1f} s, State: {x_map['x']}, Output: {y_map['output_y']}"
         )

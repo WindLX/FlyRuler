@@ -151,7 +151,9 @@ def acker(A: np.ndarray, B: np.ndarray, p: list[float] | np.ndarray) -> np.ndarr
         K: 反馈增益 (1 × n)
     """
     A = np.atleast_2d(np.asarray(A, dtype=float))
-    B_arr = np.atleast_1d(np.asarray(B, dtype=float))
+    B_arr = np.asarray(B, dtype=float)
+    if B_arr.ndim == 0:
+        B_arr = B_arr.reshape(1)
     p = np.asarray(p, dtype=float)
     n = A.shape[0]
 

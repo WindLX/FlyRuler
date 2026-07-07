@@ -38,8 +38,8 @@ def controllable_canonical_form(
     Returns:
         (A, B, C, D) 可控规范型矩阵
     """
-    num_arr: np.ndarray = np.atleast_1d(np.asarray(num, dtype=float))
-    den_arr: np.ndarray = np.atleast_1d(np.asarray(den, dtype=float))
+    num_arr: np.ndarray = np.asarray(num, dtype=float).reshape(-1)
+    den_arr: np.ndarray = np.asarray(den, dtype=float).reshape(-1)
 
     # 归一化分母首项为 1
     if den_arr[0] != 1.0:

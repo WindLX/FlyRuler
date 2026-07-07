@@ -120,7 +120,7 @@ native = codegen(model, CodegenConfig(batch_size=1))
 - `CompilerSpec.backend` 同时决定 codegen 后端和运行时 flat-vector 后端
 - 编译产物 `CompiledModel` 提供 `continuous_fn`/`discrete_fn`/`constrain_fn`、`x`/`u`/`y`/`p` 变量空间
 - `continuous_fn(t, x, xd, u, p) -> (xdot, xd_next, y, effects)`
-- `discrete_fn(t0, x0, xd0, u, p, n_steps) -> (xs, ys, effects_list)`
+- `discrete_fn(t0, x0, xd0, u, p) -> (x_next, xd_next, y, effects)`
 - 通过 `model.p.build({...})` / `model.u.build({...})` / `model.y.read(y)` 构造和读取数据
 
 ## 代码规范

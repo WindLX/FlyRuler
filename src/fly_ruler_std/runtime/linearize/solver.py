@@ -219,7 +219,7 @@ class LinearizationSolver:
             if isinstance(val, (int, float)):
                 vec[slc.start] = float(val)
             else:
-                arr = np.atleast_1d(np.asarray(val, dtype=float))
+                arr = np.asarray(val, dtype=float).reshape(-1)
                 # CasADi uses column-major for reshape; ravel('F') matches
                 flat = arr.ravel(order="F") if arr.ndim == 2 else arr.ravel()
                 n = slc.stop - slc.start

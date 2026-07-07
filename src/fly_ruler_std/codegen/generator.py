@@ -25,11 +25,10 @@ def _create_casadi_functions(
     model: CompiledModel[ca.SX],
 ) -> tuple[ca.Function, ca.Function, ca.Function]:
     """Convert CompiledModel Python closures into CasADi Function objects."""
-    layout = model.plan.layout
-    n_x = layout.dimensions.n_continuous_states if layout else 0
-    n_xd = layout.dimensions.n_discrete_states if layout else 0
-    n_u = layout.dimensions.n_inputs if layout else 0
-    n_p = layout.dimensions.n_parameters if layout else 0
+    n_x = model.n_x
+    n_xd = model.n_xd
+    n_u = model.n_u
+    n_p = model.n_p
 
     t_sym = ca.SX.sym("t", 1)  # type: ignore[assignment]
     x_sym = ca.SX.sym("x", n_x)  # type: ignore[assignment]
@@ -38,13 +37,13 @@ def _create_casadi_functions(
     p_sym = ca.SX.sym("p", n_p)  # type: ignore[assignment]
 
     # continuous_fn
-    x_dot, xd_next, y, monitor = model.continuous_fn(t_sym, x_sym, xd_sym, u_sym, p_sym)
+    x_dot, xd_next, y, effects = model.continuous_fn(t_sym, x_sym, xd_sym, u_sym, p_sym)
     ca_continuous = ca.Function(
         "continuous_fn",
         [t_sym, x_sym, xd_sym, u_sym, p_sym],
-        [x_dot, xd_next, y, monitor],
+        [x_dot, xd_next, y, effects],
         ["t", "x", "xd", "u", "p"],
-        ["x_dot", "xd_next", "y", "monitor"],
+        ["x_dot", "xd_next", "y", "effects"],
     )
 
     # constrain_fn
@@ -57,12 +56,15 @@ def _create_casadi_functions(
         ["x_constrained"],
     )
 
-    # Build one native step.  The public multi-step function does not return
-    # the final discrete state, so evaluate continuous_fn once at the new
-    # continuous state to recover the same xd/y/effects tuple used internally.
-    xs, _, _ = model.discrete_fn(t_sym, x_sym, xd_sym, u_sym, p_sym, n_steps=1)
-    x_next = xs[0]
-    _, xd_next_d, y_d, effects_d = model.continuous_fn(
+    # Build one native step from the public discrete function.
+    x_next, xd_next_d, _, _ = model.discrete_fn(
+        t_sym,
+        x_sym,
+        xd_sym,
+        u_sym,
+        p_sym,
+    )
+    _, _, y_d, effects_d = model.continuous_fn(
         t_sym + model.dt,
         x_next,
         xd_sym,
@@ -74,7 +76,7 @@ def _create_casadi_functions(
         [t_sym, x_sym, xd_sym, u_sym, p_sym],
         [x_next, xd_next_d, y_d, effects_d],
         ["t", "x", "xd", "u", "p"],
-        ["x_next", "xd_next", "y", "monitor"],
+        ["x_next", "xd_next", "y", "effects"],
     )
 
     return ca_continuous, ca_constrain, ca_discrete
@@ -98,17 +100,13 @@ def generate_native_code(
     """
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    plan = model.plan
-    layout = plan.layout
-    n_x = layout.dimensions.n_continuous_states if layout else 0
-    n_xdot = (
-        plan.continuous_tangents_plan.total_size if plan.continuous_tangents_plan else 0
-    )
-    n_xd = layout.dimensions.n_discrete_states if layout else 0
-    n_u = layout.dimensions.n_inputs if layout else 0
-    n_p = layout.dimensions.n_parameters if layout else 0
-    n_y = layout.dimensions.n_outputs if layout else 0
-    n_monitor = plan.effect_layout.total_size
+    n_x = model.n_x
+    n_xdot = model.n_xdot
+    n_xd = model.n_xd
+    n_u = model.n_u
+    n_p = model.n_p
+    n_y = model.n_y
+    n_effects = model.effects.total_size
 
     # 1. Build CasADi functions from the model closures
     ca_continuous, ca_constrain, ca_discrete = _create_casadi_functions(model)
@@ -129,7 +127,7 @@ def generate_native_code(
         "n_u": n_u,
         "n_p": n_p,
         "n_y": n_y,
-        "n_monitor": n_monitor,
+        "n_effects": n_effects,
         "batch_size": config.batch_size,
         "num_threads": config.num_threads,
         "vectorize": config.vectorize,
@@ -155,9 +153,10 @@ def generate_native_code(
         N_U=n_u,
         N_P=n_p,
         N_Y=n_y,
-        N_MONITOR=n_monitor,
+        N_EFFECTS=n_effects,
         BATCH_SIZE=config.batch_size,
         NUM_THREADS=num_threads,
+        DT=repr(float(model.dt)),
     )
     (output_dir / "wrapper.cpp").write_text(wrapper_cpp, encoding="utf-8")
 

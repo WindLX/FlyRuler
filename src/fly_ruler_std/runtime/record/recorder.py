@@ -114,22 +114,22 @@ class Recorder:
         # Store raw arrays (will be interpreted during save())
         if x is not None:
             x_np = self._to_flat_array("x", x)
-            self._x_data.append(np.atleast_1d(x_np).flatten())
+            self._x_data.append(np.asarray(x_np).reshape(-1))
         if xd is not None:
             xd_np = self._to_flat_array("xd", xd)
-            self._xd_data.append(np.atleast_1d(xd_np).flatten())
+            self._xd_data.append(np.asarray(xd_np).reshape(-1))
         if y is not None:
             y_np = self._to_flat_array("y", y)
-            self._y_data.append(np.atleast_1d(y_np).flatten())
+            self._y_data.append(np.asarray(y_np).reshape(-1))
         if u is not None:
             u_np = self._to_flat_array("u", u)
-            self._u_data.append(np.atleast_1d(u_np).flatten())
+            self._u_data.append(np.asarray(u_np).reshape(-1))
         if p is not None:
             p_np = self._to_flat_array("p", p)
-            self._p_data.append(np.atleast_1d(p_np).flatten())
+            self._p_data.append(np.asarray(p_np).reshape(-1))
         if monitor is not None:
             mon_np = np.asarray(monitor)
-            self._monitor_data.append(np.atleast_1d(mon_np).flatten())
+            self._monitor_data.append(np.asarray(mon_np).reshape(-1))
 
     def _to_flat_array(self, var_type: str, value: Any) -> np.ndarray:
         if isinstance(value, Mapping):

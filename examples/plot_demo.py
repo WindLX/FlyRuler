@@ -51,9 +51,9 @@ def generate_sample_data():
             u = model.u.build({"control_input": np.array([u_value])})
             x_batch[batch_idx, step_idx] = x
             u_batch[batch_idx, step_idx] = u
-            xs, ys, _ = model.discrete_fn(t, x, xd, u, p, n_steps=1)
-            y_batch[batch_idx, step_idx] = ys[0]
-            x = xs[0]
+            x, xd, y, effects = model.discrete_fn(t, x, xd, u, p)
+            y_batch[batch_idx, step_idx] = y
+            x = x
 
     print("保存数据到 ./results_plot_demo_data ...")
     recorder = Recorder(model, output_dir="./results_plot_demo_data")
