@@ -67,7 +67,7 @@ class GeneratedModel:
 
     # === 底层函数 ===
     continuous_fn: Callable   # (t, x_flat, xd_flat, u_flat, p_flat) -> (xdot_flat, xd_next_flat, y_flat, effects_flat)
-    discrete_fn: Callable     # (t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps) -> (xs, ys, effects_list): Butcher tableau 多步仿真
+    discrete_fn: Callable     # (t0, x0_flat, xd0_flat, u_flat, p_flat, steps) -> (x_next, xd_next, y, effects): Butcher tableau 单步积分
     constrain_fn: Callable    # (t, x_flat, xd_flat, u_flat, p_flat) -> x_constrained_flat
 
     # === 语义化接口 ===
@@ -319,22 +319,21 @@ print(model.report.execution_order)
 xdot, xd_next, y, effects = model.continuous_fn(t, x_flat, xd_flat, u_flat, p_flat)
 ```
 
-### 5.2 多步仿真（discrete_fn）
+### 5.2 单步积分（discrete_fn）
 
-``discrete_fn`` 直接执行多步 Butcher tableau 轨迹展开（内联积分器，无运行时依赖）：
+``discrete_fn`` 直接执行单步 Butcher tableau 轨迹展开（内联积分器，无运行时依赖）：
 
 ```python
-xs, ys, effects_list = model.discrete_fn(
-    t0=0.0,                    # 起始时间
-    x0_flat=x0,                # 初始状态
-    xd0_flat=xd0,              # 初始离散状态
+x_next, xd_next, y, effects = model.discrete_fn(
+    t0=0.0,                    # 当前时间
+    x0_flat=x0,                # 当前状态
+    xd0_flat=xd0,              # 当前离散状态
     u_flat=u0,                 # 输入向量
     p_flat=p0,                 # 参数向量
-    n_steps=100,               # 步数
 )
-# xs: 连续状态轨迹，shape=list[n_steps] of flat vectors
-# ys: 输出轨迹，shape=list[n_steps] of flat vectors
-# effects_list: effects 轨迹，shape=list[n_steps] of flat vectors
+# x_next: 下一步连续状态
+# xd_next: 下一步离散状态
+# y/effects: 下一步输出和 effects
 ```
 
 积分器选择在编译时通过 `CompilerSpec.integrator` 指定：
@@ -351,10 +350,10 @@ model = fr.Compiler(fr.CompilerSpec(dt=0.01, integrator="rk4")).compile(builder)
 class SimulationResult:
     """仿真结果。"""
 
-    t: np.ndarray           # 时间序列，shape=(n_steps,)
-    x: np.ndarray           # 状态序列，shape=(n_steps, n_x)
-    y: np.ndarray | None    # 输出序列，shape=(n_steps, n_y)，如果 record_outputs=True
-    effects: np.ndarray | None  # effects 序列，shape=(n_steps, n_effects)
+    t: np.ndarray           # 时间序列，shape=(steps,)
+    x: np.ndarray           # 状态序列，shape=(steps, n_x)
+    y: np.ndarray | None    # 输出序列，shape=(steps, n_y)，如果 record_outputs=True
+    effects: np.ndarray | None  # effects 序列，shape=(steps, n_effects)
     xd: np.ndarray | None   # 离散状态序列
 
     def get_x(self, model: GeneratedModel, name: str) -> np.ndarray:
@@ -476,15 +475,15 @@ x0 = model.x.build(plant__x=1.0, plant__v=0.0)
 u_fn = lambda t: model.u.build(ref=np.sin(t))
 p0 = model.p.build()
 
-# === 5. 多步仿真 ===
-xs, ys, effects_list = model.discrete_fn(
+# === 5. 单步积分 ===
+x_next, xd_next, y, effects = model.discrete_fn(
     t0=0.0, x0_flat=x0, xd0_flat=xd0,
-    u_flat=u0, p_flat=p0, n_steps=1000,
+    u_flat=u0, p_flat=p0, 000,
 )
 
 # === 6. 分析结果 ===
 # xs: 连续状态轨迹，ys: 输出轨迹
-x_last = model.x.read(xs[-1])
+x_last = model.x.read(x_next)
 y_traj = [model.y.read(y) for y in ys]
 
 # === 7. 保存 ===
@@ -552,4 +551,4 @@ sol = opti.solve()
 | `model._plan` | `model.report` | 更名，更公开 |
 | `fr.Integrator` / `IntegratorType` | `ButcherTableau` / `get_tableau`（codegen 内联） | 不再有运行时积分器类，codegen 展开 |
 | `Recorder` | `SimulationResult` | 更名，更语义化 |
-| `model.discrete_fn(n_steps=...)` | `model.discrete_fn(n_steps=...)` → `(xs, ys, effects)` | 返回多步轨迹列表 |
+| `model.discrete_fn(...)` | `model.discrete_fn(t, x, xd, u, p)` → `(x_next, xd_next, y, effects)` | 返回单步积分结果 |

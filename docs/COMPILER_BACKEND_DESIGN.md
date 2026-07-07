@@ -396,29 +396,25 @@ def continuous_fn(t, x_flat, u_flat, p_flat):
 
     return xdot_flat, y_flat, effects_flat
 
-# === 系统级离散函数（多步 Butcher tableau 积分器，Jinja2 模板生成）===
+# === 系统级离散函数（单步 Butcher tableau 积分器，Jinja2 模板生成）===
 # 源码在 codegen/templates/discrete_fn.jinja2（或 discrete_fn_scan.jinja2 for JAX）
-def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps,
-                resource_data=None):
-    """Multi-step simulation with inlined Butcher tableau integrator.
-    Returns (xs, ys, effects_list) — each a list of length n_steps.
+def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, resource_data=None):
+    """Single-step simulation with inlined Butcher tableau integrator.
+    Returns (x_next, xd_next, y, effects).
     """
     x, xd = x0_flat, xd0_flat
-    xs, ys, effects_list = [], [], []
-    for step in range(n_steps):
-        t_step = t0 + step * _DT
+    t_step = t0
 
-        # --- Inlined stages from Butcher tableau ---
-        # Stage 0 (c=0): k0 = continuous_fn(...)
-        # Stage 1 (c=0.5): k1 = continuous_fn(t + 0.5*dt, x + 0.5*dt*k0, ...)
-        # ... additional stages depending on tableau ...
-        # RKMK: SO3 states use q_next = q * Exp(phi) instead of x + dt*k
+    # --- Inlined stages from Butcher tableau ---
+    # Stage 0 (c=0): k0 = continuous_fn(...)
+    # Stage 1 (c=0.5): k1 = continuous_fn(t + 0.5*dt, x + 0.5*dt*k0, ...)
+    # ... additional stages depending on tableau ...
+    # RKMK: SO3 states use q_next = q * Exp(phi) instead of x + dt*k
 
-        # Assembly: x_next = x + dt * sum(b_j * k_j)
-        x_next = constrain_fn(t_step + _DT, x_next, xd, u_flat, p_flat, ...)
-        _, xd_next, y, effects = continuous_fn(t_step + _DT, x_next, xd, ...)
-        xs.append(x); ys.append(y); effects_list.append(effects)
-    return xs, ys, effects_list
+    # Assembly: x_next = x + dt * sum(b_j * k_j)
+    x_next = constrain_fn(t_step + _DT, x_next, xd, u_flat, p_flat, ...)
+    _, xd_next, y, effects = continuous_fn(t_step + _DT, x_next, xd, ...)
+    return x_next, xd_next, y, effects
 def constrain_fn(x_flat, p_flat):
     """..."""
     ...
@@ -480,7 +476,7 @@ def continuous_fn(t, x_flat, u_flat, p_flat):
     y = jnp.sin(x) + u
     return xdot_flat, y_flat, effects_flat
 
-# discrete_fn 使用 lax.scan 优化循环（discrete_fn_scan.jinja2）
+# discrete_fn 使用单步函数 优化循环（discrete_fn_scan.jinja2）
 # 用户可以在外部做：
 # continuous_fn_jit = jax.jit(continuous_fn)
 ```
@@ -870,7 +866,7 @@ class GeneratedModule:
 
     # 生成的函数
     continuous_fn: Callable              # (t, x_flat, u_flat, p_flat) -> (xdot_flat, y_flat, effects_flat)
-    discrete_fn: Callable                # (t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps) -> (xs, ys, effects_list)
+    discrete_fn: Callable                # (t0, x0_flat, xd0_flat, u_flat, p_flat, steps) -> (x_next, xd_next, y, effects)
     constrain_fn: Callable               # (x_flat, p_flat) -> x_constrained_flat
 
     # 元数据

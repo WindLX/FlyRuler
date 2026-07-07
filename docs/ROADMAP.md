@@ -20,8 +20,8 @@
 | 6 | **path-keyed 设计保持不变** | FFI 继续返回字符串路径，不暴露内部 ID |
 | 7 | **Jinja2 模板化 CodeGen** | 源码生成使用 Jinja2 模板代替字符串 emit（可读性、可调试性、可测试性） |
 | 8 | **Butcher tableau 内联** | 积分器在 codegen 时展开，不依赖运行时积分器类 |
-| 9 | **discrete_fn = 多步轨迹** | discrete_fn 返回 `(xs, ys, effects_list)` 列表，已合并 simulate 行为 |
-| 10 | **JAX lax.scan** | JAX 后端使用 `jax.lax.scan` 代替 Python for 循环，支持 jit |
+| 9 | **discrete_fn = 单步积分** | discrete_fn 返回 `(x_next, xd_next, y, effects)` 列表，已合并 simulate 行为 |
+| 10 | **JAX 单步模板** | JAX 后端使用 `单步 JAX 函数` 代替 Python for 循环，支持 jit |
 
 ---
 
@@ -55,21 +55,21 @@
 
 ## 已完成阶段的详细记录
 
-### Phase M — 积分器内联 + Jinja2 模板化 + JAX lax.scan + RKMK 支持
+### Phase M — 积分器内联 + Jinja2 模板化 + JAX 单步模板 + RKMK 支持
 
 **时间**: 2026-06-06 ~ 2026-06-07
 
-**核心改动**: discrete_fn 合并 simulate 行为为多步轨迹返回；积分器在 CodeGen 时通过
+**核心改动**: discrete_fn 合并 simulate 行为为单步积分返回；积分器在 CodeGen 时通过
 Butcher tableau 内联展开；引入 Jinja2 模板引擎替换字符串 `w("...")` emit；JAX 后端
-使用 `jax.lax.scan` 实现循环优化；删除已废弃的运行时积分器代码。
+使用 `单步 JAX 函数` 实现循环优化；删除已废弃的运行时积分器代码。
 
 **关键设计变更**:
-- `discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, n_steps) -> (xs, ys, effects_list)`
+- `discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, ) -> (x_next, xd_next, y, effects)`
 - `CompilerSpec.integrator: str | None` → codegen 消费（默认 "euler"）
 - 7 个可用积分器: euler, midpoint, heun, rk4, bogacki-shampine, dormand-prince_5, dormand-prince_8
 - Jinja2 模板位于 `codegen/templates/`:
   - `discrete_fn.jinja2` — NumPy/CasADi 标准循环
-  - `discrete_fn_scan.jinja2` — JAX lax.scan 变体
+  - `discrete_fn_scan.jinja2` — JAX 单步模板 变体
   - `so3_helpers.jinja2` — SO3 数学帮助函数（backend hook 参数化）
 - Backend function-name hook 属性（`_norm_fn`, `_array_fn`, `_concat_fn`, `_where_fn`, `_cross_fn`, `_sin_fn`, `_cos_fn`）解决 CasADi/NP/JAX API 差异
 - Hook 扩充 17→25（8 个新 function-name hooks + 3 个 template/import hooks）
@@ -82,7 +82,7 @@ Butcher tableau 内联展开；引入 Jinja2 模板引擎替换字符串 `w("...
 **新增文件**:
 - `codegen/templates/__init__.py` — Jinja2 环境 + render() 辅助函数
 - `codegen/templates/discrete_fn.jinja2` — 标准 discrete_fn 模板
-- `codegen/templates/discrete_fn_scan.jinja2` — JAX lax.scan discrete_fn 模板
+- `codegen/templates/discrete_fn_scan.jinja2` — JAX 单步模板 discrete_fn 模板
 - `codegen/templates/so3_helpers.jinja2` — SO3 数学帮助函数模板
 
 **修改文件**:

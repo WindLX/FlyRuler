@@ -801,10 +801,38 @@ class TestEdgeCases:
         x0 = np.array([2.0])
         u0 = np.array([3.0])
         # Euler: dx = -2 + 3 = 1, x_next = 2 + 0.01 * 1 = 2.01
-        xs, _, _ = model.discrete_fn(
-            0.0, x0, model.xd.build(), u0, model.p.build(), n_steps=1
+        x, xd, y, effects = model.discrete_fn(
+            0.0, x0, model.xd.build(), u0, model.p.build()
         )
-        np.testing.assert_allclose(xs[0], np.array([2.01]), rtol=1e-10)
+        np.testing.assert_allclose(x, np.array([2.01]), rtol=1e-10)
+
+    def test_discrete_fn_returns_single_step_xd(self):
+        """discrete_fn should expose the post-step discrete-state vector."""
+
+        @fr.block
+        def Counter():
+            xd = fr.dstate("count", 1)
+            inc = fr.input("inc", 1)
+            fr.next_step({xd: xd + inc})
+            fr.output("count_out", xd)
+
+        @fr.system
+        def S():
+            inc = fr.input("inc", 1)
+            counter = Counter(name="counter")
+            inc >> counter.inc
+            fr.export(count=counter.count_out)
+
+        model, _ = _compile_codegen(S())
+        x0 = model.x.build()
+        xd0 = model.xd.build({"Root.counter::count": np.array([2.0])})
+        u0 = model.u.build({"Root::inc": np.array([3.0])})
+        p0 = model.p.build()
+
+        x, xd, y, effects = model.discrete_fn(0.0, x0, xd0, u0, p0)
+
+        np.testing.assert_allclose(xd, np.array([5.0]))
+        np.testing.assert_allclose(model.xd.read(xd)["count"], np.array([5.0]))
 
     def test_discrete_fn_rk4_more_accurate_than_euler(self):
         """RK4 should be closer to analytic solution than Euler."""
@@ -836,19 +864,19 @@ class TestEdgeCases:
         model_euler = CompiledModel(
             mod_euler, plan, backend=_NumpyMiniBackend.as_backend()
         )
-        xs_e, _, _ = model_euler.discrete_fn(
-            0.0, x0, model_euler.xd.build(), u0, model_euler.p.build(), n_steps=1
+        x_e, _, _, _ = model_euler.discrete_fn(
+            0.0, x0, model_euler.xd.build(), u0, model_euler.p.build()
         )
-        err_euler = abs(float(xs_e[0][0]) - float(x_analytic[0]))
+        err_euler = abs(float(x_e[0]) - float(x_analytic[0]))
 
         # RK4
         gen_rk4 = NumPyCodeGen()
         mod_rk4 = gen_rk4.generate(plan, dt=0.01, integrator="rk4")
         model_rk4 = CompiledModel(mod_rk4, plan, backend=_NumpyMiniBackend.as_backend())
-        xs_rk4, _, _ = model_rk4.discrete_fn(
-            0.0, x0, model_rk4.xd.build(), u0, model_rk4.p.build(), n_steps=1
+        x_rk4, _, _, _ = model_rk4.discrete_fn(
+            0.0, x0, model_rk4.xd.build(), u0, model_rk4.p.build()
         )
-        err_rk4 = abs(float(xs_rk4[0][0]) - float(x_analytic[0]))
+        err_rk4 = abs(float(x_rk4[0]) - float(x_analytic[0]))
         assert err_rk4 < err_euler, f"RK4 err {err_rk4:e} >= Euler err {err_euler:e}"
 
     def test_discrete_fn_midpoint_two_steps_convergence(self):
@@ -877,29 +905,37 @@ class TestEdgeCases:
         model_euler = CompiledModel(
             mod_euler, plan, backend=_NumpyMiniBackend.as_backend()
         )
-        xs_e, _, _ = model_euler.discrete_fn(
-            0.0,
-            x0,
-            model_euler.xd.build(),
-            model_euler.u.build(),
-            model_euler.p.build(),
-            n_steps=2,
-        )
-        err_euler = abs(float(xs_e[-1][0]) - float(x_analytic[0]))
+        x_e = x0
+        xd_e = model_euler.xd.build()
+        u_e = model_euler.u.build()
+        p_e = model_euler.p.build()
+        for step in range(2):
+            x_e, xd_e, _y, _effects = model_euler.discrete_fn(
+                step * 0.01,
+                x_e,
+                xd_e,
+                u_e,
+                p_e,
+            )
+        err_euler = abs(float(x_e[0]) - float(x_analytic[0]))
 
         # Midpoint
         gen_mp = NumPyCodeGen()
         mod_mp = gen_mp.generate(plan, dt=0.01, integrator="midpoint")
         model_mp = CompiledModel(mod_mp, plan, backend=_NumpyMiniBackend.as_backend())
-        xs_mp, _, _ = model_mp.discrete_fn(
-            0.0,
-            x0,
-            model_mp.xd.build(),
-            model_mp.u.build(),
-            model_mp.p.build(),
-            n_steps=2,
-        )
-        err_mp = abs(float(xs_mp[-1][0]) - float(x_analytic[0]))
+        x_mp = x0
+        xd_mp = model_mp.xd.build()
+        u_mp = model_mp.u.build()
+        p_mp = model_mp.p.build()
+        for step in range(2):
+            x_mp, xd_mp, _y, _effects = model_mp.discrete_fn(
+                step * 0.01,
+                x_mp,
+                xd_mp,
+                u_mp,
+                p_mp,
+            )
+        err_mp = abs(float(x_mp[0]) - float(x_analytic[0]))
         assert err_mp < err_euler, f"Midpoint err {err_mp:e} >= Euler err {err_euler:e}"
 
     def test_discrete_fn_constrain_applied_after_integration(self):
@@ -919,10 +955,10 @@ class TestEdgeCases:
 
         model, _ = _compile_codegen(S())
         x0 = np.array([1.0])
-        xs, _, _ = model.discrete_fn(
-            0.0, x0, model.xd.build(), model.u.build(), model.p.build(), n_steps=1
+        x, xd, y, effects = model.discrete_fn(
+            0.0, x0, model.xd.build(), model.u.build(), model.p.build()
         )
-        np.testing.assert_allclose(model.x.read(xs[0])["x"], np.array([0.0]))
+        np.testing.assert_allclose(model.x.read(x)["x"], np.array([0.0]))
 
     def test_generated_source_has_inlined_integrator(self):
         """Verify generated source has the integrator name in the docstring."""
@@ -1204,9 +1240,17 @@ class TestSO3Integration:
         module = gen.generate(plan)
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
         u0 = np.array([0.0, 0.0, 0.5])  # rotate around z
-        xs, ys, _ = module.discrete_fn(0.0, x0, np.zeros(0), u0, np.zeros(0), 5)
+        x = x0
+        xd = np.zeros(0)
         # All quaternions should be unit norm
-        for x in xs:
+        for step in range(5):
+            x, xd, _y, _effects = module.discrete_fn(
+                step * 0.01,
+                x,
+                xd,
+                u0,
+                np.zeros(0),
+            )
             assert abs(np.linalg.norm(x) - 1.0) < 1e-7, (
                 f"Quaternion norm drifted: {np.linalg.norm(x)}"
             )
@@ -1237,16 +1281,15 @@ class TestSO3Integration:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)
-            xs, _, _ = module.discrete_fn(
+            x, xd, y, effects = module.discrete_fn(
                 0.0,
                 x0,
                 np.zeros(0),
                 np.zeros(3),
                 np.zeros(0),
-                1,
             )
 
-        np.testing.assert_allclose(xs[0], x0, atol=1e-9)
+        np.testing.assert_allclose(x, x0, atol=1e-9)
 
     def test_so3_rkmk_stage_accumulation(self):
         """RKMK works with multi-stage integrators (RK4 has 4 stages)."""
@@ -1271,9 +1314,17 @@ class TestSO3Integration:
         module = gen.generate(plan, integrator="rk4")
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
         u0 = np.array([0.0, 0.1, 0.0])
-        xs, ys, _ = module.discrete_fn(0.0, x0, np.zeros(0), u0, np.zeros(0), 5)
+        x = x0
+        xd = np.zeros(0)
         # RK4 with RKMK should preserve unit norm
-        for x in xs:
+        for step in range(5):
+            x, xd, _y, _effects = module.discrete_fn(
+                step * 0.01,
+                x,
+                xd,
+                u0,
+                np.zeros(0),
+            )
             assert abs(np.linalg.norm(x) - 1.0) < 1e-7, (
                 f"Quaternion norm drifted: {np.linalg.norm(x)}"
             )

@@ -201,8 +201,8 @@ def _generated_code_interface_markdown(model: CompiledModel[Any]) -> list[str]:
         "`(_N_P,)`.",
         "- `continuous_fn(t0, x0, xd0, u, p) -> (xdot, xd_next, y, effects)`: "
         "evaluates continuous dynamics and outputs.",
-        "- `discrete_fn(t0, x0, xd0, u, p, n_steps) -> (xs, ys, effects)`: "
-        "runs the inlined integrator for `n_steps`.",
+        "- `discrete_fn(t0, x0, xd0, u, p) -> "
+        "(x_next, xd_next, y, effects)`: runs one inlined integrator step.",
         "- `constrain_fn(t0, x0, xd0, u, p) -> x_constrained`: applies declared "
         "state constraints when present.",
         "",
@@ -224,6 +224,7 @@ def _generated_code_interface_markdown(model: CompiledModel[Any]) -> list[str]:
         "u = np.zeros(mod._N_U)",
         "p = mod.default_p()",
         "xdot, xd_next, y, effects = mod.continuous_fn(0.0, x, xd, u, p)",
+        "x_next, xd_next, y, effects = mod.discrete_fn(0.0, x, xd, u, p)",
         "```",
         "",
         "Use the tables below to fill slices such as `x[start:stop]`, "

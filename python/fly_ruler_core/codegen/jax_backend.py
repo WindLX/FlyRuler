@@ -51,13 +51,10 @@ class JAXCodeGen(NumPyLikeExpressionLowerer, PythonModuleCodeGen):
         return "import jax.numpy as jnp"
 
     def _emit_extra_imports(self, w: _EM) -> None:
-        """Emit JAX-specific extra imports for lax.scan."""
-        w("import jax")
-        w("import jax.lax as lax")
-        w("")
+        """JAX currently needs no extra imports beyond ``jax.numpy``."""
 
     # ------------------------------------------------------------------
-    # Template override — JAX uses discrete_fn_scan.jinja2
+    # Template override — JAX uses a JAX-friendly single-step template.
     # ------------------------------------------------------------------
 
     @property

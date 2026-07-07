@@ -27,7 +27,7 @@ class StepFn(Protocol[ArrayT]):
 
 
 class DiscreteFn(Protocol[ArrayT]):
-    """Generated multi-step function, including its public keyword names."""
+    """Generated single-step discrete function with public keyword names."""
 
     def __call__(
         self,
@@ -36,8 +36,7 @@ class DiscreteFn(Protocol[ArrayT]):
         xd0: ArrayT,
         u: ArrayT,
         p: ArrayT,
-        n_steps: int,
-    ) -> tuple[list[ArrayT], list[ArrayT], list[ArrayT]]: ...
+    ) -> tuple[ArrayT, ArrayT, ArrayT, ArrayT]: ...
 
 
 class ConstrainFn(Protocol[ArrayT]):

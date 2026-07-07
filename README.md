@@ -57,10 +57,10 @@ model = fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(
 )
 p = model.p.build({})  # 缺失参数使用 fr.param(default=...)，否则补 0
 
-# 多步仿真（使用内联 Butcher tableau 积分器，默认 Euler）
-xs, ys, effects = model.discrete_fn(
+# 单步积分（使用内联 Butcher tableau 积分器，默认 Euler）
+x_next, xd_next, y, effects = model.discrete_fn(
     t0=0.0, x0_flat=x0, xd0_flat=xd0,
-    u_flat=u0, p_flat=p0, n_steps=100,
+    u_flat=u0, p_flat=p0, 00,
 )
 ```
 
@@ -118,7 +118,7 @@ FlyRuler Core 是领域建模编译器，不是 JAX/CasADi 的替代品。它编
 JIT 和优化继续由 CodeGen 后端生态承担。
 
 积分器通过 Butcher tableau 在 codegen 时内联展开（Jinja2 模板），不再有
-独立的运行时积分器类。discrete_fn 返回多步轨迹 `(xs, ys, effects_list)`。
+独立的运行时积分器类。discrete_fn 返回单步积分 `(x_next, xd_next, y, effects)`。
 
 
 ## TODO
@@ -130,6 +130,6 @@ JIT 和优化继续由 CodeGen 后端生态承担。
 - [x] ~~fr.output dim 必填~~ — `fr.output(name, value)` 已可从 Signal/常量/常见表达式推断 `dim`/`dtype`。
 - [x] ~~fr.param dim 必填~~ — `fr.param(name, default=...)` 已可从 default 推断 `dim`。
 - [x] ~~eval 模式~~ — 已移除 AST 解释执行，统一为 CodeGen（NumPy/CasADi/JAX）。
-- [x] ~~simulate_fn~~ — 已合并到 discrete_fn，discrete_fn 返回多步轨迹 `(xs, ys, effects_list)`。
+- [x] ~~simulate_fn~~ — 已合并到 discrete_fn，discrete_fn 返回单步积分 `(x_next, xd_next, y, effects)`。
 - [x] ~~运行时 Integrator~~ — 已移除 8 个旧积分器文件（844 行），改为 codegen 内联 Butcher tableau。
 - [x] ~~Jinja2 模板化~~ — discrete_fn 和 so3_helpers 已迁移到 Jinja2 模板（`codegen/templates/`），通过 backend hook 属性解决 CasADi/NumPy/JAX API 差异。

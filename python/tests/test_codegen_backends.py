@@ -63,6 +63,18 @@ def _compile_with(backend_cls, builder: fr.PyIrBuilder) -> CompiledModel:
     return CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
 
+def _rollout_xs(model: CompiledModel, x0, u0, *, steps: int) -> list[object]:
+    """Roll a single-step discrete_fn forward in Python for test comparisons."""
+    x = x0
+    xd = model.xd.build()
+    p = model.p.build()
+    xs: list[object] = []
+    for step in range(steps):
+        x, xd, _y, _effects = model.discrete_fn(step * model.dt, x, xd, u0, p)
+        xs.append(x)
+    return xs
+
+
 # =============================================================================
 # Fixtures: simple models that work without installing target backend
 # =============================================================================
@@ -260,16 +272,12 @@ class TestDiscreteFnCrossBackend:
         gen_np = NumPyCodeGen()
         mod_np = gen_np.generate(plan, dt=0.01, integrator="euler")
         model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend.as_backend())
-        xs_np, _, _ = model_np.discrete_fn(
-            0.0, x0, model_np.xd.build(), u0, model_np.p.build(), n_steps=3
-        )
+        xs_np = _rollout_xs(model_np, x0, u0, steps=3)
 
         gen_jax = JAXCodeGen()
         mod_jax = gen_jax.generate(plan, dt=0.01, integrator="euler")
         model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend.as_backend())
-        xs_jax, _, _ = model_jax.discrete_fn(
-            0.0, x0, model_jax.xd.build(), u0, model_jax.p.build(), n_steps=3
-        )
+        xs_jax = _rollout_xs(model_jax, x0, u0, steps=3)
 
         for i in range(3):
             np.testing.assert_allclose(
@@ -289,16 +297,12 @@ class TestDiscreteFnCrossBackend:
         gen_np = NumPyCodeGen()
         mod_np = gen_np.generate(plan, dt=0.01, integrator="rk4")
         model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend.as_backend())
-        xs_np, _, _ = model_np.discrete_fn(
-            0.0, x0, model_np.xd.build(), u0, model_np.p.build(), n_steps=3
-        )
+        xs_np = _rollout_xs(model_np, x0, u0, steps=3)
 
         gen_jax = JAXCodeGen()
         mod_jax = gen_jax.generate(plan, dt=0.01, integrator="rk4")
         model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend.as_backend())
-        xs_jax, _, _ = model_jax.discrete_fn(
-            0.0, x0, model_jax.xd.build(), u0, model_jax.p.build(), n_steps=3
-        )
+        xs_jax = _rollout_xs(model_jax, x0, u0, steps=3)
 
         for i in range(3):
             np.testing.assert_allclose(
@@ -318,16 +322,12 @@ class TestDiscreteFnCrossBackend:
         gen_np = NumPyCodeGen()
         mod_np = gen_np.generate(plan, dt=0.01, integrator="euler")
         model_np = CompiledModel(mod_np, plan, backend=_NumpyMiniBackend.as_backend())
-        xs_np, _, _ = model_np.discrete_fn(
-            0.0, x0, model_np.xd.build(), u0, model_np.p.build(), n_steps=3
-        )
+        xs_np = _rollout_xs(model_np, x0, u0, steps=3)
 
         gen_ca = CasADiCodeGen()
         mod_ca = gen_ca.generate(plan, dt=0.01, integrator="euler")
         model_ca = CompiledModel(mod_ca, plan, backend=_NumpyMiniBackend.as_backend())
-        xs_ca, _, _ = model_ca.discrete_fn(
-            0.0, x0, model_ca.xd.build(), u0, model_ca.p.build(), n_steps=3
-        )
+        xs_ca = _rollout_xs(model_ca, x0, u0, steps=3)
 
         for i in range(3):
             np.testing.assert_allclose(
@@ -357,14 +357,14 @@ class TestDiscreteFnCrossBackend:
         src = gen.generate_source(plan, integrator="euler")
         assert "linalg.norm" not in src, "CasADi should use norm_2, not linalg.norm"
 
-    def test_jax_source_uses_lax_scan(self):
-        """JAX generated discrete_fn uses lax.scan."""
+    def test_jax_source_uses_single_step_discrete_fn(self):
+        """JAX generated discrete_fn is single-step and does not scan."""
         builder = _make_simple_ode()
         plan = PyCompiler.compile_from_builder(builder)
         gen = JAXCodeGen()
         src = gen.generate_source(plan, integrator="euler")
-        assert "lax.scan" in src
-        assert "jnp.stack" in src
+        assert "lax.scan" not in src
+        assert "def discrete_fn(" in src
 
 
 # =============================================================================
@@ -739,15 +739,8 @@ class TestCrossBackendMoreIntegrators:
             gen = backend_cls()
             mod = gen.generate(plan, dt=0.01, integrator="euler")
             model = CompiledModel(mod, plan, backend=_NumpyMiniBackend.as_backend())
-            xs, _, _ = model.discrete_fn(
-                0.0,
-                x0,
-                np.zeros(model.module.n_xd),
-                u0,
-                np.zeros(model.module.n_p),
-                n_steps=3,
-            )
-            xs_list.append([self._as_numpy(xs[i]) for i in range(3)])
+            xs = _rollout_xs(model, x0, u0, steps=3)
+            xs_list.append([self._as_numpy(x) for x in xs])
 
         ref = xs_list[0]
         for i, xs in enumerate(xs_list[1:], 1):
@@ -771,15 +764,8 @@ class TestCrossBackendMoreIntegrators:
             gen = backend_cls()
             mod = gen.generate(plan, dt=0.01, integrator="rk4")
             model = CompiledModel(mod, plan, backend=_NumpyMiniBackend.as_backend())
-            xs, _, _ = model.discrete_fn(
-                0.0,
-                x0,
-                np.zeros(model.module.n_xd),
-                u0,
-                np.zeros(model.module.n_p),
-                n_steps=3,
-            )
-            xs_list.append([self._as_numpy(xs[i]) for i in range(3)])
+            xs = _rollout_xs(model, x0, u0, steps=3)
+            xs_list.append([self._as_numpy(x) for x in xs])
 
         ref = xs_list[0]
         for i, xs in enumerate(xs_list[1:], 1):

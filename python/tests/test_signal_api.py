@@ -178,8 +178,11 @@ def test_stateless_system_expression_compiles_and_traces_effect() -> None:
 
     np.testing.assert_allclose(model.y.read(y_flat)["y"], np.array([5.0]))
     assert any(path.endswith("sum::sum_value") for path in model.effects.keys)
+    effect_key = next(
+        path for path in model.effects.keys if path.endswith("sum::sum_value")
+    )
     np.testing.assert_allclose(
-        model.effects.read(effects, by="path")[model.effects.keys[0]], [5.0]
+        model.effects.read(effects, by="path")[effect_key], [5.0]
     )
 
 

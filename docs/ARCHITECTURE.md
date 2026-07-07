@@ -40,7 +40,7 @@ Python 运行时层（compiler.py → CodeGen → CompiledModel）
   ├── CodeGen 源码生成（StructuralCodeGen → Jinja2 模板 → NumPy/CasADi/JAX backend）
   ├── 生成的纯 Python 源码（unpack/pack helpers, block functions, system orchestration）
   ├── 平坦向量 ↔ 结构化 SymbolGroup 转换
-  └── 内联 Butcher tableau 积分器（discrete_fn 返回多步轨迹）
+  └── 内联 Butcher tableau 积分器（discrete_fn 返回单步积分）
 ```
 
 ## 3. FFI 交互边界详解
@@ -233,8 +233,8 @@ compile_system_ir_inner(system_ir)  [ffi/compiled.rs]
 3. `PyCompiler.compile_from_builder()` 在 Rust 侧完成全部拓扑分析
 4. `PyCompiledPlan` 返回 Python 侧，携带所有 path-keyed 执行元数据
 5. Python `compiler.py` 消费 plan，通过 CodeGen backend + Jinja2 模板生成纯 Python 源码（NumPy/CasADi/JAX）
-6. 生成的源码中有 `continuous_fn` / `constrain_fn` / `discrete_fn`；`discrete_fn` 内联 Butcher tableau 积分器返回多步轨迹 `(xs, ys, effects_list)`，支持 Euler / Midpoint / Heun / RK4 / Bogacki-Shampine / Dormand-Prince 5/8
-7. 约束在积分后通过 `constrain_fn` 施加；JAX 后端使用 `lax.scan` 优化循环
+6. 生成的源码中有 `continuous_fn` / `constrain_fn` / `discrete_fn`；`discrete_fn` 内联 Butcher tableau 积分器返回单步积分 `(x_next, xd_next, y, effects)`，支持 Euler / Midpoint / Heun / RK4 / Bogacki-Shampine / Dormand-Prince 5/8
+7. 约束在积分后通过 `constrain_fn` 施加；JAX 后端生成单步 JAX 函数
 8. 记录器将结果输出为 Parquet 等外部格式
 
 `fly_ruler_core` 覆盖第 2 到第 6 步之间的 Rust 编译与 CodeGen 源码生成。

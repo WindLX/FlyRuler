@@ -1,48 +1,40 @@
 def discrete_fn(
     t0, x0_flat, xd0_flat, u_flat, p_flat,
-    n_steps,
 ):
-    """Multi-step integrator with inlined {{ integrator_name }} tableau."""
+    """Single-step integrator with inlined {{ integrator_name }} tableau."""
 
     x, xd = x0_flat, xd0_flat
-    xs, ys, effects_list = [], [], []
-    for step in range(n_steps):
-        # Single integrator step
-        t_step = t0 + step * _DT
+    t_step = t0
 
 {% for s in stages %}
 {% if s.active_weights %}
-        # Stage {{ s.index }}: c = {{ s.c }}, depends on {{ s.deps }}
+    # Stage {{ s.index }}: c = {{ s.c }}, depends on {{ s.deps }}
 {% if has_so3 %}
-        # Build stage x with RKMK for SO3 states
-        _kdt_stage_{{ s.index }} = ({% for j, a_ij in s.active_weights %}k{{ j }} * (_DT * {{ a_ij }}){% if not loop.last %} + {% endif %}{% endfor %})
-        x_stage = _so3_rkmk_sum(x, _kdt_stage_{{ s.index }})
+    # Build stage x with RKMK for SO3 states
+    _kdt_stage_{{ s.index }} = ({% for j, a_ij in s.active_weights %}k{{ j }} * (_DT * {{ a_ij }}){% if not loop.last %} + {% endif %}{% endfor %})
+    x_stage = _so3_rkmk_sum(x, _kdt_stage_{{ s.index }})
 {% else %}
-        x_stage = x{% for j, a_ij in s.active_weights %} + k{{ j }} * (_DT * {{ a_ij }}){% endfor %}
+    x_stage = x{% for j, a_ij in s.active_weights %} + k{{ j }} * (_DT * {{ a_ij }}){% endfor %}
 
 {% endif %}
-        k{{ s.index }}, _, _, _ = continuous_fn(
-            t_step + _DT * {{ s.c }}, x_stage, xd, u_flat, p_flat)
+    k{{ s.index }}, _, _, _ = continuous_fn(
+        t_step + _DT * {{ s.c }}, x_stage, xd, u_flat, p_flat)
 {% else %}
-        # Stage {{ s.index }}: c = {{ s.c }}
-        k{{ s.index }}, _, _, _ = continuous_fn(
-            t_step + _DT * {{ s.c }}, x, xd, u_flat, p_flat)
+    # Stage {{ s.index }}: c = {{ s.c }}
+    k{{ s.index }}, _, _, _ = continuous_fn(
+        t_step + _DT * {{ s.c }}, x, xd, u_flat, p_flat)
 {% endif %}
 {% endfor %}
-        # Assembly (combine stages)
+    # Assembly (combine stages)
 {% if has_so3 %}
-        _kdt_assembly = ({% for j, b_j in active_b %}k{{ j }} * (_DT * {{ b_j }}){% if not loop.last %} + {% endif %}{% endfor %})
-        x_next = _so3_rkmk_sum(x, _kdt_assembly)
+    _kdt_assembly = ({% for j, b_j in active_b %}k{{ j }} * (_DT * {{ b_j }}){% if not loop.last %} + {% endif %}{% endfor %})
+    x_next = _so3_rkmk_sum(x, _kdt_assembly)
 {% else %}
-        x_next = x{% for j, b_j in active_b %} + k{{ j }} * (_DT * {{ b_j }}){% endfor %}
+    x_next = x{% for j, b_j in active_b %} + k{{ j }} * (_DT * {{ b_j }}){% endfor %}
 
 {% endif %}
-        x_next = constrain_fn(
-            t_step + _DT, x_next, xd, u_flat, p_flat)
-        _, xd_next, y, effects = continuous_fn(
-            t_step + _DT, x_next, xd, u_flat, p_flat)
-        x, xd = x_next, xd_next
-        xs.append(x)
-        ys.append(y)
-        effects_list.append(effects)
-    return xs, ys, effects_list
+    x_next = constrain_fn(
+        t_step + _DT, x_next, xd, u_flat, p_flat)
+    _, xd_next, y, effects = continuous_fn(
+        t_step + _DT, x_next, xd, u_flat, p_flat)
+    return x_next, xd_next, y, effects
