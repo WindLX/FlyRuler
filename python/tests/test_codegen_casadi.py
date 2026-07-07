@@ -252,6 +252,26 @@ class TestCasADiExpressionLowering:
         src = _compile_casadi(S())
         assert "42.0" in src or "42" in src
 
+    def test_matrix_literal_keeps_two_dimensional_shape(self):
+        @fr.block
+        def B():
+            u = fr.input("u", (2,))
+            m = fr.math.matrix([[1.0, 2.0], [3.0, 4.0]])
+            fr.output("y", m @ u)
+
+        @fr.system
+        def S():
+            u = fr.input("u", (2,))
+            b = B(name="b")
+            u >> b.u
+            fr.export(y=b.y)
+
+        src = _compile_casadi(S())
+        assert "ca.DM([[1.0, 2.0], [3.0, 4.0]])" in src
+        assert (
+            "ca.reshape(ca.vertcat(ca.DM([[1.0, 2.0], [3.0, 4.0]])), -1, 1)" not in src
+        )
+
     def test_param_access_in_generated_code(self):
         @fr.block
         def P():

@@ -86,6 +86,14 @@ class CasADiExpressionLowerer(ExpressionLoweringCommon):
                 return f"{self._alias}.vec({self._alias}.vertcat({args_lowered[0]}))"
             if op == "matrix":
                 first = (node.args or [])[0]
+                if first is not None and first.kind == "literal":
+                    value = first.value
+                    if (
+                        isinstance(value, list)
+                        and value
+                        and all(isinstance(row, list) for row in value)
+                    ):
+                        return args_lowered[0]
                 if first is not None and first.kind == "list":
                     items = first.items or []
                     n_rows = len(items)
