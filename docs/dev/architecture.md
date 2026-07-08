@@ -13,6 +13,8 @@ User / Engineer
    │
    ├── fly_ruler_proto (Rust)     ← 实时协议、时序数据和外部桥接
    │
+   ├── fly_stick (Rust/PyO3)      ← Linux 摇杆/手柄输入
+   │
    ├── fly_ruler_rl (Python)      ← RL 训练环境（可选）
    │
    └── fly_ruler_std (Python)     ← 建模、运行、记录
@@ -75,6 +77,12 @@ Rust + Vue 应用：protobuf/UDP 状态流、内存时序 Store、Parquet 持久
 
 它面向实时状态流、会话回放和外部仿真器桥接。Python、Godot 和 MSFS 2024 绑定复用同一套 `proto/fly_ruler.proto` wire schema。
 
+### `fly_stick` — 实时输入工具
+
+Rust + PyO3 扩展：通过 Linux `evdev` 读取摇杆、油门杆、脚舵和手柄输入，并向 Python 暴露单设备和多设备池 API。
+
+它位于仿真推进链路外侧，通常作为控制循环的输入源。设备描述使用 TOML 文件维护 axis / button / hat code 与工程 alias 的映射。
+
 ## 数据流
 
 ```text
@@ -95,6 +103,8 @@ fr.export      CodeGen backend
                                                                 (拓扑)
 
 fly_ruler_proto 位于仿真推进链路外侧，接收外部状态流并提供实时监控、会话保存和回放；它可与 FlyRuler 生成的模型配合使用，也可作为独立状态中间件运行。
+
+fly_stick 同样位于编译链路外侧，读取真实输入设备并把状态交给用户控制逻辑；用户再将其转换为模型的 `u` 向量或外部协议事件。
 ```
 
 ## 分析管线（Rust Core 内部）

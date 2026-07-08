@@ -24,6 +24,7 @@ FlyRuler 开发者手册面向需要理解内核机制、扩展标准库或参�
 | [标准库](/dev/std/)           | Python 标准库：后端抽象、Block 开发、积分器、注册机制 |
 | [Plot 开发](/dev/plot-dev)    | `fly_ruler_plot` 的架构与扩展                         |
 | [Graph 开发](/dev/graph-dev)  | `fly_ruler_graph` 的拓扑浏览、布局和前端状态管理       |
+| [fly_stick](/dev/stick)       | Rust + PyO3 joystick 输入工具和设备描述机制            |
 | [fly_ruler_proto](/dev/proto) | 协议运行时、时序 Store、Web 控制台和外部绑定           |
 | [部署指南](/dev/deployment)   | 各组件的构建与部署                                    |
 
@@ -50,6 +51,9 @@ cd toolkit/fly_ruler_plot && deno task test
 
 # Graph 工具
 cd toolkit/fly_ruler_graph && pnpm build && deno task test
+
+# Stick 工具
+cd toolkit/fly_stick && uv sync && uv run maturin develop && cargo test
 
 # 协议运行时
 cd packages/fly_ruler_proto && just check && just test

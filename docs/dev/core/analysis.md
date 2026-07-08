@@ -98,6 +98,50 @@ $$
 - 检测不可执行的循环依赖
 - 为运行时提供稳定的遍历顺序
 
+### 当前调度语义
+
+编译器会对每个 output 表达式进行静态分析，判断该 output 是 `state-dependent` 还是 `input-dependent`：
+
+- `state-dependent` output 不依赖当前输入，在运行时 Phase 1 中计算。
+- `input-dependent` output 依赖当前输入，在运行时 Phase 2 中计算，并参与拓扑调度。
+
+不过，当前 Phase 2 的执行单位仍然是 **Block**。`ExecutionSchedule` 生成的是 Block 顺序，而不是 output/port 顺序。CodeGen 也会按这个顺序调用每个 Block 的 Phase 2 函数，再一次性写出该 Block 的 input-dependent outputs、dynamics、next-step、constraints 和 effects。
+
+因此，Rust 当前保留的是“某个 output 是否依赖输入”的分类，但不会把“某个 output 具体依赖哪些输入端口”下沉到执行计划里。对于绝大多数语义原子的 Block，这种粒度简单且稳定；对于内部同时包含早期派生量和反馈相关主计算的大 Block，可能出现保守的代数环诊断。
+
+典型模式：
+
+```text
+A::early = f(A::state_or_input_1)
+B::out   = g(A::early)
+A::late  = h(B::out, A::input_2)
+```
+
+如果 `early` 和 `late` 同属 `A` Block，调度图会在 Block 粒度上看到：
+
+```text
+A -> B -> A
+```
+
+即使 `A::early` 的表达式并不依赖 `B::out`，也会被视作不可执行的循环。建模侧应将这种反馈边界处的早期派生量拆到 system-level expression 或独立 Block 中。
+
+### 长期演进方向
+
+port/expression 级调度可以进一步区分：
+
+```text
+A::early -> B::out -> A::late
+```
+
+从而消除上述假环。但这不是单独修改环检测即可完成的局部优化；它需要同步调整：
+
+- output dependency analysis：保留每个 output 对具体 input/state/param 端口的依赖集合。
+- schedule：从 Block graph 扩展为 port/expression graph。
+- plan/codegen：按表达式或 port batch 执行，而不是只按 Block 调用 Phase 2 函数。
+- graph/debug tooling：展示更细粒度的执行节点，同时避免普通用户界面过载。
+
+因此当前文档化语义是：FlyRuler 采用 Block 级 Phase 2 调度；如果模型在一个 Block 内混合多个执行阶段，用户需要通过拆分 Block 或 system-level Signal 显式表达反馈边界。
+
 ## 6. plan（执行计划）
 
 **输入**：以上所有分析结果

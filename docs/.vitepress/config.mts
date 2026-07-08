@@ -148,6 +148,7 @@ export default defineConfig({
             { text: "建模约定", link: "/guide/conventions" },
             { text: "Plot 工具", link: "/guide/plot" },
             { text: "Graph 工具", link: "/guide/graph" },
+            { text: "Stick 工具", link: "/guide/stick" },
           ],
         },
       ],
@@ -195,6 +196,12 @@ export default defineConfig({
           ],
         },
         {
+          text: "Stick 工具",
+          items: [
+            { text: "fly_stick", link: "/dev/stick" },
+          ],
+        },
+        {
           text: "协议运行时",
           items: [
             { text: "fly_ruler_proto", link: "/dev/proto" },
@@ -211,6 +218,7 @@ export default defineConfig({
             { text: "Env Python API", link: "/api/env-api" },
             { text: "Plot HTTP API", link: "/api/plot-api" },
             { text: "Graph HTTP API", link: "/api/graph-api" },
+            { text: "Stick Python API", link: "/api/stick-api" },
             { text: "Proto Runtime API", link: "/api/proto-api" },
           ],
         },

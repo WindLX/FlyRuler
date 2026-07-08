@@ -18,6 +18,7 @@ FlyRuler 用户手册面向使用本工具链进行飞行器动力学建模与�
 | [建模约定](/guide/conventions)     | 需要知道规范         | 坐标系、单位、端口命名、Recorder 列格式等统一约定          |
 | [Plot 工具](/guide/plot)           | 需要可视化           | 如何启动 fly_ruler_plot 并交互式分析仿真结果               |
 | [Graph 工具](/guide/graph)         | 需要检查拓扑         | 如何浏览 System JSON、子系统和表达式节点                   |
+| [Stick 工具](/guide/stick)         | 需要真实输入设备     | 如何读取摇杆、油门杆、脚舵和手柄输入                       |
 
 ## 典型工作流
 

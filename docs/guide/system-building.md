@@ -106,6 +106,50 @@ fr.math.cross(a, b)
 fr.math.norm(v)
 ```
 
+## 调度粒度与代数环
+
+FlyRuler 当前采用 **Block 级 Phase 2 调度**。编译器会逐个分析每个输出表达式，把输出分为：
+
+- **state-dependent output**：只依赖状态、参数和常量，进入 Phase 1。
+- **input-dependent output**：依赖当前输入，进入 Phase 2，并按 Block 拓扑顺序执行。
+
+需要注意的是，Phase 2 的执行单位仍然是 Block，而不是单个 output 表达式。也就是说，如果同一个 Block 中既有“只依赖部分输入的早期派生量”，又有“依赖反馈信号的主计算量”，编译器不会在这个 Block 内继续拆分执行顺序。
+
+例如下面这种结构在数学上可能没有真实代数环：
+
+```text
+A.altitude = f(A.position)
+B.wind     = g(A.altitude)
+A.force    = h(B.wind, A.velocity)
+```
+
+但如果 `altitude` 和 `force` 都来自同一个 `A` Block，当前调度器会保守地把它看成：
+
+```text
+A -> B -> A
+```
+
+从而报告代数环。解决方式是把反馈边界上的早期派生量放到独立位置：
+
+```python
+altitude = fr.math.vector([-eom.pos_ned_out[2]])
+altitude >> wind.altitude
+```
+
+而不是：
+
+```python
+aero.altitude >> wind.altitude
+```
+
+建模时可以按以下规则处理：
+
+- 如果一个量要驱动下游 Block，而下游输出又会回到当前 Block，请优先在 system 层直接构造该量，或拆成独立小 Block。
+- 不要把“状态/运动学前处理”和“受反馈影响的力、矩、传感器、控制律主计算”混在同一个大 Block 里。
+- 对真实代数反馈，例如 `wind -> airspeed -> dryden -> wind`，需要用上一拍量、离散延迟、状态滤波或更合适的物理输入显式破环；FlyRuler 当前不做隐式代数方程求解。
+
+未来 core 可以演进到 port/expression 级调度，但这会改变执行计划和 CodeGen 结构；当前版本以 Block 级语义为准。
+
 ## 编译
 
 ```python

@@ -108,6 +108,32 @@ pnpm docs:preview       # 预览构建结果
 
 构建输出在 `fly_ruler_docs/docs/.vitepress/dist/`。
 
+## `fly_stick`
+
+`fly_stick` 是 Linux-only 的 Rust + PyO3 Python 扩展，依赖系统 `evdev` 输入设备。
+
+开发模式：
+
+```bash
+cd toolkit/fly_stick
+uv sync
+uv run maturin develop
+```
+
+测试与发布构建：
+
+```bash
+cargo test
+uv run pytest
+uv run maturin build --release
+```
+
+部署关注点：
+
+- 目标系统必须是 Linux。
+- 运行用户需要读取 `/dev/input/event*` 的权限。
+- 如需源码构建，需要 Rust toolchain 和 `maturin`。
+
 ## 相关页面
 
 - [快速开始](/guide/quickstart)
