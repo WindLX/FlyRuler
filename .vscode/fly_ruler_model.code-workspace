@@ -1,20 +1,32 @@
 {
   "folders": [
     {
-      "path": "../packages/fly_ruler_core",
+      "path": "../packages/fly_ruler_core"
     },
     {
-      "path": "../packages/fly_ruler_std",
+      "path": "../packages/fly_ruler_std"
     },
     {
-      "path": "../models/fr_quad",
+      "path": "../models/fr_quad"
     },
     {
-      "path": "../models/fr_f16",
+      "path": "../models/fr_f16"
     },
     {
-      "path": "../models/fr_gtm",
+      "path": "../models/fr_gtm"
     },
+    {
+      "path": "../../GTM/gtm_ad"
+    },
+    {
+      "path": "../fly_ruler_docs"
+    },
+    {
+      "path": "../toolkit/fly_ruler_graph"
+    },
+    {
+      "path": "../../pyf16"
+    }
   ],
   "settings": {
     "[python]": {

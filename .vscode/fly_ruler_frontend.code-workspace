@@ -1,10 +1,19 @@
 {
   "folders": [
     {
+      "path": "../packages/fly_ruler_core"
+    },
+    {
+      "path": "../packages/fly_ruler_std"
+    },
+    {
       "path": "../fly_ruler_docs",
     },
     {
       "path": "../toolkit/fly_ruler_plot",
+    },
+    {
+      "path": "../toolkit/fly_ruler_graph",
     },
   ],
   "settings": {},

@@ -8,6 +8,7 @@ submodules.
 
 - `packages/fly_ruler_core`: core topology, compiler, Rust/Python runtime bindings
 - `packages/fly_ruler_std`: standard library, backends, integrators, recorder, examples
+- `packages/fly_ruler_rl`: stateless reinforcement-learning environments
 - `toolkit/fly_ruler_plot`: Node/Vue local plotting and analysis workbench
 - `fly_ruler_docs`: VitePress documentation site
 
@@ -27,8 +28,8 @@ git submodule update --init --recursive
 uv sync
 ```
 
-The top-level `pyproject.toml` wires `fly_ruler_core` and `fly_ruler_std` as editable
-path dependencies for integrated development.
+The top-level `pyproject.toml` wires `fly_ruler_core`, `fly_ruler_std`, and
+`fly_ruler_rl` as editable path dependencies for integrated development.
 
 ### Plot tool
 
@@ -54,10 +55,3 @@ Use the top-level `justfile` for cross-repository checks:
 just bootstrap
 just check
 ```
-
-## TODO
-
-- [ ] 更多积分器
-- [ ] 更多 block
-- [ ] debugger
-- [ ] fly_ruler_plot install

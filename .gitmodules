@@ -4,9 +4,9 @@
 [submodule "packages/fly_ruler_std"]
 	path = packages/fly_ruler_std
 	url = git@github.com:WindLX/fly_ruler_std.git
-[submodule "packages/fly_ruler_env"]
-	path = packages/fly_ruler_env
-	url = git@github.com:WindLX/fly_ruler_env.git
+[submodule "packages/fly_ruler_rl"]
+	path = packages/fly_ruler_rl
+	url = git@github.com:WindLX/fly_ruler_rl.git
 [submodule "packages/fly_ruler_proto"]
 	path = packages/fly_ruler_proto
 	url = git@github.com:WindLX/fly_ruler_proto.git
@@ -31,3 +31,6 @@
 [submodule "toolkit/fly-ruler-viz"]
 	path = toolkit/fly-ruler-viz
 	url = git@github.com:WindLX/fly-ruler-viz.git
+[submodule "toolkit/fly_stick"]
+	path = toolkit/fly_stick
+	url = git@github.com:WindLX/fly_stick.git

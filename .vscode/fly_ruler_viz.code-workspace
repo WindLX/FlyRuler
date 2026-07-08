@@ -1,0 +1,20 @@
+{
+  "folders": [
+    {
+      "path": "../packages/fly_ruler_proto",
+    },
+    {
+      "path": "../toolkit/fly_stick",
+    },
+    {
+      "path": "../toolkit/fly-ruler-viz",
+    },
+  ],
+  "settings": {
+    "[python]": {
+      "editor.defaultFormatter": "charliermarsh.ruff",
+      "editor.formatOnSave": true,
+    },
+    "godotTools.editorPath.godot4": "/usr/bin/godot-mono",
+  },
+}

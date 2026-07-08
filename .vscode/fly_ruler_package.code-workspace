@@ -1,14 +1,20 @@
 {
   "folders": [
     {
-      "path": "../packages/fly_ruler_core",
+      "path": "../packages/fly_ruler_core"
     },
     {
-      "path": "../packages/fly_ruler_std",
+      "path": "../packages/fly_ruler_std"
     },
     {
-      "path": "../packages/fly_ruler_env",
+      "path": "../packages/fly_ruler_proto"
     },
+    {
+      "path": "../packages/fly_ruler_rl"
+    },
+    {
+      "path": "../../GTM/gtm_apg"
+    }
   ],
   "settings": {
     "[python]": {
