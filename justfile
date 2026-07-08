@@ -19,6 +19,12 @@ setup:
     uv sync
     echo "✓ Setup complete!"
 
+# 安装手柄闭环示例的可选依赖
+setup-fly-stick:
+    echo "Synchronizing optional fly-stick dependencies..."
+    uv sync --group fly-stick
+    echo "✓ fly-stick example setup complete!"
+
 # ============================================================
 # 测试
 # ============================================================
@@ -93,6 +99,10 @@ example-trim:
 # 对比可用 CodeGen 后端
 example-backends:
     uv run python examples/backend_compare.py
+
+# 使用 fly_stick 手柄闭环飞 F-16，并发送 fly_ruler_proto 状态
+example-fly-stick *ARGS:
+    uv run --group fly-stick python examples/fly_stick_f16.py {{ARGS}}
 
 # ============================================================
 # 清理

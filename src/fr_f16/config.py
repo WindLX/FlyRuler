@@ -8,9 +8,13 @@ are converted internally where required.
 
 from __future__ import annotations
 
+from typing import Literal
+
 import numpy as np
 from fly_ruler_std.libs.units import Force, Inertia, Length, Mass, Moment, Speed
 from pydantic import BaseModel, Field
+
+F16AtmosphereModel = Literal["pyf16", "atmos76"]
 
 
 class F16PlantConstants(BaseModel):
@@ -97,7 +101,7 @@ class F16InitialCondition(BaseModel):
     """Default SI initial condition converted from the common pyf16 case."""
 
     pos_ned: list[float] = Field(
-        default_factory=lambda: [0.0, 0.0, -Length.ft_to_m(15000.0)]
+        default_factory=lambda: [0.0, 0.0, -Length.ft_to_m(10000.0)]
     )
     vel_body: list[float] = Field(
         default_factory=lambda: [Speed.fps_to_mps(500.0), 0.0, 0.0]
@@ -128,6 +132,13 @@ class F16Config(BaseModel):
     constants: F16PlantConstants = Field(default_factory=F16PlantConstants)
     limits: F16ControlLimits = Field(default_factory=F16ControlLimits)
     initial: F16InitialCondition = Field(default_factory=F16InitialCondition)
+    atmosphere: F16AtmosphereModel = Field(
+        default="pyf16",
+        description=(
+            "Air-data model. 'pyf16' preserves the original F-16 reference "
+            "atmosphere; 'atmos76' uses fly_ruler_std.libs.atmosphere.atmos76."
+        ),
+    )
 
     @classmethod
     def default(cls) -> "F16Config":

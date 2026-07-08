@@ -7,12 +7,66 @@ from typing import Any
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_std.blocks.physics import RigidBody6DOF, RigidBody6DOFConfig
+from fly_ruler_std.libs.units import Angle, Length, Speed
 
 from .blocks import F16Actuator, F16Aero, LeadingEdgeFlap
-from .config import F16Config
-from .model import initial_lef
+from .config import F16AtmosphereModel, F16Config
 
 _DEFAULT_CONFIG = F16Config.default()
+
+
+def _pyf16_qbar_ps(altitude_m: float, tas_mps: float) -> tuple[float, float]:
+    """Return qbar and static pressure in consistent pyf16 psf units."""
+
+    altitude_ft = Length.m_to_ft(altitude_m)
+    velocity_fps = Speed.mps_to_fps(tas_mps)
+    rho0 = 2.377e-3
+    tfac = 1.0 - 0.703e-5 * altitude_ft
+    temp = 390.0 if altitude_ft >= 35000.0 else 519.0 * tfac
+    rho = rho0 * tfac**4.14
+    qbar = 0.5 * rho * velocity_fps**2
+    ps_raw = 1715.0 * rho * temp
+    ps = 1715.0 if abs(ps_raw) < 1.0e-6 else ps_raw
+    return qbar, ps
+
+
+def _atmos76_qbar_ps(altitude_m: float, tas_mps: float) -> tuple[float, float]:
+    """Return qbar and static pressure in consistent SI units."""
+
+    r_air = 287.05287
+    earth_radius = 6_356_766.0
+    sea_level_temperature = 288.15
+    sea_level_pressure = 101_325.0
+    lapse_rate = -0.0065
+    gravity = 9.80665
+
+    geopotential_altitude = (earth_radius * altitude_m) / (earth_radius + altitude_m)
+    h = float(np.clip(geopotential_altitude, 0.0, 11_000.0))
+    temperature = sea_level_temperature + lapse_rate * h
+    theta = temperature / sea_level_temperature
+    pressure = sea_level_pressure * theta ** (-gravity / (r_air * lapse_rate))
+    density = pressure / (r_air * temperature)
+    qbar = 0.5 * density * tas_mps**2
+    return qbar, pressure
+
+
+def initial_lef(
+    altitude_m: float,
+    tas_mps: float,
+    alpha_rad: float,
+    atmosphere: F16AtmosphereModel = "pyf16",
+) -> float:
+    """Compute steady leading-edge flap angle in radians."""
+
+    if atmosphere == "pyf16":
+        qbar, ps = _pyf16_qbar_ps(altitude_m, tas_mps)
+    elif atmosphere == "atmos76":
+        qbar, ps = _atmos76_qbar_ps(altitude_m, tas_mps)
+    else:
+        raise ValueError(f"unsupported F-16 atmosphere model: {atmosphere}")
+
+    lef_deg = 1.38 * (alpha_rad * Angle.RAD_TO_DEG) - 9.05 * qbar / ps + 1.45
+    return float(np.clip(lef_deg, 0.0, 25.0) * Angle.DEG_TO_RAD)
 
 
 @fr.system
@@ -27,7 +81,7 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
 
     actuator = F16Actuator(cfg.limits, name="actuator")
     aero = F16Aero(cfg, name="aero")
-    lef = LeadingEdgeFlap(name="lef")
+    lef = LeadingEdgeFlap(cfg, name="lef")
     eom = RigidBody6DOF(
         RigidBody6DOFConfig(
             enable_geodetic_output=False,
@@ -109,7 +163,7 @@ def build_initial_state(
     control = np.asarray(cfg.initial.control, dtype=np.float64)
     tas = float(np.linalg.norm(vel))
     alpha = float(np.arctan2(vel[2], vel[0]))
-    lef = initial_lef(float(-pos[2]), tas, alpha)
+    lef = initial_lef(float(-pos[2]), tas, alpha, cfg.atmosphere)
     return np.asarray(
         model.x.build(
             {

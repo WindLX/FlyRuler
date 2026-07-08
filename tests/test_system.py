@@ -106,6 +106,23 @@ def test_matches_pyf16_initial_airdata_and_coefficients() -> None:
     )
 
 
+def test_atmos76_airdata_option() -> None:
+    cfg = F16Config.default()
+    cfg.atmosphere = "atmos76"
+    model = _compile(cfg)
+    x0 = build_initial_state(model, cfg)
+    u0 = build_input(model, cfg.initial.control)
+    _xdot, _, y, _ = model.continuous_fn(
+        0.0, x0, model.xd.build(), u0, model.p.default()
+    )
+    outputs = model.y.read(y)
+
+    np.testing.assert_allclose(outputs["mach"], [0.4728777851318155], rtol=1e-8)
+    np.testing.assert_allclose(outputs["qbar_pa"], [8954.542618781103], rtol=1e-8)
+    assert np.all(np.isfinite(outputs["force_aero"]))
+    assert outputs["qbar_pa"][0] > 0.0
+
+
 def test_nonzero_quaternion_euler_output() -> None:
     cfg = F16Config.default()
     cfg.initial.euler[:] = [0.1, -0.05, 0.2]
