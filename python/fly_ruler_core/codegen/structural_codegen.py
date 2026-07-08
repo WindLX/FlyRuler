@@ -167,6 +167,10 @@ class PythonModuleCodeGen(CodeGenBackend):
         """
         return "array"
 
+    def _array_from_scalars(self, items: list[str]) -> str:
+        """Emit a backend vector expression from scalar expressions."""
+        return f"{self._alias}.{self._array_fn}([{', '.join(items)}])"
+
     @property
     def _concat_fn(self) -> str:
         """Concatenation function, e.g. ``"concatenate"``.
@@ -975,16 +979,33 @@ class PythonModuleCodeGen(CodeGenBackend):
         RKMK integration to flat state vectors containing SO3 quaternions.
         """
         # SO3 math helpers (quat_normalize, quat_multiply, exp, dexp_inv)
+        quat_multiply_expr = self._array_from_scalars(
+            [
+                "w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2",
+                "w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2",
+                "w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2",
+                "w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2",
+            ]
+        )
+        so3_exp_expr = self._array_from_scalars(
+            [
+                f"{self._alias}.{self._cos_fn}(0.5 * theta)",
+                "sinc_half * phi[0]",
+                "sinc_half * phi[1]",
+                "sinc_half * phi[2]",
+            ]
+        )
         src = render(
             "so3_helpers.jinja2",
             alias=self._alias,
             norm_fn=self._norm_fn,
-            array_fn=self._array_fn,
             concat_fn=self._concat_fn,
             where_fn=self._where_fn,
             cross_fn=self._cross_fn,
             sin_fn=self._sin_fn,
             cos_fn=self._cos_fn,
+            quat_multiply_expr=quat_multiply_expr,
+            so3_exp_expr=so3_exp_expr,
         )
         w(src)
 

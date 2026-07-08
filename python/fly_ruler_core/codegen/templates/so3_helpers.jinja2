@@ -11,12 +11,7 @@ def _so3_quat_multiply(q1, q2):
     """Hamilton product (right composition convention)."""
     w1, x1, y1, z1 = q1[0], q1[1], q1[2], q1[3]
     w2, x2, y2, z2 = q2[0], q2[1], q2[2], q2[3]
-    return {{ alias }}.{{ array_fn }}([
-        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
-        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
-        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
-        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
-    ])
+    return {{ quat_multiply_expr }}
 
 
 def _so3_exp(phi):
@@ -28,12 +23,7 @@ def _so3_exp(phi):
         0.5 - theta ** 2 / 48.0,
         {{ alias }}.{{ sin_fn }}(0.5 * theta) / theta_safe,
     )
-    return {{ alias }}.{{ array_fn }}([
-        {{ alias }}.{{ cos_fn }}(0.5 * theta),
-        sinc_half * phi[0],
-        sinc_half * phi[1],
-        sinc_half * phi[2],
-    ])
+    return {{ so3_exp_expr }}
 
 
 def _so3_dexp_inv(phi, omega):

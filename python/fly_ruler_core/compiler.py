@@ -48,6 +48,8 @@ class Compiler(Generic[ArrayT]):
     def compile(self, source: PyIrBuilder) -> CompiledModel[ArrayT]:
         """Compile *source* into a ``CompiledModel``."""
         plan: PyCompiledPlan = PyCompiler.compile_from_builder(source)
+        if plan.has_errors:
+            raise ValueError(_format_compiler_diagnostics(plan))
 
         module = cast(
             GeneratedModule[ArrayT],
@@ -75,3 +77,28 @@ class Compiler(Generic[ArrayT]):
                 output_dir / f"{plan_name}_{self.spec.backend.name}_layout.md"
             )
         return model
+
+
+def _format_compiler_diagnostics(plan: PyCompiledPlan) -> str:
+    diagnostics = [
+        diag for diag in plan.diagnostics_list if getattr(diag, "level", "") == "error"
+    ]
+    if not diagnostics:
+        return "FlyRuler compilation failed with unknown diagnostics."
+
+    lines = ["FlyRuler compilation failed:"]
+    for index, diag in enumerate(diagnostics, start=1):
+        lines.append("")
+        lines.append(f"error[{index}]: {diag.message}")
+        if diag.code:
+            lines.append(f"  code: {diag.code}")
+        if diag.location:
+            lines.append(f"  location: {diag.location}")
+        if diag.help:
+            help_lines = str(diag.help).splitlines()
+            if len(help_lines) == 1:
+                lines.append(f"  help: {help_lines[0]}")
+            else:
+                lines.append("  help:")
+                lines.extend(f"    {line}" for line in help_lines)
+    return "\n".join(lines)

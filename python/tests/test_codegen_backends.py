@@ -233,6 +233,72 @@ class TestBackendExecution:
         np.testing.assert_allclose(self._as_numpy(xdot_ca), xdot_np, rtol=1e-10)
         np.testing.assert_allclose(self._as_numpy(y_ca), y_np, rtol=1e-10)
 
+    def test_casadi_vs_numpy_row_major_reshape(self):
+        """CasADi reshape must preserve NumPy/FlyRuler row-major semantics."""
+        pytest.importorskip("casadi")
+
+        @fr.block
+        def B():
+            z = fr.input("z", 6)
+            matrix = fr.math.reshape(z[0:4], (2, 2))
+            vector = z[4:6]
+            fr.output("y", matrix @ vector)
+
+        @fr.system
+        def S():
+            z = fr.input("z", 6)
+            b = B(name="b")
+            z >> b.z
+            fr.export(y=b.y)
+
+        builder = S()
+        model_np = _compile_with(NumPyCodeGen, builder)
+        model_ca = _compile_with(CasADiCodeGen, builder)
+
+        # row-major reshape([1, 2, 3, 4], (2, 2)) == [[1, 2], [3, 4]]
+        # [[1, 2], [3, 4]] @ [10, 100] == [210, 430]
+        u0 = np.array([1.0, 2.0, 3.0, 4.0, 10.0, 100.0])
+        _, _, y_np, _ = _call_continuous_with(model_np, u=u0)
+        _, _, y_ca, _ = _call_continuous_with(model_ca, u=u0)
+
+        np.testing.assert_allclose(y_np, np.array([210.0, 430.0]))
+        np.testing.assert_allclose(self._as_numpy(y_ca), y_np, rtol=1e-10)
+
+    def test_casadi_vs_numpy_signal_matrix_rows(self):
+        """CasADi matrix op must not transpose signal-composed row data."""
+        pytest.importorskip("casadi")
+
+        @fr.block
+        def B():
+            z = fr.input("z", 9)
+            matrix = fr.math.matrix(
+                [
+                    [z[0], z[1], z[2]],
+                    [z[3], z[4], z[5]],
+                ]
+            )
+            vector = z[6:9]
+            fr.output("y", matrix @ vector)
+
+        @fr.system
+        def S():
+            z = fr.input("z", 9)
+            b = B(name="b")
+            z >> b.z
+            fr.export(y=b.y)
+
+        builder = S()
+        model_np = _compile_with(NumPyCodeGen, builder)
+        model_ca = _compile_with(CasADiCodeGen, builder)
+
+        # [[1, 2, 3], [4, 5, 6]] @ [1, 10, 100] == [321, 654].
+        u0 = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 1.0, 10.0, 100.0])
+        _, _, y_np, _ = _call_continuous_with(model_np, u=u0)
+        _, _, y_ca, _ = _call_continuous_with(model_ca, u=u0)
+
+        np.testing.assert_allclose(y_np, np.array([321.0, 654.0]))
+        np.testing.assert_allclose(self._as_numpy(y_ca), y_np, rtol=1e-10)
+
 
 # =============================================================================
 # Discrete function cross-backend tests

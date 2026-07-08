@@ -27,8 +27,9 @@ from typing import Any
 from .casadi_expr_lower import CasADiExpressionLowerer
 from .structural_codegen import PythonModuleCodeGen
 
-# Regex to parse a Python tuple-of-ints string, e.g. "(2, 3)" or "(3,)"
-_SHAPE_RE = re.compile(r"^\((\s*\d+\s*,)*(\s*\d+\s*)?\)$")
+# Regex to parse a Python tuple-of-ints string, e.g. "(2, 3)", "(3,)", or
+# shapes containing NumPy-style inference such as "(3, -1)".
+_SHAPE_RE = re.compile(r"^\((\s*-?\d+\s*,)*(\s*-?\d+\s*)?\)$")
 
 
 class CasADiCodeGen(CasADiExpressionLowerer, PythonModuleCodeGen):
@@ -66,6 +67,14 @@ class CasADiCodeGen(CasADiExpressionLowerer, PythonModuleCodeGen):
     def _array_fn(self) -> str:
         return "vertcat"
 
+    def _array_from_scalars(self, items: list[str]) -> str:
+        """Emit a CasADi vector from scalar expressions.
+
+        CasADi's ``vertcat`` binding expects varargs here; passing a Python
+        list as a single argument fails for symbolic ``SX`` expressions.
+        """
+        return f"{self._alias}.{self._array_fn}({', '.join(items)})"
+
     @property
     def _concat_fn(self) -> str:
         return "vertcat"
@@ -87,7 +96,17 @@ class CasADiCodeGen(CasADiExpressionLowerer, PythonModuleCodeGen):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _shape_unpack(shape: str) -> str:
+    def _shape_dims(shape: str) -> list[str] | None:
+        """Parse a simple tuple-of-integers shape string."""
+        if not _SHAPE_RE.match(shape):
+            return None
+        inner = shape.strip("()").strip()
+        if not inner:
+            return None
+        return [d.strip() for d in inner.split(",") if d.strip()]
+
+    @classmethod
+    def _shape_unpack(cls, shape: str) -> str:
         """Convert a Python tuple string like ``"(3,)"`` or ``"(2, 3)"``
         into comma-separated integers for CasADi's positional args.
 
@@ -95,14 +114,9 @@ class CasADiCodeGen(CasADiExpressionLowerer, PythonModuleCodeGen):
         ``"(2, 3)"`` → ``"2, 3"``
         ``"(0,)"`` → ``"0, 1"``
         """
-        if not _SHAPE_RE.match(shape):
-            return shape  # pass through if not a simple tuple
-        # Strip outer parens
-        inner = shape.strip("()").strip()
-        if not inner:
-            return shape  # empty tuple, shouldn't happen
-        # Split by comma, strip whitespace
-        dims = [d.strip() for d in inner.split(",") if d.strip()]
+        dims = cls._shape_dims(shape)
+        if dims is None:
+            return shape
         if len(dims) == 1:
             # CasADi reshape requires at least 2 args
             return f"{dims[0]}, 1"
@@ -147,13 +161,26 @@ class CasADiCodeGen(CasADiExpressionLowerer, PythonModuleCodeGen):
         return f"{self._alias}.DM({expr})"
 
     def _asarray_reshape_minus_one(self, expr: str) -> str:
-        """Flatten via ``ca.vec`` — CasADi's equivalent of ``reshape(-1)``."""
-        return f"{self._alias}.vec({expr})"
+        """Flatten with NumPy row-major semantics."""
+        return f"{self._alias}.vec(({expr}).T)"
 
     def _reshape(self, expr: str, shape: str) -> str:
-        """Emit ``ca.reshape(x, r, c)`` — unpacked args, no tuple!"""
-        dims = self._shape_unpack(shape)
-        return f"{self._alias}.reshape({expr}, {dims})"
+        """Emit row-major reshape using CasADi's column-major primitive.
+
+        NumPy/JAX use row-major reshape by default, while CasADi's ``reshape``
+        consumes and fills matrices column-major.  To preserve FlyRuler's
+        backend-independent semantics, flatten the source row-major via
+        ``vec(expr.T)``, reshape to the transposed target, then transpose back.
+        """
+        dims = self._shape_dims(shape)
+        if dims is None:
+            unpacked = self._shape_unpack(shape)
+            return f"{self._alias}.reshape({expr}, {unpacked})"
+        if len(dims) == 1:
+            rows, cols = dims[0], "1"
+        else:
+            rows, cols = dims[0], dims[1]
+        return f"{self._alias}.reshape({self._alias}.vec(({expr}).T), {cols}, {rows}).T"
 
     def _concatenate(self, parts: str, axis: int = 0) -> str:
         """Emit ``ca.vertcat(*parts)`` or ``ca.horzcat(*parts)``."""
@@ -174,8 +201,8 @@ class CasADiCodeGen(CasADiExpressionLowerer, PythonModuleCodeGen):
         return f"{self._alias}.SX({value})"
 
     def _flatten(self, expr: str) -> str:
-        """Flatten via ``ca.vec``."""
-        return f"{self._alias}.vec({expr})"
+        """Flatten with NumPy row-major semantics."""
+        return f"{self._alias}.vec(({expr}).T)"
 
     # ------------------------------------------------------------------
     # Literal Python representation (CasADi-specific)

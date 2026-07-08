@@ -4,7 +4,7 @@
 //! powered by the `miette` crate. Each error variant includes an error code, helpful messages,
 //! and contextual information to aid debugging.
 
-use miette::Diagnostic;
+use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use thiserror::Error;
@@ -321,15 +321,14 @@ pub enum FlyRulerError {
 impl From<FlyRulerError> for PyErr {
     fn from(err: FlyRulerError) -> PyErr {
         // Match on variant first to determine the Python exception type,
-        // then construct the miette report for the formatted message.
+        // then construct a miette graphical report for the formatted message.
         let exception_type = match &err {
             FlyRulerError::TypeConversionError { .. } => "type_error",
             FlyRulerError::SignalNotFound { .. } => "key_error",
             _ => "value_error",
         };
 
-        let report = miette::Report::new(err);
-        let message = format!("{:?}", report);
+        let message = render_python_report(&err);
 
         match exception_type {
             "type_error" => pyo3::exceptions::PyTypeError::new_err(message),
@@ -337,6 +336,26 @@ impl From<FlyRulerError> for PyErr {
             _ => PyValueError::new_err(message),
         }
     }
+}
+
+fn render_python_report(err: &FlyRulerError) -> String {
+    let mut message = String::new();
+    if GraphicalReportHandler::new_themed(GraphicalTheme::unicode())
+        .render_report(&mut message, err)
+        .is_ok()
+        && !message.trim().is_empty()
+    {
+        return message.trim_end().to_string();
+    }
+
+    let mut fallback = err.to_string();
+    if let Some(code) = err.code() {
+        fallback.push_str(&format!("\n  code: {code}"));
+    }
+    if let Some(help) = err.help() {
+        fallback.push_str(&format!("\n  help: {help}"));
+    }
+    fallback
 }
 
 pub type FlyRulerResult<T> = Result<T, FlyRulerError>;

@@ -90,6 +90,35 @@ def _compile(
     return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(builder)
 
 
+def test_algebraic_loop_error_is_human_readable() -> None:
+    @fr.block
+    def A():
+        u = fr.input("u", 1)
+        fr.output("y", u)
+
+    @fr.block
+    def B():
+        u = fr.input("u", 1)
+        fr.output("y", u)
+
+    @fr.system
+    def Sys():
+        a = A(name="a")
+        b = B(name="b")
+        a.y >> b.u
+        b.y >> a.u
+        fr.export(y=a.y)
+
+    with pytest.raises(ValueError) as exc_info:
+        fr.Compiler().compile(Sys())
+
+    message = str(exc_info.value)
+    assert "flyruler::compiler::algebraic_loop" in message
+    assert "Root.b -> Root.a" in message
+    assert "Diagnostic {" not in message
+    assert "install miette with the `fancy` feature" not in message
+
+
 def test_old_public_imports_are_absent() -> None:
     assert not hasattr(fr, "System")
     assert hasattr(fr, "block")

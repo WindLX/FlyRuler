@@ -99,6 +99,29 @@ uv run pytest -q
 uv run ruff check python/fly_ruler_core python/tests
 ```
 
+## Backend parity tests
+
+FlyRuler 的表达式语义以 NumPy/JAX 的 row-major 数组行为为准。CasADi 的
+`reshape()` / `vec()` 原生采用 column-major 语义，因此 CasADi CodeGen 必须在
+lowering 时显式转换，保证下面这些操作在所有后端一致：
+
+- `fr.math.reshape(x, shape)`：按 row-major 读取和填充。
+- `fr.math.flatten(x)`：按 row-major 展平。
+- 由 Signal 组成的 `fr.math.matrix([[...], [...]])`：列表中的每一行保持为矩阵行，
+  不能被 CasADi 的列主序拼接隐式转置。
+
+这类 bug 很容易在简单标量系统里漏掉，但会直接破坏 DCM、坐标变换和飞行动力学
+模型。相关回归测试在 `python/tests/test_codegen_backends.py`：
+
+```bash
+uv run pytest python/tests/test_codegen_backends.py -q \
+  -k 'casadi_vs_numpy_row_major_reshape or casadi_vs_numpy_signal_matrix_rows'
+```
+
+这些测试会同时生成 NumPy 和 CasADi 代码并做数值比较，不只是检查源码字符串。
+如果将来改动 CasADi lowering、shape op、matrix/vector/flatten op，至少应先跑
+上述定点测试，再跑完整 backend 测试。
+
 ## 包结构
 
 | 路径 | 职责 |

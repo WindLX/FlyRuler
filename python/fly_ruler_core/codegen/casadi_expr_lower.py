@@ -75,6 +75,22 @@ class CasADiExpressionLowerer(ExpressionLoweringCommon):
             args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
             return f"{args_lowered[0]}.T"
 
+        if op == "reshape":
+            args = node.args or []
+            args_lowered = [self.lower_expr(a, var_env) for a in args]
+            if len(args_lowered) >= 2:
+                shape_node = args[1]
+                if shape_node is not None:
+                    shape_value = shape_node.value
+                    if isinstance(shape_value, list):
+                        return self._reshape(
+                            args_lowered[0],
+                            repr(tuple(int(v) for v in shape_value)),
+                        )
+                    if isinstance(shape_value, tuple):
+                        return self._reshape(args_lowered[0], repr(shape_value))
+                return self._reshape(args_lowered[0], args_lowered[1])
+
         if op == "resource_call":
             return self._lower_resource_call(node, var_env)
 
@@ -98,19 +114,17 @@ class CasADiExpressionLowerer(ExpressionLoweringCommon):
                     items = first.items or []
                     n_rows = len(items)
                     if n_rows > 0:
-                        return (
-                            f"{self._alias}.reshape("
-                            f"{self._alias}.vertcat({args_lowered[0]}), "
-                            f"{n_rows}, -1)"
+                        return self._reshape(
+                            f"{self._alias}.vertcat({args_lowered[0]})",
+                            f"({n_rows}, -1)",
                         )
-                return (
-                    f"{self._alias}.reshape("
-                    f"{self._alias}.vertcat({args_lowered[0]}), -1, 1)"
+                return self._reshape(
+                    f"{self._alias}.vertcat({args_lowered[0]})", "(-1, 1)"
                 )
             if op == "scalar":
                 return f"{self._alias}.SX({args_lowered[0]})"
             if op == "flatten":
-                return f"{self._alias}.vec({args_lowered[0]})"
+                return self._flatten(args_lowered[0])
             if op == "concatenate":
                 first = (node.args or [])[0]
                 if first is not None and first.kind == "list":
