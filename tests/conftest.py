@@ -1,42 +1,43 @@
-"""Pytest configuration and fixtures for fly_ruler_env tests."""
+"""Pytest configuration and fixtures for fly_ruler_rl tests."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
+import fly_ruler_core as fr
 import pytest
-from fly_ruler_core import CompiledModel, Compiler, CompilerSpec, System
-from fly_ruler_std.backends import CasADiBackend, JAXBackend, NumpyBackend
+from fly_ruler_core import CompiledModel
 from fly_ruler_std.blocks.continous import StateSpace
-from fly_ruler_std.integrator import RK4Integrator
 
 
-def _make_test_model(backend_cls: type[Any]) -> tuple[CompiledModel[Any], Any]:
+def _make_test_model(backend: fr.Backend[Any]) -> CompiledModel[Any]:
     """Create a simple StateSpace system compiled with the given backend."""
-    system = System(backend_cls, name="test")
-    ss = system.add_block(
-        StateSpace,
-        name="plant",
-        config=StateSpace.Config(xdim=2, udim=1, ydim=1),
-    )
-    system.expose_input("control_input", ss.inputs["u"])
-    system.expose_output("position", ss.outputs["y"])
-    model = Compiler(CompilerSpec(integrator_cls=RK4Integrator, dt=0.01)).compile(
-        system
-    )
-    return model, ss
+
+    @fr.system
+    def Sys() -> None:
+        u = fr.input("control_input", (1,))
+        plant = StateSpace(
+            StateSpace.Config(xdim=2, udim=1, ydim=1),
+            name="plant",
+        )
+        u >> plant.u
+        fr.export(position=plant.y)
+
+    return fr.Compiler(
+        fr.CompilerSpec(backend=backend, integrator="rk4", dt=0.01)
+    ).compile(cast(fr.PyIrBuilder, Sys()))
 
 
 @pytest.fixture
-def numpy_model() -> tuple[CompiledModel[Any], Any]:
-    return _make_test_model(NumpyBackend)
+def numpy_model() -> CompiledModel[Any]:
+    return _make_test_model(fr.backends.numpy)
 
 
 @pytest.fixture
-def jax_model() -> tuple[CompiledModel[Any], Any]:
-    return _make_test_model(JAXBackend)
+def jax_model() -> CompiledModel[Any]:
+    return _make_test_model(fr.backends.jax)
 
 
 @pytest.fixture
-def casadi_model() -> tuple[CompiledModel[Any], Any]:
-    return _make_test_model(CasADiBackend)
+def casadi_model() -> CompiledModel[Any]:
+    return _make_test_model(fr.backends.casadi)

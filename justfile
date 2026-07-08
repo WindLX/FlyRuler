@@ -1,5 +1,5 @@
-# FlyRuler Env - Justfile
-# 用于 Python 环境接口项目
+# FlyRuler RL - Justfile
+# 用于 Python 强化学习环境接口项目
 
 set shell := ["bash", "-c"]
 
@@ -45,7 +45,7 @@ test-single TEST:
 # 测试覆盖率
 test-coverage:
     echo "Generating test coverage..."
-    uv run pytest tests/ --cov=fly_ruler_env --cov-report=html --cov-report=term
+    uv run pytest tests/ --cov=fly_ruler_rl --cov-report=html --cov-report=term
     echo "Coverage report generated in htmlcov/index.html"
 
 # ============================================================

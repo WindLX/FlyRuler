@@ -1,0 +1,283 @@
+from __future__ import annotations
+
+from typing import Literal
+
+import jax
+import jax.numpy as jnp
+from flax import nnx
+from flax.nnx import initializers as linits
+
+
+class ResidualBlock(nnx.Module):
+    def __init__(self, hidden_dim: int, *, rngs: nnx.Rngs):
+        self.norm = nnx.LayerNorm(hidden_dim, rngs=rngs)
+        self.linear1 = nnx.Linear(
+            hidden_dim,
+            hidden_dim * 4,
+            kernel_init=linits.orthogonal(jnp.sqrt(2.0)),
+            rngs=rngs,
+        )
+        self.linear2 = nnx.Linear(
+            hidden_dim * 4,
+            hidden_dim,
+            kernel_init=linits.orthogonal(jnp.sqrt(2.0)),
+            rngs=rngs,
+        )
+
+    def __call__(self, x: jax.Array) -> jax.Array:
+        y = self.norm(x)
+        y = nnx.silu(self.linear1(y))
+        return x + self.linear2(y)
+
+
+class MLP(nnx.Module):
+    def __init__(
+        self,
+        in_dim: int,
+        out_dim: int,
+        *,
+        hidden_dim: int = 256,
+        num_layers: int = 2,
+        output_scale: float = 1.0,
+        rngs: nnx.Rngs,
+    ):
+        self.layers = nnx.List(
+            [
+                nnx.Linear(
+                    in_dim if i == 0 else hidden_dim,
+                    hidden_dim,
+                    kernel_init=linits.orthogonal(jnp.sqrt(2.0)),
+                    rngs=rngs,
+                )
+                for i in range(num_layers)
+            ]
+        )
+        self.out = nnx.Linear(
+            hidden_dim,
+            out_dim,
+            kernel_init=linits.orthogonal(output_scale),
+            rngs=rngs,
+        )
+
+    def __call__(self, x: jax.Array) -> jax.Array:
+        for layer in self.layers:
+            x = nnx.silu(layer(x))
+        return self.out(x)
+
+
+class ResidualMLP(nnx.Module):
+    def __init__(
+        self,
+        in_dim: int,
+        out_dim: int,
+        *,
+        hidden_dim: int = 256,
+        num_blocks: int = 2,
+        output_scale: float = 1.0,
+        rngs: nnx.Rngs,
+    ):
+        self.encoder = nnx.Linear(
+            in_dim,
+            hidden_dim,
+            kernel_init=linits.orthogonal(jnp.sqrt(2.0)),
+            rngs=rngs,
+        )
+        self.blocks = nnx.List(
+            [ResidualBlock(hidden_dim, rngs=rngs) for _ in range(num_blocks)]
+        )
+        self.out = nnx.Linear(
+            hidden_dim,
+            out_dim,
+            kernel_init=linits.orthogonal(output_scale),
+            rngs=rngs,
+        )
+
+    def __call__(self, x: jax.Array) -> jax.Array:
+        x = self.encoder(x)
+        for block in self.blocks:
+            x = block(x)
+        return self.out(x)
+
+
+class DeterministicController(nnx.Module):
+    def __init__(
+        self,
+        obs_dim: int,
+        action_dim: int,
+        *,
+        network: Literal["mlp", "residual"] = "mlp",
+        hidden_dim: int = 256,
+        num_blocks: int = 2,
+        rngs: nnx.Rngs,
+    ):
+        self.net: MLP | ResidualMLP
+        if network == "residual":
+            self.net = ResidualMLP(
+                obs_dim,
+                action_dim,
+                hidden_dim=hidden_dim,
+                num_blocks=num_blocks,
+                output_scale=0.01,
+                rngs=rngs,
+            )
+        else:
+            self.net = MLP(
+                obs_dim,
+                action_dim,
+                hidden_dim=hidden_dim,
+                num_layers=max(1, num_blocks),
+                output_scale=0.01,
+                rngs=rngs,
+            )
+
+    def __call__(self, obs: jax.Array) -> jax.Array:
+        return jnp.tanh(self.net(obs))
+
+
+class TanhGaussianActor(nnx.Module):
+    def __init__(
+        self,
+        obs_dim: int,
+        action_dim: int,
+        *,
+        network: Literal["mlp", "residual"] = "mlp",
+        hidden_dim: int = 256,
+        num_blocks: int = 2,
+        log_std_init: float = -0.7,
+        log_std_min: float = -20.0,
+        log_std_max: float = 2.0,
+        rngs: nnx.Rngs,
+    ):
+        self.net: MLP | ResidualMLP
+        self.log_std_min = log_std_min
+        self.log_std_max = log_std_max
+        self.log_std = nnx.Param(jnp.ones((action_dim,)) * log_std_init)
+        if network == "residual":
+            self.net = ResidualMLP(
+                obs_dim,
+                action_dim,
+                hidden_dim=hidden_dim,
+                num_blocks=num_blocks,
+                output_scale=0.01,
+                rngs=rngs,
+            )
+        else:
+            self.net = MLP(
+                obs_dim,
+                action_dim,
+                hidden_dim=hidden_dim,
+                num_layers=max(1, num_blocks),
+                output_scale=0.01,
+                rngs=rngs,
+            )
+
+    def __call__(self, obs: jax.Array) -> tuple[jax.Array, jax.Array]:
+        mean = self.net(obs)
+        log_std = jnp.clip(self.log_std[...], self.log_std_min, self.log_std_max)
+        return mean, jnp.exp(log_std)
+
+    def sample_action(
+        self, obs: jax.Array, key: jax.Array
+    ) -> tuple[jax.Array, jax.Array]:
+        mean, std = self(obs)
+        raw_action = mean + std * jax.random.normal(key, mean.shape)
+        action = jnp.tanh(raw_action)
+        return action, tanh_gaussian_log_prob(raw_action, mean, std)
+
+    def mean_action(self, obs: jax.Array) -> jax.Array:
+        mean, _ = self(obs)
+        return jnp.tanh(mean)
+
+    def evaluate_actions(
+        self, obs: jax.Array, actions: jax.Array
+    ) -> tuple[jax.Array, jax.Array]:
+        mean, std = self(obs)
+        eps = 1e-6
+        raw_action = jnp.arctanh(jnp.clip(actions, -1.0 + eps, 1.0 - eps))
+        log_prob = tanh_gaussian_log_prob(raw_action, mean, std)
+        entropy = jnp.sum(0.5 + 0.5 * jnp.log(2.0 * jnp.pi) + jnp.log(std), axis=-1)
+        return log_prob, entropy
+
+
+class ValueNetwork(nnx.Module):
+    def __init__(
+        self,
+        obs_dim: int,
+        *,
+        network: Literal["mlp", "residual"] = "mlp",
+        hidden_dim: int = 256,
+        num_blocks: int = 2,
+        rngs: nnx.Rngs,
+    ):
+        self.net: MLP | ResidualMLP
+        if network == "residual":
+            self.net = ResidualMLP(
+                obs_dim,
+                1,
+                hidden_dim=hidden_dim,
+                num_blocks=num_blocks,
+                output_scale=1.0,
+                rngs=rngs,
+            )
+        else:
+            self.net = MLP(
+                obs_dim,
+                1,
+                hidden_dim=hidden_dim,
+                num_layers=max(1, num_blocks),
+                output_scale=1.0,
+                rngs=rngs,
+            )
+
+    def __call__(self, obs: jax.Array) -> jax.Array:
+        return self.net(obs).squeeze(-1)
+
+
+class QNetwork(nnx.Module):
+    def __init__(
+        self,
+        obs_dim: int,
+        action_dim: int,
+        *,
+        network: Literal["mlp", "residual"] = "mlp",
+        hidden_dim: int = 256,
+        num_blocks: int = 2,
+        rngs: nnx.Rngs,
+    ):
+        self.net: MLP | ResidualMLP
+        in_dim = obs_dim + action_dim
+        if network == "residual":
+            self.net = ResidualMLP(
+                in_dim,
+                1,
+                hidden_dim=hidden_dim,
+                num_blocks=num_blocks,
+                output_scale=1.0,
+                rngs=rngs,
+            )
+        else:
+            self.net = MLP(
+                in_dim,
+                1,
+                hidden_dim=hidden_dim,
+                num_layers=max(1, num_blocks),
+                output_scale=1.0,
+                rngs=rngs,
+            )
+
+    def __call__(self, obs: jax.Array, action: jax.Array) -> jax.Array:
+        return self.net(jnp.concatenate([obs, action], axis=-1)).squeeze(-1)
+
+
+def tanh_gaussian_log_prob(
+    raw_action: jax.Array, mean: jax.Array, std: jax.Array
+) -> jax.Array:
+    log_prob_gauss = -0.5 * (
+        jnp.square((raw_action - mean) / std)
+        + 2.0 * jnp.log(std)
+        + jnp.log(2.0 * jnp.pi)
+    )
+    log_det_jacobian = 2.0 * (
+        jnp.log(2.0) - raw_action - jax.nn.softplus(-2.0 * raw_action)
+    )
+    return jnp.sum(log_prob_gauss - log_det_jacobian, axis=-1)

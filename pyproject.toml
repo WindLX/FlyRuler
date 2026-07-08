@@ -1,16 +1,25 @@
 [project]
-name = "fly-ruler-env"
+name = "fly-ruler-rl"
 version = "0.1.0"
-description = "Add your description here"
+description = "JAX reinforcement-learning algorithms and environment interfaces for FlyRuler models"
 readme = "README.md"
 authors = [
     { name = "windlx", email = "1418043337@qq.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "flax>=0.12.0",
     "fly-ruler-core",
     "fly-ruler-std",
     "jax[cuda12]>=0.10.0",
+    "optax>=0.2.6",
+    "orbax-checkpoint>=0.11.0",
+    "rich>=14.0.0",
+    "rtoml>=0.13.0",
+    "safetensors>=0.7.0",
+    "tensorboard>=2.20.0",
+    "tensorboardX>=2.6.4",
+    "tqdm>=4.67.0",
 ]
 
 [tool.uv.sources]
@@ -55,4 +64,4 @@ python_version = "3.12"
 strict = true
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
-files = ["src/fly_ruler_env", "tests", "example"]
+files = ["src/fly_ruler_rl", "tests"]
