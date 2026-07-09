@@ -71,22 +71,24 @@ pub enum ExprNode {
 }
 
 impl ExprNode {
-    #[cfg(test)]
+    pub(crate) fn signal_path(&self) -> Option<&str> {
+        match self {
+            ExprNode::Signal { path, .. } => Some(path.as_str()),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+impl ExprNode {
     pub(crate) fn is_expr(&self) -> bool {
         matches!(self, ExprNode::Expr { .. })
     }
 
-    #[cfg(test)]
     pub(crate) fn is_signal(&self) -> bool {
         matches!(self, ExprNode::Signal { .. })
     }
 
-    #[cfg(test)]
-    pub(crate) fn is_literal(&self) -> bool {
-        matches!(self, ExprNode::Literal { .. })
-    }
-
-    #[cfg(test)]
     pub(crate) fn op(&self) -> Option<&str> {
         match self {
             ExprNode::Expr { op, .. } => Some(op.as_str()),
@@ -94,7 +96,6 @@ impl ExprNode {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn args(&self) -> Option<&[ExprNode]> {
         match self {
             ExprNode::Expr { args, .. } => Some(args.as_slice()),
@@ -102,17 +103,9 @@ impl ExprNode {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn signal_kind(&self) -> Option<SignalKind> {
         match self {
             ExprNode::Signal { signal_kind, .. } => Some(*signal_kind),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn signal_path(&self) -> Option<&str> {
-        match self {
-            ExprNode::Signal { path, .. } => Some(path.as_str()),
             _ => None,
         }
     }

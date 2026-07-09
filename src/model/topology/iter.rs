@@ -16,20 +16,21 @@ impl Topology {
         ids
     }
 
+    /// 迭代拓扑中的所有端口
+    pub(crate) fn iter_ports(&self) -> impl Iterator<Item = (PortId, &PortData)> {
+        self.ports.iter()
+    }
+}
+
+#[cfg(test)]
+impl Topology {
     /// 迭代拓扑中的所有系统
-    #[cfg(test)]
     pub(crate) fn iter_systems(&self) -> impl Iterator<Item = (SystemId, &SystemData)> {
         self.systems.iter()
     }
 
     /// 迭代拓扑中的所有块
-    #[cfg(test)]
     pub(crate) fn iter_blocks(&self) -> impl Iterator<Item = (BlockId, &BlockData)> {
         self.blocks.iter()
-    }
-
-    /// 迭代拓扑中的所有端口
-    pub(crate) fn iter_ports(&self) -> impl Iterator<Item = (PortId, &PortData)> {
-        self.ports.iter()
     }
 }

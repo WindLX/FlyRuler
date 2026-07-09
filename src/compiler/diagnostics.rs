@@ -44,19 +44,6 @@ impl DiagnosticCollector {
         Self::default()
     }
 
-    /// Record an error-level diagnostic.
-    #[cfg(test)]
-    pub(crate) fn error(&mut self, code: impl Into<String>, message: impl Into<String>) {
-        self.diagnostics.push(Diagnostic {
-            level: DiagnosticLevel::Error,
-            code: code.into(),
-            message: message.into(),
-            location: None,
-            help: None,
-        });
-        self.error_count += 1;
-    }
-
     /// Record an error with location.
     pub(crate) fn error_at(
         &mut self,
@@ -74,8 +61,44 @@ impl DiagnosticCollector {
         self.error_count += 1;
     }
 
+    /// Record a warning.
+    pub(crate) fn warning(&mut self, code: impl Into<String>, message: impl Into<String>) {
+        self.diagnostics.push(Diagnostic {
+            level: DiagnosticLevel::Warning,
+            code: code.into(),
+            message: message.into(),
+            location: None,
+            help: None,
+        });
+    }
+
+    /// Consume the collector and return diagnostics sorted by severity
+    /// (errors first, then warnings, then info).
+    pub(crate) fn into_sorted(mut self) -> Vec<Diagnostic> {
+        self.diagnostics.sort_by_key(|d| match d.level {
+            DiagnosticLevel::Error => 0,
+            DiagnosticLevel::Warning => 1,
+            DiagnosticLevel::Info => 2,
+        });
+        self.diagnostics
+    }
+}
+
+#[cfg(test)]
+impl DiagnosticCollector {
+    /// Record an error-level diagnostic.
+    pub(crate) fn error(&mut self, code: impl Into<String>, message: impl Into<String>) {
+        self.diagnostics.push(Diagnostic {
+            level: DiagnosticLevel::Error,
+            code: code.into(),
+            message: message.into(),
+            location: None,
+            help: None,
+        });
+        self.error_count += 1;
+    }
+
     /// Record an error with location and help.
-    #[cfg(test)]
     pub(crate) fn error_with_help(
         &mut self,
         code: impl Into<String>,
@@ -93,19 +116,26 @@ impl DiagnosticCollector {
         self.error_count += 1;
     }
 
-    /// Record a warning.
-    pub(crate) fn warning(&mut self, code: impl Into<String>, message: impl Into<String>) {
-        self.diagnostics.push(Diagnostic {
-            level: DiagnosticLevel::Warning,
-            code: code.into(),
-            message: message.into(),
-            location: None,
-            help: None,
-        });
+    /// Convert into a `Result<(), Vec<Diagnostic>>`.
+    ///
+    /// If any errors were recorded, returns `Err(diagnostics)`.
+    /// Otherwise returns `Ok(())`. Warnings and info messages alone
+    /// do not cause a failure; they are available via [`into_sorted`].
+    pub(crate) fn into_result(self) -> Result<(), Vec<Diagnostic>> {
+        if self.has_errors() {
+            Err(self.into_sorted())
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Merge another collector's diagnostics into this one.
+    pub(crate) fn merge(&mut self, other: DiagnosticCollector) {
+        self.error_count += other.error_count;
+        self.diagnostics.extend(other.diagnostics);
     }
 
     /// Record a warning with location.
-    #[cfg(test)]
     pub(crate) fn warning_at(
         &mut self,
         code: impl Into<String>,
@@ -122,7 +152,6 @@ impl DiagnosticCollector {
     }
 
     /// Record an info message.
-    #[cfg(test)]
     pub(crate) fn info(&mut self, code: impl Into<String>, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic {
             level: DiagnosticLevel::Info,
@@ -134,58 +163,22 @@ impl DiagnosticCollector {
     }
 
     /// Return `true` if any errors have been recorded.
-    #[cfg(test)]
     pub(crate) fn has_errors(&self) -> bool {
         self.error_count > 0
     }
 
     /// Number of diagnostics collected.
-    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.diagnostics.len()
     }
 
     /// Check if the collector is empty.
-    #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         self.diagnostics.is_empty()
     }
 
     /// Iterate over all diagnostics.
-    #[cfg(test)]
     pub(crate) fn iter(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics.iter()
-    }
-
-    /// Consume the collector and return diagnostics sorted by severity
-    /// (errors first, then warnings, then info).
-    pub(crate) fn into_sorted(mut self) -> Vec<Diagnostic> {
-        self.diagnostics.sort_by_key(|d| match d.level {
-            DiagnosticLevel::Error => 0,
-            DiagnosticLevel::Warning => 1,
-            DiagnosticLevel::Info => 2,
-        });
-        self.diagnostics
-    }
-
-    /// Convert into a `Result<(), Vec<Diagnostic>>`.
-    ///
-    /// If any errors were recorded, returns `Err(diagnostics)`.
-    /// Otherwise returns `Ok(())`. Warnings and info messages alone
-    /// do not cause a failure; they are available via [`into_sorted`].
-    #[cfg(test)]
-    pub(crate) fn into_result(self) -> Result<(), Vec<Diagnostic>> {
-        if self.has_errors() {
-            Err(self.into_sorted())
-        } else {
-            Ok(())
-        }
-    }
-
-    /// Merge another collector's diagnostics into this one.
-    #[cfg(test)]
-    pub(crate) fn merge(&mut self, other: DiagnosticCollector) {
-        self.error_count += other.error_count;
-        self.diagnostics.extend(other.diagnostics);
     }
 }

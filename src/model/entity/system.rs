@@ -94,11 +94,6 @@ impl SystemData {
         self.children_systems.contains_key(name)
     }
 
-    #[cfg(test)]
-    pub(crate) fn get_subsystem(&self, name: &str) -> Option<SystemId> {
-        self.children_systems.get(name).cloned()
-    }
-
     pub(crate) fn add_subsystem(&mut self, name: String, id: SystemId) {
         self.children_systems.insert(name, id);
     }
@@ -107,27 +102,12 @@ impl SystemData {
         self.children_blocks.contains_key(name)
     }
 
-    #[cfg(test)]
-    pub(crate) fn get_block(&self, name: &str) -> Option<BlockId> {
-        self.children_blocks.get(name).cloned()
-    }
-
     pub(crate) fn add_block(&mut self, name: String, id: BlockId) {
         self.children_blocks.insert(name, id);
     }
 
     pub(crate) fn contains_input_name(&self, name: &str) -> bool {
         self.inputs.contains_key(name)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn contains_input(&self, target: &PortId) -> bool {
-        self.inputs.values().any(|id| id == target)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn get_input(&self, name: &str) -> Option<PortId> {
-        self.inputs.get(name).cloned()
     }
 
     pub(crate) fn add_input(&mut self, name: String, id: PortId) {
@@ -142,21 +122,38 @@ impl SystemData {
         self.outputs.contains_key(name)
     }
 
-    #[cfg(test)]
-    pub(crate) fn contains_output(&self, target: &PortId) -> bool {
-        self.outputs.values().any(|id| id == target)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn get_output(&self, name: &str) -> Option<PortId> {
-        self.outputs.get(name).cloned()
-    }
-
     pub(crate) fn add_output(&mut self, name: String, id: PortId) {
         self.outputs.insert(name, id);
     }
 
     pub(crate) fn iter_outputs(&self) -> impl Iterator<Item = (&String, &PortId)> {
         self.outputs.iter()
+    }
+}
+
+#[cfg(test)]
+impl SystemData {
+    pub(crate) fn get_subsystem(&self, name: &str) -> Option<SystemId> {
+        self.children_systems.get(name).cloned()
+    }
+
+    pub(crate) fn get_block(&self, name: &str) -> Option<BlockId> {
+        self.children_blocks.get(name).cloned()
+    }
+
+    pub(crate) fn contains_input(&self, target: &PortId) -> bool {
+        self.inputs.values().any(|id| id == target)
+    }
+
+    pub(crate) fn get_input(&self, name: &str) -> Option<PortId> {
+        self.inputs.get(name).cloned()
+    }
+
+    pub(crate) fn contains_output(&self, target: &PortId) -> bool {
+        self.outputs.values().any(|id| id == target)
+    }
+
+    pub(crate) fn get_output(&self, name: &str) -> Option<PortId> {
+        self.outputs.get(name).cloned()
     }
 }
