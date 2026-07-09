@@ -1,0 +1,19 @@
+# ${PROJECT_NAME}
+
+Generated FlyRuler C++ project.
+
+## Build
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/${PROJECT_NAME}_smoke
+```
+
+## API
+
+Use `FlyRulerModel` from `include/flyruler_model.hpp`.
+
+The generated wrapper exposes `continuous`, `constrain`, and `discrete`
+functions with flat vector pointers. Vector layout is described in
+`model_info.json` and the FlyRuler generated layout markdown when available.

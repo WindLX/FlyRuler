@@ -6,6 +6,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
+
+CodegenTarget = Literal["native_python", "cpp_project", "px4_module"]
 
 
 @dataclass
@@ -24,6 +27,10 @@ class CodegenConfig:
             ``None`` defaults to ``~/.cache/fly_ruler_codegen``.
     """
 
+    target: CodegenTarget = "native_python"
+    output_dir: Path | None = None
+    project_name: str | None = None
+    module_name: str | None = None
     vectorize: bool = False
     batch_size: int = 1
     num_threads: int | None = None

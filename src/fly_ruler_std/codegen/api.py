@@ -30,8 +30,9 @@ from fly_ruler_core import CompiledModel
 from .builder import build_native_module
 from .cache import compute_cache_key, get_cached_module, save_build_artifacts
 from .config import CodegenConfig
-from .generator import generate_native_code
+from .generator import generate_codegen_project, generate_native_code
 from .model import NativeCompiledModel, _NativeModule
+from .project import CodegenProject, CodegenProjectTarget
 
 
 def _load_native_module(module_path: Path, module_name: str) -> ModuleType:
@@ -78,6 +79,11 @@ def codegen(
     """
     if config is None:
         config = CodegenConfig()
+    if config.target != "native_python":
+        raise ValueError(
+            "codegen() builds Python native modules only. "
+            "Use export_codegen_project() for cpp_project or px4_module targets."
+        )
 
     if not _is_casadi_backend(model):
         raise TypeError(
@@ -138,4 +144,34 @@ def codegen(
         model=model,
         native_module=cast(_NativeModule, native_mod),
         build_info=build_info,
+    )
+
+
+def export_codegen_project(
+    model: CompiledModel[ca.SX],
+    config: CodegenConfig,
+) -> CodegenProject:
+    """Export generated C/C++ sources for non-Python codegen targets."""
+
+    if config.target not in {"cpp_project", "px4_module"}:
+        raise ValueError(
+            "export_codegen_project() expects target='cpp_project' or "
+            "target='px4_module'."
+        )
+    if config.output_dir is None:
+        raise ValueError("CodegenConfig.output_dir is required for project export.")
+    if not _is_casadi_backend(model):
+        raise TypeError(
+            "project export only supports models compiled with "
+            "CompilerSpec(backend=fr.backends.casadi)."
+        )
+
+    result = generate_codegen_project(model, config, config.output_dir)
+    return CodegenProject(
+        output_dir=config.output_dir,
+        target=cast(CodegenProjectTarget, config.target),
+        sources=[Path(path) for path in cast(list[Path], result["sources"])],
+        headers=[Path(path) for path in cast(list[Path], result["headers"])],
+        metadata_path=Path(cast(Path, result["metadata_path"])),
+        build_hint=str(result["build_hint"]),
     )

@@ -1,0 +1,4 @@
+set(config_module_list_external
+    modules/${MODULE_NAME}
+    PARENT_SCOPE
+)
