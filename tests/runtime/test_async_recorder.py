@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
+
+import numpy as np
+import polars as pl
+import pytest
+
+from fly_ruler_std.runtime import AsyncRecorder
+
+
+class _FakeSpace:
+    infos: list[Any] = []
+
+
+class _FakeModel:
+    x = _FakeSpace()
+    xd = _FakeSpace()
+    y = _FakeSpace()
+    u = _FakeSpace()
+    p = _FakeSpace()
+
+    def __init__(self) -> None:
+        self.plan = SimpleNamespace(
+            continuous_states_plan=[],
+            discrete_states_plan=[],
+            outputs_plan=[],
+            inputs_plan=[],
+            parameters_plan=[],
+            effect_layout=[],
+        )
+
+    def dump(self) -> dict[str, str]:
+        return {"model": "fake"}
+
+
+def _fake_model() -> Any:
+    return cast(Any, _FakeModel())
+
+
+def test_async_recorder_record_nowait_and_save(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        recorder = AsyncRecorder(_fake_model(), tmp_path)
+        assert recorder.record_nowait(step=0, time=0.0)
+        assert recorder.record_nowait(step=1, time=0.1)
+        await recorder.save("async_records")
+        await recorder.close()
+
+    asyncio.run(scenario())
+
+    df = pl.read_parquet(tmp_path / "async_records.parquet")
+    assert df["step"].to_list() == [0, 1]
+    assert df["time"].to_list() == [0.0, 0.1]
+    assert (tmp_path / "async_records_metadata.json").exists()
+
+
+def test_async_recorder_snapshots_numpy_values(tmp_path: Path) -> None:
+    async def scenario() -> AsyncRecorder:
+        recorder = AsyncRecorder(_fake_model(), tmp_path)
+        value = np.array([1.0, 2.0])
+        assert recorder.record_nowait(step=0, time=0.0, monitor=value)
+        value[:] = 9.0
+        await recorder.flush()
+        await recorder.close()
+        return recorder
+
+    recorder = asyncio.run(scenario())
+    assert recorder.recorder._monitor_data[0].tolist() == [1.0, 2.0]
+
+
+def test_async_recorder_drop_newest_when_queue_full(tmp_path: Path) -> None:
+    async def scenario() -> AsyncRecorder:
+        recorder = AsyncRecorder(
+            _fake_model(),
+            tmp_path,
+            max_queue_size=1,
+            drop_policy="drop_newest",
+        )
+        assert recorder.record_nowait(step=0, time=0.0)
+        accepted = recorder.record_nowait(step=1, time=0.1)
+        assert not accepted
+        await recorder.flush()
+        await recorder.close()
+        return recorder
+
+    recorder = asyncio.run(scenario())
+    assert recorder.recorder._step_indices == [0]
+
+
+def test_async_recorder_drop_oldest_when_queue_full(tmp_path: Path) -> None:
+    async def scenario() -> AsyncRecorder:
+        recorder = AsyncRecorder(
+            _fake_model(),
+            tmp_path,
+            max_queue_size=1,
+            drop_policy="drop_oldest",
+        )
+        assert recorder.record_nowait(step=0, time=0.0)
+        assert recorder.record_nowait(step=1, time=0.1)
+        await recorder.flush()
+        await recorder.close()
+        return recorder
+
+    recorder = asyncio.run(scenario())
+    assert recorder.recorder._step_indices == [1]
+
+
+def test_async_recorder_raise_when_queue_full(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        recorder = AsyncRecorder(_fake_model(), tmp_path, max_queue_size=1)
+        assert recorder.record_nowait(step=0, time=0.0)
+        with pytest.raises(asyncio.QueueFull):
+            recorder.record_nowait(step=1, time=0.1)
+        await recorder.close()
+
+    asyncio.run(scenario())
+
+
+def test_async_recorder_context_manager_closes(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        async with AsyncRecorder(_fake_model(), tmp_path) as recorder:
+            await recorder.record(step=0, time=0.0)
+        assert recorder._closed
+
+    asyncio.run(scenario())

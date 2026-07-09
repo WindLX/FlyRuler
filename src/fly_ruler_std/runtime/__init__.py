@@ -9,11 +9,12 @@ from .loop import (
     run_async_realtime,
     run_sync,
 )
-from .record import Loader, Recorder
+from .record import AsyncRecorder, Loader, Recorder
 from .trim import TrimSolver, TrimSpec
 
 __all__ = [
     "AsyncRealtimeLoop",
+    "AsyncRecorder",
     "LinearizationSolver",
     "LinearizationSpec",
     "Loader",
