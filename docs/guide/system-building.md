@@ -20,8 +20,7 @@ def Gain(cfg: GainConfig | None = None):
     fr.output("y", y)
 ```
 
-配置类使用 Pydantic `BaseModel`，block 通过 `Block(name="...")` 实例化。Block 函数无
-返回值，所有声明直接写入当前 `PyIrBuilder`。
+配置类使用 Pydantic `BaseModel`，block 通过 `Block(name="...")` 实例化。Block 函数无返回值，所有声明直接写入当前 `PyIrBuilder`。
 
 ## 搭建 System
 
@@ -38,14 +37,13 @@ def MySystem():
 builder = MySystem(name="my_system")
 ```
 
-系统函数返回 `PyIrBuilder`，不再接收 `backend=` 参数。后端由 `CompilerSpec.backend`
-和 `Compiler.compile(builder, backend)` 的 `backend` 参数共同决定。
+系统函数返回 `PyIrBuilder`，不接收 `backend=` 参数。后端只由 `CompilerSpec.backend` 决定，`Compiler.compile()` 只接收 builder。
 
-| Backend | 适合场景 |
-| --- | --- |
-| `NumpyBackend` | 常规数值仿真 |
-| `CasADiBackend` | 配平优化、符号求导 |
-| `JAXBackend` | 大批量仿真、自动微分 |
+| Backend              | 适合场景                                 |
+| -------------------- | ---------------------------------------- |
+| `fr.backends.numpy`  | 常规数值仿真                             |
+| `fr.backends.casadi` | 配平优化、符号求导与 native codegen 输入 |
+| `fr.backends.jax`    | JAX 自动微分与批量计算                   |
 
 ## 连续状态与动力学
 
@@ -77,7 +75,7 @@ def Delay(cfg):
 k = fr.param("gain", default=[2.5])
 ```
 
-参数维度从 `default` 推断；没有默认值的参数补零。默认值在 `build_p({})` 时自动使用。
+参数维度应显式给出或由 `default` 推断。默认值在 `model.p.build({})` 时自动使用。
 
 ## 约束
 
@@ -85,7 +83,7 @@ k = fr.param("gain", default=[2.5])
 fr.constrain({q: q / fr.math.norm(q)})  # 四元数归一化
 ```
 
-## 效果 (Probes/Monitor)
+## 效果 (Effects)
 
 ```python
 fr.effects(energy=0.5 * mass * v**2)
@@ -153,11 +151,9 @@ aero.altitude >> wind.altitude
 ## 编译
 
 ```python
-from fly_ruler_core import Compiler, CompilerSpec, NumpyBackend
-
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
-).compile(builder, NumpyBackend)
+    CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+).compile(builder)
 ```
 
 编译后的 `CompiledModel` 提供：

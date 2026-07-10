@@ -25,14 +25,14 @@ Rust Core (model / ir / compiler)
 
 ### Authoring / Builder
 
-| Python 类型 | Rust 对应 | 用途 |
-| --- | --- | --- |
-| `PyIrBuilder` | `IrBuilder` | 声明层写入的 authoring-time 对象 |
-| `PySignal` | `Signal` | 路径化信号对象 |
-| `PyResource` | `Resource` | 资源（如 interpolator）元数据 |
-| `PyBlockHandle` | `BlockHandle` | Block 实例句柄 |
-| `PySubsystemHandle` | `SubsystemHandle` | 子系统实例句柄 |
-| `PySystemIr` | `SystemIr` | 系统中间表示 |
+| Python 类型         | Rust 对应         | 用途                             |
+| ------------------- | ----------------- | -------------------------------- |
+| `PyIrBuilder`       | `IrBuilder`       | 声明层写入的 authoring-time 对象 |
+| `PySignal`          | `Signal`          | 路径化信号对象                   |
+| `PyResource`        | `Resource`        | 资源（如 interpolator）元数据    |
+| `PyBlockHandle`     | `BlockHandle`     | Block 实例句柄                   |
+| `PySubsystemHandle` | `SubsystemHandle` | 子系统实例句柄                   |
+| `PySystemIr`        | `SystemIr`        | 系统中间表示                     |
 
 ### Declarations（TLS）
 
@@ -54,12 +54,12 @@ Rust Core (model / ir / compiler)
 
 ### Expression / Op
 
-| Python 类型 | 用途 |
-| --- | --- |
-| `PyExprNode` | 表达式节点 |
-| `PyOpSpec` | 操作符/函数规格 |
-| `expr` | 创建表达式节点 |
-| `get_op_spec` | 查询 op 元数据 |
+| Python 类型           | 用途                |
+| --------------------- | ------------------- |
+| `PyExprNode`          | 表达式节点          |
+| `PyOpSpec`            | 操作符/函数规格     |
+| `expr`                | 创建表达式节点      |
+| `get_op_spec`         | 查询 op 元数据      |
 | `registered_ops_json` | 导出 op 注册表 JSON |
 
 ### Compiled Plan

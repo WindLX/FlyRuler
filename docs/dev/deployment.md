@@ -6,15 +6,15 @@
 
 ```bash
 cd packages/fly_ruler_core
-just develop
+just build-dev
 ```
 
 运行测试：
 
 ```bash
 just test              # Rust + Python 测试
-just test-rs           # 仅 cargo test
-just test-py           # 仅 pytest
+just test-rust         # 仅 cargo test
+just test-python       # 仅 pytest
 ```
 
 针对 CodeGen 后端的测试：
@@ -28,7 +28,7 @@ pytest python/tests/test_codegen_jax.py
 打包 Wheel：
 
 ```bash
-just wheel
+just build-wheel
 # 输出在 target/wheels/
 ```
 
@@ -49,9 +49,8 @@ just setup
 
 ```bash
 cd toolkit/fly_ruler_plot
-pnpm build                         # 构建前端 dist/
-deno task compile:linux             # Linux 二进制 → bin/fr-plot
-deno task compile:windows           # Windows 二进制 → bin/fr-plot.exe
+just setup
+just build                          # 构建前端 dist/ 后生成 bin/fr-plot
 ```
 
 分发二进制到目标机器后直接运行：
@@ -73,7 +72,7 @@ bash scripts/install.sh --uninstall # 卸载
 
 ```bash
 cd toolkit/fly_ruler_plot
-deno task dev -- --data-dir /path/to/results
+just dev-server -- --data-dir /path/to/results
 ```
 
 ### 缓存管理
@@ -100,10 +99,10 @@ fr-plot cache clear
 
 ```bash
 cd fly_ruler_docs
-pnpm install
-pnpm docs:dev           # 本地开发
-pnpm docs:build         # 构建静态站点
-pnpm docs:preview       # 预览构建结果
+just setup
+just dev                # 本地开发
+just build              # 构建静态站点
+just preview            # 预览构建结果
 ```
 
 构建输出在 `fly_ruler_docs/docs/.vitepress/dist/`。
@@ -115,7 +114,7 @@ pnpm docs:preview       # 预览构建结果
 开发模式：
 
 ```bash
-cd toolkit/fly_stick
+cd packages/fly_stick
 uv sync
 uv run maturin develop
 ```

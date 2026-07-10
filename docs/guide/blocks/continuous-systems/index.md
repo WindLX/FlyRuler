@@ -4,13 +4,13 @@
 
 ## Block 列表
 
-| $\mathrm{Block}$                                               | 输入形式           | 是否支持时变 | 是否支持 MIMO |
-| --------------------------------------------------- | ------------------ | ------------ | ------------- |
-| [StateSpace](/guide/blocks/continuous-systems/state-space)             | A, B, C, D 矩阵    | 是           | 是            |
-| [TransferFunction](/guide/blocks/continuous-systems/transfer-function) | num, den 多项式    | 否           | 否 (SISO)     |
-| [Integrator](/guide/blocks/continuous-systems/integrator)              | 状态导数           | 是           | 是 (多维)     |
-| [Derivative](/guide/blocks/continuous-systems/derivative)              | 输入信号           | tau 固定     | 是 (多维)     |
-| [ZeroPole](/guide/blocks/continuous-systems/zero-pole)                 | $\mathrm{zeros}$, $\mathrm{poles}$, $\mathrm{gain}$ | 否           | 否 (SISO)     |
+| $\mathrm{Block}$ | 输入形式 | 是否支持时变 | 是否支持 MIMO |
+| --- | --- | --- | --- |
+| [StateSpace](/guide/blocks/continuous-systems/state-space) | A, B, C, D 矩阵 | 是 | 是 |
+| [TransferFunction](/guide/blocks/continuous-systems/transfer-function) | num, den 多项式 | 否 | 否 (SISO) |
+| [Integrator](/guide/blocks/continuous-systems/integrator) | 状态导数 | 是 | 是 (多维) |
+| [Derivative](/guide/blocks/continuous-systems/derivative) | 输入信号 | tau 固定 | 是 (多维) |
+| [ZeroPole](/guide/blocks/continuous-systems/zero-pole) | $\mathrm{zeros}$, $\mathrm{poles}$, $\mathrm{gain}$ | 否 | 否 (SISO) |
 
 ## 选择指南
 

@@ -17,16 +17,18 @@ FlyRuler 开发者手册面向需要理解内核机制、扩展标准库或参�
 
 ## 文档导航
 
-| 章节                          | 内容                                                  |
-| ----------------------------- | ----------------------------------------------------- |
-| [系统架构](/dev/architecture) | 三层职责、数据流、分析管线、扩展原则                  |
-| [内核](/dev/core/)            | Rust 内核：拓扑模型、分析管线、FFI 绑定、编译器       |
-| [标准库](/dev/std/)           | Python 标准库：后端抽象、Block 开发、积分器、注册机制 |
-| [Plot 开发](/dev/plot-dev)    | `fly_ruler_plot` 的架构与扩展                         |
-| [Graph 开发](/dev/graph-dev)  | `fly_ruler_graph` 的拓扑浏览、布局和前端状态管理       |
-| [fly_stick](/dev/stick)       | Rust + PyO3 joystick 输入工具和设备描述机制            |
-| [fly_ruler_proto](/dev/proto) | 协议运行时、时序 Store、Web 控制台和外部绑定           |
-| [部署指南](/dev/deployment)   | 各组件的构建与部署                                    |
+| 章节 | 内容 |
+| --- | --- |
+| [系统架构](/dev/architecture) | 三层职责、数据流、分析管线、扩展原则 |
+| [AI Coding](/dev/ai-coding) | AGENTS、工具约束、验证阶梯和动态类型边界 |
+| [内核](/dev/core/) | Rust 内核：拓扑模型、分析管线、FFI 绑定、编译器 |
+| [标准库](/dev/std/) | Python 标准库：后端抽象、Block 开发、积分器、注册机制 |
+| [Plot 开发](/dev/plot-dev) | `fly_ruler_plot` 的架构与扩展 |
+| [Graph 开发](/dev/graph-dev) | `fly_ruler_graph` 的拓扑浏览、布局和前端状态管理 |
+| [fly_stick](/dev/stick) | Rust + PyO3 joystick 输入工具和设备描述机制 |
+| [fly_ruler_proto](/dev/proto) | 协议运行时、时序 Store、Web 控制台和外部绑定 |
+| [fly_ruler_px4](/dev/px4) | PX4 MAVLink/HIL 通信 SDK 与 SITL/HITL 集成边界 |
+| [部署指南](/dev/deployment) | 各组件的构建与部署 |
 
 ## 开发命令速查
 
@@ -38,28 +40,31 @@ cd packages/fly_ruler_core && just setup && just test
 cd packages/fly_ruler_std && just setup && just test
 
 # Plot 工具（前端构建 + CLI 编译）
-cd toolkit/fly_ruler_plot && pnpm build && deno task compile
+cd toolkit/fly_ruler_plot && just build
 
 # Plot 前端开发（HMR）
-cd toolkit/fly_ruler_plot && pnpm dev
+cd toolkit/fly_ruler_plot && just dev-web
 
 # Plot 后端开发（Deno API）
-cd toolkit/fly_ruler_plot && deno task dev -- --data-dir ../../packages/fly_ruler_std/results_batch
+cd toolkit/fly_ruler_plot && just dev-server -- serve --data-dir ../../packages/fly_ruler_std/results_batch
 
 # Plot 服务端测试
-cd toolkit/fly_ruler_plot && deno task test
+cd toolkit/fly_ruler_plot && just test
+
+# PX4 SDK
+cd packages/fly_ruler_px4 && just pre-commit
 
 # Graph 工具
-cd toolkit/fly_ruler_graph && pnpm build && deno task test
+cd toolkit/fly_ruler_graph && just build && just test
 
 # Stick 工具
-cd toolkit/fly_stick && uv sync && uv run maturin develop && cargo test
+cd packages/fly_stick && just pre-commit
 
 # 协议运行时
 cd packages/fly_ruler_proto && just check && just test
 
 # 文档站
-cd fly_ruler_docs && pnpm docs:dev
+cd fly_ruler_docs && just dev
 ```
 
 ## 相关页面

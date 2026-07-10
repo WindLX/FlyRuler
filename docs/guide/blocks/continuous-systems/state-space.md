@@ -29,8 +29,7 @@
 
 ## 数学模型
 
-$$\dot{x} = A x + B u$$
-$$y = C x + D u$$
+$$\dot{x} = A x + B u$$ $$y = C x + D u$$
 
 A, B, C, D 矩阵作为**参数**，每步可通过 `model.p.build` 更新，因此支持参数时变系统。
 
@@ -46,9 +45,9 @@ A, B, C, D 矩阵作为**参数**，每步可通过 `model.p.build` 更新，因
 
 ```python
 import numpy as np
-from fly_ruler_std.blocks.continous import StateSpace
+from fly_ruler_std.blocks.continous import StateSpace, StateSpaceConfig
 
-ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="plant")
+ss = StateSpace(StateSpaceConfig(xdim=2, udim=1, ydim=1), name="plant")
 
 p = model.p.build({
     "A": np.array([[0.0, 1.0], [-2.0, -3.0]]),

@@ -33,31 +33,27 @@ block 函数无返回值——所有声明直接写入当前 `PyIrBuilder`。
 ## 端口与语义
 
 | 声明函数 | 说明 |
-|---------|------|
+| --- | --- |
 | `fr.input(name, dim, **meta)` | 输入端口 |
 | `fr.state(name, dim, manifold="Euclidean", **meta)` | 连续状态 |
 | `fr.dstate(name, dim, **meta)` | 离散状态 |
 | `fr.param(name, default=..., **meta)` | 静态参数，维度从 `default` 推断 |
 
-| 声明函数 | 说明 |
-|---------|------|
-| `fr.output(name, value, **meta)` | 输出端口（可调用多次） |
-| `fr.dynamics({state: expr})` | 连续动力学 dx/dt |
-| `fr.next_step({dstate: expr})` | 离散状态更新 |
-| `fr.constrain({state: expr})` | 积分后约束（如四元数归一化） |
-| `fr.effects(name=expr)` | 监控 probe |
+| 声明函数                         | 说明                         |
+| -------------------------------- | ---------------------------- |
+| `fr.output(name, value, **meta)` | 输出端口（可调用多次）       |
+| `fr.dynamics({state: expr})`     | 连续动力学 dx/dt             |
+| `fr.next_step({dstate: expr})`   | 离散状态更新                 |
+| `fr.constrain({state: expr})`    | 积分后约束（如四元数归一化） |
+| `fr.effects(name=expr)`          | 监控 probe                   |
 
 ## 参数默认值
 
-`fr.param("gain", default=np.array([2.5]))` 为参数提供默认值。
-编译时 `model.p.build({})` 自动填充默认值；`model.p.build({"gain": [3.0]})` 可覆盖。
+`fr.param("gain", default=np.array([2.5]))` 为参数提供默认值。编译时 `model.p.build({})` 自动填充默认值；`model.p.build({"gain": [3.0]})` 可覆盖。
 
 ## 数学表达式
 
-所有数学操作均可通过 `fr.math` 符号化调用：
-`fr.math.sin(x)`, `fr.math.cos(x)`, `fr.math.exp(x)`, `fr.math.log(x)`,
-`fr.math.sqrt(x)`, `fr.math.clip(x, lo, hi)`, `fr.math.where(cond, x, y)`,
-`fr.math.cross(a, b)`, `fr.math.norm(x)`, `fr.math.matmul(a, b)` 等。
+所有数学操作均可通过 `fr.math` 符号化调用： `fr.math.sin(x)`, `fr.math.cos(x)`, `fr.math.exp(x)`, `fr.math.log(x)`, `fr.math.sqrt(x)`, `fr.math.clip(x, lo, hi)`, `fr.math.where(cond, x, y)`, `fr.math.cross(a, b)`, `fr.math.norm(x)`, `fr.math.matmul(a, b)` 等。
 
 详见 [Core API](/api/core-api#frmath)。
 
@@ -74,7 +70,6 @@ table = fr.resource.interpolator(
 每个 Block 编写编译级测试：
 
 ```python
-from fly_ruler_core import NumpyBackend
 
 @fr.system
 def TestSys():
@@ -85,8 +80,8 @@ def TestSys():
 
 builder = TestSys(name="test")
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
-).compile(builder, NumpyBackend)
+    CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+).compile(builder)
 # verify model.continuous_fn / model.discrete_fn outputs
 ```
 

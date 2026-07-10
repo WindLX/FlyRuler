@@ -1,6 +1,6 @@
 # Recorder
 
-将仿真数据记录为 Parquet 文件，供 `fly_ruler_plot` 可视化。
+将仿真数据记录为 Parquet 文件，供 `fly_ruler_plot` 离线可视化；也可以通过 `LivePlotSink` / `AsyncLivePlotSink` 把同样的行数据实时推送给 Plot。
 
 ## 基本用法
 
@@ -12,7 +12,7 @@ recorder = Recorder(model, output_dir="./results")
 # 逐步记录
 for step in range(steps):
     t = step * dt
-    x, xd, y, effects = model.continuous_fn(t, x, xd, u, p)
+    x, xd, y, effects = model.discrete_fn(t, x, xd, u, p)
     recorder.record(
         step=step, time=t,
         x=x, y=y, u=u,
@@ -28,27 +28,87 @@ recorder.save()  # 输出 simulation_data.parquet + metadata JSON
 recorder.record(
     step: int,
     time: float,
-    x=None, xd=None, y=None, u=None, p=None, effects=None,
+    x=None, xd=None, y=None, u=None, p=None, effect=None,
     batch_idx=0,
 )
 ```
 
-输入可以是后端 Symbol（自动转为 numpy）或 numpy 数组。
+公开边界接受 `np.ndarray`、标量/序列或映射；Recorder 会在记录边界归一化并复制为 flat NumPy array。实时热路径不会保留后端 Symbol 或调用方可变数组引用。
 
-也可以直接传入顶层变量名映射，Recorder 会通过 `model.x/u/y/p` 构造扁平向量：
+也可以直接传入变量映射，Recorder 会通过 `model.x/xd/u/p/y/effects` 的布局构造扁平向量。模型代码推荐使用完整 path：
 
 ```python
 recorder.record(
     step=0,
     time=0.0,
-    x={"x": [1.0, 0.0]},
-    u={"control_input": 0.5},
-    y={"position": 1.0},
-    p={"A": A, "B": B, "C": C, "D": D},
+    x={"Root.plant::x": [1.0, 0.0]},
+    u={"Root::control_input": 0.5},
+    y={"Root::position": 1.0},
+    p={"Root.plant::A": A, "Root.plant::B": B, "Root.plant::C": C, "Root.plant::D": D},
 )
 ```
 
-推荐应用代码使用顶层变量名；完整 path 和扁平向量仍然兼容。
+唯一短名称也可解析，但不要依赖同名变量的猜测。
+
+## AsyncRecorder
+
+实时仿真中不要在主 tick 中做 Parquet 写入或大量向量转换。`AsyncRecorder` 使用 `asyncio.Queue` 和后台 worker 处理记录，主循环可以调用 `record_nowait()`：
+
+```python
+from fly_ruler_std.runtime import AsyncRecorder
+
+async with AsyncRecorder(
+    model,
+    output_dir="./results",
+    max_queue_size=4096,
+    drop_policy="drop_oldest",
+) as recorder:
+    recorder.record_nowait(step=i, time=t, x=x, xd=xd, u=u, y=y)
+
+    # 仿真结束或检查点时落盘
+    await recorder.save("simulation_data")
+```
+
+`drop_policy` 可选：
+
+| 策略          | 行为                               |
+| ------------- | ---------------------------------- |
+| `raise`       | 队列满时抛出 `asyncio.QueueFull`   |
+| `drop_newest` | 队列满时丢弃当前记录               |
+| `drop_oldest` | 队列满时丢弃最旧记录，保留最新状态 |
+
+## Live Plot Sink
+
+`LivePlotSink` / `AsyncLivePlotSink` 会先发送 schema，再按批把记录行通过 WebSocket 推送到 `fly_ruler_plot`。这条路径只用于实时查看，不替代 Parquet 归档。
+
+异步实时仿真推荐：
+
+```python
+from fly_ruler_std.runtime import AsyncLivePlotSink, AsyncRecorder
+
+sink = AsyncLivePlotSink(
+    url="ws://127.0.0.1:18000/api/live/ws",
+    source_id="gtm_hil",
+    flush_interval=0.05,
+    max_batch=256,
+    drop_policy="drop_oldest",
+)
+
+async with AsyncRecorder(model, output_dir="./results", live_sink=sink) as recorder:
+    recorder.record_nowait(step=i, time=t, x=x, xd=xd, u=u, y=y)
+```
+
+同步脚本也可以使用：
+
+```python
+from fly_ruler_std.runtime import LivePlotSink, Recorder
+
+with LivePlotSink("ws://127.0.0.1:18000/api/live/ws", source_id="sim") as sink:
+    recorder = Recorder(model, output_dir="./results", live_sink=sink)
+    recorder.record(step=0, time=0.0, x=x, y=y, u=u)
+```
+
+默认策略面向实时调试：网络慢、Plot 未启动或连接中断时记录错误和丢弃统计，不阻塞主仿真循环。需要长期保存时仍应调用 `save()`。
 
 ## `record_batch()` 批量记录
 
@@ -105,5 +165,6 @@ print(f"Time range: {loader.time_range}")
 ## 相关页面
 
 - [Plot 工具](/guide/plot)
+- [Simulation Loop](/guide/runtime/loop)
 - [Modeling Conventions](/guide/conventions)
 - [端到端工作流](/guide/workflow)

@@ -57,8 +57,7 @@ Rust 内部协调器，维护 system / block / port 三个 slot map 以及连接
 
 ## 作用域规则
 
-- **Block 作用域**：可调用 `fr.input`、`fr.state`、`fr.dstate`、`fr.param`、`fr.output`、
-  `fr.dynamics`、`fr.next_step`、`fr.constrain`、`fr.effects`。
+- **Block 作用域**：可调用 `fr.input`、`fr.state`、`fr.dstate`、`fr.param`、`fr.output`、 `fr.dynamics`、`fr.next_step`、`fr.constrain`、`fr.effects`。
 - **System 作用域**：可调用 `fr.input`、`fr.export`、`fr.connect`、`>>`。
 - **嵌套子系统**：通过 `begin_subsystem` / `end_subsystem` 管理层级路径。
 

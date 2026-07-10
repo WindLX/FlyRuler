@@ -2,22 +2,19 @@
 
 积分器负责将 Block 计算的连续状态速度推进到下一时刻。对普通欧氏状态，速度就是 `x_dot`；对 `SO3` 状态，速度是切空间角速度，状态本身以 unit quaternion 存储。
 
-FlyRuler 的积分策略已从运行时分派类迁移为 codegen 内联：Butcher tableau 在
-`fly_ruler_core.integrator.tableau` 中定义，CodeGen 后端在生成 `discrete_fn`
-时通过 Jinja2 模板（`discrete_fn.jinja2` / `discrete_fn_scan.jinja2`）将积分
-循环直接内联到生成的 Python 函数中。
+FlyRuler 的积分策略已从运行时分派类迁移为 codegen 内联：Butcher tableau 在 `fly_ruler_core.integrator.tableau` 中定义，CodeGen 后端在生成 `discrete_fn` 时通过 Jinja2 模板（`discrete_fn.jinja2` / `discrete_fn_scan.jinja2`）将积分循环直接内联到生成的 Python 函数中。
 
 ## 可用积分器
 
-| 积分器                   | 阶数 | Butcher 阶段 | 别名                       |
-| ------------------------ | ---- | ------------ | -------------------------- |
-| `Euler`                  | 1 阶 | 1            | `ode1`、`euler`            |
-| `Midpoint`               | 2 阶 | 2            | `midpoint`                 |
-| `Heun`                   | 2 阶 | 2            | `ode2`、`heun`             |
-| `BogackiShampine`        | 3 阶 | 4            | `ode3`、`bogacki_shampine` |
-| `RK4`                    | 4 阶 | 4            | `ode4`、`rk4`              |
-| `DormandPrince5`         | 5 阶 | 7            | `ode5`、`dopri5`           |
-| `DormandPrince8`         | 8 阶 | 12           | `ode8`、`dop853`           |
+| 积分器            | 阶数 | Butcher 阶段 | 别名                       |
+| ----------------- | ---- | ------------ | -------------------------- |
+| `Euler`           | 1 阶 | 1            | `ode1`、`euler`            |
+| `Midpoint`        | 2 阶 | 2            | `midpoint`                 |
+| `Heun`            | 2 阶 | 2            | `ode2`、`heun`             |
+| `BogackiShampine` | 3 阶 | 4            | `ode3`、`bogacki_shampine` |
+| `RK4`             | 4 阶 | 4            | `ode4`、`rk4`              |
+| `DormandPrince5`  | 5 阶 | 7            | `ode5`、`dopri5`           |
+| `DormandPrince8`  | 8 阶 | 12           | `ode8`、`dop853`           |
 
 所有积分器均为**固定步长显式**方法。无变步长或隐式积分器。
 
@@ -36,26 +33,23 @@ print(tableau.order)  # 4
 from fly_ruler_core import Compiler, CompilerSpec
 
 model = Compiler(
-    CompilerSpec(integrator="rk4", dt=0.01, backend="numpy")
-).compile(builder, NumpyBackend)
+    CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+).compile(builder)
 ```
 
-`CompilerSpec.integrator` 接受字符串名称（如 `"euler"`、`"rk4"`、`"dop853"`）
-或 `None`（不做积分，`discrete_fn` 只做单步代数推进）。
+`CompilerSpec.integrator` 接受字符串名称（如 `"euler"`、`"rk4"`、`"dop853"`）或 `None`（不做积分，`discrete_fn` 只做单步代数推进）。
 
-| 场景               | 推荐                        |
-| ------------------ | --------------------------- |
-| 控制律快速原型     | `euler`                     |
-| 一般飞行动力学     | `rk4`                       |
-| 精度/速度折中      | `midpoint`                  |
-| 需要二阶且稳定输出 | `heun`                      |
-| 需要三阶、步长较小 | `bogacki_shampine`          |
-| 需要五阶高精度     | `dormand_prince5`           |
-| 需要八阶极高精度   | `dormand_prince8`           |
+| 场景               | 推荐               |
+| ------------------ | ------------------ |
+| 控制律快速原型     | `euler`            |
+| 一般飞行动力学     | `rk4`              |
+| 精度/速度折中      | `midpoint`         |
+| 需要二阶且稳定输出 | `heun`             |
+| 需要三阶、步长较小 | `bogacki_shampine` |
+| 需要五阶高精度     | `dormand_prince5`  |
+| 需要八阶极高精度   | `dormand_prince8`  |
 
-旧版中通过 `from fly_ruler_std.integrator import RK4Integrator` 传递积分器类
-和 `create_integrator()` 工厂的用法已被删除。运行时积分器类（8 个文件，844 行）
-已由 codegen 内联替代，详情见 [编译器](/dev/core/compiler)。
+旧版中通过 `from fly_ruler_std.integrator import RK4Integrator` 传递积分器类和 `create_integrator()` 工厂的用法已被删除。运行时积分器类（8 个文件，844 行）已由 codegen 内联替代，详情见 [编译器](/dev/core/compiler)。
 
 ## SO3 流形积分
 
@@ -70,11 +64,24 @@ def compute(...):
     fr.dynamics({quat: omega_body})  # shape=(3,)
 ```
 
-当状态包含 `SO3` 时，CodeGen 在 `discrete_fn` 中内联 RKMK 更新逻辑：
+通过 `CompilerSpec.so3_integrator` 选择 SO3 更新策略：
+
+```python
+spec = CompilerSpec(
+    backend=fr.backends.numpy,
+    integrator="rk4",
+    so3_integrator="rkmk",  # 默认；也可选 "projected"
+    dt=0.01,
+)
+```
+
+`"rkmk"` 是默认的几何一致策略。CodeGen 在 `discrete_fn` 中内联 RKMK 更新逻辑：
 
 $$q_{next} = q \otimes \exp(\Delta\theta)$$
 
 Euler 使用 Lie Euler；RK4 使用 Runge-Kutta-Munthe-Kaas 形式。最后的 quaternion normalize 只是数值卫生，不是主要积分机制。
+
+`"projected"` 将 3 维切空间角速度转换为 quaternion derivative，按普通 Butcher tableau 积分 quaternion，并在每个 stage 和最终状态 normalize。它适合希望复现传统“欧氏积分 + 四元数归一化”流程、且优先速度或实现直观性的场景；长步长或高角速度时的几何精度通常弱于 RKMK。两种策略都要求 Block 继续输出 3 维 tangent derivative，模型接口不变。
 
 ## 数学语义
 
@@ -137,9 +144,9 @@ $$
 
 实现中会在分母加入很小的 epsilon，以便同一表达式能同时服务 NumPy、CasADi 等后端。
 
-## 为什么不是"积分后归一化"
+## 投影策略与 RKMK 的取舍
 
-旧式 quaternion 处理常见做法是：
+`"projected"` 使用传统 quaternion 处理：
 
 $$
 \dot{q}=\frac{1}{2}q\otimes[0,\omega]
@@ -151,9 +158,9 @@ $$
 q \leftarrow \frac{q}{\lVert q\rVert}
 $$
 
-这种方法能把数值重新拉回单位球面，但积分过程本身是在 4 维欧氏坐标里发生的。归一化是事后投影，不表达 SO3 群乘法，也不能清晰区分"状态表示"和"状态速度"。
+这种方法能把数值重新拉回单位球面，但积分过程本身是在 4 维欧氏坐标里发生的。归一化是投影，不表达 SO3 群乘法，也不能清晰区分"状态表示"和"状态速度"。
 
-FlyRuler 的设计是：
+默认 `"rkmk"` 的设计是：
 
 - Block 返回 $\omega\in\mathbb{R}^3$。
 - CodeGen 内联的积分循环在 $\mathfrak{so}(3)$ 中组合 stage 增量。
@@ -253,17 +260,17 @@ $$
 
 如果模型没有 SO3 状态，所有积分器就是标准显式 RK 方法。
 
-如果模型包含 SO3 状态：
+如果模型包含 SO3 状态且 `so3_integrator="rkmk"`：
 
-| 方法                   | SO3 行为                                  |
-| ---------------------- | ----------------------------------------- |
-| `euler`                | Lie Euler                                 |
-| `midpoint`             | 二阶 RKMK midpoint                        |
-| `heun`                 | 二阶 RKMK explicit trapezoid              |
-| `bogacki_shampine`     | 三阶 tableau 的 RKMK 版本                 |
-| `rk4`                  | 经典 RK4 tableau 的 RKMK4                 |
-| `dormand_prince5`      | 固定步 DOPRI5 tableau 的 RKMK 版本        |
-| `dormand_prince8`     | 固定步 DOP853-style tableau 的 RKMK 版本  |
+| 方法               | SO3 行为                                 |
+| ------------------ | ---------------------------------------- |
+| `euler`            | Lie Euler                                |
+| `midpoint`         | 二阶 RKMK midpoint                       |
+| `heun`             | 二阶 RKMK explicit trapezoid             |
+| `bogacki_shampine` | 三阶 tableau 的 RKMK 版本                |
+| `rk4`              | 经典 RK4 tableau 的 RKMK4                |
+| `dormand_prince5`  | 固定步 DOPRI5 tableau 的 RKMK 版本       |
+| `dormand_prince8`  | 固定步 DOP853-style tableau 的 RKMK 版本 |
 
 ## 积分器与 `discrete_fn` 的协作流程
 
@@ -271,19 +278,20 @@ $$
 
 ```text
 discrete_fn(t, x, xd, u, p):
-    1. 在生成的代码中内联 RK/RKMK 循环：
+    1. 在生成的代码中内联 RK 循环和所选 SO3 策略：
        for each step:
            iterate through Butcher tableau stages
-           call continuous_fn（在群上评估向量场，根据 SO3 dexp^{-1} 拉回）
-           apply RK update（Euclidean: 加法; SO3: q * Exp(phi)）
+           call continuous_fn（RKMK 在群上评估并使用 SO3 dexp^{-1}；projected 使用 quaternion derivative）
+           apply RK update（Euclidean: 加法; RKMK: q * Exp(phi); projected: quaternion 加法后 normalize）
     2. 每步结束后调用 constrain_fn → x_normalized
     3. 组装当前步的输出 y 和 effects
     4. 返回 (x_next, xd_next, y, effects)
 ```
 
 关键分工：
+
 - `continuous_fn` 负责 Phase 1/2 执行（state-dep 输出透传 + input-dep 输出/导数/离散更新）。
-- CodeGen 内联的 RK/RKMK 循环仅负责数值状态推进。
+- CodeGen 内联的 RK 循环与所选 SO3 策略仅负责数值状态推进。
 - `discrete_fn` 负责编排上述两部分 + 约束 + 输出组装。
 
 ## 相关页面

@@ -20,7 +20,7 @@ uv add fly-stick
 源码开发：
 
 ```bash
-cd toolkit/fly_stick
+cd packages/fly_stick
 uv sync
 uv run maturin develop
 ```
@@ -87,7 +87,7 @@ asyncio.run(main())
 `DeviceButtonMode` 控制按钮语义：
 
 | 模式 | 行为 | 适合场景 |
-| ---- | ---- | -------- |
+| --- | --- | --- |
 | `DeviceButtonMode.hold()` | 按住期间按钮值持续为按下状态 | 档位、刹车、视角控制 |
 | `DeviceButtonMode.trigger()` | 按下事件触发后自动复位 | 发射、切换、一次性事件 |
 

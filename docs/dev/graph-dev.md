@@ -4,15 +4,15 @@
 
 ## 技术栈
 
-| 层   | 技术                          | 说明                             |
-| ---- | ----------------------------- | -------------------------------- |
-| 后端 | Deno + Hono + TypeScript      | HTTP API + 静态文件服务 + SPA fallback |
-| CLI  | Cliffy                        | 命令行框架，支持子命令与类型安全 |
-| 前端 | Vue 3 + Pinia + Vue Flow      | 交互式节点图浏览器               |
-| 布局 | dagre                         | 中间语义节点布局，根输入/输出固定两侧 |
-| 样式 | Tailwind CSS 4                | 暗色 / 亮色主题                  |
-| 图标 | lucide-vue-next               | SVG 图标库                       |
-| 打包 | `deno compile --self-extracting` | 单文件 CLI 可执行程序         |
+| 层 | 技术 | 说明 |
+| --- | --- | --- |
+| 后端 | Deno + Hono + TypeScript | HTTP API + 静态文件服务 + SPA fallback |
+| CLI | Cliffy | 命令行框架，支持子命令与类型安全 |
+| 前端 | Vue 3 + Pinia + Vue Flow | 交互式节点图浏览器 |
+| 布局 | dagre | 中间语义节点布局，根输入/输出固定两侧 |
+| 样式 | Tailwind CSS 4 | 暗色 / 亮色主题 |
+| 图标 | lucide-vue-next | SVG 图标库 |
+| 打包 | `deno compile --self-extracting` | 单文件 CLI 可执行程序 |
 
 ## 目录结构
 
@@ -74,7 +74,7 @@ Vue Flow 画布 + 侧边栏面板
 管理系统数据的加载、缓存和当前视图状态：
 
 - `loadSystem()` — 从 API 获取 `SystemData` 并存入 Pinia ref
-- `pathStack` — 层级导航栈（当前版本中 `currentSystem` 始终为根系统）
+- `pathStack` — 层级导航栈，用于解析当前 subsystem 作用域
 - `currentSystem` — 根据当前路径栈计算当前作用域的系统数据
 - `currentNodes` / `currentEdges` — 将当前系统数据转换为 Vue Flow 格式
 - `showExpressionNodes` — 控制 synthetic expression block 是 mini 节点还是完整 Block
@@ -132,25 +132,25 @@ Vue Flow 画布 + 侧边栏面板
 
 ```bash
 cd toolkit/fly_ruler_graph
-pnpm install
+just setup
 
 # 前端开发（HMR，自动代理 /api → Deno 后端）
-pnpm dev
+just dev-web
 
 # 启动 Deno 后端（端口 18001）
-deno task dev serve --file test_data/test_system.json
+just dev-server serve --file test_data/test_system.json
 
 # 运行服务端测试
-deno task test
+just test
 
 # 前端类型检查
-pnpm vue-tsc --noEmit
+just check
 
 # 构建前端
-pnpm build
+just build
 
 # 编译 CLI 单文件
-deno task compile        # Linux → bin/fr-graph
+just build               # 前端 dist + Linux CLI → bin/fr-graph
 
 # 安装到系统 PATH
 bash scripts/install.sh

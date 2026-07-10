@@ -6,10 +6,8 @@
 
 ```bash
 cd toolkit/fly_ruler_graph
-
-# 1. 编译二进制
-pnpm build               # 构建前端 dist/
-deno task compile        # 编译 → bin/fr-graph
+just setup
+just build               # 构建前端 dist/ 后编译 bin/fr-graph
 
 # 2. 安装到系统 PATH
 bash scripts/install.sh
@@ -24,8 +22,7 @@ bash scripts/install.sh --uninstall
 
 ```bash
 cd toolkit/fly_ruler_graph
-pnpm build                        # 构建前端
-deno task compile                 # 编译为单文件
+just build
 ./bin/fr-graph serve --file ./test_data/test_system.json
 ```
 
@@ -35,29 +32,29 @@ deno task compile                 # 编译为单文件
 
 ```bash
 # 终端1：启动 Deno 后端
-deno task dev serve --file test_data/test_system.json
+just dev-server serve --file test_data/test_system.json
 
 # 终端2：启动 Vite 前端（自动代理 /api → 后端）
-pnpm dev
+just dev-web
 ```
 
 浏览器打开 `http://localhost:5173`。
 
 ### CLI 命令
 
-| 命令                | 说明                 |
-| ------------------- | -------------------- |
-| `fr-graph serve`    | 启动服务（默认命令） |
+| 命令                 | 说明                 |
+| -------------------- | -------------------- |
+| `fr-graph serve`     | 启动服务（默认命令） |
 | `fr-graph --version` | 显示版本号           |
-| `fr-graph --help`   | 显示帮助信息         |
+| `fr-graph --help`    | 显示帮助信息         |
 
 ### serve 参数
 
-| 参数     | 默认值      | 说明             |
-| -------- | ----------- | ---------------- |
+| 参数     | 默认值      | 说明               |
+| -------- | ----------- | ------------------ |
 | `--file` | (必填)      | 系统 JSON 文件路径 |
-| `--host` | `127.0.0.1` | 监听地址         |
-| `--port` | `18001`     | 监听端口         |
+| `--host` | `127.0.0.1` | 监听地址           |
+| `--port` | `18001`     | 监听端口           |
 
 ## 基本操作
 
@@ -105,10 +102,22 @@ pnpm dev
       "type_id": "PIDController",
       "config": { "kp": 1.0, "ki": 0.1 },
       "inputs": {
-        "setpoint": { "name": "setpoint", "dim": [1], "dtype": "Float", "description": "目标值", "unit": "" }
+        "setpoint": {
+          "name": "setpoint",
+          "dim": [1],
+          "dtype": "Float",
+          "description": "目标值",
+          "unit": ""
+        }
       },
       "outputs": {
-        "control": { "name": "control", "dim": [1], "dtype": "Float", "description": "控制输出", "unit": "" }
+        "control": {
+          "name": "control",
+          "dim": [1],
+          "dtype": "Float",
+          "description": "控制输出",
+          "unit": ""
+        }
       },
       "states": {},
       "discrete_states": {},
@@ -121,9 +130,7 @@ pnpm dev
     }
   },
   "subsystems": {},
-  "connections": [
-    { "src": "RefSource::output", "dst": "PID::setpoint" }
-  ],
+  "connections": [{ "src": "RefSource::output", "dst": "PID::setpoint" }],
   "system_inputs": {},
   "system_outputs": {},
   "resources": {}
@@ -131,7 +138,7 @@ pnpm dev
 ```
 
 | 字段 | 说明 |
-| ---- | ---- |
+| --- | --- |
 | `name` | 系统名称 |
 | `blocks` | `Record<string, BlockData>`，按路径名索引的 Block 字典（非数组） |
 | `subsystems` | `Record<string, SystemData>`，递归嵌套的子系统 |

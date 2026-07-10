@@ -1,15 +1,13 @@
 # Plot 工具
 
-`fly_ruler_plot` 是本地数据可视化工具，用于读取 Recorder 输出的 Parquet 文件并在浏览器中交互式分析。
+`fly_ruler_plot` 是本地数据可视化工具，用于读取 Recorder 输出的 Parquet 文件并在浏览器中交互式分析；也支持通过 WebSocket 接收 `Recorder` 的实时 live samples。
 
 ## 快速安装
 
 ```bash
 cd toolkit/fly_ruler_plot
-
-# 1. 编译二进制
-pnpm build               # 构建前端 dist/
-deno task compile        # 编译 → bin/fr-plot
+just setup
+just build               # 构建前端 dist/ 后编译 bin/fr-plot
 
 # 2. 安装到系统 PATH
 bash scripts/install.sh
@@ -24,8 +22,7 @@ bash scripts/install.sh --uninstall
 
 ```bash
 cd toolkit/fly_ruler_plot
-pnpm build                        # 构建前端
-deno task compile                 # 编译为单文件
+just build
 ./bin/fr-plot serve --data-dir ../../packages/fly_ruler_std/results_batch
 ```
 
@@ -35,22 +32,22 @@ deno task compile                 # 编译为单文件
 
 ```bash
 # 终端1：启动 Deno 后端
-deno task dev -- --data-dir ../../packages/fly_ruler_std/results_batch
+just dev-server -- --data-dir ../../packages/fly_ruler_std/results_batch
 
 # 终端2：启动 Vite 前端（自动代理 /api → 后端）
-pnpm dev
+just dev-web
 ```
 
 浏览器打开 `http://localhost:5173`。
 
 ### CLI 命令
 
-| 命令                   | 说明                 |
-| ---------------------- | -------------------- |
-| `fr-plot serve`        | 启动服务（默认命令） |
-| `fr-plot cache clear`  | 清理缓存目录         |
-| `fr-plot --version`    | 显示版本号           |
-| `fr-plot --help`       | 显示帮助信息         |
+| 命令                  | 说明                 |
+| --------------------- | -------------------- |
+| `fr-plot serve`       | 启动服务（默认命令） |
+| `fr-plot cache clear` | 清理缓存目录         |
+| `fr-plot --version`   | 显示版本号           |
+| `fr-plot --help`      | 显示帮助信息         |
 
 ### serve 参数
 
@@ -71,10 +68,9 @@ pnpm dev
 6. **图表联动**：所有图表之间自动联动缩放/平移（通过 ECharts connect 实现）
 7. **检查器面板**：选中图表后右侧抽屉可编辑图表标题，每根曲线可独立设置颜色、线型（实线/虚线/点线）、线宽（0.5-4）和可见性
 8. **时间范围**：每个图表内置 datazoom 滑块
-9. **实时同步**：工具运行时自动监视 `--data-dir` 中 Parquet 文件的变化（新建/修改/删除），通过 SSE 推送实时刷新目录和图表数据
-10. **工作区自动持久化**：所有图表布局、曲线设置、UI 状态每 180ms 自动保存到本地缓存目录，下次打开自动恢复。支持工作区自动迁移（旧 `.runtime/workspaces/` → 新缓存目录）
-
-:::
+9. **文件同步**：工具运行时自动监视 `--data-dir` 中 Parquet 文件的变化（新建/修改/删除），通过 SSE 推送刷新目录和图表数据
+10. **实时曲线**：`LivePlotSink` / `AsyncLivePlotSink` 可通过 `/api/live/ws` 推送正在仿真的行数据，前端把 live source 当成普通数据源展示
+11. **工作区自动持久化**：所有图表布局、曲线设置、UI 状态每 180ms 自动保存到本地缓存目录，下次打开自动恢复。支持工作区自动迁移（旧 `.runtime/workspaces/` → 新缓存目录）
 
 ## 缓存管理
 
@@ -105,21 +101,40 @@ curl -X DELETE http://127.0.0.1:18000/api/cache
 
 Recorder 生成的 Parquet 文件需包含以下列：
 
-| 列名                                    | 说明               |
-| --------------------------------------- | ------------------ |
-| `batch`                                 | 批次索引           |
-| `step`                                  | 步号               |
-| `time`                                  | 仿真时间           |
-| `x:*`, `y:*`, `u:*`, `p:*`, `monitor:*` | 按前缀组织的信号列 |
+| 列名                                   | 说明               |
+| -------------------------------------- | ------------------ |
+| `batch`                                | 批次索引           |
+| `step`                                 | 步号               |
+| `time`                                 | 仿真时间           |
+| `x:*`, `y:*`, `u:*`, `p:*`, `effect:*` | 按前缀组织的信号列 |
 
 列命名必须遵循 [Modeling Conventions](/guide/conventions) 中的规则。
 
+## 实时数据
+
+实时查看不依赖“边写 Parquet 边读取”。Parquet 仍是归档和离线分析格式；实时曲线通过 WebSocket 推送行数据：
+
+```python
+from fly_ruler_std.runtime import AsyncLivePlotSink, AsyncRecorder
+
+sink = AsyncLivePlotSink(
+    url="ws://127.0.0.1:18000/api/live/ws",
+    source_id="px4_hil",
+)
+
+async with AsyncRecorder(model, output_dir="./results", live_sink=sink) as recorder:
+    recorder.record_nowait(step=i, time=t, x=x, xd=xd, u=u, y=y)
+```
+
+Plot server 会在内存中维护 live source 的环形缓冲。前端支持暂停 live append、follow latest 窗口和清空本地 live 曲线缓存。需要保存实验结果时仍应调用 `Recorder.save()`。
+
 ## API
 
-Plot 工具提供了本地 HTTP API，完整文档见 [Plot HTTP API](/api/plot-api)。
+Plot 工具提供本地 HTTP API 和 live WebSocket API，完整文档见 [Plot HTTP API](/api/plot-api)。
 
 ## 相关页面
 
 - [Recorder](/guide/runtime/recorder)
+- [Simulation Loop](/guide/runtime/loop)
 - [Modeling Conventions](/guide/conventions)
 - [Plot 开发](/dev/plot-dev)

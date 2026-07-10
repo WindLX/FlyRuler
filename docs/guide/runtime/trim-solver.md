@@ -1,87 +1,43 @@
 # TrimSolver
 
-在给定操作点约束下求解系统平衡点（配平）。
+`TrimSolver` 在指定操作点把连续状态、输入、输出与状态导数约束组成 CasADi NLP 问题。模型必须由 `CompilerSpec(backend=fr.backends.casadi)` 编译。
 
-**要求：必须使用 `CasADiBackend` 编译的模型。**
+所有 key 必须是 `model.x`、`model.xdot`、`model.u`、`model.y` 或 `model.p` 中的完整路径；求解器不再接受短名称或变量 alias。先用 `model.x.keys` 等查看可用路径。
 
-## `TrimSpec` 约束定义
+## `TrimSpec`
 
 ```python
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
 
 spec = TrimSpec(
-    # 固定状态值
-    state_value={"rigid_body_6dof.pos_ned[2]": -1000.0},
-
-    # 状态导数 = 0（稳态条件）
-    state_derivative={k: 0.0 for k in model.x.keys},
-
-    # 固定输入
-    input_value={"control_input": 0.5},
-
-    # 输入范围约束
-    input_bounds={"control_input": (-10.0, 10.0)},
-
-    # 输出约束
-    output_value={"position": 0.0},
-    output_bounds={"velocity": (-100.0, 100.0)},
-
-    # 优化目标权重
-    objective_weights={"u": 1e-2, "x_dot": 1e-2},
-
-    # 初始猜测
-    initial_guess={"ss.x": [0.1, 0.0]},
-
-    # 求解器选项
-    solver_name="ipopt",
+    state_value={"Root.eom::pos_ned": [0.0, 0.0, -1000.0]},
+    state_derivative={"Root.eom::vel_body": [0.0, 0.0, 0.0]},
+    input_bounds={"Root::u": ([-1.0] * 4, [1.0] * 4)},
+    output_value={"Root::altitude": [1000.0]},
+    param_value={"Root.mass::weight_unc": [0.0]},
+    initial_guess={"Root.eom::vel_body": [100.0, 0.0, 0.0]},
 )
+
+result = TrimSolver(casadi_model, spec).solve(verbose=True)
+print(result.x_opt, result.u_opt, result.y_opt, result.x_dot_opt)
 ```
 
-## 求解
+| 字段 | 说明 |
+| --- | --- |
+| `state_value` / `input_value` / `output_value` | 完整路径到等式目标；值为 `None` 时该项不施加等式约束 |
+| `state_derivative` | 完整 `model.xdot` 路径到导数目标；稳态通常设为零 |
+| `state_bounds` / `input_bounds` / `output_bounds` | 完整路径到 `(lower, upper)`；任一边界可为 `None` |
+| `param_value` | 完整参数路径到求解期间固定的参数值；未给出的参数用 `model.p` 默认值 |
+| `initial_guess` | 连续状态或输入的完整路径初值；其余维度从零开始 |
+| `objective_weights` | 未固定控制量 `u` 与未约束导数 `x_dot` 的正则权重 |
+| `solver_name` / `solver_opts` | CasADi NLP solver 名称与选项，默认 `ipopt` |
 
-```python
-solver = TrimSolver(model, spec)
-result = solver.solve(verbose=True)
+`TrimResult` 包含 `success`、扁平 `x_opt` / `u_opt` / `y_opt` / `x_dot_opt`、solver `stats` 以及对应的完整路径列表。
 
-print(f"x_opt: {result.x_opt}")
-print(f"u_opt: {result.u_opt}")
-print(f"success: {result.success}")
-```
+## 工作方式
 
-## `TrimSpec` 字段
+1. 调用 CasADi `continuous_fn` 建立符号状态导数和输出。
+2. 按完整路径切片施加等式与边界约束。
+3. 最小化未约束控制量和导数的加权范数，并交给 CasADi solver。
 
-| 字段                | 类型                                    | 说明                              |
-| ------------------- | --------------------------------------- | --------------------------------- |
-| `state_value`       | `dict[str, float\|None]`                | 状态固定值（None = 自由）         |
-| `state_bounds`      | `dict[str, (float\|None, float\|None)]` | 状态范围                          |
-| `state_derivative`  | `dict[str, float]`                      | 状态导数值（0 = 稳态）            |
-| `input_value`       | `dict[str, float\|None]`                | 输入固定值                        |
-| `input_bounds`      | `dict[str, (float\|None, float\|None)]` | 输入范围                          |
-| `output_value`      | `dict[str, float\|None]`                | 输出固定值                        |
-| `output_bounds`     | `dict[str, (float\|None, float\|None)]` | 输出范围                          |
-| `initial_guess`     | `dict[str, float\|list[float]]`         | 初始猜测值                        |
-| `objective_weights` | `dict`                                  | 目标权重 `{"u": w1, "x_dot": w2}` |
-| `solver_name`       | `str`                                   | CasADi NLP 求解器（默认 `ipopt`，支持其他 CasADi 求解器） |
-| `solver_opts`       | `dict`                                  | 求解器选项，合并到 CasADi solver option dict 中 |
-| `p_override`        | `dict[str, float\|ndarray]`             | 覆盖编译后的参数值，对求解器中使用的参数值进行重写 |
-
-## `TrimResult`
-
-| 字段      | 说明                 |
-| --------- | -------------------- |
-| `x_opt`   | 最优状态向量（扁平） |
-| `u_opt`   | 最优输入向量（扁平） |
-| `success` | 求解是否收敛         |
-| `stats`   | 求解器统计信息       |
-
-## 工作原理
-
-1. 使用 CasADi 符号计算构建 NLP 问题
-2. 将所有约束转换为等式/边界条件
-3. 目标函数 = 对未约束的 u 和 x_dot 施加小权重抑制
-4. 调用 IPOPT 等求解器求最优解
-
-## 相关页面
-
-- [LinearizationSolver](/guide/runtime/linearization-solver)
-- [编译器](/dev/core/compiler)
+相关页面：[LinearizationSolver](/guide/runtime/linearization-solver)、[Core 编译器](/dev/core/compiler)。

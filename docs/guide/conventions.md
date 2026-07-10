@@ -1,84 +1,51 @@
 # 建模约定
 
-FlyRuler 标准库中的模型、端口、单位和数据记录格式遵循以下统一约定。除非单个 Block 显式声明例外，这些规则即为默认语义。
+FlyRuler 的标准飞行动力学约定是 SI 单位、NED 导航系和 FRD（Forward-Right-Down）机体系。下面的规则描述当前 `fly_ruler_std`、`RigidBody6DOF` 与飞机模型实际使用的语义；个别 Block 的端口文档可以声明明确例外。
 
-## 坐标系
+## 坐标、位置与速度
 
-| 名称        | 含义                  | 轴向                          |
-| ----------- | --------------------- | ----------------------------- |
-| `NED`       | 导航/局部切平面坐标系 | North (x), East (y), Down (z) |
-| `BODY`      | 机体系                | 前 (x), 右 (y), 下 (z)        |
-| `STABILITY` | 稳定轴系              | BODY 绕 Y 旋转 -α             |
-| `WIND`      | 气流轴系              | STABILITY 绕 Z 旋转 -β        |
+| 名称 | 分量 | 正方向 | 常用量 |
+| --- | --- | --- | --- |
+| NED | `[north, east, down]` | 北、东、地心方向 | `pos_ned`、`vel_ned`、`gravity_ned` |
+| BODY / FRD | `[forward, right, down]` | 机头、右翼、机腹 | `vel_body=[u,v,w]`、`force_body`、`moment_body`、`omega_body=[p,q,r]` |
+| LLA | `[latitude_deg, longitude_deg, altitude_m]` | 纬度、经度、椭球高 | `ref_lla`、`pos_lla` |
 
-变换策略（`CoordinateTransformer`）：所有路径先归一化到 BODY，再变换到目标坐标系。
+因此 NED 的 `down` 为正，而 LLA 的 `altitude` 为上为正：`altitude_m = ref_altitude_m - pos_ned[2]`。重力在 NED 中通常是 `[0, 0, +m g]`；转换到 BODY 后再与其他 BODY 力相加。
 
-## 姿态表示
+`fly_ruler_std.libs.coordinates` 当前不实现 `STABILITY` / `WIND` Frame 枚举或通用 Frame transformer。气动角由 `body_vel_to_aero()` 直接从 FRD 速度计算；需要自定义稳定轴、风轴或传感器轴时，模型应显式使用 Signal 公式或 quaternion rotation，而不是依赖不存在的抽象。
 
-| 表示           | 约定                                     |
-| -------------- | ---------------------------------------- |
-| 四元数         | `[q0, q1, q2, q3]`，标量在前             |
-| Euler 角       | `[roll, pitch, yaw]`，单位 rad           |
-| Euler 序列     | Z-Y-X                                    |
-| $\mathrm{DCM}$ | 若 `q_ab` 表示 A→B，则 `DCM @ v_a = v_b` |
+## 姿态与 DCM
 
-## 默认 SI 单位
+标准姿态状态是 scalar-first unit quaternion `[w, x, y, z]`。在 `RigidBody6DOF` 及 `rotation.to_dcm()` 的实际语义中，它表示 **BODY → NED**：
 
-| 物理量 | 单位                                |
-| ------ | ----------------------------------- |
-| 长度   | $\mathrm{m}$                        |
-| 速度   | $\mathrm{m} / \mathrm{s }$          |
-| 角速度 | $\mathrm{rad} / \mathrm{s}$         |
-| 加速度 | $\mathrm{m} / \mathrm{s}^2$         |
-| 力     | $\mathrm{N}$                        |
-| 力矩   | $\mathrm{N} \cdot  \mathrm{m}$      |
-| 质量   | kg                                  |
-| 惯量   | $\mathrm{kg} \cdot  \mathrm{m}^{2}$ |
+$$v_{ned}=R_{bn}(q)v_{body},\qquad v_{body}=R_{bn}(q)^Tv_{ned}$$
 
-### 例外（工程输入）
+`Quaternion.rotate_vector(q, v)` 将 `v` 按 `q` 的方向旋转；所以 NED→BODY 必须传 `Quaternion.conjugate(q)`。`euler_to_quat()` / `quat_to_euler()` 使用 roll-pitch-yaw `[phi, theta, psi]` 的 Z-Y-X（3-2-1）序列，单位为 rad。正 `w`、正 `down` 与正 BODY z 都指向下方；正 pitch 在该 BODY→NED 定义下使机头向上、BODY x 在 NED 的 down 分量变负。
 
-- `SteadyWind.wind_direction` → **deg**
-- `WGS84Gravity.lla` 纬经度 → **deg**
-- `atmos76()` 高度 → **m**（内部转位势高度）
+SO3 状态的连续导数始终是 BODY 角速度 `[p, q, r]` 的 3 维切空间量，不是 4 维 `q_dot`。默认 RKMK 或可选 projected 积分策略由 `CompilerSpec.so3_integrator` 决定，详见 [积分器与流形](/dev/std/integrator)。
 
-## 端口命名
+## 气动量与角度
 
-| 前缀/后缀        | 含义                        |
-| ---------------- | --------------------------- |
-| `pos_*`          | 位置                        |
-| `vel_*`          | 线速度                      |
-| `omega_*`        | 角速度                      |
-| `acceleration_*` | 线加速度                    |
-| `moment_*`       | 力矩                        |
-| `force_*`        | 力                          |
-| `*_body`         | BODY 坐标系                 |
-| `*_ned`          | NED 坐标系                  |
-| `*_lla`          | [纬度, 经度, 高度] 地理坐标 |
+对 `vel_body=[u,v,w]`：
 
-## Recorder 列命名
+$$V=\sqrt{u^2+v^2+w^2},\qquad\alpha=\operatorname{atan2}(w,u),\qquad\beta=\operatorname{atan2}(v,\sqrt{u^2+w^2})$$
 
-| 变量类型 | 前缀       | 示例              |
-| -------- | ---------- | ----------------- |
-| 连续状态 | `x:`       | `x:plant.x[0]`    |
-| 离散状态 | `xd:`      | `xd:buffer`       |
-| 输出     | `y:`       | `y:position`      |
-| 输入     | `u:`       | `u:control_input` |
-| 参数     | `p:`       | `p:plant.A[1,0]`  |
-| 监测     | `monitor:` | `monitor:speed`   |
+正 `alpha` 对应正 BODY `w`，正 `beta` 对应正 BODY `v`。`aero_to_body_vel(V, alpha, beta)` 是上述定义的逆。`body_vel_to_flight_path()` 返回 `atan2(-w, sqrt(u²+v²))` 和 `atan2(v,u)`；后者只是由 **BODY 速度**得到的横向角，不是带姿态变换的地理 NED course。需要真实航迹/航向时，应先计算 `vel_ned` 再按 NED 分量定义。
 
-展平规则：
+## 单位与端口命名
 
-| 形状 | 列名格式           |
-| ---- | ------------------ |
-| 标量 | `prefix:name`      |
-| 向量 | `prefix:name[i]`   |
-| 矩阵 | `prefix:name[i,j]` |
+默认单位是 m、s、rad、kg、N、N·m、kg·m²。工程输入的明确例外包括：`SteadyWind.wind_direction` 和 LLA 的 latitude/longitude 使用 deg；LLA altitude 仍使用 m。
 
-固定保留列：`batch`, `step`, `time`。这套规则是 `fly_ruler_plot` 识别批次、时间轴和信号树的基础。
+| 命名 | 语义 |
+| --- | --- |
+| `pos_ned` / `vel_ned` | NED 位置或速度 |
+| `vel_body` / `force_body` / `moment_body` | FRD/BODY 量 |
+| `omega_body` | BODY 角速度 `[p, q, r]` |
+| `quat` | scalar-first BODY→NED quaternion |
+| `*_lla` | `[latitude_deg, longitude_deg, altitude_m]` |
 
-## 相关页面
+## Recorder 列名
 
-- [coordinates](/guide/libs/coordinates)
-- [rotation](/guide/libs/rotation)
-- [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)
-- [Recorder](/guide/runtime/recorder)
+Recorder 固定保留 `batch`、`step`、`time`，并将变量按 `x:`、`xd:`、`u:`、`p:`、`y:`、`effect:` 前缀写入列。标量列名为 `prefix:path`，向量为 `prefix:path[i]`，矩阵为 `prefix:path[i,j]`。模型与工具脚本应传完整路径，避免同名变量的解析歧义。
+
+相关页面：[coordinates](/guide/libs/coordinates)、[rotation](/guide/libs/rotation)、[RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)、[Recorder](/guide/runtime/recorder)。

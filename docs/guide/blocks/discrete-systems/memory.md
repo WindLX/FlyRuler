@@ -4,11 +4,11 @@
 
 ## 端口
 
-| 名称  | 类型           | 维度             | 说明       |
-| ----- | -------------- | ---------------- | ---------- |
+| 名称     | 类型           | 维度             | 说明       |
+| -------- | -------------- | ---------------- | ---------- |
 | `input`  | Input          | $\mathrm{shape}$ | 输入信号   |
 | `output` | Output         | $\mathrm{shape}$ | 上一拍输入 |
-| `mem` | Discrete State | $\mathrm{shape}$ | 记忆值     |
+| `mem`    | Discrete State | $\mathrm{shape}$ | 记忆值     |
 
 ## 参数
 
@@ -24,8 +24,7 @@
 
 ## 数学模型
 
-$$\text{output}[k] = \text{mem}[k]$$
-$$\text{mem}[k+1] = \text{input}[k]$$
+$$\text{output}[k] = \text{mem}[k]$$ $$\text{mem}[k+1] = \text{input}[k]$$
 
 ## 使用说明
 
@@ -36,9 +35,9 @@ $$\text{mem}[k+1] = \text{input}[k]$$
 ## 示例
 
 ```python
-from fly_ruler_std.blocks.discrete import Memory
+from fly_ruler_std.blocks.discrete import Memory, MemoryConfig
 
-mem = Memory(Memory.Config(shape=(3,)), name="u_prev")
+mem = Memory(MemoryConfig(shape=(3,)), name="u_prev")
 ```
 
 ## 相关页面

@@ -1,44 +1,37 @@
 # rotation
 
-四元数与姿态变换原语。采用标量在前约定 `[q0, q1, q2, q3]`。
+`fly_ruler_std.libs.rotation` 提供 scalar-first quaternion 的 Signal 原语。函数在模型声明内使用，不接收 backend 参数；`fr.math` 和编译后端负责数值实现。
 
-## 可用函数
+## 公开函数与类入口
 
-| 函数                                           | 说明                                        |
-| ---------------------------------------------- | ------------------------------------------- |
-| `Quaternion.identity(backend)`                 | 单位四元数 $[1, 0, 0, 0]$                   |
-| `Quaternion.normalize(backend, q)`             | 归一化 $q / \lVert q \rVert$                |
-| `Quaternion.conjugate(backend, q)`             | 共轭 $[q0, -q1, -q2, -q3]$                  |
-| `Quaternion.multiply(backend, q1, q2)`         | 四元数乘法                                  |
-| `Quaternion.derivative(backend, q, omega)`     | $\dot{q} = 0.5 \cdot q \otimes [0, \omega]$ |
-| `Quaternion.rotate_vector(backend, q_ab, v_a)` | 用四元数旋转向量 (A→B)                      |
-| `Quaternion.from_euler(backend, rpy)`          | Euler → 四元数 (Z-Y-X)                      |
-| `Quaternion.to_euler(backend, q)`              | 四元数 → Euler `[roll, pitch, yaw]`         |
-| `Quaternion.to_dcm(backend, q)`                | 四元数 → 3×3 DCM                            |
+| 函数 | `Quaternion` 同名入口 | 说明 |
+| --- | --- | --- |
+| `normalize(q)` | `Quaternion.normalize(q)` | 返回单位 quaternion |
+| `conjugate(q)` | `Quaternion.conjugate(q)` | `[w,-x,-y,-z]` |
+| `multiply(q1,q2)` | `Quaternion.multiply(q1,q2)` | Hamilton product `q1 ⊗ q2` |
+| `rotate_vector(q_ab,v_a)` | `Quaternion.rotate_vector(q_ab,v_a)` | 将 A 中向量旋转到 B |
+| `euler_to_quat(rpy)` | `Quaternion.from_euler(rpy)` | roll-pitch-yaw → quaternion |
+| `quat_to_euler(q)` | `Quaternion.to_euler(q)` | quaternion → `[roll,pitch,yaw]` |
+| `quat_to_dcm(q)` | `Quaternion.to_dcm(q)` | 与 `rotate_vector(q, v)` 等价的 3×3 DCM |
+| `Quaternion.derivative(q,omega)` | — | `0.5 * q ⊗ [0,omega]` 辅助表达式 |
 
-## `RotationType`
+不存在 `RotationType` 枚举，也不存在旧文档中的 `Quaternion.*(backend, ...)` 调用形式。
 
-枚举值：`QUATERNION`、`DCM`、`EULER`
+## 方向与 Euler 角
 
-## 约定
-
-- 四元数：**标量在前**
-- Euler 顺序：`[roll, pitch, yaw]`，旋转序列 Z-Y-X
-- `to_dcm()` 语义：若 `q_ab` 表示 A→B，则 `DCM @ v_a = v_b`
-- `rotate_vector` 内部使用 Rodrigues 形式的等价实现
-
-## 示例
+`rotate_vector(q_ab, v_a)` 的精确定义为 `v_b = q_ab ⊗ [0,v_a] ⊗ conjugate(q_ab)`。当 `q` 是 `RigidBody6DOF` 的 BODY→NED 姿态时：
 
 ```python
 from fly_ruler_std.libs.rotation import Quaternion
 
-q = Quaternion.from_euler(backend, [0.1, 0.2, 0.3])  # roll=0.1, pitch=0.2, yaw=0.3
-euler = Quaternion.to_euler(backend, q)
-dcm = Quaternion.to_dcm(backend, q)
+velocity_ned = Quaternion.rotate_vector(quat_body_to_ned, velocity_body)
+velocity_body = Quaternion.rotate_vector(
+    Quaternion.conjugate(quat_body_to_ned), velocity_ned
+)
 ```
 
-## 相关页面
+Euler 输入/输出均为 rad，顺序 `[roll, pitch, yaw]`，公式对应 Z-Y-X（3-2-1）组合。`quat_to_dcm(q) @ v` 与 `rotate_vector(q,v)` 具有相同方向；不要把它当作 NED→BODY 矩阵。
 
-- [coordinates](/guide/libs/coordinates)
-- [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)
-- [Modeling Conventions](/guide/conventions)
+`Quaternion.derivative()` 是传统欧氏 quaternion derivative helper。标准 SO3 状态 Block 应向 `fr.dynamics()` 提供 3 维 BODY angular velocity；core 再按照 `so3_integrator` 完成积分，而不是把这个 4 维 helper 当作 SO3 状态导数。
+
+相关页面：[建模约定](/guide/conventions)、[coordinates](/guide/libs/coordinates)、[积分器与流形](/dev/std/integrator)。

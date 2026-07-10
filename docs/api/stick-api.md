@@ -34,10 +34,10 @@ joystick = PyJoystick(device_path)
 state = joystick.get_state()
 ```
 
-| 成员 | 说明 |
-| ---- | ---- |
+| 成员                           | 说明             |
+| ------------------------------ | ---------------- |
 | `PyJoystick(device_path: str)` | 打开单个输入设备 |
-| `get_state() -> JoystickState` | 读取当前状态 |
+| `get_state() -> JoystickState` | 读取当前状态     |
 
 ## 设备池
 
@@ -51,15 +51,15 @@ pool = PyDevicePool(
 )
 ```
 
-| 成员 | 说明 |
-| ---- | ---- |
-| `await reset()` | 初始化设备池并启动后台读取任务 |
-| `fetch_nowait()` | 非阻塞读取最新状态 |
-| `await fetch(timeout_seconds=None)` | 等待状态更新，可设置超时 |
-| `await stop()` | 停止设备池并释放资源 |
-| `devices` | 已绑定设备信息 |
-| `debounce_time` | debounce 时间 |
-| `btn_mode` | 当前按钮模式，可读写 |
+| 成员                                | 说明                           |
+| ----------------------------------- | ------------------------------ |
+| `await reset()`                     | 初始化设备池并启动后台读取任务 |
+| `fetch_nowait()`                    | 非阻塞读取最新状态             |
+| `await fetch(timeout_seconds=None)` | 等待状态更新，可设置超时       |
+| `await stop()`                      | 停止设备池并释放资源           |
+| `devices`                           | 已绑定设备信息                 |
+| `debounce_time`                     | debounce 时间                  |
+| `btn_mode`                          | 当前按钮模式，可读写           |
 
 使用 `fetch()` 或 `fetch_nowait()` 前必须先调用 `await reset()`。
 
@@ -67,28 +67,28 @@ pool = PyDevicePool(
 
 ### `JoystickInfo`
 
-| 字段 | 类型 | 说明 |
-| ---- | ---- | ---- |
-| `path` | `str` | 设备路径 |
+| 字段   | 类型  | 说明               |
+| ------ | ----- | ------------------ |
+| `path` | `str` | 设备路径           |
 | `name` | `str` | 系统报告的设备名称 |
 
 ### `JoystickState`
 
-| 字段 | 类型 | 说明 |
-| ---- | ---- | ---- |
-| `axes` | `dict[int, float]` | 轴状态，按事件 code 索引 |
-| `buttons` | `dict[int, int]` | 按钮状态，按事件 code 索引 |
-| `hats` | `dict[int, int]` | hat / POV 状态，按事件 code 索引 |
+| 字段      | 类型               | 说明                             |
+| --------- | ------------------ | -------------------------------- |
+| `axes`    | `dict[int, float]` | 轴状态，按事件 code 索引         |
+| `buttons` | `dict[int, int]`   | 按钮状态，按事件 code 索引       |
+| `hats`    | `dict[int, int]`   | hat / POV 状态，按事件 code 索引 |
 
 方法：
 
-| 方法 | 说明 |
-| ---- | ---- |
-| `to_dict()` | 转为按 code 索引的字典 |
-| `to_alias_dict(desc)` | 转为按 alias 索引的字典 |
-| `get_alias_axes(desc)` | 只返回轴 alias |
-| `get_alias_buttons(desc)` | 只返回按钮 alias |
-| `get_alias_hats(desc)` | 只返回 hat alias |
+| 方法                      | 说明                    |
+| ------------------------- | ----------------------- |
+| `to_dict()`               | 转为按 code 索引的字典  |
+| `to_alias_dict(desc)`     | 转为按 alias 索引的字典 |
+| `get_alias_axes(desc)`    | 只返回轴 alias          |
+| `get_alias_buttons(desc)` | 只返回按钮 alias        |
+| `get_alias_hats(desc)`    | 只返回 hat alias        |
 
 ### `DeviceDescription`
 
@@ -99,10 +99,10 @@ desc = DeviceDescription.from_toml("devices/Thrustmaster/t16000m.toml")
 state = desc.build_state()
 ```
 
-| 成员 | 说明 |
-| ---- | ---- |
-| `from_toml(toml_file)` | 从 TOML 文件加载设备描述 |
-| `build_state()` | 根据描述生成默认 `JoystickState` |
+| 成员                   | 说明                             |
+| ---------------------- | -------------------------------- |
+| `from_toml(toml_file)` | 从 TOML 文件加载设备描述         |
+| `build_state()`        | 根据描述生成默认 `JoystickState` |
 
 ### `DeviceItem`
 
@@ -119,10 +119,10 @@ DeviceButtonMode.trigger()
 DeviceButtonMode.hold()
 ```
 
-| 模式 | 说明 |
-| ---- | ---- |
-| `trigger()` | 按下事件被消费后复位 |
-| `hold()` | 按住期间持续保持按下状态 |
+| 模式        | 说明                     |
+| ----------- | ------------------------ |
+| `trigger()` | 按下事件被消费后复位     |
+| `hold()`    | 按住期间持续保持按下状态 |
 
 ## 示例
 

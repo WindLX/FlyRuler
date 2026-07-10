@@ -14,11 +14,11 @@
 
 ### Speed（速度）
 
-| 函数                            | 方向                                                   |
-| ------------------------------- | ------------------------------------------------------ |
-| `kts_to_mps()` / `mps_to_kts()` | kts ↔ $\mathrm{m} / \mathrm{s}$                        |
+| 函数 | 方向 |
+| --- | --- |
+| `kts_to_mps()` / `mps_to_kts()` | kts ↔ $\mathrm{m} / \mathrm{s}$ |
 | `fps_to_mps()` / `mps_to_fps()` | $\mathrm{ft} / \mathrm{s}$ ↔ $\mathrm{m} / \mathrm{s}$ |
-| `kmh_to_mps()`                  | km/h → $\mathrm{m} / \mathrm{s}$                       |
+| `kmh_to_mps()` | km/h → $\mathrm{m} / \mathrm{s}$ |
 
 ### Mass（质量）
 
@@ -37,14 +37,14 @@
 
 ### Moment（力矩）
 
-| 函数                                | 方向                                                             |
-| ----------------------------------- | ---------------------------------------------------------------- |
+| 函数 | 方向 |
+| --- | --- |
 | `lbf_ft_to_nm()` / `nm_to_lbf_ft()` | $\mathrm{lbf} \cdot \mathrm{ft}$ ↔ $\mathrm{N} \cdot \mathrm{m}$ |
 
 ### Inertia（惯量）
 
-| 函数                                          | 方向                                                                       |
-| --------------------------------------------- | -------------------------------------------------------------------------- |
+| 函数 | 方向 |
+| --- | --- |
 | `slug_ft2_to_kg_m2()` / `kg_m2_to_slug_ft2()` | $\mathrm{slug} \cdot \mathrm{ft}^{2}$ ↔ $\mathrm{kg} \cdot \mathrm{m}^{2}$ |
 
 ### Pressure（压力）

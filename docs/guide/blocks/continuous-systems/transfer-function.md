@@ -4,10 +4,10 @@ SISO 传递函数 Block。接收分子/分母多项式系数，内部自动转�
 
 ## 端口
 
-| 名称 | 类型                        | 维度                        | 说明                         |
-| ---- | --------------------------- | --------------------------- | ---------------------------- |
-| `u`  | Input            | (1,)                        | 输入信号                     |
-| `y`  | Output           | (1,)                        | 输出信号                     |
+| 名称 | 类型             | 维度 | 说明                         |
+| ---- | ---------------- | ---- | ---------------------------- |
+| `u`  | Input            | (1,) | 输入信号                     |
+| `y`  | Output           | (1,) | 输出信号                     |
 | `x`  | Continuous State | (n,) | 规范型状态，n = len(den) - 1 |
 
 无参数端口——分子/分母系数在 Config 中固定。
@@ -27,8 +27,7 @@ $$H(s) = \frac{b_0 s^n + b_1 s^{n-1} + \cdots + b_n}{s^n + a_1 s^{n-1} + \cdots 
 
 Block 内调用 `controllable_canonical_form(num, den)` 构造 (A, B, C, D)，实际计算为：
 
-$$\dot{x} = A x + B u$$
-$$y = C x + D u$$
+$$\dot{x} = A x + B u$$ $$y = C x + D u$$
 
 其中 A 为 n×n 矩阵，B 为 n×1，C 为 1×n，D 为 1×1。
 
@@ -42,11 +41,11 @@ $$y = C x + D u$$
 ## 示例
 
 ```python
-from fly_ruler_std.blocks.continous import TransferFunction
+from fly_ruler_std.blocks.continous import TransferFunction, TransferFunctionConfig
 
 # H(s) = (2s + 1) / (s^2 + 3s + 2)
 tf = TransferFunction(
-    TransferFunction.Config(num=[0, 2, 1], den=[1, 3, 2]),
+    TransferFunctionConfig(num=[0, 2, 1], den=[1, 3, 2]),
     name="lowpass",
 )
 ```

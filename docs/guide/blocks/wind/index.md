@@ -4,10 +4,10 @@
 
 ## Block 列表
 
-| $\mathrm{Block}$                                               | 核心功能                                        |
-| --------------------------------------------------- | ----------------------------------------------- |
-| [SteadyWind](/guide/blocks/wind/steady-wind)             | 从风速/风向构造 NED 风向量，变换到 BODY 系      |
-| [WindShear](/guide/blocks/wind/wind-shear)               | MIL-F-8785C 风切变系数，按离地高度缩放风速      |
+| $\mathrm{Block}$ | 核心功能 |
+| --- | --- |
+| [SteadyWind](/guide/blocks/wind/steady-wind) | 从风速/风向构造 NED 风向量，变换到 BODY 系 |
+| [WindShear](/guide/blocks/wind/wind-shear) | MIL-F-8785C 风切变系数，按离地高度缩放风速 |
 | [DrydenTurbulence](/guide/blocks/wind/dryden-turbulence) | Dryden 随机湍流模型，输出机体系阵风速度和角速率 |
 
 ## 典型级联

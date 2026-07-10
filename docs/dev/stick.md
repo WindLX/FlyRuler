@@ -4,12 +4,12 @@
 
 ## 组件定位
 
-`fly_stick` 位于 `toolkit/fly_stick`，职责是把真实硬件输入转换成 Python 可消费的结构化状态。它和 `fly_ruler_core` / `fly_ruler_std` 没有编译期依赖；通常作为仿真循环、硬件在环或外部可视化程序的输入源。
+`fly_stick` 位于 `packages/fly_stick`，职责是把真实硬件输入转换成 Python 可消费的结构化状态。它和 `fly_ruler_core` / `fly_ruler_std` 没有编译期依赖；通常作为仿真循环、硬件在环或外部可视化程序的输入源。
 
 ## 目录结构
 
 | 路径 | 职责 |
-| ---- | ---- |
+| --- | --- |
 | `src/lib.rs` | PyO3 扩展模块入口 |
 | `src/inner/` | 纯 Rust 设备逻辑，不直接依赖 PyO3 |
 | `src/wrapper/` | Python wrapper 层 |
@@ -63,7 +63,7 @@ Python 包通过 `fly_stick._core` 暴露 Rust extension，`src/fly_stick/__init
 ## 开发命令
 
 ```bash
-cd toolkit/fly_stick
+cd packages/fly_stick
 uv sync
 uv run maturin develop
 cargo test

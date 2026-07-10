@@ -1,76 +1,48 @@
 # coordinates
 
-坐标系变换、气动角计算和大地坐标换算。
+`fly_ruler_std.libs.coordinates` 是一组只构造 core `Signal` 表达式的轻量函数。它不提供 `Frame` 枚举、`TransformState`、`CoordinateTransformer`，也不接受 backend 参数；在 `@fr.block` 或 `@fr.system` 内调用，由编译后端决定数组实现。
 
-## 可用函数
+## 公开函数
 
-| 对象/函数                           | 用途                                    |
-| ----------------------------------- | --------------------------------------- |
-| `Frame`                             | 坐标系枚举 (NED, BODY, STABILITY, WIND) |
-| `TransformState`                    | 变换上下文（四元数、迎角、侧滑角）      |
-| `CoordinateTransformer.transform()` | 通用矢量坐标变换                        |
-| `body_vel_to_aero()`                | 机体系速度 → 真空速、迎角、侧滑角       |
-| `aero_to_body_vel()`                | 真空速、迎角、侧滑角 → 机体系速度       |
-| `body_vel_to_flight_path()`         | 机体系速度 → 航迹角、航向角             |
-| `ned_position_to_geodetic()`        | NED → LLA                               |
-| `geodetic_to_ned_position()`        | LLA → NED                               |
+| 函数 | 输入 | 输出 / 语义 |
+| --- | --- | --- |
+| `body_vel_to_aero(uvw)` | BODY/FRD `[u,v,w]` | `(tas, alpha, beta)` |
+| `aero_to_body_vel(tas, alpha, beta)` | 真空速与气动角 | BODY/FRD `[u,v,w]` |
+| `body_vel_to_flight_path(uvw)` | BODY/FRD `[u,v,w]` | `(gamma, chi_body)`，不含姿态变换 |
+| `body_to_ned(q, v_body)` | BODY→NED quaternion、BODY 向量 | NED 向量 |
+| `ned_to_body(q, v_ned)` | BODY→NED quaternion、NED 向量 | BODY 向量 |
+| `ned_position_to_geodetic(pos_ned, ref_lla)` | NED 位移、LLA 原点 | 局部近似 LLA |
+| `geodetic_to_ned_position(lla, ref_lla)` | LLA、LLA 原点 | 局部近似 NED 位移 |
 
-## 坐标系关系
-
-| 变换             | 说明                       |
-| ---------------- | -------------------------- |
-| BODY → NED       | 由 `q_bn` 给出             |
-| BODY → STABILITY | 绕 Y 轴旋转 `-α`（迎角）   |
-| STABILITY → WIND | 绕 Z 轴旋转 `-β`（侧滑角） |
-
-`CoordinateTransformer` 的策略是将任意源坐标系先归一化到 BODY，再变换到目标坐标系。
-
-## `TransformState`
-
-| 字段        | 含义                        |
-| ----------- | --------------------------- |
-| `q_bn`      | Body→NED 四元数（标量在前） |
-| `alpha_rad` | 迎角 (rad)                  |
-| `beta_rad`  | 侧滑角 (rad)                |
-
-## `body_vel_to_aero(backend, uvw)`
-
-输入机体系速度 `[u, v, w]`，返回：
-
-| 输出    | 含义   |
-| ------- | ------ |
-| `V_tas` | 真空速 |
-| `alpha` | 迎角   |
-| `beta`  | 侧滑角 |
-
-## `ned_position_to_geodetic()` / `geodetic_to_ned_position()`
-
-WGS84 局部切平面近似。不是完整的地球导航解算器。
-
-## 使用条件
-
-- 涉及 STABILITY 或 WIND 坐标系的变换需要提供 `alpha_rad` / `beta_rad`
-- NED↔LLA 换算基于局部近似，不宜用于全球导航
-
-## 示例
+## 速度与气动角
 
 ```python
-from fly_ruler_std.libs.coordinates import (
-    Frame, TransformState, CoordinateTransformer,
-    body_vel_to_aero, ned_position_to_geodetic,
-)
+from fly_ruler_std.libs.coordinates import body_vel_to_aero
 
-# 计算迎角、侧滑角
-V_tas, alpha, beta = body_vel_to_aero(backend, uvw)
-
-# 矢量坐标变换
-xf = CoordinateTransformer(backend)
-vel_ned = xf.transform(uvw, Frame.BODY, Frame.NED,
-                       TransformState(q_bn=quat))
+tas, alpha, beta = body_vel_to_aero(vel_body)
 ```
 
-## 相关页面
+函数严格使用：`alpha = atan2(w, u)`，`beta = atan2(v, sqrt(u²+w²))`。因此这组函数只适用于 FRD `vel_body`，不可把 ENU、FLU 或 NED 速度直接传入。
 
-- [rotation](/guide/libs/rotation)
-- [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)
-- [SteadyWind](/guide/blocks/wind/steady-wind)
+`body_vel_to_flight_path()` 的 `gamma = atan2(-w, sqrt(u²+v²))` 与 `chi_body = atan2(v,u)` 都由 BODY 速度求得。在有姿态的飞行器上，`chi_body` 不等于 NED course；要得到地理航迹，先计算 `vel_ned = body_to_ned(quat, vel_body)`，再自行以 NED 分量计算所需角度。
+
+## BODY ↔ NED
+
+这里的 quaternion 是 scalar-first **BODY→NED** 姿态：
+
+```python
+from fly_ruler_std.libs.coordinates import body_to_ned, ned_to_body
+
+vel_ned = body_to_ned(quat_body_to_ned, vel_body)
+vel_body = ned_to_body(quat_body_to_ned, vel_ned)
+```
+
+函数参数在源码中历史性命名为 `q_bn`，但其计算语义与 `RigidBody6DOF.quat` 一致：`body_to_ned()` 直接旋转，`ned_to_body()` 先取共轭。不要根据参数名反转 quaternion。
+
+## NED ↔ LLA
+
+`ref_lla` 与返回的 LLA 都是 `[latitude_deg, longitude_deg, altitude_m]`；NED 是 `[north_m, east_m, down_m]`。实现使用 WGS-84 子午圈/卯酉圈曲率半径的一阶局部切平面近似，适合模型原点附近的位置输出，不能替代全球导航、长距离航线或严格 ECEF/ENU 转换。
+
+<<< @/snippets/coordinates_minimal.py
+
+相关页面：[建模约定](/guide/conventions)、[rotation](/guide/libs/rotation)、[RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)。

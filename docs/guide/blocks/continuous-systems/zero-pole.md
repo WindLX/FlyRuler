@@ -42,11 +42,11 @@ Block 初始化时执行以下转换：
 ## 示例
 
 ```python
-from fly_ruler_std.blocks.continous import ZeroPole
+from fly_ruler_std.blocks.continous import ZeroPole, ZeroPoleConfig
 
 # 带一对共轭极点 + 一个实极点的系统
 zp = ZeroPole(
-    ZeroPole.Config(
+    ZeroPoleConfig(
         zeros=[-1.0],
         poles=[-2+1j, -2-1j, -0.5],
         gain=2.0,
@@ -57,11 +57,11 @@ zp = ZeroPole(
 
 ## 与 TransferFunction 对比
 
-|          | $\mathrm{ZeroPole}$             | $\mathrm{TransferFunction}$ |
-| -------- | -------------------- | ---------------- |
-| 输入形式 | 零极点 + 增益        | 分子/分母多项式  |
-| 适合场景 | 根轨迹设计、模态分析 | 直接给出传递函数 |
-| 内部机制 | 先展开后转规范型     | 直接转规范型     |
+|          | $\mathrm{ZeroPole}$  | $\mathrm{TransferFunction}$ |
+| -------- | -------------------- | --------------------------- |
+| 输入形式 | 零极点 + 增益        | 分子/分母多项式             |
+| 适合场景 | 根轨迹设计、模态分析 | 直接给出传递函数            |
+| 内部机制 | 先展开后转规范型     | 直接转规范型                |
 
 ## 相关页面
 

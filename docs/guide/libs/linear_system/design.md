@@ -21,18 +21,18 @@ $$\min_u \int_0^\infty (x^T Q x + u^T R u + 2x^T N u) \, dt$$
 
 ## 极点配置
 
-| 函数                 | 适用          | 算法            |
-| -------------------- | ------------- | --------------- |
+| 函数                 | 适用          | 算法                       |
+| -------------------- | ------------- | -------------------------- |
 | `place(A, B, poles)` | 多输入系统    | $\mathrm{Kautsky-Nichols}$ |
-| `acker(A, B, poles)` | 仅单输入 SISO | Ackermann 公式  |
+| `acker(A, B, poles)` | 仅单输入 SISO | Ackermann 公式             |
 
 ## Riccati 与 Lyapunov 方程
 
-| 函数                                       | 方程                                                               |
-| ------------------------------------------ | ------------------------------------------------------------------ |
+| 函数 | 方程 |
+| --- | --- |
 | `solve_continuous_are(A, B, Q, R, N=None)` | 连续代数 Riccati：$A^T P + PA - (PB+N)R^{-1}(B^T P + N^T) + Q = 0$ |
-| `solve_continuous_lyapunov(A, Q)`          | 连续 Lyapunov：$AP + PA^T + Q = 0$                                 |
-| `solve_discrete_lyapunov(A, Q)`            | 离散 Lyapunov                                                      |
+| `solve_continuous_lyapunov(A, Q)` | 连续 Lyapunov：$AP + PA^T + Q = 0$ |
+| `solve_discrete_lyapunov(A, Q)` | 离散 Lyapunov |
 
 ## 连续/离散转换
 

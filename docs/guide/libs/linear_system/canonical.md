@@ -19,7 +19,7 @@ $$H(s) = \frac{b_0 s^n + b_1 s^{n-1} + \cdots + b_n}{s^n + a_1 s^{n-1} + \cdots 
 
 返回可控规范型矩阵：
 
-$$A = \begin{bmatrix} -a_1 & -a_2 & \cdots & -a_n \\ 1 & 0 & \cdots & 0 \\ \vdots & \ddots & \ddots & \vdots \\ 0 & \cdots & 1 & 0 \end{bmatrix},\quad
+$$ A = \begin{bmatrix} -a_1 & -a_2 & \cdots & -a_n \ 1 & 0 & \cdots & 0 \ \vdots & \ddots & \ddots & \vdots \ 0 & \cdots & 1 & 0 \end{bmatrix},\quad
 B = \begin{bmatrix} 1 \\ 0 \\ \vdots \\ 0 \end{bmatrix}$$
 
 $$C = \begin{bmatrix} b_n - b_0 a_n & \cdots & b_1 - b_0 a_1 \end{bmatrix},\quad
@@ -55,3 +55,4 @@ num, den = ss2tf(A, B, C, D)
 
 - [TransferFunction](/guide/blocks/continuous-systems/transfer-function)
 - [ZeroPole](/guide/blocks/continuous-systems/zero-pole)
+$$

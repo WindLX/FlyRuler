@@ -1,7 +1,6 @@
 # 分析管线
 
-`compiler` 模块将 `SystemIr` 转换为运行时可直接使用的执行结构和向量布局。管
-线分七步走。
+`compiler` 模块将 `SystemIr` 转换为运行时可直接使用的执行结构和向量布局。管线分七步走。
 
 ## 管线流程
 
@@ -23,6 +22,7 @@ SystemIr
 **输出**：`Vec<Diagnostic>`
 
 **职责**：
+
 - 检查端口连接完整性
 - 检查维度、数据类型兼容性
 - 检查 Block 接口契约（必需输入/状态是否声明）
@@ -35,6 +35,7 @@ SystemIr
 **输出**：`Topology`
 
 **职责**：
+
 - 将路径化的 IR 实例化为 Rust `Topology`
 - 创建 system / block / port 实体
 - 建立连接边
@@ -46,6 +47,7 @@ SystemIr
 **输出**：`Routing`
 
 **职责**：
+
 - 解析每个输入端口的最终源端口
 - 处理系统输入/输出端口（add_input / add_output + connect）
 - 处理跨子系统连接和代理链穿透
@@ -59,6 +61,7 @@ SystemIr
 **输出**：`VectorLayout`、`ModelDimensions`、`SignalMapping`、`ManifoldMapping`、`EffectLayout`
 
 **职责**：
+
 - 将所有逻辑端口映射到扁平向量空间
 - 确定连续状态、连续切空间速度、离散状态、输入、输出、参数在向量中的位置和尺寸
 - `SignalMapping`：变量路径 → (offset, size) 映射
@@ -94,6 +97,7 @@ $$
 **输出**：`ExecutionSchedule`
 
 **职责**：
+
 - 按连接依赖生成 Block 执行顺序（拓扑排序，必要时使用 Tarjan SCC）
 - 检测不可执行的循环依赖
 - 为运行时提供稳定的遍历顺序
@@ -149,6 +153,7 @@ A::early -> B::out -> A::late
 **输出**：`CompiledPlan` 内部的 `BlockContext` 列表、`SlicePlan` 列表、变量空间计划
 
 **职责**：
+
 - 为每个 Block 生成 `SlicePlan`：描述该 Block 的输入/输出/状态/参数在全局向量中的切片位置
 - 生成 `VariableSpacePlan` 和 `VariableRefPlan`，供 Python `VariableView` 进行 pack/unpack
 - `BlockContext` 聚合分析结果，供 CodeGen 模板生成 block 函数
@@ -160,6 +165,7 @@ A::early -> B::out -> A::late
 **输出**：`PyCompiledPlan`
 
 **职责**：
+
 - 将 Rust 分析结果打包为 path-keyed 只读元数据
 - 暴露 `contexts`、`slice_plans`、`variable_space_plans`、`effect_layout`、`routing`、`param_defaults` 等字段
 - Python 侧 `Compiler` 拿到 `PyCompiledPlan` 后驱动 CodeGen 后端生成最终源码
@@ -181,14 +187,14 @@ src/compiler/
 
 ## 关键类型重命名
 
-| 旧类型                | 新类型                  | 说明                    |
-| --------------------- | ----------------------- | ----------------------- |
-| `RoutingTable`        | `Routing`               | 路由映射                |
-| `ProbeMapping`        | `EffectLayout`          | effect / probe 布局     |
-| `ExecutionPlan`（顶层） | 吸收进 `CompiledPlan`   | 由 `PyCompiledPlan` 暴露 |
-| —                     | `BlockProgram`          | 每个 Block 的编译元数据 |
-| —                     | `VariableSpacePlan`     | `VariableView` 的布局计划 |
-| —                     | `VariableRefPlan`       | 单个变量的引用计划      |
+| 旧类型                  | 新类型                | 说明                      |
+| ----------------------- | --------------------- | ------------------------- |
+| `RoutingTable`          | `Routing`             | 路由映射                  |
+| `ProbeMapping`          | `EffectLayout`        | effect / probe 布局       |
+| `ExecutionPlan`（顶层） | 吸收进 `CompiledPlan` | 由 `PyCompiledPlan` 暴露  |
+| —                       | `BlockProgram`        | 每个 Block 的编译元数据   |
+| —                       | `VariableSpacePlan`   | `VariableView` 的布局计划 |
+| —                       | `VariableRefPlan`     | 单个变量的引用计划        |
 
 ## 可测试性
 

@@ -1,37 +1,34 @@
-# FlyRuler
+---
+layout: home
 
-面向飞行器建模与仿真的工程化框架。
+hero:
+  name: FlyRuler
+  text: 飞行器建模、仿真与控制工具链
+  tagline: 以 Signal-first 声明模型，用统一的编译、运行时与连接 SDK 覆盖从动力学验证到实时联调的完整工作流。
+  image:
+    src: /fly_ruler.svg
+    alt: FlyRuler
+  actions:
+    - theme: brand
+      text: 开始建模
+      link: /guide/quickstart
+    - theme: alt
+      text: 开发者手册
+      link: /dev/
 
-## 快速开始
+features:
+  - icon: ⚙️
+    title: Signal-first 建模
+    details: 通过 @fr.block、@fr.system、完整路径变量布局和可诊断编译器声明连续、离散与流形状态模型。
+  - icon: 🔁
+    title: 多后端与原生目标
+    details: 在 NumPy、CasADi、JAX 间保持模型语义，并可导出 Python native、C++ project 或 PX4 external module。
+  - icon: ⏱️
+    title: 仿真运行时与记录
+    details: 使用 sync 或 asyncio realtime loop 组织多频率任务，以 Recorder、LivePlot 和 Parquet 记录、检查和回放数据。
+  - icon: 🛩️
+    title: 联调与生态连接
+    details: 通过 Plot、Graph、fly_stick、fly_ruler_proto 与 PX4 HIL/SITL SDK 连接模型、控制器、设备和可视化。
+---
 
-```python
-import numpy as np
-import fly_ruler_core as fr
-from fly_ruler_core import NumpyBackend
-from fly_ruler_std.blocks.continous import StateSpace
-
-@fr.system
-def Demo():
-    u = fr.input("control_input", (1,))
-    ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="plant")
-    u >> ss.u
-    fr.export(position=ss.y)
-
-builder = Demo(name="demo")
-model = fr.Compiler(
-    fr.CompilerSpec(integrator="rk4", dt=0.01, backend=fr.backends.numpy)
-).compile(builder)
-
-A = np.array([[0.0, 1.0], [-4.0, -1.2]])
-B = np.array([[0.0], [1.0]])
-C = np.array([[1.0, 0.0]])
-D = np.array([[0.0]])
-
-p_paths = {k: v for k, v in zip(model.p.keys, [A, B, C, D])}
-p = model.p.build(p_paths)
-x = model.x.build({"x": np.array([1.0, 0.0])})
-xd = model.xd.build()
-u = model.u.build({"control_input": 0.0})
-x, xd, y, effects = model.discrete_fn(np.array([0.0]), x, xd, u, p)
-print(model.y.read(y))
-```
+FlyRuler 面向需要同时关心物理模型、数值一致性和工程集成的飞行器开发者。先从 [快速开始](/guide/quickstart) 构建最小模型；已有模型或控制器时，可进入 [端到端工作流](/guide/workflow) 选择 Recorder、native codegen、Plot、PX4 或协议运行时。

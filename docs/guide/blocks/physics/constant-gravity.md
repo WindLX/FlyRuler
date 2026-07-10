@@ -4,27 +4,27 @@
 
 ## 端口
 
-| 名称    | 类型   | 维度 | 单位        | 说明                 |
-| ------- | ------ | ---- | ----------- | -------------------- |
+| 名称 | 类型 | 维度 | 单位 | 说明 |
+| --- | --- | --- | --- | --- |
 | `g_ned` | Output | (3,) | $\mathrm{N}$ | NED 系重力向量（力） |
-| `mass`  | Input  | (1,) | $\mathrm{kg}$ | 仅在 `enable_external_mass=True` 时出现 |
+| `mass` | Input | (1,) | $\mathrm{kg}$ | 仅在 `enable_external_mass=True` 时出现 |
 
 无状态。
 
 ## Config
 
-| 字段                   | 类型  | 默认值   | 说明                                 |
-| ---------------------- | ----- | -------- | ------------------------------------ |
-| `g0`                   | float | 9.80665  | 重力加速度常数 (m/s²)                |
-| `enable_external_mass` | bool  | False    | 为 True 时质量通过输入端口传入       |
-| `mass`                 | list[float] | `[1.0]` | 质量默认值 (kg)，仅在 `enable_external_mass=False` 时生效 |
+| 字段 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `g0` | float | 9.80665 | 重力加速度常数 (m/s²) |
+| `enable_external_mass` | bool | False | 为 True 时质量通过输入端口传入 |
+| `mass` | list[float] | `[1.0]` | 质量默认值 (kg)，仅在 `enable_external_mass=False` 时生效 |
 
 ## 参数
 
-| 名称 | 维度 | 单位                        | 默认值         | 说明              |
-| ---- | ---- | --------------------------- | -------------- | ----------------- |
-| `g0` | (1,) | $\mathrm{m} / \mathrm{s}^2$ | `config.g0`    | 重力加速度常数    |
-| `mass` | (1,) | $\mathrm{kg}$               | `config.mass`  | 质量，仅在 `enable_external_mass=False` 时声明 |
+| 名称 | 维度 | 单位 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `g0` | (1,) | $\mathrm{m} / \mathrm{s}^2$ | `config.g0` | 重力加速度常数 |
+| `mass` | (1,) | $\mathrm{kg}$ | `config.mass` | 质量，仅在 `enable_external_mass=False` 时声明 |
 
 ## 数学模型
 
@@ -42,14 +42,14 @@ NED 系中 Down 为正，所以重力第三分量为正。
 ## 示例
 
 ```python
-from fly_ruler_std.blocks.physics import ConstantGravity
+from fly_ruler_std.blocks.physics import ConstantGravity, ConstantGravityConfig
 
 # 默认：质量由参数提供（1.0 kg）
 g = ConstantGravity(name="gravity")
 
 # 外部传入质量
 g = ConstantGravity(
-    ConstantGravity.Config(enable_external_mass=True),
+    ConstantGravityConfig(enable_external_mass=True),
     name="gravity_ext",
 )
 ```

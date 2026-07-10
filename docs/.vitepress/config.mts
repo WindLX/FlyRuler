@@ -49,9 +49,18 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "概览", link: "/guide/blocks/physics/" },
-                { text: "RigidBody6DOF", link: "/guide/blocks/physics/rigid-body-6dof" },
-                { text: "ConstantGravity", link: "/guide/blocks/physics/constant-gravity" },
-                { text: "WGS84Gravity", link: "/guide/blocks/physics/wgs84-gravity" },
+                {
+                  text: "RigidBody6DOF",
+                  link: "/guide/blocks/physics/rigid-body-6dof",
+                },
+                {
+                  text: "ConstantGravity",
+                  link: "/guide/blocks/physics/constant-gravity",
+                },
+                {
+                  text: "WGS84Gravity",
+                  link: "/guide/blocks/physics/wgs84-gravity",
+                },
               ],
             },
             {
@@ -61,7 +70,10 @@ export default defineConfig({
                 { text: "概览", link: "/guide/blocks/wind/" },
                 { text: "SteadyWind", link: "/guide/blocks/wind/steady-wind" },
                 { text: "WindShear", link: "/guide/blocks/wind/wind-shear" },
-                { text: "DrydenTurbulence", link: "/guide/blocks/wind/dryden-turbulence" },
+                {
+                  text: "DrydenTurbulence",
+                  link: "/guide/blocks/wind/dryden-turbulence",
+                },
               ],
             },
             {
@@ -69,11 +81,26 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "概览", link: "/guide/blocks/continuous-systems/" },
-                { text: "StateSpace", link: "/guide/blocks/continuous-systems/state-space" },
-                { text: "TransferFunction", link: "/guide/blocks/continuous-systems/transfer-function" },
-                { text: "Integrator", link: "/guide/blocks/continuous-systems/integrator" },
-                { text: "Derivative", link: "/guide/blocks/continuous-systems/derivative" },
-                { text: "ZeroPole", link: "/guide/blocks/continuous-systems/zero-pole" },
+                {
+                  text: "StateSpace",
+                  link: "/guide/blocks/continuous-systems/state-space",
+                },
+                {
+                  text: "TransferFunction",
+                  link: "/guide/blocks/continuous-systems/transfer-function",
+                },
+                {
+                  text: "Integrator",
+                  link: "/guide/blocks/continuous-systems/integrator",
+                },
+                {
+                  text: "Derivative",
+                  link: "/guide/blocks/continuous-systems/derivative",
+                },
+                {
+                  text: "ZeroPole",
+                  link: "/guide/blocks/continuous-systems/zero-pole",
+                },
               ],
             },
             {
@@ -81,7 +108,10 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "概览", link: "/guide/blocks/actuators/" },
-                { text: "SimpleActuator", link: "/guide/blocks/actuators/simple-actuator" },
+                {
+                  text: "SimpleActuator",
+                  link: "/guide/blocks/actuators/simple-actuator",
+                },
               ],
             },
             {
@@ -90,7 +120,10 @@ export default defineConfig({
               items: [
                 { text: "概览", link: "/guide/blocks/discrete-systems/" },
                 { text: "Delay", link: "/guide/blocks/discrete-systems/delay" },
-                { text: "Memory", link: "/guide/blocks/discrete-systems/memory" },
+                {
+                  text: "Memory",
+                  link: "/guide/blocks/discrete-systems/memory",
+                },
               ],
             },
           ],
@@ -108,10 +141,19 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "概览", link: "/guide/libs/linear_system/" },
-                { text: "canonical", link: "/guide/libs/linear_system/canonical" },
-                { text: "analysis", link: "/guide/libs/linear_system/analysis" },
+                {
+                  text: "canonical",
+                  link: "/guide/libs/linear_system/canonical",
+                },
+                {
+                  text: "analysis",
+                  link: "/guide/libs/linear_system/analysis",
+                },
                 { text: "design", link: "/guide/libs/linear_system/design" },
-                { text: "transform", link: "/guide/libs/linear_system/transform" },
+                {
+                  text: "transform",
+                  link: "/guide/libs/linear_system/transform",
+                },
               ],
             },
             { text: "units", link: "/guide/libs/units" },
@@ -123,8 +165,12 @@ export default defineConfig({
           items: [
             { text: "概览", link: "/guide/runtime" },
             { text: "Recorder", link: "/guide/runtime/recorder" },
+            { text: "Simulation Loop", link: "/guide/runtime/loop" },
             { text: "TrimSolver", link: "/guide/runtime/trim-solver" },
-            { text: "LinearizationSolver", link: "/guide/runtime/linearization-solver" },
+            {
+              text: "LinearizationSolver",
+              link: "/guide/runtime/linearization-solver",
+            },
           ],
         },
         {
@@ -134,13 +180,13 @@ export default defineConfig({
             { text: "概览", link: "/guide/models/" },
             { text: "fr_quad", link: "/guide/models/fr-quad" },
             { text: "fr_gtm", link: "/guide/models/fr-gtm" },
+            { text: "fr_f16", link: "/guide/models/fr-f16" },
+            { text: "fr_evtol（实验性）", link: "/guide/models/fr-evtol" },
           ],
         },
         {
           text: "RL 环境",
-          items: [
-            { text: "概览", link: "/guide/env" },
-          ],
+          items: [{ text: "概览", link: "/guide/env" }],
         },
         {
           text: "参考",
@@ -149,6 +195,7 @@ export default defineConfig({
             { text: "Plot 工具", link: "/guide/plot" },
             { text: "Graph 工具", link: "/guide/graph" },
             { text: "Stick 工具", link: "/guide/stick" },
+            { text: "PX4 SDK", link: "/guide/px4" },
           ],
         },
       ],
@@ -157,6 +204,7 @@ export default defineConfig({
           text: "开发者手册",
           items: [
             { text: "概览", link: "/dev/" },
+            { text: "AI Coding", link: "/dev/ai-coding" },
             { text: "系统架构", link: "/dev/architecture" },
             { text: "部署指南", link: "/dev/deployment" },
           ],
@@ -180,32 +228,28 @@ export default defineConfig({
             { text: "后端抽象", link: "/dev/std/backend" },
             { text: "Block 开发", link: "/dev/std/block-dev" },
             { text: "积分器与流形约束", link: "/dev/std/integrator" },
-            { text: "注册与发现", link: "/dev/std/registry" },
+            { text: "Block 声明与发现", link: "/dev/std/registry" },
           ],
         },
         {
           text: "Plot 工具",
-          items: [
-            { text: "Plot 开发", link: "/dev/plot-dev" },
-          ],
+          items: [{ text: "Plot 开发", link: "/dev/plot-dev" }],
         },
         {
           text: "Graph 工具",
-          items: [
-            { text: "Graph 开发", link: "/dev/graph-dev" },
-          ],
+          items: [{ text: "Graph 开发", link: "/dev/graph-dev" }],
         },
         {
           text: "Stick 工具",
-          items: [
-            { text: "fly_stick", link: "/dev/stick" },
-          ],
+          items: [{ text: "fly_stick", link: "/dev/stick" }],
         },
         {
           text: "协议运行时",
-          items: [
-            { text: "fly_ruler_proto", link: "/dev/proto" },
-          ],
+          items: [{ text: "fly_ruler_proto", link: "/dev/proto" }],
+        },
+        {
+          text: "PX4 SDK",
+          items: [{ text: "fly_ruler_px4", link: "/dev/px4" }],
         },
       ],
       "/api/": [
@@ -220,6 +264,7 @@ export default defineConfig({
             { text: "Graph HTTP API", link: "/api/graph-api" },
             { text: "Stick Python API", link: "/api/stick-api" },
             { text: "Proto Runtime API", link: "/api/proto-api" },
+            { text: "PX4 Python API", link: "/api/px4-api" },
           ],
         },
       ],

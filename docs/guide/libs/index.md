@@ -4,13 +4,13 @@
 
 ## 库列表
 
-| 库                                          | 主要功能                                                         |
-| ------------------------------------------- | ---------------------------------------------------------------- |
-| [atmosphere](/guide/libs/atmosphere)        | US Standard Atmosphere 1976 大气性质计算                         |
-| [coordinates](/guide/libs/coordinates)      | NED/BODY/STABILITY/WIND 坐标变换、气动角、航迹角、大地坐标换算   |
-| [rotation](/guide/libs/rotation)            | 四元数运算：乘除、归一化、导数、Euler/DCM 互转                   |
+| 库 | 主要功能 |
+| --- | --- |
+| [atmosphere](/guide/libs/atmosphere) | US Standard Atmosphere 1976 大气性质计算 |
+| [coordinates](/guide/libs/coordinates) | BODY/FRD↔NED、气动角、BODY 速度角与局部 NED/LLA 换算 |
+| [rotation](/guide/libs/rotation) | scalar-first quaternion：乘法、归一化、旋转、Euler/DCM 互转 |
 | [linear_system](/guide/libs/linear_system/) | 线性系统分析、综合与变换：可控可观性、极点、LQR、c2d、平衡实现等 |
-| [units](/guide/libs/units)                  | 长度/速度/力/压力/温度等航空工程常用单位换算                     |
+| [units](/guide/libs/units) | 长度/速度/力/压力/温度等航空工程常用单位换算 |
 
 ## 典型使用
 

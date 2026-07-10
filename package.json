@@ -3,6 +3,7 @@
     "katex": "^0.16.45",
     "markdown-it": "^14.1.1",
     "markdown-it-texmath": "^1.0.0",
+    "prettier": "^3.8.3",
     "vitepress": "2.0.0-alpha.17"
   },
   "scripts": {

@@ -4,21 +4,21 @@
 
 ## 组件定位
 
-| 目录 | 职责 |
-| ---- | ---- |
-| `proto/` | 唯一 protobuf wire schema |
-| `core/` | UDP 会话、时序 Store、Parquet 持久化、回放和管理 API |
-| `server/` | 独立 `fly-ruler-server` daemon，托管 API 与 Web 控制台 |
-| `web/` | Vue 3 + Tailwind + Pinia + ECharts 管理台 |
-| `bindings/python/` | 仿真与控制程序使用的 Python 客户端 |
-| `bindings/godot/` | Godot 4 GDExtension，用于可视化集成 |
-| `bindings/msfs/` | MSFS 2024 SimConnect 桥接器 |
+| 目录               | 职责                                                   |
+| ------------------ | ------------------------------------------------------ |
+| `proto/`           | 唯一 protobuf wire schema                              |
+| `core/`            | UDP 会话、时序 Store、Parquet 持久化、回放和管理 API   |
+| `server/`          | 独立 `fly-ruler-server` daemon，托管 API 与 Web 控制台 |
+| `web/`             | Vue 3 + Tailwind + Pinia + ECharts 管理台              |
+| `bindings/python/` | 仿真与控制程序使用的 Python 客户端                     |
+| `bindings/godot/`  | Godot 4 GDExtension，用于可视化集成                    |
+| `bindings/msfs/`   | MSFS 2024 SimConnect 桥接器                            |
 
 ## 默认服务
 
-| 通道 | 默认地址 | 说明 |
-| ---- | -------- | ---- |
-| UDP | `127.0.0.1:18002` | 飞行器状态和事件输入 |
+| 通道      | 默认地址          | 说明                         |
+| --------- | ----------------- | ---------------------------- |
+| UDP       | `127.0.0.1:18002` | 飞行器状态和事件输入         |
 | HTTP / WS | `127.0.0.1:18003` | 管理 API、WebSocket 和控制台 |
 
 `fly_ruler_proto` 可以不依赖 MSFS 独立运行；MSFS 桥接器只是其中一个绑定。
@@ -30,7 +30,7 @@ cd packages/fly_ruler_proto
 just setup
 just check
 just test
-just web-build
+just build-web
 just run-server
 ```
 
@@ -44,8 +44,9 @@ just package-msfs
 ## 与其他组件的关系
 
 - `fly_ruler_core` / `fly_ruler_std` 负责模型声明、编译和仿真推进。
-- `fly_ruler_plot` 读取仿真产生的 Parquet 结果做离线分析。
+- `fly_ruler_plot` 读取仿真产生的 Parquet 结果做离线分析，也可接收 Recorder live samples 做实时曲线查看。
 - `fly_ruler_proto` 面向实时状态流、会话回放和外部可视化 / 仿真器桥接。
+- `fly_ruler_px4` 面向 PX4 MAVLink/HIL 消息边界；proto 面向通用状态流和 MSFS/Godot 等外部绑定。
 
 ## 相关页面
 

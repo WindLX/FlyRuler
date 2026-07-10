@@ -44,7 +44,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | $\mathrm{sh}$
 ```bash
 cd packages/fly_ruler_core
 just setup      # 创建虚拟环境 + 安装 maturin
-just develop    # 开发模式构建 Python 扩展
+just build-dev  # 开发模式构建 Python 扩展
 just test       # 运行测试
 ```
 

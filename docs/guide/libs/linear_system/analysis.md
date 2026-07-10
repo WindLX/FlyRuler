@@ -4,14 +4,14 @@
 
 ## 可控性与可观性
 
-| 函数                           | 说明                                                |
-| ------------------------------ | --------------------------------------------------- |
+| 函数 | 说明 |
+| --- | --- |
 | `controllability_matrix(A, B)` | 可控性矩阵 $\mathcal{C} = [B, AB, \dots, A^{n-1}B]$ |
-| `observability_matrix(A, C)`   | 可观性矩阵 $\mathcal{O} = [C; CA; \dots; CA^{n-1}]$ |
-| `is_controllable(A, B)`        | 是否可控（矩阵秩判据）                              |
-| `is_observable(A, C)`          | 是否可观（矩阵秩判据）                              |
-| `is_stabilizable(A, B)`        | 是否可镇定                                          |
-| `is_detectable(A, C)`          | 是否可检测                                          |
+| `observability_matrix(A, C)` | 可观性矩阵 $\mathcal{O} = [C; CA; \dots; CA^{n-1}]$ |
+| `is_controllable(A, B)` | 是否可控（矩阵秩判据） |
+| `is_observable(A, C)` | 是否可观（矩阵秩判据） |
+| `is_stabilizable(A, B)` | 是否可镇定 |
+| `is_detectable(A, C)` | 是否可检测 |
 
 ## 极点与零点
 
@@ -31,8 +31,8 @@
 
 ## 频域分析
 
-| 函数                   | 说明                                                    |
-| ---------------------- | ------------------------------------------------------- |
+| 函数 | 说明 |
+| --- | --- |
 | `stability_margins(L)` | 稳定裕度（增益裕度、相位裕度），基于回路传递函数 $L(s)$ |
 
 ## 示例

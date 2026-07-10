@@ -6,41 +6,41 @@ FlyRuler 标准库提供 15 个 Block，分为 5 大类。每个 Block 有独立
 
 ### Physics（物理）
 
-| $\mathrm{Block}$                                          | 状态数                                                              | 输入                    | 输出                                                            | 用途                   |
-| --------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------- | ---------------------- |
-| [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)    | $\mathrm{13 (pos} / \mathrm{vel} / \mathrm{quat} / \mathrm{omega)}$ | force_body, moment_body | pos_ned, vel_body, quat, euler_angles, DCM, LLA, 航迹角等 12 项 | 六自由度刚体动力学     |
-| [ConstantGravity](/guide/blocks/physics/constant-gravity) | 0                                                                   | 无                      | g_ned (3,)                                                      | 常值重力向量 [0, 0, g] |
-| [WGS84Gravity](/guide/blocks/physics/wgs84-gravity)       | 0                                                                   | LLA (3,)                | g_ned (3,)                                                      | WGS84 椭球重力模型     |
+| $\mathrm{Block}$ | 状态数 | 输入 | 输出 | 用途 |
+| --- | --- | --- | --- | --- |
+| [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof) | $\mathrm{13 (pos} / \mathrm{vel} / \mathrm{quat} / \mathrm{omega)}$ | force_body, moment_body | pos_ned, vel_body, quat, euler_angles, DCM, LLA, 航迹角等 12 项 | 六自由度刚体动力学 |
+| [ConstantGravity](/guide/blocks/physics/constant-gravity) | 0 | 无 | g_ned (3,) | 常值重力向量 [0, 0, g] |
+| [WGS84Gravity](/guide/blocks/physics/wgs84-gravity) | 0 | LLA (3,) | g_ned (3,) | WGS84 椭球重力模型 |
 
 ### Wind（风场）
 
-| $\mathrm{Block}$                                         | 状态数 | 输入                                                  | 输出                     | 用途                   |
-| -------------------------------------------------------- | ------ | ----------------------------------------------------- | ------------------------ | ---------------------- |
-| [SteadyWind](/guide/blocks/wind/steady-wind)             | 0      | quat, wind_speed, wind_direction, [wind_shear_factor] | steady_wind (3,)         | NED→BODY 稳态风向量    |
-| [WindShear](/guide/blocks/wind/wind-shear)               | 0      | $\mathrm{altitude}$                                   | wind_shear_factor (1,)   | MIL-F-8785C 风切变系数 |
-| [DrydenTurbulence](/guide/blocks/wind/dryden-turbulence) | 有     | wind_speed, altitude, etc.                            | turbulence_velocity (3,) | Dryden 随机湍流        |
+| $\mathrm{Block}$ | 状态数 | 输入 | 输出 | 用途 |
+| --- | --- | --- | --- | --- |
+| [SteadyWind](/guide/blocks/wind/steady-wind) | 0 | quat, wind_speed, wind_direction, [wind_shear_factor] | steady_wind (3,) | NED→BODY 稳态风向量 |
+| [WindShear](/guide/blocks/wind/wind-shear) | 0 | $\mathrm{altitude}$ | wind_shear_factor (1,) | MIL-F-8785C 风切变系数 |
+| [DrydenTurbulence](/guide/blocks/wind/dryden-turbulence) | 有 | wind_speed, altitude, etc. | turbulence_velocity (3,) | Dryden 随机湍流 |
 
 ### Continuous Systems（连续系统）
 
-| $\mathrm{Block}$                                                       | 状态数       | 输入              | 输出       | 用途                                        |
-| ---------------------------------------------------------------------- | ------------ | ----------------- | ---------- | ------------------------------------------- |
-| [StateSpace](/guide/blocks/continuous-systems/state-space)             | xdim         | u (udim,)         | y (ydim,)  | 标准线性状态空间 $\dot{x}=Ax+Bu$, $y=Cx+Du$ |
-| [TransferFunction](/guide/blocks/continuous-systems/transfer-function) | n (den阶次)  | $\mathrm{u (1,)}$ | y (1,)     | SISO 传递函数 → 可控规范型                  |
-| [Integrator](/guide/blocks/continuous-systems/integrator)              | xdim         | xdot (xdim,)      | 无         | 带限幅的纯积分器                            |
-| [Derivative](/guide/blocks/continuous-systems/derivative)              | xdim         | u (xdim,)         | dy (xdim,) | 一阶高通滤波微分                            |
-| [ZeroPole](/guide/blocks/continuous-systems/zero-pole)                 | n (极点个数) | $\mathrm{u (1,)}$ | y (1,)     | 零极点 → 可控规范型                         |
+| $\mathrm{Block}$ | 状态数 | 输入 | 输出 | 用途 |
+| --- | --- | --- | --- | --- |
+| [StateSpace](/guide/blocks/continuous-systems/state-space) | xdim | u (udim,) | y (ydim,) | 标准线性状态空间 $\dot{x}=Ax+Bu$, $y=Cx+Du$ |
+| [TransferFunction](/guide/blocks/continuous-systems/transfer-function) | n (den阶次) | $\mathrm{u (1,)}$ | y (1,) | SISO 传递函数 → 可控规范型 |
+| [Integrator](/guide/blocks/continuous-systems/integrator) | xdim | xdot (xdim,) | 无 | 带限幅的纯积分器 |
+| [Derivative](/guide/blocks/continuous-systems/derivative) | xdim | u (xdim,) | dy (xdim,) | 一阶高通滤波微分 |
+| [ZeroPole](/guide/blocks/continuous-systems/zero-pole) | n (极点个数) | $\mathrm{u (1,)}$ | y (1,) | 零极点 → 可控规范型 |
 
 ### Actuators（执行器）
 
-| $\mathrm{Block}$                                          | 状态数          | 输入                                          | 输出                        | 用途                       |
-| --------------------------------------------------------- | --------------- | --------------------------------------------- | --------------------------- | -------------------------- |
-| [SimpleActuator](/guide/blocks/actuators/simple-actuator) | $\mathrm{adim}$ | command (adim,)                               | $\mathrm{position\_out (adim,)}$ | 一阶执行器 + 速率/位移限幅 |
+| $\mathrm{Block}$ | 状态数 | 输入 | 输出 | 用途 |
+| --- | --- | --- | --- | --- |
+| [SimpleActuator](/guide/blocks/actuators/simple-actuator) | $\mathrm{adim}$ | command (adim,) | $\mathrm{position\_out (adim,)}$ | 一阶执行器 + 速率/位移限幅 |
 
 ### Discrete Systems（离散系统）
 
-| $\mathrm{Block}$                                | 状态数         | 输入     | 输出     | 用途         |
-| ----------------------------------------------- | -------------- | -------- | -------- | ------------ |
-| [Delay](/guide/blocks/discrete-systems/delay)   | 1 (移位寄存器) | u (dim,) | y (dim,) | z⁻ᴺ 多步延迟 |
+| $\mathrm{Block}$ | 状态数 | 输入 | 输出 | 用途 |
+| --- | --- | --- | --- | --- |
+| [Delay](/guide/blocks/discrete-systems/delay) | 1 (移位寄存器) | u (dim,) | y (dim,) | z⁻ᴺ 多步延迟 |
 | [Memory](/guide/blocks/discrete-systems/memory) | 1 (保持寄存器) | u (dim,) | y (dim,) | 单步状态保持 |
 
 ## 参数默认值
@@ -56,10 +56,10 @@ FlyRuler 标准库提供 15 个 Block，分为 5 大类。每个 Block 有独立
 
 ## Block 的典型组合
 
-| 任务               | 组合                                                |
-| ------------------ | --------------------------------------------------- |
-| 六自由度飞行动力学 | RigidBody6DOF + WGS84Gravity + SteadyWind           |
-| 控制律验证         | StateSpace + SimpleActuator + Recorder              |
-| 风场扰动注入       | SteadyWind + WindShear + DrydenTurbulence           |
-| 信号路由           | `System.expr`（拼接 / 切片 / 索引） |
-| 滤波与观测         | TransferFunction / ZeroPole / Derivative            |
+| 任务               | 组合                                      |
+| ------------------ | ----------------------------------------- |
+| 六自由度飞行动力学 | RigidBody6DOF + WGS84Gravity + SteadyWind |
+| 控制律验证         | StateSpace + SimpleActuator + Recorder    |
+| 风场扰动注入       | SteadyWind + WindShear + DrydenTurbulence |
+| 信号路由           | `System.expr`（拼接 / 切片 / 索引）       |
+| 滤波与观测         | TransferFunction / ZeroPole / Derivative  |

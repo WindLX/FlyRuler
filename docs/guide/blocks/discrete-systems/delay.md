@@ -4,11 +4,11 @@
 
 ## 端口
 
-| 名称     | 类型           | 维度                                       | 说明            |
-| -------- | -------------- | ------------------------------------------ | --------------- |
-| `u`      | Input          | $\mathrm{shape}$                           | 输入信号        |
-| `y`      | Output         | $\mathrm{shape}$                           | 延迟 N 步的输出 |
-| `buffer` | Discrete State | $\mathrm{(steps}$, $\mathrm{prod(shape))}$ | 移位寄存器      |
+| 名称 | 类型 | 维度 | 说明 |
+| --- | --- | --- | --- |
+| `u` | Input | $\mathrm{shape}$ | 输入信号 |
+| `y` | Output | $\mathrm{shape}$ | 延迟 N 步的输出 |
+| `buffer` | Discrete State | $\mathrm{(steps}$, $\mathrm{prod(shape))}$ | 移位寄存器 |
 
 ## 参数
 
@@ -40,9 +40,9 @@ $$\text{buffer}[k+1] = [u[k], \text{buffer}[k][0], \ldots, \text{buffer}[k][N-2]
 ## 示例
 
 ```python
-from fly_ruler_std.blocks.discrete import Delay
+from fly_ruler_std.blocks.discrete import Delay, DelayConfig
 
-delay = Delay(Delay.Config(steps=3, shape=(3,)), name="sensor_delay")
+delay = Delay(DelayConfig(steps=3, shape=(3,)), name="sensor_delay")
 ```
 
 ## 相关页面

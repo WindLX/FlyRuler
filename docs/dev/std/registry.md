@@ -1,63 +1,14 @@
-# 注册与发现
+# Block 声明与发现
 
-`fly_ruler_std` 使用 `@register` 装饰器自动将 Block 注册到全局目录，支持外部工具发现和列举所有可用 Block。
+当前 `fly_ruler_std` 不维护全局 `@register` / `catalog()` Block 注册表。标准 Block 由各子包的显式导出组成：`physics`、`wind`、`continous`、`actuator` 和 `discrete`。
 
-## 注册 Block
+新增 Block 时：
 
-```python
-from .registry import register
+1. 使用 `@fr.block` 和 Pydantic `*Config` 声明实现；
+2. 在对应子包 `__init__.py` 与 `fly_ruler_std.blocks` 中显式导出；
+3. 增加 Block 行为、后端语义和配置边界测试；
+4. 更新 [Block 总览](/guide/blocks/) 与对应页面。
 
-@register(category="Continuous Systems")
-class StateSpace(Block[...]):
-    ...
-```
+Graph 发现的是某个已声明系统实例中的 Block/topology，不是 std 的全局 Block catalogue。需要自动化 UI catalogue 的上层工具应建立在显式 package exports 与文档元数据之上，而不假设运行时 registry 存在。
 
-`category` 决定 Block 在目录中的分组。当前分类：
-
-- `Physics`
-- `Wind`
-- `Continuous Systems`
-- `Actuators`
-- `Connections`
-- `Discrete Systems`
-
-## 查询目录
-
-```python
-from fly_ruler_std.blocks.registry import catalog
-
-all_blocks = catalog()
-# → {
-#     "Physics": [
-#         {"cls": RigidBody6DOF, "metadata": {...}},
-#         {"cls": ConstantGravity, "metadata": {...}},
-#         {"cls": WGS84Gravity, "metadata": {...}},
-#     ],
-#     "Continuous Systems": [...],
-#     ...
-# }
-```
-
-每个条目包含：
-
-| 字段       | 说明                                           |
-| ---------- | ---------------------------------------------- |
-| `cls`      | Block 类                                       |
-| `metadata` | Block 元信息（名称、描述、Config JSON Schema） |
-
-## JSON Schema 生成
-
-`@register` 自动从 `Block.Config`（Pydantic）生成 JSON Schema，可用于：
-
-- 外部 UI 自动生成 Block 配置表单
-- API 文档的自动填充
-- 工具链的 Block 发现（如 `fly_ruler_plot` 未来可能集成）
-
-## 添加新分类
-
-在 `registry.py` 中无需修改——`@register` 的 `category` 参数决定分组，新分类自动出现在 `catalog()` 结果中。
-
-## 相关页面
-
-- [Block 开发](/dev/std/block-dev)
-- [标准库架构](/dev/std/)
+相关页面：[Block 开发](/dev/std/block-dev)、[标准库架构](/dev/std/)、[Graph 工具](/guide/graph)。

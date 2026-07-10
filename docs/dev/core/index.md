@@ -56,25 +56,21 @@ import fly_ruler_core as fr
 
 主要公开符号：
 
-- **装饰器与声明**：`@fr.block`、`@fr.system`、`fr.input`、`fr.state`、`fr.dstate`、
-  `fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.constrain`、
-  `fr.effects`、`fr.export`、`fr.connect`（以及 `>>` 操作符）、`fr.outputs`（旧兼容写法）
+- **装饰器与声明**：`@fr.block`、`@fr.system`、`fr.input`、`fr.state`、`fr.dstate`、 `fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.constrain`、 `fr.effects`、`fr.export`、`fr.connect`（以及 `>>` 操作符）、`fr.outputs`（旧兼容写法）
 - **命名空间**：`fr.math`、`fr.resource`
-- **核心类型**：`Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、
-  `SystemDefinition`、`VariableView`
+- **核心类型**：`Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、 `SystemDefinition`、`VariableView`
 - **编译器**：`Compiler`、`CompilerSpec`、`CompiledModel`
 - **积分器**：`ButcherTableau`、`get_tableau`
 - **序列化**：`dump_system`、`dump_system_to_file`
 
 编译器默认将大 resource 和大参数默认值外置为 payload，并可导出 layout markdown，便于用户只拿生成代码和资产文件时手动配置 `x/xd/u/p/y` 向量索引。
 
-`_core` 中的 `PyIrBuilder`、`PyCompiler`、`PyCompiledPlan` 等类型仅作为内部 FFI 实现，
-文档见 [Python 绑定](/dev/core/ffi)。
+`_core` 中的 `PyIrBuilder`、`PyCompiler`、`PyCompiledPlan` 等类型仅作为内部 FFI 实现，文档见 [Python 绑定](/dev/core/ffi)。
 
 ## 与 std 的关系
 
 - `fly_ruler_core` 负责：建模 DSL、拓扑分析、代码生成、编译产物（`CompiledModel`）、`MathBackend` 后端协议。
-- `fly_ruler_std` 负责：标准 Block 实现、物理库、Recorder/Trim/Linearization 运行时工具。
+- `fly_ruler_std` 负责：标准 Block 实现、物理库、仿真 loop、Recorder/AsyncRecorder、Trim/Linearization 运行时工具。
 
 `fly_ruler_std` 完全构建在 `fly_ruler_core` 之上；新增标准 Block 不涉及 core 变更。
 
@@ -84,10 +80,10 @@ import fly_ruler_core as fr
 cd packages/fly_ruler_core
 
 just setup       # uv sync，准备 Rust/Python 开发环境
-just develop     # maturin develop，将 _core 安装到当前 venv
+just build-dev   # maturin develop，将 _core 安装到当前 venv
 just test        # cargo test + pytest
-just test-rs     # 仅 Rust 测试
-just test-py     # 仅 Python 测试
+just test-rust   # 仅 Rust 测试
+just test-python # 仅 Python 测试
 just check       # clippy + ruff + mypy
 ```
 

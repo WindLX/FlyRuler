@@ -14,12 +14,12 @@ fly_ruler_std.libs.linear_system
 
 ## 子文档
 
-| 子模块                                           | 内容                                                           |
-| ------------------------------------------------ | -------------------------------------------------------------- |
+| 子模块 | 内容 |
+| --- | --- |
 | [canonical](/guide/libs/linear_system/canonical) | 规范型转换：`controllable_canonical_form`, `tf2ss`, `ss2tf` 等 |
-| [analysis](/guide/libs/linear_system/analysis)   | 系统分析：可控/可观性, 极点/零点, 稳定裕度                     |
-| [design](/guide/libs/linear_system/design)       | 控制器设计：LQR, 极点配置, Riccati/Lyapunov 方程, c2d/d2c      |
-| [transform](/guide/libs/linear_system/transform) | 状态变换：相似变换, 平衡实现                                   |
+| [analysis](/guide/libs/linear_system/analysis) | 系统分析：可控/可观性, 极点/零点, 稳定裕度 |
+| [design](/guide/libs/linear_system/design) | 控制器设计：LQR, 极点配置, Riccati/Lyapunov 方程, c2d/d2c |
+| [transform](/guide/libs/linear_system/transform) | 状态变换：相似变换, 平衡实现 |
 
 ## 快速示例
 

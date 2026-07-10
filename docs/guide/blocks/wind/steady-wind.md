@@ -6,12 +6,12 @@
 
 ### 输入
 
-| 名称                | 维度 | 单位                       | 说明                                 |
-| ------------------- | ---- | -------------------------- | ------------------------------------ |
-| `quat`              | (4,) | —                          | Body→NED 四元数                      |
-| `wind_speed`        | (1,) | $\mathrm{m} / \mathrm{s }$ | 参考高度风速                         |
-| `wind_direction`    | (1,) | $\mathrm{}^{\circ}$        | 参考高度风向                         |
-| `wind_shear_factor` | (1,) | —                          | 仅在 `enable_wind_shear=True` 时出现；内部默认值为 `1.0` |
+| 名称 | 维度 | 单位 | 说明 |
+| --- | --- | --- | --- |
+| `quat` | (4,) | — | Body→NED 四元数 |
+| `wind_speed` | (1,) | $\mathrm{m} / \mathrm{s }$ | 参考高度风速 |
+| `wind_direction` | (1,) | $\mathrm{}^{\circ}$ | 参考高度风向 |
+| `wind_shear_factor` | (1,) | — | 仅在 `enable_wind_shear=True` 时出现；内部默认值为 `1.0` |
 
 ### 输出
 
@@ -23,9 +23,9 @@
 
 ## Config
 
-| 字段                | 类型            | 默认值           | 说明                              |
-| ------------------- | --------------- | ---------------- | --------------------------------- |
-| `enable_wind_shear` | bool | False | 是否暴露 `wind_shear_factor` 输入 |
+| 字段                | 类型 | 默认值 | 说明                              |
+| ------------------- | ---- | ------ | --------------------------------- |
+| `enable_wind_shear` | bool | False  | 是否暴露 `wind_shear_factor` 输入 |
 
 ## 数学模型
 
@@ -50,10 +50,10 @@ $$V_{\text{body}} = \operatorname{rotate}(q^*, V_{\text{ned}})$$
 ## 示例
 
 ```python
-from fly_ruler_std.blocks.wind import SteadyWind
+from fly_ruler_std.blocks.wind import SteadyWind, SteadyWindConfig
 
 wind = SteadyWind(
-    SteadyWind.Config(enable_wind_shear=True),
+    SteadyWindConfig(enable_wind_shear=True),
     name="steady_wind",
 )
 # 在 @fr.system 中用 >> 连接：

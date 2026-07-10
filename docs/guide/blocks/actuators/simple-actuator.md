@@ -4,11 +4,11 @@
 
 ## 端口
 
-| 名称            | 类型             | 维度    | 说明           |
-| --------------- | ---------------- | ------- | -------------- |
-| `command`       | Input            | (adim,) | 执行器命令     |
-| `position_out`  | Output           | (adim,) | 执行器位置响应 |
-| `position`      | Continuous State | (adim,) | 执行器位置状态 |
+| 名称           | 类型             | 维度    | 说明           |
+| -------------- | ---------------- | ------- | -------------- |
+| `command`      | Input            | (adim,) | 执行器命令     |
+| `position_out` | Output           | (adim,) | 执行器位置响应 |
+| `position`     | Continuous State | (adim,) | 执行器位置状态 |
 
 ## 参数
 
@@ -22,21 +22,21 @@
 
 ## Config
 
-| 字段               | 类型        | 默认值    | 说明                                     |
-| ------------------ | ----------- | --------- | ---------------------------------------- |
-| `adim`             | int         | 1         | 执行器维度                               |
-| `is_trim`          | bool        | False     | Trim 模式：旁路所有限幅                  |
-| `gain`             | list[float] | None      | 覆盖参数默认值；为 None 时使用 `1.0`     |
-| `rate_limit`       | list[float] | None      | 覆盖参数默认值；为 None 时使用 `1.0e12`  |
-| `position_lower`   | list[float] | None      | 覆盖参数默认值；为 None 时使用 `-1.0e12` |
-| `position_upper`   | list[float] | None      | 覆盖参数默认值；为 None 时使用 `1.0e12`  |
-| `initial_position` | list[float] | None      | 覆盖参数默认值；为 None 时使用 `0.0`     |
+| 字段 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `adim` | int | 1 | 执行器维度 |
+| `is_trim` | bool | False | Trim 模式：旁路所有限幅 |
+| `gain` | list[float] | None | 覆盖参数默认值；为 None 时使用 `1.0` |
+| `rate_limit` | list[float] | None | 覆盖参数默认值；为 None 时使用 `1.0e12` |
+| `position_lower` | list[float] | None | 覆盖参数默认值；为 None 时使用 `-1.0e12` |
+| `position_upper` | list[float] | None | 覆盖参数默认值；为 None 时使用 `1.0e12` |
+| `initial_position` | list[float] | None | 覆盖参数默认值；为 None 时使用 `0.0` |
 
 ## 数学模型
 
 **标准模式：**
 
-$$\begin{aligned}
+$$ \begin{aligned}
 \text{cmd}_\text{limited} &= \text{clip}(\text{cmd}, \text{pos}_\text{lower}, \text{pos}_\text{upper}) \\
 e &= \text{cmd}_\text{limited} - \text{pos} \\
 \dot{\text{pos}} &= \text{clip}(g \cdot e, -\text{rate}_\text{limit}, \text{rate}_\text{limit})
@@ -59,10 +59,10 @@ $$\dot{\text{pos}} = g \cdot (\text{cmd} - \text{pos})$$
 ## 示例
 
 ```python
-from fly_ruler_std.blocks.actuator import SimpleActuator
+from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 
 act = SimpleActuator(
-    SimpleActuator.Config(
+    SimpleActuatorConfig(
         adim=1,
         is_trim=False,
         gain=[20.0],
@@ -78,3 +78,4 @@ act = SimpleActuator(
 
 - [StateSpace](/guide/blocks/continuous-systems/state-space)
 - [Integrator](/guide/blocks/continuous-systems/integrator)
+$$

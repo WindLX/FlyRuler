@@ -1,64 +1,38 @@
 # 快速开始
 
-把 FlyRuler 跑通的最短路径。
-
-## 前提
-
-- Python 3.12+
-- Rust 工具链（`rustup`）
-- Node.js 20+
-- [uv](https://docs.astral.sh/uv/)
-- [just](https://github.com/casey/just)
-- [pnpm](https://pnpm.io/)
-
-## 1. 克隆并初始化
+以下路径从工作区源码运行最小模型。FlyRuler 是多仓工作区，先初始化 submodule，再分别准备 core 与 std 环境。
 
 ```bash
 git clone <repo-url>
 cd FlyRuler
-git submodule update --init --recursive
-```
+just bootstrap
 
-## 2. 构建内核扩展
-
-```bash
 cd packages/fly_ruler_core
 just setup
-just develop
-just test
-```
+just build-dev
 
-## 3. 安装标准库
-
-```bash
-cd packages/fly_ruler_std
+cd ../fly_ruler_std
 just setup
-just test
 ```
 
-## 4. 跑一个示例
+最小模型只需声明根输入和根输出，backend 在 `CompilerSpec` 中指定：
 
-生成示例仿真数据：
+<<< @/snippets/core_minimal.py
+
+运行标准 Recorder 示例：
 
 ```bash
 cd packages/fly_ruler_std
-just examples-recorder
+just example-recorder
 ```
 
-这会在 `results_batch/` 目录输出 Parquet 文件和 metadata JSON。
-
-## 5. 可视化结果
+结果会写入 Parquet 与 metadata JSON。启动 Plot 时使用统一 just 命令：
 
 ```bash
 cd toolkit/fly_ruler_plot
-pnpm install
-pnpm dev --data-dir ../../packages/fly_ruler_std/results_batch
+just setup
+just dev-server -- --data-dir ../../packages/fly_ruler_std/results_batch
+# 在另一终端：just dev-web
 ```
 
-打开浏览器访问 `http://127.0.0.1:5173`，在变量树中选择信号拖入图表即可查看仿真曲线。
-
-## 下一步
-
-- 想看完整的端到端示例：[端到端工作流](/guide/workflow)
-- 想了解每个 Block 怎么用：[Block 总览](/guide/blocks/)
-- 想深入内核：看[开发者手册](/dev/)
+下一步：[端到端工作流](/guide/workflow)、[系统搭建](/guide/system-building)、[运行时工具](/guide/runtime)。

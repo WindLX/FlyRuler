@@ -40,9 +40,9 @@ $$y = \frac{u - x}{\tau}$$
 ## 示例
 
 ```python
-from fly_ruler_std.blocks.continous import Derivative
+from fly_ruler_std.blocks.continous import Derivative, DerivativeConfig
 
-deriv = Derivative(Derivative.Config(xdim=1, tau=0.01), name="rate_estimator")
+deriv = Derivative(DerivativeConfig(xdim=1, tau=0.01), name="rate_estimator")
 ```
 
 ## 相关页面

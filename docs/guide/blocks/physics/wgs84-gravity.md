@@ -4,26 +4,26 @@
 
 ## 端口
 
-| 名称    | 类型   | 维度 | 单位                                                   | 说明               |
-| ------- | ------ | ---- | ------------------------------------------------------ | ------------------ |
-| `lla`   | Input  | (3,) | $\mathrm{}^{\circ}$, $\mathrm{}^{\circ}$, $\mathrm{m}$ | [纬度, 经度, 高度] |
-| `g_ned` | Output | (3,) | $\mathrm{N}$                                           | NED 系重力向量（力）|
-| `mass`  | Input  | (1,) | $\mathrm{kg}$                                          | 仅在 `enable_external_mass=True` 时出现 |
+| 名称 | 类型 | 维度 | 单位 | 说明 |
+| --- | --- | --- | --- | --- |
+| `lla` | Input | (3,) | $\mathrm{}^{\circ}$, $\mathrm{}^{\circ}$, $\mathrm{m}$ | [纬度, 经度, 高度] |
+| `g_ned` | Output | (3,) | $\mathrm{N}$ | NED 系重力向量（力） |
+| `mass` | Input | (1,) | $\mathrm{kg}$ | 仅在 `enable_external_mass=True` 时出现 |
 
 无状态。
 
 ## Config
 
-| 字段                   | 类型        | 默认值  | 说明                                 |
-| ---------------------- | ----------- | ------- | ------------------------------------ |
-| `enable_external_mass` | bool        | False   | 为 True 时质量通过输入端口传入       |
-| `mass`                 | list[float] | `[1.0]` | 质量默认值 (kg)，仅在 `enable_external_mass=False` 时生效 |
+| 字段 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `enable_external_mass` | bool | False | 为 True 时质量通过输入端口传入 |
+| `mass` | list[float] | `[1.0]` | 质量默认值 (kg)，仅在 `enable_external_mass=False` 时生效 |
 
 ## 参数
 
-| 名称   | 维度 | 单位          | 默认值         | 说明                                         |
-| ------ | ---- | ------------- | -------------- | -------------------------------------------- |
-| `mass` | (1,) | $\mathrm{kg}$ | `config.mass`  | 质量，仅在 `enable_external_mass=False` 时声明 |
+| 名称 | 维度 | 单位 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `mass` | (1,) | $\mathrm{kg}$ | `config.mass` | 质量，仅在 `enable_external_mass=False` 时声明 |
 
 ## 数学模型
 
@@ -49,7 +49,7 @@ $$g_{\text{ned}} = [0, 0, m \cdot g(h)]$$
 ## 示例
 
 ```python
-from fly_ruler_std.blocks.physics import WGS84Gravity
+from fly_ruler_std.blocks.physics import WGS84Gravity, WGS84GravityConfig
 
 # 默认：质量由参数提供（1.0 kg）
 g = WGS84Gravity(name="wgs84_g")
@@ -60,7 +60,7 @@ g = WGS84Gravity(name="wgs84_g")
 
 # 外部传入质量
 g = WGS84Gravity(
-    WGS84Gravity.Config(enable_external_mass=True),
+    WGS84GravityConfig(enable_external_mass=True),
     name="wgs84_g_ext",
 )
 ```

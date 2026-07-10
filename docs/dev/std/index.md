@@ -12,7 +12,6 @@ fly_ruler_std/
 │   ├── continous/   # StateSpace, TransferFunction, BoundedIntegrator, Derivative, ZeroPole
 │   ├── actuator/    # SimpleActuator
 │   ├── discrete/    # Delay, Memory
-│   └── registry.py  # @register 装饰器 + catalog
 ├── libs/            # 工程函数库
 │   ├── atmosphere.py
 │   ├── coordinates.py
@@ -20,11 +19,12 @@ fly_ruler_std/
 │   ├── units.py
 │   └── linear_system/
 ├── runtime/         # 运行时工具
-│   ├── record/      # Recorder + Loader
+│   ├── record/      # Recorder + AsyncRecorder + live plot sink + Loader
+│   ├── loop/        # SyncLoop + AsyncRealtimeLoop + LoopTask
 │   ├── trim/        # TrimSolver + TrimSpec
 │   ├── linearize/   # LinearizationSolver
 │   └── debugger/    # Debugger (WIP)
-└── codegen/         # CasADi → C++ 原生代码生成
+└── codegen/         # native Python、通用 C++ 与 PX4 module 生成
 ```
 
 注意：`backends/` 和 `integrator/` 已迁移到 `fly_ruler_core`。标准 Block 不再基于类继承，而是使用 `@fr.block` signal-first 函数。
@@ -59,7 +59,7 @@ class StateSpaceConfig(BaseModel):
     ydim: int = Field(1, gt=0)
 ```
 
-Config 自动生成 JSON Schema，用于 Block 发现（`catalog`）。
+Config 是每个 Block 的明确运行时配置来源；公开端口、参数和默认值由 Block 声明本身决定。
 
 ### 自定义 Block
 
@@ -67,14 +67,23 @@ Config 自动生成 JSON Schema，用于 Block 发现（`catalog`）。
 
 ## 积分器
 
-积分器已迁移到 `fly_ruler_core`，以 `ButcherTableau` + CodeGen 内联方式工作。
-编译时通过 `CompilerSpec(integrator="rk4")` 字符串选择，不再有运行时分派的积分器类。
+积分器已迁移到 `fly_ruler_core`，以 `ButcherTableau` + CodeGen 内联方式工作。编译时通过 `CompilerSpec(integrator="rk4")` 字符串选择，不再有运行时分派的积分器类。
 
 详见 [积分器与流形](/dev/std/integrator)。
+
+## Runtime 工具
+
+标准库 runtime 保持“调度小工具”定位：
+
+- `record/`：Parquet 记录、异步记录、实时推送到 `fly_ruler_plot`、结果回读。
+- `loop/`：固定步长 `sync` 和 `asyncio` soft realtime loop，用户显式组织 aircraft、controller、sensor、PX4/proto/fly_stick I/O 等 task。
+- `trim/`、`linearize/`：基于 `fr.backends.casadi` 的配平和线性化工具，使用完整路径定位变量。
+
+runtime 不分析模型内部依赖，也不替用户隐藏控制映射、传感器模型或外部通信协议。
 
 ## 相关页面
 
 - [后端抽象](/dev/std/backend)
 - [Block 开发](/dev/std/block-dev)
 - [积分器与流形](/dev/std/integrator)
-- [注册与发现](/dev/std/registry)
+- [Simulation Loop](/guide/runtime/loop)
