@@ -1,4 +1,4 @@
-"""Generate test Parquet data with the new upstream format including monitor columns.
+"""Generate test Parquet data with the new upstream format including effect columns.
 
 Usage:
   python scripts/generate_test_data.py [output_dir]
@@ -32,7 +32,7 @@ def generate(output_dir: Path) -> None:
         "p:Root.ss::A[0]": np.full(total, 0.0),
         "p:Root.ss::A[1]": np.full(total, 1.0),
         "p:Root.ss::B[0]": np.full(total, 0.0),
-        "monitor:Root.ss::energy": np.sin(np.arange(total) * 0.1) ** 2 * 0.5,
+        "effect:Root.ss::energy": np.sin(np.arange(total) * 0.1) ** 2 * 0.5,
     }
 
     df = pl.DataFrame(data)
@@ -58,6 +58,7 @@ def generate(output_dir: Path) -> None:
     meta_path = output_dir / "test_data_metadata.json"
     with open(meta_path, "w", encoding="utf-8") as fh:
         json.dump(metadata, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
 
     print(f"Wrote {parquet_path} ({len(data)} columns, {total} rows)")
     print(f"Wrote {meta_path}")

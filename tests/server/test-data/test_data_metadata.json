@@ -25,6 +25,6 @@
     "p:Root.ss::A[0]",
     "p:Root.ss::A[1]",
     "p:Root.ss::B[0]",
-    "monitor:Root.ss::energy"
+    "effect:Root.ss::energy"
   ]
 }

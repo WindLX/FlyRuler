@@ -4,3 +4,5 @@ public
 pnpm-lock.yaml
 *.md
 deno.jsonc
+server
+tests

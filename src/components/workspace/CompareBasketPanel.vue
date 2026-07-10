@@ -87,7 +87,7 @@ function requestClear() {
     </div>
 
     <div class="border-t border-(--border-color) bg-(--card-bg)">
-      <div v-if="items.length > 0" class="scrollbar-thin max-h-55 overflow-y-auto">
+      <div v-if="items.length > 0" class="max-h-55 scrollbar-thin overflow-y-auto">
         <div
           class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] gap-3 border-b border-(--border-color) px-4 py-2 text-[11px] font-semibold tracking-[0.12em] text-(--text-muted) uppercase"
         >

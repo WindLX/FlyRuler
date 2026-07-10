@@ -92,7 +92,7 @@ function requestRemoveCurve(curveKey: string) {
 </script>
 
 <template>
-  <aside class="panel-surface scrollbar-thin flex min-h-0 flex-col rounded-lg p-3">
+  <aside class="panel-surface flex min-h-0 scrollbar-thin flex-col rounded-lg p-3">
     <div class="mb-4">
       <h2 class="text-sm font-semibold tracking-[0.16em] text-(--text-muted) uppercase">
         {{ t('inspector.title') }}
@@ -112,7 +112,7 @@ function requestRemoveCurve(curveKey: string) {
       </template>
     </BaseEmptyState>
 
-    <div v-else class="scrollbar-thin min-h-0 space-y-4 overflow-y-auto pr-1">
+    <div v-else class="min-h-0 scrollbar-thin space-y-4 overflow-y-auto pr-1">
       <div class="rounded-md border border-(--border-color) bg-(--card-bg) p-3">
         <label class="flex flex-col gap-2">
           <span class="tool-label">{{ t('inspector.chartTitle') }}</span>

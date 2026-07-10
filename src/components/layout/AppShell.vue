@@ -15,6 +15,7 @@ import { useChartStore } from '@/stores/chartStore'
 import { useSeriesStore } from '@/stores/seriesStore'
 import { useUiStore } from '@/stores/uiStore'
 import { useCatalogSync } from '@/composables/useCatalogSync'
+import { useLiveSync } from '@/composables/useLiveSync'
 import { useWorkspacePersistence } from '@/composables/useWorkspacePersistence'
 
 const catalogStore = useCatalogStore()
@@ -26,6 +27,7 @@ const workspaceReady = ref(false)
 
 const { hydrate } = useWorkspacePersistence()
 useCatalogSync()
+useLiveSync()
 
 watch(
   () => uiStore.theme,

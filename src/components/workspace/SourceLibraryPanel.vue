@@ -20,7 +20,7 @@ const seriesStore = useSeriesStore()
 const uiStore = useUiStore()
 const { t } = useI18n()
 
-const expandedCategories = ref(new Set(['y', 'x', 'u', 'monitor']))
+const expandedCategories = ref(new Set(['y', 'x', 'u', 'effect']))
 
 const activeSourceId = computed(() => catalogStore.activeSourceId ?? '')
 const currentPrimaryBatch = computed(
@@ -44,7 +44,7 @@ function categoryLabel(category: string) {
       y: t('sourceLibrary.category.y'),
       u: t('sourceLibrary.category.u'),
       p: t('sourceLibrary.category.p'),
-      monitor: t('sourceLibrary.category.monitor'),
+      effect: t('sourceLibrary.category.effect'),
     }[category] ?? category
   )
 }
@@ -133,7 +133,7 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
       </div>
     </div>
 
-    <div class="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+    <div class="min-h-0 flex-1 scrollbar-thin overflow-y-auto">
       <div class="border-b border-(--border-color) p-3">
         <div class="space-y-2">
           <button
@@ -158,16 +158,22 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
                 <div class="mt-1 text-xs text-(--text-muted)">
                   {{ source.metadata?.backend ?? t('common.unknownBackend') }}
                   <template v-if="source.metadata?.n_x !== undefined">
-                    · {{ t('sourceLibrary.varStats', {
-                      n_x: source.metadata.n_x ?? 0,
-                      n_u: source.metadata.n_u ?? 0,
-                      n_y: source.metadata.n_y ?? 0,
-                    }) }}
+                    ·
+                    {{
+                      t('sourceLibrary.varStats', {
+                        n_x: source.metadata.n_x ?? 0,
+                        n_u: source.metadata.n_u ?? 0,
+                        n_y: source.metadata.n_y ?? 0,
+                      })
+                    }}
                   </template>
                 </div>
               </div>
               <BaseStatBadge v-if="catalogStore.loadedSources[source.id]" tone="success">
                 {{ t('common.loaded') }}
+              </BaseStatBadge>
+              <BaseStatBadge v-else-if="source.metadata?.live" tone="accent">
+                {{ t('common.live') }}
               </BaseStatBadge>
             </div>
           </button>

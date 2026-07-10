@@ -26,6 +26,9 @@ export const useSeriesStore = defineStore('series', () => {
   const maxPoints = ref(1600)
   const error = ref<string | null>(null)
   const refreshVersion = ref(0)
+  const livePaused = ref(false)
+  const liveFollowLatest = ref(true)
+  const liveWindowSeconds = ref(30)
 
   const basketCurveKeys = computed(() => basket.value.map((item) => item.curveKey))
 
@@ -187,6 +190,87 @@ export const useSeriesStore = defineStore('series', () => {
     refreshVersion.value++
   }
 
+  function appendLiveRows(sourceId: string, rows: Array<Record<string, unknown>>) {
+    if (rows.length === 0 || livePaused.value) {
+      return
+    }
+    const nextCache = { ...curveCache.value }
+    let changed = false
+
+    for (const curveRef of Object.values(registry.value)) {
+      if (curveRef.sourceId !== sourceId) {
+        continue
+      }
+      const cacheKeyPrefix = `${curveRef.key}::`
+      for (const cacheKey of Object.keys(nextCache)) {
+        if (!cacheKey.startsWith(cacheKeyPrefix)) {
+          continue
+        }
+        const curve = nextCache[cacheKey]
+        if (!curve) {
+          continue
+        }
+        const additions = rows
+          .filter((row) => Number(row.batch ?? 0) === curveRef.batch)
+          .map((row) => [Number(row.time), Number(row[curveRef.column])] as [number, number])
+          .filter(([time, value]) => Number.isFinite(time) && Number.isFinite(value))
+        if (additions.length === 0) {
+          continue
+        }
+        let points = [...curve.points, ...additions]
+        if (liveFollowLatest.value) {
+          const latestTime = points[points.length - 1]?.[0]
+          if (latestTime !== undefined) {
+            const minTime = latestTime - liveWindowSeconds.value
+            points = points.filter((point) => point[0] >= minTime)
+          }
+        }
+        const trimmed = points.slice(Math.max(0, points.length - maxPoints.value))
+        const values = trimmed.map((point) => point[1])
+        const first = trimmed[0]
+        const last = trimmed[trimmed.length - 1]
+        nextCache[cacheKey] = {
+          ...curve,
+          points: trimmed,
+          stats:
+            trimmed.length > 0
+              ? {
+                  min: Math.min(...values),
+                  max: Math.max(...values),
+                  last: last?.[1] ?? 0,
+                  start: first?.[0] ?? 0,
+                  end: last?.[0] ?? 0,
+                }
+              : undefined,
+        }
+        changed = true
+      }
+    }
+
+    if (changed) {
+      curveCache.value = nextCache
+    }
+  }
+
+  function setLivePaused(value: boolean) {
+    livePaused.value = value
+  }
+
+  function setLiveFollowLatest(value: boolean) {
+    liveFollowLatest.value = value
+  }
+
+  function clearLiveCache(sourceIds: string[]) {
+    const liveSourceIds = new Set(sourceIds)
+    const nextCache: Record<string, CurveData> = {}
+    for (const [cacheKey, curve] of Object.entries(curveCache.value)) {
+      if (!liveSourceIds.has(curve.sourceId)) {
+        nextCache[cacheKey] = curve
+      }
+    }
+    curveCache.value = nextCache
+  }
+
   return {
     registry,
     basket,
@@ -196,6 +280,9 @@ export const useSeriesStore = defineStore('series', () => {
     maxPoints,
     error,
     refreshVersion,
+    livePaused,
+    liveFollowLatest,
+    liveWindowSeconds,
     basketCurveKeys,
     ensureCurveRef,
     ensureCurveRefs,
@@ -208,5 +295,9 @@ export const useSeriesStore = defineStore('series', () => {
     ensureCurveData,
     hydrateWorkspace,
     invalidateCache,
+    appendLiveRows,
+    clearLiveCache,
+    setLiveFollowLatest,
+    setLivePaused,
   }
 })

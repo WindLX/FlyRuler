@@ -24,6 +24,7 @@ export interface FileMetadata {
   save_timestamp: string
   columns: string[]
   compiled_model?: CompiledModelMeta
+  live?: boolean
 }
 
 export interface DataSourceSummary {

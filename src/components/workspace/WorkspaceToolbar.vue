@@ -6,10 +6,14 @@ import {
   Languages,
   MoveHorizontal,
   PanelLeft,
+  Pause,
+  Play,
   Plus,
+  Radio,
   RefreshCw,
   Rows3,
   SunMoon,
+  Trash2,
 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 
@@ -80,6 +84,25 @@ function toggleSync() {
 
 function createEmptyChart() {
   chartStore.addChart()
+}
+
+function toggleLivePaused() {
+  seriesStore.setLivePaused(!seriesStore.livePaused)
+}
+
+function toggleLiveFollowLatest() {
+  seriesStore.setLiveFollowLatest(!seriesStore.liveFollowLatest)
+}
+
+function clearLiveCurves() {
+  const liveSourceIds = catalogStore.catalog
+    .filter((source) => source.metadata?.live)
+    .map((source) => source.id)
+  seriesStore.clearLiveCache(liveSourceIds)
+  uiStore.pushToast({
+    title: t('toolbar.clearLiveCache'),
+    tone: 'info',
+  })
 }
 
 async function handleReload() {
@@ -156,6 +179,24 @@ async function handleReload() {
         <BaseButton tone="ghost" size="sm" @click="uiStore.toggleTheme()">
           <SunMoon class="h-4 w-4" />
           {{ uiStore.theme === 'dark' ? t('common.dark') : t('common.light') }}
+        </BaseButton>
+      </div>
+
+      <div class="toolbar-group">
+        <BaseButton tone="ghost" size="sm" @click="toggleLivePaused">
+          <Play v-if="seriesStore.livePaused" class="h-4 w-4" />
+          <Pause v-else class="h-4 w-4" />
+          {{ seriesStore.livePaused ? t('toolbar.resumeLive') : t('toolbar.pauseLive') }}
+        </BaseButton>
+        <BaseButton tone="ghost" size="sm" @click="toggleLiveFollowLatest">
+          <Radio class="h-4 w-4" />
+          {{
+            seriesStore.liveFollowLatest ? t('toolbar.followLiveOn') : t('toolbar.followLiveOff')
+          }}
+        </BaseButton>
+        <BaseButton tone="ghost" size="sm" @click="clearLiveCurves">
+          <Trash2 class="h-4 w-4" />
+          Clear live
         </BaseButton>
       </div>
 

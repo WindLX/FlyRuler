@@ -44,6 +44,7 @@ export const messages = {
       action: '操作',
       curve: '曲线',
       series: '曲线',
+      live: '实时',
     },
     toolbar: {
       description: '在不同数据源、批次和变量之间比较原子时间序列',
@@ -53,6 +54,11 @@ export const messages = {
       reloadDescription: '目录和曲线数据已重新加载',
       reloadFailedTitle: '刷新失败',
       reloadFailedDescription: '无法重新加载数据，请稍后重试',
+      clearLiveCache: '实时缓存已清空',
+      resumeLive: '恢复实时',
+      pauseLive: '暂停实时',
+      followLiveOn: '跟随实时',
+      followLiveOff: '取消跟随实时',
     },
     canvas: {
       title: '图表画布',
@@ -98,7 +104,7 @@ export const messages = {
         y: '输出',
         u: '输入',
         p: '参数',
-        monitor: '监视量',
+        effect: '监视量',
       },
     },
     basketPanel: {
@@ -202,6 +208,7 @@ export const messages = {
       action: 'Action',
       curve: 'Curve',
       series: 'Series',
+      live: 'Live',
     },
     toolbar: {
       description: 'Compare atomic time-series across sources, batches, and variables',
@@ -211,6 +218,11 @@ export const messages = {
       reloadDescription: 'Catalog and curve data have been refreshed',
       reloadFailedTitle: 'Reload failed',
       reloadFailedDescription: 'Unable to reload data, please try again later',
+      clearLiveCache: 'Live cache cleared',
+      resumeLive: 'Resume live',
+      pauseLive: 'Pause live',
+      followLiveOn: 'Follow live',
+      followLiveOff: 'Unfollow live',
     },
     canvas: {
       title: 'Chart Canvas',
@@ -258,7 +270,7 @@ export const messages = {
         y: 'Outputs',
         u: 'Inputs',
         p: 'Parameters',
-        monitor: 'Monitor',
+        effect: 'Effect',
       },
     },
     basketPanel: {
