@@ -10,7 +10,7 @@
 - `Signal` 运算符和 `fr.math` 表达式 IR
 - 输入、输出、状态、离散状态、参数和 effects 的统一声明
 - `SystemIR -> Rust analysis -> CodeGen -> CompiledModel`
-- 参数默认值、变量空间、monitor/probe 布局
+- 参数默认值、变量空间、effect/probe 布局
 - 三个 CodeGen 后端：NumPy, CasADi, JAX
 
 Rust FFI 内部仍使用 topology block/system/port 术语；这些是执行图实体，
@@ -87,7 +87,7 @@ Rust 侧负责：
 
 ```bash
 just setup
-just develop
+just build-dev
 just test
 just check
 ```
@@ -142,6 +142,12 @@ JIT 和优化继续由 CodeGen 后端生态承担。
 
 积分器通过 Butcher tableau 在 codegen 时内联展开（Jinja2 模板），不再有
 独立的运行时积分器类。discrete_fn 返回单步积分 `(x_next, xd_next, y, effects)`。
+
+SO3 连续状态默认使用 RKMK 流形积分（`CompilerSpec(so3_integrator="rkmk")`）：
+状态以 4 维单位四元数存储，动力学仍输出 3 维切空间导数。若需要更简单、
+更快、传统仿真中常见的 “四元数欧氏积分 + 归一化投影”，可显式使用
+`CompilerSpec(so3_integrator="projected")`。投影模式在大步长或高角速度下
+几何精度弱于 RKMK，但便于和已有投影式四元数求解器对齐。
 
 
 ## TODO

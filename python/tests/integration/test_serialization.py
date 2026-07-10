@@ -78,7 +78,7 @@ def test_dump_system_preserves_config_and_expression_data() -> None:
         k = fr.param("k", default=np.array([3.0]))
         y = k * u * fr.math.scalar(cfg.gain)
         fr.output("y", y)
-        fr.effects(monitor=y)
+        fr.effects(effect=y)
 
     @fr.system
     def Sys():
@@ -99,7 +99,7 @@ def test_dump_system_preserves_config_and_expression_data() -> None:
     full = fr.dump_system(Sys(name="WithEffects"), include_exprs=True)
     full_block = full["blocks"]["Root.gain"]
     assert full_block["output_exprs"]["y"]["kind"] == "signal"
-    assert full_block["effects"]["monitor"]["kind"] == "signal"
+    assert full_block["effects"]["effect"]["kind"] == "signal"
 
 
 def test_dump_to_file_writes_formal_schema() -> None:

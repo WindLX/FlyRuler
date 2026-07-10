@@ -122,6 +122,26 @@ def _make_spring_mass():
     return S()
 
 
+def _make_so3_rotor_system():
+    """SO3 rotor with tangent-rate input."""
+
+    @fr.block
+    def Rotor():
+        q = fr.state("q", (4,), manifold="SO3")
+        omega = fr.input("omega", 3)
+        fr.dynamics({q: omega})
+        fr.output("q_out", q)
+
+    @fr.system
+    def S():
+        w = fr.input("omega", 3)
+        r = Rotor(name="r")
+        fr.connect(w, r.omega)
+        fr.export(q_out=r.q_out)
+
+    return S()
+
+
 # =============================================================================
 # Structure tests (no backend import needed)
 # =============================================================================
@@ -232,6 +252,35 @@ class TestBackendExecution:
 
         np.testing.assert_allclose(self._as_numpy(xdot_ca), xdot_np, rtol=1e-10)
         np.testing.assert_allclose(self._as_numpy(y_ca), y_np, rtol=1e-10)
+
+    def test_projected_so3_numpy_casadi_jax_match(self):
+        """Projected SO3 integration is backend-consistent."""
+        pytest.importorskip("casadi")
+        pytest.importorskip("jax")
+
+        import casadi as ca
+
+        plan = PyCompiler.compile_from_builder(_make_so3_rotor_system())
+        modules = {
+            "numpy": NumPyCodeGen().generate(plan, so3_integrator="projected"),
+            "casadi": CasADiCodeGen().generate(plan, so3_integrator="projected"),
+            "jax": JAXCodeGen().generate(plan, so3_integrator="projected"),
+        }
+
+        x0 = np.array([1.0, 0.0, 0.0, 0.0])
+        xd0 = np.zeros(0)
+        u0 = np.array([0.1, -0.2, 0.3])
+        p0 = np.zeros(0)
+
+        expected = modules["numpy"].discrete_fn(0.0, x0, xd0, u0, p0)[0]
+        casadi_x = modules["casadi"].discrete_fn(0.0, x0, xd0, u0, p0)[0]
+        jax_x = modules["jax"].discrete_fn(0.0, x0, xd0, u0, p0)[0]
+
+        np.testing.assert_allclose(
+            np.asarray(ca.DM(casadi_x)).flatten(), expected, rtol=1e-10
+        )
+        np.testing.assert_allclose(np.asarray(jax_x), expected, rtol=1e-6, atol=1e-8)
+        assert abs(np.linalg.norm(expected) - 1.0) < 2e-9
 
     def test_casadi_vs_numpy_row_major_reshape(self):
         """CasADi reshape must preserve NumPy/FlyRuler row-major semantics."""

@@ -142,29 +142,29 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 
 ### 3.4 跨边界对象总览
 
-| 方向 | 阶段 | 跨边界的对象 | 说明 |
-|------|------|-------------|------|
-| Python→Rust | 声明 | `PySignal`, `PyResource` | 表达式树句柄，按需创建 |
-| Python→Rust | 声明 | `PyIrBuilder` 方法调用 | `add_input`, `add_connection`, ... |
-| Python→Rust | 编译 | `PyIrBuilder` (整个 builder) | `PyCompiler.compile_from_builder(builder)` |
-| Rust→Python | 编译 | `PyCompiledPlan` | 完整编译产物（只读） |
-| Rust→Python | 编译 | `PyBlockContext[]` | 每块执行上下文（path, slices, routes） |
-| Rust→Python | 编译 | `PyBlockProgram[]` | 每块表达式程序（PyExprNode 树） |
-| Rust→Python | 编译 | `PyVectorLayout` | 6 路 SignalMapping + manifold_indices |
-| Rust→Python | 编译 | `PyConnectionPlan` | 路由表（sink→source） |
-| Rust→Python | 编译 | `PySlicePlan` × 6 | 平坦向量切片方案 |
-| Rust→Python | 编译 | `PyVariableSpacePlan` × 6 | 变量空间元数据（refs + defaults） |
-| Rust→Python | 运行时 | `get_op_spec(op)` | 唯一的执行时 FFI 调用（返回字符串） |
+| 方向        | 阶段   | 跨边界的对象                 | 说明                                       |
+| ----------- | ------ | ---------------------------- | ------------------------------------------ |
+| Python→Rust | 声明   | `PySignal`, `PyResource`     | 表达式树句柄，按需创建                     |
+| Python→Rust | 声明   | `PyIrBuilder` 方法调用       | `add_input`, `add_connection`, ...         |
+| Python→Rust | 编译   | `PyIrBuilder` (整个 builder) | `PyCompiler.compile_from_builder(builder)` |
+| Rust→Python | 编译   | `PyCompiledPlan`             | 完整编译产物（只读）                       |
+| Rust→Python | 编译   | `PyBlockContext[]`           | 每块执行上下文（path, slices, routes）     |
+| Rust→Python | 编译   | `PyBlockProgram[]`           | 每块表达式程序（PyExprNode 树）            |
+| Rust→Python | 编译   | `PyVectorLayout`             | 6 路 SignalMapping + manifold_indices      |
+| Rust→Python | 编译   | `PyConnectionPlan`           | 路由表（sink→source）                      |
+| Rust→Python | 编译   | `PySlicePlan` × 6            | 平坦向量切片方案                           |
+| Rust→Python | 编译   | `PyVariableSpacePlan` × 6    | 变量空间元数据（refs + defaults）          |
+| Rust→Python | 运行时 | `get_op_spec(op)`            | 唯一的执行时 FFI 调用（返回字符串）        |
 
 ### 3.5 不跨越 FFI 边界的内容
 
-| 对象 | 原因 |
-|------|------|
-| 数值数组（numpy/CasADi/JAX） | 编译产物只描述布局，数值在 Python 闭包内流动 |
-| `BlockId`, `PortId`, `SystemId` | 编译时转换为稳定 path 字符串 |
-| `MathBackend` 实现 | Rust 核不知后端存在；通过 `get_op_spec` 按名分发 |
-| 积分器运行时类 | 已移除 — 积分器在 codegen 时内联为 Butcher tableau |
-| `VariableSpace` | Python 侧从 `PyVariableSpacePlan` 构建 |
+| 对象                            | 原因                                               |
+| ------------------------------- | -------------------------------------------------- |
+| 数值数组（numpy/CasADi/JAX）    | 编译产物只描述布局，数值在 Python 闭包内流动       |
+| `BlockId`, `PortId`, `SystemId` | 编译时转换为稳定 path 字符串                       |
+| `MathBackend` 实现              | Rust 核不知后端存在；通过 `get_op_spec` 按名分发   |
+| 积分器运行时类                  | 已移除 — 积分器在 codegen 时内联为 Butcher tableau |
+| `VariableSpace`                 | Python 侧从 `PyVariableSpacePlan` 构建             |
 
 ## 4. 核心实体模型
 
@@ -236,6 +236,12 @@ compile_system_ir_inner(system_ir)  [ffi/compiled.rs]
 6. 生成的源码中有 `continuous_fn` / `constrain_fn` / `discrete_fn`；`discrete_fn` 内联 Butcher tableau 积分器返回单步积分 `(x_next, xd_next, y, effects)`，支持 Euler / Midpoint / Heun / RK4 / Bogacki-Shampine / Dormand-Prince 5/8
 7. 约束在积分后通过 `constrain_fn` 施加；JAX 后端生成单步 JAX 函数
 8. 记录器将结果输出为 Parquet 等外部格式
+
+SO3 状态有两种 codegen 积分策略，由 `CompilerSpec.so3_integrator` 选择：
+1. 默认 `"rkmk"` 使用 Lie-group RKMK（`q_next = q * Exp(phi)`），几何一致性更好；
+2. `"projected"` 使用四元数欧氏更新后单位范数投影（`normalize(q + 0.5*q⊗[0,phi])`），更简单快速，也更接近许多传统仿真器的约束处理方式。
+
+两种策略都保持建模接口一致：SO3 state 以 4 维 quaternion 存储，`fr.dynamics` 对该 state 仍提供 3 维切空间导数。
 
 `fly_ruler_core` 覆盖第 2 到第 6 步之间的 Rust 编译与 CodeGen 源码生成。
 

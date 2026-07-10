@@ -1190,10 +1190,8 @@ class TestScalarLiteralLowering:
 class TestSO3Integration:
     """Integration tests for SO3 quaternion dynamics with RKMK."""
 
-    def test_so3_continuous_fn_returns_tangent_dim(self):
-        """continuous_fn returns tangent (3,) for SO3 state (4,)."""
-        from fly_ruler_core._core import PyCompiler
-
+    @staticmethod
+    def _make_rotor_system():
         @fr.block
         def Rotor():
             q = fr.state("q", (4,), manifold="SO3")
@@ -1208,7 +1206,13 @@ class TestSO3Integration:
             fr.connect(w, r.omega)
             fr.export(q_out=r.q_out)
 
-        plan = PyCompiler.compile_from_builder(S())
+        return S()
+
+    def test_so3_continuous_fn_returns_tangent_dim(self):
+        """continuous_fn returns tangent (3,) for SO3 state (4,)."""
+        from fly_ruler_core._core import PyCompiler
+
+        plan = PyCompiler.compile_from_builder(self._make_rotor_system())
         gen = NumPyCodeGen()
         module = gen.generate(plan)
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
@@ -1221,21 +1225,7 @@ class TestSO3Integration:
         """discrete_fn with SO3 uses RKMK (q_next = q * Exp(k*dt))."""
         from fly_ruler_core._core import PyCompiler
 
-        @fr.block
-        def Rotor():
-            q = fr.state("q", (4,), manifold="SO3")
-            omega = fr.input("omega", 3)
-            fr.dynamics({q: omega})
-            fr.output("q_out", q)
-
-        @fr.system
-        def S():
-            w = fr.input("omega", 3)
-            r = Rotor(name="r")
-            fr.connect(w, r.omega)
-            fr.export(q_out=r.q_out)
-
-        plan = PyCompiler.compile_from_builder(S())
+        plan = PyCompiler.compile_from_builder(self._make_rotor_system())
         gen = NumPyCodeGen()
         module = gen.generate(plan)
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
@@ -1261,21 +1251,7 @@ class TestSO3Integration:
 
         from fly_ruler_core._core import PyCompiler
 
-        @fr.block
-        def Rotor():
-            q = fr.state("q", (4,), manifold="SO3")
-            omega = fr.input("omega", 3)
-            fr.dynamics({q: omega})
-            fr.output("q_out", q)
-
-        @fr.system
-        def S():
-            w = fr.input("omega", 3)
-            r = Rotor(name="r")
-            fr.connect(w, r.omega)
-            fr.export(q_out=r.q_out)
-
-        plan = PyCompiler.compile_from_builder(S())
+        plan = PyCompiler.compile_from_builder(self._make_rotor_system())
         module = NumPyCodeGen().generate(plan)
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
 
@@ -1295,21 +1271,7 @@ class TestSO3Integration:
         """RKMK works with multi-stage integrators (RK4 has 4 stages)."""
         from fly_ruler_core._core import PyCompiler
 
-        @fr.block
-        def Rotor():
-            q = fr.state("q", (4,), manifold="SO3")
-            omega = fr.input("omega", 3)
-            fr.dynamics({q: omega})
-            fr.output("q_out", q)
-
-        @fr.system
-        def S():
-            w = fr.input("omega", 3)
-            r = Rotor(name="r")
-            fr.connect(w, r.omega)
-            fr.export(q_out=r.q_out)
-
-        plan = PyCompiler.compile_from_builder(S())
+        plan = PyCompiler.compile_from_builder(self._make_rotor_system())
         gen = NumPyCodeGen()
         module = gen.generate(plan, integrator="rk4")
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
@@ -1333,24 +1295,92 @@ class TestSO3Integration:
         """Generated source for SO3 system must contain RKMK markers."""
         from fly_ruler_core._core import PyCompiler
 
-        @fr.block
-        def Rotor():
-            q = fr.state("q", (4,), manifold="SO3")
-            omega = fr.input("omega", 3)
-            fr.dynamics({q: omega})
-            fr.output("q_out", q)
-
-        @fr.system
-        def S():
-            w = fr.input("omega", 3)
-            r = Rotor(name="r")
-            fr.connect(w, r.omega)
-            fr.export(q_out=r.q_out)
-
-        plan = PyCompiler.compile_from_builder(S())
+        plan = PyCompiler.compile_from_builder(self._make_rotor_system())
         gen = NumPyCodeGen()
         src = gen.generate_source(plan)
         assert "_so3_rkmk_sum" in src
+
+    def test_so3_source_contains_projected_markers(self):
+        """Projected SO3 mode emits projection helper instead of RKMK helper."""
+        from fly_ruler_core._core import PyCompiler
+
+        plan = PyCompiler.compile_from_builder(self._make_rotor_system())
+        src = NumPyCodeGen().generate_source(plan, so3_integrator="projected")
+        assert "_so3_projected_sum" in src
+        assert "_so3_rkmk_sum" not in src
+
+    def test_so3_projected_preserves_unit_norm(self):
+        """Projected quaternion integration normalizes SO3 slices."""
+        from fly_ruler_core._core import PyCompiler
+
+        plan = PyCompiler.compile_from_builder(self._make_rotor_system())
+        module = NumPyCodeGen().generate(plan, so3_integrator="projected")
+        x = np.array([1.0, 0.0, 0.0, 0.0])
+        xd = np.zeros(0)
+        u = np.array([0.0, 0.0, 0.5])
+        for step in range(5):
+            x, xd, _y, _effects = module.discrete_fn(
+                step * 0.01,
+                x,
+                xd,
+                u,
+                np.zeros(0),
+            )
+            assert abs(np.linalg.norm(x) - 1.0) < 1e-7
+
+    def test_so3_projected_close_to_rkmk_for_small_step(self):
+        """Projected and RKMK modes agree closely for small SO3 steps."""
+        from fly_ruler_core._core import PyCompiler
+
+        plan = PyCompiler.compile_from_builder(self._make_rotor_system())
+        rkmk = NumPyCodeGen().generate(plan, dt=1e-4, so3_integrator="rkmk")
+        projected = NumPyCodeGen().generate(plan, dt=1e-4, so3_integrator="projected")
+        x0 = np.array([1.0, 0.0, 0.0, 0.0])
+        u = np.array([0.1, -0.2, 0.3])
+
+        x_rkmk, *_ = rkmk.discrete_fn(0.0, x0, np.zeros(0), u, np.zeros(0))
+        x_projected, *_ = projected.discrete_fn(0.0, x0, np.zeros(0), u, np.zeros(0))
+        np.testing.assert_allclose(x_projected, x_rkmk, rtol=1e-6, atol=1e-8)
+
+    def test_invalid_so3_integrator_reports_clear_error(self):
+        """Invalid SO3 strategy fails before codegen emits source."""
+        from fly_ruler_core._core import PyCompiler
+
+        plan = PyCompiler.compile_from_builder(self._make_rotor_system())
+        with pytest.raises(ValueError, match="so3_integrator"):
+            NumPyCodeGen().generate_source(plan, so3_integrator="bad")
+
+    def test_invalid_compiler_spec_so3_integrator_reports_clear_error(self):
+        """Public CompilerSpec validates SO3 strategy names."""
+        with pytest.raises(ValueError, match="CompilerSpec.so3_integrator"):
+            fr.Compiler(fr.CompilerSpec(so3_integrator="bad"))  # type: ignore[arg-type]
+
+    def test_no_so3_model_same_result_with_projected_option(self):
+        """Projected option has no numerical effect when the model has no SO3."""
+        from fly_ruler_core._core import PyCompiler
+
+        @fr.block
+        def Plant():
+            x = fr.state("x", 1)
+            u = fr.input("u", 1)
+            fr.dynamics({x: u})
+            fr.output("y", x)
+
+        @fr.system
+        def S():
+            u = fr.input("u", 1)
+            p = Plant(name="p")
+            fr.connect(u, p.u)
+            fr.export(y=p.y)
+
+        plan = PyCompiler.compile_from_builder(S())
+        rkmk = NumPyCodeGen().generate(plan, so3_integrator="rkmk")
+        projected = NumPyCodeGen().generate(plan, so3_integrator="projected")
+        args = (0.0, np.array([1.0]), np.zeros(0), np.array([2.0]), np.zeros(0))
+        np.testing.assert_allclose(
+            projected.discrete_fn(*args)[0],
+            rkmk.discrete_fn(*args)[0],
+        )
 
 
 # =============================================================================

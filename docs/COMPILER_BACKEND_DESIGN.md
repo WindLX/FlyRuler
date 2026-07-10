@@ -195,15 +195,15 @@ Rust 编译器只做**分析**，不做**执行**。它不接触任何 Python �
 
 ### 3.1 Rust 编译器需要的信息
 
-| 信息 | 来源 | Rust 是否接收 |
-|------|------|-------------|
-| Block 端口声明（name, dim, dtype, manifold） | PyIrBuilder | ✅ |
-| Block 表达式树（ExprNode） | PyIrBuilder | ✅（纯结构，不含数据） |
-| System 连接关系 | PyIrBuilder | ✅ |
-| Resource 元数据（name, kind, shape, dtype） | PyIrBuilder | ✅ |
-| Resource 实际数据（grid_points, values） | Python 用户 | ❌（Rust 不需要） |
-| Param 默认值（标量/list） | PyIrBuilder | ✅（小量数据，用于常量折叠） |
-| Param 运行时值 | Python 运行时 | ❌ |
+| 信息                                         | 来源          | Rust 是否接收               |
+| -------------------------------------------- | ------------- | --------------------------- |
+| Block 端口声明（name, dim, dtype, manifold） | PyIrBuilder   | ✅                           |
+| Block 表达式树（ExprNode）                   | PyIrBuilder   | ✅（纯结构，不含数据）       |
+| System 连接关系                              | PyIrBuilder   | ✅                           |
+| Resource 元数据（name, kind, shape, dtype）  | PyIrBuilder   | ✅                           |
+| Resource 实际数据（grid_points, values）     | Python 用户   | ❌（Rust 不需要）            |
+| Param 默认值（标量/list）                    | PyIrBuilder   | ✅（小量数据，用于常量折叠） |
+| Param 运行时值                               | Python 运行时 | ❌                           |
 
 ### 3.2 Rust 编译器不做什么
 
@@ -578,12 +578,12 @@ class ResourceProvider:
 
 ### 6.6 为什么 Rust 不持有 Resource 数据
 
-| 原因 | 说明 |
-|------|------|
-| 性能 | grid_points + values 可能是 MB 级，JSON 序列化开销极大 |
-| 必要性 | Rust 编译器只需要 shape/dtype 做布局，不需要数据值 |
-| 灵活性 | 运行时替换 resource 数据不需要重新编译 |
-| 代码生成 | 生成的代码中 resource 是外部引用，与 FlyRuler 解耦 |
+| 原因     | 说明                                                   |
+| -------- | ------------------------------------------------------ |
+| 性能     | grid_points + values 可能是 MB 级，JSON 序列化开销极大 |
+| 必要性   | Rust 编译器只需要 shape/dtype 做布局，不需要数据值     |
+| 灵活性   | 运行时替换 resource 数据不需要重新编译                 |
+| 代码生成 | 生成的代码中 resource 是外部引用，与 FlyRuler 解耦     |
 
 ---
 
@@ -891,6 +891,7 @@ class CompilerSpec:
     """编译规格 — 单字段控制 codegen + runtime backend。"""
     backend: str = "numpy"            # "numpy" / "casadi" / "jax"
     integrator: str | None = None     # "euler" / "rk4" / … (默认 "euler")
+    so3_integrator: SO3Integrator = "rkmk"      # "rkmk" / "projected"
     dt: float = 0.01
     output_dir: str | None = None     # 可选：导出生成源码到文件系统
 
@@ -919,6 +920,7 @@ class Compiler(Generic[Symbol]):
         module = codegen.generate(
             plan, resource_map=resource_map,
             dt=self.spec.dt, integrator=self.spec.integrator or "euler",
+            so3_integrator=self.spec.so3_integrator,
             output_dir=self.spec.output_dir,
         )
 
@@ -991,17 +993,17 @@ eval 模式已完全移除（Phase J，2026-06-06）。当前只有 CodeGen 模�
 
 ## 附录：术语表
 
-| 术语 | 含义 |
-|------|------|
-| **CompilationReport** | Rust 编译器生成的纯元数据报告，不含数据内容 |
-| **BlockProgram** | 单个 Block 的计算程序，包含 ExprNode 树 |
-| **CodeGen** | 代码生成器，将编译报告 + ExprNode 转为 Python 代码 |
-| **GeneratedModule** | CodeGen 的产物，包含 continuous_fn 等函数 |
-| **GeneratedModel** | 运行时包装对象，包含底层函数 + 语义化接口 |
-| **ResourceProvider** | Resource 数据的提供者，通过路径返回数据 |
-| **SlicePlan** | 扁平向量 ↔ 结构化信号的映射计划 |
-| **VariableSpacePlan** | 包含丰富元数据的变量空间计划（含名称、维度、流形等） |
-| **Flat Vector** | 连续的一维数组，所有信号按 SlicePlan 排列 |
+| 术语                   | 含义                                                   |
+| ---------------------- | ------------------------------------------------------ |
+| **CompilationReport**  | Rust 编译器生成的纯元数据报告，不含数据内容            |
+| **BlockProgram**       | 单个 Block 的计算程序，包含 ExprNode 树                |
+| **CodeGen**            | 代码生成器，将编译报告 + ExprNode 转为 Python 代码     |
+| **GeneratedModule**    | CodeGen 的产物，包含 continuous_fn 等函数              |
+| **GeneratedModel**     | 运行时包装对象，包含底层函数 + 语义化接口              |
+| **ResourceProvider**   | Resource 数据的提供者，通过路径返回数据                |
+| **SlicePlan**          | 扁平向量 ↔ 结构化信号的映射计划                        |
+| **VariableSpacePlan**  | 包含丰富元数据的变量空间计划（含名称、维度、流形等）   |
+| **Flat Vector**        | 连续的一维数组，所有信号按 SlicePlan 排列              |
 | **Semantic Interface** | 通过端口名（字符串）操作信号的接口，如 build_x / get_x |
 
 ---
@@ -1022,6 +1024,7 @@ from fly_ruler_core import Compiler, CompilerSpec
 spec = CompilerSpec(
     backend="numpy",      # 同时决定 codegen + runtime backend
     integrator="rk4",
+    so3_integrator="rkmk",  # 默认；可选 "projected" 做四元数归一化投影
     dt=0.01,
     output_dir="./generated",  # 输出目录
 )

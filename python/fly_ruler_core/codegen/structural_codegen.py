@@ -30,6 +30,7 @@ from ..artifacts import (
     ResourceMap,
     StepFn,
 )
+from ..basic import SO3Integrator
 from ..payloads import collect_payload_arrays, payload_expr, write_payload_npz
 from .backend import CodeGenBackend
 from .resources import (
@@ -212,6 +213,10 @@ class PythonModuleCodeGen(CodeGenBackend):
         """Emit ``.reshape(-1)`` on an asarray expression."""
         return f"{self._alias}.asarray({expr}).reshape(-1)"
 
+    def _flatten_known_size(self, expr: str, size: int) -> str:
+        """Emit a flat-vector expression when the flattened size is known."""
+        return self._asarray_reshape_minus_one(expr)
+
     def _concatenate(self, parts: str, axis: int = 0) -> str:
         """Emit a concatenation expression, e.g. ``'np.concatenate(parts, axis=0)'``."""
         return f"{self._alias}.concatenate({parts}, axis={axis})"
@@ -263,6 +268,7 @@ class PythonModuleCodeGen(CodeGenBackend):
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
+        so3_integrator: SO3Integrator = "rkmk",
         output_dir: str | None = None,
     ) -> str:
         """Generate the complete Python source code (no exec).
@@ -273,6 +279,11 @@ class PythonModuleCodeGen(CodeGenBackend):
         If *output_dir* is provided, the source is also written to
         ``<output_dir>/<plan_name>_<backend>.py`` for user inspection.
         """
+
+        if so3_integrator not in ("rkmk", "projected"):
+            raise ValueError(
+                f"so3_integrator must be 'rkmk' or 'projected', got {so3_integrator!r}."
+            )
 
         resource_map = (
             resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
@@ -357,7 +368,9 @@ class PythonModuleCodeGen(CodeGenBackend):
         # ---- SO3 helpers (only when needed) ----
         if has_so3:
             total_nx = dims.n_continuous_states
-            self._emit_so3_helpers(w, so3_slices, total_nx)
+            self._emit_so3_helpers(
+                w, so3_slices, total_nx, so3_integrator=so3_integrator
+            )
 
         # ---- system-level functions ----
         w("")
@@ -368,6 +381,7 @@ class PythonModuleCodeGen(CodeGenBackend):
             w,
             integrator=integrator,
             so3_slices=so3_slices,
+            so3_integrator=so3_integrator,
         )
 
         source_text = "\n".join(lines)
@@ -394,6 +408,7 @@ class PythonModuleCodeGen(CodeGenBackend):
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
+        so3_integrator: SO3Integrator = "rkmk",
         output_dir: str | None = None,
     ) -> GeneratedModule[object]:
         """Generate a complete Python module from *plan*.
@@ -406,7 +421,12 @@ class PythonModuleCodeGen(CodeGenBackend):
         ``<output_dir>/<plan_name>_<backend>.py``.
         """
         source_code = self.generate_source(
-            plan, resource_map, dt=dt, integrator=integrator, output_dir=output_dir
+            plan,
+            resource_map,
+            dt=dt,
+            integrator=integrator,
+            so3_integrator=so3_integrator,
+            output_dir=output_dir,
         )
 
         # Execute the generated code to extract callables.
@@ -708,7 +728,27 @@ class PythonModuleCodeGen(CodeGenBackend):
         Both use ``system_functions.jinja2`` — a single template that emits
         both functions to avoid splitting tightly-coupled context-building.
         """
+        routing = plan.routing
+        if routing is None:
+            raise RuntimeError("Compiled plan missing routing metadata")
+
         output_routes = list(layout.outputs) if layout else []
+        output_route_items = []
+        for signal_path, _start, size, _shape in sorted(
+            output_routes, key=lambda x: x[1]
+        ):
+            src_path = routing.get_source(signal_path)
+            output_route_items.append(
+                {
+                    "sink": repr(signal_path),
+                    "src": repr(src_path),
+                    "start": _start,
+                    "size": size,
+                    "flatten_expr": self._flatten_known_size(
+                        f"signal_bus[{src_path!r}]", size
+                    ),
+                }
+            )
 
         def _local(path: str) -> str:
             return path.rsplit("::", 1)[-1] if "::" in path else path
@@ -866,8 +906,7 @@ class PythonModuleCodeGen(CodeGenBackend):
             phase2_blocks=phase2_blocks,
             constrain_blocks=constrain_blocks,
             continuous_states=continuous_states,
-            output_routes=output_routes,
-            flatten_fn=self._asarray_reshape_minus_one("signal_bus[src_path]"),
+            output_routes=output_route_items,
             zeros_fn=self._zeros("(size,)"),
             zeros0_fn=self._zeros("(0,)"),
             cat_fn=self._concatenate("y_parts"),
@@ -888,14 +927,12 @@ class PythonModuleCodeGen(CodeGenBackend):
         w: _Emitter,
         integrator: str = "euler",
         so3_slices: list[tuple[int, int, int, int]] | None = None,
+        so3_integrator: SO3Integrator = "rkmk",
     ) -> None:
         """Emit discrete_fn with an inlined Butcher-tableau integrator.
 
-        SO3 states use RKMK (Lie-group) integration:
-        ``q_next = q * Exp(k * dt)`` instead of ``x + k*dt``.
-        The template performs element-wise addition for all stages;
-        we post-process the source to replace the SO3 stage/assembly
-        additions with RKMK operations where needed.
+        SO3 states use the selected geometric strategy instead of raw
+        element-wise addition between quaternion storage and tangent vectors.
         """
         from ..integrator.tableau import get_tableau
 
@@ -942,6 +979,7 @@ class PythonModuleCodeGen(CodeGenBackend):
             stages=stages,
             active_b=active_b,
             has_so3=bool(so3),
+            so3_integrator=so3_integrator,
             alias=self._alias,
             norm_fn=self._norm_fn,
             array_fn=self._array_fn,
@@ -969,14 +1007,16 @@ class PythonModuleCodeGen(CodeGenBackend):
         w: _Emitter,
         so3_slices: list[tuple[int, int, int, int]],
         total_nx: int = 0,
+        *,
+        so3_integrator: SO3Integrator = "rkmk",
     ) -> None:
         """Emit module-level SO3 math helpers using the Jinja2 template.
 
         Backend API differences (``norm_2`` vs ``linalg.norm``, etc.) are
         resolved via property hooks; all backends share the same template.
 
-        Also emits the ``_so3_rkmk_sum`` helper that piecewise-applies
-        RKMK integration to flat state vectors containing SO3 quaternions.
+        Also emits the selected piecewise SO3 summation helper for flat state
+        vectors containing SO3 quaternions.
         """
         # SO3 math helpers (quat_normalize, quat_multiply, exp, dexp_inv)
         quat_multiply_expr = self._array_from_scalars(
@@ -995,6 +1035,9 @@ class PythonModuleCodeGen(CodeGenBackend):
                 "sinc_half * phi[2]",
             ]
         )
+        tangent_quat_expr = self._array_from_scalars(
+            ["0.0", "phi[0]", "phi[1]", "phi[2]"]
+        )
         src = render(
             "so3_helpers.jinja2",
             alias=self._alias,
@@ -1005,13 +1048,14 @@ class PythonModuleCodeGen(CodeGenBackend):
             sin_fn=self._sin_fn,
             cos_fn=self._cos_fn,
             quat_multiply_expr=quat_multiply_expr,
+            tangent_quat_expr=tangent_quat_expr,
             so3_exp_expr=so3_exp_expr,
         )
         w(src)
 
         w("")
 
-        # RKMK sum helper — piecewise x + k*dt with Lie-group for SO3
+        # Build common piecewise segments for SO3-aware x + k*dt helpers.
         if so3_slices:
             sorted_slices = sorted(so3_slices, key=lambda x: x[0])
 
@@ -1061,12 +1105,20 @@ class PythonModuleCodeGen(CodeGenBackend):
                         "kdt_end": kdt_cursor + size,
                     }
                 )
-            rkmk_src = render(
-                "so3_rkmk_sum.jinja2",
-                segments=segments,
-                concat_fn=self._concatenate("parts"),
-            )
-            w(rkmk_src)
+            if so3_integrator == "projected":
+                projected_src = render(
+                    "so3_projected_sum.jinja2",
+                    segments=segments,
+                    concat_fn=self._concatenate("parts"),
+                )
+                w(projected_src)
+            else:
+                rkmk_src = render(
+                    "so3_rkmk_sum.jinja2",
+                    segments=segments,
+                    concat_fn=self._concatenate("parts"),
+                )
+                w(rkmk_src)
             w("")
 
     def _emit_so3_apply_exp(

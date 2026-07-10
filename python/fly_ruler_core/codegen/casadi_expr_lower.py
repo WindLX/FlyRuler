@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
+from typing import Protocol, cast
+
 from .._core import PyExprNode, get_op_spec
 from .expr_common import ExpressionLoweringCommon
+
+
+class _CasADiShapeHooks(Protocol):
+    def _reshape(self, expr: str, shape: str) -> str: ...
+
+    def _flatten(self, expr: str) -> str: ...
 
 
 class CasADiExpressionLowerer(ExpressionLoweringCommon):
@@ -33,6 +41,9 @@ class CasADiExpressionLowerer(ExpressionLoweringCommon):
 
     def _empty_array_expr(self) -> str:
         return f"{self._alias}.DM([])"
+
+    def _shape_hooks(self) -> _CasADiShapeHooks:
+        return cast(_CasADiShapeHooks, self)
 
     def _lower_expr(self, node: PyExprNode, var_env: dict[str, str]) -> str:
         op = node.op
@@ -83,13 +94,15 @@ class CasADiExpressionLowerer(ExpressionLoweringCommon):
                 if shape_node is not None:
                     shape_value = shape_node.value
                     if isinstance(shape_value, list):
-                        return self._reshape(
+                        return self._shape_hooks()._reshape(
                             args_lowered[0],
                             repr(tuple(int(v) for v in shape_value)),
                         )
                     if isinstance(shape_value, tuple):
-                        return self._reshape(args_lowered[0], repr(shape_value))
-                return self._reshape(args_lowered[0], args_lowered[1])
+                        return self._shape_hooks()._reshape(
+                            args_lowered[0], repr(shape_value)
+                        )
+                return self._shape_hooks()._reshape(args_lowered[0], args_lowered[1])
 
         if op == "resource_call":
             return self._lower_resource_call(node, var_env)
@@ -114,17 +127,17 @@ class CasADiExpressionLowerer(ExpressionLoweringCommon):
                     items = first.items or []
                     n_rows = len(items)
                     if n_rows > 0:
-                        return self._reshape(
+                        return self._shape_hooks()._reshape(
                             f"{self._alias}.vertcat({args_lowered[0]})",
                             f"({n_rows}, -1)",
                         )
-                return self._reshape(
+                return self._shape_hooks()._reshape(
                     f"{self._alias}.vertcat({args_lowered[0]})", "(-1, 1)"
                 )
             if op == "scalar":
                 return f"{self._alias}.SX({args_lowered[0]})"
             if op == "flatten":
-                return self._flatten(args_lowered[0])
+                return self._shape_hooks()._flatten(args_lowered[0])
             if op == "concatenate":
                 first = (node.args or [])[0]
                 if first is not None and first.kind == "list":

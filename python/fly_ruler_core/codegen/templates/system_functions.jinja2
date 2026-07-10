@@ -55,8 +55,9 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat):
     # Assemble y from output routing
 {% if output_routes %}
     y_parts = []
-    for _sink, src_path, _start, _size in _OUTPUT_ROUTES:
-        y_parts.append({{ flatten_fn }})
+{% for route in output_routes %}
+    y_parts.append({{ route.flatten_expr }})
+{% endfor %}
     y_flat = {{ cat_fn }}
 {% else %}
     y_flat = {{ zeros0_fn }}

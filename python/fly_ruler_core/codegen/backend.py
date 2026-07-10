@@ -14,6 +14,7 @@ from typing import Any
 
 from .._core import PyCompiledPlan, PyExprNode
 from ..artifacts import GeneratedModule, ResourceMap
+from ..basic import SO3Integrator
 
 
 class CodeGenBackend(ABC):
@@ -37,6 +38,7 @@ class CodeGenBackend(ABC):
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
+        so3_integrator: SO3Integrator = "rkmk",
         output_dir: str | None = None,
     ) -> GeneratedModule[Any]:
         """Generate a complete Python module from a compilation plan.
@@ -52,6 +54,10 @@ class CodeGenBackend(ABC):
         integrator : str
             Integrator method name (e.g. ``"euler"``, ``"rk4"``, ``"midpoint"``).
             Codegens an inlined Butcher-tableau-based integrator.
+        so3_integrator : str
+            SO3 state integration strategy: ``"rkmk"`` for Lie-group RKMK,
+            or ``"projected"`` for Euclidean quaternion integration followed
+            by unit-norm projection.
         output_dir : str | None
             Optional output directory. When set, the generated Python source
             is written to ``<output_dir>/<plan_name>_<backend>_flyruler.py``
@@ -71,6 +77,7 @@ class CodeGenBackend(ABC):
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
+        so3_integrator: SO3Integrator = "rkmk",
         output_dir: str | None = None,
     ) -> str:
         """Generate source code only (no exec).

@@ -1,0 +1,25 @@
+def _so3_projected_sum(x, k_dt):
+    """Compute x + k_dt with quaternion projection for SO3 states.
+
+    Euclidean states use element-wise addition.  SO3 tangent increments are
+    converted to quaternion increments with
+    ``dq = 0.5 * q * [0, delta_phi]`` and projected back to unit norm.
+    """
+    parts = []
+{% for seg in segments %}
+{% if seg.kind == "euclidean" %}
+    parts.append(x[{{ seg.x_start }}:{{ seg.x_end }}] + k_dt[{{ seg.kdt_start }}:{{ seg.kdt_end }}])
+{% else %}
+    q_{{ seg.index }} = x[{{ seg.ss }}:{{ seg.se }}]
+    phi_{{ seg.index }} = k_dt[{{ seg.ts }}:{{ seg.te }}]
+    dq_{{ seg.index }} = 0.5 * _so3_quat_multiply(
+        q_{{ seg.index }}, _so3_tangent_quat(phi_{{ seg.index }}))
+    q_new_{{ seg.index }} = _so3_quat_normalize(q_{{ seg.index }} + dq_{{ seg.index }})
+    parts.append(q_new_{{ seg.index }})
+{% endif %}
+{% endfor %}
+{% if segments|length == 1 %}
+    return parts[0]
+{% else %}
+    return {{ concat_fn }}
+{% endif %}

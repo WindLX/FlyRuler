@@ -9,6 +9,7 @@ from typing import Any, Generic, TypeVar, cast
 from ._core import PyCompiledPlan, PyCompiler, PyIrBuilder
 from .artifacts import GeneratedModule
 from .backend_spec import Backend
+from .basic import SO3Integrator
 from .runtime import CompiledModel
 
 ArrayT = TypeVar("ArrayT")
@@ -30,6 +31,7 @@ class CompilerSpec(Generic[ArrayT]):
 
     backend: Backend[ArrayT] = field(default_factory=_default_backend)
     integrator: str | None = None
+    so3_integrator: SO3Integrator = "rkmk"
     dt: float = 0.01
     output_dir: str | None = None
 
@@ -44,6 +46,11 @@ class Compiler(Generic[ArrayT]):
                 "CompilerSpec.backend must be a backend object such as "
                 "fr.backends.numpy, fr.backends.casadi, or fr.backends.jax."
             )
+        if self.spec.so3_integrator not in ("rkmk", "projected"):
+            raise ValueError(
+                "CompilerSpec.so3_integrator must be 'rkmk' or 'projected', "
+                f"got {self.spec.so3_integrator!r}."
+            )
 
     def compile(self, source: PyIrBuilder) -> CompiledModel[ArrayT]:
         """Compile *source* into a ``CompiledModel``."""
@@ -57,6 +64,7 @@ class Compiler(Generic[ArrayT]):
                 plan,
                 dt=self.spec.dt,
                 integrator=self.spec.integrator or "euler",
+                so3_integrator=self.spec.so3_integrator,
                 output_dir=self.spec.output_dir,
             ),
         )

@@ -145,6 +145,10 @@ class FakeCodeGen(StructuralCodeGen):
         self.calls.append(("_asarray_reshape_minus_one", (expr,), {}))
         return f"FK.arr_r1({expr})"
 
+    def _flatten_known_size(self, expr: str, size: int) -> str:
+        self.calls.append(("_flatten_known_size", (expr, size), {}))
+        return self._asarray_reshape_minus_one(expr)
+
     def _concatenate(self, parts: str, axis: int = 0) -> str:
         self.calls.append(("_concatenate", (parts, axis), {}))
         return f"FK.concat({parts}, axis={axis})"
@@ -246,10 +250,10 @@ class TestHookCallPresence:
         gen.generate(empty_plan)
         assert "_concatenate" in _hook_names(gen.calls)
 
-    def test_asarray_reshape_minus_one_is_called(self, empty_plan):
+    def test_flatten_known_size_is_called_for_outputs(self, simple_block_plan):
         gen = FakeCodeGen()
-        gen.generate(empty_plan)
-        assert "_asarray_reshape_minus_one" in _hook_names(gen.calls)
+        gen.generate(simple_block_plan)
+        assert "_flatten_known_size" in _hook_names(gen.calls)
 
     def test_emit_resource_init_is_called(self, empty_plan):
         gen = FakeCodeGen()

@@ -32,23 +32,23 @@ just setup
 ### 构建
 
 ```bash
-just develop
+just build-dev
 just build
-just rebuild
+just build-clean
 ```
 
 说明：
 
-- `just develop` 用于开发模式构建并安装 Python 扩展
+- `just build-dev` 用于开发模式构建并安装 Python 扩展
 - `just build` 仅构建 Rust 侧
-- `just rebuild` 用于全量重建
+- `just build-clean` 用于全量重建
 
 ### 测试
 
 ```bash
 just test
-just test-rs
-just test-py
+just test-rust
+just test-python
 ```
 
 如果需要聚焦某一侧问题，优先分别运行 Rust 和 Python 测试。
@@ -66,7 +66,7 @@ just fix
 ### 日常开发
 
 1. 修改 Rust 或 Python 代码
-2. 运行 `just develop`
+2. 运行 `just build-dev`
 3. 运行 `just test`
 4. 运行 `just check`
 
@@ -112,7 +112,7 @@ packages/fly_ruler_core/
 优先执行：
 
 ```bash
-just develop
+just build-dev
 ```
 
 ### Rust 或 Python 测试不一致
@@ -120,8 +120,8 @@ just develop
 先分开运行：
 
 ```bash
-just test-rs
-just test-py
+just test-rust
+just test-python
 ```
 
 ### 结构变更后文档不同步
@@ -131,4 +131,4 @@ just test-py
 1. `README.md`
 2. `docs/ARCHITECTURE.md`
 3. `fly_ruler_docs`
-4. 仓库级 `CLAUDE.md`
+4. 仓库级 `AGENTS.md`

@@ -164,6 +164,12 @@ class CasADiCodeGen(CasADiExpressionLowerer, PythonModuleCodeGen):
         """Flatten with NumPy row-major semantics."""
         return f"{self._alias}.vec(({expr}).T)"
 
+    def _flatten_known_size(self, expr: str, size: int) -> str:
+        """Flatten a known-size value without runtime shape branching."""
+        if size == 1:
+            return f"{self._alias}.vec({self._alias}.vertcat({expr}))"
+        return self._asarray_reshape_minus_one(expr)
+
     def _reshape(self, expr: str, shape: str) -> str:
         """Emit row-major reshape using CasADi's column-major primitive.
 

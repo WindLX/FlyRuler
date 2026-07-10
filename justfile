@@ -33,7 +33,7 @@ update-deps:
 # ============================================================
 
 # 编译 Rust 代码为 Python 扩展（开发模式）
-develop: 
+build-dev:
     echo "Building extension module in development mode..."
     uv run maturin develop --release
     echo "✓ Build complete!"
@@ -43,33 +43,33 @@ build:
     cargo build --release
 
 # 完整重新编译
-rebuild: clean build
+build-clean: clean build
 
 # ============================================================
 # 测试
 # ============================================================
 
 # 运行 Python 单元测试
-test-py: develop
+test-python: build-dev
     echo "Running Python tests..."
     uv run pytest python/tests -v
 
 # 运行 Rust 单元测试
-test-rs:
+test-rust:
     echo "Running Rust tests..."
     cargo test --lib --all-features -- --test-threads=1
 
 # 运行所有集成测试
-test-integration: develop
+test-integration: build-dev
     echo "Running integration tests..."
     uv run pytest python/tests/integration -v
 
 # 运行所有测试（Rust + Python）
-test: test-rs test-py
+test: test-rust test-python
     echo "✓ All tests passed!"
 
 # 测试覆盖率
-test-coverage: develop
+test-coverage: build-dev
     echo "Generating test coverage..."
     uv run pytest python/tests --cov=fly_ruler_core --cov-report=html --cov-report=term
     echo "Coverage report generated in htmlcov/index.html"
@@ -117,12 +117,12 @@ fix:
 # ============================================================
 
 # 生成 Rust 文档
-doc:
+docs:
     cargo doc --no-deps --document-private-items --release
     echo "Documentation generated in target/doc/"
 
 # 在浏览器中打开文档
-doc-open: doc
+docs-open: docs
     cargo doc --no-deps --document-private-items --release --open
 
 # ============================================================
@@ -130,23 +130,23 @@ doc-open: doc
 # ============================================================
 
 # 构建 wheel 包
-wheel: clean
+build-wheel: clean
     echo "Building wheel..."
     uv run maturin build --release
     echo "✓ Wheel built in target/wheels/"
 
 # 构建 wheel 包（并行多版本）
-wheel-all:
+build-wheels:
     echo "Building wheels for multiple Python versions..."
     uv run maturin build --release --manylinux auto
 
 # 发布到 TestPyPI
-publish-test: wheel
+publish-testpypi: build-wheel
     echo "Publishing to TestPyPI..."
     uv run twine upload --repository testpypi target/wheels/*
 
 # 发布到 PyPI
-publish: wheel
+publish: build-wheel
     echo "Publishing to PyPI..."
     uv run twine upload target/wheels/*
 
@@ -188,19 +188,19 @@ info:
     @uv run python --version
 
 # 进入 Python REPL
-repl: develop
+repl: build-dev
     uv run python
 
 # 运行特定的 Rust 测试
-test-rs-single TEST:
+test-rust-one TEST:
     cargo test --lib {{TEST}} -- --nocapture --test-threads=1
 
 # 运行特定的 Python 测试
-test-py-single TEST: develop
+test-python-one TEST: build-dev
     uv run pytest {{TEST}} -v
 
 # 开发工作流：快速编译、测试、检查
-dev: fmt test-rs check-python
+dev: fmt test-rust check-python
     echo "✓ Development checks complete!"
 
 # 预提交检查
