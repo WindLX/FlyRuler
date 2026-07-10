@@ -37,7 +37,7 @@ F-16，并向 `fly_ruler_proto` UDP server / MSFS bridge 发送状态。
 
 ```bash
 cd models/fr_f16
-just setup-fly-stick
+just setup-stick
 
 # 先启动 fly_ruler_proto server 或 MSFS bridge，默认 UDP 为 127.0.0.1:18002
 just example-fly-stick -- --profile examples/fly_stick_profiles/t16000m.toml

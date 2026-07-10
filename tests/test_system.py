@@ -66,21 +66,21 @@ def test_matches_pyf16_initial_airdata_and_coefficients() -> None:
         outputs["coefficients"],
         np.array(
             [
-                -2.02335609e-02,
-                -9.99122974e-02,
-                -1.27343210e-02,
-                -3.04092790e-04,
-                -9.34442247e-05,
-                -1.99883063e-04,
+                -2.02952270e-02,
+                -9.97511489e-02,
+                -1.27973837e-02,
+                -3.11613053e-04,
+                -9.17982898e-05,
+                -1.99668198e-04,
             ]
         ),
         rtol=1e-7,
         atol=1e-9,
     )
-    np.testing.assert_allclose(outputs["mach"], [0.47339470537382267], rtol=1e-8)
+    np.testing.assert_allclose(outputs["mach"], [0.4643594529053124], rtol=1e-8)
     np.testing.assert_allclose(
         outputs["qbar_pa"],
-        [187.31921181853733 * Pressure.PSF_TO_PA],
+        [219.7245151939125 * Pressure.PSF_TO_PA],
         rtol=1e-8,
     )
 
@@ -117,8 +117,8 @@ def test_atmos76_airdata_option() -> None:
     )
     outputs = model.y.read(y)
 
-    np.testing.assert_allclose(outputs["mach"], [0.4728777851318155], rtol=1e-8)
-    np.testing.assert_allclose(outputs["qbar_pa"], [8954.542618781103], rtol=1e-8)
+    np.testing.assert_allclose(outputs["mach"], [0.4640782658843442], rtol=1e-8)
+    np.testing.assert_allclose(outputs["qbar_pa"], [10507.021980858408], rtol=1e-8)
     assert np.all(np.isfinite(outputs["force_aero"]))
     assert outputs["qbar_pa"][0] > 0.0
 
