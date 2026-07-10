@@ -10,15 +10,24 @@
 [submodule "packages/fly_ruler_proto"]
 	path = packages/fly_ruler_proto
 	url = git@github.com:WindLX/fly_ruler_proto.git
+[submodule "fly_ruler_docs"]
+	path = fly_ruler_docs
+	url = git@github.com:WindLX/fly_ruler_docs.git
 [submodule "toolkit/fly_ruler_plot"]
 	path = toolkit/fly_ruler_plot
 	url = git@github.com:WindLX/fly_ruler_plot.git
 [submodule "toolkit/fly_ruler_graph"]
 	path = toolkit/fly_ruler_graph
 	url = git@github.com:WindLX/fly_ruler_graph.git
-[submodule "fly_ruler_docs"]
-	path = fly_ruler_docs
-	url = git@github.com:WindLX/fly_ruler_docs.git
+[submodule "toolkit/fly-ruler-viz"]
+	path = toolkit/fly-ruler-viz
+	url = git@github.com:WindLX/fly-ruler-viz.git
+[submodule "packages/fly_stick"]
+	path = packages/fly_stick
+	url = git@github.com:WindLX/fly_stick.git
+[submodule "packages/fly_ruler_px4"]
+	path = packages/fly_ruler_px4
+	url = git@github.com:WindLX/fly_ruler_px4.git
 [submodule "models/fr_quad"]
 	path = models/fr_quad
 	url = git@github.com:WindLX/fr_quad.git
@@ -28,9 +37,6 @@
 [submodule "models/fr_f16"]
 	path = models/fr_f16
 	url = git@github.com:WindLX/fr_f16.git
-[submodule "toolkit/fly-ruler-viz"]
-	path = toolkit/fly-ruler-viz
-	url = git@github.com:WindLX/fly-ruler-viz.git
-[submodule "toolkit/fly_stick"]
-	path = toolkit/fly_stick
-	url = git@github.com:WindLX/fly_stick.git
+[submodule "models/fr_evtol"]
+	path = models/fr_evtol
+	url = git@github.com:WindLX/fr_evtol.git

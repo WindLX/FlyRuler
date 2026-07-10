@@ -46,6 +46,16 @@ results*
 .claude/
 .agents/
 .codex/
+!.agents/
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/flyruler-aircraft-modeling/
+!.agents/skills/flyruler-aircraft-modeling/**
+!.codex/
+!.codex/skills/
+.codex/skills/*
+!.codex/skills/flyruler-aircraft-modeling/
+!.codex/skills/flyruler-aircraft-modeling/**
 .prompt/
 .promt/
 CLAUDE.md

@@ -1,0 +1,4 @@
+interface:
+  display_name: "FlyRuler Aircraft Modeling"
+  short_description: "Create and validate FlyRuler aircraft models"
+  default_prompt: "Use $flyruler-aircraft-modeling to create a new FlyRuler aircraft model."
