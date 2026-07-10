@@ -20,7 +20,7 @@ setup:
     echo "✓ Setup complete!"
 
 # 安装手柄闭环示例的可选依赖
-setup-fly-stick:
+setup-stick:
     echo "Synchronizing optional fly-stick dependencies..."
     uv sync --group fly-stick
     echo "✓ fly-stick example setup complete!"
@@ -36,7 +36,7 @@ test:
     echo "✓ All tests passed!"
 
 # 运行特定测试文件
-test-single TEST:
+test-one TEST:
     uv run pytest {{TEST}} -v
 
 # ============================================================
@@ -50,17 +50,17 @@ fmt:
     echo "✓ Formatting complete!"
 
 # 代码检查 (Lint + 格式 + 类型)
-check: lint typecheck
+check: check-lint check-types
     echo "✓ All checks passed!"
 
 # Lint 检查
-lint:
+check-lint:
     echo "Checking Python code..."
     uv run ruff check src/ tests/ examples/
     uv run ruff format src/ tests/ examples/ --check
 
 # 类型检查
-typecheck:
+check-types:
     echo "Running type check..."
     uv run mypy src/ tests/ examples/
 
