@@ -97,9 +97,9 @@ class TestParseColumnName:
             (1, 0),
         )
 
-    def test_monitor(self):
-        assert Loader._parse_column_name("monitor:Root.b::probe[3]") == (
-            "monitor",
+    def test_effect(self):
+        assert Loader._parse_column_name("effect:Root.b::probe[3]") == (
+            "effect",
             "Root.b::probe",
             (3,),
         )
@@ -130,7 +130,7 @@ class TestLoaderWithModel:
 
     @pytest.fixture
     def loader_with_signals(self):
-        """Loader with model having x(2D vector), y(scalar), u(scalar), monitor(3D)."""
+        """Loader with model having x(2D vector), y(scalar), u(scalar), effect(3D)."""
         with tempfile.TemporaryDirectory() as tmpdir:
             base = Path(tmpdir)
             _make_parquet_and_meta(
@@ -147,7 +147,7 @@ class TestLoaderWithModel:
 
     @pytest.fixture
     def loader_with_all_vars(self):
-        """Loader with model having x, y, u, monitor signals."""
+        """Loader with model having x, y, u, effect signals."""
         x_plan = [(0, 2, [2], "Root.ss::x")]
         y_plan = [(0, 1, [1], "Root::output_y")]
         u_plan = [(0, 1, [1], "Root::input_u")]
@@ -172,9 +172,9 @@ class TestLoaderWithModel:
                     "x:Root.ss::x[1]",
                     "y:Root::output_y",
                     "u:Root::input_u",
-                    "monitor:Root.ss::probe[0]",
-                    "monitor:Root.ss::probe[1]",
-                    "monitor:Root.ss::probe[2]",
+                    "effect:Root.ss::probe[0]",
+                    "effect:Root.ss::probe[1]",
+                    "effect:Root.ss::probe[2]",
                 ],
                 data=[
                     [0, 0, 0.0, 1.0, 2.0, 10.0, 5.0, 100.0, 200.0, 300.0],
@@ -277,14 +277,14 @@ class TestLoaderWithModel:
         arr = loader_with_all_vars.get_u("Root::input_u")
         assert arr.shape == (3, 1)
 
-    # --- get_monitor ---
+    # --- get_effect ---
 
-    def test_get_monitor(self, loader_with_all_vars):
-        arr = loader_with_all_vars.get_monitor("Root.ss::probe")
+    def test_get_effect(self, loader_with_all_vars):
+        arr = loader_with_all_vars.get_effect("Root.ss::probe")
         assert arr.shape == (3, 3)
 
-    def test_get_monitor_with_index(self, loader_with_all_vars):
-        arr = loader_with_all_vars.get_monitor("Root.ss::probe", index=1)
+    def test_get_effect_with_index(self, loader_with_all_vars):
+        arr = loader_with_all_vars.get_effect("Root.ss::probe", index=1)
         assert arr.shape == (3,)
         np.testing.assert_array_equal(arr, [200.0, 210.0, 220.0])
 

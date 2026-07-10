@@ -1,56 +1,53 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Generic, Literal, TypeAlias, TypeVar, cast
 
 import numpy as np
 from fly_ruler_core import CompiledModel
 
+from .layout import normalize_record_value
+from .live_plot import LivePlotSinkProtocol
 from .recorder import Recorder
+from .types import RecordArray, RecordKind, RecordValue
 
-DropPolicy = Literal["raise", "drop_newest", "drop_oldest"]
+DropPolicy: TypeAlias = Literal["raise", "drop_newest", "drop_oldest"]
+ArrayT = TypeVar("ArrayT")
 
 
 @dataclass(frozen=True)
 class _RecordItem:
     step: int
     time: float
-    x: Any = None
-    xd: Any = None
-    y: Any = None
-    u: Any = None
-    p: Any = None
-    monitor: Any = None
+    values: dict[RecordKind, RecordArray]
     batch_idx: int = 0
 
 
-_STOP = object()
+@dataclass(frozen=True)
+class _StopItem:
+    pass
 
 
-class AsyncRecorder:
+_STOP = _StopItem()
+
+
+class AsyncRecorder(Generic[ArrayT]):
     """Non-blocking asyncio wrapper around :class:`Recorder`.
 
-    The public API is intentionally small:
-
-    - ``record_nowait(...)`` snapshots values and enqueues them immediately.
-    - ``await record(...)`` applies backpressure if the queue is full.
-    - ``await save(...)`` drains pending records and writes parquet/metadata in
-      a worker thread.
-
-    This keeps realtime loops from doing parquet writes or heavy vector
-    conversion on the event loop tick.
+    Values are normalized and copied before entering the queue. The worker only
+    forwards flat numpy arrays to ``Recorder.record`` and parquet writes still run
+    in a worker thread.
     """
 
     def __init__(
         self,
-        model: CompiledModel,
+        model: CompiledModel[ArrayT],
         output_dir: Path | str = "./results",
-        *,
         max_queue_size: int = 0,
         drop_policy: DropPolicy = "raise",
+        live_sink: LivePlotSinkProtocol | None = None,
     ) -> None:
         if max_queue_size < 0:
             msg = "max_queue_size must be >= 0"
@@ -58,9 +55,9 @@ class AsyncRecorder:
         if drop_policy not in {"raise", "drop_newest", "drop_oldest"}:
             msg = f"invalid drop_policy {drop_policy!r}"
             raise ValueError(msg)
-        self.recorder = Recorder(model, output_dir)
+        self.recorder = Recorder(model, output_dir, live_sink=live_sink)
         self.drop_policy = drop_policy
-        self._queue: asyncio.Queue[_RecordItem | object] = asyncio.Queue(
+        self._queue: asyncio.Queue[_RecordItem | _StopItem] = asyncio.Queue(
             maxsize=max_queue_size
         )
         self._worker: asyncio.Task[None] | None = None
@@ -79,42 +76,42 @@ class AsyncRecorder:
 
     async def record(
         self,
-        *,
         step: int,
         time: float,
-        x: Any = None,
-        xd: Any = None,
-        y: Any = None,
-        u: Any = None,
-        p: Any = None,
-        monitor: Any = None,
+        x: RecordValue = None,
+        xd: RecordValue = None,
+        y: RecordValue = None,
+        u: RecordValue = None,
+        p: RecordValue = None,
+        effect: RecordValue = None,
         batch_idx: int = 0,
     ) -> None:
         await self.start()
-        item = self._make_item(
-            step=step,
-            time=time,
-            x=x,
-            xd=xd,
-            y=y,
-            u=u,
-            p=p,
-            monitor=monitor,
-            batch_idx=batch_idx,
+        await self._queue.put(
+            self._make_item(
+                step=step,
+                time=time,
+                x=x,
+                xd=xd,
+                y=y,
+                u=u,
+                p=p,
+                effect=effect,
+                batch_idx=batch_idx,
+            )
         )
-        await self._queue.put(item)
 
     def record_nowait(
         self,
         *,
         step: int,
         time: float,
-        x: Any = None,
-        xd: Any = None,
-        y: Any = None,
-        u: Any = None,
-        p: Any = None,
-        monitor: Any = None,
+        x: RecordValue = None,
+        xd: RecordValue = None,
+        y: RecordValue = None,
+        u: RecordValue = None,
+        p: RecordValue = None,
+        effect: RecordValue = None,
         batch_idx: int = 0,
     ) -> bool:
         if self._closed:
@@ -130,7 +127,7 @@ class AsyncRecorder:
             y=y,
             u=u,
             p=p,
-            monitor=monitor,
+            effect=effect,
             batch_idx=batch_idx,
         )
         try:
@@ -140,11 +137,7 @@ class AsyncRecorder:
             if self.drop_policy == "drop_newest":
                 return False
             if self.drop_policy == "drop_oldest":
-                try:
-                    self._queue.get_nowait()
-                    self._queue.task_done()
-                except asyncio.QueueEmpty:
-                    pass
+                self._drop_oldest()
                 self._queue.put_nowait(item)
                 return True
             raise
@@ -175,7 +168,7 @@ class AsyncRecorder:
             await self._worker
             self._worker = None
 
-    async def __aenter__(self) -> AsyncRecorder:
+    async def __aenter__(self) -> AsyncRecorder[ArrayT]:
         await self.start()
         return self
 
@@ -187,25 +180,39 @@ class AsyncRecorder:
         *,
         step: int,
         time: float,
-        x: Any,
-        xd: Any,
-        y: Any,
-        u: Any,
-        p: Any,
-        monitor: Any,
+        x: RecordValue,
+        xd: RecordValue,
+        y: RecordValue,
+        u: RecordValue,
+        p: RecordValue,
+        effect: RecordValue,
         batch_idx: int,
     ) -> _RecordItem:
-        return _RecordItem(
-            step=step,
-            time=time,
-            x=_snapshot_value(x),
-            xd=_snapshot_value(xd),
-            y=_snapshot_value(y),
-            u=_snapshot_value(u),
-            p=_snapshot_value(p),
-            monitor=_snapshot_value(monitor),
-            batch_idx=batch_idx,
+        values: dict[RecordKind, RecordArray] = {}
+        items: tuple[tuple[RecordKind, RecordValue], ...] = (
+            ("x", x),
+            ("xd", xd),
+            ("y", y),
+            ("u", u),
+            ("p", p),
+            ("effect", effect),
         )
+        for kind, value in items:
+            flat = normalize_record_value(
+                self.recorder.model,
+                kind,
+                value,
+            )
+            if flat is not None:
+                values[kind] = np.asarray(flat, dtype=float).reshape(-1).copy()
+        return _RecordItem(step=step, time=time, values=values, batch_idx=batch_idx)
+
+    def _drop_oldest(self) -> None:
+        try:
+            self._queue.get_nowait()
+            self._queue.task_done()
+        except asyncio.QueueEmpty:
+            pass
 
     async def _run_worker(self) -> None:
         while True:
@@ -213,32 +220,18 @@ class AsyncRecorder:
             try:
                 if item is _STOP:
                     return
-                if not isinstance(item, _RecordItem):
-                    msg = f"unexpected async recorder queue item {item!r}"
-                    raise TypeError(msg)
+                record_item = cast(_RecordItem, item)
                 await asyncio.to_thread(
                     self.recorder.record,
-                    step=item.step,
-                    time=item.time,
-                    x=item.x,
-                    xd=item.xd,
-                    y=item.y,
-                    u=item.u,
-                    p=item.p,
-                    monitor=item.monitor,
-                    batch_idx=item.batch_idx,
+                    step=record_item.step,
+                    time=record_item.time,
+                    x=record_item.values.get("x"),
+                    xd=record_item.values.get("xd"),
+                    y=record_item.values.get("y"),
+                    u=record_item.values.get("u"),
+                    p=record_item.values.get("p"),
+                    effect=record_item.values.get("effect"),
+                    batch_idx=record_item.batch_idx,
                 )
             finally:
                 self._queue.task_done()
-
-
-def _snapshot_value(value: Any) -> Any:
-    if value is None:
-        return None
-    if isinstance(value, np.ndarray):
-        return value.copy()
-    if isinstance(value, Mapping):
-        return {key: _snapshot_value(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return np.asarray(value).copy()
-    return value

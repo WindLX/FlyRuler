@@ -69,7 +69,7 @@ def test_constant_gravity_compiles() -> None:
         fr.export(g_ned=gravity.g_ned)
 
     model = _compile(Sys())
-    _, _, y, monitor = model.continuous_fn(
+    _, _, y, effect = model.continuous_fn(
         np.array([0.0]),
         model.x.build(),
         model.xd.build(),

@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=2.4.4",
     "pybind11>=3.0.0",
     "typer>=0.25.1",
+    "websockets>=15.0.1",
 ]
 
 [build-system]

@@ -2,18 +2,29 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, TypeAlias
+from enum import Enum
+from typing import Any, TypeAlias
 
 from .context import SimulationContext
 
-TaskMode: TypeAlias = Literal["blocking", "background", "detached"]
-OverrunPolicy: TypeAlias = Literal[
-    "block",
-    "skip",
-    "cancel_previous",
-    "queue_latest",
-    "allow_overlap",
-]
+
+class TaskMode(str, Enum):
+    """Execution mode for a loop task."""
+
+    BLOCKING = "blocking"
+    BACKGROUND = "background"
+    DETACHED = "detached"
+
+
+class OverrunPolicy(str, Enum):
+    """Policy for handling task overruns."""
+
+    BLOCK = "block"
+    SKIP = "skip"
+    CANCEL_PREVIOUS = "cancel_previous"
+    QUEUE_LATEST = "queue_latest"
+    ALLOW_OVERLAP = "allow_overlap"
+
 
 TaskFn: TypeAlias = Callable[[SimulationContext], Any | Awaitable[Any]]
 
@@ -59,8 +70,8 @@ class LoopTask:
     stage: str = "dynamics"
     order: int = 0
     wait_for: Sequence[str] = field(default_factory=tuple)
-    mode: TaskMode = "blocking"
-    overrun: OverrunPolicy = "block"
+    mode: TaskMode = TaskMode.BLOCKING
+    overrun: OverrunPolicy = OverrunPolicy.BLOCK
     enabled: bool = True
 
     def __post_init__(self) -> None:
@@ -70,15 +81,15 @@ class LoopTask:
         if self.rate_hz <= 0.0:
             msg = f"LoopTask {self.name!r} rate_hz must be positive"
             raise ValueError(msg)
-        if self.mode not in {"blocking", "background", "detached"}:
+        if self.mode not in {TaskMode.BLOCKING, TaskMode.BACKGROUND, TaskMode.DETACHED}:
             msg = f"invalid task mode {self.mode!r}"
             raise ValueError(msg)
         if self.overrun not in {
-            "block",
-            "skip",
-            "cancel_previous",
-            "queue_latest",
-            "allow_overlap",
+            OverrunPolicy.BLOCK,
+            OverrunPolicy.SKIP,
+            OverrunPolicy.CANCEL_PREVIOUS,
+            OverrunPolicy.QUEUE_LATEST,
+            OverrunPolicy.ALLOW_OVERLAP,
         }:
             msg = f"invalid overrun policy {self.overrun!r}"
             raise ValueError(msg)

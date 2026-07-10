@@ -26,17 +26,13 @@ class _TaskRuntime:
         return self.task.enabled and step % self.interval_steps == 0
 
 
-def _build_stage_order(stage_order: Sequence[str] | None) -> dict[str, int]:
-    stages = tuple(stage_order or DEFAULT_STAGE_ORDER)
-    return {stage: index for index, stage in enumerate(stages)}
-
-
 def _sort_tasks(
     tasks: Iterable[LoopTask],
     *,
     stage_order: Sequence[str] | None = None,
 ) -> list[LoopTask]:
-    stage_index = _build_stage_order(stage_order)
+    stages = tuple(stage_order or DEFAULT_STAGE_ORDER)
+    stage_index = {stage: index for index, stage in enumerate(stages)}
     known_count = len(stage_index)
     return sorted(
         tasks,

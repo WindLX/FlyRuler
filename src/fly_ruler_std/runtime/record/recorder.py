@@ -1,176 +1,88 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Generic, TypeVar, cast
 
 import numpy as np
 import polars as pl
 from fly_ruler_core import CompiledModel
 
+from .layout import (
+    RecordSample,
+    columnar_data,
+    normalize_record_value,
+    prefixed_columns,
+    row_from_sample,
+)
+from .live_plot import LivePlotSinkProtocol
+from .types import JsonObject, JsonValue, RecordArray, RecordKind, RecordValue
 
-class Recorder:
+ArrayT = TypeVar("ArrayT")
+
+
+class Recorder(Generic[ArrayT]):
     """
     Flexible data recorder for FlyRuler simulations.
 
-    The recorder stores simulation data in (batch, step, data) format,
-    supporting flexible recording strategies:
-    - Record at each simulation step
-    - Record after simulation completes
-    - Record in chunks during simulation
-
-    Users pass flat vectors (Symbol or numpy arrays), and the recorder
-    automatically converts them to numpy and uses the CompiledModel's API
-    to construct semantically rich column names.
-
-    Example:
-        recorder = Recorder(model, output_dir="./results")
-
-        # Option 1: Record step by step (pass Symbol directly)
-        for i in range(steps):
-            t = i * dt
-            xdot, xd_next, y, effects = model.continuous_fn(t, x, xd, u, p)
-            # Simple Euler update for demonstration
-            x = x + xdot * dt
-            xd = xd_next
-            recorder.record(step=i, time=t, x=x, y=y, u=u)
-        recorder.save()
-
-        # Option 2: Record batch data at once
-        # data shape: (batch, steps, dim)
-        recorder.record_batch(times=times, x=x_batch, xd=xd_batch, ...)
-        recorder.save()
+    Public calls may pass numpy arrays, Python sequences, or path/name mappings
+    for convenience. The recorder normalizes those values at the boundary and
+    stores only flat ``np.ndarray`` payloads internally. Parquet saving and live
+    plotting share the same layout and row builder, so their column order stays
+    aligned.
     """
 
     def __init__(
         self,
-        model: CompiledModel,
+        model: CompiledModel[ArrayT],
         output_dir: Path | str = "./results",
-    ):
-        """
-        Initialize the recorder.
-
-        Args:
-            model: CompiledModel instance used to interpret flat vectors
-            output_dir: Directory to save results
-        """
+        live_sink: LivePlotSinkProtocol | None = None,
+    ) -> None:
         self.model = model
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-        # Data storage: separate arrays for each variable type
-        # Shape: (num_records, dim)
-        self._batch_indices: list[int] = []
-        self._step_indices: list[int] = []
-        self._times: list[float] = []
-        self._x_data: list[np.ndarray] = []
-        self._xd_data: list[np.ndarray] = []
-        self._y_data: list[np.ndarray] = []
-        self._u_data: list[np.ndarray] = []
-        self._p_data: list[np.ndarray] = []
-        self._monitor_data: list[np.ndarray] = []
+        self.live_sink = live_sink
+        self._live_schema_columns: list[str] | None = None
 
-        # Cache column names (computed once)
-        self._column_names: dict[str, list[str]] = {}
+        self._samples: list[RecordSample] = []
+        self._active_kinds: set[RecordKind] = set()
+        self._column_cache: dict[RecordKind, list[str]] = {}
 
-        # Metadata
-        self._metadata: dict[str, Any] = {
+        self._metadata: JsonObject = {
             "timestamp": datetime.now().isoformat(),
-            "compiled_model": self.model.dump(),
+            "compiled_model": {
+                str(key): _json_value(value) for key, value in self.model.dump().items()
+            },
         }
 
     def record(
         self,
         step: int,
         time: float,
-        x: Any = None,
-        xd: Any = None,
-        y: Any = None,
-        u: Any = None,
-        p: Any = None,
-        monitor: Any = None,
+        x: RecordValue = None,
+        xd: RecordValue = None,
+        y: RecordValue = None,
+        u: RecordValue = None,
+        p: RecordValue = None,
+        effect: RecordValue = None,
         batch_idx: int = 0,
-    ):
-        """
-        Record a single time step of simulation data.
+    ) -> None:
+        """Record one simulation sample."""
+        values = self._normalize_values(x=x, xd=xd, y=y, u=u, p=p, effect=effect)
+        self._active_kinds.update(values)
 
-        Args:
-            step: Step index
-            time: Simulation time
-            x: Flat continuous state (Symbol or numpy array)
-            xd: Flat discrete state (Symbol or numpy array)
-            y: Flat output (Symbol or numpy array)
-            u: Flat input (Symbol or numpy array)
-            p: Flat parameter (Symbol or numpy array)
-            monitor: Flat monitor (Symbol or numpy array)
-            batch_idx: Batch index for this data point (default 0)
-        """
-        self._batch_indices.append(batch_idx)
-        self._step_indices.append(step)
-        self._times.append(time)
+        sample = RecordSample(
+            batch_idx=batch_idx,
+            step=step,
+            time=time,
+            values=values,
+        )
+        self._samples.append(sample)
 
-        # Store raw arrays (will be interpreted during save())
-        if x is not None:
-            x_np = self._to_flat_array("x", x)
-            self._x_data.append(np.asarray(x_np).reshape(-1))
-        if xd is not None:
-            xd_np = self._to_flat_array("xd", xd)
-            self._xd_data.append(np.asarray(xd_np).reshape(-1))
-        if y is not None:
-            y_np = self._to_flat_array("y", y)
-            self._y_data.append(np.asarray(y_np).reshape(-1))
-        if u is not None:
-            u_np = self._to_flat_array("u", u)
-            self._u_data.append(np.asarray(u_np).reshape(-1))
-        if p is not None:
-            p_np = self._to_flat_array("p", p)
-            self._p_data.append(np.asarray(p_np).reshape(-1))
-        if monitor is not None:
-            mon_np = np.asarray(monitor)
-            self._monitor_data.append(np.asarray(mon_np).reshape(-1))
-
-    def _to_flat_array(self, var_type: str, value: Any) -> np.ndarray:
-        if isinstance(value, Mapping):
-            space = getattr(self.model, var_type, None)
-            if space is not None:
-                if var_type != "y":
-                    build = getattr(space, "build", None)
-                    if build is not None:
-                        return np.asarray(build(value))
-                plan = self._plan_for(var_type)
-                return self._build_flat_from_mapping(space, plan, value)
-        return np.asarray(value)
-
-    @staticmethod
-    def _build_flat_from_mapping(
-        space: Any,
-        plan: Any,
-        values: Mapping[str, Any],
-    ) -> np.ndarray:
-        """Build a flat vector for non-buildable views such as model.y."""
-        path_values: dict[str, Any] = {}
-        for key, value in values.items():
-            try:
-                paths = space.resolve(key)
-            except KeyError:
-                paths = [key]
-            for path in paths:
-                path_values[path] = value
-
-        total = int(getattr(plan, "total_size", 0))
-        if total == 0:
-            total = sum(int(size) for _start, size, _shape, _key in plan)
-
-        flat = np.zeros(total)
-        for start, size, _shape, key in plan:
-            if key not in path_values:
-                continue
-            value = np.asarray(path_values[key], dtype=float)
-            values_flat = value.ravel(order="F") if value.ndim == 2 else value.ravel()
-            flat[int(start) : int(start) + int(size)] = values_flat[: int(size)]
-        return flat
+        if self.live_sink is not None:
+            self._emit_live_sample(sample)
 
     def record_batch(
         self,
@@ -180,240 +92,62 @@ class Recorder:
         y: np.ndarray | None = None,
         u: np.ndarray | None = None,
         p: np.ndarray | None = None,
-        monitor: np.ndarray | None = None,
-    ):
+        effect: np.ndarray | None = None,
+    ) -> None:
         """
-        Record batch simulation data with shape (batch, steps, data).
-        This method is optimized for bulk data insertion.
+        Record batch simulation data.
 
-        Args:
-            times: Time array with shape (steps,) or (batch, steps)
-            x: Continuous state array with shape (batch, steps, xdim)
-            xd: Discrete state array with shape (batch, steps, xddim)
-            y: Output array with shape (batch, steps, ydim)
-            u: Input array with shape (batch, steps, udim)
-            p: Parameter array with shape (batch, steps, pdim) or (batch, pdim)
-            monitor: Monitor array with shape (batch, steps, mondim)
+        ``times`` has shape ``(steps,)`` or ``(batch, steps)``. Other arrays use
+        ``(batch, steps, dim)`` except ``p``, which may also be ``(batch, dim)``
+        and will be repeated over steps.
         """
-        # Determine batch size and steps
-        if x is not None:
-            batch_size, steps = x.shape[:2]
-        elif xd is not None:
-            batch_size, steps = xd.shape[:2]
-        elif y is not None:
-            batch_size, steps = y.shape[:2]
-        elif u is not None:
-            batch_size, steps = u.shape[:2]
-        elif monitor is not None:
-            batch_size, steps = monitor.shape[:2]
-        else:
-            raise ValueError("At least one data array must be provided")
-
-        # Handle times array
+        batch_size, steps = self._batch_shape(x=x, xd=xd, y=y, u=u, effect=effect)
         if times.ndim == 1:
             times = np.tile(times, (batch_size, 1))
 
-        # Create batch and step indices
-        batch_indices = np.repeat(np.arange(batch_size), steps)
-        step_indices = np.tile(np.arange(steps), batch_size)
-        times_flat = times.flatten()
+        for batch_idx in range(batch_size):
+            for step in range(steps):
+                p_row = None
+                if p is not None:
+                    p_row = p[batch_idx, step] if p.ndim == 3 else p[batch_idx]
+                self.record(
+                    step=step,
+                    time=float(times[batch_idx, step]),
+                    x=_batch_row(x, batch_idx, step),
+                    xd=_batch_row(xd, batch_idx, step),
+                    y=_batch_row(y, batch_idx, step),
+                    u=_batch_row(u, batch_idx, step),
+                    p=p_row,
+                    effect=_batch_row(effect, batch_idx, step),
+                    batch_idx=batch_idx,
+                )
 
-        # Extend metadata lists
-        self._batch_indices.extend(batch_indices.tolist())
-        self._step_indices.extend(step_indices.tolist())
-        self._times.extend(times_flat.tolist())
-
-        # Reshape and store data: (batch, steps, dim) -> (batch*steps, dim)
-        if x is not None:
-            x_reshaped = x.reshape(batch_size * steps, -1)
-            self._x_data.extend([row for row in x_reshaped])
-
-        if xd is not None:
-            xd_reshaped = xd.reshape(batch_size * steps, -1)
-            self._xd_data.extend([row for row in xd_reshaped])
-
-        if y is not None:
-            y_reshaped = y.reshape(batch_size * steps, -1)
-            self._y_data.extend([row for row in y_reshaped])
-
-        if u is not None:
-            u_reshaped = u.reshape(batch_size * steps, -1)
-            self._u_data.extend([row for row in u_reshaped])
-
-        if p is not None:
-            if p.ndim == 3:  # (batch, steps, pdim)
-                p_reshaped = p.reshape(batch_size * steps, -1)
-            else:  # (batch, pdim) - repeat for each step
-                p_reshaped = np.repeat(p, steps, axis=0)
-            self._p_data.extend([row for row in p_reshaped])
-
-        if monitor is not None:
-            mon_reshaped = monitor.reshape(batch_size * steps, -1)
-            self._monitor_data.extend([row for row in mon_reshaped])
-
-    def clear(self):
+    def clear(self) -> None:
         """Clear all recorded data."""
-        self._batch_indices.clear()
-        self._step_indices.clear()
-        self._times.clear()
-        self._x_data.clear()
-        self._xd_data.clear()
-        self._y_data.clear()
-        self._u_data.clear()
-        self._p_data.clear()
-        self._monitor_data.clear()
+        self._samples.clear()
+        self._active_kinds.clear()
+        self._live_schema_columns = None
 
-    def _get_column_names(self, var_type: str) -> list[str]:
-        """Get column names for a variable type (cached).
-
-        Supports scalar, vector, and matrix shapes.
-        """
-        if var_type in self._column_names:
-            return self._column_names[var_type]
-
-        column_names: list[str] = []
-
-        if var_type == "monitor":
-            # Monitor uses effect_layout which has a different structure:
-            # (path, start, size, shape)
-            for path, _start, _size, shape in self.model.plan.effect_layout:
-                self._expand_name_by_shape(column_names, path, shape)
-            self._column_names[var_type] = column_names
-            return column_names
-
-        plan = self._plan_for(var_type)
-        if plan is None:
-            return []
-
-        semantic_names = self._semantic_names_for(var_type)
-
-        # Plan format: (start, size, shape, key)
-        for _start, _size, shape, key in plan:
-            name = semantic_names.get(key, key)
-            self._expand_name_by_shape(column_names, name, shape)
-
-        self._column_names[var_type] = column_names
-        return column_names
-
-    def _plan_for(self, var_type: str):
-        plan = self.model.plan
-        if var_type == "x":
-            return plan.continuous_states_plan
-        if var_type == "xd":
-            return plan.discrete_states_plan
-        if var_type == "y":
-            return plan.outputs_plan
-        if var_type == "u":
-            return plan.inputs_plan
-        if var_type == "p":
-            return plan.parameters_plan
-        return None
-
-    def _semantic_names_for(self, var_type: str) -> dict[str, str]:
-        space = getattr(self.model, var_type, None)
-        if space is None:
-            return {}
-        return {info.path: info.name for info in space.infos}
-
-    @staticmethod
-    def _expand_name_by_shape(
-        column_names: list[str], key: str, shape: list[int]
-    ) -> None:
-        """Expand a variable name into column names based on its shape.
-
-        Args:
-            column_names: List to append column names to
-            key: Variable name/path
-            shape: Variable shape (empty/[1]=scalar, [n]=vector, [m,n]=matrix)
-        """
-        if len(shape) == 0 or (len(shape) == 1 and shape[0] == 1):
-            # Scalar
-            column_names.append(key)
-        elif len(shape) == 1:
-            # Vector
-            for i in range(shape[0]):
-                column_names.append(f"{key}[{i}]")
-        elif len(shape) == 2:
-            # Matrix
-            for i in range(shape[0]):
-                for j in range(shape[1]):
-                    column_names.append(f"{key}[{i},{j}]")
-        else:
-            # Higher dimensional - flatten with linear index
-            total = 1
-            for dim in shape:
-                total *= dim
-            for i in range(total):
-                column_names.append(f"{key}[{i}]")
-
-    def save(self, filename: str = "simulation_data"):
-        """
-        Save recorded data to disk.
-
-        Args:
-            filename: Base filename (without extension) for output files
-        """
-        if not self._times:
+    def save(self, filename: str = "simulation_data") -> None:
+        """Save recorded data to parquet and JSON metadata."""
+        if not self._samples:
             print("No data to save.")
             return
 
-        print(f"Saving {len(self._times)} records to {self.output_dir}...")
-
-        # Build DataFrame
-        data_dict = {
-            "batch": self._batch_indices,
-            "step": self._step_indices,
-            "time": self._times,
-        }
-
-        # Add variable data with semantically rich column names
-        if self._x_data:
-            x_array = np.array(self._x_data)
-            x_cols = self._get_column_names("x")
-            for i, col in enumerate(x_cols):
-                data_dict[f"x:{col}"] = x_array[:, i] if i < x_array.shape[1] else []
-
-        if self._xd_data:
-            xd_array = np.array(self._xd_data)
-            xd_cols = self._get_column_names("xd")
-            for i, col in enumerate(xd_cols):
-                data_dict[f"xd:{col}"] = xd_array[:, i] if i < xd_array.shape[1] else []
-
-        if self._y_data:
-            y_array = np.array(self._y_data)
-            y_cols = self._get_column_names("y")
-            for i, col in enumerate(y_cols):
-                data_dict[f"y:{col}"] = y_array[:, i] if i < y_array.shape[1] else []
-
-        if self._u_data:
-            u_array = np.array(self._u_data)
-            u_cols = self._get_column_names("u")
-            for i, col in enumerate(u_cols):
-                data_dict[f"u:{col}"] = u_array[:, i] if i < u_array.shape[1] else []
-
-        if self._p_data:
-            p_array = np.array(self._p_data)
-            p_cols = self._get_column_names("p")
-            for i, col in enumerate(p_cols):
-                data_dict[f"p:{col}"] = p_array[:, i] if i < p_array.shape[1] else []
-
-        if self._monitor_data:
-            mon_array = np.array(self._monitor_data)
-            mon_cols = self._get_column_names("monitor")
-            for i, col in enumerate(mon_cols):
-                data_dict[f"monitor:{col}"] = (
-                    mon_array[:, i] if i < mon_array.shape[1] else []
-                )
-
+        print(f"Saving {len(self._samples)} records to {self.output_dir}...")
+        data_dict = columnar_data(
+            self.model,
+            self._samples,
+            self._active_kinds,
+            self._column_cache,
+        )
         df = pl.DataFrame(data_dict)
 
-        # Save Parquet
         parquet_path = self.output_dir / f"{filename}.parquet"
         df.write_parquet(parquet_path)
         print(f"Data saved to {parquet_path}")
 
-        # Update and save metadata
-        self._metadata["total_records"] = len(self._times)
+        self._metadata["total_records"] = len(self._samples)
         self._metadata["save_timestamp"] = datetime.now().isoformat()
         self._metadata["columns"] = list(data_dict.keys())
 
@@ -421,3 +155,85 @@ class Recorder:
         with open(meta_path, "w") as f:
             json.dump(self._metadata, f, indent=2)
         print(f"Metadata saved to {meta_path}")
+
+    @property
+    def samples(self) -> tuple[RecordSample, ...]:
+        return tuple(self._samples)
+
+    @property
+    def metadata(self) -> JsonObject:
+        return dict(self._metadata)
+
+    def _normalize_values(
+        self,
+        x: RecordValue,
+        xd: RecordValue,
+        y: RecordValue,
+        u: RecordValue,
+        p: RecordValue,
+        effect: RecordValue,
+    ) -> dict[RecordKind, RecordArray]:
+        values: dict[RecordKind, RecordArray] = {}
+        items: tuple[tuple[RecordKind, RecordValue], ...] = (
+            ("x", x),
+            ("xd", xd),
+            ("y", y),
+            ("u", u),
+            ("p", p),
+            ("effect", effect),
+        )
+        for kind, value in items:
+            flat = normalize_record_value(self.model, kind, value)
+            if flat is not None:
+                values[kind] = flat
+        return values
+
+    def _emit_live_sample(self, sample: RecordSample) -> None:
+        if self.live_sink is None:
+            return
+        columns = prefixed_columns(self.model, self._active_kinds, self._column_cache)
+        if columns != self._live_schema_columns:
+            self.live_sink.set_schema(columns, self._metadata)
+            self._live_schema_columns = columns
+        self.live_sink.emit(
+            row_from_sample(
+                self.model,
+                sample,
+                self._active_kinds,
+                self._column_cache,
+            )
+        )
+
+    @staticmethod
+    def _batch_shape(
+        *,
+        x: np.ndarray | None,
+        xd: np.ndarray | None,
+        y: np.ndarray | None,
+        u: np.ndarray | None,
+        effect: np.ndarray | None,
+    ) -> tuple[int, int]:
+        for value in (x, xd, y, u, effect):
+            if value is not None:
+                return int(value.shape[0]), int(value.shape[1])
+        raise ValueError("At least one data array must be provided")
+
+
+def _batch_row(
+    value: np.ndarray | None,
+    batch_idx: int,
+    step: int,
+) -> np.ndarray | None:
+    if value is None:
+        return None
+    return value[batch_idx, step]
+
+
+def _json_value(value: object) -> JsonValue:
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, (list, tuple)):
+        return [_json_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _json_value(item) for key, item in value.items()}
+    return cast(JsonValue, str(value))

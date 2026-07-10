@@ -2,12 +2,21 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import cast
 
 import numpy as np
 import polars as pl
 from fly_ruler_core import CompiledModel
+
+from .types import JsonObject
+
+
+@dataclass(frozen=True)
+class _ColumnInfo:
+    col_indices: list[int]
+    shape: list[int]
 
 
 class Loader:
@@ -40,14 +49,14 @@ class Loader:
         # Load metadata
         meta_path = self._data_dir / f"{filename}_metadata.json"
         with open(meta_path) as f:
-            self._metadata: dict[str, Any] = json.load(f)
+            self._metadata = cast(JsonObject, json.load(f))
 
         # Load parquet
         parquet_path = self._data_dir / f"{filename}.parquet"
         self._df = pl.read_parquet(parquet_path)
 
         # Build column map if model available
-        self._col_map: dict[tuple[str, str], dict[str, Any]] = {}
+        self._col_map: dict[tuple[str, str], _ColumnInfo] = {}
         self._build_column_map()
 
     # ------------------------------------------------------------------
@@ -91,9 +100,9 @@ class Loader:
                 for _, _, shape, key in plan_obj:
                     shape_lookup[(var_type, key)] = shape
 
-        # Monitor uses effect_layout
+        # effect uses effect_layout
         for path, _start, _size, shape in plan.effect_layout:
-            shape_lookup[("monitor", path)] = shape
+            shape_lookup[("effect", path)] = shape
 
         # Walk DataFrame columns and group by (var_type, path).
         # Skip metadata columns (batch, step, time) that don't match the pattern.
@@ -113,10 +122,10 @@ class Loader:
                     len(col_indices),
                 ],
             )
-            self._col_map[(vt, path)] = {
-                "col_indices": col_indices,
-                "shape": shape,
-            }
+            self._col_map[(vt, path)] = _ColumnInfo(
+                col_indices=col_indices,
+                shape=shape,
+            )
 
     # ------------------------------------------------------------------
     # Core data access
@@ -134,7 +143,7 @@ class Loader:
         Generic data retrieval.
 
         Args:
-            var_type: One of 'x', 'xd', 'y', 'u', 'p', 'monitor'
+            var_type: One of 'x', 'xd', 'y', 'u', 'p', 'effect'
             path: Signal path string (requires model). If None, returns all
                   columns of this var_type.
             index: Optional index into the last dimension of non-scalar signals.
@@ -183,8 +192,8 @@ class Loader:
             )
 
         info = self._col_map[key]
-        col_indices = info["col_indices"]
-        shape = info["shape"]
+        col_indices = info.col_indices
+        shape = info.shape
 
         col_names = [self._df.columns[i] for i in col_indices]
         arr = df.select(col_names).to_numpy()  # (n, k)
@@ -272,7 +281,7 @@ class Loader:
         """Get parameter data."""
         return self._get_data("p", path, index, time_range, batch_id=batch_id)
 
-    def get_monitor(
+    def get_effect(
         self,
         path: str | None = None,
         index: int | None = None,
@@ -280,37 +289,43 @@ class Loader:
         *,
         batch_id: int | None = None,
     ) -> np.ndarray:
-        """Get monitor/probe data."""
-        return self._get_data("monitor", path, index, time_range, batch_id=batch_id)
+        """Get effect/probe data."""
+        return self._get_data("effect", path, index, time_range, batch_id=batch_id)
 
     # ------------------------------------------------------------------
     # Meta properties
     # ------------------------------------------------------------------
 
     @property
-    def metadata(self) -> dict[str, Any]:
+    def metadata(self) -> JsonObject:
         """Full metadata dictionary loaded from JSON."""
         return self._metadata
 
     @property
     def columns(self) -> list[str]:
         """Column names from metadata."""
-        return self._metadata.get("columns", [])
+        columns = self._metadata.get("columns", [])
+        if isinstance(columns, list):
+            return [str(column) for column in columns]
+        return []
 
     @property
     def total_records(self) -> int:
         """Total number of records."""
-        return self._metadata.get("total_records", 0)
+        total_records = self._metadata.get("total_records", 0)
+        return int(total_records) if isinstance(total_records, int | float) else 0
 
     @property
     def timestamp(self) -> str | None:
         """Original recording timestamp."""
-        return self._metadata.get("timestamp")
+        timestamp = self._metadata.get("timestamp")
+        return str(timestamp) if timestamp is not None else None
 
     @property
     def save_timestamp(self) -> str | None:
         """Timestamp when data was saved."""
-        return self._metadata.get("save_timestamp")
+        save_timestamp = self._metadata.get("save_timestamp")
+        return str(save_timestamp) if save_timestamp is not None else None
 
     @property
     def batches(self) -> list[int]:
@@ -326,9 +341,10 @@ class Loader:
         )
 
     @property
-    def compiled_model_info(self) -> dict[str, Any]:
+    def compiled_model_info(self) -> JsonObject:
         """Compiled model metadata (if saved)."""
-        return self._metadata.get("compiled_model", {})
+        info = self._metadata.get("compiled_model", {})
+        return info if isinstance(info, dict) else {}
 
     @property
     def dataframe(self) -> pl.DataFrame:

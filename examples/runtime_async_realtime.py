@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import asyncio
 
-from fly_ruler_std.runtime import LoopTask, SimulationContext, run_async_realtime
+from fly_ruler_std.runtime import (
+    LoopTask,
+    OverrunPolicy,
+    SimulationContext,
+    TaskMode,
+    run_async_realtime,
+)
 
 
 class FakeClient:
@@ -52,8 +58,8 @@ async def main() -> None:
                 rate_hz=20.0,
                 stage="io",
                 wait_for=["dynamics"],
-                mode="background",
-                overrun="skip",
+                mode=TaskMode.BACKGROUND,
+                overrun=OverrunPolicy.SKIP,
             ),
         ],
         duration=0.1,
