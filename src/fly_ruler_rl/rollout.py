@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import NamedTuple, cast
+from typing import Any, NamedTuple, Protocol, cast
 
 import jax
 import jax.numpy as jnp
 
-from .env import FlyRulerEnv, State
+from .envs import State
 from .types import DoneFn, ObsFn, PolicyFn, ResetSampler, RewardFn, Transition
 
 
@@ -22,6 +22,12 @@ class Rollout(NamedTuple):
     final_obs: jax.Array
 
 
+class RolloutEnv(Protocol):
+    def step(
+        self, state: State[jax.Array], action: jax.Array
+    ) -> tuple[State[jax.Array], dict[str, Any]]: ...
+
+
 def _select_state(
     when_true: State[jax.Array],
     when_false: State[jax.Array],
@@ -34,7 +40,7 @@ def _select_state(
 
 
 def create_rollout_fn(
-    env: FlyRulerEnv[jax.Array],
+    env: RolloutEnv,
     *,
     obs_fn: ObsFn,
     reward_fn: RewardFn,

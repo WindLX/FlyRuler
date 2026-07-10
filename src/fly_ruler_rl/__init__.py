@@ -1,9 +1,15 @@
-from .casadi_env import CasADiEnv, CasADiVectorizedEnv
 from .checkpoint import CheckpointManager, CheckpointRecord
-from .env import FlyRulerEnv, FlyRulerVectorizedEnv, State
-from .jax_env import JaxEnv, JaxVectorizedEnv
+from .envs import (
+    CasADiEnv,
+    CasADiVectorizedEnv,
+    FlyRulerEnv,
+    FlyRulerVectorizedEnv,
+    JaxEnv,
+    JaxVectorizedEnv,
+    NumpyEnv,
+    State,
+)
 from .logging import ExperimentLogger, RunManifest
-from .numpy_env import NumpyEnv
 from .types import (
     DoneInfo,
     EnvSpec,

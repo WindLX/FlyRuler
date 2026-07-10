@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, NamedTuple, Protocol, cast
+from typing import Any, NamedTuple, Protocol
 
 import jax
 import jax.numpy as jnp
 import optax
 from flax import nnx
 
-from fly_ruler_rl.env import State
+from fly_ruler_rl.envs import State
 from fly_ruler_rl.nn import DeterministicController
-from fly_ruler_rl.rollout import Rollout, create_rollout_fn
+from fly_ruler_rl.rollout import Rollout, RolloutEnv, create_rollout_fn
 from fly_ruler_rl.types import DoneFn, ObsFn, ResetSampler, RewardFn
 
 
@@ -67,7 +67,7 @@ def create_train_state(
 
 
 def create_train_step(
-    env: object,
+    env: RolloutEnv,
     *,
     obs_fn: ObsFn,
     reward_fn: RewardFn,
@@ -77,7 +77,7 @@ def create_train_step(
     config: DPCConfig,
 ) -> Any:
     rollout_fn = create_rollout_fn(
-        env,  # type: ignore[arg-type]
+        env,
         obs_fn=obs_fn,
         reward_fn=reward_fn,
         done_fn=done_fn,
@@ -97,13 +97,13 @@ def create_train_step(
             controller: DeterministicController,
         ) -> tuple[jax.Array, DPCTrainOutputs]:
             def bound_policy(
-                obs: jax.Array, policy_key: jax.Array
+                obs: jax.Array, key: jax.Array
             ) -> tuple[jax.Array, dict[str, jax.Array]]:
-                del policy_key
+                del key
                 action = controller(obs)
                 return action, {"policy/action_norm": jnp.linalg.norm(action)}
 
-            rollout = rollout_fn(initial_state, key, cast(Any, bound_policy))
+            rollout = rollout_fn(initial_state, key, bound_policy)
             loss, metrics = loss_fn(rollout)
             metrics = dict(metrics)
             metrics["train/loss"] = loss

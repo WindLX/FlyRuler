@@ -7,7 +7,7 @@ from typing import Any, NamedTuple, Protocol
 import jax
 import jax.numpy as jnp
 
-from .env import State
+from .envs import State
 
 Metrics = Mapping[str, jax.Array]
 

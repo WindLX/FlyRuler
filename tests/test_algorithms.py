@@ -65,7 +65,7 @@ def test_rollout_hooks_are_jittable() -> None:
     env = ToyEnv()
     initial = _state()
     rollout_fn = create_rollout_fn(
-        env,  # type: ignore[arg-type]
+        env,
         obs_fn=_obs,
         reward_fn=zero_reward,
         done_fn=_done,

@@ -39,7 +39,7 @@ test:
     echo "✓ All tests passed!"
 
 # 运行特定测试文件
-test-single TEST:
+test-one TEST:
     uv run pytest {{TEST}} -v
 
 # 测试覆盖率
@@ -59,17 +59,17 @@ fmt:
     echo "✓ Formatting complete!"
 
 # 代码检查 (Lint + 格式 + 类型检查)
-check: lint typecheck
+check: check-lint check-types
     echo "✓ All checks passed!"
 
 # Lint 检查
-lint:
+check-lint:
     echo "Checking Python code..."
     uv run ruff check src/ tests/
     uv run ruff format src/ tests/ --check
 
 # 类型检查
-typecheck:
+check-types:
     echo "Running type check..."
     uv run mypy src/ tests/
 
@@ -79,3 +79,7 @@ fix:
     uv run ruff check src/ tests/ --fix
     uv run ruff format src/ tests/
     echo "✓ Fixes applied!"
+
+# 预提交检查
+pre-commit: check test
+    echo "✓ Ready to commit!"
