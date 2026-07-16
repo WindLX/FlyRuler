@@ -14,11 +14,14 @@ def _so3_quat_multiply(q1, q2):
     return {{ quat_multiply_expr }}
 
 
+{% if emit_tangent %}
 def _so3_tangent_quat(phi):
     """Represent a 3-D tangent vector as a pure quaternion."""
     return {{ tangent_quat_expr }}
 
 
+{% endif %}
+{% if emit_exp %}
 def _so3_exp(phi):
     """Exponential map from so(3) to SO(3) — rotation vector → quaternion."""
     theta = {{ alias }}.{{ norm_fn }}(phi)
@@ -29,23 +32,4 @@ def _so3_exp(phi):
         {{ alias }}.{{ sin_fn }}(0.5 * theta) / theta_safe,
     )
     return {{ so3_exp_expr }}
-
-
-def _so3_dexp_inv(phi, omega):
-    """Inverse differential of Exp on SO(3).
-
-    ``dexp^{-1}(phi) · omega`` = omega - 1/2 [phi×omega] + c [phi×[phi×omega]]
-    where c ≈ 1/12 for small phi.
-    """
-    th = 0.5 * phi
-    theta = {{ alias }}.{{ norm_fn }}(th)
-    cross = {{ alias }}.{{ cross_fn }}(th, omega)
-    theta_sq_safe = {{ alias }}.{{ where_fn }}(
-        theta < 1e-9, 1.0, theta * theta)
-    return {{ alias }}.{{ where_fn }}(
-        theta < 1e-9,
-        omega - cross,
-        omega - cross + (
-            (1.0 - theta / (theta + 1e-9)) / theta_sq_safe
-        ) * {{ alias }}.{{ cross_fn }}(th, cross),
-    )
+{% endif %}

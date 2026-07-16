@@ -1299,6 +1299,10 @@ class TestSO3Integration:
         gen = NumPyCodeGen()
         src = gen.generate_source(plan)
         assert "_so3_rkmk_sum" in src
+        assert "def _so3_exp" in src
+        assert "def _so3_tangent_quat" not in src
+        assert "def _so3_dexp_inv" not in src
+        assert "def _pack_y" not in src
 
     def test_so3_source_contains_projected_markers(self):
         """Projected SO3 mode emits projection helper instead of RKMK helper."""
@@ -1308,6 +1312,9 @@ class TestSO3Integration:
         src = NumPyCodeGen().generate_source(plan, so3_integrator="projected")
         assert "_so3_projected_sum" in src
         assert "_so3_rkmk_sum" not in src
+        assert "def _so3_tangent_quat" in src
+        assert "def _so3_exp" not in src
+        assert "def _so3_dexp_inv" not in src
 
     def test_so3_projected_preserves_unit_norm(self):
         """Projected quaternion integration normalizes SO3 slices."""

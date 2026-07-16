@@ -33,23 +33,6 @@ def _pack_{{ label }}(data):
 
 {% endif %}
 {% endfor %}
-def _pack_y(data):
-    """Pack {path: value} into flat y vector."""
-{% if not output_items %}
-    return {{ zeros0 }}
-
-{% else %}
-{% if output_items %}
-    parts = []
-{% for item in output_items %}
-    parts.append({{ item.flatten_expr }})
-{% endfor %}
-    return {{ concat_parts }}
-{% else %}
-    return {{ zeros0 }}
-{% endif %}
-
-{% endif %}
 def _pack_effects(data):
     """Pack effects dict into flat vector."""
 {% if not effect_items %}

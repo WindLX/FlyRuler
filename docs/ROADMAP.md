@@ -290,7 +290,7 @@ Phase J/M 已完成，eval 模式已彻底移除。CodeGen 有 3 个 backend (Nu
 
 Phase 4（当前）：文档更新 + 深度 Jinja2 模板化（continuous_fn, constrain_fn, unpack_pack, block_functions, resource_init）。
 
-剩余字符串 emit 代码已识别：`_emit_unpack_pack`, `_emit_block_functions`, `_emit_continuous_fn`, `_emit_constrain_fn`, `_emit_resource_init`（3 backends 重复）, `_emit_so3_apply_exp`, `_emit_so3_dexp_inv_correction`。
+剩余字符串 emit 代码已识别：`_emit_unpack_pack`, `_emit_block_functions`, `_emit_continuous_fn`, `_emit_constrain_fn`, `_emit_resource_init`（3 backends 重复）。旧 SO3 源码后处理已删除，积分器直接使用对应模板生成。
 
 ---
 

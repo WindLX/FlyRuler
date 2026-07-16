@@ -391,7 +391,7 @@ def continuous_fn(t, x_flat, u_flat, p_flat):
 
     # 7. 打包扁平向量
     xdot_flat = _pack_xdot(xdot)
-    y_flat = _pack_y(y_all)
+    y_flat = np.concatenate([np.asarray(y_all[path]).reshape(-1) for path in output_routes])
     effects_flat = _pack_effects(effects)
 
     return xdot_flat, y_flat, effects_flat
@@ -709,11 +709,6 @@ def _pack_xdot(xdot):
     out[1:2] = xdot["Root.plant::v"]
     return out
 
-def _pack_y(y):
-    out = np.empty(1)
-    out[0:1] = y["Root::y"]
-    return out
-
 # === Block: Root.plant ===
 def _block_plant__phase1(x, p):
     """State-dependent outputs: x, v"""
@@ -765,7 +760,7 @@ def continuous_fn(t, x_flat, u_flat, p_flat=None):
     })
 
     # Collect outputs
-    y_flat = _pack_y(y)
+    y_flat = np.asarray(y["Root::y"]).reshape(-1)
 
     return xdot, y_flat
 
@@ -1056,9 +1051,9 @@ source = gen.generate_source(plan, output_dir="./generated")
 - 维度常量（`_N_X`, `_N_U`, `_N_Y` 等）
 - 参数默认值（`_PARAM_DEFAULTS`）
 - 资源初始化（`_init_resources`）
-- Unpack/Pack 辅助函数（`_unpack_x`, `_pack_xdot`, `_pack_y` 等）
+- 必要的 Unpack/Pack 辅助函数（如 `_unpack_x`、`_pack_xdot`）；系统输出根据已编译 routing 直接组装，不生成未使用的 `_pack_y`
 - Block 级函数（`_block_<name>__phase1`, `_block_<name>__phase2`）
 - 系统级函数（`continuous_fn`, `discrete_fn`, `constrain_fn`）
-- SO3 辅助函数（如有 SO3 状态）
+- 当前 SO3 积分策略实际需要的辅助函数（如有 SO3 状态）
 
 用户可以直接 `import` 或阅读生成的文件来理解编译器的输出。

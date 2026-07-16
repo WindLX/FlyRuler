@@ -19,7 +19,6 @@ from typing import Any, cast
 from .._core import (
     PyBlockContext,
     PyCompiledPlan,
-    PyRouting,
     PyVectorLayout,
 )
 from ..artifacts import (
@@ -291,19 +290,14 @@ class PythonModuleCodeGen(CodeGenBackend):
 
         contexts: list[PyBlockContext] = plan.contexts
         layout = plan.layout
-        routing = plan.routing
-        if layout is None or routing is None:
-            raise RuntimeError("Compiled plan missing layout or routing metadata")
+        if layout is None:
+            raise RuntimeError("Compiled plan missing layout metadata")
 
         # ---- resolve manifold indices ----
         manifold_raw = layout.manifold_indices_plan if layout else {}
-        euclidean_slices: list[tuple[int, int, int, int]] = list(
-            manifold_raw.get("Euclidean", ())
-        )
         so3_slices: list[tuple[int, int, int, int]] = list(manifold_raw.get("SO3", ()))
         has_so3 = bool(so3_slices)
         # Sort slices by state_start for deterministic iteration
-        euclidean_slices.sort(key=lambda x: x[0])
         so3_slices.sort(key=lambda x: x[0])
 
         plan_name = getattr(plan, "name", None) or "generated"
@@ -319,7 +313,8 @@ class PythonModuleCodeGen(CodeGenBackend):
         w(self._import)
         self._emit_extra_imports(w)
         w("")
-        self._emit_payload_loader(w, asset_filename if payload_arrays else None)
+        if payload_arrays:
+            self._emit_payload_loader(w, asset_filename)
 
         # ---- dimensions ----
         dims = layout.dimensions
@@ -354,9 +349,6 @@ class PythonModuleCodeGen(CodeGenBackend):
 
         # ---- resource init ----
         self._emit_resource_init(w, resource_map)
-
-        # ---- output routing map ----
-        self._emit_output_routing(w, layout, routing)
 
         # ---- unpack / pack helpers ----
         self._emit_unpack_pack(w, plan)
@@ -472,20 +464,10 @@ class PythonModuleCodeGen(CodeGenBackend):
     # Structural emitters (shared across all backends)
     # =========================================================================
 
-    def _emit_payload_loader(self, w: _Emitter, asset_filename: str | None) -> None:
+    def _emit_payload_loader(self, w: _Emitter, asset_filename: str) -> None:
         """Emit helper used by generated modules for external payload arrays."""
         w(f"_ASSET_FILENAME = {asset_filename!r}")
         w("_EXTERNAL_PAYLOADS = globals().get('_EXTERNAL_PAYLOADS', {})")
-        if asset_filename is None:
-            w("def _load_payload_array(asset_key):")
-            w(
-                "    raise RuntimeError("
-                "f'Payload asset {asset_key!r} is not embedded "
-                "and no asset file is configured.'"
-                ")"
-            )
-            w("")
-            return
         w("def _load_payload_array(asset_key):")
         w("    if asset_key in _EXTERNAL_PAYLOADS:")
         w("        return _EXTERNAL_PAYLOADS[asset_key]")
@@ -495,20 +477,6 @@ class PythonModuleCodeGen(CodeGenBackend):
         w("    asset_path = base / _ASSET_FILENAME")
         w("    with _np.load(asset_path, allow_pickle=False) as _payload_file:")
         w("        return _payload_file[asset_key]")
-        w("")
-
-    def _emit_output_routing(
-        self, w: _Emitter, layout: PyVectorLayout, routing: PyRouting
-    ) -> None:
-        """Emit output routing map for y_flat assembly."""
-        w("# Output routing: sink_path -> source_path")
-        w("_OUTPUT_ROUTES = [")
-        for signal_path, start, size, _shape in sorted(
-            layout.outputs, key=lambda x: x[1]
-        ):
-            src = routing.get_source(signal_path)
-            w(f"    ({signal_path!r}, {src!r}, {start}, {size}),")
-        w("]")
         w("")
 
     def _emit_default_p(self, w: _Emitter, layout: PyVectorLayout) -> None:
@@ -586,7 +554,6 @@ class PythonModuleCodeGen(CodeGenBackend):
         # Unpack categories
         unpack_categories = [
             ("x", _build_unpack_items(layout.continuous_states)),
-            ("xdot", _build_unpack_items(layout.continuous_tangents)),
             ("xd", _build_unpack_items(layout.discrete_states)),
             ("u", _build_unpack_items(layout.inputs)),
             ("p", _build_unpack_items(layout.parameters)),
@@ -598,9 +565,6 @@ class PythonModuleCodeGen(CodeGenBackend):
             ("xd", _build_pack_items(layout.discrete_states)),
         ]
 
-        # Output pack
-        output_items = _build_pack_items(layout.outputs)
-
         # Effects pack
         effect_layout = plan.effect_layout
         _eff = sorted(effect_layout, key=lambda x: x[1]) if effect_layout else []
@@ -610,13 +574,9 @@ class PythonModuleCodeGen(CodeGenBackend):
             "unpack_pack.jinja2",
             unpack_categories=unpack_categories,
             pack_categories=pack_categories,
-            output_items=output_items,
             effect_items=effect_items,
             zeros0=self._zeros("(0,)"),
             concat_parts=self._concatenate("parts"),
-            # Pack categories have all entries always present in data.
-            # Unlike _pack_y (output routing) where a signal may not be exported.
-            always_present=True,
         )
         w(src.rstrip())
         w("")
@@ -844,8 +804,6 @@ class PythonModuleCodeGen(CodeGenBackend):
                         "eff_path": repr(f"{block_path}::{effect_name}"),
                     }
                 )
-            phase2_blocks.append(blk)
-
             # Constrain block — build from same ctx, check constraints
             cblk: dict[str, Any] = {
                 "block_path": block_path,
@@ -865,6 +823,10 @@ class PythonModuleCodeGen(CodeGenBackend):
                     )
             block_prog = plan.block_program(block_path)
             constraints = getattr(block_prog, "constraint_entries", None) or []
+            dynamics = getattr(block_prog, "dynamics_entries", None) or []
+            next_step = getattr(block_prog, "next_step_entries", None) or []
+            if blk["input_outputs"] or dynamics or next_step or blk["effects"]:
+                phase2_blocks.append(blk)
             cblk["has_constraints"] = bool(constraints)
             for state_name, state_path in ctx.state_port_paths:
                 cblk["state_ports"].append(
@@ -873,7 +835,8 @@ class PythonModuleCodeGen(CodeGenBackend):
                         "state_path": repr(state_path),
                     }
                 )
-            constrain_blocks.append(cblk)
+            if constraints:
+                constrain_blocks.append(cblk)
 
         # Continuous states for constrain assembly
         continuous_states: list[_TemplateItem] = []
@@ -1042,14 +1005,14 @@ class PythonModuleCodeGen(CodeGenBackend):
             "so3_helpers.jinja2",
             alias=self._alias,
             norm_fn=self._norm_fn,
-            concat_fn=self._concat_fn,
             where_fn=self._where_fn,
-            cross_fn=self._cross_fn,
             sin_fn=self._sin_fn,
             cos_fn=self._cos_fn,
             quat_multiply_expr=quat_multiply_expr,
             tangent_quat_expr=tangent_quat_expr,
             so3_exp_expr=so3_exp_expr,
+            emit_tangent=so3_integrator == "projected",
+            emit_exp=so3_integrator == "rkmk",
         )
         w(src)
 
@@ -1120,197 +1083,6 @@ class PythonModuleCodeGen(CodeGenBackend):
                 )
                 w(rkmk_src)
             w("")
-
-    def _emit_so3_apply_exp(
-        self,
-        w: _Emitter,
-        x_var: str,
-        eta_var: str,
-        so3_slices: list[tuple[int, int, int, int]],
-    ) -> None:
-        """Emit code that applies Exp(eta) to each SO3 slice of x.
-
-        Uses the ``so3_apply_exp.jinja2`` template with backend hooks
-        for concatenation API differences.
-        """
-        slices = [
-            {"index": i, "ss": ss, "se": se, "ts": ts, "te": te}
-            for i, (ss, se, ts, te) in enumerate(so3_slices)
-        ]
-        src = render(
-            "so3_apply_exp.jinja2",
-            so3_slices=slices,
-            x_var=x_var,
-            eta_var=eta_var,
-            alias=self._alias,
-            concat_fn=self._concat_fn,
-        )
-        w(src)
-
-    def _emit_so3_dexp_inv_correction(
-        self,
-        w: _Emitter,
-        eta_var: str,
-        k_var: str,
-        so3_slices: list[tuple[int, int, int, int]],
-    ) -> None:
-        """Emit code that applies dexp^{-1} to each SO3 tangent slice.
-
-        Uses the ``so3_dexp_inv.jinja2`` template with backend hooks
-        for concatenation API differences.
-        """
-        slices = [
-            {"index": i, "ss": ss, "se": se, "ts": ts, "te": te}
-            for i, (ss, se, ts, te) in enumerate(so3_slices)
-        ]
-        src = render(
-            "so3_dexp_inv.jinja2",
-            so3_slices=slices,
-            eta_var=eta_var,
-            k_var=k_var,
-            alias=self._alias,
-            concat_fn=self._concat_fn,
-        )
-        w(src)
-
-    # ------------------------------------------------------------------
-    # SO3 RKMK injection — post-process discrete_fn to handle Lie-group
-    # ------------------------------------------------------------------
-
-    @staticmethod
-    def _inject_so3_rkmk(
-        src: str,
-        so3_slices: list[tuple[int, int, int, int]],
-        active_b: list[tuple[int, float]],
-    ) -> str:
-        """Post-process the discrete_fn source to add SO3 RKMK integration.
-
-        The ``discrete_fn.jinja2`` template emits ``x_stage = x + ...`` for
-        stage updates and ``x_next = x + ...`` for assembly, both element-wise
-        on ALL states. For SO3 states the state vector is a quaternion (4 elems)
-        while the tangent is 3 elems, causing a broadcast error.
-
-        We replace BOTH the stage updates and the assembly line with RKMK-aware
-        code that decomposes x into euclidean + SO3 segments and applies
-        ``q_new = q * Exp(phi)`` for each SO3 slice.
-        """
-        import re
-
-        # ---- helper: build RKMK-aware x + k*dt piecewise replacement ----
-        def _build_rkmk_x_plus_kdt(
-            x_var: str,
-            kdt_var: str,
-            n_x: int,
-        ) -> str:
-            """Return a list of Python source lines that compute
-            x_var + kdt_var element-wise for euclidean states and
-            x_var * Exp(kdt_var) for SO3 states, concatenating the result.
-            Also returns the name of the result variable.
-            """
-            lines: list[str] = []
-            cursor = 0
-            segments: list[str] = []
-            sorted_so3 = sorted(so3_slices, key=lambda x: x[0])
-            for i, (ss, se, ts, te) in enumerate(sorted_so3):
-                # euclidean segment before this SO3 slice
-                if cursor < ss:
-                    segments.append(
-                        f"{x_var}[{cursor}:{ss}] + {kdt_var}[{cursor}:{ss}]"
-                    )
-                # SO3 segment
-                lines.append(f"        q_rkmk_{i} = {x_var}[{ss}:{se}]")
-                lines.append(f"        phi_rkmk_{i} = {kdt_var}[{ts}:{te}]")
-                lines.append(f"        q_new_rkmk_{i} = _so3_quat_normalize(")
-                lines.append(
-                    f"            _so3_quat_multiply("
-                    f"q_rkmk_{i}, _so3_exp(phi_rkmk_{i})))"
-                )
-                segments.append(f"q_new_rkmk_{i}")
-                cursor = se
-            # euclidean tail
-            if cursor < n_x:
-                segments.append(f"{x_var}[{cursor}:{n_x}] + {kdt_var}[{cursor}:{n_x}]")
-            # build concatenation
-            concat_varargs = ", ".join(segments)
-            if len(segments) > 1:
-                lines.append(
-                    f"        x_rkmk_result = np.concatenate([{concat_varargs}])"
-                )
-            else:
-                lines.append(f"        x_rkmk_result = {segments[0]}")
-            return "\n".join(lines)
-
-        # Parse _N_X from the generated source
-        m_nx = re.search(r"_N_X\s*=\s*(\d+)", src)
-        total_nx = int(m_nx.group(1)) if m_nx else 0
-        if total_nx == 0:
-            return src  # nothing to do
-
-        # ---- Replace stage update lines ----
-        # Pattern: "x_stage = x + k0 * (_DT * a_i0) + k1 * (_DT * a_i1) + ..."
-        # Each term is like: k0 * (_DT * 0.5)
-        # We need to capture the full sum and replace it.
-        #
-        # Strategy: for each stage with active_weights, the template emits:
-        #   x_stage = x + k0 * (_DT * a_i0) [+ k1 * (_DT * a_i1) ...]
-        # We replace with a call that computes k_dt_sum first, then uses our helper.
-
-        # Actually simpler: find each "x_stage = x + ..." line and the
-        # following "kNN, _, _, _ = continuous_fn(" and replace.
-
-        # Pattern for stage update:
-        #   "        x_stage = x + k0 * (_DT * 0.5)"
-        # We replace this with RKMK-aware code.
-
-        def _replace_stage_update(match: re.Match[str]) -> str:
-            """Replace one x_stage = x + ... line with RKMK block."""
-            kdt_terms = match.group("terms")
-            # Parse: "k0 * (_DT * 0.5) + k1 * (_DT * -0.1)" etc.
-            # Simplify: build "k0 * (_DT * 0.5) + k1 * (_DT * -0.1)"
-            # The template produces exactly this form.
-            kdt_expr = kdt_terms  # the full sum expression after "x + "
-            # Build: k_dt_sum = k0 * (_DT * 0.5) + ...
-            rkmk_code = _build_rkmk_x_plus_kdt("x", "(" + kdt_expr + ")", total_nx)
-            # The template line is "        x_stage = x + ..."
-            # Replace with k_dt computation + x_stage = x_rkmk_result
-            return (
-                f"        # Stage RKMK:\n"
-                f"        _kdt_sum = {kdt_expr}\n"
-                f"{rkmk_code}\n"
-                f"        x_stage = x_rkmk_result"
-            )
-
-        # Match "x_stage = x + <terms>"
-        # where terms = k0 * (_DT * X) [+ k1 * (_DT * Y) ...]
-        _STAGE_KDT_RE = (
-            r"        x_stage = x \+ (?P<terms>"
-            r"k\d+ \* \(_DT \* [^)]+\)"
-            r"(?: \+ k\d+ \* \(_DT \* [^)]+\))*)"
-        )
-        stage_pattern = re.compile(_STAGE_KDT_RE)
-        src = stage_pattern.sub(_replace_stage_update, src)
-
-        # ---- Replace assembly line ----
-        # Pattern: "        x_next = x + k0 * (_DT * b0) [+ k1 * (_DT * b1) ...]"
-        # Same structure as stage update but with different weights.
-        def _replace_assembly(match: re.Match[str]) -> str:
-            kdt_expr = match.group("terms")
-            rkmk_code = _build_rkmk_x_plus_kdt("x", "(" + kdt_expr + ")", total_nx)
-            return (
-                f"        # Assembly RKMK:\n"
-                f"        _kdt_sum = {kdt_expr}\n"
-                f"{rkmk_code}\n"
-                f"        x_next = x_rkmk_result"
-            )
-
-        assembly_pattern = re.compile(
-            r"        x_next = x \+ (?P<terms>"
-            r"k\d+ \* \(_DT \* [^)]+\)"
-            r"(?: \+ k\d+ \* \(_DT \* [^)]+\))*)"
-        )
-        src = assembly_pattern.sub(_replace_assembly, src)
-
-        return src
 
     # =========================================================================
     # Template selection hook (default vs JAX scan)
