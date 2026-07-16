@@ -22,7 +22,7 @@ model = fr.Compiler(
 | --- | --- | --- |
 | `backend` | `Backend` | `fr.backends.numpy`、`fr.backends.casadi` 或 `fr.backends.jax` |
 | `integrator` | `str \| None` | 单步积分 tableau；未设置时默认 Euler |
-| `so3_integrator` | `"rkmk" \| "projected"` | 默认几何 RKMK，或投影式 quaternion 积分 |
+| `so3_integrator` | `SO3Integrator` | `"rkmk"`（默认几何积分）或 `"projected"`（storage-space 更新后投影） |
 | `dt` | `float` | `discrete_fn` 的固定单步长度 |
 | `output_dir` | `str \| None` | 可选生成源码、payload assets 和 layout Markdown 的目录 |
 
@@ -46,12 +46,12 @@ backend 不是字符串，也不作为 `compile()` 的第二参数传入。非�
 
 插值表和大参数默认值在超过阈值时进入 payload registry。落盘编译生成 `<model>_<backend>_assets.npz`，源码从相邻资产读取；内存编译直接注入 payload。`dump_system()` / `dump_system_to_file()` 默认输出轻量拓扑 JSON，表达式细节和大数组不再使 Graph 前端失去可用性。
 
-`output_dir` 同时生成 `<model>_<backend>_layout.md`。该文件描述 `x`、`xdot`、`xd`、`u`、`p`、`y` 的 slice、路径、单位、流形和默认值摘要。
+`output_dir` 同时生成 `<model>_<backend>_layout.md`。该文件描述 `x`、`xdot`、`xd`、`u`、`p`、`y` 的 slice、路径、单位、manifold、representation 和默认值摘要；Quaternion 标为 scalar-first，RotationMatrix 标为 row-major，供只持有生成代码的用户正确构造向量。
 
 ## 结构与 SO3
 
 Rust 分析顺序为 validate → materialize → route → layout → schedule → plan → artifact。当前 Phase 2 调度粒度是 Block；在同一个 Block 中混合“反馈前的派生量”和“依赖反馈的主计算”可能造成保守的代数环诊断，应在 system 层或独立 Block 明确反馈边界。
 
-`so3_integrator="rkmk"` 使用 Lie group 更新，适合精度敏感的姿态积分；`"projected"` 先用 quaternion derivative 做普通 tableau 积分，再归一化投影。两者都接受模型给出的 3 维 SO3 tangent derivative。
+`so3_integrator="rkmk"` 对 quaternion 与 rotation matrix 分别使用右乘指数映射，适合精度敏感的姿态积分；`"projected"` 做普通 tableau 欧氏更新后分别使用单位范数或 modified Gram–Schmidt 投影。两者都接受模型给出的 3 维 SO3 tangent derivative，并只从 typed `manifold_segments_plan` 读取 representation 与 slices。
 
 相关页面：[Core API](/api/core-api)、[拓扑模型](/dev/core/model)、[分析管线](/dev/core/analysis)、[Graph 工具](/guide/graph)。

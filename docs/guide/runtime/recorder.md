@@ -1,6 +1,6 @@
 # Recorder
 
-将仿真数据记录为 Parquet 文件，供 `fly_ruler_plot` 离线可视化；也可以通过 `LivePlotSink` / `AsyncLivePlotSink` 把同样的行数据实时推送给 Plot。
+将单个 CompiledModel 的仿真数据记录为 Parquet 文件，供 `fly_ruler_plot` 离线可视化和数值回归。实时遥测由 `fly_ruler_proto_python` 独立承担，不与 Recorder 耦合。
 
 ## 基本用法
 
@@ -33,7 +33,7 @@ recorder.record(
 )
 ```
 
-公开边界接受 `np.ndarray`、标量/序列或映射；Recorder 会在记录边界归一化并复制为 flat NumPy array。实时热路径不会保留后端 Symbol 或调用方可变数组引用。
+公开边界接受 `np.ndarray`、标量/序列或映射；Recorder 会在记录边界归一化并复制为 flat NumPy array，不保留后端 Symbol 或调用方可变数组引用。
 
 也可以直接传入变量映射，Recorder 会通过 `model.x/xd/u/p/y/effects` 的布局构造扁平向量。模型代码推荐使用完整 path：
 
@@ -60,8 +60,6 @@ from fly_ruler_std.runtime import AsyncRecorder
 async with AsyncRecorder(
     model,
     output_dir="./results",
-    max_queue_size=4096,
-    drop_policy="drop_oldest",
 ) as recorder:
     recorder.record_nowait(step=i, time=t, x=x, xd=xd, u=u, y=y)
 
@@ -77,38 +75,9 @@ async with AsyncRecorder(
 | `drop_newest` | 队列满时丢弃当前记录               |
 | `drop_oldest` | 队列满时丢弃最旧记录，保留最新状态 |
 
-## Live Plot Sink
+## 与实时遥测配合
 
-`LivePlotSink` / `AsyncLivePlotSink` 会先发送 schema，再按批把记录行通过 WebSocket 推送到 `fly_ruler_plot`。这条路径只用于实时查看，不替代 Parquet 归档。
-
-异步实时仿真推荐：
-
-```python
-from fly_ruler_std.runtime import AsyncLivePlotSink, AsyncRecorder
-
-sink = AsyncLivePlotSink(
-    url="ws://127.0.0.1:18000/api/live/ws",
-    source_id="gtm_hil",
-    flush_interval=0.05,
-    max_batch=256,
-    drop_policy="drop_oldest",
-)
-
-async with AsyncRecorder(model, output_dir="./results", live_sink=sink) as recorder:
-    recorder.record_nowait(step=i, time=t, x=x, xd=xd, u=u, y=y)
-```
-
-同步脚本也可以使用：
-
-```python
-from fly_ruler_std.runtime import LivePlotSink, Recorder
-
-with LivePlotSink("ws://127.0.0.1:18000/api/live/ws", source_id="sim") as sink:
-    recorder = Recorder(model, output_dir="./results", live_sink=sink)
-    recorder.record(step=0, time=0.0, x=x, y=y, u=u)
-```
-
-默认策略面向实时调试：网络慢、Plot 未启动或连接中断时记录错误和丢弃统计，不阻塞主仿真循环。需要长期保存时仍应调用 `save()`。
+一个 loop 可以为多个 CompiledModel 分别创建 Recorder，同时由普通 I/O task 使用 `FlyRulerClient.publish_telemetry()` 发布多个不同频率的 schema-first stream。Recorder 的 Parquet 是本地权威数据；Proto 使用 UDP best-effort 传输并保存所有实际收到的样本，适合实时监控和回放。
 
 ## `record_batch()` 批量记录
 

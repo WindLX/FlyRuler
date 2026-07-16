@@ -25,7 +25,7 @@ features:
     details: 在 NumPy、CasADi、JAX 间保持模型语义，并可导出 Python native、C++ project 或 PX4 external module。
   - icon: ⏱️
     title: 仿真运行时与记录
-    details: 使用 sync 或 asyncio realtime loop 组织多频率任务，以 Recorder、LivePlot 和 Parquet 记录、检查和回放数据。
+    details: 使用 sync 或 asyncio realtime loop 组织多频率任务，以 Recorder/Parquet 保存权威数据，以 Proto telemetry 实时检查和回放。
   - icon: 🛩️
     title: 联调与生态连接
     details: 通过 Plot、Graph、fly_stick、fly_ruler_proto 与 PX4 HIL/SITL SDK 连接模型、控制器、设备和可视化。

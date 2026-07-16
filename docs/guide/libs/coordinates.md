@@ -37,7 +37,7 @@ vel_ned = body_to_ned(quat_body_to_ned, vel_body)
 vel_body = ned_to_body(quat_body_to_ned, vel_ned)
 ```
 
-函数参数在源码中历史性命名为 `q_bn`，但其计算语义与 `RigidBody6DOF.quat` 一致：`body_to_ned()` 直接旋转，`ned_to_body()` 先取共轭。不要根据参数名反转 quaternion。
+函数参数在源码中历史性命名为 `q_bn`，但其计算语义与 `RigidBody6DOFQuaternion.quat` 一致：`body_to_ned()` 直接旋转，`ned_to_body()` 先取共轭。不要根据参数名反转 quaternion。
 
 ## NED ↔ LLA
 
@@ -45,4 +45,4 @@ vel_body = ned_to_body(quat_body_to_ned, vel_ned)
 
 <<< @/snippets/coordinates_minimal.py
 
-相关页面：[建模约定](/guide/conventions)、[rotation](/guide/libs/rotation)、[RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)。
+相关页面：[建模约定](/guide/conventions)、[rotation](/guide/libs/rotation)、[RigidBody6DOFQuaternion](/guide/blocks/physics/rigid-body-6dof)。

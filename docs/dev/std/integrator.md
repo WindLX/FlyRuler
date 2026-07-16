@@ -1,6 +1,6 @@
 # 积分器与流形状态
 
-积分器负责将 Block 计算的连续状态速度推进到下一时刻。对普通欧氏状态，速度就是 `x_dot`；对 `SO3` 状态，速度是切空间角速度，状态本身以 unit quaternion 存储。
+积分器负责将 Block 计算的连续状态速度推进到下一时刻。对普通欧氏状态，速度就是 `x_dot`；对 `SO3` 状态，速度是切空间角速度，状态可使用 unit quaternion 或 rotation matrix 存储。
 
 FlyRuler 的积分策略已从运行时分派类迁移为 codegen 内联：Butcher tableau 在 `fly_ruler_core.integrator.tableau` 中定义，CodeGen 后端在生成 `discrete_fn` 时通过 Jinja2 模板（`discrete_fn.jinja2` / `discrete_fn_scan.jinja2`）将积分循环直接内联到生成的 Python 函数中。
 
@@ -55,13 +55,12 @@ model = Compiler(
 
 FlyRuler v1 公开支持 `Euclidean` 和 `SO3` 两类连续状态。
 
-`SO3` 状态使用 `dim=(4,)` 的 unit quaternion `[w, x, y, z]` 存储，但 `continuous_fn` 返回 3 维 body/right-trivialized angular velocity：
+`SO3` 状态的存储表示由 shape 决定：`dim=(4,)` 是 unit quaternion `[w, x, y, z]`，`dim=(3, 3)` 是 row-major rotation matrix。两者的 `continuous_fn` 都返回 3 维 body/right-trivialized angular velocity：
 
 ```python
-fr.state("quat", dim=(4,), manifold="SO3")
-
-def compute(...):
-    fr.dynamics({quat: omega_body})  # shape=(3,)
+quat = fr.state("quat", dim=(4,), manifold="SO3")
+rotation_matrix = fr.state("rotation_matrix", dim=(3, 3), manifold="SO3")
+fr.dynamics({quat: omega_body, rotation_matrix: omega_body})
 ```
 
 通过 `CompilerSpec.so3_integrator` 选择 SO3 更新策略：
@@ -75,13 +74,15 @@ spec = CompilerSpec(
 )
 ```
 
-`"rkmk"` 是默认的几何一致策略。CodeGen 在 `discrete_fn` 中内联 RKMK 更新逻辑：
+`"rkmk"` 是默认的几何一致策略。CodeGen 在 `discrete_fn` 中按存储表示内联 RKMK 更新逻辑：
 
 $$q_{next} = q \otimes \exp(\Delta\theta)$$
 
+$$R_{next} = R\operatorname{Exp}([\Delta\theta]_\times)$$
+
 Euler 使用 Lie Euler；RK4 使用 Runge-Kutta-Munthe-Kaas 形式。最后的 quaternion normalize 只是数值卫生，不是主要积分机制。
 
-`"projected"` 将 3 维切空间角速度转换为 quaternion derivative，按普通 Butcher tableau 积分 quaternion，并在每个 stage 和最终状态 normalize。它适合希望复现传统“欧氏积分 + 四元数归一化”流程、且优先速度或实现直观性的场景；长步长或高角速度时的几何精度通常弱于 RKMK。两种策略都要求 Block 继续输出 3 维 tangent derivative，模型接口不变。
+`"projected"` 对 quaternion 将 3 维切空间角速度转换为 quaternion derivative，按普通 Butcher tableau 更新后 normalize；对 rotation matrix 使用 `R + R[phi]×` 欧氏更新，再以无数据相关 Python 分支的 modified Gram–Schmidt 重建右手正交基。它适合优先速度或传统投影行为的场景；长步长或高角速度时的几何精度通常弱于 RKMK。两种表示都要求 Block 继续输出 3 维 tangent derivative。
 
 ## 数学语义
 
@@ -96,10 +97,14 @@ $$
 x = p \in \mathbb{R}^3,\qquad \dot{x} = \dot{p} \in \mathbb{R}^3
 $$
 
-`SO3` 状态不同。它的存储表示是 unit quaternion：
+`SO3` 状态不同。它可以使用 unit quaternion 或 rotation matrix 存储：
 
 $$
 q = [q_w, q_x, q_y, q_z] \in \mathbb{H},\qquad \lVert q\rVert = 1
+$$
+
+$$
+R \in \mathbb{R}^{3\times3},\qquad R^TR=I,\qquad \det R=1
 $$
 
 但它的速度不是 4 维 quaternion derivative，而是李代数中的 3 维角速度：
@@ -114,19 +119,25 @@ $$
 q_{k+1}=q_k \otimes \operatorname{Exp}(\phi)
 $$
 
+rotation matrix 使用同一右乘约定：$R_{k+1}=R_k\operatorname{Exp}([\phi]_\times)$。
+
+::: warning Trim 与 Linearize
+当前 solver 直接对 storage vector 求导，不会自动把 quaternion/rotation matrix 换成 3 维局部扰动坐标。姿态状态的 `xdot` 仍是 3 维 tangent，所以线性化姿态子块可为 `3×4` 或 `3×9`；用户还必须给 trim 提供合法的 SO3 初始 storage。
+:::
+
 其中 $\phi$ 是一个旋转向量，单位是 rad。对 Lie Euler，$\phi=h\omega(t_k,q_k)$。
 
 这意味着 Block 作者应该返回物理上自然的 `omega_body`，而不是手写 `Quaternion.derivative(q, omega)`。
 
 ## 指数映射
 
-积分器需要把切空间旋转向量 $\phi\in\mathbb{R}^3$ 映射成 quaternion 增量。设
+积分器需要把切空间旋转向量 $\phi\in\mathbb{R}^3$ 映射成与 storage representation 对应的群增量。设
 
 $$
 \theta=\lVert\phi\rVert
 $$
 
-则 SO3 的 quaternion 指数映射写成：
+quaternion 增量为：
 
 $$
 \operatorname{Exp}(\phi)=
@@ -142,11 +153,17 @@ $$
 \frac{\sin(\theta/2)}{\theta}\to\frac{1}{2}
 $$
 
-实现中会在分母加入很小的 epsilon，以便同一表达式能同时服务 NumPy、CasADi 等后端。
+rotation-matrix 增量使用 Rodrigues 公式：
+
+$$
+\operatorname{Exp}_R(\phi)=I+\frac{\sin\theta}{\theta}[\phi]_\times+\frac{1-\cos\theta}{\theta^2}[\phi]_\times^2
+$$
+
+实现使用安全分母和 backend `where` / `if_else` 表达小角度极限，不在生成代码中引入数据相关 Python 分支，因此 NumPy、CasADi 和 JAX 共用同一算法语义。
 
 ## 投影策略与 RKMK 的取舍
 
-`"projected"` 使用传统 quaternion 处理：
+`"projected"` 在所选 storage coordinates 中执行普通显式 RK，再投影回 SO3。quaternion 表示先使用
 
 $$
 \dot{q}=\frac{1}{2}q\otimes[0,\omega]
@@ -158,14 +175,22 @@ $$
 q \leftarrow \frac{q}{\lVert q\rVert}
 $$
 
-这种方法能把数值重新拉回单位球面，但积分过程本身是在 4 维欧氏坐标里发生的。归一化是投影，不表达 SO3 群乘法，也不能清晰区分"状态表示"和"状态速度"。
+rotation-matrix 表示则用切空间增量形成欧氏候选值
+
+$$
+R_{euler}=R+R[\phi]_\times
+$$
+
+然后以 modified Gram–Schmidt 重构两个正交列，并用叉积得到第三列，从而恢复右手正交矩阵。该方法要求初始矩阵合法或接近合法 SO3；退化矩阵不会获得静默 fallback。
+
+投影方法能把数值重新拉回约束集合，但中间 stage 仍在 4 维或 9 维 storage coordinates 中推进。它实现简单、通常较快，也与传统“欧氏积分 + 约束投影”仿真一致；长步长或高角速度时的几何精度通常弱于 RKMK。
 
 默认 `"rkmk"` 的设计是：
 
 - Block 返回 $\omega\in\mathbb{R}^3$。
 - CodeGen 内联的积分循环在 $\mathfrak{so}(3)$ 中组合 stage 增量。
-- 最后通过 $q\otimes\operatorname{Exp}(\phi)$ 更新姿态。
-- normalize 只用于消除浮点误差，不承担几何修正职责。
+- 最后通过 representation-specific group product 更新姿态：$q\otimes\operatorname{Exp}_q(\phi)$ 或 $R\operatorname{Exp}_R(\phi)$。
+- quaternion normalize 只用于消除浮点误差；rotation matrix 的 RKMK 路径直接保持群结构。
 
 ## RKMK 原理
 
@@ -178,12 +203,18 @@ x_{n+1} &= x_n+h\sum_i b_i k_i
 \end{aligned}
 $$
 
-但 `SO3` 不是向量空间，不能把 quaternion 当作普通坐标随意相加。Runge-Kutta-Munthe-Kaas (RKMK) 的核心思想是：在每个 step 内使用李代数局部坐标 $\eta$ 表示群上的位移。
+但 `SO3` 不是向量空间，不能把 quaternion 或 rotation matrix 当作普通坐标随意相加。Runge-Kutta-Munthe-Kaas (RKMK) 的核心思想是：在每个 step 内使用李代数局部坐标 $\eta$ 表示群上的位移。
 
-对右乘 SO3 更新，stage 状态写作：
+对右乘 SO3 更新，quaternion stage 状态写作：
 
 $$
 q_i = q_n \otimes \operatorname{Exp}(\eta_i)
+$$
+
+rotation-matrix stage 使用完全相同的局部坐标：
+
+$$
+R_i=R_n\operatorname{Exp}_R(\eta_i)
 $$
 
 其中
@@ -210,10 +241,16 @@ $$
 \eta_{n+1}=h\sum_i b_iK_i
 $$
 
-再一次性更新：
+再一次性按 representation 更新：
 
 $$
 q_{n+1}=q_n\otimes\operatorname{Exp}(\eta_{n+1})
+$$
+
+或
+
+$$
+R_{n+1}=R_n\operatorname{Exp}_R(\eta_{n+1})
 $$
 
 欧氏状态仍然按普通 RK stage 相加；混合系统中，欧氏状态和 SO3 状态共享同一个 stage 时间点和同一个 tableau。
@@ -281,8 +318,8 @@ discrete_fn(t, x, xd, u, p):
     1. 在生成的代码中内联 RK 循环和所选 SO3 策略：
        for each step:
            iterate through Butcher tableau stages
-           call continuous_fn（RKMK 在群上评估并使用 SO3 dexp^{-1}；projected 使用 quaternion derivative）
-           apply RK update（Euclidean: 加法; RKMK: q * Exp(phi); projected: quaternion 加法后 normalize）
+           call continuous_fn（RKMK 在群上评估并使用 SO3 dexp^{-1}；projected 在 storage coordinates 中评估）
+           apply RK update（Euclidean: 加法；RKMK: representation-specific group product；projected: 欧氏更新后投影）
     2. 每步结束后调用 constrain_fn → x_normalized
     3. 组装当前步的输出 y 和 effects
     4. 返回 (x_next, xd_next, y, effects)

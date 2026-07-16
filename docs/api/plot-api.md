@@ -1,6 +1,6 @@
 # Plot HTTP API
 
-`fly_ruler_plot` 提供的本地 HTTP API 和 live WebSocket API。默认运行在 `http://127.0.0.1:18000`。
+`fly_ruler_plot` 提供面向落盘 Parquet 数据的本地 HTTP API。默认运行在 `http://127.0.0.1:18000`。
 
 ## `GET /api/health`
 
@@ -17,7 +17,7 @@
 
 ## `GET /api/catalog`
 
-列出数据目录中所有 Parquet 数据集，以及当前内存中的 live source。live source 的 `metadata.live` 为 `true`。
+列出数据目录中的所有 Parquet 数据集。
 
 **响应：**
 
@@ -178,84 +178,6 @@ data: {"type":"connected"}
 ```
 data: {"type":"catalogChanged"}
 ```
-
-## `GET /api/live/ws`
-
-实时曲线 WebSocket 端点。它服务两类连接：
-
-- producer：仿真程序或 `LivePlotSink` 推送 schema 和 rows。
-- viewer：前端订阅 live source，接收历史 buffer 和增量 append。
-
-### Producer 消息
-
-注册或更新数据源 schema：
-
-```json
-{
-  "type": "schema",
-  "source_id": "px4_hil",
-  "columns": ["batch", "step", "time", "x:pos[0]", "y:altitude"],
-  "metadata": {
-    "backend": "native",
-    "dt": 0.0025
-  }
-}
-```
-
-追加数据行：
-
-```json
-{
-  "type": "append",
-  "source_id": "px4_hil",
-  "rows": [
-    {
-      "batch": 0,
-      "step": 10,
-      "time": 0.025,
-      "x:pos[0]": 1.2,
-      "y:altitude": 100.0
-    }
-  ]
-}
-```
-
-清空某个 live source：
-
-```json
-{ "type": "reset", "source_id": "px4_hil" }
-```
-
-标记 producer 结束：
-
-```json
-{ "type": "end", "source_id": "px4_hil" }
-```
-
-### Viewer 消息
-
-订阅所有 live source：
-
-```json
-{ "type": "subscribe" }
-```
-
-订阅单个 live source：
-
-```json
-{ "type": "subscribe", "source_id": "px4_hil" }
-```
-
-### Server 下发消息
-
-server 会向 viewer 下发：
-
-- `schema`：live source 的列和元数据。
-- `append`：历史 buffer 或增量行。
-- `status`：source 状态，例如 producer 已结束。
-- `error`：消息格式错误或 source 不存在。
-
-live source 同时出现在 `GET /api/catalog` 中，`metadata.live=true`。`POST /api/series/query` 可以查询 live source 的内存 buffer；Parquet 文件仍通过 DuckDB 查询。
 
 ## `GET /api/workspace`
 

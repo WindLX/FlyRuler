@@ -22,7 +22,7 @@ Graph 默认展示语义 Block、subsystem 和 mini expression 节点；大 reso
 
 离线仿真可直接循环调用 `model.discrete_fn()` 或使用 `run_sync()`。输入、控制器、动力学、传感器和 I/O 有独立频率时，使用 `LoopTask` + `run_async_realtime()`，并通过 `wait_for`、`TaskMode` 和 `OverrunPolicy` 明确依赖和慢任务策略。
 
-`Recorder` 保存 Parquet；实时曲线使用 `LivePlotSink` 或 `AsyncLivePlotSink` 连接 `fly_ruler_plot`。Plot 既可读取落盘 Parquet，也可把 `/api/live/ws` source 当作普通数据源。
+`Recorder` 保存 Parquet，`fly_ruler_plot` 只分析落盘结果。实时曲线由 loop 中独立的 `fly_ruler_proto_python` task 发布；一个 aircraft 可以预注册多个不同频率的 telemetry stream，Proto Web 在首个 sample 到来前即可配置曲线。
 
 ## 3. 进入其他目标
 

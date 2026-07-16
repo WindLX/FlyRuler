@@ -9,7 +9,7 @@ User / Engineer
    │
    ├── fly_ruler_graph (Deno)     ← 拓扑可视化浏览
    │
-   ├── fly_ruler_plot (Deno)      ← Parquet / live samples 数据可视化
+   ├── fly_ruler_plot (Deno)      ← Parquet 离线数据可视化
    │
    ├── fly_ruler_proto (Rust)     ← 实时协议、时序数据和外部桥接
    │
@@ -73,19 +73,19 @@ Deno 单进程应用：Hono + Vue 3 + Vue Flow + dagre。
 
 Deno 单进程应用：Hono + DuckDB + Vue 3 + ECharts。
 
-读取 Recorder 生成的 Parquet 结果，也可以通过 `/api/live/ws` 接收实时 samples。支持编译为单文件 CLI 可执行程序，无需运行时依赖。Parquet 是归档/离线分析格式；live samples 只保存在 Plot server 的内存环形缓冲中。
+只读取 Recorder 生成的 Parquet 结果，支持编译为单文件 CLI 可执行程序，无需运行时依赖。实时 telemetry、监控和会话回放统一由 `fly_ruler_proto` 提供。
 
 ### `fly_ruler_proto` — 协议运行时
 
 Rust + Vue 应用：protobuf/UDP 状态流、内存时序 Store、Parquet 持久化、HTTP/WS 管理 API 和内置 Web 控制台。
 
-它面向实时状态流、会话回放和外部仿真器桥接。Python、Godot 和 MSFS 2024 绑定复用同一套 `proto/fly_ruler.proto` wire schema。
+它面向 schema-first 多系统遥测、实时状态流、会话回放和外部仿真器桥接。Python、Godot 和 MSFS 2024 绑定复用同一套 `proto/fly_ruler.proto` wire schema。
 
 ### `fly_ruler_px4` — PX4 通信 SDK
 
 Python SDK：pymavlink transport、HIL actuator 接收、HIL sensor/GPS 发送、坐标和传感器辅助函数。
 
-它不是仿真应用，不内置模型 adapter 或 loop。用户使用 `fly_ruler_std.runtime.loop` 组织 FlyRuler 模型、控制映射、Recorder、Plot live sink 与 PX4 I/O。
+它不是仿真应用，不内置模型 adapter 或 loop。用户使用 `fly_ruler_std.runtime.loop` 组织 FlyRuler 模型、控制映射、Recorder、Proto telemetry 与 PX4 I/O。
 
 ### `fly_stick` — 实时输入工具
 

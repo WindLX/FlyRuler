@@ -54,7 +54,7 @@ from fly_ruler_std.blocks.physics import WGS84Gravity, WGS84GravityConfig
 # 默认：质量由参数提供（1.0 kg）
 g = WGS84Gravity(name="wgs84_g")
 
-# 连接到 RigidBody6DOF 的位置输出
+# 连接到 RigidBody6DOFQuaternion 的位置输出
 # 在 @fr.system 中：
 #   body.pos_lla_out >> g.lla
 
@@ -68,5 +68,5 @@ g = WGS84Gravity(
 ## 相关页面
 
 - [ConstantGravity](/guide/blocks/physics/constant-gravity)
-- [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)
+- [RigidBody6DOFQuaternion](/guide/blocks/physics/rigid-body-6dof)
 - [coordinates](/guide/libs/coordinates)

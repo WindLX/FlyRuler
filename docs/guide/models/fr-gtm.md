@@ -19,7 +19,7 @@ mass ─────────────────────────
 | `mass` | 质量、重量、惯量和惯量逆 |
 | `aero` | 大气、空速、气动查表、Kalviste 速率分解、气动力和力矩 |
 | `engine` | 双发推力、ram drag 和发动机相关力矩 |
-| `eom` | 复用 `RigidBody6DOF` 推进刚体状态 |
+| `eom` | 复用 `RigidBody6DOFQuaternion` 推进刚体状态 |
 | `sensor` | 21 维测量、偏置、比例误差和噪声 |
 
 ## 顶层接口
@@ -49,7 +49,7 @@ just example-disturbances
 just example-trim
 just example-backends
 just setup-stick
-just example-fly-stick -- --profile examples/fly_stick_profiles/t16000m.toml
+just -- example-fly-stick --profile examples/fly_stick_profiles/t16000m.toml
 ```
 
 `example-trim` 使用 std 的 `TrimSolver` / `LinearizationSolver`，并用完整变量路径指定工作点。`example-fly-stick` 默认使用 CasADi + native codegen，`--backend numpy --no-proto` 可用于调试 Python runtime。`tests/data/gtm_reference.npz` 保存从 `gtm_ad` 生成的冻结基准；常规测试不依赖外部 `gtm_ad` 路径，只有明确更新基准时才运行 `tests/generate_gtm_backend_reference.py`。
@@ -57,5 +57,5 @@ just example-fly-stick -- --profile examples/fly_stick_profiles/t16000m.toml
 ## 相关页面
 
 - [Wind](/guide/blocks/wind/)
-- [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)
+- [RigidBody6DOFQuaternion](/guide/blocks/physics/rigid-body-6dof)
 - [Graph 工具](/guide/graph)

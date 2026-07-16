@@ -6,7 +6,7 @@
 
 | 层 | 技术 | 说明 |
 | --- | --- | --- |
-| 后端 | Deno + Hono + TypeScript + DuckDB | HTTP API、live WebSocket、原生 Parquet 查询 |
+| 后端 | Deno + Hono + TypeScript + DuckDB | HTTP API 与原生 Parquet 查询 |
 | CLI | Cliffy | 命令行框架，支持子命令与类型安全 |
 | 前端 | Vue 3 + Pinia + ECharts | 交互式图表 |
 | 构建 | Vite + Tailwind CSS | 前端开发/生产构建 |
@@ -20,7 +20,6 @@ toolkit/fly_ruler_plot/
 │   ├── cli.ts         # CLI 入口（Cliffy 命令、信号处理）
 │   ├── app.ts         # Hono HTTP 应用（路由、静态文件、SPA fallback）
 │   ├── data.ts        # DuckDB 查询引擎
-│   ├── live.ts        # live WebSocket、内存 ring buffer、producer/viewer 管理
 │   ├── workspace.ts   # 工作区持久化
 │   └── cache.ts       # 缓存目录管理（XDG 标准路径）
 ├── tests/             # 服务端测试
@@ -50,13 +49,9 @@ CLI (--data-dir) → DuckDB 扫描 .parquet 文件
      → Vue 前端 (api/client.ts)
      → Pinia Store → ECharts
 
-实时数据:
-Recorder LivePlotSink → /api/live/ws producer
-     → live manager 内存 ring buffer
-     → /api/live/ws viewer → useLiveSync → seriesStore append → ECharts
 ```
 
-Parquet 不作为实时传输格式。实时 source 只保存在 server 内存中；长期归档仍由 `Recorder.save()` 生成 Parquet。
+Plot 只处理 Recorder 已落盘的 Parquet。实时状态、schema-first telemetry 与会话回放由 `fly_ruler_proto` 提供，避免两套实时协议、缓存和图表状态并行维护。
 
 ## 后端 API
 
@@ -68,7 +63,6 @@ Parquet 不作为实时传输格式。实时 source 只保存在 server 内存�
 | `/api/structure/:filename` | GET | 变量树、批次、时间范围 |
 | `/api/files` | GET | 列出所有数据文件（与 catalog 重复） |
 | `/api/events` | GET | SSE 实时推送：Parquet 文件变化时广播 `catalogChanged` 事件 |
-| `/api/live/ws` | WS | live samples 双向 WebSocket，producer 推送，viewer 订阅 |
 | `/api/series/query` | POST | 按条件查询时间序列 |
 | `/api/data` | POST | 按列/批次/时间范围读取数据 |
 | `/api/workspace` | GET | 读取工作区快照 |
@@ -92,7 +86,7 @@ Parquet 不作为实时传输格式。实时 source 只保存在 server 内存�
 - **添加新图表类型**：在 `components/` 中新建组件，注册到 `App.vue` 的布局管理器
 - **新增 API 端点**：在 `server/app.ts` 注册路由，在 `src/api/` 添加前端调用
 - **支持更多数据格式**：扩展 `server/data.ts` 的 DuckDB 查询逻辑
-- **扩展实时数据**：在 `server/live.ts` 增加 source 管理或 buffer 策略，在 `src/composables/useLiveSync.ts` 和 `seriesStore` 增加前端状态处理
+- **扩展实时数据**：在 `fly_ruler_proto` 的 telemetry schema、Store 和 Web series 层实现，不向 Plot 重新加入实时传输
 
 ## 开发命令
 

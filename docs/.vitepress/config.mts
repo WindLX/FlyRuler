@@ -50,7 +50,7 @@ export default defineConfig({
               items: [
                 { text: "概览", link: "/guide/blocks/physics/" },
                 {
-                  text: "RigidBody6DOF",
+                  text: "RigidBody 6DOF",
                   link: "/guide/blocks/physics/rigid-body-6dof",
                 },
                 {

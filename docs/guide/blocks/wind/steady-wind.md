@@ -64,4 +64,4 @@ wind = SteadyWind(
 
 - [WindShear](/guide/blocks/wind/wind-shear)
 - [DrydenTurbulence](/guide/blocks/wind/dryden-turbulence)
-- [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)
+- [RigidBody6DOFQuaternion](/guide/blocks/physics/rigid-body-6dof)

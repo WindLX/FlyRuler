@@ -78,7 +78,7 @@ just dev-web
 
 ### 检查器详情
 
-- **Block**：展示 name、type_id、配置参数、全部端口（inputs / outputs / states / discrete_states / params），含 dtype、dim、描述和单位
+- **Block**：展示 name、type_id、配置参数、全部端口（inputs / outputs / states / discrete_states / params），含 dtype、dim、描述、单位、manifold 和 representation
 - **Subsystem**：展示内部 Block 和 Subsystem 数量、连接数、暴露端口、接口别名和连接详情
 - **暴露端口**：展示信号元数据（dtype、dim、unit、description）和目标端口路径
 
@@ -148,6 +148,8 @@ just dev-web
 | `resources` | 资源元数据（`Record<string, ResourceMeta>`） |
 
 Block 端口（`inputs`、`outputs`、`states`、`discrete_states`、`params`）在顶层直接出现，不再嵌套在 `interface` 包装中。轻量 JSON 默认不展开完整表达式 payload；大 resource 和参数默认值以摘要或外置引用展示。Block 仍可包含代码生成元数据字段（`output_exprs`、`dynamics`、`next_step`、`constraints`、`effects`），Graph 会将 synthetic expression block 渲染为 mini 节点。
+
+SO3 state 在 JSON 中同时携带 `manifold: "SO3"` 和 `representation: "Quaternion" | "RotationMatrix"`。Graph 只展示该元数据，不根据 `(4,)` 或 `(3,3)` 自行猜测表示；矩阵外部布局为 row-major。
 
 ## 技术栈
 

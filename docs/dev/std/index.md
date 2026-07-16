@@ -7,7 +7,7 @@
 ```
 fly_ruler_std/
 ├── blocks/          # 标准 Block（@fr.block 函数）
-│   ├── physics/     # RigidBody6DOF, ConstantGravity, WGS84Gravity
+│   ├── physics/     # RigidBody6DOFQuaternion/Matrix, ConstantGravity, WGS84Gravity
 │   ├── wind/        # SteadyWind, WindShear, DrydenTurbulence
 │   ├── continous/   # StateSpace, TransferFunction, BoundedIntegrator, Derivative, ZeroPole
 │   ├── actuator/    # SimpleActuator
@@ -75,7 +75,7 @@ Config 是每个 Block 的明确运行时配置来源；公开端口、参数和
 
 标准库 runtime 保持“调度小工具”定位：
 
-- `record/`：Parquet 记录、异步记录、实时推送到 `fly_ruler_plot`、结果回读。
+- `record/`：Parquet 记录、异步非阻塞记录和结果回读；实时遥测由 proto runtime 负责。
 - `loop/`：固定步长 `sync` 和 `asyncio` soft realtime loop，用户显式组织 aircraft、controller、sensor、PX4/proto/fly_stick I/O 等 task。
 - `trim/`、`linearize/`：基于 `fr.backends.casadi` 的配平和线性化工具，使用完整路径定位变量。
 

@@ -38,7 +38,7 @@ PX4 SITL/HITL
   └◀─ HIL_SENSOR / HIL_GPS ◀── Px4HilClient.send_vehicle_state()
 ```
 
-SDK 不缓存模型状态，也不决定 PX4 控制输出如何映射到舵面、电机或油门。用户可以把 PX4 收发、模型推进、传感器合成、Recorder 和 Plot live sink 都写成 `fly_ruler_std.runtime.loop` 的 `LoopTask`。
+SDK 不缓存模型状态，也不决定 PX4 控制输出如何映射到舵面、电机或油门。用户可以把 PX4 收发、模型推进、传感器合成、Recorder 和 Proto telemetry 都写成 `fly_ruler_std.runtime.loop` 的 `LoopTask`。
 
 ## SITL / HITL
 
@@ -56,7 +56,7 @@ HITL 安全策略不在 SDK 内部实现。用户 loop 必须处理：
 
 - `fly_ruler_core` / `fly_ruler_std`：声明、编译和推进模型。
 - `fly_ruler_std.runtime.loop`：组织 PX4 I/O、控制器、模型、传感器、记录等多频率任务。
-- `fly_ruler_plot`：通过 `AsyncLivePlotSink` 实时查看状态曲线，或读取 Parquet 结果。
+- `fly_ruler_plot`：读取 Recorder 的 Parquet 结果；实时状态曲线使用 schema-first Proto Web。
 - `fly_ruler_proto`：面向通用外部状态流、会话回放和 MSFS/Godot 等绑定；PX4 SDK 面向 PX4 MAVLink/HIL。
 
 ## 开发检查

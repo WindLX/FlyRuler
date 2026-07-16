@@ -14,7 +14,8 @@ PX4 SITL/HITL
   │                              ├─ FlyRuler model.discrete_fn()
   │                              ├─ 控制量映射 / actuator 模型
   │                              ├─ 传感器合成
-  │                              └─ Recorder / LivePlotSink
+  │                              ├─ Recorder → Parquet / fly_ruler_plot
+  │                              └─ proto telemetry → Proto Web
   └◀─ HIL_SENSOR / HIL_GPS ◀──── fly_ruler_px4
 ```
 
@@ -54,6 +55,8 @@ with px4.Px4HilClient("tcp:127.0.0.1:4560") as client:
 sample = px4.create_sensor_sample(...)
 client.send_sensor_sample(sample)
 ```
+
+`create_sensor_sample_from_state()` 把 `quat_wxyz` 解释为 scalar-first body-to-NED quaternion，并在生成 `HIL_SENSOR` 前把配置中的 NED 磁场旋转到 FRD。
 
 ## Endpoint
 
@@ -100,6 +103,23 @@ tasks = [
 
 await run_async_realtime(ctx, tasks)
 ```
+
+## fr_quad 完整链路示例
+
+`models/fr_quad/examples/px4_hil.py` 组合了 native fr_quad、`AsyncRealtimeLoop`、PX4 HIL、Proto schema-first telemetry 和 Recorder。默认调度为 400 Hz 动力学、200 Hz HIL_SENSOR、10 Hz HIL_GPS、100 Hz Recorder 和 50 Hz Proto；前四路 actuator 使用 PX4 Quad-X 顺序：front-right、rear-left、front-left、rear-right。
+
+```bash
+cd models/fr_quad
+just example-px4-hil --px4-endpoint tcp:127.0.0.1:4560
+```
+
+无 PX4/Proto 环境时可验证 native 模型和实时调度链路：
+
+```bash
+just example-px4-hil --dry-run
+```
+
+示例从 fr_quad 四点接触模型的静态预压位置启动。disarmed 或 actuator 超时时电机命令归零，但刚体和接触动力学继续推进，不再使用 freeze 代理。PX4 的 position/velocity/gyro/specific-force 来自 noisy `y`，Proto AircraftState 继续发布 clean truth；`--wind-north/--wind-east/--wind-down` 和 `--sensor-noise-seed` 可用于可复现场景。
 
 ## HITL 安全
 

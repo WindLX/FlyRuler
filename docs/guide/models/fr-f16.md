@@ -20,7 +20,7 @@ just example-disturbances
 just example-trim
 just example-backends
 just setup-stick
-just example-fly-stick -- --profile examples/fly_stick_profiles/t16000m.toml
+just -- example-fly-stick --profile examples/fly_stick_profiles/t16000m.toml
 ```
 
 `example-fly-stick` 默认通过 CasADi + std native codegen 运行，可用 `--backend numpy --no-proto` 或 `--backend casadi --no-proto` 调试 Python runtime。手柄和 proto 都是可选集成，不属于普通模型安装的必需依赖。
@@ -32,6 +32,6 @@ just example-fly-stick -- --profile examples/fly_stick_profiles/t16000m.toml
 ## 相关页面
 
 - [建模约定](/guide/conventions)
-- [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)
+- [RigidBody6DOFQuaternion](/guide/blocks/physics/rigid-body-6dof)
 - [Stick 工具](/guide/stick)
 - [Proto Runtime API](/api/proto-api)

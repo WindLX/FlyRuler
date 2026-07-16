@@ -33,7 +33,7 @@ ctrl >> gain.u      # 或 fr.connect(ctrl, gain.u)
 y = 2.0 * u + bias
 ```
 
-每个 `Signal` 携带：名称、路径、维度、数据类型、单位、描述，以及可选的流形语义（`Euclidean` 或 `SO3`）。
+每个 `Signal` 携带：名称、路径、维度、数据类型、单位、描述，以及可选的流形语义（`Euclidean` 或 `SO3`）。SO3 state 还由 shape 唯一确定 `Quaternion` 或 `RotationMatrix` representation：`(4,)` 是 scalar-first quaternion，`(3,3)` 是 row-major rotation matrix；`(9,)` 及其它 shape 会得到结构化 diagnostic。representation 会进入 System JSON、变量布局与生成的 layout Markdown。
 
 ### `PortKind`
 

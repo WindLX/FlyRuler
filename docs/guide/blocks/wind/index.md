@@ -18,7 +18,7 @@ WindShear ──→ shear_factor ──→ SteadyWind ──→ steady_wind (BOD
 DrydenTurbulence ──→ gust_vel_body, gust_omega_body ──→ (合并到气动模型输入)
 ```
 
-三个 Block 的输出均在 BODY 坐标系，可直接叠加到 `RigidBody6DOF` 的力/力矩输入或气动计算中。
+三个 Block 的输出均在 BODY 坐标系，可直接叠加到 `RigidBody6DOFQuaternion` 的力/力矩输入或气动计算中。
 
 ## 相关页面
 

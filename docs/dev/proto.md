@@ -23,6 +23,8 @@
 
 `fly_ruler_proto` 可以不依赖 MSFS 独立运行；MSFS 桥接器只是其中一个绑定。
 
+Standalone server 与 MSFS bridge 都支持外部 TOML 和 CLI 覆盖。server 的 `transport/management/playback/logging` 配置会完整转换为 core `RuntimeConfig`，而不是只配置监听地址；默认文件名为 `fly-ruler-server.toml`，模板在 `server/fly-ruler-server.example.toml`。
+
 ## 开发命令
 
 ```bash
@@ -44,8 +46,8 @@ just package-msfs
 ## 与其他组件的关系
 
 - `fly_ruler_core` / `fly_ruler_std` 负责模型声明、编译和仿真推进。
-- `fly_ruler_plot` 读取仿真产生的 Parquet 结果做离线分析，也可接收 Recorder live samples 做实时曲线查看。
-- `fly_ruler_proto` 面向实时状态流、会话回放和外部可视化 / 仿真器桥接。
+- `fly_ruler_plot` 只读取 Recorder 产生的 Parquet 结果做离线分析。
+- `fly_ruler_proto` 面向 schema-first 实时遥测、状态流、会话回放和外部可视化 / 仿真器桥接。
 - `fly_ruler_px4` 面向 PX4 MAVLink/HIL 消息边界；proto 面向通用状态流和 MSFS/Godot 等外部绑定。
 
 ## 相关页面

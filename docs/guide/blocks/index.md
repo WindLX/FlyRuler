@@ -1,6 +1,6 @@
 # Block 总览
 
-FlyRuler 标准库提供 15 个 Block，分为 5 大类。每个 Block 有独立的配置、端口和数学模型页面。
+FlyRuler 标准库提供 16 个 Block，分为 5 大类。每个 Block 有独立的配置、端口和数学模型页面。
 
 ## 速查表
 
@@ -8,7 +8,8 @@ FlyRuler 标准库提供 15 个 Block，分为 5 大类。每个 Block 有独立
 
 | $\mathrm{Block}$ | 状态数 | 输入 | 输出 | 用途 |
 | --- | --- | --- | --- | --- |
-| [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof) | $\mathrm{13 (pos} / \mathrm{vel} / \mathrm{quat} / \mathrm{omega)}$ | force_body, moment_body | pos_ned, vel_body, quat, euler_angles, DCM, LLA, 航迹角等 12 项 | 六自由度刚体动力学 |
+| [RigidBody6DOFQuaternion](/guide/blocks/physics/rigid-body-6dof) | $\mathrm{13 (pos} / \mathrm{vel} / \mathrm{quat} / \mathrm{omega)}$ | force_body, moment_body | pos_ned, vel_body, quat, euler_angles, DCM, LLA, 航迹角等 12 项 | 六自由度刚体动力学 |
+| [RigidBody6DOFMatrix](/guide/blocks/physics/rigid-body-6dof) | $\mathrm{18 (pos} / \mathrm{vel} / R / \mathrm{omega)}$ storage / 12 tangent | force_body, moment_body | pos_ned, vel_body, rotation_matrix, euler_angles, DCM, LLA 等 | 矩阵姿态六自由度刚体动力学 |
 | [ConstantGravity](/guide/blocks/physics/constant-gravity) | 0 | 无 | g_ned (3,) | 常值重力向量 [0, 0, g] |
 | [WGS84Gravity](/guide/blocks/physics/wgs84-gravity) | 0 | LLA (3,) | g_ned (3,) | WGS84 椭球重力模型 |
 
@@ -58,7 +59,7 @@ FlyRuler 标准库提供 15 个 Block，分为 5 大类。每个 Block 有独立
 
 | 任务               | 组合                                      |
 | ------------------ | ----------------------------------------- |
-| 六自由度飞行动力学 | RigidBody6DOF + WGS84Gravity + SteadyWind |
+| 六自由度飞行动力学 | RigidBody6DOFQuaternion + WGS84Gravity + SteadyWind |
 | 控制律验证         | StateSpace + SimpleActuator + Recorder    |
 | 风场扰动注入       | SteadyWind + WindShear + DrydenTurbulence |
 | 信号路由           | `System.expr`（拼接 / 切片 / 索引）       |

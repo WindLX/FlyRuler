@@ -21,8 +21,7 @@ python/fly_ruler_core/
 │   ├── variable.py         # VariableView / VariableInfo
 │   └── templates/          # Jinja2 模板（discrete_fn、so3_helpers 等）
 ├── integrator/
-│   ├── tableau.py          # ButcherTableau / get_tableau
-│   └── so3.py              # SO3 RKMK 辅助
+│   └── tableau.py          # ButcherTableau / get_tableau
 └── _core                   # PyO3 FFI 扩展模块（内部使用）
 
 packages/fly_ruler_core/src/
@@ -58,7 +57,7 @@ import fly_ruler_core as fr
 
 - **装饰器与声明**：`@fr.block`、`@fr.system`、`fr.input`、`fr.state`、`fr.dstate`、 `fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.constrain`、 `fr.effects`、`fr.export`、`fr.connect`（以及 `>>` 操作符）、`fr.outputs`（旧兼容写法）
 - **命名空间**：`fr.math`、`fr.resource`
-- **核心类型**：`Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、 `SystemDefinition`、`VariableView`
+- **核心类型**：`Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、`SystemDefinition`、`VariableView`、`SO3Integrator`、`SO3Representation`
 - **编译器**：`Compiler`、`CompilerSpec`、`CompiledModel`
 - **积分器**：`ButcherTableau`、`get_tableau`
 - **序列化**：`dump_system`、`dump_system_to_file`

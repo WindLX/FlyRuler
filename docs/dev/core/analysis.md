@@ -81,14 +81,22 @@ layout.outputs:            SubLayout  // y
 layout.parameters:         SubLayout  // p
 ```
 
-`continuous_states` 和 `continuous_tangents` 在欧氏状态上通常一一对应，但在流形状态上会分离。例如 `SO3` 状态以 4 维 unit quaternion 存储在 `x` 中，但连续速度是 3 维 body/right-trivialized angular velocity：
+`continuous_states` 和 `continuous_tangents` 在欧氏状态上通常一一对应，但在流形状态上会分离。例如 `SO3` 状态可以在 `x` 中使用 4 维 unit quaternion 或 9 元素 row-major rotation matrix 存储，但连续速度始终是 3 维 body/right-trivialized angular velocity。typed `manifold_segments_plan` 明确记录每段的 representation 与 storage/tangent slices：
 
 $$
 q \in SO(3)\ \text{stored as}\ [w,x,y,z],\qquad
 v_q=\omega_{\text{body}}\in\mathfrak{so}(3)\simeq\mathbb{R}^3
 $$
 
-因此编译器必须同时生成状态存储 layout 和切空间速度 layout。积分器读取 `continuous_tangents`，用 Lie group update 把切空间增量推进回 `continuous_states`。完整数学解释见 [积分器与流形状态](/dev/std/integrator)。
+或
+
+$$
+R \in SO(3)\ \text{stored row-major},\qquad v_R=\omega_{\text{body}}\in\mathbb{R}^3
+$$
+
+因此编译器必须同时生成状态存储 layout 和切空间速度 layout。积分器读取 `continuous_tangents`，用 Lie group update 把切空间增量推进回 `continuous_states`。模型可混合 Euclidean、Quaternion 和 RotationMatrix state；后续 state 的 offset 必须分别按 storage size 与 tangent size 累积。
+
+`model.plan.layout.manifold_segments_plan` 是唯一的流形分段接口。每个 typed `PyManifoldSegment` 提供 `path`、`manifold`、`representation`、`storage_start`、`storage_end`、`tangent_start`、`tangent_end` 和 `storage_shape`。调用方不应根据变量名称猜测表示，也没有旧式 index dictionary 兼容接口。完整数学解释见 [积分器与流形状态](/dev/std/integrator)。
 
 ## 5. schedule（执行调度）
 

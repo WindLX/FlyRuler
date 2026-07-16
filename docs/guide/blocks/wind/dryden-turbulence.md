@@ -66,7 +66,7 @@ MIL-F-8785C Dryden 随机湍流模型。以白噪声驱动，输出机体系阵�
 
 - `DrydenTurbulence` 只实现标准湍流成形滤波；是否按场景关闭湍流由上层模型处理
 - 空速和高度输入为 SI 单位，内部转换为 ft/fts 计算后再转回
-- 输出在 BODY 坐标系，可直接叠加到 `RigidBody6DOF` 的力/力矩输入
+- 输出在 BODY 坐标系，可直接叠加到 `RigidBody6DOFQuaternion` 的力/力矩输入
 
 ## 示例
 
@@ -80,4 +80,4 @@ gust = DrydenTurbulence(DrydenConfig(), name="gust")
 
 - [SteadyWind](/guide/blocks/wind/steady-wind)
 - [WindShear](/guide/blocks/wind/wind-shear)
-- [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)
+- [RigidBody6DOFQuaternion](/guide/blocks/physics/rigid-body-6dof)

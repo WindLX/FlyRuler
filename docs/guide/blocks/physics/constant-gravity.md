@@ -57,4 +57,4 @@ g = ConstantGravity(
 ## 相关页面
 
 - [WGS84Gravity](/guide/blocks/physics/wgs84-gravity)
-- [RigidBody6DOF](/guide/blocks/physics/rigid-body-6dof)
+- [RigidBody6DOFQuaternion](/guide/blocks/physics/rigid-body-6dof)

@@ -39,7 +39,11 @@ fr.CompilerSpec(
 )
 ```
 
-`rkmk` 是默认 SO3 策略；`projected` 使用欧氏四元数积分后归一化，适合需要传统投影行为的模型。SO3 模型仍然输出 3 维切空间导数，而不是 4 维 quaternion derivative。
+SO3 的 storage representation 由 shape 唯一决定：`fr.state("quat", (4,), manifold="SO3")` 是 scalar-first quaternion，`fr.state("rotation_matrix", (3, 3), manifold="SO3")` 是 row-major rotation matrix；`(9,)` 不会被解释为矩阵表示。`rkmk` 是默认策略并使用 representation-specific 右乘指数映射；`projected` 对 quaternion 做单位范数投影，对 rotation matrix 做 modified Gram–Schmidt 投影。两种表示都输出 3 维 body/right-trivialized tangent derivative。
+
+`model.plan.layout.manifold_segments_plan` 是唯一的流形布局接口。每个 typed segment 提供 `path`、`manifold`、`representation`、storage/tangent slices 与 `storage_shape`；旧的索引字典接口已删除。
+
+当前 std trim/linearize 仍直接使用 storage coordinates 与 tangent derivatives，不会自动构造最小 SO3 perturbation coordinates。因此包含 quaternion 或 rotation matrix 的线性化可能得到非方阵的姿态子块（分别是 `3×4` 或 `3×9`），trim 初值也必须由用户提供合法 SO3 storage；这次 representation 扩展不改变该限制。
 
 指定 `output_dir` 时，编译器会生成源码、必要的 `<model>_<backend>_assets.npz` 和 `<model>_<backend>_layout.md`。也可显式调用 `model.export_layout_markdown()`，让只拿到生成模型的用户正确配置 `x/xd/u/p/y` 向量。
 
@@ -49,6 +53,6 @@ fr.CompilerSpec(
 
 ## Public Types
 
-核心公开类型包括 `Compiler`、`CompilerSpec`、`CompiledModel`、`Backend`、`Signal`、`BlockHandle`、`SubsystemHandle`、`VariableInfo`、`VariableView`、`ButcherTableau`、`SO3Integrator`、`MathNamespace`、`ResourceNamespace` 和 `dump_system_to_file`。
+核心公开类型包括 `Compiler`、`CompilerSpec`、`CompiledModel`、`Backend`、`Signal`、`BlockHandle`、`SubsystemHandle`、`VariableInfo`、`VariableView`、`ButcherTableau`、`SO3Integrator`、`SO3Representation`、`MathNamespace`、`ResourceNamespace` 和 `dump_system_to_file`。
 
 相关页面：[系统搭建](/guide/system-building)、[编译器](/dev/core/compiler)、[建模约定](/guide/conventions)。

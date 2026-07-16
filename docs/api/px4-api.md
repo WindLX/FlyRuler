@@ -20,7 +20,7 @@ import fly_ruler_px4 as px4
 - `create_vehicle_state()`
 - `create_sensor_sample()`
 - `create_sensor_sample_from_state()`
-- 坐标/传感器 helper：`ned_to_geodetic_approx()`、`quat_wxyz_to_euler_rad()`、`pressure_from_altitude_hpa()` 等
+- 坐标/传感器 helper：`ned_to_geodetic_approx()`、`quat_wxyz_to_euler_rad()`、`rotate_ned_to_frd()`、`pressure_from_altitude_hpa()` 等
 
 ## Px4HilClient
 
@@ -36,6 +36,8 @@ client = px4.Px4HilClient(
 | `wait_heartbeat(timeout=None)` | 等待 PX4 MAVLink heartbeat |
 | `recv_actuator_controls(blocking=False, timeout=None)` | 接收 `HIL_ACTUATOR_CONTROLS`，返回 `ActuatorControls | None` |
 | `send_sensor_sample(sample)` | 发送 `HIL_SENSOR` 和 `HIL_GPS` |
+| `send_hil_sensor(sample)` | 只发送 `HIL_SENSOR`，用于独立 IMU-class sensor rate |
+| `send_hil_gps(sample)` | 只发送 `HIL_GPS`，用于独立 GPS rate |
 | `send_vehicle_state(state)` | 由 `VehicleState` 合成 baseline sensor sample 后发送 |
 | `close()` | 关闭连接 |
 
@@ -83,12 +85,12 @@ state = px4.create_vehicle_state(
     velocity_ned_m_s=(0.0, 0.0, 0.0),
     quat_wxyz=(1.0, 0.0, 0.0, 0.0),
     angular_velocity_frd_rad_s=(0.0, 0.0, 0.0),
-    acceleration_frd_m_s2=(0.0, 0.0, 9.81),
+    acceleration_frd_m_s2=(0.0, 0.0, -9.81),
     timestamp_us=0,
 )
 ```
 
-字段使用 PX4 常见坐标约定：位置/速度为 NED，角速度和加速度为 FRD，四元数为 `wxyz` 顺序。`lat_deg`、`lon_deg`、`alt_m` 可选；缺省时 sensor helper 会用 `SensorConfig` 的 origin 做近似 NED → geodetic 转换。
+字段使用 PX4 常见坐标约定：位置/速度为 NED，角速度和 IMU 比力为 FRD，四元数为 scalar-first `wxyz` body-to-NED 姿态。静止水平载体的加速度计 z 输入约为 `-9.81 m/s²`。`lat_deg`、`lon_deg`、`alt_m` 可选；缺省时 sensor helper 会用 `SensorConfig` 的 origin 做近似 NED → geodetic 转换，并用 quaternion 把 NED 磁场旋转到 FRD。
 
 ### SensorSample
 
