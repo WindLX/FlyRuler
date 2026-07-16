@@ -1,71 +1,66 @@
 <script setup lang="ts">
-import { computed, nextTick, watch } from "vue";
-import {
-  VueFlow,
-  useNodesInitialized,
-  useVueFlow,
-  type NodeMouseEvent,
-} from "@vue-flow/core";
-import { Background } from "@vue-flow/background";
-import { Controls } from "@vue-flow/controls";
-import { MiniMap } from "@vue-flow/minimap";
-import { useSystemStore } from "@/stores/systemStore";
-import { autoLayout } from "@/composables/useAutoLayout";
-import BlockNode from "./BlockNode.vue";
-import ExpressionNode from "./ExpressionNode.vue";
-import SubsystemNode from "./SubsystemNode.vue";
-import ExposedPortNode from "./ExposedPortNode.vue";
+import { computed, nextTick, watch } from 'vue'
+import { VueFlow, useNodesInitialized, useVueFlow, type NodeMouseEvent } from '@vue-flow/core'
+import { Background } from '@vue-flow/background'
+import { Controls } from '@vue-flow/controls'
+import { MiniMap } from '@vue-flow/minimap'
+import { useSystemStore } from '@/stores/systemStore'
+import { autoLayout } from '@/composables/useAutoLayout'
+import BlockNode from './BlockNode.vue'
+import ExpressionNode from './ExpressionNode.vue'
+import SubsystemNode from './SubsystemNode.vue'
+import ExposedPortNode from './ExposedPortNode.vue'
 
-const systemStore = useSystemStore();
+const systemStore = useSystemStore()
 
-const rawNodes = computed(() => systemStore.currentNodes);
-const rawEdges = computed(() => systemStore.currentEdges);
+const rawNodes = computed(() => systemStore.currentNodes)
+const rawEdges = computed(() => systemStore.currentEdges)
 
-const nodes = computed(() => autoLayout(rawNodes.value, rawEdges.value));
-const edges = computed(() => rawEdges.value);
+const nodes = computed(() => autoLayout(rawNodes.value, rawEdges.value))
+const edges = computed(() => rawEdges.value)
 const expandExpressionNodes = computed({
   get: () => systemStore.showExpressionNodes,
   set: (value: boolean) => systemStore.setShowExpressionNodes(value),
-});
+})
 const layoutKey = computed(() =>
   [
-    systemStore.pathStack.join("/"),
-    nodes.value.map((node) => node.id).join("|"),
+    systemStore.pathStack.join('/'),
+    nodes.value.map((node) => node.id).join('|'),
     edges.value
       .map(
         (edge) =>
-          `${edge.id}:${edge.source}:${edge.sourceHandle ?? ""}->${edge.target}:${edge.targetHandle ?? ""}`,
+          `${edge.id}:${edge.source}:${edge.sourceHandle ?? ''}->${edge.target}:${edge.targetHandle ?? ''}`,
       )
-      .join("|"),
-  ].join("::"),
-);
+      .join('|'),
+  ].join('::'),
+)
 
-const nodesInitialized = useNodesInitialized();
-const { fitView, setViewport } = useVueFlow();
-let fitRequestId = 0;
+const nodesInitialized = useNodesInitialized()
+const { fitView, setViewport } = useVueFlow()
+let fitRequestId = 0
 
 function nextAnimationFrame() {
   return new Promise<void>((resolve) => {
-    requestAnimationFrame(() => resolve());
-  });
+    requestAnimationFrame(() => resolve())
+  })
 }
 
 async function settleLayout() {
-  await nextTick();
-  await nextAnimationFrame();
-  await nextAnimationFrame();
+  await nextTick()
+  await nextAnimationFrame()
+  await nextAnimationFrame()
 }
 
 watch(
   [layoutKey, nodesInitialized],
   async ([, initialized], [, oldInitialized]) => {
-    if (!initialized) return;
-    const requestId = ++fitRequestId;
-    await settleLayout();
-    if (requestId !== fitRequestId || nodes.value.length === 0) return;
+    if (!initialized) return
+    const requestId = ++fitRequestId
+    await settleLayout()
+    if (requestId !== fitRequestId || nodes.value.length === 0) return
 
     if (!oldInitialized) {
-      await setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 0 });
+      await setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 0 })
     }
     await fitView({
       nodes: nodes.value.map((node) => node.id),
@@ -73,30 +68,28 @@ watch(
       maxZoom: 1.1,
       minZoom: 0.03,
       duration: 0,
-    });
+    })
   },
-  { immediate: true, flush: "post" },
-);
+  { immediate: true, flush: 'post' },
+)
 
 function onNodeClick({ node }: NodeMouseEvent) {
-  systemStore.selectNode(node.id);
+  systemStore.selectNode(node.id)
 }
 
 function onNodeDoubleClick({ node }: NodeMouseEvent) {
-  if (node.type === "subsystem") {
-    systemStore.enterSubsystem(node.id);
+  if (node.type === 'subsystem') {
+    systemStore.enterSubsystem(node.id)
   }
 }
 
 function onPaneClick() {
-  systemStore.selectNode(null);
+  systemStore.selectNode(null)
 }
 </script>
 
 <template>
-  <div
-    class="relative h-full w-full rounded-md border border-(--border-color) overflow-hidden"
-  >
+  <div class="relative h-full w-full overflow-hidden rounded-md border border-(--border-color)">
     <VueFlow
       :nodes="nodes"
       :edges="edges"
@@ -117,7 +110,7 @@ function onPaneClick() {
       />
 
       <div
-        class="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-md border border-(--border-color) bg-(--card-bg)/90 px-2.5 py-1.5 text-xs text-(--text-secondary) shadow-(--shadow-soft) backdrop-blur"
+        class="absolute top-3 right-3 z-10 flex items-center gap-2 rounded-md border border-(--border-color) bg-(--card-bg)/90 px-2.5 py-1.5 text-xs text-(--text-secondary) shadow-(--shadow-soft) backdrop-blur"
       >
         <input
           id="expand-expression-nodes"
@@ -162,7 +155,7 @@ function onPaneClick() {
     <!-- Loading overlay -->
     <div
       v-if="systemStore.loading"
-      class="absolute inset-0 flex items-center justify-center bg-(--shell-bg)/80 z-10"
+      class="absolute inset-0 z-10 flex items-center justify-center bg-(--shell-bg)/80"
     >
       <div class="text-sm text-(--text-muted)">Loading system...</div>
     </div>
@@ -178,7 +171,7 @@ function onPaneClick() {
     <!-- Empty state -->
     <div
       v-else-if="!systemStore.system"
-      class="absolute inset-0 flex flex-col items-center justify-center gap-2 z-10"
+      class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2"
     >
       <div class="text-sm font-medium text-(--text-muted)">No system data</div>
       <div class="text-xs text-(--text-disabled)">

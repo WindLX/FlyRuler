@@ -1,27 +1,23 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { Handle, Position } from "@vue-flow/core";
-import type { GraphNode } from "@/types";
+import { computed } from 'vue'
+import { Handle, Position } from '@vue-flow/core'
+import type { GraphNode } from '@/types'
 
 const props = defineProps<{
-  data: GraphNode["data"];
-  selected?: boolean;
-}>();
+  data: GraphNode['data']
+  selected?: boolean
+}>()
 
-const inputs = computed(
-  () => props.data.ports?.filter((port) => port.kind === "input") ?? [],
-);
-const outputs = computed(
-  () => props.data.ports?.filter((port) => port.kind === "output") ?? [],
-);
+const inputs = computed(() => props.data.ports?.filter((port) => port.kind === 'input') ?? [])
+const outputs = computed(() => props.data.ports?.filter((port) => port.kind === 'output') ?? [])
 const shortName = computed(() => {
-  const name = props.data.name.split(".").at(-1) ?? props.data.name;
-  return name.replace(/^_expr_/, "");
-});
+  const name = props.data.name.split('.').at(-1) ?? props.data.name
+  return name.replace(/^_expr_/, '')
+})
 
 function handleTop(index: number, total: number) {
-  if (total <= 1) return "50%";
-  return `${((index + 1) / (total + 1)) * 100}%`;
+  if (total <= 1) return '50%'
+  return `${((index + 1) / (total + 1)) * 100}%`
 }
 </script>
 
@@ -47,11 +43,11 @@ function handleTop(index: number, total: number) {
 
     <div class="flex min-w-0 items-center gap-1">
       <span
-        class="shrink-0 rounded bg-(--text-muted)/10 px-1 py-px font-semibold uppercase tracking-wide text-(--text-muted)"
+        class="shrink-0 rounded bg-(--text-muted)/10 px-1 py-px font-semibold tracking-wide text-(--text-muted) uppercase"
       >
         expr
       </span>
-      <span class="min-w-0 max-w-10 truncate font-medium">{{ shortName }}</span>
+      <span class="max-w-10 min-w-0 truncate font-medium">{{ shortName }}</span>
     </div>
 
     <Handle

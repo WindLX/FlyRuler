@@ -1,54 +1,54 @@
-import { defineStore } from "pinia";
-import { ref } from "vue";
-import type { DialogPayload, ThemeMode, ToastItem } from "@/types";
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import type { DialogPayload, ThemeMode, ToastItem } from '@/types'
 
-let toastId = 0;
+let toastId = 0
 
-export const useUiStore = defineStore("ui", () => {
-  const theme = ref<ThemeMode>("light");
-  const leftPanelOpen = ref(true);
-  const rightPanelOpen = ref(true);
-  const toasts = ref<ToastItem[]>([]);
+export const useUiStore = defineStore('ui', () => {
+  const theme = ref<ThemeMode>('light')
+  const leftPanelOpen = ref(true)
+  const rightPanelOpen = ref(true)
+  const toasts = ref<ToastItem[]>([])
   const dialog = ref<{
-    open: boolean;
-    kind: string;
-    payload: DialogPayload | null;
-  }>({ open: false, kind: "", payload: null });
+    open: boolean
+    kind: string
+    payload: DialogPayload | null
+  }>({ open: false, kind: '', payload: null })
 
-  const storedTheme = localStorage.getItem("fr-graph-theme");
-  if (storedTheme === "dark" || storedTheme === "light") {
-    theme.value = storedTheme;
-  } else if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-    theme.value = "dark";
+  const storedTheme = localStorage.getItem('fr-graph-theme')
+  if (storedTheme === 'dark' || storedTheme === 'light') {
+    theme.value = storedTheme
+  } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    theme.value = 'dark'
   }
 
   function setTheme(next: ThemeMode) {
-    theme.value = next;
-    localStorage.setItem("fr-graph-theme", next);
+    theme.value = next
+    localStorage.setItem('fr-graph-theme', next)
   }
 
   function toggleTheme() {
-    setTheme(theme.value === "dark" ? "light" : "dark");
+    setTheme(theme.value === 'dark' ? 'light' : 'dark')
   }
 
-  function pushToast(item: Omit<ToastItem, "id">) {
-    const id = `toast_${++toastId}`;
-    toasts.value.push({ id, ...item });
+  function pushToast(item: Omit<ToastItem, 'id'>) {
+    const id = `toast_${++toastId}`
+    toasts.value.push({ id, ...item })
     setTimeout(() => {
-      toasts.value = toasts.value.filter((t) => t.id !== id);
-    }, 4000);
+      toasts.value = toasts.value.filter((t) => t.id !== id)
+    }, 4000)
   }
 
   function removeToast(id: string) {
-    toasts.value = toasts.value.filter((t) => t.id !== id);
+    toasts.value = toasts.value.filter((t) => t.id !== id)
   }
 
   function openDialog(kind: string, payload: DialogPayload) {
-    dialog.value = { open: true, kind, payload };
+    dialog.value = { open: true, kind, payload }
   }
 
   function closeDialog() {
-    dialog.value = { open: false, kind: "", payload: null };
+    dialog.value = { open: false, kind: '', payload: null }
   }
 
   return {
@@ -63,5 +63,5 @@ export const useUiStore = defineStore("ui", () => {
     removeToast,
     openDialog,
     closeDialog,
-  };
-});
+  }
+})

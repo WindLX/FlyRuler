@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { Handle, Position } from "@vue-flow/core";
-import type { GraphNode } from "@/types";
+import { computed } from 'vue'
+import { Handle, Position } from '@vue-flow/core'
+import type { GraphNode } from '@/types'
 
 const props = defineProps<{
-  data: GraphNode["data"];
-  type: "exposedInput" | "exposedOutput";
-  selected?: boolean;
-}>();
+  data: GraphNode['data']
+  type: 'exposedInput' | 'exposedOutput'
+  selected?: boolean
+}>()
 
-const port = computed(() => props.data.ports?.[0]);
+const port = computed(() => props.data.ports?.[0])
 </script>
 
 <template>
@@ -19,9 +19,7 @@ const port = computed(() => props.data.ports?.[0]);
       type === 'exposedInput'
         ? 'border-(--success)/30 text-(--success)'
         : 'border-(--accent)/30 text-(--accent)',
-      selected
-        ? 'border-(--accent) ring-2 ring-(--accent-soft)'
-        : 'border-(--border-color)',
+      selected ? 'border-(--accent) ring-2 ring-(--accent-soft)' : 'border-(--border-color)',
     ]"
   >
     <Handle
@@ -32,23 +30,19 @@ const port = computed(() => props.data.ports?.[0]);
       class="h-2! w-2! rounded-full! bg-(--success)! shadow-(--shadow-elevated)!"
     />
     <span
-      class="rounded px-1 py-px text-[10px] font-semibold uppercase tracking-wide"
+      class="rounded px-1 py-px text-[10px] font-semibold tracking-wide uppercase"
       :class="
         type === 'exposedInput'
           ? 'bg-(--success)/10 text-(--success)'
           : 'bg-(--accent)/10 text-(--accent)'
       "
-      >{{ type === "exposedInput" ? "IN" : "OUT" }}</span
+      >{{ type === 'exposedInput' ? 'IN' : 'OUT' }}</span
     >
-    <span class="text-xs font-medium text-(--text-primary)">{{
-      data.name
-    }}</span>
+    <span class="text-xs font-medium text-(--text-primary)">{{ data.name }}</span>
     <span v-if="port" class="font-mono text-[10px] text-(--text-disabled)"
-      >[{{ port.dim?.join(",") || "-" }}]</span
+      >[{{ port.dim?.join(',') || '-' }}]</span
     >
-    <span v-if="port?.unit" class="text-[10px] text-(--text-muted)">{{
-      port.unit
-    }}</span>
+    <span v-if="port?.unit" class="text-[10px] text-(--text-muted)">{{ port.unit }}</span>
     <Handle
       v-if="type === 'exposedOutput'"
       :id="data.name"

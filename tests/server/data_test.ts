@@ -6,7 +6,10 @@ Deno.test("createSystemAccess returns the filePath", async () => {
   const repoRoot = join(import.meta.dirname!, "..", "..");
   const filePath = join(repoRoot, "test_data", "test_system.json");
   const access = await createSystemAccess(filePath);
-  assertEquals(access.filePath, join(repoRoot, "test_data", "test_system.json"));
+  assertEquals(
+    access.filePath,
+    join(repoRoot, "test_data", "test_system.json"),
+  );
   await access.close();
 });
 

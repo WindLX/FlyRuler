@@ -1,76 +1,76 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { ArrowLeft, Box, CircleDot, Route } from "lucide-vue-next";
-import { useSystemStore } from "@/stores/systemStore";
-import { previewDefaultValue } from "@/utils/payload";
-import { useI18n } from "vue-i18n";
-import type { BlockData, PortDecl } from "@/types";
+import { computed } from 'vue'
+import { ArrowLeft, Box, CircleDot, Route } from 'lucide-vue-next'
+import { useSystemStore } from '@/stores/systemStore'
+import { previewDefaultValue } from '@/utils/payload'
+import { useI18n } from 'vue-i18n'
+import type { BlockData, PortDecl } from '@/types'
 
 type OverviewBlock = BlockData & {
-  path: string;
-  statesList: PortDecl[];
-  discreteStatesList: PortDecl[];
-  paramsList: PortDecl[];
-};
+  path: string
+  statesList: PortDecl[]
+  discreteStatesList: PortDecl[]
+  paramsList: PortDecl[]
+}
 
-type VariableKind = "state" | "discrete_state" | "param";
+type VariableKind = 'state' | 'discrete_state' | 'param'
 
-const { t } = useI18n();
-const systemStore = useSystemStore();
+const { t } = useI18n()
+const systemStore = useSystemStore()
 
-const sys = computed(() => systemStore.currentSystem);
-const selectedId = computed(() => systemStore.selectedNodeId);
-const hasParent = computed(() => systemStore.pathStack.length > 0);
+const sys = computed(() => systemStore.currentSystem)
+const selectedId = computed(() => systemStore.selectedNodeId)
+const hasParent = computed(() => systemStore.pathStack.length > 0)
 const stats = computed(() => {
-  const s = sys.value;
-  if (!s) return null;
+  const s = sys.value
+  if (!s) return null
   return {
     blocks: Object.keys(s.blocks).length,
     connections: s.connections.length,
     ports: s.system_inputs.length + s.system_outputs.length,
-  };
-});
+  }
+})
 const blockEntries = computed<OverviewBlock[]>(() => {
-  const s = sys.value;
-  if (!s) return [];
+  const s = sys.value
+  if (!s) return []
   return Object.entries(s.blocks).map(([path, block]) => ({
     ...block,
     path,
     statesList: Object.values(block.states ?? {}),
     discreteStatesList: Object.values(block.discrete_states ?? {}),
     paramsList: Object.values(block.params ?? {}),
-  }));
-});
+  }))
+})
 
 function selectNode(name: string) {
-  systemStore.selectNode(name);
+  systemStore.selectNode(name)
 }
 
 function goBack() {
-  systemStore.navigateToLevel(systemStore.pathStack.length - 1);
+  systemStore.navigateToLevel(systemStore.pathStack.length - 1)
 }
 
 function rowClass(id: string) {
   return selectedId.value === id
-    ? "border-(--accent) bg-(--accent-soft) text-(--accent)"
-    : "border-transparent bg-(--card-bg) text-(--text-secondary) hover:border-(--border-color) hover:bg-(--card-bg-soft)";
+    ? 'border-(--accent) bg-(--accent-soft) text-(--accent)'
+    : 'border-transparent bg-(--card-bg) text-(--text-secondary) hover:border-(--border-color) hover:bg-(--card-bg-soft)'
 }
 
 function variableBadge(kind: VariableKind) {
-  if (kind === "state") return "X";
-  if (kind === "discrete_state") return "XD";
-  return "P";
+  if (kind === 'state') return 'X'
+  if (kind === 'discrete_state') return 'XD'
+  return 'P'
 }
 
 function variableBadgeClass(kind: VariableKind) {
-  if (kind === "param") {
-    return "bg-(--text-disabled)/10 text-(--text-disabled)";
+  if (kind === 'param') {
+    return 'bg-(--text-disabled)/10 text-(--text-disabled)'
   }
-  return "bg-(--warning)/10 text-(--warning)";
+  return 'bg-(--warning)/10 text-(--warning)'
 }
 
 function dimText(dim: number[] | undefined) {
-  return `[${dim?.join(",") || "-"}]`;
+  return `[${dim?.join(',') || '-'}]`
 }
 
 function hasVariables(block: OverviewBlock) {
@@ -78,24 +78,22 @@ function hasVariables(block: OverviewBlock) {
     block.statesList.length > 0 ||
     block.discreteStatesList.length > 0 ||
     block.paramsList.length > 0
-  );
+  )
 }
 
 function defaultPreview(value: unknown) {
-  return previewDefaultValue(value);
+  return previewDefaultValue(value)
 }
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-col overflow-y-auto p-3">
     <div class="mb-3">
-      <div
-        class="text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
-      >
-        {{ t("common.system") }}
+      <div class="text-xs font-semibold tracking-wide text-(--text-muted) uppercase">
+        {{ t('common.system') }}
       </div>
       <div class="mt-1 truncate text-sm font-semibold text-(--text-primary)">
-        {{ sys?.name ?? t("overview.noSystem") }}
+        {{ sys?.name ?? t('overview.noSystem') }}
       </div>
     </div>
 
@@ -105,7 +103,7 @@ function defaultPreview(value: unknown) {
       @click="goBack"
     >
       <ArrowLeft class="h-3.5 w-3.5" />
-      {{ t("overview.backToParent") }}
+      {{ t('overview.backToParent') }}
     </button>
 
     <div v-if="stats" class="mb-4 grid grid-cols-2 gap-2">
@@ -117,7 +115,7 @@ function defaultPreview(value: unknown) {
         <div class="text-lg font-semibold text-(--text-primary)">
           {{ value }}
         </div>
-        <div class="capitalize text-xs text-(--text-muted)">
+        <div class="text-xs text-(--text-muted) capitalize">
           {{ t(`common.${label}`) }}
         </div>
       </div>
@@ -125,10 +123,10 @@ function defaultPreview(value: unknown) {
 
     <section v-if="sys && sys.system_inputs.length > 0" class="mb-4">
       <div
-        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
+        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
       >
         <CircleDot class="h-3.5 w-3.5 text-(--success)" />
-        {{ t("overview.exposedInputs") }}
+        {{ t('overview.exposedInputs') }}
       </div>
       <div class="space-y-1">
         <button
@@ -142,19 +140,17 @@ function defaultPreview(value: unknown) {
             class="shrink-0 rounded bg-(--success)/10 px-1 py-px text-[10px] font-semibold text-(--success)"
             >IN</span
           >
-          <span class="min-w-0 flex-1 truncate font-medium">{{
-            inp.name
-          }}</span>
+          <span class="min-w-0 flex-1 truncate font-medium">{{ inp.name }}</span>
         </button>
       </div>
     </section>
 
     <section v-if="sys && sys.system_outputs.length > 0" class="mb-4">
       <div
-        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
+        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
       >
         <CircleDot class="h-3.5 w-3.5 text-(--accent)" />
-        {{ t("overview.exposedOutputs") }}
+        {{ t('overview.exposedOutputs') }}
       </div>
       <div class="space-y-1">
         <button
@@ -168,19 +164,17 @@ function defaultPreview(value: unknown) {
             class="shrink-0 rounded bg-(--accent)/10 px-1 py-px text-[10px] font-semibold text-(--accent)"
             >OUT</span
           >
-          <span class="min-w-0 flex-1 truncate font-medium">{{
-            out.name
-          }}</span>
+          <span class="min-w-0 flex-1 truncate font-medium">{{ out.name }}</span>
         </button>
       </div>
     </section>
 
     <section v-if="blockEntries.length > 0" class="mb-4">
       <div
-        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
+        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
       >
         <Box class="h-3.5 w-3.5 text-(--text-muted)" />
-        {{ t("common.blocks") }}
+        {{ t('common.blocks') }}
       </div>
       <div class="space-y-1">
         <div
@@ -194,18 +188,13 @@ function defaultPreview(value: unknown) {
             @click="selectNode(block.path)"
           >
             <Box class="h-3.5 w-3.5 shrink-0 text-(--accent)" />
-            <span class="min-w-0 flex-1 truncate font-medium">{{
-              block.path
-            }}</span>
+            <span class="min-w-0 flex-1 truncate font-medium">{{ block.path }}</span>
             <span class="shrink-0 truncate text-xs text-(--text-disabled)">{{
               block.type_id
             }}</span>
           </button>
 
-          <div
-            v-if="hasVariables(block)"
-            class="border-t border-(--border-color)/70 px-2 py-1.5"
-          >
+          <div v-if="hasVariables(block)" class="border-t border-(--border-color)/70 px-2 py-1.5">
             <div class="space-y-1">
               <div
                 v-for="port in block.statesList"
@@ -215,19 +204,19 @@ function defaultPreview(value: unknown) {
                 <span
                   class="shrink-0 rounded px-1 py-px text-[10px] font-semibold"
                   :class="variableBadgeClass('state')"
-                  >{{ variableBadge("state") }}</span
+                  >{{ variableBadge('state') }}</span
                 >
-                <span class="min-w-0 flex-1 truncate text-(--text-muted)">{{
-                  port.name
+                <span class="min-w-0 flex-1 truncate text-(--text-muted)">{{ port.name }}</span>
+                <span class="shrink-0 font-mono text-[10px] text-(--text-disabled)">{{
+                  dimText(port.dim)
                 }}</span>
-                <span
-                  class="shrink-0 font-mono text-[10px] text-(--text-disabled)"
-                  >{{ dimText(port.dim) }}</span
-                >
                 <span
                   v-if="port.manifold"
                   class="shrink-0 font-mono text-[10px] text-(--warning)/75"
-                  >{{ port.manifold }}</span
+                  >{{ port.manifold
+                  }}<template v-if="port.representation">
+                    / {{ port.representation }}</template
+                  ></span
                 >
               </div>
 
@@ -239,15 +228,12 @@ function defaultPreview(value: unknown) {
                 <span
                   class="shrink-0 rounded px-1 py-px text-[10px] font-semibold"
                   :class="variableBadgeClass('discrete_state')"
-                  >{{ variableBadge("discrete_state") }}</span
+                  >{{ variableBadge('discrete_state') }}</span
                 >
-                <span class="min-w-0 flex-1 truncate text-(--text-muted)">{{
-                  port.name
+                <span class="min-w-0 flex-1 truncate text-(--text-muted)">{{ port.name }}</span>
+                <span class="shrink-0 font-mono text-[10px] text-(--text-disabled)">{{
+                  dimText(port.dim)
                 }}</span>
-                <span
-                  class="shrink-0 font-mono text-[10px] text-(--text-disabled)"
-                  >{{ dimText(port.dim) }}</span
-                >
               </div>
 
               <div
@@ -258,15 +244,12 @@ function defaultPreview(value: unknown) {
                 <span
                   class="shrink-0 rounded px-1 py-px text-[10px] font-semibold"
                   :class="variableBadgeClass('param')"
-                  >{{ variableBadge("param") }}</span
+                  >{{ variableBadge('param') }}</span
                 >
-                <span class="min-w-0 flex-1 truncate text-(--text-muted)">{{
-                  port.name
+                <span class="min-w-0 flex-1 truncate text-(--text-muted)">{{ port.name }}</span>
+                <span class="shrink-0 font-mono text-[10px] text-(--text-disabled)">{{
+                  dimText(port.dim)
                 }}</span>
-                <span
-                  class="shrink-0 font-mono text-[10px] text-(--text-disabled)"
-                  >{{ dimText(port.dim) }}</span
-                >
                 <span
                   v-if="port.default_value !== undefined"
                   class="min-w-0 shrink truncate font-mono text-[10px] text-(--text-muted)"
@@ -281,17 +264,17 @@ function defaultPreview(value: unknown) {
 
     <section v-if="sys && sys.connections.length > 0">
       <div
-        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--text-muted)"
+        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
       >
         <Route class="h-3.5 w-3.5" />
-        {{ t("common.connections") }}
+        {{ t('common.connections') }}
       </div>
       <div class="rounded-md border border-(--border-color) bg-(--card-bg) p-2">
         <div class="text-sm font-semibold text-(--text-primary)">
           {{ sys.connections.length }}
         </div>
         <div class="text-xs text-(--text-muted)">
-          {{ t("overview.activeLinks") }}
+          {{ t('overview.activeLinks') }}
         </div>
       </div>
     </section>

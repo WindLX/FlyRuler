@@ -1,57 +1,49 @@
 <script setup lang="ts">
-import {
-  AlertCircle,
-  CheckCircle2,
-  Info,
-  TriangleAlert,
-  X,
-} from "lucide-vue-next";
-import { useI18n } from "vue-i18n";
-import type { ToastItem } from "@/types";
+import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-vue-next'
+import { useI18n } from 'vue-i18n'
+import type { ToastItem } from '@/types'
 
 defineProps<{
-  toasts: ToastItem[];
-}>();
+  toasts: ToastItem[]
+}>()
 
 defineEmits<{
-  dismiss: [id: string];
-}>();
+  dismiss: [id: string]
+}>()
 
-const { t } = useI18n();
+const { t } = useI18n()
 
-function toneClass(tone?: ToastItem["tone"]) {
-  if (tone === "success") {
-    return "border-(--success)/35 bg-(--panel-elevated) text-(--text-primary)";
+function toneClass(tone?: ToastItem['tone']) {
+  if (tone === 'success') {
+    return 'border-(--success)/35 bg-(--panel-elevated) text-(--text-primary)'
   }
-  if (tone === "warning") {
-    return "border-(--warning)/35 bg-(--panel-elevated) text-(--text-primary)";
+  if (tone === 'warning') {
+    return 'border-(--warning)/35 bg-(--panel-elevated) text-(--text-primary)'
   }
-  if (tone === "danger") {
-    return "border-(--danger)/35 bg-(--panel-elevated) text-(--text-primary)";
+  if (tone === 'danger') {
+    return 'border-(--danger)/35 bg-(--panel-elevated) text-(--text-primary)'
   }
-  return "border-(--accent)/35 bg-(--panel-elevated) text-(--text-primary)";
+  return 'border-(--accent)/35 bg-(--panel-elevated) text-(--text-primary)'
 }
 
-function iconClass(tone?: ToastItem["tone"]) {
-  if (tone === "success") return "text-(--success)";
-  if (tone === "warning") return "text-(--warning)";
-  if (tone === "danger") return "text-(--danger)";
-  return "text-(--accent)";
+function iconClass(tone?: ToastItem['tone']) {
+  if (tone === 'success') return 'text-(--success)'
+  if (tone === 'warning') return 'text-(--warning)'
+  if (tone === 'danger') return 'text-(--danger)'
+  return 'text-(--accent)'
 }
 
-function toneLabel(tone?: ToastItem["tone"]) {
-  if (tone === "success") return t("toast.success");
-  if (tone === "warning") return t("toast.warning");
-  if (tone === "danger") return t("toast.danger");
-  return t("toast.info");
+function toneLabel(tone?: ToastItem['tone']) {
+  if (tone === 'success') return t('toast.success')
+  if (tone === 'warning') return t('toast.warning')
+  if (tone === 'danger') return t('toast.danger')
+  return t('toast.info')
 }
 </script>
 
 <template>
   <teleport to="body">
-    <div
-      class="pointer-events-none fixed right-3 top-3 z-60 flex w-full max-w-sm flex-col gap-2"
-    >
+    <div class="pointer-events-none fixed top-3 right-3 z-60 flex w-full max-w-sm flex-col gap-2">
       <div
         v-for="toast in toasts"
         :key="toast.id"
@@ -65,29 +57,18 @@ function toneLabel(tone?: ToastItem["tone"]) {
               :class="iconClass(toast.tone)"
             >
               <CheckCircle2 v-if="toast.tone === 'success'" class="h-4 w-4" />
-              <TriangleAlert
-                v-else-if="toast.tone === 'warning'"
-                class="h-4 w-4"
-              />
-              <AlertCircle
-                v-else-if="toast.tone === 'danger'"
-                class="h-4 w-4"
-              />
+              <TriangleAlert v-else-if="toast.tone === 'warning'" class="h-4 w-4" />
+              <AlertCircle v-else-if="toast.tone === 'danger'" class="h-4 w-4" />
               <Info v-else class="h-4 w-4" />
             </div>
             <div class="space-y-1">
-              <p
-                class="text-[11px] font-semibold uppercase tracking-[0.12em] text-(--text-muted)"
-              >
+              <p class="text-[11px] font-semibold tracking-[0.12em] text-(--text-muted) uppercase">
                 {{ toneLabel(toast.tone) }}
               </p>
               <p class="text-sm font-semibold text-(--text-primary)">
                 {{ toast.title }}
               </p>
-              <p
-                v-if="toast.description"
-                class="text-sm text-(--text-secondary)"
-              >
+              <p v-if="toast.description" class="text-sm text-(--text-secondary)">
                 {{ toast.description }}
               </p>
             </div>

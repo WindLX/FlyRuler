@@ -1,14 +1,12 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 :root {
   color-scheme: light;
   --font-ui:
-    "Fira Sans", "Segoe UI", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI",
-    "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC",
-    "Hiragino Sans GB", "WenQuanYi Micro Hei", "Helvetica Neue", Arial,
-    sans-serif;
-  --font-mono:
-    "Fira Code", "SFMono-Regular", "JetBrains Mono", "Cascadia Code", monospace;
+    'Fira Sans', 'Segoe UI', 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'Noto Sans CJK SC', 'Source Han Sans SC', 'Hiragino Sans GB', 'WenQuanYi Micro Hei',
+    'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Fira Code', 'SFMono-Regular', 'JetBrains Mono', 'Cascadia Code', monospace;
   --shell-bg: #e7eaee;
   --workspace-bg: #eef1f4;
   --panel-bg: #f7f8fa;
@@ -33,7 +31,7 @@
   --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
-[data-theme="dark"] {
+[data-theme='dark'] {
   color-scheme: dark;
   --shell-bg: #14181d;
   --workspace-bg: #191e24;

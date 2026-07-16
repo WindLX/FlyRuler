@@ -63,12 +63,19 @@ function block(path: string, inputs: string[], outputs: string[]): BlockData {
 }
 
 function sampleSystem(): SystemData {
+  const plant = block("Root.plant", ["u"], ["y"]);
+  plant.states.rotation_matrix = {
+    ...portDecl("Root.plant::rotation_matrix", "rotation_matrix", "state"),
+    dim: [3, 3],
+    manifold: "SO3",
+    representation: "RotationMatrix",
+  };
   return {
     schema: "fly-ruler.system-ir",
     name: "Root",
     blocks: {
       "Root._expr_sum": block("Root._expr_sum", ["a"], ["y"]),
-      "Root.plant": block("Root.plant", ["u"], ["y"]),
+      "Root.plant": plant,
     },
     connections: [
       { src: "Root::u", dst: "Root._expr_sum::a" },
@@ -109,6 +116,22 @@ Deno.test(
     );
   },
 );
+
+Deno.test("systemStore preserves SO3 storage representation", () => {
+  setActivePinia(createPinia());
+  const store = useSystemStore();
+  store.system = sampleSystem();
+
+  const nodes: GraphNode[] = store.currentNodes;
+  const plant = nodes.find((node) => node.id === "Root.plant");
+  const rotationMatrix = plant?.data.ports.find(
+    (port) => port.name === "rotation_matrix",
+  );
+
+  assert(rotationMatrix);
+  assertEquals(rotationMatrix.manifold, "SO3");
+  assertEquals(rotationMatrix.representation, "RotationMatrix");
+});
 
 Deno.test(
   "systemStore can expand expression nodes for low-level graph debugging",

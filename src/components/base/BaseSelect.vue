@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown } from "lucide-vue-next";
+import { ChevronDown } from 'lucide-vue-next'
 import {
   computed,
   onBeforeUnmount,
@@ -8,126 +8,122 @@ import {
   useSlots,
   type VNode,
   type VNodeArrayChildren,
-} from "vue";
+} from 'vue'
 
 type SelectOption = {
-  value: string;
-  label: string;
-  disabled: boolean;
-};
+  value: string
+  label: string
+  disabled: boolean
+}
 
-const modelValue = defineModel<string>({ required: true });
+const modelValue = defineModel<string>({ required: true })
 
 const props = defineProps<{
-  label?: string;
-}>();
+  label?: string
+}>()
 
-const slots = useSlots();
-const rootRef = ref<HTMLElement | null>(null);
-const open = ref(false);
+const slots = useSlots()
+const rootRef = ref<HTMLElement | null>(null)
+const open = ref(false)
 
-const options = computed<SelectOption[]>(() =>
-  extractOptions(slots.default?.() ?? []),
-);
+const options = computed<SelectOption[]>(() => extractOptions(slots.default?.() ?? []))
 const selectedOption = computed(
   () =>
-    options.value.find((option) => option.value === modelValue.value) ??
-    options.value[0] ??
-    null,
-);
+    options.value.find((option) => option.value === modelValue.value) ?? options.value[0] ?? null,
+)
 
 function toggleOpen() {
-  open.value = !open.value;
+  open.value = !open.value
 }
 
 function close() {
-  open.value = false;
+  open.value = false
 }
 
 function selectOption(option: SelectOption) {
-  if (option.disabled) return;
-  modelValue.value = option.value;
-  close();
+  if (option.disabled) return
+  modelValue.value = option.value
+  close()
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === "Escape") close();
+  if (event.key === 'Escape') close()
 }
 
 function onDocumentPointerDown(event: MouseEvent) {
-  if (!rootRef.value) return;
-  const target = event.target;
+  if (!rootRef.value) return
+  const target = event.target
   if (target instanceof Node && !rootRef.value.contains(target)) {
-    close();
+    close()
   }
 }
 
 onMounted(() => {
-  document.addEventListener("mousedown", onDocumentPointerDown);
-  window.addEventListener("keydown", onKeydown);
-});
+  document.addEventListener('mousedown', onDocumentPointerDown)
+  window.addEventListener('keydown', onKeydown)
+})
 
 onBeforeUnmount(() => {
-  document.removeEventListener("mousedown", onDocumentPointerDown);
-  window.removeEventListener("keydown", onKeydown);
-});
+  document.removeEventListener('mousedown', onDocumentPointerDown)
+  window.removeEventListener('keydown', onKeydown)
+})
 
 function extractOptions(children: VNodeArrayChildren): SelectOption[] {
-  const output: SelectOption[] = [];
+  const output: SelectOption[] = []
 
   for (const child of children) {
     if (Array.isArray(child)) {
-      output.push(...extractOptions(child));
-      continue;
+      output.push(...extractOptions(child))
+      continue
     }
 
     if (
       !child ||
-      typeof child === "string" ||
-      typeof child === "number" ||
-      typeof child === "boolean"
+      typeof child === 'string' ||
+      typeof child === 'number' ||
+      typeof child === 'boolean'
     ) {
-      continue;
+      continue
     }
 
-    const vnode = child as VNode;
-    if (vnode.type === "option") {
+    const vnode = child as VNode
+    if (vnode.type === 'option') {
       const props = (vnode.props ?? {}) as {
-        value?: string | number;
-        disabled?: boolean;
-      };
+        value?: string | number
+        disabled?: boolean
+      }
       output.push({
-        value: String(props.value ?? ""),
+        value: String(props.value ?? ''),
         label: flattenText(vnode.children).trim(),
         disabled: Boolean(props.disabled),
-      });
-      continue;
+      })
+      continue
     }
 
     if (Array.isArray(vnode.children)) {
-      output.push(...extractOptions(vnode.children));
+      output.push(...extractOptions(vnode.children))
     }
   }
 
-  return output;
+  return output
 }
 
-function flattenText(children: VNode["children"]): string {
-  if (typeof children === "string") return children;
-  if (typeof children === "number") return String(children);
-  if (!Array.isArray(children)) return "";
+function flattenText(children: VNode['children']): string {
+  if (typeof children === 'string') return children
+  if (typeof children === 'number') return String(children)
+  if (!Array.isArray(children)) return ''
 
   return children
     .map((child) => {
-      if (typeof child === "string" || typeof child === "number") {
-        return String(child);
+      if (typeof child === 'string' || typeof child === 'number') {
+        return String(child)
       }
-      if (child && typeof child === "object" && "children" in child) {
-        return flattenText((child as VNode).children);
+      if (child && typeof child === 'object' && 'children' in child) {
+        return flattenText((child as VNode).children)
       }
-      return "";
+      return ''
     })
-    .join("");
+    .join('')
 }
 </script>
 
@@ -142,11 +138,8 @@ function flattenText(children: VNode["children"]): string {
       :title="selectedOption?.label ?? ''"
       @click="toggleOpen"
     >
-      <span class="base-select-value">{{ selectedOption?.label ?? "" }}</span>
-      <ChevronDown
-        class="base-select-chevron"
-        :class="{ 'base-select-chevron-open': open }"
-      />
+      <span class="base-select-value">{{ selectedOption?.label ?? '' }}</span>
+      <ChevronDown class="base-select-chevron" :class="{ 'base-select-chevron-open': open }" />
     </button>
 
     <div v-if="open" class="base-select-menu" role="listbox">

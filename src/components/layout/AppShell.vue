@@ -1,36 +1,36 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
-import FlowCanvas from "../graph/FlowCanvas.vue";
-import BaseToastRegion from "../base/BaseToastRegion.vue";
-import AppTopBar from "./AppTopBar.vue";
-import SystemOverviewPanel from "../panels/SystemOverviewPanel.vue";
-import InspectorPanel from "../panels/InspectorPanel.vue";
-import { useSystemStore } from "@/stores/systemStore";
-import { useUiStore } from "@/stores/uiStore";
+import { onMounted, ref, watch } from 'vue'
+import FlowCanvas from '../graph/FlowCanvas.vue'
+import BaseToastRegion from '../base/BaseToastRegion.vue'
+import AppTopBar from './AppTopBar.vue'
+import SystemOverviewPanel from '../panels/SystemOverviewPanel.vue'
+import InspectorPanel from '../panels/InspectorPanel.vue'
+import { useSystemStore } from '@/stores/systemStore'
+import { useUiStore } from '@/stores/uiStore'
 
-const systemStore = useSystemStore();
-const uiStore = useUiStore();
+const systemStore = useSystemStore()
+const uiStore = useUiStore()
 
-const workspaceReady = ref(false);
+const workspaceReady = ref(false)
 
 watch(
   () => uiStore.theme,
   (theme) => {
-    document.documentElement.dataset.theme = theme;
-    document.body.dataset.theme = theme;
+    document.documentElement.dataset.theme = theme
+    document.body.dataset.theme = theme
   },
   { immediate: true },
-);
+)
 
 onMounted(async () => {
   try {
-    await systemStore.loadSystem();
+    await systemStore.loadSystem()
   } catch {
     // error already set
   } finally {
-    workspaceReady.value = true;
+    workspaceReady.value = true
   }
-});
+})
 </script>
 
 <template>
@@ -49,10 +49,7 @@ onMounted(async () => {
       />
     </div>
 
-    <div
-      v-else
-      class="flex min-h-0 flex-1 items-center justify-center px-1 pb-1"
-    >
+    <div v-else class="flex min-h-0 flex-1 items-center justify-center px-1 pb-1">
       <div class="text-sm text-(--text-muted)">Loading system...</div>
     </div>
 

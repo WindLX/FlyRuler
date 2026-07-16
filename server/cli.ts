@@ -14,12 +14,10 @@ async function runServer(options: {
   port: number;
 }) {
   const { host, port } = options;
-  const filePath = options.file
-    ? resolve(Deno.cwd(), options.file)
-    : (() => {
-        console.error(`${red("✗")} --file is required`);
-        Deno.exit(1);
-      })();
+  const filePath = options.file ? resolve(Deno.cwd(), options.file) : (() => {
+    console.error(`${red("✗")} --file is required`);
+    Deno.exit(1);
+  })();
 
   const rootDir = resolve(import.meta.dirname!, "..");
 

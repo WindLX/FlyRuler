@@ -78,10 +78,22 @@ pnpm dev
       "config": { "kp": 1.0 },
       "interface": {
         "inputs": {
-          "setpoint": { "name": "setpoint", "dim": [1], "dtype": "Float", "description": "", "unit": "" }
+          "setpoint": {
+            "name": "setpoint",
+            "dim": [1],
+            "dtype": "Float",
+            "description": "",
+            "unit": ""
+          }
         },
         "outputs": {
-          "control": { "name": "control", "dim": [1], "dtype": "Float", "description": "", "unit": "" }
+          "control": {
+            "name": "control",
+            "dim": [1],
+            "dtype": "Float",
+            "description": "",
+            "unit": ""
+          }
         },
         "states": {},
         "discrete_states": {},
@@ -90,9 +102,7 @@ pnpm dev
     }
   ],
   "subsystems": [],
-  "connections": [
-    { "src": "RefSource::output", "dst": "PID::setpoint" }
-  ],
+  "connections": [{ "src": "RefSource::output", "dst": "PID::setpoint" }],
   "exposed_inputs": [],
   "exposed_outputs": [],
   "interface_aliases": [

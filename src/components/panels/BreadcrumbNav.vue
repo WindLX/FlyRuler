@@ -1,23 +1,23 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { ChevronRight, Home } from "lucide-vue-next";
-import { useSystemStore } from "@/stores/systemStore";
-import { useI18n } from "vue-i18n";
+import { computed } from 'vue'
+import { ChevronRight, Home } from 'lucide-vue-next'
+import { useSystemStore } from '@/stores/systemStore'
+import { useI18n } from 'vue-i18n'
 
-const { t } = useI18n();
-const systemStore = useSystemStore();
+const { t } = useI18n()
+const systemStore = useSystemStore()
 
 const items = computed(() => {
-  const bc = systemStore.breadcrumb;
+  const bc = systemStore.breadcrumb
   return bc.map((name, idx) => ({
     name,
     level: idx,
     isLast: idx === bc.length - 1,
-  }));
-});
+  }))
+})
 
 function navigateTo(level: number) {
-  systemStore.navigateToLevel(level);
+  systemStore.navigateToLevel(level)
 }
 </script>
 

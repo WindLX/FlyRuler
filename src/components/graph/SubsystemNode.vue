@@ -1,44 +1,34 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { Handle, Position } from "@vue-flow/core";
-import type { GraphNode } from "@/types";
+import { computed } from 'vue'
+import { Handle, Position } from '@vue-flow/core'
+import type { GraphNode } from '@/types'
 
 const props = defineProps<{
-  data: GraphNode["data"];
-  selected?: boolean;
-}>();
+  data: GraphNode['data']
+  selected?: boolean
+}>()
 
 const emit = defineEmits<{
-  (e: "enter"): void;
-}>();
+  (e: 'enter'): void
+}>()
 
 function onDoubleClick() {
-  emit("enter");
+  emit('enter')
 }
 
-const inputs = computed(
-  () => props.data.ports?.filter((p) => p.kind === "input") ?? [],
-);
-const outputs = computed(
-  () => props.data.ports?.filter((p) => p.kind === "output") ?? [],
-);
+const inputs = computed(() => props.data.ports?.filter((p) => p.kind === 'input') ?? [])
+const outputs = computed(() => props.data.ports?.filter((p) => p.kind === 'output') ?? [])
 </script>
 
 <template>
   <div
     class="w-50 cursor-pointer rounded-lg border bg-(--card-bg) shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
-    :class="
-      selected
-        ? 'border-(--accent) ring-2 ring-(--accent-soft)'
-        : 'border-(--border-color)'
-    "
+    :class="selected ? 'border-(--accent) ring-2 ring-(--accent-soft)' : 'border-(--border-color)'"
     @dblclick="onDoubleClick"
   >
-    <div
-      class="rounded-t-lg border-b border-(--border-color) bg-(--card-bg-soft) px-3 py-2"
-    >
+    <div class="rounded-t-lg border-b border-(--border-color) bg-(--card-bg-soft) px-3 py-2">
       <span
-        class="rounded bg-(--warning)/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-(--warning)"
+        class="rounded bg-(--warning)/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-(--warning) uppercase"
         >SUB</span
       >
       <div class="mt-1 truncate text-xs font-semibold text-(--text-primary)">
@@ -67,7 +57,7 @@ const outputs = computed(
         >
         <span class="truncate text-(--text-secondary)">{{ port.name }}</span>
         <span class="shrink-0 font-mono text-[10px] text-(--text-disabled)"
-          >[{{ port.dim?.join(",") || "-" }}]</span
+          >[{{ port.dim?.join(',') || '-' }}]</span
         >
       </div>
 
@@ -77,7 +67,7 @@ const outputs = computed(
         class="relative flex items-center justify-end gap-1.5 py-0.5 text-[11px]"
       >
         <span class="shrink-0 font-mono text-[10px] text-(--text-disabled)"
-          >[{{ port.dim?.join(",") || "-" }}]</span
+          >[{{ port.dim?.join(',') || '-' }}]</span
         >
         <span class="truncate text-(--text-secondary)">{{ port.name }}</span>
         <span
