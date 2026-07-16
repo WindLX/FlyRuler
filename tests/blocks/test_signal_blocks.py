@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import cast
+
 import fly_ruler_core as fr
 import numpy as np
 import pytest
@@ -12,6 +14,11 @@ from fly_ruler_std.blocks.physics.gravity import (
     ConstantGravity,
     WGS84Gravity,
     WGS84GravityConfig,
+)
+from fly_ruler_std.blocks.physics.rigid_body_6dof import (
+    RigidBody6DOFConfig,
+    RigidBody6DOFMatrix,
+    RigidBody6DOFQuaternion,
 )
 from fly_ruler_std.blocks.wind import (
     DrydenConfig,
@@ -78,6 +85,53 @@ def test_constant_gravity_compiles() -> None:
     )
 
     np.testing.assert_allclose(model.y.read(y)["g_ned"], [0.0, 0.0, 9.80665])
+
+
+def test_quaternion_and_matrix_rigid_body_trajectories_match() -> None:
+    @fr.system
+    def Sys():
+        force = fr.input("force", (3,))
+        moment = fr.input("moment", (3,))
+        cfg = RigidBody6DOFConfig(enable_geodetic_output=False)
+        quat_body = RigidBody6DOFQuaternion(cfg, name="quat_body")
+        matrix_body = RigidBody6DOFMatrix(cfg, name="matrix_body")
+        force >> quat_body.force_body
+        force >> matrix_body.force_body
+        moment >> quat_body.moment_body
+        moment >> matrix_body.moment_body
+        fr.export(quat_dcm=quat_body.DCM, matrix_dcm=matrix_body.DCM)
+
+    model: fr.CompiledModel = fr.Compiler(
+        fr.CompilerSpec(integrator="rk4", dt=0.01, so3_integrator="rkmk")
+    ).compile(cast(fr.PyIrBuilder, Sys()))
+    x = model.x.build(
+        {
+            "Root.quat_body::pos_ned": np.zeros(3),
+            "Root.quat_body::vel_body": np.array([10.0, 0.0, 0.0]),
+            "Root.quat_body::quat": np.array([1.0, 0.0, 0.0, 0.0]),
+            "Root.quat_body::omega_body": np.array([0.1, -0.2, 0.3]),
+            "Root.matrix_body::pos_ned": np.zeros(3),
+            "Root.matrix_body::vel_body": np.array([10.0, 0.0, 0.0]),
+            "Root.matrix_body::rotation_matrix": np.eye(3),
+            "Root.matrix_body::omega_body": np.array([0.1, -0.2, 0.3]),
+        }
+    )
+    u = model.u.build({"Root::force": np.zeros(3), "Root::moment": np.zeros(3)})
+
+    for step in range(20):
+        x, _, _, _ = model.discrete_fn(
+            step * 0.01, x, model.xd.build(), u, model.p.build()
+        )
+
+    _, _, y, _ = model.continuous_fn(0.2, x, model.xd.build(), u, model.p.build())
+    outputs = model.y.read(y)
+    rotation_matrix = model.x.read(x)["rotation_matrix"]
+
+    np.testing.assert_allclose(outputs["quat_dcm"], outputs["matrix_dcm"], atol=1e-10)
+    np.testing.assert_allclose(
+        rotation_matrix.T @ rotation_matrix, np.eye(3), atol=1e-12
+    )
+    assert np.linalg.det(rotation_matrix) == pytest.approx(1.0, abs=1e-12)
 
 
 def test_wgs84_gravity_compiles() -> None:

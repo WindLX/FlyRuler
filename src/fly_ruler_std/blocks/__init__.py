@@ -7,7 +7,12 @@ from .continous import (
     ZeroPole,
 )
 from .discrete import Delay, Memory
-from .physics import ConstantGravity, RigidBody6DOF, WGS84Gravity
+from .physics import (
+    ConstantGravity,
+    RigidBody6DOFMatrix,
+    RigidBody6DOFQuaternion,
+    WGS84Gravity,
+)
 from .wind import DrydenTurbulence, SteadyWind, WindShear
 
 __all__ = [
@@ -17,7 +22,8 @@ __all__ = [
     "Derivative",
     "DrydenTurbulence",
     "Memory",
-    "RigidBody6DOF",
+    "RigidBody6DOFMatrix",
+    "RigidBody6DOFQuaternion",
     "SimpleActuator",
     "StateSpace",
     "SteadyWind",

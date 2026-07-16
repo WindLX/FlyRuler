@@ -1,4 +1,4 @@
-"""Signal-first quaternion utilities.
+"""Signal-first quaternion and rotation-matrix utilities.
 
 All functions construct FlyRuler Signal expressions and are intended for use
 inside ``@fr.block`` declarations. Quaternion storage is scalar-first
@@ -116,3 +116,43 @@ class Quaternion:
         """
         omega_quat: Signal = fr.math.vector([0.0, omega[0], omega[1], omega[2]])
         return multiply(q, omega_quat) * 0.5
+
+
+def euler_to_matrix(rpy: Signal) -> Signal:
+    """Roll-Pitch-Yaw (rad) to a body-to-NED rotation matrix."""
+    phi, theta, psi = rpy[0], rpy[1], rpy[2]
+    cp, sp = fr.math.cos(phi), fr.math.sin(phi)
+    ct, st = fr.math.cos(theta), fr.math.sin(theta)
+    cy, sy = fr.math.cos(psi), fr.math.sin(psi)
+    return fr.math.matrix(
+        [
+            [ct * cy, sp * st * cy - cp * sy, cp * st * cy + sp * sy],
+            [ct * sy, sp * st * sy + cp * cy, cp * st * sy - sp * cy],
+            [-st, sp * ct, cp * ct],
+        ]
+    )
+
+
+def matrix_to_euler(rotation_matrix: Signal) -> Signal:
+    """Body-to-NED rotation matrix to Roll-Pitch-Yaw angles (rad)."""
+    flat = fr.math.reshape(rotation_matrix, (9,))
+    phi = fr.math.atan2(flat[7], flat[8])
+    theta = fr.math.asin(fr.math.clip(-flat[6], -1.0, 1.0))
+    psi = fr.math.atan2(flat[3], flat[0])
+    return fr.math.vector([phi, theta, psi])
+
+
+def matrix_rotate_vector(rotation_matrix: Signal, vector: Signal) -> Signal:
+    """Rotate a vector with a body-to-NED rotation matrix."""
+    return rotation_matrix @ vector
+
+
+class RotationMatrix:
+    """Rotation-matrix operations for use inside ``@fr.block`` declarations."""
+
+    identity = staticmethod(
+        lambda: fr.math.matrix([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    )
+    from_euler = staticmethod(euler_to_matrix)
+    to_euler = staticmethod(matrix_to_euler)
+    rotate_vector = staticmethod(matrix_rotate_vector)

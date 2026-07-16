@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from fly_ruler_std.blocks.continous import StateSpace
+from fly_ruler_std.blocks.physics import RigidBody6DOFConfig, RigidBody6DOFMatrix
 from fly_ruler_std.codegen import CodegenConfig, codegen
 
 
@@ -101,3 +102,42 @@ def test_native_vectorized_discrete_outputs_are_batched_arrays(tmp_path) -> None
     np.testing.assert_allclose(xd_next[0], np.asarray(expected_xd).reshape(-1))
     np.testing.assert_allclose(y[0], np.asarray(expected_y).reshape(-1))
     np.testing.assert_allclose(effects[0], np.asarray(expected_effects).reshape(-1))
+
+
+@pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
+def test_native_rotation_matrix_so3_matches_casadi(tmp_path) -> None:
+    @fr.system
+    def Sys():
+        force = fr.input("force", (3,))
+        moment = fr.input("moment", (3,))
+        body = RigidBody6DOFMatrix(
+            RigidBody6DOFConfig(enable_geodetic_output=False), name="body"
+        )
+        force >> body.force_body
+        moment >> body.moment_body
+        fr.export(rotation_matrix=body.rotation_matrix_out)
+
+    model = fr.Compiler(
+        fr.CompilerSpec(
+            backend=fr.backends.casadi,
+            integrator="rk4",
+            so3_integrator="rkmk",
+            dt=0.01,
+        )
+    ).compile(cast(fr.PyIrBuilder, Sys()))
+    native = codegen(model, CodegenConfig(cache_dir=tmp_path / "cache"))
+    x = model.x.build(
+        {
+            "Root.body::rotation_matrix": np.eye(3),
+            "Root.body::omega_body": np.array([0.1, -0.2, 0.3]),
+        }
+    )
+    xd = model.xd.build()
+    u = model.u.build({"Root::force": np.zeros(3), "Root::moment": np.zeros(3)})
+    p = model.p.build()
+
+    expected = model.discrete_fn(0.0, x, xd, u, p)
+    actual = native.discrete_fn(0.0, x, xd, u, p)
+
+    for actual_value, expected_value in zip(actual, expected, strict=True):
+        np.testing.assert_allclose(actual_value, np.asarray(expected_value).reshape(-1))

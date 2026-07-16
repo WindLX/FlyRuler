@@ -125,7 +125,7 @@ def ned_to_body(q_bn: Signal, v_ned: Signal) -> Signal:
     """
     将 NED 向量旋转到机体坐标系。
 
-    ``q_bn`` 是历史参数名；其实际语义与 ``RigidBody6DOF.quat`` 一致，
+    ``q_bn`` 是历史参数名；其实际语义与 ``RigidBody6DOFQuaternion.quat`` 一致，
     表示 Body → NED。函数内部取共轭，因此：
         v_body = q_bn^* * v_ned * q_bn (将 v_ned 视为纯四元数)
 

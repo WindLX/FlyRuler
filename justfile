@@ -114,6 +114,10 @@ example-codegen:
     echo "Running codegen demo..."
     uv run python examples/codegen_demo.py
 
+# 运行 rotation-matrix SO3 刚体示例
+example-rotation-matrix:
+    uv run python examples/rotation_matrix_6dof.py
+
 # ============================================================
 # 清理
 # ============================================================

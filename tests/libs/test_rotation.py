@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 
-from fly_ruler_std.libs.rotation import Quaternion
+from fly_ruler_std.libs.rotation import Quaternion, RotationMatrix
 
 
 def _eval_signal(signal):
@@ -40,6 +40,28 @@ class TestQuaternionIdentity:
         q = Quaternion.identity()
         val = _eval_signal(q)
         np.testing.assert_array_almost_equal(val, [1.0, 0.0, 0.0, 0.0])
+
+
+class TestRotationMatrix:
+    def test_identity(self):
+        value = _eval_signal(RotationMatrix.identity())
+        np.testing.assert_array_almost_equal(value, np.eye(3))
+
+    def test_euler_roundtrip_and_vector_rotation(self):
+        import fly_ruler_core as fr
+
+        rpy = fr.math.vector([0.2, -0.1, 0.3])
+        rotation_matrix = RotationMatrix.from_euler(rpy)
+        recovered = _eval_signal(RotationMatrix.to_euler(rotation_matrix))
+        rotated = _eval_signal(
+            RotationMatrix.rotate_vector(
+                rotation_matrix, fr.math.vector([1.0, 2.0, -0.5])
+            )
+        )
+        expected_matrix = _eval_signal(Quaternion.to_dcm(Quaternion.from_euler(rpy)))
+
+        np.testing.assert_allclose(recovered, [0.2, -0.1, 0.3], atol=1e-12)
+        np.testing.assert_allclose(rotated, expected_matrix @ [1.0, 2.0, -0.5])
 
 
 class TestQuaternionNormalize:
