@@ -8,6 +8,7 @@ from typing import Any, Generic, Literal, TypeVar, cast
 
 from .._core import PyVariableRefPlan, PyVariableSpacePlan
 from ..backend_spec import Backend
+from ..basic import ManifoldType, SO3Representation
 
 ArrayT = TypeVar("ArrayT")
 
@@ -23,6 +24,8 @@ class VariableInfo:
     unit: str
     description: str
     default_value: Any | None = None
+    manifold: ManifoldType | None = None
+    representation: SO3Representation | None = None
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,8 @@ class VariableView(Generic[ArrayT]):
                 unit=ref.unit,
                 description=ref.description,
                 default_value=ref.default_value,
+                manifold=cast(ManifoldType | None, ref.manifold),
+                representation=cast(SO3Representation | None, ref.representation),
             )
             items.append(_VariableItem(info=info, start=ref.start, size=ref.size))
         return items
@@ -108,6 +113,8 @@ class VariableView(Generic[ArrayT]):
                 "unit": item.info.unit,
                 "description": item.info.description,
                 "default_value": item.info.default_value,
+                "manifold": item.info.manifold,
+                "representation": item.info.representation,
                 "start": item.start,
                 "stop": item.start + item.size,
                 "size": item.size,

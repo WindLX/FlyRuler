@@ -37,7 +37,7 @@ from .api import (
 from .api.math_namespace import MathNamespace, math
 from .api.resource_namespace import ResourceNamespace, resource
 from .backend_spec import Backend
-from .basic import Dimension, DType, ManifoldIndicesPlan, ManifoldType, SO3Integrator
+from .basic import Dimension, DType, ManifoldType, SO3Integrator, SO3Representation
 from .compiler import Compiler, CompilerSpec
 from .integrator.tableau import ButcherTableau, get_tableau
 from .runtime import (
@@ -52,8 +52,8 @@ __all__ = [
     "Dimension",
     "DType",
     "ManifoldType",
+    "SO3Representation",
     "SO3Integrator",
-    "ManifoldIndicesPlan",
     # Compiler
     "CompilerSpec",
     "Compiler",

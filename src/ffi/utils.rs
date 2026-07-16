@@ -195,6 +195,12 @@ pub fn port_decl_to_py_dict<'a>(port: &PortDecl, py: Python<'a>) -> PyResult<Bou
     }
     if let Some(man) = port.manifold {
         dict.set_item("manifold", man.to_string())?;
+        if man == crate::model::types::Manifold::SO3 {
+            dict.set_item(
+                "representation",
+                man.try_get_so3_representation(port.dim)?.to_string(),
+            )?;
+        }
     }
     Ok(dict)
 }
@@ -215,6 +221,12 @@ pub fn port_ir_to_py_dict<'a>(port: &PortIr, py: Python<'a>) -> PyResult<Bound<'
     }
     if let Some(man) = port.manifold {
         dict.set_item("manifold", man.to_string())?;
+        if man == crate::model::types::Manifold::SO3 {
+            dict.set_item(
+                "representation",
+                man.try_get_so3_representation(port.dim)?.to_string(),
+            )?;
+        }
     }
     Ok(dict)
 }
@@ -280,6 +292,14 @@ pub fn build_variable_space_plan(
                 .get(path)
                 .or_else(|| meta.and_then(|item| item.default_value.as_ref()))
                 .map(serde_json::Value::to_string);
+            let representation = match meta.and_then(|item| item.manifold.map(|m| (item, m))) {
+                Some((item, crate::model::types::Manifold::SO3)) => Some(
+                    crate::model::types::Manifold::SO3
+                        .try_get_so3_representation(item.dim)?
+                        .to_string(),
+                ),
+                _ => None,
+            };
             Ok(PyVariableRefPlan {
                 name,
                 path: path.to_string(),
@@ -292,6 +312,10 @@ pub fn build_variable_space_plan(
                 start,
                 size: dim.num_elements(),
                 default_value,
+                manifold: meta
+                    .and_then(|item| item.manifold)
+                    .map(|manifold| manifold.to_string()),
+                representation,
             })
         })
         .collect::<PyResult<Vec<_>>>()?;
@@ -335,6 +359,8 @@ pub fn build_effect_space_plan(kind: &str, effect_layout: &EffectLayout) -> PyVa
                 start,
                 size: dim.num_elements(),
                 default_value: None,
+                manifold: None,
+                representation: None,
             }
         })
         .collect();

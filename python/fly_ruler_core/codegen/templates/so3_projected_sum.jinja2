@@ -1,21 +1,26 @@
 def _so3_projected_sum(x, k_dt):
-    """Compute x + k_dt with quaternion projection for SO3 states.
+    """Compute x + k_dt with representation-specific SO3 projection.
 
-    Euclidean states use element-wise addition.  SO3 tangent increments are
-    converted to quaternion increments with
-    ``dq = 0.5 * q * [0, delta_phi]`` and projected back to unit norm.
+    Euclidean states use element-wise addition. Quaternion storage uses a
+    normalized derivative step; matrix storage uses a Gram-Schmidt retraction.
     """
     parts = []
 {% for seg in segments %}
 {% if seg.kind == "euclidean" %}
     parts.append(x[{{ seg.x_start }}:{{ seg.x_end }}] + k_dt[{{ seg.kdt_start }}:{{ seg.kdt_end }}])
-{% else %}
+{% elif seg.representation == "Quaternion" %}
     q_{{ seg.index }} = x[{{ seg.ss }}:{{ seg.se }}]
     phi_{{ seg.index }} = k_dt[{{ seg.ts }}:{{ seg.te }}]
     dq_{{ seg.index }} = 0.5 * _so3_quat_multiply(
         q_{{ seg.index }}, _so3_tangent_quat(phi_{{ seg.index }}))
     q_new_{{ seg.index }} = _so3_quat_normalize(q_{{ seg.index }} + dq_{{ seg.index }})
     parts.append(q_new_{{ seg.index }})
+{% else %}
+    R_{{ seg.index }} = {{ seg.matrix_reshape_expr }}
+    phi_{{ seg.index }} = k_dt[{{ seg.ts }}:{{ seg.te }}]
+    R_new_{{ seg.index }} = _so3_matrix_project(
+        R_{{ seg.index }} + R_{{ seg.index }} @ _so3_skew(phi_{{ seg.index }}))
+    parts.append({{ seg.matrix_flatten_expr }})
 {% endif %}
 {% endfor %}
 {% if segments|length == 1 %}

@@ -226,7 +226,7 @@ impl Dimension {
 /// # 变体
 ///
 /// - `Euclidean` - 欧几里得空间（默认），标准的向量空间
-/// - `SO3` - 特殊正交群，v1 以 unit quaternion 存储，切空间为 3 维角速度
+/// - `SO3` - 特殊正交群，可使用 unit quaternion 或 3×3 rotation matrix 存储，切空间为 3 维角速度
 ///
 /// # 例子
 ///
@@ -242,6 +242,21 @@ impl Dimension {
 pub enum Manifold {
     Euclidean,
     SO3,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SO3Representation {
+    Quaternion,
+    RotationMatrix,
+}
+
+impl fmt::Display for SO3Representation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SO3Representation::Quaternion => write!(f, "Quaternion"),
+            SO3Representation::RotationMatrix => write!(f, "RotationMatrix"),
+        }
+    }
 }
 
 impl fmt::Display for Manifold {
@@ -272,17 +287,27 @@ impl Manifold {
     ) -> Result<Dimension, crate::error::FlyRulerError> {
         match self {
             Manifold::Euclidean => Ok(storage_dim),
-            Manifold::SO3 => {
-                if storage_dim == Dimension::Vector(4) {
-                    Ok(Dimension::Vector(3))
-                } else {
-                    Err(crate::error::FlyRulerError::InvalidManifold {
-                        message: format!(
-                            "SO3 states must use dim=(4,) unit-quaternion storage, got {storage_dim:?}."
-                        ),
-                    })
-                }
-            }
+            Manifold::SO3 => self
+                .try_get_so3_representation(storage_dim)
+                .map(|_| Dimension::Vector(3)),
+        }
+    }
+
+    pub(crate) fn try_get_so3_representation(
+        &self,
+        storage_dim: Dimension,
+    ) -> Result<SO3Representation, crate::error::FlyRulerError> {
+        match (self, storage_dim) {
+            (Manifold::SO3, Dimension::Vector(4)) => Ok(SO3Representation::Quaternion),
+            (Manifold::SO3, Dimension::Matrix(3, 3)) => Ok(SO3Representation::RotationMatrix),
+            (Manifold::SO3, _) => Err(crate::error::FlyRulerError::InvalidManifold {
+                message: format!(
+                    "SO3 states must use dim=(4,) unit-quaternion or dim=(3, 3) rotation-matrix storage, got {storage_dim:?}."
+                ),
+            }),
+            (Manifold::Euclidean, _) => Err(crate::error::FlyRulerError::InvalidManifold {
+                message: "Euclidean states do not have an SO3 representation.".to_string(),
+            }),
         }
     }
 }
@@ -497,5 +522,46 @@ mod tests {
         let dim1 = Dimension::Matrix(3, 4);
         let dim2 = dim1;
         assert_eq!(dim1, dim2);
+    }
+
+    #[test]
+    fn test_so3_storage_representations_have_three_dimensional_tangents() {
+        assert_eq!(
+            Manifold::SO3
+                .try_get_so3_representation(Dimension::Vector(4))
+                .unwrap(),
+            SO3Representation::Quaternion
+        );
+        assert_eq!(
+            Manifold::SO3
+                .try_get_so3_representation(Dimension::Matrix(3, 3))
+                .unwrap(),
+            SO3Representation::RotationMatrix
+        );
+        assert_eq!(
+            Manifold::SO3
+                .try_get_tangent_dim(Dimension::Vector(4))
+                .unwrap(),
+            Dimension::Vector(3)
+        );
+        assert_eq!(
+            Manifold::SO3
+                .try_get_tangent_dim(Dimension::Matrix(3, 3))
+                .unwrap(),
+            Dimension::Vector(3)
+        );
+    }
+
+    #[test]
+    fn test_so3_rejects_noncanonical_storage_shapes() {
+        for dim in [
+            Dimension::Vector(3),
+            Dimension::Vector(9),
+            Dimension::Matrix(2, 2),
+            Dimension::Matrix(3, 4),
+        ] {
+            assert!(Manifold::SO3.try_get_so3_representation(dim).is_err());
+            assert!(Manifold::SO3.try_get_tangent_dim(dim).is_err());
+        }
     }
 }

@@ -300,8 +300,8 @@ for name in model.x.names:
     print(f"{info.path}: dim={info.dim}, unit={info.unit}")
 
 # 查看流形信息
-so3_indices = model.x.manifold_indices("SO3")
-# 返回 SO3 流形状态在扁平向量中的索引
+for segment in model.plan.layout.manifold_segments_plan:
+    print(segment.path, segment.representation, segment.storage_start, segment.storage_end, segment.tangent_start, segment.tangent_end)
 
 # 查看编译报告
 print(model.report.execution_order)

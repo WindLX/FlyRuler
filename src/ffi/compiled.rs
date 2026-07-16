@@ -33,6 +33,7 @@ use crate::ffi::utils::{
 use crate::ids::PortId;
 use crate::ir::ops::OP_REGISTRY;
 use crate::ir::{ExprNode, OutputSource, SystemIr};
+use crate::model::types::{Dimension, Manifold, SO3Representation};
 
 /// Python-facing port metadata (strongly typed).
 #[pyclass]
@@ -53,6 +54,8 @@ pub struct PyPortMetadata {
     pub default_value: Option<Py<PyAny>>,
     #[pyo3(get)]
     pub manifold: Option<String>,
+    #[pyo3(get)]
+    pub representation: Option<String>,
 }
 
 #[pymethods]
@@ -730,6 +733,15 @@ impl PyCompiledPlan {
                     .as_ref()
                     .and_then(|v| serde_json_to_py(v, py).ok()),
                 manifold: port_ir.manifold.map(|m| m.to_string()),
+                representation: match (port_ir.manifold, port_ir.dim) {
+                    (Some(Manifold::SO3), Dimension::Vector(4)) => {
+                        Some(SO3Representation::Quaternion.to_string())
+                    }
+                    (Some(Manifold::SO3), Dimension::Matrix(3, 3)) => {
+                        Some(SO3Representation::RotationMatrix.to_string())
+                    }
+                    _ => None,
+                },
             })
     }
 

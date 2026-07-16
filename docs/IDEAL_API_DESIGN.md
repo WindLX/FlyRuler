@@ -173,7 +173,8 @@ def Plant():
 ```python
 @fr.block
 def Attitude():
-    q = fr.state("q", 4, manifold="SO3")     # 四元数
+    q = fr.state("q", (4,), manifold="SO3")              # scalar-first quaternion
+    R = fr.state("R", (3, 3), manifold="SO3")             # row-major rotation matrix
     omega = fr.state("omega", 3)              # 角速度
 ```
 

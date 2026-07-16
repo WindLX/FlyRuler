@@ -569,6 +569,38 @@ class TestPortDeclaration:
         schema = S(name="Root").to_schema_dict()
         port = _assert_port(schema["blocks"]["Root.b"]["states"], "q")
         assert port["manifold"] == "SO3"
+        assert port["representation"] == "Quaternion"
+
+    def test_state_so3_rotation_matrix_representation(self) -> None:
+        @fr.block
+        def B():
+            rotation_matrix = fr.state("rotation_matrix", (3, 3), manifold="SO3")
+            fr.output("rotation_matrix_out", rotation_matrix)
+
+        @fr.system
+        def S():
+            B(name="b")
+            fr.export()
+
+        schema = S(name="Root").to_schema_dict()
+        port = _assert_port(schema["blocks"]["Root.b"]["states"], "rotation_matrix")
+        assert port["manifold"] == "SO3"
+        assert port["representation"] == "RotationMatrix"
+
+    @pytest.mark.parametrize("dim", [(3,), (9,), (2, 2), (3, 4)])
+    def test_state_so3_rejects_invalid_storage(self, dim: tuple[int, ...]) -> None:
+        @fr.block
+        def B():
+            rotation = fr.state("rotation", dim, manifold="SO3")
+            fr.dynamics({rotation: fr.math.vector([0.0, 0.0, 0.0])})
+
+        @fr.system
+        def S():
+            B(name="b")
+            fr.export()
+
+        with pytest.raises(ValueError, match="unit-quaternion|rotation-matrix"):
+            fr.Compiler(fr.CompilerSpec()).compile(S())
 
     # ---- dstate ----
 

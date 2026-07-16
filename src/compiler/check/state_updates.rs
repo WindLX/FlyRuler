@@ -13,12 +13,12 @@ pub(super) fn check_dynamics_dims(ir: &SystemIr, diags: &mut DiagnosticCollector
             if let Some(state_spec) = iface.states.get(state_name) {
                 let tangent = match state_spec.manifold.try_get_tangent_dim(state_spec.dim) {
                     Ok(t) => t,
-                    Err(_) => {
+                    Err(error) => {
                         diags.error_at(
                             "flyruler::check::invalid_tangent",
                             format!(
-                                "State '{}' manifold {:?} incompatible with dimension {:?}",
-                                state_path, state_spec.manifold, state_spec.dim
+                                "State '{}' manifold {:?} incompatible with dimension {:?}: {}",
+                                state_path, state_spec.manifold, state_spec.dim, error
                             ),
                             state_path.clone(),
                         );

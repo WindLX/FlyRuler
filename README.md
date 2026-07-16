@@ -143,11 +143,7 @@ JIT 和优化继续由 CodeGen 后端生态承担。
 积分器通过 Butcher tableau 在 codegen 时内联展开（Jinja2 模板），不再有
 独立的运行时积分器类。discrete_fn 返回单步积分 `(x_next, xd_next, y, effects)`。
 
-SO3 连续状态默认使用 RKMK 流形积分（`CompilerSpec(so3_integrator="rkmk")`）：
-状态以 4 维单位四元数存储，动力学仍输出 3 维切空间导数。若需要更简单、
-更快、传统仿真中常见的 “四元数欧氏积分 + 归一化投影”，可显式使用
-`CompilerSpec(so3_integrator="projected")`。投影模式在大步长或高角速度下
-几何精度弱于 RKMK，但便于和已有投影式四元数求解器对齐。
+SO3 连续状态默认使用 RKMK 流形积分（`CompilerSpec(so3_integrator="rkmk")`）。`fr.state(..., (4,), manifold="SO3")` 使用 scalar-first quaternion 存储，`fr.state(..., (3, 3), manifold="SO3")` 使用 row-major rotation matrix 存储；两者的动力学均输出 3 维 body-frame 切空间导数。显式使用 `CompilerSpec(so3_integrator="projected")` 时，quaternion 采用欧氏更新后归一化，rotation matrix 采用欧氏更新后 modified Gram–Schmidt 投影。投影模式更简单快速，但在大步长或高角速度下几何精度弱于 RKMK。
 
 
 ## TODO

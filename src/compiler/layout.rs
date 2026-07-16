@@ -4,14 +4,19 @@ use crate::error::FlyRulerResult;
 use crate::ids::PortId;
 use crate::model::Topology;
 use crate::model::entity::PortKind;
-use crate::model::types::{Dimension, Manifold};
+use crate::model::types::{Dimension, Manifold, SO3Representation};
 
-/// Manifold index plan for integration.
-///
-/// Groups state indices by their manifold type for proper geometric integration.
-/// Key: Manifold type, Value: List of index ranges (start, end)
-/// (storage_start, storage_end, tangent_start, tangent_end)
-pub type ManifoldIndicesPlan = HashMap<Manifold, Vec<(usize, usize, usize, usize)>>;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManifoldSegment {
+    pub(crate) port_id: PortId,
+    pub(crate) manifold: Manifold,
+    pub(crate) representation: Option<SO3Representation>,
+    pub(crate) storage_start: usize,
+    pub(crate) storage_end: usize,
+    pub(crate) tangent_start: usize,
+    pub(crate) tangent_end: usize,
+    pub(crate) storage_shape: Vec<usize>,
+}
 
 /// Maps port IDs to indices in flat signal vectors.
 ///
@@ -302,38 +307,33 @@ impl VectorLayout {
         }
     }
 
-    /// Build manifold indices plan for integration.
-    ///
-    /// Groups state indices by their manifold type. Each manifold type
-    /// maps to a list of (start, end) index ranges in the flat state vector.
-    ///
-    /// This is used by the integrator to apply geometric integration
-    /// methods.
-    pub(crate) fn build_manifold_indices_plan(&self) -> ManifoldIndicesPlan {
-        let mut plan: ManifoldIndicesPlan = HashMap::new();
+    pub(crate) fn build_manifold_segments_plan(&self) -> FlyRulerResult<Vec<ManifoldSegment>> {
+        let mut segments = Vec::new();
 
         for (port_id, manifold) in self.continuous_manifolds.iter() {
             if let (Some((state_start, state_dim)), Some((tangent_start, tangent_dim))) = (
                 self.continuous_states.get_layout(port_id),
                 self.continuous_tangents.get_layout(port_id),
             ) {
-                let state_end = state_start + state_dim.num_elements();
-                let tangent_end = tangent_start + tangent_dim.num_elements();
-                plan.entry(manifold).or_default().push((
-                    state_start,
-                    state_end,
+                let representation = match manifold {
+                    Manifold::Euclidean => None,
+                    Manifold::SO3 => Some(manifold.try_get_so3_representation(state_dim)?),
+                };
+                segments.push(ManifoldSegment {
+                    port_id,
+                    manifold,
+                    representation,
+                    storage_start: state_start,
+                    storage_end: state_start + state_dim.num_elements(),
                     tangent_start,
-                    tangent_end,
-                ));
+                    tangent_end: tangent_start + tangent_dim.num_elements(),
+                    storage_shape: state_dim.to_vec(),
+                });
             }
         }
 
-        // Sort indices within each manifold type for deterministic order
-        for indices in plan.values_mut() {
-            indices.sort_by_key(|(start, _, _, _)| *start);
-        }
-
-        plan
+        segments.sort_by_key(|segment| segment.storage_start);
+        Ok(segments)
     }
 }
 
@@ -345,7 +345,7 @@ mod tests {
     use crate::compiler::test_utils::{create_simple_topology, create_two_block_topology};
     use crate::ids::PortId;
     use crate::model::Topology;
-    use crate::model::types::{DType, Dimension, Manifold, OutputSource};
+    use crate::model::types::{DType, Dimension, Manifold, OutputSource, SO3Representation};
 
     impl SignalMapping {
         /// Get the start index for a port.
@@ -443,10 +443,99 @@ mod tests {
 
         assert_eq!(layout.continuous_states.total_size(), 4);
         assert_eq!(layout.continuous_tangents.total_size(), 3);
+        let segments = layout.build_manifold_segments_plan().unwrap();
+        assert_eq!(segments.len(), 1);
         assert_eq!(
-            layout.build_manifold_indices_plan().get(&Manifold::SO3),
-            Some(&vec![(0, 4, 0, 3)])
+            segments[0].representation,
+            Some(SO3Representation::Quaternion)
         );
+        assert_eq!((segments[0].storage_start, segments[0].storage_end), (0, 4));
+        assert_eq!((segments[0].tangent_start, segments[0].tangent_end), (0, 3));
+    }
+
+    #[test]
+    fn test_so3_rotation_matrix_has_three_dimensional_tangent_layout() {
+        let mut topo = Topology::new();
+        let root = topo.get_root_id();
+        let block = topo.add_block(root, "attitude").unwrap();
+        topo.add_state_to_block(
+            block,
+            "rotation_matrix",
+            Dimension::Matrix(3, 3),
+            Manifold::SO3,
+            DType::Float,
+        )
+        .unwrap();
+
+        let layout = VectorLayout::from_topology(&topo).unwrap();
+        let segments = layout.build_manifold_segments_plan().unwrap();
+
+        assert_eq!(layout.continuous_states.total_size(), 9);
+        assert_eq!(layout.continuous_tangents.total_size(), 3);
+        assert_eq!(
+            segments[0].representation,
+            Some(SO3Representation::RotationMatrix)
+        );
+        assert_eq!(segments[0].storage_shape, vec![3, 3]);
+        assert_eq!((segments[0].storage_start, segments[0].storage_end), (0, 9));
+        assert_eq!((segments[0].tangent_start, segments[0].tangent_end), (0, 3));
+    }
+
+    #[test]
+    fn test_mixed_manifold_segments_preserve_storage_and_tangent_offsets() {
+        let mut topo = Topology::new();
+        let root = topo.get_root_id();
+        let block = topo.add_block(root, "vehicle").unwrap();
+        topo.add_state_to_block(
+            block,
+            "position",
+            Dimension::Vector(3),
+            Manifold::Euclidean,
+            DType::Float,
+        )
+        .unwrap();
+        topo.add_state_to_block(
+            block,
+            "quat",
+            Dimension::Vector(4),
+            Manifold::SO3,
+            DType::Float,
+        )
+        .unwrap();
+        topo.add_state_to_block(
+            block,
+            "rotation_matrix",
+            Dimension::Matrix(3, 3),
+            Manifold::SO3,
+            DType::Float,
+        )
+        .unwrap();
+
+        let layout = VectorLayout::from_topology(&topo).unwrap();
+        let segments = layout.build_manifold_segments_plan().unwrap();
+
+        assert_eq!(layout.continuous_states.total_size(), 16);
+        assert_eq!(layout.continuous_tangents.total_size(), 9);
+        assert_eq!(segments.len(), 3);
+        assert_eq!(segments[0].manifold, Manifold::Euclidean);
+        assert_eq!(segments[0].representation, None);
+        assert_eq!((segments[0].storage_start, segments[0].storage_end), (0, 3));
+        assert_eq!((segments[0].tangent_start, segments[0].tangent_end), (0, 3));
+        assert_eq!(
+            segments[1].representation,
+            Some(SO3Representation::Quaternion)
+        );
+        assert_eq!((segments[1].storage_start, segments[1].storage_end), (3, 7));
+        assert_eq!((segments[1].tangent_start, segments[1].tangent_end), (3, 6));
+        assert_eq!(
+            segments[2].representation,
+            Some(SO3Representation::RotationMatrix)
+        );
+        assert_eq!(
+            (segments[2].storage_start, segments[2].storage_end),
+            (7, 16)
+        );
+        assert_eq!((segments[2].tangent_start, segments[2].tangent_end), (6, 9));
     }
 
     #[test]

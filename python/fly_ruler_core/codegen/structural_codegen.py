@@ -19,6 +19,7 @@ from typing import Any, cast
 from .._core import (
     PyBlockContext,
     PyCompiledPlan,
+    PyManifoldSegment,
     PyVectorLayout,
 )
 from ..artifacts import (
@@ -293,12 +294,12 @@ class PythonModuleCodeGen(CodeGenBackend):
         if layout is None:
             raise RuntimeError("Compiled plan missing layout metadata")
 
-        # ---- resolve manifold indices ----
-        manifold_raw = layout.manifold_indices_plan if layout else {}
-        so3_slices: list[tuple[int, int, int, int]] = list(manifold_raw.get("SO3", ()))
-        has_so3 = bool(so3_slices)
-        # Sort slices by state_start for deterministic iteration
-        so3_slices.sort(key=lambda x: x[0])
+        so3_segments = [
+            segment
+            for segment in layout.manifold_segments_plan
+            if segment.manifold == "SO3"
+        ]
+        so3_segments.sort(key=lambda segment: segment.storage_start)
 
         plan_name = getattr(plan, "name", None) or "generated"
         asset_filename = f"{plan_name}_{self.name}_assets.npz"
@@ -318,10 +319,7 @@ class PythonModuleCodeGen(CodeGenBackend):
 
         # ---- dimensions ----
         dims = layout.dimensions
-        # n_continuous_states from Rust counts quaternion elements (4).
-        # For SO3, total_x includes quaternion dims + euclidean dims.
-        # The tangent dimension is the geometric total that discrete_fn
-        # works with (3 per SO3 state + euclidean dims).
+        # Storage and tangent dimensions differ for manifold states.
         tangents_plan_ref = plan.continuous_tangents_plan
         if tangents_plan_ref is not None:
             n_total_tangent = tangents_plan_ref.total_size
@@ -358,10 +356,10 @@ class PythonModuleCodeGen(CodeGenBackend):
             self._emit_block_functions(w, plan, ctx)
 
         # ---- SO3 helpers (only when needed) ----
-        if has_so3:
+        if so3_segments:
             total_nx = dims.n_continuous_states
             self._emit_so3_helpers(
-                w, so3_slices, total_nx, so3_integrator=so3_integrator
+                w, so3_segments, total_nx, so3_integrator=so3_integrator
             )
 
         # ---- system-level functions ----
@@ -372,7 +370,7 @@ class PythonModuleCodeGen(CodeGenBackend):
         self._emit_discrete_fn(
             w,
             integrator=integrator,
-            so3_slices=so3_slices,
+            so3_segments=so3_segments,
             so3_integrator=so3_integrator,
         )
 
@@ -889,7 +887,7 @@ class PythonModuleCodeGen(CodeGenBackend):
         self,
         w: _Emitter,
         integrator: str = "euler",
-        so3_slices: list[tuple[int, int, int, int]] | None = None,
+        so3_segments: list[PyManifoldSegment] | None = None,
         so3_integrator: SO3Integrator = "rkmk",
     ) -> None:
         """Emit discrete_fn with an inlined Butcher-tableau integrator.
@@ -907,7 +905,7 @@ class PythonModuleCodeGen(CodeGenBackend):
                 f"dormand-prince_5, dormand-prince_8"
             )
 
-        so3 = so3_slices or []
+        so3 = so3_segments or []
 
         # Build template context: stages
         stages = []
@@ -953,10 +951,6 @@ class PythonModuleCodeGen(CodeGenBackend):
             cos_fn=self._cos_fn,
         )
 
-        # ---- SO3 RKMK post-processing ----
-        # The discrete_fn.jinja2 template + _so3_rkmk_sum helper handle SO3.
-        pass
-
         # Strip trailing whitespace and add blank line
         w(src.rstrip())
         w("")
@@ -968,7 +962,7 @@ class PythonModuleCodeGen(CodeGenBackend):
     def _emit_so3_helpers(
         self,
         w: _Emitter,
-        so3_slices: list[tuple[int, int, int, int]],
+        so3_segments: list[PyManifoldSegment],
         total_nx: int = 0,
         *,
         so3_integrator: SO3Integrator = "rkmk",
@@ -979,7 +973,7 @@ class PythonModuleCodeGen(CodeGenBackend):
         resolved via property hooks; all backends share the same template.
 
         Also emits the selected piecewise SO3 summation helper for flat state
-        vectors containing SO3 quaternions.
+        vectors containing quaternion or rotation-matrix storage.
         """
         # SO3 math helpers (quat_normalize, quat_multiply, exp, dexp_inv)
         quat_multiply_expr = self._array_from_scalars(
@@ -1001,35 +995,83 @@ class PythonModuleCodeGen(CodeGenBackend):
         tangent_quat_expr = self._array_from_scalars(
             ["0.0", "phi[0]", "phi[1]", "phi[2]"]
         )
+        has_quaternion = any(
+            segment.representation == "Quaternion" for segment in so3_segments
+        )
+        has_rotation_matrix = any(
+            segment.representation == "RotationMatrix" for segment in so3_segments
+        )
+        skew_expr = self._reshape(
+            self._array_from_scalars(
+                [
+                    "0.0",
+                    "-phi[2]",
+                    "phi[1]",
+                    "phi[2]",
+                    "0.0",
+                    "-phi[0]",
+                    "-phi[1]",
+                    "phi[0]",
+                    "0.0",
+                ]
+            ),
+            "(3, 3)",
+        )
+        matrix_identity_expr = self._matrix(
+            "[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]"
+        )
+        matrix_columns_expr = self._concatenate(
+            "["
+            + ", ".join(
+                self._reshape(column, "(3, 1)") for column in ("c0", "c1", "c2")
+            )
+            + "]",
+            axis=1,
+        )
         src = render(
             "so3_helpers.jinja2",
             alias=self._alias,
             norm_fn=self._norm_fn,
             where_fn=self._where_fn,
+            cross_fn=self._cross_fn,
             sin_fn=self._sin_fn,
             cos_fn=self._cos_fn,
             quat_multiply_expr=quat_multiply_expr,
             tangent_quat_expr=tangent_quat_expr,
             so3_exp_expr=so3_exp_expr,
-            emit_tangent=so3_integrator == "projected",
-            emit_exp=so3_integrator == "rkmk",
+            skew_expr=skew_expr,
+            matrix_identity_expr=matrix_identity_expr,
+            matrix_columns_expr=matrix_columns_expr,
+            has_quaternion=has_quaternion,
+            has_rotation_matrix=has_rotation_matrix,
+            emit_quaternion_tangent=has_quaternion and so3_integrator == "projected",
+            emit_quaternion_exp=has_quaternion and so3_integrator == "rkmk",
+            emit_matrix_exp=has_rotation_matrix and so3_integrator == "rkmk",
+            emit_matrix_projection=has_rotation_matrix
+            and so3_integrator == "projected",
         )
         w(src)
 
         w("")
 
         # Build common piecewise segments for SO3-aware x + k*dt helpers.
-        if so3_slices:
-            sorted_slices = sorted(so3_slices, key=lambda x: x[0])
+        if so3_segments:
+            sorted_segments = sorted(
+                so3_segments, key=lambda segment: segment.storage_start
+            )
 
             # Build segments covering the ENTIRE x vector [0, total_nx).
             # Each segment carries x-range AND k_dt-range (which differs
             # for the euclidean tail: x cursor ≠ k_dt cursor because
-            # SO3 consumed 4 x-elements but only 3 k_dt-elements).
+            # SO3 storage consumes 4 or 9 x-elements but 3 tangent elements).
             segments = []
             x_cursor = 0
             kdt_cursor = 0
-            for i, (ss, se, ts, te) in enumerate(sorted_slices):
+            for i, segment in enumerate(sorted_segments):
+                ss = segment.storage_start
+                se = segment.storage_end
+                ts = segment.tangent_start
+                te = segment.tangent_end
                 # Euclidean segment before SO3: x and k_dt same offset
                 if x_cursor < ss:
                     size = ss - x_cursor
@@ -1043,7 +1085,7 @@ class PythonModuleCodeGen(CodeGenBackend):
                         }
                     )
                     kdt_cursor += size
-                # SO3 segment: 4 x-elements, 3 k_dt-elements
+                # SO3 segment: representation-specific storage, 3 tangent elements
                 segments.append(
                     {
                         "kind": "so3",
@@ -1052,6 +1094,9 @@ class PythonModuleCodeGen(CodeGenBackend):
                         "se": se,
                         "ts": ts,
                         "te": te,
+                        "representation": segment.representation,
+                        "matrix_reshape_expr": self._reshape(f"x[{ss}:{se}]", "(3, 3)"),
+                        "matrix_flatten_expr": self._flatten(f"R_new_{i}"),
                     }
                 )
                 x_cursor = se

@@ -1208,6 +1208,24 @@ class TestSO3Integration:
 
         return S()
 
+    @staticmethod
+    def _make_matrix_rotor_system():
+        @fr.block
+        def Rotor():
+            rotation_matrix = fr.state("rotation_matrix", (3, 3), manifold="SO3")
+            omega = fr.input("omega", 3)
+            fr.dynamics({rotation_matrix: omega})
+            fr.output("rotation_matrix_out", rotation_matrix)
+
+        @fr.system
+        def S():
+            omega = fr.input("omega", 3)
+            rotor = Rotor(name="rotor")
+            omega >> rotor.omega
+            fr.export(rotation_matrix=rotor.rotation_matrix_out)
+
+        return S()
+
     def test_so3_continuous_fn_returns_tangent_dim(self):
         """continuous_fn returns tangent (3,) for SO3 state (4,)."""
         from fly_ruler_core._core import PyCompiler
@@ -1244,6 +1262,147 @@ class TestSO3Integration:
             assert abs(np.linalg.norm(x) - 1.0) < 1e-7, (
                 f"Quaternion norm drifted: {np.linalg.norm(x)}"
             )
+
+    @pytest.mark.parametrize("so3_integrator", ["rkmk", "projected"])
+    def test_so3_rotation_matrix_preserves_group(self, so3_integrator):
+        """Rotation-matrix storage remains right-handed and orthonormal."""
+        from fly_ruler_core._core import PyCompiler
+
+        plan = PyCompiler.compile_from_builder(self._make_matrix_rotor_system())
+        module = NumPyCodeGen().generate(
+            plan,
+            dt=0.01,
+            integrator="rk4",
+            so3_integrator=so3_integrator,
+        )
+        x = np.eye(3).reshape(-1)
+        omega = np.array([0.0, 0.0, 0.5])
+        for step in range(20):
+            x, *_ = module.discrete_fn(step * 0.01, x, np.zeros(0), omega, np.zeros(0))
+
+        rotation_matrix = np.asarray(x).reshape(3, 3)
+        np.testing.assert_allclose(
+            rotation_matrix.T @ rotation_matrix, np.eye(3), atol=1e-8
+        )
+        np.testing.assert_allclose(np.linalg.det(rotation_matrix), 1.0, atol=1e-8)
+
+    def test_so3_rotation_matrix_rkmk_matches_analytic_solution(self):
+        """Constant body rate follows R(t) = R0 Exp(omega t)."""
+        from fly_ruler_core._core import PyCompiler
+
+        plan = PyCompiler.compile_from_builder(self._make_matrix_rotor_system())
+        module = NumPyCodeGen().generate(plan, dt=0.2, integrator="rk4")
+        x, *_ = module.discrete_fn(
+            0.0,
+            np.eye(3).reshape(-1),
+            np.zeros(0),
+            np.array([0.0, 0.0, 0.5]),
+            np.zeros(0),
+        )
+        angle = 0.1
+        expected = np.array(
+            [
+                [np.cos(angle), -np.sin(angle), 0.0],
+                [np.sin(angle), np.cos(angle), 0.0],
+                [0.0, 0.0, 1.0],
+            ]
+        )
+        np.testing.assert_allclose(np.asarray(x).reshape(3, 3), expected, atol=1e-9)
+
+    def test_so3_rotation_matrix_metadata(self):
+        """Compiled metadata exposes storage representation and slices."""
+        from fly_ruler_core._core import PyCompiler
+
+        plan = PyCompiler.compile_from_builder(self._make_matrix_rotor_system())
+        assert plan.layout is not None
+        segment = plan.layout.manifold_segments_plan[0]
+        assert segment.path == "Root.rotor::rotation_matrix"
+        assert segment.manifold == "SO3"
+        assert segment.representation == "RotationMatrix"
+        assert segment.storage_shape == [3, 3]
+        assert (segment.storage_start, segment.storage_end) == (0, 9)
+        assert (segment.tangent_start, segment.tangent_end) == (0, 3)
+        model = fr.Compiler().compile(self._make_matrix_rotor_system())
+        info = model.x.info("Root.rotor::rotation_matrix")
+        assert info.manifold == "SO3"
+        assert info.representation == "RotationMatrix"
+        markdown = model.export_layout_markdown()
+        assert "RotationMatrix" in markdown
+        assert "row-major 3x3 storage" in markdown
+
+    @pytest.mark.parametrize(
+        ("so3_integrator", "expected_helper", "excluded_helper"),
+        [
+            ("rkmk", "_so3_matrix_exp", "_so3_matrix_project"),
+            ("projected", "_so3_matrix_project", "_so3_matrix_exp"),
+        ],
+    )
+    def test_so3_matrix_source_only_emits_required_helpers(
+        self, so3_integrator, expected_helper, excluded_helper
+    ):
+        """Matrix-only models do not carry unused quaternion or strategy helpers."""
+        from fly_ruler_core._core import PyCompiler
+
+        plan = PyCompiler.compile_from_builder(self._make_matrix_rotor_system())
+        source = NumPyCodeGen().generate_source(plan, so3_integrator=so3_integrator)
+
+        assert expected_helper in source
+        assert excluded_helper not in source
+        assert "_so3_quat_" not in source
+
+    def test_mixed_euclidean_quaternion_matrix_rk4_offsets(self):
+        """Mixed storage representations share one correctly offset RK plan."""
+        from fly_ruler_core._core import PyCompiler
+
+        @fr.block
+        def MixedState():
+            position = fr.state("position", (3,))
+            quat = fr.state("quat", (4,), manifold="SO3")
+            rotation_matrix = fr.state("rotation_matrix", (3, 3), manifold="SO3")
+            omega = fr.math.vector([0.0, 0.0, 0.5])
+            fr.dynamics(
+                {
+                    position: fr.math.vector([1.0, 2.0, 3.0]),
+                    quat: omega,
+                    rotation_matrix: omega,
+                }
+            )
+
+        @fr.system
+        def S():
+            MixedState(name="mixed")
+            fr.export()
+
+        plan = PyCompiler.compile_from_builder(S())
+        module = NumPyCodeGen().generate(plan, dt=0.1, integrator="rk4")
+        segments = {item.path: item for item in plan.layout.manifold_segments_plan}
+        x = np.zeros(module.n_x)
+        quat_segment = segments["Root.mixed::quat"]
+        matrix_segment = segments["Root.mixed::rotation_matrix"]
+        position_segment = segments["Root.mixed::position"]
+        x[quat_segment.storage_start : quat_segment.storage_end] = [1.0, 0.0, 0.0, 0.0]
+        x[matrix_segment.storage_start : matrix_segment.storage_end] = np.eye(
+            3
+        ).reshape(-1)
+
+        x_next, *_ = module.discrete_fn(0.0, x, np.zeros(0), np.zeros(0), np.zeros(0))
+
+        np.testing.assert_allclose(
+            x_next[position_segment.storage_start : position_segment.storage_end],
+            [0.1, 0.2, 0.3],
+        )
+        quat = x_next[quat_segment.storage_start : quat_segment.storage_end]
+        rotation_matrix = x_next[
+            matrix_segment.storage_start : matrix_segment.storage_end
+        ].reshape(3, 3)
+        quat_dcm = np.array(
+            [
+                [1 - 2 * quat[3] ** 2, -2 * quat[0] * quat[3], 0.0],
+                [2 * quat[0] * quat[3], 1 - 2 * quat[3] ** 2, 0.0],
+                [0.0, 0.0, 1.0],
+            ]
+        )
+        np.testing.assert_allclose(rotation_matrix, quat_dcm, atol=1e-9)
 
     def test_so3_zero_rate_does_not_warn(self):
         """Zero rotation must not evaluate a hidden 0/0 branch."""
@@ -1299,7 +1458,7 @@ class TestSO3Integration:
         gen = NumPyCodeGen()
         src = gen.generate_source(plan)
         assert "_so3_rkmk_sum" in src
-        assert "def _so3_exp" in src
+        assert "def _so3_quat_exp" in src
         assert "def _so3_tangent_quat" not in src
         assert "def _so3_dexp_inv" not in src
         assert "def _pack_y" not in src

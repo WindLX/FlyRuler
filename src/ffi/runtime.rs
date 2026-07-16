@@ -84,6 +84,10 @@ pub struct PyVariableRefPlan {
     pub size: usize,
     #[pyo3(get)]
     pub default_value: Option<String>,
+    #[pyo3(get)]
+    pub manifold: Option<String>,
+    #[pyo3(get)]
+    pub representation: Option<String>,
 }
 
 #[pymethods]
@@ -686,6 +690,27 @@ impl PyModelDimensions {
 // PyVectorLayout
 // =============================================================================
 
+#[pyclass]
+#[derive(Clone)]
+pub struct PyManifoldSegment {
+    #[pyo3(get)]
+    pub path: String,
+    #[pyo3(get)]
+    pub manifold: String,
+    #[pyo3(get)]
+    pub representation: Option<String>,
+    #[pyo3(get)]
+    pub storage_start: usize,
+    #[pyo3(get)]
+    pub storage_end: usize,
+    #[pyo3(get)]
+    pub tangent_start: usize,
+    #[pyo3(get)]
+    pub tangent_end: usize,
+    #[pyo3(get)]
+    pub storage_shape: Vec<usize>,
+}
+
 /// Complete memory layout for all signal vectors in a model.
 ///
 /// Contains one `PySignalMapping` per signal category, all path-keyed.
@@ -744,12 +769,27 @@ impl PyVectorLayout {
     }
 
     #[getter]
-    pub fn manifold_indices_plan(&self) -> HashMap<String, Vec<(usize, usize, usize, usize)>> {
+    pub fn manifold_segments_plan(&self) -> PyResult<Vec<PyManifoldSegment>> {
         self.inner
-            .build_manifold_indices_plan()
-            .into_iter()
-            .map(|(manifold, indices)| (manifold.to_string(), indices))
-            .collect()
+            .build_manifold_segments_plan()
+            .map(|segments| {
+                segments
+                    .into_iter()
+                    .map(|segment| PyManifoldSegment {
+                        path: port_to_path_str(segment.port_id, &self.port_to_path),
+                        manifold: segment.manifold.to_string(),
+                        representation: segment
+                            .representation
+                            .map(|representation| representation.to_string()),
+                        storage_start: segment.storage_start,
+                        storage_end: segment.storage_end,
+                        tangent_start: segment.tangent_start,
+                        tangent_end: segment.tangent_end,
+                        storage_shape: segment.storage_shape,
+                    })
+                    .collect()
+            })
+            .map_err(Into::into)
     }
 
     pub fn has_continuous_dynamics(&self) -> bool {

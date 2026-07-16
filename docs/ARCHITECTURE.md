@@ -238,10 +238,11 @@ compile_system_ir_inner(system_ir)  [ffi/compiled.rs]
 8. 记录器将结果输出为 Parquet 等外部格式
 
 SO3 状态有两种 codegen 积分策略，由 `CompilerSpec.so3_integrator` 选择：
-1. 默认 `"rkmk"` 使用 Lie-group RKMK（`q_next = q * Exp(phi)`），几何一致性更好；
-2. `"projected"` 使用四元数欧氏更新后单位范数投影（`normalize(q + 0.5*q⊗[0,phi])`），更简单快速，也更接近许多传统仿真器的约束处理方式。
 
-两种策略都保持建模接口一致：SO3 state 以 4 维 quaternion 存储，`fr.dynamics` 对该 state 仍提供 3 维切空间导数。
+1. 默认 `"rkmk"` 使用 Lie-group RKMK；quaternion 执行 `q_next = q ⊗ Exp_q(phi)`，rotation matrix 执行 `R_next = R @ Exp_R(phi)`。
+2. `"projected"` 先做欧氏更新，再分别用单位范数或 modified Gram–Schmidt 投影回 SO3。
+
+SO3 存储表示由状态 shape 唯一决定：`(4,)` 是 scalar-first quaternion，`(3, 3)` 是 row-major body→NED rotation matrix。`fr.dynamics` 对两种表示都提供 3 维 body-frame 切空间导数。编译布局只通过 typed `manifold_segments_plan` 暴露 path、representation 及 storage/tangent slices。
 
 `fly_ruler_core` 覆盖第 2 到第 6 步之间的 Rust 编译与 CodeGen 源码生成。
 

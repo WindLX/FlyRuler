@@ -230,6 +230,10 @@ def _generated_code_interface_markdown(model: CompiledModel[Any]) -> list[str]:
         "Use the tables below to fill slices such as `x[start:stop]`, "
         "`u[start:stop]`, or `p[start:stop]` by complete path.",
         "",
+        "SO3 `Quaternion` slices use scalar-first `[w, x, y, z]`; SO3 "
+        "`RotationMatrix` slices use row-major 3x3 storage. Initialize them "
+        "with `[1, 0, 0, 0]` or `np.eye(3).reshape(-1)`, not zeros.",
+        "",
     ]
 
 
@@ -243,12 +247,13 @@ def _layout_section_markdown(
         "",
         f"- total size: `{view.total_size}`",
         "",
-        "| slice | path | name | dim | unit | description | default |",
-        "|---:|---|---|---|---|---|---|",
+        "| slice | path | name | dim | manifold | representation | "
+        "unit | description | default |",
+        "|---:|---|---|---|---|---|---|---|---|",
     ]
     rows = view.layout_rows()
     if not rows:
-        lines.append("| - | - | - | - | - | - | - |")
+        lines.append("| - | - | - | - | - | - | - | - | - |")
         lines.append("")
         return lines
     for row in rows:
@@ -259,6 +264,8 @@ def _layout_section_markdown(
             f"`{row['path']}` | "
             f"`{row['name']}` | "
             f"`{_format_dim(row['dim'])}` | "
+            f"{_escape_cell(row['manifold'] or '')} | "
+            f"{_escape_cell(row['representation'] or '')} | "
             f"{_escape_cell(row['unit'])} | "
             f"{_escape_cell(row['description'])} | "
             f"{_escape_cell(default)} |"

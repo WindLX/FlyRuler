@@ -154,8 +154,8 @@ class CompilationReport:
     u_space: VariableSpacePlan
     y_space: VariableSpacePlan
 
-    # 流形索引（用于 SO3 RKMK 积分）
-    manifold_indices: dict[str, list[int]]  # {"SO3": [0, 4, 8], ...}
+    # 流形 segment（同时描述 storage representation 与 tangent layout）
+    manifold_segments_plan: list[ManifoldSegment]
 
     # 执行调度
     execution_order: list[str]          # Block 执行顺序（path-keyed）
@@ -409,7 +409,7 @@ def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, resource_data=None):
     # Stage 0 (c=0): k0 = continuous_fn(...)
     # Stage 1 (c=0.5): k1 = continuous_fn(t + 0.5*dt, x + 0.5*dt*k0, ...)
     # ... additional stages depending on tableau ...
-    # RKMK: SO3 states use q_next = q * Exp(phi) instead of x + dt*k
+    # RKMK: SO3 states use representation-specific right composition instead of x + dt*k
 
     # Assembly: x_next = x + dt * sum(b_j * k_j)
     x_next = constrain_fn(t_step + _DT, x_next, xd, u_flat, p_flat, ...)
@@ -1019,7 +1019,7 @@ from fly_ruler_core import Compiler, CompilerSpec
 spec = CompilerSpec(
     backend="numpy",      # 同时决定 codegen + runtime backend
     integrator="rk4",
-    so3_integrator="rkmk",  # 默认；可选 "projected" 做四元数归一化投影
+    so3_integrator="rkmk",  # 默认；可选 "projected" 做 representation-specific projection
     dt=0.01,
     output_dir="./generated",  # 输出目录
 )

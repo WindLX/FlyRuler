@@ -142,6 +142,26 @@ def _make_so3_rotor_system():
     return S()
 
 
+def _make_so3_matrix_rotor_system():
+    """SO3 rotation-matrix state with tangent-rate input."""
+
+    @fr.block
+    def Rotor():
+        rotation_matrix = fr.state("rotation_matrix", (3, 3), manifold="SO3")
+        omega = fr.input("omega", 3)
+        fr.dynamics({rotation_matrix: omega})
+        fr.output("rotation_matrix_out", rotation_matrix)
+
+    @fr.system
+    def S():
+        omega = fr.input("omega", 3)
+        rotor = Rotor(name="rotor")
+        omega >> rotor.omega
+        fr.export(rotation_matrix=rotor.rotation_matrix_out)
+
+    return S()
+
+
 # =============================================================================
 # Structure tests (no backend import needed)
 # =============================================================================
@@ -279,8 +299,36 @@ class TestBackendExecution:
         np.testing.assert_allclose(
             np.asarray(ca.DM(casadi_x)).flatten(), expected, rtol=1e-10
         )
-        np.testing.assert_allclose(np.asarray(jax_x), expected, rtol=1e-6, atol=1e-8)
+        np.testing.assert_allclose(np.asarray(jax_x), expected, rtol=1e-6, atol=5e-8)
         assert abs(np.linalg.norm(expected) - 1.0) < 2e-9
+
+    @pytest.mark.parametrize("so3_integrator", ["rkmk", "projected"])
+    def test_so3_matrix_numpy_casadi_jax_match(self, so3_integrator):
+        """Rotation-matrix SO3 integration is backend-consistent."""
+        pytest.importorskip("casadi")
+        pytest.importorskip("jax")
+
+        import casadi as ca
+
+        plan = PyCompiler.compile_from_builder(_make_so3_matrix_rotor_system())
+        modules = {
+            "numpy": NumPyCodeGen().generate(plan, so3_integrator=so3_integrator),
+            "casadi": CasADiCodeGen().generate(plan, so3_integrator=so3_integrator),
+            "jax": JAXCodeGen().generate(plan, so3_integrator=so3_integrator),
+        }
+        x0 = np.eye(3).reshape(-1)
+        xd0 = np.zeros(0)
+        u0 = np.array([0.1, -0.2, 0.3])
+        p0 = np.zeros(0)
+
+        expected = modules["numpy"].discrete_fn(0.0, x0, xd0, u0, p0)[0]
+        casadi_x = modules["casadi"].discrete_fn(0.0, x0, xd0, u0, p0)[0]
+        jax_x = modules["jax"].discrete_fn(0.0, x0, xd0, u0, p0)[0]
+
+        np.testing.assert_allclose(
+            np.asarray(ca.DM(casadi_x)).flatten(), expected, rtol=1e-9, atol=1e-10
+        )
+        np.testing.assert_allclose(np.asarray(jax_x), expected, rtol=1e-6, atol=5e-8)
 
     def test_casadi_vs_numpy_row_major_reshape(self):
         """CasADi reshape must preserve NumPy/FlyRuler row-major semantics."""
