@@ -7,7 +7,7 @@ from typing import TypeVar, cast
 import numpy as np
 from fly_ruler_core import CompiledModel, VariableInfo, VariableView
 
-from .types import ArrayLike, RecordArray, RecordKind, RecordRow, RecordValue
+from .types import ArrayLike, RecordArray, RecordKind, RecordValue
 
 ArrayT = TypeVar("ArrayT")
 
@@ -67,38 +67,6 @@ def normalize_record_value(
             ]
         return flat
     return np.asarray(value, dtype=float).reshape(-1).copy()
-
-
-def prefixed_columns(
-    model: CompiledModel[ArrayT],
-    active_kinds: Iterable[RecordKind],
-    cache: dict[RecordKind, list[str]],
-) -> list[str]:
-    columns = ["batch", "step", "time"]
-    for kind in ordered_kinds(active_kinds):
-        columns.extend(f"{kind}:{name}" for name in column_names(model, kind, cache))
-    return columns
-
-
-def row_from_sample(
-    model: CompiledModel[ArrayT],
-    sample: RecordSample,
-    active_kinds: Iterable[RecordKind],
-    cache: dict[RecordKind, list[str]],
-) -> RecordRow:
-    row: RecordRow = {
-        "batch": sample.batch_idx,
-        "step": sample.step,
-        "time": sample.time,
-    }
-    for kind in ordered_kinds(active_kinds):
-        flat = sample.values.get(kind)
-        for index, name in enumerate(column_names(model, kind, cache)):
-            key = f"{kind}:{name}"
-            row[key] = (
-                None if flat is None or index >= flat.size else float(flat[index])
-            )
-    return row
 
 
 def columnar_data(

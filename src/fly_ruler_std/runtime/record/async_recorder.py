@@ -9,7 +9,6 @@ import numpy as np
 from fly_ruler_core import CompiledModel
 
 from .layout import normalize_record_value
-from .live_plot import LivePlotSinkProtocol
 from .recorder import Recorder
 from .types import RecordArray, RecordKind, RecordValue
 
@@ -47,7 +46,6 @@ class AsyncRecorder(Generic[ArrayT]):
         output_dir: Path | str = "./results",
         max_queue_size: int = 0,
         drop_policy: DropPolicy = "raise",
-        live_sink: LivePlotSinkProtocol | None = None,
     ) -> None:
         if max_queue_size < 0:
             msg = "max_queue_size must be >= 0"
@@ -55,7 +53,7 @@ class AsyncRecorder(Generic[ArrayT]):
         if drop_policy not in {"raise", "drop_newest", "drop_oldest"}:
             msg = f"invalid drop_policy {drop_policy!r}"
             raise ValueError(msg)
-        self.recorder = Recorder(model, output_dir, live_sink=live_sink)
+        self.recorder = Recorder(model, output_dir)
         self.drop_policy = drop_policy
         self._queue: asyncio.Queue[_RecordItem | _StopItem] = asyncio.Queue(
             maxsize=max_queue_size

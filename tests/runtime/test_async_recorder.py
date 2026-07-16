@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -12,8 +11,6 @@ import pytest
 
 from fly_ruler_std.runtime import AsyncRecorder
 from fly_ruler_std.runtime.record import Recorder
-from fly_ruler_std.runtime.record.live_plot import normalize_live_plot_url
-from fly_ruler_std.runtime.record.types import RowValue
 
 
 class _FakeSpace:
@@ -73,23 +70,6 @@ class _FakeModel:
 
 def _fake_model() -> Any:
     return cast(Any, _FakeModel())
-
-
-class _CaptureLiveSink:
-    def __init__(self) -> None:
-        self.schema: tuple[list[str], Mapping[str, object] | None] | None = None
-        self.rows: list[dict[str, RowValue]] = []
-
-    def set_schema(
-        self,
-        columns: Sequence[str],
-        metadata: Mapping[str, object] | None = None,
-    ) -> None:
-        self.schema = (list(columns), metadata)
-
-    def emit(self, row: Mapping[str, RowValue]) -> bool:
-        self.rows.append(dict(row))
-        return True
 
 
 def test_async_recorder_record_nowait_and_save(tmp_path: Path) -> None:
@@ -179,35 +159,6 @@ def test_async_recorder_context_manager_closes(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
-def test_recorder_live_sink_uses_parquet_column_names(tmp_path: Path) -> None:
-    model = _fake_model()
-    model.plan.outputs_plan = [(0, 2, [2], "Root.y")]
-    model.y.infos = [SimpleNamespace(path="Root.y", name="Root.y", dim=(2,))]
-    sink = _CaptureLiveSink()
-    recorder = Recorder(model, tmp_path, live_sink=sink)
-
-    recorder.record(step=3, time=0.25, y=np.array([1.0, 2.0]))
-    recorder.save("live_schema")
-
-    assert sink.schema is not None
-    columns, metadata = sink.schema
-    assert columns == ["batch", "step", "time", "y:Root.y[0]", "y:Root.y[1]"]
-    assert metadata is not None
-    assert metadata["compiled_model"] == {"model": "fake"}
-    assert sink.rows == [
-        {
-            "batch": 0,
-            "step": 3,
-            "time": 0.25,
-            "y:Root.y[0]": 1.0,
-            "y:Root.y[1]": 2.0,
-        }
-    ]
-
-    df = pl.read_parquet(tmp_path / "live_schema.parquet")
-    assert df.columns == columns
-
-
 def test_recorder_mapping_input_is_normalized_once(tmp_path: Path) -> None:
     model = _fake_model()
     model.plan.outputs_plan = [(0, 2, [2], "Root.y")]
@@ -219,17 +170,3 @@ def test_recorder_mapping_input_is_normalized_once(tmp_path: Path) -> None:
 
     sample = recorder.samples[0]
     assert sample.values["y"].tolist() == [3.0, 4.0]
-
-
-def test_live_plot_url_normalization() -> None:
-    assert (
-        normalize_live_plot_url("127.0.0.1:18000") == "ws://127.0.0.1:18000/api/live/ws"
-    )
-    assert (
-        normalize_live_plot_url("http://127.0.0.1:18000")
-        == "ws://127.0.0.1:18000/api/live/ws"
-    )
-    assert (
-        normalize_live_plot_url("ws://127.0.0.1:18000/api/live/ws")
-        == "ws://127.0.0.1:18000/api/live/ws"
-    )

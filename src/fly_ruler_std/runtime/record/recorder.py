@@ -13,10 +13,7 @@ from .layout import (
     RecordSample,
     columnar_data,
     normalize_record_value,
-    prefixed_columns,
-    row_from_sample,
 )
-from .live_plot import LivePlotSinkProtocol
 from .types import JsonObject, JsonValue, RecordArray, RecordKind, RecordValue
 
 ArrayT = TypeVar("ArrayT")
@@ -37,14 +34,10 @@ class Recorder(Generic[ArrayT]):
         self,
         model: CompiledModel[ArrayT],
         output_dir: Path | str = "./results",
-        live_sink: LivePlotSinkProtocol | None = None,
     ) -> None:
         self.model = model
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
-
-        self.live_sink = live_sink
-        self._live_schema_columns: list[str] | None = None
 
         self._samples: list[RecordSample] = []
         self._active_kinds: set[RecordKind] = set()
@@ -80,9 +73,6 @@ class Recorder(Generic[ArrayT]):
             values=values,
         )
         self._samples.append(sample)
-
-        if self.live_sink is not None:
-            self._emit_live_sample(sample)
 
     def record_batch(
         self,
@@ -126,7 +116,6 @@ class Recorder(Generic[ArrayT]):
         """Clear all recorded data."""
         self._samples.clear()
         self._active_kinds.clear()
-        self._live_schema_columns = None
 
     def save(self, filename: str = "simulation_data") -> None:
         """Save recorded data to parquet and JSON metadata."""
@@ -187,22 +176,6 @@ class Recorder(Generic[ArrayT]):
             if flat is not None:
                 values[kind] = flat
         return values
-
-    def _emit_live_sample(self, sample: RecordSample) -> None:
-        if self.live_sink is None:
-            return
-        columns = prefixed_columns(self.model, self._active_kinds, self._column_cache)
-        if columns != self._live_schema_columns:
-            self.live_sink.set_schema(columns, self._metadata)
-            self._live_schema_columns = columns
-        self.live_sink.emit(
-            row_from_sample(
-                self.model,
-                sample,
-                self._active_kinds,
-                self._column_cache,
-            )
-        )
 
     @staticmethod
     def _batch_shape(

@@ -7,7 +7,7 @@
 - backend-independent 标准 Block 库
 - CasADi 配平、线性化与原生代码生成
 - 同步/异步仿真循环辅助工具
-- Parquet 结果记录与 `fly_ruler_plot` 实时曲线推送
+- Parquet 结果记录与异步非阻塞 Recorder
 - 标准 Block 参数默认值，缺省运行时避免常见除零/非法限幅
 - 面向示例和测试的参考实现
 
@@ -118,7 +118,7 @@ recorder.save()
 
 推荐传入已经构造好的 `np.ndarray` 扁平向量。为了写脚本方便，`Recorder`
 仍接受 `list` / `tuple` 以及按完整路径或变量名索引的 `Mapping`；这些值会在
-`record()` 边界统一转换成 `np.ndarray`，后续保存和实时推送共用同一套列布局。
+`record()` 边界统一转换成 `np.ndarray`，后续保存只处理明确的扁平数组布局。
 
 异步实时仿真中推荐使用 `AsyncRecorder`。它会把记录操作放入后台队列，避免
 Parquet 写入或向量转换阻塞主仿真 tick：
@@ -133,35 +133,7 @@ async with AsyncRecorder(model, output_dir="./results") as recorder:
     await recorder.save("simulation_data")
 ```
 
-如果需要实时查看曲线，可以把记录器连接到 `fly_ruler_plot` 的 live WebSocket：
-
-```python
-from fly_ruler_std.runtime import AsyncLivePlotSink, AsyncRecorder
-
-sink = AsyncLivePlotSink(
-    url="ws://127.0.0.1:18000",
-    source_id="gtm_hil",
-    flush_interval=0.05,
-    max_batch=256,
-    drop_policy="drop_oldest",
-)
-
-async with AsyncRecorder(model, output_dir="./results", live_sink=sink) as recorder:
-    recorder.record_nowait(step=i, time=t, x=x, xd=xd, u=u, y=y)
-```
-
-同步代码也可以使用 `LivePlotSink`：
-
-```python
-from fly_ruler_std.runtime import LivePlotSink, Recorder
-
-with LivePlotSink("ws://127.0.0.1:18000", source_id="sim") as sink:
-    recorder = Recorder(model, output_dir="./results", live_sink=sink)
-    recorder.record(step=0, time=0.0, x=x, y=y, u=u)
-```
-
-实时推送是附加路径，不替代 Parquet。`Recorder.save()` 仍会生成普通结果文件，
-供离线检查和复现实验使用。
+`Recorder` 只负责本地权威记录。实时遥测、多系统数据流、浏览器监控与回放由 `fly_ruler_proto` 提供；`fly_ruler_plot` 专注读取已经落盘的 Parquet 数据。
 
 ### 4. 搭建仿真循环
 
@@ -283,7 +255,6 @@ await run_async_realtime(ctx, tasks)
 
 - `Recorder`
 - `AsyncRecorder`
-- `LivePlotSink` / `AsyncLivePlotSink`
 - `SyncLoop` / `AsyncRealtimeLoop`
 - 积分器支持
 - 与编译结果协同的运行时调用
@@ -302,19 +273,7 @@ await run_async_realtime(ctx, tasks)
 - `time`
 - 形如 `x:...`、`y:...`、`u:...` 的变量列
 
-实时查看时，`LivePlotSink` / `AsyncLivePlotSink` 会把同样的列结构通过 WebSocket
-推送到 `fly_ruler_plot`：
-
-- 默认地址：`ws://127.0.0.1:18000/api/live/ws`
-- `LivePlotSink("127.0.0.1:18000")`、`LivePlotSink("http://127.0.0.1:18000")`
-  和完整 WebSocket 地址都会自动规范化到 `/api/live/ws`
-- 每个实时数据源通过 `source_id` 区分
-- sink 会先发送 schema，再批量发送 rows
-- 默认队列策略适合实时仿真：网络慢或 plot 未启动时丢弃旧数据，不阻塞主循环
-- plot 前端会把 live source 作为普通数据源展示，并支持暂停、follow latest 和清空本地 live 缓存
-
-Parquet 不作为实时传输格式。实时数据只保存在 plot server 的内存环形缓冲中；
-需要长期保存时仍应调用 `Recorder.save()`。
+Parquet 是 Recorder 的持久化格式，也是 `fly_ruler_plot` 的输入。需要实时监控时，在 loop 中使用独立的 `fly_ruler_proto_python.FlyRulerClient` task；不要把网络传输耦合进 Recorder。
 
 ## 开发
 

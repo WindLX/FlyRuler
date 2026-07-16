@@ -11,16 +11,14 @@ from .loop import (
     run_async_realtime,
     run_sync,
 )
-from .record import AsyncLivePlotSink, AsyncRecorder, LivePlotSink, Loader, Recorder
+from .record import AsyncRecorder, Loader, Recorder
 from .trim import TrimSolver, TrimSpec
 
 __all__ = [
-    "AsyncLivePlotSink",
     "AsyncRealtimeLoop",
     "AsyncRecorder",
     "LinearizationSolver",
     "LinearizationSpec",
-    "LivePlotSink",
     "Loader",
     "LoopStats",
     "LoopTask",
