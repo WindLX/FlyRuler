@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { join } from "@std/path";
 import { createDataAccess } from "./data.ts";
-import { createLiveManager } from "./live.ts";
 import { createWorkspaceStore } from "./workspace.ts";
 import { clearCache } from "./cache.ts";
 
@@ -58,10 +57,6 @@ export async function createPlotApplication({
     }
   }
 
-  const liveManager = createLiveManager({
-    onCatalogChanged: () => broadcast({ type: "catalogChanged" }),
-  });
-
   const distDir = import.meta.dirname
     ? join(import.meta.dirname, "..", "dist")
     : join(rootDir, "dist");
@@ -75,10 +70,7 @@ export async function createPlotApplication({
   });
 
   app.get("/api/catalog", async (c) => {
-    return c.json([
-      ...(await dataAccess.listFiles()),
-      ...liveManager.listSources(),
-    ]);
+    return c.json(await dataAccess.listFiles());
   });
 
   app.get("/api/catalog/:sourceId", async (c) => {
@@ -86,46 +78,12 @@ export async function createPlotApplication({
     if (!sourceId) {
       throw new Error("Source id is required");
     }
-    if (liveManager.hasSource(sourceId)) {
-      return c.json(liveManager.getStructure(sourceId));
-    }
     return c.json(await dataAccess.getStructure(sourceId));
   });
 
   app.post("/api/series/query", async (c) => {
     const body = await c.req.json();
-    const selections = Array.isArray(body?.selections) ? body.selections : [];
-    const liveSelections = selections.filter((
-      selection: { sourceId?: string },
-    ) =>
-      selection.sourceId ? liveManager.hasSource(selection.sourceId) : false
-    );
-    const fileSelections = selections.filter(
-      (selection: { sourceId?: string }) =>
-        !selection.sourceId || !liveManager.hasSource(selection.sourceId),
-    );
-    const series = [];
-    if (fileSelections.length > 0) {
-      const response = await dataAccess.querySeries({
-        ...body,
-        selections: fileSelections,
-      });
-      series.push(...response.series);
-    }
-    if (liveSelections.length > 0) {
-      const response = liveManager.querySeries({
-        ...body,
-        selections: liveSelections,
-      });
-      series.push(...response.series);
-    }
-    return c.json({ series });
-  });
-
-  app.get("/api/live/ws", (c) => {
-    const { socket, response } = Deno.upgradeWebSocket(c.req.raw);
-    liveManager.handleSocket(socket);
-    return response;
+    return c.json(await dataAccess.querySeries(body));
   });
 
   app.get("/api/workspace", async (c) => {
@@ -244,7 +202,6 @@ export async function createPlotApplication({
         }
       }
       clients.clear();
-      liveManager.close();
       await dataAccess.close();
     },
   };

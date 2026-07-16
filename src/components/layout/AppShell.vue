@@ -15,7 +15,6 @@ import { useChartStore } from '@/stores/chartStore'
 import { useSeriesStore } from '@/stores/seriesStore'
 import { useUiStore } from '@/stores/uiStore'
 import { useCatalogSync } from '@/composables/useCatalogSync'
-import { useLiveSync } from '@/composables/useLiveSync'
 import { useWorkspacePersistence } from '@/composables/useWorkspacePersistence'
 
 const catalogStore = useCatalogStore()
@@ -27,7 +26,6 @@ const workspaceReady = ref(false)
 
 const { hydrate } = useWorkspacePersistence()
 useCatalogSync()
-useLiveSync()
 
 watch(
   () => uiStore.theme,
@@ -95,17 +93,20 @@ function confirmDialog() {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
+  <div class="app-shell">
     <WorkspaceToolbar />
-    <div v-if="workspaceReady" class="flex min-h-0 flex-1 gap-1 px-1 pb-1">
-      <SourceLibraryPanel v-if="uiStore.leftPanelOpen" class="w-75 shrink-0" />
-      <ChartCanvas class="min-w-0 flex-1" />
-      <ChartInspectorDrawer v-if="uiStore.rightPanelOpen" class="w-75 shrink-0" />
+    <div v-if="workspaceReady" class="workbench">
+      <SourceLibraryPanel v-if="uiStore.leftPanelOpen" class="workbench-left" />
+      <main class="workspace-main">
+        <ChartCanvas />
+        <BaseToastRegion :toasts="uiStore.toasts" @dismiss="uiStore.dismissToast" />
+      </main>
+      <ChartInspectorDrawer v-if="uiStore.rightPanelOpen" class="workbench-right" />
     </div>
-    <div v-else class="flex min-h-0 flex-1 items-center justify-center px-1 pb-1">
-      <div class="text-sm text-(--text-muted)">{{ t('common.workspace') }}...</div>
+    <div v-else class="workspace-loading">
+      <div>{{ t('common.workspace') }}...</div>
     </div>
-    <CompareBasketPanel v-if="uiStore.basketOpen" class="mx-1 mb-1" />
+    <CompareBasketPanel v-if="uiStore.basketOpen" />
 
     <BaseDialog
       :open="uiStore.dialog.open"
@@ -115,7 +116,5 @@ function confirmDialog() {
       @cancel="uiStore.closeDialog()"
       @confirm="confirmDialog"
     />
-
-    <BaseToastRegion :toasts="uiStore.toasts" @dismiss="uiStore.dismissToast" />
   </div>
 </template>

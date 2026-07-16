@@ -1,6 +1,6 @@
 {
   "version": "0.1.0",
-  "nodeModulesDir": "auto",
+  "nodeModulesDir": "manual",
   "imports": {
     "hono": "jsr:@hono/hono",
     "zod": "npm:zod@^4.1.5",

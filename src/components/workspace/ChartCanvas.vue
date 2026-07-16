@@ -23,15 +23,12 @@ function onLayoutUpdated(nextLayout: LayoutItem[]) {
 </script>
 
 <template>
-  <section class="panel-surface flex min-h-0 flex-col rounded-lg p-3">
-    <div class="mb-4 flex items-center justify-between gap-3">
-      <div>
-        <h2 class="text-sm font-semibold tracking-[0.16em] text-(--text-muted) uppercase">
+  <section class="panel-surface flex min-h-0 flex-col">
+    <div class="flex h-6.5 items-center justify-between border-b border-(--border-color) px-2">
+      <div class="flex items-center gap-2">
+        <h2 class="tool-label">
           {{ t('canvas.title') }}
         </h2>
-        <p class="mt-1 text-sm text-(--text-secondary)">
-          {{ t('canvas.description') }}
-        </p>
       </div>
       <BaseStatBadge tone="accent">{{
         t('common.chartsCount', { count: chartStore.charts.length })
@@ -43,11 +40,11 @@ function onLayoutUpdated(nextLayout: LayoutItem[]) {
         v-if="chartStore.charts.length > 0"
         :layout="layoutModel"
         :col-num="12"
-        :row-height="72"
+        :row-height="64"
         :is-draggable="true"
         :is-resizable="true"
         :responsive="false"
-        :margin="[14, 14]"
+        :margin="[6, 6]"
         @layout-updated="onLayoutUpdated"
       >
         <grid-item

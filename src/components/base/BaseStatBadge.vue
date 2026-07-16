@@ -24,7 +24,7 @@ const toneClass = computed(() =>
 <template>
   <span
     :class="[
-      'inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium tracking-wide',
+      'inline-flex h-5 items-center rounded-[3px] border px-1.5 text-[10px] font-medium',
       toneClass,
     ]"
   >

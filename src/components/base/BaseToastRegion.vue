@@ -54,44 +54,45 @@ function toneLabel(tone?: ToastMessage['tone']) {
 </script>
 
 <template>
-  <teleport to="body">
-    <div class="pointer-events-none fixed top-3 right-3 z-60 flex w-full max-w-sm flex-col gap-2">
-      <div
-        v-for="toast in toasts"
-        :key="toast.id"
-        class="pointer-events-auto rounded-md border px-3 py-3 shadow-(--shadow-elevated)"
-        :class="toneClass(toast.tone)"
-      >
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex items-start gap-3">
-            <div
-              class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-(--panel-muted)"
-              :class="iconClass(toast.tone)"
-            >
-              <CheckCircle2 v-if="toast.tone === 'success'" class="h-4 w-4" />
-              <TriangleAlert v-else-if="toast.tone === 'warning'" class="h-4 w-4" />
-              <AlertCircle v-else-if="toast.tone === 'danger'" class="h-4 w-4" />
-              <Info v-else class="h-4 w-4" />
-            </div>
-            <div class="space-y-1">
-              <p class="text-[11px] font-semibold tracking-[0.12em] text-(--text-muted) uppercase">
-                {{ toneLabel(toast.tone) }}
-              </p>
-              <p class="text-sm font-semibold text-(--text-primary)">{{ toast.title }}</p>
-              <p v-if="toast.description" class="text-sm text-(--text-secondary)">
-                {{ toast.description }}
-              </p>
-            </div>
-          </div>
-          <button
-            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-(--text-muted) transition hover:border-(--border-color) hover:bg-(--panel-muted) hover:text-(--text-primary)"
-            :aria-label="t('toast.close')"
-            @click="$emit('dismiss', toast.id)"
+  <div
+    data-testid="toast-region"
+    class="pointer-events-none absolute right-2 bottom-2 z-40 flex w-[min(300px,calc(100%-16px))] flex-col gap-1"
+  >
+    <div
+      v-for="toast in toasts"
+      :key="toast.id"
+      class="pointer-events-auto rounded-[3px] border p-2 text-[11px] shadow-(--shadow-elevated)"
+      :class="toneClass(toast.tone)"
+    >
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-start gap-2">
+          <div
+            class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] bg-(--panel-muted)"
+            :class="iconClass(toast.tone)"
           >
-            <X class="h-4 w-4" />
-          </button>
+            <CheckCircle2 v-if="toast.tone === 'success'" class="h-3.5 w-3.5" />
+            <TriangleAlert v-else-if="toast.tone === 'warning'" class="h-3.5 w-3.5" />
+            <AlertCircle v-else-if="toast.tone === 'danger'" class="h-3.5 w-3.5" />
+            <Info v-else class="h-3.5 w-3.5" />
+          </div>
+          <div class="space-y-1">
+            <p class="text-[11px] font-semibold tracking-[0.12em] text-(--text-muted) uppercase">
+              {{ toneLabel(toast.tone) }}
+            </p>
+            <p class="text-[11px] font-semibold text-(--text-primary)">{{ toast.title }}</p>
+            <p v-if="toast.description" class="text-[11px] text-(--text-secondary)">
+              {{ toast.description }}
+            </p>
+          </div>
         </div>
+        <button
+          class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] border border-transparent text-(--text-muted) transition hover:border-(--border-color) hover:bg-(--panel-muted) hover:text-(--text-primary)"
+          :aria-label="t('toast.close')"
+          @click="$emit('dismiss', toast.id)"
+        >
+          <X class="h-3.5 w-3.5" />
+        </button>
       </div>
     </div>
-  </teleport>
+  </div>
 </template>

@@ -118,15 +118,10 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
 </script>
 
 <template>
-  <aside class="panel-surface flex min-h-0 flex-col rounded-lg">
-    <div class="border-b border-(--border-color) px-4 py-3">
-      <div class="flex flex-col items-start justify-between gap-3">
-        <div>
-          <h2 class="tool-label">{{ t('sourceLibrary.title') }}</h2>
-          <p class="mt-1 text-sm text-(--text-secondary)">
-            {{ t('sourceLibrary.description') }}
-          </p>
-        </div>
+  <aside class="panel-surface flex min-h-0 flex-col">
+    <div class="flex h-6.5 items-center justify-between border-b border-(--border-color) px-2">
+      <div class="flex min-w-0 items-center gap-2">
+        <h2 class="tool-label">{{ t('sourceLibrary.title') }}</h2>
         <BaseStatBadge>{{
           t('common.sourcesCount', { count: catalogStore.catalog.length })
         }}</BaseStatBadge>
@@ -134,12 +129,12 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
     </div>
 
     <div class="min-h-0 flex-1 scrollbar-thin overflow-y-auto">
-      <div class="border-b border-(--border-color) p-3">
-        <div class="space-y-2">
+      <div class="border-b border-(--border-color) p-1.5">
+        <div class="space-y-1">
           <button
             v-for="source in catalogStore.catalog"
             :key="source.id"
-            class="w-full rounded-md border px-3 py-2 text-left transition-colors"
+            class="w-full rounded-[3px] border px-2 py-1 text-left transition-colors"
             :class="
               source.id === catalogStore.activeSourceId
                 ? 'border-(--accent) bg-(--accent-soft)'
@@ -150,12 +145,12 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0 flex-1">
                 <div
-                  class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)"
+                  class="text-clamp-2 break-anywhere text-[11px] font-semibold text-(--text-primary)"
                   :title="source.name"
                 >
                   {{ source.name }}
                 </div>
-                <div class="mt-1 text-xs text-(--text-muted)">
+                <div class="text-[10px] text-(--text-muted)">
                   {{ source.metadata?.backend ?? t('common.unknownBackend') }}
                   <template v-if="source.metadata?.n_x !== undefined">
                     ·
@@ -172,9 +167,6 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
               <BaseStatBadge v-if="catalogStore.loadedSources[source.id]" tone="success">
                 {{ t('common.loaded') }}
               </BaseStatBadge>
-              <BaseStatBadge v-else-if="source.metadata?.live" tone="accent">
-                {{ t('common.live') }}
-              </BaseStatBadge>
             </div>
           </button>
 
@@ -190,18 +182,18 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
         </div>
       </div>
 
-      <div v-if="catalogStore.activeSource" class="space-y-2 p-2">
-        <section class="rounded-md border border-(--border-color) bg-(--card-bg)">
-          <div class="border-b border-(--border-color) px-3 py-3">
+      <div v-if="catalogStore.activeSource" class="space-y-1 p-1.5">
+        <section class="rounded-[3px] border border-(--border-color) bg-(--card-bg)">
+          <div class="border-b border-(--border-color) px-2 py-1.5">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0 flex-1">
                 <h3
-                  class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)"
+                  class="text-clamp-2 break-anywhere text-[11px] font-semibold text-(--text-primary)"
                   :title="catalogStore.activeSource.summary.name"
                 >
                   {{ catalogStore.activeSource.summary.name }}
                 </h3>
-                <p class="mt-1 text-xs text-(--text-muted)">
+                <p class="text-[10px] text-(--text-muted)">
                   {{ t('common.batchesCount', { count: catalogStore.activeBatches.length }) }} ·
                   {{
                     t('common.columnsCount', {
@@ -221,7 +213,7 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
             </div>
           </div>
 
-          <div class="space-y-4 px-3 py-3">
+          <div class="px-2 py-1.5">
             <BaseSelect
               :model-value="String(currentPrimaryBatch)"
               :label="t('sourceLibrary.primaryBatch')"
@@ -241,13 +233,13 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
         <section
           v-for="(group, category) in catalogStore.activeVariables"
           :key="category"
-          class="rounded-md border border-(--border-color) bg-(--card-bg)"
+          class="rounded-[3px] border border-(--border-color) bg-(--card-bg)"
         >
           <button
-            class="flex w-full items-center justify-between border-b border-(--border-color) px-3 py-2.5 text-left"
+            class="flex h-6.5 w-full items-center justify-between border-b border-(--border-color) px-2 text-left"
             @click="toggleCategory(category)"
           >
-            <span class="text-sm font-medium text-(--text-primary)">{{
+            <span class="text-[11px] font-medium text-(--text-primary)">{{
               categoryLabel(category)
             }}</span>
             <ChevronDown
@@ -257,11 +249,11 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
           </button>
 
           <div v-if="expandedCategories.has(category)" class="divide-y divide-(--border-color)">
-            <article v-for="(variable, name) in group" :key="name" class="px-3 py-3">
-              <div class="space-y-2">
+            <article v-for="(variable, name) in group" :key="name" class="px-2 py-1.5">
+              <div class="space-y-1">
                 <div v-if="Array.isArray(variable)" class="mb-1 min-w-0" :title="String(name)">
                   <p
-                    class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)"
+                    class="text-clamp-2 break-anywhere text-[11px] font-semibold text-(--text-primary)"
                   >
                     {{ variableGroupDisplay(String(name)).leaf }}
                   </p>
@@ -276,7 +268,7 @@ function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
                 <div
                   v-for="entry in variableEntries(String(name), variable)"
                   :key="entry.key"
-                  class="flex items-start justify-between gap-3 rounded-md border border-(--border-color) bg-(--card-bg-soft) px-2.5 py-2"
+                  class="flex items-start justify-between gap-2 rounded-[3px] border border-(--border-color) bg-(--card-bg-soft) px-1.5 py-1"
                   :title="entry.path.full"
                 >
                   <div class="flex min-w-0 flex-1 flex-col">

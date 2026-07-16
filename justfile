@@ -19,6 +19,7 @@ check:
     deno check server/cli.ts
 
 test:
+    pnpm test:unit
     deno task test
 
 build:
@@ -32,4 +33,3 @@ dev-web:
     pnpm dev
 
 pre-commit: check test build
-

@@ -7,14 +7,14 @@ defineProps<{
 
 <template>
   <div
-    class="flex h-full min-h-45 flex-col items-center justify-center gap-3 rounded-md border border-dashed border-(--border-color) bg-(--card-bg-soft) p-6 text-center"
+    class="flex h-full min-h-32 flex-col items-center justify-center gap-2 border border-dashed border-(--border-color) bg-(--card-bg-soft) p-3 text-center"
   >
-    <div class="rounded-md border border-(--border-color) bg-(--panel-muted) p-3">
+    <div class="rounded-[3px] border border-(--border-color) bg-(--panel-muted) p-2">
       <slot name="icon" />
     </div>
     <div class="space-y-1">
-      <h3 class="text-sm font-semibold text-(--text-primary)">{{ title }}</h3>
-      <p class="max-w-xs text-sm text-(--text-muted)">{{ description }}</p>
+      <h3 class="text-xs font-semibold text-(--text-primary)">{{ title }}</h3>
+      <p class="max-w-xs text-[11px] text-(--text-muted)">{{ description }}</p>
     </div>
     <slot name="actions" />
   </div>

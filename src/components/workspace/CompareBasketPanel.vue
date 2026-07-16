@@ -4,7 +4,6 @@ import { FolderPlus, Rows3, Trash2 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 
 import BaseButton from '../base/BaseButton.vue'
-import BaseEmptyState from '../base/BaseEmptyState.vue'
 import BaseStatBadge from '../base/BaseStatBadge.vue'
 
 import { useChartStore } from '@/stores/chartStore'
@@ -55,58 +54,42 @@ function requestClear() {
 </script>
 
 <template>
-  <section class="dock-surface overflow-hidden rounded-lg">
-    <div class="flex min-h-11 items-center justify-between gap-3 px-4 py-2">
-      <div class="flex min-w-0 items-center gap-3">
-        <div>
-          <h2 class="tool-label">{{ t('basketPanel.title') }}</h2>
-          <p class="text-xs text-(--text-secondary)">
-            {{ t('common.stagedCurvesCount', { count: items.length }) }}
-          </p>
-        </div>
+  <section class="basket-dock">
+    <div class="basket-header">
+      <div class="flex min-w-0 items-center gap-2">
+        <h2 class="tool-label">{{ t('basketPanel.title') }}</h2>
         <BaseStatBadge tone="accent">{{
           t('common.curvesCount', { count: items.length })
         }}</BaseStatBadge>
       </div>
 
-      <div class="flex flex-wrap items-center justify-end gap-2">
+      <div class="flex items-center justify-end gap-1">
         <BaseButton
           tone="default"
           size="sm"
           :disabled="!canAppendToSelectedChart"
           @click="addToActiveChart"
         >
-          <FolderPlus class="h-4 w-4" />
+          <FolderPlus class="h-3.5 w-3.5" />
           {{ t('basketPanel.addToSelectedChart') }}
         </BaseButton>
         <BaseButton tone="danger" size="sm" :disabled="items.length === 0" @click="requestClear">
-          <Trash2 class="h-4 w-4" />
+          <Trash2 class="h-3.5 w-3.5" />
           {{ t('basketPanel.clear') }}
         </BaseButton>
       </div>
     </div>
 
-    <div class="border-t border-(--border-color) bg-(--card-bg)">
-      <div v-if="items.length > 0" class="max-h-55 scrollbar-thin overflow-y-auto">
-        <div
-          class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] gap-3 border-b border-(--border-color) px-4 py-2 text-[11px] font-semibold tracking-[0.12em] text-(--text-muted) uppercase"
-        >
-          <span>{{ t('common.curve') }}</span>
-          <span>{{ t('common.sourceKey') }}</span>
-          <span>{{ t('common.action') }}</span>
-        </div>
-        <div
-          v-for="row in basketRows"
-          :key="row.item.curveKey"
-          class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] gap-3 border-b border-(--border-color) px-4 py-2.5 last:border-b-0"
-        >
+    <div class="basket-body" data-testid="basket-body">
+      <div v-if="items.length > 0" class="max-h-40 scrollbar-thin overflow-y-auto">
+        <div v-for="row in basketRows" :key="row.item.curveKey" class="basket-row">
           <div class="min-w-0" :title="row.display.fullLabel">
-            <p class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)">
+            <p class="truncate text-[11px] font-semibold text-(--text-primary)">
               {{ row.display.path.leaf }}
             </p>
             <p
               v-if="row.display.path.context"
-              class="mono text-clamp-2 break-anywhere mt-1 text-xs text-(--text-muted)"
+              class="mono truncate text-[10px] text-(--text-muted)"
             >
               {{ row.display.path.context }}
             </p>
@@ -128,22 +111,17 @@ function requestClear() {
               :title="t('common.remove')"
               @click="seriesStore.removeFromBasket(row.item.curveKey)"
             >
-              <Trash2 class="h-4 w-4" />
+              <Trash2 class="h-3.5 w-3.5" />
             </BaseButton>
           </div>
         </div>
       </div>
 
-      <BaseEmptyState
-        v-else
-        class="m-3"
-        :title="t('basketPanel.emptyTitle')"
-        :description="t('basketPanel.emptyDescription')"
-      >
-        <template #icon>
-          <Rows3 class="h-5 w-5 text-(--text-muted)" />
-        </template>
-      </BaseEmptyState>
+      <div v-else class="basket-empty" data-testid="basket-empty">
+        <Rows3 class="h-3.5 w-3.5" />
+        <span>{{ t('basketPanel.emptyTitle') }}</span>
+        <span class="text-(--text-disabled)">{{ t('basketPanel.emptyDescription') }}</span>
+      </div>
     </div>
   </section>
 </template>

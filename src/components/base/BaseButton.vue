@@ -21,14 +21,14 @@ const props = withDefaults(
 )
 
 const classes = computed(() => [
-  'inline-flex items-center justify-center gap-2 rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent) focus-visible:ring-offset-0',
+  'inline-flex items-center justify-center gap-1 rounded-[3px] border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-(--accent)',
   props.iconOnly
     ? props.size === 'sm'
-      ? 'h-8 w-8 p-0'
-      : 'h-9 w-9 p-0'
+      ? 'h-6 w-6 p-0'
+      : 'h-7 w-7 p-0'
     : props.size === 'sm'
-      ? 'min-h-8 px-2.5 text-xs'
-      : 'min-h-9 px-3 text-sm',
+      ? 'h-6 px-1.5 text-[11px]'
+      : 'h-7 px-2 text-xs',
   props.block ? 'w-full' : '',
   props.tone === 'primary'
     ? 'border-(--accent) bg-(--accent) text-white hover:bg-(--accent-strong) hover:border-(--accent-strong)'

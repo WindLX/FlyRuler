@@ -92,14 +92,11 @@ function requestRemoveCurve(curveKey: string) {
 </script>
 
 <template>
-  <aside class="panel-surface flex min-h-0 scrollbar-thin flex-col rounded-lg p-3">
-    <div class="mb-4">
-      <h2 class="text-sm font-semibold tracking-[0.16em] text-(--text-muted) uppercase">
+  <aside class="panel-surface flex min-h-0 scrollbar-thin flex-col">
+    <div class="flex h-6.5 items-center border-b border-(--border-color) px-2">
+      <h2 class="tool-label">
         {{ t('inspector.title') }}
       </h2>
-      <p class="mt-1 text-sm text-(--text-secondary)">
-        {{ t('inspector.description') }}
-      </p>
     </div>
 
     <BaseEmptyState
@@ -112,13 +109,13 @@ function requestRemoveCurve(curveKey: string) {
       </template>
     </BaseEmptyState>
 
-    <div v-else class="min-h-0 scrollbar-thin space-y-4 overflow-y-auto pr-1">
-      <div class="rounded-md border border-(--border-color) bg-(--card-bg) p-3">
-        <label class="flex flex-col gap-2">
+    <div v-else class="min-h-0 scrollbar-thin space-y-1 overflow-y-auto p-1.5">
+      <div class="rounded-[3px] border border-(--border-color) bg-(--card-bg) p-2">
+        <label class="flex flex-col gap-1">
           <span class="tool-label">{{ t('inspector.chartTitle') }}</span>
           <input
             :value="chartStore.selectedChart.title"
-            class="min-h-9 rounded-md border border-(--border-color) bg-(--card-bg) px-3 text-sm text-(--text-primary) focus-visible:ring-2 focus-visible:ring-(--accent) focus-visible:outline-none"
+            class="h-6 rounded-[3px] border border-(--border-color) bg-(--card-bg) px-1.5 text-[11px] text-(--text-primary) focus-visible:ring-1 focus-visible:ring-(--accent) focus-visible:outline-none"
             @input="onTitleInput"
           />
         </label>
@@ -127,7 +124,7 @@ function requestRemoveCurve(curveKey: string) {
       <div
         v-for="curveCard in curveCards"
         :key="curveCard.style.curveKey"
-        class="rounded-md border border-(--border-color) bg-(--card-bg) p-3"
+        class="rounded-[3px] border border-(--border-color) bg-(--card-bg) p-2"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0 flex-1" :title="curveCard.display.fullLabel">
@@ -139,7 +136,7 @@ function requestRemoveCurve(curveKey: string) {
                 <span>{{ curveCard.display.batchLabel }}</span>
               </span>
             </div>
-            <p class="text-clamp-2 break-anywhere text-sm font-semibold text-(--text-primary)">
+            <p class="text-clamp-2 break-anywhere text-[11px] font-semibold text-(--text-primary)">
               {{ curveCard.display.path.leaf }}
             </p>
             <p
@@ -162,24 +159,24 @@ function requestRemoveCurve(curveKey: string) {
           </BaseButton>
         </div>
 
-        <div class="mt-4 grid gap-3">
-          <label class="flex flex-col gap-2">
+        <div class="mt-2 grid gap-2">
+          <label class="flex flex-col gap-1">
             <span class="tool-label">{{ t('inspector.alias') }}</span>
             <input
               :value="curveCard.style.alias"
-              class="min-h-9 rounded-md border border-(--border-color) bg-(--card-bg) px-3 text-sm text-(--text-primary) focus-visible:ring-2 focus-visible:ring-(--accent) focus-visible:outline-none"
+              class="h-6 rounded-[3px] border border-(--border-color) bg-(--card-bg) px-1.5 text-[11px] text-(--text-primary) focus-visible:ring-1 focus-visible:ring-(--accent) focus-visible:outline-none"
               :placeholder="t('inspector.aliasPlaceholder')"
               @input="onAliasInput(curveCard.style.curveKey, $event)"
             />
           </label>
 
-          <div class="grid grid-cols-2 gap-3">
-            <label class="flex flex-col gap-2">
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex flex-col gap-1">
               <span class="tool-label">{{ t('common.color') }}</span>
               <input
                 :value="curveCard.style.color"
                 type="color"
-                class="h-9 rounded-md border border-(--border-color) bg-(--card-bg) px-2"
+                class="h-6 rounded-[3px] border border-(--border-color) bg-(--card-bg) px-1"
                 @input="onColorInput(curveCard.style.curveKey, $event)"
               />
             </label>
@@ -194,7 +191,7 @@ function requestRemoveCurve(curveKey: string) {
             </BaseSelect>
           </div>
 
-          <label class="flex flex-col gap-2">
+          <label class="flex flex-col gap-1">
             <span class="tool-label">{{ t('inspector.lineWidth') }}</span>
             <input
               :value="curveCard.style.lineWidth"

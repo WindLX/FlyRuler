@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
+    "test:unit": "vitest run",
     "start": "deno task dev",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -15,10 +16,12 @@
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
+    "@duckdb/node-api": "^1.5.2-r.1",
     "@tailwindcss/vite": "^4.2.4",
     "echarts": "^5.5.0",
     "lucide-vue-next": "^0.562.0",
     "pinia": "^3.0.4",
+    "zod": "^4.1.5",
     "tailwindcss": "^4.2.4",
     "vue": "^3.5.24",
     "vue-echarts": "^7.0.3",
@@ -30,17 +33,20 @@
     "@types/express": "^5.0.3",
     "@types/node": "^24.10.1",
     "@vitejs/plugin-vue": "^6.0.1",
+    "@vue/test-utils": "^2.4.6",
     "@vue/tsconfig": "^0.8.1",
     "eslint": "^10.3.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-vue": "^10.9.1",
     "globals": "^17.6.0",
+    "happy-dom": "^20.0.11",
     "prettier": "^3.8.3",
     "prettier-plugin-tailwindcss": "^0.8.0",
     "tsx": "^4.20.6",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.59.2",
     "vite": "^7.2.4",
+    "vitest": "^4.0.18",
     "vue-tsc": "^3.1.4"
   }
 }
