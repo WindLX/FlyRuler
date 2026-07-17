@@ -81,6 +81,8 @@ outputs = model.y.read(y, by="path")
 
 `RigidBody6DOFQuaternion` 使用 scalar-first `[w, x, y, z]` 状态，`RigidBody6DOFMatrix` 使用 row-major `3×3` body→NED 旋转矩阵状态，两者共用 `RigidBody6DOFConfig` 且向 core 输出相同的 3 维 body-frame 角速度切向量。旋转矩阵的单步积分与正交性检查见 `examples/rotation_matrix_6dof.py`。未限定表示的旧 Block 名称已删除，不提供兼容 alias。
 
+只需要坐标变换的标准物理 Block 不绑定 SO3 storage representation。`SteadyWind` 与 `DrydenTurbulence` 接收两个刚体 Block 都会导出的 body→NED `DCM`，再通过 `DCM.T` 将 NED 风转换到 BODY-FRD。
+
 ### 3. 原生代码生成（可选）
 
 若模型使用 `fr.backends.casadi` 编译，可进一步生成 C++ 原生实现，

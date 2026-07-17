@@ -78,16 +78,14 @@ def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG):
     计算机体轴系下的稳定风速矢量。
 
     端口:
-        quat: 姿态四元数 (Body to NED)
+        DCM: Body-FRD to NED direction cosine matrix
         wind_speed: 参考高度风速 (m/s)
         wind_direction: 参考高度风向 (deg)
         [wind_shear_factor]: 风切变因子 (enable_wind_shear=True 时)
         steady_wind: 机体轴系稳定风速 (m/s)
     """
-    from fly_ruler_std.libs.rotation import Quaternion
-
-    quat = fr.input(
-        "quat", (4,), unit="dimensionless", description="Body to NED quaternion"
+    DCM = fr.input(
+        "DCM", (3, 3), unit="dimensionless", description="Body-FRD to NED DCM"
     )
     ws = fr.input(
         "wind_speed", (1,), unit="m/s", description="Wind speed at reference altitude"
@@ -122,8 +120,7 @@ def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG):
     )
 
     # 旋转到机体轴系
-    q_nb = Quaternion.conjugate(quat)
-    V_wind_body = Quaternion.rotate_vector(q_nb, V_wind_ned)
+    V_wind_body = DCM.T @ V_wind_ned
 
     fr.output(
         "steady_wind",

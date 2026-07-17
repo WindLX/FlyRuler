@@ -272,13 +272,13 @@ def test_wind_blocks_compose_with_scalar_inputs() -> None:
     @fr.system
     def Sys():
         altitude = fr.input("altitude", (1,))
-        quat = fr.input("quat", (4,))
+        DCM = fr.input("DCM", (3, 3))
         ws = fr.input("wind_speed", (1,))
         wd = fr.input("wind_direction", (1,))
         shear = WindShear(WindShearConfig(expose_params=False), name="shear")
         steady = SteadyWind(SteadyWindConfig(enable_wind_shear=True), name="steady")
         altitude >> shear.altitude
-        quat >> steady.quat
+        DCM >> steady.DCM
         ws >> steady.wind_speed
         wd >> steady.wind_direction
         shear.shear_factor >> steady.wind_shear_factor
@@ -293,7 +293,7 @@ def test_wind_blocks_compose_with_scalar_inputs() -> None:
         model.u.build(
             {
                 "altitude": np.array([100.0]),
-                "quat": np.array([1.0, 0.0, 0.0, 0.0]),
+                "DCM": np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]),
                 "wind_speed": np.array([10.0]),
                 "wind_direction": np.array([0.0]),
             }
@@ -303,6 +303,9 @@ def test_wind_blocks_compose_with_scalar_inputs() -> None:
     output = model.y.read(y)
     assert np.isfinite(output["wind"]).all()
     assert output["wind"].shape == (3,)
+    np.testing.assert_allclose(
+        output["wind"], [0.0, 10.0 * output["shear"][0], 0.0], atol=1e-12
+    )
     assert output["shear"].shape == (1,)
 
 
@@ -321,14 +324,14 @@ def test_dryden_compiles_with_standard_matlab_style_outputs() -> None:
         altitude = fr.input("altitude", (1,))
         wind_direction = fr.input("wind_direction", (1,))
         turb_prob = fr.input("turb_prob", (1,))
-        quat = fr.input("quat", (4,))
+        DCM = fr.input("DCM", (3, 3))
         dryden = DrydenTurbulence(cfg, name="dryden")
         noise >> dryden.noise
         airspeed >> dryden.airspeed
         altitude >> dryden.altitude
         wind_direction >> dryden.wind_direction
         turb_prob >> dryden.turb_prob
-        quat >> dryden.quat
+        DCM >> dryden.DCM
         fr.export(gust=dryden.gust_vel_body, omega=dryden.gust_omega_body)
 
     model = _compile(Sys())
@@ -353,7 +356,7 @@ def test_dryden_compiles_with_standard_matlab_style_outputs() -> None:
                 "altitude": np.array([500.0]),
                 "wind_direction": np.array([0.0]),
                 "turb_prob": np.array([3.0]),
-                "quat": np.array([1.0, 0.0, 0.0, 0.0]),
+                "DCM": np.eye(3),
             }
         ),
         model.p.build(),

@@ -8,7 +8,6 @@ import fly_ruler_core as fr
 import numpy as np
 from pydantic import BaseModel, Field
 
-from fly_ruler_std.libs.rotation import Quaternion
 from fly_ruler_std.libs.units import Length, Speed
 
 
@@ -65,7 +64,7 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
         altitude:         海拔高度 (m)
         wind_direction:   低空平均风向 (rad)
         turb_prob:        湍流概率/强度
-        quat:             姿态四元数 (Body to Earth)
+        DCM:              Body-FRD to NED direction cosine matrix
         gust_vel_body:    机体轴系阵风速度 [u, v, w] (m/s)
         gust_omega_body:  机体轴系阵风角速度 [p, q, r] (rad/s)
 
@@ -90,8 +89,8 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
         unit="dimensionless",
         description="Turbulence probability/intensity",
     )
-    quat = fr.input(
-        "quat", (4,), unit="dimensionless", description="Quaternion (Body to Earth)"
+    DCM = fr.input(
+        "DCM", (3, 3), unit="dimensionless", description="Body-FRD to NED DCM"
     )
 
     # States
@@ -260,7 +259,7 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
         ]
     )
     low_gust_earth = wind_to_ned @ low_gust_wind
-    low_gust_body = Quaternion.rotate_vector(Quaternion.conjugate(quat), low_gust_earth)
+    low_gust_body = DCM.T @ low_gust_earth
     high_gust_body = high_gust_wind
     gust_vel_body = low_gust_body * (1.0 - alpha) + high_gust_body * alpha
     gust_omega_body = low_angular_gust * (1.0 - alpha) + high_angular_gust * alpha
