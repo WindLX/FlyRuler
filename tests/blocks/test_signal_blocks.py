@@ -308,6 +308,26 @@ def test_wind_blocks_compose_with_scalar_inputs() -> None:
     )
     assert output["shear"].shape == (1,)
 
+    _, _, y_crosswind, _ = model.continuous_fn(
+        np.array([0.0]),
+        model.x.build(),
+        model.xd.build(),
+        model.u.build(
+            {
+                "altitude": np.array([100.0]),
+                "DCM": np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]),
+                "wind_speed": np.array([10.0]),
+                "wind_direction": np.array([np.pi / 2.0]),
+            }
+        ),
+        model.p.build(),
+    )
+    np.testing.assert_allclose(
+        model.y.read(y_crosswind)["wind"],
+        [-10.0 * output["shear"][0], 0.0, 0.0],
+        atol=1e-12,
+    )
+
 
 def test_dryden_compiles_with_standard_matlab_style_outputs() -> None:
     cfg = DrydenConfig(

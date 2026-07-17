@@ -80,7 +80,7 @@ def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG):
     端口:
         DCM: Body-FRD to NED direction cosine matrix
         wind_speed: 参考高度风速 (m/s)
-        wind_direction: 参考高度风向 (deg)
+        wind_direction: 参考高度风向 (rad)
         [wind_shear_factor]: 风切变因子 (enable_wind_shear=True 时)
         steady_wind: 机体轴系稳定风速 (m/s)
     """
@@ -93,7 +93,7 @@ def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG):
     wd = fr.input(
         "wind_direction",
         (1,),
-        unit="deg",
+        unit="rad",
         description="Wind direction at reference altitude",
     )
 
@@ -111,8 +111,8 @@ def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG):
         -ws_value
         * fr.math.vector(
             [
-                fr.math.cos(fr.math.radians(wd_value)),
-                fr.math.sin(fr.math.radians(wd_value)),
+                fr.math.cos(wd_value),
+                fr.math.sin(wd_value),
                 0.0,
             ]
         )
