@@ -81,7 +81,9 @@ outputs = model.y.read(y, by="path")
 
 `RigidBody6DOFQuaternion` 使用 scalar-first `[w, x, y, z]` 状态，`RigidBody6DOFMatrix` 使用 row-major `3×3` body→NED 旋转矩阵状态，两者共用 `RigidBody6DOFConfig` 且向 core 输出相同的 3 维 body-frame 角速度切向量。旋转矩阵的单步积分与正交性检查见 `examples/rotation_matrix_6dof.py`。未限定表示的旧 Block 名称已删除，不提供兼容 alias。
 
-只需要坐标变换的标准物理 Block 不绑定 SO3 storage representation。`SteadyWind` 与 `DrydenTurbulence` 接收两个刚体 Block 都会导出的 body→NED `DCM`，再通过 `DCM.T` 将 NED 风转换到 BODY-FRD。
+只需要坐标变换的标准物理 Block 不绑定 SO3 storage representation。`SteadyWind` 与 `DrydenTurbulence` 接收两个刚体 Block 都会导出的 body→NED `DCM`，再通过 `DCM.T` 将 NED 风转换到 BODY-FRD。两个 Block 的 `wind_direction` 统一使用 radians，不接受 degree 工程值。
+
+`GroundContact` 是不绑定飞行器类型的平地接触 subsystem。`GroundContactConfig.contacts` 可配置任意数量的轮胎、滑橇或机脚，每个 `GroundContactPointConfig` 独立声明 FRD 位移、法向弹簧/阻尼、纵向与侧向摩擦及法向力上限；固定翼通常使用低纵向滚阻和较高侧向摩擦，Quad 可将两项设为相同值。`solve_static_ground_pose()` 可为至少三个形成稳定支承面的接触点求解静态 `position_down/roll/pitch`。
 
 ### 3. 原生代码生成（可选）
 

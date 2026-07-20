@@ -384,3 +384,37 @@ def test_dryden_compiles_with_standard_matlab_style_outputs() -> None:
     np.testing.assert_allclose(model.y.read(y)["gust"], np.zeros(3))
     np.testing.assert_allclose(model.y.read(y)["omega"], np.zeros(3))
     np.testing.assert_allclose(np.asarray(xdot), np.zeros(model.module.n_xdot))
+
+    directed_state = model.x.build(
+        {
+            "u_gw": np.array([1.0]),
+            "v_gw": np.zeros(2),
+            "w_gw": np.zeros(2),
+            "p_gw": np.zeros(1),
+            "q_gw": np.zeros(1),
+            "r_gw": np.zeros(1),
+        }
+    )
+    gusts = []
+    for direction in (0.0, np.pi / 2.0):
+        _, _, directed_y, _ = model.continuous_fn(
+            np.array([0.0]),
+            directed_state,
+            model.xd.build(),
+            model.u.build(
+                {
+                    "noise": np.zeros(4),
+                    "airspeed": np.array([50.0]),
+                    "altitude": np.array([100.0]),
+                    "wind_direction": np.array([direction]),
+                    "turb_prob": np.array([3.0]),
+                    "DCM": np.eye(3),
+                }
+            ),
+            model.p.build(),
+        )
+        gusts.append(model.y.read(directed_y)["gust"])
+    assert gusts[0][0] > 0.0
+    np.testing.assert_allclose(gusts[0][1:], 0.0, atol=1e-12)
+    assert gusts[1][1] > 0.0
+    np.testing.assert_allclose(gusts[1][[0, 2]], 0.0, atol=1e-12)
