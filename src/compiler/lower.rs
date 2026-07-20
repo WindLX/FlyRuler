@@ -9,69 +9,63 @@
 //! - The expression tree has its signal refs replaced with block-local refs
 //! - Has a single output with the transformed expression
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use crate::ir::analysis::signal_ref_paths;
+use crate::error::{FlyRulerError, FlyRulerResult};
 use crate::ir::kind::SignalKind;
-use crate::ir::{BlockIr, ConnectionIr, ExprNode, PortDecl, PortIr, SystemIr};
+use crate::ir::{BlockIr, ConnectionIr, ExprNode, IrSignalIndex, PortDecl, PortIr};
 use crate::model::path::{block_local_name, make_block_path, make_port_path, port_name};
 use crate::model::{DType, Dimension, Manifold};
+
+pub struct SyntheticExprInput {
+    pub source_path: String,
+    pub port: PortIr,
+}
 
 pub struct SyntheticExprBlock {
     pub path: String,
     pub type_id: String,
-    pub input_ports: Vec<PortIr>,
+    pub inputs: Vec<SyntheticExprInput>,
     pub output_expr_node: ExprNode,
     pub output_dim: Dimension,
     pub output_dtype: DType,
 }
 
 // ---------------------------------------------------------------------------
-// Signal metadata lookup
+// Expression signal references
 // ---------------------------------------------------------------------------
 
-/// Look up signal metadata by path in a SystemIr.
-///
-/// Checks system_inputs first, then system_outputs, then all blocks' ports.
-fn lookup_signal_meta(ir: &SystemIr, path: &str) -> Option<PortIr> {
-    for port in &ir.system_inputs {
-        if port.path == path {
-            return Some(port.clone());
+fn collect_signal_refs(node: &ExprNode, refs: &mut BTreeMap<String, Vec<(Dimension, DType)>>) {
+    match node {
+        ExprNode::Signal {
+            path,
+            signal_kind,
+            dim,
+            dtype,
+            expr,
+            ..
+        } => {
+            if signal_kind.is_physical() && !path.is_empty() {
+                refs.entry(path.clone()).or_default().push((*dim, *dtype));
+            } else if let Some(inner) = expr {
+                collect_signal_refs(inner, refs);
+            }
         }
+        ExprNode::Expr { args, kwargs, .. } => {
+            for arg in args {
+                collect_signal_refs(arg, refs);
+            }
+            for arg in kwargs.values() {
+                collect_signal_refs(arg, refs);
+            }
+        }
+        ExprNode::List { items } => {
+            for item in items {
+                collect_signal_refs(item, refs);
+            }
+        }
+        ExprNode::Literal { .. } | ExprNode::Resource { .. } => {}
     }
-    for port in &ir.system_outputs {
-        if port.path == path {
-            return Some(port.clone());
-        }
-    }
-    for block in ir.blocks.values() {
-        for port in block.inputs.values() {
-            if port.path == path {
-                return Some(PortIr::from(port));
-            }
-        }
-        for port in block.outputs.values() {
-            if port.path == path {
-                return Some(PortIr::from(port));
-            }
-        }
-        for port in block.states.values() {
-            if port.path == path {
-                return Some(PortIr::from(port));
-            }
-        }
-        for port in block.discrete_states.values() {
-            if port.path == path {
-                return Some(PortIr::from(port));
-            }
-        }
-        for port in block.params.values() {
-            if port.path == path {
-                return Some(PortIr::from(port));
-            }
-        }
-    }
-    None
 }
 
 // ---------------------------------------------------------------------------
@@ -169,17 +163,20 @@ pub(crate) fn substitute_signal_refs(
 // ---------------------------------------------------------------------------
 
 /// Infer output dimension and dtype from an expression node.
-fn infer_output_meta(node: &ExprNode) -> (Dimension, DType) {
+fn infer_output_meta(node: &ExprNode, block_path: &str) -> FlyRulerResult<(Dimension, DType)> {
     match node {
-        ExprNode::Expr { shape, dtype, .. } => {
-            let dim = shape.unwrap_or(Dimension::Scalar());
-            let dt = dtype.unwrap_or(DType::Float);
-            (dim, dt)
+        ExprNode::Expr {
+            shape: Some(dim),
+            dtype: Some(dtype),
+            ..
+        } => Ok((*dim, *dtype)),
+        ExprNode::Signal { dim, dtype, .. } => Ok((*dim, *dtype)),
+        ExprNode::Literal { shape, dtype, .. } => Ok((*shape, *dtype)),
+        ExprNode::Expr { .. } | ExprNode::List { .. } | ExprNode::Resource { .. } => {
+            Err(FlyRulerError::MissingExpressionMetadata {
+                block_path: block_path.to_string(),
+            })
         }
-        ExprNode::Signal { dim, dtype, .. } => (*dim, *dtype),
-        ExprNode::Literal { shape, dtype, .. } => (*shape, *dtype),
-        ExprNode::List { .. } => (Dimension::Scalar(), DType::Float),
-        ExprNode::Resource { .. } => (Dimension::Scalar(), DType::Float),
     }
 }
 
@@ -189,58 +186,76 @@ fn infer_output_meta(node: &ExprNode) -> (Dimension, DType) {
 
 pub(crate) fn auto_expr_block(
     name: &str,
+    scope_path: &str,
     expr_node: &ExprNode,
-    ir: &SystemIr,
-) -> SyntheticExprBlock {
-    let path = make_block_path(crate::model::path::ROOT_NAME, name);
-    let mut ref_paths: Vec<String> = signal_ref_paths(expr_node, false).into_iter().collect();
-    ref_paths.sort();
+    signals: &IrSignalIndex,
+) -> FlyRulerResult<SyntheticExprBlock> {
+    let path = make_block_path(scope_path, name);
+    let mut refs = BTreeMap::new();
+    collect_signal_refs(expr_node, &mut refs);
 
-    let mut input_ports = Vec::new();
+    let mut inputs = Vec::new();
     let mut ref_map: HashMap<String, String> = HashMap::new();
-    for (idx, ref_path) in ref_paths.iter().enumerate() {
+    for (idx, (ref_path, expr_metadata)) in refs.iter().enumerate() {
         let input_name = format!("in{idx}");
         let block_local_path = make_port_path(&path, &input_name);
+        if signals.is_duplicate(ref_path) {
+            return Err(FlyRulerError::AmbiguousExpressionSignal {
+                signal_path: ref_path.clone(),
+                block_path: path,
+            });
+        }
+        let meta = signals
+            .get(ref_path)
+            .ok_or_else(|| FlyRulerError::UnknownExpressionSignal {
+                signal_path: ref_path.clone(),
+                block_path: path.clone(),
+            })?;
+        if let Some((expr_dim, expr_dtype)) = expr_metadata
+            .iter()
+            .find(|(dim, dtype)| *dim != meta.dim || *dtype != meta.dtype)
+        {
+            return Err(FlyRulerError::ExpressionSignalMetadataMismatch {
+                signal_path: ref_path.clone(),
+                expr_dim: *expr_dim,
+                expr_dtype: *expr_dtype,
+                declared_dim: meta.dim,
+                declared_dtype: meta.dtype,
+            });
+        }
 
-        let meta = lookup_signal_meta(ir, ref_path);
-        let (dim, dtype, unit, manifold) = match meta {
-            Some(ref port) => (port.dim, port.dtype, port.unit.clone(), port.manifold),
-            None => (
-                Dimension::Scalar(),
-                DType::Float,
-                String::new(),
-                Some(Manifold::Euclidean),
-            ),
-        };
-
-        input_ports.push(PortIr {
+        let port = PortIr {
             name: input_name.clone(),
             path: block_local_path.clone(),
-            dim,
-            dtype,
-            description: format!("Auto-generated input for {}", ref_path),
-            unit,
+            dim: meta.dim,
+            dtype: meta.dtype,
+            description: meta.description.clone(),
+            unit: meta.unit.clone(),
             expr: None,
             expr_id: None,
             signal_kind: Some(SignalKind::Input),
             default_value: None,
-            manifold,
+            manifold: meta.manifold,
+        };
+        inputs.push(SyntheticExprInput {
+            source_path: ref_path.clone(),
+            port,
         });
 
         ref_map.insert(ref_path.clone(), block_local_path);
     }
 
     let output_expr_node = substitute_signal_refs(expr_node, &ref_map);
-    let (output_dim, output_dtype) = infer_output_meta(&output_expr_node);
+    let (output_dim, output_dtype) = infer_output_meta(&output_expr_node, &path)?;
 
-    SyntheticExprBlock {
+    Ok(SyntheticExprBlock {
         path,
         type_id: "Expr".to_string(),
-        input_ports,
+        inputs,
         output_expr_node,
         output_dim,
         output_dtype,
-    }
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -268,7 +283,8 @@ pub(crate) fn synth_to_block_ir(synth: &SyntheticExprBlock) -> (BlockIr, Vec<Con
 
     let mut connections = Vec::new();
 
-    for port in &synth.input_ports {
+    for input in &synth.inputs {
+        let port = &input.port;
         // Create PortDecl for the input
         let decl = PortDecl {
             name: port.name.clone(),
@@ -283,19 +299,10 @@ pub(crate) fn synth_to_block_ir(synth: &SyntheticExprBlock) -> (BlockIr, Vec<Con
         };
         blk.inputs.insert(port.name.clone(), decl);
 
-        // Generate connection: source_path (stored in description as "Auto-generated input for {source_path}")
-        // Extract original source path from description
-        let source_path = port
-            .description
-            .strip_prefix("Auto-generated input for ")
-            .unwrap_or("")
-            .to_string();
-        if !source_path.is_empty() {
-            connections.push(ConnectionIr {
-                src: source_path,
-                dst: port.path.clone(),
-            });
-        }
+        connections.push(ConnectionIr {
+            src: input.source_path.clone(),
+            dst: port.path.clone(),
+        });
     }
 
     let out_path = make_port_path(&synth.path, "out");
@@ -320,6 +327,7 @@ pub(crate) fn synth_to_block_ir(synth: &SyntheticExprBlock) -> (BlockIr, Vec<Con
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ir::SystemIr;
     use crate::ir::kind::SignalKind;
     use crate::model::{DType, Dimension};
 
@@ -347,6 +355,32 @@ mod tests {
             dtype: None,
             expr_id: None,
         }
+    }
+
+    fn system_input_index(dim: Dimension) -> IrSignalIndex {
+        SystemIr {
+            schema_: "fly-ruler.system-ir".to_string(),
+            name: "Root".to_string(),
+            blocks: HashMap::new(),
+            subsystems: HashMap::new(),
+            connections: Vec::new(),
+            system_inputs: vec![PortIr {
+                name: "u".to_string(),
+                path: "Root::u".to_string(),
+                dim,
+                dtype: DType::Float,
+                description: "command".to_string(),
+                unit: "m/s".to_string(),
+                expr: None,
+                expr_id: None,
+                signal_kind: Some(SignalKind::SystemInput),
+                default_value: None,
+                manifold: Some(Manifold::Euclidean),
+            }],
+            system_outputs: Vec::new(),
+            resources: HashMap::new(),
+        }
+        .signal_index()
     }
 
     #[test]
@@ -398,13 +432,13 @@ mod tests {
             dtype: Some(DType::Bool),
             expr_id: None,
         };
-        let (dim, dtype) = infer_output_meta(&node);
+        let (dim, dtype) = infer_output_meta(&node, "Root._expr_test").unwrap();
         assert_eq!(dim, Dimension::Vector(3));
         assert_eq!(dtype, DType::Bool);
     }
 
     #[test]
-    fn test_infer_output_meta_fallback() {
+    fn test_infer_output_meta_requires_shape_and_dtype() {
         let node = ExprNode::Expr {
             op: "add".to_string(),
             args: vec![],
@@ -413,8 +447,63 @@ mod tests {
             dtype: None,
             expr_id: None,
         };
-        let (dim, dtype) = infer_output_meta(&node);
-        assert_eq!(dim, Dimension::Scalar());
-        assert_eq!(dtype, DType::Float);
+        let err = infer_output_meta(&node, "Root._expr_test").unwrap_err();
+        assert!(matches!(
+            err,
+            FlyRulerError::MissingExpressionMetadata { block_path }
+                if block_path == "Root._expr_test"
+        ));
+    }
+
+    #[test]
+    fn auto_expr_block_uses_scope_metadata_and_explicit_connection() {
+        let node = ExprNode::Signal {
+            name: "u".to_string(),
+            path: "Root::u".to_string(),
+            signal_kind: SignalKind::SystemInput,
+            dim: Dimension::Vector(3),
+            dtype: DType::Float,
+            unit: "m/s".to_string(),
+            description: "command".to_string(),
+            expr: None,
+            expr_id: None,
+        };
+        let signals = system_input_index(Dimension::Vector(3));
+        let synth = auto_expr_block("_expr_y_1", "Root.wind", &node, &signals).unwrap();
+        assert_eq!(synth.path, "Root.wind._expr_y_1");
+        assert_eq!(synth.inputs[0].source_path, "Root::u");
+        assert_eq!(synth.inputs[0].port.path, "Root.wind._expr_y_1::in0");
+        assert_eq!(synth.inputs[0].port.description, "command");
+        assert_eq!(synth.inputs[0].port.unit, "m/s");
+
+        let (_, connections) = synth_to_block_ir(&synth);
+        assert_eq!(connections[0].src, "Root::u");
+        assert_eq!(connections[0].dst, "Root.wind._expr_y_1::in0");
+    }
+
+    #[test]
+    fn auto_expr_block_rejects_unknown_and_stale_signal_metadata() {
+        let node = make_signal("Root::u", SignalKind::SystemInput);
+        let empty_signals = SystemIr {
+            schema_: "fly-ruler.system-ir".to_string(),
+            name: "Root".to_string(),
+            blocks: HashMap::new(),
+            subsystems: HashMap::new(),
+            connections: Vec::new(),
+            system_inputs: Vec::new(),
+            system_outputs: Vec::new(),
+            resources: HashMap::new(),
+        }
+        .signal_index();
+        assert!(matches!(
+            auto_expr_block("_expr_y_1", "Root", &node, &empty_signals),
+            Err(FlyRulerError::UnknownExpressionSignal { .. })
+        ));
+
+        let vector_signals = system_input_index(Dimension::Vector(3));
+        assert!(matches!(
+            auto_expr_block("_expr_y_1", "Root", &node, &vector_signals),
+            Err(FlyRulerError::ExpressionSignalMetadataMismatch { .. })
+        ));
     }
 }

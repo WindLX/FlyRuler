@@ -92,6 +92,40 @@ fn test_validate_empty_system() {
 }
 
 #[test]
+fn test_duplicate_signal_path_detected() {
+    let duplicate = crate::ir::PortIr {
+        name: "shared".into(),
+        path: "Root::shared".into(),
+        dim: Dimension::Scalar(),
+        dtype: DType::Float,
+        description: String::new(),
+        unit: String::new(),
+        expr: None,
+        expr_id: None,
+        signal_kind: Some(SignalKind::SystemInput),
+        default_value: None,
+        manifold: None,
+    };
+    let ir = SystemIr {
+        schema_: "fly-ruler.system-ir".into(),
+        name: "duplicate".into(),
+        blocks: HashMap::new(),
+        subsystems: HashMap::new(),
+        connections: vec![],
+        system_inputs: vec![duplicate.clone()],
+        system_outputs: vec![duplicate],
+        resources: HashMap::new(),
+    };
+
+    let diags = validate(&ir, &*OP_REGISTRY);
+    assert!(
+        diags
+            .iter()
+            .any(|diag| diag.code == "flyruler::check::duplicate_signal_path")
+    );
+}
+
+#[test]
 fn test_unknown_op_detected() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),

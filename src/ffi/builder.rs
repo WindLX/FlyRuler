@@ -13,13 +13,11 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use serde_json::Value;
 
-use crate::compiler::lower::{
-    SyntheticExprBlock, auto_expr_block, substitute_signal_refs, synth_to_block_ir,
-};
+use crate::compiler::lower::{SyntheticExprBlock, auto_expr_block, synth_to_block_ir};
 use crate::error::FlyRulerError;
 use crate::ir::kind::{ResourceKind, SignalKind};
 use crate::ir::{BlockIr, ConnectionIr, ExprNode, PortDecl, PortIr, ResourceIr, SystemIr};
-use crate::model::path::{ROOT_NAME, block_local_name, make_block_path, make_port_path};
+use crate::model::path::{ROOT_NAME, make_block_path, make_port_path};
 use crate::model::{DType, Dimension, Manifold};
 
 use super::authoring::{
@@ -161,44 +159,10 @@ impl PyIrBuilder {
     }
 
     fn register_synthetic_block(&mut self, synth: &SyntheticExprBlock) -> String {
-        // Use current scope path as the block key prefix (not always ROOT_NAME).
-        let scope_path = self
-            .scope_stack
-            .last()
-            .map(|s| s.path().to_string())
-            .unwrap_or_else(|| ROOT_NAME.to_string());
-        let local_name = block_local_name(&synth.path);
-        let key = make_block_path(&scope_path, local_name);
+        let key = synth.path.clone();
         let (blk, connections) = synth_to_block_ir(synth);
-        // Re-write all internal port paths and connection paths to use the
-        // correct scope-prefixed key instead of synth.path.
-        let mut blk = blk;
-        let mut fixed_connections = Vec::new();
-        let old_prefix = &synth.path;
-        for (_, decl) in blk.inputs.iter_mut() {
-            decl.path = decl.path.replacen(old_prefix, &key, 1);
-        }
-        for (_, _decl) in blk.outputs.iter_mut() {
-            _decl.path = _decl.path.replacen(old_prefix, &key, 1);
-        }
-        for conn in &connections {
-            fixed_connections.push(ConnectionIr {
-                src: conn.src.replacen(old_prefix, &key, 1),
-                dst: conn.dst.replacen(old_prefix, &key, 1),
-            });
-        }
-        // Also fix output_exprs — substitute old paths with new paths
-        for (_, expr) in blk.output_exprs.iter_mut() {
-            let mut map = std::collections::HashMap::new();
-            for pname in blk.inputs.keys() {
-                let old_in_path = make_port_path(old_prefix, pname);
-                let new_in_path = make_port_path(&key, pname);
-                map.insert(old_in_path, new_in_path);
-            }
-            *expr = substitute_signal_refs(expr, &map);
-        }
         self.ir.blocks.insert(key.clone(), blk);
-        for conn in fixed_connections {
+        for conn in connections {
             self.ir.connections.push(conn);
         }
         key
@@ -914,7 +878,9 @@ pub fn fr_connect(py: Python<'_>, src_signal: PySignal, dst_signal: PySignal) ->
             && let Some(expr_node) = src_expr_node
         {
             let synth_name = builder.next_expr_name("connect");
-            let synth = auto_expr_block(&synth_name, &expr_node, &builder.ir);
+            let scope_path = builder.scope_stack.last().unwrap().path().to_string();
+            let signals = builder.ir.signal_index();
+            let synth = auto_expr_block(&synth_name, &scope_path, &expr_node, &signals)?;
             let correct_path = builder.register_synthetic_block(&synth);
             builder.ir.connections.push(ConnectionIr {
                 src: make_port_path(&correct_path, "out"),
@@ -962,7 +928,8 @@ pub fn fr_system_output(
 
         if !is_simple_identity_ref(&expr_node) {
             let synth_name = builder.next_expr_name(name);
-            let synth = auto_expr_block(&synth_name, &expr_node, &builder.ir);
+            let signals = builder.ir.signal_index();
+            let synth = auto_expr_block(&synth_name, &scope_path, &expr_node, &signals)?;
             let correct_path = builder.register_synthetic_block(&synth);
             builder.ir.connections.push(ConnectionIr {
                 src: make_port_path(&correct_path, "out"),

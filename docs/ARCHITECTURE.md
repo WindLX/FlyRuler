@@ -71,6 +71,7 @@ fr.resource.interpolator(...)   →  builder.add_resource(...) → PyResource
 - Python 侧 `PySignal` 是 Rust 表达式树的句柄，不是 Python 数据对象。所有算术操作（`+`, `-`, `*`, `@`, `T`, `[idx]`）直接在 Rust 侧构造 `ExprNode` 树。
 - `BlockDefinition.__call__` 创建新的 tracing scope，`begin_block`/`end_block` 管理 Rust builder 状态。
 - 复杂表达式（非简单 identity signal）自动触发 `auto_expr_block()`，在 Rust 侧合成匿名 Expr Block。
+- `SystemIr::signal_index()` 递归索引根系统、Block 和任意层级 subsystem 的全部物理信号；绝对 path 是查询和连接的唯一身份，表达式节点携带的 dim/dtype 只用于一致性校验。
 - **零 JSON 往返**：声明期间 IR 通过 PyO3 方法调用直接累积在 `PyIrBuilder.ir: SystemIr` 中，不经过序列化。
 - **`>>` 操作符**（`PySignal::__rshift__`）是 `fr.connect()` 的语法糖，返回目标 signal 自身以支持链式连接。
 
@@ -186,7 +187,9 @@ Block 是最小计算单元。
 
 ### 匿名 Block
 
-为减少样板代码，复杂表达式自动通过 `auto_expr_block()` 降级为合成 Expr Block。匿名块在拓扑、路由、布局、调度上与普通 Block 完全等价。
+为减少样板代码，复杂表达式自动通过 `auto_expr_block()` 降级为合成 Expr Block。匿名块在拓扑、路由、布局、调度上与普通 Block 完全等价。合成块从创建时就使用当前 System/subsystem 的完整路径，每个 synthetic input 显式保存原始 source path 并生成 connection；连接语义不会编码在 description 等展示字段中。未知信号、重复 path、表达式元数据冲突和缺失输出元数据会在 `fr.export()`/`fr.connect()` 声明期直接报错，不进行 Scalar fallback。
+
+完整的触发条件、IR 查询、lowering、subsystem 作用域、调度和错误诊断见 [`AUTO_EXPR_BLOCK.md`](AUTO_EXPR_BLOCK.md)。
 
 ### Port
 
@@ -207,6 +210,7 @@ compile_system_ir_inner(system_ir)  [ffi/compiled.rs]
 
   ├─[1] check::validate(&system_ir, &ops)          → Vec<Diagnostic>
   │     └─ 子系统递归 IR → 展平为 flat IR → 8 类检查
+  │     └─ IrSignalIndex → 路径存在性、连接兼容性与重复 path 检查共享同一元数据源
   │     └─ 有 Error → 短路返回
   │
   ├─[2] materialize::materialize(&system_ir)       → MaterializationResult

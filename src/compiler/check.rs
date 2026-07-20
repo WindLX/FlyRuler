@@ -41,16 +41,17 @@ pub(crate) fn validate(ir: &SystemIr, ops: &OpRegistry) -> Vec<Diagnostic> {
         resources: ir.all_resources(),
     };
 
-    let known = facts::known_signal_paths(&flat_ir);
+    let signals = flat_ir.signal_index();
     let resources = facts::known_resource_paths(&flat_ir);
     let resource_kinds = facts::known_resource_kinds(&flat_ir);
-    connections::check_connection_paths(&flat_ir, &known, &mut diags);
-    connections::check_connection_compat(&flat_ir, &mut diags);
+    ports::check_duplicate_signal_paths(&signals, &mut diags);
+    connections::check_connection_paths(&flat_ir, &signals, &mut diags);
+    connections::check_connection_compat(&flat_ir, &signals, &mut diags);
     ops::check_ops_exist(&flat_ir, ops, &mut diags);
     op_dims::check_op_arg_dims(&flat_ir, &mut diags);
     expr_refs::check_expr_refs_and_resources(
         &flat_ir,
-        &known,
+        &signals,
         &resources,
         &resource_kinds,
         &mut diags,

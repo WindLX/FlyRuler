@@ -10,6 +10,7 @@ pub mod interface;
 pub mod kind;
 pub mod ops;
 pub mod port;
+pub mod query;
 pub mod serde_helpers;
 pub mod system;
 
@@ -18,6 +19,7 @@ pub use interface::{BlockInterface, InputSpec, OutputSpec, StateSpec};
 pub use kind::{ResourceKind, SignalKind};
 pub use ops::{LoweringKind, OpRegistry, OpSpec};
 pub use port::{PortDecl, PortIr};
+pub use query::{IrSignalIndex, SignalMetadata};
 pub use system::{BlockIr, ConnectionIr, ResourceIr, SystemIr};
 
 // Backward-compatible re-export — OutputSource now lives in the model layer.

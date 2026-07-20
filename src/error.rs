@@ -219,6 +219,54 @@ pub enum FlyRulerError {
     )]
     BuilderError { message: String },
 
+    #[error("Expression references unknown signal '{signal_path}' while creating '{block_path}'")]
+    #[diagnostic(
+        code(flyruler::lower::unknown_expression_signal),
+        help("Use a signal declared in the current system or one of its completed subsystems.")
+    )]
+    UnknownExpressionSignal {
+        signal_path: String,
+        block_path: String,
+    },
+
+    #[error("Signal '{signal_path}' is declared more than once while creating '{block_path}'")]
+    #[diagnostic(
+        code(flyruler::lower::ambiguous_expression_signal),
+        help("Every physical signal must have one unique absolute SystemIR path.")
+    )]
+    AmbiguousExpressionSignal {
+        signal_path: String,
+        block_path: String,
+    },
+
+    #[error(
+        "Expression metadata for '{signal_path}' does not match SystemIR: expression has {expr_dim:?}/{expr_dtype:?}, declaration has {declared_dim:?}/{declared_dtype:?}"
+    )]
+    #[diagnostic(
+        code(flyruler::lower::expression_signal_metadata_mismatch),
+        help(
+            "Rebuild the expression from the signal handle declared by the active FlyRuler system."
+        )
+    )]
+    ExpressionSignalMetadataMismatch {
+        signal_path: String,
+        expr_dim: crate::model::Dimension,
+        expr_dtype: crate::model::DType,
+        declared_dim: crate::model::Dimension,
+        declared_dtype: crate::model::DType,
+    },
+
+    #[error(
+        "Cannot determine output dimension or dtype for synthetic expression block '{block_path}'"
+    )]
+    #[diagnostic(
+        code(flyruler::lower::missing_expression_metadata),
+        help(
+            "Declare the expression through FlyRuler signal operations with an explicit shape and dtype."
+        )
+    )]
+    MissingExpressionMetadata { block_path: String },
+
     #[error("Invalid signal kind: '{kind}'")]
     #[diagnostic(
         code(flyruler::ffi::invalid_signal_kind),

@@ -2,34 +2,25 @@ use std::collections::{HashMap, HashSet};
 
 use crate::compiler::diagnostics::DiagnosticCollector;
 use crate::ir::kind::ResourceKind;
-use crate::ir::{ExprNode, SystemIr};
+use crate::ir::{ExprNode, IrSignalIndex, SystemIr};
 
 use super::expr_helpers::for_each_expr_node;
-use super::facts::known_set;
 
 pub(super) fn check_expr_refs_and_resources(
     ir: &SystemIr,
-    known: &[String],
+    signals: &IrSignalIndex,
     resources: &HashSet<String>,
     resource_kinds: &HashMap<String, ResourceKind>,
     diags: &mut DiagnosticCollector,
 ) {
-    let known_signals = known_set(known);
     for_each_expr_node(ir, |location, node| {
-        check_expr_refs(
-            node,
-            &known_signals,
-            resources,
-            resource_kinds,
-            diags,
-            location,
-        )
+        check_expr_refs(node, signals, resources, resource_kinds, diags, location)
     });
 }
 
 fn check_expr_refs(
     node: &ExprNode,
-    known_signals: &HashSet<&str>,
+    signals: &IrSignalIndex,
     resources: &HashSet<String>,
     resource_kinds: &HashMap<String, ResourceKind>,
     diags: &mut DiagnosticCollector,
@@ -42,10 +33,7 @@ fn check_expr_refs(
             expr,
             ..
         } => {
-            if signal_kind.is_physical()
-                && !path.is_empty()
-                && !known_signals.contains(path.as_str())
-            {
+            if signal_kind.is_physical() && !path.is_empty() && !signals.contains(path) {
                 diags.error_at(
                     "flyruler::check::unknown_signal_ref",
                     format!("Expression references unknown signal '{}'", path),
@@ -53,14 +41,7 @@ fn check_expr_refs(
                 );
             }
             if let Some(inner) = expr {
-                check_expr_refs(
-                    inner,
-                    known_signals,
-                    resources,
-                    resource_kinds,
-                    diags,
-                    location,
-                );
+                check_expr_refs(inner, signals, resources, resource_kinds, diags, location);
             }
         }
         ExprNode::Expr {
@@ -101,24 +82,10 @@ fn check_expr_refs(
                 }
             }
             for arg in args {
-                check_expr_refs(
-                    arg,
-                    known_signals,
-                    resources,
-                    resource_kinds,
-                    diags,
-                    location,
-                );
+                check_expr_refs(arg, signals, resources, resource_kinds, diags, location);
             }
             for arg in kwargs.values() {
-                check_expr_refs(
-                    arg,
-                    known_signals,
-                    resources,
-                    resource_kinds,
-                    diags,
-                    location,
-                );
+                check_expr_refs(arg, signals, resources, resource_kinds, diags, location);
             }
         }
         ExprNode::Resource {
@@ -147,14 +114,7 @@ fn check_expr_refs(
         }
         ExprNode::List { items } => {
             for item in items {
-                check_expr_refs(
-                    item,
-                    known_signals,
-                    resources,
-                    resource_kinds,
-                    diags,
-                    location,
-                );
+                check_expr_refs(item, signals, resources, resource_kinds, diags, location);
             }
         }
         ExprNode::Literal { .. } => {}
