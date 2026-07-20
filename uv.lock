@@ -113,10 +113,20 @@ wheels = [
 ]
 
 [[package]]
+name = "filelock"
+version = "3.31.1"
+source = { registry = "https://pypi.tuna.tsinghua.edu.cn/simple" }
+sdist = { url = "https://pypi.tuna.tsinghua.edu.cn/packages/53/55/1e19b2b56a24a4b94624f7e819e1bb87fa6c5609dbaf621df3aa6568a761/filelock-3.31.1.tar.gz", hash = "sha256:9e0c4e88ebe90833c1beafd3a547ccbc0bf7f491cd3858c3ec7aed63efe02163", size = 196656, upload-time = "2026-07-20T03:14:32.414Z" }
+wheels = [
+    { url = "https://pypi.tuna.tsinghua.edu.cn/packages/88/61/df1d9db18f188d0ae648956a1decadc0e3b77d0571474370fd01f28a82b1/filelock-3.31.1-py3-none-any.whl", hash = "sha256:9ea33146c780161bf67cb20c7cb26b651566820d65ad8dfdd79422602a2dcfc0", size = 97189, upload-time = "2026-07-20T03:14:31.307Z" },
+]
+
+[[package]]
 name = "fly-ruler-core"
 version = "0.1.0"
 source = { editable = "../fly_ruler_core" }
 dependencies = [
+    { name = "filelock" },
     { name = "jinja2" },
     { name = "numpy" },
     { name = "pydantic" },
@@ -127,15 +137,18 @@ dependencies = [
 [package.optional-dependencies]
 casadi = [
     { name = "casadi" },
+    { name = "pybind11" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "casadi", marker = "extra == 'casadi'", specifier = ">=3.7.2" },
+    { name = "filelock", specifier = ">=3.20.3" },
     { name = "fly-ruler-core", extras = ["jax", "casadi"], marker = "extra == 'all'" },
     { name = "jax", extras = ["cuda12"], marker = "extra == 'jax'", specifier = ">=0.8.2" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "numpy", specifier = ">=2.3.5" },
+    { name = "pybind11", marker = "extra == 'casadi'", specifier = ">=3.0.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
     { name = "rich", specifier = ">=14.3.1" },
     { name = "scipy", specifier = ">=1.14.0" },
@@ -154,11 +167,9 @@ name = "fly-ruler-std"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "casadi" },
     { name = "fly-ruler-core", extra = ["casadi"] },
     { name = "numpy" },
     { name = "polars" },
-    { name = "pybind11" },
     { name = "typer" },
 ]
 
@@ -172,11 +183,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "casadi", specifier = ">=3.7.2" },
     { name = "fly-ruler-core", extras = ["casadi"], editable = "../fly_ruler_core" },
     { name = "numpy", specifier = ">=2.4.4" },
     { name = "polars", specifier = ">=1.37.0" },
-    { name = "pybind11", specifier = ">=3.0.0" },
     { name = "typer", specifier = ">=0.25.1" },
 ]
 

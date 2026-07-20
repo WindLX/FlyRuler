@@ -53,11 +53,6 @@ test-runtime:
     echo "Running runtime tests..."
     uv run pytest tests/runtime/ -v
 
-# 运行 codegen 测试
-test-codegen:
-    echo "Running codegen tests..."
-    uv run pytest tests/codegen/ -v
-
 # 运行特定测试文件
 test-one TEST:
     uv run pytest {{TEST}} -v
@@ -108,11 +103,6 @@ fix:
 example-recorder:
     echo "Running recorder examples..."
     uv run python examples/recorder_examples.py
-
-# 运行 codegen 示例
-example-codegen:
-    echo "Running codegen demo..."
-    uv run python examples/codegen_demo.py
 
 # 运行 rotation-matrix SO3 刚体示例
 example-rotation-matrix:

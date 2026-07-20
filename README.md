@@ -5,7 +5,7 @@
 ## 功能概览
 
 - backend-independent 标准 Block 库
-- CasADi 配平、线性化与原生代码生成
+- CasADi 配平与线性化
 - 同步/异步仿真循环辅助工具
 - Parquet 结果记录与异步非阻塞 Recorder
 - 标准 Block 参数默认值，缺省运行时避免常见除零/非法限幅
@@ -16,7 +16,6 @@
 | 模块            | 职责                                   |
 | --------------- | -------------------------------------- |
 | `blocks`        | 标准 Block 定义                        |
-| `codegen`       | CasADi 模型 → 原生 C++ 代码生成        |
 | `libs`          | 数学与工程工具函数                     |
 | `runtime`       | Recorder、仿真循环、配平、线性化与运行时支持 |
 | `examples`      | 示例程序                               |
@@ -85,36 +84,7 @@ outputs = model.y.read(y, by="path")
 
 `GroundContact` 是不绑定飞行器类型的平地接触 subsystem。`GroundContactConfig.contacts` 可配置任意数量的轮胎、滑橇或机脚，每个 `GroundContactPointConfig` 独立声明 FRD 位移、法向弹簧/阻尼、纵向与侧向摩擦及法向力上限；固定翼通常使用低纵向滚阻和较高侧向摩擦，Quad 可将两项设为相同值。`solve_static_ground_pose()` 可为至少三个形成稳定支承面的接触点求解静态 `position_down/roll/pitch`。
 
-### 3. 原生代码生成（可选）
-
-若模型使用 `fr.backends.casadi` 编译，可进一步生成 C++ 原生实现，
-获得更高执行效率并支持 OpenMP 批量化：
-
-```python
-from fly_ruler_std.codegen import codegen, CodegenConfig
-
-# 单例 native 模型，与 core CompiledModel 保持相同 discrete_fn 契约
-native = codegen(model, CodegenConfig(batch_size=1))
-x_next, xd_next, y, effects = native.discrete_fn(t, x, xd, u, p)
-
-# OpenMP 批量 native 模型（batch_size 编译时固定）
-native_batch = codegen(
-    model,
-    CodegenConfig(vectorize=True, batch_size=16, num_threads=4),
-)
-# 输入增加 batch 维度：x.shape == (16, n_x)
-xs_b, xds_b, ys_b, effects_b = native_batch.discrete_fn(
-    t, x_b, xd_b, u_b, p_b
-)
-```
-
-关键特性：
-- `codegen()` 将 `continuous_fn`、`discrete_fn`、`constrain_fn` 全部下沉到 C++
-- 基于内容哈希的缓存机制，相同模型重复调用直接加载缓存
-- 构建时显式绑定当前运行 `codegen()` 的 Python 解释器，避免 CMake 误选系统 Python
-- 自动检测 OpenMP 依赖，无 OpenMP 时回退到串行执行
-
-### 4. 记录仿真结果
+### 3. 记录仿真结果
 
 ```python
 from fly_ruler_std.runtime import Recorder
@@ -202,27 +172,6 @@ await run_async_realtime(ctx, tasks)
 
 ## 主要能力
 
-### Codegen
-
-`fly_ruler_std.codegen` 提供将 `CasADiBackend` 编译产物转换为原生 C++
-实现的能力：
-
-| 功能              | 说明                                    |
-| ----------------- | --------------------------------------- |
-| `codegen()`       | 顶层 API：CompiledModel → NativeCompiledModel |
-| `CodegenConfig`   | 配置：vectorize、batch_size、num_threads、build_type、cache_dir |
-| `NativeCompiledModel` | 原生 C++ 执行包装器 |
-
-生成流程：
-1. 将 CasADi backend 的生成函数封装为 `ca.Function`
-2. `ca.CodeGenerator` 生成 `combined.c` + `combined.h`
-3. 渲染 `wrapper.cpp`（pybind11 numpy binding）和 `CMakeLists.txt`
-4. CMake 使用 `sys.executable` 对应的 Python 编译 `.so`
-5. 动态加载并构造 `NativeCompiledModel`
-
-缓存 key 由 CasADi 生成的 C 源码和 codegen 配置共同决定。core 会稳定系统级
-输入/输出布局，因此同一模型跨进程重复 codegen 时应命中缓存。
-
 ### Backends
 
 | 后端                  | 用途                             |
@@ -301,7 +250,6 @@ just fmt
 just example-recorder
 just example-ss
 just example-plot
-just example-codegen
 ```
 
 ### 添加新 Block
@@ -339,7 +287,7 @@ just example-codegen
 
 - [x] trim
 - [x] linearize
-- [x] codegen (CasADi → native C++ with OpenMP batch)
+- [x] 将 codegen 迁入 `fly_ruler_core.codegen`，std 只保留 Block、求解器与 runtime 工具
 - [x] sync / async realtime loop helpers
 - [x] async recorder and live plot sink
 - [ ] debugger

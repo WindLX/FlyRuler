@@ -7,7 +7,6 @@
     libs    — 数学与工程工具函数（rotation, coordinates, atmosphere, units,
               linear_system）
     runtime — 配平、线性化、记录器、数据加载
-    codegen — CasADi → C++ 原生代码生成（可选，需要 casadi）
 """
 
 __version__ = "0.1.0"

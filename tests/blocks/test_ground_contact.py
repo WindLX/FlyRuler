@@ -8,6 +8,7 @@ import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core.codegen import NativeCodegenSpec, codegen
 
 from fly_ruler_std.blocks.physics import (
     GroundContact,
@@ -15,7 +16,6 @@ from fly_ruler_std.blocks.physics import (
     GroundContactPointConfig,
     solve_static_ground_pose,
 )
-from fly_ruler_std.codegen import CodegenConfig, codegen
 
 
 def compile_ground(
@@ -205,9 +205,14 @@ def test_ground_contact_native_matches_casadi(tmp_path: Path) -> None:
         ],
     )
     model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, integrator="euler", dt=0.01)
+        fr.CompilerSpec(
+            backend=fr.backends.casadi,
+            integrator="euler",
+            dt=0.01,
+            artifact_dir=tmp_path / "cache",
+        )
     ).compile(cast(fr.PyIrBuilder, GroundContact(cfg, name="Root")))
-    native = codegen(model, CodegenConfig(cache_dir=tmp_path / "cache"))
+    native = codegen(model, NativeCodegenSpec())
     t_symbol = ca.SX.sym("t")
     x_symbol = ca.SX.sym("x", model.module.n_x)
     xd_symbol = ca.SX.sym("xd", model.module.n_xd)

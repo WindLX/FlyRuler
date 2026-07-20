@@ -7,10 +7,8 @@ authors = [{ name = "windlx", email = "1418043337@qq.com" }]
 requires-python = ">=3.12"
 dependencies = [
     "fly-ruler-core[casadi]",
-    "casadi>=3.7.2",
     "polars>=1.37.0",
     "numpy>=2.4.4",
-    "pybind11>=3.0.0",
     "typer>=0.25.1",
 ]
 
