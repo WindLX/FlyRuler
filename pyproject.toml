@@ -6,6 +6,7 @@ readme = "README.md"
 authors = [{ name = "windlx", email = "1418043337@qq.com" }]
 requires-python = ">=3.12"
 dependencies = [
+    "filelock>=3.20.3",
     "jinja2>=3.1.6",
     "numpy>=2.3.5",
     "pydantic>=2.13.4",
@@ -32,7 +33,7 @@ build-backend = "maturin"
 
 [project.optional-dependencies]
 jax = ["jax[cuda12]>=0.8.2"]
-casadi = ["casadi>=3.7.2"]
+casadi = ["casadi>=3.7.2", "pybind11>=3.0.0"]
 all = ["fly-ruler-core[jax,casadi]"]
 
 [dependency-groups]

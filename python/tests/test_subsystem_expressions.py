@@ -5,6 +5,7 @@ from typing import cast
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core.artifact_store import _system_schema
 
 
 def test_vector_subsystem_output_can_participate_in_parent_expression() -> None:
@@ -68,7 +69,7 @@ def test_nested_matrix_subsystem_expression_uses_scoped_synthetic_blocks() -> No
         fr.export(result=outer.result + np.eye(2))
 
     builder = cast(fr.PyIrBuilder, RootSystem(name="Root"))
-    schema = fr.dump_system(builder)
+    schema = _system_schema(builder, include_exprs=False)
     outer_schema = next(
         item for item in schema["subsystems"] if item["name"] == "outer"
     )
@@ -127,5 +128,7 @@ def test_identity_export_does_not_create_synthetic_block() -> None:
         value = fr.input("value", (3,))
         fr.export(result=value)
 
-    schema = fr.dump_system(cast(fr.PyIrBuilder, RootSystem(name="Root")))
+    schema = _system_schema(
+        cast(fr.PyIrBuilder, RootSystem(name="Root")), include_exprs=False
+    )
     assert schema["blocks"] == {}

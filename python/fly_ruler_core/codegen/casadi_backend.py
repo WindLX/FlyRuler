@@ -24,6 +24,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+import numpy as np
+
 from .casadi_expr_lower import CasADiExpressionLowerer
 from .structural_codegen import PythonModuleCodeGen
 
@@ -233,7 +235,7 @@ class CasADiCodeGen(CasADiExpressionLowerer, PythonModuleCodeGen):
             return self._list_to_dm(value)
         if isinstance(value, str):
             return repr(value)
-        if hasattr(value, "tolist"):
+        if isinstance(value, np.ndarray):
             return self._list_to_dm(value.tolist())
         return f"{self._alias}.DM({value!r})"
 

@@ -46,7 +46,7 @@
 | Phase L | Bug 修复: subsystem + norm + auto_expr_block | — | ✅ 已完成 | B1/B2/B3 全部修复 (2026-06-06) |
 | Phase H | CodeGen 框架搭建（CompilationReport → Python 生成） | COMPILER_BACKEND_DESIGN | ✅ 已完成 (2026-06-06) | NumPyCodeGen + GeneratedModel 34/34 测试通过 |
 | Phase H2 | CodeGen 后端架构重构（StructuralCodeGen 提取） | — | ✅ 已完成 (2026-06-06) | Template Method + 9 backend hooks，NumPyCodeGen 775→251 行 |
-| Phase I | `GeneratedModel` + 语义化接口 + Hook 完善 + TDD | RUNTIME_API_DESIGN | ✅ 已完成 (2026-06-06) | Hook 9→17、ModelMixin 提取、dt/source_path、backend 选择、测试 51→66 |
+| Phase I | `GeneratedModel` + 语义化接口 + Hook 完善 + TDD | RUNTIME_API_DESIGN | ✅ 已完成 (2026-06-06) | Hook 9→17、ModelMixin 提取、dt、backend 选择、测试 51→66 |
 | Phase J | 移除 eval 模式（CodeGen 稳定后） | COMPILER_BACKEND_DESIGN §10.1 | ✅ 已完成 (2026-06-06) | 删除 evaluator.py/test_runtime_programs.py，CompiledModel 统一为 codegen 生成 |
 | Phase N | Rust 编译器维度推断增强 + 测试补全 | — | ✅ 已完成 (2026-06-07) | infer_op_dim 70+ ops、infer_expr_dim_strict 警告、concatenate/stack 维度推断修复、op 参数维度验证、消除 unwrap、Rust 179→204 tests |
 | Phase O | CompilerSpec API 重构 + CasADi reshape 修复 + 下游 bug 修复 | — | ✅ 已完成 (2026-06-07) | CompilerSpec.backend 统一 codegen+runtime、恢复 Backend Protocol、CasADi reshape 2参数修复、dyn/constrain 前缀隔离、slice lowering |
@@ -89,7 +89,7 @@ Butcher tableau 内联展开；引入 Jinja2 模板引擎替换字符串 `w("...
 - `codegen/structural_codegen.py` — 新增 backend hook 属性 + Jinja2 render 调用 + `_emit_so3_helpers` 模板化
 - `codegen/jax_backend.py` — `_discrete_fn_template` override + `_emit_extra_imports`
 - `codegen/casadi_backend.py` — 5 个 backend function-name hook override
-- `codegen/backend.py` — `generate()`/`generate_source()` 新增 `integrator` 参数
+- `codegen/backend.py` — backend renderer 新增 `integrator` 参数（该旧公共源码接口现已收回为内部实现）
 - `codegen/models.py` — 移除 `simulate` 字段，更新 `discrete_fn` 类型
 - `compiler.py` — 传递 `integrator` 参数
 - `__init__.py` — 更新 integrator 导出
@@ -304,7 +304,7 @@ Phase 4（当前）：文档更新 + 深度 Jinja2 模板化（continuous_fn, co
 - 覆盖 10 个 hook: `_zeros`(ca.DM.zeros), `_reshape`(解包参数), `_flatten`(ca.vec), `_concatenate`(ca.vertcat), `_asarray`(ca.DM), 等
 - matmul → `ca.mtimes(a, b)` (不是 Python `@`)
 - 字面量: 标量 `ca.SX(1.0)`, 数组 `ca.DM([[1,2],[3,4]])`
-- `generate_source()` 新增方法，允许无 CasADi 安装时获取生成源码
+- 当时增加了独立源码渲染入口；当前源码统一由 ArtifactStore 发布和访问
 
 **JAX 后端** (`codegen/jax_backend.py`, ~150 行):
 - JAX 镜像 NumPy API，几乎零 hook 覆盖
@@ -328,8 +328,8 @@ Phase 4（当前）：文档更新 + 深度 Jinja2 模板化（continuous_fn, co
 
 **修改文件**:
 - `codegen/__init__.py` — 导出 CasADiCodeGen/JAXCodeGen
-- `codegen/backend.py` — 新增 `generate_source()` 抽象方法
-- `codegen/structural_codegen.py` — 提取 `generate_source()`，`generate()` 委托之
+- `codegen/backend.py` — 当时增加独立源码渲染抽象，现已改为内部 renderer
+- `codegen/structural_codegen.py` — renderer 与实例化阶段分离，文件管理现归 ArtifactStore
 - `compiler.py` — `_BACKENDS` 注册 3 个 backend
 - `core/runtime/variable.py` — Symbol 从 types.py 导入
 - `__init__.py` — 导出 `resource` 单例

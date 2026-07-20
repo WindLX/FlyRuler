@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Generic, TypeVar, cast
 
 from .._core import PyCompiledPlan, PyVariableSpacePlan
-from ..artifacts import ConstrainFn, DiscreteFn, GeneratedModule, StepFn
+from ..artifacts import Artifact, ConstrainFn, DiscreteFn, GeneratedModule, StepFn
 from ..backend_spec import Backend
 from ..payloads import is_payload_ref, payload_ref_to_summary, resolve_payload_refs
 from .variable import VariableView
@@ -24,7 +23,7 @@ class CompiledModel(Generic[ArrayT]):
     backend: Backend[ArrayT]
 
     dt: float = 0.0
-    source_path: str | None = None
+    artifact: Artifact | None = None
 
     x: VariableView[ArrayT] = field(init=False)
     xdot: VariableView[ArrayT] = field(init=False)
@@ -68,10 +67,6 @@ class CompiledModel(Generic[ArrayT]):
         return self.module.constrain_fn
 
     @property
-    def source_code(self) -> str:
-        return self.module.source_code
-
-    @property
     def n_x(self) -> int:
         return self.module.n_x
 
@@ -96,10 +91,6 @@ class CompiledModel(Generic[ArrayT]):
         return self.module.n_y
 
     @property
-    def source_path_str(self) -> str | None:
-        return self.source_path
-
-    @property
     def param_defaults(self) -> dict[str, object]:
         return cast(dict[str, object], resolve_payload_refs(self.plan.param_defaults))
 
@@ -121,54 +112,43 @@ class CompiledModel(Generic[ArrayT]):
         )
 
     def dump(self) -> dict[str, object]:
-        snippet = (
-            self.source_code[:500] + "..."
-            if len(self.source_code) > 500
-            else self.source_code
-        )
         return {
             "backend": self.backend.name,
             "dt": self.dt,
-            "source_code_snippet": snippet,
             "n_x": self.n_x,
             "n_u": self.n_u,
             "n_y": self.n_y,
             "execution_order": list(self.plan.execution_order),
+            "artifact_key": self.artifact.key if self.artifact is not None else None,
         }
 
-    def export_layout_markdown(
-        self,
-        path: str | Path | None = None,
-        *,
-        include_defaults: bool = False,
-    ) -> str:
-        """Export Markdown documentation for x/xdot/xd/u/p/y vector layouts."""
-        sections = [
-            ("x", self.x),
-            ("xdot", self.xdot),
-            ("xd", self.xd),
-            ("u", self.u),
-            ("p", self.p),
-            ("y", self.y),
-        ]
-        lines = [
-            "# FlyRuler Vector Layout",
-            "",
-            f"- backend: `{self.backend.name}`",
-            f"- dt: `{self.dt}`",
-            "",
-        ]
-        lines.extend(_generated_code_interface_markdown(self))
-        for name, view in sections:
-            lines.extend(_layout_section_markdown(name, view, include_defaults))
-        text = "\n".join(lines).rstrip() + "\n"
-        if path is not None:
-            Path(path).write_text(text, encoding="utf-8")
-        return text
+
+def render_layout_markdown(
+    model: CompiledModel[Any], *, include_defaults: bool = False
+) -> str:
+    """Render the layout document stored with a backend artifact."""
+    sections = [
+        ("x", model.x),
+        ("xdot", model.xdot),
+        ("xd", model.xd),
+        ("u", model.u),
+        ("p", model.p),
+        ("y", model.y),
+    ]
+    lines = [
+        "# FlyRuler Vector Layout",
+        "",
+        f"- backend: `{model.backend.name}`",
+        f"- dt: `{model.dt}`",
+        "",
+    ]
+    lines.extend(_generated_code_interface_markdown(model))
+    for name, view in sections:
+        lines.extend(_layout_section_markdown(name, view, include_defaults))
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def _generated_code_interface_markdown(model: CompiledModel[Any]) -> list[str]:
-    source = model.source_path_str or "<generated module path>"
     return [
         "## Generated Code Interface",
         "",
@@ -178,12 +158,13 @@ def _generated_code_interface_markdown(model: CompiledModel[Any]) -> list[str]:
         "",
         "### Files",
         "",
-        f"- source: `{source}`",
-        "- assets: `<same basename>_assets.npz` when external payloads are used",
-        "- layout: `<same basename>_layout.md` when generated via "
-        "`CompilerSpec(output_dir=...)`",
+        "- source: `Artifact.files[ArtifactFile.BACKEND_SOURCE]`",
+        "- assets: referenced by the adjacent artifact `manifest.json` when "
+        "external payloads are used",
+        "- layout: `generated_<backend>_layout.md` in the same backend artifact",
         "",
-        "Keep the `.npz` asset file in the same directory as the generated `.py` file.",
+        "When external payloads exist, preserve the backend manifest and its "
+        "relative reference to the system-level `assets.npz` file.",
         "",
         "### Module constants",
         "",

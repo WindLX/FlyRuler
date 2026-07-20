@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use slotmap::SecondaryMap;
 
 use crate::error::{FlyRulerError, FlyRulerResult};
@@ -9,7 +10,7 @@ use crate::model::entity::PortKind;
 ///
 /// The routing table resolves proxy chains and provides a direct mapping
 /// from any input port to the actual output port that provides its value.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RoutingTable {
     /// Map from sink port to source port (after resolving proxies)
     routes: SecondaryMap<PortId, PortId>,

@@ -1,5 +1,6 @@
 use petgraph::algo::{tarjan_scc, toposort};
 use petgraph::graph::{DiGraph, NodeIndex};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use crate::error::{FlyRulerError, FlyRulerResult};
@@ -13,7 +14,7 @@ use super::route::RoutingTable;
 ///
 /// Blocks are sorted based on their data dependencies, ensuring that
 /// a block's inputs are computed before the block itself executes.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExecutionSchedule {
     /// Blocks in execution order
     order: Vec<BlockId>,

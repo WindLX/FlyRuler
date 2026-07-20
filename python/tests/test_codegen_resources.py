@@ -16,11 +16,10 @@ import numpy as np
 import pytest
 from fly_ruler_core import CompiledModel
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen import (
-    CasADiCodeGen,
-    JAXCodeGen,
-    NumPyCodeGen,
-)
+from fly_ruler_core.artifact_store import _system_schema
+from fly_ruler_core.codegen.casadi_backend import CasADiCodeGen
+from fly_ruler_core.codegen.jax_backend import JAXCodeGen
+from fly_ruler_core.codegen.numpy_backend import NumPyCodeGen
 
 from .test_api_compliance import _NumpyMiniBackend
 
@@ -39,7 +38,7 @@ def _compile_model(
         backend_cls = NumPyCodeGen
     plan = PyCompiler.compile_from_builder(builder)
     gen = backend_cls()
-    module = gen.generate(plan, resource_map=resource_map)
+    module = gen.compile(plan, resource_map=resource_map)
     return CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
 
@@ -52,7 +51,7 @@ def _compile_source(
         backend_cls = NumPyCodeGen
     plan = PyCompiler.compile_from_builder(builder)
     gen = backend_cls()
-    return gen.generate_source(plan)
+    return gen._render_source(plan)
 
 
 def _make_simple_resource_data(
@@ -340,7 +339,7 @@ class TestResourceInjection:
                 [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
             ),
         }
-        module = gen.generate(plan, resource_map=resource_data)
+        module = gen.compile(plan, resource_map=resource_data)
         model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
@@ -510,7 +509,7 @@ class TestCasADiResourceRuntime:
 
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiCodeGen()
-        module = gen.generate(plan, resource_map=resource_data)
+        module = gen.compile(plan, resource_map=resource_data)
         model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
@@ -546,7 +545,7 @@ class TestCasADiResourceRuntime:
 
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiCodeGen()
-        module = gen.generate(plan, resource_map=resource_data)
+        module = gen.compile(plan, resource_map=resource_data)
         model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
         u_flat = model.u.build({"alpha": np.array([1.0])})
@@ -585,7 +584,7 @@ class TestJAXResourceRuntime:
         }
         plan = PyCompiler.compile_from_builder(builder)
         gen = JAXCodeGen()
-        module = gen.generate(plan, resource_map=resource_data)
+        module = gen.compile(plan, resource_map=resource_data)
         model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
@@ -700,7 +699,7 @@ class TestResourceEdgeCases:
     def test_resource_payload_lives_in_schema_and_plan(self):
         """Resource table data is carried by Rust-owned IR/plan."""
         builder = _make_interpolator_system()
-        schema = builder.to_schema_dict()
+        schema = builder._artifact_schema()
         path = next(path for path in builder.resource_paths if "cl" in path)
 
         schema_resource = schema["resources"][path]
@@ -787,7 +786,7 @@ class TestResourceEdgeCases:
         result = model.y.read(y_flat)["y"]
         np.testing.assert_allclose(result, np.array([50.0]), atol=0.1)
 
-    def test_large_resource_externalized_and_output_dir_assets_load(self, tmp_path):
+    def test_large_resource_externalized_and_artifact_assets_load(self, tmp_path):
         @fr.block
         def Lookup():
             x = fr.input("x", (1,))
@@ -807,26 +806,28 @@ class TestResourceEdgeCases:
             fr.export(y=lk.y)
 
         builder = S(name="Root")
-        schema = fr.dump_system(builder)
+        schema = _system_schema(builder, include_exprs=False)
         resource = schema["resources"]["Root.lk::tbl"]
         assert resource["data"]["values"]["__flyruler_payload__"] == "external_array"
 
         model = fr.Compiler(
             fr.CompilerSpec(
                 backend=fr.backends.numpy,
-                output_dir=str(tmp_path),
+                artifact_dir=tmp_path,
             )
         ).compile(builder)
-        assert (tmp_path / "generated_numpy_assets.npz").exists()
-        assert (tmp_path / "generated_numpy_layout.md").exists()
+        assert model.artifact is not None
+        output_dir = model.artifact.path
+        assert (output_dir.parents[2] / "system" / "assets.npz").exists()
+        assert (output_dir / "generated_numpy_layout.md").exists()
 
-        source = (tmp_path / "generated_numpy_flyruler.py").read_text()
+        source = (output_dir / "generated_numpy_flyruler.py").read_text()
         assert "1999.0" not in source
         assert "_load_payload_array" in source
 
         spec = importlib.util.spec_from_file_location(
             "generated_numpy_flyruler",
-            tmp_path / "generated_numpy_flyruler.py",
+            output_dir / "generated_numpy_flyruler.py",
         )
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)

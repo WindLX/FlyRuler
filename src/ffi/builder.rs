@@ -417,12 +417,12 @@ impl PyIrBuilder {
 
     /// Build a normalized schema dict directly (bypassing JSON round-trip).
     #[pyo3(signature = (*, include_exprs=true))]
-    fn to_schema_dict<'py>(
+    fn _artifact_schema<'py>(
         &self,
         py: Python<'py>,
         include_exprs: bool,
     ) -> PyResult<Bound<'py, PyDict>> {
-        crate::ffi::utils::system_ir_to_schema_dict(&self.ir, py, include_exprs)
+        crate::ffi::utils::system_ir_to_artifact_schema(&self.ir, py, include_exprs)
     }
 
     #[getter]

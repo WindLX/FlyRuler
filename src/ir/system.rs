@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use super::expr::ExprNode;
 use super::kind::ResourceKind;
 use super::port::{PortDecl, PortIr};
-use super::serde_helpers::{deserialize_dim_opt, deserialize_dim_vec};
+use super::serde_helpers::{
+    deserialize_dim_opt, deserialize_dim_vec, serialize_dim_opt, serialize_dim_vec,
+};
 use crate::model::Dimension;
 use crate::model::path::{BLOCK_SEPARATOR, ROOT_NAME, make_block_path};
 
@@ -152,23 +154,38 @@ pub struct ResourceIr {
     #[serde(default)]
     pub data: serde_json::Value,
     #[serde(default)]
-    #[serde(deserialize_with = "deserialize_dim_vec")]
+    #[serde(
+        serialize_with = "serialize_dim_vec",
+        deserialize_with = "deserialize_dim_vec"
+    )]
     pub input_dims: Vec<Dimension>,
     #[serde(default)]
-    #[serde(deserialize_with = "deserialize_dim_opt")]
+    #[serde(
+        serialize_with = "serialize_dim_opt",
+        deserialize_with = "deserialize_dim_opt"
+    )]
     pub output_dim: Option<Dimension>,
     #[serde(default)]
-    #[serde(deserialize_with = "deserialize_dim_opt")]
+    #[serde(
+        serialize_with = "serialize_dim_opt",
+        deserialize_with = "deserialize_dim_opt"
+    )]
     pub value_shape: Option<Dimension>,
     #[serde(default)]
-    #[serde(deserialize_with = "deserialize_dim_opt")]
+    #[serde(
+        serialize_with = "serialize_dim_opt",
+        deserialize_with = "deserialize_dim_opt"
+    )]
     pub grid_shape: Option<Dimension>,
     #[serde(default)]
     pub method: Option<String>,
     #[serde(default)]
     pub n_out: Option<usize>,
     #[serde(default)]
-    #[serde(deserialize_with = "deserialize_dim_opt")]
+    #[serde(
+        serialize_with = "serialize_dim_opt",
+        deserialize_with = "deserialize_dim_opt"
+    )]
     pub output_shape: Option<Dimension>,
 }
 

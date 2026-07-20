@@ -4,10 +4,10 @@
 //! stable error codes, and [`DiagnosticCollector`] for accumulating
 //! them during validation.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Severity level of a diagnostic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiagnosticLevel {
     Error,
     Warning,
@@ -15,7 +15,7 @@ pub enum DiagnosticLevel {
 }
 
 /// A structured diagnostic message with code, location, and optional help.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Diagnostic {
     pub level: DiagnosticLevel,
     /// Stable error code, e.g. `"flyruler::semantic::dim_mismatch"`.

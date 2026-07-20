@@ -1,58 +1,56 @@
-"""FlyRuler CodeGen — code generation backends.
+"""CasADi-derived native and source-project code generation."""
 
-Generates pure Python source code from a ``PyCompiledPlan``, eliminating
-runtime AST interpretation overhead.
+from __future__ import annotations
 
-Architecture
-------------
-- ``CodeGenBackend`` (ABC) — abstract interface for all backends
-- ``PythonModuleCodeGen`` — template-method base with shared module structure
-  (unpack/pack, block functions, system-level orchestration). Backends
-  only need to implement expression lowering and a few hooks.
-- ``NumPyCodeGen`` — NumPy backend (~250 lines of backend-specific code)
-- ``GeneratedModule`` — output container (artifacts.py)
+from typing import TYPE_CHECKING, overload
 
-Usage::
+from .project import CodegenProject
+from .spec import (
+    CodegenSpec,
+    CppProjectCodegenSpec,
+    NativeCodegenSpec,
+    Px4ModuleCodegenSpec,
+)
 
-    from fly_ruler_core.codegen import NumPyCodeGen
-    from fly_ruler_core import backends
-    from fly_ruler_core.runtime import CompiledModel
+if TYPE_CHECKING:
+    import casadi as ca
+    import numpy as np
+    from numpy.typing import NDArray
 
-    gen = NumPyCodeGen()
-    module = gen.generate(plan, resource_map=...)
-    model = CompiledModel(module, plan, backend=backends.numpy)
-    xdot, xd_next, y, effects = model.continuous_fn(t, x0, xd0, u0, p0)
-"""
-
-from typing import Any
-
-from ..artifacts import GeneratedModule
-from .backend import CodeGenBackend
-from .structural_codegen import PythonModuleCodeGen, StructuralCodeGen
+    from ..runtime import CompiledModel
 
 
-def __getattr__(name: str) -> Any:
-    if name == "NumPyCodeGen":
-        from .numpy_backend import NumPyCodeGen
+@overload
+def codegen(
+    model: CompiledModel[ca.SX], spec: NativeCodegenSpec
+) -> CompiledModel[NDArray[np.float64]]: ...
 
-        return NumPyCodeGen
-    if name == "JAXCodeGen":
-        from .jax_backend import JAXCodeGen
 
-        return JAXCodeGen
-    if name == "CasADiCodeGen":
-        from .casadi_backend import CasADiCodeGen
+@overload
+def codegen(
+    model: CompiledModel[ca.SX],
+    spec: CppProjectCodegenSpec | Px4ModuleCodegenSpec,
+) -> CodegenProject: ...
 
-        return CasADiCodeGen
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+def codegen(model: CompiledModel[ca.SX], spec: CodegenSpec) -> object:
+    """Generate a native module or standalone project from a CasADi model."""
+    try:
+        from .api import codegen as generate
+    except ModuleNotFoundError as error:
+        if error.name not in {"casadi", "pybind11"}:
+            raise
+        raise ImportError(
+            "Code generation requires 'fly-ruler-core[casadi]'."
+        ) from error
+    return generate(model, spec)
 
 
 __all__ = [
-    "CasADiCodeGen",
-    "CodeGenBackend",
-    "GeneratedModule",
-    "JAXCodeGen",
-    "NumPyCodeGen",
-    "PythonModuleCodeGen",
-    "StructuralCodeGen",
+    "CodegenProject",
+    "CodegenSpec",
+    "CppProjectCodegenSpec",
+    "NativeCodegenSpec",
+    "Px4ModuleCodegenSpec",
+    "codegen",
 ]

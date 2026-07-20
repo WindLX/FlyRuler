@@ -19,17 +19,17 @@ from __future__ import annotations
 
 import fly_ruler_core as fr
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen import CasADiCodeGen
+from fly_ruler_core.codegen.casadi_backend import CasADiCodeGen
 
 
 def _compile_casadi(builder: fr.PyIrBuilder) -> str:
     """Compile with CasADi CodeGen, return generated source code.
 
-    Uses ``generate_source()`` so the tests work WITHOUT CasADi installed.
+    Uses ``private renderer`` so the tests work WITHOUT CasADi installed.
     """
     plan = PyCompiler.compile_from_builder(builder)
     gen = CasADiCodeGen()
-    return gen.generate_source(plan)
+    return gen._render_source(plan)
 
 
 # =============================================================================

@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import CompiledModel
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen import NumPyCodeGen
+from fly_ruler_core.codegen.numpy_backend import NumPyCodeGen
 
 from .test_api_compliance import _NumpyMiniBackend
 
@@ -27,7 +27,7 @@ def _compile_codegen(builder: fr.PyIrBuilder) -> tuple[CompiledModel, str]:
     """Compile with codegen, return model + generated source."""
     plan = PyCompiler.compile_from_builder(builder)
     gen = NumPyCodeGen()
-    module = gen.generate(plan)
+    module = gen.compile(plan)
     model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
     return model, module.source_code
 
@@ -860,7 +860,7 @@ class TestEdgeCases:
         # Euler
         plan = PyCompiler.compile_from_builder(builder)
         gen_euler = NumPyCodeGen()
-        mod_euler = gen_euler.generate(plan, dt=0.01, integrator="euler")
+        mod_euler = gen_euler.compile(plan, dt=0.01, integrator="euler")
         model_euler = CompiledModel(
             mod_euler, plan, backend=_NumpyMiniBackend.as_backend()
         )
@@ -871,7 +871,7 @@ class TestEdgeCases:
 
         # RK4
         gen_rk4 = NumPyCodeGen()
-        mod_rk4 = gen_rk4.generate(plan, dt=0.01, integrator="rk4")
+        mod_rk4 = gen_rk4.compile(plan, dt=0.01, integrator="rk4")
         model_rk4 = CompiledModel(mod_rk4, plan, backend=_NumpyMiniBackend.as_backend())
         x_rk4, _, _, _ = model_rk4.discrete_fn(
             0.0, x0, model_rk4.xd.build(), u0, model_rk4.p.build()
@@ -901,7 +901,7 @@ class TestEdgeCases:
         # Euler
         plan = PyCompiler.compile_from_builder(builder)
         gen_euler = NumPyCodeGen()
-        mod_euler = gen_euler.generate(plan, dt=0.01, integrator="euler")
+        mod_euler = gen_euler.compile(plan, dt=0.01, integrator="euler")
         model_euler = CompiledModel(
             mod_euler, plan, backend=_NumpyMiniBackend.as_backend()
         )
@@ -921,7 +921,7 @@ class TestEdgeCases:
 
         # Midpoint
         gen_mp = NumPyCodeGen()
-        mod_mp = gen_mp.generate(plan, dt=0.01, integrator="midpoint")
+        mod_mp = gen_mp.compile(plan, dt=0.01, integrator="midpoint")
         model_mp = CompiledModel(mod_mp, plan, backend=_NumpyMiniBackend.as_backend())
         x_mp = x0
         xd_mp = model_mp.xd.build()
@@ -976,7 +976,7 @@ class TestEdgeCases:
 
         plan = PyCompiler.compile_from_builder(S(name="test"))
         gen = NumPyCodeGen()
-        src = gen.generate_source(plan, integrator="rk4")
+        src = gen._render_source(plan, integrator="rk4")
         assert "inlined RK4" in src
         assert "Stage 0" in src
         assert "Stage 1" in src
@@ -1145,7 +1145,7 @@ class TestScalarLiteralLowering:
 
         plan = PyCompiler.compile_from_builder(S())
         gen = NumPyCodeGen()
-        module = gen.generate(plan)
+        module = gen.compile(plan)
         x0 = np.zeros(module.n_x)
         u0 = np.zeros(module.n_u)
         p0 = np.zeros(module.n_p)
@@ -1174,7 +1174,7 @@ class TestScalarLiteralLowering:
 
         plan = PyCompiler.compile_from_builder(S())
         gen = NumPyCodeGen()
-        src = gen.generate_source(plan)
+        src = gen._render_source(plan)
         # Must NOT have np.asarray([np.asarray(...)]) pattern
         # A correct pattern: np.asarray([value]).flatten() where value is bare float
         assert "np.asarray([np.asarray(" not in src, (
@@ -1232,7 +1232,7 @@ class TestSO3Integration:
 
         plan = PyCompiler.compile_from_builder(self._make_rotor_system())
         gen = NumPyCodeGen()
-        module = gen.generate(plan)
+        module = gen.compile(plan)
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
         u0 = np.array([0.1, 0.2, 0.3])
         xdot, _, y, _ = module.continuous_fn(0.0, x0, np.zeros(0), u0, np.zeros(0))
@@ -1245,7 +1245,7 @@ class TestSO3Integration:
 
         plan = PyCompiler.compile_from_builder(self._make_rotor_system())
         gen = NumPyCodeGen()
-        module = gen.generate(plan)
+        module = gen.compile(plan)
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
         u0 = np.array([0.0, 0.0, 0.5])  # rotate around z
         x = x0
@@ -1269,7 +1269,7 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         plan = PyCompiler.compile_from_builder(self._make_matrix_rotor_system())
-        module = NumPyCodeGen().generate(
+        module = NumPyCodeGen().compile(
             plan,
             dt=0.01,
             integrator="rk4",
@@ -1291,7 +1291,7 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         plan = PyCompiler.compile_from_builder(self._make_matrix_rotor_system())
-        module = NumPyCodeGen().generate(plan, dt=0.2, integrator="rk4")
+        module = NumPyCodeGen().compile(plan, dt=0.2, integrator="rk4")
         x, *_ = module.discrete_fn(
             0.0,
             np.eye(3).reshape(-1),
@@ -1326,7 +1326,8 @@ class TestSO3Integration:
         info = model.x.info("Root.rotor::rotation_matrix")
         assert info.manifold == "SO3"
         assert info.representation == "RotationMatrix"
-        markdown = model.export_layout_markdown()
+        assert model.artifact is not None
+        markdown = model.artifact.files[fr.ArtifactFile.LAYOUT].read_text()
         assert "RotationMatrix" in markdown
         assert "row-major 3x3 storage" in markdown
 
@@ -1344,7 +1345,7 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         plan = PyCompiler.compile_from_builder(self._make_matrix_rotor_system())
-        source = NumPyCodeGen().generate_source(plan, so3_integrator=so3_integrator)
+        source = NumPyCodeGen()._render_source(plan, so3_integrator=so3_integrator)
 
         assert expected_helper in source
         assert excluded_helper not in source
@@ -1374,7 +1375,7 @@ class TestSO3Integration:
             fr.export()
 
         plan = PyCompiler.compile_from_builder(S())
-        module = NumPyCodeGen().generate(plan, dt=0.1, integrator="rk4")
+        module = NumPyCodeGen().compile(plan, dt=0.1, integrator="rk4")
         segments = {item.path: item for item in plan.layout.manifold_segments_plan}
         x = np.zeros(module.n_x)
         quat_segment = segments["Root.mixed::quat"]
@@ -1411,7 +1412,7 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         plan = PyCompiler.compile_from_builder(self._make_rotor_system())
-        module = NumPyCodeGen().generate(plan)
+        module = NumPyCodeGen().compile(plan)
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
 
         with warnings.catch_warnings():
@@ -1432,7 +1433,7 @@ class TestSO3Integration:
 
         plan = PyCompiler.compile_from_builder(self._make_rotor_system())
         gen = NumPyCodeGen()
-        module = gen.generate(plan, integrator="rk4")
+        module = gen.compile(plan, integrator="rk4")
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
         u0 = np.array([0.0, 0.1, 0.0])
         x = x0
@@ -1456,7 +1457,7 @@ class TestSO3Integration:
 
         plan = PyCompiler.compile_from_builder(self._make_rotor_system())
         gen = NumPyCodeGen()
-        src = gen.generate_source(plan)
+        src = gen._render_source(plan)
         assert "_so3_rkmk_sum" in src
         assert "def _so3_quat_exp" in src
         assert "def _so3_tangent_quat" not in src
@@ -1468,7 +1469,7 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         plan = PyCompiler.compile_from_builder(self._make_rotor_system())
-        src = NumPyCodeGen().generate_source(plan, so3_integrator="projected")
+        src = NumPyCodeGen()._render_source(plan, so3_integrator="projected")
         assert "_so3_projected_sum" in src
         assert "_so3_rkmk_sum" not in src
         assert "def _so3_tangent_quat" in src
@@ -1480,7 +1481,7 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         plan = PyCompiler.compile_from_builder(self._make_rotor_system())
-        module = NumPyCodeGen().generate(plan, so3_integrator="projected")
+        module = NumPyCodeGen().compile(plan, so3_integrator="projected")
         x = np.array([1.0, 0.0, 0.0, 0.0])
         xd = np.zeros(0)
         u = np.array([0.0, 0.0, 0.5])
@@ -1499,8 +1500,8 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         plan = PyCompiler.compile_from_builder(self._make_rotor_system())
-        rkmk = NumPyCodeGen().generate(plan, dt=1e-4, so3_integrator="rkmk")
-        projected = NumPyCodeGen().generate(plan, dt=1e-4, so3_integrator="projected")
+        rkmk = NumPyCodeGen().compile(plan, dt=1e-4, so3_integrator="rkmk")
+        projected = NumPyCodeGen().compile(plan, dt=1e-4, so3_integrator="projected")
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
         u = np.array([0.1, -0.2, 0.3])
 
@@ -1514,7 +1515,7 @@ class TestSO3Integration:
 
         plan = PyCompiler.compile_from_builder(self._make_rotor_system())
         with pytest.raises(ValueError, match="so3_integrator"):
-            NumPyCodeGen().generate_source(plan, so3_integrator="bad")
+            NumPyCodeGen()._render_source(plan, so3_integrator="bad")
 
     def test_invalid_compiler_spec_so3_integrator_reports_clear_error(self):
         """Public CompilerSpec validates SO3 strategy names."""
@@ -1540,8 +1541,8 @@ class TestSO3Integration:
             fr.export(y=p.y)
 
         plan = PyCompiler.compile_from_builder(S())
-        rkmk = NumPyCodeGen().generate(plan, so3_integrator="rkmk")
-        projected = NumPyCodeGen().generate(plan, so3_integrator="projected")
+        rkmk = NumPyCodeGen().compile(plan, so3_integrator="rkmk")
+        projected = NumPyCodeGen().compile(plan, so3_integrator="projected")
         args = (0.0, np.array([1.0]), np.zeros(0), np.array([2.0]), np.zeros(0))
         np.testing.assert_allclose(
             projected.discrete_fn(*args)[0],

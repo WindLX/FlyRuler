@@ -90,9 +90,8 @@ class GeneratedModel:
     n_u: int
     n_y: int
 
-    # === 生成的源代码（调试用）===
-    source_code: str
-    source_path: str | None
+    # === 持久编译产物 ===
+    artifact: Artifact | None
 ```
 
 ### 2.2 VariableSpace

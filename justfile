@@ -52,7 +52,15 @@ build-clean: clean build
 # 运行 Python 单元测试
 test-python: build-dev
     echo "Running Python tests..."
-    uv run pytest python/tests -v
+    uv run --extra casadi pytest python/tests -v
+
+# 运行 native/C++/PX4 codegen 测试
+test-codegen: build-dev
+    uv run --extra casadi pytest python/tests/codegen -v
+
+# 运行 native codegen 示例
+example-codegen: build-dev
+    uv run --extra casadi python python/examples/codegen_demo.py
 
 # 运行 Rust 单元测试
 test-rust:

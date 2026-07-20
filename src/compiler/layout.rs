@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use crate::error::FlyRulerResult;
@@ -6,7 +7,7 @@ use crate::model::Topology;
 use crate::model::entity::PortKind;
 use crate::model::types::{Dimension, Manifold, SO3Representation};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManifoldSegment {
     pub(crate) port_id: PortId,
     pub(crate) manifold: Manifold,
@@ -22,7 +23,7 @@ pub struct ManifoldSegment {
 ///
 /// This is used to manage the layout of state vectors, input vectors,
 /// output vectors, etc. for efficient computation.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SignalMapping {
     /// Map from port ID to (start_index, dimension)
     port_layout: HashMap<PortId, (usize, Dimension)>,
@@ -78,7 +79,7 @@ impl SignalMapping {
 /// This is used to track the manifold type (Euclidean, SO3, etc.)
 /// for each state port, which is essential for proper state integration
 /// and numerical computation.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ManifoldMapping {
     /// Map from port ID to manifold type
     port_manifolds: HashMap<PortId, Manifold>,
@@ -102,7 +103,7 @@ impl ManifoldMapping {
 /// This is used for dynamic effect signals that are discovered
 /// during tracing phase of compilation. Unlike SignalMapping which uses
 /// PortId, this uses string paths like "block_name.effect_name".
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct EffectLayout {
     /// Map from effect path to (start_index, dimension)
     effect_layout: HashMap<String, (usize, Dimension)>,
@@ -176,7 +177,7 @@ impl EffectLayout {
 }
 
 /// Dimensions of a compiled model.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModelDimensions {
     /// Number of continuous states (x)
     pub(crate) n_continuous_states: usize,
@@ -191,7 +192,7 @@ pub struct ModelDimensions {
 }
 
 /// Manages the layout of various signal vectors in the compiled model.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VectorLayout {
     /// Continuous state vector layout: x
     pub(crate) continuous_states: SignalMapping,

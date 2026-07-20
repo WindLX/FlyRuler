@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+
 from .numpy_like_expr_lower import NumPyLikeExpressionLowerer
 from .structural_codegen import PythonModuleCodeGen
 
@@ -65,7 +67,7 @@ class NumPyCodeGen(NumPyLikeExpressionLowerer, PythonModuleCodeGen):
             return self._list_to_np(value)
         if isinstance(value, str):
             return repr(value)
-        if hasattr(value, "tolist"):
+        if isinstance(value, np.ndarray):
             return self._list_to_np(value.tolist())
         return f"np.array({value!r})"
 

@@ -8,8 +8,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyBytes, PyDict};
+use serde::{Deserialize, Serialize};
 
 use crate::compiler::artifact::CompiledPlan;
 use crate::compiler::check::validate;
@@ -403,6 +405,15 @@ pub struct PyCompiledPlan {
     inner: CompiledPlan,
 }
 
+const COMPILED_PLAN_SCHEMA_VERSION: u32 = 2;
+const COMPILED_PLAN_RECURSION_LIMIT: usize = 2048;
+
+#[derive(Serialize, Deserialize)]
+struct CompiledPlanEnvelope {
+    schema_version: u32,
+    plan: CompiledPlan,
+}
+
 impl PyCompiledPlan {
     pub fn new(inner: CompiledPlan) -> Self {
         Self { inner }
@@ -453,6 +464,39 @@ impl PyCompiledPlan {
 
 #[pymethods]
 impl PyCompiledPlan {
+    /// Serialize the complete compiled plan as a versioned zstd payload.
+    pub fn to_artifact_bytes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let envelope = CompiledPlanEnvelope {
+            schema_version: COMPILED_PLAN_SCHEMA_VERSION,
+            plan: self.inner.clone(),
+        };
+        let mut encoded = Vec::new();
+        ciborium::into_writer(&envelope, &mut encoded)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        let compressed = zstd::stream::encode_all(encoded.as_slice(), 3)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        Ok(PyBytes::new(py, &compressed))
+    }
+
+    /// Restore a compiled plan previously produced by `to_artifact_bytes`.
+    #[staticmethod]
+    pub fn from_artifact_bytes(data: &[u8]) -> PyResult<Self> {
+        let encoded = zstd::stream::decode_all(data)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        let envelope: CompiledPlanEnvelope = ciborium::de::from_reader_with_recursion_limit(
+            encoded.as_slice(),
+            COMPILED_PLAN_RECURSION_LIMIT,
+        )
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        if envelope.schema_version != COMPILED_PLAN_SCHEMA_VERSION {
+            return Err(PyValueError::new_err(format!(
+                "unsupported compiled plan schema version {}; expected {}",
+                envelope.schema_version, COMPILED_PLAN_SCHEMA_VERSION
+            )));
+        }
+        Ok(Self::new(envelope.plan))
+    }
+
     // --- Analysis getters (path-keyed) ---
 
     #[getter]

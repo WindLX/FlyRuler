@@ -864,10 +864,7 @@ class GeneratedModule:
     discrete_fn: Callable                # (t0, x0_flat, xd0_flat, u_flat, p_flat, steps) -> (x_next, xd_next, y, effects)
     constrain_fn: Callable               # (x_flat, p_flat) -> x_constrained_flat
 
-    # 元数据
-    report: CompilationReport            # 原始编译报告
-    source_code: str                     # 生成的源代码（用于调试）
-    source_path: str | None              # 源代码文件路径
+    # source text 仅在 compiler 与 ArtifactStore 内部流转；运行时模型通过 ArtifactFile 访问落盘产物
 
     # 维度信息
     n_x: int                             # 连续状态维度
@@ -884,11 +881,12 @@ class GeneratedModule:
 @dataclass
 class CompilerSpec:
     """编译规格 — 单字段控制 codegen + runtime backend。"""
-    backend: str = "numpy"            # "numpy" / "casadi" / "jax"
+    backend: Backend = backends.numpy  # backends.numpy / casadi / jax
     integrator: str | None = None     # "euler" / "rk4" / … (默认 "euler")
     so3_integrator: SO3Integrator = "rkmk"      # "rkmk" / "projected"
     dt: float = 0.01
-    output_dir: str | None = None     # 可选：导出生成源码到文件系统
+    artifact_dir: Path = Path("build/flyruler")
+    cache_policy: ArtifactCachePolicy = "reuse"
 
 class Compiler(Generic[Symbol]):
     """将 PyIrBuilder 编译为 CompiledModel。"""
@@ -896,35 +894,12 @@ class Compiler(Generic[Symbol]):
     def __init__(self, spec: CompilerSpec | None = None):
         self.spec = spec or CompilerSpec()
 
-    def compile(
-        self,
-        source: PyIrBuilder,
-        backend: type | None = None,  # 可选覆盖 runtime backend
-    ) -> CompiledModel:
-        """编译 source 为 CompiledModel。
-        
-        backend 若为 None 则从 CompilerSpec.backend 自动解析。
-        """
-        plan = PyCompiler.compile_from_builder(source)
+    def compile(self, source: PyIrBuilder) -> CompiledModel:
+        """按 SystemIR 内容键查询 artifact，命中时恢复，否则编译并发布。"""
 
-        # 收集 resource 数据
-        resource_map = {path: self._get_resource_data(path) 
-                        for path in source.resource_paths}
-
-        codegen = self._get_codegen_backend()  # 从 spec.backend 解析
-        module = codegen.generate(
-            plan, resource_map=resource_map,
-            dt=self.spec.dt, integrator=self.spec.integrator or "euler",
-            so3_integrator=self.spec.so3_integrator,
-            output_dir=self.spec.output_dir,
-        )
-
-        runtime_backend = backend if backend is not None \
-                          else self._get_runtime_backend()
-        return CompiledModel(
-            module=module, plan=plan,
-            backend=runtime_backend, dt=self.spec.dt,
-        )
+    @staticmethod
+    def load_artifact(path: str | Path, *, backend: Backend | None = None) -> CompiledModel:
+        """从精确 backend manifest 恢复模型。"""
 ```
 
 ### 9.4 GeneratedModel（运行时接口）
@@ -1003,46 +978,36 @@ eval 模式已完全移除（Phase J，2026-06-06）。当前只有 CodeGen 模�
 
 ---
 
-## 11. 生成代码文件导出
+## 11. 编译产物与恢复
 
 ### 11.1 概述
 
-CodeGen 支持可选的 `output_dir` 参数，将生成的 Python 源码写入文件系统，方便用户直接阅读和调试生成的代码。
+`Compiler` 默认把轻量 SystemIR、外置 payload、压缩 plan、backend 源码和布局 Markdown 写入 `build/flyruler`。目录按 system、plan 和 backend 内容键分层，缓存命中发生在 Rust compiler 和 Python lowering 之前。
 
 ### 11.2 使用方式
 
-**CompilerSpec 配置：**
-
 ```python
-from fly_ruler_core import Compiler, CompilerSpec
+from pathlib import Path
 
-spec = CompilerSpec(
-    backend="numpy",      # 同时决定 codegen + runtime backend
+import fly_ruler_core as fr
+
+model = fr.Compiler(fr.CompilerSpec(
+    backend=fr.backends.numpy,
     integrator="rk4",
-    so3_integrator="rkmk",  # 默认；可选 "projected" 做 representation-specific projection
+    so3_integrator="rkmk",
     dt=0.01,
-    output_dir="./generated",  # 输出目录
-)
-compiler = Compiler(spec)
-model = compiler.compile(my_system())
-# 源码将写入 ./generated/<system_name>_numpy_flyruler.py
+    artifact_dir=Path("build/flyruler"),
+    cache_policy="reuse",
+)).compile(my_system())
+
+restored = fr.Compiler.load_artifact(model.artifact.manifest_path)
 ```
 
-**直接使用 CodeGen backend：**
-
-```python
-from fly_ruler_core.codegen import NumPyCodeGen
-
-gen = NumPyCodeGen()
-source = gen.generate_source(plan, output_dir="./generated")
-# 源码将写入 ./generated/<plan_name>_numpy_flyruler.py
-```
+`cache_policy` 可取 `reuse`、`rebuild`、`readonly` 和 `off`。`off` 是唯一的纯内存模式；其它模式均使用显式 artifact tree。
 
 ### 11.3 文件命名规则
 
-生成的文件命名格式为 `<plan_name>_<backend>_flyruler.py`：
-- `plan_name`: 系统名称（如 `MySystem`）
-- `backend`: CodeGen 后端名称（`numpy` / `casadi` / `jax`）
+backend 目录包含 `generated_<backend>_flyruler.py`、`generated_<backend>_layout.md` 和 `manifest.json`。CasADi backend 还保存三个标准 `.casadi` Function，使 native/C++/PX4 codegen 可跳过重复符号构图。
 
 ### 11.4 生成文件内容
 

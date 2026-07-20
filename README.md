@@ -51,18 +51,19 @@ def Demo():
     return fr.export(y=plant.y + gain.y)
 
 
-system_ir = Demo(name="demo")
-model = fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(
-    system_ir
-)
-p = model.p.build({})  # 缺失参数使用 fr.param(default=...)，否则补 0
+model = fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(Demo(name="demo"))
+x0 = model.x.build({"Root.plant::x": [0.0]})
+xd0 = model.xd.build()
+u0 = model.u.build({"Root::cmd": [1.0]})
+p0 = model.p.default()
 
 # 单步积分（使用内联 Butcher tableau 积分器，默认 Euler）
-x_next, xd_next, y, effects = model.discrete_fn(
-    t0=0.0, x0_flat=x0, xd0_flat=xd0,
-    u_flat=u0, p_flat=p0, 00,
-)
+x_next, xd_next, y, effects = model.discrete_fn(0.0, x0, xd0, u0, p0)
 ```
+
+默认编译产物写入项目的 `build/flyruler`，其中包含轻量 IR、压缩 Rust plan、backend 源码、外置 assets 和向量布局。`CompilerSpec.cache_policy` 支持 `reuse`、`rebuild`、`readonly` 和 `off`；`Compiler.load_artifact(model.artifact.path)` 可在新进程中精确恢复。
+
+安装 `fly-ruler-core[casadi]` 后，`fly_ruler_core.codegen` 还提供 pybind11 native module、通用 C++ project 和 PX4 external module 生成，不需要单独的 native extra。
 
 ## Python / Rust 边界
 
@@ -126,9 +127,9 @@ uv run pytest python/tests/test_codegen_backends.py -q \
 
 | 路径 | 职责 |
 | --- | --- |
-| `python/fly_ruler_core/core/api/` | `@fr.block`、`@fr.system`、声明函数、`fr.math`、`fr.resource` |
-| `python/fly_ruler_core/codegen/` | CodeGen 后端：StructuralCodeGen + Jinja2 模板 + NumPy/CasADi/JAX 实现 |
-| `python/fly_ruler_core/core/runtime/` | 编译产物运行时、变量空间 |
+| `python/fly_ruler_core/api/` | `@fr.block`、`@fr.system`、声明函数、`fr.math`、`fr.resource` |
+| `python/fly_ruler_core/codegen/` | NumPy/CasADi/JAX backend、native、C++ 与 PX4 codegen |
+| `python/fly_ruler_core/runtime/` | 编译产物运行时、变量空间 |
 | `python/fly_ruler_core/compiler.py` | `Compiler.compile(PyIrBuilder)` → CodeGen → CompiledModel |
 | `src/ir/` | Rust SystemIR、ExprNode、op registry、接口定义 |
 | `src/compiler/` | validate → materialize → route → layout → schedule → plan → artifact |

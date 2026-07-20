@@ -1,0 +1,26 @@
+#include "flyruler_model.hpp"
+
+#include <array>
+#include <iostream>
+
+int main() {
+    FlyRulerModel model;
+    std::array<double, FlyRulerModel::N_X> x{};
+    std::array<double, FlyRulerModel::N_XD> xd{};
+    std::array<double, FlyRulerModel::N_U> u{};
+    std::array<double, FlyRulerModel::N_P> p{};
+    std::array<double, FlyRulerModel::N_X> x_next{};
+    std::array<double, FlyRulerModel::N_XD> xd_next{};
+    std::array<double, FlyRulerModel::N_Y> y{};
+    std::array<double, FlyRulerModel::N_EFFECTS> effects{};
+
+    model.discrete(0.0, x.data(), xd.data(), u.data(), p.data(),
+                   x_next.data(), xd_next.data(), y.data(), effects.data());
+
+    std::cout << "x_next";
+    for (double value : x_next) std::cout << " " << value;
+    std::cout << "\ny";
+    for (double value : y) std::cout << " " << value;
+    std::cout << "\n";
+    return 0;
+}

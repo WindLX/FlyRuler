@@ -6,11 +6,55 @@ import the other for function signatures or generated module containers.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Generic, Protocol, TypeAlias, TypedDict, TypeVar
+from enum import StrEnum
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, Generic, Literal, Protocol, TypeAlias, TypedDict, TypeVar
 
 ArrayT = TypeVar("ArrayT")
 ArrayCovT = TypeVar("ArrayCovT", covariant=True)
+ArtifactKind = Literal["system", "plan", "backend", "native", "project"]
+
+
+class ArtifactFile(StrEnum):
+    """Stable roles for files published by the artifact store."""
+
+    SYSTEM_IR = "system_ir"
+    ASSETS = "assets"
+    COMPILED_PLAN = "compiled_plan"
+    PLAN_SUMMARY = "plan_summary"
+    BACKEND_SOURCE = "backend_source"
+    LAYOUT = "layout"
+    CONTINUOUS_FUNCTION = "continuous_function"
+    DISCRETE_FUNCTION = "discrete_function"
+    CONSTRAIN_FUNCTION = "constrain_function"
+    NATIVE_MODULE = "native_module"
+    GENERATED_C_SOURCE = "generated_c_source"
+    GENERATED_C_HEADER = "generated_c_header"
+    WRAPPER_SOURCE = "wrapper_source"
+    CMAKE_PROJECT = "cmake_project"
+    MODEL_INFO = "model_info"
+    README = "readme"
+    CONFIGURE_LOG = "configure_log"
+    BUILD_LOG = "build_log"
+
+
+@dataclass(frozen=True)
+class Artifact:
+    """Identity and location of a persistent compilation artifact."""
+
+    kind: ArtifactKind
+    key: str
+    path: Path
+    system_path: Path
+    manifest_path: Path
+    cache_hit: bool
+    files: Mapping[ArtifactFile, Path]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "files", MappingProxyType(dict(self.files)))
 
 
 class StepFn(Protocol[ArrayT]):

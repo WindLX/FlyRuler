@@ -31,7 +31,7 @@ from ..artifacts import (
     StepFn,
 )
 from ..basic import SO3Integrator
-from ..payloads import collect_payload_arrays, payload_expr, write_payload_npz
+from ..payloads import collect_payload_arrays, payload_expr
 from .backend import CodeGenBackend
 from .resources import (
     resource_map_from_plan,
@@ -259,25 +259,22 @@ class PythonModuleCodeGen(CodeGenBackend):
         return f"{self._alias}.reshape({expr}, {shape})"
 
     # =========================================================================
-    # Template method: generate() & generate_source()
+    # Backend compilation
     # =========================================================================
 
-    def generate_source(
+    def _render_source(
         self,
         plan: PyCompiledPlan,
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
-        output_dir: str | None = None,
     ) -> str:
         """Generate the complete Python source code (no exec).
 
         Returns the source text only — useful for tests that inspect
         generated code without needing the target library installed.
 
-        If *output_dir* is provided, the source is also written to
-        ``<output_dir>/<plan_name>_<backend>.py`` for user inspection.
         """
 
         if so3_integrator not in ("rkmk", "projected"):
@@ -301,8 +298,6 @@ class PythonModuleCodeGen(CodeGenBackend):
         ]
         so3_segments.sort(key=lambda segment: segment.storage_start)
 
-        plan_name = getattr(plan, "name", None) or "generated"
-        asset_filename = f"{plan_name}_{self.name}_assets.npz"
         payload_arrays = collect_payload_arrays(plan.param_defaults)
         payload_arrays.update(collect_payload_arrays(resource_map))
 
@@ -315,7 +310,7 @@ class PythonModuleCodeGen(CodeGenBackend):
         self._emit_extra_imports(w)
         w("")
         if payload_arrays:
-            self._emit_payload_loader(w, asset_filename)
+            self._emit_payload_loader(w)
 
         # ---- dimensions ----
         dims = layout.dimensions
@@ -376,30 +371,15 @@ class PythonModuleCodeGen(CodeGenBackend):
 
         source_text = "\n".join(lines)
 
-        # Optionally write generated source to disk for user inspection
-        if output_dir:
-            import os
-
-            os.makedirs(output_dir, exist_ok=True)
-            filename = f"{plan_name}_{self.name}_flyruler.py"
-            filepath = os.path.join(output_dir, filename)
-            if payload_arrays:
-                write_payload_npz(
-                    os.path.join(output_dir, asset_filename), payload_arrays
-                )
-            with open(filepath, "w", encoding="utf-8") as f:
-                f.write(source_text)
-
         return source_text
 
-    def generate(
+    def compile(
         self,
         plan: PyCompiledPlan,
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
-        output_dir: str | None = None,
     ) -> GeneratedModule[object]:
         """Generate a complete Python module from *plan*.
 
@@ -407,17 +387,24 @@ class PythonModuleCodeGen(CodeGenBackend):
         the canonical order, and then exec's the generated source to
         extract callables.  Subclasses normally don't need to override it.
 
-        If *output_dir* is provided, the generated source is written to
-        ``<output_dir>/<plan_name>_<backend>.py``.
         """
-        source_code = self.generate_source(
+        source_code = self._render_source(
             plan,
             resource_map,
             dt=dt,
             integrator=integrator,
             so3_integrator=so3_integrator,
-            output_dir=output_dir,
         )
+
+        return self.restore(plan, source_code, resource_map)
+
+    def restore(
+        self,
+        plan: PyCompiledPlan,
+        source_code: str,
+        resource_map: ResourceMap | None = None,
+    ) -> GeneratedModule[object]:
+        """Execute a persisted generated source without lowering the plan again."""
 
         # Execute the generated code to extract callables.
         resource_map = (
@@ -426,8 +413,7 @@ class PythonModuleCodeGen(CodeGenBackend):
         payload_arrays = collect_payload_arrays(plan.param_defaults)
         payload_arrays.update(collect_payload_arrays(resource_map))
         namespace: dict[str, object] = {"_EXTERNAL_PAYLOADS": payload_arrays}
-        compile(source_code, "<generated_fly_ruler>", "exec")
-        exec(source_code, namespace)
+        exec(compile(source_code, "<generated_fly_ruler>", "exec"), namespace)
 
         continuous_fn = namespace.get("continuous_fn")
         if continuous_fn is None:
@@ -462,17 +448,26 @@ class PythonModuleCodeGen(CodeGenBackend):
     # Structural emitters (shared across all backends)
     # =========================================================================
 
-    def _emit_payload_loader(self, w: _Emitter, asset_filename: str) -> None:
+    def _emit_payload_loader(self, w: _Emitter) -> None:
         """Emit helper used by generated modules for external payload arrays."""
-        w(f"_ASSET_FILENAME = {asset_filename!r}")
         w("_EXTERNAL_PAYLOADS = globals().get('_EXTERNAL_PAYLOADS', {})")
         w("def _load_payload_array(asset_key):")
         w("    if asset_key in _EXTERNAL_PAYLOADS:")
         w("        return _EXTERNAL_PAYLOADS[asset_key]")
         w("    import numpy as _np")
+        w("    import json as _json")
         w("    from pathlib import Path as _Path")
         w("    base = _Path(globals().get('__file__', '.')).resolve().parent")
-        w("    asset_path = base / _ASSET_FILENAME")
+        w("    manifest = _json.loads((base / 'manifest.json').read_text())")
+        w(
+            "    system_manifest_path = "
+            "(base / manifest['dependencies']['system']).resolve()"
+        )
+        w("    system_manifest = _json.loads(system_manifest_path.read_text())")
+        w(
+            "    asset_path = (system_manifest_path.parent / "
+            "system_manifest['files']['assets']['path']).resolve()"
+        )
         w("    with _np.load(asset_path, allow_pickle=False) as _payload_file:")
         w("        return _payload_file[asset_key]")
         w("")
@@ -599,18 +594,9 @@ class PythonModuleCodeGen(CodeGenBackend):
 
         # Build var_env: name -> dict-access expression
         var_env: dict[str, str] = {}
-        state_slices = getattr(ctx, "state_slice_paths", None) or [
-            (f"{block_path}::{name}", start, size, shape)
-            for name, start, size, shape in ctx.state_slices
-        ]
-        dstate_slices = getattr(ctx, "discrete_state_slice_paths", None) or [
-            (f"{block_path}::{name}", start, size, shape)
-            for name, start, size, shape in ctx.discrete_state_slices
-        ]
-        param_slices = getattr(ctx, "param_slice_paths", None) or [
-            (f"{block_path}::{name}", start, size, shape)
-            for name, start, size, shape in ctx.param_slices
-        ]
+        state_slices = ctx.state_slice_paths
+        dstate_slices = ctx.discrete_state_slice_paths
+        param_slices = ctx.param_slice_paths
         for state_path, _start, _size, _shape in state_slices:
             var_env[state_path] = f"x[{state_path!r}]"
         for dstate_path, _start, _size, _shape in dstate_slices:
@@ -625,34 +611,24 @@ class PythonModuleCodeGen(CodeGenBackend):
             entries: Sequence[Any] | None = None,
             source_dict: dict[str, Any] | None = None,
         ) -> list[_TemplateItem]:
-            """Lower expression entries, skipping KeyError silently.
-
-            Returns list of {name, code} where *name* is already Python-repr'd.
-            """
+            """Lower expression entries into template-ready names and code."""
             result: list[_TemplateItem] = []
             if source_dict is not None:
-                items = sorted(source_dict.items())
-                for out_name, expr_node in items:
-                    try:
-                        code = self.lower_expr(expr_node, var_env)
-                        result.append({"name": repr(out_name), "code": code})
-                    except KeyError:
-                        pass
+                for out_name, expr_node in sorted(source_dict.items()):
+                    code = self.lower_expr(expr_node, var_env)
+                    result.append({"name": repr(out_name), "code": code})
             elif entries is not None:
                 for entry in entries:
-                    try:
-                        code = self.lower_expr(entry.expr, var_env)
-                        result.append({"name": repr(entry.name), "code": code})
-                    except KeyError:
-                        pass
+                    code = self.lower_expr(entry.expr, var_env)
+                    result.append({"name": repr(entry.name), "code": code})
             return result
 
-        state_outputs = getattr(block_prog, "state_outputs", {}) or {}
-        input_outputs = getattr(block_prog, "input_outputs", {}) or {}
-        dynamics = getattr(block_prog, "dynamics_entries", None) or []
-        next_step = getattr(block_prog, "next_step_entries", None) or []
-        constraints = getattr(block_prog, "constraint_entries", None) or []
-        effects = getattr(block_prog, "effects", {}) or {}
+        state_outputs = block_prog.state_outputs
+        input_outputs = block_prog.input_outputs
+        dynamics = block_prog.dynamics_entries
+        next_step = block_prog.next_step_entries
+        constraints = block_prog.constraint_entries
+        effects = block_prog.effects
 
         has_phase2 = bool(
             input_outputs or dynamics or next_step or constraints or effects
@@ -794,7 +770,12 @@ class PythonModuleCodeGen(CodeGenBackend):
                         "dstate_path": repr(dstate_path),
                     }
                 )
-            block_effects = getattr(plan.block_program(block_path), "effects", {}) or {}
+            block_program = plan.block_program(block_path)
+            if block_program is None:
+                raise RuntimeError(
+                    f"Compiled plan is missing block program: {block_path}"
+                )
+            block_effects = block_program.effects
             for effect_name in block_effects:
                 blk["effects"].append(
                     {
@@ -819,10 +800,9 @@ class PythonModuleCodeGen(CodeGenBackend):
                             "zeros": self._zeros(f"({src_size},)"),
                         }
                     )
-            block_prog = plan.block_program(block_path)
-            constraints = getattr(block_prog, "constraint_entries", None) or []
-            dynamics = getattr(block_prog, "dynamics_entries", None) or []
-            next_step = getattr(block_prog, "next_step_entries", None) or []
+            constraints = block_program.constraint_entries
+            dynamics = block_program.dynamics_entries
+            next_step = block_program.next_step_entries
             if blk["input_outputs"] or dynamics or next_step or blk["effects"]:
                 phase2_blocks.append(blk)
             cblk["has_constraints"] = bool(constraints)

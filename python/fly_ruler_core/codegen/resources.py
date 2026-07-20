@@ -9,6 +9,7 @@ from typing import Any, cast
 
 import numpy as np
 
+from .._core import PyCompiledPlan
 from ..artifacts import ResourceMap
 from ..payloads import is_payload_ref, resolve_payload_refs
 
@@ -20,10 +21,9 @@ def sanitize_identifier(name: str) -> str:
     return _SANITIZE_RE.sub("_", name)
 
 
-def resource_map_from_plan(plan: object) -> ResourceMap:
+def resource_map_from_plan(plan: PyCompiledPlan) -> ResourceMap:
     """Read normalized resource payloads from a Rust ``PyCompiledPlan``."""
-    resources = getattr(plan, "resources", None)
-    return dict(resources or {})
+    return dict(plan.resources)
 
 
 def resource_template_context(

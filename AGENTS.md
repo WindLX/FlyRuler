@@ -21,4 +21,5 @@
 - Python 后端逻辑保持 NumPy/CasADi/JAX 语义一致；符号表达式不做 Python 真值分支。
 - 修改 PyO3 可见 API 时同步 `_core.pyi`、Python wrapper、测试与文档。
 - resource payload 留在 Python 侧；Rust 只接收编译所需元数据。
+- NumPy/CasADi/JAX、native、C++ 与 PX4 codegen 均由 core 维护并共享统一 artifact store；生成文件由模板产生，不手工修改。
 - 编写 markdown 文档时，没有新段落时，不要因为行过宽而换行。

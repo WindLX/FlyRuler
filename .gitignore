@@ -3,8 +3,10 @@ target/
 .ruff_cache/
 .pytest_cache/
 .mypy_cache/
+.uv-cache/
 __pycache__/
 
 *.so
 *.dll
 *.lib
+/build/

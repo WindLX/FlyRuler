@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal, TypeAlias, TypedDict, cast
 
@@ -53,8 +53,10 @@ def maybe_externalize_array(
 ) -> Any:
     """Return *value* or a compact payload ref when it is a large ndarray-like."""
     array = _as_numeric_array(value)
-    if array is None or array.size <= threshold:
-        return value.tolist() if hasattr(value, "tolist") else value
+    if array is None:
+        return value
+    if array.size <= threshold:
+        return array.tolist()
 
     array = np.asarray(array)
     digest = _checksum(array)
@@ -102,7 +104,15 @@ def write_payload_npz(path: str | Path, arrays: Mapping[str, np.ndarray]) -> Non
         return
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, **dict(arrays))  # type: ignore[arg-type]
+    savez_compressed = cast(Callable[..., None], np.savez_compressed)
+    savez_compressed(path, **dict(arrays))
+
+
+def load_payload_npz(path: str | Path) -> None:
+    """Register every payload stored in an artifact sidecar."""
+    with np.load(Path(path), allow_pickle=False) as archive:
+        for key in archive.files:
+            _REGISTRY[key] = np.asarray(archive[key])
 
 
 def payload_ref_to_summary(ref: Mapping[str, object]) -> dict[str, object]:
@@ -151,7 +161,7 @@ def transform_payloads_for_serialization(
     return value
 
 
-def payload_expr(value: Any, *, alias: str, literal_fn: Any) -> str:
+def payload_expr(value: Any, *, alias: str, literal_fn: Callable[[object], str]) -> str:
     """Return generated-source expression for an inline value or payload ref."""
     if is_payload_ref(value):
         ref = cast(PayloadRef, value)
@@ -159,7 +169,7 @@ def payload_expr(value: Any, *, alias: str, literal_fn: Any) -> str:
         if alias == "ca":
             return f"{alias}.DM(_load_payload_array({key!r}))"
         return f"{alias}.asarray(_load_payload_array({key!r}))"
-    return cast(str, literal_fn(value))
+    return literal_fn(value)
 
 
 def json_dumps(value: object) -> str:
@@ -187,7 +197,7 @@ def _as_numeric_array(value: Any) -> np.ndarray | None:
         return None
     try:
         array = np.asarray(value)
-    except Exception:
+    except (TypeError, ValueError):
         return None
     if array.dtype.kind not in {"b", "i", "u", "f", "c"}:
         return None

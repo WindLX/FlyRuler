@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use super::kind::{ResourceKind, SignalKind};
 use super::serde_helpers::{
-    deserialize_dim, deserialize_dim_opt, deserialize_dtype, deserialize_dtype_opt,
+    deserialize_dim, deserialize_dim_opt, deserialize_dtype, deserialize_dtype_opt, serialize_dim,
+    serialize_dim_opt, serialize_dtype, serialize_dtype_opt,
 };
 use crate::model::{DType, Dimension};
 
@@ -28,10 +29,16 @@ pub enum ExprNode {
         #[serde(default)]
         kwargs: HashMap<String, ExprNode>,
         #[serde(default)]
-        #[serde(deserialize_with = "deserialize_dim_opt")]
+        #[serde(
+            serialize_with = "serialize_dim_opt",
+            deserialize_with = "deserialize_dim_opt"
+        )]
         shape: Option<Dimension>,
         #[serde(default)]
-        #[serde(deserialize_with = "deserialize_dtype_opt")]
+        #[serde(
+            serialize_with = "serialize_dtype_opt",
+            deserialize_with = "deserialize_dtype_opt"
+        )]
         dtype: Option<DType>,
         #[serde(default)]
         expr_id: Option<String>,
@@ -41,9 +48,12 @@ pub enum ExprNode {
         name: String,
         path: String,
         signal_kind: SignalKind,
-        #[serde(deserialize_with = "deserialize_dim")]
+        #[serde(serialize_with = "serialize_dim", deserialize_with = "deserialize_dim")]
         dim: Dimension,
-        #[serde(deserialize_with = "deserialize_dtype")]
+        #[serde(
+            serialize_with = "serialize_dtype",
+            deserialize_with = "deserialize_dtype"
+        )]
         dtype: DType,
         #[serde(default)]
         unit: String,
@@ -56,9 +66,12 @@ pub enum ExprNode {
     },
     #[serde(rename = "literal")]
     Literal {
-        #[serde(deserialize_with = "deserialize_dtype")]
+        #[serde(
+            serialize_with = "serialize_dtype",
+            deserialize_with = "deserialize_dtype"
+        )]
         dtype: DType,
-        #[serde(deserialize_with = "deserialize_dim")]
+        #[serde(serialize_with = "serialize_dim", deserialize_with = "deserialize_dim")]
         shape: Dimension,
         value: serde_json::Value,
     },

@@ -21,7 +21,7 @@ import pytest
 from fly_ruler_core import CompiledModel
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.artifacts import ResourceMap
-from fly_ruler_core.codegen import NumPyCodeGen
+from fly_ruler_core.codegen.numpy_backend import NumPyCodeGen
 from fly_ruler_core.codegen.structural_codegen import StructuralCodeGen
 
 from .test_api_compliance import _NumpyMiniBackend
@@ -237,42 +237,42 @@ class TestHookCallPresence:
 
     def test_header_is_called(self, empty_plan):
         gen = FakeCodeGen()
-        gen.generate(empty_plan)
+        gen.compile(empty_plan)
         assert "_header" in _hook_names(gen.calls)
 
     def test_zeros_is_called_on_empty_system(self, empty_plan):
         gen = FakeCodeGen()
-        gen.generate(empty_plan)
+        gen.compile(empty_plan)
         assert "_zeros" in _hook_names(gen.calls)
 
     def test_concatenate_is_called_on_empty_system(self, empty_plan):
         gen = FakeCodeGen()
-        gen.generate(empty_plan)
+        gen.compile(empty_plan)
         assert "_concatenate" in _hook_names(gen.calls)
 
     def test_flatten_known_size_is_called_for_outputs(self, simple_block_plan):
         gen = FakeCodeGen()
-        gen.generate(simple_block_plan)
+        gen.compile(simple_block_plan)
         assert "_flatten_known_size" in _hook_names(gen.calls)
 
     def test_emit_resource_init_is_called(self, empty_plan):
         gen = FakeCodeGen()
-        gen.generate(empty_plan)
+        gen.compile(empty_plan)
         assert "_emit_resource_init" in _hook_names(gen.calls)
 
     def test_literal_py_called_for_param_defaults(self, param_block_plan):
         gen = FakeCodeGen()
-        gen.generate(param_block_plan)
+        gen.compile(param_block_plan)
         assert "_literal_py" in _hook_names(gen.calls)
 
     def test_lower_expr_called_for_block(self, simple_block_plan):
         gen = FakeCodeGen()
-        gen.generate(simple_block_plan)
+        gen.compile(simple_block_plan)
         assert "lower_expr" in _hook_names(gen.calls)
 
     def test_reshape_called_for_block(self, simple_block_plan):
         gen = FakeCodeGen()
-        gen.generate(simple_block_plan)
+        gen.compile(simple_block_plan)
         # Simple 1D block won't call reshape (since shape is scalar [1]).
         # Reshape is only called for multi-dim shapes.
         # This tests that no crash occurs.
@@ -280,7 +280,7 @@ class TestHookCallPresence:
 
     def test_concatenate_is_called_with_axis_keyword(self, empty_plan):
         gen = FakeCodeGen()
-        gen.generate(empty_plan)
+        gen.compile(empty_plan)
         concat_calls = [c for c in gen.calls if c[0] == "_concatenate"]
         for _, args, kwargs in concat_calls:
             assert "axis" in kwargs or len(args) >= 2
@@ -288,7 +288,7 @@ class TestHookCallPresence:
     def test_all_required_hooks_present(self, simple_block_plan):
         """Meta-test: verify the full expected hook set is called."""
         gen = FakeCodeGen()
-        gen.generate(simple_block_plan)
+        gen.compile(simple_block_plan)
         names = _hook_names(gen.calls)
 
         required = {
@@ -313,12 +313,12 @@ class TestGeneratedSourceCompiles:
 
     def test_empty_system_source_compiles(self, empty_plan):
         gen = FakeCodeGen()
-        module = gen.generate(empty_plan)
+        module = gen.compile(empty_plan)
         compile(module.source_code, "<fake_test>", "exec")
 
     def test_simple_block_source_compiles(self, simple_block_plan):
         gen = FakeCodeGen()
-        module = gen.generate(simple_block_plan)
+        module = gen.compile(simple_block_plan)
         compile(module.source_code, "<fake_test>", "exec")
 
 
@@ -358,7 +358,7 @@ class TestMissingHooks:
 
         gen = NoLiteralPy()
         with pytest.raises(NotImplementedError, match="_literal_py"):
-            gen.generate(param_block_plan)
+            gen.compile(param_block_plan)
 
     def test_literal_py_actually_called(self, param_block_plan):
         """Verify _literal_py is actually invoked during generate().
@@ -367,7 +367,7 @@ class TestMissingHooks:
         actually being called (not just declared).
         """
         gen = FakeCodeGen()
-        gen.generate(param_block_plan)
+        gen.compile(param_block_plan)
         literal_calls = [c for c in gen.calls if c[0] == "_literal_py"]
         assert len(literal_calls) > 0, "_literal_py should be called for param defaults"
 
@@ -382,12 +382,12 @@ class TestNumPyCodeGenHooks:
 
     def test_numpy_generates_valid_source(self, simple_block_plan):
         gen = NumPyCodeGen()
-        module = gen.generate(simple_block_plan)
+        module = gen.compile(simple_block_plan)
         compile(module.source_code, "<numpy_test>", "exec")
 
     def test_numpy_generates_executable_continuous_fn(self, simple_block_plan):
         gen = NumPyCodeGen()
-        module = gen.generate(simple_block_plan)
+        module = gen.compile(simple_block_plan)
         model = CompiledModel(
             module, simple_block_plan, backend=_NumpyMiniBackend.as_backend()
         )
@@ -412,7 +412,7 @@ class TestNumPyCodeGenHooks:
     def test_numpy_hooks_produce_numpy_syntax(self, simple_block_plan):
         """Generated source should use numpy syntax (not FK syntax)."""
         gen = NumPyCodeGen()
-        module = gen.generate(simple_block_plan)
+        module = gen.compile(simple_block_plan)
         src = module.source_code
         assert "np." in src
         assert "FK." not in src

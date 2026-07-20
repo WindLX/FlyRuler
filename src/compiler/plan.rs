@@ -1,4 +1,5 @@
 use crate::model::Dimension;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use crate::compiler::layout::VectorLayout;
@@ -18,7 +19,7 @@ pub type OutputRoutes = Vec<(PortId, Option<PortId>)>;
 ///
 /// 描述如何将平坦向量切片为命名的信号，或将命名信号打包为平坦向量。
 /// 每个切片由 (start, dim, key) 三元组组成，其中 key 是形如 "block_name.port_name" 的字符串。
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SlicePlan {
     /// 切片列表: [(start_offset, dimension, key_name)]
     /// 已按 start_offset 排序
@@ -78,7 +79,7 @@ impl SlicePlan {
 /// Block 执行上下文
 ///
 /// 包含执行单个 Block 所需的所有预计算信息。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlockContext {
     /// Block ID
     pub block_id: BlockId,
@@ -206,7 +207,7 @@ impl BlockContext {
 /// 执行计划
 ///
 /// 包含执行整个系统所需的所有预计算信息。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExecutionPlan {
     /// Block 执行上下文列表（按执行顺序）
     pub contexts: Vec<BlockContext>,

@@ -151,7 +151,7 @@ def test_component_requires_explicit_key_and_stable_paths() -> None:
         fr.export(y=g.y)
 
     sys = Good(name="good")
-    d = sys.to_schema_dict()
+    d = sys._artifact_schema()
     assert d["blocks"]["Root.g"]["outputs"]["y"]["path"] == "Root.g::y"
 
 

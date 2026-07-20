@@ -19,6 +19,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+import numpy as np
+
 from .numpy_like_expr_lower import NumPyLikeExpressionLowerer
 from .structural_codegen import PythonModuleCodeGen
 
@@ -86,7 +88,7 @@ class JAXCodeGen(NumPyLikeExpressionLowerer, PythonModuleCodeGen):
             return self._list_to_jnp(value)
         if isinstance(value, str):
             return repr(value)
-        if hasattr(value, "tolist"):
+        if isinstance(value, np.ndarray):
             return self._list_to_jnp(value.tolist())
         return f"{self._alias}.array({value!r})"
 

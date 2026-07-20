@@ -275,20 +275,19 @@ Second(name="Root")  # unknown_expression_signal
 
 ## 9. 如何检查生成结果
 
-使用轻量 System JSON 可以检查匿名 Block 和连接，而不导出完整 expression payload：
+编译 artifact 中的轻量 System JSON 可以检查匿名 Block 和连接，而不导出完整 expression payload：
 
 ```python
-schema = fr.dump_system(builder)
+import json
+
+model = fr.Compiler().compile(builder)
+schema = json.loads(model.artifact.files[fr.ArtifactFile.SYSTEM_IR].read_text())
 
 print(schema["blocks"].keys())
 print(schema["connections"])
 ```
 
-需要调试替换后的表达式时显式启用：
-
-```python
-schema = fr.dump_system(builder, include_exprs=True)
-```
+完整 expression 不属于公开 serializer；需要检查 lowering 细节时使用 Rust/compiler 单元测试和压缩 plan artifact。
 
 检查时应验证以下不变量：
 

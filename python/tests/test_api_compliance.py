@@ -468,7 +468,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["inputs"], "u", dim=[3], dtype="Float")
 
     def test_input_with_dtype(self) -> None:
@@ -482,7 +482,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["inputs"], "cmd", dim=[4], dtype="Bool")
 
     def test_input_in_system_scope(self) -> None:
@@ -491,7 +491,7 @@ class TestPortDeclaration:
             fr.input("ref", (3,))
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(schema["system_inputs"], "ref", dim=[3], dtype="Float")
 
     def test_input_normalizes_bare_int(self) -> None:
@@ -507,7 +507,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["inputs"], "u", dim=[3], dtype="Float")
 
     # ---- state ----
@@ -523,7 +523,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["states"], "x", dim=[3], dtype="Float")
 
     def test_state_normalizes_bare_int(self) -> None:
@@ -537,7 +537,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["states"], "x", dim=[5], dtype="Float")
 
     def test_state_default_manifold_is_euclidean(self) -> None:
@@ -551,7 +551,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         port = _assert_port(schema["blocks"]["Root.b"]["states"], "x")
         assert port["manifold"] == "Euclidean"
 
@@ -566,7 +566,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         port = _assert_port(schema["blocks"]["Root.b"]["states"], "q")
         assert port["manifold"] == "SO3"
         assert port["representation"] == "Quaternion"
@@ -582,7 +582,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         port = _assert_port(schema["blocks"]["Root.b"]["states"], "rotation_matrix")
         assert port["manifold"] == "SO3"
         assert port["representation"] == "RotationMatrix"
@@ -615,7 +615,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["discrete_states"],
             "counter",
@@ -634,7 +634,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["discrete_states"], "mem", dim=[2], dtype="Float"
         )
@@ -652,7 +652,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["params"], "k", dim=[1], dtype="Float")
 
     def test_param_dim_from_vector_default(self) -> None:
@@ -666,7 +666,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["params"], "gains", dim=[3], dtype="Float"
         )
@@ -682,7 +682,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["params"], "M", dim=[2, 2], dtype="Float"
         )
@@ -698,7 +698,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["params"], "arr", dim=[3], dtype="Float"
         )
@@ -714,7 +714,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["params"], "vec", dim=[5], dtype="Float"
         )
@@ -745,7 +745,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["outputs"], "y", dim=[3], dtype="Float")
 
     def test_output_infers_from_expression(self) -> None:
@@ -759,7 +759,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "shifted", dim=[3], dtype="Float"
         )
@@ -774,7 +774,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         # NOTE: current impl returns (1,) for scalars; IDEAL spec says ()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "bias", dim=[1], dtype="Float"
@@ -790,7 +790,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "vec", dim=[3], dtype="Float"
         )
@@ -805,7 +805,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "mat", dim=[2, 2], dtype="Float"
         )
@@ -820,7 +820,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "flag", dim=[1], dtype="Bool"
         )
@@ -836,7 +836,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "forced", dim=[2], dtype="Bool"
         )
@@ -852,7 +852,7 @@ class TestPortDeclaration:
             B(name="b")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "as_bool", dim=[3], dtype="Bool"
         )
@@ -1450,7 +1450,7 @@ class TestSystemDeclaration:
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(schema["system_outputs"], "y", dim=[1], dtype="Float")
 
     def test_export_multiple(self) -> None:
@@ -1467,7 +1467,7 @@ class TestSystemDeclaration:
             fr.connect(u, b.u)
             fr.export(a=b.a, b=b.b)
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         outputs = schema["system_outputs"]
         _assert_port(outputs, "a")
         _assert_port(outputs, "b")
@@ -1532,7 +1532,7 @@ class TestSystemDeclaration:
             fr.input("cmd", (3,), dtype="Bool")
             fr.export()
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         _assert_port(schema["system_inputs"], "cmd", dim=[3], dtype="Bool")
 
 
@@ -1557,7 +1557,7 @@ class TestSubsystem:
             u >> inner.x
             fr.export(out=inner.y)
 
-        schema = Outer(name="Root").to_schema_dict()
+        schema = Outer(name="Root")._artifact_schema()
         assert "subsystems" in schema
         assert any(s["name"] == "inner" for s in schema.get("subsystems", []))
 
@@ -1928,7 +1928,7 @@ class TestResource:
             fr.connect(alpha, lk.alpha)
             fr.export(cl=lk.cl)
 
-        schema = S(name="Root").to_schema_dict()
+        schema = S(name="Root")._artifact_schema()
         assert any("cl" in p for p in schema["resources"])
         resource_paths = S(name="Root2").resource_paths
         assert any("cl" in p for p in resource_paths), (

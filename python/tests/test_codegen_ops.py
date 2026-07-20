@@ -44,7 +44,9 @@ def _init_backends():
     global _BACKENDS
     if _BACKENDS[0].cls is not None:
         return
-    from fly_ruler_core.codegen import CasADiCodeGen, JAXCodeGen, NumPyCodeGen
+    from fly_ruler_core.codegen.casadi_backend import CasADiCodeGen
+    from fly_ruler_core.codegen.jax_backend import JAXCodeGen
+    from fly_ruler_core.codegen.numpy_backend import NumPyCodeGen
 
     _BACKENDS = [
         BackendSpec(NumPyCodeGen, "np", "import numpy as np"),
@@ -63,14 +65,14 @@ def _get_backends():
 # =============================================================================
 
 
-def _generate_source(builder: fr.PyIrBuilder, backend_spec: BackendSpec) -> str:
+def _render_source(builder: fr.PyIrBuilder, backend_spec: BackendSpec) -> str:
     """Compile with a specific CodeGen backend and return the source string.
 
-    Uses ``generate_source()`` so tests work WITHOUT the target backend installed.
+    Uses ``private renderer`` so tests work WITHOUT the target backend installed.
     """
     plan = PyCompiler.compile_from_builder(builder)
     gen = backend_spec.cls()
-    return gen.generate_source(plan)
+    return gen._render_source(plan)
 
 
 def _assert_source_contains(src: str, pattern: str, backend_alias: str = ""):
@@ -532,13 +534,13 @@ class TestTrigUnaryOps:
     """Verify unary trigonometric ops lower correctly on all backends."""
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
-        src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+        src = _render_source(_make_unary_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         assert matcher is not None, f"Op '{op_name}' should produce backend call"
         _assert_source_contains(src, matcher, backend_spec.alias)
 
     def test_source_compiles_as_valid_python(self, op_name, backend_spec):
-        src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+        src = _render_source(_make_unary_op_system(op_name), backend_spec)
         compile(src, f"<test_trig_{op_name}_{backend_spec.alias}>", "exec")
 
 
@@ -547,7 +549,7 @@ class TestTrigBinaryOps:
     """Verify atan2 lowers correctly on all backends."""
 
     def test_atan2_lowered_correctly(self, backend_spec):
-        src = _generate_source(_make_binary_op_system("atan2"), backend_spec)
+        src = _render_source(_make_binary_op_system("atan2"), backend_spec)
         matcher = _op_source_matcher("atan2", backend_spec.alias)
         assert matcher is not None
         _assert_source_contains(src, matcher, backend_spec.alias)
@@ -564,13 +566,13 @@ class TestHyperbolicOps:
     """Verify hyperbolic ops lower correctly on all backends."""
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
-        src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+        src = _render_source(_make_unary_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         assert matcher is not None
         _assert_source_contains(src, matcher, backend_spec.alias)
 
     def test_source_compiles(self, op_name, backend_spec):
-        src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+        src = _render_source(_make_unary_op_system(op_name), backend_spec)
         compile(src, f"<test_hyp_{op_name}_{backend_spec.alias}>", "exec")
 
 
@@ -585,7 +587,7 @@ class TestExpLogUnaryOps:
     """Verify exp/log unary ops lower correctly on all backends."""
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
-        src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+        src = _render_source(_make_unary_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         assert matcher is not None
         _assert_source_contains(src, matcher, backend_spec.alias)
@@ -596,7 +598,7 @@ class TestExpLogBinaryOps:
     """Verify power lowers correctly on all backends."""
 
     def test_power_lowered_correctly(self, backend_spec):
-        src = _generate_source(_make_binary_op_system("power"), backend_spec)
+        src = _render_source(_make_binary_op_system("power"), backend_spec)
         _assert_source_contains(
             src, _op_source_matcher("power", backend_spec.alias), backend_spec.alias
         )
@@ -616,13 +618,13 @@ class TestRoundingOps:
     """
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
-        src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+        src = _render_source(_make_unary_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         assert matcher is not None
         _assert_source_contains(src, matcher, backend_spec.alias)
 
     def test_source_compiles(self, op_name, backend_spec):
-        src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+        src = _render_source(_make_unary_op_system(op_name), backend_spec)
         compile(src, f"<test_round_{op_name}_{backend_spec.alias}>", "exec")
 
 
@@ -640,7 +642,7 @@ class TestComparisonBinaryOps:
     """
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
-        src = _generate_source(_make_binary_op_system(op_name), backend_spec)
+        src = _render_source(_make_binary_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         assert matcher is not None
         _assert_source_contains(src, matcher, backend_spec.alias)
@@ -655,7 +657,7 @@ class TestClipOp:
     """
 
     def test_clip_lowered(self, backend_spec):
-        src = _generate_source(_make_clip_system(), backend_spec)
+        src = _render_source(_make_clip_system(), backend_spec)
         if backend_spec.alias == "ca":
             assert "ca.fmax" in src, f"CasADi clip must use ca.fmax:\n{src[:800]}"
             assert "ca.fmin" in src, f"CasADi clip must use ca.fmin:\n{src[:800]}"
@@ -674,7 +676,7 @@ class TestLinalgBinaryOps:
     """Verify dot, cross, hadamard lower correctly."""
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
-        src = _generate_source(_make_binary_op_system(op_name), backend_spec)
+        src = _render_source(_make_binary_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         assert matcher is not None
         _assert_source_contains(src, matcher, backend_spec.alias)
@@ -703,7 +705,7 @@ class TestNormOp:
             inp >> b.x
             fr.export(y=b.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         if backend_spec.alias == "np":
             assert "linalg.norm" in src or "np.linalg.norm" in src
         elif backend_spec.alias == "ca":
@@ -754,7 +756,7 @@ class TestDecompositionOps:
                 a_in >> block.A
             fr.export(y=block.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         if matcher is not None:
             _assert_source_contains(src, matcher, backend_spec.alias)
@@ -772,7 +774,7 @@ class TestLogicNot:
     """Verify logic_not (unary) lowers correctly."""
 
     def test_logic_not_lowered(self, backend_spec):
-        src = _generate_source(_make_unary_op_system("logic_not"), backend_spec)
+        src = _render_source(_make_unary_op_system("logic_not"), backend_spec)
         matcher = _op_source_matcher("logic_not", backend_spec.alias)
         if matcher is not None:
             _assert_source_contains(src, matcher, backend_spec.alias)
@@ -784,7 +786,7 @@ class TestLogicBinaryOps:
     """Verify logic_and, logic_or lower correctly."""
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
-        src = _generate_source(_make_binary_op_system(op_name), backend_spec)
+        src = _render_source(_make_binary_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         if matcher is not None:
             _assert_source_contains(src, matcher, backend_spec.alias)
@@ -799,7 +801,7 @@ class TestLogicTernaryOps:
     """
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
-        src = _generate_source(_make_ternary_op_system(op_name), backend_spec)
+        src = _render_source(_make_ternary_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         assert matcher is not None
         _assert_source_contains(src, matcher, backend_spec.alias)
@@ -821,13 +823,13 @@ class TestComparisonOps:
     """
 
     def test_op_lowered_correctly(self, op_name, backend_spec):
-        src = _generate_source(_make_binary_op_system(op_name), backend_spec)
+        src = _render_source(_make_binary_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         assert matcher is not None, f"No matcher for {op_name} on {backend_spec.alias}"
         _assert_source_contains(src, matcher, backend_spec.alias)
 
     def test_source_compiles(self, op_name, backend_spec):
-        src = _generate_source(_make_binary_op_system(op_name), backend_spec)
+        src = _render_source(_make_binary_op_system(op_name), backend_spec)
         compile(src, f"<test_cmp_{op_name}_{backend_spec.alias}>", "exec")
 
 
@@ -850,10 +852,10 @@ class TestReductionOps:
         if backend_spec.alias == "ca" and op_name in ("argmax", "argmin"):
             # CasADi raises NotImplementedError for argmax/argmin (no built-in)
             with pytest.raises(NotImplementedError, match=op_name):
-                _generate_source(_make_reduction_op_system(op_name), backend_spec)
+                _render_source(_make_reduction_op_system(op_name), backend_spec)
             return
 
-        src = _generate_source(_make_reduction_op_system(op_name), backend_spec)
+        src = _render_source(_make_reduction_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         if matcher is not None:
             _assert_source_contains(src, matcher, backend_spec.alias)
@@ -870,13 +872,13 @@ class TestShapeUnaryOps:
     """Verify shape ops lower with backend-appropriate API."""
 
     def test_op_lowered(self, op_name, backend_spec):
-        src = _generate_source(_make_shape_op_system(op_name), backend_spec)
+        src = _render_source(_make_shape_op_system(op_name), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         if matcher is not None:
             _assert_source_contains(src, matcher, backend_spec.alias)
 
     def test_source_compiles(self, op_name, backend_spec):
-        src = _generate_source(_make_shape_op_system(op_name), backend_spec)
+        src = _render_source(_make_shape_op_system(op_name), backend_spec)
         compile(src, f"<test_shape_{op_name}_{backend_spec.alias}>", "exec")
 
 
@@ -890,7 +892,7 @@ class TestShapeMultiOps:
     """
 
     def test_op_lowered(self, op_name, backend_spec):
-        src = _generate_source(_make_shape_op_system(op_name), backend_spec)
+        src = _render_source(_make_shape_op_system(op_name), backend_spec)
         if backend_spec.alias == "ca" and op_name == "concatenate":
             assert "ca.vertcat" in src
         else:
@@ -913,7 +915,7 @@ class TestCreationOps:
     """
 
     def test_op_lowered(self, op_name, backend_spec):
-        src = _generate_source(_make_creation_op_system(op_name), backend_spec)
+        src = _render_source(_make_creation_op_system(op_name), backend_spec)
         alias = backend_spec.alias
         if alias == "ca":
             # CasADi uses DM.zeros for zeros, ca.ones for ones, etc.
@@ -949,7 +951,7 @@ class TestAngleOps:
     """
 
     def test_op_lowered(self, op_name, backend_spec):
-        src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+        src = _render_source(_make_unary_op_system(op_name), backend_spec)
         if backend_spec.alias == "ca":
             if op_name == "radians":
                 assert "ca.pi / 180.0" in src or "pi / 180" in src
@@ -1018,16 +1020,16 @@ class TestAdvancedOps:
             # NumPy/JAX: generic dispatch to np.stop_gradient / jnp.stop_gradient
             if backend_spec.alias == "ca" and op_name == "stop_gradient":
                 # CasADi passthrough — no ca.* call, source still compiles
-                src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+                src = _render_source(_make_unary_op_system(op_name), backend_spec)
                 compile(src, f"<test_adv_{op_name}_{backend_spec.alias}>", "exec")
                 return
-            src = _generate_source(_make_unary_op_system(op_name), backend_spec)
+            src = _render_source(_make_unary_op_system(op_name), backend_spec)
             matcher = _op_source_matcher(op_name, backend_spec.alias)
             if matcher is not None:
                 _assert_source_contains(src, matcher, backend_spec.alias)
             return
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         if matcher is not None:
             _assert_source_contains(src, matcher, backend_spec.alias)
@@ -1058,7 +1060,7 @@ class TestBuiltinOpsSource:
             b_in >> blk.b
             fr.export(y=blk.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         # Should NOT contain alias.add( — use inline Python operators
         assert f"{backend_spec.alias}.add(" not in src
 
@@ -1078,7 +1080,7 @@ class TestBuiltinOpsSource:
             b_in >> blk.b
             fr.export(y=blk.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         assert f"{backend_spec.alias}.sub(" not in src
 
     def test_mul_produces_star(self, backend_spec):
@@ -1097,7 +1099,7 @@ class TestBuiltinOpsSource:
             b_in >> blk.b
             fr.export(y=blk.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         assert f"{backend_spec.alias}.mul(" not in src
 
     def test_truediv_produces_slash(self, backend_spec):
@@ -1116,11 +1118,11 @@ class TestBuiltinOpsSource:
             b_in >> blk.b
             fr.export(y=blk.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         assert f"{backend_spec.alias}.truediv(" not in src
 
     def test_matmul_produces_correct_syntax(self, backend_spec):
-        src = _generate_source(_make_matmul_system(), backend_spec)
+        src = _render_source(_make_matmul_system(), backend_spec)
         if backend_spec.alias == "ca":
             assert "ca.mtimes" in src
         else:
@@ -1140,7 +1142,7 @@ class TestBuiltinOpsSource:
             inp >> blk.x
             fr.export(y=blk.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         assert f"{backend_spec.alias}.neg(" not in src
 
     def test_pow_produces_power_not_builtin(self, backend_spec):
@@ -1158,7 +1160,7 @@ class TestBuiltinOpsSource:
             inp >> blk.x
             fr.export(y=blk.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         # pow aliases to power
         assert f"{backend_spec.alias}.power(" in src, (
             f"pow should emit power in {backend_spec.alias}:\n{src[:500]}"
@@ -1187,7 +1189,7 @@ class TestTransposeOp:
             inp >> b.x
             fr.export(y=b.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         assert ".T" in src
         # Should NOT produce a backend function call
         assert f"{backend_spec.alias}.transpose(" not in src
@@ -1220,7 +1222,7 @@ class TestResourceCallBuiltin:
             fr.connect(alpha, lk.alpha)
             fr.export(cl=lk.cl)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         assert "_RESOURCES[" in src
         assert "_init_resources" not in src
 
@@ -1247,7 +1249,7 @@ class TestGetitemBuiltin:
             inp >> b.x
             fr.export(y=b.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         # Should contain bracket indexing, not a function call
         assert f"{backend_spec.alias}.getitem(" not in src
 
@@ -1281,7 +1283,7 @@ class TestIndexingOps:
             inp >> b.x
             fr.export(y=b.y)
 
-        src = _generate_source(S(), backend_spec)
+        src = _render_source(S(), backend_spec)
         matcher = _op_source_matcher(op_name, backend_spec.alias)
         if matcher is not None:
             _assert_source_contains(src, matcher, backend_spec.alias)
@@ -1303,7 +1305,7 @@ class TestEdgeCases:
             def Empty():
                 pass
 
-            src = _generate_source(Empty(), backend_spec)
+            src = _render_source(Empty(), backend_spec)
             compile(src, f"<test_empty_{backend_spec.alias}>", "exec")
 
     def test_const_literal_output(self):
@@ -1319,7 +1321,7 @@ class TestEdgeCases:
                 c = Const(name="c")
                 fr.export(y=c.y)
 
-            src = _generate_source(S(), backend_spec)
+            src = _render_source(S(), backend_spec)
             alias = backend_spec.alias
             if alias == "ca":
                 assert "ca.SX(42.0)" in src or "42.0" in src or "42" in src
@@ -1344,7 +1346,7 @@ class TestEdgeCases:
                 inp >> b.x
                 fr.export(y=b.y)
 
-            src = _generate_source(S(), backend_spec)
+            src = _render_source(S(), backend_spec)
             alias = backend_spec.alias
             if alias == "ca":
                 assert "ca.reshape" in src
@@ -1365,7 +1367,7 @@ class TestEdgeCases:
                 b = B(name="b")
                 fr.export(y=b.y)
 
-            src = _generate_source(S(), backend_spec)
+            src = _render_source(S(), backend_spec)
             alias = backend_spec.alias
             if alias == "ca":
                 assert "ca.DM" in src
@@ -1395,9 +1397,9 @@ class TestCasADiSpecificLowering:
         """Verify CasADi-specific function name remapping."""
         spec = _get_backends()[1]  # CasADi
         if op_name in ("sum", "max_reduce", "min_reduce", "mean", "prod"):
-            src = _generate_source(_make_reduction_op_system(op_name), spec)
+            src = _render_source(_make_reduction_op_system(op_name), spec)
         else:
-            src = _generate_source(_make_unary_op_system(op_name), spec)
+            src = _render_source(_make_unary_op_system(op_name), spec)
         assert expected_pattern in src, (
             f"Expected {expected_pattern!r} for {op_name} in CasADi source:\n"
             f"{src[:800]}"
@@ -1419,7 +1421,7 @@ class TestCasADiSpecificLowering:
             inp >> b.u
             fr.export(y=b.y)
 
-        src = _generate_source(S(), spec)
+        src = _render_source(S(), spec)
         assert "ca.vertcat" in src
 
     def test_casadi_no_numpy_references_in_any_op(self):
@@ -1448,7 +1450,7 @@ class TestCasADiSpecificLowering:
             inp >> b.u
             fr.export(y1=b.y1, y2=b.y2, y3=b.y3, y4=b.y4, y5=b.y5, y6=b.y6)
 
-        src = _generate_source(S(), spec)
+        src = _render_source(S(), spec)
         assert not re.search(r"\bnp\.", src), (
             "CasADi source must not contain np. references"
         )

@@ -36,6 +36,8 @@ from .api import (
 )
 from .api.math_namespace import MathNamespace, math
 from .api.resource_namespace import ResourceNamespace, resource
+from .artifact_store import ArtifactCachePolicy, ArtifactStore
+from .artifacts import Artifact, ArtifactFile
 from .backend_spec import Backend
 from .basic import Dimension, DType, ManifoldType, SO3Integrator, SO3Representation
 from .compiler import Compiler, CompilerSpec
@@ -45,7 +47,6 @@ from .runtime import (
     VariableInfo,
     VariableView,
 )
-from .serializers import dump_system, dump_system_to_file
 
 __all__ = [
     # 类型别名
@@ -59,6 +60,10 @@ __all__ = [
     "Compiler",
     "CompiledModel",
     "Backend",
+    "Artifact",
+    "ArtifactFile",
+    "ArtifactCachePolicy",
+    "ArtifactStore",
     "backends",
     # Builder
     "PyIrBuilder",
@@ -91,6 +96,4 @@ __all__ = [
     # Types
     "VariableInfo",
     "VariableView",
-    "dump_system",
-    "dump_system_to_file",
 ]

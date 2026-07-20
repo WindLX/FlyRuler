@@ -4,6 +4,7 @@ use super::expr::ExprNode;
 use super::kind::SignalKind;
 use super::serde_helpers::{
     deserialize_dim, deserialize_dtype, deserialize_manifold_opt, deserialize_signal_kind_opt,
+    serialize_dim, serialize_dtype, serialize_manifold_opt,
 };
 use crate::model::{DType, Dimension, Manifold};
 
@@ -15,9 +16,12 @@ use crate::model::{DType, Dimension, Manifold};
 pub struct PortDecl {
     pub name: String,
     pub path: String,
-    #[serde(deserialize_with = "deserialize_dim")]
+    #[serde(serialize_with = "serialize_dim", deserialize_with = "deserialize_dim")]
     pub dim: Dimension,
-    #[serde(deserialize_with = "deserialize_dtype")]
+    #[serde(
+        serialize_with = "serialize_dtype",
+        deserialize_with = "deserialize_dtype"
+    )]
     pub dtype: DType,
     #[serde(default)]
     pub description: String,
@@ -25,7 +29,10 @@ pub struct PortDecl {
     pub unit: String,
     pub kind: SignalKind,
     #[serde(default)]
-    #[serde(deserialize_with = "deserialize_manifold_opt")]
+    #[serde(
+        serialize_with = "serialize_manifold_opt",
+        deserialize_with = "deserialize_manifold_opt"
+    )]
     pub manifold: Option<Manifold>,
     #[serde(default)]
     pub default_value: Option<serde_json::Value>,
@@ -39,9 +46,12 @@ pub struct PortDecl {
 pub struct PortIr {
     pub name: String,
     pub path: String,
-    #[serde(deserialize_with = "deserialize_dim")]
+    #[serde(serialize_with = "serialize_dim", deserialize_with = "deserialize_dim")]
     pub dim: Dimension,
-    #[serde(deserialize_with = "deserialize_dtype")]
+    #[serde(
+        serialize_with = "serialize_dtype",
+        deserialize_with = "deserialize_dtype"
+    )]
     pub dtype: DType,
     #[serde(default)]
     pub description: String,
@@ -57,7 +67,10 @@ pub struct PortIr {
     #[serde(default)]
     pub default_value: Option<serde_json::Value>,
     #[serde(default)]
-    #[serde(deserialize_with = "deserialize_manifold_opt")]
+    #[serde(
+        serialize_with = "serialize_manifold_opt",
+        deserialize_with = "deserialize_manifold_opt"
+    )]
     pub manifold: Option<Manifold>,
 }
 

@@ -368,7 +368,7 @@ pub fn build_effect_space_plan(kind: &str, effect_layout: &EffectLayout) -> PyVa
     PyVariableSpacePlan::new(kind, refs, effect_layout.total_size())
 }
 
-pub fn system_ir_to_schema_dict<'a>(
+pub fn system_ir_to_artifact_schema<'a>(
     ir: &SystemIr,
     py: Python<'a>,
     include_exprs: bool,
@@ -501,7 +501,7 @@ pub fn system_ir_to_schema_dict<'a>(
     let subsystems = pyo3::types::PyList::empty(py);
     for sub_ir in ir.subsystems.values() {
         subsystems.append(
-            system_ir_to_schema_dict(sub_ir, py, include_exprs)?
+            system_ir_to_artifact_schema(sub_ir, py, include_exprs)?
                 .into_any()
                 .unbind(),
         )?;

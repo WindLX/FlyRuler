@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::compiler::diagnostics::Diagnostic;
 use crate::compiler::layout::{EffectLayout, VectorLayout};
@@ -19,7 +19,7 @@ use crate::ir::interface::BlockInterface;
 use crate::ir::{ExprNode, PortIr, ResourceIr};
 
 /// Runtime expression program for one semantic block.
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BlockProgram {
     pub path: String,
     pub state_outputs: HashMap<String, ExprNode>,
@@ -31,7 +31,7 @@ pub struct BlockProgram {
 }
 
 /// All analysis and materialization results for a compiled system.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CompiledPlan {
     // --- Analysis ---
     pub routing: Option<RoutingTable>,
