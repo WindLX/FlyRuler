@@ -76,7 +76,7 @@ class TrimSpec(BaseModel):
         default_factory=dict,
         description=(
             "用户指定的初始猜测值，格式同 state_value。"
-            "未指定的维度的使用零初始化。"
+            "未指定的 Euclidean 维度使用零初始化，SO3 状态使用 identity。"
             "也可指定输入值: {'Root::command': [0.1, 0.2]}"
         ),
     )

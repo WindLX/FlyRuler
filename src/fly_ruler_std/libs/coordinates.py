@@ -28,6 +28,38 @@ def body_vel_to_aero(uvw: Signal) -> tuple[Signal, Signal, Signal]:
     return v_tas, alpha, beta
 
 
+def body_vel_to_aero_regularized(
+    uvw: Signal, *, speed_epsilon: float = 1.0e-3
+) -> tuple[Signal, Signal, Signal]:
+    """Convert forward-flight body velocity to differentiable air data.
+
+    This chart assumes forward flight. It smoothly approaches zero alpha and
+    beta at zero speed and must not be used to represent reverse flight.
+    ``speed_epsilon`` is expressed in the same speed unit as ``uvw``.
+    """
+    u, v, w = uvw[0], uvw[1], uvw[2]
+    v_tas = fr.math.smooth_norm(uvw, epsilon=speed_epsilon)
+    forward_speed = fr.math.smooth_positive(u, epsilon=speed_epsilon)
+    longitudinal_speed = fr.math.smooth_norm(
+        fr.math.vector([u, w]), epsilon=speed_epsilon
+    )
+    alpha = fr.math.atan(w / forward_speed)
+    beta = fr.math.atan(v / longitudinal_speed)
+    return v_tas, alpha, beta
+
+
+def horizontal_velocity_direction(
+    velocity_ned: Signal, *, speed_epsilon: float = 1.0e-3
+) -> Signal:
+    """Return a continuous horizontal direction vector instead of heading.
+
+    The vector approaches zero with horizontal speed; unlike heading angle it
+    remains well-defined at zero speed.
+    """
+    horizontal = velocity_ned[0:2]
+    return horizontal / fr.math.smooth_norm(horizontal, epsilon=speed_epsilon)
+
+
 def aero_to_body_vel(v_tas: Signal, alpha: Signal, beta: Signal) -> Signal:
     """
     气动角 → 机体系速度。
@@ -86,7 +118,7 @@ def ned_position_to_geodetic(pos_ned: Signal, ref_lla: Signal) -> Signal:
     return fr.math.vector(
         [
             lat0 + fr.math.degrees(n / (rm + h0)),
-            lon0 + fr.math.degrees(e / ((rn + h0) * cos_lat + 1e-9)),
+            lon0 + fr.math.degrees(e / ((rn + h0) * cos_lat)),
             h0 - d,
         ]
     )

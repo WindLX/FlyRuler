@@ -192,12 +192,12 @@ def GroundContactPoint(
         normal_force = penetration * 0.0
         contact = penetration * 0.0
 
-    # Project body +X onto the horizontal NED plane. The small constant only
-    # regularizes attitudes where the aircraft longitudinal axis is vertical.
+    # Project body +X onto the horizontal NED plane. Its norm is regularized
+    # because the horizontal direction is undefined for a vertical body axis.
     forward_ned = dcm @ fr.math.vector([1.0, 0.0, 0.0])
     forward_horizontal = fr.math.vector([forward_ned[0], forward_ned[1], 0.0])
-    forward_horizontal = forward_horizontal / (
-        fr.math.sqrt(forward_ned[0] ** 2 + forward_ned[1] ** 2) + 1.0e-12
+    forward_horizontal = forward_horizontal / fr.math.smooth_norm(
+        forward_horizontal, epsilon=1.0e-6
     )
     right_horizontal = fr.math.vector(
         [-forward_horizontal[1], forward_horizontal[0], 0.0]

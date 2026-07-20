@@ -80,15 +80,22 @@ class LinearizationSolver:
 
     def _compute_sizes(self, category: str) -> dict[str, int]:
         """Compute flat-vector sizes for each key."""
-        plan_attr = {
-            "x": "continuous_states_plan",
-            "xdot": "continuous_tangents_plan",
-            "u": "inputs_plan",
-            "y": "outputs_plan",
-            "p": "parameters_plan",
-            "xd": "discrete_states_plan",
-        }
-        plan = getattr(self.model.plan, plan_attr[category])
+        if category == "x":
+            plan = self.model.plan.continuous_states_plan
+        elif category == "xdot":
+            plan = self.model.plan.continuous_tangents_plan
+        elif category == "u":
+            plan = self.model.plan.inputs_plan
+        elif category == "y":
+            plan = self.model.plan.outputs_plan
+        elif category == "p":
+            plan = self.model.plan.parameters_plan
+        elif category == "xd":
+            plan = self.model.plan.discrete_states_plan
+        else:
+            raise ValueError(f"unknown variable category {category!r}")
+        if plan is None:
+            raise ValueError(f"compiled model has no {category!r} layout plan")
         return {key: size for _, size, _, key in plan}
 
     def _resolve_keys_and_sizes(self) -> None:
@@ -166,6 +173,30 @@ class LinearizationSolver:
         x_dot_op_full, y_op_full = eval_fn(x_op_flat, u_op_flat)  # type: ignore
         x_dot_op = np.array(x_dot_op_full).flatten()
         y_op_val = np.array(y_op_full).flatten()
+
+        x_components = [key for key in self.x_keys for _ in range(self._x_sizes[key])]
+        u_components = [key for key in self.u_keys for _ in range(self._u_sizes[key])]
+        y_components = [key for key in self.y_keys for _ in range(self._y_sizes[key])]
+        issues: list[str] = []
+        for name, matrix, rows, columns in (
+            ("A", A0_num, x_components, x_components),
+            ("B", B0_num, x_components, u_components),
+            ("C", C0_num, y_components, x_components),
+            ("D", D0_num, y_components, u_components),
+        ):
+            for row, column in np.argwhere(~np.isfinite(matrix))[:8]:
+                issues.append(f"{name}[{rows[row]} <- {columns[column]}]")
+        for name, values, paths in (
+            ("xdot", x_dot_op, x_components),
+            ("y", y_op_val, y_components),
+        ):
+            for index in np.flatnonzero(~np.isfinite(values))[:8]:
+                issues.append(f"{name}[{paths[index]}]")
+        if issues:
+            raise ValueError(
+                "linearization produced non-finite values at the operating point: "
+                + ", ".join(issues)
+            )
 
         # 7. state-mapping similarity transform
         A_num = A0_num

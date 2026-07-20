@@ -6,7 +6,7 @@ Dryden Turbulence Component。
 
 import fly_ruler_core as fr
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from fly_ruler_std.libs.units import Length, Speed
 
@@ -28,6 +28,21 @@ class DrydenConfig(BaseModel):
     expose_wing_span: bool = Field(
         True, description="Declare wing span as a runtime parameter"
     )
+    minimum_airspeed: float = Field(
+        0.1, gt=0.0, description="Regularization floor for airspeed (m/s)"
+    )
+    minimum_scale_length: float = Field(
+        0.1, gt=0.0, description="Regularization floor for scale lengths (m)"
+    )
+
+    @field_validator("wind_speed_low", "scale_length_high", "wing_span")
+    @classmethod
+    def validate_optional_positive(cls, value: float | None) -> float | None:
+        if value is not None and (not np.isfinite(value) or value <= 0.0):
+            raise ValueError(
+                "Dryden dimensional parameters must be positive and finite"
+            )
+        return value
 
 
 _DEFAULT_DRYDEN = DrydenConfig()
@@ -144,7 +159,14 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
     L_high_ft = Length.m_to_ft(scale_high)
     wing_ft = Length.m_to_ft(wing_span)
 
-    V_fps = fr.math.max(V_fps, 1e-6)
+    minimum_airspeed_fps = float(Speed.mps_to_fps(cfg.minimum_airspeed))
+    minimum_length_ft = float(Length.m_to_ft(cfg.minimum_scale_length))
+
+    def smooth_floor(value, lower: float):
+        return lower + fr.math.smooth_positive(value - lower, epsilon=lower * 1.0e-3)
+
+    V_fps = smooth_floor(V_fps, minimum_airspeed_fps)
+    wing_ft = smooth_floor(wing_ft, minimum_length_ft)
 
     # ---- 低空参数 ----
     alt_low = fr.math.clip(alt_ft, 0.0, MAX_HEIGHT_LOW)
@@ -183,9 +205,12 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
         sigma_v,
         sigma_w,
     ):
-        tau_u = fr.math.max(length_u / V_fps, 1e-9)
-        tau_v = fr.math.max(length_v / V_fps, 1e-9)
-        tau_w = fr.math.max(length_w / V_fps, 1e-9)
+        length_u = smooth_floor(length_u, minimum_length_ft)
+        length_v = smooth_floor(length_v, minimum_length_ft)
+        length_w = smooth_floor(length_w, minimum_length_ft)
+        tau_u = length_u / V_fps
+        tau_v = length_v / V_fps
+        tau_w = length_w / V_fps
         du = (
             fr.math.sqrt(2.0 * length_u / (pi_val * V_fps)) * noise[0] - u_gw[0]
         ) / tau_u
@@ -198,9 +223,10 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
         return derivative, gust
 
     def angular_filter(length_w, sigma_w, lateral_gust, vertical_gust):
+        length_w = smooth_floor(length_w, minimum_length_ft)
         dp = (pi_val * V_fps / 4.0 / wing_ft) * (
             fr.math.sqrt(0.8 / V_fps)
-            / fr.math.power(fr.math.max(length_w, 1e-9), 1.0 / 3.0)
+            / fr.math.power(length_w, 1.0 / 3.0)
             * fr.math.power(pi_val / 4.0 / wing_ft, 1.0 / 6.0)
             * noise[3]
             - p_gw[0]

@@ -59,7 +59,7 @@ def atmos76(altitude: Signal) -> AtmResult:
         density=density,
         pressure=pressure,
         temperature=T,
-        speed_of_sound=fr.math.sqrt(gamma * R * T + 1e-8),
+        speed_of_sound=fr.math.sqrt(gamma * R * T),
         pressure_ratio=delta,
         density_ratio=sigma,
         sqrt_density_ratio=fr.math.sqrt(sigma),

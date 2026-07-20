@@ -26,6 +26,8 @@ class TrimSolver:
         result = solver.solve(verbose=True)
 
     注意: 模型必须使用 ``CompilerSpec(backend=fr.backends.casadi)`` 编译。
+    SO3 states automatically receive representation-specific manifold constraints.
+    Unspecified quaternion and rotation-matrix initial guesses use identity storage.
     """
 
     def __init__(self, model: CompiledModel[ca.SX], spec: TrimSpec):
@@ -145,14 +147,16 @@ class TrimSolver:
 
         # 4. 构建约束
         g: list[ca.SX] = []
+        g_labels: list[str] = []
         lbg: list[float] = []
         ubg: list[float] = []
 
-        def _add_eq(sym_expr: ca.SX, target: float | np.ndarray) -> None:
+        def _add_eq(sym_expr: ca.SX, target: float | np.ndarray, label: str) -> None:
             n = int(sym_expr.numel())
             target_vec = _constraint_vector(target, n, "equality target")
             expr = sym_expr - ca.DM(target_vec)
             g.append(expr)
+            g_labels.extend([label] * n)
             lbg.extend([0.0] * n)
             ubg.extend([0.0] * n)
 
@@ -160,36 +164,76 @@ class TrimSolver:
             sym_expr: ca.SX,
             lb: float | np.ndarray | None,
             ub: float | np.ndarray | None,
+            label: str,
         ) -> None:
             g.append(sym_expr)
             n = int(sym_expr.numel())
+            g_labels.extend([label] * n)
             lbg.extend(_bound_vector(lb, n, -np.inf, "lower bound"))
             ubg.extend(_bound_vector(ub, n, np.inf, "upper bound"))
 
+        fixed_states = {
+            path for path, value in self.spec.state_value.items() if value is not None
+        }
+        layout = self.model.plan.layout
+        if layout is None:
+            raise ValueError("compiled model has no vector layout")
+        manifold_segments = [
+            segment
+            for segment in layout.manifold_segments_plan
+            if segment.manifold == "SO3"
+        ]
+        for segment in manifold_segments:
+            if segment.path in fixed_states:
+                continue
+            storage = x_sym[segment.storage_start : segment.storage_end]
+            label = f"{segment.path} manifold"
+            if segment.representation == "Quaternion":
+                _add_eq(ca.dot(storage, storage), 1.0, label)
+            elif segment.representation == "RotationMatrix":
+                c0 = ca.vertcat(storage[0], storage[3], storage[6])
+                c1 = ca.vertcat(storage[1], storage[4], storage[7])
+                c2 = ca.vertcat(storage[2], storage[5], storage[8])
+                _add_eq(
+                    ca.vertcat(
+                        ca.dot(c0, c0),
+                        ca.dot(c1, c1),
+                        ca.dot(c0, c1),
+                        c2 - ca.cross(c0, c1),
+                    ),
+                    np.array([1.0, 1.0, 0.0, 0.0, 0.0, 0.0]),
+                    label,
+                )
+            else:
+                raise ValueError(
+                    f"unsupported SO3 representation {segment.representation!r} "
+                    f"for {segment.path}"
+                )
+
         for key, val in self.spec.state_value.items():
             if val is not None:
-                _add_eq(_get(x_sym, key), val)
+                _add_eq(_get(x_sym, key), val, key)
 
         for key, (lb, ub) in self.spec.state_bounds.items():
-            _add_bound(_get(x_sym, key), lb, ub)
+            _add_bound(_get(x_sym, key), lb, ub, key)
 
         for key, target in self.spec.state_derivative.items():
             slc = xdot_slices[key]
-            _add_eq(x_dot_vec[slc.start : slc.stop], target)
+            _add_eq(x_dot_vec[slc.start : slc.stop], target, key)
 
         for key, val in self.spec.input_value.items():
             if val is not None:
-                _add_eq(_get(u_sym, key), val)
+                _add_eq(_get(u_sym, key), val, key)
 
         for key, (lb, ub) in self.spec.input_bounds.items():
-            _add_bound(_get(u_sym, key), lb, ub)
+            _add_bound(_get(u_sym, key), lb, ub, key)
 
         for key, val in self.spec.output_value.items():
             if val is not None:
-                _add_eq(_get(y_vec, key), val)
+                _add_eq(_get(y_vec, key), val, key)
 
         for key, (lb, ub) in self.spec.output_bounds.items():
-            _add_bound(_get(y_vec, key), lb, ub)
+            _add_bound(_get(y_vec, key), lb, ub, key)
 
         # 5. 目标: 最小化 u² + 未约束导数²
         w_u = self.spec.objective_weights["u"]
@@ -205,10 +249,90 @@ class TrimSolver:
 
         # 6. 初始猜测
         z0 = _build_z0(self._nx, self._nu, x_slices, u_slices, self.spec)
+        for segment in manifold_segments:
+            slc = slice(segment.storage_start, segment.storage_end)
+            value = z0[slc]
+            explicitly_initialized = (
+                segment.path in self.spec.initial_guess or segment.path in fixed_states
+            )
+            if not explicitly_initialized:
+                if segment.representation == "Quaternion":
+                    z0[slc] = np.array([1.0, 0.0, 0.0, 0.0])
+                elif segment.representation == "RotationMatrix":
+                    z0[slc] = np.eye(3).reshape(-1)
+                continue
+            if not np.isfinite(value).all():
+                raise ValueError(f"SO3 initial value for {segment.path} must be finite")
+            if segment.representation == "Quaternion":
+                norm = float(np.linalg.norm(value))
+                if norm <= 1.0e-12:
+                    raise ValueError(
+                        f"SO3 quaternion initial value for {segment.path} "
+                        "must be non-zero"
+                    )
+                if segment.path in fixed_states and not np.isclose(
+                    norm, 1.0, rtol=1.0e-8, atol=1.0e-8
+                ):
+                    raise ValueError(
+                        f"fixed SO3 quaternion {segment.path} must have unit norm"
+                    )
+            elif segment.representation == "RotationMatrix":
+                matrix = value.reshape(3, 3)
+                if (
+                    np.linalg.norm(matrix[:, 0]) <= 1.0e-12
+                    or np.linalg.norm(matrix[:, 1]) <= 1.0e-12
+                    or np.linalg.norm(np.cross(matrix[:, 0], matrix[:, 1])) <= 1.0e-12
+                ):
+                    raise ValueError(
+                        f"SO3 rotation-matrix initial value for {segment.path} "
+                        "must have independent first two columns"
+                    )
+                if segment.path in fixed_states and (
+                    not np.allclose(
+                        matrix.T @ matrix,
+                        np.eye(3),
+                        rtol=1.0e-8,
+                        atol=1.0e-8,
+                    )
+                    or not np.isclose(
+                        np.linalg.det(matrix), 1.0, rtol=1.0e-8, atol=1.0e-8
+                    )
+                ):
+                    raise ValueError(
+                        f"fixed SO3 rotation matrix {segment.path} must be "
+                        "right-handed and orthonormal"
+                    )
 
         # 7. NLP & 求解
         z_sym = ca.vertcat(x_sym, u_sym)
-        g_vec = ca.vertcat(*g) if g else ca.SX.zeros(0)  # type: ignore
+        g_vec = ca.vertcat(*g) if g else ca.SX.zeros(0)
+
+        z_labels = [
+            key for key in self.model.x.keys for _ in range(self._x_sizes[key])
+        ] + [key for key in self.model.u.keys for _ in range(self._u_sizes[key])]
+        initial_fn = ca.Function(
+            "trim_initial_diagnostics",
+            [z_sym],
+            [obj, g_vec, ca.gradient(obj, z_sym), ca.jacobian(g_vec, z_sym)],
+        )
+        initial_obj, initial_g, initial_gradient, initial_jacobian = initial_fn(z0)
+        objective_value = np.asarray(initial_obj, dtype=float).reshape(-1)
+        constraint_value = np.asarray(initial_g, dtype=float).reshape(-1)
+        gradient_value = np.asarray(initial_gradient, dtype=float).reshape(-1)
+        jacobian_value = np.asarray(initial_jacobian, dtype=float)
+        issues: list[str] = []
+        if not np.isfinite(objective_value).all():
+            issues.append("objective")
+        for index in np.flatnonzero(~np.isfinite(constraint_value))[:8]:
+            issues.append(f"constraint[{g_labels[index]}]")
+        for index in np.flatnonzero(~np.isfinite(gradient_value))[:8]:
+            issues.append(f"objective gradient[{z_labels[index]}]")
+        for row, column in np.argwhere(~np.isfinite(jacobian_value))[:8]:
+            issues.append(f"constraint Jacobian[{g_labels[row]} <- {z_labels[column]}]")
+        if issues:
+            raise ValueError(
+                "trim initial guess produced non-finite values: " + ", ".join(issues)
+            )
 
         opts = {
             "ipopt.print_level": 5 if verbose else 0,
@@ -268,14 +392,18 @@ class TrimSolver:
 
 
 def _compute_sizes(model: CompiledModel, category: str) -> dict[str, int]:
-    # plan 属性名映射
-    plan_attr = {
-        "x": "continuous_states_plan",
-        "xdot": "continuous_tangents_plan",
-        "u": "inputs_plan",
-        "y": "outputs_plan",
-    }
-    plan = getattr(model.plan, plan_attr[category])
+    if category == "x":
+        plan = model.plan.continuous_states_plan
+    elif category == "xdot":
+        plan = model.plan.continuous_tangents_plan
+    elif category == "u":
+        plan = model.plan.inputs_plan
+    elif category == "y":
+        plan = model.plan.outputs_plan
+    else:
+        raise ValueError(f"unknown variable category {category!r}")
+    if plan is None:
+        raise ValueError(f"compiled model has no {category!r} layout plan")
     return {key: size for _, size, _, key in plan}
 
 

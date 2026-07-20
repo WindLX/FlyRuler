@@ -418,3 +418,61 @@ def test_dryden_compiles_with_standard_matlab_style_outputs() -> None:
     np.testing.assert_allclose(gusts[0][1:], 0.0, atol=1e-12)
     assert gusts[1][1] > 0.0
     np.testing.assert_allclose(gusts[1][[0, 2]], 0.0, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("minimum_airspeed", 0.0),
+        ("minimum_scale_length", -1.0),
+        ("wing_span", np.inf),
+    ],
+)
+def test_dryden_rejects_invalid_regularization_config(field: str, value: float) -> None:
+    with pytest.raises(ValueError):
+        DrydenConfig(**{field: value})
+
+
+def test_dryden_zero_airspeed_casadi_jacobian_is_finite() -> None:
+    ca = pytest.importorskip("casadi")
+    cfg = DrydenConfig(
+        wind_speed_low=15.0,
+        scale_length_high=533.4,
+        wing_span=10.0,
+        expose_wind_speed_low=False,
+        expose_scale_length_high=False,
+        expose_wing_span=False,
+    )
+
+    @fr.system
+    def Sys() -> None:
+        airspeed = fr.input("airspeed", (1,))
+        dryden = DrydenTurbulence(cfg, name="dryden")
+        fr.math.vector([0.0, 0.0, 0.0, 0.0]) >> dryden.noise
+        airspeed >> dryden.airspeed
+        fr.math.vector([0.0]) >> dryden.altitude
+        fr.math.vector([0.0]) >> dryden.wind_direction
+        fr.math.vector([0.0]) >> dryden.turb_prob
+        (
+            fr.math.matrix([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+            >> dryden.DCM
+        )
+        fr.export(gust=dryden.gust_vel_body)
+
+    model = fr.Compiler(
+        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
+    ).compile(cast(fr.PyIrBuilder, Sys(name="Root")))
+    airspeed = ca.SX.sym("airspeed", 1)
+    xdot, _, y, _ = model.continuous_fn(
+        0.0,
+        ca.SX.zeros(model.n_x),
+        ca.SX.zeros(model.n_xd),
+        airspeed,
+        model.p.default(),
+    )
+    derivative = ca.Function(
+        "dryden_zero_airspeed_derivative",
+        [airspeed],
+        [ca.jacobian(ca.vertcat(xdot, y), airspeed)],
+    )
+    assert np.isfinite(np.asarray(derivative(np.zeros(1)))).all()

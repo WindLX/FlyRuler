@@ -19,3 +19,4 @@
 - 标准物理能力优先复用已有 Block/libs，不在模型侧复制 atmosphere、wind 或 EOM 公式。
 - runtime 公共 API 变化需同步 examples、下游模型和文档。
 - 编写 markdown 文档时，没有新段落时，不要因为行过宽而换行。
+- 对于核心数学物理类算法或者代码，一定要做出详细注释解释，并且在 `fly_ruler_docs` 里的相关文档进行深入解释和推导。

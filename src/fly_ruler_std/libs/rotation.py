@@ -12,8 +12,12 @@ from fly_ruler_core import Signal
 
 
 def normalize(q: Signal) -> Signal:
-    """Normalize a quaternion to unit length."""
-    return q / (fr.math.norm(q) + 1e-9)
+    """Normalize a nonzero quaternion to unit length.
+
+    A zero quaternion has no physical orientation and is intentionally not
+    assigned a silent fallback value.
+    """
+    return q / fr.math.norm(q)
 
 
 def conjugate(q: Signal) -> Signal:
@@ -68,7 +72,11 @@ def euler_to_quat(rpy: Signal) -> Signal:
 
 
 def quat_to_euler(q: Signal) -> Signal:
-    """Quaternion (scalar-first) → Roll-Pitch-Yaw (rad)."""
+    """Quaternion (scalar-first) → Roll-Pitch-Yaw (rad).
+
+    Euler coordinates have an unavoidable singular Jacobian at pitch ±π/2.
+    Use the quaternion or DCM directly in gradient-based algorithms.
+    """
     q0, q1, q2, q3 = q[0], q[1], q[2], q[3]
     phi: Signal = fr.math.atan2(2 * (q0 * q1 + q2 * q3), 1 - 2 * (q1**2 + q2**2))
     theta: Signal = fr.math.asin(fr.math.clip(2 * (q0 * q2 - q3 * q1), -1.0, 1.0))
@@ -134,7 +142,10 @@ def euler_to_matrix(rpy: Signal) -> Signal:
 
 
 def matrix_to_euler(rotation_matrix: Signal) -> Signal:
-    """Body-to-NED rotation matrix to Roll-Pitch-Yaw angles (rad)."""
+    """Body-to-NED rotation matrix to Roll-Pitch-Yaw angles (rad).
+
+    Euler coordinates have an unavoidable singular Jacobian at pitch ±π/2.
+    """
     flat = fr.math.reshape(rotation_matrix, (9,))
     phi = fr.math.atan2(flat[7], flat[8])
     theta = fr.math.asin(fr.math.clip(-flat[6], -1.0, 1.0))
