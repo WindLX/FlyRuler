@@ -94,15 +94,14 @@ example-trim:
     echo "Running trim and linearization example..."
     uv run python examples/trim_linearize.py
 
-# 旧名称：运行 hover trim + simulation 示例
-example-hover:
-    echo "Running hover example..."
-    uv run python examples/hover_sim.py
-
 # 对比 CasADi / NumPy / JAX 代码生成后端
 example-backends:
     echo "Comparing CodeGen backends..."
     uv run python examples/backend_compare.py
+
+# 运行全部无需外部设备的示例
+test-examples: example-free-fall example-inspect example-simulate example-disturbances example-trim example-backends
+    echo "✓ All examples passed!"
 
 # ============================================================
 # 清理

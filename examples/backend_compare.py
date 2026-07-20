@@ -1,160 +1,84 @@
-"""Compare fr_quad CodeGen backends on one continuous dynamics evaluation.
+"""Compare one fr_quad evaluation across NumPy, CasADi, and optional JAX."""
 
-The script compiles the same ``QuadSystem`` with CasADi, NumPy, and JAX
-backends, writes the generated source files to the project root, and compares
-their numeric outputs at the same initial condition.
-"""
-
-from __future__ import annotations
-
-import importlib.util
-from dataclasses import dataclass
+from importlib.util import find_spec
 from pathlib import Path
 from time import perf_counter
-from typing import Any
+from typing import Any, cast
 
 import fly_ruler_core as fr
 import numpy as np
-from _common import (
-    DT,
-    INTEGRATOR,
-    PROJECT_ROOT,
-    build_system,
-    load_example_config,
-    nominal_state,
-    to_numpy,
-)
 
+from fr_quad import QuadSystem, build_initial_state, load_config
 
-@dataclass
-class BackendResult:
-    backend: str
-    compile_ms: float
-    xdot: np.ndarray
-    y: np.ndarray
-    effects: np.ndarray
-    source_path: Path
-
-
-def _to_numpy(value: Any) -> np.ndarray:
-    return to_numpy(value)
-
-
-def _generated_source_path(backend: str) -> Path:
-    return PROJECT_ROOT / f"generated_{backend}_flyruler.py"
-
-
-def _backend_obj(name: str) -> fr.Backend:
-    return {
-        "numpy": fr.backends.numpy,
-        "jax": fr.backends.jax,
-        "casadi": fr.backends.casadi,
-    }[name]
-
-
-def _compile_and_eval(
-    backend: str,
-    rotor_config: Any,
-) -> BackendResult:
-    t0 = perf_counter()
-    model = fr.Compiler(
-        fr.CompilerSpec(
-            backend=_backend_obj(backend),
-            integrator=INTEGRATOR,
-            dt=DT,
-            output_dir=str(PROJECT_ROOT),
-        )
-    ).compile(build_system(rotor_config))
-    compile_ms = (perf_counter() - t0) * 1000.0
-
-    p0 = model.p.default()
-    x0 = nominal_state(model, rotor_config)
-    xd0 = model.xd.build()
-    u0 = model.u.build({"Root::motor_cmds": np.zeros(4)})
-
-    if backend == "casadi":
-        import casadi as ca
-
-        x_sym = ca.SX.sym("x", model.module.n_x)
-        xd_sym = ca.SX.sym("xd", model.module.n_xd)
-        u_sym = ca.SX.sym("u", model.module.n_u)
-        p_sym = ca.SX.sym("p", model.module.n_p)
-        xdot_expr, _xd_next_expr, y_expr, effects_expr = model.module.continuous_fn(
-            0.0, x_sym, xd_sym, u_sym, p_sym
-        )
-        fn = ca.Function(
-            "quad_continuous",
-            [x_sym, xd_sym, u_sym, p_sym],
-            [xdot_expr, y_expr, effects_expr],
-        )
-        xdot, y, effects = fn(x0, xd0, u0, p0)
-    else:
-        xdot, _xd_next, y, effects = model.continuous_fn(0.0, x0, xd0, u0, p0)
-
-    return BackendResult(
-        backend=backend,
-        compile_ms=compile_ms,
-        xdot=_to_numpy(xdot),
-        y=_to_numpy(y),
-        effects=_to_numpy(effects),
-        source_path=_generated_source_path(backend),
-    )
-
-
-def _max_abs_diff(a: np.ndarray, b: np.ndarray) -> float:
-    if a.size == 0 and b.size == 0:
-        return 0.0
-    return float(np.max(np.abs(a - b)))
-
-
-def _source_quality_flags(path: Path) -> str:
-    src = path.read_text(encoding="utf-8")
-    forbidden = [
-        "_init_resources",
-        "_build_interpolator",
-        "_to_list",
-        "hasattr",
-        'result["mass"]',
-        "result['mass']",
-    ]
-    bad = [token for token in forbidden if token in src]
-    return "ok" if not bad else "bad: " + ", ".join(bad)
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def main() -> None:
-    rotor_config = load_example_config()
+    cfg = load_config(ROOT / "config.toml")
+    backends: list[tuple[str, fr.Backend[Any]]] = [
+        ("numpy", fr.backends.numpy),
+        ("casadi", fr.backends.casadi),
+    ]
+    if find_spec("jax") is not None:
+        import jax
 
-    backends = ["casadi", "numpy"]
-    if importlib.util.find_spec("jax") is not None:
-        backends.append("jax")
+        jax.config.update("jax_platform_name", "cpu")
+        jax.config.update("jax_enable_x64", True)
+        backends.append(("jax", fr.backends.jax))
     else:
-        print("JAX is not installed; skipping JAX runtime comparison.")
+        print("JAX is not installed; skipping it.")
 
-    results: list[BackendResult] = []
-    for backend in backends:
-        print(f"Compiling {backend} backend...")
-        results.append(_compile_and_eval(backend, rotor_config))
+    results: dict[str, tuple[float, np.ndarray, np.ndarray]] = {}
+    for name, backend in backends:
+        started = perf_counter()
+        model = fr.Compiler(
+            fr.CompilerSpec(
+                backend=backend,
+                integrator="rk4",
+                dt=0.01,
+                artifact_dir=ROOT / "build" / "flyruler",
+            )
+        ).compile(cast(fr.PyIrBuilder, QuadSystem(cfg, name="Root")))
+        compile_ms = (perf_counter() - started) * 1000.0
+        x = build_initial_state(model, cfg, altitude_agl_m=1.0)
+        u = model.u.build(
+            {
+                "Root::motor_cmds": np.zeros(4),
+                "Root::wind_ned": np.zeros(3),
+                "Root::sensor_noise": np.zeros(19),
+            }
+        )
+        if name == "casadi":
+            import casadi as ca
 
-    ref = next(r for r in results if r.backend == "numpy")
-
-    print("\nBackend comparison against NumPy")
-    print(
-        f"{'backend':>8}  {'compile/ms':>10}  {'max|xdot|':>12}  "
-        f"{'max|y|':>12}  {'max|effects|':>13}  {'source quality':>16}"
-    )
-    for result in results:
-        print(
-            f"{result.backend:>8}  "
-            f"{result.compile_ms:10.1f}  "
-            f"{_max_abs_diff(result.xdot, ref.xdot):12.3e}  "
-            f"{_max_abs_diff(result.y, ref.y):12.3e}  "
-            f"{_max_abs_diff(result.effects, ref.effects):13.3e}  "
-            f"{_source_quality_flags(result.source_path):>16}"
+            x_sym = ca.SX.sym("x", model.module.n_x)
+            u_sym = ca.SX.sym("u", model.module.n_u)
+            p_sym = ca.SX.sym("p", model.module.n_p)
+            xdot_expr, _, y_expr, _ = model.continuous_fn(
+                0.0, x_sym, ca.SX.zeros(model.module.n_xd), u_sym, p_sym
+            )
+            evaluate = ca.Function(
+                "quad_compare", [x_sym, u_sym, p_sym], [xdot_expr, y_expr]
+            )
+            xdot, y = evaluate(x, u, model.p.default())
+        else:
+            xdot, _, y, _ = model.continuous_fn(
+                0.0, x, model.xd.build(), u, model.p.default()
+            )
+        results[name] = (
+            compile_ms,
+            np.asarray(xdot, dtype=float).reshape(-1),
+            np.asarray(y, dtype=float).reshape(-1),
         )
 
-    print("\nGenerated files:")
-    for result in results:
-        print(f"  {result.backend}: {result.source_path}")
+    _, xdot_ref, y_ref = results["numpy"]
+    print(f"{'backend':>8}  {'compile/ms':>10}  {'max|xdot|':>12}  {'max|y|':>12}")
+    for name, (compile_ms, xdot, y) in results.items():
+        print(
+            f"{name:>8}  {compile_ms:10.1f}  "
+            f"{np.max(np.abs(xdot - xdot_ref)):12.3e}  "
+            f"{np.max(np.abs(y - y_ref)):12.3e}"
+        )
 
 
 if __name__ == "__main__":

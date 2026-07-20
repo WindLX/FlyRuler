@@ -27,8 +27,9 @@ class TestQuadCompilation:
         model = _compile(ir)
 
         assert model.module.n_x == 17
-        assert model.module.n_u == 4
-        assert model.module.n_y == 23
+        assert model.module.n_u == 26
+        assert model.module.n_p == 20
+        assert model.module.n_y == 103
 
     def test_initial_state_shape(self, rotor_config: QuadRotorConfig) -> None:
         ir = QuadSystem(rotor_config, name="quad")
@@ -40,9 +41,8 @@ class TestQuadCompilation:
     def test_mass_defaults_are_consistent(self, rotor_config: QuadRotorConfig) -> None:
         model = _compile(QuadSystem(rotor_config, name="quad"))
         defaults = model.p.read(model.p.default(), by="path")
-
-        np.testing.assert_allclose(defaults["Root.rb::mass"], [rotor_config.mass])
-        np.testing.assert_allclose(defaults["Root.gravity::mass"], [rotor_config.mass])
+        np.testing.assert_allclose(defaults["Root.mass::mass_unc"], [0.0])
+        np.testing.assert_allclose(defaults["Root.mass::inertia_unc"], np.zeros(6))
 
 
 class TestQuadSimulation:
@@ -51,9 +51,15 @@ class TestQuadSimulation:
         model = _compile(ir)
 
         free_fall_config = rotor_config.model_copy(update={"initial_rpm": 0.0})
-        x0 = build_initial_state(model, free_fall_config)
+        x0 = build_initial_state(model, free_fall_config, altitude_agl_m=1.0)
         xd0 = model.xd.build()
-        u0 = model.u.build({"Root::motor_cmds": np.zeros(4)})
+        u0 = model.u.build(
+            {
+                "Root::motor_cmds": -np.ones(4),
+                "Root::wind_ned": np.zeros(3),
+                "Root::sensor_noise": np.zeros(19),
+            }
+        )
         p0 = model.p.default()
 
         x, xd, y, effects = model.discrete_fn(0.0, x0, xd0, u0, p0)
@@ -63,3 +69,6 @@ class TestQuadSimulation:
         assert len(y["Root::pos_ned"]) == 3
         # NED z is positive down, so gravity increases downward velocity.
         assert y["Root::vel_ned"][2] > 0
+        np.testing.assert_allclose(
+            y["Root::specific_force_body"], np.zeros(3), atol=3e-4
+        )

@@ -1,124 +1,58 @@
-"""Quadrotor motor and aerodynamic force/moment blocks (Signal-first API)."""
+"""Motor/propeller dynamics and aerodynamic loads for the X-frame quadrotor.
+
+The model uses PX4-compatible FRD body axes: ``+x`` forward, ``+y`` right and
+``+z`` down.  Rotor thrust therefore acts along body ``-z``.  The fixed rotor
+order used by every four-element signal in this module is::
+
+    0 front-right    1 rear-left    2 front-left    3 rear-right
+
+Keeping this order visible is important: it determines both the roll/pitch arm
+signs and the yaw reaction-torque signs consumed by the HITL actuator mapping.
+"""
 
 import fly_ruler_core as fr
 import numpy as np
-from pydantic import BaseModel, Field
 
-
-class QuadRotorConfig(BaseModel):
-    """Quadrotor motor and aerodynamic configuration."""
-
-    pwm_to_rpm_breakpoints: list[float] = Field(
-        default=[
-            1301.0,
-            1347.0,
-            1402.0,
-            1459.0,
-            1522.0,
-            1591.0,
-            1661.0,
-            1702.0,
-            1778.0,
-            1932.0,
-        ]
-    )
-    pwm_to_rpm_values: list[float] = Field(
-        default=[
-            2847.0,
-            3689.0,
-            4585.0,
-            5400.0,
-            6400.0,
-            7000.0,
-            7800.0,
-            8222.0,
-            9300.0,
-            10700.0,
-        ]
-    )
-    rpm_to_thrust_breakpoints: list[float] = Field(
-        default=[
-            2847.0,
-            3689.0,
-            4585.0,
-            5400.0,
-            6400.0,
-            7000.0,
-            7800.0,
-            8222.0,
-            9300.0,
-            10700.0,
-        ]
-    )
-    rpm_to_thrust_values: list[float] = Field(
-        default=[
-            0.6664,
-            1.4308,
-            2.3422,
-            3.3418,
-            4.9098,
-            5.929,
-            7.399,
-            7.6244,
-            10.976,
-            13.72,
-        ]
-    )
-    motor_time_constant: float = 0.02
-    initial_rpm: float = 5271.2117152035735
-    cmd_min: float = -1.0
-    cmd_max: float = 1.0
-    pwm_min: float = 1000.0
-    pwm_max: float = 2000.0
-    pwm_saturation_min: float = 0.0
-    pwm_saturation_max: float = 2400.0
-    thrust_saturation_max: float = 13.72
-    arm_length: float = 0.205
-    rpm_to_rads_gain: float = 0.104719755119660
-    z_torque_coefficient: float = 1.779e-07
-    motor_directions: list[float] = [1.0, 1.0, -1.0, -1.0]
-    drag_coefficient: float = 0.073
-
-    mass: float = 1.612868879
-    inertia: list[list[float]] = Field(
-        default=[
-            [0.00937366, -0.00011772, 0.00007083],
-            [-0.00011772, 0.01175506, -0.00011032],
-            [0.00007083, -0.00011032, 0.01753355],
-        ]
-    )
-    inertia_inv: list[list[float]] = Field(default_factory=list)
-
-    def model_post_init(self, __context: object) -> None:
-        if not self.inertia_inv:
-            inertia_matrix = np.array(self.inertia, dtype=np.float64)
-            self.inertia_inv = np.linalg.inv(inertia_matrix).tolist()
-
+from fr_quad.config import QuadRotorConfig
 
 _DEFAULT_CONFIG = QuadRotorConfig()
 
 
 @fr.block
 def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
-    """First-order motor dynamics block.
+    """Map normalized commands to RPM and apply first-order motor dynamics.
+
+    For each rotor, the command path is::
+
+        command [-1, 1] -> nominal PWM -> PWM/RPM table -> target RPM
+        d(rpm)/dt = (target_rpm - rpm) / motor_time_constant
+
+    The FlyRuler linear interpolator extrapolates beyond the calibration table.
+    ``pwm_saturation_*`` bounds that extrapolation domain.  Low-PWM extrapolation
+    is useful for reaching motor-off below the first measured running point, but
+    its negative result is clipped to zero before entering the motor dynamics.
+    The state constraint provides a second nonnegative guard after integration.
 
     Ports:
-        motor_cmds     (4,)  [-1,1] normalized command
-        motor_rpms     (4,)  motor speed (RPM) — state
-        motor_rpms_out (4,)  speed measurement — output (state-pass-through)
+        motor_cmds: ``(4,)`` normalized commands in fixed rotor order.
+        motor_rpms: ``(4,)`` nonnegative rotor-speed state, in RPM.
+        motor_rpms_out: ``(4,)`` state pass-through used by aero/sensors.
     """
     motor_cmds = fr.input(
         "motor_cmds", (4,), description="Normalized motor commands [-1,1]"
     )
     motor_rpms = fr.state("motor_rpms", (4,), description="Motor RPMs")
 
-    # PWM mapping
+    # Affine command conversion.  ``cmd_min`` maps to ``pwm_min`` and
+    # ``cmd_max`` maps to ``pwm_max`` before applying the wider safety bounds.
     pwm = (motor_cmds - cfg.cmd_min) * (cfg.pwm_max - cfg.pwm_min) / (
         cfg.cmd_max - cfg.cmd_min
     ) + cfg.pwm_min
     pwm = fr.math.clip(pwm, cfg.pwm_saturation_min, cfg.pwm_saturation_max)
 
-    # Lookup table: PWM -> target RPM (per-motor)
+    # One shared static calibration curve is evaluated independently for each
+    # rotor.  Motor-to-motor differences are represented downstream with the
+    # runtime uncertainty parameters rather than four separate tables.
     pwm_interp = fr.resource.interpolator(
         "pwm_to_rpm",
         grid_points=[np.array(cfg.pwm_to_rpm_breakpoints)],
@@ -129,8 +63,13 @@ def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
     t1 = pwm_interp(pwm[1])
     t2 = pwm_interp(pwm[2])
     t3 = pwm_interp(pwm[3])
-    target_rpms = fr.math.vector([t0, t1, t2, t3])
+    # The calibration starts at a running motor.  Extrapolating toward the
+    # motor-off PWM can produce a negative mathematical value, which is not a
+    # signed rotor speed in this model and must not become an actuator target.
+    target_rpms = fr.math.max(fr.math.vector([t0, t1, t2, t3]), 0.0)
 
+    # First-order actuator lag.  The time constant is the 63.2% step-response
+    # time for this simplified model; acceleration and deceleration are equal.
     drpm = (target_rpms - motor_rpms) / cfg.motor_time_constant
 
     fr.output(
@@ -145,40 +84,108 @@ def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
 
 @fr.block
 def QuadRotorAerodynamics(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
-    """Quadrotor aerodynamic force/moment block.
+    """Convert rotor RPM and relative airspeed into FRD force and moment.
+
+    Per-rotor thrust comes from the measured RPM/thrust table.  Roll and pitch
+    moments are ``r_i x F_i`` for an X frame.  Propeller reaction torque uses
+    ``Q_i = direction_i * k_Q * omega_i**2``; ``direction_i`` is the sign of
+    the torque acting on the *airframe*, not merely a drawing of prop rotation.
+
+    The block also applies a lumped axis-wise quadratic fuselage drag.  It does
+    not model rotor inflow, blade flapping, ground effect or gyroscopic rotor
+    inertia.  Ground contact is a separate block in :mod:`fr_quad.system`.
 
     Ports:
-        motor_rpms  (4,)  motor speed (RPM)
-        vel_body    (3,)  body-frame velocity (m/s)
-        force_body  (3,)  body-frame aerodynamic force (N)
-        moment_body (3,)  body-frame aerodynamic moment (N·m)
+        motor_rpms: ``(4,)`` rotor speeds in RPM, in fixed rotor order.
+        vel_air_body: ``(3,)`` air-relative FRD velocity in m/s.
+        force_body: ``(3,)`` total propeller plus drag force in FRD, N.
+        moment_body: ``(3,)`` roll/pitch/yaw moment in FRD, N*m.
     """
-    motor_rpms = fr.input("motor_rpms", (4,), description="Motor RPMs")
-    vel_body = fr.input("vel_body", (3,), description="Velocity in body frame (m/s)")
+    motor_rpms = fr.input(
+        "motor_rpms", (4,), unit="rpm", description="Rotor speeds in fixed order"
+    )
+    vel_air_body = fr.input(
+        "vel_air_body", (3,), description="Air-relative velocity in body frame (m/s)"
+    )
+    # Dimensionless runtime perturbations support Monte Carlo and robustness
+    # studies without recompiling the symbolic model.  A value of +0.1 means
+    # 10% above nominal, and every value is clipped to +/-relative_limit.
+    limit = cfg.uncertainty.relative_limit
+    thrust_scale = 1.0 + fr.math.clip(
+        fr.param(
+            "thrust_unc",
+            (4,),
+            default=[0.0] * 4,
+            description="Per-rotor relative thrust uncertainty",
+        ),
+        -limit,
+        limit,
+    )
+    drag_scale = 1.0 + fr.math.clip(
+        fr.param(
+            "drag_unc",
+            (3,),
+            default=[0.0] * 3,
+            description="Per-axis relative drag uncertainty",
+        ),
+        -limit,
+        limit,
+    )
+    torque_scale = 1.0 + fr.math.clip(
+        fr.param(
+            "torque_unc",
+            (4,),
+            default=[0.0] * 4,
+            description="Per-rotor relative reaction-torque uncertainty",
+        ),
+        -limit,
+        limit,
+    )
 
-    # Lookup table: RPM -> thrust
+    # Static propeller calibration: RPM -> nominal thrust [N].  Values outside
+    # the measured RPM range are linearly extrapolated and then clipped to
+    # [0, thrust_saturation_max].  Runtime uncertainty is intentionally applied
+    # afterward, so robustness cases may exceed the nominal thrust cap.
     thrust_interp = fr.resource.interpolator(
         "rpm_to_thrust",
         grid_points=[np.array(cfg.rpm_to_thrust_breakpoints)],
         values=np.array(cfg.rpm_to_thrust_values),
         method="linear",
     )
-    th0 = fr.math.clip(thrust_interp(motor_rpms[0]), 0.0, cfg.thrust_saturation_max)
-    th1 = fr.math.clip(thrust_interp(motor_rpms[1]), 0.0, cfg.thrust_saturation_max)
-    th2 = fr.math.clip(thrust_interp(motor_rpms[2]), 0.0, cfg.thrust_saturation_max)
-    th3 = fr.math.clip(thrust_interp(motor_rpms[3]), 0.0, cfg.thrust_saturation_max)
+    th0 = (
+        fr.math.clip(thrust_interp(motor_rpms[0]), 0.0, cfg.thrust_saturation_max)
+        * thrust_scale[0]
+    )
+    th1 = (
+        fr.math.clip(thrust_interp(motor_rpms[1]), 0.0, cfg.thrust_saturation_max)
+        * thrust_scale[1]
+    )
+    th2 = (
+        fr.math.clip(thrust_interp(motor_rpms[2]), 0.0, cfg.thrust_saturation_max)
+        * thrust_scale[2]
+    )
+    th3 = (
+        fr.math.clip(thrust_interp(motor_rpms[3]), 0.0, cfg.thrust_saturation_max)
+        * thrust_scale[3]
+    )
     thrusts = fr.math.vector([th0, th1, th2, th3])
 
+    # In FRD, positive body z points down, so upward lift has a negative z
+    # component.  No rotor produces lateral force in this simplified model.
     total_thrust = fr.math.sum(thrusts)
     motor_forces = fr.math.vector([0.0, 0.0, -total_thrust])
 
-    # Torque geometry (X-frame)
+    # X-frame rotor positions projected into the body x/y plane.  From
+    # M = r x [0, 0, -T], the contribution is Mx = -y*T and My = x*T.
+    # The coefficient below is arm_length*sin(45 deg).
     r = cfg.arm_length
     s45 = float(np.sin(np.pi / 4.0))
 
-    # Compute per-motor roll/pitch moment contributions and sum them.
-    # Use fr.math.sum(fr.math.vector([...])) so all moment components
-    # have uniform 0-d scalar shape, compatible with fr.math.vector below.
+    # Rotor order and planar locations:
+    #   0 front-right (+x,+y) -> (-Mx,+My)
+    #   1 rear-left   (-x,-y) -> (+Mx,-My)
+    #   2 front-left  (+x,-y) -> (+Mx,+My)
+    #   3 rear-right  (-x,+y) -> (-Mx,-My)
     roll_parts = fr.math.vector(
         [
             -s45 * r * th0,
@@ -195,25 +202,16 @@ def QuadRotorAerodynamics(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
             -s45 * r * th3,
         ]
     )
-    torque_parts = fr.math.vector(
-        [
-            motor_rpms[0]
-            * cfg.rpm_to_rads_gain
-            * cfg.z_torque_coefficient
-            * cfg.motor_directions[0],
-            motor_rpms[1]
-            * cfg.rpm_to_rads_gain
-            * cfg.z_torque_coefficient
-            * cfg.motor_directions[1],
-            motor_rpms[2]
-            * cfg.rpm_to_rads_gain
-            * cfg.z_torque_coefficient
-            * cfg.motor_directions[2],
-            motor_rpms[3]
-            * cfg.rpm_to_rads_gain
-            * cfg.z_torque_coefficient
-            * cfg.motor_directions[3],
-        ]
+    # Aerodynamic reaction torque.  ``rpm_to_rads_gain`` is 2*pi/60 and
+    # ``z_torque_coefficient`` has units N*m/(rad/s)^2.  At equal rotor speeds,
+    # the [+,+,-,-] direction vector makes the net yaw moment exactly zero.
+    # Clamp again at the load boundary because RK intermediate stages are
+    # evaluated before the post-step state constraint.  Squaring an un-clamped
+    # negative stage value would otherwise create nonphysical reaction torque.
+    omega = fr.math.max(motor_rpms, 0.0) * cfg.rpm_to_rads_gain
+    omega_squared = omega**2
+    torque_parts = (
+        cfg.z_torque_coefficient * torque_scale * omega_squared * cfg.motor_directions
     )
 
     mb_x = fr.math.sum(roll_parts)
@@ -222,18 +220,31 @@ def QuadRotorAerodynamics(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
 
     motor_moments = fr.math.vector([mb_x, mb_y, total_torque_z])
 
-    # Quadratic body drag: -v * |v| * Cd * 0.5
-    drag_force = -vel_body * fr.math.abs(vel_body) * cfg.drag_coefficient * 0.5
+    # Lumped quadratic body drag, evaluated component-wise:
+    # F_drag = -0.5 * C_drag * scale * v_air * smooth_abs(v_air).  The smooth
+    # magnitude preserves the quadratic law away from zero while giving
+    # CasADi/JAX a finite derivative at hover.
+    # The effective coefficient includes density/reference-area effects and has
+    # units kg/m so the resulting vector is in newtons.
+    drag_force = (
+        -vel_air_body
+        * fr.math.smooth_abs(vel_air_body, epsilon=cfg.drag_speed_epsilon)
+        * cfg.drag_coefficient
+        * drag_scale
+        * 0.5
+    )
 
     fr.output(
         "force_body",
         drag_force + motor_forces,
         dim=(3,),
-        description="Aerodynamic force in body frame (N)",
+        unit="N",
+        description="Propeller and drag force in FRD body axes",
     )
     fr.output(
         "moment_body",
         motor_moments,
         dim=(3,),
-        description="Aerodynamic moment in body frame (N·m)",
+        unit="N*m",
+        description="Roll, pitch and reaction-torque moment in FRD body axes",
     )
