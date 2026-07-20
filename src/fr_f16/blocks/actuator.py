@@ -8,7 +8,12 @@ from fr_f16.config import F16ControlLimits
 
 
 def F16Actuator(limits: F16ControlLimits, name: str = "actuator"):
-    """Create the four-channel SI actuator block."""
+    """Create first-order thrust/elevator/aileron/rudder actuator dynamics.
+
+    Channel order is fixed as ``[thrust_N, elevator_rad, aileron_rad,
+    rudder_rad]``. Gains, rate limits and position limits come from one config,
+    while std ``SimpleActuator`` owns saturation and state integration.
+    """
 
     return SimpleActuator(
         SimpleActuatorConfig(

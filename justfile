@@ -100,9 +100,22 @@ example-trim:
 example-backends:
     uv run python examples/backend_compare.py
 
+# 模拟起飞滑跑或接地
+example-ground *ARGS:
+    uv run python examples/ground_operations.py {{ARGS}}
+
 # 使用 fly_stick 手柄闭环飞 F-16，并发送 fly_ruler_proto 状态
 example-fly-stick *ARGS:
     uv run --group fly-stick python examples/fly_stick_f16.py {{ARGS}}
+
+# 运行全部离线示例
+test-examples: example-inspect example-simulate example-disturbances example-trim example-backends
+    uv run python examples/ground_operations.py --duration 0.01
+    echo "✓ All offline examples passed!"
+
+# 无硬件运行实时手柄示例
+test-examples-stick:
+    uv run python examples/fly_stick_f16.py --dry-run --backend numpy --duration 0.03
 
 # ============================================================
 # 清理

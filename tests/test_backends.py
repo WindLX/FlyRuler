@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,13 @@ import numpy as np
 import pytest
 from fly_ruler_std.libs.units import Force, Length, Speed
 
-from fr_f16 import F16Config, F16System, build_initial_state, build_input
+from fr_f16 import (
+    F16Config,
+    F16System,
+    build_ground_initial_state,
+    build_initial_state,
+    build_input,
+)
 
 BACKEND_REFERENCE = np.load(
     Path(__file__).parent / "data" / "pyf16_backend_trajectory.npz",
@@ -19,15 +26,15 @@ BACKEND_REFERENCE = np.load(
 TRAJECTORY_BACKENDS = ("numpy", "casadi", "native", "jax")
 
 
-def _builder() -> fr.PyIrBuilder:
-    builder = F16System(F16Config.default(), name="Root")
+def _builder(*, enable_ground: bool = False) -> fr.PyIrBuilder:
+    builder = F16System(F16Config.default(enable_ground=enable_ground), name="Root")
     if not isinstance(builder, fr.PyIrBuilder):
         raise TypeError("expected top-level F-16 builder")
     return builder
 
 
 def _as_numpy(value: Any) -> np.ndarray:
-    if hasattr(value, "full"):
+    if isinstance(value, ca.DM):
         return np.asarray(value.full(), dtype=float).reshape(-1)
     return np.asarray(value, dtype=float).reshape(-1)
 
@@ -42,29 +49,30 @@ def _quat_to_euler(quat: np.ndarray) -> np.ndarray:
 
 
 @lru_cache(maxsize=None)
-def _compiled_backend(name: str) -> Any:
+def _compiled_backend(name: str, *, enable_ground: bool = False) -> Any:
     dt = float(BACKEND_REFERENCE["dt"])
     if name == "jax":
-        jax = pytest.importorskip("jax")
-        jax.config.update("jax_enable_x64", True)
+        os.environ["JAX_PLATFORMS"] = "cpu"
+        os.environ["JAX_ENABLE_X64"] = "1"
+        pytest.importorskip("jax")
         return fr.Compiler(
             fr.CompilerSpec(backend=fr.backends.jax, integrator="rk4", dt=dt)
-        ).compile(_builder())
+        ).compile(_builder(enable_ground=enable_ground))
 
     if name == "native":
         try:
-            from fly_ruler_std.codegen import CodegenConfig, codegen
+            from fly_ruler_core.codegen import NativeCodegenSpec, codegen
         except ImportError as exc:
             pytest.skip(f"native codegen dependencies are not available: {exc}")
         casadi_model = fr.Compiler(
             fr.CompilerSpec(backend=fr.backends.casadi, integrator="rk4", dt=dt)
-        ).compile(_builder())
-        return codegen(casadi_model, CodegenConfig(batch_size=1))
+        ).compile(_builder(enable_ground=enable_ground))
+        return codegen(casadi_model, NativeCodegenSpec(batch_size=1))
 
     backend = {"numpy": fr.backends.numpy, "casadi": fr.backends.casadi}[name]
     return fr.Compiler(
         fr.CompilerSpec(backend=backend, integrator="rk4", dt=dt)
-    ).compile(_builder())
+    ).compile(_builder(enable_ground=enable_ground))
 
 
 @lru_cache(maxsize=None)
@@ -173,6 +181,81 @@ def _rollout_backend(name: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 @pytest.mark.parametrize("backend", TRAJECTORY_BACKENDS)
+def test_ground_contact_one_step_matches_numpy(backend: str) -> None:
+    cfg = F16Config.default(enable_ground=True)
+    reference = _compiled_backend("numpy", enable_ground=True)
+    candidate = _compiled_backend(backend, enable_ground=True)
+    reference_x = build_ground_initial_state(
+        reference,
+        cfg,
+        forward_speed_mps=20.0,
+    )
+    candidate_x = build_ground_initial_state(
+        candidate,
+        cfg,
+        forward_speed_mps=20.0,
+    )
+    reference_u = build_input(reference, [0.0, 0.0, 0.0, 0.0])
+    candidate_u = build_input(candidate, [0.0, 0.0, 0.0, 0.0])
+    reference_result = reference.discrete_fn(
+        0.0,
+        reference_x,
+        reference.xd.build(),
+        reference_u,
+        reference.p.default(),
+    )
+    if backend == "casadi":
+        t_sym = ca.SX.sym("ground_t")
+        x_sym = ca.SX.sym("ground_x", candidate.module.n_x)
+        xd_sym = ca.SX.sym("ground_xd", candidate.module.n_xd)
+        u_sym = ca.SX.sym("ground_u", candidate.module.n_u)
+        p_sym = ca.SX.sym("ground_p", candidate.module.n_p)
+        step_fn = ca.Function(
+            "fr_f16_ground_backend_test",
+            [t_sym, x_sym, xd_sym, u_sym, p_sym],
+            list(candidate.discrete_fn(t_sym, x_sym, xd_sym, u_sym, p_sym)),
+        )
+        candidate_result = step_fn(
+            0.0,
+            candidate_x,
+            candidate.xd.build(),
+            candidate_u,
+            candidate.p.default(),
+        )
+    else:
+        candidate_result = candidate.discrete_fn(
+            0.0,
+            candidate_x,
+            candidate.xd.build(),
+            candidate_u,
+            candidate.p.default(),
+        )
+    rtol = 1.0e-7 if backend == "jax" else 1.0e-10
+    atol = 1.0e-8 if backend == "jax" else 1.0e-10
+    np.testing.assert_allclose(
+        _as_numpy(candidate_result[0]),
+        _as_numpy(reference_result[0]),
+        rtol=rtol,
+        atol=atol,
+    )
+    reference_outputs = reference.y.read(_as_numpy(reference_result[2]), by="path")
+    candidate_outputs = candidate.y.read(_as_numpy(candidate_result[2]), by="path")
+    for path in (
+        "Root::ground_force_body",
+        "Root::ground_moment_body",
+        "Root::ground_normal_forces",
+        "Root::ground_longitudinal_forces",
+        "Root::ground_lateral_forces",
+    ):
+        np.testing.assert_allclose(
+            _as_numpy(candidate_outputs[path]),
+            _as_numpy(reference_outputs[path]),
+            rtol=rtol,
+            atol=atol,
+        )
+
+
+@pytest.mark.parametrize("backend", TRAJECTORY_BACKENDS)
 def test_backend_rollout_matches_pyf16_reference(backend: str) -> None:
     states, controls, flat_x = _rollout_backend(backend)
 
@@ -232,3 +315,32 @@ def test_backend_rollout_matches_pyf16_reference(backend: str) -> None:
         rtol=1e-10,
         atol=1e-10,
     )
+
+
+def test_zero_speed_airdata_jacobian_is_finite() -> None:
+    """Regularized fixed-wing air data must remain differentiable at rest."""
+
+    model = _compiled_backend("casadi")
+    x_sym = ca.SX.sym("zero_speed_x", model.n_x)
+    u_sym = ca.SX.sym("zero_speed_u", model.n_u)
+    xdot, _, y_sym, _ = model.continuous_fn(
+        ca.SX(0.0), x_sym, ca.SX.zeros(model.n_xd), u_sym, model.p.default()
+    )
+    selected_outputs = []
+    for path in ("Root::tas", "Root::alpha", "Root::beta"):
+        row = next(item for item in model.y.layout_rows() if item["path"] == path)
+        selected_outputs.append(y_sym[int(row["start"]) : int(row["stop"])])
+    derivative = ca.Function(
+        "f16_zero_speed_derivative",
+        [x_sym, u_sym],
+        [ca.jacobian(ca.vertcat(xdot, *selected_outputs), x_sym), y_sym],
+    )
+    x = build_initial_state(model, F16Config.default())
+    velocity = next(
+        row for row in model.x.layout_rows() if row["path"] == "Root.eom::vel_body"
+    )
+    x[int(velocity["start"]) : int(velocity["stop"])] = 0.0
+    u = build_input(model, F16Config.default().initial.control)
+    jacobian, outputs = derivative(x, u)
+    assert np.isfinite(np.asarray(jacobian)).all()
+    assert np.isfinite(np.asarray(outputs)).all()

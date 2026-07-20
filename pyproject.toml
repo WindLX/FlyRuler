@@ -10,6 +10,7 @@ dependencies = [
     "fly-ruler-std",
     "numpy",
     "pydantic>=2.13.4",
+    "typer>=0.25.1",
 ]
 
 [project.optional-dependencies]
@@ -43,12 +44,14 @@ quote-style = "double"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 python_files = ["test_*.py"]
 addopts = "-ra -q"
 
 [tool.mypy]
 python_version = "3.12"
 files = ["src/fr_f16", "tests", "examples"]
+exclude = ["tests/generate_pyf16_backend_reference.py"]
 
 [[tool.mypy.overrides]]
 module = ["casadi", "fly_ruler_proto_python", "fly_stick", "jax", "jax.*"]

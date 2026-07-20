@@ -6,6 +6,7 @@ from typing import Any, NamedTuple
 
 import fly_ruler_core as fr
 from fly_ruler_core import Signal
+from fly_ruler_std.libs.coordinates import body_vel_to_aero_regularized
 from fly_ruler_std.libs.units import Speed
 
 from ..aero_data import ALPHA1, ALPHA2, BETA1, DH1, DH2, load_table, load_vector
@@ -372,39 +373,42 @@ def hifi_coefficients(
 
 def aero_loads(
     cfg: F16Config,
-    vel_body: Signal,
-    omega_body: Signal,
+    vel_air_body: Signal,
+    omega_air_body: Signal,
     altitude_m: Signal,
     control: Signal,
     d_lef_rad: Signal,
+    coefficient_scale: Signal,
 ) -> AeroLoads:
-    """Compute F-16 aerodynamic force and moment in SI units."""
+    """Compute uncertain HIFI loads from air-relative FRD kinematics."""
 
-    tas = fr.math.sqrt(fr.math.sum(vel_body**2) + 1.0e-8)
-    alpha = fr.math.atan2(vel_body[2], vel_body[0])
-    beta = fr.math.atan2(
-        vel_body[1], fr.math.sqrt(vel_body[0] ** 2 + vel_body[2] ** 2 + 1.0e-8)
-    )
+    tas, alpha, beta = body_vel_to_aero_regularized(vel_air_body, speed_epsilon=1.0e-3)
     alpha = fr.math.clip(
         alpha, cfg.limits.alpha_limit_bottom, cfg.limits.alpha_limit_top
     )
     beta = fr.math.clip(beta, cfg.limits.beta_limit_bottom, cfg.limits.beta_limit_top)
     atmosphere = _atmosphere(cfg, altitude_m, tas)
-    coeff = hifi_coefficients(cfg, tas, alpha, beta, omega_body, control, d_lef_rad)
+    coeff = hifi_coefficients(cfg, tas, alpha, beta, omega_air_body, control, d_lef_rad)
+    coefficients = (
+        fr.math.vector(
+            [coeff.c_x, coeff.c_z, coeff.c_m, coeff.c_y, coeff.c_n, coeff.c_l]
+        )
+        * coefficient_scale
+    )
 
     qbar_s = atmosphere.qbar_pa * cfg.constants.s
-    force = fr.math.vector([coeff.c_x, coeff.c_y, coeff.c_z]) * qbar_s
+    # Public coefficient order follows pyf16: [CX, CZ, Cm, CY, Cn, Cl].
+    # Force/moment assembly maps that order back to FRD [X,Y,Z]/[L,M,N].
+    force = fr.math.vector([coefficients[0], coefficients[3], coefficients[1]]) * qbar_s
     moment = fr.math.vector(
         [
-            coeff.c_l * qbar_s * cfg.constants.b,
-            coeff.c_m * qbar_s * cfg.constants.c_bar,
-            coeff.c_n * qbar_s * cfg.constants.b,
+            coefficients[5] * qbar_s * cfg.constants.b,
+            coefficients[2] * qbar_s * cfg.constants.c_bar,
+            coefficients[4] * qbar_s * cfg.constants.b,
         ]
     )
     return AeroLoads(
-        coefficients=fr.math.vector(
-            [coeff.c_x, coeff.c_z, coeff.c_m, coeff.c_y, coeff.c_n, coeff.c_l]
-        ),
+        coefficients=coefficients,
         force_body=force,
         moment_body=moment,
         mach=atmosphere.mach,
@@ -418,17 +422,42 @@ def aero_loads(
 
 @fr.block
 def F16Aero(cfg: F16Config) -> None:
-    """Compute F-16 HIFI aerodynamic force and moment in SI units."""
+    """Compute uncertain F-16 HIFI force/moment from air-relative motion.
+
+    The six relative coefficient perturbations follow the exported pyf16 order
+    ``[CX, CZ, Cm, CY, Cn, Cl]``. Zero perturbation preserves the nominal HIFI
+    lookup result exactly.
+    """
 
     vel_body = fr.input("vel_body", (3,), unit="m/s")
     omega_body = fr.input("omega_body", (3,), unit="rad/s")
+    wind_uvw = fr.input("wind_uvw", (3,), unit="m/s")
+    wind_omega = fr.input("wind_omega", (3,), unit="rad/s")
     altitude = fr.input("altitude", (1,), unit="m")
     control = fr.input(
         "control", (4,), description="[thrust_N, ele_rad, ail_rad, rud_rad]"
     )
     d_lef = fr.input("d_lef", (1,), unit="rad")
+    coefficient_scale = 1.0 + fr.math.clip(
+        fr.param(
+            "coefficient_unc",
+            (6,),
+            default=[0.0] * 6,
+            description="Relative coefficient uncertainty [CX, CZ, Cm, CY, Cn, Cl]",
+        ),
+        -cfg.uncertainty.relative_limit,
+        cfg.uncertainty.relative_limit,
+    )
 
-    loads = aero_loads(cfg, vel_body, omega_body, altitude[0], control, d_lef[0])
+    loads = aero_loads(
+        cfg,
+        vel_body - wind_uvw,
+        omega_body - wind_omega,
+        altitude[0],
+        control,
+        d_lef[0],
+        coefficient_scale,
+    )
 
     fr.output("force_body", loads.force_body, dim=(3,), unit="N")
     fr.output("moment_body", loads.moment_body, dim=(3,), unit="N*m")

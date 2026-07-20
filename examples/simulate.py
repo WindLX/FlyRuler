@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 import fly_ruler_core as fr
-import numpy as np
 from fly_ruler_core import PyIrBuilder
 from fly_ruler_std.runtime import Recorder
 
@@ -14,8 +14,7 @@ from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
 def main() -> None:
     cfg = F16Config.default()
-    builder = F16System(cfg, name="Root")
-    assert isinstance(builder, PyIrBuilder)
+    builder = cast(PyIrBuilder, F16System(cfg, name="Root"))
     model = fr.Compiler(
         fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
     ).compile(builder)
@@ -35,22 +34,28 @@ def main() -> None:
             u,
             p,
         )
-        x = np.asarray(x)
-        y = np.asarray(y)
-        recorder.record(step=step, time=(step + 1) * 0.01, x=x, y=y, u=u, p=p)
+        recorder.record(
+            step,
+            (step + 1) * 0.01,
+            x=x,
+            xd=xd,
+            y=y,
+            u=u,
+            p=p,
+            effect=effects,
+        )
 
     recorder.save("nominal")
     if y is None:
         raise RuntimeError("simulation produced no output")
-    final = model.y.read(y)
+    final = model.y.read(y, by="path")
     print(f"saved: {output_dir / 'nominal.parquet'}")
-    print("final pos_ned (m):", final["pos_ned"])
-    print("final vel_body (m/s):", final["vel_body"])
-    print("final quat:", final["quat"])
-    print("mach/qbar_pa:", final["mach"], final["qbar_pa"])
-    print("force_aero (N):", final["force_aero"])
-    print("moment_aero (N*m):", final["moment_aero"])
-    print("coefficients [Cx,Cz,Cm,Cy,Cn,Cl]:", final["coefficients"])
+    print("final pos_ned (m):", final["Root::pos_ned"])
+    print("final vel_body (m/s):", final["Root::vel_body"])
+    print("final quat:", final["Root::quat"])
+    print("mach/qbar_pa:", final["Root::mach"], final["Root::qbar_pa"])
+    print("force_aero (N):", final["Root::force_aero"])
+    print("moment_aero (N*m):", final["Root::moment_aero"])
 
 
 if __name__ == "__main__":

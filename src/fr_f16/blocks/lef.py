@@ -21,7 +21,13 @@ def _atmosphere(
 
 @fr.block
 def LeadingEdgeFlap(cfg: F16Config) -> None:
-    """pyf16 leading-edge-flap actuator and feedback dynamics."""
+    """Preserve the pyf16 leading-edge-flap feedback and actuator dynamics.
+
+    Public air-data inputs are SI/radian, but the empirical feedback law uses
+    degrees and the original qbar/static-pressure ratio. The stored LEF state
+    remains radians; ``feedback_state`` remains degrees to avoid changing the
+    source law's numerical state definition.
+    """
 
     altitude = fr.input("altitude", (1,), unit="m")
     velocity = fr.input("velocity", (1,), unit="m/s")
@@ -30,6 +36,8 @@ def LeadingEdgeFlap(cfg: F16Config) -> None:
     lef = fr.state("lef", (1,), unit="rad")
     feedback_state = fr.state("feedback_state", (1,), unit="deg")
 
+    # The reference feedback combines a filtered alpha term with the current
+    # alpha before forming the scheduled flap command.
     alpha_deg = alpha[0] * Angle.RAD_TO_DEG
     atmosphere = _atmosphere(cfg, altitude[0], velocity[0])
     feedback = feedback_state[0] + 2.0 * alpha_deg
@@ -37,6 +45,7 @@ def LeadingEdgeFlap(cfg: F16Config) -> None:
     command_deg = 1.45 + 1.38 * feedback - 9.05 * atmosphere.qbar_pa / atmosphere.ps_pa
     command_deg = fr.math.clip(command_deg, 0.0, 25.0)
     command_rad = command_deg * Angle.DEG_TO_RAD
+    # First-order 0.136 s actuator with the pyf16 25 deg/s rate limit.
     lef_dot = fr.math.clip(
         (command_rad - lef[0]) / 0.136,
         -25.0 * Angle.DEG_TO_RAD,

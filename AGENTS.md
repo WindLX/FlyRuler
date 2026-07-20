@@ -19,3 +19,4 @@
 - 状态、参数和结果使用完整 FlyRuler path，刚体动力学复用 std 能力。
 - NumPy、CasADi、native、JAX trajectory regression 必须保持一致并记录 JAX x64 要求。
 - 编写 markdown 文档时，没有新段落时，不要因为行过宽而换行。
+- 对于核心数学物理类算法或者代码，一定要做出详细注释解释，并且在 `fly_ruler_docs` 里的相关文档进行深入解释和推导。

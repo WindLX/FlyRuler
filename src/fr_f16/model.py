@@ -56,8 +56,7 @@ def pyf16_atmos_si(altitude_m: Signal, tas_mps: Signal) -> AtmosResult:
     mach = velocity_fps / fr.math.sqrt(1.4 * 1716.3 * temp)
     rho = rho0 * tfac**4.14
     qbar_psf = 0.5 * rho * velocity_fps**2
-    ps_raw = 1715.0 * rho * temp
-    ps_psf = fr.math.if_else(fr.math.abs(ps_raw) < 1.0e-6, 1715.0, ps_raw)
+    ps_psf = 1715.0 * rho * temp
     return AtmosResult(
         mach=mach,
         qbar_pa=qbar_psf * Pressure.PSF_TO_PA,

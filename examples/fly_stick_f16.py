@@ -12,26 +12,33 @@ For a dependency-free smoke test:
 
 The default runtime backend is native: the model is compiled with the CasADi
 backend, then lowered to a cached C++/pybind11 extension via
-fly_ruler_std.codegen.  Use ``--backend numpy`` or ``--backend casadi`` for
+fly_ruler_core.codegen.  Use ``--backend numpy`` or ``--backend casadi`` for
 debugging the Python runtime path.
 """
 
 from __future__ import annotations
 
-import argparse
 import asyncio
 import importlib
 import math
 import signal
-import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from types import FrameType
+from typing import Annotated, Any
 
 import fly_ruler_core as fr
 import numpy as np
+import typer
 from fly_ruler_core import PyIrBuilder
+from fly_ruler_std.runtime import (
+    LoopTask,
+    Recorder,
+    SimulationContext,
+    make_discrete_model_task,
+    run_async_realtime,
+)
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
@@ -40,6 +47,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PROFILE = (
     Path(__file__).resolve().parent / "fly_stick_profiles" / "t16000m.toml"
 )
+VISUAL_MODEL_ID = "f16_fighting_falcon"
 
 
 @dataclass(frozen=True)
@@ -78,13 +86,6 @@ def _clip_unit(value: Any, default: float = 0.0) -> float:
     return float(np.clip(number, -1.0, 1.0))
 
 
-def _throttle_ratio(value: float | None, *, invert: bool) -> float | None:
-    if value is None:
-        return None
-    axis = value if invert else -value
-    return float(np.clip((axis + 1.0) * 0.5, 0.0, 1.0))
-
-
 def map_stick_to_command(
     axes: StickAxes,
     cfg: F16Config,
@@ -103,7 +104,10 @@ def map_stick_to_command(
     yaw = axes.yaw if invert_rudder else -axes.yaw
     scale = float(np.clip(control_scale, 0.0, 1.0))
 
-    throttle = _throttle_ratio(axes.throttle, invert=invert_throttle)
+    throttle = None
+    if axes.throttle is not None:
+        throttle_axis = axes.throttle if invert_throttle else -axes.throttle
+        throttle = float(np.clip((throttle_axis + 1.0) * 0.5, 0.0, 1.0))
     thrust = cfg.initial.control[0]
     if throttle is not None:
         thrust = limits.thrust_cmd_limit_bottom + throttle * (
@@ -114,9 +118,6 @@ def map_stick_to_command(
     aileron_limit = min(abs(limits.ail_cmd_limit_bottom), limits.ail_cmd_limit_top)
     rudder_limit = min(abs(limits.rud_cmd_limit_bottom), limits.rud_cmd_limit_top)
 
-    # HACK: The F-16 engine thrust is specified in lbf, but the model expects N.
-    # 1 lbf = 4.4482216152605 N
-    # thrust = 1000 * 4.4482216152605
     return np.array(
         [
             thrust,
@@ -173,12 +174,6 @@ def _flight_path_angles(vel_ned: np.ndarray) -> tuple[float, float]:
     return gamma, chi
 
 
-def _thrust_to_ratio(thrust_n: float, cfg: F16Config) -> float:
-    limits = cfg.limits
-    span = limits.thrust_cmd_limit_top - limits.thrust_cmd_limit_bottom
-    return float(np.clip((thrust_n - limits.thrust_cmd_limit_bottom) / span, 0.0, 1.0))
-
-
 def build_proto_state(
     proto: Any,
     output: dict[str, Any],
@@ -187,23 +182,30 @@ def build_proto_state(
     origin_lat_deg: float,
     origin_lon_deg: float,
 ) -> Any:
-    pos_ned = np.asarray(output["pos_ned"], dtype=float).reshape(3)
-    vel_body = np.asarray(output["vel_body"], dtype=float).reshape(3)
-    vel_ned = np.asarray(output["vel_ned"], dtype=float).reshape(3)
-    quat = np.asarray(output["quat"], dtype=float).reshape(4)
-    omega = np.asarray(output["omega_body"], dtype=float).reshape(3)
-    control = np.asarray(output["control_actual"], dtype=float).reshape(4)
-    alpha = float(np.asarray(output["alpha"], dtype=float).reshape(-1)[0])
-    beta = float(np.asarray(output["beta"], dtype=float).reshape(-1)[0])
-    tas = float(np.asarray(output["tas"], dtype=float).reshape(-1)[0])
-    mach = float(np.asarray(output["mach"], dtype=float).reshape(-1)[0])
-    qbar_pa = float(np.asarray(output["qbar_pa"], dtype=float).reshape(-1)[0])
-    d_lef = float(np.asarray(output["d_lef"], dtype=float).reshape(-1)[0])
+    pos_ned = np.asarray(output["Root::pos_ned"], dtype=float).reshape(3)
+    vel_body = np.asarray(output["Root::vel_body"], dtype=float).reshape(3)
+    vel_ned = np.asarray(output["Root::vel_ned"], dtype=float).reshape(3)
+    quat = np.asarray(output["Root::quat"], dtype=float).reshape(4)
+    omega = np.asarray(output["Root::omega_body"], dtype=float).reshape(3)
+    control = np.asarray(output["Root::control_actual"], dtype=float).reshape(4)
+    alpha = float(np.asarray(output["Root::alpha"], dtype=float).reshape(-1)[0])
+    beta = float(np.asarray(output["Root::beta"], dtype=float).reshape(-1)[0])
+    tas = float(np.asarray(output["Root::tas"], dtype=float).reshape(-1)[0])
+    mach = float(np.asarray(output["Root::mach"], dtype=float).reshape(-1)[0])
+    qbar_pa = float(np.asarray(output["Root::qbar_pa"], dtype=float).reshape(-1)[0])
+    d_lef = float(np.asarray(output["Root::d_lef"], dtype=float).reshape(-1)[0])
     lat, lon, altitude = _ned_to_geodetic(
         pos_ned, origin_lat_deg=origin_lat_deg, origin_lon_deg=origin_lon_deg
     )
     gamma, chi = _flight_path_angles(vel_ned)
-    throttle_ratio = _thrust_to_ratio(float(control[0]), cfg)
+    thrust_span = cfg.limits.thrust_cmd_limit_top - cfg.limits.thrust_cmd_limit_bottom
+    throttle_ratio = float(
+        np.clip(
+            (float(control[0]) - cfg.limits.thrust_cmd_limit_bottom) / thrust_span,
+            0.0,
+            1.0,
+        )
+    )
 
     controls = proto.ControlSurfaceState(
         aileron_left_rad=float(control[2]),
@@ -214,16 +216,10 @@ def build_proto_state(
         flaps_right_ratio=d_lef / 0.2,
         spoilers_ratio=0.0,
     )
-    custom_fields = {
-        "flyruler.control.lef_rad": d_lef,
-        "flyruler.engine.1.throttle_lever_ratio": throttle_ratio,
-        "flyruler.airdata.mach": mach,
-        "flyruler.airdata.qbar_pa": qbar_pa,
-    }
     return proto.create_aircraft_state(
         position=tuple(float(v) for v in pos_ned),
         velocity=tuple(float(v) for v in vel_body),
-        attitude=tuple(float(v) for v in quat),
+        attitude=proto.Attitude.from_quaternion(tuple(float(v) for v in quat)),
         angular_velocity=tuple(float(v) for v in omega),
         derived=proto.DerivedState(
             lat=lat,
@@ -236,12 +232,18 @@ def build_proto_state(
             gamma=gamma,
             chi=chi,
             mach=mach,
+            dynamic_pressure=qbar_pa,
         ),
         control_surfaces=controls,
-        engines=[
-            proto.EngineState(1, throttle_lever_ratio=throttle_ratio),
+        propulsors=[
+            proto.PropulsorState(
+                "engine",
+                kind=proto.PropulsorKind.JET,
+                throttle_ratio=throttle_ratio,
+                thrust_newton=float(control[0]),
+                index=1,
+            ),
         ],
-        custom_fields=custom_fields,
     )
 
 
@@ -256,7 +258,7 @@ def compile_model(
         raise TypeError("expected top-level F-16 builder")
 
     if backend == "native":
-        from fly_ruler_std.codegen import CodegenConfig, codegen
+        from fly_ruler_core.codegen import NativeCodegenSpec, codegen
 
         print(
             "compiling F-16 with CasADi for native codegen "
@@ -266,9 +268,13 @@ def compile_model(
             fr.CompilerSpec(backend=fr.backends.casadi, integrator=integrator, dt=dt)
         ).compile(builder)
         started = time.monotonic()
-        native = codegen(compiled, CodegenConfig(batch_size=1))
+        native = codegen(compiled, NativeCodegenSpec(batch_size=1))
         elapsed = time.monotonic() - started
-        cache_state = "cached" if native.build_info.get("cached") else "built"
+        cache_state = (
+            "cached"
+            if native.artifact is not None and native.artifact.cache_hit
+            else "built"
+        )
         print(f"native module ready: {cache_state} in {elapsed:.2f}s")
         return native
 
@@ -282,42 +288,34 @@ def compile_model(
     ).compile(builder)
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--address", default="127.0.0.1:18002")
-    parser.add_argument("--name", default="FlyRulerF16Stick")
-    parser.add_argument("--hz", type=float, default=120.0)
-    parser.add_argument("--integrator", choices=["euler", "rk4"], default="rk4")
-    parser.add_argument(
-        "--backend",
-        choices=["native", "numpy", "casadi"],
-        default="native",
-        help=(
-            "Runtime backend. 'native' uses CasADi codegen + cached C++ and is "
-            "intended for real-time MSFS streaming."
-        ),
-    )
-    parser.add_argument("--duration", type=float, default=0.0)
-    parser.add_argument("--profile", type=Path, default=DEFAULT_PROFILE)
-    parser.add_argument("--logical-name", default="stick")
-    parser.add_argument("--origin-lat", type=float, default=31.1434)
-    parser.add_argument("--origin-lon", type=float, default=121.8052)
-    parser.add_argument("--heartbeat", type=float, default=1.0)
-    parser.add_argument("--control-scale", type=float, default=1.0)
-    parser.add_argument("--invert-roll", action="store_true")
-    parser.add_argument("--invert-pitch", action="store_true")
-    parser.add_argument("--invert-rudder", action="store_true")
-    parser.add_argument("--invert-throttle", action="store_true")
-    parser.add_argument("--no-stick", action="store_true")
-    parser.add_argument("--no-proto", action="store_true")
-    parser.add_argument("--dry-run", action="store_true")
-    argv = sys.argv[1:]
-    if argv[:1] == ["--"]:
-        argv = argv[1:]
-    return parser.parse_args(argv)
+@dataclass
+class Options:
+    address: str
+    name: str
+    hz: float
+    record_hz: float
+    integrator: str
+    backend: str
+    duration: float
+    profile: Path
+    logical_name: str
+    origin_lat: float
+    origin_lon: float
+    heartbeat: float
+    control_scale: float
+    invert_roll: bool
+    invert_pitch: bool
+    invert_rudder: bool
+    invert_throttle: bool
+    output_dir: Path
+    record_name: str
+    no_save: bool
+    no_stick: bool
+    no_proto: bool
+    dry_run: bool
 
 
-async def _open_stick(args: argparse.Namespace) -> tuple[Any | None, Any | None]:
+async def _open_stick(args: Options) -> tuple[Any | None, Any | None]:
     if args.no_stick:
         return None, None
     fly_stick = _optional_import("fly_stick", "uv sync --group fly-stick")
@@ -336,22 +334,17 @@ async def _open_stick(args: argparse.Namespace) -> tuple[Any | None, Any | None]
     return pool, desc
 
 
-def _latest_stick_state(pool: Any | None, logical_name: str) -> Any | None:
-    if pool is None:
-        return None
-    try:
-        return pool.fetch_nowait().get(logical_name)
-    except Exception:
-        return None
-
-
-async def main_async() -> int:
-    args = parse_args()
-    if args.hz <= 0:
-        raise ValueError("--hz must be > 0")
+async def main_async(args: Options) -> int:
+    if args.hz <= 0 or args.record_hz <= 0:
+        raise ValueError("--hz and --record-hz must be > 0")
+    if args.backend not in {"native", "numpy", "casadi"}:
+        raise ValueError("--backend must be native, numpy, or casadi")
+    if args.integrator not in {"euler", "rk4"}:
+        raise ValueError("--integrator must be euler or rk4")
     if args.dry_run:
         args.no_stick = True
         args.no_proto = True
+        args.no_save = True
         if args.duration <= 0:
             args.duration = 0.05
 
@@ -364,7 +357,7 @@ async def main_async() -> int:
     command = np.asarray(cfg.initial.control, dtype=float)
     u = build_input(model, command)
     _, _, y0, _ = model.continuous_fn(0.0, x, xd, u, p)
-    output = model.y.read(np.asarray(y0, dtype=float))
+    output = model.y.read(np.asarray(y0, dtype=float), by="path")
 
     proto = None
     client = None
@@ -381,107 +374,126 @@ async def main_async() -> int:
             args.address,
             args.name,
             initial_state=initial_state,
-            toml_config="[aircraft]\nmodel='fr_f16'\nrole='stick_closed_loop'",
+            toml_config=(
+                f"[aircraft]\nmodel='{VISUAL_MODEL_ID}'\nrole='stick_closed_loop'"
+            ),
             heartbeat_interval_secs=args.heartbeat,
         )
         print(f"connected: aircraft_uuid={client.aircraft_uuid}")
 
-    pool, desc = await _open_stick(args)
+    recorder = Recorder(model, args.output_dir)
+    ctx = SimulationContext(dt=dt)
+    ctx.state.update(
+        {"x": x, "xd": xd, "u": u, "p": p, "y": y0, "effects": np.zeros(0)}
+    )
+    ctx.data.update({"command": command, "output": output})
+    pool = None
+    desc = None
     gear = GearToggle()
-    running = True
 
-    def stop(_signal: int, _frame: Any) -> None:
-        nonlocal running
-        running = False
+    def stop(signum: int, _frame: FrameType | None) -> None:
+        ctx.request_stop(f"signal {signum}")
 
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
 
-    start = time.monotonic()
-    next_tick = start
-    step = 0
-    try:
-        while running:
-            elapsed = time.monotonic() - start
-            if args.duration > 0 and elapsed >= args.duration:
-                break
+    wall_start = time.monotonic()
 
-            state = _latest_stick_state(pool, args.logical_name)
-            axes, buttons = _read_alias_input(state, desc)
-            command = map_stick_to_command(
-                axes,
-                cfg,
-                invert_roll=args.invert_roll,
-                invert_pitch=args.invert_pitch,
-                invert_rudder=args.invert_rudder,
-                invert_throttle=args.invert_throttle,
-                control_scale=args.control_scale,
+    def input_task(task_ctx: SimulationContext) -> None:
+        state = None if pool is None else pool.fetch_nowait().get(args.logical_name)
+        axes, buttons = _read_alias_input(state, desc)
+        command = map_stick_to_command(
+            axes,
+            cfg,
+            invert_roll=args.invert_roll,
+            invert_pitch=args.invert_pitch,
+            invert_rudder=args.invert_rudder,
+            invert_throttle=args.invert_throttle,
+            control_scale=args.control_scale,
+        )
+        task_ctx.data["buttons"] = buttons
+        task_ctx.data["command"] = command
+        task_ctx.state["u"] = build_input(model, command)
+
+    def output_task(task_ctx: SimulationContext) -> None:
+        output = model.y.read(np.asarray(task_ctx.state["y"], dtype=float), by="path")
+        task_ctx.data["output"] = output
+        buttons = task_ctx.data["buttons"]
+        if client is not None and proto is not None:
+            wall_ts = time.time()
+            client.update_state(
+                build_proto_state(
+                    proto,
+                    output,
+                    cfg,
+                    origin_lat_deg=args.origin_lat,
+                    origin_lon_deg=args.origin_lon,
+                ),
+                timestamp=wall_ts,
             )
-            u = build_input(model, command)
-            step_started = time.monotonic()
-            x, xd, y, _effects = model.discrete_fn(step * dt, x, xd, u, p)
-            step_elapsed = time.monotonic() - step_started
-            x = np.asarray(x, dtype=float)
-            y = np.asarray(y, dtype=float)
-            output = model.y.read(y)
-
-            if client is not None and proto is not None:
-                wall_ts = time.time()
-                client.update_state(
-                    build_proto_state(
-                        proto,
-                        output,
-                        cfg,
-                        origin_lat_deg=args.origin_lat,
-                        origin_lon_deg=args.origin_lon,
-                    ),
-                    timestamp=wall_ts,
+            if buttons.trigger and not gear.last_trigger:
+                gear.gear_down = not gear.gear_down
+                event_name = (
+                    "flyruler.control.gear_down"
+                    if gear.gear_down
+                    else "flyruler.control.gear_up"
                 )
-                if buttons.trigger and not gear.last_trigger:
-                    gear.gear_down = not gear.gear_down
-                    event_name = (
-                        "flyruler.control.gear_down"
-                        if gear.gear_down
-                        else "flyruler.control.gear_up"
-                    )
-                    client.create_event(event_name, timestamp=wall_ts)
-                    print(f"sent {event_name}")
-                gear.last_trigger = buttons.trigger
+                client.create_event(event_name, timestamp=wall_ts)
+                print(f"sent {event_name}")
+            gear.last_trigger = buttons.trigger
 
-            if step % max(int(args.hz), 1) == 0:
-                sim_time = (step + 1) * dt
-                realtime_factor = sim_time / max(time.monotonic() - start, 1.0e-9)
-                print(
-                    "t={:.2f}s sim={:.2f}s rt={:.2f}x step={:.3f}s "
-                    "pos_ned={} tas={:.1f} mach={:.3f} cmd={}".format(
-                        elapsed,
-                        sim_time,
-                        realtime_factor,
-                        step_elapsed,
-                        np.array2string(
-                            np.asarray(output["pos_ned"]).squeeze(), precision=1
-                        ),
-                        float(np.asarray(output["tas"]).reshape(-1)[0]),
-                        float(np.asarray(output["mach"]).reshape(-1)[0]),
-                        np.array2string(command, precision=3),
-                    )
-                )
+    def record_task(task_ctx: SimulationContext) -> None:
+        recorder.record(
+            task_ctx.step,
+            task_ctx.time,
+            x=np.asarray(task_ctx.state["x"], dtype=float),
+            xd=np.asarray(task_ctx.state["xd"], dtype=float),
+            y=np.asarray(task_ctx.state["y"], dtype=float),
+            u=np.asarray(task_ctx.state["u"], dtype=float),
+            effect=np.asarray(task_ctx.state["effects"], dtype=float),
+        )
 
-            step += 1
-            next_tick += dt
-            sleep_s = next_tick - time.monotonic()
-            if sleep_s > 0:
-                await asyncio.sleep(sleep_s)
-            else:
-                if step % max(int(args.hz), 1) == 0:
-                    lag = -sleep_s
-                    print(
-                        "warning: simulation cannot keep real time; "
-                        f"lag={lag:.3f}s. Lower --hz, use --integrator euler, "
-                        "or switch to --backend native."
-                    )
-                next_tick = time.monotonic()
+    def status_task(task_ctx: SimulationContext) -> None:
+        output = task_ctx.data["output"]
+        realtime_factor = task_ctx.time / max(time.monotonic() - wall_start, 1.0e-9)
+        print(
+            f"t={task_ctx.time:.1f}s rt={realtime_factor:.2f}x "
+            f"tas={float(np.asarray(output['Root::tas']).reshape(-1)[0]):.1f} "
+            f"mach={float(np.asarray(output['Root::mach']).reshape(-1)[0]):.3f} "
+            f"cmd={np.array2string(np.asarray(task_ctx.data['command']), precision=3)}"
+        )
+
+    tasks = [
+        LoopTask("input", input_task, args.hz, stage="input"),
+        make_discrete_model_task(
+            model, name="aircraft", rate_hz=args.hz, wait_for=("input",)
+        ),
+        LoopTask("output", output_task, args.hz, stage="io", wait_for=("aircraft",)),
+        LoopTask(
+            "record",
+            record_task,
+            args.record_hz,
+            stage="record",
+            wait_for=("aircraft",),
+        ),
+        LoopTask(
+            "status",
+            status_task,
+            1.0,
+            stage="record",
+            order=1,
+            wait_for=("output",),
+        ),
+    ]
+
+    try:
+        pool, desc = await _open_stick(args)
+        await run_async_realtime(
+            ctx, tasks, duration=None if args.duration <= 0 else args.duration
+        )
     finally:
+        if not args.no_save and recorder.samples:
+            recorder.save(args.record_name)
         if pool is not None:
             await pool.stop()
         if client is not None:
@@ -491,9 +503,62 @@ async def main_async() -> int:
     return 0
 
 
-def main() -> int:
-    return asyncio.run(main_async())
+def main(
+    address: str = "127.0.0.1:18002",
+    name: str = "FlyRulerF16Stick",
+    hz: float = 120.0,
+    record_hz: float = 60.0,
+    integrator: str = "rk4",
+    backend: str = "native",
+    duration: float = 0.0,
+    profile: Path = DEFAULT_PROFILE,
+    logical_name: str = "stick",
+    origin_lat: float = 31.1434,
+    origin_lon: float = 121.8052,
+    heartbeat: float = 1.0,
+    control_scale: float = 1.0,
+    invert_roll: Annotated[bool, typer.Option("--invert-roll")] = False,
+    invert_pitch: Annotated[bool, typer.Option("--invert-pitch")] = False,
+    invert_rudder: Annotated[bool, typer.Option("--invert-rudder")] = False,
+    invert_throttle: Annotated[bool, typer.Option("--invert-throttle")] = False,
+    output_dir: Path = Path("results/fly_stick"),
+    record_name: str = "fly_stick",
+    no_save: Annotated[bool, typer.Option("--no-save")] = False,
+    no_stick: Annotated[bool, typer.Option("--no-stick")] = False,
+    no_proto: Annotated[bool, typer.Option("--no-proto")] = False,
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+) -> int:
+    """Run the F-16 realtime stick simulation."""
+    return asyncio.run(
+        main_async(
+            Options(
+                address=address,
+                name=name,
+                hz=hz,
+                record_hz=record_hz,
+                integrator=integrator,
+                backend=backend,
+                duration=duration,
+                profile=profile,
+                logical_name=logical_name,
+                origin_lat=origin_lat,
+                origin_lon=origin_lon,
+                heartbeat=heartbeat,
+                control_scale=control_scale,
+                invert_roll=invert_roll,
+                invert_pitch=invert_pitch,
+                invert_rudder=invert_rudder,
+                invert_throttle=invert_throttle,
+                output_dir=output_dir,
+                record_name=record_name,
+                no_save=no_save,
+                no_stick=no_stick,
+                no_proto=no_proto,
+                dry_run=dry_run,
+            )
+        )
+    )
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    typer.run(main)

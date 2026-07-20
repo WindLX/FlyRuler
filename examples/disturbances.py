@@ -1,70 +1,77 @@
-"""Evaluate F-16 response to simple control and attitude disturbances."""
+"""Evaluate F-16 wind, Dryden, sensor-noise and uncertainty inputs."""
 
-from __future__ import annotations
-
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, cast
 
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import PyIrBuilder
-from fly_ruler_std.libs.units import Force
+from fly_ruler_core import VariableInfo
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
 
-def _evaluate(
-    label: str, x: np.ndarray, u: np.ndarray, model: fr.CompiledModel
-) -> None:
-    _, _, y, _ = model.continuous_fn(0.0, x, model.xd.build(), u, model.p.default())
-    output = model.y.read(y)
-    print(f"{label}:")
-    print(
-        f"  alpha/beta deg: {output['alpha_deg'][0]: .4f}, {output['beta_deg'][0]: .4f}"
-    )
-    print(f"  mach/qbar_pa:   {output['mach'][0]: .4f}, {output['qbar_pa'][0]: .3f}")
-    print(f"  force_aero N:   {output['force_aero']}")
-    print(f"  moment_aero Nm: {output['moment_aero']}")
-
-
 def main() -> None:
     cfg = F16Config.default()
-    builder = F16System(cfg, name="Root")
-    if not isinstance(builder, PyIrBuilder):
-        raise TypeError("expected top-level F-16 builder")
     model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="euler", dt=0.01)
-    ).compile(builder)
+        fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+    ).compile(cast(fr.PyIrBuilder, F16System(cfg, name="Root")))
+    x = build_initial_state(model, cfg)
+    xd = model.xd.build()
+    nominal_u = build_input(model, cfg.initial.control)
+    nominal_p = model.p.default()
 
-    x_nominal = build_initial_state(model, cfg)
-    u_nominal = build_input(model, cfg.initial.control)
-    _evaluate("nominal", x_nominal, u_nominal, model)
+    parameters = model.p.read(nominal_p, by="path")
+    parameters["Root.wind.params::wind_speed"] = np.array([12.0])
+    parameters["Root.wind.params::wind_direction"] = np.array([np.deg2rad(35.0)])
+    steady_p = model.p.build(cast(Mapping[str | VariableInfo, Any], parameters))
 
-    u_control = build_input(
+    parameters = model.p.read(nominal_p, by="path")
+    parameters["Root.wind.params::wind_speed"] = np.array([12.0])
+    parameters["Root.wind.params::wind_direction"] = np.array([np.deg2rad(35.0)])
+    parameters["Root.wind.params::turbulence_level"] = np.array([3.0])
+    dryden_p = model.p.build(cast(Mapping[str | VariableInfo, Any], parameters))
+    dryden_u = build_input(
         model,
-        [
-            Force.lbf_to_n(1200.0),
-            np.deg2rad(2.0),
-            np.deg2rad(-1.0),
-            np.deg2rad(3.0),
-        ],
+        cfg.initial.control,
+        dryden_noise=np.array([0.4, -0.2, 0.3, -0.1]),
     )
-    paths = model.x.read(x_nominal, by="path")
-    control_update: dict[Any, Any] = dict(paths)
-    control_update["Root.actuator::position"] = np.array(
-        [
-            Force.lbf_to_n(1200.0),
-            np.deg2rad(2.0),
-            np.deg2rad(-1.0),
-            np.deg2rad(3.0),
-        ]
-    )
-    x_control = model.x.build(control_update)
-    _evaluate("control perturbation", np.asarray(x_control), u_control, model)
+    dryden_x, _, _, _ = model.discrete_fn(0.0, x, xd, dryden_u, dryden_p)
 
-    state_update: dict[Any, Any] = dict(paths)
-    state_update["Root.eom::vel_body"] = np.array([150.0, 3.0, 8.0])
-    x_attitude = model.x.build(state_update)
-    _evaluate("velocity perturbation", np.asarray(x_attitude), u_nominal, model)
+    sensor_u = build_input(
+        model,
+        cfg.initial.control,
+        sensor_noise=np.linspace(-1.0, 1.0, 23),
+    )
+
+    parameters = model.p.read(nominal_p, by="path")
+    parameters["Root.mass::mass_unc"] = np.array([0.10])
+    parameters["Root.mass::inertia_unc"] = np.array([0.10, 0.0, 0.0, 0.0, 0.0, 0.0])
+    parameters["Root.aero::coefficient_unc"] = np.array([0.10, 0.0, 0.0, 0.0, 0.0, 0.0])
+    parameters["Root.propulsion::thrust_unc"] = np.array([0.10])
+    uncertain_p = model.p.build(cast(Mapping[str | VariableInfo, Any], parameters))
+
+    cases = [
+        ("nominal", x, nominal_u, nominal_p),
+        ("steady wind", x, nominal_u, steady_p),
+        ("Dryden", dryden_x, dryden_u, dryden_p),
+        ("sensor noise", x, sensor_u, nominal_p),
+        ("uncertainty", x, nominal_u, uncertain_p),
+    ]
+    for label, case_x, case_u, case_p in cases:
+        _, _, y, _ = model.continuous_fn(0.01, case_x, xd, case_u, case_p)
+        output = model.y.read(y, by="path")
+        print(f"{label}:")
+        print("  TAS/mach:", output["Root::tas"], output["Root::mach"])
+        print(
+            "  steady/gust wind:",
+            output["Root::wind_steady"],
+            output["Root::wind_gust"],
+        )
+        print("  mass/thrust:", output["Root::mass"], output["Root::thrust_force"])
+        print(
+            "  sensor delta norm:",
+            np.linalg.norm(output["Root::y"] - output["Root::clean_y"]),
+        )
 
 
 if __name__ == "__main__":

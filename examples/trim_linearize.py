@@ -9,8 +9,6 @@ over-constraining the full 6DOF dynamics.
 
 from __future__ import annotations
 
-from typing import Any
-
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core import PyIrBuilder
@@ -24,27 +22,15 @@ from fly_ruler_std.runtime import (
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
 
-def _as_path_dict(values: dict[str, Any]) -> dict[str, float | list[float]]:
-    return {
-        key: np.asarray(value, dtype=float).reshape(-1).tolist()
-        for key, value in values.items()
-    }
-
-
 def main() -> None:
     cfg = F16Config.default()
     builder = F16System(cfg, name="Root")
     if not isinstance(builder, PyIrBuilder):
         raise TypeError("expected top-level F-16 builder")
 
-    try:
-        model = fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.casadi, integrator="rk4", dt=0.01)
-        ).compile(builder)
-    except Exception as exc:
-        print("CasADi compilation unavailable for this HIFI resource model.")
-        print(f"reason: {exc}")
-        return
+    model = fr.Compiler(
+        fr.CompilerSpec(backend=fr.backends.casadi, integrator="rk4", dt=0.01)
+    ).compile(builder)
 
     x0 = build_initial_state(model, cfg)
     u0 = build_input(model, cfg.initial.control)
@@ -65,14 +51,33 @@ def main() -> None:
                 "Root.eom::vel_body": np.asarray(cfg.initial.vel_body),
                 "Root.eom::quat": np.asarray(cfg.initial.quat),
                 "Root.eom::omega_body": np.zeros(3),
+                "Root.wind.dryden::u_gw": np.zeros(1),
+                "Root.wind.dryden::v_gw": np.zeros(2),
+                "Root.wind.dryden::w_gw": np.zeros(2),
+                "Root.wind.dryden::p_gw": np.zeros(1),
+                "Root.wind.dryden::q_gw": np.zeros(1),
+                "Root.wind.dryden::r_gw": np.zeros(1),
             },
-            input_value={"Root::u": np.asarray(cfg.initial.control)},
+            input_value={
+                "Root::u": np.asarray(cfg.initial.control),
+                "Root::d": np.zeros(4),
+                "Root::n": np.zeros(23),
+            },
             state_derivative={
                 "Root.actuator::position": np.zeros(4),
                 "Root.lef::lef": np.zeros(1),
                 "Root.lef::feedback_state": np.zeros(1),
             },
-            initial_guess={**_as_path_dict(x_guess), **_as_path_dict(u_guess)},
+            initial_guess={
+                **{
+                    path: np.asarray(value, dtype=float).reshape(-1).tolist()
+                    for path, value in x_guess.items()
+                },
+                **{
+                    path: np.asarray(value, dtype=float).reshape(-1).tolist()
+                    for path, value in u_guess.items()
+                },
+            },
             objective_weights={"u": 1e-8, "x_dot": 1e-2},
         ),
     ).solve(verbose=False)
@@ -94,8 +99,14 @@ def main() -> None:
     linear = LinearizationSolver(
         model,
         LinearizationSpec(
-            x_op=_as_path_dict(x_by_path),
-            u_op=_as_path_dict(u_by_path),
+            x_op={
+                path: np.asarray(value, dtype=float).reshape(-1).tolist()
+                for path, value in x_by_path.items()
+            },
+            u_op={
+                path: np.asarray(value, dtype=float).reshape(-1).tolist()
+                for path, value in u_by_path.items()
+            },
             x_keys=[
                 "Root.eom::vel_body",
                 "Root.eom::omega_body",
