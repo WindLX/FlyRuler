@@ -15,6 +15,8 @@ fr.math 数学运算命名空间
 - 三角: sin / cos / tan / asin / acos / atan / atan2
 - 双曲: sinh / cosh / tanh / asinh / acosh / atanh
 - 指数/对数: exp / log / log10 / sqrt / power
+- 正则化: smooth_abs / smooth_norm / smooth_positive / smooth_clip /
+          regularized_divide / smooth_sqrt
 - 取整: ceil / floor / round / abs / sign
 - 比较: max / min / clip
 - 线性代数: matmul / transpose / dot / cross / hadamard / norm
@@ -29,6 +31,7 @@ fr.math 数学运算命名空间
 from __future__ import annotations
 
 import warnings
+from math import isfinite
 from typing import Any, TypeAlias
 
 import numpy as np
@@ -44,6 +47,12 @@ from .shape import normalize_dim
 # FFI boundary.
 _ArrayLike: TypeAlias = Any
 _MathOperand: TypeAlias = Any
+
+
+def _positive_epsilon(epsilon: float) -> float:
+    if not isfinite(epsilon) or epsilon <= 0.0:
+        raise ValueError("epsilon must be positive and finite")
+    return epsilon
 
 
 class MathNamespace:
@@ -182,6 +191,48 @@ class MathNamespace:
 
     def sqrt(self, x: _MathOperand) -> PySignal:
         return expr("sqrt", x)
+
+    def smooth_abs(self, x: _MathOperand, *, epsilon: float) -> PySignal:
+        """Smooth ``abs(x)`` with a scale expressed in the same unit as ``x``."""
+        return expr("smooth_abs", x, _positive_epsilon(epsilon))
+
+    def smooth_norm(self, x: _MathOperand, *, epsilon: float) -> PySignal:
+        """Smooth Euclidean norm with a positive, unit-aware scale."""
+        return expr("smooth_norm", x, _positive_epsilon(epsilon))
+
+    def smooth_positive(self, x: _MathOperand, *, epsilon: float) -> PySignal:
+        """Smooth approximation of ``max(x, 0)``."""
+        return expr("smooth_positive", x, _positive_epsilon(epsilon))
+
+    def smooth_clip(
+        self,
+        x: _MathOperand,
+        lower: _MathOperand,
+        upper: _MathOperand,
+        *,
+        epsilon: float,
+    ) -> PySignal:
+        """Smooth approximation of ``clip(x, lower, upper)``."""
+        return expr("smooth_clip", x, lower, upper, _positive_epsilon(epsilon))
+
+    def regularized_divide(
+        self,
+        numerator: _MathOperand,
+        denominator: _MathOperand,
+        *,
+        epsilon: float,
+    ) -> PySignal:
+        """Divide using ``a*b/(b**2 + epsilon**2)`` near a zero denominator."""
+        return expr(
+            "regularized_divide",
+            numerator,
+            denominator,
+            _positive_epsilon(epsilon),
+        )
+
+    def smooth_sqrt(self, x: _MathOperand, *, epsilon: float) -> PySignal:
+        """Square root of a smoothly positive radicand."""
+        return expr("smooth_sqrt", x, _positive_epsilon(epsilon))
 
     def power(self, x: _MathOperand, y: _MathOperand) -> PySignal:
         return expr("power", x, y)

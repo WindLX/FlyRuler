@@ -339,6 +339,51 @@ class TestBackendExecution:
         )
         np.testing.assert_allclose(np.asarray(jax_x), expected, rtol=1e-6, atol=5e-8)
 
+    @pytest.mark.parametrize(
+        ("builder", "x0"),
+        [
+            (_make_so3_rotor_system, np.array([1.0, 0.0, 0.0, 0.0])),
+            (_make_so3_matrix_rotor_system, np.eye(3).reshape(-1)),
+        ],
+    )
+    @pytest.mark.parametrize("so3_integrator", ["rkmk", "projected"])
+    def test_so3_zero_rate_casadi_jacobian_is_finite(self, builder, x0, so3_integrator):
+        """Zero tangent rates must not poison CasADi derivatives."""
+        ca = pytest.importorskip("casadi")
+        plan = PyCompiler.compile_from_builder(builder())
+
+        casadi_module = CasADiCodeGen().compile(plan, so3_integrator=so3_integrator)
+        u_symbol = ca.SX.sym("u", 3)
+        x_next = casadi_module.discrete_fn(0.0, x0, np.zeros(0), u_symbol, np.zeros(0))[
+            0
+        ]
+        jacobian_fn = ca.Function(
+            "so3_zero_rate_jacobian", [u_symbol], [ca.jacobian(x_next, u_symbol)]
+        )
+        assert np.isfinite(np.asarray(jacobian_fn(np.zeros(3)))).all()
+
+    @pytest.mark.parametrize(
+        ("builder", "x0"),
+        [
+            (_make_so3_rotor_system, np.array([1.0, 0.0, 0.0, 0.0])),
+            (_make_so3_matrix_rotor_system, np.eye(3).reshape(-1)),
+        ],
+    )
+    @pytest.mark.parametrize("so3_integrator", ["rkmk", "projected"])
+    def test_so3_zero_rate_jax_jacobian_is_finite(self, builder, x0, so3_integrator):
+        """Zero tangent rates must not poison JAX derivatives."""
+        jax = pytest.importorskip("jax")
+        jnp = pytest.importorskip("jax.numpy")
+        plan = PyCompiler.compile_from_builder(builder())
+        jax_module = JAXCodeGen().compile(plan, so3_integrator=so3_integrator)
+
+        def step(u):
+            return jax_module.discrete_fn(
+                0.0, jnp.asarray(x0), jnp.zeros(0), u, jnp.zeros(0)
+            )[0]
+
+        assert np.isfinite(np.asarray(jax.jacfwd(step)(jnp.zeros(3)))).all()
+
     def test_casadi_vs_numpy_row_major_reshape(self):
         """CasADi reshape must preserve NumPy/FlyRuler row-major semantics."""
         pytest.importorskip("casadi")

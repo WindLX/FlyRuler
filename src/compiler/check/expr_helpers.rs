@@ -60,7 +60,8 @@ fn infer_op_dim(op: &str, args: &[ExprNode]) -> Option<Dimension> {
         "vector" | "matrix" => args.first().and_then(infer_expr_dim),
 
         // ---- element-wise (binary + unary) — first non-scalar arg wins ----
-        "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" | "where"
+        "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" | "smooth_abs"
+        | "smooth_positive" | "smooth_clip" | "regularized_divide" | "smooth_sqrt" | "where"
         | "if_else" | "logic_and" | "logic_or" | "logic_not" | "greater_than" | "less_than"
         | "greater_equal" | "less_equal" => first_non_scalar_dim(args),
         "neg" | "abs" | "sign" | "ceil" | "floor" | "round" | "sin" | "cos" | "tan" | "asin"
@@ -71,8 +72,8 @@ fn infer_op_dim(op: &str, args: &[ExprNode]) -> Option<Dimension> {
 
         // ---- linear algebra ----
         "matmul" => infer_matmul_dim(args),
-        "dot" | "norm" | "det" | "sum" | "mean" | "prod" | "max_reduce" | "min_reduce"
-        | "argmax" | "argmin" => Some(Dimension::Scalar()),
+        "dot" | "norm" | "smooth_norm" | "det" | "sum" | "mean" | "prod" | "max_reduce"
+        | "min_reduce" | "argmax" | "argmin" => Some(Dimension::Scalar()),
 
         // ---- creation ops ----
         "zeros" | "ones" | "zeros_like" | "ones_like" | "eye" => {

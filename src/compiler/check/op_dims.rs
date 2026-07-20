@@ -13,9 +13,9 @@ pub(super) fn check_op_arg_dims(ir: &SystemIr, diags: &mut DiagnosticCollector) 
                 "matmul" => check_matmul_dims(args, diags, location),
                 "concatenate" => check_concatenate_dims(args, diags, location),
                 "stack" => check_stack_dims(args, diags, location),
-                "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" => {
-                    check_broadcast_dims(args, op, diags, location)
-                }
+                "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip"
+                | "smooth_abs" | "smooth_positive" | "smooth_clip" | "regularized_divide"
+                | "smooth_sqrt" => check_broadcast_dims(args, op, diags, location),
                 _ => {}
             }
         }

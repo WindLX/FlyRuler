@@ -203,6 +203,45 @@ class CasADiExpressionLowerer(ExpressionLoweringCommon):
             args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
             return args_lowered[0]
 
+        if op in {
+            "smooth_abs",
+            "smooth_norm",
+            "smooth_positive",
+            "smooth_clip",
+            "regularized_divide",
+            "smooth_sqrt",
+        }:
+            values = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            if op == "smooth_abs":
+                return f"ca.sqrt(({values[0]}) ** 2 + ({values[1]}) ** 2)"
+            if op == "smooth_norm":
+                return f"ca.sqrt(ca.sumsqr({values[0]}) + ({values[1]}) ** 2)"
+            if op == "smooth_positive":
+                smooth_abs = f"ca.sqrt(({values[0]}) ** 2 + ({values[1]}) ** 2)"
+                return f"(0.5 * (({values[0]}) + {smooth_abs}))"
+            if op == "smooth_clip":
+                low_delta = f"(({values[0]}) - ({values[1]}))"
+                high_delta = f"(({values[0]}) - ({values[2]}))"
+                low_positive = (
+                    f"0.5 * ({low_delta} + ca.sqrt({low_delta} ** 2"
+                    f" + ({values[3]}) ** 2))"
+                )
+                high_positive = (
+                    f"0.5 * ({high_delta} + ca.sqrt({high_delta} ** 2"
+                    f" + ({values[3]}) ** 2))"
+                )
+                return f"(({values[1]}) + {low_positive} - {high_positive})"
+            if op == "regularized_divide":
+                return (
+                    f"((({values[0]}) * ({values[1]})) / "
+                    f"(({values[1]}) ** 2 + ({values[2]}) ** 2))"
+                )
+            positive = (
+                f"0.5 * (({values[0]}) + ca.sqrt("
+                f"({values[0]}) ** 2 + ({values[1]}) ** 2))"
+            )
+            return f"ca.sqrt({positive})"
+
         spec = get_op_spec(op)
         target = spec.backend_name or spec.name
         target = self._CASADI_NAME_MAP.get(target, target)

@@ -476,6 +476,14 @@ _HYPERBOLIC_UNARY_OPS = ["sinh", "cosh", "tanh", "asinh", "acosh", "atanh"]
 
 _EXP_LOG_UNARY_OPS = ["exp", "log", "log10", "sqrt"]
 _EXP_LOG_BINARY_OPS = ["power"]
+_REGULARIZED_OPS = [
+    "smooth_abs",
+    "smooth_norm",
+    "smooth_positive",
+    "smooth_clip",
+    "regularized_divide",
+    "smooth_sqrt",
+]
 
 _ROUNDING_OPS = ["abs", "sign", "ceil", "floor", "round"]
 
@@ -1478,6 +1486,7 @@ class TestOpCoverage:
         tested_ops.update(_HYPERBOLIC_UNARY_OPS)
         tested_ops.update(_EXP_LOG_UNARY_OPS)
         tested_ops.update(_EXP_LOG_BINARY_OPS)
+        tested_ops.update(_REGULARIZED_OPS)
         tested_ops.update(_ROUNDING_OPS)
         tested_ops.update(_COMPARISON_BINARY_OPS)
         tested_ops.add("clip")

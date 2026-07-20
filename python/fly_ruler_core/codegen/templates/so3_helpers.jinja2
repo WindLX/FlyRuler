@@ -5,7 +5,7 @@
 {% if has_quaternion %}
 def _so3_quat_normalize(q):
     """Normalize a quaternion to unit length."""
-    return q / ({{ alias }}.{{ norm_fn }}(q) + 1e-9)
+    return q / {{ alias }}.{{ norm_fn }}(q)
 
 
 def _so3_quat_multiply(q1, q2):
@@ -25,12 +25,18 @@ def _so3_tangent_quat(phi):
 {% if emit_quaternion_exp %}
 def _so3_quat_exp(phi):
     """Exponential map from so(3) to SO(3) — rotation vector → quaternion."""
-    theta = {{ alias }}.{{ norm_fn }}(phi)
-    theta_safe = {{ alias }}.{{ where_fn }}(theta < 1e-9, 1.0, theta)
+    theta_sq = {{ alias }}.dot(phi, phi)
+    theta_sq_safe = {{ alias }}.{{ where_fn }}(theta_sq < 1e-18, 1.0, theta_sq)
+    theta_safe = {{ alias }}.sqrt(theta_sq_safe)
+    cos_half = {{ alias }}.{{ where_fn }}(
+        theta_sq < 1e-18,
+        1.0 - theta_sq / 8.0 + theta_sq ** 2 / 384.0,
+        {{ alias }}.{{ cos_fn }}(0.5 * theta_safe),
+    )
     sinc_half = {{ alias }}.{{ where_fn }}(
-        theta < 1e-9,
-        0.5 - theta ** 2 / 48.0,
-        {{ alias }}.{{ sin_fn }}(0.5 * theta) / theta_safe,
+        theta_sq < 1e-18,
+        0.5 - theta_sq / 48.0,
+        {{ alias }}.{{ sin_fn }}(0.5 * theta_safe) / theta_safe,
     )
     return {{ so3_exp_expr }}
 {% endif %}
@@ -44,18 +50,18 @@ def _so3_skew(phi):
 {% if emit_matrix_exp %}
 def _so3_matrix_exp(phi):
     """Rodrigues exponential map from so(3) to a rotation matrix."""
-    theta = {{ alias }}.{{ norm_fn }}(phi)
-    theta_safe = {{ alias }}.{{ where_fn }}(theta < 1e-9, 1.0, theta)
-    theta_sq_safe = theta_safe * theta_safe
+    theta_sq = {{ alias }}.dot(phi, phi)
+    theta_sq_safe = {{ alias }}.{{ where_fn }}(theta_sq < 1e-18, 1.0, theta_sq)
+    theta_safe = {{ alias }}.sqrt(theta_sq_safe)
     sinc = {{ alias }}.{{ where_fn }}(
-        theta < 1e-9,
-        1.0 - theta ** 2 / 6.0 + theta ** 4 / 120.0,
-        {{ alias }}.{{ sin_fn }}(theta) / theta_safe,
+        theta_sq < 1e-18,
+        1.0 - theta_sq / 6.0 + theta_sq ** 2 / 120.0,
+        {{ alias }}.{{ sin_fn }}(theta_safe) / theta_safe,
     )
     cosc = {{ alias }}.{{ where_fn }}(
-        theta < 1e-9,
-        0.5 - theta ** 2 / 24.0 + theta ** 4 / 720.0,
-        (1.0 - {{ alias }}.{{ cos_fn }}(theta)) / theta_sq_safe,
+        theta_sq < 1e-18,
+        0.5 - theta_sq / 24.0 + theta_sq ** 2 / 720.0,
+        (1.0 - {{ alias }}.{{ cos_fn }}(theta_safe)) / theta_sq_safe,
     )
     K = _so3_skew(phi)
     return {{ matrix_identity_expr }} + sinc * K + cosc * (K @ K)

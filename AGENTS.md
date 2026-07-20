@@ -23,3 +23,4 @@
 - resource payload 留在 Python 侧；Rust 只接收编译所需元数据。
 - NumPy/CasADi/JAX、native、C++ 与 PX4 codegen 均由 core 维护并共享统一 artifact store；生成文件由模板产生，不手工修改。
 - 编写 markdown 文档时，没有新段落时，不要因为行过宽而换行。
+- 对于核心数学物理类算法或者代码，一定要做出详细注释解释，并且在 `fly_ruler_docs` 里的相关文档进行深入解释和推导。

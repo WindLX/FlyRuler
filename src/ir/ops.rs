@@ -365,6 +365,43 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             backend_name: None,
             arity: (3, Some(3)),
         },
+        // ---- Regularized differentiable operations ----
+        OpSpec {
+            name: "smooth_abs",
+            lowering: LoweringKind::Backend,
+            backend_name: None,
+            arity: (2, Some(2)),
+        },
+        OpSpec {
+            name: "smooth_norm",
+            lowering: LoweringKind::Backend,
+            backend_name: None,
+            arity: (2, Some(2)),
+        },
+        OpSpec {
+            name: "smooth_positive",
+            lowering: LoweringKind::Backend,
+            backend_name: None,
+            arity: (2, Some(2)),
+        },
+        OpSpec {
+            name: "smooth_clip",
+            lowering: LoweringKind::Backend,
+            backend_name: None,
+            arity: (4, Some(4)),
+        },
+        OpSpec {
+            name: "regularized_divide",
+            lowering: LoweringKind::Backend,
+            backend_name: None,
+            arity: (3, Some(3)),
+        },
+        OpSpec {
+            name: "smooth_sqrt",
+            lowering: LoweringKind::Backend,
+            backend_name: None,
+            arity: (2, Some(2)),
+        },
         // ---- Linear Algebra ----
         OpSpec {
             name: "transpose",

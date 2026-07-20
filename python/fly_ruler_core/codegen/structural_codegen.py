@@ -966,7 +966,7 @@ class PythonModuleCodeGen(CodeGenBackend):
         )
         so3_exp_expr = self._array_from_scalars(
             [
-                f"{self._alias}.{self._cos_fn}(0.5 * theta)",
+                "cos_half",
                 "sinc_half * phi[0]",
                 "sinc_half * phi[1]",
                 "sinc_half * phi[2]",

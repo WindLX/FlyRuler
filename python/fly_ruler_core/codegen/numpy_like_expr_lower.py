@@ -127,6 +127,48 @@ class NumPyLikeExpressionLowerer(ExpressionLoweringCommon):
             args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
             return args_lowered[0]
 
+        if op in {
+            "smooth_abs",
+            "smooth_norm",
+            "smooth_positive",
+            "smooth_clip",
+            "regularized_divide",
+            "smooth_sqrt",
+        }:
+            args = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            if op == "smooth_abs":
+                return f"{self._alias}.sqrt(({args[0]}) ** 2 + ({args[1]}) ** 2)"
+            if op == "smooth_norm":
+                return (
+                    f"{self._alias}.sqrt({self._alias}.sum(({args[0]}) ** 2)"
+                    f" + ({args[1]}) ** 2)"
+                )
+            if op == "smooth_positive":
+                smooth_abs = f"{self._alias}.sqrt(({args[0]}) ** 2 + ({args[1]}) ** 2)"
+                return f"(0.5 * (({args[0]}) + {smooth_abs}))"
+            if op == "smooth_clip":
+                low_delta = f"(({args[0]}) - ({args[1]}))"
+                high_delta = f"(({args[0]}) - ({args[2]}))"
+                low_positive = (
+                    f"0.5 * ({low_delta} + {self._alias}.sqrt({low_delta} ** 2"
+                    f" + ({args[3]}) ** 2))"
+                )
+                high_positive = (
+                    f"0.5 * ({high_delta} + {self._alias}.sqrt({high_delta} ** 2"
+                    f" + ({args[3]}) ** 2))"
+                )
+                return f"(({args[1]}) + {low_positive} - {high_positive})"
+            if op == "regularized_divide":
+                return (
+                    f"((({args[0]}) * ({args[1]})) / "
+                    f"(({args[1]}) ** 2 + ({args[2]}) ** 2))"
+                )
+            positive = (
+                f"0.5 * (({args[0]}) + {self._alias}.sqrt(({args[0]}) ** 2"
+                f" + ({args[1]}) ** 2))"
+            )
+            return f"{self._alias}.sqrt({positive})"
+
         # --- All other ops: dispatch to np./jnp.<backend_name>(...) ---
         spec = get_op_spec(op)
         target = spec.backend_name or spec.name

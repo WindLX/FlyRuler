@@ -185,7 +185,8 @@ fn infer_op_meta(
             .first()
             .and_then(expr_node_meta)
             .map_or((None, None), |(shape, dtype)| (Some(shape), Some(dtype))),
-        "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" | "where"
+        "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" | "smooth_abs"
+        | "smooth_positive" | "smooth_clip" | "regularized_divide" | "smooth_sqrt" | "where"
         | "if_else" | "greater_than" | "less_than" | "greater_equal" | "less_equal" => {
             infer_first_nonscalar_meta(args)
         }
@@ -242,9 +243,8 @@ fn infer_op_meta(
                 })
         }
         "matmul" => infer_matmul_meta(args),
-        "dot" | "norm" | "det" | "sum" | "mean" | "prod" | "max_reduce" | "min_reduce" => {
-            (Some(Dimension::Scalar()), Some(DType::Float))
-        }
+        "dot" | "norm" | "smooth_norm" | "det" | "sum" | "mean" | "prod" | "max_reduce"
+        | "min_reduce" => (Some(Dimension::Scalar()), Some(DType::Float)),
         "logic_and" | "logic_or" | "logic_not" => {
             let (shape, _) = infer_first_nonscalar_meta(args);
             (shape.or(Some(Dimension::Scalar())), Some(DType::Bool))
