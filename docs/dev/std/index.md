@@ -19,7 +19,7 @@ fly_ruler_std/
 │   ├── units.py
 │   └── linear_system/
 ├── runtime/         # 运行时工具
-│   ├── record/      # Recorder + AsyncRecorder + live plot sink + Loader
+│   ├── record/      # Recorder + AsyncRecorder + Loader
 │   ├── loop/        # SyncLoop + AsyncRealtimeLoop + LoopTask
 │   ├── trim/        # TrimSolver + TrimSpec
 │   ├── linearize/   # LinearizationSolver

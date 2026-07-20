@@ -10,7 +10,7 @@
 | 气动力 | RPM 查表推力、X 架力矩分配、简化二次阻力          |
 | 重力   | `ConstantGravity` 输出 NED 重力力，再旋转到机体系 |
 | 刚体   | `RigidBody6DOFQuaternion` 推进位置、速度、SO3 姿态和角速度  |
-| 地面   | 四点弹簧-阻尼接触、正则化库仑摩擦和接触力矩      |
+| 地面   | 复用 std 四点弹簧-阻尼接触、正则化摩擦和接触力矩 |
 | 风场   | 外部 NED 风转换到 FRD，阻力使用相对气流           |
 | 不确定性 | 质量、对称惯量、逐桨推力/力矩和三轴阻力运行时参数 |
 | 传感器 | 位置、速度、Euler、gyro、specific force、RPM 的19维 clean/noisy 向量 |
@@ -18,6 +18,8 @@
 模型不包含三角网格地形、地效、电池、电调细节、复杂气动耦合、估计器或控制器。
 
 ## 顶层接口
+
+编译布局固定为 `n_x=17`、`n_xdot=16`、`n_xd=0`、`n_u=26`、`n_p=20`、`n_y=103`。17 维 storage state 由 13 维刚体状态和 4 维电机 RPM 组成；SO3 quaternion 在 `xdot` 中只占 3 维 tangent。
 
 | 向量 | 名称                   | 维度  | 说明                  |
 | ---- | ---------------------- | ----- | --------------------- |
@@ -32,10 +34,15 @@
 | `y`  | `specific_force_body`  | 3     | FRD 非重力比力，供 IMU/HIL 使用 |
 | `y`  | `clean_y` / `y`        | 19 / 19 | clean/noisy 传感器向量 |
 | `y`  | `ground_force_body` / `ground_moment_body` | 3 / 3 | 地面合力与力矩 |
+| `y`  | `ground_penetrations` / `ground_normal_forces` | 4 / 4 | 四点穿透与法向力 |
+| `y`  | `ground_longitudinal_forces` / `ground_lateral_forces` | 4 / 4 | 四点水平摩擦分量 |
+| `y`  | `ground_contact_count` | 1 | 当前发生穿透接触的机脚数量 |
 
 传感器布局固定为 position `0:3`、NED velocity `3:6`、Euler `6:9`、gyro `9:12`、specific force `12:15`、RPM `15:19`。模型本身不生成随机数；Loop 或 Monte Carlo 调用方负责向 `sensor_noise` 注入样本。
 
 运行时参数使用完整路径：`Root.mass::mass_unc(1)`、`Root.mass::inertia_unc(6)`、`Root.aero::thrust_unc(4)`、`Root.aero::drag_unc(3)`、`Root.aero::torque_unc(4)`。默认值均为零。
+
+`motor_cmds` 和 RPM 的固定转子顺序是 front-right、rear-left、front-left、rear-right。地面 subsystem 复用 std `GroundContact`，接触点和力矩使用 FRD body offsets，参数路径是 `Root.ground.params::ground_down`；Quad 把纵向和侧向摩擦系数设为相同值以模拟各向同性机脚，GTM/F-16 则使用低滚阻与较高侧向摩擦。修改顺序、接触点或惯量约定都属于数值兼容变化。
 
 ## 示例
 
@@ -44,10 +51,14 @@ cd models/fr_quad
 just check
 just test
 just example-free-fall
-just example-hover
+just example-inspect
+just example-simulate
+just example-disturbances
+just example-trim
 just example-backends
-just example-px4-hil --dry-run
 ```
+
+这些离线示例都只有一个模型和一个固定频率，因此直接使用显式 `for` loop；`simulate` 用标准 `Recorder` 保存结果，`trim` 使用 std `TrimSolver` / `LinearizationSolver`，不会为了简单单速率流程引入调度框架。
 
 典型构建：
 
@@ -61,10 +72,9 @@ model = fr.Compiler(
 ).compile(builder)
 ```
 
-PX4 HIL 完整链路参见 [PX4 SDK：fr_quad 完整链路示例](/guide/px4#fr-quad-完整链路示例)。
-
 ## 相关页面
 
 - [RigidBody6DOFQuaternion](/guide/blocks/physics/rigid-body-6dof)
+- [GroundContact](/guide/blocks/physics/ground-contact)
 - [TrimSolver](/guide/runtime/trim-solver)
 - [LinearizationSolver](/guide/runtime/linearization-solver)

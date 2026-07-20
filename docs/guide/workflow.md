@@ -8,10 +8,13 @@ FlyRuler 的常见工作流是：声明 System → 用指定 backend 编译 → 
 
 <<< @/snippets/core_minimal.py
 
-如需检查拓扑，导出轻量 JSON：
+如需检查拓扑，使用持久 artifact：
 
 ```python
-fr.dump_system_to_file(builder, "demo_system.json")
+from pathlib import Path
+
+model = fr.Compiler(fr.CompilerSpec(artifact_dir=Path("build/flyruler"))).compile(builder)
+print(model.artifact.system_path)
 ```
 
 Graph 默认展示语义 Block、subsystem 和 mini expression 节点；大 resource/参数 payload 只以外置引用摘要出现。

@@ -124,7 +124,7 @@ $$\dot{\omega}_{\text{body}} = I^{-1}(M_{\text{body}} - \omega_{\text{body}} \ti
 - `quat` 与 `rotation_matrix` 都是 SO3 storage；Block 不返回 4 维 `q_dot` 或 9 维 `R_dot`，而是返回 3 维 `omega_body`。
 - Quaternion identity 是 `[1,0,0,0]`；Matrix identity 是 `np.eye(3)`。不能依赖 `model.x.build({})` 为 SO3 storage 自动生成 identity。
 - Matrix 版本的初值必须是合法或接近合法的右手正交矩阵；projected 积分器不为零矩阵或退化列提供静默 fallback。
-- `mass`、`inertia`、`inertia_inv` 已声明安全默认值（`1.0 kg`、单位惯量），`model.p.build({})` 即可用于结构检查和快速原型。`enable_geodetic_output=True` 时 `ref_lla` 默认是零原点。真实模型应显式覆盖这些物理量。
+- `mass`、`inertia`、`inertia_inv` 已声明安全默认值（`1.0 kg`、单位惯量），`model.p.default()` 可用于结构检查和快速原型。`enable_geodetic_output=True` 时 `ref_lla` 默认是零原点。真实模型应显式覆盖这些物理量。
 
 ## 示例
 
@@ -138,10 +138,10 @@ body = RigidBody6DOFQuaternion(
 )
 
 p = model.p.build({
-    "Root.airframe::mass": [10000.0],
-    "Root.airframe::inertia": np.diag([5000, 20000, 20000]),
-    "Root.airframe::inertia_inv": np.linalg.inv(np.diag([5000, 20000, 20000])),
-    "Root.airframe::ref_lla": [30.0, 120.0, 0.0],
+    "Root.eom::mass": [10000.0],
+    "Root.eom::inertia": np.diag([5000, 20000, 20000]),
+    "Root.eom::inertia_inv": np.linalg.inv(np.diag([5000, 20000, 20000])),
+    "Root.eom::ref_lla": [30.0, 120.0, 0.0],
 })
 ```
 
@@ -150,7 +150,7 @@ p = model.p.build({
 ```python
 import numpy as np
 
-x = model.x.build({"Root.airframe::rotation_matrix": np.eye(3)})
+x = model.x.build({"Root.eom::rotation_matrix": np.eye(3)})
 ```
 
 std 仓库提供完整可运行示例，包含 Matrix Block 的系统连接、identity 初始化、100 步积分、正交误差与 determinant 检查：

@@ -1,6 +1,6 @@
 # Block 总览
 
-FlyRuler 标准库提供 16 个 Block，分为 5 大类。每个 Block 有独立的配置、端口和数学模型页面。
+FlyRuler 标准库当前提供 15 个 Block，分为 5 大类。每个 Block 有独立的配置、端口和数学模型页面。
 
 ## 速查表
 
@@ -17,7 +17,7 @@ FlyRuler 标准库提供 16 个 Block，分为 5 大类。每个 Block 有独立
 
 | $\mathrm{Block}$ | 状态数 | 输入 | 输出 | 用途 |
 | --- | --- | --- | --- | --- |
-| [SteadyWind](/guide/blocks/wind/steady-wind) | 0 | quat, wind_speed, wind_direction, [wind_shear_factor] | steady_wind (3,) | NED→BODY 稳态风向量 |
+| [SteadyWind](/guide/blocks/wind/steady-wind) | 0 | DCM, wind_speed, wind_direction, [wind_shear_factor] | steady_wind (3,) | NED→BODY 稳态风向量 |
 | [WindShear](/guide/blocks/wind/wind-shear) | 0 | $\mathrm{altitude}$ | wind_shear_factor (1,) | MIL-F-8785C 风切变系数 |
 | [DrydenTurbulence](/guide/blocks/wind/dryden-turbulence) | 有 | wind_speed, altitude, etc. | turbulence_velocity (3,) | Dryden 随机湍流 |
 
@@ -46,7 +46,7 @@ FlyRuler 标准库提供 16 个 Block，分为 5 大类。每个 Block 有独立
 
 ## 参数默认值
 
-所有标准 Block 的 `declare_param()` 都声明了安全默认值。`model.p.build({})` 会自动填充缺失参数：
+标准 Block 通过 `fr.param(..., default=...)` 声明参数默认值；`model.p.default()` 返回完整默认参数向量：
 
 - 物理常量 → 常见工程默认值（如 `g0=9.80665`）
 - 矩阵模型 → 静止中性系统（`A/B/D=0`，`C` 为矩形单位阵）

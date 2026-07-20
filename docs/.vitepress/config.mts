@@ -37,6 +37,7 @@ export default defineConfig({
             { text: "环境搭建", link: "/guide/installation" },
             { text: "端到端工作流", link: "/guide/workflow" },
             { text: "系统搭建", link: "/guide/system-building" },
+            { text: "飞机模型实践", link: "/guide/aircraft-modeling" },
           ],
         },
         {
@@ -60,6 +61,10 @@ export default defineConfig({
                 {
                   text: "WGS84Gravity",
                   link: "/guide/blocks/physics/wgs84-gravity",
+                },
+                {
+                  text: "GroundContact",
+                  link: "/guide/blocks/physics/ground-contact",
                 },
               ],
             },
@@ -186,7 +191,12 @@ export default defineConfig({
         },
         {
           text: "RL 环境",
-          items: [{ text: "概览", link: "/guide/env" }],
+          items: [
+            { text: "训练与恢复指南", link: "/guide/env" },
+            { text: "环境与 Rollout API", link: "/api/env-api" },
+            { text: "算法与网络 API", link: "/api/rl-algorithms-api" },
+            { text: "训练基础设施 API", link: "/api/rl-training-api" },
+          ],
         },
         {
           text: "参考",
@@ -218,6 +228,7 @@ export default defineConfig({
             { text: "分析管线", link: "/dev/core/analysis" },
             { text: "Python 绑定 (FFI)", link: "/dev/core/ffi" },
             { text: "编译器", link: "/dev/core/compiler" },
+            { text: "编译产物与缓存", link: "/dev/core/artifacts" },
           ],
         },
         {
@@ -259,7 +270,9 @@ export default defineConfig({
             { text: "概览", link: "/api/" },
             { text: "Core Python API", link: "/api/core-api" },
             { text: "Std Python API", link: "/api/std-api" },
-            { text: "Env Python API", link: "/api/env-api" },
+            { text: "RL 环境与 Rollout API", link: "/api/env-api" },
+            { text: "RL 算法与网络 API", link: "/api/rl-algorithms-api" },
+            { text: "RL 训练基础设施 API", link: "/api/rl-training-api" },
             { text: "Plot HTTP API", link: "/api/plot-api" },
             { text: "Graph HTTP API", link: "/api/graph-api" },
             { text: "Stick Python API", link: "/api/stick-api" },

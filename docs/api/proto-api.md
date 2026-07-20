@@ -8,7 +8,7 @@
 
 | 位置                                             | 说明                      |
 | ------------------------------------------------ | ------------------------- |
-| `packages/fly_ruler_proto/proto/fly_ruler.proto` | 唯一 protobuf wire schema |
+| `packages/fly_ruler_proto/core/proto/fly_ruler.proto` | 唯一 protobuf wire schema |
 
 Python 客户端、Godot 绑定、MSFS 2024 桥接器和内置服务器复用同一套消息定义。自定义事件通过 UDP 发送事件名与载荷，不需要为简单控制事件扩展 schema。
 
@@ -22,7 +22,7 @@ Python 客户端、Godot 绑定、MSFS 2024 桥接器和内置服务器复用同
 
 ## Data Semantics
 
-- `attitude` quaternion 是权威姿态；`DerivedState.roll/pitch/yaw` 是便于显示和查询的可选 Z-Y-X（3-2-1）Euler 角，使用 NED/FRD 约定和 rad。
+- `attitude` 是唯一权威姿态，wire 上使用 Hamilton scalar-first quaternion。Python 使用 `from_quaternion()`、`from_rotation_matrix()`、`from_euler()` 构造，分别接受 `[w, x, y, z]`、BODY-FRD→NED 的 row-major 3×3 matrix、单位为 rad 的 Z-Y-X `[roll, pitch, yaw]`；对应的 `quaternion`、`rotation_matrix`、`euler` 属性按需转换，Euler 不进入 `DerivedState`。
 - `ControlSurfaceState` 承载标准舵面；`PropulsorState` 使用稳定 `propulsor_id`，并可用可选 `index` 映射 MSFS 1–4 槽位。油门统一为 `throttle_ratio`。
 - 会话数据保存在内存时序 Store 中，可写出 Parquet。
 - Server 不裁剪已经收到的 telemetry frame；ECharts 只对显示点做降采样。UDP 是 best-effort，因此严格数值回归仍应使用 Recorder Parquet。
@@ -36,8 +36,8 @@ Proto Web 右侧 Inspector 的“绘图性能”可设置每条曲线最多显�
 import fly_ruler_proto_python as proto
 
 state = proto.create_aircraft_state(
-    attitude=(qw, qx, qy, qz),
-    derived=proto.DerivedState(lat, lon, altitude, roll=roll, pitch=pitch, yaw=yaw),
+    attitude=proto.Attitude.from_quaternion((qw, qx, qy, qz)),
+    derived=proto.DerivedState(lat, lon, altitude),
     control_surfaces=proto.ControlSurfaceState(elevator_rad=elevator),
     propulsors=[
         proto.PropulsorState(

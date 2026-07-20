@@ -49,11 +49,11 @@ toolkit/fly_ruler_graph/
 ## 数据流
 
 ```
-Python System 对象
-  │  dump_system_to_file(payloads="external")
+Python System builder
+  │  Compiler.compile() / ArtifactStore
   ▼
-磁盘 JSON 文件
-  │  Deno.readTextFile() + JSON.parse()
+artifact manifest + system/system_ir.json
+  │  checksum validation + JSON.parse()
   ▼
 server/data.ts (SystemData)
   │  GET /api/system
@@ -138,7 +138,7 @@ just setup
 just dev-web
 
 # 启动 Deno 后端（端口 18001）
-just dev-server serve --file test_data/test_system.json
+just dev-server serve --artifact test_data/artifact
 
 # 运行服务端测试
 just test

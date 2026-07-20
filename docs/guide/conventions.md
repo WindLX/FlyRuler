@@ -35,6 +35,8 @@ fr.dynamics({quat: omega_body, rotation_matrix: omega_body})
 
 Quaternion identity 是 `[1,0,0,0]`，rotation-matrix identity 是 `np.eye(3)`。`(9,)` 不属于受支持的矩阵表示，矩阵扁平接口统一为 row-major。当前 fr_quad、fr_gtm、fr_f16 与 fr_evtol 继续使用 Quaternion representation，因此它们的 `::quat` 路径、向量布局与冻结参考数据不因双表示支持而改变。
 
+模型外部不直接传播任意 quaternion/matrix 数组。Proto 与 PX4 Python API 统一使用 `fly_ruler_proto_python.Attitude`：构造入口接受 scalar-first quaternion、row-major rotation matrix 或 RPY，内部建立合法单位 SO(3) 不变量，wire 始终编码为 quaternion。Euler 是派生视图，不属于 `DerivedState`，管理 API 通过 `attitude.roll/pitch/yaw` 按需提供。
+
 ## 气动量与角度
 
 对 `vel_body=[u,v,w]`：
@@ -45,7 +47,7 @@ $$V=\sqrt{u^2+v^2+w^2},\qquad\alpha=\operatorname{atan2}(w,u),\qquad\beta=\opera
 
 ## 单位与端口命名
 
-默认单位是 m、s、rad、kg、N、N·m、kg·m²。工程输入的明确例外包括：`SteadyWind.wind_direction` 和 LLA 的 latitude/longitude 使用 deg；LLA altitude 仍使用 m。
+默认单位是 m、s、rad、kg、N、N·m、kg·m²。`SteadyWind.wind_direction` 与 `DrydenTurbulence.wind_direction` 都使用 rad；LLA 的 latitude/longitude 仍使用 deg，LLA altitude 使用 m。
 
 | 命名 | 语义 |
 | --- | --- |

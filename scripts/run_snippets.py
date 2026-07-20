@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -11,7 +12,8 @@ SNIPPETS = (
     ("packages/fly_ruler_std", "codegen_project.py"),
     ("packages/fly_ruler_std", "coordinates_minimal.py"),
     ("packages/fly_ruler_rl", "rl_env_minimal.py"),
-    ("packages/fly_ruler_px4", "px4_sdk.py"),
+    ("packages/fly_ruler_rl", "rl_training_infrastructure.py"),
+    ("packages/fly_ruler_rl", "rl_ppo_update.py"),
 )
 
 
@@ -27,7 +29,7 @@ def main() -> None:
             str(snippet),
         ]
         print(f"Running {filename} with {project}...")
-        subprocess.run(command, check=True)
+        subprocess.run(command, check=True, env=os.environ | {"JAX_PLATFORMS": "cpu"})
 
 
 if __name__ == "__main__":

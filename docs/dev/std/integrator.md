@@ -37,7 +37,7 @@ model = Compiler(
 ).compile(builder)
 ```
 
-`CompilerSpec.integrator` 接受字符串名称（如 `"euler"`、`"rk4"`、`"dop853"`）或 `None`（不做积分，`discrete_fn` 只做单步代数推进）。
+`CompilerSpec.integrator` 接受字符串名称（如 `"euler"`、`"rk4"`、`"dop853"`）；`None` 与未设置都选择 Euler。`discrete_fn` 始终推进一个 `dt`，core 不提供隐式多步 rollout。
 
 | 场景               | 推荐               |
 | ------------------ | ------------------ |

@@ -10,6 +10,7 @@
 | [RigidBody6DOFMatrix](/guide/blocks/physics/rigid-body-6dof) | 与 quaternion 版本相同的六自由度方程，使用 3×3 rotation matrix 存储姿态 |
 | [ConstantGravity](/guide/blocks/physics/constant-gravity) | 常值重力 `[0, 0, m·g0]`，支持外部/参数两种质量传入方式 |
 | [WGS84Gravity](/guide/blocks/physics/wgs84-gravity) | 基于 WGS84 椭球的纬度/高度修正重力，使用 Somigliana 公式 + 高度平方反比修正 |
+| [GroundContact](/guide/blocks/physics/ground-contact) | 可配置轮胎、滑橇或机脚的多点平地弹簧-阻尼与摩擦接触 subsystem |
 
 ## 典型组合
 

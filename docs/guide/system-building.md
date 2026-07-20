@@ -11,9 +11,10 @@ from pydantic import BaseModel
 class GainConfig(BaseModel):
     gain: float = 2.0
 
+_DEFAULT_GAIN = GainConfig()
+
 @fr.block
-def Gain(cfg: GainConfig | None = None):
-    cfg = cfg or GainConfig()
+def Gain(cfg: GainConfig = _DEFAULT_GAIN) -> None:
     u = fr.input("u", (1,))
     k = fr.param("gain", default=[cfg.gain])
     y = k * u
@@ -28,7 +29,7 @@ def Gain(cfg: GainConfig | None = None):
 import fly_ruler_core as fr
 
 @fr.system
-def MySystem():
+def MySystem() -> None:
     u = fr.input("u", (1,))
     g = Gain(GainConfig(gain=3.0), name="gain")
     u >> g.u
@@ -75,13 +76,15 @@ def Delay(cfg):
 k = fr.param("gain", default=[2.5])
 ```
 
-参数维度应显式给出或由 `default` 推断。默认值在 `model.p.build({})` 时自动使用。
+参数维度应显式给出或由 `default` 推断。使用 `model.p.default()` 构建完整默认参数向量，或用 `model.p.build({"Root.block::param": value})` 按完整路径覆盖部分参数。
 
 ## 约束
 
 ```python
-fr.constrain({q: q / fr.math.norm(q)})  # 四元数归一化
+fr.constrain({position: fr.math.clip(position, lower, upper)})
 ```
+
+SO3 quaternion/matrix state 由 core 的 `rkmk` 或 `projected` 策略保持约束，不要在 Block 中把 3 维 tangent derivative 改写为 4 维 quaternion derivative。
 
 ## 效果 (Effects)
 
@@ -151,8 +154,8 @@ aero.altitude >> wind.altitude
 ## 编译
 
 ```python
-model = Compiler(
-    CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+model = fr.Compiler(
+    fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
 ).compile(builder)
 ```
 
@@ -164,14 +167,17 @@ model = Compiler(
 - `model.x / u / xd / p / y` 变量空间
 
 ```python
-u0 = model.u.build({"u": np.array([0.5])})
-p0 = model.p.build({})  # 使用 param(...) 声明的默认值
-p0 = model.p.build({"gain": np.array([3.0])})  # 覆盖默认值
-outputs = model.y.read(y_flat)
+u0 = model.u.build({"my_system::u": np.array([0.5])})
+p0 = model.p.default()
+p1 = model.p.build({"my_system.gain::gain": np.array([3.0])})
+outputs = model.y.read(y_flat, by="path")
 ```
+
+模型仓库通常将顶层命名为 `Root`，对应路径为 `Root::u` 和 `Root.gain::gain`。路径分隔规则是 system/block 层级使用 `.`，端口使用 `::`。
 
 ## 下一步
 
 - 全部 Block 列表：[Block 总览](/guide/blocks/)
+- 飞行器拆分与验证：[飞机模型实践](/guide/aircraft-modeling)
 - 查看拓扑结构：[Graph 工具](/guide/graph)
 - 编译内部机制：[编译器](/dev/core/compiler)

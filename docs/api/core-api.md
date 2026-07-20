@@ -35,7 +35,6 @@ fr.CompilerSpec(
     integrator="rk4",
     so3_integrator="rkmk",  # 或 "projected"
     dt=0.01,
-    output_dir="generated",
 )
 ```
 
@@ -45,14 +44,32 @@ SO3 的 storage representation 由 shape 唯一决定：`fr.state("quat", (4,), 
 
 当前 std trim/linearize 仍直接使用 storage coordinates 与 tangent derivatives，不会自动构造最小 SO3 perturbation coordinates。因此包含 quaternion 或 rotation matrix 的线性化可能得到非方阵的姿态子块（分别是 `3×4` 或 `3×9`），trim 初值也必须由用户提供合法 SO3 storage；这次 representation 扩展不改变该限制。
 
-指定 `output_dir` 时，编译器会生成源码、必要的 `<model>_<backend>_assets.npz` 和 `<model>_<backend>_layout.md`。也可显式调用 `model.export_layout_markdown()`，让只拿到生成模型的用户正确配置 `x/xd/u/p/y` 向量。
+默认情况下，编译器把源码、必要的 assets、压缩 plan 和 layout Markdown 写入 `build/flyruler`。`cache_policy="off"` 可显式使用纯内存模式；`Compiler.load_artifact(path)` 可从精确 manifest 恢复模型。源码和布局通过 `model.artifact.files[ArtifactFile.BACKEND_SOURCE]` 与 `model.artifact.files[ArtifactFile.LAYOUT]` 获取。
 
-## System JSON 与资源
+## CasADi Native 与工程导出
 
-`fr.dump_system()` 和 `fr.dump_system_to_file()` 默认导出轻量拓扑 JSON。`payloads` 可选 `"external"`、`"metadata"` 或 `"inline"`；默认 `external`，大于阈值的 resource table 和参数默认值只保留 asset 引用与摘要。Graph 面向该轻量 JSON 浏览结构，而不是完整表达式 DAG。
+安装 `fly-ruler-core[casadi]` 后，`fly_ruler_core.codegen` 同时提供 CasADi backend、pybind11 native module、通用 C++ project 与 PX4 external module 导出：
+
+```python
+from pathlib import Path
+
+from fly_ruler_core.codegen import CppProjectCodegenSpec, NativeCodegenSpec, codegen
+
+native = codegen(casadi_model, NativeCodegenSpec())
+project = codegen(
+    casadi_model,
+    CppProjectCodegenSpec(output_dir=Path("generated/controller")),
+)
+```
+
+不存在单独的 `native` extra。详细缓存层级见[编译产物与缓存](/dev/core/artifacts)。
+
+## Artifact 与资源
+
+SystemIR、plan、backend source、layout 和 assets 统一属于编译 artifact，不再提供独立 serializer API。`system_ir.json` 是不含完整表达式和大数组的轻量拓扑；Graph 通过 artifact manifest 定位它。
 
 ## Public Types
 
-核心公开类型包括 `Compiler`、`CompilerSpec`、`CompiledModel`、`Backend`、`Signal`、`BlockHandle`、`SubsystemHandle`、`VariableInfo`、`VariableView`、`ButcherTableau`、`SO3Integrator`、`SO3Representation`、`MathNamespace`、`ResourceNamespace` 和 `dump_system_to_file`。
+核心公开类型包括 `Compiler`、`CompilerSpec`、`CompiledModel`、`Artifact`、`ArtifactFile`、`ArtifactStore`、`ArtifactCachePolicy`、`Backend`、`Signal`、`BlockHandle`、`SubsystemHandle`、`VariableInfo`、`VariableView`、`ButcherTableau`、`SO3Integrator`、`SO3Representation`、`MathNamespace` 和 `ResourceNamespace`。
 
 相关页面：[系统搭建](/guide/system-building)、[编译器](/dev/core/compiler)、[建模约定](/guide/conventions)。

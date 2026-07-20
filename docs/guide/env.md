@@ -1,74 +1,266 @@
-# RL 环境与算法组件
+# RL 环境、训练与恢复指南
 
-`fly_ruler_rl` 包含两层能力：把 `CompiledModel` 包装成无状态单步环境，以及用于 JAX 训练的 rollout、网络、算法原语、日志与 checkpoint。它不是 Gymnasium 环境实现，也不提供一个替用户决定 observation、reward、终止条件、动作缩放或训练循环的黑盒 trainer。
+`fly_ruler_rl` 把 FlyRuler compiled model 接入 JAX 强化学习，同时保留显式任务设计和训练循环。它适合需要以下能力的工程：
 
-## 安装与最小环境
+- NumPy/JAX/CasADi-native 的一致单步环境。
+- 自定义 observation、reward、done、reset 和动作物理映射。
+- feed-forward、视觉、asymmetric critic 或 recurrent PPO。
+- 本地不可覆盖实验、标量日志、weights、完整 snapshot 和连续恢复。
 
-```bash
-cd packages/fly_ruler_rl
-just setup
-just check
-just test
-```
+它不是 Gymnasium wrapper、自动超参平台或 callback trainer。课程学习、domain randomization、teacher/DAgger、任务评估和视频仍由实验工程显式组合。
 
-环境使用模型的固定单步 `discrete_fn`；`reset()` 只构造一个不可变 `State`，`step(state, action)` 返回新 State 与 `{"effects": effects}`。默认 x、xd、u 全为零，p 使用 `model.p.default()`；模型初始条件和 action mapping 应由调用方显式提供。
+## 从 compiled model 到任务环境
 
-<<< @/snippets/rl_env_minimal.py
-
-## 后端与批量执行
-
-| 环境 | 编译模型 | 数组类型 | 批量策略 |
-| --- | --- | --- | --- |
-| `NumpyEnv` | `fr.backends.numpy` | `np.ndarray` | 单环境 |
-| `JaxEnv` | `fr.backends.jax` | `jax.Array` | 单环境、可被外部 `jax.jit` 包裹 |
-| `JaxVectorizedEnv` | `fr.backends.jax` | `jax.Array` | 内部 `jax.vmap` |
-| `CasADiEnv` | `fr.backends.casadi` | `np.ndarray` | `fly_ruler_std.codegen.codegen()` 生成 native Python module |
-| `CasADiVectorizedEnv` | `fr.backends.casadi` | `np.ndarray` | codegen 的 vectorized/native batch 路径 |
-
-`CasADiEnv` 是执行加速路径，不是符号 RL state；它接收 CasADi 编译模型，内部得到 NumPy native 执行器。向量化环境的 x、xd、p、u、y、effects shape 都是 `(num_envs, dim)`，而 `t` 与 `step_count` 当前是共享标量。JAX 模型的 `JaxEnv` / `JaxVectorizedEnv` 才适合端到端可微 rollout。
-
-## Observation、reward、done 与 rollout
-
-训练语义由显式 hook 组成：
+先按目标执行方式选择 wrapper：
 
 ```python
-from fly_ruler_rl import never_done, x_observation, y_observation, zero_reward
-from fly_ruler_rl.rollout import create_rollout_fn, make_fixed_reset_sampler
+from fly_ruler_rl import JaxEnv, JaxVectorizedEnv
 
-rollout_fn = create_rollout_fn(
-    jax_env,
-    obs_fn=y_observation,
-    reward_fn=zero_reward,
-    done_fn=never_done,
-    reset_sampler=make_fixed_reset_sampler(initial_state),
-    horizon=128,
+single_env = JaxEnv(jax_model)
+vector_env = JaxVectorizedEnv(jax_model, num_envs=1024)
+```
+
+wrapper 直接暴露 compiled flat vectors。实际任务通常需要薄的 typed adapter，在其中完成：
+
+1. 从 `State.x/y/effects/custom_data` 构造 observation。
+2. 将归一化 policy action 映射为实际 actuator input。
+3. 调用 FlyRuler wrapper step。
+4. 根据 candidate next state 计算 reward 和终止分类。
+5. 在 reset 中采样初态、模型参数、传感器状态和 PRNG。
+
+不要把 gate、camera、ESKF 或奖励逻辑放入通用环境类；它们是任务组件。
+
+## 设计 JAX-compatible task
+
+PPO 和通用 rollout 需要以下明确函数：
+
+```python
+def actor_observation(state): ...
+def critic_observation(state): ...
+def reward(state, action, next_state, info): ...
+def done(state, action, next_state, info): ...
+def reset(key): ...
+```
+
+建议约束：
+
+- observation shape 固定，归一化规则写入任务文档和配置。
+- reward 返回总 reward 与分量 metrics，二者使用同一数学定义。
+- `DoneInfo` 明确区分 success、failure、timeout。
+- 所有随机性由 key 驱动；动力学、传感器、课程和 reset 使用独立 split key。
+- reset 和 step 保持相同 `State.custom_data` TreeDef。
+- 不在 JIT 热路径转换成宿主 NumPy或执行数据相关 Python 分支。
+
+## 选择 actor 与 critic observation
+
+普通 state PPO 可以让 actor/critic 共享 observation。视觉训练推荐 asymmetric contract：
+
+```text
+actor:  flatten(depth image) + deployable estimator state
+critic: privileged truth state + task progress
+```
+
+`VisionStateActor` 要求 depth pixels 位于前部，compact state 位于末尾。`RecurrentVisionStateActor` 额外携带 GRU hidden，适合视觉 latency、遮挡和部分可观测任务。
+
+privileged critic 只在训练中存在，不得把 gate truth、未来信息或 simulator-only state泄漏进 actor observation。
+
+## 构造一次完整 PPO update
+
+```python
+from fly_ruler_rl.algorithms import ppo
+
+config = ppo.PPOConfig(
+    update_epochs=4,
+    mini_batch_size=8192,
+    gamma=0.995,
+    gae_lambda=0.95,
+)
+train_state = ppo.create_train_state(
+    parameter_key,
+    actor_obs_dim=actor_obs_dim,
+    critic_obs_dim=critic_obs_dim,
+    action_dim=4,
+    network="vision",
+    vision_depth_shape=(64, 96),
+    vision_state_dim=30,
+    config=config,
+)
+carry = ppo.PPOTrainingCarry(train_state, initial_states, loop_key)
+update_fn = jax.jit(
+    ppo.create_ppo_update_fn(
+        task,
+        actor_obs_fn=task.actor_observation,
+        critic_obs_fn=task.critic_observation,
+        reward_fn=task.reward,
+        done_fn=task.done,
+        reset_sampler=task.reset,
+        horizon=256,
+        config=config,
+    )
+)
+carry, output = update_fn(carry)
+```
+
+该 update 已统一处理 rollout、terminal bootstrap、GAE、advantage normalization、shuffle/minibatch、multi-epoch optimizer、environment carry 和 PRNG。训练脚本无需重新手写这些步骤。
+
+recurrent 训练把 carry 换成 `RecurrentPPOTrainingCarry`，构造函数换成 `create_recurrent_ppo_update_fn()`；hidden 的 done reset 已在 package 内完成。
+
+## BC、DAgger 与 PPO 阶段
+
+通用包只提供 BC 数值原语，不管理 teacher 或 replay：
+
+```python
+train_state, bc_loss = ppo.behavior_cloning_epochs(...)
+train_state = ppo.reset_optimizer_state(train_state, config=config)
+```
+
+推荐阶段顺序：
+
+1. 使用明确 teacher 采集监督数据。
+2. 运行 BC，可选显式 DAgger iteration。
+3. 保存 warm-start weights，便于单独评估。
+4. 重建 optimizer state。
+5. 进入 PPO update loop。
+
+不要把 DAgger replay policy、teacher 选择或课程晋级抽象成通用 callback；这些策略必须留在任务工程中可审计。
+
+## 创建不可覆盖 run
+
+```python
+from fly_ruler_rl import Experiment
+
+experiment = Experiment(
+    name="depth_gate_policy",
+    config_path=Path("configs/b1.toml"),
+    output_root=Path("experiments"),
+    git_root=Path.cwd(),
+)
+run = experiment.create_run(seed=2, tag="vision_training")
+```
+
+每次调用创建独立 timestamp run，复制 config，并保存配置哈希、Git dirty、软件版本和状态。任务配置仍由 Pydantic/dataclass 等任务代码校验；`Experiment` 不解析 TOML。
+
+所有评估、benchmark 和视频也应登记 artifact。对旧 checkpoint 做评估时，建议创建新的 evaluation run 并记录 source checkpoint，不回写历史训练 manifest。
+
+## 显式训练循环
+
+```python
+from fly_ruler_rl import TrainingSchedule, TrainingSession
+
+schedule = TrainingSchedule(
+    total_updates=1000,
+    log_every=1,
+    checkpoint_every=10,
+    evaluate_every=50,
+)
+
+with TrainingSession(run, schedule, progress=restored_progress) as session:
+    for update in session.updates():
+        started = time.perf_counter()
+        carry, output = update_fn(carry)
+        output.optimization.actor_loss.block_until_ready()
+        progress = session.record_update(
+            update,
+            environment_steps=num_envs * horizon,
+            stage="ppo",
+            update_seconds=time.perf_counter() - started,
+            metrics={
+                **output.optimization.as_dict(),
+                **output.rollout.as_dict(),
+            },
+        )
+
+        if schedule.should_checkpoint(update):
+            save_training_snapshot(carry, progress)
+
+        if schedule.should_evaluate(update):
+            evaluate(carry.train_state.actor)
+
+    session.complete({"selected_step": selected_step})
+```
+
+session 只负责宿主侧计时、计数、日志和 run 状态。模型、任务 hook 与评估调用仍清晰地出现在脚本中。
+
+如果 BC/DAgger 在 session 创建前执行，应测量其耗时并加入初始 `TrainingProgress.elapsed_seconds`，否则 manifest 总 wall time 会漏掉前置阶段。
+
+## 保存 weights 和完整 snapshot
+
+```python
+manager = CheckpointManager(
+    run.paths.checkpoints,
+    config_sha256=run.config_sha256,
+)
+
+actor_path = manager.save_weights("actor", update, carry.train_state.actor)
+snapshot_path = manager.save_snapshot(
+    "training",
+    update,
+    carry.train_state,
+    RuntimeState(
+        environment_state=carry.environment_state,
+        actor_hidden=carry.actor_hidden,
+        key=carry.key,
+        progress=progress,
+    ),
 )
 ```
 
-- `y_observation(state)` 和 `x_observation(state)` 是默认 observation hook。
-- `zero_reward()` 与 `never_done()` 是可运行的占位 hook，不是飞行任务奖励或安全逻辑。
-- `done_fn` 返回 `DoneInfo(done, success, failure, timeout)`；rollout 在 done 后调用 `reset_sampler`，使 carry 继续推进。
-- `batch_rollout()` 用 `jax.vmap` 在一批初始 State 与 PRNG key 上执行同一 rollout。
+weights 不含 optimizer、环境、PRNG 或 recurrent hidden，只用于部署/评估/warm start。正式续训必须使用 snapshot。
 
-hook、policy 和 reset sampler 必须保持 JAX 可追踪：显式传递 PRNG key，不做数据相关 Python 分支、动态 shape 或 host NumPy 转换。
+## 进程退出后恢复
 
-## 算法原语
+恢复需要使用同一配置和同结构 template：
 
-算法不从根包 re-export；使用 `from fly_ruler_rl.algorithms import ppo, sac, dpc, pidm`。
+```python
+source_manager = CheckpointManager(
+    snapshot.parent,
+    config_sha256=current_config_sha256,
+)
+restored = source_manager.restore_snapshot(
+    snapshot,
+    fresh_train_state_template,
+    fresh_runtime_template,
+)
 
-| 模块 | 当前提供的核心原语 | 适用方向 |
-| --- | --- | --- |
-| `ppo` | `PPOConfig`、train state、GAE、minibatch update | on-policy stochastic actor-critic |
-| `sac` | replay buffer、twin Q、temperature 与 update | off-policy continuous control |
-| `dpc` | differentiable rollout train step、trajectory loss | 可微模型预测控制 / 直接策略优化 |
-| `pidm` | differentiable rollout train step、dynamics-matching loss | physics-informed dynamics matching |
+carry = ppo.RecurrentPPOTrainingCarry(
+    train_state=restored.train_state,
+    environment_state=restored.runtime_state.environment_state,
+    actor_hidden=restored.runtime_state.actor_hidden,
+    key=restored.runtime_state.key,
+)
+restored_progress = restored.runtime_state.progress
+```
 
-这些模块提供可组合的网络和 update 函数，不隐藏数据收集、归一化、课程学习、评估或分布式执行。动作网络输出通常在 `[-1, 1]`；把它映射到模型 `u` 的物理单位应由用户的 policy / environment adapter 明确完成。`EnvSpec.clip_action()` 只执行给定 bounds 的裁剪。
+然后创建新 run 和 `TrainingSession(progress=restored_progress)`，从下一 update 继续。配置哈希、NNX graph、optimizer state、runtime TreeDef、shape 或 dtype 不一致会明确失败。
 
-## 训练辅助设施
+## Metrics 与 artifact
 
-- `fly_ruler_rl.nn`：`MLP`、`ResidualMLP`、`DeterministicController`、`TanhGaussianActor`、`ValueNetwork`、`QNetwork`。
-- `ExperimentLogger`：写 metrics JSONL、CSV、run manifest、可选 TensorBoard event，并记录配置与 git 元信息。
-- `CheckpointManager`：Orbax PyTree checkpoint 与 Flax safetensors model weights；`latest()` 查询记录，调用方负责自己的 retention / resume 策略。
+scalar metric 进入 JSONL/TensorBoard：loss、KL、reward、success rate、environment steps、samples/s。大数组、trajectory、evaluation table、图片和视频写入 artifact 文件后调用 `run.register_artifact()`。
 
-完整类型与函数见 [RL Python API](/api/env-api)。
+推荐 metric 命名：
+
+```text
+ppo/actor_loss
+ppo/critic_loss
+rollout/reward_mean
+env/success_rate
+reward/progress
+estimator/position_rmse_m
+training/samples_per_second
+```
+
+不要把深度图、轨迹数组或完整 covariance 塞入 JSONL。
+
+## 可运行示例
+
+- `docs/snippets/rl_env_minimal.py`：环境最小示例。
+- `docs/snippets/rl_training_infrastructure.py`：训练基础设施示例。
+- `docs/snippets/rl_ppo_update.py`：完整 PPO update 示例。
+
+这三个文件由 `fly_ruler_docs just pre-commit` 在 CPU 上执行。
+
+## API 参考
+
+- [环境、状态、hook 与 rollout](/api/env-api)
+- [算法与网络](/api/rl-algorithms-api)
+- [实验、metrics、训练会话与 checkpoint](/api/rl-training-api)

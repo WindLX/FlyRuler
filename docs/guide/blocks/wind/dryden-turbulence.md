@@ -13,7 +13,7 @@ MIL-F-8785C Dryden 随机湍流模型。以白噪声驱动，输出机体系阵�
 | `altitude` | (1,) | $\mathrm{m}$ | 高度 |
 | `wind_direction` | (1,) | $\mathrm{rad}$ | 低空平均风向 |
 | `turb_prob` | (1,) | — | 湍流强度索引 |
-| `quat` | (4,) | — | Body→Earth 四元数 |
+| `DCM` | (3,3) | — | BODY-FRD→NED direction cosine matrix |
 
 ### 输出
 
@@ -66,7 +66,7 @@ MIL-F-8785C Dryden 随机湍流模型。以白噪声驱动，输出机体系阵�
 
 - `DrydenTurbulence` 只实现标准湍流成形滤波；是否按场景关闭湍流由上层模型处理
 - 空速和高度输入为 SI 单位，内部转换为 ft/fts 计算后再转回
-- 输出在 BODY 坐标系，可直接叠加到 `RigidBody6DOFQuaternion` 的力/力矩输入
+- 输出在 BODY 坐标系，用于形成气动相对速度和相对角速度；它不是力或力矩，不能直接连接 EOM 载荷端口
 
 ## 示例
 

@@ -13,9 +13,10 @@ class MyBlockConfig(BaseModel):
     dim: int = Field(1, gt=0)
     gain: float = Field(1.0)
 
+_DEFAULT_CONFIG = MyBlockConfig()
+
 @fr.block
-def MyBlock(cfg: MyBlockConfig | None = None):
-    cfg = cfg or MyBlockConfig()
+def MyBlock(cfg: MyBlockConfig = _DEFAULT_CONFIG) -> None:
     u = fr.input("u", (cfg.dim,), description="Input signal")
     x = fr.state("x", (cfg.dim,), description="State")
     K = fr.param("K", default=np.eye(cfg.dim) * cfg.gain)
@@ -44,12 +45,12 @@ block 函数无返回值——所有声明直接写入当前 `PyIrBuilder`。
 | `fr.output(name, value, **meta)` | 输出端口（可调用多次）       |
 | `fr.dynamics({state: expr})`     | 连续动力学 dx/dt             |
 | `fr.next_step({dstate: expr})`   | 离散状态更新                 |
-| `fr.constrain({state: expr})`    | 积分后约束（如四元数归一化） |
+| `fr.constrain({state: expr})`    | 积分后显式状态约束           |
 | `fr.effects(name=expr)`          | 监控 probe                   |
 
 ## 参数默认值
 
-`fr.param("gain", default=np.array([2.5]))` 为参数提供默认值。编译时 `model.p.build({})` 自动填充默认值；`model.p.build({"gain": [3.0]})` 可覆盖。
+`fr.param("gain", default=np.array([2.5]))` 为参数提供默认值。编译时 `model.p.default()` 返回完整默认向量；`model.p.build({"Root.block::gain": [3.0]})` 可按完整路径覆盖。
 
 ## 数学表达式
 
@@ -72,15 +73,15 @@ table = fr.resource.interpolator(
 ```python
 
 @fr.system
-def TestSys():
+def TestSys() -> None:
     u = fr.input("u", (1,))
     b = MyBlock(name="b")
     u >> b.u
     fr.export(y=b.y)
 
 builder = TestSys(name="test")
-model = Compiler(
-    CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+model = fr.Compiler(
+    fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
 ).compile(builder)
 # verify model.continuous_fn / model.discrete_fn outputs
 ```

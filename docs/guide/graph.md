@@ -1,6 +1,6 @@
 # Graph 工具
 
-`fly_ruler_graph` 是系统拓扑可视化浏览器，用于检查由 `fly_ruler_core` 构建的分层 System 模型。它将 `dump_system_to_file()` 生成的轻量 JSON 渲染为交互式节点图，支持层级导航、端口检查、接口别名、表达式 mini 节点和分层自动布局。
+`fly_ruler_graph` 是系统拓扑可视化浏览器，用于检查由 `fly_ruler_core` 编译的分层 System 模型。它从 artifact manifest 定位并校验轻量 `system_ir.json`，支持层级导航、端口检查、接口别名、表达式 mini 节点和分层自动布局。
 
 ## 快速安装
 
@@ -23,7 +23,7 @@ bash scripts/install.sh --uninstall
 ```bash
 cd toolkit/fly_ruler_graph
 just build
-./bin/fr-graph serve --file ./test_data/test_system.json
+./bin/fr-graph serve --artifact ./test_data/artifact
 ```
 
 ### 开发模式（前端 HMR + 后端 API）
@@ -32,7 +32,7 @@ just build
 
 ```bash
 # 终端1：启动 Deno 后端
-just dev-server serve --file test_data/test_system.json
+just dev-server serve --artifact test_data/artifact
 
 # 终端2：启动 Vite 前端（自动代理 /api → 后端）
 just dev-web
@@ -52,7 +52,7 @@ just dev-web
 
 | 参数     | 默认值      | 说明               |
 | -------- | ----------- | ------------------ |
-| `--file` | (必填)      | 系统 JSON 文件路径 |
+| `--artifact` | (必填) | FlyRuler artifact 或 manifest 路径 |
 | `--host` | `127.0.0.1` | 监听地址           |
 | `--port` | `18001`     | 监听端口           |
 
@@ -91,7 +91,7 @@ just dev-web
 
 ## 数据格式
 
-系统 JSON 由 `fly_ruler_core.dump_system_to_file()` 生成，采用递归树形结构：
+`system_ir.json` 由 core ArtifactStore 生成，采用递归树形结构；Graph 必须从 artifact 入口加载，而不直接接受该 JSON：
 
 ```json
 {

@@ -18,7 +18,7 @@
 
 ### `BlockHandle` / `SubsystemHandle`
 
-Python 侧拿到的句柄，携带 `path` 字段（例如 `"Root::plant"`、`"Root::ctrl::gain"`）。用于连接和引用端口：
+Python 侧拿到的句柄，携带 `path` 字段（例如 `"Root.plant"`、`"Root.ctrl.gain"`）。用于连接和引用端口：
 
 ```python
 gain = Gain(name="gain")
@@ -59,7 +59,7 @@ Rust 内部协调器，维护 system / block / port 三个 slot map 以及连接
 
 - **Block 作用域**：可调用 `fr.input`、`fr.state`、`fr.dstate`、`fr.param`、`fr.output`、 `fr.dynamics`、`fr.next_step`、`fr.constrain`、`fr.effects`。
 - **System 作用域**：可调用 `fr.input`、`fr.export`、`fr.connect`、`>>`。
-- **嵌套子系统**：通过 `begin_subsystem` / `end_subsystem` 管理层级路径。
+- **嵌套子系统**：`@fr.system` 在另一个 system 中实例化时形成 subsystem；内部 builder 负责作用域进入和退出。
 
 ## 连接规则
 
@@ -85,8 +85,8 @@ fr.connect(src, dst)
 所有运行时暴露的类型都使用**路径字符串**作为稳定标识，例如：
 
 ```text
-Root::plant::force_body
-Root::ctrl::gain::y
+Root.plant::force_body
+Root.ctrl.gain::y
 ```
 
 Rust 内部 `SystemId` / `BlockId` / `PortId` 从不跨越 FFI 边界。这一设计保证了编译产物在不同运行、不同进程间可复用，也使得 codegen 缓存和 Parquet 列名稳定。

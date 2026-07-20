@@ -8,9 +8,9 @@
 
 | 名称 | 维度 | 单位 | 说明 |
 | --- | --- | --- | --- |
-| `quat` | (4,) | — | Body→NED 四元数 |
+| `DCM` | (3,3) | — | BODY-FRD→NED direction cosine matrix |
 | `wind_speed` | (1,) | $\mathrm{m} / \mathrm{s }$ | 参考高度风速 |
-| `wind_direction` | (1,) | $\mathrm{}^{\circ}$ | 参考高度风向 |
+| `wind_direction` | (1,) | $\mathrm{rad}$ | 参考高度风向 |
 | `wind_shear_factor` | (1,) | — | 仅在 `enable_wind_shear=True` 时出现；内部默认值为 `1.0` |
 
 ### 输出
@@ -37,14 +37,14 @@ $$V_{\text{ned}} = -V_{\text{wind}} \cdot [\cos\psi, \sin\psi, 0]^T$$
 
 $$V_{\text{ned}} \leftarrow V_{\text{ned}} \cdot f_{\text{shear}}$$
 
-用四元数共轭转换到 BODY：
+用 DCM 的转置转换到 BODY：
 
-$$V_{\text{body}} = \operatorname{rotate}(q^*, V_{\text{ned}})$$
+$$V_{\text{body}} = C_{b\rightarrow n}^{T} V_{\text{ned}}$$
 
 ## 使用说明
 
 - 负号表示风向按"风来自该方向"的工程语义解释
-- `wind_direction` 单位为 **deg**（与 SI 默认不同）
+- `wind_direction` 单位为 **rad**，与 `DrydenTurbulence` 保持一致
 - 输出在 BODY 坐标系，可直接叠加到气动速矢
 
 ## 示例
@@ -57,11 +57,11 @@ wind = SteadyWind(
     name="steady_wind",
 )
 # 在 @fr.system 中用 >> 连接：
-#   body.quat >> wind.quat
+#   body.DCM >> wind.DCM
 ```
 
 ## 相关页面
 
 - [WindShear](/guide/blocks/wind/wind-shear)
 - [DrydenTurbulence](/guide/blocks/wind/dryden-turbulence)
-- [RigidBody6DOFQuaternion](/guide/blocks/physics/rigid-body-6dof)
+- [RigidBody6DOFQuaternion 与 Matrix](/guide/blocks/physics/rigid-body-6dof)

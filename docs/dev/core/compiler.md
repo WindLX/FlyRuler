@@ -5,6 +5,8 @@
 ## CompilerSpec
 
 ```python
+from pathlib import Path
+
 import fly_ruler_core as fr
 
 model = fr.Compiler(
@@ -13,7 +15,7 @@ model = fr.Compiler(
         integrator="rk4",
         so3_integrator="rkmk",
         dt=0.01,
-        output_dir="generated",
+        artifact_dir=Path("build/flyruler"),
     )
 ).compile(builder)
 ```
@@ -24,7 +26,8 @@ model = fr.Compiler(
 | `integrator` | `str \| None` | 单步积分 tableau；未设置时默认 Euler |
 | `so3_integrator` | `SO3Integrator` | `"rkmk"`（默认几何积分）或 `"projected"`（storage-space 更新后投影） |
 | `dt` | `float` | `discrete_fn` 的固定单步长度 |
-| `output_dir` | `str \| None` | 可选生成源码、payload assets 和 layout Markdown 的目录 |
+| `artifact_dir` | `Path` | 持久编译产物根目录，默认 `build/flyruler` |
+| `cache_policy` | `ArtifactCachePolicy` | `reuse`、`rebuild`、`readonly` 或 `off` |
 
 backend 不是字符串，也不作为 `compile()` 的第二参数传入。非法模型输入返回结构化 compiler diagnostic，而不是 Python 侧猜测或静默 fallback。
 
@@ -38,15 +41,17 @@ backend 不是字符串，也不作为 `compile()` 的第二参数传入。非�
 | `discrete_fn(t, x, xd, u, p)` | 执行一次积分，返回 `(x_next, xd_next, y, effects)` |
 | `constrain_fn(t, x, xd, u, p)` | 返回应用 `fr.constrain()` 后的连续状态 |
 | `x/xdot/xd/u/p/y/effects` | `VariableView`，用于布局、build 与 read |
-| `export_layout_markdown()` | 导出可脱离建模源码使用的向量布局文档 |
+| `artifact.files[ArtifactFile.LAYOUT]` | 获取可脱离建模源码使用的向量布局文档 |
 
 多步 rollout 不属于 core API：由用户循环、`fly_ruler_std.runtime.loop`、JAX `scan` 或控制器调度层组织。
 
 ## 资源、payload 与 JSON
 
-插值表和大参数默认值在超过阈值时进入 payload registry。落盘编译生成 `<model>_<backend>_assets.npz`，源码从相邻资产读取；内存编译直接注入 payload。`dump_system()` / `dump_system_to_file()` 默认输出轻量拓扑 JSON，表达式细节和大数组不再使 Graph 前端失去可用性。
+插值表和大参数默认值在超过阈值时进入 payload registry。落盘编译在 system artifact 中只生成一次 `assets.npz`，backend manifest 通过相对路径引用它；内存编译直接注入 payload。ArtifactStore 生成不含完整表达式与大数组的轻量 `system_ir.json`，Graph 通过 artifact manifest 加载它。
 
-`output_dir` 同时生成 `<model>_<backend>_layout.md`。该文件描述 `x`、`xdot`、`xd`、`u`、`p`、`y` 的 slice、路径、单位、manifold、representation 和默认值摘要；Quaternion 标为 scalar-first，RotationMatrix 标为 row-major，供只持有生成代码的用户正确构造向量。
+backend artifact 同时生成源码、assets 和 layout Markdown。layout 文件描述 `x`、`xdot`、`xd`、`u`、`p`、`y` 的 slice、路径、单位、manifold、representation 和默认值摘要；Quaternion 标为 scalar-first，RotationMatrix 标为 row-major，供只持有生成代码的用户正确构造向量。
+
+缓存目录结构、精确恢复和 native 构建产物见[编译产物与缓存](/dev/core/artifacts)。
 
 ## 结构与 SO3
 

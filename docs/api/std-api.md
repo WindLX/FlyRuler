@@ -1,6 +1,6 @@
 # Std Python API
 
-`fly_ruler_std` 在 core 上提供标准 Block、工程函数、运行时工具和多目标 codegen。所有模型公式通过 core Signal 与 backend 协议表达，不直接绑定某一种数组后端。
+`fly_ruler_std` 在 core 上提供标准 Block、工程函数和运行时工具。所有模型公式通过 core Signal 与 backend 协议表达，不直接绑定某一种数组后端；native/C++/PX4 codegen 属于 `fly_ruler_core.codegen`。
 
 ## Block 与函数库
 
@@ -51,21 +51,4 @@ from fly_ruler_std.runtime import (
 
 <<< @/snippets/std_runtime.py
 
-## Codegen
-
-`codegen(model, CodegenConfig())` 保持现有 Python native module 行为。`export_codegen_project()` 生成可二次开发的源码工程：
-
-```python
-from fly_ruler_std.codegen import CodegenConfig, export_codegen_project
-
-project = export_codegen_project(
-    casadi_model,
-    CodegenConfig(target="cpp_project", output_dir="generated/controller"),
-)
-```
-
-`CodegenConfig.target` 为 `"native_python"`、`"cpp_project"` 或 `"px4_module"`。PX4 target 生成 out-of-tree external module skeleton，不决定 uORB topic、控制器接口或板级配置；它拒绝 batch/vectorized codegen。
-
-<<< @/snippets/codegen_project.py
-
-相关页面：[Block 总览](/guide/blocks/)、[运行时工具](/guide/runtime)、[PX4 SDK](/guide/px4)、[标准库架构](/dev/std/)。
+相关页面：[Block 总览](/guide/blocks/)、[运行时工具](/guide/runtime)、[Core Codegen API](/api/core-api)、[PX4 SDK](/guide/px4)、[标准库架构](/dev/std/)。

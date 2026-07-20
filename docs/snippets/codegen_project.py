@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import fly_ruler_core as fr
-from fly_ruler_std.codegen import CodegenConfig, export_codegen_project
+from fly_ruler_core.codegen import CppProjectCodegenSpec, codegen
 
 
 @fr.system
@@ -18,9 +18,9 @@ model = fr.Compiler(
 ).compile(GainSystem(name="Root"))
 
 with TemporaryDirectory() as directory:
-    project = export_codegen_project(
+    project = codegen(
         model,
-        CodegenConfig(target="cpp_project", output_dir=Path(directory)),
+        CppProjectCodegenSpec(output_dir=Path(directory)),
     )
-    assert project.metadata_path.is_file()
+    assert project.artifact is not None
     assert (project.output_dir / "CMakeLists.txt").is_file()

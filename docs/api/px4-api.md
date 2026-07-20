@@ -1,125 +1,69 @@
 # PX4 Python API
 
-`fly_ruler_px4` 提供 PX4 MAVLink/HIL 通信辅助 API。它只负责消息连接、类型、坐标/传感器辅助和上下文管理；模型、loop、控制映射和安全策略由用户代码负责。
+`fly_ruler_px4` 是 Rust-backed PX4 MAVLink/HIL SDK。Rust core 拥有 transport、heartbeat、状态聚合、传感器合成、telemetry bridge 与重连逻辑；Python 只提供严格类型的同步生命周期包装，不拥有仿真 loop。
 
-## 导入
+## Attitude 与坐标约定
+
+位置和速度使用 NED，机体系向量使用 FRD，单位采用 SI。`VehicleState.attitude` 直接复用 `fly_ruler_proto_python.Attitude`，表示 BODY-FRD→NED：
 
 ```python
 import fly_ruler_px4 as px4
+
+quaternion_attitude = px4.Attitude.from_quaternion((1.0, 0.0, 0.0, 0.0))
+matrix_attitude = px4.Attitude.from_rotation_matrix(
+    (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+)
 ```
 
-公开导出包括：
-
-- `Px4HilClient`
-- `MavlinkTransport`
-- `Endpoint` / `parse_endpoint`
-- `ActuatorControls`
-- `VehicleState`
-- `SensorSample`
-- `SensorConfig`
-- `create_vehicle_state()`
-- `create_sensor_sample()`
-- `create_sensor_sample_from_state()`
-- 坐标/传感器 helper：`ned_to_geodetic_approx()`、`quat_wxyz_to_euler_rad()`、`rotate_ned_to_frd()`、`pressure_from_altitude_hpa()` 等
+PX4 state 只保存一个 canonical `Attitude`。`ATTITUDE` 与 `ATTITUDE_QUATERNION` 按 `time_boot_ms` 合并，同时间戳优先 quaternion；`quaternion`、`rotation_matrix` 和 `euler` 属性分别派生 Hamilton scalar-first quaternion、BODY-FRD→NED row-major matrix 和单位为 rad 的 Z-Y-X `[roll, pitch, yaw]`。
 
 ## Px4HilClient
 
-```python
-client = px4.Px4HilClient(
-    "tcp:127.0.0.1:4560",
-    source_system=254,
-)
-```
-
-| 方法 | 说明 |
-| --- | --- |
-| `wait_heartbeat(timeout=None)` | 等待 PX4 MAVLink heartbeat |
-| `recv_actuator_controls(blocking=False, timeout=None)` | 接收 `HIL_ACTUATOR_CONTROLS`，返回 `ActuatorControls | None` |
-| `send_sensor_sample(sample)` | 发送 `HIL_SENSOR` 和 `HIL_GPS` |
-| `send_hil_sensor(sample)` | 只发送 `HIL_SENSOR`，用于独立 IMU-class sensor rate |
-| `send_hil_gps(sample)` | 只发送 `HIL_GPS`，用于独立 GPS rate |
-| `send_vehicle_state(state)` | 由 `VehicleState` 合成 baseline sensor sample 后发送 |
-| `close()` | 关闭连接 |
-
-`Px4HilClient` 支持 context manager：
+`Px4HilClient` 管理一条不自动重连的 HIL 连接。构造时等待首个 PX4 heartbeat，之后 heartbeat 超时会使连接失效。
 
 ```python
-with px4.Px4HilClient("tcp:127.0.0.1:4560") as client:
-    client.wait_heartbeat(timeout=5.0)
+with px4.Px4HilClient(
+    "tcpout:127.0.0.1:4560",
+    config=px4.HilClientConfig(connection_timeout_s=5.0),
+) as client:
+    vehicle = px4.create_vehicle_state(
+        position_ned_m=(0.0, 0.0, -10.0),
+        attitude=px4.Attitude.identity(),
+    )
+    suite = px4.create_sensor_suite_from_state(vehicle)
+    client.send_imu(suite.imu)
+    client.send_magnetometer(suite.magnetometer)
+    client.send_barometer(suite.barometer)
+    client.send_airspeed(suite.airspeed)
+    client.send_gps(suite.gps)
+    controls = client.take_actuator_controls()
 ```
 
-## Endpoint
+传感器分别发送，用户可以为 IMU、magnetometer、barometer、airspeed 和 GPS 配置不同 task rate。`take_actuator_controls()` 只取尚未消费的最新控制帧，不执行模型输入映射。
+
+## Px4TelemetryClient
+
+`Px4TelemetryClient` 管理可重连 MAVLink receiver 和一架 FlyRuler Proto aircraft。它停止发布断链期间的 stale state，重连后保留 aircraft UUID，关闭时主动 despawn。
 
 ```python
-endpoint = px4.parse_endpoint("tcp:127.0.0.1:4560")
+config = px4.TelemetryConfig.from_file("examples/telemetry.toml")
+with px4.Px4TelemetryClient(config=config) as client:
+    client.wait()
 ```
 
-| 格式               | 说明         |
-| ------------------ | ------------ |
-| `tcp:host:port`    | TCP MAVLink  |
-| `udp:host:port`    | UDP MAVLink  |
-| `serial:path:baud` | 串口 MAVLink |
+`[telemetry].aircraft_fields` 只映射 position、velocity、navigation、control 和其他非姿态字段。Aircraft attitude 固定来自 PX4 状态聚合器，不允许用四个独立 scalar mapping 覆盖。原始 MAVLink quaternion/Euler 仍可加入普通 telemetry fields 用于诊断。
 
-## Data Types
+## Endpoint 与 CLI
 
-### ActuatorControls
+Endpoint 必须显式声明连接方向：
 
-```python
-controls = client.recv_actuator_controls(blocking=False)
+- `serial:/dev/ttyUSB0:921600`
+- `tcpin:0.0.0.0:4560` / `tcpout:127.0.0.1:4560`
+- `udpin:0.0.0.0:14550` / `udpout:127.0.0.1:14550`
+
+```bash
+fly-ruler-px4 telemetry --config examples/telemetry.toml
+fly-ruler-px4 diagnose --config examples/telemetry.toml --duration 10
 ```
 
-字段：
-
-- `values: np.ndarray` — PX4 normalized actuator controls。
-- `timestamp_us: int`
-- `armed: bool`
-- `mode: int`
-
-库不把 `values` 映射到 FlyRuler 模型输入；用户需要自己实现 actuator/control mapping。
-
-### VehicleState
-
-```python
-state = px4.create_vehicle_state(
-    position_ned_m=(0.0, 0.0, -10.0),
-    velocity_ned_m_s=(0.0, 0.0, 0.0),
-    quat_wxyz=(1.0, 0.0, 0.0, 0.0),
-    angular_velocity_frd_rad_s=(0.0, 0.0, 0.0),
-    acceleration_frd_m_s2=(0.0, 0.0, -9.81),
-    timestamp_us=0,
-)
-```
-
-字段使用 PX4 常见坐标约定：位置/速度为 NED，角速度和 IMU 比力为 FRD，四元数为 scalar-first `wxyz` body-to-NED 姿态。静止水平载体的加速度计 z 输入约为 `-9.81 m/s²`。`lat_deg`、`lon_deg`、`alt_m` 可选；缺省时 sensor helper 会用 `SensorConfig` 的 origin 做近似 NED → geodetic 转换，并用 quaternion 把 NED 磁场旋转到 FRD。
-
-### SensorSample
-
-`SensorSample` 是已经可以打包为 MAVLink HIL message 的传感器 payload：
-
-- IMU：`gyro_rad_s`、`accel_m_s2`
-- 磁力计：`mag_gauss`
-- 气压：`abs_pressure_hpa`、`diff_pressure_hpa`、`pressure_alt_m`
-- GPS：`gps_lat_e7`、`gps_lon_e7`、`gps_alt_mm`、速度和航向字段
-
-可直接构造：
-
-```python
-sample = px4.create_sensor_sample(timestamp_us=now_us)
-client.send_sensor_sample(sample)
-```
-
-或从 vehicle state 合成：
-
-```python
-sample = px4.create_sensor_sample_from_state(state, px4.SensorConfig())
-client.send_sensor_sample(sample)
-```
-
-## MavlinkTransport
-
-`MavlinkTransport` 是较低层 pymavlink wrapper，供测试或自定义 client 使用。普通用户优先使用 `Px4HilClient`。transport 暴露 `open()`、`close()`、`wait_heartbeat()`、 `recv_actuator_controls()` 和 `send_sensor_sample()`。
-
-## 相关页面
-
-- [PX4 SDK](/guide/px4)
-- [PX4 SDK 开发](/dev/px4)
+HITL 操作必须拆除桨叶并验证 PX4 failsafe、arming 与 `SYS_HITL` 配置；这些安全策略不由 SDK 静默代替用户决定。

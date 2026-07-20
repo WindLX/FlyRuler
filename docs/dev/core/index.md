@@ -60,7 +60,7 @@ import fly_ruler_core as fr
 - **核心类型**：`Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、`SystemDefinition`、`VariableView`、`SO3Integrator`、`SO3Representation`
 - **编译器**：`Compiler`、`CompilerSpec`、`CompiledModel`
 - **积分器**：`ButcherTableau`、`get_tableau`
-- **序列化**：`dump_system`、`dump_system_to_file`
+- **编译产物**：`ArtifactStore`、`Artifact`、`ArtifactFile`
 
 编译器默认将大 resource 和大参数默认值外置为 payload，并可导出 layout markdown，便于用户只拿生成代码和资产文件时手动配置 `x/xd/u/p/y` 向量索引。
 
