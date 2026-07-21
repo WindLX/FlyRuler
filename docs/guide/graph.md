@@ -91,7 +91,7 @@ just dev-web
 
 ## 数据格式
 
-`system_ir.json` 由 core ArtifactStore 生成，采用递归树形结构；Graph 必须从 artifact 入口加载，而不直接接受该 JSON：
+`system_ir.json` 由 core 内部 artifact store 生成，采用递归树形结构；Graph 必须从 artifact 入口加载，而不直接接受该 JSON：
 
 ```json
 {

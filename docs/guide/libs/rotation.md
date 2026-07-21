@@ -6,7 +6,7 @@
 
 | 函数 | `Quaternion` 同名入口 | 说明 |
 | --- | --- | --- |
-| `normalize(q)` | `Quaternion.normalize(q)` | 返回单位 quaternion |
+| `normalize(q)` | `Quaternion.normalize(q)` | 对非零 quaternion 做精确单位化；零 quaternion 非法 |
 | `conjugate(q)` | `Quaternion.conjugate(q)` | `[w,-x,-y,-z]` |
 | `multiply(q1,q2)` | `Quaternion.multiply(q1,q2)` | Hamilton product `q1 ⊗ q2` |
 | `rotate_vector(q_ab,v_a)` | `Quaternion.rotate_vector(q_ab,v_a)` | 将 A 中向量旋转到 B |
@@ -42,6 +42,8 @@ velocity_body = Quaternion.rotate_vector(
 ```
 
 Euler 输入/输出均为 rad，顺序 `[roll, pitch, yaw]`，公式对应 Z-Y-X（3-2-1）组合。`quat_to_dcm(q) @ v` 与 `rotate_vector(q,v)` 具有相同方向；不要把它当作 NED→BODY 矩阵。
+
+Euler chart 在 pitch 为 ±π/2 时存在不可消除的 gimbal-lock Jacobian 奇异。仿真可以输出 Euler 供显示，但 trim、linearize、控制误差和梯度目标应直接使用 quaternion、DCM 或局部旋转向量。`Quaternion.normalize()` 不为零 quaternion 伪造 identity fallback，因为零向量没有姿态语义。
 
 `Quaternion.derivative()` 是传统欧氏 quaternion derivative helper。标准 SO3 state 应向 `fr.dynamics()` 提供 3 维 BODY angular velocity；core 再按照 `so3_integrator` 和 state representation 完成积分，而不是把 4 维 quaternion derivative 或 9 维 matrix derivative 当作 SO3 state derivative。
 

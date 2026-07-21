@@ -43,6 +43,8 @@ MIL-F-8785C Dryden 随机湍流模型。以白噪声驱动，输出机体系阵�
 | `expose_wind_speed_low` | bool | True | 是否声明低空风速为运行时参数 |
 | `expose_scale_length_high` | bool | True | 是否声明高空尺度长度为运行时参数 |
 | `expose_wing_span` | bool | True | 是否声明翼展为运行时参数 |
+| `minimum_airspeed` | float | 0.1 m/s | 成形滤波器的正则化空速下限，必须为正 |
+| `minimum_scale_length` | float | 0.1 m | 低空尺度长度的正则化下限，必须为正 |
 
 ## 参数
 
@@ -67,6 +69,8 @@ MIL-F-8785C Dryden 随机湍流模型。以白噪声驱动，输出机体系阵�
 - `DrydenTurbulence` 只实现标准湍流成形滤波；是否按场景关闭湍流由上层模型处理
 - 空速和高度输入为 SI 单位，内部转换为 ft/fts 计算后再转回
 - 输出在 BODY 坐标系，用于形成气动相对速度和相对角速度；它不是力或力矩，不能直接连接 EOM 载荷端口
+- `minimum_airspeed` 与 `minimum_scale_length` 通过 smooth floor 保护时间常数、平方根和分数次幂；它们只影响接近静止或零高度的退化区域
+- 1000 ft、2000 ft 高低空边界和湍流等级查表仍保持标准分段语义，不承诺切换点二阶光滑
 
 ## 示例
 

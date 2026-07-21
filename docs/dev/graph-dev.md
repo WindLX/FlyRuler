@@ -50,7 +50,7 @@ toolkit/fly_ruler_graph/
 
 ```
 Python System builder
-  │  Compiler.compile() / ArtifactStore
+  │  Compiler.compile() / internal artifact store
   ▼
 artifact manifest + system/system_ir.json
   │  checksum validation + JSON.parse()

@@ -24,10 +24,9 @@ fly_ruler_std/
 │   ├── trim/        # TrimSolver + TrimSpec
 │   ├── linearize/   # LinearizationSolver
 │   └── debugger/    # Debugger (WIP)
-└── codegen/         # native Python、通用 C++ 与 PX4 module 生成
 ```
 
-注意：`backends/` 和 `integrator/` 已迁移到 `fly_ruler_core`。标准 Block 不再基于类继承，而是使用 `@fr.block` signal-first 函数。
+注意：`backends/`、`integrator/` 和全部 native/C++/PX4 codegen 已迁移到 `fly_ruler_core`。标准 Block 不再基于类继承，而是使用 `@fr.block` signal-first 函数。
 
 ## 设计原则
 

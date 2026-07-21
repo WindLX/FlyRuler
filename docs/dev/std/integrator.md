@@ -2,7 +2,7 @@
 
 积分器负责将 Block 计算的连续状态速度推进到下一时刻。对普通欧氏状态，速度就是 `x_dot`；对 `SO3` 状态，速度是切空间角速度，状态可使用 unit quaternion 或 rotation matrix 存储。
 
-FlyRuler 的积分策略已从运行时分派类迁移为 codegen 内联：Butcher tableau 在 `fly_ruler_core.integrator.tableau` 中定义，CodeGen 后端在生成 `discrete_fn` 时通过 Jinja2 模板（`discrete_fn.jinja2` / `discrete_fn_scan.jinja2`）将积分循环直接内联到生成的 Python 函数中。
+FlyRuler 的积分策略已从运行时分派类迁移为 codegen 内联：Butcher tableau 在 `fly_ruler_core.integrator.tableau` 中定义，backend generator 通过 `discrete_fn.jinja2` 将固定次数的积分 stage 直接内联到生成的 Python 函数中；当前不存在另一份 scan 模板。
 
 ## 可用积分器
 

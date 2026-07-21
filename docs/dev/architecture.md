@@ -72,7 +72,7 @@ safetensors weights 与 Orbax snapshot 是两个独立协议：前者只用于�
 
 Deno 单进程应用：Hono + Vue 3 + Vue Flow + dagre。
 
-读取 `fly_ruler_core.serializers` 输出的系统 JSON，渲染交互式节点图，支持层级导航、端口检查和接口别名展示。支持编译为单文件 CLI 可执行程序，无需运行时依赖。
+读取 FlyRuler artifact directory 或 manifest，沿 dependencies 定位轻量 `system_ir.json`，渲染交互式节点图并支持层级导航、端口检查和接口别名展示。Graph 不接受任意 serializer JSON，也不读取 backend source 或大型 payload。
 
 ### `fly_ruler_plot` — 数据可视化工具
 

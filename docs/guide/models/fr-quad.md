@@ -44,6 +44,8 @@
 
 `motor_cmds` 和 RPM 的固定转子顺序是 front-right、rear-left、front-left、rear-right。地面 subsystem 复用 std `GroundContact`，接触点和力矩使用 FRD body offsets，参数路径是 `Root.ground.params::ground_down`；Quad 把纵向和侧向摩擦系数设为相同值以模拟各向同性机脚，GTM/F-16 则使用低滚阻与较高侧向摩擦。修改顺序、接触点或惯量约定都属于数值兼容变化。
 
+机体系二次阻力使用 `v * smooth_abs(v, epsilon=drag_speed_epsilon)`，默认速度尺度为 `1e-3 m/s`，因此零速附近的阻力 Jacobian 有限，正常飞行区仍逼近 `v * abs(v)`。PWM、推力限制和地面接触启闭继续采用精确硬限制；不要在这些切换面要求唯一 Jacobian。
+
 ## 示例
 
 ```bash
@@ -58,7 +60,7 @@ just example-trim
 just example-backends
 ```
 
-这些离线示例都只有一个模型和一个固定频率，因此直接使用显式 `for` loop；`simulate` 用标准 `Recorder` 保存结果，`trim` 使用 std `TrimSolver` / `LinearizationSolver`，不会为了简单单速率流程引入调度框架。
+这些离线示例都只有一个模型和一个固定频率，因此直接使用显式 `for` loop；`simulate` 用标准 `Recorder` 保存结果，`trim` 使用 std `TrimSolver` / `LinearizationSolver`，不会为了简单单速率流程引入调度框架。扩展动力学回归比较 NumPy、CasADi、native 与 JAX；JAX 测试固定使用 CPU 和 x64，避免设备选择改变数值合同。
 
 典型构建：
 
@@ -78,3 +80,4 @@ model = fr.Compiler(
 - [GroundContact](/guide/blocks/physics/ground-contact)
 - [TrimSolver](/guide/runtime/trim-solver)
 - [LinearizationSolver](/guide/runtime/linearization-solver)
+- [可微建模约定](/guide/differentiable-modeling)

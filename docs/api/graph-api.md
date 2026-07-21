@@ -16,7 +16,7 @@
 
 ## `GET /api/system`
 
-返回 ArtifactStore 生成的轻量 system object。Graph 将其解释为当前层级的 Block、subsystem、暴露端口、连接与 resource metadata；表达式节点根据当前 UI 设置显示为紧凑 mini 节点或展开细节。
+返回 core artifact 中的轻量 system object。Graph 将其解释为当前层级的 Block、subsystem、暴露端口、连接与 resource metadata；表达式节点根据当前 UI 设置显示为紧凑 mini 节点或展开细节。
 
 编译并传入 artifact：
 
@@ -26,7 +26,7 @@ from pathlib import Path
 import fly_ruler_core as fr
 
 model = fr.Compiler(fr.CompilerSpec(artifact_dir=Path("build/flyruler"))).compile(builder)
-print(model.artifact.system_path)
+print(model.artifact.path)
 ```
 
 大 resource table 与大参数默认值以外置 payload 引用或摘要保留，不应在 API consumer 中假设完整数组会内联。端口、Block 和 subsystem 路径使用 FlyRuler 的 `.` / `::` 完整路径约定。

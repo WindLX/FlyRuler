@@ -105,7 +105,12 @@ fr.math.clip(x, lower, upper)
 fr.math.where(cond, x, y)
 fr.math.cross(a, b)
 fr.math.norm(v)
+fr.math.smooth_norm(v, epsilon=1.0e-3)
+fr.math.smooth_abs(x, epsilon=1.0e-3)
+fr.math.smooth_clip(x, lower, upper, epsilon=1.0e-3)
 ```
+
+精确 `abs/norm/sqrt/clip` 与 regularized 运算服务于不同语义；不要用无量纲小常数拼接物理公式。选择原则见[可微建模与奇异点](/guide/differentiable-modeling)。
 
 ## 调度粒度与代数环
 

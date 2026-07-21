@@ -38,4 +38,6 @@ print(result.A, result.B, result.C, result.D)
 2. 依完整路径选择通道并求对应 Jacobian。
 3. 如指定 `state_mapping`，对结果应用状态替换的相似变换。
 
+求解器会检查操作点处的状态导数、输出和 `A/B/C/D`。发现 NaN 或 Inf 时抛出 `ValueError`，并用完整路径指出矩阵行列，例如 `A[Root.eom::vel_body <- Root.eom::quat]`。这通常意味着操作点落在零范数、非法函数域、Euler gimbal lock、接触切换或硬饱和边界；应修正工作点、改用 regularized 表达或选择连续坐标，而不是忽略结果。
+
 相关页面：[TrimSolver](/guide/runtime/trim-solver)、[StateSpace](/guide/blocks/continuous-systems/state-space)、[Core 编译器](/dev/core/compiler)。

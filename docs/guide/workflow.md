@@ -14,7 +14,7 @@ FlyRuler 的常见工作流是：声明 System → 用指定 backend 编译 → 
 from pathlib import Path
 
 model = fr.Compiler(fr.CompilerSpec(artifact_dir=Path("build/flyruler"))).compile(builder)
-print(model.artifact.system_path)
+print(model.artifact.path)
 ```
 
 Graph 默认展示语义 Block、subsystem 和 mini expression 节点；大 resource/参数 payload 只以外置引用摘要出现。

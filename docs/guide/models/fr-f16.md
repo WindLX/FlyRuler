@@ -30,6 +30,8 @@ specific force 是 aero 与 propulsion 非重力载荷除以当前不确定质�
 
 `forward_speed_mps` 表示沿 NED North 的跑道水平速度，`sink_rate_mps` 表示正 NED Down 下沉率；构造器会根据静态支承姿态将其转换为 FRD `vel_body`，因此起飞滑跑不会因为机体 pitch 而自带非零垂向速度。
 
+气动空速、攻角和侧滑角使用 `body_vel_to_aero_regularized(..., speed_epsilon=1e-3)`，Dryden 驱动速度使用 smooth norm。这样可避免零速处将 `sqrt` 或除法的无效导数送入 CasADi/JAX，但不扩大 HIFI 气动表或 pyf16 大气近似的可信域：配平、线性化和梯度优化仍应位于固定翼前向飞行包线以及正温度、正密度、正静压区域内。模型不再在静压趋零时静默替换海平面值；越出有效域应作为非法 operating point 报告。接触启闭、执行机构限位、LEF 分段与气动表边界保持原模型的精确非光滑语义。
+
 ## 示例与联调
 
 ```bash
@@ -61,3 +63,4 @@ just -- example-fly-stick --profile examples/fly_stick_profiles/t16000m.toml
 - [GroundContact](/guide/blocks/physics/ground-contact)
 - [Stick 工具](/guide/stick)
 - [Proto Runtime API](/api/proto-api)
+- [可微建模约定](/guide/differentiable-modeling)

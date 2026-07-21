@@ -13,6 +13,10 @@
 | `fr.connect(src, dst)` 或 `src >> dst` | 连接端口 |
 | `fr.math` / `fr.resource` | 构建可追踪数学表达式和资源插值器 |
 
+`fr.math` 的 `abs/norm/sqrt/clip/atan2` 保持精确数学语义。需要在零点或切换附近获得有限导数时，显式使用 `smooth_abs`、`smooth_norm`、`smooth_positive`、`smooth_clip`、`regularized_divide` 或 `smooth_sqrt`；所有 `epsilon` 都必须是正且有限的编译期标量，并使用对应物理量的单位。完整公式和选择原则见[可微建模与奇异点](/guide/differentiable-modeling)。
+
+Operation 不会通过名称自动映射到任意 backend API。编译前 capability validation 会拒绝没有经过审查的 operation；`solve/stack/二维索引/Hadamard` 的 shape 与 lowering 规则，以及 CasADi SX 的明确限制见 [Codegen 架构](/dev/core/codegen)。`fr.math.split()` 是 authoring convenience：构图期返回固定 tuple，并静态展开为 typed `getitem` slices，持久 IR 中不存在多输出 `split` operation。
+
 Block 实例必须有明确名称，例如 `plant = StateSpace(..., name="plant")`。状态、参数和结果应使用完整路径；`VariableView.build()` 接受能够唯一解析的路径或名称，读取结果时返回对外名称映射。
 
 ## 编译与单步执行
@@ -42,9 +46,9 @@ SO3 的 storage representation 由 shape 唯一决定：`fr.state("quat", (4,), 
 
 `model.plan.layout.manifold_segments_plan` 是唯一的流形布局接口。每个 typed segment 提供 `path`、`manifold`、`representation`、storage/tangent slices 与 `storage_shape`；旧的索引字典接口已删除。
 
-当前 std trim/linearize 仍直接使用 storage coordinates 与 tangent derivatives，不会自动构造最小 SO3 perturbation coordinates。因此包含 quaternion 或 rotation matrix 的线性化可能得到非方阵的姿态子块（分别是 `3×4` 或 `3×9`），trim 初值也必须由用户提供合法 SO3 storage；这次 representation 扩展不改变该限制。
+std TrimSolver 会根据 `manifold_segments_plan` 自动约束 quaternion 单位范数或 rotation matrix 的右手正交性，并为未指定的 SO3 状态提供 identity 初值；它仍直接以 storage coordinates 作为 NLP 变量，不会自动构造三维最小旋转坐标。LinearizationSolver 同样使用 storage coordinates 与 tangent derivatives，因此姿态子块可能是非方阵的 `3×4` 或 `3×9`。详见 [TrimSolver](/guide/runtime/trim-solver)。
 
-默认情况下，编译器把源码、必要的 assets、压缩 plan 和 layout Markdown 写入 `build/flyruler`。`cache_policy="off"` 可显式使用纯内存模式；`Compiler.load_artifact(path)` 可从精确 manifest 恢复模型。源码和布局通过 `model.artifact.files[ArtifactFile.BACKEND_SOURCE]` 与 `model.artifact.files[ArtifactFile.LAYOUT]` 获取。
+默认情况下，编译器把源码、必要的 assets、压缩 plan 和 layout Markdown 写入 `build/flyruler`。`cache_policy="off"` 可显式使用纯内存模式；`Compiler.load_artifact(path)` 可从精确 manifest 恢复模型。源码和布局通过 `model.artifact.file(ArtifactFile.BACKEND_SOURCE)` 与 `model.artifact.file(ArtifactFile.LAYOUT)` 获取。
 
 ## CasADi Native 与工程导出
 
@@ -64,12 +68,14 @@ project = codegen(
 
 不存在单独的 `native` extra。详细缓存层级见[编译产物与缓存](/dev/core/artifacts)。
 
+JAX 的 platform、allocator 和 GPU 预分配属于进程级 runtime policy，必须在导入 JAX 前通过 `configure_jax_runtime(JaxRuntimePolicy(...))` 显式配置，不能放入 `CompilerSpec`。安装 extra、数组只读语义和推荐执行路径见 [JAX Runtime](/dev/core/jax-runtime)。
+
 ## Artifact 与资源
 
 SystemIR、plan、backend source、layout 和 assets 统一属于编译 artifact，不再提供独立 serializer API。`system_ir.json` 是不含完整表达式和大数组的轻量拓扑；Graph 通过 artifact manifest 定位它。
 
 ## Public Types
 
-核心公开类型包括 `Compiler`、`CompilerSpec`、`CompiledModel`、`Artifact`、`ArtifactFile`、`ArtifactStore`、`ArtifactCachePolicy`、`Backend`、`Signal`、`BlockHandle`、`SubsystemHandle`、`VariableInfo`、`VariableView`、`ButcherTableau`、`SO3Integrator`、`SO3Representation`、`MathNamespace` 和 `ResourceNamespace`。
+核心公开类型包括 `Compiler`、`CompilerSpec`、`CompiledModel`、`Artifact`、`ArtifactFile`、`ArtifactCachePolicy`、`Backend`、`Signal`、`BlockHandle`、`SubsystemHandle`、`VariableInfo`、`VariableView`、`ButcherTableau`、`SO3Integrator`、`SO3Representation`、`MathNamespace` 和 `ResourceNamespace`。`ArtifactStore` 与 payload registry 是内部编译基础设施，不属于稳定公共 API。
 
-相关页面：[系统搭建](/guide/system-building)、[编译器](/dev/core/compiler)、[建模约定](/guide/conventions)。
+相关页面：[系统搭建](/guide/system-building)、[编译器](/dev/core/compiler)、[Codegen 架构](/dev/core/codegen)、[建模约定](/guide/conventions)。

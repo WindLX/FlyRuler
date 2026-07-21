@@ -37,6 +37,7 @@ export default defineConfig({
             { text: "环境搭建", link: "/guide/installation" },
             { text: "端到端工作流", link: "/guide/workflow" },
             { text: "系统搭建", link: "/guide/system-building" },
+            { text: "可微建模", link: "/guide/differentiable-modeling" },
             { text: "飞机模型实践", link: "/guide/aircraft-modeling" },
           ],
         },
@@ -228,7 +229,9 @@ export default defineConfig({
             { text: "分析管线", link: "/dev/core/analysis" },
             { text: "Python 绑定 (FFI)", link: "/dev/core/ffi" },
             { text: "编译器", link: "/dev/core/compiler" },
+            { text: "Codegen 架构", link: "/dev/core/codegen" },
             { text: "编译产物与缓存", link: "/dev/core/artifacts" },
+            { text: "JAX Runtime", link: "/dev/core/jax-runtime" },
           ],
         },
         {

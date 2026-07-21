@@ -48,6 +48,8 @@ mass ─────────────────────────
 
 `Root.wind.params::wind_direction` 使用 radians，表示从 NED North 顺时针方向。`SteadyWind` 和 `DrydenTurbulence` 共用这一单位。旧版本将 degree 参数直接连入 radian Dryden 端口；当前的 `wind_low` 冻结场景已针对该单位 bug 修正。
 
+气动空速使用 `body_vel_to_aero_regularized(..., speed_epsilon=1e-3)`，ground speed 与 Dryden 驱动速度使用同量纲的 smooth norm。该正则化只用于让零速和极低速处的 air-data/状态导数保持有限；GTM 的有效气动域仍是固定翼前向飞行，零速结果不代表可信的气动辨识点。正常飞行冻结轨迹维持原数值容差，接触启闭、轮载上限和标准 Dryden 高低空分段仍是明确的非光滑边界。
+
 ## 示例与验证
 
 ```bash
@@ -77,3 +79,4 @@ just -- example-active-sidestick --profile examples/fly_stick_profiles/t16000m.t
 - [GroundContact](/guide/blocks/physics/ground-contact)
 - [飞机模型实践](/guide/aircraft-modeling)
 - [Graph 工具](/guide/graph)
+- [可微建模约定](/guide/differentiable-modeling)

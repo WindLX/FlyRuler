@@ -6,22 +6,16 @@
 
 ```text
 python/fly_ruler_core/
-├── core/api/
-│   ├── definitions.py      # @fr.block / @fr.system
-│   ├── declarations.py     # fr.input / fr.state / fr.output / fr.dynamics ...
-│   ├── math_namespace.py   # fr.math
-│   └── resource_namespace.py # fr.resource
+├── api/                    # @fr.block/@fr.system 与声明、math/resource namespace
 ├── compiler.py             # Compiler / CompilerSpec
+├── artifact_store.py       # content key、manifest、lock 与原子发布
 ├── codegen/
-│   ├── numpy_codegen.py    # NumPyCodeGen
-│   ├── casadi_codegen.py   # CasADiCodeGen
-│   ├── jax_codegen.py      # JAXCodeGen
-│   ├── structural_codegen.py  # 模板方法基类
-│   ├── model.py            # CompiledModel
-│   ├── variable.py         # VariableView / VariableInfo
-│   └── templates/          # Jinja2 模板（discrete_fn、so3_helpers 等）
+│   ├── capabilities.py     # backend operation capability validation
+│   ├── python/             # NumPy/CasADi/JAX generator、lowerer 与结构模板
+│   └── casadi/             # spec、native/C++/PX4 二次 codegen 与模板
 ├── integrator/
 │   └── tableau.py          # ButcherTableau / get_tableau
+├── runtime/                # CompiledModel / VariableView / backend protocol
 └── _core                   # PyO3 FFI 扩展模块（内部使用）
 
 packages/fly_ruler_core/src/
@@ -35,7 +29,7 @@ packages/fly_ruler_core/src/
 │   ├── layout.rs
 │   ├── schedule.rs
 │   ├── plan.rs
-│   └── artifact.rs
+│   └── lower.rs
 ├── ffi/                    # PyO3 薄封装
 │   ├── builder.rs          # PyIrBuilder
 │   ├── compiled.rs         # PyCompiledPlan / PyBlockProgram
@@ -55,14 +49,14 @@ import fly_ruler_core as fr
 
 主要公开符号：
 
-- **装饰器与声明**：`@fr.block`、`@fr.system`、`fr.input`、`fr.state`、`fr.dstate`、 `fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.constrain`、 `fr.effects`、`fr.export`、`fr.connect`（以及 `>>` 操作符）、`fr.outputs`（旧兼容写法）
+- **装饰器与声明**：`@fr.block`、`@fr.system`、`fr.input`、`fr.state`、`fr.dstate`、`fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.constrain`、`fr.effects`、`fr.export`、`fr.connect`（以及 `>>` 操作符）
 - **命名空间**：`fr.math`、`fr.resource`
 - **核心类型**：`Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、`SystemDefinition`、`VariableView`、`SO3Integrator`、`SO3Representation`
 - **编译器**：`Compiler`、`CompilerSpec`、`CompiledModel`
 - **积分器**：`ButcherTableau`、`get_tableau`
-- **编译产物**：`ArtifactStore`、`Artifact`、`ArtifactFile`
+- **编译产物**：公开 `Artifact`/`ArtifactFile` 与内部 ArtifactStore
 
-编译器默认将大 resource 和大参数默认值外置为 payload，并可导出 layout markdown，便于用户只拿生成代码和资产文件时手动配置 `x/xd/u/p/y` 向量索引。
+编译器默认将大 resource 和大参数默认值外置为 payload，并在 backend artifact 中生成 layout Markdown，便于用户只拿生成代码和资产文件时手动配置 `x/xd/u/p/y` 向量索引。
 
 `_core` 中的 `PyIrBuilder`、`PyCompiler`、`PyCompiledPlan` 等类型仅作为内部 FFI 实现，文档见 [Python 绑定](/dev/core/ffi)。
 
@@ -99,4 +93,6 @@ pytest python/tests/test_codegen_jax.py
 - [拓扑模型](/dev/core/model)
 - [分析管线](/dev/core/analysis)
 - [编译器](/dev/core/compiler)
+- [Codegen 架构](/dev/core/codegen)
+- [JAX Runtime](/dev/core/jax-runtime)
 - [Python 绑定](/dev/core/ffi)

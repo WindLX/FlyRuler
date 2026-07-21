@@ -469,7 +469,7 @@ $$
 
 ## 后端、可微性与代数依赖
 
-接触公式全部使用 Signal 算术和 `fr.math`，NumPy、CasADi 与 JAX 共享同一生成表达式，native/C++/PX4 目标复用 CasADi 编译结果。`max`、`clip`、`if_else` 和接触计数使模型只在分段内部光滑；穿透边界、力上限和零速附近不适合假设全局二阶光滑性。trim 或 gradient-based optimization 若把工作点放在刚好接触/离地的位置，Jacobian 可能对微小扰动敏感。
+接触公式全部使用 Signal 算术和 `fr.math`，NumPy、CasADi 与 JAX 共享同一生成表达式，native/C++/PX4 目标复用 CasADi 编译结果。跑道切向轴使用 `smooth_norm`，摩擦使用 `friction_velocity_scale`，因此机体纵轴接近竖直和水平速度接近零时不会因归一化产生 NaN；`max`、`clip`、`if_else` 和接触计数仍使模型只在分段内部光滑。穿透边界和力上限不适合假设唯一 Jacobian，trim 或 gradient-based optimization 不应把工作点放在刚好接触、离地或载荷封顶的位置。
 
 `GroundContact` 是直接馈通 subsystem，但它只读取 EOM 的状态派生输出，并把载荷反馈给 EOM 导数输入。只要刚体输出不直接依赖当前载荷输入，这条连接不是代数环。若用户自定义 EOM Block 让姿态、速度或位置输出直接依赖 `force_body`，当前 block 粒度编译器可能把这条反馈识别为代数环。
 

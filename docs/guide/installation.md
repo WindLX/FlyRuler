@@ -20,9 +20,12 @@ just setup
 cd packages/fly_ruler_std
 just setup
 
-# 若需 JAX 后端（GPU 加速 / 自动微分 / vmap）
-cd packages/fly_ruler_std
+# 若需跨平台 CPU JAX 后端（自动微分 / jit / vmap）
+cd packages/fly_ruler_core
 uv sync --extra jax
+
+# GPU wheel 必须显式选择 CUDA 版本
+uv sync --extra jax-cuda12
 
 # （可选）安装 RL 环境
 cd packages/fly_ruler_rl

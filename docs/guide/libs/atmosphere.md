@@ -10,7 +10,7 @@
 
 ## `AtmResult` 结构
 
-`atmos76()` 返回一个 `TypedDict`，字段包括：
+`atmos76()` 返回一个 `NamedTuple` `AtmResult`，字段包括：
 
 | 字段                 | 单位                           | 说明            |
 | -------------------- | ------------------------------ | --------------- |
@@ -36,15 +36,17 @@
 - 输入高度为 m，内部先转为位势高度
 - 实现覆盖对流层（~11 km），更高高度裁剪处理
 - 适合与 `DrydenTurbulence`、`WGS84Gravity` 等配合使用
+- 支持域内温度、密度和声速根号参数严格为正，不在公式中追加无量纲 epsilon
+- 0 m 与 11 km 裁剪边界是明确的分段边界，不应在边界点假设二阶光滑
 
 ## 示例
 
 ```python
 from fly_ruler_std.libs.atmosphere import atmos76
 
-atm = atmos76(5000.0)  # 5 km
-rho = atm["density"]         # 密度
-a = atm["speed_of_sound"]    # 声速
+atm = atmos76(altitude)
+rho = atm.density
+a = atm.speed_of_sound
 ```
 
 ## 相关页面
