@@ -2,7 +2,7 @@
 
 ## 项目用途
 
-`fly_ruler_graph` 是读取 core System JSON 的拓扑浏览器：Deno/Hono 提供 API 与单文件 CLI，Vue 3/Pinia/Vue Flow 提供层级图、布局和检查界面。
+`fly_ruler_graph` 是读取 core 编译 artifact 的拓扑浏览器：Deno/Hono 校验 manifest 并提供 API 与单文件 CLI，Vue 3/Pinia/Vue Flow 提供层级图、布局和检查界面。
 
 ## 工具链与验证
 

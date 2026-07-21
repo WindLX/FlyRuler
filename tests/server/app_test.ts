@@ -2,11 +2,11 @@ import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { createGraphApplication } from "../../server/app.ts";
 
-Deno.test("GET /api/health returns ok with file path", async () => {
+Deno.test("GET /api/health returns artifact metadata", async () => {
   const repoRoot = join(import.meta.dirname!, "..", "..");
-  const filePath = join(repoRoot, "test_data", "test_system.json");
+  const artifactPath = join(repoRoot, "test_data", "artifact");
   const { app, close } = await createGraphApplication({
-    filePath,
+    artifactPath,
     rootDir: repoRoot,
     host: "127.0.0.1",
     port: 0,
@@ -15,15 +15,15 @@ Deno.test("GET /api/health returns ok with file path", async () => {
   assertEquals(res.status, 200);
   const body = await res.json();
   assertEquals(body.status, "ok");
-  assertStringIncludes(body.file, "test_system.json");
+  assertStringIncludes(body.artifact, "test_data/artifact");
   await close();
 });
 
 Deno.test("GET /api/system returns SystemData", async () => {
   const repoRoot = join(import.meta.dirname!, "..", "..");
-  const filePath = join(repoRoot, "test_data", "test_system.json");
+  const artifactPath = join(repoRoot, "test_data", "artifact");
   const { app, close } = await createGraphApplication({
-    filePath,
+    artifactPath,
     rootDir: repoRoot,
     host: "127.0.0.1",
     port: 0,

@@ -9,24 +9,24 @@ import pkg from "../version.json" with { type: "json" };
 const { version } = pkg;
 
 async function runServer(options: {
-  file?: string;
+  artifact?: string;
   host: string;
   port: number;
 }) {
   const { host, port } = options;
-  const filePath = options.file ? resolve(Deno.cwd(), options.file) : (() => {
-    console.error(`${red("✗")} --file is required`);
-    Deno.exit(1);
-  })();
+  const artifactPath = options.artifact
+    ? resolve(Deno.cwd(), options.artifact)
+    : resolve(Deno.cwd(), "build", "flyruler");
 
   const rootDir = resolve(import.meta.dirname!, "..");
 
-  const { app, close } = await createGraphApplication({
-    filePath,
-    rootDir,
-    host,
-    port,
-  });
+  const { app, artifactPath: selectedArtifactPath, close } =
+    await createGraphApplication({
+      artifactPath,
+      rootDir,
+      host,
+      port,
+    });
 
   const controller = new AbortController();
 
@@ -38,7 +38,7 @@ async function runServer(options: {
       onListen({ hostname, port }) {
         console.log(`\n${green("✓")} FlyRuler Graph server running`);
         console.log(`  ${gray("URL:")}    http://${hostname}:${port}`);
-        console.log(`  ${gray("File:")}   ${filePath}\n`);
+        console.log(`  ${gray("Artifact:")} ${selectedArtifactPath}\n`);
       },
     },
     app.fetch,
@@ -76,7 +76,10 @@ async function runServer(options: {
 
 const serveCommand = new Command()
   .description("Start the FlyRuler Graph server")
-  .option("--file <path:string>", "Path to the system JSON file")
+  .option(
+    "--artifact <path:string>",
+    "Artifact or build directory; defaults to build/flyruler and selects its newest artifact",
+  )
   .option("--host <host:string>", "Host to bind the server to", {
     default: "127.0.0.1",
   })

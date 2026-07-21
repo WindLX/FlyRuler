@@ -3,7 +3,7 @@ import { join } from "@std/path";
 import { createSystemAccess } from "./data.ts";
 
 type GraphApplicationOptions = {
-  filePath: string;
+  artifactPath: string;
   rootDir: string;
   host: string;
   port: number;
@@ -26,11 +26,11 @@ const MIME_TYPES: Record<string, string> = {
 };
 
 export async function createGraphApplication({
-  filePath,
+  artifactPath,
   rootDir,
 }: GraphApplicationOptions) {
   const app = new Hono();
-  const systemAccess = await createSystemAccess(filePath);
+  const systemAccess = await createSystemAccess(artifactPath);
 
   const distDir = import.meta.dirname
     ? join(import.meta.dirname, "..", "dist")
@@ -41,7 +41,8 @@ export async function createGraphApplication({
   app.get("/api/health", (c) => {
     return c.json({
       status: "ok",
-      file: systemAccess.filePath,
+      artifact: systemAccess.artifactPath,
+      system: systemAccess.systemPath,
     });
   });
 
@@ -99,7 +100,7 @@ export async function createGraphApplication({
 
   return {
     app,
-    filePath: systemAccess.filePath,
+    artifactPath: systemAccess.artifactPath,
     async close() {
       await systemAccess.close();
     },

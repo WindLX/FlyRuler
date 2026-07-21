@@ -1,18 +1,24 @@
 # FlyRuler Graph
 
-`fly_ruler_graph` 是 FlyRuler 的可视化系统图编辑器，用于浏览和检查模型拓扑结构。它通过一个 Deno 进程同时提供 Web 界面与数据 API，读取由 `fly_ruler_core.serializers.dump_system_to_file()` 生成的系统 JSON 文件并以交互式节点图展示。
+`fly_ruler_graph` 是 FlyRuler 的可视化系统图编辑器，用于浏览和检查编译 artifact 中的模型拓扑。Deno 服务校验 artifact manifest 与 checksum 后读取轻量 `system_ir.json`，Vue 前端将其显示为交互式节点图。
 
 ## 工作流
 
-```bash
-# Python 端：将 System 序列化为 JSON
-python -c "
-from fly_ruler_core.serializers import dump_system_to_file
-dump_system_to_file(system, 'my_system.json')
-"
+```python
+from pathlib import Path
 
-# 可视化端：启动 graph 查看器
-fr-graph --file my_system.json
+import fly_ruler_core as fr
+
+model = fr.Compiler(fr.CompilerSpec(artifact_dir=Path("build/flyruler"))).compile(system)
+print(model.artifact.path)
+```
+
+Graph accepts a schema-v2 system, plan, backend, native, or project artifact directory (or its `manifest.json`). It also accepts a broad artifact directory such as `build/flyruler` or `build/flyruler/Root` and automatically opens the most recently published schema-v2 artifact below it. It follows the manifest dependency graph until it reaches the system artifact, validates the lightweight `system_ir.json` checksum, and never loads the compressed executable plan or external numeric payloads into the browser.
+
+```bash
+fr-graph serve
+# Equivalent explicit search root:
+fr-graph serve --artifact build/flyruler
 ```
 
 ## 快速安装
@@ -42,14 +48,15 @@ bash scripts/install.sh --uninstall
 ### 快速启动
 
 ```bash
-fr-graph serve --file /path/to/system.json
+cd /path/to/model
+fr-graph serve
 ```
 
 ### 开发模式（前端 HMR + 后端 API）
 
 ```bash
 # 终端1：启动 Deno API 后端
-deno task dev serve --file test_data/test_system.json
+deno task dev serve --artifact test_data/artifact
 
 # 终端2：启动 Vite 前端（自动代理 /api → 后端）
 pnpm dev
@@ -59,14 +66,14 @@ pnpm dev
 
 | 参数     | 默认值      | 说明               |
 | -------- | ----------- | ------------------ |
-| `--file` | (必填)      | 系统 JSON 文件路径 |
+| `--artifact` | `build/flyruler` | FlyRuler artifact、manifest 或包含多个 artifact 的搜索目录；搜索目录自动选择最新产物 |
 | `--host` | `127.0.0.1` | 监听地址           |
 | `--port` | `18001`     | 监听端口           |
 | `--help` | -           | 显示帮助信息       |
 
 ## 数据格式
 
-系统 JSON 由 `fly_ruler_core.serializers.dump_system_to_file()` 生成：
+系统拓扑由 core 编译器写入 artifact 的 `system/system_ir.json`；Graph 不接受脱离 manifest 的裸 JSON：
 
 ```json
 {

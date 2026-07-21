@@ -85,8 +85,8 @@ do_install() {
   fi
 
   printf "\n  ${BOLD}Usage:${RESET}\n"
-  printf "    ${APP_NAME} serve --file /path/to/system.json\n"
-  printf "    ${APP_NAME} serve --file system.json --port 18001\n"
+  printf "    cd /path/to/model && ${APP_NAME} serve\n"
+  printf "    ${APP_NAME} serve --artifact /path/to/build/flyruler --port 18001\n"
 }
 
 do_uninstall() {
