@@ -1,0 +1,12 @@
+def _update_at(array, indices, values):
+    """Return a writable copy with NumPy indexed assignment applied."""
+    result = np.array(array, copy=True)
+    result[indices] = values
+    return result
+
+
+def _add_at(array, indices, values):
+    """Return a writable copy with NumPy's repeated-index accumulation."""
+    result = np.array(array, copy=True)
+    np.add.at(result, indices, values)
+    return result

@@ -281,7 +281,7 @@ Second(name="Root")  # unknown_expression_signal
 import json
 
 model = fr.Compiler().compile(builder)
-schema = json.loads(model.artifact.files[fr.ArtifactFile.SYSTEM_IR].read_text())
+schema = json.loads(model.artifact.file(fr.ArtifactFile.SYSTEM_IR).read_text())
 
 print(schema["blocks"].keys())
 print(schema["connections"])

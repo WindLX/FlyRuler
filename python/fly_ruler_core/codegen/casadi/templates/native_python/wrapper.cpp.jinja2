@@ -1,0 +1,299 @@
+#include <pybind11/pybind11.h>
+#include <pybind11/numpy.h>
+#include "combined.h"
+
+#ifdef ENABLE_OPENMP
+#include <omp.h>
+#endif
+
+#include <algorithm>
+#include <stdexcept>
+#include <vector>
+
+namespace py = pybind11;
+
+// The wrapper intentionally exposes the same flat-vector ABI as CompiledModel.
+// Layout meaning remains in the backend artifact's Markdown/manifest; native
+// code only deals with stable contiguous buffers and never reinterprets model
+// paths or manifold storage.
+constexpr int N_X = {{ N_X }};
+constexpr int N_XDOT = {{ N_XDOT }};
+constexpr int N_XD = {{ N_XD }};
+constexpr int N_U = {{ N_U }};
+constexpr int N_P = {{ N_P }};
+constexpr int N_Y = {{ N_Y }};
+constexpr int N_EFFECTS = {{ N_EFFECTS }};
+constexpr int BATCH_SIZE = {{ BATCH_SIZE }};
+constexpr int NUM_THREADS = {{ NUM_THREADS }};
+constexpr double DT = {{ DT }};
+
+// CasADi generated functions require integer/real workspaces and one memory
+// handle per concurrent call. Sharing them would introduce data races, so each
+// OpenMP worker gets a fixed pool allocated once during module initialization;
+// no CasADi workspace allocation occurs in the simulation hot path.
+struct CasadiFnContext {
+    casadi_int sz_iw = 0;
+    casadi_int sz_w = 0;
+    std::vector<std::vector<casadi_int>> iw_pool;
+    std::vector<std::vector<casadi_real>> w_pool;
+    std::vector<int> mem_pool;
+};
+
+template <typename IncRef, typename Work, typename AllocMem, typename InitMem>
+void init_casadi_context(CasadiFnContext& ctx, IncRef incref, Work work,
+                         AllocMem alloc_mem, InitMem init_mem) {
+    incref();
+    casadi_int sz_arg, sz_res;
+    work(&sz_arg, &sz_res, &ctx.sz_iw, &ctx.sz_w);
+    int max_threads = 1;
+#ifdef ENABLE_OPENMP
+    max_threads = omp_get_max_threads();
+#endif
+    ctx.iw_pool.resize(max_threads, std::vector<casadi_int>(ctx.sz_iw));
+    ctx.w_pool.resize(max_threads, std::vector<casadi_real>(ctx.sz_w));
+    ctx.mem_pool.resize(max_threads, -1);
+    for (int i = 0; i < max_threads; i++) {
+        ctx.mem_pool[i] = alloc_mem();
+        init_mem(ctx.mem_pool[i]);
+    }
+}
+
+CasadiFnContext g_continuous_ctx;
+CasadiFnContext g_constrain_ctx;
+CasadiFnContext g_discrete_ctx;
+
+void init_functions() {
+    init_casadi_context(g_continuous_ctx,
+        continuous_fn_incref, continuous_fn_work,
+        continuous_fn_alloc_mem, continuous_fn_init_mem);
+    init_casadi_context(g_constrain_ctx,
+        constrain_fn_incref, constrain_fn_work,
+        constrain_fn_alloc_mem, constrain_fn_init_mem);
+    init_casadi_context(g_discrete_ctx,
+        discrete_fn_incref, discrete_fn_work,
+        discrete_fn_alloc_mem, discrete_fn_init_mem);
+}
+
+void cleanup_functions() {
+    for (int mem : g_continuous_ctx.mem_pool) {
+        if (mem >= 0) continuous_fn_free_mem(mem);
+    }
+    continuous_fn_decref();
+    for (int mem : g_constrain_ctx.mem_pool) {
+        if (mem >= 0) constrain_fn_free_mem(mem);
+    }
+    constrain_fn_decref();
+    for (int mem : g_discrete_ctx.mem_pool) {
+        if (mem >= 0) discrete_fn_free_mem(mem);
+    }
+    discrete_fn_decref();
+}
+
+// -------------------------------------------------------------------------
+// continuous_fn
+// -------------------------------------------------------------------------
+py::tuple continuous_fn_py(py::array_t<double> t_arr,
+                           py::array_t<double> x_arr,
+                           py::array_t<double> xd_arr,
+                           py::array_t<double> u_arr,
+                           py::array_t<double> p_arr) {
+    double t = *static_cast<double*>(t_arr.request().ptr);
+
+    double* x_ptr = static_cast<double*>(x_arr.request().ptr);
+    double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
+    double* u_ptr = static_cast<double*>(u_arr.request().ptr);
+    double* p_ptr = static_cast<double*>(p_arr.request().ptr);
+
+    std::vector<ssize_t> x_dot_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_XDOT}
+        : std::vector<ssize_t>{BATCH_SIZE, N_XDOT};
+    std::vector<ssize_t> xd_next_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_XD}
+        : std::vector<ssize_t>{BATCH_SIZE, N_XD};
+    std::vector<ssize_t> y_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_Y}
+        : std::vector<ssize_t>{BATCH_SIZE, N_Y};
+    std::vector<ssize_t> effects_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_EFFECTS}
+        : std::vector<ssize_t>{BATCH_SIZE, N_EFFECTS};
+
+    py::array_t<double> x_dot_arr(x_dot_shape);
+    py::array_t<double> xd_next_arr(xd_next_shape);
+    py::array_t<double> y_arr(y_shape);
+    py::array_t<double> effects_arr(effects_shape);
+
+    double* x_dot_ptr = static_cast<double*>(x_dot_arr.request().ptr);
+    double* xd_next_ptr = static_cast<double*>(xd_next_arr.request().ptr);
+    double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
+    double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
+
+#ifdef ENABLE_OPENMP
+    // Batch rows are independent model instances. Static scheduling keeps a
+    // row on one worker for the whole call and selects that worker's CasADi
+    // memory slot below.
+    omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
+    #pragma omp parallel for schedule(static)
+#endif
+    for (int b = 0; b < BATCH_SIZE; b++) {
+        int tid = 0;
+#ifdef ENABLE_OPENMP
+        tid = omp_get_thread_num();
+#endif
+        const casadi_real* arg[5] = {
+            &t,
+            x_ptr + b * N_X,
+            xd_ptr + b * N_XD,
+            u_ptr + b * N_U,
+            p_ptr + b * N_P
+        };
+        casadi_real* res[4] = {
+            x_dot_ptr + b * N_XDOT,
+            xd_next_ptr + b * N_XD,
+            y_ptr_out + b * N_Y,
+            effects_ptr + b * N_EFFECTS
+        };
+        continuous_fn(arg, res,
+                      g_continuous_ctx.iw_pool[tid].data(),
+                      g_continuous_ctx.w_pool[tid].data(),
+                      g_continuous_ctx.mem_pool[tid]);
+    }
+
+    return py::make_tuple(x_dot_arr, xd_next_arr, y_arr, effects_arr);
+}
+
+// -------------------------------------------------------------------------
+// constrain_fn
+// -------------------------------------------------------------------------
+py::array_t<double> constrain_fn_py(py::array_t<double> t_arr,
+                                    py::array_t<double> x_arr,
+                                    py::array_t<double> xd_arr,
+                                    py::array_t<double> u_arr,
+                                    py::array_t<double> p_arr) {
+    double t = *static_cast<double*>(t_arr.request().ptr);
+
+    double* x_ptr = static_cast<double*>(x_arr.request().ptr);
+    double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
+    double* u_ptr = static_cast<double*>(u_arr.request().ptr);
+    double* p_ptr = static_cast<double*>(p_arr.request().ptr);
+
+    std::vector<ssize_t> out_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_X}
+        : std::vector<ssize_t>{BATCH_SIZE, N_X};
+
+    py::array_t<double> out_arr(out_shape);
+    double* out_ptr = static_cast<double*>(out_arr.request().ptr);
+
+#ifdef ENABLE_OPENMP
+    omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
+    #pragma omp parallel for schedule(static)
+#endif
+    for (int b = 0; b < BATCH_SIZE; b++) {
+        int tid = 0;
+#ifdef ENABLE_OPENMP
+        tid = omp_get_thread_num();
+#endif
+        const casadi_real* arg[5] = {
+            &t,
+            x_ptr + b * N_X,
+            xd_ptr + b * N_XD,
+            u_ptr + b * N_U,
+            p_ptr + b * N_P
+        };
+        casadi_real* res[1] = {out_ptr + b * N_X};
+        constrain_fn(arg, res,
+                     g_constrain_ctx.iw_pool[tid].data(),
+                     g_constrain_ctx.w_pool[tid].data(),
+                     g_constrain_ctx.mem_pool[tid]);
+    }
+
+    return out_arr;
+}
+
+// -------------------------------------------------------------------------
+// discrete_fn
+// -------------------------------------------------------------------------
+py::tuple discrete_fn_py(py::array_t<double> t_arr,
+                         py::array_t<double> x_arr,
+                         py::array_t<double> xd_arr,
+                         py::array_t<double> u_arr,
+                         py::array_t<double> p_arr) {
+    double t = *static_cast<double*>(t_arr.request().ptr);
+
+    double* x_ptr = static_cast<double*>(x_arr.request().ptr);
+    double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
+    double* u_ptr = static_cast<double*>(u_arr.request().ptr);
+    double* p_ptr = static_cast<double*>(p_arr.request().ptr);
+
+    std::vector<ssize_t> x_next_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_X}
+        : std::vector<ssize_t>{BATCH_SIZE, N_X};
+    std::vector<ssize_t> xd_next_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_XD}
+        : std::vector<ssize_t>{BATCH_SIZE, N_XD};
+    std::vector<ssize_t> y_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_Y}
+        : std::vector<ssize_t>{BATCH_SIZE, N_Y};
+    std::vector<ssize_t> effects_shape = (BATCH_SIZE == 1)
+        ? std::vector<ssize_t>{N_EFFECTS}
+        : std::vector<ssize_t>{BATCH_SIZE, N_EFFECTS};
+
+    py::array_t<double> x_next_arr(x_next_shape);
+    py::array_t<double> xd_next_arr(xd_next_shape);
+    py::array_t<double> y_arr(y_shape);
+    py::array_t<double> effects_arr(effects_shape);
+
+    double* x_next_ptr = static_cast<double*>(x_next_arr.request().ptr);
+    double* xd_next_ptr = static_cast<double*>(xd_next_arr.request().ptr);
+    double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
+    double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
+
+#ifdef ENABLE_OPENMP
+    omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
+    #pragma omp parallel for schedule(static)
+#endif
+    for (int b = 0; b < BATCH_SIZE; b++) {
+        int tid = 0;
+#ifdef ENABLE_OPENMP
+        tid = omp_get_thread_num();
+#endif
+        const casadi_real* arg[5] = {
+            &t,
+            x_ptr + b * N_X,
+            xd_ptr + b * N_XD,
+            u_ptr + b * N_U,
+            p_ptr + b * N_P
+        };
+        casadi_real* res[4] = {
+            x_next_ptr + b * N_X,
+            xd_next_ptr + b * N_XD,
+            y_ptr_out + b * N_Y,
+            effects_ptr + b * N_EFFECTS
+        };
+        discrete_fn(arg, res,
+                    g_discrete_ctx.iw_pool[tid].data(),
+                    g_discrete_ctx.w_pool[tid].data(),
+                    g_discrete_ctx.mem_pool[tid]);
+    }
+
+    return py::make_tuple(x_next_arr, xd_next_arr, y_arr, effects_arr);
+}
+
+// -------------------------------------------------------------------------
+// Module definition
+// -------------------------------------------------------------------------
+PYBIND11_MODULE({{ MODULE_NAME }}, m) {
+    m.doc() = "Native compiled model functions for FlyRuler";
+
+    init_functions();
+
+    m.def("continuous_fn", &continuous_fn_py,
+          "Evaluate the continuous dynamics function");
+    m.def("constrain_fn", &constrain_fn_py,
+          "Evaluate the state constraint function");
+    m.def("discrete_fn", &discrete_fn_py,
+          "Evaluate one discrete integration step");
+
+    // Register cleanup on interpreter exit
+    auto atexit = py::module_::import("atexit");
+    atexit.attr("register")(py::cpp_function(cleanup_functions));
+}

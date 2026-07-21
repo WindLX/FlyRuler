@@ -1,4 +1,22 @@
-"""Persistent, content-addressed FlyRuler compilation artifacts."""
+"""Internal content-addressed storage for every FlyRuler compilation stage.
+
+The compiler and CasADi second-stage codegen perform different computations,
+but durable ownership must not be duplicated between them.  This module is the
+single boundary for keys, locks, atomic file publication, manifests, checksum
+validation, and dependency loading::
+
+    system -> plan -> backend -> native/project
+
+Every manifest uses schema v2 and contains only ``kind``, ``key``, ``metadata``,
+``dependencies`` and ``files`` in addition to the schema version.  Kind-specific
+configuration belongs under ``metadata``.  A manifest is written last, so its
+existence means all referenced files are complete; cache readers never accept a
+partially produced directory.
+
+``_ArtifactStore`` is infrastructure, not public API.  Users receive immutable
+``Artifact`` values that have already passed recursive checksum and dependency
+validation.
+"""
 
 from __future__ import annotations
 
@@ -10,23 +28,18 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
+from typing import cast
 
 from filelock import FileLock
 
 from . import _core
 from ._core import PyCompiledPlan, PyIrBuilder
-from .artifacts import Artifact, ArtifactFile, GeneratedModule
+from .artifacts import Artifact, ArtifactFile, ArtifactKind, GeneratedModule
 from .basic import SO3Integrator
-from .payloads import (
-    collect_payload_arrays,
-    transform_payloads_for_serialization,
-    write_payload_npz,
-)
+from .payloads import PAYLOADS
 
-ArtifactCachePolicy = Literal["reuse", "rebuild", "readonly", "off"]
-SCHEMA_VERSION = 1
-PLAN_SCHEMA_VERSION = 2
+SCHEMA_VERSION = 2
+PLAN_SCHEMA_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -39,6 +52,8 @@ class BackendArtifactSpec:
 
 @dataclass(frozen=True)
 class BackendArtifactLocation:
+    """Content-derived directories for the first three compilation stages."""
+
     root: Path
     system_key: str
     plan_key: str
@@ -56,44 +71,319 @@ class BackendArtifactLocation:
         return self.plan_dir.parent / f".{self.plan_key}.lock"
 
 
-@dataclass(frozen=True)
-class ArtifactStore:
-    """Own persistent artifact locations, locks, publication, and validation."""
+class _ArtifactStore:
+    """Validate and publish immutable artifacts below one cache root.
 
-    root: Path
+    The class is intentionally concrete.  Compiler and codegen call the same
+    small set of operations rather than subclassing a storage protocol or
+    recreating manifest logic in target modules.
+    """
 
-    def checksum(self, path: Path) -> str:
-        return _sha256(path.read_bytes())
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root).resolve()
 
-    def lock_path(self, path: Path) -> FileLock:
+    def content_key(
+        self, value: object, fingerprint_paths: tuple[Path, ...] = ()
+    ) -> str:
+        """Hash canonical configuration followed by exact implementation files."""
+        encoded = json.dumps(
+            value,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode()
+        digest = hashlib.sha256(encoded)
+        for path in sorted(fingerprint_paths):
+            digest.update(path.as_posix().encode())
+            digest.update(path.read_bytes())
+        return digest.hexdigest()
+
+    def lock(self, path: Path) -> FileLock:
+        """Return the cross-process lock protecting one content key."""
         path.parent.mkdir(parents=True, exist_ok=True)
         return FileLock(str(path))
 
-    def write_manifest(self, path: Path, value: object) -> None:
-        _write_json(path, value)
+    def write_bytes(self, path: Path, data: bytes) -> None:
+        """Atomically replace a file without exposing a partial cache entry."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        staging = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        staging.write_bytes(data)
+        staging.replace(path)
+
+    def write_json(self, path: Path, value: object) -> None:
+        self.write_bytes(path, json.dumps(value, indent=2, ensure_ascii=False).encode())
+
+    def system_schema(
+        self, source: PyIrBuilder, *, include_exprs: bool
+    ) -> dict[str, object]:
+        """Return payload-light SystemIR with stable content-key semantics.
+
+        ``expr_id`` is an authoring-session identity allocated by Rust.  It can
+        change from ``e1`` to ``e2`` when the same Python model is constructed
+        twice, but it does not change expression meaning or topology.  Keeping
+        it in the canonical key prevents all expression-bearing models from
+        hitting a warm cache.  The recursive copy removes only that explicitly
+        non-semantic field; operators, arguments, metadata, paths, and payload
+        checksums remain part of the key.
+        """
+        schema = PAYLOADS.for_json(
+            cast(
+                dict[str, object], source._artifact_schema(include_exprs=include_exprs)
+            ),
+            mode="external",
+        )
+
+        def without_session_ids(value: object) -> object:
+            if isinstance(value, Mapping):
+                return {
+                    key: without_session_ids(item)
+                    for key, item in value.items()
+                    if key != "expr_id"
+                }
+            if isinstance(value, list):
+                return [without_session_ids(item) for item in value]
+            return value
+
+        return cast(dict[str, object], without_session_ids(schema))
+
+    def publish(
+        self,
+        path: Path,
+        *,
+        kind: str,
+        key: str,
+        metadata: Mapping[str, object],
+        dependencies: Mapping[str, Artifact],
+        files: Mapping[ArtifactFile, Path],
+    ) -> Artifact:
+        """Publish schema v2 after validating that every declared file exists."""
+        path = path.resolve()
+        path.mkdir(parents=True, exist_ok=True)
+        file_entries: dict[str, dict[str, object]] = {}
+        for role, file_path in files.items():
+            resolved = file_path.resolve()
+            if not resolved.is_file():
+                raise FileNotFoundError(
+                    f"Cannot publish missing artifact file {role.value!r}: {resolved}"
+                )
+            try:
+                relative = resolved.relative_to(path)
+            except ValueError as error:
+                raise ValueError(
+                    f"Artifact file {resolved} must be inside {path}"
+                ) from error
+            data = resolved.read_bytes()
+            file_entries[role.value] = {
+                "path": relative.as_posix(),
+                "size": len(data),
+                "checksum": hashlib.sha256(data).hexdigest(),
+            }
+
+        manifest = {
+            "schema_version": SCHEMA_VERSION,
+            "kind": kind,
+            "key": key,
+            "metadata": dict(metadata),
+            "dependencies": {
+                name: os.path.relpath(artifact.manifest_path, path)
+                for name, artifact in dependencies.items()
+            },
+            "files": file_entries,
+        }
+        self.write_json(path / "manifest.json", manifest)
+        return self.open(path, expected_kind=kind, cache_hit=False)
+
+    def open(
+        self,
+        path: str | Path,
+        *,
+        expected_kind: str | None = None,
+        cache_hit: bool = True,
+    ) -> Artifact:
+        """Recursively load and checksum a complete schema-v2 dependency graph."""
+        resolved = Path(path).resolve()
+        manifest_path = (
+            resolved if resolved.name == "manifest.json" else resolved / "manifest.json"
+        )
+        loaded: dict[Path, Artifact] = {}
+        active: list[Path] = []
+
+        def load_manifest(current: Path) -> Artifact:
+            current = current.resolve()
+            if current in loaded:
+                return loaded[current]
+            if current in active:
+                cycle = " -> ".join(path.as_posix() for path in (*active, current))
+                raise ValueError(f"Artifact dependency cycle detected: {cycle}")
+            if not current.is_file():
+                raise FileNotFoundError(
+                    f"FlyRuler artifact manifest not found: {current}"
+                )
+
+            raw = json.loads(current.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict) or raw.get("schema_version") != SCHEMA_VERSION:
+                raise ValueError(f"Unsupported FlyRuler artifact schema: {current}")
+            kind = raw.get("kind")
+            key = raw.get("key")
+            metadata = raw.get("metadata")
+            dependency_entries = raw.get("dependencies")
+            file_entries = raw.get("files")
+            if (
+                not isinstance(kind, str)
+                or kind not in {"system", "plan", "backend", "native", "project"}
+                or not isinstance(key, str)
+                or not isinstance(metadata, dict)
+                or not isinstance(dependency_entries, dict)
+                or not isinstance(file_entries, dict)
+            ):
+                raise ValueError(f"Malformed FlyRuler artifact manifest: {current}")
+
+            active.append(current)
+            dependencies: dict[str, Artifact] = {}
+            for name, relative in dependency_entries.items():
+                if not isinstance(name, str) or not isinstance(relative, str):
+                    raise ValueError(f"Invalid artifact dependency in {current}")
+                dependencies[name] = load_manifest(
+                    (current.parent / relative).resolve()
+                )
+            active.pop()
+
+            # Dependency files are exposed through the child artifact. Shared
+            # graph nodes may be reached through more than one edge; identical
+            # role/path pairs are harmless, while two distinct files claiming
+            # the same typed role make public lookup ambiguous and are rejected.
+            files: dict[ArtifactFile, Path] = {}
+            for dependency in dependencies.values():
+                for role, dependency_file in dependency.files.items():
+                    existing = files.get(role)
+                    if existing is not None and existing != dependency_file:
+                        raise ValueError(
+                            f"Duplicate artifact file role {role.value!r}: "
+                            f"{existing} and {dependency_file}"
+                        )
+                    files[role] = dependency_file
+
+            for raw_role, raw_entry in file_entries.items():
+                if not isinstance(raw_role, str) or not isinstance(raw_entry, dict):
+                    raise ValueError(f"Invalid artifact file entry in {current}")
+                try:
+                    role = ArtifactFile(raw_role)
+                except ValueError as error:
+                    raise ValueError(
+                        f"Unknown artifact file role {raw_role!r}: {current}"
+                    ) from error
+                relative = raw_entry.get("path")
+                size = raw_entry.get("size")
+                checksum = raw_entry.get("checksum")
+                if (
+                    not isinstance(relative, str)
+                    or not isinstance(size, int)
+                    or not isinstance(checksum, str)
+                ):
+                    raise ValueError(
+                        f"Incomplete artifact file entry {raw_role!r}: {current}"
+                    )
+                target = (current.parent / relative).resolve()
+                if not target.is_file():
+                    raise ValueError(f"Artifact file is missing: {target}")
+                data = target.read_bytes()
+                if len(data) != size or hashlib.sha256(data).hexdigest() != checksum:
+                    raise ValueError(f"Artifact checksum mismatch: {target}")
+                existing = files.get(role)
+                if existing is not None and existing != target:
+                    raise ValueError(
+                        f"Duplicate artifact file role {role.value!r}: "
+                        f"{existing} and {target}"
+                    )
+                files[role] = target
+
+            artifact = Artifact(
+                kind=cast(ArtifactKind, kind),
+                key=key,
+                path=current.parent,
+                cache_hit=cache_hit,
+                files=files,
+                dependencies=dependencies,
+                metadata=cast(dict[str, object], metadata),
+            )
+            loaded[current] = artifact
+            return artifact
+
+        artifact = load_manifest(manifest_path)
+        if expected_kind is not None and artifact.kind != expected_kind:
+            raise ValueError(
+                f"Expected FlyRuler {expected_kind} artifact, got "
+                f"{artifact.kind}: {manifest_path}"
+            )
+        return artifact
 
     def locate_backend(
         self, source: PyIrBuilder, spec: BackendArtifactSpec
     ) -> BackendArtifactLocation:
-        return locate_backend_artifact(source, self.root.resolve(), spec)
+        """Compute system/plan/backend keys without invoking the Rust compiler."""
+        canonical_ir = self.system_schema(source, include_exprs=True)
+        system_key = self.content_key(
+            {"schema": SCHEMA_VERSION, "system_ir": canonical_ir}
+        )
 
-    def lock(self, location: BackendArtifactLocation) -> FileLock:
-        location.plan_dir.parent.mkdir(parents=True, exist_ok=True)
-        return FileLock(str(location.lock_path))
+        extension = Path(_core.__file__)
+        compiler_digest = hashlib.sha256(extension.read_bytes())
+        compiler_digest.update(f"plan-schema:{PLAN_SCHEMA_VERSION}".encode())
+        compiler_fingerprint = compiler_digest.hexdigest()
+        plan_key = self.content_key(
+            {
+                "schema": PLAN_SCHEMA_VERSION,
+                "system": system_key,
+                "compiler": compiler_fingerprint,
+            }
+        )
+
+        codegen_dir = Path(__file__).resolve().parent / "codegen"
+        backend_paths = tuple(sorted(codegen_dir.rglob("*.py"))) + tuple(
+            sorted(codegen_dir.rglob("*.jinja2"))
+        )
+        distribution = {"numpy": "numpy", "casadi": "casadi", "jax": "jax"}.get(
+            spec.backend
+        )
+        backend_key = self.content_key(
+            {
+                "schema": SCHEMA_VERSION,
+                "plan": plan_key,
+                "backend": spec.backend,
+                "backend_library": (
+                    importlib.metadata.version(distribution)
+                    if distribution is not None
+                    else "custom"
+                ),
+                "dt": spec.dt,
+                "integrator": spec.integrator,
+                "so3_integrator": spec.so3_integrator,
+            },
+            backend_paths,
+        )
+        model_name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", source.name).strip("_") or "model"
+        system_dir = self.root / model_name / system_key
+        return BackendArtifactLocation(
+            root=self.root,
+            system_key=system_key,
+            plan_key=plan_key,
+            backend_key=backend_key,
+            system_dir=system_dir,
+            plan_dir=system_dir / "plans" / plan_key,
+            backend_dir=system_dir / "backends" / spec.backend / backend_key,
+        )
 
     def load_plan(self, location: BackendArtifactLocation) -> PyCompiledPlan | None:
-        manifest_path = location.plan_dir / "manifest.json"
-        if manifest_path.is_file():
-            manifest = cast(
-                dict[str, object],
-                json.loads(manifest_path.read_text(encoding="utf-8")),
-            )
-            if (
-                manifest.get("schema_version") != SCHEMA_VERSION
-                or manifest.get("plan_schema_version") != PLAN_SCHEMA_VERSION
-            ):
-                return None
-        return load_plan_artifact(location)
+        manifest = location.plan_dir / "manifest.json"
+        if not manifest.is_file():
+            return None
+        artifact = self.open(manifest, expected_kind="plan")
+        if artifact.metadata.get("plan_schema_version") != PLAN_SCHEMA_VERSION:
+            raise ValueError(f"Unsupported FlyRuler plan artifact: {manifest}")
+        return PyCompiledPlan.from_artifact_bytes(
+            artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
+        )
 
     def publish_backend(
         self,
@@ -105,423 +395,111 @@ class ArtifactStore:
         location: BackendArtifactLocation,
         spec: BackendArtifactSpec,
     ) -> Artifact:
-        return write_backend_artifact(
-            source=source,
-            plan=plan,
-            plan_bytes=plan_bytes,
-            module=module,
-            location=location,
-            spec=spec,
+        """Publish system, plan, and backend in dependency order.
+
+        Payload collection happens only when the system manifest is absent.
+        This is the key warm-cache invariant for large models: a new backend or
+        integration setting reuses the already compressed system assets.
+        """
+        system_path = location.system_dir / "system"
+        system_manifest = system_path / "manifest.json"
+        if system_manifest.is_file():
+            system_artifact = self.open(system_manifest, expected_kind="system")
+        else:
+            system_ir = system_path / "system_ir.json"
+            self.write_json(
+                system_ir,
+                self.system_schema(source, include_exprs=False),
+            )
+            arrays = PAYLOADS.collect(plan.param_defaults)
+            arrays.update(PAYLOADS.collect(plan.resources))
+            system_files = {ArtifactFile.SYSTEM_IR: system_ir}
+            if arrays:
+                assets = system_path / "assets.npz"
+                staging = assets.with_name(f".{assets.name}.{os.getpid()}.tmp.npz")
+                PAYLOADS.save(staging, arrays)
+                staging.replace(assets)
+                system_files[ArtifactFile.ASSETS] = assets
+            system_artifact = self.publish(
+                system_path,
+                kind="system",
+                key=location.system_key,
+                metadata={"name": source.name},
+                dependencies={},
+                files=system_files,
+            )
+
+        plan_file = location.plan_dir / "compiled_plan.bin.zst"
+        self.write_bytes(plan_file, plan_bytes)
+        layout = plan.layout
+        plan_summary = location.plan_dir / "plan_summary.json"
+        self.write_json(
+            plan_summary,
+            {
+                "schema_version": PLAN_SCHEMA_VERSION,
+                "execution_order": plan.execution_order,
+                "blocks": sorted(plan.block_programs),
+                "resources": sorted(plan.resources),
+                "parameter_defaults": sorted(plan.param_defaults),
+                "dimensions": None
+                if layout is None
+                else {
+                    "x": layout.dimensions.n_continuous_states,
+                    "xd": layout.dimensions.n_discrete_states,
+                    "u": layout.dimensions.n_inputs,
+                    "p": layout.dimensions.n_parameters,
+                    "y": layout.dimensions.n_outputs,
+                },
+            },
+        )
+        plan_artifact = self.publish(
+            location.plan_dir,
+            kind="plan",
+            key=location.plan_key,
+            metadata={"plan_schema_version": PLAN_SCHEMA_VERSION},
+            dependencies={"system": system_artifact},
+            files={
+                ArtifactFile.COMPILED_PLAN: plan_file,
+                ArtifactFile.PLAN_SUMMARY: plan_summary,
+            },
         )
 
-
-def backend_artifact(location: BackendArtifactLocation, *, cache_hit: bool) -> Artifact:
-    system_meta = location.system_dir / "system"
-    files: dict[ArtifactFile, Path] = {
-        ArtifactFile.SYSTEM_IR: system_meta / "system_ir.json",
-        ArtifactFile.COMPILED_PLAN: location.plan_dir / "compiled_plan.bin.zst",
-        ArtifactFile.PLAN_SUMMARY: location.plan_dir / "plan_summary.json",
-        ArtifactFile.BACKEND_SOURCE: location.backend_dir
-        / f"generated_{location.backend_dir.parent.name}_flyruler.py",
-        ArtifactFile.LAYOUT: location.backend_dir
-        / f"generated_{location.backend_dir.parent.name}_layout.md",
-    }
-    optional = {
-        ArtifactFile.ASSETS: system_meta / "assets.npz",
-        ArtifactFile.CONTINUOUS_FUNCTION: location.backend_dir / "continuous.casadi",
-        ArtifactFile.DISCRETE_FUNCTION: location.backend_dir / "discrete.casadi",
-        ArtifactFile.CONSTRAIN_FUNCTION: location.backend_dir / "constrain.casadi",
-    }
-    files.update({role: path for role, path in optional.items() if path.is_file()})
-    return Artifact(
-        kind="backend",
-        key=location.backend_key,
-        path=location.backend_dir,
-        system_path=location.system_dir,
-        manifest_path=location.manifest_path,
-        cache_hit=cache_hit,
-        files=files,
-    )
-
-
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def _canonical_json(value: object) -> bytes:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode()
-
-
-def content_key(value: object, fingerprint_paths: tuple[Path, ...] = ()) -> str:
-    """Return a deterministic key for an artifact configuration and templates."""
-    digest = hashlib.sha256(_canonical_json(value))
-    for path in sorted(fingerprint_paths):
-        digest.update(path.as_posix().encode())
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
-
-
-def _system_schema(source: PyIrBuilder, *, include_exprs: bool) -> dict[str, object]:
-    schema = cast(
-        dict[str, object], source._artifact_schema(include_exprs=include_exprs)
-    )
-    return cast(
-        dict[str, object],
-        transform_payloads_for_serialization(schema, mode="external"),
-    )
-
-
-def _compiler_fingerprint() -> str:
-    extension = Path(_core.__file__)
-    digest = hashlib.sha256(extension.read_bytes())
-    digest.update(f"plan-schema:{PLAN_SCHEMA_VERSION}".encode())
-    return digest.hexdigest()
-
-
-def _backend_fingerprint() -> str:
-    directory = Path(__file__).resolve().parent / "codegen"
-    digest = hashlib.sha256()
-    paths = sorted(directory.glob("*.py")) + sorted(
-        (directory / "templates").rglob("*.jinja2")
-    )
-    for path in paths:
-        digest.update(path.relative_to(directory).as_posix().encode())
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
-
-
-def _backend_library_version(backend: str) -> str:
-    distribution = {"numpy": "numpy", "casadi": "casadi", "jax": "jax"}.get(backend)
-    if distribution is None:
-        return "custom"
-    return importlib.metadata.version(distribution)
-
-
-def locate_backend_artifact(
-    source: PyIrBuilder,
-    root: Path,
-    spec: BackendArtifactSpec,
-) -> BackendArtifactLocation:
-    """Compute all artifact keys without invoking the Rust compiler."""
-    canonical_ir = _system_schema(source, include_exprs=True)
-    system_key = _sha256(
-        _canonical_json(
-            {
-                "schema": SCHEMA_VERSION,
-                "system_ir": canonical_ir,
-            }
+        source_path = location.backend_dir / f"generated_{spec.backend}_flyruler.py"
+        self.write_bytes(source_path, module.source_code.encode())
+        backend_files = {
+            ArtifactFile.BACKEND_SOURCE: source_path,
+            ArtifactFile.LAYOUT: location.backend_dir
+            / f"generated_{spec.backend}_layout.md",
+        }
+        if spec.backend == "casadi":
+            backend_files.update(
+                {
+                    ArtifactFile.CONTINUOUS_FUNCTION: location.backend_dir
+                    / "continuous.casadi",
+                    ArtifactFile.CONSTRAIN_FUNCTION: location.backend_dir
+                    / "constrain.casadi",
+                    ArtifactFile.DISCRETE_FUNCTION: location.backend_dir
+                    / "discrete.casadi",
+                }
+            )
+        distribution = {"numpy": "numpy", "casadi": "casadi", "jax": "jax"}.get(
+            spec.backend
         )
-    )
-    plan_key = _sha256(
-        _canonical_json(
-            {
-                "schema": PLAN_SCHEMA_VERSION,
-                "system": system_key,
-                "compiler": _compiler_fingerprint(),
-            }
-        )
-    )
-    backend_key = _sha256(
-        _canonical_json(
-            {
-                "schema": SCHEMA_VERSION,
-                "plan": plan_key,
+        return self.publish(
+            location.backend_dir,
+            kind="backend",
+            key=location.backend_key,
+            metadata={
                 "backend": spec.backend,
-                "backend_library": _backend_library_version(spec.backend),
+                "backend_library": (
+                    importlib.metadata.version(distribution)
+                    if distribution is not None
+                    else "custom"
+                ),
                 "dt": spec.dt,
                 "integrator": spec.integrator,
                 "so3_integrator": spec.so3_integrator,
-                "codegen": _backend_fingerprint(),
-            }
-        )
-    )
-    model_name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", source.name).strip("_") or "model"
-    system_dir = root / model_name / system_key
-    plan_dir = system_dir / "plans" / plan_key
-    backend_dir = system_dir / "backends" / spec.backend / backend_key
-    return BackendArtifactLocation(
-        root,
-        system_key,
-        plan_key,
-        backend_key,
-        system_dir,
-        plan_dir,
-        backend_dir,
-    )
-
-
-def _write_bytes(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    staging = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    staging.write_bytes(data)
-    staging.replace(path)
-
-
-def _write_json(path: Path, value: object) -> None:
-    _write_bytes(
-        path,
-        json.dumps(value, indent=2, ensure_ascii=False).encode(),
-    )
-
-
-def read_artifact_manifest(
-    path: str | Path, *, expected_kind: str
-) -> tuple[Path, dict[str, object]]:
-    """Read one manifest and validate every declared file."""
-    resolved = Path(path).resolve()
-    manifest_path = (
-        resolved if resolved.name == "manifest.json" else resolved / "manifest.json"
-    )
-    if not manifest_path.is_file():
-        raise FileNotFoundError(
-            f"FlyRuler artifact manifest not found: {manifest_path}"
-        )
-    manifest = cast(
-        dict[str, object], json.loads(manifest_path.read_text(encoding="utf-8"))
-    )
-    if (
-        manifest.get("schema_version") != SCHEMA_VERSION
-        or manifest.get("kind") != expected_kind
-    ):
-        raise ValueError(
-            f"Unsupported FlyRuler {expected_kind} artifact: {manifest_path}"
-        )
-    files = manifest.get("files")
-    if not isinstance(files, dict):
-        raise ValueError(f"Artifact has no files table: {manifest_path}")
-    for role, raw_entry in files.items():
-        if not isinstance(raw_entry, dict):
-            raise ValueError(f"Invalid artifact file entry {role!r}: {manifest_path}")
-        entry = cast(dict[str, object], raw_entry)
-        relative = entry.get("path")
-        size = entry.get("size")
-        checksum = entry.get("checksum")
-        if (
-            not isinstance(relative, str)
-            or not isinstance(size, int)
-            or not isinstance(checksum, str)
-        ):
-            raise ValueError(
-                f"Incomplete artifact file entry {role!r}: {manifest_path}"
-            )
-        target = (manifest_path.parent / relative).resolve()
-        if not target.is_file():
-            raise ValueError(f"Artifact file is missing: {target}")
-        data = target.read_bytes()
-        if len(data) != size or _sha256(data) != checksum:
-            raise ValueError(f"Artifact checksum mismatch: {target}")
-    return manifest_path, manifest
-
-
-def artifact_file(
-    manifest_path: Path, manifest: Mapping[str, object], role: ArtifactFile
-) -> Path:
-    """Resolve one validated file role from a manifest."""
-    files = cast(dict[str, dict[str, object]], manifest["files"])
-    entry = files.get(role.value)
-    if entry is None or not isinstance(entry.get("path"), str):
-        raise ValueError(f"Artifact has no {role.value!r} file: {manifest_path}")
-    return (manifest_path.parent / cast(str, entry["path"])).resolve()
-
-
-def write_backend_artifact(
-    *,
-    source: PyIrBuilder,
-    plan: PyCompiledPlan,
-    plan_bytes: bytes,
-    module: GeneratedModule[object],
-    location: BackendArtifactLocation,
-    spec: BackendArtifactSpec,
-) -> Artifact:
-    """Publish one system, plan, and backend artifact while its key lock is held."""
-    system_meta = location.system_dir / "system"
-    system_meta.mkdir(parents=True, exist_ok=True)
-    system_json = system_meta / "system_ir.json"
-    if not system_json.exists():
-        _write_json(
-            system_json,
-            _system_schema(source, include_exprs=False),
-        )
-    arrays = collect_payload_arrays(plan.param_defaults)
-    arrays.update(collect_payload_arrays(plan.resources))
-    assets = system_meta / "assets.npz"
-    if arrays and not assets.exists():
-        staging_assets = assets.with_name(f".{assets.name}.{os.getpid()}.tmp.npz")
-        write_payload_npz(staging_assets, arrays)
-        staging_assets.replace(assets)
-    system_manifest = system_meta / "manifest.json"
-    if not system_manifest.exists():
-        _write_json(
-            system_manifest,
-            {
-                "schema_version": SCHEMA_VERSION,
-                "kind": "system",
-                "system_key": location.system_key,
-                "dependencies": {},
-                "files": {
-                    "system_ir": {
-                        "path": system_json.name,
-                        "size": system_json.stat().st_size,
-                        "checksum": _sha256(system_json.read_bytes()),
-                    },
-                    **(
-                        {
-                            "assets": {
-                                "path": assets.name,
-                                "size": assets.stat().st_size,
-                                "checksum": _sha256(assets.read_bytes()),
-                            }
-                        }
-                        if arrays
-                        else {}
-                    ),
-                },
             },
+            dependencies={"plan": plan_artifact},
+            files=backend_files,
         )
-
-    plan_file = location.plan_dir / "compiled_plan.bin.zst"
-    if not plan_file.is_file() or plan_file.read_bytes() != plan_bytes:
-        _write_bytes(plan_file, plan_bytes)
-    published_plan_bytes = plan_file.read_bytes()
-    layout = plan.layout
-    _write_json(
-        location.plan_dir / "plan_summary.json",
-        {
-            "schema_version": PLAN_SCHEMA_VERSION,
-            "system_key": location.system_key,
-            "plan_key": location.plan_key,
-            "execution_order": plan.execution_order,
-            "blocks": sorted(plan.block_programs),
-            "resources": sorted(plan.resources),
-            "parameter_defaults": sorted(plan.param_defaults),
-            "dimensions": None
-            if layout is None
-            else {
-                "x": layout.dimensions.n_continuous_states,
-                "xd": layout.dimensions.n_discrete_states,
-                "u": layout.dimensions.n_inputs,
-                "p": layout.dimensions.n_parameters,
-                "y": layout.dimensions.n_outputs,
-            },
-        },
-    )
-    plan_manifest = location.plan_dir / "manifest.json"
-    _write_json(
-        plan_manifest,
-        {
-            "schema_version": SCHEMA_VERSION,
-            "kind": "plan",
-            "plan_schema_version": PLAN_SCHEMA_VERSION,
-            "system_key": location.system_key,
-            "plan_key": location.plan_key,
-            "compiler_fingerprint": _compiler_fingerprint(),
-            "dependencies": {
-                "system": os.path.relpath(system_manifest, location.plan_dir)
-            },
-            "files": {
-                "compiled_plan": {
-                    "path": plan_file.name,
-                    "size": plan_file.stat().st_size,
-                    "checksum": _sha256(published_plan_bytes),
-                },
-                "plan_summary": {
-                    "path": "plan_summary.json",
-                    "size": (location.plan_dir / "plan_summary.json").stat().st_size,
-                    "checksum": _sha256(
-                        (location.plan_dir / "plan_summary.json").read_bytes()
-                    ),
-                },
-            },
-        },
-    )
-
-    location.backend_dir.mkdir(parents=True, exist_ok=True)
-    source_name = f"generated_{spec.backend}_flyruler.py"
-    source_path = location.backend_dir / source_name
-    _write_bytes(source_path, module.source_code.encode())
-    layout_name = f"generated_{spec.backend}_layout.md"
-    layout_path = location.backend_dir / layout_name
-    manifest = {
-        "schema_version": SCHEMA_VERSION,
-        "kind": "backend",
-        "system_key": location.system_key,
-        "plan_key": location.plan_key,
-        "backend_key": location.backend_key,
-        "backend": spec.backend,
-        "backend_library": _backend_library_version(spec.backend),
-        "codegen_fingerprint": _backend_fingerprint(),
-        "dt": spec.dt,
-        "integrator": spec.integrator,
-        "so3_integrator": spec.so3_integrator,
-        "dependencies": {
-            "system": os.path.relpath(system_manifest, location.backend_dir),
-            "plan": os.path.relpath(plan_manifest, location.backend_dir),
-        },
-        "files": {
-            "backend_source": {
-                "path": source_name,
-                "size": source_path.stat().st_size,
-                "checksum": _sha256(module.source_code.encode()),
-            },
-            "layout": {
-                "path": layout_name,
-                "size": layout_path.stat().st_size,
-                "checksum": _sha256(layout_path.read_bytes()),
-            },
-        },
-    }
-    if spec.backend == "casadi":
-        function_paths = tuple(
-            location.backend_dir / name
-            for name in ("continuous.casadi", "constrain.casadi", "discrete.casadi")
-        )
-        cast(dict[str, object], manifest["files"]).update(
-            {
-                role.value: {
-                    "path": path.name,
-                    "size": path.stat().st_size,
-                    "checksum": _sha256(path.read_bytes()),
-                }
-                for role, path in zip(
-                    (
-                        ArtifactFile.CONTINUOUS_FUNCTION,
-                        ArtifactFile.CONSTRAIN_FUNCTION,
-                        ArtifactFile.DISCRETE_FUNCTION,
-                    ),
-                    function_paths,
-                    strict=True,
-                )
-            }
-        )
-    _write_json(location.manifest_path, manifest)
-    return backend_artifact(location, cache_hit=False)
-
-
-def load_plan_artifact(location: BackendArtifactLocation) -> PyCompiledPlan | None:
-    """Load and validate a plan shared by backend artifacts for one system."""
-    manifest_path = location.plan_dir / "manifest.json"
-    if not manifest_path.is_file():
-        return None
-    manifest_path, manifest = read_artifact_manifest(
-        manifest_path, expected_kind="plan"
-    )
-    if (
-        manifest.get("plan_schema_version") != PLAN_SCHEMA_VERSION
-        or manifest.get("system_key") != location.system_key
-        or manifest.get("plan_key") != location.plan_key
-        or manifest.get("compiler_fingerprint") != _compiler_fingerprint()
-    ):
-        raise ValueError(f"Unsupported FlyRuler plan artifact: {manifest_path}")
-    plan_path = artifact_file(manifest_path, manifest, ArtifactFile.COMPILED_PLAN)
-    plan_bytes = plan_path.read_bytes()
-    return PyCompiledPlan.from_artifact_bytes(plan_bytes)
-
-
-def read_backend_manifest(path: str | Path) -> tuple[Path, dict[str, object]]:
-    return read_artifact_manifest(path, expected_kind="backend")

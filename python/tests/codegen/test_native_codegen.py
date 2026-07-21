@@ -68,6 +68,11 @@ def test_native_discrete_outputs_match_casadi(tmp_path) -> None:
 
     assert native.artifact is not None
     manifest = json.loads(native.artifact.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["schema_version"] == 2
+    assert manifest["key"] == native.artifact.key
+    assert manifest["metadata"]["module_name"].startswith("_fly_ruler_native_")
+    assert native.artifact.dependency("backend").key == model.artifact.key
+    assert native.artifact.file(fr.ArtifactFile.COMPILED_PLAN).is_file()
     assert set(manifest["files"]) == {
         "native_module",
         "generated_c_source",
@@ -80,7 +85,7 @@ def test_native_discrete_outputs_match_casadi(tmp_path) -> None:
     }
     assert not ({"module", "core_artifact", "source_checksums"} & manifest.keys())
     with patch(
-        "fly_ruler_core.codegen.api.generate_native_code",
+        "fly_ruler_core.codegen.casadi.native.generate_native_code",
         side_effect=AssertionError("native generation must not run on a cache hit"),
     ):
         cached = codegen(model, NativeCodegenSpec())

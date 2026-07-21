@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, overload
 
-from .project import CodegenProject
-from .spec import (
+from .casadi.project import CodegenProject
+from .casadi.spec import (
     CodegenSpec,
     CppProjectCodegenSpec,
     NativeCodegenSpec,
     Px4ModuleCodegenSpec,
 )
+from .errors import BackendCapabilityError
 
 if TYPE_CHECKING:
     import casadi as ca
@@ -36,7 +37,7 @@ def codegen(
 def codegen(model: CompiledModel[ca.SX], spec: CodegenSpec) -> object:
     """Generate a native module or standalone project from a CasADi model."""
     try:
-        from .api import codegen as generate
+        from .casadi.api import codegen as generate
     except ModuleNotFoundError as error:
         if error.name not in {"casadi", "pybind11"}:
             raise
@@ -48,6 +49,7 @@ def codegen(model: CompiledModel[ca.SX], spec: CodegenSpec) -> object:
 
 __all__ = [
     "CodegenProject",
+    "BackendCapabilityError",
     "CodegenSpec",
     "CppProjectCodegenSpec",
     "NativeCodegenSpec",

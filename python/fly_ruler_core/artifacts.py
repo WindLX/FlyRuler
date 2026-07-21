@@ -1,7 +1,14 @@
-"""Shared generated-model artifacts.
+"""Public descriptions of compiled files and generated runtime functions.
 
-This module sits between ``codegen`` and ``runtime`` so neither layer needs to
-import the other for function signatures or generated module containers.
+The compiler owns an in-memory :class:`CompiledModel`, while the internal
+artifact store owns durable files.  :class:`Artifact` is the deliberately small
+boundary between them: it is an immutable, already validated snapshot of one
+manifest and its dependency graph.  Runtime and user code can therefore locate
+files without knowing the cache directory layout or parsing JSON themselves.
+
+Artifact objects never publish, repair, or lazily discover files.  Those
+operations belong to ``artifact_store`` so checksum validation and dependency
+cycle detection have exactly one implementation.
 """
 
 from __future__ import annotations
@@ -16,6 +23,7 @@ from typing import Any, Generic, Literal, Protocol, TypeAlias, TypedDict, TypeVa
 ArrayT = TypeVar("ArrayT")
 ArrayCovT = TypeVar("ArrayCovT", covariant=True)
 ArtifactKind = Literal["system", "plan", "backend", "native", "project"]
+ArtifactCachePolicy = Literal["reuse", "rebuild", "readonly", "off"]
 
 
 class ArtifactFile(StrEnum):
@@ -43,18 +51,70 @@ class ArtifactFile(StrEnum):
 
 @dataclass(frozen=True)
 class Artifact:
-    """Identity and location of a persistent compilation artifact."""
+    """Immutable view of a validated manifest and all of its dependencies.
+
+    ``files`` contains the union of this artifact's files and the files exposed
+    by its dependencies.  The store rejects duplicate roles while loading, so
+    ``file(ArtifactFile.COMPILED_PLAN)`` is unambiguous even when called on a
+    backend or native artifact.  ``dependencies`` retains the named graph for
+    callers that need provenance rather than a file.
+    """
 
     kind: ArtifactKind
     key: str
     path: Path
-    system_path: Path
-    manifest_path: Path
     cache_hit: bool
     files: Mapping[ArtifactFile, Path]
+    dependencies: Mapping[str, Artifact]
+    metadata: Mapping[str, object]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "files", MappingProxyType(dict(self.files)))
+        object.__setattr__(
+            self, "dependencies", MappingProxyType(dict(self.dependencies))
+        )
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+    @property
+    def manifest_path(self) -> Path:
+        """Path to the manifest that produced this validated description."""
+        return self.path / "manifest.json"
+
+    def file(self, role: ArtifactFile) -> Path:
+        """Return the unique file assigned to *role* in the dependency graph."""
+        try:
+            return self.files[role]
+        except KeyError as error:
+            raise KeyError(
+                f"FlyRuler {self.kind} artifact {self.key!r} has no {role.value!r} file"
+            ) from error
+
+    def dependency(self, kind: str) -> Artifact:
+        """Return the unique direct or transitive dependency of ``kind``.
+
+        Manifest dependency names describe edges (for example ``backend``),
+        while ``Artifact.kind`` describes the node.  Searching by node kind
+        keeps the public query stable when an intermediate artifact gains a
+        differently named edge.
+        """
+        matches: dict[tuple[str, str], Artifact] = {}
+        pending = list(self.dependencies.values())
+        while pending:
+            artifact = pending.pop()
+            if artifact.kind == kind:
+                matches[(artifact.kind, artifact.key)] = artifact
+            pending.extend(artifact.dependencies.values())
+        if not matches:
+            raise KeyError(
+                f"FlyRuler {self.kind} artifact {self.key!r} has no {kind!r} dependency"
+            )
+        if len(matches) != 1:
+            keys = ", ".join(sorted(key for _artifact_kind, key in matches))
+            raise ValueError(
+                f"FlyRuler {self.kind} artifact {self.key!r} has ambiguous "
+                f"{kind!r} dependencies: {keys}"
+            )
+        return next(iter(matches.values()))
 
 
 class StepFn(Protocol[ArrayT]):

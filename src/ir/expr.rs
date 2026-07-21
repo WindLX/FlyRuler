@@ -9,6 +9,25 @@ use super::serde_helpers::{
 };
 use crate::model::{DType, Dimension};
 
+/// One statically known component of normal Python indexing.
+///
+/// This is deliberately separate from ``Literal``. A tuple such as ``M[1, 2]``
+/// is a pair of axis selectors, not a one-dimensional integer array used for
+/// advanced indexing. Keeping that distinction in the IR lets every backend
+/// preserve NumPy indexing semantics without guessing from JSON values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum IndexItem {
+    #[serde(rename = "integer")]
+    Integer { value: isize },
+    #[serde(rename = "slice")]
+    Slice {
+        start: Option<isize>,
+        stop: Option<isize>,
+        step: Option<isize>,
+    },
+}
+
 // ---------------------------------------------------------------------------
 // ExprNode — recursive expression tree with strong types
 // ---------------------------------------------------------------------------
@@ -20,6 +39,11 @@ pub enum ExprNode {
     List {
         #[serde(default)]
         items: Vec<ExprNode>,
+    },
+    #[serde(rename = "index")]
+    Index {
+        #[serde(default)]
+        items: Vec<IndexItem>,
     },
     #[serde(rename = "expr")]
     Expr {
@@ -80,6 +104,12 @@ pub enum ExprNode {
         path: String,
         name: String,
         resource_kind: ResourceKind,
+        #[serde(default)]
+        #[serde(
+            serialize_with = "serialize_dim_opt",
+            deserialize_with = "deserialize_dim_opt"
+        )]
+        output_dim: Option<Dimension>,
     },
 }
 

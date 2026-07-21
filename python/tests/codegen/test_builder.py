@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 
 from fly_ruler_core.codegen import NativeCodegenSpec
-from fly_ruler_core.codegen import native_builder as builder
+from fly_ruler_core.codegen.casadi import builder
 
 
 def test_build_native_module_uses_current_python(monkeypatch, tmp_path):
@@ -22,7 +22,7 @@ def test_build_native_module_uses_current_python(monkeypatch, tmp_path):
         if "--build" in cmd:
             artifact.write_bytes(b"native")
 
-    monkeypatch.setattr(builder, "_ensure_cmake", lambda: "cmake")
+    monkeypatch.setattr(builder.shutil, "which", lambda _name: "cmake")
     monkeypatch.setattr(builder.subprocess, "run", fake_run)
     monkeypatch.setattr(builder.platform, "system", lambda: "Linux")
 

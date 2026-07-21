@@ -117,6 +117,6 @@ fn check_expr_refs(
                 check_expr_refs(item, signals, resources, resource_kinds, diags, location);
             }
         }
-        ExprNode::Literal { .. } => {}
+        ExprNode::Index { .. } | ExprNode::Literal { .. } => {}
     }
 }

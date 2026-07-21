@@ -8,27 +8,35 @@ its non-zero predecessors.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 # Type: per-stage list of (j, w) pairs for non-zero a_ij
 _ActiveWeights = tuple[tuple[tuple[int, float], ...], ...]
 _ActiveB = tuple[tuple[int, float], ...]
 
 
-def _sparsify_a(
-    a: tuple[tuple[float, ...], ...],
-) -> _ActiveWeights:
-    """Pre-compute ``[(j, a_ij) for each stage where a_ij != 0]``."""
-    return tuple(tuple((j, w) for j, w in enumerate(row) if w != 0.0) for row in a)
-
-
-def _sparsify_b(b: tuple[float, ...]) -> _ActiveB:
-    """Pre-compute ``[(j, b_j) where b_j != 0]``."""
-    return tuple((j, w) for j, w in enumerate(b) if w != 0.0)
-
-
 @dataclass(frozen=True)
 class ButcherTableau:
     """Explicit Runge-Kutta method in Butcher tableau form.
+
+    一个 s 级的显式 RK 方法由下式定义：
+
+        k_i = f( t_n + c_i·h,  y_n + h·Σ_{j=1}^{i-1} a_{ij}·k_j )
+        y_{n+1} = y_n + h·Σ_{i=1}^{s} b_i·k_i
+
+    其中 a_{ij} 构成严格下三角矩阵（显式方法无需迭代求解）。
+
+    Butcher 表排列如下：
+
+        c_1 | a_11  a_12  ...  a_1s
+        c_2 | a_21  a_22  ...  a_2s
+        ... |  ...
+        c_s | a_s1  a_s2  ...  a_ss
+        -----------------------------
+            | b_1   b_2   ...  b_s
+
+    由于 a 矩阵中常含大量零元素，本类在构造时自动生成稀疏版本
+    ``active_weights`` 与 ``active_b``，用于无分支的步进计算。
 
     Attributes
     ----------
@@ -38,15 +46,21 @@ class ButcherTableau:
         Global order of accuracy.
     c:
         Stage time-points (length *s*).
+        各级的时间点（长度为 s）。
     a:
         Lower-triangular coefficient matrix (*s* × *s*).
+        下三角系数矩阵，a[i][j] 对应级 i 对前级 j 的权重。
     b:
         Output weights (length *s*).
+        输出权重（长度为 s）。
     active_weights:
         Per-stage sparse maps of ``(j, a_ij)`` for non-zero entries.
         Stage *i* only iterates its active predecessors.
+        每个级 i 的活跃前驱列表，格式为 ``(j, a_ij)``，
+        只包含非零项。步进时可直接迭代这些对，避免条件判断。
     active_b:
         Sparse map of ``(j, b_j)`` for non-zero output weights.
+        输出权重的稀疏形式，同样只保留非零项。
     """
 
     name: str
@@ -58,9 +72,21 @@ class ButcherTableau:
     active_weights: _ActiveWeights = field(init=False)
     active_b: _ActiveB = field(init=False)
 
+    @staticmethod
+    def _sparsify_a(
+        a: tuple[tuple[float, ...], ...],
+    ) -> _ActiveWeights:
+        """Pre-compute ``[(j, a_ij) for each stage where a_ij != 0]``."""
+        return tuple(tuple((j, w) for j, w in enumerate(row) if w != 0.0) for row in a)
+
+    @staticmethod
+    def _sparsify_b(b: tuple[float, ...]) -> _ActiveB:
+        """Pre-compute ``[(j, b_j) where b_j != 0]``."""
+        return tuple((j, w) for j, w in enumerate(b) if w != 0.0)
+
     def __post_init__(self) -> None:
-        object.__setattr__(self, "active_weights", _sparsify_a(self.a))
-        object.__setattr__(self, "active_b", _sparsify_b(self.b))
+        object.__setattr__(self, "active_weights", ButcherTableau._sparsify_a(self.a))
+        object.__setattr__(self, "active_b", ButcherTableau._sparsify_b(self.b))
 
     @property
     def stages(self) -> int:
@@ -72,15 +98,53 @@ class ButcherTableau:
 # Registered tableaux
 # =========================================================================
 
-_TABLEAUX: dict[str, ButcherTableau] = {}
+
+class _TableauRegistry:
+    """Central registry for all known Butcher tableaux and their aliases."""
+
+    _tableaux: ClassVar[dict[str, ButcherTableau]] = {}
+    _aliases: ClassVar[dict[str, str]] = {
+        # ---- 别名映射，方便用户使用常见短名 ----
+        # Euler 方法
+        "ode1": "euler",
+        # 中点法（别名与原名相同，此处列出仅为体现显式意图）
+        "midpoint": "midpoint",
+        # Heun 方法
+        "ode2": "heun",
+        # Bogacki‑Shampine（三阶嵌入对）
+        "bogacki_shampine": "bogacki-shampine",
+        "ode3": "bogacki-shampine",
+        # 经典四阶 RK4
+        "rk4": "rk4",
+        "ode4": "rk4",
+        # Dormand‑Prince 5(4) 嵌入对
+        "dormand_prince5": "dormand-prince_5",
+        "dopri5": "dormand-prince_5",
+        "ode5": "dormand-prince_5",
+        # Dormand‑Prince 8(7) 嵌入对 (DOP853)
+        "dormand_prince8": "dormand-prince_8",
+        "dop853": "dormand-prince_8",
+        "ode8": "dormand-prince_8",
+    }
+
+    @classmethod
+    def register(cls, tableau: ButcherTableau) -> ButcherTableau:
+        """Add a tableau to the registry (key derived from its name)."""
+        key = tableau.name.lower().replace(" ", "_")
+        cls._tableaux[key] = tableau
+        return tableau
+
+    @classmethod
+    def get(cls, method: str) -> ButcherTableau | None:
+        """Look up a Butcher tableau by name or alias.
+
+        Returns ``None`` when *method* is not found.
+        """
+        key = cls._aliases.get(method.lower(), method.lower())
+        return cls._tableaux.get(key)
 
 
-def _register(t: ButcherTableau) -> ButcherTableau:
-    _TABLEAUX[t.name.lower().replace(" ", "_")] = t
-    return t
-
-
-EULER = _register(
+_TableauRegistry.register(
     ButcherTableau(
         name="Euler",
         order=1,
@@ -90,7 +154,7 @@ EULER = _register(
     )
 )
 
-MIDPOINT = _register(
+_TableauRegistry.register(
     ButcherTableau(
         name="Midpoint",
         order=2,
@@ -100,7 +164,7 @@ MIDPOINT = _register(
     )
 )
 
-HEUN = _register(
+_TableauRegistry.register(
     ButcherTableau(
         name="Heun",
         order=2,
@@ -110,7 +174,7 @@ HEUN = _register(
     )
 )
 
-BOGACKI_SHAMPINE = _register(
+_TableauRegistry.register(
     ButcherTableau(
         name="Bogacki-Shampine",
         order=3,
@@ -125,7 +189,7 @@ BOGACKI_SHAMPINE = _register(
     )
 )
 
-RK4 = _register(
+_TableauRegistry.register(
     ButcherTableau(
         name="RK4",
         order=4,
@@ -135,7 +199,7 @@ RK4 = _register(
     )
 )
 
-DORMAND_PRINCE_5 = _register(
+_TableauRegistry.register(
     ButcherTableau(
         name="Dormand-Prince 5",
         order=5,
@@ -179,7 +243,7 @@ DORMAND_PRINCE_5 = _register(
     )
 )
 
-DORMAND_PRINCE_8 = _register(
+_TableauRegistry.register(
     ButcherTableau(
         name="Dormand-Prince 8",
         order=8,
@@ -285,36 +349,10 @@ DORMAND_PRINCE_8 = _register(
     )
 )
 
-# Pre-built alias map for factory lookup
-ALIASES: dict[str, str] = {
-    # Euler
-    "ode1": "euler",
-    # Midpoint
-    "midpoint": "midpoint",
-    # Heun
-    "ode2": "heun",
-    # Bogacki-Shampine
-    "bogacki_shampine": "bogacki-shampine",
-    "ode3": "bogacki-shampine",
-    # RK4
-    "rk4": "rk4",
-    "ode4": "rk4",
-    # Dormand-Prince 5
-    "dormand_prince5": "dormand-prince_5",
-    "dopri5": "dormand-prince_5",
-    "ode5": "dormand-prince_5",
-    # Dormand-Prince 8
-    "dormand_prince8": "dormand-prince_8",
-    "dop853": "dormand-prince_8",
-    "ode8": "dormand-prince_8",
-}
-
 
 def get_tableau(method: str) -> ButcherTableau | None:
     """Look up a Butcher tableau by name or alias.
 
     Returns ``None`` when *method* is not found.
     """
-    method = method.lower()
-    key = ALIASES.get(method, method)
-    return _TABLEAUX.get(key)
+    return _TableauRegistry.get(method)

@@ -1,4 +1,16 @@
-"""Compiled model runtime wrapper."""
+"""Runtime ownership and public vector spaces for one compiled backend.
+
+A :class:`CompiledModel` joins three immutable descriptions: the Rust plan
+defines paths and slices, the generated module owns executable functions, and
+the backend owns array construction.  A persistent :class:`Artifact` is only
+provenance; execution remains valid without one when ``cache_policy='off'``.
+
+Continuous SO3 states illustrate why the views are plan-driven.  ``x`` stores
+four quaternion or nine matrix elements, while ``xdot`` stores the three
+tangent coordinates declared by dynamics.  Consumers must never infer one
+layout from the other by array length; ``VariableView`` exposes each compiled
+space independently.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +20,7 @@ from typing import Any, Generic, TypeVar, cast
 from .._core import PyCompiledPlan, PyVariableSpacePlan
 from ..artifacts import Artifact, ConstrainFn, DiscreteFn, GeneratedModule, StepFn
 from ..backend_spec import Backend
-from ..payloads import is_payload_ref, payload_ref_to_summary, resolve_payload_refs
+from ..payloads import PAYLOADS
 from .variable import VariableView
 
 ArrayT = TypeVar("ArrayT")
@@ -16,7 +28,13 @@ ArrayT = TypeVar("ArrayT")
 
 @dataclass
 class CompiledModel(Generic[ArrayT]):
-    """User-facing wrapper around a code-generated module."""
+    """Executable functions plus path-keyed views over every flat ABI vector.
+
+    During initialization, parameter payload refs are resolved once and then
+    handed to ``p`` as defaults.  ``x/xd/u/p.build`` converts named values into
+    backend-native flat vectors; ``x/xd/y/effects.read`` reverses that mapping.
+    The generated numerical functions themselves accept only flat vectors.
+    """
 
     module: GeneratedModule[ArrayT]
     plan: PyCompiledPlan
@@ -45,7 +63,9 @@ class CompiledModel(Generic[ArrayT]):
         self.u = self._view(self.plan.u_plan)
         self.p = self._view(
             self.plan.p_plan,
-            defaults=resolve_payload_refs(self.plan.param_defaults),
+            defaults=cast(
+                dict[str, object], PAYLOADS.resolve(self.plan.param_defaults)
+            ),
         )
         self.y = self._view(self.plan.y_plan, buildable=False)
         self.effects = self._view(self.plan.effect_plan, buildable=False)
@@ -92,7 +112,7 @@ class CompiledModel(Generic[ArrayT]):
 
     @property
     def param_defaults(self) -> dict[str, object]:
-        return cast(dict[str, object], resolve_payload_refs(self.plan.param_defaults))
+        return cast(dict[str, object], PAYLOADS.resolve(self.plan.param_defaults))
 
     def _view(
         self,
@@ -158,7 +178,7 @@ def _generated_code_interface_markdown(model: CompiledModel[Any]) -> list[str]:
         "",
         "### Files",
         "",
-        "- source: `Artifact.files[ArtifactFile.BACKEND_SOURCE]`",
+        "- source: `Artifact.file(ArtifactFile.BACKEND_SOURCE)`",
         "- assets: referenced by the adjacent artifact `manifest.json` when "
         "external payloads are used",
         "- layout: `generated_<backend>_layout.md` in the same backend artifact",
@@ -258,8 +278,8 @@ def _layout_section_markdown(
 def _default_markdown(value: object, include_defaults: bool) -> str:
     if value is None:
         return ""
-    if is_payload_ref(value):
-        summary = payload_ref_to_summary(cast(dict[str, object], value))
+    if PAYLOADS.is_ref(value):
+        summary = cast(dict[str, object], PAYLOADS.for_json(value))
         return str(summary["summary"])
     if not include_defaults:
         return "inline default"

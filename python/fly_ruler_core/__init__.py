@@ -36,12 +36,12 @@ from .api import (
 )
 from .api.math_namespace import MathNamespace, math
 from .api.resource_namespace import ResourceNamespace, resource
-from .artifact_store import ArtifactCachePolicy, ArtifactStore
-from .artifacts import Artifact, ArtifactFile
+from .artifacts import Artifact, ArtifactCachePolicy, ArtifactFile
 from .backend_spec import Backend
 from .basic import Dimension, DType, ManifoldType, SO3Integrator, SO3Representation
 from .compiler import Compiler, CompilerSpec
 from .integrator.tableau import ButcherTableau, get_tableau
+from .jax_runtime import JaxRuntimePolicy, configure_jax_runtime
 from .runtime import (
     CompiledModel,
     VariableInfo,
@@ -63,7 +63,8 @@ __all__ = [
     "Artifact",
     "ArtifactFile",
     "ArtifactCachePolicy",
-    "ArtifactStore",
+    "JaxRuntimePolicy",
+    "configure_jax_runtime",
     "backends",
     # Builder
     "PyIrBuilder",

@@ -16,21 +16,21 @@ else:
 
 
 def _numpy_codegen() -> Any:
-    from .codegen.numpy_backend import NumPyCodeGen
+    from .codegen.python import PythonBackend, PythonModuleGenerator
 
-    return NumPyCodeGen()
+    return PythonModuleGenerator(PythonBackend.NUMPY)
 
 
 def _jax_codegen() -> Any:
-    from .codegen.jax_backend import JAXCodeGen
+    from .codegen.python import PythonBackend, PythonModuleGenerator
 
-    return JAXCodeGen()
+    return PythonModuleGenerator(PythonBackend.JAX)
 
 
 def _casadi_codegen() -> Any:
-    from .codegen.casadi_backend import CasADiCodeGen
+    from .codegen.python import PythonBackend, PythonModuleGenerator
 
-    return CasADiCodeGen()
+    return PythonModuleGenerator(PythonBackend.CASADI)
 
 
 def _numpy_runtime() -> type[RuntimeOps[NumpyArray]]:

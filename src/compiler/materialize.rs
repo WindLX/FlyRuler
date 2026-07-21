@@ -432,7 +432,7 @@ fn infer_dim(node: &ExprNode) -> Dimension {
         ExprNode::Expr { shape, .. } => shape.unwrap_or(Dimension::Scalar()),
         ExprNode::Literal { shape, .. } => *shape,
         ExprNode::Signal { dim, .. } => *dim,
-        ExprNode::List { .. } => Dimension::Scalar(),
+        ExprNode::List { .. } | ExprNode::Index { .. } => Dimension::Scalar(),
         ExprNode::Resource { .. } => Dimension::Scalar(),
     }
 }

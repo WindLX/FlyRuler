@@ -16,6 +16,14 @@ mod tests {
         }
     }
 
+    fn shape_literal(shape: &[usize]) -> ExprNode {
+        ExprNode::Literal {
+            dtype: DType::Float,
+            shape: Dimension::Vector(shape.len()),
+            value: serde_json::json!(shape),
+        }
+    }
+
     fn expr_op(op: &str, args: Vec<ExprNode>) -> ExprNode {
         ExprNode::Expr {
             op: op.to_string(),
@@ -159,6 +167,30 @@ mod tests {
     }
 
     #[test]
+    fn test_matmul_matrix_one_column_accepts_scalar_storage() {
+        let node = expr_op(
+            "matmul",
+            vec![
+                lit_shape(Dimension::Matrix(3, 1)),
+                lit_shape(Dimension::Scalar()),
+            ],
+        );
+        assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(3)));
+    }
+
+    #[test]
+    fn test_matmul_one_by_one_and_scalar_is_scalar() {
+        let node = expr_op(
+            "matmul",
+            vec![
+                lit_shape(Dimension::Matrix(1, 1)),
+                lit_shape(Dimension::Scalar()),
+            ],
+        );
+        assert_eq!(infer_expr_dim(&node), Some(Dimension::Scalar()));
+    }
+
+    #[test]
     fn test_dot_is_scalar() {
         let node = expr_op(
             "dot",
@@ -203,9 +235,12 @@ mod tests {
     }
 
     #[test]
-    fn test_reshape_passes_through() {
-        let node = expr_op("reshape", vec![lit_shape(Dimension::Vector(6))]);
-        assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(6)));
+    fn test_reshape_uses_declared_target_shape() {
+        let node = expr_op(
+            "reshape",
+            vec![lit_shape(Dimension::Vector(6)), shape_literal(&[2, 3])],
+        );
+        assert_eq!(infer_expr_dim(&node), Some(Dimension::Matrix(2, 3)));
     }
 
     #[test]
@@ -222,16 +257,16 @@ mod tests {
     }
 
     #[test]
-    fn test_concatenate_scalars() {
-        // concat([Scalar(), Scalar()]) → Vector(2)
+    fn test_concatenate_treats_scalars_as_single_storage_elements() {
         let node = expr_op(
             "concatenate",
             vec![list_node(vec![
                 lit_shape(Dimension::Scalar()),
+                lit_shape(Dimension::Vector(2)),
                 lit_shape(Dimension::Scalar()),
             ])],
         );
-        assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(2)));
+        assert_eq!(infer_expr_dim(&node), Some(Dimension::Vector(4)));
     }
 
     #[test]

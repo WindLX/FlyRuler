@@ -2,7 +2,7 @@
 
 本文档描述 `fly_ruler_core` 的设计目标、模块边界、核心数据流、Python↔Rust FFI 交互边界与扩展约束，用于支持内核开发与架构讨论。
 
-> 更新日期: 2026-06-07 | 状态: post Phase M + Jinja2 template engine
+> 更新日期: 2026-07-21 | 状态: typed IR metadata + persistent artifacts + two-stage codegen
 
 ## 1. 设计目标
 
@@ -36,11 +36,14 @@ Rust 内核
 ═══════════════════ FFI 边界 ════════════════════
         │  返回 PyCompiledPlan（path-keyed 只读元数据）
         ▼
-Python 运行时层（compiler.py → CodeGen → CompiledModel）
-  ├── CodeGen 源码生成（StructuralCodeGen → Jinja2 模板 → NumPy/CasADi/JAX backend）
+Python backend 编译层（compiler.py → PythonModuleGenerator → CompiledModel）
+  ├── 结构生成（layout/Block/system/integrator/SO3 Jinja2 模板）
+  ├── 显式表达式 lowering（NumPy/JAX 或 CasADi）
   ├── 生成的纯 Python 源码（unpack/pack helpers, block functions, system orchestration）
   ├── 平坦向量 ↔ 结构化 SymbolGroup 转换
   └── 内联 Butcher tableau 积分器（discrete_fn 返回单步积分）
+        │
+        └── CasADi CompiledModel 可继续生成 native Python / C++ / PX4 project
 ```
 
 ## 3. FFI 交互边界详解
@@ -96,7 +99,7 @@ Compiler.compile(builder)
        └─ PyCompiledPlan ◄────────────────────┘
               │
               ├─ .routing          → PyConnectionPlan (sink_path → source_path)
-              ├─ .layout           → PyVectorLayout (6 × SignalMapping + manifold_indices)
+              ├─ .layout           → PyVectorLayout (6 × SignalMapping + manifold_segments)
               ├─ .contexts         → [PyBlockContext] (按执行序)
               ├─ .*_plan           → PySlicePlan / PyVariableSpacePlan
               ├─ .block_programs   → {block_path: PyBlockProgram}
@@ -137,9 +140,9 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 
 **关键设计决策**：
 - **CodeGen-first**：不再有 AST 解释执行。所有运行时逻辑内联为生成的 Python 源码。
-- 三个 CodeGen backend（NumPy/CasADi/JAX）通过 `StructuralCodeGen` Template Method + Jinja2 模板共享结构逻辑，仅表达式 lowering 不同。
+- 三个 backend 由一个显式 `PythonModuleGenerator` 生成结构；NumPy/JAX 共用 NumPy-like expression lowerer，CasADi 使用独立 lowerer，不通过 subclass hook 或多重继承改变行为。
 - Rust 不参与执行——不需要 GIL 持有、不涉及 numpy 内存传递。
-- 唯一在执行时跨越 FFI 的调用是 `get_op_spec(op_name)`（查找操作符的后端方法名，返回字符串，仅在源码生成时使用）。
+- `get_op_spec(op_name)` 仅在源码生成期读取 registry；生成模块执行时没有 Rust FFI 调用。
 
 ### 3.4 跨边界对象总览
 
@@ -151,11 +154,11 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
 | Rust→Python | 编译   | `PyCompiledPlan`             | 完整编译产物（只读）                       |
 | Rust→Python | 编译   | `PyBlockContext[]`           | 每块执行上下文（path, slices, routes）     |
 | Rust→Python | 编译   | `PyBlockProgram[]`           | 每块表达式程序（PyExprNode 树）            |
-| Rust→Python | 编译   | `PyVectorLayout`             | 6 路 SignalMapping + manifold_indices      |
+| Rust→Python | 编译   | `PyVectorLayout`             | 6 路 SignalMapping + typed manifold segments |
 | Rust→Python | 编译   | `PyConnectionPlan`           | 路由表（sink→source）                      |
 | Rust→Python | 编译   | `PySlicePlan` × 6            | 平坦向量切片方案                           |
 | Rust→Python | 编译   | `PyVariableSpacePlan` × 6    | 变量空间元数据（refs + defaults）          |
-| Rust→Python | 运行时 | `get_op_spec(op)`            | 唯一的执行时 FFI 调用（返回字符串）        |
+| Rust→Python | 生成期 | `get_op_spec(op)`            | lowering 读取经过 capability 审查的操作信息 |
 
 ### 3.5 不跨越 FFI 边界的内容
 

@@ -13,7 +13,7 @@ use pyo3::types::PyDict;
 use crate::{
     compiler::{layout::EffectLayout, plan::SlicePlan},
     ffi::runtime::{PyVariableRefPlan, PyVariableSpacePlan},
-    ir::{ExprNode, PortDecl, PortIr, SystemIr},
+    ir::{ExprNode, IndexItem, PortDecl, PortIr, SystemIr},
     model::path::{BLOCK_SEPARATOR, port_name, qualified_name, split_port_path},
 };
 
@@ -96,6 +96,27 @@ pub fn expr_node_to_py(node: &ExprNode, py: Python<'_>) -> PyResult<Py<PyAny>> {
             let py_items = pyo3::types::PyList::new(py, &py_items_vals)?;
             dict.set_item("items", py_items)?;
         }
+        ExprNode::Index { items } => {
+            dict.set_item("kind", "index")?;
+            let py_items = pyo3::types::PyList::empty(py);
+            for item in items {
+                let selector = PyDict::new(py);
+                match item {
+                    IndexItem::Integer { value } => {
+                        selector.set_item("kind", "integer")?;
+                        selector.set_item("value", value)?;
+                    }
+                    IndexItem::Slice { start, stop, step } => {
+                        selector.set_item("kind", "slice")?;
+                        selector.set_item("start", start)?;
+                        selector.set_item("stop", stop)?;
+                        selector.set_item("step", step)?;
+                    }
+                }
+                py_items.append(selector)?;
+            }
+            dict.set_item("items", py_items)?;
+        }
         ExprNode::Expr {
             op,
             args,
@@ -167,11 +188,15 @@ pub fn expr_node_to_py(node: &ExprNode, py: Python<'_>) -> PyResult<Py<PyAny>> {
             path,
             name,
             resource_kind,
+            output_dim,
         } => {
             dict.set_item("kind", "resource")?;
             dict.set_item("path", path)?;
             dict.set_item("name", name)?;
             dict.set_item("resource_kind", resource_kind.to_string())?;
+            if let Some(dim) = output_dim {
+                dict.set_item("output_dim", dim.to_vec())?;
+            }
         }
     }
     Ok(dict.into())

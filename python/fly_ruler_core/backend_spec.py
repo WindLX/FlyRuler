@@ -1,23 +1,49 @@
-"""Backend interface objects shared by compiler and runtime.
+"""Typed boundary joining one generator dialect with one runtime array ABI.
 
-This module is intentionally dependency-light: it must not import runtime
-packages, code generation packages, or optional numerical libraries.  It is
-the stable boundary object used by ``backends.py``, ``compiler.py`` and the
-compiled model runtime.
+This module is intentionally dependency-light: it imports neither optional
+numerical libraries nor concrete generator implementations. ``backends.py``
+constructs a :class:`Backend` from two lazy factories, Compiler asks it for a
+generator, and VariableView delegates flat-vector packing to its runtime side.
+Keeping those factories together prevents a CasADi-generated module from being
+paired accidentally with NumPy's matrix conversion rules.
+
+``MissingBackend`` preserves importability of the public namespace when an
+extra is absent, but it is not a fallback backend. Every operation raises an
+installation error immediately; FlyRuler never changes numerical semantics by
+silently selecting another backend.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Generic, NoReturn, Protocol, TypeVar
+from typing import Any, Generic, NoReturn, Protocol, TypeVar
 
-if TYPE_CHECKING:
-    from .codegen.backend import CodeGenBackend
-else:
-    CodeGenBackend = Any
+from ._core import PyCompiledPlan
+from .artifacts import GeneratedModule, ResourceMap
+from .basic import SO3Integrator
 
 ArrayT = TypeVar("ArrayT")
+
+
+class BackendGenerator(Protocol):
+    """Internal compiler boundary implemented by Python module generators."""
+
+    def compile(
+        self,
+        plan: PyCompiledPlan,
+        resource_map: ResourceMap | None = None,
+        dt: float = 0.01,
+        integrator: str = "euler",
+        so3_integrator: SO3Integrator = "rkmk",
+    ) -> GeneratedModule[object]: ...
+
+    def restore(
+        self,
+        plan: PyCompiledPlan,
+        source_code: str,
+        resource_map: ResourceMap | None = None,
+    ) -> GeneratedModule[object]: ...
 
 
 class RuntimeOps(Protocol[ArrayT]):
@@ -47,7 +73,7 @@ class Backend(Generic[ArrayT]):
     """A matched codegen + runtime backend pair."""
 
     name: str
-    codegen_factory: Callable[[], CodeGenBackend]
+    codegen_factory: Callable[[], BackendGenerator]
     runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
     _runtime: RuntimeOps[ArrayT] | None = field(default=None, init=False, repr=False)
 
@@ -77,7 +103,7 @@ class Backend(Generic[ArrayT]):
     def concatenate(self, arrays: list[ArrayT], axis: int = 0) -> ArrayT:
         return self.runtime.concatenate(arrays, axis=axis)
 
-    def create_codegen(self) -> CodeGenBackend:
+    def create_codegen(self) -> BackendGenerator:
         return self.codegen_factory()
 
 
@@ -115,8 +141,8 @@ class MissingBackend(Generic[ArrayT]):
     def concatenate(self, arrays: list[ArrayT], axis: int = 0) -> ArrayT:
         self._raise()
 
-    def create_codegen(self) -> CodeGenBackend:
+    def create_codegen(self) -> BackendGenerator:
         self._raise()
 
 
-__all__ = ["Backend", "MissingBackend", "RuntimeOps"]
+__all__ = ["Backend", "BackendGenerator", "MissingBackend", "RuntimeOps"]

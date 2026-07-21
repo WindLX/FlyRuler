@@ -10,6 +10,7 @@ from unittest.mock import patch
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core.artifact_store import _ArtifactStore
 
 
 @fr.block
@@ -36,13 +37,25 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
     assert first.artifact.manifest_path.is_file()
     assert (first.artifact.path / "generated_numpy_layout.md").is_file()
     manifest = json.loads(first.artifact.manifest_path.read_text(encoding="utf-8"))
-    assert "dependencies" in manifest
+    assert set(manifest) == {
+        "schema_version",
+        "kind",
+        "key",
+        "metadata",
+        "dependencies",
+        "files",
+    }
+    assert manifest["schema_version"] == 2
     assert set(manifest["files"]) == {"backend_source", "layout"}
     assert not ({"source", "plan", "layout", "assets"} & manifest.keys())
     assert all(
         {"path", "size", "checksum"} == set(entry)
         for entry in manifest["files"].values()
     )
+    assert first.artifact.file(fr.ArtifactFile.SYSTEM_IR).is_file()
+    assert first.artifact.dependency("plan").kind == "plan"
+    assert first.artifact.dependency("system").kind == "system"
+    assert "ArtifactStore" not in fr.__all__
 
     restored = fr.Compiler.load_artifact(first.artifact.path)
     assert restored.artifact is not None
@@ -63,13 +76,13 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
             side_effect=AssertionError("Rust compiler must not run on a cache hit"),
         ),
         patch(
-            "fly_ruler_core.codegen.numpy_backend.NumPyCodeGen.compile",
+            "fly_ruler_core.codegen.python.generator.PythonModuleGenerator.compile",
             side_effect=AssertionError(
                 "structural lowering must not run on a cache hit"
             ),
         ),
         patch(
-            "fly_ruler_core.artifact_store.write_payload_npz",
+            "fly_ruler_core.payloads.PayloadRegistry.save",
             side_effect=AssertionError("assets must not be repacked on a cache hit"),
         ),
     ):
@@ -141,12 +154,12 @@ def test_casadi_functions_are_persisted_with_backend_artifact(tmp_path: Path) ->
         assert (model.artifact.path / name).is_file()
 
     restored = fr.Compiler.load_artifact(model.artifact.manifest_path)
-    from fly_ruler_core.codegen.casadi_functions import (
+    from fly_ruler_core.codegen.casadi.functions import (
         load_or_create_casadi_functions,
     )
 
     with patch(
-        "fly_ruler_core.codegen.casadi_functions.create_casadi_functions",
+        "fly_ruler_core.codegen.casadi.functions.create_casadi_functions",
         side_effect=AssertionError("symbolic graph must not be reconstructed"),
     ):
         functions = load_or_create_casadi_functions(restored)
@@ -192,6 +205,14 @@ def test_new_process_restores_external_payload(tmp_path: Path) -> None:
         LargeParameterSystem()
     )
     assert model.artifact is not None
+    with patch(
+        "fly_ruler_core.payloads.PayloadRegistry.save",
+        side_effect=AssertionError("warm compile must not recompress payloads"),
+    ):
+        warm = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
+            LargeParameterSystem()
+        )
+    assert warm.artifact is not None and warm.artifact.cache_hit
     script = """
 import sys
 import fly_ruler_core as fr
@@ -224,11 +245,9 @@ def test_second_backend_reuses_rust_plan(tmp_path: Path) -> None:
             fr.CompilerSpec(backend=fr.backends.casadi, artifact_dir=tmp_path)
         ).compile(ArtifactSystem())
     assert casadi_model.artifact is not None
-    numpy_manifest = numpy_model.artifact.manifest_path.read_text(encoding="utf-8")
-    casadi_manifest = casadi_model.artifact.manifest_path.read_text(encoding="utf-8")
     assert (
-        json.loads(numpy_manifest)["plan_key"]
-        == json.loads(casadi_manifest)["plan_key"]
+        numpy_model.artifact.dependency("plan").key
+        == casadi_model.artifact.dependency("plan").key
     )
 
 
@@ -257,6 +276,91 @@ def test_corrupt_artifact_is_rejected(tmp_path: Path) -> None:
     source.write_text("corrupt", encoding="utf-8")
     with pytest.raises(ValueError, match="checksum mismatch"):
         fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(ArtifactSystem())
+
+
+def test_missing_artifact_file_is_rejected(tmp_path: Path) -> None:
+    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
+        ArtifactSystem()
+    )
+    assert model.artifact is not None
+    model.artifact.file(fr.ArtifactFile.BACKEND_SOURCE).unlink()
+    with pytest.raises(ValueError, match="file is missing"):
+        fr.Compiler.load_artifact(model.artifact.path)
+
+
+def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
+    store = _ArtifactStore(tmp_path)
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    store.write_json(
+        first / "manifest.json",
+        {
+            "schema_version": 2,
+            "kind": "system",
+            "key": "first",
+            "metadata": {},
+            "dependencies": {"second": "../second/manifest.json"},
+            "files": {},
+        },
+    )
+    store.write_json(
+        second / "manifest.json",
+        {
+            "schema_version": 2,
+            "kind": "plan",
+            "key": "second",
+            "metadata": {},
+            "dependencies": {"first": "../first/manifest.json"},
+            "files": {},
+        },
+    )
+    with pytest.raises(ValueError, match="dependency cycle"):
+        store.open(first)
+
+
+def test_missing_artifact_dependency_is_rejected(tmp_path: Path) -> None:
+    store = _ArtifactStore(tmp_path)
+    artifact_path = tmp_path / "backend"
+    store.write_json(
+        artifact_path / "manifest.json",
+        {
+            "schema_version": 2,
+            "kind": "backend",
+            "key": "backend",
+            "metadata": {},
+            "dependencies": {"plan": "../missing/manifest.json"},
+            "files": {},
+        },
+    )
+    with pytest.raises(FileNotFoundError, match="manifest not found"):
+        store.open(artifact_path)
+
+
+def test_duplicate_artifact_file_role_is_rejected(tmp_path: Path) -> None:
+    store = _ArtifactStore(tmp_path)
+    system_path = tmp_path / "system"
+    first_file = system_path / "system_ir.json"
+    store.write_bytes(first_file, b"{}")
+    system = store.publish(
+        system_path,
+        kind="system",
+        key="system",
+        metadata={},
+        dependencies={},
+        files={fr.ArtifactFile.SYSTEM_IR: first_file},
+    )
+    plan_path = tmp_path / "plan"
+    conflicting_file = plan_path / "other_system_ir.json"
+    store.write_bytes(conflicting_file, b'{"different": true}')
+    with pytest.raises(ValueError, match="Duplicate artifact file role"):
+        store.publish(
+            plan_path,
+            kind="plan",
+            key="plan",
+            metadata={},
+            dependencies={"system": system},
+            files={fr.ArtifactFile.SYSTEM_IR: conflicting_file},
+        )
 
 
 def test_deep_expression_plan_round_trip(tmp_path: Path) -> None:

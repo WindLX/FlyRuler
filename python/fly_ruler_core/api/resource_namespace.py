@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 
 from .._core import PyResource, _fr_resource, _get_current_builder
-from ..payloads import maybe_externalize_array
+from ..payloads import PAYLOADS
 
 
 class ResourceNamespace:
@@ -71,7 +71,7 @@ class ResourceNamespace:
 
         data = {
             "grid_points": [
-                maybe_externalize_array(
+                PAYLOADS.externalize(
                     arr,
                     kind="resource",
                     path=path,
@@ -79,7 +79,7 @@ class ResourceNamespace:
                 )
                 for index, arr in enumerate(grid_arrays)
             ],
-            "values": maybe_externalize_array(
+            "values": PAYLOADS.externalize(
                 values_arr,
                 kind="resource",
                 path=path,

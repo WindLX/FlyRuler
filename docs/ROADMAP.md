@@ -44,8 +44,8 @@
 | Phase G | `SignalKind::is_physical()` 包含 SystemOutput | IDEAL_API_DESIGN §13 | ✅ 已完成 | 从排除列表移除 SystemOutput |
 | Phase K | API 合规性测试套件 | IDEAL_API_DESIGN | ✅ 已完成 (69/69) | 全部测试通过 (2026-06-06) |
 | Phase L | Bug 修复: subsystem + norm + auto_expr_block | — | ✅ 已完成 | B1/B2/B3 全部修复 (2026-06-06) |
-| Phase H | CodeGen 框架搭建（CompilationReport → Python 生成） | COMPILER_BACKEND_DESIGN | ✅ 已完成 (2026-06-06) | NumPyCodeGen + GeneratedModel 34/34 测试通过 |
-| Phase H2 | CodeGen 后端架构重构（StructuralCodeGen 提取） | — | ✅ 已完成 (2026-06-06) | Template Method + 9 backend hooks，NumPyCodeGen 775→251 行 |
+| Phase H | CodeGen 框架搭建（CompilationReport → Python 生成） | COMPILER_BACKEND_DESIGN | ✅ 已完成 (2026-06-06) | 初代 Python backend generator 验证通过 |
+| Phase H2 | CodeGen 后端架构重构（旧继承方案） | — | ✅ 已被 2026-07 显式 generator/lowerer 架构取代 | 历史实现不再保留 |
 | Phase I | `GeneratedModel` + 语义化接口 + Hook 完善 + TDD | RUNTIME_API_DESIGN | ✅ 已完成 (2026-06-06) | Hook 9→17、ModelMixin 提取、dt、backend 选择、测试 51→66 |
 | Phase J | 移除 eval 模式（CodeGen 稳定后） | COMPILER_BACKEND_DESIGN §10.1 | ✅ 已完成 (2026-06-06) | 删除 evaluator.py/test_runtime_programs.py，CompiledModel 统一为 codegen 生成 |
 | Phase N | Rust 编译器维度推断增强 + 测试补全 | — | ✅ 已完成 (2026-06-07) | infer_op_dim 70+ ops、infer_expr_dim_strict 警告、concatenate/stack 维度推断修复、op 参数维度验证、消除 unwrap、Rust 179→204 tests |
@@ -327,7 +327,7 @@ Phase 4（当前）：文档更新 + 深度 Jinja2 模板化（continuous_fn, co
 - `tests/test_codegen_backends.py` — 跨后端一致性测试（可选依赖）
 
 **修改文件**:
-- `codegen/__init__.py` — 导出 CasADiCodeGen/JAXCodeGen
+- `codegen/__init__.py` — 导出 CasADi 二次 codegen public API
 - `codegen/backend.py` — 当时增加独立源码渲染抽象，现已改为内部 renderer
 - `codegen/structural_codegen.py` — renderer 与实例化阶段分离，文件管理现归 ArtifactStore
 - `compiler.py` — `_BACKENDS` 注册 3 个 backend
@@ -363,29 +363,23 @@ Phase 4（当前）：文档更新 + 深度 Jinja2 模板化（continuous_fn, co
 
 ---
 
-### Phase H2 — CodeGen 后端架构重构
+### Phase H2 — CodeGen 后端架构重构（历史）
 
 **时间**: 2026-06-06
 
-**核心改动**: 提取 `StructuralCodeGen` 基类，用 Template Method + Strategy 模式分离"结构代码生成"和"后端特定表达式降低"。新增 backend 只需覆盖 9 个 hook + `lower_expr()`。
+这一阶段曾采用继承和 backend hook 分离结构生成与表达式 lowering。2026-07 的审计发现该设计需要跨多个 mixin/ABC 追踪行为，并且容易为未知 operation 拼接不存在的 backend API，因此已经整体替换。
 
-**架构**:
+**当前替代架构**:
 ```
-CodeGenBackend (ABC)
-└── StructuralCodeGen (CodeGenBackend)   ← ~930 行结构逻辑 + Jinja2 模板
-    ├── Backend hooks (~25 个)：_alias, _import, _zeros(), _asarray(), ...
-    │   + 8 function-name hooks (_norm_fn, _array_fn, _concat_fn, ...)
-    │   + _discrete_fn_template (Jinja2 模板选择)
-    ├── 结构 emitter：_emit_unpack_pack, _emit_block_functions, ...
-    │   (部分已迁移到 Jinja2 模板，如 discrete_fn, so3_helpers)
-    └── generate() — 模板方法
+PythonModuleGenerator
+├── NumPyLikeExpressionLowerer (NumPy/JAX 显式分支)
+├── CasADiExpressionLowerer
+└── Jinja2 structural templates
 
-NumPyCodeGen (StructuralCodeGen)         ← ~270 行
-CasADiCodeGen / JAXCodeGen               ← ~410 / ~290 行
+CasADi second-stage codegen
+├── native Python
+├── C++ project
+└── PX4 module
 ```
 
-**设计决策**: Phase M 引入了 Jinja2 模板引擎（`discrete_fn.jinja2`, `discrete_fn_scan.jinja2`, `so3_helpers.jinja2`），解决了字符串 emit 在可读性、可调试性和跨 backend 兼容性上的痛点。模板通过 backend hook 属性（如 `_norm_fn`, `_where_fn`）参数化，同一模板适配 NumPy/CasADi/JAX。
-
-**新增文件**: `codegen/templates/`（`__init__.py` + 3 个 `.jinja2` 模板）
-**修改文件**: `codegen/structural_codegen.py`, `codegen/numpy_backend.py`, `codegen/casadi_backend.py`, `codegen/jax_backend.py`
-**验证**: 212 tests 通过 (Python), 179 tests 通过 (Rust)
+当前设计与维护规则见 `COMPILER_BACKEND_DESIGN.md`；历史 class 和 hook 已删除，不提供内部兼容层。

@@ -1,0 +1,92 @@
+#include "flyruler_model.hpp"
+
+#include <stdexcept>
+
+namespace {
+// CasADi reports evaluation failures as integer status codes. Translate the
+// boundary once so application code gets a normal C++ exception and generated
+// model methods remain small and deterministic.
+inline void check_status(int status, const char* name) {
+    if (status != 0) {
+        throw std::runtime_error(name);
+    }
+}
+} // namespace
+
+FlyRulerModel::FlyRulerModel() {
+    // Work arrays and memory handles are owned by the wrapper instance. This
+    // avoids heap allocation during continuous/discrete calls and lets users
+    // create one FlyRulerModel per simulation thread when parallel execution
+    // is required.
+    continuous_fn_incref();
+    constrain_fn_incref();
+    discrete_fn_incref();
+
+    continuous_mem_ = continuous_fn_alloc_mem();
+    constrain_mem_ = constrain_fn_alloc_mem();
+    discrete_mem_ = discrete_fn_alloc_mem();
+
+    continuous_fn_init_mem(continuous_mem_);
+    constrain_fn_init_mem(constrain_mem_);
+    discrete_fn_init_mem(discrete_mem_);
+}
+
+FlyRulerModel::~FlyRulerModel() {
+    if (continuous_mem_ >= 0) continuous_fn_free_mem(continuous_mem_);
+    if (constrain_mem_ >= 0) constrain_fn_free_mem(constrain_mem_);
+    if (discrete_mem_ >= 0) discrete_fn_free_mem(discrete_mem_);
+    continuous_fn_decref();
+    constrain_fn_decref();
+    discrete_fn_decref();
+}
+
+void FlyRulerModel::continuous(double t,
+                               const double* x,
+                               const double* xd,
+                               const double* u,
+                               const double* p,
+                               double* xdot,
+                               double* xd_next,
+                               double* y,
+                               double* effects) {
+    const double* arg[5] = {&t, x, xd, u, p};
+    double* res[4] = {xdot, xd_next, y, effects};
+    check_status(
+        continuous_fn(arg, res,
+                      continuous_iw_.data(), continuous_w_.data(),
+                      continuous_mem_),
+        "continuous_fn failed");
+}
+
+void FlyRulerModel::constrain(double t,
+                              const double* x,
+                              const double* xd,
+                              const double* u,
+                              const double* p,
+                              double* x_constrained) {
+    const double* arg[5] = {&t, x, xd, u, p};
+    double* res[1] = {x_constrained};
+    check_status(
+        constrain_fn(arg, res,
+                     constrain_iw_.data(), constrain_w_.data(),
+                     constrain_mem_),
+        "constrain_fn failed");
+}
+
+void FlyRulerModel::discrete(double t,
+                             const double* x,
+                             const double* xd,
+                             const double* u,
+                             const double* p,
+                             double* x_next,
+                             double* xd_next,
+                             double* y,
+                             double* effects) {
+    const double* arg[5] = {&t, x, xd, u, p};
+    double* res[4] = {x_next, xd_next, y, effects};
+    check_status(
+        discrete_fn(arg, res,
+                    discrete_iw_.data(), discrete_w_.data(),
+                    discrete_mem_),
+        "discrete_fn failed");
+}

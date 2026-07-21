@@ -1,1024 +1,186 @@
-# FlyRuler 编译器与后端设计文档
+# Compiler 与 Codegen 开发者指南
 
-> 版本：v1.0  
-> 核心设计：**Rust 做分析，Python 做执行，CodeGen 做桥接**
+本文解释 `fly_ruler_core` 从 Rust `SystemIR` 到可执行后端、再到 native/C++/PX4 产物的完整数据流。目标是让维护者能够根据错误发生的阶段快速定位代码，而不是把所有生成问题都归入一个模糊的 “codegen”。
 
----
+## 1. 两个编译阶段
 
-## 目录
-
-1. [设计哲学](#1-设计哲学)
-2. [编译管线总览](#2-编译管线总览)
-3. [Rust 编译器职责](#3-rust-编译器职责)
-4. [编译产物（Compilation Report）](#4-编译产物compilation-report)
-5. [CodeGen 后端](#5-codegen-后端)
-6. [Resource 在 CodeGen 中的处理](#6-resource-在-codegen-中的处理)
-7. [Param 的处理策略](#7-param-的处理策略)
-8. [代码生成示例](#8-代码生成示例)
-9. [后端接口规范](#9-后端接口规范)
-10. [与现有 eval 模式的对比](#10-与现有-eval-模式的对比)
-11. [生成代码文件导出](#11-生成代码文件导出)
-
----
-
-## 1. 设计哲学
-
-### 1.1 Rust 做分析，Python 做执行
-
-```
-Rust 编译器（分析器）
-  ├── IR 验证（类型检查、维度检查、连接检查）
-  ├── 拓扑分析（路由、布局、调度）
-  └── 生成编译报告（纯元数据，不含数据内容）
-        │
-        ▼
-CodeGen（Python 代码生成器）
-  ├── 读取编译报告
-  ├── 读取 Python 侧的 resource/param 数据
-  └── 生成 backend-specific 的 Python 代码文件
-        │
-        ▼
-运行时（用户代码）
-  ├── 导入生成的代码模块
-  ├── 通过语义化接口操作向量
-  └── 调用生成的函数执行仿真
+```text
+SystemIR
+  │
+  ├─ Rust check / materialize / route / layout / schedule
+  ▼
+PyCompiledPlan
+  │
+  ├─ codegen/python/generator.py
+  ├─ codegen/python/{numpy,casadi}_lowering.py
+  └─ codegen/python/templates/
+  ▼
+NumPy / CasADi / JAX CompiledModel
+  │
+  └─ 仅 CasADi CompiledModel 可进入第二阶段
+       ├─ codegen/casadi/native.py  → CasADi C + pybind11 wrapper
+       ├─ codegen/casadi/project.py → C++ / PX4 source project
+       └─ codegen/casadi/builder.py → CMake native build
 ```
 
-### 1.2 为什么不做 eval 模式
+第一阶段由 `Compiler` 管理，结果始终是一个具有相同 `x/xd/u/p/y/effects` 布局和调用接口的 `CompiledModel`。第二阶段由独立的 `codegen()` 管理，因为 batch、线程、CMake 与 PX4 module 名称不是 NumPy/JAX backend 编译选项，不应进入 `CompilerSpec`。
 
-现有 eval 模式的缺陷：
+## 2. Rust Plan 是结构事实源
 
-1. **性能**：每步都遍历表达式树、查字典、反射调用 backend 方法 → 开销大
-2. **可优化性**：JAX 需要静态图（jit），eval 模式是动态图，无法利用 XLA
-3. **可调试性**：用户看不到生成的代码，调试困难
-4. **CasADi 不友好**：CasADi 的 MX/SX 需要静态构建计算图，eval 模式每次重建
+Rust compiler 决定以下信息：
 
-CodeGen 模式的优势：
+- Block 的 Phase 1/Phase 2 执行顺序。
+- 所有物理 signal 的绝对 path。
+- `x/xdot/xd/u/p/y/effects` 的 flat slice 和原始 shape。
+- SO3 storage/tangent segment 及 Quaternion/RotationMatrix representation。
+- 每个 Block 的 typed expression tree。
+- resource metadata 与 parameter default payload reference。
 
-1. **性能**：生成的代码是纯 Python 函数，无运行时解释开销
-2. **可优化**：JAX 可以 `jax.jit` 整个生成的函数；CasADi 可以一次构建 MX 图
-3. **可调试**：用户可以查看生成的 `.py` 文件，理解计算逻辑
-4. **可移植**：生成的代码可以独立运行，不依赖 FlyRuler 运行时
+Python codegen 不重新推导 shape，不重新排序 Block，也不猜测连接。发现 plan metadata 与 expression metadata 不一致时应在 Rust checker 或 capability validation 阶段失败，而不是生成一个“尽量能跑”的 Scalar fallback。
 
-### 1.3 前端框架编译到 JS 的类比
+## 3. Python backend codegen
 
-```
-React/Vue/Svelte 源码
-    │
-    ├──→ 编译器分析（AST 解析、依赖分析、优化）
-    │
-    ▼
-编译产物（JS 代码 + 元数据映射）
-    │
-    ├──→ 浏览器执行 JS
-    └──→ Source Map 用于调试（映射回源码）
+### 3.1 模块职责
 
-FlyRuler 模型源码（@fr.block / @fr.system）
-    │
-    ├──→ Rust 编译器分析（拓扑、路由、调度、布局）
-    │
-    ▼
-编译产物（Python 代码 + 编译报告）
-    │
-    ├──→ Python 运行时执行（NumPy/CasADi/JAX）
-    └──→ 编译报告用于语义化接口（映射回端口名）
+```text
+codegen/python/
+  generator.py          结构生成：layout、Block、system、积分器和 SO3
+  numpy_lowering.py     NumPy/JAX expression node → source expression
+  casadi_lowering.py    CasADi expression node → source expression
+  resources.py          payload/resource → template context
+  templates/            生成模块的结构模板
 ```
 
----
+`PythonModuleGenerator` 使用显式 `PythonBackend` 枚举选择 lowerer，不通过 subclass hook 改写行为。NumPy 与 JAX 的操作名称和数组语义高度一致，因此共用一个 lowerer，并仅对 `.at`、`stop_gradient` 和 STE 做显式 JAX 分支。CasADi 的矩阵 storage、concat、reduction 和符号条件语义不同，因此拥有独立 lowerer。
 
-## 2. 编译管线总览
+### 3.2 expression lowering 边界
 
-```
-@fr.system 模型源码
-    │
-    ├──→ PyIrBuilder（Rust 侧 SystemIr）
-    │
-    ▼
-Rust 编译器 7 步管道
-    │
-    ├─[1] validate() ──→ Vec<Diagnostic>
-    │     └─ Error → 短路返回
-    │
-    ├─[2] materialize() ──→ Topology + signal_to_port + param_defaults
-    ├─[3] RoutingTable::from_topology() ──→ 代理链解析
-    ├─[4] VectorLayout::from_topology() ──→ 扁平向量布局
-    ├─[5] ExecutionSchedule::from_topology() ──→ 拓扑排序（SCC）
-    ├─[6] ExecutionPlan::from_analysis() ──→ BlockContext[] + SlicePlan[]
-    │
-    └─[7] CompilationReport { ... } ──→ 最终编译产物
-              │
-              ├──→ CodeGen 读取报告 + ExprNode 树
-              │       └── 生成 Python 代码文件
-              │
-              └──→ 运行时读取报告
-                      └── 提供语义化接口（build_x / get_x / ...）
+lowerer 是完整的 backend source dialect 边界，不仅把 typed `PyExprNode` 转换为 Python source expression，也负责 literal、zero array、scalar array、reshape、flatten、concatenate、module import 和 SO3 模板所需函数名。结构生成器只描述“这里需要一个 row-major reshape/concat”，不能自行拼接 `np.*`、`jnp.*` 或 `ca.*`，也不能把 generator helper 作为 callback 反向注入 lowerer。例如：
+
+```text
+ExprNode(op="solve", args=[A, b])
+  ├─ NumPy → np.linalg.solve(A, b)
+  ├─ JAX   → jnp.linalg.solve(A, b)
+  └─ CasADi→ ca.solve(A, b)
 ```
 
-### 2.1 编译产物结构
+`getitem` 与 `get_at` 是不同语义。`getitem` 携带编译期 `Integer/Slice` typed index，`M[1, 2]` 生成真正的二维标量索引；`get_at` 用于运行时 gather。不要再把 `(1, 2)` 编码成数组 literal，否则 NumPy/JAX 会执行高级索引并改变输出 shape。
+
+FlyRuler 的 `Scalar` 与声明的 `(1,)` 信号共享一个 storage 元素。`matmul` 在这一处线性代数边界把 Scalar 恢复为长度 1 的向量，因此 `B(m,1) @ u(1)` 合法；NumPy/JAX lowering 会先显式 reshape 为一维数组，CasADi 的 `1×1` storage 则可直接参与 `mtimes`。这条规则不改变普通 scalar broadcast，也不允许 scalar 冒充长度大于 1 的向量。
+
+### 3.3 backend capability validation
+
+`codegen/capabilities.py` 在渲染 source 之前遍历所有 Block program。每个 Rust registry operation 必须在 capability matrix 中被明确审查，未知操作不会通过拼接 `np.<name>` 或 `ca.<name>` 尝试运行。
+
+不支持的操作抛出 `BackendCapabilityError`，错误包含 backend、operation、完整 expression path 和原因。当前重要限制包括：
+
+- `fr.math.split()` 在 authoring 阶段静态展开为多个 typed `getitem` slice；它不是持久 IR operation，也不要求 backend 实现多输出 lowering。
+- `custom_call` 不能持久化 Python callable，当前三个 backend 都不支持。
+- CasADi SX 不支持 `argmax/argmin`、`update_at/add_at`、`stop_gradient/ste` 与 NumPy banker rounding。
+- CasADi `norm` 仅支持 1、2 和 Frobenius order。
+- CasADi `max_reduce/min_reduce` 仅支持全局 reduction。
+
+### 3.4 row-major 与 CasADi column-major
+
+FlyRuler 的公共 flat vector 采用 NumPy row-major 顺序。例如矩阵 `[[a,b],[c,d]]` 在 `u/y/p` 中是 `[a,b,c,d]`。CasADi `vec()` 按 column-major 返回 `[a,c,b,d]`，所以 codegen 必须在边界显式转置：
 
 ```python
-@dataclass
-class CompilationReport:
-    """Rust 编译器生成的纯元数据报告。"""
+# matrix → FlyRuler flat row-major
+ca.vec(matrix.T)
 
-    # 基本信息
-    name: str                           # 系统名
-    diagnostics: list[Diagnostic]       # 编译诊断信息
-
-    # 维度信息
-    dimensions: Dimensions              # 各信号类型的总维度
-    # {
-    #   x: 12,      # 连续状态总维度
-    #   xdot: 12,   # 切空间总维度
-    #   xd: 4,      # 离散状态总维度
-    #   p: 8,       # 参数总维度
-    #   u: 6,       # 输入总维度
-    #   y: 10,      # 输出总维度
-    # }
-
-    # 向量布局（SlicePlan）
-    x_plan: SlicePlan                   # 连续状态 → 扁平向量的映射
-    xdot_plan: SlicePlan                # 切空间 → 扁平向量的映射
-    xd_plan: SlicePlan                  # 离散状态 → 扁平向量的映射
-    p_plan: SlicePlan                   # 参数 → 扁平向量的映射
-    u_plan: SlicePlan                   # 输入 → 扁平向量的映射
-    y_plan: SlicePlan                   # 输出 → 扁平向量的映射
-    effect_plan: SlicePlan              # effects → 扁平向量的映射
-
-    # 变量空间布局（VariableSpacePlan）
-    # 包含更丰富的元数据：端口名、维度、流形、单位、描述等
-    x_space: VariableSpacePlan
-    xdot_space: VariableSpacePlan
-    xd_space: VariableSpacePlan
-    p_space: VariableSpacePlan
-    u_space: VariableSpacePlan
-    y_space: VariableSpacePlan
-
-    # 流形 segment（同时描述 storage representation 与 tangent layout）
-    manifold_segments_plan: list[ManifoldSegment]
-
-    # 执行调度
-    execution_order: list[str]          # Block 执行顺序（path-keyed）
-    schedule: ExecutionSchedule         # SCC 信息、Phase 1/2 分组
-
-    # Block 程序（path → BlockProgram）
-    block_programs: dict[str, BlockProgram]
-    # BlockProgram {
-    #   path: str,
-    #   state_outputs: dict[str, ExprNode],   # Phase 1 输出（state-dependent）
-    #   input_outputs: dict[str, ExprNode],    # Phase 2 输出（input-dependent）
-    #   dynamics: dict[str, ExprNode],         # dx/dt = ...
-    #   next_step: dict[str, ExprNode],        # x[k+1] = ...
-    #   constraints: dict[str, ExprNode],      # 约束
-    #   effects: dict[str, ExprNode],          # effects
-    # }
-
-    # 连接信息
-    connections: list[Connection]       # src_path → dst_path
-
-    # Param 默认值
-    param_defaults: dict[str, Any]      # 路径 → 默认值
-
-    # Resource 声明（元数据，不含数据内容）
-    resources: dict[str, ResourceMeta]  # 路径 → {name, kind, shape, dtype}
-
-    # 系统输入/输出
-    system_inputs: list[PortMeta]       # 根输入端口元数据
-    system_outputs: list[PortMeta]      # 根输出端口元数据
+# FlyRuler flat row-major → matrix
+ca.reshape(flat, cols, rows).T
 ```
 
----
+此转换只发生在 pack/unpack 和显式 reshape/flatten 边界。CasADi Block 内部继续使用自然矩阵表达，native/C++ wrapper 不应再次变换 buffer。
 
-## 3. Rust 编译器职责
+这些边界转换也由 lowerer 生成。`PythonModuleGenerator` 知道输出的 path、shape 和 flat slice，但不知道 CasADi 应使用 `ca.vec(matrix.T)`、NumPy 应使用 `np.asarray(...).reshape(-1)`。这样 row-major 规则只有一个实现位置，expression reshape、公共向量 pack 和 SO3 matrix storage 不会各自维护一份字符串逻辑。
 
-Rust 编译器只做**分析**，不做**执行**。它不接触任何 Python 值、resource 数据、param 值。
+### 3.5 结构模板
 
-### 3.1 Rust 编译器需要的信息
+模板按运行阶段组织：
 
-| 信息                                         | 来源          | Rust 是否接收               |
-| -------------------------------------------- | ------------- | --------------------------- |
-| Block 端口声明（name, dim, dtype, manifold） | PyIrBuilder   | ✅                           |
-| Block 表达式树（ExprNode）                   | PyIrBuilder   | ✅（纯结构，不含数据）       |
-| System 连接关系                              | PyIrBuilder   | ✅                           |
-| Resource 元数据（name, kind, shape, dtype）  | PyIrBuilder   | ✅                           |
-| Resource 实际数据（grid_points, values）     | Python 用户   | ❌（Rust 不需要）            |
-| Param 默认值（标量/list）                    | PyIrBuilder   | ✅（小量数据，用于常量折叠） |
-| Param 运行时值                               | Python 运行时 | ❌                           |
+- `module.py.jinja2`：唯一顶层模块结构，按 imports、dimensions/defaults、resource、pack/unpack、Block、SO3、system、discrete 顺序组装各段。
+- `resource_init.jinja2`：构造 backend resource interpolator。
+- `unpack_pack.jinja2`：flat vector 与 path-keyed signal bus 转换。
+- `block_functions.jinja2`：每个 Block 的 Phase 1/Phase 2 计算。
+- `system_functions.jinja2`：路由、系统调度、输出和 constraint assembly。
+- `discrete_fn.jinja2`：固定 Butcher tableau 单步积分。
+- `so3_*.jinja2`：只在 plan 包含 SO3 segment 时生成所需 helper。
 
-### 3.2 Rust 编译器不做什么
+模板只消费 `dict[str, object]` 形式的简单 typed context。`PythonModuleGenerator._render_source()` 先独立准备每个运行阶段，再一次性渲染 `module.py.jinja2`；模板不重新查询 plan，Python 也不再手写另一份顶层模块结构。Block、system 与积分器 emitter 是较大的阶段边界，不应再拆成只调用一次的模板包装函数。lowerer 不渲染模块或读取 plan；generator 不实现 backend 数组 helper。未使用的 SO3/resource/mutable-indexing helper 不会进入 context，也不会进入最终 source。
 
-1. **不序列化 resource 数据** —— grid_points/values 等大数组留在 Python 侧
-2. **不执行表达式** —— 表达式树留在编译产物中，由 CodeGen 处理
-3. **不涉及 backend 选择** —— backend 是 CodeGen 和运行时的决定
-4. **不生成可执行代码** —— 只生成元数据报告
+## 4. Artifact 恢复
 
----
+内部 `_ArtifactStore` 使用 system、plan、backend 三层 content key。schema v2 manifest 统一为 `schema_version/kind/key/metadata/dependencies/files`；backend 只直接依赖 plan，plan 再依赖 system。backend artifact 保存生成 source 和 layout Markdown；system 保存唯一的 payload assets；CasADi backend 额外保存 `continuous/constrain/discrete` 三个序列化 Function。公开 `Artifact` 在递归校验后合并所有依赖文件角色，因此用户无需解析 manifest。
 
-## 4. 编译产物（Compilation Report）
+冷编译流程：
 
-### 4.1 设计原则
+1. canonical SystemIR 与 payload checksum 产生 system key。
+2. Rust extension fingerprint 与 plan schema 产生 plan key。
+3. backend、积分器、library version、generator/template fingerprint 产生 backend key。
+4. generator 渲染 source 并执行得到 `GeneratedModule`。
+5. 内部 ArtifactStore 按 system → plan → backend 顺序发布文件与 manifest。
 
-编译产物是纯 Python 对象（dataclass），可以被：
-- CodeGen 读取 → 生成代码文件
-- 运行时读取 → 提供语义化接口
-- 序列化 → 保存到磁盘，下次直接加载（无需重新编译）
+热恢复流程直接读取 plan 与 backend source，再调用 `PythonModuleGenerator.restore()` 执行持久 source。CasADi 二次 codegen 从 backend artifact 加载序列化 Function，不应重新构造大型 GTM 符号图。
 
-### 4.2 BlockProgram 中的表达式
+## 5. CasADi 二次 codegen
 
-```python
-@dataclass
-class BlockProgram:
-    """单个 Block 的计算程序。"""
-    path: str
+### 5.1 目录职责
 
-    # Phase 1: state-dependent outputs（无外部依赖，可并行）
-    state_outputs: dict[str, ExprNode]
-
-    # Phase 2: input-dependent outputs（依赖上游 output）
-    input_outputs: dict[str, ExprNode]
-
-    # 动力学方程
-    dynamics: dict[str, ExprNode]      # key: state_local_name, value: rhs_expr
-
-    # 离散更新
-    next_step: dict[str, ExprNode]     # key: dstate_local_name, value: next_expr
-
-    # 约束
-    constraints: dict[str, ExprNode]   # key: state_local_name, value: constraint_expr
-
-    # Effects
-    effects: dict[str, ExprNode]
+```text
+codegen/casadi/
+  spec.py       三种 target-specific public spec
+  api.py        backend 边界校验与 target dispatch
+  functions.py  标准 CasADi Function 的创建/保存/加载边界
+  native.py     native source、cache、manifest 恢复与 runtime 包装
+  builder.py    CMake configure/build 进程边界
+  project.py    C++/PX4 source、cache、manifest 与用户目录导出
+  templates/    native/C++/PX4 Jinja2 模板
 ```
 
-ExprNode 是树结构，CodeGen 通过遍历树生成代码。
+`spec.py` 不建立含大量可选字段的基类。`NativeCodegenSpec` 只包含 batch/thread/build/cache；C++ 与 PX4 spec 只包含输出目录和工程名称。这样非法组合无法被表达，也不会让 `CompilerSpec` 携带其它 backend 无法使用的字段。
 
-### 4.3 ExprNode 的序列化
+`api.py` 不编译、不管理文件，也不恢复 artifact。它只确认输入确实是 CasADi CompiledModel，再按照具体 spec 类型调用 `codegen_native()` 或 `codegen_project()`。一个 target 的冷生成、热恢复和产物布局放在同一个实现文件中，读者可以沿函数从 key 计算一直读到最终返回值，不需要追踪 target class、cache mixin 或一次性 wrapper。
 
-ExprNode 需要被序列化到编译产物中。当前已实现 serde 序列化（JSON）。
+### 5.2 标准 Function ABI
 
-但 CodeGen 在 Python 侧读取时，需要解析这些 JSON。可以：
-- 方案 A：编译产物中直接包含 Python 可见的 PyExprNode 对象（当前已实现）
-- 方案 B：将 BlockProgram 序列化为 JSON，CodeGen 在 Python 侧解析
+`functions.py` 从 CasADi CompiledModel 固化三个接口：
 
-当前已实现方案 A（PyO3 暴露 PyExprNode），可以直接使用。
-
----
-
-## 5. CodeGen 后端
-
-### 5.1 职责
-
-CodeGen 是 Python 侧模块，职责：
-1. 读取 CompilationReport
-2. 遍历 BlockProgram 中的 ExprNode 树
-3. 生成 backend-specific 的 Python 代码文件
-4. 处理 resource 引用（通过路径查找实际数据）
-5. 处理 param 默认值（编译期常量折叠）
-
-### 5.2 生成的代码结构
-
-生成的 Python 代码（由 Jinja2 模板 + StructuralCodeGen emitter 产生）包含：
-
-```python
-# 文件: generated_f16.py
-# 自动生成，请勿手动修改
-
-import numpy as np
-from fly_ruler_runtime import load_resource  # 运行时资源加载
-
-# === Resource 数据（运行时加载）===
-_RESOURCE_REGISTRY = {}
-
-def _init_resources():
-    """初始化 resource 数据。在模块导入时或首次调用时执行。"""
-    _RESOURCE_REGISTRY["Root.aero::cl"] = load_resource("Root.aero::cl")
-    _RESOURCE_REGISTRY["Root.aero::cd"] = load_resource("Root.aero::cd")
-    # ...
-
-# === Param 默认值（编译期常量）===
-_PARAM_DEFAULTS = {
-    "Root.plant::m": 1000.0,
-    "Root.plant::k": 10.0,
-    "Root.controller::kp": 2.0,
-    # ...
-}
-
-# === Block: Root.plant ===
-def _block_plant__phase1(x, p):
-    """Phase 1: state-dependent outputs."""
-    # state_outputs
-    x_local = x["Root.plant::x"]  # 或从扁平向量 slice
-    # ...
-    y1 = x_local + 1.0
-    return {"y1": y1}
-
-def _block_plant__phase2(x, p, u):
-    """Phase 2: input-dependent outputs + dynamics."""
-    # input_outputs
-    u_local = u["Root.plant::u"]
-    # ...
-    y2 = u_local * 2.0
-
-    # dynamics
-    x_dot = ...
-
-    return {"y2": y2, "x_dot": x_dot}
-
-# === Block: Root.controller ===
-def _block_controller__phase1(x, p):
-    """..."""
-    ...
-
-# === Block: Root._expr_1 (auto_expr_block) ===
-def _block__expr_1__phase2(x, p, u):
-    """自动生成的 Expr Block."""
-    in0 = u["Root._expr_1::in0"]
-    in1 = u["Root._expr_1::in1"]
-    return {"out": in0 + in1}
-
-# === 系统级连续函数 ===
-def continuous_fn(t, x_flat, u_flat, p_flat):
-    """
-    系统级连续动力学函数。
-
-    Parameters
-    ----------
-    t : float
-        当前时间
-    x_flat : ndarray
-        连续状态扁平向量，shape=(n_x,)
-    u_flat : ndarray
-        输入扁平向量，shape=(n_u,)
-    p_flat : ndarray
-        参数扁平向量，shape=(n_p,)
-
-    Returns
-    -------
-    xdot_flat : ndarray
-        状态导数扁平向量，shape=(n_xdot,)
-    y_flat : ndarray
-        输出扁平向量，shape=(n_y,)
-    effects_flat : ndarray
-        effects 扁平向量，shape=(n_effects,)
-    """
-    # 1. 解包扁平向量到局部变量（根据 layout）
-    x = _unpack_x(x_flat)
-    u = _unpack_u(u_flat)
-    p = _unpack_p(p_flat)
-
-    # 2. Phase 1: 计算所有 state-dependent outputs（无依赖，可并行）
-    y_state = {}
-    y_state.update(_block_plant__phase1(x, p))
-    y_state.update(_block_controller__phase1(x, p))
-    # ...
-
-    # 3. Phase 2: 按拓扑序计算 input-dependent outputs
-    y_input = {}
-    # 按 execution_order 调度
-    y_input.update(_block_plant__phase2(x, p, u))
-    y_input.update(_block__expr_1__phase2(x, p, u))
-    y_input.update(_block_controller__phase2(x, p, u))
-    # ...
-
-    # 4. 合并输出
-    y_all = {**y_state, **y_input}
-
-    # 5. 收集 dynamics
-    xdot = _collect_dynamics(y_all)
-
-    # 6. 收集 effects
-    effects = _collect_effects(y_all)
-
-    # 7. 打包扁平向量
-    xdot_flat = _pack_xdot(xdot)
-    y_flat = np.concatenate([np.asarray(y_all[path]).reshape(-1) for path in output_routes])
-    effects_flat = _pack_effects(effects)
-
-    return xdot_flat, y_flat, effects_flat
-
-# === 系统级离散函数（单步 Butcher tableau 积分器，Jinja2 模板生成）===
-# 源码在 codegen/templates/discrete_fn.jinja2（或 discrete_fn_scan.jinja2 for JAX）
-def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, resource_data=None):
-    """Single-step simulation with inlined Butcher tableau integrator.
-    Returns (x_next, xd_next, y, effects).
-    """
-    x, xd = x0_flat, xd0_flat
-    t_step = t0
-
-    # --- Inlined stages from Butcher tableau ---
-    # Stage 0 (c=0): k0 = continuous_fn(...)
-    # Stage 1 (c=0.5): k1 = continuous_fn(t + 0.5*dt, x + 0.5*dt*k0, ...)
-    # ... additional stages depending on tableau ...
-    # RKMK: SO3 states use representation-specific right composition instead of x + dt*k
-
-    # Assembly: x_next = x + dt * sum(b_j * k_j)
-    x_next = constrain_fn(t_step + _DT, x_next, xd, u_flat, p_flat, ...)
-    _, xd_next, y, effects = continuous_fn(t_step + _DT, x_next, xd, ...)
-    return x_next, xd_next, y, effects
-def constrain_fn(x_flat, p_flat):
-    """..."""
-    ...
-
-# === 辅助函数：解包/打包 ===
-def _unpack_x(x_flat):
-    """将扁平向量解包为 dict[path, value]."""
-    return {
-        "Root.plant::x": x_flat[0:3],
-        "Root.plant::v": x_flat[3:6],
-        "Root.controller::integral": x_flat[6:9],
-        # ...
-    }
-
-def _pack_xdot(xdot):
-    """将 dict 打包为扁平向量。"""
-    out = np.empty(9)
-    out[0:3] = xdot["Root.plant::x"]
-    out[3:6] = xdot["Root.plant::v"]
-    out[6:9] = xdot["Root.controller::integral"]
-    return out
-
-# ... 其他 unpack/pack 函数
+```text
+continuous_fn(t, x, xd, u, p) -> xdot, xd_next, y, effects
+constrain_fn(t, x, xd, u, p)  -> x_constrained
+discrete_fn(t, x, xd, u, p)   -> x_next, xd_next, y_next, effects_next
 ```
 
-### 5.3 生成代码的特点
+`discrete_fn` 返回 step 后重新计算的 `y/effects`。所有 C/C++ target 都使用这三个 Function，不能在 wrapper 中复制积分或约束逻辑。
 
-1. **纯函数**：无状态，输入输出都是 numpy array（或 CasADi MX / JAX array）
-2. **扁平向量接口**：输入输出都是一维向量，便于外部调用和并行化
-3. **路径硬编码**：端口路径在生成代码中是字符串常量，调试时可读
-4. **Resource 延迟加载**：resource 数据不在生成代码中，运行时通过 `_init_resources()` 加载
-5. **Param 常量折叠**：param 默认值在编译期已知，直接内联到代码中
+三个 Function 的每个输出都在该边界显式 `ca.densify()`。FlyRuler ABI 以完整 `n_x/n_xdot/n_xd/n_y/n_effects` dense flat vector 定义；若保留 CasADi structural sparsity，生成 C 只会向 result pointer 写入 nonzero storage，后续 layout slice 将发生错位。sparsity 只能作为 Function 内部优化，不能泄漏到 native/C++/PX4 buffer ABI。
 
-### 5.4 不同 backend 的代码差异
+### 5.3 CasADi workspace
 
-**NumPy 后端**：
-```python
-def continuous_fn(t, x_flat, u_flat, p_flat):
-    # 直接使用 numpy 运算
-    y = np.sin(x) + u
-    return xdot_flat, y_flat, effects_flat
-```
+CasADi C API 为每个 Function 报告整数 workspace `iw` 和浮点 workspace `w`。native wrapper 和 C++ wrapper 持有固定大小数组，每步调用不分配堆内存。batch native wrapper 为 worker 保留独立 workspace，避免线程间共享 CasADi memory slot。
 
-**CasADi 后端**：
-```python
-def continuous_fn(t, x_flat, u_flat, p_flat):
-    # 使用 CasADi 的 MX/SX 类型
-    # 注意：CasADi 不支持索引赋值，需要用 vertcat/horzcat
-    xdot = ca.vertcat(xdot1, xdot2, xdot3)
-    return xdot, y_flat, effects_flat
-```
+### 5.4 native cache 顺序
 
-backend 别名前缀（``np``/``ca``/``jnp``）。模板文件位于 `codegen/templates/`。
+native key 包含 CasADi backend key、batch/thread/build 配置、Python ABI、平台、CasADi/pybind11/toolchain version 与全部实现模板 fingerprint。`native.py` 必须先查询 native manifest，再加载 CasADi Function 或生成 C；否则 warm cache 仍会支付最昂贵的符号构图成本。`project.py` 使用相同原则：命中 content-addressed project 后只把不可变 cache tree 复制到用户指定的可编辑目录。
 
-**JAX 后端**：
-```python
-def continuous_fn(t, x_flat, u_flat, p_flat):
-    # 纯函数，无副作用，可被 jax.jit
-    y = jnp.sin(x) + u
-    return xdot_flat, y_flat, effects_flat
+## 6. 如何定位问题
 
-# discrete_fn 使用单步函数 优化循环（discrete_fn_scan.jinja2）
-# 用户可以在外部做：
-# continuous_fn_jit = jax.jit(continuous_fn)
-```
+| 现象 | 首先检查 |
+|---|---|
+| `n_y` 或 slice size 错误 | Rust `ir/metadata.rs` 与 layout |
+| Block 执行顺序或连接错误 | Rust route/schedule 与 `system_functions` context |
+| 单个操作 backend 数值错误 | 对应 expression lowerer 与 capability matrix |
+| 只有 CasADi matrix 顺序错误 | row-major pack/unpack、reshape、flatten |
+| warm compile 仍很慢 | artifact key、manifest 命中顺序、CasADi Function 恢复 |
+| native 数值与 CasADi 不同 | Function ABI、wrapper buffer/workspace，不要修改模型 IR |
+| PX4/C++ 无法构建 | project template、vendored CasADi headers、目标 toolchain |
 
----
+## 7. 修改要求
 
-## 6. Resource 在 CodeGen 中的处理
-
-### 6.1 核心原则
-
-**Resource 数据不进入 Rust，不进入编译产物，只在 CodeGen 和运行时使用。**
-
-### 6.2 建模期的 Resource 声明
-
-```python
-@fr.block
-def AeroLookup():
-    alpha = fr.input("alpha", 1)
-
-    cl_table = fr.resource.interpolator(
-        name="cl",
-        grid_points=[np.linspace(-10, 30, 41)],  # 大数组，留在 Python
-        values=cl_data,                            # 大数组，留在 Python
-    )
-
-    fr.output("cl", cl_table(alpha))
-```
-
-### 6.3 Rust 编译器看到的 Resource
-
-Rust 只收到元数据：
-```json
-{
-  "resources": {
-    "Root.AeroLookup::cl": {
-      "name": "cl",
-      "kind": "interpolator",
-      "shape": [41],
-      "dtype": "Float",
-      "input_dims": [1],
-      "output_dim": 1
-    }
-  }
-}
-```
-
-### 6.4 CodeGen 生成的 Resource 代码
-
-```python
-# 在生成的代码中，resource 作为外部引用
-_RESOURCE_REGISTRY = {}
-
-def _init_resources(resource_provider):
-    """
-    从 resource_provider 加载 resource 数据。
-
-    Parameters
-    ----------
-    resource_provider : callable
-        接受 resource_path (str) -> 返回 resource 数据对象
-    """
-    _RESOURCE_REGISTRY["Root.AeroLookup::cl"] = resource_provider("Root.AeroLookup::cl")
-
-# Block 中使用 resource
-def _block_AeroLookup__phase2(x, p, u):
-    alpha = u["Root.AeroLookup::alpha"]
-    cl_table = _RESOURCE_REGISTRY["Root.AeroLookup::cl"]
-    cl = cl_table(alpha)
-    return {"cl": cl}
-```
-
-### 6.5 Resource Provider
-
-```python
-# fly_ruler_runtime.py
-
-class ResourceProvider:
-    """Resource 数据的提供者。"""
-
-    def __init__(self):
-        self._data: dict[str, Any] = {}
-
-    def register(self, path: str, data: Any) -> None:
-        """注册 resource 数据。"""
-        self._data[path] = data
-
-    def __call__(self, path: str) -> Any:
-        """通过路径获取 resource 数据。"""
-        if path not in self._data:
-            raise KeyError(f"Resource not found: {path}")
-        return self._data[path]
-
-    def load_from_builder(self, builder: PyIrBuilder) -> None:
-        """从 builder 加载所有 resource 声明的数据。"""
-        # builder 中保存了 resource 的 Python 侧数据
-        for path, res in builder.resources.items():
-            self.register(path, res.data)
-```
-
-### 6.6 为什么 Rust 不持有 Resource 数据
-
-| 原因     | 说明                                                   |
-| -------- | ------------------------------------------------------ |
-| 性能     | grid_points + values 可能是 MB 级，JSON 序列化开销极大 |
-| 必要性   | Rust 编译器只需要 shape/dtype 做布局，不需要数据值     |
-| 灵活性   | 运行时替换 resource 数据不需要重新编译                 |
-| 代码生成 | 生成的代码中 resource 是外部引用，与 FlyRuler 解耦     |
-
----
-
-## 7. Param 的处理策略
-
-### 7.1 Param 的两种使用模式
-
-**模式 A：编译期固定（常量参数）**
-```python
-@fr.block
-def Plant():
-    m = fr.param("m", default=1000.0)   # 编译期已知
-```
-- 默认值在编译期已知
-- CodeGen 将默认值**内联**到生成的代码中
-- 运行时通过 `p_flat` 传入的值被忽略（或作为覆盖）
-
-**模式 B：运行时可变（动态参数）**
-```python
-@fr.block
-def Plant():
-    m = fr.param("m", dim=1)            # 无默认值，运行时传入
-```
-- 无默认值，必须从 `p_flat` 传入
-- 生成的代码从 `p_flat` 中读取 param 值
-
-### 7.2 CodeGen 中的 Param 处理
-
-```python
-# 生成的代码中
-
-# 如果 param 有默认值且用户未覆盖
-_PARAM_DEFAULTS = {
-    "Root.plant::m": 1000.0,
-    "Root.plant::k": 10.0,
-}
-
-def _get_param(p_flat, path, idx, size):
-    """获取参数值：优先从 p_flat，fallback 到默认值。"""
-    if p_flat is not None:
-        return p_flat[idx:idx+size]
-    return _PARAM_DEFAULTS.get(path, 0.0)
-
-def continuous_fn(t, x_flat, u_flat, p_flat=None):
-    # 解包参数
-    m = _get_param(p_flat, "Root.plant::m", 0, 1)
-    k = _get_param(p_flat, "Root.plant::k", 1, 1)
-    # ...
-```
-
-### 7.3 Rust 编译器中的 Param
-
-Rust 编译器接收 param 默认值（用于常量折叠和布局计算）：
-- 如果有默认值 → 用于确定 dim/dtype（如果用户未显式声明）
-- 默认值序列化为 JSON（标量或小 list），不接收大数组
-
-如果 param 无默认值：
-- 用户必须显式声明 dim
-- Rust 编译器只记录 dim/dtype，不记录值
-
----
-
-## 8. 代码生成示例
-
-### 8.1 完整示例：弹簧质量系统
-
-模型源码：
-```python
-@fr.block
-def SpringMass(m: float = 1.0, k: float = 1.0):
-    x = fr.state("x", 1)
-    v = fr.state("v", 1)
-    f = fr.input("f", 1)
-    m_p = fr.param("m", default=m)
-    k_p = fr.param("k", default=k)
-
-    fr.dynamics({x: v, v: (f - k_p * x) / m_p})
-    fr.output("x", x)
-    fr.output("v", v)
-
-@fr.system
-def ClosedLoop():
-    ref = fr.input("ref", 1)
-    plant = SpringMass(name="plant", m=2.0, k=10.0)
-    ref >> plant.f
-    fr.export(y=plant.x)
-```
-
-生成的代码（NumPy 后端）：
-```python
-# generated_ClosedLoop.py
-import numpy as np
-
-# === Param 默认值 ===
-_PARAM_DEFAULTS = {
-    "Root.plant::m": 2.0,    # 用户传入的 m=2.0
-    "Root.plant::k": 10.0,   # 用户传入的 k=10.0
-}
-
-# === 解包函数 ===
-def _unpack_x(x_flat):
-    return {
-        "Root.plant::x": x_flat[0:1],
-        "Root.plant::v": x_flat[1:2],
-    }
-
-def _unpack_u(u_flat):
-    return {
-        "Root::ref": u_flat[0:1],
-    }
-
-def _unpack_p(p_flat):
-    if p_flat is None:
-        return _PARAM_DEFAULTS
-    return {
-        "Root.plant::m": p_flat[0:1],
-        "Root.plant::k": p_flat[1:2],
-    }
-
-def _pack_xdot(xdot):
-    out = np.empty(2)
-    out[0:1] = xdot["Root.plant::x"]
-    out[1:2] = xdot["Root.plant::v"]
-    return out
-
-# === Block: Root.plant ===
-def _block_plant__phase1(x, p):
-    """State-dependent outputs: x, v"""
-    return {
-        "Root.plant::x": x["Root.plant::x"],
-        "Root.plant::v": x["Root.plant::v"],
-    }
-
-def _block_plant__phase2(x, p, u):
-    """Input-dependent outputs + dynamics."""
-    x_local = x["Root.plant::x"]
-    v_local = x["Root.plant::v"]
-    f_local = u["Root.plant::f"]
-    m_local = p["Root.plant::m"]
-    k_local = p["Root.plant::k"]
-
-    # dynamics
-    x_dot = v_local
-    v_dot = (f_local - k_local * x_local) / m_local
-
-    return {
-        "Root.plant::x_dot": x_dot,
-        "Root.plant::v_dot": v_dot,
-    }
-
-# === 系统级连续函数 ===
-def continuous_fn(t, x_flat, u_flat, p_flat=None):
-    x = _unpack_x(x_flat)
-    u = _unpack_u(u_flat)
-    p = _unpack_p(p_flat)
-
-    # Phase 1
-    y = {}
-    y.update(_block_plant__phase1(x, p))
-
-    # Phase 2
-    y.update(_block_plant__phase2(x, p, u))
-
-    # 路由：系统输入 ref → plant.f
-    u["Root.plant::f"] = u["Root::ref"]
-
-    # 路由：plant.x → 系统输出 y
-    y["Root::y"] = y["Root.plant::x"]
-
-    # Collect dynamics
-    xdot = _pack_xdot({
-        "Root.plant::x": y["Root.plant::x_dot"],
-        "Root.plant::v": y["Root.plant::v_dot"],
-    })
-
-    # Collect outputs
-    y_flat = np.asarray(y["Root::y"]).reshape(-1)
-
-    return xdot, y_flat
-
-# === 约束函数 ===
-def constrain_fn(x_flat, p_flat=None):
-    # 本系统无约束
-    return x_flat
-```
-
-### 8.2 JAX 后端的差异
-
-```python
-# generated_ClosedLoop_jax.py
-import jax.numpy as jnp
-
-# 与 NumPy 版本结构相同，但使用 jnp 替代 np
-# 函数可被 jax.jit
-
-def continuous_fn(t, x_flat, u_flat, p_flat=None):
-    x = _unpack_x(x_flat)
-    u = _unpack_u(u_flat)
-    p = _unpack_p(p_flat)
-
-    # ... 与 NumPy 版本逻辑相同，但使用 jnp ...
-
-    return xdot, y_flat
-
-# 用户代码：
-# fn = jax.jit(continuous_fn)
-# xdot, y = fn(t, x, u, p)
-```
-
----
-
-## 9. 后端接口规范
-
-### 9.1 CodeGen 接口
-
-```python
-class CodeGenBackend(ABC):
-    """代码生成后端基类。"""
-
-    @property
-    @abstractmethod
-    def name(self) -> str:
-        """后端名称，如 'numpy', 'casadi', 'jax'."""
-
-    @abstractmethod
-    def generate(
-        self,
-        report: CompilationReport,
-        output_path: str,
-        resource_provider: ResourceProvider,
-    ) -> GeneratedModule:
-        """
-        生成代码文件。
-
-        Parameters
-        ----------
-        report : CompilationReport
-            Rust 编译器生成的编译报告
-        output_path : str
-            输出文件路径
-        resource_provider : ResourceProvider
-            Resource 数据提供者
-
-        Returns
-        -------
-        GeneratedModule
-            生成的模块信息，包含 continuous_fn, discrete_fn, constrain_fn 等
-        """
-
-    @abstractmethod
-    def lower_expr(self, node: ExprNode, env: dict[str, str]) -> str:
-        """
-        将 ExprNode 下转为目标语言的代码字符串。
-
-        Parameters
-        ----------
-        node : ExprNode
-            表达式节点
-        env : dict[str, str]
-            信号路径 → 局部变量名的映射
-
-        Returns
-        -------
-        str
-            代码字符串，如 "np.sin(x) + y"
-        """
-```
-
-### 9.2 生成的模块接口
-
-```python
-@dataclass
-class GeneratedModule:
-    """代码生成产物。"""
-
-    # 生成的函数
-    continuous_fn: Callable              # (t, x_flat, u_flat, p_flat) -> (xdot_flat, y_flat, effects_flat)
-    discrete_fn: Callable                # (t0, x0_flat, xd0_flat, u_flat, p_flat, steps) -> (x_next, xd_next, y, effects)
-    constrain_fn: Callable               # (x_flat, p_flat) -> x_constrained_flat
-
-    # source text 仅在 compiler 与 ArtifactStore 内部流转；运行时模型通过 ArtifactFile 访问落盘产物
-
-    # 维度信息
-    n_x: int                             # 连续状态维度
-    n_xdot: int                          # 切空间维度
-    n_xd: int                            # 离散状态维度
-    n_p: int                             # 参数维度
-    n_u: int                             # 输入维度
-    n_y: int                             # 输出维度
-```
-
-### 9.3 编译器接口
-
-```python
-@dataclass
-class CompilerSpec:
-    """编译规格 — 单字段控制 codegen + runtime backend。"""
-    backend: Backend = backends.numpy  # backends.numpy / casadi / jax
-    integrator: str | None = None     # "euler" / "rk4" / … (默认 "euler")
-    so3_integrator: SO3Integrator = "rkmk"      # "rkmk" / "projected"
-    dt: float = 0.01
-    artifact_dir: Path = Path("build/flyruler")
-    cache_policy: ArtifactCachePolicy = "reuse"
-
-class Compiler(Generic[Symbol]):
-    """将 PyIrBuilder 编译为 CompiledModel。"""
-
-    def __init__(self, spec: CompilerSpec | None = None):
-        self.spec = spec or CompilerSpec()
-
-    def compile(self, source: PyIrBuilder) -> CompiledModel:
-        """按 SystemIR 内容键查询 artifact，命中时恢复，否则编译并发布。"""
-
-    @staticmethod
-    def load_artifact(path: str | Path, *, backend: Backend | None = None) -> CompiledModel:
-        """从精确 backend manifest 恢复模型。"""
-```
-
-### 9.4 GeneratedModel（运行时接口）
-
-```python
-class GeneratedModel:
-    """
-    生成的模型。
-
-    提供：
-    1. 底层函数（continuous_fn / discrete_fn / constrain_fn）
-    2. 语义化接口（build_x / get_x / ...）
-    """
-    def discrete_fn(self):
-        return self._module.discrete_fn
-
-    @property
-    def constrain_fn(self):
-        return self._module.constrain_fn
-
-    # === 语义化接口：构建扁平向量 ===
-    def build_x(self, **kwargs: np.ndarray) -> np.ndarray:
-        """从端口名构建连续状态扁平向量。"""
-        return self._report.x_space.build(**kwargs)
-
-    def build_u(self, **kwargs: np.ndarray) -> np.ndarray:
-        """从端口名构建输入扁平向量。"""
-        return self._report.u_space.build(**kwargs)
-
-    def build_p(self, **kwargs: np.ndarray) -> np.ndarray:
-        """从端口名构建参数扁平向量。"""
-        return self._report.p_space.build(**kwargs)
-
-    # === 语义化接口：解析扁平向量 ===
-    def get_x(self, x_flat: np.ndarray) -> dict[str, np.ndarray]:
-        """从连续状态扁平向量解析端口值。"""
-        return self._report.x_space.parse(x_flat)
-
-    def get_y(self, y_flat: np.ndarray) -> dict[str, np.ndarray]:
-        """从输出扁平向量解析端口值。"""
-        return self._report.y_space.parse(y_flat)
-
-    def get_xdot(self, xdot_flat: np.ndarray) -> dict[str, np.ndarray]:
-        """从切空间扁平向量解析端口值。"""
-        return self._report.xdot_space.parse(xdot_flat)
-```
-
----
-
-## 10. 与现有 eval 模式的对比
-
-eval 模式已完全移除（Phase J，2026-06-06）。当前只有 CodeGen 模式。
-
-### 10.1 迁移路径（已完成）
-
-- Phase 1：并行支持两种模式 ✅
-- Phase 2：CodeGen 成为默认 ✅
-- Phase 3：移除 eval 模式 ✅（Phase J，2026-06-06）
-
----
-
-## 附录：术语表
-
-| 术语                   | 含义                                                   |
-| ---------------------- | ------------------------------------------------------ |
-| **CompilationReport**  | Rust 编译器生成的纯元数据报告，不含数据内容            |
-| **BlockProgram**       | 单个 Block 的计算程序，包含 ExprNode 树                |
-| **CodeGen**            | 代码生成器，将编译报告 + ExprNode 转为 Python 代码     |
-| **GeneratedModule**    | CodeGen 的产物，包含 continuous_fn 等函数              |
-| **GeneratedModel**     | 运行时包装对象，包含底层函数 + 语义化接口              |
-| **ResourceProvider**   | Resource 数据的提供者，通过路径返回数据                |
-| **SlicePlan**          | 扁平向量 ↔ 结构化信号的映射计划                        |
-| **VariableSpacePlan**  | 包含丰富元数据的变量空间计划（含名称、维度、流形等）   |
-| **Flat Vector**        | 连续的一维数组，所有信号按 SlicePlan 排列              |
-| **Semantic Interface** | 通过端口名（字符串）操作信号的接口，如 build_x / get_x |
-
----
-
-## 11. 编译产物与恢复
-
-### 11.1 概述
-
-`Compiler` 默认把轻量 SystemIR、外置 payload、压缩 plan、backend 源码和布局 Markdown 写入 `build/flyruler`。目录按 system、plan 和 backend 内容键分层，缓存命中发生在 Rust compiler 和 Python lowering 之前。
-
-### 11.2 使用方式
-
-```python
-from pathlib import Path
-
-import fly_ruler_core as fr
-
-model = fr.Compiler(fr.CompilerSpec(
-    backend=fr.backends.numpy,
-    integrator="rk4",
-    so3_integrator="rkmk",
-    dt=0.01,
-    artifact_dir=Path("build/flyruler"),
-    cache_policy="reuse",
-)).compile(my_system())
-
-restored = fr.Compiler.load_artifact(model.artifact.manifest_path)
-```
-
-`cache_policy` 可取 `reuse`、`rebuild`、`readonly` 和 `off`。`off` 是唯一的纯内存模式；其它模式均使用显式 artifact tree。
-
-### 11.3 文件命名规则
-
-backend 目录包含 `generated_<backend>_flyruler.py`、`generated_<backend>_layout.md` 和 `manifest.json`。CasADi backend 还保存三个标准 `.casadi` Function，使 native/C++/PX4 codegen 可跳过重复符号构图。
-
-### 11.4 生成文件内容
-
-生成的 `.py` 文件是完整的、自包含的 Python 模块，包含：
-- Backend import（`import numpy as np` / `import casadi as ca` / `import jax.numpy as jnp`）
-- 维度常量（`_N_X`, `_N_U`, `_N_Y` 等）
-- 参数默认值（`_PARAM_DEFAULTS`）
-- 资源初始化（`_init_resources`）
-- 必要的 Unpack/Pack 辅助函数（如 `_unpack_x`、`_pack_xdot`）；系统输出根据已编译 routing 直接组装，不生成未使用的 `_pack_y`
-- Block 级函数（`_block_<name>__phase1`, `_block_<name>__phase2`）
-- 系统级函数（`continuous_fn`, `discrete_fn`, `constrain_fn`）
-- 当前 SO3 积分策略实际需要的辅助函数（如有 SO3 状态）
-
-用户可以直接 `import` 或阅读生成的文件来理解编译器的输出。
+- 新 operation 必须同时增加 Rust metadata inference、capability 声明和三 backend 端到端测试。
+- 结构模板变化必须验证 NumPy、CasADi、JAX，并使 backend fingerprint 失效。
+- CasADi-supported operation 还必须通过 native 合并模型回归。
+- 生成 source 是 artifact，不手工编辑；修改 generator/lowerer/template 后重新编译。
+- 一次性直线逻辑直接写在所属阶段；只有 expression lowering、artifact 恢复、进程边界或复杂 template context 才保留独立函数。

@@ -12,7 +12,7 @@ ArrayLike = list[object] | tuple[object, ...]
 # Public declaration values deliberately accept NumPy/JAX/CasADi arrays and
 # other backend-native containers.  Those libraries do not share a useful
 # static protocol beyond runtime ``shape``/``dtype`` introspection.
-ApiValue: TypeAlias = Any
+DeclValue: TypeAlias = Any
 
 
 def normalize_dim(dim: Dimension) -> tuple[int, ...]:
@@ -84,7 +84,7 @@ def infer_dtype(value: object) -> DType:
     return "Float"
 
 
-def as_signal(value: ApiValue) -> PySignal:
+def as_signal(value: DeclValue) -> PySignal:
     """Wrap Python literal values as constant PySignal expressions."""
     if isinstance(value, PySignal):
         return value

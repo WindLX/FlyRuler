@@ -34,7 +34,7 @@ use crate::ffi::utils::{
 };
 use crate::ids::PortId;
 use crate::ir::ops::OP_REGISTRY;
-use crate::ir::{ExprNode, OutputSource, SystemIr};
+use crate::ir::{ExprNode, IndexItem, OutputSource, SystemIr};
 use crate::model::types::{Dimension, Manifold, SO3Representation};
 
 /// Python-facing port metadata (strongly typed).
@@ -76,12 +76,50 @@ pub struct PyExprNode {
     inner: ExprNode,
 }
 
+/// Python view of a statically typed normal-index selector.
+#[pyclass]
+#[derive(Clone)]
+pub struct PyIndexItem {
+    #[pyo3(get)]
+    pub kind: String,
+    #[pyo3(get)]
+    pub value: Option<isize>,
+    #[pyo3(get)]
+    pub start: Option<isize>,
+    #[pyo3(get)]
+    pub stop: Option<isize>,
+    #[pyo3(get)]
+    pub step: Option<isize>,
+}
+
+impl From<&IndexItem> for PyIndexItem {
+    fn from(item: &IndexItem) -> Self {
+        match item {
+            IndexItem::Integer { value } => Self {
+                kind: "integer".into(),
+                value: Some(*value),
+                start: None,
+                stop: None,
+                step: None,
+            },
+            IndexItem::Slice { start, stop, step } => Self {
+                kind: "slice".into(),
+                value: None,
+                start: *start,
+                stop: *stop,
+                step: *step,
+            },
+        }
+    }
+}
+
 #[pymethods]
 impl PyExprNode {
     #[getter]
     pub fn kind(&self) -> &'static str {
         match self.inner {
             ExprNode::List { .. } => "list",
+            ExprNode::Index { .. } => "index",
             ExprNode::Expr { .. } => "expr",
             ExprNode::Signal { .. } => "signal",
             ExprNode::Literal { .. } => "literal",
@@ -220,6 +258,14 @@ impl PyExprNode {
     pub fn items(&self) -> Option<Vec<PyExprNode>> {
         match &self.inner {
             ExprNode::List { items } => Some(items.iter().cloned().map(PyExprNode::new).collect()),
+            _ => None,
+        }
+    }
+
+    #[getter]
+    pub fn index_items(&self) -> Option<Vec<PyIndexItem>> {
+        match &self.inner {
+            ExprNode::Index { items } => Some(items.iter().map(PyIndexItem::from).collect()),
             _ => None,
         }
     }
@@ -405,7 +451,7 @@ pub struct PyCompiledPlan {
     inner: CompiledPlan,
 }
 
-const COMPILED_PLAN_SCHEMA_VERSION: u32 = 2;
+const COMPILED_PLAN_SCHEMA_VERSION: u32 = 3;
 const COMPILED_PLAN_RECURSION_LIMIT: usize = 2048;
 
 #[derive(Serialize, Deserialize)]

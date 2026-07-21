@@ -1,4 +1,17 @@
-"""FlyRuler compiler entry point and persistent artifact recovery."""
+"""Compile SystemIR into executable backend models and restore backend artifacts.
+
+Compilation has three durable stages with deliberately separate ownership::
+
+    PyIrBuilder --Rust--> PyCompiledPlan --Python lowering--> GeneratedModule
+         |                       |                              |
+       system                  plan                           backend
+
+``Compiler`` owns this state machine and cache-policy decisions.  It does not
+parse manifests, calculate checksums, or infer dependency paths; the internal
+artifact store returns a fully validated :class:`Artifact`.  Conversely, the
+store never invokes Rust or a backend.  This boundary keeps persistent I/O out
+of numerical generation while allowing a warm compile to skip both stages.
+"""
 
 from __future__ import annotations
 
@@ -8,17 +21,13 @@ from typing import Any, Generic, TypeVar, cast
 
 from ._core import PyCompiledPlan, PyCompiler, PyIrBuilder
 from .artifact_store import (
-    ArtifactCachePolicy,
-    ArtifactStore,
     BackendArtifactSpec,
-    artifact_file,
-    read_artifact_manifest,
-    read_backend_manifest,
+    _ArtifactStore,
 )
-from .artifacts import ArtifactFile, GeneratedModule
+from .artifacts import ArtifactCachePolicy, ArtifactFile, GeneratedModule
 from .backend_spec import Backend
 from .basic import SO3Integrator
-from .payloads import load_payload_npz
+from .payloads import PAYLOADS
 from .runtime import CompiledModel
 from .runtime.model import render_layout_markdown
 
@@ -26,6 +35,8 @@ ArrayT = TypeVar("ArrayT")
 
 
 def _default_backend() -> Backend[Any]:
+    # Kept lazy so importing fly_ruler_core does not initialize optional JAX or
+    # CasADi packages merely to construct the default CompilerSpec.
     from . import backends
 
     return backends.numpy
@@ -33,7 +44,7 @@ def _default_backend() -> Backend[Any]:
 
 @dataclass
 class CompilerSpec(Generic[ArrayT]):
-    """Compilation and persistent artifact settings."""
+    """Backend-independent settings for the SystemIR compilation stage."""
 
     backend: Backend[ArrayT] = field(default_factory=_default_backend)
     integrator: str | None = None
@@ -44,7 +55,7 @@ class CompilerSpec(Generic[ArrayT]):
 
 
 class Compiler(Generic[ArrayT]):
-    """Compile a Rust-owned ``PyIrBuilder`` into a typed ``CompiledModel``."""
+    """Compile one Rust-owned builder into a path-keyed runtime model."""
 
     def __init__(self, spec: CompilerSpec[ArrayT] | None = None):
         self.spec: CompilerSpec[ArrayT] = spec or CompilerSpec()
@@ -65,12 +76,12 @@ class Compiler(Generic[ArrayT]):
             )
 
     def compile(self, source: PyIrBuilder) -> CompiledModel[ArrayT]:
-        """Compile *source*, reusing a matching backend artifact when available."""
+        """Compile *source*, or restore the exact matching backend artifact."""
         integrator = self.spec.integrator or "euler"
         if self.spec.cache_policy == "off":
-            plan: PyCompiledPlan = PyCompiler.compile_from_builder(source)
+            plan = PyCompiler.compile_from_builder(source)
             if plan.has_errors:
-                raise ValueError(_format_compiler_diagnostics(plan))
+                raise ValueError(self._format_compiler_diagnostics(plan))
             module = cast(
                 GeneratedModule[ArrayT],
                 self.spec.backend.create_codegen().compile(
@@ -82,13 +93,16 @@ class Compiler(Generic[ArrayT]):
             )
             return CompiledModel(module, plan, self.spec.backend, self.spec.dt)
 
+        # The content keys can be derived from declaration metadata and payload
+        # checksums, before Rust sees the model.  A complete backend hit thus
+        # avoids Rust compilation and Python structural lowering entirely.
+        store = _ArtifactStore(self.spec.artifact_dir)
         artifact_spec = BackendArtifactSpec(
             self.spec.backend.name,
             self.spec.dt,
             integrator,
             self.spec.so3_integrator,
         )
-        store = ArtifactStore(self.spec.artifact_dir)
         location = store.locate_backend(source, artifact_spec)
         if (
             self.spec.cache_policy in ("reuse", "readonly")
@@ -105,7 +119,11 @@ class Compiler(Generic[ArrayT]):
             raise FileNotFoundError(
                 f"FlyRuler readonly artifact cache miss: {location.manifest_path}"
             )
-        with store.lock(location):
+
+        # The plan-key lock covers plan and backend publication.  Another
+        # process rechecks the backend manifest after acquiring it, so only one
+        # process performs an expensive cold lowering.
+        with store.lock(location.lock_path):
             if self.spec.cache_policy == "reuse" and location.manifest_path.is_file():
                 return cast(
                     CompiledModel[ArrayT],
@@ -120,10 +138,10 @@ class Compiler(Generic[ArrayT]):
             if cached_plan is None:
                 plan = PyCompiler.compile_from_builder(source)
                 if plan.has_errors:
-                    raise ValueError(_format_compiler_diagnostics(plan))
+                    raise ValueError(self._format_compiler_diagnostics(plan))
             else:
                 plan = cached_plan
-            plan_bytes = bytes(plan.to_artifact_bytes())
+
             module = cast(
                 GeneratedModule[ArrayT],
                 self.spec.backend.create_codegen().compile(
@@ -134,27 +152,27 @@ class Compiler(Generic[ArrayT]):
                 ),
             )
             model = CompiledModel(module, plan, self.spec.backend, self.spec.dt)
-            location.backend_dir.mkdir(parents=True, exist_ok=True)
             layout_path = (
                 location.backend_dir / f"generated_{self.spec.backend.name}_layout.md"
             )
-            layout_path.write_text(render_layout_markdown(model), encoding="utf-8")
+            store.write_bytes(
+                layout_path, render_layout_markdown(model).encode("utf-8")
+            )
             if self.spec.backend.name == "casadi":
-                from .codegen.casadi_functions import persist_casadi_functions
+                from .codegen.casadi.functions import persist_casadi_functions
 
                 persist_casadi_functions(
                     cast(CompiledModel[Any], model), location.backend_dir
                 )
-            artifact = store.publish_backend(
+            model.artifact = store.publish_backend(
                 source=source,
                 plan=plan,
-                plan_bytes=plan_bytes,
+                plan_bytes=bytes(plan.to_artifact_bytes()),
                 module=cast(GeneratedModule[object], module),
                 location=location,
                 spec=artifact_spec,
             )
-        model.artifact = artifact
-        return model
+            return model
 
     @staticmethod
     def load_artifact(
@@ -162,9 +180,13 @@ class Compiler(Generic[ArrayT]):
         *,
         backend: Backend[object] | None = None,
     ) -> CompiledModel[object]:
-        """Restore a model from one exact backend artifact manifest."""
-        manifest_path, manifest = read_backend_manifest(path)
-        backend_name = str(manifest["backend"])
+        """Restore a backend model from a recursively validated artifact."""
+        artifact = _ArtifactStore(Path(path).resolve().parent).open(
+            path, expected_kind="backend"
+        )
+        backend_name = artifact.metadata.get("backend")
+        if not isinstance(backend_name, str):
+            raise ValueError(f"Backend artifact has no backend metadata: {path}")
         if backend is None:
             from . import backends
 
@@ -183,60 +205,36 @@ class Compiler(Generic[ArrayT]):
             raise ValueError(
                 f"Artifact backend is {backend_name!r}, got {backend.name!r}."
             )
-        base = manifest_path.parent
-        dependencies = cast(dict[str, str], manifest["dependencies"])
-        plan_manifest_path, plan_manifest = read_artifact_manifest(
-            base / dependencies["plan"], expected_kind="plan"
+
+        # Storage and payload ownership are restored before source execution.
+        # The generated module then observes the same defaults/resources as the
+        # cold compile, even in a fresh Python process.
+        plan = PyCompiledPlan.from_artifact_bytes(
+            artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
         )
-        plan_path = artifact_file(
-            plan_manifest_path, plan_manifest, ArtifactFile.COMPILED_PLAN
+        if ArtifactFile.ASSETS in artifact.files:
+            PAYLOADS.load(artifact.file(ArtifactFile.ASSETS))
+        source_code = artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+            encoding="utf-8"
         )
-        plan = PyCompiledPlan.from_artifact_bytes(plan_path.read_bytes())
-        system_manifest_path, system_manifest = read_artifact_manifest(
-            base / dependencies["system"], expected_kind="system"
-        )
-        system_files = cast(dict[str, object], system_manifest["files"])
-        if ArtifactFile.ASSETS.value in system_files:
-            load_payload_npz(
-                artifact_file(
-                    system_manifest_path, system_manifest, ArtifactFile.ASSETS
-                )
-            )
-        source_path = artifact_file(
-            manifest_path, manifest, ArtifactFile.BACKEND_SOURCE
-        )
-        source_code = source_path.read_text(encoding="utf-8")
         module = backend.create_codegen().restore(plan, source_code)
-        model = CompiledModel(module, plan, backend, float(cast(float, manifest["dt"])))
-        system_path = base.parents[2]
-        from .artifact_store import BackendArtifactLocation, backend_artifact
+        dt = artifact.metadata.get("dt")
+        if not isinstance(dt, int | float):
+            raise ValueError(f"Backend artifact has no numeric dt metadata: {path}")
+        return CompiledModel(module, plan, backend, float(dt), artifact)
 
-        model.artifact = backend_artifact(
-            BackendArtifactLocation(
-                system_path.parent.parent,
-                str(manifest["system_key"]),
-                str(manifest["plan_key"]),
-                str(manifest["backend_key"]),
-                system_path,
-                plan_path.parent,
-                base,
-            ),
-            cache_hit=True,
-        )
-        return model
-
-
-def _format_compiler_diagnostics(plan: PyCompiledPlan) -> str:
-    diagnostics = [diag for diag in plan.diagnostics_list if diag.level == "error"]
-    if not diagnostics:
-        return "FlyRuler compilation failed with unknown diagnostics."
-    lines = ["FlyRuler compilation failed:"]
-    for index, diag in enumerate(diagnostics, start=1):
-        lines.extend(("", f"error[{index}]: {diag.message}"))
-        if diag.code:
-            lines.append(f"  code: {diag.code}")
-        if diag.location:
-            lines.append(f"  location: {diag.location}")
-        if diag.help:
-            lines.append(f"  help: {diag.help}")
-    return "\n".join(lines)
+    @staticmethod
+    def _format_compiler_diagnostics(plan: PyCompiledPlan) -> str:
+        diagnostics = [diag for diag in plan.diagnostics_list if diag.level == "error"]
+        if not diagnostics:
+            return "FlyRuler compilation failed with unknown diagnostics."
+        lines = ["FlyRuler compilation failed:"]
+        for index, diag in enumerate(diagnostics, start=1):
+            lines.extend(("", f"error[{index}]: {diag.message}"))
+            if diag.code:
+                lines.append(f"  code: {diag.code}")
+            if diag.location:
+                lines.append(f"  location: {diag.location}")
+            if diag.help:
+                lines.append(f"  help: {diag.help}")
+        return "\n".join(lines)

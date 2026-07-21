@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import fly_ruler_core as fr
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen.jax_backend import JAXCodeGen
+from fly_ruler_core.codegen.python import PythonBackend, PythonModuleGenerator
 
 
 def _compile_jax(builder: fr.PyIrBuilder) -> str:
@@ -20,7 +20,7 @@ def _compile_jax(builder: fr.PyIrBuilder) -> str:
     Uses ``private renderer`` so the tests work WITHOUT JAX installed.
     """
     plan = PyCompiler.compile_from_builder(builder)
-    gen = JAXCodeGen()
+    gen = PythonModuleGenerator(PythonBackend.JAX)
     return gen._render_source(plan)
 
 

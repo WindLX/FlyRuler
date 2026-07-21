@@ -10,18 +10,21 @@ Run with:
 from __future__ import annotations
 
 import importlib.util
+from functools import partial
 
 import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core import CompiledModel
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.artifact_store import _system_schema
-from fly_ruler_core.codegen.casadi_backend import CasADiCodeGen
-from fly_ruler_core.codegen.jax_backend import JAXCodeGen
-from fly_ruler_core.codegen.numpy_backend import NumPyCodeGen
+from fly_ruler_core.codegen.python import PythonBackend, PythonModuleGenerator
+from fly_ruler_core.payloads import PAYLOADS
 
 from .test_api_compliance import _NumpyMiniBackend
+
+NumPyGenerator = partial(PythonModuleGenerator, PythonBackend.NUMPY)
+CasADiGenerator = partial(PythonModuleGenerator, PythonBackend.CASADI)
+JAXGenerator = partial(PythonModuleGenerator, PythonBackend.JAX)
 
 # =============================================================================
 # Helpers
@@ -35,7 +38,7 @@ def _compile_model(
 ) -> CompiledModel:
     """Compile with codegen, return CompiledModel."""
     if backend_cls is None:
-        backend_cls = NumPyCodeGen
+        backend_cls = NumPyGenerator
     plan = PyCompiler.compile_from_builder(builder)
     gen = backend_cls()
     module = gen.compile(plan, resource_map=resource_map)
@@ -48,7 +51,7 @@ def _compile_source(
 ) -> str:
     """Compile with codegen, return source string only."""
     if backend_cls is None:
-        backend_cls = NumPyCodeGen
+        backend_cls = NumPyGenerator
     plan = PyCompiler.compile_from_builder(builder)
     gen = backend_cls()
     return gen._render_source(plan)
@@ -181,9 +184,9 @@ class TestResourceSourceStructure:
     @pytest.mark.parametrize(
         "backend_cls,backend_name",
         [
-            (NumPyCodeGen, "numpy"),
-            (CasADiCodeGen, "casadi"),
-            (JAXCodeGen, "jax"),
+            (NumPyGenerator, "numpy"),
+            (CasADiGenerator, "casadi"),
+            (JAXGenerator, "jax"),
         ],
     )
     def test_static_resources_present(self, backend_cls, backend_name):
@@ -197,9 +200,9 @@ class TestResourceSourceStructure:
     @pytest.mark.parametrize(
         "backend_cls,backend_name",
         [
-            (NumPyCodeGen, "numpy"),
-            (CasADiCodeGen, "casadi"),
-            (JAXCodeGen, "jax"),
+            (NumPyGenerator, "numpy"),
+            (CasADiGenerator, "casadi"),
+            (JAXGenerator, "jax"),
         ],
     )
     def test_source_compiles_as_valid_python(self, backend_cls, backend_name):
@@ -207,7 +210,9 @@ class TestResourceSourceStructure:
         src = _compile_source(_make_interpolator_system(), backend_cls)
         compile(src, f"<test_res_{backend_name}>", "exec")
 
-    @pytest.mark.parametrize("backend_cls", [NumPyCodeGen, CasADiCodeGen, JAXCodeGen])
+    @pytest.mark.parametrize(
+        "backend_cls", [NumPyGenerator, CasADiGenerator, JAXGenerator]
+    )
     def test_nd_source_compiles_as_valid_python(self, backend_cls):
         src = _compile_source(_make_nd_interpolator_system(), backend_cls)
         compile(src, "<test_nd_resource>", "exec")
@@ -215,9 +220,9 @@ class TestResourceSourceStructure:
     @pytest.mark.parametrize(
         "backend_cls,backend_name,expected_module",
         [
-            (NumPyCodeGen, "numpy", "np."),
-            (CasADiCodeGen, "casadi", "ca."),
-            (JAXCodeGen, "jax", "jnp."),
+            (NumPyGenerator, "numpy", "np."),
+            (CasADiGenerator, "casadi", "ca."),
+            (JAXGenerator, "jax", "jnp."),
         ],
     )
     def test_resource_init_imports_backend(
@@ -231,24 +236,24 @@ class TestResourceSourceStructure:
 
     def test_casadi_interpolant_used(self):
         """CasADi resource init should use ca.interpolant."""
-        src = _compile_source(_make_interpolator_system(), CasADiCodeGen)
+        src = _compile_source(_make_interpolator_system(), CasADiGenerator)
         assert "interpolant" in src.lower() or "interp" in src.lower()
 
     def test_casadi_to_list_helper_absent(self):
         """CasADi resource init should not contain runtime conversion helpers."""
-        src = _compile_source(_make_interpolator_system(), CasADiCodeGen)
+        src = _compile_source(_make_interpolator_system(), CasADiGenerator)
         assert "_to_list" not in src
         assert "hasattr" not in src
         assert "isinstance" not in src
 
     def test_numpy_uses_interp(self):
         """NumPy resource init should use generated multilinear lookup."""
-        src = _compile_source(_make_interpolator_system(), NumPyCodeGen)
+        src = _compile_source(_make_interpolator_system(), NumPyGenerator)
         assert "searchsorted" in src
 
     def test_jax_uses_jnp_interp(self):
         """JAX resource init should use JAX-compatible multilinear lookup."""
-        src = _compile_source(_make_interpolator_system(), JAXCodeGen)
+        src = _compile_source(_make_interpolator_system(), JAXGenerator)
         assert "searchsorted" in src
 
 
@@ -333,7 +338,7 @@ class TestResourceInjection:
         """CompiledModel auto-injects resource_data."""
         builder = _make_interpolator_system()
         plan = PyCompiler.compile_from_builder(builder)
-        gen = NumPyCodeGen()
+        gen = NumPyGenerator()
         resource_data = {
             "Root.lk::cl": _make_simple_resource_data(
                 [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
@@ -508,7 +513,7 @@ class TestCasADiResourceRuntime:
         }
 
         plan = PyCompiler.compile_from_builder(builder)
-        gen = CasADiCodeGen()
+        gen = CasADiGenerator()
         module = gen.compile(plan, resource_map=resource_data)
         model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
@@ -544,7 +549,7 @@ class TestCasADiResourceRuntime:
         }
 
         plan = PyCompiler.compile_from_builder(builder)
-        gen = CasADiCodeGen()
+        gen = CasADiGenerator()
         module = gen.compile(plan, resource_map=resource_data)
         model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
@@ -583,7 +588,7 @@ class TestJAXResourceRuntime:
             ),
         }
         plan = PyCompiler.compile_from_builder(builder)
-        gen = JAXCodeGen()
+        gen = JAXGenerator()
         module = gen.compile(plan, resource_map=resource_data)
         model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
 
@@ -677,7 +682,7 @@ class TestResourceEdgeCases:
         def Empty():
             pass
 
-        src = _compile_source(Empty(), NumPyCodeGen)
+        src = _compile_source(Empty(), NumPyGenerator)
         assert "_RESOURCES = {" in src
         assert "_init_resources" not in src
         assert "_build_interpolator" not in src
@@ -806,7 +811,7 @@ class TestResourceEdgeCases:
             fr.export(y=lk.y)
 
         builder = S(name="Root")
-        schema = _system_schema(builder, include_exprs=False)
+        schema = PAYLOADS.for_json(builder._artifact_schema(include_exprs=False))
         resource = schema["resources"]["Root.lk::tbl"]
         assert resource["data"]["values"]["__flyruler_payload__"] == "external_array"
 

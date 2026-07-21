@@ -290,6 +290,13 @@ pub enum FlyRulerError {
     )]
     InvalidOperation { operation: String },
 
+    #[error("Invalid expression metadata for operation '{operation}': {message}")]
+    #[diagnostic(
+        code(flyruler::ir::invalid_expression_metadata),
+        help("Check operand shapes, axis values, and the operation's backend capability.")
+    )]
+    InvalidExpressionMetadata { operation: String, message: String },
+
     #[error("Serialization error: {message}")]
     #[diagnostic(
         code(flyruler::ffi::serialization_error),

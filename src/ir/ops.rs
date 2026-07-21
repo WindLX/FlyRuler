@@ -181,12 +181,6 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             arity: (1, Some(1)),
         },
         OpSpec {
-            name: "split",
-            lowering: LoweringKind::Backend,
-            backend_name: None,
-            arity: (2, Some(3)),
-        },
-        OpSpec {
             name: "squeeze",
             lowering: LoweringKind::Backend,
             backend_name: None,

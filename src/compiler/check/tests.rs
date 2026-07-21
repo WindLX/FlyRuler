@@ -286,6 +286,7 @@ fn test_unknown_resource_detected() {
                     path: "Root::lookup".into(),
                     name: "lookup".into(),
                     resource_kind: ResourceKind::Interpolator,
+                    output_dim: Some(Dimension::Scalar()),
                 },
             )]
             .into(),
@@ -329,6 +330,7 @@ fn test_known_resource_call_passes() {
                     path: "Root::lookup".into(),
                     name: "lookup".into(),
                     resource_kind: ResourceKind::Interpolator,
+                    output_dim: Some(Dimension::Scalar()),
                 },
             )]
             .into(),

@@ -1039,7 +1039,12 @@ pub fn fr_resource(
     let grid_shape = dim_from_vec(grid_shape)?;
     let output_shape = dim_from_vec(output_shape)?;
     with_current_builder(py, "fr.resource", |builder| {
-        let resource = PyResource::from_parts(path.to_string(), name.to_string(), resource_kind);
+        let resource = PyResource::from_parts(
+            path.to_string(),
+            name.to_string(),
+            resource_kind,
+            output_dim,
+        );
         builder.ir.resources.insert(
             path.to_string(),
             ResourceIr {

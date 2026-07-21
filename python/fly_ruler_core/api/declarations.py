@@ -38,18 +38,8 @@ from .._core import (
     _get_current_builder,
 )
 from ..basic import Dimension, DType, ManifoldType
-from ..payloads import maybe_externalize_array
-from .shape import ApiValue, as_signal, infer_dim, infer_dtype, normalize_dim
-
-# -- Value types accepted across the declaration API -----------------------
-# Users pass PySignals, scalar literals, list/tuples, or numpy arrays.
-# ndarray / CasADi DM / JAX array all satisfy the structural shape+dtype
-# introspection used in infer_dim / infer_dtype.
-
-_DeclValue = ApiValue
-# For infer_dim we also need to handle objects with .shape (ndarray, etc.)
-# That's any object; we use a structural getattr path, not a union.
-
+from ..payloads import PAYLOADS
+from .shape import DeclValue, as_signal, infer_dim, infer_dtype, normalize_dim
 
 # ---------------------------------------------------------------------------
 # 端口声明
@@ -121,7 +111,7 @@ def param(
     name: str,
     dim: Dimension | None = None,
     *,
-    default: _DeclValue | None = None,
+    default: DeclValue | None = None,
     dtype: DType = "Float",
     unit: str = "",
     description: str = "",
@@ -144,7 +134,7 @@ def param(
     block_path = builder.scope_path
     path = f"{block_path}::{name}"
     stored_default = (
-        maybe_externalize_array(default, kind="param", path=path, role="default")
+        PAYLOADS.externalize(default, kind="param", path=path, role="default")
         if default is not None
         else None
     )
@@ -166,7 +156,7 @@ def param(
 
 def output(
     name: str,
-    value: _DeclValue,
+    value: DeclValue,
     *,
     dim: Dimension | None = None,
     dtype: DType | None = None,
@@ -199,7 +189,7 @@ def output(
 # ---------------------------------------------------------------------------
 
 
-def effects(**items: _DeclValue) -> None:
+def effects(**items: DeclValue) -> None:
     """
     声明 effects。
 
@@ -212,7 +202,7 @@ def effects(**items: _DeclValue) -> None:
     _fr_effects({name: as_signal(value) for name, value in items.items()})
 
 
-def dynamics(items: Mapping[PySignal, _DeclValue]) -> None:
+def dynamics(items: Mapping[PySignal, DeclValue]) -> None:
     """
     声明连续动力学映射 ``{state_signal: rhs_expression}``。
 
@@ -229,7 +219,7 @@ def dynamics(items: Mapping[PySignal, _DeclValue]) -> None:
     _fr_dynamics({state_sig: as_signal(value) for state_sig, value in items.items()})
 
 
-def next_step(items: Mapping[PySignal, _DeclValue]) -> None:
+def next_step(items: Mapping[PySignal, DeclValue]) -> None:
     """
     声明离散状态更新映射 ``{dstate_signal: next_value_expression}``。
 
@@ -240,7 +230,7 @@ def next_step(items: Mapping[PySignal, _DeclValue]) -> None:
     _fr_next_step({dstate_sig: as_signal(value) for dstate_sig, value in items.items()})
 
 
-def constrain(items: Mapping[PySignal, _DeclValue]) -> None:
+def constrain(items: Mapping[PySignal, DeclValue]) -> None:
     """
     声明状态约束映射 ``{state_signal: constraint_expression}``。
 
@@ -258,7 +248,7 @@ def constrain(items: Mapping[PySignal, _DeclValue]) -> None:
 # ---------------------------------------------------------------------------
 
 
-def export(**items: _DeclValue) -> None:
+def export(**items: DeclValue) -> None:
     """
     声明系统输出端口（纯声明动作，无返回值）。
 

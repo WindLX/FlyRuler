@@ -17,15 +17,23 @@ help:
 # 初始化虚拟环境并安装依赖
 setup:
     echo "Synchronizing project dependencies..."
-    uv sync --all-extras
+    uv sync --extra jax --extra casadi
     echo "✓ Setup complete!"
+
+# 显式安装 CUDA 12 JAX；常规开发与 CI 始终使用 CPU extra
+setup-jax-cuda12:
+    uv sync --extra casadi --extra jax-cuda12
+
+# 显式安装 CUDA 13 JAX
+setup-jax-cuda13:
+    uv sync --extra casadi --extra jax-cuda13
 
 # 更新所有依赖
 update-deps:
     echo "Updating all dependencies..."
     uv lock --upgrade
     echo "Syncing updated dependencies..."
-    uv sync --all-extras
+    uv sync --extra jax --extra casadi
     echo "✓ Dependencies updated!"
 
 # ============================================================
@@ -52,7 +60,7 @@ build-clean: clean build
 # 运行 Python 单元测试
 test-python: build-dev
     echo "Running Python tests..."
-    uv run --extra casadi pytest python/tests -v
+    JAX_PLATFORMS=cpu XLA_PYTHON_CLIENT_PREALLOCATE=false JAX_ENABLE_X64=true uv run --extra jax --extra casadi pytest python/tests -v
 
 # 运行 native/C++/PX4 codegen 测试
 test-codegen: build-dev

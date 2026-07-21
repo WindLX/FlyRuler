@@ -8,13 +8,14 @@ pub mod analysis;
 pub mod expr;
 pub mod interface;
 pub mod kind;
+pub mod metadata;
 pub mod ops;
 pub mod port;
 pub mod query;
 pub mod serde_helpers;
 pub mod system;
 
-pub use expr::ExprNode;
+pub use expr::{ExprNode, IndexItem};
 pub use interface::{BlockInterface, InputSpec, OutputSpec, StateSpec};
 pub use kind::{ResourceKind, SignalKind};
 pub use ops::{LoweringKind, OpRegistry, OpSpec};

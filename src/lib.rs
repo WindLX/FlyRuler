@@ -38,7 +38,8 @@ mod _core {
 
     #[pymodule_export]
     use crate::ffi::compiled::{
-        PyBlockProgram, PyBlockProgramEntry, PyCompiledPlan, PyExprNode, PyPortMetadata,
+        PyBlockProgram, PyBlockProgramEntry, PyCompiledPlan, PyExprNode, PyIndexItem,
+        PyPortMetadata,
     };
 
     #[pymodule_export]

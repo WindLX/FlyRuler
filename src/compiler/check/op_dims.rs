@@ -37,10 +37,33 @@ fn check_matmul_dims(args: &[ExprNode], diags: &mut DiagnosticCollector, locatio
                 location.to_string(),
             );
         }
-        (Some(Dimension::Scalar()), _) | (_, Some(Dimension::Scalar())) => {
+        (Some(Dimension::Matrix(_, inner)), Some(Dimension::Scalar())) if inner != 1 => {
             diags.error_at(
                 "flyruler::check::matmul_dim",
-                "matmul requires at least vectors; scalars are not supported".to_string(),
+                format!(
+                    "matmul: a scalar can represent only a one-element right vector, got matrix inner dimension {inner}"
+                ),
+                location.to_string(),
+            );
+        }
+        (Some(Dimension::Scalar()), Some(Dimension::Matrix(rows, _))) if rows != 1 => {
+            diags.error_at(
+                "flyruler::check::matmul_dim",
+                format!(
+                    "matmul: a scalar can represent only a one-element left vector, got matrix row dimension {rows}"
+                ),
+                location.to_string(),
+            );
+        }
+        (Some(Dimension::Vector(size)), Some(Dimension::Scalar()))
+        | (Some(Dimension::Scalar()), Some(Dimension::Vector(size)))
+            if size != 1 =>
+        {
+            diags.error_at(
+                "flyruler::check::matmul_dim",
+                format!(
+                    "matmul: scalar/vector dot product requires a one-element vector, got length {size}"
+                ),
                 location.to_string(),
             );
         }

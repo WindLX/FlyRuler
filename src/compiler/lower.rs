@@ -64,7 +64,7 @@ fn collect_signal_refs(node: &ExprNode, refs: &mut BTreeMap<String, Vec<(Dimensi
                 collect_signal_refs(item, refs);
             }
         }
-        ExprNode::Literal { .. } | ExprNode::Resource { .. } => {}
+        ExprNode::Index { .. } | ExprNode::Literal { .. } | ExprNode::Resource { .. } => {}
     }
 }
 
@@ -172,11 +172,12 @@ fn infer_output_meta(node: &ExprNode, block_path: &str) -> FlyRulerResult<(Dimen
         } => Ok((*dim, *dtype)),
         ExprNode::Signal { dim, dtype, .. } => Ok((*dim, *dtype)),
         ExprNode::Literal { shape, dtype, .. } => Ok((*shape, *dtype)),
-        ExprNode::Expr { .. } | ExprNode::List { .. } | ExprNode::Resource { .. } => {
-            Err(FlyRulerError::MissingExpressionMetadata {
-                block_path: block_path.to_string(),
-            })
-        }
+        ExprNode::Expr { .. }
+        | ExprNode::List { .. }
+        | ExprNode::Index { .. }
+        | ExprNode::Resource { .. } => Err(FlyRulerError::MissingExpressionMetadata {
+            block_path: block_path.to_string(),
+        }),
     }
 }
 

@@ -31,28 +31,31 @@ fr.math 数学运算命名空间
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from math import isfinite
-from typing import Any, TypeAlias
+from typing import TypeAlias
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from .._core import PySignal, expr
 from ..basic import Dimension
 from ..payloads import DEFAULT_EXTERNALIZE_THRESHOLD
-from .shape import normalize_dim
+from .shape import as_signal, normalize_dim
 
 # -- Acceptable operand types for math operations --------------------------
 # Most math ops accept PySignal (for lazy symbolic tracing) or plain Python
 # literals (int / float / list / tuple / ndarray) that get coerced at the
 # FFI boundary.
-_ArrayLike: TypeAlias = Any
-_MathOperand: TypeAlias = Any
-
-
-def _positive_epsilon(epsilon: float) -> float:
-    if not isfinite(epsilon) or epsilon <= 0.0:
-        raise ValueError("epsilon must be positive and finite")
-    return epsilon
+_ArrayLike: TypeAlias = ArrayLike
+_MathOperand: TypeAlias = PySignal | ArrayLike
+# ``numpy.typing.ArrayLike`` intentionally excludes symbolic ``PySignal``
+# objects nested inside Python containers.  ``vector`` and ``matrix`` are also
+# the public constructors for dynamic symbolic arrays, so their boundary must
+# accept sequences such as ``[signal[0], signal[1]]`` and nested matrix rows.
+# ``Sequence[object]`` is covariant, unlike ``list[object]``, and therefore
+# describes those containers without weakening the rest of the math API.
+_ArrayConstructorInput: TypeAlias = ArrayLike | Sequence[object]
 
 
 class MathNamespace:
@@ -60,16 +63,38 @@ class MathNamespace:
     数学运算命名空间，通过 ``fr.math`` 访问。
     """
 
+    @staticmethod
+    def _warn_large_literal(data: _ArrayConstructorInput, *, op: str) -> None:
+        try:
+            array = np.asarray(data)
+        except (TypeError, ValueError):
+            return
+        if array.ndim > 0 and array.size > DEFAULT_EXTERNALIZE_THRESHOLD:
+            warnings.warn(
+                f"{op} received a literal with {array.size} elements; "
+                "large expression literals are embedded in generated source. "
+                "Prefer fr.param(default=...) or fr.resource.interpolator(...) "
+                "for externalized payloads.",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+
+    @staticmethod
+    def _positive_epsilon(epsilon: float) -> float:
+        if not isfinite(epsilon) or epsilon <= 0.0:
+            raise ValueError("epsilon must be positive and finite")
+        return epsilon
+
     # ---- 创建 ----
 
-    def vector(self, data: _ArrayLike) -> PySignal:
+    def vector(self, data: _ArrayConstructorInput) -> PySignal:
         """将 Python 一维数组转换为后端向量。"""
-        _warn_large_literal(data, op="fr.math.vector")
+        MathNamespace._warn_large_literal(data, op="fr.math.vector")
         return expr("vector", data)
 
-    def matrix(self, data: _ArrayLike) -> PySignal:
+    def matrix(self, data: _ArrayConstructorInput) -> PySignal:
         """将 Python 二维数组转换为后端矩阵。"""
-        _warn_large_literal(data, op="fr.math.matrix")
+        MathNamespace._warn_large_literal(data, op="fr.math.matrix")
         return expr("matrix", data)
 
     def scalar(self, value: float) -> PySignal:
@@ -119,9 +144,72 @@ class MathNamespace:
 
     def split(
         self, x: _MathOperand, indices_or_sections: int | list[int], axis: int = 0
-    ) -> PySignal:
-        """沿指定轴拆分数组。"""
-        return expr("split", x, indices_or_sections, axis=axis)
+    ) -> tuple[PySignal, ...]:
+        """沿静态边界拆分 vector 或 matrix。
+
+        ``split`` 是声明层便利 API，而不是持久 IR operation。构图时已经知道
+        storage shape 和分片边界，因此每个结果直接表示为 typed ``getitem``
+        slice。这样无需给单输出 ``ExprNode`` 引入多输出语义，所有 backend 也
+        自然复用同一套索引 lowering。
+        """
+        signal = as_signal(x)
+        shape = tuple(signal.dim)
+        rank = len(shape)
+        if rank not in (1, 2):
+            raise ValueError(f"split requires vector or matrix storage, got {shape}")
+
+        if isinstance(axis, bool) or not isinstance(axis, int):
+            raise TypeError("split axis must be an integer")
+        normalized_axis = axis + rank if axis < 0 else axis
+        if normalized_axis < 0 or normalized_axis >= rank:
+            raise ValueError(f"axis {axis} is out of bounds for storage rank {rank}")
+        axis_size = shape[normalized_axis]
+
+        if isinstance(indices_or_sections, bool):
+            raise TypeError("indices_or_sections must be an int or list of ints")
+        if isinstance(indices_or_sections, int):
+            if indices_or_sections <= 0:
+                raise ValueError("number of split sections must be positive")
+            if axis_size % indices_or_sections != 0:
+                raise ValueError(
+                    f"axis length {axis_size} is not divisible by "
+                    f"{indices_or_sections} sections"
+                )
+            section_size = axis_size // indices_or_sections
+            boundaries = [
+                section_size * index for index in range(1, indices_or_sections)
+            ]
+        elif isinstance(indices_or_sections, list):
+            if any(
+                isinstance(boundary, bool) or not isinstance(boundary, int)
+                for boundary in indices_or_sections
+            ):
+                raise TypeError("split boundaries must all be integers")
+            # NumPy treats explicit indices as slice stops: negative values are
+            # relative to the axis end and all values are clipped. Boundaries
+            # intentionally remain non-monotonic, so backward ranges become
+            # empty slices instead of being silently reordered.
+            boundaries = [
+                min(
+                    axis_size,
+                    max(0, boundary + axis_size if boundary < 0 else boundary),
+                )
+                for boundary in indices_or_sections
+            ]
+        else:
+            raise TypeError("indices_or_sections must be an int or list of ints")
+
+        slices = tuple(
+            slice(start, stop)
+            for start, stop in zip(
+                [0, *boundaries], [*boundaries, axis_size], strict=True
+            )
+        )
+        if rank == 1:
+            return tuple(signal[item] for item in slices)
+        if normalized_axis == 0:
+            return tuple(signal[item, :] for item in slices)
+        return tuple(signal[:, item] for item in slices)
 
     def squeeze(self, x: _MathOperand, axis: int | None = None) -> PySignal:
         """删除长度为 1 的维度。"""
@@ -194,15 +282,15 @@ class MathNamespace:
 
     def smooth_abs(self, x: _MathOperand, *, epsilon: float) -> PySignal:
         """Smooth ``abs(x)`` with a scale expressed in the same unit as ``x``."""
-        return expr("smooth_abs", x, _positive_epsilon(epsilon))
+        return expr("smooth_abs", x, MathNamespace._positive_epsilon(epsilon))
 
     def smooth_norm(self, x: _MathOperand, *, epsilon: float) -> PySignal:
         """Smooth Euclidean norm with a positive, unit-aware scale."""
-        return expr("smooth_norm", x, _positive_epsilon(epsilon))
+        return expr("smooth_norm", x, MathNamespace._positive_epsilon(epsilon))
 
     def smooth_positive(self, x: _MathOperand, *, epsilon: float) -> PySignal:
         """Smooth approximation of ``max(x, 0)``."""
-        return expr("smooth_positive", x, _positive_epsilon(epsilon))
+        return expr("smooth_positive", x, MathNamespace._positive_epsilon(epsilon))
 
     def smooth_clip(
         self,
@@ -213,7 +301,9 @@ class MathNamespace:
         epsilon: float,
     ) -> PySignal:
         """Smooth approximation of ``clip(x, lower, upper)``."""
-        return expr("smooth_clip", x, lower, upper, _positive_epsilon(epsilon))
+        return expr(
+            "smooth_clip", x, lower, upper, MathNamespace._positive_epsilon(epsilon)
+        )
 
     def regularized_divide(
         self,
@@ -227,12 +317,12 @@ class MathNamespace:
             "regularized_divide",
             numerator,
             denominator,
-            _positive_epsilon(epsilon),
+            MathNamespace._positive_epsilon(epsilon),
         )
 
     def smooth_sqrt(self, x: _MathOperand, *, epsilon: float) -> PySignal:
         """Square root of a smoothly positive radicand."""
-        return expr("smooth_sqrt", x, _positive_epsilon(epsilon))
+        return expr("smooth_sqrt", x, MathNamespace._positive_epsilon(epsilon))
 
     def power(self, x: _MathOperand, y: _MathOperand) -> PySignal:
         return expr("power", x, y)
@@ -392,9 +482,20 @@ class MathNamespace:
         return expr("ste", forward_value, backward_value)
 
     def custom_call(
-        self, func: Any, args: Any, kwargs: Any = None, name: str | None = None
+        self,
+        func: object,
+        args: object,
+        kwargs: object | None = None,
+        name: str | None = None,
     ) -> PySignal:
-        return expr("custom_call", func, args, kwargs=kwargs, name=name)
+        from ..codegen import BackendCapabilityError
+
+        raise BackendCapabilityError(
+            backend="all",
+            operation="custom_call",
+            path="<declaration>",
+            reason="Python function objects cannot be persisted in SystemIR",
+        )
 
     # ---- 角度转换 ----
 
@@ -407,18 +508,3 @@ class MathNamespace:
 
 # 单例实例
 math = MathNamespace()
-
-
-def _warn_large_literal(data: Any, *, op: str) -> None:
-    try:
-        array = np.asarray(data)
-    except Exception:
-        return
-    if array.ndim > 0 and array.size > DEFAULT_EXTERNALIZE_THRESHOLD:
-        warnings.warn(
-            f"{op} received a literal with {array.size} elements; large expression "
-            "literals are embedded in generated source. Prefer fr.param(default=...) "
-            "or fr.resource.interpolator(...) for externalized payloads.",
-            RuntimeWarning,
-            stacklevel=3,
-        )

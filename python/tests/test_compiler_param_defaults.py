@@ -8,7 +8,7 @@ from typing import Any
 
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core.artifact_store import _system_schema
+from fly_ruler_core.payloads import PAYLOADS
 
 
 class _NumpyMiniBackend:
@@ -94,7 +94,7 @@ def test_large_param_default_is_externalized_but_builds_normally() -> None:
         fr.export()
 
     builder = Sys(name="Root")
-    schema = _system_schema(builder, include_exprs=False)
+    schema = PAYLOADS.for_json(builder._artifact_schema(include_exprs=False))
     default_value = schema["blocks"]["Root.block"]["params"]["big"]["default_value"]
     assert default_value["__flyruler_payload__"] == "external_array"
     assert default_value["size"] == 2000

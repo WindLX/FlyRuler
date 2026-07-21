@@ -51,6 +51,10 @@ def test_export_cpp_project_generates_expected_layout(tmp_path) -> None:
 
     assert project.output_dir == output_dir
     assert project.target == "cpp_project"
+    assert project.artifact is not None
+    assert project.artifact.metadata["target"] == "cpp_project"
+    assert project.artifact.dependency("backend").key == model.artifact.key
+    assert project.artifact.file(fr.ArtifactFile.CMAKE_PROJECT).is_file()
     assert (output_dir / "CMakeLists.txt").exists()
     assert (output_dir / "README.md").exists()
     assert (output_dir / "include" / "flyruler_model.hpp").exists()

@@ -14,8 +14,9 @@ use serde_json::{Map, Value, json};
 
 use crate::error::FlyRulerError;
 use crate::ir::kind::{ResourceKind, SignalKind};
+use crate::ir::metadata::infer_operation_meta;
 use crate::ir::ops::OP_REGISTRY;
-use crate::ir::{ExprNode, SystemIr};
+use crate::ir::{ExprNode, IndexItem, SystemIr};
 use crate::model::{DType, Dimension, Manifold};
 
 static NEXT_EXPR_ID: AtomicU64 = AtomicU64::new(1);
@@ -175,399 +176,38 @@ pub fn py_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprN
     Ok(json_to_expr_node(py_to_json_value(py, obj)?))
 }
 
-fn infer_op_meta(
-    op: &str,
-    args: &[ExprNode],
-    kwargs: &HashMap<String, ExprNode>,
-) -> (Option<Dimension>, Option<DType>) {
-    match op {
-        "const" | "scalar" | "vector" | "matrix" => args
-            .first()
-            .and_then(expr_node_meta)
-            .map_or((None, None), |(shape, dtype)| (Some(shape), Some(dtype))),
-        "add" | "sub" | "mul" | "truediv" | "pow" | "max" | "min" | "clip" | "smooth_abs"
-        | "smooth_positive" | "smooth_clip" | "regularized_divide" | "smooth_sqrt" | "where"
-        | "if_else" | "greater_than" | "less_than" | "greater_equal" | "less_equal" => {
-            infer_first_nonscalar_meta(args)
-        }
-        "neg" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "sinh" | "cosh" | "tanh"
-        | "asinh" | "acosh" | "atanh" | "exp" | "log" | "log10" | "sqrt" | "abs" | "sign"
-        | "ceil" | "floor" | "round" | "stop_gradient" | "ste" | "radians" | "degrees" => args
-            .first()
-            .and_then(expr_node_meta)
-            .map_or((None, None), |(shape, dtype)| (Some(shape), Some(dtype))),
-        "zeros" | "ones" => kwargs
-            .get("shape")
-            .or_else(|| args.first())
-            .and_then(expr_node_literal_usize_vec)
-            .and_then(|dims| Dimension::try_from_vec(&dims).ok())
-            .map_or((None, Some(DType::Float)), |shape| {
-                (Some(shape), Some(DType::Float))
-            }),
-        "zeros_like" | "ones_like" => args
-            .first()
-            .and_then(expr_node_meta)
-            .map_or((None, Some(DType::Float)), |(shape, _)| {
-                (Some(shape), Some(DType::Float))
-            }),
-        "eye" => args
-            .first()
-            .and_then(expr_node_literal_usize)
-            .map_or((None, Some(DType::Float)), |n| {
-                (Some(Dimension::Matrix(n, n)), Some(DType::Float))
-            }),
-        "reshape" => args
-            .get(1)
-            .and_then(expr_node_literal_usize_vec)
-            .and_then(|dims| {
-                Dimension::try_from_vec(&dims)
-                    .ok()
-                    .map(|shape| (Some(shape), args.first().and_then(expr_node_dtype)))
-            })
-            .unwrap_or((None, None)),
-        "flatten" => args
-            .first()
-            .and_then(expr_node_meta)
-            .map_or((None, None), |(shape, dtype)| {
-                (Some(Dimension::Vector(shape.num_elements())), Some(dtype))
-            }),
-        "transpose" => {
-            args.first()
-                .and_then(expr_node_meta)
-                .map_or((None, None), |(shape, dtype)| {
-                    let shape = match shape {
-                        Dimension::Matrix(rows, cols) => Dimension::Matrix(cols, rows),
-                        other => other,
-                    };
-                    (Some(shape), Some(dtype))
-                })
-        }
-        "matmul" => infer_matmul_meta(args),
-        "dot" | "norm" | "smooth_norm" | "det" | "sum" | "mean" | "prod" | "max_reduce"
-        | "min_reduce" => (Some(Dimension::Scalar()), Some(DType::Float)),
-        "logic_and" | "logic_or" | "logic_not" => {
-            let (shape, _) = infer_first_nonscalar_meta(args);
-            (shape.or(Some(Dimension::Scalar())), Some(DType::Bool))
-        }
-        "argmax" | "argmin" => (Some(Dimension::Scalar()), Some(DType::Float)),
-        "getitem" => {
-            args.first()
-                .and_then(expr_node_meta)
-                .map(|(shape, dtype)| {
-                    let index = args.get(1);
-                    let slice_info = index.and_then(|idx| match idx {
-                        ExprNode::Literal { value, .. } => value.as_object().and_then(|o| {
-                            o.get("_type").and_then(|t| {
-                                if t == "slice" {
-                                    let start = o.get("start").and_then(|v| v.as_i64());
-                                    let stop = o.get("stop").and_then(|v| v.as_i64());
-                                    let step = o.get("step").and_then(|v| v.as_i64());
-                                    Some((start, stop, step))
-                                } else {
-                                    None
-                                }
-                            })
-                        }),
-                        _ => None,
-                    });
-                    if let Some((start_opt, stop_opt, step_opt)) = slice_info {
-                        // Approximate slice dimension: Matrix(r,c)[start:stop] → Matrix(r',c),
-                        // Vector(n)[start:stop] → Vector(n').  For full precision we'd need
-                        // the actual dimension value at authoring time, but when it's known
-                        // as a constant we can compute it.
-                        let step = step_opt.unwrap_or(1);
-                        if step < 0 {
-                            // Negative step — fall back, too complex
-                            (Some(shape), Some(dtype))
-                        } else {
-                            // Positive step only
-                            let new_shape = match shape {
-                                Dimension::Matrix(rows, cols) => {
-                                    let r_start = start_opt.unwrap_or(0) as usize;
-                                    let r_stop = stop_opt.unwrap_or(rows as i64);
-                                    let r_stop = if r_stop < 0 {
-                                        rows as i64 + r_stop
-                                    } else {
-                                        r_stop
-                                    };
-                                    let new_rows = ((r_stop as isize - r_start as isize).max(0)
-                                        as usize)
-                                        .div_ceil(step as usize);
-                                    if new_rows <= 1 {
-                                        Dimension::Vector(cols)
-                                    } else {
-                                        Dimension::Matrix(new_rows, cols)
-                                    }
-                                }
-                                Dimension::Vector(n) => {
-                                    let n_start = start_opt.unwrap_or(0) as usize;
-                                    let n_stop = stop_opt.unwrap_or(n as i64);
-                                    let n_stop = if n_stop < 0 {
-                                        n as i64 + n_stop
-                                    } else {
-                                        n_stop
-                                    };
-                                    let new_n = ((n_stop as isize - n_start as isize).max(0)
-                                        as usize)
-                                        .div_ceil(step as usize);
-                                    if new_n <= 1 {
-                                        Dimension::Scalar()
-                                    } else {
-                                        Dimension::Vector(new_n)
-                                    }
-                                }
-                                Dimension::Scalar() => Dimension::Scalar(),
-                            };
-                            (Some(new_shape), Some(dtype))
-                        }
-                    } else {
-                        // Integer index → dimension drops rank
-                        let new_shape = match shape {
-                            Dimension::Matrix(_, cols) => Dimension::Vector(cols),
-                            Dimension::Vector(_) | Dimension::Scalar() => Dimension::Scalar(),
-                        };
-                        (Some(new_shape), Some(dtype))
-                    }
-                })
-                .unwrap_or((None, None))
-        }
-        "concatenate" => {
-            // args[0] is a List node.
-            // Determine output: if all items share a consistent "column width",
-            // promote to Matrix(total_rows, width).  A Vector(n) is treated as
-            // Matrix(1, n) when mixed with Matrix items.
-            // Otherwise fall back to Vector(total_elements).
-            args.first()
-                .and_then(|list_node| {
-                    if let ExprNode::List { items } = list_node {
-                        if items.is_empty() {
-                            return Some((None, None));
-                        }
-                        // For each item, get (rows, cols) with Vector(N)→(1, N), Scalar→(1, 1)
-                        let shapes: Vec<Option<(usize, usize)>> = items
-                            .iter()
-                            .map(|item| {
-                                expr_node_meta(item).map(|(d, _)| match d {
-                                    Dimension::Matrix(r, c) => (r, c),
-                                    Dimension::Vector(n) => (1, n),
-                                    Dimension::Scalar() => (1, 1),
-                                })
-                            })
-                            .collect();
-                        let first = shapes.first().and_then(|s| *s)?;
-                        let (_, first_cols) = first;
-                        // Check all items have the same cols
-                        let all_same_cols = shapes
-                            .iter()
-                            .all(|s| s.map(|(_, c)| c == first_cols).unwrap_or(false));
-                        if all_same_cols {
-                            let total_rows: usize =
-                                shapes.iter().filter_map(|s| s.map(|(r, _)| r)).sum();
-                            if total_rows == 1 {
-                                // Single row → Vector(first_cols)
-                                let out = if first_cols == 1 {
-                                    Dimension::Scalar()
-                                } else {
-                                    Dimension::Vector(first_cols)
-                                };
-                                Some((Some(out), args.first().and_then(expr_node_dtype)))
-                            } else {
-                                Some((
-                                    Some(Dimension::Matrix(total_rows, first_cols)),
-                                    args.first().and_then(expr_node_dtype),
-                                ))
-                            }
-                        } else {
-                            // Mismatched columns → flat Vector
-                            let total: usize =
-                                shapes.iter().filter_map(|s| s.map(|(r, c)| r * c)).sum();
-                            Some((
-                                Some(Dimension::Vector(total)),
-                                args.first().and_then(expr_node_dtype),
-                            ))
-                        }
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or((None, None))
-        }
-        "stack" => args
-            .first()
-            .and_then(|list_node| {
-                if let ExprNode::List { items } = list_node {
-                    let count = items.len();
-                    let dim = items
-                        .first()
-                        .and_then(expr_node_meta)
-                        .map(|(d, _)| d.num_elements())
-                        .unwrap_or(0);
-                    Some((
-                        Some(Dimension::Matrix(count, dim)),
-                        args.first().and_then(expr_node_dtype),
-                    ))
-                } else {
-                    None
-                }
-            })
-            .unwrap_or((None, None)),
-        // shape ops: propagate first arg's shape/dtype
-        "split" | "squeeze" | "unsqueeze" | "expand_dims" => {
-            match args.first().and_then(expr_node_meta) {
-                Some((shape, dtype)) => (Some(shape), Some(dtype)),
-                None => (None, None),
-            }
-        }
-        // indexing ops
-        "get_at" => {
-            // shape = shape of indices (2nd arg), dtype from x (1st arg)
-            let dim = args.get(1).and_then(expr_node_meta).map(|(d, _)| d);
-            let dtype = args
-                .first()
-                .and_then(expr_node_dtype)
-                .unwrap_or(DType::Float);
-            (dim, Some(dtype))
-        }
-        "update_at" | "add_at" => match args.first().and_then(expr_node_meta) {
-            Some((shape, dtype)) => (Some(shape), Some(dtype)),
-            None => (None, None),
-        },
-        _ => (None, None),
-    }
-}
-
-fn expr_node_meta(node: &ExprNode) -> Option<(Dimension, DType)> {
-    match node {
-        ExprNode::Signal {
-            dim,
-            dtype,
-            expr,
-            signal_kind,
-            ..
-        } => {
-            if signal_kind.is_physical() {
-                Some((*dim, *dtype))
-            } else {
-                expr.as_deref()
-                    .and_then(expr_node_meta)
-                    .or(Some((*dim, *dtype)))
-            }
-        }
-        ExprNode::Expr {
-            op,
-            args,
-            kwargs,
-            shape,
-            dtype,
-            ..
-        } => {
-            let (inferred_shape, inferred_dtype) = infer_op_meta(op, args, kwargs);
-            Some((shape.or(inferred_shape)?, dtype.or(inferred_dtype)?))
-        }
-        ExprNode::Literal { shape, dtype, .. } => Some((*shape, *dtype)),
-        ExprNode::List { items } => infer_list_meta(items),
-        ExprNode::Resource { .. } => None,
-    }
-}
-
-fn expr_node_dtype(node: &ExprNode) -> Option<DType> {
-    expr_node_meta(node).map(|(_, dtype)| dtype)
-}
-
-fn infer_list_meta(items: &[ExprNode]) -> Option<(Dimension, DType)> {
-    let len = items.len();
-    let first = items.first()?;
-    let (first_shape, first_dtype) = expr_node_meta(first)?;
-    if items
-        .iter()
-        .skip(1)
-        .any(|item| expr_node_meta(item).is_some_and(|(shape, _)| shape != first_shape))
-    {
-        return None;
-    }
-    let shape = match first_shape {
-        Dimension::Scalar() => Dimension::try_from_vec(&[len]).ok()?,
-        Dimension::Vector(cols) => Dimension::Matrix(len, cols),
-        Dimension::Matrix(_, _) => return None,
-    };
-    let dtype = if items
-        .iter()
-        .all(|item| expr_node_dtype(item) == Some(DType::Bool))
-    {
-        DType::Bool
+fn py_to_index_node(index: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
+    let selectors = if let Ok(tuple) = index.cast::<PyTuple>() {
+        tuple.iter().collect::<Vec<_>>()
     } else {
-        first_dtype
+        vec![index.clone()]
     };
-    Some((shape, dtype))
-}
+    if selectors.is_empty() || selectors.len() > 2 {
+        return Err(FlyRulerError::TypeConversionError {
+            message: "Normal indexing requires one or two integer/slice selectors.".into(),
+        }
+        .into());
+    }
 
-fn infer_first_nonscalar_meta(args: &[ExprNode]) -> (Option<Dimension>, Option<DType>) {
-    let mut first_meta = None;
-    for arg in args {
-        if let Some((shape, dtype)) = expr_node_meta(arg) {
-            first_meta.get_or_insert((shape, dtype));
-            if shape != Dimension::Scalar() {
-                return (Some(shape), Some(dtype));
+    let mut items = Vec::with_capacity(selectors.len());
+    for selector in selectors {
+        if let Ok(value) = selector.extract::<isize>() {
+            items.push(IndexItem::Integer { value });
+        } else if let Ok(slice) = selector.cast::<PySlice>() {
+            items.push(IndexItem::Slice {
+                start: slice.getattr("start")?.extract::<Option<isize>>()?,
+                stop: slice.getattr("stop")?.extract::<Option<isize>>()?,
+                step: slice.getattr("step")?.extract::<Option<isize>>()?,
+            });
+        } else {
+            return Err(FlyRulerError::TypeConversionError {
+                message: "Normal indexing accepts only integer and slice selectors; use fr.math.get_at() for symbolic gather indices.".into(),
             }
+            .into());
         }
     }
-    first_meta.map_or((None, None), |(shape, dtype)| (Some(shape), Some(dtype)))
+    Ok(ExprNode::Index { items })
 }
-
-fn infer_matmul_meta(args: &[ExprNode]) -> (Option<Dimension>, Option<DType>) {
-    let lhs = args.first().and_then(expr_node_meta);
-    let rhs = args.get(1).and_then(expr_node_meta);
-    match (lhs, rhs) {
-        (Some((Dimension::Matrix(rows, _), dtype)), Some((Dimension::Matrix(_, cols), _))) => {
-            (Some(Dimension::Matrix(rows, cols)), Some(dtype))
-        }
-        (Some((Dimension::Matrix(rows, _), dtype)), Some((Dimension::Vector(_), _))) => {
-            (Some(Dimension::Vector(rows)), Some(dtype))
-        }
-        (Some((Dimension::Vector(_), dtype)), Some((Dimension::Matrix(_, cols), _))) => {
-            (Some(Dimension::Vector(cols)), Some(dtype))
-        }
-        (Some((Dimension::Vector(_), dtype)), Some((Dimension::Vector(_), _))) => {
-            (Some(Dimension::Scalar()), Some(dtype))
-        }
-        (Some((shape, dtype)), None) | (None, Some((shape, dtype))) => (Some(shape), Some(dtype)),
-        _ => (None, None),
-    }
-}
-
-fn expr_node_literal_usize(node: &ExprNode) -> Option<usize> {
-    match node {
-        ExprNode::Literal { value, .. } => value.as_u64().map(|value| value as usize),
-        ExprNode::Signal {
-            expr: Some(inner), ..
-        } => expr_node_literal_usize(inner),
-        ExprNode::Expr { op, args, .. } if op == "const" => {
-            args.first().and_then(expr_node_literal_usize)
-        }
-        _ => None,
-    }
-}
-
-fn expr_node_literal_usize_vec(node: &ExprNode) -> Option<Vec<usize>> {
-    match node {
-        ExprNode::Literal { value, .. } => match value {
-            Value::Array(items) => items
-                .iter()
-                .map(|item| item.as_u64().map(|value| value as usize))
-                .collect(),
-            _ => value.as_u64().map(|value| vec![value as usize]),
-        },
-        ExprNode::List { items } => items.iter().map(expr_node_literal_usize).collect(),
-        ExprNode::Signal {
-            expr: Some(inner), ..
-        } => expr_node_literal_usize_vec(inner),
-        ExprNode::Expr { op, args, .. } if op == "const" => {
-            args.first().and_then(expr_node_literal_usize_vec)
-        }
-        _ => None,
-    }
-}
-
 fn make_expr_signal(
     op: &str,
     args: Vec<ExprNode>,
@@ -583,23 +223,62 @@ fn make_expr_signal(
         .into());
     }
     let expr_id = next_expr_id();
-    let (inferred_shape, inferred_dtype) = infer_op_meta(op, &args, &kwargs);
+    let inferred = infer_operation_meta(op, &args, &kwargs).map_err(|error| {
+        FlyRulerError::InvalidExpressionMetadata {
+            operation: error.operation,
+            message: error.reason,
+        }
+    })?;
+    let inferred_shape = inferred.map(|meta| meta.dim);
+    let inferred_dtype = inferred.map(|meta| meta.dtype);
+    if let (Some(explicit), Some(inferred)) = (shape, inferred_shape)
+        && explicit != inferred
+    {
+        return Err(FlyRulerError::InvalidExpressionMetadata {
+            operation: op.into(),
+            message: format!(
+                "explicit shape {explicit:?} conflicts with inferred shape {inferred:?}"
+            ),
+        }
+        .into());
+    }
+    if let (Some(explicit), Some(inferred)) = (dtype, inferred_dtype)
+        && explicit != inferred
+    {
+        return Err(FlyRulerError::InvalidExpressionMetadata {
+            operation: op.into(),
+            message: format!(
+                "explicit dtype {explicit:?} conflicts with inferred dtype {inferred:?}"
+            ),
+        }
+        .into());
+    }
     let resolved_shape = shape.or(inferred_shape);
     let resolved_dtype = dtype.or(inferred_dtype);
+    let (resolved_shape, resolved_dtype) = match (resolved_shape, resolved_dtype) {
+        (Some(shape), Some(dtype)) => (shape, dtype),
+        _ => {
+            return Err(FlyRulerError::InvalidExpressionMetadata {
+                operation: op.into(),
+                message: "output shape and dtype cannot be inferred".into(),
+            }
+            .into());
+        }
+    };
     let expr = ExprNode::Expr {
         op: op.to_string(),
         args,
         kwargs,
-        shape: resolved_shape,
-        dtype: resolved_dtype,
+        shape: Some(resolved_shape),
+        dtype: Some(resolved_dtype),
         expr_id: Some(expr_id.clone()),
     };
     Ok(PySignal {
         name: op.to_string(),
         path: String::new(),
         kind: SignalKind::Expr,
-        dim: resolved_shape.unwrap_or_else(Dimension::Scalar),
-        dtype: resolved_dtype.unwrap_or(DType::Float),
+        dim: resolved_shape,
+        dtype: resolved_dtype,
         unit: String::new(),
         description: String::new(),
         expr: Some(Box::new(expr)),
@@ -804,7 +483,7 @@ impl PySignal {
     fn __getitem__(&self, py: Python<'_>, index: Py<PyAny>) -> PyResult<Self> {
         make_expr_signal(
             "getitem",
-            vec![self.to_expr_node(), py_to_expr_node(py, index.bind(py))?],
+            vec![self.to_expr_node(), py_to_index_node(index.bind(py))?],
             HashMap::new(),
             None,
             None,
@@ -897,6 +576,7 @@ pub struct PyResource {
     path: String,
     name: String,
     resource_kind: ResourceKind,
+    output_dim: Option<Dimension>,
 }
 
 #[pymethods]
@@ -958,15 +638,22 @@ impl PyResource {
             path: self.path.clone(),
             name: self.name.clone(),
             resource_kind: self.resource_kind,
+            output_dim: self.output_dim,
         }
     }
 
     /// Construct a PyResource from parts (used by PyIrBuilder).
-    pub(crate) fn from_parts(path: String, name: String, resource_kind: ResourceKind) -> Self {
+    pub(crate) fn from_parts(
+        path: String,
+        name: String,
+        resource_kind: ResourceKind,
+        output_dim: Option<Dimension>,
+    ) -> Self {
         Self {
             path,
             name,
             resource_kind,
+            output_dim,
         }
     }
 }

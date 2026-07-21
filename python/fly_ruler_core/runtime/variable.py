@@ -1,4 +1,16 @@
-"""Compiled-model variable views."""
+"""Path resolution and flat-vector packing for compiled variable spaces.
+
+Rust produces ``PyVariableSpacePlan.refs`` in canonical storage order.  This
+module turns each ref into a public ``VariableInfo`` and preserves its exact
+``start:size`` slice.  Build and read are therefore data movement operations,
+not schema inference: paths, shapes, manifold representation, and defaults all
+come from the compiled plan.
+
+Full paths are the identity fact source.  Short names are conveniences and are
+qualified with their owner when the plan contains duplicates.  Ambiguous or
+unknown inputs fail before numerical execution rather than being silently
+placed in the wrong slice.
+"""
 
 from __future__ import annotations
 
@@ -36,7 +48,13 @@ class _VariableItem:
 
 
 class VariableView(Generic[ArrayT]):
-    """Named view over one compiled flat vector space."""
+    """Named, backend-aware view over one compiled flat vector space.
+
+    ``build`` fills omitted slices from parameter defaults or zeros and packs
+    in plan order.  ``read`` slices the flat result and restores declared
+    matrix shapes through the backend's row-major ABI conversion.  It does not
+    copy backend arrays unless the selected backend operation requires it.
+    """
 
     def __init__(
         self,
@@ -148,13 +166,17 @@ class VariableView(Generic[ArrayT]):
             if path in values_by_path:
                 parts.append(
                     self._backend.flatten(
-                        _to_backend_value(self._backend, values_by_path[path])
+                        VariableView._to_backend_value(
+                            self._backend, values_by_path[path]
+                        )
                     )
                 )
             elif path in self._defaults:
                 parts.append(
                     self._backend.flatten(
-                        _to_backend_value(self._backend, self._defaults[path])
+                        VariableView._to_backend_value(
+                            self._backend, self._defaults[path]
+                        )
                     )
                 )
             else:
@@ -218,15 +240,15 @@ class VariableView(Generic[ArrayT]):
         if path not in self._by_path:
             raise KeyError(f"Unknown {self.kind} variable path '{path}'.")
 
-
-def _to_backend_value(backend: Backend[ArrayT], value: Any) -> ArrayT:
-    shape = getattr(value, "shape", None)
-    if shape is not None and len(shape) > 1:
-        return backend.matrix(value)
-    if (
-        isinstance(value, list | tuple)
-        and len(value) > 0
-        and isinstance(value[0], list | tuple)
-    ):
-        return backend.matrix(value)
-    return backend.vector(value)
+    @staticmethod
+    def _to_backend_value(backend: Backend[ArrayT], value: Any) -> ArrayT:
+        shape = getattr(value, "shape", None)
+        if shape is not None and len(shape) > 1:
+            return backend.matrix(value)
+        if (
+            isinstance(value, list | tuple)
+            and len(value) > 0
+            and isinstance(value[0], list | tuple)
+        ):
+            return backend.matrix(value)
+        return backend.vector(value)
