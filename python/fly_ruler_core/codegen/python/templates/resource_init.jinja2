@@ -33,6 +33,8 @@ def _resource_{{ res.safe_name }}(coords):
 _RESOURCE_GRID_{{ res.safe_name }}_{{ loop.index0 }} = {{ grid }}
 {% endfor %}
 _RESOURCE_VALUES_{{ res.safe_name }} = {{ res["values_expr"] }}
+_RESOURCE_CORNERS_{{ res.safe_name }} = {{ local_alias }}.array(
+    {{ res.corner_bits }}, dtype=int)
 def _resource_{{ res.safe_name }}(coords):
 {% for dim in res.dimensions %}
     coord_{{ dim }} = {{ local_alias }}.asarray(coords[{{ dim }}]).reshape(-1)[0]
@@ -45,25 +47,27 @@ def _resource_{{ res.safe_name }}(coords):
     fraction_{{ dim }} = (coord_{{ dim }} - lower_{{ dim }}) / (
         upper_{{ dim }} - lower_{{ dim }})
 {% endfor %}
-    result = {{ local_alias }}.zeros(({{ res.n_out }},))
-{% for corner in res.corners %}
-    result = result + _RESOURCE_VALUES_{{ res.safe_name }}[
+    indices = {{ local_alias }}.array([
 {% for dim in res.dimensions %}
-        index_{{ dim }} + {{ corner.bits[dim] }},
+        index_{{ dim }}{% if not loop.last %},{% endif %}
 {% endfor %}
-        :
-    ] * (
+    ])
+    fractions = {{ local_alias }}.array([
 {% for dim in res.dimensions %}
-{% if corner.bits[dim] == 0 %}
-        (1.0 - fraction_{{ dim }})
-{% else %}
-        fraction_{{ dim }}
-{% endif %}
-{% if not loop.last %}        *{% endif %}
+        fraction_{{ dim }}{% if not loop.last %},{% endif %}
 {% endfor %}
-    )
+    ])
+    corners = _RESOURCE_CORNERS_{{ res.safe_name }}
+    corner_indices = indices[None, :] + corners
+    corner_values = _RESOURCE_VALUES_{{ res.safe_name }}[
+{% for dim in res.dimensions %}
+        corner_indices[:, {{ dim }}],
 {% endfor %}
-    return result
+        :]
+    corner_weights = {{ local_alias }}.prod({{ local_alias }}.where(
+        corners == 0, 1.0 - fractions[None, :], fractions[None, :]), axis=1)
+    return {{ local_alias }}.sum(
+        corner_values * corner_weights[:, None], axis=0)
 
 {% endif %}
 {% endfor %}

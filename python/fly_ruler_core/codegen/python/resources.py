@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from itertools import product
 from typing import cast
 
 import numpy as np
@@ -115,9 +114,16 @@ def resource_template_context(
                     "n_out": n_out,
                     "ndim": len(grid_arrs),
                     "dimensions": list(range(len(grid_arrs))),
-                    "corners": [
-                        {"bits": list(bits)}
-                        for bits in product((0, 1), repeat=len(grid_arrs))
+                    # Corner selectors are static model metadata. Emitting one
+                    # compact matrix lets NumPy/JAX gather every corner in a
+                    # single operation instead of expanding 2**ndim scalar
+                    # terms into the generated source and JAX trace.
+                    "corner_bits": [
+                        [
+                            (corner_index >> (len(grid_arrs) - axis - 1)) & 1
+                            for axis in range(len(grid_arrs))
+                        ]
+                        for corner_index in range(1 << len(grid_arrs))
                     ],
                 }
             )

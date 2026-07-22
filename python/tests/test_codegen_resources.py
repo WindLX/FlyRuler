@@ -250,6 +250,9 @@ class TestResourceSourceStructure:
         """NumPy resource init should use generated multilinear lookup."""
         src = _compile_source(_make_interpolator_system(), NumPyGenerator)
         assert "searchsorted" in src
+        assert "corner_indices" in src
+        assert "corner_weights" in src
+        assert "result = result +" not in src
 
     def test_jax_uses_jnp_interp(self):
         """JAX resource init should use JAX-compatible multilinear lookup."""
