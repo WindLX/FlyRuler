@@ -300,7 +300,7 @@ print(schema["connections"])
 
 ## 10. 限制与非目标
 
-- `auto_expr_block()` 不做 DAG/CSE。同一个公共子表达式出现在多个 System 表达式中时会生成多个匿名 Block。
+- `auto_expr_block()` 不做全局 DAG/CSE。同一个公共子表达式出现在多个 System 表达式中时仍会生成多个匿名 Block；后续 Python codegen 只会在同一个 materialized Block、同一 phase/slice 内通过稳定语义 fingerprint 生成 SSA 临时变量，不跨 synthetic Block 合并。
 - 它不解决真实代数环。匿名 Block 只是显式化计算依赖，schedule 仍会按当前 Block 粒度检测环。
 - 它只查询物理 Signal。Resource 使用独立 resource IR 和 checker，不进入 `IrSignalIndex`。
 - 它不把巨大 literal 自动转换为 resource/parameter payload；大数据外挂属于 payload registry/codegen 资产机制。

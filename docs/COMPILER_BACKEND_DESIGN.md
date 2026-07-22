@@ -45,6 +45,7 @@ Python codegen 不重新推导 shape，不重新排序 Block，也不猜测连�
 ```text
 codegen/python/
   generator.py          结构生成：layout、Block、system、积分器和 SO3
+  expression_program.py Block phase expression trees → stable SSA program
   numpy_lowering.py     NumPy/JAX expression node → source expression
   casadi_lowering.py    CasADi expression node → source expression
   resources.py          payload/resource → template context
@@ -68,7 +69,25 @@ ExprNode(op="solve", args=[A, b])
 
 FlyRuler 的 `Scalar` 与声明的 `(1,)` 信号共享一个 storage 元素。`matmul` 在这一处线性代数边界把 Scalar 恢复为长度 1 的向量，因此 `B(m,1) @ u(1)` 合法；NumPy/JAX lowering 会先显式 reshape 为一维数组，CasADi 的 `1×1` storage 则可直接参与 `mtimes`。这条规则不改变普通 scalar broadcast，也不允许 scalar 冒充长度大于 1 的向量。
 
-### 3.3 backend capability validation
+### 3.3 Block-local expression program
+
+Rust `BlockProgram` 为每个 output、dynamics、constraint、next-state 和 effect root 保存完整 typed expression tree。如果 generator 分别递归 lower 每个 root，共享的 air-data、table lookup、force/moment 项会在源码中被重复展开；JAX trace 看到的也是重复计算，而不是 authoring 时共享的 Python `Signal` 对象。
+
+`expression_program.py` 因此把同一 Block、同一 phase 或 execution slice 的全部 roots 一次转换成拓扑有序 SSA。遍历时 `expr_id` 只用于跳过同一持久树中已经访问的节点；真正的 CSE identity 是忽略会话 ID 的稳定 SHA-256 semantic fingerprint。fingerprint 包含 operation、shape、dtype、有序 positional args、排序后的 kwargs、完整 signal/resource path、typed index 和 literal value。两个独立 builder 会话构造出的相同数学表达式因此生成同一临时变量，而 path、shape 或 dtype 不同的表达式不能误合并。
+
+临时变量按稳定的后序拓扑编号，例如 `_e0042_sqrt`。每个 assignment 只 lower 一次，result root 只引用临时变量，不重新内联整棵树。CSE 边界刻意限制在一个 Block 的一个执行变体内：它不跨 Block、不跨 phase、不改变浮点结合顺序，也不建立全局 IR DAG。`lower_program()` 是 expression program 到 backend source 的唯一入口；generator 只把返回的 assignments/results 放入模板。
+
+### 3.4 Dependency-sliced kernels
+
+普通 block schedule 只回答执行顺序，不能说明 RK stage 是否真的需要 telemetry、sensor output 或 effect。Rust `compiler/execution_slice.rs` 从 dynamics、next-state、constraint 和 root observation/effect roots 反向遍历 expression signal references，再沿已经物化的 input routing 找到 producer output，生成保持原 schedule 顺序的四个 typed slice：dynamics、transition、constraint 和 observation。compiled plan schema 包含这些 slices，旧 artifact 会明确失效。
+
+生成模块保留完整 `continuous_fn` 公共语义，同时提供三个内部 kernel：`_dynamics_fn` 只计算 `xdot` 的依赖闭包，`constrain_fn` 只重放约束及其路由祖先，`_finalize_fn` 合并 transition 与 observation slice 并在离散步末尾计算一次 `xd_next/y/effects`。固定 Butcher tableau 的每个 RK stage 调用 `_dynamics_fn`，不会计算根 `y`、effects 或纯 observation Block。每个 slice 的 Block 变体继续使用独立 block-local SSA，因此 slicing 不会退回表达式树重复展开。
+
+### 3.5 Compact resource interpolation
+
+CasADi 继续使用原生 interpolant。NumPy/JAX multilinear resource 在模块初始化时生成静态 corner-bit matrix；运行时每个轴只计算一次 cell index 和 fraction，通过 advanced indexing 一次 gather 全部 corners，再用向量化权重乘积求和。它保留 `searchsorted(..., side="right")`、cell clip、最近 cell 线性外推和 row-major vector-output 顺序，但不再让 Jinja2 展开 `2**ndim` 个 corner 表达式。相同 resource 与相同 coordinates 的调用还会由所在 Block expression program 合并为一次查询。
+
+### 3.6 backend capability validation
 
 `codegen/capabilities.py` 在渲染 source 之前遍历所有 Block program。每个 Rust registry operation 必须在 capability matrix 中被明确审查，未知操作不会通过拼接 `np.<name>` 或 `ca.<name>` 尝试运行。
 
@@ -80,7 +99,7 @@ FlyRuler 的 `Scalar` 与声明的 `(1,)` 信号共享一个 storage 元素。`m
 - CasADi `norm` 仅支持 1、2 和 Frobenius order。
 - CasADi `max_reduce/min_reduce` 仅支持全局 reduction。
 
-### 3.4 row-major 与 CasADi column-major
+### 3.7 row-major 与 CasADi column-major
 
 FlyRuler 的公共 flat vector 采用 NumPy row-major 顺序。例如矩阵 `[[a,b],[c,d]]` 在 `u/y/p` 中是 `[a,b,c,d]`。CasADi `vec()` 按 column-major 返回 `[a,c,b,d]`，所以 codegen 必须在边界显式转置：
 
@@ -96,7 +115,7 @@ ca.reshape(flat, cols, rows).T
 
 这些边界转换也由 lowerer 生成。`PythonModuleGenerator` 知道输出的 path、shape 和 flat slice，但不知道 CasADi 应使用 `ca.vec(matrix.T)`、NumPy 应使用 `np.asarray(...).reshape(-1)`。这样 row-major 规则只有一个实现位置，expression reshape、公共向量 pack 和 SO3 matrix storage 不会各自维护一份字符串逻辑。
 
-### 3.5 结构模板
+### 3.8 结构模板
 
 模板按运行阶段组织：
 
