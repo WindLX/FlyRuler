@@ -63,8 +63,11 @@ def test_shared_expression_is_emitted_once_per_block_phase(
 ) -> None:
     model = compile_shared(backend)
     source = model.module.source_code
+    full_block = source.split("def _block_Root_shared__phase2", 1)[1].split(
+        "def _block_Root_shared_final__phase2", 1
+    )[0]
 
-    assert source.count(spelling) == 1
+    assert full_block.count(spelling) == 1
     assert max(map(len, source.splitlines())) < 500
     assert 'result["shared"] = _e' in source
     assert 'result["squared"] = _e' in source
@@ -167,4 +170,7 @@ def test_cse_does_not_merge_different_signal_paths() -> None:
     model = fr.Compiler(
         fr.CompilerSpec(backend=fr.backends.jax, cache_policy="off")
     ).compile(cast(fr.PyIrBuilder, builder))
-    assert model.module.source_code.count("jnp.sin(") == 2
+    full_block = model.module.source_code.split("def _block_Root_distinct__phase2", 1)[
+        1
+    ].split("def _block_Root_distinct_final__phase2", 1)[0]
+    assert full_block.count("jnp.sin(") == 2

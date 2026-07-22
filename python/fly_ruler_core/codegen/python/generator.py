@@ -20,6 +20,7 @@ from typing import cast
 
 from ..._core import (
     PyBlockContext,
+    PyBlockExecutionSlice,
     PyCompiledPlan,
     PyManifoldSegment,
     PyVectorLayout,
@@ -438,39 +439,105 @@ class PythonModuleGenerator:
             var_env[port_name] = f"u[{port_name!r}]"
         var_env["t"] = "t"
 
-        state_outputs = block_prog.state_outputs
-        input_outputs = block_prog.input_outputs
-        dynamics = block_prog.dynamics_entries
-        next_step = block_prog.next_step_entries
-        constraints = block_prog.constraint_entries
-        effects = block_prog.effects
+        # The unsuffixed variant is the public continuous kernel. Internal
+        # variants retain only roots selected by Rust's dependency analysis.
+        # Keeping variant construction here makes the template a transparent
+        # rendering layer rather than a second source of execution semantics.
+        variants: list[tuple[str, list[PyBlockExecutionSlice]]] = [("", [])]
+        for suffix, execution_slices in (
+            ("_dynamics", (plan.dynamics_slice,)),
+            ("_constraint", (plan.constraint_slice,)),
+            ("_final", (plan.transition_slice, plan.observation_slice)),
+        ):
+            selected = [
+                block
+                for execution_slice in execution_slices
+                for block in execution_slice.blocks
+                if block.block_path == block_path
+            ]
+            if selected:
+                variants.append((suffix, selected))
 
-        has_phase2 = bool(
-            input_outputs or dynamics or next_step or constraints or effects
-        )
-
-        # Lower every result in a phase together. The expression lowerer can
-        # then preserve shared Signal computations as SSA temporaries instead
-        # of independently expanding a complete tree for every output.
-        phase1_program = self.lowering.lower_program(
-            sorted(state_outputs.items()), var_env
-        )
-        phase2_roots = list(sorted(input_outputs.items()))
-        phase2_roots.extend((entry.name, entry.expr) for entry in dynamics)
-        phase2_roots.extend(
-            (f"_constrain::{entry.name}", entry.expr) for entry in constraints
-        )
-        phase2_roots.extend((entry.name, entry.expr) for entry in next_step)
-        phase2_roots.extend(sorted(effects.items()))
-        phase2_program = self.lowering.lower_program(phase2_roots, var_env)
+        rendered_variants: list[_TemplateItem] = []
+        for suffix, selected in variants:
+            state_names = (
+                set(block_prog.state_outputs)
+                if not selected
+                else {name for block in selected for name in block.state_outputs}
+            )
+            input_names = (
+                set(block_prog.input_outputs)
+                if not selected
+                else {name for block in selected for name in block.input_outputs}
+            )
+            dynamics_names = (
+                {entry.name for entry in block_prog.dynamics_entries}
+                if not selected
+                else {name for block in selected for name in block.dynamics}
+            )
+            next_names = (
+                {entry.name for entry in block_prog.next_step_entries}
+                if not selected
+                else {name for block in selected for name in block.next_step}
+            )
+            constraint_names = (
+                {entry.name for entry in block_prog.constraint_entries}
+                if not selected
+                else {name for block in selected for name in block.constraints}
+            )
+            effect_names = (
+                set(block_prog.effects)
+                if not selected
+                else {name for block in selected for name in block.effects}
+            )
+            phase1_program = self.lowering.lower_program(
+                [
+                    (name, expression)
+                    for name, expression in sorted(block_prog.state_outputs.items())
+                    if name in state_names
+                ],
+                var_env,
+            )
+            phase2_roots = [
+                (name, expression)
+                for name, expression in sorted(block_prog.input_outputs.items())
+                if name in input_names
+            ]
+            phase2_roots.extend(
+                (entry.name, entry.expr)
+                for entry in block_prog.dynamics_entries
+                if entry.name in dynamics_names
+            )
+            phase2_roots.extend(
+                (f"_constrain::{entry.name}", entry.expr)
+                for entry in block_prog.constraint_entries
+                if entry.name in constraint_names
+            )
+            phase2_roots.extend(
+                (entry.name, entry.expr)
+                for entry in block_prog.next_step_entries
+                if entry.name in next_names
+            )
+            phase2_roots.extend(
+                (name, expression)
+                for name, expression in sorted(block_prog.effects.items())
+                if name in effect_names
+            )
+            phase2_program = self.lowering.lower_program(phase2_roots, var_env)
+            rendered_variants.append(
+                {
+                    "suffix": suffix,
+                    "phase1_program": phase1_program,
+                    "phase2_program": phase2_program,
+                    "has_phase2": bool(phase2_roots),
+                }
+            )
 
         src = render(
             "block_functions.jinja2",
             block_path=block_path,
             safe_name=safe_name,
-            phase1_program=phase1_program,
-            has_phase2=has_phase2,
-            phase2_program=phase2_program,
+            variants=rendered_variants,
         )
         w(src.rstrip())
         w("")
@@ -543,9 +610,60 @@ class PythonModuleGenerator:
                     }
                 )
 
+        # Internal slices use the same schedule but expose only the selected
+        # output roots. These maps are path-keyed because Rust has already
+        # resolved subsystem proxies and dependency closure.
+        dynamics_by_path = {
+            block.block_path: block for block in plan.dynamics_slice.blocks
+        }
+        constraint_by_path = {
+            block.block_path: block for block in plan.constraint_slice.blocks
+        }
+        transition_by_path = {
+            block.block_path: block for block in plan.transition_slice.blocks
+        }
+        observation_by_path = {
+            block.block_path: block for block in plan.observation_slice.blocks
+        }
+        dynamics_phase1_blocks: list[_TemplateItem] = []
+        constraint_phase1_blocks: list[_TemplateItem] = []
+        final_phase1_blocks: list[_TemplateItem] = []
+        for ctx in contexts:
+            for selected_blocks, target in (
+                ([dynamics_by_path.get(ctx.block_path)], dynamics_phase1_blocks),
+                ([constraint_by_path.get(ctx.block_path)], constraint_phase1_blocks),
+                (
+                    [
+                        transition_by_path.get(ctx.block_path),
+                        observation_by_path.get(ctx.block_path),
+                    ],
+                    final_phase1_blocks,
+                ),
+            ):
+                selected_names = {
+                    name
+                    for selected in selected_blocks
+                    if selected is not None
+                    for name in selected.state_outputs
+                }
+                if not selected_names:
+                    continue
+                target.append(
+                    {
+                        "safe_name": sanitize_identifier(ctx.block_path),
+                        "state_outputs": [
+                            {"port": repr(name), "output_path": repr(path)}
+                            for name, path in ctx.output_ports
+                            if name in selected_names
+                        ],
+                    }
+                )
+
         # Phase 2 blocks
         phase2_blocks: list[_TemplateItem] = []
+        dynamics_blocks: list[_TemplateItem] = []
         constrain_blocks: list[_TemplateItem] = []
+        final_blocks: list[_TemplateItem] = []
         input_layout_map: dict[str, tuple[int, int, Sequence[int]]] = {}
         for signal_path, start, size, shape in layout.inputs:
             input_layout_map[signal_path] = (start, size, shape)
@@ -565,8 +683,10 @@ class PythonModuleGenerator:
                     }
                 )
             input_output_items: list[_TemplateItem] = []
+            input_output_names: list[str] = []
             for port_name, output_path in ctx.output_ports:
                 if ctx.output_sources.get(port_name) == "input":
+                    input_output_names.append(port_name)
                     input_output_items.append(
                         {
                             "port": repr(port_name),
@@ -592,13 +712,17 @@ class PythonModuleGenerator:
                 raise RuntimeError(
                     f"Compiled plan is missing block program: {block_path}"
                 )
-            effect_items = [
-                {
-                    "name": repr(effect_name),
-                    "eff_path": repr(f"{block_path}::{effect_name}"),
-                }
+            effect_named_items = [
+                (
+                    effect_name,
+                    {
+                        "name": repr(effect_name),
+                        "eff_path": repr(f"{block_path}::{effect_name}"),
+                    },
+                )
                 for effect_name in block_program.effects
             ]
+            effect_items = [item for _name, item in effect_named_items]
             dynamics = block_program.dynamics_entries
             next_step = block_program.next_step_entries
             if input_output_items or dynamics or next_step or effect_items:
@@ -614,9 +738,40 @@ class PythonModuleGenerator:
                     }
                 )
 
-            constraints = block_program.constraint_entries
-            if input_output_items or constraints:
-                constrained_names = {entry.name for entry in constraints}
+            selected_dynamics = dynamics_by_path.get(block_path)
+            if selected_dynamics is not None and (
+                selected_dynamics.input_outputs or selected_dynamics.dynamics
+            ):
+                selected_outputs = set(selected_dynamics.input_outputs)
+                selected_states = set(selected_dynamics.dynamics)
+                dynamics_blocks.append(
+                    {
+                        "block_path": block_path,
+                        "safe_name": safe_name,
+                        "input_routes": input_route_items,
+                        "input_outputs": [
+                            item
+                            for name, item in zip(
+                                input_output_names, input_output_items, strict=True
+                            )
+                            if name in selected_outputs
+                        ],
+                        "state_ports": [
+                            item
+                            for item, (name, _path) in zip(
+                                state_port_items, ctx.state_port_paths, strict=True
+                            )
+                            if name in selected_states
+                        ],
+                    }
+                )
+
+            selected_constraint = constraint_by_path.get(block_path)
+            if selected_constraint is not None and (
+                selected_constraint.input_outputs or selected_constraint.constraints
+            ):
+                selected_outputs = set(selected_constraint.input_outputs)
+                constrained_names = set(selected_constraint.constraints)
                 constrain_blocks.append(
                     {
                         "block_path": block_path,
@@ -626,7 +781,13 @@ class PythonModuleGenerator:
                         # routes here is essential for sources inside nested
                         # subsystems; they are not entries in the root u layout.
                         "input_routes": input_route_items,
-                        "input_outputs": input_output_items,
+                        "input_outputs": [
+                            item
+                            for name, item in zip(
+                                input_output_names, input_output_items, strict=True
+                            )
+                            if name in selected_outputs
+                        ],
                         "state_ports": [
                             {
                                 "port": repr(f"_constrain::{state_name}"),
@@ -635,7 +796,54 @@ class PythonModuleGenerator:
                             for state_name, state_path in ctx.state_port_paths
                             if state_name in constrained_names
                         ],
-                        "has_constraints": bool(constraints),
+                        "has_constraints": bool(constrained_names),
+                    }
+                )
+
+            selected_final = [
+                selected
+                for selected in (
+                    transition_by_path.get(block_path),
+                    observation_by_path.get(block_path),
+                )
+                if selected is not None
+            ]
+            final_outputs = {
+                name for selected in selected_final for name in selected.input_outputs
+            }
+            final_next = {
+                name for selected in selected_final for name in selected.next_step
+            }
+            final_effects = {
+                name for selected in selected_final for name in selected.effects
+            }
+            if final_outputs or final_next or final_effects:
+                final_blocks.append(
+                    {
+                        "block_path": block_path,
+                        "safe_name": safe_name,
+                        "input_routes": input_route_items,
+                        "input_outputs": [
+                            item
+                            for name, item in zip(
+                                input_output_names, input_output_items, strict=True
+                            )
+                            if name in final_outputs
+                        ],
+                        "dstate_ports": [
+                            item
+                            for item, (name, _path) in zip(
+                                dstate_port_items,
+                                ctx.dstate_port_paths,
+                                strict=True,
+                            )
+                            if name in final_next
+                        ],
+                        "effects": [
+                            item
+                            for name, item in effect_named_items
+                            if name in final_effects
+                        ],
                     }
                 )
 
@@ -667,8 +875,13 @@ class PythonModuleGenerator:
             "system_functions.jinja2",
             system_inputs=system_inputs,
             phase1_blocks=phase1_blocks,
+            dynamics_phase1_blocks=dynamics_phase1_blocks,
+            constraint_phase1_blocks=constraint_phase1_blocks,
+            final_phase1_blocks=final_phase1_blocks,
             phase2_blocks=phase2_blocks,
+            dynamics_blocks=dynamics_blocks,
             constrain_blocks=constrain_blocks,
+            final_blocks=final_blocks,
             continuous_states=continuous_states,
             output_routes=output_route_items,
             zeros_fn=self.lowering.zeros("(size,)"),

@@ -21,11 +21,11 @@ def discrete_fn(
     x_stage = x{% for j, a_ij in s.active_weights %} + k{{ j }} * (_DT * {{ a_ij }}){% endfor %}
 
 {% endif %}
-    k{{ s.index }}, _, _, _ = continuous_fn(
+    k{{ s.index }} = _dynamics_fn(
         t_step + _DT * {{ s.c }}, x_stage, xd, u_flat, p_flat)
 {% else %}
     # Stage {{ s.index }}: c = {{ s.c }}
-    k{{ s.index }}, _, _, _ = continuous_fn(
+    k{{ s.index }} = _dynamics_fn(
         t_step + _DT * {{ s.c }}, x, xd, u_flat, p_flat)
 {% endif %}
 {% endfor %}
@@ -43,6 +43,6 @@ def discrete_fn(
 {% endif %}
     x_next = constrain_fn(
         t_step + _DT, x_next, xd, u_flat, p_flat)
-    _, xd_next, y, effects = continuous_fn(
+    xd_next, y, effects = _finalize_fn(
         t_step + _DT, x_next, xd, u_flat, p_flat)
     return x_next, xd_next, y, effects

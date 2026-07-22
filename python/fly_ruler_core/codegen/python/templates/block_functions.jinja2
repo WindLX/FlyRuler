@@ -1,26 +1,28 @@
 # Block: {{ block_path }}
-{% if phase1_program.results %}
-def _block_{{ safe_name }}__phase1(x, xd, p, t, _RESOURCES):
+{% for variant in variants %}
+{% if variant.phase1_program.results %}
+def _block_{{ safe_name }}{{ variant.suffix }}__phase1(x, xd, p, t, _RESOURCES):
     """Phase 1: state-dependent outputs for {{ block_path }}."""
     result = {}
-{% for assignment in phase1_program.assignments %}
+{% for assignment in variant.phase1_program.assignments %}
     {{ assignment.name }} = {{ assignment.code }}  # {{ assignment.operation }} -> {{ assignment.shape }}
 {% endfor %}
-{% for entry in phase1_program.results %}
+{% for entry in variant.phase1_program.results %}
     result[{{ entry.target|tojson }}] = {{ entry.code }}
 {% endfor %}
     return result
 {% endif %}
 
-{% if has_phase2 %}
-def _block_{{ safe_name }}__phase2(x, xd, p, u, t, _RESOURCES):
+{% if variant.has_phase2 %}
+def _block_{{ safe_name }}{{ variant.suffix }}__phase2(x, xd, p, u, t, _RESOURCES):
     """Phase 2: input-dep outputs + dynamics for {{ block_path }}."""
     result = {}
-{% for assignment in phase2_program.assignments %}
+{% for assignment in variant.phase2_program.assignments %}
     {{ assignment.name }} = {{ assignment.code }}  # {{ assignment.operation }} -> {{ assignment.shape }}
 {% endfor %}
-{% for entry in phase2_program.results %}
+{% for entry in variant.phase2_program.results %}
     result[{{ entry.target|tojson }}] = {{ entry.code }}
 {% endfor %}
     return result
 {% endif %}
+{% endfor %}

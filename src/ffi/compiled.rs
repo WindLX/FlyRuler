@@ -16,6 +16,9 @@ use serde::{Deserialize, Serialize};
 use crate::compiler::artifact::CompiledPlan;
 use crate::compiler::check::validate;
 use crate::compiler::diagnostics::{Diagnostic, DiagnosticLevel};
+use crate::compiler::execution_slice::{
+    BlockExecutionSlice, ExecutionSlice, build_execution_slices,
+};
 use crate::compiler::layout::VectorLayout;
 use crate::compiler::materialize::{build_block_programs, build_effect_layout, materialize};
 use crate::compiler::plan::ExecutionPlan;
@@ -328,6 +331,60 @@ pub struct PyBlockProgram {
     pub effects: HashMap<String, PyExprNode>,
 }
 
+/// Path-keyed expression roots retained for one block in an internal kernel.
+#[pyclass]
+#[derive(Clone)]
+pub struct PyBlockExecutionSlice {
+    #[pyo3(get)]
+    pub block_path: String,
+    #[pyo3(get)]
+    pub state_outputs: Vec<String>,
+    #[pyo3(get)]
+    pub input_outputs: Vec<String>,
+    #[pyo3(get)]
+    pub dynamics: Vec<String>,
+    #[pyo3(get)]
+    pub next_step: Vec<String>,
+    #[pyo3(get)]
+    pub constraints: Vec<String>,
+    #[pyo3(get)]
+    pub effects: Vec<String>,
+}
+
+impl From<&BlockExecutionSlice> for PyBlockExecutionSlice {
+    fn from(slice: &BlockExecutionSlice) -> Self {
+        Self {
+            block_path: slice.block_path.clone(),
+            state_outputs: slice.state_outputs.iter().cloned().collect(),
+            input_outputs: slice.input_outputs.iter().cloned().collect(),
+            dynamics: slice.dynamics.iter().cloned().collect(),
+            next_step: slice.next_step.iter().cloned().collect(),
+            constraints: slice.constraints.iter().cloned().collect(),
+            effects: slice.effects.iter().cloned().collect(),
+        }
+    }
+}
+
+/// Schedule-ordered block roots for one generated execution kernel.
+#[pyclass]
+#[derive(Clone)]
+pub struct PyExecutionSlice {
+    #[pyo3(get)]
+    pub blocks: Vec<PyBlockExecutionSlice>,
+}
+
+impl From<&ExecutionSlice> for PyExecutionSlice {
+    fn from(slice: &ExecutionSlice) -> Self {
+        Self {
+            blocks: slice
+                .blocks
+                .iter()
+                .map(PyBlockExecutionSlice::from)
+                .collect(),
+        }
+    }
+}
+
 impl PyBlockProgram {
     fn from_program(program: &crate::compiler::artifact::BlockProgram) -> Self {
         let make_entry = |path: &String, expr: &crate::ir::ExprNode| PyBlockProgramEntry {
@@ -403,8 +460,9 @@ fn compile_system_ir_inner(system_ir: SystemIr) -> PyResult<PyCompiledPlan> {
     )?;
     let execution_order = schedule.order().to_vec();
 
-    let effect_layout = build_effect_layout(&system_ir);
     let block_programs = build_block_programs(&system_ir);
+    let execution_slices = build_execution_slices(&topology, &execution_plan, &block_programs)?;
+    let effect_layout = build_effect_layout(&system_ir);
 
     Ok(PyCompiledPlan::new(CompiledPlan {
         routing: Some(routing),
@@ -412,6 +470,7 @@ fn compile_system_ir_inner(system_ir: SystemIr) -> PyResult<PyCompiledPlan> {
         layout: Some(layout),
         execution_plan: Some(execution_plan),
         execution_order,
+        execution_slices,
         signal_to_port: mat.signal_to_port,
         port_metadata: mat.port_metadata,
         param_defaults: mat.param_defaults,
@@ -451,7 +510,7 @@ pub struct PyCompiledPlan {
     inner: CompiledPlan,
 }
 
-const COMPILED_PLAN_SCHEMA_VERSION: u32 = 3;
+const COMPILED_PLAN_SCHEMA_VERSION: u32 = 4;
 const COMPILED_PLAN_RECURSION_LIMIT: usize = 2048;
 
 #[derive(Serialize, Deserialize)]
@@ -575,6 +634,26 @@ impl PyCompiledPlan {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    #[getter]
+    pub fn dynamics_slice(&self) -> PyExecutionSlice {
+        PyExecutionSlice::from(&self.inner.execution_slices.dynamics)
+    }
+
+    #[getter]
+    pub fn transition_slice(&self) -> PyExecutionSlice {
+        PyExecutionSlice::from(&self.inner.execution_slices.transition)
+    }
+
+    #[getter]
+    pub fn constraint_slice(&self) -> PyExecutionSlice {
+        PyExecutionSlice::from(&self.inner.execution_slices.constraint)
+    }
+
+    #[getter]
+    pub fn observation_slice(&self) -> PyExecutionSlice {
+        PyExecutionSlice::from(&self.inner.execution_slices.observation)
     }
 
     #[getter]

@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::compiler::diagnostics::Diagnostic;
+use crate::compiler::execution_slice::ExecutionSlices;
 use crate::compiler::layout::{EffectLayout, VectorLayout};
 use crate::compiler::plan::ExecutionPlan;
 use crate::compiler::route::RoutingTable;
@@ -39,6 +40,7 @@ pub struct CompiledPlan {
     pub layout: Option<VectorLayout>,
     pub execution_plan: Option<ExecutionPlan>,
     pub execution_order: Vec<BlockId>,
+    pub execution_slices: ExecutionSlices,
 
     // --- Materialization ---
     pub signal_to_port: HashMap<String, PortId>,

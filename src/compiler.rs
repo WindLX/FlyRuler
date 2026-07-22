@@ -1,6 +1,7 @@
 pub mod artifact;
 pub mod check;
 pub mod diagnostics;
+pub mod execution_slice;
 pub mod layout;
 pub mod lower;
 pub mod materialize;
