@@ -57,6 +57,14 @@ writable = np.array(jax.device_get(value), copy=True)
 
 FlyRuler 不自动 JIT 单次 `continuous_fn`，也不跨 plant/controller 融合 loop。很小的 eager JAX controller 每步被 Python 调用时，dispatch 成本可能高于其数学计算；这不是 native plant codegen 的性能问题。
 
+## Trace、lower、compile 与 cache
+
+`jax.make_jaxpr()` 的 trace、`jax.jit(fn).lower(...)` 的 StableHLO lowering、`lowered.compile()` 的 XLA compilation 和首次 device execution 是四个不同阶段。FlyRuler artifact cache只恢复 Rust plan 与生成源码；JAX persistent compilation cache可复用已经编译的 XLA executable，但二者都不能补救一个由重复表达式展开造成的巨大首次 trace/lowering graph。
+
+FlyRuler generator 在每个 Block/phase 内把共享 expression 转为稳定 SSA，并让 RK stage 调用 dependency-sliced dynamics kernel；NumPy/JAX resource lookup也使用一次 corner gather，而不是展开所有 corners。这些结构优化直接减少 JAXPR/StableHLO，而不是隐藏首次编译成本。大型模型仍应使用项目提供的显式 benchmark 分别记录 source bytes、最大行宽、JAXPR equation count、StableHLO size、trace/lower/compile 时间；不要只测一次混合后的“首次调用耗时”。
+
+GTM 提供非默认 `just benchmark-jax-compile`，结果写入 `build/jax_compile_benchmark.json`。时间只适合同一机器、相同 JAX/XLA 版本的前后比较；CI 应以数值回归、源码结构和 equation 数量为稳定合同。单轨迹在线仿真仍优先 CasADi-native，批量 rollout 才应在启动阶段提前完成 JAX compile。
+
 ## 常见错误
 
 ### GPU OOM 出现在很小的模型

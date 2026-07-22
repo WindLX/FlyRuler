@@ -72,6 +72,8 @@ just -- example-active-sidestick --profile examples/fly_stick_profiles/t16000m.t
 
 `tests/data/gtm_reference.npz` 保存从 `gtm_ad` 生成的冻结基准，覆盖 full/scale、四种 flap/gear 构型以及 nominal、风场、Dryden、不确定性和表格边界。常规测试不依赖外部 `gtm_ad` 路径，只有明确更新基准时才运行 `tests/generate_gtm_backend_reference.py`。轨迹回归同时覆盖 NumPy、CasADi、native 与可选 JAX。
 
+完整 GTM 的 JAX 首次编译使用非默认 `just benchmark-jax-compile` 审计。脚本分别记录生成源码大小/最大行宽、continuous/discrete JAXPR equation、StableHLO size 和 trace/lower/compile 时间，并把机器相关结果写入忽略的 `build/jax_compile_benchmark.json`。artifact cache 与 JAX persistent cache用于恢复持久产物，不应拿来掩盖首次 lowering graph 过大；单轨迹实时执行仍优先 native，JAX 路径面向提前编译的批量 rollout。
+
 ## 相关页面
 
 - [Wind](/guide/blocks/wind/)

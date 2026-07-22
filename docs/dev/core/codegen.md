@@ -30,6 +30,7 @@ Rust plan 是结构事实源：signal path、flat slice、shape、SO3 representa
 ```text
 fly_ruler_core/codegen/python/
 ├── generator.py          # layout、Block、system、积分器、SO3
+├── expression_program.py # Block-local stable SSA/CSE
 ├── numpy_lowering.py     # NumPy/JAX expression lowering
 ├── casadi_lowering.py    # CasADi expression lowering
 ├── resources.py          # resource/payload template context
@@ -51,6 +52,20 @@ lowerer 是完整的 backend source dialect 边界。除了从 typed IR 生成 o
 Hadamard 不是 backend 函数名：NumPy/JAX 生成 `a * b`，CasADi 生成 `ca.times(a, b)`。二维普通索引使用 typed `Integer/Slice`，因此 `M[1,2]` 是标量索引；运行时动态 gather 使用独立 `get_at` operation。
 
 FlyRuler 的 `Scalar` 与声明的 `(1,)` 信号共享一个 storage 元素。`matmul` 在这一处线性代数边界把 Scalar 恢复为长度 1 的向量，因此 `B(m,1) @ u(1)` 合法；NumPy/JAX lowering 会先显式 reshape 为一维数组，CasADi 的 `1×1` storage 则可直接参与 `mtimes`。这条规则不改变普通 scalar broadcast，也不允许 scalar 冒充长度大于 1 的向量。
+
+### Block-local SSA 与稳定 CSE
+
+Rust `BlockProgram` 的每个 result root 都保存完整 typed expression tree。若逐 root 递归 lower，共享的 air-data、lookup、force/moment 表达式会重复进入生成源码和 JAX trace。FlyRuler 现在把同一 Block、同一 phase 或 execution slice 的全部 roots 转为一个拓扑有序 SSA program：`expr_id` 只用于避免重复遍历，实际 CSE 使用忽略会话 ID 的稳定 semantic fingerprint。fingerprint 包含 operation、shape、dtype、args/kwargs、完整 signal/resource path、typed index 和 literal，因此独立 builder/cold-warm artifact 生成一致源码，不同 path 或 metadata 不会误合并。
+
+临时变量按稳定拓扑顺序命名为 `_eNNNN_operation`。assignment 计算表达式一次，output/dynamics/effect 只引用临时变量。CSE 不跨 Block、subsystem、phase 或 slice，也不改变用户表达式的结合顺序；它是生成阶段的局部程序化表示，不是全局 IR DAG。
+
+### Dependency-sliced execution kernels
+
+Rust compiled plan 从 dynamics、transition、constraint、root output 与 effect roots 反向沿 signal references 和物理 routing 构造四个 schedule-preserving slice。公共 `continuous_fn` 保持完整返回值；RK stage 内部调用 `_dynamics_fn`，只计算 `xdot` 依赖；`constrain_fn` 只重放约束祖先；离散步末尾 `_finalize_fn` 合并 transition/observation slice，一次返回 `xd_next/y/effects`。因此纯 telemetry、sensor/debug Block 不会在 RK4 的四个 stage 重复执行，嵌套 plant-controller-plant 的 constraint route 仍由同一 Rust routing closure 保证。
+
+### NumPy/JAX resource kernel
+
+NumPy/JAX multilinear interpolator 使用静态 corner-bit matrix、一次 advanced gather 和向量化权重乘积，不再由模板展开 `2**ndim` 个 corner 累加项。每个轴仍使用 `searchsorted(side="right")`、cell clip 和最近 cell 线性外推；payload 与 vector output 保持 row-major。CasADi 保持原生 interpolant。若同一 Block 以相同 coordinates 查询同一 resource，block-local SSA 只保留一次调用。
 
 ### Capability validation
 
