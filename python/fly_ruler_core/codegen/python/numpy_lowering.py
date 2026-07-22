@@ -12,12 +12,19 @@ significantly (``ca.mtimes`` instead of ``@``, ``ca.vertcat`` instead of
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from typing import cast
 
 import numpy as np
 
 from ..._core import PyExprNode, get_op_spec
 from ...payloads import PAYLOADS, PayloadRef
+from .expression_program import (
+    LoweredAssignment,
+    LoweredExpressionProgram,
+    LoweredResult,
+    build_expression_program,
+)
 
 
 class NumPyLikeExpressionLowerer:
@@ -122,13 +129,69 @@ class NumPyLikeExpressionLowerer:
         """Join structural storage fragments along a known axis."""
         return f"{self._alias}.concatenate({parts}, axis={axis})"
 
-    def lower_expr(self, node: PyExprNode, var_env: dict[str, str]) -> str:
+    def lower_program(
+        self,
+        roots: Sequence[tuple[str, PyExprNode]],
+        var_env: dict[str, str],
+    ) -> LoweredExpressionProgram:
+        """Lower all roots of one Block phase as a shared SSA program."""
+        program = build_expression_program(roots)
+        assignments = tuple(
+            LoweredAssignment(
+                name=binding.name,
+                operation=binding.operation,
+                shape=binding.shape,
+                code=self.lower_expr(
+                    binding.node,
+                    var_env,
+                    program.references,
+                    expand_expr_id=binding.node.expr_id,
+                ),
+            )
+            for binding in program.bindings
+        )
+        results = tuple(
+            LoweredResult(
+                target=result.target,
+                code=(
+                    result.reference
+                    if result.reference is not None
+                    else self.lower_expr(result.node, var_env, program.references)
+                ),
+            )
+            for result in program.results
+        )
+        return LoweredExpressionProgram(assignments=assignments, results=results)
+
+    def lower_expr(
+        self,
+        node: PyExprNode,
+        var_env: dict[str, str],
+        references: Mapping[str, str] | None = None,
+        *,
+        expand_expr_id: str | None = None,
+    ) -> str:
         """Recursively lower one typed IR node.
 
         Node-kind dispatch is intentionally repeated in the CasADi lowerer.
         Keeping it local avoids a virtual base class whose control flow was
         split across three files, while each branch remains short and explicit.
         """
+        if (
+            references is not None
+            and node.expr_id is not None
+            and node.expr_id != expand_expr_id
+            and node.expr_id in references
+        ):
+            return references[node.expr_id]
+
+        def lower(child: PyExprNode, _var_env: dict[str, str] = var_env) -> str:
+            # Existing operation branches pass var_env explicitly. Keeping the
+            # local helper's second argument preserves those readable call
+            # sites while every recursive descent shares the same SSA map.
+            del _var_env
+            return self.lower_expr(child, var_env, references)
+
         if node.kind == "signal":
             path = node.path or ""
             name = node.name or ""
@@ -137,7 +200,7 @@ class NumPyLikeExpressionLowerer:
             if name and name in var_env:
                 return var_env[name]
             if node.expr is not None:
-                return self.lower_expr(node.expr, var_env)
+                return lower(node.expr, var_env)
             raise KeyError(f"No variable mapping for signal '{path or name}'")
         if node.kind == "literal":
             return (
@@ -148,9 +211,7 @@ class NumPyLikeExpressionLowerer:
         if node.kind == "list":
             return (
                 "["
-                + ", ".join(
-                    self.lower_expr(item, var_env) for item in (node.items or [])
-                )
+                + ", ".join(lower(item, var_env) for item in (node.items or []))
                 + "]"
             )
         if node.kind == "index":
@@ -190,7 +251,7 @@ class NumPyLikeExpressionLowerer:
         # metadata rule and leaves ordinary scalar multiplication untouched.
         if op == "matmul":
             node_args = node.args or []
-            args_lowered = [self.lower_expr(a, var_env) for a in node_args]
+            args_lowered = [lower(a, var_env) for a in node_args]
             lhs = (
                 f"{self._alias}.asarray({args_lowered[0]}).reshape(-1)"
                 if (node_args[0].dim or node_args[0].shape) == [1]
@@ -205,19 +266,19 @@ class NumPyLikeExpressionLowerer:
 
         # --- Builtin ops with special syntax ---
         if op in self._BUILTIN_OPS:
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             tmpl = self._BUILTIN_OPS[op]
             return tmpl.format(*args_lowered)
 
         # --- pow ---
         if op == "pow":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"{self._alias}.power({args_lowered[0]}, {args_lowered[1]})"
 
         # --- getitem ---
         if op == "getitem":
             node_args = node.args or []
-            args_lowered = [self.lower_expr(a, var_env) for a in node_args]
+            args_lowered = [lower(a, var_env) for a in node_args]
             if node_args and (node_args[0].dim or node_args[0].shape) == [1]:
                 return args_lowered[0]
             return f"{args_lowered[0]}[{args_lowered[1]}]"
@@ -252,18 +313,18 @@ class NumPyLikeExpressionLowerer:
                 raise ValueError("reshape requires a static integer shape")
             return (
                 f"{self._alias}.reshape("
-                f"{self.lower_expr(reshape_args[0], var_env)}, {static_shape})"
+                f"{lower(reshape_args[0], var_env)}, {static_shape})"
             )
 
         # Hadamard is an algebraic operation, not a NumPy/JAX function name.
         # Emitting ``a * b`` preserves element-wise semantics on both backends.
         if op == "hadamard":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"(({args_lowered[0]}) * ({args_lowered[1]}))"
 
         # --- transpose ---
         if op == "transpose":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"{args_lowered[0]}.T"
 
         # --- resource_call ---
@@ -274,7 +335,7 @@ class NumPyLikeExpressionLowerer:
                     "resource_call requires a resource declaration in kwargs."
                 )
             arguments = ", ".join(
-                self.lower_expr(argument, var_env) for argument in (node.args or [])
+                lower(argument, var_env) for argument in (node.args or [])
             )
             return f"_RESOURCES[{(resource_node.path or '')!r}]([{arguments}])"
 
@@ -283,7 +344,7 @@ class NumPyLikeExpressionLowerer:
             if first is not None and first.kind == "list":
                 values: list[str] = []
                 for expression_item in first.items or []:
-                    value = self.lower_expr(expression_item, var_env)
+                    value = lower(expression_item, var_env)
                     shape = expression_item.dim or expression_item.shape or []
                     values.append(
                         f"{self._alias}.asarray({value}).reshape(-1)"
@@ -296,7 +357,7 @@ class NumPyLikeExpressionLowerer:
 
         # --- vector / matrix / scalar / flatten ---
         if op in ("vector", "matrix", "scalar", "flatten"):
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             if not args_lowered:
                 return f"{self._alias}.array([])"
             if op == "vector":
@@ -309,7 +370,7 @@ class NumPyLikeExpressionLowerer:
                     # JAX the same static one-dimensional result.
                     components: list[str] = []
                     for component_node in first.items or []:
-                        value = self.lower_expr(component_node, var_env)
+                        value = lower(component_node, var_env)
                         # fr.math.scalar(literal) already lowers to a backend
                         # scalar, so wrapping it adds noise without protecting
                         # against shape-(1,) signal storage.
@@ -343,7 +404,7 @@ class NumPyLikeExpressionLowerer:
                             break
                         cells: list[str] = []
                         for matrix_cell in row.items or []:
-                            value = self.lower_expr(matrix_cell, var_env)
+                            value = lower(matrix_cell, var_env)
                             cells.append(
                                 value
                                 if (
@@ -372,14 +433,14 @@ class NumPyLikeExpressionLowerer:
                 return f"{self._alias}.asarray({args_lowered[0]}).flatten()"
 
         if op == "stop_gradient":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             if self._alias == "jnp":
                 return f"jax.lax.stop_gradient({args_lowered[0]})"
             return args_lowered[0]
 
         # --- ste: straight-through estimator ---
         if op == "ste":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             if self._alias == "jnp":
                 forward, backward = args_lowered
                 stopped = f"jax.lax.stop_gradient(({forward}) - ({backward}))"
@@ -387,17 +448,17 @@ class NumPyLikeExpressionLowerer:
             return args_lowered[0]
 
         if op == "get_at":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"({args_lowered[0]})[{args_lowered[1]}]"
 
         if op in ("update_at", "add_at") and self._alias == "jnp":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             method = "set" if op == "update_at" else "add"
             return (
                 f"({args_lowered[0]}).at[{args_lowered[1]}].{method}({args_lowered[2]})"
             )
         if op in ("update_at", "add_at"):
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"_{op}({', '.join(args_lowered)})"
 
         if op in {
@@ -408,7 +469,7 @@ class NumPyLikeExpressionLowerer:
             "regularized_divide",
             "smooth_sqrt",
         }:
-            args = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args = [lower(a, var_env) for a in (node.args or [])]
             if op == "smooth_abs":
                 return f"{self._alias}.sqrt(({args[0]}) ** 2 + ({args[1]}) ** 2)"
             if op == "smooth_norm":
@@ -449,7 +510,7 @@ class NumPyLikeExpressionLowerer:
         if target in self._LINALG_PREFIX:
             target = f"linalg.{target}"
 
-        args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+        args_lowered = [lower(a, var_env) for a in (node.args or [])]
         kwargs = node.kwargs or {}
 
         kwargs_lowered: dict[str, str] = {}
@@ -461,9 +522,9 @@ class NumPyLikeExpressionLowerer:
                 elif isinstance(val, int | float):
                     kwargs_lowered[k] = str(int(val))
                 else:
-                    kwargs_lowered[k] = self.lower_expr(v, var_env)
+                    kwargs_lowered[k] = lower(v, var_env)
             else:
-                kwargs_lowered[k] = self.lower_expr(v, var_env)
+                kwargs_lowered[k] = lower(v, var_env)
 
         all_args = args_lowered + [f"{k}={v}" for k, v in kwargs_lowered.items()]
         return f"{self._alias}.{target}({', '.join(all_args)})"

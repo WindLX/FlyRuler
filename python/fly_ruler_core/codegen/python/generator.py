@@ -20,9 +20,7 @@ from typing import cast
 
 from ..._core import (
     PyBlockContext,
-    PyBlockProgramEntry,
     PyCompiledPlan,
-    PyExprNode,
     PyManifoldSegment,
     PyVectorLayout,
 )
@@ -85,10 +83,6 @@ class PythonModuleGenerator:
     @property
     def name(self) -> str:
         return self.backend.value
-
-    def lower_expr(self, node: PyExprNode, var_env: dict[str, str]) -> str:
-        """Lower one expression tree at the plan/template boundary."""
-        return self.lowering.lower_expr(node, var_env)
 
     # =========================================================================
     # Backend compilation
@@ -444,22 +438,6 @@ class PythonModuleGenerator:
             var_env[port_name] = f"u[{port_name!r}]"
         var_env["t"] = "t"
 
-        def _lower_entries(
-            entries: Sequence[PyBlockProgramEntry] | None = None,
-            source_dict: dict[str, PyExprNode] | None = None,
-        ) -> list[_TemplateItem]:
-            """Lower expression entries into template-ready names and code."""
-            result: list[_TemplateItem] = []
-            if source_dict is not None:
-                for out_name, expr_node in sorted(source_dict.items()):
-                    code = self.lower_expr(expr_node, var_env)
-                    result.append({"name": repr(out_name), "code": code})
-            elif entries is not None:
-                for entry in entries:
-                    code = self.lower_expr(entry.expr, var_env)
-                    result.append({"name": repr(entry.name), "code": code})
-            return result
-
         state_outputs = block_prog.state_outputs
         input_outputs = block_prog.input_outputs
         dynamics = block_prog.dynamics_entries
@@ -471,17 +449,28 @@ class PythonModuleGenerator:
             input_outputs or dynamics or next_step or constraints or effects
         )
 
+        # Lower every result in a phase together. The expression lowerer can
+        # then preserve shared Signal computations as SSA temporaries instead
+        # of independently expanding a complete tree for every output.
+        phase1_program = self.lowering.lower_program(
+            sorted(state_outputs.items()), var_env
+        )
+        phase2_roots = list(sorted(input_outputs.items()))
+        phase2_roots.extend((entry.name, entry.expr) for entry in dynamics)
+        phase2_roots.extend(
+            (f"_constrain::{entry.name}", entry.expr) for entry in constraints
+        )
+        phase2_roots.extend((entry.name, entry.expr) for entry in next_step)
+        phase2_roots.extend(sorted(effects.items()))
+        phase2_program = self.lowering.lower_program(phase2_roots, var_env)
+
         src = render(
             "block_functions.jinja2",
             block_path=block_path,
             safe_name=safe_name,
-            state_outputs=_lower_entries(source_dict=state_outputs),
+            phase1_program=phase1_program,
             has_phase2=has_phase2,
-            input_outputs=_lower_entries(source_dict=input_outputs),
-            dynamics=_lower_entries(entries=dynamics),
-            next_step=_lower_entries(entries=next_step),
-            constraints=_lower_entries(entries=constraints),
-            effects=_lower_entries(source_dict=effects),
+            phase2_program=phase2_program,
         )
         w(src.rstrip())
         w("")

@@ -10,6 +10,7 @@ that suggest semantics FlyRuler cannot actually guarantee.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from math import prod
 from typing import cast
 
@@ -17,6 +18,12 @@ import numpy as np
 
 from ..._core import PyExprNode, get_op_spec
 from ...payloads import PAYLOADS, PayloadRef
+from .expression_program import (
+    LoweredAssignment,
+    LoweredExpressionProgram,
+    LoweredResult,
+    build_expression_program,
+)
 
 
 class CasADiExpressionLowerer:
@@ -144,7 +151,48 @@ class CasADiExpressionLowerer:
             return None
         return parts
 
-    def lower_expr(self, node: PyExprNode, var_env: dict[str, str]) -> str:
+    def lower_program(
+        self,
+        roots: Sequence[tuple[str, PyExprNode]],
+        var_env: dict[str, str],
+    ) -> LoweredExpressionProgram:
+        """Lower all roots of one Block phase as a shared SSA program."""
+        program = build_expression_program(roots)
+        assignments = tuple(
+            LoweredAssignment(
+                name=binding.name,
+                operation=binding.operation,
+                shape=binding.shape,
+                code=self.lower_expr(
+                    binding.node,
+                    var_env,
+                    program.references,
+                    expand_expr_id=binding.node.expr_id,
+                ),
+            )
+            for binding in program.bindings
+        )
+        results = tuple(
+            LoweredResult(
+                target=result.target,
+                code=(
+                    result.reference
+                    if result.reference is not None
+                    else self.lower_expr(result.node, var_env, program.references)
+                ),
+            )
+            for result in program.results
+        )
+        return LoweredExpressionProgram(assignments=assignments, results=results)
+
+    def lower_expr(
+        self,
+        node: PyExprNode,
+        var_env: dict[str, str],
+        references: Mapping[str, str] | None = None,
+        *,
+        expand_expr_id: str | None = None,
+    ) -> str:
         """Recursively lower one typed IR node to CasADi source.
 
         CasADi is deliberately independent from NumPy/JAX lowering because its
@@ -152,6 +200,18 @@ class CasADiExpressionLowerer:
         semantics differ. Keeping node dispatch here makes those conversions
         visible without following inheritance hooks.
         """
+        if (
+            references is not None
+            and node.expr_id is not None
+            and node.expr_id != expand_expr_id
+            and node.expr_id in references
+        ):
+            return references[node.expr_id]
+
+        def lower(child: PyExprNode, _var_env: dict[str, str] = var_env) -> str:
+            del _var_env
+            return self.lower_expr(child, var_env, references)
+
         if node.kind == "signal":
             path = node.path or ""
             name = node.name or ""
@@ -160,7 +220,7 @@ class CasADiExpressionLowerer:
             if name and name in var_env:
                 return var_env[name]
             if node.expr is not None:
-                return self.lower_expr(node.expr, var_env)
+                return lower(node.expr, var_env)
             raise KeyError(f"No variable mapping for signal '{path or name}'")
         if node.kind == "literal":
             return (
@@ -172,7 +232,7 @@ class CasADiExpressionLowerer:
             items = node.items or []
             if not items:
                 return f"{self._alias}.DM([])"
-            values = ", ".join(self.lower_expr(item, var_env) for item in items)
+            values = ", ".join(lower(item, var_env) for item in items)
             return f"{self._alias}.vertcat({values})"
         if node.kind == "index":
             selectors: list[str] = []
@@ -207,7 +267,7 @@ class CasADiExpressionLowerer:
 
         # -- Builtin ops with special syntax ---
         if op in self._BUILTIN_OPS:
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             tmpl = self._BUILTIN_OPS[op]
             if op == "matmul":
                 return tmpl.format(self._alias, *args_lowered)
@@ -215,31 +275,31 @@ class CasADiExpressionLowerer:
 
         # --- pow ---
         if op == "pow":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"{self._alias}.power({args_lowered[0]}, {args_lowered[1]})"
 
         # --- getitem ---
         if op == "getitem":
             node_args = node.args or []
-            args_lowered = [self.lower_expr(a, var_env) for a in node_args]
+            args_lowered = [lower(a, var_env) for a in node_args]
             if node_args and (node_args[0].dim or node_args[0].shape) == [1]:
                 return args_lowered[0]
             return f"{args_lowered[0]}[{args_lowered[1]}]"
 
         if op == "get_at":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"({args_lowered[0]})[{args_lowered[1]}]"
 
         # --- transpose ---
         if op == "transpose":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"{args_lowered[0]}.T"
 
         # CasADi has no zeros_like/ones_like functions. Algebraic construction
         # preserves the exact symbolic shape and avoids inspecting SX values in
         # Python, which is essential for persistent symbolic graphs.
         if op in ("zeros_like", "ones_like"):
-            value = self.lower_expr((node.args or [])[0], var_env)
+            value = lower((node.args or [])[0], var_env)
             return f"(0 * ({value}))" if op == "zeros_like" else f"(0 * ({value}) + 1)"
 
         # Shape-only creation must use concrete CasADi matrix constructors.
@@ -257,7 +317,7 @@ class CasADiExpressionLowerer:
         # --- reshape ---
         if op == "reshape":
             args = node.args or []
-            args_lowered = [self.lower_expr(a, var_env) for a in args]
+            args_lowered = [lower(a, var_env) for a in args]
             if len(args_lowered) >= 2:
                 shape_node = args[1]
                 if shape_node is not None:
@@ -272,7 +332,7 @@ class CasADiExpressionLowerer:
                 return self.reshape_storage(args_lowered[0], args_lowered[1])
 
         if op in ("squeeze", "unsqueeze", "expand_dims"):
-            value = self.lower_expr((node.args or [])[0], var_env)
+            value = lower((node.args or [])[0], var_env)
             target_shape = node.dim or node.shape or [1]
             return self.reshape_storage(
                 value, repr(tuple(int(size) for size in target_shape))
@@ -286,13 +346,13 @@ class CasADiExpressionLowerer:
                     "resource_call requires a resource declaration in kwargs."
                 )
             arguments = ", ".join(
-                self.lower_expr(argument, var_env) for argument in (node.args or [])
+                lower(argument, var_env) for argument in (node.args or [])
             )
             return f"_RESOURCES[{(resource_node.path or '')!r}]([{arguments}])"
 
         # --- vector / matrix / scalar / flatten / concatenate / stack ---
         if op in ("vector", "matrix", "scalar", "flatten", "concatenate", "stack"):
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             if not args_lowered:
                 return f"{self._alias}.DM([])"
             if op == "vector":
@@ -326,7 +386,7 @@ class CasADiExpressionLowerer:
                 first = (node.args or [])[0]
                 if first is not None and first.kind == "list":
                     items = first.items or []
-                    lowered = [self.lower_expr(item, var_env) for item in items]
+                    lowered = [lower(item, var_env) for item in items]
                     if lowered:
                         axis_node = (node.kwargs or {}).get("axis")
                         axis = axis_node.value if axis_node is not None else 0
@@ -339,7 +399,7 @@ class CasADiExpressionLowerer:
                 first = (node.args or [])[0]
                 if first is not None and first.kind == "list":
                     items = first.items or []
-                    lowered = [self.lower_expr(item, var_env) for item in items]
+                    lowered = [lower(item, var_env) for item in items]
                     if lowered:
                         axis_node = (node.kwargs or {}).get("axis")
                         axis = axis_node.value if axis_node is not None else 0
@@ -353,14 +413,17 @@ class CasADiExpressionLowerer:
                 return f"{self._alias}.horzcat({args_lowered[0]})"
 
         if op == "clip":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             if len(args_lowered) == 3:
-                x, lower, upper = args_lowered
-                return f"{self._alias}.fmax({self._alias}.fmin({x}, {upper}), {lower})"
+                x, lower_bound, upper = args_lowered
+                return (
+                    f"{self._alias}.fmax("
+                    f"{self._alias}.fmin({x}, {upper}), {lower_bound})"
+                )
             return f"{self._alias}.DM([])"
 
         if op == "norm":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             ord_node = (node.kwargs or {}).get("ord")
             if (
                 ord_node is not None
@@ -386,13 +449,13 @@ class CasADiExpressionLowerer:
             "argmax",
             "argmin",
         ):
-            return self._lower_reduction(op, node, var_env)
+            return self._lower_reduction(op, node, var_env, references)
 
         if op == "radians":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"({args_lowered[0]} * ca.pi / 180.0)"
         if op == "degrees":
-            args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"({args_lowered[0]} * 180.0 / ca.pi)"
 
         if op in {
@@ -404,7 +467,7 @@ class CasADiExpressionLowerer:
             "smooth_sqrt",
         }:
             regularized_args = [
-                self.lower_expr(argument, var_env) for argument in (node.args or [])
+                lower(argument, var_env) for argument in (node.args or [])
             ]
             if op == "smooth_abs":
                 return (
@@ -451,18 +514,24 @@ class CasADiExpressionLowerer:
         target = spec.backend_name or spec.name
         target = self._CASADI_NAME_MAP.get(target, target)
 
-        args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
-        kwargs_lowered = {
-            k: self.lower_expr(v, var_env) for k, v in (node.kwargs or {}).items()
-        }
+        args_lowered = [lower(a, var_env) for a in (node.args or [])]
+        kwargs_lowered = {k: lower(v, var_env) for k, v in (node.kwargs or {}).items()}
 
         all_args = args_lowered + [f"{k}={v}" for k, v in kwargs_lowered.items()]
         return f"{self._alias}.{target}({', '.join(all_args)})"
 
     def _lower_reduction(
-        self, op: str, node: PyExprNode, var_env: dict[str, str]
+        self,
+        op: str,
+        node: PyExprNode,
+        var_env: dict[str, str],
+        references: Mapping[str, str] | None,
     ) -> str:
-        args_lowered = [self.lower_expr(a, var_env) for a in (node.args or [])]
+        def lower(child: PyExprNode, _var_env: dict[str, str] = var_env) -> str:
+            del _var_env
+            return self.lower_expr(child, var_env, references)
+
+        args_lowered = [lower(a, var_env) for a in (node.args or [])]
         axis_node = (node.kwargs or {}).get("axis")
 
         axis: int | None = None
