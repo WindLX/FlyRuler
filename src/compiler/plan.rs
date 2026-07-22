@@ -346,7 +346,7 @@ impl ExecutionPlan {
         let root = topo.get_root_system()?;
 
         let mut root_inputs: Vec<_> = root.iter_inputs().collect();
-        root_inputs.sort_by(|(left_name, _), (right_name, _)| left_name.cmp(right_name));
+        root_inputs.sort_by_key(|(name, _)| *name);
 
         for (_name, &port_id) in root_inputs {
             if let Some((start, dim)) = layout.inputs.get_layout(port_id) {
@@ -372,7 +372,7 @@ impl ExecutionPlan {
         let root = topo.get_root_system()?;
 
         let mut root_outputs: Vec<_> = root.iter_outputs().collect();
-        root_outputs.sort_by(|(left_name, _), (right_name, _)| left_name.cmp(right_name));
+        root_outputs.sort_by_key(|(name, _)| *name);
 
         for (_name, &port_id) in root_outputs {
             if let Some((start, dim)) = layout.outputs.get_layout(port_id) {

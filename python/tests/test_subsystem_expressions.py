@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import cast
 
+import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 import pytest
@@ -134,3 +135,64 @@ def test_identity_export_does_not_create_synthetic_block() -> None:
         )
     )
     assert schema["blocks"] == {}
+
+
+@pytest.mark.parametrize(
+    "backend", (fr.backends.numpy, fr.backends.casadi, fr.backends.jax)
+)
+def test_nested_feedback_routes_are_available_to_constraints(
+    backend: fr.Backend[object],
+) -> None:
+    """Constraint execution must replay plant-controller-plant signal routes."""
+
+    @fr.block
+    def Actuator() -> None:
+        command = fr.input("command", (2,))
+        position = fr.state("position", (2,))
+        fr.output("position_out", position)
+        fr.dynamics({position: command})
+        fr.constrain({position: fr.math.clip(position + 0.25 * command, -1.0, 1.0)})
+
+    @fr.system
+    def Plant() -> None:
+        command = fr.input("command", (2,))
+        actuator = Actuator(name="actuator")
+        fr.connect(command, actuator.command)
+        fr.export(position=actuator.position_out)
+
+    @fr.block
+    def Controller() -> None:
+        measurement = fr.input("measurement", (2,))
+        fr.output("command", measurement + fr.math.vector([0.4, -0.2]))
+
+    @fr.system
+    def ClosedLoop() -> None:
+        plant = cast(fr.SubsystemHandle, Plant(name="plant"))
+        controller = Controller(name="controller")
+        fr.connect(plant.position, controller.measurement)
+        fr.connect(controller.command, plant.command)
+        fr.export(position=plant.position, command=controller.command)
+
+    model = fr.Compiler(
+        fr.CompilerSpec(backend=backend, integrator="euler", dt=0.1, cache_policy="off")
+    ).compile(cast(fr.PyIrBuilder, ClosedLoop(name="Root")))
+    x0 = model.x.build({"Root.plant.actuator::position": [0.0, 0.0]})
+    xd = model.xd.build()
+    u = model.u.build()
+    p = model.p.build()
+
+    def numeric(value: object) -> np.ndarray:
+        if isinstance(value, ca.SX | ca.MX):
+            value = ca.Function("evaluate_constraint_route", [], [value])()["o0"]
+        return np.asarray(value, dtype=np.float64).reshape(-1)
+
+    # continuous_fn already followed the nested feedback route; retain it as
+    # the baseline and assert both constraint entry points use the same route.
+    xdot = model.continuous_fn(0.0, x0, xd, u, p)[0]
+    np.testing.assert_allclose(numeric(xdot), [0.4, -0.2])
+
+    constrained = model.constrain_fn(0.0, x0, xd, u, p)
+    np.testing.assert_allclose(numeric(constrained), [0.1, -0.05])
+
+    x_next = model.discrete_fn(0.0, x0, xd, u, p)[0]
+    np.testing.assert_allclose(numeric(x_next), [0.15, -0.075])

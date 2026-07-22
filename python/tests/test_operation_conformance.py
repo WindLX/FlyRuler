@@ -142,12 +142,18 @@ def PortableStructuralOperations() -> None:
     positive = fr.math.greater_than(vector, 0.0)
     below_two = fr.math.less_than(vector, 2.0)
     column = fr.math.reshape(vector, (3, 1))
+    singleton = fr.math.reshape(vector[0], (1,))
+    expanded = fr.math.expand_dims(singleton, axis=0)
+    squeezed = fr.math.squeeze(expanded, axis=0)
+    second = fr.math.reshape(vector[1], (1,))
     fr.output("zeros", fr.math.zeros((2, 2)))
     fr.output("ones", fr.math.ones(3))
     fr.output("eye", fr.math.eye(2))
     fr.output("squeeze", fr.math.squeeze(column, axis=1))
     fr.output("unsqueeze", fr.math.unsqueeze(vector, axis=0))
     fr.output("expand_dims", fr.math.expand_dims(vector, axis=1))
+    fr.output("shape_concatenate", fr.math.concatenate([squeezed, second]))
+    fr.output("shape_stack", fr.math.stack([squeezed, second], axis=0))
     fr.output("clip", fr.math.clip(vector, -0.25, 1.25))
     fr.output("smooth_clip", fr.math.smooth_clip(vector, -0.25, 1.25, epsilon=0.1))
     fr.output("smooth_sqrt", fr.math.smooth_sqrt(vector, epsilon=0.1))
@@ -170,6 +176,8 @@ def PortableStructuralSystem() -> None:
         squeeze=operations.squeeze,
         unsqueeze=operations.unsqueeze,
         expand_dims=operations.expand_dims,
+        shape_concatenate=operations.shape_concatenate,
+        shape_stack=operations.shape_stack,
         clip=operations.clip,
         smooth_clip=operations.smooth_clip,
         smooth_sqrt=operations.smooth_sqrt,
@@ -501,6 +509,8 @@ def test_portable_structural_operations_execute_on_every_backend() -> None:
         "squeeze": vector,
         "unsqueeze": vector[None, :],
         "expand_dims": vector[:, None],
+        "shape_concatenate": vector[:2],
+        "shape_stack": vector[:2, None],
         "clip": np.clip(vector, -0.25, 1.25),
         "smooth_clip": (
             -0.25
@@ -533,6 +543,24 @@ def test_portable_structural_operations_execute_on_every_backend() -> None:
                 rtol=1e-11,
                 atol=1e-12,
             )
+
+        if backend.name == "jax":
+            jitted = jax.jit(model.continuous_fn)
+            jitted_y = jitted(
+                0.0,
+                model.x.build(),
+                model.xd.build(),
+                model.u.build({"Root::vector": vector}),
+                model.p.build(),
+            )[2]
+            jitted_result = model.y.read(jitted_y)
+            for name, reference in expected.items():
+                np.testing.assert_allclose(
+                    _flat(jitted_result[name]),
+                    np.asarray(reference).reshape(-1),
+                    rtol=1e-11,
+                    atol=1e-12,
+                )
 
 
 @pytest.mark.parametrize("backend", (fr.backends.numpy, fr.backends.jax))

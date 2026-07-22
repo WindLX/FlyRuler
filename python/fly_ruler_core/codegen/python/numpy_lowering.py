@@ -222,6 +222,39 @@ class NumPyLikeExpressionLowerer:
                 return args_lowered[0]
             return f"{args_lowered[0]}[{args_lowered[1]}]"
 
+        # Shape arguments belong to the compiled program, not to its runtime
+        # values. Lower them as Python integers/tuples so JAX sees concrete
+        # dimensions while tracing ``jit``/``vmap``. Sending the literal
+        # through ``literal()`` would produce ``jnp.array([rows, cols])``;
+        # inside a traced function that array becomes a JitTracer and JAX
+        # correctly rejects it as a dynamic shape.
+        if op in ("zeros", "ones"):
+            shape_node = (node.args or [])[0]
+            shape_value = shape_node.value
+            if isinstance(shape_value, int):
+                static_shape = repr(shape_value)
+            elif isinstance(shape_value, list | tuple):
+                static_shape = repr(tuple(int(size) for size in shape_value))
+            else:
+                raise ValueError(f"{op} requires a static integer shape")
+            return f"{self._alias}.{op}({static_shape})"
+
+        if op == "reshape":
+            reshape_args = node.args or []
+            if len(reshape_args) != 2:
+                raise ValueError("reshape requires a value and a static shape")
+            shape_value = reshape_args[1].value
+            if isinstance(shape_value, int):
+                static_shape = repr((shape_value,))
+            elif isinstance(shape_value, list | tuple):
+                static_shape = repr(tuple(int(size) for size in shape_value))
+            else:
+                raise ValueError("reshape requires a static integer shape")
+            return (
+                f"{self._alias}.reshape("
+                f"{self.lower_expr(reshape_args[0], var_env)}, {static_shape})"
+            )
+
         # Hadamard is an algebraic operation, not a NumPy/JAX function name.
         # Emitting ``a * b`` preserves element-wise semantics on both backends.
         if op == "hadamard":

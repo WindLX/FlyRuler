@@ -69,11 +69,25 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat):
 
 
 def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat):
-    """Post-integration constraint function."""
+    """Apply state constraints after reconstructing the system signal routes."""
     x = _unpack_x(x_flat)
     xd = _unpack_xd(xd_flat)
     u_sys = _unpack_u(u_flat)
     p = _unpack_p(p_flat)
+
+    # Constraints may depend on controller or plant outputs routed through
+    # nested subsystem boundaries. Rebuild the same state-dependent and
+    # input-dependent signal bus used by continuous_fn before evaluating them.
+    signal_bus = {}
+{% for si in system_inputs %}
+    signal_bus[{{ si.path }}] = u_sys.get({{ si.path }}, {{ si.zeros }})
+{% endfor %}
+{% for blk in phase1_blocks %}
+    p1 = _block_{{ blk.safe_name }}__phase1(x, xd, p, t, _RESOURCES)
+{% for po in blk.state_outputs %}
+    signal_bus[{{ po.output_path }}] = p1[{{ po.port }}]
+{% endfor %}
+{% endfor %}
 
     constrained_bus = {}
 
@@ -81,16 +95,17 @@ def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat):
     # Block: {{ blk.block_path }}
     bu = {}
 {% for route in blk.input_routes %}
-    bu[{{ route.port }}] = u_sys.get({{ route.source_path }}, {{ route.zeros }})
+    bu[{{ route.port }}] = signal_bus.get({{ route.source_path }}, {{ route.zeros }})
 {% endfor %}
 
-{% if blk.has_constraints %}
     p2 = _block_{{ blk.safe_name }}__phase2(x, xd, p, bu, t, _RESOURCES)
+{% for po in blk.input_outputs %}
+    signal_bus[{{ po.output_path }}] = p2[{{ po.port }}]
+{% endfor %}
+{% if blk.has_constraints %}
 {% for st in blk.state_ports %}
     constrained_bus[{{ st.state_path }}] = p2[{{ st.port }}]
 {% endfor %}
-{% else %}
-    pass  # no constraints
 {% endif %}
 
 {% endfor %}

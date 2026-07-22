@@ -626,31 +626,27 @@ class PythonModuleGenerator:
                 )
 
             constraints = block_program.constraint_entries
-            if constraints:
-                constraint_input_items: list[_TemplateItem] = []
-                for port_name, source_path in ctx.input_routes:
-                    source_layout = input_layout_map.get(source_path)
-                    if source_layout is not None:
-                        constraint_input_items.append(
-                            {
-                                "port": repr(port_name),
-                                "source_path": repr(source_path),
-                                "zeros": self.lowering.zeros(f"({source_layout[1]},)"),
-                            }
-                        )
+            if input_output_items or constraints:
+                constrained_names = {entry.name for entry in constraints}
                 constrain_blocks.append(
                     {
                         "block_path": block_path,
                         "safe_name": safe_name,
-                        "input_routes": constraint_input_items,
+                        # Constraint evaluation replays every input-dependent
+                        # output producer in schedule order. Reusing the full
+                        # routes here is essential for sources inside nested
+                        # subsystems; they are not entries in the root u layout.
+                        "input_routes": input_route_items,
+                        "input_outputs": input_output_items,
                         "state_ports": [
                             {
                                 "port": repr(f"_constrain::{state_name}"),
                                 "state_path": repr(state_path),
                             }
                             for state_name, state_path in ctx.state_port_paths
+                            if state_name in constrained_names
                         ],
-                        "has_constraints": True,
+                        "has_constraints": bool(constraints),
                     }
                 )
 
