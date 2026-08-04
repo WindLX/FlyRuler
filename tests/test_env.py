@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 from fly_ruler_core import CompiledModel
@@ -142,3 +143,25 @@ class TestFlyRulerVectorizedEnv:
         assert new_state.x.shape == (4, 2)
         assert isinstance(new_state.effects, np.ndarray)
         assert info["effects"] is new_state.effects
+
+
+def test_state_custom_data_is_dynamic_batched_pytree_data() -> None:
+    num_envs = 3
+    state = State(
+        step_count=jnp.arange(num_envs),
+        t=jnp.arange(num_envs, dtype=jnp.float32),
+        x=jnp.zeros((num_envs, 2)),
+        xd=jnp.zeros((num_envs, 0)),
+        p=jnp.zeros((num_envs, 0)),
+        u=jnp.zeros((num_envs, 1)),
+        y=jnp.zeros((num_envs, 2)),
+        effects=jnp.zeros((num_envs, 0)),
+        custom_data={"gate_index": jnp.arange(num_envs)},
+    )
+
+    gate_indices = jax.vmap(
+        lambda item: cast(dict[str, jax.Array], item.custom_data)["gate_index"]
+    )(state)
+
+    assert gate_indices.shape == (num_envs,)
+    np.testing.assert_array_equal(np.asarray(gate_indices), np.arange(num_envs))

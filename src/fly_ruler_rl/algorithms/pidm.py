@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, NamedTuple, Protocol
+from typing import Any, NamedTuple, Protocol, TypeVar
 
 import jax
 import jax.numpy as jnp
@@ -12,6 +12,8 @@ from fly_ruler_rl.envs import State
 from fly_ruler_rl.nn import DeterministicController
 from fly_ruler_rl.rollout import Rollout, RolloutEnv, create_rollout_fn
 from fly_ruler_rl.types import DoneFn, ObsFn, ResetSampler, RewardFn
+
+EnvInfoT = TypeVar("EnvInfoT")
 
 
 @dataclass(frozen=True)
@@ -67,11 +69,11 @@ def create_train_state(
 
 
 def create_train_step(
-    env: RolloutEnv,
+    env: RolloutEnv[EnvInfoT],
     *,
     obs_fn: ObsFn,
-    reward_fn: RewardFn,
-    done_fn: DoneFn,
+    reward_fn: RewardFn[EnvInfoT],
+    done_fn: DoneFn[EnvInfoT],
     reset_sampler: ResetSampler,
     loss_fn: DynamicsMatchingLossFn,
     config: PIDMConfig,

@@ -1,4 +1,9 @@
-from .checkpoint import CheckpointManager, CheckpointRecord
+from .checkpoint import (
+    CheckpointKind,
+    CheckpointManager,
+    CheckpointRecord,
+    RestoredSnapshot,
+)
 from .envs import (
     CasADiEnv,
     CasADiVectorizedEnv,
@@ -9,7 +14,16 @@ from .envs import (
     NumpyEnv,
     State,
 )
-from .logging import ExperimentLogger, RunManifest
+from .experiment import (
+    Experiment,
+    ExperimentRun,
+    JsonValue,
+    RunManifest,
+    RunPaths,
+    RunStatus,
+)
+from .logging import MetricScalar, MetricsLogger
+from .training import TrainingProgress, TrainingSchedule, TrainingSession
 from .types import (
     DoneInfo,
     EnvSpec,
@@ -38,8 +52,19 @@ __all__ = [
     "x_observation",
     "zero_reward",
     "never_done",
-    "ExperimentLogger",
+    "Experiment",
+    "ExperimentRun",
+    "RunPaths",
+    "RunStatus",
     "RunManifest",
+    "JsonValue",
+    "MetricsLogger",
+    "MetricScalar",
     "CheckpointManager",
     "CheckpointRecord",
+    "CheckpointKind",
+    "RestoredSnapshot",
+    "TrainingProgress",
+    "TrainingSchedule",
+    "TrainingSession",
 ]

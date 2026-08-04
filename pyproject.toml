@@ -11,7 +11,7 @@ dependencies = [
     "flax>=0.12.0",
     "fly-ruler-core",
     "fly-ruler-std",
-    "jax[cuda12]>=0.10.0",
+    "jax>=0.10.0",
     "optax>=0.2.6",
     "orbax-checkpoint>=0.11.0",
     "rich>=14.0.0",
@@ -21,6 +21,10 @@ dependencies = [
     "tensorboardX>=2.6.4",
     "tqdm>=4.67.0",
 ]
+
+[project.optional-dependencies]
+jax-cuda12 = ["jax[cuda12]>=0.10.0"]
+jax-cuda13 = ["jax[cuda13]>=0.10.0"]
 
 [tool.uv.sources]
 "fly-ruler-core" = { path = "../fly_ruler_core", editable = true }

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, NamedTuple, Protocol
+from typing import Any, NamedTuple, Protocol, TypeVar
 
 import jax
 import jax.numpy as jnp
@@ -10,6 +10,7 @@ import jax.numpy as jnp
 from .envs import State
 
 Metrics = Mapping[str, jax.Array]
+EnvInfoT_contra = TypeVar("EnvInfoT_contra", contravariant=True)
 
 
 @dataclass(frozen=True)
@@ -64,23 +65,23 @@ class ObsFn(Protocol):
     def __call__(self, state: State[jax.Array]) -> jax.Array: ...
 
 
-class RewardFn(Protocol):
+class RewardFn(Protocol[EnvInfoT_contra]):
     def __call__(
         self,
         state: State[jax.Array],
         action: jax.Array,
         next_state: State[jax.Array],
-        info: dict[str, Any],
+        info: EnvInfoT_contra,
     ) -> tuple[jax.Array, dict[str, jax.Array]]: ...
 
 
-class DoneFn(Protocol):
+class DoneFn(Protocol[EnvInfoT_contra]):
     def __call__(
         self,
         state: State[jax.Array],
         action: jax.Array,
         next_state: State[jax.Array],
-        info: dict[str, Any],
+        info: EnvInfoT_contra,
     ) -> DoneInfo: ...
 
 

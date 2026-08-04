@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core import Backend, CompiledModel
 from fly_ruler_core.artifacts import StepFn
-from fly_ruler_std.codegen import CodegenConfig, codegen
+from fly_ruler_core.codegen import NativeCodegenSpec, codegen
 
-from .base import FlyRulerEnv, FlyRulerVectorizedEnv, _one_step
+from .base import FlyRulerEnv, FlyRulerVectorizedEnv
 
 
 class CasADiEnv(FlyRulerEnv[np.ndarray]):
@@ -18,7 +18,7 @@ class CasADiEnv(FlyRulerEnv[np.ndarray]):
     def __init__(
         self,
         model: CompiledModel[ca.SX],
-        codegen_config: CodegenConfig | None = None,
+        codegen_config: NativeCodegenSpec | None = None,
     ):
         if model.backend is not fr.backends.casadi:
             raise TypeError(
@@ -33,20 +33,15 @@ class CasADiEnv(FlyRulerEnv[np.ndarray]):
         config = (
             self._codegen_config
             if self._codegen_config is not None
-            else CodegenConfig(batch_size=1)
+            else NativeCodegenSpec(batch_size=1)
         )
         native_model = codegen(model, config)
 
-        def discrete_step(
-            t: Any,
-            x: np.ndarray,
-            xd: np.ndarray,
-            u: np.ndarray,
-            p: np.ndarray,
-        ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-            return _one_step(native_model.discrete_fn, t, x, xd, u, p)
-
-        return native_model.continuous_fn, discrete_step, fr.backends.numpy
+        return (
+            cast(StepFn[np.ndarray], native_model.continuous_fn),
+            cast(StepFn[np.ndarray], native_model.discrete_fn),
+            fr.backends.numpy,
+        )
 
 
 class CasADiVectorizedEnv(FlyRulerVectorizedEnv[np.ndarray]):
@@ -56,7 +51,7 @@ class CasADiVectorizedEnv(FlyRulerVectorizedEnv[np.ndarray]):
         self,
         model: CompiledModel[ca.SX],
         num_envs: int,
-        codegen_config: CodegenConfig | None = None,
+        codegen_config: NativeCodegenSpec | None = None,
     ):
         if model.backend is not fr.backends.casadi:
             raise TypeError(
@@ -71,17 +66,12 @@ class CasADiVectorizedEnv(FlyRulerVectorizedEnv[np.ndarray]):
         config = (
             self._codegen_config
             if self._codegen_config is not None
-            else CodegenConfig(vectorize=True, batch_size=self._num_envs)
+            else NativeCodegenSpec(batch_size=self._num_envs)
         )
         native_model = codegen(model, config)
 
-        def discrete_step(
-            t: Any,
-            x: np.ndarray,
-            xd: np.ndarray,
-            u: np.ndarray,
-            p: np.ndarray,
-        ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-            return _one_step(native_model.discrete_fn, t, x, xd, u, p)
-
-        return native_model.continuous_fn, discrete_step, fr.backends.numpy
+        return (
+            cast(StepFn[np.ndarray], native_model.continuous_fn),
+            cast(StepFn[np.ndarray], native_model.discrete_fn),
+            fr.backends.numpy,
+        )

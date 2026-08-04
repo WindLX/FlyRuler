@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any, cast
 
 import fly_ruler_core as fr
 import pytest
 from fly_ruler_core import CompiledModel
 from fly_ruler_std.blocks.continous import StateSpace
+
+# Configure JAX before pytest imports algorithm and environment test modules.
+# Imports above do not initialize JAX; core exposes its backend through a lazy
+# proxy. Unit tests therefore select deterministic CPU float64 here.
+os.environ.setdefault("JAX_PLATFORMS", "cpu")
+os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
+os.environ.setdefault("JAX_ENABLE_X64", "true")
 
 
 def _make_test_model(backend: fr.Backend[Any]) -> CompiledModel[Any]:

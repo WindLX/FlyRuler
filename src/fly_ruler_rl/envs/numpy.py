@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core import Backend, CompiledModel
 from fly_ruler_core.artifacts import StepFn
 
-from .base import FlyRulerEnv, _one_step
+from .base import FlyRulerEnv
 
 
 class NumpyEnv(FlyRulerEnv[np.ndarray]):
@@ -23,13 +23,8 @@ class NumpyEnv(FlyRulerEnv[np.ndarray]):
     def _init_fns(
         self, model: CompiledModel[Any]
     ) -> tuple[StepFn[np.ndarray], Any, Backend[np.ndarray]]:
-        def discrete_step(
-            t: Any,
-            x: np.ndarray,
-            xd: np.ndarray,
-            u: np.ndarray,
-            p: np.ndarray,
-        ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-            return _one_step(model.discrete_fn, t, x, xd, u, p)
-
-        return model.continuous_fn, discrete_step, fr.backends.numpy
+        return (
+            cast(StepFn[np.ndarray], model.continuous_fn),
+            cast(StepFn[np.ndarray], model.discrete_fn),
+            fr.backends.numpy,
+        )

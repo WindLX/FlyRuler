@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, TypeVar, cast
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 from fly_ruler_core import Backend, CompiledModel
-from fly_ruler_core.artifacts import DiscreteFn, StepFn
+from fly_ruler_core.artifacts import StepFn
 
 ArrayT = TypeVar("ArrayT", np.ndarray, jnp.ndarray)
 
@@ -36,8 +36,18 @@ class State(Generic[ArrayT]):
     def tree_flatten(
         self,
     ) -> tuple[
-        tuple[ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT],
-        Any,
+        tuple[
+            ArrayT,
+            ArrayT,
+            ArrayT,
+            ArrayT,
+            ArrayT,
+            ArrayT,
+            ArrayT,
+            ArrayT,
+            dict[str, ArrayT],
+        ],
+        bool,
     ]:
         children = (
             self.step_count,
@@ -48,13 +58,14 @@ class State(Generic[ArrayT]):
             self.u,
             self.y,
             self.effects,
+            {} if self.custom_data is None else self.custom_data,
         )
-        return children, self.custom_data
+        return children, self.custom_data is not None
 
     @classmethod
     def tree_unflatten(
         cls,
-        custom_data: Any,
+        has_custom_data: bool,
         children: tuple[
             ArrayT,
             ArrayT,
@@ -64,9 +75,10 @@ class State(Generic[ArrayT]):
             ArrayT,
             ArrayT,
             ArrayT,
+            dict[str, ArrayT],
         ],
     ) -> State[ArrayT]:
-        step_count, t, x, xd, p, u, y, effects = children
+        step_count, t, x, xd, p, u, y, effects, custom_data = children
         return cls(
             step_count=step_count,
             t=t,
@@ -76,25 +88,14 @@ class State(Generic[ArrayT]):
             u=u,
             y=y,
             effects=effects,
-            custom_data=custom_data,
+            custom_data=custom_data if has_custom_data else None,
         )
 
 
 def _scalar(backend: Backend[ArrayT], value: float | int) -> ArrayT:
     if backend.name == "jax":
-        return jnp.asarray(value)  # type: ignore[return-value]
-    return np.asarray(value)  # type: ignore[return-value]
-
-
-def _one_step(
-    discrete_fn: DiscreteFn[ArrayT],
-    t: Any,
-    x: ArrayT,
-    xd: ArrayT,
-    u: ArrayT,
-    p: ArrayT,
-) -> tuple[ArrayT, ArrayT, ArrayT, ArrayT]:
-    return discrete_fn(t, x, xd, u, p)
+        return cast(ArrayT, cast(object, jnp.asarray(value)))
+    return cast(ArrayT, cast(object, np.asarray(value)))
 
 
 class FlyRulerEnv(Generic[ArrayT], ABC):

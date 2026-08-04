@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import fly_ruler_core as fr
 import jax.numpy as jnp
 from fly_ruler_core import Backend, CompiledModel
 from fly_ruler_core.artifacts import StepFn
 
-from .base import FlyRulerEnv, FlyRulerVectorizedEnv, _one_step
+from .base import FlyRulerEnv, FlyRulerVectorizedEnv
 
 
 class JaxEnv(FlyRulerEnv[jnp.ndarray]):
@@ -21,16 +21,11 @@ class JaxEnv(FlyRulerEnv[jnp.ndarray]):
     def _init_fns(
         self, model: CompiledModel[Any]
     ) -> tuple[StepFn[jnp.ndarray], Any, Backend[jnp.ndarray]]:
-        def discrete_step(
-            t: Any,
-            x: jnp.ndarray,
-            xd: jnp.ndarray,
-            u: jnp.ndarray,
-            p: jnp.ndarray,
-        ) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray, jnp.ndarray]:
-            return _one_step(model.discrete_fn, t, x, xd, u, p)
-
-        return model.continuous_fn, discrete_step, fr.backends.jax
+        return (
+            cast(StepFn[jnp.ndarray], model.continuous_fn),
+            cast(StepFn[jnp.ndarray], model.discrete_fn),
+            fr.backends.jax,
+        )
 
 
 class JaxVectorizedEnv(FlyRulerVectorizedEnv[jnp.ndarray]):
@@ -48,17 +43,8 @@ class JaxVectorizedEnv(FlyRulerVectorizedEnv[jnp.ndarray]):
     ) -> tuple[StepFn[jnp.ndarray], Any, Backend[jnp.ndarray]]:
         import jax
 
-        def discrete_step(
-            t: Any,
-            x: jnp.ndarray,
-            xd: jnp.ndarray,
-            u: jnp.ndarray,
-            p: jnp.ndarray,
-        ) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray, jnp.ndarray]:
-            return _one_step(model.discrete_fn, t, x, xd, u, p)
-
         return (
             jax.vmap(model.continuous_fn, in_axes=(None, 0, 0, 0, 0)),
-            jax.vmap(discrete_step, in_axes=(None, 0, 0, 0, 0)),
+            jax.vmap(model.discrete_fn, in_axes=(None, 0, 0, 0, 0)),
             fr.backends.jax,
         )

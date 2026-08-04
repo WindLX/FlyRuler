@@ -40,7 +40,6 @@ class SACTrainState(NamedTuple):
     actor_optimizer: nnx.Optimizer[Any]
     q1_optimizer: nnx.Optimizer[Any]
     q2_optimizer: nnx.Optimizer[Any]
-    alpha_optimizer: optax.GradientTransformation
     alpha_opt_state: optax.OptState
 
 
@@ -186,7 +185,6 @@ def create_train_state(
         actor_optimizer=nnx.Optimizer(actor, actor_tx, wrt=nnx.Param),
         q1_optimizer=nnx.Optimizer(q1, critic_tx, wrt=nnx.Param),
         q2_optimizer=nnx.Optimizer(q2, critic_tx, wrt=nnx.Param),
-        alpha_optimizer=alpha_tx,
         alpha_opt_state=alpha_tx.init(log_alpha[...]),
     )
 
@@ -233,6 +231,26 @@ def update_minibatch(
     q2_loss, q2_grads = nnx.value_and_grad(q_loss_fn)(train_state.q2)
     train_state.q1_optimizer.update(train_state.q1, q1_grads)
     train_state.q2_optimizer.update(train_state.q2, q2_grads)
+    q1_state = nnx.state(train_state.q1, nnx.Param)
+    q2_state = nnx.state(train_state.q2, nnx.Param)
+    target_q1_state = nnx.state(train_state.target_q1, nnx.Param)
+    target_q2_state = nnx.state(train_state.target_q2, nnx.Param)
+    nnx.update(
+        train_state.target_q1,
+        jax.tree.map(
+            lambda target, source: optax.incremental_update(source, target, config.tau),
+            target_q1_state,
+            q1_state,
+        ),
+    )
+    nnx.update(
+        train_state.target_q2,
+        jax.tree.map(
+            lambda target, source: optax.incremental_update(source, target, config.tau),
+            target_q2_state,
+            q2_state,
+        ),
+    )
 
     def actor_loss_fn(actor: TanhGaussianActor) -> tuple[jax.Array, jax.Array]:
         actor_actions, log_probs = actor.sample_action(batch.obs, key)
@@ -254,7 +272,7 @@ def update_minibatch(
     alpha_loss, alpha_grads = jax.value_and_grad(alpha_loss_fn)(
         train_state.log_alpha[...]
     )
-    updates, alpha_opt_state = train_state.alpha_optimizer.update(
+    updates, alpha_opt_state = optax.adam(config.alpha_lr).update(
         alpha_grads, train_state.alpha_opt_state
     )
     updated_log_alpha = optax.apply_updates(train_state.log_alpha[...], updates)
