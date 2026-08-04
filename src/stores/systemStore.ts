@@ -121,7 +121,34 @@ export const useSystemStore = defineStore('system', () => {
     const nodes: GraphNode[] = []
 
     for (const [path, block] of Object.entries(sys.blocks)) {
-      const synthetic = isSyntheticPath(path)
+      const expression = isSyntheticPath(path)
+      const jacobian = block.type_id === 'Jacobian' && block.jacobian !== undefined
+      const synthetic = expression || jacobian
+      const ports = flattenPorts(block)
+      if (block.jacobian) {
+        ports.unshift(
+          {
+            name: 'output',
+            kind: 'input',
+            dtype: 'Float',
+            dim: block.jacobian.output_dim,
+            description: `Derivative target: ${block.jacobian.output_path}`,
+            unit: '',
+            manifold: block.jacobian.output_manifold,
+            representation: block.jacobian.output_representation ?? undefined,
+          },
+          {
+            name: 'wrt',
+            kind: 'input',
+            dtype: 'Float',
+            dim: block.jacobian.wrt_dim,
+            description: `Differentiation coordinate: ${block.jacobian.wrt_path}`,
+            unit: '',
+            manifold: block.jacobian.wrt_manifold,
+            representation: block.jacobian.wrt_representation ?? undefined,
+          },
+        )
+      }
       nodes.push({
         id: path,
         type: synthetic && !showExpressionNodes.value ? 'expression' : 'block',
@@ -129,9 +156,10 @@ export const useSystemStore = defineStore('system', () => {
         data: {
           name: path,
           typeId: block.type_id,
-          ports: flattenPorts(block),
+          ports,
           config: block.config,
           synthetic,
+          compactLabel: jacobian ? 'JAC' : 'expr',
         },
       })
     }
@@ -221,6 +249,36 @@ export const useSystemStore = defineStore('system', () => {
         sourceHandle: src.port,
         targetHandle: dst.port,
       })
+    }
+
+    const connectionSources = new Map(
+      sys.connections.map((connection) => [connection.dst, connection.src]),
+    )
+    let jacobianEdgeIndex = 0
+    for (const [path, block] of Object.entries(sys.blocks)) {
+      if (!block.jacobian) continue
+      for (const [role, requestedPath] of [
+        ['output', block.jacobian.output_path],
+        ['wrt', block.jacobian.wrt_path],
+      ] as const) {
+        let sourcePath = requestedPath
+        const visited = new Set<string>()
+        while (connectionSources.has(sourcePath) && !visited.has(sourcePath)) {
+          visited.add(sourcePath)
+          sourcePath = connectionSources.get(sourcePath)!
+        }
+        const sourceRef = splitPortRef(sourcePath)
+        const sourceIsSystemInput =
+          sourceRef.owner === ownerPath &&
+          sys.system_inputs.some((port) => port.name === sourceRef.port)
+        rawEdges.push({
+          id: `jac_${jacobianEdgeIndex++}`,
+          source: sourceIsSystemInput ? `__in_${sourceRef.port}` : sourceRef.owner,
+          target: path,
+          sourceHandle: sourceRef.port,
+          targetHandle: role,
+        })
+      }
     }
 
     if (isDevMode()) {

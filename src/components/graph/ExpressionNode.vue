@@ -14,6 +14,7 @@ const shortName = computed(() => {
   const name = props.data.name.split('.').at(-1) ?? props.data.name
   return name.replace(/^_expr_/, '')
 })
+const compactLabel = computed(() => props.data.compactLabel ?? 'expr')
 
 function handleTop(index: number, total: number) {
   if (total <= 1) return '50%'
@@ -45,7 +46,7 @@ function handleTop(index: number, total: number) {
       <span
         class="shrink-0 rounded bg-(--text-muted)/10 px-1 py-px font-semibold tracking-wide text-(--text-muted) uppercase"
       >
-        expr
+        {{ compactLabel }}
       </span>
       <span class="max-w-10 min-w-0 truncate font-medium">{{ shortName }}</span>
     </div>

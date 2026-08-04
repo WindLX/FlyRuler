@@ -25,6 +25,22 @@ export interface BlockData {
   next_step: Record<string, unknown>;
   constraints: Record<string, unknown>;
   effects: Record<string, unknown>;
+  jacobian?: JacobianRequest;
+}
+
+export interface JacobianRequest {
+  name: string;
+  scope_path: string;
+  block_path: string;
+  result_path: string;
+  output_path: string;
+  wrt_path: string;
+  output_dim: number[];
+  wrt_dim: number[];
+  output_manifold: "Euclidean" | "SO3";
+  wrt_manifold: "Euclidean" | "SO3";
+  output_representation?: "Quaternion" | "RotationMatrix" | null;
+  wrt_representation?: "Quaternion" | "RotationMatrix" | null;
 }
 
 export interface PortDecl {

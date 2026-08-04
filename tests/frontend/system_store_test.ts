@@ -133,6 +133,52 @@ Deno.test("systemStore preserves SO3 storage representation", () => {
   assertEquals(rotationMatrix.representation, "RotationMatrix");
 });
 
+Deno.test("systemStore renders Jacobian requests as compact JAC nodes with dependencies", () => {
+  setActivePinia(createPinia());
+  const store = useSystemStore();
+  const system = sampleSystem();
+  const jacobian = block("Root.effectiveness", [], ["value"]);
+  jacobian.type_id = "Jacobian";
+  jacobian.jacobian = {
+    name: "effectiveness",
+    scope_path: "Root",
+    block_path: "Root.effectiveness",
+    result_path: "Root.effectiveness::value",
+    output_path: "Root.plant::y",
+    wrt_path: "Root.plant::u",
+    output_dim: [1],
+    wrt_dim: [1],
+    output_manifold: "Euclidean",
+    wrt_manifold: "Euclidean",
+  };
+  system.blocks["Root.effectiveness"] = jacobian;
+  store.system = system;
+
+  const nodes: GraphNode[] = store.currentNodes;
+  const edges: GraphEdge[] = store.currentEdges;
+  const node = nodes.find((item) => item.id === "Root.effectiveness");
+  assert(node);
+  assertEquals(node.type, "expression");
+  assertEquals(node.data.compactLabel, "JAC");
+  assertEquals(
+    node.data.ports.filter((port) => port.kind === "input").length,
+    2,
+  );
+  assert(
+    edges.some((edge) =>
+      edge.source === "Root.plant" && edge.target === "Root.effectiveness" &&
+      edge.targetHandle === "output"
+    ),
+  );
+  assert(
+    edges.some((edge) =>
+      edge.source === "Root._expr_sum" &&
+      edge.target === "Root.effectiveness" &&
+      edge.targetHandle === "wrt"
+    ),
+  );
+});
+
 Deno.test(
   "systemStore can expand expression nodes for low-level graph debugging",
   () => {
