@@ -16,12 +16,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from enum import StrEnum
+from math import prod
 from typing import cast
 
 from ..._core import (
     PyBlockContext,
     PyBlockExecutionSlice,
     PyCompiledPlan,
+    PyJacobianPlan,
     PyManifoldSegment,
     PyVectorLayout,
 )
@@ -112,6 +114,19 @@ class PythonModuleGenerator:
         operations = validate_backend_capabilities(
             plan, cast(PythonBackendName, self.name)
         )
+        if plan.jacobian_plans and self.backend is PythonBackend.NUMPY:
+            from ..errors import BackendCapabilityError
+
+            query = plan.jacobian_plans[0]
+            raise BackendCapabilityError(
+                backend="numpy",
+                operation="system_jacobian",
+                path=query.block_path,
+                reason=(
+                    "system-level Jacobians require automatic differentiation; "
+                    "compile with the CasADi or JAX backend"
+                ),
+            )
 
         resource_map = (
             resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
@@ -193,16 +208,31 @@ class PythonModuleGenerator:
         self._emit_unpack_pack(unpack_pack_lines.append, plan)
 
         block_lines: list[str] = []
+        jacobian_paths = {query.block_path for query in plan.jacobian_plans}
         for ctx in contexts:
-            self._emit_block_functions(block_lines.append, plan, ctx)
+            if ctx.block_path not in jacobian_paths:
+                self._emit_block_functions(block_lines.append, plan, ctx)
+        for query in plan.jacobian_plans:
+            self._emit_jacobian_functions(block_lines.append, plan, query)
 
         so3_lines: list[str] = []
         if so3_segments:
+            query_representations = {
+                representation
+                for query in plan.jacobian_plans
+                for representation in (
+                    query.output_representation,
+                    query.wrt_representation,
+                )
+                if representation is not None
+            }
             self._emit_so3_helpers(
                 so3_lines.append,
                 so3_segments,
                 dims.n_continuous_states,
                 so3_integrator=so3_integrator,
+                force_quaternion_exp="Quaternion" in query_representations,
+                force_matrix_exp="RotationMatrix" in query_representations,
             )
 
         system_lines: list[str] = []
@@ -540,6 +570,114 @@ class PythonModuleGenerator:
             variants=rendered_variants,
         )
         w(src.rstrip())
+        w("")
+
+    def _emit_jacobian_functions(
+        self,
+        w: _Emitter,
+        plan: PyCompiledPlan,
+        query: PyJacobianPlan,
+    ) -> None:
+        """Emit one system derivative kernel for each required execution slice.
+
+        The Rust compiler has already expanded the target expression across
+        Block and subsystem boundaries. Here we only establish an independent
+        differentiation variable, lower that expression as one local SSA
+        program, and expose the resulting matrix as the synthetic Block output.
+        """
+        if self.backend is PythonBackend.NUMPY:
+            return
+        selected_suffixes = [""]
+        for suffix, execution_slices in (
+            ("_dynamics", (plan.dynamics_slice,)),
+            ("_constraint", (plan.constraint_slice,)),
+            ("_final", (plan.transition_slice, plan.observation_slice)),
+        ):
+            if any(
+                block.block_path == query.block_path
+                for execution_slice in execution_slices
+                for block in execution_slice.blocks
+            ):
+                selected_suffixes.append(suffix)
+
+        wrt_storage_size = prod(query.wrt_shape) if query.wrt_shape else 1
+        output_storage_size = prod(query.output_shape) if query.output_shape else 1
+        wrt_storage_shape = tuple(query.wrt_shape) if query.wrt_shape else (1,)
+        wrt_tangent_size = 3 if query.wrt_manifold == "SO3" else wrt_storage_size
+        output_tangent_size = (
+            3 if query.output_manifold == "SO3" else output_storage_size
+        )
+        layout = plan.layout
+        if layout is None:
+            raise RuntimeError("Compiled plan missing layout metadata")
+        state_paths = {path for path, *_rest in layout.continuous_states}
+        dstate_paths = {path for path, *_rest in layout.discrete_states}
+        parameter_paths = {path for path, *_rest in layout.parameters}
+        var_env: dict[str, str] = {}
+        for path, local_name in query.leaf_inputs:
+            if local_name:
+                var_env[path] = f"u[{local_name!r}]"
+            elif path in state_paths:
+                var_env[path] = f"x[{path!r}]"
+            elif path in dstate_paths:
+                var_env[path] = f"xd[{path!r}]"
+            elif path in parameter_paths:
+                var_env[path] = f"p[{path!r}]"
+            else:
+                raise RuntimeError(
+                    f"Jacobian leaf {path!r} has neither a routed input "
+                    "nor a vector layout"
+                )
+        actual_wrt = var_env[query.wrt_path]
+        if query.wrt_manifold == "SO3":
+            if query.wrt_representation == "Quaternion":
+                var_env[query.wrt_path] = (
+                    f"_so3_quat_normalize(_so3_quat_multiply({actual_wrt}, "
+                    "_so3_quat_exp(_delta)))"
+                )
+            elif query.wrt_representation == "RotationMatrix":
+                var_env[query.wrt_path] = (
+                    f"({actual_wrt} @ _so3_matrix_exp(_delta))"
+                    if self.backend is PythonBackend.JAX
+                    else f"ca.mtimes({actual_wrt}, _so3_matrix_exp(_delta))"
+                )
+            else:
+                raise RuntimeError(
+                    f"SO3 query {query.block_path} has no storage representation"
+                )
+        elif self.backend is PythonBackend.CASADI:
+            var_env[query.wrt_path] = self.lowering.reshape_storage(
+                "_diff_flat", repr(wrt_storage_shape)
+            )
+        else:
+            var_env[query.wrt_path] = "_wrt"
+        program = self.lowering.lower_program([("target", query.expression)], var_env)
+        src = render(
+            "jacobian_functions.jinja2",
+            backend=self.name,
+            safe_name=sanitize_identifier(query.block_path),
+            block_path=query.block_path,
+            suffixes=selected_suffixes,
+            assignments=program.assignments,
+            target=program.results[0].code,
+            actual_wrt=actual_wrt,
+            wrt_shape=repr(wrt_storage_shape),
+            wrt_storage_size=wrt_storage_size,
+            wrt_tangent_size=wrt_tangent_size,
+            output_storage_size=output_storage_size,
+            output_tangent_size=output_tangent_size,
+            output_manifold=query.output_manifold,
+            wrt_manifold=query.wrt_manifold,
+            output_representation=query.output_representation,
+            wrt_representation=query.wrt_representation,
+            flatten_target=self.lowering.flatten_storage(program.results[0].code),
+            flatten_actual_wrt=self.lowering.flatten_storage(actual_wrt),
+            reshape_wrt=self.lowering.reshape_storage(
+                "_diff_flat", repr(wrt_storage_shape)
+            ),
+        )
+        w(src.rstrip())
+        w("")
         w("")
         w("")
 
@@ -982,6 +1120,8 @@ class PythonModuleGenerator:
         total_nx: int = 0,
         *,
         so3_integrator: SO3Integrator = "rkmk",
+        force_quaternion_exp: bool = False,
+        force_matrix_exp: bool = False,
     ) -> None:
         """Emit module-level SO3 math helpers using the Jinja2 template.
 
@@ -1066,10 +1206,13 @@ class PythonModuleGenerator:
             has_quaternion=has_quaternion,
             has_rotation_matrix=has_rotation_matrix,
             emit_quaternion_tangent=has_quaternion and so3_integrator == "projected",
-            emit_quaternion_exp=has_quaternion and so3_integrator == "rkmk",
-            emit_matrix_exp=has_rotation_matrix and so3_integrator == "rkmk",
+            emit_quaternion_exp=(has_quaternion and so3_integrator == "rkmk")
+            or force_quaternion_exp,
+            emit_matrix_exp=(has_rotation_matrix and so3_integrator == "rkmk")
+            or force_matrix_exp,
             emit_matrix_projection=has_rotation_matrix
             and so3_integrator == "projected",
+            emit_skew=force_quaternion_exp,
         )
         w(src)
 

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::compiler::diagnostics::Diagnostic;
 use crate::compiler::execution_slice::ExecutionSlices;
+use crate::compiler::jacobian::JacobianPlan;
 use crate::compiler::layout::{EffectLayout, VectorLayout};
 use crate::compiler::plan::ExecutionPlan;
 use crate::compiler::route::RoutingTable;
@@ -41,6 +42,7 @@ pub struct CompiledPlan {
     pub execution_plan: Option<ExecutionPlan>,
     pub execution_order: Vec<BlockId>,
     pub execution_slices: ExecutionSlices,
+    pub jacobian_plans: Vec<JacobianPlan>,
 
     // --- Materialization ---
     pub signal_to_port: HashMap<String, PortId>,

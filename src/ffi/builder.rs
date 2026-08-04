@@ -16,7 +16,9 @@ use serde_json::Value;
 use crate::compiler::lower::{SyntheticExprBlock, auto_expr_block, synth_to_block_ir};
 use crate::error::FlyRulerError;
 use crate::ir::kind::{ResourceKind, SignalKind};
-use crate::ir::{BlockIr, ConnectionIr, ExprNode, PortDecl, PortIr, ResourceIr, SystemIr};
+use crate::ir::{
+    BlockIr, ConnectionIr, ExprNode, JacobianRequestIr, PortDecl, PortIr, ResourceIr, SystemIr,
+};
 use crate::model::path::{ROOT_NAME, make_block_path, make_port_path};
 use crate::model::{DType, Dimension, Manifold};
 
@@ -371,6 +373,7 @@ impl PyIrBuilder {
                 next_step: HashMap::new(),
                 constraints: HashMap::new(),
                 effects: HashMap::new(),
+                jacobian: None,
             },
         );
         self.current_signals.clear();
@@ -751,7 +754,9 @@ pub fn fr_output(
     description: &str,
 ) -> PyResult<PySignal> {
     // Extract signal data BEFORE entering the closure (borrow lifetime).
-    let expr_node = signal.borrow().to_expr_node();
+    let borrowed = signal.borrow();
+    let expr_node = borrowed.to_expr_node();
+    let manifold = borrowed.manifold_value().unwrap_or(Manifold::Euclidean);
     let dim = Dimension::try_from_vec(&dim)?;
     let dtype_enum = DType::try_from_str(dtype)?;
     // Override the expr_node's shape/dtype with the explicitly declared ones.
@@ -771,7 +776,7 @@ pub fn fr_output(
                 description: description.to_string(),
                 unit: unit.to_string(),
                 kind: SignalKind::Output,
-                manifold: Some(Manifold::Euclidean),
+                manifold: Some(manifold),
                 default_value: None,
             },
         );
@@ -784,7 +789,7 @@ pub fn fr_output(
             dtype_enum,
             unit,
             description,
-            None,
+            Some(manifold),
             None,
         );
         builder
@@ -903,6 +908,195 @@ pub fn fr_connect(py: Python<'_>, src_signal: PySignal, dst_signal: PySignal) ->
     })
 }
 
+/// Record a system-level derivative query as a synthetic semantic block.
+///
+/// Authoring records only the typed public paths because output dependencies
+/// may cross subsystem boundaries that are not fully assembled yet. Before
+/// topology materialization, `prepare_jacobian_queries` expands the derivative
+/// program and adds legal, scope-aware input edges to this block. Those edges
+/// make operating-point dependencies and genuine controller feedback loops
+/// visible to the ordinary scheduler.
+#[pyfunction(name = "_fr_jacobian")]
+#[pyo3(signature = (output_signal, wrt_signal, *, name=None))]
+pub fn fr_jacobian(
+    py: Python<'_>,
+    output_signal: PySignal,
+    wrt_signal: PySignal,
+    name: Option<&str>,
+) -> PyResult<PySignal> {
+    with_current_builder(py, "fr.jacobian", |builder| {
+        builder.require_system_or_subsystem_scope("fr.jacobian")?;
+        let scope_path = builder.scope_stack.last().unwrap().path().to_string();
+        let local_name = match name {
+            Some(value) if !value.is_empty() => value.to_string(),
+            Some(_) => {
+                return Err(FlyRulerError::InvalidJacobianQuery {
+                    query_path: scope_path,
+                    reason: "name must not be empty".into(),
+                }
+                .into());
+            }
+            None => builder.next_expr_name("jacobian"),
+        };
+        let block_path = make_block_path(&scope_path, &local_name);
+        if local_name.contains('.') || local_name.contains("::") {
+            return Err(FlyRulerError::InvalidJacobianQuery {
+                query_path: block_path,
+                reason: "name must be a local identifier without '.' or '::'".into(),
+            }
+            .into());
+        }
+        if builder.ir.blocks.contains_key(&block_path) {
+            return Err(FlyRulerError::InvalidJacobianQuery {
+                query_path: block_path,
+                reason: "a block with this name already exists in the current system".into(),
+            }
+            .into());
+        }
+
+        let output_path = output_signal.path().to_string();
+        let wrt_path = wrt_signal.path().to_string();
+        if output_path.is_empty() || wrt_path.is_empty() {
+            return Err(FlyRulerError::InvalidJacobianQuery {
+                query_path: block_path,
+                reason: "output and wrt must be physical signals, not temporary expressions".into(),
+            }
+            .into());
+        }
+        let belongs_to_scope = |path: &str| {
+            path.starts_with(&format!("{scope_path}."))
+                || path.starts_with(&format!("{scope_path}::"))
+        };
+        if !belongs_to_scope(&output_path) || !belongs_to_scope(&wrt_path) {
+            return Err(FlyRulerError::InvalidJacobianQuery {
+                query_path: block_path,
+                reason: format!(
+                    "signals must be visible descendants of '{scope_path}', got output='{output_path}', wrt='{wrt_path}'"
+                ),
+            }
+            .into());
+        }
+
+        let signals = builder.ir.signal_index();
+        let output_meta = signals.get(&output_path).cloned().ok_or_else(|| {
+            FlyRulerError::InvalidJacobianQuery {
+                query_path: block_path.clone(),
+                reason: format!("unknown output signal '{output_path}'"),
+            }
+        })?;
+        let wrt_meta =
+            signals
+                .get(&wrt_path)
+                .cloned()
+                .ok_or_else(|| FlyRulerError::InvalidJacobianQuery {
+                    query_path: block_path.clone(),
+                    reason: format!("unknown wrt signal '{wrt_path}'"),
+                })?;
+        if output_signal.dimension() != output_meta.dim
+            || output_signal.dtype_value() != output_meta.dtype
+            || output_signal
+                .manifold_value()
+                .unwrap_or(Manifold::Euclidean)
+                != output_meta.manifold.unwrap_or(Manifold::Euclidean)
+        {
+            return Err(FlyRulerError::InvalidJacobianQuery {
+                query_path: block_path.clone(),
+                reason: format!("stale output metadata for '{output_path}'"),
+            }
+            .into());
+        }
+        if wrt_signal.dimension() != wrt_meta.dim
+            || wrt_signal.dtype_value() != wrt_meta.dtype
+            || wrt_signal.manifold_value().unwrap_or(Manifold::Euclidean)
+                != wrt_meta.manifold.unwrap_or(Manifold::Euclidean)
+        {
+            return Err(FlyRulerError::InvalidJacobianQuery {
+                query_path: block_path.clone(),
+                reason: format!("stale wrt metadata for '{wrt_path}'"),
+            }
+            .into());
+        }
+        if output_meta.dtype != DType::Float || wrt_meta.dtype != DType::Float {
+            return Err(FlyRulerError::InvalidJacobianQuery {
+                query_path: block_path.clone(),
+                reason: "output and wrt must both have Float dtype".into(),
+            }
+            .into());
+        }
+
+        let output_manifold = output_meta.manifold.unwrap_or(Manifold::Euclidean);
+        let wrt_manifold = wrt_meta.manifold.unwrap_or(Manifold::Euclidean);
+        let output_tangent = output_manifold.try_get_tangent_dim(output_meta.dim)?;
+        let wrt_tangent = wrt_manifold.try_get_tangent_dim(wrt_meta.dim)?;
+        let result_dim =
+            Dimension::Matrix(output_tangent.num_elements(), wrt_tangent.num_elements());
+        let result_path = make_port_path(&block_path, "value");
+        let request = JacobianRequestIr {
+            name: local_name.clone(),
+            scope_path,
+            block_path: block_path.clone(),
+            result_path: result_path.clone(),
+            output_path: output_path.clone(),
+            wrt_path: wrt_path.clone(),
+            output_dim: output_meta.dim,
+            wrt_dim: wrt_meta.dim,
+            output_manifold,
+            wrt_manifold,
+            output_representation: output_meta.representation,
+            wrt_representation: wrt_meta.representation,
+        };
+        let mut outputs = HashMap::new();
+        outputs.insert(
+            "value".into(),
+            PortDecl {
+                name: "value".into(),
+                path: result_path.clone(),
+                dim: result_dim,
+                dtype: DType::Float,
+                description: format!("d({output_path}) / d({wrt_path}) in tangent coordinates"),
+                unit: String::new(),
+                kind: SignalKind::Output,
+                manifold: Some(Manifold::Euclidean),
+                default_value: None,
+            },
+        );
+        builder.ir.blocks.insert(
+            block_path.clone(),
+            BlockIr {
+                name: local_name,
+                type_id: "Jacobian".into(),
+                config: serde_json::to_value(&request).map_err(|error| {
+                    FlyRulerError::SerializationError {
+                        message: error.to_string(),
+                    }
+                })?,
+                inputs: HashMap::new(),
+                states: HashMap::new(),
+                discrete_states: HashMap::new(),
+                params: HashMap::new(),
+                outputs,
+                output_exprs: HashMap::new(),
+                dynamics: HashMap::new(),
+                next_step: HashMap::new(),
+                constraints: HashMap::new(),
+                effects: HashMap::new(),
+                jacobian: Some(request),
+            },
+        );
+        Ok(make_port_signal(
+            "value",
+            &result_path,
+            SignalKind::Output,
+            result_dim,
+            DType::Float,
+            "",
+            "System-level tangent Jacobian",
+            Some(Manifold::Euclidean),
+            None,
+        ))
+    })
+}
+
 // --- System outputs ---
 
 #[pyfunction(name = "_fr_system_output")]
@@ -917,7 +1111,9 @@ pub fn fr_system_output(
     description: &str,
 ) -> PyResult<PySignal> {
     // Extract signal data BEFORE entering the closure.
-    let expr_node = signal.borrow().to_expr_node();
+    let borrowed = signal.borrow();
+    let expr_node = borrowed.to_expr_node();
+    let manifold = borrowed.manifold_value().unwrap_or(Manifold::Euclidean);
     let dim = Dimension::try_from_vec(&dim)?;
     let dtype_enum = DType::try_from_str(dtype)?;
 
@@ -955,7 +1151,7 @@ pub fn fr_system_output(
             expr_id: None,
             signal_kind: Some(SignalKind::SystemOutput),
             default_value: None,
-            manifold: Some(Manifold::Euclidean),
+            manifold: Some(manifold),
         });
 
         Ok(make_port_signal(
@@ -966,7 +1162,7 @@ pub fn fr_system_output(
             dtype_enum,
             unit,
             description,
-            None,
+            Some(manifold),
             None,
         ))
     })

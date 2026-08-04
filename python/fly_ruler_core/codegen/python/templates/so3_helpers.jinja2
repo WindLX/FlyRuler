@@ -41,10 +41,13 @@ def _so3_quat_exp(phi):
     return {{ so3_exp_expr }}
 {% endif %}
 {% endif %}
-{% if has_rotation_matrix %}
+{% if has_rotation_matrix or emit_skew %}
 def _so3_skew(phi):
     """Map a rotation vector to its 3x3 skew-symmetric matrix."""
     return {{ skew_expr }}
+
+{% endif %}
+{% if has_rotation_matrix %}
 
 
 {% if emit_matrix_exp %}

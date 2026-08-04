@@ -94,11 +94,18 @@ impl BlockInterface {
                 .outputs
                 .iter()
                 .map(|(name, port)| {
-                    let source = block
-                        .output_exprs
-                        .get(name)
-                        .map(|expr| output_source(expr, &input_paths))
-                        .unwrap_or(OutputSource::State);
+                    let source = if block.jacobian.is_some() {
+                        // A derivative query depends on its operating-point
+                        // inputs even though its expression is compiled by the
+                        // dedicated Jacobian kernel rather than output_exprs.
+                        OutputSource::Input
+                    } else {
+                        block
+                            .output_exprs
+                            .get(name)
+                            .map(|expr| output_source(expr, &input_paths))
+                            .unwrap_or(OutputSource::State)
+                    };
                     (
                         name.clone(),
                         OutputSpec {

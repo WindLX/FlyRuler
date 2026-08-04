@@ -19,6 +19,8 @@ use crate::compiler::diagnostics::{Diagnostic, DiagnosticLevel};
 use crate::compiler::execution_slice::{
     BlockExecutionSlice, ExecutionSlice, build_execution_slices,
 };
+use crate::compiler::jacobian::JacobianPlan;
+use crate::compiler::jacobian::prepare_jacobian_queries;
 use crate::compiler::layout::VectorLayout;
 use crate::compiler::materialize::{build_block_programs, build_effect_layout, materialize};
 use crate::compiler::plan::ExecutionPlan;
@@ -331,6 +333,59 @@ pub struct PyBlockProgram {
     pub effects: HashMap<String, PyExprNode>,
 }
 
+/// Python-facing derivative query consumed by backend code generation.
+#[pyclass]
+#[derive(Clone)]
+pub struct PyJacobianPlan {
+    #[pyo3(get)]
+    pub name: String,
+    #[pyo3(get)]
+    pub block_path: String,
+    #[pyo3(get)]
+    pub result_path: String,
+    #[pyo3(get)]
+    pub output_path: String,
+    #[pyo3(get)]
+    pub wrt_path: String,
+    #[pyo3(get)]
+    pub output_shape: Vec<usize>,
+    #[pyo3(get)]
+    pub wrt_shape: Vec<usize>,
+    #[pyo3(get)]
+    pub output_manifold: String,
+    #[pyo3(get)]
+    pub wrt_manifold: String,
+    #[pyo3(get)]
+    pub output_representation: Option<String>,
+    #[pyo3(get)]
+    pub wrt_representation: Option<String>,
+    #[pyo3(get)]
+    pub expression: PyExprNode,
+    #[pyo3(get)]
+    pub leaf_inputs: Vec<(String, String)>,
+}
+
+impl From<&JacobianPlan> for PyJacobianPlan {
+    fn from(plan: &JacobianPlan) -> Self {
+        let request = &plan.request;
+        Self {
+            name: request.name.clone(),
+            block_path: request.block_path.clone(),
+            result_path: request.result_path.clone(),
+            output_path: request.output_path.clone(),
+            wrt_path: request.wrt_path.clone(),
+            output_shape: request.output_dim.to_vec(),
+            wrt_shape: request.wrt_dim.to_vec(),
+            output_manifold: request.output_manifold.to_string(),
+            wrt_manifold: request.wrt_manifold.to_string(),
+            output_representation: request.output_representation.map(|value| value.to_string()),
+            wrt_representation: request.wrt_representation.map(|value| value.to_string()),
+            expression: PyExprNode::new(plan.expression.clone()),
+            leaf_inputs: plan.leaf_inputs.clone(),
+        }
+    }
+}
+
 /// Path-keyed expression roots retained for one block in an internal kernel.
 #[pyclass]
 #[derive(Clone)]
@@ -435,7 +490,8 @@ fn has_error_diagnostic(diagnostics: &[Diagnostic]) -> bool {
         .any(|diag| diag.level == DiagnosticLevel::Error)
 }
 
-fn compile_system_ir_inner(system_ir: SystemIr) -> PyResult<PyCompiledPlan> {
+fn compile_system_ir_inner(mut system_ir: SystemIr) -> PyResult<PyCompiledPlan> {
+    let jacobian_plans = prepare_jacobian_queries(&mut system_ir)?;
     let diagnostics = validate(&system_ir, &OP_REGISTRY);
 
     if has_error_diagnostic(&diagnostics) {
@@ -471,6 +527,7 @@ fn compile_system_ir_inner(system_ir: SystemIr) -> PyResult<PyCompiledPlan> {
         execution_plan: Some(execution_plan),
         execution_order,
         execution_slices,
+        jacobian_plans,
         signal_to_port: mat.signal_to_port,
         port_metadata: mat.port_metadata,
         param_defaults: mat.param_defaults,
@@ -510,7 +567,7 @@ pub struct PyCompiledPlan {
     inner: CompiledPlan,
 }
 
-const COMPILED_PLAN_SCHEMA_VERSION: u32 = 4;
+const COMPILED_PLAN_SCHEMA_VERSION: u32 = 5;
 const COMPILED_PLAN_RECURSION_LIMIT: usize = 2048;
 
 #[derive(Serialize, Deserialize)]
@@ -861,6 +918,15 @@ impl PyCompiledPlan {
             result.insert(path.clone(), PyBlockProgram::from_program(program));
         }
         result
+    }
+
+    #[getter]
+    pub fn jacobian_plans(&self) -> Vec<PyJacobianPlan> {
+        self.inner
+            .jacobian_plans
+            .iter()
+            .map(PyJacobianPlan::from)
+            .collect()
     }
 
     /// Get a single block program by block path.

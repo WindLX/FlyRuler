@@ -439,6 +439,14 @@ pub fn system_ir_to_artifact_schema<'a>(
             b.set_item("constraints", PyDict::new(py))?;
             b.set_item("effects", PyDict::new(py))?;
         }
+        if let Some(request) = &blk.jacobian {
+            let value = serde_json::to_value(request).map_err(|error| {
+                PyErr::from(crate::error::FlyRulerError::SerializationError {
+                    message: error.to_string(),
+                })
+            })?;
+            b.set_item("jacobian", serde_json_to_py(&value, py)?)?;
+        }
         blocks.set_item(path, b)?;
     }
     dict.set_item("blocks", blocks)?;

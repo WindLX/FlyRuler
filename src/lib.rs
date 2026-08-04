@@ -26,7 +26,7 @@ mod _core {
     #[pymodule_export]
     use crate::ffi::builder::{
         PyIrBuilder, fr_connect, fr_constrain, fr_dstate, fr_dynamics, fr_effects, fr_input,
-        fr_next_step, fr_output, fr_param, fr_resource, fr_state, fr_system_output,
+        fr_jacobian, fr_next_step, fr_output, fr_param, fr_resource, fr_state, fr_system_output,
         get_current_builder,
     };
 
@@ -39,7 +39,7 @@ mod _core {
     #[pymodule_export]
     use crate::ffi::compiled::{
         PyBlockExecutionSlice, PyBlockProgram, PyBlockProgramEntry, PyCompiledPlan,
-        PyExecutionSlice, PyExprNode, PyIndexItem, PyPortMetadata,
+        PyExecutionSlice, PyExprNode, PyIndexItem, PyJacobianPlan, PyPortMetadata,
     };
 
     #[pymodule_export]

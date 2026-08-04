@@ -530,6 +530,18 @@ impl PySignal {
         }
     }
 
+    pub(crate) fn dimension(&self) -> Dimension {
+        self.dim
+    }
+
+    pub(crate) fn dtype_value(&self) -> DType {
+        self.dtype
+    }
+
+    pub(crate) fn manifold_value(&self) -> Option<Manifold> {
+        self.manifold
+    }
+
     /// Construct a PySignal from its constituent parts (used by PyIrBuilder).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_parts(

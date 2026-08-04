@@ -422,6 +422,29 @@ pub(crate) fn build_block_programs(ir: &SystemIr) -> HashMap<String, BlockProgra
                 }
             }
         }
+        if block_ir.jacobian.is_some() {
+            // Execution slicing only needs to know that the synthetic result
+            // depends on every query input. Backend codegen replaces this
+            // placeholder list with the compiled derivative program.
+            let items = block_ir
+                .inputs
+                .values()
+                .map(|port| ExprNode::Signal {
+                    name: port.name.clone(),
+                    path: port.path.clone(),
+                    signal_kind: crate::ir::SignalKind::Input,
+                    dim: port.dim,
+                    dtype: port.dtype,
+                    unit: port.unit.clone(),
+                    description: port.description.clone(),
+                    expr: None,
+                    expr_id: None,
+                })
+                .collect();
+            program
+                .input_outputs
+                .insert("value".into(), ExprNode::List { items });
+        }
         programs.insert(block_path.clone(), program);
     }
     programs

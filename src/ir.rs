@@ -21,7 +21,7 @@ pub use kind::{ResourceKind, SignalKind};
 pub use ops::{LoweringKind, OpRegistry, OpSpec};
 pub use port::{PortDecl, PortIr};
 pub use query::{IrSignalIndex, SignalMetadata};
-pub use system::{BlockIr, ConnectionIr, ResourceIr, SystemIr};
+pub use system::{BlockIr, ConnectionIr, JacobianRequestIr, ResourceIr, SystemIr};
 
 // Backward-compatible re-export — OutputSource now lives in the model layer.
 pub use crate::model::OutputSource;

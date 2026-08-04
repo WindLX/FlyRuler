@@ -267,6 +267,28 @@ pub enum FlyRulerError {
     )]
     MissingExpressionMetadata { block_path: String },
 
+    #[error("Invalid system Jacobian query '{query_path}': {reason}")]
+    #[diagnostic(
+        code(flyruler::compiler::invalid_jacobian_query),
+        help(
+            "Declare fr.jacobian() in a system scope using visible physical Float signals. SO3 signals must use quaternion or 3x3 rotation-matrix storage."
+        )
+    )]
+    InvalidJacobianQuery { query_path: String, reason: String },
+
+    #[error("Jacobian query '{query_path}' output '{output_path}' does not depend on '{wrt_path}'")]
+    #[diagnostic(
+        code(flyruler::compiler::jacobian_no_dependency),
+        help(
+            "Choose a wrt signal in the output dependency closure; FlyRuler does not silently emit a zero Jacobian."
+        )
+    )]
+    JacobianNoDependency {
+        query_path: String,
+        output_path: String,
+        wrt_path: String,
+    },
+
     #[error("Invalid signal kind: '{kind}'")]
     #[diagnostic(
         code(flyruler::ffi::invalid_signal_kind),

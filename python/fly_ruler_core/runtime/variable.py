@@ -78,6 +78,12 @@ class VariableView(Generic[ArrayT]):
 
     @staticmethod
     def _build_items(refs: list[PyVariableRefPlan]) -> list[_VariableItem]:
+        """
+        Build a list of _VariableItem objects from a list of PyVariableRefPlan
+        objects, ensuring that variable names are unique by qualifying duplicates
+        with their owner paths.  The leading "Root." is removed from the qualified
+        names if present.
+        """
         raw_names = [ref.name for ref in refs]
         duplicate_names = {name for name in raw_names if raw_names.count(name) > 1}
 
@@ -153,6 +159,17 @@ class VariableView(Generic[ArrayT]):
         self,
         values: Mapping[str | VariableInfo, Any] | None = None,
     ) -> ArrayT:
+        """
+        Return a flat vector of values for all parameter variables, filling
+        omitted slices from defaults or zeros.  The returned vector is in plan order.
+
+        Args:
+            values: Optional mapping of variable paths, names, or VariableInfo
+                objects to values.  If a variable is not present in this mapping,
+                its default value (if any) is used, or zeros if no default is defined.
+        Returns:
+            A flat vector of values for all parameter variables, in plan order.
+        """
         if not self._buildable:
             raise TypeError(f"{self.kind} variables cannot be built into a vector.")
 
@@ -192,6 +209,19 @@ class VariableView(Generic[ArrayT]):
         *,
         by: Literal["name", "path"] = "name",
     ) -> dict[str, ArrayT]:
+        """
+        Return a dict of variable slices from a flat vector,
+        reshaped to their original dimensions.
+
+        Args:
+            flat: A flat vector containing variable values in plan order.
+            by: Determines the keys of the returned dictionary.
+                - "name": Use variable names as keys.
+                - "path": Use variable paths as keys.
+        Returns:
+            A dictionary mapping variable names or paths to their corresponding
+            reshaped values extracted from the flat vector.
+        """
         if not self._readable:
             raise TypeError(f"{self.kind} variables cannot be read from a vector.")
         if by not in {"name", "path"}:
@@ -212,13 +242,40 @@ class VariableView(Generic[ArrayT]):
         return result
 
     def default(self) -> ArrayT:
+        """Return a flat vector of default values for all parameter variables."""
         if self.kind != "p":
             raise TypeError("Only parameter variables provide default().")
         return self.build()
 
+    def slice_for(self, key_or_name: str) -> slice:
+        """
+        Return the slice of the flat vector for a given variable path.
+
+        Args:
+            key_or_name: The path or name of the variable for which to return a slice.
+
+        Returns:
+            A slice object representing the start and stop indices of the variable
+            in the flat vector.
+        """
+        item = self._resolve_one(key_or_name)
+        return slice(item.start, item.start + item.size)
+
     def _normalize_values(
         self, values: Mapping[str | VariableInfo, Any]
     ) -> dict[str, Any]:
+        """
+        Normalize a mapping of variable paths, names, or VariableInfo objects to
+        a mapping of variable paths to values.  Raises KeyError for unknown
+        paths or names.
+
+        Args:
+            values: A mapping where keys can be variable paths, names, or VariableInfo
+                objects, and values are the corresponding values to be used for building
+                the flat vector.
+        Returns:
+            A dictionary mapping variable paths to their corresponding values.
+        """
         path_values: dict[str, Any] = {}
         for key, value in values.items():
             if isinstance(key, VariableInfo):
@@ -230,6 +287,16 @@ class VariableView(Generic[ArrayT]):
         return path_values
 
     def _resolve_one(self, key_or_name: str) -> _VariableItem:
+        """
+        Resolve a variable by its path or name to its corresponding _VariableItem.
+
+        Args:
+            key_or_name: The path or name of the variable to resolve.
+        Returns:
+            The corresponding _VariableItem for the given path or name.
+        Raises:
+            KeyError: If the variable path or name is unknown.
+        """
         if key_or_name in self._by_path:
             return self._by_path[key_or_name]
         if key_or_name in self._by_name:

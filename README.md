@@ -11,6 +11,7 @@
 - 输入、输出、状态、离散状态、参数和 effects 的统一声明
 - `SystemIR -> Rust analysis -> CodeGen -> CompiledModel`
 - 参数默认值、变量空间、effect/probe 布局
+- System 级 `fr.jacobian()`，自动处理 Quaternion/RotationMatrix 的 3 维右平凡化 SO3 切空间
 - 三个 CodeGen 后端：NumPy, CasADi, JAX
 
 Rust FFI 内部仍使用 topology block/system/port 术语；这些是执行图实体，

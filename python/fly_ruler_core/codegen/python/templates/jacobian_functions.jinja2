@@ -1,0 +1,89 @@
+{# System derivative kernel. All branches below are selected at generation time. #}
+{% for suffix in suffixes %}
+def _block_{{ safe_name }}{{ suffix }}__phase2(x, xd, p, u, t, _RESOURCES):
+    """Right-trivialized tangent Jacobian for {{ block_path }}."""
+    result = {}
+{% if backend == "jax" %}
+{% if wrt_manifold == "SO3" %}
+    def _target(_delta):
+{% else %}
+    def _target(_wrt):
+{% endif %}
+{% for assignment in assignments %}
+        {{ assignment.name }} = {{ assignment.code }}  # {{ assignment.operation }} -> {{ assignment.shape }}
+{% endfor %}
+        return jnp.asarray({{ target }}).reshape(-1)
+
+{% if wrt_manifold == "SO3" %}
+    _query_point = jnp.zeros((3,))
+{% else %}
+    _query_point = {{ actual_wrt }}
+{% endif %}
+    _output_nominal = _target(_query_point)
+    _ambient_jacobian = jnp.reshape(
+        jax.jacfwd(_target)(_query_point),
+        ({{ output_storage_size }}, {{ wrt_tangent_size }}),
+    )
+{% if output_manifold != "SO3" %}
+    result["value"] = _ambient_jacobian
+{% elif output_representation == "Quaternion" %}
+    _q = jnp.reshape(_output_nominal, (4,))
+    _projection = 2.0 * jnp.concatenate(
+        (-_q[1:4, None], _q[0] * jnp.eye(3) - _so3_skew(_q[1:4])), axis=1
+    )
+    result["value"] = _projection @ _ambient_jacobian
+{% elif output_representation == "RotationMatrix" %}
+    _R = jnp.reshape(_output_nominal, (3, 3))
+    _J = _ambient_jacobian
+    result["value"] = 0.5 * jnp.stack((
+        _R[0, 2] * _J[1] + _R[1, 2] * _J[4] + _R[2, 2] * _J[7]
+        - _R[0, 1] * _J[2] - _R[1, 1] * _J[5] - _R[2, 1] * _J[8],
+        _R[0, 0] * _J[2] + _R[1, 0] * _J[5] + _R[2, 0] * _J[8]
+        - _R[0, 2] * _J[0] - _R[1, 2] * _J[3] - _R[2, 2] * _J[6],
+        _R[0, 1] * _J[0] + _R[1, 1] * _J[3] + _R[2, 1] * _J[6]
+        - _R[0, 0] * _J[1] - _R[1, 0] * _J[4] - _R[2, 0] * _J[7],
+    ))
+{% endif %}
+{% elif backend == "casadi" %}
+    _diff_flat = ca.SX.sym("{{ safe_name }}_diff", {{ wrt_tangent_size }})
+{% if wrt_manifold == "SO3" %}
+    _delta = _diff_flat
+{% else %}
+    _wrt = {{ reshape_wrt }}
+{% endif %}
+{% for assignment in assignments %}
+    {{ assignment.name }} = {{ assignment.code }}  # {{ assignment.operation }} -> {{ assignment.shape }}
+{% endfor %}
+    _target_flat = {{ flatten_target }}
+    _ambient_jacobian = ca.jacobian(_target_flat, _diff_flat)
+{% if wrt_manifold == "SO3" %}
+    _query_point = ca.DM.zeros(3, 1)
+{% else %}
+    _query_point = {{ flatten_actual_wrt }}
+{% endif %}
+    _output_nominal = ca.substitute(_target_flat, _diff_flat, _query_point)
+    _ambient_jacobian = ca.substitute(_ambient_jacobian, _diff_flat, _query_point)
+{% if output_manifold != "SO3" %}
+    result["value"] = _ambient_jacobian
+{% elif output_representation == "Quaternion" %}
+    _q = ca.reshape(_output_nominal, 4, 1)
+    _projection = 2.0 * ca.horzcat(
+        -_q[1:4], _q[0] * ca.SX.eye(3) - _so3_skew(_q[1:4])
+    )
+    result["value"] = ca.mtimes(_projection, _ambient_jacobian)
+{% elif output_representation == "RotationMatrix" %}
+    _R = ca.reshape(_output_nominal, 3, 3).T
+    _J = _ambient_jacobian
+    result["value"] = 0.5 * ca.vertcat(
+        _R[0, 2] * _J[1, :] + _R[1, 2] * _J[4, :] + _R[2, 2] * _J[7, :]
+        - _R[0, 1] * _J[2, :] - _R[1, 1] * _J[5, :] - _R[2, 1] * _J[8, :],
+        _R[0, 0] * _J[2, :] + _R[1, 0] * _J[5, :] + _R[2, 0] * _J[8, :]
+        - _R[0, 2] * _J[0, :] - _R[1, 2] * _J[3, :] - _R[2, 2] * _J[6, :],
+        _R[0, 1] * _J[0, :] + _R[1, 1] * _J[3, :] + _R[2, 1] * _J[6, :]
+        - _R[0, 0] * _J[1, :] - _R[1, 0] * _J[4, :] - _R[2, 0] * _J[7, :]
+    )
+{% endif %}
+{% endif %}
+    return result
+
+{% endfor %}

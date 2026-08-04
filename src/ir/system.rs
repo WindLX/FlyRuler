@@ -8,8 +8,9 @@ use super::port::{PortDecl, PortIr};
 use super::serde_helpers::{
     deserialize_dim_opt, deserialize_dim_vec, serialize_dim_opt, serialize_dim_vec,
 };
-use crate::model::Dimension;
 use crate::model::path::{BLOCK_SEPARATOR, ROOT_NAME, make_block_path};
+use crate::model::types::SO3Representation;
+use crate::model::{Dimension, Manifold};
 
 // ---------------------------------------------------------------------------
 // Top-level SystemIr
@@ -134,6 +135,42 @@ pub struct BlockIr {
     pub constraints: HashMap<String, ExprNode>,
     #[serde(default)]
     pub effects: HashMap<String, ExprNode>,
+    /// Compiler query attached to a synthetic Jacobian block. Ordinary user
+    /// blocks never populate this field. Keeping the query on the block makes
+    /// its topology visible without pretending differentiation is a local
+    /// expression operation.
+    #[serde(default)]
+    pub jacobian: Option<JacobianRequestIr>,
+}
+
+/// Deferred system-level derivative request recorded during Python authoring.
+///
+/// `output_path` and `wrt_path` name physical SystemIR signals. The compiler
+/// resolves proxy ports and expands the output dependency graph only after the
+/// complete root system has been assembled. SO3 representations are recorded
+/// here so storage dimensions never leak into the public tangent Jacobian.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct JacobianRequestIr {
+    pub name: String,
+    pub scope_path: String,
+    pub block_path: String,
+    pub result_path: String,
+    pub output_path: String,
+    pub wrt_path: String,
+    #[serde(
+        serialize_with = "super::serde_helpers::serialize_dim",
+        deserialize_with = "super::serde_helpers::deserialize_dim"
+    )]
+    pub output_dim: Dimension,
+    #[serde(
+        serialize_with = "super::serde_helpers::serialize_dim",
+        deserialize_with = "super::serde_helpers::deserialize_dim"
+    )]
+    pub wrt_dim: Dimension,
+    pub output_manifold: Manifold,
+    pub wrt_manifold: Manifold,
+    pub output_representation: Option<SO3Representation>,
+    pub wrt_representation: Option<SO3Representation>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

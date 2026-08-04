@@ -129,6 +129,14 @@ ca.reshape(flat, cols, rows).T
 
 模板只消费 `dict[str, object]` 形式的简单 typed context。`PythonModuleGenerator._render_source()` 先独立准备每个运行阶段，再一次性渲染 `module.py.jinja2`；模板不重新查询 plan，Python 也不再手写另一份顶层模块结构。Block、system 与积分器 emitter 是较大的阶段边界，不应再拆成只调用一次的模板包装函数。lowerer 不渲染模块或读取 plan；generator 不实现 backend 数组 helper。未使用的 SO3/resource/mutable-indexing helper 不会进入 context，也不会进入最终 source。
 
+### 3.9 System 级 Jacobian kernel
+
+`fr.jacobian(output=..., wrt=...)` 不是普通 `fr.math` operation。请求在 authoring 阶段以 `JacobianRequestIr` 附着到 synthetic `Jacobian` Block；完整递归 SystemIR 建立后，`compiler/jacobian.rs` 从 output 反向解析 subsystem proxy、connection 与 Block output expression，并把 wrt 作为微分 cut point。其它 leaf 变成该 synthetic Block 的显式输入，所以普通 topology/scheduler 能看到 operating-point 依赖并正确报告反馈代数环。
+
+`JacobianPlan` 保存展开后的 typed expression、公开 output/wrt metadata 与稳定 leaf mapping。`PythonModuleGenerator` 将该 expression 交给现有 block-local SSA lowering，但由独立 `jacobian_functions.jinja2` 建立微分变量：JAX 对局部 closure 使用 `jax.jacfwd`，CasADi 对独立 SX symbol 使用 `ca.jacobian`。SO3 wrt 先应用右 retraction，SO3 output 再把 ambient differential 投影到右平凡化 3 维切空间。NumPy 在源码渲染前抛出 `BackendCapabilityError`，不提供有限差分 fallback。
+
+查询可能使用 subsystem 的公开 input/output。依赖展开对 input proxy 在 wrt 边界停止，不能继续穿过父级 command；对 output proxy 则把内部 producer 识别为同一微分坐标，但 synthetic Block 的 topology connection 仍连接公开 proxy，不能跨 system 边界直连内部 Block。这个区分是层级组合正确性的关键不变量。
+
 ## 4. Artifact 恢复
 
 内部 `_ArtifactStore` 使用 system、plan、backend 三层 content key。schema v2 manifest 统一为 `schema_version/kind/key/metadata/dependencies/files`；backend 只直接依赖 plan，plan 再依赖 system。backend artifact 保存生成 source 和 layout Markdown；system 保存唯一的 payload assets；CasADi backend 额外保存 `continuous/constrain/discrete` 三个序列化 Function。公开 `Artifact` 在递归校验后合并所有依赖文件角色，因此用户无需解析 manifest。

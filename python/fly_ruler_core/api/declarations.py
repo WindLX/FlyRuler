@@ -30,6 +30,7 @@ from .._core import (
     _fr_dynamics,
     _fr_effects,
     _fr_input,
+    _fr_jacobian,
     _fr_next_step,
     _fr_output,
     _fr_param,
@@ -200,6 +201,18 @@ def effects(**items: DeclValue) -> None:
         fr.effects(energy=0.5 * m * v**2, speed=v)
     """
     _fr_effects({name: as_signal(value) for name, value in items.items()})
+
+
+def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PySignal:
+    """Declare a system-level Jacobian between two physical signals.
+
+    The query is deferred until the complete SystemIR is available. Euclidean
+    signals use their storage coordinates, while SO3 signals automatically use
+    the three-dimensional right-trivialized tangent convention shared by the
+    RKMK integrator. The function is intentionally unavailable in ``@fr.block``
+    because differentiation may cross subsystem and Block boundaries.
+    """
+    return _fr_jacobian(output, wrt, name=name)
 
 
 def dynamics(items: Mapping[PySignal, DeclValue]) -> None:

@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::model::types::SO3Representation;
 use crate::model::{DType, Dimension, Manifold};
 
 use super::{PortDecl, PortIr, SignalKind, SystemIr};
@@ -17,6 +18,7 @@ pub struct SignalMetadata {
     pub unit: String,
     pub description: String,
     pub manifold: Option<Manifold>,
+    pub representation: Option<SO3Representation>,
 }
 
 impl SignalMetadata {
@@ -30,6 +32,10 @@ impl SignalMetadata {
             unit: port.unit.clone(),
             description: port.description.clone(),
             manifold: port.manifold,
+            representation: port
+                .manifold
+                .filter(|manifold| *manifold == Manifold::SO3)
+                .and_then(|manifold| manifold.try_get_so3_representation(port.dim).ok()),
         }
     }
 
@@ -43,6 +49,10 @@ impl SignalMetadata {
             unit: port.unit.clone(),
             description: port.description.clone(),
             manifold: port.manifold,
+            representation: port
+                .manifold
+                .filter(|manifold| *manifold == Manifold::SO3)
+                .and_then(|manifold| manifold.try_get_so3_representation(port.dim).ok()),
         }
     }
 }
@@ -201,6 +211,7 @@ mod tests {
             next_step: HashMap::new(),
             constraints: HashMap::new(),
             effects: HashMap::new(),
+            jacobian: None,
         };
         block.inputs.insert(
             "u".to_string(),
@@ -267,6 +278,10 @@ mod tests {
         assert_eq!(
             index.get("Root.body::rotation").unwrap().manifold,
             Some(Manifold::SO3)
+        );
+        assert_eq!(
+            index.get("Root.body::rotation").unwrap().representation,
+            Some(SO3Representation::RotationMatrix)
         );
         assert_eq!(
             index.get("Root.child::result").unwrap().kind,
