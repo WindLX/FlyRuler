@@ -11,7 +11,7 @@ from typing import Any
 import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import CompiledModel
+from fly_ruler_core import CompiledModel, NumpyArray
 from fly_ruler_core.runtime.backend import CasadiArray
 
 from fly_ruler_std.runtime.trim.solver import _build_slices
@@ -164,16 +164,16 @@ class LinearizationSolver:
 
         jac_fn = ca.Function("jac_all", [x_sym, u_sym], [J_A, J_B, J_C, J_D])
         A0_num, B0_num, C0_num, D0_num = jac_fn(x_op_flat, u_op_flat)  # type: ignore
-        A0_num = np.array(A0_num)
-        B0_num = np.array(B0_num)
-        C0_num = np.array(C0_num)
-        D0_num = np.array(D0_num)
+        A0_num = self.model.to_numpy(A0_num)
+        B0_num = self.model.to_numpy(B0_num)
+        C0_num = self.model.to_numpy(C0_num)
+        D0_num = self.model.to_numpy(D0_num)
 
         # 6. evaluate operating-point outputs using a CasADi Function
         eval_fn = ca.Function("eval_op", [x_sym, u_sym], [x_dot_sub, y_sub])
         x_dot_op_full, y_op_full = eval_fn(x_op_flat, u_op_flat)  # type: ignore
-        x_dot_op = np.array(x_dot_op_full).flatten()
-        y_op_val = np.array(y_op_full).flatten()
+        x_dot_op = self.model.to_numpy(x_dot_op_full).reshape(-1)
+        y_op_val = self.model.to_numpy(y_op_full).reshape(-1)
 
         x_components = [key for key in self.x_keys for _ in range(self._x_sizes[key])]
         u_components = [key for key in self.u_keys for _ in range(self._u_sizes[key])]
@@ -204,7 +204,7 @@ class LinearizationSolver:
         B_num = B0_num
         C_num = C0_num
         D_num = D0_num
-        T_mat: np.ndarray | None = None
+        T_mat: NumpyArray | None = None
         used_transform = False
 
         if self.spec.state_mapping:
@@ -242,7 +242,7 @@ class LinearizationSolver:
         all_keys: list[str],
         sizes: dict[str, int],
         user_vals: dict[str, float | list[float]],
-    ) -> np.ndarray:
+    ) -> NumpyArray:
         total = sum(sizes.values())
         vec = np.zeros(total)
         slices = _build_slices(all_keys, sizes)
@@ -258,13 +258,13 @@ class LinearizationSolver:
                 vec[slc.start : slc.stop] = flat[:n]
         return vec
 
-    def _build_param_vec(self) -> np.ndarray:
+    def _build_param_vec(self) -> NumpyArray:
         """Build parameter vector from model defaults plus user overrides."""
         overrides: dict[Any, Any] = {
             key: np.asarray(value, dtype=float)
             for key, value in self.spec.p_override.items()
         }
-        return np.asarray(self.model.p.build(overrides), dtype=float)
+        return self.model.to_numpy(self.model.p.build(overrides)).reshape(-1)
 
     @staticmethod
     def _slice_symbol(sym: ca.SX, slices: dict[str, slice], keys: list[str]) -> ca.SX:
@@ -293,13 +293,13 @@ class LinearizationSolver:
 
     def _apply_state_mapping(
         self,
-        A0: np.ndarray,
-        B0: np.ndarray,
-        C0: np.ndarray,
-        D0: np.ndarray,
-        x_op: np.ndarray,
-        u_op: np.ndarray,
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        A0: NumpyArray,
+        B0: NumpyArray,
+        C0: NumpyArray,
+        D0: NumpyArray,
+        x_op: NumpyArray,
+        u_op: NumpyArray,
+    ) -> tuple[NumpyArray, NumpyArray, NumpyArray, NumpyArray, NumpyArray]:
         """后处理相似变换：用选定的 y 替换指定 x。"""
         nx = self.nx
         mapping = self.spec.state_mapping  # {x_key: y_key}
@@ -356,7 +356,7 @@ class LinearizationSolver:
             [x_sym, ca.SX()],
             [ca.jacobian(y_sel, x_sym)],
         )
-        C_sub_mat = C_sub_func(x_op, u_op).full()  # type: ignore
+        C_sub_mat = self.model.to_numpy(C_sub_func(x_op, u_op))  # type: ignore
 
         for new_row, (_, _, _, y_idx) in replaced_rows.items():
             T[new_row, :] = C_sub_mat[y_idx, :]

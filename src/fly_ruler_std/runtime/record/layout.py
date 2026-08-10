@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import TypeVar, cast
 
 import numpy as np
-from fly_ruler_core import CompiledModel, VariableInfo, VariableView
+from fly_ruler_core import BuildValue, CompiledModel, VariableInfo, VariableView
 
 from .types import ArrayLike, RecordArray, RecordKind, RecordValue
 
@@ -30,13 +30,13 @@ def normalize_record_value(
     if isinstance(value, Mapping):
         values = cast(Mapping[str, ArrayLike], value)
         if kind == "x":
-            return _build_with_space(model.x, values)
+            return _build_with_space(model, model.x, values)
         if kind == "xd":
-            return _build_with_space(model.xd, values)
+            return _build_with_space(model, model.xd, values)
         if kind == "u":
-            return _build_with_space(model.u, values)
+            return _build_with_space(model, model.u, values)
         if kind == "p":
-            return _build_with_space(model.p, values)
+            return _build_with_space(model, model.p, values)
 
         if kind == "y":
             layout_rows = model.y.layout_rows()
@@ -66,7 +66,7 @@ def normalize_record_value(
                 :size_i
             ]
         return flat
-    return np.asarray(value, dtype=float).reshape(-1).copy()
+    return model.to_numpy(value).reshape(-1)
 
 
 def columnar_data(
@@ -131,13 +131,14 @@ def ordered_kinds(active_kinds: Iterable[RecordKind]) -> list[RecordKind]:
 
 
 def _build_with_space(
+    model: CompiledModel[ArrayT],
     space: VariableView[ArrayT],
     values: Mapping[str, ArrayLike],
 ) -> RecordArray:
     # Core accepts VariableInfo keys too; record mappings intentionally expose
     # only string path/name keys.
-    built = space.build(cast(Mapping[str | VariableInfo, object], values))
-    return np.asarray(built, dtype=np.float64).reshape(-1).copy()
+    built = space.build(cast(Mapping[str | VariableInfo, BuildValue[ArrayT]], values))
+    return model.to_numpy(built).reshape(-1)
 
 
 def _resolve_mapping_values(
@@ -155,9 +156,11 @@ def _resolve_mapping_values(
     return path_values
 
 
-def _flatten_value(value: ArrayLike) -> np.ndarray:
-    array = np.asarray(value, dtype=float)
-    return array.ravel(order="F") if array.ndim == 2 else array.ravel()
+def _flatten_value(value: ArrayLike) -> RecordArray:
+    # Record mappings follow the same row-major public ABI as CompiledModel.
+    # CasADi's internal column-major storage is handled before this host-side
+    # boundary and must not leak into parquet/live-plot column ordering.
+    return np.array(value, dtype=np.float64, order="C", copy=True).reshape(-1)
 
 
 def _expand_name_by_shape(names: list[str], key: str, shape: tuple[int, ...]) -> None:

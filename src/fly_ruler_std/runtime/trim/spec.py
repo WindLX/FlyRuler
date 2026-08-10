@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-ConstraintValue: TypeAlias = float | np.ndarray
-OptionalConstraintValue: TypeAlias = ConstraintValue | None
-BoundValue: TypeAlias = float | np.ndarray | None
+type ConstraintValue = float | np.ndarray
+type OptionalConstraintValue = ConstraintValue | None
+type BoundValue = float | np.ndarray | None
 
 
 class TrimSpec(BaseModel):

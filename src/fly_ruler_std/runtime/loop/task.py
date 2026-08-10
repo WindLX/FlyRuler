@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, TypeAlias
+from typing import Any
 
 from .context import SimulationContext
 
@@ -26,7 +26,7 @@ class OverrunPolicy(str, Enum):
     ALLOW_OVERLAP = "allow_overlap"
 
 
-TaskFn: TypeAlias = Callable[[SimulationContext], Any | Awaitable[Any]]
+type TaskFn = Callable[[SimulationContext], Any | Awaitable[Any]]
 
 DEFAULT_STAGE_ORDER: tuple[str, ...] = (
     "input",

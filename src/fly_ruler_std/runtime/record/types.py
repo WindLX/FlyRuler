@@ -1,19 +1,18 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Literal, TypeAlias
+from typing import Literal
 
 import numpy as np
+from fly_ruler_core import NumpyArray
 
-RecordKind: TypeAlias = Literal["x", "xd", "y", "u", "p", "effect"]
+type RecordKind = Literal["x", "xd", "y", "u", "p", "effect"]
 
-ArrayLike: TypeAlias = (
-    np.ndarray | Sequence[float] | Sequence[Sequence[float]] | float | int
-)
-RecordValue: TypeAlias = ArrayLike | Mapping[str, ArrayLike] | None
-RecordArray: TypeAlias = np.ndarray
+type ArrayLike = np.ndarray | Sequence[float] | Sequence[Sequence[float]] | float | int
+type RecordValue = ArrayLike | Mapping[str, ArrayLike] | None
+type RecordArray = NumpyArray
 
-JsonValue: TypeAlias = (
+type JsonValue = (
     str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
 )
-JsonObject: TypeAlias = dict[str, JsonValue]
+type JsonObject = dict[str, JsonValue]

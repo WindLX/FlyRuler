@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-import numpy as np
+from fly_ruler_core import NumpyArray
 
 
 class TrimResult(NamedTuple):
@@ -24,11 +24,11 @@ class TrimResult(NamedTuple):
     """
 
     success: bool
-    x_opt: np.ndarray
-    u_opt: np.ndarray
-    y_opt: np.ndarray
-    x_dot_opt: np.ndarray
-    stats: dict
+    x_opt: NumpyArray
+    u_opt: NumpyArray
+    y_opt: NumpyArray
+    x_dot_opt: NumpyArray
+    stats: dict[str, object]
     x_keys: list[str]
     u_keys: list[str]
     y_keys: list[str]

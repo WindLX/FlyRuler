@@ -317,10 +317,10 @@ class TrimSolver:
             [obj, g_vec, ca.gradient(obj, z_sym), ca.jacobian(g_vec, z_sym)],
         )
         initial_obj, initial_g, initial_gradient, initial_jacobian = initial_fn(z0)
-        objective_value = np.asarray(initial_obj, dtype=float).reshape(-1)
-        constraint_value = np.asarray(initial_g, dtype=float).reshape(-1)
-        gradient_value = np.asarray(initial_gradient, dtype=float).reshape(-1)
-        jacobian_value = np.asarray(initial_jacobian, dtype=float)
+        objective_value = self.model.to_numpy(initial_obj).reshape(-1)
+        constraint_value = self.model.to_numpy(initial_g).reshape(-1)
+        gradient_value = self.model.to_numpy(initial_gradient).reshape(-1)
+        jacobian_value = self.model.to_numpy(initial_jacobian)
         issues: list[str] = []
         if not np.isfinite(objective_value).all():
             issues.append("objective")
@@ -354,9 +354,9 @@ class TrimSolver:
         )
 
         success = bool(solver.stats()["success"])
-        stats = dict(solver.stats())
+        stats = cast(dict[str, object], dict(solver.stats()))
 
-        z_opt = np.array(sol["x"]).flatten()
+        z_opt = self.model.to_numpy(sol["x"]).reshape(-1)
         x_opt = z_opt[: self._nx]
         u_opt = z_opt[self._nx :]
 
@@ -371,8 +371,8 @@ class TrimSolver:
             "Unexpected eval_fn signature"
         )
         x_dot_val, y_val = eval_fn(x_opt, u_opt)  # type: ignore
-        x_dot_val = np.array(x_dot_val).flatten()
-        y_val = np.array(y_val).flatten()
+        x_dot_val = self.model.to_numpy(x_dot_val).reshape(-1)
+        y_val = self.model.to_numpy(y_val).reshape(-1)
 
         return TrimResult(
             success=success,

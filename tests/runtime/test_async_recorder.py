@@ -67,6 +67,11 @@ class _FakeModel:
     def dump(self) -> dict[str, str]:
         return {"model": "fake"}
 
+    def to_numpy(self, value: object, *, copy: bool = True) -> np.ndarray:
+        if copy:
+            return np.array(value, dtype=np.float64, order="C", copy=True)
+        return np.asarray(value, dtype=np.float64, order="C")
+
 
 def _fake_model() -> Any:
     return cast(Any, _FakeModel())
@@ -100,6 +105,31 @@ def test_async_recorder_snapshots_numpy_values(tmp_path: Path) -> None:
 
     recorder = asyncio.run(scenario())
     assert recorder.recorder.samples[0].values["effect"].tolist() == [1.0, 2.0]
+
+
+def test_async_recorder_flattens_mapping_matrices_in_row_major_order(
+    tmp_path: Path,
+) -> None:
+    async def scenario() -> AsyncRecorder[object]:
+        model = _fake_model()
+        model.plan.effect_layout = [("Root.block::matrix", 0, 4, (2, 2))]
+        recorder = AsyncRecorder(model, tmp_path)
+        assert recorder.record_nowait(
+            step=0,
+            time=0.0,
+            effect={"Root.block::matrix": [[1.0, 2.0], [3.0, 4.0]]},
+        )
+        await recorder.flush()
+        await recorder.close()
+        return recorder
+
+    recorder = asyncio.run(scenario())
+    assert recorder.recorder.samples[0].values["effect"].tolist() == [
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+    ]
 
 
 def test_async_recorder_drop_newest_when_queue_full(tmp_path: Path) -> None:

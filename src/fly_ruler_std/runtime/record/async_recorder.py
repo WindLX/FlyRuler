@@ -3,16 +3,15 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Literal, TypeAlias, TypeVar, cast
+from typing import Generic, Literal, TypeVar, cast
 
-import numpy as np
 from fly_ruler_core import CompiledModel
 
 from .layout import normalize_record_value
 from .recorder import Recorder
 from .types import RecordArray, RecordKind, RecordValue
 
-DropPolicy: TypeAlias = Literal["raise", "drop_newest", "drop_oldest"]
+type DropPolicy = Literal["raise", "drop_newest", "drop_oldest"]
 ArrayT = TypeVar("ArrayT")
 
 
@@ -202,7 +201,7 @@ class AsyncRecorder(Generic[ArrayT]):
                 value,
             )
             if flat is not None:
-                values[kind] = np.asarray(flat, dtype=float).reshape(-1).copy()
+                values[kind] = flat
         return _RecordItem(step=step, time=time, values=values, batch_idx=batch_idx)
 
     def _drop_oldest(self) -> None:

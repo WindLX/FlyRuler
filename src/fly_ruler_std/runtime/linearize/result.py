@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import numpy as np
+from fly_ruler_core import NumpyArray
 
 
 @dataclass
@@ -12,20 +12,20 @@ class LinearizationResult:
     """线性化求解结果。"""
 
     success: bool
-    x_op: np.ndarray
-    u_op: np.ndarray
-    y_op: np.ndarray
-    x_dot_op: np.ndarray
-    A: np.ndarray
-    B: np.ndarray
-    C: np.ndarray
-    D: np.ndarray
+    x_op: NumpyArray
+    u_op: NumpyArray
+    y_op: NumpyArray
+    x_dot_op: NumpyArray
+    A: NumpyArray
+    B: NumpyArray
+    C: NumpyArray
+    D: NumpyArray
     x_keys: list[str]
     u_keys: list[str]
     y_keys: list[str]
     dt: float
     use_state_transform: bool = False
-    T: np.ndarray | None = field(default=None)
+    T: NumpyArray | None = field(default=None)
     state_mapping: dict[str, str] | None = None
 
     @property

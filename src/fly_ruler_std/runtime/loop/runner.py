@@ -10,7 +10,7 @@ from typing import Any
 from .context import SimulationContext
 from .task import DEFAULT_STAGE_ORDER, LoopStats, LoopTask
 
-StopWhen = Callable[[SimulationContext], bool]
+type StopWhen = Callable[[SimulationContext], bool]
 
 
 @dataclass
