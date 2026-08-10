@@ -133,7 +133,7 @@ def ControlLoop():
 | `fr.dynamics(mapping)` | Block | {Signal: value} | None | 声明连续动力学 |
 | `fr.next_step(mapping)` | Block | {Signal: value} | None | 声明离散更新 |
 | `fr.constrain(mapping)` | Block | {Signal: value} | None | 声明状态约束 |
-| `fr.effects(**items)` | Block | name=value | None | 声明 effects |
+| `fr.effects(**items)` | System / Block | name=value | None | 声明 effects |
 | `fr.export(**items)` | System | name=value | None | 声明系统输出 |
 | `fr.connect(src, dst)` | System | Signal, Signal | None | 连接端口 |
 
@@ -319,7 +319,7 @@ def Attitude():
 
 ### 5.4 `fr.effects(**items)`
 
-每步求值但不影响状态的表达式。
+每步求值但不影响状态的表达式。Block effect 使用 `<block>::<name>` 路径；System effect 使用 `<system>::<name>` 路径。System 本身不执行表达式，因此编译器会在声明作用域内创建 synthetic `Effect` Block，并让它参与普通依赖路由、execution slice 和 effect vector 布局。
 
 ```python
 @fr.block
@@ -327,6 +327,16 @@ def Aircraft():
     v = fr.state("v", 3)
     m = fr.param("m", default=1000.0)
     fr.effects(ke=0.5 * m * fr.math.dot(v, v))
+```
+
+System 可以直接聚合多个 Block 或 subsystem 的信号，无需为 telemetry 手写包装 Block：
+
+```python
+@fr.system
+def AircraftSystem():
+    body = RigidBody(name="body")
+    aero = Aerodynamics(name="aero")
+    fr.effects(load_power=fr.math.dot(aero.force, body.velocity))
 ```
 
 ---

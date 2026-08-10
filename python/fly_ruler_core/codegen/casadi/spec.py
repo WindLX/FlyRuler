@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, TypeAlias
+from typing import Literal
 
 from ...artifacts import ArtifactCachePolicy
+from ...progress import CompilationVerbosity
 
 NativeBuildType = Literal["Debug", "Release", "RelWithDebInfo", "MinSizeRel"]
 
@@ -31,6 +32,8 @@ class NativeCodegenSpec:
     num_threads: int | None = None
     build_type: NativeBuildType = "Release"
     cache_policy: ArtifactCachePolicy = "reuse"
+    verbosity: CompilationVerbosity = "quiet"
+    color: bool = True
 
     def __post_init__(self) -> None:
         """Reject invalid native ABIs before artifact key construction.
@@ -49,6 +52,8 @@ class NativeCodegenSpec:
             raise ValueError(f"Unsupported native build type: {self.build_type!r}")
         if self.cache_policy not in ("reuse", "rebuild", "readonly", "off"):
             raise ValueError(f"Unsupported cache policy: {self.cache_policy!r}")
+        if not isinstance(self.color, bool):
+            raise TypeError("NativeCodegenSpec.color must be a bool.")
 
 
 @dataclass(frozen=True)
@@ -58,6 +63,8 @@ class CppProjectCodegenSpec:
     target: Literal["cpp_project"] = field(default="cpp_project", init=False)
     output_dir: Path
     project_name: str = "flyruler_model"
+    verbosity: CompilationVerbosity = "quiet"
+    color: bool = True
 
 
 @dataclass(frozen=True)
@@ -68,8 +75,8 @@ class Px4ModuleCodegenSpec:
     output_dir: Path
     project_name: str = "flyruler_model"
     module_name: str = "flyruler_model"
+    verbosity: CompilationVerbosity = "quiet"
+    color: bool = True
 
 
-CodegenSpec: TypeAlias = (
-    NativeCodegenSpec | CppProjectCodegenSpec | Px4ModuleCodegenSpec
-)
+type CodegenSpec = NativeCodegenSpec | CppProjectCodegenSpec | Px4ModuleCodegenSpec

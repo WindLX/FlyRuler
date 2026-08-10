@@ -14,27 +14,27 @@ from .casadi.spec import (
 from .errors import BackendCapabilityError
 
 if TYPE_CHECKING:
-    import casadi as ca
     import numpy as np
     from numpy.typing import NDArray
 
     from ..runtime import CompiledModel
+    from ..runtime.backend import CasadiArray
 
 
 @overload
 def codegen(
-    model: CompiledModel[ca.SX], spec: NativeCodegenSpec
+    model: CompiledModel[CasadiArray], spec: NativeCodegenSpec
 ) -> CompiledModel[NDArray[np.float64]]: ...
 
 
 @overload
 def codegen(
-    model: CompiledModel[ca.SX],
+    model: CompiledModel[CasadiArray],
     spec: CppProjectCodegenSpec | Px4ModuleCodegenSpec,
 ) -> CodegenProject: ...
 
 
-def codegen(model: CompiledModel[ca.SX], spec: CodegenSpec) -> object:
+def codegen(model: CompiledModel[CasadiArray], spec: CodegenSpec) -> object:
     """Generate a native module or standalone project from a CasADi model."""
     try:
         from .casadi.api import codegen as generate
@@ -48,8 +48,8 @@ def codegen(model: CompiledModel[ca.SX], spec: CodegenSpec) -> object:
 
 
 __all__ = [
-    "CodegenProject",
     "BackendCapabilityError",
+    "CodegenProject",
     "CodegenSpec",
     "CppProjectCodegenSpec",
     "NativeCodegenSpec",

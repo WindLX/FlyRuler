@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Generic, Literal, TypeVar, cast
+from typing import Any, Literal, TypeVar, cast
 
 from .._core import PyVariableRefPlan, PyVariableSpacePlan
 from ..backend_spec import Backend
@@ -47,7 +47,7 @@ class _VariableItem:
     size: int
 
 
-class VariableView(Generic[ArrayT]):
+class VariableView[ArrayT]:
     """Named, backend-aware view over one compiled flat vector space.
 
     ``build`` fills omitted slices from parameter defaults or zeros and packs

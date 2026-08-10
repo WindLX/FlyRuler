@@ -211,6 +211,7 @@ mod tests {
             next_step: HashMap::new(),
             constraints: HashMap::new(),
             effects: HashMap::new(),
+            effect_output_paths: HashMap::new(),
             jacobian: None,
         };
         block.inputs.insert(

@@ -39,7 +39,7 @@ from .basic import SO3Integrator
 from .payloads import PAYLOADS
 
 SCHEMA_VERSION = 2
-PLAN_SCHEMA_VERSION = 3
+PLAN_SCHEMA_VERSION = 4
 
 
 @dataclass(frozen=True)
@@ -449,6 +449,7 @@ class _ArtifactStore:
                     "u": layout.dimensions.n_inputs,
                     "p": layout.dimensions.n_parameters,
                     "y": layout.dimensions.n_outputs,
+                    "e": plan.effect_plan.total_size,
                 },
             },
         )

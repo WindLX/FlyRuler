@@ -38,7 +38,7 @@ int {{ MODULE_NAME }}_main(int argc, char* argv[]) {
         std::array<double, FlyRulerModel::N_X> x_next{};
         std::array<double, FlyRulerModel::N_XD> xd_next{};
         std::array<double, FlyRulerModel::N_Y> y{};
-        std::array<double, FlyRulerModel::N_EFFECTS> effects{};
+        std::array<double, FlyRulerModel::N_E> effects{};
 
         // TODO: subscribe to uORB input topics, fill x/xd/u/p, call discrete(),
         // then publish outputs to the controller or actuator topic you choose.

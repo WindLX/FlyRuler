@@ -15,12 +15,14 @@ import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
 from typing import TYPE_CHECKING, Literal
 
 from fly_ruler_core import CompiledModel
 
 from ...artifact_store import _ArtifactStore
 from ...artifacts import Artifact, ArtifactFile
+from ...progress import CompilationReport, _CompilationReporter
 from .functions import load_or_create_casadi_functions
 from .spec import CppProjectCodegenSpec, Px4ModuleCodegenSpec
 
@@ -39,6 +41,7 @@ class CodegenProject:
     target: CodegenProjectTarget
     artifact: Artifact | None
     build_hint: str
+    compilation_report: CompilationReport
 
 
 def codegen_project(
@@ -79,11 +82,21 @@ def codegen_project(
     else:
         module_name = project_name
 
+    system_artifact = model.artifact.dependency("system")
+    declared_name = system_artifact.metadata.get("name")
+    model_name = (
+        declared_name if isinstance(declared_name, str) else system_artifact.key[:12]
+    )
+    reporter = _CompilationReporter(
+        "codegen", model_name, spec.target, spec.verbosity, spec.color
+    )
+
     # Phase 1: derive the immutable artifact identity. Template contents are
     # part of the key, so changing generated source invalidates old projects
     # even when the FlyRuler model itself is unchanged.
-    system_dir = model.artifact.dependency("system").path.parent
+    system_dir = system_artifact.path.parent
     store = _ArtifactStore(system_dir)
+    started = perf_counter()
     project_key = store.content_key(
         {
             "backend": model.artifact.key,
@@ -93,18 +106,47 @@ def codegen_project(
         },
         tuple(sorted(_TEMPLATE_DIR.rglob("*.jinja2"))),
     )
+    reporter.event(
+        "identity",
+        "completed",
+        elapsed_seconds=perf_counter() - started,
+        details={"project_key": project_key[:12]},
+        level="debug",
+    )
     project_dir = system_dir / "projects" / spec.target / project_key
     cached_project = project_dir / "project"
     manifest_path = project_dir / "manifest.json"
 
     project_dir.parent.mkdir(parents=True, exist_ok=True)
+    reporter.event(
+        "lock",
+        "waiting",
+        message=str(project_dir.parent / f".{project_key}.lock"),
+        level="debug",
+    )
+    started = perf_counter()
     with store.lock(project_dir.parent / f".{project_key}.lock"):
+        reporter.event("lock", "completed", elapsed_seconds=perf_counter() - started)
         if not manifest_path.is_file():
+            reporter.event(
+                "project", "cache_miss", message=str(project_dir), level="summary"
+            )
             # Phase 2: produce the shared dense CasADi C ABI. Both project
             # targets start from exactly these three functions; only their
             # wrapper and directory layout differ below.
             cached_project.mkdir(parents=True, exist_ok=True)
+            started = perf_counter()
             continuous, constrain, discrete = load_or_create_casadi_functions(model)
+            reporter.event(
+                "casadi_fn",
+                "completed",
+                elapsed_seconds=perf_counter() - started,
+                details={
+                    "continuous_nodes": int(continuous.n_nodes()),
+                    "discrete_nodes": int(discrete.n_nodes()),
+                },
+            )
+            started = perf_counter()
             generator = ca.CodeGenerator(
                 "combined.c",
                 {"with_header": True, "with_mem": True, "main": False},
@@ -113,10 +155,18 @@ def codegen_project(
             generator.add(constrain)
             generator.add(discrete)
             generator.generate(f"{cached_project}/")
+            reporter.event(
+                "casadi_c",
+                "completed",
+                elapsed_seconds=perf_counter() - started,
+                details={"bytes": (cached_project / "combined.c").stat().st_size},
+            )
 
-            # CasADi's *_work functions report the exact integer and floating
-            # scratch arrays needed by each generated function. The wrapper
-            # owns these fixed-size arrays, so a model step never allocates.
+            # CasADi's *_work functions report all four workspace classes. In
+            # particular, sz_arg/sz_res include pointer scratch slots used by
+            # generated calls to interpolants and other nested Functions; they
+            # are not merely aliases for n_in/n_out. The wrapper owns every
+            # fixed-size array, so a model step never allocates.
             values: dict[str, str | int] = {
                 "PROJECT_NAME": project_name,
                 "MODULE_NAME": module_name,
@@ -126,11 +176,17 @@ def codegen_project(
                 "N_U": model.n_u,
                 "N_P": model.n_p,
                 "N_Y": model.n_y,
-                "N_EFFECTS": model.effects.total_size,
+                "N_E": model.n_e,
+                "CONT_ARG": int(continuous.sz_arg()),
+                "CONT_RES": int(continuous.sz_res()),
                 "CONT_IW": max(1, int(continuous.sz_iw())),
                 "CONT_W": max(1, int(continuous.sz_w())),
+                "CONSTRAIN_ARG": int(constrain.sz_arg()),
+                "CONSTRAIN_RES": int(constrain.sz_res()),
                 "CONSTRAIN_IW": max(1, int(constrain.sz_iw())),
                 "CONSTRAIN_W": max(1, int(constrain.sz_w())),
+                "DISC_ARG": int(discrete.sz_arg()),
+                "DISC_RES": int(discrete.sz_res()),
                 "DISC_IW": max(1, int(discrete.sz_iw())),
                 "DISC_W": max(1, int(discrete.sz_w())),
                 "OUTPUT_DIR": str(spec.output_dir),
@@ -143,11 +199,12 @@ def codegen_project(
                 "n_u": model.n_u,
                 "n_p": model.n_p,
                 "n_y": model.n_y,
-                "n_effects": model.effects.total_size,
+                "n_e": model.n_e,
                 "batch_size": 1,
                 "num_threads": None,
             }
 
+            started = perf_counter()
             templates = Environment(
                 loader=FileSystemLoader(_TEMPLATE_DIR),
                 undefined=StrictUndefined,
@@ -235,6 +292,12 @@ def codegen_project(
                     encoding="utf-8",
                 )
             metadata_path.write_text(json.dumps(model_info, indent=2), encoding="utf-8")
+            reporter.event(
+                "templates",
+                "completed",
+                elapsed_seconds=perf_counter() - started,
+                details={"files": len(template_files) + 1},
+            )
 
             # Phase 3: publish only stable, typed entry points. Vendored CasADi
             # headers remain part of the immutable project tree, while public
@@ -267,6 +330,7 @@ def codegen_project(
                     ArtifactFile.MODEL_INFO: published_module_dir / "model_info.json",
                     ArtifactFile.README: cached_project / "README.md",
                 }
+            started = perf_counter()
             artifact = store.publish(
                 project_dir,
                 kind="project",
@@ -280,19 +344,48 @@ def codegen_project(
                 dependencies={"backend": model.artifact},
                 files=published_files,
             )
+            reporter.event(
+                "artifact",
+                "completed",
+                elapsed_seconds=perf_counter() - started,
+                message=str(artifact.path),
+                details={"files": len(artifact.files)},
+            )
         else:
+            reporter.event(
+                "project", "cache_hit", message=str(project_dir), level="summary"
+            )
+            started = perf_counter()
             artifact = store.open(manifest_path, expected_kind="project")
+            reporter.event(
+                "restore", "completed", elapsed_seconds=perf_counter() - started
+            )
 
     # Phase 4: copy the immutable cache entry to the user-owned output tree.
     # Replacing that tree is intentional: stale generated sources must not be
     # mixed with a newly selected model or target.
+    started = perf_counter()
     if spec.output_dir.exists():
         shutil.rmtree(spec.output_dir)
     shutil.copytree(cached_project, spec.output_dir)
+    exported_files = sum(1 for path in spec.output_dir.rglob("*") if path.is_file())
+    reporter.event(
+        "export",
+        "completed",
+        elapsed_seconds=perf_counter() - started,
+        message=str(spec.output_dir),
+        details={"files": exported_files},
+    )
 
     if spec.target == "cpp_project":
         build_hint = "cmake -S . -B build && cmake --build build"
     else:
         build_hint = f"make px4_sitl EXTERNAL_MODULES_LOCATION={spec.output_dir}"
 
-    return CodegenProject(spec.output_dir, spec.target, artifact, build_hint)
+    report = reporter.finish(
+        details={
+            "cache": "hit" if artifact.cache_hit else "miss",
+            "files": exported_files,
+        }
+    )
+    return CodegenProject(spec.output_dir, spec.target, artifact, build_hint, report)

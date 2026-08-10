@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from time import perf_counter
 from typing import Protocol, cast
 
 import casadi as ca
@@ -35,6 +36,7 @@ from fly_ruler_core import Artifact, ArtifactFile, CompiledModel, Compiler
 
 from ...artifact_store import _ArtifactStore
 from ...artifacts import ConstrainFn, DiscreteFn, GeneratedModule, StepFn
+from ...progress import _CompilationReporter
 from .builder import build_native_module, native_toolchain_info
 from .functions import load_or_create_casadi_functions
 from .spec import NativeCodegenSpec
@@ -64,6 +66,7 @@ def generate_native_code(
     spec: NativeCodegenSpec,
     output_dir: Path,
     module_name: str | None = None,
+    reporter: _CompilationReporter | None = None,
 ) -> Path:
     """Materialize all sources required to build one native Python module.
 
@@ -72,12 +75,26 @@ def generate_native_code(
     which avoids heap allocation on each model step and permits independent
     workspaces for batched worker threads.
     """
+    reporter = reporter or _CompilationReporter(
+        "codegen", "native", "native_python", spec.verbosity, spec.color
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    started = perf_counter()
     continuous, constrain, discrete = load_or_create_casadi_functions(model)
+    reporter.event(
+        "casadi_fn",
+        "completed",
+        elapsed_seconds=perf_counter() - started,
+        details={
+            "continuous_nodes": int(continuous.n_nodes()),
+            "discrete_nodes": int(discrete.n_nodes()),
+        },
+    )
 
     # A single translation unit lets the C compiler optimize shared CasADi
     # runtime helpers and keeps native artifacts easy to inspect.
+    started = perf_counter()
     generator = ca.CodeGenerator(
         "combined.c", {"with_header": True, "with_mem": True, "main": False}
     )
@@ -85,12 +102,20 @@ def generate_native_code(
     generator.add(constrain)
     generator.add(discrete)
     generator.generate(f"{output_dir}/")
+    generated_c = output_dir / "combined.c"
+    reporter.event(
+        "casadi_c",
+        "completed",
+        elapsed_seconds=perf_counter() - started,
+        details={"bytes": generated_c.stat().st_size},
+    )
 
     if module_name is None:
         routing = model.plan.routing.dump() if model.plan.routing else ""
         identity = hashlib.sha256(str(routing).encode()).hexdigest()[:8]
         module_name = f"_fly_ruler_native_{identity}"
 
+    started = perf_counter()
     dimensions = {
         "n_x": model.n_x,
         "n_xdot": model.n_xdot,
@@ -98,7 +123,7 @@ def generate_native_code(
         "n_u": model.n_u,
         "n_p": model.n_p,
         "n_y": model.n_y,
-        "n_effects": model.effects.total_size,
+        "n_e": model.n_e,
         "batch_size": spec.batch_size,
         "num_threads": spec.num_threads,
         "build_type": spec.build_type,
@@ -121,7 +146,7 @@ def generate_native_code(
         "N_U": model.n_u,
         "N_P": model.n_p,
         "N_Y": model.n_y,
-        "N_EFFECTS": model.effects.total_size,
+        "N_E": model.n_e,
         "BATCH_SIZE": spec.batch_size,
         "NUM_THREADS": spec.num_threads or 0,
         "DT": repr(float(model.dt)),
@@ -144,6 +169,12 @@ def generate_native_code(
             CASADI_INCLUDE=str(Path(ca.__file__).parent / "include"),
         ),
         encoding="utf-8",
+    )
+    reporter.event(
+        "wrapper",
+        "completed",
+        elapsed_seconds=perf_counter() - started,
+        details={"directory": str(output_dir)},
     )
     return output_dir
 
@@ -204,6 +235,7 @@ def _wrap_native_model(
         n_p=source.n_p,
         n_u=source.n_u,
         n_y=source.n_y,
+        n_e=source.n_e,
     )
     return CompiledModel(module, source.plan, fr.backends.numpy, source.dt, artifact)
 
@@ -232,6 +264,20 @@ def codegen_native(
     backend manifest and shared library; large models such as GTM do not rebuild
     their symbolic graph or C source.
     """
+    if model.artifact is None:
+        model_name = "in_memory"
+    else:
+        system_artifact = model.artifact.dependency("system")
+        declared_name = system_artifact.metadata.get("name")
+        model_name = (
+            declared_name
+            if isinstance(declared_name, str)
+            else system_artifact.key[:12]
+        )
+    reporter = _CompilationReporter(
+        "codegen", model_name, "native_python", spec.verbosity, spec.color
+    )
+
     # Phase 1: identify the complete native ABI. The key includes source and
     # template contents in addition to versions because an editable checkout
     # can change generated code without changing the package version.
@@ -242,6 +288,7 @@ def codegen_native(
         if model.artifact is not None
         else identity_store.content_key(model.module.source_code)
     )
+    started = perf_counter()
     native_key = identity_store.content_key(
         {
             "model": model_key,
@@ -258,19 +305,42 @@ def codegen_native(
         tuple(sorted(implementation.rglob("*.py")))
         + tuple(sorted(implementation.rglob("*.jinja2"))),
     )
+    reporter.event(
+        "identity",
+        "completed",
+        elapsed_seconds=perf_counter() - started,
+        details={"native_key": native_key[:12]},
+        level="debug",
+    )
 
     if spec.cache_policy == "off":
+        reporter.event(
+            "native", "cache_miss", message="cache disabled", level="summary"
+        )
         # Phase 2a: off mode is intentionally ephemeral. It exercises the same
         # source generator and CMake builder, but publishes no manifest because
         # the temporary source/build tree disappears with this call.
         with tempfile.TemporaryDirectory(prefix="flyruler-native-") as directory:
             source_dir = Path(directory)
             module_name = f"_fly_ruler_native_{native_key[:16]}"
-            generate_native_code(model, spec, source_dir, module_name)
-            module_path = build_native_module(source_dir, source_dir / "build", spec)
-            return _wrap_native_model(
+            generate_native_code(model, spec, source_dir, module_name, reporter)
+            module_path = build_native_module(
+                source_dir, source_dir / "build", spec, reporter=reporter
+            )
+            started = perf_counter()
+            result = _wrap_native_model(
                 model, _load_native_module(module_path, module_name), None
             )
+            reporter.event(
+                "module",
+                "completed",
+                elapsed_seconds=perf_counter() - started,
+                details={"bytes": module_path.stat().st_size},
+            )
+            result.compilation_report = reporter.finish(
+                details={"cache": "off", "module_bytes": module_path.stat().st_size}
+            )
+            return result
 
     if model.artifact is None:
         raise ValueError(
@@ -289,13 +359,60 @@ def codegen_native(
     native_dir = system_dir / "native" / native_key
     manifest_path = native_dir / "manifest.json"
     if spec.cache_policy in ("reuse", "readonly") and manifest_path.is_file():
-        return _restore_native_artifact(manifest_path)
+        reporter.event("native", "cache_hit", message=str(native_dir), level="summary")
+        started = perf_counter()
+        result = _restore_native_artifact(manifest_path)
+        reporter.event(
+            "restore",
+            "completed",
+            elapsed_seconds=perf_counter() - started,
+            details={
+                "module_bytes": result.artifact.file(ArtifactFile.NATIVE_MODULE)
+                .stat()
+                .st_size
+                if result.artifact
+                else 0
+            },
+        )
+        result.compilation_report = reporter.finish(details={"cache": "hit"})
+        return result
+    reporter.event("native", "cache_miss", message=str(native_dir), level="summary")
     if spec.cache_policy == "readonly":
+        reporter.event(
+            "native",
+            "failed",
+            message="readonly cache miss",
+            level="summary",
+        )
         raise FileNotFoundError(f"FlyRuler readonly native cache miss: {manifest_path}")
 
+    reporter.event(
+        "lock",
+        "waiting",
+        message=str(native_dir.parent / f".{native_key}.lock"),
+        level="debug",
+    )
+    started = perf_counter()
     with store.lock(native_dir.parent / f".{native_key}.lock"):
+        reporter.event(
+            "lock",
+            "completed",
+            elapsed_seconds=perf_counter() - started,
+        )
         if spec.cache_policy == "reuse" and manifest_path.is_file():
-            return _restore_native_artifact(manifest_path)
+            reporter.event(
+                "native",
+                "cache_hit",
+                message="published by another process",
+                level="summary",
+            )
+            started = perf_counter()
+            result = _restore_native_artifact(manifest_path)
+            reporter.event(
+                "restore", "completed", elapsed_seconds=perf_counter() - started
+            )
+            result.compilation_report = reporter.finish(details={"cache": "hit"})
+            return result
         if native_dir.exists() and spec.cache_policy == "rebuild":
             shutil.rmtree(native_dir)
 
@@ -305,7 +422,7 @@ def codegen_native(
         source_dir = native_dir / "src"
         build_dir = native_dir / "build"
         module_name = f"_fly_ruler_native_{native_key[:16]}"
-        generate_native_code(model, spec, source_dir, module_name)
+        generate_native_code(model, spec, source_dir, module_name, reporter)
         try:
             built_module = build_native_module(
                 source_dir,
@@ -313,6 +430,7 @@ def codegen_native(
                 spec,
                 configure_log=native_dir / "configure.log",
                 build_log=native_dir / "build.log",
+                reporter=reporter,
             )
         except (subprocess.CalledProcessError, RuntimeError) as error:
             failed_dir = system_dir / "failed" / native_key
@@ -320,6 +438,12 @@ def codegen_native(
             if failed_dir.exists():
                 shutil.rmtree(failed_dir)
             native_dir.replace(failed_dir)
+            reporter.event(
+                "native",
+                "failed",
+                message=f"sources and logs retained at {failed_dir}",
+                level="summary",
+            )
             raise RuntimeError(
                 f"Native build failed; sources and logs were retained at {failed_dir}."
             ) from error
@@ -338,6 +462,7 @@ def codegen_native(
         }
         # Phase 4: publish the exact module, sources, logs, dependency, and
         # toolchain fingerprint as one restorable artifact.
+        started = perf_counter()
         artifact = store.publish(
             native_dir,
             kind="native",
@@ -361,7 +486,25 @@ def codegen_native(
             dependencies={"backend": model.artifact},
             files=files,
         )
+        reporter.event(
+            "artifact",
+            "completed",
+            elapsed_seconds=perf_counter() - started,
+            message=str(artifact.path),
+            details={"files": len(artifact.files)},
+        )
 
-    return _wrap_native_model(
+    started = perf_counter()
+    result = _wrap_native_model(
         model, _load_native_module(stored_module, module_name), artifact
     )
+    reporter.event(
+        "module",
+        "completed",
+        elapsed_seconds=perf_counter() - started,
+        details={"bytes": stored_module.stat().st_size},
+    )
+    result.compilation_report = reporter.finish(
+        details={"cache": "miss", "module_bytes": stored_module.stat().st_size}
+    )
+    return result

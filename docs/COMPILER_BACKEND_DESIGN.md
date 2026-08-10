@@ -25,6 +25,8 @@ NumPy / CasADi / JAX CompiledModel
 
 第一阶段由 `Compiler` 管理，结果始终是一个具有相同 `x/xd/u/p/y/effects` 布局和调用接口的 `CompiledModel`。第二阶段由独立的 `codegen()` 管理，因为 batch、线程、CMake 与 PX4 module 名称不是 NumPy/JAX backend 编译选项，不应进入 `CompilerSpec`。
 
+两个阶段共享 `progress.py` 中的事件模型，但不直接互相调用。`CompilerSpec.verbosity` 控制第一阶段，三个 target-specific codegen spec 的 `verbosity` 控制第二阶段；默认均为 `quiet`。所有 spec 的 `color=True` 默认启用 Rich renderer，Rich 只对真实终端输出 ANSI，`color=False` 则完全绕过 Rich 并使用纯文本。数值/compiler 模块只向 `_CompilationReporter` 上报 typed event，不能散落 `print()`。终端渲染写入 stderr，结构化 `CompilationReport` 则分别附着到 `CompiledModel.compilation_report` 或 `CodegenProject.compilation_report`。
+
 ## 2. Rust Plan 是结构事实源
 
 Rust compiler 决定以下信息：
@@ -135,7 +137,7 @@ ca.reshape(flat, cols, rows).T
 
 `JacobianPlan` 保存展开后的 typed expression、公开 output/wrt metadata 与稳定 leaf mapping。`PythonModuleGenerator` 将该 expression 交给现有 block-local SSA lowering，但由独立 `jacobian_functions.jinja2` 建立微分变量：JAX 对局部 closure 使用 `jax.jacfwd`，CasADi 对独立 SX symbol 使用 `ca.jacobian`。SO3 wrt 先应用右 retraction，SO3 output 再把 ambient differential 投影到右平凡化 3 维切空间。NumPy 在源码渲染前抛出 `BackendCapabilityError`，不提供有限差分 fallback。
 
-查询可能使用 subsystem 的公开 input/output。依赖展开对 input proxy 在 wrt 边界停止，不能继续穿过父级 command；对 output proxy 则把内部 producer 识别为同一微分坐标，但 synthetic Block 的 topology connection 仍连接公开 proxy，不能跨 system 边界直连内部 Block。这个区分是层级组合正确性的关键不变量。
+查询可能使用 subsystem 的公开 input/output。对于嵌套 system 内声明的查询，依赖展开遇到该 system 的公开 input 时必须停止：它可以知道 input 在父系统中的真实生产者以完成全局依赖判断，但 materialized Jacobian leaf 只能连接同一父级中的本地 input proxy，不能再次解析并直连父级或 sibling Block。`wrt` 若是内部 Block input，则保留其表达式身份作为微分坐标，同时仅把数值端口路由到本地 input proxy；对 output proxy 则把内部 producer 识别为同一微分坐标，但 synthetic Block 的 topology connection 仍连接公开 proxy。这个“分析可见全局依赖、物理连接服从局部边界”的区分是层级组合正确性的关键不变量。
 
 ## 4. Artifact 恢复
 
@@ -166,7 +168,7 @@ codegen/casadi/
   templates/    native/C++/PX4 Jinja2 模板
 ```
 
-`spec.py` 不建立含大量可选字段的基类。`NativeCodegenSpec` 只包含 batch/thread/build/cache；C++ 与 PX4 spec 只包含输出目录和工程名称。这样非法组合无法被表达，也不会让 `CompilerSpec` 携带其它 backend 无法使用的字段。
+`spec.py` 不建立含大量可选字段的基类。`NativeCodegenSpec` 只包含 batch/thread/build/cache；C++ 与 PX4 spec 只包含输出目录和工程名称。三个 spec 仅共享同名、同语义的 `verbosity` 字段，而不为此建立配置继承树。这样非法编译组合无法被表达，也不会让 `CompilerSpec` 携带其它 backend 无法使用的字段。
 
 `api.py` 不编译、不管理文件，也不恢复 artifact。它只确认输入确实是 CasADi CompiledModel，再按照具体 spec 类型调用 `codegen_native()` 或 `codegen_project()`。一个 target 的冷生成、热恢复和产物布局放在同一个实现文件中，读者可以沿函数从 key 计算一直读到最终返回值，不需要追踪 target class、cache mixin 或一次性 wrapper。
 
@@ -182,15 +184,28 @@ discrete_fn(t, x, xd, u, p)   -> x_next, xd_next, y_next, effects_next
 
 `discrete_fn` 返回 step 后重新计算的 `y/effects`。所有 C/C++ target 都使用这三个 Function，不能在 wrapper 中复制积分或约束逻辑。
 
-三个 Function 的每个输出都在该边界显式 `ca.densify()`。FlyRuler ABI 以完整 `n_x/n_xdot/n_xd/n_y/n_effects` dense flat vector 定义；若保留 CasADi structural sparsity，生成 C 只会向 result pointer 写入 nonzero storage，后续 layout slice 将发生错位。sparsity 只能作为 Function 内部优化，不能泄漏到 native/C++/PX4 buffer ABI。
+三个 Function 的每个输出都在该边界显式 `ca.densify()`。FlyRuler ABI 以完整 `n_x/n_xdot/n_xd/n_u/n_p/n_y/n_e` dense flat vector 定义，其中 `n_e` 是 effects 向量长度；若保留 CasADi structural sparsity，生成 C 只会向 result pointer 写入 nonzero storage，后续 layout slice 将发生错位。sparsity 只能作为 Function 内部优化，不能泄漏到 native/C++/PX4 buffer ABI。生成 Python 源码使用 `_N_E`，native/C++/PX4 使用 `N_E`，二者都从同一个 compiled `effect_plan.total_size` 产生。
 
 ### 5.3 CasADi workspace
 
-CasADi C API 为每个 Function 报告整数 workspace `iw` 和浮点 workspace `w`。native wrapper 和 C++ wrapper 持有固定大小数组，每步调用不分配堆内存。batch native wrapper 为 worker 保留独立 workspace，避免线程间共享 CasADi memory slot。
+CasADi C API 为每个 Function 报告指针 workspace `sz_arg/sz_res`、整数 workspace `iw` 和浮点 workspace `w`。`sz_arg/sz_res` 可能大于 Function 的公开 input/output 数量，因为生成的 C 会把额外指针槽用于调用内部 interpolant、Jacobian 等子函数；wrapper 若只分配五个公开输入和四个公开输出指针，即使数值偶尔正常也已经发生栈越界。native wrapper 因此按 `*_work()` 返回值为每个 worker 预分配完整的 `arg/res/iw/w` 和独立 CasADi memory slot，热路径只填写公开指针，不创建容器或分配堆内存。
 
 ### 5.4 native cache 顺序
 
 native key 包含 CasADi backend key、batch/thread/build 配置、Python ABI、平台、CasADi/pybind11/toolchain version 与全部实现模板 fingerprint。`native.py` 必须先查询 native manifest，再加载 CasADi Function 或生成 C；否则 warm cache 仍会支付最昂贵的符号构图成本。`project.py` 使用相同原则：命中 content-addressed project 后只把不可变 cache tree 复制到用户指定的可编辑目录。
+
+### 5.5 进度、外部输出与失败诊断
+
+`_CompilationReporter` 是 Compiler 和 CasADi codegen 的唯一进度边界。事件记录 stage、status、elapsed time、message 和 scalar details；耗时使用 `perf_counter()`，只描述当前进程观察到的 wall time，不进入 system/plan/backend/native content key，也不序列化到 compiled plan。
+
+native builder 在 `quiet/summary/detailed` 下把 CMake stdout/stderr 只写入 `configure.log` 与 `build.log`；`debug` 使用同一个 pipe 同时写日志并逐行镜像到 reporter stream，不能启动第二次命令或维护另一份输出。命令失败时 builder 报告阶段、日志路径和最后 20 行，再抛出 `CalledProcessError`；`native.py` 随后把完整 source/build/log tree 移入 `failed/<native-key>`。因此用户在终端获得立即诊断，artifact 目录仍保存可复现的全部证据。
+
+verbosity 语义固定如下：
+
+- `quiet`：不渲染终端，但仍构造 `CompilationReport`。
+- `summary`：显示 cache hit/miss、失败和总计。
+- `detailed`：增加 lock、Rust、backend、CasADi、artifact、CMake 与 export 阶段耗时和统计。
+- `debug`：增加 content key、lock path、外部命令和 CMake 实时输出。
 
 ## 6. 如何定位问题
 

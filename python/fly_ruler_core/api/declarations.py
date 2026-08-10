@@ -194,7 +194,10 @@ def effects(**items: DeclValue) -> None:
     """
     声明 effects。
 
-    effects 是任意表达式，在每个仿真步被求值并记录。
+    effects 是任意表达式，在每个仿真步被求值并记录。Block 中声明的
+    路径为 ``<block>::<name>``；System 中声明的路径为
+    ``<system>::<name>``。System effect 会自动降为当前作用域内的
+    synthetic Effect Block，因此跨 Block/subsystem 依赖仍参与正常调度。
 
     Usage::
 

@@ -13,7 +13,9 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from time import perf_counter
 
+from ...progress import _CompilationReporter
 from .spec import NativeCodegenSpec
 
 
@@ -48,6 +50,7 @@ def build_native_module(
     *,
     configure_log: Path | None = None,
     build_log: Path | None = None,
+    reporter: _CompilationReporter | None = None,
 ) -> Path:
     """Configure and build the native extension module.
 
@@ -61,8 +64,17 @@ def build_native_module(
     Returns:
         Path to the compiled shared library (``.so`` / ``.pyd`` / ``.dll``).
     """
+    reporter = reporter or _CompilationReporter(
+        "codegen", "native", "native_python", config.verbosity, config.color
+    )
     cmake = shutil.which("cmake")
     if cmake is None:
+        reporter.event(
+            "cmake",
+            "failed",
+            message="cmake was not found on PATH",
+            level="summary",
+        )
         raise RuntimeError(
             "cmake is required to build the native module but was not found "
             "on PATH. Install it (for example with apt, pip, or choco) and retry."
@@ -92,22 +104,67 @@ def build_native_module(
 
     configure_log = configure_log or source_dir / "configure.log"
     build_log = build_log or source_dir / "build.log"
-    configure_log.parent.mkdir(parents=True, exist_ok=True)
-    with configure_log.open("w", encoding="utf-8") as output:
-        subprocess.run(
-            configure_cmd,
-            check=True,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
-    with build_log.open("w", encoding="utf-8") as output:
-        subprocess.run(
+    commands = (
+        ("configure", configure_cmd, configure_log),
+        (
+            "build",
             [cmake, "--build", str(build_dir), "--config", config.build_type],
-            check=True,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            text=True,
+            build_log,
+        ),
+    )
+    for stage, command, log_path in commands:
+        reporter.event(
+            f"cmake_{stage}",
+            "started",
+            details={"command": " ".join(command)},
+            level="debug",
+        )
+        started = perf_counter()
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("w", encoding="utf-8") as output:
+            if reporter.verbosity == "debug":
+                process = subprocess.Popen(
+                    command,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                )
+                assert process.stdout is not None
+                for line in process.stdout:
+                    output.write(line)
+                    output.flush()
+                    reporter.debug_output(line)
+                return_code = process.wait()
+            else:
+                result = subprocess.run(
+                    command,
+                    check=False,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                )
+                return_code = result.returncode
+        elapsed = perf_counter() - started
+        if return_code != 0:
+            tail = "\n".join(
+                log_path.read_text(encoding="utf-8", errors="replace").splitlines()[
+                    -20:
+                ]
+            )
+            reporter.event(
+                f"cmake_{stage}",
+                "failed",
+                elapsed_seconds=elapsed,
+                message=f"log={log_path}\n{tail}",
+                level="summary",
+            )
+            raise subprocess.CalledProcessError(return_code, command)
+        reporter.event(
+            f"cmake_{stage}",
+            "completed",
+            elapsed_seconds=elapsed,
+            details={"log": str(log_path)},
+            level="detailed",
         )
 
     # Multi-config generators normally place the extension below build_dir;

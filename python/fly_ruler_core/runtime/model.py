@@ -21,6 +21,7 @@ from .._core import PyCompiledPlan, PyVariableSpacePlan
 from ..artifacts import Artifact, ConstrainFn, DiscreteFn, GeneratedModule, StepFn
 from ..backend_spec import Backend
 from ..payloads import PAYLOADS
+from ..progress import CompilationReport
 from .variable import VariableView
 
 ArrayT = TypeVar("ArrayT")
@@ -42,6 +43,7 @@ class CompiledModel(Generic[ArrayT]):
 
     dt: float = 0.0
     artifact: Artifact | None = None
+    compilation_report: CompilationReport | None = None
 
     x: VariableView[ArrayT] = field(init=False)
     xdot: VariableView[ArrayT] = field(init=False)
@@ -111,6 +113,11 @@ class CompiledModel(Generic[ArrayT]):
         return self.module.n_y
 
     @property
+    def n_e(self) -> int:
+        """Number of scalar entries in the flat effects vector."""
+        return self.module.n_e
+
+    @property
     def param_defaults(self) -> dict[str, object]:
         return cast(dict[str, object], PAYLOADS.resolve(self.plan.param_defaults))
 
@@ -138,6 +145,7 @@ class CompiledModel(Generic[ArrayT]):
             "n_x": self.n_x,
             "n_u": self.n_u,
             "n_y": self.n_y,
+            "n_e": self.n_e,
             "execution_order": list(self.plan.execution_order),
             "artifact_key": self.artifact.key if self.artifact is not None else None,
         }
@@ -154,6 +162,7 @@ def render_layout_markdown(
         ("u", model.u),
         ("p", model.p),
         ("y", model.y),
+        ("effects", model.effects),
     ]
     lines = [
         "# FlyRuler Vector Layout",
@@ -194,6 +203,7 @@ def _generated_code_interface_markdown(model: CompiledModel[Any]) -> list[str]:
         f"- `_N_U = {model.n_u}`",
         f"- `_N_P = {model.n_p}`",
         f"- `_N_Y = {model.n_y}`",
+        f"- `_N_E = {model.n_e}`",
         f"- `_DT = {model.dt!r}`",
         "",
         "### Functions",

@@ -41,10 +41,17 @@ from .artifacts import Artifact, ArtifactCachePolicy, ArtifactFile
 from .backend_spec import Backend
 from .basic import Dimension, DType, ManifoldType, SO3Integrator, SO3Representation
 from .compiler import Compiler, CompilerSpec
-from .integrator.tableau import ButcherTableau, get_tableau
 from .jax_runtime import JaxRuntimePolicy, configure_jax_runtime
+from .progress import (
+    CompilationEvent,
+    CompilationReport,
+    CompilationVerbosity,
+)
 from .runtime import (
+    CasadiArray,
     CompiledModel,
+    JaxArray,
+    NumpyArray,
     VariableInfo,
     VariableView,
 )
@@ -64,14 +71,14 @@ __all__ = [
     "Artifact",
     "ArtifactFile",
     "ArtifactCachePolicy",
+    "CompilationEvent",
+    "CompilationReport",
+    "CompilationVerbosity",
     "JaxRuntimePolicy",
     "configure_jax_runtime",
     "backends",
     # Builder
     "PyIrBuilder",
-    # 积分器
-    "ButcherTableau",
-    "get_tableau",
     # Signal-first public API
     "Signal",
     "BlockHandle",
@@ -97,6 +104,9 @@ __all__ = [
     "MathNamespace",
     "ResourceNamespace",
     # Types
+    "NumpyArray",
+    "JaxArray",
+    "CasadiArray",
     "VariableInfo",
     "VariableView",
 ]

@@ -258,6 +258,7 @@ class PythonModuleGenerator:
             n_u=dims.n_inputs,
             n_p=dims.n_parameters,
             n_y=dims.n_outputs,
+            n_e=plan.effect_plan.total_size,
             dt=repr(dt),
             parameter_defaults=parameter_defaults,
             parameter_parts=parameter_parts,
@@ -339,6 +340,7 @@ class PythonModuleGenerator:
             n_p=dims.n_parameters,
             n_u=dims.n_inputs,
             n_y=dims.n_outputs,
+            n_e=plan.effect_plan.total_size,
         )
 
     # =========================================================================
@@ -855,7 +857,9 @@ class PythonModuleGenerator:
                     effect_name,
                     {
                         "name": repr(effect_name),
-                        "eff_path": repr(f"{block_path}::{effect_name}"),
+                        "eff_path": repr(
+                            block_program.effect_output_paths[effect_name]
+                        ),
                     },
                 )
                 for effect_name in block_program.effects

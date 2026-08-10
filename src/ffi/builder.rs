@@ -373,6 +373,7 @@ impl PyIrBuilder {
                 next_step: HashMap::new(),
                 constraints: HashMap::new(),
                 effects: HashMap::new(),
+                effect_output_paths: HashMap::new(),
                 jacobian: None,
             },
         );
@@ -843,11 +844,67 @@ pub fn fr_constrain(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()>
 #[pyfunction(name = "_fr_effects")]
 pub fn fr_effects(py: Python<'_>, items: &Bound<'_, PyDict>) -> PyResult<()> {
     with_current_builder(py, "fr.effects", |builder| {
-        builder.require_block_scope("fr.effects")?;
-        let blk = builder.current_block_mut()?;
-        for (key, value) in items.iter() {
-            blk.effects
-                .insert(key.extract::<String>()?, py_to_expr_node(py, &value)?);
+        let declarations = items
+            .iter()
+            .map(|(key, value)| Ok((key.extract::<String>()?, py_to_expr_node(py, &value)?)))
+            .collect::<PyResult<Vec<_>>>()?;
+
+        match builder.scope_stack.last() {
+            Some(ScopeFrame::Block { .. }) => {
+                let blk = builder.current_block_mut()?;
+                for (name, expression) in declarations {
+                    blk.effects.insert(name, expression);
+                }
+            }
+            Some(ScopeFrame::System) | Some(ScopeFrame::Subsystem { .. }) => {
+                let scope_path = builder
+                    .scope_stack
+                    .last()
+                    .map(ScopeFrame::path)
+                    .ok_or_else(|| FlyRulerError::BuilderError {
+                        message: "fr.effects: active scope disappeared.".into(),
+                    })?
+                    .to_string();
+                for (name, expression) in declarations {
+                    let effect_path = make_port_path(&scope_path, &name);
+                    if builder.ir.blocks.values().any(|block| {
+                        block
+                            .effect_output_paths
+                            .values()
+                            .any(|existing| existing == &effect_path)
+                    }) {
+                        return Err(FlyRulerError::BuilderError {
+                            message: format!(
+                                "fr.effects: effect '{effect_path}' is already declared."
+                            ),
+                        }
+                        .into());
+                    }
+
+                    // Systems do not execute expressions themselves. Lower
+                    // the expression to a local synthetic Block so ordinary
+                    // routing and execution slicing can see every dependency,
+                    // while effect_output_paths preserves the public System
+                    // path instead of exposing the synthetic owner name.
+                    let synth_name = builder.next_expr_name(&format!("effect_{name}"));
+                    let signals = builder.ir.signal_index();
+                    let synth = auto_expr_block(&synth_name, &scope_path, &expression, &signals)?;
+                    let (mut block, connections) = synth_to_block_ir(&synth);
+                    block.type_id = "Effect".to_string();
+                    block.outputs.clear();
+                    block.output_exprs.clear();
+                    block.effects.insert(name.clone(), synth.output_expr_node);
+                    block.effect_output_paths.insert(name, effect_path);
+                    builder.ir.blocks.insert(synth.path, block);
+                    builder.ir.connections.extend(connections);
+                }
+            }
+            None => {
+                return Err(FlyRulerError::BuilderError {
+                    message: "fr.effects: no active system or block scope.".into(),
+                }
+                .into());
+            }
         }
         Ok(())
     })
@@ -1080,6 +1137,7 @@ pub fn fr_jacobian(
                 next_step: HashMap::new(),
                 constraints: HashMap::new(),
                 effects: HashMap::new(),
+                effect_output_paths: HashMap::new(),
                 jacobian: Some(request),
             },
         );

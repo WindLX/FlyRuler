@@ -86,7 +86,7 @@ class BlockDefinition:
 
     def __call__(
         self, *args: Any, name: str | None = None, **kwargs: Any
-    ) -> "PyBlockHandle":
+    ) -> PyBlockHandle:
         """在 system 作用域内实例化组件。"""
         if name is None:
             raise TypeError(f"{self.type_id}(...) requires an explicit name='...'.")

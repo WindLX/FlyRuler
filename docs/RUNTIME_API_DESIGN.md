@@ -352,7 +352,7 @@ class SimulationResult:
     t: np.ndarray           # 时间序列，shape=(steps,)
     x: np.ndarray           # 状态序列，shape=(steps, n_x)
     y: np.ndarray | None    # 输出序列，shape=(steps, n_y)，如果 record_outputs=True
-    effects: np.ndarray | None  # effects 序列，shape=(steps, n_effects)
+    effects: np.ndarray | None  # effects 序列，shape=(steps, n_e)
     xd: np.ndarray | None   # 离散状态序列
 
     def get_x(self, model: GeneratedModel, name: str) -> np.ndarray:

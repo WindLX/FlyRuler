@@ -34,7 +34,22 @@ class ResourceNamespace:
         method: str = "linear",
         n_out: int | None = None,
     ) -> PyResource:
-        """声明一个查找表/插值器资源。"""
+        """
+        声明一个查找表/插值器资源。
+
+        Args:
+            name: 资源名称，必须在当前 SystemIR 范围内唯一。
+            grid_points: 每个维度的网格点列表，必须是 1-D 数组，至少包含两个点。
+                多维插值器仅支持线性方法。
+            values: 网格点对应的输出值数组，必须与 ``grid_points`` 的形状匹配。
+            method: 插值方法，支持 ``linear`` 或 ``cubic``。
+            n_out: 输出维度，默认为根据 ``values`` 推断。
+
+        Returns:
+            一个 ``PyResource`` 对象，表示声明的插值器资源。
+        Raises:
+            ValueError: 如果输入参数不符合要求。
+        """
         builder = _get_current_builder()
         path = f"{builder.scope_path}::{name}"
 

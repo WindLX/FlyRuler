@@ -33,7 +33,6 @@ from __future__ import annotations
 import warnings
 from collections.abc import Sequence
 from math import isfinite
-from typing import TypeAlias
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -47,15 +46,14 @@ from .shape import as_signal, normalize_dim
 # Most math ops accept PySignal (for lazy symbolic tracing) or plain Python
 # literals (int / float / list / tuple / ndarray) that get coerced at the
 # FFI boundary.
-_ArrayLike: TypeAlias = ArrayLike
-_MathOperand: TypeAlias = PySignal | ArrayLike
+type _MathOperand = PySignal | ArrayLike
 # ``numpy.typing.ArrayLike`` intentionally excludes symbolic ``PySignal``
 # objects nested inside Python containers.  ``vector`` and ``matrix`` are also
 # the public constructors for dynamic symbolic arrays, so their boundary must
 # accept sequences such as ``[signal[0], signal[1]]`` and nested matrix rows.
 # ``Sequence[object]`` is covariant, unlike ``list[object]``, and therefore
 # describes those containers without weakening the rest of the math API.
-_ArrayConstructorInput: TypeAlias = ArrayLike | Sequence[object]
+type _ArrayConstructorInput = ArrayLike | Sequence[object]
 
 
 class MathNamespace:
@@ -374,7 +372,7 @@ class MathNamespace:
     def hadamard(self, a: _MathOperand, b: _MathOperand) -> PySignal:
         return expr("hadamard", a, b)
 
-    def norm(self, x: _MathOperand, ord: int | float = 2) -> PySignal:
+    def norm(self, x: _MathOperand, ord: float = 2) -> PySignal:
         return expr("norm", x, ord=ord)
 
     # ---- 线性代数 / 矩阵分解 ----

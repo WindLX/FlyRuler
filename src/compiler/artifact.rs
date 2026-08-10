@@ -30,6 +30,8 @@ pub struct BlockProgram {
     pub next_step: HashMap<String, ExprNode>,
     pub constraints: HashMap<String, ExprNode>,
     pub effects: HashMap<String, ExprNode>,
+    /// Runtime/public path for each local effect root.
+    pub effect_output_paths: HashMap<String, String>,
 }
 
 /// All analysis and materialization results for a compiled system.

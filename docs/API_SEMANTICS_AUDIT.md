@@ -148,7 +148,7 @@ pub fn expr_py(op, args, kwargs) -> PyResult<PySignal> {
 | `fr.dynamics({x: expr})` | block | mapping: Signal → expr | `blk.dynamics` | None |
 | `fr.next_step({d: expr})` | block | mapping: Signal → expr | `blk.next_step` | None |
 | `fr.constrain({x: expr})` | block | mapping: Signal → expr | `blk.constraints` | None |
-| `fr.effects(**items)` | block | name → expr | `blk.effects` | None |
+| `fr.effects(**items)` | system / block | name → expr | Block effect 写入 `blk.effects`；System effect 降为局部 synthetic `Effect` Block | None |
 | `fr.connect(src, dst)` | system | src_signal, dst_signal | `ir.connections` | None |
 | `fr.export(**items)` | system | name → value | `ir.system_outputs` + connections | dict |
 

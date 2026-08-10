@@ -62,7 +62,11 @@ where
             f(path, node);
         }
         for (name, node) in &block_ir.effects {
-            let location = make_port_path(block_path, name);
+            let location = block_ir
+                .effect_output_paths
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| make_port_path(block_path, name));
             f(&location, node);
         }
     }

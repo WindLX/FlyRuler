@@ -389,7 +389,12 @@ fn collect_effect_layout(ir: &SystemIr, effects: &mut EffectLayout) {
     for (block_path, block_ir) in &ir.blocks {
         for (effect_name, node) in &block_ir.effects {
             let shape = infer_dim(node);
-            effects.add(make_port_path(block_path, effect_name), shape);
+            let public_path = block_ir
+                .effect_output_paths
+                .get(effect_name)
+                .cloned()
+                .unwrap_or_else(|| make_port_path(block_path, effect_name));
+            effects.add(public_path, shape);
         }
     }
     for sub_ir in ir.subsystems.values() {
@@ -409,6 +414,20 @@ pub(crate) fn build_block_programs(ir: &SystemIr) -> HashMap<String, BlockProgra
             next_step: block_ir.next_step.clone(),
             constraints: block_ir.constraints.clone(),
             effects: block_ir.effects.clone(),
+            effect_output_paths: block_ir
+                .effects
+                .keys()
+                .map(|name| {
+                    (
+                        name.clone(),
+                        block_ir
+                            .effect_output_paths
+                            .get(name)
+                            .cloned()
+                            .unwrap_or_else(|| make_port_path(block_path, name)),
+                    )
+                })
+                .collect(),
             ..BlockProgram::default()
         };
 

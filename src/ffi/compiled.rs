@@ -331,6 +331,8 @@ pub struct PyBlockProgram {
     pub constraint_entries: Vec<PyBlockProgramEntry>,
     #[pyo3(get)]
     pub effects: HashMap<String, PyExprNode>,
+    #[pyo3(get)]
+    pub effect_output_paths: HashMap<String, String>,
 }
 
 /// Python-facing derivative query consumed by backend code generation.
@@ -480,6 +482,7 @@ impl PyBlockProgram {
                 .iter()
                 .map(|(key, value)| (key.clone(), PyExprNode::new(value.clone())))
                 .collect(),
+            effect_output_paths: program.effect_output_paths.clone(),
         }
     }
 }
@@ -567,7 +570,7 @@ pub struct PyCompiledPlan {
     inner: CompiledPlan,
 }
 
-const COMPILED_PLAN_SCHEMA_VERSION: u32 = 5;
+const COMPILED_PLAN_SCHEMA_VERSION: u32 = 6;
 const COMPILED_PLAN_RECURSION_LIMIT: usize = 2048;
 
 #[derive(Serialize, Deserialize)]

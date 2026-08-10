@@ -49,10 +49,19 @@ void FlyRulerModel::continuous(double t,
                                double* xd_next,
                                double* y,
                                double* effects) {
-    const double* arg[5] = {&t, x, xd, u, p};
-    double* res[4] = {xdot, xd_next, y, effects};
+    continuous_arg_.fill(nullptr);
+    continuous_res_.fill(nullptr);
+    continuous_arg_[0] = &t;
+    continuous_arg_[1] = x;
+    continuous_arg_[2] = xd;
+    continuous_arg_[3] = u;
+    continuous_arg_[4] = p;
+    continuous_res_[0] = xdot;
+    continuous_res_[1] = xd_next;
+    continuous_res_[2] = y;
+    continuous_res_[3] = effects;
     check_status(
-        continuous_fn(arg, res,
+        continuous_fn(continuous_arg_.data(), continuous_res_.data(),
                       continuous_iw_.data(), continuous_w_.data(),
                       continuous_mem_),
         "continuous_fn failed");
@@ -64,10 +73,16 @@ void FlyRulerModel::constrain(double t,
                               const double* u,
                               const double* p,
                               double* x_constrained) {
-    const double* arg[5] = {&t, x, xd, u, p};
-    double* res[1] = {x_constrained};
+    constrain_arg_.fill(nullptr);
+    constrain_res_.fill(nullptr);
+    constrain_arg_[0] = &t;
+    constrain_arg_[1] = x;
+    constrain_arg_[2] = xd;
+    constrain_arg_[3] = u;
+    constrain_arg_[4] = p;
+    constrain_res_[0] = x_constrained;
     check_status(
-        constrain_fn(arg, res,
+        constrain_fn(constrain_arg_.data(), constrain_res_.data(),
                      constrain_iw_.data(), constrain_w_.data(),
                      constrain_mem_),
         "constrain_fn failed");
@@ -82,10 +97,19 @@ void FlyRulerModel::discrete(double t,
                              double* xd_next,
                              double* y,
                              double* effects) {
-    const double* arg[5] = {&t, x, xd, u, p};
-    double* res[4] = {x_next, xd_next, y, effects};
+    discrete_arg_.fill(nullptr);
+    discrete_res_.fill(nullptr);
+    discrete_arg_[0] = &t;
+    discrete_arg_[1] = x;
+    discrete_arg_[2] = xd;
+    discrete_arg_[3] = u;
+    discrete_arg_[4] = p;
+    discrete_res_[0] = x_next;
+    discrete_res_[1] = xd_next;
+    discrete_res_[2] = y;
+    discrete_res_[3] = effects;
     check_status(
-        discrete_fn(arg, res,
+        discrete_fn(discrete_arg_.data(), discrete_res_.data(),
                     discrete_iw_.data(), discrete_w_.data(),
                     discrete_mem_),
         "discrete_fn failed");

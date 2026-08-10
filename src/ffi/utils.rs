@@ -423,6 +423,17 @@ pub fn system_ir_to_artifact_schema<'a>(
             port_decls_to_py_dict(&blk.discrete_states, py)?,
         )?;
         b.set_item("params", port_decls_to_py_dict(&blk.params, py)?)?;
+        b.set_item(
+            "effect_output_paths",
+            serde_json_to_py(
+                &serde_json::to_value(&blk.effect_output_paths).map_err(|error| {
+                    PyErr::from(crate::error::FlyRulerError::SerializationError {
+                        message: error.to_string(),
+                    })
+                })?,
+                py,
+            )?,
+        )?;
         if include_exprs {
             b.set_item(
                 "output_exprs",
@@ -530,9 +541,17 @@ pub fn system_ir_to_artifact_schema<'a>(
     }
     dict.set_item("resources", resources)?;
 
-    // Serialize subsystems recursively
+    // ``subsystems`` is part of the content-addressed SystemIR schema, but the
+    // Rust owner is a HashMap with a process-random iteration seed.  Unlike
+    // blocks/resources, subsystems are represented as a JSON list for Graph
+    // compatibility, so JSON ``sort_keys`` cannot canonicalize their order.
+    // Sort by the stable subsystem name before producing that list; otherwise
+    // an identical model can receive a different system key in a new process.
     let subsystems = pyo3::types::PyList::empty(py);
-    for sub_ir in ir.subsystems.values() {
+    let mut subsystem_names: Vec<&String> = ir.subsystems.keys().collect();
+    subsystem_names.sort();
+    for name in subsystem_names {
+        let sub_ir = &ir.subsystems[name];
         subsystems.append(
             system_ir_to_artifact_schema(sub_ir, py, include_exprs)?
                 .into_any()

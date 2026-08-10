@@ -135,6 +135,13 @@ pub struct BlockIr {
     pub constraints: HashMap<String, ExprNode>,
     #[serde(default)]
     pub effects: HashMap<String, ExprNode>,
+    /// Optional public path override for an effect expression.
+    ///
+    /// Ordinary Block effects omit this entry and use `<block>::<name>`.
+    /// System-level effects execute in a synthetic Block but retain the
+    /// declaring system path, for example `Root.controller::cost`.
+    #[serde(default)]
+    pub effect_output_paths: HashMap<String, String>,
     /// Compiler query attached to a synthetic Jacobian block. Ordinary user
     /// blocks never populate this field. Keeping the query on the block makes
     /// its topology visible without pretending differentiation is a local

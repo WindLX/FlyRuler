@@ -22,7 +22,7 @@ constexpr int N_XD = {{ N_XD }};
 constexpr int N_U = {{ N_U }};
 constexpr int N_P = {{ N_P }};
 constexpr int N_Y = {{ N_Y }};
-constexpr int N_EFFECTS = {{ N_EFFECTS }};
+constexpr int N_E = {{ N_E }};
 constexpr int BATCH_SIZE = {{ BATCH_SIZE }};
 constexpr int NUM_THREADS = {{ NUM_THREADS }};
 constexpr double DT = {{ DT }};
@@ -32,8 +32,16 @@ constexpr double DT = {{ DT }};
 // OpenMP worker gets a fixed pool allocated once during module initialization;
 // no CasADi workspace allocation occurs in the simulation hot path.
 struct CasadiFnContext {
+    casadi_int sz_arg = 0;
+    casadi_int sz_res = 0;
     casadi_int sz_iw = 0;
     casadi_int sz_w = 0;
+    // CasADi uses arg/res entries beyond the public function arity as pointer
+    // scratch space for generated sub-function calls. These pointer arrays are
+    // therefore workspaces just like iw/w: their sizes must come from *_work()
+    // rather than from FlyRuler's five inputs and one/four outputs.
+    std::vector<std::vector<const casadi_real*>> arg_pool;
+    std::vector<std::vector<casadi_real*>> res_pool;
     std::vector<std::vector<casadi_int>> iw_pool;
     std::vector<std::vector<casadi_real>> w_pool;
     std::vector<int> mem_pool;
@@ -41,14 +49,26 @@ struct CasadiFnContext {
 
 template <typename IncRef, typename Work, typename AllocMem, typename InitMem>
 void init_casadi_context(CasadiFnContext& ctx, IncRef incref, Work work,
-                         AllocMem alloc_mem, InitMem init_mem) {
+                         AllocMem alloc_mem, InitMem init_mem,
+                         casadi_int public_result_count) {
     incref();
-    casadi_int sz_arg, sz_res;
-    work(&sz_arg, &sz_res, &ctx.sz_iw, &ctx.sz_w);
+    if (work(&ctx.sz_arg, &ctx.sz_res, &ctx.sz_iw, &ctx.sz_w) != 0) {
+        throw std::runtime_error("CasADi failed to report function workspace sizes");
+    }
+    if (ctx.sz_arg < 5 || ctx.sz_res < public_result_count) {
+        throw std::runtime_error("CasADi reported an invalid arg/res workspace size");
+    }
     int max_threads = 1;
 #ifdef ENABLE_OPENMP
-    max_threads = omp_get_max_threads();
+    max_threads = std::max(
+        omp_get_max_threads(), NUM_THREADS > 0 ? NUM_THREADS : 1);
 #endif
+    ctx.arg_pool.resize(
+        max_threads,
+        std::vector<const casadi_real*>(ctx.sz_arg, nullptr));
+    ctx.res_pool.resize(
+        max_threads,
+        std::vector<casadi_real*>(ctx.sz_res, nullptr));
     ctx.iw_pool.resize(max_threads, std::vector<casadi_int>(ctx.sz_iw));
     ctx.w_pool.resize(max_threads, std::vector<casadi_real>(ctx.sz_w));
     ctx.mem_pool.resize(max_threads, -1);
@@ -65,13 +85,13 @@ CasadiFnContext g_discrete_ctx;
 void init_functions() {
     init_casadi_context(g_continuous_ctx,
         continuous_fn_incref, continuous_fn_work,
-        continuous_fn_alloc_mem, continuous_fn_init_mem);
+        continuous_fn_alloc_mem, continuous_fn_init_mem, 4);
     init_casadi_context(g_constrain_ctx,
         constrain_fn_incref, constrain_fn_work,
-        constrain_fn_alloc_mem, constrain_fn_init_mem);
+        constrain_fn_alloc_mem, constrain_fn_init_mem, 1);
     init_casadi_context(g_discrete_ctx,
         discrete_fn_incref, discrete_fn_work,
-        discrete_fn_alloc_mem, discrete_fn_init_mem);
+        discrete_fn_alloc_mem, discrete_fn_init_mem, 4);
 }
 
 void cleanup_functions() {
@@ -114,8 +134,8 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
         ? std::vector<ssize_t>{N_Y}
         : std::vector<ssize_t>{BATCH_SIZE, N_Y};
     std::vector<ssize_t> effects_shape = (BATCH_SIZE == 1)
-        ? std::vector<ssize_t>{N_EFFECTS}
-        : std::vector<ssize_t>{BATCH_SIZE, N_EFFECTS};
+        ? std::vector<ssize_t>{N_E}
+        : std::vector<ssize_t>{BATCH_SIZE, N_E};
 
     py::array_t<double> x_dot_arr(x_dot_shape);
     py::array_t<double> xd_next_arr(xd_next_shape);
@@ -139,20 +159,20 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
 #ifdef ENABLE_OPENMP
         tid = omp_get_thread_num();
 #endif
-        const casadi_real* arg[5] = {
-            &t,
-            x_ptr + b * N_X,
-            xd_ptr + b * N_XD,
-            u_ptr + b * N_U,
-            p_ptr + b * N_P
-        };
-        casadi_real* res[4] = {
-            x_dot_ptr + b * N_XDOT,
-            xd_next_ptr + b * N_XD,
-            y_ptr_out + b * N_Y,
-            effects_ptr + b * N_EFFECTS
-        };
-        continuous_fn(arg, res,
+        auto& arg = g_continuous_ctx.arg_pool[tid];
+        auto& res = g_continuous_ctx.res_pool[tid];
+        std::fill(arg.begin(), arg.end(), nullptr);
+        std::fill(res.begin(), res.end(), nullptr);
+        arg[0] = &t;
+        arg[1] = x_ptr + b * N_X;
+        arg[2] = xd_ptr + b * N_XD;
+        arg[3] = u_ptr + b * N_U;
+        arg[4] = p_ptr + b * N_P;
+        res[0] = x_dot_ptr + b * N_XDOT;
+        res[1] = xd_next_ptr + b * N_XD;
+        res[2] = y_ptr_out + b * N_Y;
+        res[3] = effects_ptr + b * N_E;
+        continuous_fn(arg.data(), res.data(),
                       g_continuous_ctx.iw_pool[tid].data(),
                       g_continuous_ctx.w_pool[tid].data(),
                       g_continuous_ctx.mem_pool[tid]);
@@ -192,15 +212,17 @@ py::array_t<double> constrain_fn_py(py::array_t<double> t_arr,
 #ifdef ENABLE_OPENMP
         tid = omp_get_thread_num();
 #endif
-        const casadi_real* arg[5] = {
-            &t,
-            x_ptr + b * N_X,
-            xd_ptr + b * N_XD,
-            u_ptr + b * N_U,
-            p_ptr + b * N_P
-        };
-        casadi_real* res[1] = {out_ptr + b * N_X};
-        constrain_fn(arg, res,
+        auto& arg = g_constrain_ctx.arg_pool[tid];
+        auto& res = g_constrain_ctx.res_pool[tid];
+        std::fill(arg.begin(), arg.end(), nullptr);
+        std::fill(res.begin(), res.end(), nullptr);
+        arg[0] = &t;
+        arg[1] = x_ptr + b * N_X;
+        arg[2] = xd_ptr + b * N_XD;
+        arg[3] = u_ptr + b * N_U;
+        arg[4] = p_ptr + b * N_P;
+        res[0] = out_ptr + b * N_X;
+        constrain_fn(arg.data(), res.data(),
                      g_constrain_ctx.iw_pool[tid].data(),
                      g_constrain_ctx.w_pool[tid].data(),
                      g_constrain_ctx.mem_pool[tid]);
@@ -234,8 +256,8 @@ py::tuple discrete_fn_py(py::array_t<double> t_arr,
         ? std::vector<ssize_t>{N_Y}
         : std::vector<ssize_t>{BATCH_SIZE, N_Y};
     std::vector<ssize_t> effects_shape = (BATCH_SIZE == 1)
-        ? std::vector<ssize_t>{N_EFFECTS}
-        : std::vector<ssize_t>{BATCH_SIZE, N_EFFECTS};
+        ? std::vector<ssize_t>{N_E}
+        : std::vector<ssize_t>{BATCH_SIZE, N_E};
 
     py::array_t<double> x_next_arr(x_next_shape);
     py::array_t<double> xd_next_arr(xd_next_shape);
@@ -256,20 +278,20 @@ py::tuple discrete_fn_py(py::array_t<double> t_arr,
 #ifdef ENABLE_OPENMP
         tid = omp_get_thread_num();
 #endif
-        const casadi_real* arg[5] = {
-            &t,
-            x_ptr + b * N_X,
-            xd_ptr + b * N_XD,
-            u_ptr + b * N_U,
-            p_ptr + b * N_P
-        };
-        casadi_real* res[4] = {
-            x_next_ptr + b * N_X,
-            xd_next_ptr + b * N_XD,
-            y_ptr_out + b * N_Y,
-            effects_ptr + b * N_EFFECTS
-        };
-        discrete_fn(arg, res,
+        auto& arg = g_discrete_ctx.arg_pool[tid];
+        auto& res = g_discrete_ctx.res_pool[tid];
+        std::fill(arg.begin(), arg.end(), nullptr);
+        std::fill(res.begin(), res.end(), nullptr);
+        arg[0] = &t;
+        arg[1] = x_ptr + b * N_X;
+        arg[2] = xd_ptr + b * N_XD;
+        arg[3] = u_ptr + b * N_U;
+        arg[4] = p_ptr + b * N_P;
+        res[0] = x_next_ptr + b * N_X;
+        res[1] = xd_next_ptr + b * N_XD;
+        res[2] = y_ptr_out + b * N_Y;
+        res[3] = effects_ptr + b * N_E;
+        discrete_fn(arg.data(), res.data(),
                     g_discrete_ctx.iw_pool[tid].data(),
                     g_discrete_ctx.w_pool[tid].data(),
                     g_discrete_ctx.mem_pool[tid]);
@@ -285,6 +307,16 @@ PYBIND11_MODULE({{ MODULE_NAME }}, m) {
     m.doc() = "Native compiled model functions for FlyRuler";
 
     init_functions();
+
+    // Export the complete flat ABI so callers using only the extension can
+    // allocate every input and result buffer without importing FlyRuler.
+    m.attr("N_X") = N_X;
+    m.attr("N_XDOT") = N_XDOT;
+    m.attr("N_XD") = N_XD;
+    m.attr("N_U") = N_U;
+    m.attr("N_P") = N_P;
+    m.attr("N_Y") = N_Y;
+    m.attr("N_E") = N_E;
 
     m.def("continuous_fn", &continuous_fn_py,
           "Evaluate the continuous dynamics function");

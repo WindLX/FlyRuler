@@ -91,6 +91,26 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
     assert cached.artifact.cache_hit
 
 
+def test_artifact_schema_sorts_recursive_subsystems_for_stable_keys() -> None:
+    @fr.system
+    def Child() -> None:
+        value = fr.input("value", (1,))
+        fr.export(value=value)
+
+    names = ("hotel", "alpha", "golf", "bravo", "foxtrot", "charlie", "echo", "delta")
+
+    @fr.system
+    def Parent() -> None:
+        value = fr.input("value", (1,))
+        for name in names:
+            child = Child(name=name)
+            value >> child.value
+
+    schema = Parent(name="Root")._artifact_schema(include_exprs=True)
+    subsystem_names = [subsystem["name"] for subsystem in schema["subsystems"]]
+    assert subsystem_names == sorted(names)
+
+
 def test_readonly_and_off_policies(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="readonly artifact cache miss"):
         fr.Compiler(

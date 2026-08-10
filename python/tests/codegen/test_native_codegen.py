@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core.codegen import NativeCodegenSpec, codegen
+from fly_ruler_core.codegen.casadi.functions import load_or_create_casadi_functions
 
 
 def _make_model(
@@ -20,8 +22,15 @@ def _make_model(
         u = fr.input("u", 1)
         x = fr.state("x", 1)
         gain = fr.param("gain", default=[-2.0])
-        fr.output("y", 3.0 * x + 4.0 * u)
-        fr.dynamics({x: gain * x + u})
+        table = fr.resource.interpolator(
+            name="table",
+            grid_points=[np.array([0.0, 1.0, 2.0])],
+            values=np.array([0.0, 1.0, 4.0]),
+        )
+        interpolated = table(u)
+        fr.output("y", 3.0 * x + 4.0 * u + interpolated)
+        fr.effects(interpolated=interpolated)
+        fr.dynamics({x: gain * x + u + interpolated})
 
     @fr.system
     def Sys():
@@ -52,27 +61,49 @@ def _vectors(model: fr.CompiledModel[Any]) -> tuple[Any, Any, Any, Any]:
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
 def test_native_discrete_outputs_match_casadi(tmp_path) -> None:
     model = _make_model(artifact_dir=tmp_path / "cache")
+    continuous_function, _, discrete_function = load_or_create_casadi_functions(model)
+    assert continuous_function.sz_arg() > continuous_function.n_in()
+    assert continuous_function.sz_res() > continuous_function.n_out()
+    assert discrete_function.sz_arg() > discrete_function.n_in()
+    assert discrete_function.sz_res() > discrete_function.n_out()
     native = codegen(model, NativeCodegenSpec())
 
     x, xd, u, p = _vectors(model)
 
+    expected_continuous = model.continuous_fn(0.0, x, xd, u, p)
     expected_x, expected_xd, expected_y, expected_effects = model.discrete_fn(
         0.0, x, xd, u, p
     )
-    x_next, xd_next, y, effects = native.discrete_fn(0.0, x, xd, u, p)
+    native_continuous = native.continuous_fn(0.0, x, xd, u, p)
+    constrained = native.constrain_fn(0.0, x, xd, u, p)
+    for _ in range(32):
+        x_next, xd_next, y, effects = native.discrete_fn(0.0, x, xd, u, p)
 
+    for actual, expected in zip(native_continuous, expected_continuous, strict=True):
+        np.testing.assert_allclose(actual, np.asarray(ca.DM(expected)).reshape(-1))
+    np.testing.assert_allclose(constrained, np.asarray(x).reshape(-1))
     np.testing.assert_allclose(x_next, np.asarray(ca.DM(expected_x)).reshape(-1))
     np.testing.assert_allclose(xd_next, np.asarray(ca.DM(expected_xd)).reshape(-1))
     np.testing.assert_allclose(y, np.asarray(ca.DM(expected_y)).reshape(-1))
     np.testing.assert_allclose(effects, np.asarray(ca.DM(expected_effects)).reshape(-1))
 
     assert native.artifact is not None
+    assert model.n_e == 1
+    assert native.n_e == 1
     manifest = json.loads(native.artifact.manifest_path.read_text(encoding="utf-8"))
     assert manifest["schema_version"] == 2
     assert manifest["key"] == native.artifact.key
     assert manifest["metadata"]["module_name"].startswith("_fly_ruler_native_")
     assert native.artifact.dependency("backend").key == model.artifact.key
     assert native.artifact.file(fr.ArtifactFile.COMPILED_PLAN).is_file()
+    wrapper = native.artifact.file(fr.ArtifactFile.WRAPPER_SOURCE).read_text(
+        encoding="utf-8"
+    )
+    assert "std::vector<std::vector<const casadi_real*>> arg_pool" in wrapper
+    assert "std::vector<std::vector<casadi_real*>> res_pool" in wrapper
+    assert "continuous_fn(arg.data(), res.data()" in wrapper
+    assert "discrete_fn(arg.data(), res.data()" in wrapper
+    assert "const casadi_real* arg[5]" not in wrapper
     assert set(manifest["files"]) == {
         "native_module",
         "generated_c_source",
@@ -133,10 +164,38 @@ def test_native_vectorized_discrete_outputs_are_batched_arrays(tmp_path) -> None
     assert x_next.shape == (4, model.n_x)
     assert xd_next.shape == (4, model.n_xd)
     assert y.shape == (4, model.n_y)
-    assert effects.shape == (4, model.effects.total_size)
+    assert effects.shape == (4, model.n_e)
     np.testing.assert_allclose(x_next[0], np.asarray(ca.DM(expected_x)).reshape(-1))
     np.testing.assert_allclose(xd_next[0], np.asarray(ca.DM(expected_xd)).reshape(-1))
     np.testing.assert_allclose(y[0], np.asarray(ca.DM(expected_y)).reshape(-1))
     np.testing.assert_allclose(
         effects[0], np.asarray(ca.DM(expected_effects)).reshape(-1)
     )
+
+
+@pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
+def test_native_codegen_reports_cmake_output_and_warm_cache(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    model = _make_model(artifact_dir=tmp_path / "artifacts")
+    native = codegen(model, NativeCodegenSpec(verbosity="debug", color=False))
+
+    cold_output = capsys.readouterr().err
+    assert "FlyRuler codegen:" in cold_output
+    assert "[native_python]" in cold_output
+    assert "native       cache_miss" in cold_output
+    assert "casadi_c     completed" in cold_output
+    assert "cmake_configure started" in cold_output
+    assert "cmake_configure completed" in cold_output
+    assert "cmake_build  completed" in cold_output
+    assert "module       completed" in cold_output
+    assert "total        completed" in cold_output
+    assert native.compilation_report is not None
+    assert native.compilation_report.target == "native_python"
+
+    cached = codegen(model, NativeCodegenSpec(verbosity="summary", color=False))
+    warm_output = capsys.readouterr().err
+    assert "native       cache_hit" in warm_output
+    assert "cmake_build" not in warm_output
+    assert cached.artifact is not None and cached.artifact.cache_hit

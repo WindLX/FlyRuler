@@ -207,6 +207,69 @@ def test_query_declared_inside_subsystem_stops_at_its_public_input() -> None:
     )
 
 
+@pytest.mark.parametrize("through_expression", [False, True])
+def test_nested_query_uses_local_inputs_for_external_operating_point(
+    through_expression: bool,
+) -> None:
+    @fr.block
+    def Source() -> None:
+        seed = fr.input("seed", (1,))
+        fr.output("operating_point", 2.0 * seed)
+        fr.output("actuator", seed)
+
+    @fr.block
+    def Plant() -> None:
+        operating_point = fr.input("operating_point", (1,))
+        actuator = fr.input("actuator", (1,))
+        fr.output("moment", operating_point * actuator)
+
+    @fr.system
+    def NestedController() -> None:
+        operating_point = fr.input("operating_point", (1,))
+        actuator = fr.input("actuator", (1,))
+        plant = Plant(name="plant")
+        operating_point >> plant.operating_point
+        actuator >> plant.actuator
+        effectiveness = fr.jacobian(
+            output=plant.moment,
+            wrt=plant.actuator,
+            name="effectiveness",
+        )
+        fr.export(effectiveness=effectiveness)
+
+    @fr.system
+    def RootSystem() -> None:
+        seed = fr.input("seed", (1,))
+        source = Source(name="source")
+        controller = cast(
+            fr.SubsystemHandle,
+            NestedController(name="controller"),
+        )
+        seed >> source.seed
+        if through_expression:
+            source.operating_point + 1.0 >> controller.operating_point
+        else:
+            source.operating_point >> controller.operating_point
+        source.actuator >> controller.actuator
+        fr.export(effectiveness=controller.effectiveness)
+
+    model = fr.Compiler(
+        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
+    ).compile(cast(fr.PyIrBuilder, RootSystem()))
+    y = model.continuous_fn(
+        0.0,
+        model.x.build(),
+        model.xd.build(),
+        model.u.build({"Root::seed": [3.0]}),
+        model.p.build(),
+    )[2]
+    expected = 7.0 if through_expression else 6.0
+    np.testing.assert_allclose(
+        _numeric(model.y.read(y, by="path")["Root::effectiveness"]),
+        [expected],
+    )
+
+
 def test_so3_subsystem_output_proxy_preserves_tangent_representation() -> None:
     @fr.block
     def AttitudeState() -> None:

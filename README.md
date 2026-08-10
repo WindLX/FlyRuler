@@ -52,7 +52,9 @@ def Demo():
     return fr.export(y=plant.y + gain.y)
 
 
-model = fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(Demo(name="demo"))
+model = fr.Compiler(
+    fr.CompilerSpec(dt=0.01, verbosity="summary")
+).compile(Demo(name="demo"))
 x0 = model.x.build({"Root.plant::x": [0.0]})
 xd0 = model.xd.build()
 u0 = model.u.build({"Root::cmd": [1.0]})
@@ -62,7 +64,11 @@ p0 = model.p.default()
 x_next, xd_next, y, effects = model.discrete_fn(0.0, x0, xd0, u0, p0)
 ```
 
+编译模型通过 `n_x/n_xdot/n_xd/n_u/n_p/n_y/n_e` 暴露完整 flat-vector ABI；`n_e` 等于 `model.effects.total_size`。backend artifact 的 layout Markdown 同时描述 effects 路径和 slice，生成 Python 源码导出 `_N_E`，native/C++/PX4 wrapper 导出 `N_E`。
+
 默认编译产物写入项目的 `build/flyruler`，其中包含轻量 IR、压缩 Rust plan、backend 源码、外置 assets 和向量布局。`CompilerSpec.cache_policy` 支持 `reuse`、`rebuild`、`readonly` 和 `off`；`Compiler.load_artifact(model.artifact.path)` 可在新进程中精确恢复。
+
+`CompilerSpec.verbosity` 支持 `quiet`、`summary`、`detailed` 和 `debug`。默认 `quiet` 保持库调用静默；其它级别逐步显示 cache、Rust plan、backend lowering、CasADi Function、artifact 和总耗时。`color=True` 默认使用 Rich 彩色渲染并根据输出流是否为终端决定是否写 ANSI；传 `color=False` 可强制使用纯文本。结构化结果始终保存在 `model.compilation_report`，即使没有启用终端输出也可用于测试或性能记录。
 
 安装 `fly-ruler-core[casadi]` 后，`fly_ruler_core.codegen` 还提供 pybind11 native module、通用 C++ project 和 PX4 external module 生成，不需要单独的 native extra。
 

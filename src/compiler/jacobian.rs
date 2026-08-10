@@ -336,14 +336,26 @@ fn add_leaf_ports(
             },
         );
         let mut routed_source = source_path.clone();
-        // A subsystem output is already the legal source at the query's
-        // parent scope. Following it to an internal Block would create an
-        // invalid cross-system connection in the materialized topology.
-        if metadata.kind != SignalKind::SystemOutput {
+        // `Expander::expand_signal` has already resolved ordinary operating-
+        // point leaves to the public input boundary of `request.scope_path`.
+        // Resolving those leaves again here would cross that boundary and
+        // connect a parent/sibling producer directly to this nested Block.
+        //
+        // The sole exception is `wrt`: its expression identity deliberately
+        // remains the originally requested Block input so codegen can replace
+        // it with the independent differentiation variable. Its topology port
+        // must therefore be routed upstream once, but only as far as the local
+        // system input proxy.
+        if source_path == &request.wrt_path && metadata.kind == SignalKind::Input {
             let mut visited = HashSet::new();
             while let Some(upstream) = connection_sources.get(&routed_source) {
                 if !visited.insert(routed_source.clone()) {
-                    break;
+                    return Err(FlyRulerError::InvalidJacobianQuery {
+                        query_path: request.block_path.clone(),
+                        reason: format!(
+                            "connection cycle while routing Jacobian wrt leaf '{source_path}'"
+                        ),
+                    });
                 }
                 routed_source = upstream.clone();
                 if signals.get(&routed_source).is_some_and(|source| {

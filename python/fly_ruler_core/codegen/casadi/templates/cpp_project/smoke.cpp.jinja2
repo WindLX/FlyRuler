@@ -12,7 +12,7 @@ int main() {
     std::array<double, FlyRulerModel::N_X> x_next{};
     std::array<double, FlyRulerModel::N_XD> xd_next{};
     std::array<double, FlyRulerModel::N_Y> y{};
-    std::array<double, FlyRulerModel::N_EFFECTS> effects{};
+    std::array<double, FlyRulerModel::N_E> effects{};
 
     model.discrete(0.0, x.data(), xd.data(), u.data(), p.data(),
                    x_next.data(), xd_next.data(), y.data(), effects.data());

@@ -11,7 +11,7 @@ struct FlyRulerModel {
     static constexpr int N_U = {{ N_U }};
     static constexpr int N_P = {{ N_P }};
     static constexpr int N_Y = {{ N_Y }};
-    static constexpr int N_EFFECTS = {{ N_EFFECTS }};
+    static constexpr int N_E = {{ N_E }};
 
     FlyRulerModel();
     ~FlyRulerModel();
@@ -51,10 +51,16 @@ private:
     int constrain_mem_ = -1;
     int discrete_mem_ = -1;
 
+    std::array<const casadi_real*, {{ CONT_ARG }}> continuous_arg_{};
+    std::array<casadi_real*, {{ CONT_RES }}> continuous_res_{};
     std::array<casadi_int, {{ CONT_IW }}> continuous_iw_{};
-    std::array<double, {{ CONT_W }}> continuous_w_{};
+    std::array<casadi_real, {{ CONT_W }}> continuous_w_{};
+    std::array<const casadi_real*, {{ CONSTRAIN_ARG }}> constrain_arg_{};
+    std::array<casadi_real*, {{ CONSTRAIN_RES }}> constrain_res_{};
     std::array<casadi_int, {{ CONSTRAIN_IW }}> constrain_iw_{};
-    std::array<double, {{ CONSTRAIN_W }}> constrain_w_{};
+    std::array<casadi_real, {{ CONSTRAIN_W }}> constrain_w_{};
+    std::array<const casadi_real*, {{ DISC_ARG }}> discrete_arg_{};
+    std::array<casadi_real*, {{ DISC_RES }}> discrete_res_{};
     std::array<casadi_int, {{ DISC_IW }}> discrete_iw_{};
-    std::array<double, {{ DISC_W }}> discrete_w_{};
+    std::array<casadi_real, {{ DISC_W }}> discrete_w_{};
 };

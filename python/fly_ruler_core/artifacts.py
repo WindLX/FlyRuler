@@ -198,3 +198,4 @@ class GeneratedModule(Generic[ArrayT]):
     n_p: int = 0
     n_u: int = 0
     n_y: int = 0
+    n_e: int = 0
