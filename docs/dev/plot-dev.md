@@ -4,13 +4,13 @@
 
 ## 技术栈
 
-| 层 | 技术 | 说明 |
-| --- | --- | --- |
-| 后端 | Deno + Hono + TypeScript + DuckDB | HTTP API 与原生 Parquet 查询 |
-| CLI | Cliffy | 命令行框架，支持子命令与类型安全 |
-| 前端 | Vue 3 + Pinia + ECharts | 交互式图表 |
-| 构建 | Vite + Tailwind CSS | 前端开发/生产构建 |
-| 打包 | `deno compile` | 单文件 CLI 可执行程序 |
+| 层   | 技术                              | 说明                             |
+| ---- | --------------------------------- | -------------------------------- |
+| 后端 | Deno + Hono + TypeScript + DuckDB | HTTP API 与原生 Parquet 查询     |
+| CLI  | Cliffy                            | 命令行框架，支持子命令与类型安全 |
+| 前端 | Vue 3 + Pinia + ECharts           | 交互式图表                       |
+| 构建 | Vite + Tailwind CSS               | 前端开发/生产构建                |
+| 打包 | `deno compile`                    | 单文件 CLI 可执行程序            |
 
 ## 目录结构
 

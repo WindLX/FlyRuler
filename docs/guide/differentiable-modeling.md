@@ -57,4 +57,6 @@ TrimSolver 会在调用 NLP solver 前检查初值处 objective、constraints、
 
 建议回归至少覆盖：标称点的值、零速/小量点的一阶导数、需要二阶优化时的 Hessian、CasADi/JAX 一致性，以及硬接触或饱和切换面两侧的分段行为。不要在恰好 touchdown、限幅端点或 Euler gimbal lock 上定义线性模型。
 
-相关页面：[系统搭建](/guide/system-building)、[coordinates](/guide/libs/coordinates)、[rotation](/guide/libs/rotation)、[TrimSolver](/guide/runtime/trim-solver)、[LinearizationSolver](/guide/runtime/linearization-solver)。
+Controller 需要 Plant 当前局部导数时，可在组合系统中使用 `fr.jacobian(output=..., wrt=...)`。该 API 对 SO3 自动使用 3 维右平凡化切空间，但不会让接触、饱和或坐标奇异点变得可微，也不会隐藏 Controller 与当前 operating point 之间的代数环。详见 [System 级自动流形 Jacobian](/guide/system-jacobian)。
+
+相关页面：[系统搭建](/guide/system-building)、[System Jacobian](/guide/system-jacobian)、[coordinates](/guide/libs/coordinates)、[rotation](/guide/libs/rotation)、[TrimSolver](/guide/runtime/trim-solver)、[LinearizationSolver](/guide/runtime/linearization-solver)。

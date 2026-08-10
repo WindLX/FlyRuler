@@ -69,7 +69,7 @@ Dryden 依赖 airspeed 时要避免瞬时 `wind → airspeed → Dryden → wind
 
 1. 配置和资源不变量，包括惯量、表格轴和单位转换。
 2. 单 Block 编译与局部数值行为。
-3. 精确 `n_x/n_xdot/n_xd/n_u/n_p/n_y`、完整路径和单步物理符号。
+3. 精确 `n_x/n_xdot/n_xd/n_u/n_p/n_y/n_e`、完整路径和单步物理符号。
 4. 短时积分、quaternion norm 或 matrix orthogonality、NED Down 方向和 air-relative quantities。
 5. trim/linearize 以及中间气动力、力矩、`clean_y/y` 的冻结参考。
 6. NumPy、CasADi、native、JAX 对同一 `.npz` 时域轨迹的回归；JAX 使用 x64。

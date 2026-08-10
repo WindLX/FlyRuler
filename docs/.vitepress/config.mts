@@ -38,6 +38,7 @@ export default defineConfig({
             { text: "端到端工作流", link: "/guide/workflow" },
             { text: "系统搭建", link: "/guide/system-building" },
             { text: "可微建模", link: "/guide/differentiable-modeling" },
+            { text: "System Jacobian", link: "/guide/system-jacobian" },
             { text: "飞机模型实践", link: "/guide/aircraft-modeling" },
           ],
         },

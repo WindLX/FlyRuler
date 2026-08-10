@@ -39,7 +39,6 @@ with TemporaryDirectory() as temporary_directory:
         total_updates=1,
         log_every=1,
         checkpoint_every=1,
-        evaluate_every=1,
     )
     train_state = ppo.create_train_state(
         jax.random.key(0),
@@ -54,32 +53,37 @@ with TemporaryDirectory() as temporary_directory:
         config_sha256=run.config_sha256,
     )
 
-    with TrainingSession(run, schedule, use_tensorboard=False) as session:
-        progress = session.record_update(
-            1,
-            environment_steps=8,
-            stage="ppo",
-            update_seconds=0.01,
-            metrics={"ppo/actor_loss": jnp.asarray(0.25)},
-        )
-        runtime = RuntimeState(
-            environment_state=jnp.zeros((2, 3)),
-            key=jax.random.key(1),
-            progress=progress,
-        )
-        weights_path = manager.save_weights("actor", 1, train_state.actor)
-        snapshot_path = manager.save_snapshot("training", 1, train_state, runtime)
-        restored = manager.restore_snapshot(
-            snapshot_path,
-            train_state,
-            RuntimeState(
+    with run:
+        with TrainingSession(
+            run.paths.logs, schedule, use_tensorboard=False
+        ) as session:
+            progress = session.record_update(
+                1,
+                environment_steps=8,
+                stage="ppo",
+                update_seconds=0.01,
+                metrics={"ppo/actor_loss": jnp.asarray(0.25)},
+            )
+            runtime = RuntimeState(
                 environment_state=jnp.zeros((2, 3)),
-                key=jax.random.key(0),
-                progress=TrainingProgress(0, 0, 0.0),
-            ),
+                key=jax.random.key(1),
+                progress=progress,
+            )
+            weights_path = manager.save_weights("actor", 1, train_state.actor)
+            snapshot_path = manager.save_snapshot("training", 1, train_state, runtime)
+            restored = manager.restore_snapshot(
+                snapshot_path,
+                train_state,
+                RuntimeState(
+                    environment_state=jnp.zeros((2, 3)),
+                    key=jax.random.key(0),
+                    progress=TrainingProgress(0, 0, 0.0),
+                ),
+            )
+            run.register_artifact("actor_weights", weights_path)
+        run.update_summary(
+            {"restored_update": restored.runtime_state.progress.update}
         )
-        run.register_artifact("actor_weights", weights_path)
-        session.complete({"restored_update": restored.runtime_state.progress.update})
 
     latest = manager.latest(name="training", kind=CheckpointKind.SNAPSHOT)
     manager.close()

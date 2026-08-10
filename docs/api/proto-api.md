@@ -6,8 +6,8 @@
 
 ## Wire Schema
 
-| 位置                                             | 说明                      |
-| ------------------------------------------------ | ------------------------- |
+| 位置 | 说明 |
+| --- | --- |
 | `packages/fly_ruler_proto/core/proto/fly_ruler.proto` | 唯一 protobuf wire schema |
 
 Python 客户端、Godot 绑定、MSFS 2024 桥接器和内置服务器复用同一套消息定义。自定义事件通过 UDP 发送事件名与载荷，不需要为简单控制事件扩展 schema。

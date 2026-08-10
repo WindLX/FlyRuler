@@ -50,11 +50,11 @@ just dev-web
 
 ### serve 参数
 
-| 参数     | 默认值      | 说明               |
-| -------- | ----------- | ------------------ |
-| `--artifact` | (必填) | FlyRuler artifact 或 manifest 路径 |
-| `--host` | `127.0.0.1` | 监听地址           |
-| `--port` | `18001`     | 监听端口           |
+| 参数         | 默认值      | 说明                               |
+| ------------ | ----------- | ---------------------------------- |
+| `--artifact` | (必填)      | FlyRuler artifact 或 manifest 路径 |
+| `--host`     | `127.0.0.1` | 监听地址                           |
+| `--port`     | `18001`     | 监听端口                           |
 
 ## 基本操作
 
@@ -71,7 +71,7 @@ just dev-web
 1. **查看系统概览**：左侧栏显示当前层级的全部 Block 和 Subsystem 列表，点击可选中
 2. **选中节点**：单击节点在右侧检查器查看详细信息
 3. **进入子系统**：双击 Subsystem 节点进入内部层级，使用面包屑返回上级
-4. **表达式节点**：默认显示为紧凑 mini 节点；打开“展开表达式节点”后可查看完整低层表达式拓扑
+4. **表达式与 Jacobian 节点**：表达式默认显示为 `expr` mini node，System derivative query 显示为 `JAC` mini node；JAC 的两条输入边分别表示 derivative target 与 operating-point wrt 依赖，打开“展开表达式节点”后可查看完整 Block metadata
 5. **主题切换**：支持暗色/亮色主题，设置持久化到 localStorage
 
 自动布局会把系统输入固定在左侧紧凑列，系统输出固定在右侧紧凑列，中间只让语义 Block、Subsystem 和表达式节点参与 dagre 排布。
@@ -147,7 +147,7 @@ just dev-web
 | `system_outputs` | 暴露输出端口 |
 | `resources` | 资源元数据（`Record<string, ResourceMeta>`） |
 
-Block 端口（`inputs`、`outputs`、`states`、`discrete_states`、`params`）在顶层直接出现，不再嵌套在 `interface` 包装中。轻量 JSON 默认不展开完整表达式 payload；大 resource 和参数默认值以摘要或外置引用展示。Block 仍可包含代码生成元数据字段（`output_exprs`、`dynamics`、`next_step`、`constraints`、`effects`），Graph 会将 synthetic expression block 渲染为 mini 节点。
+Block 端口（`inputs`、`outputs`、`states`、`discrete_states`、`params`）在顶层直接出现，不再嵌套在 `interface` 包装中。轻量 JSON 默认不展开完整表达式 payload；大 resource 和参数默认值以摘要或外置引用展示。Block 仍可包含代码生成元数据字段（`output_exprs`、`dynamics`、`next_step`、`constraints`、`effects`）；synthetic expression block 渲染为 `expr` mini node，带 typed `jacobian` request 的 synthetic Block 渲染为 `JAC` mini node。
 
 SO3 state 在 JSON 中同时携带 `manifold: "SO3"` 和 `representation: "Quaternion" | "RotationMatrix"`。Graph 只展示该元数据，不根据 `(4,)` 或 `(3,3)` 自行猜测表示；矩阵外部布局为 row-major。
 

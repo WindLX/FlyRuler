@@ -12,13 +12,13 @@
 - 冻结 `pyf16` trajectory 覆盖 NumPy、CasADi、native 与可选 JAX 后端。JAX 需要 `JAX_ENABLE_X64=1`，且未安装时会跳过。
 - 默认不实例化地面模型；`F16Config.default(enable_ground=True)` 使用 std 三点式接触和 JSBSim F-16A 轮位，不改变状态或根输入维度。
 
-| 向量 | 维度 | 说明 |
-| --- | --- | --- |
-| `x` | 27 | 刚体、执行机构、LEF 与 Dryden 状态 |
-| `xdot` | 26 | SO3 quaternion 使用 3 维切空间导数 |
-| `u` | 31 | `Root::u(4) + Root::d(4) + Root::n(23)` |
-| `p` | 19 | 风场 5 维与模型不确定性 14 维 |
-| `y` | 133 | 全部根输出，其中 `Root::y/clean_y` 各 23 维 |
+| 向量   | 维度 | 说明                                        |
+| ------ | ---- | ------------------------------------------- |
+| `x`    | 27   | 刚体、执行机构、LEF 与 Dryden 状态          |
+| `xdot` | 26   | SO3 quaternion 使用 3 维切空间导数          |
+| `u`    | 31   | `Root::u(4) + Root::d(4) + Root::n(23)`     |
+| `p`    | 19   | 风场 5 维与模型不确定性 14 维               |
+| `y`    | 133  | 全部根输出，其中 `Root::y/clean_y` 各 23 维 |
 
 23 维传感器布局固定为 NED position `0:3`、NED velocity `3:6`、Euler `6:9`、gyro `9:12`、specific force `12:15`、alpha/beta/TAS/qbar `15:19`、actual thrust/elevator/aileron/rudder `19:23`。`clean_y` 为真值，`y = clean_y + std*n`；采样、随机种子与相关性由用户 loop 负责。
 

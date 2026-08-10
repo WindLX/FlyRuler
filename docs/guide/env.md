@@ -151,35 +151,39 @@ schedule = TrainingSchedule(
     total_updates=1000,
     log_every=1,
     checkpoint_every=10,
-    evaluate_every=50,
 )
 
-with TrainingSession(run, schedule, progress=restored_progress) as session:
-    for update in session.updates():
-        started = time.perf_counter()
-        carry, output = update_fn(carry)
-        output.optimization.actor_loss.block_until_ready()
-        progress = session.record_update(
-            update,
-            environment_steps=num_envs * horizon,
-            stage="ppo",
-            update_seconds=time.perf_counter() - started,
-            metrics={
-                **output.optimization.as_dict(),
-                **output.rollout.as_dict(),
-            },
-        )
+with run:
+    with TrainingSession(
+        run.paths.logs, schedule, progress=restored_progress
+    ) as session:
+        for update in range(
+            session.progress.update + 1, schedule.total_updates + 1
+        ):
+            started = time.perf_counter()
+            carry, output = update_fn(carry)
+            output.optimization.actor_loss.block_until_ready()
+            progress = session.record_update(
+                update,
+                environment_steps=num_envs * horizon,
+                stage="ppo",
+                update_seconds=time.perf_counter() - started,
+                metrics={
+                    **output.optimization.as_dict(),
+                    **output.rollout.as_dict(),
+                },
+            )
 
-        if schedule.should_checkpoint(update):
-            save_training_snapshot(carry, progress)
+            if schedule.should_checkpoint(update):
+                save_training_snapshot(carry, progress)
 
-        if schedule.should_evaluate(update):
-            evaluate(carry.train_state.actor)
+            if update % 50 == 0 or update == schedule.total_updates:
+                evaluate(carry.train_state.actor)
 
-    session.complete({"selected_step": selected_step})
+    run.update_summary({"selected_step": selected_step})
 ```
 
-session 只负责宿主侧计时、计数、日志和 run 状态。模型、任务 hook 与评估调用仍清晰地出现在脚本中。
+session 只负责宿主侧计时、计数和日志；外层 run context 独立负责状态机。模型、任务 hook、checkpoint 与任务特定评估周期仍清晰地出现在脚本中。
 
 如果 BC/DAgger 在 session 创建前执行，应测量其耗时并加入初始 `TrainingProgress.elapsed_seconds`，否则 manifest 总 wall time 会漏掉前置阶段。
 

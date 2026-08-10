@@ -92,6 +92,21 @@ SO3 quaternion/matrix state 由 core 的 `rkmk` 或 `projected` 策略保持约�
 fr.effects(energy=0.5 * mass * v**2)
 ```
 
+`fr.effects()` 可以在 Block、System 和嵌套 subsystem 中声明。Block effect 的完整路径是 `<block>::<name>`；System effect 的完整路径是 `<system>::<name>`。System 本身不是执行实体，因此 core 会在当前作用域自动建立一个 synthetic `Effect` Block，显式连接表达式依赖，并只在 observation/finalize 阶段计算；用户读取和 Recorder 看到的仍是 System 公共路径，不会泄漏 synthetic owner 名称。
+
+```python
+@fr.system
+def Aircraft() -> None:
+    aero = Aerodynamics(name="aero")
+    body = RigidBody(name="body")
+    fr.effects(
+        load_power=fr.math.dot(aero.force, body.velocity),
+        total_force=fr.math.norm(aero.force),
+    )
+```
+
+effect 不影响状态和拓扑反馈，但它的 producer 依赖仍参与正常 routing 与调度。Block effect 在完整 `continuous_fn` 中计算；System synthetic effect 不进入 RK dynamics slice，`discrete_fn` 在积分和约束完成后只计算一次最终值。使用 `model.effects.read(effects_flat, by="path")` 按完整路径读取。
+
 ## 数学表达式
 
 `fr.math` 提供向量化操作：
@@ -156,11 +171,31 @@ aero.altitude >> wind.altitude
 
 未来 core 可以演进到 port/expression 级调度，但这会改变执行计划和 CodeGen 结构；当前版本以 Block 级语义为准。
 
+## 查询 Plant 局部 Jacobian
+
+Controller 需要 Plant 当前局部导数时，在组合 System 层声明查询，而不修改 Plant Block：
+
+```python
+effectiveness = fr.jacobian(
+    output=plant.angular_acceleration,
+    wrt=plant.actuator_position,
+    name="control_effectiveness",
+)
+effectiveness >> controller.effectiveness
+```
+
+查询只能接受当前 System 可见的 Float 物理 Signal。SO3 自动使用 3 维右平凡化 tangent coordinates；NumPy 不支持自动微分，JAX/CasADi 与 CasADi 派生的 native/C++/PX4 target 支持。`wrt` 当前值是显式调度依赖，因此 Jacobian 反馈不会绕过代数环检查。完整数学语义与合法打环方式见 [System 级自动流形 Jacobian](/guide/system-jacobian)。
+
 ## 编译
 
 ```python
 model = fr.Compiler(
-    fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+    fr.CompilerSpec(
+        backend=fr.backends.numpy,
+        integrator="rk4",
+        dt=0.01,
+        verbosity="summary",
+    )
 ).compile(builder)
 ```
 

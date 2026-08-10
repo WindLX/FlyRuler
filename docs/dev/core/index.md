@@ -8,6 +8,7 @@
 python/fly_ruler_core/
 ├── api/                    # @fr.block/@fr.system 与声明、math/resource namespace
 ├── compiler.py             # Compiler / CompilerSpec
+├── progress.py             # CompilationEvent / CompilationReport 与终端渲染
 ├── artifact_store.py       # content key、manifest、lock 与原子发布
 ├── codegen/
 │   ├── capabilities.py     # backend operation capability validation
@@ -52,11 +53,11 @@ import fly_ruler_core as fr
 - **装饰器与声明**：`@fr.block`、`@fr.system`、`fr.input`、`fr.state`、`fr.dstate`、`fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.constrain`、`fr.effects`、`fr.export`、`fr.connect`（以及 `>>` 操作符）
 - **命名空间**：`fr.math`、`fr.resource`
 - **核心类型**：`Signal`、`BlockHandle`、`SubsystemHandle`、`BlockDefinition`、`SystemDefinition`、`VariableView`、`SO3Integrator`、`SO3Representation`
-- **编译器**：`Compiler`、`CompilerSpec`、`CompiledModel`
-- **积分器**：`ButcherTableau`、`get_tableau`
+- **编译器**：`Compiler`、`CompilerSpec`、`CompiledModel`、`CompilationEvent`、`CompilationReport`
+- **积分器配置**：通过 `CompilerSpec.integrator` 选择内置 tableau；`integrator.tableau` 是 codegen 内部实现，不属于顶层稳定 API
 - **编译产物**：公开 `Artifact`/`ArtifactFile` 与内部 ArtifactStore
 
-编译器默认将大 resource 和大参数默认值外置为 payload，并在 backend artifact 中生成 layout Markdown，便于用户只拿生成代码和资产文件时手动配置 `x/xd/u/p/y` 向量索引。
+编译器默认将大 resource 和大参数默认值外置为 payload，并在 backend artifact 中生成 layout Markdown，便于用户只拿生成代码和资产文件时手动配置 `x/xdot/xd/u/p/y/effects` 向量索引。生成模块用 `_N_E`、native/C++/PX4 用 `N_E` 暴露 effect vector 长度，运行时对应 `model.n_e`。
 
 `_core` 中的 `PyIrBuilder`、`PyCompiler`、`PyCompiledPlan` 等类型仅作为内部 FFI 实现，文档见 [Python 绑定](/dev/core/ffi)。
 

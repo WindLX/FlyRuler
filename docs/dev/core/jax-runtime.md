@@ -49,11 +49,11 @@ writable = np.array(jax.device_get(value), copy=True)
 
 ## 推荐执行路径
 
-| 场景 | 推荐路径 |
-|---|---|
-| 小控制器、单步审计、普通单线程 loop | NumPy eager |
-| 单条高频大型 aircraft trajectory | CasADi → native |
-| 批量 rollout、学习与大量并行环境 | JAX + 外层 `jax.jit/vmap/scan` |
+| 场景                                | 推荐路径                       |
+| ----------------------------------- | ------------------------------ |
+| 小控制器、单步审计、普通单线程 loop | NumPy eager                    |
+| 单条高频大型 aircraft trajectory    | CasADi → native                |
+| 批量 rollout、学习与大量并行环境    | JAX + 外层 `jax.jit/vmap/scan` |
 
 FlyRuler 不自动 JIT 单次 `continuous_fn`，也不跨 plant/controller 融合 loop。很小的 eager JAX controller 每步被 Python 调用时，dispatch 成本可能高于其数学计算；这不是 native plant codegen 的性能问题。
 

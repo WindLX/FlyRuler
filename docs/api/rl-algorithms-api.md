@@ -89,20 +89,20 @@ from fly_ruler_rl.nn import (
 
 ### `PPOConfig`
 
-| 字段 | 默认值 | 说明 |
-| --- | ---: | --- |
-| `update_epochs` | 4 | 每个 rollout batch 的 epoch 数 |
-| `mini_batch_size` | 256 | minibatch 样本数 |
-| `gamma` | 0.99 | reward discount |
-| `gae_lambda` | 0.95 | GAE lambda |
-| `clip_range` | 0.2 | policy ratio clip |
-| `entropy_coef` | 0.01 | entropy bonus |
-| `value_clip_range` | 0.2 | critic clip；`None` 关闭 |
-| `target_kl` | 0.03 | 保留配置，当前不 early-stop |
-| `actor_lr` | 3e-4 | actor AdamW LR |
-| `critic_lr` | 3e-4 | critic AdamW LR |
-| `weight_decay` | 0 | actor weight decay |
-| `max_grad_norm` | 1.0 | actor/critic global norm clip |
+| 字段               | 默认值 | 说明                           |
+| ------------------ | -----: | ------------------------------ |
+| `update_epochs`    |      4 | 每个 rollout batch 的 epoch 数 |
+| `mini_batch_size`  |    256 | minibatch 样本数               |
+| `gamma`            |   0.99 | reward discount                |
+| `gae_lambda`       |   0.95 | GAE lambda                     |
+| `clip_range`       |    0.2 | policy ratio clip              |
+| `entropy_coef`     |   0.01 | entropy bonus                  |
+| `value_clip_range` |    0.2 | critic clip；`None` 关闭       |
+| `target_kl`        |   0.03 | 保留配置，当前不 early-stop    |
+| `actor_lr`         |   3e-4 | actor AdamW LR                 |
+| `critic_lr`        |   3e-4 | critic AdamW LR                |
+| `weight_decay`     |      0 | actor weight decay             |
+| `max_grad_norm`    |    1.0 | actor/critic global norm clip  |
 
 ### Train state 与 batch
 
@@ -163,6 +163,16 @@ train_state, loss = ppo.behavior_cloning_epochs(
 
 输入 `rewards/values/next_values/masks` 与 `gamma/gae_lambda`，沿 time 维反向 scan，返回 `(advantages,returns)`。`masks` 通常是 `1-done`。
 
+令 (m_t=1-d_t)，实现的递推为：
+
+$$
+\delta_t=r_t+\gamma m_tV(s_{t+1})-V(s_t),\qquad
+A_t=\delta_t+\gamma\lambda m_tA_{t+1},\qquad
+R_t=A_t+V(s_t).
+$$
+
+`next_value` 在 terminal candidate observation 上计算，但 (m_t=0) 会阻止 bootstrap 和 advantage 穿过 episode 边界。timeout 是否应 bootstrap 是任务定义的一部分；若要对 time-limit truncation bootstrap，调用方应在 done contract 中把 termination 与 truncation 分开，而不能事后猜测。
+
 ### Rollout 与 batch
 
 - `create_ppo_rollout_fn()`：单环境 asymmetric actor/critic rollout。
@@ -176,6 +186,14 @@ train_state, loss = ppo.behavior_cloning_epochs(
 - `critic_loss()`：Huber value loss，可选 value clip，返回 explained variance。
 - `update_minibatch()` / `update_recurrent_minibatch()`：一次 minibatch optimizer update。
 - `update_epochs()` / `update_recurrent_epochs()`：shuffle + scan 多 epoch/minibatch。
+
+actor 对旧策略采样动作使用比例 (r_t(\theta)=\exp(\log\pi_\theta(a_t|s_t)-\log\pi_{old}(a_t|s_t)))，最小化：
+
+$$
+L_{actor}=-\mathbb{E}\left[\min\left(r_tA_t,\operatorname{clip}(r_t,1-\epsilon,1+\epsilon)A_t\right)\right]-c_H\mathbb{E}[H(\pi_\theta)].
+$$
+
+advantage 在完整 rollout batch 上标准化。critic 使用 Huber loss；启用 value clip 时取 unclipped 与 clipped loss 的逐样本最大值，保证 clip 不会虚假降低回归误差。recurrent update 只打乱完整 sequence，hidden 在 sequence 开头传入并在 episode done 后清零，不把 time 维展平。
 
 ### 一次完整 update
 

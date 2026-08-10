@@ -40,13 +40,13 @@ block 函数无返回值——所有声明直接写入当前 `PyIrBuilder`。
 | `fr.dstate(name, dim, **meta)` | 离散状态 |
 | `fr.param(name, default=..., **meta)` | 静态参数，维度从 `default` 推断 |
 
-| 声明函数                         | 说明                         |
-| -------------------------------- | ---------------------------- |
-| `fr.output(name, value, **meta)` | 输出端口（可调用多次）       |
-| `fr.dynamics({state: expr})`     | 连续动力学 dx/dt             |
-| `fr.next_step({dstate: expr})`   | 离散状态更新                 |
-| `fr.constrain({state: expr})`    | 积分后显式状态约束           |
-| `fr.effects(name=expr)`          | 监控 probe                   |
+| 声明函数                         | 说明                   |
+| -------------------------------- | ---------------------- |
+| `fr.output(name, value, **meta)` | 输出端口（可调用多次） |
+| `fr.dynamics({state: expr})`     | 连续动力学 dx/dt       |
+| `fr.next_step({dstate: expr})`   | 离散状态更新           |
+| `fr.constrain({state: expr})`    | 积分后显式状态约束     |
+| `fr.effects(name=expr)`          | 监控 probe             |
 
 ## 参数默认值
 

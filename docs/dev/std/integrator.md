@@ -18,14 +18,7 @@ FlyRuler 的积分策略已从运行时分派类迁移为 codegen 内联：Butch
 
 所有积分器均为**固定步长显式**方法。无变步长或隐式积分器。
 
-Butcher tableau 通过 `fly_ruler_core` 中的 `ButcherTableau` 和 `get_tableau` 查询：
-
-```python
-from fly_ruler_core import ButcherTableau, get_tableau
-
-tableau = get_tableau("rk4")
-print(tableau.order)  # 4
-```
+Butcher tableau 是 core codegen 的内部实现细节；用户通过 `CompilerSpec.integrator` 的稳定字符串接口选择积分器，不直接读取或修改 tableau。
 
 ## 积分器选择
 
@@ -121,9 +114,7 @@ $$
 
 rotation matrix 使用同一右乘约定：$R_{k+1}=R_k\operatorname{Exp}([\phi]_\times)$。
 
-::: warning Trim 与 Linearize
-当前 solver 直接对 storage vector 求导，不会自动把 quaternion/rotation matrix 换成 3 维局部扰动坐标。姿态状态的 `xdot` 仍是 3 维 tangent，所以线性化姿态子块可为 `3×4` 或 `3×9`；用户还必须给 trim 提供合法的 SO3 初始 storage。
-:::
+::: warning Trim 与 Linearize 当前 solver 直接对 storage vector 求导，不会自动把 quaternion/rotation matrix 换成 3 维局部扰动坐标。姿态状态的 `xdot` 仍是 3 维 tangent，所以线性化姿态子块可为 `3×4` 或 `3×9`；用户还必须给 trim 提供合法的 SO3 初始 storage。:::
 
 其中 $\phi$ 是一个旋转向量，单位是 rad。对 Lie Euler，$\phi=h\omega(t_k,q_k)$。
 

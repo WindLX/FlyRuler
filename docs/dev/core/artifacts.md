@@ -16,6 +16,7 @@ model = fr.Compiler(
         dt=0.01,
         artifact_dir=Path("build/flyruler"),
         cache_policy="reuse",
+        verbosity="summary",
     )
 ).compile(builder)
 ```
@@ -25,6 +26,8 @@ model = fr.Compiler(
 ```python
 restored = fr.Compiler.load_artifact(model.artifact.path)
 ```
+
+verbosity 只控制当前调用的终端渲染，不参与 artifact key。`summary` 可以直接确认 backend/native/project 是否命中缓存，`detailed` 可以区分 plan hit、backend lowering、CasADi C generation 和 artifact publish；结构化事件见[编译器](/dev/core/compiler)。
 
 ## 分层目录
 
@@ -52,14 +55,19 @@ System JSON 面向 Graph，只描述拓扑与 metadata，不包含完整 express
 ```python
 from fly_ruler_core.codegen import CppProjectCodegenSpec, NativeCodegenSpec, codegen
 
-native = codegen(casadi_model, NativeCodegenSpec())
+native = codegen(casadi_model, NativeCodegenSpec(verbosity="detailed"))
 cpp = codegen(
     casadi_model,
-    CppProjectCodegenSpec(output_dir=Path("generated/controller")),
+    CppProjectCodegenSpec(
+        output_dir=Path("generated/controller"),
+        verbosity="summary",
+    ),
 )
 ```
 
 `fly-ruler-core[casadi]` 同时安装 CasADi 和 pybind11。二次 codegen 继承输入模型的 artifact root，不接受第二个 artifact directory。纯内存模型只能配合 `NativeCodegenSpec(cache_policy="off")` 临时构建，C++/PX4 工程要求持久 CasADi artifact。native key 包含模型 backend key、CasADi/pybind11/Python ABI、平台、CMake 与 C++ compiler 指纹、构建配置和 Jinja2 模板内容，因此缓存查询发生在 CasADi C generation 之前。
+
+native 的 `configure.log`、`build.log`、生成 C、wrapper 和共享库都是 manifest 管理的 typed files。`verbosity="debug"` 只把同一条 CMake 输出流同步显示到终端，不创建另一份日志；失败目录没有 manifest，因而不会被误识别为完整 artifact。
 
 ## 可移植性与清理
 

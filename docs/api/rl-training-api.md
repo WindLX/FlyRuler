@@ -58,13 +58,13 @@ frozen dataclass 字段为 `root/config/manifest/logs/checkpoints/artifacts/vide
 
 Enum 值：
 
-| 值 | 含义 |
-| --- | --- |
-| `CREATED` | 目录和 manifest 已创建，工作尚未开始 |
-| `RUNNING` | run 已进入执行阶段 |
-| `COMPLETED` | 正常终态 |
-| `FAILED` | 普通异常终态 |
-| `ABORTED` | `KeyboardInterrupt` 或明确用户中止终态 |
+| 值          | 含义                                   |
+| ----------- | -------------------------------------- |
+| `CREATED`   | 目录和 manifest 已创建，工作尚未开始   |
+| `RUNNING`   | run 已进入执行阶段                     |
+| `COMPLETED` | 正常终态                               |
+| `FAILED`    | 普通异常终态                           |
+| `ABORTED`   | `KeyboardInterrupt` 或明确用户中止终态 |
 
 终态不可重新 start/complete/fail/abort。若要继续训练，应创建新 run，并在 summary 中记录 source snapshot。
 
@@ -164,34 +164,31 @@ TrainingSchedule(
     total_updates,
     log_every=1,
     checkpoint_every=1,
-    evaluate_every=1,
 )
 ```
 
-interval 必须为正，total 可为 0。`should_log(update)`、`should_checkpoint(update)`、`should_evaluate(update)` 是无副作用判断；update 在区间外返回 false，interval 整除点和最终 update 返回 true。
+interval 必须为正，total 可为 0。`should_log(update)` 与 `should_checkpoint(update)` 是无副作用判断；update 在区间外返回 false，interval 整除点和最终 update 返回 true。evaluation cadence 属于任务训练阶段设计，不进入通用 schedule。
 
 ## `TrainingSession`
 
 ```python
 TrainingSession(
-    run,
+    logs_dir,
     schedule,
     progress=None,
     use_tensorboard=True,
 )
 ```
 
-session 持有 `run/logger/progress`。恢复进度不得超过 total updates；若已有 JSONL 的最后 step 超过恢复 progress，则拒绝继续，防止日志与 snapshot 分叉。
+session 只持有 metrics writer、schedule 和 progress，不持有 `ExperimentRun`。恢复进度不得超过 total updates；若已有 JSONL 的最后 step 超过恢复 progress，则拒绝继续，防止日志与 snapshot 分叉。run 的状态和 summary 由外层 `with run:` 明确管理。
 
 ### 方法
 
-- `updates()`：返回 `progress.update + 1 ... total_updates` iterator。
 - `elapsed_seconds()`：当前累计 wall time。
-- `current_progress()`：返回带最新 elapsed 的进度值。
 - `record_update(update, environment_steps, stage, update_seconds, metrics)`：要求 update 连续，增加环境步，并在 schedule due 时写 metrics。
-- `complete(summary=None)`：把 update、environment steps、elapsed 和 summary 写入 completed manifest。
+- `close()`：关闭 metrics writer 并从 JSONL 派生 CSV；重复调用安全。
 
-session context 允许 run 已是 RUNNING，便于用外层 `with run:` 覆盖 BC/DAgger 等前置阶段。退出时关闭 logger，并在 run 仍为 RUNNING 时使用 `ExperimentRun` 的异常语义。
+session context 只负责关闭 logger，不改变 run 状态，也不吞异常。训练脚本保留 `range(progress.update + 1,total_updates + 1)`，因此循环边界在调用点可见。
 
 ## `CheckpointKind`
 
@@ -201,15 +198,15 @@ Enum 值为 `WEIGHTS` 和 `SNAPSHOT`。调用 `latest()` 时必须指定，不�
 
 frozen dataclass 字段：
 
-| 字段 | 含义 |
-| --- | --- |
-| `name` | actor/critic/training 等逻辑名 |
-| `step` | checkpoint step |
-| `kind` | weights 或 snapshot |
-| `path` | 相对 checkpoint root 的路径 |
-| `created_at` | UTC ISO timestamp |
-| `schema_version` | 当前为 1 |
-| `config_sha256` | 创建 manager 时绑定的配置哈希 |
+| 字段               | 含义                                   |
+| ------------------ | -------------------------------------- |
+| `name`             | actor/critic/training 等逻辑名         |
+| `step`             | checkpoint step                        |
+| `kind`             | weights 或 snapshot                    |
+| `path`             | 相对 checkpoint root 的路径            |
+| `created_at`       | UTC ISO timestamp                      |
+| `schema_version`   | 当前为 1                               |
+| `config_sha256`    | 创建 manager 时绑定的配置哈希          |
 | `structure_sha256` | NNX/runtime TreeDef + shape/dtype 签名 |
 
 index 使用 `checkpoint_index.json` 原子写入。
@@ -220,7 +217,7 @@ index 使用 `checkpoint_index.json` 原子写入。
 manager = CheckpointManager(run.paths.checkpoints, config_sha256=run.config_sha256)
 ```
 
-config SHA 不能为空。manager context/`close()` 会等待 Orbax 异步工作并关闭资源。
+config SHA 必须是 64 位小写十六进制。Orbax 只在首次保存或恢复 snapshot 时惰性创建；只处理 weights 不会启动 Orbax。manager context/`close()` 会等待 Orbax 工作并关闭资源，重复关闭安全。
 
 ### `save_weights(name, step, model) -> Path`
 
@@ -228,7 +225,7 @@ config SHA 不能为空。manager context/`close()` 会等待 Orbax 异步工作
 
 ### `load_weights(path, model) -> ModuleT`
 
-传入结构 template module，返回新的 merged module。loader 严格比较 tensor key 和 shape；适合新旧 safetensors weights，不依赖 index record。dtype 由 safetensors 内容决定。
+传入结构 template module，返回新的 merged module。loader 严格比较 tensor key、shape 和 dtype；适合新旧 safetensors weights，不依赖 index record。
 
 ### `save_snapshot(name, step, train_state, runtime_state) -> Path`
 
@@ -246,6 +243,14 @@ config SHA 不能为空。manager context/`close()` 会等待 Orbax 异步工作
 
 NNX template 的 `GraphDef` 用于 `nnx.merge()`，因此更换网络层数、hidden size、optimizer transform 或 runtime NamedTuple 字段都会失败，而不是部分恢复。
 
+### Snapshot 编码与恢复不变量
+
+保存时先执行 `graphdef,state = nnx.split(train_state)`，但只把 `nnx.to_pure_dict(state)` 交给 Orbax；Python module/optimizer 图不序列化。NNX state 与 runtime PyTree 分别按 JAX leaf 顺序编码为固定宽度编号 `00000000,00000001,...`，index 中的 structure SHA 同时覆盖两个 TreeDef 以及每个 leaf 的 shape/dtype。
+
+Orbax 不为零元素 array 创建存储项，因此编码会跳过这类 leaf，但编号仍按原 TreeDef 位置推进。恢复时必须提供同结构 template：非空 leaf 从 Orbax 读取，零元素 leaf 从已通过 structure SHA 校验的 template 原样补回，然后分别执行 `jax.tree.unflatten()`。最后用 template 的 `GraphDef` 和恢复后的纯 NNX state 执行 `nnx.merge()`。这一设计避免把 NNX 的内部 path 表示当作稳定磁盘协议，同时保证 optimizer moments、environment state、GRU hidden、PRNG 和进度计数在同一 update 边界恢复。
+
+schema 1 的结构哈希包含 `repr(PyTreeDef)`，这是现有 snapshot 的兼容约束。若未来更换为其它 canonical tree 表示，必须提升 schema version，不能让旧记录静默失效。
+
 ### `latest(name, kind)`
 
 返回同 name/kind 最大 step 的 `CheckpointRecord`，不存在时返回 `None`。record.path 相对 `manager.root_dir`，不是 run root。
@@ -262,7 +267,7 @@ NNX template 的 `GraphDef` 用于 `nnx.merge()`，因此更换网络层数、hi
 2. 用当前代码构造 model/train state/runtime template。
 3. 在 source checkpoint directory 创建 manager 并 restore。
 4. 用恢复的 `TrainingProgress` 创建新 run 的 `TrainingSession`。
-5. 从 `session.updates()` 继续，保存到新 run，不覆盖 source run。
+5. 从 `range(restored_progress.update + 1,schedule.total_updates + 1)` 继续，保存到新 run，不覆盖 source run。
 6. 在新 manifest 记录 `resumed_from` source path。
 
 正式训练应保存完整 snapshot；weights 只用于评估、部署和有意的 warm start。

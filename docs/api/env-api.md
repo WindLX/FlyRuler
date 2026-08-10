@@ -28,7 +28,7 @@ from fly_ruler_rl import (
 `ObsFn`、`RewardFn`、`DoneFn`、`ResetSampler`、`PolicyFn`、`Rollout` 与 rollout 函数从子模块导入：
 
 ```python
-from fly_ruler_rl.rollout import Rollout, batch_rollout, create_rollout_fn
+from fly_ruler_rl.rollout import Rollout, create_rollout_fn
 from fly_ruler_rl.types import DoneFn, ObsFn, PolicyFn, ResetSampler, RewardFn
 ```
 
@@ -59,7 +59,7 @@ State(
 | `p` | `(n_p,)` | `(N,n_p)` | compiled parameter vector |
 | `u` | `(n_u,)` | `(N,n_u)` | 本状态对应的实际输入 |
 | `y` | `(n_y,)` | `(N,n_y)` | exported output vector |
-| `effects` | `(n_effects,)` | `(N,n_effects)` | compiled effect vector |
+| `effects` | `(n_e,)` | `(N,n_e)` | compiled effect vector；`n_e == model.effects.total_size` |
 | `custom_data` | 任务定义 | 每个 leaf 通常以 `N` 开头 | 动态任务 PyTree |
 
 `custom_data=None` 与字典是不同的静态 TreeDef。JIT 中所有分支必须保持一致；不要在 rollout 中动态增删键。
@@ -194,13 +194,15 @@ rollout = rollout_fn(initial_state, key, policy)
 
 内部 `RolloutCarry(state,obs,key)` 是 `jax.lax.scan` carry；任务代码通常不需要直接构造。`RolloutEnv[EnvInfoT]` Protocol 只要求 `step(state,action) -> (state,env_info)`，因此 rollout 也能接收任务自定义 wrapper，不要求一定继承 `FlyRulerEnv`。
 
-## `batch_rollout()`
+## 批量 rollout
 
 ```python
-batched = batch_rollout(rollout_fn, initial_states, keys, policy)
+batched = jax.vmap(
+    lambda state, key: rollout_fn(state, key, policy)
+)(initial_states, keys)
 ```
 
-等价于 `jax.vmap(rollout_fn, in_axes=(0,0,None))`。policy callable 对所有环境共享，模型参数不会复制。
+通用模块不再提供只转发一次 `jax.vmap` 的 wrapper。任务应在调用点显式写出 batch 轴；policy 通过 closure 对所有环境共享，模型参数不会复制。PPO 模块另有记录 log-prob/value 的算法专用 batch rollout。
 
 ## `make_fixed_reset_sampler()`
 

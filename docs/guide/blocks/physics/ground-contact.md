@@ -41,12 +41,12 @@ NED 的第三轴向下为正，因此接触点 Down 坐标大于 `ground_down` �
 
 ### 输入
 
-| 名称 | 维度 | 单位 | 说明 |
-| --- | --- | --- | --- |
-| `position` | (3,) | m | 质心 NED 位置 |
-| `velocity_body` | (3,) | m/s | 质心 FRD 速度 |
-| `dcm` | (3,3) | — | BODY-FRD→NED 方向余弦矩阵 |
-| `omega_body` | (3,) | rad/s | FRD 角速度 |
+| 名称            | 维度  | 单位  | 说明                      |
+| --------------- | ----- | ----- | ------------------------- |
+| `position`      | (3,)  | m     | 质心 NED 位置             |
+| `velocity_body` | (3,)  | m/s   | 质心 FRD 速度             |
+| `dcm`           | (3,3) | —     | BODY-FRD→NED 方向余弦矩阵 |
+| `omega_body`    | (3,)  | rad/s | FRD 角速度                |
 
 ### 参数
 

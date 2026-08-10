@@ -4,14 +4,14 @@
 
 ## 模型边界
 
-| 部分   | 说明                                              |
-| ------ | ------------------------------------------------- |
-| 电机   | 归一化命令到 PWM/RPM，一阶转速动态                |
-| 气动力 | RPM 查表推力、X 架力矩分配、简化二次阻力          |
-| 重力   | `ConstantGravity` 输出 NED 重力力，再旋转到机体系 |
-| 刚体   | `RigidBody6DOFQuaternion` 推进位置、速度、SO3 姿态和角速度  |
-| 地面   | 复用 std 四点弹簧-阻尼接触、正则化摩擦和接触力矩 |
-| 风场   | 外部 NED 风转换到 FRD，阻力使用相对气流           |
+| 部分 | 说明 |
+| --- | --- |
+| 电机 | 归一化命令到 PWM/RPM，一阶转速动态 |
+| 气动力 | RPM 查表推力、X 架力矩分配、简化二次阻力 |
+| 重力 | `ConstantGravity` 输出 NED 重力力，再旋转到机体系 |
+| 刚体 | `RigidBody6DOFQuaternion` 推进位置、速度、SO3 姿态和角速度 |
+| 地面 | 复用 std 四点弹簧-阻尼接触、正则化摩擦和接触力矩 |
+| 风场 | 外部 NED 风转换到 FRD，阻力使用相对气流 |
 | 不确定性 | 质量、对称惯量、逐桨推力/力矩和三轴阻力运行时参数 |
 | 传感器 | 位置、速度、Euler、gyro、specific force、RPM 的19维 clean/noisy 向量 |
 
@@ -21,22 +21,22 @@
 
 编译布局固定为 `n_x=17`、`n_xdot=16`、`n_xd=0`、`n_u=26`、`n_p=20`、`n_y=103`。17 维 storage state 由 13 维刚体状态和 4 维电机 RPM 组成；SO3 quaternion 在 `xdot` 中只占 3 维 tangent。
 
-| 向量 | 名称                   | 维度  | 说明                  |
-| ---- | ---------------------- | ----- | --------------------- |
-| `u`  | `motor_cmds`           | 4     | 归一化电机命令        |
-| `u`  | `wind_ned`             | 3     | 外部 NED 风速         |
-| `u`  | `sensor_noise`         | 19    | 标准化传感器噪声样本  |
-| `y`  | `pos_ned`              | 3     | NED 位置，Down 为正   |
-| `y`  | `vel_body` / `vel_ned` | 3 / 3 | 机体系速度与 NED 速度 |
-| `y`  | `quat` / `euler`       | 4 / 3 | SO3 四元数与 Euler 角 |
-| `y`  | `omega_body`           | 3     | 机体系角速度          |
-| `y`  | `rpm`                  | 4     | 四个电机转速          |
-| `y`  | `specific_force_body`  | 3     | FRD 非重力比力，供 IMU/HIL 使用 |
-| `y`  | `clean_y` / `y`        | 19 / 19 | clean/noisy 传感器向量 |
-| `y`  | `ground_force_body` / `ground_moment_body` | 3 / 3 | 地面合力与力矩 |
-| `y`  | `ground_penetrations` / `ground_normal_forces` | 4 / 4 | 四点穿透与法向力 |
-| `y`  | `ground_longitudinal_forces` / `ground_lateral_forces` | 4 / 4 | 四点水平摩擦分量 |
-| `y`  | `ground_contact_count` | 1 | 当前发生穿透接触的机脚数量 |
+| 向量 | 名称 | 维度 | 说明 |
+| --- | --- | --- | --- |
+| `u` | `motor_cmds` | 4 | 归一化电机命令 |
+| `u` | `wind_ned` | 3 | 外部 NED 风速 |
+| `u` | `sensor_noise` | 19 | 标准化传感器噪声样本 |
+| `y` | `pos_ned` | 3 | NED 位置，Down 为正 |
+| `y` | `vel_body` / `vel_ned` | 3 / 3 | 机体系速度与 NED 速度 |
+| `y` | `quat` / `euler` | 4 / 3 | SO3 四元数与 Euler 角 |
+| `y` | `omega_body` | 3 | 机体系角速度 |
+| `y` | `rpm` | 4 | 四个电机转速 |
+| `y` | `specific_force_body` | 3 | FRD 非重力比力，供 IMU/HIL 使用 |
+| `y` | `clean_y` / `y` | 19 / 19 | clean/noisy 传感器向量 |
+| `y` | `ground_force_body` / `ground_moment_body` | 3 / 3 | 地面合力与力矩 |
+| `y` | `ground_penetrations` / `ground_normal_forces` | 4 / 4 | 四点穿透与法向力 |
+| `y` | `ground_longitudinal_forces` / `ground_lateral_forces` | 4 / 4 | 四点水平摩擦分量 |
+| `y` | `ground_contact_count` | 1 | 当前发生穿透接触的机脚数量 |
 
 传感器布局固定为 position `0:3`、NED velocity `3:6`、Euler `6:9`、gyro `9:12`、specific force `12:15`、RPM `15:19`。模型本身不生成随机数；Loop 或 Monte Carlo 调用方负责向 `sensor_noise` 注入样本。
 
