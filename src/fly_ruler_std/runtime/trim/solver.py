@@ -12,6 +12,7 @@ import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core import CompiledModel, VariableInfo
+from fly_ruler_core.runtime.backend import CasadiArray
 
 from .result import TrimResult
 from .spec import TrimSpec
@@ -30,7 +31,7 @@ class TrimSolver:
     Unspecified quaternion and rotation-matrix initial guesses use identity storage.
     """
 
-    def __init__(self, model: CompiledModel[ca.SX], spec: TrimSpec):
+    def __init__(self, model: CompiledModel[CasadiArray], spec: TrimSpec):
         self.model = model
         self.spec = spec
 

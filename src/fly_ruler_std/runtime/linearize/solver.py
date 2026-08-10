@@ -12,6 +12,7 @@ import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core import CompiledModel
+from fly_ruler_core.runtime.backend import CasadiArray
 
 from fly_ruler_std.runtime.trim.solver import _build_slices
 
@@ -29,7 +30,7 @@ class LinearizationSolver:
     注意: 模型必须使用 ``CompilerSpec(backend=fr.backends.casadi)`` 编译。
     """
 
-    def __init__(self, model: CompiledModel[ca.SX], spec: LinearizationSpec):
+    def __init__(self, model: CompiledModel[CasadiArray], spec: LinearizationSpec):
         self.model = model
         self.spec = spec
 
