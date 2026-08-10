@@ -41,7 +41,7 @@ class TestLazyMissingBackend:
     )
     def test_casadi_proxy_raises_on_array_ops(self):
         with pytest.raises(ImportError, match="Backend 'casadi' is not available"):
-            fr.backends.casadi.vector([1.0, 2.0])
+            fr.backends.casadi.array([1.0, 2.0], (2,))
 
 
 class TestBackendTypes:

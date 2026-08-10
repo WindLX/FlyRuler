@@ -18,14 +18,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import perf_counter
-from typing import Any, Generic, TypeVar, cast
+from typing import Any, Generic, TypeVar, cast, overload
 
 from ._core import PyCompiledPlan, PyCompiler, PyIrBuilder
 from .artifact_store import (
     BackendArtifactSpec,
     _ArtifactStore,
 )
-from .artifacts import ArtifactCachePolicy, ArtifactFile, GeneratedModule
+from .artifacts import ArtifactCachePolicy, ArtifactFile
 from .backend_spec import Backend
 from .basic import SO3Integrator
 from .payloads import PAYLOADS
@@ -35,9 +35,11 @@ from .progress import (
     _CompilationReporter,
 )
 from .runtime import CompiledModel
+from .runtime.backend import CasadiArray
 from .runtime.model import render_layout_markdown
 
 ArrayT = TypeVar("ArrayT")
+LoadArrayT = TypeVar("LoadArrayT")
 
 
 def _default_backend() -> Backend[Any]:
@@ -113,14 +115,11 @@ class Compiler(Generic[ArrayT]):
             if plan.has_errors:
                 raise ValueError(self._format_compiler_diagnostics(plan))
             started = perf_counter()
-            module = cast(
-                GeneratedModule[ArrayT],
-                self.spec.backend.create_codegen().compile(
-                    plan,
-                    dt=self.spec.dt,
-                    integrator=integrator,
-                    so3_integrator=self.spec.so3_integrator,
-                ),
+            module = self.spec.backend.create_codegen().compile(
+                plan,
+                dt=self.spec.dt,
+                integrator=integrator,
+                so3_integrator=self.spec.so3_integrator,
             )
             reporter.event(
                 "backend",
@@ -176,12 +175,9 @@ class Compiler(Generic[ArrayT]):
                 level="summary",
             )
             started = perf_counter()
-            model = cast(
-                CompiledModel[ArrayT],
-                self.load_artifact(
-                    location.manifest_path,
-                    backend=cast(Backend[object], self.spec.backend),
-                ),
+            model = self.load_artifact(
+                location.manifest_path,
+                backend=self.spec.backend,
             )
             reporter.event(
                 "restore",
@@ -244,12 +240,9 @@ class Compiler(Generic[ArrayT]):
                     level="summary",
                 )
                 started = perf_counter()
-                model = cast(
-                    CompiledModel[ArrayT],
-                    self.load_artifact(
-                        location.manifest_path,
-                        backend=cast(Backend[object], self.spec.backend),
-                    ),
+                model = self.load_artifact(
+                    location.manifest_path,
+                    backend=self.spec.backend,
                 )
                 reporter.event(
                     "restore",
@@ -295,14 +288,11 @@ class Compiler(Generic[ArrayT]):
                 plan = cached_plan
 
             started = perf_counter()
-            module = cast(
-                GeneratedModule[ArrayT],
-                self.spec.backend.create_codegen().compile(
-                    plan,
-                    dt=self.spec.dt,
-                    integrator=integrator,
-                    so3_integrator=self.spec.so3_integrator,
-                ),
+            module = self.spec.backend.create_codegen().compile(
+                plan,
+                dt=self.spec.dt,
+                integrator=integrator,
+                so3_integrator=self.spec.so3_integrator,
             )
             reporter.event(
                 "backend",
@@ -322,7 +312,7 @@ class Compiler(Generic[ArrayT]):
 
                 started = perf_counter()
                 persist_casadi_functions(
-                    cast(CompiledModel[Any], model), location.backend_dir
+                    cast(CompiledModel[CasadiArray], model), location.backend_dir
                 )
                 reporter.event(
                     "casadi",
@@ -335,7 +325,7 @@ class Compiler(Generic[ArrayT]):
                 source=source,
                 plan=plan,
                 plan_bytes=bytes(plan.to_artifact_bytes()),
-                module=cast(GeneratedModule[object], module),
+                module=module,
                 location=location,
                 spec=artifact_spec,
             )
@@ -361,11 +351,27 @@ class Compiler(Generic[ArrayT]):
             return model
 
     @staticmethod
+    @overload
     def load_artifact(
         path: str | Path,
         *,
-        backend: Backend[object] | None = None,
-    ) -> CompiledModel[object]:
+        backend: Backend[LoadArrayT],
+    ) -> CompiledModel[LoadArrayT]: ...
+
+    @staticmethod
+    @overload
+    def load_artifact(
+        path: str | Path,
+        *,
+        backend: None = None,
+    ) -> CompiledModel[object]: ...
+
+    @staticmethod
+    def load_artifact(
+        path: str | Path,
+        *,
+        backend: Backend[Any] | None = None,
+    ) -> CompiledModel[Any]:
         """Restore a backend model from a recursively validated artifact."""
         artifact = _ArtifactStore(Path(path).resolve().parent).open(
             path, expected_kind="backend"
@@ -376,10 +382,10 @@ class Compiler(Generic[ArrayT]):
         if backend is None:
             from . import backends
 
-            known: dict[str, Backend[object]] = {
-                "numpy": cast(Backend[object], backends.numpy),
-                "casadi": cast(Backend[object], backends.casadi),
-                "jax": cast(Backend[object], backends.jax),
+            known: dict[str, Backend[Any]] = {
+                "numpy": backends.numpy,
+                "casadi": backends.casadi,
+                "jax": backends.jax,
             }
             if backend_name not in known:
                 raise ValueError(

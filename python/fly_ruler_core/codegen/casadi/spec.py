@@ -14,7 +14,7 @@ from typing import Literal
 from ...artifacts import ArtifactCachePolicy
 from ...progress import CompilationVerbosity
 
-NativeBuildType = Literal["Debug", "Release", "RelWithDebInfo", "MinSizeRel"]
+type NativeBuildType = Literal["Debug", "Release", "RelWithDebInfo", "MinSizeRel"]
 
 
 @dataclass(frozen=True)

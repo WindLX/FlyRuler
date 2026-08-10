@@ -12,10 +12,9 @@ from __future__ import annotations
 
 from typing import overload
 
-import casadi as ca
-
 import fly_ruler_core as fr
 from fly_ruler_core import CompiledModel
+from fly_ruler_core.runtime.backend import CasadiArray
 
 from .native import NativeArray, codegen_native
 from .project import CodegenProject, codegen_project
@@ -29,19 +28,19 @@ from .spec import (
 
 @overload
 def codegen(
-    model: CompiledModel[ca.SX], spec: NativeCodegenSpec
+    model: CompiledModel[CasadiArray], spec: NativeCodegenSpec
 ) -> CompiledModel[NativeArray]: ...
 
 
 @overload
 def codegen(
-    model: CompiledModel[ca.SX],
+    model: CompiledModel[CasadiArray],
     spec: CppProjectCodegenSpec | Px4ModuleCodegenSpec,
 ) -> CodegenProject: ...
 
 
 def codegen(
-    model: CompiledModel[ca.SX], spec: CodegenSpec
+    model: CompiledModel[CasadiArray], spec: CodegenSpec
 ) -> CompiledModel[NativeArray] | CodegenProject:
     """Generate one target from a CasADi backend artifact.
 

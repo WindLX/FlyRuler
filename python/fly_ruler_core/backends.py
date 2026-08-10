@@ -3,34 +3,34 @@
 from __future__ import annotations
 
 from importlib.util import find_spec
-from typing import TYPE_CHECKING, Any, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, cast
 
-from .backend_spec import Backend, MissingBackend, RuntimeOps
+from .backend_spec import Backend, BackendGenerator, MissingBackend, RuntimeOps
 
 if TYPE_CHECKING:
     from .runtime.backend import CasadiArray, JaxArray, NumpyArray
 else:
-    NumpyArray: TypeAlias = Any
-    JaxArray: TypeAlias = Any
-    CasadiArray: TypeAlias = Any
+    type NumpyArray = Any
+    type JaxArray = Any
+    type CasadiArray = Any
 
 
-def _numpy_codegen() -> Any:
+def _numpy_codegen() -> BackendGenerator[NumpyArray]:
     from .codegen.python import PythonBackend, PythonModuleGenerator
 
-    return PythonModuleGenerator(PythonBackend.NUMPY)
+    return PythonModuleGenerator[NumpyArray](PythonBackend.NUMPY)
 
 
-def _jax_codegen() -> Any:
+def _jax_codegen() -> BackendGenerator[JaxArray]:
     from .codegen.python import PythonBackend, PythonModuleGenerator
 
-    return PythonModuleGenerator(PythonBackend.JAX)
+    return PythonModuleGenerator[JaxArray](PythonBackend.JAX)
 
 
-def _casadi_codegen() -> Any:
+def _casadi_codegen() -> BackendGenerator[CasadiArray]:
     from .codegen.python import PythonBackend, PythonModuleGenerator
 
-    return PythonModuleGenerator(PythonBackend.CASADI)
+    return PythonModuleGenerator[CasadiArray](PythonBackend.CASADI)
 
 
 def _numpy_runtime() -> type[RuntimeOps[NumpyArray]]:

@@ -23,11 +23,11 @@ import hashlib
 import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Literal, TypeAlias, TypedDict, cast
+from typing import Literal, TypedDict, cast
 
 import numpy as np
 
-PayloadMode: TypeAlias = Literal["inline", "external", "metadata"]
+type PayloadMode = Literal["inline", "external", "metadata"]
 DEFAULT_EXTERNALIZE_THRESHOLD = 1024
 
 

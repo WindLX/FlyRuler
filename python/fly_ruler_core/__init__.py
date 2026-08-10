@@ -48,10 +48,12 @@ from .progress import (
     CompilationVerbosity,
 )
 from .runtime import (
+    BuildValue,
     CasadiArray,
     CompiledModel,
     JaxArray,
     NumpyArray,
+    RuntimeInput,
     VariableInfo,
     VariableView,
 )
@@ -107,6 +109,8 @@ __all__ = [
     "NumpyArray",
     "JaxArray",
     "CasadiArray",
+    "BuildValue",
+    "RuntimeInput",
     "VariableInfo",
     "VariableView",
 ]

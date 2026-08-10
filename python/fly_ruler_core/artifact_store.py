@@ -28,7 +28,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import TypeVar, cast
 
 from filelock import FileLock
 
@@ -40,6 +40,7 @@ from .payloads import PAYLOADS
 
 SCHEMA_VERSION = 2
 PLAN_SCHEMA_VERSION = 4
+ArrayT = TypeVar("ArrayT")
 
 
 @dataclass(frozen=True)
@@ -391,7 +392,7 @@ class _ArtifactStore:
         source: PyIrBuilder,
         plan: PyCompiledPlan,
         plan_bytes: bytes,
-        module: GeneratedModule[object],
+        module: GeneratedModule[ArrayT],
         location: BackendArtifactLocation,
         spec: BackendArtifactSpec,
     ) -> Artifact:

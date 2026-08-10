@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Generic, NoReturn, Protocol, TypeVar
+from typing import TYPE_CHECKING, Generic, NoReturn, Protocol, TypeVar
 
 from ._core import PyCompiledPlan
 from .artifacts import GeneratedModule, ResourceMap
@@ -25,8 +25,11 @@ from .basic import SO3Integrator
 
 ArrayT = TypeVar("ArrayT")
 
+if TYPE_CHECKING:
+    from .runtime.backend import BuildValue, NumpyArray
 
-class BackendGenerator(Protocol):
+
+class BackendGenerator(Protocol[ArrayT]):
     """Internal compiler boundary implemented by Python module generators."""
 
     def compile(
@@ -36,24 +39,27 @@ class BackendGenerator(Protocol):
         dt: float = 0.01,
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
-    ) -> GeneratedModule[object]: ...
+    ) -> GeneratedModule[ArrayT]: ...
 
     def restore(
         self,
         plan: PyCompiledPlan,
         source_code: str,
         resource_map: ResourceMap | None = None,
-    ) -> GeneratedModule[object]: ...
+    ) -> GeneratedModule[ArrayT]: ...
 
 
 class RuntimeOps(Protocol[ArrayT]):
-    """Flat-vector operations required by ``CompiledModel``."""
+    """Array operations required at the compiled-model runtime boundary.
+
+    Most methods keep values backend-native. ``to_numpy`` is the deliberate
+    ownership boundary used by host-side solvers, recorders, and user code.
+    Keeping it here gives CasADi and JAX one explicit place to define symbolic
+    rejection and writable-copy semantics.
+    """
 
     @staticmethod
-    def vector(data: Any) -> ArrayT: ...
-
-    @staticmethod
-    def matrix(data: Any) -> ArrayT: ...
+    def array(data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT: ...
 
     @staticmethod
     def zeros(shape: tuple[int, ...]) -> ArrayT: ...
@@ -65,7 +71,16 @@ class RuntimeOps(Protocol[ArrayT]):
     def reshape(x: ArrayT, shape: tuple[int, ...]) -> ArrayT: ...
 
     @staticmethod
+    def slice(x: ArrayT, start: int, stop: int) -> ArrayT: ...
+
+    @staticmethod
+    def size(x: ArrayT) -> int: ...
+
+    @staticmethod
     def concatenate(arrays: list[ArrayT], axis: int = 0) -> ArrayT: ...
+
+    @staticmethod
+    def to_numpy(data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray: ...
 
 
 @dataclass(frozen=True)
@@ -73,7 +88,7 @@ class Backend(Generic[ArrayT]):
     """A matched codegen + runtime backend pair."""
 
     name: str
-    codegen_factory: Callable[[], BackendGenerator]
+    codegen_factory: Callable[[], BackendGenerator[ArrayT]]
     runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
     _runtime: RuntimeOps[ArrayT] | None = field(default=None, init=False, repr=False)
 
@@ -85,11 +100,8 @@ class Backend(Generic[ArrayT]):
             object.__setattr__(self, "_runtime", runtime)
         return runtime
 
-    def vector(self, data: Any) -> ArrayT:
-        return self.runtime.vector(data)
-
-    def matrix(self, data: Any) -> ArrayT:
-        return self.runtime.matrix(data)
+    def array(self, data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT:
+        return self.runtime.array(data, shape)
 
     def zeros(self, shape: tuple[int, ...]) -> ArrayT:
         return self.runtime.zeros(shape)
@@ -100,10 +112,19 @@ class Backend(Generic[ArrayT]):
     def reshape(self, x: ArrayT, shape: tuple[int, ...]) -> ArrayT:
         return self.runtime.reshape(x, shape)
 
+    def slice(self, x: ArrayT, start: int, stop: int) -> ArrayT:
+        return self.runtime.slice(x, start, stop)
+
+    def size(self, x: ArrayT) -> int:
+        return self.runtime.size(x)
+
     def concatenate(self, arrays: list[ArrayT], axis: int = 0) -> ArrayT:
         return self.runtime.concatenate(arrays, axis=axis)
 
-    def create_codegen(self) -> BackendGenerator:
+    def to_numpy(self, data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray:
+        return self.runtime.to_numpy(data, copy=copy)
+
+    def create_codegen(self) -> BackendGenerator[ArrayT]:
         return self.codegen_factory()
 
 
@@ -123,10 +144,7 @@ class MissingBackend(Generic[ArrayT]):
     def runtime(self) -> RuntimeOps[ArrayT]:
         self._raise()
 
-    def vector(self, data: Any) -> ArrayT:
-        self._raise()
-
-    def matrix(self, data: Any) -> ArrayT:
+    def array(self, data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT:
         self._raise()
 
     def zeros(self, shape: tuple[int, ...]) -> ArrayT:
@@ -138,10 +156,19 @@ class MissingBackend(Generic[ArrayT]):
     def reshape(self, x: ArrayT, shape: tuple[int, ...]) -> ArrayT:
         self._raise()
 
+    def slice(self, x: ArrayT, start: int, stop: int) -> ArrayT:
+        self._raise()
+
+    def size(self, x: ArrayT) -> int:
+        self._raise()
+
     def concatenate(self, arrays: list[ArrayT], axis: int = 0) -> ArrayT:
         self._raise()
 
-    def create_codegen(self) -> BackendGenerator:
+    def to_numpy(self, data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray:
+        self._raise()
+
+    def create_codegen(self) -> BackendGenerator[ArrayT]:
         self._raise()
 
 

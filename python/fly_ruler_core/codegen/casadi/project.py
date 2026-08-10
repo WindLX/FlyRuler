@@ -16,21 +16,19 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from fly_ruler_core import CompiledModel
 
 from ...artifact_store import _ArtifactStore
 from ...artifacts import Artifact, ArtifactFile
 from ...progress import CompilationReport, _CompilationReporter
+from ...runtime.backend import CasadiArray
 from .functions import load_or_create_casadi_functions
 from .spec import CppProjectCodegenSpec, Px4ModuleCodegenSpec
 
-CodegenProjectTarget = Literal["cpp_project", "px4_module"]
+type CodegenProjectTarget = Literal["cpp_project", "px4_module"]
 _TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
-
-if TYPE_CHECKING:
-    import casadi as ca
 
 
 @dataclass(frozen=True)
@@ -45,7 +43,7 @@ class CodegenProject:
 
 
 def codegen_project(
-    model: CompiledModel[ca.SX],
+    model: CompiledModel[CasadiArray],
     spec: CppProjectCodegenSpec | Px4ModuleCodegenSpec,
 ) -> CodegenProject:
     """Generate, cache, and export a complete C++ or PX4 source project.

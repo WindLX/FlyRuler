@@ -56,6 +56,16 @@ class _NumpyMiniBackend:
         return np.asarray(data, dtype=float)
 
     @staticmethod
+    def array(data: Any, shape: tuple[int, ...]) -> np.ndarray:
+        value = np.asarray(data, dtype=float)
+        expected_size = int(np.prod(shape))
+        if value.size != expected_size:
+            raise ValueError(
+                f"expected {expected_size} values for shape {shape}, got {value.size}"
+            )
+        return value.reshape(shape)
+
+    @staticmethod
     def zeros(shape: tuple[int, ...]) -> np.ndarray:
         return np.zeros(shape)
 
@@ -78,6 +88,14 @@ class _NumpyMiniBackend:
     @staticmethod
     def reshape(x: Any, shape: tuple[int, ...]) -> np.ndarray:
         return np.reshape(x, shape)
+
+    @staticmethod
+    def slice(x: np.ndarray, start: int, stop: int) -> np.ndarray:
+        return x[start:stop]
+
+    @staticmethod
+    def size(x: np.ndarray) -> int:
+        return int(x.size)
 
     @staticmethod
     def concatenate(arrays: list[np.ndarray], axis: int = 0) -> np.ndarray:

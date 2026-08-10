@@ -12,8 +12,8 @@ import sys
 from dataclasses import dataclass
 from typing import Literal
 
-JaxPlatform = Literal["cpu", "gpu", "tpu"]
-JaxAllocator = Literal["default", "platform", "bfc", "cuda_async"]
+type JaxPlatform = Literal["cpu", "gpu", "tpu"]
+type JaxAllocator = Literal["default", "platform", "bfc", "cuda_async"]
 
 
 @dataclass(frozen=True, slots=True)

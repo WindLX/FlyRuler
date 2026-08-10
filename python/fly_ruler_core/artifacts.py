@@ -18,12 +18,23 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Generic, Literal, Protocol, TypeAlias, TypedDict, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Literal,
+    Protocol,
+    TypedDict,
+    TypeVar,
+)
 
 ArrayT = TypeVar("ArrayT")
 ArrayCovT = TypeVar("ArrayCovT", covariant=True)
-ArtifactKind = Literal["system", "plan", "backend", "native", "project"]
-ArtifactCachePolicy = Literal["reuse", "rebuild", "readonly", "off"]
+type ArtifactKind = Literal["system", "plan", "backend", "native", "project"]
+type ArtifactCachePolicy = Literal["reuse", "rebuild", "readonly", "off"]
+
+if TYPE_CHECKING:
+    from .runtime.backend import RuntimeInput
 
 
 class ArtifactFile(StrEnum):
@@ -122,11 +133,11 @@ class StepFn(Protocol[ArrayT]):
 
     def __call__(
         self,
-        t0: Any,
-        x0: ArrayT,
-        xd0: ArrayT,
-        u: ArrayT,
-        p: ArrayT,
+        t0: float | RuntimeInput[ArrayT],
+        x0: RuntimeInput[ArrayT],
+        xd0: RuntimeInput[ArrayT],
+        u: RuntimeInput[ArrayT],
+        p: RuntimeInput[ArrayT],
     ) -> tuple[ArrayT, ArrayT, ArrayT, ArrayT]: ...
 
 
@@ -135,11 +146,11 @@ class DiscreteFn(Protocol[ArrayT]):
 
     def __call__(
         self,
-        t0: Any,
-        x0: ArrayT,
-        xd0: ArrayT,
-        u: ArrayT,
-        p: ArrayT,
+        t0: float | RuntimeInput[ArrayT],
+        x0: RuntimeInput[ArrayT],
+        xd0: RuntimeInput[ArrayT],
+        u: RuntimeInput[ArrayT],
+        p: RuntimeInput[ArrayT],
     ) -> tuple[ArrayT, ArrayT, ArrayT, ArrayT]: ...
 
 
@@ -148,11 +159,11 @@ class ConstrainFn(Protocol[ArrayT]):
 
     def __call__(
         self,
-        t0: Any,
-        x0: ArrayT,
-        xd0: ArrayT,
-        u: ArrayT,
-        p: ArrayT,
+        t0: float | RuntimeInput[ArrayT],
+        x0: RuntimeInput[ArrayT],
+        xd0: RuntimeInput[ArrayT],
+        u: RuntimeInput[ArrayT],
+        p: RuntimeInput[ArrayT],
     ) -> ArrayT: ...
 
 
@@ -179,7 +190,7 @@ class ResourceSpec(TypedDict, total=False):
     output_shape: tuple[int, ...]
 
 
-ResourceMap: TypeAlias = dict[str, ResourceSpec]
+type ResourceMap = dict[str, ResourceSpec]
 
 
 @dataclass

@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from enum import StrEnum
 from math import prod
-from typing import cast
+from typing import TypeVar, cast
 
 from ..._core import (
     PyBlockContext,
@@ -51,6 +51,7 @@ from .templates import render
 _Emitter = Callable[[str], None]
 _TemplateItem = dict[str, object]
 _LayoutItem = tuple[str, int, int, list[int]]
+ArrayT = TypeVar("ArrayT")
 
 
 class PythonBackend(StrEnum):
@@ -61,7 +62,7 @@ class PythonBackend(StrEnum):
     JAX = "jax"
 
 
-class PythonModuleGenerator:
+class PythonModuleGenerator[ArrayT]:
     """Generate and restore one NumPy, CasADi, or JAX Python module.
 
     The generator is configured by an explicit enum instead of subclass hooks.
@@ -279,7 +280,7 @@ class PythonModuleGenerator:
         dt: float = 0.01,
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
-    ) -> GeneratedModule[object]:
+    ) -> GeneratedModule[ArrayT]:
         """Generate a complete Python module from *plan*.
 
         Rendering and execution stay separate so ArtifactStore can restore a
@@ -301,7 +302,7 @@ class PythonModuleGenerator:
         plan: PyCompiledPlan,
         source_code: str,
         resource_map: ResourceMap | None = None,
-    ) -> GeneratedModule[object]:
+    ) -> GeneratedModule[ArrayT]:
         """Execute a persisted generated source without lowering the plan again."""
 
         # Execute the generated code to extract callables.
@@ -330,10 +331,10 @@ class PythonModuleGenerator:
 
         return GeneratedModule(
             source_code=source_code,
-            continuous_fn=cast(StepFn[object], continuous_fn),
-            discrete_fn=cast(DiscreteFn[object], namespace.get("discrete_fn")),
-            constrain_fn=cast(ConstrainFn[object], namespace.get("constrain_fn")),
-            default_p_fn=cast(DefaultPFn[object], namespace.get("default_p")),
+            continuous_fn=cast(StepFn[ArrayT], continuous_fn),
+            discrete_fn=cast(DiscreteFn[ArrayT], namespace.get("discrete_fn")),
+            constrain_fn=cast(ConstrainFn[ArrayT], namespace.get("constrain_fn")),
+            default_p_fn=cast(DefaultPFn[ArrayT], namespace.get("default_p")),
             n_x=dims.n_continuous_states,
             n_xdot=n_xdot,
             n_xd=n_xd,

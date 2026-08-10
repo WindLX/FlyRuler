@@ -14,41 +14,53 @@ parameters and outputs, which is why the conversion is documented at this
 boundary rather than hidden in individual models.
 
 CasADi and JAX imports remain lazy so the base NumPy installation can import
-core without optional dependencies.  JAX arrays returned here are immutable;
-``np.asarray(jax_array)`` may be a read-only zero-copy view.  Callers needing
-writable host storage must explicitly copy it.
+core without optional dependencies. JAX arrays returned here are immutable;
+``np.asarray(jax_array)`` may be a read-only zero-copy view.
+``CompiledModel.to_numpy`` is the explicit ownership boundary for callers that
+need predictable writable host storage.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
-NumpyArray: TypeAlias = NDArray[np.float64]
+type NumpyArray = NDArray[np.float64]
+
+# ``BuildValue`` is deliberately broader than a generated function input. It
+# is accepted at VariableView.build() and the explicit host-transfer boundary,
+# where scalar/list/tuple convenience values are converted once.
+# Numerical execution stays backend-native, while ``RuntimeInput`` additionally
+# acknowledges the common and well-defined case where a NumPy operating point
+# is passed to a CasADi or JAX generated function.
+type BuildValue[ArrayT] = ArrayT | ArrayLike
+type RuntimeInput[ArrayT] = ArrayT | NumpyArray
 
 if TYPE_CHECKING:
     import casadi as ca
     import jax
 
-    JaxArray: TypeAlias = jax.Array
-    CasadiArray: TypeAlias = ca.SX | ca.DM | ca.MX
+    type JaxArray = jax.Array
+    type CasadiArray = ca.SX | ca.DM | ca.MX
 else:
-    JaxArray: TypeAlias = Any
-    CasadiArray: TypeAlias = Any
+    type JaxArray = Any
+    type CasadiArray = Any
 
 
 class NumPyRuntime:
     """NumPy implementation for flat-vector ops."""
 
     @staticmethod
-    def vector(data: Any) -> NumpyArray:
-        return np.asarray(data, dtype=float).flatten()
-
-    @staticmethod
-    def matrix(data: Any) -> NumpyArray:
-        return np.asarray(data, dtype=float)
+    def array(data: BuildValue[NumpyArray], shape: tuple[int, ...]) -> NumpyArray:
+        value = np.asarray(data, dtype=np.float64)
+        expected_size = int(np.prod(shape, dtype=np.int64))
+        if value.size != expected_size:
+            raise ValueError(
+                f"expected {expected_size} values for shape {shape}, got {value.size}"
+            )
+        return value.reshape(shape)
 
     @staticmethod
     def zeros(shape: tuple[int, ...]) -> NumpyArray:
@@ -63,8 +75,22 @@ class NumPyRuntime:
         return np.reshape(x, shape)
 
     @staticmethod
+    def slice(x: NumpyArray, start: int, stop: int) -> NumpyArray:
+        return x[start:stop]
+
+    @staticmethod
+    def size(x: NumpyArray) -> int:
+        return int(x.size)
+
+    @staticmethod
     def concatenate(arrays: list[NumpyArray], axis: int = 0) -> NumpyArray:
         return np.concatenate(arrays, axis=axis)
+
+    @staticmethod
+    def to_numpy(data: BuildValue[NumpyArray], *, copy: bool = True) -> NumpyArray:
+        if copy:
+            return np.array(data, dtype=np.float64, order="C", copy=True)
+        return np.asarray(data, dtype=np.float64, order="C")
 
 
 class CasADiRuntime:
@@ -82,16 +108,31 @@ class CasADiRuntime:
         return ca
 
     @staticmethod
-    def vector(data: Any) -> CasadiArray:
+    def array(data: BuildValue[CasadiArray], shape: tuple[int, ...]) -> CasadiArray:
         ca = CasADiRuntime._require_casadi()
+        expected_size = int(np.prod(shape, dtype=np.int64))
 
-        return ca.vec(ca.vertcat(data))
+        # CasADi symbolic matrices must not be passed through ``ca.DM``: doing
+        # so either rejects SX/MX or destroys their symbolic identity.  This is
+        # the one optional-library boundary where an explicit type check is
+        # required.  Host values are converted to DM; native SX/DM/MX values
+        # pass through unchanged.
+        if isinstance(data, ca.SX | ca.DM | ca.MX):
+            value = data
+        else:
+            value = ca.DM(np.asarray(data, dtype=np.float64))
+        if int(value.numel()) != expected_size:
+            raise ValueError(
+                f"expected {expected_size} values for shape {shape}, "
+                f"got {int(value.numel())}"
+            )
 
-    @staticmethod
-    def matrix(data: Any) -> CasadiArray:
-        ca = CasADiRuntime._require_casadi()
-
-        return ca.DM(data)
+        # FlyRuler's public flat ABI is row-major.  Flattening via vec(value.T)
+        # and applying the inverse reshape canonicalizes row/column vectors,
+        # host matrices, and symbolic matrices without changing their backend
+        # type or transposing their physical layout.
+        flat = ca.vec(value.T)
+        return CasADiRuntime.reshape(flat, shape)
 
     @staticmethod
     def zeros(shape: tuple[int, ...]) -> CasadiArray:
@@ -123,12 +164,38 @@ class CasADiRuntime:
         return ca.reshape(x, shape[1], shape[0]).T
 
     @staticmethod
+    def slice(x: CasadiArray, start: int, stop: int) -> CasadiArray:
+        return x[start:stop]
+
+    @staticmethod
+    def size(x: CasadiArray) -> int:
+        return int(x.numel())
+
+    @staticmethod
     def concatenate(arrays: list[CasadiArray], axis: int = 0) -> CasadiArray:
         ca = CasADiRuntime._require_casadi()
 
         if axis == 0:
             return ca.vertcat(*arrays)
         return ca.horzcat(*arrays)
+
+    @staticmethod
+    def to_numpy(data: BuildValue[CasadiArray], *, copy: bool = True) -> NumpyArray:
+        ca = CasADiRuntime._require_casadi()
+
+        # SX/MX may describe a constant expression or a graph with free
+        # symbols. NumPy cannot represent the latter without destroying its
+        # meaning, so reject it explicitly at the host boundary.
+        if isinstance(data, ca.SX | ca.MX) and not bool(data.is_constant()):
+            raise TypeError(
+                "cannot convert a symbolic CasADi value with free variables "
+                "to a NumPy array; evaluate it first"
+            )
+        if isinstance(data, ca.SX | ca.MX):
+            data = ca.evalf(data)
+        if copy:
+            return np.array(data, dtype=np.float64, order="C", copy=True)
+        return np.asarray(data, dtype=np.float64, order="C")
 
 
 class JAXRuntime:
@@ -146,16 +213,16 @@ class JAXRuntime:
         return jnp
 
     @staticmethod
-    def vector(data: Any) -> JaxArray:
+    def array(data: BuildValue[JaxArray], shape: tuple[int, ...]) -> JaxArray:
         jnp = JAXRuntime._require_jax()
-
-        return cast(JaxArray, jnp.asarray(data, dtype=float).flatten())
-
-    @staticmethod
-    def matrix(data: Any) -> JaxArray:
-        jnp = JAXRuntime._require_jax()
-
-        return cast(JaxArray, jnp.asarray(data, dtype=float))
+        value = jnp.asarray(data, dtype=float)
+        expected_size = int(np.prod(shape, dtype=np.int64))
+        if int(value.size) != expected_size:
+            raise ValueError(
+                f"expected {expected_size} values for shape {shape}, "
+                f"got {int(value.size)}"
+            )
+        return cast(JaxArray, jnp.reshape(value, shape))
 
     @staticmethod
     def zeros(shape: tuple[int, ...]) -> JaxArray:
@@ -176,7 +243,28 @@ class JAXRuntime:
         return cast(JaxArray, jnp.reshape(x, shape))
 
     @staticmethod
+    def slice(x: JaxArray, start: int, stop: int) -> JaxArray:
+        return x[start:stop]
+
+    @staticmethod
+    def size(x: JaxArray) -> int:
+        return int(x.size)
+
+    @staticmethod
     def concatenate(arrays: list[JaxArray], axis: int = 0) -> JaxArray:
         jnp = JAXRuntime._require_jax()
 
         return cast(JaxArray, jnp.concatenate(arrays, axis=axis))
+
+    @staticmethod
+    def to_numpy(data: BuildValue[JaxArray], *, copy: bool = True) -> NumpyArray:
+        JAXRuntime._require_jax()
+        import jax
+
+        # device_get synchronizes onto the host. Its NumPy view may still
+        # alias immutable JAX storage, so copy=True performs the ownership
+        # transfer promised by the public runtime API.
+        host_value = jax.device_get(data)
+        if copy:
+            return np.array(host_value, dtype=np.float64, order="C", copy=True)
+        return np.asarray(host_value, dtype=np.float64, order="C")

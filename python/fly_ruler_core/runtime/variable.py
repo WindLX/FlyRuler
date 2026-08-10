@@ -16,13 +16,18 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, TypeVar, cast
+from typing import Any, Literal, TypeVar, cast, overload
+
+import numpy as np
+from numpy.typing import NDArray
 
 from .._core import PyVariableRefPlan, PyVariableSpacePlan
 from ..backend_spec import Backend
 from ..basic import ManifoldType, SO3Representation
+from .backend import BuildValue
 
 ArrayT = TypeVar("ArrayT")
+NumpyDTypeT = TypeVar("NumpyDTypeT", bound=np.generic)
 
 
 @dataclass(frozen=True)
@@ -61,7 +66,7 @@ class VariableView[ArrayT]:
         *,
         plan: PyVariableSpacePlan,
         backend: Backend[ArrayT],
-        defaults: Mapping[str, object] | None = None,
+        defaults: Mapping[str, BuildValue[ArrayT]] | None = None,
         buildable: bool = True,
         readable: bool = True,
     ):
@@ -157,7 +162,7 @@ class VariableView[ArrayT]:
 
     def build(
         self,
-        values: Mapping[str | VariableInfo, Any] | None = None,
+        values: Mapping[str | VariableInfo, BuildValue[ArrayT]] | None = None,
     ) -> ArrayT:
         """
         Return a flat vector of values for all parameter variables, filling
@@ -181,34 +186,47 @@ class VariableView[ArrayT]:
         for item in self._items:
             path = item.info.path
             if path in values_by_path:
-                parts.append(
-                    self._backend.flatten(
-                        VariableView._to_backend_value(
-                            self._backend, values_by_path[path]
-                        )
-                    )
-                )
+                value = values_by_path[path]
             elif path in self._defaults:
-                parts.append(
-                    self._backend.flatten(
-                        VariableView._to_backend_value(
-                            self._backend, self._defaults[path]
-                        )
-                    )
-                )
+                value = self._defaults[path]
             else:
                 parts.append(self._backend.zeros((item.size,)))
+                continue
+
+            try:
+                backend_value = self._backend.array(value, item.info.dim)
+            except ValueError as error:
+                raise ValueError(
+                    f"invalid value for {self.kind} variable {path!r}: {error}"
+                ) from error
+            parts.append(self._backend.flatten(backend_value))
 
         if not parts:
             return self._backend.zeros((self.total_size,))
         return self._backend.concatenate(parts, axis=0)
 
+    @overload
+    def read(
+        self,
+        flat: NDArray[NumpyDTypeT],
+        *,
+        by: Literal["name", "path"] = "name",
+    ) -> dict[str, NDArray[NumpyDTypeT]]: ...
+
+    @overload
     def read(
         self,
         flat: ArrayT,
         *,
         by: Literal["name", "path"] = "name",
-    ) -> dict[str, ArrayT]:
+    ) -> dict[str, ArrayT]: ...
+
+    def read(
+        self,
+        flat: ArrayT | NDArray[Any],
+        *,
+        by: Literal["name", "path"] = "name",
+    ) -> dict[str, ArrayT] | dict[str, NDArray[Any]]:
         """
         Return a dict of variable slices from a flat vector,
         reshaped to their original dimensions.
@@ -227,18 +245,37 @@ class VariableView[ArrayT]:
         if by not in {"name", "path"}:
             raise ValueError("VariableView.read(by=...) must be 'name' or 'path'.")
 
-        result: dict[str, ArrayT] = {}
-        flat_any = cast(Any, flat)
-        for item in self._items:
-            sliced = flat_any[item.start : item.start + item.size]
+        if isinstance(flat, np.ndarray):
+            if flat.size != self.total_size:
+                raise ValueError(
+                    f"expected flat {self.kind} vector with {self.total_size} values, "
+                    f"got {flat.size}"
+                )
+            host_result: dict[str, NDArray[Any]] = {}
+            for item in self._items:
+                host_sliced = flat[item.start : item.start + item.size]
+                if len(item.info.dim) > 1:
+                    host_sliced = host_sliced.reshape(item.info.dim)
+                key = item.info.name if by == "name" else item.info.path
+                host_result[key] = host_sliced
+            return host_result
 
-            # reshape to original shape if not 1-D
-            shape = list(item.info.dim)
-            if len(shape) > 1 or (len(shape) == 1 and shape[0] > 1):
-                sliced = self._backend.reshape(sliced, tuple(shape))
+        if self._backend.size(flat) != self.total_size:
+            raise ValueError(
+                f"expected flat {self.kind} vector with {self.total_size} values, "
+                f"got {self._backend.size(flat)}"
+            )
+        result: dict[str, ArrayT] = {}
+        for item in self._items:
+            backend_sliced = self._backend.slice(
+                flat, item.start, item.start + item.size
+            )
+
+            if len(item.info.dim) > 1:
+                backend_sliced = self._backend.reshape(backend_sliced, item.info.dim)
 
             key = item.info.name if by == "name" else item.info.path
-            result[key] = sliced
+            result[key] = backend_sliced
         return result
 
     def default(self) -> ArrayT:
@@ -262,8 +299,8 @@ class VariableView[ArrayT]:
         return slice(item.start, item.start + item.size)
 
     def _normalize_values(
-        self, values: Mapping[str | VariableInfo, Any]
-    ) -> dict[str, Any]:
+        self, values: Mapping[str | VariableInfo, BuildValue[ArrayT]]
+    ) -> dict[str, BuildValue[ArrayT]]:
         """
         Normalize a mapping of variable paths, names, or VariableInfo objects to
         a mapping of variable paths to values.  Raises KeyError for unknown
@@ -276,7 +313,7 @@ class VariableView[ArrayT]:
         Returns:
             A dictionary mapping variable paths to their corresponding values.
         """
-        path_values: dict[str, Any] = {}
+        path_values: dict[str, BuildValue[ArrayT]] = {}
         for key, value in values.items():
             if isinstance(key, VariableInfo):
                 self._ensure_known_path(key.path)
@@ -306,16 +343,3 @@ class VariableView[ArrayT]:
     def _ensure_known_path(self, path: str) -> None:
         if path not in self._by_path:
             raise KeyError(f"Unknown {self.kind} variable path '{path}'.")
-
-    @staticmethod
-    def _to_backend_value(backend: Backend[ArrayT], value: Any) -> ArrayT:
-        shape = getattr(value, "shape", None)
-        if shape is not None and len(shape) > 1:
-            return backend.matrix(value)
-        if (
-            isinstance(value, list | tuple)
-            and len(value) > 0
-            and isinstance(value[0], list | tuple)
-        ):
-            return backend.matrix(value)
-        return backend.vector(value)

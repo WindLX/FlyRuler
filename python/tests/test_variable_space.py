@@ -8,6 +8,7 @@ from typing import Any
 
 import fly_ruler_core as fr
 import numpy as np
+import pytest
 
 
 class _NumpyMiniBackend:
@@ -163,6 +164,139 @@ def test_variable_space_qualifies_conflicting_auto_names() -> None:
     # build with qualified names
     p_flat = model.p.build({"a.gain": np.array([1.0]), "b.gain": np.array([3.0])})
     np.testing.assert_allclose(p_flat, np.array([1.0, 3.0]))
+
+
+def _matrix_io_system() -> fr.PyIrBuilder:
+    @fr.system
+    def Sys() -> None:
+        fr.input("vector", (2,))
+        fr.input("matrix", (2, 2))
+        fr.export()
+
+    return Sys(name="matrix_io")
+
+
+@pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
+def test_reading_numpy_host_vector_preserves_numpy_values(backend_name: str) -> None:
+    backend = {
+        "numpy": fr.backends.numpy,
+        "casadi": fr.backends.casadi,
+        "jax": fr.backends.jax,
+    }[backend_name]
+    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
+        _matrix_io_system()
+    )
+
+    flat = np.arange(model.n_u, dtype=np.float64)
+    values = model.u.read(flat, by="path")
+
+    assert all(isinstance(value, np.ndarray) for value in values.values())
+    np.testing.assert_array_equal(
+        values["Root::vector"], flat[model.u.slice_for("Root::vector")]
+    )
+    np.testing.assert_array_equal(
+        values["Root::matrix"],
+        flat[model.u.slice_for("Root::matrix")].reshape(2, 2),
+    )
+
+
+def test_casadi_build_and_read_preserve_symbolic_matrix_type() -> None:
+    ca = pytest.importorskip("casadi")
+    model = fr.Compiler(
+        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
+    ).compile(_matrix_io_system())
+    vector = ca.SX.sym("vector", 2)
+    matrix = ca.SX.sym("matrix", 2, 2)
+
+    flat = model.u.build({"Root::vector": vector, "Root::matrix": matrix})
+    values = model.u.read(flat, by="path")
+
+    assert isinstance(flat, ca.SX)
+    assert isinstance(values["Root::vector"], ca.SX)
+    assert isinstance(values["Root::matrix"], ca.SX)
+    assert values["Root::vector"].shape == (2, 1)
+    assert values["Root::matrix"].shape == (2, 2)
+    recovered = ca.Function(
+        "recover",
+        [vector, matrix],
+        [values["Root::vector"], values["Root::matrix"]],
+    )
+    recovered_vector, recovered_matrix = recovered(
+        np.array([1.0, 2.0]), np.array([[3.0, 4.0], [5.0, 6.0]])
+    )
+    np.testing.assert_array_equal(np.asarray(recovered_vector).reshape(-1), [1.0, 2.0])
+    np.testing.assert_array_equal(
+        np.asarray(recovered_matrix), [[3.0, 4.0], [5.0, 6.0]]
+    )
+
+
+@pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
+def test_build_rejects_wrong_variable_size_with_path(backend_name: str) -> None:
+    backend = {
+        "numpy": fr.backends.numpy,
+        "casadi": fr.backends.casadi,
+        "jax": fr.backends.jax,
+    }[backend_name]
+    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
+        _matrix_io_system()
+    )
+
+    with pytest.raises(ValueError, match="Root::matrix.*expected 4 values"):
+        model.u.build({"Root::matrix": np.ones(3)})
+
+
+@pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
+def test_read_rejects_wrong_flat_vector_size(backend_name: str) -> None:
+    backend = {
+        "numpy": fr.backends.numpy,
+        "casadi": fr.backends.casadi,
+        "jax": fr.backends.jax,
+    }[backend_name]
+    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
+        _matrix_io_system()
+    )
+
+    with pytest.raises(ValueError, match=f"expected flat u vector with {model.n_u}"):
+        model.u.read(np.zeros(model.n_u - 1))
+
+
+@pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
+def test_to_numpy_returns_owned_c_order_float64_array(backend_name: str) -> None:
+    backend = {
+        "numpy": fr.backends.numpy,
+        "casadi": fr.backends.casadi,
+        "jax": fr.backends.jax,
+    }[backend_name]
+    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
+        _matrix_io_system()
+    )
+    backend_value = model.u.build(
+        {
+            "Root::vector": [1.0, 2.0],
+            "Root::matrix": [[3.0, 4.0], [5.0, 6.0]],
+        }
+    )
+
+    original = model.to_numpy(backend_value, copy=False).copy()
+    host = model.to_numpy(backend_value)
+
+    assert host.dtype == np.float64
+    assert host.flags.c_contiguous
+    assert host.flags.writeable
+    host.flat[0] = 42.0
+    np.testing.assert_array_equal(model.to_numpy(backend_value, copy=False), original)
+
+
+def test_to_numpy_rejects_symbolic_casadi_values() -> None:
+    ca = pytest.importorskip("casadi")
+    model = fr.Compiler(
+        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
+    ).compile(_matrix_io_system())
+
+    with pytest.raises(TypeError, match="free variables"):
+        model.to_numpy(ca.SX.sym("symbolic", 2))
+
+    np.testing.assert_array_equal(model.to_numpy(ca.MX([1.0, 2.0])), [[1.0], [2.0]])
 
 
 def test_old_runtime_symbols_are_not_public() -> None:

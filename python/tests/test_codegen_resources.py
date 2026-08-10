@@ -518,7 +518,7 @@ class TestCasADiResourceRuntime:
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiGenerator()
         module = gen.compile(plan, resource_map=resource_data)
-        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
+        model = CompiledModel(module, plan, backend=fr.backends.casadi)
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
@@ -554,7 +554,7 @@ class TestCasADiResourceRuntime:
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiGenerator()
         module = gen.compile(plan, resource_map=resource_data)
-        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
+        model = CompiledModel(module, plan, backend=fr.backends.casadi)
 
         u_flat = model.u.build({"alpha": np.array([1.0])})
         _, _, y_flat, _ = model.continuous_fn(
@@ -593,7 +593,7 @@ class TestJAXResourceRuntime:
         plan = PyCompiler.compile_from_builder(builder)
         gen = JAXGenerator()
         module = gen.compile(plan, resource_map=resource_data)
-        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
+        model = CompiledModel(module, plan, backend=fr.backends.jax)
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(

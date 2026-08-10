@@ -37,12 +37,13 @@ from fly_ruler_core import Artifact, ArtifactFile, CompiledModel, Compiler
 from ...artifact_store import _ArtifactStore
 from ...artifacts import ConstrainFn, DiscreteFn, GeneratedModule, StepFn
 from ...progress import _CompilationReporter
+from ...runtime.backend import CasadiArray
 from .builder import build_native_module, native_toolchain_info
 from .functions import load_or_create_casadi_functions
 from .spec import NativeCodegenSpec
 
 _NATIVE_TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "native_python"
-NativeArray = NDArray[np.float64]
+type NativeArray = NDArray[np.float64]
 
 
 class _NativeModule(Protocol):
@@ -62,7 +63,7 @@ class _NativeModule(Protocol):
 
 
 def generate_native_code(
-    model: CompiledModel[ca.SX],
+    model: CompiledModel[CasadiArray],
     spec: NativeCodegenSpec,
     output_dir: Path,
     module_name: str | None = None,
@@ -191,7 +192,7 @@ def _load_native_module(module_path: Path, module_name: str) -> _NativeModule:
 
 
 def _wrap_native_model(
-    source: CompiledModel[ca.SX],
+    source: CompiledModel[CasadiArray],
     native: _NativeModule,
     artifact: Artifact | None,
 ) -> CompiledModel[NativeArray]:
@@ -243,9 +244,9 @@ def _wrap_native_model(
 def _restore_native_artifact(path: Path) -> CompiledModel[NativeArray]:
     """Restore the extension and its parent CasADi model from one manifest."""
     artifact = _ArtifactStore(path.parent).open(path, expected_kind="native")
-    source = cast(
-        CompiledModel[ca.SX],
-        Compiler.load_artifact(artifact.dependency("backend").manifest_path),
+    source = Compiler.load_artifact(
+        artifact.dependency("backend").manifest_path,
+        backend=fr.backends.casadi,
     )
     module_name = artifact.metadata.get("module_name")
     if not isinstance(module_name, str):
@@ -255,7 +256,7 @@ def _restore_native_artifact(path: Path) -> CompiledModel[NativeArray]:
 
 
 def codegen_native(
-    model: CompiledModel[ca.SX], spec: NativeCodegenSpec
+    model: CompiledModel[CasadiArray], spec: NativeCodegenSpec
 ) -> CompiledModel[NativeArray]:
     """Compile or restore a CasADi model as a pybind11 extension.
 

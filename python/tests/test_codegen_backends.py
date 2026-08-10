@@ -853,7 +853,7 @@ class TestCrossBackendResources:
         # JAX
         gen_jax = JAXGenerator()
         mod_jax = gen_jax.compile(plan, resource_map=resource_data)
-        model_jax = CompiledModel(mod_jax, plan, backend=_NumpyMiniBackend.as_backend())
+        model_jax = CompiledModel(mod_jax, plan, backend=fr.backends.jax)
         u_jax = model_jax.u.build({"alpha": np.array([0.5])})
         _, _, y_jax, _ = model_jax.continuous_fn(
             0.0,
@@ -866,7 +866,7 @@ class TestCrossBackendResources:
         # CasADi
         gen_ca = CasADiGenerator()
         mod_ca = gen_ca.compile(plan, resource_map=resource_data)
-        model_ca = CompiledModel(mod_ca, plan, backend=_NumpyMiniBackend.as_backend())
+        model_ca = CompiledModel(mod_ca, plan, backend=fr.backends.casadi)
         u_ca = model_ca.u.build({"alpha": np.array([0.5])})
         _, _, y_ca, _ = model_ca.continuous_fn(
             0.0,
@@ -922,7 +922,12 @@ class TestCrossBackendResources:
         ]:
             gen = backend_cls()
             mod = gen.compile(plan, resource_map=resource_data)
-            model = CompiledModel(mod, plan, backend=_NumpyMiniBackend.as_backend())
+            runtime_backend = {
+                NumPyGenerator: _NumpyMiniBackend.as_backend(),
+                JAXGenerator: fr.backends.jax,
+                CasADiGenerator: fr.backends.casadi,
+            }[backend_cls]
+            model = CompiledModel(mod, plan, backend=runtime_backend)
             u = model.u.build({"alpha": np.array([2.0])})
             _, _, y, _ = model.continuous_fn(
                 0.0,

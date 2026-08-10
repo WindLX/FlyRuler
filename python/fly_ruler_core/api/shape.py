@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Any, TypeAlias
+from typing import Any
 
 from .._core import PySignal, expr
 from ..basic import Dimension, DType
 
-ScalarLike = int | float | bool
-ArrayLike = list[object] | tuple[object, ...]
+type ScalarLike = int | float | bool
+type ArrayLike = list[object] | tuple[object, ...]
 # Public declaration values deliberately accept NumPy/JAX/CasADi arrays and
 # other backend-native containers.  Those libraries do not share a useful
 # static protocol beyond runtime ``shape``/``dtype`` introspection.
-DeclValue: TypeAlias = Any
+type DeclValue = Any
 
 
 def normalize_dim(dim: Dimension) -> tuple[int, ...]:

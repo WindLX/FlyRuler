@@ -16,10 +16,11 @@ import casadi as ca
 
 from ...artifacts import ArtifactFile
 from ...runtime import CompiledModel
+from ...runtime.backend import CasadiArray
 
 
 def create_casadi_functions(
-    model: CompiledModel[ca.SX],
+    model: CompiledModel[CasadiArray],
 ) -> tuple[ca.Function, ca.Function, ca.Function]:
     """Convert the compiled model callables into standard CasADi functions."""
     t = ca.SX.sym("t", 1)
@@ -73,7 +74,7 @@ def create_casadi_functions(
 
 
 def load_or_create_casadi_functions(
-    model: CompiledModel[ca.SX],
+    model: CompiledModel[CasadiArray],
 ) -> tuple[ca.Function, ca.Function, ca.Function]:
     """Load standard functions from the backend artifact or create them in memory."""
     if model.artifact is None:
@@ -98,7 +99,7 @@ def load_or_create_casadi_functions(
 
 
 def persist_casadi_functions(
-    model: CompiledModel[ca.SX], directory: Path
+    model: CompiledModel[CasadiArray], directory: Path
 ) -> tuple[ca.Function, ca.Function, ca.Function]:
     """Create and atomically publish the standard functions on a cold compile."""
     functions = create_casadi_functions(model)

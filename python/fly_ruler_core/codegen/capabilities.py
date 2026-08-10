@@ -14,7 +14,7 @@ from typing import Literal
 from .._core import PyCompiledPlan, PyExprNode
 from .errors import BackendCapabilityError
 
-PythonBackendName = Literal["numpy", "casadi", "jax"]
+type PythonBackendName = Literal["numpy", "casadi", "jax"]
 
 # This list is intentionally repeated rather than derived as "all registered
 # operations minus unsupported". Adding a Rust operation without deciding its

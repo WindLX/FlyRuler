@@ -22,6 +22,7 @@ from ..artifacts import Artifact, ConstrainFn, DiscreteFn, GeneratedModule, Step
 from ..backend_spec import Backend
 from ..payloads import PAYLOADS
 from ..progress import CompilationReport
+from .backend import BuildValue, NumpyArray
 from .variable import VariableView
 
 ArrayT = TypeVar("ArrayT")
@@ -66,7 +67,8 @@ class CompiledModel(Generic[ArrayT]):
         self.p = self._view(
             self.plan.p_plan,
             defaults=cast(
-                dict[str, object], PAYLOADS.resolve(self.plan.param_defaults)
+                dict[str, BuildValue[ArrayT]],
+                PAYLOADS.resolve(self.plan.param_defaults),
             ),
         )
         self.y = self._view(self.plan.y_plan, buildable=False)
@@ -121,11 +123,22 @@ class CompiledModel(Generic[ArrayT]):
     def param_defaults(self) -> dict[str, object]:
         return cast(dict[str, object], PAYLOADS.resolve(self.plan.param_defaults))
 
+    def to_numpy(self, value: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray:
+        """Transfer a backend value to a predictable host NumPy array.
+
+        With the default ``copy=True`` the result is always ``float64``,
+        C-contiguous, and writable. ``copy=False`` permits a read-only or
+        backend-owned view and is intended only for immediate inspection.
+        Symbolic CasADi values containing free variables must be evaluated
+        before crossing this numerical host boundary.
+        """
+        return self.backend.to_numpy(value, copy=copy)
+
     def _view(
         self,
         plan: PyVariableSpacePlan | None,
         *,
-        defaults: dict[str, object] | None = None,
+        defaults: dict[str, BuildValue[ArrayT]] | None = None,
         buildable: bool = True,
     ) -> VariableView[ArrayT]:
         if plan is None:
