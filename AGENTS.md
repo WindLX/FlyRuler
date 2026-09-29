@@ -15,13 +15,13 @@ FlyRuler 是飞行器建模、仿真、控制与可视化的多仓工作区。�
 
 ## 事实、术语与工作追踪
 
-- **必须**：仓库架构事实、术语与工作事项的唯一事实源是 Itemark；记录在 `itemark/items/`，类型与域声明在根 `itemark.toml`。只记能解释系统组织方式的架构级事实，粒度判据见 `fly_ruler_docs/docs/dev/itemark.md`。
+- **必须**：仓库架构事实、术语与工作事项的唯一事实源是 Itemark；记录在 `itemark-records/items/`，类型与域声明在根 `itemark.toml`。只记能解释系统组织方式的架构级事实，粒度判据见 `fly_ruler_docs/docs/dev/itemark.md`。
 - **约定**：新增前先 `itemark search <关键词>` 查重，再用 `itemark add --kind fact|term|work --group <域>`；`--group` 取根 `itemark.toml` 声明的子仓/子系统域。
 - **必须**：事实记录的 `source` 写仓库相对可核路径、`官方:` 前缀或 `http(s)://` 链接；来源未落实时 `source_kind = "待核"` 且 `verification = unverified`。
 - **约定**：术语记录只写一句 `## 定义`；同一概念只保留一条记录，别名写进 `aliases`。
 - **必须**：今后的开发工作事项用 `work` 记录管理，不再新增过程追踪文档；既有 `BUG_TRACKER.md`、`ROADMAP.md` 与实验报告保持原状。
 - **约定**：提取粒度、来源写法与域归属见 `fly_ruler_docs/docs/dev/itemark.md`；记录维护为人工操作，不引入额外工具。
-- `itemark/items/` —— 已录入的事实、术语与工作事项
+- `itemark-records/items/` —— 已录入的事实、术语与工作事项
 - `fly_ruler_docs/docs/dev/itemark.md` —— 事实/术语记录的粒度与写法
 
 ## 工具链与验证
