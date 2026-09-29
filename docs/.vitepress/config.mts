@@ -217,6 +217,7 @@ export default defineConfig({
           items: [
             { text: "概览", link: "/dev/" },
             { text: "AI Coding", link: "/dev/ai-coding" },
+            { text: "事实与术语库", link: "/dev/itemark" },
             { text: "系统架构", link: "/dev/architecture" },
             { text: "部署指南", link: "/dev/deployment" },
           ],
