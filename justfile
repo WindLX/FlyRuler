@@ -6,9 +6,6 @@ default:
 bootstrap:
     git submodule update --init --recursive
 
-check-agents:
-    python scripts/check_agents.py
-
 check-packages: check-core check-std check-rl check-proto check-px4 check-stick
 
 test-packages: test-core test-std test-rl test-proto test-px4 test-stick
@@ -27,7 +24,7 @@ check-docs:
 test-docs:
     cd fly_ruler_docs && just test
 
-check: check-agents check-packages check-models check-toolkit check-docs
+check: check-packages check-models check-toolkit check-docs
 
 test: test-packages test-models test-toolkit test-docs
 

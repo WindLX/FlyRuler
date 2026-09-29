@@ -1,0 +1,85 @@
+language = "zh-CN"
+root = "itemark"
+
+# Itemark 是 FlyRuler 的事实、术语与工作事项的唯一事实源。
+#
+# 一级 group 按子仓/子系统域划分：group 不嵌套、可混合 kind，且与事实源的
+# 路径前缀对齐，使"这条事实属于谁"和"谁负责提取"有同一个边界。
+[[groups]]
+name = "workspace"
+
+[[groups]]
+name = "core"
+
+[[groups]]
+name = "std"
+
+[[groups]]
+name = "rl"
+
+[[groups]]
+name = "proto"
+
+[[groups]]
+name = "px4"
+
+[[groups]]
+name = "stick"
+
+[[groups]]
+name = "quad"
+
+[[groups]]
+name = "gtm"
+
+[[groups]]
+name = "f16"
+
+[[groups]]
+name = "evtol"
+
+[[groups]]
+name = "plot"
+
+[[groups]]
+name = "graph"
+
+[[groups]]
+name = "docs"
+
+[[kinds]]
+name = "fact"
+description = "有来源、可核实、可被下游实现的仓库事实"
+template = "templates/fact.md"
+required_sections = ["事实陈述"]
+fields = [
+  { name = "title", type = "string", required = true },
+  { name = "source", type = "string", required = true },
+  { name = "source_kind", type = "enum", required = true, values = ["源码", "配置", "实测", "官方", "待核"] },
+  { name = "verification", type = "enum", required = true, values = ["unverified", "verified", "disputed"] },
+]
+
+[[kinds]]
+name = "term"
+description = "需要简明定义、可被下游引用的仓库术语"
+template = "templates/term.md"
+required_sections = ["定义"]
+fields = [
+  { name = "title", type = "string", required = true },
+  { name = "aliases", type = "string" },
+  { name = "source", type = "string" },
+]
+
+[[kinds]]
+name = "work"
+description = "可继续推进的工作事项"
+template = "templates/work.md"
+required_sections = ["目标", "验收"]
+completion_field = "status"
+completion_values = ["done"]
+fields = [
+  { name = "title", type = "string", required = true },
+  { name = "status", type = "enum", required = true, values = ["todo", "in_progress", "blocked", "done"] },
+  { name = "completion_note", type = "string" },
+  { name = "completion_evidence", type = "string" },
+]
