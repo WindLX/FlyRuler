@@ -1,6 +1,6 @@
 # 事实与术语库（Itemark）
 
-FlyRuler 用 Itemark 记录**架构级事实**、**术语**和今后的工作事项。记录文件落在根目录 `itemark/items/`，类型与域声明在根 `itemark.toml`。这份文档只讲**怎么记**：粒度、来源写法和域归属。
+FlyRuler 用 Itemark 记录**架构级事实**、**术语**和今后的工作事项。记录文件落在根目录 `itemark-records/items/`，类型与域声明在根 `itemark.toml`。这份文档只讲**怎么记**：粒度、来源写法和域归属。
 
 ## 唯一判据
 
