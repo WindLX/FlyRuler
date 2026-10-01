@@ -1,0 +1,338 @@
+"""Six-degree-of-freedom rigid bodies with quaternion or matrix SO3 storage."""
+
+import fly_ruler_core as fr
+import numpy as np
+from pydantic import BaseModel, Field
+
+from fly_ruler_std.libs.coordinates import (
+    body_vel_to_flight_path,
+    ned_position_to_geodetic,
+)
+from fly_ruler_std.libs.rotation import Quaternion, RotationMatrix
+
+
+class RigidBody6DOFConfig(BaseModel):
+    enable_external_mass: bool = False
+    enable_geodetic_output: bool = Field(
+        True,
+        description="Declare ref_lla parameter and pos_lla output",
+    )
+    ref_lla: list[float] = Field(
+        default=[0.0, 0.0, 0.0], description="Reference LLA [lat, lon, alt]"
+    )
+    mass: float = Field(default=1.0, description="Mass of the vehicle (kg)")
+    inertia: list[list[float]] = Field(
+        default=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        description="Inertia matrix (kg*m^2)",
+    )
+    inertia_inv: list[list[float]] = Field(
+        default=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        description="Inverse of inertia matrix",
+    )
+
+
+_DEFAULT_CONFIG = RigidBody6DOFConfig()
+
+
+@fr.block
+def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
+    """
+    六自由度刚体动力学 Component。
+
+    状态:
+        pos_ned (3,), vel_body (3,), quat (4, SO3), omega_body (3,)
+
+    输入:
+        force_body (3,), moment_body (3,)
+        [mass, inertia, inertia_inv] — 仅在 enable_external_mass=True 时
+    """
+    # 输入
+    f_body = fr.input("force_body", (3,), unit="N", description="Force in body frame")
+    m_body = fr.input(
+        "moment_body", (3,), unit="N*m", description="Moment in body frame"
+    )
+
+    # 状态
+    pos_ned = fr.state("pos_ned", (3,), unit="m", description="Position in NED frame")
+    vel_body = fr.state(
+        "vel_body", (3,), unit="m/s", description="Velocity in body frame"
+    )
+    quat = fr.state(
+        "quat",
+        (4,),
+        unit="dimensionless",
+        manifold="SO3",
+        description="SO3 attitude (body relative to NED)",
+    )
+    omega_body = fr.state(
+        "omega_body", (3,), unit="rad/s", description="Angular velocity in body frame"
+    )
+
+    # 参数/输入（质量属性）
+    if cfg.enable_external_mass:
+        mass = fr.input("mass", (1,), unit="kg", description="Mass of the vehicle")
+        inertia = fr.input(
+            "inertia", (3, 3), unit="kg*m^2", description="Inertia matrix"
+        )
+        inertia_inv = fr.input(
+            "inertia_inv",
+            (3, 3),
+            unit="1/(kg*m^2)",
+            description="Inverse of inertia matrix",
+        )
+    else:
+        mass = fr.param(
+            "mass", (1,), unit="kg", default=np.array([cfg.mass]), description="Mass"
+        )
+        inertia = fr.param(
+            "inertia",
+            (3, 3),
+            unit="kg*m^2",
+            default=np.array(cfg.inertia),
+            description="Inertia matrix",
+        )
+        inertia_inv = fr.param(
+            "inertia_inv",
+            (3, 3),
+            unit="1/(kg*m^2)",
+            default=np.array(cfg.inertia_inv),
+            description="Inverse of inertia matrix",
+        )
+
+    # ---- 导数计算 ----
+    acc = f_body / mass - fr.math.cross(omega_body, vel_body)
+    domega = inertia_inv @ (m_body - fr.math.cross(omega_body, inertia @ omega_body))
+
+    # State-dependent outputs (can be computed from states alone)
+    euler_angles = Quaternion.to_euler(quat)
+    DCM = Quaternion.to_dcm(quat)
+
+    # Flight path angles
+    gamma_rad, chi_rad = body_vel_to_flight_path(vel_body)
+
+    # Velocity in NED frame
+    vel_ned = DCM @ vel_body  # approximation: pos_ned dot
+
+    # 输出声明
+    fr.output(
+        "pos_ned_out", pos_ned, dim=(3,), unit="m", description="Position in NED frame"
+    )
+    fr.output(
+        "vel_body_out",
+        vel_body,
+        dim=(3,),
+        unit="m/s",
+        description="Velocity in body frame",
+    )
+    fr.output(
+        "quat_out", quat, dim=(4,), unit="dimensionless", description="Quaternion"
+    )
+    fr.output(
+        "omega_body_out",
+        omega_body,
+        dim=(3,),
+        unit="rad/s",
+        description="Angular velocity",
+    )
+    if cfg.enable_geodetic_output:
+        ref_lla = fr.param(
+            "ref_lla",
+            (3,),
+            unit="deg,m",
+            default=np.array(cfg.ref_lla),
+            description="Reference LLA",
+        )
+        pos_lla = ned_position_to_geodetic(pos_ned, ref_lla)
+        fr.output(
+            "pos_lla", pos_lla, dim=(3,), unit="deg,m", description="Position in LLA"
+        )
+    fr.output(
+        "velocity_ned",
+        vel_ned,
+        dim=(3,),
+        unit="m/s",
+        description="Velocity in NED frame",
+    )
+    fr.output(
+        "euler_angles",
+        euler_angles,
+        dim=(3,),
+        unit="rad",
+        description="Euler angles",
+    )
+    fr.output(
+        "DCM",
+        DCM,
+        dim=(3, 3),
+        unit="dimensionless",
+        description="Direction Cosine Matrix",
+    )
+    fr.output("gamma", gamma_rad, dim=(1,), unit="rad", description="Flight path angle")
+    fr.output("chi", chi_rad, dim=(1,), unit="rad", description="Course angle")
+    fr.output(
+        "acceleration_body",
+        acc,
+        dim=(3,),
+        unit="m/s^2",
+        description="Acceleration in body frame",
+    )
+    fr.output(
+        "angular_acceleration_body",
+        domega,
+        dim=(3,),
+        unit="rad/s^2",
+        description="Angular acceleration in body frame",
+    )
+
+    # 动力学
+    fr.dynamics(
+        {
+            pos_ned: vel_ned,
+            vel_body: acc,
+            quat: omega_body,  # SO3 tangent: omega is the Lie algebra element
+            omega_body: domega,
+        }
+    )
+
+
+@fr.block
+def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
+    """Six-degree-of-freedom rigid body with rotation-matrix attitude storage."""
+    f_body = fr.input("force_body", (3,), unit="N", description="Force in body frame")
+    m_body = fr.input(
+        "moment_body", (3,), unit="N*m", description="Moment in body frame"
+    )
+
+    pos_ned = fr.state("pos_ned", (3,), unit="m", description="Position in NED frame")
+    vel_body = fr.state(
+        "vel_body", (3,), unit="m/s", description="Velocity in body frame"
+    )
+    rotation_matrix = fr.state(
+        "rotation_matrix",
+        (3, 3),
+        unit="dimensionless",
+        manifold="SO3",
+        description="SO3 body-to-NED rotation matrix",
+    )
+    omega_body = fr.state(
+        "omega_body", (3,), unit="rad/s", description="Angular velocity in body frame"
+    )
+
+    if cfg.enable_external_mass:
+        mass = fr.input("mass", (1,), unit="kg", description="Mass of the vehicle")
+        inertia = fr.input(
+            "inertia", (3, 3), unit="kg*m^2", description="Inertia matrix"
+        )
+        inertia_inv = fr.input(
+            "inertia_inv",
+            (3, 3),
+            unit="1/(kg*m^2)",
+            description="Inverse of inertia matrix",
+        )
+    else:
+        mass = fr.param(
+            "mass", (1,), unit="kg", default=np.array([cfg.mass]), description="Mass"
+        )
+        inertia = fr.param(
+            "inertia",
+            (3, 3),
+            unit="kg*m^2",
+            default=np.array(cfg.inertia),
+            description="Inertia matrix",
+        )
+        inertia_inv = fr.param(
+            "inertia_inv",
+            (3, 3),
+            unit="1/(kg*m^2)",
+            default=np.array(cfg.inertia_inv),
+            description="Inverse of inertia matrix",
+        )
+
+    acc = f_body / mass - fr.math.cross(omega_body, vel_body)
+    domega = inertia_inv @ (m_body - fr.math.cross(omega_body, inertia @ omega_body))
+    euler_angles = RotationMatrix.to_euler(rotation_matrix)
+    vel_ned = RotationMatrix.rotate_vector(rotation_matrix, vel_body)
+    gamma_rad, chi_rad = body_vel_to_flight_path(vel_body)
+
+    fr.output(
+        "pos_ned_out", pos_ned, dim=(3,), unit="m", description="Position in NED frame"
+    )
+    fr.output(
+        "vel_body_out",
+        vel_body,
+        dim=(3,),
+        unit="m/s",
+        description="Velocity in body frame",
+    )
+    fr.output(
+        "rotation_matrix_out",
+        rotation_matrix,
+        dim=(3, 3),
+        unit="dimensionless",
+        description="Body-to-NED rotation matrix",
+    )
+    fr.output(
+        "omega_body_out",
+        omega_body,
+        dim=(3,),
+        unit="rad/s",
+        description="Angular velocity",
+    )
+    if cfg.enable_geodetic_output:
+        ref_lla = fr.param(
+            "ref_lla",
+            (3,),
+            unit="deg,m",
+            default=np.array(cfg.ref_lla),
+            description="Reference LLA",
+        )
+        pos_lla = ned_position_to_geodetic(pos_ned, ref_lla)
+        fr.output(
+            "pos_lla", pos_lla, dim=(3,), unit="deg,m", description="Position in LLA"
+        )
+    fr.output(
+        "velocity_ned",
+        vel_ned,
+        dim=(3,),
+        unit="m/s",
+        description="Velocity in NED frame",
+    )
+    fr.output(
+        "euler_angles",
+        euler_angles,
+        dim=(3,),
+        unit="rad",
+        description="Euler angles",
+    )
+    fr.output(
+        "DCM",
+        rotation_matrix,
+        dim=(3, 3),
+        unit="dimensionless",
+        description="Direction Cosine Matrix",
+    )
+    fr.output("gamma", gamma_rad, dim=(1,), unit="rad", description="Flight path angle")
+    fr.output("chi", chi_rad, dim=(1,), unit="rad", description="Course angle")
+    fr.output(
+        "acceleration_body",
+        acc,
+        dim=(3,),
+        unit="m/s^2",
+        description="Acceleration in body frame",
+    )
+    fr.output(
+        "angular_acceleration_body",
+        domega,
+        dim=(3,),
+        unit="rad/s^2",
+        description="Angular acceleration",
+    )
+
+    fr.dynamics(
+        {
+            pos_ned: vel_ned,
+            vel_body: acc,
+            rotation_matrix: omega_body,
+            omega_body: domega,
+        }
+    )

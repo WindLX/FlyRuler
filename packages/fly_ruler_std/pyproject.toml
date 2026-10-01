@@ -1,0 +1,76 @@
+[project]
+name = "fly-ruler-std"
+version = "0.1.0"
+description = "Standard blocks and runtime tools for FlyRuler models"
+readme = "README.md"
+authors = [{ name = "windlx", email = "1418043337@qq.com" }]
+requires-python = ">=3.12"
+dependencies = [
+    "fly-ruler-core[casadi]",
+    "polars>=1.37.0",
+    "numpy>=2.4.4",
+    "typer>=0.25.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fly_ruler_std"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/README.md",
+    "/pyproject.toml",
+    "/src",
+    "/tests",
+    "/examples",
+]
+
+[tool.uv.sources]
+"fly-ruler-core" = { path = "../fly_ruler_core", editable = true }
+
+[dependency-groups]
+dev = ["mypy>=2.0.0", "pytest>=9.0.2", "ruff>=0.11.0", "scipy-stubs>=1.17.1.4"]
+
+# --- Linting & Formatting (Ruff) ---
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "B",
+    "SIM"
+] # Style, Errors, Import sort, Bugbear, Simplification
+ignore = []
+
+[tool.ruff.format]
+quote-style = "double"
+
+# --- Testing (Pytest) ---
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra -q"
+
+# --- Type Checking (MyPy) ---
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+files = ["src/fly_ruler_std", "tests", "examples"]
+
+# 第三方库：忽略缺少 stubs 的库
+[[tool.mypy.overrides]]
+module = ["casadi", "jax", "jax.*"]
+ignore_missing_imports = true
+
+# scipy 使用 scipy-stubs
+[[tool.mypy.overrides]]
+module = ["scipy", "scipy.*"]
+ignore_missing_imports = true
+# numpy、polars、pydantic 等自带 stubs，无需忽略
