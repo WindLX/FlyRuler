@@ -131,3 +131,6 @@ test-viz-sensitive:
 
 build-viz-sensitive:
     cd toolkit/fly-ruler-viz && just build
+
+verify-wheel wheel:
+    uv run --no-project --python 3.12 python scripts/verify_wheel.py {{quote(wheel)}}

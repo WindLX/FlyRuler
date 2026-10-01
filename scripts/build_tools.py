@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Literal
@@ -24,13 +26,46 @@ class BuildError(RuntimeError):
     """An expected input or build artifact is unavailable."""
 
 
-def require_linux_x86_64() -> None:
-    if platform.system() != "Linux" or platform.machine() not in {"x86_64", "amd64"}:
-        raise BuildError("build_tools.py currently supports Linux x86_64 only")
+def native_target() -> tuple[str, str, str, str]:
+    system = platform.system()
+    machine = platform.machine().lower()
+    architecture = {
+        "x86_64": "x64",
+        "amd64": "x64",
+        "aarch64": "arm64",
+        "arm64": "arm64",
+    }.get(machine)
+    if architecture is None:
+        raise BuildError(f"unsupported build architecture: {machine}")
+    targets = {
+        ("Linux", "x64"): ("x86_64-unknown-linux-gnu", "linux-x64", "so", "linux"),
+        ("Linux", "arm64"): ("aarch64-unknown-linux-gnu", "linux-arm64", "so", "linux"),
+        ("Darwin", "x64"): ("x86_64-apple-darwin", "darwin-x64", "dylib", "macos"),
+        ("Darwin", "arm64"): ("aarch64-apple-darwin", "darwin-arm64", "dylib", "macos"),
+        ("Windows", "x64"): ("x86_64-pc-windows-msvc", "win32-x64", "dll", "windows"),
+    }
+    try:
+        target, duckdb_platform, library_extension, os_name = targets[
+            (system, architecture)
+        ]
+    except KeyError as error:
+        raise BuildError(
+            f"unsupported build platform: {system} {architecture}"
+        ) from error
+    return target, duckdb_platform, library_extension, os_name
+
+
+def executable_name(tool: ToolName) -> str:
+    suffix = ".exe" if platform.system() == "Windows" else ""
+    return f"fr-{tool}{suffix}"
 
 
 def run(command: list[str], *, cwd: Path) -> None:
-    subprocess.run(command, cwd=cwd, check=True)
+    executable = shutil.which(command[0])
+    if executable is None:
+        raise BuildError(f"required command is unavailable: {command[0]}")
+    use_shell = os.name == "nt" and Path(executable).suffix.lower() in {".cmd", ".bat"}
+    subprocess.run([executable, *command[1:]], cwd=cwd, check=True, shell=use_shell)
 
 
 def locked_importer_version(lockfile: Path, package_name: str) -> str:
@@ -106,7 +141,54 @@ def package_destination(node_modules: Path, package_name: str) -> Path:
     return node_modules.joinpath(*path_parts)
 
 
-def copy_runtime_package(source_directory: Path, node_modules: Path) -> Path:
+def ignored_runtime_package_entries(names: list[str]) -> set[str]:
+    ignored_directories = {
+        ".github",
+        "benchmark",
+        "benchmarks",
+        "coverage",
+        "docs",
+        "examples",
+        "test",
+        "tests",
+        "__tests__",
+    }
+    ignored_files = {
+        ".npmignore",
+        "changelog",
+        "changes",
+        "contributing",
+    }
+    legal_prefixes = (
+        "license",
+        "notice",
+        "copyright",
+        "copying",
+        "third_party",
+        "third-party",
+    )
+    return {
+        name
+        for name in names
+        if name == "node_modules"
+        or name.lower() in ignored_directories
+        or name.lower().split(".", maxsplit=1)[0] in ignored_files
+        or (
+            name.lower().startswith("readme")
+            and not name.lower().startswith(legal_prefixes)
+        )
+        or (
+            name.lower().endswith(".md") and not name.lower().startswith(legal_prefixes)
+        )
+        or name.lower().endswith(".map")
+    }
+
+
+def copy_runtime_package(
+    source_directory: Path,
+    node_modules: Path,
+    selected_optional_dependencies: frozenset[str] | None = None,
+) -> Path:
     manifest = read_package_manifest(source_directory)
     name = package_field(manifest, "name", source_directory)
     version = package_field(manifest, "version", source_directory)
@@ -123,30 +205,41 @@ def copy_runtime_package(source_directory: Path, node_modules: Path) -> Path:
     shutil.copytree(
         source_directory,
         destination,
-        ignore=lambda _directory, names: {
-            name for name in names if name == "node_modules"
-        },
+        ignore=lambda _directory, names: ignored_runtime_package_entries(names),
     )
 
     copied_manifest = read_package_manifest(destination)
     child_node_modules = destination / "node_modules"
     dependencies = package_dependencies(copied_manifest, "dependencies")
-    optional_dependencies = package_dependencies(
-        copied_manifest, "optionalDependencies"
-    )
-    for dependency_name in (*dependencies, *optional_dependencies):
+    for dependency_name in dependencies:
         dependency = resolve_installed_package(source_directory, dependency_name)
         if dependency is None:
-            if dependency_name in dependencies:
-                raise BuildError(
-                    f"required runtime package {dependency_name} is not installed"
-                )
+            raise BuildError(
+                f"required runtime package {dependency_name} is not installed"
+            )
+        copy_runtime_package(
+            dependency, child_node_modules, selected_optional_dependencies
+        )
+    for dependency_name in package_dependencies(
+        copied_manifest, "optionalDependencies"
+    ):
+        if (
+            selected_optional_dependencies is not None
+            and dependency_name not in selected_optional_dependencies
+        ):
             continue
-        copy_runtime_package(dependency, child_node_modules)
+        dependency = resolve_installed_package(source_directory, dependency_name)
+        if dependency is None:
+            continue
+        copy_runtime_package(
+            dependency, child_node_modules, selected_optional_dependencies
+        )
     return destination
 
 
-def copy_plot_runtime_dependencies(source: Path, staging: Path) -> tuple[Path, Path]:
+def copy_plot_runtime_dependencies(
+    source: Path, staging: Path, duckdb_platform: str, library_extension: str
+) -> tuple[Path, ...]:
     lockfile = source / "pnpm-lock.yaml"
     expected_versions = {
         "@duckdb/node-api": locked_importer_version(lockfile, "@duckdb/node-api"),
@@ -163,32 +256,98 @@ def copy_plot_runtime_dependencies(source: Path, staging: Path) -> tuple[Path, P
             raise BuildError(
                 f"{name} is {actual_version}, but pnpm-lock.yaml resolves {expected_version}"
             )
-        copy_runtime_package(installed, staging_node_modules)
+        selected_optional_dependencies = frozenset(
+            {f"@duckdb/node-bindings-{duckdb_platform}"}
+        )
+        copy_runtime_package(
+            installed, staging_node_modules, selected_optional_dependencies
+        )
 
-    native_modules = list(staging_node_modules.rglob("duckdb.node"))
+    native_modules = [
+        module
+        for module in staging_node_modules.rglob("duckdb.node")
+        if f"node-bindings-{duckdb_platform}" in module.parts
+    ]
     if len(native_modules) != 1:
         raise BuildError(
-            f"expected one installed Linux x86_64 DuckDB binding, found {len(native_modules)}"
+            f"expected one installed DuckDB binding for {duckdb_platform}, found {len(native_modules)}"
         )
     duckdb_directory = native_modules[0].parent
     native_module = duckdb_directory / "duckdb.node"
-    shared_library = duckdb_directory / "libduckdb.so"
-    for artifact in (native_module, shared_library):
-        if not artifact.is_file():
-            raise BuildError(f"DuckDB runtime artifact is missing: {artifact}")
-    return native_module, shared_library
+    native_libraries = tuple(
+        path
+        for path in duckdb_directory.iterdir()
+        if path.is_file() and path.suffix.lower() == f".{library_extension}"
+    )
+    if not native_module.is_file():
+        raise BuildError(f"DuckDB runtime artifact is missing: {native_module}")
+    if not native_libraries:
+        raise BuildError(f"DuckDB runtime library is missing from {duckdb_directory}")
+    return (native_module, *native_libraries)
 
 
 def check_native_dependencies(path: Path) -> None:
-    result = subprocess.run(
-        ["ldd", str(path)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    missing = [
-        line.strip() for line in result.stdout.splitlines() if "not found" in line
-    ]
+    system = platform.system()
+    if system == "Linux":
+        command = ["ldd", str(path)]
+    elif system == "Darwin":
+        command = ["otool", "-L", str(path)]
+    elif system == "Windows":
+        command = ["dumpbin", "/DEPENDENTS", str(path)]
+    else:
+        raise BuildError(f"native dependency checks are unsupported on {system}")
+    try:
+        result = subprocess.run(command, check=True, capture_output=True, text=True)
+    except FileNotFoundError as error:
+        raise BuildError(
+            f"native dependency checker is unavailable: {command[0]}"
+        ) from error
+    missing: list[str] = []
+    if system == "Linux":
+        missing = [
+            line.strip() for line in result.stdout.splitlines() if "not found" in line
+        ]
+    elif system == "Darwin":
+        for line in result.stdout.splitlines()[1:]:
+            library = line.strip().split(" (compatibility version", maxsplit=1)[0]
+            if library.startswith(("/System/Library/", "/usr/lib/")):
+                continue
+            if library.startswith("@loader_path/"):
+                candidate = path.parent / library.removeprefix("@loader_path/")
+            elif library.startswith("@executable_path/"):
+                candidate = path.parent / library.removeprefix("@executable_path/")
+            elif library.startswith("@rpath/"):
+                candidate = path.parent / Path(library).name
+            else:
+                candidate = Path(library)
+            if not candidate.exists():
+                missing.append(library)
+    else:
+        dependencies = [
+            line.strip()
+            for line in result.stdout.splitlines()
+            if line.strip().lower().endswith(".dll")
+        ]
+        search_directories = [
+            path.parent,
+            Path(sys.prefix),
+            Path(sys.executable).parent,
+        ]
+        search_directories.extend(
+            Path(directory)
+            for directory in os.environ.get("PATH", "").split(os.pathsep)
+            if directory
+        )
+        windows_directory = os.environ.get("WINDIR")
+        if windows_directory:
+            search_directories.extend(
+                (Path(windows_directory) / "System32", Path(windows_directory))
+            )
+        missing = [
+            name
+            for name in dependencies
+            if not any((directory / name).is_file() for directory in search_directories)
+        ]
     if missing:
         raise BuildError(
             f"native dependencies are missing for {path}: {', '.join(missing)}"
@@ -197,6 +356,7 @@ def check_native_dependencies(path: Path) -> None:
 
 def stage_tool(tool: ToolName) -> Path:
     source = TOOLS_ROOT / tool
+    target, duckdb_platform, library_extension, _os_name = native_target()
     if not (source / "server").is_dir():
         raise BuildError(f"tool server source is missing: {source / 'server'}")
     run(
@@ -209,13 +369,14 @@ def stage_tool(tool: ToolName) -> Path:
             f"frontend build did not create {source / 'dist' / 'index.html'}"
         )
 
-    output_name = f"fr-{tool}"
+    output_name = executable_name(tool)
     output_path = OUTPUT_DIRECTORY / output_name
     with tempfile.TemporaryDirectory(prefix=f"flyruler-{tool}-") as temporary_directory:
         staging = Path(temporary_directory)
         shutil.copytree(source / "server", staging / "server")
         shutil.copytree(source / "dist", staging / "dist")
         shutil.copy2(source / "deno.jsonc", staging / "deno.jsonc")
+        shutil.copy2(source / "package.json", staging / "package.json")
         shutil.copy2(source / "version.json", staging / "version.json")
         plot_types = source / "src" / "types"
         if tool == "plot":
@@ -241,18 +402,8 @@ def stage_tool(tool: ToolName) -> Path:
                 config,
             )
             config_path.write_text(config, encoding="utf-8")
-            native_artifacts = copy_plot_runtime_dependencies(source, staging)
-            package_json = {
-                "private": True,
-                "type": "module",
-                "dependencies": {
-                    "@duckdb/node-api": locked_duckdb,
-                    "zod": locked_zod,
-                },
-            }
-            (staging / "package.json").write_text(
-                json.dumps(package_json, indent=2) + "\n",
-                encoding="utf-8",
+            native_artifacts = copy_plot_runtime_dependencies(
+                source, staging, duckdb_platform, library_extension
             )
 
         if native_artifacts is not None:
@@ -263,6 +414,8 @@ def stage_tool(tool: ToolName) -> Path:
         command = [
             "deno",
             "compile",
+            "--target",
+            target,
             "--frozen-lockfile",
             "--include",
             "dist/",
@@ -291,9 +444,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tool", choices=("graph", "plot", "all"))
     arguments = parser.parse_args()
-    require_linux_x86_64()
+    native_target()
     # Deno self-extracts beside the executable. Keep known run caches outside
     # wheel scripts, whose entries must be executable files.
+    OUTPUT_DIRECTORY.mkdir(parents=True, exist_ok=True)
     for name in (".fr-graph", ".fr-plot"):
         cache = OUTPUT_DIRECTORY / name
         if cache.is_dir():
@@ -304,6 +458,11 @@ def main() -> int:
     tools: tuple[ToolName, ...] = (
         ("graph", "plot") if arguments.tool == "all" else (arguments.tool,)
     )
+    for entry in OUTPUT_DIRECTORY.iterdir():
+        if entry.is_dir():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
     for tool in tools:
         print(f"Building {tool}...")
         output = stage_tool(tool)

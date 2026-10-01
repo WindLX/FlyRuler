@@ -1,7 +1,10 @@
 [project]
 name = "fly-ruler"
 version = "0.1.0"
-description = "FlyRuler aircraft modeling core and standard library"
+description = "FlyRuler aircraft modeling, simulation, Graph and Plot tools"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "windlx"}]
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -16,6 +19,10 @@ dependencies = [
     "scipy>=1.18.1",
     "typer>=0.27.2",
 ]
+
+[project.urls]
+Source = "https://github.com/WindLX/FlyRuler"
+Issues = "https://github.com/WindLX/FlyRuler/issues"
 
 [project.optional-dependencies]
 jax = ["jax>=0.11.2"]
@@ -33,6 +40,7 @@ module-name = "fly_ruler_core._core"
 python-source = "python"
 python-packages = ["fly_ruler_core", "fly_ruler_std"]
 data = "build/wheel-data"
+exclude = ["python/**/AGENTS.md", "python/**/__pycache__/**", "python/**/*.pyc"]
 include = [
     "python/fly_ruler_core/**/*.jinja2",
     "python/**/*.pyi",

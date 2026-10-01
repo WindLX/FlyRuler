@@ -151,7 +151,7 @@ build: build-wheel
 # 先构建两个图工具，再由 Maturin 打包 Python、扩展、模板与工具。
 [group("4 构建")]
 build-wheel: build-tools
-    {{run}} maturin build --release --out ../../dist
+    {{run}} python ../../scripts/build_wheel.py --skip-tools
 
 # 运行代码生成示例。
 [group("5 示例与文档")]
@@ -176,3 +176,7 @@ docs-rust:
 # 提交前验证；不执行提交、推送或上传发行包。
 [group("6 交付")]
 pre-commit: check test
+
+[group("6 交付")]
+verify-wheel wheel:
+    {{run}} python ../../scripts/verify_wheel.py {{quote(wheel)}}
