@@ -1,22 +1,17 @@
-# fr_quad 工作指南
+# fr_quad
 
-## 项目用途
+基于 Signal-first API 的四旋翼六自由度模型，用于多 backend 仿真、配平和线性化。
 
-`fr_quad` 是基于 FlyRuler Signal-first API 的四旋翼 6-DOF 模型，组合 rotor actuator、气动力、重力与 std `RigidBody6DOFQuaternion`，用于多后端仿真、配平和线性化示例。
+## 事实源与入口
 
-## 工具链与验证
+- **约定**：命令以 `just --list` 为准；安装/格式化用 `just setup` / `just fmt`，测试用 `just test-one <path>`，项目门 `just check` / `just test` / `just pre-commit`。
+- **约定**：模型 smoke 为 `just example-free-fall`、`just example-simulate`、`just example-trim`、`just example-backends`。
+- `tests/` —— 状态轨迹、旋翼分配与跨 backend 数值回归
 
-- 查看命令：`just --list`；安装：`just setup`；格式化：`just fmt`。
-- 局部测试：`just test-one <path>`；项目验证：`just check`、`just test`。
-- 模型 smoke：`just example-free-fall`、`just example-simulate`、`just example-trim`、`just example-backends`；交付前：`just pre-commit`。
+## 本目录特有边界
 
-## 本项目约束
-
-- 坐标系使用 NED/FRD；body z 向下，推力沿 body -z。
-- quaternion 为 scalar-first `[w, x, y, z]`，表示 body 相对 NED，并声明为 SO3 state。
-- 刚体动力学复用 std `RigidBody6DOFQuaternion`，不在模型内复制 EOM。
-- 状态、参数和结果访问使用完整 FlyRuler path，不依赖短名称猜测。
-- rotor 顺序、旋向与 X-frame 力矩分配变化必须增加数值回归。
-- backend 或公共模型布局变化需同步 examples、trajectory tests 与文档。
-- 编写 markdown 文档时，没有新段落时，不要因为行过宽而换行。
-- 对于核心数学物理类算法或者代码，一定要做出详细注释解释，并且在 `fly_ruler_docs` 里的相关文档进行深入解释和推导。
+- **必须**：采用 NED/FRD，body z 向下，推力沿 body -z。
+- **必须**：quaternion 为 scalar-first `[w, x, y, z]`，表示 body 相对 NED，并声明为 SO3 state。
+- **必须**：复用 std `RigidBody6DOFQuaternion`，不得在模型内复制 EOM。
+- **必须**：状态、参数和结果访问使用完整 FlyRuler path；rotor 顺序、旋向和 X-frame 力矩变化有数值回归。
+- **必须**：backend 或公共布局变化同步 examples、trajectory tests 和文档。
