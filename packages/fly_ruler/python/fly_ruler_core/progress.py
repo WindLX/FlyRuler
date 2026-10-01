@@ -1,16 +1,13 @@
-"""Structured progress events for backend compilation and second-stage codegen.
+"""后端编译与第二阶段代码生成的结构化进度事件。
 
-FlyRuler is primarily a library, so compilation must remain silent unless the
-caller explicitly opts in.  At the same time, large aircraft models make a
-single undifferentiated pause unacceptable: users need to know whether the
-process is waiting for an artifact lock, compiling the Rust plan, lowering a
-backend, reconstructing CasADi functions, or invoking a native toolchain.
+FlyRuler 首先是库，因此除非调用方显式开启，编译必须保持安静。同时，大型
+飞行器模型的单次无差别停顿是不可接受的：用户需要知道进程是在等待
+artifact 锁、编译 Rust 计划、下沉后端、重建 CasADi 函数，还是调用本地
+工具链。
 
-This module provides the shared data model and terminal renderer for those
-stages.  Numerical/compiler modules report typed events; they do not print
-directly.  ``CompilationReport`` therefore remains useful when terminal output
-is disabled and gives future IDE/graph integrations a stable source of timing
-and cache information.
+本模块为这些阶段提供共享数据模型与终端渲染器。数值与编译模块上报有类型
+的事件，不直接打印。因此即使禁用终端输出，`CompilationReport` 仍然可用，
+并为未来的 IDE 与图集成提供稳定的耗时和缓存信息。
 """
 
 from __future__ import annotations
@@ -24,7 +21,9 @@ from rich.console import Console
 from rich.text import Text
 
 type CompilationVerbosity = Literal["quiet", "summary", "detailed", "debug"]
+"""编译输出详细程度，决定哪些事件被打印。"""
 type CompilationEventLevel = Literal["summary", "detailed", "debug"]
+"""编译事件所属的输出级别。"""
 type CompilationEventStatus = Literal[
     "started",
     "completed",
@@ -34,6 +33,7 @@ type CompilationEventStatus = Literal[
     "warning",
     "failed",
 ]
+"""编译事件的执行状态。"""
 
 _VERBOSITY_RANK: dict[CompilationVerbosity, int] = {
     "quiet": 0,
@@ -45,31 +45,57 @@ _VERBOSITY_RANK: dict[CompilationVerbosity, int] = {
 
 @dataclass(frozen=True)
 class CompilationEvent:
-    """One completed observation in a compile or codegen operation."""
+    """编译或代码生成操作中的一次已完成观测。
+
+    Args:
+        stage: 事件所属阶段。
+        status: 事件状态。
+        elapsed_seconds: 该阶段耗时（秒），未知时为 None。
+        message: 可读说明，默认空字符串。
+        details: 附加的标量细节，默认空字典。
+    """
 
     stage: str
+    """事件所属阶段。"""
     status: CompilationEventStatus
+    """事件状态。"""
     elapsed_seconds: float | None = None
+    """该阶段耗时（秒），未知时为 None。"""
     message: str = ""
+    """可读说明。"""
     details: dict[str, str | int | float | bool] = field(default_factory=dict)
+    """附加的标量细节。"""
 
 
 @dataclass(frozen=True)
 class CompilationReport:
-    """Structured result retained by a compiled model or generated project."""
+    """编译模型或生成工程保留的结构化结果。
+
+    Args:
+        operation: 操作种类，编译或代码生成。
+        name: 模型名称。
+        target: 目标后端或工程位置。
+        total_seconds: 操作总耗时（秒）。
+        events: 按发生顺序记录的事件元组。
+    """
 
     operation: Literal["compile", "codegen"]
+    """操作种类。"""
     name: str
+    """模型名称。"""
     target: str
+    """目标后端或工程位置。"""
     total_seconds: float
+    """操作总耗时（秒）。"""
     events: tuple[CompilationEvent, ...]
+    """按发生顺序记录的事件元组。"""
 
 
 class _CompilationReporter:
     """Collect events and optionally render them to a terminal stream.
 
     The reporter deliberately measures only boundaries visible to Python.  A
-    ``rust`` event measures the complete PyO3 compiler call, while later events
+    `rust` event measures the complete PyO3 compiler call, while later events
     measure Python lowering, CasADi graph construction, or external processes.
     Timings are runtime observations and never enter content-addressed keys or
     serialized compiled plans.
@@ -97,10 +123,10 @@ class _CompilationReporter:
         self.verbosity = verbosity
         self.color = color
         self.stream = stream or sys.stderr
-        # Rich owns terminal capability detection. With color enabled it emits
-        # ANSI only for a real color-capable terminal; redirected logs and test
-        # capture remain plain text. Setting color=False bypasses Rich entirely
-        # so applications embedding FlyRuler can guarantee simple text output.
+        # 终端能力检测由 Rich 负责。启用 color 时，只有真正的彩色终端
+        # 才会收到 ANSI 序列；重定向的日志与测试捕获仍是纯文本。
+        # color=False 完全绕过 Rich，使内嵌 FlyRuler 的应用
+        # 能确保输出为简单文本。
         self.console = (
             Console(
                 file=self.stream,

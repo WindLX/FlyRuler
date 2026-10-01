@@ -1,47 +1,47 @@
-//! Canonical operation registry — mirrors Python `ops.py`.
+//! 规范操作注册表 —— 镜像 Python `ops.py`。
 //!
-//! Each op has:
-//! - `name`: the op name as it appears in SystemIR JSON
-//! - `lowering`: how it's dispatched (Builtin/Backend/Alias)
-//! - `backend_name`: for aliases, the target backend method name
-//! - `arity`: (minimum, maximum_opt) argument count
+//! 每个算子包含：
+//! - `name`：在 SystemIR JSON 中出现的算子名
+//! - `lowering`：其分派方式（Builtin/Backend/Alias）
+//! - `backend_name`：别名对应的目标后端方法名
+//! - `arity`：(最小, 最大可选) 参数个数
 //!
-//! Parity with Python `_OPS` is verified by a dedicated CI test.
+//! 与 Python `_OPS` 的一致性由专门的 CI 测试验证。
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
-/// How an op is lowered / dispatched at runtime.
+/// 算子在运行时的 lowering / 分派方式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoweringKind {
-    /// Handled directly by CodeGen lowering (inline Python operator syntax).
+    /// 由 CodeGen lowering 直接处理（内联 Python 运算符语法）。
     Builtin,
-    /// Dispatched via ``get_op_spec(op)`` for CodeGen backend method lookup.
+    /// 通过 ``get_op_spec(op)`` 分派以查找 CodeGen 后端方法。
     Backend,
-    /// Alias — dispatched to a different backend method name.
+    /// 别名 —— 分派到不同的后端方法名。
     Alias,
 }
 
-/// Specification for a single math operation.
+/// 单个数学算子的规范。
 #[derive(Debug, Clone)]
 pub struct OpSpec {
     pub name: &'static str,
     pub lowering: LoweringKind,
-    /// Target backend method name (None → same as name).
+    /// 目标后端方法名（None → 与 name 相同）。
     pub backend_name: Option<&'static str>,
-    /// Minimum and maximum argument count. None max means unbounded.
+    /// 最小与最大参数个数。最大值为 None 表示不限。
     pub arity: (usize, Option<usize>),
 }
 
-/// Canonical registry of all FlyRuler math operations.
+/// 所有 FlyRuler 数学算子的规范注册表。
 ///
-/// This MUST stay in sync with Python `ops.py:_OPS`.
+/// 必须与 Python `ops.py:_OPS` 保持同步。
 #[derive(Debug, Clone, Default)]
 pub struct OpRegistry {
     ops: BTreeMap<String, OpSpec>,
 }
 
-/// Pre-built static registry — use `&*OP_REGISTRY` instead of `OpRegistry::new()`.
+/// 预构建的静态注册表 —— 使用 `&*OP_REGISTRY` 而非 `OpRegistry::new()`。
 pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
     let mut reg = OpRegistry::default();
     let specs: &[OpSpec] = &[
@@ -618,27 +618,27 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
 });
 
 impl OpRegistry {
-    /// Look up an op by name.
+    /// 按名称查找算子。
     pub fn get(&self, name: &str) -> Option<&OpSpec> {
         self.ops.get(name)
     }
 
-    /// Return `true` if the op is known.
+    /// 算子是否为已知算子。
     pub fn contains(&self, name: &str) -> bool {
         self.ops.contains_key(name)
     }
 
-    /// All registered op names.
+    /// 全部已注册的算子名。
     pub fn names(&self) -> HashSet<&str> {
         self.ops.keys().map(|s| s.as_str()).collect()
     }
 
-    /// Number of registered ops.
+    /// 已注册算子的数量。
     pub fn len(&self) -> usize {
         self.ops.len()
     }
 
-    /// Return `true` if there are no registered ops.
+    /// 是否没有注册任何算子。
     pub fn is_empty(&self) -> bool {
         self.ops.is_empty()
     }

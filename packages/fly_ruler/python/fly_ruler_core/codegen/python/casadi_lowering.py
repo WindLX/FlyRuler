@@ -1,11 +1,9 @@
-"""Lower typed FlyRuler expressions into CasADi SX source expressions.
+"""把类型化 FlyRuler 表达式降低为 CasADi SX 源码表达式。
 
-CasADi is intentionally separate from the NumPy/JAX lowerer. Its matrices are
-column-major, concatenation uses ``vertcat``/``horzcat``, reductions have a
-smaller API, and symbolic conditions cannot be evaluated as Python booleans.
-Every branch in this file runs only after ``capabilities.py`` has accepted the
-operation; unsupported operations therefore do not keep dead pseudo-lowerings
-that suggest semantics FlyRuler cannot actually guarantee.
+CasADi 刻意与 NumPy/JAX lowerer 分开：它的矩阵按列主序存储，拼接使用
+`vertcat`/`horzcat`，归约 API 更小，符号条件也不能当作 Python 布尔值求值。
+本文件的每个分支只在 `capabilities.py` 接受该算子之后执行，因此不受支持的算子
+不会留下暗示 FlyRuler 无法保证的语义的伪降低代码。
 """
 
 from __future__ import annotations
@@ -27,14 +25,20 @@ from .expression_program import (
 
 
 class CasADiExpressionLowerer:
-    """Lower FlyRuler expression nodes to CasADi source expressions."""
+    """按 CasADi 语义把表达式 IR 拼成可执行的 Python 源码片段。"""
 
     alias = "ca"
+    """生成源码里 CasADi 使用的固定别名。"""
     imports = "import casadi as ca"
+    """生成模块需要的导入行。"""
     norm_function = "norm_2"
+    """默认范数函数名。"""
     array_function = "vertcat"
+    """把标量拼成列向量的构造函数名。"""
     concatenate_function = "vertcat"
+    """默认拼接函数名。"""
     where_function = "if_else"
+    """符号条件选择函数名，条件为 SX 表达式而非 Python 布尔值。"""
 
     _BUILTIN_OPS: dict[str, str] = {
         "add": "({} + {})",
@@ -61,7 +65,14 @@ class CasADiExpressionLowerer:
     _alias = alias
 
     def literal(self, value: object) -> str:
-        """Lower a Python literal to CasADi source without importing CasADi."""
+        """把 Python 字面量降为 CasADi 源码，不导入 CasADi。
+
+        Args:
+            value: 布尔、整数、字符串、浮点、数组或其它 `ca.DM` 接受的值。
+
+        Returns:
+            构造该字面量的源码片段。
+        """
         if isinstance(value, bool | int | str):
             return repr(value)
         if isinstance(value, float):
@@ -71,7 +82,14 @@ class CasADiExpressionLowerer:
         return f"ca.DM({value!r})"
 
     def parameter_value(self, value: object) -> str:
-        """Lower an inline parameter or an external payload reference."""
+        """降低内联参数或外部 payload 引用。
+
+        Args:
+            value: 内联参数值，或指向外部数组的 payload 引用。
+
+        Returns:
+            字面量源码，或读取外部数组的加载表达式。
+        """
         if PAYLOADS.is_ref(value):
             key = cast(PayloadRef, value)["asset_key"]
             return f"ca.DM(_load_payload_array({key!r}))"
@@ -84,11 +102,18 @@ class CasADiExpressionLowerer:
         reshape: str | None = None,
         inline_value: object | None = None,
     ) -> str:
-        """Lower numeric resource data for the CasADi interpolator template.
+        """为 CasADi 插值模板降低数值资源数据。
 
-        CasADi interpolant constructors consume ordinary Python numeric lists,
-        not symbolic ``DM`` values. External arrays therefore remain loader
-        expressions while inline arrays are resolved and flattened here.
+        CasADi 插值构造器接收普通 Python 数值列表，不接收符号 `DM` 值，因此外部
+        数组保留为加载表达式，内联数组在这里解析并展平。
+
+        Args:
+            value: 资源数组值，或指向外部数组的 payload 引用。
+            reshape: 外部数组读取后应用的形状源码，默认 `None` 表示不重塑。
+            inline_value: 内联资源值；内联数据由 `value` 解析，该参数不使用。
+
+        Returns:
+            资源数组的源码表达式。
         """
         del inline_value
         if PAYLOADS.is_ref(value):
@@ -99,11 +124,25 @@ class CasADiExpressionLowerer:
         return repr(np.asarray(resolved, dtype=float).reshape(-1).tolist())
 
     def array_from_scalars(self, items: list[str]) -> str:
-        """Build a CasADi column vector from scalar source expressions."""
+        """把标量源码表达式拼成 CasADi 列向量。
+
+        Args:
+            items: 各分量的源码表达式。
+
+        Returns:
+            构造列向量的源码片段。
+        """
         return f"ca.vertcat({', '.join(items)})"
 
     def zeros(self, shape: str) -> str:
-        """Create a zero value using CasADi's explicit matrix dimensions."""
+        """按 CasADi 的显式矩阵维度创建零值。
+
+        Args:
+            shape: 形状源码，例如 `"(3,)"` 或 `"(2, 3)"`。
+
+        Returns:
+            零矩阵的源码片段。
+        """
         dims = self._shape_dims(shape)
         if dims is None:
             return f"ca.DM.zeros({shape})"
@@ -111,22 +150,44 @@ class CasADiExpressionLowerer:
         return f"ca.DM.zeros({casadi_shape})"
 
     def flatten_storage(self, expression: str) -> str:
-        """Convert CasADi column-major matrices to FlyRuler row-major storage."""
+        """把 CasADi 列主序矩阵转成 FlyRuler 的行主序存储。
+
+        Args:
+            expression: 待展平的 CasADi 源码表达式。
+
+        Returns:
+            转置后按列优先展平的源码片段。
+        """
         return f"ca.vec(({expression}).T)"
 
     def flatten_output(self, expression: str, size: int, shape: list[int]) -> str:
-        """Pack one routed output into the public flat row-major vector.
+        """把单个路由输出打包进公开的扁平行主序向量。
 
-        A CasADi scalar does not reliably expose ``.T`` whereas a matrix does.
-        ``vertcat`` therefore normalizes scalar/vector outputs first; matrices
-        are transposed before reshape so their external order stays row-major.
+        CasADi 标量不总能提供 `.T`，矩阵则可以，因此先用 `vertcat` 归一化
+        标量与向量输出；矩阵在 reshape 前转置，外部顺序因此保持行主序。
+
+        Args:
+            expression: 待打包的输出表达式。
+            size: 打包后的元素个数。
+            shape: 输出的逻辑形状，长度大于 1 表示矩阵。
+
+        Returns:
+            reshape 成 `(size, 1)` 的源码片段。
         """
         if len(shape) > 1:
             return f"ca.reshape(({expression}).T, {size}, 1)"
         return f"ca.reshape(ca.vertcat({expression}), {size}, 1)"
 
     def reshape_storage(self, expression: str, shape: str) -> str:
-        """Restore FlyRuler row-major storage as a natural CasADi matrix."""
+        """把 FlyRuler 行主序存储还原成自然的 CasADi 矩阵。
+
+        Args:
+            expression: 待重塑的源码表达式。
+            shape: 目标形状源码。
+
+        Returns:
+            重塑后的源码片段。
+        """
         dims = self._shape_dims(shape)
         if dims is None:
             return f"ca.reshape({expression}, {shape})"
@@ -136,13 +197,21 @@ class CasADiExpressionLowerer:
         return f"ca.reshape({expression}, {cols}, {rows}).T"
 
     def concatenate(self, parts: str, axis: int = 0) -> str:
-        """Join CasADi storage fragments with vertical or horizontal cat."""
+        """用垂直或水平拼接合并 CasADi 存储片段。
+
+        Args:
+            parts: 已写好的参数列表源码，例如 `"a, b"`。
+            axis: 拼接轴，默认 0 使用 `vertcat`，其余取值使用 `horzcat`。
+
+        Returns:
+            拼接调用的源码片段。
+        """
         function = "vertcat" if axis == 0 else "horzcat"
         return f"ca.{function}(*{parts})"
 
     @staticmethod
     def _shape_dims(shape: str) -> list[str] | None:
-        """Parse the concrete tuple shapes emitted by the typed Rust plan."""
+        """解析类型化 Rust plan 写出的具体元组形状。"""
         text = shape.strip()
         if not (text.startswith("(") and text.endswith(")")):
             return None
@@ -156,7 +225,15 @@ class CasADiExpressionLowerer:
         roots: Sequence[tuple[str, PyExprNode]],
         var_env: dict[str, str],
     ) -> LoweredExpressionProgram:
-        """Lower all roots of one Block phase as a shared SSA program."""
+        """把一个 Block phase 的全部根表达式降低为共享 SSA 程序。
+
+        Args:
+            roots: 目标名与根表达式节点的二元组序列。
+            var_env: 变量路径到源码表达式的映射。
+
+        Returns:
+            含赋值序列与结果序列的降低后程序。
+        """
         program = build_expression_program(roots)
         assignments = tuple(
             LoweredAssignment(
@@ -193,12 +270,24 @@ class CasADiExpressionLowerer:
         *,
         expand_expr_id: str | None = None,
     ) -> str:
-        """Recursively lower one typed IR node to CasADi source.
+        """把单个类型化 IR 节点递归降低为 CasADi 源码。
 
-        CasADi is deliberately independent from NumPy/JAX lowering because its
-        matrix storage, concatenation, reduction, and symbolic control-flow
-        semantics differ. Keeping node dispatch here makes those conversions
-        visible without following inheritance hooks.
+        CasADi 的矩阵存储、拼接、归约与符号控制流语义与 NumPy/JAX 不同，因此这里
+        单独维护节点分发，让这些转换直接可见，无需跟随继承钩子。
+
+        Args:
+            node: 待降低的表达式节点。
+            var_env: 变量路径到源码表达式的映射。
+            references: 已降低公共子表达式的缓存，默认 `None` 表示不使用。
+            expand_expr_id: 需要强制展开而不是引用缓存的表达式 id，默认 `None`。
+
+        Returns:
+            该节点的 CasADi 源码表达式。
+
+        Raises:
+            KeyError: 信号节点在 `var_env` 中找不到映射。
+            ValueError: 整数索引缺值、节点类型未知、表达式缺少算子，或
+                `resource_call` 没有资源声明。
         """
         if (
             references is not None
@@ -256,7 +345,7 @@ class CasADiExpressionLowerer:
         if op is None:
             raise ValueError("Expr node has no op")
 
-        # --- const ---
+        # --- const（常量）---
         if op == "const":
             node_args = node.args
             if node_args:
@@ -265,7 +354,7 @@ class CasADiExpressionLowerer:
                     return self.literal(val)
             return f"{self._alias}.SX(0.0)"
 
-        # -- Builtin ops with special syntax ---
+        # -- 具有特殊语法的内置运算 ---
         if op in self._BUILTIN_OPS:
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             tmpl = self._BUILTIN_OPS[op]
@@ -273,12 +362,12 @@ class CasADiExpressionLowerer:
                 return tmpl.format(self._alias, *args_lowered)
             return tmpl.format(*args_lowered)
 
-        # --- pow ---
+        # --- pow（幂）---
         if op == "pow":
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"{self._alias}.power({args_lowered[0]}, {args_lowered[1]})"
 
-        # --- getitem ---
+        # --- getitem（下标取值）---
         if op == "getitem":
             node_args = node.args or []
             args_lowered = [lower(a, var_env) for a in node_args]
@@ -290,22 +379,22 @@ class CasADiExpressionLowerer:
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"({args_lowered[0]})[{args_lowered[1]}]"
 
-        # --- transpose ---
+        # --- transpose（转置）---
         if op == "transpose":
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"{args_lowered[0]}.T"
 
-        # CasADi has no zeros_like/ones_like functions. Algebraic construction
-        # preserves the exact symbolic shape and avoids inspecting SX values in
-        # Python, which is essential for persistent symbolic graphs.
+        # CasADi 没有 zeros_like/ones_like 函数。用代数方式构造
+        # 既保留精确的符号形状，又避免在 Python 中检查 SX 的具体取值，
+        # 这对持久化符号图是必需的。
         if op in ("zeros_like", "ones_like"):
             value = lower((node.args or [])[0], var_env)
             return f"(0 * ({value}))" if op == "zeros_like" else f"(0 * ({value}) + 1)"
 
-        # Shape-only creation must use concrete CasADi matrix constructors.
-        # ``ca.zeros/ones/eye`` are not module functions, and routing these
-        # operations through the generic registry-name fallback would only
-        # fail when the generated module is first executed.
+        # 仅按形状创建矩阵必须使用 CasADi 具体的矩阵构造器。
+        # `ca.zeros/ones/eye` 不是模块级函数，若把这些运算交给通用的
+        # 注册名回退路径，失败只会在生成的模块首次执行时
+        # 才暴露。
         if op in ("zeros", "ones", "eye"):
             shape = node.dim or node.shape or [1]
             rows = int(shape[0])
@@ -314,7 +403,7 @@ class CasADiExpressionLowerer:
                 return f"ca.DM.eye({rows})"
             return f"ca.DM.{op}({rows}, {cols})"
 
-        # --- reshape ---
+        # --- reshape（重整形）---
         if op == "reshape":
             args = node.args or []
             args_lowered = [lower(a, var_env) for a in args]
@@ -338,7 +427,7 @@ class CasADiExpressionLowerer:
                 value, repr(tuple(int(size) for size in target_shape))
             )
 
-        # --- resource_call ---
+        # --- resource_call（资源调用）---
         if op == "resource_call":
             resource_node = (node.kwargs or {}).get("resource")
             if resource_node is None or resource_node.kind != "resource":
@@ -350,7 +439,7 @@ class CasADiExpressionLowerer:
             )
             return f"_RESOURCES[{(resource_node.path or '')!r}]([{arguments}])"
 
-        # --- vector / matrix / scalar / flatten / concatenate / stack ---
+        # --- vector / matrix / scalar / flatten / concatenate / stack（拼接/堆叠）---
         if op in ("vector", "matrix", "scalar", "flatten", "concatenate", "stack"):
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             if not args_lowered:
@@ -527,6 +616,22 @@ class CasADiExpressionLowerer:
         var_env: dict[str, str],
         references: Mapping[str, str] | None,
     ) -> str:
+        """降低 sum、mean、prod、max_reduce、min_reduce 与 argmax/argmin 族算子。
+
+        Args:
+            op: 算子名。
+            node: 表达式节点，携带参数与 `axis` 关键字。
+            var_env: 变量路径到源码表达式的映射。
+            references: 已降低公共子表达式的缓存。
+
+        Returns:
+            CasADi 源码表达式。
+
+        Raises:
+            NotImplementedError: CasADi 的 mmax/mmin 不支持带 `axis` 的归约，
+                也没有内置的 argmax/argmin。
+        """
+
         def lower(child: PyExprNode, _var_env: dict[str, str] = var_env) -> str:
             del _var_env
             return self.lower_expr(child, var_env, references)
@@ -567,10 +672,10 @@ class CasADiExpressionLowerer:
             return f"{fn}({args_lowered[0]})"
 
         if op == "prod":
-            # CasADi has no product reduction. The input shape is fixed in the
-            # compiled plan, so emit the exact finite multiplication instead of
-            # the old exp(sum(log(x))) approximation, which changed signs,
-            # mishandled zeros and corrupted derivatives.
+            # CasADi 没有乘积归约。输入形状在编译计划中已经固定，
+            # 因此直接生成精确的有限次乘法，而不再使用旧的
+            # exp(sum(log(x))) 近似——那种近似会改变符号、
+            # 误处理零值并破坏导数。
             source_node = (node.args or [])[0]
             shape = source_node.dim or source_node.shape or [1]
             source = args_lowered[0]

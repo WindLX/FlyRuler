@@ -1,14 +1,12 @@
-"""Generate, cache, build, restore, and load a native Python module.
+"""生成、缓存、构建、恢复并加载 native Python 模块。
 
-This is the complete native target implementation. ``api.py`` only dispatches
-to it, ``builder.py`` owns the CMake process boundary, and ``ArtifactStore``
-owns manifests, checksums, and file locking. Keeping this lifecycle together
-makes the cold and warm paths visible without a target-class hierarchy.
+这里是 native 目标的完整实现。`api.py` 只做分发，`builder.py` 负责 CMake
+进程边界，`ArtifactStore` 负责 manifest、校验和与文件锁。把这条生命周期放在
+一起，冷路径与热路径都能直接看清，无需引入按目标分层的类继承。
 
-The generated wrapper exposes a flat C-compatible ABI. FlyRuler's public
-vectors are row-major, while CasADi stores matrices column-major internally.
-That conversion has already happened in the compiled CasADi functions, so the
-wrapper must forward the flat buffers without reinterpreting model shapes.
+生成的 wrapper 暴露扁平的 C 兼容 ABI。FlyRuler 的公开向量是行主序，而 CasADi
+内部按列主序存储矩阵；该转换已经在编译出的 CasADi 函数里完成，因此 wrapper
+只需原样转发扁平缓冲区，不必重新解释模型形状。
 """
 
 from __future__ import annotations
@@ -48,7 +46,7 @@ type NativeArray = NDArray[np.float64]
 
 
 class _NativeModule(Protocol):
-    """Typed view of the three functions exported by the pybind11 wrapper."""
+    """pybind11 wrapper 导出的三个函数的类型视图。"""
 
     def continuous_fn(
         self, t: object, x: NativeArray, xd: NativeArray, u: NativeArray, p: NativeArray
@@ -70,12 +68,22 @@ def generate_native_code(
     module_name: str | None = None,
     reporter: _CompilationReporter | None = None,
 ) -> Path:
-    """Materialize all sources required to build one native Python module.
+    """落盘构建一个 native Python 模块所需的全部源码。
 
-    CasADi reports integer and floating-point workspace sizes for every
-    generated function. The wrapper template owns those fixed-size workspaces,
-    which avoids heap allocation on each model step and permits independent
-    workspaces for batched worker threads.
+    生成源码写入 `output_dir` 并返回该目录。CasADi 为每个生成函数报告整数与
+    浮点工作区大小；wrapper 模板持有这些固定大小的空间，模型单步因此无需堆分配，
+    批处理工作线程也各有一份独立空间。
+
+    Args:
+        model: CasADi 后端的已编译模型。
+        spec: native 构建配置，提供批大小、线程、构建类型与报告详细程度。
+        output_dir: 生成源码的落地目录，不存在时创建。
+        module_name: 扩展模块名，默认 `None` 表示按模型 routing 的内容摘要
+            生成 `_fly_ruler_native_` 加 8 位十六进制。
+        reporter: 编译报告器，默认 `None` 表示按 `spec` 新建一个。
+
+    Returns:
+        生成源码所在的 `output_dir`。
     """
     reporter = reporter or _CompilationReporter(
         "codegen", "native", "native_python", spec.verbosity, spec.color
@@ -94,8 +102,8 @@ def generate_native_code(
         },
     )
 
-    # A single translation unit lets the C compiler optimize shared CasADi
-    # runtime helpers and keeps native artifacts easy to inspect.
+    # 单个翻译单元便于 C 编译器优化共享的 CasADi
+    # 运行时辅助函数，也让 native artifact 更易于检查。
     started = perf_counter()
     generator = ca.CodeGenerator(
         "combined.c",
@@ -103,7 +111,7 @@ def generate_native_code(
             "with_header": True,
             "with_mem": True,
             "main": False,
-            # CasADi 3.8 rejects with_mem unless force_canonical is set as well.
+            # 同样地，除非设置 force_canonical，否则 CasADi 3.8 会拒绝 with_mem。
             "force_canonical": True,
         },
     )
@@ -165,9 +173,9 @@ def generate_native_code(
         encoding="utf-8",
     )
 
-    # pybind11 and CasADi are build-time header providers. Their resolved paths
-    # are recorded directly in CMake so a restored source artifact does not
-    # depend on implicit CMAKE_PREFIX_PATH state.
+    # pybind11 与 CasADi 在构建期提供头文件。它们解析后的路径
+    # 直接记录进 CMake，这样还原出的源 artifact 就不依赖
+    # 隐式的 CMAKE_PREFIX_PATH 状态。
     (output_dir / "CMakeLists.txt").write_text(
         templates.get_template("CMakeLists.txt.jinja2").render(
             MODULE_NAME=module_name,
@@ -189,7 +197,18 @@ def generate_native_code(
 
 
 def _load_native_module(module_path: Path, module_name: str) -> _NativeModule:
-    """Load one exact extension path without searching ``sys.path``."""
+    """从确切的扩展路径加载模块，不搜索 `sys.path`。
+
+    Args:
+        module_path: 扩展模块文件的完整路径。
+        module_name: 注册到 `sys.modules` 的模块名。
+
+    Returns:
+        加载后的扩展模块。
+
+    Raises:
+        RuntimeError: 无法为该路径构造模块加载器。
+    """
     module_spec = importlib.util.spec_from_file_location(module_name, module_path)
     if module_spec is None or module_spec.loader is None:
         raise RuntimeError(f"Failed to load native module from {module_path}")
@@ -204,13 +223,19 @@ def _wrap_native_model(
     native: _NativeModule,
     artifact: Artifact | None,
 ) -> CompiledModel[NativeArray]:
-    """Give the extension the same explicit runtime surface as other backends.
+    """让扩展拥有与其它后端一致的显式运行时表面。
 
-    pybind11 accepts many buffer-like objects, but accepting arbitrary strides
-    would make native behavior differ from generated NumPy code. This boundary
-    therefore converts every input once to contiguous float64 storage. The
-    returned model reuses the CasADi plan, so all path-based variable views and
-    vector slices remain identical across the two compilation stages.
+    pybind11 接受多种缓冲区对象，但接受任意步长会让 native 行为与生成的 NumPy
+    代码产生差异，因此这道边界把每个输入统一转成连续的 float64。返回的模型复用
+    CasADi plan，两个编译阶段的按路径变量视图与向量切片因此完全一致。
+
+    Args:
+        source: 作为依赖的 CasADi 后端已编译模型。
+        native: 已加载的扩展模块。
+        artifact: 关联的 native artifact；`None` 表示不落盘。
+
+    Returns:
+        NumPy 后端的已编译模型。
     """
 
     def array(value: object) -> NativeArray:
@@ -250,7 +275,17 @@ def _wrap_native_model(
 
 
 def _restore_native_artifact(path: Path) -> CompiledModel[NativeArray]:
-    """Restore the extension and its parent CasADi model from one manifest."""
+    """按一份 manifest 恢复扩展模块及其上游 CasADi 模型。
+
+    Args:
+        path: native artifact 的 manifest 路径。
+
+    Returns:
+        包装了扩展模块的 NumPy 后端已编译模型。
+
+    Raises:
+        ValueError: manifest 元数据里没有 `module_name`。
+    """
     artifact = _ArtifactStore(path.parent).open(path, expected_kind="native")
     source = Compiler.load_artifact(
         artifact.dependency("backend").manifest_path,
@@ -266,12 +301,23 @@ def _restore_native_artifact(path: Path) -> CompiledModel[NativeArray]:
 def codegen_native(
     model: CompiledModel[CasadiArray], spec: NativeCodegenSpec
 ) -> CompiledModel[NativeArray]:
-    """Compile or restore a CasADi model as a pybind11 extension.
+    """把 CasADi 模型编译或恢复成 pybind11 扩展。
 
-    Cache lookup deliberately happens before ``load_or_create_casadi_functions``
-    and ``ca.CodeGenerator``. A warm native compile therefore loads only the
-    backend manifest and shared library; large models such as GTM do not rebuild
-    their symbolic graph or C source.
+    缓存查找刻意放在 `load_or_create_casadi_functions` 与 `ca.CodeGenerator`
+    之前。热路径只读取后端 manifest 与共享库，GTM 这类大模型不必重建符号图与
+    C 源码。
+
+    Args:
+        model: CasADi 后端的已编译模型。
+        spec: native 构建配置，决定 ABI、缓存策略与报告详细程度。
+
+    Returns:
+        NumPy 后端的已编译模型，其可调用对象由扩展模块实现。
+
+    Raises:
+        ValueError: 缓存策略要求持久化，但模型没有 CasADi 后端 artifact。
+        FileNotFoundError: `"readonly"` 策略下缓存未命中。
+        RuntimeError: CMake 构建失败，源码与日志已移入 failed 目录。
     """
     if model.artifact is None:
         model_name = "in_memory"
@@ -287,9 +333,9 @@ def codegen_native(
         "codegen", model_name, "native_python", spec.verbosity, spec.color
     )
 
-    # Phase 1: identify the complete native ABI. The key includes source and
-    # template contents in addition to versions because an editable checkout
-    # can change generated code without changing the package version.
+    # 阶段 1：确定完整的 native ABI。除版本外，内容键还包含
+    # 源码与模板内容，因为可编辑的检出目录
+    # 可以在不改动包版本的情况下改变生成的代码。
     implementation = Path(__file__).resolve().parent
     identity_store = _ArtifactStore(Path("build/flyruler"))
     model_key = (
@@ -326,9 +372,9 @@ def codegen_native(
         reporter.event(
             "native", "cache_miss", message="cache disabled", level="summary"
         )
-        # Phase 2a: off mode is intentionally ephemeral. It exercises the same
-        # source generator and CMake builder, but publishes no manifest because
-        # the temporary source/build tree disappears with this call.
+        # 阶段 2a：off 模式有意保持临时性。它走同一套
+        # 源码生成器与 CMake 构建，但不发布 manifest，
+        # 因为临时源码/构建树会随本次调用一起消失。
         with tempfile.TemporaryDirectory(prefix="flyruler-native-") as directory:
             source_dir = Path(directory)
             module_name = f"_fly_ruler_native_{native_key[:16]}"
@@ -358,11 +404,11 @@ def codegen_native(
             "NativeCodegenSpec(cache_policy='off')."
         )
 
-    # Phase 2b: locate the persistent native artifact beside its system and
-    # backend dependencies. Backend artifacts live at
-    # <root>/<model>/<system>/backends/<backend>/<backend-key>. ArtifactStore
-    # created this schema, while all paths inside an artifact still come from
-    # its manifest rather than being guessed here.
+    # 阶段 2b：在 system 与 backend 依赖旁边定位持久的 native artifact。
+    # backend artifact 位于
+    # <root>/<model>/<system>/backends/<backend>/<backend-key>。
+    # 该目录结构由 ArtifactStore 创建，而 artifact 内部的路径
+    # 仍然全部来自其 manifest，这里不做猜测。
     system_dir = model.artifact.dependency("system").path.parent
     store = _ArtifactStore(system_dir)
     native_dir = system_dir / "native" / native_key
@@ -425,9 +471,9 @@ def codegen_native(
         if native_dir.exists() and spec.cache_policy == "rebuild":
             shutil.rmtree(native_dir)
 
-        # Phase 3: generate and build while holding the content-key lock. A
-        # second process rechecks the manifest above before doing expensive
-        # CasADi C generation.
+        # 阶段 3：在持有内容键锁的情况下生成并构建。
+        # 第二个进程会在执行代价高昂的 CasADi C 生成之前，
+        # 重新检查上方的 manifest。
         source_dir = native_dir / "src"
         build_dir = native_dir / "build"
         module_name = f"_fly_ruler_native_{native_key[:16]}"
@@ -469,8 +515,8 @@ def codegen_native(
             ArtifactFile.CONFIGURE_LOG: native_dir / "configure.log",
             ArtifactFile.BUILD_LOG: native_dir / "build.log",
         }
-        # Phase 4: publish the exact module, sources, logs, dependency, and
-        # toolchain fingerprint as one restorable artifact.
+        # 阶段 4：把模块、源码、日志、依赖与工具链指纹
+        # 作为一个可还原的 artifact 完整发布。
         started = perf_counter()
         artifact = store.publish(
             native_dir,

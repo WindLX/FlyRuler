@@ -1,18 +1,13 @@
-"""Structure tests for FlyRuler CodeGen (CasADi backend).
+"""CasADi 后端代码生成的结构测试。
 
-These tests verify that the generated CasADi source code contains expected
-patterns WITHOUT importing CasADi. They inspect the source text only.
+只检查生成的源码文本，不导入 CasADi。相对 NumPy 后端的关键差异：
 
-Key CasADi differences from NumPy:
-- matmul → ca.mtimes
-- flatten → ca.vec
-- reshape → ca.reshape(x, r, c) (unpacked args!)
-- concatenate → ca.vertcat(*parts)
-- zeros → ca.DM.zeros(N) (integer arg, not tuple)
-- scalar literal → ca.SX(1.0)
+- 矩阵乘用 ``ca.mtimes``，展平用 ``ca.vec``，拼接用 ``ca.vertcat``。
+- ``ca.reshape`` 接收拆开的行列参数；``ca.DM.zeros`` 接收整数维度。
+- 标量字面量写成 ``ca.SX(1.0)``。
 
-Run with:
-    uv run pytest python/tests/test_codegen_casadi.py -v
+Note:
+    运行方式：``just test-python-core``。
 """
 
 from __future__ import annotations

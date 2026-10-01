@@ -1,4 +1,4 @@
-"""CasADi-derived native and source-project code generation."""
+"""从 CasADi 模型生成 native 模块或独立源码工程的公开入口。"""
 
 from __future__ import annotations
 
@@ -35,7 +35,19 @@ def codegen(
 
 
 def codegen(model: CompiledModel[CasadiArray], spec: CodegenSpec) -> object:
-    """Generate a native module or standalone project from a CasADi model."""
+    """按代码生成规格产出 native 模块或可独立构建的源码工程。
+
+    Args:
+        model: 已完成第一阶段编译、带持久化 artifact 的 CasADi 模型。
+        spec: 代码生成规格，决定产物是 native 模块、C++ 工程还是 PX4 模块。
+
+    Returns:
+        生成 native 模块时返回 NumPy 模型；生成源码工程时返回
+        CodegenProject。具体返回类型由 `spec` 的重载决定。
+
+    Raises:
+        ImportError: 当前环境缺少 `casadi` 或 `pybind11`。
+    """
     try:
         from .casadi.api import codegen as generate
     except ModuleNotFoundError as error:

@@ -6,42 +6,42 @@ use crate::ids::PortId;
 use crate::model::Topology;
 use crate::model::entity::PortKind;
 
-/// Maps sink ports to their resolved source ports.
+/// 将汇端口映射到解析后的来源端口。
 ///
-/// The routing table resolves proxy chains and provides a direct mapping
-/// from any input port to the actual output port that provides its value.
+/// 路由表解析代理链，并提供从任意输入端口到提供其值的
+/// 实际输出端口的直接映射。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RoutingTable {
-    /// Map from sink port to source port (after resolving proxies)
+    /// 从汇端口到来源端口的映射（解析代理之后）
     routes: SecondaryMap<PortId, PortId>,
 }
 
 impl RoutingTable {
-    /// Build routing table from topology.
+    /// 由拓扑构建路由表。
     ///
-    /// Iterates through all connections and resolves system port chains to find
-    /// the actual source port for each sink port.
+    /// 遍历所有连接并解析系统端口链，为每个汇端口找到
+    /// 实际的来源端口。
     ///
-    /// # Resolution Strategy
+    /// # 解析策略
     ///
-    /// ## For Block Input ports:
-    /// - Look up `connections` for direct connections
-    /// - The source is resolved through any SystemInput chains
+    /// ## Block 输入端口：
+    /// - 在 `connections` 中查找直接连接
+    /// - 来源会经任意 SystemInput 链解析
     ///
-    /// ## For SystemOutput ports:
-    /// - Must have an incoming connection from a block output (or another system output)
-    /// - The source is resolved through any chains
+    /// ## SystemOutput 端口：
+    /// - 必须有一条来自块输出（或另一系统输出）的入连接
+    /// - 来源会经任意链解析
     ///
-    /// ## For SystemInput ports:
-    /// - System inputs are data entry points for the system
-    /// - Root system inputs are external inputs (no route needed)
-    /// - Non-root system inputs without connections are errors
+    /// ## SystemInput 端口：
+    /// - 系统输入是系统的数据入口
+    /// - 根系统输入是外部输入（无需路由）
+    /// - 无连接的非根系统输入视为错误
     ///
-    /// # Errors
+    /// # 错误
     ///
-    /// Returns `UnconnectedSystemInput` if a non-root SystemInput has no incoming connection.
-    /// Returns `UnconnectedSystemOutput` if a SystemOutput has no incoming connection.
-    /// Returns `UnconnectedBlockInput` if any block input has no source connection.
+    /// 若非根 SystemInput 没有入连接，返回 `UnconnectedSystemInput`。
+    /// 若 SystemOutput 没有入连接，返回 `UnconnectedSystemOutput`。
+    /// 若任何块输入没有来源连接，返回 `UnconnectedBlockInput`。
     pub(crate) fn from_topology(topo: &Topology) -> FlyRulerResult<Self> {
         let mut routes = SecondaryMap::new();
 
@@ -104,16 +104,15 @@ impl RoutingTable {
         Ok(route)
     }
 
-    /// Get the direct source port for a sink port (one hop).
+    /// 获取汇端口的直接来源端口（一跳）。
     pub(crate) fn get_source(&self, sink: PortId) -> Option<PortId> {
         self.routes.get(sink).copied()
     }
 
-    /// Resolve the final source port for a sink port, following proxy chains.
+    /// 解析汇端口的最终来源端口，沿代理链前进。
     ///
-    /// Walks the routing table recursively until reaching a port that has
-    /// no further source mapping (e.g. a physical block output or a root
-    /// system input proxy).
+    /// 递归遍历路由表，直到到达没有进一步来源映射的端口
+    /// （例如物理块输出或根系统输入代理）。
     pub(crate) fn resolve_source(&self, sink: PortId) -> Option<PortId> {
         let mut current = sink;
         while let Some(next) = self.routes.get(current) {
@@ -122,22 +121,22 @@ impl RoutingTable {
         Some(current)
     }
 
-    /// Check if a port has a source connection.
+    /// 检查端口是否有来源连接。
     pub(crate) fn has_source(&self, sink: PortId) -> bool {
         self.routes.contains_key(sink)
     }
 
-    /// Iterate over all (sink, source) pairs.
+    /// 遍历全部 (汇, 来源) 对。
     pub(crate) fn iter(&self) -> impl Iterator<Item = (PortId, PortId)> {
         self.routes.iter().map(|(k, v)| (k, *v))
     }
 
-    /// Number of routes in the table.
+    /// 路由表中的路由数量。
     pub(crate) fn len(&self) -> usize {
         self.routes.len()
     }
 
-    /// Check if the routing table is empty.
+    /// 检查路由表是否为空。
     pub(crate) fn is_empty(&self) -> bool {
         self.routes.is_empty()
     }

@@ -1,25 +1,9 @@
-"""
-TDD API Compliance Test Suite
-==============================
+"""公开 API 合规测试。
 
-Comprehensive tests evaluating the FlyRuler Python DSL API against the
-IDEAL_API_DESIGN.md and API_SEMANTICS_AUDIT.md specifications.
+逐项对照声明、块语义、连接、系统、子系统、错误路径、运行期执行、
+resource 与集成场景。
 
-Categories
-----------
-1. Port Declaration     — input / state / dstate / param / output
-2. Block Semantics      — dynamics / next_step / constrain / effects
-3. Connections          — connect() / >> operator
-4. System Declaration   — export() / system inputs / empty boundary
-5. Subsystem            — nested @fr.system
-6. Error Paths          — dim mismatch / missing params / ragged sequences
-7. Runtime Execution    — continuous_fn / discrete_fn / constrain_fn / effects
-8. Resource             — fr.resource.interpolator()
-9. Integration          — spring-mass / multi-block / MIMO
-
-Markers
--------
-- ``@pytest.mark.xfail`` — known gaps or bugs; fix in subsequent phases.
+标记说明：``@pytest.mark.xfail`` 表示已知缺口或缺陷，留待后续修复。
 """
 
 from __future__ import annotations

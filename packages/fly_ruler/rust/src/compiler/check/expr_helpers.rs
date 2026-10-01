@@ -8,8 +8,8 @@ pub(super) fn infer_expr_dim(node: &ExprNode) -> Option<Dimension> {
     infer_expr_meta(node).ok().flatten().map(|meta| meta.dim)
 }
 
-/// Like `infer_expr_dim`, but emits a warning diagnostic when dimension
-/// cannot be inferred (rather than silently returning `None`).
+/// 类似 `infer_expr_dim`，但在无法推断维度时发出警告诊断
+/// （而不是静默返回 `None`）。
 pub(super) fn infer_expr_dim_strict(
     node: &ExprNode,
     diags: &mut DiagnosticCollector,

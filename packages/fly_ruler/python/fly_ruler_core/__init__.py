@@ -1,7 +1,7 @@
-"""FlyRuler Core — 飞行器建模与仿真的 Rust 内核 + Python 绑定
+"""FlyRuler Core：飞行器建模与仿真的 Rust 内核与 Python 绑定。
 
-Signal-first 公共 API：
-    @fr.block / @fr.system + 表达式 IR → PyIrBuilder → Compiler.compile()
+Signal-first 公共 API：`@fr.block` / `@fr.system` 加表达式 IR，经
+`PyIrBuilder` 由 `Compiler.compile()` 编译为后端模型。
 """
 
 from . import backends
@@ -65,7 +65,7 @@ __all__ = [
     "ManifoldType",
     "SO3Representation",
     "SO3Integrator",
-    # Compiler
+    # 编译器
     "CompilerSpec",
     "Compiler",
     "CompiledModel",
@@ -79,9 +79,9 @@ __all__ = [
     "JaxRuntimePolicy",
     "configure_jax_runtime",
     "backends",
-    # Builder
+    # 构建器
     "PyIrBuilder",
-    # Signal-first public API
+    # 信号优先的公开 API
     "Signal",
     "BlockHandle",
     "BlockDefinition",
@@ -105,7 +105,7 @@ __all__ = [
     "resource",
     "MathNamespace",
     "ResourceNamespace",
-    # Types
+    # 类型
     "NumpyArray",
     "JaxArray",
     "CasadiArray",

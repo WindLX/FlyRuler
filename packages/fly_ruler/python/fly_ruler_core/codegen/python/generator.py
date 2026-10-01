@@ -1,15 +1,12 @@
-"""Render one compiled Rust plan as an executable Python backend module.
+"""把一份编译后的 Rust plan 渲染为可执行的 Python 后端模块。
 
-This module owns *structural* code generation: vector unpacking, block phase
-functions, system scheduling, manifold integration, and public model entry
-points. It deliberately does not know how an individual expression operation
-is spelled by NumPy, JAX, or CasADi. That smaller responsibility belongs to
-the lowering modules next to this file.
+本模块负责 *结构性* 代码生成：向量解包、block phase 函数、系统调度、流形积分与
+公开模型入口。它不知道单个表达式算子由 NumPy、JAX 或 CasADi 怎么拼写，那是相邻
+lowering 模块的职责。
 
-The separation is important when debugging generated code. A wrong block
-order or vector slice is a generator/layout problem; a wrong ``solve`` or
-``stack`` expression is a lowering problem. Keeping that boundary explicit
-prevents backend syntax from leaking through every structural template.
+调试生成代码时这条分工很关键：block 顺序或切片错位属于生成器与布局问题，`solve`
+或 `stack` 表达式写错属于 lowering 问题。把边界写明，后端语法就不会渗进每个结构性
+模板。
 """
 
 from __future__ import annotations
@@ -47,37 +44,45 @@ from .resources import (
 )
 from .templates import render
 
-# Type alias for the line-emitter callback used by _emit_* methods.
+# _emit_* 方法所用的行输出回调的类型别名。
 _Emitter = Callable[[str], None]
 _TemplateItem = dict[str, object]
 _LayoutItem = tuple[str, int, int, list[int]]
 ArrayT = TypeVar("ArrayT")
+"""生成模块的数组类型参数，随后端绑定到具体的数组类型。"""
 
 
 class PythonBackend(StrEnum):
-    """Python execution dialect selected for a backend artifact."""
+    """一次后端产物所选用的 Python 执行方言。"""
 
     NUMPY = "numpy"
+    """以 NumPy 数组为运行时的纯 Python 后端。"""
     CASADI = "casadi"
+    """以 CasADi 符号为运行时的后端，支持自动微分。"""
     JAX = "jax"
+    """以 JAX 数组为运行时的后端，支持 JIT 与自动微分。"""
 
 
 class PythonModuleGenerator[ArrayT]:
-    """Generate and restore one NumPy, CasADi, or JAX Python module.
+    """生成并恢复一个 NumPy、CasADi 或 JAX 的 Python 模块。
 
-    The generator is configured by an explicit enum instead of subclass hooks.
-    There are only three supported dialects, so exhaustive branches are easier
-    to audit than an inheritance tree whose behavior is distributed across
-    several mixins. Expression trees are still delegated to a dedicated
-    lowerer because source expressions are the only intentionally string-based
-    part of the pipeline. The lowerer also owns structural backend syntax such
-    as row-major flattening, zeros, concatenation, and literal construction;
-    the generator never injects callbacks back into it.
+    生成器用显式枚举配置，不采用子类钩子。支持的方言只有三种，穷尽分支比一棵把行为
+    分散到多个 mixin 的继承树更容易审计。表达式树仍然交给专门的 lowering 器，因为源码
+    表达式是整条流水线里唯一刻意基于字符串的部分；行主序展平、zeros、拼接与字面量构造
+    这类结构性后端语法也归它所有，生成器不会把回调再注入回去。
     """
 
     def __init__(self, backend: PythonBackend | str) -> None:
+        """按所选方言配置生成器。
+
+        Args:
+            backend: 后端枚举成员或它的字符串值，取值 `numpy`、`casadi`
+                或 `jax`。
+        """
         self.backend = PythonBackend(backend)
+        """配置时选定的后端枚举成员。"""
         self.lowering: CasADiExpressionLowerer | NumPyLikeExpressionLowerer
+        """与所选方言匹配的表达式降低器。"""
         if self.backend is PythonBackend.CASADI:
             self.lowering = CasADiExpressionLowerer()
         else:
@@ -86,10 +91,15 @@ class PythonModuleGenerator[ArrayT]:
 
     @property
     def name(self) -> str:
+        """返回后端名称。
+
+        Returns:
+            后端枚举成员的值，与模板里使用的后端名一致。
+        """
         return self.backend.value
 
     # =========================================================================
-    # Backend compilation
+    # 后端编译
     # =========================================================================
 
     def _render_source(
@@ -100,11 +110,25 @@ class PythonModuleGenerator[ArrayT]:
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
     ) -> str:
-        """Generate the complete Python source code (no exec).
+        """生成完整的 Python 源码，但不执行。
 
-        Returns the source text only — useful for tests that inspect
-        generated code without needing the target library installed.
+        只返回源码文本，便于在未安装目标库的环境里检查生成结果。
 
+        Args:
+            plan: 已编译的 Rust plan，提供布局与调度信息。
+            resource_map: 资源路径到载荷的映射，默认 `None` 表示从 plan 收集。
+            dt: 离散步长，默认 0.01。
+            integrator: 离散积分器名称，默认 `"euler"`。
+            so3_integrator: SO3 流形积分方式，默认 `"rkmk"`。
+
+        Returns:
+            生成模块的完整源码文本。
+
+        Raises:
+            ValueError: `so3_integrator` 不是 `"rkmk"` 或 `"projected"`。
+            RuntimeError: plan 缺少布局元数据。
+            BackendCapabilityError: plan 使用了所选后端不支持的能力，
+                例如 NumPy 下的系统级 Jacobian。
         """
 
         if so3_integrator not in ("rkmk", "projected"):
@@ -148,9 +172,9 @@ class PythonModuleGenerator[ArrayT]:
         payload_arrays = PAYLOADS.collect(plan.param_defaults)
         payload_arrays.update(PAYLOADS.collect(resource_map))
 
-        # The lowerer owns the complete numerical dialect, including imports
-        # required by its expressions. The generator only decides whether a
-        # structural feature is present and passes typed context to templates.
+        # 数值方言完全由 lowerer 负责，包括其表达式
+        # 所需的导入。generator 只判断某个结构特性是否存在，
+        # 并把带类型的上下文传给模板。
         imports = self.lowering.imports
         index_helpers = (
             render("numpy_index_helpers.jinja2").rstrip()
@@ -162,7 +186,7 @@ class PythonModuleGenerator[ArrayT]:
         )
 
         dims = layout.dimensions
-        # Storage and tangent dimensions differ for manifold states.
+        # 对流形状态而言，存储维与切空间维不同。
         tangents_plan_ref = plan.continuous_tangents_plan
         if tangents_plan_ref is not None:
             n_total_tangent = tangents_plan_ref.total_size
@@ -185,9 +209,9 @@ class PythonModuleGenerator[ArrayT]:
             )
             parameter_parts.append(self.lowering.flatten_storage(default))
 
-        # Resource interpolation belongs to structural generation: tables come
-        # from ArtifactStore payloads and expression nodes only call the
-        # generated functions by their stable resource path.
+        # 资源插值属于结构性生成：数据表来自 ArtifactStore 的 payload，
+        # 表达式节点只按稳定的资源路径
+        # 调用生成的函数。
         resources = render(
             "resource_init.jinja2",
             backend_type=self.name,
@@ -202,9 +226,9 @@ class PythonModuleGenerator[ArrayT]:
             ),
         )
 
-        # Each structural emitter owns one substantial plan phase. Capturing
-        # their text separately makes the final module order explicit in the
-        # top-level template without introducing one-use wrapper functions.
+        # 每个结构性 emitter 负责计划中一个完整的阶段。
+        # 分别收集它们产出的文本，可让最终模块的顺序
+        # 在顶层模板中一目了然，而无需引入只用一次的包装函数。
         unpack_pack_lines: list[str] = []
         self._emit_unpack_pack(unpack_pack_lines.append, plan)
 
@@ -281,11 +305,20 @@ class PythonModuleGenerator[ArrayT]:
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
     ) -> GeneratedModule[ArrayT]:
-        """Generate a complete Python module from *plan*.
+        """由 plan 生成一个完整的 Python 模块。
 
-        Rendering and execution stay separate so ArtifactStore can restore a
-        persisted backend without lowering the Rust plan again.
+        渲染与执行分开，ArtifactStore 才能在不再降低 Rust plan 的前提下恢复已持久化的
+        后端。
 
+        Args:
+            plan: 已编译的 Rust plan，提供布局与调度信息。
+            resource_map: 资源路径到载荷的映射，默认 `None` 表示从 plan 收集。
+            dt: 离散步长，默认 0.01，写入生成模块的默认积分步长。
+            integrator: 离散积分器名称，默认 `"euler"`。
+            so3_integrator: SO3 流形积分方式，默认 `"rkmk"`。
+
+        Returns:
+            含源码与各运行入口的生成模块。
         """
         source_code = self._render_source(
             plan,
@@ -303,9 +336,21 @@ class PythonModuleGenerator[ArrayT]:
         source_code: str,
         resource_map: ResourceMap | None = None,
     ) -> GeneratedModule[ArrayT]:
-        """Execute a persisted generated source without lowering the plan again."""
+        """直接执行持久化的生成源码，不再降低 plan。
 
-        # Execute the generated code to extract callables.
+        Args:
+            plan: 生成该源码时使用的已编译 plan。
+            source_code: 之前生成的模块源码。
+            resource_map: 资源路径到载荷的映射，默认 `None` 表示从 plan 收集。
+
+        Returns:
+            含源码与各运行入口的生成模块。
+
+        Raises:
+            RuntimeError: 生成代码未定义 `continuous_fn`，或 plan 缺少布局元数据。
+        """
+
+        # 执行生成的代码以取出可调用对象。
         resource_map = (
             resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
         )
@@ -345,11 +390,16 @@ class PythonModuleGenerator[ArrayT]:
         )
 
     # =========================================================================
-    # Structural emitters (shared across all backends)
+    # 结构性 emitter（各后端共用）
     # =========================================================================
 
     def _emit_unpack_pack(self, w: _Emitter, plan: PyCompiledPlan) -> None:
-        """Generate unpack/pack helpers using the ``unpack_pack.jinja2`` template."""
+        """用 `unpack_pack.jinja2` 模板生成解包与打包辅助代码。
+
+        Args:
+            w: 接收每行源码的写出回调。
+            plan: 已编译的 Rust plan。
+        """
         layout = plan.layout
         if layout is None:
             return
@@ -357,9 +407,13 @@ class PythonModuleGenerator[ArrayT]:
         def _build_unpack_items(
             mapping: Iterable[_LayoutItem],
         ) -> list[_TemplateItem]:
-            """Build template context for unpack items.
+            """构造解包项的模板上下文。
 
-            Returns [{path, start, size, needs_reshape, reshape_expr}].
+            Args:
+                mapping: 布局项可迭代对象，每项为路径、起始位置、长度与形状。
+
+            Returns:
+                形如 `{path, start, size, needs_reshape, reshape_expr}` 的字典列表。
             """
             items: list[_TemplateItem] = []
             for path, start, size, shape in sorted(mapping, key=lambda x: x[1]):
@@ -390,9 +444,13 @@ class PythonModuleGenerator[ArrayT]:
             return items
 
         def _build_pack_items(mapping: Iterable[_LayoutItem]) -> list[_TemplateItem]:
-            """Build template context for pack items.
+            """构造打包项的模板上下文。
 
-            Returns [{path, start, size, flatten_expr, zeros_expr}].
+            Args:
+                mapping: 布局项可迭代对象。
+
+            Returns:
+                形如 `{path, start, size, flatten_expr, zeros_expr}` 的字典列表。
             """
             items: list[_TemplateItem] = []
             for path, start, size, _shape in sorted(mapping, key=lambda x: x[1]):
@@ -409,7 +467,7 @@ class PythonModuleGenerator[ArrayT]:
                 )
             return items
 
-        # Unpack categories
+        # 解包分类
         unpack_categories = [
             ("x", _build_unpack_items(layout.continuous_states)),
             ("xd", _build_unpack_items(layout.discrete_states)),
@@ -417,13 +475,13 @@ class PythonModuleGenerator[ArrayT]:
             ("p", _build_unpack_items(layout.parameters)),
         ]
 
-        # Pack categories
+        # 打包分类
         pack_categories = [
             ("xdot", _build_pack_items(layout.continuous_tangents)),
             ("xd", _build_pack_items(layout.discrete_states)),
         ]
 
-        # Effects pack
+        # 效应打包
         effect_layout = plan.effect_layout
         _eff = sorted(effect_layout, key=lambda x: x[1]) if effect_layout else []
         effect_items = _build_pack_items(_eff) if _eff else []
@@ -446,9 +504,14 @@ class PythonModuleGenerator[ArrayT]:
         plan: PyCompiledPlan,
         ctx: PyBlockContext,
     ) -> None:
-        """Generate phase1 and phase2 functions for a single block.
+        """生成单个 block 的 phase1 与 phase2 函数。
 
-        Uses the ``block_functions.jinja2`` template.
+        使用 `block_functions.jinja2` 模板。
+
+        Args:
+            w: 接收每行源码的写出回调。
+            plan: 已编译的 Rust plan。
+            ctx: 该 block 的上下文，含路径、phase 与执行切片。
         """
         block_path = ctx.block_path
         safe_name = sanitize_identifier(block_path)
@@ -457,7 +520,7 @@ class PythonModuleGenerator[ArrayT]:
         if block_prog is None:
             return
 
-        # Build var_env: name -> dict-access expression
+        # 构建 var_env：名称 -> 字典访问表达式
         var_env: dict[str, str] = {}
         state_slices = ctx.state_slice_paths
         dstate_slices = ctx.discrete_state_slice_paths
@@ -472,10 +535,10 @@ class PythonModuleGenerator[ArrayT]:
             var_env[port_name] = f"u[{port_name!r}]"
         var_env["t"] = "t"
 
-        # The unsuffixed variant is the public continuous kernel. Internal
-        # variants retain only roots selected by Rust's dependency analysis.
-        # Keeping variant construction here makes the template a transparent
-        # rendering layer rather than a second source of execution semantics.
+        # 无后缀变体是公开的连续内核。
+        # 内部变体只保留 Rust 依赖分析选中的根。
+        # 把变体构造放在这里，使模板成为透明的渲染层，
+        # 而不是执行语义的第二个来源。
         variants: list[tuple[str, list[PyBlockExecutionSlice]]] = [("", [])]
         for suffix, execution_slices in (
             ("_dynamics", (plan.dynamics_slice,)),
@@ -581,12 +644,16 @@ class PythonModuleGenerator[ArrayT]:
         plan: PyCompiledPlan,
         query: PyJacobianPlan,
     ) -> None:
-        """Emit one system derivative kernel for each required execution slice.
+        """为每个需要的执行切片生成一个系统导数内核。
 
-        The Rust compiler has already expanded the target expression across
-        Block and subsystem boundaries. Here we only establish an independent
-        differentiation variable, lower that expression as one local SSA
-        program, and expose the resulting matrix as the synthetic Block output.
+        Rust 编译器已经把目标表达式展开到 Block 与子系统边界之外；这里只建立独立的
+        微分变量、把该表达式降低为一段局部 SSA 程序，并把结果矩阵作为合成的 Block
+        输出暴露出去。
+
+        Args:
+            w: 接收每行源码的写出回调。
+            plan: 已编译的 Rust plan。
+            query: 该 Jacobian 查询，含目标 Block 路径与输入输出表示。
         """
         if self.backend is PythonBackend.NUMPY:
             return
@@ -691,10 +758,16 @@ class PythonModuleGenerator[ArrayT]:
         contexts: list[PyBlockContext],
         layout: PyVectorLayout,
     ) -> None:
-        """Emit the system-level continuous_fn AND constrain_fn.
+        """生成系统级的 continuous_fn 与 constrain_fn。
 
-        Both use ``system_functions.jinja2`` — a single template that emits
-        both functions to avoid splitting tightly-coupled context-building.
+        两者共用 `system_functions.jinja2`：模板一次输出两个函数，省去把紧密耦合的
+        上下文构造拆成两处。
+
+        Args:
+            w: 接收每行源码的写出回调。
+            plan: 已编译的 Rust plan。
+            contexts: 参与系统级调度的全部 block 上下文。
+            layout: 编译后的向量布局。
         """
         routing = plan.routing
         if routing is None:
@@ -718,7 +791,7 @@ class PythonModuleGenerator[ArrayT]:
                 }
             )
 
-        # Phase 0: system inputs
+        # 阶段 0：系统输入
         system_inputs: list[_TemplateItem] = []
         for signal_path, _start, size, _shape in sorted(
             layout.inputs, key=lambda x: x[1]
@@ -731,7 +804,7 @@ class PythonModuleGenerator[ArrayT]:
                 }
             )
 
-        # Phase 1 blocks
+        # 阶段 1：block
         phase1_blocks: list[_TemplateItem] = []
         for ctx in contexts:
             state_output_items: list[_TemplateItem] = []
@@ -751,9 +824,9 @@ class PythonModuleGenerator[ArrayT]:
                     }
                 )
 
-        # Internal slices use the same schedule but expose only the selected
-        # output roots. These maps are path-keyed because Rust has already
-        # resolved subsystem proxies and dependency closure.
+        # 内部切片沿用同一调度，但只暴露选定的输出根。
+        # 这些映射以路径为键，因为 Rust 已经
+        # 解析了子系统代理与依赖闭包。
         dynamics_by_path = {
             block.block_path: block for block in plan.dynamics_slice.blocks
         }
@@ -800,7 +873,7 @@ class PythonModuleGenerator[ArrayT]:
                     }
                 )
 
-        # Phase 2 blocks
+        # 阶段 2：block
         phase2_blocks: list[_TemplateItem] = []
         dynamics_blocks: list[_TemplateItem] = []
         constrain_blocks: list[_TemplateItem] = []
@@ -919,10 +992,10 @@ class PythonModuleGenerator[ArrayT]:
                     {
                         "block_path": block_path,
                         "safe_name": safe_name,
-                        # Constraint evaluation replays every input-dependent
-                        # output producer in schedule order. Reusing the full
-                        # routes here is essential for sources inside nested
-                        # subsystems; they are not entries in the root u layout.
+                        # 约束求值按调度顺序重放每个依赖输入的
+                        # 输出生产者。这里沿用完整的路由，
+                        # 对嵌套子系统内部的来源是必需的；
+                        # 它们并不是根 u 布局中的条目。
                         "input_routes": input_route_items,
                         "input_outputs": [
                             item
@@ -990,7 +1063,7 @@ class PythonModuleGenerator[ArrayT]:
                     }
                 )
 
-        # Continuous states for constrain assembly
+        # 用于 constrain 组装的连续状态
         continuous_states: list[_TemplateItem] = []
         constrain_parts: list[str] = []
         for path, start, size, _shape in sorted(
@@ -1039,7 +1112,7 @@ class PythonModuleGenerator[ArrayT]:
         w("")
 
     # =========================================================================
-    # discrete_fn emitter
+    # discrete_fn emitter（离散函数）
     # =========================================================================
 
     def _emit_discrete_fn(
@@ -1049,10 +1122,15 @@ class PythonModuleGenerator[ArrayT]:
         so3_segments: list[PyManifoldSegment] | None = None,
         so3_integrator: SO3Integrator = "rkmk",
     ) -> None:
-        """Emit discrete_fn with an inlined Butcher-tableau integrator.
+        """生成内联 Butcher 表积分器的 discrete_fn。
 
-        SO3 states use the selected geometric strategy instead of raw
-        element-wise addition between quaternion storage and tangent vectors.
+        SO3 状态使用所选的几何积分策略，而不在四元数存储与切向量之间做逐元素相加。
+
+        Args:
+            w: 接收每行源码的写出回调。
+            integrator: 离散积分器名称，默认 `"euler"`。
+            so3_segments: SO3 流形段列表，默认 `None` 表示没有。
+            so3_integrator: SO3 流形积分方式，默认 `"rkmk"`。
         """
         from ...integrator.tableau import get_tableau
 
@@ -1066,7 +1144,7 @@ class PythonModuleGenerator[ArrayT]:
 
         so3 = so3_segments or []
 
-        # Build template context: stages
+        # 构建模板上下文：各级 stages
         stages = []
         for i, c_i in enumerate(tableau.c):
             active = tableau.active_weights[i]
@@ -1090,7 +1168,7 @@ class PythonModuleGenerator[ArrayT]:
                     }
                 )
 
-        # Build template context: active_b
+        # 构建模板上下文：active_b
         active_b = list(tableau.active_b)
 
         src = render(
@@ -1110,12 +1188,12 @@ class PythonModuleGenerator[ArrayT]:
             cos_fn="cos",
         )
 
-        # Strip trailing whitespace and add blank line
+        # 去掉行尾空白并补一个空行
         w(src.rstrip())
         w("")
 
     # =========================================================================
-    # SO3 helpers (inlined into generated module)
+    # SO3 辅助函数（内联进生成的模块）
     # =========================================================================
 
     def _emit_so3_helpers(
@@ -1128,15 +1206,21 @@ class PythonModuleGenerator[ArrayT]:
         force_quaternion_exp: bool = False,
         force_matrix_exp: bool = False,
     ) -> None:
-        """Emit module-level SO3 math helpers using the Jinja2 template.
+        """用 Jinja2 模板生成模块级 SO3 数学辅助函数。
 
-        Backend API differences (``norm_2`` vs ``linalg.norm``, row-major
-        reshape, and symbolic conditionals) come from the selected lowerer.
+        后端 API 差异（`norm_2` 与 `linalg.norm`、行主序 reshape、符号条件）来自
+        所选的降低器。该函数还会为含四元数或旋转矩阵存储的扁平状态向量生成所选的
+        分段 SO3 求和辅助函数。
 
-        Also emits the selected piecewise SO3 summation helper for flat state
-        vectors containing quaternion or rotation-matrix storage.
+        Args:
+            w: 接收每行源码的写出回调。
+            so3_segments: 布局中的 SO3 流形段。
+            total_nx: 连续状态总数，默认 0。
+            so3_integrator: SO3 流形积分方式，默认 `"rkmk"`。
+            force_quaternion_exp: 是否强制使用四元数指数映射，默认 `False`。
+            force_matrix_exp: 是否强制使用旋转矩阵指数映射，默认 `False`。
         """
-        # SO3 math helpers (quat_normalize, quat_multiply, exp, dexp_inv)
+        # SO3 数学辅助函数（quat_normalize、quat_multiply、exp、dexp_inv）
         quat_multiply_expr = self.lowering.array_from_scalars(
             [
                 "w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2",
@@ -1223,16 +1307,16 @@ class PythonModuleGenerator[ArrayT]:
 
         w("")
 
-        # Build common piecewise segments for SO3-aware x + k*dt helpers.
+        # 为感知 SO3 的 x + k*dt 辅助函数构建共用的分段。
         if so3_segments:
             sorted_segments = sorted(
                 so3_segments, key=lambda segment: segment.storage_start
             )
 
-            # Build segments covering the ENTIRE x vector [0, total_nx).
-            # Each segment carries x-range AND k_dt-range (which differs
-            # for the euclidean tail: x cursor ≠ k_dt cursor because
-            # SO3 storage consumes 4 or 9 x-elements but 3 tangent elements).
+            # 构建覆盖整个 x 向量 [0, total_nx) 的分段。
+            # 每个分段同时携带 x 区间与 k_dt 区间；对欧氏尾部两者并不同步：
+            # x 游标 ≠ k_dt 游标，因为 SO3 存储占用 4 或 9 个 x 元素，
+            # 却只对应 3 个切空间元素。
             segments = []
             x_cursor = 0
             kdt_cursor = 0
@@ -1241,7 +1325,7 @@ class PythonModuleGenerator[ArrayT]:
                 se = segment.storage_end
                 ts = segment.tangent_start
                 te = segment.tangent_end
-                # Euclidean segment before SO3: x and k_dt same offset
+                # SO3 之前的欧氏分段：x 与 k_dt 偏移相同
                 if x_cursor < ss:
                     size = ss - x_cursor
                     segments.append(
@@ -1254,7 +1338,7 @@ class PythonModuleGenerator[ArrayT]:
                         }
                     )
                     kdt_cursor += size
-                # SO3 segment: representation-specific storage, 3 tangent elements
+                # SO3 分段：存储取决于具体表示，切空间元素为 3 个
                 segments.append(
                     {
                         "kind": "so3",
@@ -1274,7 +1358,7 @@ class PythonModuleGenerator[ArrayT]:
                 )
                 x_cursor = se
                 kdt_cursor = te
-            # Euclidean tail AFTER the last SO3: x_cursor ≠ kdt_cursor
+            # 最后一个 SO3 之后的欧氏尾部：x_cursor ≠ kdt_cursor
             if x_cursor < total_nx:
                 size = total_nx - x_cursor
                 segments.append(

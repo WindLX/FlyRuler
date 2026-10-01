@@ -1,12 +1,11 @@
-//! Structured diagnostics for the semantic compiler.
+//! 语义编译器的结构化诊断。
 //!
-//! Provides [`Diagnostic`] for errors/warnings/info messages with
-//! stable error codes, and [`DiagnosticCollector`] for accumulating
-//! them during validation.
+//! 提供 [`Diagnostic`]，以稳定错误码表示错误/警告/信息消息，
+//! 并提供 [`DiagnosticCollector`] 在校验期间累积它们。
 
 use serde::{Deserialize, Serialize};
 
-/// Severity level of a diagnostic.
+/// 诊断的严重级别。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiagnosticLevel {
     Error,
@@ -14,24 +13,24 @@ pub enum DiagnosticLevel {
     Info,
 }
 
-/// A structured diagnostic message with code, location, and optional help.
+/// 带错误码、位置与可选帮助信息的结构化诊断消息。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Diagnostic {
     pub level: DiagnosticLevel,
-    /// Stable error code, e.g. `"flyruler::semantic::dim_mismatch"`.
+    /// 稳定错误码，例如 `"flyruler::semantic::dim_mismatch"`。
     pub code: String,
-    /// Human-readable message.
+    /// 人类可读的消息。
     pub message: String,
-    /// Context location (signal path, block path, etc.).
+    /// 上下文位置（信号路径、块路径等）。
     pub location: Option<String>,
-    /// Optional help text for fixing the issue.
+    /// 用于修复问题的可选帮助文本。
     pub help: Option<String>,
 }
 
-/// Accumulates diagnostics during validation.
+/// 在校验期间累积诊断。
 ///
-/// Collects errors and warnings and can convert to a `Result` —
-/// if any errors are present, they are returned as the `Err` variant.
+/// 收集错误与警告，并可通过 `Result` 转换——
+/// 若存在任何错误，则作为 `Err` 变体返回。
 #[derive(Debug, Default)]
 pub struct DiagnosticCollector {
     diagnostics: Vec<Diagnostic>,
@@ -39,12 +38,12 @@ pub struct DiagnosticCollector {
 }
 
 impl DiagnosticCollector {
-    /// Create a new empty collector.
+    /// 创建一个新的空收集器。
     pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    /// Record an error with location.
+    /// 记录一条带位置的错误。
     pub(crate) fn error_at(
         &mut self,
         code: impl Into<String>,
@@ -61,7 +60,7 @@ impl DiagnosticCollector {
         self.error_count += 1;
     }
 
-    /// Record a warning.
+    /// 记录一条警告。
     pub(crate) fn warning(&mut self, code: impl Into<String>, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic {
             level: DiagnosticLevel::Warning,
@@ -72,8 +71,8 @@ impl DiagnosticCollector {
         });
     }
 
-    /// Consume the collector and return diagnostics sorted by severity
-    /// (errors first, then warnings, then info).
+    /// 消费收集器并按严重级别返回排序后的诊断
+    /// （错误在前，其次警告，最后信息）。
     pub(crate) fn into_sorted(mut self) -> Vec<Diagnostic> {
         self.diagnostics.sort_by_key(|d| match d.level {
             DiagnosticLevel::Error => 0,
@@ -86,7 +85,7 @@ impl DiagnosticCollector {
 
 #[cfg(test)]
 impl DiagnosticCollector {
-    /// Record an error-level diagnostic.
+    /// 记录一条错误级别的诊断。
     pub(crate) fn error(&mut self, code: impl Into<String>, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic {
             level: DiagnosticLevel::Error,
@@ -98,7 +97,7 @@ impl DiagnosticCollector {
         self.error_count += 1;
     }
 
-    /// Record an error with location and help.
+    /// 记录一条带位置与帮助信息的错误。
     pub(crate) fn error_with_help(
         &mut self,
         code: impl Into<String>,
@@ -116,11 +115,11 @@ impl DiagnosticCollector {
         self.error_count += 1;
     }
 
-    /// Convert into a `Result<(), Vec<Diagnostic>>`.
+    /// 转换为 `Result<(), Vec<Diagnostic>>`。
     ///
-    /// If any errors were recorded, returns `Err(diagnostics)`.
-    /// Otherwise returns `Ok(())`. Warnings and info messages alone
-    /// do not cause a failure; they are available via [`into_sorted`].
+    /// 若记录过任何错误，返回 `Err(diagnostics)`；
+    /// 否则返回 `Ok(())`。仅警告与信息消息不会导致失败，
+    /// 它们可通过 [`into_sorted`] 获取。
     pub(crate) fn into_result(self) -> Result<(), Vec<Diagnostic>> {
         if self.has_errors() {
             Err(self.into_sorted())
@@ -129,13 +128,13 @@ impl DiagnosticCollector {
         }
     }
 
-    /// Merge another collector's diagnostics into this one.
+    /// 将另一个收集器的诊断合并进当前收集器。
     pub(crate) fn merge(&mut self, other: DiagnosticCollector) {
         self.error_count += other.error_count;
         self.diagnostics.extend(other.diagnostics);
     }
 
-    /// Record a warning with location.
+    /// 记录一条带位置的警告。
     pub(crate) fn warning_at(
         &mut self,
         code: impl Into<String>,
@@ -151,7 +150,7 @@ impl DiagnosticCollector {
         });
     }
 
-    /// Record an info message.
+    /// 记录一条信息消息。
     pub(crate) fn info(&mut self, code: impl Into<String>, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic {
             level: DiagnosticLevel::Info,
@@ -162,22 +161,22 @@ impl DiagnosticCollector {
         });
     }
 
-    /// Return `true` if any errors have been recorded.
+    /// 是否已记录任何错误。
     pub(crate) fn has_errors(&self) -> bool {
         self.error_count > 0
     }
 
-    /// Number of diagnostics collected.
+    /// 已收集的诊断数量。
     pub(crate) fn len(&self) -> usize {
         self.diagnostics.len()
     }
 
-    /// Check if the collector is empty.
+    /// 检查收集器是否为空。
     pub(crate) fn is_empty(&self) -> bool {
         self.diagnostics.is_empty()
     }
 
-    /// Iterate over all diagnostics.
+    /// 遍历全部诊断。
     pub(crate) fn iter(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics.iter()
     }

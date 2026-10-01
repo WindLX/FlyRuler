@@ -1,4 +1,4 @@
-//! Path-keyed queries over a recursive [`SystemIr`].
+//! 对递归 [`SystemIr`] 的按路径查询。
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -7,7 +7,7 @@ use crate::model::{DType, Dimension, Manifold};
 
 use super::{PortDecl, PortIr, SignalKind, SystemIr};
 
-/// Metadata shared by every physical signal declaration in SystemIR.
+/// SystemIR 中每个物理信号声明共享的元数据。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignalMetadata {
     pub path: String,
@@ -57,7 +57,7 @@ impl SignalMetadata {
     }
 }
 
-/// Recursive, path-keyed view of every physical signal in a SystemIR tree.
+/// SystemIR 树中每个物理信号的递归、按路径索引视图。
 #[derive(Debug, Clone, Default)]
 pub struct IrSignalIndex {
     entries: HashMap<String, SignalMetadata>,
@@ -65,22 +65,27 @@ pub struct IrSignalIndex {
 }
 
 impl IrSignalIndex {
+    /// 按路径获取信号元数据。
     pub fn get(&self, path: &str) -> Option<&SignalMetadata> {
         self.entries.get(path)
     }
 
+    /// 判断索引中是否存在该路径。
     pub fn contains(&self, path: &str) -> bool {
         self.entries.contains_key(path)
     }
 
+    /// 遍历所有已存储的路径。
     pub fn paths(&self) -> impl Iterator<Item = &str> {
         self.entries.keys().map(String::as_str)
     }
 
+    /// 遍历所有重复出现的路径。
     pub fn duplicate_paths(&self) -> impl Iterator<Item = &str> {
         self.duplicate_paths.iter().map(String::as_str)
     }
 
+    /// 判断该路径是否重复出现。
     pub fn is_duplicate(&self, path: &str) -> bool {
         self.duplicate_paths.contains(path)
     }
@@ -95,7 +100,7 @@ impl IrSignalIndex {
 }
 
 impl SystemIr {
-    /// Build a recursive index using absolute signal paths as the sole key.
+    /// 以绝对信号路径为唯一键构建递归索引。
     pub fn signal_index(&self) -> IrSignalIndex {
         let mut index = IrSignalIndex::default();
         collect_signals(self, &mut index);

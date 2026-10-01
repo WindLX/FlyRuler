@@ -1,4 +1,4 @@
-//! Query and accessor methods for Topology.
+//! Topology 的查询与访问方法。
 
 use crate::error::{FlyRulerError, FlyRulerResult};
 
@@ -233,15 +233,15 @@ impl Topology {
         }
     }
 
-    /// Resolve a source port through connection chains.
+    /// 沿连接链解析来源端口。
     ///
-    /// Walks from a sink port (Input or SystemOutput) to its ultimate source
-    /// (Output, SystemInput, or root-level SystemInput).
+    /// 从汇端口（Input 或 SystemOutput）走到其最终来源
+    /// （Output、SystemInput 或根级 SystemInput）。
     ///
-    /// # Errors
+    /// # 错误
     ///
-    /// Returns `UnconnectedSystemInput` if a non-root SystemInput has no incoming connection.
-    /// Returns `UnconnectedSystemOutput` if a SystemOutput has no incoming connection.
+    /// 若非根 SystemInput 没有入连接，返回 `UnconnectedSystemInput`。
+    /// 若 SystemOutput 没有入连接，返回 `UnconnectedSystemOutput`。
     pub(crate) fn resolve_source(&self, port_id: PortId) -> FlyRulerResult<PortId> {
         let mut current_id = port_id;
         loop {

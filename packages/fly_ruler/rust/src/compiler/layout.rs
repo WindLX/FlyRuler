@@ -19,15 +19,15 @@ pub struct ManifoldSegment {
     pub(crate) storage_shape: Vec<usize>,
 }
 
-/// Maps port IDs to indices in flat signal vectors.
+/// 将端口 ID 映射到扁平信号向量中的索引。
 ///
-/// This is used to manage the layout of state vectors, input vectors,
-/// output vectors, etc. for efficient computation.
+/// 用于管理状态向量、输入向量、输出向量等的布局，
+/// 以便高效计算。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SignalMapping {
-    /// Map from port ID to (start_index, dimension)
+    /// 从端口 ID 到 (起始索引, 维度) 的映射
     port_layout: HashMap<PortId, (usize, Dimension)>,
-    /// Total size of the flat vector
+    /// 扁平向量的总大小
     total_size: usize,
 }
 
@@ -49,24 +49,24 @@ impl SignalMapping {
         }
     }
 
-    /// Build signal mapping from a list of ports with their dimensions.
+    /// 由端口及其维度列表构建信号映射。
     pub(crate) fn from_ports(ports: &[(PortId, Dimension)]) -> Self {
         Self::from_ports_iter(ports.iter().cloned())
     }
 
-    /// Get the (start_index,shape) for a port.
+    /// 获取端口的 (起始索引, 形状)。
     pub(crate) fn get_layout(&self, port: PortId) -> Option<(usize, Dimension)> {
         self.port_layout
             .get(&port)
             .map(|(start, dim)| (*start, *dim))
     }
 
-    /// Total size of the flat vector.
+    /// 扁平向量的总大小。
     pub(crate) fn total_size(&self) -> usize {
         self.total_size
     }
 
-    /// Iterate over all (port_id, start, dimension) tuples.
+    /// 遍历全部 (port_id, 起始索引, 维度) 元组。
     pub(crate) fn iter(&self) -> impl Iterator<Item = (PortId, usize, Dimension)> {
         self.port_layout
             .iter()
@@ -74,53 +74,51 @@ impl SignalMapping {
     }
 }
 
-/// Maps port IDs to their manifold information.
+/// 将端口 ID 映射到其流形信息。
 ///
-/// This is used to track the manifold type (Euclidean, SO3, etc.)
-/// for each state port, which is essential for proper state integration
-/// and numerical computation.
+/// 用于跟踪每个状态端口的流形类型（Euclidean、SO3 等），
+/// 这对正确的状态积分与数值计算至关重要。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ManifoldMapping {
-    /// Map from port ID to manifold type
+    /// 从端口 ID 到流形类型的映射
     port_manifolds: HashMap<PortId, Manifold>,
 }
 
 impl ManifoldMapping {
-    /// Build manifold mapping from a list of ports with their manifolds.
+    /// 由端口及其流形列表构建流形映射。
     pub(crate) fn from_ports(ports: &[(PortId, Manifold)]) -> Self {
         let port_manifolds = ports.iter().copied().collect();
         Self { port_manifolds }
     }
 
-    /// Iterate over all (port_id, manifold) tuples.
+    /// 遍历全部 (port_id, manifold) 元组。
     pub(crate) fn iter(&self) -> impl Iterator<Item = (PortId, Manifold)> + '_ {
         self.port_manifolds.iter().map(|(&k, &v)| (k, v))
     }
 }
 
-/// Maps string keys (effect names) to indices in flat signal vectors.
+/// 将字符串键（效应名）映射到扁平信号向量中的索引。
 ///
-/// This is used for dynamic effect signals that are discovered
-/// during tracing phase of compilation. Unlike SignalMapping which uses
-/// PortId, this uses string paths like "block_name.effect_name".
+/// 用于编译追踪阶段发现的动态效应信号。与使用 PortId 的
+/// SignalMapping 不同，这里使用形如 "block_name.effect_name" 的字符串路径。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct EffectLayout {
-    /// Map from effect path to (start_index, dimension)
+    /// 从效应路径到 (起始索引, 维度) 的映射
     effect_layout: HashMap<String, (usize, Dimension)>,
-    /// Ordered list of effect paths (preserves insertion order)
+    /// 效应路径的有序列表（保持插入顺序）
     ordered_paths: Vec<String>,
-    /// Total size of the flat vector
+    /// 扁平向量的总大小
     total_size: usize,
 }
 
 impl EffectLayout {
-    /// Create a new empty effect layout.
+    /// 创建一个空的效果布局。
     pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    /// Add an effect entry with given path and size.
-    /// Returns the start index of the added effect.
+    /// 以给定路径与大小添加一个效果条目。
+    /// 返回所添加效果的起始索引。
     pub(crate) fn add(&mut self, path: impl Into<String>, dim: Dimension) -> usize {
         let path = path.into();
         let start = self.total_size;
@@ -130,39 +128,39 @@ impl EffectLayout {
         start
     }
 
-    /// Get the (start_index, dimension) for an effect path.
+    /// 获取效应路径的 (起始索引, 维度)。
     pub(crate) fn get_layout(&self, path: &str) -> Option<(usize, Dimension)> {
         self.effect_layout.get(path).copied()
     }
 
-    /// Get the start index for an effect path.
+    /// 获取效应路径的起始索引。
     pub(crate) fn get_start(&self, path: &str) -> Option<usize> {
         self.effect_layout.get(path).map(|(start, _)| *start)
     }
 
-    /// Get the size for an effect path.
+    /// 获取效应路径的大小。
     pub(crate) fn get_size(&self, path: &str) -> Option<usize> {
         self.effect_layout
             .get(path)
             .map(|(_, dim)| dim.num_elements())
     }
 
-    /// Check if an effect path exists.
+    /// 检查效应路径是否存在。
     pub(crate) fn contains(&self, path: &str) -> bool {
         self.effect_layout.contains_key(path)
     }
 
-    /// Total size of the flat vector.
+    /// 扁平向量的总大小。
     pub(crate) fn total_size(&self) -> usize {
         self.total_size
     }
 
-    /// Number of effects.
+    /// 效应数量。
     pub(crate) fn len(&self) -> usize {
         self.effect_layout.len()
     }
 
-    /// Iterate over all (path, start, shape) tuples in insertion order.
+    /// 按插入顺序遍历全部 (路径, 起始索引, 形状) 元组。
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, usize, Dimension)> {
         self.ordered_paths.iter().map(|path| {
             let (start, dim) = self.effect_layout[path];
@@ -170,48 +168,48 @@ impl EffectLayout {
         })
     }
 
-    /// Get the ordered paths.
+    /// 获取有序路径列表。
     pub(crate) fn paths(&self) -> &[String] {
         &self.ordered_paths
     }
 }
 
-/// Dimensions of a compiled model.
+/// 已编译模型的维度。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModelDimensions {
-    /// Number of continuous states (x)
+    /// 连续状态数量 (x)
     pub(crate) n_continuous_states: usize,
-    /// Number of discrete states (z)
+    /// 离散状态数量 (z)
     pub(crate) n_discrete_states: usize,
-    /// Number of parameters (p)
+    /// 参数数量 (p)
     pub(crate) n_parameters: usize,
-    /// Number of inputs (u)
+    /// 输入数量 (u)
     pub(crate) n_inputs: usize,
-    /// Number of outputs (y)
+    /// 输出数量 (y)
     pub(crate) n_outputs: usize,
 }
 
-/// Manages the layout of various signal vectors in the compiled model.
+/// 管理已编译模型中各类信号向量的布局。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VectorLayout {
-    /// Continuous state vector layout: x
+    /// 连续状态向量布局: x
     pub(crate) continuous_states: SignalMapping,
-    /// Continuous tangent/velocity vector layout: xdot
+    /// 连续切向/速度向量布局: xdot
     pub(crate) continuous_tangents: SignalMapping,
-    /// Discrete state vector layout: z
+    /// 离散状态向量布局: z
     pub(crate) discrete_states: SignalMapping,
-    /// Parameter vector layout: p
+    /// 参数向量布局: p
     pub(crate) parameters: SignalMapping,
-    /// Input vector layout: u
+    /// 输入向量布局: u
     pub(crate) inputs: SignalMapping,
-    /// Output vector layout: y
+    /// 输出向量布局: y
     pub(crate) outputs: SignalMapping,
-    /// Manifold information for continuous states
+    /// 连续状态的流形信息
     pub(crate) continuous_manifolds: ManifoldMapping,
 }
 
 impl VectorLayout {
-    /// Build vector layout from topology.
+    /// 由拓扑构建向量布局。
     pub(crate) fn from_topology(topo: &Topology) -> FlyRulerResult<Self> {
         let sorted_block_ids = topo.sorted_block_ids();
 
@@ -297,7 +295,7 @@ impl VectorLayout {
         })
     }
 
-    /// Get dimension info for the model.
+    /// 获取模型的维度信息。
     pub(crate) fn dimensions(&self) -> ModelDimensions {
         ModelDimensions {
             n_continuous_states: self.continuous_states.total_size(),
@@ -349,12 +347,12 @@ mod tests {
     use crate::model::types::{DType, Dimension, Manifold, OutputSource, SO3Representation};
 
     impl SignalMapping {
-        /// Get the start index for a port.
+        /// 获取端口的起始索引。
         pub(crate) fn get_start(&self, port: PortId) -> Option<usize> {
             self.port_layout.get(&port).map(|(start, _)| *start)
         }
 
-        /// Get the size for a port.
+        /// 获取端口的大小。
         pub(crate) fn get_size(&self, port: PortId) -> Option<usize> {
             self.port_layout
                 .get(&port)

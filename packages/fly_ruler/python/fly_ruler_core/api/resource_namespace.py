@@ -1,15 +1,9 @@
-"""
-fr.resource 资源命名空间
-=======================
+"""`fr.resource` 资源命名空间。
 
-通过 ``fr.resource`` 访问的外部资源声明。
+通过 `fr.resource` 声明外部资源。资源数据直接写入 Rust-owned SystemIR，
+CodeGen 从编译后的 plan 读取资源 payload 并固化进生成模块。
 
-资源数据直接写入 Rust-owned SystemIR。CodeGen 从编译后的 plan 读取资源
-payload 并把资源固化进生成模块。
-
-当前支持
---------
-- ``interpolator(name, grid_points, values, ...)`` — 查找表/插值器
+当前支持 `interpolator(name, grid_points, values, ...)` 查找表/插值器。
 """
 
 from __future__ import annotations
@@ -23,7 +17,10 @@ from ..payloads import PAYLOADS
 
 
 class ResourceNamespace:
-    """资源声明命名空间，通过 ``fr.resource`` 访问。"""
+    """资源声明命名空间，通过 `fr.resource` 访问。
+
+    当前提供 `interpolator` 声明查找表/插值器，资源直接写入当前 SystemIR。
+    """
 
     def interpolator(
         self,
@@ -34,21 +31,20 @@ class ResourceNamespace:
         method: str = "linear",
         n_out: int | None = None,
     ) -> PyResource:
-        """
-        声明一个查找表/插值器资源。
+        """声明一个查找表/插值器资源。
 
         Args:
             name: 资源名称，必须在当前 SystemIR 范围内唯一。
-            grid_points: 每个维度的网格点列表，必须是 1-D 数组，至少包含两个点。
-                多维插值器仅支持线性方法。
-            values: 网格点对应的输出值数组，必须与 ``grid_points`` 的形状匹配。
-            method: 插值方法，支持 ``linear`` 或 ``cubic``。
-            n_out: 输出维度，默认为根据 ``values`` 推断。
+            grid_points: 每个维度的网格点列表，每项是至少含两个点的 1-D 数组。
+            values: 网格点对应的输出值数组，前导维度须与网格长度一致。
+            method: 插值方法，支持 `"linear"` 或 `"cubic"`，默认 `"linear"`。
+            n_out: 输出维度；省略时从 `values` 推断，默认 `None`。
 
         Returns:
-            一个 ``PyResource`` 对象，表示声明的插值器资源。
+            PyResource: 表示已声明插值器资源的对象。
+
         Raises:
-            ValueError: 如果输入参数不符合要求。
+            ValueError: 方法不受支持、网格或取值形状不合法时抛出。
         """
         builder = _get_current_builder()
         path = f"{builder.scope_path}::{name}"
@@ -126,5 +122,6 @@ class ResourceNamespace:
         )
 
 
-# 单例实例，作为 ``fr.resource`` 被导出
+# 单例实例，作为 `fr.resource` 被导出
 resource = ResourceNamespace()
+"""`fr.resource` 暴露的资源声明命名空间单例。"""

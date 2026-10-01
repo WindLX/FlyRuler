@@ -1,10 +1,10 @@
-"""Comprehensive resource tests for all FlyRuler CodeGen backends.
+"""resource 载荷在各后端的声明、编译与运行测试。
 
-Tests interpolator declaration, compilation, runtime behavior, resource_data
-injection via CompiledModel and kwarg, multiple resources, and edge cases.
+覆盖插值器声明、编译、运行期行为、通过 ``CompiledModel`` 与关键字参数注入
+``resource_data``，以及多资源与边界情况。
 
-Run with:
-    uv run pytest python/tests/test_codegen_resources.py -v
+Note:
+    运行方式：``just test-python-core``。
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
-//! Static analysis on deserialized SystemIR.
+//! 对反序列化后的 SystemIR 做静态分析。
 //!
-//! Works on `ExprNode` trees using stable path strings
-//! and strongly-typed `SignalKind` enum.
+//! 基于稳定的路径字符串与强类型 `SignalKind` 枚举
+//! 在 `ExprNode` 树上工作。
 
 use std::collections::HashSet;
 
@@ -9,10 +9,10 @@ use super::kind::SignalKind;
 use crate::ir::ExprNode;
 use crate::model::OutputSource;
 
-/// Collect all physical signal paths referenced by an expression tree.
+/// 收集表达式树引用的所有物理信号路径。
 ///
-/// When `expand_outputs` is true, output signals are transparently
-/// unwrapped to look through their expression trees.
+/// 当 `expand_outputs` 为 true 时，输出信号会被透明地
+/// 展开以查看其表达式树。
 pub(crate) fn signal_ref_paths(node: &ExprNode, expand_outputs: bool) -> HashSet<String> {
     let mut refs = HashSet::new();
     match node {
@@ -52,7 +52,7 @@ pub(crate) fn signal_ref_paths(node: &ExprNode, expand_outputs: bool) -> HashSet
     refs
 }
 
-/// Classify an output signal as "state"-based or "input"-based.
+/// 将输出信号分类为「状态」相关或「输入」相关。
 pub(crate) fn output_source(node: &ExprNode, block_input_paths: &HashSet<String>) -> OutputSource {
     let refs = signal_ref_paths(node, true);
     if refs.iter().any(|p| block_input_paths.contains(p)) {

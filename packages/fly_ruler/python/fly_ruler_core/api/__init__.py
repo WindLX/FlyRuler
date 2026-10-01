@@ -1,3 +1,9 @@
+"""`fly_ruler_core` 公开声明 API 的汇总导出。
+
+集中导出 block/system 装饰器、声明函数以及 `fr.math`、`fr.resource`
+两个命名空间，供 `import fly_ruler_core as fr` 使用。
+"""
+
 from .declarations import (
     connect,
     constrain,

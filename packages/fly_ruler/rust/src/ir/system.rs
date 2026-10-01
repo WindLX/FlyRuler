@@ -36,20 +36,20 @@ pub struct SystemIr {
 }
 
 impl SystemIr {
-    /// Check whether this IR contains any nested subsystems.
+    /// 检查该 IR 是否包含任何嵌套子系统。
     pub fn has_subsystems(&self) -> bool {
         !self.subsystems.is_empty()
     }
 
-    /// Recursively flatten all blocks (including from subsystems) into a
-    /// single `HashMap` keyed by full path (e.g. `"Root.wind.shear"`).
+    /// 递归展平所有块（含子系统的块）为以完整路径（如 `"Root.wind.shear"`）
+    /// 为键的单个 `HashMap`。
     pub fn flatten_blocks(&self) -> HashMap<String, BlockIr> {
         let mut out = HashMap::new();
         collect_blocks(self, ROOT_NAME, &mut out);
         out
     }
 
-    /// Recursively collect all connections from this system and its subsystems.
+    /// 递归收集该系统及其子系统的全部连接。
     pub fn all_connections(&self) -> Vec<&ConnectionIr> {
         let mut out: Vec<&ConnectionIr> = self.connections.iter().collect();
         for sub in self.subsystems.values() {
@@ -58,7 +58,7 @@ impl SystemIr {
         out
     }
 
-    /// Recursively collect all system_inputs (including from subsystems).
+    /// 递归收集全部 system_inputs（含子系统的）。
     pub fn all_system_inputs(&self) -> Vec<&PortIr> {
         let mut out: Vec<&PortIr> = self.system_inputs.iter().collect();
         for sub in self.subsystems.values() {
@@ -67,7 +67,7 @@ impl SystemIr {
         out
     }
 
-    /// Recursively collect all system_outputs (including from subsystems).
+    /// 递归收集全部 system_outputs（含子系统的）。
     pub fn all_system_outputs(&self) -> Vec<&PortIr> {
         let mut out: Vec<&PortIr> = self.system_outputs.iter().collect();
         for sub in self.subsystems.values() {
@@ -76,7 +76,7 @@ impl SystemIr {
         out
     }
 
-    /// Recursively collect all resources (including from subsystems).
+    /// 递归收集全部资源（含子系统的）。
     pub fn all_resources(&self) -> HashMap<String, ResourceIr> {
         let mut out: HashMap<String, ResourceIr> = self.resources.clone();
         for sub in self.subsystems.values() {
@@ -86,8 +86,8 @@ impl SystemIr {
     }
 }
 
-/// Internal helper: recursively walk `SystemIr` and insert blocks with full
-/// `parent_path . local_key` keys.
+/// 内部辅助：递归遍历 `SystemIr`，并以完整的
+/// `parent_path . local_key` 为键插入块。
 fn collect_blocks(ir: &SystemIr, system_path: &str, out: &mut HashMap<String, BlockIr>) {
     for (local_key, block_ir) in &ir.blocks {
         // Keys are always full paths already (set by builder.begin_block),
@@ -135,27 +135,25 @@ pub struct BlockIr {
     pub constraints: HashMap<String, ExprNode>,
     #[serde(default)]
     pub effects: HashMap<String, ExprNode>,
-    /// Optional public path override for an effect expression.
+    /// 效果表达式的可选公开路径覆盖。
     ///
-    /// Ordinary Block effects omit this entry and use `<block>::<name>`.
-    /// System-level effects execute in a synthetic Block but retain the
-    /// declaring system path, for example `Root.controller::cost`.
+    /// 普通 Block 效果省略该字段并使用 `<block>::<name>`。
+    /// 系统级效果在合成 Block 中执行，但保留声明系统路径，
+    /// 例如 `Root.controller::cost`。
     #[serde(default)]
     pub effect_output_paths: HashMap<String, String>,
-    /// Compiler query attached to a synthetic Jacobian block. Ordinary user
-    /// blocks never populate this field. Keeping the query on the block makes
-    /// its topology visible without pretending differentiation is a local
-    /// expression operation.
+    /// 附加到合成 Jacobian 块的编译器查询。普通用户块从不会
+    /// 填充该字段。把查询保留在块上可使其拓扑可见，而无需
+    /// 假装微分是一种局部表达式运算。
     #[serde(default)]
     pub jacobian: Option<JacobianRequestIr>,
 }
 
-/// Deferred system-level derivative request recorded during Python authoring.
+/// Python 声明期记录的延迟系统级导数请求。
 ///
-/// `output_path` and `wrt_path` name physical SystemIR signals. The compiler
-/// resolves proxy ports and expands the output dependency graph only after the
-/// complete root system has been assembled. SO3 representations are recorded
-/// here so storage dimensions never leak into the public tangent Jacobian.
+/// `output_path` 与 `wrt_path` 命名物理 SystemIR 信号。编译器只在
+/// 完整根系统组装完成后才解析代理端口并展开输出依赖图。SO3 表示
+/// 在此记录，使存储维度不会泄漏到公开的切空间 Jacobian。
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct JacobianRequestIr {
     pub name: String,

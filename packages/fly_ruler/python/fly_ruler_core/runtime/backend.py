@@ -1,23 +1,17 @@
-"""Backend-native packing operations used by :class:`VariableView`.
+"""后端原生的扁平向量打包操作，供 `VariableView` 使用。
 
-Expression evaluation does not happen here; generated modules contain their
-own ``np``/``ca``/``jnp`` expressions.  Runtime backends only translate between
-path-keyed values and FlyRuler's flat public ABI when users call ``build`` or
-``read``::
+本模块不负责表达式求值，生成的模块内部自带 `np`/`ca`/`jnp` 表达式。
+运行时后端只在用户调用 `build` 或 `read` 时，把按路径索引的值与 FlyRuler
+的扁平公开 ABI 相互转换：映射到后端数组，再到行主序扁平向量，最后交给
+生成函数。
 
-    mapping -> backend arrays -> row-major flat vector -> generated function
+NumPy 与 JAX 本身使用行主序语义；CasADi 矩阵按列主序存储，因此
+`flatten` 采用 `vec(x.T)`，`reshape` 执行其精确逆运算。单独改动任意一侧
+都会静默转置矩阵参数与输出，所以转换约定显式记录在这个边界上。
 
-NumPy and JAX already use row-major reshape semantics.  CasADi matrices are
-column-major, so ``flatten`` applies ``vec(x.T)`` and ``reshape`` performs the
-exact inverse.  Changing either side independently silently transposes matrix
-parameters and outputs, which is why the conversion is documented at this
-boundary rather than hidden in individual models.
-
-CasADi and JAX imports remain lazy so the base NumPy installation can import
-core without optional dependencies. JAX arrays returned here are immutable;
-``np.asarray(jax_array)`` may be a read-only zero-copy view.
-``CompiledModel.to_numpy`` is the explicit ownership boundary for callers that
-need predictable writable host storage.
+CasADi 与 JAX 的导入保持惰性，基础 NumPy 安装无需可选依赖即可导入本模块。
+JAX 数组不可变，`np.asarray(jax_array)` 可能是只读的零拷贝视图；
+`CompiledModel.to_numpy(copy=True)` 是需要可写宿主存储时的所有权边界。
 """
 
 from __future__ import annotations
@@ -29,12 +23,12 @@ from numpy.typing import ArrayLike, NDArray
 
 type NumpyArray = NDArray[np.float64]
 
-# ``BuildValue`` is deliberately broader than a generated function input. It
-# is accepted at VariableView.build() and the explicit host-transfer boundary,
-# where scalar/list/tuple convenience values are converted once.
-# Numerical execution stays backend-native, while ``RuntimeInput`` additionally
-# acknowledges the common and well-defined case where a NumPy operating point
-# is passed to a CasADi or JAX generated function.
+# `BuildValue` 有意比生成函数的输入更宽。
+# VariableView.build() 与显式的主机传输边界都接受它，
+# 标量/列表/元组这类便捷值在此一次性转换。
+# 数值执行仍保持后端原生；`RuntimeInput` 则额外承认
+# 一种常见且定义明确的情形：把 NumPy 工作点
+# 传给 CasADi 或 JAX 生成的函数。
 type BuildValue[ArrayT] = ArrayT | ArrayLike
 type RuntimeInput[ArrayT] = ArrayT | NumpyArray
 
@@ -50,10 +44,26 @@ else:
 
 
 class NumPyRuntime:
-    """NumPy implementation for flat-vector ops."""
+    """NumPy 后端的扁平向量操作实现。
+
+    所有方法都是静态方法，直接以 `numpy` 数组完成构造、重塑与拼接，
+    不保存任何后端状态。
+    """
 
     @staticmethod
     def array(data: BuildValue[NumpyArray], shape: tuple[int, ...]) -> NumpyArray:
+        """把标量、序列或数组值构造为指定形状的 NumPy 数组。
+
+        Args:
+            data: 待转换的标量、序列或数组，元素总数必须等于形状的元素总数。
+            shape: 目标形状，元素按行主序填充。
+
+        Returns:
+            形状为 `shape`、类型为 `float64` 的 NumPy 数组。
+
+        Raises:
+            ValueError: 当 `data` 的元素总数与 `shape` 的元素总数不一致时抛出。
+        """
         value = np.asarray(data, dtype=np.float64)
         expected_size = int(np.prod(shape, dtype=np.int64))
         if value.size != expected_size:
@@ -64,37 +74,104 @@ class NumPyRuntime:
 
     @staticmethod
     def zeros(shape: tuple[int, ...]) -> NumpyArray:
+        """构造指定形状的全零 NumPy 数组。
+
+        Args:
+            shape: 目标形状。
+
+        Returns:
+            形状为 `shape`、类型为 `float64` 的全零数组。
+        """
         return np.zeros(shape)
 
     @staticmethod
     def flatten(x: NumpyArray) -> NumpyArray:
+        """把数组展平为行主序一维向量。
+
+        Args:
+            x: 待展平的 NumPy 数组。
+
+        Returns:
+            元素顺序为行主序的一维 NumPy 数组。
+        """
         return np.asarray(x).flatten()
 
     @staticmethod
     def reshape(x: NumpyArray, shape: tuple[int, ...]) -> NumpyArray:
+        """按行主序把数组重塑为指定形状。
+
+        Args:
+            x: 待重塑的 NumPy 数组。
+            shape: 目标形状，元素总数必须与 `x` 一致。
+
+        Returns:
+            形状为 `shape` 的 NumPy 数组。
+        """
         return np.reshape(x, shape)
 
     @staticmethod
     def slice(x: NumpyArray, start: int, stop: int) -> NumpyArray:
+        """取数组在 `[start, stop)` 区间上的一维切片。
+
+        Args:
+            x: 待切片的 NumPy 数组。
+            start: 起始下标，包含该位置。
+            stop: 结束下标，不包含该位置。
+
+        Returns:
+            切片得到的 NumPy 数组视图。
+        """
         return x[start:stop]
 
     @staticmethod
     def size(x: NumpyArray) -> int:
+        """返回数组的元素总数。
+
+        Args:
+            x: 待统计的 NumPy 数组。
+
+        Returns:
+            元素总数，以 Python `int` 返回。
+        """
         return int(x.size)
 
     @staticmethod
     def concatenate(arrays: list[NumpyArray], axis: int = 0) -> NumpyArray:
+        """沿指定轴拼接多个 NumPy 数组。
+
+        Args:
+            arrays: 待拼接的数组列表，除拼接轴外形状必须一致。
+            axis: 拼接轴，默认为 0。
+
+        Returns:
+            拼接后的 NumPy 数组。
+        """
         return np.concatenate(arrays, axis=axis)
 
     @staticmethod
     def to_numpy(data: BuildValue[NumpyArray], *, copy: bool = True) -> NumpyArray:
+        """把值转换为 C 连续的行主序 NumPy 数组。
+
+        Args:
+            data: 待转换的标量、序列或数组。
+            copy: 是否强制复制，默认为 `True`；为 `False` 时可能返回只读或
+                与原对象共享存储的视图。
+
+        Returns:
+            类型为 `float64`、按 C 顺序存储的 NumPy 数组。
+        """
         if copy:
             return np.array(data, dtype=np.float64, order="C", copy=True)
         return np.asarray(data, dtype=np.float64, order="C")
 
 
 class CasADiRuntime:
-    """CasADi implementation for flat-vector ops."""
+    """CasADi 后端的扁平向量操作实现。
+
+    FlyRuler 的公开 ABI 使用行主序，CasADi 矩阵使用列主序，因此扁平化与
+    重塑必须成对进行。若未安装 CasADi，任何方法在首次使用时会抛出
+    `ImportError`。
+    """
 
     @staticmethod
     def _require_casadi() -> Any:
@@ -109,14 +186,29 @@ class CasADiRuntime:
 
     @staticmethod
     def array(data: BuildValue[CasadiArray], shape: tuple[int, ...]) -> CasadiArray:
+        """把值构造为指定形状的 CasADi 矩阵，保持符号对象原样。
+
+        Symbolic `SX`/`MX` 值直接透传，宿主值先转换为 `DM`；随后按 FlyRuler
+        的行主序 ABI 规范化，不改变物理布局。
+
+        Args:
+            data: 宿主标量、序列、数组，或已有的 `SX`/`DM`/`MX` 值。
+            shape: 目标形状，元素按行主序解释。
+
+        Returns:
+            形状为 `shape` 的 CasADi 矩阵，符号输入保持其符号类型。
+
+        Raises:
+            ValueError: 当值的元素总数与 `shape` 的元素总数不一致时抛出。
+        """
         ca = CasADiRuntime._require_casadi()
         expected_size = int(np.prod(shape, dtype=np.int64))
 
-        # CasADi symbolic matrices must not be passed through ``ca.DM``: doing
-        # so either rejects SX/MX or destroys their symbolic identity.  This is
-        # the one optional-library boundary where an explicit type check is
-        # required.  Host values are converted to DM; native SX/DM/MX values
-        # pass through unchanged.
+        # CasADi 符号矩阵不能经过 `ca.DM` 转换：
+        # 那样做要么拒绝 SX/MX，要么破坏它们的符号身份。
+        # 这是唯一需要显式类型检查的可选库边界。
+        # 主机值会被转换为 DM，而原生的 SX/DM/MX 值
+        # 原样通过。
         if isinstance(data, ca.SX | ca.DM | ca.MX):
             value = data
         else:
@@ -127,52 +219,104 @@ class CasADiRuntime:
                 f"got {int(value.numel())}"
             )
 
-        # FlyRuler's public flat ABI is row-major.  Flattening via vec(value.T)
-        # and applying the inverse reshape canonicalizes row/column vectors,
-        # host matrices, and symbolic matrices without changing their backend
-        # type or transposing their physical layout.
+        # FlyRuler 的公开平铺 ABI 是行主序。
+        # 用 vec(value.T) 展平并施加逆 reshape，
+        # 可把行/列向量、主机矩阵与符号矩阵统一为规范形式，
+        # 同时不改变其后端类型，也不转置其物理布局。
         flat = ca.vec(value.T)
         return CasADiRuntime.reshape(flat, shape)
 
     @staticmethod
     def zeros(shape: tuple[int, ...]) -> CasadiArray:
+        """构造指定形状的全零 CasADi 矩阵。
+
+        Args:
+            shape: 目标形状，支持一维与二维。
+
+        Returns:
+            形状为 `shape`、元素全为 0 的 `DM` 矩阵。
+        """
         ca = CasADiRuntime._require_casadi()
 
-        # CasADi DM.zeros takes positional int args, not a tuple
+        # CasADi DM.zeros 接受位置参数形式的整数，而不是元组
         if len(shape) == 1:
             return cast(CasadiArray, ca.DM.zeros(shape[0]))
         return cast(CasadiArray, ca.DM.zeros(shape[0], shape[1]))
 
     @staticmethod
     def flatten(x: CasadiArray) -> CasadiArray:
+        """把 CasADi 矩阵展平为行主序列向量。
+
+        Args:
+            x: 待展平的 CasADi 矩阵。
+
+        Returns:
+            按行主序排列的列向量。
+        """
         ca = CasADiRuntime._require_casadi()
 
-        # FlyRuler vectors use NumPy-compatible row-major external layout.
-        # CasADi's vec is column-major, so transposing first is the exact
-        # row-major flatten operation for both matrices and column vectors.
+        # FlyRuler 向量采用与 NumPy 兼容的行主序外部布局。CasADi 的 vec
+        # 是列主序，因此先转置对矩阵和列向量而言都正好是
+        # 行主序展平操作。
         return cast(CasadiArray, ca.vec(x.T))
 
     @staticmethod
     def reshape(x: CasadiArray, shape: tuple[int, ...]) -> CasadiArray:
+        """把 `vec(x.T)` 的结果还原为指定形状。
+
+        Args:
+            x: 由 `flatten` 产生的行主序列向量。
+            shape: 目标形状，支持一维与二维。
+
+        Returns:
+            形状为 `shape` 的 CasADi 矩阵。
+        """
         ca = CasADiRuntime._require_casadi()
 
-        # ca.reshape takes unpacked positional args
+        # ca.reshape 接受拆开的位置参数
         if len(shape) == 1:
             return cast(CasadiArray, ca.reshape(x, shape[0], 1))
-        # Inverse of ``vec(matrix.T)``: fill a (cols, rows) CasADi matrix in
-        # column-major order, then transpose into the declared FlyRuler shape.
+        # `vec(matrix.T)` 的逆操作：按列主序填充 (cols, rows) 的 CasADi 矩阵，
+        # 再转置为声明的 FlyRuler 形状。
         return cast(CasadiArray, ca.reshape(x, shape[1], shape[0]).T)
 
     @staticmethod
     def slice(x: CasadiArray, start: int, stop: int) -> CasadiArray:
+        """取 CasADi 矩阵在 `[start, stop)` 区间上的切片。
+
+        Args:
+            x: 待切片的 CasADi 矩阵。
+            start: 起始下标，包含该位置。
+            stop: 结束下标，不包含该位置。
+
+        Returns:
+            切片得到的 CasADi 矩阵。
+        """
         return x[start:stop]
 
     @staticmethod
     def size(x: CasadiArray) -> int:
+        """返回 CasADi 矩阵的元素总数。
+
+        Args:
+            x: 待统计的 CasADi 矩阵。
+
+        Returns:
+            元素总数，以 Python `int` 返回。
+        """
         return int(x.numel())
 
     @staticmethod
     def concatenate(arrays: list[CasadiArray], axis: int = 0) -> CasadiArray:
+        """沿指定轴拼接多个 CasADi 矩阵。
+
+        Args:
+            arrays: 待拼接的矩阵列表。
+            axis: 拼接轴，`0` 表示纵向拼接，其余值表示横向拼接，默认为 0。
+
+        Returns:
+            拼接后的 CasADi 矩阵。
+        """
         ca = CasADiRuntime._require_casadi()
 
         if axis == 0:
@@ -181,11 +325,26 @@ class CasADiRuntime:
 
     @staticmethod
     def to_numpy(data: BuildValue[CasadiArray], *, copy: bool = True) -> NumpyArray:
+        """把 CasADi 值转换为宿主 NumPy 数组。
+
+        含自由变量的 `SX`/`MX` 无法在宿主端表示，会被显式拒绝；常量符号
+        表达式先经 `ca.evalf` 求值。
+
+        Args:
+            data: 待转换的 CasADi 值或宿主值。
+            copy: 是否强制复制，默认为 `True`。
+
+        Returns:
+            类型为 `float64`、按 C 顺序存储的 NumPy 数组。
+
+        Raises:
+            TypeError: 当 `data` 是含自由变量的符号 `SX`/`MX` 时抛出。
+        """
         ca = CasADiRuntime._require_casadi()
 
-        # SX/MX may describe a constant expression or a graph with free
-        # symbols. NumPy cannot represent the latter without destroying its
-        # meaning, so reject it explicitly at the host boundary.
+        # SX/MX 可能表示常量表达式，也可能表示含自由符号的图。NumPy 无法
+        # 在不破坏含义的前提下表示后者，
+        # 因此在主机边界显式拒绝。
         if isinstance(data, ca.SX | ca.MX) and not bool(data.is_constant()):
             raise TypeError(
                 "cannot convert a symbolic CasADi value with free variables "
@@ -199,7 +358,12 @@ class CasADiRuntime:
 
 
 class JAXRuntime:
-    """JAX implementation for flat-vector ops."""
+    """JAX 后端的扁平向量操作实现。
+
+    JAX 数组不可变，所有返回值都可能是对设备存储的零拷贝视图；
+    `to_numpy` 通过 `jax.device_get` 同步到宿主。若未安装 JAX，任何方法在
+    首次使用时会抛出 `ImportError`。
+    """
 
     @staticmethod
     def _require_jax() -> Any:
@@ -214,6 +378,18 @@ class JAXRuntime:
 
     @staticmethod
     def array(data: BuildValue[JaxArray], shape: tuple[int, ...]) -> JaxArray:
+        """把值构造为指定形状的 JAX 数组。
+
+        Args:
+            data: 待转换的标量、序列或数组。
+            shape: 目标形状，元素按行主序填充。
+
+        Returns:
+            形状为 `shape` 的 JAX 数组。
+
+        Raises:
+            ValueError: 当 `data` 的元素总数与 `shape` 的元素总数不一致时抛出。
+        """
         jnp = JAXRuntime._require_jax()
         value = jnp.asarray(data, dtype=float)
         expected_size = int(np.prod(shape, dtype=np.int64))
@@ -226,44 +402,106 @@ class JAXRuntime:
 
     @staticmethod
     def zeros(shape: tuple[int, ...]) -> JaxArray:
+        """构造指定形状的全零 JAX 数组。
+
+        Args:
+            shape: 目标形状。
+
+        Returns:
+            形状为 `shape` 的全零 JAX 数组。
+        """
         jnp = JAXRuntime._require_jax()
 
         return cast(JaxArray, jnp.zeros(shape))
 
     @staticmethod
     def flatten(x: JaxArray) -> JaxArray:
+        """把 JAX 数组展平为行主序一维向量。
+
+        Args:
+            x: 待展平的 JAX 数组。
+
+        Returns:
+            元素顺序为行主序的一维 JAX 数组。
+        """
         jnp = JAXRuntime._require_jax()
 
         return cast(JaxArray, jnp.asarray(x).flatten())
 
     @staticmethod
     def reshape(x: JaxArray, shape: tuple[int, ...]) -> JaxArray:
+        """按行主序把 JAX 数组重塑为指定形状。
+
+        Args:
+            x: 待重塑的 JAX 数组。
+            shape: 目标形状，元素总数必须与 `x` 一致。
+
+        Returns:
+            形状为 `shape` 的 JAX 数组。
+        """
         jnp = JAXRuntime._require_jax()
 
         return cast(JaxArray, jnp.reshape(x, shape))
 
     @staticmethod
     def slice(x: JaxArray, start: int, stop: int) -> JaxArray:
+        """取 JAX 数组在 `[start, stop)` 区间上的一维切片。
+
+        Args:
+            x: 待切片的 JAX 数组。
+            start: 起始下标，包含该位置。
+            stop: 结束下标，不包含该位置。
+
+        Returns:
+            切片得到的 JAX 数组。
+        """
         return x[start:stop]
 
     @staticmethod
     def size(x: JaxArray) -> int:
+        """返回 JAX 数组的元素总数。
+
+        Args:
+            x: 待统计的 JAX 数组。
+
+        Returns:
+            元素总数，以 Python `int` 返回。
+        """
         return int(x.size)
 
     @staticmethod
     def concatenate(arrays: list[JaxArray], axis: int = 0) -> JaxArray:
+        """沿指定轴拼接多个 JAX 数组。
+
+        Args:
+            arrays: 待拼接的数组列表，除拼接轴外形状必须一致。
+            axis: 拼接轴，默认为 0。
+
+        Returns:
+            拼接后的 JAX 数组。
+        """
         jnp = JAXRuntime._require_jax()
 
         return cast(JaxArray, jnp.concatenate(arrays, axis=axis))
 
     @staticmethod
     def to_numpy(data: BuildValue[JaxArray], *, copy: bool = True) -> NumpyArray:
+        """把 JAX 数组同步到宿主并转换为 NumPy 数组。
+
+        Args:
+            data: 待转换的 JAX 值或宿主值。
+            copy: 是否强制复制，默认为 `True`；为 `False` 时返回值可能只读
+                并共享 JAX 存储。
+
+        Returns:
+            类型为 `float64`、按 C 顺序存储的 NumPy 数组。
+        """
         JAXRuntime._require_jax()
         import jax
 
-        # device_get synchronizes onto the host. Its NumPy view may still
-        # alias immutable JAX storage, so copy=True performs the ownership
-        # transfer promised by the public runtime API.
+        # device_get 会同步到主机。它返回的 NumPy 视图仍可能别名到
+        # 不可变的 JAX 存储，因此 copy=True 执行
+        # 公开运行时 API 所承诺的所有权转移。
         host_value = jax.device_get(data)
         if copy:
             return np.array(host_value, dtype=np.float64, order="C", copy=True)

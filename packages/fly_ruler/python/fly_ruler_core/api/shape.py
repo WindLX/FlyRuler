@@ -1,4 +1,8 @@
-"""Shape and dtype helpers for the public declaration/math API."""
+"""公开声明与数学 API 共用的 shape 与 dtype 辅助工具。
+
+把用户传入的维度、标量和数组字面量统一成 FFI 可接受的 `tuple[int, ...]`
+与公开 `DType`，供声明函数和 `fr.math` 在写入 builder 之前调用。
+"""
 
 from __future__ import annotations
 
@@ -9,14 +13,24 @@ from ..basic import Dimension, DType
 
 type ScalarLike = int | float | bool
 type ArrayLike = list[object] | tuple[object, ...]
-# Public declaration values deliberately accept NumPy/JAX/CasADi arrays and
-# other backend-native containers.  Those libraries do not share a useful
-# static protocol beyond runtime ``shape``/``dtype`` introspection.
+# 公开声明值有意接受 NumPy/JAX/CasADi 数组以及
+# 其他后端原生容器。这些库除运行时的 `shape`/`dtype`
+# 内省外，没有可供复用的静态协议。
 type DeclValue = Any
 
 
 def normalize_dim(dim: Dimension) -> tuple[int, ...]:
-    """Normalize a public FlyRuler dimension into an FFI-safe tuple."""
+    """把公开维度写法归一化为 FFI 可接受的整数元组。
+
+    Args:
+        dim: 维度，支持单个非负 int 或由 int 组成的 list/tuple。
+
+    Returns:
+        tuple[int, ...]: 归一化后的维度元组，最多两维。
+
+    Raises:
+        TypeError: 维度类型不受支持、超过两维或包含负数时抛出。
+    """
     if isinstance(dim, int):
         dims: tuple[int, ...] = (dim,)
     elif isinstance(dim, list | tuple):
@@ -48,7 +62,14 @@ def _infer_sequence_dim(value: list[object] | tuple[object, ...]) -> tuple[int, 
 
 
 def infer_dim(value: object) -> tuple[int, ...]:
-    """Infer a FlyRuler dimension from a declaration value or default."""
+    """从声明值或参数默认值推断维度。
+
+    Args:
+        value: 用于推断的 `PySignal`、带 `shape` 的数组或 Python 字面量。
+
+    Returns:
+        tuple[int, ...]: 推断出的维度元组，无法判断时返回 `(1,)`。
+    """
     if isinstance(value, PySignal):
         return normalize_dim(value.dim)
 
@@ -64,7 +85,14 @@ def infer_dim(value: object) -> tuple[int, ...]:
 
 
 def infer_dtype(value: object) -> DType:
-    """Infer the public DType used for output declarations and constants."""
+    """从声明值推断公开 `DType`。
+
+    Args:
+        value: 用于推断的 `PySignal`、带 `dtype` 的数组或 Python 字面量。
+
+    Returns:
+        DType: 布尔值推断为 `"Bool"`，其余情况推断为 `"Float"`。
+    """
     if isinstance(value, PySignal):
         return value.dtype  # type: ignore[return-value]
 
@@ -85,7 +113,14 @@ def infer_dtype(value: object) -> DType:
 
 
 def as_signal(value: DeclValue) -> PySignal:
-    """Wrap Python literal values as constant PySignal expressions."""
+    """把 Python 字面量包装为常量 `PySignal` 表达式。
+
+    Args:
+        value: 已经是 `PySignal` 时原样返回，否则按字面量构造常量信号。
+
+    Returns:
+        PySignal: 可供声明函数与数学运算使用的信号表达式。
+    """
     if isinstance(value, PySignal):
         return value
     return expr("const", value, shape=infer_dim(value), dtype=infer_dtype(value))

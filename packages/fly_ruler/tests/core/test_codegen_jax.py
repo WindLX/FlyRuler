@@ -1,10 +1,9 @@
-"""Structure tests for FlyRuler CodeGen (JAX backend).
+"""JAX 后端代码生成的结构测试。
 
-These tests verify that the generated JAX source code contains expected
-patterns WITHOUT importing JAX. They inspect the source text only.
+只检查生成的源码文本，不导入 JAX。
 
-Run with:
-    uv run pytest python/tests/test_codegen_jax.py -v
+Note:
+    运行方式：``just test-python-core``。
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-//! Block and system builder methods for Topology, plus the core struct definition.
+//! Topology 的块与系统构建方法，以及核心结构体定义。
 
 use serde::Serialize;
 use slotmap::{SecondaryMap, SlotMap};

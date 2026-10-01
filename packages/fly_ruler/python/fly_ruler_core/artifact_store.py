@@ -1,21 +1,16 @@
-"""Internal content-addressed storage for every FlyRuler compilation stage.
+"""FlyRuler 各编译阶段的内部内容寻址存储。
 
-The compiler and CasADi second-stage codegen perform different computations,
-but durable ownership must not be duplicated between them.  This module is the
-single boundary for keys, locks, atomic file publication, manifests, checksum
-validation, and dependency loading::
+编译器与 CasADi 第二阶段代码生成执行不同的计算，但持久化归属不能在两者
+之间重复。本模块是键、锁、原子文件发布、清单、校验和验证与依赖加载的
+唯一边界，阶段顺序为 system -> plan -> backend -> native/project。
 
-    system -> plan -> backend -> native/project
+每份清单使用 schema v2，除 schema 版本外只含 `kind`、`key`、
+`metadata`、`dependencies` 与 `files`；按 kind 区分的配置放在
+`metadata` 下。清单最后写入，因此它的存在意味着所有引用文件都已完整，
+缓存读者不会看到只生成了一半的目录。
 
-Every manifest uses schema v2 and contains only ``kind``, ``key``, ``metadata``,
-``dependencies`` and ``files`` in addition to the schema version.  Kind-specific
-configuration belongs under ``metadata``.  A manifest is written last, so its
-existence means all referenced files are complete; cache readers never accept a
-partially produced directory.
-
-``_ArtifactStore`` is infrastructure, not public API.  Users receive immutable
-``Artifact`` values that have already passed recursive checksum and dependency
-validation.
+`_ArtifactStore` 属于基础设施而非公开 API；用户拿到的是已通过递归校验
+和依赖验证的不可变 `Artifact`。
 """
 
 from __future__ import annotations
@@ -39,54 +34,110 @@ from .basic import SO3Integrator
 from .payloads import PAYLOADS
 
 SCHEMA_VERSION = 2
+"""artifact 清单的 schema 版本。"""
 PLAN_SCHEMA_VERSION = 4
+"""编译计划 artifact 的 schema 版本。"""
 ArrayT = TypeVar("ArrayT")
+"""后端数组类型变量。"""
 
 
 @dataclass(frozen=True)
 class BackendArtifactSpec:
+    """后端 artifact 的内容键输入。
+
+    Args:
+        backend: 后端名称，如 "numpy"、"jax"、"casadi"。
+        dt: 离散化步长（秒）。
+        integrator: 连续系统积分方法。
+        so3_integrator: SO(3) 流形积分方式。
+    """
+
     backend: str
+    """后端名称。"""
     dt: float
+    """离散化步长（秒）。"""
     integrator: str
+    """连续系统积分方法。"""
     so3_integrator: SO3Integrator
+    """SO(3) 流形积分方式。"""
 
 
 @dataclass(frozen=True)
 class BackendArtifactLocation:
-    """Content-derived directories for the first three compilation stages."""
+    """前三个编译阶段由内容派生出的目录。
+
+    Args:
+        root: artifact 缓存根目录。
+        system_key: 系统 IR 的内容键。
+        plan_key: 编译计划的内容键。
+        backend_key: 后端产物的内容键。
+        system_dir: 系统阶段的目录。
+        plan_dir: 计划阶段的目录。
+        backend_dir: 后端阶段的目录。
+    """
 
     root: Path
+    """artifact 缓存根目录。"""
     system_key: str
+    """系统 IR 的内容键。"""
     plan_key: str
+    """编译计划的内容键。"""
     backend_key: str
+    """后端产物的内容键。"""
     system_dir: Path
+    """系统阶段目录。"""
     plan_dir: Path
+    """计划阶段目录。"""
     backend_dir: Path
+    """后端阶段目录。"""
 
     @property
     def manifest_path(self) -> Path:
+        """返回后端清单路径。
+
+        Returns:
+            后端目录下的 `manifest.json`。
+        """
         return self.backend_dir / "manifest.json"
 
     @property
     def lock_path(self) -> Path:
+        """返回计划级锁文件路径。
+
+        Returns:
+            计划目录同级、以计划键命名的锁文件路径。
+        """
         return self.plan_dir.parent / f".{self.plan_key}.lock"
 
 
 class _ArtifactStore:
-    """Validate and publish immutable artifacts below one cache root.
+    """在某个缓存根目录下校验并发布不可变 artifact。
 
-    The class is intentionally concrete.  Compiler and codegen call the same
-    small set of operations rather than subclassing a storage protocol or
-    recreating manifest logic in target modules.
+    该实现刻意保持具体：Compiler 与代码生成调用同一小组操作，而不是继承
+    存储协议，也不在各目标模块里重复实现清单逻辑。
     """
 
     def __init__(self, root: str | Path) -> None:
+        """创建绑定到缓存根目录的存储。
+
+        Args:
+            root: 缓存根目录。
+        """
         self.root = Path(root).resolve()
+        """解析后的绝对缓存根目录。"""
 
     def content_key(
         self, value: object, fingerprint_paths: tuple[Path, ...] = ()
     ) -> str:
-        """Hash canonical configuration followed by exact implementation files."""
+        """先哈希规范配置，再哈希实现文件的精确内容。
+
+        Args:
+            value: 可 JSON 序列化的配置值。
+            fingerprint_paths: 参与指纹的文件路径，默认空元组。
+
+        Returns:
+            十六进制 sha256 内容键。
+        """
         encoded = json.dumps(
             value,
             sort_keys=True,
@@ -101,32 +152,56 @@ class _ArtifactStore:
         return digest.hexdigest()
 
     def lock(self, path: Path) -> FileLock:
-        """Return the cross-process lock protecting one content key."""
+        """返回保护某个内容键的跨进程锁。
+
+        Args:
+            path: 锁文件路径。
+
+        Returns:
+            尚未获取的文件锁对象。
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
         return FileLock(str(path))
 
     def write_bytes(self, path: Path, data: bytes) -> None:
-        """Atomically replace a file without exposing a partial cache entry."""
+        """原子替换文件，不暴露写了一半的缓存项。
+
+        Args:
+            path: 目标文件路径。
+            data: 写入的字节内容。
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
         staging = path.with_name(f".{path.name}.{os.getpid()}.tmp")
         staging.write_bytes(data)
         staging.replace(path)
 
     def write_json(self, path: Path, value: object) -> None:
+        """把值以 UTF-8 JSON 原子写入文件。
+
+        Args:
+            path: 目标文件路径。
+            value: 可 JSON 序列化的值。
+        """
         self.write_bytes(path, json.dumps(value, indent=2, ensure_ascii=False).encode())
 
     def system_schema(
         self, source: PyIrBuilder, *, include_exprs: bool
     ) -> dict[str, object]:
-        """Return payload-light SystemIR with stable content-key semantics.
+        """返回剥离载荷、且内容键稳定的 SystemIR 字典。
 
-        ``expr_id`` is an authoring-session identity allocated by Rust.  It can
-        change from ``e1`` to ``e2`` when the same Python model is constructed
-        twice, but it does not change expression meaning or topology.  Keeping
-        it in the canonical key prevents all expression-bearing models from
-        hitting a warm cache.  The recursive copy removes only that explicitly
-        non-semantic field; operators, arguments, metadata, paths, and payload
-        checksums remain part of the key.
+        Args:
+            source: 待序列化的 SystemIR 构建器。
+            include_exprs: 是否保留表达式定义。
+
+        Returns:
+            去除会话级 `expr_id` 后的 schema 字典。
+
+        Note:
+            `expr_id` 是 Rust 分配的编写会话标识，同一个 Python 模型两次
+            构造时可能从 `e1` 变成 `e2`，但它不改变表达式含义或拓扑。
+            若把它留在规范键里，所有带表达式的模型都无法命中热缓存；递归
+            复制只删除这个显式非语义字段，算子、参数、元数据、路径与载荷
+            校验和仍属于键的一部分。
         """
         schema = PAYLOADS.for_json(
             cast(
@@ -158,7 +233,23 @@ class _ArtifactStore:
         dependencies: Mapping[str, Artifact],
         files: Mapping[ArtifactFile, Path],
     ) -> Artifact:
-        """Publish schema v2 after validating that every declared file exists."""
+        """校验每个声明的文件都存在后发布 schema v2。
+
+        Args:
+            path: 本次发布的 artifact 目录。
+            kind: artifact 种类。
+            key: artifact 内容键。
+            metadata: 写入清单的元数据。
+            dependencies: 依赖名到 artifact 的映射。
+            files: 文件角色到路径的映射。
+
+        Returns:
+            刚发布的 artifact。
+
+        Raises:
+            FileNotFoundError: 声明的文件不存在。
+            ValueError: 文件不在发布目录内。
+        """
         path = path.resolve()
         path.mkdir(parents=True, exist_ok=True)
         file_entries: dict[str, dict[str, object]] = {}
@@ -202,7 +293,21 @@ class _ArtifactStore:
         expected_kind: str | None = None,
         cache_hit: bool = True,
     ) -> Artifact:
-        """Recursively load and checksum a complete schema-v2 dependency graph."""
+        """递归加载并校验完整的 schema v2 依赖图。
+
+        Args:
+            path: artifact 目录或清单路径。
+            expected_kind: 期望的 artifact 种类，默认 None 表示不校验。
+            cache_hit: 标记该 artifact 是否来自缓存命中，默认 True。
+
+        Returns:
+            校验通过的 artifact。
+
+        Raises:
+            ValueError: schema 不受支持、清单格式错误、出现依赖环、文件角色
+                重复或校验和不匹配。
+            FileNotFoundError: 清单文件不存在。
+        """
         resolved = Path(path).resolve()
         manifest_path = (
             resolved if resolved.name == "manifest.json" else resolved / "manifest.json"
@@ -250,10 +355,10 @@ class _ArtifactStore:
                 )
             active.pop()
 
-            # Dependency files are exposed through the child artifact. Shared
-            # graph nodes may be reached through more than one edge; identical
-            # role/path pairs are harmless, while two distinct files claiming
-            # the same typed role make public lookup ambiguous and are rejected.
+            # 依赖文件经由子 artifact 对外暴露。共享图节点可能由
+            # 多条边到达；角色与路径都相同的重复项无害，而两个不同文件
+            # 声明同一个带类型的角色会让公开查找产生歧义，
+            # 因此被拒绝。
             files: dict[ArtifactFile, Path] = {}
             for dependency in dependencies.values():
                 for role, dependency_file in dependency.files.items():
@@ -322,7 +427,15 @@ class _ArtifactStore:
     def locate_backend(
         self, source: PyIrBuilder, spec: BackendArtifactSpec
     ) -> BackendArtifactLocation:
-        """Compute system/plan/backend keys without invoking the Rust compiler."""
+        """在不调用 Rust 编译器的前提下计算各阶段内容键。
+
+        Args:
+            source: SystemIR 构建器。
+            spec: 后端 artifact 的内容键输入。
+
+        Returns:
+            各阶段目录与内容键。
+        """
         canonical_ir = self.system_schema(source, include_exprs=True)
         system_key = self.content_key(
             {"schema": SCHEMA_VERSION, "system_ir": canonical_ir}
@@ -376,6 +489,17 @@ class _ArtifactStore:
         )
 
     def load_plan(self, location: BackendArtifactLocation) -> PyCompiledPlan | None:
+        """加载缓存的编译计划。
+
+        Args:
+            location: 各阶段目录与内容键。
+
+        Returns:
+            缓存的编译计划；计划清单不存在时返回 None。
+
+        Raises:
+            ValueError: 计划 artifact 的 schema 版本不受支持。
+        """
         manifest = location.plan_dir / "manifest.json"
         if not manifest.is_file():
             return None
@@ -396,11 +520,26 @@ class _ArtifactStore:
         location: BackendArtifactLocation,
         spec: BackendArtifactSpec,
     ) -> Artifact:
-        """Publish system, plan, and backend in dependency order.
+        """按依赖顺序发布 system、plan 与 backend 三层 artifact。
 
-        Payload collection happens only when the system manifest is absent.
-        This is the key warm-cache invariant for large models: a new backend or
-        integration setting reuses the already compressed system assets.
+        Args:
+            source: SystemIR 构建器。
+            plan: 已编译的计划。
+            plan_bytes: 计划的序列化字节。
+            module: 生成的后端模块。
+            location: 各阶段目录与内容键。
+            spec: 后端 artifact 的内容键输入。
+
+        Returns:
+            发布完成的后端 artifact。
+
+        Raises:
+            FileNotFoundError: 待发布的文件缺失。
+            ValueError: 文件不在发布目录内，或清单内容非法。
+
+        Note:
+            只有系统清单不存在时才收集载荷，这是大模型热缓存的关键不变量：
+            新的后端或积分设置会复用已经压缩好的系统资产。
         """
         system_path = location.system_dir / "system"
         system_manifest = system_path / "manifest.json"

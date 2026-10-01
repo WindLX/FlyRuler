@@ -1,10 +1,8 @@
-//! Canonical expression metadata inference.
+//! 规范化的表达式元数据推断。
 //!
-//! Authoring uses this module to assign every expression its storage shape and
-//! dtype immediately. The compiler calls the same functions again when it
-//! validates a persisted artifact. Keeping both stages on one implementation
-//! prevents a model from advertising one vector layout while a backend emits a
-//! value with another shape.
+//! 声明期使用本模块立即为每个表达式赋予其存储形状与 dtype。
+//! 编译器在校验持久化产物时会再次调用相同函数。让两个阶段共用
+//! 同一实现，可避免模型声明的向量布局与后端实际输出的形状不一致。
 
 use std::collections::HashMap;
 
@@ -34,6 +32,7 @@ impl MetadataError {
     }
 }
 
+/// 推断单个表达式节点的元数据。
 pub fn infer_expr_meta(node: &ExprNode) -> Result<Option<ExprMetadata>, MetadataError> {
     match node {
         ExprNode::Signal {
@@ -105,6 +104,7 @@ pub fn infer_expr_meta(node: &ExprNode) -> Result<Option<ExprMetadata>, Metadata
     }
 }
 
+/// 根据操作名与参数推断运算结果的元数据。
 pub fn infer_operation_meta(
     op: &str,
     args: &[ExprNode],

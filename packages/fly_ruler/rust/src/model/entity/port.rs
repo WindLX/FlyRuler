@@ -63,7 +63,7 @@ impl OutputKind {
 
     /// 该输出是否依赖当前输入（即是否为 input-dep 输出）。
     ///
-    /// `OutputSource::Input` → `true`，`OutputSource::State` → `false`。
+    /// `OutputSource::Input` 对应 `true`，`OutputSource::State` 对应 `false`。
     pub(crate) fn is_input_dependent(&self) -> bool {
         matches!(self.source, OutputSource::Input)
     }
@@ -158,13 +158,13 @@ pub enum PortOwner {
 /// - `owner` - 端口所属的实体（块或系统）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PortData {
-    /// Metadata required by analysis
+    /// 分析所需的元数据
     name: String,
     kind: PortKind,
     dim: Dimension,
     dtype: DType,
 
-    /// Hierarchy
+    /// 层次结构
     owner: PortOwner,
 }
 

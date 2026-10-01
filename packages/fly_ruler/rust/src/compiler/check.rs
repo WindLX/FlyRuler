@@ -1,4 +1,4 @@
-//! Static checker — validates SystemIR before materialization.
+//! 静态检查器 —— 在物化之前校验 SystemIR。
 
 use std::collections::HashMap;
 

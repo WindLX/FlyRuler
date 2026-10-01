@@ -10,31 +10,31 @@ use crate::model::entity::PortKind;
 
 use super::route::RoutingTable;
 
-/// A topologically sorted execution schedule for blocks.
+/// 块的拓扑排序执行调度。
 ///
-/// Blocks are sorted based on their data dependencies, ensuring that
-/// a block's inputs are computed before the block itself executes.
+/// 块按其数据依赖排序，确保块的输入在其自身执行
+/// 之前已计算完成。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExecutionSchedule {
-    /// Blocks in execution order
+    /// 按执行顺序排列的块
     order: Vec<BlockId>,
-    /// Map from block to its position in the schedule
+    /// 从块到其在调度中位置的映射
     position: HashMap<BlockId, usize>,
-    /// The actual dependency graph
+    /// 实际的依赖图
     graph: DiGraph<BlockId, ()>,
-    /// Helper maps for graph queries
+    /// 用于图查询的辅助映射
     block_to_node: HashMap<BlockId, NodeIndex>,
     node_to_block: HashMap<NodeIndex, BlockId>,
 }
 
 impl ExecutionSchedule {
-    /// Build execution schedule from topology using petgraph's topological sort.
+    /// 使用 petgraph 的拓扑排序由拓扑构建执行调度。
     ///
-    /// This performs a topological sort based on:
-    /// 1. Direct connections between block outputs and inputs
-    /// 2. Per-output dependency: an edge is added only if the source output
-    ///    is `input_dependent` (its value depends on current inputs).
-    ///    State-dependent outputs do not create scheduling dependencies.
+    /// 该排序基于：
+    /// 1. 块输出与输入之间的直接连接
+    /// 2. 逐输出依赖：仅当来源输出是 `input_dependent`
+    ///    （其值依赖当前输入）时才添加边。
+    ///    状态相关的输出不产生调度依赖。
     pub(crate) fn from_topology(topo: &Topology, routing: &RoutingTable) -> FlyRulerResult<Self> {
         // Create a directed graph
         let mut graph: DiGraph<BlockId, ()> = DiGraph::new();
@@ -129,22 +129,22 @@ impl ExecutionSchedule {
         })
     }
 
-    /// Get the execution order.
+    /// 获取执行顺序。
     pub(crate) fn order(&self) -> &[BlockId] {
         &self.order
     }
 
-    /// Get the position of a block in the schedule.
+    /// 获取块在调度中的位置。
     pub(crate) fn position(&self, block: BlockId) -> Option<usize> {
         self.position.get(&block).copied()
     }
 
-    /// Number of blocks in the schedule.
+    /// 调度中的块数量。
     pub(crate) fn len(&self) -> usize {
         self.order.len()
     }
 
-    /// Check if the schedule is empty.
+    /// 检查调度是否为空。
     pub(crate) fn is_empty(&self) -> bool {
         self.order.is_empty()
     }

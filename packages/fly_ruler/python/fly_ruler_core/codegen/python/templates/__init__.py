@@ -1,6 +1,6 @@
-"""Jinja2 loader for generated Python backend modules.
+"""生成的 Python 后端模块所用的 Jinja2 模板加载器。
 
-Templates are in this directory and are loaded via ``jinja2.Environment``.
+模板就放在本目录，由 `jinja2.Environment` 加载，未定义变量会直接报错。
 """
 
 from pathlib import Path
@@ -19,6 +19,14 @@ _env = Environment(
 
 
 def render(template_name: str, **context: object) -> str:
-    """Render a template by name (e.g. ``"discrete_fn.jinja2"``)."""
+    """按文件名渲染模板。
+
+    Args:
+        template_name: 模板文件名，例如 `"discrete_fn.jinja2"`。
+        **context: 传给模板的上下文变量。
+
+    Returns:
+        渲染后的源码文本。
+    """
     tpl = _env.get_template(template_name)
     return tpl.render(**context)

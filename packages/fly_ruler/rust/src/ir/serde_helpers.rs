@@ -1,4 +1,4 @@
-//! Custom serde helpers — deserialize JSON strings/arrays into model enums.
+//! 自定义 serde 辅助 —— 将 JSON 字符串/数组反序列化为模型枚举。
 
 use serde::de;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

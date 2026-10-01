@@ -1,10 +1,8 @@
-"""Explicit operation capabilities for generated NumPy, CasADi and JAX code.
+"""生成 NumPy、CasADi 与 JAX 代码时各算子的能力声明。
 
-Metadata inference answers whether an expression is structurally meaningful.
-This module answers the separate question of whether a particular numerical
-backend can preserve its value and derivative semantics. Validation happens
-before source rendering, so an unsupported operation is reported with its
-model path instead of becoming a missing ``np.*``/``ca.*`` attribute later.
+元数据推断回答表达式在结构上是否有意义，本模块回答的是另一个问题：某个数值
+后端能否保持它的值与导数语义。校验发生在渲染源码之前，因此不支持的算子会带上
+模型路径被报出，而不是稍后变成缺失的 `np.*` 或 `ca.*` 属性。
 """
 
 from __future__ import annotations
@@ -16,9 +14,9 @@ from .errors import BackendCapabilityError
 
 type PythonBackendName = Literal["numpy", "casadi", "jax"]
 
-# This list is intentionally repeated rather than derived as "all registered
-# operations minus unsupported". Adding a Rust operation without deciding its
-# backend semantics must fail codegen until this matrix is reviewed.
+# 这份列表刻意逐项重复书写，而不是由「全部已注册运算
+# 减去不支持的运算」推导得出。新增 Rust 运算却未确定其后端
+# 语义时，codegen 必须失败，直到这张矩阵得到复核。
 _DECLARED_OPERATIONS = frozenset(
     {
         "abs",
@@ -139,7 +137,21 @@ _UNSUPPORTED: dict[PythonBackendName, dict[str, str]] = {
 def validate_backend_capabilities(
     plan: PyCompiledPlan, backend: PythonBackendName
 ) -> frozenset[str]:
-    """Validate every persisted expression before emitting backend source."""
+    """在生成后端源码前校验计划中持久化的全部表达式。
+
+    Args:
+        plan: 已编译的模型计划，遍历其中每个 block 的状态输出、输入输出、
+            动力学、下一步、约束与 effect 表达式。
+        backend: 目标后端名，可选 `"numpy"`、`"casadi"` 或 `"jax"`。
+
+    Returns:
+        计划中实际出现且通过校验的算子名集合。
+
+    Raises:
+        ValueError: 某个表达式节点没有算子名。
+        BackendCapabilityError: 算子缺少能力声明、被该后端标记为不支持，
+            或 CasADi 的 norm、max_reduce、min_reduce 使用了不支持的参数形式。
+    """
 
     operations: set[str] = set()
 

@@ -9,12 +9,11 @@ use super::serde_helpers::{
 };
 use crate::model::{DType, Dimension};
 
-/// One statically known component of normal Python indexing.
+/// Python 常规索引中一个静态已知的分量。
 ///
-/// This is deliberately separate from ``Literal``. A tuple such as ``M[1, 2]``
-/// is a pair of axis selectors, not a one-dimensional integer array used for
-/// advanced indexing. Keeping that distinction in the IR lets every backend
-/// preserve NumPy indexing semantics without guessing from JSON values.
+/// 它刻意与 ``Literal`` 区分开。诸如 ``M[1, 2]`` 的元组是一对轴选择器，
+/// 而不是用于高级索引的一维整数数组。在 IR 中保留这种区别，
+/// 使每个后端都能保留 NumPy 索引语义，而无需从 JSON 值猜测。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum IndexItem {

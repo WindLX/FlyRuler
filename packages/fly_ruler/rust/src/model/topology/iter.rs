@@ -1,4 +1,4 @@
-//! Iteration helpers for Topology.
+//! Topology 的迭代辅助。
 
 #[cfg(test)]
 use crate::ids::SystemId;

@@ -1,16 +1,13 @@
-"""Build a deterministic block-local expression program from IR trees.
+"""把 IR 表达式树整理成确定性的 block 局部 SSA 程序。
 
-FlyRuler's authoring API preserves expression identity with ``expr_id``, but
-the persisted IR is intentionally a tree: every Block output contains a full
-copy of the expression needed to compute it.  Recursively lowering each output
-therefore duplicates shared air-data, lookup tables, and force calculations in
-the generated Python source and in the JAX trace.
+FlyRuler 的建模 API 用 `expr_id` 保留表达式身份，但持久化的 IR 是有意设计成
+树的：每个 Block 输出都带一份计算它所需的完整表达式副本。若逐个输出递归降级，
+共享的大气数据、插值表与力计算会在生成的 Python 源码和 JAX trace 里被重复展开。
 
-This module converts all roots of one Block execution phase into a compact SSA
-program.  ``expr_id`` is used only to avoid revisiting a copied subtree.  CSE
-itself uses a semantic SHA-256 fingerprint, so two independent authoring
-sessions produce identical programs and the result remains compatible with
-artifact keys that deliberately ignore session-local expression IDs.
+本模块把同一个 Block 执行阶段的全部根节点转成紧凑的 SSA 程序，`expr_id` 只
+用来避免重复访问同一棵副本子树。公共子表达式消重改用语义 SHA-256 指纹，因此
+两次独立建模会话产生相同的程序，也与刻意忽略会话内表达式 ID 的 artifact key
+保持兼容。
 """
 
 from __future__ import annotations
@@ -27,68 +24,93 @@ from ..._core import PyExprNode
 
 @dataclass(frozen=True)
 class ExpressionBinding:
-    """One topologically ordered SSA assignment before backend lowering."""
+    """降级前的一条拓扑有序 SSA 赋值。"""
 
     name: str
+    """SSA 变量名，由序号与安全化的算子名拼成。"""
     operation: str
+    """产生该赋值的表达式算子名。"""
     shape: tuple[int, ...]
+    """该赋值结果的形状。"""
     node: PyExprNode
+    """产生该赋值的原始 IR 表达式节点。"""
 
 
 @dataclass(frozen=True)
 class ExpressionResult:
-    """A Block result root and its shared temporary, when one exists."""
+    """一个 Block 结果根节点，以及它共享的临时变量（若有）。"""
 
     target: str
+    """结果在 Block 中的目标路径。"""
     node: PyExprNode
+    """结果对应的 IR 表达式节点。"""
     reference: str | None
+    """该结果复用到的 SSA 变量名；没有共享节点时为 `None`。"""
 
 
 @dataclass(frozen=True)
 class ExpressionProgram:
-    """Deterministic SSA graph shared by all results in one Block phase."""
+    """同一 Block 阶段内全部结果共享的确定性 SSA 图。"""
 
     bindings: tuple[ExpressionBinding, ...]
+    """按拓扑序排列的 SSA 赋值。"""
     results: tuple[ExpressionResult, ...]
+    """该阶段每个结果根节点的落点。"""
     references: Mapping[str, str]
+    """`expr_id` 到可复用 SSA 变量名的只读映射。"""
 
 
 @dataclass(frozen=True)
 class LoweredAssignment:
-    """Backend source for one SSA assignment."""
+    """一条 SSA 赋值在后端源码中的写法。"""
 
     name: str
+    """SSA 变量名。"""
     operation: str
+    """产生该赋值的表达式算子名。"""
     shape: tuple[int, ...]
+    """该赋值结果的形状。"""
     code: str
+    """计算该赋值的后端源码表达式。"""
 
 
 @dataclass(frozen=True)
 class LoweredResult:
-    """Backend source used to populate one Block result entry."""
+    """填充一个 Block 结果项所需的后端源码。"""
 
     target: str
+    """结果在 Block 中的目标路径。"""
     code: str
+    """写回该结果的后端源码表达式。"""
 
 
 @dataclass(frozen=True)
 class LoweredExpressionProgram:
-    """Template-ready expression program returned by a concrete lowerer."""
+    """具体 lowering 返回、可直接交给模板的表达式程序。"""
 
     assignments: tuple[LoweredAssignment, ...]
+    """按拓扑序排列的后端赋值。"""
     results: tuple[LoweredResult, ...]
+    """每个结果项对应的后端源码。"""
 
 
 def build_expression_program(
     roots: Sequence[tuple[str, PyExprNode]],
 ) -> ExpressionProgram:
-    """Deduplicate and topologically order one Block phase's expression roots.
+    """对同一 Block 阶段的表达式根节点做去重与拓扑排序。
 
-    The nested visitor intentionally keeps canonicalization in one place.  A
-    physical signal is identified by its complete path and metadata; an
-    expression signal with an empty path is transparent and inherits the
-    fingerprint of its inner expression.  Keyword arguments are sorted while
-    positional arguments retain order, matching operation semantics.
+    嵌套访问器把规范化集中在一处：物理信号由完整路径与元数据共同标识；路径为
+    空、且带内层表达式的信号是透明的，直接继承内层表达式的指纹；关键字参数按键名
+    排序，位置参数保持原顺序，与算子语义一致。
+
+    Args:
+        roots: 该阶段每个结果的目标名与 IR 表达式根节点，按调用顺序给出。
+
+    Returns:
+        赋值按拓扑序排列、结果按输入顺序排列的 SSA 程序。
+
+    Raises:
+        ValueError: 表达式节点缺少算子名，或节点类型未知。
     """
 
     bindings: list[ExpressionBinding] = []
@@ -106,9 +128,9 @@ def build_expression_program(
             return fingerprint
 
         if node.kind == "signal":
-            # Physical signals are leaves even if their declaration retains an
-            # authoring expression.  Empty-path expression wrappers are the
-            # only signals that should be transparent during code generation.
+            # 物理信号即使在声明中保留了编写期表达式，也仍是叶子节点。
+            # 代码生成期间只有空路径的表达式包装信号
+            # 应当被透明展开。
             if not (node.path or "") and node.expr is not None:
                 fingerprint = visit(node.expr)
                 binding = binding_by_fingerprint.get(fingerprint)

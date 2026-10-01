@@ -1,9 +1,8 @@
-"""Construct and persist the symbolic functions used by second-stage codegen.
+"""构造并持久化第二阶段代码生成使用的符号函数。
 
-This is the seam between backend compilation and C/C++ generation. Backend
-compilation has already fixed vector layouts and integration semantics; this
-module only gives those callables stable CasADi names and serialization so a
-native rebuild never needs to reconstruct the large symbolic graph.
+这里是后端编译与 C/C++ 生成之间的接缝。后端编译已经确定向量布局与积分语义，
+本模块只给这些可调用对象稳定的 CasADi 名称与序列化，使 native 重建不必重新构造
+庞大的符号图。
 """
 
 from __future__ import annotations
@@ -22,7 +21,18 @@ from ...runtime.backend import CasadiArray
 def create_casadi_functions(
     model: CompiledModel[CasadiArray],
 ) -> tuple[ca.Function, ca.Function, ca.Function]:
-    """Convert the compiled model callables into standard CasADi functions."""
+    """把已编译模型的可调用对象转成标准 CasADi Function。
+
+    Args:
+        model: CasADi 后端的已编译模型。
+
+    Returns:
+        `continuous_fn`、`constrain_fn`、`discrete_fn` 三个 Function。
+
+    Note:
+        这里对 SX 输出统一 `densify`。生成的 C 只按 `nnz` 写入稀疏结果，
+        若把稀疏输出直接接到稠密缓冲区，首个稀疏结果之后的切片都会错位。
+    """
     t = ca.SX.sym("t", 1)
     x = ca.SX.sym("x", model.n_x)
     xd = ca.SX.sym("xd", model.n_xd)
@@ -30,12 +40,12 @@ def create_casadi_functions(
     p = ca.SX.sym("p", model.n_p)
 
     xdot, xd_next, y, effects = model.continuous_fn(t, x, xd, u, p)
-    # FlyRuler's public ABI is a dense flat vector even when CasADi can prove
-    # that some entries are structural zeros. Generated C writes only ``nnz``
-    # values for a sparse SX output; passing that function a dense N_Y buffer
-    # would shift every slice after the first sparse result. Densifying once at
-    # this shared Function boundary gives native Python, C++ and PX4 identical
-    # storage without teaching each wrapper about CasADi sparsity patterns.
+    # 即使 CasADi 能证明某些分量是结构零，FlyRuler 的公开 ABI
+    # 仍是稠密平铺向量。对稀疏 SX 输出，生成的 C 只写入 `nnz` 个值；
+    # 若把稠密 N_Y 缓冲区传给该函数，第一个稀疏结果之后的所有切片
+    # 都会错位。在这处共享的 Function 边界上统一稠密化，
+    # 可让 native Python、C++ 与 PX4 获得一致的存储布局，
+    # 而无需让每个包装层了解 CasADi 的稀疏模式。
     continuous = ca.Function(
         "continuous_fn",
         [t, x, xd, u, p],
@@ -76,7 +86,17 @@ def create_casadi_functions(
 def load_or_create_casadi_functions(
     model: CompiledModel[CasadiArray],
 ) -> tuple[ca.Function, ca.Function, ca.Function]:
-    """Load standard functions from the backend artifact or create them in memory."""
+    """优先从后端 artifact 加载标准函数，文件缺失时在内存中重建。
+
+    Args:
+        model: CasADi 后端的已编译模型。
+
+    Returns:
+        `continuous_fn`、`constrain_fn`、`discrete_fn` 三个 Function。
+
+    Raises:
+        ValueError: 后端 artifact 缺少任一 CasADi Function 文件。
+    """
     if model.artifact is None:
         return create_casadi_functions(model)
     paths = tuple(
@@ -101,7 +121,15 @@ def load_or_create_casadi_functions(
 def persist_casadi_functions(
     model: CompiledModel[CasadiArray], directory: Path
 ) -> tuple[ca.Function, ca.Function, ca.Function]:
-    """Create and atomically publish the standard functions on a cold compile."""
+    """冷编译时创建标准函数并原子地发布到给定目录。
+
+    Args:
+        model: CasADi 后端的已编译模型。
+        directory: 存放 `.casadi` 文件的目录，不存在时创建。
+
+    Returns:
+        `continuous_fn`、`constrain_fn`、`discrete_fn` 三个 Function。
+    """
     functions = create_casadi_functions(model)
     paths = tuple(
         directory / name

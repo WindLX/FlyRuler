@@ -1,8 +1,8 @@
-"""Process-start configuration for the optional JAX backend.
+"""可选 JAX 后端的进程启动配置。
 
-JAX chooses devices and initializes its GPU allocator during import. FlyRuler
-therefore exposes configuration separately from ``CompilerSpec`` and applies it
-only through documented JAX environment variables before importing JAX.
+JAX 在导入时选择设备并初始化 GPU 分配器。FlyRuler 因此把配置与
+`CompilerSpec` 分开暴露，并且只在导入 JAX 之前通过有文档的 JAX 环境
+变量应用它。
 """
 
 from __future__ import annotations
@@ -13,31 +13,54 @@ from dataclasses import dataclass
 from typing import Literal
 
 type JaxPlatform = Literal["cpu", "gpu", "tpu"]
+"""JAX 平台字面量。"""
 type JaxAllocator = Literal["default", "platform", "bfc", "cuda_async"]
+"""JAX 显存分配器字面量。"""
 
 
 @dataclass(frozen=True, slots=True)
 class JaxRuntimePolicy:
-    """Explicit process-wide JAX initialization choices.
+    """显式的进程级 JAX 初始化选项。
 
-    ``None`` means that FlyRuler leaves the corresponding environment variable
-    untouched. This is important for launchers and cluster schedulers that
-    already own device policy.
+    Args:
+        platforms: 允许的 JAX 平台，默认 None 表示不设置。
+        preallocate: 是否预分配 GPU 显存，默认 None 表示不设置。
+        memory_fraction: 可用的显存比例，默认 None 表示不设置。
+        allocator: 显存分配器，默认 None 表示不设置。
+        enable_x64: 是否启用 64 位浮点，默认 None 表示不设置。
+
+    Note:
+        取值为 `None` 表示 FlyRuler 不触碰对应的环境变量，这对已经掌管
+        设备策略的启动器与集群调度器很重要。
     """
 
     platforms: tuple[JaxPlatform, ...] | None = None
+    """允许的 JAX 平台。"""
     preallocate: bool | None = None
+    """是否预分配 GPU 显存。"""
     memory_fraction: float | None = None
+    """可用的显存比例。"""
     allocator: JaxAllocator | None = None
+    """显存分配器。"""
     enable_x64: bool | None = None
+    """是否启用 64 位浮点。"""
 
 
 def configure_jax_runtime(policy: JaxRuntimePolicy) -> None:
-    """Apply a JAX policy before JAX is imported in the current process.
+    """在当前进程导入 JAX 之前应用运行时策略。
 
-    The function fails after import instead of pretending that a late device or
-    allocator change took effect. Only explicitly configured fields are set;
-    all other launcher-owned environment settings remain unchanged.
+    Args:
+        policy: 要应用的 JAX 初始化选项。
+
+    Raises:
+        ValueError: platforms 为空或重复、memory_fraction 不在 (0, 1]、
+            或者 allocator 与 preallocate、memory_fraction 同时设置。
+        RuntimeError: 当前进程已经导入 JAX。
+
+    Note:
+        JAX 导入之后再修改设备或分配器不会生效，因此本函数在导入后直接报错，
+        而不是假装配置成功。只有显式设置的字段会写入环境变量，其余由启动器
+        掌控的设置保持不变。
     """
 
     if policy.platforms is not None:

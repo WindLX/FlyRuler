@@ -81,7 +81,7 @@ impl SlicePlan {
 /// 包含执行单个 Block 所需的所有预计算信息。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlockContext {
-    /// Block ID
+    /// 块 ID
     pub block_id: BlockId,
     /// Block 名称
     pub block_name: String,

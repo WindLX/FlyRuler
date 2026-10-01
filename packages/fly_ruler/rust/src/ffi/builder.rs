@@ -1,11 +1,8 @@
-//! PyIrBuilder — Rust-backed incremental SystemIR builder for Python trace.
+//! PyIrBuilder —— 由 Rust 支撑的增量 SystemIR 构建器。
 //!
-//! During `@fr.system` / `@fr.block` execution, Python declaration functions
-//! (`fr.input`, `fr.state`, `fr.connect`, `fr.export`, etc.) call methods on
-//! a `PyIrBuilder` instance. The builder accumulates a Rust `SystemIr` struct
-//! directly, eliminating the Python-dataclass → JSON → Rust deserialization
-//! roundtrip.
-
+//! `@fr.system` / `@fr.block` 执行期间，Python 声明函数（`fr.input`、`fr.state`、
+//! `fr.connect`、`fr.export` 等）调用 builder 方法，builder 直接把声明累加成 Rust
+//! `SystemIr`，省去 Python dataclass → JSON → Rust 反序列化的往返。
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -32,17 +29,16 @@ use super::authoring::{
 // ---------------------------------------------------------------------------
 
 thread_local! {
-    /// Holds the currently-active `PyIrBuilder` for the current thread.
+    /// 保存当前线程中处于活动状态的 `PyIrBuilder`。
     ///
-    /// Populated by `begin_system` / cleared by `end_system`.
-    /// Must always be accessed while the Python GIL is held.
-    /// `RefCell` provides runtime borrow checking; `Py<T>` ensures
-    /// the Python object is kept alive while registered.
+    /// 由 `begin_system` 写入、由 `end_system` 清除。
+    /// 访问时必须持有 Python GIL。
+    /// `RefCell` 提供运行时借用检查；`Py<T>` 确保
+    /// 已注册的 Python 对象保持存活。
     static CURRENT_BUILDER: RefCell<Option<Py<PyIrBuilder>>> = const { RefCell::new(None) };
 }
 
-/// Borrow the current builder from TLS, or return a clear error.
-/// `fn_name` is included in error messages (e.g. "fr.input").
+/// 从线程局部存储取出当前 builder 并调用闭包；没有活跃 builder 时抛出 `BuilderError`，`fn_name` 用于拼错误信息。
 pub(crate) fn with_current_builder<F, R>(py: Python<'_>, fn_name: &str, f: F) -> PyResult<R>
 where
     F: FnOnce(&mut PyIrBuilder) -> PyResult<R>,
@@ -97,12 +93,14 @@ impl ScopeFrame {
 // PyIrBuilder
 // ---------------------------------------------------------------------------
 
+/// Python 侧的增量 SystemIR 构建器：把 `@fr.system` / `@fr.block` 执行期间的声明调用直接累加为 Rust `SystemIr`。
 #[pyclass(name = "PyIrBuilder")]
 pub struct PyIrBuilder {
+    /// 正在构建的系统 IR，供编译器与其他 FFI 模块读取。
     pub ir: SystemIr,
     scope_stack: Vec<ScopeFrame>,
-    /// Saved parent IRs when entering a subsystem. Pushed by `begin_subsystem`
-    /// and popped by `end_subsystem`.
+    /// 进入子系统时保存的父 IR。由 `begin_subsystem` 压栈，
+    /// 由 `end_subsystem` 弹栈。
     subsystem_save: Vec<SystemIr>,
     current_signals: HashMap<String, PySignal>,
     expr_counter: u64,
@@ -143,8 +141,8 @@ impl PyIrBuilder {
         }
     }
 
-    /// Allow operations that are valid in both `System` and `Subsystem` scopes
-    /// (e.g., `fr.connect`, `fr.export`).
+    /// 允许在 `System` 与 `Subsystem` 两种作用域下都合法的操作
+    /// （如 `fr.connect`、`fr.export`）。
     fn require_system_or_subsystem_scope(&self, fn_name: &str) -> Result<(), PyErr> {
         match self.scope_stack.last() {
             Some(ScopeFrame::System) | Some(ScopeFrame::Subsystem { .. }) => Ok(()),
@@ -177,6 +175,7 @@ impl PyIrBuilder {
 
 #[pymethods]
 impl PyIrBuilder {
+    /// 创建空的构建器：无作用域、无块、无信号。
     #[new]
     fn new() -> Self {
         Self {
@@ -199,6 +198,7 @@ impl PyIrBuilder {
 
     // --- Scope management ---
 
+    /// 进入系统作用域并设置系统名，同时把该 builder 注册到线程局部存储供 `_fr_*` 函数查找；已在作用域内时报错。
     fn begin_system(mut slf: PyRefMut<'_, Self>, name: &str) -> PyResult<()> {
         if !slf.scope_stack.is_empty() {
             return Err(FlyRulerError::BuilderError {
@@ -221,6 +221,7 @@ impl PyIrBuilder {
         Ok(())
     }
 
+    /// 退出系统作用域并从线程局部存储注销；当前不是系统作用域时报错。
     fn end_system(mut slf: PyRefMut<'_, Self>) -> PyResult<()> {
         match slf.scope_stack.last() {
             Some(ScopeFrame::System) => {
@@ -238,11 +239,7 @@ impl PyIrBuilder {
         }
     }
 
-    /// Begin a nested subsystem scope. Must be inside a system or subsystem.
-    ///
-    /// Saves the current `self.ir` and replaces it with a fresh `SystemIr`
-    /// for the subsystem. All subsequent declarations (`fr.input`, `fr.block`,
-    /// etc.) operate on the subsystem IR until `end_subsystem` is called.
+    /// 进入嵌套子系统作用域：保存当前 IR 并换入子系统的新 IR，后续声明作用于该子系统直到 `end_subsystem`；必须在系统或子系统作用域内调用，返回子系统路径。
     fn begin_subsystem(&mut self, name: &str) -> PyResult<String> {
         match self.scope_stack.last() {
             Some(ScopeFrame::System) | Some(ScopeFrame::Subsystem { .. }) => {}
@@ -278,12 +275,7 @@ impl PyIrBuilder {
         Ok(path)
     }
 
-    /// End a subsystem scope.
-    ///
-    /// Pops the subsystem scope, takes the completed subsystem IR, restores
-    /// the parent IR, inserts the subsystem IR into the parent's
-    /// `subsystems` map, and returns a ``PySubsystemHandle`` populated with
-    /// the subsystem's exposed ``system_outputs``.
+    /// 退出子系统作用域：取出完成的子系统 IR，恢复父 IR 并把子系统存入父 IR 的 `subsystems`，返回按该子系统导出的 `system_outputs` / `system_inputs` 填充的 `PySubsystemHandle`。
     fn end_subsystem(&mut self) -> PyResult<PySubsystemHandle> {
         let (sub_path, sub_name, sub_ir) = match self.scope_stack.last() {
             Some(ScopeFrame::Subsystem { name, path }) => {
@@ -350,6 +342,7 @@ impl PyIrBuilder {
         Ok(PySubsystemHandle::new(sub_path, sub_name, ports))
     }
 
+    /// 进入块作用域，按 `name` 与 `type_id` 在父作用域下插入空块并返回块路径，同时清空当前块信号表。
     fn begin_block(&mut self, name: &str, type_id: &str) -> PyResult<String> {
         let parent_path = self
             .scope_stack
@@ -383,6 +376,7 @@ impl PyIrBuilder {
         Ok(path)
     }
 
+    /// 退出块作用域，返回按当前块已声明信号构造的 `PyBlockHandle`；当前不是块作用域时报错。
     fn end_block(&mut self) -> PyResult<PyBlockHandle> {
         match self.scope_stack.last() {
             Some(ScopeFrame::Block { path, .. }) => {
@@ -400,6 +394,7 @@ impl PyIrBuilder {
 
     // --- Finalization / serialization ---
 
+    /// 在作用域栈为空时把当前 IR 冻结为 `PySystemIr`；仍有未退出作用域时报错。
     fn finalize(&self) -> PyResult<PySystemIr> {
         if !self.scope_stack.is_empty() {
             return Err(FlyRulerError::BuilderError {
@@ -410,6 +405,7 @@ impl PyIrBuilder {
         Ok(PySystemIr::from_ir(self.ir.clone()))
     }
 
+    /// 把当前 IR 序列化为 JSON 字符串。
     fn to_json(&self) -> PyResult<String> {
         serde_json::to_string(&self.ir).map_err(|e| {
             FlyRulerError::SerializationError {
@@ -419,7 +415,7 @@ impl PyIrBuilder {
         })
     }
 
-    /// Build a normalized schema dict directly (bypassing JSON round-trip).
+    /// 直接按规范化 schema 构造 Python dict，跳过 JSON 往返；`include_exprs` 控制是否包含表达式。
     #[pyo3(signature = (*, include_exprs=true))]
     fn _artifact_schema<'py>(
         &self,
@@ -429,16 +425,19 @@ impl PyIrBuilder {
         crate::ffi::utils::system_ir_to_artifact_schema(&self.ir, py, include_exprs)
     }
 
+    /// 当前系统名。
     #[getter]
     fn name(&self) -> &str {
         &self.ir.name
     }
 
+    /// 当前 IR 中块的数量。
     #[getter]
     fn block_count(&self) -> usize {
         self.ir.blocks.len()
     }
 
+    /// 按路径排序返回全部块的 `(path, name, type_id)` 三元组。
     fn iter_blocks(&self) -> Vec<(String, String, String)> {
         let mut blocks: Vec<_> = self
             .ir
@@ -450,6 +449,7 @@ impl PyIrBuilder {
         blocks
     }
 
+    /// 显示构建器名、块数与当前作用域种类。
     fn __repr__(&self) -> String {
         format!(
             "PyIrBuilder(name='{}', blocks={}, scope={})",
@@ -464,8 +464,7 @@ impl PyIrBuilder {
 
     // --- Scope introspection (queries the Rust scope_stack) ---
 
-    /// Return the current scope kind: ``"system"``, ``"subsystem"``, or ``"block"``.
-    /// Raises RuntimeError if no scope is active.
+    /// 返回当前作用域种类：`"system"`、`"subsystem"` 或 `"block"`；无活跃作用域时报错。
     #[getter]
     fn scope_kind(&self) -> PyResult<&'static str> {
         self.scope_stack
@@ -479,8 +478,7 @@ impl PyIrBuilder {
             })
     }
 
-    /// Return the current scope path.
-    /// Raises RuntimeError if no scope is active.
+    /// 返回当前作用域的路径；无活跃作用域时报错。
     #[getter]
     fn scope_path(&self) -> PyResult<&str> {
         self.scope_stack.last().map(|s| s.path()).ok_or_else(|| {
@@ -491,7 +489,7 @@ impl PyIrBuilder {
         })
     }
 
-    /// Return the paths of all resources declared in this IR.
+    /// 返回当前 IR 中所有资源的路径列表。
     #[getter]
     fn resource_paths(&self) -> Vec<String> {
         self.ir.resources.keys().cloned().collect()
@@ -502,8 +500,7 @@ impl PyIrBuilder {
 // #[pyfunction] declaration functions — look up builder via TLS
 // ---------------------------------------------------------------------------
 
-/// Declare an input port. In a system/subystem scope this creates a
-/// system input; in a block scope it creates a block input.
+/// 声明输入端口：系统/子系统作用域下创建系统输入，块作用域下创建块输入，返回对应信号。
 #[pyfunction(name = "_fr_input")]
 #[pyo3(signature = (name, dim, *, dtype="Float", unit="", description=""))]
 pub fn fr_input(
@@ -588,6 +585,7 @@ pub fn fr_input(
     })
 }
 
+/// 在块作用域内声明连续状态端口并返回其信号；必须在 `@fr.block` 内调用。
 #[pyfunction(name = "_fr_state")]
 #[pyo3(signature = (name, dim, *, manifold="Euclidean", dtype="Float", unit="", description=""))]
 pub fn fr_state(
@@ -639,6 +637,7 @@ pub fn fr_state(
     })
 }
 
+/// 在块作用域内声明离散状态端口并返回其信号；必须在 `@fr.block` 内调用。
 #[pyfunction(name = "_fr_dstate")]
 #[pyo3(signature = (name, dim, *, dtype="Float", unit="", description=""))]
 pub fn fr_dstate(
@@ -688,6 +687,7 @@ pub fn fr_dstate(
     })
 }
 
+/// 在块作用域内声明参数端口，`default_value` 先转成 JSON 存入 IR，返回参数信号。
 #[pyfunction(name = "_fr_param")]
 #[pyo3(signature = (name, dim, *, default_value=None, dtype="Float", unit="", description=""))]
 pub fn fr_param(
@@ -743,6 +743,7 @@ pub fn fr_param(
     })
 }
 
+/// 在块作用域内声明输出端口：把信号表达式写入 `output_exprs`，并用显式声明的维度与 dtype 覆盖表达式元数据。
 #[pyfunction(name = "_fr_output")]
 #[pyo3(signature = (name, signal, dim, *, dtype="Float", unit="", description=""))]
 pub fn fr_output(
@@ -802,6 +803,7 @@ pub fn fr_output(
 
 // --- Semantics (block scope) ---
 
+/// 在块作用域内把「状态 → 导数」映射记入块的 `dynamics`，键取信号的物理路径。
 #[pyfunction(name = "_fr_dynamics")]
 pub fn fr_dynamics(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()> {
     with_current_builder(py, "fr.dynamics", |builder| {
@@ -815,6 +817,7 @@ pub fn fr_dynamics(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()> 
     })
 }
 
+/// 在块作用域内把「离散状态 → 下一时刻值」映射记入块的 `next_step`。
 #[pyfunction(name = "_fr_next_step")]
 pub fn fr_next_step(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()> {
     with_current_builder(py, "fr.next_step", |builder| {
@@ -828,6 +831,7 @@ pub fn fr_next_step(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()>
     })
 }
 
+/// 在块作用域内把约束映射记入块的 `constraints`。
 #[pyfunction(name = "_fr_constrain")]
 pub fn fr_constrain(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()> {
     with_current_builder(py, "fr.constrain", |builder| {
@@ -841,6 +845,7 @@ pub fn fr_constrain(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()>
     })
 }
 
+/// 声明作用量：块作用域下写入块的 `effects`；系统/子系统作用域下把表达式降为局部合成 Block 并记录公开作用量路径，重复声明会报错。
 #[pyfunction(name = "_fr_effects")]
 pub fn fr_effects(py: Python<'_>, items: &Bound<'_, PyDict>) -> PyResult<()> {
     with_current_builder(py, "fr.effects", |builder| {
@@ -912,6 +917,7 @@ pub fn fr_effects(py: Python<'_>, items: &Bound<'_, PyDict>) -> PyResult<()> {
 
 // --- Connections (system scope) ---
 
+/// 连接两个信号：在系统/子系统作用域内把 `src` 连到块输入或子系统输入；`src` 是临时表达式时先自动降为合成 ExprBlock 再连线。
 #[pyfunction(name = "_fr_connect")]
 #[pyo3(signature = (src_signal, dst_signal))]
 pub fn fr_connect(py: Python<'_>, src_signal: PySignal, dst_signal: PySignal) -> PyResult<()> {
@@ -965,14 +971,7 @@ pub fn fr_connect(py: Python<'_>, src_signal: PySignal, dst_signal: PySignal) ->
     })
 }
 
-/// Record a system-level derivative query as a synthetic semantic block.
-///
-/// Authoring records only the typed public paths because output dependencies
-/// may cross subsystem boundaries that are not fully assembled yet. Before
-/// topology materialization, `prepare_jacobian_queries` expands the derivative
-/// program and adds legal, scope-aware input edges to this block. Those edges
-/// make operating-point dependencies and genuine controller feedback loops
-/// visible to the ordinary scheduler.
+/// 记录系统级导数（Jacobian）查询：只登记类型化的公开路径并创建 `type_id = "Jacobian"` 的合成块，拓扑物化阶段再展开成作用域感知的输入边。
 #[pyfunction(name = "_fr_jacobian")]
 #[pyo3(signature = (output_signal, wrt_signal, *, name=None))]
 pub fn fr_jacobian(
@@ -1157,6 +1156,7 @@ pub fn fr_jacobian(
 
 // --- System outputs ---
 
+/// 导出系统输出：把信号接到公开输出路径并追加到 IR 的 `system_outputs`；非简单恒等引用会先降为合成 ExprBlock。
 #[pyfunction(name = "_fr_system_output")]
 #[pyo3(signature = (name, signal, dim, *, dtype="Float", unit="", description=""))]
 pub fn fr_system_output(
@@ -1260,6 +1260,7 @@ fn dims_from_vecs(value: Option<Vec<Vec<usize>>>) -> PyResult<Vec<Dimension>> {
     n_out=None,
     output_shape=None
 ))]
+/// 声明资源（目前仅支持 `interpolator`）并存入 IR 的 `resources`，返回可在表达式中调用的 `PyResource` 句柄。
 pub fn fr_resource(
     py: Python<'_>,
     path: &str,
@@ -1319,8 +1320,7 @@ pub fn fr_resource(
     })
 }
 
-/// Return the currently-active PyIrBuilder from TLS.
-/// For Python code that needs direct builder access (begin_block, end_block, etc.).
+/// 从线程局部存储返回当前活跃的 PyIrBuilder，供需要直接操作 builder 的 Python 代码使用；无活跃构建器时报错。
 #[pyfunction(name = "_get_current_builder")]
 pub fn get_current_builder(py: Python<'_>) -> PyResult<Py<PyIrBuilder>> {
     CURRENT_BUILDER.with(|cell| {
@@ -1387,8 +1387,8 @@ fn make_port_signal(
 // Override expression node metadata with explicitly declared shape/dtype
 // ---------------------------------------------------------------------------
 
-/// Recursively override the top-level shape/dtype fields of an ExprNode with
-/// the explicitly declared ones.
+/// 用显式声明的形状/dtype 递归覆盖 ExprNode 的顶层
+/// shape/dtype 字段。
 fn override_expr_meta(node: ExprNode, dim: Dimension, dtype: DType) -> ExprNode {
     match node {
         ExprNode::Expr {

@@ -1,13 +1,10 @@
-"""Expression lowering for the closely aligned NumPy and JAX dialects.
+"""为高度一致的 NumPy 与 JAX 方言降低表达式。
 
-NumPy and JAX share the vast majority of their lowering logic.  This module
-keeps their small semantic differences as explicit alias checks. There is no
-backend subclass protocol: the complete source spelling of an operation can be
-read in this one file.
+NumPy 与 JAX 共享绝大部分降低逻辑，本模块把两者少量语义差异写成显式别名判断。
+这里没有后端子类协议，一个算子的完整源码拼法都能在这一个文件里读完。
 
-CasADi lowering is intentionally **not** included here because its API differs
-significantly (``ca.mtimes`` instead of ``@``, ``ca.vertcat`` instead of
-``concatenate``, ``ca.DM``/``ca.SX`` literals, etc.).
+CasADi 的降低刻意不放在这里，因为它的 API 差异较大：用 `ca.mtimes` 代替 `@`、
+用 `ca.vertcat` 代替 `concatenate`、用 `ca.DM`/`ca.SX` 构造字面量等。
 """
 
 from __future__ import annotations
@@ -28,16 +25,24 @@ from .expression_program import (
 
 
 class NumPyLikeExpressionLowerer:
-    """Lower typed expression nodes to NumPy or JAX source code."""
+    """把类型化表达式节点降低为 NumPy 或 JAX 源码。"""
 
     alias: str
-    imports: str
-    norm_function = "linalg.norm"
-    array_function = "array"
-    concatenate_function = "concatenate"
-    where_function = "where"
+    """生成源码里使用的后端别名，取值 `"np"` 或 `"jnp"`。"""
 
-    # NumPy-incompatible names that live under the linalg submodule.
+    imports: str
+    """生成模块需要的导入行。"""
+    norm_function = "linalg.norm"
+    """默认范数函数名，位于 `linalg` 子模块下。"""
+
+    array_function = "array"
+    """由 Python 序列构造数组的函数名。"""
+    concatenate_function = "concatenate"
+    """沿指定轴拼接数组的函数名。"""
+    where_function = "where"
+    """按条件逐元素选择的函数名。"""
+
+    # 位于 linalg 子模块下、与 NumPy 不兼容的名称。
     _LINALG_PREFIX: frozenset[str] = frozenset({"norm", "det", "inv", "solve"})
     _NAME_MAP: dict[str, str] = {
         "if_else": "where",
@@ -51,7 +56,7 @@ class NumPyLikeExpressionLowerer:
         "unsqueeze": "expand_dims",
     }
 
-    # Operator overloads whose syntax is just Python operators.
+    # 语法就是 Python 运算符的运算符重载。
     _BUILTIN_OPS: dict[str, str] = {
         "add": "({} + {})",
         "sub": "({} - {})",
@@ -61,6 +66,11 @@ class NumPyLikeExpressionLowerer:
     }
 
     def __init__(self, alias: str) -> None:
+        """按后端别名配置该降低器。
+
+        Args:
+            alias: 后端别名，`"jnp"` 选择 JAX，其余取值选择 NumPy。
+        """
         self._alias = alias
         self.alias = alias
         self.imports = (
@@ -70,7 +80,14 @@ class NumPyLikeExpressionLowerer:
         )
 
     def literal(self, value: object) -> str:
-        """Lower a Python literal without importing the backend during compile."""
+        """把 Python 字面量降为后端源码，编译期不导入后端。
+
+        Args:
+            value: 布尔、整数、字符串、浮点、数组或其它 `array` 接受的值。
+
+        Returns:
+            构造该字面量的源码片段。
+        """
         if isinstance(value, bool | int | str):
             return repr(value)
         if isinstance(value, float):
@@ -80,7 +97,14 @@ class NumPyLikeExpressionLowerer:
         return f"{self._alias}.array({value!r})"
 
     def parameter_value(self, value: object) -> str:
-        """Lower an inline parameter or an external payload reference."""
+        """降低内联参数或外部 payload 引用。
+
+        Args:
+            value: 内联参数值，或指向外部数组的 payload 引用。
+
+        Returns:
+            字面量源码，或读取外部数组的加载表达式。
+        """
         if PAYLOADS.is_ref(value):
             key = cast(PayloadRef, value)["asset_key"]
             return f"{self._alias}.asarray(_load_payload_array({key!r}))"
@@ -93,7 +117,16 @@ class NumPyLikeExpressionLowerer:
         reshape: str | None = None,
         inline_value: object | None = None,
     ) -> str:
-        """Lower numeric resource data for the NumPy/JAX interpolator template."""
+        """为 NumPy/JAX 插值模板降低数值资源数据。
+
+        Args:
+            value: 资源数组值，或指向外部数组的 payload 引用。
+            reshape: 外部数组读取后应用的形状源码，默认 `None` 表示不重塑。
+            inline_value: 内联资源值，默认 `None` 表示从 `value` 解析。
+
+        Returns:
+            资源数组的源码表达式。
+        """
         if PAYLOADS.is_ref(value):
             key = cast(PayloadRef, value)["asset_key"]
             expression = f"{self._alias}.asarray(_load_payload_array({key!r}))"
@@ -106,27 +139,73 @@ class NumPyLikeExpressionLowerer:
         return f"{self._alias}.array({literal!r})"
 
     def array_from_scalars(self, items: list[str]) -> str:
-        """Build a one-dimensional backend array from scalar source expressions."""
+        """把标量源码表达式拼成一维后端数组。
+
+        Args:
+            items: 各分量的源码表达式。
+
+        Returns:
+            构造一维数组的源码片段。
+        """
         return f"{self._alias}.array([{', '.join(items)}])"
 
     def zeros(self, shape: str) -> str:
-        """Create a zero array whose shape is already validated by the plan."""
+        """创建零数组，其形状已由 plan 校验。
+
+        Args:
+            shape: 形状源码。
+
+        Returns:
+            零数组的源码片段。
+        """
         return f"{self._alias}.zeros({shape})"
 
     def flatten_storage(self, expression: str) -> str:
-        """Convert a value to FlyRuler's flat row-major storage ABI."""
+        """把值转成 FlyRuler 的扁平行主序存储 ABI。
+
+        Args:
+            expression: 待展平的源码表达式。
+
+        Returns:
+            展平后的源码片段。
+        """
         return f"{self._alias}.asarray({expression}).reshape(-1)"
 
     def flatten_output(self, expression: str, _size: int, _shape: list[int]) -> str:
-        """Pack one routed output into the public flat row-major vector."""
+        """把单个路由输出打包进公开的扁平行主序向量。
+
+        Args:
+            expression: 待打包的输出表达式。
+            _size: 该方言不使用的元素个数。
+            _shape: 该方言不使用的逻辑形状。
+
+        Returns:
+            展平后的输出源码片段。
+        """
         return self.flatten_storage(expression)
 
     def reshape_storage(self, expression: str, shape: str) -> str:
-        """Restore a flat row-major value to its declared storage shape."""
+        """把扁平行主序值还原成声明的存储形状。
+
+        Args:
+            expression: 待重塑的源码表达式。
+            shape: 目标形状源码。
+
+        Returns:
+            重塑后的源码片段。
+        """
         return f"{self._alias}.reshape({expression}, {shape})"
 
     def concatenate(self, parts: str, axis: int = 0) -> str:
-        """Join structural storage fragments along a known axis."""
+        """沿已知轴拼接结构性存储片段。
+
+        Args:
+            parts: 已写好的参数列表源码。
+            axis: 拼接轴，默认 0。
+
+        Returns:
+            拼接调用的源码片段。
+        """
         return f"{self._alias}.concatenate({parts}, axis={axis})"
 
     def lower_program(
@@ -134,7 +213,15 @@ class NumPyLikeExpressionLowerer:
         roots: Sequence[tuple[str, PyExprNode]],
         var_env: dict[str, str],
     ) -> LoweredExpressionProgram:
-        """Lower all roots of one Block phase as a shared SSA program."""
+        """把一个 Block phase 的全部根表达式降低为共享 SSA 程序。
+
+        Args:
+            roots: 目标名与根表达式节点的二元组序列。
+            var_env: 变量路径到源码表达式的映射。
+
+        Returns:
+            含赋值序列与结果序列的降低后程序。
+        """
         program = build_expression_program(roots)
         assignments = tuple(
             LoweredAssignment(
@@ -171,11 +258,24 @@ class NumPyLikeExpressionLowerer:
         *,
         expand_expr_id: str | None = None,
     ) -> str:
-        """Recursively lower one typed IR node.
+        """递归降低单个类型化 IR 节点。
 
-        Node-kind dispatch is intentionally repeated in the CasADi lowerer.
-        Keeping it local avoids a virtual base class whose control flow was
-        split across three files, while each branch remains short and explicit.
+        节点类型分发在 CasADi lowerer 里刻意重复了一份：把它留在本地可以避免引入
+        控制流被拆到三个文件的虚基类，同时每个分支依然短小直接。
+
+        Args:
+            node: 待降低的表达式节点。
+            var_env: 变量路径到源码表达式的映射。
+            references: 已降低公共子表达式的缓存，默认 `None` 表示不使用。
+            expand_expr_id: 需要强制展开而不是引用缓存的表达式 id，默认 `None`。
+
+        Returns:
+            该节点的后端源码表达式。
+
+        Raises:
+            KeyError: 信号节点在 `var_env` 中找不到映射。
+            ValueError: 整数索引缺值、节点类型未知、表达式缺少算子、
+                `resource_call` 没有资源声明，或形状不是静态整数。
         """
         if (
             references is not None
@@ -186,9 +286,9 @@ class NumPyLikeExpressionLowerer:
             return references[node.expr_id]
 
         def lower(child: PyExprNode, _var_env: dict[str, str] = var_env) -> str:
-            # Existing operation branches pass var_env explicitly. Keeping the
-            # local helper's second argument preserves those readable call
-            # sites while every recursive descent shares the same SSA map.
+            # 现有的运算分支会显式传入 var_env。保留局部 helper 的第二个参数
+            # 可维持这些调用点原有的可读写法，
+            # 同时让所有递归下降共用同一份 SSA 映射。
             del _var_env
             return self.lower_expr(child, var_env, references)
 
@@ -236,7 +336,7 @@ class NumPyLikeExpressionLowerer:
         if op is None:
             raise ValueError("Expr node has no op")
 
-        # --- const ---
+        # --- const（常量）---
         if op == "const":
             node_args = node.args
             if node_args:
@@ -245,10 +345,10 @@ class NumPyLikeExpressionLowerer:
                     return self.literal(val)
             return "0.0"
 
-        # NumPy and JAX reject matrix multiplication with a rank-zero value.
-        # FlyRuler deliberately stores a declared one-element vector as Scalar,
-        # so recover its vector rank only for matmul.  This mirrors the Rust
-        # metadata rule and leaves ordinary scalar multiplication untouched.
+        # NumPy 与 JAX 拒绝以零秩值做矩阵乘法。FlyRuler 有意把声明为
+        # 单元素的向量存成 Scalar，因此只对 matmul 恢复其向量秩。
+        # 这与 Rust 的元数据规则一致，
+        # 且不影响普通的标量乘法。
         if op == "matmul":
             node_args = node.args or []
             args_lowered = [lower(a, var_env) for a in node_args]
@@ -264,18 +364,18 @@ class NumPyLikeExpressionLowerer:
             )
             return f"({lhs} @ {rhs})"
 
-        # --- Builtin ops with special syntax ---
+        # --- 具有特殊语法的内建运算 ---
         if op in self._BUILTIN_OPS:
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             tmpl = self._BUILTIN_OPS[op]
             return tmpl.format(*args_lowered)
 
-        # --- pow ---
+        # --- pow（幂）---
         if op == "pow":
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"{self._alias}.power({args_lowered[0]}, {args_lowered[1]})"
 
-        # --- getitem ---
+        # --- getitem（索引）---
         if op == "getitem":
             node_args = node.args or []
             args_lowered = [lower(a, var_env) for a in node_args]
@@ -283,12 +383,12 @@ class NumPyLikeExpressionLowerer:
                 return args_lowered[0]
             return f"{args_lowered[0]}[{args_lowered[1]}]"
 
-        # Shape arguments belong to the compiled program, not to its runtime
-        # values. Lower them as Python integers/tuples so JAX sees concrete
-        # dimensions while tracing ``jit``/``vmap``. Sending the literal
-        # through ``literal()`` would produce ``jnp.array([rows, cols])``;
-        # inside a traced function that array becomes a JitTracer and JAX
-        # correctly rejects it as a dynamic shape.
+        # 形状参数属于编译后的程序，而不是运行时值。
+        # 把它们 lower 成 Python 整数/元组，
+        # JAX 在追踪 `jit`/`vmap` 时才能看到具体维度。
+        # 若把字面量交给 `literal()`，会生成 `jnp.array([rows, cols])`；
+        # 在追踪中的函数里该数组会变成 JitTracer，
+        # JAX 会正确地将其拒绝为动态形状。
         if op in ("zeros", "ones"):
             shape_node = (node.args or [])[0]
             shape_value = shape_node.value
@@ -316,18 +416,18 @@ class NumPyLikeExpressionLowerer:
                 f"{lower(reshape_args[0], var_env)}, {static_shape})"
             )
 
-        # Hadamard is an algebraic operation, not a NumPy/JAX function name.
-        # Emitting ``a * b`` preserves element-wise semantics on both backends.
+        # Hadamard 是代数运算，而不是 NumPy/JAX 的函数名。
+        # 生成 `a * b` 可在两种后端上都保持逐元素语义。
         if op == "hadamard":
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"(({args_lowered[0]}) * ({args_lowered[1]}))"
 
-        # --- transpose ---
+        # --- transpose（转置）---
         if op == "transpose":
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"{args_lowered[0]}.T"
 
-        # --- resource_call ---
+        # --- resource_call（资源调用）---
         if op == "resource_call":
             resource_node = (node.kwargs or {}).get("resource")
             if resource_node is None or resource_node.kind != "resource":
@@ -355,7 +455,7 @@ class NumPyLikeExpressionLowerer:
                 axis = axis_node.value if axis_node is not None else 0
                 return f"{self._alias}.concatenate([{', '.join(values)}], axis={axis})"
 
-        # --- vector / matrix / scalar / flatten ---
+        # --- vector / matrix / scalar / flatten（向量/矩阵/标量/展平）---
         if op in ("vector", "matrix", "scalar", "flatten"):
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             if not args_lowered:
@@ -363,11 +463,11 @@ class NumPyLikeExpressionLowerer:
             if op == "vector":
                 first = (node.args or [])[0]
                 if first is not None and first.kind == "list":
-                    # FlyRuler Scalar storage is one element even when the
-                    # runtime value arrived as shape (1,). Normalizing every
-                    # component avoids NumPy 2's rejection of heterogeneous
-                    # ``[scalar, array([x]), scalar]`` construction and gives
-                    # JAX the same static one-dimensional result.
+                    # 即使运行时值以形状 (1,) 传入，
+                    # FlyRuler 的 Scalar 存储也只有一个元素。
+                    # 对每个分量做归一化，可避免 NumPy 2 拒绝
+                    # `[scalar, array([x]), scalar]` 这种异构构造，
+                    # 并让 JAX 得到相同的静态一维结果。
                     components: list[str] = []
                     for component_node in first.items or []:
                         value = lower(component_node, var_env)
@@ -375,8 +475,8 @@ class NumPyLikeExpressionLowerer:
                             f"{self._alias}.asarray({value}).reshape(-1)[0]"
                         )
                     if self._alias == "np":
-                        # Every component is a scalar after normalization;
-                        # asarray directly constructs the required vector.
+                        # 归一化后每个分量都是标量，
+                        # asarray 可直接构造所需的向量。
                         return f"np.asarray([{', '.join(components)}])"
                     return f"jnp.stack([{', '.join(components)}], axis=0)"
                 return f"{self._alias}.asarray({args_lowered[0]}).flatten()"
@@ -399,11 +499,11 @@ class NumPyLikeExpressionLowerer:
                                 else f"jnp.stack([{', '.join(cells)}], axis=0)"
                             )
                         else:
-                            # Authoring folds an all-literal row into one
-                            # literal node even when a sibling row remains a
-                            # dynamic list. Normalize that row independently;
-                            # otherwise the generic nested asarray receives a
-                            # mixture of scalars and shape-(1,) arrays.
+                            # 即使同一矩阵中仍有一行动态列表，authoring 也会
+                            # 把全字面量的行折叠成一个字面量节点。
+                            # 需要单独归一化该行，否则通用的嵌套 asarray
+                            # 会同时收到标量与形状 (1,) 的数组，
+                            # 两种形式混在一起。
                             rows.append(
                                 f"{self._alias}.asarray({lower(row, var_env)})"
                                 ".reshape(-1)"
@@ -423,7 +523,7 @@ class NumPyLikeExpressionLowerer:
                 return f"jax.lax.stop_gradient({args_lowered[0]})"
             return args_lowered[0]
 
-        # --- ste: straight-through estimator ---
+        # --- ste：直通估计器 ---
         if op == "ste":
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             if self._alias == "jnp":
@@ -488,7 +588,7 @@ class NumPyLikeExpressionLowerer:
             )
             return f"{self._alias}.sqrt({positive})"
 
-        # --- All other ops: dispatch to np./jnp.<backend_name>(...) ---
+        # --- 其余运算：分派到 np./jnp.<backend_name>(...) ---
         spec = get_op_spec(op)
         target = spec.backend_name or spec.name
         target = self._NAME_MAP.get(target, target)

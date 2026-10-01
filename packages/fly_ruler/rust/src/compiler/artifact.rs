@@ -1,9 +1,9 @@
-//! `CompiledPlan` — Rust-side result of compiling a SystemIR.
+//! `CompiledPlan` —— 编译 SystemIR 得到的 Rust 侧结果。
 //!
-//! Contains all analysis results: routing, layout, schedule, execution plan,
-//! plus materialization artifacts (signal-to-port map, block interfaces, etc.).
+//! 包含全部分析结果：路由、布局、调度、执行计划，
+//! 以及物化产物（信号到端口的映射、块接口等）。
 //!
-//! The Python-facing [`PyCompiledPlan`](crate::ffi::compiled::PyCompiledPlan) wraps this struct.
+//! 面向 Python 的 [`PyCompiledPlan`](crate::ffi::compiled::PyCompiledPlan) 包装此结构体。
 
 use std::collections::HashMap;
 
@@ -20,7 +20,7 @@ use crate::ids::{BlockId, PortId};
 use crate::ir::interface::BlockInterface;
 use crate::ir::{ExprNode, PortIr, ResourceIr};
 
-/// Runtime expression program for one semantic block.
+/// 单个语义块的运行时表达式程序。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BlockProgram {
     pub path: String,
@@ -30,11 +30,11 @@ pub struct BlockProgram {
     pub next_step: HashMap<String, ExprNode>,
     pub constraints: HashMap<String, ExprNode>,
     pub effects: HashMap<String, ExprNode>,
-    /// Runtime/public path for each local effect root.
+    /// 各局部效应根的运行时/公开路径。
     pub effect_output_paths: HashMap<String, String>,
 }
 
-/// All analysis and materialization results for a compiled system.
+/// 已编译系统的全部分析与物化结果。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CompiledPlan {
     // --- Analysis ---
@@ -62,7 +62,7 @@ pub struct CompiledPlan {
 }
 
 impl CompiledPlan {
-    /// Return `true` if there are any error-level diagnostics.
+    /// 是否存在错误级别的诊断。
     pub(crate) fn has_errors(&self) -> bool {
         self.diagnostics
             .iter()

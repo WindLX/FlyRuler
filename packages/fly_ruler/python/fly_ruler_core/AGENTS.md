@@ -4,7 +4,7 @@ Signal-first 建模与编译内核；维护 Rust IR/compiler/FFI 与 Python DSL�
 
 ## 事实源与入口
 
-- **约定**：设计见 `../../../../docs/components/core/index.md`；命令以统一包的 `just -f ../../justfile --list` 为准。
+- **约定**：设计见 `../../../../docs/dev/core/index.md`；命令以统一包的 `just -f ../../justfile --list` 为准。
 - **约定**：安装 `just setup`，扩展构建 `just build-dev`，格式/检查 `just fmt` / `just check`，交付 `just pre-commit`。
 - **约定**：最窄测试用 `just test-rust-one <name>` 或 `just test-python-one <path>`；分层测试用 `just test-rust` / `just test-python`。
 - 本目录、`../../rust/`、`../../tests/core/` —— 内核实现和绑定入口

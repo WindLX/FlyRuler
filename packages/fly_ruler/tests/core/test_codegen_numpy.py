@@ -1,10 +1,9 @@
-"""Tests for FlyRuler CodeGen (NumPy backend) — post-eval removal.
+"""NumPy 后端的代码生成测试。
 
-Tests are organized from unit (source inspection) → integration
-(numerical correctness) → interface (CompiledModel API).
+覆盖生成的源码结构、数值正确性与 ``CompiledModel`` 接口三层。
 
-Run with:
-    uv run pytest python/tests/test_codegen_numpy.py -v
+Note:
+    运行方式：``just test-python-core``。
 """
 
 from __future__ import annotations

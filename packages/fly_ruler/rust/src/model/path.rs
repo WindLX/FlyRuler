@@ -1,44 +1,44 @@
-//! Path format utilities — the single source of truth for path string conventions.
+//! 路径格式工具 —— 路径字符串约定的唯一事实源。
 //!
-//! # Path Format Convention
+//! # 路径格式约定
 //!
-//! FlyRuler uses a two-separator path scheme to identify blocks, systems, and
-//! ports in the topology hierarchy:
+//! FlyRuler 使用双分隔符的路径方案来标识拓扑层次中的块、系统与
+//! 端口：
 //!
-//! | Separator | Meaning | Example |
+//! | 分隔符 | 含义 | 示例 |
 //! |-----------|---------|---------|
-//! | `"."`     | System/block hierarchy | `"Root.plant.controller"` |
-//! | `"::"`    | Owner-to-port membership | `"Root.plant::x"` |
+//! | `"."`     | 系统/块层次 | `"Root.plant.controller"` |
+//! | `"::"`    | 所属者到端口的从属关系 | `"Root.plant::x"` |
 //!
-//! A full port path has the shape `{BlockPath}::{PortName}`, e.g.:
-//! - Block port: `"Root.plant::x"` (port `x` on block `Root.plant`)
-//! - System port: `"Root::u"` (port `u` on the root system)
+//! 完整端口路径形如 `{BlockPath}::{PortName}`，例如：
+//! - 块端口：`"Root.plant::x"`（块 `Root.plant` 上的端口 `x`）
+//! - 系统端口：`"Root::u"`（根系统上的端口 `u`）
 //!
-//! # Usage
+//! # 用法
 //!
-//! This module provides **pure free functions** — no SlotMap or Topology
-//! dependency.  It can be used by every layer: the FFI builder (before
-//! PortId/BlockId exist), compiler passes (operating on string-keyed IR),
-//! and the Topology path resolvers (which add SlotMap-based parent walking).
+//! 本模块提供**纯自由函数** —— 不依赖 SlotMap 或 Topology。
+//! 各层都可使用：FFI builder（此时 PortId/BlockId 尚不存在）、
+//! 编译器各 pass（基于字符串键的 IR 工作）以及 Topology 路径解析器
+//! （后者额外提供基于 SlotMap 的父级遍历）。
 
 // ---- constants ---------------------------------------------------------
 
-/// Separator between system/block hierarchy levels.
+/// 系统/块层次之间的分隔符。
 ///
-/// Example: `"Root.plant.controller"` — each segment is a system or block name.
+/// 示例：`"Root.plant.controller"` —— 每段是一个系统或块名。
 pub const BLOCK_SEPARATOR: &str = ".";
 
-/// Separator between an owner path and a port name.
+/// 所属者路径与端口名之间的分隔符。
 ///
-/// Example: `"Root.plant::x"` — owner is `"Root.plant"`, port is `"x"`.
+/// 示例：`"Root.plant::x"` —— 所属者为 `"Root.plant"`，端口为 `"x"`。
 pub const PORT_SEPARATOR: &str = "::";
 
-/// Name of the root system in the path hierarchy.
+/// 路径层次中根系统的名称。
 pub const ROOT_NAME: &str = "Root";
 
 // ---- constructors ------------------------------------------------------
 
-/// Construct a block path from a parent path and a block key.
+/// 由父路径与块键构造块路径。
 ///
 /// ```text
 /// make_block_path("Root", "plant")       → "Root.plant"
@@ -52,7 +52,7 @@ pub fn make_block_path(parent_path: &str, block_key: &str) -> String {
     s
 }
 
-/// Construct a port path from an owner path and a port name.
+/// 由所属者路径与端口名构造端口路径。
 ///
 /// ```text
 /// make_port_path("Root.plant", "x") → "Root.plant::x"
@@ -68,7 +68,7 @@ pub fn make_port_path(owner_path: &str, port_name: &str) -> String {
 
 // ---- parsers -----------------------------------------------------------
 
-/// Extract the port name (the segment after the last `"::"`).
+/// 提取端口名（最后一个 `"::"` 之后的段）。
 ///
 /// ```text
 /// port_name("Root.plant::x") → "x"
@@ -81,7 +81,7 @@ pub fn port_name(path: &str) -> &str {
         .unwrap_or(path)
 }
 
-/// Extract the owner path (everything before the last `"::"`).
+/// 提取所属者路径（最后一个 `"::"` 之前的全部内容）。
 ///
 /// ```text
 /// owner_path("Root.plant::x") → Some("Root.plant")
@@ -92,7 +92,7 @@ pub fn owner_path(path: &str) -> Option<&str> {
     path.rsplit_once(PORT_SEPARATOR).map(|(owner, _)| owner)
 }
 
-/// Extract the block-local name (the segment after the last `"."`).
+/// 提取块内局部名（最后一个 `"."` 之后的段）。
 ///
 /// ```text
 /// block_local_name("Root.plant")         → "plant"
@@ -105,7 +105,7 @@ pub fn block_local_name(path: &str) -> &str {
         .unwrap_or(path)
 }
 
-/// Split a port path into `(owner_path, port_name)`.
+/// 把端口路径拆分为 `(owner_path, port_name)`。
 ///
 /// ```text
 /// split_port_path("Root.plant::x") → Some(("Root.plant", "x"))
@@ -116,9 +116,9 @@ pub fn split_port_path(path: &str) -> Option<(&str, &str)> {
     path.rsplit_once(PORT_SEPARATOR)
 }
 
-/// Build a display-friendly qualified name from a full path.
+/// 由完整路径构建便于显示的全限定名。
 ///
-/// Drops the `"Root."` prefix and joins the remaining hierarchy with `"."`.
+/// 去掉 `"Root."` 前缀，并用 `"."` 连接剩余层次。
 ///
 /// ```text
 /// qualified_name("Root.plant::x")       → "plant.x"

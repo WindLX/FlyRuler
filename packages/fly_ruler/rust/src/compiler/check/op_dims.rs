@@ -5,7 +5,7 @@ use crate::model::Dimension;
 
 use super::expr_helpers::{for_each_expr_node, infer_expr_dim};
 
-/// Validate argument dimensions for ops that have structural constraints.
+/// 校验具有结构性约束的算子的参数维度。
 pub(super) fn check_op_arg_dims(ir: &SystemIr, diags: &mut DiagnosticCollector) {
     for_each_expr_node(ir, |location, node| {
         if let ExprNode::Expr { op, args, .. } = node {

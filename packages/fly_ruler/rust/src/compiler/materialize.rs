@@ -1,12 +1,12 @@
-//! Materializer — SystemIR → Topology.
+//! 物化器 —— SystemIR → Topology。
 //!
-//! The 6-step process:
-//! 1. Create system inputs in the topology
-//! 2. Lower complex system outputs into synthetic Expr blocks
-//! 3. Materialize blocks — register ports in the topology
-//! 4. Create connections
-//! 5. Create system outputs
-//! 6. Collect parameter defaults
+//! 六步流程：
+//! 1. 在拓扑中创建系统输入
+//! 2. 将复杂系统输出 lowering 为合成的 Expr 块
+//! 3. 物化块 —— 在拓扑中注册端口
+//! 4. 创建连接
+//! 5. 创建系统输出
+//! 6. 收集参数默认值
 
 use std::collections::HashMap;
 
@@ -26,6 +26,7 @@ fn sorted_names<T>(items: &HashMap<String, T>) -> Vec<String> {
     names
 }
 
+/// 物化结果：生成的拓扑及其信号到端口的映射与元数据。
 pub struct MaterializationResult {
     pub topology: Topology,
     pub signal_to_port: HashMap<String, PortId>,
@@ -173,11 +174,11 @@ pub(crate) fn materialize(ir: &SystemIr) -> FlyRulerResult<MaterializationResult
 // Recursive materializer (new)
 // ---------------------------------------------------------------------------
 
-/// Recursively materialize a `SystemIr` (and its subsystems) into a `Topology`.
+/// 将 `SystemIr`（及其子系统）递归物化为 `Topology`。
 ///
-/// Blocks are added to `parent_id`, subsystems become children of `parent_id`
-/// via `topo.add_subsystem()`, and all port registrations go into the shared
-/// `signal_to_port` / `port_metadata` maps with full paths.
+/// 块被加入 `parent_id`，子系统通过 `topo.add_subsystem()` 成为
+/// `parent_id` 的子级，所有端口注册都以完整路径写入共享的
+/// `signal_to_port` / `port_metadata` 映射。
 fn materialize_system(
     ir: &SystemIr,
     topo: &mut Topology,
@@ -241,7 +242,7 @@ fn materialize_system(
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-/// Register all ports of a single block into the shared maps.
+/// 将单个块的所有端口注册到共享映射中。
 #[allow(clippy::too_many_arguments)]
 fn register_block_ports(
     topo: &mut Topology,
@@ -358,7 +359,7 @@ fn register_block_ports(
     Ok(())
 }
 
-/// Recursively collect parameter defaults from a SystemIr and its subsystems.
+/// 从 SystemIR 及其子系统递归收集参数默认值。
 fn collect_param_defaults(ir: &SystemIr, param_defaults: &mut HashMap<String, serde_json::Value>) {
     for (block_path, block_ir) in &ir.blocks {
         let iface = BlockInterface::from_block_ir(block_ir);
@@ -376,9 +377,10 @@ fn collect_param_defaults(ir: &SystemIr, param_defaults: &mut HashMap<String, se
 // ---------------------------------------------------------------------------
 // Effect layout — walks flat & recursive IR
 // ---------------------------------------------------------------------------
+/// 从 SystemIR 构建效应布局。
 ///
-/// Each effect's shape is inferred from its expression tree by walking
-/// to the outermost `ExprNode::Expr.shape` or `ExprNode::Literal.shape`.
+/// 每个效应的形状通过遍历其表达式树到最外层的
+/// `ExprNode::Expr.shape` 或 `ExprNode::Literal.shape` 推断。
 pub(crate) fn build_effect_layout(ir: &SystemIr) -> EffectLayout {
     let mut effects = EffectLayout::new();
     collect_effect_layout(ir, &mut effects);
@@ -402,7 +404,7 @@ fn collect_effect_layout(ir: &SystemIr, effects: &mut EffectLayout) {
     }
 }
 
-/// Build path-keyed runtime expression programs from typed SystemIR.
+/// 从类型化 SystemIR 构建按路径索引的运行时表达式程序。
 pub(crate) fn build_block_programs(ir: &SystemIr) -> HashMap<String, BlockProgram> {
     let flat_blocks = ir.flatten_blocks();
     let mut programs = HashMap::new();

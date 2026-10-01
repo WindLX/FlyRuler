@@ -1,9 +1,8 @@
-//! FFI utility functions for converting Rust types to Python objects.
+//! Rust 类型到 Python 对象的转换工具。
 //!
-//! Centralizes all serde_json→PyObject, ExprNode→PyDict, and dimension/type
-//! conversions that cross the Rust/Python boundary.  Used by `compiled.rs`,
-//! `builder.rs`, and any other FFI module that needs to expose schema/debug
-//! data to Python.
+//! 集中处理跨 Rust/Python 边界的 serde_json→PyObject、ExprNode→PyDict 以及
+//! 维度/类型转换，供 `compiled.rs`、`builder.rs` 等需要向 Python 暴露 schema
+//! 或调试数据的 FFI 模块复用。
 
 use std::collections::HashMap;
 
@@ -21,6 +20,7 @@ use crate::{
 // String helpers (used by build_variable_space_plan)
 // ---------------------------------------------------------------------------
 
+/// 取变量路径的最后一段作为短名，优先按端口路径解析。
 pub fn short_variable_name(path: &str) -> String {
     if let Some((_, name)) = split_port_path(path) {
         name.to_string()
@@ -32,10 +32,12 @@ pub fn short_variable_name(path: &str) -> String {
     }
 }
 
+/// 返回带块限定的变量全名。
 pub fn qualified_variable_name(path: &str) -> String {
     qualified_name(path)
 }
 
+/// 从端口路径取出端口在块内的局部名。
 pub fn local_name_from_path(path: &str) -> String {
     port_name(path).to_string()
 }
@@ -44,7 +46,7 @@ pub fn local_name_from_path(path: &str) -> String {
 // serde_json::Value → PyObject
 // ---------------------------------------------------------------------------
 
-/// Convert a `serde_json::Value` to a PyObject.
+/// 把 `serde_json::Value` 递归转换为 Python 对象。
 pub fn serde_json_to_py(value: &serde_json::Value, py: Python<'_>) -> PyResult<Py<PyAny>> {
     match value {
         serde_json::Value::Null => Ok(py.None()),
@@ -84,6 +86,7 @@ pub fn serde_json_to_py(value: &serde_json::Value, py: Python<'_>) -> PyResult<P
 // ExprNode → Python dict (bypassing JSON)
 // ---------------------------------------------------------------------------
 
+/// 把 `ExprNode` 表达式树递归转换为带 `kind` 标记的 Python 字典。
 pub fn expr_node_to_py(node: &ExprNode, py: Python<'_>) -> PyResult<Py<PyAny>> {
     let dict = PyDict::new(py);
     match node {
@@ -206,6 +209,7 @@ pub fn expr_node_to_py(node: &ExprNode, py: Python<'_>) -> PyResult<Py<PyAny>> {
 // PortDecl / PortIr → Python dict
 // ---------------------------------------------------------------------------
 
+/// 把 `PortDecl` 声明转成 Python 字典，SO(3) 流形额外给出表示形式。
 pub fn port_decl_to_py_dict<'a>(port: &PortDecl, py: Python<'a>) -> PyResult<Bound<'a, PyDict>> {
     let dict = PyDict::new(py);
     dict.set_item("name", &port.name)?;
@@ -230,6 +234,7 @@ pub fn port_decl_to_py_dict<'a>(port: &PortDecl, py: Python<'a>) -> PyResult<Bou
     Ok(dict)
 }
 
+/// 把 `PortIr` 转成 Python 字典，SO(3) 流形额外给出表示形式。
 pub fn port_ir_to_py_dict<'a>(port: &PortIr, py: Python<'a>) -> PyResult<Bound<'a, PyDict>> {
     let dict = PyDict::new(py);
     dict.set_item("name", &port.name)?;
@@ -256,6 +261,7 @@ pub fn port_ir_to_py_dict<'a>(port: &PortIr, py: Python<'a>) -> PyResult<Bound<'
     Ok(dict)
 }
 
+/// 把端口名到 `PortDecl` 的映射整体转成 Python 字典。
 pub fn port_decls_to_py_dict<'a>(
     ports: &HashMap<String, PortDecl>,
     py: Python<'a>,
@@ -267,6 +273,7 @@ pub fn port_decls_to_py_dict<'a>(
     Ok(dict)
 }
 
+/// 把表达式名到 `ExprNode` 的映射整体转成 Python 字典。
 pub fn expr_nodes_to_py_dict<'a>(
     nodes: &HashMap<String, ExprNode>,
     py: Python<'a>,
@@ -282,6 +289,8 @@ pub fn expr_nodes_to_py_dict<'a>(
 // SystemIr → schema dict (for Python serializers, bypassing JSON)
 // ---------------------------------------------------------------------------
 
+/// 由切片计划与端口元数据构造 `PyVariableSpacePlan`；短名冲突时改用限定名，
+/// 并附带默认值、单位与 SO(3) 表示形式。
 pub fn build_variable_space_plan(
     _py: Python<'_>,
     kind: &str,
@@ -348,6 +357,7 @@ pub fn build_variable_space_plan(
     Ok(PyVariableSpacePlan::new(kind, refs, plan.total_size()))
 }
 
+/// 由效果布局构造 `PyVariableSpacePlan`，变量名按与状态空间相同的重名规则处理。
 pub fn build_effect_space_plan(kind: &str, effect_layout: &EffectLayout) -> PyVariableSpacePlan {
     let paths: Vec<String> = effect_layout
         .iter()
@@ -393,6 +403,8 @@ pub fn build_effect_space_plan(kind: &str, effect_layout: &EffectLayout) -> PyVa
     PyVariableSpacePlan::new(kind, refs, effect_layout.total_size())
 }
 
+/// 把 `SystemIr` 递归转成 artifact schema 字典；`include_exprs` 控制是否内联表达式，
+/// 子系统按稳定名字排序以保证跨进程的 content-addressed key 一致。
 pub fn system_ir_to_artifact_schema<'a>(
     ir: &SystemIr,
     py: Python<'a>,

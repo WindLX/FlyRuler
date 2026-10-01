@@ -1,8 +1,7 @@
-"""Butcher tableaux for explicit Runge-Kutta methods.
+"""显式 Runge-Kutta 方法的 Butcher 表。
 
-Each tableau is pre-computed with sparse weight maps so the RK iteration
-loop contains no ``if a_ij != 0.0`` branches — every stage simply iterates
-its non-zero predecessors.
+每个表在构造时预计算稀疏权重映射，使 RK 迭代循环里没有
+`if a_ij != 0.0` 分支：每个级只需迭代自己的非零前驱。
 """
 
 from __future__ import annotations
@@ -10,78 +9,66 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar
 
-# Type: per-stage list of (j, w) pairs for non-zero a_ij
+# 类型：每级的 (j, w) 列表，对应非零的 a_ij
 _ActiveWeights = tuple[tuple[tuple[int, float], ...], ...]
 _ActiveB = tuple[tuple[int, float], ...]
 
 
 @dataclass(frozen=True)
 class ButcherTableau:
-    """Explicit Runge-Kutta method in Butcher tableau form.
+    """以 Butcher 表描述的显式 Runge-Kutta 方法。
 
-    一个 s 级的显式 RK 方法由下式定义：
+    一个 s 级显式 RK 方法由下式定义：
 
         k_i = f( t_n + c_i·h,  y_n + h·Σ_{j=1}^{i-1} a_{ij}·k_j )
         y_{n+1} = y_n + h·Σ_{i=1}^{s} b_i·k_i
 
-    其中 a_{ij} 构成严格下三角矩阵（显式方法无需迭代求解）。
-
-    Butcher 表排列如下：
+    其中 a_{ij} 构成严格下三角矩阵，显式方法无需迭代求解。Butcher 表排列
+    如下：
 
         c_1 | a_11  a_12  ...  a_1s
         c_2 | a_21  a_22  ...  a_2s
         ... |  ...
         c_s | a_s1  a_s2  ...  a_ss
-        -----------------------------
             | b_1   b_2   ...  b_s
 
     由于 a 矩阵中常含大量零元素，本类在构造时自动生成稀疏版本
-    ``active_weights`` 与 ``active_b``，用于无分支的步进计算。
+    `active_weights` 与 `active_b`，用于无分支的步进计算。
 
-    Attributes
-    ----------
-    name:
-        Human-readable method name (e.g. ``"RK4"``).
-    order:
-        Global order of accuracy.
-    c:
-        Stage time-points (length *s*).
-        各级的时间点（长度为 s）。
-    a:
-        Lower-triangular coefficient matrix (*s* × *s*).
-        下三角系数矩阵，a[i][j] 对应级 i 对前级 j 的权重。
-    b:
-        Output weights (length *s*).
-        输出权重（长度为 s）。
-    active_weights:
-        Per-stage sparse maps of ``(j, a_ij)`` for non-zero entries.
-        Stage *i* only iterates its active predecessors.
-        每个级 i 的活跃前驱列表，格式为 ``(j, a_ij)``，
-        只包含非零项。步进时可直接迭代这些对，避免条件判断。
-    active_b:
-        Sparse map of ``(j, b_j)`` for non-zero output weights.
-        输出权重的稀疏形式，同样只保留非零项。
+    Args:
+        name: 方法名，例如 "RK4"。
+        order: 全局精度阶数。
+        c: 各级时间点，长度为 s。
+        a: 下三角系数矩阵，a[i][j] 是级 i 对前级 j 的权重。
+        b: 输出权重，长度为 s。
     """
 
     name: str
+    """方法名。"""
     order: int
+    """全局精度阶数。"""
     c: tuple[float, ...]
+    """各级时间点。"""
     a: tuple[tuple[float, ...], ...]
+    """下三角系数矩阵。"""
     b: tuple[float, ...]
+    """输出权重。"""
 
     active_weights: _ActiveWeights = field(init=False)
+    """各级 `(j, a_ij)` 非零项的稀疏映射。"""
     active_b: _ActiveB = field(init=False)
+    """输出权重 `(j, b_j)` 非零项的稀疏映射。"""
 
     @staticmethod
     def _sparsify_a(
         a: tuple[tuple[float, ...], ...],
     ) -> _ActiveWeights:
-        """Pre-compute ``[(j, a_ij) for each stage where a_ij != 0]``."""
+        """Pre-compute `[(j, a_ij) for each stage where a_ij != 0]`."""
         return tuple(tuple((j, w) for j, w in enumerate(row) if w != 0.0) for row in a)
 
     @staticmethod
     def _sparsify_b(b: tuple[float, ...]) -> _ActiveB:
-        """Pre-compute ``[(j, b_j) where b_j != 0]``."""
+        """Pre-compute `[(j, b_j) where b_j != 0]`."""
         return tuple((j, w) for j, w in enumerate(b) if w != 0.0)
 
     def __post_init__(self) -> None:
@@ -90,12 +77,16 @@ class ButcherTableau:
 
     @property
     def stages(self) -> int:
-        """Number of function evaluations per step."""
+        """返回每步的函数求值次数。
+
+        Returns:
+            级数。
+        """
         return len(self.c)
 
 
 # =========================================================================
-# Registered tableaux
+# 已注册的 tableau
 # =========================================================================
 
 
@@ -138,7 +129,7 @@ class _TableauRegistry:
     def get(cls, method: str) -> ButcherTableau | None:
         """Look up a Butcher tableau by name or alias.
 
-        Returns ``None`` when *method* is not found.
+        Returns `None` when *method* is not found.
         """
         key = cls._aliases.get(method.lower(), method.lower())
         return cls._tableaux.get(key)
@@ -351,8 +342,12 @@ _TableauRegistry.register(
 
 
 def get_tableau(method: str) -> ButcherTableau | None:
-    """Look up a Butcher tableau by name or alias.
+    """按名称或别名查找 Butcher 表。
 
-    Returns ``None`` when *method* is not found.
+    Args:
+        method: 方法名或别名，大小写不敏感。
+
+    Returns:
+        匹配的 Butcher 表；未找到时返回 None。
     """
     return _TableauRegistry.get(method)

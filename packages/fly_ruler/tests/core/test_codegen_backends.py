@@ -1,12 +1,9 @@
-"""Cross-backend consistency tests for FlyRuler CodeGen.
+"""跨后端一致性测试：同一模型在 NumPy、JAX 与 CasADi 上应给出相同结果。
 
-Tests that different backends (NumPy, JAX, CasADi) produce numerically
-consistent results for the same model.
+未安装的后端会整组跳过。
 
-Each backend test is skipped if the library is not installed.
-
-Run with:
-    uv run pytest python/tests/test_codegen_backends.py -v
+Note:
+    运行方式：``just test-python-core``。
 """
 
 from __future__ import annotations

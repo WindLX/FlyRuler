@@ -1,7 +1,7 @@
-//! Block interface metadata types.
+//! 块接口元数据类型。
 //!
-//! Describes the ports of a block — their names, dimensions, dtypes,
-//! manifolds, and output dependency sources.
+//! 描述块的端口 —— 其名称、维度、dtype、
+//! 流形与输出依赖来源。
 
 use crate::ir::analysis::output_source;
 use crate::ir::{BlockIr, PortDecl};
@@ -10,7 +10,7 @@ use crate::model::types::{DType, Dimension, Manifold};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-/// Specification for a block input port.
+/// 块输入端口规范。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InputSpec {
     pub name: String,
@@ -20,7 +20,7 @@ pub struct InputSpec {
     pub description: String,
 }
 
-/// Specification for a block output port.
+/// 块输出端口规范。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OutputSpec {
     pub name: String,
@@ -31,7 +31,7 @@ pub struct OutputSpec {
     pub source: OutputSource,
 }
 
-/// Specification for a continuous state port.
+/// 连续状态端口规范。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StateSpec {
     pub name: String,
@@ -42,7 +42,7 @@ pub struct StateSpec {
     pub manifold: Manifold,
 }
 
-/// Specification for a discrete state port.
+/// 离散状态端口规范。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiscreteStateSpec {
     pub name: String,
@@ -52,7 +52,7 @@ pub struct DiscreteStateSpec {
     pub description: String,
 }
 
-/// Specification for a parameter port.
+/// 参数端口规范。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ParamSpec {
     pub name: String,
@@ -63,10 +63,10 @@ pub struct ParamSpec {
     pub default: Option<serde_json::Value>,
 }
 
-/// Complete block interface metadata.
+/// 完整的块接口元数据。
 ///
-/// Contains structured specs for all port kinds of a block.
-/// Built from `BlockIr` during materialization.
+/// 包含块各类端口的结构化规范。
+/// 在物化期间由 `BlockIr` 构建。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BlockInterface {
     pub inputs: HashMap<String, InputSpec>,
@@ -77,10 +77,10 @@ pub struct BlockInterface {
 }
 
 impl BlockInterface {
-    /// Derive a block interface from semantic declarations and output expressions.
+    /// 由语义声明与输出表达式推导块接口。
     ///
-    /// Python no longer sends `interface` as an authority; Rust owns source
-    /// classification and metadata construction.
+    /// Python 不再把 `interface` 作为权威来源；Rust 负责来源
+    /// 分类与元数据构建。
     pub(crate) fn from_block_ir(block: &BlockIr) -> Self {
         let input_paths: HashSet<String> = block.inputs.values().map(|p| p.path.clone()).collect();
 

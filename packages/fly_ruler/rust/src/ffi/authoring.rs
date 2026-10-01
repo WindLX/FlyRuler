@@ -1,8 +1,8 @@
-//! Python authoring handles backed by Rust semantic IR.
+//! Python 声明期句柄与表达式的 PyO3 包装。
 //!
-//! These classes are the first Rust-owned building blocks for declaration-time
-//! IR. They intentionally do not execute backend math; they only construct
-//! `ExprNode` trees that the Python runtime can later lower to NumPy/CasADi/JAX.
+//! PySignal / PyResource / PyBlockHandle / PySubsystemHandle / PySystemIr 只负责把
+//! Python 侧的声明转换成 Rust 的 `ExprNode` 与 `SystemIr`，不执行任何后端数值
+//! 计算；具体 lowering 由 Python 运行时交给 NumPy/CasADi/JAX 完成。
 
 use std::collections::{HashMap, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
@@ -58,6 +58,7 @@ fn infer_json_dtype(value: &Value) -> DType {
     }
 }
 
+/// 把 Python 对象递归转换成 `serde_json::Value`：None→null，bool/int/float/str 直转，list/tuple→数组，dict→对象；slice 保留原始 start/stop/step 并加 `_type: "slice"` 标记；其余对象先调用其 `tolist()`。
 pub fn py_to_json_value(_py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Value> {
     if obj.is_none() {
         return Ok(Value::Null);
@@ -140,6 +141,7 @@ pub fn py_to_json_value(_py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Val
     .into())
 }
 
+/// 把 Python 对象转换成 `ExprNode`：PySignal/PyResource 取符号节点，含符号元素的 list/tuple 生成 `ExprNode::List`，其余按字面量处理。
 pub fn py_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
     if let Ok(signal) = obj.extract::<PyRef<'_, PySignal>>() {
         return Ok(signal.to_expr_node());
@@ -288,6 +290,7 @@ fn make_expr_signal(
     })
 }
 
+/// Python 侧的信号句柄，承载名称、路径、信号种类、维度、dtype、单位、描述与可选的符号表达式。
 #[pyclass(name = "PySignal")]
 #[derive(Clone)]
 pub struct PySignal {
@@ -306,16 +309,19 @@ pub struct PySignal {
 
 #[pymethods]
 impl PySignal {
+    /// 信号名，表达式信号为算子名。
     #[getter]
     fn name(&self) -> &str {
         &self.name
     }
 
+    /// 信号在系统 IR 中的完整路径；表达式信号为空字符串。
     #[getter]
     pub fn path(&self) -> &str {
         &self.path
     }
 
+    /// 信号种类的字符串标识：input/state/dstate/param/output/system_input/system_output/expr/const。
     #[getter]
     pub fn kind(&self) -> &'static str {
         match self.kind {
@@ -331,36 +337,43 @@ impl PySignal {
         }
     }
 
+    /// 信号维度，以 `Vec<usize>` 返回。
     #[getter]
     fn dim(&self) -> Vec<usize> {
         self.dim.to_vec()
     }
 
+    /// 信号 dtype 的字符串名。
     #[getter]
     fn dtype(&self) -> String {
         self.dtype.to_string()
     }
 
+    /// 信号单位。
     #[getter]
     fn unit(&self) -> &str {
         &self.unit
     }
 
+    /// 信号描述。
     #[getter]
     fn description(&self) -> &str {
         &self.description
     }
 
+    /// 默认值的 JSON 字符串；未设置时为 None。
     #[getter]
     fn default_value(&self) -> Option<String> {
         self.default_value.as_ref().map(Value::to_string)
     }
 
+    /// 流形约束的字符串名；未设置时为 None。
     #[getter]
     fn manifold(&self) -> Option<String> {
         self.manifold.map(|m| m.to_string())
     }
 
+    /// 矩阵转置运算符，返回 `transpose` 表达式信号。
     #[getter]
     #[allow(non_snake_case)]
     fn T(&self) -> PyResult<Self> {
@@ -373,6 +386,7 @@ impl PySignal {
         )
     }
 
+    /// 把该信号序列化为 `ExprNode` 的 JSON 字符串。
     fn to_expr_json(&self) -> PyResult<String> {
         serde_json::to_string(&self.to_expr_node()).map_err(|err| {
             PyErr::from(FlyRulerError::SerializationError {
@@ -381,6 +395,7 @@ impl PySignal {
         })
     }
 
+    /// 把该信号序列化为 `ExprNode` 的 Python dict（经 JSON 往返）。
     fn to_expr_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let value = serde_json::to_string(&self.to_expr_node()).map_err(|err| {
             PyErr::from(FlyRulerError::SerializationError {
@@ -391,6 +406,7 @@ impl PySignal {
         json_mod.call_method1("loads", (value,))
     }
 
+    /// 表达式信号显示为 `Signal(<expr 名>)`，其余信号显示完整路径。
     fn __repr__(&self) -> String {
         if self.path.is_empty() {
             format!("Signal(<expr {}>)", self.name)
@@ -399,6 +415,7 @@ impl PySignal {
         }
     }
 
+    /// 按路径取哈希（表达式信号按 expr_id），使信号可作字典键。
     fn __hash__(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         if self.path.is_empty() {
@@ -409,6 +426,7 @@ impl PySignal {
         hasher.finish()
     }
 
+    /// 始终抛错：信号不能参与 Python 真值判断，请改用 `fr.math.where` 或 `fr.math.if_else`。
     fn __bool__(&self) -> PyResult<bool> {
         Err(FlyRulerError::TypeConversionError {
             message:
@@ -418,46 +436,57 @@ impl PySignal {
         .into())
     }
 
+    /// 加法运算符，生成 `add` 表达式。
     fn __add__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "add", other, false)
     }
 
+    /// 反向加法（其他对象 + 信号），生成 `add` 表达式且参数顺序对调。
     fn __radd__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "add", other, true)
     }
 
+    /// 减法运算符，生成 `sub` 表达式。
     fn __sub__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "sub", other, false)
     }
 
+    /// 反向减法（其他对象 - 信号）。
     fn __rsub__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "sub", other, true)
     }
 
+    /// 乘法运算符，生成 `mul` 表达式。
     fn __mul__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "mul", other, false)
     }
 
+    /// 反向乘法（其他对象 * 信号）。
     fn __rmul__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "mul", other, true)
     }
 
+    /// 真除法运算符，生成 `truediv` 表达式。
     fn __truediv__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "truediv", other, false)
     }
 
+    /// 反向真除法（其他对象 / 信号）。
     fn __rtruediv__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "truediv", other, true)
     }
 
+    /// 矩阵乘法运算符，生成 `matmul` 表达式。
     fn __matmul__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "matmul", other, false)
     }
 
+    /// 反向矩阵乘法（其他对象 @ 信号）。
     fn __rmatmul__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "matmul", other, true)
     }
 
+    /// 幂运算符，生成 `pow` 表达式；忽略 Python 传入的取模参数。
     fn __pow__(
         &self,
         py: Python<'_>,
@@ -467,6 +496,7 @@ impl PySignal {
         self.binary(py, "pow", other, false)
     }
 
+    /// 反向幂（其他对象 ** 信号）；忽略取模参数。
     fn __rpow__(
         &self,
         py: Python<'_>,
@@ -476,10 +506,12 @@ impl PySignal {
         self.binary(py, "pow", other, true)
     }
 
+    /// 取负运算符，生成 `neg` 表达式。
     fn __neg__(&self) -> PyResult<Self> {
         make_expr_signal("neg", vec![self.to_expr_node()], HashMap::new(), None, None)
     }
 
+    /// 下标运算符，生成带整数/切片索引的 `getitem` 表达式；符号 gather 索引请用 `fr.math.get_at()`。
     fn __getitem__(&self, py: Python<'_>, index: Py<PyAny>) -> PyResult<Self> {
         make_expr_signal(
             "getitem",
@@ -491,22 +523,24 @@ impl PySignal {
     }
 
     // ---- Comparison operators ----
+    /// 大于比较，生成 `greater_than` 表达式。
     fn __gt__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "greater_than", other, false)
     }
+    /// 小于比较，生成 `less_than` 表达式。
     fn __lt__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "less_than", other, false)
     }
+    /// 大于等于比较，生成 `greater_equal` 表达式。
     fn __ge__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "greater_equal", other, false)
     }
+    /// 小于等于比较，生成 `less_equal` 表达式。
     fn __le__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         self.binary(py, "less_equal", other, false)
     }
 
-    /// `src >> dst` — sugar for `fr.connect(src, dst)`.
-    /// Returns `dst` itself so chaining is possible:
-    /// `a >> b.u >> c.u` means connect(a, b.u) then connect(b.u, c.u).
+    /// `src >> dst` 是 `fr.connect(src, dst)` 的语法糖，并返回 `dst` 本身以便链式书写（`a >> b.u >> c.u`）。
     fn __rshift__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
         use crate::ffi::builder::fr_connect;
         let dst = other.bind(py).extract::<PySignal>()?;
@@ -516,6 +550,7 @@ impl PySignal {
 }
 
 impl PySignal {
+    /// 把信号转换为 IR 的 `ExprNode`。
     pub(crate) fn to_expr_node(&self) -> ExprNode {
         ExprNode::Signal {
             name: self.name.clone(),
@@ -530,19 +565,22 @@ impl PySignal {
         }
     }
 
+    /// 返回信号的 IR 维度。
     pub(crate) fn dimension(&self) -> Dimension {
         self.dim
     }
 
+    /// 返回信号的 IR dtype。
     pub(crate) fn dtype_value(&self) -> DType {
         self.dtype
     }
 
+    /// 返回信号的流形约束（若有）。
     pub(crate) fn manifold_value(&self) -> Option<Manifold> {
         self.manifold
     }
 
-    /// Construct a PySignal from its constituent parts (used by PyIrBuilder).
+    /// 由各组成部分构造 PySignal，供 `PyIrBuilder` 内部使用。
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_parts(
         name: String,
@@ -582,6 +620,7 @@ impl PySignal {
     }
 }
 
+/// Python 侧的资源句柄，表示按坐标取值的资源（如气动插值表）。
 #[pyclass(name = "PyResource")]
 #[derive(Clone)]
 pub struct PyResource {
@@ -593,21 +632,25 @@ pub struct PyResource {
 
 #[pymethods]
 impl PyResource {
+    /// 资源在系统 IR 中的完整路径。
     #[getter]
     fn path(&self) -> &str {
         &self.path
     }
 
+    /// 资源名。
     #[getter]
     fn name(&self) -> &str {
         &self.name
     }
 
+    /// 资源种类的字符串名。
     #[getter]
     fn kind(&self) -> String {
         self.resource_kind.to_string()
     }
 
+    /// 把该资源序列化为 `ExprNode` 的 JSON 字符串。
     fn to_expr_json(&self) -> PyResult<String> {
         serde_json::to_string(&self.to_expr_node()).map_err(|err| {
             FlyRulerError::SerializationError {
@@ -617,6 +660,7 @@ impl PyResource {
         })
     }
 
+    /// 按位置坐标调用资源，生成 `resource_call` 表达式；不接受关键字参数，出现 kwarg 即报错。
     #[pyo3(signature = (*coords, **kwargs))]
     fn __call__(
         &self,
@@ -639,12 +683,14 @@ impl PyResource {
         make_expr_signal("resource_call", args, kw, None, None)
     }
 
+    /// 显示为 `Resource(路径)`。
     fn __repr__(&self) -> String {
         format!("Resource({})", self.path)
     }
 }
 
 impl PyResource {
+    /// 把资源转换为 IR 的 `ExprNode`。
     pub(crate) fn to_expr_node(&self) -> ExprNode {
         ExprNode::Resource {
             path: self.path.clone(),
@@ -654,7 +700,7 @@ impl PyResource {
         }
     }
 
-    /// Construct a PyResource from parts (used by PyIrBuilder).
+    /// 由各组成部分构造 PyResource，供 `PyIrBuilder` 内部使用。
     pub(crate) fn from_parts(
         path: String,
         name: String,
@@ -670,6 +716,7 @@ impl PyResource {
     }
 }
 
+/// Python 侧的块句柄，按名字持有该块内已声明的信号。
 #[pyclass(name = "PyBlockHandle")]
 #[derive(Clone)]
 pub struct PyBlockHandle {
@@ -678,7 +725,7 @@ pub struct PyBlockHandle {
 }
 
 impl PyBlockHandle {
-    /// Create a handle with pre-populated signals (used by PyIrBuilder).
+    /// 用预填充的信号表构造块句柄，供 `PyIrBuilder` 内部使用。
     pub fn with_signals(path: String, signals: HashMap<String, PySignal>) -> Self {
         Self { path, signals }
     }
@@ -686,11 +733,13 @@ impl PyBlockHandle {
 
 #[pymethods]
 impl PyBlockHandle {
+    /// 块的完整路径。
     #[getter]
     fn path(&self) -> &str {
         &self.path
     }
 
+    /// 按名字取块内信号；不存在时报 `SignalNotFound`。
     fn __getitem__(&self, name: &str) -> PyResult<PySignal> {
         self.signals.get(name).cloned().ok_or_else(|| {
             FlyRulerError::SignalNotFound {
@@ -701,21 +750,22 @@ impl PyBlockHandle {
         })
     }
 
+    /// 让 `block.signal_name` 等价于 `block['signal_name']`。
     fn __getattr__(&self, name: &str) -> PyResult<PySignal> {
         self.__getitem__(name)
     }
 
+    /// 显示为 `BlockHandle(路径)`。
     fn __repr__(&self) -> String {
         format!("BlockHandle({})", self.path)
     }
 }
 
-/// Handle returned by ``PyIrBuilder.end_subsystem()``.
+/// `PyIrBuilder.end_subsystem()` 返回的子系统句柄。
 ///
-/// Provides attribute access to the subsystem's exposed ports (those declared
-/// via ``fr.export()`` / ``builder.add_system_output()``).  Internally the
-/// ports are populated from the completed subsystem IR's ``system_outputs``
-/// list at the time ``end_subsystem`` is called, so they are always available.
+/// 通过属性或下标访问子系统对外暴露的端口（由 `fr.export()` /
+/// `builder.add_system_output()` 声明）；端口在 `end_subsystem` 调用时从完成的
+/// 子系统 IR 的 `system_outputs` 填充，因此始终可访问。
 #[pyclass]
 #[derive(Clone)]
 pub struct PySubsystemHandle {
@@ -725,6 +775,7 @@ pub struct PySubsystemHandle {
 }
 
 impl PySubsystemHandle {
+    /// 用路径、名字与端口表构造子系统句柄。
     pub fn new(path: String, name: String, ports: HashMap<String, PySignal>) -> Self {
         Self { path, name, ports }
     }
@@ -732,16 +783,19 @@ impl PySubsystemHandle {
 
 #[pymethods]
 impl PySubsystemHandle {
+    /// 子系统的完整路径。
     #[getter]
     fn path(&self) -> &str {
         &self.path
     }
 
+    /// 子系统名。
     #[getter]
     fn name(&self) -> &str {
         &self.name
     }
 
+    /// 按名字取子系统的导出端口；不存在时报 `SignalNotFound`。
     fn __getitem__(&self, port_name: &str) -> PyResult<PySignal> {
         self.ports.get(port_name).cloned().ok_or_else(|| {
             FlyRulerError::SignalNotFound {
@@ -752,10 +806,12 @@ impl PySubsystemHandle {
         })
     }
 
+    /// 让 `subsystem.port_name` 等价于 `subsystem['port_name']`。
     fn __getattr__(&self, port_name: &str) -> PyResult<PySignal> {
         self.__getitem__(port_name)
     }
 
+    /// 显示为 `SubsystemHandle(path='…', ports=[…])`。
     fn __repr__(&self) -> String {
         format!(
             "SubsystemHandle(path='{}', ports={:?})",
@@ -765,6 +821,7 @@ impl PySubsystemHandle {
     }
 }
 
+/// Python 持有的系统 IR 包装，保存 `SystemIr` 与可选的原始 JSON 文本。
 #[pyclass(name = "PySystemIr")]
 #[derive(Clone)]
 pub struct PySystemIr {
@@ -774,6 +831,7 @@ pub struct PySystemIr {
 
 #[pymethods]
 impl PySystemIr {
+    /// 从 SystemIR JSON 字符串反序列化构造；JSON 非法时报 `SerializationError`。
     #[staticmethod]
     fn from_json(ir_json: &str) -> PyResult<Self> {
         let ir: SystemIr = serde_json::from_str(ir_json).map_err(|err| {
@@ -787,16 +845,19 @@ impl PySystemIr {
         })
     }
 
+    /// 系统名。
     #[getter]
     fn name(&self) -> &str {
         &self.ir.name
     }
 
+    /// 系统内块的数量。
     #[getter]
     fn block_count(&self) -> usize {
         self.ir.blocks.len()
     }
 
+    /// 返回 IR 的 JSON 字符串；若由 `from_json` 构造则直接返回原始文本。
     fn to_json(&self) -> PyResult<String> {
         match &self.original_json {
             Some(json) => Ok(json.clone()),
@@ -809,7 +870,7 @@ impl PySystemIr {
         }
     }
 
-    /// Build a normalized schema dict directly (bypassing JSON round-trip).
+    /// 直接按规范化 schema 构造 Python dict，跳过 JSON 往返；`include_exprs` 控制是否包含表达式。
     #[pyo3(signature = (*, include_exprs=true))]
     fn _artifact_schema<'py>(
         &self,
@@ -819,6 +880,7 @@ impl PySystemIr {
         crate::ffi::utils::system_ir_to_artifact_schema(&self.ir, py, include_exprs)
     }
 
+    /// 显示为 `SystemIR(name='…', blocks=N)`。
     fn __repr__(&self) -> String {
         format!(
             "SystemIR(name='{}', blocks={})",
@@ -829,7 +891,7 @@ impl PySystemIr {
 }
 
 impl PySystemIr {
-    /// Construct a PySystemIr from a built SystemIr (used by PyIrBuilder).
+    /// 由已构建的 `SystemIr` 构造 PySystemIr，供 `PyIrBuilder` 内部使用。
     pub(crate) fn from_ir(ir: SystemIr) -> Self {
         Self {
             ir,
@@ -838,6 +900,7 @@ impl PySystemIr {
     }
 }
 
+/// `fr.expr(op, *args, **kwargs)` 的实现：把算子名与参数组装成表达式信号，`shape`/`dtype` 关键字用于显式覆盖推断结果，其余关键字进入表达式参数。
 #[pyfunction(name = "expr")]
 #[pyo3(signature = (op, *args, **kwargs))]
 pub fn expr_py(
@@ -873,6 +936,7 @@ pub fn expr_py(
     make_expr_signal(op, expr_args, expr_kwargs, shape, dtype)
 }
 
+/// 返回全部已注册算子名的 JSON 数组（按字典序排序）。
 #[pyfunction]
 pub fn registered_ops_json() -> PyResult<String> {
     let mut names: Vec<String> = OP_REGISTRY
@@ -889,20 +953,24 @@ pub fn registered_ops_json() -> PyResult<String> {
     })
 }
 
-/// Python-facing operation specification.
+/// Python 可见的算子规格。
 #[pyclass]
 #[derive(Clone)]
 pub struct PyOpSpec {
+    /// 算子名。
     #[pyo3(get)]
     pub name: String,
+    /// lowering 方式：builtin / backend / alias。
     #[pyo3(get)]
     pub lowering: String,
+    /// 后端算子名；builtin 与 alias 时为 None。
     #[pyo3(get)]
     pub backend_name: Option<String>,
 }
 
 #[pymethods]
 impl PyOpSpec {
+    /// 显示算子名、lowering 与 backend_name。
     fn __repr__(&self) -> String {
         format!(
             "PyOpSpec(name='{}', lowering='{}', backend_name={:?})",
@@ -911,7 +979,7 @@ impl PyOpSpec {
     }
 }
 
-/// Look up an op spec by name.
+/// 按名字查询算子规格；未注册时报 `InvalidOperation`。
 #[pyfunction]
 pub fn get_op_spec(name: &str) -> PyResult<PyOpSpec> {
     let registry = &*OP_REGISTRY;

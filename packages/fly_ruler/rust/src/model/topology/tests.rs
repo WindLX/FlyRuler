@@ -7,6 +7,7 @@ mod tests {
     use crate::model::types::{DType, Dimension, Manifold, OutputSource};
 
     impl Topology {
+        /// 获取指定块的可变数据，供测试使用。
         pub fn get_block_data_mut(&mut self, block_id: BlockId) -> FlyRulerResult<&mut BlockData> {
             self.blocks
                 .get_mut(block_id)

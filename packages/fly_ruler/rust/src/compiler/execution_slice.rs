@@ -1,18 +1,16 @@
-//! Dependency slices for generated system kernels.
+//! 生成系统内核的依赖切片。
 //!
-//! The ordinary execution schedule answers a block-level question: in which
-//! order may blocks run?  Integration needs a narrower answer: which concrete
-//! outputs and state updates are required for a dynamics stage, a constraint
-//! projection, or the final observation?  Replaying the complete schedule for
-//! every Runge--Kutta stage is correct, but it also traces telemetry, sensors,
-//! and effects that cannot influence `xdot`.
+//! 普通执行调度回答的是块级别的问题：各块可以按什么
+//! 顺序运行？积分需要更精细的答案：某个动力学阶段、约束
+//! 投影或最终观测究竟需要哪些具体输出与状态更新？对每个
+//! Runge--Kutta 阶段重放完整调度虽然正确，但也会遍历无法
+//! 影响 `xdot` 的遥测、传感器与效应。
 //!
-//! This module performs a backwards path-keyed walk over materialized block
-//! programs.  A required block input is first routed to its physical source;
-//! if that source is another block output, the corresponding output expression
-//! becomes required and the walk continues.  State, parameter, resource, and
-//! root-system input signals terminate the walk.  The result remains ordered by
-//! the existing schedule, so slicing cannot alter model execution semantics.
+//! 本模块对物化后的块程序做一次按路径回溯的遍历。某个必需的
+//! 块输入会先被路由到其物理来源；若来源是另一个块的输出，
+//! 则对应的输出表达式成为必需，遍历继续。状态、参数、资源
+//! 与根系统输入信号会终止遍历。结果仍按既有调度排序，因此
+//! 切片不会改变模型执行语义。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -24,7 +22,7 @@ use crate::error::{FlyRulerError, FlyRulerResult};
 use crate::ir::analysis::signal_ref_paths;
 use crate::model::Topology;
 
-/// Roots required from one block by one generated kernel.
+/// 一个生成内核从单个块所需的根集合。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BlockExecutionSlice {
     pub block_path: String,
@@ -36,13 +34,13 @@ pub struct BlockExecutionSlice {
     pub effects: BTreeSet<String>,
 }
 
-/// One schedule-preserving, dependency-closed kernel slice.
+/// 一个保持调度顺序、依赖闭合的内核切片。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExecutionSlice {
     pub blocks: Vec<BlockExecutionSlice>,
 }
 
-/// The four internal kernels used by generated continuous/discrete functions.
+/// 生成的连续/离散函数使用的四个内部内核。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExecutionSlices {
     pub dynamics: ExecutionSlice,
@@ -195,7 +193,7 @@ fn build_slice(
     Ok(builder.finish(plan))
 }
 
-/// Compute all internal kernel slices after routing and block programs exist.
+/// 在路由与块程序就绪后计算全部内部内核切片。
 pub(crate) fn build_execution_slices(
     topo: &Topology,
     plan: &ExecutionPlan,

@@ -1,8 +1,7 @@
-"""Python backend module generation.
+"""生成 Python 后端模块。
 
-The public compiler selects one of the three backend dialects. Internal users
-should construct :class:`PythonModuleGenerator` rather than subclassing it;
-operation syntax belongs in the adjacent lowering modules.
+公开编译器在三种后端方言中选择一种。内部使用者应直接构造
+`PythonModuleGenerator`，不要继承它；算子语法属于相邻的 lowering 模块。
 """
 
 from .generator import PythonBackend, PythonModuleGenerator

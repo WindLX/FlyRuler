@@ -1,11 +1,9 @@
-"""Generate inspectable standalone C++ and PX4 projects from CasADi models.
+"""从 CasADi 模型生成可检视的独立 C++ 与 PX4 工程。
 
-Project export is the non-Python branch of CasADi second-stage compilation. It
-uses the same ``continuous``, ``constrain``, and ``discrete`` functions as the
-native Python module, but packages their generated C code behind a stable C++
-wrapper. The output is source code intended for users to inspect and extend;
-this module therefore keeps generation linear and explicit instead of hiding
-the emitted tree behind a hierarchy of target classes.
+工程导出是 CasADi 二阶编译的非 Python 分支。它与 native Python 模块共用
+`continuous`、`constrain`、`discrete` 三个函数，但把生成的 C 代码包在稳定
+的 C++ wrapper 之后。产物是供用户检视和扩展的源码，因此这里让生成过程保持线性、
+显式，不把输出的目录树藏在一组目标类之后。
 """
 
 from __future__ import annotations
@@ -33,39 +31,51 @@ _TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
 @dataclass(frozen=True)
 class CodegenProject:
-    """Description of a user-facing exported source tree."""
+    """描述一棵已导出给用户的源码树。"""
 
     output_dir: Path
+    """用户可编辑的工程副本目录。"""
     target: CodegenProjectTarget
+    """导出目标类型。"""
     artifact: Artifact | None
+    """对应的不可变缓存 artifact，未落盘时为 `None`。"""
     build_hint: str
+    """该工程的一行命令提示。"""
     compilation_report: CompilationReport
+    """本次导出的编译报告。"""
 
 
 def codegen_project(
     model: CompiledModel[CasadiArray],
     spec: CppProjectCodegenSpec | Px4ModuleCodegenSpec,
 ) -> CodegenProject:
-    """Generate, cache, and export a complete C++ or PX4 source project.
+    """生成、缓存并导出完整的 C++ 或 PX4 源码工程。
 
-    A project has two locations with different purposes. ``cached_project`` is
-    content-addressed and immutable inside the model artifact; ``output_dir``
-    is the user-owned copy that can be edited. On a cache hit only the latter
-    copy is refreshed. The cold path below intentionally follows file creation
-    order instead of splitting each directory or template group into a private
-    one-use helper.
+    工程有两个位置，用途不同：`cached_project` 在模型 artifact 内按内容寻址且
+    不可变，`output_dir` 是可编辑的用户副本。命中缓存时只刷新后者。下面的冷路径
+    按文件创建顺序展开，不把每个目录或模板组拆成只用一次的私有辅助函数。
+
+    Args:
+        model: CasADi 后端的已编译模型，必须带持久 artifact。
+        spec: C++ 工程或 PX4 模块的导出配置。
+
+    Returns:
+        描述导出目录、构建提示与编译报告的 CodegenProject。
+
+    Raises:
+        ValueError: 模型没有持久化的 CasADi artifact。
     """
-    # Imports stay inside the CasADi-only execution boundary. Merely importing
-    # fly_ruler_core.codegen must remain valid for the base NumPy installation.
+    # 这些导入停留在仅 CasADi 所需的执行边界内。仅有 NumPy 的基础安装
+    # 也必须能正常 import fly_ruler_core.codegen。
     import casadi as ca
     from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
     if model.artifact is None:
         raise ValueError("Project codegen requires a persistent CasADi artifact.")
 
-    # CMake targets and PX4 command names share the conservative C identifier
-    # subset. This normalization is kept at its sole call site: it is project
-    # assembly policy, not a reusable codegen abstraction.
+    # CMake 目标名与 PX4 命令名共用这份保守的 C 标识符子集。
+    # 该归一化只保留在唯一的调用点：它属于项目组装策略，
+    # 而不是可复用的 codegen 抽象。
     project_name = re.sub(r"[^0-9A-Za-z_]+", "_", spec.project_name).strip("_").lower()
     project_name = project_name or "flyruler_model"
     if project_name[0].isdigit():
@@ -89,9 +99,9 @@ def codegen_project(
         "codegen", model_name, spec.target, spec.verbosity, spec.color
     )
 
-    # Phase 1: derive the immutable artifact identity. Template contents are
-    # part of the key, so changing generated source invalidates old projects
-    # even when the FlyRuler model itself is unchanged.
+    # 阶段 1：推导不可变的 artifact 身份。模板内容也计入内容键，
+    # 因此即使 FlyRuler 模型本身未变，
+    # 改动生成源码也会让旧项目失效。
     system_dir = system_artifact.path.parent
     store = _ArtifactStore(system_dir)
     started = perf_counter()
@@ -129,9 +139,9 @@ def codegen_project(
             reporter.event(
                 "project", "cache_miss", message=str(project_dir), level="summary"
             )
-            # Phase 2: produce the shared dense CasADi C ABI. Both project
-            # targets start from exactly these three functions; only their
-            # wrapper and directory layout differ below.
+            # 阶段 2：生成共享的稠密 CasADi C ABI。两种项目目标
+            # 都以这三个函数为起点，
+            # 之后的差别只在包装层与目录布局。
             cached_project.mkdir(parents=True, exist_ok=True)
             started = perf_counter()
             continuous, constrain, discrete = load_or_create_casadi_functions(model)
@@ -151,7 +161,7 @@ def codegen_project(
                     "with_header": True,
                     "with_mem": True,
                     "main": False,
-                    # CasADi 3.8 rejects with_mem unless force_canonical is set.
+                    # 除非设置 force_canonical，否则 CasADi 3.8 会拒绝 with_mem。
                     "force_canonical": True,
                 },
             )
@@ -166,11 +176,11 @@ def codegen_project(
                 details={"bytes": (cached_project / "combined.c").stat().st_size},
             )
 
-            # CasADi's *_work functions report all four workspace classes. In
-            # particular, sz_arg/sz_res include pointer scratch slots used by
-            # generated calls to interpolants and other nested Functions; they
-            # are not merely aliases for n_in/n_out. The wrapper owns every
-            # fixed-size array, so a model step never allocates.
+            # CasADi 的 *_work 函数会报告全部四类工作区尺寸。
+            # 特别是 sz_arg/sz_res 还包含生成的 interpolant 等嵌套 Function
+            # 调用所需的指针暂存槽，它们并不只是 n_in/n_out 的别名。
+            # 包装层持有全部定长数组，
+            # 因此单次模型步进不会分配内存。
             values: dict[str, str | int] = {
                 "PROJECT_NAME": project_name,
                 "MODULE_NAME": module_name,
@@ -219,8 +229,8 @@ def codegen_project(
             template_files: tuple[tuple[str, Path], ...]
 
             if spec.target == "cpp_project":
-                # A standalone project follows conventional include/src/example
-                # layout and vendors only CasADi's generated-runtime headers.
+                # 独立项目采用常规的 include/src/example 布局，
+                # 且只随附 CasADi 的 generated-runtime 头文件。
                 source_dir = cached_project / "src"
                 include_dir = cached_project / "include"
                 example_dir = cached_project / "examples"
@@ -252,9 +262,9 @@ def codegen_project(
                 metadata_path = cached_project / "model_info.json"
                 build_hint = "cmake -S . -B build && cmake --build build"
             else:
-                # PX4 external modules must live below src/modules/<name> and
-                # provide both a root EXTERNAL_MODULES_LOCATION project and a
-                # module-local px4_add_module declaration.
+                # PX4 外部模块必须位于 src/modules/<name> 之下，
+                # 并同时提供根级 EXTERNAL_MODULES_LOCATION 工程
+                # 与模块内的 px4_add_module 声明。
                 module_dir = cached_project / "src" / "modules" / module_name
                 module_dir.mkdir(parents=True, exist_ok=True)
                 shutil.move(cached_project / "combined.c", module_dir / "combined.c")
@@ -303,9 +313,9 @@ def codegen_project(
                 details={"files": len(template_files) + 1},
             )
 
-            # Phase 3: publish only stable, typed entry points. Vendored CasADi
-            # headers remain part of the immutable project tree, while public
-            # Artifact lookup exposes the files users edit or build directly.
+            # 阶段 3：只发布稳定且有类型的入口。随附的 CasADi
+            # 头文件留在不可变的项目树中，公开的 Artifact
+            # 查找只暴露用户直接编辑或构建的文件。
             if spec.target == "cpp_project":
                 published_files = {
                     ArtifactFile.GENERATED_C_SOURCE: cached_project
@@ -365,9 +375,9 @@ def codegen_project(
                 "restore", "completed", elapsed_seconds=perf_counter() - started
             )
 
-    # Phase 4: copy the immutable cache entry to the user-owned output tree.
-    # Replacing that tree is intentional: stale generated sources must not be
-    # mixed with a newly selected model or target.
+    # 阶段 4：把不可变的缓存条目复制到用户自有的输出树。
+    # 整体替换该目录是有意为之：过期的生成源码
+    # 不得与新选定的模型或目标混在一起。
     started = perf_counter()
     if spec.output_dir.exists():
         shutil.rmtree(spec.output_dir)

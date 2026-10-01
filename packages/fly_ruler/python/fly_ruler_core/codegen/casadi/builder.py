@@ -1,8 +1,8 @@
-"""Configure and build the generated native Python extension.
+"""配置并构建生成的 native Python 扩展。
 
-Artifact locking, cache policy, manifests, and failure retention intentionally
-live in :mod:`fly_ruler_core.artifact_store`; this module owns only the CMake
-process boundary and returns the produced shared library.
+artifact 加锁、缓存策略、manifest 与失败保留刻意留在
+`fly_ruler_core.artifact_store`；本模块只负责 CMake 进程边界，并返回构建出的
+共享库。
 """
 
 from __future__ import annotations
@@ -20,7 +20,12 @@ from .spec import NativeCodegenSpec
 
 
 def native_toolchain_info() -> dict[str, str]:
-    """Describe the CMake and C++ toolchain used by a native artifact."""
+    """描述 native artifact 使用的 CMake 与 C++ 工具链。
+
+    Returns:
+        含 `"cmake"` 与 `"cxx"` 两项的映射。每项是工具链可执行文件的绝对
+        路径加首行版本信息；未找到对应工具时取值为 `"missing"`。
+    """
     cmake = shutil.which("cmake")
     cmake_info = "missing"
     if cmake is not None:
@@ -52,17 +57,26 @@ def build_native_module(
     build_log: Path | None = None,
     reporter: _CompilationReporter | None = None,
 ) -> Path:
-    """Configure and build the native extension module.
+    """配置并构建 native 扩展模块。
 
-    Supports Linux, macOS and Windows (MSVC / MinGW).
+    支持 Linux、macOS 与 Windows（MSVC / MinGW）。
 
     Args:
-        source_dir: Directory containing ``CMakeLists.txt`` and generated sources.
-        build_dir: CMake build directory.
-        config: Build configuration.
+        source_dir: 含 `CMakeLists.txt` 与生成源码的目录。
+        build_dir: CMake 构建目录，不存在时创建。
+        config: native 构建配置，提供构建类型、详细程度与颜色选项。
+        configure_log: configure 阶段的日志路径，默认 `None` 表示写入
+            `source_dir/configure.log`。
+        build_log: build 阶段的日志路径，默认 `None` 表示写入
+            `source_dir/build.log`。
+        reporter: 编译报告器，默认 `None` 表示按 `config` 新建一个。
 
     Returns:
-        Path to the compiled shared library (``.so`` / ``.pyd`` / ``.dll``).
+        编译出的共享库路径（`.so` / `.pyd` / `.dll`）。
+
+    Raises:
+        RuntimeError: PATH 上找不到 cmake，或构建结束后找不到扩展模块。
+        subprocess.CalledProcessError: CMake 的 configure 或 build 阶段返回非零。
     """
     reporter = reporter or _CompilationReporter(
         "codegen", "native", "native_python", config.verbosity, config.color
@@ -82,9 +96,9 @@ def build_native_module(
 
     build_dir.mkdir(parents=True, exist_ok=True)
 
-    # pybind11 must discover the interpreter whose ABI will load the extension.
-    # Relying on whichever Python CMake happens to find is unsafe in uv/venv
-    # environments because configure may otherwise bind to the system Python.
+    # pybind11 必须找到将要加载该扩展的解释器，其 ABI 需要匹配。
+    # 依赖 CMake 碰巧找到的 Python，在 uv/venv 环境中并不安全，
+    # 否则 configure 可能绑定到系统 Python。
     configure_cmd = [
         cmake,
         "-S",
@@ -95,7 +109,7 @@ def build_native_module(
         f"-DPython_EXECUTABLE={sys.executable}",
     ]
 
-    # On Windows with MSVC, ensure we use the correct architecture matching Python.
+    # 在 Windows 上使用 MSVC 时，确保架构与 Python 匹配。
     if platform.system() == "Windows":
         import struct
 
@@ -167,10 +181,10 @@ def build_native_module(
             level="detailed",
         )
 
-    # Multi-config generators normally place the extension below build_dir;
-    # single-config generators may honor the template's explicit output path.
-    # Search both deterministic locations instead of recursively accepting an
-    # unrelated extension left by a previous build.
+    # 多配置生成器通常把扩展放在 build_dir 之下；
+    # 单配置生成器则可能采用模板中显式的输出路径。
+    # 因此只在两个确定位置查找，
+    # 而不是递归接受上一次构建残留的无关扩展。
     ext = ".pyd" if platform.system() == "Windows" else ".so"
     candidates = sorted(build_dir.glob(f"_fly_ruler_native_*{ext}"))
     if not candidates:
@@ -181,6 +195,6 @@ def build_native_module(
             "CMake build completed but no native extension module was found."
         )
 
-    # Module names contain the content key. Multiple candidates can only come
-    # from stale local output, so the stable sorted order is sufficient here.
+    # 模块名包含内容键。出现多个候选只可能来自残留的本地输出，
+    # 因此这里采用稳定的排序顺序即可。
     return candidates[-1]

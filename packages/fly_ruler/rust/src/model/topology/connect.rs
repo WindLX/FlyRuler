@@ -1,4 +1,4 @@
-//! Connection management for Topology.
+//! Topology 的连接管理。
 
 use crate::error::{FlyRulerError, FlyRulerResult};
 

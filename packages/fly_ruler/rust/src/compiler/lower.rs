@@ -1,13 +1,13 @@
-//! Expression block lowering — creates synthetic "Expr" blocks for complex expressions.
+//! 表达式块 lowering —— 为复杂表达式生成合成 "Expr" 块。
 //!
-//! When a system output or connection source is a complex expression (not a simple
-//! identity/passthrough), we create synthetic "Expr" blocks in the topology.
+//! 当系统输出或连接来源是复杂表达式（而非简单的恒等/直通）时，
+//! 我们在拓扑中创建合成的 "Expr" 块。
 //!
-//! The synthetic block:
-//! - Has input ports for each physical signal referenced by the expression
-//! - Input metadata (dim/dtype/unit/manifold) is inherited from the source signal
-//! - The expression tree has its signal refs replaced with block-local refs
-//! - Has a single output with the transformed expression
+//! 该合成块：
+//! - 为表达式引用的每个物理信号设置输入端口
+//! - 输入元数据（dim/dtype/unit/manifold）继承自来源信号
+//! - 表达式树中的信号引用被替换为块局部引用
+//! - 拥有一个携带变换后表达式的输出
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -17,11 +17,13 @@ use crate::ir::{BlockIr, ConnectionIr, ExprNode, IrSignalIndex, PortDecl, PortIr
 use crate::model::path::{block_local_name, make_block_path, make_port_path, port_name};
 use crate::model::{DType, Dimension, Manifold};
 
+/// 合成 "Expr" 块的输入端口声明。
 pub struct SyntheticExprInput {
     pub source_path: String,
     pub port: PortIr,
 }
 
+/// 为复杂表达式生成的合成 "Expr" 块。
 pub struct SyntheticExprBlock {
     pub path: String,
     pub type_id: String,
@@ -72,10 +74,10 @@ fn collect_signal_refs(node: &ExprNode, refs: &mut BTreeMap<String, Vec<(Dimensi
 // Expression tree transformation
 // ---------------------------------------------------------------------------
 
-/// Substitute signal references in an expression tree.
+/// 替换表达式树中的信号引用。
 ///
-/// Replaces `ExprNode::Signal` nodes whose path matches a key in `ref_map`
-/// with a new Signal node using the mapped path and `Input` kind.
+/// 将路径匹配 `ref_map` 中某个键的 `ExprNode::Signal` 节点替换为
+/// 使用映射后路径与 `Input` kind 的新 Signal 节点。
 pub(crate) fn substitute_signal_refs(
     node: &ExprNode,
     ref_map: &HashMap<String, String>,
@@ -162,7 +164,7 @@ pub(crate) fn substitute_signal_refs(
 // Output metadata inference
 // ---------------------------------------------------------------------------
 
-/// Infer output dimension and dtype from an expression node.
+/// 从表达式节点推断输出维度与 dtype。
 fn infer_output_meta(node: &ExprNode, block_path: &str) -> FlyRulerResult<(Dimension, DType)> {
     match node {
         ExprNode::Expr {
@@ -263,8 +265,8 @@ pub(crate) fn auto_expr_block(
 // Register synthetic block into a BlockIr
 // ---------------------------------------------------------------------------
 
-/// Convert a SyntheticExprBlock into a BlockIr and generate the connection
-/// specs needed to wire its inputs to the original source signals.
+/// 将 SyntheticExprBlock 转换为 BlockIr，并生成把其输入连接到
+/// 原始来源信号所需的连接描述。
 pub(crate) fn synth_to_block_ir(synth: &SyntheticExprBlock) -> (BlockIr, Vec<ConnectionIr>) {
     let mut blk = BlockIr {
         name: block_local_name(&synth.path).to_string(),

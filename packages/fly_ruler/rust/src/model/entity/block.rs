@@ -29,17 +29,17 @@ pub struct BlockData {
     // Metadata
     name: String,
 
-    /// Hierarchy
+    /// 层次结构
     parent: SystemId,
 
-    /// Ports
+    /// 端口
     inputs: Vec<PortId>,
     outputs: Vec<PortId>,
     continuous_states: Vec<PortId>,
     discrete_states: Vec<PortId>,
     parameters: Vec<PortId>,
 
-    /// Relationships
+    /// 关系
     ports: HashMap<String, PortId>,
 }
 

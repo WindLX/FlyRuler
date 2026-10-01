@@ -1,8 +1,7 @@
-//! FlyRuler error handling module
+//! FlyRuler 错误处理模块
 //!
-//! Defines all error types used throughout the FlyRuler system with rich diagnostic information
-//! powered by the `miette` crate. Each error variant includes an error code, helpful messages,
-//! and contextual information to aid debugging.
+//! 定义 FlyRuler 系统中使用的全部错误类型，并借助 `miette` crate 提供丰富的诊断信息。
+//! 每个错误变体都包含错误码、有帮助的消息以及上下文信息，以辅助调试。
 
 use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme};
 use pyo3::exceptions::PyValueError;
@@ -11,7 +10,7 @@ use thiserror::Error;
 
 use crate::ids::{BlockId, PortId, SystemId};
 
-/// All FlyRuler system error types.
+/// FlyRuler 系统的全部错误类型。
 #[derive(Error, Debug, Diagnostic)]
 pub enum FlyRulerError {
     // System-related errors
@@ -386,7 +385,7 @@ pub enum FlyRulerError {
         state_name: String,
     },
 
-    /// Internal compiler error — should never occur in valid user code.
+    /// 内部编译器错误 —— 合法用户代码中不应出现。
     #[error("Internal compiler error: {message}")]
     #[diagnostic(
         code(flyruler::internal::error),
@@ -435,8 +434,10 @@ fn render_python_report(err: &FlyRulerError) -> String {
     fallback
 }
 
+/// 以 [`FlyRulerError`] 为错误类型的便捷 `Result` 别名。
 pub type FlyRulerResult<T> = Result<T, FlyRulerError>;
 
+/// 将编译错误转换为 Python 可见的 `PyResult`。
 pub trait IntoPyResult<T> {
     fn into_py(self) -> PyResult<T>;
 }

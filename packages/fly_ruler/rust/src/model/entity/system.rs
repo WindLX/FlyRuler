@@ -22,23 +22,23 @@ use crate::ids::{BlockId, PortId, SystemId};
 ///
 /// 子系统支持嵌套结构，形成树形组织：
 /// ```text
-/// Root System (parent = None)
-/// ├── SubSystem 1 (parent = Root)
-/// │   ├── Block 1
-/// │   └── Block 2
-/// └── SubSystem 2 (parent = Root)
-///     ├── Block 3
-///     └── SubSystem 3 (parent = SubSystem 2)
+/// 根系统（parent = None）
+/// ├── 子系统 1（parent = Root）
+/// │   ├── 块 1
+/// │   └── 块 2
+/// └── 子系统 2（parent = Root）
+///     ├── 块 3
+///     └── 子系统 3（parent = SubSystem 2）
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemData {
-    /// Metadata
+    /// 元数据
     name: String,
 
-    /// Hierarchy
+    /// 层次结构
     parent: Option<SystemId>,
 
-    /// Relationships
+    /// 关系
     children_systems: HashMap<String, SystemId>,
     children_blocks: HashMap<String, BlockId>,
     inputs: HashMap<String, PortId>,

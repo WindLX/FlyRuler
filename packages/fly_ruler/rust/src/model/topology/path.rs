@@ -1,4 +1,4 @@
-//! Path resolution methods for Topology.
+//! Topology 的路径解析方法。
 
 use crate::ids::{BlockId, PortId, SystemId};
 use crate::model::entity::PortOwner;

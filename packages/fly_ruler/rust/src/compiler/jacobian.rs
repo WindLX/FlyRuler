@@ -1,11 +1,10 @@
-//! Compilation of deferred system-level Jacobian queries.
+//! 延迟系统级 Jacobian 查询的编译。
 //!
-//! A Jacobian query is deliberately not an ordinary expression op. Its target
-//! may live several Blocks below the declaring system, and JAX must receive a
-//! callable that recomputes that dependency closure with an independent `wrt`
-//! value. This module therefore expands physical routing and Block output
-//! expressions once, before topology materialization, and records a typed
-//! program consumed by backend code generation.
+//! Jacobian 查询刻意不作为普通表达式算子。其目标可能位于声明
+//! 系统下方数层 Block 中，且 JAX 必须收到一个能以独立 `wrt`
+//! 值重新计算该依赖闭包的可调用对象。因此本模块在拓扑物化
+//! 之前先展开一次物理路由与 Block 输出表达式，并记录一个供
+//! 后端代码生成消费的类型化程序。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -15,12 +14,12 @@ use crate::error::{FlyRulerError, FlyRulerResult};
 use crate::ir::{ExprNode, JacobianRequestIr, PortDecl, SignalKind, SystemIr};
 use crate::model::path::make_port_path;
 
-/// Fully resolved derivative program for one synthetic Jacobian Block.
+/// 一个合成 Jacobian Block 的完整解析导数程序。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JacobianPlan {
     pub request: JacobianRequestIr,
     pub expression: ExprNode,
-    /// `(original physical path, local query input name)` in stable order.
+    /// 按稳定顺序排列的 `(原始物理路径, 查询局部输入名)`。
     pub leaf_inputs: Vec<(String, String)>,
 }
 
@@ -30,9 +29,8 @@ struct Expander<'a> {
     outputs: &'a HashMap<String, &'a ExprNode>,
     scope_path: &'a str,
     wrt_path: &'a str,
-    /// Physical producer equivalent to `wrt_path` when the public query uses
-    /// a System output proxy. Dependency expressions refer to that producer,
-    /// not to the downstream proxy connection.
+    /// 当公开查询使用 System 输出代理时，`wrt_path` 对应的
+    /// 物理生产者。依赖表达式引用该生产者，而非下游代理连接。
     wrt_source_path: String,
     leaves: BTreeSet<String>,
     active_outputs: HashSet<String>,
@@ -182,7 +180,7 @@ impl<'a> Expander<'a> {
     }
 }
 
-/// Expand every query and add explicit leaf-input topology to its synthetic Block.
+/// 展开每个查询，并把显式叶输入拓扑加入其合成 Block。
 pub(crate) fn prepare_jacobian_queries(ir: &mut SystemIr) -> FlyRulerResult<Vec<JacobianPlan>> {
     let signals = ir.signal_index();
     let connections = ir
@@ -272,12 +270,12 @@ pub(crate) fn prepare_jacobian_queries(ir: &mut SystemIr) -> FlyRulerResult<Vec<
     Ok(plans)
 }
 
-/// Borrow only the expression roots required by derivative expansion.
+/// 只借用导数展开所需的表达式根。
 ///
-/// `SystemIr::flatten_blocks()` intentionally returns owned Blocks for general
-/// compiler consumers. Using it here would clone every large aerodynamic
-/// expression before we even know which output a query targets. This recursive
-/// read-only view keeps preparation proportional to the actual query closure.
+/// `SystemIr::flatten_blocks()` 有意为通用编译器消费者返回拥有所有权的
+/// Block。若在此使用它会克隆每个大型气动表达式，而此时我们甚至
+/// 还不知道查询针对哪个输出。这个递归只读视图使准备开销与
+/// 实际查询闭包成正比。
 fn collect_query_sources<'a>(
     ir: &'a SystemIr,
     outputs: &mut HashMap<String, &'a ExprNode>,

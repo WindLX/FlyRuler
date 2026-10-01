@@ -1,15 +1,15 @@
-//! Semantic kind enums for the IR layer.
+//! IR 层的语义 kind 枚举。
 //!
-//! These are the strongly-typed counterparts of the string-based
-//! `signal_kind` and `resource_kind` fields in the JSON schema.
+//! 它们是 JSON schema 中基于字符串的
+//! `signal_kind` 与 `resource_kind` 字段的强类型对应物。
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// The semantic kind of a signal / port.
+/// 信号 / 端口的语义 kind。
 ///
-/// Mirrors the Python `SignalKind` literal type in `core/ir/expr.py`.
+/// 镜像 `core/ir/expr.py` 中 Python 的 `SignalKind` 字面量类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SignalKind {
     #[serde(rename = "input")]
@@ -33,7 +33,7 @@ pub enum SignalKind {
 }
 
 impl SignalKind {
-    /// Return `true` if this kind is a physical port (not an expr/const node).
+    /// 该 kind 是否为物理端口（而非 expr/const 节点）。
     pub(crate) fn is_physical(&self) -> bool {
         !matches!(self, SignalKind::Expr | SignalKind::Const)
     }
@@ -56,7 +56,7 @@ impl fmt::Display for SignalKind {
     }
 }
 
-/// The kind of a resource (interpolator, lookup table, etc.).
+/// 资源（interpolator、查找表等）的 kind。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ResourceKind {
     #[serde(rename = "interpolator")]

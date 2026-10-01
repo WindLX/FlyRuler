@@ -1,10 +1,8 @@
-//! FFI layer for the compiler.
+//! 编译器 FFI 层：Rust 编译入口与 Python 可见的编译产物包装。
 //!
-//! This module keeps the Rust compiler entry points and the Python-facing
-//! `PyCompiledPlan` wrapper together.  The heavy work stays in pure Rust
-//! (`ir` + `compiler`); PyO3 code only adapts inputs and exposes
-//! read-only compiled metadata to Python.
-
+//! 真正的编译工作留在纯 Rust 的 `ir` 与 `compiler` 模块里；本模块只把
+//! `PyIrBuilder` 的 IR 转成 `CompiledPlan`，并把只读的编译元数据（路由、布局、
+//! 调度、执行切面、块程序、Jacobian 计划、诊断）适配成 Python 对象。
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -42,31 +40,41 @@ use crate::ir::ops::OP_REGISTRY;
 use crate::ir::{ExprNode, IndexItem, OutputSource, SystemIr};
 use crate::model::types::{Dimension, Manifold, SO3Representation};
 
-/// Python-facing port metadata (strongly typed).
+/// Python 侧的端口元数据，字段与 Rust 的 `PortMetadata` 一一对应。
 #[pyclass]
 pub struct PyPortMetadata {
+    /// 端口名。
     #[pyo3(get)]
     pub name: String,
+    /// 端口在系统里的完整路径。
     #[pyo3(get)]
     pub path: String,
+    /// 端口维度。
     #[pyo3(get)]
     pub dim: Vec<usize>,
+    /// 端口数据类型名。
     #[pyo3(get)]
     pub dtype: String,
+    /// 量纲单位。
     #[pyo3(get)]
     pub unit: String,
+    /// 端口说明文本。
     #[pyo3(get)]
     pub description: String,
+    /// 参数端口的默认值，非参数端口为 `None`。
     #[pyo3(get)]
     pub default_value: Option<Py<PyAny>>,
+    /// 流形名（如 `SO3`），无流形时为 `None`。
     #[pyo3(get)]
     pub manifold: Option<String>,
+    /// 流形表示名（如四元数或旋转矩阵），无表示时为 `None`。
     #[pyo3(get)]
     pub representation: Option<String>,
 }
 
 #[pymethods]
 impl PyPortMetadata {
+    /// 显示端口名、路径与维度。
     fn __repr__(&self) -> String {
         format!(
             "PyPortMetadata(name='{}', path='{}', dim={:?})",
@@ -75,24 +83,30 @@ impl PyPortMetadata {
     }
 }
 
+/// Python 侧的表达式节点包装，持有 Rust `ExprNode` 并按键暴露只读视图。
 #[pyclass]
 #[derive(Clone)]
 pub struct PyExprNode {
     inner: ExprNode,
 }
 
-/// Python view of a statically typed normal-index selector.
+/// Python 侧的静态索引选择器，对应 `IndexItem` 的整数或切片形式。
 #[pyclass]
 #[derive(Clone)]
 pub struct PyIndexItem {
+    /// 选择器种类：`"integer"` 或 `"slice"`。
     #[pyo3(get)]
     pub kind: String,
+    /// 整数选择器的值，切片时为 `None`。
     #[pyo3(get)]
     pub value: Option<isize>,
+    /// 切片的起点，整数选择器时为 `None`。
     #[pyo3(get)]
     pub start: Option<isize>,
+    /// 切片的终点，整数选择器时为 `None`。
     #[pyo3(get)]
     pub stop: Option<isize>,
+    /// 切片的步长，整数选择器时为 `None`。
     #[pyo3(get)]
     pub step: Option<isize>,
 }
@@ -120,6 +134,7 @@ impl From<&IndexItem> for PyIndexItem {
 
 #[pymethods]
 impl PyExprNode {
+    /// 节点种类：`list`、`index`、`expr`、`signal`、`literal` 或 `resource`。
     #[getter]
     pub fn kind(&self) -> &'static str {
         match self.inner {
@@ -132,6 +147,7 @@ impl PyExprNode {
         }
     }
 
+    /// 信号或资源的名字，其它节点为 `None`。
     #[getter]
     pub fn name(&self) -> Option<String> {
         match &self.inner {
@@ -141,6 +157,7 @@ impl PyExprNode {
         }
     }
 
+    /// 信号或资源的完整路径，其它节点为 `None`。
     #[getter]
     pub fn path(&self) -> Option<String> {
         match &self.inner {
@@ -150,6 +167,7 @@ impl PyExprNode {
         }
     }
 
+    /// 信号种类，非信号节点为 `None`。
     #[getter]
     pub fn signal_kind(&self) -> Option<String> {
         match &self.inner {
@@ -158,6 +176,7 @@ impl PyExprNode {
         }
     }
 
+    /// 信号的维度，非信号节点为 `None`。
     #[getter]
     pub fn dim(&self) -> Option<Vec<usize>> {
         match &self.inner {
@@ -166,6 +185,7 @@ impl PyExprNode {
         }
     }
 
+    /// 节点数据类型：信号与字面量取自身 dtype，表达式取可选 dtype。
     #[getter]
     pub fn dtype(&self) -> Option<String> {
         match &self.inner {
@@ -176,6 +196,7 @@ impl PyExprNode {
         }
     }
 
+    /// 信号单位，非信号节点为 `None`。
     #[getter]
     pub fn unit(&self) -> Option<String> {
         match &self.inner {
@@ -184,6 +205,7 @@ impl PyExprNode {
         }
     }
 
+    /// 信号说明文本，非信号节点为 `None`。
     #[getter]
     pub fn description(&self) -> Option<String> {
         match &self.inner {
@@ -192,6 +214,7 @@ impl PyExprNode {
         }
     }
 
+    /// 信号绑定的表达式，无绑定或非信号节点时为 `None`。
     #[getter]
     pub fn expr(&self) -> Option<PyExprNode> {
         match &self.inner {
@@ -202,6 +225,7 @@ impl PyExprNode {
         }
     }
 
+    /// 表达式标识，信号与表达式节点可能带有。
     #[getter]
     pub fn expr_id(&self) -> Option<String> {
         match &self.inner {
@@ -211,6 +235,7 @@ impl PyExprNode {
         }
     }
 
+    /// 算子名，仅表达式节点有。
     #[getter]
     pub fn op(&self) -> Option<String> {
         match &self.inner {
@@ -219,6 +244,7 @@ impl PyExprNode {
         }
     }
 
+    /// 算子的位置参数，仅表达式节点有。
     #[getter]
     pub fn args(&self) -> Option<Vec<PyExprNode>> {
         match &self.inner {
@@ -229,6 +255,7 @@ impl PyExprNode {
         }
     }
 
+    /// 算子的关键字参数，仅表达式节点有。
     #[getter]
     pub fn kwargs(&self) -> Option<HashMap<String, PyExprNode>> {
         match &self.inner {
@@ -242,6 +269,7 @@ impl PyExprNode {
         }
     }
 
+    /// 表达式或字面量的形状，其它节点为 `None`。
     #[getter]
     pub fn shape(&self) -> Option<Vec<usize>> {
         match &self.inner {
@@ -251,6 +279,7 @@ impl PyExprNode {
         }
     }
 
+    /// 字面量的值（已转成 Python 对象），非字面量为 `None`。
     #[getter]
     pub fn value(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         match &self.inner {
@@ -259,6 +288,7 @@ impl PyExprNode {
         }
     }
 
+    /// 列表节点的元素，非列表节点为 `None`。
     #[getter]
     pub fn items(&self) -> Option<Vec<PyExprNode>> {
         match &self.inner {
@@ -267,6 +297,7 @@ impl PyExprNode {
         }
     }
 
+    /// 索引节点的选择器列表，非索引节点为 `None`。
     #[getter]
     pub fn index_items(&self) -> Option<Vec<PyIndexItem>> {
         match &self.inner {
@@ -275,6 +306,7 @@ impl PyExprNode {
         }
     }
 
+    /// 资源种类，仅资源节点有。
     #[getter]
     pub fn resource_kind(&self) -> Option<String> {
         match &self.inner {
@@ -283,6 +315,7 @@ impl PyExprNode {
         }
     }
 
+    /// 字面量的值，或资源节点的空字典；其它节点为 `None`。
     #[getter]
     pub fn data(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         match &self.inner {
@@ -292,6 +325,7 @@ impl PyExprNode {
         }
     }
 
+    /// 把节点递归转成 Python dict。
     pub fn to_dict(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         expr_node_to_py(&self.inner, py)
     }
@@ -303,66 +337,92 @@ impl PyExprNode {
     }
 }
 
+/// 块程序里的一条路径化表达式条目。
 #[pyclass]
 #[derive(Clone)]
 pub struct PyBlockProgramEntry {
+    /// 表达式的完整路径。
     #[pyo3(get)]
     pub path: String,
+    /// 路径的末段名字。
     #[pyo3(get)]
     pub name: String,
+    /// 该路径上的表达式。
     #[pyo3(get)]
     pub expr: PyExprNode,
 }
 
+/// 单个块的编译产物视图，按用途分组暴露表达式。
 #[pyclass]
 #[derive(Clone)]
 pub struct PyBlockProgram {
+    /// 块路径。
     #[pyo3(get)]
     pub path: String,
+    /// 状态输出名到表达式的映射。
     #[pyo3(get)]
     pub state_outputs: HashMap<String, PyExprNode>,
+    /// 输入输出名到表达式的映射。
     #[pyo3(get)]
     pub input_outputs: HashMap<String, PyExprNode>,
+    /// 连续状态导数条目。
     #[pyo3(get)]
     pub dynamics_entries: Vec<PyBlockProgramEntry>,
+    /// 离散状态递推条目。
     #[pyo3(get)]
     pub next_step_entries: Vec<PyBlockProgramEntry>,
+    /// 约束表达式条目。
     #[pyo3(get)]
     pub constraint_entries: Vec<PyBlockProgramEntry>,
+    /// 作用量名到表达式的映射。
     #[pyo3(get)]
     pub effects: HashMap<String, PyExprNode>,
+    /// 作用量名到其输出路径的映射。
     #[pyo3(get)]
     pub effect_output_paths: HashMap<String, String>,
 }
 
-/// Python-facing derivative query consumed by backend code generation.
+/// Python 侧的导数查询计划，供后端代码生成消费。
 #[pyclass]
 #[derive(Clone)]
 pub struct PyJacobianPlan {
+    /// 导数查询名。
     #[pyo3(get)]
     pub name: String,
+    /// 所属块路径。
     #[pyo3(get)]
     pub block_path: String,
+    /// 结果路径。
     #[pyo3(get)]
     pub result_path: String,
+    /// 被求导的输出路径。
     #[pyo3(get)]
     pub output_path: String,
+    /// 求导变量路径。
     #[pyo3(get)]
     pub wrt_path: String,
+    /// 输出形状。
     #[pyo3(get)]
     pub output_shape: Vec<usize>,
+    /// 求导变量形状。
     #[pyo3(get)]
     pub wrt_shape: Vec<usize>,
+    /// 输出的流形名。
     #[pyo3(get)]
     pub output_manifold: String,
+    /// 求导变量的流形名。
     #[pyo3(get)]
     pub wrt_manifold: String,
+    /// 输出的流形表示，无则为 `None`。
     #[pyo3(get)]
     pub output_representation: Option<String>,
+    /// 求导变量的流形表示，无则为 `None`。
     #[pyo3(get)]
     pub wrt_representation: Option<String>,
+    /// 导数表达式。
     #[pyo3(get)]
     pub expression: PyExprNode,
+    /// 叶子输入列表，元素为 `(路径, 名字)` 对。
     #[pyo3(get)]
     pub leaf_inputs: Vec<(String, String)>,
 }
@@ -388,22 +448,29 @@ impl From<&JacobianPlan> for PyJacobianPlan {
     }
 }
 
-/// Path-keyed expression roots retained for one block in an internal kernel.
+/// 一个块在一次生成内核里保留的路径化表达式根。
 #[pyclass]
 #[derive(Clone)]
 pub struct PyBlockExecutionSlice {
+    /// 块路径。
     #[pyo3(get)]
     pub block_path: String,
+    /// 状态输出路径列表。
     #[pyo3(get)]
     pub state_outputs: Vec<String>,
+    /// 输入输出路径列表。
     #[pyo3(get)]
     pub input_outputs: Vec<String>,
+    /// 导数路径列表。
     #[pyo3(get)]
     pub dynamics: Vec<String>,
+    /// 递推路径列表。
     #[pyo3(get)]
     pub next_step: Vec<String>,
+    /// 约束路径列表。
     #[pyo3(get)]
     pub constraints: Vec<String>,
+    /// 作用量路径列表。
     #[pyo3(get)]
     pub effects: Vec<String>,
 }
@@ -422,10 +489,11 @@ impl From<&BlockExecutionSlice> for PyBlockExecutionSlice {
     }
 }
 
-/// Schedule-ordered block roots for one generated execution kernel.
+/// 某个生成执行内核里按调度排序的块根集合。
 #[pyclass]
 #[derive(Clone)]
 pub struct PyExecutionSlice {
+    /// 该切面包含的块，按执行顺序排列。
     #[pyo3(get)]
     pub blocks: Vec<PyBlockExecutionSlice>,
 }
@@ -542,29 +610,31 @@ fn compile_system_ir_inner(mut system_ir: SystemIr) -> PyResult<PyCompiledPlan> 
     }))
 }
 
-/// Python-facing compiler entry points.
+/// Python 侧的编译器入口。
 #[pyclass]
 pub struct PyCompiler;
 
 #[pymethods]
 impl PyCompiler {
+    /// 创建无状态的编译器实例。
     #[new]
     fn new() -> Self {
         Self
     }
 
-    /// Compile directly from a PyIrBuilder (no JSON roundtrip).
+    /// 直接从 `PyIrBuilder` 当前的 IR 编译，跳过 JSON 往返。
     #[staticmethod]
     pub fn compile_from_builder(builder: PyRef<'_, PyIrBuilder>) -> PyResult<PyCompiledPlan> {
         compile_system_ir_inner(builder.ir.clone())
     }
 
+    /// 显示编译器名。
     fn __repr__(&self) -> String {
         "PyCompiler".to_string()
     }
 }
 
-/// Python-facing result of `PyCompiler` compilation.
+/// Python 侧的编译结果，包装 Rust `CompiledPlan` 并提供只读访问。
 #[pyclass]
 pub struct PyCompiledPlan {
     inner: CompiledPlan,
@@ -580,21 +650,22 @@ struct CompiledPlanEnvelope {
 }
 
 impl PyCompiledPlan {
+    /// 用已编译的 `CompiledPlan` 构造包装对象。
     pub fn new(inner: CompiledPlan) -> Self {
         Self { inner }
     }
 
-    /// Build signal_to_port → port_to_path reverse mapping (Arc-shared).
+    /// 构建 signal_to_port → port_to_path 反向映射（Arc 共享）。
     fn port_to_path(&self) -> crate::ffi::runtime::PortPathMap {
         build_port_to_path(&self.inner.signal_to_port)
     }
 
-    /// Build a shared Arc<path → PortId> forward mapping for reverse lookups.
+    /// 构建共享的 Arc<path → PortId> 正向映射，用于反向查找。
     fn path_to_port_arc(&self) -> Arc<HashMap<String, PortId>> {
         Arc::new(self.inner.signal_to_port.clone())
     }
 
-    /// Build block_id → block_path map from the execution plan.
+    /// 由执行计划构建 block_id → block_path 映射。
     fn block_path_map(&self) -> crate::ffi::runtime::BlockPathMap {
         Arc::new(
             self.inner
@@ -610,7 +681,7 @@ impl PyCompiledPlan {
         )
     }
 
-    /// Build block_path → block_id reverse map.
+    /// 构建 block_path → block_id 反向映射。
     fn path_to_block_arc(&self) -> Arc<HashMap<String, crate::ids::BlockId>> {
         Arc::new(
             self.inner
@@ -629,7 +700,7 @@ impl PyCompiledPlan {
 
 #[pymethods]
 impl PyCompiledPlan {
-    /// Serialize the complete compiled plan as a versioned zstd payload.
+    /// 把完整编译产物序列化为带版本号的 zstd 载荷。
     pub fn to_artifact_bytes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let envelope = CompiledPlanEnvelope {
             schema_version: COMPILED_PLAN_SCHEMA_VERSION,
@@ -643,7 +714,7 @@ impl PyCompiledPlan {
         Ok(PyBytes::new(py, &compressed))
     }
 
-    /// Restore a compiled plan previously produced by `to_artifact_bytes`.
+    /// 从 `to_artifact_bytes` 产生的字节恢复编译产物，版本不符时报错。
     #[staticmethod]
     pub fn from_artifact_bytes(data: &[u8]) -> PyResult<Self> {
         let encoded = zstd::stream::decode_all(data)
@@ -664,6 +735,7 @@ impl PyCompiledPlan {
 
     // --- Analysis getters (path-keyed) ---
 
+    /// 路径化的路由表，无路由信息时为 `None`。
     #[getter]
     pub fn routing(&self) -> Option<PyRouting> {
         self.inner
@@ -672,6 +744,7 @@ impl PyCompiledPlan {
             .map(|r| PyRouting::new(r.clone(), self.port_to_path(), self.path_to_port_arc()))
     }
 
+    /// 路径化的向量布局，无布局信息时为 `None`。
     #[getter]
     pub fn layout(&self) -> Option<PyVectorLayout> {
         self.inner
@@ -680,6 +753,7 @@ impl PyCompiledPlan {
             .map(|l| PyVectorLayout::new(l.clone(), self.port_to_path()))
     }
 
+    /// 执行计划里的块上下文列表，已展开路径化端口映射。
     #[getter]
     pub fn contexts(&self) -> Vec<PyBlockContext> {
         let port_to_path = self.port_to_path();
@@ -696,26 +770,31 @@ impl PyCompiledPlan {
             .unwrap_or_default()
     }
 
+    /// 连续状态导数内核的块切面。
     #[getter]
     pub fn dynamics_slice(&self) -> PyExecutionSlice {
         PyExecutionSlice::from(&self.inner.execution_slices.dynamics)
     }
 
+    /// 离散状态递推内核的块切面。
     #[getter]
     pub fn transition_slice(&self) -> PyExecutionSlice {
         PyExecutionSlice::from(&self.inner.execution_slices.transition)
     }
 
+    /// 约束内核的块切面。
     #[getter]
     pub fn constraint_slice(&self) -> PyExecutionSlice {
         PyExecutionSlice::from(&self.inner.execution_slices.constraint)
     }
 
+    /// 输出观测内核的块切面。
     #[getter]
     pub fn observation_slice(&self) -> PyExecutionSlice {
         PyExecutionSlice::from(&self.inner.execution_slices.observation)
     }
 
+    /// 连续状态变量切片计划。
     #[getter]
     pub fn continuous_states_plan(&self) -> Option<PySlicePlan> {
         self.inner
@@ -724,6 +803,7 @@ impl PyCompiledPlan {
             .map(|plan| PySlicePlan::new(plan.continuous_states_plan.clone()))
     }
 
+    /// 连续状态导数变量切片计划。
     #[getter]
     pub fn continuous_tangents_plan(&self) -> Option<PySlicePlan> {
         self.inner
@@ -732,6 +812,7 @@ impl PyCompiledPlan {
             .map(|plan| PySlicePlan::new(plan.continuous_tangents_plan.clone()))
     }
 
+    /// 离散状态变量切片计划。
     #[getter]
     pub fn discrete_states_plan(&self) -> Option<PySlicePlan> {
         self.inner
@@ -740,6 +821,7 @@ impl PyCompiledPlan {
             .map(|plan| PySlicePlan::new(plan.discrete_states_plan.clone()))
     }
 
+    /// 参数变量切片计划。
     #[getter]
     pub fn parameters_plan(&self) -> Option<PySlicePlan> {
         self.inner
@@ -748,6 +830,7 @@ impl PyCompiledPlan {
             .map(|plan| PySlicePlan::new(plan.parameters_plan.clone()))
     }
 
+    /// 输入变量切片计划。
     #[getter]
     pub fn inputs_plan(&self) -> Option<PySlicePlan> {
         self.inner
@@ -756,6 +839,7 @@ impl PyCompiledPlan {
             .map(|plan| PySlicePlan::new(plan.inputs_plan.clone()))
     }
 
+    /// 输出变量切片计划。
     #[getter]
     pub fn outputs_plan(&self) -> Option<PySlicePlan> {
         self.inner
@@ -764,7 +848,7 @@ impl PyCompiledPlan {
             .map(|plan| PySlicePlan::new(plan.outputs_plan.clone()))
     }
 
-    /// Execution order as stable block paths.
+    /// 按稳定块路径给出的执行顺序。
     #[getter]
     pub fn execution_order(&self) -> Vec<String> {
         self.inner
@@ -779,10 +863,7 @@ impl PyCompiledPlan {
             .unwrap_or_default()
     }
 
-    /// Full `ExecutionSchedule` with dependency graph (path-keyed).
-    ///
-    /// Superset of `execution_order`: also exposes `dependencies_of`,
-    /// `dependents_of`, `position`, and iteration.
+    /// 完整的 `ExecutionSchedule`（路径化），是 `execution_order` 的超集，另含依赖查询与位置查询。
     #[getter]
     pub fn execution_schedule(&self) -> Option<PyExecutionSchedule> {
         self.inner.schedule.as_ref().map(|schedule| {
@@ -794,6 +875,7 @@ impl PyCompiledPlan {
         })
     }
 
+    /// 连续状态 `x` 的变量空间计划，无执行计划时为 `None`。
     #[getter]
     pub fn x_plan(&self, py: Python<'_>) -> PyResult<Option<PyVariableSpacePlan>> {
         self.inner
@@ -811,6 +893,7 @@ impl PyCompiledPlan {
             .transpose()
     }
 
+    /// 连续状态导数 `xdot` 的变量空间计划。
     #[getter]
     pub fn xdot_plan(&self, py: Python<'_>) -> PyResult<Option<PyVariableSpacePlan>> {
         self.inner
@@ -828,6 +911,7 @@ impl PyCompiledPlan {
             .transpose()
     }
 
+    /// 离散状态 `xd` 的变量空间计划。
     #[getter]
     pub fn xd_plan(&self, py: Python<'_>) -> PyResult<Option<PyVariableSpacePlan>> {
         self.inner
@@ -845,6 +929,7 @@ impl PyCompiledPlan {
             .transpose()
     }
 
+    /// 输入 `u` 的变量空间计划。
     #[getter]
     pub fn u_plan(&self, py: Python<'_>) -> PyResult<Option<PyVariableSpacePlan>> {
         self.inner
@@ -862,6 +947,7 @@ impl PyCompiledPlan {
             .transpose()
     }
 
+    /// 参数 `p` 的变量空间计划。
     #[getter]
     pub fn p_plan(&self, py: Python<'_>) -> PyResult<Option<PyVariableSpacePlan>> {
         self.inner
@@ -879,6 +965,7 @@ impl PyCompiledPlan {
             .transpose()
     }
 
+    /// 输出 `y` 的变量空间计划。
     #[getter]
     pub fn y_plan(&self, py: Python<'_>) -> PyResult<Option<PyVariableSpacePlan>> {
         self.inner
@@ -896,6 +983,7 @@ impl PyCompiledPlan {
             .transpose()
     }
 
+    /// 作用量变量空间计划。
     #[getter]
     pub fn effect_plan(&self) -> PyVariableSpacePlan {
         build_effect_space_plan("effects", &self.inner.effect_layout)
@@ -903,7 +991,7 @@ impl PyCompiledPlan {
 
     // --- Materialization getters (path-keyed) ---
 
-    /// Get diagnostics as a list of typed PyDiagnostic objects.
+    /// 诊断信息列表，元素为类型化的 `PyDiagnostic`。
     #[getter]
     pub fn diagnostics_list(&self) -> Vec<PyDiagnostic> {
         self.inner
@@ -913,7 +1001,7 @@ impl PyCompiledPlan {
             .collect()
     }
 
-    /// Get block programs as a dict[block_path, PyBlockProgram].
+    /// 块路径到 `PyBlockProgram` 的字典。
     #[getter]
     pub fn block_programs(&self) -> HashMap<String, PyBlockProgram> {
         let mut result = HashMap::new();
@@ -923,6 +1011,7 @@ impl PyCompiledPlan {
         result
     }
 
+    /// 导数查询计划列表。
     #[getter]
     pub fn jacobian_plans(&self) -> Vec<PyJacobianPlan> {
         self.inner
@@ -932,7 +1021,7 @@ impl PyCompiledPlan {
             .collect()
     }
 
-    /// Get a single block program by block path.
+    /// 按块路径取单个块程序，不存在时为 `None`。
     pub fn block_program(&self, block_path: &str) -> Option<PyBlockProgram> {
         self.inner
             .block_programs
@@ -940,7 +1029,7 @@ impl PyCompiledPlan {
             .map(PyBlockProgram::from_program)
     }
 
-    /// Get a single block interface by block path.
+    /// 按块路径取单个块接口，不存在时为 `None`；返回对象用块程序路径填充 `type_id`。
     pub fn block_interface(&self, block_path: &str) -> Option<PyBlockInterface> {
         self.inner.block_interfaces.get(block_path).map(|iface| {
             let mut py_iface = PyBlockInterface::from_block_interface(iface);
@@ -954,7 +1043,7 @@ impl PyCompiledPlan {
         })
     }
 
-    /// Get port metadata for a given port path as a typed PyPortMetadata.
+    /// 按端口路径取类型化端口元数据，不存在时为 `None`；SO3 流形会补出表示名。
     pub fn port_metadata(&self, py: Python<'_>, port_path: &str) -> Option<PyPortMetadata> {
         self.inner
             .port_metadata
@@ -983,7 +1072,7 @@ impl PyCompiledPlan {
             })
     }
 
-    /// Get parameter default value for a given port path.
+    /// 按端口路径取参数默认值，不存在时为 `None`。
     pub fn param_default(&self, py: Python<'_>, port_path: &str) -> Option<Py<PyAny>> {
         self.inner
             .param_defaults
@@ -991,7 +1080,7 @@ impl PyCompiledPlan {
             .and_then(|v| serde_json_to_py(v, py).ok())
     }
 
-    /// Get all parameter defaults as a dict.
+    /// 全部参数默认值的路径到值字典。
     #[getter]
     pub fn param_defaults(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let dict = PyDict::new(py);
@@ -1001,7 +1090,7 @@ impl PyCompiledPlan {
         Ok(dict.into())
     }
 
-    /// Get all resource payloads as a dict[path, resource-data].
+    /// 全部资源载荷的路径到数据字典，含 kind、path、name、data、grid_points、values、method、n_out、output_shape。
     #[getter]
     pub fn resources(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let dict = PyDict::new(py);
@@ -1028,8 +1117,7 @@ impl PyCompiledPlan {
         Ok(dict.into())
     }
 
-    /// Get output source classification for a block by path.
-    /// Returns dict[output_name, "state" | "input"].
+    /// 按块路径给出输出来源分类，值为 `"state"` 或 `"input"`；块不存在时为 `None`。
     pub fn output_sources(&self, block_path: &str) -> Option<HashMap<String, String>> {
         self.inner.block_interfaces.get(block_path).map(|iface| {
             iface
@@ -1046,17 +1134,19 @@ impl PyCompiledPlan {
         })
     }
 
-    /// Static effect layout (computed from effects IR — no dummy-data execution needed).
+    /// 静态作用量布局，由 IR 直接算出，无需执行哑数据。
     #[getter]
     pub fn effect_layout(&self) -> PyEffectLayout {
         PyEffectLayout::new(self.inner.effect_layout.clone())
     }
 
+    /// 编译产物是否包含错误级诊断。
     #[getter]
     pub fn has_errors(&self) -> bool {
         self.inner.has_errors()
     }
 
+    /// 显示块数、x/z/p/u/y 各维长度以及诊断数。
     pub fn __repr__(&self) -> String {
         let (nx, nz, np, nu, ny) = if let Some(ref layout) = self.inner.layout {
             let dims = layout.dimensions();
