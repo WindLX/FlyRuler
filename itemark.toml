@@ -1,7 +1,7 @@
 language = "zh-CN"
 root = "itemark-records"
 
-# Itemark 是 FlyRuler 的事实、术语与工作事项的唯一事实源。
+# Itemark 管理关键事实与术语索引，以及唯一的工作事项记录；正式说明在 docs/。
 #
 # 一级 group 按子仓/子系统域划分：group 不嵌套、可混合 kind，且与事实源的
 # 路径前缀对齐，使"这条事实属于谁"和"谁负责提取"有同一个边界。
@@ -47,6 +47,9 @@ name = "graph"
 [[groups]]
 name = "docs"
 
+[[groups]]
+name = "viz"
+
 [[kinds]]
 name = "fact"
 description = "有来源、可核实、可被下游实现的仓库事实"
@@ -55,7 +58,7 @@ required_sections = ["事实陈述"]
 fields = [
   { name = "title", type = "string", required = true },
   { name = "source", type = "string", required = true },
-  { name = "source_kind", type = "enum", required = true, values = ["源码", "配置", "实测", "官方", "待核"] },
+  { name = "source_kind", type = "enum", required = true, values = ["文档", "源码", "配置", "实测", "官方", "待核"] },
   { name = "verification", type = "enum", required = true, values = ["unverified", "verified", "disputed"] },
 ]
 
