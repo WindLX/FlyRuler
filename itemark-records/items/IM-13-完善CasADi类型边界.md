@@ -18,7 +18,7 @@ completion_evidence: packages/fly_ruler/build/reports/im13-checks.log：core41/s
 
 ## 当前下一步
 
-由 IM-10 最终 wheel 隔离验收覆盖此类型修正；后续发现新的上游类型问题再按实际边界维护。
+类型修正已由IM-10最终六环境及glibc2.28完整wheel验收覆盖；上游类型后续变化按实际边界维护。
 
 ## 进展
 
