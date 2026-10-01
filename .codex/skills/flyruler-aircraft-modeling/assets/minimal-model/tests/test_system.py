@@ -9,7 +9,7 @@ from __MODEL_PACKAGE__.config import AircraftConfig
 from __MODEL_PACKAGE__.system import AircraftSystem, build_initial_state
 
 
-def _compile(cfg: AircraftConfig) -> fr.CompiledModel:
+def _compile(cfg: AircraftConfig) -> fr.CompiledModel[np.ndarray]:
     builder = AircraftSystem(cfg, name="Root")
     if not isinstance(builder, fr.PyIrBuilder):
         raise TypeError("AircraftSystem must build a top-level system")

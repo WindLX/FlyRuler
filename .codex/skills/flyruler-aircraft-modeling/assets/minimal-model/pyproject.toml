@@ -40,6 +40,7 @@ addopts = "-ra -q"
 [tool.mypy]
 python_version = "3.12"
 files = ["src/__MODEL_PACKAGE__", "tests", "examples"]
+strict = true
 
 [[tool.mypy.overrides]]
 module = ["casadi"]

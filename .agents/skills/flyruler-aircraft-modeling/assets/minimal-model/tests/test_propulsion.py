@@ -8,12 +8,6 @@ import numpy as np
 from __MODEL_PACKAGE__.blocks import Propulsion, PropulsionConfig
 
 
-def _compile(builder: fr.PyIrBuilder) -> fr.CompiledModel:
-    return fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="euler", dt=0.01)
-    ).compile(builder)
-
-
 def test_propulsion_accelerates_toward_throttle_command() -> None:
     @fr.system
     def System() -> None:
@@ -25,7 +19,9 @@ def test_propulsion_accelerates_toward_throttle_command() -> None:
     builder = System(name="Root")
     if not isinstance(builder, fr.PyIrBuilder):
         raise TypeError("System must build a top-level system")
-    model = _compile(builder)
+    model = fr.Compiler(
+        fr.CompilerSpec(backend=fr.backends.numpy, integrator="euler", dt=0.01)
+    ).compile(builder)
     x0 = model.x.build({"Root.propulsion::thrust_fraction": np.zeros(1)})
     x1, _xd, y, _effects = model.discrete_fn(
         0.0,

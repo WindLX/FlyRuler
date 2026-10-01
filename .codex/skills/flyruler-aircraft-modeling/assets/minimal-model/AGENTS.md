@@ -13,8 +13,9 @@
 
 ## Model Rules
 
-- Use SI units, NED/FRD frames, scalar-first quaternions, and complete FlyRuler paths.
-- Reuse std `RigidBody6DOF`, gravity, atmosphere, and wind Blocks; do not duplicate their equations.
+- Use SI units, NED/FRD frames, an explicit SO3 representation, and complete FlyRuler paths.
+- Reuse std `RigidBody6DOFQuaternion`/`RigidBody6DOFMatrix`, gravity, atmosphere, and wind Blocks; do not duplicate their equations.
 - Keep table axis order, unit conversions, sign conventions, and public layouts under numerical regression tests.
+- Expose noise/disturbance samples and bounded uncertainty as explicit inputs/parameters; do not draw randomness inside the model.
 - Add a regression for every new behavior. Keep external-reference generation separate from normal tests.
 - When writing Markdown, do not wrap an existing paragraph merely because a line is long.

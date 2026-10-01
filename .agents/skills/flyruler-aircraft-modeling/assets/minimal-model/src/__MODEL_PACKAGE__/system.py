@@ -7,10 +7,9 @@ import numpy as np
 from fly_ruler_std.blocks.physics import (
     ConstantGravity,
     ConstantGravityConfig,
-    RigidBody6DOF,
     RigidBody6DOFConfig,
+    RigidBody6DOFQuaternion,
 )
-from fly_ruler_std.libs.rotation import conjugate, rotate_vector
 
 from .blocks import Propulsion, PropulsionConfig
 from .config import AircraftConfig
@@ -30,7 +29,7 @@ def AircraftSystem(cfg: AircraftConfig = _DEFAULT_CONFIG) -> None:
         ),
         name="propulsion",
     )
-    eom = RigidBody6DOF(
+    eom = RigidBody6DOFQuaternion(
         RigidBody6DOFConfig(
             enable_geodetic_output=False,
             mass=cfg.mass_kg,
@@ -49,7 +48,7 @@ def AircraftSystem(cfg: AircraftConfig = _DEFAULT_CONFIG) -> None:
     )
 
     throttle >> propulsion.throttle
-    gravity_body = rotate_vector(conjugate(eom.quat_out), gravity.g_ned)
+    gravity_body = eom.DCM.T @ gravity.g_ned
     (propulsion.force_body + gravity_body) >> eom.force_body
     fr.math.vector([0.0, 0.0, 0.0]) >> eom.moment_body
 
@@ -64,7 +63,10 @@ def AircraftSystem(cfg: AircraftConfig = _DEFAULT_CONFIG) -> None:
     )
 
 
-def build_initial_state(model: fr.CompiledModel, cfg: AircraftConfig = _DEFAULT_CONFIG):
+def build_initial_state(
+    model: fr.CompiledModel[np.ndarray],
+    cfg: AircraftConfig = _DEFAULT_CONFIG,
+) -> np.ndarray:
     """Build a level, stationary initial state using full FlyRuler paths."""
 
     return model.x.build(
