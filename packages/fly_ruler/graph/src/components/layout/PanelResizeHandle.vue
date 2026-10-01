@@ -1,6 +1,16 @@
 <script setup lang="ts">
+// 本文件职责：左右面板的拖拽分隔条，按指针位移换算宽度并夹取到允许区间。
 import { onUnmounted } from 'vue'
 
+/**
+ * 组件对外属性。
+ *
+ * @property side 面板位于画布哪一侧，决定拖动方向。
+ * @property value 当前面板宽度（像素）。
+ * @property min 允许的最小宽度（像素）。
+ * @property max 允许的最大宽度（像素）。
+ * @property label 无障碍标签。
+ */
 const { side, value, min, max, label } = defineProps<{
   side: 'left' | 'right'
   value: number
@@ -9,6 +19,12 @@ const { side, value, min, max, label } = defineProps<{
   label: string
 }>()
 
+/**
+ * 组件对外事件。
+ *
+ * @event resize 拖动过程中持续触发，载荷为已夹取并取整的新宽度。
+ * @event resizeEnd 拖动结束时触发一次，载荷为最终宽度。
+ */
 const emit = defineEmits<{
   resize: [value: number]
   resizeEnd: [value: number]

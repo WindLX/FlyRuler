@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 本文件职责：Vue Flow 画布，注入节点/边并处理自动布局与选中。
 import { computed, nextTick, watch } from 'vue'
 import { VueFlow, useNodesInitialized, useVueFlow, type NodeMouseEvent } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'

@@ -1,3 +1,5 @@
+// 模块职责：前端入口，创建 Vue 应用并依次装配 Pinia、i18n 与全局样式后挂载到 `#app`。
+
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'

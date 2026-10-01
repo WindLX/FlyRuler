@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 本文件职责：通用下拉选择，从默认插槽的 option 子节点解析选项。
 import { ChevronDown } from 'lucide-vue-next'
 import {
   computed,
@@ -10,14 +11,21 @@ import {
   type VNodeArrayChildren,
 } from 'vue'
 
+/** 下拉选项的内部表示，由默认插槽中的 `option` 子节点解析而来。 */
 type SelectOption = {
   value: string
   label: string
   disabled: boolean
 }
 
+/** 双向绑定的选中值（`v-model`），必填。 */
 const modelValue = defineModel<string>({ required: true })
 
+/**
+ * 组件对外属性。
+ *
+ * @property label 可选的字段标签，显示在下拉框上方。
+ */
 const props = defineProps<{
   label?: string
 }>()

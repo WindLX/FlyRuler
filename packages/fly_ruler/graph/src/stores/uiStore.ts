@@ -1,14 +1,28 @@
+// 模块职责：保存界面级状态（主题、左右面板的开合与宽度、浮层提示、对话框），并把
+// 需要跨会话保留的部分写入 localStorage。
+
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { DialogPayload, ThemeMode, ToastItem } from '@/types'
 
+/** 浮层提示 id 的自增计数器，保证同一次会话内不重复。 */
 let toastId = 0
 
+/** 侧面板允许的最小宽度，单位为像素。 */
 export const PANEL_MIN_WIDTH = 240
+/** 侧面板允许的最大宽度，单位为像素。 */
 export const PANEL_MAX_WIDTH = 520
+/** 左面板的缺省宽度，单位为像素。 */
 export const DEFAULT_LEFT_PANEL_WIDTH = 300
+/** 右面板的缺省宽度，单位为像素。 */
 export const DEFAULT_RIGHT_PANEL_WIDTH = 320
 
+/**
+ * 把面板宽度夹到允许区间并取整。
+ *
+ * @param width 期望宽度，可为任意实数。
+ * @returns 落在 `PANEL_MIN_WIDTH` 与 `PANEL_MAX_WIDTH` 之间的整数宽度。
+ */
 export function clampPanelWidth(width: number): number {
   return Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, Math.round(width)))
 }
@@ -18,6 +32,13 @@ function storedPanelWidth(key: string, defaultWidth: number): number {
   return Number.isFinite(stored) && stored > 0 ? clampPanelWidth(stored) : defaultWidth
 }
 
+/**
+ * 界面状态 store：主题、左右面板的开合与宽度、浮层提示队列与对话框。
+ *
+ * 主题优先取 `fr-graph-theme`，否则跟随系统 `prefers-color-scheme`；面板宽度取
+ * `fr-graph-left-panel-width` / `fr-graph-right-panel-width` 并夹到允许区间。
+ * 提示在 4 秒后自动消失。
+ */
 export const useUiStore = defineStore('ui', () => {
   const theme = ref<ThemeMode>('light')
   const leftPanelOpen = ref(true)

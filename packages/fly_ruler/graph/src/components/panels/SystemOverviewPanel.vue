@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 本文件职责：左侧系统概览，列出当前层级的块、子系统与变量统计。
 import { computed } from 'vue'
 import { ArrowLeft, Box, ChevronRight, CircleDot, Layers, Route } from 'lucide-vue-next'
 import { useSystemStore } from '@/stores/systemStore'
@@ -7,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import type { BlockData, PortDecl } from '@/types'
 import { leafName } from '@/utils/path'
 
+/** 概览列表使用的块视图：在块数据上附带路径与三类变量的明细列表。 */
 type OverviewBlock = BlockData & {
   path: string
   statesList: PortDecl[]
@@ -14,6 +16,7 @@ type OverviewBlock = BlockData & {
   paramsList: PortDecl[]
 }
 
+/** 概览面板支持的变量类别。 */
 type VariableKind = 'state' | 'discrete_state' | 'param'
 
 const { t } = useI18n()

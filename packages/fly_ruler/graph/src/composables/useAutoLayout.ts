@@ -1,6 +1,10 @@
+// 模块职责：用 dagre 计算语义节点的从左到右布局，把系统级输入输出节点排成左右
+// 两列，并按连接对端的高度重排端口顺序以减少连线交叉。
+
 import dagre from 'dagre'
 import type { GraphEdge, GraphNode, PortData } from '@/types'
 
+// 布局尺寸常量，单位为像素；节点宽高按类型与端口数推导，间距供 dagre 与 IO 列使用。
 const NODE_WIDTH = 200
 const EXPRESSION_NODE_WIDTH = 88
 const EXPOSED_NODE_WIDTH = 160
@@ -48,9 +52,14 @@ function cloneNode(node: GraphNode): GraphNode {
 }
 
 /**
- * Reorder input/output ports within each node so that their vertical order
- * matches the vertical order of the nodes they connect to.  This aligns
- * connected handles and dramatically reduces edge crossings.
+ * 在每个节点内部重排输入输出端口的顺序，使它们的纵向次序与对端节点的纵向次序
+ * 一致；对齐已连接的 handle 后能显著减少连线交叉。状态、离散状态与参数保持原有
+ * 相对顺序。
+ *
+ * @param nodes 已完成初步布局的节点。
+ * @param edges 画布上的连接。
+ * @param positions 节点中心坐标，用于按对端高度排序。
+ * @returns 端口顺序被重排后的新节点数组。
  */
 function reorderPorts(
   nodes: GraphNode[],
@@ -177,6 +186,17 @@ function placeIoColumn(
   }))
 }
 
+/**
+ * 为一张系统图计算自动布局：语义节点交给 dagre 按 `rankdir: 'LR'` 排列，系统级
+ * 输入与输出各排成一列贴在语义区域左右两侧，最后统一重排端口顺序。
+ *
+ * 输入节点不会被就地修改，返回值是深拷贝后的新数组，端口顺序沿用调用方给出的
+ * 相对顺序（未做重排时）。
+ *
+ * @param nodes 当前层级的节点，包含 block、expression、subsystem 与 exposed 端口节点。
+ * @param edges 当前层级的连接。
+ * @returns 带 `position` 的新节点数组。
+ */
 export function autoLayout(nodes: GraphNode[], edges: GraphEdge[]): GraphNode[] {
   const clonedNodes = nodes.map(cloneNode)
   const semanticNodes = clonedNodes.filter(

@@ -1,12 +1,23 @@
 <script setup lang="ts">
+// 本文件职责：渲染右下角浮层提示列表并支持逐条关闭。
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import type { ToastItem } from '@/types'
 
+/**
+ * 组件对外属性。
+ *
+ * @property toasts 待显示的浮层提示列表，由界面 store 维护。
+ */
 defineProps<{
   toasts: ToastItem[]
 }>()
 
+/**
+ * 组件对外事件。
+ *
+ * @event dismiss 用户关闭某条提示时触发，载荷为该提示的 id。
+ */
 defineEmits<{
   dismiss: [id: string]
 }>()

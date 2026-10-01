@@ -1,6 +1,17 @@
 <script setup lang="ts">
+// 本文件职责：通用按钮，按 tone/size 组合 Tailwind 类名。
 import { computed } from 'vue'
 
+/**
+ * 组件对外属性。
+ *
+ * @property tone 视觉语气，缺省 `default`。
+ * @property size 尺寸，`sm` 或 `md`（缺省）。
+ * @property type 原生按钮的 `type`，缺省 `button`。
+ * @property block 是否占满父容器宽度，缺省 `false`。
+ * @property disabled 是否禁用，缺省 `false`。
+ * @property iconOnly 是否只显示图标（方形按钮），缺省 `false`。
+ */
 const props = withDefaults(
   defineProps<{
     tone?: 'default' | 'primary' | 'success' | 'danger' | 'ghost'

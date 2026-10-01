@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 本文件职责：层级面包屑，展示当前下钻路径并支持点击回退。
 import { computed } from 'vue'
 import { ChevronRight, Home } from 'lucide-vue-next'
 import { useSystemStore } from '@/stores/systemStore'

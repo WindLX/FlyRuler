@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 本文件职责：顶栏，提供面包屑、语言、主题、刷新与面板开合控制。
 import { computed } from 'vue'
 import { Languages, PanelLeft, PanelRight, RefreshCw, SunMoon } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'

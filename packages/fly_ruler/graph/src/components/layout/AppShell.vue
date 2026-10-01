@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 本文件职责：整体三栏布局，装配顶栏、画布与左右面板及拖拽分隔条。
 import { onMounted, ref, watch } from 'vue'
 import FlowCanvas from '../graph/FlowCanvas.vue'
 import BaseToastRegion from '../base/BaseToastRegion.vue'

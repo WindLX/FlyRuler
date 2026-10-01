@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 本文件职责：右侧检视面板，按选中项类别展示块/子系统/端口的详细信息。
 import { computed } from 'vue'
 import {
   ArrowRightLeft,

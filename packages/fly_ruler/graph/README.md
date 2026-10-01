@@ -26,9 +26,9 @@ fr-graph serve --artifact build/flyruler
 ```bash
 # 1. 编译二进制
 pnpm build               # 构建前端 dist/
-deno task compile        # 编译 → bin/fr-graph
+deno task compile        # 编译 → packages/fly_ruler/build/wheel-data/scripts/fr-graph
 
-# 2. 安装到系统 PATH
+# 2. 安装到系统 PATH（默认 ~/.local/bin，可用 --dir 覆盖）
 bash scripts/install.sh
 
 # 3. 卸载

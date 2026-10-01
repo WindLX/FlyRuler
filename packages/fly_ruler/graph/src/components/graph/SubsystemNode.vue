@@ -1,15 +1,27 @@
 <script setup lang="ts">
+// 本文件职责：子系统节点，展示对外端口与规模统计，双击下钻。
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { GraphNode } from '@/types'
 import { useI18n } from 'vue-i18n'
 
+/**
+ * 组件对外属性。
+ *
+ * @property data 子系统节点视图数据，含对外暴露的输入输出与块数量统计。
+ * @property selected 是否为当前选中节点，缺省 `false`。
+ */
 const props = defineProps<{
   data: GraphNode['data']
   selected?: boolean
 }>()
 const { t } = useI18n()
 
+/**
+ * 组件对外事件。
+ *
+ * @event enter 双击节点请求下钻进入该子系统。
+ */
 const emit = defineEmits<{
   (e: 'enter'): void
 }>()

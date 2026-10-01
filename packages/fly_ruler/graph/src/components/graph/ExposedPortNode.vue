@@ -1,8 +1,16 @@
 <script setup lang="ts">
+// 本文件职责：系统级输入/输出端口的胶囊节点。
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { GraphNode } from '@/types'
 
+/**
+ * 组件对外属性。
+ *
+ * @property data 节点视图数据，`ports[0]` 即该暴露端口。
+ * @property type 暴露方向，`exposedInput` 在右侧出线、`exposedOutput` 在左侧入线。
+ * @property selected 是否为当前选中节点，缺省 `false`。
+ */
 const props = defineProps<{
   data: GraphNode['data']
   type: 'exposedInput' | 'exposedOutput'

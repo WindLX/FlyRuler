@@ -1,9 +1,16 @@
 <script setup lang="ts">
+// 本文件职责：普通块的画布节点，按端口类别渲染 handle 与默认值预览。
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { GraphNode } from '@/types'
 import { previewDefaultValue } from '@/utils/payload'
 
+/**
+ * 组件对外属性。
+ *
+ * @property data 节点视图数据，含端口列表、类型 id 与语义分类。
+ * @property selected 是否为当前选中节点，缺省 `false`。
+ */
 const props = defineProps<{
   data: GraphNode['data']
   selected?: boolean

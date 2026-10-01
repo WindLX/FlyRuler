@@ -1,8 +1,15 @@
 <script setup lang="ts">
+// 本文件职责：表达式/Effect/Jacobian 的紧凑节点，省略端口明细。
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { GraphNode } from '@/types'
 
+/**
+ * 组件对外属性。
+ *
+ * @property data 节点视图数据，据此决定显示 `EXPR`/`EFFECT`/`JAC` 标签。
+ * @property selected 是否为当前选中节点，缺省 `false`。
+ */
 const props = defineProps<{
   data: GraphNode['data']
   selected?: boolean
