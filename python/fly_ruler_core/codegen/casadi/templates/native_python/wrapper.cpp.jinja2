@@ -47,9 +47,9 @@ struct CasadiFnContext {
     std::vector<int> mem_pool;
 };
 
-template <typename IncRef, typename Work, typename AllocMem, typename InitMem>
+template <typename IncRef, typename Work, typename CheckoutMem>
 void init_casadi_context(CasadiFnContext& ctx, IncRef incref, Work work,
-                         AllocMem alloc_mem, InitMem init_mem,
+                         CheckoutMem checkout_mem,
                          casadi_int public_result_count) {
     incref();
     if (work(&ctx.sz_arg, &ctx.sz_res, &ctx.sz_iw, &ctx.sz_w) != 0) {
@@ -73,8 +73,7 @@ void init_casadi_context(CasadiFnContext& ctx, IncRef incref, Work work,
     ctx.w_pool.resize(max_threads, std::vector<casadi_real>(ctx.sz_w));
     ctx.mem_pool.resize(max_threads, -1);
     for (int i = 0; i < max_threads; i++) {
-        ctx.mem_pool[i] = alloc_mem();
-        init_mem(ctx.mem_pool[i]);
+        ctx.mem_pool[i] = checkout_mem();
     }
 }
 
@@ -85,26 +84,26 @@ CasadiFnContext g_discrete_ctx;
 void init_functions() {
     init_casadi_context(g_continuous_ctx,
         continuous_fn_incref, continuous_fn_work,
-        continuous_fn_alloc_mem, continuous_fn_init_mem, 4);
+        continuous_fn_checkout, 4);
     init_casadi_context(g_constrain_ctx,
         constrain_fn_incref, constrain_fn_work,
-        constrain_fn_alloc_mem, constrain_fn_init_mem, 1);
+        constrain_fn_checkout, 1);
     init_casadi_context(g_discrete_ctx,
         discrete_fn_incref, discrete_fn_work,
-        discrete_fn_alloc_mem, discrete_fn_init_mem, 4);
+        discrete_fn_checkout, 4);
 }
 
 void cleanup_functions() {
     for (int mem : g_continuous_ctx.mem_pool) {
-        if (mem >= 0) continuous_fn_free_mem(mem);
+        if (mem >= 0) continuous_fn_release(mem);
     }
     continuous_fn_decref();
     for (int mem : g_constrain_ctx.mem_pool) {
-        if (mem >= 0) constrain_fn_free_mem(mem);
+        if (mem >= 0) constrain_fn_release(mem);
     }
     constrain_fn_decref();
     for (int mem : g_discrete_ctx.mem_pool) {
-        if (mem >= 0) discrete_fn_free_mem(mem);
+        if (mem >= 0) discrete_fn_release(mem);
     }
     discrete_fn_decref();
 }

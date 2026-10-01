@@ -1157,34 +1157,6 @@ class TestScalarLiteralLowering:
         assert y.ndim == 1, f"Expected 1-D, got shape {y.shape}"
         np.testing.assert_allclose(y, np.array([1.0, 2.0, 3.0]), rtol=1e-10)
 
-    def test_scalar_wrapping_must_not_produce_np_array_of_scalar(self):
-        """Verify generated source does NOT wrap scalars in np.asarray([...]).
-
-        This is the source-level regression test for the downstream bug.
-        fr.math.scalar(9.8) → bare float 9.8 in generated code.
-        """
-        from fly_ruler_core._core import PyCompiler
-
-        @fr.block
-        def GravBlock():
-            s = fr.math.scalar(9.8)
-            vec = fr.math.vector([s, s, s])
-            fr.output("g", vec, dim=(3,))
-
-        @fr.system
-        def S():
-            gb = GravBlock(name="gb")
-            fr.export(g=gb.g)
-
-        plan = PyCompiler.compile_from_builder(S())
-        gen = NumPyGenerator()
-        src = gen._render_source(plan)
-        # Must NOT have np.asarray([np.asarray(...)]) pattern
-        # A correct pattern: np.asarray([value]).flatten() where value is bare float
-        assert "np.asarray([np.asarray(" not in src, (
-            f"Scalar should not be wrapped in np.asarray([np.asarray(...)])\n{src}"
-        )
-
 
 # =============================================================================
 # 9. SO3 RKMK Lie-group integration

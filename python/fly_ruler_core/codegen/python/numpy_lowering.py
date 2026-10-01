@@ -371,27 +371,12 @@ class NumPyLikeExpressionLowerer:
                     components: list[str] = []
                     for component_node in first.items or []:
                         value = lower(component_node, var_env)
-                        # fr.math.scalar(literal) already lowers to a backend
-                        # scalar, so wrapping it adds noise without protecting
-                        # against shape-(1,) signal storage.
                         components.append(
-                            value
-                            if (
-                                component_node.kind == "expr"
-                                and component_node.op == "scalar"
-                            )
-                            or (
-                                component_node.kind == "signal"
-                                and component_node.expr is not None
-                                and component_node.expr.op == "scalar"
-                            )
-                            else f"{self._alias}.asarray({value}).reshape(-1)[0]"
+                            f"{self._alias}.asarray({value}).reshape(-1)[0]"
                         )
                     if self._alias == "np":
-                        # NumPy 2.4's stack implementation mishandles a list
-                        # containing only zero-dimensional arrays. Once each
-                        # component is normalized, asarray is both simpler and
-                        # has the exact vector semantics required here.
+                        # Every component is a scalar after normalization;
+                        # asarray directly constructs the required vector.
                         return f"np.asarray([{', '.join(components)}])"
                     return f"jnp.stack([{', '.join(components)}], axis=0)"
                 return f"{self._alias}.asarray({args_lowered[0]}).flatten()"
@@ -400,32 +385,32 @@ class NumPyLikeExpressionLowerer:
                 if first is not None and first.kind == "list":
                     rows: list[str] = []
                     for row in first.items or []:
-                        if row.kind != "list":
-                            break
-                        cells: list[str] = []
-                        for matrix_cell in row.items or []:
-                            value = lower(matrix_cell, var_env)
-                            cells.append(
-                                value
-                                if (
-                                    matrix_cell.kind == "expr"
-                                    and matrix_cell.op == "scalar"
+                        if row.kind == "list":
+                            cells: list[str] = []
+                            for matrix_cell in row.items or []:
+                                value = lower(matrix_cell, var_env)
+                                scalar_value = (
+                                    f"{self._alias}.asarray({value}).reshape(-1)[0]"
                                 )
-                                or (
-                                    matrix_cell.kind == "signal"
-                                    and matrix_cell.expr is not None
-                                    and matrix_cell.expr.op == "scalar"
-                                )
-                                else f"{self._alias}.asarray({value}).reshape(-1)[0]"
+                                cells.append(scalar_value)
+                            rows.append(
+                                f"{self._alias}.asarray([{', '.join(cells)}])"
+                                if self._alias == "np"
+                                else f"jnp.stack([{', '.join(cells)}], axis=0)"
                             )
-                        if self._alias == "np":
-                            rows.append(f"[{', '.join(cells)}]")
                         else:
-                            rows.append(f"jnp.stack([{', '.join(cells)}], axis=0)")
-                    else:
-                        if self._alias == "np":
-                            return f"np.asarray([{', '.join(rows)}])"
-                        return f"jnp.stack([{', '.join(rows)}], axis=0)"
+                            # Authoring folds an all-literal row into one
+                            # literal node even when a sibling row remains a
+                            # dynamic list. Normalize that row independently;
+                            # otherwise the generic nested asarray receives a
+                            # mixture of scalars and shape-(1,) arrays.
+                            rows.append(
+                                f"{self._alias}.asarray({lower(row, var_env)})"
+                                ".reshape(-1)"
+                            )
+                    if not rows:
+                        return f"{self._alias}.asarray({args_lowered[0]})"
+                    return f"{self._alias}.stack([{', '.join(rows)}], axis=0)"
                 return f"{self._alias}.asarray({args_lowered[0]})"
             if op == "scalar":
                 return args_lowered[0]

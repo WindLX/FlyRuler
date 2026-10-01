@@ -147,7 +147,13 @@ def codegen_project(
             started = perf_counter()
             generator = ca.CodeGenerator(
                 "combined.c",
-                {"with_header": True, "with_mem": True, "main": False},
+                {
+                    "with_header": True,
+                    "with_mem": True,
+                    "main": False,
+                    # CasADi 3.8 rejects with_mem unless force_canonical is set.
+                    "force_canonical": True,
+                },
             )
             generator.add(continuous)
             generator.add(constrain)

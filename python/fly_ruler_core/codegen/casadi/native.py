@@ -97,7 +97,14 @@ def generate_native_code(
     # runtime helpers and keeps native artifacts easy to inspect.
     started = perf_counter()
     generator = ca.CodeGenerator(
-        "combined.c", {"with_header": True, "with_mem": True, "main": False}
+        "combined.c",
+        {
+            "with_header": True,
+            "with_mem": True,
+            "main": False,
+            # CasADi 3.8 rejects with_mem unless force_canonical is set as well.
+            "force_canonical": True,
+        },
     )
     generator.add(continuous)
     generator.add(constrain)

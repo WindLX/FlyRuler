@@ -697,6 +697,80 @@ def test_vector_and_matrix_normalize_scalar_storage_on_every_backend() -> None:
         )
 
 
+def test_dynamic_array_constructors_handle_mixed_literal_rows() -> None:
+    """Literal-row folding must not bypass dynamic scalar normalization."""
+
+    @fr.block
+    def Assemble() -> None:
+        value = fr.input("value", (1,))
+        memory = fr.dstate("memory", (1,))
+        gain = fr.param("gain", default=[0.3])
+        sine = fr.math.sin(value[0])
+        algebraic = (value[0] + gain[0]) * memory[0]
+        fr.output(
+            "partial_literal_rows",
+            fr.math.matrix([[1.0, sine], [0.0, 1.0]]),
+        )
+        fr.output(
+            "dynamic_diagonal",
+            fr.math.matrix([[sine, 0.0], [0.0, algebraic]]),
+        )
+        fr.output(
+            "multiple_dynamic",
+            fr.math.matrix([[sine, algebraic], [memory[0], gain[0]]]),
+        )
+        fr.output("vector", fr.math.vector([1.0, sine, algebraic]))
+        fr.next_step({memory: memory})
+
+    @fr.system
+    def System() -> None:
+        value = fr.input("value", (1,))
+        assemble = Assemble(name="assemble")
+        fr.connect(value, assemble.value)
+        fr.export(
+            partial_literal_rows=assemble.partial_literal_rows,
+            dynamic_diagonal=assemble.dynamic_diagonal,
+            multiple_dynamic=assemble.multiple_dynamic,
+            vector=assemble.vector,
+        )
+
+    sine = np.sin(0.2)
+    algebraic = (0.2 + 0.3) * 0.4
+    expected = {
+        "partial_literal_rows": np.array([[1.0, sine], [0.0, 1.0]]),
+        "dynamic_diagonal": np.array([[sine, 0.0], [0.0, algebraic]]),
+        "multiple_dynamic": np.array([[sine, algebraic], [0.4, 0.3]]),
+        "vector": np.array([1.0, sine, algebraic]),
+    }
+
+    for backend in (fr.backends.numpy, fr.backends.casadi, fr.backends.jax):
+        model = fr.Compiler(
+            fr.CompilerSpec(backend=backend, cache_policy="off")
+        ).compile(System(name="Root"))
+        args = (
+            0.0,
+            model.x.build(),
+            model.xd.build({"Root.assemble::memory": [0.4]}),
+            model.u.build({"Root::value": [0.2]}),
+            model.p.build(),
+        )
+        y = model.continuous_fn(*args)[2]
+        result = model.y.read(y)
+        for name, reference in expected.items():
+            assert model.y.info(name).dim == reference.shape
+            if reference.ndim == 2:
+                assert result[name].shape == reference.shape
+            np.testing.assert_allclose(
+                _flat(result[name]), reference.reshape(-1), rtol=1e-12, atol=1e-12
+            )
+
+        if backend.name == "jax":
+            jitted_y = jax.jit(model.continuous_fn)(*args)[2]
+            np.testing.assert_allclose(
+                _flat(jitted_y), _flat(y), rtol=1e-12, atol=1e-12
+            )
+
+
 def test_matmul_restores_declared_one_element_vector_rank() -> None:
     """A ``(1,)`` signal participates in matrix algebra, not scalar broadcast."""
 
