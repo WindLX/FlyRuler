@@ -168,6 +168,15 @@ example-recorder:
 example-rotation-matrix:
     {{run}} python examples/std/rotation_matrix_6dof.py
 
+# 生成 fr-plot 示例数据；无头运行，输出写入临时目录。
+[group("5 示例与文档")]
+example-plot:
+    {{run}} python examples/std/plot_demo.py --output-dir "$(mktemp -d)"
+
+# 无头运行全部示例，供 CI 验证。
+[group("5 示例与文档")]
+test-examples: example-codegen example-recorder example-rotation-matrix example-plot
+
 # 构建 Rust 实现文档；正式项目说明仍在主仓 docs/。
 [group("5 示例与文档")]
 docs-rust:

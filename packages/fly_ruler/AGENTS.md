@@ -6,8 +6,8 @@
 
 - **约定**：命令以本目录 `just --list` 为准；安装 `setup`，CPU JAX `setup-jax`，扩展 `build-dev`，工具 `build-tools`，发行 `build-wheel`。
 - **约定**：core/std 窄检查为 `check-python-core` / `check-python-std`；Rust 验证显式使用 `rust/Cargo.toml`。
-- `../../docs/components/core/index.md` —— core 范式、时序与修改入口
-- `../../docs/components/std/index.md` —— std 工程能力及记录回读
+- `../../docs/dev/core/index.md` —— core 范式、时序与修改入口
+- `../../docs/dev/std/index.md` —— std 工程能力及记录回读
 - `python/`、`rust/`、`tests/`、`graph/`、`plot/` —— 实现与分层验证
 
 ## 本目录特有边界

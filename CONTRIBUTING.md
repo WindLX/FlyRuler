@@ -1,0 +1,66 @@
+# 贡献与开发约定
+
+这份文件说明在 FlyRuler 工作区里改动代码、文档和记录时遵循的规则。跨仓的强制约束在 [AGENTS.md](AGENTS.md)，各子仓的 `AGENTS.md` 只补充本地事实；命令一律以所在目录的 `just --list` 为准。
+
+## 开发环境
+
+```bash
+just setup        # workspace、开发依赖与四件套
+just setup-jax    # 额外安装 CPU JAX
+just setup-dev    # 扩展构建、模型、RL 与 JAX
+```
+
+提交前运行 `just pre-commit`：它聚合四件套与工具的格式、检查与测试。改动范围窄时先跑对应分组，例如 `just check-packages`、`just test-packages`。报告验证结果时写实际运行过的命令与结果，未运行的项单独列出。
+
+## 代码约定
+
+- Python 使用 3.12+ 类型语法；核心路径不使用 `Any`，第三方无类型边界集中并显式转换。
+- 业务代码不使用 `getattr`、`hasattr`、monkey patch 或静默 fallback；优先使用显式属性、`Protocol`、dataclass 与 `Literal`/`Enum`。
+- 核心数学与物理算法写清推导依据，推导同时进入正式文档。
+- Python 声明层、`.pyi` 声明、Rust 实现和文档必须同步修改；公共 API、CLI、模型布局和协议变化属于必须同步的范围。
+
+## 文档规范
+
+文档站位于 `docs/`，采用三分法：用户手册 `docs/guide/` 面向第一次使用的人，开发者手册 `docs/dev/` 说明分层与扩展方式，API 参考 `docs/api/` 给出公开接口的完整定义。写作遵循这些规则：
+
+- 用完整句子先给结论再给细节，一段话说清一件事；表格只承载参数、shape、命令这类参考数据。
+- 每页开头两到三句说明这页解决什么问题、读完能做什么。
+- 术语先定义再使用；代码标识符和已确立的术语保留英文，其余正文用中文第二人称。新术语写进 `docs/guide/glossary.md`，项目级术语同时在 Itemark 登记 `term` 记录。
+- 正式正文不写文档完成状态、审阅范围或重写进度，这类信息归 `itemark-records/`。
+- 接口说明覆盖输入输出、单位、shape、默认值、生命周期、错误行为、后端差异与示例；实现说明覆盖职责、数据流、原理、源码导航、扩展方式和验证入口。
+- 组件文档成对出现：`docs/guide/components/<组件>.md` 写用途、安装、使用范式、示例与排障，`docs/dev/components/<组件>.md` 写架构原理、公开接口、扩展点与验证，两页互相链接，接口细节交给 API 参考。
+
+**一份原稿、一个教学源**：说明只写在主仓 `docs/` 里，教程、参考和 README 链接同一份内容而不复制长文。可运行的教学代码放在 `docs/examples/`，页面用 `<<< @/examples/…` 引用其中的区域，验证脚本执行同一个文件。历史材料归档到 `archive/legacy-docs/`，归档内容不进入导航、搜索、构建和示例执行。
+
+`docs/api/` 下的页面由 `just api` 从源码 docstring 静态解析生成，不手工编辑；参考内容的改动从源码 docstring 或 `docs/scripts/gen_api_reference.py` 入手。新增页面必须在 `docs/.vitepress/config.mts` 登记，路由与 Markdown 文件路径一致。
+
+文档站的验证入口：
+
+```bash
+cd docs
+just test         # 链接与锚点、正文规则、教学脚本、production build
+just api-drift    # 生成结果与源码一致
+just dev          # 本地预览
+```
+
+`just test` 中的 `test-links` 检查页面链接、锚点与 snippet 源文件，`test-prose` 检查正式正文的禁用词、修辞与残留的 RST 写法，`test-diagrams` 用无头浏览器检查图示文字没有溢出节点，`test-snippets` 实际运行教学脚本，`test-api` 与 `test-docstrings` 按基线检查注释缺口，`build` 保证公式、代码块和命令通过 production build。格式与行宽的最终判断仍由人工完成，`just fmt` 只做统一格式化。
+
+## 代码注释
+
+公开面（`__all__` 里的名字、公开类的成员）都要有 docstring，风格是 Markdown 正文加英文小节关键字，API 参考按同一套结构渲染。写注释时遵循这些规则：
+
+- 第一行是一句话摘要，用中文，不超过 60 字，说明这个对象做什么。
+- 小节关键字用 `Args:`、`Returns:`、`Raises:`、`Attributes:`、`Note:`、`Examples:`，小节正文用中文；生成页面的标题会译成「参数、返回、异常、属性、说明、示例」。
+- `Args:` 列出的参数名与顺序必须和函数签名一致，参数说明写单位与取值范围这类实际约束。
+- 不使用 RST 指令（`.. note::`）、Sphinx 字段（`:param:`）或 numpy 下划线风格；正文用 Markdown 列表与围栏代码。
+- `Examples:` 里的代码要能被 `ast.parse` 解析，使用完整 FlyRuler path 和当前 runtime API。
+- Rust 公开条目的 `///` 注释同样用中文，随 `cargo doc` 发布。
+
+`just report-api` 与 `just report-docstrings` 列出当前缺口，`just test` 会拦住新增缺口。改完注释后用 `just api` 重新生成参考页，并用 `just api-drift` 确认生成结果与源码一致。
+
+## 提交与记录
+
+- 提交标题使用 `类型(范围): 中文说明`，类型取 `feat`、`fix`、`docs`、`refactor`、`test`、`build`、`chore`、`perf`、`ci`、`revert`，范围写组件或工作区名称。
+- 未经用户要求不创建分支、不提交、不推送；不覆盖工作区中已有的用户修改。
+- 阶段性工作及时报告发现、下一步与结果；长任务记录计划、已完成事项、未决问题和被推翻的判断。
+- 关键架构事实、术语索引和工作状态由 [Itemark](itemark-records/README.md) 管理，不再新增过程追踪文档。
