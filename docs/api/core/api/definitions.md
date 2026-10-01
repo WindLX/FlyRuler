@@ -10,38 +10,12 @@
 
 | 名称                                    | 类型 | 定义位置 |
 | --------------------------------------- | ---- | -------- |
-| [`first_config`](#first_config)         | 函数 | 本页     |
 | [`BlockDefinition`](#blockdefinition)   | 类   | 本页     |
 | [`SystemDefinition`](#systemdefinition) | 类   | 本页     |
 | [`block`](#block)                       | 函数 | 本页     |
 | [`system`](#system)                     | 函数 | 本页     |
 
 ## 定义
-
-<a id="first_config"></a>
-
-### `first_config`
-
-```python
-def first_config(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> BaseModel | None
-```
-
-从位置参数与关键字参数中取出第一个 `BaseModel` 实例。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>args</code> | <code>tuple[Any, ...]</code> | <code>—</code> | 位置参数，按顺序检查每个元素。 |
-| <code>kwargs</code> | <code>Mapping[str, Any]</code> | <code>—</code> | 关键字参数，按插入顺序检查每个值。 |
-
-**返回**
-
-| 类型 | 说明 |
-| --- | --- |
-| <code>BaseModel \| None</code> | BaseModel \| None: 找到的配置实例，没有时返回 <code>None</code>。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:23`
 
 <a id="blockdefinition"></a>
 

@@ -12,8 +12,6 @@ Artifact 对象从不发布、修复或惰性发现文件。这些操作属于 `
 
 | 名称                                          | 类型     | 定义位置 |
 | --------------------------------------------- | -------- | -------- |
-| [`ArrayT`](#arrayt)                           | 属性     | 本页     |
-| [`ArrayCovT`](#arraycovt)                     | 属性     | 本页     |
 | [`ArtifactKind`](#artifactkind)               | 类型别名 | 本页     |
 | [`ArtifactCachePolicy`](#artifactcachepolicy) | 类型别名 | 本页     |
 | [`ArtifactFile`](#artifactfile)               | 类       | 本页     |
@@ -27,30 +25,6 @@ Artifact 对象从不发布、修复或惰性发现文件。这些操作属于 `
 | [`GeneratedModule`](#generatedmodule)         | 类       | 本页     |
 
 ## 定义
-
-<a id="arrayt"></a>
-
-### `ArrayT`
-
-```python
-ArrayT = TypeVar('ArrayT')
-```
-
-后端数组类型变量。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts.py:29`
-
-<a id="arraycovt"></a>
-
-### `ArrayCovT`
-
-```python
-ArrayCovT = TypeVar('ArrayCovT', covariant=True)
-```
-
-协变的后端数组类型变量。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts.py:31`
 
 <a id="artifactkind"></a>
 

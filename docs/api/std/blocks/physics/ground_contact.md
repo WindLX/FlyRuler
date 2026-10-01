@@ -12,7 +12,6 @@
 | [`GroundContactConfig`](#groundcontactconfig)           | 类   | 本页     |
 | [`solve_static_ground_pose`](#solve_static_ground_pose) | 函数 | 本页     |
 | [`GroundContactPoint`](#groundcontactpoint)             | 函数 | 本页     |
-| [`GroundPlaneParameters`](#groundplaneparameters)       | 函数 | 本页     |
 | [`GroundContact`](#groundcontact)                       | 函数 | 本页     |
 
 ## 定义
@@ -322,32 +321,6 @@ contact = GroundContactPoint(cfg, 0.1, True, name="nose")
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:209`
-
-<a id="groundplaneparameters"></a>
-
-### `GroundPlaneParameters`
-
-```python
-def GroundPlaneParameters(ground_down: float) -> None
-```
-
-把平直跑道位置导出为运行时参数。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>ground_down</code> | <code>float</code> | <code>—</code> | 无限水平跑道的 NED Down 坐标，单位 m。 |
-
-> [!NOTE]
->
-> 参数 `ground_down` 的默认值取入参，输出 `value` 为其信号。
-
-```python
-params = GroundPlaneParameters(0.0, name="params")
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:330`
 
 <a id="groundcontact"></a>
 

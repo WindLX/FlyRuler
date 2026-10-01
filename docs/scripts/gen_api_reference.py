@@ -11,6 +11,7 @@ Run from the repository root, then format the output:
 
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import shutil
@@ -138,7 +139,7 @@ def collect_modules(module: Module, found: dict[str, Module]) -> None:
 
 def public_names(module: Module) -> list[str]:
     """Return the names a documented module exposes, in declaration order."""
-    if module.exports:
+    if module.exports is not None:
         return [name for name in module.exports if name in module.members]
     if module.is_init_module:
         return [
@@ -155,7 +156,12 @@ def public_names(module: Module) -> list[str]:
 
 def documented_modules(root: Module, found: dict[str, Module]) -> dict[str, Module]:
     """Return every non-private module of a package, keyed by dotted path."""
-    return {path: module for path, module in found.items() if not is_private(path)}
+    return {
+        path: module
+        for path, module in found.items()
+        if not is_private(path)
+        and not (module.exports is not None and not module.exports)
+    }
 
 
 def page_path(module: Module) -> Path:
@@ -551,7 +557,10 @@ def relative_link(source: Path, target: Path) -> str:
 
 def main() -> None:
     """Generate every API reference page."""
-    out_root = DOCS_ROOT / "api"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=DOCS_ROOT / "api")
+    arguments = parser.parse_args()
+    out_root = arguments.output
     roots = load_package_roots()
     for package, directory, _ in PACKAGES:
         root = roots[package]
@@ -570,7 +579,8 @@ def main() -> None:
                 render_page(module, documented, pages), encoding="utf-8"
             )
         print(
-            f"{package}: {len(documented)} pages -> {target_dir.relative_to(REPO_ROOT)}"
+            f"{package}: {len(documented)} pages -> "
+            f"{target_dir.relative_to(out_root.parent)}"
         )
 
 

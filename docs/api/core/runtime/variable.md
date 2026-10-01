@@ -12,36 +12,10 @@ Rust 按规范存储顺序产出 `PyVariableSpacePlan.refs`，本模块把每个
 
 | 名称                            | 类型 | 定义位置 |
 | ------------------------------- | ---- | -------- |
-| [`ArrayT`](#arrayt)             | 属性 | 本页     |
-| [`NumpyDTypeT`](#numpydtypet)   | 属性 | 本页     |
 | [`VariableInfo`](#variableinfo) | 类   | 本页     |
 | [`VariableView`](#variableview) | 类   | 本页     |
 
 ## 定义
-
-<a id="arrayt"></a>
-
-### `ArrayT`
-
-```python
-ArrayT = TypeVar('ArrayT')
-```
-
-任意后端数组类型。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:25`
-
-<a id="numpydtypet"></a>
-
-### `NumpyDTypeT`
-
-```python
-NumpyDTypeT = TypeVar('NumpyDTypeT', bound=np.generic)
-```
-
-NumPy 标量类型变量，用于标注宿主 ndarray 的 dtype。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:28`
 
 <a id="variableinfo"></a>
 

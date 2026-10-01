@@ -12,7 +12,7 @@ FlyRuler 的 VitePress 文档站，维护用户指南、开发架构和公共 AP
 - `.vitepress/config.mts` —— 页面路由与侧边栏登记
 - `guide/` —— 用户手册：安装、任务、概念、运行设施与组件用法
 - `dev/` —— 开发者手册：分层、组件实现、扩展方式与验证入口
-- `api/` —— 公共 API 参考，由 `just api` 从源码 docstring 生成
+- `api/` —— 模块参考由 `just api` 从源码 docstring 生成，入口 `index.md` 是人工导航；`just api-drift` 临时生成并比较模块页，不修改本目录
 - `examples/` —— 教学与验证脚本，页面 snippet 的唯一来源
 - `scripts/` —— 门禁脚本：Deno + TypeScript 检查链接、正文与图示，Python 解析源码、生成参考与执行示例
 - `deno.jsonc` —— 门禁脚本的 Deno 配置与 task 定义

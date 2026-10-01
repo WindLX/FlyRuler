@@ -11,7 +11,6 @@
 | 名称                              | 类型     | 定义位置 |
 | --------------------------------- | -------- | -------- |
 | [`DropPolicy`](#droppolicy)       | 类型别名 | 本页     |
-| [`ArrayT`](#arrayt)               | 属性     | 本页     |
 | [`AsyncRecorder`](#asyncrecorder) | 类       | 本页     |
 
 ## 定义
@@ -25,18 +24,6 @@ type DropPolicy = Literal['raise', 'drop_newest', 'drop_oldest']
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:20`
-
-<a id="arrayt"></a>
-
-### `ArrayT`
-
-```python
-ArrayT = TypeVar('ArrayT')
-```
-
-后端数组类型变量。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:21`
 
 <a id="asyncrecorder"></a>
 

@@ -10,36 +10,10 @@
 
 | 名称                            | 类型 | 定义位置 |
 | ------------------------------- | ---- | -------- |
-| [`ArrayT`](#arrayt)             | 属性 | 本页     |
-| [`LoadArrayT`](#loadarrayt)     | 属性 | 本页     |
 | [`CompilerSpec`](#compilerspec) | 类   | 本页     |
 | [`Compiler`](#compiler)         | 类   | 本页     |
 
 ## 定义
-
-<a id="arrayt"></a>
-
-### `ArrayT`
-
-```python
-ArrayT = TypeVar('ArrayT')
-```
-
-编译期后端数组类型变量。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler.py:36`
-
-<a id="loadarrayt"></a>
-
-### `LoadArrayT`
-
-```python
-LoadArrayT = TypeVar('LoadArrayT')
-```
-
-恢复 artifact 时由后端对象推断的数组类型变量。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler.py:38`
 
 <a id="compilerspec"></a>
 

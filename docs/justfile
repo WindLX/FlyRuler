@@ -14,17 +14,7 @@ api:
     pnpm exec prettier --write --prose-wrap never api
 
 api-drift:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    before="$(git status --porcelain -- api)"
-    ../.venv/bin/python scripts/gen_api_reference.py
-    pnpm exec prettier --write --prose-wrap never api >/dev/null
-    after="$(git status --porcelain -- api)"
-    if [ "$before" != "$after" ]; then
-        echo "api/ 与源码不一致：执行 just api 后提交生成结果" >&2
-        diff <(echo "$before") <(echo "$after") || true
-        exit 1
-    fi
+    ../.venv/bin/python scripts/check_api_drift.py
 
 dev:
     pnpm docs:dev

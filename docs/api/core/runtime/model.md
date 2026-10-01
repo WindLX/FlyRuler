@@ -12,23 +12,10 @@
 
 | 名称                                                | 类型 | 定义位置 |
 | --------------------------------------------------- | ---- | -------- |
-| [`ArrayT`](#arrayt)                                 | 属性 | 本页     |
 | [`CompiledModel`](#compiledmodel)                   | 类   | 本页     |
 | [`render_layout_markdown`](#render_layout_markdown) | 函数 | 本页     |
 
 ## 定义
-
-<a id="arrayt"></a>
-
-### `ArrayT`
-
-```python
-ArrayT = TypeVar('ArrayT')
-```
-
-任意后端数组类型。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:25`
 
 <a id="compiledmodel"></a>
 

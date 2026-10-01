@@ -10,22 +10,9 @@
 
 | 名称                    | 类型 | 定义位置 |
 | ----------------------- | ---- | -------- |
-| [`ArrayT`](#arrayt)     | 属性 | 本页     |
 | [`Recorder`](#recorder) | 类   | 本页     |
 
 ## 定义
-
-<a id="arrayt"></a>
-
-### `ArrayT`
-
-```python
-ArrayT = TypeVar('ArrayT')
-```
-
-后端数组类型变量。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:25`
 
 <a id="recorder"></a>
 

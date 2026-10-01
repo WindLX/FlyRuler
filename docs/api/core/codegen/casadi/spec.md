@@ -10,23 +10,13 @@ CasADi 第二阶段编译的按目标划分的配置。
 
 | 名称                                              | 类型     | 定义位置 |
 | ------------------------------------------------- | -------- | -------- |
-| [`NativeBuildType`](#nativebuildtype)             | 类型别名 | 本页     |
 | [`NativeCodegenSpec`](#nativecodegenspec)         | 类       | 本页     |
 | [`CppProjectCodegenSpec`](#cppprojectcodegenspec) | 类       | 本页     |
 | [`Px4ModuleCodegenSpec`](#px4modulecodegenspec)   | 类       | 本页     |
 | [`CodegenSpec`](#codegenspec)                     | 类型别名 | 本页     |
+| [`NativeBuildType`](#nativebuildtype)             | 类型别名 | 本页     |
 
 ## 定义
-
-<a id="nativebuildtype"></a>
-
-### `NativeBuildType`
-
-```python
-type NativeBuildType = Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel']
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/casadi/spec.py:16`
 
 <a id="nativecodegenspec"></a>
 
@@ -319,3 +309,13 @@ type CodegenSpec = NativeCodegenSpec | CppProjectCodegenSpec | Px4ModuleCodegenS
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/casadi/spec.py:96`
+
+<a id="nativebuildtype"></a>
+
+### `NativeBuildType`
+
+```python
+type NativeBuildType = Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel']
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/casadi/spec.py:16`

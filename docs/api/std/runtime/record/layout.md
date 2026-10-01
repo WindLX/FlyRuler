@@ -10,7 +10,6 @@
 
 | 名称                                                | 类型 | 定义位置 |
 | --------------------------------------------------- | ---- | -------- |
-| [`ArrayT`](#arrayt)                                 | 属性 | 本页     |
 | [`RecordSample`](#recordsample)                     | 类   | 本页     |
 | [`normalize_record_value`](#normalize_record_value) | 函数 | 本页     |
 | [`columnar_data`](#columnar_data)                   | 函数 | 本页     |
@@ -18,18 +17,6 @@
 | [`ordered_kinds`](#ordered_kinds)                   | 函数 | 本页     |
 
 ## 定义
-
-<a id="arrayt"></a>
-
-### `ArrayT`
-
-```python
-ArrayT = TypeVar('ArrayT')
-```
-
-后端数组类型变量，用于泛型记录接口。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:18`
 
 <a id="recordsample"></a>
 

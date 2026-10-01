@@ -10,21 +10,10 @@
 
 | 名称                                            | 类型     | 定义位置 |
 | ----------------------------------------------- | -------- | -------- |
-| [`CodegenProjectTarget`](#codegenprojecttarget) | 类型别名 | 本页     |
 | [`CodegenProject`](#codegenproject)             | 类       | 本页     |
-| [`codegen_project`](#codegen_project)           | 函数     | 本页     |
+| [`CodegenProjectTarget`](#codegenprojecttarget) | 类型别名 | 本页     |
 
 ## 定义
-
-<a id="codegenprojecttarget"></a>
-
-### `CodegenProjectTarget`
-
-```python
-type CodegenProjectTarget = Literal['cpp_project', 'px4_module']
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/casadi/project.py:28`
 
 <a id="codegenproject"></a>
 
@@ -108,35 +97,12 @@ def __init__(output_dir: Path, target: CodegenProjectTarget, artifact: Artifact 
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/casadi/project.py:32`
 
-<a id="codegen_project"></a>
+<a id="codegenprojecttarget"></a>
 
-### `codegen_project`
+### `CodegenProjectTarget`
 
 ```python
-def codegen_project(model: CompiledModel[CasadiArray], spec: CppProjectCodegenSpec | Px4ModuleCodegenSpec) -> CodegenProject
+type CodegenProjectTarget = Literal['cpp_project', 'px4_module']
 ```
 
-生成、缓存并导出完整的 C++ 或 PX4 源码工程。
-
-工程有两个位置，用途不同：`cached_project` 在模型 artifact 内按内容寻址且不可变，`output_dir` 是可编辑的用户副本。命中缓存时只刷新后者。下面的冷路径按文件创建顺序展开，不把每个目录或模板组拆成只用一次的私有辅助函数。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>model</code> | <code>CompiledModel[CasadiArray]</code> | <code>—</code> | CasADi 后端的已编译模型，必须带持久 artifact。 |
-| <code>spec</code> | <code>CppProjectCodegenSpec \| Px4ModuleCodegenSpec</code> | <code>—</code> | C++ 工程或 PX4 模块的导出配置。 |
-
-**返回**
-
-| 类型 | 说明 |
-| --- | --- |
-| <code>CodegenProject</code> | 描述导出目录、构建提示与编译报告的 CodegenProject。 |
-
-**异常**
-
-| 类型                    | 说明                               |
-| ----------------------- | ---------------------------------- |
-| <code>ValueError</code> | 模型没有持久化的 CasADi artifact。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/casadi/project.py:48`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/casadi/project.py:28`
