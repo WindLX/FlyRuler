@@ -22,19 +22,15 @@ FlyRulerModel::FlyRulerModel() {
     constrain_fn_incref();
     discrete_fn_incref();
 
-    continuous_mem_ = continuous_fn_alloc_mem();
-    constrain_mem_ = constrain_fn_alloc_mem();
-    discrete_mem_ = discrete_fn_alloc_mem();
-
-    continuous_fn_init_mem(continuous_mem_);
-    constrain_fn_init_mem(constrain_mem_);
-    discrete_fn_init_mem(discrete_mem_);
+    continuous_mem_ = continuous_fn_checkout();
+    constrain_mem_ = constrain_fn_checkout();
+    discrete_mem_ = discrete_fn_checkout();
 }
 
 FlyRulerModel::~FlyRulerModel() {
-    if (continuous_mem_ >= 0) continuous_fn_free_mem(continuous_mem_);
-    if (constrain_mem_ >= 0) constrain_fn_free_mem(constrain_mem_);
-    if (discrete_mem_ >= 0) discrete_fn_free_mem(discrete_mem_);
+    if (continuous_mem_ >= 0) continuous_fn_release(continuous_mem_);
+    if (constrain_mem_ >= 0) constrain_fn_release(constrain_mem_);
+    if (discrete_mem_ >= 0) discrete_fn_release(discrete_mem_);
     continuous_fn_decref();
     constrain_fn_decref();
     discrete_fn_decref();
