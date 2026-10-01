@@ -9,6 +9,7 @@
     "@cliffy/command": "jsr:@cliffy/command@^1.0.0-rc.7",
     "@/api/client": "./src/api/client.ts",
     "@/types": "./src/types/index.ts",
+    "@/utils/path": "./src/utils/path.ts",
     "@/": "./src/",
     "dagre": "npm:dagre@^0.8.5",
   },

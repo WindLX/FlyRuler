@@ -10,11 +10,11 @@ const props = defineProps<{
 
 const inputs = computed(() => props.data.ports?.filter((port) => port.kind === 'input') ?? [])
 const outputs = computed(() => props.data.ports?.filter((port) => port.kind === 'output') ?? [])
-const shortName = computed(() => {
-  const name = props.data.name.split('.').at(-1) ?? props.data.name
-  return name.replace(/^_expr_/, '')
+const compactLabel = computed(() => {
+  if (props.data.semanticKind === 'effect') return 'EFFECT'
+  if (props.data.semanticKind === 'jacobian') return 'JAC'
+  return 'EXPR'
 })
-const compactLabel = computed(() => props.data.compactLabel ?? 'expr')
 
 function handleTop(index: number, total: number) {
   if (total <= 1) return '50%'
@@ -30,7 +30,6 @@ function handleTop(index: number, total: number) {
         ? 'border-(--accent) ring-2 ring-(--accent-soft)'
         : 'border-(--border-color) text-(--text-muted)'
     "
-    :title="data.name"
   >
     <Handle
       v-for="(port, index) in inputs"
@@ -44,11 +43,12 @@ function handleTop(index: number, total: number) {
 
     <div class="flex min-w-0 items-center gap-1">
       <span
-        class="shrink-0 rounded bg-(--text-muted)/10 px-1 py-px font-semibold tracking-wide text-(--text-muted) uppercase"
+        class="shrink-0 rounded px-1 py-px font-semibold tracking-wide"
+        :class="`node-kind-${data.semanticKind}`"
       >
         {{ compactLabel }}
       </span>
-      <span class="max-w-10 min-w-0 truncate font-medium">{{ shortName }}</span>
+      <span class="max-w-10 min-w-0 truncate font-medium" :title="data.name">{{ data.name }}</span>
     </div>
 
     <Handle
@@ -62,3 +62,20 @@ function handleTop(index: number, total: number) {
     />
   </div>
 </template>
+
+<style scoped>
+.node-kind-expr {
+  color: var(--node-expression);
+  background: color-mix(in srgb, var(--node-expression) 12%, transparent);
+}
+
+.node-kind-effect {
+  color: var(--node-effect);
+  background: color-mix(in srgb, var(--node-effect) 12%, transparent);
+}
+
+.node-kind-jacobian {
+  color: var(--node-jacobian);
+  background: color-mix(in srgb, var(--node-jacobian) 12%, transparent);
+}
+</style>

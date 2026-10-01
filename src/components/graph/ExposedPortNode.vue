@@ -38,7 +38,11 @@ const port = computed(() => props.data.ports?.[0])
       "
       >{{ type === 'exposedInput' ? 'IN' : 'OUT' }}</span
     >
-    <span class="text-xs font-medium text-(--text-primary)">{{ data.name }}</span>
+    <span
+      class="max-w-50 min-w-0 truncate text-xs font-medium text-(--text-primary)"
+      :title="data.name"
+      >{{ data.name }}</span
+    >
     <span v-if="port" class="font-mono text-[10px] text-(--text-disabled)"
       >[{{ port.dim?.join(',') || '-' }}]</span
     >

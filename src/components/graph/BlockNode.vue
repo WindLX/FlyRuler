@@ -26,7 +26,9 @@ const params = computed(() => props.data.ports?.filter((p) => p.kind === 'param'
     <!-- Header -->
     <div class="rounded-t-lg border-b border-(--border-color) bg-(--card-bg-soft) px-3 py-2">
       <span
-        class="rounded bg-(--accent-soft) px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-(--accent) uppercase"
+        class="inline-block max-w-full truncate rounded px-1.5 py-0.5 text-xs font-medium"
+        :class="`node-kind-${data.semanticKind}`"
+        :title="data.typeId"
       >
         {{ data.typeId }}
       </span>
@@ -150,3 +152,25 @@ const params = computed(() => props.data.ports?.filter((p) => p.kind === 'param'
     </div>
   </div>
 </template>
+
+<style scoped>
+.node-kind-block {
+  color: var(--node-block);
+  background: color-mix(in srgb, var(--node-block) 12%, transparent);
+}
+
+.node-kind-expr {
+  color: var(--node-expression);
+  background: color-mix(in srgb, var(--node-expression) 12%, transparent);
+}
+
+.node-kind-effect {
+  color: var(--node-effect);
+  background: color-mix(in srgb, var(--node-effect) 12%, transparent);
+}
+
+.node-kind-jacobian {
+  color: var(--node-jacobian);
+  background: color-mix(in srgb, var(--node-jacobian) 12%, transparent);
+}
+</style>

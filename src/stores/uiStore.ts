@@ -4,10 +4,30 @@ import type { DialogPayload, ThemeMode, ToastItem } from '@/types'
 
 let toastId = 0
 
+export const PANEL_MIN_WIDTH = 240
+export const PANEL_MAX_WIDTH = 520
+export const DEFAULT_LEFT_PANEL_WIDTH = 300
+export const DEFAULT_RIGHT_PANEL_WIDTH = 320
+
+export function clampPanelWidth(width: number): number {
+  return Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, Math.round(width)))
+}
+
+function storedPanelWidth(key: string, defaultWidth: number): number {
+  const stored = Number(localStorage.getItem(key))
+  return Number.isFinite(stored) && stored > 0 ? clampPanelWidth(stored) : defaultWidth
+}
+
 export const useUiStore = defineStore('ui', () => {
   const theme = ref<ThemeMode>('light')
   const leftPanelOpen = ref(true)
   const rightPanelOpen = ref(true)
+  const leftPanelWidth = ref(
+    storedPanelWidth('fr-graph-left-panel-width', DEFAULT_LEFT_PANEL_WIDTH),
+  )
+  const rightPanelWidth = ref(
+    storedPanelWidth('fr-graph-right-panel-width', DEFAULT_RIGHT_PANEL_WIDTH),
+  )
   const toasts = ref<ToastItem[]>([])
   const dialog = ref<{
     open: boolean
@@ -16,9 +36,12 @@ export const useUiStore = defineStore('ui', () => {
   }>({ open: false, kind: '', payload: null })
 
   const storedTheme = localStorage.getItem('fr-graph-theme')
+  const mediaEnvironment = globalThis as typeof globalThis & {
+    matchMedia?: (query: string) => { matches: boolean }
+  }
   if (storedTheme === 'dark' || storedTheme === 'light') {
     theme.value = storedTheme
-  } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+  } else if (mediaEnvironment.matchMedia?.('(prefers-color-scheme: dark)').matches) {
     theme.value = 'dark'
   }
 
@@ -31,16 +54,30 @@ export const useUiStore = defineStore('ui', () => {
     setTheme(theme.value === 'dark' ? 'light' : 'dark')
   }
 
+  function setLeftPanelWidth(width: number, persist = true) {
+    leftPanelWidth.value = clampPanelWidth(width)
+    if (persist) {
+      localStorage.setItem('fr-graph-left-panel-width', String(leftPanelWidth.value))
+    }
+  }
+
+  function setRightPanelWidth(width: number, persist = true) {
+    rightPanelWidth.value = clampPanelWidth(width)
+    if (persist) {
+      localStorage.setItem('fr-graph-right-panel-width', String(rightPanelWidth.value))
+    }
+  }
+
   function pushToast(item: Omit<ToastItem, 'id'>) {
     const id = `toast_${++toastId}`
     toasts.value.push({ id, ...item })
     setTimeout(() => {
-      toasts.value = toasts.value.filter((t) => t.id !== id)
+      toasts.value = toasts.value.filter((toast: ToastItem) => toast.id !== id)
     }, 4000)
   }
 
   function removeToast(id: string) {
-    toasts.value = toasts.value.filter((t) => t.id !== id)
+    toasts.value = toasts.value.filter((toast: ToastItem) => toast.id !== id)
   }
 
   function openDialog(kind: string, payload: DialogPayload) {
@@ -55,10 +92,14 @@ export const useUiStore = defineStore('ui', () => {
     theme,
     leftPanelOpen,
     rightPanelOpen,
+    leftPanelWidth,
+    rightPanelWidth,
     toasts,
     dialog,
     setTheme,
     toggleTheme,
+    setLeftPanelWidth,
+    setRightPanelWidth,
     pushToast,
     removeToast,
     openDialog,

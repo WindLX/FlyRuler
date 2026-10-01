@@ -2,11 +2,13 @@
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { GraphNode } from '@/types'
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
   data: GraphNode['data']
   selected?: boolean
 }>()
+const { t } = useI18n()
 
 const emit = defineEmits<{
   (e: 'enter'): void
@@ -28,14 +30,23 @@ const outputs = computed(() => props.data.ports?.filter((p) => p.kind === 'outpu
   >
     <div class="rounded-t-lg border-b border-(--border-color) bg-(--card-bg-soft) px-3 py-2">
       <span
-        class="rounded bg-(--warning)/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-(--warning) uppercase"
+        class="rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide"
+        style="
+          color: var(--node-subsystem);
+          background: color-mix(in srgb, var(--node-subsystem) 15%, transparent);
+        "
         >SUB</span
       >
       <div class="mt-1 truncate text-xs font-semibold text-(--text-primary)">
         {{ data.name }}
       </div>
       <div class="mt-1 text-[10px] text-(--text-muted)">
-        {{ data.blockCount }} blocks, {{ data.subsystemCount }} subs
+        {{
+          t('inspector.blocksAndSubsystems', {
+            b: data.blockCount,
+            s: data.subsystemCount,
+          })
+        }}
       </div>
     </div>
 
@@ -86,7 +97,7 @@ const outputs = computed(() => props.data.ports?.filter((p) => p.kind === 'outpu
         v-if="inputs.length === 0 && outputs.length === 0"
         class="py-0.5 text-xs text-(--text-muted)"
       >
-        No exposed ports
+        {{ t('graph.noExposedPorts') }}
       </div>
     </div>
   </div>

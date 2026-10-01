@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { getSystem } from '@/api/client'
 import type { BlockData, GraphEdge, GraphNode, PortData, PortKind, SystemData } from '@/types'
+import { leafName, syntheticLeafName } from '@/utils/path'
 
 function specToPort(spec: {
   name: string
@@ -45,6 +46,16 @@ function splitPortRef(path: string): { owner: string; port: string } {
 
 function isSyntheticPath(path: string): boolean {
   return path.includes('._expr_') || path.includes('::_expr_')
+}
+
+function blockSemanticKind(
+  path: string,
+  block: BlockData,
+): 'block' | 'expr' | 'effect' | 'jacobian' {
+  if (block.type_id === 'Jacobian' && block.jacobian !== undefined) return 'jacobian'
+  if (block.type_id === 'Effect') return 'effect'
+  if (block.type_id === 'Expr' || isSyntheticPath(path)) return 'expr'
+  return 'block'
 }
 
 function isDevMode(): boolean {
@@ -114,6 +125,11 @@ export const useSystemStore = defineStore('system', () => {
     return current
   })
 
+  const currentSystemPath = computed(() => {
+    const sys = currentSystem.value
+    return sys ? systemPath(sys) : ''
+  })
+
   const currentNodes = computed<GraphNode[]>(() => {
     const sys = currentSystem.value
     if (!sys) return []
@@ -121,9 +137,8 @@ export const useSystemStore = defineStore('system', () => {
     const nodes: GraphNode[] = []
 
     for (const [path, block] of Object.entries(sys.blocks)) {
-      const expression = isSyntheticPath(path)
-      const jacobian = block.type_id === 'Jacobian' && block.jacobian !== undefined
-      const synthetic = expression || jacobian
+      const semanticKind = blockSemanticKind(path, block)
+      const synthetic = semanticKind !== 'block'
       const ports = flattenPorts(block)
       if (block.jacobian) {
         ports.unshift(
@@ -154,12 +169,13 @@ export const useSystemStore = defineStore('system', () => {
         type: synthetic && !showExpressionNodes.value ? 'expression' : 'block',
         position: { x: 0, y: 0 },
         data: {
-          name: path,
+          name: synthetic ? syntheticLeafName(path) : leafName(path),
+          path,
           typeId: block.type_id,
           ports,
           config: block.config,
           synthetic,
-          compactLabel: jacobian ? 'JAC' : 'expr',
+          semanticKind,
         },
       })
     }
@@ -171,10 +187,12 @@ export const useSystemStore = defineStore('system', () => {
         type: 'subsystem',
         position: { x: 0, y: 0 },
         data: {
-          name: path,
+          name: leafName(path),
+          path,
           ports: subsystemPorts(subsystem),
           blockCount: Object.keys(subsystem.blocks).length,
           subsystemCount: subsystem.subsystems.length,
+          semanticKind: 'subsystem',
         },
       })
     }
@@ -186,6 +204,7 @@ export const useSystemStore = defineStore('system', () => {
         position: { x: 0, y: 0 },
         data: {
           name: exp.name,
+          path: exp.path,
           ports: [
             {
               name: exp.name,
@@ -196,6 +215,7 @@ export const useSystemStore = defineStore('system', () => {
               unit: exp.unit,
             },
           ],
+          semanticKind: 'exposedInput',
         },
       })
     }
@@ -207,6 +227,7 @@ export const useSystemStore = defineStore('system', () => {
         position: { x: 0, y: 0 },
         data: {
           name: exp.name,
+          path: exp.path,
           ports: [
             {
               name: exp.name,
@@ -217,6 +238,7 @@ export const useSystemStore = defineStore('system', () => {
               unit: exp.unit,
             },
           ],
+          semanticKind: 'exposedOutput',
         },
       })
     }
@@ -313,7 +335,10 @@ export const useSystemStore = defineStore('system', () => {
     return sys.system_outputs.find((p) => p.name === name) ?? null
   })
 
-  const breadcrumb = computed(() => [system.value?.name ?? 'System', ...pathStack.value])
+  const breadcrumb = computed(() => [
+    leafName(system.value?.name ?? 'System'),
+    ...pathStack.value.map((path: string) => leafName(path)),
+  ])
   const selectedSubsystem = computed<SystemData | null>(() => {
     const sys = currentSystem.value
     if (!sys || !selectedNodeId.value) return null
@@ -329,6 +354,12 @@ export const useSystemStore = defineStore('system', () => {
       return null
     },
   )
+
+  const selectedPath = computed<string | null>(() => {
+    if (selectedBlock.value) return selectedNodeId.value
+    if (selectedSubsystem.value) return systemPath(selectedSubsystem.value)
+    return selectedExposedInput.value?.path ?? selectedExposedOutput.value?.path ?? null
+  })
 
   const selectedItem = computed<
     | BlockData
@@ -396,12 +427,14 @@ export const useSystemStore = defineStore('system', () => {
     selectedNodeId,
     showExpressionNodes,
     currentSystem,
+    currentSystemPath,
     currentNodes,
     currentEdges,
     selectedBlock,
     selectedExposedInput,
     selectedExposedOutput,
     selectedKind,
+    selectedPath,
     selectedItem,
     pathStack,
     breadcrumb,

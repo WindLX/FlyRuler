@@ -24,8 +24,18 @@ function node(
     position: { x: 0, y: 0 },
     data: {
       name: id,
+      path: id,
       typeId: type === "block" ? "test" : undefined,
       ports,
+      semanticKind: type === "expression"
+        ? "expr"
+        : type === "exposedInput"
+        ? "exposedInput"
+        : type === "exposedOutput"
+        ? "exposedOutput"
+        : type === "subsystem"
+        ? "subsystem"
+        : "block",
     },
   };
 }

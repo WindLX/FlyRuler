@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ArrowLeft, Box, CircleDot, Route } from 'lucide-vue-next'
+import { ArrowLeft, Box, ChevronRight, CircleDot, Layers, Route } from 'lucide-vue-next'
 import { useSystemStore } from '@/stores/systemStore'
 import { previewDefaultValue } from '@/utils/payload'
 import { useI18n } from 'vue-i18n'
 import type { BlockData, PortDecl } from '@/types'
+import { leafName } from '@/utils/path'
 
 type OverviewBlock = BlockData & {
   path: string
@@ -41,6 +42,15 @@ const blockEntries = computed<OverviewBlock[]>(() => {
     paramsList: Object.values(block.params ?? {}),
   }))
 })
+const subsystemEntries = computed(() =>
+  (sys.value?.subsystems ?? []).map((subsystem) => {
+    const path =
+      subsystem.system_inputs[0]?.path.split('::')[0] ??
+      subsystem.system_outputs[0]?.path.split('::')[0] ??
+      subsystem.name
+    return { name: leafName(path), path }
+  }),
+)
 
 function selectNode(name: string) {
   systemStore.selectNode(name)
@@ -48,6 +58,10 @@ function selectNode(name: string) {
 
 function goBack() {
   systemStore.navigateToLevel(systemStore.pathStack.length - 1)
+}
+
+function enterSubsystem(path: string) {
+  systemStore.enterSubsystem(path)
 }
 
 function rowClass(id: string) {
@@ -93,7 +107,7 @@ function defaultPreview(value: unknown) {
         {{ t('common.system') }}
       </div>
       <div class="mt-1 truncate text-sm font-semibold text-(--text-primary)">
-        {{ sys?.name ?? t('overview.noSystem') }}
+        {{ sys ? leafName(sys.name) : t('overview.noSystem') }}
       </div>
     </div>
 
@@ -169,6 +183,39 @@ function defaultPreview(value: unknown) {
       </div>
     </section>
 
+    <section v-if="subsystemEntries.length > 0" class="mb-4">
+      <div
+        class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
+      >
+        <Layers class="h-3.5 w-3.5 text-(--node-subsystem)" />
+        {{ t('common.subsystems') }}
+      </div>
+      <div class="space-y-1">
+        <div
+          v-for="entry in subsystemEntries"
+          :key="entry.path"
+          class="flex min-w-0 overflow-hidden rounded-md border transition-colors"
+          :class="rowClass(entry.path)"
+        >
+          <button
+            class="min-w-0 flex-1 px-2 py-1.5 text-left text-sm"
+            @click="selectNode(entry.path)"
+            @dblclick="enterSubsystem(entry.path)"
+          >
+            <span class="font-medium wrap-anywhere">{{ entry.name }}</span>
+          </button>
+          <button
+            class="flex w-8 shrink-0 items-center justify-center border-l border-(--border-color)/70 hover:bg-(--card-bg-soft) focus-visible:outline-2 focus-visible:outline-(--accent)"
+            :title="t('overview.enterSubsystem', { name: entry.name })"
+            :aria-label="t('overview.enterSubsystem', { name: entry.name })"
+            @click="enterSubsystem(entry.path)"
+          >
+            <ChevronRight class="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    </section>
+
     <section v-if="blockEntries.length > 0" class="mb-4">
       <div
         class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
@@ -188,10 +235,14 @@ function defaultPreview(value: unknown) {
             @click="selectNode(block.path)"
           >
             <Box class="h-3.5 w-3.5 shrink-0 text-(--accent)" />
-            <span class="min-w-0 flex-1 truncate font-medium">{{ block.path }}</span>
-            <span class="shrink-0 truncate text-xs text-(--text-disabled)">{{
-              block.type_id
+            <span class="min-w-0 flex-1 truncate font-medium" :title="leafName(block.path)">{{
+              leafName(block.path)
             }}</span>
+            <span
+              class="max-w-24 shrink truncate text-xs text-(--text-disabled)"
+              :title="block.type_id"
+              >{{ block.type_id }}</span
+            >
           </button>
 
           <div v-if="hasVariables(block)" class="border-t border-(--border-color)/70 px-2 py-1.5">

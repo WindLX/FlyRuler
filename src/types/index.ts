@@ -106,13 +106,21 @@ export interface GraphNode {
   position: { x: number; y: number }
   data: {
     name: string
+    path: string
     typeId?: string
     ports: PortData[]
     config?: Record<string, unknown>
     blockCount?: number
     subsystemCount?: number
     synthetic?: boolean
-    compactLabel?: 'expr' | 'JAC'
+    semanticKind:
+      | 'block'
+      | 'subsystem'
+      | 'expr'
+      | 'effect'
+      | 'jacobian'
+      | 'exposedInput'
+      | 'exposedOutput'
   }
 }
 

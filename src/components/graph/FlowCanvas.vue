@@ -10,8 +10,10 @@ import BlockNode from './BlockNode.vue'
 import ExpressionNode from './ExpressionNode.vue'
 import SubsystemNode from './SubsystemNode.vue'
 import ExposedPortNode from './ExposedPortNode.vue'
+import { useI18n } from 'vue-i18n'
 
 const systemStore = useSystemStore()
+const { t } = useI18n()
 
 const rawNodes = computed(() => systemStore.currentNodes)
 const rawEdges = computed(() => systemStore.currentEdges)
@@ -119,7 +121,7 @@ function onPaneClick() {
           class="h-3.5 w-3.5 accent-(--accent)"
         />
         <label for="expand-expression-nodes" class="cursor-pointer select-none">
-          展开表达式节点
+          {{ t('graph.expandExpressionNodes') }}
         </label>
       </div>
 
@@ -157,7 +159,7 @@ function onPaneClick() {
       v-if="systemStore.loading"
       class="absolute inset-0 z-10 flex items-center justify-center bg-(--shell-bg)/80"
     >
-      <div class="text-sm text-(--text-muted)">Loading system...</div>
+      <div class="text-sm text-(--text-muted)">{{ t('graph.loading') }}</div>
     </div>
 
     <!-- Error overlay -->
@@ -173,9 +175,9 @@ function onPaneClick() {
       v-else-if="!systemStore.system"
       class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2"
     >
-      <div class="text-sm font-medium text-(--text-muted)">No system data</div>
+      <div class="text-sm font-medium text-(--text-muted)">{{ t('graph.emptyTitle') }}</div>
       <div class="text-xs text-(--text-disabled)">
-        Place a System JSON file in the data directory
+        {{ t('graph.emptyDescription') }}
       </div>
     </div>
   </div>

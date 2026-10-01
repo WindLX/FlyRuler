@@ -35,13 +35,14 @@ function navigateTo(level: number) {
     <template v-for="item in items.slice(1)" :key="item.level">
       <ChevronRight class="h-3.5 w-3.5 text-(--text-disabled)" />
       <button
-        class="min-w-0 cursor-pointer rounded px-2 py-1 text-xs transition-colors disabled:cursor-default"
+        class="max-w-48 min-w-0 cursor-pointer truncate rounded px-2 py-1 text-xs transition-colors disabled:cursor-default"
         :class="[
           item.isLast
             ? 'bg-(--accent-soft) font-semibold text-(--accent)'
             : 'text-(--text-muted) hover:bg-(--panel-muted) hover:text-(--text-secondary)',
         ]"
         :disabled="item.isLast"
+        :title="item.name"
         @click="!item.isLast && navigateTo(item.level)"
       >
         {{ item.name }}

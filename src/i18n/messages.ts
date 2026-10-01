@@ -27,6 +27,13 @@ export const messages = {
     graph: {
       emptyTitle: '没有系统数据',
       emptyDescription: '请在数据目录放置 System JSON 文件',
+      loading: '正在加载系统…',
+      expandExpressionNodes: '展开表达式节点',
+      noExposedPorts: '无暴露端口',
+    },
+    layout: {
+      resizeLeftPanel: '调整左侧栏宽度',
+      resizeRightPanel: '调整右侧栏宽度',
     },
     overview: {
       backToParent: '返回上级',
@@ -38,6 +45,7 @@ export const messages = {
       noOutputs: '无暴露输出',
       activeLinks: '当前层级活动连接',
       blocksAndPorts: '{b} 个模块, {p} 个端口',
+      enterSubsystem: '进入子系统 {name}',
     },
     inspector: {
       title: '检查器',
@@ -69,6 +77,8 @@ export const messages = {
       noSelection: '无选中项',
       noSelectionHint: '点击节点或暴露端口查看详情。',
       blocksAndSubsystems: '{b} 个模块, {s} 个子系统',
+      blocks: '模块',
+      blocksCount: '{b} 个模块',
       portSummary: '{i}I / {o}O / {x}X / {d}XD / {p}P',
     },
     breadcrumb: {
@@ -115,6 +125,13 @@ export const messages = {
     graph: {
       emptyTitle: 'No system data',
       emptyDescription: 'Place a System JSON file in the data directory',
+      loading: 'Loading system…',
+      expandExpressionNodes: 'Expand expression nodes',
+      noExposedPorts: 'No exposed ports',
+    },
+    layout: {
+      resizeLeftPanel: 'Resize left panel',
+      resizeRightPanel: 'Resize right panel',
     },
     overview: {
       backToParent: 'Back to parent',
@@ -126,6 +143,7 @@ export const messages = {
       noOutputs: 'No exposed outputs',
       activeLinks: 'active links in this level',
       blocksAndPorts: '{b} blocks, {p} ports',
+      enterSubsystem: 'Enter subsystem {name}',
     },
     inspector: {
       title: 'Inspector',
@@ -157,6 +175,8 @@ export const messages = {
       noSelection: 'No selection',
       noSelectionHint: 'Click a node or exposed port to inspect it.',
       blocksAndSubsystems: '{b} blocks, {s} subsystems',
+      blocks: 'Blocks',
+      blocksCount: '{b} blocks',
       portSummary: '{i}I / {o}O / {x}X / {d}XD / {p}P',
     },
     breadcrumb: {

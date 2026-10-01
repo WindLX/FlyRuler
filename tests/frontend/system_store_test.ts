@@ -102,6 +102,9 @@ Deno.test(
 
     assert(expression);
     assertEquals(expression.type, "expression");
+    assertEquals(expression.data.name, "sum");
+    assertEquals(expression.data.path, "Root._expr_sum");
+    assertEquals(expression.data.semanticKind, "expr");
     assertEquals(expression.data.synthetic, true);
     assert(
       edges.some(
@@ -159,7 +162,9 @@ Deno.test("systemStore renders Jacobian requests as compact JAC nodes with depen
   const node = nodes.find((item) => item.id === "Root.effectiveness");
   assert(node);
   assertEquals(node.type, "expression");
-  assertEquals(node.data.compactLabel, "JAC");
+  assertEquals(node.data.name, "effectiveness");
+  assertEquals(node.data.path, "Root.effectiveness");
+  assertEquals(node.data.semanticKind, "jacobian");
   assertEquals(
     node.data.ports.filter((port) => port.kind === "input").length,
     2,
@@ -177,6 +182,63 @@ Deno.test("systemStore renders Jacobian requests as compact JAC nodes with depen
       edge.targetHandle === "wrt"
     ),
   );
+});
+
+Deno.test("systemStore distinguishes compact Effect nodes from Expr nodes", () => {
+  setActivePinia(createPinia());
+  const store = useSystemStore();
+  const system = sampleSystem();
+  const effect = block(
+    "Root._expr_effect_estimated_energy_height_63",
+    ["value"],
+    ["result"],
+  );
+  effect.type_id = "Effect";
+  system.blocks["Root._expr_effect_estimated_energy_height_63"] = effect;
+  store.system = system;
+
+  const node = store.currentNodes.find((item: GraphNode) =>
+    item.id === "Root._expr_effect_estimated_energy_height_63"
+  );
+
+  assert(node);
+  assertEquals(node.type, "expression");
+  assertEquals(node.data.name, "estimated_energy_height_63");
+  assertEquals(node.data.semanticKind, "effect");
+
+  store.setShowExpressionNodes(true);
+  const expanded = store.currentNodes.find((item: GraphNode) =>
+    item.id === node.id
+  );
+  assert(expanded);
+  assertEquals(expanded.type, "block");
+  assertEquals(expanded.data.semanticKind, "effect");
+});
+
+Deno.test("systemStore breadcrumbs use leaf names while preserving navigation paths", () => {
+  setActivePinia(createPinia());
+  const store = useSystemStore();
+  const inner = sampleSystem();
+  inner.name = "inner_loop";
+  inner.system_inputs = [portIr("Root.inner_loop::u", "u")];
+  inner.system_outputs = [portIr("Root.inner_loop::y", "y")];
+  const nested = sampleSystem();
+  nested.name = "inner_loop";
+  nested.system_inputs = [portIr("Root.inner_loop.inner_loop::u", "u")];
+  nested.system_outputs = [portIr("Root.inner_loop.inner_loop::y", "y")];
+  inner.subsystems = [nested];
+  const root = sampleSystem();
+  root.subsystems = [inner];
+  store.system = root;
+
+  store.enterSubsystem("Root.inner_loop");
+  store.enterSubsystem("Root.inner_loop.inner_loop");
+
+  assertEquals(store.pathStack, [
+    "Root.inner_loop",
+    "Root.inner_loop.inner_loop",
+  ]);
+  assertEquals(store.breadcrumb, ["Root", "inner_loop", "inner_loop"]);
 });
 
 Deno.test(
