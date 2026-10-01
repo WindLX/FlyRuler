@@ -19,7 +19,7 @@ parent: IM-2
 
 ## 当前下一步
 
-迁移 Graph/Plot 并建立干净 staging 构建；实际 GUI 截图尚未验收。
+干净staging和真实数据HTTP验收已完成；GUI交互的全面验收在最终交付阶段继续。
 
 ## 进展
 
