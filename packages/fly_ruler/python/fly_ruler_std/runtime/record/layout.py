@@ -242,3 +242,12 @@ def _expand_name_by_shape(names: list[str], key: str, shape: tuple[int, ...]) ->
     for dim in shape:
         total *= dim
     names.extend(f"{key}[{i}]" for i in range(total))
+
+
+__all__ = [
+    "RecordSample",
+    "normalize_record_value",
+    "columnar_data",
+    "column_names",
+    "ordered_kinds",
+]

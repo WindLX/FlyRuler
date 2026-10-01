@@ -118,3 +118,9 @@ def balreal(
     B_bal = T_inv @ B
     C_bal = C @ T
     return A_bal, B_bal, C_bal, T, hsv
+
+
+__all__ = [
+    "similarity_transform",
+    "balreal",
+]

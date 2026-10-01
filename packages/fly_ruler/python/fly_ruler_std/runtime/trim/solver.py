@@ -498,3 +498,8 @@ def _bound_vector(
     if value is None:
         return [default] * size
     return _constraint_vector(value, size, label).tolist()
+
+
+__all__ = [
+    "TrimSolver",
+]

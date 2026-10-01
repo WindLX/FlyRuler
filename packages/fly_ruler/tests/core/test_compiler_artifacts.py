@@ -76,7 +76,7 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
             side_effect=AssertionError("Rust compiler must not run on a cache hit"),
         ),
         patch(
-            "fly_ruler_core.codegen.python.generator.PythonModuleGenerator.compile",
+            "fly_ruler_core.codegen.python.generator._PythonModuleGenerator.compile",
             side_effect=AssertionError(
                 "structural lowering must not run on a cache hit"
             ),

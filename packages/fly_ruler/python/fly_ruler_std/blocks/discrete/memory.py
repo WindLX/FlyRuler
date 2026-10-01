@@ -59,3 +59,9 @@ def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG):
 
     fr.output("output", mem, dim=cfg.shape, description="Output signal")
     fr.next_step({mem: u})
+
+
+__all__ = [
+    "MemoryConfig",
+    "Memory",
+]

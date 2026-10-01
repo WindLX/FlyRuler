@@ -704,3 +704,6 @@ class CasADiExpressionLowerer:
             f"CasADi backend does not support {op}(). "
             "CasADi has no built-in argmax/argmin function."
         )
+
+
+__all__: list[str] = []

@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import fly_ruler_core as fr
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen.python import PythonBackend, PythonModuleGenerator
+from fly_ruler_core.codegen.python.generator import (
+    _PythonBackend,
+    _PythonModuleGenerator,
+)
 
 
 def _compile_casadi(builder: fr.PyIrBuilder) -> str:
@@ -23,7 +26,7 @@ def _compile_casadi(builder: fr.PyIrBuilder) -> str:
     Uses ``private renderer`` so the tests work WITHOUT CasADi installed.
     """
     plan = PyCompiler.compile_from_builder(builder)
-    gen = PythonModuleGenerator(PythonBackend.CASADI)
+    gen = _PythonModuleGenerator(_PythonBackend.CASADI)
     return gen._render_source(plan)
 
 

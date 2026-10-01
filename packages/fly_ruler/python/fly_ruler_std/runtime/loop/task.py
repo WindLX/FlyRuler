@@ -157,3 +157,13 @@ class LoopTask:
         }:
             msg = f"invalid overrun policy {self.overrun!r}"
             raise ValueError(msg)
+
+
+__all__ = [
+    "TaskMode",
+    "OverrunPolicy",
+    "TaskFn",
+    "DEFAULT_STAGE_ORDER",
+    "LoopStats",
+    "LoopTask",
+]

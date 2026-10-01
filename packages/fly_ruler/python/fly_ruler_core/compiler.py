@@ -523,3 +523,9 @@ class Compiler(Generic[ArrayT]):
                 details=details,
                 level="summary",
             )
+
+
+__all__ = [
+    "CompilerSpec",
+    "Compiler",
+]

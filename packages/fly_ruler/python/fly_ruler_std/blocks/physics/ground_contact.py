@@ -328,7 +328,7 @@ def GroundContactPoint(
 
 
 @fr.block
-def GroundPlaneParameters(ground_down: float) -> None:
+def _ground_plane_parameters(ground_down: float) -> None:
     """把平直跑道位置导出为运行时参数。
 
     Args:
@@ -339,7 +339,7 @@ def GroundPlaneParameters(ground_down: float) -> None:
 
     Examples:
         ```python
-        params = GroundPlaneParameters(0.0, name="params")
+        params = _ground_plane_parameters(0.0, name="params")
         ```
     """
 
@@ -372,7 +372,7 @@ def GroundContact(cfg: GroundContactConfig) -> None:
     velocity_body = fr.input("velocity_body", (3,), unit="m/s")
     dcm = fr.input("dcm", (3, 3))
     omega_body = fr.input("omega_body", (3,), unit="rad/s")
-    params = GroundPlaneParameters(cfg.ground_down, name="params")
+    params = _ground_plane_parameters(cfg.ground_down, name="params")
 
     force_body = fr.math.vector([0.0, 0.0, 0.0])
     moment_body = fr.math.vector([0.0, 0.0, 0.0])
@@ -410,3 +410,12 @@ def GroundContact(cfg: GroundContactConfig) -> None:
         lateral_forces=fr.math.vector(lateral_forces),
         contact_count=fr.math.vector([contact_count]),
     )
+
+
+__all__ = [
+    "GroundContactPointConfig",
+    "GroundContactConfig",
+    "solve_static_ground_pose",
+    "GroundContactPoint",
+    "GroundContact",
+]

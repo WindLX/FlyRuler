@@ -423,3 +423,20 @@ def gramian_observability(A: np.ndarray, C: np.ndarray) -> np.ndarray:
     C = np.asarray(C, dtype=float)
     Q = -C.T @ C
     return scipy.linalg.solve_continuous_lyapunov(A.T, Q)
+
+
+__all__ = [
+    "controllability_matrix",
+    "observability_matrix",
+    "is_controllable",
+    "is_observable",
+    "is_stabilizable",
+    "is_detectable",
+    "poles",
+    "dc_gain",
+    "is_stable",
+    "stability_margins",
+    "zeros",
+    "gramian_controllability",
+    "gramian_observability",
+]

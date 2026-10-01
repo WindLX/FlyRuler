@@ -93,3 +93,11 @@ def configure_jax_runtime(policy: JaxRuntimePolicy) -> None:
         os.environ["XLA_PYTHON_CLIENT_ALLOCATOR"] = policy.allocator
     if policy.enable_x64 is not None:
         os.environ["JAX_ENABLE_X64"] = str(policy.enable_x64).lower()
+
+
+__all__ = [
+    "JaxPlatform",
+    "JaxAllocator",
+    "JaxRuntimePolicy",
+    "configure_jax_runtime",
+]

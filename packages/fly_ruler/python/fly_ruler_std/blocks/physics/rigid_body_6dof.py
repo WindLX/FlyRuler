@@ -371,3 +371,10 @@ def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
             omega_body: domega,
         }
     )
+
+
+__all__ = [
+    "RigidBody6DOFConfig",
+    "RigidBody6DOFQuaternion",
+    "RigidBody6DOFMatrix",
+]

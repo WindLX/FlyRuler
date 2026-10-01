@@ -143,3 +143,11 @@ def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG):
         description="Gravity force vector in NED frame",
     )
     fr.effects(gravity_norm=mass * fr.math.vector([g_h]))
+
+
+__all__ = [
+    "ConstantGravityConfig",
+    "ConstantGravity",
+    "WGS84GravityConfig",
+    "WGS84Gravity",
+]

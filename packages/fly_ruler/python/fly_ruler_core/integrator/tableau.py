@@ -351,3 +351,9 @@ def get_tableau(method: str) -> ButcherTableau | None:
         匹配的 Butcher 表；未找到时返回 None。
     """
     return _TableauRegistry.get(method)
+
+
+__all__ = [
+    "ButcherTableau",
+    "get_tableau",
+]

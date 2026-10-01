@@ -44,3 +44,8 @@ class TrimResult(NamedTuple):
             f"x_dim={len(self.x_opt)}, u_dim={len(self.u_opt)}, "
             f"y_dim={len(self.y_opt)})"
         )
+
+
+__all__ = [
+    "TrimResult",
+]

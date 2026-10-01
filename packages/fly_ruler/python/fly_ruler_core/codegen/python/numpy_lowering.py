@@ -613,3 +613,6 @@ class NumPyLikeExpressionLowerer:
 
         all_args = args_lowered + [f"{k}={v}" for k, v in kwargs_lowered.items()]
         return f"{self._alias}.{target}({', '.join(all_args)})"
+
+
+__all__: list[str] = []

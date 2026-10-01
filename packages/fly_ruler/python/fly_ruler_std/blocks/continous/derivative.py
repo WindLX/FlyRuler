@@ -54,3 +54,9 @@ def Derivative(cfg: DerivativeConfig = _DEFAULT_CONFIG):
 
     fr.output("dy", dx, dim=(cfg.xdim,), description="Filtered derivative")
     fr.dynamics({x: dx})
+
+
+__all__ = [
+    "DerivativeConfig",
+    "Derivative",
+]

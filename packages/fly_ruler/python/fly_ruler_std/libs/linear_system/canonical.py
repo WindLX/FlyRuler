@@ -218,3 +218,11 @@ def ss2tf(
         num[:, :, power] += term
 
     return num, den
+
+
+__all__ = [
+    "controllable_canonical_form",
+    "observable_canonical_form",
+    "tf2ss",
+    "ss2tf",
+]

@@ -65,3 +65,9 @@ def ZeroPole(cfg: ZeroPoleConfig = _DEFAULT_CONFIG):
 
     fr.output("y", y, dim=(1,), description="Output signal")
     fr.dynamics({x: dx})
+
+
+__all__ = [
+    "ZeroPoleConfig",
+    "ZeroPole",
+]

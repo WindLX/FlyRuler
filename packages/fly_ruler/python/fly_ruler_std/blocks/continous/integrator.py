@@ -65,3 +65,9 @@ def BoundedIntegrator(cfg: BoundedIntegratorConfig = _DEFAULT_CONFIG):
     fr.output("x_out", x, dim=(cfg.xdim,), description="State output")
     fr.dynamics({x: xdot})
     fr.constrain({x: fr.math.clip(x, lower, upper)})
+
+
+__all__ = [
+    "BoundedIntegratorConfig",
+    "BoundedIntegrator",
+]

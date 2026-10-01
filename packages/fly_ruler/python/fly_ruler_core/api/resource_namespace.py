@@ -125,3 +125,9 @@ class ResourceNamespace:
 # 单例实例，作为 `fr.resource` 被导出
 resource = ResourceNamespace()
 """`fr.resource` 暴露的资源声明命名空间单例。"""
+
+
+__all__ = [
+    "ResourceNamespace",
+    "resource",
+]

@@ -371,3 +371,19 @@ class RotationMatrix:
     """把机体系到 NED 的旋转矩阵转为 Roll-Pitch-Yaw 角 (rad)。"""
     rotate_vector = staticmethod(matrix_rotate_vector)
     """用机体系到 NED 的旋转矩阵旋转向量。"""
+
+
+__all__ = [
+    "normalize",
+    "conjugate",
+    "multiply",
+    "rotate_vector",
+    "euler_to_quat",
+    "quat_to_euler",
+    "quat_to_dcm",
+    "Quaternion",
+    "euler_to_matrix",
+    "matrix_to_euler",
+    "matrix_rotate_vector",
+    "RotationMatrix",
+]

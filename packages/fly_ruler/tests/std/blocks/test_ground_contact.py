@@ -8,6 +8,7 @@ import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen import NativeCodegenSpec, codegen
 from fly_ruler_std.blocks.physics import (
     GroundContact,
@@ -84,6 +85,40 @@ def test_ground_config_rejects_invalid_wheels() -> None:
                 ),
             ]
         )
+
+
+def test_ground_plane_parameter_path_and_layout_are_stable() -> None:
+    cfg = GroundContactConfig(
+        contacts=[
+            GroundContactPointConfig(
+                name="nose",
+                point_body=[1.0, 0.0, 1.0],
+                normal_stiffness=1_000.0,
+                normal_damping=100.0,
+                max_normal_force=5_000.0,
+            )
+        ]
+    )
+    builder = cast(fr.PyIrBuilder, GroundContact(cfg, name="Root"))
+
+    assert (
+        "Root.params",
+        "params",
+        "_ground_plane_parameters",
+    ) in builder.iter_blocks()
+    plan = PyCompiler.compile_from_builder(builder)
+    interface = plan.block_interface("Root.params")
+    assert interface is not None
+    assert interface.type_id == "Root.params"
+    assert set(interface.params) == {"ground_down"}
+    assert set(interface.outputs) == {"value"}
+    assert plan.param_defaults == {"Root.params::ground_down": [0.0]}
+    assert plan.p_plan is not None
+    assert plan.p_plan.names == ["ground_down"]
+    assert plan.p_plan.refs[0].path == "Root.params::ground_down"
+    assert plan.parameters_plan is not None
+    assert plan.parameters_plan.total_size == 1
+    assert plan.port_metadata("Root.params::value") is not None
 
 
 def test_airborne_wheel_has_no_contact_load() -> None:

@@ -189,3 +189,11 @@ def system(fn: Callable[..., object]) -> SystemDefinition:
         SystemDefinition: 可创建 IR builder 或嵌套子系统的系统定义。
     """
     return SystemDefinition(fn)
+
+
+__all__ = [
+    "BlockDefinition",
+    "SystemDefinition",
+    "block",
+    "system",
+]

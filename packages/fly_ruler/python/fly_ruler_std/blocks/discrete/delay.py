@@ -71,3 +71,9 @@ def Delay(cfg: DelayConfig = _DEFAULT_DELAY_CONFIG):
 
     fr.output("y", y, dim=cfg.shape, description="Output signal")
     fr.next_step({buffer: next_buffer})
+
+
+__all__ = [
+    "DelayConfig",
+    "Delay",
+]

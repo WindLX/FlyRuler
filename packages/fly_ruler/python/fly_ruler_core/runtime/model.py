@@ -442,3 +442,9 @@ def _format_dim(dim: object) -> str:
 def _escape_cell(value: object) -> str:
     """转义 Markdown 表格单元格中的竖线与换行。"""
     return str(value).replace("|", "\\|").replace("\n", " ")
+
+
+__all__ = [
+    "CompiledModel",
+    "render_layout_markdown",
+]

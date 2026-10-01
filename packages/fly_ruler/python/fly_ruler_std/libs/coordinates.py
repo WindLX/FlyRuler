@@ -314,3 +314,16 @@ def body_to_ned(q_bn: Signal, v_body: Signal) -> Signal:
     from .rotation import rotate_vector
 
     return rotate_vector(q_bn, v_body)
+
+
+__all__ = [
+    "body_vel_to_aero",
+    "body_vel_to_aero_regularized",
+    "horizontal_velocity_direction",
+    "aero_to_body_vel",
+    "body_vel_to_flight_path",
+    "ned_position_to_geodetic",
+    "geodetic_to_ned_position",
+    "ned_to_body",
+    "body_to_ned",
+]

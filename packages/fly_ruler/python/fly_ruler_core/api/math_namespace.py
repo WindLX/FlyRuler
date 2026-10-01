@@ -1175,3 +1175,9 @@ class MathNamespace:
 # 单例实例
 math = MathNamespace()
 """`fr.math` 暴露的数学运算命名空间单例。"""
+
+
+__all__ = [
+    "MathNamespace",
+    "math",
+]

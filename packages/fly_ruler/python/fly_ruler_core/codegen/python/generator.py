@@ -52,7 +52,7 @@ ArrayT = TypeVar("ArrayT")
 """生成模块的数组类型参数，随后端绑定到具体的数组类型。"""
 
 
-class PythonBackend(StrEnum):
+class _PythonBackend(StrEnum):
     """一次后端产物所选用的 Python 执行方言。"""
 
     NUMPY = "numpy"
@@ -63,7 +63,7 @@ class PythonBackend(StrEnum):
     """以 JAX 数组为运行时的后端，支持 JIT 与自动微分。"""
 
 
-class PythonModuleGenerator[ArrayT]:
+class _PythonModuleGenerator[ArrayT]:
     """生成并恢复一个 NumPy、CasADi 或 JAX 的 Python 模块。
 
     生成器用显式枚举配置，不采用子类钩子。支持的方言只有三种，穷尽分支比一棵把行为
@@ -72,21 +72,21 @@ class PythonModuleGenerator[ArrayT]:
     这类结构性后端语法也归它所有，生成器不会把回调再注入回去。
     """
 
-    def __init__(self, backend: PythonBackend | str) -> None:
+    def __init__(self, backend: _PythonBackend | str) -> None:
         """按所选方言配置生成器。
 
         Args:
             backend: 后端枚举成员或它的字符串值，取值 `numpy`、`casadi`
                 或 `jax`。
         """
-        self.backend = PythonBackend(backend)
+        self.backend = _PythonBackend(backend)
         """配置时选定的后端枚举成员。"""
         self.lowering: CasADiExpressionLowerer | NumPyLikeExpressionLowerer
         """与所选方言匹配的表达式降低器。"""
-        if self.backend is PythonBackend.CASADI:
+        if self.backend is _PythonBackend.CASADI:
             self.lowering = CasADiExpressionLowerer()
         else:
-            alias = "np" if self.backend is PythonBackend.NUMPY else "jnp"
+            alias = "np" if self.backend is _PythonBackend.NUMPY else "jnp"
             self.lowering = NumPyLikeExpressionLowerer(alias)
 
     @property
@@ -139,7 +139,7 @@ class PythonModuleGenerator[ArrayT]:
         operations = validate_backend_capabilities(
             plan, cast(PythonBackendName, self.name)
         )
-        if plan.jacobian_plans and self.backend is PythonBackend.NUMPY:
+        if plan.jacobian_plans and self.backend is _PythonBackend.NUMPY:
             from ..errors import BackendCapabilityError
 
             query = plan.jacobian_plans[0]
@@ -216,7 +216,7 @@ class PythonModuleGenerator[ArrayT]:
             "resource_init.jinja2",
             backend_type=self.name,
             backend_module=(
-                "casadi" if self.backend is PythonBackend.CASADI else "numpy"
+                "casadi" if self.backend is _PythonBackend.CASADI else "numpy"
             ),
             local_alias=self.lowering.alias,
             resources=resource_template_context(
@@ -655,7 +655,7 @@ class PythonModuleGenerator[ArrayT]:
             plan: 已编译的 Rust plan。
             query: 该 Jacobian 查询，含目标 Block 路径与输入输出表示。
         """
-        if self.backend is PythonBackend.NUMPY:
+        if self.backend is _PythonBackend.NUMPY:
             return
         selected_suffixes = [""]
         for suffix, execution_slices in (
@@ -708,14 +708,14 @@ class PythonModuleGenerator[ArrayT]:
             elif query.wrt_representation == "RotationMatrix":
                 var_env[query.wrt_path] = (
                     f"({actual_wrt} @ _so3_matrix_exp(_delta))"
-                    if self.backend is PythonBackend.JAX
+                    if self.backend is _PythonBackend.JAX
                     else f"ca.mtimes({actual_wrt}, _so3_matrix_exp(_delta))"
                 )
             else:
                 raise RuntimeError(
                     f"SO3 query {query.block_path} has no storage representation"
                 )
-        elif self.backend is PythonBackend.CASADI:
+        elif self.backend is _PythonBackend.CASADI:
             var_env[query.wrt_path] = self.lowering.reshape_storage(
                 "_diff_flat", repr(wrt_storage_shape)
             )
@@ -1385,3 +1385,6 @@ class PythonModuleGenerator[ArrayT]:
                 )
                 w(rkmk_src)
             w("")
+
+
+__all__: list[str] = []

@@ -62,3 +62,8 @@ class LinearizationSpec(BaseModel):
                         f"state_mapping key and value must differ: {x_key}"
                     )
         return self
+
+
+__all__ = [
+    "LinearizationSpec",
+]

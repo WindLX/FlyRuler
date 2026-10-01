@@ -403,3 +403,6 @@ def codegen_project(
         }
     )
     return CodegenProject(spec.output_dir, spec.target, artifact, build_hint, report)
+
+
+__all__ = ["CodegenProject", "CodegenProjectTarget"]

@@ -19,21 +19,21 @@ else:
 
 
 def _numpy_codegen() -> BackendGenerator[NumpyArray]:
-    from .codegen.python import PythonBackend, PythonModuleGenerator
+    from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
 
-    return PythonModuleGenerator[NumpyArray](PythonBackend.NUMPY)
+    return _PythonModuleGenerator[NumpyArray](_PythonBackend.NUMPY)
 
 
 def _jax_codegen() -> BackendGenerator[JaxArray]:
-    from .codegen.python import PythonBackend, PythonModuleGenerator
+    from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
 
-    return PythonModuleGenerator[JaxArray](PythonBackend.JAX)
+    return _PythonModuleGenerator[JaxArray](_PythonBackend.JAX)
 
 
 def _casadi_codegen() -> BackendGenerator[CasadiArray]:
-    from .codegen.python import PythonBackend, PythonModuleGenerator
+    from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
 
-    return PythonModuleGenerator[CasadiArray](PythonBackend.CASADI)
+    return _PythonModuleGenerator[CasadiArray](_PythonBackend.CASADI)
 
 
 def _numpy_runtime() -> type[RuntimeOps[NumpyArray]]:

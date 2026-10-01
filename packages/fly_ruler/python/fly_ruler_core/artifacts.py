@@ -352,3 +352,18 @@ class GeneratedModule(Generic[ArrayT]):
     """输出维度。"""
     n_e: int = 0
     """效应维度。"""
+
+
+__all__ = [
+    "ArtifactKind",
+    "ArtifactCachePolicy",
+    "ArtifactFile",
+    "Artifact",
+    "StepFn",
+    "DiscreteFn",
+    "ConstrainFn",
+    "DefaultPFn",
+    "ResourceSpec",
+    "ResourceMap",
+    "GeneratedModule",
+]

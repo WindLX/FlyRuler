@@ -449,3 +449,9 @@ class VariableView[ArrayT]:
         """
         if path not in self._by_path:
             raise KeyError(f"Unknown {self.kind} variable path '{path}'.")
+
+
+__all__ = [
+    "VariableInfo",
+    "VariableView",
+]

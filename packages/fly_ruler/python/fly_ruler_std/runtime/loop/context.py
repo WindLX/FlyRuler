@@ -57,3 +57,8 @@ class SimulationContext:
         self.step += 1
         self.time += self.dt
         self.wall_time = time_module.monotonic()
+
+
+__all__ = [
+    "SimulationContext",
+]

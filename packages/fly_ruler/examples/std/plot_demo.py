@@ -8,6 +8,7 @@
 import argparse
 import tempfile
 from pathlib import Path
+from typing import cast
 
 import fly_ruler_core as fr
 import numpy as np
@@ -35,14 +36,14 @@ def generate_sample_data(output_dir: Path) -> Path:
         u >> ss.u
         fr.export(position=ss.y)
 
-    compiler = fr.Compiler(
+    compiler: fr.Compiler[fr.NumpyArray] = fr.Compiler(
         fr.CompilerSpec(
             integrator="euler",
             dt=0.01,
             artifact_dir=output_dir / "build",
         )
     )
-    model = compiler.compile(Sys())
+    model = compiler.compile(cast(fr.PyIrBuilder, Sys()))
 
     batch_size = 3
     steps = 500

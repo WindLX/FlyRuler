@@ -17,14 +17,17 @@ import numpy as np
 import pytest
 from fly_ruler_core import CompiledModel
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen.python import PythonBackend, PythonModuleGenerator
+from fly_ruler_core.codegen.python.generator import (
+    _PythonBackend,
+    _PythonModuleGenerator,
+)
 from fly_ruler_core.payloads import PAYLOADS
 
 from .test_api_compliance import _NumpyMiniBackend
 
-NumPyGenerator = partial(PythonModuleGenerator, PythonBackend.NUMPY)
-CasADiGenerator = partial(PythonModuleGenerator, PythonBackend.CASADI)
-JAXGenerator = partial(PythonModuleGenerator, PythonBackend.JAX)
+NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
+CasADiGenerator = partial(_PythonModuleGenerator, _PythonBackend.CASADI)
+JAXGenerator = partial(_PythonModuleGenerator, _PythonBackend.JAX)
 
 # =============================================================================
 # Helpers

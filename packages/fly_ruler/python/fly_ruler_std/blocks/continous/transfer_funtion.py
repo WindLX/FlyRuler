@@ -65,3 +65,9 @@ def TransferFunction(cfg: TransferFunctionConfig = _DEFAULT_CONFIG):
 
     fr.output("y", y, dim=(1,), description="Output signal")
     fr.dynamics({x: dx})
+
+
+__all__ = [
+    "TransferFunctionConfig",
+    "TransferFunction",
+]

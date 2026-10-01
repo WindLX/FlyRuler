@@ -62,3 +62,6 @@ def codegen(
             return codegen_native(model, spec)
         case CppProjectCodegenSpec() | Px4ModuleCodegenSpec():
             return codegen_project(model, spec)
+
+
+__all__ = ["codegen"]

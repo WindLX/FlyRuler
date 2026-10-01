@@ -399,3 +399,15 @@ def d2c(
     Cc = np.asarray(C, dtype=float).copy()
     Dc = np.asarray(D, dtype=float).copy()
     return Ac, Bc, Cc, Dc
+
+
+__all__ = [
+    "solve_continuous_are",
+    "lqr",
+    "solve_continuous_lyapunov",
+    "solve_discrete_lyapunov",
+    "acker",
+    "place",
+    "c2d",
+    "d2c",
+]

@@ -158,3 +158,6 @@ def resource_template_context(
                 }
             )
     return resources
+
+
+__all__: list[str] = []

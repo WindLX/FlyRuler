@@ -88,3 +88,9 @@ def atmos76(altitude: Signal) -> AtmResult:
         sqrt_density_ratio=fr.math.sqrt(sigma),
         temp_ratio=theta,
     )
+
+
+__all__ = [
+    "AtmResult",
+    "atmos76",
+]
