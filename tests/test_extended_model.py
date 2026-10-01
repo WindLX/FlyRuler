@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 import shutil
 from collections.abc import Mapping
 from pathlib import Path
@@ -317,9 +316,6 @@ def test_numpy_casadi_jax_native_match_extended_dynamics(
 ) -> None:
     if backend_name != "native" and importlib.util.find_spec(backend_name) is None:
         pytest.skip(f"{backend_name} is not installed")
-    if backend_name == "jax":
-        os.environ["JAX_PLATFORMS"] = "cpu"
-        os.environ["JAX_ENABLE_X64"] = "1"
     reference = compile_model(config, fr.backends.numpy)
     if backend_name == "native":
         if shutil.which("cmake") is None:
