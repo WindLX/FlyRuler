@@ -1,0 +1,66 @@
+[project]
+name = "fly-ruler"
+version = "0.1.0"
+description = "FlyRuler aircraft modeling core and standard library"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "casadi>=3.8.1",
+    "filelock>=4.0.8",
+    "jinja2>=3.1.6",
+    "numpy>=2.5.3",
+    "polars>=1.44.2",
+    "pydantic>=2.13.5",
+    "pybind11>=3.1.0",
+    "rich>=15.0.0",
+    "scipy>=1.18.1",
+    "typer>=0.27.2",
+]
+
+[project.optional-dependencies]
+jax = ["jax>=0.11.2"]
+jax-cuda12 = ["jax[cuda12]>=0.11.2"]
+jax-cuda13 = ["jax[cuda13]>=0.11.2"]
+all = ["jax>=0.11.2"]
+
+[build-system]
+requires = ["maturin>=1.15.0,<2.0"]
+build-backend = "maturin"
+
+[tool.maturin]
+manifest-path = "rust/Cargo.toml"
+module-name = "fly_ruler_core._core"
+python-source = "python"
+python-packages = ["fly_ruler_core", "fly_ruler_std"]
+data = "build/wheel-data"
+include = [
+    "python/fly_ruler_core/**/*.jinja2",
+    "python/**/*.pyi",
+    "python/fly_ruler_core/py.typed",
+    "python/fly_ruler_std/py.typed",
+]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "rust/**/*.rs" },
+    { file = "rust/Cargo.toml" },
+    { file = "rust/Cargo.lock" },
+    { file = ".cargo/config.toml" },
+    { file = "build/wheel-data/scripts/fr-*" },
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests/core", "tests/std"]
+python_files = ["test_*.py"]
+addopts = "-ra -q"

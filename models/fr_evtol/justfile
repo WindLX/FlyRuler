@@ -22,7 +22,7 @@ setup:
 # 安装手柄闭环示例的可选依赖
 setup-stick:
     echo "Synchronizing optional fly-stick dependencies..."
-    uv sync --group fly-stick
+    uv run --with-editable ../../packages/fly_stick --with-editable ../../packages/fly_ruler_proto/bindings/python python -c "import fly_stick, fly_ruler_proto_python"
     echo "✓ fly-stick example setup complete!"
 
 # ============================================================

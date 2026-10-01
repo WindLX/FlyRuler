@@ -1,10 +1,31 @@
 set shell := ["bash", "-lc"]
 
+# 检查沿用已安装环境，避免分组运行时移除其他组件或检查工具。
+export UV_NO_SYNC := "1"
+
 default:
     @just --list
 
 bootstrap:
     git submodule update --init --recursive
+
+setup:
+    uv sync --locked --group dev
+
+setup-jax:
+    uv sync --locked --group dev --extra jax
+
+setup-dev:
+    uv sync --locked --group dev --all-packages --extra jax
+
+build-tools:
+    .venv/bin/python scripts/build_tools.py all
+
+build:
+    cd packages/fly_ruler && just build-wheel
+
+test-docs-sample:
+    .venv/bin/python docs/scripts/run_snippets.py
 
 check-packages: check-core check-std check-rl check-proto check-px4 check-stick
 
@@ -19,10 +40,10 @@ check-toolkit: check-graph check-plot
 test-toolkit: test-graph test-plot
 
 check-docs:
-    cd fly_ruler_docs && just check
+    cd docs && just check
 
 test-docs:
-    cd fly_ruler_docs && just test
+    cd docs && just test
 
 check: check-packages check-models check-toolkit check-docs
 
@@ -31,16 +52,16 @@ test: test-packages test-models test-toolkit test-docs
 pre-commit: check test
 
 check-core:
-    cd packages/fly_ruler_core && just check
+    cd packages/fly_ruler && just check-rust && just check-python-core
 
 test-core:
-    cd packages/fly_ruler_core && just test
+    cd packages/fly_ruler && just test-rust && just test-python-core
 
 check-std:
-    cd packages/fly_ruler_std && just check
+    cd packages/fly_ruler && just check-python-std
 
 test-std:
-    cd packages/fly_ruler_std && just test
+    cd packages/fly_ruler && just test-python-std
 
 check-rl:
     cd packages/fly_ruler_rl && just check
@@ -91,16 +112,16 @@ test-evtol:
     cd models/fr_evtol && just test
 
 check-graph:
-    cd toolkit/fly_ruler_graph && just check
+    cd packages/fly_ruler/graph && just check
 
 test-graph:
-    cd toolkit/fly_ruler_graph && just test
+    cd packages/fly_ruler/graph && just test
 
 check-plot:
-    cd toolkit/fly_ruler_plot && just check
+    cd packages/fly_ruler/plot && just check
 
 test-plot:
-    cd toolkit/fly_ruler_plot && just test
+    cd packages/fly_ruler/plot && just test
 
 check-viz-sensitive:
     cd toolkit/fly-ruler-viz && just check

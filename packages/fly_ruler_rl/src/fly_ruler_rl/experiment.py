@@ -307,7 +307,7 @@ class Experiment:
         # os.replace is atomic because the temporary file is in the same directory.
         temporary_config.replace(paths.config)
         packages: dict[str, str | None] = {}
-        for package in ("fly-ruler-rl", "fly-ruler-core", "jax", "flax", "optax"):
+        for package in ("fly-ruler-rl", "fly-ruler", "jax", "flax", "optax"):
             try:
                 packages[package] = version(package)
             except PackageNotFoundError:

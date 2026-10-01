@@ -1,57 +1,9 @@
-# FlyRuler Super-Repo
+# FlyRuler
 
-FlyRuler is a flight dynamics modeling and simulation toolchain. This repository is the
-integration super-repo that assembles the main component repositories as git
-submodules.
+飞行器建模、仿真、控制与可视化工作区。日常建模工具统一发行为 `fly-ruler`，保留 `fly_ruler_core`、`fly_ruler_std` 导入名，包含 `fr-graph`、`fr-plot`。
 
-## Components
+从[正式文档](docs/index.md)了解能力、选择入口和运行首个完整任务。主仓管理四件套、RL、四个模型和文档；proto、PX4、操纵杆 SDK 与 Godot 可视化保留独立子模块。
 
-- `packages/fly_ruler_core`: core topology, compiler, Rust/Python runtime bindings
-- `packages/fly_ruler_std`: standard library, backends, integrators, recorder, examples
-- `packages/fly_ruler_rl`: stateless reinforcement-learning environments
-- `toolkit/fly_ruler_plot`: Node/Vue local plotting and analysis workbench
-- `fly_ruler_docs`: VitePress documentation site
+当前正在实施文档与项目规范化；首个 core/std 样板必须经用户审阅同意，才继续全面重写。工作进展见 `itemark summary`，维护约束见 [AGENTS.md](AGENTS.md)。
 
-## Clone and bootstrap
-
-```bash
-git clone <super-repo-url>
-cd FlyRuler
-git submodule update --init --recursive
-```
-
-## Development
-
-### Python stack
-
-```bash
-uv sync
-```
-
-The top-level `pyproject.toml` wires `fly_ruler_core`, `fly_ruler_std`, and
-`fly_ruler_rl` as editable path dependencies for integrated development.
-
-### Plot tool
-
-```bash
-cd toolkit/fly_ruler_plot
-pnpm install
-pnpm build
-```
-
-### Docs
-
-```bash
-cd fly_ruler_docs
-pnpm install
-pnpm docs:build
-```
-
-## Common commands
-
-Use the top-level `justfile` for cross-repository checks:
-
-```bash
-just bootstrap
-just check
-```
+源码开发执行 `just --list`，安装使用 `just setup`，CPU JAX 使用 `just setup-jax`。旧记录已集中到 [archive/legacy-docs](archive/legacy-docs/README.md)。

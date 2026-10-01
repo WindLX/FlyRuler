@@ -1,0 +1,31 @@
+set shell := ["bash", "-lc"]
+
+default:
+    @just --list
+
+setup:
+    CI=true pnpm install --frozen-lockfile
+
+fmt:
+    pnpm exec prettier --write --prose-wrap never .vitepress *.md start concepts components reference maintain scripts
+
+dev:
+    pnpm docs:dev
+
+build:
+    pnpm docs:build
+
+preview:
+    pnpm docs:preview
+
+check: build
+
+test-links:
+    node scripts/check_links.mjs
+
+test-snippets:
+    ../.venv/bin/python scripts/run_snippets.py
+
+test: test-links test-snippets build
+
+pre-commit: check test

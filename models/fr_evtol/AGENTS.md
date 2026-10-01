@@ -1,6 +1,6 @@
 # fr_evtol
 
-FlyRuler eVTOL 六自由度模型，覆盖 actuator、推进/气动、刚体动力学和多后端仿真。
+FlyRuler eVTOL 模型骨架；actuator 与刚体层已组织，推进/气动力未接齐，当前没有完整仿真能力。
 
 ## 事实源与入口
 

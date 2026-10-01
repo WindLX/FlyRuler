@@ -1,10 +1,7 @@
 {
   "folders": [
     {
-      "path": "../packages/fly_ruler_core",
-    },
-    {
-      "path": "../packages/fly_ruler_std",
+      "path": "../packages/fly_ruler",
     },
     {
       "path": "../models/fr_quad",
@@ -19,10 +16,10 @@
       "path": "../models/fr_evtol",
     },
     {
-      "path": "../fly_ruler_docs",
+      "path": "../docs",
     },
     {
-      "path": "../toolkit/fly_ruler_graph",
+      "path": "../packages/fly_ruler/graph",
     },
     {
       "path": "../../GTM/gtm_ad",

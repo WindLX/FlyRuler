@@ -1,0 +1,28 @@
+[project]
+name = "fly-ruler-workspace"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["fly-ruler"]
+
+[project.optional-dependencies]
+jax = ["fly-ruler[jax]"]
+models = ["fr-quad", "fr-gtm", "fr-f16", "fr-evtol"]
+rl = ["fly-ruler-rl"]
+
+[dependency-groups]
+dev = ["maturin>=1.0,<2.0", "mypy>=2.0.0", "pytest>=9.0.2", "ruff>=0.11.0", "scipy-stubs>=1.17.1.4"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/fly_ruler", "packages/fly_ruler_rl", "models/fr_quad", "models/fr_gtm", "models/fr_f16", "models/fr_evtol"]
+exclude = ["packages/fly_ruler_proto", "packages/fly_ruler_px4", "packages/fly_stick", "toolkit/fly-ruler-viz"]
+
+[tool.uv.sources]
+fly-ruler = { workspace = true }
+fly-ruler-rl = { workspace = true }
+fr-quad = { workspace = true }
+fr-gtm = { workspace = true }
+fr-f16 = { workspace = true }
+fr-evtol = { workspace = true }

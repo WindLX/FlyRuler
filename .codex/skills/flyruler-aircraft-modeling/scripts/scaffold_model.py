@@ -65,7 +65,6 @@ def main() -> None:
     shutil.copytree(template, destination)
     title = args.title or slug.replace("_", " ").title()
     replace_tokens(destination, package=f"fr_{slug}", title=title)
-    (destination / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
     print(f"created {destination}")
 
 

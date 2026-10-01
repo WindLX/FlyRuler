@@ -1,0 +1,17 @@
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+files = ["python/fly_ruler_std", "tests/std", "examples/std"]
+follow_imports_for_stubs = true
+
+[[tool.mypy.overrides]]
+module = ["casadi", "casadi.*"]
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+module = ["jax", "jax.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["scipy", "scipy.*"]
+ignore_missing_imports = true

@@ -9,8 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "flax>=0.12.0",
-    "fly-ruler-core",
-    "fly-ruler-std",
+    "fly-ruler",
     "jax>=0.10.0",
     "optax>=0.2.6",
     "orbax-checkpoint>=0.11.0",
@@ -27,8 +26,7 @@ jax-cuda12 = ["jax[cuda12]>=0.10.0"]
 jax-cuda13 = ["jax[cuda13]>=0.10.0"]
 
 [tool.uv.sources]
-"fly-ruler-core" = { path = "../fly_ruler_core", editable = true }
-"fly-ruler-std" = { path = "../fly_ruler_std", editable = true }
+"fly-ruler" = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.11.11,<0.12.0"]

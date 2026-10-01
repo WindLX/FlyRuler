@@ -333,10 +333,13 @@ def test_numpy_casadi_jax_native_match_extended_dynamics(
         ).compile(builder)
         candidate = codegen(casadi_model, NativeCodegenSpec())
     else:
-        backend = {
-            "casadi": fr.backends.casadi,
-            "jax": fr.backends.jax,
-        }[backend_name]
+        if backend_name == "casadi":
+            backend = fr.backends.casadi
+        elif backend_name == "jax":
+            backend = fr.backends.jax
+        else:
+            raise ValueError(f"unsupported backend: {backend_name}")
+        assert isinstance(backend, fr.Backend)
         candidate = compile_model(config, backend)
     noise = np.linspace(-1.0, 1.0, 19)
     wind = np.array([2.0, -1.0, 0.5])

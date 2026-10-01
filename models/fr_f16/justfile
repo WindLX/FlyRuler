@@ -22,7 +22,7 @@ setup:
 # 安装手柄闭环示例的可选依赖
 setup-stick:
     echo "Synchronizing optional fly-stick dependencies..."
-    uv sync --group fly-stick
+    uv run --with-editable ../../packages/fly_stick --with-editable ../../packages/fly_ruler_proto/bindings/python python -c "import fly_stick, fly_ruler_proto_python"
     echo "✓ fly-stick example setup complete!"
 
 # ============================================================
@@ -106,7 +106,7 @@ example-ground *ARGS:
 
 # 使用 fly_stick 手柄闭环飞 F-16，并发送 fly_ruler_proto 状态
 example-fly-stick *ARGS:
-    uv run --group fly-stick python examples/fly_stick_f16.py {{ARGS}}
+    uv run --with-editable ../../packages/fly_stick --with-editable ../../packages/fly_ruler_proto/bindings/python python examples/fly_stick_f16.py {{ARGS}}
 
 # 运行全部离线示例
 test-examples: example-inspect example-simulate example-disturbances example-trim example-backends

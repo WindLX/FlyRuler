@@ -1,0 +1,4 @@
+public/katex.min.css
+node_modules/
+.vitepress/cache/
+.vitepress/dist/

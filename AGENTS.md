@@ -4,25 +4,25 @@ FlyRuler 是飞行器建模、仿真、控制与可视化的多仓工作区。�
 
 ## 项目用途
 
-- **约定**：根仓管理 `packages/`、`models/`、`toolkit/`、`experiments/` 与文档子模块；业务实现和提交在对应 Git 子仓完成。
+- **约定**：主仓管理统一四件套、RL、四模型、`docs/` 与 Itemark；proto、PX4、fly_stick 和 viz 保留独立子模块，提交在实际所属 Git 仓完成。
 - **必须**：修改前读取最近作用域的 `AGENTS.md`；子目录规则只补充或具体化上级规则，不得与上级冲突。
 - **约定**：AGENTS 条目使用 `- **必须|禁止|允许|默认|约定**：…`；索引使用 `- `路径` —— 回答的问题`。长篇解释和历史过程放在索引指向的文档。
 - **必须**：根 `AGENTS.md` 不超过 120 行；子仓 `AGENTS.md` 只写本仓独有内容且不超过 30 行。
 - **约定**：子仓文件使用“标题 + 一行职责说明 + `## 事实源与入口` + `## 本目录特有边界`”结构。
 - **禁止**：子仓重复跨仓约束、复制上级条目或将实验性建议写成强制规则。
-- `fly_ruler_docs/docs/dev/architecture.md` —— 工作区总体架构和子仓职责
-- `fly_ruler_docs/docs/index.md` —— 文档站首页与分类导航
+- `docs/maintain/workspace.md` —— 工作区总体架构和子仓职责
+- `docs/index.md` —— 文档站首页与分类导航
 
 ## 事实、术语与工作追踪
 
-- **必须**：仓库架构事实、术语与工作事项的唯一事实源是 Itemark；记录在 `itemark-records/items/`，类型与域声明在根 `itemark.toml`。只记能解释系统组织方式的架构级事实，粒度判据见 `fly_ruler_docs/docs/dev/itemark.md`。
+- **必须**：Itemark 管理关键架构事实、术语的摘要索引及唯一工作状态；完整说明在 `docs/`，实现证据在源码、配置与测试；记录在 `itemark-records/items/`，类型与域声明在根 `itemark.toml`。只记能解释系统组织方式的架构级事实，粒度判据见 `docs/maintain/itemark.md`。
 - **约定**：新增前先 `itemark search <关键词>` 查重，再用 `itemark add --kind fact|term|work --group <域>`；`--group` 取根 `itemark.toml` 声明的子仓/子系统域。
 - **必须**：事实记录的 `source` 写仓库相对可核路径、`官方:` 前缀或 `http(s)://` 链接；来源未落实时 `source_kind = "待核"` 且 `verification = unverified`。
 - **约定**：术语记录只写一句 `## 定义`；同一概念只保留一条记录，别名写进 `aliases`。
-- **必须**：今后的开发工作事项用 `work` 记录管理，不再新增过程追踪文档；既有 `BUG_TRACKER.md`、`ROADMAP.md` 与实验报告保持原状。
-- **约定**：提取粒度、来源写法与域归属见 `fly_ruler_docs/docs/dev/itemark.md`；记录维护为人工操作，不引入额外工具。
+- **必须**：今后的开发工作事项用 `work` 记录管理，不再新增过程追踪文档；既有过程记录按本轮迁移方案归档，归档不进入正式文档的导航、搜索、构建或示例执行。
+- **约定**：提取粒度、来源写法与域归属见 `docs/maintain/itemark.md`；记录维护为人工操作，不引入额外工具。
 - `itemark-records/items/` —— 已录入的事实、术语与工作事项
-- `fly_ruler_docs/docs/dev/itemark.md` —— 事实/术语记录的粒度与写法
+- `docs/maintain/itemark.md` —— 事实/术语记录的粒度与写法
 
 ## 工具链与验证
 
@@ -42,7 +42,7 @@ FlyRuler 是飞行器建模、仿真、控制与可视化的多仓工作区。�
 - **必须**：Python 类型使用 3.12+ 语法；核心路径不使用 `Any`，第三方无类型边界集中并显式转换。
 - **禁止**：普通业务代码使用 `getattr`、`hasattr`、monkey patch、无类型 duck typing、静默 fallback、兼容 shim、宽泛异常捕获或吞异常。
 - **必须**：优先使用显式属性、`Protocol`、dataclass、`Literal`/`Enum` 和穷举分支；一次性直线逻辑不提取私有 helper。
-- **必须**：核心数学与物理算法写清推导依据，并在 `fly_ruler_docs` 给出相应原理和推导。
+- **必须**：核心数学与物理算法写清推导依据，并在 `docs/` 给出相应原理和推导。
 - **必须**：Markdown 没有新段落时不因行宽换行；文档修改保持原结构并检查标题与表格完整性。
 - **必须**：阶段性工作及时报告发现、下一步和结果；长任务记录计划、已完成事项、未决问题与被推翻的判断。
-- `fly_ruler_docs/docs/dev/` —— 开发、测试与文档规范
+- `docs/maintain/` —— 开发、测试与文档规范

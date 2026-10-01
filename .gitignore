@@ -17,8 +17,7 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
-# uv specific
-uv.lock
+# One root uv.lock is tracked.
 
 # --- Frontend (Node/JS) ---
 node_modules/
@@ -43,7 +42,6 @@ output/
 results*
 
 # --- Local Assistant Metadata ---
-.claude/
 .agents/
 .codex/
 !.agents/
@@ -58,4 +56,3 @@ results*
 !.codex/skills/flyruler-aircraft-modeling/**
 .prompt/
 .promt/
-CLAUDE.md

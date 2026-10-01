@@ -36,7 +36,9 @@ python .codex/skills/flyruler-aircraft-modeling/scripts/scaffold_model.py \
   --name trainer --destination models/fr_trainer
 ```
 
-`--name` is an aircraft slug such as `trainer` or `fixed_wing`; the script creates package `fr_<slug>` and refuses an existing destination. The template contains validated Pydantic configuration, a small continuous propulsion Block, `ConstantGravity` plus `RigidBody6DOFQuaternion`, complete-path initialization, direct inspect/simulate examples, tests, build tooling, `AGENTS.md`, and its Claude compatibility forwarder.
+When adding the generated model to the FlyRuler workspace, register its destination in the root `pyproject.toml` `tool.uv.workspace.members` and run `uv lock` from the root before `just setup`.
+
+`--name` is an aircraft slug such as `trainer` or `fixed_wing`; the script creates package `fr_<slug>` and refuses an existing destination. The template contains validated Pydantic configuration, a small continuous propulsion Block, `ConstantGravity` plus `RigidBody6DOFQuaternion`, complete-path initialization, direct inspect/simulate examples, tests, build tooling, `AGENTS.md`.
 
 ## Validation
 
