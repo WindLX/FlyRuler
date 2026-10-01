@@ -5,7 +5,6 @@ on:
   pull_request:
     paths:
       - packages/fly_ruler/**
-      - scripts/**
       - .github/workflows/build-wheels.yml
       - uv.lock
 
@@ -66,17 +65,26 @@ jobs:
           uv python install 3.12 3.13 3.14
           rustup toolchain install 1.97.1 --profile minimal
           rustup default 1.97.1
+      - name: Install just
+        run: cargo install just --locked --version 1.58.0
+      - name: Check release tooling
+        run: uv run --no-project --python 3.12 --with ruff==0.16.9 just --justfile packages/fly_ruler/justfile --working-directory packages/fly_ruler check-release
       - name: Build full wheel
-        run: uv run --no-project --python 3.12 --with maturin==1.15.0 python scripts/build_wheel.py
+        run: |
+          wheel_mode=--local
+          if [[ "$RUNNER_OS" == Linux ]]; then wheel_mode=--manylinux; fi
+          uv run --no-project --python 3.12 --with maturin==1.15.0 python packages/fly_ruler/scripts/build_wheel.py "$wheel_mode"
       - name: Verify isolated installation
         run: |
           wheel=$(find dist -maxdepth 1 -name '*.whl' -print -quit)
           skip_native=()
           if [[ "$RUNNER_OS" == Windows ]]; then skip_native=(--skip-native); fi
-          uv run --no-project --python 3.12 python scripts/verify_wheel.py "$wheel" --out "$RUNNER_TEMP/flyruler-acceptance" "${skip_native[@]}"
+          uv run --no-project --python 3.12 python packages/fly_ruler/tests/release/verify_wheel.py "$wheel" --out "$RUNNER_TEMP/flyruler-acceptance" "${skip_native[@]}"
       - name: Verify glibc baseline
         if: runner.os == 'Linux'
-        run: uv run --no-project --python 3.12 python scripts/verify_manylinux.py dist --out "$RUNNER_TEMP/flyruler-glibc28"
+        run: |
+          wheel=$(find dist -maxdepth 1 -name '*manylinux_2_28*.whl' -print -quit)
+          uv run --no-project --python 3.12 python packages/fly_ruler/tests/release/verify_manylinux.py "$wheel" --out "$RUNNER_TEMP/flyruler-glibc28"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

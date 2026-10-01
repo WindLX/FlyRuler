@@ -19,7 +19,7 @@ setup-dev:
     uv sync --locked --group dev --all-packages --extra jax
 
 build-tools:
-    .venv/bin/python scripts/build_tools.py all
+    cd packages/fly_ruler && just build-tools
 
 build:
     cd packages/fly_ruler && just build-wheel
@@ -133,4 +133,4 @@ build-viz-sensitive:
     cd toolkit/fly-ruler-viz && just build
 
 verify-wheel wheel:
-    uv run --no-project --python 3.12 python scripts/verify_wheel.py {{quote(wheel)}}
+    uv run --no-project --python 3.12 python packages/fly_ruler/tests/release/verify_wheel.py {{quote(wheel)}}

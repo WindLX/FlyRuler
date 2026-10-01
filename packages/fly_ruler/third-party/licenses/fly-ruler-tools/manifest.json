@@ -1,0 +1,2571 @@
+{
+  "runtime": {
+    "deno_cargo_lock": "https://raw.githubusercontent.com/denoland/deno/v2.9.7/Cargo.lock",
+    "deno_version": "2.9.7",
+    "license_files": [
+      {
+        "file": "files/runtime/deno-2.9.7/LICENSE.md",
+        "license": "MIT",
+        "name": "Deno",
+        "source": "https://raw.githubusercontent.com/denoland/deno/v2.9.7/LICENSE.md",
+        "version": "2.9.7"
+      },
+      {
+        "file": "files/runtime/deno-2.9.7/undici/LICENSE",
+        "license": "MIT",
+        "name": "Deno bundled Undici",
+        "source": "https://raw.githubusercontent.com/denoland/deno/v2.9.7/cli/tsc/dts/node/undici/LICENSE",
+        "version": "2.9.7"
+      },
+      {
+        "file": "files/runtime/deno-2.9.7/webgpu/LICENSE.md",
+        "license": "MIT",
+        "name": "Deno WebGPU extension",
+        "source": "https://raw.githubusercontent.com/denoland/deno/v2.9.7/ext/webgpu/LICENSE.md",
+        "version": "2.9.7"
+      },
+      {
+        "file": "files/runtime/v8-15.0.245/rusty_v8/LICENSE",
+        "license": "MIT",
+        "name": "Rusty V8 bindings",
+        "source": "https://raw.githubusercontent.com/denoland/rusty_v8/v150.4.0/LICENSE",
+        "version": "150.4.0"
+      },
+      {
+        "file": "files/runtime/v8-15.0.245/LICENSE",
+        "license": "BSD-3-Clause; upstream LICENSE describes included third-party components",
+        "name": "V8 engine",
+        "source": "https://chromium.googlesource.com/v8/v8/+/15.0.245/LICENSE?format=TEXT",
+        "version": "15.0.245"
+      }
+    ],
+    "source_review": {
+      "bundled_notice_inventory": "The upstream source archive has no aggregate third-party notices file; available Deno, Undici, WebGPU, Rusty V8, and V8 license files are listed above.",
+      "deno_source_tag": "v2.9.7"
+    },
+    "v8_crate_version": "150.4.0",
+    "v8_version": "15.0.245"
+  },
+  "schema_version": 1,
+  "tools": [
+    {
+      "deno_graph_modules": 161,
+      "deno_lock": "packages/fly_ruler/graph/deno.lock",
+      "deno_modules": [
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/cliffy__command@1.1.0/LICENSE",
+              "source": "https://jsr.io/@cliffy/command/1.1.0/LICENSE"
+            }
+          ],
+          "name": "@cliffy/command",
+          "source": "https://jsr.io/@cliffy/command/1.1.0/LICENSE",
+          "version": "1.1.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/cliffy__flags@1.1.0/LICENSE",
+              "source": "https://jsr.io/@cliffy/flags/1.1.0/LICENSE"
+            }
+          ],
+          "name": "@cliffy/flags",
+          "source": "https://jsr.io/@cliffy/flags/1.1.0/LICENSE",
+          "version": "1.1.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/cliffy__internal@1.1.0/LICENSE",
+              "source": "https://jsr.io/@cliffy/internal/1.1.0/LICENSE"
+            }
+          ],
+          "name": "@cliffy/internal",
+          "source": "https://jsr.io/@cliffy/internal/1.1.0/LICENSE",
+          "version": "1.1.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/cliffy__table@1.1.0/LICENSE",
+              "source": "https://jsr.io/@cliffy/table/1.1.0/LICENSE"
+            }
+          ],
+          "name": "@cliffy/table",
+          "source": "https://jsr.io/@cliffy/table/1.1.0/LICENSE",
+          "version": "1.1.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/hono__hono@4.12.18/LICENSE",
+              "source": "https://jsr.io/@hono/hono/4.12.18/LICENSE"
+            }
+          ],
+          "name": "@hono/hono",
+          "source": "https://jsr.io/@hono/hono/4.12.18/LICENSE",
+          "version": "4.12.18"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/std__fmt@1.0.9/LICENSE",
+              "source": "https://jsr.io/@std/fmt/1.0.9/LICENSE"
+            }
+          ],
+          "name": "@std/fmt",
+          "source": "https://jsr.io/@std/fmt/1.0.9/LICENSE",
+          "version": "1.0.9"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/std__internal@1.0.12/LICENSE",
+              "source": "https://jsr.io/@std/internal/1.0.12/LICENSE"
+            }
+          ],
+          "name": "@std/internal",
+          "source": "https://jsr.io/@std/internal/1.0.12/LICENSE",
+          "version": "1.0.12"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/std__path@1.1.4/LICENSE",
+              "source": "https://jsr.io/@std/path/1.1.4/LICENSE"
+            }
+          ],
+          "name": "@std/path",
+          "source": "https://jsr.io/@std/path/1.1.4/LICENSE",
+          "version": "1.1.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/std__text@1.0.19/LICENSE",
+              "source": "https://jsr.io/@std/text/1.0.19/LICENSE"
+            }
+          ],
+          "name": "@std/text",
+          "source": "https://jsr.io/@std/text/1.0.19/LICENSE",
+          "version": "1.0.19"
+        }
+      ],
+      "name": "graph",
+      "pnpm_lock": "packages/fly_ruler/graph/pnpm-lock.yaml",
+      "pnpm_packages": [
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/babel__helper-string-parser@7.29.7/LICENSE",
+              "source": "https://registry.npmmirror.com/@babel/helper-string-parser/-/helper-string-parser-7.29.7.tgz#LICENSE"
+            }
+          ],
+          "name": "@babel/helper-string-parser",
+          "source": "https://registry.npmmirror.com/@babel/helper-string-parser/-/helper-string-parser-7.29.7.tgz",
+          "version": "7.29.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/babel__helper-validator-identifier@7.29.7/LICENSE",
+              "source": "https://registry.npmmirror.com/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.7.tgz#LICENSE"
+            }
+          ],
+          "name": "@babel/helper-validator-identifier",
+          "source": "https://registry.npmmirror.com/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.7.tgz",
+          "version": "7.29.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/babel__parser@7.29.7/LICENSE",
+              "source": "https://registry.npmmirror.com/@babel/parser/-/parser-7.29.7.tgz#LICENSE"
+            }
+          ],
+          "name": "@babel/parser",
+          "source": "https://registry.npmmirror.com/@babel/parser/-/parser-7.29.7.tgz",
+          "version": "7.29.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/babel__types@7.29.7/LICENSE",
+              "source": "https://registry.npmmirror.com/@babel/types/-/types-7.29.7.tgz#LICENSE"
+            }
+          ],
+          "name": "@babel/types",
+          "source": "https://registry.npmmirror.com/@babel/types/-/types-7.29.7.tgz",
+          "version": "7.29.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/intlify__core-base@11.4.4/LICENSE",
+              "source": "https://registry.npmmirror.com/@intlify/core-base/-/core-base-11.4.4.tgz#LICENSE"
+            }
+          ],
+          "name": "@intlify/core-base",
+          "source": "https://registry.npmmirror.com/@intlify/core-base/-/core-base-11.4.4.tgz",
+          "version": "11.4.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/intlify__devtools-types@11.4.4/LICENSE",
+              "source": "https://registry.npmmirror.com/@intlify/devtools-types/-/devtools-types-11.4.4.tgz#LICENSE"
+            }
+          ],
+          "name": "@intlify/devtools-types",
+          "source": "https://registry.npmmirror.com/@intlify/devtools-types/-/devtools-types-11.4.4.tgz",
+          "version": "11.4.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/intlify__message-compiler@11.4.4/LICENSE",
+              "source": "https://registry.npmmirror.com/@intlify/message-compiler/-/message-compiler-11.4.4.tgz#LICENSE"
+            }
+          ],
+          "name": "@intlify/message-compiler",
+          "source": "https://registry.npmmirror.com/@intlify/message-compiler/-/message-compiler-11.4.4.tgz",
+          "version": "11.4.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/intlify__shared@11.4.4/LICENSE",
+              "source": "https://registry.npmmirror.com/@intlify/shared/-/shared-11.4.4.tgz#LICENSE"
+            }
+          ],
+          "name": "@intlify/shared",
+          "source": "https://registry.npmmirror.com/@intlify/shared/-/shared-11.4.4.tgz",
+          "version": "11.4.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__gen-mapping@0.3.5/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/gen-mapping/-/gen-mapping-0.3.5.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/gen-mapping",
+          "source": "https://registry.npmmirror.com/@jridgewell/gen-mapping/-/gen-mapping-0.3.5.tgz",
+          "version": "0.3.5"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__remapping@2.3.5/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/remapping/-/remapping-2.3.5.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/remapping",
+          "source": "https://registry.npmmirror.com/@jridgewell/remapping/-/remapping-2.3.5.tgz",
+          "version": "2.3.5"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__resolve-uri@3.1.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/resolve-uri/-/resolve-uri-3.1.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/resolve-uri",
+          "source": "https://registry.npmmirror.com/@jridgewell/resolve-uri/-/resolve-uri-3.1.2.tgz",
+          "version": "3.1.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__set-array@1.2.1/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/set-array/-/set-array-1.2.1.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/set-array",
+          "source": "https://registry.npmmirror.com/@jridgewell/set-array/-/set-array-1.2.1.tgz",
+          "version": "1.2.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__sourcemap-codec@1.5.5/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.5.5.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/sourcemap-codec",
+          "source": "https://registry.npmmirror.com/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.5.5.tgz",
+          "version": "1.5.5"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__trace-mapping@0.3.31/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/trace-mapping",
+          "source": "https://registry.npmmirror.com/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz",
+          "version": "0.3.31"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/oxc-project__types@0.132.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@oxc-project/types/-/types-0.132.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@oxc-project/types",
+          "source": "https://registry.npmmirror.com/@oxc-project/types/-/types-0.132.0.tgz",
+          "version": "0.132.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [],
+          "name": "@rolldown/binding-linux-x64-gnu",
+          "source": "https://registry.npmmirror.com/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.0.2.tgz",
+          "version": "1.0.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/rolldown__pluginutils@1.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/@rolldown/pluginutils/-/pluginutils-1.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "@rolldown/pluginutils",
+          "source": "https://registry.npmmirror.com/@rolldown/pluginutils/-/pluginutils-1.0.1.tgz",
+          "version": "1.0.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tailwindcss__node@4.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@tailwindcss/node/-/node-4.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@tailwindcss/node",
+          "source": "https://registry.npmmirror.com/@tailwindcss/node/-/node-4.3.0.tgz",
+          "version": "4.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tailwindcss__oxide@4.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@tailwindcss/oxide/-/oxide-4.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@tailwindcss/oxide",
+          "source": "https://registry.npmmirror.com/@tailwindcss/oxide/-/oxide-4.3.0.tgz",
+          "version": "4.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tailwindcss__oxide-linux-x64-gnu@4.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@tailwindcss/oxide-linux-x64-gnu/-/oxide-linux-x64-gnu-4.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@tailwindcss/oxide-linux-x64-gnu",
+          "source": "https://registry.npmmirror.com/@tailwindcss/oxide-linux-x64-gnu/-/oxide-linux-x64-gnu-4.3.0.tgz",
+          "version": "4.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tailwindcss__vite@4.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@tailwindcss/vite/-/vite-4.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@tailwindcss/vite",
+          "source": "https://registry.npmmirror.com/@tailwindcss/vite/-/vite-4.3.0.tgz",
+          "version": "4.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/types__dagre@0.7.54/LICENSE",
+              "source": "https://registry.npmmirror.com/@types/dagre/-/dagre-0.7.54.tgz#LICENSE"
+            }
+          ],
+          "name": "@types/dagre",
+          "source": "https://registry.npmmirror.com/@types/dagre/-/dagre-0.7.54.tgz",
+          "version": "0.7.54"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/types__node@24.12.4/LICENSE",
+              "source": "https://registry.npmmirror.com/@types/node/-/node-24.12.4.tgz#LICENSE"
+            }
+          ],
+          "name": "@types/node",
+          "source": "https://registry.npmmirror.com/@types/node/-/node-24.12.4.tgz",
+          "version": "24.12.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/types__web-bluetooth@0.0.18/LICENSE",
+              "source": "https://registry.npmmirror.com/@types/web-bluetooth/-/web-bluetooth-0.0.18.tgz#LICENSE"
+            }
+          ],
+          "name": "@types/web-bluetooth",
+          "source": "https://registry.npmmirror.com/@types/web-bluetooth/-/web-bluetooth-0.0.18.tgz",
+          "version": "0.0.18"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue-flow__background@1.3.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue-flow/background/-/background-1.3.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue-flow/background",
+          "source": "https://registry.npmmirror.com/@vue-flow/background/-/background-1.3.2.tgz",
+          "version": "1.3.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue-flow__controls@1.1.3/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue-flow/controls/-/controls-1.1.3.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue-flow/controls",
+          "source": "https://registry.npmmirror.com/@vue-flow/controls/-/controls-1.1.3.tgz",
+          "version": "1.1.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue-flow__core@1.48.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue-flow/core/-/core-1.48.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue-flow/core",
+          "source": "https://registry.npmmirror.com/@vue-flow/core/-/core-1.48.2.tgz",
+          "version": "1.48.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue-flow__minimap@1.5.4/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue-flow/minimap/-/minimap-1.5.4.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue-flow/minimap",
+          "source": "https://registry.npmmirror.com/@vue-flow/minimap/-/minimap-1.5.4.tgz",
+          "version": "1.5.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__compiler-core@3.5.35/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/compiler-core/-/compiler-core-3.5.35.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/compiler-core",
+          "source": "https://registry.npmmirror.com/@vue/compiler-core/-/compiler-core-3.5.35.tgz",
+          "version": "3.5.35"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__compiler-dom@3.5.35/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/compiler-dom/-/compiler-dom-3.5.35.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/compiler-dom",
+          "source": "https://registry.npmmirror.com/@vue/compiler-dom/-/compiler-dom-3.5.35.tgz",
+          "version": "3.5.35"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__compiler-sfc@3.5.35/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/compiler-sfc/-/compiler-sfc-3.5.35.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/compiler-sfc",
+          "source": "https://registry.npmmirror.com/@vue/compiler-sfc/-/compiler-sfc-3.5.35.tgz",
+          "version": "3.5.35"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__compiler-ssr@3.5.35/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/compiler-ssr/-/compiler-ssr-3.5.35.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/compiler-ssr",
+          "source": "https://registry.npmmirror.com/@vue/compiler-ssr/-/compiler-ssr-3.5.35.tgz",
+          "version": "3.5.35"
+        },
+        {
+          "license": "MIT",
+          "license_files": [],
+          "name": "@vue/devtools-api",
+          "source": "https://registry.npmmirror.com/@vue/devtools-api/-/devtools-api-6.5.0.tgz",
+          "version": "6.5.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__devtools-api@7.7.7/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/devtools-api/-/devtools-api-7.7.7.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/devtools-api",
+          "source": "https://registry.npmmirror.com/@vue/devtools-api/-/devtools-api-7.7.7.tgz",
+          "version": "7.7.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__devtools-kit@7.7.7/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/devtools-kit/-/devtools-kit-7.7.7.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/devtools-kit",
+          "source": "https://registry.npmmirror.com/@vue/devtools-kit/-/devtools-kit-7.7.7.tgz",
+          "version": "7.7.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__devtools-shared@7.7.7/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/devtools-shared/-/devtools-shared-7.7.7.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/devtools-shared",
+          "source": "https://registry.npmmirror.com/@vue/devtools-shared/-/devtools-shared-7.7.7.tgz",
+          "version": "7.7.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__reactivity@3.5.35/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/reactivity/-/reactivity-3.5.35.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/reactivity",
+          "source": "https://registry.npmmirror.com/@vue/reactivity/-/reactivity-3.5.35.tgz",
+          "version": "3.5.35"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__runtime-core@3.5.35/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/runtime-core/-/runtime-core-3.5.35.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/runtime-core",
+          "source": "https://registry.npmmirror.com/@vue/runtime-core/-/runtime-core-3.5.35.tgz",
+          "version": "3.5.35"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__runtime-dom@3.5.35/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/runtime-dom/-/runtime-dom-3.5.35.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/runtime-dom",
+          "source": "https://registry.npmmirror.com/@vue/runtime-dom/-/runtime-dom-3.5.35.tgz",
+          "version": "3.5.35"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__server-renderer@3.5.35/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/server-renderer/-/server-renderer-3.5.35.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/server-renderer",
+          "source": "https://registry.npmmirror.com/@vue/server-renderer/-/server-renderer-3.5.35.tgz",
+          "version": "3.5.35"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__shared@3.5.35/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/shared/-/shared-3.5.35.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/shared",
+          "source": "https://registry.npmmirror.com/@vue/shared/-/shared-3.5.35.tgz",
+          "version": "3.5.35"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vueuse__core@10.5.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@vueuse/core/-/core-10.5.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@vueuse/core",
+          "source": "https://registry.npmmirror.com/@vueuse/core/-/core-10.5.0.tgz",
+          "version": "10.5.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vueuse__metadata@10.5.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@vueuse/metadata/-/metadata-10.5.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@vueuse/metadata",
+          "source": "https://registry.npmmirror.com/@vueuse/metadata/-/metadata-10.5.0.tgz",
+          "version": "10.5.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vueuse__shared@10.5.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@vueuse/shared/-/shared-10.5.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@vueuse/shared",
+          "source": "https://registry.npmmirror.com/@vueuse/shared/-/shared-10.5.0.tgz",
+          "version": "10.5.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/birpc@2.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/birpc/-/birpc-2.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "birpc",
+          "source": "https://registry.npmmirror.com/birpc/-/birpc-2.3.0.tgz",
+          "version": "2.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/copy-anything@4.0.5/LICENSE",
+              "source": "https://registry.npmmirror.com/copy-anything/-/copy-anything-4.0.5.tgz#LICENSE"
+            }
+          ],
+          "name": "copy-anything",
+          "source": "https://registry.npmmirror.com/copy-anything/-/copy-anything-4.0.5.tgz",
+          "version": "4.0.5"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/csstype@3.2.3/LICENSE",
+              "source": "https://registry.npmmirror.com/csstype/-/csstype-3.2.3.tgz#LICENSE"
+            }
+          ],
+          "name": "csstype",
+          "source": "https://registry.npmmirror.com/csstype/-/csstype-3.2.3.tgz",
+          "version": "3.2.3"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/d3-color@3.1.0/LICENSE",
+              "source": "https://registry.npmmirror.com/d3-color/-/d3-color-3.1.0.tgz#LICENSE"
+            }
+          ],
+          "name": "d3-color",
+          "source": "https://registry.npmmirror.com/d3-color/-/d3-color-3.1.0.tgz",
+          "version": "3.1.0"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/d3-dispatch@3.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/d3-dispatch/-/d3-dispatch-3.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "d3-dispatch",
+          "source": "https://registry.npmmirror.com/d3-dispatch/-/d3-dispatch-3.0.1.tgz",
+          "version": "3.0.1"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/d3-drag@3.0.0/LICENSE",
+              "source": "https://registry.npmmirror.com/d3-drag/-/d3-drag-3.0.0.tgz#LICENSE"
+            }
+          ],
+          "name": "d3-drag",
+          "source": "https://registry.npmmirror.com/d3-drag/-/d3-drag-3.0.0.tgz",
+          "version": "3.0.0"
+        },
+        {
+          "license": "BSD-3-Clause",
+          "license_files": [
+            {
+              "file": "files/packages/d3-ease@3.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/d3-ease/-/d3-ease-3.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "d3-ease",
+          "source": "https://registry.npmmirror.com/d3-ease/-/d3-ease-3.0.1.tgz",
+          "version": "3.0.1"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/d3-interpolate@3.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/d3-interpolate/-/d3-interpolate-3.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "d3-interpolate",
+          "source": "https://registry.npmmirror.com/d3-interpolate/-/d3-interpolate-3.0.1.tgz",
+          "version": "3.0.1"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/d3-selection@3.0.0/LICENSE",
+              "source": "https://registry.npmmirror.com/d3-selection/-/d3-selection-3.0.0.tgz#LICENSE"
+            }
+          ],
+          "name": "d3-selection",
+          "source": "https://registry.npmmirror.com/d3-selection/-/d3-selection-3.0.0.tgz",
+          "version": "3.0.0"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/d3-timer@3.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/d3-timer/-/d3-timer-3.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "d3-timer",
+          "source": "https://registry.npmmirror.com/d3-timer/-/d3-timer-3.0.1.tgz",
+          "version": "3.0.1"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/d3-transition@3.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/d3-transition/-/d3-transition-3.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "d3-transition",
+          "source": "https://registry.npmmirror.com/d3-transition/-/d3-transition-3.0.1.tgz",
+          "version": "3.0.1"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/d3-zoom@3.0.0/LICENSE",
+              "source": "https://registry.npmmirror.com/d3-zoom/-/d3-zoom-3.0.0.tgz#LICENSE"
+            }
+          ],
+          "name": "d3-zoom",
+          "source": "https://registry.npmmirror.com/d3-zoom/-/d3-zoom-3.0.0.tgz",
+          "version": "3.0.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/dagre@0.8.5/LICENSE",
+              "source": "https://registry.npmmirror.com/dagre/-/dagre-0.8.5.tgz#LICENSE"
+            }
+          ],
+          "name": "dagre",
+          "source": "https://registry.npmmirror.com/dagre/-/dagre-0.8.5.tgz",
+          "version": "0.8.5"
+        },
+        {
+          "license": "Apache-2.0",
+          "license_files": [
+            {
+              "file": "files/packages/detect-libc@2.1.2/LICENSE",
+              "source": "https://registry.npmmirror.com/detect-libc/-/detect-libc-2.1.2.tgz#LICENSE"
+            }
+          ],
+          "name": "detect-libc",
+          "source": "https://registry.npmmirror.com/detect-libc/-/detect-libc-2.1.2.tgz",
+          "version": "2.1.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/enhanced-resolve@5.22.1/LICENSE",
+              "source": "https://registry.npmmirror.com/enhanced-resolve/-/enhanced-resolve-5.22.1.tgz#LICENSE"
+            }
+          ],
+          "name": "enhanced-resolve",
+          "source": "https://registry.npmmirror.com/enhanced-resolve/-/enhanced-resolve-5.22.1.tgz",
+          "version": "5.22.1"
+        },
+        {
+          "license": "BSD-2-Clause",
+          "license_files": [
+            {
+              "file": "files/packages/entities@7.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/entities/-/entities-7.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "entities",
+          "source": "https://registry.npmmirror.com/entities/-/entities-7.0.1.tgz",
+          "version": "7.0.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/estree-walker@2.0.2/LICENSE",
+              "source": "https://registry.npmmirror.com/estree-walker/-/estree-walker-2.0.2.tgz#LICENSE"
+            }
+          ],
+          "name": "estree-walker",
+          "source": "https://registry.npmmirror.com/estree-walker/-/estree-walker-2.0.2.tgz",
+          "version": "2.0.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/fdir@6.5.0/LICENSE",
+              "source": "https://registry.npmmirror.com/fdir/-/fdir-6.5.0.tgz#LICENSE"
+            }
+          ],
+          "name": "fdir",
+          "source": "https://registry.npmmirror.com/fdir/-/fdir-6.5.0.tgz",
+          "version": "6.5.0"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/graceful-fs@4.2.11/LICENSE",
+              "source": "https://registry.npmmirror.com/graceful-fs/-/graceful-fs-4.2.11.tgz#LICENSE"
+            }
+          ],
+          "name": "graceful-fs",
+          "source": "https://registry.npmmirror.com/graceful-fs/-/graceful-fs-4.2.11.tgz",
+          "version": "4.2.11"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/graphlib@2.1.8/LICENSE",
+              "source": "https://registry.npmmirror.com/graphlib/-/graphlib-2.1.8.tgz#LICENSE"
+            }
+          ],
+          "name": "graphlib",
+          "source": "https://registry.npmmirror.com/graphlib/-/graphlib-2.1.8.tgz",
+          "version": "2.1.8"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/hookable@5.5.3/LICENSE.md",
+              "source": "https://registry.npmmirror.com/hookable/-/hookable-5.5.3.tgz#LICENSE.md"
+            }
+          ],
+          "name": "hookable",
+          "source": "https://registry.npmmirror.com/hookable/-/hookable-5.5.3.tgz",
+          "version": "5.5.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/is-what@5.5.0/LICENSE",
+              "source": "https://registry.npmmirror.com/is-what/-/is-what-5.5.0.tgz#LICENSE"
+            }
+          ],
+          "name": "is-what",
+          "source": "https://registry.npmmirror.com/is-what/-/is-what-5.5.0.tgz",
+          "version": "5.5.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jiti@2.7.0/LICENSE",
+              "source": "https://registry.npmmirror.com/jiti/-/jiti-2.7.0.tgz#LICENSE"
+            }
+          ],
+          "name": "jiti",
+          "source": "https://registry.npmmirror.com/jiti/-/jiti-2.7.0.tgz",
+          "version": "2.7.0"
+        },
+        {
+          "license": "MPL-2.0",
+          "license_files": [
+            {
+              "file": "files/packages/lightningcss@1.32.0/LICENSE",
+              "source": "https://registry.npmmirror.com/lightningcss/-/lightningcss-1.32.0.tgz#LICENSE"
+            }
+          ],
+          "name": "lightningcss",
+          "source": "https://registry.npmmirror.com/lightningcss/-/lightningcss-1.32.0.tgz",
+          "version": "1.32.0"
+        },
+        {
+          "license": "MPL-2.0",
+          "license_files": [
+            {
+              "file": "files/packages/lightningcss-linux-x64-gnu@1.32.0/LICENSE",
+              "source": "https://registry.npmmirror.com/lightningcss-linux-x64-gnu/-/lightningcss-linux-x64-gnu-1.32.0.tgz#LICENSE"
+            }
+          ],
+          "name": "lightningcss-linux-x64-gnu",
+          "source": "https://registry.npmmirror.com/lightningcss-linux-x64-gnu/-/lightningcss-linux-x64-gnu-1.32.0.tgz",
+          "version": "1.32.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/lodash@4.18.1/LICENSE",
+              "source": "https://registry.npmmirror.com/lodash/-/lodash-4.18.1.tgz#LICENSE"
+            }
+          ],
+          "name": "lodash",
+          "source": "https://registry.npmmirror.com/lodash/-/lodash-4.18.1.tgz",
+          "version": "4.18.1"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/lucide-vue-next@0.562.0/LICENSE",
+              "source": "https://registry.npmmirror.com/lucide-vue-next/-/lucide-vue-next-0.562.0.tgz#LICENSE"
+            },
+            {
+              "file": "files/packages/lucide-vue-next@0.562.0/dist/esm/icons/copyright.js",
+              "source": "https://registry.npmmirror.com/lucide-vue-next/-/lucide-vue-next-0.562.0.tgz#dist/esm/icons/copyright.js"
+            },
+            {
+              "file": "files/packages/lucide-vue-next@0.562.0/dist/esm/icons/copyright.js.map",
+              "source": "https://registry.npmmirror.com/lucide-vue-next/-/lucide-vue-next-0.562.0.tgz#dist/esm/icons/copyright.js.map"
+            }
+          ],
+          "name": "lucide-vue-next",
+          "source": "https://registry.npmmirror.com/lucide-vue-next/-/lucide-vue-next-0.562.0.tgz",
+          "version": "0.562.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/magic-string@0.30.21/LICENSE",
+              "source": "https://registry.npmmirror.com/magic-string/-/magic-string-0.30.21.tgz#LICENSE"
+            }
+          ],
+          "name": "magic-string",
+          "source": "https://registry.npmmirror.com/magic-string/-/magic-string-0.30.21.tgz",
+          "version": "0.30.21"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/mitt@3.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/mitt/-/mitt-3.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "mitt",
+          "source": "https://registry.npmmirror.com/mitt/-/mitt-3.0.1.tgz",
+          "version": "3.0.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/nanoid@3.3.12/LICENSE",
+              "source": "https://registry.npmmirror.com/nanoid/-/nanoid-3.3.12.tgz#LICENSE"
+            }
+          ],
+          "name": "nanoid",
+          "source": "https://registry.npmmirror.com/nanoid/-/nanoid-3.3.12.tgz",
+          "version": "3.3.12"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/perfect-debounce@1.0.0/LICENSE",
+              "source": "https://registry.npmmirror.com/perfect-debounce/-/perfect-debounce-1.0.0.tgz#LICENSE"
+            }
+          ],
+          "name": "perfect-debounce",
+          "source": "https://registry.npmmirror.com/perfect-debounce/-/perfect-debounce-1.0.0.tgz",
+          "version": "1.0.0"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/picocolors@1.1.1/LICENSE",
+              "source": "https://registry.npmmirror.com/picocolors/-/picocolors-1.1.1.tgz#LICENSE"
+            }
+          ],
+          "name": "picocolors",
+          "source": "https://registry.npmmirror.com/picocolors/-/picocolors-1.1.1.tgz",
+          "version": "1.1.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/picomatch@4.0.4/LICENSE",
+              "source": "https://registry.npmmirror.com/picomatch/-/picomatch-4.0.4.tgz#LICENSE"
+            }
+          ],
+          "name": "picomatch",
+          "source": "https://registry.npmmirror.com/picomatch/-/picomatch-4.0.4.tgz",
+          "version": "4.0.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/pinia@3.0.4/LICENSE",
+              "source": "https://registry.npmmirror.com/pinia/-/pinia-3.0.4.tgz#LICENSE"
+            }
+          ],
+          "name": "pinia",
+          "source": "https://registry.npmmirror.com/pinia/-/pinia-3.0.4.tgz",
+          "version": "3.0.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/postcss@8.5.15/LICENSE",
+              "source": "https://registry.npmmirror.com/postcss/-/postcss-8.5.15.tgz#LICENSE"
+            }
+          ],
+          "name": "postcss",
+          "source": "https://registry.npmmirror.com/postcss/-/postcss-8.5.15.tgz",
+          "version": "8.5.15"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/rfdc@1.4.1/LICENSE",
+              "source": "https://registry.npmmirror.com/rfdc/-/rfdc-1.4.1.tgz#LICENSE"
+            }
+          ],
+          "name": "rfdc",
+          "source": "https://registry.npmmirror.com/rfdc/-/rfdc-1.4.1.tgz",
+          "version": "1.4.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/rolldown@1.0.2/LICENSE",
+              "source": "https://registry.npmmirror.com/rolldown/-/rolldown-1.0.2.tgz#LICENSE"
+            }
+          ],
+          "name": "rolldown",
+          "source": "https://registry.npmmirror.com/rolldown/-/rolldown-1.0.2.tgz",
+          "version": "1.0.2"
+        },
+        {
+          "license": "BSD-3-Clause",
+          "license_files": [
+            {
+              "file": "files/packages/source-map-js@1.2.1/LICENSE",
+              "source": "https://registry.npmmirror.com/source-map-js/-/source-map-js-1.2.1.tgz#LICENSE"
+            }
+          ],
+          "name": "source-map-js",
+          "source": "https://registry.npmmirror.com/source-map-js/-/source-map-js-1.2.1.tgz",
+          "version": "1.2.1"
+        },
+        {
+          "license": "BSD-3-Clause",
+          "license_files": [
+            {
+              "file": "files/packages/speakingurl@14.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/speakingurl/-/speakingurl-14.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "speakingurl",
+          "source": "https://registry.npmmirror.com/speakingurl/-/speakingurl-14.0.1.tgz",
+          "version": "14.0.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/superjson@2.2.6/LICENSE",
+              "source": "https://registry.npmmirror.com/superjson/-/superjson-2.2.6.tgz#LICENSE"
+            }
+          ],
+          "name": "superjson",
+          "source": "https://registry.npmmirror.com/superjson/-/superjson-2.2.6.tgz",
+          "version": "2.2.6"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tailwindcss@4.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/tailwindcss/-/tailwindcss-4.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "tailwindcss",
+          "source": "https://registry.npmmirror.com/tailwindcss/-/tailwindcss-4.3.0.tgz",
+          "version": "4.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tapable@2.3.3/LICENSE",
+              "source": "https://registry.npmmirror.com/tapable/-/tapable-2.3.3.tgz#LICENSE"
+            }
+          ],
+          "name": "tapable",
+          "source": "https://registry.npmmirror.com/tapable/-/tapable-2.3.3.tgz",
+          "version": "2.3.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tinyglobby@0.2.16/LICENSE",
+              "source": "https://registry.npmmirror.com/tinyglobby/-/tinyglobby-0.2.16.tgz#LICENSE"
+            }
+          ],
+          "name": "tinyglobby",
+          "source": "https://registry.npmmirror.com/tinyglobby/-/tinyglobby-0.2.16.tgz",
+          "version": "0.2.16"
+        },
+        {
+          "license": "Apache-2.0",
+          "license_files": [
+            {
+              "file": "files/packages/typescript@6.0.3/LICENSE.txt",
+              "source": "https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz#LICENSE.txt"
+            }
+          ],
+          "name": "typescript",
+          "source": "https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz",
+          "version": "6.0.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/undici-types@7.16.0/LICENSE",
+              "source": "https://registry.npmmirror.com/undici-types/-/undici-types-7.16.0.tgz#LICENSE"
+            }
+          ],
+          "name": "undici-types",
+          "source": "https://registry.npmmirror.com/undici-types/-/undici-types-7.16.0.tgz",
+          "version": "7.16.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vite@8.0.14/LICENSE.md",
+              "source": "https://registry.npmmirror.com/vite/-/vite-8.0.14.tgz#LICENSE.md"
+            }
+          ],
+          "name": "vite",
+          "source": "https://registry.npmmirror.com/vite/-/vite-8.0.14.tgz",
+          "version": "8.0.14"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue@3.5.35/LICENSE",
+              "source": "https://registry.npmmirror.com/vue/-/vue-3.5.35.tgz#LICENSE"
+            }
+          ],
+          "name": "vue",
+          "source": "https://registry.npmmirror.com/vue/-/vue-3.5.35.tgz",
+          "version": "3.5.35"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue-demi@0.14.10/LICENSE",
+              "source": "https://registry.npmmirror.com/vue-demi/-/vue-demi-0.14.10.tgz#LICENSE"
+            }
+          ],
+          "name": "vue-demi",
+          "source": "https://registry.npmmirror.com/vue-demi/-/vue-demi-0.14.10.tgz",
+          "version": "0.14.10"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue-i18n@11.4.4/LICENSE",
+              "source": "https://registry.npmmirror.com/vue-i18n/-/vue-i18n-11.4.4.tgz#LICENSE"
+            }
+          ],
+          "name": "vue-i18n",
+          "source": "https://registry.npmmirror.com/vue-i18n/-/vue-i18n-11.4.4.tgz",
+          "version": "11.4.4"
+        }
+      ]
+    },
+    {
+      "deno_graph_modules": 169,
+      "deno_lock": "packages/fly_ruler/plot/deno.lock",
+      "deno_modules": [
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/cliffy__command@1.1.0/LICENSE",
+              "source": "https://jsr.io/@cliffy/command/1.1.0/LICENSE"
+            }
+          ],
+          "name": "@cliffy/command",
+          "source": "https://jsr.io/@cliffy/command/1.1.0/LICENSE",
+          "version": "1.1.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/cliffy__flags@1.1.0/LICENSE",
+              "source": "https://jsr.io/@cliffy/flags/1.1.0/LICENSE"
+            }
+          ],
+          "name": "@cliffy/flags",
+          "source": "https://jsr.io/@cliffy/flags/1.1.0/LICENSE",
+          "version": "1.1.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/cliffy__internal@1.1.0/LICENSE",
+              "source": "https://jsr.io/@cliffy/internal/1.1.0/LICENSE"
+            }
+          ],
+          "name": "@cliffy/internal",
+          "source": "https://jsr.io/@cliffy/internal/1.1.0/LICENSE",
+          "version": "1.1.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/cliffy__table@1.1.0/LICENSE",
+              "source": "https://jsr.io/@cliffy/table/1.1.0/LICENSE"
+            }
+          ],
+          "name": "@cliffy/table",
+          "source": "https://jsr.io/@cliffy/table/1.1.0/LICENSE",
+          "version": "1.1.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/hono__hono@4.12.18/LICENSE",
+              "source": "https://jsr.io/@hono/hono/4.12.18/LICENSE"
+            }
+          ],
+          "name": "@hono/hono",
+          "source": "https://jsr.io/@hono/hono/4.12.18/LICENSE",
+          "version": "4.12.18"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/std__fmt@1.0.9/LICENSE",
+              "source": "https://jsr.io/@std/fmt/1.0.9/LICENSE"
+            }
+          ],
+          "name": "@std/fmt",
+          "source": "https://jsr.io/@std/fmt/1.0.9/LICENSE",
+          "version": "1.0.9"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/std__internal@1.0.12/LICENSE",
+              "source": "https://jsr.io/@std/internal/1.0.12/LICENSE"
+            }
+          ],
+          "name": "@std/internal",
+          "source": "https://jsr.io/@std/internal/1.0.12/LICENSE",
+          "version": "1.0.12"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/std__path@1.1.4/LICENSE",
+              "source": "https://jsr.io/@std/path/1.1.4/LICENSE"
+            }
+          ],
+          "name": "@std/path",
+          "source": "https://jsr.io/@std/path/1.1.4/LICENSE",
+          "version": "1.1.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/std__text@1.0.19/LICENSE",
+              "source": "https://jsr.io/@std/text/1.0.19/LICENSE"
+            }
+          ],
+          "name": "@std/text",
+          "source": "https://jsr.io/@std/text/1.0.19/LICENSE",
+          "version": "1.0.19"
+        }
+      ],
+      "name": "plot",
+      "pnpm_lock": "packages/fly_ruler/plot/pnpm-lock.yaml",
+      "pnpm_packages": [
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/babel__helper-string-parser@7.27.1/LICENSE",
+              "source": "https://registry.npmmirror.com/@babel/helper-string-parser/-/helper-string-parser-7.27.1.tgz#LICENSE"
+            }
+          ],
+          "name": "@babel/helper-string-parser",
+          "source": "https://registry.npmmirror.com/@babel/helper-string-parser/-/helper-string-parser-7.27.1.tgz",
+          "version": "7.27.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/babel__helper-validator-identifier@7.28.5/LICENSE",
+              "source": "https://registry.npmmirror.com/@babel/helper-validator-identifier/-/helper-validator-identifier-7.28.5.tgz#LICENSE"
+            }
+          ],
+          "name": "@babel/helper-validator-identifier",
+          "source": "https://registry.npmmirror.com/@babel/helper-validator-identifier/-/helper-validator-identifier-7.28.5.tgz",
+          "version": "7.28.5"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/babel__parser@7.29.3/LICENSE",
+              "source": "https://registry.npmmirror.com/@babel/parser/-/parser-7.29.3.tgz#LICENSE"
+            }
+          ],
+          "name": "@babel/parser",
+          "source": "https://registry.npmmirror.com/@babel/parser/-/parser-7.29.3.tgz",
+          "version": "7.29.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/babel__types@7.29.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@babel/types/-/types-7.29.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@babel/types",
+          "source": "https://registry.npmmirror.com/@babel/types/-/types-7.29.0.tgz",
+          "version": "7.29.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/duckdb__node-api@1.5.2-r.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@duckdb/node-api/-/node-api-1.5.2-r.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@duckdb/node-api",
+          "source": "https://registry.npmmirror.com/@duckdb/node-api/-/node-api-1.5.2-r.2.tgz",
+          "version": "1.5.2-r.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/duckdb__node-bindings@1.5.2-r.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@duckdb/node-bindings/-/node-bindings-1.5.2-r.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@duckdb/node-bindings",
+          "source": "https://registry.npmmirror.com/@duckdb/node-bindings/-/node-bindings-1.5.2-r.2.tgz",
+          "version": "1.5.2-r.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/duckdb__node-bindings-linux-x64@1.5.2-r.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@duckdb/node-bindings-linux-x64/-/node-bindings-linux-x64-1.5.2-r.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@duckdb/node-bindings-linux-x64",
+          "source": "https://registry.npmmirror.com/@duckdb/node-bindings-linux-x64/-/node-bindings-linux-x64-1.5.2-r.2.tgz",
+          "version": "1.5.2-r.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [],
+          "name": "@esbuild/linux-x64",
+          "source": "https://registry.npmmirror.com/@esbuild/linux-x64/-/linux-x64-0.27.7.tgz",
+          "version": "0.27.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs__actions@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/@interactjs/actions/-/actions-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "@interactjs/actions",
+          "source": "https://registry.npmmirror.com/@interactjs/actions/-/actions-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs__auto-scroll@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/@interactjs/auto-scroll/-/auto-scroll-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "@interactjs/auto-scroll",
+          "source": "https://registry.npmmirror.com/@interactjs/auto-scroll/-/auto-scroll-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs__auto-start@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/@interactjs/auto-start/-/auto-start-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "@interactjs/auto-start",
+          "source": "https://registry.npmmirror.com/@interactjs/auto-start/-/auto-start-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs__core@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/@interactjs/core/-/core-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "@interactjs/core",
+          "source": "https://registry.npmmirror.com/@interactjs/core/-/core-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs__dev-tools@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/@interactjs/dev-tools/-/dev-tools-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "@interactjs/dev-tools",
+          "source": "https://registry.npmmirror.com/@interactjs/dev-tools/-/dev-tools-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs__interact@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/@interactjs/interact/-/interact-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "@interactjs/interact",
+          "source": "https://registry.npmmirror.com/@interactjs/interact/-/interact-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs__modifiers@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/@interactjs/modifiers/-/modifiers-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "@interactjs/modifiers",
+          "source": "https://registry.npmmirror.com/@interactjs/modifiers/-/modifiers-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs__snappers@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/@interactjs/snappers/-/snappers-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "@interactjs/snappers",
+          "source": "https://registry.npmmirror.com/@interactjs/snappers/-/snappers-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs__types@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/@interactjs/types/-/types-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "@interactjs/types",
+          "source": "https://registry.npmmirror.com/@interactjs/types/-/types-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs__utils@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/@interactjs/utils/-/utils-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "@interactjs/utils",
+          "source": "https://registry.npmmirror.com/@interactjs/utils/-/utils-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/intlify__core-base@11.4.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@intlify/core-base/-/core-base-11.4.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@intlify/core-base",
+          "source": "https://registry.npmmirror.com/@intlify/core-base/-/core-base-11.4.2.tgz",
+          "version": "11.4.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/intlify__devtools-types@11.4.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@intlify/devtools-types/-/devtools-types-11.4.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@intlify/devtools-types",
+          "source": "https://registry.npmmirror.com/@intlify/devtools-types/-/devtools-types-11.4.2.tgz",
+          "version": "11.4.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/intlify__message-compiler@11.4.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@intlify/message-compiler/-/message-compiler-11.4.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@intlify/message-compiler",
+          "source": "https://registry.npmmirror.com/@intlify/message-compiler/-/message-compiler-11.4.2.tgz",
+          "version": "11.4.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/intlify__shared@11.4.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@intlify/shared/-/shared-11.4.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@intlify/shared",
+          "source": "https://registry.npmmirror.com/@intlify/shared/-/shared-11.4.2.tgz",
+          "version": "11.4.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__gen-mapping@0.3.13/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/gen-mapping/-/gen-mapping-0.3.13.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/gen-mapping",
+          "source": "https://registry.npmmirror.com/@jridgewell/gen-mapping/-/gen-mapping-0.3.13.tgz",
+          "version": "0.3.13"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__remapping@2.3.5/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/remapping/-/remapping-2.3.5.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/remapping",
+          "source": "https://registry.npmmirror.com/@jridgewell/remapping/-/remapping-2.3.5.tgz",
+          "version": "2.3.5"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__resolve-uri@3.1.2/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/resolve-uri/-/resolve-uri-3.1.2.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/resolve-uri",
+          "source": "https://registry.npmmirror.com/@jridgewell/resolve-uri/-/resolve-uri-3.1.2.tgz",
+          "version": "3.1.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__sourcemap-codec@1.5.5/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.5.5.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/sourcemap-codec",
+          "source": "https://registry.npmmirror.com/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.5.5.tgz",
+          "version": "1.5.5"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jridgewell__trace-mapping@0.3.31/LICENSE",
+              "source": "https://registry.npmmirror.com/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz#LICENSE"
+            }
+          ],
+          "name": "@jridgewell/trace-mapping",
+          "source": "https://registry.npmmirror.com/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz",
+          "version": "0.3.31"
+        },
+        {
+          "license": "MIT",
+          "license_files": [],
+          "name": "@rollup/rollup-linux-x64-gnu",
+          "source": "https://registry.npmmirror.com/@rollup/rollup-linux-x64-gnu/-/rollup-linux-x64-gnu-4.60.3.tgz",
+          "version": "4.60.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tailwindcss__node@4.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@tailwindcss/node/-/node-4.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@tailwindcss/node",
+          "source": "https://registry.npmmirror.com/@tailwindcss/node/-/node-4.3.0.tgz",
+          "version": "4.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tailwindcss__oxide@4.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@tailwindcss/oxide/-/oxide-4.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@tailwindcss/oxide",
+          "source": "https://registry.npmmirror.com/@tailwindcss/oxide/-/oxide-4.3.0.tgz",
+          "version": "4.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tailwindcss__oxide-linux-x64-gnu@4.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@tailwindcss/oxide-linux-x64-gnu/-/oxide-linux-x64-gnu-4.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@tailwindcss/oxide-linux-x64-gnu",
+          "source": "https://registry.npmmirror.com/@tailwindcss/oxide-linux-x64-gnu/-/oxide-linux-x64-gnu-4.3.0.tgz",
+          "version": "4.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tailwindcss__vite@4.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/@tailwindcss/vite/-/vite-4.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "@tailwindcss/vite",
+          "source": "https://registry.npmmirror.com/@tailwindcss/vite/-/vite-4.3.0.tgz",
+          "version": "4.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/types__estree@1.0.8/LICENSE",
+              "source": "https://registry.npmmirror.com/@types/estree/-/estree-1.0.8.tgz#LICENSE"
+            }
+          ],
+          "name": "@types/estree",
+          "source": "https://registry.npmmirror.com/@types/estree/-/estree-1.0.8.tgz",
+          "version": "1.0.8"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/types__node@24.12.3/LICENSE",
+              "source": "https://registry.npmmirror.com/@types/node/-/node-24.12.3.tgz#LICENSE"
+            }
+          ],
+          "name": "@types/node",
+          "source": "https://registry.npmmirror.com/@types/node/-/node-24.12.3.tgz",
+          "version": "24.12.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__compiler-core@3.5.34/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/compiler-core/-/compiler-core-3.5.34.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/compiler-core",
+          "source": "https://registry.npmmirror.com/@vue/compiler-core/-/compiler-core-3.5.34.tgz",
+          "version": "3.5.34"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__compiler-dom@3.5.34/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/compiler-dom/-/compiler-dom-3.5.34.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/compiler-dom",
+          "source": "https://registry.npmmirror.com/@vue/compiler-dom/-/compiler-dom-3.5.34.tgz",
+          "version": "3.5.34"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__compiler-sfc@3.5.34/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/compiler-sfc/-/compiler-sfc-3.5.34.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/compiler-sfc",
+          "source": "https://registry.npmmirror.com/@vue/compiler-sfc/-/compiler-sfc-3.5.34.tgz",
+          "version": "3.5.34"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__compiler-ssr@3.5.34/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/compiler-ssr/-/compiler-ssr-3.5.34.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/compiler-ssr",
+          "source": "https://registry.npmmirror.com/@vue/compiler-ssr/-/compiler-ssr-3.5.34.tgz",
+          "version": "3.5.34"
+        },
+        {
+          "license": "MIT",
+          "license_files": [],
+          "name": "@vue/devtools-api",
+          "source": "https://registry.npmmirror.com/@vue/devtools-api/-/devtools-api-6.5.0.tgz",
+          "version": "6.5.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__devtools-api@7.7.7/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/devtools-api/-/devtools-api-7.7.7.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/devtools-api",
+          "source": "https://registry.npmmirror.com/@vue/devtools-api/-/devtools-api-7.7.7.tgz",
+          "version": "7.7.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__devtools-kit@7.7.7/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/devtools-kit/-/devtools-kit-7.7.7.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/devtools-kit",
+          "source": "https://registry.npmmirror.com/@vue/devtools-kit/-/devtools-kit-7.7.7.tgz",
+          "version": "7.7.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__devtools-shared@7.7.7/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/devtools-shared/-/devtools-shared-7.7.7.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/devtools-shared",
+          "source": "https://registry.npmmirror.com/@vue/devtools-shared/-/devtools-shared-7.7.7.tgz",
+          "version": "7.7.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__reactivity@3.5.34/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/reactivity/-/reactivity-3.5.34.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/reactivity",
+          "source": "https://registry.npmmirror.com/@vue/reactivity/-/reactivity-3.5.34.tgz",
+          "version": "3.5.34"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__runtime-core@3.5.34/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/runtime-core/-/runtime-core-3.5.34.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/runtime-core",
+          "source": "https://registry.npmmirror.com/@vue/runtime-core/-/runtime-core-3.5.34.tgz",
+          "version": "3.5.34"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__runtime-dom@3.5.34/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/runtime-dom/-/runtime-dom-3.5.34.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/runtime-dom",
+          "source": "https://registry.npmmirror.com/@vue/runtime-dom/-/runtime-dom-3.5.34.tgz",
+          "version": "3.5.34"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__server-renderer@3.5.34/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/server-renderer/-/server-renderer-3.5.34.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/server-renderer",
+          "source": "https://registry.npmmirror.com/@vue/server-renderer/-/server-renderer-3.5.34.tgz",
+          "version": "3.5.34"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue__shared@3.5.34/LICENSE",
+              "source": "https://registry.npmmirror.com/@vue/shared/-/shared-3.5.34.tgz#LICENSE"
+            }
+          ],
+          "name": "@vue/shared",
+          "source": "https://registry.npmmirror.com/@vue/shared/-/shared-3.5.34.tgz",
+          "version": "3.5.34"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/batch-processor@1.0.0/LICENSE",
+              "source": "https://registry.npmmirror.com/batch-processor/-/batch-processor-1.0.0.tgz#LICENSE"
+            }
+          ],
+          "name": "batch-processor",
+          "source": "https://registry.npmmirror.com/batch-processor/-/batch-processor-1.0.0.tgz",
+          "version": "1.0.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/birpc@2.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/birpc/-/birpc-2.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "birpc",
+          "source": "https://registry.npmmirror.com/birpc/-/birpc-2.3.0.tgz",
+          "version": "2.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/copy-anything@4.0.5/LICENSE",
+              "source": "https://registry.npmmirror.com/copy-anything/-/copy-anything-4.0.5.tgz#LICENSE"
+            }
+          ],
+          "name": "copy-anything",
+          "source": "https://registry.npmmirror.com/copy-anything/-/copy-anything-4.0.5.tgz",
+          "version": "4.0.5"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/csstype@3.2.3/LICENSE",
+              "source": "https://registry.npmmirror.com/csstype/-/csstype-3.2.3.tgz#LICENSE"
+            }
+          ],
+          "name": "csstype",
+          "source": "https://registry.npmmirror.com/csstype/-/csstype-3.2.3.tgz",
+          "version": "3.2.3"
+        },
+        {
+          "license": "Apache-2.0",
+          "license_files": [
+            {
+              "file": "files/packages/detect-libc@2.1.2/LICENSE",
+              "source": "https://registry.npmmirror.com/detect-libc/-/detect-libc-2.1.2.tgz#LICENSE"
+            }
+          ],
+          "name": "detect-libc",
+          "source": "https://registry.npmmirror.com/detect-libc/-/detect-libc-2.1.2.tgz",
+          "version": "2.1.2"
+        },
+        {
+          "license": "Apache-2.0",
+          "license_files": [
+            {
+              "file": "files/packages/echarts@5.6.0/LICENSE",
+              "source": "https://registry.npmmirror.com/echarts/-/echarts-5.6.0.tgz#LICENSE"
+            },
+            {
+              "file": "files/packages/echarts@5.6.0/NOTICE",
+              "source": "https://registry.npmmirror.com/echarts/-/echarts-5.6.0.tgz#NOTICE"
+            },
+            {
+              "file": "files/packages/echarts@5.6.0/licenses/LICENSE-d3",
+              "source": "https://registry.npmmirror.com/echarts/-/echarts-5.6.0.tgz#licenses/LICENSE-d3"
+            }
+          ],
+          "name": "echarts",
+          "source": "https://registry.npmmirror.com/echarts/-/echarts-5.6.0.tgz",
+          "version": "5.6.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/element-resize-detector@1.2.4/LICENSE",
+              "source": "https://registry.npmmirror.com/element-resize-detector/-/element-resize-detector-1.2.4.tgz#LICENSE"
+            }
+          ],
+          "name": "element-resize-detector",
+          "source": "https://registry.npmmirror.com/element-resize-detector/-/element-resize-detector-1.2.4.tgz",
+          "version": "1.2.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/enhanced-resolve@5.21.2/LICENSE",
+              "source": "https://registry.npmmirror.com/enhanced-resolve/-/enhanced-resolve-5.21.2.tgz#LICENSE"
+            }
+          ],
+          "name": "enhanced-resolve",
+          "source": "https://registry.npmmirror.com/enhanced-resolve/-/enhanced-resolve-5.21.2.tgz",
+          "version": "5.21.2"
+        },
+        {
+          "license": "BSD-2-Clause",
+          "license_files": [
+            {
+              "file": "files/packages/entities@7.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/entities/-/entities-7.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "entities",
+          "source": "https://registry.npmmirror.com/entities/-/entities-7.0.1.tgz",
+          "version": "7.0.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/esbuild@0.27.7/LICENSE.md",
+              "source": "https://registry.npmmirror.com/esbuild/-/esbuild-0.27.7.tgz#LICENSE.md"
+            }
+          ],
+          "name": "esbuild",
+          "source": "https://registry.npmmirror.com/esbuild/-/esbuild-0.27.7.tgz",
+          "version": "0.27.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/estree-walker@2.0.2/LICENSE",
+              "source": "https://registry.npmmirror.com/estree-walker/-/estree-walker-2.0.2.tgz#LICENSE"
+            }
+          ],
+          "name": "estree-walker",
+          "source": "https://registry.npmmirror.com/estree-walker/-/estree-walker-2.0.2.tgz",
+          "version": "2.0.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/fdir@6.5.0/LICENSE",
+              "source": "https://registry.npmmirror.com/fdir/-/fdir-6.5.0.tgz#LICENSE"
+            }
+          ],
+          "name": "fdir",
+          "source": "https://registry.npmmirror.com/fdir/-/fdir-6.5.0.tgz",
+          "version": "6.5.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/get-tsconfig@4.14.0/LICENSE",
+              "source": "https://registry.npmmirror.com/get-tsconfig/-/get-tsconfig-4.14.0.tgz#LICENSE"
+            }
+          ],
+          "name": "get-tsconfig",
+          "source": "https://registry.npmmirror.com/get-tsconfig/-/get-tsconfig-4.14.0.tgz",
+          "version": "4.14.0"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/graceful-fs@4.2.11/LICENSE",
+              "source": "https://registry.npmmirror.com/graceful-fs/-/graceful-fs-4.2.11.tgz#LICENSE"
+            }
+          ],
+          "name": "graceful-fs",
+          "source": "https://registry.npmmirror.com/graceful-fs/-/graceful-fs-4.2.11.tgz",
+          "version": "4.2.11"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/hookable@5.5.3/LICENSE.md",
+              "source": "https://registry.npmmirror.com/hookable/-/hookable-5.5.3.tgz#LICENSE.md"
+            }
+          ],
+          "name": "hookable",
+          "source": "https://registry.npmmirror.com/hookable/-/hookable-5.5.3.tgz",
+          "version": "5.5.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/interactjs@1.10.27/LICENSE",
+              "source": "https://registry.npmmirror.com/interactjs/-/interactjs-1.10.27.tgz#LICENSE"
+            }
+          ],
+          "name": "interactjs",
+          "source": "https://registry.npmmirror.com/interactjs/-/interactjs-1.10.27.tgz",
+          "version": "1.10.27"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/is-what@5.5.0/LICENSE",
+              "source": "https://registry.npmmirror.com/is-what/-/is-what-5.5.0.tgz#LICENSE"
+            }
+          ],
+          "name": "is-what",
+          "source": "https://registry.npmmirror.com/is-what/-/is-what-5.5.0.tgz",
+          "version": "5.5.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/jiti@2.7.0/LICENSE",
+              "source": "https://registry.npmmirror.com/jiti/-/jiti-2.7.0.tgz#LICENSE"
+            }
+          ],
+          "name": "jiti",
+          "source": "https://registry.npmmirror.com/jiti/-/jiti-2.7.0.tgz",
+          "version": "2.7.0"
+        },
+        {
+          "license": "MPL-2.0",
+          "license_files": [
+            {
+              "file": "files/packages/lightningcss@1.32.0/LICENSE",
+              "source": "https://registry.npmmirror.com/lightningcss/-/lightningcss-1.32.0.tgz#LICENSE"
+            }
+          ],
+          "name": "lightningcss",
+          "source": "https://registry.npmmirror.com/lightningcss/-/lightningcss-1.32.0.tgz",
+          "version": "1.32.0"
+        },
+        {
+          "license": "MPL-2.0",
+          "license_files": [
+            {
+              "file": "files/packages/lightningcss-linux-x64-gnu@1.32.0/LICENSE",
+              "source": "https://registry.npmmirror.com/lightningcss-linux-x64-gnu/-/lightningcss-linux-x64-gnu-1.32.0.tgz#LICENSE"
+            }
+          ],
+          "name": "lightningcss-linux-x64-gnu",
+          "source": "https://registry.npmmirror.com/lightningcss-linux-x64-gnu/-/lightningcss-linux-x64-gnu-1.32.0.tgz",
+          "version": "1.32.0"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/lucide-vue-next@0.562.0/LICENSE",
+              "source": "https://registry.npmmirror.com/lucide-vue-next/-/lucide-vue-next-0.562.0.tgz#LICENSE"
+            },
+            {
+              "file": "files/packages/lucide-vue-next@0.562.0/dist/esm/icons/copyright.js",
+              "source": "https://registry.npmmirror.com/lucide-vue-next/-/lucide-vue-next-0.562.0.tgz#dist/esm/icons/copyright.js"
+            },
+            {
+              "file": "files/packages/lucide-vue-next@0.562.0/dist/esm/icons/copyright.js.map",
+              "source": "https://registry.npmmirror.com/lucide-vue-next/-/lucide-vue-next-0.562.0.tgz#dist/esm/icons/copyright.js.map"
+            }
+          ],
+          "name": "lucide-vue-next",
+          "source": "https://registry.npmmirror.com/lucide-vue-next/-/lucide-vue-next-0.562.0.tgz",
+          "version": "0.562.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/magic-string@0.30.21/LICENSE",
+              "source": "https://registry.npmmirror.com/magic-string/-/magic-string-0.30.21.tgz#LICENSE"
+            }
+          ],
+          "name": "magic-string",
+          "source": "https://registry.npmmirror.com/magic-string/-/magic-string-0.30.21.tgz",
+          "version": "0.30.21"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/mitt@3.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/mitt/-/mitt-3.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "mitt",
+          "source": "https://registry.npmmirror.com/mitt/-/mitt-3.0.1.tgz",
+          "version": "3.0.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/nanoid@3.3.12/LICENSE",
+              "source": "https://registry.npmmirror.com/nanoid/-/nanoid-3.3.12.tgz#LICENSE"
+            }
+          ],
+          "name": "nanoid",
+          "source": "https://registry.npmmirror.com/nanoid/-/nanoid-3.3.12.tgz",
+          "version": "3.3.12"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/perfect-debounce@1.0.0/LICENSE",
+              "source": "https://registry.npmmirror.com/perfect-debounce/-/perfect-debounce-1.0.0.tgz#LICENSE"
+            }
+          ],
+          "name": "perfect-debounce",
+          "source": "https://registry.npmmirror.com/perfect-debounce/-/perfect-debounce-1.0.0.tgz",
+          "version": "1.0.0"
+        },
+        {
+          "license": "ISC",
+          "license_files": [
+            {
+              "file": "files/packages/picocolors@1.1.1/LICENSE",
+              "source": "https://registry.npmmirror.com/picocolors/-/picocolors-1.1.1.tgz#LICENSE"
+            }
+          ],
+          "name": "picocolors",
+          "source": "https://registry.npmmirror.com/picocolors/-/picocolors-1.1.1.tgz",
+          "version": "1.1.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/picomatch@4.0.4/LICENSE",
+              "source": "https://registry.npmmirror.com/picomatch/-/picomatch-4.0.4.tgz#LICENSE"
+            }
+          ],
+          "name": "picomatch",
+          "source": "https://registry.npmmirror.com/picomatch/-/picomatch-4.0.4.tgz",
+          "version": "4.0.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/pinia@3.0.4/LICENSE",
+              "source": "https://registry.npmmirror.com/pinia/-/pinia-3.0.4.tgz#LICENSE"
+            }
+          ],
+          "name": "pinia",
+          "source": "https://registry.npmmirror.com/pinia/-/pinia-3.0.4.tgz",
+          "version": "3.0.4"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/postcss@8.5.14/LICENSE",
+              "source": "https://registry.npmmirror.com/postcss/-/postcss-8.5.14.tgz#LICENSE"
+            }
+          ],
+          "name": "postcss",
+          "source": "https://registry.npmmirror.com/postcss/-/postcss-8.5.14.tgz",
+          "version": "8.5.14"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/resolve-pkg-maps@1.0.0/LICENSE",
+              "source": "https://registry.npmmirror.com/resolve-pkg-maps/-/resolve-pkg-maps-1.0.0.tgz#LICENSE"
+            }
+          ],
+          "name": "resolve-pkg-maps",
+          "source": "https://registry.npmmirror.com/resolve-pkg-maps/-/resolve-pkg-maps-1.0.0.tgz",
+          "version": "1.0.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/rfdc@1.4.1/LICENSE",
+              "source": "https://registry.npmmirror.com/rfdc/-/rfdc-1.4.1.tgz#LICENSE"
+            }
+          ],
+          "name": "rfdc",
+          "source": "https://registry.npmmirror.com/rfdc/-/rfdc-1.4.1.tgz",
+          "version": "1.4.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/rollup@4.60.3/LICENSE.md",
+              "source": "https://registry.npmmirror.com/rollup/-/rollup-4.60.3.tgz#LICENSE.md"
+            }
+          ],
+          "name": "rollup",
+          "source": "https://registry.npmmirror.com/rollup/-/rollup-4.60.3.tgz",
+          "version": "4.60.3"
+        },
+        {
+          "license": "BSD-3-Clause",
+          "license_files": [
+            {
+              "file": "files/packages/source-map-js@1.2.1/LICENSE",
+              "source": "https://registry.npmmirror.com/source-map-js/-/source-map-js-1.2.1.tgz#LICENSE"
+            }
+          ],
+          "name": "source-map-js",
+          "source": "https://registry.npmmirror.com/source-map-js/-/source-map-js-1.2.1.tgz",
+          "version": "1.2.1"
+        },
+        {
+          "license": "BSD-3-Clause",
+          "license_files": [
+            {
+              "file": "files/packages/speakingurl@14.0.1/LICENSE",
+              "source": "https://registry.npmmirror.com/speakingurl/-/speakingurl-14.0.1.tgz#LICENSE"
+            }
+          ],
+          "name": "speakingurl",
+          "source": "https://registry.npmmirror.com/speakingurl/-/speakingurl-14.0.1.tgz",
+          "version": "14.0.1"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/superjson@2.2.6/LICENSE",
+              "source": "https://registry.npmmirror.com/superjson/-/superjson-2.2.6.tgz#LICENSE"
+            }
+          ],
+          "name": "superjson",
+          "source": "https://registry.npmmirror.com/superjson/-/superjson-2.2.6.tgz",
+          "version": "2.2.6"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tailwindcss@4.3.0/LICENSE",
+              "source": "https://registry.npmmirror.com/tailwindcss/-/tailwindcss-4.3.0.tgz#LICENSE"
+            }
+          ],
+          "name": "tailwindcss",
+          "source": "https://registry.npmmirror.com/tailwindcss/-/tailwindcss-4.3.0.tgz",
+          "version": "4.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tapable@2.3.3/LICENSE",
+              "source": "https://registry.npmmirror.com/tapable/-/tapable-2.3.3.tgz#LICENSE"
+            }
+          ],
+          "name": "tapable",
+          "source": "https://registry.npmmirror.com/tapable/-/tapable-2.3.3.tgz",
+          "version": "2.3.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tinyglobby@0.2.16/LICENSE",
+              "source": "https://registry.npmmirror.com/tinyglobby/-/tinyglobby-0.2.16.tgz#LICENSE"
+            }
+          ],
+          "name": "tinyglobby",
+          "source": "https://registry.npmmirror.com/tinyglobby/-/tinyglobby-0.2.16.tgz",
+          "version": "0.2.16"
+        },
+        {
+          "license": "0BSD",
+          "license_files": [
+            {
+              "file": "files/packages/tslib@2.3.0/CopyrightNotice.txt",
+              "source": "https://registry.npmmirror.com/tslib/-/tslib-2.3.0.tgz#CopyrightNotice.txt"
+            },
+            {
+              "file": "files/packages/tslib@2.3.0/LICENSE.txt",
+              "source": "https://registry.npmmirror.com/tslib/-/tslib-2.3.0.tgz#LICENSE.txt"
+            }
+          ],
+          "name": "tslib",
+          "source": "https://registry.npmmirror.com/tslib/-/tslib-2.3.0.tgz",
+          "version": "2.3.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/tsx@4.21.0/LICENSE",
+              "source": "https://registry.npmmirror.com/tsx/-/tsx-4.21.0.tgz#LICENSE"
+            }
+          ],
+          "name": "tsx",
+          "source": "https://registry.npmmirror.com/tsx/-/tsx-4.21.0.tgz",
+          "version": "4.21.0"
+        },
+        {
+          "license": "Apache-2.0",
+          "license_files": [
+            {
+              "file": "files/packages/typescript@5.9.3/LICENSE.txt",
+              "source": "https://registry.npmmirror.com/typescript/-/typescript-5.9.3.tgz#LICENSE.txt"
+            }
+          ],
+          "name": "typescript",
+          "source": "https://registry.npmmirror.com/typescript/-/typescript-5.9.3.tgz",
+          "version": "5.9.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/undici-types@7.16.0/LICENSE",
+              "source": "https://registry.npmmirror.com/undici-types/-/undici-types-7.16.0.tgz#LICENSE"
+            }
+          ],
+          "name": "undici-types",
+          "source": "https://registry.npmmirror.com/undici-types/-/undici-types-7.16.0.tgz",
+          "version": "7.16.0"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vite@7.3.3/LICENSE.md",
+              "source": "https://registry.npmmirror.com/vite/-/vite-7.3.3.tgz#LICENSE.md"
+            }
+          ],
+          "name": "vite",
+          "source": "https://registry.npmmirror.com/vite/-/vite-7.3.3.tgz",
+          "version": "7.3.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue@3.5.34/LICENSE",
+              "source": "https://registry.npmmirror.com/vue/-/vue-3.5.34.tgz#LICENSE"
+            }
+          ],
+          "name": "vue",
+          "source": "https://registry.npmmirror.com/vue/-/vue-3.5.34.tgz",
+          "version": "3.5.34"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue-demi@0.13.11/LICENSE",
+              "source": "https://registry.npmmirror.com/vue-demi/-/vue-demi-0.13.11.tgz#LICENSE"
+            }
+          ],
+          "name": "vue-demi",
+          "source": "https://registry.npmmirror.com/vue-demi/-/vue-demi-0.13.11.tgz",
+          "version": "0.13.11"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue-echarts@7.0.3/LICENSE",
+              "source": "https://registry.npmmirror.com/vue-echarts/-/vue-echarts-7.0.3.tgz#LICENSE"
+            }
+          ],
+          "name": "vue-echarts",
+          "source": "https://registry.npmmirror.com/vue-echarts/-/vue-echarts-7.0.3.tgz",
+          "version": "7.0.3"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue-i18n@11.4.2/LICENSE",
+              "source": "https://registry.npmmirror.com/vue-i18n/-/vue-i18n-11.4.2.tgz#LICENSE"
+            }
+          ],
+          "name": "vue-i18n",
+          "source": "https://registry.npmmirror.com/vue-i18n/-/vue-i18n-11.4.2.tgz",
+          "version": "11.4.2"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/vue3-grid-layout-next@1.0.7/LICENSE",
+              "source": "https://registry.npmmirror.com/vue3-grid-layout-next/-/vue3-grid-layout-next-1.0.7.tgz#LICENSE"
+            }
+          ],
+          "name": "vue3-grid-layout-next",
+          "source": "https://registry.npmmirror.com/vue3-grid-layout-next/-/vue3-grid-layout-next-1.0.7.tgz",
+          "version": "1.0.7"
+        },
+        {
+          "license": "MIT",
+          "license_files": [
+            {
+              "file": "files/packages/zod@4.4.3/LICENSE",
+              "source": "https://registry.npmmirror.com/zod/-/zod-4.4.3.tgz#LICENSE"
+            }
+          ],
+          "name": "zod",
+          "source": "https://registry.npmmirror.com/zod/-/zod-4.4.3.tgz",
+          "version": "4.4.3"
+        },
+        {
+          "license": "BSD-3-Clause",
+          "license_files": [
+            {
+              "file": "files/packages/zrender@5.6.1/LICENSE",
+              "source": "https://registry.npmmirror.com/zrender/-/zrender-5.6.1.tgz#LICENSE"
+            }
+          ],
+          "name": "zrender",
+          "source": "https://registry.npmmirror.com/zrender/-/zrender-5.6.1.tgz",
+          "version": "5.6.1"
+        }
+      ]
+    }
+  ]
+}

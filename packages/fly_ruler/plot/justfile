@@ -23,8 +23,9 @@ test:
     deno task test
 
 build:
+    pnpm install --frozen-lockfile
     pnpm build
-    deno task compile
+    deno run -A ../scripts/compile_tool.ts plot
 
 dev-server *ARGS:
     deno task dev {{ARGS}}
