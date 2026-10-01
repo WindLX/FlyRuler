@@ -1,0 +1,88 @@
+name: Build and verify fly-ruler wheels
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - packages/fly_ruler/**
+      - scripts/**
+      - .github/workflows/build-wheels.yml
+      - uv.lock
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x86_64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: macos-15-intel
+            target: macos-x86_64
+          - runner: macos-15
+            target: macos-arm64
+          - runner: windows-2025
+            target: windows-x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+      UV_LINK_MODE: copy
+      JAX_PLATFORMS: cpu
+      JAX_ENABLE_X64: 'true'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          version: '0.12.19'
+          enable-cache: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.10.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.0.9'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.7'
+      - name: Configure MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install Python and Rust
+        run: |
+          uv python install 3.12 3.13 3.14
+          rustup toolchain install 1.97.1 --profile minimal
+          rustup default 1.97.1
+      - name: Build full wheel
+        run: uv run --no-project --python 3.12 --with maturin==1.15.0 python scripts/build_wheel.py
+      - name: Verify isolated installation
+        run: |
+          wheel=$(find dist -maxdepth 1 -name '*.whl' -print -quit)
+          skip_native=()
+          if [[ "$RUNNER_OS" == Windows ]]; then skip_native=(--skip-native); fi
+          uv run --no-project --python 3.12 python scripts/verify_wheel.py "$wheel" --out "$RUNNER_TEMP/flyruler-acceptance" "${skip_native[@]}"
+      - name: Verify glibc baseline
+        if: runner.os == 'Linux'
+        run: uv run --no-project --python 3.12 python scripts/verify_manylinux.py dist --out "$RUNNER_TEMP/flyruler-glibc28"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fly-ruler-${{ matrix.target }}
+          path: |
+            dist/*.whl
+            ${{ runner.temp }}/flyruler-acceptance/evidence.json
+            ${{ runner.temp }}/flyruler-glibc28/evidence.json
+          if-no-files-found: error
