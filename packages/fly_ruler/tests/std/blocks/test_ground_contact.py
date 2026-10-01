@@ -220,19 +220,26 @@ def test_ground_contact_native_matches_casadi(tmp_path: Path) -> None:
     expected_fn = ca.Function(
         "ground_contact_native_reference",
         [t_symbol, x_symbol, xd_symbol, u_symbol, p_symbol],
-        list(model.continuous_fn(t_symbol, x_symbol, xd_symbol, u_symbol, p_symbol)),
+        [
+            cast(ca.SX, output)
+            for output in model.continuous_fn(
+                t_symbol, x_symbol, xd_symbol, u_symbol, p_symbol
+            )
+        ],
     )
-    x = model.x.build()
-    xd = model.xd.build()
-    u = model.u.build(
-        {
-            "Root::position": [0.0, 0.0, -0.9],
-            "Root::velocity_body": [2.0, 1.0, 0.5],
-            "Root::dcm": np.eye(3),
-            "Root::omega_body": [0.0, 0.0, 0.1],
-        }
+    x = model.to_numpy(model.x.build())
+    xd = model.to_numpy(model.xd.build())
+    u = model.to_numpy(
+        model.u.build(
+            {
+                "Root::position": [0.0, 0.0, -0.9],
+                "Root::velocity_body": [2.0, 1.0, 0.5],
+                "Root::dcm": np.eye(3),
+                "Root::omega_body": [0.0, 0.0, 0.1],
+            }
+        )
     )
-    p = model.p.build()
+    p = model.to_numpy(model.p.build())
     expected = expected_fn(0.0, x, xd, u, p)
     actual = native.continuous_fn(0.0, x, xd, u, p)
     for actual_value, expected_value in zip(actual, expected, strict=True):

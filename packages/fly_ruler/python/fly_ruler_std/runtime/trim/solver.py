@@ -126,8 +126,8 @@ class TrimSolver:
             u_sym,
             p_fixed,
         )
-        x_dot_vec = ca.vec(x_dot_raw)
-        y_vec = ca.vec(y_raw)
+        x_dot_vec = ca.vec(cast(ca.SX, x_dot_raw))
+        y_vec = ca.vec(cast(ca.SX, y_raw))
 
         # 3. 切片映射
         x_slices = _build_slices(self.model.x.keys, self._x_sizes)
@@ -144,7 +144,7 @@ class TrimSolver:
             )
             if slc is None:
                 raise KeyError(f"Key '{key}' not found")
-            return flat[slc.start : slc.stop]  # type: ignore[operator]
+            return cast(ca.SX, flat[slc.start : slc.stop])
 
         # 4. 构建约束
         g: list[ca.SX] = []
@@ -245,22 +245,22 @@ class TrimSolver:
         constrained_xd = set(self.spec.state_derivative.keys())
         for key in self.model.x.keys:
             if key not in constrained_xd:
-                slc = x_dot_vec[xdot_slices[key].start : xdot_slices[key].stop]
-                obj += w_xd * ca.dot(slc, slc)
+                derivative = x_dot_vec[xdot_slices[key].start : xdot_slices[key].stop]
+                obj += w_xd * ca.dot(derivative, derivative)
 
         # 6. 初始猜测
         z0 = _build_z0(self._nx, self._nu, x_slices, u_slices, self.spec)
         for segment in manifold_segments:
-            slc = slice(segment.storage_start, segment.storage_end)
-            value = z0[slc]
+            storage_slice = slice(segment.storage_start, segment.storage_end)
+            value = z0[storage_slice]
             explicitly_initialized = (
                 segment.path in self.spec.initial_guess or segment.path in fixed_states
             )
             if not explicitly_initialized:
                 if segment.representation == "Quaternion":
-                    z0[slc] = np.array([1.0, 0.0, 0.0, 0.0])
+                    z0[storage_slice] = np.array([1.0, 0.0, 0.0, 0.0])
                 elif segment.representation == "RotationMatrix":
-                    z0[slc] = np.eye(3).reshape(-1)
+                    z0[storage_slice] = np.eye(3).reshape(-1)
                 continue
             if not np.isfinite(value).all():
                 raise ValueError(f"SO3 initial value for {segment.path} must be finite")
@@ -305,7 +305,7 @@ class TrimSolver:
                     )
 
         # 7. NLP & 求解
-        z_sym = ca.vertcat(x_sym, u_sym)
+        z_sym = cast(ca.SX, ca.vertcat(x_sym, u_sym))
         g_vec = ca.vertcat(*g) if g else ca.SX.zeros(0)
 
         z_labels = [
@@ -370,9 +370,9 @@ class TrimSolver:
         assert eval_fn.n_in() == 2 and eval_fn.n_out() == 2, (
             "Unexpected eval_fn signature"
         )
-        x_dot_val, y_val = eval_fn(x_opt, u_opt)  # type: ignore
-        x_dot_val = self.model.to_numpy(x_dot_val).reshape(-1)
-        y_val = self.model.to_numpy(y_val).reshape(-1)
+        x_dot_eval, y_eval = eval_fn(x_opt, u_opt)  # type: ignore
+        x_dot_val = self.model.to_numpy(x_dot_eval).reshape(-1)
+        y_val = self.model.to_numpy(y_eval).reshape(-1)
 
         return TrimResult(
             success=success,

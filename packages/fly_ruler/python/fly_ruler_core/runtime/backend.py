@@ -140,8 +140,8 @@ class CasADiRuntime:
 
         # CasADi DM.zeros takes positional int args, not a tuple
         if len(shape) == 1:
-            return ca.DM.zeros(shape[0])
-        return ca.DM.zeros(shape[0], shape[1])
+            return cast(CasadiArray, ca.DM.zeros(shape[0]))
+        return cast(CasadiArray, ca.DM.zeros(shape[0], shape[1]))
 
     @staticmethod
     def flatten(x: CasadiArray) -> CasadiArray:
@@ -150,7 +150,7 @@ class CasADiRuntime:
         # FlyRuler vectors use NumPy-compatible row-major external layout.
         # CasADi's vec is column-major, so transposing first is the exact
         # row-major flatten operation for both matrices and column vectors.
-        return ca.vec(x.T)
+        return cast(CasadiArray, ca.vec(x.T))
 
     @staticmethod
     def reshape(x: CasadiArray, shape: tuple[int, ...]) -> CasadiArray:
@@ -158,10 +158,10 @@ class CasADiRuntime:
 
         # ca.reshape takes unpacked positional args
         if len(shape) == 1:
-            return ca.reshape(x, shape[0], 1)
+            return cast(CasadiArray, ca.reshape(x, shape[0], 1))
         # Inverse of ``vec(matrix.T)``: fill a (cols, rows) CasADi matrix in
         # column-major order, then transpose into the declared FlyRuler shape.
-        return ca.reshape(x, shape[1], shape[0]).T
+        return cast(CasadiArray, ca.reshape(x, shape[1], shape[0]).T)
 
     @staticmethod
     def slice(x: CasadiArray, start: int, stop: int) -> CasadiArray:
@@ -176,8 +176,8 @@ class CasADiRuntime:
         ca = CasADiRuntime._require_casadi()
 
         if axis == 0:
-            return ca.vertcat(*arrays)
-        return ca.horzcat(*arrays)
+            return cast(CasadiArray, ca.vertcat(*arrays))
+        return cast(CasadiArray, ca.horzcat(*arrays))
 
     @staticmethod
     def to_numpy(data: BuildValue[CasadiArray], *, copy: bool = True) -> NumpyArray:

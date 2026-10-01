@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import casadi as ca
 import fly_ruler_core as fr
@@ -142,8 +142,8 @@ class LinearizationSolver:
             u_sym,
             p_flat,  # type: ignore
         )
-        x_dot_vec = ca.vec(x_dot_raw)
-        y_vec = ca.vec(y_raw)
+        x_dot_vec = ca.vec(cast(ca.SX, x_dot_raw))
+        y_vec = ca.vec(cast(ca.SX, y_raw))
 
         # 4. slice to selected variables
         x_slices = _build_slices(self.model.x.keys, self._x_sizes)
@@ -163,11 +163,11 @@ class LinearizationSolver:
         J_D = ca.jacobian(y_sub, u_sub)
 
         jac_fn = ca.Function("jac_all", [x_sym, u_sym], [J_A, J_B, J_C, J_D])
-        A0_num, B0_num, C0_num, D0_num = jac_fn(x_op_flat, u_op_flat)  # type: ignore
-        A0_num = self.model.to_numpy(A0_num)
-        B0_num = self.model.to_numpy(B0_num)
-        C0_num = self.model.to_numpy(C0_num)
-        D0_num = self.model.to_numpy(D0_num)
+        A0_raw, B0_raw, C0_raw, D0_raw = jac_fn(x_op_flat, u_op_flat)  # type: ignore
+        A0_num = self.model.to_numpy(A0_raw)
+        B0_num = self.model.to_numpy(B0_raw)
+        C0_num = self.model.to_numpy(C0_raw)
+        D0_num = self.model.to_numpy(D0_raw)
 
         # 6. evaluate operating-point outputs using a CasADi Function
         eval_fn = ca.Function("eval_op", [x_sym, u_sym], [x_dot_sub, y_sub])
@@ -269,7 +269,7 @@ class LinearizationSolver:
     @staticmethod
     def _slice_symbol(sym: ca.SX, slices: dict[str, slice], keys: list[str]) -> ca.SX:
         parts = [sym[int(slices[k].start) : int(slices[k].stop)] for k in keys]
-        return ca.vertcat(*parts) if parts else ca.SX.zeros(0)  # type: ignore
+        return cast(ca.SX, ca.vertcat(*parts)) if parts else cast(ca.SX, ca.SX.zeros(0))
 
     def _get_y_sym(self, x_sym: ca.SX) -> ca.SX:
         """Evaluate y = h(x, u_op) symbolically."""
@@ -289,7 +289,7 @@ class LinearizationSolver:
             u_sym,
             p_flat,  # type: ignore
         )
-        return ca.vec(y_raw)
+        return ca.vec(cast(ca.SX, y_raw))
 
     def _apply_state_mapping(
         self,

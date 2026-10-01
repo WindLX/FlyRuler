@@ -5,7 +5,3 @@ ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
 files = ["python/fly_ruler_core", "tests/core/typing"]
 follow_imports_for_stubs = true
-
-[[tool.mypy.overrides]]
-module = ["casadi", "casadi.*"]
-follow_imports = "skip"

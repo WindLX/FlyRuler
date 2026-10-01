@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from importlib.metadata import version
 from pathlib import Path
 from time import perf_counter
 from typing import Protocol, cast
@@ -306,7 +307,7 @@ def codegen_native(
             "python_abi": sys.implementation.cache_tag,
             "platform": platform.system(),
             "machine": platform.machine(),
-            "casadi": ca.__version__,
+            "casadi": version("casadi"),
             "pybind11": pybind11.__version__,
             "toolchain": native_toolchain_info(),
         },
@@ -478,7 +479,7 @@ def codegen_native(
             metadata={
                 "module_name": module_name,
                 "toolchain": {
-                    "casadi": ca.__version__,
+                    "casadi": version("casadi"),
                     "pybind11": pybind11.__version__,
                     "python_abi": sys.implementation.cache_tag,
                     "platform": platform.system(),

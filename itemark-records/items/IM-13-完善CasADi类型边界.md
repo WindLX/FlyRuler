@@ -3,9 +3,9 @@ id: IM-13
 kind: work
 group: std
 title: 完善CasADi类型边界
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: CasADi模块级skip已移除，第三方边界局部显式收窄；core/std/GTM/F16类型检查及相关真实数值回归通过，未修改公共接口与说明性注释。
+completion_evidence: packages/fly_ruler/build/reports/im13-checks.log：core41/std77/GTM29/F1626个文件类型检查通过；solver14/native ground contact8/GTM backends23/F16 backends9个回归通过。
 ---
 
 ## 目标
@@ -18,7 +18,7 @@ completion_evidence: ''
 
 ## 当前下一步
 
-移除 CasADi 模块级 skip，修正 SX/DM/MX/Function 的最小显式类型边界；运行 core/std/GTM/F16 配置内检查与相关真实回归，保留他人注释/docstring。
+由 IM-10 最终 wheel 隔离验收覆盖此类型修正；后续发现新的上游类型问题再按实际边界维护。
 
 ## 进展
 

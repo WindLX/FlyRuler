@@ -40,10 +40,10 @@ def create_casadi_functions(
         "continuous_fn",
         [t, x, xd, u, p],
         [
-            ca.densify(xdot),
-            ca.densify(xd_next),
-            ca.densify(y),
-            ca.densify(effects),
+            cast(ca.SX, ca.densify(xdot)),
+            cast(ca.SX, ca.densify(xd_next)),
+            cast(ca.SX, ca.densify(y)),
+            cast(ca.SX, ca.densify(effects)),
         ],
         ["t", "x", "xd", "u", "p"],
         ["x_dot", "xd_next", "y", "effects"],
@@ -52,7 +52,7 @@ def create_casadi_functions(
     constrain = ca.Function(
         "constrain_fn",
         [t, x, xd, u, p],
-        [ca.densify(constrained)],
+        [cast(ca.SX, ca.densify(constrained))],
         ["t", "x", "xd", "u", "p"],
         ["x_constrained"],
     )
@@ -62,10 +62,10 @@ def create_casadi_functions(
         "discrete_fn",
         [t, x, xd, u, p],
         [
-            ca.densify(x_next),
-            ca.densify(xd_next_discrete),
-            ca.densify(y_next),
-            ca.densify(effects_next),
+            cast(ca.SX, ca.densify(x_next)),
+            cast(ca.SX, ca.densify(xd_next_discrete)),
+            cast(ca.SX, ca.densify(y_next)),
+            cast(ca.SX, ca.densify(effects_next)),
         ],
         ["t", "x", "xd", "u", "p"],
         ["x_next", "xd_next", "y", "effects"],

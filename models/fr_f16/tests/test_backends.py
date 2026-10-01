@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import casadi as ca
 import fly_ruler_core as fr
@@ -67,9 +67,9 @@ def _compiled_backend(name: str, *, enable_ground: bool = False) -> Any:
         return codegen(casadi_model, NativeCodegenSpec(batch_size=1))
 
     if name == "numpy":
-        backend = fr.backends.numpy
+        backend = cast(fr.Backend[object], fr.backends.numpy)
     elif name == "casadi":
-        backend = fr.backends.casadi
+        backend = cast(fr.Backend[object], fr.backends.casadi)
     else:
         raise ValueError(f"unsupported backend: {name}")
     assert isinstance(backend, fr.Backend)
