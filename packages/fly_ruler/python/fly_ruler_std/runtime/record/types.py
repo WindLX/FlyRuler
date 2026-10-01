@@ -1,3 +1,9 @@
+"""记录子包共用的类型别名。
+
+`RecordKind` 枚举变量空间类别，`RecordValue` 覆盖用户可传入的取值形式，
+`JsonValue` / `JsonObject` 描述元数据可序列化的 JSON 结构。
+"""
+
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence

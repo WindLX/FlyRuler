@@ -1,3 +1,9 @@
+"""记录样本布局与 parquet 列命名工具。
+
+本模块把用户传入的数组或路径映射规范化为按变量空间顺序排列的扁平
+`float64` 向量，并生成记录器与实时绘图共享的列名与列式数据。
+"""
+
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -10,14 +16,24 @@ from fly_ruler_core import BuildValue, CompiledModel, VariableInfo, VariableView
 from .types import ArrayLike, RecordArray, RecordKind, RecordValue
 
 ArrayT = TypeVar("ArrayT")
+"""后端数组类型变量，用于泛型记录接口。"""
 
 
 @dataclass(frozen=True)
 class RecordSample:
+    """一次记录调用的样本，含批次、步数与各变量空间的扁平值。"""
+
     batch_idx: int
+    """批次索引，用于区分并行轨迹。"""
+
     step: int
+    """仿真步数索引。"""
+
     time: float
+    """仿真时间，单位秒。"""
+
     values: Mapping[RecordKind, RecordArray]
+    """变量空间类别到扁平 `float64` 数组的映射，仅含本次提供的类别。"""
 
 
 def normalize_record_value(
@@ -25,6 +41,17 @@ def normalize_record_value(
     kind: RecordKind,
     value: RecordValue,
 ) -> RecordArray | None:
+    """把单个记录值规范化为该变量空间的扁平 `float64` 向量。
+
+    Args:
+        model: 提供变量空间布局与后端转换的已编译模型。
+        kind: 变量空间类别，取 `x`、`xd`、`y`、`u`、`p` 或 `effect`。
+        value: 用户传入的数组、序列或路径映射；`None` 表示本次不记录。
+
+    Returns:
+        按该空间规范顺序排列的一维 `float64` 数组；`value` 为 `None` 时返回
+        `None`。
+    """
     if value is None:
         return None
     if isinstance(value, Mapping):
@@ -75,6 +102,20 @@ def columnar_data(
     active_kinds: Iterable[RecordKind],
     cache: dict[RecordKind, list[str]],
 ) -> dict[str, list[int] | list[float] | list[float | None]]:
+    """把记录样本按列组织成 parquet 表格数据。
+
+    列名形如 `{kind}:{name}`，其中 `name` 来自 `column_names`；前三列固定为
+    `batch`、`step` 与 `time`。某个样本缺失某类别时以 `None` 占位。
+
+    Args:
+        model: 提供变量空间布局与列名的已编译模型。
+        samples: 按记录顺序排列的样本序列。
+        active_kinds: 需要输出的变量空间类别集合。
+        cache: 类别到列名列表的缓存，避免重复展开。
+
+    Returns:
+        列名到整列数据的映射，数值列元素为 `float` 或 `None`。
+    """
     data: dict[str, list[int] | list[float] | list[float | None]] = {
         "batch": [sample.batch_idx for sample in samples],
         "step": [sample.step for sample in samples],
@@ -99,6 +140,19 @@ def column_names(
     kind: RecordKind,
     cache: dict[RecordKind, list[str]],
 ) -> list[str]:
+    """返回某变量空间展开后的列名列表。
+
+    标量用变量名本身；向量与矩阵按 `name[i]` 或 `name[i,j]` 逐元素展开，效果
+    变量按 `effect_layout` 的形状展开。结果写入 `cache` 复用。
+
+    Args:
+        model: 提供变量空间布局与效果布局的已编译模型。
+        kind: 变量空间类别。
+        cache: 类别到列名列表的缓存。
+
+    Returns:
+        与扁平向量顺序一致的列名列表。
+    """
     if kind not in cache:
         names: list[str] = []
         if kind == "effect":
@@ -126,6 +180,15 @@ def column_names(
 
 
 def ordered_kinds(active_kinds: Iterable[RecordKind]) -> list[RecordKind]:
+    """按固定记录顺序筛选变量空间类别。
+
+    Args:
+        active_kinds: 候选变量空间类别。
+
+    Returns:
+        按 `x`、`xd`、`y`、`u`、`p`、`effect` 排序后的类别列表，仅含候选中出现
+        的类别。
+    """
     active = set(active_kinds)
     return [kind for kind in ("x", "xd", "y", "u", "p", "effect") if kind in active]
 

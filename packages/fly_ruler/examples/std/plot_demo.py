@@ -1,4 +1,13 @@
-"""Plot 示例数据生成 (Signal-first API)."""
+"""Plot 示例数据生成 (Signal-first API).
+
+在无头环境生成一组可供 `fr-plot` 直接加载的示例数据：输出目录同时包含
+`simulation_data.parquet` 和 `simulation_data_metadata.json`。省略
+`--output-dir` 时写入系统临时目录，便于在 CI 中执行而不污染工作区。
+"""
+
+import argparse
+import tempfile
+from pathlib import Path
 
 import fly_ruler_core as fr
 import numpy as np
@@ -6,7 +15,8 @@ from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.runtime import Recorder
 
 
-def generate_sample_data():
+def generate_sample_data(output_dir: Path) -> Path:
+    output_dir.mkdir(parents=True, exist_ok=True)
     print("=" * 60)
     print("生成 FlyRuler Plot 示例数据")
     print("=" * 60)
@@ -25,7 +35,13 @@ def generate_sample_data():
         u >> ss.u
         fr.export(position=ss.y)
 
-    compiler = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01))
+    compiler = fr.Compiler(
+        fr.CompilerSpec(
+            integrator="euler",
+            dt=0.01,
+            artifact_dir=output_dir / "build",
+        )
+    )
     model = compiler.compile(Sys())
 
     batch_size = 3
@@ -54,11 +70,30 @@ def generate_sample_data():
             y_batch[batch_idx, step_idx] = y
             x = x
 
-    print("保存数据到 ./results_plot_demo_data ...")
-    recorder = Recorder(model, output_dir="./results_plot_demo_data")
+    print(f"保存数据到 {output_dir} ...")
+    recorder = Recorder(model, output_dir=str(output_dir))
     recorder.record_batch(times=times, x=x_batch, y=y_batch, u=u_batch)
     recorder.save()
+    return output_dir
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="生成 fr-plot 示例数据")
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="输出目录；省略时使用系统临时目录（CI 无头运行）",
+    )
+    args = parser.parse_args()
+
+    if args.output_dir is None:
+        output_dir = Path(tempfile.mkdtemp(prefix="fly-ruler-plot-demo-"))
+    else:
+        output_dir = args.output_dir
+    saved_dir = generate_sample_data(output_dir)
+    print(f"示例数据已写入 {saved_dir}")
 
 
 if __name__ == "__main__":
-    generate_sample_data()
+    main()

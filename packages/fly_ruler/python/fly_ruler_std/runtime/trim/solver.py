@@ -19,21 +19,33 @@ from .spec import TrimSpec
 
 
 class TrimSolver:
-    """
-    配平求解器。
+    """基于 CasADi 与 IPOPT 的配平求解器。
 
-    使用方法:
+    为 SO3 状态自动添加与表示方式对应的流形约束，未显式给出的四元数与旋转矩阵
+    初始猜测使用单位存储。
+
+    Examples:
+        ```python
         solver = TrimSolver(compiled_model, trim_spec)
         result = solver.solve(verbose=True)
-
-    注意: 模型必须使用 ``CompilerSpec(backend=fr.backends.casadi)`` 编译。
-    SO3 states automatically receive representation-specific manifold constraints.
-    Unspecified quaternion and rotation-matrix initial guesses use identity storage.
+        ```
     """
 
     def __init__(self, model: CompiledModel[CasadiArray], spec: TrimSpec):
+        """保存模型与规格并校验后端、键名与变量尺寸。
+
+        Args:
+            model: 以 `fr.backends.casadi` 后端编译的模型。
+            spec: 配平规格，定义约束、边界、目标权重与求解器选项。
+
+        Raises:
+            TypeError: 模型不是用 CasADi 后端编译的。
+            KeyError: 规格中的键不在模型对应的变量键集合中。
+        """
         self.model = model
+        """以 CasADi 后端编译的模型。"""
         self.spec = spec
+        """配平规格。"""
 
         # 校验后端
         self._validate_casadi_backend()
@@ -51,7 +63,7 @@ class TrimSolver:
         self._nu = sum(self._u_sizes.values())
 
     def _validate_casadi_backend(self) -> None:
-        """Verify the model was compiled with CasADi codegen backend."""
+        """确认模型由 CasADi 代码生成后端编译。"""
         if (
             self.model.backend is not fr.backends.casadi
             and self.model.backend.name != "casadi"
@@ -100,6 +112,22 @@ class TrimSolver:
                 )
 
     def solve(self, verbose: bool = False) -> TrimResult:
+        """构建并求解配平 NLP 问题。
+
+        约束来自状态、输入与输出的取值和边界、状态导数目标以及 SO3 流形；
+        目标函数最小化输入平方与未约束状态导数的平方和。
+
+        Args:
+            verbose: 是否打印 IPOPT 求解过程与计时信息。
+
+        Returns:
+            配平结果，含最优状态、输入、数值评估得到的输出与状态导数及求解统计。
+
+        Raises:
+            ValueError: 模型缺少向量布局、SO3 表示不受支持、SO3 初始值非法，
+                或初始猜测在目标、约束或雅可比上产生非有限值。
+            KeyError: 约束中引用了不在任何变量切片中的键。
+        """
         # 1. 符号变量
         x_sym = ca.SX.sym("x", self._nx)  # type: ignore
         u_sym = ca.SX.sym("u", self._nu)  # type: ignore

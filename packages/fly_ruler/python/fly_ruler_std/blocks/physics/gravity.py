@@ -1,3 +1,5 @@
+"""重力 Block，含常值与 WGS84 两种模型。"""
+
 from __future__ import annotations
 
 import fly_ruler_core as fr
@@ -5,11 +7,16 @@ from pydantic import BaseModel, Field
 
 
 class ConstantGravityConfig(BaseModel):
+    """常值重力模型的编译期配置。"""
+
     g0: float = Field(9.80665, description="Gravity acceleration constant (m/s^2)")
+    """重力加速度常数，单位 m/s^2，默认 9.80665。"""
     enable_external_mass: bool = Field(
         False, description="Whether mass is provided as external input"
     )
+    """质量是否由外部输入提供，为 `False` 时声明为参数。"""
     mass: list[float] = Field(default=[1.0], description="Mass of the vehicle (kg)")
+    """飞行器质量向量，单位 kg，仅在质量为参数时使用。"""
 
 
 _DEFAULT_CONSTANT_GRAVITY_CONFIG = ConstantGravityConfig()
@@ -17,7 +24,25 @@ _DEFAULT_CONSTANT_GRAVITY_CONFIG = ConstantGravityConfig()
 
 @fr.block
 def ConstantGravity(cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFIG):
-    """Low-fidelity constant gravity model in NED frame."""
+    """构造 NED 系下的常值重力模型。
+
+    Args:
+        cfg: 重力配置，给出 `g0`、质量来源与质量取值。
+
+    Note:
+        输出 `g_ned` 为 NED 系重力力矢量 `[0, 0, mass * g0]`，单位 N；
+        参数 `g0` 为重力加速度。`cfg.enable_external_mass` 为 `True`
+        时质量来自输入 `mass`，否则来自参数 `mass`。效应
+        `gravity_norm` 记录重力大小。
+
+    Examples:
+        ```python
+        @fr.system
+        def Sys():
+            gravity = ConstantGravity(name="gravity")
+            fr.export(g_ned=gravity.g_ned)
+        ```
+    """
 
     g0 = fr.param("g0", (1,), default=[cfg.g0], unit="m/s^2")
     if cfg.enable_external_mass:
@@ -45,10 +70,14 @@ def ConstantGravity(cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFI
 
 
 class WGS84GravityConfig(BaseModel):
+    """WGS84 重力模型的编译期配置。"""
+
     enable_external_mass: bool = Field(
         False, description="Whether mass is provided as external input"
     )
+    """质量是否由外部输入提供，为 `False` 时声明为参数。"""
     mass: list[float] = Field(default=[1.0], description="Mass of the vehicle (kg)")
+    """飞行器质量向量，单位 kg，仅在质量为参数时使用。"""
 
 
 _DEFAULT_WGS84_GRAVITY_CONFIG = WGS84GravityConfig()
@@ -56,7 +85,27 @@ _DEFAULT_WGS84_GRAVITY_CONFIG = WGS84GravityConfig()
 
 @fr.block
 def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG):
-    """WGS84 Somigliana gravity model with inverse-square altitude correction."""
+    """构造带高度修正的 WGS84 Somigliana 重力模型。
+
+    Args:
+        cfg: 重力配置，给出质量来源与质量取值。
+
+    Note:
+        输入 `lla` 为大地坐标 `[纬度, 经度, 高度]`，单位 deg,deg,m；
+        输出 `g_ned` 为 NED 系重力力矢量，单位 N。模型先按 Somigliana
+        公式由纬度计算海平面重力，再按 `(re / (re + h))^2` 做反平方
+        高度修正。质量来自输入或参数 `mass`。
+
+    Examples:
+        ```python
+        @fr.system
+        def Sys():
+            lla = fr.input("lla", (3,))
+            gravity = WGS84Gravity(name="gravity")
+            lla >> gravity.lla
+            fr.export(g_ned=gravity.g_ned)
+        ```
+    """
 
     m = fr.math
     lla = fr.input("lla", (3,), unit="deg,deg,m", description="Geodetic position")

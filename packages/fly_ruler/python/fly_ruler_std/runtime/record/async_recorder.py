@@ -1,3 +1,9 @@
+"""非阻塞异步记录器：用 asyncio 队列包装同步 `Recorder`。
+
+取值进入队列前已规范化并复制，工作协程只把扁平 numpy 数组转交
+`Recorder.record`，parquet 写入仍在线程池中执行。
+"""
+
 from __future__ import annotations
 
 import asyncio
@@ -13,6 +19,7 @@ from .types import RecordArray, RecordKind, RecordValue
 
 type DropPolicy = Literal["raise", "drop_newest", "drop_oldest"]
 ArrayT = TypeVar("ArrayT")
+"""后端数组类型变量。"""
 
 
 @dataclass(frozen=True)
@@ -32,11 +39,10 @@ _STOP = _StopItem()
 
 
 class AsyncRecorder(Generic[ArrayT]):
-    """Non-blocking asyncio wrapper around :class:`Recorder`.
+    """用 asyncio 队列包装 `Recorder` 的非阻塞异步记录器。
 
-    Values are normalized and copied before entering the queue. The worker only
-    forwards flat numpy arrays to ``Recorder.record`` and parquet writes still run
-    in a worker thread.
+    取值进入队列前已规范化并复制，工作协程只把扁平 numpy 数组转交
+    `Recorder.record`，parquet 写入仍在线程池中执行。
     """
 
     def __init__(
@@ -46,6 +52,18 @@ class AsyncRecorder(Generic[ArrayT]):
         max_queue_size: int = 0,
         drop_policy: DropPolicy = "raise",
     ) -> None:
+        """构造异步记录器。
+
+        Args:
+            model: 提供变量空间布局的已编译模型。
+            output_dir: parquet 与元数据的输出目录，默认 `./results`。
+            max_queue_size: 队列容量；0 表示无界。
+            drop_policy: 队列满时的策略，`raise`、`drop_newest` 或
+                `drop_oldest`，默认 `raise`。
+
+        Raises:
+            ValueError: `max_queue_size` 为负数或 `drop_policy` 不是允许值。
+        """
         if max_queue_size < 0:
             msg = "max_queue_size must be >= 0"
             raise ValueError(msg)
@@ -53,7 +71,9 @@ class AsyncRecorder(Generic[ArrayT]):
             msg = f"invalid drop_policy {drop_policy!r}"
             raise ValueError(msg)
         self.recorder = Recorder(model, output_dir)
+        """底层同步记录器。"""
         self.drop_policy = drop_policy
+        """队列满时采用的丢弃策略。"""
         self._queue: asyncio.Queue[_RecordItem | _StopItem] = asyncio.Queue(
             maxsize=max_queue_size
         )
@@ -62,9 +82,15 @@ class AsyncRecorder(Generic[ArrayT]):
 
     @property
     def pending(self) -> int:
+        """当前队列中待处理样本的数量。"""
         return self._queue.qsize()
 
     async def start(self) -> None:
+        """启动后台工作协程，已启动则不重复创建。
+
+        Raises:
+            RuntimeError: 记录器已关闭。
+        """
         if self._closed:
             msg = "AsyncRecorder is closed"
             raise RuntimeError(msg)
@@ -83,6 +109,19 @@ class AsyncRecorder(Generic[ArrayT]):
         effect: RecordValue = None,
         batch_idx: int = 0,
     ) -> None:
+        """把单个样本放入队列并在需要时启动工作协程。
+
+        Args:
+            step: 仿真步数索引。
+            time: 仿真时间，单位秒。
+            x: 连续状态，支持数组、序列或路径映射；`None` 表示不记录。
+            xd: 离散状态，取值形式同 `x`。
+            y: 输出，取值形式同 `x`。
+            u: 输入，取值形式同 `x`。
+            p: 参数，取值形式同 `x`。
+            effect: 效果或探测量，取值形式同 `x`。
+            batch_idx: 批次索引，默认 0。
+        """
         await self.start()
         await self._queue.put(
             self._make_item(
@@ -111,6 +150,26 @@ class AsyncRecorder(Generic[ArrayT]):
         effect: RecordValue = None,
         batch_idx: int = 0,
     ) -> bool:
+        """尝试立即把单个样本放入队列，不等待队列腾出空间。
+
+        Args:
+            step: 仿真步数索引。
+            time: 仿真时间，单位秒。
+            x: 连续状态，支持数组、序列或路径映射；`None` 表示不记录。
+            xd: 离散状态，取值形式同 `x`。
+            y: 输出，取值形式同 `x`。
+            u: 输入，取值形式同 `x`。
+            p: 参数，取值形式同 `x`。
+            effect: 效果或探测量，取值形式同 `x`。
+            batch_idx: 批次索引，默认 0。
+
+        Returns:
+            `True` 表示已入队；策略丢弃或替换旧样本时返回 `False`。
+
+        Raises:
+            RuntimeError: 记录器已关闭。
+            asyncio.QueueFull: 队列已满且策略为 `raise`。
+        """
         if self._closed:
             msg = "AsyncRecorder is closed"
             raise RuntimeError(msg)
@@ -140,10 +199,16 @@ class AsyncRecorder(Generic[ArrayT]):
             raise
 
     async def flush(self) -> None:
+        """等待队列中所有样本被处理完毕。"""
         await self.start()
         await self._queue.join()
 
     async def save(self, filename: str = "simulation_data") -> None:
+        """先清空队列，再在线程池中写出数据文件。
+
+        Args:
+            filename: 输出文件名（不含扩展名），默认 `simulation_data`。
+        """
         await self.flush()
         await asyncio.to_thread(self.recorder.save, filename)
 
@@ -153,6 +218,12 @@ class AsyncRecorder(Generic[ArrayT]):
         save: bool = False,
         filename: str = "simulation_data",
     ) -> None:
+        """关闭记录器并回收后台工作协程，重复调用无副作用。
+
+        Args:
+            save: 关闭前是否写出数据文件，默认 `False`。
+            filename: `save` 为 `True` 时使用的文件名。
+        """
         if self._closed:
             return
         if save:

@@ -1,3 +1,5 @@
+"""连续时间 Block。"""
+
 from .derivative import Derivative, DerivativeConfig
 from .integrator import BoundedIntegrator, BoundedIntegratorConfig
 from .state_space import StateSpace, StateSpaceConfig

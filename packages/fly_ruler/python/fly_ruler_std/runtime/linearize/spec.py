@@ -14,10 +14,14 @@ class LinearizationSpec(BaseModel):
         default_factory=dict,
         description="状态操作点 {完整状态路径: value}。未指定维度用零填充。",
     )
+    """状态操作点 `{完整状态路径: 值}`，未指定的维度补零。"""
+
     u_op: dict[str, float | list[float]] = Field(
         default_factory=dict,
         description="输入操作点 {完整输入路径: value}。",
     )
+    """输入操作点 `{完整输入路径: 值}`。"""
+
     p_override: dict[str, Any] = Field(
         default_factory=dict,
         description=(
@@ -25,21 +29,28 @@ class LinearizationSpec(BaseModel):
             "默认使用编译时的值。"
         ),
     )
+    """参数覆盖 `{完整参数路径: 值}`，支持标量、列表与嵌套列表；默认使用编译时的值。"""
 
     x_keys: list[str] | None = Field(
         default=None, description="要线性化的完整状态路径。None = 全选。"
     )
+    """要线性化的完整状态路径；`None` 表示全选。"""
+
     u_keys: list[str] | None = Field(
         default=None, description="要线性化的完整输入路径。None = 全选。"
     )
+    """要线性化的完整输入路径；`None` 表示全选。"""
+
     y_keys: list[str] | None = Field(
         default=None, description="要线性化的完整输出路径。None = 全选。"
     )
+    """要线性化的完整输出路径；`None` 表示全选。"""
 
     state_mapping: dict[str, str] = Field(
         default_factory=dict,
         description="状态变换: {完整状态路径: 完整输出路径}。",
     )
+    """状态变换 `{完整状态路径: 完整输出路径}`。"""
 
     @model_validator(mode="after")
     def _validate_mapping_rules(self):

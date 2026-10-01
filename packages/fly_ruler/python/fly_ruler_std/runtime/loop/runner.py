@@ -1,3 +1,10 @@
+"""定步长仿真循环：确定性同步循环与 asyncio 软实时循环。
+
+`SyncLoop` 按排序后的任务顺序逐步推进；`AsyncRealtimeLoop` 按墙上时钟节拍尽力
+对齐实时，并按各任务的溢出策略调度。`run_sync` 与 `run_async_realtime` 是两者的
+快捷入口。
+"""
+
 from __future__ import annotations
 
 import asyncio
@@ -65,7 +72,7 @@ def _validate_tasks(tasks: Sequence[LoopTask]) -> None:
 
 
 class SyncLoop:
-    """Deterministic fixed-step simulation loop."""
+    """确定性定步长仿真循环。"""
 
     def __init__(
         self,
@@ -74,11 +81,24 @@ class SyncLoop:
         *,
         stage_order: Sequence[str] | None = None,
     ) -> None:
+        """按阶段与顺序整理任务、校验依赖并建立统计表。
+
+        Args:
+            ctx: 循环共享的仿真上下文。
+            tasks: 待调度的任务序列。
+            stage_order: 阶段顺序；`None` 使用 `DEFAULT_STAGE_ORDER`。
+
+        Raises:
+            ValueError: 任务名重复，或 `wait_for` 引用了未知任务。
+        """
         ordered = _sort_tasks(tasks, stage_order=stage_order)
         _validate_tasks(ordered)
         self.ctx = ctx
+        """循环共享的仿真上下文。"""
         self.tasks = ordered
+        """按阶段、顺序与名称排序后的任务列表。"""
         self.stats = {task.name: LoopStats() for task in ordered}
+        """任务名到运行统计 `LoopStats` 的映射。"""
 
     def run(
         self,
@@ -88,6 +108,24 @@ class SyncLoop:
         stop_when: StopWhen | None = None,
         timeout_wall_s: float | None = None,
     ) -> dict[str, LoopStats]:
+        """同步推进仿真直到满足任一停止条件。
+
+        每个步长内按 `tasks` 顺序执行到期任务，随后调用 `ctx.advance()` 前进。
+
+        Args:
+            duration: 仿真时长上限，单位秒；`None` 表示不限。
+            max_steps: 仿真步数上限；`None` 表示不限。
+            stop_when: 接收上下文、返回是否停止的回调；`None` 表示不检查。
+            timeout_wall_s: 墙上时钟运行上限，单位秒；超时后以 `timeout_wall_s`
+                为原因请求停止；`None` 表示不限。
+
+        Returns:
+            任务名到 `LoopStats` 的映射。
+
+        Raises:
+            RuntimeError: 同步依赖在同一步内尚未完成。
+            TypeError: 任务为异步函数，或返回可等待对象。
+        """
         start_wall = time.monotonic()
         while self.ctx.running:
             if max_steps is not None and self.ctx.step >= max_steps:
@@ -135,7 +173,7 @@ class SyncLoop:
 
 
 class AsyncRealtimeLoop:
-    """Best-effort asyncio soft-realtime fixed-step loop."""
+    """基于 asyncio 的尽力而为软实时定步长循环。"""
 
     def __init__(
         self,
@@ -144,10 +182,22 @@ class AsyncRealtimeLoop:
         *,
         stage_order: Sequence[str] | None = None,
     ) -> None:
+        """按阶段与顺序整理任务并建立各任务的运行时状态。
+
+        Args:
+            ctx: 循环共享的仿真上下文。
+            tasks: 待调度的任务序列。
+            stage_order: 阶段顺序；`None` 使用 `DEFAULT_STAGE_ORDER`。
+
+        Raises:
+            ValueError: 任务名重复，或 `wait_for` 引用了未知任务。
+        """
         ordered = _sort_tasks(tasks, stage_order=stage_order)
         _validate_tasks(ordered)
         self.ctx = ctx
+        """循环共享的仿真上下文。"""
         self.tasks = ordered
+        """按阶段、顺序与名称排序后的任务列表。"""
         self._runtime = {
             task.name: _TaskRuntime(
                 task=task,
@@ -158,6 +208,7 @@ class AsyncRealtimeLoop:
 
     @property
     def stats(self) -> dict[str, LoopStats]:
+        """任务名到运行统计 `LoopStats` 的映射。"""
         return {name: runtime.stats for name, runtime in self._runtime.items()}
 
     async def run(
@@ -167,6 +218,19 @@ class AsyncRealtimeLoop:
         max_steps: int | None = None,
         stop_when: StopWhen | None = None,
     ) -> dict[str, LoopStats]:
+        """按墙上时钟节拍异步推进仿真直到满足任一停止条件。
+
+        每步统计调度滞后与错过截止时间次数，按任务模式与溢出策略调度到期任务，
+        并尽力对齐 `ctx.dt` 的实时节拍；退出时取消尚未完成的任务。
+
+        Args:
+            duration: 仿真时长上限，单位秒；`None` 表示不限。
+            max_steps: 仿真步数上限；`None` 表示不限。
+            stop_when: 接收上下文、返回是否停止的回调；`None` 表示不检查。
+
+        Returns:
+            任务名到 `LoopStats` 的映射。
+        """
         next_tick = time.monotonic()
         try:
             while self.ctx.running:
@@ -319,6 +383,20 @@ def run_sync(
     timeout_wall_s: float | None = None,
     stage_order: Sequence[str] | None = None,
 ) -> dict[str, LoopStats]:
+    """用 `SyncLoop` 一次性运行同步仿真。
+
+    Args:
+        ctx: 循环共享的仿真上下文。
+        tasks: 待调度的任务序列。
+        duration: 仿真时长上限，单位秒；`None` 表示不限。
+        max_steps: 仿真步数上限；`None` 表示不限。
+        stop_when: 接收上下文、返回是否停止的回调；`None` 表示不检查。
+        timeout_wall_s: 墙上时钟运行上限，单位秒；`None` 表示不限。
+        stage_order: 阶段顺序；`None` 使用 `DEFAULT_STAGE_ORDER`。
+
+    Returns:
+        任务名到 `LoopStats` 的映射。
+    """
     return SyncLoop(ctx, tasks, stage_order=stage_order).run(
         duration=duration,
         max_steps=max_steps,
@@ -336,6 +414,19 @@ async def run_async_realtime(
     stop_when: StopWhen | None = None,
     stage_order: Sequence[str] | None = None,
 ) -> dict[str, LoopStats]:
+    """用 `AsyncRealtimeLoop` 一次性运行软实时的异步仿真。
+
+    Args:
+        ctx: 循环共享的仿真上下文。
+        tasks: 待调度的任务序列。
+        duration: 仿真时长上限，单位秒；`None` 表示不限。
+        max_steps: 仿真步数上限；`None` 表示不限。
+        stop_when: 接收上下文、返回是否停止的回调；`None` 表示不检查。
+        stage_order: 阶段顺序；`None` 使用 `DEFAULT_STAGE_ORDER`。
+
+    Returns:
+        任务名到 `LoopStats` 的映射。
+    """
     return await AsyncRealtimeLoop(ctx, tasks, stage_order=stage_order).run(
         duration=duration,
         max_steps=max_steps,

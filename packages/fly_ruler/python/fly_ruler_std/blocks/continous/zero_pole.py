@@ -1,8 +1,7 @@
-"""
-零极点 Component。
+"""零极点形式 Block。
 
-将零极点形式转换为传递函数系数，再以可控规范型实现。
-H(s) = k * ((s-z1)(s-z2)...(s-zm)) / ((s-p1)(s-p2)...(s-pn))
+先把零极点形式展开为传递函数系数，再以可控规范型实现，形式为
+`H(s) = k * prod(s - zi) / prod(s - pj)`。
 """
 
 import fly_ruler_core as fr
@@ -13,9 +12,14 @@ from ...libs.linear_system import controllable_canonical_form
 
 
 class ZeroPoleConfig(BaseModel):
+    """零极点形式的编译期配置。"""
+
     zeros: list[complex] = Field(default_factory=list, description="Zero locations")
+    """零点位置列表，可为空表示没有零点。"""
     poles: list[complex] = Field(default_factory=list, description="Pole locations")
+    """极点位置列表，长度决定状态向量维数。"""
     gain: float = Field(1.0, description="System gain")
+    """系统增益 `k`，默认 1.0。"""
 
 
 _DEFAULT_CONFIG = ZeroPoleConfig()
@@ -23,15 +27,26 @@ _DEFAULT_CONFIG = ZeroPoleConfig()
 
 @fr.block
 def ZeroPole(cfg: ZeroPoleConfig = _DEFAULT_CONFIG):
-    """
-    零极点形式 Component。
+    """展开零极点形式后构造传递函数 Block。
 
-    H(s) = k * Pi(s - zi) / Pi(s - pi)
+    Args:
+        cfg: 零极点配置，`zeros`、`poles` 为复零点、复极点，`gain` 为增益。
 
-    端口:
-        u: 输入信号
-        y: 输出信号
-        x: 状态向量 (n 维, n = len(poles))
+    Note:
+        传递函数为 `H(s) = k * prod(s - zi) / prod(s - pj)`，系数经
+        `controllable_canonical_form` 转成状态空间实现。输入 `u` 与
+        输出 `y` 为标量，状态 `x` 维数为 `len(poles)`。
+
+    Examples:
+        ```python
+        @fr.system
+        def Sys():
+            u = fr.input("u", (1,))
+            cfg = ZeroPoleConfig(poles=[-1.0], gain=2.0)
+            zero_pole = ZeroPole(cfg, name="zero_pole")
+            u >> zero_pole.u
+            fr.export(y=zero_pole.y)
+        ```
     """
     n = len(cfg.poles)
     num_poly = np.real(np.poly(cfg.zeros)) * cfg.gain

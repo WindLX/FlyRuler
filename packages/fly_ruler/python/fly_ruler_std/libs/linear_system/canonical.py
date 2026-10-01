@@ -1,8 +1,8 @@
 """
 规范型构建模块。
 
-提供传递函数与状态空间之间的相互转换，以及可控规范型和可观规范型的构建。
-对标 MATLAB: tf2ss, ss2tf, canon
+提供传递函数与状态空间之间的相互转换，以及可控规范型和可观规范型的构建，
+对标 MATLAB: tf2ss, ss2tf, canon。
 """
 
 from __future__ import annotations
@@ -17,12 +17,12 @@ def controllable_canonical_form(
     den: list[float] | np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
-    传递函数 → 可控规范型 (Controllable Canonical Form)。
+    把传递函数转换为可控规范型 (Controllable Canonical Form)。
 
-    传递函数:
+    传递函数与规范型分别为:
+
         H(s) = (b0 s^n + b1 s^{n-1} + ... + bn) / (s^n + a1 s^{n-1} + ... + an)
 
-    可控规范型:
         A = [[-a1, -a2, ..., -an],
              [  1,   0, ...,   0],
              ...
@@ -32,11 +32,18 @@ def controllable_canonical_form(
         D = [[b0]]                       (1 × 1)
 
     Args:
-        num: 分子系数 [b0, b1, ..., bn]
-        den: 分母系数 [1, a1, ..., an]
+        num: 分子系数 `[b0, b1, ..., bn]`。
+        den: 分母系数 `[1, a1, ..., an]`，首项会被归一化为 1。
 
     Returns:
-        (A, B, C, D) 可控规范型矩阵
+        (A, B, C, D): 可控规范型矩阵。
+
+    Examples:
+        ```python
+        from fly_ruler_std.libs.linear_system import controllable_canonical_form
+
+        A, B, C, D = controllable_canonical_form([1.0], [1.0, 2.0, 1.0])
+        ```
     """
     num_arr: np.ndarray = np.asarray(num, dtype=float).reshape(-1)
     den_arr: np.ndarray = np.asarray(den, dtype=float).reshape(-1)
@@ -86,16 +93,24 @@ def observable_canonical_form(
     den: list[float] | np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
-    传递函数 → 可观规范型 (Observable Canonical Form)。
+    把传递函数转换为可观规范型 (Observable Canonical Form)。
 
-    可控规范型的对偶形式: A_obs = A_ctrl^T, B_obs = C_ctrl^T, C_obs = B_ctrl^T
+    可观规范型是可控规范型的对偶形式：
+    `A_obs = A_ctrl^T`、`B_obs = C_ctrl^T`、`C_obs = B_ctrl^T`。
 
     Args:
-        num: 分子系数 [b0, b1, ..., bn]
-        den: 分母系数 [1, a1, ..., an]
+        num: 分子系数 `[b0, b1, ..., bn]`。
+        den: 分母系数 `[1, a1, ..., an]`。
 
     Returns:
-        (A, B, C, D) 可观规范型矩阵
+        (A, B, C, D): 可观规范型矩阵。
+
+    Examples:
+        ```python
+        from fly_ruler_std.libs.linear_system import observable_canonical_form
+
+        A, B, C, D = observable_canonical_form([1.0], [1.0, 2.0, 1.0])
+        ```
     """
     A_ctrl, B_ctrl, C_ctrl, D_ctrl = controllable_canonical_form(num, den)
     return A_ctrl.T, C_ctrl.T, B_ctrl.T, D_ctrl
@@ -107,15 +122,26 @@ def tf2ss(
     form: Literal["controllable", "observable"] = "controllable",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
-    传递函数 → 状态空间的统一入口。
+    传递函数转换为状态空间的统一入口。
 
     Args:
-        num: 分子系数 [b0, b1, ..., bn]
-        den: 分母系数 [1, a1, ..., an]
-        form: 'controllable' 或 'observable'
+        num: 分子系数 `[b0, b1, ..., bn]`。
+        den: 分母系数 `[1, a1, ..., an]`。
+        form: 规范型选择，`'controllable'` 或 `'observable'`，默认
+            `'controllable'`。
 
     Returns:
-        (A, B, C, D) 状态空间矩阵
+        (A, B, C, D): 状态空间矩阵。
+
+    Raises:
+        ValueError: `form` 不是 `'controllable'` 或 `'observable'` 时抛出。
+
+    Examples:
+        ```python
+        from fly_ruler_std.libs.linear_system import tf2ss
+
+        A, B, C, D = tf2ss([1.0], [1.0, 2.0, 1.0], form="observable")
+        ```
     """
     if form == "controllable":
         return controllable_canonical_form(num, den)
@@ -129,18 +155,30 @@ def ss2tf(
     A: np.ndarray, B: np.ndarray, C: np.ndarray, D: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
     """
-    状态空间 → 传递函数系数。
+    状态空间转换为传递函数系数。
 
-    使用 Faddeev-Leverrier 算法计算 C*(sI-A)^(-1)*B + D。
+    使用 Faddeev-Leverrier 算法计算 `C*(sI-A)^(-1)*B + D`。
 
     Args:
-        A: 状态矩阵 (n × n)
-        B: 输入矩阵 (n × m)
-        C: 输出矩阵 (p × n)
-        D: 直馈矩阵 (p × m)
+        A: 状态矩阵 (n × n)。
+        B: 输入矩阵 (n × m)。
+        C: 输出矩阵 (p × n)。
+        D: 直馈矩阵 (p × m)。
 
     Returns:
-        (num, den): num 形状为 (p, m, n+1)，den 为长度为 n+1 的数组。
+        (num, den): `num` 形状为 (p, m, n+1)，`den` 为长度 n+1 的数组。
+
+    Examples:
+        ```python
+        import numpy as np
+        from fly_ruler_std.libs.linear_system import ss2tf
+
+        A = np.array([[0.0, 1.0], [-2.0, -3.0]])
+        B = np.array([[0.0], [1.0]])
+        C = np.array([[1.0, 0.0]])
+        D = np.array([[0.0]])
+        num, den = ss2tf(A, B, C, D)
+        ```
     """
     A = np.atleast_2d(np.asarray(A, dtype=float))
     B = np.atleast_2d(np.asarray(B, dtype=float))

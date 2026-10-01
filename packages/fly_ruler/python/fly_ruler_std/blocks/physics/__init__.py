@@ -1,3 +1,5 @@
+"""物理 Block：重力、地面接触与六自由度刚体。"""
+
 from .gravity import (
     ConstantGravity,
     ConstantGravityConfig,

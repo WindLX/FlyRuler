@@ -1,3 +1,5 @@
+"""标准运行时子包：记录、循环、配平与线性化工具。"""
+
 from .linearize import LinearizationSolver, LinearizationSpec
 from .loop import (
     AsyncRealtimeLoop,

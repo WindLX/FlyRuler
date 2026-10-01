@@ -1,4 +1,4 @@
-"""Six-degree-of-freedom rigid bodies with quaternion or matrix SO3 storage."""
+"""支持四元数或旋转矩阵姿态存储的六自由度刚体。"""
 
 import fly_ruler_core as fr
 import numpy as np
@@ -12,23 +12,31 @@ from fly_ruler_std.libs.rotation import Quaternion, RotationMatrix
 
 
 class RigidBody6DOFConfig(BaseModel):
+    """六自由度刚体的编译期配置。"""
+
     enable_external_mass: bool = False
+    """质量、惯量与惯量逆是否由外部输入提供。"""
     enable_geodetic_output: bool = Field(
         True,
         description="Declare ref_lla parameter and pos_lla output",
     )
+    """是否声明 `ref_lla` 参数与 `pos_lla` 输出。"""
     ref_lla: list[float] = Field(
         default=[0.0, 0.0, 0.0], description="Reference LLA [lat, lon, alt]"
     )
+    """参考大地坐标 `[纬度, 经度, 高度]`，单位 deg,deg,m。"""
     mass: float = Field(default=1.0, description="Mass of the vehicle (kg)")
+    """飞行器质量，单位 kg，默认 1.0。"""
     inertia: list[list[float]] = Field(
         default=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
         description="Inertia matrix (kg*m^2)",
     )
+    """惯量矩阵，单位 kg*m^2，默认 3x3 单位阵。"""
     inertia_inv: list[list[float]] = Field(
         default=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
         description="Inverse of inertia matrix",
     )
+    """惯量矩阵的逆，默认 3x3 单位阵。"""
 
 
 _DEFAULT_CONFIG = RigidBody6DOFConfig()
@@ -36,15 +44,33 @@ _DEFAULT_CONFIG = RigidBody6DOFConfig()
 
 @fr.block
 def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
-    """
-    六自由度刚体动力学 Component。
+    """构造以四元数存储姿态的六自由度刚体 Block。
 
-    状态:
-        pos_ned (3,), vel_body (3,), quat (4, SO3), omega_body (3,)
+    Args:
+        cfg: 刚体配置，给出质量、惯量来源、大地坐标输出与参考点。
 
-    输入:
-        force_body (3,), moment_body (3,)
-        [mass, inertia, inertia_inv] — 仅在 enable_external_mass=True 时
+    Note:
+        输入为机体系力 `force_body` 与力矩 `moment_body`。状态为
+        `pos_ned`、`vel_body`、SO(3) 四元数 `quat` 与 `omega_body`。
+        输出含 `pos_ned_out`、`vel_body_out`、`quat_out` 与
+        `omega_body_out`，以及 `velocity_ned`、`euler_angles`、`DCM`、
+        `gamma`、`chi`、`acceleration_body` 与
+        `angular_acceleration_body`；启用大地输出时另有 `pos_lla`。
+        `cfg.enable_external_mass` 为 `True` 时质量与惯量来自输入，否则
+        来自参数。
+
+    Examples:
+        ```python
+        @fr.system
+        def Sys():
+            force = fr.input("force", (3,))
+            moment = fr.input("moment", (3,))
+            cfg = RigidBody6DOFConfig(enable_geodetic_output=False)
+            body = RigidBody6DOFQuaternion(cfg, name="body")
+            force >> body.force_body
+            moment >> body.moment_body
+            fr.export(dcm=body.DCM)
+        ```
     """
     # 输入
     f_body = fr.input("force_body", (3,), unit="N", description="Force in body frame")
@@ -197,7 +223,16 @@ def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
 
 @fr.block
 def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
-    """Six-degree-of-freedom rigid body with rotation-matrix attitude storage."""
+    """构造以旋转矩阵存储姿态的六自由度刚体 Block。
+
+    Args:
+        cfg: 刚体配置，给出质量、惯量来源、大地坐标输出与参考点。
+
+    Note:
+        动力学方程与 `RigidBody6DOFQuaternion` 相同，但姿态状态是 3x3
+        的 SO(3) 旋转矩阵 `rotation_matrix`，对应输出
+        `rotation_matrix_out`。输入、其余状态与输出端口一致。
+    """
     f_body = fr.input("force_body", (3,), unit="N", description="Force in body frame")
     m_body = fr.input(
         "moment_body", (3,), unit="N*m", description="Moment in body frame"

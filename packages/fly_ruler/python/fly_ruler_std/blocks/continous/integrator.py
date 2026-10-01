@@ -1,7 +1,6 @@
-"""
-有界积分器 Component。
+"""有界积分器 Block。
 
-将状态导数积分得到状态更新，支持状态变量的上下限约束。
+把状态导数积分成状态，并在积分后按上下限裁剪状态取值。
 """
 
 import fly_ruler_core as fr
@@ -16,7 +15,10 @@ def _filled(size: int, value: float) -> list[float]:
 
 
 class BoundedIntegratorConfig(BaseModel):
+    """有界积分器的编译期配置。"""
+
     xdim: int = Field(1, gt=0, description="Dimension of state vector")
+    """状态向量维数，必须为正整数。"""
 
 
 _DEFAULT_CONFIG = BoundedIntegratorConfig()
@@ -24,17 +26,26 @@ _DEFAULT_CONFIG = BoundedIntegratorConfig()
 
 @fr.block
 def BoundedIntegrator(cfg: BoundedIntegratorConfig = _DEFAULT_CONFIG):
-    """
-    有界积分器 Component。
+    """构造带状态上下限约束的有界积分器 Block。
 
-    将状态导数积分得到状态更新，支持状态上下限约束。
+    Args:
+        cfg: 积分器配置，`xdim` 为状态向量维数。
 
-    端口:
-        xdot:        状态导数输入
-        x:           积分状态
-        x_out:       状态输出（直通状态值）
-        upper_limit: 状态上限
-        lower_limit: 状态下限
+    Note:
+        输入 `xdot` 为状态导数，状态 `x` 经 `fr.dynamics` 积分，输出
+        `x_out` 为状态值。参数 `upper_limit` 与 `lower_limit` 为状态
+        上下限，默认分别为正、负无穷大；约束在积分后把 `x` 裁剪到区间内。
+
+    Examples:
+        ```python
+        @fr.system
+        def Sys():
+            xdot = fr.input("xdot", (1,))
+            cfg = BoundedIntegratorConfig(xdim=1)
+            integrator = BoundedIntegrator(cfg, name="integrator")
+            xdot >> integrator.xdot
+            fr.export(x=integrator.x_out)
+        ```
     """
     xdot = fr.input("xdot", (cfg.xdim,), description="State derivative")
     x = fr.state("x", (cfg.xdim,), description="State")

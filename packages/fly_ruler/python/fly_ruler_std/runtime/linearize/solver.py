@@ -21,25 +21,40 @@ from .spec import LinearizationSpec
 
 
 class LinearizationSolver:
-    """
-    线性化求解器。
+    """在操作点求 Jacobian 得到线性状态空间模型的求解器。
 
-    在操作点处计算 Jacobian 得到 (A, B, C, D)。
-    可选后处理相似变换实现状态替换。
+    支持按 `x_keys`、`u_keys`、`y_keys` 选取变量子集，并可通过状态映射做相似
+    变换。
 
-    注意: 模型必须使用 ``CompilerSpec(backend=fr.backends.casadi)`` 编译。
+    Examples:
+        ```python
+        solver = LinearizationSolver(compiled_model, linearize_spec)
+        result = solver.solve()
+        ```
     """
 
     def __init__(self, model: CompiledModel[CasadiArray], spec: LinearizationSpec):
+        """保存模型与规格并校验后端、键名与变量尺寸。
+
+        Args:
+            model: 以 `fr.backends.casadi` 后端编译的模型。
+            spec: 线性化规格，定义操作点、变量子集与可选状态映射。
+
+        Raises:
+            TypeError: 模型不是用 CasADi 后端编译的。
+            KeyError: 规格中的键不在模型对应的变量键集合中。
+        """
         self.model = model
+        """以 CasADi 后端编译的模型。"""
         self.spec = spec
+        """线性化规格。"""
 
         self._validate_casadi_backend()
         self._validate_keys()
         self._resolve_keys_and_sizes()
 
     def _validate_casadi_backend(self) -> None:
-        """Verify the model was compiled with CasADi codegen backend."""
+        """确认模型由 CasADi 代码生成后端编译。"""
         if (
             self.model.backend is not fr.backends.casadi
             and self.model.backend.name != "casadi"
@@ -80,7 +95,7 @@ class LinearizationSolver:
                 raise KeyError(f"state_mapping value {yk!r} not in model.y.keys")
 
     def _compute_sizes(self, category: str) -> dict[str, int]:
-        """Compute flat-vector sizes for each key."""
+        """按类别统计各键在扁平向量里的长度。"""
         if category == "x":
             plan = self.model.plan.continuous_states_plan
         elif category == "xdot":
@@ -117,6 +132,17 @@ class LinearizationSolver:
         self.nu_full = sum(self._u_sizes.values())
 
     def solve(self) -> LinearizationResult:
+        """在当前操作点线性化模型得到状态空间矩阵。
+
+        计算动态与输出对状态、输入的 Jacobian 得到 A、B、C、D，并按需应用状态
+        映射的相似变换。
+
+        Returns:
+            线性化结果，含操作点状态、输入、输出、状态导数、A、B、C、D 与元数据。
+
+        Raises:
+            ValueError: 操作点处 A、B、C、D、输出或状态导数出现非有限值。
+        """
         # 1. build operating-point vectors
         x_op_flat = self._build_op_vec(self.model.x.keys, self._x_sizes, self.spec.x_op)
         u_op_flat = self._build_op_vec(self.model.u.keys, self._u_sizes, self.spec.u_op)
@@ -259,7 +285,7 @@ class LinearizationSolver:
         return vec
 
     def _build_param_vec(self) -> NumpyArray:
-        """Build parameter vector from model defaults plus user overrides."""
+        """用模型默认值与用户覆盖拼出参数向量。"""
         overrides: dict[Any, Any] = {
             key: np.asarray(value, dtype=float)
             for key, value in self.spec.p_override.items()
@@ -272,7 +298,7 @@ class LinearizationSolver:
         return cast(ca.SX, ca.vertcat(*parts)) if parts else cast(ca.SX, ca.SX.zeros(0))
 
     def _get_y_sym(self, x_sym: ca.SX) -> ca.SX:
-        """Evaluate y = h(x, u_op) symbolically."""
+        """符号化求值 y = h(x, u_op)。"""
         u_sym = ca.SX.sym("u", self.nu_full)  # type: ignore
         n_xd = (
             self.model.plan.layout.discrete_states.total_size

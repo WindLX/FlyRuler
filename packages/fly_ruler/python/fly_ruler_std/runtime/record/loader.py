@@ -1,3 +1,9 @@
+"""仿真数据加载器：读取 `Recorder` 写出的 parquet 与 JSON 元数据。
+
+配合 `CompiledModel` 可按完整信号路径访问各变量空间，并支持索引、时间区间与
+批次过滤。
+"""
+
 from __future__ import annotations
 
 import json
@@ -20,18 +26,18 @@ class _ColumnInfo:
 
 
 class Loader:
-    """
-    Load simulation data saved by Recorder.
+    """读取 `Recorder` 写出的 parquet 与 JSON 元数据。
 
-    Supports loading parquet + metadata, and with the required CompiledModel,
-    offers path-based access to individual signals with optional index and
-    timerange filtering.
+    配合 `CompiledModel` 可按完整信号路径访问各变量空间，并支持索引、时间区间
+    与批次过滤。
 
-    Example:
+    Examples:
+        ```python
         loader = Loader("./results_step", model=compiled_model)
-        x_data = loader.get_x("Root.ss::x")           # all steps, shape (N, 2)
-        x0 = loader.get_x("Root.ss::x", index=0)       # first element only
-        subset = loader.get_x(time_range=(0.0, 1.0))    # time-filtered
+        x_data = loader.get_x("Root.ss::x")          # 全部步, 形状 (N, 2)
+        x0 = loader.get_x("Root.ss::x", index=0)      # 只取第一个元素
+        subset = loader.get_x(time_range=(0.0, 1.0))  # 按时间过滤
+        ```
     """
 
     _COL_PATTERN = re.compile(r"^([^:]+):(.+?)(?:\[([^\[\]]*)\])?$")
@@ -43,6 +49,13 @@ class Loader:
         *,
         model: CompiledModel,
     ):
+        """从输出目录加载 parquet 与元数据并建立路径索引。
+
+        Args:
+            data_dir: 存放 parquet 与元数据的目录。
+            filename: 数据文件名（不含扩展名），默认 `simulation_data`。
+            model: 用于路径解析与形状查询的已编译模型。
+        """
         self._data_dir = Path(data_dir)
         self._model = model
 
@@ -66,7 +79,7 @@ class Loader:
 
     @staticmethod
     def _parse_column_name(col: str) -> tuple[str, str, tuple[int, ...] | None]:
-        """Parse a column name like 'x:Root.ss::x[0]' into (var_type, path, index)."""
+        """把 `x:Root.ss::x[0]` 这样的列名拆成 `(var_type, path, index)`。"""
         m = Loader._COL_PATTERN.match(col)
         if m is None:
             raise ValueError(f"Cannot parse column name: {col!r}")
@@ -81,7 +94,7 @@ class Loader:
         return var_type, path, index
 
     def _build_column_map(self) -> None:
-        """Map (var_type, path) -> {col_indices, shape} using the CompiledModel."""
+        """借助 `CompiledModel` 建立 `(var_type, path)` 到列下标与形状的映射。"""
         self._col_map.clear()
 
         # Build shape lookup from model plans
@@ -155,19 +168,17 @@ class Loader:
         time_range: tuple[float, float] | None = None,
         batch_id: int | None = None,
     ) -> np.ndarray:
-        """
-        Generic data retrieval.
+        """按变量类别取值，是 `get_x` 等公开方法的共同实现。
 
         Args:
-            var_type: One of 'x', 'xd', 'y', 'u', 'p', 'effect'
-            path: Signal path string (requires model). If None, returns all
-                  columns of this var_type.
-            index: Optional index into the last dimension of non-scalar signals.
-            time_range: Optional (start, end) time filter.
-            batch_id: Optional batch index to filter by.
+            var_type: 变量类别，取 `x`、`xd`、`y`、`u`、`p`、`effect` 之一。
+            path: 信号完整路径（需要 `model`）；为 `None` 时返回该类别下的所有列。
+            index: 非标量信号末维上的可选下标。
+            time_range: 可选的 `(起始, 结束)` 时间过滤。
+            batch_id: 可选的批次下标过滤。
 
         Returns:
-            2D numpy array (n_records, dim), or 1D if index is used on a vector.
+            二维数组 `(n_records, dim)`；对标量信号使用 `index` 时返回一维数组。
         """
         df = self._df
 
@@ -233,9 +244,13 @@ class Loader:
     # ------------------------------------------------------------------
 
     def get_dataframe(self, batch_id: int | None = None) -> pl.DataFrame:
-        """Get data as a Polars DataFrame, optionally filtered to a batch.
+        """返回底层数据表，可按批次过滤。
 
-        Returns a DataFrame with the same column layout as produced by Recorder.
+        Args:
+            batch_id: 批次索引；`None` 表示不按批次过滤。
+
+        Returns:
+            与 `Recorder` 相同列布局的 Polars DataFrame。
         """
         df = self._df
         if batch_id is not None:
@@ -250,7 +265,17 @@ class Loader:
         *,
         batch_id: int | None = None,
     ) -> np.ndarray:
-        """Get continuous state data."""
+        """取连续状态数据。
+
+        Args:
+            path: 完整信号路径；`None` 表示该空间的全部列。
+            index: 非标量信号最后一维的索引；标量信号忽略。
+            time_range: `(起, 止)` 时间区间，闭区间，单位秒。
+            batch_id: 批次索引；`None` 表示不按批次过滤。
+
+        Returns:
+            形状 `(记录数, 维度)` 的数组；对标量信号使用 `index` 时为一维。
+        """
         return self._get_data("x", path, index, time_range, batch_id=batch_id)
 
     def get_xd(
@@ -261,7 +286,17 @@ class Loader:
         *,
         batch_id: int | None = None,
     ) -> np.ndarray:
-        """Get discrete state data."""
+        """取离散状态数据。
+
+        Args:
+            path: 完整信号路径；`None` 表示该空间的全部列。
+            index: 非标量信号最后一维的索引；标量信号忽略。
+            time_range: `(起, 止)` 时间区间，闭区间，单位秒。
+            batch_id: 批次索引；`None` 表示不按批次过滤。
+
+        Returns:
+            形状 `(记录数, 维度)` 的数组；对标量信号使用 `index` 时为一维。
+        """
         return self._get_data("xd", path, index, time_range, batch_id=batch_id)
 
     def get_y(
@@ -272,7 +307,17 @@ class Loader:
         *,
         batch_id: int | None = None,
     ) -> np.ndarray:
-        """Get output data."""
+        """取输出数据。
+
+        Args:
+            path: 完整信号路径；`None` 表示该空间的全部列。
+            index: 非标量信号最后一维的索引；标量信号忽略。
+            time_range: `(起, 止)` 时间区间，闭区间，单位秒。
+            batch_id: 批次索引；`None` 表示不按批次过滤。
+
+        Returns:
+            形状 `(记录数, 维度)` 的数组；对标量信号使用 `index` 时为一维。
+        """
         return self._get_data("y", path, index, time_range, batch_id=batch_id)
 
     def get_u(
@@ -283,7 +328,17 @@ class Loader:
         *,
         batch_id: int | None = None,
     ) -> np.ndarray:
-        """Get input data."""
+        """取输入数据。
+
+        Args:
+            path: 完整信号路径；`None` 表示该空间的全部列。
+            index: 非标量信号最后一维的索引；标量信号忽略。
+            time_range: `(起, 止)` 时间区间，闭区间，单位秒。
+            batch_id: 批次索引；`None` 表示不按批次过滤。
+
+        Returns:
+            形状 `(记录数, 维度)` 的数组；对标量信号使用 `index` 时为一维。
+        """
         return self._get_data("u", path, index, time_range, batch_id=batch_id)
 
     def get_p(
@@ -294,7 +349,17 @@ class Loader:
         *,
         batch_id: int | None = None,
     ) -> np.ndarray:
-        """Get parameter data."""
+        """取参数数据。
+
+        Args:
+            path: 完整信号路径；`None` 表示该空间的全部列。
+            index: 非标量信号最后一维的索引；标量信号忽略。
+            time_range: `(起, 止)` 时间区间，闭区间，单位秒。
+            batch_id: 批次索引；`None` 表示不按批次过滤。
+
+        Returns:
+            形状 `(记录数, 维度)` 的数组；对标量信号使用 `index` 时为一维。
+        """
         return self._get_data("p", path, index, time_range, batch_id=batch_id)
 
     def get_effect(
@@ -305,7 +370,17 @@ class Loader:
         *,
         batch_id: int | None = None,
     ) -> np.ndarray:
-        """Get effect/probe data."""
+        """取效果或探测数据。
+
+        Args:
+            path: 完整信号路径；`None` 表示该空间的全部列。
+            index: 非标量信号最后一维的索引；标量信号忽略。
+            time_range: `(起, 止)` 时间区间，闭区间，单位秒。
+            batch_id: 批次索引；`None` 表示不按批次过滤。
+
+        Returns:
+            形状 `(记录数, 维度)` 的数组；对标量信号使用 `index` 时为一维。
+        """
         return self._get_data("effect", path, index, time_range, batch_id=batch_id)
 
     # ------------------------------------------------------------------
@@ -314,12 +389,12 @@ class Loader:
 
     @property
     def metadata(self) -> JsonObject:
-        """Full metadata dictionary loaded from JSON."""
+        """从 JSON 加载的完整元数据字典。"""
         return self._metadata
 
     @property
     def columns(self) -> list[str]:
-        """Column names from metadata."""
+        """元数据中记录的列名列表。"""
         columns = self._metadata.get("columns", [])
         if isinstance(columns, list):
             return [str(column) for column in columns]
@@ -327,30 +402,30 @@ class Loader:
 
     @property
     def total_records(self) -> int:
-        """Total number of records."""
+        """记录总数。"""
         total_records = self._metadata.get("total_records", 0)
         return int(total_records) if isinstance(total_records, int | float) else 0
 
     @property
     def timestamp(self) -> str | None:
-        """Original recording timestamp."""
+        """最初记录时的时间戳。"""
         timestamp = self._metadata.get("timestamp")
         return str(timestamp) if timestamp is not None else None
 
     @property
     def save_timestamp(self) -> str | None:
-        """Timestamp when data was saved."""
+        """数据保存时的时间戳。"""
         save_timestamp = self._metadata.get("save_timestamp")
         return str(save_timestamp) if save_timestamp is not None else None
 
     @property
     def batches(self) -> list[int]:
-        """Unique batch indices in the data."""
+        """数据中出现过的批次索引，升序排列。"""
         return sorted(self._df["batch"].unique().to_list())
 
     @property
     def time_range(self) -> tuple[float, float]:
-        """Min / max simulation time in the data."""
+        """数据中的最小与最大仿真时间，单位秒。"""
         return (
             float(self._df["time"].min()),  # type: ignore[arg-type]
             float(self._df["time"].max()),  # type: ignore[arg-type]
@@ -358,16 +433,16 @@ class Loader:
 
     @property
     def compiled_model_info(self) -> JsonObject:
-        """Compiled model metadata (if saved)."""
+        """已保存的编译模型元数据；不存在时为空字典。"""
         info = self._metadata.get("compiled_model", {})
         return info if isinstance(info, dict) else {}
 
     @property
     def dataframe(self) -> pl.DataFrame:
-        """Raw underlying Polars DataFrame."""
+        """底层原始 Polars DataFrame。"""
         return self._df
 
     @property
     def model(self) -> CompiledModel | None:
-        """The CompiledModel used for path resolution, if any."""
+        """用于路径解析的已编译模型。"""
         return self._model

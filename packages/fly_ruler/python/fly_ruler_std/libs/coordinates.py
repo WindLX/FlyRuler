@@ -1,4 +1,9 @@
-"""Signal-first coordinate and navigation utilities."""
+"""Signal 优先的坐标与导航工具。
+
+函数构造 FlyRuler `Signal` 表达式，供 `@fr.block` 声明使用。对外单位约定为
+SI：速度用 m/s、角度用 rad；地理坐标字段 `[lat, lon, alt]` 中经纬度为度、
+高度为 m。
+"""
 
 from __future__ import annotations
 
@@ -13,13 +18,25 @@ _WGS84_E2: float = 2 * _WGS84_F - _WGS84_F**2
 
 def body_vel_to_aero(uvw: Signal) -> tuple[Signal, Signal, Signal]:
     """
-    机体系速度 → 气动角 (风速、攻角、侧滑角)。
+    把机体系速度转换为气动角 (真空速、攻角、侧滑角)。
 
     Args:
-        uvw: 机体系速度向量 (3,) [u, v, w]。
+        uvw: 机体系速度向量 (3,) `[u, v, w]` (m/s)。
 
     Returns:
-        (v_tas, alpha, beta): 真空速、攻角、侧滑角。
+        (v_tas, alpha, beta): 真空速 (m/s)、攻角 (rad)、侧滑角 (rad)。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fly_ruler_std.libs.coordinates import body_vel_to_aero
+
+        @fr.block
+        def AirData():
+            uvw = fr.input("uvw", (3,), unit="m/s")
+            v_tas, alpha, beta = body_vel_to_aero(uvw)
+            fr.output("alpha", alpha, dim=(1,), unit="rad")
+        ```
     """
     u, v, w = uvw[0], uvw[1], uvw[2]
     v_tas: Signal = fr.math.sqrt(u**2 + v**2 + w**2)
@@ -31,11 +48,29 @@ def body_vel_to_aero(uvw: Signal) -> tuple[Signal, Signal, Signal]:
 def body_vel_to_aero_regularized(
     uvw: Signal, *, speed_epsilon: float = 1.0e-3
 ) -> tuple[Signal, Signal, Signal]:
-    """Convert forward-flight body velocity to differentiable air data.
+    """把前飞状态下的机体系速度转换为可微气动角。
 
-    This chart assumes forward flight. It smoothly approaches zero alpha and
-    beta at zero speed and must not be used to represent reverse flight.
-    ``speed_epsilon`` is expressed in the same speed unit as ``uvw``.
+    本函数假设前飞：它在零速处平滑趋近零攻角与零侧滑角，不能用于表示
+    反向飞行。`speed_epsilon` 与 `uvw` 使用相同速度单位。
+
+    Args:
+        uvw: 机体系速度向量 (3,) `[u, v, w]` (m/s)。
+        speed_epsilon: 平滑参数，与 `uvw` 同速度单位，默认 `1.0e-3`。
+
+    Returns:
+        (v_tas, alpha, beta): 平滑真空速 (m/s)、攻角 (rad)、侧滑角 (rad)。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fly_ruler_std.libs.coordinates import body_vel_to_aero_regularized
+
+        @fr.block
+        def AirData():
+            air_velocity = fr.input("air_velocity", (3,), unit="m/s")
+            v_tas, alpha, beta = body_vel_to_aero_regularized(air_velocity)
+            fr.output("v_tas", v_tas, dim=(1,), unit="m/s")
+        ```
     """
     u, v, w = uvw[0], uvw[1], uvw[2]
     v_tas = fr.math.smooth_norm(uvw, epsilon=speed_epsilon)
@@ -51,10 +86,27 @@ def body_vel_to_aero_regularized(
 def horizontal_velocity_direction(
     velocity_ned: Signal, *, speed_epsilon: float = 1.0e-3
 ) -> Signal:
-    """Return a continuous horizontal direction vector instead of heading.
+    """返回连续的水平方向向量，而不是航向角。
 
-    The vector approaches zero with horizontal speed; unlike heading angle it
-    remains well-defined at zero speed.
+    该向量随水平速度趋近于零；与航向角不同，它在零速处仍有定义。
+
+    Args:
+        velocity_ned: NED 系速度向量 (3,) (m/s)。
+        speed_epsilon: 平滑参数，与 `velocity_ned` 同速度单位，默认 `1.0e-3`。
+
+    Returns:
+        水平方向单位向量 (2,)。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fly_ruler_std.libs.coordinates import horizontal_velocity_direction
+
+        @fr.block
+        def GroundTrack():
+            vel_ned = fr.input("vel_ned", (3,), unit="m/s")
+            fr.output("track", horizontal_velocity_direction(vel_ned), dim=(2,))
+        ```
     """
     horizontal = velocity_ned[0:2]
     return horizontal / fr.math.smooth_norm(horizontal, epsilon=speed_epsilon)
@@ -62,15 +114,28 @@ def horizontal_velocity_direction(
 
 def aero_to_body_vel(v_tas: Signal, alpha: Signal, beta: Signal) -> Signal:
     """
-    气动角 → 机体系速度。
+    把气动角转换为机体系速度向量。
 
     Args:
-        v_tas: 真空速。
-        alpha: 攻角。
-        beta: 侧滑角。
+        v_tas: 真空速 (m/s)。
+        alpha: 攻角 (rad)。
+        beta: 侧滑角 (rad)。
 
     Returns:
-        机体系速度向量 (3,)。
+        机体系速度向量 (3,) (m/s)。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fly_ruler_std.libs.coordinates import aero_to_body_vel
+
+        @fr.block
+        def BodyVelocity():
+            v_tas = fr.input("v_tas", (1,), unit="m/s")
+            alpha = fr.input("alpha", (1,), unit="rad")
+            beta = fr.input("beta", (1,), unit="rad")
+            fr.output("uvw", aero_to_body_vel(v_tas, alpha, beta), dim=(3,))
+        ```
     """
     ca: Signal = fr.math.cos(alpha)
     sa: Signal = fr.math.sin(alpha)
@@ -81,13 +146,25 @@ def aero_to_body_vel(v_tas: Signal, alpha: Signal, beta: Signal) -> Signal:
 
 def body_vel_to_flight_path(uvw: Signal) -> tuple[Signal, Signal]:
     """
-    机体系速度 → 飞行航迹角。
+    把机体系速度转换为飞行航迹角。
 
     Args:
-        uvw: 机体系速度向量 (3,) [u, v, w]。
+        uvw: 机体系速度向量 (3,) `[u, v, w]` (m/s)。
 
     Returns:
-        (gamma, chi): 航迹倾角、航迹偏角。
+        (gamma, chi): 航迹倾角 (rad)、航迹偏角 (rad)。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fly_ruler_std.libs.coordinates import body_vel_to_flight_path
+
+        @fr.block
+        def FlightPath():
+            vel_body = fr.input("vel_body", (3,), unit="m/s")
+            gamma, chi = body_vel_to_flight_path(vel_body)
+            fr.output("gamma", gamma, dim=(1,), unit="rad")
+        ```
     """
     u, v, w = uvw[0], uvw[1], uvw[2]
     gamma: Signal = fr.math.atan2(-w, fr.math.norm(fr.math.vector([u, v])))
@@ -97,14 +174,26 @@ def body_vel_to_flight_path(uvw: Signal) -> tuple[Signal, Signal]:
 
 def ned_position_to_geodetic(pos_ned: Signal, ref_lla: Signal) -> Signal:
     """
-    NED 相对位置 → 地理坐标 (WGS-84)。
+    把 NED 相对位置转换为 WGS-84 地理坐标。
 
     Args:
-        pos_ned: NED 位移向量 (3,) [n, e, d]。
-        ref_lla: 参考点经纬高 (3,) [lat(deg), lon(deg), alt(m)]。
+        pos_ned: NED 位移向量 (3,) `[n, e, d]` (m)。
+        ref_lla: 参考点 `[lat(deg), lon(deg), alt(m)]` (3,)。
 
     Returns:
-        地理坐标 (3,) [lat(deg), lon(deg), alt(m)]。
+        地理坐标 (3,) `[lat(deg), lon(deg), alt(m)]`。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fly_ruler_std.libs.coordinates import ned_position_to_geodetic
+
+        @fr.block
+        def Geodetic():
+            pos_ned = fr.input("pos_ned", (3,), unit="m")
+            ref_lla = fr.param("ref_lla", (3,), default=[0.0, 0.0, 0.0])
+            fr.output("lla", ned_position_to_geodetic(pos_ned, ref_lla), dim=(3,))
+        ```
     """
     n, e, d = pos_ned[0], pos_ned[1], pos_ned[2]
     lat0, lon0, h0 = ref_lla[0], ref_lla[1], ref_lla[2]
@@ -126,14 +215,26 @@ def ned_position_to_geodetic(pos_ned: Signal, ref_lla: Signal) -> Signal:
 
 def geodetic_to_ned_position(lla: Signal, ref_lla: Signal) -> Signal:
     """
-    地理坐标 (WGS-84) → NED 相对位置。
+    把 WGS-84 地理坐标转换为 NED 相对位置。
 
     Args:
-        lla: 地理坐标 (3,) [lat(deg), lon(deg), alt(m)]。
-        ref_lla: 参考点经纬高 (3,) [lat(deg), lon(deg), alt(m)]。
+        lla: 地理坐标 (3,) `[lat(deg), lon(deg), alt(m)]`。
+        ref_lla: 参考点 `[lat(deg), lon(deg), alt(m)]` (3,)。
 
     Returns:
-        NED 位移向量 (3,) [n, e, d]。
+        NED 位移向量 (3,) `[n, e, d]` (m)。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fly_ruler_std.libs.coordinates import geodetic_to_ned_position
+
+        @fr.block
+        def NedPosition():
+            lla = fr.input("lla", (3,))
+            ref_lla = fr.param("ref_lla", (3,), default=[0.0, 0.0, 0.0])
+            fr.output("pos_ned", geodetic_to_ned_position(lla, ref_lla), dim=(3,))
+        ```
     """
     lat, lon, h = lla[0], lla[1], lla[2]
     lat0, lon0, h0 = ref_lla[0], ref_lla[1], ref_lla[2]
@@ -155,11 +256,11 @@ def geodetic_to_ned_position(lla: Signal, ref_lla: Signal) -> Signal:
 
 def ned_to_body(q_bn: Signal, v_ned: Signal) -> Signal:
     """
-    将 NED 向量旋转到机体坐标系。
+    把 NED 向量旋转到机体坐标系。
 
-    ``q_bn`` 是历史参数名；其实际语义与 ``RigidBody6DOFQuaternion.quat`` 一致，
-    表示 Body → NED。函数内部取共轭，因此：
-        v_body = q_bn^* * v_ned * q_bn (将 v_ned 视为纯四元数)
+    `q_bn` 是历史参数名；其实际语义与 `RigidBody6DOFQuaternion.quat` 一致，
+    表示 Body → NED。函数内部取共轭，因此把 `v_ned` 视为纯四元数时
+    `v_body = q_bn^* * v_ned * q_bn`。
 
     Args:
         q_bn: Body→NED 的姿态四元数 (4, scalar-first)。
@@ -167,6 +268,18 @@ def ned_to_body(q_bn: Signal, v_ned: Signal) -> Signal:
 
     Returns:
         机体坐标系中的向量 (3,)。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fly_ruler_std.libs.coordinates import ned_to_body
+
+        @fr.block
+        def VelocityBody():
+            quat = fr.input("quat", (4,))
+            vel_ned = fr.input("vel_ned", (3,), unit="m/s")
+            fr.output("vel_body", ned_to_body(quat, vel_ned), dim=(3,))
+        ```
     """
     from .rotation import conjugate, rotate_vector
 
@@ -175,9 +288,9 @@ def ned_to_body(q_bn: Signal, v_ned: Signal) -> Signal:
 
 def body_to_ned(q_bn: Signal, v_body: Signal) -> Signal:
     """
-    将机体坐标系向量旋转到 NED 坐标系。
+    把机体坐标系向量旋转到 NED 坐标系。
 
-    v_ned = q_bn * v_body * q_bn^*
+    等价于 `v_ned = q_bn * v_body * q_bn^*`。
 
     Args:
         q_bn: Body→NED 的姿态四元数 (4, scalar-first)。
@@ -185,6 +298,18 @@ def body_to_ned(q_bn: Signal, v_body: Signal) -> Signal:
 
     Returns:
         NED 坐标系中的向量 (3,)。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fly_ruler_std.libs.coordinates import body_to_ned
+
+        @fr.block
+        def VelocityNed():
+            quat = fr.input("quat", (4,))
+            vel_body = fr.input("vel_body", (3,), unit="m/s")
+            fr.output("vel_ned", body_to_ned(quat, vel_body), dim=(3,))
+        ```
     """
     from .rotation import rotate_vector
 

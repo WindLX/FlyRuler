@@ -1,4 +1,4 @@
-"""Reusable rigid contact points against a flat NED ground plane."""
+"""平直 NED 地面上的刚体接触点模型。"""
 
 from __future__ import annotations
 
@@ -10,19 +10,37 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class GroundContactPointConfig(BaseModel):
-    """One wheel, skid or landing point relative to the center of mass in FRD."""
+    """相对质心（FRD 机体系）的一个轮、滑橇或着陆接触点。"""
 
     name: str
+    """接触点名称，必须是合法的 FlyRuler 组件名。"""
     point_body: list[float]
+    """接触点在 FRD 机体系下的坐标 `[x, y, z]`，单位 m。"""
     normal_stiffness: float = Field(gt=0.0)
+    """法向接触刚度，必须为正数，单位 N/m。"""
     normal_damping: float = Field(ge=0.0)
+    """法向接触阻尼，必须非负。"""
     rolling_resistance_coefficient: float = Field(default=0.02, ge=0.0)
+    """滚动阻力系数，默认 0.02，必须非负。"""
     lateral_friction_coefficient: float = Field(default=0.5, ge=0.0)
+    """侧向摩擦系数，默认 0.5，必须非负。"""
     max_normal_force: float = Field(gt=0.0)
+    """法向力上限，必须为正数，单位 N。"""
 
     @field_validator("name")
     @classmethod
     def validate_name(cls, value: str) -> str:
+        """校验接触点名称是合法的 FlyRuler 组件名。
+
+        Args:
+            value: 待校验的名称。
+
+        Returns:
+            str: 校验通过后原样返回的名称。
+
+        Raises:
+            ValueError: 名称不匹配 `[A-Za-z_][A-Za-z0-9_]*` 时抛出。
+        """
         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value) is None:
             raise ValueError("contact name must be a valid FlyRuler component name")
         return value
@@ -30,6 +48,17 @@ class GroundContactPointConfig(BaseModel):
     @field_validator("point_body")
     @classmethod
     def validate_point_body(cls, value: list[float]) -> list[float]:
+        """校验接触点坐标是 3 个有限浮点数。
+
+        Args:
+            value: 待校验的 FRD 坐标列表。
+
+        Returns:
+            list[float]: 校验通过后原样返回的坐标列表。
+
+        Raises:
+            ValueError: 元素个数不是 3 或存在非有限值时抛出。
+        """
         point = np.asarray(value, dtype=np.float64)
         if point.shape != (3,) or not np.all(np.isfinite(point)):
             raise ValueError("point_body must contain 3 finite FRD coordinates")
@@ -37,15 +66,27 @@ class GroundContactPointConfig(BaseModel):
 
 
 class GroundContactConfig(BaseModel):
-    """Compile-time switch and contact data for a flat ground subsystem."""
+    """平直地面子系统的编译期开关与接触数据。"""
 
     enabled: bool = False
+    """是否启用地面接触，为 `False` 时法向力与接触计数恒为 0。"""
     ground_down: float = 0.0
+    """地面在 NED 系下的 Down 坐标，单位 m。"""
     friction_velocity_scale: float = Field(default=0.1, gt=0.0)
+    """摩擦速度正则化尺度，必须为正数，单位 m/s。"""
     contacts: list[GroundContactPointConfig]
+    """接触点配置列表，至少一个且名称互不重复。"""
 
     @model_validator(mode="after")
     def validate_ground(self) -> "GroundContactConfig":
+        """校验地面标量有限、接触点非空且名称唯一。
+
+        Returns:
+            GroundContactConfig: 校验通过后的配置对象自身。
+
+        Raises:
+            ValueError: `ground_down` 非有限、接触点为空或名称重复时抛出。
+        """
         if not np.isfinite(self.ground_down):
             raise ValueError("ground_down must be finite")
         if not self.contacts:
@@ -60,7 +101,20 @@ def solve_static_ground_pose(
     cfg: GroundContactConfig,
     weight: float,
 ) -> np.ndarray:
-    """Solve ``[position_down, roll, pitch]`` for static contact support."""
+    """求解静力支撑下的位姿。
+
+    Args:
+        cfg: 地面接触配置，必须已启用且至少包含 3 个接触点。
+        weight: 飞行器重量，单位 N，必须为正且有限。
+
+    Returns:
+        np.ndarray: 长度为 3 的位姿 `[down, roll, pitch]`，单位 m 与 rad。
+
+    Raises:
+        ValueError: 未启用接触、接触点少于 3 个、重量非正、支撑多边形
+            退化、质心落在支撑多边形外、静载超过法向力上限、雅可比
+            奇异或迭代不收敛时抛出。
+    """
 
     if not cfg.enabled:
         raise ValueError("ground contact must be enabled for static initialization")
@@ -158,7 +212,34 @@ def GroundContactPoint(
     friction_velocity_scale: float,
     enabled: bool,
 ) -> None:
-    """Resolve one point's vertical support and horizontal friction."""
+    """构造单个接触点的法向支撑与水平摩擦力 Block。
+
+    Args:
+        cfg: 该接触点的几何与力学配置。
+        friction_velocity_scale: 摩擦速度正则化尺度，单位 m/s。
+        enabled: 是否启用接触，为 `False` 时法向力与接触标志恒为 0。
+
+    Note:
+        输入为质心 NED 位置 `position`、机体系速度 `velocity_body`、
+        体到 NED 的 `dcm`、机体系角速度 `omega_body` 与地面 Down 坐标
+        `ground_down`。法向力由穿透量与闭合速度经刚度、阻尼计算并截断
+        到 `max_normal_force`；摩擦力按水平速度分解为纵向滚动阻力与
+        侧向摩擦。输出 `force_body`、`moment_body`、`penetration`、
+        `normal_force`、`longitudinal_force`、`lateral_force` 与
+        `contact`。
+
+    Examples:
+        ```python
+        cfg = GroundContactPointConfig(
+            name="nose",
+            point_body=[2.0, 0.0, 0.5],
+            normal_stiffness=1.0e5,
+            normal_damping=1.0e3,
+            max_normal_force=1.0e5,
+        )
+        contact = GroundContactPoint(cfg, 0.1, True, name="nose")
+        ```
+    """
 
     position = fr.input(
         "position", (3,), unit="m", description="Center-of-mass NED position"
@@ -248,7 +329,19 @@ def GroundContactPoint(
 
 @fr.block
 def GroundPlaneParameters(ground_down: float) -> None:
-    """Expose the flat runway position as a runtime parameter."""
+    """把平直跑道位置导出为运行时参数。
+
+    Args:
+        ground_down: 无限水平跑道的 NED Down 坐标，单位 m。
+
+    Note:
+        参数 `ground_down` 的默认值取入参，输出 `value` 为其信号。
+
+    Examples:
+        ```python
+        params = GroundPlaneParameters(0.0, name="params")
+        ```
+    """
 
     value = fr.param(
         "ground_down",
@@ -262,7 +355,18 @@ def GroundPlaneParameters(ground_down: float) -> None:
 
 @fr.system
 def GroundContact(cfg: GroundContactConfig) -> None:
-    """Aggregate an arbitrary fixed set of wheel, skid or landing contacts."""
+    """聚合并配置任意数量的轮、滑橇或着陆接触点。
+
+    Args:
+        cfg: 地面接触配置，含启用开关、摩擦尺度与接触点列表。
+
+    Note:
+        输入为质心 NED 位置 `position`、机体系速度 `velocity_body`、
+        体到 NED 的 `dcm` 与机体系角速度 `omega_body`。每个接触点实例
+        以配置中的 `name` 命名。导出 `force_body`、`moment_body`、
+        `penetrations`、`normal_forces`、`longitudinal_forces`、
+        `lateral_forces` 与 `contact_count`。
+    """
 
     position = fr.input("position", (3,), unit="m")
     velocity_body = fr.input("velocity_body", (3,), unit="m/s")

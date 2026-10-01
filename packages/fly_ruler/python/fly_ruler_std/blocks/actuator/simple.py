@@ -1,3 +1,5 @@
+"""一阶作动器 Block 及其配置。"""
+
 from __future__ import annotations
 
 import fly_ruler_core as fr
@@ -11,27 +13,37 @@ def _filled(size: int, value: float) -> list[float]:
 
 
 class SimpleActuatorConfig(BaseModel):
+    """一阶作动器的编译期配置。"""
+
     adim: int = Field(1, gt=0, description="Actuator dimension")
+    """作动器维数，必须为正整数。"""
     is_trim: bool = Field(False, description="Whether the actuator is in trimmed mode")
+    """是否为配平模式，为 `True` 时跳过位置与速率限幅。"""
     expose_params: bool = Field(
         True,
         description="Declare gains and limits as runtime parameters",
     )
+    """是否把增益与限幅声明为运行时可调参数。"""
     gain: list[float] | None = Field(
         None, description="Actuator gain (overrides default)"
     )
+    """作动器增益向量，为 `None` 时取全 1 默认值。"""
     rate_limit: list[float] | None = Field(
         None, description="Actuator rate limit (overrides default)"
     )
+    """作动器速率上限向量，为 `None` 时取无穷大。"""
     position_lower: list[float] | None = Field(
         None, description="Actuator position lower limit"
     )
+    """作动器位置下限向量，为 `None` 时取负无穷大。"""
     position_upper: list[float] | None = Field(
         None, description="Actuator position upper limit"
     )
+    """作动器位置上限向量，为 `None` 时取正无穷大。"""
     initial_position: list[float] | None = Field(
         None, description="Initial actuator position"
     )
+    """作动器初始位置向量，为 `None` 时取 0。"""
 
 
 _DEFAULT_SIMPLE_ACTUATOR_CONFIG = SimpleActuatorConfig()
@@ -39,7 +51,27 @@ _DEFAULT_SIMPLE_ACTUATOR_CONFIG = SimpleActuatorConfig()
 
 @fr.block
 def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG):
-    """First-order actuator with optional rate and position limits."""
+    """构造带可选速率与位置限幅的一阶作动器。
+
+    Args:
+        cfg: 作动器配置，给出维数、增益、限幅与初始位置。
+
+    Note:
+        状态 `position` 的导数为 `gain * (command - position)`，输入
+        `command` 为指令，输出 `position_out` 为当前位置。`cfg.is_trim`
+        为 `True` 时跳过位置与速率限幅；`cfg.expose_params` 为 `True`
+        时把增益、限幅与初始位置声明为运行时可调参数，否则编译为常量。
+
+    Examples:
+        ```python
+        @fr.system
+        def Sys():
+            command = fr.input("command", (1,))
+            actuator = SimpleActuator(SimpleActuatorConfig(adim=1), name="actuator")
+            command >> actuator.command
+            fr.export(position=actuator.position_out)
+        ```
+    """
 
     m = fr.math
     command = fr.input("command", (cfg.adim,), description="Actuator command")

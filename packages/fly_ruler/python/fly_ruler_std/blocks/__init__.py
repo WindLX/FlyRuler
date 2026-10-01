@@ -1,3 +1,5 @@
+"""标准 Block 的公开导出入口，覆盖五类常用组件。"""
+
 from .actuator import SimpleActuator
 from .continous import (
     BoundedIntegrator,

@@ -1,3 +1,9 @@
+"""同步记录器：把仿真样本规范化为扁平数组并写出 parquet 与元数据。
+
+公开接口接受 numpy 数组、Python 序列或路径映射，记录器在边界处统一规范化，
+内部只保存扁平 `np.ndarray`；parquet 保存与实时绘图共用同一套列布局。
+"""
+
 from __future__ import annotations
 
 import json
@@ -17,26 +23,27 @@ from .layout import (
 from .types import JsonObject, JsonValue, RecordArray, RecordKind, RecordValue
 
 ArrayT = TypeVar("ArrayT")
+"""后端数组类型变量。"""
 
 
 class Recorder(Generic[ArrayT]):
-    """
-    Flexible data recorder for FlyRuler simulations.
-
-    Public calls may pass numpy arrays, Python sequences, or path/name mappings
-    for convenience. The recorder normalizes those values at the boundary and
-    stores only flat ``np.ndarray`` payloads internally. Parquet saving and live
-    plotting share the same layout and row builder, so their column order stays
-    aligned.
-    """
+    """把仿真样本规范化为扁平数组并写出 parquet 与元数据的记录器。"""
 
     def __init__(
         self,
         model: CompiledModel[ArrayT],
         output_dir: Path | str = "./results",
     ) -> None:
+        """构造记录器并准备输出目录。
+
+        Args:
+            model: 提供变量空间布局的已编译模型。
+            output_dir: parquet 与元数据的输出目录，默认 `./results`。
+        """
         self.model = model
+        """用于规范化取值与生成列名的已编译模型。"""
         self.output_dir = Path(output_dir)
+        """parquet 与元数据的输出目录，构造时创建。"""
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         self._samples: list[RecordSample] = []
@@ -62,7 +69,19 @@ class Recorder(Generic[ArrayT]):
         effect: RecordValue = None,
         batch_idx: int = 0,
     ) -> None:
-        """Record one simulation sample."""
+        """记录一个仿真样本。
+
+        Args:
+            step: 仿真步数索引。
+            time: 仿真时间，单位秒。
+            x: 连续状态，支持数组、序列或路径映射；`None` 表示不记录。
+            xd: 离散状态，取值形式同 `x`。
+            y: 输出，取值形式同 `x`。
+            u: 输入，取值形式同 `x`。
+            p: 参数，取值形式同 `x`。
+            effect: 效果或探测量，取值形式同 `x`。
+            batch_idx: 批次索引，默认 0。
+        """
         values = self._normalize_values(x=x, xd=xd, y=y, u=u, p=p, effect=effect)
         self._active_kinds.update(values)
 
@@ -84,12 +103,19 @@ class Recorder(Generic[ArrayT]):
         p: np.ndarray | None = None,
         effect: np.ndarray | None = None,
     ) -> None:
-        """
-        Record batch simulation data.
+        """记录成批仿真数据。
 
-        ``times`` has shape ``(steps,)`` or ``(batch, steps)``. Other arrays use
-        ``(batch, steps, dim)`` except ``p``, which may also be ``(batch, dim)``
-        and will be repeated over steps.
+        `times` 形状为 `(steps,)` 或 `(batch, steps)`；其余数组形状为
+        `(batch, steps, dim)`，而 `p` 也可为 `(batch, dim)` 并在各步重复。
+
+        Args:
+            times: 时间序列，形状 `(steps,)` 或 `(batch, steps)`。
+            x: 连续状态，形状 `(batch, steps, dim)`。
+            xd: 离散状态，形状 `(batch, steps, dim)`。
+            y: 输出，形状 `(batch, steps, dim)`。
+            u: 输入，形状 `(batch, steps, dim)`。
+            p: 参数，形状 `(batch, steps, dim)` 或 `(batch, dim)`。
+            effect: 效果或探测量，形状 `(batch, steps, dim)`。
         """
         batch_size, steps = self._batch_shape(x=x, xd=xd, y=y, u=u, effect=effect)
         if times.ndim == 1:
@@ -113,12 +139,16 @@ class Recorder(Generic[ArrayT]):
                 )
 
     def clear(self) -> None:
-        """Clear all recorded data."""
+        """清空已记录样本与活跃变量类别。"""
         self._samples.clear()
         self._active_kinds.clear()
 
     def save(self, filename: str = "simulation_data") -> None:
-        """Save recorded data to parquet and JSON metadata."""
+        """把已记录数据写为 parquet 与 JSON 元数据。
+
+        Args:
+            filename: 输出文件名（不含扩展名），默认 `simulation_data`。
+        """
         if not self._samples:
             print("No data to save.")
             return
@@ -147,10 +177,12 @@ class Recorder(Generic[ArrayT]):
 
     @property
     def samples(self) -> tuple[RecordSample, ...]:
+        """已记录样本的不可变快照。"""
         return tuple(self._samples)
 
     @property
     def metadata(self) -> JsonObject:
+        """元数据字典的浅拷贝，含时间戳与编译模型信息。"""
         return dict(self._metadata)
 
     def _normalize_values(

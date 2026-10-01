@@ -1,7 +1,8 @@
 """
 标准大气模型 (US Standard Atmosphere 1976)。
 
-所有方法返回 ``fr.Signal`` 表达式，可在 ``@fr.block`` 中直接使用。
+所有函数返回 `fr.Signal` 表达式，可在 `@fr.block` 中直接使用；对外的
+长度、压力与温度单位分别为 m、Pa 与 K。
 """
 
 from __future__ import annotations
@@ -13,28 +14,50 @@ from fly_ruler_core import Signal
 
 
 class AtmResult(NamedTuple):
-    """Atmos76 return type — dict-like with known keys."""
+    """由 `atmos76` 返回的大气状态，各字段为随高度变化的信号。"""
 
     density: Signal
+    """空气密度 (kg/m³)。"""
     pressure: Signal
+    """静压 (Pa)。"""
     temperature: Signal
+    """温度 (K)。"""
     speed_of_sound: Signal
+    """声速 (m/s)。"""
     pressure_ratio: Signal
+    """压力比 `p / p0`。"""
     density_ratio: Signal
+    """密度比 `rho / rho0`。"""
     sqrt_density_ratio: Signal
+    """密度比的平方根 `sqrt(rho / rho0)`，用于当量空速换算。"""
     temp_ratio: Signal
+    """温度比 `T / T0`。"""
 
 
 def atmos76(altitude: Signal) -> AtmResult:
     """
-    US Standard Atmosphere 1976 (简化到对流层/平流层过渡)。
+    计算 US Standard Atmosphere 1976 大气状态。
+
+    模型覆盖对流层与平流层，几何高度被裁剪到 0–11000 m。
 
     Args:
-        altitude: 几何高度 (m)
+        altitude: 几何高度 (m)。
 
     Returns:
-        dict with keys: density, pressure, temperature, speed_of_sound,
-                        pressure_ratio, density_ratio, temp_ratio
+        AtmResult: 密度 (kg/m³)、压力 (Pa)、温度 (K)、声速 (m/s) 及四个
+        无量纲比值随高度变化的信号。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fly_ruler_std.libs.atmosphere import atmos76
+
+        @fr.block
+        def AirData():
+            altitude = fr.input("altitude", (1,), unit="m")
+            atmosphere = atmos76(altitude)
+            fr.output("density", atmosphere.density, dim=(1,), unit="kg/m^3")
+        ```
     """
     R = 287.05287
     gamma = 1.4
