@@ -1,0 +1,101 @@
+# std 实现：分区、接口与扩展
+
+`fly_ruler_std` 全部由 Python 写成，没有自己的 Rust 层：它的每一个块都用 core 的声明 API 表达方程，写完之后和你的模型代码走同一条编译路径。这页说明三个分区各自的边界、对外暴露的接口，以及给 std 加一个新块或新工具时要动哪些文件、跑哪些验证。
+
+## 架构原理
+
+```mermaid
+flowchart TB
+    subgraph std["fly_ruler_std（纯 Python）"]
+        blocks["blocks：15 个标准块<br/>声明期复用物理与动态"]
+        libs["libs：工程函数与线性系统<br/>表达式函数 + 数值工具"]
+        runtime["runtime：记录、回读、循环<br/>配平与线性化"]
+    end
+    core["fly_ruler_core：声明 DSL、编译、后端 lowering"]
+    backend["NumPy / CasADi / JAX 上的可执行函数"]
+    std --> core
+    core --> backend
+```
+
+三个分区共用同一份基础，但责任不同。
+
+**blocks** 是声明期代码。每个块都是 `@fr.block` 装饰的工厂函数，函数体内只使用 `fr.state`、`fr.input`、`fr.param`、`fr.output`、`fr.dynamics` 与 `fr.next_step`，因此不直接接触 NumPy、CasADi 或 JAX，换后端也不需要改块本身。配置类是 pydantic 模型，装饰器从函数签名里带 `BaseModel` 默认值或标注的参数推断出它，并挂在 `BlockDefinition.Config` 上；调用块时必须显式写 `name=`，这个名字会成为完整路径的一部分。
+
+**libs** 分两类。`rotation`、`coordinates`、`atmosphere` 里接受 `Signal` 并返回 `Signal` 的函数是表达式函数，用来在块内构造符号表达式；`units` 与 `linear_system` 接受数组或标量，是离线计算用的数值工具，供你在设计阶段算 LQR、标准型或稳定性判据。
+
+**runtime** 与编译结果打交道，不参与声明。它接收 `CompiledModel` 或后端数组，负责把每一步写进内存、再落盘成 Parquet、按完整路径读回，也提供固定频率的同步与实时循环、配平求解与线性化求解。
+
+### 语义边界
+
+- **单位与坐标系不外推**：std 不推断 SI 单位、不替你转换坐标系，模型必须显式声明自己用的约定；`units` 里的换算是显式调用。
+- **标准块不包含具体飞机**：气动系数、推进模型、布局与控制映射留在模型包里；只有确实被多个模型共用的公式才下沉为 std 的块或函数。
+- **块与函数保持后端中立**：不直接绑定某个后端实现，符号路径里不做 Python 真值分支，JAX 路径里避免数据相关分支与动态形状。
+- **记录格式由模型布局决定**：`Recorder` 按 `CompiledModel` 的变量布局解释数组，列名写作 `类别:完整路径[分量]`；`Loader` 必须拿到同一个模型才能把列还原成路径。
+- **运行时公共 API 是下游契约**：改动 `fly_ruler_std.runtime` 的公共签名要同步示例、下游模型与文档。
+- **配平与线性化只依赖编译产物**：两个求解器读的是编译后的函数与布局，不重新解析你的声明。
+
+## 公开接口
+
+导入面按子包划分，`fly_ruler_std` 根模块本身只提供版本号。
+
+| 子包 | 内容 | 导入方式 |
+| --- | --- | --- |
+| `fly_ruler_std.blocks` | 15 个标准块，清单见 `python/fly_ruler_std/blocks/__init__.py` 的 `__all__` | `from fly_ruler_std.blocks import StateSpace` |
+| `fly_ruler_std.libs` | 命名空间模块 `atmosphere`、`coordinates`、`rotation`、`units`、`linear_system` | `from fly_ruler_std import libs` |
+| `fly_ruler_std.runtime` | 记录、回读、循环、配平与线性化 | `from fly_ruler_std.runtime import Recorder` |
+
+标准块按物理域分组，`SimpleActuator` 是一阶作动器；`Derivative`、`BoundedIntegrator`、`StateSpace`、`TransferFunction`、`ZeroPole` 覆盖连续系统；`Delay`、`Memory` 覆盖离散系统；`RigidBody6DOFMatrix`、`RigidBody6DOFQuaternion`、`ConstantGravity`、`WGS84Gravity` 覆盖刚体与重力；`SteadyWind`、`WindShear`、`DrydenTurbulence` 覆盖风与大气扰动。地面接触是多接地点系统，位于 `blocks/physics/ground_contact.py`，从 `fly_ruler_std.blocks.physics` 导入而不在顶层 `__all__` 里。
+
+运行时对象按用途分四组：
+
+| 对象 | 关键成员 | 用途 |
+| --- | --- | --- |
+| `Recorder`、`AsyncRecorder` | `record`、`record_batch`、`save`、`samples`、`metadata` | 按模型布局把每步写入内存并落盘 |
+| `Loader` | `get_x`、`get_y`、`get_dataframe`、`columns`、`batches`、`time_range` | 按完整路径、下标或时间区间读回记录 |
+| `SimulationContext`、`LoopTask`、`SyncLoop`、`AsyncRealtimeLoop` | `run`、`stats`、`make_discrete_model_task` | 固定频率推进、阶段排序与超限统计 |
+| `TrimSolver`、`LinearizationSolver` | `solve` | 求配平工作点与状态空间线性化 |
+
+`TrimSpec` 与 `LinearizationSpec` 是两者的配置模型，`TaskMode`、`OverrunPolicy`、`LoopStats` 是循环的配置与结果类型。逐模块的签名与示例见[API 参考](../../api/std/index.md)。
+
+## 扩展点
+
+路径相对 `packages/fly_ruler/`：
+
+| 改动目标与源码位置 | 首先验证 |
+| --- | --- |
+| **新增或修改标准块**：`python/fly_ruler_std/blocks/<分区>/` | `just test-blocks` |
+| **新增工程函数或数值工具**：`python/fly_ruler_std/libs/` | `just test-libs` |
+| **记录写入与列布局**：`python/fly_ruler_std/runtime/record/recorder.py`、`layout.py` | `just test-python-one tests/std/runtime/test_record_loader_roundtrip.py` |
+| **回读与路径映射**：`python/fly_ruler_std/runtime/record/loader.py`、`types.py` | `just test-runtime` |
+| **循环与实时任务**：`python/fly_ruler_std/runtime/loop/` | `just test-runtime` |
+| **配平与线性化**：`python/fly_ruler_std/runtime/trim/`、`runtime/linearize/` | `just test-python-one tests/std/runtime/test_solver_paths.py` |
+
+给 std 加一块新能力时，按这个顺序做，避免它只在当前用例里成立：
+
+1. 写清方程、单位、维度、坐标系与错误行为，并记下推导依据或来源。
+2. 确认它属于 std：多个模型都会用到、且不属于某一架飞机特有的气动或推进。
+3. 用 core 的声明 API 写出块或函数，配置类保持 pydantic 模型，维度从配置字段推导。
+4. 更新所在分区的 `__init__.py` 导出，并同步模型侧调用与文档。
+5. 补一个独立于实现的回归：用解析解、手推递推或已知参考数据校验，而不是复述实现里的公式。
+
+## 验证
+
+| 命令 | 覆盖范围 |
+| --- | --- |
+| `just check-python-std` | std 的 lint、格式与类型边界 |
+| `just test-blocks` | 标准块行为 |
+| `just test-libs` | 工程函数与线性系统 |
+| `just test-runtime` | 记录、回读、循环、配平与线性化 |
+| `just test-python-one <path>` | 最窄验证，例如 `tests/std/runtime/test_loader.py` |
+| `just example-recorder` | 记录与回读示例可运行 |
+| `just example-rotation-matrix` | 六自由度旋转示例可运行 |
+
+分层回归对应 `tests/std/` 下的目录：`blocks/`（标准块、重力、双 6DOF 实现与地面接触）、`libs/`（坐标、旋转、单位、线性系统与可微性）、`runtime/`（记录、回读、循环与求解器路径）；`integration/` 目前只有包声明，跨分区用例加在这一层。
+
+记录与回读的修改看 `tests/std/runtime/test_record_loader_roundtrip.py` 的往返用例，以及 `test_loader.py`、`test_async_recorder.py` 对完整路径、重复局部名、批量与队列策略的覆盖。`atmos76` 的数值与边界单侧导数在 `tests/std/libs/test_differentiability.py`。配平与线性化需要 CasADi 后端，回归在 `tests/std/runtime/test_solver_paths.py`。`Derivative`、`BoundedIntegrator`、`TransferFunction`、`ZeroPole` 目前没有独立回归，改动它们时先补一条独立判据。
+
+## 相关页面
+
+- [core 实现](core.md)：std 依赖的声明、编译与后端 lowering
+- [记录与回读](../../guide/runtime/recording.md)：`Recorder` 与 `Loader` 的使用方式
+- [API 参考](../../api/std/index.md)：`fly_ruler_std` 的完整签名与示例

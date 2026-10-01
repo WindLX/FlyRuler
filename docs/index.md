@@ -1,40 +1,52 @@
-# 理解、使用与维护 FlyRuler
+---
+layout: home
 
-FlyRuler 把飞行器建模、数值仿真、控制分析和可视化组织成可检查的数据流：用 Python 声明模型，编译成可执行函数与拓扑产物，推进状态，记录结果，再用图和曲线检查行为。读者掌握 Python 和基础动力学，就可以从一个可运行的小系统开始。
+hero:
+  name: FlyRuler
+  text: 飞行器建模、仿真、控制与可视化
+  tagline: 用 Python 声明模型，编译到 NumPy、CasADi 与 JAX，推进状态、记录结果，再检查模型的实际行为。
+  image:
+    src: /fly_ruler.svg
+    alt: FlyRuler
+  actions:
+    - theme: brand
+      text: 快速开始
+      link: /guide/quickstart
+    - theme: alt
+      text: 用户手册
+      link: /guide/
 
-## 从哪里开始
+features:
+  - title: 声明式建模
+    details: Block 声明状态、输入、参数与方程，System 负责组合、命名、连接并导出输出。模型是可检查的数据，不依赖隐式全局状态。
+  - title: 一次声明，多个后端
+    details: 同一份声明可以编译到 NumPy、CasADi 或 JAX。数组的存储表示不同，状态时序与数值结果必须一致，可以直接逐点比对。
+  - title: 连续与离散混在一起
+    details: 连续状态由积分器推进，离散状态按步更新，discrete_fn 一次返回新状态、输出与 effects，混合系统的每一步都可复现。
+  - title: 记录与回读
+    details: Recorder 把每一步写成 Parquet 和一份元数据，Loader 按完整路径读回任意信号；配平、线性化与仿真循环由标准库提供。
+  - title: 产物可检查
+    details: 每次编译都留下带清单的编译产物，Graph 可以浏览系统拓扑，Plot 可以查询落盘的曲线，缓存策略由你决定。
+  - title: 一个工作区
+    details: 运行时、标准库、绘图工具与图浏览器共享版本；强化学习环境和四个飞行器模型作为独立包按需安装。
+---
 
-| 你想做什么 | 先读哪里 |
-| --- | --- |
-| 安装并完成一个真实任务 | [安装](start/installation.md) → [混合系统、记录与回读](start/first-task.md) |
-| 理解模型如何执行 | [声明、编译与执行](concepts/modeling.md) |
-| 解释状态与输出的一步错位 | [状态与输出时序](concepts/state-timing.md) |
-| 查参数和数组 shape | [运行接口参考](reference/hybrid-runtime.md) |
-| 修改实现或接手任务 | [源码导航](maintain/workspace.md) → [Itemark](maintain/itemark.md) |
+## 三块入口
 
-## 能力地图
+**用户手册** —— 从[安装](/guide/installation)到[首个完整任务](/guide/quickstart)，再到[声明式建模](/guide/concepts/modeling)、[编译与后端](/guide/concepts/compilation)、[混合状态与输出时序](/guide/concepts/state-timing)和[记录与回读](/guide/runtime/recording)。第一次使用 FlyRuler 从这里开始。
 
-`fly-ruler` 是四件套的统一发行名：core 负责声明、编译与后端，std 提供标准物理块和工程运行工具，Graph 读取编译产物检查拓扑，Plot 查询落盘 Parquet。四者共享版本；导入名继续是 `fly_ruler_core`、`fly_ruler_std`。
+**开发者手册** —— [分层与源码导航](/dev/)、[core 内核](/dev/components/core)和[标准库](/dev/components/std)，说明每一层负责什么、改一个功能该从哪个模块进入、用什么命令验证。
 
-| 逻辑组件  | 职责与当前边界                                                |
-| --------- | ------------------------------------------------------------- |
-| core      | Signal-first DSL、Rust IR/编译器、NumPy/CasADi/JAX 与代码生成 |
-| std       | 标准 Block、工程函数、配平、线性化、仿真与记录回读            |
-| graph     | 只读编译 artifact 的模型拓扑浏览器                            |
-| plot      | 只读落盘 Parquet 的结果查询与曲线工作区                       |
-| RL        | 模型无关的强化学习环境与 JAX 算法                             |
-| Quad      | 四旋翼六自由度模型                                            |
-| GTM       | NASA Generic Transport Model；冻结参考轨迹回归                |
-| F16       | pyf16/HIFI 气动表移植；对外采用 SI、NED/FRD                   |
-| eVTOL     | 开发中的骨架，推进与气动力尚未接齐，当前不提供完整仿真能力    |
-| proto     | 协议、数据内核及跨语言 SDK；独立子模块                        |
-| PX4       | MAVLink/HIL 通信 SDK；独立子模块                              |
-| fly_stick | Linux 操纵杆 SDK；独立子模块                                  |
-| viz       | Godot 可视化应用；独立子模块                                  |
-| docs      | 唯一正式文档原稿、导航与可执行教学代码                        |
+**API 参考** —— [fly_ruler_core](/api/core/)和[fly_ruler_std](/api/std/)的公开接口，由源码里的 docstring 生成，包含签名、参数与返回说明。
 
-## 本次样板的边界
+## 最小安装
 
-目前供审阅的是 core/std 样板及其阅读、参考、维护入口。其他组件的全面说明、公开 API 全量参考和最终隔离 wheel 验收将在用户明确同意后继续。上表是能力地图，不代表十四项文档已经全部完成。
+需要 Linux x86_64、Python 3.12+、uv、Rust 工具链和 just；在主仓根目录执行：
 
-正式原稿只有主仓 `docs/` 一套。旧记录和附件保存在 `archive/legacy-docs/`，退出站点导航、搜索、构建和示例执行。快速变化的进展由 Itemark work 管理。
+```bash
+just setup
+# 需要 CPU JAX 时
+just setup-jax
+```
+
+`just setup` 建立工作区共享的 `.venv` 并安装必需依赖，`just setup-jax` 额外装入 CPU JAX。可选能力用 `uv sync --extra models`、`--extra rl` 显式选择，详细步骤见[安装与开发环境](/guide/installation)。

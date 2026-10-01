@@ -1,0 +1,93 @@
+# 术语表
+
+这页集中解释 FlyRuler 文档里反复出现的术语：每条给出一句定义、英文或代码别名，以及它第一次被展开讲的页面。读某个概念页遇到不认识的词时回到这里查，比在页内反复翻找快。
+
+## 建模与声明
+
+| 术语 | 英文别名 | 定义 | 首次出现 |
+| --- | --- | --- | --- |
+| 声明期 | build time | `@fr.block` 与 `@fr.system` 函数体执行的阶段，只构建模型结构，不做数值计算。 | [声明式建模](concepts/modeling.md) |
+| 运行期 | runtime | 调用编译产出的执行函数、逐步推进状态的阶段。 | [声明式建模](concepts/modeling.md) |
+| 块 | Block | 用 `@fr.block` 描述的可复用单元，拥有自己的状态、参数与输入输出。 | [声明式建模](concepts/modeling.md) |
+| 系统 | System | 用 `@fr.system` 描述的组合单元，实例化块、连接端口并导出输出。 | [声明式建模](concepts/modeling.md) |
+| 信号 | Signal、PySignal | 声明期表示一个物理量的对象，参与符号表达式，携带完整路径。 | [声明式建模](concepts/modeling.md) |
+| 连续状态 | continuous state | 由积分器推进的状态，用 `fr.state` 声明。 | [声明式建模](concepts/modeling.md) |
+| 离散状态 | discrete state | 按步直接更新的状态，用 `fr.dstate` 与 `fr.next_step` 声明。 | [混合状态与输出时序](concepts/state-timing.md) |
+| 输入端口 | input | 块或系统接收外部量的端口，用 `fr.input` 声明；写在系统函数体里时表示根输入。 | [声明式建模](concepts/modeling.md) |
+| 参数 | param | 带默认值、可在运行期整体覆盖的量，用 `fr.param` 声明。 | [声明式建模](concepts/modeling.md) |
+| 输出 | output | 对外暴露的量，用 `fr.output` 声明，也可以是新的组合表达式。 | [声明式建模](concepts/modeling.md) |
+| 派生量 | effects | 每个仿真步都计算、但不进入状态与积分的量，用 `fr.effects` 声明。 | [声明式建模](concepts/modeling.md) |
+| 状态约束 | constrain | 积分之后对状态做的替换，用 `fr.constrain` 声明，例如四元数归一化。 | [声明式建模](concepts/modeling.md) |
+| 完整路径 | path | 由根系统名、实例名与端口名组成的唯一标识，形如 `Root.plant::x` 或 `Root::position`。 | [声明式建模](concepts/modeling.md) |
+| 变量视图 | VariableView | 按完整路径读写初值、参数与运行期输入的对象。 | [编译与后端](concepts/compilation.md) |
+| 符号表达式 | symbolic expression | 声明期由信号构成的表达式，只有结构没有数值，不能用 Python 真值分支判断。 | [声明式建模](concepts/modeling.md) |
+
+## 编译与后端
+
+| 术语 | 英文别名 | 定义 | 首次出现 |
+| --- | --- | --- | --- |
+| 编译 | compile | 把声明好的模型变成某个后端上可执行函数的过程，分结构检查、代码生成与包装三步。 | [编译与后端](concepts/compilation.md) |
+| 编译器 | Compiler | 接收编译配置并产出 `CompiledModel` 的入口。 | [编译与后端](concepts/compilation.md) |
+| 编译配置 | CompilerSpec | 后端、步长、积分器、产物目录与缓存策略等编译参数。 | [编译与后端](concepts/compilation.md) |
+| 后端 | backend | 目标数值库，当前提供 NumPy、CasADi 与 JAX。 | [编译与后端](concepts/compilation.md) |
+| 降级 | lowering | 把编译计划翻译成某个后端代码的步骤。 | [编译与后端](concepts/compilation.md) |
+| 积分器 | integrator | 连续状态的推进方法，教学示例用 Euler。 | [编译与后端](concepts/compilation.md) |
+| 步长 | dt | 一次调用推进的时间长度。 | [混合状态与输出时序](concepts/state-timing.md) |
+| 编译产物 | artifact | 编译后落盘的模型描述、计划与后端代码集合。 | [编译与后端](concepts/compilation.md) |
+| 产物目录 | artifact_dir | 存放编译产物的目录，由编译配置给出。 | [编译与后端](concepts/compilation.md) |
+| 缓存策略 | cache_policy | 复用已有产物还是强制重新编译的选择。 | [编译与后端](concepts/compilation.md) |
+| 执行函数 | discrete_fn | 每次调用推进一步的入口，输入 `(t, x, xd, u, p)`，返回新的状态、输出与派生量。 | [首个完整任务](quickstart.md) |
+| 诊断 | diagnostic | 编译期收集到的结构问题说明，汇总后以 `ValueError` 抛出。 | [core 组件](components/core.md) |
+
+## 执行与数据
+
+| 术语 | 英文别名 | 定义 | 首次出现 |
+| --- | --- | --- | --- |
+| 记录器 | Recorder | 把每一步的状态、输出与输入写成 Parquet 的工具。 | [记录与回读](runtime/recording.md) |
+| 异步记录器 | AsyncRecorder | 在后台线程写盘、避免阻塞循环的记录器。 | [记录与回读](runtime/recording.md) |
+| 回读 | Loader | 按完整路径把记录文件读回数组与表格的对象。 | [记录与回读](runtime/recording.md) |
+| 记录文件 | filename | 一批记录的数据文件与同名元数据，文件名由记录时给出。 | [记录与回读](runtime/recording.md) |
+| 元数据 | metadata | 记录文件旁描述列名、单位与时间范围的 JSON。 | [记录与回读](runtime/recording.md) |
+| Parquet | — | 记录使用的列式文件格式，Plot 与 DuckDB 直接读取。 | [记录与回读](runtime/recording.md) |
+| 仿真循环 | loop | 按固定频率推进模型的运行设施，分同步与实时两种。 | [std 组件](components/std.md) |
+| 实时循环 | AsyncRealtimeLoop | 按真实时间推进的循环，配合超限策略使用。 | [std 组件](components/std.md) |
+| 超限策略 | OverrunPolicy | 一步没有按时跑完时继续、跳过还是报错的选择。 | [std 组件](components/std.md) |
+| 配平 | trim | 求一组状态与输入使合力与力矩为零的过程。 | [std 组件](components/std.md) |
+| 线性化 | linearize | 在某个工作点求系统矩阵的过程。 | [std 组件](components/std.md) |
+| 状态空间 | state space | 用 `A`、`B`、`C`、`D` 描述线性系统的形式。 | [std 组件](components/std.md) |
+| 传递函数 | transfer function | 用分子分母多项式描述线性系统的形式。 | [std 组件](components/std.md) |
+
+## 坐标系、单位与数值
+
+| 术语 | 英文别名 | 定义 | 首次出现 |
+| --- | --- | --- | --- |
+| NED | North-East-Down | 北-东-地坐标系，机体 z 轴向下。 | [Quad 组件](components/quad.md) |
+| FRD | Front-Right-Down | 前-右-下机体坐标系。 | [Quad 组件](components/quad.md) |
+| scalar-first 四元数 | `[w, x, y, z]` | 表示机体相对 NED 姿态的四元数，实部在前。 | [Quad 组件](components/quad.md) |
+| SO3 状态 | SO3 manifold | 声明为三维旋转的状态，配合流形约束与四元数归一化。 | [声明式建模](concepts/modeling.md) |
+| 大气模型 | atmosphere | 由高度求温度、密度、压强等量的函数，默认 `atmos76`。 | [F16 组件](components/f16.md) |
+| 单位声明 | unit | 声明里记录的物理单位，库不做推断，也不自动换算。 | [std 组件](components/std.md) |
+| x64 | 双精度模式 | JAX 的 64 位浮点开关，轨迹参考与回归需要开启。 | [F16 组件](components/f16.md) |
+
+## 仓库、工具与流程
+
+| 术语 | 英文别名 | 定义 | 首次出现 |
+| --- | --- | --- | --- |
+| 统一发行名 | fly-ruler | 一次安装同时提供 core、std、Graph 与 Plot 的发行包名。 | [能做什么](index.md) |
+| 导入名 | import name | Python 侧实际导入的包名，当前保留 `fly_ruler_core` 与 `fly_ruler_std`。 | [能做什么](index.md) |
+| 模型包 | model package | 描述某一具体飞行器的包，例如 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。 | [能做什么](index.md) |
+| 工作区 | workspace | uv 管理多个包与模型的仓库结构，见主仓根目录的 `README.md`。 | [开发者手册](../dev/index.md) |
+| 子模块 | submodule | 独立维护、通过 git submodule 引入的仓库：proto、PX4、fly_stick、viz。 | [开发者手册](../dev/index.md) |
+| 产物清单 | manifest | 编译产物目录里的索引文件，记录各部分与校验和。 | [graph 组件](components/graph.md) |
+| 校验和 | checksum | 用于判断产物是否被改动的摘要。 | [graph 组件](components/graph.md) |
+| 门禁 | gate | 提交前必须通过的检查集合，入口在 `justfile`。 | [开发者手册](../dev/index.md) |
+| Itemark | — | 记录工作事项、事实与术语的工具，记录在 `itemark-records/`。 | [开发者手册](../dev/index.md) |
+| fr-graph | — | 只读编译产物的模型拓扑浏览器。 | [graph 组件](components/graph.md) |
+| fr-plot | — | 只读 Parquet 记录的结果查询与曲线工具。 | [plot 组件](components/plot.md) |
+| 教学源 | source snippet | 被页面引用的可运行脚本，当前存放在 `docs/examples/`。 | [文档站](components/docs.md) |
+
+## 相关页面
+
+- [能做什么](index.md)：各组件的分工与阅读路线
+- [首个完整任务](quickstart.md)：术语在完整流程里的实际用法
+- [开发者手册](../dev/index.md)：仓库分层与验证入口

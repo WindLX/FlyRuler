@@ -6,8 +6,16 @@ FlyRuler 的 VitePress 文档站，维护用户指南、开发架构和公共 AP
 
 - **约定**：命令以 `just --list` 为准；本地开发 `just dev`，格式化 `just fmt`，检查/构建 `just check`、`just build`，测试 `just test`，交付 `just pre-commit`。
 - **约定**：文档描述当前实现；代码和配置是实现事实源，历史过程不作为兼容说明。
+- **约定**：每个组件与模型各两页，用户手册写用途、安装、使用范式、示例与排障，开发者手册写架构原理、公开接口、扩展点与验证，两页互链。
+- **约定**：侧边栏把基础设施（core、std、graph、plot、proto、fly_stick、docs）与飞行器模型（quad、gtm、f16、evtol）分成「组件」和「模型」两组，新增页按同一分组登记。
+- **约定**：术语先在中立位置定义，新术语写入 `guide/glossary.md`，项目级术语同时在 Itemark 登记 `term` 记录。
 - `.vitepress/config.mts` —— 页面路由与侧边栏登记
-- `maintain/` —— 开发、架构与 API 说明
+- `guide/` —— 用户手册：安装、任务、概念、运行设施与组件用法
+- `dev/` —— 开发者手册：分层、组件实现、扩展方式与验证入口
+- `api/` —— 公共 API 参考，由 `just api` 从源码 docstring 生成
+- `examples/` —— 教学与验证脚本，页面 snippet 的唯一来源
+- `scripts/` —— 门禁脚本：Deno + TypeScript 检查链接、正文与图示，Python 解析源码、生成参考与执行示例
+- `deno.jsonc` —— 门禁脚本的 Deno 配置与 task 定义
 
 ## 本目录特有边界
 
@@ -15,4 +23,6 @@ FlyRuler 的 VitePress 文档站，维护用户指南、开发架构和公共 AP
 - **必须**：新增页面在 `.vitepress/config.mts` 登记，路由与 Markdown 文件路径一致。
 - **必须**：数学公式、代码块语言和命令通过 VitePress production build。
 - **禁止**：文档保留已删除组件、旧路径或 GTM `Airframe` 结构；示例使用完整 FlyRuler path 和当前 runtime API。
-- **约定**：AI 编码行为规则归项目 `AGENTS.md`；本站说明规范与维护方法。
+- **禁止**：手工编辑 `api/` 下由 `just api` 生成的页面；参考内容改动从源码 docstring 或生成脚本入手。
+- **禁止**：正式正文写入文档完成状态或工作进度，这类信息归 `itemark-records/`。
+- **约定**：AI 编码行为规则归项目 `AGENTS.md`；本站说明规范与维护方法见根 `CONTRIBUTING.md`。

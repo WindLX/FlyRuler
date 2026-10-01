@@ -1,4 +1,10 @@
-"""Compare three backends and record a continuous/discrete toy model."""
+"""Compile one hybrid model on three backends, record it, and read it back.
+
+Run with ``python docs/examples/hybrid_recording.py --output <dir>``. The
+script compiles the same declaration for NumPy, CasADi and CPU JAX, checks ten
+steps against a hand-derived recurrence, records each step to Parquet, and
+reads the file back with the Loader.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +21,7 @@ STEPS = 10
 TOLERANCE = 1.0e-12
 
 
+# #region plant
 @fr.block
 def Plant() -> None:
     """A scalar continuous state and a discrete running sum."""
@@ -29,12 +36,19 @@ def Plant() -> None:
     fr.output("sample_sum", xd)
 
 
+# #endregion
+
+
+# #region system
 @fr.system
 def System() -> None:
     u = fr.input("u", (1,))
     plant = Plant(name="plant")
     u >> plant.u
     fr.export(position=plant.position, sample_sum=plant.sample_sum)
+
+
+# #endregion
 
 
 def run_backend[ArrayT](
@@ -50,6 +64,8 @@ def run_backend[ArrayT](
     recording_dir.mkdir(parents=True, exist_ok=True)
 
     builder = cast(fr.PyIrBuilder, System(name="Root"))
+
+    # #region compile
     model = fr.Compiler(
         fr.CompilerSpec(
             backend=backend,
@@ -59,21 +75,26 @@ def run_backend[ArrayT](
             cache_policy="rebuild",
         )
     ).compile(builder)
+
+    # #endregion
     if model.artifact is None:
         raise RuntimeError("compilation did not produce an artifact")
 
+    # #region state
     x = model.x.build({"Root.plant::x": [1.0]})
     xd = model.xd.build({"Root.plant::xd": [0.0]})
     u = model.u.build({"Root::u": [1.0]})
     p = model.p.default()
     recorder = Recorder(model, output_dir=recording_dir)
 
+    # #endregion
     sample_numbers = np.arange(1, STEPS + 1, dtype=float)
     expected_x = 2.0 - 0.9**sample_numbers
     expected_xd = sample_numbers
     expected_sample_sum = sample_numbers - 1.0
 
     for step in range(STEPS):
+        # #region step
         x, xd, y, _effects = model.discrete_fn(step * DT, x, xd, u, p)
         x_record = backend.runtime.to_numpy(x)
         xd_record = backend.runtime.to_numpy(xd)
@@ -82,6 +103,7 @@ def run_backend[ArrayT](
         xd_values = model.xd.read(xd_record, by="path")
         y_values = model.y.read(y_record, by="path")
 
+        # #endregion
         np.testing.assert_allclose(
             x_values["Root.plant::x"].reshape(-1),
             [expected_x[step]],
@@ -107,6 +129,7 @@ def run_backend[ArrayT](
             rtol=0.0,
         )
 
+        # #region record
         recorder.record(
             step=step + 1,
             time=(step + 1) * DT,
@@ -116,6 +139,9 @@ def run_backend[ArrayT](
             u=backend.runtime.to_numpy(u),
         )
 
+        # #endregion
+
+    # #region load
     recorder.save("hybrid_recording")
     loader = Loader(recording_dir, filename="hybrid_recording", model=model)
 
@@ -125,6 +151,7 @@ def run_backend[ArrayT](
     loaded_sample_sum = loader.get_y("Root::sample_sum").reshape(-1)
     loaded_times = loader.get_dataframe()["time"].to_numpy()
 
+    # #endregion
     np.testing.assert_allclose(loaded_x, expected_x, atol=TOLERANCE, rtol=0.0)
     np.testing.assert_allclose(loaded_xd, expected_xd, atol=TOLERANCE, rtol=0.0)
     np.testing.assert_allclose(loaded_position, expected_x, atol=TOLERANCE, rtol=0.0)

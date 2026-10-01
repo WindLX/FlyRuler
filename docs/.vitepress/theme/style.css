@@ -1,0 +1,26 @@
+.flyruler-mermaid {
+  display: flex;
+  justify-content: center;
+  margin: 24px 0;
+}
+
+.flyruler-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Mermaid 按 1.5 倍行高测量节点尺寸，而 VitePress 的正文行高是 28px；
+   不覆盖时 foreignObject 内的标签会多出几像素，最后一行被节点边框裁掉。 */
+.flyruler-mermaid svg p,
+.flyruler-mermaid svg .nodeLabel {
+  line-height: 1.5;
+  margin: 0;
+}
+
+.flyruler-mermaid-source {
+  margin: 24px 0;
+  padding: 16px;
+  border-radius: 8px;
+  background-color: var(--vp-code-block-bg);
+  overflow-x: auto;
+}

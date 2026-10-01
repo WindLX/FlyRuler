@@ -7,7 +7,24 @@ setup:
     CI=true pnpm install --frozen-lockfile
 
 fmt:
-    pnpm exec prettier --write --prose-wrap never .vitepress *.md start concepts components reference maintain scripts
+    pnpm exec prettier --write --prose-wrap never .vitepress *.md guide dev api examples scripts
+
+api:
+    ../.venv/bin/python scripts/gen_api_reference.py
+    pnpm exec prettier --write --prose-wrap never api
+
+api-drift:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    before="$(git status --porcelain -- api)"
+    ../.venv/bin/python scripts/gen_api_reference.py
+    pnpm exec prettier --write --prose-wrap never api >/dev/null
+    after="$(git status --porcelain -- api)"
+    if [ "$before" != "$after" ]; then
+        echo "api/ 与源码不一致：执行 just api 后提交生成结果" >&2
+        diff <(echo "$before") <(echo "$after") || true
+        exit 1
+    fi
 
 dev:
     pnpm docs:dev
@@ -18,14 +35,32 @@ build:
 preview:
     pnpm docs:preview
 
-check: build
+check: build test-api test-docstrings
 
 test-links:
-    node scripts/check_links.mjs
+    deno task test-links
+
+test-prose:
+    deno task test-prose
+
+test-diagrams:
+    deno task test-diagrams
 
 test-snippets:
     ../.venv/bin/python scripts/run_snippets.py
 
-test: test-links test-snippets build
+test-api:
+    ../.venv/bin/python scripts/check_api_docs.py
 
-pre-commit: check test
+test-docstrings:
+    ../.venv/bin/python scripts/check_docstrings.py
+
+report-api:
+    ../.venv/bin/python scripts/check_api_docs.py --report
+
+report-docstrings:
+    ../.venv/bin/python scripts/check_docstrings.py --report
+
+test: build test-links test-prose test-diagrams test-snippets test-api test-docstrings
+
+pre-commit: check test api-drift
