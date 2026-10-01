@@ -1,0 +1,78 @@
+{% for res in resources %}
+{% if backend_type == "casadi" %}
+_RESOURCE_X_{{ res.safe_name }} = {{ local_alias }}.SX.sym(
+    {{ res.symbol_name|tojson }}, {{ res.ndim }})
+{% for col in res.value_columns %}
+_RESOURCE_INTERP_{{ res.safe_name }}_{{ loop.index0 }} = {{ local_alias }}.interpolant(
+    {{ col.function_name|tojson }}, {{ res.solver|tojson }},
+    [{% for grid in res.grids %}{{ grid }}{% if not loop.last %}, {% endif %}{% endfor %}],
+    {{ col["values"] }}
+)
+_RESOURCE_FN_{{ res.safe_name }}_{{ loop.index0 }} = {{ local_alias }}.Function(
+    {{ col.function_name|tojson }},
+    [_RESOURCE_X_{{ res.safe_name }}],
+    [_RESOURCE_INTERP_{{ res.safe_name }}_{{ loop.index0 }}(
+        _RESOURCE_X_{{ res.safe_name }}
+    )]
+)
+{% endfor %}
+def _resource_{{ res.safe_name }}(coords):
+    point = {{ local_alias }}.vertcat(*coords)
+{% if res.n_out == 1 %}
+    return _RESOURCE_FN_{{ res.safe_name }}_0(point)
+{% else %}
+    return {{ local_alias }}.vertcat(
+{% for col in res.value_columns %}
+        _RESOURCE_FN_{{ res.safe_name }}_{{ loop.index0 }}(point){% if not loop.last %},{% endif %}
+{% endfor %}
+    )
+{% endif %}
+
+{% else %}
+{% for grid in res.grids %}
+_RESOURCE_GRID_{{ res.safe_name }}_{{ loop.index0 }} = {{ grid }}
+{% endfor %}
+_RESOURCE_VALUES_{{ res.safe_name }} = {{ res["values_expr"] }}
+_RESOURCE_CORNERS_{{ res.safe_name }} = {{ local_alias }}.array(
+    {{ res.corner_bits }}, dtype=int)
+def _resource_{{ res.safe_name }}(coords):
+{% for dim in res.dimensions %}
+    coord_{{ dim }} = {{ local_alias }}.asarray(coords[{{ dim }}]).reshape(-1)[0]
+    grid_{{ dim }} = _RESOURCE_GRID_{{ res.safe_name }}_{{ dim }}
+    index_{{ dim }} = {{ local_alias }}.clip(
+        {{ local_alias }}.searchsorted(grid_{{ dim }}, coord_{{ dim }}, side="right") - 1,
+        0, {{ res.grid_sizes[dim] - 2 }})
+    lower_{{ dim }} = grid_{{ dim }}[index_{{ dim }}]
+    upper_{{ dim }} = grid_{{ dim }}[index_{{ dim }} + 1]
+    fraction_{{ dim }} = (coord_{{ dim }} - lower_{{ dim }}) / (
+        upper_{{ dim }} - lower_{{ dim }})
+{% endfor %}
+    indices = {{ local_alias }}.array([
+{% for dim in res.dimensions %}
+        index_{{ dim }}{% if not loop.last %},{% endif %}
+{% endfor %}
+    ])
+    fractions = {{ local_alias }}.array([
+{% for dim in res.dimensions %}
+        fraction_{{ dim }}{% if not loop.last %},{% endif %}
+{% endfor %}
+    ])
+    corners = _RESOURCE_CORNERS_{{ res.safe_name }}
+    corner_indices = indices[None, :] + corners
+    corner_values = _RESOURCE_VALUES_{{ res.safe_name }}[
+{% for dim in res.dimensions %}
+        corner_indices[:, {{ dim }}],
+{% endfor %}
+        :]
+    corner_weights = {{ local_alias }}.prod({{ local_alias }}.where(
+        corners == 0, 1.0 - fractions[None, :], fractions[None, :]), axis=1)
+    return {{ local_alias }}.sum(
+        corner_values * corner_weights[:, None], axis=0)
+
+{% endif %}
+{% endfor %}
+_RESOURCES = {
+{% for res in resources %}
+    {{ res.path|tojson }}: _resource_{{ res.safe_name }},
+{% endfor %}
+}

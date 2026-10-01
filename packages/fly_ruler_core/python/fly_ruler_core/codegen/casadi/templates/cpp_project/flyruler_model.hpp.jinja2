@@ -1,0 +1,66 @@
+#pragma once
+
+#include "combined.h"
+
+#include <array>
+
+struct FlyRulerModel {
+    static constexpr int N_X = {{ N_X }};
+    static constexpr int N_XDOT = {{ N_XDOT }};
+    static constexpr int N_XD = {{ N_XD }};
+    static constexpr int N_U = {{ N_U }};
+    static constexpr int N_P = {{ N_P }};
+    static constexpr int N_Y = {{ N_Y }};
+    static constexpr int N_E = {{ N_E }};
+
+    FlyRulerModel();
+    ~FlyRulerModel();
+
+    FlyRulerModel(const FlyRulerModel&) = delete;
+    FlyRulerModel& operator=(const FlyRulerModel&) = delete;
+
+    void continuous(double t,
+                    const double* x,
+                    const double* xd,
+                    const double* u,
+                    const double* p,
+                    double* xdot,
+                    double* xd_next,
+                    double* y,
+                    double* effects);
+
+    void constrain(double t,
+                   const double* x,
+                   const double* xd,
+                   const double* u,
+                   const double* p,
+                   double* x_constrained);
+
+    void discrete(double t,
+                  const double* x,
+                  const double* xd,
+                  const double* u,
+                  const double* p,
+                  double* x_next,
+                  double* xd_next,
+                  double* y,
+                  double* effects);
+
+private:
+    int continuous_mem_ = -1;
+    int constrain_mem_ = -1;
+    int discrete_mem_ = -1;
+
+    std::array<const casadi_real*, {{ CONT_ARG }}> continuous_arg_{};
+    std::array<casadi_real*, {{ CONT_RES }}> continuous_res_{};
+    std::array<casadi_int, {{ CONT_IW }}> continuous_iw_{};
+    std::array<casadi_real, {{ CONT_W }}> continuous_w_{};
+    std::array<const casadi_real*, {{ CONSTRAIN_ARG }}> constrain_arg_{};
+    std::array<casadi_real*, {{ CONSTRAIN_RES }}> constrain_res_{};
+    std::array<casadi_int, {{ CONSTRAIN_IW }}> constrain_iw_{};
+    std::array<casadi_real, {{ CONSTRAIN_W }}> constrain_w_{};
+    std::array<const casadi_real*, {{ DISC_ARG }}> discrete_arg_{};
+    std::array<casadi_real*, {{ DISC_RES }}> discrete_res_{};
+    std::array<casadi_int, {{ DISC_IW }}> discrete_iw_{};
+    std::array<casadi_real, {{ DISC_W }}> discrete_w_{};
+};

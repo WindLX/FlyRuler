@@ -1,0 +1,116 @@
+#include "flyruler_model.hpp"
+
+#include <stdexcept>
+
+namespace {
+// CasADi reports evaluation failures as integer status codes. Translate the
+// boundary once so application code gets a normal C++ exception and generated
+// model methods remain small and deterministic.
+inline void check_status(int status, const char* name) {
+    if (status != 0) {
+        throw std::runtime_error(name);
+    }
+}
+} // namespace
+
+FlyRulerModel::FlyRulerModel() {
+    // Work arrays and memory handles are owned by the wrapper instance. This
+    // avoids heap allocation during continuous/discrete calls and lets users
+    // create one FlyRulerModel per simulation thread when parallel execution
+    // is required.
+    continuous_fn_incref();
+    constrain_fn_incref();
+    discrete_fn_incref();
+
+    continuous_mem_ = continuous_fn_alloc_mem();
+    constrain_mem_ = constrain_fn_alloc_mem();
+    discrete_mem_ = discrete_fn_alloc_mem();
+
+    continuous_fn_init_mem(continuous_mem_);
+    constrain_fn_init_mem(constrain_mem_);
+    discrete_fn_init_mem(discrete_mem_);
+}
+
+FlyRulerModel::~FlyRulerModel() {
+    if (continuous_mem_ >= 0) continuous_fn_free_mem(continuous_mem_);
+    if (constrain_mem_ >= 0) constrain_fn_free_mem(constrain_mem_);
+    if (discrete_mem_ >= 0) discrete_fn_free_mem(discrete_mem_);
+    continuous_fn_decref();
+    constrain_fn_decref();
+    discrete_fn_decref();
+}
+
+void FlyRulerModel::continuous(double t,
+                               const double* x,
+                               const double* xd,
+                               const double* u,
+                               const double* p,
+                               double* xdot,
+                               double* xd_next,
+                               double* y,
+                               double* effects) {
+    continuous_arg_.fill(nullptr);
+    continuous_res_.fill(nullptr);
+    continuous_arg_[0] = &t;
+    continuous_arg_[1] = x;
+    continuous_arg_[2] = xd;
+    continuous_arg_[3] = u;
+    continuous_arg_[4] = p;
+    continuous_res_[0] = xdot;
+    continuous_res_[1] = xd_next;
+    continuous_res_[2] = y;
+    continuous_res_[3] = effects;
+    check_status(
+        continuous_fn(continuous_arg_.data(), continuous_res_.data(),
+                      continuous_iw_.data(), continuous_w_.data(),
+                      continuous_mem_),
+        "continuous_fn failed");
+}
+
+void FlyRulerModel::constrain(double t,
+                              const double* x,
+                              const double* xd,
+                              const double* u,
+                              const double* p,
+                              double* x_constrained) {
+    constrain_arg_.fill(nullptr);
+    constrain_res_.fill(nullptr);
+    constrain_arg_[0] = &t;
+    constrain_arg_[1] = x;
+    constrain_arg_[2] = xd;
+    constrain_arg_[3] = u;
+    constrain_arg_[4] = p;
+    constrain_res_[0] = x_constrained;
+    check_status(
+        constrain_fn(constrain_arg_.data(), constrain_res_.data(),
+                     constrain_iw_.data(), constrain_w_.data(),
+                     constrain_mem_),
+        "constrain_fn failed");
+}
+
+void FlyRulerModel::discrete(double t,
+                             const double* x,
+                             const double* xd,
+                             const double* u,
+                             const double* p,
+                             double* x_next,
+                             double* xd_next,
+                             double* y,
+                             double* effects) {
+    discrete_arg_.fill(nullptr);
+    discrete_res_.fill(nullptr);
+    discrete_arg_[0] = &t;
+    discrete_arg_[1] = x;
+    discrete_arg_[2] = xd;
+    discrete_arg_[3] = u;
+    discrete_arg_[4] = p;
+    discrete_res_[0] = x_next;
+    discrete_res_[1] = xd_next;
+    discrete_res_[2] = y;
+    discrete_res_[3] = effects;
+    check_status(
+        discrete_fn(discrete_arg_.data(), discrete_res_.data(),
+                    discrete_iw_.data(), discrete_w_.data(),
+                    discrete_mem_),
+        "discrete_fn failed");
+}

@@ -1,0 +1,13 @@
+px4_add_module(
+    MODULE modules__{{ MODULE_NAME }}
+    MAIN {{ MODULE_NAME }}
+    STACK_MAIN 4096
+    SRCS
+        {{ MODULE_NAME }}.cpp
+        flyruler_model.cpp
+        combined.c
+    INCLUDES
+        .
+        third_party/casadi/include
+    EXTERNAL
+)

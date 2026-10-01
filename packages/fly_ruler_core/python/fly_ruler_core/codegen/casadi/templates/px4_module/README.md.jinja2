@@ -1,0 +1,25 @@
+# {{ PROJECT_NAME }}
+
+Generated FlyRuler PX4 out-of-tree external module.
+
+## Build with PX4
+
+From a PX4-Autopilot checkout:
+
+```bash
+make px4_sitl EXTERNAL_MODULES_LOCATION={{ OUTPUT_DIR }}
+```
+
+Any PX4 board target can be used if your toolchain supports it.
+
+## Module
+
+The generated module is `modules__{{ MODULE_NAME }}` and exports:
+
+```bash
+{{ MODULE_NAME }} start
+{{ MODULE_NAME }} status
+{{ MODULE_NAME }} stop
+```
+
+The module intentionally does not choose a uORB controller interface for you. Edit `src/modules/{{ MODULE_NAME }}/{{ MODULE_NAME }}.cpp` and connect the generated `FlyRulerModel` step function to the PX4 topics appropriate for your controller level.

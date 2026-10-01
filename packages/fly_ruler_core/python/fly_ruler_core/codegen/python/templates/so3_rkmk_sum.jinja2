@@ -1,0 +1,28 @@
+def _so3_rkmk_sum(x, k_dt):
+    """Compute x + k_dt with RKMK for SO3 states.
+
+    Euclidean states use element-wise addition: ``x_eucl + k_dt_eucl``.
+    SO3 states use right composition with the representation-specific Exp map.
+    """
+    parts = []
+{% for seg in segments %}
+{% if seg.kind == "euclidean" %}
+    parts.append(x[{{ seg.x_start }}:{{ seg.x_end }}] + k_dt[{{ seg.kdt_start }}:{{ seg.kdt_end }}])
+{% elif seg.representation == "Quaternion" %}
+    q_{{ seg.index }} = x[{{ seg.ss }}:{{ seg.se }}]
+    phi_{{ seg.index }} = k_dt[{{ seg.ts }}:{{ seg.te }}]
+    q_new_{{ seg.index }} = _so3_quat_normalize(
+        _so3_quat_multiply(q_{{ seg.index }}, _so3_quat_exp(phi_{{ seg.index }})))
+    parts.append(q_new_{{ seg.index }})
+{% else %}
+    R_{{ seg.index }} = {{ seg.matrix_reshape_expr }}
+    phi_{{ seg.index }} = k_dt[{{ seg.ts }}:{{ seg.te }}]
+    R_new_{{ seg.index }} = R_{{ seg.index }} @ _so3_matrix_exp(phi_{{ seg.index }})
+    parts.append({{ seg.matrix_flatten_expr }})
+{% endif %}
+{% endfor %}
+{% if segments|length == 1 %}
+    return parts[0]
+{% else %}
+    return {{ concat_fn }}
+{% endif %}

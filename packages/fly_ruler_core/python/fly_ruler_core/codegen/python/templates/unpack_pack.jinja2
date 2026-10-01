@@ -1,0 +1,52 @@
+{% for label, items_ in unpack_categories %}
+{% if not items_ %}
+def _unpack_{{ label }}(flat):
+    return {}
+
+{% else %}
+def _unpack_{{ label }}(flat):
+    """Unpack flat {{ label }} vector into {path: value}."""
+    result = {}
+{% for item in items_ %}
+{% if item.needs_reshape %}
+    result[{{ item.path }}] = {{ item.reshape_expr }}
+{% else %}
+    result[{{ item.path }}] = flat[{{ item.start }}:{{ item.start + item.size }}]
+{% endif %}
+{% endfor %}
+    return result
+
+{% endif %}
+{% endfor %}
+{% for label, items_ in pack_categories %}
+def _pack_{{ label }}(data):
+    """Pack {path: value} into flat {{ label }} vector."""
+{% if not items_ %}
+    return {{ zeros0 }}
+
+{% else %}
+    parts = []
+{% for item in items_ %}
+    parts.append({{ item.flatten_expr }})
+{% endfor %}
+    return {{ concat_parts }}
+
+{% endif %}
+{% endfor %}
+def _pack_effects(data):
+    """Pack effects dict into flat vector."""
+{% if not effect_items %}
+    return {{ zeros0 }}
+
+{% else %}
+{% if effect_items %}
+    parts = []
+{% for item in effect_items %}
+    parts.append({{ item.flatten_expr }})
+{% endfor %}
+    return {{ concat_parts }}
+{% else %}
+    return {{ zeros0 }}
+{% endif %}
+
+{% endif %}

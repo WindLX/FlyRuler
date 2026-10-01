@@ -1,0 +1,29 @@
+# Large resources and parameter defaults live in the system artifact instead of
+# this source file. In-memory compilation injects the arrays directly; restored
+# modules follow manifest dependencies to the single shared assets.npz file.
+_EXTERNAL_PAYLOADS = globals().get("_EXTERNAL_PAYLOADS", {})
+
+def _load_payload_array(asset_key):
+    if asset_key in _EXTERNAL_PAYLOADS:
+        return _EXTERNAL_PAYLOADS[asset_key]
+
+    import json as _json
+    from pathlib import Path as _Path
+    import numpy as _np
+
+    backend_dir = _Path(globals().get("__file__", ".")).resolve().parent
+    backend_manifest = _json.loads((backend_dir / "manifest.json").read_text())
+    plan_manifest_path = (
+        backend_dir / backend_manifest["dependencies"]["plan"]
+    ).resolve()
+    plan_manifest = _json.loads(plan_manifest_path.read_text())
+    system_manifest_path = (
+        plan_manifest_path.parent / plan_manifest["dependencies"]["system"]
+    ).resolve()
+    system_manifest = _json.loads(system_manifest_path.read_text())
+    asset_path = (
+        system_manifest_path.parent
+        / system_manifest["files"]["assets"]["path"]
+    ).resolve()
+    with _np.load(asset_path, allow_pickle=False) as payload_file:
+        return payload_file[asset_key]

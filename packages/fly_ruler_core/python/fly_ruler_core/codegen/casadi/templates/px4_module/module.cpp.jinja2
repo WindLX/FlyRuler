@@ -1,0 +1,66 @@
+#include "flyruler_model.hpp"
+
+#include <px4_platform_common/log.h>
+#include <px4_platform_common/px4_config.h>
+#include <px4_platform_common/tasks.h>
+
+#include <array>
+#include <atomic>
+#include <cstring>
+
+namespace {
+std::atomic_bool g_running{false};
+}
+
+extern "C" __EXPORT int {{ MODULE_NAME }}_main(int argc, char* argv[]);
+
+int {{ MODULE_NAME }}_main(int argc, char* argv[]) {
+    if (argc < 2) {
+        PX4_INFO("usage: {{ MODULE_NAME }} {start|stop|status}");
+        return 1;
+    }
+
+    const char* command = argv[1];
+
+    if (!strcmp(command, "start")) {
+        if (g_running.exchange(true)) {
+            PX4_WARN("{{ MODULE_NAME }} already running");
+            return 0;
+        }
+
+        PX4_INFO("{{ MODULE_NAME }} started");
+
+        FlyRulerModel model;
+        std::array<double, FlyRulerModel::N_X> x{};
+        std::array<double, FlyRulerModel::N_XD> xd{};
+        std::array<double, FlyRulerModel::N_U> u{};
+        std::array<double, FlyRulerModel::N_P> p{};
+        std::array<double, FlyRulerModel::N_X> x_next{};
+        std::array<double, FlyRulerModel::N_XD> xd_next{};
+        std::array<double, FlyRulerModel::N_Y> y{};
+        std::array<double, FlyRulerModel::N_E> effects{};
+
+        // TODO: subscribe to uORB input topics, fill x/xd/u/p, call discrete(),
+        // then publish outputs to the controller or actuator topic you choose.
+        model.discrete(0.0, x.data(), xd.data(), u.data(), p.data(),
+                       x_next.data(), xd_next.data(), y.data(), effects.data());
+
+        PX4_INFO("{{ MODULE_NAME }} one-step smoke run completed");
+        g_running.store(false);
+        return 0;
+    }
+
+    if (!strcmp(command, "stop")) {
+        g_running.store(false);
+        PX4_INFO("{{ MODULE_NAME }} stopped");
+        return 0;
+    }
+
+    if (!strcmp(command, "status")) {
+        PX4_INFO("{{ MODULE_NAME }} is %s", g_running.load() ? "running" : "stopped");
+        return 0;
+    }
+
+    PX4_ERR("unknown command: %s", command);
+    return 1;
+}
