@@ -3,7 +3,7 @@ id: IM-31
 kind: work
 group: docs
 title: 隐藏内部实现：API 参考与包导出面只保留公开对象
-status: todo
+status: in_progress
 completion_note: ''
 completion_evidence: ''
 parent: IM-9
@@ -22,7 +22,7 @@ core 与 std 中完全属于内部实现的函数、类、字段与常量目前�
 
 ## 当前下一步
 
-由用户单独安排 agent 实现；本记录的「初步方案 A」与 `/tmp/audit_exposure.py`、`/tmp/im31_surface.py` 的审计读数（core 83 / std 136 个页上非导出对象；16 个零引用内部候选）可供该 agent 直接取用。
+已确认工程部分完成并验收；等待用户确认 examples/catalog.toml 中六个实现模块（47条候选路径）的分类，再收敛其导出/参考及最终覆盖目录并关闭本事项。用户已收到异步确认问题。
 
 ## 初步方案
 
@@ -35,3 +35,9 @@ core 与 std 中完全属于内部实现的函数、类、字段与常量目前�
 ## 进展
 
 - 2026-10-01：用户确认：IM-31（内部实现收敛）由用户单独安排 agent 实现，我这边不再动手；本记录里的「初步方案 A（包根 `__all__` 可达闭包）+ codegen 入口补进 `__all__`」与审计读数保留供该 agent 参考。
+- 2026-10-02：用户已明确授权本轮执行；历史初步方案 A 不作为本轮接口规则，以上已确认方案优先。
+- 2026-10-02：三项确认对象私有化，53个确认公开leaf显式声明导出，Python lowering各leaf明确无公开对象；空列表不屏蔽独立公共子模块。API/漂移回归6 passed、GroundContact9 passed、core/std 770 passed/4 skipped、类型与根包/模型/工具检查、docs完整门禁和最终wheel六环境通过。复核修复了追加导出表时的SO3 projected缩进错误，AST核对确认无其他算法修改。[[IM-34]] 已关闭。
+
+## 已确认方案
+
+用户选择显式 __all__ 与 Python 下划线惯例；空 __all__ 表示无公开对象。支持的子模块独立声明公开面，不以包根闭包裁掉现行子模块接口。PythonModuleGenerator、PythonBackend、GroundPlaneParameters 直接私有化，不保留兼容别名；接受后者 type_id 改名和缓存重新编译，保持路径、布局与数值。保留公共协议、回调、类型别名及结果结构。生成器漂移检查采用临时目录与逐字节比较，复用 [[IM-34]]。

@@ -3,9 +3,9 @@ id: IM-34
 kind: work
 group: docs
 title: 让 api-drift 门禁不依赖 git 未跟踪状态
-status: todo
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: API 漂移检查临时生成与格式化后比较文件集合及内容，不读取 Git 状态，不改正式页面；保留人工导航入口。
+completion_evidence: 2026-10-02：生成器/漂移回归6 passed；在已经处于 M 状态的 core/artifacts.md 对应 Artifact.file 源码签名注入变化，just api-drift exit1；恢复源码后exit0，正式页面字节不变；docs just test 通过。证据：docs/scripts/test_gen_api_reference.py、round-api-drift-injected.log、round-api-drift-restored.log、round-docs-tests.log。
 parent: IM-9
 ---
 
@@ -22,7 +22,7 @@ parent: IM-9
 
 ## 当前下一步
 
-与用户确认路线：把生成结果纳入版本控制（门禁立刻生效，代价是每次改注释都要重新提交生成页），还是把门禁改成「生成到临时目录 + 逐字节 diff」（不依赖 git，但每次运行多花一次生成时间）。确认后实现并留下失败/通过的实测证据。
+已完成；模块参考由 just api 生成，人工 api/index.md 不属于生成结果，其正文和链接仍由文档站测试验收。
 
 ## 来源明细
 

@@ -3,10 +3,10 @@ id: IM-35
 kind: work
 group: core
 title: 加固 wheel scripts 目录的自解包缓存清理
-status: todo
-completion_note: ''
-completion_evidence: ''
-parent: IM-32
+status: done
+completion_note: 构建前重建整个 wheel-data，工具编译不在脚本目录运行；任意残留缓存都被清除，正常 uv 自动同步恢复。
+completion_evidence: 2026-10-02：注入 build/wheel-data/scripts/unexpected-release-cache 后 just build-wheel 通过且残留移除；发行脚本目录仅 fr-graph/fr-plot；根仓与 models/fr_quad 下不使用 UV_NO_SYNC 的 uv run import 均通过。round-local-wheel-build.log 与 round-local-wheel-build-final.log。
+parent: IM-36
 ---
 
 ## 目标
@@ -28,7 +28,7 @@ error: Failed to install: ... Wheel contains an invalid entry (directory) in the
 
 ## 当前下一步
 
-先在 `scripts/build_tools.py` 的 staging 清理逻辑里把「已知缓存名」换成「白名单之外全部删除」，再在 `scripts/build_wheel.py` 的断言失败信息里带上实际条目清单；最后按验收里的三步做一次实测。
+已完成；遇到脚本目录污染先执行 just build-tools 重建发行数据，相关边界已写入 packages/fly_ruler/AGENTS.md。
 
 ## 来源明细
 

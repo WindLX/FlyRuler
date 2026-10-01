@@ -3,9 +3,9 @@ id: IM-30
 kind: work
 group: core
 title: 修复 C++ 工程导出模板与 CasADi 3.8.1 不兼容
-status: todo
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 现有 C++ 导出模板使用 CasADi checkout/release 和引用生命周期；本轮复验通过，无重复实现。
+completion_evidence: 2026-10-02：目标 C++ 导出编译运行测试 1 passed；just test-python-core 578 passed、4 skipped、4 warnings（36.76s）；packages/fly_ruler/build/reports/im30-core-tests.log。
 ---
 
 ## 目标
@@ -15,3 +15,7 @@ completion_evidence: ''
 ## 验收
 
 该测试通过；模板按当前 CasADi 生成代码的函数名与生命周期正确初始化与释放内存；`just test-python-core` 全绿。
+
+## 当前下一步
+
+已完成；后续模板或 CasADi 版本变化继续由现行真实工程编译回归覆盖。
