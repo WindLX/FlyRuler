@@ -17,10 +17,13 @@ def main() -> None:
         ("casadi", fr.backends.casadi),
     ]
     if find_spec("jax") is not None:
-        import jax
-
-        jax.config.update("jax_platform_name", "cpu")
-        jax.config.update("jax_enable_x64", True)
+        fr.configure_jax_runtime(
+            fr.JaxRuntimePolicy(
+                platforms=("cpu",),
+                preallocate=False,
+                enable_x64=True,
+            )
+        )
         backends.append(("jax", fr.backends.jax))
     else:
         print("JAX is not installed; skipping it.")

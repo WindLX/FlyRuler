@@ -7,6 +7,7 @@ import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core import VariableInfo
+from fly_ruler_core._core import PyCompiler
 from fly_ruler_std.libs.units import Force, Pressure
 
 from fr_f16 import (
@@ -41,6 +42,35 @@ def test_compiles_with_numpy() -> None:
     assert "Root.mass::mass_unc" in model.p.keys
     assert "Root.aero::coefficient_unc" in model.p.keys
     assert "Root.propulsion::thrust_unc" in model.p.keys
+
+
+def test_system_level_control_effectiveness_query_resolves_through_plant() -> None:
+    cfg = F16Config.default()
+
+    @fr.system
+    def ControlledPlant() -> None:
+        command = fr.input("u", (4,))
+        disturbance = fr.input("d", (4,))
+        noise = fr.input("n", (23,))
+        plant = cast(fr.SubsystemHandle, F16System(cfg, name="plant"))
+        command >> plant.u
+        disturbance >> plant.d
+        noise >> plant.n
+        effectiveness = fr.jacobian(
+            output=plant.moment_aero,
+            wrt=plant.control_actual,
+            name="control_effectiveness",
+        )
+        fr.export(control_effectiveness=effectiveness)
+
+    builder = cast(fr.PyIrBuilder, ControlledPlant())
+    plan = PyCompiler.compile_from_builder(builder)
+    assert len(plan.jacobian_plans) == 1
+    query = plan.jacobian_plans[0]
+    assert query.output_path == "Root.plant::moment_aero"
+    assert query.wrt_path == "Root.plant::control_actual"
+    assert query.output_shape == [3]
+    assert query.wrt_shape == [4]
 
 
 def test_configuration_rejects_invalid_inertia_and_noise_shapes() -> None:

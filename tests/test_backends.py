@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -52,8 +51,6 @@ def _quat_to_euler(quat: np.ndarray) -> np.ndarray:
 def _compiled_backend(name: str, *, enable_ground: bool = False) -> Any:
     dt = float(BACKEND_REFERENCE["dt"])
     if name == "jax":
-        os.environ["JAX_PLATFORMS"] = "cpu"
-        os.environ["JAX_ENABLE_X64"] = "1"
         pytest.importorskip("jax")
         return fr.Compiler(
             fr.CompilerSpec(backend=fr.backends.jax, integrator="rk4", dt=dt)
