@@ -6,35 +6,49 @@ quaternion, forces in Newtons, and moments in Newton-meters.
 
 from __future__ import annotations
 
-from typing import Literal
-
 import numpy as np
-from fly_ruler_std.libs.units import Force, Inertia, Length, Mass, Moment, Speed
+from fly_ruler_std.libs.units import Angle, Force, Length, Speed
 from pydantic import BaseModel, Field
 
 
 class eVTOLPlantConstants(BaseModel):
     """eVTOL mass, geometry, and inertia constants in SI units."""
 
-    mass: float = Mass.slug_to_kg(636.94)
-    b: float = Length.ft_to_m(30.0)
-    s: float = Length.ft_to_m(1.0) ** 2 * 300.0
-    c_bar: float = Length.ft_to_m(11.32)
-    x_cg_r: float = 0.35
-    x_cg: float = 0.30
-    h_eng: float = Moment.lbf_ft_to_nm(0.0)
+    mass: float = 20.97  # kg
+    b: float = 2.930  # m
+    s: float = 0.97402  # m^2
+    c: float = 0.341  # m
+    # Ixx = 4.1 kg*m^2, Iyy = 6.2 kg*m^2, Izz = 8.7 kg*m^2, Ixz = 0.1 kg*m^2
     inertia: list[list[float]] = Field(
         default_factory=lambda: [
-            [Inertia.slug_ft2_to_kg_m2(9496.0), 0.0, -Inertia.slug_ft2_to_kg_m2(982.0)],
-            [0.0, Inertia.slug_ft2_to_kg_m2(55814.0), 0.0],
-            [
-                -Inertia.slug_ft2_to_kg_m2(982.0),
-                0.0,
-                Inertia.slug_ft2_to_kg_m2(63100.0),
-            ],
+            [4.1, 0.0, -0.1],
+            [0.0, 6.2, 0.0],
+            [-0.1, 0.0, 8.7],
         ]
     )
     inertia_inv: list[list[float]] = Field(default_factory=list)
+    Cp: float = 2
+    alpha0: float = Angle.deg_to_rad(15)
+    M: float = 30
+    # Engine
+    tau_eng: float = 1 / 6
+    D: list[float] = Field(
+        default_factory=lambda: list(
+            map(Length.in_to_m, [24.0, 24.0, 24.0, 24.0, 20.0])
+        )
+    )
+    Tmax: list[float] = Field(
+        default_factory=lambda: [
+            9.466 * 9.8,
+            9.466 * 9.8,
+            9.466 * 9.8,
+            9.466 * 9.8,
+            11.501 * 9.8,
+        ]
+    )
+    Tmin: list[float] = Field(default_factory=lambda: [0.0] * 5)
+    CT: list[float] = Field(default_factory=lambda: [0.9] * 5)
+    RPMMax: float | None = None
 
     def model_post_init(self, __context: object) -> None:
         if not self.inertia_inv:

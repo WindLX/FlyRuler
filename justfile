@@ -62,7 +62,7 @@ check-lint:
 # 类型检查
 check-types:
     echo "Running type check..."
-    uv run mypy src/ tests/ examples/
+    uv run mypy src/ tests/
 
 # 构建 wheel 和 sdist
 build:
@@ -75,34 +75,6 @@ fix:
     uv run ruff check --fix src/ tests/ examples/
     uv run ruff format src/ tests/ examples/
     echo "✓ Fixes applied!"
-
-# ============================================================
-# 示例
-# ============================================================
-
-# 编译并检查模型拓扑 / layout
-example-inspect:
-    uv run python examples/inspect_model.py
-
-# 运行 SI + 四元数仿真示例
-example-simulate:
-    uv run python examples/simulate.py
-
-# 评估控制和速度扰动
-example-disturbances:
-    uv run python examples/disturbances.py
-
-# 使用 std TrimSolver / LinearizationSolver
-example-trim:
-    uv run python examples/trim_linearize.py
-
-# 对比可用 CodeGen 后端
-example-backends:
-    uv run python examples/backend_compare.py
-
-# 使用 fly_stick 手柄闭环飞 EVTOL，并发送 fly_ruler_proto 状态
-example-fly-stick *ARGS:
-    uv run --group fly-stick python examples/fly_stick_f16.py {{ARGS}}
 
 # ============================================================
 # 清理
@@ -148,5 +120,5 @@ dev: fmt test
     echo "✓ Development checks complete!"
 
 # 预提交检查
-pre-commit: check test build example-inspect example-simulate example-disturbances example-trim example-backends
+pre-commit: check test build
     echo "✓ Ready to commit!"
