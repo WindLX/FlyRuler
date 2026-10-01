@@ -1,4 +1,4 @@
-"""Simplified F-16 axial propulsion load with runtime uncertainty."""
+"""带运行时不确定度的简化 F-16 轴向推力载荷。"""
 
 import fly_ruler_core as fr
 
@@ -7,11 +7,13 @@ from fr_f16.config import F16UncertaintyConfig
 
 @fr.block
 def F16Propulsion(cfg: F16UncertaintyConfig) -> None:
-    """Convert actuator thrust into an FRD +X force.
+    """把执行机构推力转换为 FRD +X 方向力。
 
-    The pyf16 plant exposes thrust directly rather than modeling spool dynamics.
-    ``thrust_unc`` therefore represents a bounded relative delivered-thrust
-    error downstream of the actuator state.
+    pyf16 植物直接给出推力而不建模发动机转子动力学，因此 ``thrust_unc``
+    表示执行机构状态下游的有界相对推力误差。
+
+    Args:
+        cfg: 不确定度配置，提供相对扰动上界。
     """
 
     thrust = fr.input("thrust", (1,), unit="N", description="Actuator thrust state")

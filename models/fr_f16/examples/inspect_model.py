@@ -1,4 +1,4 @@
-"""Export F-16 topology, generated source, and vector layout."""
+"""导出 F-16 拓扑、生成源码和向量布局。"""
 
 from pathlib import Path
 from typing import cast

@@ -1,4 +1,4 @@
-"""Tests for quadrotor motor and aerodynamic blocks (Signal-first API)."""
+"""四旋翼电机与气动块（Signal-first API）测试。"""
 
 from __future__ import annotations
 

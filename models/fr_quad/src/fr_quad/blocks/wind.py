@@ -1,15 +1,16 @@
-"""Frame conversion for externally supplied atmospheric wind."""
+"""外部给定大气风的坐标系转换。"""
 
 import fly_ruler_core as fr
 
 
 @fr.block
 def ExternalWind() -> None:
-    """Convert NED wind velocity to FRD with the body-to-NED DCM transpose.
+    """用 body 到 NED 的 DCM 转置把 NED 风速转换到 FRD。
 
-    ``wind_ned`` is the velocity of the air mass relative to the NED frame.
-    The system later computes air-relative vehicle velocity as
-    ``vel_body - wind_body``.
+    Note:
+        输入端口 `wind_ned` 是空气质量点相对 NED 系的速度（m/s），`dcm` 为
+        body 到 NED 的方向余弦矩阵。输出端口 `wind_body` 为 FRD 机体轴下的风速
+        （m/s）；系统随后用 `vel_body - wind_body` 得到相对气流速度。
     """
 
     wind_ned = fr.input(

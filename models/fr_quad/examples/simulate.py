@@ -1,4 +1,4 @@
-"""Run a short fr_quad simulation and save it with Recorder."""
+"""运行一段短的 fr_quad 仿真并用 Recorder 保存。"""
 
 from pathlib import Path
 from typing import cast

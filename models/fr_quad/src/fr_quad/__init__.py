@@ -1,9 +1,9 @@
-"""Public API for the FlyRuler X-frame quadrotor plant.
+"""FlyRuler X 型四旋翼被控对象的公开 API。
 
-The package combines a standard six-degree-of-freedom rigid body with measured
-motor/propeller tables, quadratic yaw reaction torque, NED wind, compliant
-ground contact, runtime uncertainty and a deterministic sensor-vector model.
-Coordinates are NED/FRD and rotor-indexed arrays use ``FR, RL, FL, RR`` order.
+该包把标准六自由度刚体与实测电机/螺旋桨标定表、二次偏航反扭矩、NED 风、
+柔性地面接触、运行时不确定度与确定性传感器向量模型组合在一起。坐标使用
+NED/FRD，四元数为 scalar-first `[w, x, y, z]`（body 相对 NED），旋翼索引
+数组固定使用 `FR, RL, FL, RR` 顺序。
 """
 
 from fr_quad.blocks import (

@@ -1,4 +1,4 @@
-"""Simulate an unpowered quad falling onto the ground model."""
+"""仿真无动力四旋翼落到地面模型的过程。"""
 
 from pathlib import Path
 from typing import cast

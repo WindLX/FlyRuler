@@ -1,13 +1,12 @@
-"""Generate frozen backend trajectory reference data from ``pyf16``.
+"""从 ``pyf16`` 生成冻结的后端轨迹参考数据。
 
-The regular fr_f16 tests read ``tests/data/pyf16_backend_trajectory.npz`` and do
-not import the external ``pyf16`` checkout.  Re-run this script manually when
-the reference scenario changes:
+常规 fr_f16 测试读取 ``tests/data/pyf16_backend_trajectory.npz``，不导入外部
+``pyf16`` 检出。参考场景变化时手动重跑本脚本：
 
     uv run python tests/generate_pyf16_backend_reference.py
 
-Set ``PYF16_PATH=/path/to/pyf16`` when the reference checkout is not at the
-default sibling project path used by this workspace.
+当参考检出不在工作区默认的同级项目路径时，用 ``PYF16_PATH=/path/to/pyf16``
+指定。
 """
 
 from __future__ import annotations

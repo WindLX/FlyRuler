@@ -1,4 +1,4 @@
-"""Ground, uncertainty, wind, and sensor regressions for fr_quad."""
+"""fr_quad 地面、不确定度、风与传感器回归测试。"""
 
 from __future__ import annotations
 

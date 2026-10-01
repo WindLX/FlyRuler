@@ -1,4 +1,4 @@
-"""Compare one fr_quad evaluation across NumPy, CasADi, and optional JAX."""
+"""在 NumPy、CasADi 与可选 JAX 之间比较一次 fr_quad 求值。"""
 
 from importlib.util import find_spec
 from pathlib import Path

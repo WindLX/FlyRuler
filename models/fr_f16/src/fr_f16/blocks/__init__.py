@@ -1,4 +1,4 @@
-"""FlyRuler blocks for the F-16 model."""
+"""F-16 模型使用的 FlyRuler 子系统块。"""
 
 from .actuator import F16Actuator
 from .aero import F16Aero

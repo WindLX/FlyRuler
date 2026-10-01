@@ -1,4 +1,4 @@
-"""Evaluate F-16 wind, Dryden, sensor-noise and uncertainty inputs."""
+"""评估 F-16 的风、Dryden、传感器噪声与不确定度输入。"""
 
 from collections.abc import Mapping
 from typing import Any, cast

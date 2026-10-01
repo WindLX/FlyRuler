@@ -1,4 +1,4 @@
-"""Process-wide numerical backend policy for deterministic quad tests."""
+"""确定性四旋翼测试的全进程数值后端策略。"""
 
 from __future__ import annotations
 

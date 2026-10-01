@@ -1,4 +1,4 @@
-"""Simulate an F-16 takeoff roll or touchdown with shared std ground contact."""
+"""用共享的 std 地面接触仿真 F-16 起飞滑跑或接地。"""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def main(
     dt: Annotated[float, typer.Option(min=0.0001)] = 0.01,
     output_dir: Annotated[Path, typer.Option()] = Path("results/f16_ground"),
 ) -> None:
-    """Run one deterministic runway-relative F-16 scenario."""
+    """运行一个确定性的跑道相对 F-16 场景。"""
 
     if scenario not in {"takeoff", "touchdown"}:
         raise typer.BadParameter("scenario must be takeoff or touchdown")

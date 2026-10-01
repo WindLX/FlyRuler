@@ -1,1 +1,1 @@
-"""Executable and testable F-16 examples."""
+"""可执行且可测试的 F-16 示例。"""

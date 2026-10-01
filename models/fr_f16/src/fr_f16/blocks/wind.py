@@ -1,4 +1,4 @@
-"""F-16 wind subsystem composed from standard FlyRuler wind blocks."""
+"""由标准 FlyRuler 风块组合而成的 F-16 风子系统。"""
 
 import fly_ruler_core as fr
 from fly_ruler_std.blocks.wind import (
@@ -15,7 +15,11 @@ from fr_f16.config import F16Config
 
 @fr.block
 def F16WindParameters(cfg: F16Config) -> None:
-    """Expose runtime wind parameters with compile-time configured defaults."""
+    """暴露运行时风参数，默认值来自编译期配置。
+
+    Args:
+        cfg: F-16 配置，提供风速、风向和湍流强度的默认值。
+    """
 
     speed = fr.param("wind_speed", (1,), default=[cfg.wind.wind_speed], unit="m/s")
     direction = fr.param(
@@ -29,10 +33,13 @@ def F16WindParameters(cfg: F16Config) -> None:
 
 @fr.system
 def F16Wind(cfg: F16Config) -> None:
-    """Combine shear-corrected steady wind and gated Dryden turbulence.
+    """组合剪切修正后的稳态风与带门控的 Dryden 湍流。
 
-    Dryden airspeed is based on body velocity magnitude, not wind-corrected TAS,
-    so the wind subsystem cannot form an algebraic feedback loop through aero.
+    Dryden 的空速取机体系速度模长而非风修正后的 TAS，因此风子系统不会通过
+    气动通道形成代数反馈环。
+
+    Args:
+        cfg: F-16 配置，提供风场与 Dryden 参数。
     """
 
     altitude = fr.input("altitude", (1,), unit="m")

@@ -1,9 +1,8 @@
-"""Validated configuration for the SI, NED/FRD FlyRuler F-16 model.
+"""SI、NED/FRD 的 FlyRuler F-16 模型校验配置。
 
-All public quantities use SI units. The HIFI tables retain their original
-NASA/pyf16 axes and units; conversion happens only at the aerodynamic lookup
-boundary. Runtime wind, sensor-noise and uncertainty inputs are deterministic:
-the caller supplies standardized samples or relative perturbations explicitly.
+所有公开量使用 SI 单位。HIFI 表保留原始 NASA/pyf16 坐标轴与单位，只在气动
+查表边界做换算。运行时风、传感器噪声和不确定度输入都是确定性的：调用方显式
+提供标准化样本或相对扰动。
 """
 
 from __future__ import annotations
@@ -20,21 +19,30 @@ from fly_ruler_std.libs.units import (
     Inertia,
     Length,
     Mass,
-    Moment,
     Pressure,
     Speed,
 )
 from pydantic import BaseModel, Field, field_validator
 
 F16AtmosphereModel = Literal["pyf16", "atmos76"]
+"""大气模型选择：`pyf16` 复刻源模型实现，`atmos76` 使用 US Standard 1976。"""
 
 
 class F16PlantConstants(BaseModel):
-    """Nominal rigid-body and aerodynamic-reference constants in SI units.
+    """SI 单位的标称刚体与气动参考常数。
 
-    The inertia tensor is expressed about the center of mass in FRD axes. Its
-    off-diagonal entries keep their algebraic matrix signs rather than storing
-    unsigned products of inertia.
+    惯量张量在 FRD 机体系下相对质心定义，非对角项保留矩阵的代数符号，
+    而不是存储无符号的惯性积。
+
+    Attributes:
+        mass: 标称质量 ``[kg]``，须为正。
+        b: 翼展 ``[m]``，须为正。
+        s: 机翼参考面积 ``[m^2]``，须为正。
+        c_bar: 平均气动弦长 ``[m]``，须为正。
+        x_cg_r: 气动参考点纵向位置，以平均弦长归一化。
+        x_cg: 实际质心纵向位置，以平均弦长归一化。
+        inertia: 3x3 FRD 惯量张量 ``[kg*m^2]``。
+        inertia_inv: 惯量逆矩阵 ``[1/(kg*m^2)]``，留空时由 ``inertia`` 求逆。
     """
 
     mass: float = Field(default=Mass.slug_to_kg(636.94), gt=0.0)  # kg
@@ -43,7 +51,6 @@ class F16PlantConstants(BaseModel):
     c_bar: float = Field(default=Length.ft_to_m(11.32), gt=0.0)  # Mean chord [m].
     x_cg_r: float = 0.35
     x_cg: float = 0.30
-    h_eng: float = Moment.lbf_ft_to_nm(0.0)
     inertia: list[list[float]] = Field(
         default_factory=lambda: [
             [Inertia.slug_ft2_to_kg_m2(9496.0), 0.0, -Inertia.slug_ft2_to_kg_m2(982.0)],
@@ -58,7 +65,14 @@ class F16PlantConstants(BaseModel):
     inertia_inv: list[list[float]] = Field(default_factory=list)
 
     def model_post_init(self, __context: object) -> None:
-        """Validate the FRD inertia tensor and derive its inverse when omitted."""
+        """校验 FRD 惯量张量，并在未提供时求逆。
+
+        Args:
+            __context: pydantic 传入的初始化上下文，本方法不使用。
+
+        Raises:
+            ValueError: 惯量形状不是 3x3、含非有限值、不对称或非正定。
+        """
 
         inertia = np.asarray(self.inertia, dtype=np.float64)
         if inertia.shape != (3, 3):
@@ -74,7 +88,30 @@ class F16PlantConstants(BaseModel):
 
 
 class F16ControlLimits(BaseModel):
-    """Control limits in SI units: [thrust_N, ele_rad, ail_rad, rud_rad]."""
+    """SI 单位的控制限幅 ``[thrust_N, ele_rad, ail_rad, rud_rad]``。
+
+    Attributes:
+        thrust_cmd_limit_top: 推力上限 ``[N]``。
+        thrust_cmd_limit_bottom: 推力下限 ``[N]``。
+        thrust_rate_limit: 推力变化率上限 ``[N/s]``。
+        ele_cmd_limit_top: 升降舵上限 ``[rad]``。
+        ele_cmd_limit_bottom: 升降舵下限 ``[rad]``。
+        ele_rate_limit: 升降舵速率上限 ``[rad/s]``。
+        ail_cmd_limit_top: 副翼上限 ``[rad]``。
+        ail_cmd_limit_bottom: 副翼下限 ``[rad]``。
+        ail_rate_limit: 副翼速率上限 ``[rad/s]``。
+        rud_cmd_limit_top: 方向舵上限 ``[rad]``。
+        rud_cmd_limit_bottom: 方向舵下限 ``[rad]``。
+        rud_rate_limit: 方向舵速率上限 ``[rad/s]``。
+        alpha_limit_top: 气动迎角上限 ``[rad]``。
+        alpha_limit_bottom: 迎角下限 ``[rad]``。
+        beta_limit_top: 侧滑角上限 ``[rad]``。
+        beta_limit_bottom: 侧滑角下限 ``[rad]``。
+        lower: 四通道位置下限打包 ``[N, rad, rad, rad]``。
+        upper: 四通道位置上限打包 ``[N, rad, rad, rad]``。
+        rates: 四通道速率上限打包 ``[N/s, rad/s, rad/s, rad/s]``。
+        gains: 四通道一阶执行机构增益打包。
+    """
 
     thrust_cmd_limit_top: float = Force.lbf_to_n(19000.0)
     thrust_cmd_limit_bottom: float = Force.lbf_to_n(1000.0)
@@ -95,6 +132,11 @@ class F16ControlLimits(BaseModel):
 
     @property
     def lower(self) -> list[float]:
+        """返回四通道位置下限 ``[N, rad, rad, rad]``。
+
+        Returns:
+            顺序为推力、升降舵、副翼、方向舵的下限列表。
+        """
         return [
             self.thrust_cmd_limit_bottom,
             self.ele_cmd_limit_bottom,
@@ -104,6 +146,11 @@ class F16ControlLimits(BaseModel):
 
     @property
     def upper(self) -> list[float]:
+        """返回四通道位置上限 ``[N, rad, rad, rad]``。
+
+        Returns:
+            顺序为推力、升降舵、副翼、方向舵的上限列表。
+        """
         return [
             self.thrust_cmd_limit_top,
             self.ele_cmd_limit_top,
@@ -113,6 +160,11 @@ class F16ControlLimits(BaseModel):
 
     @property
     def rates(self) -> list[float]:
+        """返回四通道速率上限 ``[N/s, rad/s, rad/s, rad/s]``。
+
+        Returns:
+            顺序为推力、升降舵、副翼、方向舵的速率上限列表。
+        """
         return [
             self.thrust_rate_limit,
             self.ele_rate_limit,
@@ -122,15 +174,28 @@ class F16ControlLimits(BaseModel):
 
     @property
     def gains(self) -> list[float]:
+        """返回四通道一阶执行机构增益。
+
+        Returns:
+            顺序为推力、升降舵、副翼、方向舵的增益 ``[1.0, 20.2, 20.2, 20.2]``。
+        """
         return [1.0, 20.2, 20.2, 20.2]
 
 
 class F16InitialCondition(BaseModel):
-    """Default SI initial condition converted from the common pyf16 case.
+    """由通用 pyf16 算例换算得到的默认 SI 初始条件。
 
-    ``pos_ned`` and ``vel_body`` use NED and FRD respectively. Euler angles are
-    only a human-editable initialization form; the compiled state stores the
-    scalar-first body-to-NED quaternion returned by :attr:`quat`.
+    ``pos_ned`` 使用 NED，``vel_body`` 使用 FRD。欧拉角只是便于人工编辑的
+    初始化形式；编译后的状态存的是 ``quat`` 属性给出的标量在前 body-to-NED
+    四元数。
+
+    Attributes:
+        pos_ned: NED 位置 ``[m]``。
+        vel_body: FRD 机体系速度 ``[m/s]``。
+        euler: 欧拉角 ``[rad]``，顺序 ``[roll, pitch, yaw]``。
+        omega_body: FRD 机体角速度 ``[rad/s]``。
+        control: 初始控制 ``[thrust_N, elevator_rad, aileron_rad, rudder_rad]``。
+        quat: 由 ``euler`` 换算的标量在前 body-to-NED 四元数 ``[w, x, y, z]``。
     """
 
     pos_ned: list[float] = Field(
@@ -147,6 +212,11 @@ class F16InitialCondition(BaseModel):
 
     @property
     def quat(self) -> list[float]:
+        """返回标量在前的 body-to-NED 四元数 ``[w, x, y, z]``。
+
+        Returns:
+            由 ``euler`` 换算得到的四元数列表，标量分量在首位。
+        """
         phi, theta, psi = self.euler
         cp, sp = np.cos(phi * 0.5), np.sin(phi * 0.5)
         ct, st = np.cos(theta * 0.5), np.sin(theta * 0.5)
@@ -160,12 +230,19 @@ class F16InitialCondition(BaseModel):
 
 
 class F16WindConfig(BaseModel):
-    """Steady-wind, wind-shear and Dryden defaults.
+    """稳态风、风切变与 Dryden 默认值。
 
-    ``wind_direction`` is radians clockwise from NED North. Runtime parameters
-    expose wind speed, direction and turbulence level without recompilation.
-    The Dryden shaping filter uses the configured wing span from plant
-    constants and keeps its low/high-altitude calibration here.
+    ``wind_direction`` 是从 NED 正北顺时针量取的弧度。运行时参数可以在不重新
+    编译的情况下调整风速、风向和湍流强度。Dryden 成形滤波器使用植物常数中
+    配置的翼展，并在此保留低/高空标定参数。
+
+    Attributes:
+        runway_altitude: NED 参考跑道高度 ``[m]``。
+        wind_speed: 参考稳态风速 ``[m/s]``，非负。
+        wind_direction: 平均风向 ``[rad]``，从正北顺时针。
+        turbulence_level: Dryden 湍流强度，取值范围 0~7。
+        wind_speed_low: Dryden 低空风速输入 ``[m/s]``，须为正。
+        scale_length_high: Dryden 高空尺度长度 ``[m]``，须为正。
     """
 
     runway_altitude: float = 0.0  # NED reference runway altitude [m].
@@ -179,22 +256,36 @@ class F16WindConfig(BaseModel):
 
 
 class F16UncertaintyConfig(BaseModel):
-    """Common bound for runtime dimensionless relative perturbations.
+    """运行时无量纲相对扰动共用的上界。
 
-    Every uncertainty ``delta`` scales a nominal quantity by ``1 + delta``.
-    The compiled model clips inputs symmetrically to ``relative_limit``.
+    每个不确定度 ``delta`` 都以 ``1 + delta`` 缩放标称量，编译后的模型把
+    输入对称裁剪到 ``relative_limit``。
+
+    Attributes:
+        relative_limit: 相对扰动上界，取值范围 0~0.5 且须为正。
     """
 
     relative_limit: float = Field(default=0.5, gt=0.0, le=0.5)
 
 
 class F16SensorNoiseConfig(BaseModel):
-    """One-sigma scales for the fixed 23-channel sensor vector.
+    """固定 23 通道传感器向量的一倍标准差尺度。
 
-    The model computes ``measurement = truth + std * sample`` and never draws
-    random numbers internally. Position/velocity use NED; Euler, gyro and
-    specific force follow FRD conventions. Control order is thrust, elevator,
-    aileron and rudder, with mixed units ``[N, rad, rad, rad]``.
+    模型计算 ``measurement = truth + std * sample``，内部从不生成随机数。
+    位置/速度使用 NED；欧拉角、陀螺和比力遵循 FRD 约定。控制量顺序为推力、
+    升降舵、副翼和方向舵，混合单位 ``[N, rad, rad, rad]``。
+
+    Attributes:
+        position_std: NED 位置标准差 ``[m]``，3 元非负。
+        velocity_std: NED 速度标准差 ``[m/s]``，3 元非负。
+        euler_std: 欧拉角标准差 ``[rad]``，3 元非负。
+        gyro_std: 陀螺标准差 ``[rad/s]``，3 元非负。
+        specific_force_std: 比力标准差 ``[m/s^2]``，3 元非负。
+        alpha_std: 迎角标准差 ``[rad]``，非负。
+        beta_std: 侧滑角标准差 ``[rad]``，非负。
+        tas_std: 真空速标准差 ``[m/s]``，非负。
+        qbar_std: 动压标准差 ``[Pa]``，非负。
+        control_std: 控制量标准差 ``[N, rad, rad, rad]``，4 元非负。
     """
 
     position_std: list[float] = Field(default_factory=lambda: [0.05, 0.05, 0.10])
@@ -219,6 +310,17 @@ class F16SensorNoiseConfig(BaseModel):
     )
     @classmethod
     def validate_vector3_std(cls, value: list[float]) -> list[float]:
+        """校验三元传感器标准差为有限非负值。
+
+        Args:
+            value: 待校验的 3 元标准差列表。
+
+        Returns:
+            校验通过时原样返回该列表。
+
+        Raises:
+            ValueError: 长度不是 3，或存在非有限值或负值。
+        """
         if len(value) != 3 or any(
             not np.isfinite(item) or item < 0.0 for item in value
         ):
@@ -231,6 +333,17 @@ class F16SensorNoiseConfig(BaseModel):
     @field_validator("control_std")
     @classmethod
     def validate_control_std(cls, value: list[float]) -> list[float]:
+        """校验四元控制标准差为有限非负值。
+
+        Args:
+            value: 待校验的 4 元标准差列表。
+
+        Returns:
+            校验通过时原样返回该列表。
+
+        Raises:
+            ValueError: 长度不是 4，或存在非有限值或负值。
+        """
         if len(value) != 4 or any(
             not np.isfinite(item) or item < 0.0 for item in value
         ):
@@ -238,7 +351,12 @@ class F16SensorNoiseConfig(BaseModel):
         return value
 
     def flat_std(self) -> list[float]:
-        """Return scales in the public 23-channel ``clean_y/y`` order."""
+        """按公开的 23 通道 ``clean_y/y`` 顺序返回尺度。
+
+        Returns:
+            位置、速度、欧拉角、陀螺、比力、迎角、侧滑角、TAS、动压与控制的
+            23 元拼接列表。
+        """
 
         return [
             *self.position_std,
@@ -255,7 +373,18 @@ class F16SensorNoiseConfig(BaseModel):
 
 
 class F16Config(BaseModel):
-    """Top-level configuration grouped by physical subsystem."""
+    """按物理子系统分组的顶层配置。
+
+    Attributes:
+        constants: 标称刚体与气动参考常数。
+        limits: 控制限幅与速率。
+        initial: 默认初始条件。
+        wind: 风与 Dryden 配置。
+        ground: 地面接触配置，默认按 JSBSim F-16A 起落架数据换算。
+        uncertainty: 相对不确定度上界。
+        sensor_noise: 23 通道传感器噪声尺度。
+        atmosphere: 空气数据模型，``"pyf16"``（默认）或 ``"atmos76"``。
+    """
 
     constants: F16PlantConstants = Field(default_factory=F16PlantConstants)
     limits: F16ControlLimits = Field(default_factory=F16ControlLimits)
@@ -276,6 +405,14 @@ class F16Config(BaseModel):
 
     @classmethod
     def default(cls, *, enable_ground: bool = False) -> "F16Config":
+        """返回默认配置，可选择启用地面接触。
+
+        Args:
+            enable_ground: 为 ``True`` 时把 ``ground.enabled`` 置为真。
+
+        Returns:
+            新建的 ``F16Config`` 实例。
+        """
         cfg = cls()
         cfg.ground.enabled = enable_ground
         return cfg
@@ -284,7 +421,14 @@ class F16Config(BaseModel):
 def _build_ground_config(
     constants: F16PlantConstants,
 ) -> GroundContactConfig:
-    """Convert the public JSBSim F-16A wheel and strut data to FRD/SI."""
+    """把公开的 JSBSim F-16A 机轮与支柱数据换算到 FRD/SI。
+
+    Args:
+        constants: 植物常数，用于由全机重量反解静支撑载荷。
+
+    Returns:
+        含前轮和左右主轮的 ``GroundContactConfig``。
+    """
 
     inch_to_m = Length.ft_to_m(1.0) / 12.0
     source_cg = np.array([-193.0, 0.0, -5.1])

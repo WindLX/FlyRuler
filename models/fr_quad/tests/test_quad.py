@@ -1,4 +1,4 @@
-"""Tests for the quadcopter model (Signal-first API)."""
+"""四旋翼模型（Signal-first API）测试。"""
 
 import fly_ruler_core as fr
 import numpy as np

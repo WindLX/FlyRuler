@@ -1,4 +1,4 @@
-"""Evaluate several fr_quad command and wind disturbances."""
+"""评估若干 fr_quad 指令与风扰动场景。"""
 
 from pathlib import Path
 from typing import cast

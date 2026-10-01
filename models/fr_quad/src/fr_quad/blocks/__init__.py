@@ -1,8 +1,7 @@
-"""Reusable physical and observation blocks exported by :mod:`fr_quad`.
+"""fr_quad 导出的可复用物理与观测块。
 
-Configuration classes are re-exported here for compatibility with existing
-model-building code; their definitions and unit conventions live in
-:mod:`fr_quad.config`.
+配置类为兼容既有建模代码在此重新导出；其定义与单位约定位于
+`fr_quad.config`。
 """
 
 from fly_ruler_std.blocks.physics import GroundContact

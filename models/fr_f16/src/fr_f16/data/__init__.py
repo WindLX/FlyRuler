@@ -1,1 +1,1 @@
-"""Packaged pyf16 aerodynamic data tables."""
+"""打包的 pyf16 气动数据表。"""

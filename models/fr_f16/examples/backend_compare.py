@@ -1,4 +1,4 @@
-"""Compare one F-16 evaluation across NumPy, CasADi, and optional JAX."""
+"""对比一次 F-16 求值在 NumPy、CasADi 和可选 JAX 后端下的结果。"""
 
 from importlib.util import find_spec
 from time import perf_counter

@@ -1,19 +1,19 @@
-"""Fly the F-16 interactively with fly_stick and stream it to fly_ruler_proto.
+"""用 fly_stick 交互式驾驶 F-16，并把状态发送到 fly_ruler_proto。
 
-This example intentionally keeps fly_stick and fly_ruler_proto_python optional.
-For a real joystick + server run:
+本示例有意把 fly_stick 与 fly_ruler_proto_python 保持为可选依赖。真实手柄
+加服务端运行（在 models/fr_f16 下，`just setup-stick` 用 `--with-editable`
+引入两个可选依赖）：
 
-    uv sync --group fly-stick
-    uv run --group fly-stick python examples/fly_stick_f16.py
+    just setup-stick
+    just example-fly-stick
 
-For a dependency-free smoke test:
+无依赖冒烟测试：
 
     uv run python examples/fly_stick_f16.py --dry-run --no-stick --no-proto
 
-The default runtime backend is native: the model is compiled with the CasADi
-backend, then lowered to a cached C++/pybind11 extension via
-fly_ruler_core.codegen.  Use ``--backend numpy`` or ``--backend casadi`` for
-debugging the Python runtime path.
+默认运行时后端是 native：先用 CasADi 后端编译模型，再经
+fly_ruler_core.codegen 降级为带缓存的 C++/pybind11 扩展。调试纯 Python
+运行时路径时用 ``--backend numpy`` 或 ``--backend casadi``。
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from types import FrameType
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 import fly_ruler_core as fr
 import numpy as np
@@ -96,7 +96,7 @@ def map_stick_to_command(
     invert_throttle: bool,
     control_scale: float,
 ) -> np.ndarray:
-    """Map normalized stick axes to the F-16 command vector."""
+    """把归一化手柄轴映射为 F-16 控制向量。"""
 
     limits = cfg.limits
     roll = axes.roll if invert_roll else -axes.roll
@@ -322,7 +322,7 @@ class Options:
 async def _open_stick(args: Options) -> tuple[Any | None, Any | None]:
     if args.no_stick:
         return None, None
-    fly_stick = _optional_import("fly_stick", "uv sync --group fly-stick")
+    fly_stick = _optional_import("fly_stick", "just setup-stick")
     desc = fly_stick.DeviceDescription.from_toml(str(args.profile))
     pool = fly_stick.PyDevicePool(
         device_descs={args.logical_name: desc},
@@ -366,7 +366,7 @@ async def main_async(args: Options) -> int:
     proto = None
     client = None
     if not args.no_proto:
-        proto = _optional_import("fly_ruler_proto_python", "uv sync --group fly-stick")
+        proto = _optional_import("fly_ruler_proto_python", "just setup-stick")
         initial_state = build_proto_state(
             proto,
             output,
@@ -532,7 +532,7 @@ def main(
     no_proto: Annotated[bool, typer.Option("--no-proto")] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
 ) -> int:
-    """Run the F-16 realtime stick simulation."""
+    """运行 F-16 实时手柄仿真。"""
     return asyncio.run(
         main_async(
             Options(

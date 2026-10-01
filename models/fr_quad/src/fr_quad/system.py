@@ -1,10 +1,8 @@
-"""Top-level wiring for the FlyRuler six-degree-of-freedom quadrotor.
+"""FlyRuler 六自由度四旋翼的顶层接线。
 
-World quantities use NED axes and body quantities use FRD axes.  The quaternion
-state is scalar-first ``[w, x, y, z]`` and represents body attitude relative to
-NED.  Rigid-body equations and SO(3) integration are delegated to the standard
-FlyRuler ``RigidBody6DOFQuaternion`` block; this module only assembles the
-physical subsystems.
+世界量使用 NED 轴，机体系量使用 FRD 轴；四元数状态为 scalar-first
+`[w, x, y, z]`，表示 body 相对 NED 的姿态。刚体方程与 SO(3) 积分委托给标准
+`RigidBody6DOFQuaternion` 块，本模块只负责装配各物理子系统。
 """
 
 from __future__ import annotations
@@ -36,18 +34,22 @@ _DEFAULT_CONFIG = QuadRotorConfig()
 
 @fr.system
 def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
-    """Assemble the complete plant and export truth/measurement signals.
+    """装配完整被控对象并导出真值与测量信号。
 
-    Signal flow is::
+    Args:
+        cfg: 四旋翼配置，提供质量、惯量、动力标定、地面接触与传感器噪声参数。
 
-        motor command -> motor lag -> RPM -> propeller force/moment --+
-        NED wind -> FRD relative airspeed -> body drag ---------------+-> rigid body
-        gravity + four-point ground contact --------------------------+
-        rigid-body truth + specific force + RPM -> sensor vector
+    Note:
+        信号流为：电机指令 -> 电机滞后 -> RPM -> 螺旋桨力与力矩；NED 风 -> FRD
+        相对气流速度 -> 机体阻力；重力与四点地面接触载荷；以上汇总后进入刚体，
+        刚体真值、比力与 RPM 再组成传感器向量。
 
-    ``motor_cmds`` uses the fixed rotor order ``FR, RL, FL, RR``.  Sensor noise
-    is an explicit standardized input so deterministic, stochastic and HITL
-    callers can share exactly the same plant model.
+        根输入端口：
+        - `motor_cmds`：`(4,)` 归一化电机指令，固定旋翼顺序 `FR, RL, FL, RR`。
+        - `wind_ned`：`(3,)` 外部给定 NED 风速，m/s。
+        - `sensor_noise`：`(19,)` 固定 19 通道布局的标准化噪声。
+
+        传感器噪声是显式输入，因此确定性、随机与 HITL 调用方共享同一个被控对象。
     """
 
     motor_cmds = fr.input(
@@ -162,22 +164,42 @@ def build_initial_state(
     altitude_agl_m: float = 0.0,
     motor_rpm: float | None = None,
 ) -> np.ndarray:
-    """Build a level, stationary state at the requested ground clearance.
+    """在指定离地高度构造水平静止的初始状态。
 
     Args:
-        model: Compiled ``QuadSystem`` whose full variable paths are used.
-        cfg: Configuration used to compile ``model``.
-        altitude_agl_m: Clearance between the lowest configured contact point
-            and the ground plane.  Zero places the points at their static
-            spring preload, not at center-of-mass altitude zero.
-        motor_rpm: Optional common initial rotor speed.  ``None`` selects the
-            configured nominal hover-like RPM; zero is useful for drop tests.
+        model: 编译后的 `QuadSystem`，其完整变量路径用于组装状态。
+        cfg: 编译 `model` 时使用的配置。
+        altitude_agl_m: 最低配置接触点到地面的间隙，m，必须非负；取 0 时接触点
+            位于静态弹簧预压位置，而不是重心高度为零。
+        motor_rpm: 可选的四旋翼统一初始转速，rpm；`None` 使用配置的标称近似
+            悬停转速，取 0 适合落震试验。
 
-    With contact enabled at zero clearance, the center of mass is shifted down
-    by the static spring penetration ``mg/(N*k)`` so four contacts balance
-    nominal weight only when ``motor_rpm=0``.  A nonzero initial rotor state
-    adds lift and is therefore not a ground equilibrium.  The returned
-    quaternion is scalar-first identity.
+    Returns:
+        `np.ndarray` 初始状态向量，四元数为 scalar-first 单位四元数。
+
+    Raises:
+        ValueError: `altitude_agl_m` 为负时抛出。
+
+    Note:
+        在启用接触且间隙为零时，重心会因静态弹簧压缩 `mg/(N*k)` 下移，使四个
+        接触点只在 `motor_rpm=0` 时平衡标称重力。非零初始转速会额外产生升力，
+        因此不是地面平衡态。
+
+    Examples:
+        ```python
+        from typing import cast
+
+        import fly_ruler_core as fr
+
+        from fr_quad import QuadSystem, build_initial_state, load_config
+
+        cfg = load_config("models/fr_quad/config.toml")
+        ir = cast(fr.PyIrBuilder, QuadSystem(cfg, name="Root"))
+        model = fr.Compiler(
+            fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+        ).compile(ir)
+        x0 = build_initial_state(model, cfg, altitude_agl_m=1.0)
+        ```
     """
 
     if altitude_agl_m < 0.0:

@@ -1,4 +1,4 @@
-"""Process-wide numerical backend policy for deterministic F-16 tests."""
+"""为确定性 F-16 测试设置的进程级数值后端策略。"""
 
 from __future__ import annotations
 

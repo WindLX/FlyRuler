@@ -1,4 +1,4 @@
-"""Runtime-adjustable mass properties for robustness and Monte Carlo studies."""
+"""可在运行时调整的质量特性，用于鲁棒性与蒙特卡洛研究。"""
 
 import fly_ruler_core as fr
 
@@ -7,12 +7,22 @@ from fr_quad.config import QuadRotorConfig
 
 @fr.block
 def MassProperties(cfg: QuadRotorConfig) -> None:
-    """Scale nominal mass/inertia and provide an analytic inverse tensor.
+    """按相对扰动缩放标称质量与惯量，并给出解析逆张量。
 
-    The six inertia perturbations correspond to the independent entries of a
-    symmetric FRD tensor.  Mirrored off-diagonal terms share one perturbation so
-    symmetry is preserved.  This block assumes the configured uncertainty bound
-    is small enough to keep the resulting tensor positive definite.
+    六个惯量扰动对应 FRD 对称张量的独立分量；镜像的非对角项共享同一个扰动，
+    从而保持对称性。该块假定配置的不确定度上界足够小，使缩放后的张量仍正定。
+
+    Args:
+        cfg: 四旋翼配置，提供标称质量、标称惯量与不确定度上界。
+
+    Note:
+        运行时参数：`mass_unc` 为 `(1,)` 无量纲相对质量扰动，`inertia_unc` 为
+        `(6,)` 相对惯量扰动 `[xx, yy, zz, xy, xz, yz]`，两者都裁剪到
+        `±relative_limit`（默认 0.5）。
+
+        输出端口：`mass` 为 `(1,)` 不确定质量（kg）；`inertia` 为 `(3, 3)`
+        不确定对称惯量矩阵（kg*m^2）；`inertia_inv` 为 `(3, 3)` 逆惯量矩阵
+        （1/(kg*m^2)）。
     """
 
     limit = cfg.uncertainty.relative_limit

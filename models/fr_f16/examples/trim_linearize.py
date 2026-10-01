@@ -1,10 +1,8 @@
-"""Trim and linearize F-16 with the standard FlyRuler runtime APIs.
+"""用标准 FlyRuler 运行时 API 对 F-16 配平并线性化。
 
-The std TrimSolver and LinearizationSolver require a CasADi-compiled model.  For
-this SI/quaternion F-16 example we keep the flight condition fixed and use the
-trim solve to make the actuator and LEF internal states consistent.  That mirrors
-the practical workflow for linearizing around a known operating point without
-over-constraining the full 6DOF dynamics.
+std 的 TrimSolver 和 LinearizationSolver 需要 CasADi 编译的模型。这个
+SI/四元数 F-16 示例固定飞行条件，用配平求解让执行机构和 LEF 内部状态一致，
+复现了在已知工作点附近线性化而不对完整 6DOF 动力学过度约束的实用流程。
 """
 
 from __future__ import annotations

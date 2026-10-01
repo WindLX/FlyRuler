@@ -1,4 +1,4 @@
-"""F-16 HIFI aerodynamic load block."""
+"""F-16 HIFI 气动载荷块。"""
 
 from __future__ import annotations
 
@@ -15,7 +15,16 @@ from ..model import AtmosResult, atmos76_si, pyf16_atmos_si
 
 
 class AeroCoefficients(NamedTuple):
-    """F-16 coefficient order used by pyf16."""
+    """pyf16 使用的 F-16 气动系数顺序。
+
+    Attributes:
+        c_x: 轴向力系数 CX。
+        c_z: 法向力系数 CZ。
+        c_m: 俯仰力矩系数 Cm。
+        c_y: 侧向力系数 CY。
+        c_n: 偏航力矩系数 Cn。
+        c_l: 滚转力矩系数 Cl。
+    """
 
     c_x: Signal
     c_z: Signal
@@ -26,7 +35,19 @@ class AeroCoefficients(NamedTuple):
 
 
 class AeroLoads(NamedTuple):
-    """F-16 aerodynamic loads and derived air-data in SI units."""
+    """SI 单位的 F-16 气动载荷与派生大气数据。
+
+    Attributes:
+        coefficients: 6 元系数向量 ``[CX, CZ, Cm, CY, Cn, Cl]``。
+        force_body: FRD 机体力 ``[N]``。
+        moment_body: FRD 机体力矩 ``[N*m]``。
+        mach: 马赫数。
+        qbar_pa: 动压 ``[Pa]``。
+        ps_pa: 静压 ``[Pa]``。
+        tas: 真空速 ``[m/s]``。
+        alpha: 迎角 ``[rad]``。
+        beta: 侧滑角 ``[rad]``。
+    """
 
     coefficients: Signal
     force_body: Signal
@@ -40,6 +61,19 @@ class AeroLoads(NamedTuple):
 
 
 def _atmosphere(cfg: F16Config, altitude_m: Signal, tas_mps: Signal) -> AtmosResult:
+    """按配置选择 pyf16 或 atmos76 大气模型。
+
+    Args:
+        cfg: F-16 配置，``atmosphere`` 决定使用哪套空气数据模型。
+        altitude_m: 海拔高度 ``[m]``。
+        tas_mps: 真空速 ``[m/s]``。
+
+    Returns:
+        含马赫数、动压和静压的 ``AtmosResult``。
+
+    Raises:
+        ValueError: 配置了不支持的大气模型名称。
+    """
     if cfg.atmosphere == "pyf16":
         return pyf16_atmos_si(altitude_m, tas_mps)
     if cfg.atmosphere == "atmos76":
@@ -54,7 +88,18 @@ def _interp(
     shape: tuple[int, ...],
     *args: Any,
 ) -> Signal:
-    """Declare and call a scalar interpolation table."""
+    """声明并调用一张标量插值表。
+
+    Args:
+        name: 插值器名称，需在模型中唯一。
+        axes: 各插值轴的 ``.dat`` 文件名列表，顺序与查表维度一致。
+        file_name: 表值文件名。
+        shape: 表值张量形状，元素总数为表值个数。
+        *args: 按轴顺序传入的查询坐标，单位与表轴一致。
+
+    Returns:
+        标量插值结果 ``Signal``。
+    """
     return fr.resource.interpolator(
         name,
         grid_points=[load_vector(axis) for axis in axes],
@@ -66,6 +111,16 @@ def _interp(
 def _hifi_base(
     alpha_deg: Signal, beta_deg: Signal, elevator_deg: Any
 ) -> tuple[Signal, ...]:
+    """查表得到基准六分量系数 ``(CX, CZ, Cm, CY, Cn, Cl)``。
+
+    Args:
+        alpha_deg: 迎角 ``[deg]``。
+        beta_deg: 侧滑角 ``[deg]``。
+        elevator_deg: 升降舵偏角 ``[deg]``；取 0 时用于生成 LEF 增量基准。
+
+    Returns:
+        基准系数元组 ``(cx, cz, cm, cy, cn, cl)``。
+    """
     cx = _interp(
         "cx0120",
         [ALPHA1, BETA1, DH1],
@@ -131,7 +186,23 @@ def hifi_coefficients(
     control: Signal,
     d_lef_rad: Signal,
 ) -> AeroCoefficients:
-    """Compute HIFI coefficients from SI state/control signals."""
+    """由 SI 状态与控制信号计算 HIFI 系数。
+
+    查表前把弧度换算为度，并按 pyf16 的 LEF、阻尼、副翼、方向舵和 ``eta``
+    修正项组合成总系数。
+
+    Args:
+        cfg: F-16 配置，提供几何常数与重心纵向位置。
+        tas_mps: 真空速 ``[m/s]``。
+        alpha_rad: 迎角 ``[rad]``。
+        beta_rad: 侧滑角 ``[rad]``。
+        omega_body: FRD 机体角速度 ``[rad/s]``，顺序 ``[p, q, r]``。
+        control: 实际控制 ``[thrust_N, elevator_rad, aileron_rad, rudder_rad]``。
+        d_lef_rad: 前缘襟翼偏角 ``[rad]``，对应 0~25 deg 行程。
+
+    Returns:
+        六分量气动系数 ``AeroCoefficients``。
+    """
 
     const = cfg.constants
     alpha_deg = fr.math.degrees(alpha_rad)
@@ -380,7 +451,20 @@ def aero_loads(
     d_lef_rad: Signal,
     coefficient_scale: Signal,
 ) -> AeroLoads:
-    """Compute uncertain HIFI loads from air-relative FRD kinematics."""
+    """由空气相对 FRD 运动计算含不确定度的 HIFI 载荷。
+
+    Args:
+        cfg: F-16 配置，提供气动参考量与迎角/侧滑角限幅。
+        vel_air_body: 空气相对速度，FRD ``[m/s]``。
+        omega_air_body: 空气相对角速度，FRD ``[rad/s]``。
+        altitude_m: 海拔高度 ``[m]``。
+        control: 实际控制 ``[thrust_N, elevator_rad, aileron_rad, rudder_rad]``。
+        d_lef_rad: 前缘襟翼偏角 ``[rad]``。
+        coefficient_scale: 六分量系数的逐项相对缩放因子。
+
+    Returns:
+        SI 单位的载荷与大气数据 ``AeroLoads``。
+    """
 
     tas, alpha, beta = body_vel_to_aero_regularized(vel_air_body, speed_epsilon=1.0e-3)
     alpha = fr.math.clip(
@@ -422,11 +506,17 @@ def aero_loads(
 
 @fr.block
 def F16Aero(cfg: F16Config) -> None:
-    """Compute uncertain F-16 HIFI force/moment from air-relative motion.
+    """由空气相对运动计算含不确定度的 F-16 HIFI 力与力矩。
 
-    The six relative coefficient perturbations follow the exported pyf16 order
-    ``[CX, CZ, Cm, CY, Cn, Cl]``. Zero perturbation preserves the nominal HIFI
-    lookup result exactly.
+    六个相对系数扰动遵循导出的 pyf16 顺序 ``[CX, CZ, Cm, CY, Cn, Cl]``；
+    零扰动精确保留标称 HIFI 查表结果。
+
+    Args:
+        cfg: F-16 配置，提供大气模型、几何常数与不确定度上界。
+
+    Note:
+        输入 ``control`` 顺序为 ``[thrust_N, ele_rad, ail_rad, rud_rad]``；
+        力/力矩装配把系数顺序映射回 FRD ``[X, Y, Z]``/``[L, M, N]``。
     """
 
     vel_body = fr.input("vel_body", (3,), unit="m/s")

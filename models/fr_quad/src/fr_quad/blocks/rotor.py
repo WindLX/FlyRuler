@@ -1,13 +1,9 @@
-"""Motor/propeller dynamics and aerodynamic loads for the X-frame quadrotor.
+"""X 型四旋翼的电机/螺旋桨动力学与气动载荷。
 
-The model uses PX4-compatible FRD body axes: ``+x`` forward, ``+y`` right and
-``+z`` down.  Rotor thrust therefore acts along body ``-z``.  The fixed rotor
-order used by every four-element signal in this module is::
-
-    0 front-right    1 rear-left    2 front-left    3 rear-right
-
-Keeping this order visible is important: it determines both the roll/pitch arm
-signs and the yaw reaction-torque signs consumed by the HITL actuator mapping.
+模型使用与 PX4 兼容的 FRD 机体轴：`+x` 向前、`+y` 向右、`+z` 向下，因此
+螺旋桨推力沿机体 `-z` 方向。本模块中所有四元素信号一律使用固定旋翼顺序：
+`0` 右前（FR）、`1` 左后（RL）、`2` 左前（FL）、`3` 右后（RR）。该顺序同时
+决定滚转/俯仰力臂符号与偏航反扭矩符号，必须与 HITL 执行机构映射保持一致。
 """
 
 import fly_ruler_core as fr
@@ -19,24 +15,26 @@ _DEFAULT_CONFIG = QuadRotorConfig()
 
 
 @fr.block
-def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
-    """Map normalized commands to RPM and apply first-order motor dynamics.
+def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
+    """把归一化指令映射为 RPM 并施加一阶电机动力学。
 
-    For each rotor, the command path is::
+    Args:
+        cfg: 四旋翼配置，提供指令与 PWM 区间、PWM 到 RPM 标定表和电机时间常数。
 
-        command [-1, 1] -> nominal PWM -> PWM/RPM table -> target RPM
-        d(rpm)/dt = (target_rpm - rpm) / motor_time_constant
+    Note:
+        每个旋翼的指令路径为 `command [-1, 1] -> 名义 PWM -> PWM/RPM 标定表
+        -> 目标 RPM`，转速按 `d(rpm)/dt = (target_rpm - rpm) /
+        motor_time_constant` 演化。
 
-    The FlyRuler linear interpolator extrapolates beyond the calibration table.
-    ``pwm_saturation_*`` bounds that extrapolation domain.  Low-PWM extrapolation
-    is useful for reaching motor-off below the first measured running point, but
-    its negative result is clipped to zero before entering the motor dynamics.
-    The state constraint provides a second nonnegative guard after integration.
+        FlyRuler 线性插值器会在标定表之外外推，`pwm_saturation_min` 与
+        `pwm_saturation_max` 限定该外推区间。向低 PWM 外推可用于到达第一个
+        实测运行点以下的电机停车状态，但外推得到的负值会在进入电机动力学前
+        截断为零；状态约束在积分后再提供第二重非负保护。
 
-    Ports:
-        motor_cmds: ``(4,)`` normalized commands in fixed rotor order.
-        motor_rpms: ``(4,)`` nonnegative rotor-speed state, in RPM.
-        motor_rpms_out: ``(4,)`` state pass-through used by aero/sensors.
+        端口：
+        - `motor_cmds`：`(4,)` 归一化指令，固定旋翼顺序，取值 `[-1, 1]`。
+        - `motor_rpms`：`(4,)` 非负转速状态，rpm。
+        - `motor_rpms_out`：`(4,)` 状态直通，供气动与传感器使用，rpm。
     """
     motor_cmds = fr.input(
         "motor_cmds", (4,), description="Normalized motor commands [-1,1]"
@@ -56,7 +54,7 @@ def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
     pwm_interp = fr.resource.interpolator(
         "pwm_to_rpm",
         grid_points=[np.array(cfg.pwm_to_rpm_breakpoints)],
-        values=np.array(cfg.pwm_to_rpm_values),
+        values=np.array(cfg.pwm_to_rpm_table),
         method="linear",
     )
     t0 = pwm_interp(pwm[0])
@@ -83,23 +81,29 @@ def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
 
 
 @fr.block
-def QuadRotorAerodynamics(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
-    """Convert rotor RPM and relative airspeed into FRD force and moment.
+def QuadRotorAerodynamics(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
+    """由旋翼转速与相对气流速度计算 FRD 力与力矩。
 
-    Per-rotor thrust comes from the measured RPM/thrust table.  Roll and pitch
-    moments are ``r_i x F_i`` for an X frame.  Propeller reaction torque uses
-    ``Q_i = direction_i * k_Q * omega_i**2``; ``direction_i`` is the sign of
-    the torque acting on the *airframe*, not merely a drawing of prop rotation.
+    Args:
+        cfg: 四旋翼配置，提供 RPM 到推力标定表、力臂、反扭矩系数、旋向与阻力系数。
 
-    The block also applies a lumped axis-wise quadratic fuselage drag.  It does
-    not model rotor inflow, blade flapping, ground effect or gyroscopic rotor
-    inertia.  Ground contact is a separate block in :mod:`fr_quad.system`.
+    Note:
+        单旋翼推力来自实测 RPM/推力标定表，并在叠加运行时不确定度之前裁剪到
+        `[0, thrust_saturation_max]`；X 型的滚转与俯仰力矩为 `r_i x F_i`。
+        螺旋桨反扭矩为 `Q_i = direction_i * k_Q * omega_i**2`，其中
+        `direction_i` 是作用在机体上的扭矩符号，而不是桨叶旋转方向的图示。
 
-    Ports:
-        motor_rpms: ``(4,)`` rotor speeds in RPM, in fixed rotor order.
-        vel_air_body: ``(3,)`` air-relative FRD velocity in m/s.
-        force_body: ``(3,)`` total propeller plus drag force in FRD, N.
-        moment_body: ``(3,)`` roll/pitch/yaw moment in FRD, N*m.
+        运行时参数 `thrust_unc`、`drag_unc` 与 `torque_unc` 分别是单旋翼推力、
+        按轴阻力与单旋翼反扭矩的相对扰动，默认全零并裁剪到 `±relative_limit`。
+
+        该块还叠加按轴的二次机体阻力，不建模旋翼入流、桨叶挥舞、地面效应与
+        旋翼陀螺惯量；地面接触由 `fr_quad.system` 中的独立块处理。
+
+        端口：
+        - `motor_rpms`：`(4,)` 旋翼转速，rpm，固定旋翼顺序。
+        - `vel_air_body`：`(3,)` 相对气流 FRD 速度，m/s。
+        - `force_body`：`(3,)` 螺旋桨推力与阻力合力，FRD，N。
+        - `moment_body`：`(3,)` 滚转、俯仰与反扭矩力矩，FRD，N*m。
     """
     motor_rpms = fr.input(
         "motor_rpms", (4,), unit="rpm", description="Rotor speeds in fixed order"
@@ -149,7 +153,7 @@ def QuadRotorAerodynamics(cfg: QuadRotorConfig = _DEFAULT_CONFIG):
     thrust_interp = fr.resource.interpolator(
         "rpm_to_thrust",
         grid_points=[np.array(cfg.rpm_to_thrust_breakpoints)],
-        values=np.array(cfg.rpm_to_thrust_values),
+        values=np.array(cfg.rpm_to_thrust_table),
         method="linear",
     )
     th0 = (

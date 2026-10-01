@@ -1,18 +1,26 @@
-"""F-16 control actuator block."""
+"""F-16 控制执行机构块。"""
 
 from __future__ import annotations
 
+import fly_ruler_core as fr
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 
 from fr_f16.config import F16ControlLimits
 
 
-def F16Actuator(limits: F16ControlLimits, name: str = "actuator"):
-    """Create first-order thrust/elevator/aileron/rudder actuator dynamics.
+def F16Actuator(limits: F16ControlLimits, name: str = "actuator") -> fr.BlockHandle:
+    """创建一阶推力/升降舵/副翼/方向舵执行机构动力学。
 
-    Channel order is fixed as ``[thrust_N, elevator_rad, aileron_rad,
-    rudder_rad]``. Gains, rate limits and position limits come from one config,
-    while std ``SimpleActuator`` owns saturation and state integration.
+    通道顺序固定为 ``[thrust_N, elevator_rad, aileron_rad, rudder_rad]``。
+    增益、速率限制和位置限制都来自同一份配置，饱和与状态积分交由 std 的
+    ``SimpleActuator``。
+
+    Args:
+        limits: 控制限幅配置，含位置上下限 ``[N, rad, rad, rad]``、速率和增益。
+        name: 子系统实例名，默认为 ``"actuator"``。
+
+    Returns:
+        std ``SimpleActuator`` 子系统句柄。
     """
 
     return SimpleActuator(

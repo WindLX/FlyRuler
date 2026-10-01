@@ -1,9 +1,8 @@
-"""Top-level SI F-16 plant wiring in NED navigation and FRD body axes.
+"""NED 导航、FRD 机体系下的顶层 SI F-16 植物装配。
 
-The scalar-first quaternion represents body attitude relative to NED. HIFI
-aerodynamics consume air-relative velocity/rates; std owns wind shaping and
-rigid-body equations, while model-specific blocks own F-16 tables, actuators,
-mass uncertainty, propulsion and the documented sensor vector.
+标量在前的四元数表示机体相对 NED 的姿态。HIFI 气动消耗空气相对速度与角速度；
+风成形和刚体方程由 std 负责，而 F-16 专有表、执行机构、质量不确定度、推力和
+文档化的传感器向量由本包各块负责。
 """
 
 from __future__ import annotations
@@ -35,7 +34,15 @@ _DEFAULT_CONFIG = F16Config.default()
 
 
 def _pyf16_qbar_ps(altitude_m: float, tas_mps: float) -> tuple[float, float]:
-    """Return qbar and static pressure in consistent pyf16 psf units."""
+    """返回 pyf16 psf 单位下自洽的动压与静压。
+
+    Args:
+        altitude_m: 海拔高度 ``[m]``。
+        tas_mps: 真空速 ``[m/s]``。
+
+    Returns:
+        ``(qbar, ps)``，两者同为 psf 单位。
+    """
 
     altitude_ft = Length.m_to_ft(altitude_m)
     velocity_fps = Speed.mps_to_fps(tas_mps)
@@ -48,7 +55,15 @@ def _pyf16_qbar_ps(altitude_m: float, tas_mps: float) -> tuple[float, float]:
 
 
 def _atmos76_qbar_ps(altitude_m: float, tas_mps: float) -> tuple[float, float]:
-    """Return qbar and static pressure in consistent SI units."""
+    """返回 SI 单位下自洽的动压与静压。
+
+    Args:
+        altitude_m: 海拔高度 ``[m]``，内部按对流层顶截断。
+        tas_mps: 真空速 ``[m/s]``。
+
+    Returns:
+        ``(qbar_pa, ps_pa)``，两者同为 Pa。
+    """
 
     r_air = 287.05287
     earth_radius = 6_356_766.0
@@ -73,7 +88,20 @@ def initial_lef(
     alpha_rad: float,
     atmosphere: F16AtmosphereModel = "pyf16",
 ) -> float:
-    """Compute steady leading-edge flap angle in radians."""
+    """计算配平状态下的前缘襟翼角。
+
+    Args:
+        altitude_m: 海拔高度 ``[m]``。
+        tas_mps: 真空速 ``[m/s]``。
+        alpha_rad: 迎角 ``[rad]``。
+        atmosphere: 空气数据模型，``"pyf16"`` 或 ``"atmos76"``。
+
+    Returns:
+        前缘襟翼角 ``[rad]``，裁剪到 0~25 deg 等效范围。
+
+    Raises:
+        ValueError: ``atmosphere`` 不是支持的模型名。
+    """
 
     if atmosphere == "pyf16":
         qbar, ps = _pyf16_qbar_ps(altitude_m, tas_mps)
@@ -88,11 +116,26 @@ def initial_lef(
 
 @fr.system
 def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
-    """Assemble the complete F-16 plant, disturbances and observations.
+    """组装完整的 F-16 植物、扰动与观测。
 
-    ``u`` is ``[thrust_N, elevator_rad, aileron_rad, rudder_rad]``. ``d`` is
-    the four-channel Dryden white-noise excitation and ``n`` is standardized
-    noise for the fixed 23-channel ``clean_y/y`` sensor layout.
+    ``u`` 为 ``[thrust_N, elevator_rad, aileron_rad, rudder_rad]``，``d`` 为
+    四通道 Dryden 白噪声激励，``n`` 为固定 23 通道 ``clean_y/y`` 传感器布局的
+    标准化噪声。地面接触只在 ``cfg.ground.enabled`` 为真时接入。
+
+    Args:
+        cfg: 完整 F-16 配置，默认使用模块级 ``_DEFAULT_CONFIG``。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fr_f16 import F16Config, F16System
+
+        cfg = F16Config.default()
+        builder = F16System(cfg, name="Root")
+        model = fr.Compiler(
+            fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+        ).compile(builder)
+        ```
     """
 
     u = fr.input(
@@ -248,7 +291,29 @@ def build_initial_state(
     model: fr.CompiledModel[Any],
     cfg: F16Config = _DEFAULT_CONFIG,
 ) -> np.ndarray:
-    """Build the 27-element nominal state using complete variable paths."""
+    """用完整变量路径构建 27 元标称初始状态。
+
+    Args:
+        model: 已编译的 F-16 模型。
+        cfg: 提供初始位置、速度、四元数、角速度和舵面的配置。
+
+    Returns:
+        27 元 ``float64`` 状态向量，含 ``Root.lef::lef``、
+        ``Root.lef::feedback_state`` 和
+        ``Root.wind.dryden::u_gw/v_gw/w_gw/p_gw/q_gw/r_gw`` 六个 Dryden 内部状态。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fr_f16 import F16Config, F16System, build_initial_state
+
+        cfg = F16Config.default()
+        model = fr.Compiler(
+            fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+        ).compile(F16System(cfg, name="Root"))
+        x0 = build_initial_state(model, cfg)
+        ```
+    """
 
     pos = np.asarray(cfg.initial.pos_ned, dtype=np.float64)
     vel = np.asarray(cfg.initial.vel_body, dtype=np.float64)
@@ -287,7 +352,30 @@ def build_input(
     dryden_noise: list[float] | np.ndarray | None = None,
     sensor_noise: list[float] | np.ndarray | None = None,
 ) -> np.ndarray:
-    """Build the complete ``u/d/n`` vector with deterministic zero defaults."""
+    """构建完整的 ``u/d/n`` 向量，缺省为确定性零值。
+
+    Args:
+        model: 已编译的 F-16 模型。
+        command: 4 元控制 ``[thrust_N, elevator_rad, aileron_rad, rudder_rad]``；
+            为 ``None`` 时使用默认初始舵面。
+        dryden_noise: 4 元 Dryden 白噪声输入；为 ``None`` 时取零。
+        sensor_noise: 23 元标准化传感器噪声；为 ``None`` 时取零。
+
+    Returns:
+        按 ``model.u`` 布局拼接的 ``u/d/n`` 向量。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fr_f16 import F16Config, F16System, build_input
+
+        cfg = F16Config.default()
+        model = fr.Compiler(
+            fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+        ).compile(F16System(cfg, name="Root"))
+        u0 = build_input(model, cfg.initial.control)
+        ```
+    """
 
     if command is None:
         command = _DEFAULT_CONFIG.initial.control
@@ -315,12 +403,36 @@ def build_ground_initial_state(
     altitude_agl_m: float = 0.0,
     sink_rate_mps: float = 0.0,
 ) -> np.ndarray:
-    """Build a runway-relative state for ground roll or touchdown.
+    """构建用于地面滑跑或接地的跑道相对状态。
 
-    ``forward_speed_mps`` is horizontal speed along NED North and
-    ``sink_rate_mps`` is positive NED Down speed. They are rotated into FRD
-    before populating the rigid-body state, so a pitched ground attitude does
-    not create an unintended climb or sink rate.
+    ``forward_speed_mps`` 是沿 NED 正北的水平速度，``sink_rate_mps`` 是正的
+    NED 下降速度。两者在写入刚体状态前旋转到 FRD，因此带俯仰的接地姿态不会
+    产生非预期的爬升或下沉。
+
+    Args:
+        model: 已编译的 F-16 模型。
+        cfg: F-16 配置，提供植物常数与地面接触几何。
+        forward_speed_mps: 沿 NED 正北的水平速度 ``[m/s]``，须有限且非负。
+        altitude_agl_m: 离地高度 ``[m]``，须有限且非负。
+        sink_rate_mps: NED 下降速度 ``[m/s]``，须有限且非负。
+
+    Returns:
+        27 元 ``float64`` 状态向量。
+
+    Raises:
+        ValueError: 任一标量输入非有限或为负。
+
+    Examples:
+        ```python
+        import fly_ruler_core as fr
+        from fr_f16 import F16Config, F16System, build_ground_initial_state
+
+        cfg = F16Config.default(enable_ground=True)
+        model = fr.Compiler(
+            fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
+        ).compile(F16System(cfg, name="Root"))
+        x0 = build_ground_initial_state(model, cfg, forward_speed_mps=50.0)
+        ```
     """
 
     if not np.isfinite(forward_speed_mps) or forward_speed_mps < 0.0:

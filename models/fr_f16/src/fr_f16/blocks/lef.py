@@ -1,4 +1,4 @@
-"""Leading-edge flap dynamics with SI inputs and radian state."""
+"""以 SI 输入、弧度状态实现的前缘襟翼动力学。"""
 
 from __future__ import annotations
 
@@ -12,6 +12,19 @@ from fr_f16.model import AtmosResult, atmos76_si, pyf16_atmos_si
 def _atmosphere(
     cfg: F16Config, altitude_m: fr.Signal, tas_mps: fr.Signal
 ) -> AtmosResult:
+    """按配置选择 pyf16 或 atmos76 大气模型。
+
+    Args:
+        cfg: F-16 配置，``atmosphere`` 决定使用哪套空气数据模型。
+        altitude_m: 海拔高度 ``[m]``。
+        tas_mps: 真空速 ``[m/s]``。
+
+    Returns:
+        含马赫数、动压和静压的 ``AtmosResult``。
+
+    Raises:
+        ValueError: 配置了不支持的大气模型名称。
+    """
     if cfg.atmosphere == "pyf16":
         return pyf16_atmos_si(altitude_m, tas_mps)
     if cfg.atmosphere == "atmos76":
@@ -21,12 +34,14 @@ def _atmosphere(
 
 @fr.block
 def LeadingEdgeFlap(cfg: F16Config) -> None:
-    """Preserve the pyf16 leading-edge-flap feedback and actuator dynamics.
+    """复现 pyf16 的前缘襟翼反馈与作动动力学。
 
-    Public air-data inputs are SI/radian, but the empirical feedback law uses
-    degrees and the original qbar/static-pressure ratio. The stored LEF state
-    remains radians; ``feedback_state`` remains degrees to avoid changing the
-    source law's numerical state definition.
+    对外空气数据输入是 SI/弧度，但经验反馈律使用度和原始的动压/静压比值。
+    存储的 LEF 状态保持弧度，``feedback_state`` 保持度，以免改变源律的数值
+    状态定义。
+
+    Args:
+        cfg: F-16 配置，提供大气模型选择。
     """
 
     altitude = fr.input("altitude", (1,), unit="m")

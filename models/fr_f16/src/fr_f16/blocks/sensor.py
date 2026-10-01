@@ -1,19 +1,22 @@
-"""Deterministic 23-channel F-16 observation model."""
+"""确定性的 23 通道 F-16 观测模型。"""
 
 import fly_ruler_core as fr
 
 from fr_f16.config import F16SensorNoiseConfig
 
 SENSOR_DIM = 23
+"""观测向量的通道数：位置、速度、欧拉角、角速度、比力各 3 路，加 5 个标量。"""
 
 
 @fr.block
 def F16Sensor(cfg: F16SensorNoiseConfig) -> None:
-    """Assemble truth and add externally supplied standardized noise.
+    """组装真值并叠加外部提供的标准化噪声。
 
-    Layout is position, NED velocity, Euler, gyro, specific force, alpha, beta,
-    TAS, qbar and actual controls. Sampling, random seeds, bias and correlation
-    remain caller responsibilities rather than hidden model state.
+    通道顺序为位置、NED 速度、欧拉角、陀螺、比力、迎角、侧滑角、TAS、动压
+    和实际控制量。采样、随机种子、零偏与相关性由调用方负责，不隐藏为模型状态。
+
+    Args:
+        cfg: 23 通道一倍标准差尺度配置。
     """
 
     position = fr.input("position", (3,), unit="m")

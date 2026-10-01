@@ -1,9 +1,8 @@
-"""Validated configuration schema and TOML loader for :mod:`fr_quad`.
+"""fr_quad 的校验配置模型与 TOML 加载器。
 
-All physical quantities use SI units except explicitly named RPM/PWM values.
-Coordinate-valued settings follow NED world axes and FRD body axes.  The TOML
-file remains the human-editable source of truth; these Pydantic models provide
-defaults for programmatic use and reject structurally invalid configurations.
+除显式标注为 RPM/PWM 的量外，所有物理量使用 SI 单位；坐标类设置遵循 NED
+世界轴与 FRD 机体轴。TOML 文件仍是可人工编辑的事实源，这些 Pydantic 模型只为
+程序化使用提供默认值，并拒绝结构非法的配置。
 """
 
 from __future__ import annotations
@@ -21,7 +20,11 @@ from pydantic import BaseModel, Field, field_validator
 
 
 def _default_ground_config() -> GroundContactConfig:
-    """Build the symmetric four-skid configuration used by the quadrotor."""
+    """构造四旋翼使用的对称四点滑橇地面接触配置。
+
+    Returns:
+        启用接触的 `GroundContactConfig`，四个接触点相对重心前后、左右对称。
+    """
 
     points = (
         ("front_right", [0.074, 0.093, 0.08]),
@@ -48,21 +51,34 @@ def _default_ground_config() -> GroundContactConfig:
 
 
 class UncertaintyConfig(BaseModel):
-    """Common bound for dimensionless runtime parameter perturbations.
+    """运行时无量纲参数扰动的统一上界。
 
-    A perturbation ``delta`` scales a nominal value by ``1 + delta``.  The
-    actual parameter ports are declared by the mass and aerodynamic blocks.
+    扰动 `delta` 把标称值缩放为 `1 + delta`；实际参数端口由质量块与气动块声明。
+
+    Attributes:
+        relative_limit: 扰动绝对值上界，无量纲，取值 `(0, 0.5]`，默认 0.5。
     """
 
     relative_limit: float = Field(default=0.5, gt=0.0, le=0.5)
 
 
 class SensorNoiseConfig(BaseModel):
-    """One-sigma scales for the externally supplied 19-channel noise vector.
+    """外部 19 通道噪声向量的 1σ 缩放系数。
 
-    The model itself does not generate random values.  It receives standardized
-    samples and computes ``measurement = truth + std * sample``.  Position and
-    velocity are NED; Euler angles and gyro/specific force use FRD conventions.
+    模型自身不生成随机值，而是接收标准化样本并按
+    `measurement = truth + std * sample` 计算测量值。位置与速度位于 NED，
+    欧拉角、陀螺与比力遵循 FRD 约定。
+
+    Attributes:
+        position_std: NED 位置 1σ，`(3,)`，m，逐元素非负，默认
+            `[0.05, 0.05, 0.10]`。
+        velocity_std: NED 速度 1σ，`(3,)`，m/s，逐元素非负，默认 `[0.02] * 3`。
+        euler_std: FRD 欧拉角 1σ，`(3,)`，rad，逐元素非负，默认 `[0.002] * 3`。
+        gyro_std: FRD 机体角速度 1σ，`(3,)`，rad/s，逐元素非负，默认
+            `[0.001] * 3`。
+        specific_force_std: FRD 比力 1σ，`(3,)`，m/s^2，逐元素非负，默认
+            `[0.02] * 3`。
+        rpm_std: 四个旋翼转速 1σ，`(4,)`，rpm，逐元素非负，默认 `[5.0] * 4`。
     """
 
     position_std: list[float] = Field(default_factory=lambda: [0.05, 0.05, 0.10])
@@ -81,6 +97,18 @@ class SensorNoiseConfig(BaseModel):
     )
     @classmethod
     def validate_vector3_std(cls, value: list[float]) -> list[float]:
+        """校验三维标准差向量由 3 个有限的非负值组成。
+
+        Args:
+            value: 待校验的标准差列表。
+
+        Returns:
+            通过校验的原列表。
+
+        Raises:
+            ValueError: 长度不为 3，或存在非有限值、负值。
+        """
+
         if len(value) != 3 or any(
             not math.isfinite(item) or item < 0.0 for item in value
         ):
@@ -92,6 +120,18 @@ class SensorNoiseConfig(BaseModel):
     @field_validator("rpm_std")
     @classmethod
     def validate_rpm_std(cls, value: list[float]) -> list[float]:
+        """校验四个旋翼转速的标准差向量由 4 个有限的非负值组成。
+
+        Args:
+            value: 待校验的标准差列表。
+
+        Returns:
+            通过校验的原列表。
+
+        Raises:
+            ValueError: 长度不为 4，或存在非有限值、负值。
+        """
+
         if len(value) != 4 or any(
             not math.isfinite(item) or item < 0.0 for item in value
         ):
@@ -99,10 +139,11 @@ class SensorNoiseConfig(BaseModel):
         return value
 
     def flat_std(self) -> list[float]:
-        """Return standard deviations in the public sensor-vector order.
+        """按公开传感器向量顺序返回各通道标准差。
 
-        Layout: position ``0:3``, velocity ``3:6``, Euler ``6:9``, gyro
-        ``9:12``, specific force ``12:15`` and rotor RPM ``15:19``.
+        Returns:
+            `(19,)` 标准差列表，通道顺序为位置 `0:3`、速度 `3:6`、欧拉角
+            `6:9`、角速度 `9:12`、比力 `12:15` 和旋翼转速 `15:19`。
         """
 
         return [
@@ -116,10 +157,41 @@ class SensorNoiseConfig(BaseModel):
 
 
 class QuadRotorConfig(BaseModel):
-    """Complete nominal vehicle, propulsion and environment configuration.
+    """完整的标称机体、动力与环境配置。
 
-    Rotor-indexed arrays always use ``[front-right, rear-left, front-left,
-    rear-right]``.  The model is an X-frame quadrotor in FRD axes.
+    旋翼索引数组一律使用 `[右前, 左后, 左前, 右后]` 顺序；模型为 FRD 轴下的
+    X 型四旋翼。
+
+    Attributes:
+        pwm_to_rpm_breakpoints: PWM 到 RPM 标定表断点，`(10,)`，微秒级 PWM，升序。
+        pwm_to_rpm_table: PWM 到 RPM 标定表取值，`(10,)`，rpm。
+        rpm_to_thrust_breakpoints: RPM 到推力标定表断点，`(10,)`，rpm，升序。
+        rpm_to_thrust_table: RPM 到推力标定表取值，`(10,)`，N。
+        motor_time_constant: 一阶电机时间常数，s，默认 0.02。
+        initial_rpm: 默认初始转速，rpm，默认 5271.2117152035735。
+        cmd_min: 归一化指令下界，无量纲，默认 -1.0。
+        cmd_max: 归一化指令上界，无量纲，默认 1.0。
+        pwm_min: 指令下界对应的名义 PWM，默认 1000.0。
+        pwm_max: 指令上界对应的名义 PWM，默认 2000.0。
+        pwm_saturation_min: PWM 外推区间下界，默认 0.0。
+        pwm_saturation_max: PWM 外推区间上界，默认 2400.0。
+        thrust_saturation_max: 单旋翼标称推力上限，N，默认 13.72。
+        arm_length: 重心到旋翼的水平距离，m，默认 0.205。
+        rpm_to_rads_gain: RPM 到 rad/s 的换算增益 `2*pi/60`，默认
+            0.104719755119660。
+        z_torque_coefficient: 反扭矩系数 `k_Q`，N*m/(rad/s)^2，默认 1.779e-07。
+        motor_directions: 四个旋翼反扭矩在机体 `+Z` 上的符号，默认
+            `[1.0, 1.0, -1.0, -1.0]`。
+        drag_coefficient: 等效轴向阻力系数，kg/m，默认 0.073。
+        drag_speed_epsilon: 二次阻力导数的正则化速度尺度，m/s，必须大于 0，
+            默认 1.0e-3。
+        mass: 标称刚体质量，kg，默认 1.612868879。
+        inertia: FRD 重心惯量张量，`(3, 3)`，kg*m^2，必须对称且正定。
+        inertia_inv: 逆惯量张量，`(3, 3)`，1/(kg*m^2)；留空时由
+            `model_post_init` 自动求逆。
+        ground: 四点地面接触配置，默认见 `_default_ground_config`。
+        uncertainty: 运行时参数扰动上界。
+        sensor_noise: 19 通道传感器噪声 1σ 缩放。
     """
 
     # Static ESC/motor calibration.  Breakpoints are PWM-like microsecond
@@ -138,7 +210,7 @@ class QuadRotorConfig(BaseModel):
             1932.0,
         ]
     )
-    pwm_to_rpm_values: list[float] = Field(
+    pwm_to_rpm_table: list[float] = Field(
         default_factory=lambda: [
             2847.0,
             3689.0,
@@ -166,7 +238,7 @@ class QuadRotorConfig(BaseModel):
             10700.0,
         ]
     )
-    rpm_to_thrust_values: list[float] = Field(
+    rpm_to_thrust_table: list[float] = Field(
         default_factory=lambda: [
             0.6664,
             1.4308,
@@ -226,7 +298,14 @@ class QuadRotorConfig(BaseModel):
     sensor_noise: SensorNoiseConfig = Field(default_factory=lambda: SensorNoiseConfig())
 
     def model_post_init(self, __context: object) -> None:
-        """Validate the inertia tensor and derive its inverse when omitted."""
+        """校验惯量张量，并在未显式给出时推导其逆。
+
+        Args:
+            __context: Pydantic 传入的模型上下文，本实现不使用。
+
+        Raises:
+            ValueError: 惯量形状不是 `(3, 3)`、不对称或非正定时抛出。
+        """
 
         inertia = np.asarray(self.inertia, dtype=np.float64)
         if inertia.shape != (3, 3):
@@ -240,11 +319,31 @@ class QuadRotorConfig(BaseModel):
 
 
 def load_config(path: str | Path) -> QuadRotorConfig:
-    """Load and validate an fr_quad TOML file.
+    """加载并校验一个 fr_quad TOML 文件。
 
-    The legacy flat nine-element inertia array is reshaped row-major into the
-    FRD ``3x3`` tensor.  Optional ground, uncertainty and sensor sections use
-    model defaults when absent; required vehicle/force-model keys fail loudly.
+    Args:
+        path: TOML 文件路径，可为 `str` 或 `Path`。
+
+    Returns:
+        校验后的 `QuadRotorConfig`；未显式提供逆惯量时已由配置中的惯量求逆。
+
+    Raises:
+        FileNotFoundError: `path` 指向的文件不存在时由 `open` 抛出。
+        KeyError: 缺少 `uav_model`/`fm_model` 必填小节或键时抛出。
+        ValueError: 惯量形状、对称性或正定性校验失败时抛出。
+
+    Note:
+        惯量可以是行主序的九个元素扁平数组，也可以是嵌套 `3x3` 数组，加载时
+        统一整形为 FRD `3x3` 张量。`ground`、`uncertainty` 与 `sensor_noise`
+        小节可选，缺省时使用模型默认值；`uav_model` 与 `fm_model` 的必填键缺失
+        会直接报错。
+
+    Examples:
+        ```python
+        from fr_quad import load_config
+
+        cfg = load_config("models/fr_quad/config.toml")
+        ```
     """
 
     with open(path, "r", encoding="utf-8") as file:
@@ -255,9 +354,9 @@ def load_config(path: str | Path) -> QuadRotorConfig:
     inertia = np.array(uav["inertia"], dtype=np.float64).reshape(3, 3)
     return QuadRotorConfig(
         pwm_to_rpm_breakpoints=fm["pwm_to_rpm_breakpoints"],
-        pwm_to_rpm_values=fm["pwm_to_rpm_table"],
+        pwm_to_rpm_table=fm["pwm_to_rpm_table"],
         rpm_to_thrust_breakpoints=fm["rpm_to_thrust_breakpoints"],
-        rpm_to_thrust_values=fm["rpm_to_thrust_table"],
+        rpm_to_thrust_table=fm["rpm_to_thrust_table"],
         motor_time_constant=fm["motor_time_constant"],
         initial_rpm=fm["initial_rpm"],
         cmd_min=fm["cmd_min"],

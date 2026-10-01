@@ -321,7 +321,7 @@ def test_backend_rollout_matches_pyf16_reference(backend: str) -> None:
 
 
 def test_zero_speed_airdata_jacobian_is_finite() -> None:
-    """Regularized fixed-wing air data must remain differentiable at rest."""
+    """正则化后的固定翼空气数据在静止时必须保持可微。"""
 
     model = _compiled_backend("casadi")
     x_sym = ca.SX.sym("zero_speed_x", model.n_x)

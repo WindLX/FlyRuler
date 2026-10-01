@@ -1,4 +1,4 @@
-"""Runtime-adjustable F-16 mass properties in FRD body axes."""
+"""FRD 机体系下可运行时调整的 F-16 质量特性。"""
 
 import fly_ruler_core as fr
 
@@ -7,11 +7,13 @@ from fr_f16.config import F16Config
 
 @fr.block
 def F16Mass(cfg: F16Config) -> None:
-    """Apply bounded relative uncertainty to mass and symmetric inertia.
+    """对质量和对称惯量施加有界相对不确定度。
 
-    ``inertia_unc`` follows ``[xx, yy, zz, xy, xz, yz]``. Mirrored entries
-    share one perturbation, so the FRD tensor remains symmetric. The configured
-    bound is assumed to keep the tensor positive definite.
+    ``inertia_unc`` 顺序为 ``[xx, yy, zz, xy, xz, yz]``；镜像分量共享同一
+    扰动，因此 FRD 惯量张量保持对称。假定配置上界使张量保持正定。
+
+    Args:
+        cfg: F-16 配置，提供标称惯量与相对不确定度上界。
     """
 
     limit = cfg.uncertainty.relative_limit

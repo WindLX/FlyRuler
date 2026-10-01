@@ -1,4 +1,4 @@
-"""Find a partial hover trim and linearize fr_quad with full paths."""
+"""用完整路径求部分悬停配平并线性化 fr_quad。"""
 
 from pathlib import Path
 from typing import cast
@@ -38,12 +38,12 @@ def main() -> None:
     hover_rpm = float(
         np.interp(
             hover_thrust,
-            cfg.rpm_to_thrust_values,
+            cfg.rpm_to_thrust_table,
             cfg.rpm_to_thrust_breakpoints,
         )
     )
     hover_pwm = float(
-        np.interp(hover_rpm, cfg.pwm_to_rpm_values, cfg.pwm_to_rpm_breakpoints)
+        np.interp(hover_rpm, cfg.pwm_to_rpm_table, cfg.pwm_to_rpm_breakpoints)
     )
     hover_command = (hover_pwm - cfg.pwm_min) / (cfg.pwm_max - cfg.pwm_min) * 2.0 - 1.0
     state: dict[str, float | np.ndarray | None] = {

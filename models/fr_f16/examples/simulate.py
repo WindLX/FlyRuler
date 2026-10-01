@@ -1,4 +1,4 @@
-"""Run a short nominal F-16 simulation and save it with the standard Recorder."""
+"""运行一段标称 F-16 短仿真，并用标准 Recorder 保存结果。"""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tests for configuration loading."""
+"""配置加载测试。"""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def config_path() -> Path:
 
 
 class TestLoadConfig:
-    """Configuration loading from TOML."""
+    """从 TOML 加载配置。"""
 
     def test_loads_without_error(self, config_path: Path) -> None:
         rotor_cfg = load_config(config_path)
@@ -32,9 +32,9 @@ class TestLoadConfig:
     def test_rotor_config_fields(self, config_path: Path) -> None:
         rotor_cfg = load_config(config_path)
         assert rotor_cfg.motor_time_constant > 0
-        assert len(rotor_cfg.pwm_to_rpm_breakpoints) == len(rotor_cfg.pwm_to_rpm_values)
+        assert len(rotor_cfg.pwm_to_rpm_breakpoints) == len(rotor_cfg.pwm_to_rpm_table)
         assert len(rotor_cfg.rpm_to_thrust_breakpoints) == len(
-            rotor_cfg.rpm_to_thrust_values
+            rotor_cfg.rpm_to_thrust_table
         )
         assert len(rotor_cfg.motor_directions) == 4
 
