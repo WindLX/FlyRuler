@@ -1,0 +1,30 @@
+{
+  "timestamp": "2026-06-07T00:00:00",
+  "compiled_model": {
+    "backend": "NumPyBackend",
+    "dt": 0.01,
+    "source_code_snippet": "test snippet",
+    "n_x": 2,
+    "n_u": 1,
+    "n_y": 2,
+    "execution_order": [
+      "Root.ss"
+    ]
+  },
+  "total_records": 200,
+  "save_timestamp": "2026-06-07T00:00:01",
+  "columns": [
+    "batch",
+    "step",
+    "time",
+    "x:Root.ss::position[0]",
+    "x:Root.ss::velocity[0]",
+    "y:position",
+    "y:velocity",
+    "u:Root.input_u[0]",
+    "p:Root.ss::A[0]",
+    "p:Root.ss::A[1]",
+    "p:Root.ss::B[0]",
+    "effect:Root.ss::energy"
+  ]
+}
