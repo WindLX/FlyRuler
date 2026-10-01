@@ -1,0 +1,86 @@
+{
+  "schema": "fly-ruler.system-ir",
+  "name": "AircraftSystem",
+  "blocks": {
+    "Root.plant": {
+      "key": "plant",
+      "type_id": "StateSpace",
+      "config": {},
+      "inputs": {
+        "u": {
+          "name": "u",
+          "path": "Root.plant::u",
+          "dim": [1],
+          "dtype": "Float",
+          "kind": "input",
+          "description": "",
+          "unit": ""
+        }
+      },
+      "outputs": {
+        "y": {
+          "name": "y",
+          "path": "Root.plant::y",
+          "dim": [1],
+          "dtype": "Float",
+          "kind": "output",
+          "description": "",
+          "unit": ""
+        }
+      },
+      "states": {
+        "x": {
+          "name": "x",
+          "path": "Root.plant::x",
+          "dim": [1],
+          "dtype": "Float",
+          "kind": "state",
+          "description": "",
+          "unit": "",
+          "manifold": "Euclidean"
+        }
+      },
+      "discrete_states": {},
+      "params": {},
+      "output_exprs": {},
+      "dynamics": {},
+      "next_step": {},
+      "constraints": {},
+      "effects": {}
+    }
+  },
+  "connections": [
+    {
+      "src": "Root::command",
+      "dst": "Root.plant::u"
+    },
+    {
+      "src": "Root.plant::y",
+      "dst": "Root::response"
+    }
+  ],
+  "system_inputs": [
+    {
+      "name": "command",
+      "path": "Root::command",
+      "dim": [1],
+      "dtype": "Float",
+      "description": "",
+      "unit": "",
+      "signal_kind": "system_input"
+    }
+  ],
+  "system_outputs": [
+    {
+      "name": "response",
+      "path": "Root::response",
+      "dim": [1],
+      "dtype": "Float",
+      "description": "",
+      "unit": "",
+      "signal_kind": "system_output"
+    }
+  ],
+  "resources": {},
+  "subsystems": []
+}
