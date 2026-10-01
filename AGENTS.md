@@ -1,21 +1,18 @@
-# fly_ruler_plot 工作指南
+# fly_ruler_plot
 
-## 项目用途
+面向落盘 Parquet 仿真数据的浏览器，提供查询 API、CLI 和交互式曲线工作区。
 
-`fly_ruler_plot` 是面向落盘 Parquet 仿真数据的浏览器：Deno/Hono/DuckDB 提供查询 API 与单文件 CLI，Vue 3/Pinia/ECharts 提供交互式曲线工作区。
+## 事实源与入口
 
-## 工具链与验证
+- **约定**：命令以 `just --list` 为准；安装/格式化用 `just setup` / `just fmt`，开发 `just dev-server` / `just dev-web`，检查/测试/构建 `just check` / `just test` / `just build`。
+- **约定**：交付使用 `just pre-commit`。
+- `src/`、`web/` —— Parquet 查询、HTTP schema 与曲线界面
 
-- 查看命令：`just --list`；安装：`just setup`；格式化：`just fmt`。
-- 开发：`just dev-server` 与 `just dev-web`；检查与测试：`just check`、`just test`。
-- production build：`just build`；交付前：`just pre-commit`。
+## 本目录特有边界
 
-## 本项目约束
-
-- Vue 使用 Composition API、`<script setup>` 与 TypeScript strict；共享状态放 Pinia。
-- Parquet metadata、HTTP schema 与前端 types 必须同步。
-- 列名保持 `category:path[index]`，系统列 `batch/step/time` 不混入变量树。
-- DuckDB 查询参数必须校验，文件路径和列名不得由未验证字符串拼接 SQL。
-- i18n 文案同步维护 `zh-CN` 与 `en-US`。
-- production build 必须先构建前端 `dist/`，再执行 Deno compile。
-- 编写 markdown 文档时，没有新段落时，不要因为行过宽而换行。
+- **必须**：Vue 使用 Composition API、`<script setup>` 和 TypeScript strict；共享状态使用 Pinia。
+- **必须**：Parquet metadata、HTTP schema 与前端 types 同步。
+- **必须**：列名保持 `category:path[index]`，系统列 `batch/step/time` 不进入变量树。
+- **必须**：DuckDB 参数经过校验；文件路径和列名不得由未验证字符串拼接 SQL。
+- **必须**：i18n 文案同步维护 `zh-CN` 和 `en-US`。
+- **必须**：production build 先构建前端 `dist/`，再执行 Deno compile。
