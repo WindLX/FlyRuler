@@ -3,9 +3,9 @@ id: IM-2
 kind: work
 group: workspace
 title: 收敛原仓工作基线
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 全部现有改动审阅、相关验证和逻辑分组本地提交完成；备份保留用户文件和 Git 数据。
+completion_evidence: IM-3/4/5/6 验收；model scaffold 的 setup/check/test/examples/build 通过；无分支、推送或远程改动。
 parent: IM-1
 ---
 
@@ -19,7 +19,7 @@ parent: IM-1
 
 ## 当前下一步
 
-分派模型、内核及协议基线；协调工具和规则文本审阅。
+开始十仓非 squash 历史导入和共享开发环境。
 
 ## 进展
 

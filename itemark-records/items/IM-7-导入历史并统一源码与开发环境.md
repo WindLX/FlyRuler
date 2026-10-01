@@ -3,7 +3,7 @@ id: IM-7
 kind: work
 group: workspace
 title: 导入历史并统一源码与开发环境
-status: todo
+status: in_progress
 completion_note: ''
 completion_evidence: ''
 parent: IM-1
@@ -21,7 +21,7 @@ depends_on:
 
 ## 当前下一步
 
-等待原仓基线完成，保留原目录和完整历史备份后按main导入。
+保存当前 Git 数据与十仓完整目录，取消对应 gitlink 后进行 subtree 历史导入和逐文件比较。
 
 ## 进展
 

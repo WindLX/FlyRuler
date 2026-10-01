@@ -3,9 +3,9 @@ id: IM-6
 kind: work
 group: workspace
 title: 验证图形工具与可视化基线
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: Graph/Plot/Viz 基线已验证并本地提交，生成 addon 取消追踪而保留内容。
+completion_evidence: Graph 19 项，Plot 2+18 项，Viz headless 和 GDExtension 检查通过；LFS 与资产来源已审阅。
 parent: IM-2
 ---
 
@@ -19,7 +19,7 @@ parent: IM-2
 
 ## 当前下一步
 
-查看graph测试及viz安装生成文件范围，运行相关检查。
+迁移 Graph/Plot 并建立干净 staging 构建；实际 GUI 截图尚未验收。
 
 ## 进展
 
