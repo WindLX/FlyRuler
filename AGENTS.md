@@ -37,6 +37,7 @@ FlyRuler 是飞行器建模、仿真、控制与可视化的多仓工作区。�
 ## 本项目约束
 
 - **禁止**：未经用户要求创建分支、提交或推送；不覆盖工作区或子仓中的既有用户修改。
+- **必须**：提交标题使用 `类型(范围): 说明`，说明尽量用中文；类型按改动选择 `feat`、`fix`、`docs`、`refactor`、`test`、`build`、`chore`、`perf`、`ci` 或 `revert`，范围使用组件或工作区名称（如 `core`、`std`、`graph`、`docs`、`workspace`）。
 - **禁止**：提交密钥、账号、个人路径或未获授权分发的资产。
 - **必须**：Python 类型使用 3.12+ 语法；核心路径不使用 `Any`，第三方无类型边界集中并显式转换。
 - **禁止**：普通业务代码使用 `getattr`、`hasattr`、monkey patch、无类型 duck typing、静默 fallback、兼容 shim、宽泛异常捕获或吞异常。
