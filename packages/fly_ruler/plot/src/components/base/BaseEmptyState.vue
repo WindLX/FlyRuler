@@ -1,6 +1,11 @@
 <script setup lang="ts">
+/**
+ * 空状态占位：展示图标、标题、描述与操作区插槽。
+ */
 defineProps<{
+  /** 主标题。 */
   title: string
+  /** 补充说明。 */
   description: string
 }>()
 </script>

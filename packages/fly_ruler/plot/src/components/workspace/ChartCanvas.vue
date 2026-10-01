@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * 图表画布：以可拖拽/缩放的网格布局展示全部图表卡片，无图表时给出空状态。
+ */
 import { computed } from 'vue'
 import { LineChart } from 'lucide-vue-next'
 import { GridItem, GridLayout } from 'vue3-grid-layout-next'
@@ -17,6 +20,11 @@ const { t } = useI18n()
 
 const layoutModel = computed(() => chartStore.layout)
 
+/**
+ * 网格布局调整完成后写回 store。
+ *
+ * @param nextLayout 布局组件回传的最新 `LayoutItem[]`。
+ */
 function onLayoutUpdated(nextLayout: LayoutItem[]) {
   chartStore.updateLayout(nextLayout)
 }

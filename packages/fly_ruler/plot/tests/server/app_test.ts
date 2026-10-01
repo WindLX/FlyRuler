@@ -189,3 +189,102 @@ Deno.test("POST /api/series/query returns data for effect and parameter columns"
 
   await close();
 });
+
+// ── dev mode semantics: static assets are not cached, errors carry stacks ──
+
+async function createAppWithDist(
+  distDir: string,
+  dataDir: string,
+  dev: boolean,
+) {
+  await Deno.mkdir(distDir, { recursive: true });
+  await Deno.writeTextFile(join(distDir, "index.html"), "<!doctype html>");
+  return await createPlotApplication({
+    dataDir,
+    rootDir: distDir,
+    host: "127.0.0.1",
+    port: 0,
+    dev,
+    distDir,
+  });
+}
+
+Deno.test("dev mode serves static assets with no-store cache control", async () => {
+  const tmpDir = await Deno.makeTempDir({ prefix: "fly-ruler-app-test-" });
+  const dataDir = join(tmpDir, "data");
+  const distDir = join(tmpDir, "dist");
+  await Deno.mkdir(dataDir);
+
+  const { app, close } = await createAppWithDist(distDir, dataDir, true);
+
+  const res = await app.fetch(new Request("http://localhost/index.html"));
+  assertEquals(res.status, 200);
+  assertEquals(res.headers.get("cache-control"), "no-store");
+
+  await close();
+  await Deno.remove(tmpDir, { recursive: true });
+});
+
+Deno.test("production mode does not force no-store on static assets", async () => {
+  const tmpDir = await Deno.makeTempDir({ prefix: "fly-ruler-app-test-" });
+  const dataDir = join(tmpDir, "data");
+  const distDir = join(tmpDir, "dist");
+  await Deno.mkdir(dataDir);
+
+  const { app, close } = await createAppWithDist(distDir, dataDir, false);
+
+  const res = await app.fetch(new Request("http://localhost/index.html"));
+  assertEquals(res.status, 200);
+  assertEquals(res.headers.get("cache-control"), null);
+
+  await close();
+  await Deno.remove(tmpDir, { recursive: true });
+});
+
+Deno.test("dev mode includes a stack in API error responses", async () => {
+  const tmpDir = await Deno.makeTempDir({ prefix: "fly-ruler-app-test-" });
+  const dataDir = join(tmpDir, "data");
+  await Deno.mkdir(dataDir);
+
+  const { app, close } = await createPlotApplication({
+    dataDir,
+    rootDir: tmpDir,
+    host: "127.0.0.1",
+    port: 0,
+    dev: true,
+  });
+
+  const res = await app.fetch(
+    new Request("http://localhost/api/catalog/definitely-missing"),
+  );
+  assertEquals(res.status, 404);
+  const body = (await res.json()) as { detail: string; stack?: string };
+  assertStringIncludes(body.detail, "not found");
+  assertExists(body.stack);
+
+  await close();
+  await Deno.remove(tmpDir, { recursive: true });
+});
+
+Deno.test("production mode omits the stack from API error responses", async () => {
+  const tmpDir = await Deno.makeTempDir({ prefix: "fly-ruler-app-test-" });
+  const dataDir = join(tmpDir, "data");
+  await Deno.mkdir(dataDir);
+
+  const { app, close } = await createPlotApplication({
+    dataDir,
+    rootDir: tmpDir,
+    host: "127.0.0.1",
+    port: 0,
+  });
+
+  const res = await app.fetch(
+    new Request("http://localhost/api/catalog/definitely-missing"),
+  );
+  assertEquals(res.status, 404);
+  const body = (await res.json()) as { detail: string; stack?: string };
+  assertEquals(body.stack, undefined);
+
+  await close();
+  await Deno.remove(tmpDir, { recursive: true });
+});

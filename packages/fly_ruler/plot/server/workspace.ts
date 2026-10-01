@@ -1,8 +1,18 @@
+/**
+ * 工作区快照的持久化：按数据目录绝对路径哈希隔离文件，兼容从旧 `.runtime/workspaces/` 迁移。
+ */
 import { join } from "@std/path";
 import { z } from "zod";
 import { getWorkspaceDir } from "./cache.ts";
-import type { WorkspaceSnapshot } from "../src/types/index.ts";
+import {
+  DEFAULT_MAX_POINTS,
+  type WorkspaceSnapshot,
+} from "../src/types/index.ts";
 
+/**
+ * 工作区快照的校验与默认值规则；缺失字段按默认值补齐，`maxPoints` 与
+ * `server/data.ts` 共用 `DEFAULT_MAX_POINTS`，保证前后端降采样默认一致。
+ */
 const workspaceSnapshotSchema = z.object({
   theme: z.enum(["dark", "light"]).optional(),
   leftPanelOpen: z.boolean().optional(),
@@ -54,9 +64,10 @@ const workspaceSnapshotSchema = z.object({
     })
     .nullable()
     .default(null),
-  maxPoints: z.number().default(1600),
+  maxPoints: z.number().default(DEFAULT_MAX_POINTS),
 });
 
+/** 计算字符串的 SHA-1 十六进制摘要。 */
 async function sha1Hex(input: string): Promise<string> {
   const encoder = new TextEncoder();
   const data = encoder.encode(input);
@@ -65,6 +76,13 @@ async function sha1Hex(input: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * 把旧版 `<rootDir>/.runtime/workspaces/<id>.json` 迁移到平台缓存目录，并在目录清空后清理旧路径。
+ *
+ * @param rootDir 旧版工作区根目录。
+ * @param workspaceId 数据目录哈希得到的工作区 id。
+ * @param targetPath 迁移后的目标文件路径。
+ */
 async function migrateOldWorkspace(
   rootDir: string,
   workspaceId: string,
@@ -108,11 +126,20 @@ async function migrateOldWorkspace(
   }
 }
 
+/**
+ * 创建工作区存储：以数据目录绝对路径的 SHA-1 前 12 位作为文件名，隔离不同数据目录的快照。
+ *
+ * @param rootDir 旧版 `.runtime/` 工作区所在根目录，仅用于迁移。
+ * @param dataDir 数据目录绝对路径，决定工作区文件名。
+ * @returns `workspacePath` 为快照文件路径；`load` 读取并校验快照（不存在时尝试迁移，仍无则返回
+ * `null`）；`save` 校验并写回快照，返回补齐默认值后的对象。
+ */
 export async function createWorkspaceStore(rootDir: string, dataDir: string) {
   const stateDir = getWorkspaceDir();
   const workspaceId = (await sha1Hex(dataDir)).slice(0, 12);
   const workspacePath = join(stateDir, `${workspaceId}.json`);
 
+  /** 读取并校验工作区快照；文件缺失时先尝试从旧位置迁移。 */
   async function load(): Promise<WorkspaceSnapshot | null> {
     try {
       const raw = await Deno.readTextFile(workspacePath);
@@ -132,6 +159,7 @@ export async function createWorkspaceStore(rootDir: string, dataDir: string) {
     }
   }
 
+  /** 校验请求体并写入快照文件（JSON，缩进 2 格）。 */
   async function save(snapshot: unknown): Promise<WorkspaceSnapshot> {
     const parsed = workspaceSnapshotSchema.parse(snapshot);
     await Deno.mkdir(stateDir, { recursive: true });

@@ -1,10 +1,9 @@
-"""Generate test Parquet data with the new upstream format including effect columns.
+"""生成带 effect 列的新版测试 Parquet 数据。
 
-Usage:
-  python scripts/generate_test_data.py [output_dir]
-
-Default output_dir: tests/server/test-data
+用法：`python scripts/generate_test_data.py [output_dir]`；`output_dir` 省略时
+写入 `tests/server/test-data`。
 """
+
 import json
 import sys
 from pathlib import Path

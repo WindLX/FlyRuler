@@ -13,14 +13,12 @@
   "tasks": {
     "dev": "deno run --allow-read --allow-net --allow-write --allow-env --allow-ffi server/cli.ts",
     "test": "deno test --allow-read --allow-write --allow-env --allow-net --allow-ffi tests/",
+    "lint": "deno lint server tests/server",
     "compile": "deno task compile:linux",
     "compile:linux": "python3 ../../../scripts/build_tools.py plot",
     "compile:windows": "deno compile --target x86_64-pc-windows-msvc --include dist/ --self-extracting --allow-read --allow-net --allow-write --allow-env --allow-ffi -o bin/fr-plot.exe server/cli.ts",
     "build": "deno task compile:linux",
     "preview": "deno task compile:linux && ./bin/fr-plot",
     "clean": "rm -f bin/fr-plot bin/fr-plot.exe deno.lock"
-  },
-  "lint": {
-    "exclude": ["tests/"]
   }
 }

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 单张图表卡片：渲染 ECharts 折线图与图例，按需拉取曲线数据、持久化缩放状态，
+ * 并提供查看/移除按钮。
+ */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Eye, EyeOff, LineChart, Trash2 } from 'lucide-vue-next'
 import { use } from 'echarts/core'
@@ -22,6 +26,7 @@ import { useChartStore } from '@/stores/chartStore'
 use([CanvasRenderer, EchartsLineChart, TooltipComponent, GridComponent, DataZoomComponent])
 
 const props = defineProps<{
+  /** 该卡片对应的图表 id。 */
   chartId: string
 }>()
 
@@ -113,6 +118,7 @@ onBeforeUnmount(() => {
   resizeObserver.value?.disconnect()
 })
 
+/** 删除当前图表并提示。 */
 function requestRemoveChart() {
   chartStore.removeChart(props.chartId)
   uiStore.pushToast({
@@ -121,6 +127,7 @@ function requestRemoveChart() {
   })
 }
 
+/** 切换右侧检查器：当前图表已选中且面板展开时收起，否则选中本图并展开。 */
 function toggleInspector() {
   const isSameChart = chartStore.selectedChartId === props.chartId
   if (isSameChart && uiStore.rightPanelOpen) {
@@ -132,6 +139,9 @@ function toggleInspector() {
   uiStore.setPanelState('rightPanelOpen', true)
 }
 
+/**
+ * 缩放事件：去抖 120ms 后把 dataZoom 的起止值写回图表 `viewState`，便于工作区恢复。
+ */
 function onDataZoom(_event: unknown) {
   const instance = chartRef.value?.chart
   if (!instance) {

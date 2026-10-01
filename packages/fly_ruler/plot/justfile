@@ -15,7 +15,7 @@ check:
     pnpm lint
     pnpm exec vue-tsc -b
     deno fmt --check server tests/server
-    deno lint server tests/server
+    deno task lint
     deno check server/cli.ts
 
 test:

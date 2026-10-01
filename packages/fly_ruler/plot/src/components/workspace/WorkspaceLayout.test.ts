@@ -1,3 +1,6 @@
+/**
+ * 工作区紧凑布局的组件测试：对比篮空/非空共用同一主体，提示区不脱离工作区。
+ */
 import { createPinia, setActivePinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'

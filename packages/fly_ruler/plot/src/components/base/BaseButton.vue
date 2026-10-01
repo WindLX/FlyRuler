@@ -1,13 +1,22 @@
 <script setup lang="ts">
+/**
+ * 基础按钮：统一色调、尺寸与图标模式，并处理禁用态样式。
+ */
 import { computed } from 'vue'
 
 const props = withDefaults(
   defineProps<{
+    /** 视觉色调，默认 `default`。 */
     tone?: 'default' | 'primary' | 'success' | 'danger' | 'ghost'
+    /** 尺寸，`sm` 高 24px、`md` 高 28px。 */
     size?: 'sm' | 'md'
+    /** 原生 `type` 属性，默认 `button`（避免表单误提交）。 */
     type?: 'button' | 'submit'
+    /** 是否占满父容器宽度。 */
     block?: boolean
+    /** 是否禁用。 */
     disabled?: boolean
+    /** 仅图标模式：去掉水平内边距并固定为正方形。 */
     iconOnly?: boolean
   }>(),
   {

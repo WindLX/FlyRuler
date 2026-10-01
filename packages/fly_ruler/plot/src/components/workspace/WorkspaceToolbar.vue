@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * 工作区工具栏：重载目录、开合面板、图表同步、主题与语言切换、查询时间窗与新建图表。
+ */
 import { computed, ref, watch } from 'vue'
 import {
   Check,
@@ -30,6 +33,7 @@ const uiStore = useUiStore()
 const { t, locale } = useI18n()
 
 const activeRange = computed(() => catalogStore.activeTimeRange)
+/** 语言选择器的双向绑定，写入时同步切换全局语言。 */
 const localeModel = computed({
   get: () => locale.value,
   set: (value: string) => setAppLocale(value as AppLocale),
@@ -59,6 +63,7 @@ watch(
   { immediate: true },
 )
 
+/** 应用输入框中的查询时间窗并提示。 */
 function applyWindow() {
   seriesStore.setQueryWindow({
     start: Number(start.value),
@@ -74,14 +79,19 @@ function applyWindow() {
   })
 }
 
+/** 反转多图缩放同步开关。 */
 function toggleSync() {
   chartStore.setSyncCharts(!chartStore.syncCharts)
 }
 
+/** 新建一张空白图表。 */
 function createEmptyChart() {
   chartStore.addChart()
 }
 
+/**
+ * 重载目录：刷新目录、重新拉取已加载数据源的结构，并让曲线缓存失效后提示结果。
+ */
 async function handleReload() {
   try {
     await catalogStore.loadCatalog()

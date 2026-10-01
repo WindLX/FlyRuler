@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * 工作区外壳：启动时加载目录并恢复工作区快照，装配主题、目录同步与各部分面板。
+ */
 import { nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -61,6 +64,7 @@ onMounted(async () => {
   }
 })
 
+/** 执行确认框对应的操作（删除图表、清空对比篮、移除曲线）并给出提示。 */
 function confirmDialog() {
   const payload = uiStore.dialog.payload
   if (!payload) {

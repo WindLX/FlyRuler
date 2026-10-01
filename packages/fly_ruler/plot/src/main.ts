@@ -1,3 +1,6 @@
+/**
+ * 前端入口：创建 Vue 应用，装配 Pinia 与 i18n 后挂载到 `#app`。
+ */
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'

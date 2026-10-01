@@ -1,3 +1,6 @@
+/**
+ * 界面文案表：`zh-CN` 与 `en-US` 两套并列，键结构必须保持一致。
+ */
 export const messages = {
   'zh-CN': {
     common: {

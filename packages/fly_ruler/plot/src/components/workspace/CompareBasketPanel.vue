@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * 对比篮面板：列出一待对比曲线，可整体追加到当前图表，或逐条移除、清空。
+ */
 import { computed } from 'vue'
 import { FolderPlus, Rows3, Trash2 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -17,9 +20,11 @@ const uiStore = useUiStore()
 const { t } = useI18n()
 
 const items = computed(() => seriesStore.basket)
+/** 仅在对比篮非空且已选中图表时允许追加。 */
 const canAppendToSelectedChart = computed(
   () => items.value.length > 0 && Boolean(chartStore.selectedChartId),
 )
+/** 对比篮条目 + 其展示信息。 */
 const basketRows = computed(() =>
   items.value.map((item) => ({
     item,
@@ -27,6 +32,7 @@ const basketRows = computed(() =>
   })),
 )
 
+/** 把对比篮中的全部曲线追加到当前图表，随后清空对比篮。 */
 function addToActiveChart() {
   if (!chartStore.selectedChartId) {
     return
@@ -43,6 +49,7 @@ function addToActiveChart() {
   seriesStore.clearBasket()
 }
 
+/** 打开清空对比篮的确认框。 */
 function requestClear() {
   uiStore.openDialog({
     title: t('basketPanel.clearTitle'),

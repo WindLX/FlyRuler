@@ -1,5 +1,9 @@
 #!/usr/bin/env -S deno run --allow-read --allow-net --allow-write --allow-ffi
 
+/**
+ * `fr-plot` 命令行入口：`fr-plot serve` 启动本地查看服务（含数据目录监听与优雅退出），
+ * `fr-plot cache clear` 清理缓存目录。
+ */
 import { Command } from "@cliffy/command";
 import { gray, green, red, yellow } from "@std/fmt/colors";
 import { resolve } from "@std/path";
@@ -9,11 +13,23 @@ import pkg from "../version.json" with { type: "json" };
 
 const { version } = pkg;
 
+/**
+ * 解析生效的数据目录。
+ *
+ * @param explicitDataDir `--data-dir` 传入的路径，优先级最高。
+ * @returns 绝对路径，优先级为 `--data-dir` > `DATA_DIR` 环境变量 > 当前目录下的 `results`。
+ */
 function resolveDataDir(explicitDataDir?: string): string {
   const candidate = explicitDataDir || Deno.env.get("DATA_DIR") || "results";
   return resolve(Deno.cwd(), candidate);
 }
 
+/**
+ * 启动 `fr-plot` 服务：装配应用、监听数据目录的 `.parquet` 变化并通过 SSE 广播，
+ * 在 `SIGINT`/`SIGTERM` 时关闭 watcher、HTTP 服务与 DuckDB 连接。
+ *
+ * @param options `serve` 子命令解析出的参数，`dataDir` 省略时回退到 `DATA_DIR` 或 `results`。
+ */
 async function runServer(
   options: { dataDir?: string; host: string; port: number; dev: boolean },
 ) {
@@ -121,7 +137,13 @@ const serveCommand = new Command()
   .option("--port <port:number>", "Port to listen on", {
     default: 18000,
   })
-  .option("--dev", "Run in development mode", { default: false })
+  .option(
+    "--dev",
+    "Run in development mode (no-store for static assets, error stacks)",
+    {
+      default: false,
+    },
+  )
   .action((options) => runServer(options));
 
 const cacheCommand = new Command()

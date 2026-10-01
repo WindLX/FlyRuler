@@ -1,10 +1,19 @@
 <script setup lang="ts">
+/**
+ * 图例条：展示各曲线的颜色、线型与可见性。
+ */
 defineProps<{
+  /** 图例项列表。 */
   items: Array<{
+    /** 曲线唯一键。 */
     key: string
+    /** 展示标签。 */
     label: string
+    /** 曲线颜色。 */
     color: string
+    /** 线型：`solid`/`dashed`/`dotted`。 */
     linePattern: string
+    /** 是否可见。 */
     visible: boolean
   }>
 }>()

@@ -1,8 +1,12 @@
 <script setup lang="ts">
+/**
+ * 统计徽标：小号圆角标签，用于展示计数或状态。
+ */
 import { computed } from 'vue'
 
 const props = withDefaults(
   defineProps<{
+    /** 色调，默认 `default`。 */
     tone?: 'default' | 'accent' | 'success' | 'warning'
   }>(),
   {

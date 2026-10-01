@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * 图表检查器抽屉：编辑当前图表的标题与各曲线的别名、颜色、线型、线宽与可见性。
+ */
 import { computed } from 'vue'
 import { Eye, EyeOff, SlidersHorizontal, Trash2 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -17,6 +20,7 @@ const seriesStore = useSeriesStore()
 const uiStore = useUiStore()
 const { t } = useI18n()
 
+/** 当前图表曲线 + 其展示信息（别名、批次、路径）。 */
 const curveCards = computed(
   () =>
     chartStore.selectedChart?.curveStyles.map((curveStyle) => ({
@@ -28,6 +32,7 @@ const curveCards = computed(
     })) ?? [],
 )
 
+/** 图表标题输入。 */
 function onTitleInput(event: Event) {
   const target = event.target as HTMLInputElement
   if (chartStore.selectedChart) {
@@ -35,6 +40,7 @@ function onTitleInput(event: Event) {
   }
 }
 
+/** 曲线别名输入。 */
 function onAliasInput(curveKey: string, event: Event) {
   const target = event.target as HTMLInputElement
   if (chartStore.selectedChart) {
@@ -44,6 +50,7 @@ function onAliasInput(curveKey: string, event: Event) {
   }
 }
 
+/** 曲线颜色输入。 */
 function onColorInput(curveKey: string, event: Event) {
   const target = event.target as HTMLInputElement
   if (chartStore.selectedChart) {
@@ -53,6 +60,7 @@ function onColorInput(curveKey: string, event: Event) {
   }
 }
 
+/** 曲线线宽输入（1~4，步长 0.5）。 */
 function onLineWidthInput(curveKey: string, event: Event) {
   const target = event.target as HTMLInputElement
   if (chartStore.selectedChart) {
@@ -62,6 +70,7 @@ function onLineWidthInput(curveKey: string, event: Event) {
   }
 }
 
+/** 设置线型，仅接受 `solid`/`dashed`/`dotted`。 */
 function setLinePattern(curveKey: string, value: string) {
   if (chartStore.selectedChart && (value === 'solid' || value === 'dashed' || value === 'dotted')) {
     chartStore.updateCurveStyle(chartStore.selectedChart.id, curveKey, {
@@ -70,6 +79,7 @@ function setLinePattern(curveKey: string, value: string) {
   }
 }
 
+/** 反转曲线的可见状态。 */
 function toggleVisible(curveKey: string, visible: boolean) {
   if (chartStore.selectedChart) {
     chartStore.updateCurveStyle(chartStore.selectedChart.id, curveKey, {
@@ -78,6 +88,7 @@ function toggleVisible(curveKey: string, visible: boolean) {
   }
 }
 
+/** 从当前图表移除曲线并提示。 */
 function requestRemoveCurve(curveKey: string) {
   if (!chartStore.selectedChart) {
     return

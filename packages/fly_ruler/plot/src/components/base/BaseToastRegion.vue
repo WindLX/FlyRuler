@@ -1,18 +1,24 @@
 <script setup lang="ts">
+/**
+ * 提示区域：右下角堆叠展示 toast 列表，按 `tone` 选择图标与配色，可逐条关闭。
+ */
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import type { ToastMessage } from '@/types'
 
 defineProps<{
+  /** 待展示的提示列表。 */
   toasts: ToastMessage[]
 }>()
 
 defineEmits<{
+  /** 请求关闭指定提示。 */
   dismiss: [id: string]
 }>()
 
 const { t } = useI18n()
 
+/** 按 tone 返回提示条的边框与配色类名。 */
 function toneClass(tone?: ToastMessage['tone']) {
   if (tone === 'success') {
     return 'border-(--success)/35 bg-(--panel-elevated) text-(--text-primary)'
@@ -26,6 +32,7 @@ function toneClass(tone?: ToastMessage['tone']) {
   return 'border-(--accent)/35 bg-(--panel-elevated) text-(--text-primary)'
 }
 
+/** 按 tone 返回图标颜色类名。 */
 function iconClass(tone?: ToastMessage['tone']) {
   if (tone === 'success') {
     return 'text-(--success)'
@@ -39,6 +46,7 @@ function iconClass(tone?: ToastMessage['tone']) {
   return 'text-(--accent)'
 }
 
+/** 按 tone 返回本地化的提示等级文案。 */
 function toneLabel(tone?: ToastMessage['tone']) {
   if (tone === 'success') {
     return t('toast.success')

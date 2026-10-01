@@ -1,13 +1,37 @@
+/**
+ * 曲线数据 store：登记曲线引用、维护对比篮、按「曲线 + 时间窗 + 降采样点数」缓存数据，
+ * 并对并发请求做去重合并。
+ */
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { querySeries } from '@/api/client'
 import { translate } from '@/i18n'
-import type { CompareBasketItem, CurveData, CurveKey, CurveRef, CurveSelection } from '@/types'
+import {
+  DEFAULT_MAX_POINTS,
+  type CompareBasketItem,
+  type CurveData,
+  type CurveKey,
+  type CurveRef,
+  type CurveSelection,
+} from '@/types'
 import { buildCurveLabel, createCurveKey, selectionFromCurveKey } from '@/utils/workspace'
 
+/**
+ * 正在进行的请求，按缓存键去重：多个调用方共享同一个 `Promise`。
+ *
+ * 放在 store 之外是为了在 Pinia 实例重建后仍能复用飞行中的请求。
+ */
 const pendingLoads = new Map<string, Promise<void>>()
 
+/**
+ * 生成曲线数据的缓存键。
+ *
+ * @param curveKey 曲线唯一键。
+ * @param timeRange 时间窗口，`null` 表示全时段（记为 `all`）。
+ * @param maxPoints 降采样上限。
+ * @returns 形如 `curveKey::start:end::maxPoints` 的键。
+ */
 function createCacheKey(
   curveKey: string,
   timeRange: { start: number; end: number } | null,
@@ -17,18 +41,31 @@ function createCacheKey(
   return `${curveKey}::${range}::${maxPoints}`
 }
 
+/**
+ * 曲线数据状态容器（Pinia setup store）。
+ *
+ * state：`registry` 曲线引用表、`basket` 对比篮、`curveCache` 数据缓存、`loadingKeys` 加载中曲线、
+ * `queryWindow`/`maxPoints` 查询参数、`error`、`refreshVersion`（缓存失效计数）。
+ * getters：`basketCurveKeys`。
+ */
 export const useSeriesStore = defineStore('series', () => {
   const registry = ref<Record<CurveKey, CurveRef>>({})
   const basket = ref<CompareBasketItem[]>([])
   const curveCache = ref<Record<string, CurveData>>({})
   const loadingKeys = ref<Record<string, boolean>>({})
   const queryWindow = ref<{ start: number; end: number } | null>(null)
-  const maxPoints = ref(1600)
+  const maxPoints = ref(DEFAULT_MAX_POINTS)
   const error = ref<string | null>(null)
   const refreshVersion = ref(0)
 
   const basketCurveKeys = computed(() => basket.value.map((item) => item.curveKey))
 
+  /**
+   * 登记曲线引用（幂等），已存在时直接返回旧对象。
+   *
+   * @param selection 数据源 + 批次 + 列名。
+   * @returns 该曲线的 `CurveRef`。
+   */
   function ensureCurveRef(selection: CurveSelection) {
     const key = createCurveKey(selection.sourceId, selection.batch, selection.column)
     const existing = registry.value[key]
@@ -52,10 +89,12 @@ export const useSeriesStore = defineStore('series', () => {
     return curveRef
   }
 
+  /** 批量登记曲线引用。 */
   function ensureCurveRefs(selections: CurveSelection[]) {
     return selections.map((selection) => ensureCurveRef(selection))
   }
 
+  /** 把曲线加入对比篮，已存在的曲线键会被跳过。 */
   function addToBasket(selections: CurveSelection[]) {
     const keys = ensureCurveRefs(selections).map((curve) => curve.key)
     const existing = new Set(basket.value.map((item) => item.curveKey))
@@ -65,26 +104,43 @@ export const useSeriesStore = defineStore('series', () => {
     basket.value = [...basket.value, ...additions]
   }
 
+  /** 从对比篮移除一条曲线（不清理 `registry`）。 */
   function removeFromBasket(curveKey: CurveKey) {
     basket.value = basket.value.filter((item) => item.curveKey !== curveKey)
   }
 
+  /** 清空对比篮。 */
   function clearBasket() {
     basket.value = []
   }
 
+  /** 设置查询时间窗；`null` 表示查询全时段。 */
   function setQueryWindow(window: { start: number; end: number } | null) {
     queryWindow.value = window
   }
 
+  /** 设置降采样点数上限（会进入缓存键，因此改变后会重新请求）。 */
   function setMaxPoints(value: number) {
     maxPoints.value = value
   }
 
+  /**
+   * 按当前时间窗与降采样值取缓存数据。
+   *
+   * @returns 命中时返回 `CurveData`，否则为 `null`。
+   */
   function getCurveData(curveKey: CurveKey) {
     return curveCache.value[createCacheKey(curveKey, queryWindow.value, maxPoints.value)] ?? null
   }
 
+  /**
+   * 确保若干曲线已加载：未登记的曲线被忽略，缺失的数据合并成一次请求，
+   * 并复用 `pendingLoads` 中相同缓存键的请求。
+   *
+   * @param curveKeys 目标曲线键。
+   * @returns 已就绪的曲线数据；仍未取到的曲线不会出现在结果中。
+   * @throws 请求失败时透传错误并写入 `error`。
+   */
   async function ensureCurveData(curveKeys: CurveKey[]) {
     const curveRefs = curveKeys
       .map((curveKey) => registry.value[curveKey])
@@ -162,6 +218,9 @@ export const useSeriesStore = defineStore('series', () => {
     return curveRefs.map((curveRef) => getCurveData(curveRef.key)).filter(Boolean) as CurveData[]
   }
 
+  /**
+   * 从工作区快照恢复：先按保存的曲线键重建 `registry`，再恢复对比篮、时间窗与降采样值。
+   */
   function hydrateWorkspace(snapshot: {
     basketCurveKeys?: CurveKey[]
     queryWindow?: { start: number; end: number } | null
@@ -179,9 +238,10 @@ export const useSeriesStore = defineStore('series', () => {
 
     basket.value = (snapshot.basketCurveKeys ?? []).map((curveKey) => ({ curveKey }))
     queryWindow.value = snapshot.queryWindow ?? null
-    maxPoints.value = snapshot.maxPoints ?? 1600
+    maxPoints.value = snapshot.maxPoints ?? DEFAULT_MAX_POINTS
   }
 
+  /** 清空数据缓存并递增 `refreshVersion`，促使图表重新取数。 */
   function invalidateCache() {
     curveCache.value = {}
     refreshVersion.value++

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * 数据源库面板：列出目录中的数据源与变量树，切换数据源、主批次并把变量加入对比篮。
+ */
 import { computed, ref } from 'vue'
 import { ChevronDown, DatabaseZap, Plus } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -20,14 +23,19 @@ const seriesStore = useSeriesStore()
 const uiStore = useUiStore()
 const { t } = useI18n()
 
+/** 默认展开的变量分类（`x`/`xd`/`y`/`u`/`p`/`effect` 中的四个常见项）。 */
 const expandedCategories = ref(new Set(['y', 'x', 'u', 'effect']))
 
 const activeSourceId = computed(() => catalogStore.activeSourceId ?? '')
+/** 当前数据源的主批次，回退到第一个批次。 */
 const currentPrimaryBatch = computed(
   () =>
     catalogStore.primaryBatchBySource[activeSourceId.value] ?? catalogStore.activeBatches[0] ?? 0,
 )
 
+/**
+ * 切换当前数据源；若尚未设置查询时间窗，则用新数据源的时间范围初始化。
+ */
 async function activateSource(sourceId: string) {
   await catalogStore.setActiveSource(sourceId)
   const range = catalogStore.activeTimeRange
@@ -36,6 +44,7 @@ async function activateSource(sourceId: string) {
   }
 }
 
+/** 把变量分类键翻译成界面文案，未知分类原样返回。 */
 function categoryLabel(category: string) {
   return (
     {
@@ -49,6 +58,7 @@ function categoryLabel(category: string) {
   )
 }
 
+/** 展开/收起某个变量分类。 */
 function toggleCategory(category: string) {
   const next = new Set(expandedCategories.value)
   if (next.has(category)) {
@@ -59,14 +69,19 @@ function toggleCategory(category: string) {
   expandedCategories.value = next
 }
 
+/** 设置当前数据源的主批次（下拉值为字符串，这里转成数字）。 */
 function setPrimaryBatch(value: string) {
   catalogStore.setPrimaryBatch(activeSourceId.value, Number(value))
 }
 
+/** 变量分组的路径展示。 */
 function variableGroupDisplay(name: string) {
   return formatPathDisplay(name)
 }
 
+/**
+ * 把变量节点（单个或数组）展开成可渲染条目，索引变量用 `名字+索引` 作为回退标签。
+ */
 function variableEntries(name: string, variable: VariableNode[] | VariableNode) {
   if (Array.isArray(variable)) {
     return variable.map((item) => {
@@ -88,6 +103,7 @@ function variableEntries(name: string, variable: VariableNode[] | VariableNode) 
   ]
 }
 
+/** 取出变量（或变量数组）对应的列名，即后端契约中的 `category:path[index]`。 */
 function pickVariableColumns(variable: VariableNode[] | VariableNode): string[] {
   if (Array.isArray(variable)) {
     return variable
@@ -98,6 +114,7 @@ function pickVariableColumns(variable: VariableNode[] | VariableNode): string[] 
   return variable.path ? [variable.path] : []
 }
 
+/** 以当前主批次把变量加入对比篮并提示。 */
 function addPrimaryBatch(variable: VariableNode[] | VariableNode) {
   const columns = pickVariableColumns(variable)
   const selections = columns.map((column) => ({

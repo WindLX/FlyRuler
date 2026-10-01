@@ -1,3 +1,13 @@
+/**
+ * 数值格式化工具：把统计量渲染成适合界面展示的短字符串。
+ */
+
+/**
+ * 按量级选择格式：0 省略小数，接近整数取整，过大/过小用科学计数法，其余保留 2~6 位有效小数。
+ *
+ * @param value 待格式化数值。
+ * @returns 展示字符串；非有限数返回 `'NaN'`。
+ */
 export function formatNumericValue(value: number): string {
   if (!Number.isFinite(value)) {
     return 'NaN'
@@ -27,6 +37,9 @@ export function formatNumericValue(value: number): string {
   return value.toFixed(6).replace(/\.?0+$/, '')
 }
 
+/**
+ * 生成时间/数值范围标签，形如 `start - end`。
+ */
 export function formatRangeLabel(start: number, end: number): string {
   return `${formatNumericValue(start)} - ${formatNumericValue(end)}`
 }

@@ -1,3 +1,6 @@
+/**
+ * 把曲线样式与缩放状态编译成 ECharts option（XY 折线、十字准星 tooltip、双向 dataZoom）。
+ */
 import { computed } from 'vue'
 import type { EChartsOption, LineSeriesOption } from 'echarts'
 
@@ -7,6 +10,13 @@ import { formatCurveShortLabel } from '@/utils/display'
 import { formatNumericValue } from '@/utils/format'
 import { useSeriesStore } from '@/stores/seriesStore'
 
+/**
+ * 构建图表 option 的 computed。
+ *
+ * @param curveStyles 返回当前图表曲线样式的 getter（响应式求值）。
+ * @param viewState 返回当前缩放状态的 getter。
+ * @returns 随数据与样式变化的 `EChartsOption`；不可见或未加载的曲线会被跳过。
+ */
 export function useChartOptionBuilder(
   curveStyles: () => ChartCurveStyle[],
   viewState: () => ChartViewState | undefined,

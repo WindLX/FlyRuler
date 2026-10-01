@@ -1,3 +1,7 @@
+/**
+ * 数据源目录 store：维护目录列表、已加载数据源的变量树与时间范围，以及每个数据源的
+ * 主批次与选中批次。
+ */
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
@@ -5,6 +9,13 @@ import { getCatalog, getSourceStructure } from '@/api/client'
 import { translate } from '@/i18n'
 import type { DataSourceSummary, FileStructure, LoadedSource, VariableTree } from '@/types'
 
+/**
+ * 目录与数据源结构的状态容器（Pinia setup store）。
+ *
+ * state：`catalog` 目录摘要、`loadedSources` 已加载结构、`activeSourceId` 当前数据源、
+ * `primaryBatchBySource`/`selectedBatchesBySource` 批次选择、`loading`/`error` 请求状态。
+ * getters：`activeSource`/`activeStructure`/`activeVariables`/`activeBatches`/`activeTimeRange`。
+ */
 export const useCatalogStore = defineStore('catalog', () => {
   const catalog = ref<DataSourceSummary[]>([])
   const loadedSources = ref<Record<string, LoadedSource>>({})
@@ -32,6 +43,11 @@ export const useCatalogStore = defineStore('catalog', () => {
       },
   )
 
+  /**
+   * 重新拉取数据源目录。
+   *
+   * @throws 透传请求错误，同时把消息写入 `error`。
+   */
   async function loadCatalog() {
     loading.value = true
     error.value = null
@@ -45,6 +61,13 @@ export const useCatalogStore = defineStore('catalog', () => {
     }
   }
 
+  /**
+   * 按需加载并缓存数据源结构；首次加载时把第一个批次设为默认主批次与唯一选中批次。
+   *
+   * @param sourceId 数据源 id，必须已出现在 `catalog` 中。
+   * @returns 该数据源的 `LoadedSource`（命中缓存时直接返回）。
+   * @throws 数据源不在目录中，或结构请求失败。
+   */
   async function ensureSourceLoaded(sourceId: string) {
     if (loadedSources.value[sourceId]) {
       return loadedSources.value[sourceId]
@@ -84,11 +107,13 @@ export const useCatalogStore = defineStore('catalog', () => {
     }
   }
 
+  /** 确保数据源已加载后，把它设为当前数据源。 */
   async function setActiveSource(sourceId: string) {
     await ensureSourceLoaded(sourceId)
     activeSourceId.value = sourceId
   }
 
+  /** 设置某数据源的主批次（其余选中批次作为对比叠线）。 */
   function setPrimaryBatch(sourceId: string, batch: number) {
     primaryBatchBySource.value = {
       ...primaryBatchBySource.value,
@@ -96,6 +121,7 @@ export const useCatalogStore = defineStore('catalog', () => {
     }
   }
 
+  /** 切换某批次的选中状态；不允许清空，至少保留一个批次。 */
   function toggleBatchSelection(sourceId: string, batch: number) {
     const current = selectedBatchesBySource.value[sourceId] ?? []
     const next = current.includes(batch)
@@ -108,6 +134,7 @@ export const useCatalogStore = defineStore('catalog', () => {
     }
   }
 
+  /** 直接设置选中批次集合，去重并升序排列。 */
   function setSelectedBatches(sourceId: string, batches: number[]) {
     selectedBatchesBySource.value = {
       ...selectedBatchesBySource.value,
@@ -115,6 +142,7 @@ export const useCatalogStore = defineStore('catalog', () => {
     }
   }
 
+  /** 数据文件变更后重取结构；数据源已从目录消失时清出缓存并回退到目录首项。 */
   async function reloadSource(sourceId: string) {
     const summary = catalog.value.find((item) => item.id === sourceId)
     if (!summary) {
@@ -143,6 +171,11 @@ export const useCatalogStore = defineStore('catalog', () => {
     }
   }
 
+  /**
+   * 从工作区快照恢复：逐个加载快照中的数据源，再合并批次选择并确定当前数据源。
+   *
+   * @param snapshot 工作区快照中与目录相关的字段子集。
+   */
   async function hydrateWorkspace(snapshot: {
     activeSourceId?: string | null
     loadedSourceIds?: string[]

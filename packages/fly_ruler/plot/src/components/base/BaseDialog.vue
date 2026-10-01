@@ -1,16 +1,25 @@
 <script setup lang="ts">
+/**
+ * 通用确认对话框：`open` 为真时以 `teleport` 覆盖全屏，确认/取消通过事件抛出。
+ */
 import { useI18n } from 'vue-i18n'
 import BaseButton from './BaseButton.vue'
 
 defineProps<{
+  /** 是否显示对话框。 */
   open: boolean
+  /** 标题文案。 */
   title: string
+  /** 描述文案。 */
   description: string
+  /** 确认按钮色调，默认 `default`（即主色）。 */
   tone?: 'default' | 'danger'
 }>()
 
 defineEmits<{
+  /** 点击取消按钮。 */
   cancel: []
+  /** 点击确认按钮。 */
   confirm: []
 }>()
 

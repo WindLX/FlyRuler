@@ -1,3 +1,6 @@
+/**
+ * 工作区持久化：启动时从 `/api/workspace` 恢复各 store 状态，之后对关键状态做去抖保存。
+ */
 import { onBeforeUnmount, watch } from 'vue'
 
 import { getWorkspace, saveWorkspace } from '@/api/client'
@@ -7,8 +10,14 @@ import { useSeriesStore } from '@/stores/seriesStore'
 import { useUiStore } from '@/stores/uiStore'
 import type { WorkspaceSnapshot } from '@/types'
 
+/** 状态变化到写盘之间的去抖窗口（毫秒）。 */
 const PERSIST_DELAY_MS = 180
 
+/**
+ * 装配工作区快照的读取与保存。
+ *
+ * @returns `hydrate` 用于启动时恢复快照并预取已保存曲线；保存由内部 `watch` 去抖触发。
+ */
 export function useWorkspacePersistence() {
   const catalogStore = useCatalogStore()
   const chartStore = useChartStore()
@@ -18,6 +27,7 @@ export function useWorkspacePersistence() {
   let persistTimer: number | null = null
   let hydrated = false
 
+  /** 从各 store 汇总出完整的工作区快照。 */
   function buildSnapshot(): WorkspaceSnapshot {
     return {
       theme: uiStore.theme,
@@ -37,10 +47,12 @@ export function useWorkspacePersistence() {
     }
   }
 
+  /** 立即写回一次快照。 */
   async function persistNow() {
     await saveWorkspace(buildSnapshot())
   }
 
+  /** 去抖调度保存；`hydrate` 完成前不触发，避免用空状态覆盖已有快照。 */
   function schedulePersist() {
     if (!hydrated) {
       return
@@ -56,6 +68,7 @@ export function useWorkspacePersistence() {
     }, PERSIST_DELAY_MS)
   }
 
+  /** 读取快照并分发到各 store，随后预取快照中引用的曲线数据。 */
   async function hydrate() {
     try {
       const snapshot = await getWorkspace()

@@ -1,21 +1,40 @@
+/**
+ * Hono 应用装配：注册 `fr-plot` 的 REST/SSE 路由、静态产物服务、SPA 回退与统一错误处理，
+ * 并把数据目录、工作区存储与 SSE 广播句柄交给调用方。
+ */
 import { Hono } from "hono";
 import { join } from "@std/path";
 import { createDataAccess } from "./data.ts";
 import { createWorkspaceStore } from "./workspace.ts";
 import { clearCache } from "./cache.ts";
 
+/**
+ * 创建 `fr-plot` 应用所需的运行参数。
+ */
 type PlotApplicationOptions = {
+  /** 挂载的数据目录，扫描其顶层 `.parquet` 与同名 `_metadata.json`。 */
   dataDir: string;
+  /** 工作区快照兜底目录；`dist/` 缺失时也用它推导产物路径。 */
   rootDir: string;
+  /** 监听地址（当前仅用于对外契约，实际监听由 `server/cli.ts` 的 `Deno.serve` 完成）。 */
   host: string;
+  /** 监听端口（同上，仅作对外契约）。 */
   port: number;
+  /** 开发模式：静态资源加 `Cache-Control: no-store`，错误响应附带 `stack`。 */
   dev?: boolean;
+  /** 前端产物目录，默认取 `import.meta.dirname/../dist`，退回 `rootDir/dist`；测试可注入临时目录。 */
+  distDir?: string;
 };
 
+/**
+ * 通过 SSE 推送给前端的同步事件。
+ */
 type SyncEvent = {
+  /** 数据目录内容变化，前端应重新拉取目录。 */
   type: "catalogChanged";
 };
 
+/** 静态资源扩展名到 `Content-Type` 的映射。 */
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html",
   ".js": "application/javascript",
@@ -32,12 +51,23 @@ const MIME_TYPES: Record<string, string> = {
   ".ttf": "font/ttf",
 };
 
+/**
+ * 创建 `fr-plot` 的 Hono 应用实例并完成数据访问与工作区存储的装配。
+ *
+ * 路由分三部分：`/api/*` 提供健康检查、目录/结构读取、曲线查询、工作区读写与缓存清理；
+ * `/api/events` 是 SSE 长连接；其余路径走静态产物服务，未命中再由 `notFound` 回退到 SPA 入口。
+ *
+ * @param options 运行参数，见 `PlotApplicationOptions`。
+ * @returns `app` 为 Hono 实例；`dataDir` 是生效的数据目录；`broadcast` 用于向 SSE 客户端推送
+ * `SyncEvent`；`close` 关闭所有 SSE 连接并释放 DuckDB 连接。
+ */
 export async function createPlotApplication({
   dataDir,
   rootDir,
   host: _host,
   port: _port,
-  dev: _dev = false,
+  dev = false,
+  distDir,
 }: PlotApplicationOptions) {
   const app = new Hono();
   const dataAccess = await createDataAccess(dataDir);
@@ -45,6 +75,11 @@ export async function createPlotApplication({
   const clients = new Set<ReadableStreamDefaultController>();
   const encoder = new TextEncoder();
 
+  /**
+   * 向所有已连接的 SSE 客户端推送事件；写入失败的连接会被移除。
+   *
+   * @param payload 要推送的同步事件。
+   */
   function broadcast(payload: SyncEvent) {
     const data = `data: ${JSON.stringify(payload)}\n\n`;
     const chunk = encoder.encode(data);
@@ -57,9 +92,10 @@ export async function createPlotApplication({
     }
   }
 
-  const distDir = import.meta.dirname
-    ? join(import.meta.dirname, "..", "dist")
-    : join(rootDir, "dist");
+  const resolvedDistDir = distDir ??
+    (import.meta.dirname
+      ? join(import.meta.dirname, "..", "dist")
+      : join(rootDir, "dist"));
 
   // API routes
   app.get("/api/health", (c) => {
@@ -148,7 +184,7 @@ export async function createPlotApplication({
       return next();
     }
 
-    let filePath = join(distDir, decodeURIComponent(url.pathname));
+    let filePath = join(resolvedDistDir, decodeURIComponent(url.pathname));
 
     try {
       const fileInfo = await Deno.stat(filePath);
@@ -158,9 +194,12 @@ export async function createPlotApplication({
       const content = await Deno.readFile(filePath);
       const ext = filePath.slice(filePath.lastIndexOf("."));
       const contentType = MIME_TYPES[ext] || "application/octet-stream";
-      return new Response(content, {
-        headers: { "Content-Type": contentType },
-      });
+      const headers: Record<string, string> = { "Content-Type": contentType };
+      if (dev) {
+        // 开发模式下前端产物可能被反复重建，禁用缓存避免浏览器沿用旧构建。
+        headers["Cache-Control"] = "no-store";
+      }
+      return new Response(content, { headers });
     } catch {
       return next();
     }
@@ -173,7 +212,7 @@ export async function createPlotApplication({
       return c.json({ detail: "Not found" }, 404);
     }
     try {
-      const html = await Deno.readFile(join(distDir, "index.html"));
+      const html = await Deno.readFile(join(resolvedDistDir, "index.html"));
       return new Response(html, { headers: { "Content-Type": "text/html" } });
     } catch {
       return c.json({ detail: "Not found" }, 404);
@@ -183,10 +222,14 @@ export async function createPlotApplication({
   // Error handler
   app.onError((err, c) => {
     const status = (err as Error & { statusCode?: number }).statusCode ?? 500;
-    return c.json(
-      { detail: err.message || "Internal server error" },
-      status as never,
-    );
+    const body: { detail: string; stack?: string } = {
+      detail: err.message || "Internal server error",
+    };
+    if (dev && err.stack) {
+      // 开发模式附带调用栈，便于本地定位；生产响应只保留简短错误信息。
+      body.stack = err.stack;
+    }
+    return c.json(body, status as never);
   });
 
   return {

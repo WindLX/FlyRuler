@@ -7,6 +7,7 @@ import {
 } from "@std/assert";
 import { createWorkspaceStore } from "../../server/workspace.ts";
 import { getWorkspaceDir } from "../../server/cache.ts";
+import { DEFAULT_MAX_POINTS } from "../../src/types/index.ts";
 import { join } from "@std/path";
 
 Deno.test("createWorkspaceStore saves workspace to cache dir, not rootDir", async () => {
@@ -154,6 +155,24 @@ Deno.test("different dataDirs produce different workspace files", async () => {
   const store2 = await createWorkspaceStore(tmpDir, join(tmpDir, "data2"));
 
   assertNotEquals(store1.workspacePath, store2.workspacePath);
+
+  await Deno.remove(tmpDir, { recursive: true });
+});
+
+Deno.test("workspace snapshot defaults maxPoints to the shared default", async () => {
+  const tmpDir = await Deno.makeTempDir({ prefix: "fly-ruler-ws-test-" });
+  const dataDir = join(tmpDir, "data");
+
+  const store = await createWorkspaceStore(tmpDir, dataDir);
+  const saved = await store.save({ theme: "dark" });
+
+  // 与 server/data.ts 共用同一个降采样默认值，避免前后端不一致
+  assertEquals(saved.maxPoints, DEFAULT_MAX_POINTS);
+  assertEquals(DEFAULT_MAX_POINTS, 1600);
+
+  const loaded = await store.load();
+  assertExists(loaded);
+  assertEquals(loaded!.maxPoints, DEFAULT_MAX_POINTS);
 
   await Deno.remove(tmpDir, { recursive: true });
 });

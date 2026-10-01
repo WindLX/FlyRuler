@@ -1,53 +1,88 @@
+/**
+ * Parquet 数据访问层：扫描数据目录、读取结构、按请求查询曲线，全部 SQL 在 DuckDB 内执行。
+ * 对外只暴露经过 Zod 校验的请求；文件路径与列名在拼接 SQL 前都会做转义或白名单校验。
+ */
 import { basename, join, normalize, resolve } from "@std/path";
 import { DuckDBConnection } from "@duckdb/node-api";
 import { z } from "zod";
-import type {
-  CurveData,
-  CurveSelection,
-  DataSourceSummary,
-  FileStructure,
-  VariableTree,
+import {
+  type CurveData,
+  type CurveSelection,
+  type DataSourceSummary,
+  DEFAULT_MAX_POINTS,
+  type FileStructure,
+  type VariableTree,
 } from "../src/types/index.ts";
 
+/** 系统列，不进入变量树，也不作为可绘制曲线暴露给前端。 */
 const SKIP_COLUMNS = new Set(["batch", "step", "time"]);
 
+/** `POST /api/data` 的请求体校验规则。 */
 const dataRequestSchema = z.object({
+  /** 数据源 id，即 Parquet 文件名去掉扩展名。 */
   filename: z.string().min(1),
+  /** 目标批次号。 */
   batch_idx: z.number().int(),
+  /** 要取出的列名，遵循 `category:path[index]` 契约。 */
   columns: z.array(z.string()).min(1),
+  /** 可选时间窗起点（秒）。 */
   t_start: z.number().optional(),
+  /** 可选时间窗终点（秒）。 */
   t_end: z.number().optional(),
+  /** 降采样上限，省略时用 `DEFAULT_MAX_POINTS`。 */
   max_points: z.number().int().positive().optional(),
 });
 
+/** `POST /api/series/query` 中单条曲线选择。 */
 const seriesSelectionSchema = z.object({
+  /** 数据源 id。 */
   sourceId: z.string().min(1),
+  /** 批次号。 */
   batch: z.number().int(),
+  /** 列名，遵循 `category:path[index]` 契约。 */
   column: z.string().min(1),
 });
 
+/** `POST /api/series/query` 的请求体校验规则。 */
 const seriesQuerySchema = z.object({
+  /** 至少一条曲线选择。 */
   selections: z.array(seriesSelectionSchema).min(1),
+  /** 可选时间窗，`start`/`end` 单位为秒。 */
   timeRange: z
     .object({
       start: z.number(),
       end: z.number(),
     })
     .optional(),
+  /** 每条曲线的降采样上限，省略时由 `queryData` 回退到 `DEFAULT_MAX_POINTS`。 */
   maxPoints: z.number().int().positive().optional(),
 });
 
+/** DuckDB 连接类型别名。 */
 type DuckConnection = Awaited<ReturnType<typeof DuckDBConnection.create>>;
+/** 行式查询结果。 */
 type RowObject = Record<string, unknown>;
+/** `POST /api/data` 的响应体。 */
 type DataResponsePayload = {
+  /** 过滤后、降采样前的总行数。 */
   total_rows: number;
+  /** 实际返回的行数。 */
   returned_rows: number;
+  /** 列名到数值序列的映射。 */
   data: Record<string, number[]>;
 };
+/** `POST /api/series/query` 的响应体。 */
 type SeriesQueryResponse = {
+  /** 按选择顺序展开的曲线数据。 */
   series: CurveData[];
 };
 
+/**
+ * 创建数据访问实例并在内部持有一个 DuckDB 连接。
+ *
+ * @param dataDir 数据目录，创建时会解析为绝对路径。
+ * @returns 包含数据目录、目录/结构读取、两类查询与 `close` 的访问对象；`close` 负责释放连接。
+ */
 export async function createDataAccess(dataDir: string) {
   const resolvedDataDir = resolve(dataDir);
   const connection = await DuckDBConnection.create();
@@ -75,6 +110,12 @@ export async function createDataAccess(dataDir: string) {
   };
 }
 
+/**
+ * 扫描数据目录顶层的 `.parquet` 文件，并读取同名 `<stem>_metadata.json`。
+ *
+ * @param dataDir 已解析为绝对路径的数据目录。
+ * @returns 按文件名升序排列的数据源摘要；目录不存在时返回空数组。
+ */
 async function listFiles(dataDir: string): Promise<DataSourceSummary[]> {
   let entries: Deno.DirEntry[];
 
@@ -112,6 +153,14 @@ async function listFiles(dataDir: string): Promise<DataSourceSummary[]> {
   return files;
 }
 
+/**
+ * 读取单个数据源的结构：批次列表、时间范围与按 `category:path[index]` 归类的变量树。
+ *
+ * @param connection 复用的 DuckDB 连接。
+ * @param dataDir 数据目录。
+ * @param filename 数据源 id（不含 `.parquet`）。
+ * @returns 前端用于构建变量树的结构对象；文件不存在时抛 404。
+ */
 async function getStructure(
   connection: DuckConnection,
   dataDir: string,
@@ -145,6 +194,14 @@ async function getStructure(
   };
 }
 
+/**
+ * 查询一组曲线：按 `sourceId::batch` 归并后复用 `queryData`，再拆成逐曲线的点列与统计量。
+ *
+ * @param connection 复用的 DuckDB 连接。
+ * @param dataDir 数据目录。
+ * @param request 未经校验的请求体，内部用 `seriesQuerySchema` 解析。
+ * @returns 每条选择对应一条 `CurveData`，`key` 为 `sourceId::batch::column`。
+ */
 async function querySeries(
   connection: DuckConnection,
   dataDir: string,
@@ -236,6 +293,17 @@ async function querySeries(
   return { series: curves };
 }
 
+/**
+ * 查询单批次的一组列，并在总行数超过 `maxPoints` 时按等间隔行号降采样。
+ *
+ * `max_points` 省略时使用共享常量 `DEFAULT_MAX_POINTS`，保证前后端默认一致；降采样用
+ * `row_number()` 取 `(row_num - 1) % step == 0` 的行，并始终保留最后一行。
+ *
+ * @param connection 复用的 DuckDB 连接。
+ * @param dataDir 数据目录。
+ * @param request 未经校验的请求体，内部用 `dataRequestSchema` 解析。
+ * @returns 总行数、实际返回行数与列名到数值序列的映射。
+ */
 async function queryData(
   connection: DuckConnection,
   dataDir: string,
@@ -245,7 +313,7 @@ async function queryData(
   const parquetPath = await resolveParquetPath(dataDir, parsedRequest.filename);
   const source = parquetSource(parquetPath);
   const selectedColumns = ["time", ...parsedRequest.columns];
-  const maxPoints = parsedRequest.max_points ?? 2000;
+  const maxPoints = parsedRequest.max_points ?? DEFAULT_MAX_POINTS;
   const predicates = [`batch = ${parsedRequest.batch_idx}`];
 
   if (parsedRequest.t_start !== undefined) {
@@ -294,6 +362,16 @@ async function queryData(
   };
 }
 
+/**
+ * 把数据源 id 解析为数据目录内的 Parquet 绝对路径。
+ *
+ * 先用 `basename` 剥离目录成分，再校验解析结果仍位于数据目录之下，最后确认目标存在且是普通文件，
+ * 任一环节失败都抛 404，避免目录穿越。
+ *
+ * @param dataDir 数据目录（绝对路径）。
+ * @param filename 数据源 id。
+ * @returns 可交给 `read_parquet` 的绝对文件路径。
+ */
 async function resolveParquetPath(
   dataDir: string,
   filename: string,
@@ -328,6 +406,12 @@ async function resolveParquetPath(
   return parquetPath;
 }
 
+/**
+ * 读取 `<stem>_metadata.json`。
+ *
+ * @param metadataPath 元数据文件绝对路径。
+ * @returns 规范化后的元数据；文件不存在时返回 `undefined`。
+ */
 async function readMetadata(
   metadataPath: string,
 ): Promise<DataSourceSummary["metadata"] | undefined> {
@@ -344,6 +428,12 @@ async function readMetadata(
   }
 }
 
+/**
+ * 兼容新旧元数据布局：优先取顶层字段，缺失时回退到 `compiled_model` 内的同名字段。
+ *
+ * @param metadata 原始 JSON 元数据。
+ * @returns 字段补齐后的元数据；入参为空时原样返回。
+ */
 function normalizeMetadata(
   metadata: DataSourceSummary["metadata"] | undefined,
 ): DataSourceSummary["metadata"] | undefined {
@@ -364,6 +454,9 @@ function normalizeMetadata(
   };
 }
 
+/**
+ * 执行 SQL 并以行对象数组返回结果。
+ */
 async function runRowObjects(
   connection: DuckConnection,
   sql: string,
@@ -372,6 +465,9 @@ async function runRowObjects(
   return reader.getRowObjectsJson() as RowObject[];
 }
 
+/**
+ * 执行 SQL 并以列对象返回结果，值统一为数值序列。
+ */
 async function runColumnsObject(
   connection: DuckConnection,
   sql: string,
@@ -380,6 +476,15 @@ async function runColumnsObject(
   return reader.getColumnsObjectJson() as Record<string, number[]>;
 }
 
+/**
+ * 把扁平列名构建成 `category -> variable` 的变量树。
+ *
+ * 跳过系统列 `batch`/`step`/`time` 与不含 `:` 的列；`category:name[index]` 形式会归到
+ * `category.name` 下的数组并按 `index` 排序，普通 `category:name` 则作为叶节点。
+ *
+ * @param columns Parquet 全部列名。
+ * @returns 前端可直接渲染的变量树。
+ */
 export function buildVariableTree(columns: string[]): VariableTree {
   const tree: VariableTree = {};
 
@@ -432,18 +537,22 @@ export function buildVariableTree(columns: string[]): VariableTree {
   return tree;
 }
 
+/** 构造 `read_parquet('<转义后的路径>')` 表表达式。 */
 function parquetSource(filePath: string): string {
   return `read_parquet(${quoteLiteral(filePath)})`;
 }
 
+/** 双引号包裹标识符并转义内部引号，防止列名注入。 */
 function quoteIdentifier(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`;
 }
 
+/** 单引号包裹字符串字面量并转义内部引号，防止路径注入。 */
 function quoteLiteral(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
+/** 校验数值为有限数，否则抛出带字段名的错误。 */
 function normalizeNumber(value: number, name: string): number {
   if (!Number.isFinite(value)) {
     throw new Error(`${name} must be a finite number`);
@@ -451,6 +560,7 @@ function normalizeNumber(value: number, name: string): number {
   return value;
 }
 
+/** 按 `sourceId::batch::column` 生成曲线唯一键，与前端 `CurveKey` 契约一致。 */
 function createCurveKey(
   sourceId: string,
   batch: number,
@@ -459,6 +569,7 @@ function createCurveKey(
   return `${sourceId}::${batch}::${column}`;
 }
 
+/** 判断错误是否为 ENOENT（文件/目录不存在）。 */
 function isNotFound(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -468,6 +579,7 @@ function isNotFound(error: unknown): boolean {
   );
 }
 
+/** 构造带 `statusCode = 404` 的错误，供统一错误处理返回 404。 */
 function createNotFoundError(message: string): Error {
   const error = new Error(message);
   (error as Error & { statusCode: number }).statusCode = 404;
