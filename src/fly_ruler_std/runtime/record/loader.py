@@ -57,6 +57,7 @@ class Loader:
 
         # Build column map if model available
         self._col_map: dict[tuple[str, str], _ColumnInfo] = {}
+        self._path_aliases: dict[tuple[str, str], str] = {}
         self._build_column_map()
 
     # ------------------------------------------------------------------
@@ -115,7 +116,22 @@ class Loader:
             path = m.group(2)
             groups.setdefault((vt, path), []).append(col_idx)
 
-        for (vt, path), col_indices in groups.items():
+        for (vt, recorded_name), col_indices in groups.items():
+            path = recorded_name
+            if (vt, path) not in shape_lookup:
+                if vt == "x":
+                    path = self._model.x.resolve(recorded_name)[0]
+                elif vt == "xd":
+                    path = self._model.xd.resolve(recorded_name)[0]
+                elif vt == "y":
+                    path = self._model.y.resolve(recorded_name)[0]
+                elif vt == "u":
+                    path = self._model.u.resolve(recorded_name)[0]
+                elif vt == "p":
+                    path = self._model.p.resolve(recorded_name)[0]
+                elif vt == "effect":
+                    path = self._model.effects.resolve(recorded_name)[0]
+                self._path_aliases[(vt, recorded_name)] = path
             shape = shape_lookup.get(
                 (vt, path),
                 [
@@ -183,7 +199,7 @@ class Loader:
                 "Pass `model=` when constructing Loader."
             )
 
-        key = (var_type, path)
+        key = (var_type, self._path_aliases.get((var_type, path), path))
         if key not in self._col_map:
             available = [p for vt, p in self._col_map if vt == var_type]
             raise KeyError(
