@@ -2,10 +2,11 @@
 
 运行：在仓库根目录执行 ``python packages/fly_ruler/examples/std/discrete.py
 [--backend numpy|casadi|jax|all] [--output 目录]``；默认只跑 numpy。
-预期：Delay 输出 [20, 10, 2, 3, 4, 5]，Memory 输出 [9, 2, 3, 4, 5, 6]，
+预期：Delay 输出 [10, 10, 2, 3, 4, 5]，Memory 输出 [9, 2, 3, 4, 5, 6]，
 作动器步末位置 [0.45, 0.5, 0.5, 0.5, 0.5, 0.5]；每个后端都打印自己的样本。
 本例要点在时序：连续输出 y 用旧的离散状态算出，作动器位置取积分后的连续状态，
-因此同一步里 Delay/Memory 输出的是上一步的值，而位置是限速后的新值。
+因此同一步里 Delay/Memory 输出的是步前状态，而位置是限速后的新值。配置初值成为
+状态视图的默认值；调用方仍可用完整路径显式覆盖。
 """
 
 from __future__ import annotations
@@ -28,10 +29,10 @@ def DiscreteBlocks() -> None:
 
     # unit="1" 显式声明无量纲量；三个块共享这一条指令。
     command = fr.input("command", (1,), unit="1")
-    # 两步延迟：输出落后输入 2 个离散周期，缓冲区初值在 run_backend 里显式装入。
-    delay = Delay("delay", DelayConfig(steps=2, shape=(1,)))
-    # 单步记忆元：输出恒为上一步的输入。
-    memory = Memory("memory", MemoryConfig(shape=(1,)))
+    # 两步延迟：每一缓冲行均以输入形状的 initial_value 初始化。
+    delay = Delay("delay", DelayConfig(steps=2, shape=(1,), initial_value=[10.0]))
+    # 单步记忆元：输出恒为上一步的输入，初值为 9。
+    memory = Memory("memory", MemoryConfig(shape=(1,), initial_value=[9.0]))
     # 一阶作动器：增益 10，限位 ±0.5，配置速率上限 0.2 位置单位/秒。
     # is_trim=False 表示不作配平处理；expose_params=True 让参数可在运行时覆盖。
     actuator = SimpleActuator(
@@ -64,26 +65,49 @@ def run_backend[ArrayT](
     model: fr.CompiledModel[ArrayT],
     output: Path,
 ) -> None:
-    """显式装入离散状态初值，检查步末连续输出和步前离散输出。
+    """检查配置默认初值、显式覆盖与步末连续输出/步前离散输出。
 
-    x 是连续状态（作动器位置），xd 是离散状态（延迟缓冲区和记忆元）；
-    两类初值都用完整路径给出，不能依赖配置里的 initial_position。
+    `model.x.build()` 和 `model.xd.build()` 读取各状态声明的默认初值；传入完整
+    路径的映射只覆盖对应项，不会创建运行时 reset 参数。
     """
 
     # 每个后端各用一个子目录，避免 Parquet 与编译产物互相覆盖。
     output.mkdir(parents=True, exist_ok=True)
-    config_initial_position = 0.4
-    # 作动器位置是连续状态，初值取配置中的 0.4。
-    x = model.x.build({"Root.actuator::position": [config_initial_position]})
-    # 延迟缓冲区按“最新在前”的顺序给出初值，记忆元初值为 9。
-    xd = model.xd.build(
+    # 配置声明值自动成为 x/xd 的初值；Delay 会将初值复制到全部缓冲行。
+    x = model.x.build()
+    xd = model.xd.build()
+    states = model.x.read(x, by="path")
+    discrete_states = model.xd.read(xd, by="path")
+    np.testing.assert_allclose(
+        model.to_numpy(states["Root.actuator::position"]).reshape(-1), [0.4]
+    )
+    np.testing.assert_allclose(
+        model.to_numpy(discrete_states["Root.delay::buffer"]).reshape(-1),
+        [10.0, 10.0],
+    )
+    np.testing.assert_allclose(
+        model.to_numpy(discrete_states["Root.memory::mem"]).reshape(-1), [9.0]
+    )
+
+    # 明确传入 VariableView.build 的值会覆盖默认值，但不会修改后续构建的默认状态。
+    explicit_x = model.x.build({"Root.actuator::position": [0.2]})
+    explicit_xd = model.xd.build(
         {
-            "Root.delay::buffer": [[10.0], [20.0]],
-            "Root.memory::mem": [9.0],
+            "Root.delay::buffer": [[3.0], [4.0]],
+            "Root.memory::mem": [5.0],
         }
     )
-    # initial_position 和 initial_value 是参数；当前 Block 的 x/xd 初态
-    # 由调用者通过 VariableView.build 明确给出。
+    np.testing.assert_allclose(
+        model.to_numpy(
+            model.x.read(explicit_x, by="path")["Root.actuator::position"]
+        ).reshape(-1),
+        [0.2],
+    )
+    np.testing.assert_allclose(
+        model.to_numpy(model.xd.read(explicit_xd, by="path")["Root.delay::buffer"]),
+        [[3.0], [4.0]],
+    )
+    # 初值属于状态，不进入运行时参数空间。
     # 这里把 rate_limit 从配置的 0.2 覆盖为 0.5，用来验证运行时参数优先。
     p = model.p.build({"Root.actuator::rate_limit": [0.5]})
     parameters = model.p.read(p, by="path")
@@ -101,15 +125,14 @@ def run_backend[ArrayT](
         model.to_numpy(parameters["Root.actuator::position_upper"]).reshape(-1),
         [0.5],
     )
-    np.testing.assert_allclose(
-        model.to_numpy(parameters["Root.actuator::initial_position"]).reshape(-1),
-        [config_initial_position],
-    )
+    assert "Root.actuator::initial_position" not in parameters
+    assert "Root.delay::initial_value" not in parameters
+    assert "Root.memory::initial_value" not in parameters
 
     # 六个周期的指令都远大于限位，用于让作动器进入饱和。
     commands = [2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
     # 手算期望：延迟输出落后 2 步，记忆元落后 1 步；位置每步最多变化 0.5*0.1。
-    expected_delay = [20.0, 10.0, 2.0, 3.0, 4.0, 5.0]
+    expected_delay = [10.0, 10.0, 2.0, 3.0, 4.0, 5.0]
     expected_memory = [9.0, 2.0, 3.0, 4.0, 5.0, 6.0]
     expected_position = [0.45, 0.5, 0.5, 0.5, 0.5, 0.5]
     delayed_samples: list[float] = []
@@ -162,8 +185,7 @@ def run_backend[ArrayT](
         f"作动器步末位置={actuator_samples}"
     )
     print(
-        f"  初始 position={config_initial_position}；运行时 rate_limit=0.5；"
-        f"输出目录：{output}"
+        f"  初始 position=0.4（配置默认值）；运行时 rate_limit=0.5；输出目录：{output}"
     )
 
 

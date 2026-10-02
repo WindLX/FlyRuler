@@ -61,7 +61,9 @@ def SpringMass() -> None:
     """用向量状态与具名默认参数展示变量元数据和向量打包。"""
     # state 是长度 2 的向量：第 0 分量是位置，第 1 分量是速度。
     force = fr.input("force", (1,), unit="N", description="外力")
-    state = fr.state("state", (2,), unit="mixed", description="位置与速度")
+    state = fr.state(
+        "state", (2,), default=[1.0, 0.0], unit="mixed", description="位置与速度"
+    )
     damping = 0.2
     # 输出只取位置分量；effects 记录能量，用于旁路观测。
     fr.output("position", state[0], unit="m", description="位置")
@@ -117,6 +119,9 @@ def run(output: Path) -> None:
         )
     # 三种寻址方式应当指向同一个状态：路径、名字解析、切片。
     state_info: VariableInfoRuntimeExport = model.x.info("Root.plant::state")
+    # 不传覆盖值时采用声明的默认初态；它独立于运行参数和每次推进。
+    assert state_info.has_default
+    np.testing.assert_allclose(model.to_numpy(model.x.build()).reshape(-1), [1.0, 0.0])
     assert model.x["Root.plant::state"] == state_info
     assert model.x.resolve(state_info.name) == [state_info.path]
     assert model.x.slice_for(state_info.path) == state_info.slice

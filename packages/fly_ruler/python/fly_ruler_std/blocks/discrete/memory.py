@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import fly_ruler_core as fr
-from pydantic import BaseModel, Field
+import numpy as np
+from pydantic import BaseModel, Field, model_validator
 
 
 def _zeros(shape: tuple[int, ...]) -> list[float] | list[list[float]]:
@@ -20,9 +21,31 @@ class MemoryConfig(BaseModel):
         (1,), description="Shape of the input signal"
     )
     """输入信号形状，支持一维或二维且各维为正整数。"""
+    initial_value: list[float] | list[list[float]] | None = Field(
+        None, description="Initial memory value matching shape"
+    )
+    """离散状态初值，必须与 `shape` 完全一致；`None` 表示全零。"""
+
+    @model_validator(mode="after")
+    def _validate_initial_value_shape(self) -> "MemoryConfig":
+        """拒绝不能与信号形状逐维对应的初值。"""
+        if self.initial_value is not None:
+            actual_shape = _value_shape(self.initial_value)
+            if actual_shape != self.shape:
+                raise ValueError(
+                    f"initial_value shape {actual_shape} must match shape {self.shape}"
+                )
+        return self
 
 
 _DEFAULT_MEMORY_CONFIG = MemoryConfig()
+
+
+def _value_shape(value: list[float] | list[list[float]]) -> tuple[int, ...]:
+    try:
+        return np.asarray(value, dtype=np.float64).shape
+    except ValueError as error:
+        raise ValueError("initial_value must be a rectangular array") from error
 
 
 @fr.block
@@ -34,8 +57,9 @@ def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG):
 
     Note:
         离散状态 `mem` 与输入 `input` 同形。每个采样步把当前输入写入
-        `mem`，输出 `output` 为写入前的值。参数 `initial_value` 提供
-        初始记忆值。
+        `mem`，输出 `output` 为写入前的值。`initial_value` 是离散状态
+        `mem` 的声明默认值：`model.xd.build()` 使用它，显式提供 `mem`
+        状态值时则以调用方值为准；它不会在运行时重置状态。
 
     Examples:
         ```python
@@ -49,12 +73,14 @@ def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG):
     """
 
     u = fr.input("input", cfg.shape, description="Input signal")
-    mem = fr.dstate("mem", cfg.shape, description="Memory value")
-    fr.param(
-        "initial_value",
+    initial_default = (
+        cfg.initial_value if cfg.initial_value is not None else _zeros(cfg.shape)
+    )
+    mem = fr.dstate(
+        "mem",
         cfg.shape,
-        default=_zeros(cfg.shape),
-        description="Initial memory value",
+        default=initial_default,
+        description="Memory value",
     )
 
     fr.output("output", mem, dim=cfg.shape, description="Output signal")

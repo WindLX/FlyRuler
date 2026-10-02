@@ -884,10 +884,12 @@ objects = [
   "fly_ruler_std.blocks.actuator.SimpleActuatorConfig.rate_limit",
   "fly_ruler_std.blocks.discrete.Delay",
   "fly_ruler_std.blocks.discrete.DelayConfig",
+  "fly_ruler_std.blocks.discrete.DelayConfig.initial_value",
   "fly_ruler_std.blocks.discrete.DelayConfig.shape",
   "fly_ruler_std.blocks.discrete.DelayConfig.steps",
   "fly_ruler_std.blocks.discrete.Memory",
   "fly_ruler_std.blocks.discrete.MemoryConfig",
+  "fly_ruler_std.blocks.discrete.MemoryConfig.initial_value",
   "fly_ruler_std.blocks.discrete.MemoryConfig.shape",
 ]
 

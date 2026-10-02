@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import fly_ruler_core as fr
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 _NO_LIMIT = 1.0e12
 
@@ -45,6 +45,16 @@ class SimpleActuatorConfig(BaseModel):
     )
     """作动器初始位置向量，为 `None` 时取 0。"""
 
+    @model_validator(mode="after")
+    def _validate_initial_position_shape(self) -> "SimpleActuatorConfig":
+        """确保初始位置与作动器通道数一致。"""
+        if (
+            self.initial_position is not None
+            and len(self.initial_position) != self.adim
+        ):
+            raise ValueError("initial_position length must match adim")
+        return self
+
 
 _DEFAULT_SIMPLE_ACTUATOR_CONFIG = SimpleActuatorConfig()
 
@@ -60,7 +70,9 @@ def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG):
         状态 `position` 的导数为 `gain * (command - position)`，输入
         `command` 为指令，输出 `position_out` 为当前位置。`cfg.is_trim`
         为 `True` 时跳过位置与速率限幅；`cfg.expose_params` 为 `True`
-        时把增益、限幅与初始位置声明为运行时可调参数，否则编译为常量。
+        时把增益与限幅声明为运行时参数，否则编译为常量。`initial_position`
+        是连续状态 `position` 的声明默认值：`model.x.build()` 使用它，显式
+        提供状态值时则以调用方值为准；它不会在运行时重置状态。
 
     Examples:
         ```python
@@ -75,7 +87,17 @@ def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG):
 
     m = fr.math
     command = fr.input("command", (cfg.adim,), description="Actuator command")
-    position = fr.state("position", (cfg.adim,), description="Actuator position state")
+    initial_default = (
+        cfg.initial_position
+        if cfg.initial_position is not None
+        else _filled(cfg.adim, 0.0)
+    )
+    position = fr.state(
+        "position",
+        (cfg.adim,),
+        default=initial_default,
+        description="Actuator position state",
+    )
     gain_default = cfg.gain if cfg.gain is not None else _filled(cfg.adim, 1.0)
     rate_limit_default = (
         cfg.rate_limit if cfg.rate_limit is not None else _filled(cfg.adim, _NO_LIMIT)
@@ -90,12 +112,6 @@ def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG):
         if cfg.position_upper is not None
         else _filled(cfg.adim, _NO_LIMIT)
     )
-    initial_default = (
-        cfg.initial_position
-        if cfg.initial_position is not None
-        else _filled(cfg.adim, 0.0)
-    )
-
     if cfg.expose_params:
         gain = fr.param(
             "gain",
@@ -120,12 +136,6 @@ def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG):
             (cfg.adim,),
             default=upper_default,
             description="Actuator position upper limit",
-        )
-        fr.param(
-            "initial_position",
-            (cfg.adim,),
-            default=initial_default,
-            description="Initial actuator position",
         )
     else:
         gain = m.vector(gain_default)

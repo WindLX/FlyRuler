@@ -173,95 +173,178 @@ def test_state_space_compiles() -> None:
     np.testing.assert_allclose(model.y.read(y)["y"], [1.0])
 
 
-def test_memory_and_delay_compile() -> None:
-    @fr.system
-    def MemorySys():
-        u = fr.input("u", (1,))
-        mem = Memory("mem", MemoryConfig(shape=(1,)))
-        u >> mem.input
-        fr.export(y=mem.output)
-
-    memory = _compile(MemorySys.build("MemorySys"))
-    _, xd_next, y, _ = memory.continuous_fn(
-        np.array([0.0]),
-        memory.x.build(),
-        memory.xd.build({"mem": np.array([2.0])}),
-        memory.u.build({"u": np.array([5.0])}),
-        memory.p.build(),
+def _assert_discrete_defaults[ArrayT](model: fr.CompiledModel[ArrayT]) -> None:
+    """检查三种有状态 Block 的默认初值、显式覆盖与步序。"""
+    x = model.x.build()
+    xd = model.xd.build()
+    state_values = model.x.read(x, by="path")
+    discrete_values = model.xd.read(xd, by="path")
+    np.testing.assert_allclose(
+        model.to_numpy(state_values["Root.exposed::position"]).reshape(-1), [0.4]
     )
-    np.testing.assert_allclose(memory.y.read(y)["y"], [2.0])
-    np.testing.assert_allclose(memory.xd.read(xd_next)["mem"], [5.0])
+    np.testing.assert_allclose(
+        model.to_numpy(state_values["Root.fixed::position"]).reshape(-1), [0.25]
+    )
+    np.testing.assert_allclose(
+        model.to_numpy(discrete_values["Root.memory::mem"]), [[9.0, 8.0]]
+    )
+    np.testing.assert_allclose(
+        model.to_numpy(discrete_values["Root.delay::buffer"]),
+        [[10.0, 20.0], [10.0, 20.0]],
+    )
 
+    # Explicit VariableView values override declaration defaults for this run.
+    override_x = model.x.build(
+        {"Root.exposed::position": [0.1], "Root.fixed::position": [0.2]}
+    )
+    override_xd = model.xd.build(
+        {
+            "Root.memory::mem": [[7.0, 6.0]],
+            "Root.delay::buffer": [[1.0, 2.0], [3.0, 4.0]],
+        }
+    )
+    overridden_states = model.x.read(override_x, by="path")
+    overridden_discrete = model.xd.read(override_xd, by="path")
+    np.testing.assert_allclose(
+        model.to_numpy(overridden_states["Root.exposed::position"]).reshape(-1), [0.1]
+    )
+    np.testing.assert_allclose(
+        model.to_numpy(overridden_discrete["Root.memory::mem"]), [[7.0, 6.0]]
+    )
+    np.testing.assert_allclose(
+        model.to_numpy(overridden_discrete["Root.delay::buffer"]),
+        [[1.0, 2.0], [3.0, 4.0]],
+    )
+
+    parameters = model.p.read(model.p.build(), by="path")
+    assert "Root.exposed::initial_position" not in parameters
+    assert "Root.fixed::initial_position" not in parameters
+    assert model.n_p == 4
+
+    delayed: list[list[float]] = []
+    remembered: list[list[float]] = []
+    exposed_positions: list[float] = []
+    fixed_positions: list[float] = []
+    values = [[2.0, 3.0], [4.0, 5.0], [6.0, 7.0]]
+    for step, signal_value in enumerate(values):
+        u = model.u.build({"Root::signal": [signal_value], "Root::command": [2.0]})
+        result = model.discrete_fn(step * model.dt, x, xd, u, model.p.build())
+        output = model.y.read(result.y, by="path")
+        delayed.append(model.to_numpy(output["Root::delayed"]).reshape(-1).tolist())
+        remembered.append(
+            model.to_numpy(output["Root::remembered"]).reshape(-1).tolist()
+        )
+        x, xd = result.x_next, result.xd_next
+        states = model.x.read(x, by="path")
+        exposed_positions.append(
+            float(model.to_numpy(states["Root.exposed::position"]).reshape(-1)[0])
+        )
+        fixed_positions.append(
+            float(model.to_numpy(states["Root.fixed::position"]).reshape(-1)[0])
+        )
+
+    np.testing.assert_allclose(delayed, [[10.0, 20.0], [10.0, 20.0], [2.0, 3.0]])
+    np.testing.assert_allclose(remembered, [[9.0, 8.0], [2.0, 3.0], [4.0, 5.0]])
+    np.testing.assert_allclose(exposed_positions, [0.45, 0.5, 0.5])
+    np.testing.assert_allclose(fixed_positions, [0.425, 0.5825, 0.72425], atol=1e-6)
+
+
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax"])
+def test_discrete_and_actuator_state_defaults(backend: str) -> None:
     @fr.system
-    def DelaySys():
-        u = fr.input("u", (1,))
-        delay = Delay("delay", DelayConfig(shape=(1,), steps=2))
+    def Sys():
+        signal = fr.input("signal", (1, 2))
+        command = fr.input("command", (1,))
+        delay = Delay(
+            "delay",
+            DelayConfig(steps=2, shape=(1, 2), initial_value=[[10.0, 20.0]]),
+        )
+        memory = Memory(
+            "memory", MemoryConfig(shape=(1, 2), initial_value=[[9.0, 8.0]])
+        )
+        exposed = SimpleActuator(
+            "exposed",
+            SimpleActuatorConfig(
+                adim=1,
+                gain=[10.0],
+                rate_limit=[0.5],
+                position_lower=[-0.5],
+                position_upper=[0.5],
+                initial_position=[0.4],
+            ),
+        )
+        fixed = SimpleActuator(
+            "fixed",
+            SimpleActuatorConfig(adim=1, initial_position=[0.25], expose_params=False),
+        )
+        signal >> delay.u
+        signal >> memory.input
+        command >> exposed.command
+        command >> fixed.command
+        fr.export(
+            delayed=delay.y,
+            remembered=memory.output,
+            exposed_position=exposed.position_out,
+            fixed_position=fixed.position_out,
+        )
+
+    compiler = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.1))
+    builder = Sys.build("Sys")
+    if backend == "casadi":
+        pytest.importorskip("casadi")
+        _assert_discrete_defaults(compiler.compile(builder, target=fr.targets.casadi))
+    elif backend == "jax":
+        pytest.importorskip("jax")
+        _assert_discrete_defaults(compiler.compile(builder, target=fr.targets.jax))
+    else:
+        _assert_discrete_defaults(compiler.compile(builder, target=fr.targets.numpy))
+
+
+def test_delay_matrix_initial_value_repeats_all_rows() -> None:
+    @fr.system
+    def Sys():
+        u = fr.input("u", (2,))
+        delay = Delay(
+            "delay",
+            DelayConfig(steps=2, shape=(2,), initial_value=[10.0, 20.0]),
+        )
         u >> delay.u
         fr.export(y=delay.y)
 
-    delay_model = _compile(DelaySys.build("DelaySys"))
-    _, xd_next, y, _ = delay_model.continuous_fn(
-        np.array([0.0]),
-        delay_model.x.build(),
-        delay_model.xd.build({"buffer": np.array([[1.0], [2.0]])}),
-        delay_model.u.build({"u": np.array([5.0])}),
-        delay_model.p.build(),
+    model = _compile(Sys.build("Sys"))
+    initial = model.xd.build()
+    np.testing.assert_allclose(
+        model.xd.read(initial, by="path")["Root.delay::buffer"],
+        [[10.0, 20.0], [10.0, 20.0]],
     )
-    np.testing.assert_allclose(delay_model.y.read(y)["y"], [2.0])
-    np.testing.assert_allclose(delay_model.xd.read(xd_next)["buffer"], [[5.0], [1.0]])
 
 
-def test_simple_actuator_compiles() -> None:
-    cfg = SimpleActuatorConfig(adim=1, is_trim=False)
-
+def test_memory_and_delay_keep_zero_default_when_config_value_is_none() -> None:
     @fr.system
     def Sys():
-        command = fr.input("command", (1,))
-        actuator = SimpleActuator("actuator", cfg)
-        command >> actuator.command
-        fr.export(position=actuator.position_out)
+        u = fr.input("u", (2,))
+        memory = Memory("memory", MemoryConfig(shape=(2,)))
+        delay = Delay("delay", DelayConfig(steps=2, shape=(2,)))
+        u >> memory.input
+        u >> delay.u
+        fr.export(y=memory.output + delay.y)
 
     model = _compile(Sys.build("Sys"))
-    xdot, _, y, _ = model.continuous_fn(
-        np.array([0.0]),
-        model.x.build({"position": np.array([0.0])}),
-        model.xd.build(),
-        model.u.build({"command": np.array([3.0])}),
-        model.p.build(
-            {"rate_limit": np.array([1.0]), "position_upper": np.array([2.0])}
-        ),
-    )
-    np.testing.assert_allclose(model.xdot.read(xdot)["position"], [1.0])
-    np.testing.assert_allclose(model.y.read(y)["position"], [0.0])
-
-
-def test_simple_actuator_can_use_config_constants() -> None:
-    cfg = SimpleActuatorConfig(
-        adim=1,
-        gain=[2.0],
-        rate_limit=[1.0],
-        position_lower=[-2.0],
-        position_upper=[2.0],
-        expose_params=False,
+    initial = model.xd.build()
+    discrete_states = model.xd.read(initial, by="path")
+    np.testing.assert_allclose(discrete_states["Root.memory::mem"], [0.0, 0.0])
+    np.testing.assert_allclose(
+        discrete_states["Root.delay::buffer"], [[0.0, 0.0], [0.0, 0.0]]
     )
 
-    @fr.system
-    def Sys():
-        command = fr.input("command", (1,))
-        actuator = SimpleActuator("actuator", cfg)
-        command >> actuator.command
-        fr.export(position=actuator.position_out)
 
-    model = _compile(Sys.build("Sys"))
-    assert model.n_p == 0
-    xdot, _, _, _ = model.continuous_fn(
-        np.array([0.0]),
-        model.x.build({"position": np.array([0.0])}),
-        model.xd.build(),
-        model.u.build({"command": np.array([3.0])}),
-        model.p.build(),
-    )
-    np.testing.assert_allclose(model.xdot.read(xdot)["position"], [1.0])
+def test_stateful_block_configs_reject_wrong_initial_shapes() -> None:
+    with pytest.raises(ValueError, match="initial_position length"):
+        SimpleActuatorConfig(adim=2, initial_position=[0.0])
+    with pytest.raises(ValueError, match="initial_value shape"):
+        MemoryConfig(shape=(2,), initial_value=[1.0])
+    with pytest.raises(ValueError, match="initial_value shape"):
+        DelayConfig(shape=(2,), initial_value=[[1.0, 2.0]])
 
 
 def test_wind_blocks_compose_with_scalar_inputs() -> None:
