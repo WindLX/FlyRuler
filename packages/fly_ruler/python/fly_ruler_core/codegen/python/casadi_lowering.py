@@ -374,6 +374,15 @@ class CasADiExpressionLowerer:
             args_lowered = [lower(a, var_env) for a in node_args]
             if node_args and (node_args[0].dim or node_args[0].shape) == [1]:
                 return args_lowered[0]
+            source_shape = node_args[0].dim or node_args[0].shape or []
+            index_node = node_args[1] if len(node_args) > 1 else None
+            if (
+                len(source_shape) == 2
+                and index_node is not None
+                and index_node.kind == "index"
+                and len(index_node.index_items or []) == 1
+            ):
+                return f"{args_lowered[0]}[{args_lowered[1]}, :]"
             return f"{args_lowered[0]}[{args_lowered[1]}]"
 
         if op == "get_at":
