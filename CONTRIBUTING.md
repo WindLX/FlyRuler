@@ -72,3 +72,11 @@ just dev          # 本地热更新预览
 - 未经用户要求不创建分支、不提交、不推送；不覆盖工作区中已有的用户修改。
 - 阶段性工作及时报告发现、下一步与结果；长任务记录计划、已完成事项、未决问题和被推翻的判断。
 - 关键架构事实、术语索引和工作状态由 [Itemark](itemark-records/README.md) 管理，不再新增过程追踪文档。
+
+## 发布
+
+`fly-ruler` 的 Python wheel/sdist 与 Graph/Plot 独立二进制由 `v*.*.*` tag 触发 `.github/workflows/build-wheels.yml` 发布，完整流程见 [RELEASING.md](RELEASING.md)。
+
+- 版本号不手工改文件：在 `packages/fly_ruler` 用 `just set-version X.Y.Z` 一次写全部来源，`just version` 只读盘点，`just check` 会校验一致；根目录 `just check-versions` 汇总 fly-ruler、proto、fly_stick 三包。
+- 发布前按 RELEASING.md 刷新锁文件并跑 `just check`、`just test` 与根分组校验；打 tag 与推送需要用户授权。
+- 已发布的版本号不能修改，PyPI 不接受覆盖同名文件；发现缺陷时提升版本重新发布。

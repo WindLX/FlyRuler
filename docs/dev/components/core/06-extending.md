@@ -6,12 +6,12 @@ core 的扩展点分布在四层，改动范围差别很大：只有 Python 的�
 
 | 目标 | 需要改 | 首先验证 |
 | --- | --- | --- |
-| 新增一个块（组合已有算子） | 只要 Python：写在 `fly_ruler_std` 或你自己的包里，用 `@fr.block` | `just test-blocks` 或对应包的测试 |
-| 新增一个符号操作 | Rust IR 与编译器 + 每个后端的 lowering + 能力声明 + `_core.pyi` | `just test-rust`、`just test-codegen` |
-| 新增一个后端 | `BackendGenerator` 与 `RuntimeOps` 实现，注册成 `Backend` | `just test-python-core` |
-| 新增一个编译目标（如新的 native 变体） | `targets.py` + `compiler.py` 的分派与产物落盘 | `just test-python-core`、`just test-codegen` |
-| 新增数值积分方法 | `integrator/tableau.py` 的 `ButcherTableau` + 注册 | `just test-python-core` |
-| 新增资源类型 | `payloads.py` 的载荷处理 + lowering 的固化路径 | `just test-python-core`、`just test-codegen` |
+| 新增一个块（组合已有算子） | 只要 Python：写在 `fly_ruler_std` 或你自己的包里，用 `@fr.block` | `just test-python-one tests/std/blocks` 或对应包的测试 |
+| 新增一个符号操作 | Rust IR 与编译器 + 每个后端的 lowering + 能力声明 + `_core.pyi` | `just test-rust`、`just test-python-one tests/core/codegen` |
+| 新增一个后端 | `BackendGenerator` 与 `RuntimeOps` 实现，注册成 `Backend` | `just test` |
+| 新增一个编译目标（如新的 native 变体） | `targets.py` + `compiler.py` 的分派与产物落盘 | `just test`、`just test-python-one tests/core/codegen` |
+| 新增数值积分方法 | `integrator/tableau.py` 的 `ButcherTableau` + 注册 | `just test` |
+| 新增资源类型 | `payloads.py` 的载荷处理 + lowering 的固化路径 | `just test`、`just test-python-one tests/core/codegen` |
 
 ## 新增一个符号操作
 
@@ -59,9 +59,9 @@ model = fr.Compiler(spec).compile(
 
 ## 文档与接口契约
 
-- `python/fly_ruler_core/_core.pyi` 是公开面的类型契约，PyO3 改动必须同步它；`just check-python-core` 会跑 mypy（配置在 `tests/core/mypy.toml`）。
+- `python/fly_ruler_core/_core.pyi` 是公开面的类型契约，PyO3 改动必须同步它；`just check` 会跑 mypy（配置在 `tests/core/mypy.toml`）。
 - 公开面变化要同步 `bindings`、示例与 `docs/`；`just _drift` 检查 API 参考是否与源码注释一致，`just _report` 列出缺摘要的公开对象。
-- Rust 侧公开条目用中文 `///` 注释，随 `cargo doc` 发布；`just docs-rust` 可本地生成含私有项的文档。
+- Rust 侧公开条目用中文 `///` 注释，随 `cargo doc` 发布；`cargo doc --manifest-path rust/Cargo.toml --document-private-items` 可本地生成含私有项的文档。
 - 资源载荷留在 Python 侧：Rust 只接收元数据，FFI 不传大数组。
 
 ## 验证矩阵
@@ -70,12 +70,12 @@ model = fr.Compiler(spec).compile(
 
 | 命令 | 覆盖 |
 | --- | --- |
-| `just check-python-core` | core 的 ruff 与 mypy（含 `_core.pyi`） |
-| `just test-python-core` | core 的 Python 测试 |
+| `just check` | core 的 ruff 与 mypy（含 `_core.pyi`） |
+| `just test` | core 的 Python 测试 |
 | `just test-rust` | Rust 单元与集成测试 |
-| `just test-codegen` | 生成代码行为（`tests/core/codegen`） |
-| `just test-rust-one <name>` / `just test-python-one <path>` | 单点复跑 |
-| `just docs-rust` | 生成 Rust 文档 |
+| `just test-python-one tests/core/codegen` | 生成代码行为（`tests/core/codegen`） |
+| `cargo test --manifest-path rust/Cargo.toml --lib --all-features -- <name>` / `just test-python-one <path>` | 单点复跑 |
+| `cargo doc --manifest-path rust/Cargo.toml --document-private-items` | 生成 Rust 文档 |
 | `just pre-commit` | 交付前完整门禁 |
 
 在 `docs/` 下：

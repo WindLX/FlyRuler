@@ -48,12 +48,12 @@ std 的扩展几乎都在 Python 侧完成：新增块、库函数或运行设�
 
 | 命令 | 覆盖 |
 | --- | --- |
-| `just test-blocks` | 块的测试 |
-| `just test-libs` | 库与线性系统工具 |
-| `just test-runtime` | 循环、记录、配平、线性化 |
+| `just test-python-one tests/std/blocks` | 块的测试 |
+| `just test-python-one tests/std/libs` | 库与线性系统工具 |
+| `just test-python-one tests/std/runtime` | 循环、记录、配平、线性化 |
 | `just test-python-one <path>` | 单个测试文件 |
-| `just check-python-std` | std 的 ruff 与 mypy |
-| `just example-recorder`、`just example-rotation-matrix` | 相关示例可跑 |
+| `just check` | std 的 ruff 与 mypy |
+| `python examples/std/record.py`、`python examples/std/rotation_matrix_6dof.py` | 相关示例可跑 |
 | `just pre-commit` | 交付前完整门禁 |
 
 在 `docs/` 下：

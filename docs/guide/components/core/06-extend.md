@@ -32,7 +32,7 @@ core 的公开面里留了三处扩展点：自定义后端、自定义运行期
 
 <<< @/../packages/fly_ruler/examples/core/types_contracts.py#06-extend-1
 
-配置字段的类型与默认值跟着模型走，`just check-python-core` 会对声明与配置做静态检查。
+配置字段的类型与默认值跟着模型走，`just check` 会对声明与配置做静态检查。
 
 ## 公开类型契约
 

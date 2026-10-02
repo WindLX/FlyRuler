@@ -19,7 +19,7 @@ parent: IM-9
 
 ## 当前下一步
 
-新专题已交付且验证。旧two_order.py、plot_demo.py仍被正在编写的正文引用，ss.py仍为旧示例；等待正文负责人迁移引用后删除旧池剩余内容并复核片段，不将主题存在冒充逐对象证据。
+剩余迁移：docs/guide/components/std.md:33,37 仍引 examples/std/two_order.py 的 #std-1/#std-2 区域，docs/guide/components/std/03-record.md:3,41,43 与 docs/guide/components/plot.md:81,88,89,94 仍引 examples/std/plot_demo.py。这三个脚本（two_order.py、plot_demo.py、ss.py）不在 examples/catalog.toml 登记的 30 个脚本内（catalog 覆盖 core 14 + std 16），且前两者正被 docs 片段真实执行（cd docs && just test 的 18 个教学脚本含二者）。下一步选定替代脚本、改写正文片段，再删除两个旧脚本与 ss.py，最后复跑 cd docs && just test 与 cd packages/fly_ruler && just test-examples。
 
 ## 进展
 
@@ -33,3 +33,4 @@ parent: IM-9
 - 2026-10-02：旧docs/examples证据路径已更新为包内唯一教学源；CLI帮助、snippet提取、6份脚本隔离进程验证、静态类型和2项目录结构回归通过。独立只读审阅确认脚本、结果说明与正式片段一致。
 - 2026-10-02：用户明确说“IM-24审核通过，你继续撰写”，首组等待条件解除。协调gpt-6-luna按互斥文件组继续专题；发行新方案另行grill讨论，不阻断已确认的示例工作。
 2026-10-02：完成18主题逐对象证据映射（1129公开路径/885去重对象成员）；新增建模、数学、资源、编译/运行、原生/产物、扩展类型及std专题。catalog关联实际函数与测试，3项结构/引用回归通过；专题进程测试47通过/3项环境入口跳过，native及C++显式入口另已实跑通过。最终core strict与19份std示例类型检查通过；四模型128项回归通过。教学源发现并修复IM-58矩阵重塑及IM-59传递函数系数问题，未弱化断言。允许纯注释region片段标记，保留用户并行修改。
+- 2026-10-02：本轮复核确认 catalog 只登记 30 个脚本，two_order.py、plot_demo.py、ss.py 三个旧脚本未登记但仍被 docs 片段执行（cd docs && just test 的 18 个教学脚本包含前两者）；迁移与删除保持未实施，未把主题存在当作逐对象证据。

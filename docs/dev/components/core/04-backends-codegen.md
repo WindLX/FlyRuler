@@ -72,11 +72,11 @@
 
 ## 验证
 
-| 命令                    | 覆盖                                             |
-| ----------------------- | ------------------------------------------------ |
-| `just test-codegen`     | 生成代码在各后端上的行为（`tests/core/codegen`） |
-| `just test-python-core` | `Backend`、`BackendSpec` 与产物归档              |
-| `just test-rust`        | native 与 FFI 侧的加载路径                       |
+| 命令 | 覆盖 |
+| --- | --- |
+| `just test-python-one tests/core/codegen` | 生成代码在各后端上的行为（`tests/core/codegen`） |
+| `just test` | `Backend`、`BackendSpec` 与产物归档 |
+| `just test-rust` | native 与 FFI 侧的加载路径 |
 
 ## 相关页面
 

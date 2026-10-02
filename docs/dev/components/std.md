@@ -73,11 +73,11 @@ flowchart TB
 
 | 改动目标与源码位置 | 首先验证 |
 | --- | --- |
-| **新增或修改标准块**：`python/fly_ruler_std/blocks/<分区>/` | `just test-blocks` |
-| **新增工程函数或数值工具**：`python/fly_ruler_std/libs/` | `just test-libs` |
+| **新增或修改标准块**：`python/fly_ruler_std/blocks/<分区>/` | `just test-python-one tests/std/blocks` |
+| **新增工程函数或数值工具**：`python/fly_ruler_std/libs/` | `just test-python-one tests/std/libs` |
 | **记录写入与列布局**：`python/fly_ruler_std/runtime/record/recorder.py`、`layout.py` | `just test-python-one tests/std/runtime/test_record_loader_roundtrip.py` |
-| **回读与路径映射**：`python/fly_ruler_std/runtime/record/loader.py`、`types.py` | `just test-runtime` |
-| **循环与实时任务**：`python/fly_ruler_std/runtime/loop/` | `just test-runtime` |
+| **回读与路径映射**：`python/fly_ruler_std/runtime/record/loader.py`、`types.py` | `just test-python-one tests/std/runtime` |
+| **循环与实时任务**：`python/fly_ruler_std/runtime/loop/` | `just test-python-one tests/std/runtime` |
 | **配平与线性化**：`python/fly_ruler_std/runtime/trim/`、`runtime/linearize/` | `just test-python-one tests/std/runtime/test_solver_paths.py` |
 
 给 std 加一块新能力时，按这个顺序做，避免它只在当前用例里成立：
@@ -92,13 +92,13 @@ flowchart TB
 
 | 命令 | 覆盖范围 |
 | --- | --- |
-| `just check-python-std` | std 的 lint、格式与类型边界 |
-| `just test-blocks` | 标准块行为 |
-| `just test-libs` | 工程函数与线性系统 |
-| `just test-runtime` | 记录、回读、循环、配平与线性化 |
+| `just check` | std 的 lint、格式与类型边界 |
+| `just test-python-one tests/std/blocks` | 标准块行为 |
+| `just test-python-one tests/std/libs` | 工程函数与线性系统 |
+| `just test-python-one tests/std/runtime` | 记录、回读、循环、配平与线性化 |
 | `just test-python-one <path>` | 最窄验证，例如 `tests/std/runtime/test_loader.py` |
-| `just example-recorder` | 记录与回读示例可运行 |
-| `just example-rotation-matrix` | 六自由度旋转示例可运行 |
+| `python examples/std/record.py` | 记录与回读示例可运行 |
+| `python examples/std/rotation_matrix_6dof.py` | 六自由度旋转示例可运行 |
 
 分层回归对应 `tests/std/` 下的目录：`blocks/`（标准块、重力、双 6DOF 实现与地面接触）、`libs/`（坐标、旋转、单位、线性系统与可微性）、`runtime/`（记录、回读、循环与求解器路径）；`integration/` 目前只有包声明，跨分区用例加在这一层。
 

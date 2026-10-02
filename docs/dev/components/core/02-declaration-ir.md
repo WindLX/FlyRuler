@@ -57,18 +57,18 @@ Python 不再持有第二份模型：`PyIrBuilder` 是 Rust 对象的句柄，�
 
 ## 改这一层要注意什么
 
-- **新增声明函数**：同时改 `api/declarations.py`、Rust 的 `ffi/builder.rs` 与 `ir/`，并同步 `python/fly_ruler_core/_core.pyi`；漏掉 `.pyi` 会被 `just check-python-core` 抓住。
+- **新增声明函数**：同时改 `api/declarations.py`、Rust 的 `ffi/builder.rs` 与 `ir/`，并同步 `python/fly_ruler_core/_core.pyi`；漏掉 `.pyi` 会被 `just check` 抓住。
 - **不要在后端分支**：声明函数里出现 `if backend == ...` 说明设计错了，差异应该落在 lowering。
 - **诊断优先**：能在编译期发现的错误就不要留到运行期；新增检查写进 `rust/src/compiler/check.rs` 并补 Rust 测试。
 - **形状推断保持唯一入口**：`shape.py` 是维度与 dtype 推断的唯一去处，块实现不要自己写一套。
 
 ## 验证
 
-| 命令                     | 覆盖                                  |
-| ------------------------ | ------------------------------------- |
-| `just test-rust`         | IR、拓扑与检查器的 Rust 测试          |
-| `just test-python-core`  | 声明函数与装饰器的 Python 测试        |
-| `just check-python-core` | ruff 与 mypy（含 `_core.pyi` 一致性） |
+| 命令             | 覆盖                                  |
+| ---------------- | ------------------------------------- |
+| `just test-rust` | IR、拓扑与检查器的 Rust 测试          |
+| `just test`      | 声明函数与装饰器的 Python 测试        |
+| `just check`     | ruff 与 mypy（含 `_core.pyi` 一致性） |
 
 ## 相关页面
 

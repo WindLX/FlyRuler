@@ -37,15 +37,14 @@ Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第�
 
 ## 验证入口
 
-在 `packages/fly_ruler/` 下用 `just --list` 查看日常入口；下面的窄 recipe 仍可直接调用，但为缩短命令列表不会显示：
+在 `packages/fly_ruler/` 下用 `just --list` 查看日常入口；下表按用途列出常用命令：
 
 | 目标 | 命令 |
 | --- | --- |
-| core 的类型与 lint | `just check-python-core` |
-| std 的类型与 lint | `just check-python-std` |
-| Rust 单元测试 | `just test-rust`，单个用 `just test-rust-one <name>` |
+| core 与 std 的类型与 lint | `just check` |
+| Rust 单元测试 | `just test-rust`，单个用 `cargo test --manifest-path rust/Cargo.toml --lib --all-features -- <name>`（在 `packages/fly_ruler/` 下执行） |
 | Python 测试 | `just test-python`，单个用 `just test-python-one <path>` |
-| 分组测试 | `just test-blocks`、`just test-libs`、`just test-runtime`、`just test-codegen`、`just test-integration` |
+| 分组测试 | `just test`，细分用 `just test-python-one <测试目录>` |
 | 交付前 | `just pre-commit` |
 
 主仓根目录提供日常聚合入口：`just check`、`just test`、`just pre-commit`，以及 `just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 和对应的 `test-*` 分组。独立 SDK 与 Godot 不进入默认范围，分别通过 `just check-sdk` / `just test-sdk` 和 `just check-viz-sensitive` / `just test-viz-sensitive` 显式选择。组件细项仍可直接运行，但不会出现在根 `just --list` 中：

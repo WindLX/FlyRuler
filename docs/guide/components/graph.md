@@ -46,7 +46,7 @@ just setup            # pnpm install
 just build            # 先构建前端 dist/，再编译出 bin/fr-graph
 ```
 
-主仓根目录的 `just build-tools` 会把两个工具的程序收进 `packages/fly_ruler/build/wheel-data/scripts/`，供 `uv run --no-sync fr-graph …` 调用；`deno task compile:windows` 直接写出 `bin/fr-graph.exe`。运行期只需要 `--allow-read` 与 `--allow-net`。
+从源码构建后直接运行 `packages/fly_ruler/graph/bin/fr-graph`（Windows 下 `just build` 写出 `bin/fr-graph.exe`）。运行期只需要 `--allow-read` 与 `--allow-net`。
 
 ## 使用范式
 

@@ -3,8 +3,10 @@ id: IM-42
 kind: work
 group: workspace
 title: 收敛根justfile的命令与注释
-status: in_progress
+status: done
 parent: IM-1
+completion_note: 根与 fly_ruler justfile 已按平铺风格收敛：公开 version、set-version、test-python-one、test-examples，保留 _check-*/_test-python/_test-rust 等内部依赖；docs 正文与包内 AGENTS.md 的命令引用已全部同步，版本入口接入根 check-versions 与 CI。
+completion_evidence: 命令扫描：15 个 justfile / 121 个 recipe，docs 内 568 处 just<name> 引用 0 失效（仅 archive/legacy-docs 保留 5 处历史引用，不在门禁范围）；cd docs && just check EXIT=0、just test EXIT=0；packages/fly_ruler just check EXIT=0、just test-examples EXIT=0（47 passed/3 skipped）、just --list 可见 12 个公开入口；根 just check-versions EXIT=0（0.1.0/0.4.0/0.1.2 三包一致）。
 ---
 
 ## 目标
@@ -21,7 +23,7 @@ parent: IM-1
 
 ## 当前下一步
 
-保留正在撰写的正文修改，等待正文负责人同步旧命令：docs/index.md、guide/installation.md、guide/quickstart.md、guide/components/core.md及graph.md/plot.md/f16文档中的setup-jax→setup jax、build-tools→工具目录just build与bin、bootstrap→显式git submodule update --init；dev/index.md、dev/components/core/06-extending.md中test-rust-one改直接cargo筛选。同步后再关闭此事项。
+已完成。
 
 ## 进展
 

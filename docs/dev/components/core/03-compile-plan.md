@@ -71,11 +71,11 @@
 
 ## 验证
 
-| 命令                    | 覆盖                                           |
-| ----------------------- | ---------------------------------------------- |
-| `just test-rust`        | 检查、物化、布局、调度与雅可比规划的 Rust 测试 |
-| `just test-python-core` | `Compiler` 各分支与产物归档                    |
-| `just test-codegen`     | 生成代码的行为（`tests/core/codegen`）         |
+| 命令 | 覆盖 |
+| --- | --- |
+| `just test-rust` | 检查、物化、布局、调度与雅可比规划的 Rust 测试 |
+| `just test` | `Compiler` 各分支与产物归档 |
+| `just test-python-one tests/core/codegen` | 生成代码的行为（`tests/core/codegen`） |
 
 ## 相关页面
 

@@ -36,14 +36,16 @@ plant = StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))  # 等价
 | 连续 | `ZeroPole` | `zeros`、`poles`、`gain` |
 | 连续 | `BoundedIntegrator` | `xdim`；输出带上下界 |
 | 连续 | `Derivative` | `xdim`、`tau`（近似微分的时间常数） |
-| 离散 | `Delay` | `steps`（延迟步数）、`shape` |
-| 离散 | `Memory` | `shape`（保持上一拍的输入） |
+| 离散 | `Delay` | `steps`（延迟步数）、`shape`、`initial_value`（填充每一级缓冲区） |
+| 离散 | `Memory` | `shape`（保持上一拍的输入）、`initial_value`（默认记忆值） |
 | 作动器 | `SimpleActuator` | `adim`、`is_trim`、`expose_params`、`gain`、`rate_limit`、`position_lower`、`position_upper`、`initial_position` |
 | 物理 | `RigidBody6DOFMatrix` 等 | 见[物理与数学](/guide/components/std/04-physics) |
 
 离散块把上一拍的值放在离散状态通道里，因此推进要用 `model.discrete_fn(...)`（它同时返回 `x_next` 与 `xd_next`）；只用 `continuous_fn` 时离散块不前进。
 
-作动器配置是最能体现「配置决定方程」的一个：`position_lower` / `position_upper` 给出限幅，`rate_limit` 给出速率限制，`initial_position` 给出初始行程；`gain` 为 `None` 时不施加额外增益，`expose_params=True` 会把行程与速率限制暴露成可调参数。
+作动器配置是最能体现「配置决定方程」的一个：`position_lower` / `position_upper` 给出限幅，`rate_limit` 给出速率限制，`initial_position` 给出状态默认初始行程；`gain` 为 `None` 时不施加额外增益，`expose_params=True` 会把增益与限幅暴露成可调参数。
+
+`SimpleActuator.initial_position` 由 `model.x.build()` 采用，`Delay` 和 `Memory` 的 `initial_value` 由 `model.xd.build()` 采用。初值属于状态默认值，不是运行时参数；用完整路径向 `build(...)` 传值可以覆盖它们，推进模型不会自动重置状态。
 
 ## 边界与常见坑
 

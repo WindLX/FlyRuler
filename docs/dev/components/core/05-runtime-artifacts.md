@@ -77,11 +77,11 @@
 
 ## 验证
 
-| 命令                    | 覆盖                   |
-| ----------------------- | ---------------------- |
-| `just test-python-core` | 运行时、视图与产物归档 |
-| `just test-codegen`     | 生成模块的加载与执行   |
-| `just test-rust`        | native 加载与 FFI 边界 |
+| 命令                                      | 覆盖                   |
+| ----------------------------------------- | ---------------------- |
+| `just test`                               | 运行时、视图与产物归档 |
+| `just test-python-one tests/core/codegen` | 生成模块的加载与执行   |
+| `just test-rust`                          | native 加载与 FFI 边界 |
 
 ## 相关页面
 

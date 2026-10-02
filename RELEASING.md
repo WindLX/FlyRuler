@@ -1,0 +1,80 @@
+# 发布说明
+
+本仓库用 GitHub Actions 发布 `fly-ruler`：推送 `v*.*.*` 形式的标签即触发 `.github/workflows/build-wheels.yml`，构建 Python wheel 与 sdist、Graph/Plot 独立二进制包，上传 PyPI 并创建 GitHub Release。日常提交由 `.github/workflows/check-workspace.yml` 验证，发布工作流用 `uses:` 复用它，所以 tag 与普通分支共用同一套校验。
+
+`fly_ruler_rl`、四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。
+
+## 一、改版本号
+
+版本号只有一处入口：
+
+```bash
+cd packages/fly_ruler
+just set-version 0.1.1
+```
+
+`scripts/version.py set` 会同步 14 处来源：`pyproject.toml`、`rust/Cargo.toml`、`rust/Cargo.lock`、根 `uv.lock`、`graph/` 与 `plot/` 各自的 `package.json`、`deno.jsonc`、`deno.runtime.jsonc`、`version.json`，以及两个 `README.md` 里的安装示例。可用 `--dry-run` 只列文件，`--no-locks` 或 `--no-docs` 跳过对应来源。
+
+改完按脚本提示刷新锁文件（`cargo metadata --manifest-path rust/Cargo.toml`、`uv lock`、`cd graph && pnpm install --lockfile-only`、`cd plot && pnpm install --lockfile-only`），再跑：
+
+```bash
+cd packages/fly_ruler && just check
+just version          # 只读盘点全部版本来源与工具版本
+just check-versions   # 仓库根目录，汇总 fly-ruler、proto、fly_stick 三包
+```
+
+`just check` 里的 `_check-version` 与发布工作流的 tag 校验调用同一个脚本，所以本地一致即 tag 一致。
+
+## 二、本地门禁
+
+发布前跑完整核对：
+
+```bash
+cd packages/fly_ruler && just test
+cd ../.. && just check-packages check-models check-toolkit check-docs
+cd docs && just test
+```
+
+本机也可以先构建一次 wheel 观察产物：
+
+```bash
+cd packages/fly_ruler && just build
+```
+
+产物落在仓库根 `dist/`。注意 `just build` 用本机工具链，wheel 兼容标签由宿主 glibc 决定（本机通常是 `manylinux_2_34`），而 `just _verify-wheel` 与 `tests/release/verify_wheel.py` 强制 2.28 门槛，会报 `_core.abi3.so requires GLIBC_2.34, above 2.28`。这个门槛针对容器与 CI 产物：正式 Linux wheel 由 `maturin-action` 在 manylinux 2.28 容器中构建。需要本地复现发布 wheel 时，在 `quay.io/pypa/manylinux_2_28_x86_64` 镜像内跑同样的 Maturin 参数。
+
+Linux 候选的隔离安装验收记录在 `packages/fly_ruler/build/reports/python-release-final/final-evidence.json`（wheel 压缩 2,524,290 字节、安装 7,505,227 字节、128 个文件、23 个模板，sdist 328,873 字节、191 个文件；CPython 3.12/3.13/3.14 各 pip 与 uv 共六个隔离环境，并在 AlmaLinux 8 / glibc 2.28 容器内运行）。该报告只覆盖 `linux-x86_64`，macOS 与 Windows 目前只有工作流定义，尚未在托管 CI 实跑。
+
+## 三、打标签
+
+```bash
+git tag -a v0.1.1 -m "v0.1.1"
+git push origin v0.1.1
+```
+
+标签必须与全部版本来源一致，否则 `version` job 会在其他 job 启动前失败。`fly-ruler` 的 tag 形如 `v0.1.1`，其中版本号不含前缀 `v`。
+
+## 四、一次性配置
+
+- PyPI：项目 `fly-ruler` 配置 Trusted Publishing（OIDC），授权仓库 `WindLX/FlyRuler`、工作流 `build-wheels.yml`、Environment `pypi`；仓库侧需要存在同名 `pypi` Environment。`publish-pypi` job 已声明 `id-token: write`，不使用长期令牌，也不需要 `PYPI_API_TOKEN` 之类的 secret。
+- GitHub Release：`github-release` job 使用工作流自带的 `GITHUB_TOKEN`（`permissions: contents: write`），无需额外 secret。
+- 两个子模块 `packages/fly_ruler_proto`、`packages/fly_stick` 的初始化由 `check-workspace.yml` 显式执行，发布前确认它们指向预期提交。
+
+## 五、产物清单
+
+| 产物 | 内容 |
+| --- | --- |
+| Python wheel ×5 | `fly_ruler-<版本>-cp39-abi3-<平台>.whl`，含 `fly_ruler_core`、`fly_ruler_std`、`py.typed`、类型声明与全部 codegen 模板，不含 Graph/Plot |
+| sdist | `fly_ruler-<版本>.tar.gz`，内容由 `tests/release/verify_sdist.py` 校验 |
+| `fr-graph-<平台>.tar.gz` / `.zip` | `fr-graph` 二进制与 `LICENSE`；`linux-x86_64` 额外带上 `install-graph.sh` |
+| `fr-plot-<平台>.tar.gz` / `.zip` | `fr-plot` 二进制与 `LICENSE`；`linux-x86_64` 额外带上 `install-plot.sh` |
+
+wheel 与工具包各覆盖五个平台：`linux-x86_64`、`linux-arm64`、`macos-x86_64`、`macos-arm64`、`windows-x86_64`；Linux 两个平台在 manylinux 2.28 容器内构建。
+
+## 六、job 依赖
+
+`workspace`（复用 `check-workspace.yml`）→ `version`（tag 与全部版本来源比对）→ 并行的 `python-wheel`、`python-sdist`、`tool-bundles` → `publish-pypi` → `github-release`。wheel 构建后立即在干净环境跑 `tests/release/verify_wheel.py`，Linux 追加 `tests/release/verify_manylinux.py`；任何一步失败都不会进入上传与发布。
+
+## 七、发布后核对
+
+确认 PyPI 的 `fly-ruler` 版本页出现新版本，GitHub Release 里五类 wheel、sdist 与十个工具包齐全，安装脚本资产能按版本下载。已发布的版本号不能修改，PyPI 不接受覆盖同名文件；发现缺陷时提升版本重新发布。

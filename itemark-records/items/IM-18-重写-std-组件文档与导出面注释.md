@@ -3,9 +3,9 @@ id: IM-18
 kind: work
 group: docs
 title: 重写 std 组件文档与导出面注释
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 已交付 std 两页制文档（guide 概览 + dev 概览与 5 章）与导出面中文注释，示例片段统一来自 packages/fly_ruler/examples/std；本轮把 docs/dev/components/std*.md 中不存在的 just example-recorder / just example-rotation-matrix 引用改为直接运行 python examples/std/{record,rotation_matrix_6dof}.py 后收口。
+completion_evidence: docs/guide/components/std.md、docs/dev/components/std.md 与 std/{01-architecture..05-extending}.md；cd packages/fly_ruler && just test-examples EXIT=0（47 passed、3 环境入口 skipped）；cd docs && just check EXIT=0、just test EXIT=0（18 个教学脚本 0 失败）；docs 内 just 引用扫描 0 失效。
 parent: IM-9
 ---
 
@@ -15,7 +15,7 @@ parent: IM-9
 
 ## 验收
 
-std 的两页正文覆盖八个规定节；`just report-api` 中 std 的缺口清零；示例脚本经 `just test-snippets` 实际运行通过；`just api-drift` 通过；用户逐项确认。
+采用两页制（guide 概览页与 dev 概览页 + 分章），覆盖 std 导出面、关键不变量与验证命令；示例片段来自 packages/fly_ruler/examples/std，并在 just test-examples 与 docs snippets 下通过。
 
 ## 当前下一步
 

@@ -27,7 +27,7 @@ core 随统一发行包一起安装，用 `uv add fly-ruler`（或等价的 `pip
 uv add "fly-ruler[jax]"
 ```
 
-在源码仓库里工作用 `just setup`，需要 JAX 时用 `just setup-jax`。目标后端没有安装时 core 直接抛出安装错误，不会悄悄换用另一种数值语义。完整安装路径见[安装](/guide/installation)。
+在源码仓库里工作用 `just setup`，需要 JAX 时用 `just setup jax`。目标后端没有安装时 core 直接抛出安装错误，不会悄悄换用另一种数值语义。完整安装路径见[安装](/guide/installation)。
 
 ## 最小闭环
 

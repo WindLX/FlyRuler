@@ -84,11 +84,11 @@ result = model.discrete_fn(0.0, x, xd, u, p)
 
 ## 验证
 
-| 命令                              | 覆盖                    |
-| --------------------------------- | ----------------------- |
-| `just test-blocks`                | `tests/std/` 里的块测试 |
-| `just test-python-one <path>`     | 单个测试文件            |
-| `just example-rotation-matrix` 等 | 相关示例可跑            |
+| 命令                                             | 覆盖                    |
+| ------------------------------------------------ | ----------------------- |
+| `just test-python-one tests/std/blocks`          | `tests/std/` 里的块测试 |
+| `just test-python-one <path>`                    | 单个测试文件            |
+| `python examples/std/rotation_matrix_6dof.py` 等 | 相关示例可跑            |
 
 新增或改动块之后，至少要有一个用解析解或已知配平点做基准的测试，别用块自己的输出当基准。
 

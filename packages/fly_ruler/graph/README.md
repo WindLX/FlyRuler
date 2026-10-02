@@ -9,7 +9,9 @@ from pathlib import Path
 
 import fly_ruler_core as fr
 
-model = fr.Compiler(fr.CompilerSpec(artifact_dir=Path("build/flyruler"))).compile(system)
+model = fr.Compiler(fr.CompilerSpec(artifact_dir=Path("build/flyruler"))).compile(
+    system
+)
 print(model.artifact.path)
 ```
 

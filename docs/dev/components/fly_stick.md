@@ -103,7 +103,7 @@ flowchart TB
 | `cd packages/fly_stick && just _test-rust` | 只跑 Rust 单测：TOML 解析、默认值、别名映射 |
 | `cd packages/fly_stick && just _test-python` | 重建扩展后只跑 `packages/fly_stick/tests/` |
 | `cd packages/fly_stick && just build` | 构建 release wheel |
-| `just check-stick` 与 `just test-stick` | 在仓库根转发到子模块门禁 |
+| `just check-sdk` 与 `just test-sdk` | 在仓库根转发到子模块门禁 |
 | `cd models/fr_gtm && just test-examples-stick` | 无硬件冒烟实时手柄示例 |
 | `cd docs && just api` 与 `just test` | 重新生成 API 参考，并让章节页参与链接与正文门禁 |
 

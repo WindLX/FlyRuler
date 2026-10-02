@@ -84,14 +84,14 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 
 | 改动目标与源码位置 | 首先验证 |
 | --- | --- |
-| **声明函数与符号操作**：`python/fly_ruler_core/api/` | `just test-python-core` |
+| **声明函数与符号操作**：`python/fly_ruler_core/api/` | `just test` |
 | **Rust 模型、IR 与规划**：`rust/src/model/`、`rust/src/ir/`、`rust/src/compiler/` | `just test-rust` |
-| **PyO3 公共入口与类型声明**：`rust/src/ffi/`、`python/fly_ruler_core/_core.pyi` | `just test-rust`、`just check-python-core` |
-| **NumPy、JAX lowering 与模板**：`python/fly_ruler_core/codegen/python/` | `just test-codegen` |
-| **CasADi、native 与 C++ codegen**：`python/fly_ruler_core/codegen/casadi/` | `just test-codegen` |
-| **编译产物存储与变量视图**：`python/fly_ruler_core/artifacts/store.py`、`artifacts/io.py`、`payloads.py`、`runtime/` | `just test-python-core` |
-| **后端选择与运行时 ABI**：`python/fly_ruler_core/backends.py`、`backend_spec.py` | `just test-python-core` |
-| **JAX 进程级配置**：`python/fly_ruler_core/jax_runtime.py` | `just test-python-core` |
+| **PyO3 公共入口与类型声明**：`rust/src/ffi/`、`python/fly_ruler_core/_core.pyi` | `just test-rust`、`just check` |
+| **NumPy、JAX lowering 与模板**：`python/fly_ruler_core/codegen/python/` | `just test-python-one tests/core/codegen` |
+| **CasADi、native 与 C++ codegen**：`python/fly_ruler_core/codegen/casadi/` | `just test-python-one tests/core/codegen` |
+| **编译产物存储与变量视图**：`python/fly_ruler_core/artifacts/store.py`、`artifacts/io.py`、`payloads.py`、`runtime/` | `just test` |
+| **后端选择与运行时 ABI**：`python/fly_ruler_core/backends.py`、`backend_spec.py` | `just test` |
+| **JAX 进程级配置**：`python/fly_ruler_core/jax_runtime.py` | `just test` |
 
 FFI 只暴露入口，不承载并行算法；Python 的 resource payload 留在 Python 侧，Rust 只接收编译元数据。PyO3 的改动必须同步 `_core.pyi`、wrapper 与回归测试。Rust 侧的公开条目用中文 `///` 注释，随 `cargo doc` 发布。
 
@@ -101,11 +101,11 @@ FFI 只暴露入口，不承载并行算法；Python 的 resource payload 留在
 
 | 命令 | 覆盖范围 |
 | --- | --- |
-| `just check-python-core` | core 的 ruff 与 mypy（配置在 `tests/core/mypy.toml`） |
-| `just test-python-core` | core 的 Python 测试（`pytest tests/core`） |
+| `just check` | core 的 ruff 与 mypy（配置在 `tests/core/mypy.toml`） |
+| `just test` | core 的 Python 测试（`pytest tests/core`） |
 | `just test-rust` | Rust 单元与集成测试 |
-| `just test-codegen` | 生成代码的行为（`pytest tests/core/codegen`） |
-| `just docs-rust` | 生成 Rust 文档，含私有项 |
+| `just test-python-one tests/core/codegen` | 生成代码的行为（`pytest tests/core/codegen`） |
+| `cargo doc --manifest-path rust/Cargo.toml --document-private-items` | 生成 Rust 文档，含私有项 |
 | `just pre-commit` | 交付前的完整门禁 |
 
 只跑单个测试文件时直接用虚拟环境里的 pytest，例如 `.venv/bin/pytest tests/core/test_api_compliance.py`。

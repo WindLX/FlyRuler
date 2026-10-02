@@ -32,6 +32,7 @@ FlyRuler 是飞行器建模、仿真、控制与可视化的多仓工作区。�
 - **必须**：根级校验通过 `just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs`；分组测试使用对应 `test-*` recipe。SDK 独立环境显式使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。
 - **必须**：新增行为有回归测试；公共 API、数值模型或协议变化同步下游实现与文档。
 - **必须**：准确报告未运行或失败的验证，不把计划或推测写成测试结果。
+- **必须**：包版本号只由各包的 `just set-version X.Y.Z` 修改，不手工编辑版本字段；fly-ruler 的 tag 校验与根 `just check-versions` 使用同一脚本 `packages/fly_ruler/scripts/version.py`。
 - **必须**：`AGENTS.md` 由人工维护，改动后自查条目语法、行数上限与上级边界一致性，不依赖自动检查。
 
 ## 本项目约束
@@ -45,4 +46,5 @@ FlyRuler 是飞行器建模、仿真、控制与可视化的多仓工作区。�
 - **必须**：核心数学与物理算法写清推导依据，并在 `docs/` 给出相应原理和推导。
 - **必须**：Markdown 没有新段落时不因行宽换行；文档修改保持原结构并检查标题与表格完整性。
 - **必须**：阶段性工作及时报告发现、下一步和结果；长任务记录计划、已完成事项、未决问题与被推翻的判断。
-- `CONTRIBUTING.md` —— 开发、测试与文档规范
+- `CONTRIBUTING.md` —— 开发、测试、文档与发布规范
+- `RELEASING.md` —— fly-ruler 的版本、门禁、tag 与发布后核对流程

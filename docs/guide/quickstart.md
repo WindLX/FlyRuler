@@ -12,7 +12,7 @@ $$
 
 ## 开始之前
 
-按[安装](installation.md)准备好环境。从 PyPI 安装时 JAX 后端要带 extras（`uv add "fly-ruler[jax]"`），从源码工作区安装时用 `just setup-jax`。本任务运行 `packages/fly_ruler/examples/mainline/hybrid_system.py`，这份示例随源码仓库提供，只装了 PyPI 包的话请先克隆仓库，再跑《运行并核对结果》一节。
+按[安装](installation.md)准备好环境。从 PyPI 安装时 JAX 后端要带 extras（`uv add "fly-ruler[jax]"`），从源码工作区安装时用 `just setup jax`。本任务运行 `packages/fly_ruler/examples/mainline/hybrid_system.py`，这份示例随源码仓库提供，只装了 PyPI 包的话请先克隆仓库，再跑《运行并核对结果》一节。
 
 ## 变量一览
 
@@ -127,7 +127,7 @@ fr-graph serve --artifact results/hybrid_recording/numpy/artifacts --port 8001
 fr-plot serve --data-dir results/hybrid_recording/numpy/recording --port 8002
 ```
 
-改工具源码时在 `packages/fly_ruler` 下执行 `just build-tools`，再用 `uv run --no-sync fr-graph …` 调用仓库里构建出的版本。
+改工具源码时在 `packages/fly_ruler/graph` 与 `packages/fly_ruler/plot` 下执行 `just build`，再直接运行 `bin/` 下构建出的程序。
 
 Graph 读取 artifact 并按 manifest 找到真实系统产物，用它可以检查 `Root`、`plant`、输入连接和导出输出；Plot 读取 recording 目录里的 Parquet，选 `hybrid_recording.parquet` 就能画出 `x`、`xd`、`position`、`sample_sum` 与 `time` 的关系。两个工具都是只读的：换后端只需换目录。
 

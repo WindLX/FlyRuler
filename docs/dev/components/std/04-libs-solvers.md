@@ -51,11 +51,11 @@
 
 ## 验证
 
-| 命令                          | 覆盖                             |
-| ----------------------------- | -------------------------------- |
-| `just test-libs`              | `libs/` 的测试（含线性系统工具） |
-| `just test-runtime`           | 配平与线性化的测试               |
-| `just test-python-one <path>` | 单个测试文件                     |
+| 命令                                     | 覆盖                             |
+| ---------------------------------------- | -------------------------------- |
+| `just test-python-one tests/std/libs`    | `libs/` 的测试（含线性系统工具） |
+| `just test-python-one tests/std/runtime` | 配平与线性化的测试               |
+| `just test-python-one <path>`            | 单个测试文件                     |
 
 ## 相关页面
 

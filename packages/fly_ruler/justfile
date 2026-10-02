@@ -30,15 +30,15 @@ fmt:
     cargo fmt --manifest-path rust/Cargo.toml --all
     {{run}} ruff format python tests examples
 
-# 校验 Rust 格式/clippy、core strict 类型、std 类型及全部教学源和发行验收代码。
+# 校验版本一致、Rust 格式/clippy、core strict 类型、std 类型及教学源和发行验收代码。
 # 不启动工具服务或硬件，先运行 setup-dev 准备依赖。
-# 检查 Rust、core/std、示例类型与验收程序。
-check: _check-rust _check-python-core _check-python-std _check-release
+# 检查版本源、Rust、core/std、示例类型与验收程序。
+check: _check-version _check-rust _check-python-core _check-python-std _check-release
 
 # 执行 Rust 单测、core/std、发行包结构回归与教学脚本进程测试。
 # JAX 固定 CPU/x64；需要 C/C++ 工具链的例子按其测试入口显式执行。
 # 执行 Rust、core/std、包结构与示例回归。
-test: _test-rust _test-python _test-examples
+test: _test-rust _test-python test-examples
 
 # 直接用 Maturin 构建 core/std+Rust 扩展的本机 release wheel，写入主仓 dist/。
 # 包含类型声明/全部 codegen 模板；不包含 Graph/Plot、测试、教学源或构建缓存。
@@ -47,10 +47,31 @@ test: _test-rust _test-python _test-examples
 build:
     {{run}} maturin build --release --out ../../dist
 
+# 只读盘点 Python 包、Rust crate、两个锁文件、Graph/Plot 前端与安装示例里的版本。
+# 顺带列出 CI 与前端声明的工具版本；不改任何文件。
+# 列出所有版本来源与工具版本。
+version:
+    python3 scripts/version.py show
+
+# 一次写入全部版本来源：set-version X.Y.Z *ARGS。
+# 可选 --dry-run 只列文件、--no-locks 跳过锁文件、--no-docs 跳过安装示例。
+# 不提交、不打标签、不上传；之后按脚本提示刷新锁文件。
+# 统一更新全部版本来源。
+set-version VERSION *ARGS:
+    python3 scripts/version.py set {{VERSION}} {{ARGS}}
+
 # 提交前完整静态检查与回归；不执行 commit、push 或上传发行包。
 pre-commit: check test
 
 # 单项配方以 _ 开头，不显示在默认列表中；可按完整名称直接调用以定位失败。
+# 版本一致性与脚本自身 lint：Python 包、Rust、锁文件、Graph/Plot 与示例同源。
+# 校验全部版本来源一致，并检查版本脚本的格式与类型。
+_check-version:
+    python3 scripts/version.py check
+    {{run}} ruff check scripts
+    {{run}} ruff format --check scripts
+    {{run}} mypy --config-file tests/core/mypy.toml scripts
+
 # Rust 格式与 clippy；只针对本包独立 rust/Cargo.toml，不合并其他 Cargo 项目。
 _check-rust:
     cargo fmt --manifest-path rust/Cargo.toml --all -- --check
@@ -86,11 +107,12 @@ _test-python:
     {{run}} pytest tests/core tests/std tests/release
 
 # 按相对本包路径运行最窄 Python 测试，例如 tests/std/runtime/test_loader.py。
-_test-python-one path:
+test-python-one path:
     {{run}} pytest {{quote(path)}}
 
 # 教学源在独立临时目录/进程中运行，退出后清理产物；静态示例契约也在此验证。
-_test-examples:
+# 运行 core/std 教学示例与静态示例契约。
+test-examples:
     {{run}} pytest tests/examples
 
 # 在共享 .venv 中重新编译并安装 editable 原生扩展，用于 Rust 源码开发。

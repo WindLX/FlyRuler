@@ -29,7 +29,7 @@ F-16 模型的报错与数值问题按发生阶段分成三类：声明期、编
 | `TypeError("expected top-level F-16 builder")` | `F16System.build("Root", cfg)` 返回的是 `PyIrBuilder`，不要对返回值再套一次 builder |
 | 配平或线性化抛缺少 CasADi | 这两步要求 `target=fr.targets.casadi` 编译出的模型 |
 | 编译很慢或产物没更新 | 产物按系统 IR 哈希缓存，改配置后哈希会变；看 `models/fr_f16/build/flyruler/` 下是否出现新目录 |
-| JAX 后端跳过 | 未安装可选依赖或没配置 policy；`just setup-jax` 在仓库根 |
+| JAX 后端跳过 | 未安装可选依赖或没配置 policy；`just setup jax` 在仓库根 |
 | 维度对不上 | `just example-inspect` 会打印 `x`、`u`、`y` 的路径与维度，先用它核对 |
 
 ## 运行期

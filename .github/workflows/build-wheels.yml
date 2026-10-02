@@ -22,31 +22,11 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
-      - name: Check tag against package and tools versions
+      - name: Check tag against package, lock, tools and install-example versions
         env:
           RELEASE_VERSION: ${{ github.ref_name }}
         run: |
-          expected="${RELEASE_VERSION#v}"
-          python3 - "$expected" <<'PY'
-          import json
-          import sys
-          import tomllib
-          from pathlib import Path
-
-          expected = sys.argv[1]
-          package = tomllib.loads(Path("packages/fly_ruler/pyproject.toml").read_text())
-          cargo = tomllib.loads(Path("packages/fly_ruler/rust/Cargo.toml").read_text())
-          versions = {
-              "pyproject": package["project"]["version"],
-              "Cargo": cargo["package"]["version"],
-              "Graph": json.loads(Path("packages/fly_ruler/graph/version.json").read_text())["version"],
-              "Plot": json.loads(Path("packages/fly_ruler/plot/version.json").read_text())["version"],
-          }
-          mismatches = {name: value for name, value in versions.items() if value != expected}
-          if mismatches:
-              raise SystemExit(f"tag v{expected} does not match release versions: {mismatches}")
-          print(f"Release versions match v{expected}")
-          PY
+          python3 packages/fly_ruler/scripts/version.py check --expect "${RELEASE_VERSION}"
 
   python-wheel:
     needs: [workspace, version]

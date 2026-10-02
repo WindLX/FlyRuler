@@ -47,7 +47,7 @@ just setup            # pnpm install
 just build            # 先构建前端 dist/，再编译出 bin/fr-plot
 ```
 
-主仓根目录的 `just build-tools` 会把两个工具的程序收进 `packages/fly_ruler/build/wheel-data/scripts/`，供 `uv run --no-sync fr-plot …` 调用，见[首个完整任务](../quickstart.md)。
+从源码构建后直接运行 `packages/fly_ruler/plot/bin/fr-plot`（Windows 下 `just build` 写出 `bin/fr-plot.exe`），见[首个完整任务](../quickstart.md)。
 
 ## 使用范式
 
@@ -86,12 +86,12 @@ fr-plot cache clear
 
 ```bash
 python packages/fly_ruler/plot/scripts/generate_test_data.py results/plot_demo
-uv run --no-sync fr-plot serve --data-dir results/plot_demo
+fr-plot serve --data-dir results/plot_demo
 ```
 
 脚本接受一个输出目录参数；不传时写到相对当前目录的 `tests/server/test-data`，在 `packages/fly_ruler/plot` 下运行即落到 `packages/fly_ruler/plot/tests/server/test-data`。
 
-在 `packages/fly_ruler` 下运行 `just example-plot` 可以直接跑 `plot_demo.py`：它无头执行，省略 `--output-dir` 时把数据与编译缓存写入临时目录并打印路径；`just test-examples` 会连同其余示例一起验证。
+在 `packages/fly_ruler` 下运行 `python examples/std/plot_demo.py` 可以直接跑该示例：它无头执行，省略 `--output-dir` 时把数据与编译缓存写入临时目录并打印路径；`just test-examples` 会连同其余示例一起验证。
 
 服务起来后可以不走界面直接读接口：
 

@@ -51,13 +51,13 @@ python -c "import fly_ruler_core, fly_ruler_std"
 | 命令 | 得到什么 |
 | --- | --- |
 | `just setup` | 根 `.venv`、`fly-ruler` 必需依赖与开发工具（mypy、pytest、ruff、griffe、maturin） |
-| `just setup-jax` | 上者加 CPU 版 JAX，`fr.Compiler` 的 JAX 后端可用 |
+| `just setup jax` | 上者加 CPU 版 JAX，`fr.Compiler` 的 JAX 后端可用 |
 | `just setup-dev` | 工作区全部 Python 成员、CPU JAX、Graph/Plot 前端依赖与文档站依赖，适合跨包开发 |
 
-`just setup-jax` 是跟着本手册运行示例时最常用的一个：示例要在 NumPy、CasADi、CPU JAX 三个后端上跑同一个模型，缺少 JAX 时会直接报 `Backend 'jax' is not available`。
+`just setup jax` 是跟着本手册运行示例时最常用的一个：示例要在 NumPy、CasADi、CPU JAX 三个后端上跑同一个模型，缺少 JAX 时会直接报 `Backend 'jax' is not available`。
 
 ```bash
-just setup-jax
+just setup jax
 ```
 
 源码安装还要求下列工具：
@@ -86,7 +86,7 @@ uv sync --extra jax-cuda12                               # 有对应驱动的机
 
 `uv sync` 会按你选择的 extras 同步当前环境，之前装过但这次没写的能力会被移除，因此请在一条命令里写全本次需要的 extras。
 
-proto、PX4、fly_stick 与 viz 是独立子模块，保留各自的依赖和 Cargo 项目，默认不进入工作区环境。硬件联调前用 `just bootstrap` 拉取子模块，再按对应子模块的说明单独建立环境。
+proto、PX4、fly_stick 与 viz 是独立子模块，保留各自的依赖和 Cargo 项目，默认不进入工作区环境。硬件联调前先用 `git submodule update --init packages/fly_ruler_proto packages/fly_ruler_px4 packages/fly_stick toolkit/fly-ruler-viz` 拉取子模块，再按对应子模块的说明单独建立环境。
 
 ### 验证安装
 
@@ -107,7 +107,7 @@ curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_r
 curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_ruler/plot/scripts/install.sh | bash
 ```
 
-两个脚本都支持 `--version`、`--prefix`、`--dir`、`--uninstall`、`--dry-run`，平台矩阵与资产名见 [graph](components/graph.md) 与 [plot](components/plot.md)。只有改工具源码时才需要在 `packages/fly_ruler` 下执行 `just build-tools` 从源码构建。
+两个脚本都支持 `--version`、`--prefix`、`--dir`、`--uninstall`、`--dry-run`，平台矩阵与资产名见 [graph](components/graph.md) 与 [plot](components/plot.md)。只有改工具源码时才需要从源码构建，分别在 `packages/fly_ruler/graph` 与 `packages/fly_ruler/plot` 下执行 `just build`。
 
 ## 本地运行文档站
 

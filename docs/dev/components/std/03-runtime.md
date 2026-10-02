@@ -98,11 +98,11 @@ u = loader.get_u()
 
 ## 验证
 
-| 命令                          | 覆盖               |
-| ----------------------------- | ------------------ |
-| `just test-runtime`           | 循环与记录的测试   |
-| `just example-recorder`       | 记录与回读示例可跑 |
-| `just test-python-one <path>` | 单个测试文件       |
+| 命令                                     | 覆盖               |
+| ---------------------------------------- | ------------------ |
+| `just test-python-one tests/std/runtime` | 循环与记录的测试   |
+| `python examples/std/record.py`          | 记录与回读示例可跑 |
+| `just test-python-one <path>`            | 单个测试文件       |
 
 ## 相关页面
 

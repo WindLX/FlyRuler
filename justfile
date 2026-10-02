@@ -69,6 +69,15 @@ test-packages:
     cd packages/fly_ruler && just test
     cd packages/fly_ruler_rl && just test
 
+# 汇总三个发布包的版本一致性校验：fly-ruler 的 14 处来源、proto 的协议版本面、stick 的四处声明。
+# 只读，不改文件；发布 tag 的校验（build-wheels 的 version job）与 fly-ruler 使用同一脚本。
+# 需要已初始化的 proto/stick 子模块。
+# 校验 fly-ruler、proto 与 stick 的版本一致。
+check-versions:
+    cd packages/fly_ruler && just _check-version
+    cd packages/fly_ruler_proto && just _check-version
+    cd packages/fly_stick && just _check-version
+
 # 逐一校验 quad/GTM/F16/eVTOL；任一模型失败立即停止。
 check-models:
     for model in fr_quad fr_gtm fr_f16 fr_evtol; do (cd models/$model && just check) || exit; done

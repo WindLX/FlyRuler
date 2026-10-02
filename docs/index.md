@@ -46,7 +46,7 @@ features:
 ```bash
 just setup
 # 需要 CPU JAX 时
-just setup-jax
+just setup jax
 ```
 
-`just setup` 建立工作区共享的 `.venv` 并安装必需依赖，`just setup-jax` 额外装入 CPU JAX。可选能力用 `uv sync --extra models`、`--extra rl` 显式选择，详细步骤见[安装与开发环境](/guide/installation)。
+`just setup` 建立工作区共享的 `.venv` 并安装必需依赖，`just setup jax` 额外装入 CPU JAX。可选能力用 `uv sync --extra models`、`--extra rl` 显式选择，详细步骤见[安装与开发环境](/guide/installation)。
