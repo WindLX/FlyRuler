@@ -1,103 +1,294 @@
-name: Build and verify fly-ruler wheels
+name: Release FlyRuler
 
 on:
-  workflow_dispatch:
-  pull_request:
-    paths:
-      - packages/fly_ruler/**
-      - .github/workflows/build-wheels.yml
-      - pyproject.toml
-      - uv.lock
+  push:
+    tags: ["v*.*.*"]
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  wheel:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            target: linux-x86_64
-          - runner: ubuntu-24.04-arm
-            target: linux-arm64
-          - runner: macos-15-intel
-            target: macos-x86_64
-          - runner: macos-15
-            target: macos-arm64
-          - runner: windows-2025
-            target: windows-x86_64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
-    defaults:
-      run:
-        shell: bash
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '15.0'
-      UV_LINK_MODE: copy
-      JAX_PLATFORMS: cpu
-      JAX_ENABLE_X64: 'true'
+  workspace:
+    uses: ./.github/workflows/check-workspace.yml
+
+  version:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           submodules: false
           persist-credentials: false
+      - name: Check tag against package and tools versions
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: |
+          expected="${RELEASE_VERSION#v}"
+          python3 - "$expected" <<'PY'
+          import json
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          expected = sys.argv[1]
+          package = tomllib.loads(Path("packages/fly_ruler/pyproject.toml").read_text())
+          cargo = tomllib.loads(Path("packages/fly_ruler/rust/Cargo.toml").read_text())
+          versions = {
+              "pyproject": package["project"]["version"],
+              "Cargo": cargo["package"]["version"],
+              "Graph": json.loads(Path("packages/fly_ruler/graph/version.json").read_text())["version"],
+              "Plot": json.loads(Path("packages/fly_ruler/plot/version.json").read_text())["version"],
+          }
+          mismatches = {name: value for name, value in versions.items() if value != expected}
+          if mismatches:
+              raise SystemExit(f"tag v{expected} does not match release versions: {mismatches}")
+          print(f"Release versions match v{expected}")
+          PY
+
+  python-wheel:
+    needs: [workspace, version]
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux-x86_64
+            manylinux: "2_28"
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            platform: linux-arm64
+            manylinux: "2_28"
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            platform: macos-x86_64
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            platform: macos-arm64
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            platform: windows-x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
+      UV_LINK_MODE: copy
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
       - uses: astral-sh/setup-uv@v10.2.0
         with:
-          version: '0.12.19'
+          version: "0.12.19"
           enable-cache: false
+      - name: Build the core/std wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          maturin-version: v1.15.0
+          rust-toolchain: 1.97.1
+          working-directory: packages/fly_ruler
+          args: --release --locked --compatibility pypi -i python3.12 --out dist
+      - name: Verify the wheel in a clean environment
+        run: |
+          wheel="$(find packages/fly_ruler/dist -maxdepth 1 -name '*.whl' -print -quit)"
+          test -n "$wheel"
+          python packages/fly_ruler/tests/release/verify_wheel.py "$wheel" \
+            --out "$RUNNER_TEMP/flyruler-wheel-evidence"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            python packages/fly_ruler/tests/release/verify_manylinux.py "$wheel" \
+              --out "$RUNNER_TEMP/flyruler-glibc-evidence"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-wheel-${{ matrix.platform }}
+          path: packages/fly_ruler/dist/*.whl
+          if-no-files-found: error
+          retention-days: 7
+
+  python-sdist:
+    needs: [workspace, version]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          maturin-version: v1.15.0
+          rust-toolchain: 1.97.1
+          working-directory: packages/fly_ruler
+          args: --out dist
+      - name: Verify the source distribution contents
+        run: |
+          sdist="$(find packages/fly_ruler/dist -maxdepth 1 -name '*.tar.gz' -print -quit)"
+          test -n "$sdist"
+          python packages/fly_ruler/tests/release/verify_sdist.py "$sdist"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-sdist
+          path: packages/fly_ruler/dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  tool-bundles:
+    needs: [workspace, version]
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x86_64
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+          - runner: macos-15-intel
+            platform: macos-x86_64
+          - runner: macos-15
+            platform: macos-arm64
+          - runner: windows-2025
+            platform: windows-x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
       - uses: actions/setup-node@v6
         with:
-          node-version: '26.10.0'
+          node-version: "26.10.0"
       - uses: pnpm/action-setup@v4
         with:
-          version: '11.0.9'
+          version: "11.0.9"
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: '2.9.7'
-      - name: Configure MSVC
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      - name: Install Python and Rust
+          deno-version: "2.9.7"
+      - name: Install just
         run: |
-          uv python install 3.12 3.13 3.14
           rustup toolchain install 1.97.1 --profile minimal
           rustup default 1.97.1
-      - name: Install just
-        run: cargo install just --locked --version 1.58.0
-      - name: Install locked build and check dependencies
-        run: uv sync --locked --python 3.12 --group dev --no-install-workspace
-      - name: Check release tooling
-        working-directory: packages/fly_ruler
-        run: just check-release
-      - name: Build full wheel
-        working-directory: packages/fly_ruler
+          cargo install just --locked --version 1.58.0
+      - name: Build Graph and Plot binaries
         run: |
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            just build-wheel-manylinux
-          else
-            just build-wheel
-          fi
-      - name: Verify isolated installation
+          just --justfile packages/fly_ruler/graph/justfile --working-directory packages/fly_ruler/graph build
+          just --justfile packages/fly_ruler/plot/justfile --working-directory packages/fly_ruler/plot build
+      - name: Package standalone binaries and project license
+        env:
+          ASSET_PLATFORM: ${{ matrix.platform }}
+          RUNNER_TEMP: ${{ runner.temp }}
         run: |
-          wheel=$(find dist -maxdepth 1 -name '*.whl' -print -quit)
-          skip_native=()
-          if [[ "$RUNNER_OS" == Windows ]]; then skip_native=(--skip-native); fi
-          uv run --no-project --python 3.12 python packages/fly_ruler/tests/release/verify_wheel.py "$wheel" --out "$RUNNER_TEMP/flyruler-acceptance" "${skip_native[@]}"
-      - name: Verify glibc baseline
-        if: runner.os == 'Linux'
-        run: |
-          wheel=$(find dist -maxdepth 1 -name '*manylinux_2_28*.whl' -print -quit)
-          uv run --no-project --python 3.12 python packages/fly_ruler/tests/release/verify_manylinux.py "$wheel" --out "$RUNNER_TEMP/flyruler-glibc28"
+          python - <<'PY'
+          import os
+          import shutil
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          root = Path("packages/fly_ruler")
+          output = Path("dist")
+          staging = Path(os.environ["RUNNER_TEMP"]) / "flyruler-tool-stage"
+          output.mkdir(exist_ok=True)
+          staging.mkdir(exist_ok=True)
+          windows = os.name == "nt"
+          extension = ".exe" if windows else ""
+          archive_extension = ".zip" if windows else ".tar.gz"
+          for tool in ("graph", "plot"):
+              name = f"fr-{tool}"
+              bundle = staging / name
+              bundle.mkdir()
+              binary = root / tool / "bin" / f"{name}{extension}"
+              if not binary.is_file():
+                  raise SystemExit(f"tool build did not produce {binary}")
+              shutil.copy2(binary, bundle / binary.name)
+              shutil.copy2(root / "LICENSE", bundle / "LICENSE")
+              archive = output / f"{name}-{os.environ['ASSET_PLATFORM']}{archive_extension}"
+              if windows:
+                  with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as target:
+                      for item in bundle.rglob("*"):
+                          if item.is_file():
+                              target.write(item, item.relative_to(staging))
+              else:
+                  with tarfile.open(archive, "w:gz") as target:
+                      target.add(bundle, arcname=bundle.name)
+          if os.environ["ASSET_PLATFORM"] == "linux-x86_64":
+              shutil.copy2(root / "graph/scripts/install.sh", output / "install-graph.sh")
+              shutil.copy2(root / "plot/scripts/install.sh", output / "install-plot.sh")
+          PY
       - uses: actions/upload-artifact@v7
-        if: always()
         with:
-          name: fly-ruler-${{ matrix.target }}
-          path: |
-            dist/*.whl
-            ${{ runner.temp }}/flyruler-acceptance/evidence.json
-            ${{ runner.temp }}/flyruler-glibc28/evidence.json
+          name: tool-bundles-${{ matrix.platform }}
+          path: dist/*
           if-no-files-found: error
+          retention-days: 7
+
+  publish-pypi:
+    needs: [python-wheel, python-sdist, version]
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/fly-ruler
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: python-wheel-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v7
+        with:
+          name: python-sdist
+          path: dist
+      - name: Publish the Python distributions using Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+
+  github-release:
+    needs: [publish-pypi, tool-bundles]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: python-wheel-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v7
+        with:
+          name: python-sdist
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: tool-bundles-*
+          path: dist
+          merge-multiple: true
+      - name: Create the GitHub Release with Python and standalone tool assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

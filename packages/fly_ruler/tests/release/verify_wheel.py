@@ -46,25 +46,24 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
             raise RuntimeError(
                 f"expected all 23 codegen templates, found {len(templates)}"
             )
-        scripts = [
-            name
-            for name in names
-            if ".data/scripts/" in name and not name.endswith("/")
-        ]
-        expected = (
-            {"fr-graph.exe", "fr-plot.exe"}
-            if wheel.name.endswith("win_amd64.whl")
-            else {"fr-graph", "fr-plot"}
-        )
-        if {Path(name).name for name in scripts} != expected or len(scripts) != 2:
-            raise RuntimeError("wheel scripts contain missing tools or stale artifacts")
         forbidden = [
             name
             for name in names
             if name.endswith((".pth", ".pyc", "/AGENTS.md"))
+            or Path(name).name in {"fr-graph", "fr-graph.exe", "fr-plot", "fr-plot.exe"}
+            or ".data/scripts/" in name
             or any(
                 part
-                in {"__pycache__", "target", "node_modules", ".fr-graph", ".fr-plot"}
+                in {
+                    "__pycache__",
+                    "target",
+                    "node_modules",
+                    "graph",
+                    "plot",
+                    "tests",
+                    "examples",
+                    "third-party",
+                }
                 for part in Path(name).parts
             )
         ]
@@ -74,8 +73,6 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
             )
         if not any(".dist-info/licenses/LICENSE" in name for name in names):
             raise RuntimeError("distribution license is missing")
-        if not any("licenses/fly-ruler-tools/" in name for name in names):
-            raise RuntimeError("tool third-party licenses are missing")
         contributions = sorted(
             (
                 {
@@ -131,14 +128,8 @@ def run_acceptance(
     return json.loads(result.stdout.splitlines()[-1])
 
 
-def native_versions(venv: Path, cache: Path) -> dict[str, str]:
-    artifacts = (
-        list(venv.rglob("fly_ruler_core/_core*.so"))
-        + list(cache.rglob("duckdb.node"))
-        + list(cache.rglob("libduckdb.so"))
-    )
-    bin_directory = venv / "bin"
-    artifacts.extend(bin_directory / name for name in ("fr-graph", "fr-plot"))
+def native_versions(venv: Path) -> dict[str, str]:
+    artifacts = list(venv.rglob("fly_ruler_core/_core*.so"))
     evidence = {}
     import re
 
@@ -162,15 +153,9 @@ def native_versions(venv: Path, cache: Path) -> dict[str, str]:
         )
         if "not found" in dependencies.stdout:
             raise RuntimeError(f"missing runtime dependency for {artifact.name}")
-        evidence[
-            str(
-                artifact.relative_to(venv)
-                if artifact.is_relative_to(venv)
-                else artifact.relative_to(cache)
-            )
-        ] = maximum
-    if not any(path.name == "duckdb.node" for path in artifacts):
-        raise RuntimeError("Plot did not extract its actual DuckDB native dependency")
+        evidence[str(artifact.relative_to(venv))] = maximum
+    if not artifacts:
+        raise RuntimeError("installed wheel has no core extension to inspect")
     return evidence
 
 
@@ -180,6 +165,7 @@ def verify(
     versions: list[str],
     installers: list[str],
     skip_native: bool,
+    skip_jax: bool,
 ) -> None:
     summary = inspect_wheel(wheel)
     output.mkdir(parents=True, exist_ok=True)
@@ -215,8 +201,6 @@ def verify(
             cache.mkdir()
             env["XDG_DATA_HOME"] = str(cache)
             env["XDG_CACHE_HOME"] = str(directory / "app-cache")
-            if sys.platform == "darwin":
-                env["HOME"] = str(cache)
             env["JAX_PLATFORMS"] = "cpu"
             env["JAX_ENABLE_X64"] = "true"
             env["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
@@ -260,54 +244,27 @@ def verify(
             basic = run_acceptance(
                 python, program, directory / "basic", "basic", "numpy", env, skip_native
             )
-            protected = []
-            if not windows:
-                site = next((venv / "lib").glob("python*/site-packages"))
-                protected = [bin_directory, site]
-                for base in protected:
-                    for path in [base, *base.rglob("*")]:
-                        if not path.is_symlink():
-                            path.chmod(path.stat().st_mode & ~0o222)
-            try:
-                tools = run_acceptance(
-                    python,
-                    program,
-                    directory / "readonly",
-                    "tools",
-                    "numpy",
-                    env,
-                    skip_native,
+            abi = native_versions(venv) if sys.platform.startswith("linux") else {}
+            backend = "casadi" if skip_jax else "all"
+            if not skip_jax:
+                subprocess.run(
+                    [*install, f"fly-ruler[jax] @ {wheel.as_uri()}"],
+                    check=True,
+                    env=install_env,
                 )
-                if not windows and (
-                    not list(cache.rglob("duckdb.node"))
-                    or not list(cache.rglob("index.html"))
-                ):
-                    raise RuntimeError(
-                        "tools did not use the writable user cache fallback"
-                    )
-                abi = (
-                    native_versions(venv, cache)
-                    if sys.platform.startswith("linux")
-                    else {}
-                )
-            finally:
-                for base in protected:
-                    for path in [base, *base.rglob("*")]:
-                        if not path.is_symlink():
-                            path.chmod(path.stat().st_mode | 0o200)
-            subprocess.run(
-                [*install, f"fly-ruler[jax] @ {wheel.as_uri()}"],
-                check=True,
-                env=install_env,
-            )
             complete = run_acceptance(
-                python, program, directory / "complete", "all", "all", env, skip_native
+                python,
+                program,
+                directory / "complete",
+                "all",
+                backend,
+                env,
+                skip_native,
             )
             entry = {
                 "label": label,
                 "imports": imports,
                 "basic": basic,
-                "readonly_tools": tools,
                 "native_glibc_requirements": abi,
                 "all_backends": complete,
             }
@@ -328,6 +285,7 @@ def main() -> None:
     )
     parser.add_argument("--inspect-only", action="store_true")
     parser.add_argument("--skip-native", action="store_true")
+    parser.add_argument("--skip-jax", action="store_true")
     args = parser.parse_args()
     wheel = args.wheel.resolve()
     if args.inspect_only:
@@ -344,6 +302,7 @@ def main() -> None:
         args.versions or ["3.12", "3.13", "3.14"],
         args.installers or ["pip", "uv"],
         args.skip_native,
+        args.skip_jax,
     )
 
 

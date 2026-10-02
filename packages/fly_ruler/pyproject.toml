@@ -1,7 +1,7 @@
 [project]
 name = "fly-ruler"
 version = "0.1.0"
-description = "FlyRuler aircraft modeling, simulation, Graph and Plot tools"
+description = "FlyRuler aircraft modeling and simulation core and standard library"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "windlx"}]
@@ -39,8 +39,18 @@ manifest-path = "rust/Cargo.toml"
 module-name = "fly_ruler_core._core"
 python-source = "python"
 python-packages = ["fly_ruler_core", "fly_ruler_std"]
-data = "build/wheel-data"
-exclude = ["python/**/AGENTS.md", "python/**/__pycache__/**", "python/**/*.pyc"]
+exclude = [
+    "graph/**",
+    "plot/**",
+    "scripts/**",
+    "tests/**",
+    "examples/**",
+    "build/**",
+    "third-party/**",
+    "python/**/AGENTS.md",
+    "python/**/__pycache__/**",
+    "python/**/*.pyc",
+]
 include = [
     "python/fly_ruler_core/**/*.jinja2",
     "python/**/*.pyi",
@@ -55,7 +65,6 @@ cache-keys = [
     { file = "rust/Cargo.toml" },
     { file = "rust/Cargo.lock" },
     { file = ".cargo/config.toml" },
-    { file = "build/wheel-data/scripts/fr-*" },
 ]
 
 [tool.ruff]
@@ -69,6 +78,6 @@ select = ["E", "F", "I", "B", "SIM"]
 quote-style = "double"
 
 [tool.pytest.ini_options]
-testpaths = ["tests/core", "tests/std"]
+testpaths = ["tests/core", "tests/std", "tests/release"]
 python_files = ["test_*.py"]
 addopts = "-ra -q"

@@ -1,57 +1,65 @@
-name: Check shared workspace
+name: Check FlyRuler workspace
 
 on:
-  workflow_dispatch:
+  push:
+    branches: ["**"]
   pull_request:
-    paths:
-      - packages/fly_ruler/**
-      - packages/fly_ruler_rl/**
-      - models/**
-      - docs/src/**
-      - justfile
-      - pyproject.toml
-      - uv.lock
-      - .github/workflows/check-workspace.yml
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
+concurrency:
+  group: workspace-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   workspace:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       UV_LINK_MODE: copy
       JAX_PLATFORMS: cpu
-      JAX_ENABLE_X64: 'true'
+      JAX_ENABLE_X64: "true"
+      XLA_PYTHON_CLIENT_PREALLOCATE: "false"
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           submodules: false
           persist-credentials: false
+      - name: Initialize sources used by documentation
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git submodule update --init packages/fly_ruler_proto packages/fly_stick
       - uses: astral-sh/setup-uv@v10.2.0
         with:
-          version: '0.12.19'
+          version: "0.12.19"
           enable-cache: false
       - uses: actions/setup-node@v6
         with:
-          node-version: '26.10.0'
+          node-version: "26.10.0"
       - uses: pnpm/action-setup@v4
         with:
-          version: '11.0.9'
+          version: "11.0.9"
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: '2.9.7'
-      - name: Install Python, Rust and just
+          deno-version: "2.9.7"
+      - name: Install Rust and just
         run: |
-          uv python install 3.12
           rustup toolchain install 1.97.1 --profile minimal
           rustup default 1.97.1
           cargo install just --locked --version 1.58.0
-      - name: Install shared development dependencies
-        working-directory: packages/fly_ruler
+      - name: Install shared packages, models, tools and documentation
         run: just setup-dev
-      - name: Check shared packages, models and tools
-        run: just check-packages check-models check-toolkit
-      - name: Test implementations and delivered examples
-        run: just test-packages test-models test-toolkit
+      - uses: browser-actions/setup-chrome@v2
+        id: chrome
+        with:
+          chrome-version: stable
+          install-dependencies: true
+      - name: Configure Chromium for the documentation diagram checks
+        run: echo "FLYRULER_CHROMIUM=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
+      - name: Check all four workspace groups
+        run: just check-packages check-models check-toolkit check-docs
+      - name: Test all four workspace groups
+        run: just test-packages test-models test-toolkit test-docs

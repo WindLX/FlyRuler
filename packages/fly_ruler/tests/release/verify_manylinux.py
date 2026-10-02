@@ -1,75 +1,72 @@
 from __future__ import annotations
 
 import argparse
-import os
-import platform
-import shutil
+import json
+import re
 import subprocess
 import tempfile
+import zipfile
 from pathlib import Path
 
-PACKAGE = Path(__file__).resolve().parents[2]
+
+def verify(wheel: Path) -> dict[str, object]:
+    with zipfile.ZipFile(wheel) as archive:
+        extensions = [
+            name
+            for name in archive.namelist()
+            if name.startswith("fly_ruler_core/_core.") and name.endswith(".so")
+        ]
+        if len(extensions) != 1:
+            raise RuntimeError("wheel must contain one Linux core extension")
+        with tempfile.TemporaryDirectory(prefix="flyruler-glibc-") as directory:
+            extension = Path(directory) / Path(extensions[0]).name
+            extension.write_bytes(archive.read(extensions[0]))
+            version_info = subprocess.run(
+                ["readelf", "--version-info", str(extension)],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+            versions = set(re.findall(r"GLIBC_(\d+\.\d+)", version_info))
+            maximum = max(
+                versions,
+                key=lambda version: tuple(map(int, version.split("."))),
+                default="none",
+            )
+            if maximum != "none" and tuple(map(int, maximum.split("."))) > (2, 28):
+                raise RuntimeError(
+                    f"core extension requires GLIBC_{maximum}, above 2.28"
+                )
+            dependencies = subprocess.run(
+                ["ldd", str(extension)],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+            if "not found" in dependencies:
+                raise RuntimeError(
+                    "core extension has an unresolved dynamic dependency"
+                )
+            return {
+                "wheel": wheel.name,
+                "extension": Path(extensions[0]).name,
+                "maximum_glibc": maximum,
+                "dynamic_dependencies_resolved": True,
+            }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("wheel", type=Path)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    architecture = {
-        "x86_64": "x86_64",
-        "amd64": "x86_64",
-        "aarch64": "aarch64",
-        "arm64": "aarch64",
-    }[platform.machine().lower()]
-    output = args.out.resolve()
-    output.mkdir(parents=True, exist_ok=True)
-    wheel = args.wheel.resolve()
-    wheels = wheel.parent
-    with tempfile.TemporaryDirectory(prefix="flyruler-verification-only-") as temporary:
-        bundle = Path(temporary)
-        acceptance = bundle / "packages/fly_ruler/tests/release"
-        acceptance.mkdir(parents=True)
-        shutil.copy2(
-            PACKAGE / "tests/release/verify_wheel.py",
-            acceptance / "verify_wheel.py",
+    evidence = verify(args.wheel.resolve())
+    if args.out is not None:
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "evidence.json").write_text(
+            json.dumps(evidence, indent=2) + "\n", encoding="utf-8"
         )
-        shutil.copy2(
-            PACKAGE / "tests/release/acceptance.py",
-            acceptance / "acceptance.py",
-        )
-        command = f"""
-set -eu
-export PATH=/opt/python/cp312-cp312/bin:/opt/python/cp313-cp313/bin:\
-/opt/python/cp314-cp314/bin:$PATH
-export UV_LINK_MODE=copy
-mkdir -p /results/cache
-/opt/python/cp312-cp312/bin/python \
-    /verification/packages/fly_ruler/tests/release/verify_wheel.py \
-    /wheels/{wheel.name} --out /results --python 3.12 --installer uv
-"""
-        subprocess.run(
-            [
-                "docker",
-                "run",
-                "--rm",
-                "--user",
-                f"{os.getuid()}:{os.getgid()}",
-                "-e",
-                "HOME=/results/cache",
-                "-v",
-                f"{bundle}:/verification:ro",
-                "-v",
-                f"{wheels}:/wheels:ro",
-                "-v",
-                f"{output}:/results",
-                f"quay.io/pypa/manylinux_2_28_{architecture}",
-                "bash",
-                "-c",
-                command,
-            ],
-            check=True,
-        )
+    print(json.dumps(evidence, indent=2))
 
 
 if __name__ == "__main__":

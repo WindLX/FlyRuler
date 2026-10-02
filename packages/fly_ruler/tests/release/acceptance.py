@@ -5,18 +5,17 @@ import importlib.resources
 import io
 import json
 import os
-import re
 import shutil
-import socket
 import subprocess
 import sys
-import time
-import urllib.error
-import urllib.request
 from contextlib import redirect_stdout
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
+
+if TYPE_CHECKING:
+    import fly_ruler_core as fr
 
 
 def _system():
@@ -118,12 +117,6 @@ def _rollout(fr, backend, system, work: Path, persist: bool):
     return model, rows, record_rows
 
 
-def _free_port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
-
-
 def _templates(directory):
     return [
         item
@@ -198,166 +191,91 @@ def _cpp_project_check(model, work: Path) -> dict[str, object]:
     }
 
 
-def _request(url: str, payload: dict[str, object] | None = None):
-    data = None if payload is None else json.dumps(payload).encode()
-    request = urllib.request.Request(
-        url,
-        data=data,
-        headers={"Content-Type": "application/json"} if data is not None else {},
+def _matrix_order_values[ArrayT](
+    model: fr.CompiledModel[ArrayT], inputs: dict[str, np.ndarray]
+) -> dict[str, np.ndarray]:
+    build_values: dict[str | fr.VariableInfo, fr.BuildValue[ArrayT]] = {}
+    for path, value in inputs.items():
+        build_values[path] = value
+    u = model.u.build(build_values)
+    result = model.continuous_fn(
+        0.0, model.x.build(), model.xd.build(), u, model.p.build()
     )
-    try:
-        with urllib.request.urlopen(request, timeout=3) as response:
-            body = response.read()
-            return response.status, response.headers.get("Content-Type", ""), body
-    except urllib.error.HTTPError as error:
-        return error.code, error.headers.get("Content-Type", ""), error.read()
-
-
-def _server_evidence(
-    command: list[str], port: int, requests: list[tuple[str, dict[str, object] | None]]
-):
-    process = subprocess.Popen(
-        command, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT
-    )
-    base = f"http://127.0.0.1:{port}"
-    last_error = None
-    try:
-        deadline = time.monotonic() + 45
-        while time.monotonic() < deadline:
-            if process.poll() is not None:
-                raise RuntimeError(f"Server exited with status {process.returncode}")
-            try:
-                health = _request(f"{base}/api/health")
-                if health[0] == 200:
-                    break
-            except (OSError, urllib.error.URLError) as error:
-                last_error = error
-                time.sleep(0.2)
-        else:
-            raise TimeoutError(f"Server did not become ready: {last_error}")
-        evidence = []
-        for endpoint, payload in requests:
-            status, content_type, body = _request(f"{base}{endpoint}", payload)
-            if status != 200:
-                raise AssertionError(
-                    f"{endpoint} returned HTTP {status}: "
-                    f"{body.decode(errors='replace')}"
-                )
-            if "json" in content_type:
-                evidence.append(json.loads(body))
-            else:
-                html = body.decode()
-                js_asset = re.search(r"(?:src|href)=\"([^\"]+\.js)\"", html)
-                if js_asset is None:
-                    raise AssertionError(
-                        f"{endpoint} did not reference a JavaScript bundle"
-                    )
-                asset_status, asset_type, asset = _request(f"{base}{js_asset.group(1)}")
-                if asset_status != 200 or "javascript" not in asset_type or not asset:
-                    raise AssertionError(
-                        f"{endpoint} JavaScript bundle was not readable"
-                    )
-                evidence.append({"html": html, "frontend_bytes": len(asset)})
-        return evidence
-    finally:
-        process.terminate()
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
-
-
-def _tool_checks(work: Path, model, record_rows) -> dict[str, object]:
-    graph = shutil.which("fr-graph")
-    plot = shutil.which("fr-plot")
-    if graph is None or plot is None:
-        raise FileNotFoundError("fr-graph and fr-plot must be on PATH for tools mode")
-    artifact_dir = work / "artifacts"
-    plot_dir = work / "results"
-    metadata = json.loads(
-        (plot_dir / "release_acceptance_metadata.json").read_text(encoding="utf-8")
-    )
-    selected_column = next(
-        column
-        for column in metadata["columns"]
-        if column.startswith("x:") and "position" in column
-    )
-    graph_port = _free_port()
-    graph_result = _server_evidence(
-        [graph, "serve", "--artifact", str(artifact_dir), "--port", str(graph_port)],
-        graph_port,
-        [("/api/system", None), ("/", None)],
-    )
-    graph_data = graph_result[0]
-    if graph_data.get("name") != "Root":
-        raise AssertionError("Graph API did not return the generated Root model")
-    resources = graph_data.get("resources", {})
-    if "Root.plant::release_asset" not in resources:
-        raise AssertionError("Graph API did not expose the packaged model asset")
-    graph_frontend_bytes = graph_result[1]["frontend_bytes"]
-
-    plot_port = _free_port()
-    plot_result = _server_evidence(
-        [plot, "serve", "--data-dir", str(plot_dir), "--port", str(plot_port)],
-        plot_port,
-        [
-            ("/api/catalog", None),
-            ("/api/catalog/release_acceptance", None),
-            (
-                "/api/series/query",
-                {
-                    "selections": [
-                        {
-                            "sourceId": "release_acceptance",
-                            "batch": 0,
-                            "column": selected_column,
-                        }
-                    ]
-                },
-            ),
-            ("/", None),
-        ],
-    )
-    catalog = plot_result[0]
-    entry = next(
-        (item for item in catalog if item.get("id") == "release_acceptance"), None
-    )
-    if entry is None:
-        raise AssertionError("Plot catalog did not list the generated Parquet file")
-    structure = plot_result[1]
-    columns = structure.get("columns", [])
-    if selected_column not in columns:
-        raise AssertionError(f"Plot structure omitted {selected_column}")
-    series = plot_result[2]
-    curves = series.get("series", [])
-    if len(curves) != 1 or len(curves[0].get("points", [])) != 10:
-        raise AssertionError(
-            "Plot series query did not return ten actual Parquet samples"
-        )
-    expected_points = np.asarray(
-        [[index * model.dt, row[0][0]] for index, row in enumerate(record_rows)]
-    )
-    actual_points = np.asarray(curves[0]["points"], dtype=float)
-    np.testing.assert_allclose(actual_points, expected_points, rtol=0.0, atol=1e-12)
-    html = plot_result[3]["html"]
-    if '<div id="app"' not in html:
-        raise AssertionError("Plot frontend root did not return the built application")
+    values = model.y.read(result.y, by="path")
     return {
-        "graph_system": graph_data["name"],
-        "graph_asset_bytes": graph_frontend_bytes,
-        "plot_file": entry["id"],
-        "plot_rows": len(curves[0]["points"]),
-        "frontend_bytes": plot_result[3]["frontend_bytes"],
+        name: model.to_numpy(values[f"Root::{name}"]).reshape(-1)
+        for name in ("flat", "restored", "rotated", "quaternion")
+    }
+
+
+def _matrix_order_acceptance(backends: tuple[str, ...]) -> dict[str, object]:
+    import fly_ruler_core as fr
+    from fly_ruler_std.libs.rotation import RotationMatrix
+
+    @fr.system
+    def MatrixOrder() -> None:
+        matrix = fr.input("matrix", (3, 3), description="行主序 SO(3) 矩阵")
+        vector = fr.input("vector", (3,))
+        flat = fr.math.reshape(matrix, (9,))
+        restored = fr.math.reshape(flat, (3, 3))
+        quaternion = RotationMatrix.to_quaternion(restored)
+        fr.export(
+            flat=flat,
+            restored=restored,
+            rotated=RotationMatrix.rotate_vector(restored, vector),
+            quaternion=quaternion,
+        )
+
+    matrix = np.array(
+        [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64
+    )
+    vector = np.array([1.0, 2.0, 3.0], dtype=np.float64)
+    inputs = {"Root::matrix": matrix, "Root::vector": vector}
+    expected_quaternion = np.array(
+        [np.sqrt(0.5), 0.0, 0.0, np.sqrt(0.5)], dtype=np.float64
+    )
+    results: dict[str, dict[str, np.ndarray]] = {}
+    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
+    builder = MatrixOrder.build("Root")
+    if "numpy" in backends:
+        results["numpy"] = _matrix_order_values(
+            compiler.compile(builder, target=fr.targets.numpy), inputs
+        )
+    if "casadi" in backends:
+        results["casadi"] = _matrix_order_values(
+            compiler.compile(builder, target=fr.targets.casadi), inputs
+        )
+    if "jax" in backends:
+        results["jax"] = _matrix_order_values(
+            compiler.compile(builder, target=fr.targets.jax), inputs
+        )
+
+    expected_flat = matrix.reshape(-1, order="C")
+    expected_rotated = matrix @ vector
+    for name, values in results.items():
+        np.testing.assert_array_equal(values["flat"], expected_flat)
+        np.testing.assert_array_equal(values["restored"], expected_flat)
+        np.testing.assert_allclose(values["rotated"], expected_rotated, atol=1e-12)
+        np.testing.assert_allclose(
+            values["quaternion"], expected_quaternion, atol=1e-12
+        )
+        if not np.isfinite(np.concatenate(tuple(values.values()))).all():
+            raise AssertionError(
+                f"Matrix-order case returned non-finite values on {name}"
+            )
+    return {
+        "backends": sorted(results),
+        "row_major_flatten_and_reshape": expected_flat.tolist(),
+        "rotated_vector": expected_rotated.tolist(),
+        "rotation_quaternion": expected_quaternion.tolist(),
+        "rotation_matrix_to_quaternion": True,
     }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--work-dir", type=Path, required=True)
-    parser.add_argument(
-        "--mode", choices=("basic", "backend", "tools", "all"), default="all"
-    )
+    parser.add_argument("--mode", choices=("basic", "backend", "all"), default="all")
     parser.add_argument(
         "--backend", choices=("numpy", "casadi", "jax", "all"), default="all"
     )
@@ -447,8 +365,23 @@ def main() -> None:
                 "One or more packaged Python codegen templates are missing or empty"
             )
         evidence["templates"] = len(templates)
-    if args.mode in ("tools", "all"):
-        evidence["tools"] = _tool_checks(work, model, record_rows)
+    if args.mode == "all":
+        from fly_ruler_std.libs.linear_system import (
+            controllable_canonical_form,
+            ss2tf,
+        )
+
+        matrix_a, matrix_b, matrix_c, matrix_d = controllable_canonical_form(
+            [1.0, 3.0], [1.0, 2.0, 4.0]
+        )
+        numerator, denominator = ss2tf(matrix_a, matrix_b, matrix_c, matrix_d)
+        np.testing.assert_allclose(numerator[0, 0], [0.0, 1.0, 3.0])
+        np.testing.assert_allclose(denominator, [1.0, 2.0, 4.0])
+        evidence["ss2tf"] = {
+            "numerator": numerator[0, 0].tolist(),
+            "denominator": denominator.tolist(),
+        }
+        evidence["matrix_order"] = _matrix_order_acceptance(selected)
     if args.mode == "all" and not args.skip_native:
         casadi_model = fr.Compiler(
             fr.CompilerSpec(

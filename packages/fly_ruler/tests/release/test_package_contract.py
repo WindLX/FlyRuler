@@ -1,0 +1,121 @@
+from __future__ import annotations
+
+import io
+import tarfile
+import tomllib
+import zipfile
+from pathlib import Path
+
+import pytest
+from verify_sdist import inspect_sdist
+from verify_wheel import inspect_wheel
+
+PACKAGE = Path(__file__).resolve().parents[2]
+
+
+def write_wheel(path: Path, *, include_tool: bool = False) -> Path:
+    dist_info = "fly_ruler-0.1.0.dist-info"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            f"{dist_info}/METADATA",
+            "Name: fly-ruler\nVersion: 0.1.0\nLicense-Expression: MIT\n",
+        )
+        archive.writestr(f"{dist_info}/licenses/LICENSE", "MIT\n")
+        for package in ("fly_ruler_core", "fly_ruler_std"):
+            archive.writestr(f"{package}/__init__.py", "\n")
+            archive.writestr(f"{package}/py.typed", "\n")
+        archive.writestr("fly_ruler_core/_core.cpython-312-x86_64-linux-gnu.so", b"so")
+        archive.writestr("fly_ruler_core/_core.pyi", "\n")
+        for index in range(23):
+            archive.writestr(f"fly_ruler_core/template_{index}.jinja2", "{{ value }}\n")
+        if include_tool:
+            archive.writestr("fly_ruler-0.1.0.data/scripts/fr-graph", b"tool")
+    return path
+
+
+def test_maturin_metadata_selects_python_core_and_std_only() -> None:
+    config = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8"))
+    project = config["project"]
+    maturin = config["tool"]["maturin"]
+    assert project["name"] == "fly-ruler"
+    assert project["version"] == "0.1.0"
+    assert maturin["python-packages"] == ["fly_ruler_core", "fly_ruler_std"]
+    assert "data" not in maturin
+    excluded = set(maturin["exclude"])
+    for path in (
+        "graph/**",
+        "plot/**",
+        "scripts/**",
+        "tests/**",
+        "examples/**",
+        "build/**",
+        "third-party/**",
+    ):
+        assert path in excluded
+    assert all(
+        "wheel-data" not in str(key) for key in config["tool"]["uv"]["cache-keys"]
+    )
+
+
+def test_wheel_inspection_accepts_core_std_payload(tmp_path: Path) -> None:
+    wheel = write_wheel(
+        tmp_path / "fly_ruler-0.1.0-cp312-cp312-manylinux_2_28_x86_64.whl"
+    )
+    evidence = inspect_wheel(wheel)
+    assert evidence["templates"] == 23
+    assert evidence["wheel"] == wheel.name
+
+
+def test_wheel_inspection_rejects_standalone_tool_binary(tmp_path: Path) -> None:
+    wheel = write_wheel(
+        tmp_path / "fly_ruler-0.1.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+        include_tool=True,
+    )
+    with pytest.raises(RuntimeError, match="development/cache payloads"):
+        inspect_wheel(wheel)
+
+
+def write_sdist(path: Path, *, include_tool: bool = False) -> Path:
+    root = "fly_ruler-0.1.0/"
+    files = (
+        "LICENSE",
+        "pyproject.toml",
+        "rust/Cargo.toml",
+        "rust/Cargo.lock",
+        "rust/src/lib.rs",
+        "python/fly_ruler_core/__init__.py",
+        "python/fly_ruler_core/_core.pyi",
+        "python/fly_ruler_core/py.typed",
+        "python/fly_ruler_std/__init__.py",
+        "python/fly_ruler_std/py.typed",
+    )
+    with tarfile.open(path, "w:gz") as archive:
+        for name in files:
+            entry = tarfile.TarInfo(root + name)
+            entry.size = 1
+            archive.addfile(entry, io.BytesIO(b"x"))
+        for index in range(23):
+            entry = tarfile.TarInfo(
+                root + f"python/fly_ruler_core/template_{index}.jinja2"
+            )
+            entry.size = 1
+            archive.addfile(entry, io.BytesIO(b"x"))
+        if include_tool:
+            entry = tarfile.TarInfo(root + "graph/README.md")
+            entry.size = 1
+            archive.addfile(entry, io.BytesIO(b"x"))
+    return path
+
+
+def test_sdist_inspection_accepts_core_sources_and_rejects_tools(
+    tmp_path: Path,
+) -> None:
+    clean_sdist = write_sdist(tmp_path / "fly_ruler-0.1.0.tar.gz")
+    evidence = inspect_sdist(clean_sdist)
+    assert evidence["templates"] == 23
+
+    tool_sdist = write_sdist(
+        tmp_path / "fly_ruler-with-tool-0.1.0.tar.gz", include_tool=True
+    )
+    with pytest.raises(RuntimeError, match="excluded tools"):
+        inspect_sdist(tool_sdist)
