@@ -4,3 +4,7 @@ node_modules/
 .venv/
 .mypy_cache/
 __pycache__/
+
+# 由 just _assets 从子模块复制过来的截图，事实源在 packages/*/docs/assets/
+guide/components/proto/assets/
+dev/components/proto/assets/

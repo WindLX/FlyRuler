@@ -29,5 +29,5 @@ FlyRuler 的 VitePress 文档站，维护用户指南、开发架构和公共 AP
 - **必须**：Markdown 段落写成单行，不按显示宽度手工折行；换行与空格样式交给 prettier（`--prose-wrap never`）统一，中英文之间只留一个空格、全角标点两侧不留空格。
 - **禁止**：文档保留已删除组件、旧路径或 GTM `Airframe` 结构；示例使用完整 FlyRuler path 和当前 runtime API。
 - **禁止**：手工编辑 `api/` 下由 `just api` 生成的页面；参考内容改动从源码 docstring 或生成脚本入手。
-- **禁止**：正式正文写入文档完成状态或工作进度，这类信息归 `itemark-records/`。
+- **禁止**：正式正文写入文档完成状态、工作进度、内部任务记录（itemark 编号）、测试与验证进度或「尚未验证」这类免责说明，这类信息归 `itemark-records/`。
 - **约定**：AI 编码行为规则归项目 `AGENTS.md`；本站说明规范与维护方法见根 `CONTRIBUTING.md`。

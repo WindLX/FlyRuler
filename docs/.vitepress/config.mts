@@ -85,6 +85,10 @@ export default defineConfig({
   srcExclude: ["AGENTS.md", "README.md"],
   // 数学公式走 markdown-it-texmath + KaTeX；`mermaid` 围栏改写成 `<Mermaid>` 组件。
   markdown: {
+    // 子模块正本按源码目录互链（`../01-architecture.md`、`assets/x.png`），壳页与本目录
+    // 的相对层级一一对应；关掉 include 的 URL 重写，让它们按壳页解析，才不会既把链接
+    // 指到 `srcDir` 之外判成死链，又把截图当成本仓外的资源丢掉。
+    include: { rebaseRelativeUrls: false },
     config: (md) => {
       md.use(texmath, { engine: katex });
       const renderFence = md.renderer.rules.fence;
@@ -160,32 +164,36 @@ export default defineConfig({
               items: [
                 { text: "概览", link: "/guide/components/proto" },
                 {
-                  text: "安装与快速开始",
+                  text: "安装与准备",
                   link: "/guide/components/proto/01-install",
                 },
                 {
-                  text: "客户端连接",
-                  link: "/guide/components/proto/02-client-connection",
+                  text: "五分钟跑通",
+                  link: "/guide/components/proto/02-quickstart",
                 },
                 {
-                  text: "遥测与时间序列",
-                  link: "/guide/components/proto/03-telemetry",
+                  text: "控制台使用",
+                  link: "/guide/components/proto/03-console",
                 },
                 {
-                  text: "回放与游标",
-                  link: "/guide/components/proto/04-playback",
+                  text: "用 client 控制飞行",
+                  link: "/guide/components/proto/04-control",
                 },
                 {
-                  text: "服务端与控制台",
-                  link: "/guide/components/proto/05-server-and-console",
+                  text: "遥测与图表",
+                  link: "/guide/components/proto/05-telemetry",
                 },
                 {
-                  text: "MSFS 桥接使用",
-                  link: "/guide/components/proto/06-msfs-bridge",
+                  text: "会话与回放",
+                  link: "/guide/components/proto/06-sessions",
                 },
                 {
                   text: "排障",
                   link: "/guide/components/proto/07-troubleshooting",
+                },
+                {
+                  text: "独立服务端",
+                  link: "/guide/components/proto/08-standalone-server",
                 },
               ],
             },
@@ -261,40 +269,50 @@ export default defineConfig({
               items: [
                 { text: "概览", link: "/dev/components/proto" },
                 {
-                  text: "架构",
+                  text: "架构总览",
                   link: "/dev/components/proto/01-architecture",
                 },
                 {
-                  text: "Wire schema",
-                  link: "/dev/components/proto/02-wire-schema",
-                },
-                {
-                  text: "UDP 会话",
-                  link: "/dev/components/proto/03-udp-session",
-                },
-                {
-                  text: "存储与回放",
-                  link: "/dev/components/proto/04-storage-playback",
-                },
-                {
-                  text: "服务端 HTTP 与 WS",
-                  link: "/dev/components/proto/05-server-http-ws",
-                },
-                {
                   text: "Python 绑定",
-                  link: "/dev/components/proto/06-python-binding",
+                  link: "/dev/components/proto/02-python-binding",
                 },
                 {
                   text: "控制台前端",
-                  link: "/dev/components/proto/07-console-frontend",
+                  link: "/dev/components/proto/03-console-frontend",
                 },
                 {
-                  text: "MSFS 桥接实现",
-                  link: "/dev/components/proto/08-msfs-binding",
+                  text: "MSFS 绑定",
+                  link: "/dev/components/proto/04-msfs-binding",
                 },
                 {
                   text: "扩展与验证",
-                  link: "/dev/components/proto/09-extending",
+                  link: "/dev/components/proto/05-extending",
+                },
+                {
+                  text: "高级专题",
+                  collapsed: false,
+                  items: [
+                    {
+                      text: "wire schema 与兼容规则",
+                      link: "/dev/components/proto/advanced/wire-schema",
+                    },
+                    {
+                      text: "UDP 会话与可靠性",
+                      link: "/dev/components/proto/advanced/udp-session",
+                    },
+                    {
+                      text: "存储与回放",
+                      link: "/dev/components/proto/advanced/storage-playback",
+                    },
+                    {
+                      text: "管理服务与路由",
+                      link: "/dev/components/proto/advanced/management-api",
+                    },
+                    {
+                      text: "内核分层与并发",
+                      link: "/dev/components/proto/advanced/kernel-concurrency",
+                    },
+                  ],
                 },
                 {
                   text: "接口参考",

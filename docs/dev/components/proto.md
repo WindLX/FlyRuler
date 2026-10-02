@@ -14,25 +14,26 @@
 
 | 章节 | 内容 |
 | --- | --- |
-| [架构](/dev/components/proto/01-architecture) | workspace 成员、依赖方向、数据流与 core 分层 |
-| [Wire schema](/dev/components/proto/02-wire-schema) | proto 事实源、生成链路、字段编号与兼容规则 |
-| [UDP 会话](/dev/components/proto/03-udp-session) | 握手、心跳、序号校验、会话过期与角色 |
-| [存储与回放](/dev/components/proto/04-storage-playback) | parquet 会话存储、时间序列查询、回放与游标 |
-| [服务端 HTTP 与 WS](/dev/components/proto/05-server-http-ws) | 管理接口路由、WebSocket 推送与静态资源托管 |
-| [Python 绑定](/dev/components/proto/06-python-binding) | PyO3 注册面、数据模型转换与生命周期 |
-| [控制台前端](/dev/components/proto/07-console-frontend) | 运行配置注入、接口层、状态管理与降采样 |
-| [MSFS 桥接实现](/dev/components/proto/08-msfs-binding) | 帧模型、映射、平滑缓冲与 SimConnect 层 |
-| [扩展与验证](/dev/components/proto/09-extending) | 改 schema、改传输、改绑定的动手路径 |
+| [架构总览](/dev/components/proto/01-architecture) | workspace 成员、依赖方向、一条数据从 client 到控制台的路径 |
+| [Python 绑定](/dev/components/proto/02-python-binding) | PyO3 注册面、数据模型转换与生命周期 |
+| [控制台前端](/dev/components/proto/03-console-frontend) | 运行配置注入、接口层、状态管理与降采样 |
+| [MSFS 绑定](/dev/components/proto/04-msfs-binding) | 帧模型、映射、平滑缓冲与 SimConnect 层 |
+| [扩展与验证](/dev/components/proto/05-extending) | 改 schema、改传输、改绑定的动手路径 |
+| [wire schema 与兼容规则](/dev/components/proto/advanced/wire-schema) | proto 事实源、生成链路、字段编号与兼容规则 |
+| [UDP 会话与可靠性](/dev/components/proto/advanced/udp-session) | 握手、心跳、序号校验、会话过期与角色 |
+| [存储与回放](/dev/components/proto/advanced/storage-playback) | parquet 会话存储、时间序列查询、回放与游标 |
+| [管理服务与路由](/dev/components/proto/advanced/management-api) | 管理接口路由、WebSocket 推送与静态资源托管 |
+| [内核分层与并发](/dev/components/proto/advanced/kernel-concurrency) | `KernelRuntime` 组装、任务与通道、存储与回放的并发边界 |
 | [接口参考](/dev/components/proto/api) | Python 公开面与 Rust 公开模块清单 |
 
 ## 验证入口
 
 | 命令 | 覆盖范围 |
 | --- | --- |
-| `just check` | 版本一致性加 Rust、Python、Web 三面检查（`packages/fly_ruler_proto/justfile:15`） |
-| `just test` | `cargo test --workspace`、`pytest` 与前端测试（`packages/fly_ruler_proto/justfile:18`） |
-| `just check-release` | `check`、`test` 加 `just msfs check` 与 `just msfs package`（`packages/fly_ruler_proto/justfile:66`） |
-| `just pre-commit` | 依次执行 `fmt`、`check`、`test`（`packages/fly_ruler_proto/justfile:73`） |
+| `just check` | 版本一致性加 Rust、Python、Web 三面检查（`packages/fly_ruler_proto/justfile:18`） |
+| `just test` | `cargo test --workspace`、`pytest` 与前端测试（`packages/fly_ruler_proto/justfile:21`） |
+| `just check-release` | `check`、`test` 加 `just msfs check` 与 `just msfs package`（`packages/fly_ruler_proto/justfile:69`） |
+| `just pre-commit` | 依次执行 `fmt`、`check`、`test`（`packages/fly_ruler_proto/justfile:76`） |
 
 ## 相关页面
 
