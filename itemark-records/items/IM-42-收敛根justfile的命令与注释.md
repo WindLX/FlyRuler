@@ -3,19 +3,17 @@ id: IM-42
 kind: work
 group: workspace
 title: 收敛根justfile的命令与注释
-status: done
-completion_note: root与fly-ruler命令入口、中文说明和分组边界收敛；同步规范/引用/CI，示例、自动参考回归和漂移已实际接入。
-completion_evidence: build/reports/release-readiness/project-evidence.json；四个check分组及对应test分组通过，docs完整test和最新check/drift通过；just dry-run依赖展开核实。CI静态审阅通过，构建入口本地实跑；GitHub hosted工作流及非Linux平台未实测。
+status: in_progress
 parent: IM-1
 ---
 
 ## 目标
 
-整理root与fly_ruler的justfile：标准入口和少量分组入口、中文说明、隐藏细项转发；默认检查共享工作区/工具/文档，SDK与viz显式选择，避免重复执行并同步CI及规范引用。
+按用户追加要求将根与 fly_ruler justfile 简化为 proto/stick 式平铺命令，取消 private 分组，完善每项中文说明；保留四项根 check/test 分组及 SDK/viz 显式入口，同步新 Python/tool 拆分发行范围和命令引用。
 
 ## 现状
 
-根justfile按环境、验证、显式环境、构建交付分组，保留25个可见入口；单组件转发隐藏但可直接调用。包级check/test覆盖四件套、发行工具及已交付示例；root分组避免工具重复验证。SDK环境只在显式check-sdk/test-sdk进入，文档事实源初始化仍需bootstrap。
+根与包命令已平铺、取消 private 属性并补充用途、前提、范围与产物说明；Python 包检查与工具分组分别执行。仍需核对文档/规范/CI引用和最终相关检查，不沿用旧四件套发行证据宣布完成。
 
 ## 验收
 
@@ -23,8 +21,10 @@ parent: IM-1
 
 ## 当前下一步
 
-命令整理完成。以各组件justfile为事实源，SDK/viz继续显式进入；五平台实测留在IM-26，正式发布留在IM-27。
+保留正在撰写的正文修改，等待正文负责人同步旧命令：docs/index.md、guide/installation.md、guide/quickstart.md、guide/components/core.md及graph.md/plot.md/f16文档中的setup-jax→setup jax、build-tools→工具目录just build与bin、bootstrap→显式git submodule update --init；dev/index.md、dev/components/core/06-extending.md中test-rust-one改直接cargo筛选。同步后再关闭此事项。
 
 ## 进展
 
 - 2026-10-02：root与包级justfile已收敛标准/分组入口，窄入口保持可直接调用并隐藏，SDK/viz显式选择；CI加入示例与生成器/漂移检查，五平台构建继续只保存产物。check-packages/models/toolkit与test-packages（Rust215、Python826/4跳过、示例6、RL36）、test-models128、Graph20与Plot7/24均通过；文档完整门禁正在最终收尾。
+用户新增约束：justfile 不需要 private 分组，中文注释应完整。已落实到根与 fly_ruler 命令；通过 just --list 检查可见帮助内容。
+2026-10-02：root与包justfile全部平铺可见，取消private/下划线隐藏命令，补全中文用途、前提、范围、产物说明。四check分组通过；test-packages Rust215、Python833/4跳过、示例47/3跳过、RL36；test-models128；Graph20/Plot7+24/安装器8；文档最新完整门禁通过（226页、16单测、18图示与18教学脚本、API/docstring缺口0、生成漂移通过）。后续新增ss2tf2项及catalog引用测试另通过，最新check-packages再次通过。
