@@ -3,7 +3,7 @@ id: IM-60
 kind: work
 group: std
 title: 厘清作动器initial_position与状态初始化职责
-status: todo
+status: in_progress
 completion_note: ''
 completion_evidence: ''
 ---
@@ -18,11 +18,13 @@ completion_evidence: ''
 
 ## 当前下一步
 
-与用户讨论职责；现行示例显式用 model.x.build 完整路径设置 position，不声称 initial_position 参数会自动生效。
+完成全部生产Block的初态/配置/参数消费审计并汇总逐Block证据，再与用户讨论统一状态默认值或移除无效初值参数的取舍；在选择确认前不修改实现。
 
 ## 进展
 
 源码证据：packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py，仅声明 initial_position 参数，没有读取它来驱动状态；构造 position 时没有初值绑定。新 examples/std/discrete.py 采用手动初始化，并分别检查配置、参数默认值与状态值。文档说明及 docstring 的初始化含义需要与最终裁定同步，保留其他AI的并行修改。
+源码复核确认：SimpleActuator将initial_position声明为参数，但position状态没有初值绑定，动力学与约束不读取该参数；expose_params=False时配置值也未进入状态或表达式。VariableView.build对没有默认值的状态填零，不能从同名参数推断初态。Memory.initial_value同样声明为未用于mem初始化的参数。正在与用户讨论应保留显式状态初始化并移除无效初值参数，还是统一提供状态默认值契约；未改实现或扩大架构。
+用户要求查看所有Block是否存在同类问题，已扩展只读审计：生产定义库存为std17（含GroundContact内部参数块）及官方模型16个，另核查建模脚手架1个；示例/测试演示定义分开，不以简单未引用计数判定参数无效。gpt-6-luna分别调查std、quad/GTM、F16/eVTOL，协调者汇总；不修改用户源码。cache-off实测SimpleActuator配置初值0.4时两种expose_params分支均x.build=[0]、输出[0]；expose_params=True时把initial_position参数改0.9后xdot与y不变。
 
 ## 历史进展
 

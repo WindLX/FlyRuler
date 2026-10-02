@@ -6,6 +6,7 @@ title: 评估proto布局与拆包边界
 status: todo
 completion_note: ''
 completion_evidence: ''
+dropped: true
 ---
 
 ## 目标
@@ -23,5 +24,6 @@ completion_evidence: ''
 ## 进展
 
 本轮保留 proto 为独立子模块，不改变其协议与发布边界。
+- 2026-10-02：废弃（2026-10-02 用户明确要求废弃，不再作为待推进工作。）
 
 ## 历史进展

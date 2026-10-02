@@ -9,6 +9,7 @@ completion_evidence: ''
 parent: IM-1
 depends_on:
 - IM-12
+merged_into: IM-61
 ---
 
 ## 目标
