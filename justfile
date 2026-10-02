@@ -1,230 +1,128 @@
-# FlyRuler 工作区入口；各组件的实现命令由所属 justfile 管理。
+# 工作区总入口。单组件开发直接进入其目录运行 just。
 set shell := ["bash", "-c"]
-
-# 分组验证复用已安装环境，不在运行检查时重建或裁剪依赖。
+# 校验只使用现有共享环境，避免 uv run 隐式同步裁剪已装的模型/后端。
+# setup/setup-dev 内的显式 uv sync 仍会按锁文件准备依赖。
 export UV_NO_SYNC := "1"
 
-# 按用途查看日常命令；组件细项仍可直接运行，但不进入此列表。
+# 不指定命令时显示用途；细项也可以按名称直接调用。
 default:
     @just --list
 
-# 显式初始化子模块源码，不建立各 SDK 的独立环境。
-[group("1 环境")]
-bootstrap:
-    git submodule update --init --recursive
+# 安装 core/std 及开发工具到根 .venv，不初始化 SDK，也不装模型/RL/前端依赖。
+# extra 可省略；setup jax 装 CPU JAX，setup jax-cuda12/13 选择对应 CUDA。
+# 安装基础 Python 环境，可选 JAX extra。
+setup extra="":
+    cd packages/fly_ruler && just setup {{quote(extra)}}
 
-# 安装基础四件套及开发工具，不安装 JAX、模型、RL 或 SDK。
-[group("1 环境")]
-setup:
-    cd packages/fly_ruler && just setup
-
-# 基础环境增加 CPU JAX。
-[group("1 环境")]
-setup-jax:
-    cd packages/fly_ruler && just setup-jax
-
-# 文档读取 proto/fly_stick 源码；尚未初始化时先运行 bootstrap。
-# 建立共享包、模型、RL、CPU JAX、Graph/Plot 与文档的开发环境。
-[group("1 环境")]
+# 准备共享包、四模型、RL、CPU JAX、Graph/Plot 前端和文档开发依赖。
+# 需要 Node/pnpm/Deno；文档读取 proto/stick 源码，先显式初始化这两个子模块。
+# 准备共享包、模型、工具和文档开发环境。
 setup-dev:
     cd packages/fly_ruler && just setup-dev
+    cd packages/fly_ruler/graph && just setup
+    cd packages/fly_ruler/plot && just setup
     cd docs && just setup
 
-# 格式化默认开发范围；SDK 与 Godot 使用各自目录的 fmt。
-[group("2 验证")]
+# 就地格式化共享 Python/Rust、四模型、Graph/Plot 和文档源码。
+# 会修改文件；SDK 和 Godot 请进入各自目录运行 fmt。
+# 格式化共享源码、模型、工具与文档。
 fmt:
     cd packages/fly_ruler && just fmt
     cd packages/fly_ruler_rl && just fmt
-    cd models/fr_quad && just fmt
-    cd models/fr_gtm && just fmt
-    cd models/fr_f16 && just fmt
-    cd models/fr_evtol && just fmt
+    for model in fr_quad fr_gtm fr_f16 fr_evtol; do (cd models/$model && just fmt) || exit; done
+    cd packages/fly_ruler/graph && just fmt
+    cd packages/fly_ruler/plot && just fmt
     cd docs && just fmt
 
-# 默认静态检查；不运行独立 SDK 或 Godot 检查。
-[group("2 验证")]
+# 聚合四个 check-* 校验入口；包含 lint、类型、文档生产构建和 API 漂移。
+# 先准备 setup-dev 环境；不执行独立 SDK 或 Godot 校验。
+# 执行共享范围四项静态校验。
 check: check-packages check-models check-toolkit check-docs
 
-# 默认回归；需要 setup-dev 环境，SDK 与 Godot 显式选择。
-[group("2 验证")]
+# 聚合四个 test-* 回归入口；实现、示例、模型、工具及文档片段均在范围内。
+# 需要 setup-dev，文档图示检查另需 Chromium；SDK/Godot 仍显式进入。
+# 执行共享范围四项回归。
 test: test-packages test-models test-toolkit test-docs
 
-# Rust/core/std、发行脚本与 RL；工具检查由 check-toolkit 承担，避免重复。
-[group("2 验证")]
+# 构建本机 core/std Python wheel，产物写主仓 dist/。
+# 本机平台标签由 Maturin 决定；Linux 发布基线由 tag CI 的 manylinux 2.28 构建。
+# Graph/Plot 独立，在各自目录 just build，产物不进入 Python wheel。
+# 构建本机 Python wheel。
+build:
+    cd packages/fly_ruler && just build
+
+# 提交前依次执行共享范围 check 和 test，不执行 Git 操作或上传。
+# 普通分支 push/PR 触发 CI 校验；v 版本 tag 的发布流程再次验证后发布。
+# 提交前完成共享范围检查与测试。
+pre-commit: check test
+
+# 独立校验入口；SDK 与 Godot 始终显式进入。
+# Rust、core/std 类型与 lint、发行验收程序以及 RL 静态检查。
+# 复用根 .venv；Graph/Plot 由 check-toolkit 单独覆盖，避免重复。
+# 检查 core/std、Rust、发行验收程序与 RL。
 check-packages:
-    cd packages/fly_ruler && just check-rust check-python check-release
+    cd packages/fly_ruler && just check
     cd packages/fly_ruler_rl && just check
 
-# 实现回归与已交付示例；工具测试由 test-toolkit 承担。
-[group("2 验证")]
+# Rust/core/std、教学示例、Python 包结构与 RL 回归；不接硬件 SDK。
 test-packages:
-    cd packages/fly_ruler && just test-rust test-python test-examples
+    cd packages/fly_ruler && just test
     cd packages/fly_ruler_rl && just test
 
-# 四个官方模型的静态检查。
-[group("2 验证")]
-check-models: check-quad check-gtm check-f16 check-evtol
+# 逐一校验 quad/GTM/F16/eVTOL；任一模型失败立即停止。
+check-models:
+    for model in fr_quad fr_gtm fr_f16 fr_evtol; do (cd models/$model && just check) || exit; done
 
-# 四个官方模型的回归测试。
-[group("2 验证")]
-test-models: test-quad test-gtm test-f16 test-evtol
+# 四个官方模型的数值与工程回归；使用共享模型依赖，失败立即停止。
+test-models:
+    for model in fr_quad fr_gtm fr_f16 fr_evtol; do (cd models/$model && just test) || exit; done
 
-# Graph 与 Plot 的前端、服务端静态检查。
-[group("2 验证")]
-check-toolkit: check-graph check-plot
+# Graph/Plot 的前端、服务端与安装器测试代码静态检查。
+# 需要两个工具各自已安装的 pnpm 依赖和 Deno。
+# 检查 Graph/Plot 与安装器测试代码。
+check-toolkit:
+    cd packages/fly_ruler/graph && just check
+    cd packages/fly_ruler/plot && just check
+    uv run --no-sync ruff check packages/fly_ruler/tests/tools
+    uv run --no-sync ruff format --check packages/fly_ruler/tests/tools
 
-# Graph 与 Plot 的服务端与界面回归。
-[group("2 验证")]
-test-toolkit: test-graph test-plot
+# Graph/Plot 查询/UI 回归和安装、升级、卸载的本地 fixture 测试。
+# fixture 隔离安装目录，不下载正式 Release，不修改用户现有工具。
+test-toolkit:
+    cd packages/fly_ruler/graph && just test
+    cd packages/fly_ruler/plot && just test
+    uv run --no-sync pytest packages/fly_ruler/tests/tools
 
-# 文档生产构建、内容检查与自动参考漂移；不写生成页面。
-[group("2 验证")]
+# 文档生产构建、格式/类型/正文/链接/API 注释及参考漂移；不写 API 页面。
+# 文档使用独立 docs/.venv 和锁文件，需 proto/stick 的文档事实源。
+# 检查文档构建、内容、链接与 API 漂移。
 check-docs:
     cd docs && just check
     cd docs && uv run fr-docs api-drift
 
-# 文档完整门禁，包括图示和教学片段。
-[group("2 验证")]
+# 文档工具单测与完整门禁：图示裁切、真实教学源执行和 API 内容漂移。
+# 需要 Chromium 和已安装 core/std 的共享解释器。
+# 执行文档单测、图示、教学源和漂移回归。
 test-docs:
     cd docs && uv run python -m unittest discover -s tests
     cd docs && just test
 
-# 独立 SDK 环境的静态检查；先在各自目录 setup。
-[group("3 显式环境")]
-check-sdk: check-proto check-px4 check-stick
+# 显式校验 proto/PX4/stick；先在各自目录 setup，环境不与根 .venv 混用。
+check-sdk:
+    for sdk in fly_ruler_proto fly_ruler_px4 fly_stick; do (cd packages/$sdk && just check) || exit; done
 
-# 独立 SDK 环境的测试；硬件敏感部分按组件说明准备。
-[group("3 显式环境")]
-test-sdk: test-proto test-px4 test-stick
+# 显式测试 proto/PX4/stick；硬件/平台前提以各 SDK justfile 和说明为准。
+test-sdk:
+    for sdk in fly_ruler_proto fly_ruler_px4 fly_stick; do (cd packages/$sdk && just test) || exit; done
 
-# Godot 静态检查，需要显式准备可视化环境。
-[group("3 显式环境")]
+# 显式 Godot 静态检查；需要可视化子仓的引擎与资源环境。
 check-viz-sensitive:
     cd toolkit/fly-ruler-viz && just check
 
-# Godot 回归，需要显式准备可视化环境。
-[group("3 显式环境")]
+# 显式 Godot 回归；不进入默认 Python 包或工具测试。
 test-viz-sensitive:
     cd toolkit/fly-ruler-viz && just test
 
-# Godot 构建，不属于默认四件套 wheel。
-[group("3 显式环境")]
+# 显式构建 Godot 可视化，产物/前置条件由可视化子仓管理。
 build-viz-sensitive:
     cd toolkit/fly-ruler-viz && just build
-
-# 从干净 staging 构建 Graph/Plot，准备 wheel 数据。
-[group("4 构建与交付")]
-build-tools:
-    cd packages/fly_ruler && just build-tools
-
-# 构建本机完整四件套 wheel；发行 Linux 基线用包内 build-wheel-manylinux。
-[group("4 构建与交付")]
-build:
-    cd packages/fly_ruler && just build
-
-# 验收本地 wheel；相对路径以当前工作目录解析。
-[group("4 构建与交付")]
-verify-wheel wheel:
-    cd packages/fly_ruler && just verify-wheel {{quote(absolute_path(wheel))}}
-
-# 本地默认范围的提交前验证，不执行 Git 或发布操作。
-[group("4 构建与交付")]
-pre-commit: check test
-
-# 下列组件转发保留最窄验证能力，不占日常列表。
-
-[private]
-check-core:
-    cd packages/fly_ruler && just check-rust check-python-core
-
-[private]
-test-core:
-    cd packages/fly_ruler && just test-rust test-python-core
-
-[private]
-check-std:
-    cd packages/fly_ruler && just check-python-std
-
-[private]
-test-std:
-    cd packages/fly_ruler && just test-python-std
-
-[private]
-check-rl:
-    cd packages/fly_ruler_rl && just check
-
-[private]
-test-rl:
-    cd packages/fly_ruler_rl && just test
-
-[private]
-check-proto:
-    cd packages/fly_ruler_proto && just check
-
-[private]
-test-proto:
-    cd packages/fly_ruler_proto && just test
-
-[private]
-check-px4:
-    cd packages/fly_ruler_px4 && just check
-
-[private]
-test-px4:
-    cd packages/fly_ruler_px4 && just test
-
-[private]
-check-stick:
-    cd packages/fly_stick && just check
-
-[private]
-test-stick:
-    cd packages/fly_stick && just test
-
-[private]
-check-quad:
-    cd models/fr_quad && just check
-
-[private]
-test-quad:
-    cd models/fr_quad && just test
-
-[private]
-check-gtm:
-    cd models/fr_gtm && just check
-
-[private]
-test-gtm:
-    cd models/fr_gtm && just test
-
-[private]
-check-f16:
-    cd models/fr_f16 && just check
-
-[private]
-test-f16:
-    cd models/fr_f16 && just test
-
-[private]
-check-evtol:
-    cd models/fr_evtol && just check
-
-[private]
-test-evtol:
-    cd models/fr_evtol && just test
-
-[private]
-check-graph:
-    cd packages/fly_ruler/graph && just check
-
-[private]
-test-graph:
-    cd packages/fly_ruler/graph && just test
-
-[private]
-check-plot:
-    cd packages/fly_ruler/plot && just check
-
-[private]
-test-plot:
-    cd packages/fly_ruler/plot && just test

@@ -5,7 +5,7 @@
 ## 事实源与入口
 
 - **约定**：命令以统一包的 `just -f ../../justfile --list` 为准；安装/格式化用 `just setup` / `just fmt`，项目门 `just check` / `just test` / `just pre-commit`。
-- **约定**：窄测试用 `just test-libs`、`just test-blocks`、`just test-runtime` 或 `just test-python-one <path>`；示例用 `just example-recorder` / `just example-rotation-matrix`。
+- **约定**：窄测试用 `just test-python-one <tests/std/下的路径>`，全部教学源用 `just test-examples`；单个脚本的选项以 `examples/` 中该脚本的 `--help` 为准。
 - 本目录、`../../tests/std/` —— 公共 Block、运行时与工程函数
 
 ## 本目录特有边界

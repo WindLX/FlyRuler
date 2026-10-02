@@ -1,12 +1,12 @@
 # fly-ruler
 
-统一发行 core、std、Graph 与 Plot，保留两个 Python 导入名和独立内部验证。
+管理 core/std Python 发行及独立分发的 Graph/Plot 工具，保持共同版本与各自验证入口。
 
 ## 事实源与入口
 
-- **约定**：命令以本目录 `just --list` 为准；安装 `setup`，CPU JAX `setup-jax`，扩展 `build-dev`，工具 `build-tools`，发行 `build-wheel`。
+- **约定**：命令以本目录 `just --list` 为准；安装 `setup`，CPU JAX `setup jax`，扩展 `build-dev`，Python wheel `build`；工具在各自目录 `just build`。
 - **约定**：core/std 窄检查为 `check-python-core` / `check-python-std`；Rust 验证显式使用 `rust/Cargo.toml`。
-- **约定**：本包 `check/test` 覆盖四件套及发行脚本/已交付示例；底层单项 recipe 用 `[private]` 隐藏，仍可直接调用。根分组各自承担实现、模型、工具与文档验证。
+- **约定**：本包 `check/test` 覆盖 Python/Rust、发行验收程序及已交付示例；命令平铺并逐项写中文说明。Graph/Plot 由根 toolkit 分组校验，避免重复执行。
 - `../../docs/dev/components/core.md` —— core 范式、时序与修改入口
 - `../../docs/dev/components/std.md` —— std 工程能力及记录回读
 - `python/`、`rust/`、`tests/`、`graph/`、`plot/` —— 实现与分层验证
@@ -19,5 +19,5 @@
 - **必须**：保持 Rust model、ir、compiler、ffi 分层；FFI 不承载核心算法，可恢复输入错误返回结构化 diagnostic。
 - **必须**：PyO3 变化同步 `_core.pyi`、wrapper、回归与正式参考。
 - **必须**：core strict mypy 与 std 现有类型边界分开检查；不能以合并配置降低 core 严格度。
-- **必须**：工具从干净 staging 构建，收录前端与运行依赖；wheel scripts 只含本次两个可执行文件，不在其中运行工具；出现自解包缓存导致 uv 安装失败时先执行 `just build-tools` 重建发行数据。
+- **必须**：Python wheel 只收录 core/std 与原生扩展；Graph/Plot 各自 `just build` 从干净 staging 收录前端与运行依赖，作为独立二进制发布，不写入 wheel。
 - **禁止**：统一全部 SDK Cargo workspace 或将硬件本地来源设为默认安装前提。

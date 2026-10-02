@@ -5,12 +5,12 @@
 ## 开发环境
 
 ```bash
-just setup        # workspace、开发依赖与四件套
-just setup-jax    # 额外安装 CPU JAX
+just setup        # 基础 Python 包与开发依赖
+just setup jax    # 额外安装 CPU JAX
 just setup-dev    # 共享包、模型、RL、CPU JAX、工具与文档开发依赖
 ```
 
-提交前运行 `just pre-commit`：它聚合共享包、四模型、工具和文档的检查与测试；需要格式化时先运行 `just fmt`。改动范围窄时先跑对应分组，例如 `just check-packages`、`just test-packages`。SDK 独立环境使用 `just check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`；完整文档检查还需要 proto/fly_stick 的文档源码。单项 recipe 使用 just 的 `[private]` 属性或 `_` 命名隐藏，仍可直接调用；标准与分组入口显示在 `just --list` 中。报告验证结果时写实际运行过的命令与结果，未运行的项单独列出。
+提交前运行 `just pre-commit`：它聚合共享包、四模型、工具和文档的检查与测试；需要格式化时先运行 `just fmt`。改动范围窄时先跑对应分组，例如 `just check-packages`、`just test-packages`。SDK 独立环境使用 `just check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`；完整文档检查还需要 proto/fly_stick 的文档源码。根与 fly_ruler 的命令平铺并逐项写中文说明，标准与分组入口显示在 `just --list` 中；单组件命令以其目录的 justfile 为准。报告验证结果时写实际运行过的命令与结果，未运行的项单独列出。
 
 ## 代码约定
 

@@ -1,6 +1,6 @@
 # FlyRuler
 
-飞行器建模、仿真、控制与可视化的多仓工作区。日常建模工具统一发行为 `fly-ruler`，保留 `fly_ruler_core`、`fly_ruler_std` 两个导入名，并附带 `fr-graph`、`fr-plot` 两个工具。
+飞行器建模、仿真、控制与可视化的多仓工作区。Python 包 `fly-ruler` 提供 core/std，保留 `fly_ruler_core`、`fly_ruler_std` 两个导入名；`fr-graph`、`fr-plot` 是独立安装的二进制工具，与 Python 包使用共同版本。
 
 - 想先跑起来：`just setup` 安装，然后按[用户手册](docs/guide/quickstart.md)完成首个任务
 - 想知道能做什么：[文档站首页](docs/index.md)与[生态一览](docs/guide/index.md)
@@ -31,16 +31,16 @@
 
 ## 依赖与命令
 
-根工作区只有一份 `uv.lock` 和共享的根 `.venv`。RL 与四个模型是显式 workspace 成员，默认安装只包含四件套，JAX、模型与 RL 通过 extras 获取。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
+根工作区只有一份 `uv.lock` 和共享的根 `.venv`。RL 与四个模型是显式 workspace 成员，基础安装提供 core/std；JAX、模型与 RL 按需安装，Graph/Plot 单独构建或从 GitHub Release 安装。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
 
 ```bash
-just setup        # 安装 workspace、开发依赖与四件套
-just setup-jax    # 额外安装 CPU JAX
+just setup        # 安装基础 Python 包与开发依赖
+just setup jax    # 额外安装 CPU JAX
 just setup-dev    # 共享包、模型、RL、CPU JAX、工具与文档开发依赖
-just --list       # 查看按用途分组的日常入口
+just --list       # 查看日常命令及逐项说明
 ```
 
-按改动范围选择检查入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 按逻辑分组，对应测试使用同名 `test-*` recipe。默认 `check/test/pre-commit` 聚合这四组；SDK 独立环境使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。组件细项由所属目录的 justfile 管理。core 的 strict mypy 与 std 的类型边界分开维护，合并配置不得降低 core 的严格度。默认安装不需要初始化子模块；完整文档检查需要 proto/fly_stick 的文档源码，使用 `bootstrap` 显式初始化。
+按改动范围选择检查入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 按逻辑分组，对应测试使用同名 `test-*` recipe。默认 `check/test/pre-commit` 聚合这四组；SDK 独立环境使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。组件细项由所属目录的 justfile 管理。core 的 strict mypy 与 std 的类型边界分开维护，合并配置不得降低 core 的严格度。默认安装不需要初始化子模块；完整文档检查需要 proto/fly_stick 的文档源码，先执行 `git submodule update --init packages/fly_ruler_proto packages/fly_stick`。
 
 ## 怎样修改或扩展
 
@@ -53,4 +53,6 @@ just --list       # 查看按用途分组的日常入口
 
 ## 生成物与发行
 
-Graph 与 Plot 从干净的 staging 构建，前端资源和运行依赖随工具进入 wheel。`fly-ruler` 保留导入名、原生模块名、类型声明、`py.typed` 与代码生成模板。可视化的 addon 属于安装生成物，不进入版本控制；资产许可证留在可视化子仓，大模型与纹理由 Git LFS 管理。PyPI 发布、其他平台、体积瘦身和 proto 拆包各自建立独立工作事项。
+根或包目录的 `just build` 直接构建 Python wheel，保留导入名、原生模块名、类型声明、`py.typed` 与代码生成模板。Graph/Plot 在各自目录执行 `just build`，从干净 staging 构建包含前端与运行依赖的独立程序，输出到各自 `bin/`；安装方式见[Graph](docs/guide/components/graph.md)和[Plot](docs/guide/components/plot.md)。
+
+普通分支 push/PR 的 CI 运行检查与测试；`v*` 版本 tag 先校验版本和项目，再向 PyPI 发布 Python wheel/sdist，将两工具及 Linux/macOS 安装脚本加入同一次 GitHub Release。可视化的 addon 属于安装生成物，不进入版本控制；资产许可证留在可视化子仓，大模型与纹理由 Git LFS 管理。
