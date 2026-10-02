@@ -158,7 +158,11 @@ class SystemDefinition(Generic[P]):
             已封口的 Rust `PyIrBuilder`，可交给 `Compiler.compile()`。
 
         Raises:
-            RuntimeError: 当前已有活动 system/subsystem 作用域，或声明回调失败时抛出。
+            RuntimeError: 已有活动建模作用域，或被捕获的子构造失败使根模型失效。
+            ValueError: 根实例名为空或包含路径分隔符。
+
+        Note:
+            声明回调抛出的异常原样传播，建模作用域仍会释放。
         """
         try:
             active = _get_current_builder()

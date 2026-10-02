@@ -184,7 +184,7 @@ Config: type[C] = config
 
 此定义使用的 Pydantic 配置模型类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:229`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:233`
 
 <a id="configuredsystemdefinition-__init__"></a>
 
@@ -209,9 +209,9 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 | --- | --- |
 | <code>TypeError</code> | 回调没有参数或首参数注解与配置类型不完全一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:217`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:221`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:206`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:210`
 
 <a id="systemdefinition"></a>
 
@@ -293,7 +293,12 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>RuntimeError</code> | 当前已有活动 system/subsystem 作用域，或声明回调失败时抛出。 |
+| <code>RuntimeError</code> | 已有活动建模作用域，或被捕获的子构造失败使根模型失效。 |
+| <code>ValueError</code> | 根实例名为空或包含路径分隔符。 |
+
+> [!NOTE]
+>
+> 声明回调抛出的异常原样传播，建模作用域仍会释放。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:147`
 
@@ -331,7 +336,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 | ---------------------- | -------------------------------------------------- |
 | <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:242`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:246`
 
 <a id="system"></a>
 
@@ -365,7 +370,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 | ---------------------- | -------------------------------------------------- |
 | <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:274`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:278`
 
 <a id="input"></a>
 
