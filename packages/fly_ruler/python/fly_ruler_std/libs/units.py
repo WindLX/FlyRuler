@@ -7,6 +7,7 @@ FlyRuler 标准单位换算库。
 
 from __future__ import annotations
 
+from math import pi
 from typing import Any
 
 
@@ -526,9 +527,9 @@ class Angle:
         `fr.math.degrees`；本类适合独立的常数换算。
     """
 
-    DEG_TO_RAD: float = 0.017453292519943295  # π/180
+    DEG_TO_RAD: float = pi / 180.0  # π/180
     """度到弧度的换算因子，即 π/180。"""
-    RAD_TO_DEG: float = 57.29577951308232  # 180/π
+    RAD_TO_DEG: float = 180.0 / pi  # 180/π
     """弧度到度的换算因子，即 180/π。"""
 
     @staticmethod

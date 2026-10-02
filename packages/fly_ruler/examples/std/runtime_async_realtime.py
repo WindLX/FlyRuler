@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from fly_ruler_std.runtime import (
+from fly_ruler_std.runtime.loop import (
     LoopTask,
     OverrunPolicy,
     SimulationContext,

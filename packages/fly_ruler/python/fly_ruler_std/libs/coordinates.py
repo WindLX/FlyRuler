@@ -278,12 +278,13 @@ def ned_to_body(q_bn: Signal, v_ned: Signal) -> Signal:
         def VelocityBody():
             quat = fr.input("quat", (4,))
             vel_ned = fr.input("vel_ned", (3,), unit="m/s")
-            fr.output("vel_body", ned_to_body(quat, vel_ned), dim=(3,))
+            vel_body = Quaternion.rotate_vector(Quaternion.conjugate(quat), vel_ned)
+            fr.output("vel_body", vel_body, dim=(3,))
         ```
     """
-    from .rotation import conjugate, rotate_vector
+    from .rotation import Quaternion
 
-    return rotate_vector(conjugate(q_bn), v_ned)
+    return Quaternion.rotate_vector(Quaternion.conjugate(q_bn), v_ned)
 
 
 def body_to_ned(q_bn: Signal, v_body: Signal) -> Signal:
@@ -308,12 +309,12 @@ def body_to_ned(q_bn: Signal, v_body: Signal) -> Signal:
         def VelocityNed():
             quat = fr.input("quat", (4,))
             vel_body = fr.input("vel_body", (3,), unit="m/s")
-            fr.output("vel_ned", body_to_ned(quat, vel_body), dim=(3,))
+            fr.output("vel_ned", Quaternion.rotate_vector(quat, vel_body), dim=(3,))
         ```
     """
-    from .rotation import rotate_vector
+    from .rotation import Quaternion
 
-    return rotate_vector(q_bn, v_body)
+    return Quaternion.rotate_vector(q_bn, v_body)
 
 
 __all__ = [

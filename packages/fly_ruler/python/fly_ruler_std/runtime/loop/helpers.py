@@ -67,8 +67,3 @@ def make_discrete_model_task(
         order=order,
         wait_for=wait_for,
     )
-
-
-__all__ = [
-    "make_discrete_model_task",
-]

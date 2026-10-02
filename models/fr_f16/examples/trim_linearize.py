@@ -10,12 +10,8 @@ from __future__ import annotations
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core import PyIrBuilder
-from fly_ruler_std.runtime import (
-    LinearizationSolver,
-    LinearizationSpec,
-    TrimSolver,
-    TrimSpec,
-)
+from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSpec
+from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 

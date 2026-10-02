@@ -8,8 +8,7 @@ from typing import Any, cast
 import numpy as np
 import polars as pl
 import pytest
-from fly_ruler_std.runtime import AsyncRecorder
-from fly_ruler_std.runtime.record import Recorder
+from fly_ruler_std.runtime.record import AsyncRecorder, Recorder
 
 
 class _FakeSpace:

@@ -4,7 +4,7 @@ import asyncio
 from typing import Any
 
 import pytest
-from fly_ruler_std.runtime import (
+from fly_ruler_std.runtime.loop import (
     LoopTask,
     OverrunPolicy,
     SimulationContext,

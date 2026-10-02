@@ -84,9 +84,3 @@ def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG):
 
     fr.output("y", y, dim=(cfg.ydim,), description="System output")
     fr.dynamics({x: dx})
-
-
-__all__ = [
-    "StateSpaceConfig",
-    "StateSpace",
-]

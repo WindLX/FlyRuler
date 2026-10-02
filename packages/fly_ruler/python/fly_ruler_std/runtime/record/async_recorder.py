@@ -303,9 +303,3 @@ class AsyncRecorder(Generic[ArrayT]):
                 )
             finally:
                 self._queue.task_done()
-
-
-__all__ = [
-    "DropPolicy",
-    "AsyncRecorder",
-]

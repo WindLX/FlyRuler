@@ -87,8 +87,10 @@ def test_ground_config_rejects_invalid_wheels() -> None:
         )
 
 
-def test_ground_plane_parameter_path_and_layout_are_stable() -> None:
+@pytest.mark.parametrize("ground_down", [0.0, 12.5])
+def test_ground_plane_parameter_path_and_layout_are_stable(ground_down: float) -> None:
     cfg = GroundContactConfig(
+        ground_down=ground_down,
         contacts=[
             GroundContactPointConfig(
                 name="nose",
@@ -97,7 +99,7 @@ def test_ground_plane_parameter_path_and_layout_are_stable() -> None:
                 normal_damping=100.0,
                 max_normal_force=5_000.0,
             )
-        ]
+        ],
     )
     builder = cast(fr.PyIrBuilder, GroundContact(cfg, name="Root"))
 
@@ -112,13 +114,16 @@ def test_ground_plane_parameter_path_and_layout_are_stable() -> None:
     assert interface.type_id == "Root.params"
     assert set(interface.params) == {"ground_down"}
     assert set(interface.outputs) == {"value"}
-    assert plan.param_defaults == {"Root.params::ground_down": [0.0]}
+    assert plan.param_defaults == {"Root.params::ground_down": [ground_down]}
     assert plan.p_plan is not None
     assert plan.p_plan.names == ["ground_down"]
     assert plan.p_plan.refs[0].path == "Root.params::ground_down"
     assert plan.parameters_plan is not None
     assert plan.parameters_plan.total_size == 1
-    assert plan.port_metadata("Root.params::value") is not None
+    metadata = plan.port_metadata("Root.params::value")
+    assert metadata is not None
+    assert metadata.dim == [1]
+    assert metadata.unit == "m"
 
 
 def test_airborne_wheel_has_no_contact_load() -> None:

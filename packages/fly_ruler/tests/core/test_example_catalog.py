@@ -51,7 +51,8 @@ def _visible_paths() -> tuple[set[str], dict[str, Module]]:
         found: dict[str, Module] = {}
         api_reference.collect_modules(roots[package], found)
         modules.update(found)
-        for module_path, module in found.items():
+        documented = api_reference.documented_modules(roots[package], found)
+        for module_path, module in documented.items():
             if api_reference.is_private(module_path):
                 continue
             for name in api_reference.public_names(module):
@@ -159,3 +160,54 @@ def test_catalog_accounts_for_the_current_public_surface_and_candidates() -> Non
     assert all(
         _resolve_path(path, modules) is not None for path in covered | candidates
     )
+
+
+def test_std_catalog_uses_public_facades_without_internal_pages() -> None:
+    roots = api_reference.load_package_roots()
+    found: dict[str, Module] = {}
+    api_reference.collect_modules(roots["fly_ruler_std"], found)
+    documented = api_reference.documented_modules(roots["fly_ruler_std"], found)
+    expected_facades = {
+        "fly_ruler_std.blocks.actuator",
+        "fly_ruler_std.blocks.continous",
+        "fly_ruler_std.blocks.discrete",
+        "fly_ruler_std.blocks.physics",
+        "fly_ruler_std.blocks.wind",
+        "fly_ruler_std.libs.atmosphere",
+        "fly_ruler_std.libs.coordinates",
+        "fly_ruler_std.libs.linear_system",
+        "fly_ruler_std.libs.rotation",
+        "fly_ruler_std.libs.units",
+        "fly_ruler_std.runtime.linearize",
+        "fly_ruler_std.runtime.loop",
+        "fly_ruler_std.runtime.record",
+        "fly_ruler_std.runtime.trim",
+    }
+    internal_modules = {
+        "fly_ruler_std.blocks.continous.derivative",
+        "fly_ruler_std.blocks.physics.ground_contact",
+        "fly_ruler_std.libs.linear_system.analysis",
+        "fly_ruler_std.runtime.linearize.solver",
+        "fly_ruler_std.runtime.loop.task",
+        "fly_ruler_std.runtime.record.types",
+        "fly_ruler_std.runtime.trim.spec",
+    }
+
+    assert expected_facades <= documented.keys()
+    assert not internal_modules & documented.keys()
+
+    std_paths = {
+        path
+        for topic in tomllib.loads(CATALOG.read_text())["topic"]
+        for path in topic["objects"]
+        if path.startswith("fly_ruler_std.")
+    }
+    assert not any(
+        any(
+            segment.startswith("_") and not segment.startswith("__")
+            for segment in path.split(".")
+        )
+        for path in std_paths
+    )
+    rotation = found["fly_ruler_std.libs.rotation"]
+    assert set(api_reference.public_names(rotation)) == {"Quaternion", "RotationMatrix"}

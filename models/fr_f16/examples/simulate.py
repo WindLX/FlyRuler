@@ -7,7 +7,7 @@ from typing import cast
 
 import fly_ruler_core as fr
 from fly_ruler_core import PyIrBuilder
-from fly_ruler_std.runtime import Recorder
+from fly_ruler_std.runtime.record import Recorder
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 

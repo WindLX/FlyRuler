@@ -8,6 +8,13 @@
 
 from .result import TrimResult
 from .solver import TrimSolver
-from .spec import TrimSpec
+from .spec import BoundValue, ConstraintValue, OptionalConstraintValue, TrimSpec
 
-__all__ = ["TrimSpec", "TrimSolver", "TrimResult"]
+__all__ = [
+    "BoundValue",
+    "ConstraintValue",
+    "OptionalConstraintValue",
+    "TrimSpec",
+    "TrimSolver",
+    "TrimResult",
+]

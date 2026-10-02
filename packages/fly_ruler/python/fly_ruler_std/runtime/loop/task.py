@@ -96,7 +96,7 @@ class LoopStats:
     last_finished_time: float | None = None
     """最近一次运行的墙上时钟结束时间，单位秒；未运行为 `None`。"""
 
-    def record_runtime(self, runtime_s: float) -> None:
+    def _record_runtime(self, runtime_s: float) -> None:
         """登记一次运行耗时并更新计数与最大值。
 
         Args:
@@ -157,13 +157,3 @@ class LoopTask:
         }:
             msg = f"invalid overrun policy {self.overrun!r}"
             raise ValueError(msg)
-
-
-__all__ = [
-    "TaskMode",
-    "OverrunPolicy",
-    "TaskFn",
-    "DEFAULT_STAGE_ORDER",
-    "LoopStats",
-    "LoopTask",
-]

@@ -165,7 +165,7 @@ class SyncLoop:
                 if inspect.isawaitable(result):
                     msg = f"sync loop task {task.name!r} returned an awaitable"
                     raise TypeError(msg)
-                self.stats[task.name].record_runtime(time.monotonic() - start)
+                self.stats[task.name]._record_runtime(time.monotonic() - start)
                 completed.add(task.name)
 
             self.ctx.advance()
@@ -344,7 +344,7 @@ class AsyncRealtimeLoop:
             await result
         finished = time.monotonic()
         runtime.stats.last_finished_time = finished
-        runtime.stats.record_runtime(finished - start)
+        runtime.stats._record_runtime(finished - start)
         if runtime.queued_latest:
             runtime.queued_latest = False
             runtime.active = asyncio.create_task(self._run_task(runtime))
@@ -432,12 +432,3 @@ async def run_async_realtime(
         max_steps=max_steps,
         stop_when=stop_when,
     )
-
-
-__all__ = [
-    "StopWhen",
-    "SyncLoop",
-    "AsyncRealtimeLoop",
-    "run_sync",
-    "run_async_realtime",
-]

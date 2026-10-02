@@ -5,19 +5,16 @@ from typing import cast
 import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_std.blocks.actuator.simple import SimpleActuator, SimpleActuatorConfig
-from fly_ruler_std.blocks.continous.state_space import StateSpace, StateSpaceConfig
-from fly_ruler_std.blocks.discrete.delay import Delay, DelayConfig
-from fly_ruler_std.blocks.discrete.memory import Memory, MemoryConfig
-from fly_ruler_std.blocks.physics.gravity import (
+from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
+from fly_ruler_std.blocks.continous import StateSpace, StateSpaceConfig
+from fly_ruler_std.blocks.discrete import Delay, DelayConfig, Memory, MemoryConfig
+from fly_ruler_std.blocks.physics import (
     ConstantGravity,
-    WGS84Gravity,
-    WGS84GravityConfig,
-)
-from fly_ruler_std.blocks.physics.rigid_body_6dof import (
     RigidBody6DOFConfig,
     RigidBody6DOFMatrix,
     RigidBody6DOFQuaternion,
+    WGS84Gravity,
+    WGS84GravityConfig,
 )
 from fly_ruler_std.blocks.wind import (
     DrydenConfig,

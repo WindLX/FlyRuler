@@ -145,9 +145,3 @@ def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG):
     fr.dynamics({position: dpos})
     if not cfg.is_trim:
         fr.constrain({position: m.clip(position, position_lower, position_upper)})
-
-
-__all__ = [
-    "SimpleActuatorConfig",
-    "SimpleActuator",
-]

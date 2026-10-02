@@ -242,8 +242,3 @@ def _json_value(value: object) -> JsonValue:
     if isinstance(value, dict):
         return {str(key): _json_value(item) for key, item in value.items()}
     return cast(JsonValue, str(value))
-
-
-__all__ = [
-    "Recorder",
-]

@@ -3,7 +3,7 @@
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_std.blocks.continous import StateSpace
-from fly_ruler_std.runtime import Recorder
+from fly_ruler_std.runtime.record import Recorder
 
 A_np = np.array([[0.0, 1.0], [-2.0, -3.0]])
 B_np = np.array([[0.0], [1.0]])

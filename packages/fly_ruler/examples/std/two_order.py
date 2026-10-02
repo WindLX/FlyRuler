@@ -3,7 +3,7 @@
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_std.blocks.continous import StateSpace
-from fly_ruler_std.runtime import Recorder
+from fly_ruler_std.runtime.record import Recorder
 
 
 def main():

@@ -131,7 +131,7 @@ def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
 
     # State-dependent outputs (can be computed from states alone)
     euler_angles = Quaternion.to_euler(quat)
-    DCM = Quaternion.to_dcm(quat)
+    DCM = Quaternion.to_matrix(quat)
 
     # Flight path angles
     gamma_rad, chi_rad = body_vel_to_flight_path(vel_body)
@@ -371,10 +371,3 @@ def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
             omega_body: domega,
         }
     )
-
-
-__all__ = [
-    "RigidBody6DOFConfig",
-    "RigidBody6DOFQuaternion",
-    "RigidBody6DOFMatrix",
-]

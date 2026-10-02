@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fly_ruler_std.runtime import LoopTask, SimulationContext, run_sync
+from fly_ruler_std.runtime.loop import LoopTask, SimulationContext, run_sync
 
 
 def main() -> None:

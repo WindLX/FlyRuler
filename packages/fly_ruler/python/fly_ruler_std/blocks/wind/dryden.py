@@ -43,7 +43,7 @@ class DrydenConfig(BaseModel):
 
     @field_validator("wind_speed_low", "scale_length_high", "wing_span")
     @classmethod
-    def validate_optional_positive(cls, value: float | None) -> float | None:
+    def _validate_optional_positive(cls, value: float | None) -> float | None:
         """校验可选尺寸参数为有限正数。
 
         Args:
@@ -333,11 +333,3 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
         unit="rad/s",
         description="Gust angular velocity in body frame",
     )
-
-
-__all__ = [
-    "DrydenConfig",
-    "MAX_HEIGHT_LOW",
-    "MIN_HEIGHT_HIGH",
-    "DrydenTurbulence",
-]

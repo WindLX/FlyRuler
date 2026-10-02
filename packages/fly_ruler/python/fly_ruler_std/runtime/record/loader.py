@@ -446,8 +446,3 @@ class Loader:
     def model(self) -> CompiledModel | None:
         """用于路径解析的已编译模型。"""
         return self._model
-
-
-__all__ = [
-    "Loader",
-]

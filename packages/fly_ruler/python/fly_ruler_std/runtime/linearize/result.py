@@ -80,8 +80,3 @@ class LinearizationResult:
             f"LinearizationResult(status={s}, nx={self.num_states}, "
             f"nu={self.num_inputs}, ny={self.num_outputs}, dt={self.dt})"
         )
-
-
-__all__ = [
-    "LinearizationResult",
-]

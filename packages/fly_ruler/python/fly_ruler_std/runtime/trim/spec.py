@@ -122,11 +122,3 @@ class TrimSpec(BaseModel):
     def _validate_keys_hint(self) -> TrimSpec:
         """仅提供文档提示，实际校验在 TrimSolver 中完成。"""
         return self
-
-
-__all__ = [
-    "ConstraintValue",
-    "OptionalConstraintValue",
-    "BoundValue",
-    "TrimSpec",
-]

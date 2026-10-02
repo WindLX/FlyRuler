@@ -394,8 +394,3 @@ class LinearizationSolver:
         C = C0 @ T_inv
         D = D0.copy()
         return A, B, C, D, T
-
-
-__all__ = [
-    "LinearizationSolver",
-]

@@ -32,13 +32,13 @@ import fly_ruler_core as fr
 import numpy as np
 import typer
 from fly_ruler_core import PyIrBuilder
-from fly_ruler_std.runtime import (
+from fly_ruler_std.runtime.loop import (
     LoopTask,
-    Recorder,
     SimulationContext,
     make_discrete_model_task,
     run_async_realtime,
 )
+from fly_ruler_std.runtime.record import Recorder
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 

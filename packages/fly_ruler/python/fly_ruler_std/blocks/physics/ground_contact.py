@@ -29,7 +29,7 @@ class GroundContactPointConfig(BaseModel):
 
     @field_validator("name")
     @classmethod
-    def validate_name(cls, value: str) -> str:
+    def _validate_name(cls, value: str) -> str:
         """校验接触点名称是合法的 FlyRuler 组件名。
 
         Args:
@@ -47,7 +47,7 @@ class GroundContactPointConfig(BaseModel):
 
     @field_validator("point_body")
     @classmethod
-    def validate_point_body(cls, value: list[float]) -> list[float]:
+    def _validate_point_body(cls, value: list[float]) -> list[float]:
         """校验接触点坐标是 3 个有限浮点数。
 
         Args:
@@ -78,7 +78,7 @@ class GroundContactConfig(BaseModel):
     """接触点配置列表，至少一个且名称互不重复。"""
 
     @model_validator(mode="after")
-    def validate_ground(self) -> "GroundContactConfig":
+    def _validate_ground(self) -> "GroundContactConfig":
         """校验地面标量有限、接触点非空且名称唯一。
 
         Returns:
@@ -327,32 +327,6 @@ def GroundContactPoint(
     )
 
 
-@fr.block
-def _ground_plane_parameters(ground_down: float) -> None:
-    """把平直跑道位置导出为运行时参数。
-
-    Args:
-        ground_down: 无限水平跑道的 NED Down 坐标，单位 m。
-
-    Note:
-        参数 `ground_down` 的默认值取入参，输出 `value` 为其信号。
-
-    Examples:
-        ```python
-        params = _ground_plane_parameters(0.0, name="params")
-        ```
-    """
-
-    value = fr.param(
-        "ground_down",
-        (1,),
-        default=[ground_down],
-        unit="m",
-        description="Infinite horizontal runway NED Down coordinate",
-    )
-    fr.output("value", value, dim=(1,), unit="m")
-
-
 @fr.system
 def GroundContact(cfg: GroundContactConfig) -> None:
     """聚合并配置任意数量的轮、滑橇或着陆接触点。
@@ -372,7 +346,19 @@ def GroundContact(cfg: GroundContactConfig) -> None:
     velocity_body = fr.input("velocity_body", (3,), unit="m/s")
     dcm = fr.input("dcm", (3, 3))
     omega_body = fr.input("omega_body", (3,), unit="rad/s")
-    params = _ground_plane_parameters(cfg.ground_down, name="params")
+
+    @fr.block
+    def _ground_plane_parameters() -> None:
+        ground_down = fr.param(
+            "ground_down",
+            (1,),
+            default=[cfg.ground_down],
+            unit="m",
+            description="Infinite horizontal runway NED Down coordinate",
+        )
+        fr.output("value", ground_down, dim=(1,), unit="m")
+
+    params = _ground_plane_parameters(name="params")
 
     force_body = fr.math.vector([0.0, 0.0, 0.0])
     moment_body = fr.math.vector([0.0, 0.0, 0.0])
@@ -410,12 +396,3 @@ def GroundContact(cfg: GroundContactConfig) -> None:
         lateral_forces=fr.math.vector(lateral_forces),
         contact_count=fr.math.vector([contact_count]),
     )
-
-
-__all__ = [
-    "GroundContactPointConfig",
-    "GroundContactConfig",
-    "solve_static_ground_pose",
-    "GroundContactPoint",
-    "GroundContact",
-]
