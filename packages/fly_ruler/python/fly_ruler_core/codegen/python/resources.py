@@ -9,8 +9,8 @@ from typing import cast
 import numpy as np
 
 from ..._core import PyCompiledPlan
-from ...artifacts import ResourceMap
 from ...payloads import PAYLOADS
+from ..program import ResourceMap
 from .casadi_lowering import CasADiExpressionLowerer
 from .numpy_lowering import NumPyLikeExpressionLowerer
 

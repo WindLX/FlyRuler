@@ -18,25 +18,17 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import (
     TYPE_CHECKING,
-    Any,
-    Generic,
     Literal,
-    Protocol,
-    TypedDict,
-    TypeVar,
 )
 
-ArrayT = TypeVar("ArrayT")
-"""后端数组类型变量。"""
-ArrayCovT = TypeVar("ArrayCovT", covariant=True)
-"""协变的后端数组类型变量。"""
-type ArtifactKind = Literal["system", "plan", "backend", "native", "project"]
+type ArtifactKind = Literal["system", "plan", "program", "native", "project", "bundle"]
 """artifact 种类字面量。"""
 type ArtifactCachePolicy = Literal["reuse", "rebuild", "readonly", "off"]
 """缓存策略字面量。"""
 
 if TYPE_CHECKING:
-    from .runtime.backend import RuntimeInput
+    from ..progress import CompilationReport
+    from ..runtime.model import NumericalSettings
 
 
 class ArtifactFile(StrEnum):
@@ -188,170 +180,23 @@ class Artifact:
         return next(iter(matches.values()))
 
 
-class StepFn(Protocol[ArrayT]):
-    """生成单步函数协议，含公开关键字名。"""
-
-    def __call__(
-        self,
-        t0: float | RuntimeInput[ArrayT],
-        x0: RuntimeInput[ArrayT],
-        xd0: RuntimeInput[ArrayT],
-        u: RuntimeInput[ArrayT],
-        p: RuntimeInput[ArrayT],
-    ) -> tuple[ArrayT, ArrayT, ArrayT, ArrayT]:
-        """推进一个连续时间步。
-
-        Args:
-            t0: 当前时间。
-            x0: 连续状态。
-            xd0: 离散状态。
-            u: 输入。
-            p: 参数。
-
-        Returns:
-            更新后的时间、连续状态、离散状态与输出。
-        """
-        ...
-
-
-class DiscreteFn(Protocol[ArrayT]):
-    """生成单步离散函数协议，含公开关键字名。"""
-
-    def __call__(
-        self,
-        t0: float | RuntimeInput[ArrayT],
-        x0: RuntimeInput[ArrayT],
-        xd0: RuntimeInput[ArrayT],
-        u: RuntimeInput[ArrayT],
-        p: RuntimeInput[ArrayT],
-    ) -> tuple[ArrayT, ArrayT, ArrayT, ArrayT]:
-        """推进一个离散时间步。
-
-        Args:
-            t0: 当前时间。
-            x0: 连续状态。
-            xd0: 离散状态。
-            u: 输入。
-            p: 参数。
-
-        Returns:
-            更新后的时间、连续状态、离散状态与输出。
-        """
-        ...
-
-
-class ConstrainFn(Protocol[ArrayT]):
-    """生成约束函数协议，含公开关键字名。"""
-
-    def __call__(
-        self,
-        t0: float | RuntimeInput[ArrayT],
-        x0: RuntimeInput[ArrayT],
-        xd0: RuntimeInput[ArrayT],
-        u: RuntimeInput[ArrayT],
-        p: RuntimeInput[ArrayT],
-    ) -> ArrayT:
-        """计算带约束的连续状态。
-
-        Args:
-            t0: 当前时间。
-            x0: 连续状态。
-            xd0: 离散状态。
-            u: 输入。
-            p: 参数。
-
-        Returns:
-            施加声明的状态约束后的连续状态。
-        """
-        ...
-
-
-class DefaultPFn(Protocol[ArrayCovT]):
-    """生成默认参数函数协议，含公开关键字名。"""
-
-    def __call__(self) -> ArrayCovT:
-        """返回参数的默认值。
-
-        Returns:
-            默认参数数组。
-        """
-        ...
-
-
-class ResourceSpec(TypedDict, total=False):
-    """与 Rust IR 并行携带的 Python 侧资源数据。
-
-    Note:
-        Rust 只存储 `path`、`name` 与 `kind` 元数据；完整的查表数据
-        保存在这里，并由代码生成烘焙进生成代码。
-    """
-
-    kind: str
-    """资源种类。"""
-    path: str
-    """资源路径。"""
+@dataclass(frozen=True)
+class ArtifactInfo:
+    artifact: Artifact
     name: str
-    """资源名称。"""
-    grid_points: list[Any]
-    """查表网格点。"""
-    values: Any
-    """查表数据。"""
-    method: str
-    """插值方法。"""
-    n_out: int
-    """输出数量。"""
-    output_shape: tuple[int, ...]
-    """输出形状。"""
+    backend: str | None
+    target: str | None
+    batch_size: int | None
+    settings: NumericalSettings | None
 
 
-type ResourceMap = dict[str, ResourceSpec]
-"""资源名到资源数据的映射。"""
-
-
-@dataclass
-class GeneratedModule(Generic[ArrayT]):
-    """代码生成函数与元数据的容器。
-
-    Args:
-        source_code: 生成的后端源码。
-        continuous_fn: 连续部分单步函数。
-        discrete_fn: 离散部分单步函数，默认 None。
-        constrain_fn: 约束函数，默认 None。
-        default_p_fn: 默认参数函数，默认 None。
-        n_x: 连续状态维度，默认 0。
-        n_xdot: 状态导数维度，默认 0。
-        n_xd: 离散状态维度，默认 0。
-        n_p: 参数维度，默认 0。
-        n_u: 输入维度，默认 0。
-        n_y: 输出维度，默认 0。
-        n_e: 效应维度，默认 0。
-    """
-
-    source_code: str
-    """生成的后端源码。"""
-    continuous_fn: StepFn[ArrayT]
-    """连续部分单步函数。"""
-    discrete_fn: DiscreteFn[ArrayT] | None = None
-    """离散部分单步函数。"""
-    constrain_fn: ConstrainFn[ArrayT] | None = None
-    """约束函数。"""
-    default_p_fn: DefaultPFn[ArrayT] | None = None
-    """默认参数函数。"""
-
-    n_x: int = 0
-    """连续状态维度。"""
-    n_xdot: int = 0
-    """状态导数维度。"""
-    n_xd: int = 0
-    """离散状态维度。"""
-    n_p: int = 0
-    """参数维度。"""
-    n_u: int = 0
-    """输入维度。"""
-    n_y: int = 0
-    """输出维度。"""
-    n_e: int = 0
-    """效应维度。"""
+@dataclass(frozen=True)
+class CodegenProject:
+    output_dir: Path
+    target: Literal["cpp_project", "px4_module"]
+    artifact: Artifact | None
+    build_hint: str
+    compilation_report: CompilationReport
 
 
 __all__ = [
@@ -359,11 +204,6 @@ __all__ = [
     "ArtifactCachePolicy",
     "ArtifactFile",
     "Artifact",
-    "StepFn",
-    "DiscreteFn",
-    "ConstrainFn",
-    "DefaultPFn",
-    "ResourceSpec",
-    "ResourceMap",
-    "GeneratedModule",
+    "ArtifactInfo",
+    "CodegenProject",
 ]

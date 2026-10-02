@@ -10,11 +10,11 @@ from unittest.mock import patch
 import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core.artifact_store import _ArtifactStore
+from fly_ruler_core.artifacts.store import _ArtifactStore
 
 
 @fr.block
-def ArtifactPlant():
+def ArtifactPlant() -> None:
     u = fr.input("u", 1)
     x = fr.state("x", 1)
     fr.output("y", x)
@@ -22,20 +22,21 @@ def ArtifactPlant():
 
 
 @fr.system
-def ArtifactSystem():
+def ArtifactSystem() -> None:
     u = fr.input("u", 1)
-    plant = ArtifactPlant(name="plant")
+    plant = ArtifactPlant("plant")
     u >> plant.u
     fr.export(y=plant.y)
 
 
 def test_backend_artifact_round_trip(tmp_path: Path) -> None:
     spec = fr.CompilerSpec(artifact_dir=tmp_path)
-    first = fr.Compiler(spec).compile(ArtifactSystem())
+    first = fr.Compiler(spec).compile(ArtifactSystem.build("ArtifactSystem"))
     assert first.artifact is not None
     assert not first.artifact.cache_hit
     assert first.artifact.manifest_path.is_file()
-    assert (first.artifact.path / "generated_numpy_layout.md").is_file()
+    assert first.artifact.file(fr.ArtifactFile.LAYOUT).name == "layout.json"
+    assert first.artifact.file(fr.ArtifactFile.LAYOUT).is_file()
     manifest = json.loads(first.artifact.manifest_path.read_text(encoding="utf-8"))
     assert set(manifest) == {
         "schema_version",
@@ -45,7 +46,7 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
         "dependencies",
         "files",
     }
-    assert manifest["schema_version"] == 2
+    assert manifest["schema_version"] == 3
     assert set(manifest["files"]) == {"backend_source", "layout"}
     assert not ({"source", "plan", "layout", "assets"} & manifest.keys())
     assert all(
@@ -57,7 +58,7 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
     assert first.artifact.dependency("system").kind == "system"
     assert "ArtifactStore" not in fr.__all__
 
-    restored = fr.Compiler.load_artifact(first.artifact.path)
+    restored = fr.Compiler.load(first.artifact.path, target=fr.targets.numpy)
     assert restored.artifact is not None
     assert restored.artifact.cache_hit
     x = restored.x.build({"Root.plant::x": [1.0]})
@@ -72,7 +73,7 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
 
     with (
         patch(
-            "fly_ruler_core.compiler.PyCompiler.compile_from_builder",
+            "fly_ruler_core.compiler.compiler.PyCompiler.compile_from_builder",
             side_effect=AssertionError("Rust compiler must not run on a cache hit"),
         ),
         patch(
@@ -86,7 +87,7 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
             side_effect=AssertionError("assets must not be repacked on a cache hit"),
         ),
     ):
-        cached = fr.Compiler(spec).compile(ArtifactSystem())
+        cached = fr.Compiler(spec).compile(ArtifactSystem.build("ArtifactSystem"))
     assert cached.artifact is not None
     assert cached.artifact.cache_hit
 
@@ -103,37 +104,37 @@ def test_artifact_schema_sorts_recursive_subsystems_for_stable_keys() -> None:
     def Parent() -> None:
         value = fr.input("value", (1,))
         for name in names:
-            child = Child(name=name)
+            child = Child(name)
             value >> child.value
 
-    schema = Parent(name="Root")._artifact_schema(include_exprs=True)
+    schema = Parent.build("Root")._artifact_schema(include_exprs=True)
     subsystem_names = [subsystem["name"] for subsystem in schema["subsystems"]]
     assert subsystem_names == sorted(names)
 
 
 def test_readonly_and_off_policies(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError, match="readonly artifact cache miss"):
+    with pytest.raises(FileNotFoundError, match="readonly program cache miss"):
         fr.Compiler(
             fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="readonly")
-        ).compile(ArtifactSystem())
+        ).compile(ArtifactSystem.build("ArtifactSystem"))
 
     model = fr.Compiler(
         fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="off")
-    ).compile(ArtifactSystem())
+    ).compile(ArtifactSystem.build("ArtifactSystem"))
     assert model.artifact is None
     assert not list(tmp_path.iterdir())
 
 
 def test_readonly_hit_and_rebuild_policy(tmp_path: Path) -> None:
     first = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        ArtifactSystem()
+        ArtifactSystem.build("ArtifactSystem")
     )
     readonly = fr.Compiler(
         fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="readonly")
-    ).compile(ArtifactSystem())
+    ).compile(ArtifactSystem.build("ArtifactSystem"))
     rebuilt = fr.Compiler(
         fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="rebuild")
-    ).compile(ArtifactSystem())
+    ).compile(ArtifactSystem.build("ArtifactSystem"))
     assert first.artifact is not None
     assert readonly.artifact is not None
     assert rebuilt.artifact is not None
@@ -145,7 +146,7 @@ def test_readonly_hit_and_rebuild_policy(tmp_path: Path) -> None:
 def test_concurrent_compiles_publish_one_valid_artifact(tmp_path: Path) -> None:
     def compile_once() -> fr.CompiledModel[np.ndarray]:
         return fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-            ArtifactSystem()
+            ArtifactSystem.build("ArtifactSystem")
         )
 
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -158,7 +159,9 @@ def test_concurrent_compiles_publish_one_valid_artifact(tmp_path: Path) -> None:
         artifact.cache_hit for artifact in artifacts if artifact is not None
     ) == [False, True]
     assert models[0].artifact is not None
-    restored = fr.Compiler.load_artifact(models[0].artifact.manifest_path)
+    restored = fr.Compiler.load(
+        models[0].artifact.manifest_path, target=fr.targets.numpy
+    )
     np.testing.assert_allclose(
         restored.u.build({"Root::u": [2.0]}),
         [2.0],
@@ -166,24 +169,28 @@ def test_concurrent_compiles_publish_one_valid_artifact(tmp_path: Path) -> None:
 
 
 def test_casadi_functions_are_persisted_with_backend_artifact(tmp_path: Path) -> None:
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, artifact_dir=tmp_path)
-    ).compile(ArtifactSystem())
+    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
+        ArtifactSystem.build("ArtifactSystem"), target=fr.targets.casadi
+    )
     assert model.artifact is not None
     for name in ("continuous.casadi", "constrain.casadi", "discrete.casadi"):
         assert (model.artifact.path / name).is_file()
 
-    restored = fr.Compiler.load_artifact(model.artifact.manifest_path)
-    from fly_ruler_core.codegen.casadi.functions import (
-        load_or_create_casadi_functions,
-    )
-
     with patch(
-        "fly_ruler_core.codegen.casadi.functions.create_casadi_functions",
+        "fly_ruler_core.codegen.casadi.functions.casadi_function_set",
         side_effect=AssertionError("symbolic graph must not be reconstructed"),
     ):
-        functions = load_or_create_casadi_functions(restored)
-    assert tuple(function.name() for function in functions) == (
+        restored = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
+            ArtifactSystem.build("ArtifactSystem"), target=fr.targets.casadi
+        )
+    assert tuple(
+        function.name()
+        for function in (
+            restored.function_set.continuous,
+            restored.function_set.constrain,
+            restored.function_set.discrete,
+        )
+    ) == (
         "continuous_fn",
         "constrain_fn",
         "discrete_fn",
@@ -193,11 +200,11 @@ def test_casadi_functions_are_persisted_with_backend_artifact(tmp_path: Path) ->
 def test_jax_backend_artifact_round_trip(tmp_path: Path) -> None:
     jax = pytest.importorskip("jax")
     jax.config.update("jax_enable_x64", True)
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.jax, artifact_dir=tmp_path)
-    ).compile(ArtifactSystem())
+    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
+        ArtifactSystem.build("ArtifactSystem"), target=fr.targets.jax
+    )
     assert model.artifact is not None
-    restored = fr.Compiler.load_artifact(model.artifact.manifest_path)
+    restored = fr.Compiler.load(model.artifact.manifest_path, target=fr.targets.jax)
     x_next, _, _, _ = restored.discrete_fn(
         0.0,
         restored.x.build({"Root.plant::x": [1.0]}),
@@ -212,17 +219,17 @@ def test_new_process_restores_external_payload(tmp_path: Path) -> None:
     values = np.arange(2048, dtype=np.float64)
 
     @fr.block
-    def LargeParameter():
+    def LargeParameter() -> None:
         table = fr.param("table", default=values)
         fr.output("total", fr.math.sum(table))
 
     @fr.system
-    def LargeParameterSystem():
-        block = LargeParameter(name="large")
+    def LargeParameterSystem() -> None:
+        block = LargeParameter("large")
         fr.export(total=block.total)
 
     model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        LargeParameterSystem()
+        LargeParameterSystem.build("LargeParameterSystem")
     )
     assert model.artifact is not None
     with patch(
@@ -230,13 +237,13 @@ def test_new_process_restores_external_payload(tmp_path: Path) -> None:
         side_effect=AssertionError("warm compile must not recompress payloads"),
     ):
         warm = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-            LargeParameterSystem()
+            LargeParameterSystem.build("LargeParameterSystem")
         )
     assert warm.artifact is not None and warm.artifact.cache_hit
     script = """
 import sys
 import fly_ruler_core as fr
-model = fr.Compiler.load_artifact(sys.argv[1])
+model = fr.Compiler.load(sys.argv[1], target=fr.targets.numpy)
 _, _, y, _ = model.continuous_fn(
     0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.default()
 )
@@ -252,18 +259,18 @@ print(float(y[0]))
 
 
 def test_second_backend_reuses_rust_plan(tmp_path: Path) -> None:
-    numpy_model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, artifact_dir=tmp_path)
-    ).compile(ArtifactSystem())
+    numpy_model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
+        ArtifactSystem.build("ArtifactSystem"), target=fr.targets.numpy
+    )
     assert numpy_model.artifact is not None
 
     with patch(
-        "fly_ruler_core.compiler.PyCompiler.compile_from_builder",
+        "fly_ruler_core.compiler.compiler.PyCompiler.compile_from_builder",
         side_effect=AssertionError("shared Rust plan must be restored"),
     ):
-        casadi_model = fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.casadi, artifact_dir=tmp_path)
-        ).compile(ArtifactSystem())
+        casadi_model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
+            ArtifactSystem.build("ArtifactSystem"), target=fr.targets.casadi
+        )
     assert casadi_model.artifact is not None
     assert (
         numpy_model.artifact.dependency("plan").key
@@ -274,13 +281,13 @@ def test_second_backend_reuses_rust_plan(tmp_path: Path) -> None:
 def test_artifact_keys_change_with_backend_configuration(tmp_path: Path) -> None:
     euler = fr.Compiler(
         fr.CompilerSpec(artifact_dir=tmp_path, integrator="euler", dt=0.01)
-    ).compile(ArtifactSystem())
+    ).compile(ArtifactSystem.build("ArtifactSystem"))
     rk4 = fr.Compiler(
         fr.CompilerSpec(artifact_dir=tmp_path, integrator="rk4", dt=0.01)
-    ).compile(ArtifactSystem())
+    ).compile(ArtifactSystem.build("ArtifactSystem"))
     slower = fr.Compiler(
         fr.CompilerSpec(artifact_dir=tmp_path, integrator="euler", dt=0.02)
-    ).compile(ArtifactSystem())
+    ).compile(ArtifactSystem.build("ArtifactSystem"))
     assert euler.artifact is not None
     assert rk4.artifact is not None
     assert slower.artifact is not None
@@ -289,23 +296,25 @@ def test_artifact_keys_change_with_backend_configuration(tmp_path: Path) -> None
 
 def test_corrupt_artifact_is_rejected(tmp_path: Path) -> None:
     model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        ArtifactSystem()
+        ArtifactSystem.build("ArtifactSystem")
     )
     assert model.artifact is not None
-    source = model.artifact.path / "generated_numpy_flyruler.py"
+    source = model.artifact.file(fr.ArtifactFile.BACKEND_SOURCE)
     source.write_text("corrupt", encoding="utf-8")
     with pytest.raises(ValueError, match="checksum mismatch"):
-        fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(ArtifactSystem())
+        fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
+            ArtifactSystem.build("ArtifactSystem")
+        )
 
 
 def test_missing_artifact_file_is_rejected(tmp_path: Path) -> None:
     model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        ArtifactSystem()
+        ArtifactSystem.build("ArtifactSystem")
     )
     assert model.artifact is not None
     model.artifact.file(fr.ArtifactFile.BACKEND_SOURCE).unlink()
     with pytest.raises(ValueError, match="file is missing"):
-        fr.Compiler.load_artifact(model.artifact.path)
+        fr.Compiler.load(model.artifact.path, target=fr.targets.numpy)
 
 
 def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
@@ -315,7 +324,7 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         first / "manifest.json",
         {
-            "schema_version": 2,
+            "schema_version": 3,
             "kind": "system",
             "key": "first",
             "metadata": {},
@@ -326,7 +335,7 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         second / "manifest.json",
         {
-            "schema_version": 2,
+            "schema_version": 3,
             "kind": "plan",
             "key": "second",
             "metadata": {},
@@ -344,11 +353,11 @@ def test_missing_artifact_dependency_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         artifact_path / "manifest.json",
         {
-            "schema_version": 2,
-            "kind": "backend",
-            "key": "backend",
+            "schema_version": 3,
+            "kind": "program",
+            "key": "program",
             "metadata": {},
-            "dependencies": {"plan": "../missing/manifest.json"},
+            "dependencies": {"system": "../missing/manifest.json"},
             "files": {},
         },
     )
@@ -385,7 +394,7 @@ def test_duplicate_artifact_file_role_is_rejected(tmp_path: Path) -> None:
 
 def test_deep_expression_plan_round_trip(tmp_path: Path) -> None:
     @fr.block
-    def DeepExpression():
+    def DeepExpression() -> None:
         u = fr.input("u", 1)
         value = u
         for _ in range(180):
@@ -393,15 +402,17 @@ def test_deep_expression_plan_round_trip(tmp_path: Path) -> None:
         fr.output("y", value)
 
     @fr.system
-    def DeepSystem():
+    def DeepSystem() -> None:
         u = fr.input("u", 1)
-        block = DeepExpression(name="deep")
+        block = DeepExpression("deep")
         u >> block.u
         fr.export(y=block.y)
 
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(DeepSystem())
+    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
+        DeepSystem.build("DeepSystem")
+    )
     assert model.artifact is not None
-    restored = fr.Compiler.load_artifact(model.artifact.manifest_path)
+    restored = fr.Compiler.load(model.artifact.manifest_path, target=fr.targets.numpy)
     _, _, y, _ = restored.continuous_fn(
         0.0,
         restored.x.build(),

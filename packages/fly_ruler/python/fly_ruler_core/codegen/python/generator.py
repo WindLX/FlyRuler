@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from enum import StrEnum
 from math import prod
-from typing import TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
 from ..._core import (
     PyBlockContext,
@@ -24,17 +24,18 @@ from ..._core import (
     PyManifoldSegment,
     PyVectorLayout,
 )
-from ...artifacts import (
+from ...basic import SO3Integrator
+from ...payloads import PAYLOADS
+from ...runtime.backend import CasadiDMArray
+from ...runtime.functions import (
     ConstrainFn,
     DefaultPFn,
     DiscreteFn,
-    GeneratedModule,
-    ResourceMap,
+    RuntimeFunctions,
     StepFn,
 )
-from ...basic import SO3Integrator
-from ...payloads import PAYLOADS
 from ..capabilities import PythonBackendName, validate_backend_capabilities
+from ..program import BackendProgram, ResourceMap
 from .casadi_lowering import CasADiExpressionLowerer
 from .numpy_lowering import NumPyLikeExpressionLowerer
 from .resources import (
@@ -49,6 +50,8 @@ _Emitter = Callable[[str], None]
 _TemplateItem = dict[str, object]
 _LayoutItem = tuple[str, int, int, list[int]]
 ArrayT = TypeVar("ArrayT")
+if TYPE_CHECKING:
+    from ...runtime.model import ModelDescription
 """生成模块的数组类型参数，随后端绑定到具体的数组类型。"""
 
 
@@ -105,6 +108,7 @@ class _PythonModuleGenerator[ArrayT]:
     def _render_source(
         self,
         plan: PyCompiledPlan,
+        description: ModelDescription,
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
@@ -185,13 +189,9 @@ class _PythonModuleGenerator[ArrayT]:
             render("payload_loader.jinja2").rstrip() if payload_arrays else ""
         )
 
-        dims = layout.dimensions
+        spaces = description.spaces
         # 对流形状态而言，存储维与切空间维不同。
-        tangents_plan_ref = plan.continuous_tangents_plan
-        if tangents_plan_ref is not None:
-            n_total_tangent = tangents_plan_ref.total_size
-        else:
-            n_total_tangent = dims.n_continuous_states
+        n_total_tangent = spaces["xdot"].total_size
 
         parameter_defaults = [
             {
@@ -254,7 +254,7 @@ class _PythonModuleGenerator[ArrayT]:
             self._emit_so3_helpers(
                 so3_lines.append,
                 so3_segments,
-                dims.n_continuous_states,
+                spaces["x"].total_size,
                 so3_integrator=so3_integrator,
                 force_quaternion_exp="Quaternion" in query_representations,
                 force_matrix_exp="RotationMatrix" in query_representations,
@@ -277,13 +277,13 @@ class _PythonModuleGenerator[ArrayT]:
             imports=imports,
             index_helpers=index_helpers,
             payload_loader=payload_loader,
-            n_x=dims.n_continuous_states,
+            n_x=spaces["x"].total_size,
             n_xdot=n_total_tangent,
-            n_xd=dims.n_discrete_states,
-            n_u=dims.n_inputs,
-            n_p=dims.n_parameters,
-            n_y=dims.n_outputs,
-            n_e=plan.effect_plan.total_size,
+            n_xd=spaces["xd"].total_size,
+            n_u=spaces["u"].total_size,
+            n_p=spaces["p"].total_size,
+            n_y=spaces["y"].total_size,
+            n_e=spaces["effects"].total_size,
             dt=repr(dt),
             parameter_defaults=parameter_defaults,
             parameter_parts=parameter_parts,
@@ -300,11 +300,12 @@ class _PythonModuleGenerator[ArrayT]:
     def compile(
         self,
         plan: PyCompiledPlan,
+        description: ModelDescription,
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
-    ) -> GeneratedModule[ArrayT]:
+    ) -> BackendProgram[ArrayT]:
         """由 plan 生成一个完整的 Python 模块。
 
         渲染与执行分开，ArtifactStore 才能在不再降低 Rust plan 的前提下恢复已持久化的
@@ -322,20 +323,24 @@ class _PythonModuleGenerator[ArrayT]:
         """
         source_code = self._render_source(
             plan,
+            description,
             resource_map,
             dt=dt,
             integrator=integrator,
             so3_integrator=so3_integrator,
         )
 
-        return self.restore(plan, source_code, resource_map)
+        return self.restore(plan, description, source_code, resource_map, dt)
 
     def restore(
         self,
         plan: PyCompiledPlan,
+        description: ModelDescription,
         source_code: str,
         resource_map: ResourceMap | None = None,
-    ) -> GeneratedModule[ArrayT]:
+        dt: float = 0.01,
+        build_casadi_functions: bool = True,
+    ) -> BackendProgram[ArrayT]:
         """直接执行持久化的生成源码，不再降低 plan。
 
         Args:
@@ -363,30 +368,27 @@ class _PythonModuleGenerator[ArrayT]:
         if continuous_fn is None:
             raise RuntimeError("Generated code did not define continuous_fn")
 
-        layout = plan.layout
-        if layout is None:
-            raise RuntimeError("Compiled plan missing layout metadata")
-
-        dims = layout.dimensions
-        tangents_plan = plan.continuous_tangents_plan
-        n_xdot = tangents_plan.total_size if tangents_plan else 0
-
-        discrete_states_plan = plan.discrete_states_plan
-        n_xd = discrete_states_plan.total_size if discrete_states_plan else 0
-
-        return GeneratedModule(
-            source_code=source_code,
+        runtime_functions = RuntimeFunctions(
             continuous_fn=cast(StepFn[ArrayT], continuous_fn),
             discrete_fn=cast(DiscreteFn[ArrayT], namespace.get("discrete_fn")),
             constrain_fn=cast(ConstrainFn[ArrayT], namespace.get("constrain_fn")),
             default_p_fn=cast(DefaultPFn[ArrayT], namespace.get("default_p")),
-            n_x=dims.n_continuous_states,
-            n_xdot=n_xdot,
-            n_xd=n_xd,
-            n_p=dims.n_parameters,
-            n_u=dims.n_inputs,
-            n_y=dims.n_outputs,
-            n_e=plan.effect_plan.total_size,
+        )
+        if self.backend is _PythonBackend.CASADI and build_casadi_functions:
+            from ..casadi.functions import casadi_function_set
+
+            casadi_functions = casadi_function_set(
+                cast(RuntimeFunctions[CasadiDMArray], runtime_functions),
+                description,
+                dt,
+            )
+            runtime_functions = cast(RuntimeFunctions[ArrayT], casadi_functions.numeric)
+        else:
+            casadi_functions = None
+        return BackendProgram(
+            source_code=source_code,
+            runtime_functions=runtime_functions,
+            casadi_functions=casadi_functions,
         )
 
     # =========================================================================

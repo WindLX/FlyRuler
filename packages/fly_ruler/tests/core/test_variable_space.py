@@ -82,11 +82,11 @@ def test_variable_spaces_collect_top_level_names_and_metadata() -> None:
     @fr.system
     def Sys():
         u = fr.input("command", (1,))
-        b = VariableBlock(name="block")
+        b = VariableBlock("block")
         fr.connect(u, b.u)
         fr.export(position=b.y)
 
-    ir = Sys(name="vars")
+    ir = Sys.build("vars")
     model = _compile(ir)
 
     assert model.u.names == ["command"]
@@ -102,10 +102,10 @@ def test_variable_spaces_collect_top_level_names_and_metadata() -> None:
 def test_so3_state_has_tangent_variable_space() -> None:
     @fr.system
     def Sys():
-        SO3Block(name="rb")
+        SO3Block("rb")
         fr.export()
 
-    ir = Sys(name="so3")
+    ir = Sys.build("so3")
     model = _compile(ir)
 
     assert model.x["quat"].dim == (4,)
@@ -125,11 +125,11 @@ def test_variable_space_build_and_read_match() -> None:
     @fr.system
     def Sys():
         u = fr.input("command", (1,))
-        b = VariableBlock(name="block")
+        b = VariableBlock("block")
         fr.connect(u, b.u)
         fr.export(position=b.y)
 
-    ir = Sys(name="vars")
+    ir = Sys.build("vars")
     model = _compile(ir)
 
     # build and read round-trips
@@ -146,15 +146,15 @@ def test_variable_space_build_and_read_match() -> None:
 def test_variable_space_qualifies_conflicting_auto_names() -> None:
     @fr.system
     def Sys():
-        a = VariableBlock(name="a")
-        b = VariableBlock(name="b")
+        a = VariableBlock("a")
+        b = VariableBlock("b")
         ua = fr.input("a_command", (1,))
         ub = fr.input("b_command", (1,))
         fr.connect(ua, a.u)
         fr.connect(ub, b.u)
         fr.export()
 
-    ir = Sys(name="vars")
+    ir = Sys.build("vars")
     model = _compile(ir)
 
     # both blocks have "x", "mem", "gain" → qualified names
@@ -173,18 +173,18 @@ def _matrix_io_system() -> fr.PyIrBuilder:
         fr.input("matrix", (2, 2))
         fr.export()
 
-    return Sys(name="matrix_io")
+    return Sys.build("matrix_io")
 
 
 @pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
 def test_reading_numpy_host_vector_preserves_numpy_values(backend_name: str) -> None:
     backend = {
-        "numpy": fr.backends.numpy,
-        "casadi": fr.backends.casadi,
-        "jax": fr.backends.jax,
+        "numpy": fr.targets.numpy,
+        "casadi": fr.targets.casadi,
+        "jax": fr.targets.jax,
     }[backend_name]
-    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
-        _matrix_io_system()
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        _matrix_io_system(), target=backend
     )
 
     flat = np.arange(model.n_u, dtype=np.float64)
@@ -202,9 +202,9 @@ def test_reading_numpy_host_vector_preserves_numpy_values(backend_name: str) -> 
 
 def test_casadi_build_and_read_preserve_symbolic_matrix_type() -> None:
     ca = pytest.importorskip("casadi")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(_matrix_io_system())
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        _matrix_io_system(), target=fr.targets.casadi
+    )
     vector = ca.SX.sym("vector", 2)
     matrix = ca.SX.sym("matrix", 2, 2)
 
@@ -233,12 +233,12 @@ def test_casadi_build_and_read_preserve_symbolic_matrix_type() -> None:
 @pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
 def test_build_rejects_wrong_variable_size_with_path(backend_name: str) -> None:
     backend = {
-        "numpy": fr.backends.numpy,
-        "casadi": fr.backends.casadi,
-        "jax": fr.backends.jax,
+        "numpy": fr.targets.numpy,
+        "casadi": fr.targets.casadi,
+        "jax": fr.targets.jax,
     }[backend_name]
-    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
-        _matrix_io_system()
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        _matrix_io_system(), target=backend
     )
 
     with pytest.raises(ValueError, match="Root::matrix.*expected 4 values"):
@@ -248,12 +248,12 @@ def test_build_rejects_wrong_variable_size_with_path(backend_name: str) -> None:
 @pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
 def test_read_rejects_wrong_flat_vector_size(backend_name: str) -> None:
     backend = {
-        "numpy": fr.backends.numpy,
-        "casadi": fr.backends.casadi,
-        "jax": fr.backends.jax,
+        "numpy": fr.targets.numpy,
+        "casadi": fr.targets.casadi,
+        "jax": fr.targets.jax,
     }[backend_name]
-    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
-        _matrix_io_system()
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        _matrix_io_system(), target=backend
     )
 
     with pytest.raises(ValueError, match=f"expected flat u vector with {model.n_u}"):
@@ -263,12 +263,12 @@ def test_read_rejects_wrong_flat_vector_size(backend_name: str) -> None:
 @pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
 def test_to_numpy_returns_owned_c_order_float64_array(backend_name: str) -> None:
     backend = {
-        "numpy": fr.backends.numpy,
-        "casadi": fr.backends.casadi,
-        "jax": fr.backends.jax,
+        "numpy": fr.targets.numpy,
+        "casadi": fr.targets.casadi,
+        "jax": fr.targets.jax,
     }[backend_name]
-    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
-        _matrix_io_system()
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        _matrix_io_system(), target=backend
     )
     backend_value = model.u.build(
         {
@@ -289,9 +289,9 @@ def test_to_numpy_returns_owned_c_order_float64_array(backend_name: str) -> None
 
 def test_to_numpy_rejects_symbolic_casadi_values() -> None:
     ca = pytest.importorskip("casadi")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(_matrix_io_system())
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        _matrix_io_system(), target=fr.targets.casadi
+    )
 
     with pytest.raises(TypeError, match="free variables"):
         model.to_numpy(ca.SX.sym("symbolic", 2))

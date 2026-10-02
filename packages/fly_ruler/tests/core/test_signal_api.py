@@ -103,14 +103,14 @@ def test_algebraic_loop_error_is_human_readable() -> None:
 
     @fr.system
     def Sys():
-        a = A(name="a")
-        b = B(name="b")
+        a = A("a")
+        b = B("b")
         a.y >> b.u
         b.y >> a.u
         fr.export(y=a.y)
 
     with pytest.raises(ValueError) as exc_info:
-        fr.Compiler().compile(Sys())
+        fr.Compiler().compile(Sys.build("Sys"))
 
     message = str(exc_info.value)
     assert "flyruler::compiler::algebraic_loop" in message
@@ -142,15 +142,15 @@ def test_component_requires_explicit_key_and_stable_paths() -> None:
         Gain()
         fr.export()
 
-    with pytest.raises(TypeError, match="requires an explicit name"):
-        Bad()
+    with pytest.raises(TypeError, match="instance_name"):
+        Bad.build("Bad")
 
     @fr.system
     def Good():
-        g = Gain(name="g")
+        g = Gain("g")
         fr.export(y=g.y)
 
-    sys = Good(name="good")
+    sys = Good.build("good")
     d = sys._artifact_schema()
     assert d["blocks"]["Root.g"]["outputs"]["y"]["path"] == "Root.g::y"
 
@@ -164,11 +164,11 @@ def test_system_ir_can_compile_through_rust_owned_object_entry() -> None:
     @fr.system
     def Sys():
         u = fr.input("u", (1,))
-        g = Gain(name="g")
+        g = Gain("g")
         fr.connect(u, g.u)
         fr.export(y=g.y)
 
-    sys = Sys(name="rust_ir_entry")
+    sys = Sys.build("rust_ir_entry")
     builder = sys  # Now returns PyIrBuilder
     plan = PyCompiler.compile_from_builder(builder)
 
@@ -194,12 +194,12 @@ def test_stateless_system_expression_compiles_and_traces_effect() -> None:
     def Sys():
         a = fr.input("a", (1,))
         b = fr.input("b", (1,))
-        s = Sum(name="sum")
+        s = Sum("sum")
         fr.connect(a, s.a)
         fr.connect(b, s.b)
         fr.export(y=s.y)
 
-    model = _compile(Sys(name="sum"))
+    model = _compile(Sys.build("sum"))
     u = model.u.build({"a": np.array([2.0]), "b": np.array([3.0])})
     _, _, y_flat, effects = model.continuous_fn(
         np.array([0.0]), model.x.build(), model.xd.build(), u, model.p.build()
@@ -227,11 +227,11 @@ def test_continuous_dynamics_and_param_defaults_compile() -> None:
     @fr.system
     def Sys():
         u = fr.input("u", (1,))
-        block = GainIntegrator(name="plant")
+        block = GainIntegrator("plant")
         fr.connect(u, block.u)
         fr.export(y=block.y)
 
-    model = _compile(Sys(name="plant"))
+    model = _compile(Sys.build("plant"))
     u = model.u.build({"u": np.array([4.0])})
     xdot, _, y_flat, _ = model.continuous_fn(
         np.array([0.0]),

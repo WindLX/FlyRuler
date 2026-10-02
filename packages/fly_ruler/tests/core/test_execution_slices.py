@@ -27,27 +27,30 @@ def PureObservation() -> None:
 @fr.system
 def SlicedSystem() -> None:
     command = fr.input("command", (1,))
-    plant = DynamicPlant(name="plant")
-    observer = PureObservation(name="observer")
+    plant = DynamicPlant("plant")
+    observer = PureObservation("observer")
     command >> plant.command
     plant.state_out >> observer.state
     fr.export(telemetry=observer.telemetry)
 
 
 def test_rust_plan_slices_observation_from_rk_dynamics() -> None:
-    builder = cast(fr.PyIrBuilder, SlicedSystem(name="Root"))
+    builder = cast(fr.PyIrBuilder, SlicedSystem.build("Root"))
     model = fr.Compiler(
         fr.CompilerSpec(
-            backend=fr.backends.jax,
             integrator="rk4",
             dt=0.1,
             cache_policy="off",
         )
-    ).compile(builder)
+    ).compile(builder, target=fr.targets.jax)
 
-    dynamics = {block.block_path: block for block in model.plan.dynamics_slice.blocks}
+    dynamics = {
+        block.block_path: block
+        for block in model.inspect.raw_plan.dynamics_slice.blocks
+    }
     observation = {
-        block.block_path: block for block in model.plan.observation_slice.blocks
+        block.block_path: block
+        for block in model.inspect.raw_plan.observation_slice.blocks
     }
     assert set(dynamics) == {"Root.plant"}
     assert dynamics["Root.plant"].dynamics == ["state"]
@@ -56,7 +59,7 @@ def test_rust_plan_slices_observation_from_rk_dynamics() -> None:
     assert observation["Root.observer"].input_outputs == ["telemetry"]
     assert observation["Root.observer"].effects == ["audit"]
 
-    source = model.module.source_code
+    source = model.inspect.sources[model.backend.name]
     dynamics_source = source.split("def _dynamics_fn", 1)[1].split(
         "def _finalize_fn", 1
     )[0]

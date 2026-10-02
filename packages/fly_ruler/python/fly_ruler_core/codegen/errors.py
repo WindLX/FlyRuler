@@ -42,6 +42,3 @@ class BackendCapabilityError(NotImplementedError):
         """后端无法保持该算子语义的具体原因。"""
         location = f"backend={backend} operation={operation} path={path}"
         super().__init__(f"[{self.code}] {location}: {reason}")
-
-
-__all__ = ["BackendCapabilityError"]

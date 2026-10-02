@@ -36,10 +36,10 @@ def test_output_infers_signal_and_expression_metadata() -> None:
 
     @fr.system
     def Sys():
-        Gain(name="gain")
+        Gain("gain")
         fr.export()
 
-    schema = Sys(name="Root")._artifact_schema()
+    schema = Sys.build("Root")._artifact_schema()
     outputs = schema["blocks"]["Root.gain"]["outputs"]
 
     assert outputs["passthrough"]["dim"] == [3]
@@ -61,10 +61,10 @@ def test_math_shape_ops_use_same_dimension_normalization() -> None:
 
     @fr.system
     def Sys():
-        ShapeOps(name="shape")
+        ShapeOps("shape")
         fr.export()
 
-    outputs = Sys(name="Root")._artifact_schema()["blocks"]["Root.shape"]["outputs"]
+    outputs = Sys.build("Root")._artifact_schema()["blocks"]["Root.shape"]["outputs"]
     assert outputs["z"]["dim"] == [2, 3]
     assert outputs["o"]["dim"] == [2]
     assert outputs["r"]["dim"] == [3, 2]
@@ -81,10 +81,12 @@ def test_output_infers_constant_metadata() -> None:
 
     @fr.system
     def Sys():
-        Constants(name="constants")
+        Constants("constants")
         fr.export()
 
-    outputs = Sys(name="Root")._artifact_schema()["blocks"]["Root.constants"]["outputs"]
+    outputs = Sys.build("Root")._artifact_schema()["blocks"]["Root.constants"][
+        "outputs"
+    ]
 
     assert outputs["scalar"]["dim"] == [1]
     assert outputs["vector"]["dim"] == [3]
@@ -104,10 +106,10 @@ def test_param_infers_dimension_from_default() -> None:
 
     @fr.system
     def Sys():
-        Params(name="params")
+        Params("params")
         fr.export()
 
-    params = Sys(name="Root")._artifact_schema()["blocks"]["Root.params"]["params"]
+    params = Sys.build("Root")._artifact_schema()["blocks"]["Root.params"]["params"]
 
     assert params["scalar"]["dim"] == [1]
     assert params["vector"]["dim"] == [3]
@@ -122,11 +124,11 @@ def test_param_requires_dim_or_default() -> None:
 
     @fr.system
     def Sys():
-        Bad(name="bad")
+        Bad("bad")
         fr.export()
 
     with pytest.raises(TypeError, match="requires either dim or default"):
-        Sys(name="Root")
+        Sys.build("Root")
 
 
 def test_ragged_sequence_inference_errors() -> None:
@@ -136,8 +138,8 @@ def test_ragged_sequence_inference_errors() -> None:
 
     @fr.system
     def Sys():
-        Bad(name="bad")
+        Bad("bad")
         fr.export()
 
     with pytest.raises(TypeError, match="ragged"):
-        Sys(name="Root")
+        Sys.build("Root")

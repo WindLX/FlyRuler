@@ -22,7 +22,7 @@ def RegularizedMathBlock() -> None:
 @fr.system
 def RegularizedMathSystem() -> None:
     x = fr.input("x", (2,))
-    block = RegularizedMathBlock(name="math")
+    block = RegularizedMathBlock("math")
     x >> block.x
     fr.export(
         smooth_abs=block.smooth_abs,
@@ -35,9 +35,9 @@ def RegularizedMathSystem() -> None:
 
 
 def test_regularized_math_numpy_values() -> None:
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, cache_policy="off")
-    ).compile(RegularizedMathSystem(name="Root"))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        RegularizedMathSystem.build("Root"), target=fr.targets.numpy
+    )
     x_value = np.array([0.0, 0.3])
     u = model.u.build({"Root::x": x_value})
     _, _, y_flat, _ = model.continuous_fn(
@@ -73,9 +73,9 @@ def test_regularized_math_rejects_invalid_epsilon(epsilon: float) -> None:
 
 def test_regularized_math_casadi_derivatives_are_finite() -> None:
     ca = pytest.importorskip("casadi")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(RegularizedMathSystem(name="Root"))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        RegularizedMathSystem.build("Root"), target=fr.targets.casadi
+    )
     u = ca.SX.sym("u", model.n_u)
     _, _, y, _ = model.continuous_fn(
         0.0, ca.SX.zeros(model.n_x), ca.SX.zeros(model.n_xd), u, model.p.default()
@@ -91,9 +91,9 @@ def test_regularized_math_casadi_derivatives_are_finite() -> None:
 def test_regularized_math_jax_derivatives_are_finite() -> None:
     jax = pytest.importorskip("jax")
     jnp = pytest.importorskip("jax.numpy")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.jax, cache_policy="off")
-    ).compile(RegularizedMathSystem(name="Root"))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        RegularizedMathSystem.build("Root"), target=fr.targets.jax
+    )
 
     def output(u):
         return model.continuous_fn(
@@ -116,12 +116,12 @@ def test_regularized_math_casadi_and_jax_derivatives_match() -> None:
     jax = pytest.importorskip("jax")
     jax.config.update("jax_enable_x64", True)
     jnp = pytest.importorskip("jax.numpy")
-    casadi_model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(RegularizedMathSystem(name="Root"))
-    jax_model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.jax, cache_policy="off")
-    ).compile(RegularizedMathSystem(name="Root"))
+    casadi_model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        RegularizedMathSystem.build("Root"), target=fr.targets.casadi
+    )
+    jax_model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        RegularizedMathSystem.build("Root"), target=fr.targets.jax
+    )
     u_symbol = ca.SX.sym("u", casadi_model.n_u)
     casadi_output = casadi_model.continuous_fn(
         0.0,

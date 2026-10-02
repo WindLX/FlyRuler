@@ -8,192 +8,206 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Mapping
-from typing import Any
+from collections.abc import Callable
+from contextlib import suppress
+from typing import Generic, ParamSpec, TypeVar, get_type_hints, overload
 
 from pydantic import BaseModel
 
 from .._core import PyBlockHandle, PyIrBuilder, PySubsystemHandle, _get_current_builder
 
-# ---------------------------------------------------------------------------
-# 工具函数
-# ---------------------------------------------------------------------------
+P = ParamSpec("P")
+C = TypeVar("C", bound=BaseModel)
 
 
-def first_config(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> BaseModel | None:
-    """从位置参数与关键字参数中取出第一个 `BaseModel` 实例。
-
-    Args:
-        args: 位置参数，按顺序检查每个元素。
-        kwargs: 关键字参数，按插入顺序检查每个值。
-
-    Returns:
-        BaseModel | None: 找到的配置实例，没有时返回 `None`。
-    """
-    for value in args:
-        if isinstance(value, BaseModel):
-            return value
-    for value in kwargs.values():
-        if isinstance(value, BaseModel):
-            return value
-    return None
+def _signature(fn: Callable[..., None]) -> inspect.Signature:
+    params = list(inspect.signature(fn).parameters.values())
+    prefix = inspect.Parameter(
+        "instance_name", inspect.Parameter.POSITIONAL_ONLY, annotation=str
+    )
+    while any(param.name == prefix.name for param in params):
+        prefix = prefix.replace(
+            name=f"_{prefix.name}",
+        )
+    return inspect.Signature([prefix, *params])
 
 
-# ---------------------------------------------------------------------------
-# BlockDefinition — 装饰后的组件
-# ---------------------------------------------------------------------------
+def _validate_config(fn: Callable[..., None], config: type[BaseModel]) -> None:
+    params = list(inspect.signature(fn).parameters.values())
+    if not params:
+        raise TypeError("configured declaration callback must have a first parameter")
+    try:
+        annotation = get_type_hints(fn).get(params[0].name)
+    except (NameError, TypeError) as exc:
+        raise TypeError(
+            "could not resolve configured declaration parameter annotation"
+        ) from exc
+    if annotation is not config:
+        raise TypeError(
+            "first callback parameter must be annotated exactly as "
+            f"{config.__qualname__}"
+        )
 
 
-class BlockDefinition:
+class BlockDefinition(Generic[P]):
     """装饰后的组件定义。
 
     在 `@fr.system` 作用域内调用时创建子作用域并把组件声明写入 Rust
     `PyIrBuilder`，返回供用户引用端口的 `PyBlockHandle`。
     """
 
-    def __init__(self, fn: Callable[..., object]):
-        """包装 `@fr.block` 装饰的函数。
-
-        Args:
-            fn: 组件函数，调用时其函数体在新的块作用域内执行。
-        """
+    def __init__(self, fn: Callable[P, None]) -> None:
+        """包装 `@fr.block` 装饰的函数。"""
         self.fn = fn
-        """被装饰的组件函数本体。"""
         self.type_id = fn.__name__
-        """组件类型标识，取组件函数的限定名。"""
         self.__name__ = fn.__name__
         self.__doc__ = fn.__doc__
-        self.Config = self._infer_config_class(fn)
-        """组件配置类，从函数签名中带 `BaseModel` 默认值或标注的参数推断。"""
-
-    @staticmethod
-    def _infer_config_class(fn: Callable[..., Any]) -> type[BaseModel]:
-        """从函数签名推断配置类。"""
-        signature = inspect.signature(fn)
-        for param_info in signature.parameters.values():
-            default = param_info.default
-            if isinstance(default, BaseModel):
-                return type(default)
-            annotation = param_info.annotation
-            if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-                return annotation
-        return BaseModel
+        self.__wrapped__ = fn
+        self.__signature__ = _signature(fn)
 
     def __call__(
-        self, *args: Any, name: str | None = None, **kwargs: Any
+        self, instance_name: str, /, *args: P.args, **kwargs: P.kwargs
     ) -> PyBlockHandle:
-        """在 system 作用域内实例化组件。"""
-        if name is None:
-            raise TypeError(f"{self.type_id}(...) requires an explicit name='...'.")
-
+        """在 system 或 subsystem 作用域内实例化组件。"""
         builder = _get_current_builder()
-        builder.begin_block(name, self.type_id)
+        if builder.scope_kind not in ("system", "subsystem"):
+            builder._mark_failed()
+            raise RuntimeError(
+                "blocks may only be instantiated inside a system or subsystem"
+            )
+        started = False
         try:
+            builder.begin_block(instance_name, self.type_id)
+            started = True
             self.fn(*args, **kwargs)
-        except Exception:
-            builder.end_block()
+        except BaseException:
+            builder._mark_failed()
+            if started:
+                with suppress(BaseException):
+                    builder.end_block()
             raise
         return builder.end_block()
 
 
-# ---------------------------------------------------------------------------
-# SystemDefinition — 装饰后的系统
-# ---------------------------------------------------------------------------
+class ConfiguredBlockDefinition(BlockDefinition[P], Generic[P, C]):
+    """带有显式配置模型的组件定义。"""
+
+    Config: type[C]
+
+    def __init__(self, fn: Callable[P, None], config: type[C]) -> None:
+        """验证配置类型并包装组件函数。"""
+        _validate_config(fn, config)
+        super().__init__(fn)
+        self.Config = config
 
 
-class SystemDefinition:
-    """装饰后的系统定义。
+class SystemDefinition(Generic[P]):
+    """装饰后的系统定义。"""
 
-    作为顶级系统调用时创建新的系统 IR builder；嵌套在另一个系统定义内调用时
-    创建子系统并附加到父 builder。
-    """
-
-    def __init__(self, fn: Callable[..., object]):
-        """包装 `@fr.system` 装饰的函数。
-
-        Args:
-            fn: 系统函数，调用时其函数体在当前系统作用域内执行。
-        """
+    def __init__(self, fn: Callable[P, None]) -> None:
+        """包装 `@fr.system` 装饰的函数。"""
         self.fn = fn
-        """被装饰的系统函数本体。"""
         self.__name__ = fn.__name__
         self.__doc__ = fn.__doc__
+        self.__wrapped__ = fn
+        self.__signature__ = _signature(fn)
+
+    def build(
+        self, instance_name: str, /, *args: P.args, **kwargs: P.kwargs
+    ) -> PyIrBuilder:
+        """创建新的顶层系统 IR builder。"""
+        try:
+            active = _get_current_builder()
+        except (RuntimeError, ValueError):
+            pass
+        else:
+            active._mark_failed()
+            raise RuntimeError("System.build() is only valid outside an active system")
+        builder = PyIrBuilder()
+        builder.begin_system(instance_name)
+        try:
+            self.fn(*args, **kwargs)
+        except BaseException:
+            builder._mark_failed()
+            with suppress(BaseException):
+                builder.end_system()
+            raise
+        builder.end_system()
+        return builder
 
     def __call__(
-        self,
-        *args: Any,
-        name: str | None = None,
-        **kwargs: Any,
-    ) -> PyIrBuilder | PySubsystemHandle:
-        """创建系统 IR builder 或嵌套子系统。
-
-        当没有父作用域时（顶级调用），创建新的 PyIrBuilder 并返回。
-        当在 @fr.system 或子系统内部调用时，将子系统附加到父 builder。
-        """
-        name = name or self.fn.__name__
-
+        self, instance_name: str, /, *args: P.args, **kwargs: P.kwargs
+    ) -> PySubsystemHandle:
+        """在父 system 或 subsystem 中创建嵌套子系统。"""
+        parent = _get_current_builder()
+        if parent.scope_kind not in ("system", "subsystem"):
+            parent._mark_failed()
+            raise RuntimeError(
+                "systems may only be instantiated inside a system or subsystem"
+            )
+        started = False
         try:
-            parent_builder = _get_current_builder()
-        except (RuntimeError, ValueError):
-            parent_builder = None
-
-        if parent_builder is not None and parent_builder.scope_kind in (
-            "system",
-            "subsystem",
-        ):
-            # 嵌套子系统路径
-            parent_builder.begin_subsystem(name)
-            try:
-                self.fn(*args, **kwargs)
-            except Exception:
-                parent_builder.end_subsystem()
-                raise
-            return parent_builder.end_subsystem()
-        else:
-            # 顶级系统路径
-            builder = PyIrBuilder()
-            builder.begin_system(name)  # Rust 侧自动注册 TLS
-            try:
-                self.fn(*args, **kwargs)
-            except Exception:
-                builder.end_system()  # 异常时清理 TLS
-                raise
-            builder.end_system()  # Rust 侧自动注销 TLS
-            return builder
+            parent.begin_subsystem(instance_name)
+            started = True
+            self.fn(*args, **kwargs)
+        except BaseException:
+            parent._mark_failed()
+            if started:
+                with suppress(BaseException):
+                    parent.end_subsystem()
+            raise
+        return parent.end_subsystem()
 
 
-# ---------------------------------------------------------------------------
-# 装饰器工厂
-# ---------------------------------------------------------------------------
+class ConfiguredSystemDefinition(SystemDefinition[P], Generic[P, C]):
+    """带有显式配置模型的系统定义。"""
+
+    Config: type[C]
+
+    def __init__(self, fn: Callable[P, None], config: type[C]) -> None:
+        """验证配置类型并包装系统函数。"""
+        _validate_config(fn, config)
+        super().__init__(fn)
+        self.Config = config
 
 
-def block(fn: Callable[..., object]) -> BlockDefinition:
-    """把函数装饰为 FlyRuler Block 定义。
-
-    Args:
-        fn: 组件函数，函数体内的声明写入块作用域。
-
-    Returns:
-        BlockDefinition: 供 `@fr.system` 内实例化的组件定义。
-    """
-    return BlockDefinition(fn)
+@overload
+def block(fn: Callable[P, None], /) -> BlockDefinition[P]: ...
 
 
-def system(fn: Callable[..., object]) -> SystemDefinition:
-    """把函数装饰为 FlyRuler 系统定义。
-
-    Args:
-        fn: 系统函数，函数体内的声明写入系统作用域。
-
-    Returns:
-        SystemDefinition: 可创建 IR builder 或嵌套子系统的系统定义。
-    """
-    return SystemDefinition(fn)
+@overload
+def block(
+    *, config: type[C]
+) -> Callable[[Callable[P, None]], ConfiguredBlockDefinition[P, C]]: ...
 
 
-__all__ = [
-    "BlockDefinition",
-    "SystemDefinition",
-    "block",
-    "system",
-]
+def block(
+    fn: Callable[..., None] | None = None, *, config: type[BaseModel] | None = None
+) -> object:
+    """把函数装饰为 FlyRuler Block 定义。"""
+    if config is None:
+        if fn is None:
+            raise TypeError("block() requires a callback or config=...")
+        return BlockDefinition(fn)
+    return lambda callback: ConfiguredBlockDefinition(callback, config)
+
+
+@overload
+def system(fn: Callable[P, None], /) -> SystemDefinition[P]: ...
+
+
+@overload
+def system(
+    *, config: type[C]
+) -> Callable[[Callable[P, None]], ConfiguredSystemDefinition[P, C]]: ...
+
+
+def system(
+    fn: Callable[..., None] | None = None, *, config: type[BaseModel] | None = None
+) -> object:
+    """把函数装饰为 FlyRuler 系统定义。"""
+    if config is None:
+        if fn is None:
+            raise TypeError("system() requires a callback or config=...")
+        return SystemDefinition(fn)
+    return lambda callback: ConfiguredSystemDefinition(callback, config)

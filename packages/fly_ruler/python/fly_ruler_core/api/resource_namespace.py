@@ -16,7 +16,7 @@ from .._core import PyResource, _fr_resource, _get_current_builder
 from ..payloads import PAYLOADS
 
 
-class ResourceNamespace:
+class _ResourceNamespace:
     """资源声明命名空间，通过 `fr.resource` 访问。
 
     当前提供 `interpolator` 声明查找表/插值器，资源直接写入当前 SystemIR。
@@ -123,11 +123,5 @@ class ResourceNamespace:
 
 
 # 单例实例，作为 `fr.resource` 被导出
-resource = ResourceNamespace()
+resource = _ResourceNamespace()
 """`fr.resource` 暴露的资源声明命名空间单例。"""
-
-
-__all__ = [
-    "ResourceNamespace",
-    "resource",
-]

@@ -366,19 +366,3 @@ def connect(src: PySignal, dst: PySignal) -> None:
         ```
     """
     _fr_connect(src, dst)
-
-
-__all__ = [
-    "input",
-    "state",
-    "dstate",
-    "param",
-    "output",
-    "effects",
-    "jacobian",
-    "dynamics",
-    "next_step",
-    "constrain",
-    "export",
-    "connect",
-]

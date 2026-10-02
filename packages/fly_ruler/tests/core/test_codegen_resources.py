@@ -10,20 +10,19 @@ Note:
 from __future__ import annotations
 
 import importlib.util
+import json
 from functools import partial
 
 import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core import CompiledModel
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen.python.generator import (
     _PythonBackend,
     _PythonModuleGenerator,
 )
 from fly_ruler_core.payloads import PAYLOADS
-
-from .test_api_compliance import _NumpyMiniBackend
+from fly_ruler_core.runtime.model import ModelDescription
 
 NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
 CasADiGenerator = partial(_PythonModuleGenerator, _PythonBackend.CASADI)
@@ -36,16 +35,11 @@ JAXGenerator = partial(_PythonModuleGenerator, _PythonBackend.JAX)
 
 def _compile_model(
     builder: fr.PyIrBuilder,
-    backend_cls: type = None,
-    resource_map: dict | None = None,
-) -> CompiledModel:
+) -> fr.CompiledModel[fr.NumpyArray]:
     """Compile with codegen, return CompiledModel."""
-    if backend_cls is None:
-        backend_cls = NumPyGenerator
-    plan = PyCompiler.compile_from_builder(builder)
-    gen = backend_cls()
-    module = gen.compile(plan, resource_map=resource_map)
-    return CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
+    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        builder, target=fr.targets.numpy
+    )
 
 
 def _compile_source(
@@ -57,7 +51,8 @@ def _compile_source(
         backend_cls = NumPyGenerator
     plan = PyCompiler.compile_from_builder(builder)
     gen = backend_cls()
-    return gen._render_source(plan)
+    description = ModelDescription.from_plan(plan, name=builder.name)
+    return gen._render_source(plan, description)
 
 
 def _make_simple_resource_data(
@@ -102,11 +97,11 @@ def _make_interpolator_system(method: str = "linear") -> fr.PyIrBuilder:
     @fr.system
     def S():
         alpha = fr.input("alpha", (1,))
-        lk = Lookup(name="lk")
+        lk = Lookup("lk")
         fr.connect(alpha, lk.alpha)
         fr.export(cl=lk.cl)
 
-    return S()
+    return S.build("S")
 
 
 def _make_multi_resource_system() -> fr.PyIrBuilder:
@@ -131,11 +126,11 @@ def _make_multi_resource_system() -> fr.PyIrBuilder:
     @fr.system
     def S():
         alpha = fr.input("alpha", (1,))
-        lk = Lookup(name="lk")
+        lk = Lookup("lk")
         fr.connect(alpha, lk.alpha)
         fr.export(cl=lk.cl, cd=lk.cd)
 
-    return S()
+    return S.build("S")
 
 
 def _make_nd_interpolator_system() -> fr.PyIrBuilder:
@@ -166,12 +161,12 @@ def _make_nd_interpolator_system() -> fr.PyIrBuilder:
     def S():
         x = fr.input("x", (1,))
         y = fr.input("y", (1,))
-        lookup = Lookup(name="lookup")
+        lookup = Lookup("lookup")
         fr.connect(x, lookup.x)
         fr.connect(y, lookup.y)
         fr.export(value=lookup.value)
 
-    builder = S()
+    builder = S.build("S")
     assert isinstance(builder, fr.PyIrBuilder)
     return builder
 
@@ -277,10 +272,10 @@ class TestResourceRuntimeNumPy:
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
@@ -291,10 +286,10 @@ class TestResourceRuntimeNumPy:
         u_flat = model.u.build({"alpha": np.array([1.0])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([20.0]), atol=1e-10)
@@ -305,10 +300,10 @@ class TestResourceRuntimeNumPy:
         u_flat = model.u.build({"alpha": np.array([2.0])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([30.0]), atol=1e-10)
@@ -323,10 +318,10 @@ class TestResourceRuntimeNumPy:
         )
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["value"]
         np.testing.assert_allclose(result, np.array([0.5, 0.5]), atol=1e-12)
@@ -342,25 +337,16 @@ class TestResourceInjection:
 
     def test_resource_data_via_compiled_model(self):
         """CompiledModel auto-injects resource_data."""
-        builder = _make_interpolator_system()
-        plan = PyCompiler.compile_from_builder(builder)
-        gen = NumPyGenerator()
-        resource_data = {
-            "Root.lk::cl": _make_simple_resource_data(
-                [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
-            ),
-        }
-        module = gen.compile(plan, resource_map=resource_data)
-        model = CompiledModel(module, plan, backend=_NumpyMiniBackend.as_backend())
+        model = _compile_model(_make_interpolator_system())
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
         # No explicit resource_data kwarg — should be auto-injected
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
@@ -371,10 +357,10 @@ class TestResourceInjection:
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
@@ -385,10 +371,10 @@ class TestResourceInjection:
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
@@ -408,10 +394,10 @@ class TestMultipleResources:
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         y_dict = model.y.read(y_flat)
         np.testing.assert_allclose(y_dict["cl"], np.array([15.0]), atol=0.1)
@@ -433,18 +419,18 @@ class TestMultipleResources:
         @fr.system
         def S():
             alpha = fr.input("alpha", (1,))
-            lk = Lookup(name="lk")
+            lk = Lookup("lk")
             fr.connect(alpha, lk.alpha)
             fr.export(cl_doubled=lk.cl_doubled)
 
-        model = _compile_model(S())
+        model = _compile_model(S.build("S"))
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["cl_doubled"]
         np.testing.assert_allclose(result, np.array([30.0]), atol=0.2)
@@ -464,10 +450,10 @@ class TestInterpolationMethods:
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["cl"]
         # Linear interp: at 0.5 between (0,10) and (1,20) → 15.0
@@ -479,10 +465,10 @@ class TestInterpolationMethods:
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         # Should produce a value (not crash)
         result = model.y.read(y_flat)["cl"]
@@ -520,20 +506,21 @@ class TestCasADiResourceRuntime:
 
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiGenerator()
-        module = gen.compile(plan, resource_map=resource_data)
-        model = CompiledModel(module, plan, backend=fr.backends.casadi)
-
-        u_flat = model.u.build({"alpha": np.array([0.5])})
-        _, _, y_flat, _ = model.continuous_fn(
-            0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
-            u_flat,
-            np.zeros(model.module.n_p),
+        module = gen.compile(
+            plan,
+            ModelDescription.from_plan(plan, name=builder.name),
+            resource_map=resource_data,
         )
-        result = model.y.read(y_flat)["cl"]
+
+        _, _, y_flat, _ = module.runtime_functions.continuous_fn(
+            0.0,
+            np.zeros(plan.x_plan.total_size if plan.x_plan else 0),
+            np.zeros(plan.xd_plan.total_size if plan.xd_plan else 0),
+            np.array([0.5]),
+            np.zeros(plan.p_plan.total_size if plan.p_plan else 0),
+        )
         # CasADi may return (1,1) shape vs (1,), so ravel both
-        np.testing.assert_allclose(np.ravel(result), np.array([15.0]), atol=0.1)
+        np.testing.assert_allclose(np.ravel(y_flat), np.array([15.0]), atol=0.1)
 
     @pytest.mark.skipif(
         not __import__("importlib.util").util.find_spec("casadi"),
@@ -556,20 +543,21 @@ class TestCasADiResourceRuntime:
 
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiGenerator()
-        module = gen.compile(plan, resource_map=resource_data)
-        model = CompiledModel(module, plan, backend=fr.backends.casadi)
-
-        u_flat = model.u.build({"alpha": np.array([1.0])})
-        _, _, y_flat, _ = model.continuous_fn(
-            0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
-            u_flat,
-            np.zeros(model.module.n_p),
+        module = gen.compile(
+            plan,
+            ModelDescription.from_plan(plan, name=builder.name),
+            resource_map=resource_data,
         )
-        result = model.y.read(y_flat)["cl"]
+
+        _, _, y_flat, _ = module.runtime_functions.continuous_fn(
+            0.0,
+            np.zeros(plan.x_plan.total_size if plan.x_plan else 0),
+            np.zeros(plan.xd_plan.total_size if plan.xd_plan else 0),
+            np.array([1.0]),
+            np.zeros(plan.p_plan.total_size if plan.p_plan else 0),
+        )
         # CasADi may return (1,1) shape vs (1,), so ravel both
-        np.testing.assert_allclose(np.ravel(result), np.array([20.0]), atol=0.1)
+        np.testing.assert_allclose(np.ravel(y_flat), np.array([20.0]), atol=0.1)
 
 
 # =============================================================================
@@ -595,19 +583,20 @@ class TestJAXResourceRuntime:
         }
         plan = PyCompiler.compile_from_builder(builder)
         gen = JAXGenerator()
-        module = gen.compile(plan, resource_map=resource_data)
-        model = CompiledModel(module, plan, backend=fr.backends.jax)
-
-        u_flat = model.u.build({"alpha": np.array([0.5])})
-        _, _, y_flat, _ = model.continuous_fn(
-            0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
-            u_flat,
-            np.zeros(model.module.n_p),
+        module = gen.compile(
+            plan,
+            ModelDescription.from_plan(plan, name=builder.name),
+            resource_map=resource_data,
         )
-        result = model.y.read(y_flat)["cl"]
-        np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
+
+        _, _, y_flat, _ = module.runtime_functions.continuous_fn(
+            0.0,
+            np.zeros(plan.x_plan.total_size if plan.x_plan else 0),
+            np.zeros(plan.xd_plan.total_size if plan.xd_plan else 0),
+            np.array([0.5]),
+            np.zeros(plan.p_plan.total_size if plan.p_plan else 0),
+        )
+        np.testing.assert_allclose(y_flat, np.array([15.0]), atol=0.1)
 
 
 # =============================================================================
@@ -622,17 +611,17 @@ class TestResourceViaCompiler:
         """Compiler.compile() should auto-inject resource_data."""
         builder = _make_interpolator_system()
 
-        spec = fr.CompilerSpec(backend=fr.backends.numpy, integrator="euler", dt=0.01)
+        spec = fr.CompilerSpec(integrator="euler", dt=0.01)
         compiler = fr.Compiler(spec)
-        model = compiler.compile(builder)
+        model = compiler.compile(builder, target=fr.targets.numpy)
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["cl"]
         np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
@@ -653,21 +642,21 @@ class TestResourceViaCompiler:
         @fr.system
         def S():
             x = fr.input("x", (1,))
-            lk = Lookup(name="lk")
+            lk = Lookup("lk")
             fr.connect(x, lk.x)
             fr.export(y=lk.y)
 
         # Default Compiler (numpy backend)
         compiler = fr.Compiler()
-        model = compiler.compile(S())
+        model = compiler.compile(S.build("S"))
 
         u_flat = model.u.build({"x": np.array([2.0])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["y"]
         np.testing.assert_allclose(result, np.array([4.0]), atol=0.1)
@@ -688,7 +677,7 @@ class TestResourceEdgeCases:
         def Empty():
             pass
 
-        src = _compile_source(Empty(), NumPyGenerator)
+        src = _compile_source(Empty.build("Empty"), NumPyGenerator)
         assert "_RESOURCES = {" in src
         assert "_init_resources" not in src
         assert "_build_interpolator" not in src
@@ -749,18 +738,18 @@ class TestResourceEdgeCases:
         @fr.system
         def S():
             x = fr.input("x", (1,))
-            lk = Lookup(name="lk")
+            lk = Lookup("lk")
             fr.connect(x, lk.x)
             fr.export(y=lk.y)
 
-        model = _compile_model(S())
+        model = _compile_model(S.build("S"))
         u_flat = model.u.build({"x": np.array([-5.0])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["y"]
         np.testing.assert_allclose(result, np.array([-2.5]), atol=0.1)
@@ -781,18 +770,18 @@ class TestResourceEdgeCases:
         @fr.system
         def S():
             x = fr.input("x", (1,))
-            lk = Lookup(name="lk")
+            lk = Lookup("lk")
             fr.connect(x, lk.x)
             fr.export(y=lk.y)
 
-        model = _compile_model(S())
+        model = _compile_model(S.build("S"))
         u_flat = model.u.build({"x": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             u_flat,
-            np.zeros(model.module.n_p),
+            np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["y"]
         np.testing.assert_allclose(result, np.array([50.0]), atol=0.1)
@@ -812,25 +801,25 @@ class TestResourceEdgeCases:
         @fr.system
         def S():
             x = fr.input("x", (1,))
-            lk = Lookup(name="lk")
+            lk = Lookup("lk")
             fr.connect(x, lk.x)
             fr.export(y=lk.y)
 
-        builder = S(name="Root")
+        builder = S.build("Root")
         schema = PAYLOADS.for_json(builder._artifact_schema(include_exprs=False))
         resource = schema["resources"]["Root.lk::tbl"]
         assert resource["data"]["values"]["__flyruler_payload__"] == "external_array"
 
         model = fr.Compiler(
             fr.CompilerSpec(
-                backend=fr.backends.numpy,
                 artifact_dir=tmp_path,
             )
-        ).compile(builder)
+        ).compile(builder, target=fr.targets.numpy)
         assert model.artifact is not None
         output_dir = model.artifact.path
         assert (output_dir.parents[2] / "system" / "assets.npz").exists()
-        assert (output_dir / "generated_numpy_layout.md").exists()
+        layout = json.loads(model.artifact.file(fr.ArtifactFile.LAYOUT).read_text())
+        assert layout["p"]["variables"][0]["path"] == "Root.lk::big"
 
         source = (output_dir / "generated_numpy_flyruler.py").read_text()
         assert "1999.0" not in source
@@ -846,8 +835,8 @@ class TestResourceEdgeCases:
         p = module.default_p()
         _, _, y, _ = module.continuous_fn(
             0.0,
-            np.zeros(model.module.n_x),
-            np.zeros(model.module.n_xd),
+            np.zeros(model.n_x),
+            np.zeros(model.n_xd),
             np.array([0.5]),
             p,
         )

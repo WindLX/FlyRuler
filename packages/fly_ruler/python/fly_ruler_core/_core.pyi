@@ -241,6 +241,10 @@ class PyIrBuilder:
         """
         ...
 
+    def _mark_failed(self) -> None:
+        """Mark the active root construction unusable after any declaration error."""
+        ...
+
     def begin_subsystem(self, name: str) -> str:
         """进入嵌套子系统作用域，后续声明写入子系统 IR。
 

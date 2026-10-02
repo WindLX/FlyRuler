@@ -625,6 +625,7 @@ impl PyCompiler {
     /// 直接从 `PyIrBuilder` 当前的 IR 编译，跳过 JSON 往返。
     #[staticmethod]
     pub fn compile_from_builder(builder: PyRef<'_, PyIrBuilder>) -> PyResult<PyCompiledPlan> {
+        builder.ensure_usable()?;
         compile_system_ir_inner(builder.ir.clone())
     }
 

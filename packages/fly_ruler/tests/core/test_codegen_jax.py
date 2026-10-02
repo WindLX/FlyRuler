@@ -14,6 +14,7 @@ from fly_ruler_core.codegen.python.generator import (
     _PythonBackend,
     _PythonModuleGenerator,
 )
+from fly_ruler_core.runtime.model import ModelDescription
 
 
 def _compile_jax(builder: fr.PyIrBuilder) -> str:
@@ -23,7 +24,7 @@ def _compile_jax(builder: fr.PyIrBuilder) -> str:
     """
     plan = PyCompiler.compile_from_builder(builder)
     gen = _PythonModuleGenerator(_PythonBackend.JAX)
-    return gen._render_source(plan)
+    return gen._render_source(plan, ModelDescription.from_plan(plan, name=builder.name))
 
 
 # =============================================================================
@@ -39,7 +40,7 @@ class TestJAXSourceStructure:
         def Empty():
             pass
 
-        src = _compile_jax(Empty())
+        src = _compile_jax(Empty.build("Empty"))
         assert "def continuous_fn" in src
         assert "def constrain_fn" in src
         assert "def discrete_fn" in src
@@ -49,7 +50,7 @@ class TestJAXSourceStructure:
         def Empty():
             pass
 
-        src = _compile_jax(Empty())
+        src = _compile_jax(Empty.build("Empty"))
         compile(src, "<test>", "exec")
 
     def test_imports_jax_numpy(self):
@@ -57,7 +58,7 @@ class TestJAXSourceStructure:
         def Empty():
             pass
 
-        src = _compile_jax(Empty())
+        src = _compile_jax(Empty.build("Empty"))
         assert "import jax.numpy as jnp" in src
 
     def test_header_mentions_jax(self):
@@ -65,7 +66,7 @@ class TestJAXSourceStructure:
         def Empty():
             pass
 
-        src = _compile_jax(Empty())
+        src = _compile_jax(Empty.build("Empty"))
         assert "FlyRuler CodeGen" in src
 
     def test_block_phase_functions_exist(self):
@@ -79,11 +80,11 @@ class TestJAXSourceStructure:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            b = B(name="b")
+            b = B("b")
             u >> b.u
             fr.export(y=b.y)
 
-        src = _compile_jax(S())
+        src = _compile_jax(S.build("S"))
         assert "_block_" in src
         assert "__phase1" in src
         assert "__phase2" in src
@@ -93,7 +94,7 @@ class TestJAXSourceStructure:
         def Empty():
             pass
 
-        src = _compile_jax(Empty())
+        src = _compile_jax(Empty.build("Empty"))
         assert "jnp.zeros" in src or "jnp.array([])" in src
 
     def test_asarray_uses_jnp_prefix(self):
@@ -105,10 +106,10 @@ class TestJAXSourceStructure:
 
         @fr.system
         def S():
-            b = B(name="b")
+            b = B("b")
             fr.export(y=b.y)
 
-        src = _compile_jax(S())
+        src = _compile_jax(S.build("S"))
         assert "jnp.asarray" in src or "jnp.zeros" in src
 
     def test_concatenate_uses_jnp_prefix(self):
@@ -123,11 +124,11 @@ class TestJAXSourceStructure:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(name="b")
+            b = B("b")
             inp >> b.u
             fr.export(y1=b.y1, y2=b.y2)
 
-        src = _compile_jax(S())
+        src = _compile_jax(S.build("S"))
         assert "jnp.concatenate" in src
 
 
@@ -146,10 +147,10 @@ class TestJAXSourceLowering:
 
         @fr.system
         def S():
-            c = Const(name="c")
+            c = Const("c")
             fr.export(y=c.y)
 
-        src = _compile_jax(S())
+        src = _compile_jax(S.build("S"))
         assert "42.0" in src or "42" in src
 
     def test_param_access_in_generated_code(self):
@@ -162,11 +163,11 @@ class TestJAXSourceLowering:
         @fr.system
         def S():
             inp = fr.input("inp", 1)
-            p = P(name="p")
+            p = P("p")
             inp >> p.u
             fr.export(y=p.y)
 
-        src = _compile_jax(S())
+        src = _compile_jax(S.build("S"))
         assert "p[" in src
         assert "u[" in src
 
@@ -176,7 +177,7 @@ class TestJAXSourceLowering:
             u = fr.input("u", 1)
             fr.export(y=u)
 
-        src = _compile_jax(Sys())
+        src = _compile_jax(Sys.build("Sys"))
         assert "signal_bus" in src
 
     def test_pow_uses_jnp_power(self):
@@ -185,7 +186,7 @@ class TestJAXSourceLowering:
             u = fr.input("u", 1)
             fr.export(y=u**2)
 
-        src = _compile_jax(Sys())
+        src = _compile_jax(Sys.build("Sys"))
         assert "jnp.power" in src
 
     def test_matmul_triggers_jnp_prefix(self):
@@ -200,11 +201,11 @@ class TestJAXSourceLowering:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            b = B(name="b")
+            b = B("b")
             inp >> b.u
             fr.export(y=b.y)
 
-        src = _compile_jax(S())
+        src = _compile_jax(S.build("S"))
         # JAX uses Python @ operator (same as NumPy)
         assert "jnp.array" in src
 
@@ -217,11 +218,11 @@ class TestJAXSourceLowering:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(name="b")
+            b = B("b")
             inp >> b.u
             fr.export(y=b.y)
 
-        src = _compile_jax(S())
+        src = _compile_jax(S.build("S"))
         assert "+" in src
         assert "*" in src
 
@@ -236,11 +237,11 @@ class TestJAXSourceLowering:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            b = B(name="b")
+            b = B("b")
             u >> b.u
             fr.export(y=b.y)
 
-        src = _compile_jax(S())
+        src = _compile_jax(S.build("S"))
         # Import should be jax.numpy, not the plain numpy module
         assert "import jax.numpy as jnp" in src
         # No standalone 'np.' references (use word boundary to exclude '_jnp.')
@@ -272,11 +273,11 @@ class TestJAXParamDefaults:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            p = P(name="p")
+            p = P("p")
             inp >> p.u
             fr.export(y=p.y)
 
-        src = _compile_jax(S())
+        src = _compile_jax(S.build("S"))
         assert "_PARAM_DEFAULTS" in src
         assert "jnp.array" in src
 
@@ -295,7 +296,7 @@ class TestJAXResourceInit:
         def Empty():
             pass
 
-        src = _compile_jax(Empty())
+        src = _compile_jax(Empty.build("Empty"))
         assert "_RESOURCES = {" in src
         assert "_init_resources" not in src
         assert "_build_interpolator" not in src
@@ -305,5 +306,5 @@ class TestJAXResourceInit:
         def Empty():
             pass
 
-        src = _compile_jax(Empty())
+        src = _compile_jax(Empty.build("Empty"))
         assert "jnp" in src

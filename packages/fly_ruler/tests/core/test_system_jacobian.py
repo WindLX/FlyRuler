@@ -5,16 +5,17 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 
 import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core.codegen import (
     BackendCapabilityError,
-    NativeCodegenSpec,
-    codegen,
 )
+from fly_ruler_core.targets import _BuiltinTarget
+
+type BuiltinTarget = _BuiltinTarget[Literal["casadi"]] | _BuiltinTarget[Literal["jax"]]
 
 
 def _numeric(value: object) -> np.ndarray:
@@ -38,7 +39,7 @@ def _QuadraticPlant() -> None:
 @fr.system
 def _EuclideanQuerySystem() -> None:
     command = fr.input("command", (2,))
-    plant = _QuadraticPlant(name="plant")
+    plant = _QuadraticPlant("plant")
     command >> plant.command
     effectiveness = fr.jacobian(
         output=plant.response,
@@ -48,12 +49,13 @@ def _EuclideanQuerySystem() -> None:
     fr.export(effectiveness=effectiveness, response=plant.response)
 
 
-@pytest.mark.parametrize("backend", [fr.backends.casadi, fr.backends.jax])
+@pytest.mark.parametrize("backend", [fr.targets.casadi, fr.targets.jax])
 def test_euclidean_query_executes_and_uses_matrix_layout(
-    backend: fr.Backend[object],
+    backend: BuiltinTarget,
 ) -> None:
-    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
-        cast(fr.PyIrBuilder, _EuclideanQuerySystem())
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, _EuclideanQuerySystem.build("_EuclideanQuerySystem")),
+        target=backend,
     )
     _, _, y, _ = model.continuous_fn(
         0.0,
@@ -86,9 +88,10 @@ def test_euclidean_query_executes_and_uses_matrix_layout(
 
 def test_numpy_reports_automatic_differentiation_capability_error() -> None:
     with pytest.raises(BackendCapabilityError, match="system-level Jacobians"):
-        fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.numpy, cache_policy="off")
-        ).compile(cast(fr.PyIrBuilder, _EuclideanQuerySystem()))
+        fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+            cast(fr.PyIrBuilder, _EuclideanQuerySystem.build("_EuclideanQuerySystem")),
+            target=fr.targets.numpy,
+        )
 
 
 def test_query_rejects_block_scope_and_unrelated_signals() -> None:
@@ -101,9 +104,9 @@ def test_query_rejects_block_scope_and_unrelated_signals() -> None:
 
         @fr.system
         def InvalidBlockSystem() -> None:
-            InvalidBlock(name="invalid")
+            InvalidBlock("invalid")
 
-        InvalidBlockSystem()
+        InvalidBlockSystem.build("InvalidBlockSystem")
 
     @fr.block
     def Independent() -> None:
@@ -115,13 +118,15 @@ def test_query_rejects_block_scope_and_unrelated_signals() -> None:
     def InvalidSystem() -> None:
         left = fr.input("left", (1,))
         right = fr.input("right", (1,))
-        block = Independent(name="block")
+        block = Independent("block")
         left >> block.left
         right >> block.right
         fr.jacobian(output=block.value, wrt=block.right)
 
     with pytest.raises(ValueError, match="does not depend"):
-        fr.Compiler().compile(cast(fr.PyIrBuilder, InvalidSystem()))
+        fr.Compiler().compile(
+            cast(fr.PyIrBuilder, InvalidSystem.build("InvalidSystem"))
+        )
 
     @fr.system
     def BooleanSystem() -> None:
@@ -129,21 +134,21 @@ def test_query_rejects_block_scope_and_unrelated_signals() -> None:
         fr.jacobian(output=flag, wrt=flag)
 
     with pytest.raises(ValueError, match="must both have Float dtype"):
-        BooleanSystem()
+        BooleanSystem.build("BooleanSystem")
 
 
 def test_query_resolves_signals_through_nested_subsystem_boundaries() -> None:
     @fr.system
     def PlantSubsystem() -> None:
         command = fr.input("command", (2,))
-        plant = _QuadraticPlant(name="plant")
+        plant = _QuadraticPlant("plant")
         command >> plant.command
         fr.export(response=plant.response)
 
     @fr.system
     def ClosedSystem() -> None:
         command = fr.input("command", (2,))
-        plant = cast(fr.SubsystemHandle, PlantSubsystem(name="plant_system"))
+        plant = cast(fr.SubsystemHandle, PlantSubsystem("plant_system"))
         command >> plant.command
         effectiveness = fr.jacobian(
             output=plant.response,
@@ -152,9 +157,10 @@ def test_query_resolves_signals_through_nested_subsystem_boundaries() -> None:
         )
         fr.export(effectiveness=effectiveness)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, ClosedSystem()))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, ClosedSystem.build("ClosedSystem")),
+        target=fr.targets.casadi,
+    )
     y = model.continuous_fn(
         0.0,
         model.x.build(),
@@ -172,7 +178,7 @@ def test_query_declared_inside_subsystem_stops_at_its_public_input() -> None:
     @fr.system
     def DifferentiatedSubsystem() -> None:
         command = fr.input("command", (2,))
-        plant = _QuadraticPlant(name="plant")
+        plant = _QuadraticPlant("plant")
         command >> plant.command
         effectiveness = fr.jacobian(
             output=plant.response,
@@ -186,14 +192,14 @@ def test_query_declared_inside_subsystem_stops_at_its_public_input() -> None:
         command = fr.input("command", (2,))
         subsystem = cast(
             fr.SubsystemHandle,
-            DifferentiatedSubsystem(name="differentiated"),
+            DifferentiatedSubsystem("differentiated"),
         )
         command >> subsystem.command
         fr.export(effectiveness=subsystem.effectiveness)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, OuterSystem()))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, OuterSystem.build("OuterSystem")), target=fr.targets.casadi
+    )
     y = model.continuous_fn(
         0.0,
         model.x.build(),
@@ -227,7 +233,7 @@ def test_nested_query_uses_local_inputs_for_external_operating_point(
     def NestedController() -> None:
         operating_point = fr.input("operating_point", (1,))
         actuator = fr.input("actuator", (1,))
-        plant = Plant(name="plant")
+        plant = Plant("plant")
         operating_point >> plant.operating_point
         actuator >> plant.actuator
         effectiveness = fr.jacobian(
@@ -240,10 +246,10 @@ def test_nested_query_uses_local_inputs_for_external_operating_point(
     @fr.system
     def RootSystem() -> None:
         seed = fr.input("seed", (1,))
-        source = Source(name="source")
+        source = Source("source")
         controller = cast(
             fr.SubsystemHandle,
-            NestedController(name="controller"),
+            NestedController("controller"),
         )
         seed >> source.seed
         if through_expression:
@@ -253,9 +259,9 @@ def test_nested_query_uses_local_inputs_for_external_operating_point(
         source.actuator >> controller.actuator
         fr.export(effectiveness=controller.effectiveness)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, RootSystem()))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, RootSystem.build("RootSystem")), target=fr.targets.casadi
+    )
     y = model.continuous_fn(
         0.0,
         model.x.build(),
@@ -279,14 +285,14 @@ def test_so3_subsystem_output_proxy_preserves_tangent_representation() -> None:
 
     @fr.system
     def AttitudeSubsystem() -> None:
-        state = AttitudeState(name="state")
+        state = AttitudeState("state")
         fr.export(attitude=state.attitude_out)
 
     @fr.system
     def OuterSystem() -> None:
         subsystem = cast(
             fr.SubsystemHandle,
-            AttitudeSubsystem(name="attitude_system"),
+            AttitudeSubsystem("attitude_system"),
         )
         derivative = fr.jacobian(
             output=subsystem.attitude,
@@ -295,9 +301,9 @@ def test_so3_subsystem_output_proxy_preserves_tangent_representation() -> None:
         )
         fr.export(derivative=derivative)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, OuterSystem()))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, OuterSystem.build("OuterSystem")), target=fr.targets.casadi
+    )
     y = model.continuous_fn(
         0.0,
         np.array([1.0, 0.0, 0.0, 0.0]),
@@ -321,8 +327,8 @@ def test_query_preserves_real_operating_point_feedback_dependency() -> None:
 
     @fr.system
     def FeedbackSystem() -> None:
-        controller = Controller(name="controller")
-        plant = Plant(name="plant")
+        controller = Controller("controller")
+        plant = Plant("plant")
         controller.command >> plant.command
         effectiveness = fr.jacobian(
             output=plant.response,
@@ -332,19 +338,25 @@ def test_query_preserves_real_operating_point_feedback_dependency() -> None:
         effectiveness >> controller.effectiveness
 
     with pytest.raises(ValueError, match="Algebraic loop"):
-        fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-        ).compile(cast(fr.PyIrBuilder, FeedbackSystem()))
+        fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+            cast(fr.PyIrBuilder, FeedbackSystem.build("FeedbackSystem")),
+            target=fr.targets.casadi,
+        )
 
 
 def test_jacobian_artifact_round_trip(tmp_path: Path) -> None:
     spec = fr.CompilerSpec(
-        backend=fr.backends.casadi,
         artifact_dir=tmp_path,
         cache_policy="reuse",
     )
-    cold = fr.Compiler(spec).compile(cast(fr.PyIrBuilder, _EuclideanQuerySystem()))
-    warm = fr.Compiler(spec).compile(cast(fr.PyIrBuilder, _EuclideanQuerySystem()))
+    cold = fr.Compiler(spec).compile(
+        cast(fr.PyIrBuilder, _EuclideanQuerySystem.build("_EuclideanQuerySystem")),
+        target=fr.targets.casadi,
+    )
+    warm = fr.Compiler(spec).compile(
+        cast(fr.PyIrBuilder, _EuclideanQuerySystem.build("_EuclideanQuerySystem")),
+        target=fr.targets.casadi,
+    )
     assert cold.artifact is not None and not cold.artifact.cache_hit
     assert warm.artifact is not None and warm.artifact.cache_hit
     topology = json.loads(
@@ -354,7 +366,7 @@ def test_jacobian_artifact_round_trip(tmp_path: Path) -> None:
     assert request["output_path"] == "Root.plant::response"
     assert request["wrt_path"] == "Root.plant::command"
 
-    restored = fr.Compiler.load_artifact(cold.artifact.path)
+    restored = fr.Compiler.load(cold.artifact.path, target=fr.targets.casadi)
     y = restored.continuous_fn(
         0.0,
         restored.x.build(),
@@ -372,11 +384,13 @@ def test_jacobian_artifact_round_trip(tmp_path: Path) -> None:
 def test_jacobian_is_available_in_native_codegen(tmp_path: Path) -> None:
     model = fr.Compiler(
         fr.CompilerSpec(
-            backend=fr.backends.casadi,
             artifact_dir=tmp_path,
         )
-    ).compile(cast(fr.PyIrBuilder, _EuclideanQuerySystem()))
-    native = codegen(model, NativeCodegenSpec())
+    ).compile(
+        cast(fr.PyIrBuilder, _EuclideanQuerySystem.build("_EuclideanQuerySystem")),
+        target=fr.targets.casadi,
+    )
+    native = fr.Compiler().convert(model, target=fr.targets.NativeTarget())
     y = native.continuous_fn(
         0.0,
         native.x.build(),
@@ -401,12 +415,12 @@ def test_jacobian_is_available_in_native_codegen(tmp_path: Path) -> None:
         ),
     ],
 )
-@pytest.mark.parametrize("backend", [fr.backends.casadi, fr.backends.jax])
+@pytest.mark.parametrize("backend", [fr.targets.casadi, fr.targets.jax])
 def test_so3_queries_use_right_tangent_coordinates(
     representation: str,
     initial: np.ndarray,
     expected_vector_jacobian: np.ndarray,
-    backend: fr.Backend[object],
+    backend: BuiltinTarget,
 ) -> None:
     @fr.block
     def Rotor() -> None:
@@ -423,7 +437,7 @@ def test_so3_queries_use_right_tangent_coordinates(
     @fr.system
     def System() -> None:
         omega = fr.input("omega", (3,))
-        rotor = Rotor(name="rotor")
+        rotor = Rotor("rotor")
         omega >> rotor.omega
         self_jacobian = fr.jacobian(
             output=rotor.attitude_out, wrt=rotor.attitude, name="self_jacobian"
@@ -433,8 +447,8 @@ def test_so3_queries_use_right_tangent_coordinates(
         )
         fr.export(self_jacobian=self_jacobian, vector_jacobian=vector_jacobian)
 
-    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
-        cast(fr.PyIrBuilder, System())
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, System.build("System")), target=backend
     )
     _, _, y, _ = model.continuous_fn(
         0.0, initial, np.zeros(0), np.zeros(3), np.zeros(0)
@@ -465,15 +479,15 @@ def test_quaternion_sign_does_not_change_tangent_jacobian() -> None:
 
     @fr.system
     def System() -> None:
-        attitude = Attitude(name="attitude")
+        attitude = Attitude("attitude")
         derivative = fr.jacobian(
             output=attitude.quat_out, wrt=attitude.quat, name="derivative"
         )
         fr.export(derivative=derivative)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.jax, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, System()))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, System.build("System")), target=fr.targets.jax
+    )
     positive = model.continuous_fn(
         0.0,
         jnp.array([1.0, 0.0, 0.0, 0.0]),

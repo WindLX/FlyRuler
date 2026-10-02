@@ -1,0 +1,264 @@
+from __future__ import annotations
+
+import json
+import platform
+import shutil
+import sysconfig
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Literal, cast
+
+from .._core import PyCompiledPlan
+from ..artifacts import Artifact, ArtifactFile, ArtifactInfo
+from ..payloads import PAYLOADS
+from ..runtime.batch import BatchModel
+from ..runtime.model import (
+    CasadiModel,
+    CompiledModel,
+    ModelInspection,
+    NumericalSettings,
+    TargetKind,
+)
+from .store import _ArtifactStore
+
+
+@contextmanager
+def staged_output(output_dir: Path, *, overwrite: bool) -> Generator[Path, None, None]:
+    destination = output_dir.resolve()
+    if destination.exists():
+        if not destination.is_dir():
+            raise NotADirectoryError(destination)
+        if any(destination.iterdir()) and not overwrite:
+            raise FileExistsError(f"Output directory is not empty: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(
+        prefix=f".{destination.name}.stage-", dir=destination.parent
+    ) as temporary:
+        temporary_root = Path(temporary)
+        stage = temporary_root / "output"
+        stage.mkdir()
+        yield stage
+        previous = temporary_root / "previous"
+        if destination.exists():
+            destination.rename(previous)
+        try:
+            stage.rename(destination)
+        except OSError:
+            if previous.exists():
+                previous.rename(destination)
+            raise
+
+
+def save_model[ArrayT](
+    model: CompiledModel[ArrayT] | BatchModel,
+    output_dir: str | Path,
+    *,
+    overwrite: bool = False,
+) -> Artifact:
+    destination = Path(output_dir).resolve()
+    inspection = model.inspect
+    settings = model.settings
+    metadata: dict[str, object] = {
+        "name": model.description.name,
+        "backend": model.backend.name,
+        "target": model.provenance.kind.value,
+        "dt": settings.dt,
+        "integrator": settings.integrator,
+        "so3_integrator": settings.so3_integrator,
+    }
+    if isinstance(model, BatchModel):
+        metadata["batch_size"] = model.batch_size
+    if model.provenance.kind in (TargetKind.NATIVE, TargetKind.NATIVE_BATCH):
+        metadata.update(
+            {
+                "platform": platform.system(),
+                "machine": platform.machine(),
+                "python_abi": sysconfig.get_config_var("SOABI"),
+            }
+        )
+    with staged_output(destination, overwrite=overwrite) as stage:
+        store = _ArtifactStore(stage)
+        model_dir = stage / "model"
+        runtime_dir = stage / "runtime"
+        model_dir.mkdir()
+        runtime_dir.mkdir()
+        files = {
+            ArtifactFile.SYSTEM_IR: model_dir / "system_ir.json",
+            ArtifactFile.COMPILED_PLAN: model_dir / "compiled_plan.bin.zst",
+            ArtifactFile.LAYOUT: model_dir / "layout.json",
+        }
+        store.write_json(files[ArtifactFile.SYSTEM_IR], dict(inspection.system_ir))
+        store.write_bytes(
+            files[ArtifactFile.COMPILED_PLAN],
+            bytes(inspection.raw_plan.to_artifact_bytes()),
+        )
+        store.write_json(
+            files[ArtifactFile.LAYOUT],
+            {
+                kind: {
+                    "kind": space.kind,
+                    "total_size": space.total_size,
+                    "variables": [
+                        {
+                            "path": info.path,
+                            "name": info.name,
+                            "shape": info.dim,
+                            "start": info.start,
+                            "size": info.size,
+                            "unit": info.unit,
+                            "description": info.description,
+                            "has_default": info.has_default,
+                            "manifold": info.manifold,
+                            "representation": info.representation,
+                        }
+                        for info in space.infos
+                    ],
+                }
+                for kind, space in model.description.spaces.items()
+            },
+        )
+        if inspection.assets:
+            path = model_dir / "assets.npz"
+            PAYLOADS.save(path, inspection.assets)
+            files[ArtifactFile.ASSETS] = path
+        if isinstance(model, CasadiModel):
+            for role, filename, function in (
+                (
+                    ArtifactFile.CONTINUOUS_FUNCTION,
+                    "continuous.casadi",
+                    model.function_set.continuous,
+                ),
+                (
+                    ArtifactFile.CONSTRAIN_FUNCTION,
+                    "constrain.casadi",
+                    model.function_set.constrain,
+                ),
+                (
+                    ArtifactFile.DISCRETE_FUNCTION,
+                    "discrete.casadi",
+                    model.function_set.discrete,
+                ),
+            ):
+                path = runtime_dir / filename
+                function.save(str(path))
+                files[role] = path
+        elif model.provenance.kind in (TargetKind.NATIVE, TargetKind.NATIVE_BATCH):
+            module = inspection.runtime_files[ArtifactFile.NATIVE_MODULE]
+            path = runtime_dir / module.name
+            shutil.copy2(module, path)
+            files[ArtifactFile.NATIVE_MODULE] = path
+        else:
+            source = inspection.sources[model.backend.name]
+            path = runtime_dir / "generated.py"
+            store.write_bytes(path, source.encode())
+            files[ArtifactFile.BACKEND_SOURCE] = path
+        key = store.content_key(metadata)
+        store.publish(
+            stage,
+            kind="bundle",
+            key=key,
+            metadata=metadata,
+            dependencies={},
+            files=files,
+        )
+    return _ArtifactStore(destination).open(destination, expected_kind="bundle")
+
+
+def numerical_settings(metadata: Mapping[str, object]) -> NumericalSettings:
+    dt = metadata.get("dt")
+    integrator = metadata.get("integrator")
+    so3 = metadata.get("so3_integrator")
+    if not isinstance(dt, int | float) or isinstance(dt, bool):
+        raise ValueError("Artifact has no numeric dt setting")
+    if not isinstance(integrator, str) or so3 not in ("rkmk", "projected"):
+        raise ValueError("Artifact has invalid integration settings")
+    return NumericalSettings(float(dt), integrator, so3)
+
+
+def inspect_artifact(path: str | Path) -> ArtifactInfo:
+    artifact = _ArtifactStore(Path(path).resolve().parent).open(path)
+    metadata = artifact.metadata
+    backend = metadata.get("backend")
+    target = metadata.get("target")
+    batch_size = metadata.get("batch_size")
+    name = metadata.get("name")
+    if not isinstance(name, str) and ArtifactFile.SYSTEM_IR in artifact.files:
+        system_ir = json.loads(artifact.file(ArtifactFile.SYSTEM_IR).read_text())
+        name = system_ir.get("name") if isinstance(system_ir, dict) else None
+    return ArtifactInfo(
+        artifact=artifact,
+        name=name if isinstance(name, str) else "",
+        backend=backend if isinstance(backend, str) else None,
+        target=target
+        if isinstance(target, str)
+        else "python"
+        if artifact.kind == "program"
+        else artifact.kind,
+        batch_size=batch_size
+        if isinstance(batch_size, int) and not isinstance(batch_size, bool)
+        else None,
+        settings=numerical_settings(metadata) if "dt" in metadata else None,
+    )
+
+
+@dataclass(frozen=True)
+class ModelArchive:
+    artifact: Artifact
+    name: str
+    backend: str
+    target: Literal["python", "native", "native_batch"]
+    batch_size: int | None
+    settings: NumericalSettings
+    inspection: ModelInspection
+
+
+def read_model(path: str | Path) -> ModelArchive:
+    info = inspect_artifact(path)
+    artifact = info.artifact
+    if artifact.kind not in ("bundle", "program", "native"):
+        raise ValueError(f"Artifact is not a runtime model: {artifact.kind}")
+    if info.backend is None or info.settings is None:
+        raise ValueError("Runtime artifact is missing backend or numerical settings")
+    if info.target not in ("python", "native", "native_batch"):
+        raise ValueError(f"Unknown runtime artifact target: {info.target!r}")
+    if info.target in ("native", "native_batch"):
+        expected = {
+            "platform": platform.system(),
+            "machine": platform.machine(),
+            "python_abi": sysconfig.get_config_var("SOABI"),
+        }
+        for key, actual in expected.items():
+            if artifact.metadata.get(key) != actual:
+                raise ValueError(
+                    f"Native artifact {key} is incompatible with this environment"
+                )
+    plan = PyCompiledPlan.from_artifact_bytes(
+        artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
+    )
+    if ArtifactFile.ASSETS in artifact.files:
+        PAYLOADS.load(artifact.file(ArtifactFile.ASSETS))
+    raw_ir = json.loads(artifact.file(ArtifactFile.SYSTEM_IR).read_text())
+    if not isinstance(raw_ir, dict):
+        raise ValueError("Artifact system IR must be an object")
+    source = {}
+    if ArtifactFile.BACKEND_SOURCE in artifact.files and info.target == "python":
+        source[info.backend] = artifact.file(ArtifactFile.BACKEND_SOURCE).read_text()
+    inspection = ModelInspection(
+        raw_plan=plan,
+        system_ir=cast(dict[str, object], raw_ir),
+        sources=source,
+        assets=PAYLOADS.collect((plan.param_defaults, plan.resources)),
+        runtime_files=artifact.files,
+    )
+    return ModelArchive(
+        artifact,
+        info.name,
+        info.backend,
+        cast(Literal["python", "native", "native_batch"], info.target),
+        info.batch_size if info.target == "native_batch" else None,
+        info.settings,
+        inspection,
+    )

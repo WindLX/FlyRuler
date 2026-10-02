@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal, overload
+
+import numpy as np
+
+from ..artifacts.io import ModelArchive, read_model
+from ..backend_spec import Backend
+from ..backends import casadi as casadi_backend
+from ..backends import jax as jax_backend
+from ..backends import numpy as numpy_backend
+from ..payloads import PAYLOADS
+from ..runtime.backend import CasadiDMArray, JaxArray, NumpyArray
+from ..runtime.batch import BatchModel
+from ..runtime.model import (
+    CasadiModel,
+    CompiledModel,
+    ModelDescription,
+    NativeModel,
+    TargetKind,
+    TargetProvenance,
+)
+from ..targets import (
+    NativeBatchTarget,
+    NativeTarget,
+    PythonTarget,
+    _BuiltinTarget,
+)
+
+
+def _default_parameters(
+    archive: ModelArchive, description: ModelDescription
+) -> NumpyArray:
+    values = np.zeros(description.spaces["p"].total_size, dtype=np.float64)
+    defaults = archive.inspection.raw_plan.param_defaults
+    for info in description.spaces["p"].infos:
+        if info.path in defaults:
+            value = np.asarray(PAYLOADS.resolve(defaults[info.path]), dtype=np.float64)
+            values[info.slice] = value.reshape(info.size)
+    return values
+
+
+def _python_model[ArrayT](
+    archive: ModelArchive, backend: Backend[ArrayT]
+) -> CompiledModel[ArrayT]:
+    if archive.target != "python" or archive.backend != backend.name:
+        raise ValueError(
+            f"Artifact target does not match Python backend {backend.name!r}"
+        )
+    description = ModelDescription.from_plan(
+        archive.inspection.raw_plan, name=archive.name
+    )
+    program = backend.create_codegen().restore(
+        archive.inspection.raw_plan,
+        description,
+        archive.inspection.sources[backend.name],
+        dt=archive.settings.dt,
+    )
+    return CompiledModel(
+        functions=program.runtime_functions,
+        backend=backend,
+        description=description,
+        inspect=archive.inspection,
+        provenance=TargetProvenance(
+            TargetKind.PYTHON, backend.name, archive.artifact.key
+        ),
+        settings=archive.settings,
+        artifact=archive.artifact,
+    )
+
+
+@overload
+def load_model(
+    path: str | Path, *, target: _BuiltinTarget[Literal["numpy"]]
+) -> CompiledModel[NumpyArray]: ...
+@overload
+def load_model(
+    path: str | Path, *, target: _BuiltinTarget[Literal["jax"]]
+) -> CompiledModel[JaxArray]: ...
+@overload
+def load_model(
+    path: str | Path, *, target: _BuiltinTarget[Literal["casadi"]]
+) -> CasadiModel: ...
+@overload
+def load_model[ArrayT](
+    path: str | Path, *, target: PythonTarget[ArrayT]
+) -> CompiledModel[ArrayT]: ...
+@overload
+def load_model(path: str | Path, *, target: NativeTarget) -> NativeModel: ...
+@overload
+def load_model(path: str | Path, *, target: NativeBatchTarget) -> BatchModel: ...
+
+
+def load_model[ArrayT](
+    path: str | Path,
+    *,
+    target: _BuiltinTarget[Literal["numpy"]]
+    | _BuiltinTarget[Literal["jax"]]
+    | _BuiltinTarget[Literal["casadi"]]
+    | PythonTarget[ArrayT]
+    | NativeTarget
+    | NativeBatchTarget,
+) -> (
+    CompiledModel[NumpyArray]
+    | CompiledModel[JaxArray]
+    | CasadiModel
+    | NativeModel
+    | BatchModel
+    | CompiledModel[ArrayT]
+):
+    archive = read_model(path)
+    if isinstance(target, PythonTarget):
+        return _python_model(archive, target.backend)
+    if isinstance(target, NativeTarget | NativeBatchTarget):
+        from ..artifacts import ArtifactFile
+        from ..runtime.native import load_native_functions
+
+        batch = target.batch_size if isinstance(target, NativeBatchTarget) else None
+        mode = "native_batch" if batch is not None else "native"
+        if (
+            archive.target != mode
+            or archive.backend != "numpy"
+            or archive.batch_size != batch
+        ):
+            raise ValueError(
+                "Artifact native ABI or batch size does not match the requested target"
+            )
+        description = ModelDescription.from_plan(
+            archive.inspection.raw_plan, name=archive.name
+        )
+        defaults = _default_parameters(archive, description)
+
+        def native_default_p() -> NumpyArray:
+            return defaults.copy()
+
+        functions = load_native_functions(
+            archive.artifact.file(ArtifactFile.NATIVE_MODULE),
+            description,
+            batch_size=batch,
+            default_p_fn=native_default_p,
+        )
+        if batch is not None:
+            return BatchModel(
+                functions=functions,
+                backend=numpy_backend,
+                description=description,
+                inspect=archive.inspection,
+                provenance=TargetProvenance(
+                    TargetKind.NATIVE_BATCH, "numpy", archive.artifact.key, batch
+                ),
+                settings=archive.settings,
+                batch_size=batch,
+                artifact=archive.artifact,
+            )
+        return NativeModel(
+            functions=functions,
+            backend=numpy_backend,
+            description=description,
+            inspect=archive.inspection,
+            provenance=TargetProvenance(
+                TargetKind.NATIVE, "numpy", archive.artifact.key
+            ),
+            settings=archive.settings,
+            artifact=archive.artifact,
+        )
+    if target.name == "numpy":
+        return _python_model(archive, numpy_backend)
+    if target.name == "jax":
+        return _python_model(archive, jax_backend)
+    if target.name == "casadi":
+        if archive.target != "python" or archive.backend != "casadi":
+            raise ValueError("Artifact target does not match CasADi")
+        from ..artifacts import ArtifactFile
+        from ..codegen.casadi.functions import restore_casadi_function_set
+
+        description = ModelDescription.from_plan(
+            archive.inspection.raw_plan, name=archive.name
+        )
+        casadi_defaults = _default_parameters(archive, description)
+
+        def casadi_default_p() -> CasadiDMArray:
+            return casadi_backend.runtime_factory().array(
+                casadi_defaults, (description.spaces["p"].total_size,)
+            )
+
+        casadi_functions = restore_casadi_function_set(
+            {
+                role: archive.artifact.file(role)
+                for role in (
+                    ArtifactFile.CONTINUOUS_FUNCTION,
+                    ArtifactFile.CONSTRAIN_FUNCTION,
+                    ArtifactFile.DISCRETE_FUNCTION,
+                )
+            },
+            casadi_default_p,
+        )
+        return CasadiModel(
+            functions=casadi_functions.numeric,
+            function_set=casadi_functions,
+            backend=casadi_backend,
+            description=description,
+            inspect=archive.inspection,
+            provenance=TargetProvenance(
+                TargetKind.PYTHON, "casadi", archive.artifact.key
+            ),
+            settings=archive.settings,
+            artifact=archive.artifact,
+        )
+    raise TypeError(f"Unsupported load target: {target!r}")

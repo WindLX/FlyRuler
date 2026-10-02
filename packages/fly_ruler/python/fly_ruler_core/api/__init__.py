@@ -20,15 +20,19 @@ from .declarations import (
 )
 from .definitions import (
     BlockDefinition,
+    ConfiguredBlockDefinition,
+    ConfiguredSystemDefinition,
     SystemDefinition,
     block,
     system,
 )
-from .math_namespace import MathNamespace, math
-from .resource_namespace import ResourceNamespace, resource
+from .math_namespace import math
+from .resource_namespace import resource
 
 __all__ = [
     "BlockDefinition",
+    "ConfiguredBlockDefinition",
+    "ConfiguredSystemDefinition",
     "SystemDefinition",
     "block",
     "system",
@@ -44,8 +48,6 @@ __all__ = [
     "constrain",
     "export",
     "connect",
-    "MathNamespace",
     "math",
-    "ResourceNamespace",
     "resource",
 ]

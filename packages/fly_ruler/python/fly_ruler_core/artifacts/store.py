@@ -27,13 +27,13 @@ from typing import TypeVar, cast
 
 from filelock import FileLock
 
-from . import _core
-from ._core import PyCompiledPlan, PyIrBuilder
-from .artifacts import Artifact, ArtifactFile, ArtifactKind, GeneratedModule
-from .basic import SO3Integrator
-from .payloads import PAYLOADS
+from .. import _core
+from .._core import PyCompiledPlan, PyIrBuilder
+from ..artifacts import Artifact, ArtifactFile, ArtifactKind
+from ..basic import SO3Integrator
+from ..payloads import PAYLOADS
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 """artifact 清单的 schema 版本。"""
 PLAN_SCHEMA_VERSION = 4
 """编译计划 artifact 的 schema 版本。"""
@@ -42,7 +42,7 @@ ArrayT = TypeVar("ArrayT")
 
 
 @dataclass(frozen=True)
-class BackendArtifactSpec:
+class ProgramArtifactSpec:
     """后端 artifact 的内容键输入。
 
     Args:
@@ -63,7 +63,7 @@ class BackendArtifactSpec:
 
 
 @dataclass(frozen=True)
-class BackendArtifactLocation:
+class ProgramArtifactLocation:
     """前三个编译阶段由内容派生出的目录。
 
     Args:
@@ -82,13 +82,13 @@ class BackendArtifactLocation:
     """系统 IR 的内容键。"""
     plan_key: str
     """编译计划的内容键。"""
-    backend_key: str
+    program_key: str
     """后端产物的内容键。"""
     system_dir: Path
     """系统阶段目录。"""
     plan_dir: Path
     """计划阶段目录。"""
-    backend_dir: Path
+    program_dir: Path
     """后端阶段目录。"""
 
     @property
@@ -98,7 +98,7 @@ class BackendArtifactLocation:
         Returns:
             后端目录下的 `manifest.json`。
         """
-        return self.backend_dir / "manifest.json"
+        return self.program_dir / "manifest.json"
 
     @property
     def lock_path(self) -> Path:
@@ -329,7 +329,10 @@ class _ArtifactStore:
 
             raw = json.loads(current.read_text(encoding="utf-8"))
             if not isinstance(raw, dict) or raw.get("schema_version") != SCHEMA_VERSION:
-                raise ValueError(f"Unsupported FlyRuler artifact schema: {current}")
+                raise ValueError(
+                    "Unsupported FlyRuler artifact schema; "
+                    f"recompile this model: {current}"
+                )
             kind = raw.get("kind")
             key = raw.get("key")
             metadata = raw.get("metadata")
@@ -337,7 +340,8 @@ class _ArtifactStore:
             file_entries = raw.get("files")
             if (
                 not isinstance(kind, str)
-                or kind not in {"system", "plan", "backend", "native", "project"}
+                or kind
+                not in {"system", "plan", "program", "native", "project", "bundle"}
                 or not isinstance(key, str)
                 or not isinstance(metadata, dict)
                 or not isinstance(dependency_entries, dict)
@@ -424,9 +428,9 @@ class _ArtifactStore:
             )
         return artifact
 
-    def locate_backend(
-        self, source: PyIrBuilder, spec: BackendArtifactSpec
-    ) -> BackendArtifactLocation:
+    def locate_program(
+        self, source: PyIrBuilder, spec: ProgramArtifactSpec
+    ) -> ProgramArtifactLocation:
         """在不调用 Rust 编译器的前提下计算各阶段内容键。
 
         Args:
@@ -453,14 +457,16 @@ class _ArtifactStore:
             }
         )
 
-        codegen_dir = Path(__file__).resolve().parent / "codegen"
-        backend_paths = tuple(sorted(codegen_dir.rglob("*.py"))) + tuple(
-            sorted(codegen_dir.rglob("*.jinja2"))
+        codegen_dir = Path(__file__).resolve().parent.parent / "codegen"
+        backend_paths = tuple(sorted((codegen_dir / "python").rglob("*.py"))) + tuple(
+            sorted((codegen_dir / "python" / "templates").rglob("*.jinja2"))
         )
+        if spec.backend == "casadi":
+            backend_paths += (codegen_dir / "casadi" / "functions.py",)
         distribution = {"numpy": "numpy", "casadi": "casadi", "jax": "jax"}.get(
             spec.backend
         )
-        backend_key = self.content_key(
+        program_key = self.content_key(
             {
                 "schema": SCHEMA_VERSION,
                 "plan": plan_key,
@@ -478,17 +484,17 @@ class _ArtifactStore:
         )
         model_name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", source.name).strip("_") or "model"
         system_dir = self.root / model_name / system_key
-        return BackendArtifactLocation(
+        return ProgramArtifactLocation(
             root=self.root,
             system_key=system_key,
             plan_key=plan_key,
-            backend_key=backend_key,
+            program_key=program_key,
             system_dir=system_dir,
             plan_dir=system_dir / "plans" / plan_key,
-            backend_dir=system_dir / "backends" / spec.backend / backend_key,
+            program_dir=system_dir / "programs" / spec.backend / program_key,
         )
 
-    def load_plan(self, location: BackendArtifactLocation) -> PyCompiledPlan | None:
+    def load_plan(self, location: ProgramArtifactLocation) -> PyCompiledPlan | None:
         """加载缓存的编译计划。
 
         Args:
@@ -510,15 +516,16 @@ class _ArtifactStore:
             artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
         )
 
-    def publish_backend(
+    def publish_program(
         self,
         *,
         source: PyIrBuilder,
         plan: PyCompiledPlan,
         plan_bytes: bytes,
-        module: GeneratedModule[ArrayT],
-        location: BackendArtifactLocation,
-        spec: BackendArtifactSpec,
+        source_code: str,
+        location: ProgramArtifactLocation,
+        spec: ProgramArtifactSpec,
+        extra_files: Mapping[ArtifactFile, Path] | None = None,
     ) -> Artifact:
         """按依赖顺序发布 system、plan 与 backend 三层 artifact。
 
@@ -605,31 +612,57 @@ class _ArtifactStore:
             },
         )
 
-        source_path = location.backend_dir / f"generated_{spec.backend}_flyruler.py"
-        self.write_bytes(source_path, module.source_code.encode())
+        source_path = location.program_dir / f"generated_{spec.backend}_flyruler.py"
+        self.write_bytes(source_path, source_code.encode())
+        layout_path = location.program_dir / "layout.json"
+        spaces = {
+            "x": plan.x_plan,
+            "xdot": plan.xdot_plan,
+            "xd": plan.xd_plan,
+            "u": plan.u_plan,
+            "p": plan.p_plan,
+            "y": plan.y_plan,
+            "effects": plan.effect_plan,
+        }
+        self.write_json(
+            layout_path,
+            {
+                key: {
+                    "kind": space.kind,
+                    "total_size": space.total_size,
+                    "variables": [
+                        {
+                            "path": ref.path,
+                            "name": ref.name,
+                            "shape": ref.dim,
+                            "start": ref.start,
+                            "size": ref.size,
+                            "unit": ref.unit,
+                            "description": ref.description,
+                            "has_default": ref.default_value is not None,
+                            "manifold": ref.manifold,
+                            "representation": ref.representation,
+                        }
+                        for ref in space.refs
+                    ],
+                }
+                for key, space in spaces.items()
+                if space is not None
+            },
+        )
         backend_files = {
             ArtifactFile.BACKEND_SOURCE: source_path,
-            ArtifactFile.LAYOUT: location.backend_dir
-            / f"generated_{spec.backend}_layout.md",
+            ArtifactFile.LAYOUT: layout_path,
         }
-        if spec.backend == "casadi":
-            backend_files.update(
-                {
-                    ArtifactFile.CONTINUOUS_FUNCTION: location.backend_dir
-                    / "continuous.casadi",
-                    ArtifactFile.CONSTRAIN_FUNCTION: location.backend_dir
-                    / "constrain.casadi",
-                    ArtifactFile.DISCRETE_FUNCTION: location.backend_dir
-                    / "discrete.casadi",
-                }
-            )
+        if extra_files is not None:
+            backend_files.update(extra_files)
         distribution = {"numpy": "numpy", "casadi": "casadi", "jax": "jax"}.get(
             spec.backend
         )
         return self.publish(
-            location.backend_dir,
-            kind="backend",
-            key=location.backend_key,
+            location.program_dir,
+            kind="program",
+            key=location.program_key,
             metadata={
                 "backend": spec.backend,
                 "backend_library": (

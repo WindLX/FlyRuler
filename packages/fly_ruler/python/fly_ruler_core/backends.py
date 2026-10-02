@@ -2,38 +2,39 @@
 
 from __future__ import annotations
 
-from importlib.util import find_spec
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
-from .backend_spec import Backend, BackendGenerator, MissingBackend, RuntimeOps
+from .backend_spec import Backend, BackendGenerator, RuntimeOps
 
 if TYPE_CHECKING:
-    from .runtime.backend import CasadiArray, JaxArray, NumpyArray
-else:
-    type NumpyArray = Any
-    """NumPy 数组的类型别名。"""
-    type JaxArray = Any
-    """JAX 数组的类型别名。"""
-    type CasadiArray = Any
-    """CasADi 数组的类型别名。"""
+    from .runtime.backend import CasadiDMArray, JaxArray, NumpyArray
 
 
 def _numpy_codegen() -> BackendGenerator[NumpyArray]:
     from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
 
-    return _PythonModuleGenerator[NumpyArray](_PythonBackend.NUMPY)
+    generator: _PythonModuleGenerator[NumpyArray] = _PythonModuleGenerator(
+        _PythonBackend.NUMPY
+    )
+    return generator
 
 
 def _jax_codegen() -> BackendGenerator[JaxArray]:
     from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
 
-    return _PythonModuleGenerator[JaxArray](_PythonBackend.JAX)
+    generator: _PythonModuleGenerator[JaxArray] = _PythonModuleGenerator(
+        _PythonBackend.JAX
+    )
+    return generator
 
 
-def _casadi_codegen() -> BackendGenerator[CasadiArray]:
+def _casadi_codegen() -> BackendGenerator[CasadiDMArray]:
     from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
 
-    return _PythonModuleGenerator[CasadiArray](_PythonBackend.CASADI)
+    generator: _PythonModuleGenerator[CasadiDMArray] = _PythonModuleGenerator(
+        _PythonBackend.CASADI
+    )
+    return generator
 
 
 def _numpy_runtime() -> type[RuntimeOps[NumpyArray]]:
@@ -48,30 +49,19 @@ def _jax_runtime() -> type[RuntimeOps[JaxArray]]:
     return JAXRuntime
 
 
-def _casadi_runtime() -> type[RuntimeOps[CasadiArray]]:
-    from .runtime.backend import CasADiRuntime
+def _casadi_runtime() -> type[RuntimeOps[CasadiDMArray]]:
+    from .runtime.backend import CasADiDMRuntime
 
-    return CasADiRuntime
+    return CasADiDMRuntime
 
-
-_HAS_JAX = find_spec("jax") is not None
-_HAS_CASADI = find_spec("casadi") is not None
 
 numpy: Backend[NumpyArray] = Backend("numpy", _numpy_codegen, _numpy_runtime)
 """始终可用的 NumPy 后端。"""
 
-jax: Backend[JaxArray] = (
-    Backend("jax", _jax_codegen, _jax_runtime)
-    if _HAS_JAX
-    else cast(Backend[JaxArray], MissingBackend[JaxArray]("jax"))
-)
+jax: Backend[JaxArray] = Backend("jax", _jax_codegen, _jax_runtime)
 """JAX 后端；未安装 jax 时为提示安装的占位对象。"""
 
-casadi: Backend[CasadiArray] = (
-    Backend("casadi", _casadi_codegen, _casadi_runtime)
-    if _HAS_CASADI
-    else cast(Backend[CasadiArray], MissingBackend[CasadiArray]("casadi"))
-)
+casadi: Backend[CasadiDMArray] = Backend("casadi", _casadi_codegen, _casadi_runtime)
 """CasADi 后端；未安装 casadi 时为提示安装的占位对象。"""
 
 __all__ = ["Backend", "RuntimeOps", "casadi", "jax", "numpy"]

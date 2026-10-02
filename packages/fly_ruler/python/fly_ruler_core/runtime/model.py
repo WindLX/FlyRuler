@@ -11,22 +11,150 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from enum import StrEnum
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import MappingProxyType
 from typing import Any, Generic, TypeVar, cast
 
+import numpy as np
+from numpy.typing import NDArray
+
 from .._core import PyCompiledPlan, PyVariableSpacePlan
-from ..artifacts import Artifact, ConstrainFn, DiscreteFn, GeneratedModule, StepFn
-from ..backend_spec import Backend
-from ..payloads import PAYLOADS
+from ..artifacts import Artifact, ArtifactFile
+from ..backend_spec import Backend, RuntimeOps
+from ..basic import SO3Integrator
 from ..progress import CompilationReport
-from .backend import BuildValue, NumpyArray
-from .variable import VariableView
+from .backend import (
+    BuildValue,
+    CasadiDMArray,
+    CasadiMXArray,
+    CasADiMXRuntime,
+    CasadiSXArray,
+    CasADiSXRuntime,
+    NumpyArray,
+)
+from .functions import (
+    CasadiFunctionSet,
+    ConstrainFn,
+    DiscreteFn,
+    RuntimeFunctions,
+    StepFn,
+)
+from .variable import VariableInfo, VariableView, variable_infos
 
 ArrayT = TypeVar("ArrayT")
 """任意后端数组类型。"""
 
 
-@dataclass
+@dataclass(frozen=True)
+class VariableSpaceDescription:
+    kind: str
+    total_size: int
+    infos: tuple[VariableInfo, ...]
+
+
+@dataclass(frozen=True)
+class StatePairInfo:
+    storage: VariableInfo
+    tangent: VariableInfo
+
+
+@dataclass(frozen=True)
+class ModelDescription:
+    name: str
+    execution_order: tuple[str, ...]
+    spaces: Mapping[str, VariableSpaceDescription]
+    state_pairs: tuple[StatePairInfo, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "spaces", MappingProxyType(dict(self.spaces)))
+
+    @classmethod
+    def from_plan(cls, plan: PyCompiledPlan, *, name: str) -> ModelDescription:
+        plans: dict[str, PyVariableSpacePlan | None] = {
+            "x": plan.x_plan,
+            "xdot": plan.xdot_plan,
+            "xd": plan.xd_plan,
+            "u": plan.u_plan,
+            "p": plan.p_plan,
+            "y": plan.y_plan,
+            "effects": plan.effect_plan,
+        }
+        spaces: dict[str, VariableSpaceDescription] = {}
+        for key, space_plan in plans.items():
+            if space_plan is not None:
+                spaces[key] = VariableSpaceDescription(
+                    kind=space_plan.kind,
+                    total_size=space_plan.total_size,
+                    infos=variable_infos(space_plan.refs),
+                )
+        xd_infos = {info.path: info for info in spaces["xdot"].infos}
+        state_pairs = tuple(
+            StatePairInfo(storage=info, tangent=xd_infos[info.path])
+            for info in spaces["x"].infos
+            if info.path in xd_infos
+        )
+        return cls(
+            name=name,
+            execution_order=tuple(plan.execution_order),
+            spaces=spaces,
+            state_pairs=state_pairs,
+        )
+
+
+class TargetKind(StrEnum):
+    PYTHON = "python"
+    NATIVE = "native"
+    NATIVE_BATCH = "native_batch"
+
+
+@dataclass(frozen=True)
+class TargetProvenance:
+    kind: TargetKind
+    backend: str
+    key: str | None = None
+    batch_size: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind is TargetKind.NATIVE_BATCH:
+            if self.batch_size is None or self.batch_size < 1:
+                raise ValueError("native batch provenance requires batch_size >= 1")
+        elif self.batch_size is not None:
+            raise ValueError("batch_size is only valid for native batch provenance")
+
+
+@dataclass(frozen=True)
+class NumericalSettings:
+    dt: float
+    integrator: str
+    so3_integrator: SO3Integrator
+
+
+@dataclass(frozen=True)
+class ModelInspection:
+    raw_plan: PyCompiledPlan
+    system_ir: Mapping[str, object]
+    sources: Mapping[str, str]
+    assets: Mapping[str, NDArray[np.generic]]
+    runtime_files: Mapping[ArtifactFile, Path] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "system_ir", MappingProxyType(dict(self.system_ir)))
+        object.__setattr__(self, "sources", MappingProxyType(dict(self.sources)))
+        object.__setattr__(self, "assets", MappingProxyType(dict(self.assets)))
+        object.__setattr__(
+            self, "runtime_files", MappingProxyType(dict(self.runtime_files))
+        )
+
+    @property
+    def program_sources(self) -> Mapping[str, str]:
+        return self.sources
+
+
+@dataclass(frozen=True)
 class CompiledModel(Generic[ArrayT]):
     """某个编译后端的可执行函数，以及覆盖全部扁平 ABI 向量的路径视图。
 
@@ -43,17 +171,18 @@ class CompiledModel(Generic[ArrayT]):
         compilation_report: 编译过程报告，未收集时为 `None`。
     """
 
-    module: GeneratedModule[ArrayT]
-    """生成模块，持有可执行的扁平向量函数与维度常量。"""
+    functions: RuntimeFunctions[ArrayT]
 
-    plan: PyCompiledPlan
-    """Rust 编译计划，提供各变量空间的路径、切片与执行顺序。"""
+    description: ModelDescription
+
+    inspect: ModelInspection
+
+    provenance: TargetProvenance
+
+    settings: NumericalSettings
 
     backend: Backend[ArrayT]
     """负责数组构造、扁平化与宿主转换的后端实现。"""
-
-    dt: float = 0.0
-    """离散步长，单位为秒，`0.0` 表示未声明。"""
 
     artifact: Artifact | None = None
     """编译产物的来源信息，没有持久化产物时为 `None`。"""
@@ -88,19 +217,25 @@ class CompiledModel(Generic[ArrayT]):
                 "CompiledModel.backend must be a Backend instance "
                 "such as fr.backends.numpy, fr.backends.casadi, or fr.backends.jax."
             )
-        self.x = self._view(self.plan.x_plan)
-        self.xdot = self._view(self.plan.xdot_plan)
-        self.xd = self._view(self.plan.xd_plan)
-        self.u = self._view(self.plan.u_plan)
-        self.p = self._view(
-            self.plan.p_plan,
-            defaults=cast(
-                dict[str, BuildValue[ArrayT]],
-                PAYLOADS.resolve(self.plan.param_defaults),
-            ),
+        object.__setattr__(self, "x", self._view("x"))
+        object.__setattr__(self, "xdot", self._view("xdot"))
+        object.__setattr__(self, "xd", self._view("xd"))
+        object.__setattr__(self, "u", self._view("u"))
+        default_p = (
+            self.functions.default_p_fn()
+            if self.functions.default_p_fn is not None
+            else None
         )
-        self.y = self._view(self.plan.y_plan, buildable=False)
-        self.effects = self._view(self.plan.effect_plan, buildable=False)
+        defaults = self.description.spaces["p"].infos if default_p is not None else ()
+        default_map: dict[str, BuildValue[ArrayT]] = {}
+        if default_p is not None:
+            for info in defaults:
+                default_map[info.path] = self.backend.runtime_factory().slice(
+                    default_p, info.start, info.stop
+                )
+        object.__setattr__(self, "p", self._view("p", defaults=default_map))
+        object.__setattr__(self, "y", self._view("y", buildable=False))
+        object.__setattr__(self, "effects", self._view("effects", buildable=False))
 
     @property
     def continuous_fn(self) -> StepFn[ArrayT]:
@@ -109,7 +244,7 @@ class CompiledModel(Generic[ArrayT]):
         Returns:
             生成模块暴露的连续函数。
         """
-        return self.module.continuous_fn
+        return self.functions.continuous_fn
 
     @property
     def discrete_fn(self) -> DiscreteFn[ArrayT]:
@@ -121,9 +256,9 @@ class CompiledModel(Generic[ArrayT]):
         Raises:
             RuntimeError: 当生成模块没有离散函数时抛出。
         """
-        if self.module.discrete_fn is None:
+        if self.functions.discrete_fn is None:
             raise RuntimeError("Generated module has no discrete_fn")
-        return self.module.discrete_fn
+        return self.functions.discrete_fn
 
     @property
     def constrain_fn(self) -> ConstrainFn[ArrayT]:
@@ -135,9 +270,9 @@ class CompiledModel(Generic[ArrayT]):
         Raises:
             RuntimeError: 当生成模块没有约束函数时抛出。
         """
-        if self.module.constrain_fn is None:
+        if self.functions.constrain_fn is None:
             raise RuntimeError("Generated module has no constrain_fn")
-        return self.module.constrain_fn
+        return self.functions.constrain_fn
 
     @property
     def n_x(self) -> int:
@@ -146,7 +281,7 @@ class CompiledModel(Generic[ArrayT]):
         Returns:
             状态维度。
         """
-        return self.module.n_x
+        return self.x.total_size
 
     @property
     def n_xdot(self) -> int:
@@ -155,7 +290,7 @@ class CompiledModel(Generic[ArrayT]):
         Returns:
             状态导数维度。
         """
-        return self.module.n_xdot
+        return self.xdot.total_size
 
     @property
     def n_xd(self) -> int:
@@ -164,7 +299,7 @@ class CompiledModel(Generic[ArrayT]):
         Returns:
             离散状态维度。
         """
-        return self.module.n_xd
+        return self.xd.total_size
 
     @property
     def n_p(self) -> int:
@@ -173,7 +308,7 @@ class CompiledModel(Generic[ArrayT]):
         Returns:
             参数维度。
         """
-        return self.module.n_p
+        return self.p.total_size
 
     @property
     def n_u(self) -> int:
@@ -182,7 +317,7 @@ class CompiledModel(Generic[ArrayT]):
         Returns:
             输入维度。
         """
-        return self.module.n_u
+        return self.u.total_size
 
     @property
     def n_y(self) -> int:
@@ -191,7 +326,7 @@ class CompiledModel(Generic[ArrayT]):
         Returns:
             输出维度。
         """
-        return self.module.n_y
+        return self.y.total_size
 
     @property
     def n_e(self) -> int:
@@ -200,7 +335,11 @@ class CompiledModel(Generic[ArrayT]):
         Returns:
             效应维度。
         """
-        return self.module.n_e
+        return self.effects.total_size
+
+    @property
+    def state_pairs(self) -> tuple[StatePairInfo, ...]:
+        return self.description.state_pairs
 
     @property
     def param_defaults(self) -> dict[str, object]:
@@ -209,7 +348,19 @@ class CompiledModel(Generic[ArrayT]):
         Returns:
             完整参数路径到默认值的字典，payload 引用已解析为具体对象。
         """
-        return cast(dict[str, object], PAYLOADS.resolve(self.plan.param_defaults))
+        values = self.p.read(self.p.default(), by="path")
+        return cast(
+            dict[str, object],
+            {
+                info.path: self.to_numpy(values[info.path], copy=True).tolist()
+                for info in self.p.infos
+                if info.has_default
+            },
+        )
+
+    @property
+    def dt(self) -> float:
+        return self.settings.dt
 
     def to_numpy(self, value: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray:
         """把后端值转换为可预期的宿主 NumPy 数组。
@@ -230,7 +381,7 @@ class CompiledModel(Generic[ArrayT]):
 
     def _view(
         self,
-        plan: PyVariableSpacePlan | None,
+        name: str,
         *,
         defaults: dict[str, BuildValue[ArrayT]] | None = None,
         buildable: bool = True,
@@ -248,11 +399,14 @@ class CompiledModel(Generic[ArrayT]):
         Raises:
             RuntimeError: 当 `plan` 为 `None` 时抛出。
         """
-        if plan is None:
-            raise RuntimeError("Compiled plan missing variable-space plan")
+        space = self.description.spaces.get(name)
+        if space is None:
+            raise RuntimeError(f"Compiled model missing {name!r} variable space")
         return VariableView(
-            plan=plan,
-            backend=self.backend,
+            kind=space.kind,
+            total_size=space.total_size,
+            infos=space.infos,
+            backend=self.backend.runtime_factory(),
             defaults=defaults,
             buildable=buildable,
             readable=True,
@@ -266,14 +420,115 @@ class CompiledModel(Generic[ArrayT]):
         """
         return {
             "backend": self.backend.name,
+            "target": self.provenance.kind.value,
             "dt": self.dt,
             "n_x": self.n_x,
             "n_u": self.n_u,
             "n_y": self.n_y,
             "n_e": self.n_e,
-            "execution_order": list(self.plan.execution_order),
+            "execution_order": list(self.description.execution_order),
             "artifact_key": self.artifact.key if self.artifact is not None else None,
         }
+
+
+@dataclass(frozen=True)
+class NativeModel(CompiledModel[NumpyArray]):
+    _runtime_owner: TemporaryDirectory[str] | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if (
+            self.provenance.kind is not TargetKind.NATIVE
+            or self.backend.name != "numpy"
+        ):
+            raise ValueError(
+                "NativeModel requires native target provenance and NumPy backend"
+            )
+
+
+@dataclass(frozen=True)
+class CasadiFunctionView[ArrayT]:
+    functions: RuntimeFunctions[ArrayT]
+    description: ModelDescription
+    runtime: type[RuntimeOps[ArrayT]]
+    x: VariableView[ArrayT] = field(init=False)
+    xdot: VariableView[ArrayT] = field(init=False)
+    xd: VariableView[ArrayT] = field(init=False)
+    u: VariableView[ArrayT] = field(init=False)
+    p: VariableView[ArrayT] = field(init=False)
+    y: VariableView[ArrayT] = field(init=False)
+    effects: VariableView[ArrayT] = field(init=False)
+
+    def __post_init__(self) -> None:
+        parameter_defaults: dict[str, BuildValue[ArrayT]] = {}
+        default_fn = self.functions.default_p_fn
+        if default_fn is not None:
+            default_p = self.runtime.array(
+                default_fn(), (self.description.spaces["p"].total_size,)
+            )
+            for info in self.description.spaces["p"].infos:
+                parameter_defaults[info.path] = self.runtime.slice(
+                    default_p, info.start, info.stop
+                )
+        for name in ("x", "xdot", "xd", "u", "p", "y", "effects"):
+            space = self.description.spaces[name]
+            object.__setattr__(
+                self,
+                name,
+                VariableView(
+                    kind=space.kind,
+                    total_size=space.total_size,
+                    infos=space.infos,
+                    backend=self.runtime,
+                    defaults=parameter_defaults if name == "p" else None,
+                    buildable=name not in ("y", "effects"),
+                ),
+            )
+
+    @property
+    def continuous_fn(self) -> StepFn[ArrayT]:
+        return self.functions.continuous_fn
+
+    @property
+    def discrete_fn(self) -> DiscreteFn[ArrayT] | None:
+        return self.functions.discrete_fn
+
+    @property
+    def constrain_fn(self) -> ConstrainFn[ArrayT] | None:
+        return self.functions.constrain_fn
+
+    @property
+    def state_pairs(self) -> tuple[StatePairInfo, ...]:
+        return self.description.state_pairs
+
+
+@dataclass(frozen=True)
+class CasadiModel(CompiledModel[CasadiDMArray]):
+    function_set: CasadiFunctionSet = field(kw_only=True)
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if (
+            self.backend.name != "casadi"
+            or self.provenance.kind is not TargetKind.PYTHON
+            or self.functions is not self.function_set.numeric
+        ):
+            raise ValueError(
+                "CasadiModel requires its canonical numeric functions "
+                "and CasADi backend"
+            )
+
+    @property
+    def sx(self) -> CasadiFunctionView[CasadiSXArray]:
+        return CasadiFunctionView(
+            self.function_set.sx, self.description, CasADiSXRuntime
+        )
+
+    @property
+    def mx(self) -> CasadiFunctionView[CasadiMXArray]:
+        return CasadiFunctionView(
+            self.function_set.mx, self.description, CasADiMXRuntime
+        )
 
 
 def render_layout_markdown(
@@ -403,33 +658,23 @@ def _layout_section_markdown(
         lines.append("")
         return lines
     for row in rows:
-        default = _default_markdown(row["default_value"], include_defaults)
+        default = "declared" if row.has_default else ""
+        if row.has_default and include_defaults and name == "p":
+            default = "included in p.default()"
         lines.append(
             "| "
-            f"`{row['start']}:{row['stop']}` | "
-            f"`{row['path']}` | "
-            f"`{row['name']}` | "
-            f"`{_format_dim(row['dim'])}` | "
-            f"{_escape_cell(row['manifold'] or '')} | "
-            f"{_escape_cell(row['representation'] or '')} | "
-            f"{_escape_cell(row['unit'])} | "
-            f"{_escape_cell(row['description'])} | "
+            f"`{row.start}:{row.stop}` | "
+            f"`{row.path}` | "
+            f"`{row.name}` | "
+            f"`{_format_dim(row.dim)}` | "
+            f"{_escape_cell(row.manifold or '')} | "
+            f"{_escape_cell(row.representation or '')} | "
+            f"{_escape_cell(row.unit)} | "
+            f"{_escape_cell(row.description)} | "
             f"{_escape_cell(default)} |"
         )
     lines.append("")
     return lines
-
-
-def _default_markdown(value: object, include_defaults: bool) -> str:
-    """把默认值渲染为表格单元格文本。"""
-    if value is None:
-        return ""
-    if PAYLOADS.is_ref(value):
-        summary = cast(dict[str, object], PAYLOADS.for_json(value))
-        return str(summary["summary"])
-    if not include_defaults:
-        return "inline default"
-    return repr(value)
 
 
 def _format_dim(dim: object) -> str:
@@ -442,9 +687,3 @@ def _format_dim(dim: object) -> str:
 def _escape_cell(value: object) -> str:
     """转义 Markdown 表格单元格中的竖线与换行。"""
     return str(value).replace("|", "\\|").replace("\n", " ")
-
-
-__all__ = [
-    "CompiledModel",
-    "render_layout_markdown",
-]

@@ -11,43 +11,36 @@ from __future__ import annotations
 import json
 import re
 import shutil
-from dataclasses import dataclass
+from contextlib import nullcontext
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import Literal
 
-from fly_ruler_core import CompiledModel
+from ...artifacts import Artifact, ArtifactCachePolicy, ArtifactFile, CodegenProject
+from ...artifacts.io import staged_output
+from ...artifacts.store import _ArtifactStore
+from ...progress import CompilationVerbosity, _CompilationReporter
+from ...runtime.functions import CasadiFunctionSet
+from ...runtime.model import ModelDescription, NumericalSettings
+from ...targets import CppTarget, Px4Target
 
-from ...artifact_store import _ArtifactStore
-from ...artifacts import Artifact, ArtifactFile
-from ...progress import CompilationReport, _CompilationReporter
-from ...runtime.backend import CasadiArray
-from .functions import load_or_create_casadi_functions
-from .spec import CppProjectCodegenSpec, Px4ModuleCodegenSpec
-
-type CodegenProjectTarget = Literal["cpp_project", "px4_module"]
 _TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
 
-@dataclass(frozen=True)
-class CodegenProject:
-    """描述一棵已导出给用户的源码树。"""
-
-    output_dir: Path
-    """用户可编辑的工程副本目录。"""
-    target: CodegenProjectTarget
-    """导出目标类型。"""
-    artifact: Artifact | None
-    """对应的不可变缓存 artifact，未落盘时为 `None`。"""
-    build_hint: str
-    """该工程的一行命令提示。"""
-    compilation_report: CompilationReport
-    """本次导出的编译报告。"""
-
-
 def codegen_project(
-    model: CompiledModel[CasadiArray],
-    spec: CppProjectCodegenSpec | Px4ModuleCodegenSpec,
+    function_set: CasadiFunctionSet,
+    description: ModelDescription,
+    settings: NumericalSettings,
+    upstream: Artifact | None,
+    target: CppTarget | Px4Target,
+    output_dir: Path,
+    *,
+    overwrite: bool,
+    artifact_dir: Path,
+    cache_policy: ArtifactCachePolicy,
+    verbosity: CompilationVerbosity,
+    color: bool,
 ) -> CodegenProject:
     """生成、缓存并导出完整的 C++ 或 PX4 源码工程。
 
@@ -70,19 +63,25 @@ def codegen_project(
     import casadi as ca
     from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-    if model.artifact is None:
-        raise ValueError("Project codegen requires a persistent CasADi artifact.")
+    from .functions import casadi_function_serializations
+
+    output_dir = output_dir.resolve()
+    project_target: Literal["cpp_project", "px4_module"] = (
+        "cpp_project" if isinstance(target, CppTarget) else "px4_module"
+    )
+    spaces = description.spaces
 
     # CMake 目标名与 PX4 命令名共用这份保守的 C 标识符子集。
     # 该归一化只保留在唯一的调用点：它属于项目组装策略，
     # 而不是可复用的 codegen 抽象。
-    project_name = re.sub(r"[^0-9A-Za-z_]+", "_", spec.project_name).strip("_").lower()
+    project_name = re.sub(r"[^0-9A-Za-z_]+", "_", target.project_name)
+    project_name = project_name.strip("_").lower()
     project_name = project_name or "flyruler_model"
     if project_name[0].isdigit():
         project_name = f"m_{project_name}"
-    if spec.target == "px4_module":
+    if isinstance(target, Px4Target):
         module_name = (
-            re.sub(r"[^0-9A-Za-z_]+", "_", spec.module_name).strip("_").lower()
+            re.sub(r"[^0-9A-Za-z_]+", "_", target.module_name).strip("_").lower()
         )
         module_name = module_name or "flyruler_model"
         if module_name[0].isdigit():
@@ -90,27 +89,40 @@ def codegen_project(
     else:
         module_name = project_name
 
-    system_artifact = model.artifact.dependency("system")
-    declared_name = system_artifact.metadata.get("name")
-    model_name = (
-        declared_name if isinstance(declared_name, str) else system_artifact.key[:12]
+    system_artifact = (
+        upstream.dependency("system")
+        if upstream is not None and upstream.kind == "program"
+        else None
     )
+    model_name = description.name
     reporter = _CompilationReporter(
-        "codegen", model_name, spec.target, spec.verbosity, spec.color
+        "codegen", model_name, project_target, verbosity, color
     )
 
     # 阶段 1：推导不可变的 artifact 身份。模板内容也计入内容键，
     # 因此即使 FlyRuler 模型本身未变，
     # 改动生成源码也会让旧项目失效。
-    system_dir = system_artifact.path.parent
-    store = _ArtifactStore(system_dir)
+    system_dir = (
+        system_artifact.path.parent
+        if system_artifact is not None
+        else artifact_dir / model_name
+    )
+    store = _ArtifactStore(artifact_dir)
     started = perf_counter()
     project_key = store.content_key(
         {
-            "backend": model.artifact.key,
-            "target": spec.target,
+            "backend": (
+                upstream.key
+                if upstream is not None
+                else store.content_key(casadi_function_serializations(function_set))
+            ),
+            "target": project_target,
             "project_name": project_name,
             "module_name": module_name,
+            "output_dir": str(output_dir.resolve()),
+            "dt": settings.dt,
+            "integrator": settings.integrator,
+            "so3_integrator": settings.so3_integrator,
         },
         tuple(sorted(_TEMPLATE_DIR.rglob("*.jinja2"))),
     )
@@ -121,11 +133,25 @@ def codegen_project(
         details={"project_key": project_key[:12]},
         level="debug",
     )
-    project_dir = system_dir / "projects" / spec.target / project_key
+    temporary: TemporaryDirectory[str] | None = None
+    if cache_policy == "off":
+        temporary = TemporaryDirectory(prefix="flyruler-project-")
+        project_dir = Path(temporary.name) / project_key
+    else:
+        project_dir = system_dir / "projects" / project_target / project_key
     cached_project = project_dir / "project"
     manifest_path = project_dir / "manifest.json"
+    artifact: Artifact | None = None
+    build_hint = (
+        "cmake -S . -B build && cmake --build build"
+        if project_target == "cpp_project"
+        else f"make px4_sitl EXTERNAL_MODULES_LOCATION={output_dir}"
+    )
 
-    project_dir.parent.mkdir(parents=True, exist_ok=True)
+    if cache_policy == "readonly" and not manifest_path.is_file():
+        raise FileNotFoundError(f"Readonly project cache miss: {manifest_path}")
+    if cache_policy != "off":
+        project_dir.parent.mkdir(parents=True, exist_ok=True)
     reporter.event(
         "lock",
         "waiting",
@@ -133,9 +159,16 @@ def codegen_project(
         level="debug",
     )
     started = perf_counter()
-    with store.lock(project_dir.parent / f".{project_key}.lock"):
+    lock = (
+        store.lock(project_dir.parent / f".{project_key}.lock")
+        if cache_policy != "off"
+        else nullcontext()
+    )
+    with lock:
         reporter.event("lock", "completed", elapsed_seconds=perf_counter() - started)
-        if not manifest_path.is_file():
+        if cache_policy == "rebuild" and project_dir.exists():
+            shutil.rmtree(project_dir)
+        if cache_policy == "rebuild" or not manifest_path.is_file():
             reporter.event(
                 "project", "cache_miss", message=str(project_dir), level="summary"
             )
@@ -144,7 +177,11 @@ def codegen_project(
             # 之后的差别只在包装层与目录布局。
             cached_project.mkdir(parents=True, exist_ok=True)
             started = perf_counter()
-            continuous, constrain, discrete = load_or_create_casadi_functions(model)
+            continuous, constrain, discrete = (
+                function_set.continuous,
+                function_set.constrain,
+                function_set.discrete,
+            )
             reporter.event(
                 "casadi_fn",
                 "completed",
@@ -184,13 +221,13 @@ def codegen_project(
             values: dict[str, str | int] = {
                 "PROJECT_NAME": project_name,
                 "MODULE_NAME": module_name,
-                "N_X": model.n_x,
-                "N_XDOT": model.n_xdot,
-                "N_XD": model.n_xd,
-                "N_U": model.n_u,
-                "N_P": model.n_p,
-                "N_Y": model.n_y,
-                "N_E": model.n_e,
+                "N_X": spaces["x"].total_size,
+                "N_XDOT": spaces["xdot"].total_size,
+                "N_XD": spaces["xd"].total_size,
+                "N_U": spaces["u"].total_size,
+                "N_P": spaces["p"].total_size,
+                "N_Y": spaces["y"].total_size,
+                "N_E": spaces["effects"].total_size,
                 "CONT_ARG": int(continuous.sz_arg()),
                 "CONT_RES": int(continuous.sz_res()),
                 "CONT_IW": max(1, int(continuous.sz_iw())),
@@ -203,17 +240,17 @@ def codegen_project(
                 "DISC_RES": int(discrete.sz_res()),
                 "DISC_IW": max(1, int(discrete.sz_iw())),
                 "DISC_W": max(1, int(discrete.sz_w())),
-                "OUTPUT_DIR": str(spec.output_dir),
+                "OUTPUT_DIR": str(output_dir),
             }
             model_info: dict[str, str | int | None] = {
-                "target": spec.target,
-                "n_x": model.n_x,
-                "n_xdot": model.n_xdot,
-                "n_xd": model.n_xd,
-                "n_u": model.n_u,
-                "n_p": model.n_p,
-                "n_y": model.n_y,
-                "n_e": model.n_e,
+                "target": project_target,
+                "n_x": spaces["x"].total_size,
+                "n_xdot": spaces["xdot"].total_size,
+                "n_xd": spaces["xd"].total_size,
+                "n_u": spaces["u"].total_size,
+                "n_p": spaces["p"].total_size,
+                "n_y": spaces["y"].total_size,
+                "n_e": spaces["effects"].total_size,
                 "batch_size": 1,
                 "num_threads": None,
             }
@@ -228,17 +265,21 @@ def codegen_project(
             casadi_headers = Path(ca.__file__).parent / "include" / "casadi"
             template_files: tuple[tuple[str, Path], ...]
 
-            if spec.target == "cpp_project":
+            if project_target == "cpp_project":
                 # 独立项目采用常规的 include/src/example 布局，
                 # 且只随附 CasADi 的 generated-runtime 头文件。
                 source_dir = cached_project / "src"
+                generated_dir = cached_project / "generated"
                 include_dir = cached_project / "include"
                 example_dir = cached_project / "examples"
+                metadata_dir = cached_project / "metadata"
                 source_dir.mkdir(parents=True, exist_ok=True)
+                generated_dir.mkdir(parents=True, exist_ok=True)
                 include_dir.mkdir(parents=True, exist_ok=True)
                 example_dir.mkdir(parents=True, exist_ok=True)
-                shutil.move(cached_project / "combined.c", source_dir / "combined.c")
-                shutil.move(cached_project / "combined.h", source_dir / "combined.h")
+                metadata_dir.mkdir(parents=True, exist_ok=True)
+                shutil.move(cached_project / "combined.c", generated_dir / "combined.c")
+                shutil.move(cached_project / "combined.h", generated_dir / "combined.h")
                 shutil.copytree(
                     casadi_headers,
                     cached_project / "third_party" / "casadi" / "include" / "casadi",
@@ -259,23 +300,27 @@ def codegen_project(
                     ("cpp_project/smoke.cpp.jinja2", example_dir / "smoke.cpp"),
                     ("cpp_project/README.md.jinja2", cached_project / "README.md"),
                 )
-                metadata_path = cached_project / "model_info.json"
+                metadata_path = metadata_dir / "model_info.json"
                 build_hint = "cmake -S . -B build && cmake --build build"
             else:
                 # PX4 外部模块必须位于 src/modules/<name> 之下，
                 # 并同时提供根级 EXTERNAL_MODULES_LOCATION 工程
                 # 与模块内的 px4_add_module 声明。
                 module_dir = cached_project / "src" / "modules" / module_name
+                generated_dir = module_dir / "generated"
+                metadata_dir = module_dir / "metadata"
                 module_dir.mkdir(parents=True, exist_ok=True)
-                shutil.move(cached_project / "combined.c", module_dir / "combined.c")
-                shutil.move(cached_project / "combined.h", module_dir / "combined.h")
+                generated_dir.mkdir(parents=True, exist_ok=True)
+                metadata_dir.mkdir(parents=True, exist_ok=True)
+                shutil.move(cached_project / "combined.c", generated_dir / "combined.c")
+                shutil.move(cached_project / "combined.h", generated_dir / "combined.h")
                 shutil.copytree(
                     casadi_headers,
                     module_dir / "third_party" / "casadi" / "include" / "casadi",
                 )
                 model_info["project_name"] = project_name
                 model_info["module_name"] = module_name
-                metadata_path = module_dir / "model_info.json"
+                metadata_path = metadata_dir / "model_info.json"
                 template_files = (
                     (
                         "cpp_project/flyruler_model.hpp.jinja2",
@@ -296,9 +341,7 @@ def codegen_project(
                     ("px4_module/module.cpp.jinja2", module_dir / f"{module_name}.cpp"),
                     ("px4_module/README.md.jinja2", cached_project / "README.md"),
                 )
-                build_hint = (
-                    f"make px4_sitl EXTERNAL_MODULES_LOCATION={spec.output_dir}"
-                )
+                build_hint = f"make px4_sitl EXTERNAL_MODULES_LOCATION={output_dir}"
 
             for template_name, destination in template_files:
                 destination.write_text(
@@ -316,55 +359,64 @@ def codegen_project(
             # 阶段 3：只发布稳定且有类型的入口。随附的 CasADi
             # 头文件留在不可变的项目树中，公开的 Artifact
             # 查找只暴露用户直接编辑或构建的文件。
-            if spec.target == "cpp_project":
+            if project_target == "cpp_project":
                 published_files = {
                     ArtifactFile.GENERATED_C_SOURCE: cached_project
-                    / "src"
+                    / "generated"
                     / "combined.c",
                     ArtifactFile.GENERATED_C_HEADER: cached_project
-                    / "src"
+                    / "generated"
                     / "combined.h",
                     ArtifactFile.WRAPPER_SOURCE: cached_project
                     / "src"
                     / "flyruler_model.cpp",
                     ArtifactFile.CMAKE_PROJECT: cached_project / "CMakeLists.txt",
-                    ArtifactFile.MODEL_INFO: cached_project / "model_info.json",
+                    ArtifactFile.MODEL_INFO: cached_project
+                    / "metadata"
+                    / "model_info.json",
                     ArtifactFile.README: cached_project / "README.md",
                 }
             else:
                 published_module_dir = cached_project / "src" / "modules" / module_name
                 published_files = {
                     ArtifactFile.GENERATED_C_SOURCE: published_module_dir
+                    / "generated"
                     / "combined.c",
                     ArtifactFile.GENERATED_C_HEADER: published_module_dir
+                    / "generated"
                     / "combined.h",
                     ArtifactFile.WRAPPER_SOURCE: published_module_dir
                     / f"{module_name}.cpp",
                     ArtifactFile.CMAKE_PROJECT: cached_project / "CMakeLists.txt",
-                    ArtifactFile.MODEL_INFO: published_module_dir / "model_info.json",
+                    ArtifactFile.MODEL_INFO: published_module_dir
+                    / "metadata"
+                    / "model_info.json",
                     ArtifactFile.README: cached_project / "README.md",
                 }
             started = perf_counter()
-            artifact = store.publish(
-                project_dir,
-                kind="project",
-                key=project_key,
-                metadata={
-                    "target": spec.target,
-                    "project_name": project_name,
-                    "module_name": module_name,
-                    "build_hint": build_hint,
-                },
-                dependencies={"backend": model.artifact},
-                files=published_files,
-            )
-            reporter.event(
-                "artifact",
-                "completed",
-                elapsed_seconds=perf_counter() - started,
-                message=str(artifact.path),
-                details={"files": len(artifact.files)},
-            )
+            if cache_policy != "off":
+                artifact = store.publish(
+                    project_dir,
+                    kind="project",
+                    key=project_key,
+                    metadata={
+                        "target": project_target,
+                        "project_name": project_name,
+                        "module_name": module_name,
+                        "build_hint": build_hint,
+                    },
+                    dependencies=(
+                        {upstream.kind: upstream} if upstream is not None else {}
+                    ),
+                    files=published_files,
+                )
+                reporter.event(
+                    "artifact",
+                    "completed",
+                    elapsed_seconds=perf_counter() - started,
+                    message=str(artifact.path),
+                    details={"files": len(artifact.files)},
+                )
         else:
             reporter.event(
                 "project", "cache_hit", message=str(project_dir), level="summary"
@@ -376,33 +428,26 @@ def codegen_project(
             )
 
     # 阶段 4：把不可变的缓存条目复制到用户自有的输出树。
-    # 整体替换该目录是有意为之：过期的生成源码
-    # 不得与新选定的模型或目标混在一起。
     started = perf_counter()
-    if spec.output_dir.exists():
-        shutil.rmtree(spec.output_dir)
-    shutil.copytree(cached_project, spec.output_dir)
-    exported_files = sum(1 for path in spec.output_dir.rglob("*") if path.is_file())
+    with staged_output(output_dir, overwrite=overwrite) as staged:
+        shutil.copytree(cached_project, staged, dirs_exist_ok=True)
+    exported_files = sum(1 for path in output_dir.rglob("*") if path.is_file())
     reporter.event(
         "export",
         "completed",
         elapsed_seconds=perf_counter() - started,
-        message=str(spec.output_dir),
+        message=str(output_dir),
         details={"files": exported_files},
     )
 
-    if spec.target == "cpp_project":
-        build_hint = "cmake -S . -B build && cmake --build build"
-    else:
-        build_hint = f"make px4_sitl EXTERNAL_MODULES_LOCATION={spec.output_dir}"
-
     report = reporter.finish(
         details={
-            "cache": "hit" if artifact.cache_hit else "miss",
+            "cache": "hit"
+            if artifact and artifact.cache_hit
+            else "miss"
+            if artifact
+            else "off",
             "files": exported_files,
         }
     )
-    return CodegenProject(spec.output_dir, spec.target, artifact, build_hint, report)
-
-
-__all__ = ["CodegenProject", "CodegenProjectTarget"]
+    return CodegenProject(output_dir, project_target, artifact, build_hint, report)

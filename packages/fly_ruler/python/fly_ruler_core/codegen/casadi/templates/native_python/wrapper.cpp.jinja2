@@ -24,6 +24,7 @@ constexpr int N_P = {{ N_P }};
 constexpr int N_Y = {{ N_Y }};
 constexpr int N_E = {{ N_E }};
 constexpr int BATCH_SIZE = {{ BATCH_SIZE }};
+constexpr bool IS_BATCH = {{ IS_BATCH }};
 constexpr int NUM_THREADS = {{ NUM_THREADS }};
 constexpr double DT = {{ DT }};
 
@@ -123,16 +124,16 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
     double* u_ptr = static_cast<double*>(u_arr.request().ptr);
     double* p_ptr = static_cast<double*>(p_arr.request().ptr);
 
-    std::vector<ssize_t> x_dot_shape = (BATCH_SIZE == 1)
+    std::vector<ssize_t> x_dot_shape = (!IS_BATCH)
         ? std::vector<ssize_t>{N_XDOT}
         : std::vector<ssize_t>{BATCH_SIZE, N_XDOT};
-    std::vector<ssize_t> xd_next_shape = (BATCH_SIZE == 1)
+    std::vector<ssize_t> xd_next_shape = (!IS_BATCH)
         ? std::vector<ssize_t>{N_XD}
         : std::vector<ssize_t>{BATCH_SIZE, N_XD};
-    std::vector<ssize_t> y_shape = (BATCH_SIZE == 1)
+    std::vector<ssize_t> y_shape = (!IS_BATCH)
         ? std::vector<ssize_t>{N_Y}
         : std::vector<ssize_t>{BATCH_SIZE, N_Y};
-    std::vector<ssize_t> effects_shape = (BATCH_SIZE == 1)
+    std::vector<ssize_t> effects_shape = (!IS_BATCH)
         ? std::vector<ssize_t>{N_E}
         : std::vector<ssize_t>{BATCH_SIZE, N_E};
 
@@ -195,7 +196,7 @@ py::array_t<double> constrain_fn_py(py::array_t<double> t_arr,
     double* u_ptr = static_cast<double*>(u_arr.request().ptr);
     double* p_ptr = static_cast<double*>(p_arr.request().ptr);
 
-    std::vector<ssize_t> out_shape = (BATCH_SIZE == 1)
+    std::vector<ssize_t> out_shape = (!IS_BATCH)
         ? std::vector<ssize_t>{N_X}
         : std::vector<ssize_t>{BATCH_SIZE, N_X};
 
@@ -245,16 +246,16 @@ py::tuple discrete_fn_py(py::array_t<double> t_arr,
     double* u_ptr = static_cast<double*>(u_arr.request().ptr);
     double* p_ptr = static_cast<double*>(p_arr.request().ptr);
 
-    std::vector<ssize_t> x_next_shape = (BATCH_SIZE == 1)
+    std::vector<ssize_t> x_next_shape = (!IS_BATCH)
         ? std::vector<ssize_t>{N_X}
         : std::vector<ssize_t>{BATCH_SIZE, N_X};
-    std::vector<ssize_t> xd_next_shape = (BATCH_SIZE == 1)
+    std::vector<ssize_t> xd_next_shape = (!IS_BATCH)
         ? std::vector<ssize_t>{N_XD}
         : std::vector<ssize_t>{BATCH_SIZE, N_XD};
-    std::vector<ssize_t> y_shape = (BATCH_SIZE == 1)
+    std::vector<ssize_t> y_shape = (!IS_BATCH)
         ? std::vector<ssize_t>{N_Y}
         : std::vector<ssize_t>{BATCH_SIZE, N_Y};
-    std::vector<ssize_t> effects_shape = (BATCH_SIZE == 1)
+    std::vector<ssize_t> effects_shape = (!IS_BATCH)
         ? std::vector<ssize_t>{N_E}
         : std::vector<ssize_t>{BATCH_SIZE, N_E};
 

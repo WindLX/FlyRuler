@@ -30,7 +30,7 @@ def _ProgressPlant() -> None:
 @fr.system
 def _ProgressSystem() -> None:
     command = fr.input("command", (1,))
-    plant = _ProgressPlant(name="plant")
+    plant = _ProgressPlant("plant")
     command >> plant.command
     fr.export(state=plant.state_out)
 
@@ -39,7 +39,7 @@ def test_quiet_compile_retains_report_without_terminal_output(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off", verbosity="quiet")).compile(
-        _ProgressSystem()
+        _ProgressSystem.build("_ProgressSystem")
     )
 
     assert capsys.readouterr().err == ""
@@ -48,7 +48,7 @@ def test_quiet_compile_retains_report_without_terminal_output(
     assert model.compilation_report.target == "numpy"
     assert {event.stage for event in model.compilation_report.events} >= {
         "rust",
-        "backend",
+        "program",
         "total",
     }
 
@@ -59,11 +59,11 @@ def test_detailed_compile_reports_cold_stages_and_model_statistics(
 ) -> None:
     model = fr.Compiler(
         fr.CompilerSpec(artifact_dir=tmp_path, verbosity="detailed", color=False)
-    ).compile(_ProgressSystem())
+    ).compile(_ProgressSystem.build("_ProgressSystem"))
 
     output = capsys.readouterr().err
     assert "FlyRuler compile: _ProgressSystem [numpy]" in output
-    assert "backend      cache_miss" in output
+    assert "program      cache_miss" in output
     assert "plan         cache_miss" in output
     assert "rust         completed" in output
     assert "artifact     completed" in output
@@ -81,26 +81,28 @@ def test_summary_compile_reports_warm_backend_cache_hit(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(_ProgressSystem())
+    fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
+        _ProgressSystem.build("_ProgressSystem")
+    )
     model = fr.Compiler(
         fr.CompilerSpec(artifact_dir=tmp_path, verbosity="summary", color=False)
-    ).compile(_ProgressSystem())
+    ).compile(_ProgressSystem.build("_ProgressSystem"))
 
     output = capsys.readouterr().err
-    assert "backend      cache_hit" in output
+    assert "program      cache_hit" in output
     assert "rust" not in output
     assert "total        completed" in output
     assert "cache=hit" in output
     assert model.artifact is not None and model.artifact.cache_hit
     assert model.compilation_report is not None
     assert any(
-        event.stage == "backend" and event.status == "cache_hit"
+        event.stage == "program" and event.status == "cache_hit"
         for event in model.compilation_report.events
     )
 
 
 def test_compiler_rejects_unknown_verbosity() -> None:
-    with pytest.raises(ValueError, match="CompilerSpec.verbosity"):
+    with pytest.raises(ValueError, match="Unsupported verbosity"):
         fr.Compiler(fr.CompilerSpec(verbosity=cast(fr.CompilationVerbosity, "verbose")))
 
 
@@ -122,22 +124,16 @@ def test_progress_color_can_be_disabled_explicitly() -> None:
     reporter = _CompilationReporter(
         "compile", "demo", "numpy", "summary", color=False, stream=stream
     )
-    reporter.event("backend", "cache_miss", level="summary")
+    reporter.event("program", "cache_miss", level="summary")
     reporter.finish(details={"cache": "miss"})
 
     output = stream.getvalue()
     assert "\x1b[" not in output
-    assert "backend      cache_miss" in output
+    assert "program      cache_miss" in output
 
 
-def test_compile_and_codegen_color_default_to_enabled() -> None:
-    from fly_ruler_core.codegen import (
-        CppProjectCodegenSpec,
-        NativeCodegenSpec,
-        Px4ModuleCodegenSpec,
-    )
-
+def test_compile_and_export_color_default_to_enabled() -> None:
     assert fr.CompilerSpec().color
-    assert NativeCodegenSpec().color
-    assert CppProjectCodegenSpec(output_dir=Path("cpp")).color
-    assert Px4ModuleCodegenSpec(output_dir=Path("px4")).color
+    assert fr.targets.NativeTarget().build_type == "Release"
+    assert fr.targets.CppTarget().project_name == "flyruler_model"
+    assert fr.targets.Px4Target().module_name == "flyruler_model"

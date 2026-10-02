@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
+from typing import Literal
 
 import casadi as ca
 import fly_ruler_core as fr
@@ -11,6 +11,13 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from fly_ruler_core.targets import _BuiltinTarget
+
+type BuiltinTarget = (
+    _BuiltinTarget[Literal["numpy"]]
+    | _BuiltinTarget[Literal["casadi"]]
+    | _BuiltinTarget[Literal["jax"]]
+)
 
 
 @fr.block
@@ -28,41 +35,40 @@ def SharedExpressionBlock() -> None:
 @fr.system
 def SharedExpressionSystem() -> None:
     value = fr.input("value", (1,))
-    block = SharedExpressionBlock(name="shared")
+    block = SharedExpressionBlock("shared")
     value >> block.value
     fr.export(shared=block.shared, squared=block.squared, rebuilt=block.rebuilt)
 
 
 def compile_shared(
-    backend: fr.Backend[object],
+    backend: BuiltinTarget,
     *,
     artifact_dir: Path | None = None,
 ) -> fr.CompiledModel[object]:
-    builder = SharedExpressionSystem(name="Root")
+    builder = SharedExpressionSystem.build("Root")
     if not isinstance(builder, fr.PyIrBuilder):
         raise TypeError("expected top-level shared-expression builder")
     return fr.Compiler(
         fr.CompilerSpec(
-            backend=backend,
             cache_policy="off" if artifact_dir is None else "reuse",
-            artifact_dir=artifact_dir,
+            artifact_dir=artifact_dir or Path("build/flyruler"),
         )
-    ).compile(builder)
+    ).compile(builder, target=backend)
 
 
 @pytest.mark.parametrize(
     ("backend", "spelling"),
     (
-        (fr.backends.numpy, "np.sin("),
-        (fr.backends.casadi, "ca.sin("),
-        (fr.backends.jax, "jnp.sin("),
+        (fr.targets.numpy, "np.sin("),
+        (fr.targets.casadi, "ca.sin("),
+        (fr.targets.jax, "jnp.sin("),
     ),
 )
 def test_shared_expression_is_emitted_once_per_block_phase(
-    backend: fr.Backend[object], spelling: str
+    backend: BuiltinTarget, spelling: str
 ) -> None:
     model = compile_shared(backend)
-    source = model.module.source_code
+    source = model.inspect.sources[model.backend.name]
     full_block = source.split("def _block_Root_shared__phase2", 1)[1].split(
         "def _block_Root_shared_final__phase2", 1
     )[0]
@@ -77,14 +83,17 @@ def test_shared_expression_is_emitted_once_per_block_phase(
 def test_expression_program_source_is_stable_across_artifact_restore(
     tmp_path: Path,
 ) -> None:
-    cold = compile_shared(fr.backends.numpy, artifact_dir=tmp_path)
-    warm = compile_shared(fr.backends.numpy, artifact_dir=tmp_path)
+    cold = compile_shared(fr.targets.numpy, artifact_dir=tmp_path)
+    warm = compile_shared(fr.targets.numpy, artifact_dir=tmp_path)
 
     assert cold.artifact is not None
     assert warm.artifact is not None
     assert not cold.artifact.cache_hit
     assert warm.artifact.cache_hit
-    assert cold.module.source_code == warm.module.source_code
+    assert (
+        cold.inspect.sources[cold.backend.name]
+        == warm.inspect.sources[warm.backend.name]
+    )
 
 
 def test_cse_preserves_numpy_casadi_and_jax_values_and_derivatives() -> None:
@@ -96,9 +105,9 @@ def test_cse_preserves_numpy_casadi_and_jax_values_and_derivatives() -> None:
     models = {
         name: compile_shared(backend)
         for name, backend in (
-            ("numpy", fr.backends.numpy),
-            ("casadi", fr.backends.casadi),
-            ("jax", fr.backends.jax),
+            ("numpy", fr.targets.numpy),
+            ("casadi", fr.targets.casadi),
+            ("jax", fr.targets.jax),
         )
     }
     for model in models.values():
@@ -161,16 +170,17 @@ def test_cse_does_not_merge_different_signal_paths() -> None:
     def DistinctSystem() -> None:
         left = fr.input("left", (1,))
         right = fr.input("right", (1,))
-        block = DistinctInputs(name="distinct")
+        block = DistinctInputs("distinct")
         left >> block.left
         right >> block.right
         fr.export(left_sin=block.left_sin, right_sin=block.right_sin)
 
-    builder = DistinctSystem(name="Root")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.jax, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, builder))
-    full_block = model.module.source_code.split("def _block_Root_distinct__phase2", 1)[
-        1
-    ].split("def _block_Root_distinct_final__phase2", 1)[0]
+    builder = DistinctSystem.build("Root")
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        builder, target=fr.targets.jax
+    )
+    source = model.inspect.sources[model.backend.name]
+    full_block = source.split("def _block_Root_distinct__phase2", 1)[1].split(
+        "def _block_Root_distinct_final__phase2", 1
+    )[0]
     assert full_block.count("jnp.sin(") == 2

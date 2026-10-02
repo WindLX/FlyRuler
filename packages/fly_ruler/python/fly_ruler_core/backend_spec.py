@@ -14,17 +14,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Generic, NoReturn, Protocol, TypeVar
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 from ._core import PyCompiledPlan
-from .artifacts import GeneratedModule, ResourceMap
 from .basic import SO3Integrator
+from .codegen import BackendProgram, ResourceMap
 
 ArrayT = TypeVar("ArrayT")
 """后端数组类型变量，由具体后端绑定到对应的数组实现。"""
 
 if TYPE_CHECKING:
     from .runtime.backend import BuildValue, NumpyArray
+    from .runtime.model import ModelDescription
 
 
 class BackendGenerator(Protocol[ArrayT]):
@@ -33,11 +34,12 @@ class BackendGenerator(Protocol[ArrayT]):
     def compile(
         self,
         plan: PyCompiledPlan,
+        description: ModelDescription,
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
-    ) -> GeneratedModule[ArrayT]:
+    ) -> BackendProgram[ArrayT]:
         """把编译计划降级为指定后端方言的生成模块。
 
         Args:
@@ -55,9 +57,12 @@ class BackendGenerator(Protocol[ArrayT]):
     def restore(
         self,
         plan: PyCompiledPlan,
+        description: ModelDescription,
         source_code: str,
         resource_map: ResourceMap | None = None,
-    ) -> GeneratedModule[ArrayT]:
+        dt: float = 0.01,
+        build_casadi_functions: bool = True,
+    ) -> BackendProgram[ArrayT]:
         """用已有源码恢复生成模块，而不重新生成代码。
 
         Args:
@@ -317,166 +322,4 @@ class Backend(Generic[ArrayT]):
         return self.codegen_factory()
 
 
-@dataclass(frozen=True)
-class MissingBackend(Generic[ArrayT]):
-    """可选后端未安装时代替它的占位对象。
-
-    Args:
-        name: 缺失的后端名称，如 "jax"、"casadi"。
-    """
-
-    name: str
-    """缺失的后端名称。"""
-
-    def _raise(self) -> NoReturn:
-        install_target = (
-            "fly-ruler" if self.name == "casadi" else f"fly-ruler[{self.name}]"
-        )
-        raise ImportError(
-            f"Backend '{self.name}' is not available. "
-            f"Install it with 'pip install {install_target}'."
-        )
-
-    @property
-    def runtime(self) -> RuntimeOps[ArrayT]:
-        """占位实现，访问时提示安装缺失后端。
-
-        Returns:
-            运行时操作实例，但占位实现不会正常返回。
-
-        Raises:
-            ImportError: 后端依赖未安装。
-        """
-        self._raise()
-
-    def array(self, data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT:
-        """占位实现，提示安装缺失后端。
-
-        Args:
-            data: 数组初值。
-            shape: 目标形状。
-
-        Returns:
-            后端原生数组，但占位实现不会正常返回。
-
-        Raises:
-            ImportError: 后端依赖未安装。
-        """
-        self._raise()
-
-    def zeros(self, shape: tuple[int, ...]) -> ArrayT:
-        """占位实现，提示安装缺失后端。
-
-        Args:
-            shape: 数组形状。
-
-        Returns:
-            全零数组，但占位实现不会正常返回。
-
-        Raises:
-            ImportError: 后端依赖未安装。
-        """
-        self._raise()
-
-    def flatten(self, x: ArrayT) -> ArrayT:
-        """占位实现，提示安装缺失后端。
-
-        Args:
-            x: 输入数组。
-
-        Returns:
-            一维数组，但占位实现不会正常返回。
-
-        Raises:
-            ImportError: 后端依赖未安装。
-        """
-        self._raise()
-
-    def reshape(self, x: ArrayT, shape: tuple[int, ...]) -> ArrayT:
-        """占位实现，提示安装缺失后端。
-
-        Args:
-            x: 输入数组。
-            shape: 目标形状。
-
-        Returns:
-            重排后的数组，但占位实现不会正常返回。
-
-        Raises:
-            ImportError: 后端依赖未安装。
-        """
-        self._raise()
-
-    def slice(self, x: ArrayT, start: int, stop: int) -> ArrayT:
-        """占位实现，提示安装缺失后端。
-
-        Args:
-            x: 输入数组。
-            start: 起始下标（含）。
-            stop: 结束下标（不含）。
-
-        Returns:
-            切片结果，但占位实现不会正常返回。
-
-        Raises:
-            ImportError: 后端依赖未安装。
-        """
-        self._raise()
-
-    def size(self, x: ArrayT) -> int:
-        """占位实现，提示安装缺失后端。
-
-        Args:
-            x: 输入数组。
-
-        Returns:
-            元素个数，但占位实现不会正常返回。
-
-        Raises:
-            ImportError: 后端依赖未安装。
-        """
-        self._raise()
-
-    def concatenate(self, arrays: list[ArrayT], axis: int = 0) -> ArrayT:
-        """占位实现，提示安装缺失后端。
-
-        Args:
-            arrays: 待拼接的数组列表。
-            axis: 拼接轴，默认 0。
-
-        Returns:
-            拼接结果，但占位实现不会正常返回。
-
-        Raises:
-            ImportError: 后端依赖未安装。
-        """
-        self._raise()
-
-    def to_numpy(self, data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray:
-        """占位实现，提示安装缺失后端。
-
-        Args:
-            data: 待转换的值。
-            copy: 是否返回可写副本，默认 True。
-
-        Returns:
-            NumPy 数组，但占位实现不会正常返回。
-
-        Raises:
-            ImportError: 后端依赖未安装。
-        """
-        self._raise()
-
-    def create_codegen(self) -> BackendGenerator[ArrayT]:
-        """占位实现，提示安装缺失后端。
-
-        Returns:
-            模块生成器，但占位实现不会正常返回。
-
-        Raises:
-            ImportError: 后端依赖未安装。
-        """
-        self._raise()
-
-
-__all__ = ["Backend", "BackendGenerator", "MissingBackend", "RuntimeOps"]
+__all__ = ["Backend", "BackendGenerator", "RuntimeOps"]

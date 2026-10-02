@@ -45,4 +45,4 @@ def discrete_fn(
         t_step + _DT, x_next, xd, u_flat, p_flat)
     xd_next, y, effects = _finalize_fn(
         t_step + _DT, x_next, xd, u_flat, p_flat)
-    return x_next, xd_next, y, effects
+    return DiscreteResult(x_next, xd_next, y, effects)

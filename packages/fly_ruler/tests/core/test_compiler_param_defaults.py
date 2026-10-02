@@ -59,10 +59,10 @@ def ParamDefaultsComp():
 def test_build_p_uses_declared_param_defaults() -> None:
     @fr.system
     def Sys():
-        ParamDefaultsComp(name="block")
+        ParamDefaultsComp("block")
         fr.export()
 
-    ir = Sys(name="default_param_test")
+    ir = Sys.build("default_param_test")
     model = _compile(ir)
 
     p = model.p.build()
@@ -73,10 +73,10 @@ def test_build_p_uses_declared_param_defaults() -> None:
 def test_build_p_overrides_only_provided_params() -> None:
     @fr.system
     def Sys():
-        ParamDefaultsComp(name="block")
+        ParamDefaultsComp("block")
         fr.export()
 
-    ir = Sys(name="default_param_override_test")
+    ir = Sys.build("default_param_override_test")
     model = _compile(ir)
 
     p = model.p.build({"Root.block::gain": np.array([4.0])})
@@ -90,10 +90,10 @@ def test_large_param_default_is_externalized_but_builds_normally() -> None:
 
     @fr.system
     def Sys():
-        LargeParam(name="block")
+        LargeParam("block")
         fr.export()
 
-    builder = Sys(name="Root")
+    builder = Sys.build("Root")
     schema = PAYLOADS.for_json(builder._artifact_schema(include_exprs=False))
     default_value = schema["blocks"]["Root.block"]["params"]["big"]["default_value"]
     assert default_value["__flyruler_payload__"] == "external_array"

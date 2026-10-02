@@ -466,10 +466,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["inputs"], "u", dim=[3], dtype="Float")
 
     def test_input_with_dtype(self) -> None:
@@ -480,10 +480,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["inputs"], "cmd", dim=[4], dtype="Bool")
 
     def test_input_in_system_scope(self) -> None:
@@ -492,7 +492,7 @@ class TestPortDeclaration:
             fr.input("ref", (3,))
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(schema["system_inputs"], "ref", dim=[3], dtype="Float")
 
     def test_input_normalizes_bare_int(self) -> None:
@@ -505,10 +505,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["inputs"], "u", dim=[3], dtype="Float")
 
     # ---- state ----
@@ -521,10 +521,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["states"], "x", dim=[3], dtype="Float")
 
     def test_state_normalizes_bare_int(self) -> None:
@@ -535,10 +535,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["states"], "x", dim=[5], dtype="Float")
 
     def test_state_default_manifold_is_euclidean(self) -> None:
@@ -549,10 +549,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         port = _assert_port(schema["blocks"]["Root.b"]["states"], "x")
         assert port["manifold"] == "Euclidean"
 
@@ -564,10 +564,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         port = _assert_port(schema["blocks"]["Root.b"]["states"], "q")
         assert port["manifold"] == "SO3"
         assert port["representation"] == "Quaternion"
@@ -580,10 +580,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         port = _assert_port(schema["blocks"]["Root.b"]["states"], "rotation_matrix")
         assert port["manifold"] == "SO3"
         assert port["representation"] == "RotationMatrix"
@@ -597,11 +597,11 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
         with pytest.raises(ValueError, match="unit-quaternion|rotation-matrix"):
-            fr.Compiler(fr.CompilerSpec()).compile(S())
+            fr.Compiler(fr.CompilerSpec()).compile(S.build("S"))
 
     # ---- dstate ----
 
@@ -613,10 +613,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["discrete_states"],
             "counter",
@@ -632,10 +632,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["discrete_states"], "mem", dim=[2], dtype="Float"
         )
@@ -650,10 +650,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["params"], "k", dim=[1], dtype="Float")
 
     def test_param_dim_from_vector_default(self) -> None:
@@ -664,10 +664,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["params"], "gains", dim=[3], dtype="Float"
         )
@@ -680,10 +680,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["params"], "M", dim=[2, 2], dtype="Float"
         )
@@ -696,10 +696,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["params"], "arr", dim=[3], dtype="Float"
         )
@@ -712,10 +712,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["params"], "vec", dim=[5], dtype="Float"
         )
@@ -727,11 +727,11 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
         with pytest.raises(TypeError, match="requires either dim or default"):
-            S(name="Root")
+            S.build("Root")
 
     # ---- output ----
 
@@ -743,10 +743,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(schema["blocks"]["Root.b"]["outputs"], "y", dim=[3], dtype="Float")
 
     def test_output_infers_from_expression(self) -> None:
@@ -757,10 +757,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "shifted", dim=[3], dtype="Float"
         )
@@ -772,10 +772,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         # NOTE: current impl returns (1,) for scalars; IDEAL spec says ()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "bias", dim=[1], dtype="Float"
@@ -788,10 +788,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "vec", dim=[3], dtype="Float"
         )
@@ -803,10 +803,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "mat", dim=[2, 2], dtype="Float"
         )
@@ -818,10 +818,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "flag", dim=[1], dtype="Bool"
         )
@@ -834,10 +834,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "forced", dim=[2], dtype="Bool"
         )
@@ -850,10 +850,10 @@ class TestPortDeclaration:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(
             schema["blocks"]["Root.b"]["outputs"], "as_bool", dim=[3], dtype="Bool"
         )
@@ -880,11 +880,11 @@ class TestBlockSemantics:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Integrator(name="plant")
+            b = Integrator("plant")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([3.0])})
         xdot, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -912,11 +912,11 @@ class TestBlockSemantics:
         @fr.system
         def S():
             f = fr.input("f", (1,))
-            sm = SpringMass(name="plant")
+            sm = SpringMass("plant")
             fr.connect(f, sm.f)
             fr.export(pos_out=sm.pos, vel_out=sm.vel)
 
-        model = _compile(S(name="spring_mass"))
+        model = _compile(S.build("spring_mass"))
         u_flat = model.u.build({"f": np.array([0.0])})
         x_flat = model.x.build({"x": np.array([1.0]), "xv": np.array([0.0])})
         p_flat = model.p.build(
@@ -948,11 +948,11 @@ class TestBlockSemantics:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = GainInt(name="plant")
+            b = GainInt("plant")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([4.0])})
         xdot, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -977,11 +977,11 @@ class TestBlockSemantics:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Counter(name="counter")
+            b = Counter("counter")
             fr.connect(u, b.inc)
             fr.export(y=b.out)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([1.0])})
         xd_flat = model.xd.build({"count": np.array([5.0])})
 
@@ -1005,10 +1005,10 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            dc = DualCounter(name="dc")
+            dc = DualCounter("dc")
             fr.export(sum=dc.sum)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         xd_flat = model.xd.build({"a": np.array([0.0]), "b": np.array([10.0])})
 
         _, xd_next, y_flat, _ = model.continuous_fn(
@@ -1034,10 +1034,10 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            NormBlock(name="nb")
+            NormBlock("nb")
             fr.export()
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         x_flat = model.x.build({"q": np.array([3.0, 4.0])})
 
         x, xd, y, effects = model.discrete_fn(
@@ -1060,10 +1060,10 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            ClampBlock(name="cb")
+            ClampBlock("cb")
             fr.export()
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         x_flat = model.x.build({"x": np.array([1.0])})
 
         x, xd, y, effects = model.discrete_fn(
@@ -1087,10 +1087,10 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            Energy(name="e")
+            Energy("e")
             fr.export()
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         x_flat = model.x.build({"x": np.array([3.0])})
 
         _, _, _, effects_flat = model.continuous_fn(
@@ -1115,10 +1115,10 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            MultiEffects(name="me")
+            MultiEffects("me")
             fr.export()
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         x_flat = model.x.build({"v": np.array([10.0])})
         p_flat = model.p.build({"m": np.array([2.0])})
 
@@ -1149,11 +1149,11 @@ class TestBlockSemantics:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Combined(name="cb")
+            b = Combined("cb")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([2.0])})
         x_flat = model.x.build({"x": np.array([3.0])})
 
@@ -1185,11 +1185,11 @@ class TestBlockSemantics:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Hybrid(name="hybrid")
+            b = Hybrid("hybrid")
             fr.connect(u, b.u)
             fr.export(x_out=b.x_out, d_out=b.d_out)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([1.0])})
         x_flat = model.x.build({"x": np.array([10.0])})
         xd_flat = model.xd.build({"d": np.array([100.0])})
@@ -1217,10 +1217,10 @@ class TestBlockSemantics:
 
         @fr.system
         def S():
-            FullBlock(name="fb")
+            FullBlock("fb")
             fr.export()
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         x_flat = model.x.build({"q": np.array([1.0, 0.0])})
 
         _, _, _, effects_flat = model.continuous_fn(
@@ -1267,13 +1267,13 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            src = Src(name="src")
-            dst = Dst(name="dst")
+            src = Src("src")
+            dst = Dst("dst")
             fr.connect(u, src.u)
             fr.connect(src.y, dst.v)
             fr.export(z=dst.z)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([3.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -1298,13 +1298,13 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            src = Src(name="src")
-            dst = Dst(name="dst")
+            src = Src("src")
+            dst = Dst("dst")
             u >> src.u
             src.y >> dst.v
             fr.export(z=dst.z)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([2.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -1336,16 +1336,16 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            a = Src(name="a")
-            b = Mid(name="b")
-            c = Dst(name="c")
+            a = Src("a")
+            b = Mid("b")
+            c = Dst("c")
             fr.connect(u, a.u)
             # Chain using output ports as sources:
             a.y >> b.v
             b.w >> c.x
             fr.export(z=c.z)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([0.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -1366,11 +1366,11 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            dst = Dst(name="dst")
+            dst = Dst("dst")
             (u + 1.0) >> dst.v
             fr.export(z=dst.z)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([5.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -1390,11 +1390,11 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            g = Gain(name="g")
+            g = Gain("g")
             fr.connect(u + fr.math.vector([3.0]), g.v)
             fr.export(y=g.y)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([2.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -1414,11 +1414,11 @@ class TestConnections:
         @fr.system
         def S():
             u = fr.input("u", (2,))
-            p = Pass(name="p")
+            p = Pass("p")
             fr.connect(u, p.u)
             fr.export(y=p.y)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([7.0, 8.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -1447,11 +1447,11 @@ class TestSystemDeclaration:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = B(name="b")
+            b = B("b")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(schema["system_outputs"], "y", dim=[1], dtype="Float")
 
     def test_export_multiple(self) -> None:
@@ -1464,11 +1464,11 @@ class TestSystemDeclaration:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = B(name="b")
+            b = B("b")
             fr.connect(u, b.u)
             fr.export(a=b.a, b=b.b)
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         outputs = schema["system_outputs"]
         _assert_port(outputs, "a")
         _assert_port(outputs, "b")
@@ -1482,11 +1482,11 @@ class TestSystemDeclaration:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = B(name="b")
+            b = B("b")
             fr.connect(u, b.u)
             fr.export(scaled=b.y * 2.0)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([3.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -1502,7 +1502,7 @@ class TestSystemDeclaration:
         def S():
             fr.export(answer=42.0)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
             model.x.build(),
@@ -1517,7 +1517,7 @@ class TestSystemDeclaration:
         def S():
             pass
 
-        model = _compile(S(name="empty"))
+        model = _compile(S.build("empty"))
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
             model.x.build(),
@@ -1533,7 +1533,7 @@ class TestSystemDeclaration:
             fr.input("cmd", (3,), dtype="Bool")
             fr.export()
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         _assert_port(schema["system_inputs"], "cmd", dim=[3], dtype="Bool")
 
 
@@ -1554,11 +1554,11 @@ class TestSubsystem:
         @fr.system
         def Outer():
             u = fr.input("u", (1,))
-            inner = Inner(name="inner")
+            inner = Inner("inner")
             u >> inner.x
             fr.export(out=inner.y)
 
-        schema = Outer(name="Root")._artifact_schema()
+        schema = Outer.build("Root")._artifact_schema()
         assert "subsystems" in schema
         assert any(s["name"] == "inner" for s in schema.get("subsystems", []))
 
@@ -1571,11 +1571,11 @@ class TestSubsystem:
         @fr.system
         def Outer():
             ref = fr.input("ref", (1,))
-            inner = Inner(name="inner")
+            inner = Inner("inner")
             ref >> inner.err
             fr.export(cmd=inner.cmd)
 
-        model = _compile(Outer(name="sys"))
+        model = _compile(Outer.build("sys"))
         u_flat = model.u.build({"ref": np.array([3.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -1595,18 +1595,18 @@ class TestSubsystem:
         @fr.system
         def Middle():
             x = fr.input("x", (1,))
-            inner = Inner(name="inner")
+            inner = Inner("inner")
             x >> inner.x
             fr.export(y=inner.y)
 
         @fr.system
         def Outer():
             u = fr.input("u", (1,))
-            mid = Middle(name="mid")
+            mid = Middle("mid")
             u >> mid.x
             fr.export(out=mid.y)
 
-        model = _compile(Outer(name="sys"))
+        model = _compile(Outer.build("sys"))
         u_flat = model.u.build({"u": np.array([5.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -1633,11 +1633,11 @@ class TestErrorPaths:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
         with pytest.raises(TypeError, match="requires either dim or default"):
-            S(name="Root")
+            S.build("Root")
 
     def test_ragged_sequence_inference(self) -> None:
         @fr.block
@@ -1646,11 +1646,11 @@ class TestErrorPaths:
 
         @fr.system
         def S():
-            B(name="b")
+            B("b")
             fr.export()
 
         with pytest.raises(TypeError, match="ragged"):
-            S(name="Root")
+            S.build("Root")
 
     def test_block_without_key_requires_explicit(self) -> None:
         @fr.block
@@ -1663,8 +1663,8 @@ class TestErrorPaths:
             B()
             fr.export()
 
-        with pytest.raises(TypeError, match="requires an explicit name"):
-            S()
+        with pytest.raises(TypeError, match="instance_name"):
+            S.build("S")
 
     def test_invalid_dim_negative(self) -> None:
         @fr.system
@@ -1672,7 +1672,7 @@ class TestErrorPaths:
             fr.input("u", (-3,))
 
         with pytest.raises(TypeError, match="non-negative"):
-            S(name="Root")
+            S.build("Root")
 
     def test_invalid_dim_too_many_dims(self) -> None:
         @fr.system
@@ -1680,7 +1680,7 @@ class TestErrorPaths:
             fr.input("u", (3, 4, 5))
 
         with pytest.raises(TypeError, match="scalar/vector/matrix"):
-            S(name="Root")
+            S.build("Root")
 
     def test_export_outside_system_is_error(self) -> None:
         @fr.block
@@ -1712,11 +1712,11 @@ class TestRuntimeExecution:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Integrator(name="int")
+            b = Integrator("int")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([2.0])})
         x_flat = model.x.build({"x": np.array([10.0])})
 
@@ -1741,11 +1741,11 @@ class TestRuntimeExecution:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            b = Integrator(name="int")
+            b = Integrator("int")
             fr.connect(u, b.u)
             fr.export(y=b.y)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([2.0])})
         x_flat = model.x.build({"x": np.array([10.0])})
 
@@ -1771,10 +1771,10 @@ class TestRuntimeExecution:
 
         @fr.system
         def S():
-            Normalizer(name="n")
+            Normalizer("n")
             fr.export()
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         x_flat = model.x.build({"q": np.array([3.0, 4.0])})
 
         x, xd, y, effects = model.discrete_fn(
@@ -1801,13 +1801,13 @@ class TestRuntimeExecution:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            a = A(name="a")
-            b = B(name="b")
+            a = A("a")
+            b = B("b")
             fr.connect(u, a.u)
             fr.connect(a.y, b.v)
             fr.export(z=b.z)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([5.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),
@@ -1828,11 +1828,11 @@ class TestRuntimeExecution:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            g = Gain(name="g")
+            g = Gain("g")
             fr.connect(u, g.u)
             fr.export(y=g.y)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([4.0])})
 
         p_flat = model.p.build()
@@ -1866,11 +1866,11 @@ class TestRuntimeExecution:
         @fr.system
         def S():
             u = fr.input("u", (1,))
-            acc = Accumulator(name="acc")
+            acc = Accumulator("acc")
             fr.connect(u, acc.inc)
             fr.export(y=acc.out)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"u": np.array([5.0])})
         xd_flat = model.xd.build({"total": np.array([100.0])})
 
@@ -1888,7 +1888,7 @@ class TestRuntimeExecution:
         def S():
             pass
 
-        model = _compile(S(name="empty"))
+        model = _compile(S.build("empty"))
         xdot, xd_next, y_flat, effects_flat = model.continuous_fn(
             np.array([0.0]),
             model.x.build(),
@@ -1925,13 +1925,13 @@ class TestResource:
         @fr.system
         def S():
             alpha = fr.input("alpha", (1,))
-            lk = Lookup(name="lk")
+            lk = Lookup("lk")
             fr.connect(alpha, lk.alpha)
             fr.export(cl=lk.cl)
 
-        schema = S(name="Root")._artifact_schema()
+        schema = S.build("Root")._artifact_schema()
         assert any("cl" in p for p in schema["resources"])
-        resource_paths = S(name="Root2").resource_paths
+        resource_paths = S.build("Root2").resource_paths
         assert any("cl" in p for p in resource_paths), (
             f"resource 'cl' not in {resource_paths}"
         )
@@ -1951,11 +1951,11 @@ class TestResource:
         @fr.system
         def S():
             alpha = fr.input("alpha", (1,))
-            lk = Lookup(name="lk")
+            lk = Lookup("lk")
             fr.connect(alpha, lk.alpha)
             fr.export(cl=lk.cl)
 
-        model = _compile(S(name="sys"))
+        model = _compile(S.build("sys"))
         u_flat = model.u.build({"alpha": np.array([0.5])})
         # Pass resource_data to continuous_fn for the interpolator lookup
         _, _, y_flat, _ = model.continuous_fn(
@@ -1995,11 +1995,11 @@ class TestIntegration:
         @fr.system
         def ClosedLoop():
             ref = fr.input("ref", (1,))
-            plant = SpringMass(name="plant")
+            plant = SpringMass("plant")
             ref >> plant.f
             fr.export(x_out=plant.pos, v_out=plant.vel, energy_out=plant.energy)
 
-        model = _compile(ClosedLoop(name="cl"))
+        model = _compile(ClosedLoop.build("cl"))
         u_flat = model.u.build({"ref": np.array([0.0])})
         x_flat = model.x.build({"x": np.array([1.0]), "xv": np.array([0.0])})
         p_flat = model.p.build(
@@ -2039,13 +2039,13 @@ class TestIntegration:
         @fr.system
         def Feedforward():
             ref = fr.input("ref", (1,))
-            plant = Plant(name="plant")
-            ctrl = Controller(name="ctrl")
+            plant = Plant("plant")
+            ctrl = Controller("ctrl")
             ref >> ctrl.e
             ctrl.cmd >> plant.u
             fr.export(y=plant.y)
 
-        model = _compile(Feedforward(name="ff"))
+        model = _compile(Feedforward.build("ff"))
         u_flat = model.u.build({"ref": np.array([5.0])})
         x_flat = model.x.build({"x": np.array([0.0])})
         p_flat = model.p.build({"kp": np.array([2.0])})
@@ -2077,15 +2077,15 @@ class TestIntegration:
         def Calc():
             u1 = fr.input("u1", (1,))
             u2 = fr.input("u2", (1,))
-            add = Adder(name="add")
-            mul = Multiplier(name="mul")
+            add = Adder("add")
+            mul = Multiplier("mul")
             fr.connect(u1, add.a)
             fr.connect(u2, add.b)
             fr.connect(add.sum, mul.x)
             fr.connect(u2, mul.y)
             fr.export(s=add.sum, p=mul.prod)
 
-        model = _compile(Calc(name="calc"))
+        model = _compile(Calc.build("calc"))
         u_flat = model.u.build({"u1": np.array([3.0]), "u2": np.array([4.0])})
         _, _, y_flat, _ = model.continuous_fn(
             np.array([0.0]),

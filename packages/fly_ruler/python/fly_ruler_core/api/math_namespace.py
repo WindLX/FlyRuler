@@ -37,7 +37,7 @@ type _MathOperand = PySignal | ArrayLike
 type _ArrayConstructorInput = ArrayLike | Sequence[object]
 
 
-class MathNamespace:
+class _MathNamespace:
     """数学运算命名空间，通过 `fr.math` 访问。
 
     方法在构图阶段生成 lazy 表达式，不立即求值；具体数值语义由各后端
@@ -77,7 +77,7 @@ class MathNamespace:
         Returns:
             PySignal: 计算结果信号。
         """
-        MathNamespace._warn_large_literal(data, op="fr.math.vector")
+        _MathNamespace._warn_large_literal(data, op="fr.math.vector")
         return expr("vector", data)
 
     def matrix(self, data: _ArrayConstructorInput) -> PySignal:
@@ -89,7 +89,7 @@ class MathNamespace:
         Returns:
             PySignal: 计算结果信号。
         """
-        MathNamespace._warn_large_literal(data, op="fr.math.matrix")
+        _MathNamespace._warn_large_literal(data, op="fr.math.matrix")
         return expr("matrix", data)
 
     def scalar(self, value: float) -> PySignal:
@@ -526,7 +526,7 @@ class MathNamespace:
         Returns:
             PySignal: 计算结果信号。
         """
-        return expr("smooth_abs", x, MathNamespace._positive_epsilon(epsilon))
+        return expr("smooth_abs", x, _MathNamespace._positive_epsilon(epsilon))
 
     def smooth_norm(self, x: _MathOperand, *, epsilon: float) -> PySignal:
         """计算光滑近似的欧几里得范数。
@@ -538,7 +538,7 @@ class MathNamespace:
         Returns:
             PySignal: 计算结果信号。
         """
-        return expr("smooth_norm", x, MathNamespace._positive_epsilon(epsilon))
+        return expr("smooth_norm", x, _MathNamespace._positive_epsilon(epsilon))
 
     def smooth_positive(self, x: _MathOperand, *, epsilon: float) -> PySignal:
         """计算光滑近似的 `max(x, 0)`。
@@ -550,7 +550,7 @@ class MathNamespace:
         Returns:
             PySignal: 计算结果信号。
         """
-        return expr("smooth_positive", x, MathNamespace._positive_epsilon(epsilon))
+        return expr("smooth_positive", x, _MathNamespace._positive_epsilon(epsilon))
 
     def smooth_clip(
         self,
@@ -572,7 +572,7 @@ class MathNamespace:
             PySignal: 计算结果信号。
         """
         return expr(
-            "smooth_clip", x, lower, upper, MathNamespace._positive_epsilon(epsilon)
+            "smooth_clip", x, lower, upper, _MathNamespace._positive_epsilon(epsilon)
         )
 
     def regularized_divide(
@@ -596,7 +596,7 @@ class MathNamespace:
             "regularized_divide",
             numerator,
             denominator,
-            MathNamespace._positive_epsilon(epsilon),
+            _MathNamespace._positive_epsilon(epsilon),
         )
 
     def smooth_sqrt(self, x: _MathOperand, *, epsilon: float) -> PySignal:
@@ -609,7 +609,7 @@ class MathNamespace:
         Returns:
             PySignal: 计算结果信号。
         """
-        return expr("smooth_sqrt", x, MathNamespace._positive_epsilon(epsilon))
+        return expr("smooth_sqrt", x, _MathNamespace._positive_epsilon(epsilon))
 
     def power(self, x: _MathOperand, y: _MathOperand) -> PySignal:
         """计算逐元素幂。
@@ -1173,11 +1173,5 @@ class MathNamespace:
 
 
 # 单例实例
-math = MathNamespace()
+math = _MathNamespace()
 """`fr.math` 暴露的数学运算命名空间单例。"""
-
-
-__all__ = [
-    "MathNamespace",
-    "math",
-]

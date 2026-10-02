@@ -15,14 +15,14 @@ if TYPE_CHECKING:
         assert_type(fr.backends.jax, Backend[JaxArray])
         assert_type(fr.backends.casadi, Backend[CasadiArray])
 
-        numpy_model = fr.Compiler(fr.CompilerSpec(backend=fr.backends.numpy)).compile(
-            builder
+        numpy_model = fr.Compiler(fr.CompilerSpec()).compile(
+            builder, target=fr.targets.numpy
         )
-        jax_model = fr.Compiler(fr.CompilerSpec(backend=fr.backends.jax)).compile(
-            builder
+        jax_model = fr.Compiler(fr.CompilerSpec()).compile(
+            builder, target=fr.targets.jax
         )
-        casadi_model = fr.Compiler(fr.CompilerSpec(backend=fr.backends.casadi)).compile(
-            builder
+        casadi_model = fr.Compiler(fr.CompilerSpec()).compile(
+            builder, target=fr.targets.casadi
         )
 
         assert_type(numpy_model, CompiledModel[NumpyArray])

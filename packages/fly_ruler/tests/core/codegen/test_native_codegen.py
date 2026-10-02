@@ -3,22 +3,20 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
-from typing import Any
 from unittest.mock import patch
 
 import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core.codegen import NativeCodegenSpec, codegen
-from fly_ruler_core.codegen.casadi.functions import load_or_create_casadi_functions
+from numpy.typing import NDArray
 
 
 def _make_model(
-    *, cache_policy: fr.ArtifactCachePolicy = "reuse", artifact_dir=None
-) -> fr.CompiledModel[Any]:
+    *, cache_policy: fr.ArtifactCachePolicy = "reuse", artifact_dir: Path | None = None
+) -> fr.CasadiModel:
     @fr.block
-    def Plant():
+    def Plant() -> None:
         u = fr.input("u", 1)
         x = fr.state("x", 1)
         gain = fr.param("gain", default=[-2.0])
@@ -33,40 +31,53 @@ def _make_model(
         fr.dynamics({x: gain * x + u + interpolated})
 
     @fr.system
-    def Sys():
+    def Sys() -> None:
         u = fr.input("u", 1)
-        plant = Plant(name="plant")
+        plant = Plant("plant")
         u >> plant.u
         fr.export(y=plant.y)
 
     return fr.Compiler(
         fr.CompilerSpec(
-            backend=fr.backends.casadi,
             integrator="rk4",
             dt=0.01,
             cache_policy=cache_policy,
             artifact_dir=artifact_dir or fr.CompilerSpec().artifact_dir,
         )
-    ).compile(Sys())
+    ).compile(Sys.build("Sys"), target=fr.targets.casadi)
 
 
-def _vectors(model: fr.CompiledModel[Any]) -> tuple[Any, Any, Any, Any]:
+def _vectors(
+    model: fr.CasadiModel,
+) -> tuple[
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.float64],
+]:
     x = model.x.build({"Root.plant::x": [1.0]})
     xd = model.xd.build()
     u = model.u.build({"Root::u": [0.5]})
     p = model.p.build({"Root.plant::gain": [-2.0]})
-    return x, xd, u, p
+    return (
+        np.asarray(x, dtype=np.float64).reshape(-1),
+        np.asarray(xd, dtype=np.float64).reshape(-1),
+        np.asarray(u, dtype=np.float64).reshape(-1),
+        np.asarray(p, dtype=np.float64).reshape(-1),
+    )
 
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
-def test_native_discrete_outputs_match_casadi(tmp_path) -> None:
+def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
     model = _make_model(artifact_dir=tmp_path / "cache")
-    continuous_function, _, discrete_function = load_or_create_casadi_functions(model)
+    continuous_function = model.function_set.continuous
+    discrete_function = model.function_set.discrete
     assert continuous_function.sz_arg() > continuous_function.n_in()
     assert continuous_function.sz_res() > continuous_function.n_out()
     assert discrete_function.sz_arg() > discrete_function.n_in()
     assert discrete_function.sz_res() > discrete_function.n_out()
-    native = codegen(model, NativeCodegenSpec())
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    native = compiler.convert(model, target=fr.targets.NativeTarget())
 
     x, xd, u, p = _vectors(model)
 
@@ -91,11 +102,11 @@ def test_native_discrete_outputs_match_casadi(tmp_path) -> None:
     assert model.n_e == 1
     assert native.n_e == 1
     manifest = json.loads(native.artifact.manifest_path.read_text(encoding="utf-8"))
-    assert manifest["schema_version"] == 2
+    assert manifest["schema_version"] == 3
     assert manifest["key"] == native.artifact.key
     assert manifest["metadata"]["module_name"].startswith("_fly_ruler_native_")
-    assert native.artifact.dependency("backend").key == model.artifact.key
-    assert native.artifact.file(fr.ArtifactFile.COMPILED_PLAN).is_file()
+    assert model.artifact is not None
+    assert native.artifact.dependency("program").key == model.artifact.key
     wrapper = native.artifact.file(fr.ArtifactFile.WRAPPER_SOURCE).read_text(
         encoding="utf-8"
     )
@@ -119,34 +130,35 @@ def test_native_discrete_outputs_match_casadi(tmp_path) -> None:
         "fly_ruler_core.codegen.casadi.native.generate_native_code",
         side_effect=AssertionError("native generation must not run on a cache hit"),
     ):
-        cached = codegen(model, NativeCodegenSpec())
+        cached = compiler.convert(model, target=fr.targets.NativeTarget())
     assert cached.artifact is not None
     assert cached.artifact.cache_hit
 
-    restored = codegen(model, NativeCodegenSpec(cache_policy="readonly"))
-    restored_x, _, _, _ = restored.discrete_fn(0.0, x, xd, u, p)
+    restored = fr.Compiler(
+        fr.CompilerSpec(artifact_dir=tmp_path / "cache", cache_policy="readonly")
+    ).convert(model, target=fr.targets.NativeTarget())
+    restored_x = restored.discrete_fn(0.0, x, xd, u, p).x_next
     np.testing.assert_allclose(restored_x, x_next)
 
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
-def test_memory_model_requires_off_native_codegen(tmp_path) -> None:
+def test_memory_model_requires_off_native_codegen(tmp_path: Path) -> None:
     model = _make_model(cache_policy="off")
     assert model.artifact is None
-    with pytest.raises(ValueError, match="requires a CasADi backend artifact"):
-        codegen(model, NativeCodegenSpec())
-    native = codegen(model, NativeCodegenSpec(cache_policy="off"))
+    native = fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
+        model, target=fr.targets.NativeTarget()
+    )
     assert native.artifact is None
 
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
-def test_native_vectorized_discrete_outputs_are_batched_arrays(tmp_path) -> None:
+def test_native_vectorized_discrete_outputs_are_batched_arrays(
+    tmp_path: Path,
+) -> None:
     model = _make_model(artifact_dir=tmp_path / "cache")
-    native = codegen(
+    native = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache")).convert(
         model,
-        NativeCodegenSpec(
-            batch_size=4,
-            num_threads=2,
-        ),
+        target=fr.targets.NativeBatchTarget(batch_size=4, num_threads=2),
     )
 
     x_single, xd_single, u_single, p_single = _vectors(model)
@@ -159,7 +171,8 @@ def test_native_vectorized_discrete_outputs_are_batched_arrays(tmp_path) -> None
     expected_x, expected_xd, expected_y, expected_effects = model.discrete_fn(
         0.0, x_single, xd_single, u_single, p_single
     )
-    x_next, xd_next, y, effects = native.discrete_fn(0.0, x, xd, u, p)
+    result = native.discrete_fn(0.0, x, xd, u, p)
+    x_next, xd_next, y, effects = result
 
     assert x_next.shape == (4, model.n_x)
     assert xd_next.shape == (4, model.n_xd)
@@ -179,23 +192,30 @@ def test_native_codegen_reports_cmake_output_and_warm_cache(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     model = _make_model(artifact_dir=tmp_path / "artifacts")
-    native = codegen(model, NativeCodegenSpec(verbosity="debug", color=False))
+    native = fr.Compiler(
+        fr.CompilerSpec(
+            artifact_dir=tmp_path / "artifacts", verbosity="debug", color=False
+        )
+    ).convert(model, target=fr.targets.NativeTarget())
 
     cold_output = capsys.readouterr().err
-    assert "FlyRuler codegen:" in cold_output
-    assert "[native_python]" in cold_output
-    assert "native       cache_miss" in cold_output
+    assert "FlyRuler compile:" in cold_output
+    assert "[native]" in cold_output
+    assert "native_source completed" in cold_output
     assert "casadi_c     completed" in cold_output
     assert "cmake_configure started" in cold_output
     assert "cmake_configure completed" in cold_output
     assert "cmake_build  completed" in cold_output
-    assert "module       completed" in cold_output
     assert "total        completed" in cold_output
     assert native.compilation_report is not None
-    assert native.compilation_report.target == "native_python"
+    assert native.compilation_report.target == "native"
 
-    cached = codegen(model, NativeCodegenSpec(verbosity="summary", color=False))
+    cached = fr.Compiler(
+        fr.CompilerSpec(
+            artifact_dir=tmp_path / "artifacts", verbosity="summary", color=False
+        )
+    ).convert(model, target=fr.targets.NativeTarget())
     warm_output = capsys.readouterr().err
-    assert "native       cache_hit" in warm_output
+    assert "cache=hit" in warm_output
     assert "cmake_build" not in warm_output
     assert cached.artifact is not None and cached.artifact.cache_hit

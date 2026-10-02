@@ -18,6 +18,7 @@ from fly_ruler_core.codegen.python.generator import (
     _PythonBackend,
     _PythonModuleGenerator,
 )
+from fly_ruler_core.runtime.model import ModelDescription
 
 
 def _compile_casadi(builder: fr.PyIrBuilder) -> str:
@@ -27,7 +28,7 @@ def _compile_casadi(builder: fr.PyIrBuilder) -> str:
     """
     plan = PyCompiler.compile_from_builder(builder)
     gen = _PythonModuleGenerator(_PythonBackend.CASADI)
-    return gen._render_source(plan)
+    return gen._render_source(plan, ModelDescription.from_plan(plan, name=builder.name))
 
 
 # =============================================================================
@@ -43,7 +44,7 @@ class TestCasADiSourceStructure:
         def Empty():
             pass
 
-        src = _compile_casadi(Empty())
+        src = _compile_casadi(Empty.build("Empty"))
         assert "def continuous_fn" in src
         assert "def constrain_fn" in src
         assert "def discrete_fn" in src
@@ -53,7 +54,7 @@ class TestCasADiSourceStructure:
         def Empty():
             pass
 
-        src = _compile_casadi(Empty())
+        src = _compile_casadi(Empty.build("Empty"))
         compile(src, "<test>", "exec")
 
     def test_imports_casadi(self):
@@ -61,7 +62,7 @@ class TestCasADiSourceStructure:
         def Empty():
             pass
 
-        src = _compile_casadi(Empty())
+        src = _compile_casadi(Empty.build("Empty"))
         assert "import casadi as ca" in src
 
     def test_header_mentions_casadi(self):
@@ -69,7 +70,7 @@ class TestCasADiSourceStructure:
         def Empty():
             pass
 
-        src = _compile_casadi(Empty())
+        src = _compile_casadi(Empty.build("Empty"))
         assert "FlyRuler CodeGen" in src
 
     def test_block_phase_functions_exist(self):
@@ -83,11 +84,11 @@ class TestCasADiSourceStructure:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            b = B(name="b")
+            b = B("b")
             u >> b.u
             fr.export(y=b.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "_block_" in src
         assert "__phase1" in src
         assert "__phase2" in src
@@ -99,7 +100,7 @@ class TestCasADiSourceStructure:
         def Empty():
             pass
 
-        src = _compile_casadi(Empty())
+        src = _compile_casadi(Empty.build("Empty"))
         # Empty system should have ca.DM.zeros(0) somewhere
         assert "ca.DM.zeros" in src
 
@@ -116,11 +117,11 @@ class TestCasADiSourceStructure:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(name="b")
+            b = B("b")
             inp >> b.u
             fr.export(y=b.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "ca.vec" in src
 
     def test_vertcat_used_for_concatenation(self):
@@ -137,11 +138,11 @@ class TestCasADiSourceStructure:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            b = B(name="b")
+            b = B("b")
             inp >> b.u
             fr.export(y1=b.y1, y2=b.y2)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "ca.vertcat" in src
 
     def test_no_numpy_references(self):
@@ -157,11 +158,11 @@ class TestCasADiSourceStructure:
         @fr.system
         def S():
             u = fr.input("u", 1)
-            b = B(name="b")
+            b = B("b")
             u >> b.u
             fr.export(y=b.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         # No 'np.' as standalone namespace
         import re
 
@@ -195,11 +196,11 @@ class TestCasADiExpressionLowering:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            b = B(name="b")
+            b = B("b")
             inp >> b.u
             fr.export(y=b.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "ca.mtimes" in src, f"CasADi matmul must use ca.mtimes, got:\n{src}"
 
     def test_reshape_uses_unpacked_args(self):
@@ -215,11 +216,11 @@ class TestCasADiExpressionLowering:
         @fr.system
         def S():
             inp = fr.input("u", (2, 3))
-            b = B(name="b")
+            b = B("b")
             inp >> b.u
             fr.export(y=b.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "ca.reshape" in src
 
     def test_scalar_literal_uses_sx(self):
@@ -231,10 +232,10 @@ class TestCasADiExpressionLowering:
 
         @fr.system
         def S():
-            b = B(name="b")
+            b = B("b")
             fr.export(y=b.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "ca.SX" in src, f"CasADi scalars must use ca.SX, got:\n{src}"
 
     def test_const_output_is_casadi_literal(self):
@@ -244,10 +245,10 @@ class TestCasADiExpressionLowering:
 
         @fr.system
         def S():
-            c = Const(name="c")
+            c = Const("c")
             fr.export(y=c.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "42.0" in src or "42" in src
 
     def test_matrix_literal_keeps_two_dimensional_shape(self):
@@ -260,11 +261,11 @@ class TestCasADiExpressionLowering:
         @fr.system
         def S():
             u = fr.input("u", (2,))
-            b = B(name="b")
+            b = B("b")
             u >> b.u
             fr.export(y=b.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "ca.DM([[1.0, 2.0], [3.0, 4.0]])" in src
         assert (
             "ca.reshape(ca.vertcat(ca.DM([[1.0, 2.0], [3.0, 4.0]])), -1, 1)" not in src
@@ -280,11 +281,11 @@ class TestCasADiExpressionLowering:
         @fr.system
         def S():
             inp = fr.input("inp", 1)
-            p = P(name="p")
+            p = P("p")
             inp >> p.u
             fr.export(y=p.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "p[" in src
         assert "u[" in src
 
@@ -294,7 +295,7 @@ class TestCasADiExpressionLowering:
             u = fr.input("u", 1)
             fr.export(y=u)
 
-        src = _compile_casadi(Sys())
+        src = _compile_casadi(Sys.build("Sys"))
         assert "signal_bus" in src
 
     def test_pow_uses_ca_power(self):
@@ -303,7 +304,7 @@ class TestCasADiExpressionLowering:
             u = fr.input("u", 1)
             fr.export(y=u**2)
 
-        src = _compile_casadi(Sys())
+        src = _compile_casadi(Sys.build("Sys"))
         assert "ca.power" in src
 
     def test_transpose_uses_dot_T(self):
@@ -314,10 +315,10 @@ class TestCasADiExpressionLowering:
 
         @fr.system
         def S():
-            b = B(name="b")
+            b = B("b")
             fr.export(y=b.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert ".T" in src
 
 
@@ -340,10 +341,10 @@ class TestCasADiMultiDim:
 
         @fr.system
         def S():
-            b = B(name="b")
+            b = B("b")
             fr.export(y=b.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "ca.reshape" in src or "ca.DM" in src
 
     def test_list_expression_uses_vertcat(self):
@@ -357,11 +358,11 @@ class TestCasADiMultiDim:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            b = B(name="b")
+            b = B("b")
             inp >> b.u
             fr.export(y=b.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "ca.vertcat" in src
 
 
@@ -383,11 +384,11 @@ class TestCasADiParamDefaults:
         @fr.system
         def S():
             inp = fr.input("u", 1)
-            p = P(name="p")
+            p = P("p")
             inp >> p.u
             fr.export(y=p.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "_PARAM_DEFAULTS" in src
 
     def test_param_default_array_is_dm(self):
@@ -400,11 +401,11 @@ class TestCasADiParamDefaults:
         @fr.system
         def S():
             inp = fr.input("u", 2)
-            p = P(name="p")
+            p = P("p")
             inp >> p.u
             fr.export(y=p.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "ca.DM" in src
 
 
@@ -421,7 +422,7 @@ class TestCasADiResourceInit:
         def Empty():
             pass
 
-        src = _compile_casadi(Empty())
+        src = _compile_casadi(Empty.build("Empty"))
         assert "_RESOURCES = {" in src
         assert "_init_resources" not in src
         assert "_build_interpolator" not in src
@@ -440,9 +441,9 @@ class TestCasADiResourceInit:
         @fr.system
         def S():
             x = fr.input("x", 1)
-            lk = Lookup(name="lk")
+            lk = Lookup("lk")
             x >> lk.x
             fr.export(y=lk.y)
 
-        src = _compile_casadi(S())
+        src = _compile_casadi(S.build("S"))
         assert "interpolant" in src.lower()

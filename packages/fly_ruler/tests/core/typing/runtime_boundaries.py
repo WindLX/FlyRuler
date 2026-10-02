@@ -11,6 +11,7 @@ from typing import Any, assert_type
 
 import numpy as np
 from fly_ruler_core import Backend, CasadiArray, CompiledModel, Compiler, NumpyArray
+from fly_ruler_core.targets import PythonTarget
 
 
 class SymbolicArray:
@@ -20,7 +21,7 @@ class SymbolicArray:
 def restore_with_explicit_backend(
     artifact: Path, backend: Backend[SymbolicArray]
 ) -> CompiledModel[SymbolicArray]:
-    model = Compiler.load_artifact(artifact, backend=backend)
+    model = Compiler.load(artifact, target=PythonTarget(backend))
     assert_type(model, CompiledModel[SymbolicArray])
     return model
 

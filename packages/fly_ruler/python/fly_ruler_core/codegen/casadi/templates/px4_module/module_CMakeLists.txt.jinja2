@@ -5,9 +5,10 @@ px4_add_module(
     SRCS
         {{ MODULE_NAME }}.cpp
         flyruler_model.cpp
-        combined.c
+        generated/combined.c
     INCLUDES
         .
+        generated
         third_party/casadi/include
     EXTERNAL
 )

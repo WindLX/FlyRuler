@@ -49,7 +49,11 @@ where
             Some(py_builder) => {
                 let bound = py_builder.bind(py);
                 let mut builder = bound.borrow_mut();
-                f(&mut builder)
+                let result = f(&mut builder);
+                if result.is_err() {
+                    builder.failed = true;
+                }
+                result
             }
             None => Err(FlyRulerError::BuilderError {
                 message: format!(
@@ -104,6 +108,17 @@ pub struct PyIrBuilder {
     subsystem_save: Vec<SystemIr>,
     current_signals: HashMap<String, PySignal>,
     expr_counter: u64,
+    failed: bool,
+}
+
+fn validate_declaration_name(name: &str) -> PyResult<()> {
+    if name.is_empty() || name.contains('.') || name.contains("::") {
+        return Err(FlyRulerError::BuilderError {
+            message: "declaration names must be non-empty and cannot contain '.' or '::'.".into(),
+        }
+        .into());
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +126,16 @@ pub struct PyIrBuilder {
 // ---------------------------------------------------------------------------
 
 impl PyIrBuilder {
+    pub(crate) fn ensure_usable(&self) -> PyResult<()> {
+        if self.failed {
+            return Err(FlyRulerError::BuilderError {
+                message: "system construction failed; its IR cannot be compiled.".into(),
+            }
+            .into());
+        }
+        Ok(())
+    }
+
     fn current_block_path(&self) -> Result<&str, PyErr> {
         match self.scope_stack.last() {
             Some(ScopeFrame::Block { path, .. }) => Ok(path),
@@ -193,6 +218,7 @@ impl PyIrBuilder {
             subsystem_save: Vec::new(),
             current_signals: HashMap::new(),
             expr_counter: 0,
+            failed: false,
         }
     }
 
@@ -200,6 +226,7 @@ impl PyIrBuilder {
 
     /// 进入系统作用域并设置系统名，同时把该 builder 注册到线程局部存储供 `_fr_*` 函数查找；已在作用域内时报错。
     fn begin_system(mut slf: PyRefMut<'_, Self>, name: &str) -> PyResult<()> {
+        validate_declaration_name(name)?;
         if !slf.scope_stack.is_empty() {
             return Err(FlyRulerError::BuilderError {
                 message: "begin_system: already inside a scope.".into(),
@@ -230,7 +257,14 @@ impl PyIrBuilder {
                 CURRENT_BUILDER.with(|cell| {
                     *cell.borrow_mut() = None;
                 });
-                Ok(())
+                if slf.failed {
+                    Err(FlyRulerError::BuilderError {
+                        message: "system construction failed; its IR cannot be finalized.".into(),
+                    }
+                    .into())
+                } else {
+                    Ok(())
+                }
             }
             _ => Err(FlyRulerError::BuilderError {
                 message: "end_system: not in a system scope.".into(),
@@ -241,6 +275,7 @@ impl PyIrBuilder {
 
     /// 进入嵌套子系统作用域：保存当前 IR 并换入子系统的新 IR，后续声明作用于该子系统直到 `end_subsystem`；必须在系统或子系统作用域内调用，返回子系统路径。
     fn begin_subsystem(&mut self, name: &str) -> PyResult<String> {
+        validate_declaration_name(name)?;
         match self.scope_stack.last() {
             Some(ScopeFrame::System) | Some(ScopeFrame::Subsystem { .. }) => {}
             _ => {
@@ -249,6 +284,14 @@ impl PyIrBuilder {
                 }
                 .into());
             }
+        }
+        if self.ir.subsystems.contains_key(name)
+            || self.ir.blocks.values().any(|block| block.name == name)
+        {
+            return Err(FlyRulerError::BuilderError {
+                message: format!("declaration name '{name}' is already used in this parent scope."),
+            }
+            .into());
         }
         let parent_path = self.scope_stack.last().unwrap().path().to_string();
         let path = make_block_path(&parent_path, name);
@@ -344,6 +387,24 @@ impl PyIrBuilder {
 
     /// 进入块作用域，按 `name` 与 `type_id` 在父作用域下插入空块并返回块路径，同时清空当前块信号表。
     fn begin_block(&mut self, name: &str, type_id: &str) -> PyResult<String> {
+        validate_declaration_name(name)?;
+        if !matches!(
+            self.scope_stack.last(),
+            Some(ScopeFrame::System | ScopeFrame::Subsystem { .. })
+        ) {
+            return Err(FlyRulerError::BuilderError {
+                message: "begin_block: blocks must be inside a system or subsystem scope.".into(),
+            }
+            .into());
+        }
+        if self.ir.subsystems.contains_key(name)
+            || self.ir.blocks.values().any(|block| block.name == name)
+        {
+            return Err(FlyRulerError::BuilderError {
+                message: format!("declaration name '{name}' is already used in this parent scope."),
+            }
+            .into());
+        }
         let parent_path = self
             .scope_stack
             .last()
@@ -376,6 +437,10 @@ impl PyIrBuilder {
         Ok(path)
     }
 
+    fn _mark_failed(&mut self) {
+        self.failed = true;
+    }
+
     /// 退出块作用域，返回按当前块已声明信号构造的 `PyBlockHandle`；当前不是块作用域时报错。
     fn end_block(&mut self) -> PyResult<PyBlockHandle> {
         match self.scope_stack.last() {
@@ -396,6 +461,12 @@ impl PyIrBuilder {
 
     /// 在作用域栈为空时把当前 IR 冻结为 `PySystemIr`；仍有未退出作用域时报错。
     fn finalize(&self) -> PyResult<PySystemIr> {
+        if self.failed {
+            return Err(FlyRulerError::BuilderError {
+                message: "system construction failed; its IR cannot be finalized.".into(),
+            }
+            .into());
+        }
         if !self.scope_stack.is_empty() {
             return Err(FlyRulerError::BuilderError {
                 message: "Cannot finalize: scope stack is not empty.".into(),

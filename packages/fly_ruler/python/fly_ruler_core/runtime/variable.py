@@ -17,8 +17,8 @@ from typing import Any, Literal, TypeVar, cast, overload
 import numpy as np
 from numpy.typing import NDArray
 
-from .._core import PyVariableRefPlan, PyVariableSpacePlan
-from ..backend_spec import Backend
+from .._core import PyVariableRefPlan
+from ..backend_spec import RuntimeOps
 from ..basic import ManifoldType, SO3Representation
 from .backend import BuildValue
 
@@ -40,7 +40,7 @@ class VariableInfo:
         dim: 声明维度，标量为单元素元组。
         unit: 物理单位，未知时为空字符串。
         description: 变量用途说明。
-        default_value: 默认值或外部 payload 引用，无默认值为 `None`。
+        has_default: 是否声明了默认值。数值默认值由参数视图的 `default()` 提供。
         manifold: 流形类型，非流形变量为 `None`。
         representation: SO3 状态的表示方式，非 SO3 变量为 `None`。
     """
@@ -63,14 +63,30 @@ class VariableInfo:
     description: str
     """变量用途说明。"""
 
-    default_value: Any | None = None
-    """默认值或外部 payload 引用，无默认值为 `None`。"""
+    start: int
+    """在所属扁平向量中的起始下标。"""
+
+    size: int
+    """占用的标量个数。"""
+
+    has_default: bool
+    """是否声明了默认值。"""
 
     manifold: ManifoldType | None = None
     """流形类型，非流形变量为 `None`。"""
 
     representation: SO3Representation | None = None
     """SO3 状态的表示方式，非 SO3 变量为 `None`。"""
+
+    @property
+    def stop(self) -> int:
+        """扁平向量切片的结束下标（不含）。"""
+        return self.start + self.size
+
+    @property
+    def slice(self) -> slice:
+        """变量在所属扁平向量中的半开区间。"""
+        return slice(self.start, self.stop)
 
 
 @dataclass(frozen=True)
@@ -80,6 +96,38 @@ class _VariableItem:
     info: VariableInfo
     start: int
     size: int
+
+
+def variable_infos(refs: list[PyVariableRefPlan]) -> tuple[VariableInfo, ...]:
+    raw_names = [ref.name for ref in refs]
+    duplicate_names = {name for name in raw_names if raw_names.count(name) > 1}
+    infos: list[VariableInfo] = []
+    for ref in refs:
+        name = ref.name
+        if name in duplicate_names:
+            owner, name = (
+                ref.path.rsplit("::", 1) if "::" in ref.path else ("", ref.path)
+            )
+            parts = owner.split(".") if owner else []
+            if parts and parts[0] == "Root":
+                parts = parts[1:]
+            name = f"{'.'.join(parts)}.{name}" if parts else name
+        infos.append(
+            VariableInfo(
+                name=name,
+                path=ref.path,
+                kind=ref.kind,
+                dim=tuple(ref.dim),
+                unit=ref.unit,
+                description=ref.description,
+                start=ref.start,
+                size=ref.size,
+                has_default=ref.default_value is not None,
+                manifold=cast(ManifoldType | None, ref.manifold),
+                representation=cast(SO3Representation | None, ref.representation),
+            )
+        )
+    return tuple(infos)
 
 
 class VariableView[ArrayT]:
@@ -93,8 +141,10 @@ class VariableView[ArrayT]:
     def __init__(
         self,
         *,
-        plan: PyVariableSpacePlan,
-        backend: Backend[ArrayT],
+        kind: str,
+        total_size: int,
+        infos: tuple[VariableInfo, ...],
+        backend: type[RuntimeOps[ArrayT]],
         defaults: Mapping[str, BuildValue[ArrayT]] | None = None,
         buildable: bool = True,
         readable: bool = True,
@@ -108,60 +158,20 @@ class VariableView[ArrayT]:
             buildable: 是否允许 `build` 打包该空间，默认为 `True`。
             readable: 是否允许 `read` 解析该空间，默认为 `True`。
         """
-        self.kind = plan.kind
+        self.kind = kind
         """变量空间类别，取自编译计划。"""
-        self.total_size = plan.total_size
+        self.total_size = total_size
         """该空间的标量总数。"""
         self._backend = backend
         self._defaults = defaults or {}
         self._buildable = buildable
         self._readable = readable
 
-        self._items = self._build_items(plan.refs)
+        self._items = [
+            _VariableItem(info=info, start=info.start, size=info.size) for info in infos
+        ]
         self._by_path = {item.info.path: item for item in self._items}
         self._by_name = {item.info.name: item for item in self._items}
-
-    @staticmethod
-    def _build_items(refs: list[PyVariableRefPlan]) -> list[_VariableItem]:
-        """把编译计划中的变量引用转换为内部条目列表。
-
-        重名变量用其所属路径限定名称，并去掉开头的 `Root.`。
-
-        Args:
-            refs: 按存储顺序排列的变量引用。
-
-        Returns:
-            与 `refs` 等长的内部条目列表，顺序不变。
-        """
-        raw_names = [ref.name for ref in refs]
-        duplicate_names = {name for name in raw_names if raw_names.count(name) > 1}
-
-        items: list[_VariableItem] = []
-        for ref in refs:
-            name = ref.name
-            if name in duplicate_names:
-                # 限定名即路径去掉前导 "Root." 后的结果，
-                # 不存在该前缀时保持原样
-                owner, name = (
-                    ref.path.rsplit("::", 1) if "::" in ref.path else ("", ref.path)
-                )
-                parts = owner.split(".") if owner else []
-                if parts and parts[0] == "Root":
-                    parts = parts[1:]
-                name = f"{'.'.join(parts)}.{name}" if parts else name
-            info = VariableInfo(
-                name=name,
-                path=ref.path,
-                kind=ref.kind,
-                dim=tuple(ref.dim),
-                unit=ref.unit,
-                description=ref.description,
-                default_value=ref.default_value,
-                manifold=cast(ManifoldType | None, ref.manifold),
-                representation=cast(SO3Representation | None, ref.representation),
-            )
-            items.append(_VariableItem(info=info, start=ref.start, size=ref.size))
-        return items
 
     @property
     def keys(self) -> list[str]:
@@ -182,38 +192,22 @@ class VariableView[ArrayT]:
         return [item.info.name for item in self._items]
 
     @property
-    def infos(self) -> list[VariableInfo]:
+    def infos(self) -> tuple[VariableInfo, ...]:
         """按存储顺序返回全部变量的元数据。
 
         Returns:
             `VariableInfo` 列表，顺序与扁平向量一致。
         """
-        return [item.info for item in self._items]
+        return tuple(item.info for item in self._items)
 
-    def layout_rows(self) -> list[dict[str, Any]]:
+    def layout_rows(self) -> tuple[VariableInfo, ...]:
         """返回带扁平切片信息的布局行，供文档表格使用。
 
         Returns:
             每行一个字典，包含名称、路径、维度、单位、描述、默认值、流形、
             表示方式以及 `start`、`stop`、`size` 三个切片字段。
         """
-        return [
-            {
-                "name": item.info.name,
-                "path": item.info.path,
-                "kind": item.info.kind,
-                "dim": item.info.dim,
-                "unit": item.info.unit,
-                "description": item.info.description,
-                "default_value": item.info.default_value,
-                "manifold": item.info.manifold,
-                "representation": item.info.representation,
-                "start": item.start,
-                "stop": item.start + item.size,
-                "size": item.size,
-            }
-            for item in self._items
-        ]
+        return self.infos
 
     def info(self, key_or_name: str) -> VariableInfo:
         """按完整路径或短名称查询单个变量的元数据。
@@ -449,9 +443,3 @@ class VariableView[ArrayT]:
         """
         if path not in self._by_path:
             raise KeyError(f"Unknown {self.kind} variable path '{path}'.")
-
-
-__all__ = [
-    "VariableInfo",
-    "VariableView",
-]

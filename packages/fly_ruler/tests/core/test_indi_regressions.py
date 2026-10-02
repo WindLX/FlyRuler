@@ -4,11 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from importlib.util import find_spec
+from typing import Literal, cast
 
 import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core.codegen import BackendCapabilityError
+from fly_ruler_core.targets import _BuiltinTarget
+
+type BuiltinTarget = (
+    _BuiltinTarget[Literal["numpy"]]
+    | _BuiltinTarget[Literal["casadi"]]
+    | _BuiltinTarget[Literal["jax"]]
+)
 
 
 @fr.block
@@ -29,7 +37,7 @@ def IndiSystem():
     effectiveness = fr.input("effectiveness", (3, 3))
     demand = fr.input("demand", (3,))
     gain = fr.input("gain", (3,))
-    operations = IndiOperations(name="operations")
+    operations = IndiOperations("operations")
     effectiveness >> operations.effectiveness
     demand >> operations.demand
     gain >> operations.gain
@@ -42,10 +50,13 @@ def IndiSystem():
 
 
 def _evaluate(
-    backend: fr.Backend[object],
+    backend: BuiltinTarget,
 ) -> tuple[fr.CompiledModel[object], dict[str, np.ndarray]]:
-    model = fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
-        IndiSystem(name="Root")
+    model = cast(
+        fr.CompiledModel[object],
+        fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+            IndiSystem.build("Root"), target=backend
+        ),
     )
     values = {
         "effectiveness": np.array(
@@ -69,11 +80,11 @@ def _evaluate(
 
 @pytest.mark.parametrize(
     "backend",
-    [fr.backends.numpy, fr.backends.casadi, fr.backends.jax],
+    [fr.targets.numpy, fr.targets.casadi, fr.targets.jax],
     ids=lambda backend: backend.name,
 )
 def test_indi_operations_have_consistent_values_and_layout(
-    backend: fr.Backend[object],
+    backend: BuiltinTarget,
 ) -> None:
     if backend.name == "jax" and find_spec("jax") is None:
         pytest.skip("JAX extra is not installed")
@@ -103,7 +114,7 @@ def test_jax_indi_model_executes_under_jit() -> None:
     import jax
     import jax.numpy as jnp
 
-    model, eager = _evaluate(fr.backends.jax)
+    model, eager = _evaluate(fr.targets.jax)
     compiled: Callable[..., tuple[object, object, object, object]] = jax.jit(
         model.continuous_fn
     )
@@ -132,12 +143,12 @@ def test_indi_solve_stack_and_hadamard_jacobians_match() -> None:
     import jax
     import jax.numpy as jnp
 
-    casadi_model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(IndiSystem(name="Root"))
-    jax_model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.jax, cache_policy="off")
-    ).compile(IndiSystem(name="Root"))
+    casadi_model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        IndiSystem.build("Root"), target=fr.targets.casadi
+    )
+    jax_model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        IndiSystem.build("Root"), target=fr.targets.jax
+    )
     values = {
         "Root::effectiveness": np.array(
             [[2.0, -0.2, 0.1], [0.3, 1.5, -0.1], [0.0, 0.4, 1.2]]
@@ -188,10 +199,10 @@ def test_solve_rejects_invalid_shapes_during_declaration() -> None:
 
     @fr.system
     def InvalidSystem():
-        InvalidSolve(name="invalid")
+        InvalidSolve("invalid")
 
     with pytest.raises(ValueError, match="A must be square"):
-        InvalidSystem(name="Root")
+        InvalidSystem.build("Root")
 
 
 def test_typed_matrix_index_shapes() -> None:
@@ -207,7 +218,7 @@ def test_typed_matrix_index_shapes() -> None:
     @fr.system
     def System():
         matrix = fr.input("matrix", (3, 4))
-        block = Indexing(name="indexing")
+        block = Indexing("indexing")
         matrix >> block.matrix
         fr.export(
             scalar=block.scalar,
@@ -217,9 +228,9 @@ def test_typed_matrix_index_shapes() -> None:
             matrix_slice=block.matrix_slice,
         )
 
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, cache_policy="off")
-    ).compile(System(name="Root"))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        System.build("Root"), target=fr.targets.numpy
+    )
     assert model.y.info("scalar").dim == (1,)
     assert model.y.info("row").dim == (4,)
     assert model.y.info("column").dim == (3,)
@@ -236,14 +247,14 @@ def test_capability_error_reports_backend_operation_and_path() -> None:
     @fr.system
     def System():
         value = fr.input("value", (3,))
-        block = Unsupported(name="unsupported")
+        block = Unsupported("unsupported")
         value >> block.value
         fr.export(index=block.index)
 
     with pytest.raises(BackendCapabilityError) as captured:
-        fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-        ).compile(System(name="Root"))
+        fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+            System.build("Root"), target=fr.targets.casadi
+        )
     assert captured.value.code == "flyruler.codegen.backend_capability"
     assert captured.value.backend == "casadi"
     assert captured.value.operation == "argmax"

@@ -4,7 +4,7 @@ Signal-first 公共 API：`@fr.block` / `@fr.system` 加表达式 IR，经
 `PyIrBuilder` 由 `Compiler.compile()` 编译为后端模型。
 """
 
-from . import backends
+from . import backends, targets
 from ._core import (
     PyBlockHandle as BlockHandle,
 )
@@ -35,8 +35,8 @@ from .api import (
     state,
     system,
 )
-from .api.math_namespace import MathNamespace, math
-from .api.resource_namespace import ResourceNamespace, resource
+from .api.math_namespace import math
+from .api.resource_namespace import resource
 from .artifacts import Artifact, ArtifactCachePolicy, ArtifactFile
 from .backend_spec import Backend
 from .basic import Dimension, DType, ManifoldType, SO3Integrator, SO3Representation
@@ -48,10 +48,14 @@ from .progress import (
     CompilationVerbosity,
 )
 from .runtime import (
+    BatchModel,
+    BatchVariableView,
     BuildValue,
     CasadiArray,
+    CasadiModel,
     CompiledModel,
     JaxArray,
+    NativeModel,
     NumpyArray,
     RuntimeInput,
     VariableInfo,
@@ -69,6 +73,10 @@ __all__ = [
     "CompilerSpec",
     "Compiler",
     "CompiledModel",
+    "CasadiModel",
+    "NativeModel",
+    "BatchModel",
+    "BatchVariableView",
     "Backend",
     "Artifact",
     "ArtifactFile",
@@ -79,6 +87,7 @@ __all__ = [
     "JaxRuntimePolicy",
     "configure_jax_runtime",
     "backends",
+    "targets",
     # 构建器
     "PyIrBuilder",
     # 信号优先的公开 API
@@ -103,8 +112,6 @@ __all__ = [
     "connect",
     "math",
     "resource",
-    "MathNamespace",
-    "ResourceNamespace",
     # 类型
     "NumpyArray",
     "JaxArray",

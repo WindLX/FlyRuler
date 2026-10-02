@@ -65,7 +65,7 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat):
 
     effects_flat = _pack_effects(effects_bus)
 
-    return xdot_flat, xd_next_flat, y_flat, effects_flat
+    return ContinuousResult(xdot_flat, xd_next_flat, y_flat, effects_flat)
 
 
 def _dynamics_fn(t, x_flat, xd_flat, u_flat, p_flat):

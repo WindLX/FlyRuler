@@ -5,17 +5,72 @@
 ABI 向量。
 """
 
-from .backend import BuildValue, CasadiArray, JaxArray, NumpyArray, RuntimeInput
-from .model import CompiledModel
+from .backend import (
+    BuildValue,
+    CasadiArray,
+    CasadiDMArray,
+    CasadiMXArray,
+    CasadiSXArray,
+    JaxArray,
+    NumpyArray,
+    RuntimeInput,
+)
+from .batch import BatchModel, BatchVariableView
+from .functions import (
+    CasadiFunctionSet,
+    ConstrainFn,
+    ContinuousResult,
+    DefaultPFn,
+    DiscreteFn,
+    DiscreteResult,
+    RuntimeFunctions,
+    StepFn,
+)
+from .model import (
+    CasadiFunctionView,
+    CasadiModel,
+    CompiledModel,
+    ModelDescription,
+    ModelInspection,
+    NativeModel,
+    NumericalSettings,
+    StatePairInfo,
+    TargetKind,
+    TargetProvenance,
+    VariableSpaceDescription,
+)
 from .variable import VariableInfo, VariableView
 
 __all__ = [
     "NumpyArray",
     "JaxArray",
     "CasadiArray",
+    "CasadiDMArray",
+    "CasadiSXArray",
+    "CasadiMXArray",
     "BuildValue",
     "RuntimeInput",
     "CompiledModel",
+    "NativeModel",
+    "BatchModel",
+    "BatchVariableView",
+    "CasadiModel",
+    "CasadiFunctionView",
+    "RuntimeFunctions",
+    "StepFn",
+    "DiscreteFn",
+    "ConstrainFn",
+    "DefaultPFn",
+    "ContinuousResult",
+    "DiscreteResult",
+    "CasadiFunctionSet",
+    "ModelDescription",
+    "ModelInspection",
+    "VariableSpaceDescription",
+    "StatePairInfo",
+    "TargetKind",
+    "TargetProvenance",
+    "NumericalSettings",
     "VariableInfo",
     "VariableView",
 ]

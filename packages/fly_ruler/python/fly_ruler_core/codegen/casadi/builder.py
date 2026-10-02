@@ -16,7 +16,7 @@ from pathlib import Path
 from time import perf_counter
 
 from ...progress import _CompilationReporter
-from .spec import NativeCodegenSpec
+from ...targets import NativeBatchTarget, NativeTarget
 
 
 def native_toolchain_info() -> dict[str, str]:
@@ -51,11 +51,11 @@ def native_toolchain_info() -> dict[str, str]:
 def build_native_module(
     source_dir: Path,
     build_dir: Path,
-    config: NativeCodegenSpec,
+    config: NativeTarget | NativeBatchTarget,
     *,
     configure_log: Path | None = None,
     build_log: Path | None = None,
-    reporter: _CompilationReporter | None = None,
+    reporter: _CompilationReporter,
 ) -> Path:
     """配置并构建 native 扩展模块。
 
@@ -78,9 +78,6 @@ def build_native_module(
         RuntimeError: PATH 上找不到 cmake，或构建结束后找不到扩展模块。
         subprocess.CalledProcessError: CMake 的 configure 或 build 阶段返回非零。
     """
-    reporter = reporter or _CompilationReporter(
-        "codegen", "native", "native_python", config.verbosity, config.color
-    )
     cmake = shutil.which("cmake")
     if cmake is None:
         reporter.event(

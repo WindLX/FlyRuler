@@ -16,7 +16,7 @@ JAX 数组不可变，`np.asarray(jax_array)` 可能是只读的零拷贝视图�
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -31,6 +31,7 @@ type NumpyArray = NDArray[np.float64]
 # 传给 CasADi 或 JAX 生成的函数。
 type BuildValue[ArrayT] = ArrayT | ArrayLike
 type RuntimeInput[ArrayT] = ArrayT | NumpyArray
+SymbolArrayT = TypeVar("SymbolArrayT")
 
 if TYPE_CHECKING:
     import casadi as ca
@@ -38,9 +39,15 @@ if TYPE_CHECKING:
 
     type JaxArray = jax.Array
     type CasadiArray = ca.SX | ca.DM | ca.MX
+    type CasadiDMArray = ca.DM
+    type CasadiSXArray = ca.SX
+    type CasadiMXArray = ca.MX
 else:
     type JaxArray = Any
     type CasadiArray = Any
+    type CasadiDMArray = Any
+    type CasadiSXArray = Any
+    type CasadiMXArray = Any
 
 
 class NumPyRuntime:
@@ -357,6 +364,124 @@ class CasADiRuntime:
         return np.asarray(data, dtype=np.float64, order="C")
 
 
+class CasADiDMRuntime:
+    @staticmethod
+    def array(data: BuildValue[CasadiDMArray], shape: tuple[int, ...]) -> CasadiDMArray:
+        return cast(CasadiDMArray, CasADiRuntime.array(data, shape))
+
+    @staticmethod
+    def zeros(shape: tuple[int, ...]) -> CasadiDMArray:
+        return cast(CasadiDMArray, CasADiRuntime.zeros(shape))
+
+    @staticmethod
+    def flatten(x: CasadiDMArray) -> CasadiDMArray:
+        return cast(CasadiDMArray, CasADiRuntime.flatten(x))
+
+    @staticmethod
+    def reshape(x: CasadiDMArray, shape: tuple[int, ...]) -> CasadiDMArray:
+        return cast(CasadiDMArray, CasADiRuntime.reshape(x, shape))
+
+    @staticmethod
+    def slice(x: CasadiDMArray, start: int, stop: int) -> CasadiDMArray:
+        return cast(CasadiDMArray, CasADiRuntime.slice(x, start, stop))
+
+    @staticmethod
+    def size(x: CasadiDMArray) -> int:
+        return CasADiRuntime.size(x)
+
+    @staticmethod
+    def concatenate(arrays: list[CasadiDMArray], axis: int = 0) -> CasadiDMArray:
+        ca = CasADiRuntime._require_casadi()
+        if axis == 0:
+            return cast(CasadiDMArray, ca.vertcat(*arrays))
+        return cast(CasadiDMArray, ca.horzcat(*arrays))
+
+    @staticmethod
+    def to_numpy(data: BuildValue[CasadiDMArray], *, copy: bool = True) -> NumpyArray:
+        return CasADiRuntime.to_numpy(data, copy=copy)
+
+
+class _CasADiSymbolicRuntime(Generic[SymbolArrayT]):
+    symbol_kind: Literal["SX", "MX"]
+
+    @classmethod
+    def array(
+        cls, data: BuildValue[SymbolArrayT], shape: tuple[int, ...]
+    ) -> SymbolArrayT:
+        ca = CasADiRuntime._require_casadi()
+        target = ca.SX if cls.symbol_kind == "SX" else ca.MX
+        if isinstance(data, target):
+            value = data
+        elif isinstance(data, ca.DM):
+            value = target(data)
+        else:
+            value = target(ca.DM(np.asarray(data, dtype=np.float64)))
+        expected_size = int(np.prod(shape, dtype=np.int64))
+        if int(value.numel()) != expected_size:
+            raise ValueError(
+                f"expected {expected_size} values for shape {shape}, "
+                f"got {int(value.numel())}"
+            )
+        return cast(SymbolArrayT, _casadi_reshape(ca.vec(value.T), shape))
+
+    @classmethod
+    def zeros(cls, shape: tuple[int, ...]) -> SymbolArrayT:
+        ca = CasADiRuntime._require_casadi()
+        target = ca.SX if cls.symbol_kind == "SX" else ca.MX
+        if len(shape) == 1:
+            return cast(SymbolArrayT, target.zeros(shape[0], 1))
+        return cast(SymbolArrayT, target.zeros(shape[0], shape[1]))
+
+    @classmethod
+    def flatten(cls, x: SymbolArrayT) -> SymbolArrayT:
+        ca = CasADiRuntime._require_casadi()
+        symbolic = cast(CasadiSXArray | CasadiMXArray, x)
+        return cast(SymbolArrayT, ca.vec(symbolic.T))
+
+    @classmethod
+    def reshape(cls, x: SymbolArrayT, shape: tuple[int, ...]) -> SymbolArrayT:
+        return cast(SymbolArrayT, _casadi_reshape(x, shape))
+
+    @classmethod
+    def slice(cls, x: SymbolArrayT, start: int, stop: int) -> SymbolArrayT:
+        symbolic = cast(CasadiSXArray | CasadiMXArray, x)
+        return cast(SymbolArrayT, symbolic[start:stop])
+
+    @classmethod
+    def size(cls, x: SymbolArrayT) -> int:
+        symbolic = cast(CasadiSXArray | CasadiMXArray, x)
+        return int(symbolic.numel())
+
+    @classmethod
+    def concatenate(cls, arrays: list[SymbolArrayT], axis: int = 0) -> SymbolArrayT:
+        ca = CasADiRuntime._require_casadi()
+        if axis == 0:
+            return cast(SymbolArrayT, ca.vertcat(*arrays))
+        return cast(SymbolArrayT, ca.horzcat(*arrays))
+
+    @classmethod
+    def to_numpy(
+        cls, data: BuildValue[SymbolArrayT], *, copy: bool = True
+    ) -> NumpyArray:
+        symbolic = cast(BuildValue[CasadiArray], data)
+        return CasADiRuntime.to_numpy(symbolic, copy=copy)
+
+
+def _casadi_reshape(value: object, shape: tuple[int, ...]) -> object:
+    ca = CasADiRuntime._require_casadi()
+    if len(shape) == 1:
+        return ca.reshape(value, shape[0], 1)
+    return ca.reshape(value, shape[1], shape[0]).T
+
+
+class CasADiSXRuntime(_CasADiSymbolicRuntime[CasadiSXArray]):
+    symbol_kind: Literal["SX"] = "SX"
+
+
+class CasADiMXRuntime(_CasADiSymbolicRuntime[CasadiMXArray]):
+    symbol_kind: Literal["MX"] = "MX"
+
+
 class JAXRuntime:
     """JAX 后端的扁平向量操作实现。
 
@@ -506,15 +631,3 @@ class JAXRuntime:
         if copy:
             return np.array(host_value, dtype=np.float64, order="C", copy=True)
         return np.asarray(host_value, dtype=np.float64, order="C")
-
-
-__all__ = [
-    "NumpyArray",
-    "BuildValue",
-    "RuntimeInput",
-    "JaxArray",
-    "CasadiArray",
-    "NumPyRuntime",
-    "CasADiRuntime",
-    "JAXRuntime",
-]
