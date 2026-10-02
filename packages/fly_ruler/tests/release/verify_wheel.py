@@ -4,6 +4,7 @@ import argparse
 import email
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -121,10 +122,20 @@ def run_acceptance(
         command,
         cwd=program.parent,
         env=env,
-        check=True,
         text=True,
         stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     )
+    if result.returncode != 0:
+        # 验收脚本的摘要级事件（含原生构建日志尾部）走 stdout，traceback 走 stderr。
+        # 此前只捕获 stdout 且不落盘，CI 便只能看到一行 CalledProcessError。
+        sys.stderr.write(f"acceptance failed: {' '.join(command)}\n")
+        sys.stderr.write(result.stdout)
+        sys.stderr.write(result.stderr)
+        sys.stderr.flush()
+        raise subprocess.CalledProcessError(result.returncode, command)
+    if result.stderr:
+        sys.stderr.write(result.stderr)
     return json.loads(result.stdout.splitlines()[-1])
 
 
@@ -159,6 +170,24 @@ def native_versions(venv: Path) -> dict[str, str]:
     return evidence
 
 
+def jax_skip_reason(skip_jax: bool) -> str | None:
+    """返回跳过 `[jax]` 额外依赖校验的原因，None 表示需要校验。
+
+    Intel macOS 上 `jaxlib` 没有与 `jax>=0.11.2` 解析结果匹配的轮子
+    （该平台的 `jaxlib` 最高只到 0.4.x），装 `fly-ruler[jax]` 必然失败。
+    这是上游的平台缺口，不是本项目的发布产物缺陷，
+    因此在 Intel macOS 上跳过该项并用 `--backend casadi` 完成其余验收。
+    """
+    if skip_jax:
+        return "requested with --skip-jax"
+    if sys.platform == "darwin" and platform.machine() == "x86_64":
+        return (
+            "jaxlib has no macOS x86_64 wheel for the version resolved from "
+            "`jax>=0.11.2`, so the [jax] extra cannot be installed on Intel macOS"
+        )
+    return None
+
+
 def verify(
     wheel: Path,
     output: Path,
@@ -168,6 +197,13 @@ def verify(
     skip_jax: bool,
 ) -> None:
     summary = inspect_wheel(wheel)
+    reason = jax_skip_reason(skip_jax)
+    if reason is not None and not skip_jax:
+        print(f"skipping the [jax] verification: {reason}", file=sys.stderr)
+    skip_jax = reason is not None
+    summary["jax_extra"] = "skipped" if reason is not None else "verified"
+    if reason is not None:
+        summary["jax_extra_reason"] = reason
     output.mkdir(parents=True, exist_ok=True)
     summary["environments"] = []
     for version in versions:
