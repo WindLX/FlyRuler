@@ -49,7 +49,7 @@ jobs:
           deno-version: "2.9.7"
       - name: Install Rust and just
         run: |
-          rustup toolchain install 1.97.1 --profile minimal
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
           rustup default 1.97.1
           cargo install just --locked --version 1.58.0
       - name: Install shared packages, models, tools and documentation
