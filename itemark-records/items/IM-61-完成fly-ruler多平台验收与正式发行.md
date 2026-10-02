@@ -25,7 +25,7 @@ Linux及其他四平台取得实际构建/隔离安装和工具数据/资源验�
 
 ## 当前下一步
 
-IM-60已收敛，最新Linux候选为dist/state-defaults-release/fly_ruler-0.1.0-cp39-abi3-manylinux_2_28_x86_64.whl（压缩1,983,742字节；六格pip/uv及普通用户glibc2.28已通过），普通Rust入口216 passed，原链接阻塞已解除。其他四平台托管CI尚未实跑，PyPI Trusted Publisher与GitHub pypi environment仍需准备。用户尚未授权实际tag推送/上传，不执行外部发布。
+Windows 与 Intel macOS 的干净环境校验已经通过（干跑 37075644950 success；37074854258 的 macos-15-intel wheel success）。下一步：在最新提交上跑一次不筛平台的全量干跑，确认五平台都真实完成校验，然后把 tag `v0.1.0` 重指最终提交（`git push --force origin v0.1.0`）触发正式 Release run，盯到 `publish-pypi`（Trusted Publisher 新建项目）与 `github-release` 全绿。toolkit/fly-ruler-viz 因未推送历史含 283.68 MB `libfly_ruler_proto_godot.so` 仍待用户决定。
 
 ## 进展
 
@@ -53,5 +53,8 @@ IM-60已收敛，最新Linux候选为dist/state-defaults-release/fly_ruler-0.1.0
 - 2026-10-03：IM-60状态默认值修复已收敛：普通Rust测试入口216 passed，之前并行重构引出的libPython链接失败已通过把纯解码逻辑与FFI异常边界分离修复，无额外链接标志。最终新候选dist/state-defaults-release/fly_ruler-0.1.0-cp39-abi3-manylinux_2_28_x86_64.whl六格pip/uv（3.12/3.13/3.14）及普通用户glibc2.28全部通过，压缩1,983,742/安装5,029,653字节、23模板；证据packages/fly_ruler/build/reports/state-defaults-release/final-evidence.json。旧dist/python-release-final候选保留，但不包含本次初态修复。无tag/push/upload，其他平台与账号配置仍待后续。
 - 2026-10-03：并行重构提交后（本地 424bcf5…2e12651）复跑 `cd packages/fly_ruler && just test` → EXIT=0：Rust `test result: ok. 216 passed; 0 failed`（此前脏树 20 个 undefined pyo3 符号已消失），`pytest tests/core tests/std tests/release` 875 passed / 4 skipped，`tests/examples` 47 passed / 3 skipped（跳过项为 native/C++/PX4 环境入口）。本地发行候选门禁至此全绿。
 2026-10-03：发布前门禁连续暴露四处问题并修复推送：①check-workspace.yml 的 rustup 未装组件导致 cargo-fmt 缺失（ea81948，加 --component rustfmt --component clippy）；②graph/plot deno.lock 只记录 registry.npmmirror.com，CI deno 报 tarball URL 与 npmjs 原源不符（2fa9cfc，仅换主机名 605 处）；③docs api-drift 在 CI 与本机字节不一致（evtol/index.md、std/index.md、std/blocks/index.md、std/libs/index.md），根因是 public_surface.public_names() 无显式导出时沿用 griffe 的目录扫描顺序，已改为 sorted 并重新生成 docs/api（5cffbfe；docs just check、just test、16 项 unittest 全绿）；④fr_gtm just test 单进程跑完 tests/ 峰值 13.4 GB（backends 4.5 GB + reference 4.2 GB + system 6.3 GB 叠加）超出 16 GB runner，CI 报 exit 137 并取消整步，改为每个 tests/test_*.py 各起进程（7c20e87，本地 66 项通过，单文件峰值 6.3 GB）。
+- 2026-10-03：首次正式 Release run 37067554503（tag v0.1.0 指向 434f1ca）暴露两处干净环境校验失败。macOS Intel 是上游缺口：`jax>=0.11.2` 在 macOS x86_64 无 jaxlib 轮子，verify_wheel.py 新增 `jax_skip_reason` 在该平台跳过 jax 校验并把跳过原因写进证据（9c01dd7）。
+- 2026-10-03：Windows 原生验收又依次暴露三个真实产品缺陷并修复：①`CompilerSpec.verbosity` 默认 quiet，summary 级失败事件从不渲染，CMake 日志在被清理的临时目录里，用户与 CI 都看不到失败原因——`_CompilationReporter.event` 新增 `always` 开关，builder 的 cmake 失败事件强制输出（0b467b9）；②CMake 把带引号字符串里的反斜杠当转义，`D:\a\_temp\...` 报 Invalid character escape——`native.py` 新增 `cmake_path` 统一换算正斜杠，并让多配置生成器的产物不再落进 `<Config>` 子目录（CMakeLists 逐配置覆盖输出目录 + builder 多查一层），806c789；③wrapper.cpp 用 POSIX `ssize_t` 记录数组形状，MSVC 报 C2065/C2923 并因错误数超限停止，改用 `py::ssize_t`（cca2091）。
+- 2026-10-03：build-wheels.yml 新增 `workflow_dispatch` 不发布干跑入口（输入 version/platforms；workspace 与 publish-pypi/github-release 仅 push 触发；被 skipped 的 needs 会连坐，故三个构建作业显式用 `always()`），配套 RELEASING.md「发布前干跑」小节（5eb3f86/292d23b）。干跑 37075644950（cca2091）全绿：version、python-sdist、五平台 tool-bundles、windows-x86_64 wheel 隔离校验 success；干跑 37074854258 的 macos-15-intel wheel 亦 success，证明 jax 跳过生效。
 
 ## 历史进展
