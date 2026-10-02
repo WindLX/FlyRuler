@@ -254,7 +254,8 @@ jobs:
           retention-days: 7
 
   publish-pypi:
-    needs: [python-wheel, python-sdist, version]
+    # workspace 是完整验收门禁（just check + just test），上传前必须通过。
+    needs: [workspace, python-wheel, python-sdist, version]
     # 只有打 tag 推送才发布；干跑绝不触发上传。
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
