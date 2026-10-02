@@ -398,7 +398,7 @@ def input(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '', 
 | --------------------- | ---------------------------------- |
 | <code>PySignal</code> | 可作为下接线源或表达式的输入信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:74`
 
 <a id="jacobian"></a>
 
@@ -428,14 +428,14 @@ def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PyS
 >
 > 查询延迟到完整 SystemIR 可用时求值。Euclidean 信号使用存储坐标，SO3 信号使用与 RKMK 积分器一致的右平凡化切空间约定。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:241`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:306`
 
 <a id="state"></a>
 
 ### `state`
 
 ```python
-def state(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '', description: str = '', manifold: ManifoldType = 'Euclidean') -> PySignal
+def state(name: str, dim: Dimension, *, default: DeclValue | None = None, dtype: DType = 'Float', unit: str = '', description: str = '', manifold: ManifoldType = 'Euclidean') -> PySignal
 ```
 
 声明连续状态端口，仅可在 `@fr.block` 函数体内使用。
@@ -446,6 +446,7 @@ def state(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '', 
 | --- | --- | --- | --- |
 | <code>name</code> | <code>str</code> | <code>—</code> | 状态名称，在同一块内唯一。 |
 | <code>dim</code> | <code>Dimension</code> | <code>—</code> | 状态维度，单 int 或 int 的 list/tuple。 |
+| <code>default</code> | <code>DeclValue \| None</code> | <code>None</code> | 可选数值常量初值，形状必须与 <code>dim</code> 对应。 |
 | <code>dtype</code> | <code>DType</code> | <code>'Float'</code> | 数据类型，默认 <code>"Float"</code>。 |
 | <code>unit</code> | <code>str</code> | <code>''</code> | 单位文本，默认空字符串。 |
 | <code>description</code> | <code>str</code> | <code>''</code> | 说明文本，默认空字符串。 |
@@ -457,14 +458,14 @@ def state(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '', 
 | --------------------- | ---------------------------------------------------- |
 | <code>PySignal</code> | 作为 <code>fr.dynamics</code> 键与表达式的状态信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:66`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:99`
 
 <a id="dstate"></a>
 
 ### `dstate`
 
 ```python
-def dstate(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '', description: str = '') -> PySignal
+def dstate(name: str, dim: Dimension, *, default: DeclValue | None = None, dtype: DType = 'Float', unit: str = '', description: str = '') -> PySignal
 ```
 
 声明离散状态端口，仅可在 `@fr.block` 函数体内使用。
@@ -475,6 +476,7 @@ def dstate(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '',
 | --- | --- | --- | --- |
 | <code>name</code> | <code>str</code> | <code>—</code> | 状态名称，在同一块内唯一。 |
 | <code>dim</code> | <code>Dimension</code> | <code>—</code> | 状态维度，单 int 或 int 的 list/tuple。 |
+| <code>default</code> | <code>DeclValue \| None</code> | <code>None</code> | 可选数值常量初值，形状必须与 <code>dim</code> 对应。 |
 | <code>dtype</code> | <code>DType</code> | <code>'Float'</code> | 数据类型，默认 <code>"Float"</code>。 |
 | <code>unit</code> | <code>str</code> | <code>''</code> | 单位文本，默认空字符串。 |
 | <code>description</code> | <code>str</code> | <code>''</code> | 说明文本，默认空字符串。 |
@@ -485,7 +487,7 @@ def dstate(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '',
 | --- | --- |
 | <code>PySignal</code> | 作为 <code>fr.next_step</code> 键与表达式的离散状态信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:98`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:145`
 
 <a id="param"></a>
 
@@ -520,7 +522,7 @@ def param(name: str, dim: Dimension | None = None, *, default: DeclValue | None 
 | --- | --- |
 | <code>TypeError</code> | <code>dim</code> 与 <code>default</code> 同时省略时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:123`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:188`
 
 <a id="output"></a>
 
@@ -554,7 +556,7 @@ fr.output("y", u)
 fr.output("z", x + u, dim=(1,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:180`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:245`
 
 <a id="effects"></a>
 
@@ -580,7 +582,7 @@ def effects(**items: DeclValue) -> None
 fr.effects(energy=0.5 * m * v**2, speed=v)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:223`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:288`
 
 <a id="dynamics"></a>
 
@@ -602,7 +604,7 @@ def dynamics(items: Mapping[PySignal, DeclValue]) -> None
 fr.dynamics({x: -k * x, v: a})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:259`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:324`
 
 <a id="next_step"></a>
 
@@ -624,7 +626,7 @@ def next_step(items: Mapping[PySignal, DeclValue]) -> None
 fr.next_step({counter: counter + 1})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:273`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:338`
 
 <a id="constrain"></a>
 
@@ -648,7 +650,7 @@ def constrain(items: Mapping[PySignal, DeclValue]) -> None
 fr.constrain({q: q / fr.math.norm(q)})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:287`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:352`
 
 <a id="export"></a>
 
@@ -686,7 +688,7 @@ def MySystem():
     fr.export(err=ref - plant.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:308`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:373`
 
 <a id="connect"></a>
 
@@ -714,7 +716,7 @@ fr.connect(u, plant.u)
 fr.connect(plant1.y, plant2.u)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:352`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:417`
 
 <a id="math"></a>
 

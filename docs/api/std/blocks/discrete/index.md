@@ -33,7 +33,7 @@ def Delay(cfg: DelayConfig = _DEFAULT_DELAY_CONFIG)
 
 > [!NOTE]
 >
-> 离散状态 `buffer` 形状为 `(steps, prod(shape))`，输入 `u` 形状为 `shape`。每个采样步把输入移入队首、整体后移一位，输出 `y` 取队尾元素并恢复成 `shape`。参数 `initial_value` 提供缓冲区初值。
+> 离散状态 `buffer` 形状为 `(steps, prod(shape))`，输入 `u` 形状为 `shape`。每个采样步把输入移入队首、整体后移一位，输出 `y` 取队尾元素并恢复成 `shape`。`initial_value` 是每个缓冲区行的初值；初态按 `(steps, prod(shape))` 展开并重复该行。它是离散状态默认值， `model.xd.build()` 使用它，显式提供 `buffer` 时则以调用方值为准；它不会在运行时重置状态。
 
 ```python
 @fr.system
@@ -44,7 +44,7 @@ def Sys():
     fr.export(y=delay.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:53`
 
 <a id="delayconfig"></a>
 
@@ -80,6 +80,18 @@ shape: tuple[int,] | tuple[int, int] = (1
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:22`
 
+<a id="delayconfig-initial_value"></a>
+
+#### `initial_value`
+
+```python
+initial_value: list[float] | list[list[float]] | None = None
+```
+
+每个延迟步的输入形状初值；`None` 表示全零。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:26`
+
 实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:17`
 
 <a id="memory"></a>
@@ -100,7 +112,7 @@ def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG)
 
 > [!NOTE]
 >
-> 离散状态 `mem` 与输入 `input` 同形。每个采样步把当前输入写入 `mem`，输出 `output` 为写入前的值。参数 `initial_value` 提供初始记忆值。
+> 离散状态 `mem` 与输入 `input` 同形。每个采样步把当前输入写入 `mem`，输出 `output` 为写入前的值。`initial_value` 是离散状态 `mem` 的声明默认值：`model.xd.build()` 使用它，显式提供 `mem` 状态值时则以调用方值为准；它不会在运行时重置状态。
 
 ```python
 @fr.system
@@ -111,7 +123,7 @@ def Sys():
     fr.export(y=mem.output)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:28`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:51`
 
 <a id="memoryconfig"></a>
 
@@ -133,6 +145,18 @@ shape: tuple[int,] | tuple[int, int] = (1
 
 输入信号形状，支持一维或二维且各维为正整数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:19`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:20`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:16`
+<a id="memoryconfig-initial_value"></a>
+
+#### `initial_value`
+
+```python
+initial_value: list[float] | list[list[float]] | None = None
+```
+
+离散状态初值，必须与 `shape` 完全一致；`None` 表示全零。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:24`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:17`

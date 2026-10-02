@@ -31,7 +31,7 @@ def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG)
 
 > [!NOTE]
 >
-> 状态 `position` 的导数为 `gain * (command - position)`，输入 `command` 为指令，输出 `position_out` 为当前位置。`cfg.is_trim` 为 `True` 时跳过位置与速率限幅；`cfg.expose_params` 为 `True` 时把增益、限幅与初始位置声明为运行时可调参数，否则编译为常量。
+> 状态 `position` 的导数为 `gain * (command - position)`，输入 `command` 为指令，输出 `position_out` 为当前位置。`cfg.is_trim` 为 `True` 时跳过位置与速率限幅；`cfg.expose_params` 为 `True` 时把增益与限幅声明为运行时参数，否则编译为常量。`initial_position` 是连续状态 `position` 的声明默认值：`model.x.build()` 使用它，显式提供状态值时则以调用方值为准；它不会在运行时重置状态。
 
 ```python
 @fr.system
@@ -42,7 +42,7 @@ def Sys():
     fr.export(position=actuator.position_out)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:52`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:62`
 
 <a id="simpleactuatorconfig"></a>
 

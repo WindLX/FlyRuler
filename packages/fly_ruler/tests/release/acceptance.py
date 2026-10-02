@@ -24,8 +24,8 @@ def _system():
     @fr.block
     def Plant():
         command = fr.input("command", 1)
-        position = fr.state("position", 1)
-        memory = fr.dstate("memory", 1)
+        position = fr.state("position", 1, default=[1.0])
+        memory = fr.dstate("memory", 1, default=[-0.25])
         table = fr.resource.interpolator(
             name="release_asset",
             grid_points=[np.array([0.0, 1.0])],
@@ -58,8 +58,18 @@ def _rollout(fr, backend, system, work: Path, persist: bool):
     if persist and model.artifact is None:
         raise AssertionError("Compiler did not publish an artifact")
 
-    x = model.x.build({"Root.plant::position": [1.0]})
+    x = model.x.build()
+    np.testing.assert_allclose(model.to_numpy(x).reshape(-1), [1.0])
+    np.testing.assert_allclose(
+        model.to_numpy(model.x.build({"Root.plant::position": [0.5]})).reshape(-1),
+        [0.5],
+    )
     xd = model.xd.build()
+    np.testing.assert_allclose(model.to_numpy(xd).reshape(-1), [-0.25])
+    np.testing.assert_allclose(
+        model.to_numpy(model.xd.build({"Root.plant::memory": [0.75]})).reshape(-1),
+        [0.75],
+    )
     u = model.u.build({"Root::command": [0.25]})
     p = model.p.build()
     rows = []
@@ -168,8 +178,15 @@ def _cpp_project_check(model, work: Path) -> dict[str, object]:
         )
     if not np.isfinite(x_next).all() or not np.isfinite(y).all():
         raise AssertionError(f"C++ smoke output is non-finite: {result.stdout!r}")
+    # C++ smoke 显式零初始化全部调用向量；Python 对照采用同一组输入，
+    # 不把变量视图的默认初态误当成 C ABI 的隐式初始化行为。
+    runtime = model.backend.runtime_factory()
     expected_x, _expected_xd, expected_y, _expected_effects = model.discrete_fn(
-        0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.build()
+        0.0,
+        runtime.zeros((model.n_x,)),
+        runtime.zeros((model.n_xd,)),
+        runtime.zeros((model.n_u,)),
+        runtime.zeros((model.n_p,)),
     )
     np.testing.assert_allclose(
         x_next,
