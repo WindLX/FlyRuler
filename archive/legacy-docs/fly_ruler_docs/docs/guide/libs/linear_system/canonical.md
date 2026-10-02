@@ -41,7 +41,9 @@ D = \begin{bmatrix} b_0 \end{bmatrix}$$
 
 ```python
 from fly_ruler_std.libs.linear_system import (
-    controllable_canonical_form, tf2ss, ss2tf,
+    controllable_canonical_form,
+    tf2ss,
+    ss2tf,
 )
 
 A, B, C, D = controllable_canonical_form(num=[0, 2, 1], den=[1, 3, 2])

@@ -14,8 +14,11 @@ for step in range(steps):
     t = step * dt
     x, xd, y, effects = model.discrete_fn(t, x, xd, u, p)
     recorder.record(
-        step=step, time=t,
-        x=x, y=y, u=u,
+        step=step,
+        time=t,
+        x=x,
+        y=y,
+        u=u,
         batch_idx=0,
     )
 
@@ -84,7 +87,7 @@ async with AsyncRecorder(
 ```python
 # x/y/u 形状: (batch, steps, dim)
 recorder.record_batch(
-    times=times,       # (steps,) 或 (batch, steps)
+    times=times,  # (steps,) 或 (batch, steps)
     x=x_batch,
     y=y_batch,
     u=u_batch,

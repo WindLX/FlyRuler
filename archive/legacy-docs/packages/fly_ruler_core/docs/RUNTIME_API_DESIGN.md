@@ -30,8 +30,8 @@
 xdot, y, effects = model.continuous_fn(t, x_flat, u_flat, p_flat)
 
 # 语义化：通过端口名操作
-x0 = model.build_x(plant__x=1.0, plant__v=0.0)   # 从端口名构建向量
-x_dict = model.get_x(x_flat)                       # 从向量解析端口值
+x0 = model.build_x(plant__x=1.0, plant__v=0.0)  # 从端口名构建向量
+x_dict = model.get_x(x_flat)  # 从向量解析端口值
 ```
 
 ### 1.2 语义化访问
@@ -39,10 +39,10 @@ x_dict = model.get_x(x_flat)                       # 从向量解析端口值
 编译报告保留了端口的完整元数据（名称、路径、维度、单位、描述）。运行时通过这份报告提供语义化接口：
 
 ```python
-model.x.names       # ['plant::x', 'plant::v', 'controller::integral']
-model.x.dims        # [(1,), (1,), (1,)]
-model.x.units       # ['m', 'm/s', '']
-model.x.manifolds   # ['Euclidean', 'Euclidean', 'Euclidean']
+model.x.names  # ['plant::x', 'plant::v', 'controller::integral']
+model.x.dims  # [(1,), (1,), (1,)]
+model.x.units  # ['m', 'm/s', '']
+model.x.manifolds  # ['Euclidean', 'Euclidean', 'Euclidean']
 ```
 
 ### 1.3 可调试性
@@ -66,18 +66,18 @@ class GeneratedModel:
     """编译后的模型。"""
 
     # === 底层函数 ===
-    continuous_fn: Callable   # (t, x_flat, xd_flat, u_flat, p_flat) -> (xdot_flat, xd_next_flat, y_flat, effects_flat)
-    discrete_fn: Callable     # (t0, x0_flat, xd0_flat, u_flat, p_flat, steps) -> (x_next, xd_next, y, effects): Butcher tableau 单步积分
-    constrain_fn: Callable    # (t, x_flat, xd_flat, u_flat, p_flat) -> x_constrained_flat
+    continuous_fn: Callable  # (t, x_flat, xd_flat, u_flat, p_flat) -> (xdot_flat, xd_next_flat, y_flat, effects_flat)
+    discrete_fn: Callable  # (t0, x0_flat, xd0_flat, u_flat, p_flat, steps) -> (x_next, xd_next, y, effects): Butcher tableau 单步积分
+    constrain_fn: Callable  # (t, x_flat, xd_flat, u_flat, p_flat) -> x_constrained_flat
 
     # === 语义化接口 ===
-    x: VariableSpace          # 连续状态
-    xdot: VariableSpace       # 切空间速度
-    xd: VariableSpace         # 离散状态
-    p: VariableSpace          # 参数
-    u: VariableSpace          # 输入
-    y: VariableSpace          # 输出
-    effects: VariableSpace    # effects
+    x: VariableSpace  # 连续状态
+    xdot: VariableSpace  # 切空间速度
+    xd: VariableSpace  # 离散状态
+    p: VariableSpace  # 参数
+    u: VariableSpace  # 输入
+    y: VariableSpace  # 输出
+    effects: VariableSpace  # effects
 
     # === 编译报告 ===
     report: CompilationReport
@@ -104,18 +104,18 @@ class VariableSpace:
     """变量空间：一组信号的语义化接口。"""
 
     # 元数据
-    names: list[str]           # 信号局部名（如 'x', 'v'）
-    paths: list[str]           # 完整路径（如 'Root.plant::x'）
+    names: list[str]  # 信号局部名（如 'x', 'v'）
+    paths: list[str]  # 完整路径（如 'Root.plant::x'）
     dims: list[tuple[int, ...]]  # 各信号的维度
-    dtypes: list[str]          # 各信号的数据类型
-    units: list[str]           # 各信号的物理单位
-    manifolds: list[str]       # 各信号的流形类型
-    descriptions: list[str]    # 各信号的描述
+    dtypes: list[str]  # 各信号的数据类型
+    units: list[str]  # 各信号的物理单位
+    manifolds: list[str]  # 各信号的流形类型
+    descriptions: list[str]  # 各信号的描述
 
     # 布局信息
-    starts: list[int]          # 在扁平向量中的起始索引
-    sizes: list[int]           # 在扁平向量中的大小
-    total_size: int            # 总维度
+    starts: list[int]  # 在扁平向量中的起始索引
+    sizes: list[int]  # 在扁平向量中的大小
+    total_size: int  # 总维度
 
     def build(self, **kwargs: np.ndarray) -> np.ndarray:
         """
@@ -150,6 +150,7 @@ class VariableSpace:
 @dataclass
 class SignalInfo:
     """单个信号的元数据。"""
+
     name: str
     path: str
     dim: tuple[int, ...]
@@ -231,17 +232,20 @@ class CompilationError(Exception):
         self.diagnostics = diagnostics
 
     def __str__(self) -> str:
-        return f"Compilation failed with {len(self.diagnostics)} error(s):\n" + \
-               "\n".join(f"  - {d.message}" for d in self.diagnostics)
+        return (
+            f"Compilation failed with {len(self.diagnostics)} error(s):\n"
+            + "\n".join(f"  - {d.message}" for d in self.diagnostics)
+        )
 
 
 @dataclass
 class Diagnostic:
     """编译诊断信息。"""
-    level: str          # "error" | "warning" | "info"
+
+    level: str  # "error" | "warning" | "info"
     message: str
-    path: str | None    # 相关信号/端口路径
-    line: int | None    # 源码行号（如果可用）
+    path: str | None  # 相关信号/端口路径
+    line: int | None  # 源码行号（如果可用）
     suggestion: str | None  # 修复建议
 ```
 
@@ -300,7 +304,14 @@ for name in model.x.names:
 
 # 查看流形信息
 for segment in model.plan.layout.manifold_segments_plan:
-    print(segment.path, segment.representation, segment.storage_start, segment.storage_end, segment.tangent_start, segment.tangent_end)
+    print(
+        segment.path,
+        segment.representation,
+        segment.storage_start,
+        segment.storage_end,
+        segment.tangent_start,
+        segment.tangent_end,
+    )
 
 # 查看编译报告
 print(model.report.execution_order)
@@ -324,11 +335,11 @@ xdot, xd_next, y, effects = model.continuous_fn(t, x_flat, xd_flat, u_flat, p_fl
 
 ```python
 x_next, xd_next, y, effects = model.discrete_fn(
-    t0=0.0,                    # 当前时间
-    x0_flat=x0,                # 当前状态
-    xd0_flat=xd0,              # 当前离散状态
-    u_flat=u0,                 # 输入向量
-    p_flat=p0,                 # 参数向量
+    t0=0.0,  # 当前时间
+    x0_flat=x0,  # 当前状态
+    xd0_flat=xd0,  # 当前离散状态
+    u_flat=u0,  # 输入向量
+    p_flat=p0,  # 参数向量
 )
 # x_next: 下一步连续状态
 # xd_next: 下一步离散状态
@@ -349,21 +360,21 @@ model = fr.Compiler(fr.CompilerSpec(dt=0.01, integrator="rk4")).compile(builder)
 class SimulationResult:
     """仿真结果。"""
 
-    t: np.ndarray           # 时间序列，shape=(steps,)
-    x: np.ndarray           # 状态序列，shape=(steps, n_x)
-    y: np.ndarray | None    # 输出序列，shape=(steps, n_y)，如果 record_outputs=True
+    t: np.ndarray  # 时间序列，shape=(steps,)
+    x: np.ndarray  # 状态序列，shape=(steps, n_x)
+    y: np.ndarray | None  # 输出序列，shape=(steps, n_y)，如果 record_outputs=True
     effects: np.ndarray | None  # effects 序列，shape=(steps, n_e)
-    xd: np.ndarray | None   # 离散状态序列
+    xd: np.ndarray | None  # 离散状态序列
 
     def get_x(self, model: GeneratedModel, name: str) -> np.ndarray:
         """提取指定状态信号的时间序列。"""
         info = model.x[name]
-        return self.x[:, info.start:info.start + info.size]
+        return self.x[:, info.start : info.start + info.size]
 
     def get_y(self, model: GeneratedModel, name: str) -> np.ndarray:
         """提取指定输出信号的时间序列。"""
         info = model.y[name]
-        return self.y[:, info.start:info.start + info.size]
+        return self.y[:, info.start : info.start + info.size]
 
     def get_effects(self, model: GeneratedModel, name: str) -> np.ndarray:
         """提取指定 effect 的时间序列。"""
@@ -383,9 +394,9 @@ class SimulationResult:
 ```python
 # 在平衡点线性化
 A, B, C, D = model.linearize(
-    x_eq=x_eq,    # 平衡状态
-    u_eq=u_eq,    # 平衡输入
-    p=p0,         # 参数
+    x_eq=x_eq,  # 平衡状态
+    u_eq=u_eq,  # 平衡输入
+    p=p0,  # 参数
 )
 
 # A: 状态 Jacobian, shape=(n_x, n_x)
@@ -399,8 +410,8 @@ A, B, C, D = model.linearize(
 ```python
 x_trim, u_trim = model.trim(
     target_outputs={"y": np.array([10.0])},  # 目标输出
-    fixed_states={"plant::x": 0.0},           # 固定某些状态
-    guess_x=x0,                                # 初始猜测
+    fixed_states={"plant::x": 0.0},  # 固定某些状态
+    guess_x=x0,  # 初始猜测
     guess_u=u0,
 )
 ```

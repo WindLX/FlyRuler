@@ -33,19 +33,21 @@ with px4.Px4HilClient("tcpout:127.0.0.1:4560", config=policy) as client:
 For messages outside the small HITL command surface, `send_message()` accepts the serde representation of any MAVLink common-dialect message. The Rust core strictly validates the message before transmission:
 
 ```python
-client.send_message({
-    "type": "SET_ATTITUDE_TARGET",
-    "time_boot_ms": 10,
-    "q": [1.0, 0.0, 0.0, 0.0],
-    "body_roll_rate": 0.0,
-    "body_pitch_rate": 0.0,
-    "body_yaw_rate": 0.0,
-    "thrust": 0.5,
-    "target_system": client.state.target_system,
-    "target_component": client.state.target_component,
-    "type_mask": "ATTITUDE_TARGET_TYPEMASK_BODY_ROLL_RATE_IGNORE | ATTITUDE_TARGET_TYPEMASK_BODY_PITCH_RATE_IGNORE | ATTITUDE_TARGET_TYPEMASK_BODY_YAW_RATE_IGNORE",
-    "thrust_body": [0.0, 0.0, 0.0],
-})
+client.send_message(
+    {
+        "type": "SET_ATTITUDE_TARGET",
+        "time_boot_ms": 10,
+        "q": [1.0, 0.0, 0.0, 0.0],
+        "body_roll_rate": 0.0,
+        "body_pitch_rate": 0.0,
+        "body_yaw_rate": 0.0,
+        "thrust": 0.5,
+        "target_system": client.state.target_system,
+        "target_component": client.state.target_component,
+        "type_mask": "ATTITUDE_TARGET_TYPEMASK_BODY_ROLL_RATE_IGNORE | ATTITUDE_TARGET_TYPEMASK_BODY_PITCH_RATE_IGNORE | ATTITUDE_TARGET_TYPEMASK_BODY_YAW_RATE_IGNORE",
+        "thrust_body": [0.0, 0.0, 0.0],
+    }
+)
 ```
 
 `Px4TelemetryClient` owns a reconnecting MAVLink receiver and one FlyRuler Proto aircraft client. Construction waits in Rust for the initial ready state. During later MAVLink reconnects it stops publishing stale state and preserves the aircraft UUID. Closing it despawns the aircraft.

@@ -77,7 +77,9 @@ from fly_ruler_proto_python import Attitude
 
 identity = Attitude.identity()
 from_quaternion = Attitude.from_quaternion((1.0, 0.0, 0.0, 0.0))
-from_matrix = Attitude.from_rotation_matrix((1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
+from_matrix = Attitude.from_rotation_matrix(
+    (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+)
 from_euler = Attitude.from_euler((0.0, 0.0, 0.0))
 ```
 
@@ -127,8 +129,13 @@ d = DerivedState(
 
 ```python
 from fly_ruler_proto_python import (
-    AircraftState, ControlSurfaceState, DerivedState, PropulsorKind,
-    PropulsorState, Attitude, Vector3,
+    AircraftState,
+    ControlSurfaceState,
+    DerivedState,
+    PropulsorKind,
+    PropulsorState,
+    Attitude,
+    Vector3,
 )
 
 state = AircraftState(
@@ -138,7 +145,9 @@ state = AircraftState(
     angular_velocity=Vector3(0.1, 0.2, 0.3),
     derived=DerivedState(lat=30.0, lon=120.0, altitude=1000.0),
     control_surfaces=ControlSurfaceState(rudder_rad=0.1),
-    propulsors=[PropulsorState("engine", kind=PropulsorKind.JET, throttle_ratio=0.7, index=1)],
+    propulsors=[
+        PropulsorState("engine", kind=PropulsorKind.JET, throttle_ratio=0.7, index=1)
+    ],
 )
 
 # 悬停/默认状态
@@ -168,7 +177,9 @@ state = create_aircraft_state(
     angular_velocity=(0.4, 0.5, 0.6),
     derived=DerivedState(lat=30.0, lon=120.0, altitude=1000.0),
     control_surfaces=ControlSurfaceState(rudder_rad=0.1),
-    propulsors=[PropulsorState("engine", kind=PropulsorKind.JET, throttle_ratio=0.7, index=1)],
+    propulsors=[
+        PropulsorState("engine", kind=PropulsorKind.JET, throttle_ratio=0.7, index=1)
+    ],
 )
 ```
 
@@ -207,8 +218,8 @@ class FlyRulerClient:
 ### 4.2 属性
 
 ```python
-client.client_uuid     # str，客户端 UUID
-client.aircraft_uuid   # str，飞行器 UUID
+client.client_uuid  # str，客户端 UUID
+client.aircraft_uuid  # str，飞行器 UUID
 ```
 
 ### 4.3 方法
@@ -225,7 +236,11 @@ client.update_state(state, timestamp=123.456)
 #### `publish_telemetry(stream_id, values, timestamp=None)`
 
 ```python
-from fly_ruler_proto_python import TelemetryField, TelemetryStreamSchema, TelemetryValueType
+from fly_ruler_proto_python import (
+    TelemetryField,
+    TelemetryStreamSchema,
+    TelemetryValueType,
+)
 
 schema = TelemetryStreamSchema(
     "controller",
@@ -236,7 +251,9 @@ schema = TelemetryStreamSchema(
     nominal_rate_hz=100.0,
 )
 
-with FlyRulerClient(address, "GTM", telemetry_schemas=[schema], spawn_timestamp=0.0) as client:
+with FlyRulerClient(
+    address, "GTM", telemetry_schemas=[schema], spawn_timestamp=0.0
+) as client:
     client.publish_telemetry("controller", (pitch_error, saturated), timestamp=t)
 ```
 
@@ -370,8 +387,8 @@ AI 模式下可能不会完整驱动座舱/HUD/插件动画，建议先用 stock
 ```python
 from fly_ruler_proto_python import PROTOCOL_VERSION, get_protocol_version
 
-print(PROTOCOL_VERSION)           # "0.4.0"
-print(get_protocol_version())     # "0.4.0"
+print(PROTOCOL_VERSION)  # "0.4.0"
+print(get_protocol_version())  # "0.4.0"
 ```
 
 版本号来自 `fly_ruler_proto_core::PROTOCOL_VERSION`，所有绑定共享同一来源。

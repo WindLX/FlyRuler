@@ -47,9 +47,7 @@ u0 = model.u.build(
         "Root::n": [0.0] * 21,
     }
 )
-xdot, _, y, _ = model.continuous_fn(
-    0.0, x0, model.xd.build(), u0, model.p.build()
-)
+xdot, _, y, _ = model.continuous_fn(0.0, x0, model.xd.build(), u0, model.p.build())
 print(model.y.read(y)["clean_y"])
 ```
 

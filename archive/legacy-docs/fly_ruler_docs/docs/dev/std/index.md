@@ -52,6 +52,7 @@ CodeGen 后端将表达式 lower 到具体目标库。这使得同一个 Block �
 ```python
 from pydantic import BaseModel, Field
 
+
 class StateSpaceConfig(BaseModel):
     xdim: int = Field(1, gt=0)
     udim: int = Field(1, gt=0)

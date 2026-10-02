@@ -52,9 +52,9 @@ def Demo():
     return fr.export(y=plant.y + gain.y)
 
 
-model = fr.Compiler(
-    fr.CompilerSpec(dt=0.01, verbosity="summary")
-).compile(Demo(name="demo"))
+model = fr.Compiler(fr.CompilerSpec(dt=0.01, verbosity="summary")).compile(
+    Demo(name="demo")
+)
 x0 = model.x.build({"Root.plant::x": [0.0]})
 xd0 = model.xd.build()
 u0 = model.u.build({"Root::cmd": [1.0]})

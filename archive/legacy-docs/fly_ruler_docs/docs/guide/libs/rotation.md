@@ -64,10 +64,12 @@ import fly_ruler_core as fr
 quat = fr.state("quat", (4,), manifold="SO3")
 rotation_matrix = fr.state("rotation_matrix", (3, 3), manifold="SO3")
 
-fr.dynamics({
-    quat: omega_body,
-    rotation_matrix: omega_body,
-})
+fr.dynamics(
+    {
+        quat: omega_body,
+        rotation_matrix: omega_body,
+    }
+)
 ```
 
 `(9,)` 不会被识别为 rotation matrix。两个 state 的 tangent size 都是 3，且都使用 body/right-trivialized 右乘语义。初始 quaternion 通常为 `[1,0,0,0]`，初始 matrix 通常为 `np.eye(3)`；特别是 matrix projected 积分要求初值合法或接近合法 SO3。

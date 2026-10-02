@@ -25,7 +25,10 @@ fly_ruler_std.libs.linear_system
 
 ```python
 from fly_ruler_std.libs.linear_system import (
-    lqr, poles, is_stable, c2d,
+    lqr,
+    poles,
+    is_stable,
+    c2d,
     controllable_canonical_form,
 )
 

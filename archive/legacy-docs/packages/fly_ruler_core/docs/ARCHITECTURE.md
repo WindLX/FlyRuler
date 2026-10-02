@@ -121,19 +121,21 @@ Compiler.compile(builder)
 ```python
 # CodeGen 生成的 continuous_fn 结构（简化示意）
 
+
 def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat, resource_data=None):
     # Unpack flat vectors → signal_bus (生成的内联代码)
     signal_bus = {}
-    _unpack_x(signal_bus, x_flat)   # 展开连续状态
-    _unpack_u(signal_bus, u_flat)   # 展开输入
-    _unpack_p(signal_bus, p_flat)   # 展开参数
+    _unpack_x(signal_bus, x_flat)  # 展开连续状态
+    _unpack_u(signal_bus, u_flat)  # 展开输入
+    _unpack_p(signal_bus, p_flat)  # 展开参数
 
     # Phase 1: state-dependent outputs（生成的内联 block 调用）
     _phase1_root__block(signal_bus, p_flat, resource_data)
 
     # Phase 2: input-dependent outputs + dynamics（生成的内联 block 调用）
-    xdot_flat, xd_next_flat, y_flat, effects_flat = \
-        _phase2_root__block(signal_bus, x_flat, xd_flat, p_flat, resource_data)
+    xdot_flat, xd_next_flat, y_flat, effects_flat = _phase2_root__block(
+        signal_bus, x_flat, xd_flat, p_flat, resource_data
+    )
 
     return xdot_flat, xd_next_flat, y_flat, effects_flat
 ```

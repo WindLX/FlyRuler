@@ -45,6 +45,7 @@ uv add fly-ruler-std
 import fly_ruler_core as fr
 from fly_ruler_std.blocks.continous import StateSpace
 
+
 @fr.system
 def Demo():
     u = fr.input("u", (1,))
@@ -54,6 +55,7 @@ def Demo():
     )
     u >> plant.u
     fr.export(y=plant.y)
+
 
 model = fr.Compiler(
     fr.CompilerSpec(
@@ -127,6 +129,7 @@ from fly_ruler_std.runtime import LoopTask, SimulationContext, run_sync
 ctx = SimulationContext(dt=1.0 / 400.0)
 ctx.state.update({"x": x0, "xd": xd0, "u": u0, "p": p})
 
+
 def aircraft_step(ctx):
     t = ctx.time
     x = ctx.state["x"]
@@ -135,6 +138,7 @@ def aircraft_step(ctx):
     p = ctx.state["p"]
     x_next, xd_next, y, effects = model.discrete_fn(t, x, xd, u, p)
     ctx.state.update({"x": x_next, "xd": xd_next, "y": y, "effects": effects})
+
 
 run_sync(
     ctx,
@@ -152,7 +156,9 @@ ctx = SimulationContext(dt=1.0 / 400.0)
 
 tasks = [
     LoopTask("input", recv_input, rate_hz=100, stage="input"),
-    LoopTask("controller", controller, rate_hz=100, stage="control", wait_for=["input"]),
+    LoopTask(
+        "controller", controller, rate_hz=100, stage="control", wait_for=["input"]
+    ),
     LoopTask("aircraft", aircraft_step, rate_hz=400, stage="dynamics"),
     LoopTask("record", record_step, rate_hz=50, stage="record", mode="background"),
 ]

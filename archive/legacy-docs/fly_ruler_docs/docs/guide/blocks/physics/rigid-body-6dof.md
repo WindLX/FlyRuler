@@ -137,12 +137,14 @@ body = RigidBody6DOFQuaternion(
     name="airframe",
 )
 
-p = model.p.build({
-    "Root.eom::mass": [10000.0],
-    "Root.eom::inertia": np.diag([5000, 20000, 20000]),
-    "Root.eom::inertia_inv": np.linalg.inv(np.diag([5000, 20000, 20000])),
-    "Root.eom::ref_lla": [30.0, 120.0, 0.0],
-})
+p = model.p.build(
+    {
+        "Root.eom::mass": [10000.0],
+        "Root.eom::inertia": np.diag([5000, 20000, 20000]),
+        "Root.eom::inertia_inv": np.linalg.inv(np.diag([5000, 20000, 20000])),
+        "Root.eom::ref_lla": [30.0, 120.0, 0.0],
+    }
+)
 ```
 
 矩阵版本必须以合法或接近合法的 SO3 矩阵初始化：

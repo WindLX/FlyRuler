@@ -40,9 +40,9 @@
 元数据（dim, dtype）优先从上下文推导，用户只在需要覆盖时显式声明：
 
 ```python
-fr.param("m", default=1000.0)        # dim=(), dtype=Float，从 default 推导
-fr.output("y", plant.y)              # dim/dtype 继承 plant.y
-fr.output("z", plant.y + offset)     # dim/dtype 从表达式推导，用户可覆盖
+fr.param("m", default=1000.0)  # dim=(), dtype=Float，从 default 推导
+fr.output("y", plant.y)  # dim/dtype 继承 plant.y
+fr.output("z", plant.y + offset)  # dim/dtype 从表达式推导，用户可覆盖
 ```
 
 ### 1.3 连接即数据流
@@ -60,9 +60,9 @@ System 是一个作用域，不是函数。`fr.export()` 是一个声明动作�
 def ClosedLoop():
     ref = fr.input("ref", 3)
     plant = Plant(name="plant")
-    
+
     ref >> plant.u
-    fr.export(y=plant.y)      # 声明系统输出，不 return
+    fr.export(y=plant.y)  # 声明系统输出，不 return
 ```
 
 如果用户不写 `fr.export()`，系统没有输出端口（空边界）。这是合法的。
@@ -88,7 +88,7 @@ def ClosedLoop():
 Signal 支持的操作：
 ```python
 # 算术
-a + b, a - b, a * b, a / b, a // b, a % b, a ** b, a @ b
+a + b, a - b, a * b, a / b, a // b, a % b, a**b, a @ b
 -a, +a, abs(a), a.T
 
 # 索引
@@ -105,12 +105,11 @@ fr.math.sin(a), fr.math.norm(a), fr.math.dot(a, b)
 
 ```python
 @fr.block
-def PID(kp: float = 1.0):
-    ...
+def PID(kp: float = 1.0): ...
+
 
 @fr.system
-def ControlLoop():
-    ...
+def ControlLoop(): ...
 ```
 
 两者都是可调用对象。调用时：
@@ -154,8 +153,8 @@ ManifoldType = "Euclidean" | "SO3"
 ```python
 @fr.block
 def Plant():
-    u = fr.input("u", 3)                      # 3 维向量
-    cmd = fr.input("cmd", 4, dtype="Bool")    # 4 维布尔
+    u = fr.input("u", 3)  # 3 维向量
+    cmd = fr.input("cmd", 4, dtype="Bool")  # 4 维布尔
 ```
 
 **参数**：
@@ -173,9 +172,9 @@ def Plant():
 ```python
 @fr.block
 def Attitude():
-    q = fr.state("q", (4,), manifold="SO3")              # scalar-first quaternion
-    R = fr.state("R", (3, 3), manifold="SO3")             # row-major rotation matrix
-    omega = fr.state("omega", 3)              # 角速度
+    q = fr.state("q", (4,), manifold="SO3")  # scalar-first quaternion
+    R = fr.state("R", (3, 3), manifold="SO3")  # row-major rotation matrix
+    omega = fr.state("omega", 3)  # 角速度
 ```
 
 **参数**：
@@ -203,9 +202,9 @@ def Counter():
 ```python
 @fr.block
 def Gain():
-    k = fr.param("k", default=1.0)            # 标量，从 default 推导
-    b = fr.param("b", dim=3, default=0.0)     # 3 维，显式覆盖
-    m = fr.param("m", default=[1.0, 2.0, 3.0]) # 3 维，从 list 推导
+    k = fr.param("k", default=1.0)  # 标量，从 default 推导
+    b = fr.param("b", dim=3, default=0.0)  # 3 维，显式覆盖
+    m = fr.param("m", default=[1.0, 2.0, 3.0])  # 3 维，从 list 推导
 ```
 
 **参数**：
@@ -234,11 +233,11 @@ def Gain():
 def Plant():
     x = fr.state("x", 3)
     u = fr.input("u", 3)
-    
-    fr.output("y", x)                # 透传，继承 x 的元数据
-    fr.output("z", x + u)            # 表达式，从表达式推导 dim
-    fr.output("w", x + u, dim=3)     # 表达式，用户覆盖 dim
-    fr.output("bias", 0.5)           # 常量，dim=()
+
+    fr.output("y", x)  # 透传，继承 x 的元数据
+    fr.output("z", x + u)  # 表达式，从表达式推导 dim
+    fr.output("w", x + u, dim=3)  # 表达式，用户覆盖 dim
+    fr.output("bias", 0.5)  # 常量，dim=()
 ```
 
 **参数**：
@@ -272,11 +271,13 @@ def SpringMass():
     v = fr.state("v", 1)
     u = fr.input("u", 1)
     k = fr.param("k", default=1.0)
-    
-    fr.dynamics({
-        x: v,
-        v: -k * x + u,
-    })
+
+    fr.dynamics(
+        {
+            x: v,
+            v: -k * x + u,
+        }
+    )
 ```
 
 **参数**：
@@ -298,10 +299,12 @@ def SpringMass():
 def DiscreteController():
     x_d = fr.dstate("x_d", 2)
     u = fr.input("u", 2)
-    
-    fr.next_step({
-        x_d: 0.9 * x_d + 0.1 * u,
-    })
+
+    fr.next_step(
+        {
+            x_d: 0.9 * x_d + 0.1 * u,
+        }
+    )
 ```
 
 参数、约束同 `fr.dynamics`，但键必须是 `fr.dstate()` 返回的 Signal。
@@ -424,10 +427,10 @@ controller.command >> plant.u
 
 ```python
 # 二元运算
-a + b, a - b, a * b, a / b, a // b, a % b, a ** b, a @ b
+a + b, a - b, a * b, a / b, a // b, a % b, a**b, a @ b
 
 # 反向运算
-2.0 + a    # Python 自动调用 a.__radd__(2.0)
+2.0 + a  # Python 自动调用 a.__radd__(2.0)
 
 # 一元运算
 -a, +a, abs(a), a.T
@@ -451,9 +454,9 @@ fr.math.norm(a), fr.math.dot(a, b), fr.math.stack([a, b])
 def MySystem():
     u = fr.input("u", 3)
     plant = Plant(name="plant")
-    
-    (u + [1.0, 2.0, 3.0]) >> plant.u    # 自动创建 Expr Block
-    fr.export(y=plant.y * 2.0)           # 自动创建 Expr Block
+
+    (u + [1.0, 2.0, 3.0]) >> plant.u  # 自动创建 Expr Block
+    fr.export(y=plant.y * 2.0)  # 自动创建 Expr Block
 ```
 
 ---
@@ -465,11 +468,11 @@ def MySystem():
 非 Signal 值在需要时自动包装为 `expr("const", value)`：
 
 ```python
-fr.output("y", 1.0)           # 1.0 → const
-fr.dynamics({x: 0.0})         # 0.0 → const
-fr.export(y=[1, 2, 3])        # [1, 2, 3] → const
-x + 1.0                       # 1.0 → const
-x * [1, 2]                    # [1, 2] → const
+fr.output("y", 1.0)  # 1.0 → const
+fr.dynamics({x: 0.0})  # 0.0 → const
+fr.export(y=[1, 2, 3])  # [1, 2, 3] → const
+x + 1.0  # 1.0 → const
+x * [1, 2]  # [1, 2] → const
 ```
 
 ### 9.2 推断规则
@@ -495,14 +498,14 @@ Resource 是大数据量对象（插值表、查找表等）。**Rust 侧不持�
 @fr.block
 def AeroLookup():
     alpha = fr.input("alpha", 1)
-    
+
     cl_table = fr.resource.interpolator(
         name="cl",
         grid_points=[np.linspace(-10, 30, 41)],  # 大数组，留在 Python 侧
-        values=cl_data,                            # 大数组，留在 Python 侧
+        values=cl_data,  # 大数组，留在 Python 侧
         method="linear",
     )
-    
+
     cl = cl_table(alpha)
     fr.output("cl", cl)
 ```
@@ -564,11 +567,12 @@ def InnerController():
     err = fr.input("err", 3)
     fr.export(cmd=2.0 * err)
 
+
 @fr.system
 def OuterSystem():
     ref = fr.input("ref", 3)
     inner = InnerController(name="inner")
-    
+
     ref >> inner.err
     fr.export(cmd=inner.cmd)
 ```
@@ -596,26 +600,28 @@ def SpringMass(m: float = 1.0, k: float = 1.0, c: float = 0.1):
     x = fr.state("x", 1)
     v = fr.state("v", 1)
     f = fr.input("f", 1)
-    
+
     m_p = fr.param("m", default=m)
     k_p = fr.param("k", default=k)
     c_p = fr.param("c", default=c)
-    
-    fr.dynamics({
-        x: v,
-        v: (f - c_p * v - k_p * x) / m_p,
-    })
-    
+
+    fr.dynamics(
+        {
+            x: v,
+            v: (f - c_p * v - k_p * x) / m_p,
+        }
+    )
+
     fr.output("x", x)
     fr.output("v", v)
-    fr.output("energy", 0.5 * m_p * v ** 2 + 0.5 * k_p * x ** 2)
+    fr.output("energy", 0.5 * m_p * v**2 + 0.5 * k_p * x**2)
 
 
 @fr.system
 def ClosedLoop():
     ref = fr.input("ref", 1)
     plant = SpringMass(name="plant", m=2.0, k=10.0)
-    
+
     ref >> plant.f
     fr.export(x=plant.x, v=plant.v, energy=plant.energy)
 

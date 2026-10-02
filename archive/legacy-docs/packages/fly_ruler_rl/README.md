@@ -95,12 +95,16 @@ effects = info["effects"]
 ```python
 def observation(state: State[jax.Array]) -> jax.Array: ...
 
+
 def reward(state, action, next_state, env_info):
     return reward_scalar, {"reward/progress": progress}
 
+
 def done(state, action, next_state, env_info) -> DoneInfo: ...
 
+
 def reset_sampler(key: jax.Array) -> State[jax.Array]: ...
+
 
 def policy(obs, key):
     return action, {"policy/action_norm": jnp.linalg.norm(action)}
@@ -120,9 +124,9 @@ rollout_fn = create_rollout_fn(
     horizon=128,
 )
 rollout = jax.jit(rollout_fn)(initial_state, key, policy)
-batched = jax.vmap(
-    lambda state, key: rollout_fn(state, key, policy)
-)(initial_states, keys)
+batched = jax.vmap(lambda state, key: rollout_fn(state, key, policy))(
+    initial_states, keys
+)
 ```
 
 `Transition` 包含 `obs/action/reward/next_obs/done/success/failure/timeout/metrics`；`Rollout` 额外返回 `final_state` 与 auto-reset 后的 `final_obs`。`make_fixed_reset_sampler(state)` 适用于确定性测试。
@@ -287,9 +291,7 @@ with run:
     with TrainingSession(
         run.paths.logs, schedule, progress=restored_progress
     ) as session:
-        for update in range(
-            session.progress.update + 1, schedule.total_updates + 1
-        ):
+        for update in range(session.progress.update + 1, schedule.total_updates + 1):
             started = time.perf_counter()
             carry, output = update_fn(carry)
             progress = session.record_update(
@@ -328,6 +330,7 @@ class RuntimeState(NamedTuple):
     actor_hidden: jax.Array
     key: jax.Array
     progress: TrainingProgress
+
 
 snapshot = manager.save_snapshot("training", update, carry.train_state, runtime)
 restored = manager.restore_snapshot(

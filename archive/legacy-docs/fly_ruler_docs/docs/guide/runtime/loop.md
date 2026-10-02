@@ -28,12 +28,14 @@ from fly_ruler_std.runtime import (
 
 ```python
 ctx = SimulationContext(dt=1.0 / 400.0)
-ctx.state.update({
-    "x": x0,
-    "xd": xd0,
-    "u": u0,
-    "p": p,
-})
+ctx.state.update(
+    {
+        "x": x0,
+        "xd": xd0,
+        "u": u0,
+        "p": p,
+    }
+)
 ctx.data["last_px4_controls"] = None
 ```
 
@@ -73,6 +75,7 @@ from fly_ruler_std.runtime import SimulationContext, LoopTask, run_sync
 ctx = SimulationContext(dt=0.01)
 ctx.state.update({"x": x0, "xd": xd0, "u": u0, "p": p})
 
+
 def aircraft_step(ctx):
     x, xd, y, effects = model.discrete_fn(
         ctx.time,
@@ -82,6 +85,7 @@ def aircraft_step(ctx):
         ctx.state["p"],
     )
     ctx.state.update({"x": x, "xd": xd, "y": y, "effects": effects})
+
 
 stats = run_sync(
     ctx,
@@ -101,11 +105,27 @@ ctx = SimulationContext(dt=1.0 / 400.0)
 
 tasks = [
     LoopTask("input", recv_input, rate_hz=100, stage="input"),
-    LoopTask("controller", controller, rate_hz=100, stage="control", wait_for=["input"]),
+    LoopTask(
+        "controller", controller, rate_hz=100, stage="control", wait_for=["input"]
+    ),
     LoopTask("aircraft", aircraft_step, rate_hz=400, stage="dynamics"),
     LoopTask("sensor", sensor_step, rate_hz=250, stage="sensor", wait_for=["aircraft"]),
-    LoopTask("send", send_external, rate_hz=100, stage="io", mode=TaskMode.BACKGROUND, overrun=OverrunPolicy.SKIP),
-    LoopTask("record", record_step, rate_hz=50, stage="record", mode=TaskMode.BACKGROUND, overrun=OverrunPolicy.QUEUE_LATEST),
+    LoopTask(
+        "send",
+        send_external,
+        rate_hz=100,
+        stage="io",
+        mode=TaskMode.BACKGROUND,
+        overrun=OverrunPolicy.SKIP,
+    ),
+    LoopTask(
+        "record",
+        record_step,
+        rate_hz=50,
+        stage="record",
+        mode=TaskMode.BACKGROUND,
+        overrun=OverrunPolicy.QUEUE_LATEST,
+    ),
 ]
 
 stats = await run_async_realtime(ctx, tasks)

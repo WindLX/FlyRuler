@@ -197,9 +197,9 @@ rollout = rollout_fn(initial_state, key, policy)
 ## 批量 rollout
 
 ```python
-batched = jax.vmap(
-    lambda state, key: rollout_fn(state, key, policy)
-)(initial_states, keys)
+batched = jax.vmap(lambda state, key: rollout_fn(state, key, policy))(
+    initial_states, keys
+)
 ```
 
 通用模块不再提供只转发一次 `jax.vmap` 的 wrapper。任务应在调用点显式写出 batch 轴；policy 通过 closure 对所有环境共享，模型参数不会复制。PPO 模块另有记录 log-prob/value 的算法专用 batch rollout。

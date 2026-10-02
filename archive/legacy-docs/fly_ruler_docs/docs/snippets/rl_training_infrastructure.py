@@ -81,9 +81,7 @@ with TemporaryDirectory() as temporary_directory:
                 ),
             )
             run.register_artifact("actor_weights", weights_path)
-        run.update_summary(
-            {"restored_update": restored.runtime_state.progress.update}
-        )
+        run.update_summary({"restored_update": restored.runtime_state.progress.update})
 
     latest = manager.latest(name="training", kind=CheckpointKind.SNAPSHOT)
     manager.close()

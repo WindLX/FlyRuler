@@ -262,11 +262,13 @@ model = fr.Compiler(
 
 x = build_initial_state(model, config, altitude_agl_m=1.0)
 xd = model.xd.build()
-u = model.u.build({
-    "Root::motor_cmds": [0.0, 0.0, 0.0, 0.0],
-    "Root::wind_ned": [0.0, 0.0, 0.0],
-    "Root::sensor_noise": [0.0] * 19,
-})
+u = model.u.build(
+    {
+        "Root::motor_cmds": [0.0, 0.0, 0.0, 0.0],
+        "Root::wind_ned": [0.0, 0.0, 0.0],
+        "Root::sensor_noise": [0.0] * 19,
+    }
+)
 p = model.p.default()
 
 x, xd, y, _effects = model.discrete_fn(0.0, x, xd, u, p)

@@ -139,7 +139,9 @@ async def monitor_nowait():
         while True:
             states = pool.fetch_nowait()
             for name, state in states.items():
-                print(f"{name}: 轴={state.axes}, 按钮={state.buttons}, 帽子={state.hats}")
+                print(
+                    f"{name}: 轴={state.axes}, 按钮={state.buttons}, 帽子={state.hats}"
+                )
             await asyncio.sleep(0.01)
     except KeyboardInterrupt:
         await pool.stop()

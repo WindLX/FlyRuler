@@ -260,15 +260,19 @@ SystemIR
 ```python
 captured = {}
 
+
 @fr.system
 def First():
     captured["u"] = fr.input("u", ())
 
+
 First(name="Root")
+
 
 @fr.system
 def Second():
     fr.export(y=captured["u"] + 1.0)
+
 
 Second(name="Root")  # unknown_expression_signal
 ```

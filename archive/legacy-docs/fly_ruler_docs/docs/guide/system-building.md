@@ -8,10 +8,13 @@ FlyRuler 的唯一建模入口是 `@fr.block` + `@fr.system`：用纯 Python 函
 import fly_ruler_core as fr
 from pydantic import BaseModel
 
+
 class GainConfig(BaseModel):
     gain: float = 2.0
 
+
 _DEFAULT_GAIN = GainConfig()
+
 
 @fr.block
 def Gain(cfg: GainConfig = _DEFAULT_GAIN) -> None:
@@ -28,12 +31,14 @@ def Gain(cfg: GainConfig = _DEFAULT_GAIN) -> None:
 ```python
 import fly_ruler_core as fr
 
+
 @fr.system
 def MySystem() -> None:
     u = fr.input("u", (1,))
     g = Gain(GainConfig(gain=3.0), name="gain")
     u >> g.u
     fr.export(y=g.y)
+
 
 builder = MySystem(name="my_system")
 ```

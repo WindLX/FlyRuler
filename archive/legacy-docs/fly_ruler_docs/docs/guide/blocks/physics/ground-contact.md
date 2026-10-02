@@ -422,19 +422,23 @@ from fly_ruler_std.blocks.physics import solve_static_ground_pose
 down, roll, pitch = solve_static_ground_pose(ground_config, weight=12_000.0)
 roll_half = 0.5 * roll
 pitch_half = 0.5 * pitch
-quat = np.array([
-    np.cos(roll_half) * np.cos(pitch_half),
-    np.sin(roll_half) * np.cos(pitch_half),
-    np.cos(roll_half) * np.sin(pitch_half),
-    -np.sin(roll_half) * np.sin(pitch_half),
-])
+quat = np.array(
+    [
+        np.cos(roll_half) * np.cos(pitch_half),
+        np.sin(roll_half) * np.cos(pitch_half),
+        np.cos(roll_half) * np.sin(pitch_half),
+        -np.sin(roll_half) * np.sin(pitch_half),
+    ]
+)
 
-x = model.x.build({
-    "Root.eom::pos_ned": [0.0, 0.0, down],
-    "Root.eom::vel_body": [0.0, 0.0, 0.0],
-    "Root.eom::quat": quat,
-    "Root.eom::omega_body": [0.0, 0.0, 0.0],
-})
+x = model.x.build(
+    {
+        "Root.eom::pos_ned": [0.0, 0.0, down],
+        "Root.eom::vel_body": [0.0, 0.0, 0.0],
+        "Root.eom::quat": quat,
+        "Root.eom::omega_body": [0.0, 0.0, 0.0],
+    }
+)
 ```
 
 ## 数值选择与稳定性

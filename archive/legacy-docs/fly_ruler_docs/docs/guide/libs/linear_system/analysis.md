@@ -39,7 +39,10 @@
 
 ```python
 from fly_ruler_std.libs.linear_system import (
-    is_stable, poles, dc_gain, is_controllable,
+    is_stable,
+    poles,
+    dc_gain,
+    is_controllable,
 )
 
 if not is_stable(A):

@@ -157,9 +157,7 @@ with run:
     with TrainingSession(
         run.paths.logs, schedule, progress=restored_progress
     ) as session:
-        for update in range(
-            session.progress.update + 1, schedule.total_updates + 1
-        ):
+        for update in range(session.progress.update + 1, schedule.total_updates + 1):
             started = time.perf_counter()
             carry, output = update_fn(carry)
             output.optimization.actor_loss.block_until_ready()

@@ -48,7 +48,7 @@ from fly_ruler_std.blocks.continous import ZeroPole, ZeroPoleConfig
 zp = ZeroPole(
     ZeroPoleConfig(
         zeros=[-1.0],
-        poles=[-2+1j, -2-1j, -0.5],
+        poles=[-2 + 1j, -2 - 1j, -0.5],
         gain=2.0,
     ),
     name="filter",

@@ -80,9 +80,9 @@
 ```python
 from fly_ruler_std.libs.units import Length, Speed, Angle
 
-alt_m = Length.ft_to_m(30000.0)       # 30000 ft → m
-V_mps = Speed.kts_to_mps(250.0)       # 250 kts → m/s
-alpha_rad = Angle.deg_to_rad(5.0)     # 5° → rad
+alt_m = Length.ft_to_m(30000.0)  # 30000 ft → m
+V_mps = Speed.kts_to_mps(250.0)  # 250 kts → m/s
+alpha_rad = Angle.deg_to_rad(5.0)  # 5° → rad
 ```
 
 ## 相关页面

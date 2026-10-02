@@ -49,12 +49,14 @@ from fly_ruler_std.blocks.continous import StateSpace, StateSpaceConfig
 
 ss = StateSpace(StateSpaceConfig(xdim=2, udim=1, ydim=1), name="plant")
 
-p = model.p.build({
-    "A": np.array([[0.0, 1.0], [-2.0, -3.0]]),
-    "B": np.array([[0.0], [1.0]]),
-    "C": np.array([[1.0, 0.0]]),
-    "D": np.array([[0.0]]),
-})
+p = model.p.build(
+    {
+        "A": np.array([[0.0, 1.0], [-2.0, -3.0]]),
+        "B": np.array([[0.0], [1.0]]),
+        "C": np.array([[1.0, 0.0]]),
+        "D": np.array([[0.0]]),
+    }
+)
 ```
 
 ## 相关页面

@@ -22,7 +22,7 @@ Python 侧拿到的句柄，携带 `path` 字段（例如 `"Root.plant"`、`"Roo
 
 ```python
 gain = Gain(name="gain")
-ctrl >> gain.u      # 或 fr.connect(ctrl, gain.u)
+ctrl >> gain.u  # 或 fr.connect(ctrl, gain.u)
 ```
 
 ### `Signal`（`PySignal`）

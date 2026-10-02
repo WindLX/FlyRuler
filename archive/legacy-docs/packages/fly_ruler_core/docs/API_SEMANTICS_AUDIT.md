@@ -157,7 +157,9 @@ pub fn expr_py(op, args, kwargs) -> PyResult<PySignal> {
 ```python
 def output(name, value, *, dim, dtype="Float", unit="", description=""):
     sig = _as_signal(value)  # 非 PySignal → expr("const", value)
-    return _fr_output(name, sig, dim=dim, dtype=dtype, unit=unit, description=description)
+    return _fr_output(
+        name, sig, dim=dim, dtype=dtype, unit=unit, description=description
+    )
 ```
 
 Rust 侧 `fr_output`：
@@ -182,8 +184,9 @@ def outputs(**items):
     for name, value in items.items():
         sig = value if isinstance(value, PySignal) else _as_signal(value)
         result[name] = _fr_system_output(
-            name, sig,
-            dim=sig.dim,           # ← 从 sig 自动推断！
+            name,
+            sig,
+            dim=sig.dim,  # ← 从 sig 自动推断！
             dtype=sig.dtype,
             unit=sig.unit,
             description=sig.description,
@@ -266,7 +269,7 @@ def MySystem():
 ### 4.3 场景三：Connect（fr.connect / >>）
 
 ```python
-fr.connect(plant.y + u, dst.u)   # 表达式 → 创建 auto_expr_block
+fr.connect(plant.y + u, dst.u)  # 表达式 → 创建 auto_expr_block
 ```
 
 处理流程：
@@ -821,6 +824,7 @@ def infer_dim(value):
     if isinstance(value, list):
         return _infer_list_shape(value)
     return ()  # scalar
+
 
 def infer_dtype(value):
     if isinstance(value, PySignal):

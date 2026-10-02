@@ -9,11 +9,14 @@ import fly_ruler_core as fr
 import numpy as np
 from pydantic import BaseModel, Field
 
+
 class MyBlockConfig(BaseModel):
     dim: int = Field(1, gt=0)
     gain: float = Field(1.0)
 
+
 _DEFAULT_CONFIG = MyBlockConfig()
+
 
 @fr.block
 def MyBlock(cfg: MyBlockConfig = _DEFAULT_CONFIG) -> None:
@@ -62,7 +65,8 @@ block 函数无返回值——所有声明直接写入当前 `PyIrBuilder`。
 
 ```python
 table = fr.resource.interpolator(
-    "my_table", grid_points=[x_bp, y_bp], values=z_data, method="linear")
+    "my_table", grid_points=[x_bp, y_bp], values=z_data, method="linear"
+)
 # 在 block 中调用：val = table(x, y)
 ```
 
@@ -71,13 +75,13 @@ table = fr.resource.interpolator(
 每个 Block 编写编译级测试：
 
 ```python
-
 @fr.system
 def TestSys() -> None:
     u = fr.input("u", (1,))
     b = MyBlock(name="b")
     u >> b.u
     fr.export(y=b.y)
+
 
 builder = TestSys(name="test")
 model = fr.Compiler(
