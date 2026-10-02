@@ -33,6 +33,8 @@ pub struct MaterializationResult {
     pub port_metadata: HashMap<String, PortIr>,
     pub block_interfaces: HashMap<String, BlockInterface>,
     pub param_defaults: HashMap<String, serde_json::Value>,
+    pub state_defaults: HashMap<String, serde_json::Value>,
+    pub discrete_state_defaults: HashMap<String, serde_json::Value>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -161,13 +163,42 @@ pub(crate) fn materialize(ir: &SystemIr) -> FlyRulerResult<MaterializationResult
         }
     }
 
+    let mut state_defaults = HashMap::new();
+    let mut discrete_state_defaults = HashMap::new();
+    collect_state_defaults(ir, &mut state_defaults, &mut discrete_state_defaults);
+
     Ok(MaterializationResult {
         topology,
         signal_to_port,
         port_metadata,
         block_interfaces,
         param_defaults,
+        state_defaults,
+        discrete_state_defaults,
     })
+}
+
+/// 从 SystemIR 与子系统递归收集连续/离散状态初值，不与参数默认值混合。
+fn collect_state_defaults(
+    ir: &SystemIr,
+    state_defaults: &mut HashMap<String, serde_json::Value>,
+    discrete_state_defaults: &mut HashMap<String, serde_json::Value>,
+) {
+    for block_ir in ir.blocks.values() {
+        for port in block_ir.states.values() {
+            if let Some(value) = &port.default_value {
+                state_defaults.insert(port.path.clone(), value.clone());
+            }
+        }
+        for port in block_ir.discrete_states.values() {
+            if let Some(value) = &port.default_value {
+                discrete_state_defaults.insert(port.path.clone(), value.clone());
+            }
+        }
+    }
+    for sub_ir in ir.subsystems.values() {
+        collect_state_defaults(sub_ir, state_defaults, discrete_state_defaults);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +343,7 @@ fn register_block_ports(
                 &spec.unit,
                 SignalKind::State,
                 spec.manifold,
-                None,
+                block_ir.states[&name].default_value.clone(),
             ),
         );
     }
@@ -332,7 +363,7 @@ fn register_block_ports(
                 &spec.unit,
                 SignalKind::DiscreteState,
                 Manifold::Euclidean,
-                None,
+                block_ir.discrete_states[&name].default_value.clone(),
             ),
         );
     }

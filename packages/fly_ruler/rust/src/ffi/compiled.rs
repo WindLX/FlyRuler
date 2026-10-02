@@ -602,6 +602,8 @@ fn compile_system_ir_inner(mut system_ir: SystemIr) -> PyResult<PyCompiledPlan> 
         signal_to_port: mat.signal_to_port,
         port_metadata: mat.port_metadata,
         param_defaults: mat.param_defaults,
+        state_defaults: mat.state_defaults,
+        discrete_state_defaults: mat.discrete_state_defaults,
         block_interfaces: mat.block_interfaces,
         block_programs,
         resources: system_ir.all_resources(),
@@ -641,13 +643,29 @@ pub struct PyCompiledPlan {
     inner: CompiledPlan,
 }
 
-const COMPILED_PLAN_SCHEMA_VERSION: u32 = 6;
+const COMPILED_PLAN_SCHEMA_VERSION: u32 = 7;
 const COMPILED_PLAN_RECURSION_LIMIT: usize = 2048;
 
 #[derive(Serialize, Deserialize)]
 struct CompiledPlanEnvelope {
     schema_version: u32,
     plan: CompiledPlan,
+}
+
+fn decode_compiled_plan(data: &[u8]) -> Result<CompiledPlan, String> {
+    let encoded = zstd::stream::decode_all(data).map_err(|error| error.to_string())?;
+    let envelope: CompiledPlanEnvelope = ciborium::de::from_reader_with_recursion_limit(
+        encoded.as_slice(),
+        COMPILED_PLAN_RECURSION_LIMIT,
+    )
+    .map_err(|error| error.to_string())?;
+    if envelope.schema_version != COMPILED_PLAN_SCHEMA_VERSION {
+        return Err(format!(
+            "unsupported compiled plan schema version {}; expected {}",
+            envelope.schema_version, COMPILED_PLAN_SCHEMA_VERSION
+        ));
+    }
+    Ok(envelope.plan)
 }
 
 impl PyCompiledPlan {
@@ -699,6 +717,28 @@ impl PyCompiledPlan {
     }
 }
 
+#[cfg(test)]
+mod compiled_plan_schema_tests {
+    use super::{COMPILED_PLAN_SCHEMA_VERSION, CompiledPlanEnvelope, decode_compiled_plan};
+    use crate::compiler::artifact::CompiledPlan;
+
+    #[test]
+    fn previous_compiled_plan_schema_is_rejected_explicitly() {
+        let envelope = CompiledPlanEnvelope {
+            schema_version: COMPILED_PLAN_SCHEMA_VERSION - 1,
+            plan: CompiledPlan::default(),
+        };
+        let mut encoded = Vec::new();
+        ciborium::into_writer(&envelope, &mut encoded).expect("encode old envelope");
+        let compressed =
+            zstd::stream::encode_all(encoded.as_slice(), 3).expect("compress old envelope");
+
+        let error = decode_compiled_plan(&compressed)
+            .expect_err("previous compiled-plan schema unexpectedly loaded");
+        assert!(error.contains("unsupported compiled plan schema version"));
+    }
+}
+
 #[pymethods]
 impl PyCompiledPlan {
     /// 把完整编译产物序列化为带版本号的 zstd 载荷。
@@ -718,20 +758,9 @@ impl PyCompiledPlan {
     /// 从 `to_artifact_bytes` 产生的字节恢复编译产物，版本不符时报错。
     #[staticmethod]
     pub fn from_artifact_bytes(data: &[u8]) -> PyResult<Self> {
-        let encoded = zstd::stream::decode_all(data)
-            .map_err(|error| PyValueError::new_err(error.to_string()))?;
-        let envelope: CompiledPlanEnvelope = ciborium::de::from_reader_with_recursion_limit(
-            encoded.as_slice(),
-            COMPILED_PLAN_RECURSION_LIMIT,
-        )
-        .map_err(|error| PyValueError::new_err(error.to_string()))?;
-        if envelope.schema_version != COMPILED_PLAN_SCHEMA_VERSION {
-            return Err(PyValueError::new_err(format!(
-                "unsupported compiled plan schema version {}; expected {}",
-                envelope.schema_version, COMPILED_PLAN_SCHEMA_VERSION
-            )));
-        }
-        Ok(Self::new(envelope.plan))
+        decode_compiled_plan(data)
+            .map(Self::new)
+            .map_err(PyValueError::new_err)
     }
 
     // --- Analysis getters (path-keyed) ---
@@ -1086,6 +1115,26 @@ impl PyCompiledPlan {
     pub fn param_defaults(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let dict = PyDict::new(py);
         for (path, value) in &self.inner.param_defaults {
+            dict.set_item(path, serde_json_to_py(value, py)?)?;
+        }
+        Ok(dict.into())
+    }
+
+    /// 全部连续状态默认值的完整路径到值字典；未声明初值的状态不出现。
+    #[getter]
+    pub fn state_defaults(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let dict = PyDict::new(py);
+        for (path, value) in &self.inner.state_defaults {
+            dict.set_item(path, serde_json_to_py(value, py)?)?;
+        }
+        Ok(dict.into())
+    }
+
+    /// 全部离散状态默认值的完整路径到值字典；未声明初值的状态不出现。
+    #[getter]
+    pub fn discrete_state_defaults(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let dict = PyDict::new(py);
+        for (path, value) in &self.inner.discrete_state_defaults {
             dict.set_item(path, serde_json_to_py(value, py)?)?;
         }
         Ok(dict.into())

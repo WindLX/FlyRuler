@@ -489,7 +489,14 @@ class Compiler:
             raw_plan=plan,
             system_ir=store.system_schema(source, include_exprs=True),
             sources={backend.name: program.source_code},
-            assets=PAYLOADS.collect((plan.param_defaults, plan.resources)),
+            assets=PAYLOADS.collect(
+                (
+                    plan.param_defaults,
+                    plan.state_defaults,
+                    plan.discrete_state_defaults,
+                    plan.resources,
+                )
+            ),
         )
         report = reporter.finish(
             details={

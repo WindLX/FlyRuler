@@ -411,6 +411,7 @@ def _fr_state(
     name: str,
     dim: list[int] | tuple[int, ...],
     *,
+    default_value: object | None = None,
     manifold: str = "Euclidean",
     dtype: str = "Float",
     unit: str = "",
@@ -421,6 +422,7 @@ def _fr_state(
     Args:
         name: 状态名。
         dim: 状态形状。
+        default_value: 数值常量初值；省略时由运行环境按零初始化。
         manifold: 状态所在流形，如 Euclidean 或 SO3。
         dtype: 数据类型名。
         unit: 单位字符串。
@@ -438,6 +440,7 @@ def _fr_dstate(
     name: str,
     dim: list[int] | tuple[int, ...],
     *,
+    default_value: object | None = None,
     dtype: str = "Float",
     unit: str = "",
     description: str = "",
@@ -447,6 +450,7 @@ def _fr_dstate(
     Args:
         name: 离散状态名。
         dim: 状态形状。
+        default_value: 数值常量初值；省略时由运行环境按零初始化。
         dtype: 数据类型名。
         unit: 单位字符串。
         description: 状态描述。
@@ -802,7 +806,7 @@ class PyPortMetadata:
 
     @property
     def default_value(self) -> Any | None:
-        """参数默认值；无默认值时为 None。"""
+        """参数默认值或状态初值；无默认值时为 None。"""
         ...
 
     @property
@@ -1571,7 +1575,7 @@ class PyVariableRefPlan:
 
     @property
     def default_value(self) -> str | None:
-        """参数默认值的 JSON 文本；无默认值时为 None。"""
+        """参数默认值或状态初值的 JSON 文本；无默认值时为 None。"""
         ...
 
     @property
@@ -1849,6 +1853,16 @@ class PyCompiledPlan:
     @property
     def param_defaults(self) -> dict[str, Any]:
         """参数路径到默认值的映射。"""
+        ...
+
+    @property
+    def state_defaults(self) -> dict[str, object]:
+        """连续状态完整路径到默认值的映射；不含无默认值状态。"""
+        ...
+
+    @property
+    def discrete_state_defaults(self) -> dict[str, object]:
+        """离散状态完整路径到默认值的映射；不含无默认值状态。"""
         ...
 
     @property

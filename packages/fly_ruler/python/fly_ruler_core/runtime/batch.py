@@ -26,11 +26,32 @@ from .model import (
     StatePairInfo,
     TargetKind,
     TargetProvenance,
+    _resolve_state_defaults,
 )
 from .variable import VariableInfo
 
 type BatchValue = ArrayLike
 type BatchKey = str | VariableInfo
+
+
+def _batch_default_vector(
+    infos: tuple[VariableInfo, ...],
+    total_size: int,
+    defaults: Mapping[str, np.ndarray],
+) -> NumpyArray | None:
+    if not defaults:
+        return None
+    values = np.zeros((total_size,), dtype=np.float64)
+    for info in infos:
+        if info.path in defaults:
+            value = np.asarray(defaults[info.path], dtype=np.float64)
+            if value.size != info.size:
+                raise ValueError(
+                    f"default for {info.path!r} has {value.size} values; "
+                    f"expected {info.size}"
+                )
+            values[info.start : info.stop] = value.reshape(-1)
+    return values
 
 
 @dataclass(frozen=True)
@@ -359,11 +380,28 @@ class BatchModel:
             if self.functions.default_p_fn is not None
             else None
         )
+        state_defaults = _resolve_state_defaults(
+            self.inspect.raw_plan.state_defaults, self.inspect.assets
+        )
+        discrete_state_defaults = _resolve_state_defaults(
+            self.inspect.raw_plan.discrete_state_defaults, self.inspect.assets
+        )
         for name in ("x", "xdot", "xd", "u", "p", "y", "effects"):
             space = self.description.spaces.get(name)
             if space is None:
                 raise RuntimeError(f"compiled batch model missing {name!r} space")
-            view_defaults = default_p if name == "p" else None
+            if name == "p":
+                view_defaults = default_p
+            elif name == "x":
+                view_defaults = _batch_default_vector(
+                    space.infos, space.total_size, state_defaults
+                )
+            elif name == "xd":
+                view_defaults = _batch_default_vector(
+                    space.infos, space.total_size, discrete_state_defaults
+                )
+            else:
+                view_defaults = None
             view = BatchVariableView(
                 infos=space.infos,
                 total_size=space.total_size,

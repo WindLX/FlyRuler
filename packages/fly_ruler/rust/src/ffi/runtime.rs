@@ -75,7 +75,7 @@ pub struct PyVariableRefPlan {
     /// 占用的扁平元素个数。
     #[pyo3(get)]
     pub size: usize,
-    /// 默认值的字符串形式，无默认值为 `None`。
+    /// 参数默认值或状态初值的字符串形式，无默认值为 `None`。
     #[pyo3(get)]
     pub default_value: Option<String>,
     /// 流形名，无流形为 `None`。

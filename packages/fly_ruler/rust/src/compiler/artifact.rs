@@ -50,6 +50,10 @@ pub struct CompiledPlan {
     pub signal_to_port: HashMap<String, PortId>,
     pub port_metadata: HashMap<String, PortIr>,
     pub param_defaults: HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub state_defaults: HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub discrete_state_defaults: HashMap<String, serde_json::Value>,
     pub block_interfaces: HashMap<String, BlockInterface>,
     pub block_programs: HashMap<String, BlockProgram>,
     pub resources: HashMap<String, ResourceIr>,

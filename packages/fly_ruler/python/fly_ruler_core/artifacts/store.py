@@ -35,7 +35,7 @@ from ..payloads import PAYLOADS
 
 SCHEMA_VERSION = 3
 """artifact 清单的 schema 版本。"""
-PLAN_SCHEMA_VERSION = 4
+PLAN_SCHEMA_VERSION = 5
 """编译计划 artifact 的 schema 版本。"""
 ArrayT = TypeVar("ArrayT")
 """后端数组类型变量。"""
@@ -558,8 +558,14 @@ class _ArtifactStore:
                 system_ir,
                 self.system_schema(source, include_exprs=False),
             )
-            arrays = PAYLOADS.collect(plan.param_defaults)
-            arrays.update(PAYLOADS.collect(plan.resources))
+            arrays = PAYLOADS.collect(
+                (
+                    plan.param_defaults,
+                    plan.state_defaults,
+                    plan.discrete_state_defaults,
+                    plan.resources,
+                )
+            )
             system_files = {ArtifactFile.SYSTEM_IR: system_ir}
             if arrays:
                 assets = system_path / "assets.npz"
@@ -588,6 +594,8 @@ class _ArtifactStore:
                 "blocks": sorted(plan.block_programs),
                 "resources": sorted(plan.resources),
                 "parameter_defaults": sorted(plan.param_defaults),
+                "state_defaults": sorted(plan.state_defaults),
+                "discrete_state_defaults": sorted(plan.discrete_state_defaults),
                 "dimensions": None
                 if layout is None
                 else {

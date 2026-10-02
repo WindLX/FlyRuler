@@ -658,11 +658,12 @@ pub fn fr_input(
 
 /// 在块作用域内声明连续状态端口并返回其信号；必须在 `@fr.block` 内调用。
 #[pyfunction(name = "_fr_state")]
-#[pyo3(signature = (name, dim, *, manifold="Euclidean", dtype="Float", unit="", description=""))]
+#[pyo3(signature = (name, dim, *, default_value=None, manifold="Euclidean", dtype="Float", unit="", description=""))]
 pub fn fr_state(
     py: Python<'_>,
     name: &str,
     dim: Vec<usize>,
+    default_value: Option<Py<PyAny>>,
     manifold: &str,
     dtype: &str,
     unit: &str,
@@ -671,6 +672,10 @@ pub fn fr_state(
     let dim = Dimension::try_from_vec(&dim)?;
     let dtype_enum = DType::try_from_str(dtype)?;
     let manifold_enum = Manifold::try_from_str(manifold)?;
+    let default_json = default_value
+        .as_ref()
+        .map(|value| py_to_json_value(py, value.bind(py)))
+        .transpose()?;
     with_current_builder(py, "fr.state", |builder| {
         builder.require_block_scope("fr.state")?;
         let block_path = builder.current_block_path()?.to_string();
@@ -687,7 +692,7 @@ pub fn fr_state(
                 unit: unit.to_string(),
                 kind: SignalKind::State,
                 manifold: Some(manifold_enum),
-                default_value: None,
+                default_value: default_json.clone(),
             },
         );
         let sig = make_port_signal(
@@ -699,7 +704,7 @@ pub fn fr_state(
             unit,
             description,
             Some(manifold_enum),
-            None,
+            default_json,
         );
         builder
             .current_signals
@@ -710,17 +715,22 @@ pub fn fr_state(
 
 /// 在块作用域内声明离散状态端口并返回其信号；必须在 `@fr.block` 内调用。
 #[pyfunction(name = "_fr_dstate")]
-#[pyo3(signature = (name, dim, *, dtype="Float", unit="", description=""))]
+#[pyo3(signature = (name, dim, *, default_value=None, dtype="Float", unit="", description=""))]
 pub fn fr_dstate(
     py: Python<'_>,
     name: &str,
     dim: Vec<usize>,
+    default_value: Option<Py<PyAny>>,
     dtype: &str,
     unit: &str,
     description: &str,
 ) -> PyResult<PySignal> {
     let dim = Dimension::try_from_vec(&dim)?;
     let dtype_enum = DType::try_from_str(dtype)?;
+    let default_json = default_value
+        .as_ref()
+        .map(|value| py_to_json_value(py, value.bind(py)))
+        .transpose()?;
     with_current_builder(py, "fr.dstate", |builder| {
         builder.require_block_scope("fr.dstate")?;
         let block_path = builder.current_block_path()?.to_string();
@@ -737,7 +747,7 @@ pub fn fr_dstate(
                 unit: unit.to_string(),
                 kind: SignalKind::DiscreteState,
                 manifold: Some(Manifold::Euclidean),
-                default_value: None,
+                default_value: default_json.clone(),
             },
         );
         let sig = make_port_signal(
@@ -749,7 +759,7 @@ pub fn fr_dstate(
             unit,
             description,
             None,
-            None,
+            default_json,
         );
         builder
             .current_signals

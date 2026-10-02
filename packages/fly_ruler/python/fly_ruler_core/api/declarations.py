@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+import numpy as np
+
 from .._core import (
     PySignal,
     _fr_connect,
@@ -36,6 +38,37 @@ from .shape import DeclValue, as_signal, infer_dim, infer_dtype, normalize_dim
 # ---------------------------------------------------------------------------
 # 端口声明
 # ---------------------------------------------------------------------------
+
+
+def _externalize_state_default(
+    value: DeclValue | None,
+    *,
+    name: str,
+    path: str,
+    dim: tuple[int, ...],
+    kind: str,
+) -> object | None:
+    """校验状态初值形状并按参数默认值相同的载荷边界保存。"""
+    if value is None:
+        return None
+    if isinstance(value, PySignal):
+        raise TypeError(f"fr.{name} default must be a numeric constant, not a Signal")
+    try:
+        array = np.asarray(value)
+    except (TypeError, ValueError) as error:
+        raise TypeError(
+            f"fr.{name} default must be a regular numeric array without ragged shapes"
+        ) from error
+    if array.dtype.kind not in "biuf":
+        raise TypeError(f"fr.{name} default must contain numeric values")
+    if array.ndim > 2:
+        raise TypeError("state defaults support only scalar/vector/matrix values")
+    value_dim = tuple(int(size) for size in array.shape) or (1,)
+    if value_dim != dim:
+        raise ValueError(
+            f"fr.{name} default for {path!r} has shape {value_dim}, expected {dim}"
+        )
+    return PAYLOADS.externalize(value, kind=kind, path=path, role="default")
 
 
 def input(
@@ -67,6 +100,7 @@ def state(
     name: str,
     dim: Dimension,
     *,
+    default: DeclValue | None = None,
     dtype: DType = "Float",
     unit: str = "",
     description: str = "",
@@ -77,6 +111,7 @@ def state(
     Args:
         name: 状态名称，在同一块内唯一。
         dim: 状态维度，单 int 或 int 的 list/tuple。
+        default: 可选数值常量初值，形状必须与 `dim` 对应。
         dtype: 数据类型，默认 `"Float"`。
         unit: 单位文本，默认空字符串。
         description: 说明文本，默认空字符串。
@@ -85,9 +120,21 @@ def state(
     Returns:
         PySignal: 作为 `fr.dynamics` 键与表达式的状态信号。
     """
+    normalized_dim = normalize_dim(dim)
+    builder = _get_current_builder()
+    block_path = builder.scope_path
+    path = f"{block_path}::{name}"
+    stored_default = _externalize_state_default(
+        default,
+        name="state",
+        path=path,
+        dim=normalized_dim,
+        kind="state",
+    )
     return _fr_state(
         name,
-        normalize_dim(dim),
+        normalized_dim,
+        default_value=stored_default,
         manifold=manifold,
         dtype=dtype,
         unit=unit,
@@ -99,6 +146,7 @@ def dstate(
     name: str,
     dim: Dimension,
     *,
+    default: DeclValue | None = None,
     dtype: DType = "Float",
     unit: str = "",
     description: str = "",
@@ -108,6 +156,7 @@ def dstate(
     Args:
         name: 状态名称，在同一块内唯一。
         dim: 状态维度，单 int 或 int 的 list/tuple。
+        default: 可选数值常量初值，形状必须与 `dim` 对应。
         dtype: 数据类型，默认 `"Float"`。
         unit: 单位文本，默认空字符串。
         description: 说明文本，默认空字符串。
@@ -115,8 +164,24 @@ def dstate(
     Returns:
         PySignal: 作为 `fr.next_step` 键与表达式的离散状态信号。
     """
+    normalized_dim = normalize_dim(dim)
+    builder = _get_current_builder()
+    block_path = builder.scope_path
+    path = f"{block_path}::{name}"
+    stored_default = _externalize_state_default(
+        default,
+        name="dstate",
+        path=path,
+        dim=normalized_dim,
+        kind="dstate",
+    )
     return _fr_dstate(
-        name, normalize_dim(dim), dtype=dtype, unit=unit, description=description
+        name,
+        normalized_dim,
+        default_value=stored_default,
+        dtype=dtype,
+        unit=unit,
+        description=description,
     )
 
 

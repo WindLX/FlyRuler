@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -47,6 +47,29 @@ from .variable import VariableInfo, VariableView, variable_infos
 
 ArrayT = TypeVar("ArrayT")
 """任意后端数组类型。"""
+
+
+def _resolve_state_defaults(
+    defaults: Mapping[str, object],
+    assets: Mapping[str, NDArray[np.generic]],
+) -> dict[str, NumpyArray]:
+    """把计划中的状态默认值和载荷引用恢复为宿主 NumPy 数组。"""
+    resolved: dict[str, NumpyArray] = {}
+    for path, value in defaults.items():
+        if (
+            isinstance(value, Mapping)
+            and value.get("__flyruler_payload__") == "external_array"
+        ):
+            asset_key = value.get("asset_key")
+            if not isinstance(asset_key, str):
+                raise ValueError(f"state default payload for {path!r} has no asset key")
+            if asset_key not in assets:
+                raise KeyError(
+                    f"state default payload {asset_key!r} for {path!r} is missing"
+                )
+            value = assets[asset_key]
+        resolved[path] = np.asarray(value, dtype=np.float64)
+    return resolved
 
 
 @dataclass(frozen=True)
@@ -107,13 +130,23 @@ class ModelDescription:
             "y": plan.y_plan,
             "effects": plan.effect_plan,
         }
+        default_paths = {
+            "x": set(plan.state_defaults),
+            "xd": set(plan.discrete_state_defaults),
+        }
         spaces: dict[str, VariableSpaceDescription] = {}
         for key, space_plan in plans.items():
             if space_plan is not None:
+                infos = variable_infos(space_plan.refs)
+                if key in default_paths:
+                    paths = default_paths[key]
+                    infos = tuple(
+                        replace(info, has_default=info.path in paths) for info in infos
+                    )
                 spaces[key] = VariableSpaceDescription(
                     kind=space_plan.kind,
                     total_size=space_plan.total_size,
-                    infos=variable_infos(space_plan.refs),
+                    infos=infos,
                 )
         xd_infos = {info.path: info for info in spaces["xdot"].infos}
         state_pairs = tuple(
@@ -272,9 +305,17 @@ class CompiledModel(Generic[ArrayT]):
                 "CompiledModel.backend must be a Backend instance "
                 "such as fr.backends.numpy, fr.backends.casadi, or fr.backends.jax."
             )
-        object.__setattr__(self, "x", self._view("x"))
         object.__setattr__(self, "xdot", self._view("xdot"))
-        object.__setattr__(self, "xd", self._view("xd"))
+        state_defaults = _resolve_state_defaults(
+            self.inspect.raw_plan.state_defaults, self.inspect.assets
+        )
+        discrete_state_defaults = _resolve_state_defaults(
+            self.inspect.raw_plan.discrete_state_defaults, self.inspect.assets
+        )
+        object.__setattr__(self, "x", self._view("x", defaults=state_defaults))
+        object.__setattr__(
+            self, "xd", self._view("xd", defaults=discrete_state_defaults)
+        )
         object.__setattr__(self, "u", self._view("u"))
         default_p = (
             self.functions.default_p_fn()
@@ -440,7 +481,7 @@ class CompiledModel(Generic[ArrayT]):
         self,
         name: str,
         *,
-        defaults: dict[str, BuildValue[ArrayT]] | None = None,
+        defaults: Mapping[str, BuildValue[ArrayT]] | None = None,
         buildable: bool = True,
     ) -> VariableView[ArrayT]:
         """按给定变量空间名称构造一个变量视图。
@@ -515,6 +556,10 @@ class CasadiFunctionView[ArrayT]:
     """函数使用的模型布局与完整路径。"""
     runtime: type[RuntimeOps[ArrayT]]
     """构造和切分相应 CasADi 数组的运行时操作。"""
+    _state_defaults: Mapping[str, NumpyArray]
+    """连续状态路径到宿主初值的内部映射。"""
+    _discrete_state_defaults: Mapping[str, NumpyArray]
+    """离散状态路径到宿主初值的内部映射。"""
     x: VariableView[ArrayT] = field(init=False)
     """连续状态空间的路径与切片视图。"""
     xdot: VariableView[ArrayT] = field(init=False)
@@ -543,6 +588,21 @@ class CasadiFunctionView[ArrayT]:
                 )
         for name in ("x", "xdot", "xd", "u", "p", "y", "effects"):
             space = self.description.spaces[name]
+            if name == "x":
+                source_defaults = self._state_defaults
+            elif name == "xd":
+                source_defaults = self._discrete_state_defaults
+            else:
+                source_defaults = {}
+            view_defaults: dict[str, BuildValue[ArrayT]] | None = None
+            if name == "p":
+                view_defaults = parameter_defaults
+            elif source_defaults:
+                view_defaults = {
+                    info.path: self.runtime.array(source_defaults[info.path], info.dim)
+                    for info in space.infos
+                    if info.path in source_defaults
+                }
             object.__setattr__(
                 self,
                 name,
@@ -551,7 +611,7 @@ class CasadiFunctionView[ArrayT]:
                     total_size=space.total_size,
                     infos=space.infos,
                     backend=self.runtime,
-                    defaults=parameter_defaults if name == "p" else None,
+                    defaults=view_defaults,
                     buildable=name not in ("y", "effects"),
                 ),
             )
@@ -600,14 +660,30 @@ class CasadiModel(CompiledModel[CasadiDMArray]):
     def sx(self) -> CasadiFunctionView[CasadiSXArray]:
         """返回基于 CasADi SX 表达式的函数与变量视图。"""
         return CasadiFunctionView(
-            self.function_set.sx, self.description, CasADiSXRuntime
+            functions=self.function_set.sx,
+            description=self.description,
+            runtime=CasADiSXRuntime,
+            _state_defaults=_resolve_state_defaults(
+                self.inspect.raw_plan.state_defaults, self.inspect.assets
+            ),
+            _discrete_state_defaults=_resolve_state_defaults(
+                self.inspect.raw_plan.discrete_state_defaults, self.inspect.assets
+            ),
         )
 
     @property
     def mx(self) -> CasadiFunctionView[CasadiMXArray]:
         """返回基于 CasADi MX 图的函数与变量视图。"""
         return CasadiFunctionView(
-            self.function_set.mx, self.description, CasADiMXRuntime
+            functions=self.function_set.mx,
+            description=self.description,
+            runtime=CasADiMXRuntime,
+            _state_defaults=_resolve_state_defaults(
+                self.inspect.raw_plan.state_defaults, self.inspect.assets
+            ),
+            _discrete_state_defaults=_resolve_state_defaults(
+                self.inspect.raw_plan.discrete_state_defaults, self.inspect.assets
+            ),
         )
 
 

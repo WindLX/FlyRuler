@@ -250,7 +250,14 @@ def read_model(path: str | Path) -> ModelArchive:
         raw_plan=plan,
         system_ir=cast(dict[str, object], raw_ir),
         sources=source,
-        assets=PAYLOADS.collect((plan.param_defaults, plan.resources)),
+        assets=PAYLOADS.collect(
+            (
+                plan.param_defaults,
+                plan.state_defaults,
+                plan.discrete_state_defaults,
+                plan.resources,
+            )
+        ),
         runtime_files=artifact.files,
     )
     return ModelArchive(
