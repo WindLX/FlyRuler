@@ -4,8 +4,8 @@
 
 ## 事实源与入口
 
-- **约定**：命令以本目录 `just --list` 为准；安装 `setup`，CPU JAX `setup jax`，扩展 `build-dev`，Python wheel `build`；工具在各自目录 `just build`。
-- **约定**：core/std 窄检查为 `check-python-core` / `check-python-std`；Rust 验证显式使用 `rust/Cargo.toml`。
+- **约定**：命令以本目录 `just --list` 为准；安装 `setup`，CPU JAX `setup jax`，扩展 `_build-dev`，Python wheel `build`；工具在各自目录 `just build`。
+- **约定**：core/std 窄检查为 `_check-python-core` / `_check-python-std`；下划线配方不显示在默认列表，但可直接调用；Rust 验证显式使用 `rust/Cargo.toml`。
 - **约定**：本包 `check/test` 覆盖 Python/Rust、发行验收程序及已交付示例；命令平铺并逐项写中文说明。Graph/Plot 由根 toolkit 分组校验，避免重复执行。
 - `../../docs/dev/components/core.md` —— core 范式、时序与修改入口
 - `../../docs/dev/components/std.md` —— std 工程能力及记录回读

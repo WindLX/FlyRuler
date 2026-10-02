@@ -29,3 +29,4 @@ parent: IM-1
 用户新增约束：justfile 不需要 private 分组，中文注释应完整。已落实到根与 fly_ruler 命令；通过 just --list 检查可见帮助内容。
 2026-10-02：root与包justfile全部平铺可见，取消private/下划线隐藏命令，补全中文用途、前提、范围、产物说明。四check分组通过；test-packages Rust215、Python833/4跳过、示例47/3跳过、RL36；test-models128；Graph20/Plot7+24/安装器8；文档最新完整门禁通过（226页、16单测、18图示与18教学脚本、API/docstring缺口0、生成漂移通过）。后续新增ss2tf2项及catalog引用测试另通过，最新check-packages再次通过。
 2026-10-02进展核对发现包justfile在工程提交后有用户/并行修改：部分配方改为下划线名称，但check/test依赖仍引用旧名称。当前just --list实测失败：recipe check has unknown dependency check-rust。原先门禁通过针对已提交快照，不代表当前并行修改后的文件通过；保留修改，需同步依赖及调用引用后再验收。
+用户确认下划线配方名是其主动修改，并授权同步管理调用。已保留全部新名称，更新check/test依赖到_check-*/_test-*；根仍通过标准check/test转发，无需兼容别名。同步包/core/std规范中的窄入口名称，人工自查条目与23/17/17行上限。根与包just --list、pre-commit dry-run通过；实际just check-packages的Rust fmt/clippy与core lint通过，随后被并行新增region注释格式阻断（8份core示例），保留注释未自动格式化。

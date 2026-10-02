@@ -33,12 +33,12 @@ fmt:
 # 校验 Rust 格式/clippy、core strict 类型、std 类型及全部教学源和发行验收代码。
 # 不启动工具服务或硬件，先运行 setup-dev 准备依赖。
 # 检查 Rust、core/std、示例类型与验收程序。
-check: check-rust check-python-core check-python-std check-release
+check: _check-rust _check-python-core _check-python-std _check-release
 
 # 执行 Rust 单测、core/std、发行包结构回归与教学脚本进程测试。
 # JAX 固定 CPU/x64；需要 C/C++ 工具链的例子按其测试入口显式执行。
 # 执行 Rust、core/std、包结构与示例回归。
-test: test-rust test-python test-examples
+test: _test-rust _test-python _test-examples
 
 # 直接用 Maturin 构建 core/std+Rust 扩展的本机 release wheel，写入主仓 dist/。
 # 包含类型声明/全部 codegen 模板；不包含 Graph/Plot、测试、教学源或构建缓存。
@@ -50,14 +50,14 @@ build:
 # 提交前完整静态检查与回归；不执行 commit、push 或上传发行包。
 pre-commit: check test
 
-# 单项入口用于按改动范围校验或定位失败。
+# 单项配方以 _ 开头，不显示在默认列表中；可按完整名称直接调用以定位失败。
 # Rust 格式与 clippy；只针对本包独立 rust/Cargo.toml，不合并其他 Cargo 项目。
-check-rust:
+_check-rust:
     cargo fmt --manifest-path rust/Cargo.toml --all -- --check
     cargo clippy --manifest-path rust/Cargo.toml --all-features -- -D warnings
 
 # core lint/格式/strict mypy，以及 core/主线教学脚本的静态类型契约。
-check-python-core:
+_check-python-core:
     {{run}} ruff check python/fly_ruler_core tests/core tests/examples examples/core examples/mainline
     {{run}} ruff format --check python/fly_ruler_core tests/core tests/examples examples/core examples/mainline
     {{run}} mypy --config-file tests/core/mypy.toml
@@ -66,39 +66,39 @@ check-python-core:
 # std lint/格式/既定 mypy 范围，并检查 std 教学源。
 # 保持 core 与 std 各自的类型检查边界。
 # 检查 std 源码及教学源的格式、lint 和类型。
-check-python-std:
+_check-python-std:
     {{run}} ruff check python/fly_ruler_std tests/std examples/std
     {{run}} ruff format --check python/fly_ruler_std tests/std examples/std
     {{run}} mypy --config-file tests/std/mypy.toml
     {{run}} mypy --config-file tests/std/mypy.toml --follow-imports=silent examples/std
 
 # Python wheel/sdist/glibc 隔离验收程序的 lint/格式，不构建或安装产物。
-check-release:
+_check-release:
     {{run}} ruff check tests/release
     {{run}} ruff format --check tests/release
 
 # Rust 库单测；单线程运行涉及全局建模上下文的用例。
-test-rust:
+_test-rust:
     cargo test --manifest-path rust/Cargo.toml --lib --all-features -- --test-threads=1
 
 # core/std 与 tests/release 包结构回归；使用已有根 .venv，不访问 PyPI 发布端。
-test-python:
+_test-python:
     {{run}} pytest tests/core tests/std tests/release
 
 # 按相对本包路径运行最窄 Python 测试，例如 tests/std/runtime/test_loader.py。
-test-python-one path:
+_test-python-one path:
     {{run}} pytest {{quote(path)}}
 
 # 教学源在独立临时目录/进程中运行，退出后清理产物；静态示例契约也在此验证。
-test-examples:
+_test-examples:
     {{run}} pytest tests/examples
 
 # 在共享 .venv 中重新编译并安装 editable 原生扩展，用于 Rust 源码开发。
-build-dev:
+_build-dev:
     {{run}} maturin develop --release
 
 # 验收指定本地 wheel：新环境安装、类型/模板、后端、记录回读与运行包恢复。
 # 路径相对当前目录解析；完整参数可直接调用 tests/release/verify_wheel.py --help。
 # 隔离安装并验收指定本地 Python wheel。
-verify-wheel wheel:
+_verify-wheel wheel:
     {{run}} python tests/release/verify_wheel.py {{quote(absolute_path(wheel))}}
