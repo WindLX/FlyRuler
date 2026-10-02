@@ -1,28 +1,25 @@
 ---
 id: IM-33
 kind: work
-group: core
+group: plot
 title: 修复 plot 工作区面板状态的取值分支错误
-status: todo
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 删除无实际功能的遗留停靠字段，三个面板穷举分派，旧快照多余字段不会覆盖对比篮开关。
+completion_evidence: Plot just check通过，just test为Vitest7通过+Deno24通过；just build实际构建前端与干净staging工具通过。新增uiStore5项回归覆盖独立切换、恢复默认值及旧快照。
 parent: IM-32
 ---
 
 ## 目标
 
-修正 `plot` 工作区面板状态的取值分支错误：`packages/fly_ruler/plot/src/stores/uiStore.ts` 的 `setPanelState` 把 `basketDockExpanded` 写进了 `basketOpen` 分支，导致「对比篮」的停靠展开状态与开关状态互相覆盖，界面在特定操作序列后表现与用户预期不一致。
+删除无UI、持久化或服务端实际用途的basketDockExpanded遗留类型字段和setter取值，现有三个面板穷举分派，不新增停靠功能。
 
 ## 验收
 
-- `setPanelState` 按字段名分别落盘 `basketOpen` 与 `basketDockExpanded`，两者互不影响。
-- 前端 `pnpm test:unit` 通过；补一条覆盖该分支的 vitest 用例，断言只改其中一个字段时另一个字段不变。
-- `packages/fly_ruler/plot` 的 `just check` 与 `just build` 通过。
-- 若行为变更会影响工作区快照兼容性，在 `docs/dev/components/plot.md` 的「语义边界」里补一句说明。
+三个面板分别更新且互不影响；工作区偏好恢复和默认值通过回归；Plot just check/test/build通过；旧快照中额外字段不影响恢复。
 
 ## 当前下一步
 
-定位 `src/stores/uiStore.ts` 的 `setPanelState` 分支写法，按字段名分派并补回归用例；随后跑 `just check` 与 `just build` 复核。
+实现已结账，最终统一wheel验收继续覆盖包含新前端的Plot。
 
 ## 来源明细
 

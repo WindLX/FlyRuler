@@ -23,3 +23,7 @@ completion_evidence: ''
 ## 证据
 
 packages/fly_ruler/rust/src/ir/ops.rs；packages/fly_ruler/python/fly_ruler_core/codegen/python/ 中各 lowering 实现。
+
+## 进展
+
+- 2026-10-02：core/std完整826项通过/4跳过，CasADi数组相关测试出现4条NumPy隐式转换FutureWarning。此为后端数组/算子边界的后续核查证据，不是本轮测试失败；保留现有数值行为，专项取舍时复现并消除。

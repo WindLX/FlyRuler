@@ -3,9 +3,9 @@ id: IM-46
 kind: work
 group: core
 title: 重构core声明运行类型与编译产物
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: core声明、稳定运行类型、目标编译、独立批量模型及可搬迁产物工程已完成；正文及示例后续分别由IM-51和IM-24接续。
+completion_evidence: 已核验IM-47/48/37/38完成记录及build/reports/core-refactor/delivery-wheel-evidence.json、delivery-glibc228-evidence.json：98,564,438字节wheel、295,480,501字节安装内容、23模板，CPython3.12/3.13/3.14的pip/uv六环境及glibc2.28验收成功；工程回归826通过/4跳过、Rust215通过、模型128与RL36通过见既有进展。本轮不将旧证据冒充新改动验收。
 parent: IM-1
 ---
 
@@ -19,7 +19,7 @@ parent: IM-1
 
 ## 当前下一步
 
-IM-47/48/37/38工程事项已完成并本地提交；IM-51负责正文、说明性注释及54个API门禁缺口，IM-24保留首组示例审阅条件。现有并行文档与3个core源文件格式改动保留；其他平台未实测。
+工程事项已结账；IM-51同步正文与注释、IM-24交付审阅示例。后续变更独立验收，不重复实施core架构重构。
 
 ## 进展
 

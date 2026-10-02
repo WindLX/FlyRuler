@@ -3,9 +3,9 @@ id: IM-45
 kind: work
 group: stick
 title: 修复fly_stick实现缺陷与测试缺口
-status: todo
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 设备池生命周期、匹配、完整快照、Trigger与两读进度、取消和单等待窗口均已收敛；原始OSError errno/filename保留，构造/存根/映射/版本检查同步。
+completion_evidence: build/reports/release-readiness/project-evidence.json；packages/fly_stick just check/test最终通过，Rust30项、Python8项。确定性回归覆盖stop取消后的join、取消后立即重入、迟到旧guard/旧Trigger消费、Rust完成而Python Future仍pending；真实硬件未测。
 parent: IM-1
 ---
 
@@ -34,4 +34,14 @@ parent: IM-1
 
 ## 当前下一步
 
-等 IM-44 的文档定稿后逐条处理；每条改动都要在 `docs/` 对应章节同步。
+本轮契约及无硬件回归完成；后续在具备真实设备时验证权限、热断连与Xbox物理映射，不宣称真机已验收。
+
+## 已确认契约
+
+2026-10-02用户明确批准：stop唯一停止入口并等待任务/fd释放；reset重新枚举、唯一名称及可选device_path匹配、预打开全部成功才启动，失败整池清理，运行断连停止整池并报告OSError，显式reset恢复。fetch不占生命周期锁等待，单控制循环允许混用fetch/nowait且读取进度独立，拒绝并发等待。Trigger锁存按下、各入口分别观察一次、多次合并；方向帽持久、仅按下去抖、释放立即、重复事件不误释放；模式切换丢弃旧脉冲但保留真实按键。统一TimeoutError/RuntimeError/LookupError/ValueError/OSError；补数据构造默认值、button_mode直接迁移、分类内code/别名校验及版本门禁。
+
+## 进展
+
+- 2026-10-02：修复设备池停止/重置/失败清理、匹配、完整快照与两读取入口、Trigger/去抖/方向帽、构造和存根契约；取消重入与旧请求吞脉冲均有确定性回归。
+- 2026-10-02：取消重入与旧Trigger消费修复已通过Rust29/Python8并本地提交；最终审阅继续核查Python Future交付尚未done的并发窗口，暂保持进行中。
+- 2026-10-02：最终wrapper只在旧Python Future完成后接受新等待；新增确定性回归直接调用真实fetch入口。根最终check/test通过（Rust30/Python8），源码/文档及主仓gitlink按规范本地提交。

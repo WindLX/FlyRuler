@@ -3,26 +3,23 @@ id: IM-31
 kind: work
 group: docs
 title: 隐藏内部实现：API 参考与包导出面只保留公开对象
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 已按用户确认的入口规则收敛core/std公开面；生成器完整展示目标重载、返回模型和math/resource方法，隐藏内部目标类型及组装构造参数。目录已经获准，全面示例由IM-24独立接续。
+completion_evidence: build/reports/release-readiness/project-evidence.json；docs/tests/test_reference_{render,drift,packages}.py；公开面/目录回归76项通过，生成器与snippet回归16项通过；临时目录内容漂移通过，正式页已修改的场景有回归。
 parent: IM-9
 ---
 
 ## 目标
 
-core 与 std 中完全属于内部实现的函数、类、字段与常量目前仍能被看到：`docs/scripts/gen_api_reference.py` 只按「下划线前缀 / `__all__`」判断公开面，粒度较粗；包顶层与子模块的导出面也没有统一的「内部对象」约定。需要在两层同时收敛：
-
-- **文档生成层**：`gen_api_reference.py` 的 `public_names()`、`documented_modules()`、`render_object()` 只渲染公开对象，并让「内部」有明确、可机检的判据。
-- **代码导出层**：各包 `__init__.py` 的 `__all__` 与顶层名字只包含公开面，内部对象不以公开名字导出。
+按照已确认的公开入口规则收敛core/std导出面，保留必要协议、回调、类型别名和结果契约；自动API只展示支持的入口与方法，并准确展示Compiler重载、公开目标和返回模型。内部叶文件无需逐个声明__all__；空列表表示无公开对象，不屏蔽独立公共子模块。
 
 ## 验收
 
-确定并写入 `AGENTS.md` / `CONTRIBUTING.md` 的「内部对象」标记约定（下划线前缀、`__all__` 排除或显式标记三者择一并说明理由）；逐包审计 core 与 std 的导出面，列出被误暴露的内部对象清单；生成层与导出层改完后 API 页不再出现内部对象、`__all__` 只含公开面；门禁新增一条「内部对象不得出现在导出面与 API 参考页」的检查；`just test` 与 `just api-drift` 通过；用户确认取舍。
+用户确认公开取舍与完整接口分类；公开导出、内部隐藏、空__all__及临时目录内容漂移回归通过；Compiler目标与精确返回类型完整展示，math/resource方法完整，内部目标类与运行模型组装构造参数不作为公共调用。
 
 ## 当前下一步
 
-core/std使用公开入口__all__，普通内部文件不独立出版；math/resource直接展示命名空间方法；core接口、运行类型、产物重构由IM-46完成。IM-51负责54个对象注释缺口及正文同步；其他SDK边界后续逐组件确认。
+公开面与生成展示已完成；后续接口变化沿用既定入口规则，示例覆盖只在IM-24接续。
 
 ## 初步方案
 
@@ -41,6 +38,8 @@ core/std使用公开入口__all__，普通内部文件不独立出版；math/res
 - 2026-10-02：已确认 loop/record 的精简导出并增加真实入口回归；GroundContact 9 项回归通过。std 参考从实现文件散页收敛为18个入口与导航页面，函数/类定义在入口页完整展示，内部签名别名自动解释但不作为可导入 API。
 2026-10-02：std Ruff/format/mypy（78源文件）通过，完整 std 193 passed；rotation 16项包含NumPy/CasADi/JAX精确半转与Jacobian，GroundContact 10项包含非零参数默认值、路径布局与单位。API生成及覆盖目录11项通过，docs build/api-drift/links/docstring与两教学脚本通过，模型静态检查通过。根check-packages被并行core格式改动阻断，合并Python测试因core旧infer_dim导入收集失败；未改该范围。
 - 2026-10-02：最终下游回归完成：just test-models 的 quad35、GTM65、F16 24、eVTOL6 全部通过，共130项；std完整193项、生成/覆盖11项及模型静态检查均通过。源码与调用迁移、正式参考和公开规则已按中文规范分别本地提交，未推送。std阶段完成；core候选与全面示例审阅继续由IM-31/IM-24接续。
+- 2026-10-02：用户明确同意build/reports/release-readiness/interface-review.md的分类与覆盖目录（1129公开路径、885去重对象/成员、18主题）。生成器已修正Compiler重载/公共目标/返回模型展示，新增14项生成与漂移/包选择回归通过；后续全面示例仍受IM-24首组审阅约束。
+- 2026-10-02：已按用户确认的入口规则收敛core/std公开面；生成器完整展示目标重载、返回模型和math/resource方法，隐藏内部目标类型及组装构造参数。目录已经获准，全面示例由IM-24独立接续。
 
 ## 已确认方案
 

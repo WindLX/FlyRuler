@@ -3,9 +3,9 @@ id: IM-41
 kind: work
 group: docs
 title: 把docs工具链规范化为uv与deno项目
-status: todo
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: docs 独立 uv/deno/pnpm 工具链与 CLI 已完成；新的接口、示例和内容欠账分别由 IM-31/24/51 接续。
+completion_evidence: 已核对 docs/pyproject.toml、deno.jsonc、src/fly_ruler_docs/cli.py、justfile 与文档 CI；原事项进展保留已通过的工具链检查、构建与漂移证据。2026-10-02 的 API/示例变化不冒充原事项未实施，当前全站复验仍由本轮 IM-31/24/51 管理。
 parent: IM-9
 ---
 
@@ -25,7 +25,7 @@ parent: IM-9
 
 ## 当前下一步
 
-交付用户审阅：给出改动清单、门禁读数与遗留项（并发写入者的 core API 页、CI 首次运行需联网安装依赖）。
+工具链事项已结账；本轮仅修复API展示、内容和示例的适用验证，不重复迁移uv/deno项目。
 
 ## 进展
 

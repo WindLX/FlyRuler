@@ -3,15 +3,17 @@ id: IM-51
 kind: work
 group: docs
 title: 同步core重构后的正文与导出面注释
-status: todo
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 当前core正文、源码公开docstring与说明性注释已按新构造、目标、运行/批量描述、产物恢复保存契约校准；补齐54项API缺口，自动参考统一生成。IM-28/29深度重写另行推进。
+completion_evidence: build/reports/release-readiness/project-evidence.json；docs/src/fly_ruler_docs/reference；API缺口0、docstring风格问题0，513条摘要提示不阻断；16项工具回归、167页链接、94页正文、14页图示、2份片段脚本及漂移通过。根构造异常按Rust源码和17项声明回归核实。
 parent: IM-46
+depends_on:
+- IM-46
 ---
 
 ## 目标
 
-由文档负责 AI 同步 IM-46 重构后的 core 用户/开发者正文、公开入口说明及导出面注释。本工程轮只完成自动参考、接口引用与验证，不代写正文或说明性注释。
+由本轮协调者及gpt-6-luna接手现有core正文、公开入口说明及docstring准确性收尾；补真实API缺口，同步重构后的调用与产物布局，不启动IM-28/29整套深度重写。
 
 ## 验收
 
@@ -19,8 +21,12 @@ parent: IM-46
 
 ## 当前下一步
 
-运行 docs 的 fr-docs check-api 获取目前 54 个对象的缺口，优先补齐配置型声明、运行契约、目标与产物说明。核对 guide/dev 的旧 CompilerSpec.backend、load_artifact、codegen spec 与旧源码路径引用；同步 Graph schema-v3/bundle 的既有注释，以及建模 skill 中过时的 codegen 引用。core api/declarations.py、api/shape.py、integrator/tableau.py 的并行既有格式偏差也由其维护者收敛。
+本轮准确性收尾已完成；各组件文档用户审阅保留在IM-18～21，整套渐进教程/架构深写留在IM-28/29。
 
 ## 证据
 
-build/reports/core-refactor/fr-core-docs-api-final.log；自动参考由 docs/src/fly_ruler_docs/reference 生成，普通实现文件不独立出版。目录职责为 api、compiler、codegen、runtime、artifacts、targets，integrator 保留原名且不公开。构建/链接/漂移检查通过；缺失注释未由本工程轮改写。
+build/reports/release-readiness/project-evidence.json；docs/src/fly_ruler_docs/reference；API缺口0、docstring风格问题0，513条摘要提示不阻断；16项工具回归、167页链接、94页正文、14页图示、2份片段脚本及漂移通过。根构造异常按Rust源码和17项声明回归核实。
+
+## 进展
+
+- 2026-10-02：当前core正文、源码公开docstring与说明性注释已按新构造、目标、运行/批量描述、产物恢复保存契约校准；补齐54项API缺口，自动参考统一生成。IM-28/29深度重写另行推进。

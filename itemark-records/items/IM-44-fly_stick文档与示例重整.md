@@ -3,9 +3,9 @@ id: IM-44
 kind: work
 group: stick
 title: fly_stick文档与示例重整
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: fly_stick 渐进式文档、单源include页、九个示例和六个日常命令已完成；运行缺陷及其同步归 IM-45。
+completion_evidence: 已核对 packages/fly_stick/docs 的7章guide和5篇dev、examples/README.md及9脚本、根站转发页与justfile；原进展保留0.1.1的构建/发布完成证据。本轮未执行发布动作，也未将IM-45的新行为验收替代原交付。
 parent: IM-9
 ---
 
@@ -36,3 +36,7 @@ parent: IM-9
 `cd docs && just test` 全绿：链接 149 页（其中 12 页来自子模块事实源）、正文 56 页、API 缺口 0、docstring 问题 0、图示 14 页、示例 2/2、漂移比对无差异。
 面向读者的正文不再出现站点口径：删除 `packages/fly_stick/docs/README.md`，转发与写作约束收进 `packages/fly_stick/AGENTS.md` 的「文档」一节，`docs/dev/api.md` 改写为「接口参考」（八个公开对象、组合方式与使用边界），各章改为指向本目录文档与 `_core.pyi`。
 版本与发布：`fly-stick` 在 `Cargo.toml`、`pyproject.toml`、`Cargo.lock`、`uv.lock` 升至 0.1.1，`just check && just test` 通过后提交 `d5cbd9c`、`994b3f8`、`e0c9a2f` 并推送 `main`，附注标签 `v0.1.1` 触发 Release 工作流：sdist、x86_64 与 aarch64 wheel 构建成功，PyPI 上传成功，GitHub Release 已建。
+
+## 当前下一步
+
+文档结构事项已结账；IM-45修复行为后同步相关章节、存根和示例，不重新实施渐进式布局。
