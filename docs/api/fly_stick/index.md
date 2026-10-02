@@ -75,7 +75,7 @@ def __init__(mode: str) -> None
 | --- | --- |
 | <code>ValueError</code> | <code>mode</code> 不是 <code>"trigger"</code> 或 <code>"hold"</code> 时抛出。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:147`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:149`
 
 <a id="devicebuttonmode-trigger"></a>
 
@@ -93,7 +93,7 @@ def trigger() -> DeviceButtonMode
 | ----------------------------- | ------------------------------- |
 | <code>DeviceButtonMode</code> | <code>trigger</code> 模式常量。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:158`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:160`
 
 <a id="devicebuttonmode-hold"></a>
 
@@ -111,27 +111,28 @@ def hold() -> DeviceButtonMode
 | ----------------------------- | ---------------------------- |
 | <code>DeviceButtonMode</code> | <code>hold</code> 模式常量。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:166`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:168`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:127`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:129`
 
 <a id="devicedescription"></a>
 
 ### `DeviceDescription`
 
 ```python
-class DeviceDescription(device_name: str | None = None, author: str | None = None, created: str | None = None, description: str | None = None, axes: list[DeviceItem] | None = None, buttons: list[DeviceItem] | None = None, hats: list[DeviceItem] | None = None)
+class DeviceDescription(device_name: str | None = None, author: str | None = None, created: str | None = None, description: str | None = None, axes: list[DeviceItem] | None = None, buttons: list[DeviceItem] | None = None, hats: list[DeviceItem] | None = None, device_path: str | None = None)
 ```
 
 完整描述一个操纵杆或手柄设备的输入布局。
 
-保存设备元数据（名称、作者、创建日期、说明）以及全部输入元素（轴、按键、帽开关）。既可从 TOML 文件加载，也可据此构造初始 `JoystickState`。
+保存设备元数据（名称、可选设备路径、作者、创建日期、说明）以及全部输入元素（轴、按键、帽开关）。既可从 TOML 文件加载，也可据此构造初始 `JoystickState`。
 
 **属性**
 
 | 名称 | 类型 | 说明 |
 | --- | --- | --- |
 | <code>device_name</code> | <code>str</code> | 设备名称；未提供时默认为 <code>"Unknown Device"</code>。 |
+| <code>device_path</code> | <code>str \| None</code> | 可选的 evdev 设备路径；同名设备不唯一时用它消歧。 |
 | <code>author</code> | <code>str \| None</code> | 设备描述的作者。 |
 | <code>created</code> | <code>str \| None</code> | 设备描述的创建日期或时间戳。 |
 | <code>description</code> | <code>str \| None</code> | 设备详细说明。 |
@@ -155,7 +156,17 @@ print(device.device_name, sorted(state.axes))
 device_name: str
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:230`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:233`
+
+<a id="devicedescription-device_path"></a>
+
+#### `device_path`
+
+```python
+device_path: str | None
+```
+
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:234`
 
 <a id="devicedescription-author"></a>
 
@@ -165,7 +176,7 @@ device_name: str
 author: str | None
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:231`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:235`
 
 <a id="devicedescription-created"></a>
 
@@ -175,7 +186,7 @@ author: str | None
 created: str | None
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:232`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:236`
 
 <a id="devicedescription-description"></a>
 
@@ -185,7 +196,7 @@ created: str | None
 description: str | None
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:233`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:237`
 
 <a id="devicedescription-axes"></a>
 
@@ -195,7 +206,7 @@ description: str | None
 axes: list[DeviceItem]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:234`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:238`
 
 <a id="devicedescription-buttons"></a>
 
@@ -205,7 +216,7 @@ axes: list[DeviceItem]
 buttons: list[DeviceItem]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:235`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:239`
 
 <a id="devicedescription-hats"></a>
 
@@ -215,14 +226,14 @@ buttons: list[DeviceItem]
 hats: list[DeviceItem]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:236`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:240`
 
 <a id="devicedescription-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(device_name: str | None = None, author: str | None = None, created: str | None = None, description: str | None = None, axes: list[DeviceItem] | None = None, buttons: list[DeviceItem] | None = None, hats: list[DeviceItem] | None = None) -> None
+def __init__(device_name: str | None = None, author: str | None = None, created: str | None = None, description: str | None = None, axes: list[DeviceItem] | None = None, buttons: list[DeviceItem] | None = None, hats: list[DeviceItem] | None = None, device_path: str | None = None) -> None
 ```
 
 构造设备描述。
@@ -238,8 +249,9 @@ def __init__(device_name: str | None = None, author: str | None = None, created:
 | <code>axes</code> | <code>list[DeviceItem] \| None</code> | <code>None</code> | 轴输入项；为 <code>None</code> 时使用空列表。 |
 | <code>buttons</code> | <code>list[DeviceItem] \| None</code> | <code>None</code> | 按键输入项；为 <code>None</code> 时使用空列表。 |
 | <code>hats</code> | <code>list[DeviceItem] \| None</code> | <code>None</code> | 帽开关输入项；为 <code>None</code> 时使用空列表。 |
+| <code>device_path</code> | <code>str \| None</code> | <code>None</code> | 设备节点路径；为 <code>None</code> 时按唯一名称匹配。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:238`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:242`
 
 <a id="devicedescription-from_toml"></a>
 
@@ -270,7 +282,7 @@ def from_toml(toml_file: str) -> DeviceDescription
 | <code>OSError</code>    | 读取文件失败时抛出。                |
 | <code>ValueError</code> | TOML 内容无法解析为设备描述时抛出。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:260`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:266`
 
 <a id="devicedescription-build_state"></a>
 
@@ -290,9 +302,9 @@ def build_state() -> JoystickState
 | -------------------------- | ------------------------------------ |
 | <code>JoystickState</code> | 含全部已声明输入项且数值为零的状态。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:276`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:282`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:204`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:206`
 
 <a id="deviceitem"></a>
 
@@ -319,7 +331,7 @@ class DeviceItem(code: int, alias: str | None = None)
 code: int
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:192`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:194`
 
 <a id="deviceitem-alias"></a>
 
@@ -329,7 +341,7 @@ code: int
 alias: str | None
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:193`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:195`
 
 <a id="deviceitem-__init__"></a>
 
@@ -348,9 +360,9 @@ def __init__(code: int, alias: str | None = None) -> None
 | <code>code</code> | <code>int</code> | <code>—</code> | 硬件输入 code。 |
 | <code>alias</code> | <code>str \| None</code> | <code>None</code> | 可选别名。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:195`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:197`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:184`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:186`
 
 <a id="joystickinfo"></a>
 
@@ -377,7 +389,7 @@ class JoystickInfo(path: str, name: str)
 path: str
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:15`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:17`
 
 <a id="joystickinfo-name"></a>
 
@@ -387,7 +399,7 @@ path: str
 name: str
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:16`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:18`
 
 <a id="joystickinfo-__init__"></a>
 
@@ -406,9 +418,9 @@ def __init__(path: str, name: str) -> None
 | <code>path</code> | <code>str</code> | <code>—</code> | 设备节点路径。 |
 | <code>name</code> | <code>str</code> | <code>—</code> | 设备名称。     |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:18`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:20`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:7`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:9`
 
 <a id="joystickstate"></a>
 
@@ -418,7 +430,7 @@ def __init__(path: str, name: str) -> None
 class JoystickState()
 ```
 
-一次采样得到的完整操纵杆状态。
+轴、按键与方向帽状态；完整快照或本轮事件差分由读取方法决定。
 
 包含按硬件 code 索引的轴、按键与帽开关（POV）数值。
 
@@ -445,7 +457,7 @@ class JoystickState()
 axes: dict[int, float]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:38`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:40`
 
 <a id="joystickstate-buttons"></a>
 
@@ -455,7 +467,7 @@ axes: dict[int, float]
 buttons: dict[int, int]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:39`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:41`
 
 <a id="joystickstate-hats"></a>
 
@@ -465,7 +477,7 @@ buttons: dict[int, int]
 hats: dict[int, int]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:40`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:42`
 
 <a id="joystickstate-__init__"></a>
 
@@ -477,7 +489,7 @@ def __init__() -> None
 
 构造三个内部映射均为空的初始状态。
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:42`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:44`
 
 <a id="joystickstate-to_dict"></a>
 
@@ -496,7 +508,7 @@ def to_dict() -> dict[str, dict[int, float | int]]
 | <code>dict[str, dict[int, float \| int]]</code> | dict[str, dict[int, float \| int]]: 含 <code>"axes"</code>、<code>"buttons"</code> 与 |
 | <code>dict[str, dict[int, float \| int]]</code> | <code>"hats"</code> 三个键，其值为 code 到数值的字典。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:51`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:53`
 
 <a id="joystickstate-to_alias_dict"></a>
 
@@ -522,7 +534,7 @@ def to_alias_dict(desc: DeviceDescription) -> dict[str, dict[str, float | int]]
 | <code>dict[str, dict[str, float \| int]]</code> | <code>"hats"</code> 三个键，其值为别名到数值的字典；没有别名的输入项回退 |
 | <code>dict[str, dict[str, float \| int]]</code> | 为 code 的字符串形式。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:60`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:62`
 
 <a id="joystickstate-get_alias_axes"></a>
 
@@ -546,7 +558,7 @@ def get_alias_axes(desc: DeviceDescription) -> dict[str, float]
 | ----------------------------- | -------------------------------------- |
 | <code>dict[str, float]</code> | dict[str, float]: 别名到轴数值的字典。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:75`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:77`
 
 <a id="joystickstate-get_alias_buttons"></a>
 
@@ -570,7 +582,7 @@ def get_alias_buttons(desc: DeviceDescription) -> dict[str, int]
 | --------------------------- | -------------------------------------- |
 | <code>dict[str, int]</code> | dict[str, int]: 别名到按键数值的字典。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:86`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:88`
 
 <a id="joystickstate-get_alias_hats"></a>
 
@@ -594,21 +606,21 @@ def get_alias_hats(desc: DeviceDescription) -> dict[str, int]
 | --------------------------- | ---------------------------------------- |
 | <code>dict[str, int]</code> | dict[str, int]: 别名到帽开关数值的字典。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:97`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:99`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:27`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:29`
 
 <a id="pydevicepool"></a>
 
 ### `PyDevicePool`
 
 ```python
-class PyDevicePool(device_descs: dict[str, DeviceDescription], debounce_seconds: float = 0.1, btn_mode: DeviceButtonMode = ...)
+class PyDevicePool(device_descs: dict[str, DeviceDescription], debounce_seconds: float = 0.1, button_mode: DeviceButtonMode = ...)
 ```
 
 多个操纵杆设备的异步状态池。
 
-按逻辑名称管理一组 `DeviceDescription`，异步初始化设备、合并各设备的输入状态并执行按键去抖；状态通过 `fetch` 系列方法获取。
+按逻辑名称管理一组 `DeviceDescription`，异步初始化设备、合并各设备的输入事件为完整快照并执行按键按下去抖；状态通过 `fetch` 系列方法获取。
 
 **参数**
 
@@ -616,7 +628,7 @@ class PyDevicePool(device_descs: dict[str, DeviceDescription], debounce_seconds:
 | --- | --- | --- | --- |
 | <code>device_descs</code> | <code>dict[str, DeviceDescription]</code> | <code>—</code> | 逻辑设备名到设备描述的映射。 |
 | <code>debounce_seconds</code> | <code>float</code> | <code>0.1</code> | 按键去抖间隔，单位秒；默认为 0.1。 |
-| <code>btn_mode</code> | <code>DeviceButtonMode</code> | <code>...</code> | 按键触发模式，默认为 <code>hold</code>。 |
+| <code>button_mode</code> | <code>DeviceButtonMode</code> | <code>...</code> | 按键触发模式，默认为 <code>Hold</code>。 |
 
 ```python
 import asyncio
@@ -648,7 +660,7 @@ asyncio.run(main())
 #### `__init__`
 
 ```python
-def __init__(device_descs: dict[str, DeviceDescription], debounce_seconds: float = 0.1, btn_mode: DeviceButtonMode = ...) -> None
+def __init__(device_descs: dict[str, DeviceDescription], debounce_seconds: float = 0.1, button_mode: DeviceButtonMode = ...) -> None
 ```
 
 记录设备描述、去抖时长与按键语义模式，设备在 `reset()` 中打开。
@@ -658,20 +670,20 @@ def __init__(device_descs: dict[str, DeviceDescription], debounce_seconds: float
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>device_descs</code> | <code>dict[str, DeviceDescription]</code> | <code>—</code> | 逻辑设备名到设备描述的映射。 |
-| <code>debounce_seconds</code> | <code>float</code> | <code>0.1</code> | 按键与帽开关的去抖时长，单位秒。 |
-| <code>btn_mode</code> | <code>DeviceButtonMode</code> | <code>...</code> | 按键语义模式，决定读取后是否清空按键与帽。 |
+| <code>debounce_seconds</code> | <code>float</code> | <code>0.1</code> | 按钮按下边沿的去抖时长，单位秒；释放、轴与方向帽 不受去抖影响。 |
+| <code>button_mode</code> | <code>DeviceButtonMode</code> | <code>...</code> | 按键语义模式。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:360`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:366`
 
 <a id="pydevicepool-reset"></a>
 
 #### `reset`
 
 ```python
-def reset() -> dict[str, tuple[DeviceDescription, JoystickInfo]]
+def reset() -> Future[dict[str, tuple[DeviceDescription, JoystickInfo]]]
 ```
 
-按注册的设备描述初始化设备池并启动事件循环。
+重新枚举、匹配并预打开全部设备，成功后启动监控。
 
 必须在调用 `fetch` 系列方法之前等待本方法完成。
 
@@ -679,10 +691,17 @@ def reset() -> dict[str, tuple[DeviceDescription, JoystickInfo]]
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>dict[str, tuple[DeviceDescription, JoystickInfo]]</code> | dict[str, tuple[DeviceDescription, JoystickInfo]]: 逻辑设备名到 |
-| <code>dict[str, tuple[DeviceDescription, JoystickInfo]]</code> | <code>(设备描述, 设备信息)</code> 的映射。 |
+| <code>Future[dict[str, tuple[DeviceDescription, JoystickInfo]]]</code> | 可等待的 Future；完成结果为逻辑设备名到 <code>(设备描述, 设备信息)</code> 的映射。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:374`
+**异常**
+
+| 类型                     | 说明                                   |
+| ------------------------ | -------------------------------------- |
+| <code>LookupError</code> | 某个描述没有匹配设备。                 |
+| <code>ValueError</code>  | 名称匹配不唯一或配置重复。             |
+| <code>OSError</code>     | 任一设备打开失败；此时整个池保持停止。 |
+
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:381`
 
 <a id="pydevicepool-fetch_nowait"></a>
 
@@ -692,19 +711,22 @@ def reset() -> dict[str, tuple[DeviceDescription, JoystickInfo]]
 def fetch_nowait() -> dict[str, JoystickState]
 ```
 
-非阻塞地返回各设备最近一次的状态。
+非阻塞地返回各设备当前完整快照。
+
+本方法有独立读取进度；调用它不会消费 `fetch()` 等待的变化。
 
 **返回**
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>dict[str, JoystickState]</code> | dict[str, JoystickState]: 逻辑设备名到当前状态的映射。 |
+| <code>dict[str, JoystickState]</code> | 可等待的 Future；完成结果为逻辑设备名到当前完整快照的映射。 |
 
 **异常**
 
-| 类型                      | 说明                             |
-| ------------------------- | -------------------------------- |
-| <code>RuntimeError</code> | 设备池尚未初始化或已停止时抛出。 |
+| 类型                      | 说明                                           |
+| ------------------------- | ---------------------------------------------- |
+| <code>RuntimeError</code> | 设备池尚未初始化或已停止时抛出。               |
+| <code>OSError</code>      | 监视设备发生读取故障时抛出，故障会停止整个池。 |
 
 ```python
 states = pool.fetch_nowait()
@@ -712,17 +734,19 @@ for name, state in states.items():
     print(name, state.axes)
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:385`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:396`
 
 <a id="pydevicepool-fetch"></a>
 
 #### `fetch`
 
 ```python
-def fetch(timeout_seconds: float | None = None) -> dict[str, JoystickState]
+def fetch(timeout_seconds: float | None = None) -> Future[dict[str, JoystickState]]
 ```
 
-等待状态变化或超时，然后返回各设备状态。
+等待状态变化或超时，然后返回各设备当前完整快照。
+
+同一设备池同时只允许一个 `fetch()` 等待；取消等待会释放该限制。 `Trigger` 模式下每次按下会对每种读取入口锁存为一次脉冲；多次按下在两次观察之间合并为一个脉冲。`fetch()` 与 `fetch_nowait()` 的进度独立。
 
 **参数**
 
@@ -734,31 +758,39 @@ def fetch(timeout_seconds: float | None = None) -> dict[str, JoystickState]
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>dict[str, JoystickState]</code> | dict[str, JoystickState]: 逻辑设备名到当前状态的映射。 |
+| <code>Future[dict[str, JoystickState]]</code> | 可等待的 Future；完成结果为逻辑设备名到当前完整快照的映射。 |
 
 **异常**
 
-| 类型                      | 说明                                     |
-| ------------------------- | ---------------------------------------- |
-| <code>RuntimeError</code> | 设备池未初始化、已停止或等待超时时抛出。 |
+| 类型 | 说明 |
+| --- | --- |
+| <code>RuntimeError</code> | 设备池未运行，或已有另一 <code>fetch()</code> 等待。 |
+| <code>TimeoutError</code> | 超时。 |
+| <code>OSError</code> | 监控时设备读失败；整个池停止，需显式调用 <code>reset()</code> 恢复。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:403`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:417`
 
 <a id="pydevicepool-stop"></a>
 
 #### `stop`
 
 ```python
-def stop() -> None
+def stop() -> Future[None]
 ```
 
 停止设备池并释放设备与后台任务。
 
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>Future[None]</code> | 可等待的 Future；全部监控任务退出并释放设备后以 <code>None</code> 完成。 |
+
 > [!NOTE]
 >
-> 设备池不再使用时务必调用本方法以完成清理。
+> 设备池不再使用时务必等待本方法完成清理。
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:418`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:438`
 
 <a id="pydevicepool-debounce_time"></a>
 
@@ -770,7 +802,7 @@ debounce_time: float
 
 当前按键去抖间隔，单位秒。
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:427`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:450`
 
 <a id="pydevicepool-devices"></a>
 
@@ -782,7 +814,7 @@ devices: dict[str, tuple[DeviceDescription, JoystickInfo]]
 
 已注册的逻辑设备名到 `(设备描述, 设备信息)` 的映射。
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:431`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:454`
 
 <a id="pydevicepool-button_mode"></a>
 
@@ -794,9 +826,9 @@ button_mode: DeviceButtonMode
 
 当前按键触发模式。
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:435`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:458`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:323`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:329`
 
 <a id="pyjoystick"></a>
 
@@ -808,7 +840,7 @@ class PyJoystick(device_path: str)
 
 单个操纵杆设备的高层封装。
 
-打开指定 evdev 设备并记录其轴、按键与帽开关能力，提供阻塞式状态读取；设备生命周期由该对象持有。
+打开指定 evdev 设备并记录其轴、按键与帽开关能力，提供非阻塞的事件差分读取；设备生命周期由该对象持有。
 
 **参数**
 
@@ -840,7 +872,7 @@ def __init__(device_path: str) -> None
 | --- | --- | --- | --- |
 | <code>device_path</code> | <code>str</code> | <code>—</code> | 设备节点路径，如 <code>/dev/input/event0</code>。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:305`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:311`
 
 <a id="pyjoystick-get_state"></a>
 
@@ -850,7 +882,7 @@ def __init__(device_path: str) -> None
 def get_state() -> JoystickState
 ```
 
-读取一次当前状态。
+非阻塞地读取本批事件差分。
 
 **返回**
 
@@ -864,9 +896,9 @@ def get_state() -> JoystickState
 | -------------------- | -------------------- |
 | <code>OSError</code> | 读取设备失败时抛出。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:312`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:318`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:286`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:292`
 
 <a id="fetch_connected_joysticks"></a>
 
@@ -893,4 +925,4 @@ for device in fetch_connected_joysticks():
     print(device.path, device.name)
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:108`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:110`
