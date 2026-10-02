@@ -5,7 +5,7 @@
     "hono": "jsr:@hono/hono",
     "zod": "npm:zod@4.4.3",
     "@duckdb/node-api": "npm:@duckdb/node-api@1.5.2-r.2",
-    "@std/path": "jsr:@std/path@^1",
+    "@std/path": "jsr:@std/path@1",
     "@std/fmt/colors": "jsr:@std/fmt@^1/colors",
     "@cliffy/command": "jsr:@cliffy/command@^1.0.0-rc.7",
   },

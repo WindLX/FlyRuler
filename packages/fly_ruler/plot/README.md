@@ -7,16 +7,17 @@ Web 界面与数据 API，用于浏览、筛选和绘制仿真输出的 Parquet 
 ## 快速安装
 
 ```bash
-# 1. 编译二进制
-pnpm build               # 构建前端 dist/
-deno task compile        # 编译 → bin/fr-plot
+# 安装已发布版本到 ~/.local/bin（Linux/macOS，无需 sudo）
+curl -fsSL https://github.com/WindLX/FlyRuler/releases/latest/download/install-plot.sh | sh
 
-# 2. 安装到系统 PATH
-bash scripts/install.sh
+# 指定版本或自定义目录；--version 使用 Release tag
+sh scripts/install.sh --version v0.1.0 --dir ~/.local/bin
 
-# 3. 卸载
-bash scripts/install.sh --uninstall
+# 卸载可执行文件，保留用户缓存和数据
+sh scripts/install.sh --uninstall
 ```
+
+Plot 独立于 `pip install fly-ruler`。Windows 从同一 GitHub Release 下载 `fr-plot-windows-x86_64.zip`，解压并将程序目录加入 PATH。完整安装、使用与排障见[Plot 指南](../../../docs/guide/components/plot.md)；本地脚本支持 `--help` 与 `--dry-run`。
 
 安装后可直接使用：
 
@@ -39,9 +40,9 @@ fr-plot cache clear
 ### 快速启动（编译后的 CLI）
 
 ```bash
-cd toolkit/fly_ruler_plot
-pnpm build               # 构建前端
-deno task compile        # 编译为单文件
+cd packages/fly_ruler/plot
+just setup               # 安装开发依赖
+just build               # 构建前端和当前平台独立程序
 ./bin/fr-plot serve --data-dir /path/to/results
 ```
 
@@ -84,15 +85,13 @@ pnpm dev
 编译为独立可执行文件，无需 Node/Deno 运行时：
 
 ```bash
-pnpm build               # 构建前端 dist/
-deno task compile        # 编译 Linux 二进制 → bin/fr-plot
-deno task compile:windows # 编译 Windows 二进制 → bin/fr-plot.exe
+just build               # 原生构建：Linux/macOS 为 bin/fr-plot，Windows 为 bin/fr-plot.exe
 ```
 
 安装到系统 PATH：
 
 ```bash
-bash scripts/install.sh
+sh scripts/install.sh    # 下载并安装已发布的当前平台版本
 ```
 
 或手动分发 `bin/fr-plot` 到目标机器，直接运行：
@@ -153,7 +152,7 @@ deno task dev serve --data-dir /path/to/results
 
 ## API
 
-虽然该工具主要面向浏览器使用，但其 Node 服务也提供稳定的本地 HTTP API。
+该工具的 Deno 服务同时提供浏览器界面与本地 HTTP API。
 
 ### `GET /api/health`
 
@@ -206,7 +205,7 @@ deno task dev serve --data-dir /path/to/results
 ### 项目结构
 
 ```text
-toolkit/fly_ruler_plot/
+packages/fly_ruler/plot/
 ├── server/        # Deno 服务端
 │   ├── cli.ts     # CLI 入口（Cliffy）
 │   ├── app.ts     # Hono HTTP 应用
@@ -236,6 +235,6 @@ toolkit/fly_ruler_plot/
 
 ## 与其他项目的关系
 
-- 数据通常由 `fly_ruler_std.runtime.Recorder` 产出
+- 数据通常由 `fly_ruler_std.runtime.record.Recorder` 产出
 - 数据语义来自 `fly_ruler_core` + `fly_ruler_std` 的模型结构
-- 正式使用文档请参考 `fly_ruler_docs`
+- 正式使用文档见[Plot 指南](../../../docs/guide/components/plot.md)

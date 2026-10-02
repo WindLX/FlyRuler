@@ -2,7 +2,7 @@
   "version": "0.1.0",
   "imports": {
     "hono": "jsr:@hono/hono",
-    "@std/path": "jsr:@std/path@^1",
+    "@std/path": "jsr:@std/path@1",
     "@std/fmt/colors": "jsr:@std/fmt@^1/colors",
     "@cliffy/command": "jsr:@cliffy/command@^1.0.0-rc.7",
   },

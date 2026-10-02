@@ -1,15 +1,19 @@
 set shell := ["bash", "-lc"]
 
+# 显示本工具的命令及中文说明。
 default:
     @just --list
 
+# 安装前端开发依赖；构建时另用冻结锁文件确保一致。
 setup:
     pnpm install
 
+# 格式化前端、服务端和测试源码。
 fmt:
     pnpm format
     deno fmt server tests/server
 
+# 检查前端格式、lint、Vue 类型及 Deno 服务端类型。
 check:
     pnpm format:check
     pnpm lint
@@ -18,19 +22,65 @@ check:
     deno task lint
     deno check server/cli.ts
 
+# 运行前端工作区与服务端 Parquet 查询回归，不启动常驻服务。
 test:
     pnpm test:unit
     deno task test
 
+# 需要 pnpm 和 Deno；临时 staging 保留目标 DuckDB 原生库和前端，退出后清理。
+# 构建当前平台独立程序 bin/fr-plot（Windows 为 .exe），不构建 Python wheel。
 build:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{justfile_directory()}}"
+    TOOL_DIR=$PWD
+    APP=fr-plot
+    HOST=$(uname -s)
+    ARCH=$(uname -m)
+    case "$HOST:$ARCH" in
+        Linux:x86_64|Linux:amd64) NODE_ARCH=x64; EXECUTABLE=$APP ;;
+        Linux:aarch64|Linux:arm64) NODE_ARCH=arm64; EXECUTABLE=$APP ;;
+        Darwin:x86_64|Darwin:amd64) NODE_ARCH=x64; EXECUTABLE=$APP ;;
+        Darwin:arm64|Darwin:aarch64) NODE_ARCH=arm64; EXECUTABLE=$APP ;;
+        MINGW*:x86_64|MSYS*:x86_64|CYGWIN*:x86_64) NODE_ARCH=x64; EXECUTABLE=$APP.exe ;;
+        *) printf 'unsupported build host: %s %s\n' "$HOST" "$ARCH" >&2; exit 2 ;;
+    esac
+    mkdir -p "$TOOL_DIR/bin"
+    rm -f "$TOOL_DIR/bin/fr-plot" "$TOOL_DIR/bin/fr-plot.exe"
     pnpm install --frozen-lockfile
     pnpm build
-    deno run -A ../scripts/compile_tool.ts plot
+    STAGE=$(mktemp -d "${TMPDIR:-/tmp}/fly-ruler-plot-build.XXXXXX")
+    TEMP_BINARY=$TOOL_DIR/bin/.tmp.$$.$EXECUTABLE
+    trap 'rm -rf "$STAGE"; rm -f "$TEMP_BINARY"' EXIT
+    RUNTIME=$STAGE/runtime
+    mkdir -p "$RUNTIME"
+    cp -R server dist "$RUNTIME/"
+    mkdir -p "$RUNTIME/src"
+    cp -R src/types "$RUNTIME/src/"
+    cp deno.runtime.jsonc "$RUNTIME/deno.jsonc"
+    cp deno.runtime.lock "$RUNTIME/deno.lock"
+    cp version.json "$RUNTIME/version.json"
+    cd "$RUNTIME"
+    COMPILE_ARGS=(--config deno.jsonc --lock deno.lock --frozen-lockfile --include dist/ --self-extracting --allow-read --allow-net --allow-write --allow-env --allow-ffi)
+    if [ "$HOST" = Linux ]; then
+        MUSL_PACKAGE=@duckdb/node-bindings-linux-$NODE_ARCH-musl
+        MUSL_VERSION=$(grep -F "\"$MUSL_PACKAGE@" deno.lock | sed -E 's/.*@([^\"]+)".*/\1/')
+        if [ -n "$MUSL_VERSION" ]; then
+            MUSL_DIR=node_modules/.deno/@duckdb+node-bindings-linux-$NODE_ARCH-musl@$MUSL_VERSION/node_modules/$MUSL_PACKAGE
+            COMPILE_ARGS+=(--exclude "$MUSL_DIR/libduckdb.so" --exclude "$MUSL_DIR/duckdb.node")
+        fi
+    fi
+    deno compile "${COMPILE_ARGS[@]}" -o "$TEMP_BINARY" server/cli.ts
+    mv -f "$TEMP_BINARY" "$TOOL_DIR/bin/$EXECUTABLE"
 
+
+# 启动 Deno API 开发服务；参数直接传给 CLI，例如 serve --data-dir DIR。
 dev-server *ARGS:
     deno task dev {{ARGS}}
 
+# 启动前端热更新服务；另一个终端运行 dev-server。
 dev-web:
     pnpm dev
 
+# 提交前执行静态检查、回归和完整工具构建，不上传产物。
 pre-commit: check test build

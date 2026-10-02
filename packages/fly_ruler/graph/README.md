@@ -13,7 +13,7 @@ model = fr.Compiler(fr.CompilerSpec(artifact_dir=Path("build/flyruler"))).compil
 print(model.artifact.path)
 ```
 
-Graph accepts a schema-v2 system, plan, backend, native, or project artifact directory (or its `manifest.json`). It also accepts a broad artifact directory such as `build/flyruler` or `build/flyruler/Root` and automatically opens the most recently published schema-v2 artifact below it. It follows the manifest dependency graph until it reaches the system artifact, validates the lightweight `system_ir.json` checksum, and never loads the compressed executable plan or external numeric payloads into the browser.
+Graph 接收 schema-v3 的 system、plan、program、native、project artifact 或自包含 bundle，也可传入 `manifest.json`。传入 `build/flyruler` 等搜索目录时，它自动选择最近发布的有效产物；沿 manifest 依赖图找到模型拓扑，校验轻量 `system_ir.json`，浏览器不加载压缩执行计划和外置数值载荷。
 
 ```bash
 fr-graph serve
@@ -24,16 +24,21 @@ fr-graph serve --artifact build/flyruler
 ## 快速安装
 
 ```bash
-# 1. 编译二进制
-pnpm build               # 构建前端 dist/
-deno task compile        # 编译 → packages/fly_ruler/build/wheel-data/scripts/fr-graph
+# 安装已发布版本到 ~/.local/bin（Linux/macOS，无需 sudo）
+curl -fsSL https://github.com/WindLX/FlyRuler/releases/latest/download/install-graph.sh | sh
 
-# 2. 安装到系统 PATH（默认 ~/.local/bin，可用 --dir 覆盖）
-bash scripts/install.sh
+# 指定版本或自定义目录；--version 使用 Release tag
+sh scripts/install.sh --version v0.1.0 --dir ~/.local/bin
 
-# 3. 卸载
-bash scripts/install.sh --uninstall
+# 卸载可执行文件，保留用户缓存和数据
+sh scripts/install.sh --uninstall
+
+# 源码开发：冻结锁文件，构建前端及独立程序 bin/fr-graph
+just setup
+just build
 ```
+
+Graph 独立于 `pip install fly-ruler`。Windows 从同一 GitHub Release 下载 `fr-graph-windows-x86_64.zip`，解压并将程序目录加入 PATH。完整安装、使用与排障见[Graph 指南](../../../docs/guide/components/graph.md)；本地脚本支持 `--help` 与 `--dry-run`。
 
 ## 功能概览
 
@@ -118,8 +123,8 @@ pnpm dev
 }
 ```
 
-- `interface` 直接来自 `BlockInterface.model_dump()`，按类别组织端口（inputs/outputs/states/discrete_states/params）
-- `interface_aliases` 来自 `SystemInterface.alias()`，将多个编译变量端口按语义名分组
+- `interface` 是编译器生成的接口快照，按类别组织端口（inputs/outputs/states/discrete_states/params）
+- `interface_aliases` 将多个编译变量端口按语义名分组
 - 连接路径格式：`owner::port_name`（相对路径）
 - 层级导航通过递归 `subsystems` 实现
 
@@ -142,7 +147,7 @@ pnpm dev
 ### 项目结构
 
 ```text
-toolkit/fly_ruler_graph/
+packages/fly_ruler/graph/
 ├── server/        # Deno 后端
 │   ├── cli.ts     # CLI 入口
 │   ├── app.ts     # Hono HTTP 应用
@@ -155,5 +160,3 @@ toolkit/fly_ruler_graph/
 ├── deno.jsonc     # Deno 配置
 └── package.json   # Node 前端依赖
 ```
-
-claude --resume 287ab8c1-b580-4a57-b858-cbc96093bb0e
