@@ -29,7 +29,7 @@ FlyRuler 是飞行器建模、仿真、控制与可视化的多仓工作区。�
 - **必须**：进入目标子仓后运行 `just --list`，以该子仓 `justfile` 为命令事实源。
 - **约定**：recipe 使用 kebab-case 和动作优先命名；标准入口为 `setup`、`fmt`、`check`、`test`、`build`、`pre-commit`。
 - **约定**：先跑最窄相关检查与测试，再跑适用的项目级入口；Godot、HITL 和跨平台 native build 使用显式环境目标。
-- **必须**：根级校验通过 `just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs`；分组测试使用对应 `test-*` recipe。
+- **必须**：根级校验通过 `just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs`；分组测试使用对应 `test-*` recipe。SDK 独立环境显式使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。
 - **必须**：新增行为有回归测试；公共 API、数值模型或协议变化同步下游实现与文档。
 - **必须**：准确报告未运行或失败的验证，不把计划或推测写成测试结果。
 - **必须**：`AGENTS.md` 由人工维护，改动后自查条目语法、行数上限与上级边界一致性，不依赖自动检查。

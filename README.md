@@ -18,12 +18,12 @@
 | `packages/fly_ruler/rust/` | Rust 模型、IR、编译器与 FFI |
 | `packages/fly_ruler/graph/`、`packages/fly_ruler/plot/` | 模型拓扑与结果浏览工具 |
 | `packages/fly_ruler/tests/core/`、`packages/fly_ruler/tests/std/` | 语义与工程回归 |
-| `packages/fly_ruler/examples/core/`、`packages/fly_ruler/examples/std/` | 内部窄能力用法 |
+| `packages/fly_ruler/examples/` | 完整入门主线与独立专题用法 |
 | `packages/fly_ruler_rl/` | RL 环境、算法与实验 |
 | `models/fr_quad/`、`models/fr_gtm/`、`models/fr_f16/`、`models/fr_evtol/` | 模型参数、结构与回归 |
 | `packages/fly_ruler_proto/`、`packages/fly_ruler_px4/`、`packages/fly_stick/` | 通信协议与硬件 SDK |
 | `toolkit/fly-ruler-viz/` | 场景、HUD 与渲染 |
-| `docs/` | 正式说明与教学脚本 |
+| `docs/` | 正式说明与教学源引用 |
 | `itemark-records/` | 事实、术语与工作接续 |
 | `archive/legacy-docs/` | 原记录、原路径与附件 |
 
@@ -36,11 +36,11 @@
 ```bash
 just setup        # 安装 workspace、开发依赖与四件套
 just setup-jax    # 额外安装 CPU JAX
-just setup-dev    # 扩展构建与模型、RL、JAX
-just --list       # 查看全部命令
+just setup-dev    # 共享包、模型、RL、CPU JAX、工具与文档开发依赖
+just --list       # 查看按用途分组的日常入口
 ```
 
-按改动范围选择最窄的检查入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 按逻辑分组，对应测试使用同名 `test-*` recipe。core 的 strict mypy 与 std 的类型边界分开维护，合并配置不得降低 core 的严格度。SDK、Godot 与 HITL 相关目标有明确前置条件，默认安装不需要初始化子模块。
+按改动范围选择检查入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 按逻辑分组，对应测试使用同名 `test-*` recipe。默认 `check/test/pre-commit` 聚合这四组；SDK 独立环境使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。组件细项由所属目录的 justfile 管理。core 的 strict mypy 与 std 的类型边界分开维护，合并配置不得降低 core 的严格度。默认安装不需要初始化子模块；完整文档检查需要 proto/fly_stick 的文档源码，使用 `bootstrap` 显式初始化。
 
 ## 怎样修改或扩展
 

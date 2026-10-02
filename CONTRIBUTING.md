@@ -7,10 +7,10 @@
 ```bash
 just setup        # workspace、开发依赖与四件套
 just setup-jax    # 额外安装 CPU JAX
-just setup-dev    # 扩展构建、模型、RL 与 JAX
+just setup-dev    # 共享包、模型、RL、CPU JAX、工具与文档开发依赖
 ```
 
-提交前运行 `just pre-commit`：它聚合四件套与工具的格式、检查与测试。改动范围窄时先跑对应分组，例如 `just check-packages`、`just test-packages`。报告验证结果时写实际运行过的命令与结果，未运行的项单独列出。
+提交前运行 `just pre-commit`：它聚合共享包、四模型、工具和文档的检查与测试；需要格式化时先运行 `just fmt`。改动范围窄时先跑对应分组，例如 `just check-packages`、`just test-packages`。SDK 独立环境使用 `just check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`；完整文档检查还需要 proto/fly_stick 的文档源码。单项 recipe 使用 just 的 `[private]` 属性或 `_` 命名隐藏，仍可直接调用；标准与分组入口显示在 `just --list` 中。报告验证结果时写实际运行过的命令与结果，未运行的项单独列出。
 
 ## 代码约定
 
@@ -23,7 +23,7 @@ just setup-dev    # 扩展构建、模型、RL 与 JAX
 
 core/std 的公共模块用显式 `__all__` 声明支持的对象；`__all__ = []` 表示该模块没有公开对象，不回退为展示全部定义。std 只在支持的公开入口声明：独立模块（如 `libs.rotation`）在模块内声明，功能包（如 `runtime.linearize`）在 `__init__.py` 声明。内部实现文件无需 `__all__`，不单独生成 API 页；入口页完整展示其公开对象。std、blocks、libs、runtime 根只作导航命名空间。core 的支持子模块仍独立声明公开面，不要求聚合到包根。私有名字使用下划线前缀，内部实现不重导出为公开名字；不增加额外的装饰器或内部标记框架。
 
-公开类只展示本项目声明的公开成员及适用的运算符；继承自第三方库的接口以第三方契约为准。公共协议、回调、类型别名和返回结构也是支持的接口，示例覆盖可以采用类型契约验证。调整公开面时同步导出声明、API 生成结果、调用者和回归；生成结果漂移通过临时生成、格式化后直接比较内容检查，不依赖文件的 Git 状态。
+公开类只展示本项目声明的公开成员及适用的运算符；继承自第三方库的接口以第三方契约为准。用户构造入口展示支持的签名，编译器返回模型展示字段与方法；内置目标使用公开路径说明，编译器展示可调用重载及目标对应的返回类型。公共协议、回调、类型别名和返回结构也是支持的接口，示例覆盖可以采用类型契约验证。调整公开面时同步导出声明、API 生成结果、调用者和回归；生成结果漂移通过临时生成、格式化后直接比较内容检查，不依赖文件的 Git 状态。
 
 ## 文档规范
 
@@ -36,7 +36,7 @@ core/std 的公共模块用显式 `__all__` 声明支持的对象；`__all__ = [
 - 接口说明覆盖输入输出、单位、shape、默认值、生命周期、错误行为、后端差异与示例；实现说明覆盖职责、数据流、原理、源码导航、扩展方式和验证入口。
 - 组件文档成对出现：`docs/guide/components/<组件>.md` 写用途、安装、使用范式、示例与排障，`docs/dev/components/<组件>.md` 写架构原理、公开接口、扩展点与验证，两页互相链接，接口细节交给 API 参考。
 
-**一份原稿、一个教学源**：说明只写在主仓 `docs/` 里，教程、参考和 README 链接同一份内容而不复制长文。可运行的教学代码放在 `docs/examples/`，页面用 `<<< @/examples/…` 引用其中的区域，验证脚本执行同一个文件。历史材料归档到 `archive/legacy-docs/`，归档内容不进入导航、搜索、构建和示例执行。
+**一份原稿、一个教学源**：主仓组件的说明写在 `docs/` 里，教程、参考和 README 链接同一份内容而不复制长文。core/std 可运行教学代码统一放在 `packages/fly_ruler/examples/`，页面用 `<<< @/../packages/fly_ruler/examples/…` 引用其中的区域，示例测试和片段验证执行同一文件。独立子模块的文档事实源与转发规则由所属目录的 AGENTS 指向。历史材料归档到 `archive/legacy-docs/`，归档内容不进入导航、搜索、构建和示例执行。
 
 `docs/api/` 下各包目录的模块页由 `just api`（即 `uv run fr-docs gen-api`）从源码 docstring 静态解析生成，不手工编辑；参考内容的改动从源码 docstring 或生成器 `docs/src/fly_ruler_docs/reference/generate.py` 入手。`docs/api/index.md` 是人工维护的导航入口，不属于生成器输出。新增页面必须在 `docs/.vitepress/config.mts` 登记，路由与 Markdown 文件路径一致。
 
@@ -51,7 +51,7 @@ just dev          # 本地热更新预览
 
 `just check` 依次跑 `pnpm run format:check`、`deno fmt --check`、`deno task lint`、`deno task check`、`uv run ruff check`、`uv run mypy`、构建与四道内容门禁；`just test` 在此之上追加图示裁切（无头浏览器检查图示文字没有溢出节点）、教学脚本执行与生成结果漂移比对。链接门禁检查页面链接、锚点与 snippet 源文件，正文门禁检查正式正文的禁用词、修辞与残留的 RST 写法，API 与 docstring 门禁报告注释缺口，缺一个就失败，没有豁免清单。格式与行宽的最终判断仍由人工完成，`just fmt` 只做统一格式化。
 
-单项排障入口是私有 recipe（`just _links`、`just _prose`、`just _diagrams`、`just _snippets`、`just _api`、`just _docstrings`、`just _drift`、`just _report`、`just _build`），它们不出现在 `just --list` 里；完整命令表与目录结构见 `docs/README.md`。CI 在 `docs/**`、`packages/**`、`models/**` 变化时跑 `just check`，因此图示门禁只在本地执行。
+单项排障入口是私有 recipe（`just _links`、`just _prose`、`just _diagrams`、`just _snippets`、`just _api`、`just _docstrings`、`just _drift`、`just _report`、`just _build`），它们不出现在 `just --list` 里；完整命令表与目录结构见 `docs/README.md`。文档 CI 跑 `just check`、生成器回归、自动参考漂移与正式引用的教学脚本，共享工作区 CI 执行已交付教学示例；图示门禁在本地完整文档验证中执行。
 
 ## 代码注释
 

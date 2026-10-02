@@ -62,21 +62,21 @@ just dev      # 热更新服务器，改 Markdown 立即生效
 
 单项入口是私有 recipe，不出现在 `just --list` 里，但可以直接调用：
 
-| 命令               | 对应门禁                                      |
-| ------------------ | --------------------------------------------- |
-| `just _build`      | 生产构建，产物在 `.vitepress/dist`            |
-| `just _links`      | 链接、锚点、`<<<` 片段来源与导航登记          |
-| `just _prose`      | `guide/`、`dev/` 与首页的中文正文用词         |
-| `just _diagrams`   | Mermaid 标签是否被节点边框裁切（需 Chromium） |
-| `just _snippets`   | 逐个执行 `examples/` 下的教学脚本             |
-| `just _api`        | 公开面 docstring 完整度                       |
-| `just _docstrings` | 全仓 `.py`、`.pyi` 的 docstring 风格          |
-| `just _report`     | 只报告 API 与 docstring 缺口，不算失败        |
-| `just _drift`      | 签入的 `api/` 与当前源码生成结果逐字节比对    |
+| 命令 | 对应门禁 |
+| --- | --- |
+| `just _build` | 生产构建，产物在 `.vitepress/dist` |
+| `just _links` | 链接、锚点、`<<<` 片段来源与导航登记 |
+| `just _prose` | `guide/`、`dev/` 与首页的中文正文用词 |
+| `just _diagrams` | Mermaid 标签是否被节点边框裁切（需 Chromium） |
+| `just _snippets` | 执行正式页面引用的 `../packages/fly_ruler/examples/` 教学脚本 |
+| `just _api` | 公开面 docstring 完整度 |
+| `just _docstrings` | 全仓 `.py`、`.pyi` 的 docstring 风格 |
+| `just _report` | 只报告 API 与 docstring 缺口，不算失败 |
+| `just _drift` | 签入的 `api/` 与当前源码生成结果逐字节比对 |
 
 ## 门禁与退出码
 
-- **`just check`（无浏览器）**：构建、prettier/`deno fmt`/ruff 格式检查、`deno lint` 与 `deno check`、`ruff check`、`mypy`、链接、正文、API 覆盖与全仓 docstring。CI 只跑这一条。
+- **`just check`（无浏览器）**：构建、prettier/`deno fmt`/ruff 格式检查、`deno lint` 与 `deno check`、`ruff check`、`mypy`、链接、正文、API 覆盖与全仓 docstring。CI 还运行生成器回归、API 漂移与正式引用的教学脚本。
 - **`just test`**：`check` 再加图示裁切、示例脚本执行与 API 漂移比对。图示门禁需要 Chromium，所以不进 CI。
 - **退出码**：`0` 通过；`1` 有缺口或问题；`2` 环境缺失（找不到 Chromium、缺少构建产物、解释器不可用），不会被误读成通过。
 - 链接与图示门禁都读 `docs/.vitepress/dist`，所以它们要求先构建（`check`、`preview` 都会自动构建）。
@@ -86,7 +86,7 @@ just dev      # 热更新服务器，改 Markdown 立即生效
 
 1. 在 `guide/` 或 `dev/` 下新建 Markdown 文件；用户手册讲用途、安装、使用范式、示例与排障，开发者手册讲架构、公开接口、扩展点与验证。
 2. 在 `.vitepress/config.mts` 里登记路由与侧边栏位置，否则链接门禁会把它报成孤儿页。
-3. 需要引用源码时用 `<<< @/examples/xxx.py#region` 引入片段；`examples/` 是片段唯一来源，**片段导入不要包在代码围栏里**，VitePress 不会展开围栏内的 `<<<`（链接门禁会直接报错）。
+3. 需要引用源码时用 `<<< @/../packages/fly_ruler/examples/xxx.py#region` 引入片段；`../packages/fly_ruler/examples/` 是 core/std 教学片段唯一来源，**片段导入不要包在代码围栏里**，VitePress 不会展开围栏内的 `<<<`（链接门禁会直接报错）。
 4. 子模块（`fly_stick`、`fly_ruler_proto`）的章节正文写在该子模块的 `docs/` 里，根站只放一行 include 的壳页（`<!--@include: ../../../../packages/fly_ruler_proto/docs/guide/01-install.md-->`），正文与壳页同名同序；站点路由与侧边栏都指向壳页。写成一段一行，不要手工折行。
 5. 新术语先写进 `guide/glossary.md`，再在正文使用。
 6. 跑 `just check`；交付前跑 `just test`。

@@ -1,5 +1,5 @@
 # fly-ruler 四件套的开发入口。安装在主仓共享环境中完成。
-# 通常先 setup-dev，再 check/test；窄验证见“检查”和“测试”分组。
+# 通常先 setup-dev，再 check/test；底层单项 recipe 隐藏在日常列表之外。
 set shell := ["bash", "-c"]
 
 workspace := "../.."
@@ -21,10 +21,12 @@ setup:
 setup-jax:
     uv sync --project {{workspace}} --locked --group dev --extra jax
 
-# 建立开发环境：四件套、RL、四模型与 CPU JAX，不加载独立 SDK。
+# 建立共享开发环境和工具依赖：四件套、RL、四模型、CPU JAX，不加载 SDK。
 [group("1 安装")]
 setup-dev:
     uv sync --project {{workspace}} --locked --group dev --all-packages --extra jax
+    pnpm --dir graph install --frozen-lockfile
+    pnpm --dir plot install --frozen-lockfile
 
 # 显式选择 CUDA 12；需要对应驱动环境。
 [group("1 安装")]
@@ -36,32 +38,40 @@ setup-jax-cuda12:
 setup-jax-cuda13:
     uv sync --project {{workspace}} --locked --group dev --extra jax-cuda13 --package fly-ruler
 
-# 格式化本包 Rust 和 Python，不修改模型、SDK 或仿真结果。
+# 格式化四件套及发行脚本，不修改模型、SDK 或仿真结果。
 [group("2 检查")]
 fmt:
     cargo fmt --manifest-path {{cargo_manifest}} --all
-    {{run}} ruff format python tests examples
+    {{run}} ruff format python tests examples scripts
+    deno fmt scripts/compile_tool.ts
+    cd graph && just fmt
+    cd plot && just fmt
 
-# Rust、core Python 与 std Python 的完整静态检查。
+# 四件套及发行脚本静态检查；core/std 类型边界分别保留。
 [group("2 检查")]
-check: check-rust check-python
+check: check-rust check-python check-release
+    cd graph && just check
+    cd plot && just check
 
 # Rust 格式与 clippy；Rust 项目保持独立。
 [group("2 检查")]
+[private]
 check-rust:
     cargo fmt --manifest-path {{cargo_manifest}} --all -- --check
     cargo clippy --manifest-path {{cargo_manifest}} --all-features -- -D warnings
 
 # Python 全部检查；core/std 的类型严格度分别保留。
 [group("2 检查")]
+[private]
 check-python: check-python-core check-python-std
 
 # core 的 lint、格式与 strict mypy。
 [group("2 检查")]
 check-python-core:
-    {{run}} ruff check python/fly_ruler_core tests/core examples/core
-    {{run}} ruff format python/fly_ruler_core tests/core examples/core --check
+    {{run}} ruff check python/fly_ruler_core tests/core tests/examples examples/core examples/mainline
+    {{run}} ruff format python/fly_ruler_core tests/core tests/examples examples/core examples/mainline --check
     {{run}} mypy --config-file tests/core/mypy.toml
+    {{run}} mypy --config-file tests/core/mypy.toml --follow-imports=silent examples/mainline
 
 # std 的 lint、格式与现有类型边界。
 [group("2 检查")]
@@ -73,17 +83,20 @@ check-python-std:
 # 检查发行脚本的 Python、TypeScript 格式与类型。
 [group("2 检查")]
 check-release:
-    ruff check scripts tests/release
-    ruff format scripts tests/release --check
+    {{run}} ruff check scripts tests/release
+    {{run}} ruff format scripts tests/release --check
     deno fmt --check scripts/compile_tool.ts
     deno check scripts/compile_tool.ts
 
-# 完整 Rust/Python 回归；JAX 固定 CPU x64。
+# 四件套与已交付示例回归；JAX 固定 CPU x64。
 [group("3 测试")]
-test: test-rust test-python
+test: test-rust test-python test-examples
+    cd graph && just test
+    cd plot && just test
 
 # Rust 单元测试，单线程运行有全局状态的用例。
 [group("3 测试")]
+[private]
 test-rust:
     cargo test --manifest-path {{cargo_manifest}} --lib --all-features -- --test-threads=1
 
@@ -94,16 +107,19 @@ test-rust-one name:
 
 # core/std Python 回归；依赖已有 setup-dev 环境。
 [group("3 测试")]
+[private]
 test-python:
     {{cpu}} {{run}} pytest tests/core tests/std
 
 # core Python 回归。
 [group("3 测试")]
+[private]
 test-python-core:
     {{cpu}} {{run}} pytest tests/core
 
 # std Python 回归。
 [group("3 测试")]
+[private]
 test-python-std:
     {{cpu}} {{run}} pytest tests/std
 
@@ -119,21 +135,25 @@ test-codegen:
 
 # 两组件集成回归。
 [group("3 测试")]
+[private]
 test-integration:
     {{cpu}} {{run}} pytest tests/core/integration tests/std/integration
 
 # 工程函数回归。
 [group("3 测试")]
+[private]
 test-libs:
     {{cpu}} {{run}} pytest tests/std/libs
 
 # 标准 Block 回归。
 [group("3 测试")]
+[private]
 test-blocks:
     {{cpu}} {{run}} pytest tests/std/blocks
 
 # 仿真、求解、记录与回读回归。
 [group("3 测试")]
+[private]
 test-runtime:
     {{cpu}} {{run}} pytest tests/std/runtime
 
@@ -144,6 +164,7 @@ build-dev:
 
 # 仅编译 Rust，不构建图工具或 wheel。
 [group("4 构建")]
+[private]
 build-rust:
     cargo build --manifest-path {{cargo_manifest}} --release
 
@@ -152,7 +173,7 @@ build-rust:
 build-tools:
     {{run}} python scripts/build_wheel.py --prepare-only
 
-# 标准构建：生成 Linux 本地完整 wheel，输出到主仓 dist/。
+# 标准构建：生成本机平台完整 wheel，输出到主仓 dist/。
 [group("4 构建")]
 build: build-wheel
 
@@ -168,30 +189,36 @@ build-wheel-manylinux:
 
 # 运行代码生成示例。
 [group("5 示例与文档")]
+[private]
 example-codegen:
     {{cpu}} {{run}} python examples/core/codegen_demo.py
 
 # 运行记录与回读示例。
 [group("5 示例与文档")]
+[private]
 example-recorder:
     {{run}} python examples/std/recorder_examples.py
 
 # 运行旋转矩阵 SO3 刚体示例。
 [group("5 示例与文档")]
+[private]
 example-rotation-matrix:
     {{run}} python examples/std/rotation_matrix_6dof.py
 
 # 生成 fr-plot 示例数据；无头运行，输出写入临时目录。
 [group("5 示例与文档")]
+[private]
 example-plot:
     {{run}} python examples/std/plot_demo.py --output-dir "$(mktemp -d)"
 
-# 无头运行全部示例，供 CI 验证。
+# 无头运行已交付的示例；完整专题池按 IM-24 审阅后逐步纳入。
 [group("5 示例与文档")]
-test-examples: example-codegen example-recorder example-rotation-matrix example-plot
+test-examples:
+    {{cpu}} {{run}} pytest tests/examples
 
 # 构建 Rust 实现文档；正式项目说明仍在主仓 docs/。
 [group("5 示例与文档")]
+[private]
 docs-rust:
     cargo doc --manifest-path {{cargo_manifest}} --no-deps --document-private-items
 

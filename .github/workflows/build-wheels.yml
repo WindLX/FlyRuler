@@ -6,6 +6,7 @@ on:
     paths:
       - packages/fly_ruler/**
       - .github/workflows/build-wheels.yml
+      - pyproject.toml
       - uv.lock
 
 permissions:
@@ -67,13 +68,19 @@ jobs:
           rustup default 1.97.1
       - name: Install just
         run: cargo install just --locked --version 1.58.0
+      - name: Install locked build and check dependencies
+        run: uv sync --locked --python 3.12 --group dev --no-install-workspace
       - name: Check release tooling
-        run: uv run --no-project --python 3.12 --with ruff==0.16.9 just --justfile packages/fly_ruler/justfile --working-directory packages/fly_ruler check-release
+        working-directory: packages/fly_ruler
+        run: just check-release
       - name: Build full wheel
+        working-directory: packages/fly_ruler
         run: |
-          wheel_mode=--local
-          if [[ "$RUNNER_OS" == Linux ]]; then wheel_mode=--manylinux; fi
-          uv run --no-project --python 3.12 --with maturin==1.15.0 python packages/fly_ruler/scripts/build_wheel.py "$wheel_mode"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            just build-wheel-manylinux
+          else
+            just build-wheel
+          fi
       - name: Verify isolated installation
         run: |
           wheel=$(find dist -maxdepth 1 -name '*.whl' -print -quit)

@@ -14,7 +14,7 @@ FlyRuler 的 VitePress 文档站，维护用户指南、开发架构和公共 AP
 - `guide/` —— 用户手册：安装、任务、概念、运行设施与组件用法
 - `dev/` —— 开发者手册：分层、组件实现、扩展方式与验证入口
 - `api/` —— 模块参考由 `just api` 从源码 docstring 生成，入口 `index.md` 是人工导航；`just _drift`（或含它的 `just test`）临时生成并比较模块页，不修改本目录
-- `examples/` —— 教学与验证脚本，页面 snippet 的唯一来源
+- `../packages/fly_ruler/examples/` —— core/std 教学与验证源，页面使用 `<<< @/../packages/fly_ruler/examples/…` 引用同一文件
 - `scripts/` —— Deno 门禁脚本：检查链接、正文与图示
 - `src/fly_ruler_docs/` —— Python 工具包，入口 `fr-docs`：`gen-api` 生成参考、`check-api` 检查参考覆盖面的 docstring、`check-docstrings` 检查全仓风格、`api-drift` 比较签入的生成结果、`snippets` 执行示例
 - `pyproject.toml` / `uv.lock` —— Python 工具的独立项目与锁文件，依赖用 `uv sync` 安装
@@ -23,11 +23,8 @@ FlyRuler 的 VitePress 文档站，维护用户指南、开发架构和公共 AP
 
 ## 本目录特有边界
 
-- **必须**：公共 API、CLI、模型布局或协议变化同步相关文档与侧边栏。
 - **必须**：新增页面在 `.vitepress/config.mts` 登记，路由与 Markdown 文件路径一致。
-- **必须**：数学公式、代码块语言和命令通过 VitePress production build。
 - **必须**：Markdown 段落写成单行，不按显示宽度手工折行；换行与空格样式交给 prettier（`--prose-wrap never`）统一，中英文之间只留一个空格、全角标点两侧不留空格。
 - **禁止**：文档保留已删除组件、旧路径或 GTM `Airframe` 结构；示例使用完整 FlyRuler path 和当前 runtime API。
 - **禁止**：手工编辑 `api/` 下由 `just api` 生成的页面；参考内容改动从源码 docstring 或生成脚本入手。
 - **禁止**：正式正文写入文档完成状态、工作进度、内部任务记录（itemark 编号）、测试与验证进度或「尚未验证」这类免责说明，这类信息归 `itemark-records/`。
-- **约定**：AI 编码行为规则归项目 `AGENTS.md`；本站说明规范与维护方法见根 `CONTRIBUTING.md`。

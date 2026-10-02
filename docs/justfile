@@ -48,7 +48,7 @@ preview: _build
     pnpm docs:preview
 
 # 无浏览器依赖的全部门禁：构建、格式、Deno lint/类型、ruff、mypy，再到链接、正文、
-# API 参考与全仓 docstring。CI 只跑这一条（.github/workflows/docs.yml）；本地改完页面先跑它。
+# API 参考与全仓 docstring。CI 另跑生成器回归、API 漂移与教学脚本（.github/workflows/docs.yml）；本地改完页面先跑它。
 
 # 无浏览器门禁（CI 入口）
 check: _build
@@ -64,7 +64,7 @@ check: _build
     just _api
     just _docstrings
 
-# check 之外再加三项：无头 Chromium 校验 Mermaid 是否被节点边框裁切、逐个执行 examples/ 的教学脚本、
+# check 之外再加三项：无头 Chromium 校验 Mermaid 是否被节点边框裁切、执行正式页面引用的包内教学脚本、
 # 比对 docs/api 与当前源码的生成结果。交付前跑一次。
 
 # 完整门禁（check + 图示 + 示例 + API 漂移）
@@ -102,7 +102,7 @@ _prose:
 _diagrams:
     deno task test-diagrams
 
-# 执行 examples/ 下的教学脚本
+# 执行正式页面引用的包内教学脚本
 _snippets:
     uv run fr-docs snippets
 
