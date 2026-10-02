@@ -9,6 +9,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -40,21 +41,21 @@ def _system():
     @fr.system
     def Aircraft():
         command = fr.input("command", 1)
-        plant = Plant(name="plant")
+        plant = Plant("plant")
         command >> plant.command
         fr.export(position=plant.position_out, memory=plant.memory_out)
 
-    return Aircraft(name="Root")
+    return Aircraft.build("Root")
 
 
 def _rollout(fr, backend, system, work: Path, persist: bool):
     from fly_ruler_std.runtime.record import Loader, Recorder
 
     cache = work / "artifacts"
-    spec_args = {"backend": backend, "dt": 0.01, "integrator": "rk4"}
+    spec_args = {"dt": 0.01, "integrator": "rk4"}
     if persist:
         spec_args["artifact_dir"] = cache
-    model = fr.Compiler(fr.CompilerSpec(**spec_args)).compile(system)
+    model = fr.Compiler(fr.CompilerSpec(**spec_args)).compile(system, target=backend)
     if persist and model.artifact is None:
         raise AssertionError("Compiler did not publish an artifact")
 
@@ -133,17 +134,14 @@ def _templates(directory):
 
 
 def _cpp_project_check(model, work: Path) -> dict[str, object]:
-    from fly_ruler_core.codegen import CppProjectCodegenSpec, codegen
+    import fly_ruler_core as fr
 
     project_name = "flyruler_release_acceptance"
     output_dir = work / "cpp-project"
-    project = codegen(
+    project = fr.Compiler(fr.CompilerSpec(cache_policy="off")).export(
         model,
-        CppProjectCodegenSpec(
-            output_dir=output_dir,
-            project_name=project_name,
-            color=False,
-        ),
+        target=fr.targets.CppTarget(project_name=project_name),
+        output_dir=output_dir,
     )
     build_dir = output_dir / "build"
     subprocess.run(["cmake", "-S", str(output_dir), "-B", str(build_dir)], check=True)
@@ -382,13 +380,11 @@ def main() -> None:
         results = {}
         for name in selected:
             if name == "numpy":
-                backend = fr.backends.numpy
+                backend = fr.targets.numpy
             elif name == "casadi":
-                backend = fr.backends.casadi
+                backend = fr.targets.casadi
             else:
-                backend = fr.backends.jax
-                if not isinstance(backend, fr.Backend):
-                    raise RuntimeError("JAX was explicitly selected but is unavailable")
+                backend = fr.targets.jax
             model, trajectory, _record_rows = _rollout(
                 fr, backend, _system(), work / name, False
             )
@@ -400,7 +396,7 @@ def main() -> None:
             reference_trajectory = results["numpy"]["trajectory"]
         else:
             _numpy_model, numpy_trajectory, _numpy_record_rows = _rollout(
-                fr, fr.backends.numpy, _system(), work / "reference", False
+                fr, fr.targets.numpy, _system(), work / "reference", False
             )
             reference_trajectory = numpy_trajectory
         for name in results:
@@ -421,7 +417,7 @@ def main() -> None:
         }
         if args.mode == "all":
             model, trajectory, record_rows = _rollout(
-                fr, fr.backends.numpy, _system(), work, True
+                fr, fr.targets.numpy, _system(), work, True
             )
             evidence["steps"] = len(trajectory)
             evidence["artifact"] = str(model.artifact.path) if model.artifact else None
@@ -436,7 +432,7 @@ def main() -> None:
             evidence["templates"] = len(templates)
     else:
         model, trajectory, record_rows = _rollout(
-            fr, fr.backends.numpy, _system(), work, True
+            fr, fr.targets.numpy, _system(), work, True
         )
         evidence = {
             "steps": len(trajectory),
@@ -456,17 +452,14 @@ def main() -> None:
     if args.mode == "all" and not args.skip_native:
         casadi_model = fr.Compiler(
             fr.CompilerSpec(
-                backend=fr.backends.casadi,
                 dt=0.01,
                 integrator="rk4",
                 artifact_dir=work / "codegen-artifacts",
             )
-        ).compile(_system())
-        from fly_ruler_core.codegen import codegen
-        from fly_ruler_core.codegen.casadi.spec import NativeCodegenSpec
+        ).compile(_system(), target=fr.targets.casadi)
 
-        native = codegen(
-            casadi_model, NativeCodegenSpec(cache_policy="off", color=False)
+        native = fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
+            casadi_model, target=fr.targets.NativeTarget()
         )
         native_x = native.x.build({"Root.plant::position": [1.0]})
         native_x_next, _native_xd, _native_y, _native_effects = native.discrete_fn(
@@ -480,6 +473,55 @@ def main() -> None:
             raise AssertionError("Native generated model returned non-finite output")
         evidence["native"] = "built-and-executed"
         evidence["cpp_project"] = _cpp_project_check(casadi_model, work)
+        compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
+        saved = compiler.save(native, output_dir=work / "native-bundle")
+        moved = work / "relocated-native-bundle"
+        saved.path.rename(moved)
+        shutil.rmtree(work / "codegen-artifacts")
+        restored = compiler.load(moved, target=fr.targets.NativeTarget())
+        if restored.settings != native.settings:
+            raise AssertionError("Native bundle changed numerical settings")
+        restored_result = restored.discrete_fn(
+            0.0,
+            restored.x.build({"Root.plant::position": [1.0]}),
+            restored.xd.build(),
+            restored.u.build({"Root::command": [0.25]}),
+            restored.p.default(),
+        )
+        np.testing.assert_allclose(restored_result.x_next, native_x_next)
+        fresh = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import fly_ruler_core as fr, sys; "
+                "m=fr.Compiler.load(sys.argv[1], target=fr.targets.NativeTarget()); "
+                "r=m.discrete_fn(0.,m.x.build(),m.xd.build(),"
+                "m.u.build(),m.p.default()); "
+                "assert r.x_next.shape == (m.n_x,)",
+                str(moved),
+            ],
+            cwd=work,
+            check=True,
+        )
+        evidence["native_bundle"] = {
+            "relocated": True,
+            "upstream_cache_removed": True,
+            "fresh_process": fresh.returncode == 0,
+        }
+        batch_target = fr.targets.NativeBatchTarget(batch_size=1)
+        batch = compiler.convert(casadi_model, target=batch_target)
+        batch_saved = compiler.save(batch, output_dir=work / "batch-bundle")
+        batch_restored = compiler.load(batch_saved.path, target=batch_target)
+        batch_result = batch_restored.discrete_fn(
+            np.array(0.0),
+            batch_restored.x.build(),
+            batch_restored.xd.build(),
+            batch_restored.u.build(),
+            batch_restored.p.default(),
+        )
+        if batch_result.x_next.shape != (1, batch.n_x):
+            raise AssertionError("Batch size one lost its batch axis")
+        evidence["batch_bundle"] = "batch-one-built-saved-loaded-and-executed"
     print(json.dumps(evidence, sort_keys=True))
 
 

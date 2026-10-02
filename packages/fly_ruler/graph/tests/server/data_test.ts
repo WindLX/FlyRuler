@@ -56,7 +56,7 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(plan, "manifest.json"),
       JSON.stringify({
-        schema_version: 2,
+        schema_version: 3,
         kind: "plan",
         key: "plan-key",
         metadata: {},
@@ -69,8 +69,8 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(backend, "manifest.json"),
       JSON.stringify({
-        schema_version: 2,
-        kind: "backend",
+        schema_version: 3,
+        kind: "program",
         key: "backend-key",
         metadata: {},
         dependencies: { plan: join(plan, "manifest.json") },
@@ -80,7 +80,7 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(native, "manifest.json"),
       JSON.stringify({
-        schema_version: 2,
+        schema_version: 3,
         kind: "native",
         key: "native-key",
         metadata: {},
@@ -91,7 +91,7 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(project, "manifest.json"),
       JSON.stringify({
-        schema_version: 2,
+        schema_version: 3,
         kind: "project",
         key: "project-key",
         metadata: {},
@@ -167,8 +167,39 @@ Deno.test("createSystemAccess explains an explicitly selected legacy schema", as
       message = error instanceof Error ? error.message : String(error);
     }
     assert(message.includes("schema 1"));
-    assert(message.includes("expected schema 2"));
+    assert(message.includes("expected schema 3"));
     assert(message.includes("Recompile the model"));
+  } finally {
+    await Deno.remove(temporary, { recursive: true });
+  }
+});
+
+Deno.test("createSystemAccess opens a relocated self-contained runtime bundle", async () => {
+  const fixtureRoot = join(import.meta.dirname!, "..", "..", "test_data");
+  const temporary = await Deno.makeTempDir();
+  try {
+    const model = join(temporary, "model");
+    await Deno.mkdir(model);
+    const manifest = JSON.parse(
+      await Deno.readTextFile(
+        join(fixtureRoot, "artifact", "system", "manifest.json"),
+      ),
+    );
+    manifest.kind = "bundle";
+    manifest.dependencies = {};
+    manifest.files.system_ir.path = "model/system_ir.json";
+    await Deno.copyFile(
+      join(fixtureRoot, "test_system.json"),
+      join(model, "system_ir.json"),
+    );
+    await Deno.writeTextFile(
+      join(temporary, "manifest.json"),
+      JSON.stringify(manifest),
+    );
+    const access = await createSystemAccess(temporary);
+    assertEquals(access.systemPath, temporary);
+    assertEquals(access.getSystem().schema, "fly-ruler.system-ir");
+    await access.close();
   } finally {
     await Deno.remove(temporary, { recursive: true });
   }

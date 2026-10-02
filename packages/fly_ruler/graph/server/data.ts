@@ -23,9 +23,9 @@ export type {
 /** 系统产物清单：指向本层系统 IR，并通过 `dependencies` 指回上游产物。 */
 interface SystemManifest {
   /** 产物格式版本，当前只支持 2。 */
-  schema_version: 2;
+  schema_version: 3;
   /** 产物种类，系统产物固定为 `system`。 */
-  kind: "system";
+  kind: "system" | "bundle";
   /** 产物键，用于标识同一次编译链路。 */
   key: string;
   /** 编译期元数据，例如模型名与时间戳。 */
@@ -48,9 +48,9 @@ interface SystemManifest {
 /** 遍历依赖链时读到的通用产物清单，可能是 system、plan、backend、native 或 project。 */
 interface ArtifactManifest {
   /** 产物格式版本，当前只支持 2。 */
-  schema_version: 2;
+  schema_version: 3;
   /** 产物种类；只有 `system` 会终止依赖遍历。 */
-  kind: "system" | "plan" | "backend" | "native" | "project";
+  kind: "system" | "plan" | "program" | "native" | "project" | "bundle";
   /** 产物键。 */
   key: string;
   /** 编译期元数据。 */
@@ -77,13 +77,19 @@ export async function createSystemAccess(artifactPath: string) {
     selectedArtifactPath,
     systemManifestPath: manifestPath,
   } = await findSystemManifest(resolvedArtifact);
-  const systemPath = dirname(dirname(manifestPath));
+
   const manifest = JSON.parse(
     await Deno.readTextFile(manifestPath),
   ) as SystemManifest;
-  if (manifest.kind !== "system" || manifest.schema_version !== 2) {
+  if (
+    !(["system", "bundle"].includes(manifest.kind)) ||
+    manifest.schema_version !== 3
+  ) {
     throw new Error(`Unsupported FlyRuler system artifact: ${manifestPath}`);
   }
+  const systemPath = manifest.kind === "bundle"
+    ? dirname(manifestPath)
+    : dirname(dirname(manifestPath));
   const systemIrPath = resolve(
     dirname(manifestPath),
     manifest.files.system_ir.path,
@@ -177,7 +183,7 @@ async function findSystemManifest(path: string): Promise<{
               await Deno.readTextFile(entryPath),
             ) as Partial<ArtifactManifest>;
             if (
-              content.schema_version === 2 && typeof content.kind === "string"
+              content.schema_version === 3 && typeof content.kind === "string"
             ) {
               const info = await Deno.stat(entryPath);
               candidates.push({
@@ -195,7 +201,7 @@ async function findSystemManifest(path: string): Promise<{
       manifestPath = candidates[0]?.path;
       if (manifestPath === undefined) {
         throw new Error(
-          `No schema-v2 FlyRuler artifact found under: ${path}. ` +
+          `No schema-v3 FlyRuler artifact found under: ${path}. ` +
             "Compile the model with the current fly-ruler first.",
         );
       }
@@ -215,14 +221,14 @@ async function findSystemManifest(path: string): Promise<{
     const manifest = JSON.parse(
       await Deno.readTextFile(current),
     ) as ArtifactManifest;
-    if (manifest.schema_version !== 2) {
+    if (manifest.schema_version !== 3) {
       throw new Error(
         `Unsupported FlyRuler artifact schema ${manifest.schema_version} at ` +
-          `${current}; expected schema 2. Recompile the model with the current ` +
+          `${current}; expected schema 3. Recompile the model with the current ` +
           "fly-ruler or select a newer artifact.",
       );
     }
-    if (manifest.kind === "system") {
+    if (manifest.kind === "system" || manifest.kind === "bundle") {
       return {
         selectedArtifactPath,
         systemManifestPath: current,
