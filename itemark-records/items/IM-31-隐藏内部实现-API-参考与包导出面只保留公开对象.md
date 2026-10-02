@@ -22,7 +22,7 @@ core 与 std 中完全属于内部实现的函数、类、字段与常量目前�
 
 ## 当前下一步
 
-已确认工程部分完成并验收；等待用户确认 examples/catalog.toml 中六个实现模块（47条候选路径）的分类，再收敛其导出/参考及最终覆盖目录并关闭本事项。用户已收到异步确认问题。
+std 阶段已完成：入口规则、loop/record 精简清单、rotation 实现与下游迁移、完整参考及覆盖目录均已验收。继续与用户逐项确认 core 的六个实现模块（47 条候选路径），再实施 core 公开面收敛；本轮不修改用户正在重构的 core。
 
 ## 初步方案
 
@@ -37,7 +37,12 @@ core 与 std 中完全属于内部实现的函数、类、字段与常量目前�
 - 2026-10-01：用户确认：IM-31（内部实现收敛）由用户单独安排 agent 实现，我这边不再动手；本记录里的「初步方案 A（包根 `__all__` 可达闭包）+ codegen 入口补进 `__all__`」与审计读数保留供该 agent 参考。
 - 2026-10-02：用户已明确授权本轮执行；历史初步方案 A 不作为本轮接口规则，以上已确认方案优先。
 - 2026-10-02：三项确认对象私有化，53个确认公开leaf显式声明导出，Python lowering各leaf明确无公开对象；空列表不屏蔽独立公共子模块。API/漂移回归6 passed、GroundContact9 passed、core/std 770 passed/4 skipped、类型与根包/模型/工具检查、docs完整门禁和最终wheel六环境通过。复核修复了追加导出表时的SO3 projected缩进错误，AST核对确认无其他算法修改。[[IM-34]] 已关闭。
+2026-10-02：实施用户 rotation 类接口与有效域契约；GroundContact 参数块内聚到局部 block 并保持 Root.params 路径；入口迁移、真实三后端数学回归和 API 生成规则正在验收。
+- 2026-10-02：已确认 loop/record 的精简导出并增加真实入口回归；GroundContact 9 项回归通过。std 参考从实现文件散页收敛为18个入口与导航页面，函数/类定义在入口页完整展示，内部签名别名自动解释但不作为可导入 API。
+2026-10-02：std Ruff/format/mypy（78源文件）通过，完整 std 193 passed；rotation 16项包含NumPy/CasADi/JAX精确半转与Jacobian，GroundContact 10项包含非零参数默认值、路径布局与单位。API生成及覆盖目录11项通过，docs build/api-drift/links/docstring与两教学脚本通过，模型静态检查通过。根check-packages被并行core格式改动阻断，合并Python测试因core旧infer_dim导入收集失败；未改该范围。
+- 2026-10-02：最终下游回归完成：just test-models 的 quad35、GTM65、F16 24、eVTOL6 全部通过，共130项；std完整193项、生成/覆盖11项及模型静态检查均通过。源码与调用迁移、正式参考和公开规则已按中文规范分别本地提交，未推送。std阶段完成；core候选与全面示例审阅继续由IM-31/IM-24接续。
 
 ## 已确认方案
 
 用户选择显式 __all__ 与 Python 下划线惯例；空 __all__ 表示无公开对象。支持的子模块独立声明公开面，不以包根闭包裁掉现行子模块接口。PythonModuleGenerator、PythonBackend、GroundPlaneParameters 直接私有化，不保留兼容别名；接受后者 type_id 改名和缓存重新编译，保持路径、布局与数值。保留公共协议、回调、类型别名及结果结构。生成器漂移检查采用临时目录与逐字节比较，复用 [[IM-34]]。
+2026-10-02 用户确认 std 只声明公开入口：独立模块声明 __all__，功能包只在 __init__.py 声明，内部叶文件不独立出 API 页，四个根命名空间只作导航。loop 保留七类及三个便利函数，record 保留三主类及 RecordSample；其余签名别名和默认常量内部化。直接迁移，无兼容层。
