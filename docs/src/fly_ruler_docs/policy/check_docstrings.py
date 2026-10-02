@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """全仓 docstring 风格检查（`.py` 与 `.pyi`）。
 
 检查项：
@@ -8,33 +7,22 @@
   `Note:`、`Examples:`…），出现未知关键字即失败。
 - 摘要提示（不失败）：摘要应为中文且不超过 60 字，便于生成器渲染成一行概述。
 
-已经存在但尚未重写的缺口记录在基线文件里（默认 `scripts/docstring_style_baseline.txt`），
-只报“基线之外”的新问题，随各子事项重写逐步删条目。
+扫描范围是 git 管理的 Python 文件（含各 submodule），并覆盖未跟踪的新文件；
+没有 git 时退回遍历工作树。
 
-用法：
-
-    .venv/bin/python docs/scripts/check_docstrings.py             # 门禁模式
-    .venv/bin/python docs/scripts/check_docstrings.py --report    # 只报告，不失败
-    .venv/bin/python docs/scripts/check_docstrings.py --update-baseline
+由 `fr-docs check-docstrings` 调用；`--report` 只打印清单，始终返回 0。
 """
 
 from __future__ import annotations
 
-import argparse
 import ast
 import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ..paths import REPO_ROOT
+from .style_rules import has_cjk, style_issues
 
-import _docstring_rules as rules
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-BASELINE = Path(__file__).resolve().parent / "docstring_style_baseline.txt"
-BASELINE_HEADER = (
-    "已知 docstring 风格缺口：`文件路径::限定名`，随各子事项重写删条目，最终清空。"
-)
 SKIPPED_DIRECTORIES = frozenset(
     {
         ".git",
@@ -135,17 +123,19 @@ def python_files() -> list[Path]:
     return sorted(set(files))
 
 
-def has_cjk(text: str) -> bool:
-    """Return whether a text contains CJK characters."""
-    return any("\u4e00" <= character <= "\u9fff" for character in text)
-
-
-def walk_docstrings(tree: ast.AST, prefix: str = "") -> list[tuple[str, str]]:
-    """Return `(限定名, docstring)` pairs for a module tree."""
-    nodes: list[tuple[str, ast.AST]] = []
+def walk_docstrings(
+    tree: ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef,
+    prefix: str = "",
+) -> list[
+    tuple[str, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef]
+]:
+    """Return `(限定名, 节点)` pairs for a module tree."""
+    nodes: list[
+        tuple[str, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef]
+    ] = []
     if isinstance(tree, ast.Module):
         nodes.append((prefix, tree))
-    for node in getattr(tree, "body", []):
+    for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             name = f"{prefix}.{node.name}" if prefix else node.name
             nodes.append((name, node))
@@ -167,7 +157,7 @@ def scan_file(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
         if docstring is None:
             continue
         key = f"{relative}::{qualname or '<module>'}"
-        issues = rules.style_issues(docstring)
+        issues = style_issues(docstring)
         if issues:
             failures[key] = issues
         summary = next(
@@ -194,56 +184,30 @@ def collect() -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     return failures, warnings
 
 
-def main() -> int:
-    """Run the gate and report the result."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--report", action="store_true", help="只打印问题清单，始终返回 0"
-    )
-    parser.add_argument(
-        "--update-baseline", action="store_true", help="把当前缺口写入基线文件"
-    )
-    parser.add_argument("--baseline", type=Path, default=BASELINE, help="基线文件路径")
-    arguments = parser.parse_args()
+def run(*, report: bool) -> int:
+    """Run the gate and report the result.
 
+    Args:
+        report: 只打印问题清单并返回 0，不把问题当成失败。
+
+    Returns:
+        0 表示通过（或报告模式），1 表示发现风格问题。
+    """
     failures, warnings = collect()
-    if arguments.update_baseline:
-        rules.write_baseline(arguments.baseline, failures.keys(), BASELINE_HEADER)
-        print(
-            f"已写入基线：{arguments.baseline}（{len(failures)} 处，{len(warnings)} 条提示）"
-        )
-        return 0
-
-    baseline = rules.load_baseline(arguments.baseline)
-    known = {
-        key: value for key, value in failures.items() if rules.covered(baseline, key)
-    }
-    new = {
-        key: value
-        for key, value in failures.items()
-        if not rules.covered(baseline, key)
-    }
-    if arguments.report:
+    if report:
         for key in sorted(failures):
             print(key, "::", "，".join(failures[key]))
-        print(f"风格问题 {len(failures)} 处（已知 {len(known)}，新增 {len(new)}）")
+        print(f"风格问题 {len(failures)} 处")
         print(f"提示 {len(warnings)} 处（摘要语言与长度，不阻断）")
         return 0
-    for key in sorted(new):
-        print(key, "::", "，".join(new[key]), file=sys.stderr)
-    if new:
+    for key in sorted(failures):
+        print(key, "::", "，".join(failures[key]), file=sys.stderr)
+    if failures:
         print(
-            f"docstring 风格门禁失败：新增问题 {len(new)} 处（已知 {len(known)} 处）。"
-            "改写为 Markdown + Google 关键字，或确认后执行 --update-baseline。",
+            f"docstring 风格门禁失败：问题 {len(failures)} 处。"
+            "改写为 Markdown + Google 关键字后重跑。",
             file=sys.stderr,
         )
         return 1
-    print(
-        f"docstring 风格门禁通过：新增问题 0 处（已知 {len(known)} 处，"
-        f"摘要提示 {len(warnings)} 处）"
-    )
+    print(f"docstring 风格门禁通过：问题 0 处（摘要提示 {len(warnings)} 处，不阻断）")
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

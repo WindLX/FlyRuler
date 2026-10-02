@@ -1,0 +1,117 @@
+"""公开面判据：哪些模块与名字该出现在 API 参考里。
+
+生成器用它决定页面集合，门禁用它决定检查范围，因此规则只写这一份。
+标准库包（`fly_ruler_std`）语义最细：只有被 `__init__.py` 索引进公开面的
+入口与命名空间才收录，内部实现文件不进参考。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from griffe import Alias, Module, Object
+
+#: griffe 的成员既可能是对象本体，也可能是指向它的别名。
+type Member = Object | Alias
+
+
+def is_private(path: str) -> bool:
+    """Return whether any segment of a dotted path is private."""
+    return any(segment.startswith("_") for segment in path.split("."))
+
+
+def collect_modules(module: Module, found: dict[str, Module]) -> None:
+    """Index every module in the tree by dotted path."""
+    found[module.path] = module
+    for member in module.members.values():
+        if isinstance(member, Module):
+            collect_modules(member, found)
+
+
+def has_std_public_entry(module: Module) -> bool:
+    """Return whether a std entry or namespace leads to a public API."""
+    if is_private(module.path):
+        return False
+    if module.exports is not None and module.exports:
+        return True
+    return module.is_init_module and any(
+        has_std_public_entry(member)
+        for member in module.members.values()
+        if isinstance(member, Module)
+    )
+
+
+def public_names(module: Module) -> list[str]:
+    """Return the names a documented module exposes, in declaration order."""
+    if module.exports is not None:
+        return [
+            name
+            for name in module.exports
+            if isinstance(name, str) and name in module.members
+        ]
+    if module.is_init_module:
+        return [
+            name
+            for name, member in module.members.items()
+            if isinstance(member, Module)
+            and not name.startswith("_")
+            and (module.package.path != "fly_ruler_std" or has_std_public_entry(member))
+        ]
+    if module.package.path == "fly_ruler_std":
+        return []
+    return [
+        name
+        for name, member in module.members.items()
+        if not name.startswith("_") and not isinstance(member, Alias)
+    ]
+
+
+def documented_modules(root: Module, found: dict[str, Module]) -> dict[str, Module]:
+    """Return public entries and their namespace pages, keyed by dotted path."""
+    if root.path == "fly_ruler_std":
+        return {
+            path: module
+            for path, module in found.items()
+            if has_std_public_entry(module)
+        }
+    return {
+        path: module
+        for path, module in found.items()
+        if not is_private(path)
+        and not (module.exports is not None and not module.exports)
+    }
+
+
+def page_path(module: Module) -> Path:
+    """Return the page of a documented module relative to its package directory."""
+    relative = module.path.partition(".")[2]
+    if not relative:
+        return Path("index.md")
+    path = Path(*relative.split("."))
+    if module.is_init_module:
+        return path / "index.md"
+    return path.with_suffix(".md")
+
+
+def defining_module(module: Module, name: str) -> str | None:
+    """Return the dotted path of the module that defines an exported name."""
+    member = module.members[name]
+    if isinstance(member, Module):
+        return member.path
+    target = member.target if isinstance(member, Alias) else member
+    if isinstance(target, Module):
+        return target.path
+    if target is not None and target.module is not None:
+        return target.module.path
+    return None
+
+
+def resolved(member: Member) -> Member | None:
+    """Return the object an alias points at, or the member itself."""
+    if isinstance(member, Alias):
+        try:
+            return member.target
+        except Exception:  # noqa: BLE001 - 未解析的别名按原样保留
+            # pragma: no cover - unresolved aliases stay aliases
+            return None
+    return member

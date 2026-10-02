@@ -10,7 +10,7 @@
  * 5. `.vitepress/config.mts` 里用字面 `link:` 登记的页面，以及未登记的孤儿页；
  * 6. 正文不得链接进 `archive/`。
  *
- * 用法：`deno task test-links`（需要先执行 `just build` 生成 `dist/`）。
+ * 用法：`deno task test-links`（需要先执行 `just _build` 生成 `dist/`）。
  * 退出码：全部通过打印 `Checked N formal pages: …` 并退出 0；任一规则不满足时把
  * 所有失败行聚合成一条错误抛出，Deno 以退出码 1 结束。
  */
@@ -31,7 +31,7 @@ const skippedDirs = [
   "public",
   "scripts",
   "examples",
-].map((name) => join(docsRoot, name));
+].map((name) => new RegExp(join(docsRoot, name)));
 /** 不参与扫描的页面：面向维护者的说明，不属于正式正文。 */
 const skippedPages = new Set(["AGENTS.md", "README.md"]);
 
@@ -51,10 +51,12 @@ async function isFile(path: string): Promise<boolean> {
 /** 递归收集正式正文页（`.md`），跳过 `skippedDirs` 与 `skippedPages`。 */
 async function collectPages(): Promise<string[]> {
   const pages: string[] = [];
-  for await (const entry of walk(docsRoot, {
-    includeDirs: false,
-    skip: skippedDirs,
-  })) {
+  for await (
+    const entry of walk(docsRoot, {
+      includeDirs: false,
+      skip: skippedDirs,
+    })
+  ) {
     if (!entry.name.endsWith(".md") || skippedPages.has(entry.name)) continue;
     pages.push(entry.path);
   }
@@ -65,15 +67,17 @@ async function collectPages(): Promise<string[]> {
  * 扫描 `dist/` 下所有 HTML，提取真实存在的 `id="…"`。
  *
  * @returns 「产物相对路径 → 该页锚点集合」的映射，`404.html` 不参与。
- * @throws 找不到任何 HTML 时抛错，提示先执行 `just build`（退出码 1）。
+ * @throws 找不到任何 HTML 时抛错，提示先执行 `just _build`（退出码 1）。
  */
 async function collectDistIds(): Promise<Map<string, Set<string>>> {
   const ids = new Map<string, Set<string>>();
   let found = false;
-  for await (const entry of walk(distRoot, {
-    includeDirs: false,
-    exts: [".html"],
-  })) {
+  for await (
+    const entry of walk(distRoot, {
+      includeDirs: false,
+      exts: [".html"],
+    })
+  ) {
     found = true;
     const path = relative(distRoot, entry.path).split("\\").join("/");
     if (path === "404.html") continue;
@@ -84,7 +88,7 @@ async function collectDistIds(): Promise<Map<string, Set<string>>> {
     );
   }
   if (!found) {
-    throw new Error("找不到构建产物 dist/，请先执行 `just build`");
+    throw new Error("找不到构建产物 dist/，请先执行 `just _build`");
   }
   return ids;
 }
@@ -97,8 +101,9 @@ async function collectDistIds(): Promise<Map<string, Set<string>>> {
  */
 function distPathOf(page: string): string {
   if (page === "index.md") return "index.html";
-  if (page.endsWith("/index.md"))
+  if (page.endsWith("/index.md")) {
     return page.slice(0, -"index.md".length) + "index.html";
+  }
   return page.replace(/\.md$/, ".html");
 }
 
@@ -140,10 +145,10 @@ async function check(
   const candidates = asset
     ? [path, join(docsRoot, "public", clean)]
     : extname(path) === ".md"
-      ? [path]
-      : extname(path) === ".html"
-        ? [path.slice(0, -5) + ".md"]
-        : [path + ".md", join(path, "index.md")];
+    ? [path]
+    : extname(path) === ".html"
+    ? [path.slice(0, -5) + ".md"]
+    : [path + ".md", join(path, "index.md")];
 
   const existing: string[] = [];
   for (const candidate of candidates) {
@@ -169,9 +174,11 @@ async function check(
 // 逐页扫描正文：链接在剔除代码围栏后检查，片段导入则单独查源文件与围栏。
 for (const [page, text] of texts) {
   const withoutCode = text.replace(/^ *`{3}[\s\S]*?^ *`{3}.*$/gm, "");
-  for (const match of withoutCode.matchAll(
-    /(!?)\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)/g,
-  )) {
+  for (
+    const match of withoutCode.matchAll(
+      /(!?)\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)/g,
+    )
+  ) {
     await check(match[2], page, match[1] === "!");
   }
   for (const match of text.matchAll(/^<<<\s+@\/([^\s#{]+)(?:[#{].*)?$/gm)) {
@@ -188,7 +195,9 @@ for (const [page, text] of texts) {
     }
     if (fenced && line.trim().startsWith("<<<")) {
       errors.push(
-        `${relative(docsRoot, page)}:${index + 1} -> 片段导入被代码围栏包裹，VitePress 不会展开`,
+        `${relative(docsRoot, page)}:${
+          index + 1
+        } -> 片段导入被代码围栏包裹，VitePress 不会展开`,
       );
     }
   }
@@ -210,8 +219,7 @@ for (const match of config.matchAll(/\b(?:logo|href):\s*["'](\/[^"']+)["']/g)) {
 for (const page of pages) {
   const path = relative(docsRoot, page).split("\\").join("/");
   if (path.startsWith("api/") || path === "index.md") continue;
-  const route =
-    "/" +
+  const route = "/" +
     path
       .replace(/\.md$/, "")
       .replace(/(?:^|\/)index$/, "")

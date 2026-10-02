@@ -101,12 +101,14 @@ FFI 只暴露入口，不承载并行算法；Python 的 resource payload 留在
 
 在 `docs/` 下，注释与 API 参考由门禁守住：
 
-| 命令              | 覆盖范围                                           |
-| ----------------- | -------------------------------------------------- |
-| `just api`        | 重新生成 `docs/api/core` 与 `docs/api/std`         |
-| `just api-drift`  | 检查生成结果是否与源码注释一致                     |
-| `just report-api` | 列出缺少摘要或小节注释的公开对象                   |
-| `just test`       | 文档站全部门禁，含链接、正文、图示、示例与注释检查 |
+| 命令           | 覆盖范围                                              |
+| -------------- | ----------------------------------------------------- |
+| `just api`     | 重新生成 `docs/api/core` 与 `docs/api/std`            |
+| `just _drift`  | 检查生成结果是否与源码注释一致                        |
+| `just _report` | 列出缺少摘要或小节注释的公开对象与 docstring 风格问题 |
+| `just test`    | 文档站全部门禁，含链接、正文、图示、示例与注释检查    |
+
+`just _drift` 与 `just _report` 是私有 recipe，不在 `just --list` 里。
 
 ## 相关页面
 

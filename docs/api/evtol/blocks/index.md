@@ -1,6 +1,6 @@
 # fr_evtol.blocks
 
-> 本页由 `docs/scripts/gen_api_reference.py` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 eVTOL 模型的可复用 Block 导出面。
 

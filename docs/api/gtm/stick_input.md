@@ -1,6 +1,6 @@
 # fr_gtm.stick_input
 
-> 本页由 `docs/scripts/gen_api_reference.py` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 手柄轴输入归一化与主动侧杆/T16000 合并助手。
 

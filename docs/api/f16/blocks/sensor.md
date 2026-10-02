@@ -1,6 +1,6 @@
 # fr_f16.blocks.sensor
 
-> 本页由 `docs/scripts/gen_api_reference.py` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 确定性的 23 通道 F-16 观测模型。
 

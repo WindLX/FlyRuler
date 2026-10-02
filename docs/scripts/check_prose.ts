@@ -22,7 +22,7 @@ const skippedDirs = [
   "scripts",
   "examples",
   "api",
-].map((name) => join(docsRoot, name));
+].map((name) => new RegExp(join(docsRoot, name)));
 /** 不参与扫描的页面：面向维护者的说明，不属于正式正文。 */
 const skippedPages = new Set(["AGENTS.md", "README.md"]);
 
@@ -72,10 +72,12 @@ const rst: [RegExp, string][] = [
 
 /** 待扫描的正式正文页绝对路径，按字典序排序。 */
 const pages: string[] = [];
-for await (const entry of walk(docsRoot, {
-  includeDirs: false,
-  skip: skippedDirs,
-})) {
+for await (
+  const entry of walk(docsRoot, {
+    includeDirs: false,
+    skip: skippedDirs,
+  })
+) {
   if (!entry.name.endsWith(".md") || skippedPages.has(entry.name)) continue;
   pages.push(entry.path);
 }
@@ -89,17 +91,20 @@ for (const page of pages) {
   const label = relative(docsRoot, page);
   for (const [index, line] of text.split("\n").entries()) {
     for (const [word, reason] of banned) {
-      if (line.includes(word))
+      if (line.includes(word)) {
         errors.push(`${label}:${index + 1} 使用了「${word}」—— ${reason}`);
+      }
     }
     for (const [pattern, reason] of rhetoric) {
-      if (pattern.test(line))
+      if (pattern.test(line)) {
         errors.push(`${label}:${index + 1} 命中 ${pattern} —— ${reason}`);
+      }
     }
   }
   for (const [pattern, reason] of rst) {
-    if (pattern.test(text))
+    if (pattern.test(text)) {
       errors.push(`${label} 命中 ${pattern} —— ${reason}`);
+    }
   }
 }
 

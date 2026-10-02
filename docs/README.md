@@ -1,0 +1,107 @@
+# FlyRuler 文档站（`docs/`）
+
+这份 README 面向**维护这个站点的人**。它不发布到站点，也不参与门禁扫描（`check_links.ts` 的 `skippedPages` 与 `.vitepress/config.mts` 的 `srcExclude` 都排除了它）；站点的硬性约束另见 [`AGENTS.md`](AGENTS.md)。
+
+## 这是什么
+
+`docs/` 同时是三样东西：
+
+1. **站点**：VitePress 构建的用户手册（`guide/`）、开发者手册（`dev/`）与 API 参考（`api/`），数学公式走 KaTeX，图走 Mermaid。
+2. **生成器**：`fr-docs gen-api` 从八个 Python 包的源码 docstring 生成 `api/**`。
+3. **门禁集合**：链接与锚点、中文正文、Mermaid 渲染、示例脚本、API 参考覆盖面和全仓 docstring 风格。
+
+三件事都由 `just` 收口：日常只有 8 个命令，单项排障入口是 `_` 前缀的私有 recipe。
+
+## 目录结构
+
+| 路径 | 作用 | 能否手工编辑 |
+| --- | --- | --- |
+| `guide/` | 用户手册正文 | 能 |
+| `dev/` | 开发者手册正文 | 能 |
+| `api/` | API 参考（`fr-docs gen-api` 生成） | **不能**，只有 `api/index.md` 是人工导航 |
+| `examples/` | 教学脚本，也是页面片段的唯一来源 | 能 |
+| `scripts/` | 三个 Deno 门禁：`check_links.ts`、`check_prose.ts`、`check_diagrams.ts` | 能 |
+| `src/fly_ruler_docs/` | Python 工具包，入口 `fr-docs` | 能 |
+| `.vitepress/` | 站点配置、主题；`config.mts` 同时是页面导航登记处 | 能 |
+| `justfile` | 命令入口 | 能 |
+| `pyproject.toml`、`uv.lock` | Python 工具的独立 uv 项目与锁文件 | 能 |
+| `package.json`、`pnpm-lock.yaml` | 站点与 npm 依赖 | 能 |
+| `deno.jsonc`、`deno.lock` | Deno 门禁的配置与锁文件 | 能，但见「常见问题」 |
+
+`fr-docs` 有五个子命令：`gen-api`（生成参考）、`check-api`（公开面 docstring 覆盖）、`check-docstrings`（全仓 docstring 风格）、`api-drift`（比对签入的生成结果）、`snippets`（执行 `examples/` 下的脚本）。
+
+## 快速开始
+
+```bash
+cd docs
+just setup    # CI=true pnpm install --frozen-lockfile && uv sync
+just dev      # 热更新服务器，改 Markdown 立即生效
+```
+
+## 命令
+
+8 个可见命令（`just --list` 只列这些）：
+
+| 命令 | 作用 | 什么时候用 |
+| --- | --- | --- |
+| `just setup` | 装 pnpm 站点依赖与 uv 工具依赖 | 克隆仓库后、锁文件变化后 |
+| `just fmt` | prettier、`deno fmt`、`ruff format` 落盘 | 提交前统一格式 |
+| `just api` | 重新生成 `docs/api/**`（会写文件） | 改了源码 docstring 之后 |
+| `just dev` | VitePress 热更新开发服务器 | 写页面时 |
+| `just preview` | 先构建再预览 `dist/` | 交付前看生产构建效果 |
+| `just check` | 无浏览器门禁（CI 用的就是它） | 改完页面先跑一次 |
+| `just test` | 完整门禁：`check` + 图示 + 示例 + API 漂移 | 交付前 |
+| `just pre-commit` | `test` 的别名 | 提交前 |
+
+单项入口是私有 recipe，不出现在 `just --list` 里，但可以直接调用：
+
+| 命令               | 对应门禁                                      |
+| ------------------ | --------------------------------------------- |
+| `just _build`      | 生产构建，产物在 `.vitepress/dist`            |
+| `just _links`      | 链接、锚点、`<<<` 片段来源与导航登记          |
+| `just _prose`      | `guide/`、`dev/` 与首页的中文正文用词         |
+| `just _diagrams`   | Mermaid 标签是否被节点边框裁切（需 Chromium） |
+| `just _snippets`   | 逐个执行 `examples/` 下的教学脚本             |
+| `just _api`        | 公开面 docstring 完整度                       |
+| `just _docstrings` | 全仓 `.py`、`.pyi` 的 docstring 风格          |
+| `just _report`     | 只报告 API 与 docstring 缺口，不算失败        |
+| `just _drift`      | 签入的 `api/` 与当前源码生成结果逐字节比对    |
+
+## 门禁与退出码
+
+- **`just check`（无浏览器）**：构建、prettier/`deno fmt`/ruff 格式检查、`deno lint` 与 `deno check`、`ruff check`、`mypy`、链接、正文、API 覆盖与全仓 docstring。CI 只跑这一条。
+- **`just test`**：`check` 再加图示裁切、示例脚本执行与 API 漂移比对。图示门禁需要 Chromium，所以不进 CI。
+- **退出码**：`0` 通过；`1` 有缺口或问题；`2` 环境缺失（找不到 Chromium、缺少构建产物、解释器不可用），不会被误读成通过。
+- 链接与图示门禁都读 `docs/.vitepress/dist`，所以它们要求先构建（`check`、`preview` 都会自动构建）。
+- 图示门禁用 `FLYRULER_CHROMIUM` 指定浏览器可执行文件；找不到浏览器时以退出码 2 报「环境缺失」。
+
+## 写一页的流程
+
+1. 在 `guide/` 或 `dev/` 下新建 Markdown 文件；用户手册讲用途、安装、使用范式、示例与排障，开发者手册讲架构、公开接口、扩展点与验证。
+2. 在 `.vitepress/config.mts` 里登记路由与侧边栏位置，否则链接门禁会把它报成孤儿页。
+3. 需要引用源码时用 `<<< @/examples/xxx.py#region` 引入片段；`examples/` 是片段唯一来源，**片段导入不要包在代码围栏里**，VitePress 不会展开围栏内的 `<<<`（链接门禁会直接报错）。
+4. 新术语先写进 `guide/glossary.md`，再在正文使用。
+5. 跑 `just check`；交付前跑 `just test`。
+
+## API 参考的修改流程
+
+1. 改源码 docstring（生成器的公开面判据在 `src/fly_ruler_docs/reference/`，覆盖面在 `packages.py` 的 `PACKAGES`）。
+2. `just api` 重新生成，看一遍 diff。
+3. `just check` 会跑 `check-api` 与 `check-docstrings`；`just test` 的 `_drift` 会拦住「改了源码却忘了重新生成」。
+
+`api/` 下的页面由生成器写，手工改动会在下一次生成或漂移比对时被发现（唯一例外是 `api/index.md`，它是人工导航页）。
+
+## 常见问题
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| 页面能打开但没有样式 | 长时间运行的 `vitepress preview` 进程仍在用旧 HTML，而重建换了 `dist/assets/` 的哈希文件名，引用的 CSS 已不存在。结束旧进程后重启 `just preview`（或直接用 `just dev`） |
+| 预览里看不到新页面 | 生产预览只认识构建时的文件，重新执行 `just preview` |
+| 报「找不到构建产物 dist/」 | 先执行 `just _build` 或直接跑 `just check` |
+| 图示门禁以退出码 2 结束 | 机器上没有 Chromium，或没有带图页面；用 `FLYRULER_CHROMIUM` 指向浏览器，或改用不含图示门禁的 `just check` |
+| `deno.lock` 里出现 npm 包 URL | `deno.jsonc` 的 `nodeModulesDir` 必须是 `manual`：站点依赖由 pnpm 装，Deno 只跑门禁脚本；改成 `auto` 会把 npm 包写进锁并绑定当前镜像，换环境就报 registry origin 不匹配 |
+| 想知道还差多少 docstring 缺口 | `just _report`（只报告，不失败） |
+
+## 与 `AGENTS.md` 的分工
+
+README 讲**怎么用**：目录、命令、流程、排障。`AGENTS.md` 只写**硬约束**：文档与实现的一致性要求、导航登记、禁止手改 `api/`、正式正文不写完成状态、AI 协作规则等。

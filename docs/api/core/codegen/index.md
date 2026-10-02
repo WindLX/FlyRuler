@@ -1,6 +1,6 @@
 # fly_ruler_core.codegen
 
-> 本页由 `docs/scripts/gen_api_reference.py` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 从 CasADi 模型生成 native 模块或独立源码工程的公开入口。
 

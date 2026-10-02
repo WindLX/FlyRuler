@@ -24,9 +24,6 @@ build-tools:
 build:
     cd packages/fly_ruler && just build-wheel
 
-test-docs-sample:
-    .venv/bin/python docs/scripts/run_snippets.py
-
 check-packages: check-core check-std check-rl check-proto check-px4 check-stick
 
 test-packages: test-core test-std test-rl test-proto test-px4 test-stick

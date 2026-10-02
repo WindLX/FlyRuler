@@ -38,18 +38,20 @@ core/std 的公共模块用显式 `__all__` 声明支持的对象；`__all__ = [
 
 **一份原稿、一个教学源**：说明只写在主仓 `docs/` 里，教程、参考和 README 链接同一份内容而不复制长文。可运行的教学代码放在 `docs/examples/`，页面用 `<<< @/examples/…` 引用其中的区域，验证脚本执行同一个文件。历史材料归档到 `archive/legacy-docs/`，归档内容不进入导航、搜索、构建和示例执行。
 
-`docs/api/` 下各包目录的模块页由 `just api` 从源码 docstring 静态解析生成，不手工编辑；参考内容的改动从源码 docstring 或 `docs/scripts/gen_api_reference.py` 入手。`docs/api/index.md` 是人工维护的导航入口，不属于生成器输出。新增页面必须在 `docs/.vitepress/config.mts` 登记，路由与 Markdown 文件路径一致。
+`docs/api/` 下各包目录的模块页由 `just api`（即 `uv run fr-docs gen-api`）从源码 docstring 静态解析生成，不手工编辑；参考内容的改动从源码 docstring 或生成器 `docs/src/fly_ruler_docs/reference/generate.py` 入手。`docs/api/index.md` 是人工维护的导航入口，不属于生成器输出。新增页面必须在 `docs/.vitepress/config.mts` 登记，路由与 Markdown 文件路径一致。
 
-文档站的验证入口：
+文档站是 `docs/` 下独立的 uv + deno + pnpm 项目：Python 工具装在 `docs/src/fly_ruler_docs/`（命令 `uv run fr-docs`），Deno 门禁脚本在 `docs/scripts/`，站点依赖用 `pnpm` 管理。验证入口：
 
 ```bash
 cd docs
-just test         # 链接与锚点、正文规则、教学脚本、production build
-just api-drift    # 生成结果与源码一致
-just dev          # 本地预览
+just check        # 无浏览器门禁：格式、lint、类型、构建、链接、正文与注释缺口
+just test         # 完整门禁：check 加图示裁切、教学脚本执行与生成结果漂移
+just dev          # 本地热更新预览
 ```
 
-`just test` 中的 `test-links` 检查页面链接、锚点与 snippet 源文件，`test-prose` 检查正式正文的禁用词、修辞与残留的 RST 写法，`test-diagrams` 用无头浏览器检查图示文字没有溢出节点，`test-snippets` 实际运行教学脚本，`test-api` 与 `test-docstrings` 按基线检查注释缺口，`build` 保证公式、代码块和命令通过 production build。格式与行宽的最终判断仍由人工完成，`just fmt` 只做统一格式化。
+`just check` 依次跑 `pnpm run format:check`、`deno fmt --check`、`deno task lint`、`deno task check`、`uv run ruff check`、`uv run mypy`、构建与四道内容门禁；`just test` 在此之上追加图示裁切（无头浏览器检查图示文字没有溢出节点）、教学脚本执行与生成结果漂移比对。链接门禁检查页面链接、锚点与 snippet 源文件，正文门禁检查正式正文的禁用词、修辞与残留的 RST 写法，API 与 docstring 门禁报告注释缺口，缺一个就失败，没有豁免清单。格式与行宽的最终判断仍由人工完成，`just fmt` 只做统一格式化。
+
+单项排障入口是私有 recipe（`just _links`、`just _prose`、`just _diagrams`、`just _snippets`、`just _api`、`just _docstrings`、`just _drift`、`just _report`、`just _build`），它们不出现在 `just --list` 里；完整命令表与目录结构见 `docs/README.md`。CI 在 `docs/**`、`packages/**`、`models/**` 变化时跑 `just check`，因此图示门禁只在本地执行。
 
 ## 代码注释
 
@@ -62,7 +64,7 @@ just dev          # 本地预览
 - `Examples:` 里的代码要能被 `ast.parse` 解析，使用完整 FlyRuler path 和当前 runtime API。
 - Rust 公开条目的 `///` 注释同样用中文，随 `cargo doc` 发布。
 
-`just report-api` 与 `just report-docstrings` 列出当前缺口，`just test` 会拦住新增缺口。改完注释后用 `just api` 重新生成参考页，并用 `just api-drift` 确认生成结果与源码一致。
+`just _report` 列出当前全部 API 与 docstring 缺口（只报告、不失败），`just check` 会拦住任何缺口。改完注释后用 `just api` 重新生成参考页，并用 `just _drift`（或含它的 `just test`）确认生成结果与源码一致。
 
 ## 提交与记录
 

@@ -1,74 +1,55 @@
-"""Generate the FlyRuler API reference pages under ``docs/api``.
+"""把 FlyRuler 的 API 参考页面渲染到 `docs/api`。
 
-每个非私有模块一页：模块 docstring、公开成员索引，以及本页定义的对象。
+每个公开模块一页：模块 docstring、公开成员索引，以及本页定义的对象。
 对象按 Google 风格 section 渲染成签名、参数表、返回、异常、示例与实现位置；
-类的运算符（``+``、``@``、``>>``…）汇总成一张运算符表。
+类的运算符（`+`、`@`、`>>`…）汇总成一张运算符表。
 
-Run from the repository root, then format the output:
-
-    .venv/bin/python docs/scripts/gen_api_reference.py
+由 `fr-docs gen-api` 调用，生成结果经 prettier 格式化后提交。
 """
 
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
-from griffe import Alias, Attribute, Class, Function, GriffeLoader, Module, Object
-
-DOCS_ROOT: Final = Path(__file__).resolve().parents[1]
-REPO_ROOT: Final = DOCS_ROOT.parent
-FLY_RULER_SOURCE: Final = REPO_ROOT / "packages" / "fly_ruler" / "python"
-
-#: 每个条目是（导入名，docs/api 下的目录，源码搜索根）。
-#: graph、plot、docs 是 Deno/TypeScript 程序，没有 Python 导入名，不在此列。
-PACKAGES: Final[tuple[tuple[str, str, Path], ...]] = (
-    ("fly_ruler_core", "core", FLY_RULER_SOURCE),
-    ("fly_ruler_std", "std", FLY_RULER_SOURCE),
-    ("fr_quad", "quad", REPO_ROOT / "models" / "fr_quad" / "src"),
-    ("fr_gtm", "gtm", REPO_ROOT / "models" / "fr_gtm" / "src"),
-    ("fr_f16", "f16", REPO_ROOT / "models" / "fr_f16" / "src"),
-    ("fr_evtol", "evtol", REPO_ROOT / "models" / "fr_evtol" / "src"),
-    (
-        "fly_ruler_proto_python",
-        "proto",
-        REPO_ROOT / "packages" / "fly_ruler_proto" / "bindings" / "python" / "src",
-    ),
-    ("fly_stick", "fly_stick", REPO_ROOT / "packages" / "fly_stick" / "src"),
+from griffe import (
+    Alias,
+    Attribute,
+    Class,
+    DocstringSectionAdmonition,
+    DocstringSectionAttributes,
+    DocstringSectionClasses,
+    DocstringSectionExamples,
+    DocstringSectionFunctions,
+    DocstringSectionModules,
+    DocstringSectionOtherParameters,
+    DocstringSectionParameters,
+    DocstringSectionRaises,
+    DocstringSectionReturns,
+    DocstringSectionText,
+    DocstringSectionWarns,
+    DocstringSectionYields,
+    Function,
+    Module,
+    Object,
+    TypeAlias,
 )
 
-
-def all_source_roots() -> list[str]:
-    """返回全部源码搜索根，供 griffe 解析跨包别名（例如模型包再导出标准块）。"""
-    roots: list[str] = []
-    for _, _, source in PACKAGES:
-        text = str(source)
-        if text not in roots:
-            roots.append(text)
-    return roots
-
-
-def load_package_roots() -> dict[str, Module]:
-    """一次加载全部包，返回导入名到根模块的映射。
-
-    模型包会再导出 `fly_ruler_std` 的对象，共用一个 `GriffeLoader` 才能解析这些别名。
-    """
-    loader = GriffeLoader(
-        search_paths=all_source_roots(),
-        docstring_parser="google",
-        allow_inspection=False,
-    )
-    roots: dict[str, Module] = {}
-    for package, _, _ in PACKAGES:
-        loaded = loader.load(package)
-        roots[package] = loaded.target if isinstance(loaded, Alias) else loaded
-    loader.resolve_aliases(implicit=False, external=None)
-    return roots
-
+from ..paths import REPO_ROOT
+from .packages import PACKAGES, load_package_roots
+from .public_surface import (
+    Member,
+    collect_modules,
+    defining_module,
+    documented_modules,
+    page_path,
+    public_names,
+    resolved,
+)
 
 KIND_LABELS: Final[dict[str, str]] = {
     "function": "函数",
@@ -119,107 +100,9 @@ OPERATOR_SYMBOLS: Final[dict[str, str]] = {
     "__exit__": "with 退出",
 }
 NOTE: Final = (
-    "> 本页由 `docs/scripts/gen_api_reference.py` 从源码 docstring 生成，"
+    "> 本页由 `fr-docs gen-api` 从源码 docstring 生成，"
     "请勿手工编辑；重新生成执行 `just api`。"
 )
-
-
-def is_private(path: str) -> bool:
-    """Return whether any segment of a dotted path is private."""
-    return any(segment.startswith("_") for segment in path.split("."))
-
-
-def collect_modules(module: Module, found: dict[str, Module]) -> None:
-    """Index every module in the tree by dotted path."""
-    found[module.path] = module
-    for member in module.members.values():
-        if isinstance(member, Module):
-            collect_modules(member, found)
-
-
-def has_std_public_entry(module: Module) -> bool:
-    """Return whether a std entry or namespace leads to a public API."""
-    if is_private(module.path):
-        return False
-    if module.exports is not None and module.exports:
-        return True
-    return module.is_init_module and any(
-        has_std_public_entry(member)
-        for member in module.members.values()
-        if isinstance(member, Module)
-    )
-
-
-def public_names(module: Module) -> list[str]:
-    """Return the names a documented module exposes, in declaration order."""
-    if module.exports is not None:
-        return [name for name in module.exports if name in module.members]
-    if module.is_init_module:
-        return [
-            name
-            for name, member in module.members.items()
-            if isinstance(member, Module)
-            and not name.startswith("_")
-            and (module.package.path != "fly_ruler_std" or has_std_public_entry(member))
-        ]
-    if module.package.path == "fly_ruler_std":
-        return []
-    return [
-        name
-        for name, member in module.members.items()
-        if not name.startswith("_") and not isinstance(member, Alias)
-    ]
-
-
-def documented_modules(root: Module, found: dict[str, Module]) -> dict[str, Module]:
-    """Return public entries and their namespace pages, keyed by dotted path."""
-    if root.path == "fly_ruler_std":
-        return {
-            path: module
-            for path, module in found.items()
-            if has_std_public_entry(module)
-        }
-    return {
-        path: module
-        for path, module in found.items()
-        if not is_private(path)
-        and not (module.exports is not None and not module.exports)
-    }
-
-
-def page_path(module: Module) -> Path:
-    """Return the page of a documented module relative to its package directory."""
-    relative = module.path.partition(".")[2]
-    if not relative:
-        return Path("index.md")
-    path = Path(*relative.split("."))
-    if module.is_init_module:
-        return path / "index.md"
-    return path.with_suffix(".md")
-
-
-def defining_module(module: Module, name: str) -> str | None:
-    """Return the dotted path of the module that defines an exported name."""
-    member = module.members[name]
-    if isinstance(member, Module):
-        return member.path
-    target = member.target if isinstance(member, Alias) else member
-    if isinstance(target, Module):
-        return target.path
-    if target is not None and target.module is not None:
-        return target.module.path
-    return None
-
-
-def resolved(obj: Object) -> Object | None:
-    """Return the object an alias points at, or the object itself."""
-    if isinstance(obj, Alias):
-        try:
-            return obj.target
-        except Exception:  # noqa: BLE001 - 未解析的别名按原样保留
-            # pragma: no cover - unresolved aliases stay aliases
-            return None
-    return obj
 
 
 def slug(text: str) -> str:
@@ -228,7 +111,7 @@ def slug(text: str) -> str:
     return cleaned or "member"
 
 
-def kind_label(member: Object) -> str:
+def kind_label(member: Member) -> str:
     """Return the Chinese label of a member kind."""
     target = resolved(member)
     if target is None:
@@ -236,7 +119,7 @@ def kind_label(member: Object) -> str:
     return KIND_LABELS.get(target.kind.value, "成员")
 
 
-def render_signature(obj: Object) -> str:
+def render_signature(obj: Member) -> str:
     """Return a one-line signature for an object, using the exported name."""
     target = resolved(obj) or obj
     name = obj.name
@@ -246,14 +129,18 @@ def render_signature(obj: Object) -> str:
         value = f" = {default}" if default else ""
         return f"{name}{annotation}{value}"
     if target.kind.value == "type alias":
-        value = getattr(target, "value", None)
-        return f"type {name} = {value}" if value is not None else f"type {name}"
+        alias_value = target.value if isinstance(target, (TypeAlias, Alias)) else None
+        if alias_value is None:
+            return f"type {name}"
+        return f"type {name} = {alias_value}"
     prefix = {"function": "def ", "class": "class "}.get(target.kind.value, "")
-    try:
-        rendered = clean_default(str(target.signature()))
-    except Exception:  # noqa: BLE001 - griffe 不能渲染所有对象
-        # pragma: no cover - griffe cannot render every object
-        rendered = ""
+    rendered = ""
+    if isinstance(target, (Function, Class, Alias)):
+        try:
+            rendered = clean_default(str(target.signature()))
+        except Exception:  # noqa: BLE001 - griffe 不能渲染所有对象
+            # pragma: no cover - griffe cannot render every object
+            rendered = ""
     if rendered.startswith(target.name):
         rendered = name + rendered[len(target.name) :]
     if rendered:
@@ -263,23 +150,22 @@ def render_signature(obj: Object) -> str:
     return f"{prefix}{name}"
 
 
-def implementation_pointer(obj: Object) -> str:
+def implementation_pointer(obj: Member) -> str:
     """Return a repo-relative ``path:line`` pointer for an object."""
     target = resolved(obj) or obj
-    filepath = getattr(target, "filepath", None)
-    if filepath is None:
+    filepath = target.filepath
+    if not isinstance(filepath, Path):
         return ""
-    path = Path(filepath)
     try:
-        relative = path.relative_to(REPO_ROOT)
+        relative = filepath.relative_to(REPO_ROOT)
     except ValueError:
         return ""
-    lineno = getattr(target, "lineno", None)
+    lineno = target.lineno
     suffix = f":{lineno}" if lineno else ""
     return f"实现位置：`{relative}{suffix}`"
 
 
-def parameter_defaults(obj: Object) -> dict[str, str | None]:
+def parameter_defaults(obj: Member) -> dict[str, str | None]:
     """Return the signature defaults of a callable, keyed by parameter name."""
     target = resolved(obj) or obj
     if not isinstance(target, Function):
@@ -356,7 +242,7 @@ def clean_field_value(rendered: str) -> str:
     return "" if "=" in first else first
 
 
-def table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> list[str]:
+def table(header: tuple[str, ...], rows: Sequence[tuple[str, ...]]) -> list[str]:
     """Render a Markdown table."""
     lines = [
         "| " + " | ".join(escape_cell(cell) for cell in header) + " |",
@@ -368,26 +254,27 @@ def table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> list[str]:
     return [*lines, ""]
 
 
-def render_sections(obj: Object) -> list[str]:
+def render_sections(obj: Member) -> list[str]:
     """Render the parsed Google-style sections of a docstring as Markdown."""
     if obj.docstring is None:
         return []
     lines: list[str] = []
     defaults = parameter_defaults(obj)
     for section in obj.docstring.parsed:
-        kind = section.kind.value
-        value = section.value
-        if kind == "text":
-            text = str(value).strip()
+        if isinstance(section, DocstringSectionText):
+            text = str(section.value).strip()
             if text:
                 lines += [text, ""]
-        elif kind in ("parameters", "other_parameters"):
-            title = "参数" if kind == "parameters" else "其它参数"
-            rows = []
-            for item in value:
-                fallback = getattr(item, "value", None)
-                default = defaults.get(item.name) or fallback or "—"
-                rows.append(
+        elif isinstance(section, DocstringSectionParameters):
+            title = (
+                "其它参数"
+                if isinstance(section, DocstringSectionOtherParameters)
+                else "参数"
+            )
+            parameter_rows: list[tuple[str, ...]] = []
+            for item in section.value:
+                default = defaults.get(item.name) or item.value or "—"
+                parameter_rows.append(
                     (
                         f"`{item.name}`",
                         f"`{item.annotation}`" if item.annotation else "—",
@@ -396,42 +283,45 @@ def render_sections(obj: Object) -> list[str]:
                     )
                 )
             lines += [f"**{title}**", ""]
-            lines += table(("名称", "类型", "默认值", "说明"), rows)
-        elif kind in ("returns", "yields"):
-            title = "返回" if kind == "returns" else "生成"
-            rows = [
+            lines += table(("名称", "类型", "默认值", "说明"), parameter_rows)
+        elif isinstance(section, (DocstringSectionReturns, DocstringSectionYields)):
+            title = "返回" if isinstance(section, DocstringSectionReturns) else "生成"
+            return_rows = [
                 (
                     f"`{item.annotation or item.name}`"
                     if (item.annotation or item.name)
                     else "—",
                     item.description.replace("\n", " "),
                 )
-                for item in value
+                for item in section.value
             ]
             lines += [f"**{title}**", ""]
-            lines += table(("类型", "说明"), rows)
-        elif kind in ("raises", "warns"):
-            title = "异常" if kind == "raises" else "警告"
-            rows = [
+            lines += table(("类型", "说明"), return_rows)
+        elif isinstance(section, (DocstringSectionRaises, DocstringSectionWarns)):
+            title = "异常" if isinstance(section, DocstringSectionRaises) else "警告"
+            raise_rows = [
                 (f"`{item.annotation}`", item.description.replace("\n", " "))
-                for item in value
+                for item in section.value
             ]
             lines += [f"**{title}**", ""]
-            lines += table(("类型", "说明"), rows)
-        elif kind == "attributes":
-            rows = [
+            lines += table(("类型", "说明"), raise_rows)
+        elif isinstance(section, DocstringSectionAttributes):
+            attribute_rows = [
                 (
                     f"`{item.name}`",
                     f"`{item.annotation}`" if item.annotation else "—",
                     item.description.replace("\n", " "),
                 )
-                for item in value
+                for item in section.value
             ]
             lines += ["**属性**", ""]
-            lines += table(("名称", "类型", "说明"), rows)
-        elif kind == "admonition":
-            annotation = (getattr(value, "annotation", None) or "").strip()
-            contents = (getattr(value, "contents", None) or "").strip()
+            lines += table(("名称", "类型", "说明"), attribute_rows)
+        elif isinstance(section, DocstringSectionAdmonition):
+            raw_annotation = section.value.annotation
+            annotation = (
+                raw_annotation.strip() if isinstance(raw_annotation, str) else ""
+            )
+            contents = section.value.contents.strip()
             label = {
                 "note": "NOTE",
                 "tip": "TIP",
@@ -452,22 +342,26 @@ def render_sections(obj: Object) -> list[str]:
                     *[f"> {line}" for line in contents.splitlines()],
                     "",
                 ]
-        elif kind == "examples":
-            for _, content in value:
+        elif isinstance(section, DocstringSectionExamples):
+            for _, content in section.value:
                 text = str(content).strip()
                 if text:
                     lines += [text, ""]
-        elif kind in ("modules", "classes", "functions", "attributes"):
-            rows = [
-                (
-                    f"`{getattr(item, 'name', '')}`",
-                    (getattr(item, "description", "") or "").replace("\n", " "),
-                )
-                for item in value
+        elif isinstance(
+            section,
+            (
+                DocstringSectionModules,
+                DocstringSectionClasses,
+                DocstringSectionFunctions,
+            ),
+        ):
+            member_rows = [
+                (f"`{item.name}`", item.description.replace("\n", " "))
+                for item in section.value
             ]
-            lines += table(("名称", "说明"), rows)
+            lines += table(("名称", "说明"), member_rows)
         else:
-            text = str(value).strip()
+            text = str(section.value).strip()
             if text:
                 lines += [text, ""]
     return lines
@@ -481,7 +375,7 @@ def render_operator_table(obj: Class) -> list[str]:
         if symbol is None:
             continue
         target = resolved(member) or member
-        docstring = getattr(target, "docstring", None)
+        docstring = target.docstring
         summary = ""
         if docstring is not None:
             parsed = docstring.parsed
@@ -493,7 +387,7 @@ def render_operator_table(obj: Class) -> list[str]:
     return ["**运算符**", "", *table(("运算符", "方法", "说明"), rows)]
 
 
-def render_object(obj: Object, level: int, prefix: str) -> list[str]:
+def render_object(obj: Member, level: int, prefix: str) -> list[str]:
     """Render one object, its operator table and its public members."""
     target = resolved(obj) or obj
     anchor = slug(f"{prefix}.{obj.name}" if prefix else obj.name)
@@ -596,19 +490,19 @@ def render_page(
         inline: list[str] = []
         for name in names:
             owner = defining_module(module, name)
-            if isinstance(module.members[name], Module):
+            member = module.members[name]
+            if isinstance(member, Module):
                 link = relative_link(pages[module.path], pages[owner]) if owner else ""
                 lines.append(f"| [`{name}`]({link}) | 模块 | [{owner}]({link}) |")
             elif owner is not None and owner != module.path and owner in documented:
                 link = relative_link(pages[module.path], pages[owner])
+                label = kind_label(member)
                 lines.append(
-                    f"| [`{name}`]({link}#{slug(name)}) | {kind_label(module.members[name])} "
-                    f"| [{owner}]({link}) |"
+                    f"| [`{name}`]({link}#{slug(name)}) | {label} | [{owner}]({link}) |"
                 )
             else:
-                lines.append(
-                    f"| [`{name}`](#{slug(name)}) | {kind_label(module.members[name])} | 本页 |"
-                )
+                label = kind_label(member)
+                lines.append(f"| [`{name}`](#{slug(name)}) | {label} | 本页 |")
                 inline.append(name)
         lines.append("")
         if inline:
@@ -625,12 +519,13 @@ def relative_link(source: Path, target: Path) -> str:
     return os.path.relpath(target, start=source.parent)
 
 
-def main() -> None:
-    """Generate every API reference page."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=DOCS_ROOT / "api")
-    arguments = parser.parse_args()
-    out_root = arguments.output
+def generate_all(out_root: Path) -> None:
+    """Generate every API reference page under an output directory.
+
+    Args:
+        out_root: 输出根目录，每个包写到它的子目录（如 `out_root/core`）；
+            已存在的包目录会先整目录删除，保证结果与源码一一对应。
+    """
     roots = load_package_roots()
     for package, directory, _ in PACKAGES:
         root = roots[package]
@@ -652,7 +547,3 @@ def main() -> None:
             f"{package}: {len(documented)} pages -> "
             f"{target_dir.relative_to(out_root.parent)}"
         )
-
-
-if __name__ == "__main__":
-    main()

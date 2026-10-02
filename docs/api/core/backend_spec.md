@@ -1,6 +1,6 @@
 # fly_ruler_core.backend_spec
 
-> 本页由 `docs/scripts/gen_api_reference.py` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 把一种代码生成方言与一种运行时数组 ABI 连接的强类型边界。
 

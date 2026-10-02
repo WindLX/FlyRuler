@@ -1,20 +1,41 @@
+"""校验签入的 `docs/api` 与当前源码生成的结果一致。
+
+生成到临时目录，复用 `just api` 的同一套格式化入口，再逐字节比较两棵树；
+`api/index.md` 是人工导航页，不参与比较。
+
+由 `fr-docs api-drift` 调用。
+"""
+
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-DOCS_ROOT = Path(__file__).resolve().parents[1]
+from ..paths import API_DIR
+from ..site import prettier_write
+from .generate import generate_all
+
+#: 人工维护、不由生成器产出的页面。
+MANUAL_PAGES: frozenset[Path] = frozenset({Path("index.md")})
 
 
 def compare_api_trees(
     expected: Path,
     generated: Path,
     *,
-    manual_pages: frozenset[Path] = frozenset(),
+    manual_pages: frozenset[Path] = MANUAL_PAGES,
 ) -> list[str]:
-    """Return byte-level differences between checked-in and generated API pages."""
+    """Return byte-level differences between checked-in and generated API pages.
+
+    Args:
+        expected: 签入的 `docs/api` 目录。
+        generated: 本次生成的目录。
+        manual_pages: 不参与比较的相对路径。
+
+    Returns:
+        差异描述列表，空列表表示两棵树逐字节一致。
+    """
     expected_files = {
         path.relative_to(expected): path
         for path in expected.rglob("*")
@@ -41,43 +62,20 @@ def compare_api_trees(
     return differences
 
 
-def check_api_drift() -> int:
+def run() -> int:
+    """Compare the checked-in API pages with freshly generated ones.
+
+    Returns:
+        0 表示一致，1 表示存在差异。
+    """
     with TemporaryDirectory() as temporary:
         generated = Path(temporary) / "api"
-        subprocess.run(
-            [
-                sys.executable,
-                "scripts/gen_api_reference.py",
-                "--output",
-                str(generated),
-            ],
-            cwd=DOCS_ROOT,
-            check=True,
-        )
-        subprocess.run(
-            [
-                "pnpm",
-                "exec",
-                "prettier",
-                "--write",
-                "--prose-wrap",
-                "never",
-                str(generated),
-            ],
-            cwd=DOCS_ROOT,
-            check=True,
-            stdout=subprocess.DEVNULL,
-        )
-        differences = compare_api_trees(
-            DOCS_ROOT / "api", generated, manual_pages=frozenset({Path("index.md")})
-        )
+        generate_all(generated)
+        prettier_write([generated])
+        differences = compare_api_trees(API_DIR, generated)
     if differences:
         for difference in differences:
             print(difference, file=sys.stderr)
         print("api/ 与源码不一致：执行 just api 后提交生成结果", file=sys.stderr)
         return 1
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(check_api_drift())

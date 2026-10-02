@@ -7,11 +7,10 @@ settings:
 importers:
 
   .:
-    dependencies:
+    devDependencies:
       '@types/markdown-it':
         specifier: ^14.1.2
         version: 14.2.0
-    devDependencies:
       katex:
         specifier: ^0.18.10
         version: 0.18.10

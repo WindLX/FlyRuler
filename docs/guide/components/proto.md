@@ -99,8 +99,7 @@ with FlyRulerClient(
 
 ### UDP 语义
 
-> [!NOTE]
-> 传输走无连接的 UDP，没有重传与有序保证。服务端按 `heartbeat_timeout_secs`（默认 15 秒）判定会话过期并清理，推送侧按 `heartbeat_interval_secs` 发心跳维持会话，所以高频状态流允许偶发丢帧。
+> [!NOTE] 传输走无连接的 UDP，没有重传与有序保证。服务端按 `heartbeat_timeout_secs`（默认 15 秒）判定会话过期并清理，推送侧按 `heartbeat_interval_secs` 发心跳维持会话，所以高频状态流允许偶发丢帧。
 
 ## 示例
 

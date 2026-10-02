@@ -56,7 +56,7 @@ proto、PX4、fly_stick 与 viz 是独立子模块，保留各自的依赖和 Ca
 uv run --extra jax python docs/examples/hybrid_recording.py --output results/hybrid_recording
 ```
 
-三个后端各打印一行 artifact 路径和一行 recording 目录即表示安装成功。同一入口也可以走 `just test-docs-sample`，结果写到临时目录。
+三个后端各打印一行 artifact 路径和一行 recording 目录即表示安装成功。同一入口也可以走 `just test-docs` 的示例门禁，它把两个教学脚本写到临时目录并逐个校验。
 
 ## 构建 Graph 与 Plot
 
@@ -70,17 +70,16 @@ just build-tools
 
 ## 本地运行文档站
 
-文档站是独立的 VitePress 工程，有自己的 `pnpm-lock.yaml`：
+文档站是独立的 uv + deno + pnpm 项目，锁文件在 `docs/uv.lock`、`docs/deno.lock` 与 `docs/pnpm-lock.yaml`：
 
 ```bash
 cd docs
-just setup     # pnpm install --frozen-lockfile
+just setup     # CI=true pnpm install --frozen-lockfile && uv sync
 just dev       # 带热更新的本地开发服务器
-just build     # 生成 .vitepress/dist
-just preview   # 预览已构建的站点
+just preview   # 构建后预览（会自动先执行私有的 _build）
 ```
 
-修改正式页面后请至少跑一次 `just test`，它会检查链接、锚点、禁用词、片段源、示例执行与 production build。
+修改正式页面后请至少跑一次 `just check`（无需浏览器），交付前跑 `just test`，它会在此之上检查图示、执行片段源并确认 API 参考没有漂移。
 
 ## 相关页面
 

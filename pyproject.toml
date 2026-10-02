@@ -24,7 +24,7 @@ package = false
 
 [tool.uv.workspace]
 members = ["packages/fly_ruler", "packages/fly_ruler_rl", "models/fr_quad", "models/fr_gtm", "models/fr_f16", "models/fr_evtol"]
-exclude = ["packages/fly_ruler_proto", "packages/fly_ruler_px4", "packages/fly_stick", "toolkit/fly-ruler-viz"]
+exclude = ["docs", "packages/fly_ruler_proto", "packages/fly_ruler_px4", "packages/fly_stick", "toolkit/fly-ruler-viz"]
 
 [tool.uv.sources]
 fly-ruler = { workspace = true }

@@ -2,7 +2,7 @@
 
 这里是 FlyRuler 公开 Python 接口的完整参考，覆盖 `fly_ruler_core`、`fly_ruler_std`、四个模型包与两个桥接包。每一页对应一个模块或一个子包，列出它对使用者公开的名字、完整的签名和源码 docstring 中的说明。
 
-参考页由 `docs/scripts/gen_api_reference.py` 从源码静态解析生成，重新生成并格式化执行：
+参考页由 `uv run fr-docs gen-api` 从源码静态解析生成，重新生成并格式化执行：
 
 ```bash
 cd docs && just api

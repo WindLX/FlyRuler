@@ -1,4 +1,7 @@
 {
+  "version": "0.1.0",
+  // 站点依赖由 pnpm 安装；Deno 只跑门禁脚本，因此不让它接管 node_modules，
+  // 否则 deno.lock 会把 npm 包写进去并绑定当前 npm 镜像。
   "nodeModulesDir": "manual",
   "imports": {
     "@std/fs": "jsr:@std/fs@^1.0.0",
@@ -8,6 +11,15 @@
     "test-links": "deno run --allow-read=. --allow-env scripts/check_links.ts",
     "test-prose": "deno run --allow-read=. scripts/check_prose.ts",
     "test-diagrams": "deno run --allow-read --allow-write --allow-run --allow-net --allow-env scripts/check_diagrams.ts",
-    "test": "deno task test-links && deno task test-prose && deno task test-diagrams"
+    "test": "deno task test-links && deno task test-prose && deno task test-diagrams",
+    "fmt": "deno fmt scripts",
+    "lint": "deno lint scripts",
+    "check": "deno check scripts/check_links.ts scripts/check_prose.ts scripts/check_diagrams.ts"
+  },
+  "fmt": {
+    "exclude": ["node_modules", ".vitepress", "api", "examples", "public"]
+  },
+  "lint": {
+    "exclude": ["node_modules", ".vitepress", "api", "examples", "public"]
   }
 }

@@ -55,7 +55,7 @@ Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第�
 | 产物拓扑图服务 | `just check-graph`、`just test-graph` |
 | 曲线查看器 | `just check-plot`、`just test-plot` |
 | 两者一起 | `just check-toolkit`、`just test-toolkit` |
-| 文档站门禁 | `just check-docs`（构建与 docstring 门禁）、`just test-docs`（再加链接、正文、图示与示例） |
+| 文档站门禁 | `just check-docs`（构建与链接、正文、API、docstring 门禁）、`just test-docs`（再加图示、示例与参考漂移） |
 
 先跑最窄的相关检查，再跑适用的分组入口，并如实记录没有运行的项。core 的严格 mypy 与 std 的现有类型边界分开维护，合并配置不能降低 core 的严格度。
 

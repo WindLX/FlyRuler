@@ -1,6 +1,6 @@
 # fly_ruler_core
 
-> 本页由 `docs/scripts/gen_api_reference.py` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 FlyRuler Core：飞行器建模与仿真的 Rust 内核与 Python 绑定。
 

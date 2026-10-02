@@ -22,7 +22,7 @@ const docsRoot = fileURLToPath(new URL("..", import.meta.url));
 /**
  * 递归读取 `api/` 生成页目录，构造 VitePress 侧边栏条目。
  *
- * 参考页由 `scripts/gen_api_reference.py` 生成，导航按目录结构自动登记，避免公开面
+ * 参考页由 `uv run fr-docs gen-api` 生成，导航按目录结构自动登记，避免公开面
  * 变化时手工维护导航项。目录里的 `index.md` 是本组概览，会插到组内最前；子目录递归
  * 成可展开分组，空分组不生成条目。
  *
@@ -82,7 +82,7 @@ export default defineConfig({
   description: "飞行器建模、仿真、控制与可视化的 Python 工具链",
   lang: "zh-CN",
   // 维护者说明不进站点，避免出现在路由与搜索里。
-  srcExclude: ["AGENTS.md"],
+  srcExclude: ["AGENTS.md", "README.md"],
   // 数学公式走 markdown-it-texmath + KaTeX；`mermaid` 围栏改写成 `<Mermaid>` 组件。
   markdown: {
     config: (md) => {

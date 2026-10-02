@@ -6,10 +6,10 @@
  * 最后一行被节点边框裁掉；主题已用 CSS 抵消，本脚本用无头 Chromium 逐个带图页面
  * 测量每个 `foreignObject` 与其内部 `<p>` 的高度，`<p>` 高出容器 1px 以上即判遮挡。
  *
- * 用法：`deno task test-diagrams`（需要先执行 `just build`）；环境变量
+ * 用法：`deno task test-diagrams`（需要先执行 `just _build`）；环境变量
  * `FLYRULER_CHROMIUM` 可指定浏览器可执行文件。
- * 退出码：没有带图页面或找不到浏览器时只打印提示或告警并退出 0；出现渲染失败或
- * 标签遮挡时汇总失败页抛出错误，Deno 以退出码 1 结束。
+ * 退出码：渲染失败或标签遮挡时汇总失败页抛出错误，退出码 1；产物里没有带图页面或
+ * 本机找不到浏览器时按环境缺失处理，退出码 2，避免在缺浏览器的机器上静默通过。
  */
 
 import { walk } from "@std/fs/walk";
@@ -19,6 +19,12 @@ import { extname, join, resolve } from "@std/path";
 const docsRoot = resolve(import.meta.dirname!, "..");
 /** VitePress 构建产物目录，临时本地 HTTP 服务从这里读文件。 */
 const distRoot = join(docsRoot, ".vitepress/dist");
+
+/** 运行环境不满足校验前提时的退出码，与「校验失败」的 1 区分。 */
+const ENVIRONMENT_EXIT_CODE = 2;
+
+/** 缺少构建产物或浏览器等前提条件；由入口转成退出码 2。 */
+class EnvironmentError extends Error {}
 
 /** 本地静态服务的扩展名 → `content-type` 映射，未命中的按二进制流返回。 */
 const contentTypes: Record<string, string> = {
@@ -59,8 +65,9 @@ async function chromiumCandidates(): Promise<string[]> {
     if (!candidate) continue;
     try {
       if ((await Deno.stat(candidate)).isFile) found.push(candidate);
-    } catch {
-      // 候选路径不存在，继续找下一个。
+    } catch (error) {
+      // 候选路径不存在是正常情况；权限等其他错误要暴露出来。
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
     }
   }
   return found;
@@ -73,10 +80,12 @@ async function chromiumCandidates(): Promise<string[]> {
  */
 async function pagesWithDiagrams(): Promise<string[]> {
   const pages: string[] = [];
-  for await (const entry of walk(distRoot, {
-    includeDirs: false,
-    exts: [".html"],
-  })) {
+  for await (
+    const entry of walk(distRoot, {
+      includeDirs: false,
+      exts: [".html"],
+    })
+  ) {
     const html = await Deno.readTextFile(entry.path);
     if (html.includes("flyruler-mermaid")) {
       pages.push(
@@ -200,23 +209,51 @@ const MEASURE = `(async () => {
 })()`;
 
 /**
+ * 收尾：关闭 CDP 连接、结束浏览器进程、删除临时 profile、关掉静态服务。
+ *
+ * 进程已退出或临时目录已被清理属于正常情况；其他错误交给调用方暴露。
+ */
+async function cleanup(
+  cdp: Cdp | undefined,
+  browser: Deno.ChildProcess,
+  profile: string,
+  server: Deno.HttpServer<Deno.NetAddr>,
+): Promise<void> {
+  cdp?.close();
+  try {
+    await browser.kill();
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+  await browser.status;
+  try {
+    await Deno.remove(profile, { recursive: true });
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+  await server.shutdown();
+}
+
+/**
  * 主流程：列出带图页面 → 收集浏览器候选 → 起本地静态服务 → 启动无头 Chromium →
  * 逐页用 CDP 测量标签高度 → 汇总渲染失败与遮挡。
  *
- * 没有带图页面或找不到浏览器时直接返回（退出码 0）；有失败时抛错（退出码 1）。
+ * 没有带图页面或找不到浏览器时抛 `EnvironmentError`（退出码 2）；有失败时抛错
+ * （退出码 1）。
  */
 async function main(): Promise<void> {
   const pages = await pagesWithDiagrams();
   if (!pages.length) {
-    console.log("没有带图的页面，跳过 Mermaid 校验。");
-    return;
+    throw new EnvironmentError(
+      `在 ${distRoot} 下找不到带 Mermaid 图的页面，请先执行 just _build。`,
+    );
   }
   const browsers = await chromiumCandidates();
   if (!browsers.length) {
-    console.warn(
-      `[warn] 找不到 Chromium，跳过 ${pages.length} 个带图页面的渲染校验。`,
+    throw new EnvironmentError(
+      `找不到 Chromium，无法校验 ${pages.length} 个带图页面；` +
+        "请安装浏览器、设置 FLYRULER_CHROMIUM，或改用不含图示门禁的 just check。",
     );
-    return;
   }
 
   // 产物用临时静态服务挂在回环地址上，端口交给系统分配。
@@ -238,12 +275,13 @@ async function main(): Promise<void> {
           const body = await Deno.readFile(join(distRoot, candidate));
           return new Response(body, {
             headers: {
-              "content-type":
-                contentTypes[extname(candidate)] ?? "application/octet-stream",
+              "content-type": contentTypes[extname(candidate)] ??
+                "application/octet-stream",
             },
           });
-        } catch {
-          // 尝试下一个候选路径。
+        } catch (error) {
+          // 候选路径不存在就试下一个；其他读取错误直接暴露。
+          if (!(error instanceof Deno.errors.NotFound)) throw error;
         }
       }
       return new Response("not found", { status: 404 });
@@ -271,6 +309,7 @@ async function main(): Promise<void> {
 
   const failures: string[] = [];
   let cdp: Cdp | undefined;
+  let cleanupError: unknown;
   // 从 stderr 里读 DevTools 端点；Chromium 未输出即视为启动失败。
   try {
     const reader = process.stderr.getReader();
@@ -340,7 +379,9 @@ async function main(): Promise<void> {
           }
         }
         console.log(
-          `${page}: ${value.diagrams} 张图、${(value.labels ?? []).length - clipped} 个标签正常` +
+          `${page}: ${value.diagrams} 张图、${
+            (value.labels ?? []).length - clipped
+          } 个标签正常` +
             (clipped ? `、${clipped} 个被遮挡` : ""),
         );
       } finally {
@@ -348,17 +389,15 @@ async function main(): Promise<void> {
       }
     }
   } finally {
-    cdp?.close();
+    // 清理阶段不能抛错盖掉校验结果，先记下来，等结论文本算完再抛。
     try {
-      await process.kill();
-    } catch {
-      // 进程可能已退出。
+      await cleanup(cdp, process, profile, server);
+    } catch (error) {
+      cleanupError = error;
     }
-    await process.status;
-    await Deno.remove(profile, { recursive: true }).catch(() => {});
-    await server.shutdown();
   }
 
+  if (cleanupError) throw cleanupError;
   // 有失败就整体抛出（退出码 1）；全部通过时打印统计并退出 0。
   if (failures.length) throw new Error(failures.join("\n"));
   console.log(
@@ -366,4 +405,12 @@ async function main(): Promise<void> {
   );
 }
 
-await main();
+try {
+  await main();
+} catch (error) {
+  if (error instanceof EnvironmentError) {
+    console.error(`[环境缺失] ${error.message}`);
+    Deno.exit(ENVIRONMENT_EXIT_CODE);
+  }
+  throw error;
+}

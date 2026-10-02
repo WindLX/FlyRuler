@@ -1,56 +1,116 @@
 set shell := ["bash", "-lc"]
 
+# 文档站是独立的 uv + deno + pnpm 项目：
+#   Python 工具在 src/fly_ruler_docs（入口 fr-docs），Deno 门禁在 scripts，
+#   站点内容与 npm 依赖走 pnpm，Python 依赖走 uv。
+# 日常用下面 8 个命令；单项排障入口是文件末尾的 _ 前缀私有 recipe（不在 just --list 里）。
+# 目录结构与更多说明见 README.md（面向维护者）与 AGENTS.md（硬约束）。
+
 default:
     @just --list
 
+# 一次性装齐两套依赖：pnpm 按 pnpm-lock.yaml 装站点依赖（CI 同款 --frozen-lockfile），
+# uv 按 uv.lock 建 .venv 并安装 fr-docs。克隆仓库后、或 package.json / pyproject.toml 变化后执行。
+
+# 安装站点与工具依赖（pnpm + uv）
 setup:
     CI=true pnpm install --frozen-lockfile
+    uv sync
 
+# 三套格式化器各管一段：prettier 管 Markdown/vue/mts，deno fmt 管门禁脚本，ruff format 管 Python。
+# 与 check 里的 --check 版本一一对应，先 fmt 再 check 基本不会失败。
+
+# 按各自的格式化器落盘（prettier + deno fmt + ruff）
 fmt:
-    pnpm exec prettier --write --prose-wrap never .vitepress *.md guide dev api examples scripts
+    pnpm run format
+    deno task fmt
+    uv run ruff format src
 
+# 从源码 docstring 重新生成 docs/api/**（会写文件）；生成器最后用同一个 prettier 入口格式化。
+# 只校验不写盘用 `just test`（内含 _drift），只看缺口报告用 `just _report`。
+# docs/api/ 禁止手工编辑，index.md 是唯一的人工页面。
+
+# 重新生成 docs/api（会写文件）
 api:
-    ../.venv/bin/python scripts/gen_api_reference.py
-    pnpm exec prettier --write --prose-wrap never api
+    uv run fr-docs gen-api
 
-api-drift:
-    ../.venv/bin/python scripts/check_api_drift.py
+# VitePress 热更新开发服务器：改 Markdown 立即生效，不需要重新构建或重启。
 
+# 起开发服务器（热更新）
 dev:
     pnpm docs:dev
 
-build:
-    pnpm docs:build
+# 先构建再预览。刻意依赖 _build：dist 的 assets 带内容哈希，服务过期 dist 会得到
+# 「页面能打开但没有样式」，所以每次预览前都重建一次。
 
-preview:
+# 构建后预览站点
+preview: _build
     pnpm docs:preview
 
-check: build test-api test-docstrings
+# 无浏览器依赖的全部门禁：构建、格式、Deno lint/类型、ruff、mypy，再到链接、正文、
+# API 参考与全仓 docstring。CI 只跑这一条（.github/workflows/docs.yml）；本地改完页面先跑它。
 
-test-links:
+# 无浏览器门禁（CI 入口）
+check: _build
+    pnpm run format:check
+    deno fmt --check scripts
+    deno task lint
+    deno task check
+    uv run ruff check src
+    uv run ruff format --check src
+    uv run mypy
+    just _links
+    just _prose
+    just _api
+    just _docstrings
+
+# check 之外再加三项：无头 Chromium 校验 Mermaid 是否被节点边框裁切、逐个执行 examples/ 的教学脚本、
+# 比对 docs/api 与当前源码的生成结果。交付前跑一次。
+
+# 完整门禁（check + 图示 + 示例 + API 漂移）
+test: check _diagrams _snippets _drift
+
+# 与根 justfile 的 pre-commit 语义一致：提交前一次跑完。
+
+# 提交前完整门禁
+pre-commit: test
+
+# ───────── 单项入口（私有，不在 just --list 里）─────────
+# 排障时单独跑某一项用这些；也可以直接调底层命令（deno task …／uv run fr-docs …）。
+
+# 生产构建，产物在 .vitepress/dist（链接与图示门禁都读它）
+_build:
+    pnpm docs:build
+
+# 链接、锚点、`<<<` 片段来源与导航登记
+_links:
     deno task test-links
 
-test-prose:
+# 正式正文的用词与 RST 残留
+_prose:
     deno task test-prose
 
-test-diagrams:
+# Mermaid 标签是否被裁切；缺 Chromium 时退出码 2
+_diagrams:
     deno task test-diagrams
 
-test-snippets:
-    ../.venv/bin/python scripts/run_snippets.py
+# 执行 examples/ 下的教学脚本
+_snippets:
+    uv run fr-docs snippets
 
-test-api:
-    ../.venv/bin/python scripts/check_api_docs.py
+# 公开面 docstring 完整度；有缺口返回 1
+_api:
+    uv run fr-docs check-api
 
-test-docstrings:
-    ../.venv/bin/python scripts/check_docstrings.py
+# 全仓 docstring 风格；有问题返回 1
+_docstrings:
+    uv run fr-docs check-docstrings
 
-report-api:
-    ../.venv/bin/python scripts/check_api_docs.py --report
+# 只报告 API 与 docstring 缺口，不当作失败
+_report:
+    uv run fr-docs check-api --report
+    uv run fr-docs check-docstrings --report
 
-report-docstrings:
-    ../.venv/bin/python scripts/check_docstrings.py --report
-
-test: build test-links test-prose test-diagrams test-snippets test-api test-docstrings
-
-pre-commit: check test api-drift
+# 签入的 docs/api 与源码生成结果逐字节比对（不写盘）
+_drift:
+    uv run fr-docs api-drift

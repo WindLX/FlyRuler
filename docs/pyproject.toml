@@ -1,0 +1,32 @@
+[project]
+name = "fly-ruler-docs"
+version = "0.1.0"
+description = "FlyRuler 文档站的门禁与生成工具"
+requires-python = ">=3.12"
+dependencies = ["griffe>=2.3.0"]
+
+[project.scripts]
+fr-docs = "fly_ruler_docs.cli:main"
+
+[dependency-groups]
+dev = ["mypy>=1.11", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+package = true
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+extend-exclude = ["node_modules", ".vitepress"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "SIM", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src"]

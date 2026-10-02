@@ -1,6 +1,6 @@
 # fly_ruler_core.compiler
 
-> 本页由 `docs/scripts/gen_api_reference.py` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 把 SystemIR 编译为后端模型，并从 artifact 恢复后端模型。
 

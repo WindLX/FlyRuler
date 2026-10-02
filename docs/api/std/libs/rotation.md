@@ -1,6 +1,6 @@
 # fly_ruler_std.libs.rotation
 
-> 本页由 `docs/scripts/gen_api_reference.py` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 Signal 优先的四元数与旋转矩阵工具。
 
@@ -362,7 +362,7 @@ def from_matrix(dcm: Signal) -> Signal
 
 > [!NOTE]
 >
-> 输入必须是有效 SO(3) 矩阵。由对角线元素可得 `c_w = 1 + tr(R)`、`c_x = 1 + R00 - R11 - R22`、 `c_y = 1 - R00 + R11 - R22`、`c_z = 1 - R00 - R11 + R22`，分别等于 `4w²`、`4x²`、`4y²`、`4z²`。算法选择最大候选分量，再由矩阵的对称/反对称元素求出其余分量，从而避免在半转附近除以趋近于零的分量。输出符号规范为 `w >= 0`；当 `w == 0` 时，`x/y/z` 中首个非零分量为正。候选最大值切换处不保证可导。该稳定分支法与 [Shepperd (1978)](https://ntrs.nasa.gov/citations/19780048191) 摘要描述的矩阵转四元数算法思路一致；符号规范可参照 [SciPy `as_quat`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.transform.Rotation.as_quat.html)。
+> 输入必须是有效 SO(3) 矩阵。由对角线元素可得 `c_w = 1 + tr(R)`、`c_x = 1 + R00 - R11 - R22`、 `c_y = 1 - R00 + R11 - R22`、`c_z = 1 - R00 - R11 + R22`，分别等于 `4w²`、`4x²`、`4y²`、`4z²`。算法选择最大候选分量，再由矩阵的对称/反对称元素求出其余分量，从而避免在半转附近除以趋近于零的分量。输出符号规范为 `w >= 0`；当 `w == 0` 时，`x/y/z` 中首个非零分量为正。符号切换边界不保证连续或可导，候选最大值切换处也不保证可导。该稳定分支法与 [Shepperd (1978)](https://ntrs.nasa.gov/citations/19780048191) 摘要描述的矩阵转四元数算法思路一致；符号规范可参照 [SciPy `as_quat`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.transform.Rotation.as_quat.html)。
 
 ```python
 import fly_ruler_core as fr

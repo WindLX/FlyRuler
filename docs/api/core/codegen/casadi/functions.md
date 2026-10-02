@@ -1,6 +1,6 @@
 # fly_ruler_core.codegen.casadi.functions
 
-> 本页由 `docs/scripts/gen_api_reference.py` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 构造并持久化第二阶段代码生成使用的符号函数。
 
