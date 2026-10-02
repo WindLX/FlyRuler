@@ -33,25 +33,22 @@ export const useUiStore = defineStore('ui', () => {
     theme.value = theme.value === 'dark' ? 'light' : 'dark'
   }
 
-  /**
-   * 设置面板开合状态。
-   *
-   * 只有 `leftPanelOpen`/`rightPanelOpen`/`basketOpen` 拥有独立状态，
-   * 其余取值（如 `basketDockExpanded`）都会落到 `basketOpen` 分支。
-   *
-   * @param panel 面板标识。
-   * @param value 是否展开。
-   */
-  function setPanelState(
-    panel: 'leftPanelOpen' | 'rightPanelOpen' | 'basketOpen' | 'basketDockExpanded',
-    value: boolean,
-  ) {
-    if (panel === 'leftPanelOpen') {
-      leftPanelOpen.value = value
-    } else if (panel === 'rightPanelOpen') {
-      rightPanelOpen.value = value
-    } else {
-      basketOpen.value = value
+  /** 设置现有面板的开合状态，各面板互不影响。 */
+  function setPanelState(panel: 'leftPanelOpen' | 'rightPanelOpen' | 'basketOpen', value: boolean) {
+    switch (panel) {
+      case 'leftPanelOpen':
+        leftPanelOpen.value = value
+        break
+      case 'rightPanelOpen':
+        rightPanelOpen.value = value
+        break
+      case 'basketOpen':
+        basketOpen.value = value
+        break
+      default: {
+        const unsupported: never = panel
+        throw new Error(`Unsupported panel: ${unsupported}`)
+      }
     }
   }
 

@@ -269,8 +269,6 @@ export interface WorkspacePreferences {
   rightPanelOpen: boolean
   /** 对比篮是否展开。 */
   basketOpen: boolean
-  /** 对比篮是否处于停靠展开态。 */
-  basketDockExpanded: boolean
 }
 
 /** 工作区快照，服务端校验并落盘，前端 `hydrateWorkspace` 消费。 */
