@@ -154,8 +154,76 @@ export default defineConfig({
             { text: "std", link: "/guide/components/std" },
             { text: "graph", link: "/guide/components/graph" },
             { text: "plot", link: "/guide/components/plot" },
-            { text: "proto", link: "/guide/components/proto" },
-            { text: "fly_stick", link: "/guide/components/fly_stick" },
+            {
+              text: "proto",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/guide/components/proto" },
+                {
+                  text: "安装与快速开始",
+                  link: "/guide/components/proto/01-install",
+                },
+                {
+                  text: "客户端连接",
+                  link: "/guide/components/proto/02-client-connection",
+                },
+                {
+                  text: "遥测与时间序列",
+                  link: "/guide/components/proto/03-telemetry",
+                },
+                {
+                  text: "回放与游标",
+                  link: "/guide/components/proto/04-playback",
+                },
+                {
+                  text: "服务端与控制台",
+                  link: "/guide/components/proto/05-server-and-console",
+                },
+                {
+                  text: "MSFS 桥接使用",
+                  link: "/guide/components/proto/06-msfs-bridge",
+                },
+                {
+                  text: "排障",
+                  link: "/guide/components/proto/07-troubleshooting",
+                },
+              ],
+            },
+            {
+              text: "fly_stick",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/guide/components/fly_stick" },
+                {
+                  text: "安装",
+                  link: "/guide/components/fly_stick/01-install",
+                },
+                {
+                  text: "枚举设备",
+                  link: "/guide/components/fly_stick/02-enumerate-devices",
+                },
+                {
+                  text: "设备描述",
+                  link: "/guide/components/fly_stick/03-device-description",
+                },
+                {
+                  text: "设备池",
+                  link: "/guide/components/fly_stick/04-device-pool",
+                },
+                {
+                  text: "按键模式",
+                  link: "/guide/components/fly_stick/05-button-modes",
+                },
+                {
+                  text: "模型集成",
+                  link: "/guide/components/fly_stick/06-model-integration",
+                },
+                {
+                  text: "排障",
+                  link: "/guide/components/fly_stick/07-troubleshooting",
+                },
+              ],
+            },
             { text: "docs", link: "/guide/components/docs" },
           ],
         },
@@ -187,8 +255,77 @@ export default defineConfig({
             { text: "std", link: "/dev/components/std" },
             { text: "graph", link: "/dev/components/graph" },
             { text: "plot", link: "/dev/components/plot" },
-            { text: "proto", link: "/dev/components/proto" },
-            { text: "fly_stick", link: "/dev/components/fly_stick" },
+            {
+              text: "proto",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/dev/components/proto" },
+                {
+                  text: "架构",
+                  link: "/dev/components/proto/01-architecture",
+                },
+                {
+                  text: "Wire schema",
+                  link: "/dev/components/proto/02-wire-schema",
+                },
+                {
+                  text: "UDP 会话",
+                  link: "/dev/components/proto/03-udp-session",
+                },
+                {
+                  text: "存储与回放",
+                  link: "/dev/components/proto/04-storage-playback",
+                },
+                {
+                  text: "服务端 HTTP 与 WS",
+                  link: "/dev/components/proto/05-server-http-ws",
+                },
+                {
+                  text: "Python 绑定",
+                  link: "/dev/components/proto/06-python-binding",
+                },
+                {
+                  text: "控制台前端",
+                  link: "/dev/components/proto/07-console-frontend",
+                },
+                {
+                  text: "MSFS 桥接实现",
+                  link: "/dev/components/proto/08-msfs-binding",
+                },
+                {
+                  text: "扩展与验证",
+                  link: "/dev/components/proto/09-extending",
+                },
+                {
+                  text: "接口参考",
+                  link: "/dev/components/proto/api",
+                },
+              ],
+            },
+            {
+              text: "fly_stick",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/dev/components/fly_stick" },
+                {
+                  text: "架构与分层",
+                  link: "/dev/components/fly_stick/01-architecture",
+                },
+                {
+                  text: "实现细节",
+                  link: "/dev/components/fly_stick/02-implementation",
+                },
+                {
+                  text: "描述契约",
+                  link: "/dev/components/fly_stick/03-device-description-contract",
+                },
+                {
+                  text: "扩展点",
+                  link: "/dev/components/fly_stick/04-extending",
+                },
+                { text: "接口参考", link: "/dev/components/fly_stick/api" },
+              ],
+            },
             { text: "docs", link: "/dev/components/docs" },
           ],
         },

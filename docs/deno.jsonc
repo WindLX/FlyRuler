@@ -8,8 +8,8 @@
     "@std/path": "jsr:@std/path@^1.0.0"
   },
   "tasks": {
-    "test-links": "deno run --allow-read=. --allow-env scripts/check_links.ts",
-    "test-prose": "deno run --allow-read=. scripts/check_prose.ts",
+    "test-links": "deno run --allow-read=.. --allow-env scripts/check_links.ts",
+    "test-prose": "deno run --allow-read=.. scripts/check_prose.ts",
     "test-diagrams": "deno run --allow-read --allow-write --allow-run --allow-net --allow-env scripts/check_diagrams.ts",
     "test": "deno task test-links && deno task test-prose && deno task test-diagrams",
     "fmt": "deno fmt scripts",

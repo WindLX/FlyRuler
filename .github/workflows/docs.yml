@@ -23,6 +23,10 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+      - name: 拉取文档事实源所在子模块
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git submodule update --init --recursive
       - uses: astral-sh/setup-uv@v10.2.0
         with:
           version: '0.12.19'

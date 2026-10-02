@@ -28,7 +28,7 @@ def create_aircraft_state(position: tuple[float, float, float] = (0.0, 0.0, 0.0)
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>position</code> | <code>tuple[float, float, float]</code> | <code>(0.0, 0.0, 0.0)</code> | NED 位置 <code>(x, y, z)</code>，单位 <code>[m]</code>。 |
-| <code>velocity</code> | <code>tuple[float, float, float]</code> | <code>(0.0, 0.0, 0.0)</code> | NED 速度 <code>(vx, vy, vz)</code>，单位 <code>[m/s]</code>。 |
+| <code>velocity</code> | <code>tuple[float, float, float]</code> | <code>(0.0, 0.0, 0.0)</code> | 机体系 BODY-FRD 速度 <code>(vx, vy, vz)</code>，单位 <code>[m/s]</code>（x 前、y 右、z 下）。 |
 | <code>attitude</code> | <code>Attitude \| None</code> | <code>None</code> | 姿态；<code>None</code> 时使用 <code>Attitude.identity()</code>。 |
 | <code>angular_velocity</code> | <code>tuple[float, float, float]</code> | <code>(0.0, 0.0, 0.0)</code> | 机体系角速度 <code>(p, q, r)</code>，单位 <code>[rad/s]</code>。 |
 | <code>derived</code> | <code>DerivedState \| None</code> | <code>None</code> | 可选的派生状态。 |

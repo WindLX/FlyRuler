@@ -10,6 +10,10 @@
  * 5. `.vitepress/config.mts` 里用字面 `link:` 登记的页面，以及未登记的孤儿页；
  * 6. 正文不得链接进 `archive/`。
  *
+ * 除 `docs/` 自己的页面外，脚本还扫描子模块里的文档事实源（见 `extraRoots`）：
+ * 这些页面通过根站的 `<!--@include-->` 壳页在站点上呈现，因此链接按其在站点里的
+ * 位置解析，并要求同名壳页存在。
+ *
  * 用法：`deno task test-links`（需要先执行 `just _build` 生成 `dist/`）。
  * 退出码：全部通过打印 `Checked N formal pages: …` 并退出 0；任一规则不满足时把
  * 所有失败行聚合成一条错误抛出，Deno 以退出码 1 结束。
@@ -20,6 +24,8 @@ import { dirname, extname, join, relative, resolve } from "@std/path";
 
 /** 文档站根目录，即本脚本所在 `scripts/` 的上一级。 */
 const docsRoot = resolve(import.meta.dirname!, "..");
+/** 仓库根目录，用于定位子模块里的文档事实源。 */
+const repoRoot = resolve(docsRoot, "..");
 /** VitePress 构建产物目录，锚点与页面存在性都对照它检查。 */
 const distRoot = join(docsRoot, ".vitepress/dist");
 /** VitePress 配置路径，用于核对页面是否已登记进导航。 */
@@ -35,8 +41,46 @@ const skippedDirs = [
 /** 不参与扫描的页面：面向维护者的说明，不属于正式正文。 */
 const skippedPages = new Set(["AGENTS.md", "README.md"]);
 
+/**
+ * `docs/` 之外的文档扫描根：`dir` 是事实源目录，`mount` 是它在站点里的路由前缀。
+ *
+ * 目录不存在时（子模块未初始化）跳过，并在结尾统计里说明，不当作失败。
+ */
+const extraRoots = [
+  {
+    dir: join(repoRoot, "packages/fly_stick/docs/guide"),
+    mount: "guide/components/fly_stick",
+  },
+  {
+    dir: join(repoRoot, "packages/fly_stick/docs/dev"),
+    mount: "dev/components/fly_stick",
+  },
+  {
+    dir: join(repoRoot, "packages/fly_ruler_proto/docs/guide"),
+    mount: "guide/components/proto",
+  },
+  {
+    dir: join(repoRoot, "packages/fly_ruler_proto/docs/dev"),
+    mount: "dev/components/proto",
+  },
+];
+
+/** 参与检查的页面：文件位置、站点路由与报告用的标签。 */
+interface DocPage {
+  /** 源文件绝对路径。 */
+  file: string;
+  /** 相对 `docs/` 的站点路径，如 `guide/components/fly_stick/01-install.md`。 */
+  sitePath: string;
+  /** 报告里显示的路径，子模块页面相对仓库根。 */
+  label: string;
+  /** 是否位于 `docs/` 内（只有这些页面参加孤儿页检查）。 */
+  inDocs: boolean;
+}
+
 /** 收集到的失败信息，末尾统一抛出。 */
 const errors: string[] = [];
+/** 记录未找到的额外扫描根，用于结尾统计。 */
+const absentExtraRoots: string[] = [];
 
 /** 判断路径是否存在且为普通文件；不存在返回 `false`，其它错误继续抛出。 */
 async function isFile(path: string): Promise<boolean> {
@@ -48,9 +92,23 @@ async function isFile(path: string): Promise<boolean> {
   }
 }
 
-/** 递归收集正式正文页（`.md`），跳过 `skippedDirs` 与 `skippedPages`。 */
-async function collectPages(): Promise<string[]> {
-  const pages: string[] = [];
+/** 判断路径是否存在且为目录；不存在返回 `false`，其它错误继续抛出。 */
+async function isDir(path: string): Promise<boolean> {
+  try {
+    return (await Deno.stat(path)).isDirectory;
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return false;
+    throw error;
+  }
+}
+
+/**
+ * 递归收集正式正文页（`.md`），跳过 `skippedDirs`、`skippedPages` 与不存在的额外根。
+ *
+ * @returns 按站点路径排序的页面列表。
+ */
+async function collectPages(): Promise<DocPage[]> {
+  const pages: DocPage[] = [];
   for await (
     const entry of walk(docsRoot, {
       includeDirs: false,
@@ -58,9 +116,32 @@ async function collectPages(): Promise<string[]> {
     })
   ) {
     if (!entry.name.endsWith(".md") || skippedPages.has(entry.name)) continue;
-    pages.push(entry.path);
+    pages.push({
+      file: entry.path,
+      sitePath: relative(docsRoot, entry.path).split("\\").join("/"),
+      label: relative(docsRoot, entry.path).split("\\").join("/"),
+      inDocs: true,
+    });
   }
-  return pages.sort();
+  for (const root of extraRoots) {
+    if (!(await isDir(root.dir))) {
+      absentExtraRoots.push(root.mount);
+      continue;
+    }
+    for await (
+      const entry of walk(root.dir, { includeDirs: false, exts: [".md"] })
+    ) {
+      pages.push({
+        file: entry.path,
+        sitePath: `${root.mount}/${
+          relative(root.dir, entry.path).split("\\").join("/")
+        }`,
+        label: relative(repoRoot, entry.path).split("\\").join("/"),
+        inDocs: false,
+      });
+    }
+  }
+  return pages.sort((a, b) => a.sitePath.localeCompare(b.sitePath));
 }
 
 /**
@@ -94,7 +175,7 @@ async function collectDistIds(): Promise<Map<string, Set<string>>> {
 }
 
 /**
- * 源 Markdown 的相对路径 → 构建产物里的 HTML 相对路径。
+ * 源 Markdown 的站点路径 → 构建产物里的 HTML 相对路径。
  *
  * @param page 相对 `docs/` 的 Markdown 路径，如 `guide/index.md`。
  * @returns 相对 `dist/` 的 HTML 路径，如 `guide/index.html`。
@@ -111,34 +192,47 @@ function distPathOf(page: string): string {
 const pages = await collectPages();
 const distIds = await collectDistIds();
 const texts = new Map<string, string>();
-for (const page of pages) texts.set(page, await Deno.readTextFile(page));
+for (const page of pages) {
+  texts.set(page.file, await Deno.readTextFile(page.file));
+}
+
+/** 首页条目，用于校验配置里的 `link:` 与静态资源。 */
+const indexPage: DocPage = {
+  file: join(docsRoot, "index.md"),
+  sitePath: "index.md",
+  label: "index.md",
+  inDocs: true,
+};
 
 /**
  * 校验单个链接目标。
  *
  * 带协议或 `//` 开头的外链直接跳过；其余依次检查路径是否指向 `archive/` 归档、
  * 目标文件是否存在（`.md` / `.html` / 目录三种写法各自展开候选），最后把锚点
- * 对照构建产物里真实存在的 `id`。
+ * 对照构建产物里真实存在的 `id`。相对链接按来源页在站点里的位置解析，子模块
+ * 事实源因此指向的是根站的壳页。
  *
  * @param target 链接原文，可带 `#锚点` 与 `?查询串`。
- * @param source 出现该链接的源文件绝对路径，相对链接按它的所在目录解析。
+ * @param page 出现该链接的页面。
  * @param asset 为 `true` 时按静态资源处理：允许回退到 `public/`，且不校验锚点。
  */
 async function check(
   target: string,
-  source: string,
+  page: DocPage,
   asset = false,
 ): Promise<void> {
   if (/^(?:[a-z][a-z+.-]*:|\/\/)/i.test(target)) return;
   const [rawPath, anchor] = target.split("#");
   const clean = decodeURIComponent(rawPath.split("?")[0]);
-  let path = clean.startsWith("/")
+  const siteDir = join(docsRoot, dirname(page.sitePath));
+  const path = clean.startsWith("/")
     ? join(docsRoot, clean)
-    : resolve(dirname(source), clean || source);
-  if (!clean) path = source;
+    : clean
+    ? resolve(siteDir, clean)
+    : join(docsRoot, page.sitePath);
 
   if (path.includes("/archive/")) {
-    errors.push(`${relative(docsRoot, source)} -> 链接进归档旧站 ${target}`);
+    errors.push(`${page.label} -> 链接进归档旧站 ${target}`);
     return;
   }
 
@@ -155,24 +249,25 @@ async function check(
     if (await isFile(candidate)) existing.push(candidate);
   }
   if (!existing.length) {
-    errors.push(`${relative(docsRoot, source)} -> missing ${target}`);
+    errors.push(`${page.label} -> missing ${target}`);
     return;
   }
 
   if (!anchor || asset) return;
-  const page = relative(docsRoot, existing[0]).split("\\").join("/");
-  const ids = distIds.get(distPathOf(page));
+  const targetPath = relative(docsRoot, existing[0]).split("\\").join("/");
+  const ids = distIds.get(distPathOf(targetPath));
   if (!ids) {
-    errors.push(`${relative(docsRoot, source)} -> 构建产物缺少页面 ${page}`);
+    errors.push(`${page.label} -> 构建产物缺少页面 ${targetPath}`);
     return;
   }
   if (!ids.has(decodeURIComponent(anchor))) {
-    errors.push(`${relative(docsRoot, source)} -> missing anchor ${target}`);
+    errors.push(`${page.label} -> missing anchor ${target}`);
   }
 }
 
 // 逐页扫描正文：链接在剔除代码围栏后检查，片段导入则单独查源文件与围栏。
-for (const [page, text] of texts) {
+for (const page of pages) {
+  const text = texts.get(page.file)!;
   const withoutCode = text.replace(/^ *`{3}[\s\S]*?^ *`{3}.*$/gm, "");
   for (
     const match of withoutCode.matchAll(
@@ -183,7 +278,7 @@ for (const [page, text] of texts) {
   }
   for (const match of text.matchAll(/^<<<\s+@\/([^\s#{]+)(?:[#{].*)?$/gm)) {
     if (!(await isFile(join(docsRoot, match[1])))) {
-      errors.push(`${relative(docsRoot, page)} -> missing snippet ${match[1]}`);
+      errors.push(`${page.label} -> missing snippet ${match[1]}`);
     }
   }
   // 逐行跟踪围栏开合：围栏里的 `<<<` 不会被 VitePress 展开，单独报错。
@@ -195,7 +290,7 @@ for (const [page, text] of texts) {
     }
     if (fenced && line.trim().startsWith("<<<")) {
       errors.push(
-        `${relative(docsRoot, page)}:${
+        `${page.label}:${
           index + 1
         } -> 片段导入被代码围栏包裹，VitePress 不会展开`,
       );
@@ -207,25 +302,37 @@ for (const [page, text] of texts) {
 const config = await Deno.readTextFile(configPath);
 const registered = new Set<string>();
 for (const match of config.matchAll(/\blink:\s*["']([^"']+)["']/g)) {
-  await check(match[1], join(docsRoot, "index.md"));
+  await check(match[1], indexPage);
   registered.add(match[1].split("#")[0].replace(/\/$/, ""));
 }
 // `logo` / `href` 指向 `/…` 的静态资源，按资源规则（允许 `public/` 回退）校验。
 for (const match of config.matchAll(/\b(?:logo|href):\s*["'](\/[^"']+)["']/g)) {
-  await check(match[1], join(docsRoot, "index.md"), true);
+  await check(match[1], indexPage, true);
 }
 
 // 除 `api/` 生成页与首页外，每个页面都要有对应的 `link:` 登记，否则算孤儿页。
 for (const page of pages) {
-  const path = relative(docsRoot, page).split("\\").join("/");
-  if (path.startsWith("api/") || path === "index.md") continue;
+  if (!page.inDocs) continue;
+  if (page.sitePath.startsWith("api/") || page.sitePath === "index.md") {
+    continue;
+  }
   const route = "/" +
-    path
+    page.sitePath
       .replace(/\.md$/, "")
       .replace(/(?:^|\/)index$/, "")
       .replace(/\/$/, "");
   if (!registered.has(route)) {
-    errors.push(`${path} -> not registered in .vitepress/config.mts`);
+    errors.push(`${page.label} -> not registered in .vitepress/config.mts`);
+  }
+}
+
+// 子模块事实源页面必须在 `docs/` 下有同名壳页，否则站点上不存在这个路由。
+for (const page of pages) {
+  if (page.inDocs) continue;
+  if (!(await isFile(join(docsRoot, page.sitePath)))) {
+    errors.push(
+      `${page.label} -> missing shell page docs/${page.sitePath}`,
+    );
   }
 }
 
@@ -234,11 +341,15 @@ const katexCss = await Deno.readTextFile(
   join(docsRoot, "public/katex.min.css"),
 );
 for (const match of katexCss.matchAll(/url\(["']?([^)"']+)["']?\)/g)) {
-  await check(match[1], join(docsRoot, "public/katex.min.css"), true);
+  await check(match[1], indexPage, true);
 }
 
 // 有失败就整体抛出（退出码 1）；全部通过时打印统计并退出 0。
 if (errors.length) throw new Error(errors.join("\n"));
+const extraCount = pages.filter((page) => !page.inDocs).length;
+const extraNote = absentExtraRoots.length
+  ? `（未找到额外扫描根：${absentExtraRoots.join("、")}）`
+  : `，其中 ${extraCount} 页来自子模块文档事实源`;
 console.log(
-  `Checked ${pages.length} formal pages: links, anchors, resources and snippet sources.`,
+  `Checked ${pages.length} formal pages${extraNote}: links, anchors, resources and snippet sources.`,
 );

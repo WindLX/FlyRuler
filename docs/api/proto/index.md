@@ -1115,7 +1115,7 @@ class AircraftState(position: Vector3 | None = None, velocity: Vector3 | None = 
 | 名称 | 类型 | 说明 |
 | --- | --- | --- |
 | <code>position</code> | <code>Vector3</code> | NED 位置向量 <code>[m]</code>。 |
-| <code>velocity</code> | <code>Vector3</code> | NED 速度向量 <code>[m/s]</code>。 |
+| <code>velocity</code> | <code>Vector3</code> | 机体系 BODY-FRD 速度向量 <code>[m/s]</code>（x 前、y 右、z 下）。 |
 | <code>attitude</code> | <code>Attitude</code> | 姿态。 |
 | <code>angular_velocity</code> | <code>Vector3</code> | 机体系角速度 <code>[rad/s]</code>。 |
 | <code>derived</code> | <code>DerivedState \| None</code> | 可选派生状态。 |
@@ -1224,7 +1224,7 @@ def __init__(position: Vector3 | None = None, velocity: Vector3 | None = None, a
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>position</code> | <code>Vector3 \| None</code> | <code>None</code> | NED 位置向量 <code>[m]</code>。 |
-| <code>velocity</code> | <code>Vector3 \| None</code> | <code>None</code> | NED 速度向量 <code>[m/s]</code>。 |
+| <code>velocity</code> | <code>Vector3 \| None</code> | <code>None</code> | 机体系 BODY-FRD 速度向量 <code>[m/s]</code>（x 前、y 右、z 下）。 |
 | <code>attitude</code> | <code>Attitude \| None</code> | <code>None</code> | 姿态。 |
 | <code>angular_velocity</code> | <code>Vector3 \| None</code> | <code>None</code> | 机体系角速度 <code>[rad/s]</code>。 |
 | <code>derived</code> | <code>DerivedState \| None</code> | <code>None</code> | 派生状态。 |
