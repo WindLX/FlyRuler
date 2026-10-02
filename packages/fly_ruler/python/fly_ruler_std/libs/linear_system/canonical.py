@@ -213,8 +213,7 @@ def ss2tf(
 
     # C * adj(sI-A) * B 贡献
     for k, R in enumerate(R_list):
-        power = n - 1 - k
         term = C @ R @ B
-        num[:, :, power] += term
+        num[:, :, k + 1] += term
 
     return num, den
