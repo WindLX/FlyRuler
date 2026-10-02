@@ -3,6 +3,18 @@ name: Release FlyRuler
 on:
   push:
     tags: ["v*.*.*"]
+  # 干跑入口：只构建并校验产物，不发布。
+  # 用来在不重指 tag（从而不回放 45 分钟的 workspace 门禁）的前提下迭代验证轮子与工具包。
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "version 作业校验用的版本号，形如 v0.1.0"
+        required: true
+        default: "v0.1.0"
+      platforms:
+        description: "只跑这几个平台（逗号分隔，如 windows-x86_64,macos-x86_64）；留空表示全部"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -13,6 +25,8 @@ concurrency:
 
 jobs:
   workspace:
+    # 干跑时跳过：main 的 CI 已经在每次推送跑过同一套门禁。
+    if: ${{ github.event_name == 'push' }}
     uses: ./.github/workflows/check-workspace.yml
 
   version:
@@ -24,12 +38,13 @@ jobs:
           persist-credentials: false
       - name: Check tag against package, lock, tools and install-example versions
         env:
-          RELEASE_VERSION: ${{ github.ref_name }}
+          RELEASE_VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
         run: |
           python3 packages/fly_ruler/scripts/version.py check --expect "${RELEASE_VERSION}"
 
   python-wheel:
     needs: [workspace, version]
+    if: ${{ needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
     defaults:
       run:
         shell: bash
@@ -72,6 +87,7 @@ jobs:
           version: "0.12.19"
           enable-cache: false
       - name: Build the core/std wheel
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
@@ -81,6 +97,7 @@ jobs:
           working-directory: packages/fly_ruler
           args: --release --locked --compatibility pypi -i python3.12 --out dist
       - name: Verify the wheel in a clean environment
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         run: |
           wheel="$(find packages/fly_ruler/dist -maxdepth 1 -name '*.whl' -print -quit)"
           test -n "$wheel"
@@ -91,6 +108,7 @@ jobs:
               --out "$RUNNER_TEMP/flyruler-glibc-evidence"
           fi
       - uses: actions/upload-artifact@v7
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         with:
           name: python-wheel-${{ matrix.platform }}
           path: packages/fly_ruler/dist/*.whl
@@ -99,6 +117,7 @@ jobs:
 
   python-sdist:
     needs: [workspace, version]
+    if: ${{ needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -129,6 +148,7 @@ jobs:
 
   tool-bundles:
     needs: [workspace, version]
+    if: ${{ needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
     defaults:
       run:
         shell: bash
@@ -166,15 +186,18 @@ jobs:
         with:
           deno-version: "2.9.7"
       - name: Install just
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         run: |
           rustup toolchain install 1.97.1 --profile minimal
           rustup default 1.97.1
           cargo install just --locked --version 1.58.0
       - name: Build Graph and Plot binaries
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         run: |
           just --justfile packages/fly_ruler/graph/justfile --working-directory packages/fly_ruler/graph build
           just --justfile packages/fly_ruler/plot/justfile --working-directory packages/fly_ruler/plot build
       - name: Package standalone binaries and project license
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         env:
           ASSET_PLATFORM: ${{ matrix.platform }}
           RUNNER_TEMP: ${{ runner.temp }}
@@ -217,6 +240,7 @@ jobs:
               shutil.copy2(root / "plot/scripts/install.sh", output / "install-plot.sh")
           PY
       - uses: actions/upload-artifact@v7
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         with:
           name: tool-bundles-${{ matrix.platform }}
           path: dist/*
@@ -225,6 +249,8 @@ jobs:
 
   publish-pypi:
     needs: [python-wheel, python-sdist, version]
+    # 只有打 tag 推送才发布；干跑绝不触发上传。
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     environment:
       name: pypi
@@ -248,6 +274,7 @@ jobs:
 
   github-release:
     needs: [publish-pypi, tool-bundles]
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

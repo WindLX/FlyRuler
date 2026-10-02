@@ -54,6 +54,10 @@ git push origin v0.1.1
 
 标签必须与全部版本来源一致，否则 `version` job 会在其他 job 启动前失败。`fly-ruler` 的 tag 形如 `v0.1.1`，其中版本号不含前缀 `v`。
 
+### 发布前干跑（不发布）
+
+`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.1`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（main 的 CI 已在每次推送跑过同一套门禁），`publish-pypi` 与 `github-release` 只在 tag 推送时执行，因此干跑绝不触发上传。它比重指 tag 快得多——后者每轮都要重放整套 workspace 门禁。
+
 ## 四、一次性配置
 
 - PyPI：项目 `fly-ruler` 配置 Trusted Publishing（OIDC），授权仓库 `WindLX/FlyRuler`、工作流 `build-wheels.yml`、Environment `pypi`；仓库侧需要存在同名 `pypi` Environment。`publish-pypi` job 已声明 `id-token: write`，不使用长期令牌，也不需要 `PYPI_API_TOKEN` 之类的 secret。
