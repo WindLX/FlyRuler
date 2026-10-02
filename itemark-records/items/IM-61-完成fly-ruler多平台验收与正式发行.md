@@ -25,7 +25,7 @@ Linux及其他四平台取得实际构建/隔离安装和工具数据/资源验�
 
 ## 当前下一步
 
-先完成IM-42相关正文命令收尾；Linux候选已验收（wheel2,524,290字节，六pip/uv环境及glibc2.28）。其他四平台托管CI尚未实跑；准备PyPI Trusted Publisher与GitHub pypi environment。用户尚未授权实际tag推送/上传，本轮不执行外部发布。
+IM-60已收敛，最新Linux候选为dist/state-defaults-release/fly_ruler-0.1.0-cp39-abi3-manylinux_2_28_x86_64.whl（压缩1,983,742字节；六格pip/uv及普通用户glibc2.28已通过），普通Rust入口216 passed，原链接阻塞已解除。其他四平台托管CI尚未实跑，PyPI Trusted Publisher与GitHub pypi environment仍需准备。用户尚未授权实际tag推送/上传，不执行外部发布。
 
 ## 进展
 
@@ -50,5 +50,6 @@ Linux及其他四平台取得实际构建/隔离安装和工具数据/资源验�
 - 2026-10-02：按用户要求完成 fly-ruler 发布准备的工程侧：三包各有统一版本脚本（fly_ruler scripts/version.py 覆盖 14 处来源与工具 pin、proto scripts/version.py、fly_stick scripts/version.py），各自 justfile 暴露 version/set-version 并把只读校验并入 just check；根 justfile 新增 check-versions；build-wheels.yml 的 version job 改为调用 version.py check --expect "${RELEASE_VERSION}"，check-workspace.yml 新增版本一致性步骤；新增根 RELEASING.md 并同步 CONTRIBUTING/AGENTS/README 约定。本机 just build 产出 dist/fly_ruler-0.1.0-cp39-abi3-manylinux_2_34_x86_64.whl（just _verify-wheel 因宿主 glibc 2.34 触发 GLIBC_2.28 门槛，属预期）。一次性配置仍未创建：GitHub 仓库 environments total_count=0，PyPI 项目 fly-ruler 返回 404（尚无 pending publisher）。无 tag 推送、无上传。
 - 2026-10-02：发行准备工程侧完成并复跑：三包 scripts/version.py（show/check/set）与包内版本门接入，根 just check-versions EXIT=0（0.1.0/0.4.0/0.1.2 一致）；build-wheels.yml 的 version job 改为 python3 packages/fly_ruler/scripts/version.py check --expect "${RELEASE_VERSION}"，check-workspace.yml 增加版本一致步骤；RELEASING.md 更新本机 wheel 证据与一次性配置清单；packages/fly_ruler just check、just test-examples（47 passed/3 skipped）与 docs just check/just test 全绿。仍缺人工配置（PyPI pending publisher 实测 404、gh environments total_count=0），未获授权打标签或上传。
 - 2026-10-03：本地 packages/fly_ruler just test 的 Rust 阶段因并行未提交重构（fly_ruler/python 与 rust 下 16 个文件，state_defaults 贯通）链接失败：20 个 undefined symbol（PyGILState_Release、PyExc_BaseException 等），pyo3 开着 extension-module。对照实验：临时 worktree 在 HEAD 5da17bc 跑同命令 215 passed；脏树用全新 CARGO_TARGET_DIR 复跑仍 exit 101，故与版本脚本、文档、示例改动无关。决定不改他人文件，等重构收敛后复跑；已注册命令哨兵 watch-1 监测该批文件变干净。
+- 2026-10-03：IM-60状态默认值修复已收敛：普通Rust测试入口216 passed，之前并行重构引出的libPython链接失败已通过把纯解码逻辑与FFI异常边界分离修复，无额外链接标志。最终新候选dist/state-defaults-release/fly_ruler-0.1.0-cp39-abi3-manylinux_2_28_x86_64.whl六格pip/uv（3.12/3.13/3.14）及普通用户glibc2.28全部通过，压缩1,983,742/安装5,029,653字节、23模板；证据packages/fly_ruler/build/reports/state-defaults-release/final-evidence.json。旧dist/python-release-final候选保留，但不包含本次初态修复。无tag/push/upload，其他平台与账号配置仍待后续。
 
 ## 历史进展

@@ -3,22 +3,22 @@ id: IM-60
 kind: work
 group: std
 title: 厘清作动器initial_position与状态初始化职责
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 统一state/dstate默认初态贯通Rust、三后端、native批量与运行包；修复SimpleActuator、Delay、Memory无效初值，修正CasADi矩阵取行并同步示例和自动参考。
+completion_evidence: packages/fly_ruler/tests/core/test_state_default_declarations.py; packages/fly_ruler/tests/core/test_state_default_runtime.py; packages/fly_ruler/tests/core/test_state_default_artifacts.py; packages/fly_ruler/tests/core/test_runtime_delay_shape.py; packages/fly_ruler/tests/std/blocks/test_signal_blocks.py; packages/fly_ruler/build/reports/state-defaults-release/final-evidence.json
 ---
 
 ## 目标
 
-讨论 SimpleActuatorConfig.initial_position 的有效职责与状态初值契约：当前公开配置会保存该值为参数（expose_params=True），但运行函数不把它自动写入 position。明确应保留手动初始化、删除无效参数还是设计统一状态默认值能力，避免误导用户。本轮不改状态初始化架构。
+实现统一连续/离散状态默认初态：state/dstate可声明数值默认值，x/xd.build按默认构造并允许显式覆盖，缺省保持既有零填充；修复SimpleActuator、Delay、Memory的无效初值参数并同步下游。运行模型保持无状态，调用者持有状态向量，运行参数变化不隐式重置状态。
 
 ## 验收
 
-在保持调用者拥有状态向量的运行模型下，确认一致的配置/参数/状态初始化语义；同步实现、中文接口说明、模型调用、运行包默认值与回归。任何新自动初始化能力须另行确认。
+声明类型、默认shape与数值域验证、三后端及CasADi DM/SX/MX默认构造、显式覆盖、native单样本/批量默认、缓存/保存搬迁/新进程恢复和外置默认载荷通过；三个std Block非零初态/步序及作动器两expose分支/eVTOL工厂继承通过；必要接口参考、示例与下游同步，保留用户并行修改。
 
 ## 当前下一步
 
-33个生产Block及工厂/初始化helper的只读核对完成，std三处初值缺陷已动态核实。与用户讨论统一状态默认值契约或继续显式初始化并清理无效字段的取舍；GTM无效配置、派生缓存及eVTOL预留字段分别分类，未修改实现。
+本事项已完成。旧编译缓存需重新编译，原文件保留。模型配置清理由IM-62接续，eVTOL未完成功能归IM-15；跨平台与实际发行归IM-61，本轮未推送或上传。
 
 ## 进展
 
@@ -26,6 +26,9 @@ completion_evidence: ''
 源码复核确认：SimpleActuator将initial_position声明为参数，但position状态没有初值绑定，动力学与约束不读取该参数；expose_params=False时配置值也未进入状态或表达式。VariableView.build对没有默认值的状态填零，不能从同名参数推断初态。Memory.initial_value同样声明为未用于mem初始化的参数。正在与用户讨论应保留显式状态初始化并移除无效初值参数，还是统一提供状态默认值契约；未改实现或扩大架构。
 用户要求查看所有Block是否存在同类问题，已扩展只读审计：生产定义库存为std17（含GroundContact内部参数块）及官方模型16个，另核查建模脚手架1个；示例/测试演示定义分开，不以简单未引用计数判定参数无效。gpt-6-luna分别调查std、quad/GTM、F16/eVTOL，协调者汇总；不修改用户源码。cache-off实测SimpleActuator配置初值0.4时两种expose_params分支均x.build=[0]、输出[0]；expose_params=True时把initial_position参数改0.9后xdot与y不变。
 全量结果已整理到“全量Block审计”；33个生产Block+1脚手架完成核对，发现3处std死初值参数及eVTOL受影响调用，模型配置问题与有效外部初态helper已分别说明。
+2026-10-03：用户明确要求按推荐方案修复，已开始统一状态默认初态与std三块修正。普通数组默认、批量逐样本默认及可搬迁运行包需贯通；不引入有状态会话或隐式运行重置。
+2026-10-03：state/dstate增加default；x/xd.build使用声明默认，显式值覆盖，无默认仍零填充；状态由调用者持有，运行参数不重置状态。SimpleActuator.initial_position绑定position初态，两种expose分支均生效；DelayConfig/MemoryConfig增加initial_value，移除无效运行参数；Delay按每个延迟步重复初值。新增shape/数值域验证、批量默认、外置载荷与cache-off可搬迁恢复。CasADi二维索引单selector改为整行选择，三后端向量/矩阵Delay步序回归通过。
+2026-10-03验收：Python核心/std/发行回归875 passed、4 skipped（已安装依赖下的缺失依赖模拟）；普通Rust入口216 passed；示例47 passed、3 skipped（native/C++可选及PX4 SITL，native/C++由核心/发行真实构建另行覆盖）；F16系统与后端23 passed，eVTOL系统2 passed。check-packages/check-models/check-docs通过，自动API缺口和docstring问题均0，API漂移通过。最终manylinux_2_28 x86_64 wheel在CPython3.12/3.13/3.14分别通过pip/uv六格隔离安装，SDK缺席、只读安装、三后端十步、Recorder/Loader、native/C++、batch与搬迁恢复通过；普通用户glibc2.28容器实跑通过。wheel压缩1,983,742字节、安装5,029,653字节、23模板，96个Python文件逐字节一致，无源SHA计算。Python plan schema5/Rust compiled plan schema7，旧缓存拒绝加载并需重编译。其他平台、PX4 SITL与真机未实测。
 
 ## 历史进展
 
