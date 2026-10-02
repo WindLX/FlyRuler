@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import cast
 
 import jax
 import jax.numpy as jnp
 import numpy as np
-from fly_ruler_core import CompiledModel
+import pytest
+from fly_ruler_core import (
+    CasadiModel,
+    CompiledModel,
+    JaxArray,
+    NumpyArray,
+    VariableInfo,
+)
+from fly_ruler_core.targets import NativeBatchTarget
+from numpy.typing import ArrayLike
 
 from fly_ruler_rl import (
     CasADiEnv,
@@ -19,7 +28,7 @@ from fly_ruler_rl import (
 )
 
 
-def _numeric_params() -> dict[Any, Any]:
+def _numeric_params() -> dict[str | VariableInfo, ArrayLike]:
     """Return numeric parameter dict for the test StateSpace block."""
     return {
         "Root.plant::A": np.array([[0.0, 1.0], [-4.0, -1.2]]),
@@ -32,7 +41,7 @@ def _numeric_params() -> dict[Any, Any]:
 class TestFlyRulerEnv:
     """Tests for the single-environment interface."""
 
-    def test_reset_step_numpy(self, numpy_model: CompiledModel[Any]) -> None:
+    def test_reset_step_numpy(self, numpy_model: CompiledModel[NumpyArray]) -> None:
         p = numpy_model.p.build(_numeric_params())
 
         env = NumpyEnv(numpy_model)
@@ -56,7 +65,7 @@ class TestFlyRulerEnv:
         assert isinstance(new_state.effects, np.ndarray)
         assert info["effects"] is new_state.effects
 
-    def test_reset_step_jax(self, jax_model: CompiledModel[Any]) -> None:
+    def test_reset_step_jax(self, jax_model: CompiledModel[JaxArray]) -> None:
         p = jax_model.p.build(_numeric_params())
 
         env = JaxEnv(jax_model)
@@ -74,8 +83,8 @@ class TestFlyRulerEnv:
         assert isinstance(new_state.effects, jnp.ndarray)
         assert info["effects"] is new_state.effects
 
-    def test_codegen_casadi(self, casadi_model: CompiledModel[Any]) -> None:
-        p = casadi_model.p.build(_numeric_params())
+    def test_codegen_casadi(self, casadi_model: CasadiModel) -> None:
+        p = casadi_model.to_numpy(casadi_model.p.build(_numeric_params())).reshape(-1)
 
         env = CasADiEnv(casadi_model)
         state = env.reset(p=p)
@@ -92,7 +101,9 @@ class TestFlyRulerEnv:
         assert isinstance(new_state.effects, np.ndarray)
         assert info["effects"] is new_state.effects
 
-    def test_default_initial_state(self, numpy_model: CompiledModel[Any]) -> None:
+    def test_default_initial_state(
+        self, numpy_model: CompiledModel[NumpyArray]
+    ) -> None:
         """reset without arguments should zero-initialize state and input."""
         env = NumpyEnv(numpy_model)
         state = env.reset()
@@ -106,7 +117,7 @@ class TestFlyRulerEnv:
 class TestFlyRulerVectorizedEnv:
     """Tests for the vectorized environment interface."""
 
-    def test_vectorized_jax(self, jax_model: CompiledModel[Any]) -> None:
+    def test_vectorized_jax(self, jax_model: CompiledModel[JaxArray]) -> None:
         p_single = jax_model.p.build(_numeric_params())
         p = jnp.tile(jnp.asarray(p_single), (4, 1))
 
@@ -125,9 +136,9 @@ class TestFlyRulerVectorizedEnv:
         assert isinstance(new_state.effects, jnp.ndarray)
         assert info["effects"] is new_state.effects
 
-    def test_vectorized_codegen_casadi(self, casadi_model: CompiledModel[Any]) -> None:
-        p_single = casadi_model.p.build(_numeric_params())
-        p = np.tile(np.asarray(p_single).reshape(-1), (4, 1))
+    def test_vectorized_codegen_casadi(self, casadi_model: CasadiModel) -> None:
+        p_single = casadi_model.to_numpy(casadi_model.p.build(_numeric_params()))
+        p = np.tile(p_single.reshape(-1), (4, 1))
 
         env = CasADiVectorizedEnv(casadi_model, num_envs=4)
         state = env.reset(p=p)
@@ -143,6 +154,30 @@ class TestFlyRulerVectorizedEnv:
         assert new_state.x.shape == (4, 2)
         assert isinstance(new_state.effects, np.ndarray)
         assert info["effects"] is new_state.effects
+
+    def test_vectorized_native_batch_size_one(self, casadi_model: CasadiModel) -> None:
+        p = casadi_model.to_numpy(casadi_model.p.build(_numeric_params())).reshape(
+            (1, -1)
+        )
+        env = CasADiVectorizedEnv(casadi_model, num_envs=1)
+        state = env.reset(p=p)
+
+        assert state.x.shape == (1, 2)
+        assert state.y.shape == (1, 1)
+        new_state, info = env.step(state, np.array([[0.5]]))
+        assert new_state.x.shape == (1, 2)
+        assert new_state.y.shape == (1, 1)
+        assert info["effects"] is new_state.effects
+
+    def test_vectorized_native_batch_target_size_must_match(
+        self, casadi_model: CasadiModel
+    ) -> None:
+        with pytest.raises(ValueError, match="does not match num_envs"):
+            CasADiVectorizedEnv(
+                casadi_model,
+                num_envs=4,
+                target=NativeBatchTarget(batch_size=1),
+            )
 
 
 def test_state_custom_data_is_dynamic_batched_pytree_data() -> None:

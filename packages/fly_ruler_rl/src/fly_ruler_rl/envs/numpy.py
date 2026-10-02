@@ -1,30 +1,21 @@
 from __future__ import annotations
 
-from typing import Any, cast
-
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import Backend, CompiledModel
-from fly_ruler_core.artifacts import StepFn
+from fly_ruler_core import CompiledModel, NumpyArray
 
-from .base import FlyRulerEnv
+from .base import FlyRulerEnv, scalar_runtime
 
 
-class NumpyEnv(FlyRulerEnv[np.ndarray]):
+class NumpyEnv(FlyRulerEnv[NumpyArray]):
     """单环境 NumPy backend."""
 
-    def __init__(self, model: CompiledModel[np.ndarray]):
+    def __init__(self, model: CompiledModel[NumpyArray]):
         if model.backend is not fr.backends.numpy:
             raise TypeError(
                 f"NumpyEnv requires numpy backend, got {model.backend.name}"
             )
-        super().__init__(model, array_type=np.ndarray)
-
-    def _init_fns(
-        self, model: CompiledModel[Any]
-    ) -> tuple[StepFn[np.ndarray], Any, Backend[np.ndarray]]:
-        return (
-            cast(StepFn[np.ndarray], model.continuous_fn),
-            cast(StepFn[np.ndarray], model.discrete_fn),
-            fr.backends.numpy,
+        runtime = scalar_runtime(
+            model, lambda value: np.asarray(value, dtype=np.float64)
         )
+        super().__init__(runtime, array_type=np.ndarray)

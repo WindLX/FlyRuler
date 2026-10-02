@@ -16,30 +16,30 @@ def rotor_config() -> QuadRotorConfig:
 def _compile(ir: fr.PyIrBuilder | fr.SubsystemHandle):
     if not isinstance(ir, fr.PyIrBuilder):
         raise TypeError("expected a top-level system builder")
-    return fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="euler", dt=0.01)
-    ).compile(ir)
+    return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
+        ir, target=fr.targets.numpy
+    )
 
 
 class TestQuadCompilation:
     def test_compiles_with_numpy(self, rotor_config: QuadRotorConfig) -> None:
-        ir = QuadSystem(rotor_config, name="quad")
+        ir = QuadSystem.build("quad", rotor_config)
         model = _compile(ir)
 
-        assert model.module.n_x == 17
-        assert model.module.n_u == 26
-        assert model.module.n_p == 20
-        assert model.module.n_y == 103
+        assert model.n_x == 17
+        assert model.n_u == 26
+        assert model.n_p == 20
+        assert model.n_y == 103
 
     def test_initial_state_shape(self, rotor_config: QuadRotorConfig) -> None:
-        ir = QuadSystem(rotor_config, name="quad")
+        ir = QuadSystem.build("quad", rotor_config)
         model = _compile(ir)
 
         x0 = build_initial_state(model, rotor_config)
         assert x0.shape == (17,)
 
     def test_mass_defaults_are_consistent(self, rotor_config: QuadRotorConfig) -> None:
-        model = _compile(QuadSystem(rotor_config, name="quad"))
+        model = _compile(QuadSystem.build("quad", rotor_config))
         defaults = model.p.read(model.p.default(), by="path")
         np.testing.assert_allclose(defaults["Root.mass::mass_unc"], [0.0])
         np.testing.assert_allclose(defaults["Root.mass::inertia_unc"], np.zeros(6))
@@ -47,7 +47,7 @@ class TestQuadCompilation:
 
 class TestQuadSimulation:
     def test_free_fall_step(self, rotor_config: QuadRotorConfig) -> None:
-        ir = QuadSystem(rotor_config, name="quad")
+        ir = QuadSystem.build("quad", rotor_config)
         model = _compile(ir)
 
         free_fall_config = rotor_config.model_copy(update={"initial_rpm": 0.0})

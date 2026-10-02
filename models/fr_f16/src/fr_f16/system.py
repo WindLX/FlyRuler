@@ -133,8 +133,8 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
         cfg = F16Config.default()
         builder = F16System(cfg, name="Root")
         model = fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-        ).compile(builder)
+            fr.CompilerSpec(integrator="rk4", dt=0.01)
+        ).compile(builder, target=fr.targets.numpy)
         ```
     """
 
@@ -149,19 +149,19 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
     )
 
     actuator = F16Actuator(cfg.limits, name="actuator")
-    wind = cast(Any, F16Wind(cfg, name="wind"))
-    mass = F16Mass(cfg, name="mass")
-    aero = F16Aero(cfg, name="aero")
-    propulsion = F16Propulsion(cfg.uncertainty, name="propulsion")
-    lef = LeadingEdgeFlap(cfg, name="lef")
+    wind = cast(Any, F16Wind("wind", cfg))
+    mass = F16Mass("mass", cfg)
+    aero = F16Aero("aero", cfg)
+    propulsion = F16Propulsion("propulsion", cfg.uncertainty)
+    lef = LeadingEdgeFlap("lef", cfg)
     eom = RigidBody6DOFQuaternion(
+        "eom",
         RigidBody6DOFConfig(
             enable_geodetic_output=False,
             enable_external_mass=True,
         ),
-        name="eom",
     )
-    sensor = F16Sensor(cfg.sensor_noise, name="sensor")
+    sensor = F16Sensor("sensor", cfg.sensor_noise)
 
     u >> actuator.command
     d >> wind.noise
@@ -195,7 +195,7 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
     gravity_ned = fr.math.vector([0.0, 0.0, mass.mass[0] * 9.80665])
     gravity_body = eom.DCM.T @ gravity_ned
     if cfg.ground.enabled:
-        ground = cast(fr.SubsystemHandle, GroundContact(cfg.ground, name="ground"))
+        ground = cast(fr.SubsystemHandle, GroundContact("ground", cfg.ground))
         eom.pos_ned_out >> ground.position
         eom.vel_body_out >> ground.velocity_body
         eom.DCM >> ground.dcm
@@ -309,8 +309,8 @@ def build_initial_state(
 
         cfg = F16Config.default()
         model = fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-        ).compile(F16System(cfg, name="Root"))
+            fr.CompilerSpec(integrator="rk4", dt=0.01)
+        ).compile(F16System(cfg, name="Root"), target=fr.targets.numpy)
         x0 = build_initial_state(model, cfg)
         ```
     """
@@ -371,8 +371,8 @@ def build_input(
 
         cfg = F16Config.default()
         model = fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-        ).compile(F16System(cfg, name="Root"))
+            fr.CompilerSpec(integrator="rk4", dt=0.01)
+        ).compile(F16System(cfg, name="Root"), target=fr.targets.numpy)
         u0 = build_input(model, cfg.initial.control)
         ```
     """
@@ -429,8 +429,8 @@ def build_ground_initial_state(
 
         cfg = F16Config.default(enable_ground=True)
         model = fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-        ).compile(F16System(cfg, name="Root"))
+            fr.CompilerSpec(integrator="rk4", dt=0.01)
+        ).compile(F16System(cfg, name="Root"), target=fr.targets.numpy)
         x0 = build_ground_initial_state(model, cfg, forward_speed_mps=50.0)
         ```
     """

@@ -16,12 +16,12 @@ _STEPS = 5
 
 def _compile(config: eVTOLConfig) -> fr.CompiledModel[Any]:
     """编译顶层 `eVTOLSystem`，确保每个块输入都有来源连接。"""
-    builder = eVTOLSystem(config, name="Root")
+    builder = eVTOLSystem.build("Root", config)
     if not isinstance(builder, fr.PyIrBuilder):
         raise TypeError("eVTOLSystem 应返回顶层 PyIrBuilder")
-    return fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=_DT)
-    ).compile(builder)
+    return fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=_DT)).compile(
+        builder, target=fr.targets.numpy
+    )
 
 
 def _initial_state(model: fr.CompiledModel[Any], config: eVTOLConfig) -> np.ndarray:
@@ -44,7 +44,7 @@ def test_system_compiles_with_every_block_input_connected() -> None:
     model = _compile(eVTOLConfig.default())
 
     assert list(model.u.keys) == ["Root::force_body", "Root::moment_body", "Root::u"]
-    assert model.module.n_x == 17
+    assert model.n_x == 17
 
 
 def test_system_runs_steps_with_actuator_and_body_loads() -> None:

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import cast
-
 import fly_ruler_core as fr
 import numpy as np
 import pytest
@@ -16,15 +14,15 @@ def casadi_model():
     def Sys():
         u = fr.input("u", (1,))
         plant = StateSpace(
+            "plant",
             StateSpace.Config(xdim=1, udim=1, ydim=1),
-            name="plant",
         )
         u >> plant.u
         fr.export(y=plant.y)
 
-    return fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, integrator="euler")
-    ).compile(Sys())
+    return fr.Compiler(fr.CompilerSpec(integrator="euler")).compile(
+        Sys.build("Sys"), target=fr.targets.casadi
+    )
 
 
 def test_linearize_accepts_full_paths(casadi_model) -> None:
@@ -89,12 +87,12 @@ def singular_model():
 
     @fr.system
     def Sys() -> None:
-        plant = SingularPlant(name="plant")
+        plant = SingularPlant("plant")
         fr.export(y=plant.y)
 
-    return fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(Sys(name="Root"))
+    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        Sys.build("Root"), target=fr.targets.casadi
+    )
 
 
 def test_linearize_reports_nonfinite_paths(singular_model) -> None:
@@ -132,12 +130,12 @@ def _so3_model(shape: tuple[int, ...]):
 
     @fr.system
     def System() -> None:
-        attitude = Attitude(name="attitude")
+        attitude = Attitude("attitude")
         fr.export(attitude=attitude.attitude_out)
 
-    return fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, System(name="Root")))
+    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        System.build("Root"), target=fr.targets.casadi
+    )
 
 
 def test_trim_automatically_constrains_so3_quaternion() -> None:

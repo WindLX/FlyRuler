@@ -18,13 +18,13 @@ from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
 def main() -> None:
     cfg = F16Config.default()
-    builder = F16System(cfg, name="Root")
+    builder = F16System.build("Root", cfg)
     if not isinstance(builder, PyIrBuilder):
         raise TypeError("expected top-level F-16 builder")
 
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, integrator="rk4", dt=0.01)
-    ).compile(builder)
+    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
+        builder, target=fr.targets.casadi
+    )
 
     x0 = build_initial_state(model, cfg)
     u0 = build_input(model, cfg.initial.control)

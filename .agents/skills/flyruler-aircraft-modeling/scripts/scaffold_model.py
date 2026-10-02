@@ -62,7 +62,13 @@ def main() -> None:
         raise FileExistsError(f"destination already exists: {destination}")
 
     template = Path(__file__).resolve().parent.parent / "assets" / "minimal-model"
-    shutil.copytree(template, destination)
+    shutil.copytree(
+        template,
+        destination,
+        ignore=shutil.ignore_patterns(
+            "__pycache__", "*.pyc", ".pytest_cache", ".ruff_cache"
+        ),
+    )
     title = args.title or slug.replace("_", " ").title()
     replace_tokens(destination, package=f"fr_{slug}", title=title)
     print(f"created {destination}")

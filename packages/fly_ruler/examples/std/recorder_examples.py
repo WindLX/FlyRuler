@@ -17,12 +17,12 @@ def example_step_by_step():
     @fr.system
     def Sys():
         u = fr.input("input_u", (1,))
-        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="ss")
+        ss = StateSpace("ss", StateSpace.Config(xdim=2, udim=1, ydim=1))
         u >> ss.u
         fr.export(output_y=ss.y)
 
     compiler = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.1))
-    model = compiler.compile(Sys())
+    model = compiler.compile(Sys.build("Sys"))
 
     p = model.p.build({"A": A_np, "B": B_np, "C": C_np, "D": D_np})
     x = model.x.build({"x": np.array([1.0, 0.0])})
@@ -47,12 +47,12 @@ def example_batch_recording():
     @fr.system
     def Sys():
         u = fr.input("input_u", (1,))
-        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="ss")
+        ss = StateSpace("ss", StateSpace.Config(xdim=2, udim=1, ydim=1))
         u >> ss.u
         fr.export(output_y=ss.y)
 
     compiler = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.1))
-    model = compiler.compile(Sys())
+    model = compiler.compile(Sys.build("Sys"))
 
     batch_size = 3
     steps = 100

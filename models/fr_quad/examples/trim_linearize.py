@@ -1,7 +1,6 @@
 """用完整路径求部分悬停配平并线性化 fr_quad。"""
 
 from pathlib import Path
-from typing import cast
 
 import fly_ruler_core as fr
 import numpy as np
@@ -13,9 +12,9 @@ from fr_quad import QuadSystem, load_config
 
 def main() -> None:
     cfg = load_config(Path(__file__).resolve().parent.parent / "config.toml")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, integrator="rk4", dt=0.01)
-    ).compile(cast(fr.PyIrBuilder, QuadSystem(cfg, name="Root")))
+    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
+        QuadSystem.build("Root", cfg), target=fr.targets.casadi
+    )
     params: dict[str, float | np.ndarray] = {
         path: np.asarray(value, dtype=float).reshape(-1)
         for path, value in model.p.read(model.p.default(), by="path").items()

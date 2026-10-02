@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
 
 import fly_ruler_core as fr
-from fly_ruler_core import PyIrBuilder
 from fly_ruler_std.runtime.record import Recorder
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
@@ -14,10 +12,10 @@ from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
 def main() -> None:
     cfg = F16Config.default()
-    builder = cast(PyIrBuilder, F16System(cfg, name="Root"))
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-    ).compile(builder)
+    builder = F16System.build("Root", cfg)
+    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
+        builder, target=fr.targets.numpy
+    )
     x = build_initial_state(model, cfg)
     xd = model.xd.build()
     u = build_input(model, cfg.initial.control)

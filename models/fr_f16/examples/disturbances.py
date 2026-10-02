@@ -12,9 +12,9 @@ from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
 def main() -> None:
     cfg = F16Config.default()
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-    ).compile(cast(fr.PyIrBuilder, F16System(cfg, name="Root")))
+    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
+        F16System.build("Root", cfg), target=fr.targets.numpy
+    )
     x = build_initial_state(model, cfg)
     xd = model.xd.build()
     nominal_u = build_input(model, cfg.initial.control)

@@ -14,12 +14,12 @@ def main():
     @fr.system
     def Sys():
         u = fr.input("input_u", (1,))
-        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="ss")
+        ss = StateSpace("ss", StateSpace.Config(xdim=2, udim=1, ydim=1))
         u >> ss.u
         fr.export(output_y=ss.y)
 
     compiler = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.1))
-    model = compiler.compile(Sys())
+    model = compiler.compile(Sys.build("Sys"))
 
     p = model.p.build(
         {"Root.ss::A": A, "Root.ss::B": B, "Root.ss::C": C, "Root.ss::D": D}

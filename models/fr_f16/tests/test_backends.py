@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import casadi as ca
 import fly_ruler_core as fr
@@ -26,7 +26,7 @@ TRAJECTORY_BACKENDS = ("numpy", "casadi", "native", "jax")
 
 
 def _builder(*, enable_ground: bool = False) -> fr.PyIrBuilder:
-    builder = F16System(F16Config.default(enable_ground=enable_ground), name="Root")
+    builder = F16System.build("Root", F16Config.default(enable_ground=enable_ground))
     if not isinstance(builder, fr.PyIrBuilder):
         raise TypeError("expected top-level F-16 builder")
     return builder
@@ -52,30 +52,25 @@ def _compiled_backend(name: str, *, enable_ground: bool = False) -> Any:
     dt = float(BACKEND_REFERENCE["dt"])
     if name == "jax":
         pytest.importorskip("jax")
-        return fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.jax, integrator="rk4", dt=dt)
-        ).compile(_builder(enable_ground=enable_ground))
+        return fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=dt)).compile(
+            _builder(enable_ground=enable_ground), target=fr.targets.jax
+        )
 
     if name == "native":
-        try:
-            from fly_ruler_core.codegen import NativeCodegenSpec, codegen
-        except ImportError as exc:
-            pytest.skip(f"native codegen dependencies are not available: {exc}")
-        casadi_model = fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.casadi, integrator="rk4", dt=dt)
-        ).compile(_builder(enable_ground=enable_ground))
-        return codegen(casadi_model, NativeCodegenSpec(batch_size=1))
+        casadi_model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=dt)).compile(
+            _builder(enable_ground=enable_ground), target=fr.targets.casadi
+        )
+        return fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=dt)).convert(
+            casadi_model, target=fr.targets.NativeTarget()
+        )
 
+    compiler = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=dt))
+    builder = _builder(enable_ground=enable_ground)
     if name == "numpy":
-        backend = cast(fr.Backend[object], fr.backends.numpy)
-    elif name == "casadi":
-        backend = cast(fr.Backend[object], fr.backends.casadi)
-    else:
-        raise ValueError(f"unsupported backend: {name}")
-    assert isinstance(backend, fr.Backend)
-    return fr.Compiler(
-        fr.CompilerSpec(backend=backend, integrator="rk4", dt=dt)
-    ).compile(_builder(enable_ground=enable_ground))
+        return compiler.compile(builder, target=fr.targets.numpy)
+    if name == "casadi":
+        return compiler.compile(builder, target=fr.targets.casadi)
+    raise ValueError(f"unsupported backend: {name}")
 
 
 @lru_cache(maxsize=None)
@@ -86,7 +81,9 @@ def _casadi_step_function(n_x: int, n_xd: int, n_u: int, n_p: int) -> Any:
     xd_sym = ca.SX.sym("xd", n_xd)
     u_sym = ca.SX.sym("u", n_u)
     p_sym = ca.SX.sym("p", n_p)
-    x_next, xd_next, y, effects = model.discrete_fn(t_sym, x_sym, xd_sym, u_sym, p_sym)
+    x_next, xd_next, y, effects = model.sx.discrete_fn(
+        t_sym, x_sym, xd_sym, u_sym, p_sym
+    )
     return ca.Function(
         "fr_f16_casadi_discrete_reference_test",
         [t_sym, x_sym, xd_sym, u_sym, p_sym],
@@ -158,10 +155,10 @@ def _rollout_backend(name: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     casadi_step = None
     if name == "casadi":
         casadi_step = _casadi_step_function(
-            model.module.n_x,
-            model.module.n_xd,
-            model.module.n_u,
-            model.module.n_p,
+            model.n_x,
+            model.n_xd,
+            model.n_u,
+            model.n_p,
         )
 
     for step in range(1, final_step + 1):
@@ -209,14 +206,14 @@ def test_ground_contact_one_step_matches_numpy(backend: str) -> None:
     )
     if backend == "casadi":
         t_sym = ca.SX.sym("ground_t")
-        x_sym = ca.SX.sym("ground_x", candidate.module.n_x)
-        xd_sym = ca.SX.sym("ground_xd", candidate.module.n_xd)
-        u_sym = ca.SX.sym("ground_u", candidate.module.n_u)
-        p_sym = ca.SX.sym("ground_p", candidate.module.n_p)
+        x_sym = ca.SX.sym("ground_x", candidate.n_x)
+        xd_sym = ca.SX.sym("ground_xd", candidate.n_xd)
+        u_sym = ca.SX.sym("ground_u", candidate.n_u)
+        p_sym = ca.SX.sym("ground_p", candidate.n_p)
         step_fn = ca.Function(
             "fr_f16_ground_backend_test",
             [t_sym, x_sym, xd_sym, u_sym, p_sym],
-            list(candidate.discrete_fn(t_sym, x_sym, xd_sym, u_sym, p_sym)),
+            list(candidate.sx.discrete_fn(t_sym, x_sym, xd_sym, u_sym, p_sym)),
         )
         candidate_result = step_fn(
             0.0,
@@ -326,23 +323,21 @@ def test_zero_speed_airdata_jacobian_is_finite() -> None:
     model = _compiled_backend("casadi")
     x_sym = ca.SX.sym("zero_speed_x", model.n_x)
     u_sym = ca.SX.sym("zero_speed_u", model.n_u)
-    xdot, _, y_sym, _ = model.continuous_fn(
+    xdot, _, y_sym, _ = model.sx.continuous_fn(
         ca.SX(0.0), x_sym, ca.SX.zeros(model.n_xd), u_sym, model.p.default()
     )
     selected_outputs = []
     for path in ("Root::tas", "Root::alpha", "Root::beta"):
-        row = next(item for item in model.y.layout_rows() if item["path"] == path)
-        selected_outputs.append(y_sym[int(row["start"]) : int(row["stop"])])
+        row = next(item for item in model.y.infos if item.path == path)
+        selected_outputs.append(y_sym[int(row.start) : int(row.stop)])
     derivative = ca.Function(
         "f16_zero_speed_derivative",
         [x_sym, u_sym],
         [ca.jacobian(ca.vertcat(xdot, *selected_outputs), x_sym), y_sym],
     )
     x = build_initial_state(model, F16Config.default())
-    velocity = next(
-        row for row in model.x.layout_rows() if row["path"] == "Root.eom::vel_body"
-    )
-    x[int(velocity["start"]) : int(velocity["stop"])] = 0.0
+    velocity = next(row for row in model.x.infos if row.path == "Root.eom::vel_body")
+    x[int(velocity.start) : int(velocity.stop)] = 0.0
     u = build_input(model, F16Config.default().initial.control)
     jacobian, outputs = derivative(x, u)
     assert np.isfinite(np.asarray(jacobian)).all()

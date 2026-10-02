@@ -100,23 +100,20 @@ class Loader:
         # Build shape lookup from model plans
         shape_lookup: dict[tuple[str, str], list[int]] = {}
 
-        plan = self._model.plan
-        plan_map = {
-            "x": plan.continuous_states_plan,
-            "xd": plan.discrete_states_plan,
-            "y": plan.outputs_plan,
-            "u": plan.inputs_plan,
-            "p": plan.parameters_plan,
+        space_map = {
+            "x": self._model.x,
+            "xd": self._model.xd,
+            "y": self._model.y,
+            "u": self._model.u,
+            "p": self._model.p,
         }
 
-        for var_type, plan_obj in plan_map.items():
-            if plan_obj is not None:
-                for _, _, shape, key in plan_obj:
-                    shape_lookup[(var_type, key)] = shape
+        for var_type, space in space_map.items():
+            for info in space.infos:
+                shape_lookup[(var_type, info.path)] = list(info.dim)
 
-        # effect uses effect_layout
-        for path, _start, _size, shape in plan.effect_layout:
-            shape_lookup[("effect", path)] = shape
+        for info in self._model.effects.infos:
+            shape_lookup[("effect", info.path)] = list(info.dim)
 
         # Walk DataFrame columns and group by (var_type, path).
         # Skip metadata columns (batch, step, time) that don't match the pattern.

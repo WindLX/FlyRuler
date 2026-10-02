@@ -26,7 +26,7 @@ def RegularizedKinematics() -> None:
 @fr.system
 def KinematicsSystem() -> None:
     velocity = fr.input("velocity", (3,))
-    kinematics = RegularizedKinematics(name="kinematics")
+    kinematics = RegularizedKinematics("kinematics")
     velocity >> kinematics.velocity
     fr.export(air_data=kinematics.air_data)
 
@@ -46,15 +46,15 @@ def Atmosphere() -> None:
 @fr.system
 def AtmosphereSystem() -> None:
     altitude = fr.input("altitude", (1,))
-    atmosphere = Atmosphere(name="atmosphere")
+    atmosphere = Atmosphere("atmosphere")
     altitude >> atmosphere.altitude
     fr.export(properties=atmosphere.properties)
 
 
 def test_regularized_kinematics_are_finite_at_zero_speed() -> None:
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, KinematicsSystem(name="Root")))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, KinematicsSystem.build("Root")), target=fr.targets.numpy
+    )
     _, _, y, _ = model.continuous_fn(
         0.0,
         model.x.build({}),
@@ -67,9 +67,9 @@ def test_regularized_kinematics_are_finite_at_zero_speed() -> None:
 
 def test_regularized_kinematics_casadi_jacobian_is_finite() -> None:
     ca = pytest.importorskip("casadi")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, KinematicsSystem(name="Root")))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, KinematicsSystem.build("Root")), target=fr.targets.casadi
+    )
     velocity = ca.SX.sym("velocity", 3)
     _, _, y, _ = model.continuous_fn(
         0.0, ca.SX.zeros(0), ca.SX.zeros(0), velocity, ca.SX.zeros(0)
@@ -87,9 +87,9 @@ def test_regularized_kinematics_casadi_jacobian_is_finite() -> None:
 def test_regularized_kinematics_jax_jacobian_is_finite() -> None:
     jax = pytest.importorskip("jax")
     jnp = pytest.importorskip("jax.numpy")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.jax, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, KinematicsSystem(name="Root")))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, KinematicsSystem.build("Root")), target=fr.targets.jax
+    )
 
     def output(velocity):
         return model.continuous_fn(
@@ -101,9 +101,9 @@ def test_regularized_kinematics_jax_jacobian_is_finite() -> None:
 
 def test_atmosphere_values_and_one_sided_boundary_derivatives_are_finite() -> None:
     ca = pytest.importorskip("casadi")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, AtmosphereSystem(name="Root")))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, AtmosphereSystem.build("Root")), target=fr.targets.casadi
+    )
     altitude = ca.SX.sym("altitude", 1)
     output = model.continuous_fn(
         0.0, ca.SX.zeros(0), ca.SX.zeros(0), altitude, ca.SX.zeros(0)

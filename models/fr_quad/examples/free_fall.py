@@ -1,7 +1,6 @@
 """仿真无动力四旋翼落到地面模型的过程。"""
 
 from pathlib import Path
-from typing import cast
 
 import fly_ruler_core as fr
 import numpy as np
@@ -15,10 +14,10 @@ def main() -> None:
     rotor_cfg = load_config(config_path)
     rotor_cfg = rotor_cfg.model_copy(update={"initial_rpm": 0.0})
 
-    ir = cast(fr.PyIrBuilder, QuadSystem(rotor_cfg, name="Root"))
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-    ).compile(ir)
+    ir = QuadSystem.build("Root", rotor_cfg)
+    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
+        ir, target=fr.targets.numpy
+    )
 
     p0 = model.p.default()
     x0 = build_initial_state(model, rotor_cfg, altitude_agl_m=10.0)

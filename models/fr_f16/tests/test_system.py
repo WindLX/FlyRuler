@@ -22,20 +22,20 @@ from fr_f16 import (
 
 
 def _compile(cfg: F16Config | None = None) -> fr.CompiledModel:
-    builder = F16System(cfg or F16Config.default(), name="Root")
+    builder = F16System.build("Root", cfg or F16Config.default())
     assert isinstance(builder, fr.PyIrBuilder)
-    return fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="euler", dt=0.01)
-    ).compile(builder)
+    return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
+        builder, target=fr.targets.numpy
+    )
 
 
 def test_compiles_with_numpy() -> None:
     model = _compile()
-    assert model.module.n_x == 27
-    assert model.module.n_xdot == 26
-    assert model.module.n_u == 31
-    assert model.module.n_p == 19
-    assert model.module.n_y == 133
+    assert model.n_x == 27
+    assert model.n_xdot == 26
+    assert model.n_u == 31
+    assert model.n_p == 19
+    assert model.n_y == 133
     assert model.u.keys == ["Root::d", "Root::n", "Root::u"]
     assert "Root.wind.dryden::u_gw" in model.x.keys
     assert "Root.wind.params::wind_direction" in model.p.keys
@@ -52,7 +52,7 @@ def test_system_level_control_effectiveness_query_resolves_through_plant() -> No
         command = fr.input("u", (4,))
         disturbance = fr.input("d", (4,))
         noise = fr.input("n", (23,))
-        plant = cast(fr.SubsystemHandle, F16System(cfg, name="plant"))
+        plant = cast(fr.SubsystemHandle, F16System("plant", cfg))
         command >> plant.u
         disturbance >> plant.d
         noise >> plant.n
@@ -63,7 +63,7 @@ def test_system_level_control_effectiveness_query_resolves_through_plant() -> No
         )
         fr.export(control_effectiveness=effectiveness)
 
-    builder = cast(fr.PyIrBuilder, ControlledPlant())
+    builder = ControlledPlant.build("ControlledPlant")
     plan = PyCompiler.compile_from_builder(builder)
     assert len(plan.jacobian_plans) == 1
     query = plan.jacobian_plans[0]
@@ -298,9 +298,9 @@ def test_runtime_uncertainty_changes_owned_quantities() -> None:
 def test_optional_ground_contact_layout_and_static_support() -> None:
     cfg = F16Config.default(enable_ground=True)
     model = _compile(cfg)
-    assert model.module.n_x == 27
-    assert model.module.n_u == 31
-    assert model.module.n_p == 20
+    assert model.n_x == 27
+    assert model.n_u == 31
+    assert model.n_p == 20
     assert "Root.ground.params::ground_down" in model.p.keys
     assert "Root::ground_normal_forces" in model.y.keys
 

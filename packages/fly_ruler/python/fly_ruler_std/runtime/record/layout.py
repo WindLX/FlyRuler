@@ -66,32 +66,28 @@ def normalize_record_value(
             return _build_with_space(model, model.p, values)
 
         if kind == "y":
-            layout_rows = model.y.layout_rows()
-            flat = np.zeros(sum(int(row["size"]) for row in layout_rows), dtype=float)
+            infos = model.y.infos
+            flat = np.zeros(sum(info.size for info in infos), dtype=float)
             path_values = _resolve_mapping_values(model.y, values)
-            for row in layout_rows:
-                path = str(row["path"])
+            for info in infos:
+                path = info.path
                 if path not in path_values:
                     continue
-                start = int(row["start"])
-                size = int(row["size"])
+                start = info.start
+                size = info.size
                 flat[start : start + size] = _flatten_value(path_values[path])[:size]
             return flat
 
         flat = np.zeros(
-            sum(int(size) for _path, _start, size, _shape in model.plan.effect_layout),
+            model.effects.total_size,
             dtype=float,
         )
         path_values = _resolve_mapping_values(model.effects, values)
-        for path, start, size, _shape in model.plan.effect_layout:
-            path_str = str(path)
+        for info in model.effects.infos:
+            path_str = info.path
             if path_str not in path_values:
                 continue
-            start_i = int(start)
-            size_i = int(size)
-            flat[start_i : start_i + size_i] = _flatten_value(path_values[path_str])[
-                :size_i
-            ]
+            flat[info.slice] = _flatten_value(path_values[path_str])[: info.size]
         return flat
     return model.to_numpy(value).reshape(-1)
 
@@ -156,11 +152,11 @@ def column_names(
     if kind not in cache:
         names: list[str] = []
         if kind == "effect":
-            for path, _start, _size, shape in model.plan.effect_layout:
+            for info in model.effects.infos:
                 _expand_name_by_shape(
                     names,
-                    str(path),
-                    tuple(int(dim) for dim in shape),
+                    info.path,
+                    info.dim,
                 )
         else:
             if kind == "x":

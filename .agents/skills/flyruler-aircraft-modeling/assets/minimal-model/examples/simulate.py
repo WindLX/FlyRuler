@@ -3,20 +3,19 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
 
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_std.runtime import Recorder
+from fly_ruler_std.runtime.record import Recorder
 
 from __MODEL_PACKAGE__ import AircraftConfig, AircraftSystem, build_initial_state
 
 
 def main() -> None:
     cfg = AircraftConfig()
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-    ).compile(cast(fr.PyIrBuilder, AircraftSystem(cfg, name="Root")))
+    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
+        AircraftSystem.build("Root", cfg)
+    )
     x = build_initial_state(model, cfg)
     xd = model.xd.build()
     u = model.u.build({"Root::throttle": np.array([0.5])})

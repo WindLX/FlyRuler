@@ -1,12 +1,19 @@
 from __future__ import annotations
 
-from typing import cast
+from typing import Literal
 
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core.targets import _BuiltinTarget
 from fly_ruler_std.libs.rotation import Quaternion, RotationMatrix
 from scipy.spatial.transform import Rotation
+
+type BuiltinTarget = (
+    _BuiltinTarget[Literal["numpy"]]
+    | _BuiltinTarget[Literal["casadi"]]
+    | _BuiltinTarget[Literal["jax"]]
+)
 
 
 @fr.system
@@ -42,16 +49,14 @@ def RotationOps() -> None:
     )
 
 
-def _compiled(backend: fr.Backend = fr.backends.numpy):
-    return fr.Compiler(fr.CompilerSpec(backend=backend, cache_policy="off")).compile(
-        cast(fr.PyIrBuilder, RotationOps(name="Root"))
+def _compiled(backend: BuiltinTarget = fr.targets.numpy):
+    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        RotationOps.build("Root"), target=backend
     )
 
 
-def _evaluate(
-    model, *, backend: fr.Backend = fr.backends.numpy, **inputs: np.ndarray
-) -> dict[str, np.ndarray]:
-    if backend is fr.backends.casadi:
+def _evaluate(model, **inputs: np.ndarray) -> dict[str, np.ndarray]:
+    if model.backend.name == "casadi":
         import casadi as ca
 
         dimensions = {"q": 4, "q2": 4, "rpy": 3, "matrix": 9, "vector": 3, "omega": 3}
@@ -211,20 +216,19 @@ def test_normalize_and_inverse_support_nonunit_quaternions(model) -> None:
     ],
 )
 @pytest.mark.parametrize(
-    "backend", [fr.backends.numpy, fr.backends.casadi, fr.backends.jax]
+    "backend", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
 )
 def test_exact_half_turn_quaternion_sign_is_lexicographically_canonical(
-    q: np.ndarray, backend: fr.Backend
+    q: np.ndarray, backend: BuiltinTarget
 ) -> None:
-    if backend is fr.backends.casadi:
+    if backend.name == "casadi":
         pytest.importorskip("casadi")
-    if backend is fr.backends.jax:
+    if backend.name == "jax":
         pytest.importorskip("jax")
     model = _compiled(backend)
     matrix = Rotation.from_quat(q[[1, 2, 3, 0]]).as_matrix()
     values = _evaluate(
         model,
-        backend=backend,
         q=np.array([1.0, 0.0, 0.0, 0.0]),
         q2=np.array([1.0, 0.0, 0.0, 0.0]),
         rpy=np.zeros(3),
@@ -239,11 +243,13 @@ def test_exact_half_turn_quaternion_sign_is_lexicographically_canonical(
 
 
 @pytest.mark.parametrize(
-    "backend", [fr.backends.numpy, fr.backends.casadi, fr.backends.jax]
+    "backend", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
 )
-def test_matrix_conversion_and_euler_jacobians_are_finite(backend) -> None:
-    pytest.importorskip("casadi") if backend is fr.backends.casadi else None
-    pytest.importorskip("jax") if backend is fr.backends.jax else None
+def test_matrix_conversion_and_euler_jacobians_are_finite(
+    backend: BuiltinTarget,
+) -> None:
+    pytest.importorskip("casadi") if backend.name == "casadi" else None
+    pytest.importorskip("jax") if backend.name == "jax" else None
     model = _compiled(backend)
     rpy = np.array([0.31, -0.42, 0.23])
     matrix = Rotation.from_euler("xyz", rpy).as_matrix()
@@ -257,12 +263,12 @@ def test_matrix_conversion_and_euler_jacobians_are_finite(backend) -> None:
         "omega": np.ones(3),
     }
 
-    if backend is fr.backends.numpy:
-        values = _evaluate(model, backend=fr.backends.numpy, **inputs)
+    if backend.name == "numpy":
+        values = _evaluate(model, **inputs)
         assert np.isfinite(values["from_matrix"]).all()
         return
     x = np.r_[matrix.reshape(9, order="C"), rpy]
-    if backend is fr.backends.casadi:
+    if backend.name == "casadi":
         import casadi as ca
 
         m = ca.SX.sym("m", 9)

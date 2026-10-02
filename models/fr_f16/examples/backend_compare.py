@@ -2,20 +2,31 @@
 
 from importlib.util import find_spec
 from time import perf_counter
-from typing import Any, cast
+from typing import TypeVar
 
 import fly_ruler_core as fr
 import numpy as np
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
+ArrayT = TypeVar("ArrayT")
+
+
+def _evaluate(
+    model: fr.CompiledModel[ArrayT], cfg: F16Config
+) -> tuple[np.ndarray, np.ndarray]:
+    x = build_initial_state(model, cfg)
+    u = build_input(model, cfg.initial.control)
+    xdot, _, y, _ = model.continuous_fn(0.0, x, model.xd.build(), u, model.p.default())
+    return (
+        np.asarray(xdot, dtype=float).reshape(-1),
+        np.asarray(y, dtype=float).reshape(-1),
+    )
+
 
 def main() -> None:
     cfg = F16Config.default()
-    backends: list[tuple[str, fr.Backend[Any]]] = [
-        ("numpy", fr.backends.numpy),
-        ("casadi", fr.backends.casadi),
-    ]
+    names = ["numpy", "casadi"]
     if find_spec("jax") is not None:
         fr.configure_jax_runtime(
             fr.JaxRuntimePolicy(
@@ -24,39 +35,28 @@ def main() -> None:
                 enable_x64=True,
             )
         )
-        backends.append(("jax", fr.backends.jax))
+        names.append("jax")
     else:
         print("JAX is not installed; skipping it.")
 
     results: dict[str, tuple[float, np.ndarray, np.ndarray]] = {}
-    for name, backend in backends:
+    for name in names:
         started = perf_counter()
-        model = fr.Compiler(
-            fr.CompilerSpec(backend=backend, integrator="euler", dt=0.01)
-        ).compile(cast(fr.PyIrBuilder, F16System(cfg, name="Root")))
-        x = build_initial_state(model, cfg)
-        u = build_input(model, cfg.initial.control)
-        if name == "casadi":
-            import casadi as ca
-
-            x_sym = ca.SX.sym("x", model.module.n_x)
-            u_sym = ca.SX.sym("u", model.module.n_u)
-            p_sym = ca.SX.sym("p", model.module.n_p)
-            xdot_expr, _, y_expr, _ = model.continuous_fn(
-                0.0, x_sym, ca.SX.zeros(model.module.n_xd), u_sym, p_sym
+        compiler = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01))
+        builder = F16System.build("Root", cfg)
+        if name == "numpy":
+            xdot, y = _evaluate(compiler.compile(builder, target=fr.targets.numpy), cfg)
+        elif name == "casadi":
+            xdot, y = _evaluate(
+                compiler.compile(builder, target=fr.targets.casadi), cfg
             )
-            evaluate = ca.Function(
-                "f16_compare", [x_sym, u_sym, p_sym], [xdot_expr, y_expr]
-            )
-            xdot, y = evaluate(x, u, model.p.default())
         else:
-            xdot, _, y, _ = model.continuous_fn(
-                0.0, x, model.xd.build(), u, model.p.default()
-            )
+            xdot, y = _evaluate(compiler.compile(builder, target=fr.targets.jax), cfg)
+        compile_ms = (perf_counter() - started) * 1000.0
         results[name] = (
-            (perf_counter() - started) * 1000.0,
-            np.asarray(xdot, dtype=float).reshape(-1),
-            np.asarray(y, dtype=float).reshape(-1),
+            compile_ms,
+            xdot,
+            y,
         )
 
     _, xdot_ref, y_ref = results["numpy"]

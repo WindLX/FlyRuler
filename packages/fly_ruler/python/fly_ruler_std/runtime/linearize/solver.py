@@ -6,13 +6,13 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import cast
 
 import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import CompiledModel, NumpyArray
-from fly_ruler_core.runtime.backend import CasadiArray
+from fly_ruler_core import CasadiModel, NumpyArray, VariableInfo
+from fly_ruler_core.runtime.backend import BuildValue, CasadiDMArray
 
 from fly_ruler_std.runtime.trim.solver import _build_slices
 
@@ -33,7 +33,7 @@ class LinearizationSolver:
         ```
     """
 
-    def __init__(self, model: CompiledModel[CasadiArray], spec: LinearizationSpec):
+    def __init__(self, model: CasadiModel, spec: LinearizationSpec):
         """保存模型与规格并校验后端、键名与变量尺寸。
 
         Args:
@@ -61,7 +61,7 @@ class LinearizationSolver:
         ):
             raise TypeError(
                 "LinearizationSolver requires a model compiled with "
-                "CompilerSpec(backend=fr.backends.casadi)."
+                "Compiler.compile(ir, target=fr.targets.casadi)."
             )
 
     def _validate_keys(self) -> None:
@@ -97,22 +97,20 @@ class LinearizationSolver:
     def _compute_sizes(self, category: str) -> dict[str, int]:
         """按类别统计各键在扁平向量里的长度。"""
         if category == "x":
-            plan = self.model.plan.continuous_states_plan
+            infos = self.model.x.infos
         elif category == "xdot":
-            plan = self.model.plan.continuous_tangents_plan
+            infos = self.model.xdot.infos
         elif category == "u":
-            plan = self.model.plan.inputs_plan
+            infos = self.model.u.infos
         elif category == "y":
-            plan = self.model.plan.outputs_plan
+            infos = self.model.y.infos
         elif category == "p":
-            plan = self.model.plan.parameters_plan
+            infos = self.model.p.infos
         elif category == "xd":
-            plan = self.model.plan.discrete_states_plan
+            infos = self.model.xd.infos
         else:
             raise ValueError(f"unknown variable category {category!r}")
-        if plan is None:
-            raise ValueError(f"compiled model has no {category!r} layout plan")
-        return {key: size for _, size, _, key in plan}
+        return {info.path: info.size for info in infos}
 
     def _resolve_keys_and_sizes(self) -> None:
         self.x_keys = list(self.spec.x_keys if self.spec.x_keys else self.model.x.keys)
@@ -147,11 +145,7 @@ class LinearizationSolver:
         x_op_flat = self._build_op_vec(self.model.x.keys, self._x_sizes, self.spec.x_op)
         u_op_flat = self._build_op_vec(self.model.u.keys, self._u_sizes, self.spec.u_op)
         # T = 0 for steady-state linearization
-        n_xd = (
-            self.model.plan.layout.discrete_states.total_size
-            if self.model.plan.layout
-            else 0
-        )
+        n_xd = self.model.n_xd
         t_sym = ca.SX.zeros(1)  # type: ignore
         xd_fixed_sym = ca.SX.zeros(n_xd)  # type: ignore
         p_flat = self._build_param_vec()
@@ -161,15 +155,15 @@ class LinearizationSolver:
         u_sym = ca.SX.sym("u", self.nu_full)  # type: ignore
 
         # 3. call continuous_fn to get symbolic expressions
-        x_dot_raw, _, y_raw, _ = self.model.continuous_fn(
+        symbolic = self.model.sx.continuous_fn(
             t_sym,
             x_sym,
             xd_fixed_sym,
             u_sym,
             p_flat,  # type: ignore
         )
-        x_dot_vec = ca.vec(cast(ca.SX, x_dot_raw))
-        y_vec = ca.vec(cast(ca.SX, y_raw))
+        x_dot_vec = ca.vec(symbolic.xdot)
+        y_vec = ca.vec(symbolic.y)
 
         # 4. slice to selected variables
         x_slices = _build_slices(self.model.x.keys, self._x_sizes)
@@ -286,8 +280,11 @@ class LinearizationSolver:
 
     def _build_param_vec(self) -> NumpyArray:
         """用模型默认值与用户覆盖拼出参数向量。"""
-        overrides: dict[Any, Any] = {
-            key: np.asarray(value, dtype=float)
+        overrides: dict[str | VariableInfo, BuildValue[CasadiDMArray]] = {
+            key: cast(
+                BuildValue[CasadiDMArray],
+                np.asarray(value, dtype=np.float64).reshape(-1),
+            )
             for key, value in self.spec.p_override.items()
         }
         return self.model.to_numpy(self.model.p.build(overrides)).reshape(-1)
@@ -300,22 +297,18 @@ class LinearizationSolver:
     def _get_y_sym(self, x_sym: ca.SX) -> ca.SX:
         """符号化求值 y = h(x, u_op)。"""
         u_sym = ca.SX.sym("u", self.nu_full)  # type: ignore
-        n_xd = (
-            self.model.plan.layout.discrete_states.total_size
-            if self.model.plan.layout
-            else 0
-        )
+        n_xd = self.model.n_xd
         t_sym = ca.SX.zeros(1)  # type: ignore
         xd_fixed_sym = ca.SX.zeros(n_xd)  # type: ignore
         p_flat = self._build_param_vec()
-        _, _, y_raw, _ = self.model.continuous_fn(
+        result = self.model.sx.continuous_fn(
             t_sym,
             x_sym,
             xd_fixed_sym,
             u_sym,
             p_flat,  # type: ignore
         )
-        return ca.vec(cast(ca.SX, y_raw))
+        return ca.vec(result.y)
 
     def _apply_state_mapping(
         self,

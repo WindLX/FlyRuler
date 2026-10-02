@@ -358,7 +358,7 @@ def GroundContact(cfg: GroundContactConfig) -> None:
         )
         fr.output("value", ground_down, dim=(1,), unit="m")
 
-    params = _ground_plane_parameters(name="params")
+    params = _ground_plane_parameters("params")
 
     force_body = fr.math.vector([0.0, 0.0, 0.0])
     moment_body = fr.math.vector([0.0, 0.0, 0.0])
@@ -369,10 +369,10 @@ def GroundContact(cfg: GroundContactConfig) -> None:
     contact_count = position[0] * 0.0
     for contact_cfg in cfg.contacts:
         contact = GroundContactPoint(
+            contact_cfg.name,
             contact_cfg,
             cfg.friction_velocity_scale,
             cfg.enabled,
-            name=contact_cfg.name,
         )
         position >> contact.position
         velocity_body >> contact.velocity_body

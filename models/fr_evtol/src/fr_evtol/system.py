@@ -59,13 +59,13 @@ def eVTOLSystem(config: eVTOLConfig = _DEFAULT_CONFIG) -> None:
 
     # Create the rigid body 6DOF block
     eom = RigidBody6DOFQuaternion(
+        "eom",
         RigidBody6DOFConfig(
             enable_geodetic_output=False,
             mass=config.constants.mass,
             inertia=config.constants.inertia,
             inertia_inv=config.constants.inertia_inv,
         ),
-        name="eom",
     )
 
     # 控制输入接入执行机构；执行机构输出已导出，待推进/气动块接入后再映射成载荷。

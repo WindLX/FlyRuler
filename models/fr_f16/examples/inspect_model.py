@@ -1,7 +1,6 @@
 """导出 F-16 拓扑、生成源码和向量布局。"""
 
 from pathlib import Path
-from typing import cast
 
 import fly_ruler_core as fr
 
@@ -10,15 +9,14 @@ from fr_f16 import F16Config, F16System
 
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
-    builder = cast(fr.PyIrBuilder, F16System(F16Config.default(), name="Root"))
+    builder = F16System.build("Root", F16Config.default())
     model = fr.Compiler(
         fr.CompilerSpec(
-            backend=fr.backends.numpy,
             integrator="rk4",
             dt=0.01,
             artifact_dir=root / "build" / "flyruler",
         )
-    ).compile(builder)
+    ).compile(builder, target=fr.targets.numpy)
     assert model.artifact is not None
 
     print(f"artifact: {model.artifact.path}")

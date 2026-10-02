@@ -24,6 +24,7 @@ def F16Actuator(limits: F16ControlLimits, name: str = "actuator") -> fr.BlockHan
     """
 
     return SimpleActuator(
+        name,
         SimpleActuatorConfig(
             adim=4,
             is_trim=False,
@@ -34,5 +35,4 @@ def F16Actuator(limits: F16ControlLimits, name: str = "actuator") -> fr.BlockHan
             initial_position=[limits.thrust_cmd_limit_bottom, 0.0, 0.0, 0.0],
             expose_params=False,
         ),
-        name=name,
     )

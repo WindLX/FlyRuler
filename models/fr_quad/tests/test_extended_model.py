@@ -6,7 +6,7 @@ import importlib.util
 import shutil
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, TypeVar, cast, overload
 
 import fly_ruler_core as fr
 import numpy as np
@@ -17,18 +17,44 @@ from fr_quad.config import QuadRotorConfig
 from fr_quad.system import QuadSystem, build_initial_state
 
 DT = 0.005
+ArrayT = TypeVar("ArrayT")
+
+
+@overload
+def compile_model(config: QuadRotorConfig) -> fr.CompiledModel[fr.NumpyArray]: ...
+
+
+@overload
+def compile_model(
+    config: QuadRotorConfig, backend: Literal["numpy"]
+) -> fr.CompiledModel[fr.NumpyArray]: ...
+
+
+@overload
+def compile_model(
+    config: QuadRotorConfig, backend: Literal["casadi"]
+) -> fr.CasadiModel: ...
+
+
+@overload
+def compile_model(
+    config: QuadRotorConfig, backend: Literal["jax"]
+) -> fr.CompiledModel[fr.JaxArray]: ...
 
 
 def compile_model(
     config: QuadRotorConfig,
-    backend: fr.Backend[Any] = fr.backends.numpy,
-) -> fr.CompiledModel[Any]:
-    builder = QuadSystem(config, name="Root")
+    backend: Literal["numpy", "casadi", "jax"] = "numpy",
+) -> fr.CompiledModel[fr.NumpyArray] | fr.CasadiModel | fr.CompiledModel[fr.JaxArray]:
+    builder = QuadSystem.build("Root", config)
     if not isinstance(builder, fr.PyIrBuilder):
         raise TypeError("expected top-level QuadSystem builder")
-    return fr.Compiler(
-        fr.CompilerSpec(backend=backend, integrator="rk4", dt=DT)
-    ).compile(builder)
+    compiler = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=DT))
+    if backend == "numpy":
+        return compiler.compile(builder, target=fr.targets.numpy)
+    if backend == "casadi":
+        return compiler.compile(builder, target=fr.targets.casadi)
+    return compiler.compile(builder, target=fr.targets.jax)
 
 
 def model_input(
@@ -96,9 +122,9 @@ def test_extended_layout_uses_complete_paths(model: fr.CompiledModel[Any]) -> No
     assert "Root.aero::thrust_unc" in model.p.keys
     assert "Root.aero::drag_unc" in model.p.keys
     assert "Root.aero::torque_unc" in model.p.keys
-    assert model.module.n_x == 17
-    assert model.module.n_u == 26
-    assert model.module.n_p == 20
+    assert model.n_x == 17
+    assert model.n_u == 26
+    assert model.n_p == 20
 
 
 def test_static_ground_preload_balances_weight(
@@ -316,57 +342,44 @@ def test_numpy_casadi_jax_native_match_extended_dynamics(
 ) -> None:
     if backend_name != "native" and importlib.util.find_spec(backend_name) is None:
         pytest.skip(f"{backend_name} is not installed")
-    reference = compile_model(config, fr.backends.numpy)
+    reference = compile_model(config)
+    candidate: (
+        fr.CompiledModel[fr.NumpyArray]
+        | fr.NativeModel
+        | fr.CasadiModel
+        | fr.CompiledModel[fr.JaxArray]
+    )
     if backend_name == "native":
         if shutil.which("cmake") is None:
             pytest.skip("cmake is not installed")
-        from fly_ruler_core.codegen import NativeCodegenSpec, codegen
-
-        builder = cast(fr.PyIrBuilder, QuadSystem(config, name="Root"))
+        builder = QuadSystem.build("Root", config)
         casadi_model = fr.Compiler(
             fr.CompilerSpec(
-                backend=fr.backends.casadi,
                 integrator="rk4",
                 dt=DT,
                 artifact_dir=tmp_path / "cache",
             )
-        ).compile(builder)
-        candidate = codegen(casadi_model, NativeCodegenSpec())
+        ).compile(builder, target=fr.targets.casadi)
+        candidate = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=DT)).convert(
+            casadi_model, target=fr.targets.NativeTarget()
+        )
+    elif backend_name == "casadi":
+        candidate = compile_model(config, "casadi")
+    elif backend_name == "jax":
+        candidate = compile_model(config, "jax")
     else:
-        if backend_name == "casadi":
-            backend = fr.backends.casadi
-        elif backend_name == "jax":
-            backend = fr.backends.jax
-        else:
-            raise ValueError(f"unsupported backend: {backend_name}")
-        assert isinstance(backend, fr.Backend)
-        candidate = compile_model(config, backend)
+        raise ValueError(f"unsupported backend: {backend_name}")
     noise = np.linspace(-1.0, 1.0, 19)
     wind = np.array([2.0, -1.0, 0.5])
 
-    def evaluate(current: fr.CompiledModel[Any]) -> tuple[np.ndarray, np.ndarray]:
+    def evaluate(
+        current: fr.CompiledModel[ArrayT],
+    ) -> tuple[np.ndarray, np.ndarray]:
         x = build_initial_state(current, config, motor_rpm=0.0)
         u = model_input(current, wind=wind, noise=noise)
         xd = current.xd.build()
         p = current.p.default()
-        if backend_name == "casadi" and current is candidate:
-            import casadi as ca
-
-            x_symbol = ca.SX.sym("x", current.module.n_x)
-            xd_symbol = ca.SX.sym("xd", current.module.n_xd)
-            u_symbol = ca.SX.sym("u", current.module.n_u)
-            p_symbol = ca.SX.sym("p", current.module.n_p)
-            xdot_expr, _xd_expr, y_expr, _effects_expr = current.module.continuous_fn(
-                0.0, x_symbol, xd_symbol, u_symbol, p_symbol
-            )
-            function = ca.Function(
-                "extended_dynamics",
-                [x_symbol, xd_symbol, u_symbol, p_symbol],
-                [xdot_expr, y_expr],
-            )
-            xdot, y = function(x, xd, u, p)
-        else:
-            xdot, _xd, y, _effects = current.continuous_fn(0.0, x, xd, u, p)
+        xdot, _xd, y, _effects = current.continuous_fn(0.0, x, xd, u, p)
         xdot_array = np.asarray(xdot, dtype=float).reshape(-1)
         y_array = np.asarray(y, dtype=float).reshape(-1)
         return xdot_array, y_array

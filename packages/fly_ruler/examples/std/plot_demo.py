@@ -8,7 +8,6 @@
 import argparse
 import tempfile
 from pathlib import Path
-from typing import cast
 
 import fly_ruler_core as fr
 import numpy as np
@@ -32,18 +31,18 @@ def generate_sample_data(output_dir: Path) -> Path:
     @fr.system
     def Sys():
         u = fr.input("control_input", (1,))
-        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="plant")
+        ss = StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))
         u >> ss.u
         fr.export(position=ss.y)
 
-    compiler: fr.Compiler[fr.NumpyArray] = fr.Compiler(
+    compiler: fr.Compiler = fr.Compiler(
         fr.CompilerSpec(
             integrator="euler",
             dt=0.01,
             artifact_dir=output_dir / "build",
         )
     )
-    model = compiler.compile(cast(fr.PyIrBuilder, Sys()))
+    model = compiler.compile(Sys.build("Sys"))
 
     batch_size = 3
     steps = 500

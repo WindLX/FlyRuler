@@ -12,16 +12,12 @@ def test_propulsion_accelerates_toward_throttle_command() -> None:
     @fr.system
     def System() -> None:
         throttle = fr.input("throttle", (1,))
-        propulsion = Propulsion(PropulsionConfig(max_thrust_n=20.0), name="propulsion")
+        propulsion = Propulsion("propulsion", PropulsionConfig(max_thrust_n=20.0))
         throttle >> propulsion.throttle
         fr.export(force_body=propulsion.force_body)
 
-    builder = System(name="Root")
-    if not isinstance(builder, fr.PyIrBuilder):
-        raise TypeError("System must build a top-level system")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="euler", dt=0.01)
-    ).compile(builder)
+    builder = System.build("Root")
+    model = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(builder)
     x0 = model.x.build({"Root.propulsion::thrust_fraction": np.zeros(1)})
     x1, _xd, y, _effects = model.discrete_fn(
         0.0,

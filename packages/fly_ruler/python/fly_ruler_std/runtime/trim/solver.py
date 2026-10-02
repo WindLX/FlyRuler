@@ -5,14 +5,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any, cast
+from typing import cast
 
 import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import CompiledModel, VariableInfo
-from fly_ruler_core.runtime.backend import CasadiArray
+from fly_ruler_core import CasadiModel, CompiledModel, VariableInfo
+from fly_ruler_core.runtime.backend import BuildValue, CasadiDMArray
 
 from .result import TrimResult
 from .spec import TrimSpec
@@ -31,7 +30,7 @@ class TrimSolver:
         ```
     """
 
-    def __init__(self, model: CompiledModel[CasadiArray], spec: TrimSpec):
+    def __init__(self, model: CasadiModel, spec: TrimSpec):
         """保存模型与规格并校验后端、键名与变量尺寸。
 
         Args:
@@ -70,7 +69,7 @@ class TrimSolver:
         ):
             raise TypeError(
                 "TrimSolver requires a model compiled with "
-                "CompilerSpec(backend=fr.backends.casadi)."
+                "Compiler.compile(ir, target=fr.targets.casadi)."
             )
 
     def _validate_keys(self) -> None:
@@ -134,28 +133,27 @@ class TrimSolver:
 
         # 固定离散状态 & 参数
         t_sym = ca.SX.zeros(1)  # type: ignore
-        n_xd = (
-            self.model.plan.layout.discrete_states.total_size
-            if self.model.plan.layout
-            else 0
-        )
+        n_xd = self.model.n_xd
         xd_fixed = ca.SX.zeros(n_xd)  # type: ignore
-        p_values = cast(
-            Mapping[str | VariableInfo, Any],
-            self.spec.param_value,
-        )
-        p_fixed = self.model.p.build(p_values)
+        p_values: dict[str | VariableInfo, BuildValue[CasadiDMArray]] = {
+            key: cast(
+                BuildValue[CasadiDMArray],
+                np.asarray(value, dtype=np.float64).reshape(-1),
+            )
+            for key, value in self.spec.param_value.items()
+        }
+        p_fixed = self.model.to_numpy(self.model.p.build(p_values))
 
         # 2. 调用 continuous_fn → 符号表达式
-        x_dot_raw, _, y_raw, _ = self.model.continuous_fn(
+        symbolic = self.model.sx.continuous_fn(
             t_sym,
             x_sym,
             xd_fixed,
             u_sym,
             p_fixed,
         )
-        x_dot_vec = ca.vec(cast(ca.SX, x_dot_raw))
-        y_vec = ca.vec(cast(ca.SX, y_raw))
+        x_dot_vec = ca.vec(symbolic.xdot)
+        y_vec = ca.vec(symbolic.y)
 
         # 3. 切片映射
         x_slices = _build_slices(self.model.x.keys, self._x_sizes)
@@ -204,25 +202,22 @@ class TrimSolver:
         fixed_states = {
             path for path, value in self.spec.state_value.items() if value is not None
         }
-        layout = self.model.plan.layout
-        if layout is None:
-            raise ValueError("compiled model has no vector layout")
         manifold_segments = [
-            segment
-            for segment in layout.manifold_segments_plan
-            if segment.manifold == "SO3"
+            pair.storage
+            for pair in self.model.state_pairs
+            if pair.storage.manifold == "SO3"
         ]
-        for segment in manifold_segments:
-            if segment.path in fixed_states:
+        for storage in manifold_segments:
+            if storage.path in fixed_states:
                 continue
-            storage = x_sym[segment.storage_start : segment.storage_end]
-            label = f"{segment.path} manifold"
-            if segment.representation == "Quaternion":
-                _add_eq(ca.dot(storage, storage), 1.0, label)
-            elif segment.representation == "RotationMatrix":
-                c0 = ca.vertcat(storage[0], storage[3], storage[6])
-                c1 = ca.vertcat(storage[1], storage[4], storage[7])
-                c2 = ca.vertcat(storage[2], storage[5], storage[8])
+            storage_sym = x_sym[storage.start : storage.stop]
+            label = f"{storage.path} manifold"
+            if storage.representation == "Quaternion":
+                _add_eq(ca.dot(storage_sym, storage_sym), 1.0, label)
+            elif storage.representation == "RotationMatrix":
+                c0 = ca.vertcat(storage_sym[0], storage_sym[3], storage_sym[6])
+                c1 = ca.vertcat(storage_sym[1], storage_sym[4], storage_sym[7])
+                c2 = ca.vertcat(storage_sym[2], storage_sym[5], storage_sym[8])
                 _add_eq(
                     ca.vertcat(
                         ca.dot(c0, c0),
@@ -235,8 +230,8 @@ class TrimSolver:
                 )
             else:
                 raise ValueError(
-                    f"unsupported SO3 representation {segment.representation!r} "
-                    f"for {segment.path}"
+                    f"unsupported SO3 representation {storage.representation!r} "
+                    f"for {storage.path}"
                 )
 
         for key, val in self.spec.state_value.items():
@@ -278,34 +273,34 @@ class TrimSolver:
 
         # 6. 初始猜测
         z0 = _build_z0(self._nx, self._nu, x_slices, u_slices, self.spec)
-        for segment in manifold_segments:
-            storage_slice = slice(segment.storage_start, segment.storage_end)
+        for storage in manifold_segments:
+            storage_slice = storage.slice
             value = z0[storage_slice]
             explicitly_initialized = (
-                segment.path in self.spec.initial_guess or segment.path in fixed_states
+                storage.path in self.spec.initial_guess or storage.path in fixed_states
             )
             if not explicitly_initialized:
-                if segment.representation == "Quaternion":
+                if storage.representation == "Quaternion":
                     z0[storage_slice] = np.array([1.0, 0.0, 0.0, 0.0])
-                elif segment.representation == "RotationMatrix":
+                elif storage.representation == "RotationMatrix":
                     z0[storage_slice] = np.eye(3).reshape(-1)
                 continue
             if not np.isfinite(value).all():
-                raise ValueError(f"SO3 initial value for {segment.path} must be finite")
-            if segment.representation == "Quaternion":
+                raise ValueError(f"SO3 initial value for {storage.path} must be finite")
+            if storage.representation == "Quaternion":
                 norm = float(np.linalg.norm(value))
                 if norm <= 1.0e-12:
                     raise ValueError(
-                        f"SO3 quaternion initial value for {segment.path} "
+                        f"SO3 quaternion initial value for {storage.path} "
                         "must be non-zero"
                     )
-                if segment.path in fixed_states and not np.isclose(
+                if storage.path in fixed_states and not np.isclose(
                     norm, 1.0, rtol=1.0e-8, atol=1.0e-8
                 ):
                     raise ValueError(
-                        f"fixed SO3 quaternion {segment.path} must have unit norm"
+                        f"fixed SO3 quaternion {storage.path} must have unit norm"
                     )
-            elif segment.representation == "RotationMatrix":
+            elif storage.representation == "RotationMatrix":
                 matrix = value.reshape(3, 3)
                 if (
                     np.linalg.norm(matrix[:, 0]) <= 1.0e-12
@@ -313,10 +308,10 @@ class TrimSolver:
                     or np.linalg.norm(np.cross(matrix[:, 0], matrix[:, 1])) <= 1.0e-12
                 ):
                     raise ValueError(
-                        f"SO3 rotation-matrix initial value for {segment.path} "
+                        f"SO3 rotation-matrix initial value for {storage.path} "
                         "must have independent first two columns"
                     )
-                if segment.path in fixed_states and (
+                if storage.path in fixed_states and (
                     not np.allclose(
                         matrix.T @ matrix,
                         np.eye(3),
@@ -328,7 +323,7 @@ class TrimSolver:
                     )
                 ):
                     raise ValueError(
-                        f"fixed SO3 rotation matrix {segment.path} must be "
+                        f"fixed SO3 rotation matrix {storage.path} must be "
                         "right-handed and orthonormal"
                     )
 
@@ -422,18 +417,16 @@ class TrimSolver:
 
 def _compute_sizes(model: CompiledModel, category: str) -> dict[str, int]:
     if category == "x":
-        plan = model.plan.continuous_states_plan
+        infos = model.x.infos
     elif category == "xdot":
-        plan = model.plan.continuous_tangents_plan
+        infos = model.xdot.infos
     elif category == "u":
-        plan = model.plan.inputs_plan
+        infos = model.u.infos
     elif category == "y":
-        plan = model.plan.outputs_plan
+        infos = model.y.infos
     else:
         raise ValueError(f"unknown variable category {category!r}")
-    if plan is None:
-        raise ValueError(f"compiled model has no {category!r} layout plan")
-    return {key: size for _, size, _, key in plan}
+    return {info.path: info.size for info in infos}
 
 
 def _build_slices(keys: list[str], sizes: dict[str, int]) -> dict[str, slice]:

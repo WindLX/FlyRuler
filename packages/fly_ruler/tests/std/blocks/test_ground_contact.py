@@ -9,7 +9,6 @@ import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen import NativeCodegenSpec, codegen
 from fly_ruler_std.blocks.physics import (
     GroundContact,
     GroundContactConfig,
@@ -38,7 +37,7 @@ def compile_ground(
         ],
     )
     return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
-        cast(fr.PyIrBuilder, GroundContact(cfg, name="Root"))
+        cast(fr.PyIrBuilder, GroundContact.build("Root", cfg))
     )
 
 
@@ -101,7 +100,7 @@ def test_ground_plane_parameter_path_and_layout_are_stable(ground_down: float) -
             )
         ],
     )
-    builder = cast(fr.PyIrBuilder, GroundContact(cfg, name="Root"))
+    builder = cast(fr.PyIrBuilder, GroundContact.build("Root", cfg))
 
     assert (
         "Root.params",
@@ -245,41 +244,35 @@ def test_ground_contact_native_matches_casadi(tmp_path: Path) -> None:
     )
     model = fr.Compiler(
         fr.CompilerSpec(
-            backend=fr.backends.casadi,
             integrator="euler",
             dt=0.01,
             artifact_dir=tmp_path / "cache",
         )
-    ).compile(cast(fr.PyIrBuilder, GroundContact(cfg, name="Root")))
-    native = codegen(model, NativeCodegenSpec())
+    ).compile(
+        cast(fr.PyIrBuilder, GroundContact.build("Root", cfg)), target=fr.targets.casadi
+    )
+    native = fr.Compiler().convert(model, target=fr.targets.NativeTarget())
     t_symbol = ca.SX.sym("t")
-    x_symbol = ca.SX.sym("x", model.module.n_x)
-    xd_symbol = ca.SX.sym("xd", model.module.n_xd)
-    u_symbol = ca.SX.sym("u", model.module.n_u)
-    p_symbol = ca.SX.sym("p", model.module.n_p)
+    x_symbol = ca.SX.sym("x", model.n_x)
+    xd_symbol = ca.SX.sym("xd", model.n_xd)
+    u_symbol = ca.SX.sym("u", model.n_u)
+    p_symbol = ca.SX.sym("p", model.n_p)
     expected_fn = ca.Function(
         "ground_contact_native_reference",
         [t_symbol, x_symbol, xd_symbol, u_symbol, p_symbol],
-        [
-            cast(ca.SX, output)
-            for output in model.continuous_fn(
-                t_symbol, x_symbol, xd_symbol, u_symbol, p_symbol
-            )
-        ],
+        list(model.sx.continuous_fn(t_symbol, x_symbol, xd_symbol, u_symbol, p_symbol)),
     )
-    x = model.to_numpy(model.x.build())
-    xd = model.to_numpy(model.xd.build())
-    u = model.to_numpy(
-        model.u.build(
-            {
-                "Root::position": [0.0, 0.0, -0.9],
-                "Root::velocity_body": [2.0, 1.0, 0.5],
-                "Root::dcm": np.eye(3),
-                "Root::omega_body": [0.0, 0.0, 0.1],
-            }
-        )
+    x = native.x.build()
+    xd = native.xd.build()
+    u = native.u.build(
+        {
+            "Root::position": [0.0, 0.0, -0.9],
+            "Root::velocity_body": [2.0, 1.0, 0.5],
+            "Root::dcm": np.eye(3),
+            "Root::omega_body": [0.0, 0.0, 0.1],
+        }
     )
-    p = model.to_numpy(model.p.build())
+    p = native.p.build()
     expected = expected_fn(0.0, x, xd, u, p)
     actual = native.continuous_fn(0.0, x, xd, u, p)
     for actual_value, expected_value in zip(actual, expected, strict=True):

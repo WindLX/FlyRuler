@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core.codegen import NativeCodegenSpec, codegen
 
 
 @fr.block
@@ -18,26 +17,29 @@ def Plant():
 @fr.system
 def System():
     u = fr.input("u", 1)
-    plant = Plant(name="plant")
+    plant = Plant("plant")
     u >> plant.u
     fr.export(y=plant.y)
 
 
 def main() -> None:
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, integrator="rk4", dt=0.01)
-    ).compile(System())
-    x = model.x.build({"Root.plant::x": [1.0]})
-    xd = model.xd.build()
-    u = model.u.build({"Root::u": [0.5]})
-    p = model.p.build()
+    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
+        System.build("System"), target=fr.targets.casadi
+    )
+    x = np.asarray(model.x.build({"Root.plant::x": [1.0]}), dtype=float).reshape(-1)
+    xd = np.asarray(model.xd.build(), dtype=float).reshape(-1)
+    u = np.asarray(model.u.build({"Root::u": [0.5]}), dtype=float).reshape(-1)
+    p = np.asarray(model.p.build(), dtype=float).reshape(-1)
 
-    native = codegen(model, NativeCodegenSpec())
+    compiler = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01))
+    native = compiler.convert(model, target=fr.targets.NativeTarget())
     x_next, _, y, _ = native.discrete_fn(0.0, x, xd, u, p)
     print(f"native artifact: {native.artifact.path if native.artifact else 'memory'}")
     print(f"x_next={x_next}, y={y}")
 
-    batched = codegen(model, NativeCodegenSpec(batch_size=8, num_threads=4))
+    batched = compiler.convert(
+        model, target=fr.targets.NativeBatchTarget(batch_size=8, num_threads=4)
+    )
     result = batched.discrete_fn(
         0.0,
         np.tile(x, (8, 1)),

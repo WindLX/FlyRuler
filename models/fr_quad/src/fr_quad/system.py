@@ -66,27 +66,27 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
 
     # Instantiate each physical subsystem once.  Runtime uncertainty lives in
     # block parameters; nominal configuration remains compile-time data.
-    mass = MassProperties(cfg, name="mass")
+    mass = MassProperties("mass", cfg)
     rb = RigidBody6DOFQuaternion(
-        name="rb",
+        "rb",
         cfg=RigidBody6DOFConfig(
             enable_external_mass=True,
             enable_geodetic_output=False,
         ),
     )
-    rotor = QuadRotorMotor(cfg, name="rotor")
-    aero = QuadRotorAerodynamics(cfg, name="aero")
+    rotor = QuadRotorMotor("rotor", cfg)
+    aero = QuadRotorAerodynamics("aero", cfg)
     gravity = ConstantGravity(
+        "gravity",
         ConstantGravityConfig(
             g0=9.80665,
             enable_external_mass=True,
             mass=[cfg.mass],
         ),
-        name="gravity",
     )
-    wind = ExternalWind(name="wind")
-    ground = cast(fr.SubsystemHandle, GroundContact(cfg.ground, name="ground"))
-    sensor = QuadSensor(cfg.sensor_noise, name="sensor")
+    wind = ExternalWind("wind")
+    ground = cast(fr.SubsystemHandle, GroundContact("ground", cfg.ground))
+    sensor = QuadSensor("sensor", cfg.sensor_noise)
 
     # Propulsion chain: normalized command -> dynamic RPM -> static aero loads.
     motor_cmds >> rotor.motor_cmds
@@ -196,8 +196,8 @@ def build_initial_state(
         cfg = load_config("models/fr_quad/config.toml")
         ir = cast(fr.PyIrBuilder, QuadSystem(cfg, name="Root"))
         model = fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-        ).compile(ir)
+            fr.CompilerSpec(integrator="rk4", dt=0.01)
+        ).compile(ir, target=fr.targets.numpy)
         x0 = build_initial_state(model, cfg, altitude_agl_m=1.0)
         ```
     """

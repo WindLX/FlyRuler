@@ -9,14 +9,12 @@ def main():
     @fr.system
     def Sys():
         u = fr.input("u_in", (1,))
-        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="ss")
+        ss = StateSpace("ss", StateSpace.Config(xdim=2, udim=1, ydim=1))
         u >> ss.u
         fr.export(y_out=ss.y)
 
-    compiler = fr.Compiler(
-        fr.CompilerSpec(integrator="euler", dt=0.1, backend=fr.backends.casadi)
-    )
-    model = compiler.compile(Sys())
+    compiler = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.1))
+    model = compiler.compile(Sys.build("Sys"), target=fr.targets.casadi)
 
     spec = TrimSpec(
         state_derivative={k: 0.0 for k in model.x.keys},

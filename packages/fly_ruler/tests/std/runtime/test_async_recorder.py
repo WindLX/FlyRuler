@@ -13,30 +13,11 @@ from fly_ruler_std.runtime.record import AsyncRecorder, Recorder
 
 class _FakeSpace:
     def __init__(self) -> None:
-        self.infos: list[Any] = []
+        self.infos: tuple[Any, ...] = ()
 
-    def layout_rows(self) -> list[dict[str, object]]:
-        rows: list[dict[str, object]] = []
-        start = 0
-        for info in self.infos:
-            dim = tuple(info.dim)
-            size = int(np.prod(dim)) if dim else 1
-            rows.append(
-                {
-                    "name": info.name,
-                    "path": info.path,
-                    "kind": "",
-                    "dim": dim,
-                    "unit": "",
-                    "description": "",
-                    "default_value": None,
-                    "start": start,
-                    "stop": start + size,
-                    "size": size,
-                }
-            )
-            start += size
-        return rows
+    @property
+    def total_size(self) -> int:
+        return sum(info.size for info in self.infos)
 
     def resolve(self, key: str) -> list[str]:
         for info in self.infos:
@@ -53,14 +34,6 @@ class _FakeModel:
         self.u = _FakeSpace()
         self.p = _FakeSpace()
         self.effects = _FakeSpace()
-        self.plan = SimpleNamespace(
-            continuous_states_plan=[],
-            discrete_states_plan=[],
-            outputs_plan=[],
-            inputs_plan=[],
-            parameters_plan=[],
-            effect_layout=[],
-        )
 
     def dump(self) -> dict[str, str]:
         return {"model": "fake"}
@@ -110,7 +83,16 @@ def test_async_recorder_flattens_mapping_matrices_in_row_major_order(
 ) -> None:
     async def scenario() -> AsyncRecorder[object]:
         model = _fake_model()
-        model.plan.effect_layout = [("Root.block::matrix", 0, 4, (2, 2))]
+        model.effects.infos = (
+            SimpleNamespace(
+                name="Root.block::matrix",
+                path="Root.block::matrix",
+                dim=(2, 2),
+                start=0,
+                size=4,
+                slice=slice(0, 4),
+            ),
+        )
         recorder = AsyncRecorder(model, tmp_path)
         assert recorder.record_nowait(
             step=0,
@@ -189,8 +171,16 @@ def test_async_recorder_context_manager_closes(tmp_path: Path) -> None:
 
 def test_recorder_mapping_input_is_normalized_once(tmp_path: Path) -> None:
     model = _fake_model()
-    model.plan.outputs_plan = [(0, 2, [2], "Root.y")]
-    model.y.infos = [SimpleNamespace(path="Root.y", name="Root.y", dim=(2,))]
+    model.y.infos = (
+        SimpleNamespace(
+            path="Root.y",
+            name="Root.y",
+            dim=(2,),
+            start=0,
+            size=2,
+            slice=slice(0, 2),
+        ),
+    )
     model.y.resolve = lambda key: ["Root.y"] if key == "out" else [key]
 
     recorder = Recorder(model, tmp_path)

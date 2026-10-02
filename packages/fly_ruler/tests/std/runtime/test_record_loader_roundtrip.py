@@ -20,12 +20,12 @@ def test_recorder_loader_roundtrip_resolves_canonical_and_duplicate_paths(
     @fr.system
     def System() -> None:
         fr.input("command", (1,))
-        left = Plant(name="left")
-        right = Plant(name="right")
+        left = Plant("left")
+        right = Plant("right")
         fr.export(left=left.state_out, right=right.state_out)
 
     model: fr.CompiledModel = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        cast(fr.PyIrBuilder, System(name="Root"))
+        cast(fr.PyIrBuilder, System.build("Root"))
     )
     x = model.x.build({"Root.left::x": [1.0, 1.5], "Root.right::x": [2.0, 2.5]})
     u = model.u.build({"Root::command": [3.0]})

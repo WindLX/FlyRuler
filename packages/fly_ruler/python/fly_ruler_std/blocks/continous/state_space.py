@@ -28,7 +28,7 @@ class StateSpaceConfig(BaseModel):
 _DEFAULT_STATE_SPACE_CONFIG = StateSpaceConfig()
 
 
-@fr.block
+@fr.block(config=StateSpaceConfig)
 def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG):
     """构造线性连续状态空间 Block。
 

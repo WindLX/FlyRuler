@@ -47,13 +47,14 @@ def F16Wind(cfg: F16Config) -> None:
     dcm = fr.input("dcm", (3, 3), description="Body-FRD to NED DCM")
     noise = fr.input("noise", (4,), description="Dryden white-noise inputs")
 
-    params = F16WindParameters(cfg, name="params")
+    params = F16WindParameters("params", cfg)
     shear = WindShear(
+        "shear",
         WindShearConfig(runway_altitude=cfg.wind.runway_altitude, expose_params=False),
-        name="shear",
     )
-    steady = SteadyWind(SteadyWindConfig(enable_wind_shear=True), name="steady")
+    steady = SteadyWind("steady", SteadyWindConfig(enable_wind_shear=True))
     dryden = DrydenTurbulence(
+        "dryden",
         DrydenConfig(
             wind_speed_low=cfg.wind.wind_speed_low,
             scale_length_high=cfg.wind.scale_length_high,
@@ -64,7 +65,6 @@ def F16Wind(cfg: F16Config) -> None:
             minimum_airspeed=0.1,
             minimum_scale_length=0.1,
         ),
-        name="dryden",
     )
 
     airspeed = fr.math.vector([fr.math.smooth_norm(velocity, epsilon=1.0e-3)])

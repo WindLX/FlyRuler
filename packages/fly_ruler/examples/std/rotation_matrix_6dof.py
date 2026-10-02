@@ -1,7 +1,5 @@
 """Integrate a rigid body whose SO3 attitude is stored as a rotation matrix."""
 
-from typing import cast
-
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_std.blocks.physics import RigidBody6DOFConfig, RigidBody6DOFMatrix
@@ -12,7 +10,7 @@ def RigidBodySystem():
     force = fr.input("force", (3,))
     moment = fr.input("moment", (3,))
     body = RigidBody6DOFMatrix(
-        RigidBody6DOFConfig(enable_geodetic_output=False), name="body"
+        "body", RigidBody6DOFConfig(enable_geodetic_output=False)
     )
     force >> body.force_body
     moment >> body.moment_body
@@ -21,7 +19,7 @@ def RigidBodySystem():
 
 model: fr.CompiledModel = fr.Compiler(
     fr.CompilerSpec(integrator="rk4", so3_integrator="rkmk", dt=0.01)
-).compile(cast(fr.PyIrBuilder, RigidBodySystem()))
+).compile(RigidBodySystem.build("RigidBodySystem"))
 x = model.x.build(
     {
         "Root.body::rotation_matrix": np.eye(3),

@@ -26,6 +26,7 @@ def eVTOLActuator(limits: eVTOLControlLimits, name: str = "actuator") -> fr.Bloc
     """
 
     return SimpleActuator(
+        name,
         SimpleActuatorConfig(
             adim=4,
             is_trim=False,
@@ -36,5 +37,4 @@ def eVTOLActuator(limits: eVTOLControlLimits, name: str = "actuator") -> fr.Bloc
             initial_position=[limits.thrust_cmd_limit_bottom, 0.0, 0.0, 0.0],
             expose_params=False,
         ),
-        name=name,
     )

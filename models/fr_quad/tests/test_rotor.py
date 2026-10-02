@@ -17,9 +17,9 @@ def rotor_config() -> QuadRotorConfig:
 def _compile(ir: fr.PyIrBuilder | fr.SubsystemHandle):
     if not isinstance(ir, fr.PyIrBuilder):
         raise TypeError("expected a top-level system builder")
-    return fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="euler", dt=0.01)
-    ).compile(ir)
+    return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
+        ir, target=fr.targets.numpy
+    )
 
 
 @pytest.fixture
@@ -28,12 +28,12 @@ def aero_model(rotor_config: QuadRotorConfig):
     def Sys():
         rpms = fr.input("motor_rpms", (4,))
         vel = fr.input("vel_air_body", (3,))
-        aero = QuadRotorAerodynamics(rotor_config, name="aero")
+        aero = QuadRotorAerodynamics("aero", rotor_config)
         fr.connect(rpms, aero.motor_rpms)
         fr.connect(vel, aero.vel_air_body)
         fr.export(force=aero.force_body, moment=aero.moment_body)
 
-    return _compile(Sys(name="aero_test"))
+    return _compile(Sys.build("aero_test"))
 
 
 def _aero_moment(model: fr.CompiledModel, motor_rpms: np.ndarray) -> np.ndarray:
@@ -55,11 +55,11 @@ class TestQuadRotorMotor:
         @fr.system
         def Sys():
             cmd = fr.input("motor_cmds", (4,))
-            rotor = QuadRotorMotor(rotor_config, name="rotor")
+            rotor = QuadRotorMotor("rotor", rotor_config)
             fr.connect(cmd, rotor.motor_cmds)
             fr.export(rpm=rotor.motor_rpms_out)
 
-        ir = Sys(name="motor_test")
+        ir = Sys.build("motor_test")
         model = _compile(ir)
         assert model is not None
 
@@ -69,14 +69,14 @@ class TestQuadRotorMotor:
         @fr.system
         def Sys():
             cmd = fr.input("motor_cmds", (4,))
-            rotor = QuadRotorMotor(rotor_config, name="rotor")
+            rotor = QuadRotorMotor("rotor", rotor_config)
             fr.connect(cmd, rotor.motor_cmds)
             fr.export(rpm=rotor.motor_rpms_out)
 
-        ir = Sys(name="motor_test")
+        ir = Sys.build("motor_test")
         model = _compile(ir)
-        assert model.module.n_x == 4  # 4 motor RPMs
-        assert model.module.n_u == 4  # 4 motor commands
+        assert model.n_x == 4  # 4 motor RPMs
+        assert model.n_u == 4  # 4 motor commands
 
     def test_full_throttle_compiles_and_runs(
         self, rotor_config: QuadRotorConfig
@@ -84,11 +84,11 @@ class TestQuadRotorMotor:
         @fr.system
         def Sys():
             cmd = fr.input("motor_cmds", (4,))
-            rotor = QuadRotorMotor(rotor_config, name="rotor")
+            rotor = QuadRotorMotor("rotor", rotor_config)
             fr.connect(cmd, rotor.motor_cmds)
             fr.export(rpm=rotor.motor_rpms_out)
 
-        ir = Sys(name="motor_test")
+        ir = Sys.build("motor_test")
         model = _compile(ir)
 
         x0 = model.x.build(
@@ -110,11 +110,11 @@ class TestQuadRotorMotor:
         @fr.system
         def Sys():
             cmd = fr.input("motor_cmds", (4,))
-            rotor = QuadRotorMotor(rotor_config, name="rotor")
+            rotor = QuadRotorMotor("rotor", rotor_config)
             fr.connect(cmd, rotor.motor_cmds)
             fr.export(rpm=rotor.motor_rpms_out)
 
-        model = _compile(Sys(name="motor_test"))
+        model = _compile(Sys.build("motor_test"))
         x = model.x.build({"Root.rotor::motor_rpms": np.zeros(4)})
         u = model.u.build({"Root::motor_cmds": -np.ones(4)})
         xdot, _xd, _y, _effects = model.continuous_fn(
@@ -179,18 +179,18 @@ class TestQuadRotorAerodynamics:
         @fr.system
         def Sys() -> None:
             velocity = fr.input("velocity", (3,))
-            aero = QuadRotorAerodynamics(rotor_config, name="aero")
+            aero = QuadRotorAerodynamics("aero", rotor_config)
             fr.math.vector([0.0] * 4) >> aero.motor_rpms
             velocity >> aero.vel_air_body
             fr.export(force=aero.force_body)
 
-        builder = Sys(name="Root")
+        builder = Sys.build("Root")
         assert isinstance(builder, fr.PyIrBuilder)
-        model = fr.Compiler(
-            fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-        ).compile(builder)
+        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+            builder, target=fr.targets.casadi
+        )
         velocity = ca.SX.sym("velocity", 3)
-        _, _, force, _ = model.continuous_fn(
+        _, _, force, _ = model.sx.continuous_fn(
             0.0, ca.SX.zeros(0), ca.SX.zeros(0), velocity, model.p.default()
         )
         derivative = ca.Function(

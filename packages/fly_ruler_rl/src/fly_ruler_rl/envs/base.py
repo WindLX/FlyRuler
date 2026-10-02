@@ -1,16 +1,17 @@
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar, cast
+from tempfile import TemporaryDirectory
+from typing import Generic, TypeVar
 
 import jax
-import jax.numpy as jnp
-import numpy as np
-from fly_ruler_core import Backend, CompiledModel
-from fly_ruler_core.artifacts import StepFn
+from fly_ruler_core import Backend, BatchModel, CompiledModel, JaxArray, NumpyArray
+from fly_ruler_core.runtime.functions import DiscreteFn, StepFn
+from fly_ruler_core.runtime.model import ModelDescription
 
-ArrayT = TypeVar("ArrayT", np.ndarray, jnp.ndarray)
+ArrayT = TypeVar("ArrayT", NumpyArray, JaxArray)
+ScalarFactory = Callable[[float | int], ArrayT]
 
 
 @jax.tree_util.register_pytree_node_class
@@ -92,32 +93,67 @@ class State(Generic[ArrayT]):
         )
 
 
-def _scalar(backend: Backend[ArrayT], value: float | int) -> ArrayT:
-    if backend.name == "jax":
-        return cast(ArrayT, cast(object, jnp.asarray(value)))
-    return cast(ArrayT, cast(object, np.asarray(value)))
+@dataclass(frozen=True)
+class EnvironmentRuntime(Generic[ArrayT]):
+    description: ModelDescription
+    continuous_fn: StepFn[ArrayT]
+    discrete_fn: DiscreteFn[ArrayT]
+    backend: Backend[ArrayT]
+    default_parameters: Callable[[], ArrayT]
+    scalar: ScalarFactory[ArrayT]
+    dt: float
+    batch_size: int | None = None
+    owner: TemporaryDirectory[str] | None = None
+
+    def __post_init__(self) -> None:
+        if self.batch_size is not None and self.batch_size < 1:
+            raise ValueError("EnvironmentRuntime.batch_size must be at least 1")
 
 
-class FlyRulerEnv(Generic[ArrayT], ABC):
+def scalar_runtime[ArrayT: (NumpyArray, JaxArray)](
+    model: CompiledModel[ArrayT],
+    scalar: ScalarFactory[ArrayT],
+    *,
+    owner: TemporaryDirectory[str] | None = None,
+) -> EnvironmentRuntime[ArrayT]:
+    return EnvironmentRuntime(
+        description=model.description,
+        continuous_fn=model.continuous_fn,
+        discrete_fn=model.discrete_fn,
+        backend=model.backend,
+        default_parameters=model.p.default,
+        scalar=scalar,
+        dt=model.dt,
+        owner=owner,
+    )
+
+
+def batch_runtime(
+    model: BatchModel, scalar: ScalarFactory[NumpyArray]
+) -> EnvironmentRuntime[NumpyArray]:
+    return EnvironmentRuntime(
+        description=model.description,
+        continuous_fn=model.continuous_fn,
+        discrete_fn=model.discrete_fn,
+        backend=model.backend,
+        default_parameters=model.p.default,
+        scalar=scalar,
+        dt=model.dt,
+        batch_size=model.batch_size,
+        owner=model._runtime_owner,
+    )
+
+
+class FlyRulerEnv(Generic[ArrayT]):
     """Stateless single-environment RL interface."""
 
     array_type: type[ArrayT]
 
-    def __init__(self, model: CompiledModel[Any], array_type: type[ArrayT]):
-        self._model = model
-        self._dt = model.dt
+    def __init__(self, runtime: EnvironmentRuntime[ArrayT], array_type: type[ArrayT]):
+        if runtime.batch_size is not None:
+            raise ValueError("FlyRulerEnv requires a scalar runtime")
+        self._runtime: EnvironmentRuntime[ArrayT] = runtime
         self.array_type = array_type
-        self._continuous_fn: StepFn[ArrayT]
-        self._discrete_step: Any
-        self._backend: Backend[ArrayT]
-        self._continuous_fn, self._discrete_step, self._backend = self._init_fns(model)
-
-    @abstractmethod
-    def _init_fns(
-        self, model: CompiledModel[Any]
-    ) -> tuple[StepFn[ArrayT], Any, Backend[ArrayT]]:
-        """Return ``(continuous_fn, discrete_step, backend)``."""
-        ...
 
     def reset(
         self,
@@ -128,76 +164,73 @@ class FlyRulerEnv(Generic[ArrayT], ABC):
         u: ArrayT | None = None,
         custom_data: dict[str, ArrayT] | None = None,
     ) -> State[ArrayT]:
-        backend = self._backend
+        backend = self._runtime.backend
+        spaces = self._runtime.description.spaces
 
         if x is None:
-            x = backend.zeros((self._model.n_x,))
+            x = backend.zeros((spaces["x"].total_size,))
         if xd is None:
-            xd = backend.zeros((self._model.n_xd,))
+            xd = backend.zeros((spaces["xd"].total_size,))
         if p is None:
-            p = self._model.p.default()
+            p = self._runtime.default_parameters()
         if u is None:
-            u = backend.zeros((self._model.n_u,))
+            u = backend.zeros((spaces["u"].total_size,))
 
-        t0 = _scalar(backend, 0.0)
-        _xdot, _xd_next, y, effects = self._continuous_fn(t0, x, xd, u, p)
+        t0 = self._runtime.scalar(0.0)
+        result = self._runtime.continuous_fn(t0, x, xd, u, p)
 
         return State(
-            step_count=_scalar(backend, 0),
+            step_count=self._runtime.scalar(0),
             t=t0,
             x=x,
             xd=xd,
             p=p,
             u=u,
-            y=y,
-            effects=effects,
+            y=result.y,
+            effects=result.effects,
             custom_data=custom_data,
         )
 
     def step(
         self, state: State[ArrayT], u: ArrayT
-    ) -> tuple[State[ArrayT], dict[str, Any]]:
-        t_next = state.t + self._dt
-        x_next, xd_next, y, effects = self._discrete_step(
-            state.t, state.x, state.xd, u, state.p
-        )
+    ) -> tuple[State[ArrayT], dict[str, ArrayT]]:
+        t_next = state.t + self._runtime.dt
+        result = self._runtime.discrete_fn(state.t, state.x, state.xd, u, state.p)
 
         return State(
             step_count=state.step_count + 1,
             t=t_next,
-            x=x_next,
-            xd=xd_next,
+            x=result.x_next,
+            xd=result.xd_next,
             p=state.p,
             u=u,
-            y=y,
-            effects=effects,
+            y=result.y,
+            effects=result.effects,
             custom_data=state.custom_data,
-        ), {"effects": effects}
+        ), {"effects": result.effects}
 
 
-class FlyRulerVectorizedEnv(Generic[ArrayT], ABC):
+class FlyRulerVectorizedEnv(Generic[ArrayT]):
     """Stateless vectorized RL environment."""
 
     array_type: type[ArrayT]
 
     def __init__(
-        self, model: CompiledModel[Any], num_envs: int, array_type: type[ArrayT]
+        self,
+        runtime: EnvironmentRuntime[ArrayT],
+        num_envs: int,
+        array_type: type[ArrayT],
     ):
-        self._model = model
-        self._dt = model.dt
+        if num_envs < 1:
+            raise ValueError("num_envs must be at least 1")
+        if runtime.batch_size != num_envs:
+            raise ValueError(
+                f"runtime batch size {runtime.batch_size} does not match "
+                f"num_envs {num_envs}"
+            )
+        self._runtime: EnvironmentRuntime[ArrayT] = runtime
         self._num_envs = num_envs
         self.array_type = array_type
-        self._continuous_fn: StepFn[ArrayT]
-        self._discrete_step: Any
-        self._backend: Backend[ArrayT]
-        self._continuous_fn, self._discrete_step, self._backend = self._init_fns(model)
-
-    @abstractmethod
-    def _init_fns(
-        self, model: CompiledModel[Any]
-    ) -> tuple[StepFn[ArrayT], Any, Backend[ArrayT]]:
-        """Return ``(continuous_fn, discrete_step, backend)``."""
-        ...
 
     def reset(
         self,
@@ -208,51 +241,48 @@ class FlyRulerVectorizedEnv(Generic[ArrayT], ABC):
         u: ArrayT | None = None,
         custom_data: dict[str, ArrayT] | None = None,
     ) -> State[ArrayT]:
-        backend = self._backend
+        backend = self._runtime.backend
         n = self._num_envs
+        spaces = self._runtime.description.spaces
 
         if x is None:
-            x = backend.zeros((n, self._model.n_x))
+            x = backend.zeros((n, spaces["x"].total_size))
         if xd is None:
-            xd = backend.zeros((n, self._model.n_xd))
+            xd = backend.zeros((n, spaces["xd"].total_size))
         if p is None:
-            p_single = self._model.p.default()
-            p = backend.concatenate([p_single for _ in range(n)], axis=0)
-            p = backend.reshape(p, (n, self._model.n_p))
+            p = self._runtime.default_parameters()
         if u is None:
-            u = backend.zeros((n, self._model.n_u))
+            u = backend.zeros((n, spaces["u"].total_size))
 
-        t0 = _scalar(backend, 0.0)
-        _xdot, _xd_next, y, effects = self._continuous_fn(t0, x, xd, u, p)
+        t0 = self._runtime.scalar(0.0)
+        result = self._runtime.continuous_fn(t0, x, xd, u, p)
 
         return State(
-            step_count=_scalar(backend, 0),
+            step_count=self._runtime.scalar(0),
             t=t0,
             x=x,
             xd=xd,
             p=p,
             u=u,
-            y=y,
-            effects=effects,
+            y=result.y,
+            effects=result.effects,
             custom_data=custom_data,
         )
 
     def step(
         self, state: State[ArrayT], u: ArrayT
-    ) -> tuple[State[ArrayT], dict[str, Any]]:
-        t_next = state.t + self._dt
-        x_next, xd_next, y, effects = self._discrete_step(
-            state.t, state.x, state.xd, u, state.p
-        )
+    ) -> tuple[State[ArrayT], dict[str, ArrayT]]:
+        t_next = state.t + self._runtime.dt
+        result = self._runtime.discrete_fn(state.t, state.x, state.xd, u, state.p)
 
         return State(
             step_count=state.step_count + 1,
             t=t_next,
-            x=x_next,
-            xd=xd_next,
+            x=result.x_next,
+            xd=result.xd_next,
             p=state.p,
             u=u,
-            y=y,
-            effects=effects,
+            y=result.y,
+            effects=result.effects,
             custom_data=state.custom_data,
-        ), {"effects": effects}
+        ), {"effects": result.effects}

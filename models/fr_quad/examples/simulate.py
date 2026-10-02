@@ -1,7 +1,6 @@
 """运行一段短的 fr_quad 仿真并用 Recorder 保存。"""
 
 from pathlib import Path
-from typing import cast
 
 import fly_ruler_core as fr
 import numpy as np
@@ -13,9 +12,9 @@ from fr_quad import QuadSystem, build_initial_state, load_config
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     cfg = load_config(root / "config.toml")
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-    ).compile(cast(fr.PyIrBuilder, QuadSystem(cfg, name="Root")))
+    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
+        QuadSystem.build("Root", cfg), target=fr.targets.numpy
+    )
     x = build_initial_state(model, cfg, altitude_agl_m=1.0)
     xd = model.xd.build()
     u = model.u.build(

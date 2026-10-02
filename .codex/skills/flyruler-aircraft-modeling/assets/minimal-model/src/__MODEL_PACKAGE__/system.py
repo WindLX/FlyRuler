@@ -23,28 +23,28 @@ def AircraftSystem(cfg: AircraftConfig = _DEFAULT_CONFIG) -> None:
 
     throttle = fr.input("throttle", (1,), description="Normalized throttle [0, 1]")
     propulsion = Propulsion(
+        "propulsion",
         PropulsionConfig(
             max_thrust_n=cfg.max_thrust_n,
             time_constant_s=cfg.propulsion_time_constant_s,
         ),
-        name="propulsion",
     )
     eom = RigidBody6DOFQuaternion(
+        "eom",
         RigidBody6DOFConfig(
             enable_geodetic_output=False,
             mass=cfg.mass_kg,
             inertia=cfg.inertia_kg_m2,
             inertia_inv=cfg.inertia_inv_kg_m2,
         ),
-        name="eom",
     )
     gravity = ConstantGravity(
+        "gravity",
         ConstantGravityConfig(
             g0=9.80665,
             enable_external_mass=False,
             mass=[cfg.mass_kg],
         ),
-        name="gravity",
     )
 
     throttle >> propulsion.throttle
@@ -64,7 +64,7 @@ def AircraftSystem(cfg: AircraftConfig = _DEFAULT_CONFIG) -> None:
 
 
 def build_initial_state(
-    model: fr.CompiledModel[np.ndarray],
+    model: fr.CompiledModel[fr.NumpyArray],
     cfg: AircraftConfig = _DEFAULT_CONFIG,
 ) -> np.ndarray:
     """Build a level, stationary initial state using full FlyRuler paths."""

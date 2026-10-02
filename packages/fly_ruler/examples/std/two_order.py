@@ -17,12 +17,12 @@ def main():
     @fr.system
     def Sys():
         u = fr.input("control_input", (1,))
-        ss = StateSpace(StateSpace.Config(xdim=2, udim=1, ydim=1), name="plant")
+        ss = StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))
         u >> ss.u
         fr.export(position=ss.y)
 
     compiler = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01))
-    model = compiler.compile(Sys())
+    model = compiler.compile(Sys.build("Sys"))
 
     p = model.p.build({"A": A_np, "B": B_np, "C": C_np, "D": D_np})
     x = model.x.build({"x": np.array([1.0, 0.0])})

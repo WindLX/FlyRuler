@@ -1,50 +1,50 @@
 from __future__ import annotations
 
-from typing import Any, cast
-
 import fly_ruler_core as fr
+import jax
 import jax.numpy as jnp
-from fly_ruler_core import Backend, CompiledModel
-from fly_ruler_core.artifacts import StepFn
+from fly_ruler_core import CompiledModel, JaxArray
 
-from .base import FlyRulerEnv, FlyRulerVectorizedEnv
+from .base import (
+    EnvironmentRuntime,
+    FlyRulerEnv,
+    FlyRulerVectorizedEnv,
+    scalar_runtime,
+)
 
 
-class JaxEnv(FlyRulerEnv[jnp.ndarray]):
+class JaxEnv(FlyRulerEnv[JaxArray]):
     """单环境 JAX backend."""
 
-    def __init__(self, model: CompiledModel[jnp.ndarray]):
+    def __init__(self, model: CompiledModel[JaxArray]):
         if model.backend is not fr.backends.jax:
             raise TypeError(f"JaxEnv requires jax backend, got {model.backend.name}")
-        super().__init__(model, array_type=jnp.ndarray)
-
-    def _init_fns(
-        self, model: CompiledModel[Any]
-    ) -> tuple[StepFn[jnp.ndarray], Any, Backend[jnp.ndarray]]:
-        return (
-            cast(StepFn[jnp.ndarray], model.continuous_fn),
-            cast(StepFn[jnp.ndarray], model.discrete_fn),
-            fr.backends.jax,
+        super().__init__(
+            scalar_runtime(model, lambda value: jnp.asarray(value)),
+            array_type=jax.Array,
         )
 
 
-class JaxVectorizedEnv(FlyRulerVectorizedEnv[jnp.ndarray]):
+class JaxVectorizedEnv(FlyRulerVectorizedEnv[JaxArray]):
     """向量化 JAX backend，使用 jax.vmap."""
 
-    def __init__(self, model: CompiledModel[jnp.ndarray], num_envs: int):
+    def __init__(self, model: CompiledModel[JaxArray], num_envs: int):
         if model.backend is not fr.backends.jax:
             raise TypeError(
                 f"JaxVectorizedEnv requires jax backend, got {model.backend.name}"
             )
-        super().__init__(model, num_envs=num_envs, array_type=jnp.ndarray)
-
-    def _init_fns(
-        self, model: CompiledModel[Any]
-    ) -> tuple[StepFn[jnp.ndarray], Any, Backend[jnp.ndarray]]:
-        import jax
-
-        return (
-            jax.vmap(model.continuous_fn, in_axes=(None, 0, 0, 0, 0)),
-            jax.vmap(model.discrete_fn, in_axes=(None, 0, 0, 0, 0)),
-            fr.backends.jax,
+        continuous_fn = jax.vmap(model.continuous_fn, in_axes=(None, 0, 0, 0, 0))
+        discrete_fn = jax.vmap(model.discrete_fn, in_axes=(None, 0, 0, 0, 0))
+        runtime = EnvironmentRuntime(
+            description=model.description,
+            continuous_fn=continuous_fn,
+            discrete_fn=discrete_fn,
+            backend=fr.backends.jax,
+            default_parameters=lambda: jnp.broadcast_to(
+                model.p.default(), (num_envs, model.n_p)
+            ),
+            scalar=lambda value: jnp.asarray(value),
+            dt=model.dt,
+            batch_size=num_envs,
         )
+        super().__init__(runtime, num_envs=num_envs, array_type=jax.Array)

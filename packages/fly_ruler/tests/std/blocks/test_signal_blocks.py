@@ -35,16 +35,16 @@ def _compile(builder) -> "fr.CompiledModel":
 def test_gravity_definitions_are_signal_blocks() -> None:
     @fr.system
     def Sys():
-        gravity = ConstantGravity(name="gravity")
+        gravity = ConstantGravity("gravity")
         fr.export(g_ned=gravity.g_ned)
 
-    model = _compile(Sys())
-    iface = model.plan.block_interface("Root.gravity")
+    model = _compile(Sys.build("Sys"))
+    iface = model.inspect.raw_plan.block_interface("Root.gravity")
     assert iface is not None
     assert "g_ned" in iface.outputs
     assert "g0" in iface.params
     assert "mass" in iface.params
-    srcs = model.plan.output_sources("Root.gravity")
+    srcs = model.inspect.raw_plan.output_sources("Root.gravity")
     assert srcs is not None
     assert srcs["g_ned"] == "state"
 
@@ -53,13 +53,13 @@ def test_gravity_definitions_are_signal_blocks() -> None:
         lla = fr.input("lla", (3,))
         mass = fr.input("mass", (1,))
         cfg = WGS84GravityConfig(enable_external_mass=True)
-        gravity = WGS84Gravity(cfg, name="gravity")
+        gravity = WGS84Gravity("gravity", cfg)
         lla >> gravity.lla
         mass >> gravity.mass
         fr.export(g_ned=gravity.g_ned)
 
-    ext_model = _compile(ExtSys())
-    ext_iface = ext_model.plan.block_interface("Root.gravity")
+    ext_model = _compile(ExtSys.build("ExtSys"))
+    ext_iface = ext_model.inspect.raw_plan.block_interface("Root.gravity")
     assert ext_iface is not None
     assert "lla" in ext_iface.inputs
     assert "mass" in ext_iface.inputs
@@ -68,10 +68,10 @@ def test_gravity_definitions_are_signal_blocks() -> None:
 def test_constant_gravity_compiles() -> None:
     @fr.system
     def Sys():
-        gravity = ConstantGravity(name="gravity")
+        gravity = ConstantGravity("gravity")
         fr.export(g_ned=gravity.g_ned)
 
-    model = _compile(Sys())
+    model = _compile(Sys.build("Sys"))
     _, _, y, effect = model.continuous_fn(
         np.array([0.0]),
         model.x.build(),
@@ -89,8 +89,8 @@ def test_quaternion_and_matrix_rigid_body_trajectories_match() -> None:
         force = fr.input("force", (3,))
         moment = fr.input("moment", (3,))
         cfg = RigidBody6DOFConfig(enable_geodetic_output=False)
-        quat_body = RigidBody6DOFQuaternion(cfg, name="quat_body")
-        matrix_body = RigidBody6DOFMatrix(cfg, name="matrix_body")
+        quat_body = RigidBody6DOFQuaternion("quat_body", cfg)
+        matrix_body = RigidBody6DOFMatrix("matrix_body", cfg)
         force >> quat_body.force_body
         force >> matrix_body.force_body
         moment >> quat_body.moment_body
@@ -99,7 +99,7 @@ def test_quaternion_and_matrix_rigid_body_trajectories_match() -> None:
 
     model: fr.CompiledModel = fr.Compiler(
         fr.CompilerSpec(integrator="rk4", dt=0.01, so3_integrator="rkmk")
-    ).compile(cast(fr.PyIrBuilder, Sys()))
+    ).compile(cast(fr.PyIrBuilder, Sys.build("Sys")))
     x = model.x.build(
         {
             "Root.quat_body::pos_ned": np.zeros(3),
@@ -134,11 +134,11 @@ def test_wgs84_gravity_compiles() -> None:
     @fr.system
     def Sys():
         lla = fr.input("lla", (3,))
-        gravity = WGS84Gravity(name="gravity")
+        gravity = WGS84Gravity("gravity")
         lla >> gravity.lla
         fr.export(g_ned=gravity.g_ned)
 
-    model = _compile(Sys())
+    model = _compile(Sys.build("Sys"))
     u = model.u.build({"lla": np.array([0.0, 0.0, 0.0])})
     _, _, y, _ = model.continuous_fn(
         np.array([0.0]), model.x.build(), model.xd.build(), u, model.p.build()
@@ -152,11 +152,11 @@ def test_state_space_compiles() -> None:
     @fr.system
     def Sys():
         u = fr.input("u", (1,))
-        plant = StateSpace(cfg, name="plant")
+        plant = StateSpace("plant", cfg)
         u >> plant.u
         fr.export(y=plant.y)
 
-    model = _compile(Sys())
+    model = _compile(Sys.build("Sys"))
     x = model.x.build({"x": np.array([1.0, 2.0])})
     u = model.u.build({"u": np.array([0.5])})
     p = model.p.build(
@@ -177,11 +177,11 @@ def test_memory_and_delay_compile() -> None:
     @fr.system
     def MemorySys():
         u = fr.input("u", (1,))
-        mem = Memory(MemoryConfig(shape=(1,)), name="mem")
+        mem = Memory("mem", MemoryConfig(shape=(1,)))
         u >> mem.input
         fr.export(y=mem.output)
 
-    memory = _compile(MemorySys())
+    memory = _compile(MemorySys.build("MemorySys"))
     _, xd_next, y, _ = memory.continuous_fn(
         np.array([0.0]),
         memory.x.build(),
@@ -195,11 +195,11 @@ def test_memory_and_delay_compile() -> None:
     @fr.system
     def DelaySys():
         u = fr.input("u", (1,))
-        delay = Delay(DelayConfig(shape=(1,), steps=2), name="delay")
+        delay = Delay("delay", DelayConfig(shape=(1,), steps=2))
         u >> delay.u
         fr.export(y=delay.y)
 
-    delay_model = _compile(DelaySys())
+    delay_model = _compile(DelaySys.build("DelaySys"))
     _, xd_next, y, _ = delay_model.continuous_fn(
         np.array([0.0]),
         delay_model.x.build(),
@@ -217,11 +217,11 @@ def test_simple_actuator_compiles() -> None:
     @fr.system
     def Sys():
         command = fr.input("command", (1,))
-        actuator = SimpleActuator(cfg, name="actuator")
+        actuator = SimpleActuator("actuator", cfg)
         command >> actuator.command
         fr.export(position=actuator.position_out)
 
-    model = _compile(Sys())
+    model = _compile(Sys.build("Sys"))
     xdot, _, y, _ = model.continuous_fn(
         np.array([0.0]),
         model.x.build({"position": np.array([0.0])}),
@@ -248,12 +248,12 @@ def test_simple_actuator_can_use_config_constants() -> None:
     @fr.system
     def Sys():
         command = fr.input("command", (1,))
-        actuator = SimpleActuator(cfg, name="actuator")
+        actuator = SimpleActuator("actuator", cfg)
         command >> actuator.command
         fr.export(position=actuator.position_out)
 
-    model = _compile(Sys())
-    assert model.module.n_p == 0
+    model = _compile(Sys.build("Sys"))
+    assert model.n_p == 0
     xdot, _, _, _ = model.continuous_fn(
         np.array([0.0]),
         model.x.build({"position": np.array([0.0])}),
@@ -271,8 +271,8 @@ def test_wind_blocks_compose_with_scalar_inputs() -> None:
         DCM = fr.input("DCM", (3, 3))
         ws = fr.input("wind_speed", (1,))
         wd = fr.input("wind_direction", (1,))
-        shear = WindShear(WindShearConfig(expose_params=False), name="shear")
-        steady = SteadyWind(SteadyWindConfig(enable_wind_shear=True), name="steady")
+        shear = WindShear("shear", WindShearConfig(expose_params=False))
+        steady = SteadyWind("steady", SteadyWindConfig(enable_wind_shear=True))
         altitude >> shear.altitude
         DCM >> steady.DCM
         ws >> steady.wind_speed
@@ -280,8 +280,8 @@ def test_wind_blocks_compose_with_scalar_inputs() -> None:
         shear.shear_factor >> steady.wind_shear_factor
         fr.export(wind=steady.steady_wind, shear=shear.shear_factor)
 
-    model = _compile(Sys())
-    assert model.module.n_p == 0
+    model = _compile(Sys.build("Sys"))
+    assert model.n_p == 0
     _, _, y, _ = model.continuous_fn(
         np.array([0.0]),
         model.x.build(),
@@ -341,7 +341,7 @@ def test_dryden_compiles_with_standard_matlab_style_outputs() -> None:
         wind_direction = fr.input("wind_direction", (1,))
         turb_prob = fr.input("turb_prob", (1,))
         DCM = fr.input("DCM", (3, 3))
-        dryden = DrydenTurbulence(cfg, name="dryden")
+        dryden = DrydenTurbulence("dryden", cfg)
         noise >> dryden.noise
         airspeed >> dryden.airspeed
         altitude >> dryden.altitude
@@ -350,7 +350,7 @@ def test_dryden_compiles_with_standard_matlab_style_outputs() -> None:
         DCM >> dryden.DCM
         fr.export(gust=dryden.gust_vel_body, omega=dryden.gust_omega_body)
 
-    model = _compile(Sys())
+    model = _compile(Sys.build("Sys"))
     x = model.x.build(
         {
             "u_gw": np.array([0.0]),
@@ -379,7 +379,7 @@ def test_dryden_compiles_with_standard_matlab_style_outputs() -> None:
     )
     np.testing.assert_allclose(model.y.read(y)["gust"], np.zeros(3))
     np.testing.assert_allclose(model.y.read(y)["omega"], np.zeros(3))
-    np.testing.assert_allclose(np.asarray(xdot), np.zeros(model.module.n_xdot))
+    np.testing.assert_allclose(np.asarray(xdot), np.zeros(model.n_xdot))
 
     directed_state = model.x.build(
         {
@@ -443,7 +443,7 @@ def test_dryden_zero_airspeed_casadi_jacobian_is_finite() -> None:
     @fr.system
     def Sys() -> None:
         airspeed = fr.input("airspeed", (1,))
-        dryden = DrydenTurbulence(cfg, name="dryden")
+        dryden = DrydenTurbulence("dryden", cfg)
         fr.math.vector([0.0, 0.0, 0.0, 0.0]) >> dryden.noise
         airspeed >> dryden.airspeed
         fr.math.vector([0.0]) >> dryden.altitude
@@ -455,9 +455,9 @@ def test_dryden_zero_airspeed_casadi_jacobian_is_finite() -> None:
         )
         fr.export(gust=dryden.gust_vel_body)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.casadi, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, Sys(name="Root")))
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, Sys.build("Root")), target=fr.targets.casadi
+    )
     airspeed = ca.SX.sym("airspeed", 1)
     xdot, _, y, _ = model.continuous_fn(
         0.0,

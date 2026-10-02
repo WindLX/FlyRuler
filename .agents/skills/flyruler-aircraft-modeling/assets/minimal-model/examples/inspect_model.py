@@ -2,18 +2,14 @@
 
 from __future__ import annotations
 
-from typing import cast
-
 import fly_ruler_core as fr
 
 from __MODEL_PACKAGE__ import AircraftConfig, AircraftSystem
 
 
 def main() -> None:
-    builder = cast(fr.PyIrBuilder, AircraftSystem(AircraftConfig(), name="Root"))
-    model = fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-    ).compile(builder)
+    builder = AircraftSystem.build("Root", AircraftConfig())
+    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(builder)
     print(f"n_x: {model.n_x}")
     if model.artifact is not None:
         print(f"artifact: {model.artifact.path}")

@@ -1,77 +1,72 @@
 from __future__ import annotations
 
-from typing import Any, cast
-
-import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import Backend, CompiledModel
-from fly_ruler_core.artifacts import StepFn
-from fly_ruler_core.codegen import NativeCodegenSpec, codegen
+from fly_ruler_core import (
+    BatchModel,
+    CasadiModel,
+    Compiler,
+    NativeModel,
+    NumpyArray,
+)
+from fly_ruler_core.targets import NativeBatchTarget, NativeTarget
 
-from .base import FlyRulerEnv, FlyRulerVectorizedEnv
+from .base import FlyRulerEnv, FlyRulerVectorizedEnv, batch_runtime, scalar_runtime
 
 
-class CasADiEnv(FlyRulerEnv[np.ndarray]):
+class CasADiEnv(FlyRulerEnv[NumpyArray]):
     """单环境 CasADi backend，通过 codegen 生成 native numpy 代码."""
 
     def __init__(
         self,
-        model: CompiledModel[ca.SX],
-        codegen_config: NativeCodegenSpec | None = None,
+        model: CasadiModel,
+        target: NativeTarget | None = None,
+        compiler: Compiler | None = None,
     ):
         if model.backend is not fr.backends.casadi:
             raise TypeError(
                 f"CasADiEnv requires casadi backend, got {model.backend.name}"
             )
-        self._codegen_config = codegen_config
-        super().__init__(model, array_type=np.ndarray)
-
-    def _init_fns(
-        self, model: CompiledModel[Any]
-    ) -> tuple[StepFn[np.ndarray], Any, Backend[np.ndarray]]:
-        config = (
-            self._codegen_config
-            if self._codegen_config is not None
-            else NativeCodegenSpec(batch_size=1)
+        native_compiler = Compiler() if compiler is None else compiler
+        native_target = NativeTarget() if target is None else target
+        native_model: NativeModel = native_compiler.convert(model, target=native_target)
+        runtime = scalar_runtime(
+            native_model,
+            lambda value: np.asarray(value, dtype=np.float64),
+            owner=native_model._runtime_owner,
         )
-        native_model = codegen(model, config)
-
-        return (
-            cast(StepFn[np.ndarray], native_model.continuous_fn),
-            cast(StepFn[np.ndarray], native_model.discrete_fn),
-            fr.backends.numpy,
-        )
+        super().__init__(runtime, array_type=np.ndarray)
 
 
-class CasADiVectorizedEnv(FlyRulerVectorizedEnv[np.ndarray]):
+class CasADiVectorizedEnv(FlyRulerVectorizedEnv[NumpyArray]):
     """向量化 CasADi backend，通过 codegen + OpenMP 批量执行."""
 
     def __init__(
         self,
-        model: CompiledModel[ca.SX],
+        model: CasadiModel,
         num_envs: int,
-        codegen_config: NativeCodegenSpec | None = None,
+        target: NativeBatchTarget | None = None,
+        compiler: Compiler | None = None,
     ):
         if model.backend is not fr.backends.casadi:
             raise TypeError(
                 f"CasADiVectorizedEnv requires casadi backend, got {model.backend.name}"
             )
-        self._codegen_config = codegen_config
-        super().__init__(model, num_envs=num_envs, array_type=np.ndarray)
-
-    def _init_fns(
-        self, model: CompiledModel[Any]
-    ) -> tuple[StepFn[np.ndarray], Any, Backend[np.ndarray]]:
-        config = (
-            self._codegen_config
-            if self._codegen_config is not None
-            else NativeCodegenSpec(batch_size=self._num_envs)
+        native_target = (
+            NativeBatchTarget(batch_size=num_envs) if target is None else target
         )
-        native_model = codegen(model, config)
-
-        return (
-            cast(StepFn[np.ndarray], native_model.continuous_fn),
-            cast(StepFn[np.ndarray], native_model.discrete_fn),
-            fr.backends.numpy,
+        if native_target.batch_size != num_envs:
+            raise ValueError(
+                f"target batch size {native_target.batch_size} does not match "
+                f"num_envs {num_envs}"
+            )
+        native_compiler = Compiler() if compiler is None else compiler
+        native_model: BatchModel = native_compiler.convert(model, target=native_target)
+        super().__init__(
+            batch_runtime(
+                native_model,
+                lambda value: np.asarray(value, dtype=np.float64),
+            ),
+            num_envs=num_envs,
+            array_type=np.ndarray,
         )

@@ -1,7 +1,6 @@
 """导出 fr_quad 拓扑、生成源码与向量布局。"""
 
 from pathlib import Path
-from typing import cast
 
 import fly_ruler_core as fr
 
@@ -11,15 +10,14 @@ from fr_quad import QuadSystem, load_config
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     cfg = load_config(root / "config.toml")
-    builder = cast(fr.PyIrBuilder, QuadSystem(cfg, name="Root"))
+    builder = QuadSystem.build("Root", cfg)
     model = fr.Compiler(
         fr.CompilerSpec(
-            backend=fr.backends.numpy,
             integrator="rk4",
             dt=0.01,
             artifact_dir=root / "build" / "flyruler",
         )
-    ).compile(builder)
+    ).compile(builder, target=fr.targets.numpy)
     assert model.artifact is not None
 
     print(f"artifact: {model.artifact.path}")

@@ -9,13 +9,9 @@ from __MODEL_PACKAGE__.config import AircraftConfig
 from __MODEL_PACKAGE__.system import AircraftSystem, build_initial_state
 
 
-def _compile(cfg: AircraftConfig) -> fr.CompiledModel[np.ndarray]:
-    builder = AircraftSystem(cfg, name="Root")
-    if not isinstance(builder, fr.PyIrBuilder):
-        raise TypeError("AircraftSystem must build a top-level system")
-    return fr.Compiler(
-        fr.CompilerSpec(backend=fr.backends.numpy, integrator="euler", dt=0.01)
-    ).compile(builder)
+def _compile(cfg: AircraftConfig) -> fr.CompiledModel[fr.NumpyArray]:
+    builder = AircraftSystem.build("Root", cfg)
+    return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(builder)
 
 
 def test_system_compiles_and_uses_path_keyed_initial_state() -> None:
