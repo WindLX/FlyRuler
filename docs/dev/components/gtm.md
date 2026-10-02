@@ -45,7 +45,7 @@ flowchart TB
 | 配置 | `GTMConfig`、`Mode`、`AeroConfig`、`AircraftConfig`、`EngineConfig`、`WindConfig`、`SensorConfig`、`ActuatorConfig`、`UncertaintyConfig`、`ReynoldsConfig`、`BasicAirframeConfig`、`ControlSurfacesConfig`、`DynamicDerivativesConfig`、`AeroForceMomentConfig`、`SensorSingleConfig` | 尺度、构型、表格与分系统参数 |
 | 初值 | `build_initial_state`、`build_ground_initial_state` | 平飞默认状态与跑道坐标系下的滑行、接地状态 |
 | 维度 | `XDIM`、`UDIM`、`DDIM`、`NDIM`、`YDIM` | 状态、输入、扰动、噪声与观测维度常量 |
-| 手柄与 Proto | `StickAxes`、`merge_active_sidestick_axes`、`airdata_angles_to_proto_radians` | 手柄轴合并与气流角单位投影 |
+| 手柄与 Proto | `StickAxes`、`airdata_angles_to_proto_radians` | 手柄轴归一化与气流角单位投影 |
 
 逐条签名与示例见[API 参考](../../api/gtm/index.md)，块级参考见[块 API](../../api/gtm/blocks/index.md)。
 
@@ -64,7 +64,7 @@ flowchart TB
 | **发动机模型**：`src/fr_gtm/blocks/engine.py` | `just example-backends` |
 | **传感器与噪声通道**：`src/fr_gtm/blocks/sensor.py` | `just test-one tests/test_system.py` |
 | **风、紊流与运行时参数**：`src/fr_gtm/blocks/wind.py` | `just test-one tests/test_system.py` |
-| **手柄轴合并**：`src/fr_gtm/stick_input.py` | `just test-one tests/test_stick_input.py` |
+| **手柄轴归一化**：`src/fr_gtm/stick_input.py` | `just test-one tests/test_stick_input.py` |
 | **Proto 气流角投影**：`src/fr_gtm/proto_projection.py` | `just test-one tests/test_proto_projection.py` |
 | **跨后端数值一致**：`src/fr_gtm/system.py`、`blocks/` 下的表达式 | `just test-one tests/test_backends.py` |
 

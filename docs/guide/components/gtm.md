@@ -15,7 +15,7 @@
 | 配平与线性化 | `TrimSolver` 与 `LinearizationSolver` 接受 `TrimSpec`、`LinearizationSpec`，要求 CasADi 后端 |
 | 跨后端对比 | 同一初值下对比 NumPy、CasADi、native 与 JAX 的一次求值，`just example-backends` 是完整示例 |
 | 起落架地面接触 | `GTMConfig.default(enable_ground=True)` 打开 `GroundContact` 系统，输出法向力、穿透量与摩擦力分量 |
-| 接入飞行手柄 | `examples/fly_stick_gtm.py` 用 fly_stick 驱动模型并推送状态到 fly_ruler_proto，`examples/fly_active_sidestick_gtm.py` 接入主动侧杆 |
+| 接入飞行手柄 | `examples/fly_stick_gtm.py` 用 fly_stick 驱动模型并推送状态到 fly_ruler_proto |
 | 接入 Proto 遥测 | `airdata_angles_to_proto_radians` 把攻角与侧滑角从度换算成弧度 |
 
 ## 安装
@@ -183,11 +183,7 @@ cd models/fr_gtm && just example-fly-stick --dry-run --no-stick --no-proto
 cd models/fr_gtm && just example-fly-stick --profile examples/fly_stick_profiles/t16000m.toml
 ```
 
-脚本同时提供 `--backend numpy`、`--integrator euler`、`--hz`、`--record-hz`、`--control-scale`、`--axis-deadband`、`--initial-altitude`、`--initial-speed`、`--nominal-throttle` 与四个 `--invert-*` 开关。主动侧杆用另一个入口，它把 T16000M 的偏航与油门和主动侧杆的滚转、俯仰合并，失效或超过 `--active-stale-after-ms` 时滚转与俯仰归零：
-
-```bash
-cd models/fr_gtm && just example-active-sidestick --dry-run
-```
+脚本同时提供 `--backend numpy`、`--integrator euler`、`--hz`、`--record-hz`、`--control-scale`、`--axis-deadband`、`--initial-altitude`、`--initial-speed`、`--nominal-throttle` 与四个 `--invert-*` 开关。
 
 ## 示例
 
@@ -206,8 +202,7 @@ cd models/fr_gtm && just example-active-sidestick --dry-run
 手柄联调：
 
 - `models/fr_gtm/examples/fly_stick_gtm.py`：连接 T16000M 与 Proto 服务器，默认地址 `127.0.0.1:18002`，对应 `just example-fly-stick`
-- `models/fr_gtm/examples/fly_active_sidestick_gtm.py`：接入主动侧杆，默认 Teensy 主机为 `30.30.30.6`，对应 `just example-active-sidestick`
-- `models/fr_gtm/examples/fly_stick_profiles/t16000m.toml`：Thrustmaster T.16000M 的设备映射，供两个手柄脚本通过 `--profile` 加载
+- `models/fr_gtm/examples/fly_stick_profiles/t16000m.toml`：Thrustmaster T.16000M 的设备映射，供手柄脚本通过 `--profile` 加载
 
 这些离线脚本由 `just test-examples` 串联执行，手柄脚本的 dry-run 由 `just test-examples-stick` 执行。
 

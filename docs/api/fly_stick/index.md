@@ -2,9 +2,9 @@
 
 > 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
-FlyStick：Linux evdev 操纵杆与主动侧杆的 Python 接口。
+FlyStick：Linux evdev 操纵杆的 Python 接口。
 
-对 Rust/PyO3 扩展 `fly_stick._core` 的公开类型与函数做统一导出，包括设备枚举与状态读取、TOML 设备描述、多设备状态池以及主动侧杆异步客户端。
+对 Rust/PyO3 扩展 `fly_stick._core` 的公开类型与函数做统一导出，包括设备枚举与状态读取、TOML 设备描述与多设备状态池。
 
 ## 公开成员
 
@@ -13,15 +13,10 @@ FlyStick：Linux evdev 操纵杆与主动侧杆的 Python 接口。
 | [`DeviceButtonMode`](#devicebuttonmode)                   | 类   | 本页     |
 | [`DeviceDescription`](#devicedescription)                 | 类   | 本页     |
 | [`DeviceItem`](#deviceitem)                               | 类   | 本页     |
-| [`ActiveSidestick`](#activesidestick)                     | 类   | 本页     |
-| [`ActiveSidestickConfig`](#activesidestickconfig)         | 类   | 本页     |
-| [`ActiveSidestickState`](#activesidestickstate)           | 类   | 本页     |
 | [`JoystickInfo`](#joystickinfo)                           | 类   | 本页     |
 | [`JoystickState`](#joystickstate)                         | 类   | 本页     |
 | [`PyDevicePool`](#pydevicepool)                           | 类   | 本页     |
 | [`PyJoystick`](#pyjoystick)                               | 类   | 本页     |
-| [`SidestickAxisTelemetry`](#sidestickaxistelemetry)       | 类   | 本页     |
-| [`SidestickStickTelemetry`](#sidesticksticktelemetry)     | 类   | 本页     |
 | [`fetch_connected_joysticks`](#fetch_connected_joysticks) | 函数 | 本页     |
 
 ## 定义
@@ -80,7 +75,7 @@ def __init__(mode: str) -> None
 | --- | --- |
 | <code>ValueError</code> | <code>mode</code> 不是 <code>"trigger"</code> 或 <code>"hold"</code> 时抛出。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:338`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:147`
 
 <a id="devicebuttonmode-trigger"></a>
 
@@ -98,7 +93,7 @@ def trigger() -> DeviceButtonMode
 | ----------------------------- | ------------------------------- |
 | <code>DeviceButtonMode</code> | <code>trigger</code> 模式常量。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:349`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:158`
 
 <a id="devicebuttonmode-hold"></a>
 
@@ -116,9 +111,9 @@ def hold() -> DeviceButtonMode
 | ----------------------------- | ---------------------------- |
 | <code>DeviceButtonMode</code> | <code>hold</code> 模式常量。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:357`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:166`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:318`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:127`
 
 <a id="devicedescription"></a>
 
@@ -160,7 +155,7 @@ print(device.device_name, sorted(state.axes))
 device_name: str
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:421`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:230`
 
 <a id="devicedescription-author"></a>
 
@@ -170,7 +165,7 @@ device_name: str
 author: str | None
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:422`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:231`
 
 <a id="devicedescription-created"></a>
 
@@ -180,7 +175,7 @@ author: str | None
 created: str | None
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:423`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:232`
 
 <a id="devicedescription-description"></a>
 
@@ -190,7 +185,7 @@ created: str | None
 description: str | None
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:424`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:233`
 
 <a id="devicedescription-axes"></a>
 
@@ -200,7 +195,7 @@ description: str | None
 axes: list[DeviceItem]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:425`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:234`
 
 <a id="devicedescription-buttons"></a>
 
@@ -210,7 +205,7 @@ axes: list[DeviceItem]
 buttons: list[DeviceItem]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:426`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:235`
 
 <a id="devicedescription-hats"></a>
 
@@ -220,7 +215,7 @@ buttons: list[DeviceItem]
 hats: list[DeviceItem]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:427`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:236`
 
 <a id="devicedescription-__init__"></a>
 
@@ -244,7 +239,7 @@ def __init__(device_name: str | None = None, author: str | None = None, created:
 | <code>buttons</code> | <code>list[DeviceItem] \| None</code> | <code>None</code> | 按键输入项；为 <code>None</code> 时使用空列表。 |
 | <code>hats</code> | <code>list[DeviceItem] \| None</code> | <code>None</code> | 帽开关输入项；为 <code>None</code> 时使用空列表。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:429`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:238`
 
 <a id="devicedescription-from_toml"></a>
 
@@ -275,7 +270,7 @@ def from_toml(toml_file: str) -> DeviceDescription
 | <code>OSError</code>    | 读取文件失败时抛出。                |
 | <code>ValueError</code> | TOML 内容无法解析为设备描述时抛出。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:451`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:260`
 
 <a id="devicedescription-build_state"></a>
 
@@ -295,9 +290,9 @@ def build_state() -> JoystickState
 | -------------------------- | ------------------------------------ |
 | <code>JoystickState</code> | 含全部已声明输入项且数值为零的状态。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:467`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:276`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:395`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:204`
 
 <a id="deviceitem"></a>
 
@@ -324,7 +319,7 @@ class DeviceItem(code: int, alias: str | None = None)
 code: int
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:383`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:192`
 
 <a id="deviceitem-alias"></a>
 
@@ -334,7 +329,7 @@ code: int
 alias: str | None
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:384`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:193`
 
 <a id="deviceitem-__init__"></a>
 
@@ -353,406 +348,9 @@ def __init__(code: int, alias: str | None = None) -> None
 | <code>code</code> | <code>int</code> | <code>—</code> | 硬件输入 code。 |
 | <code>alias</code> | <code>str \| None</code> | <code>None</code> | 可选别名。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:386`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:195`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:375`
-
-<a id="activesidestick"></a>
-
-### `ActiveSidestick`
-
-```python
-class ActiveSidestick(config: ActiveSidestickConfig | None = None)
-```
-
-主动侧杆的异步客户端。
-
-通过 UDP 与 Teensy 主动侧杆控制器通信：拉取两根杆的力反馈遥测状态，并下发迎角与舵面偏度，用于力耦合与自动驾驶状态回显。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>config</code> | <code>ActiveSidestickConfig \| None</code> | <code>None</code> | 通信配置；为 <code>None</code> 时使用各字段的默认值。 |
-
-```python
-import asyncio
-
-from fly_stick import ActiveSidestick, ActiveSidestickConfig
-
-async def main() -> None:
-    config = ActiveSidestickConfig(teensy_host="30.30.30.6")
-    sidestick = ActiveSidestick(config)
-    await sidestick.start()
-    try:
-        state = await sidestick.fetch(timeout_seconds=1.0)
-        print(state.stick_1.roll.position_rad)
-    finally:
-        await sidestick.stop()
-
-asyncio.run(main())
-```
-
-<a id="activesidestick-__init__"></a>
-
-#### `__init__`
-
-```python
-def __init__(config: ActiveSidestickConfig | None = None) -> None
-```
-
-记录配置，网络资源在 `start()` 中申请。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>config</code> | <code>ActiveSidestickConfig \| None</code> | <code>None</code> | 通信配置；为 <code>None</code> 时使用各字段的默认值。 |
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:128`
-
-<a id="activesidestick-start"></a>
-
-#### `start`
-
-```python
-def start() -> None
-```
-
-启动 UDP 收发循环。
-
-绑定本地端口并开始接收遥测、发送指令；重复调用时直接返回。
-
-**异常**
-
-| 类型                      | 说明                                 |
-| ------------------------- | ------------------------------------ |
-| <code>OSError</code>      | 套接字绑定或目标地址解析失败时抛出。 |
-| <code>ValueError</code>   | 配置参数或报文编码非法时抛出。       |
-| <code>RuntimeError</code> | 连接不可用时抛出。                   |
-| <code>TimeoutError</code> | 底层 I/O 超时时抛出。                |
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:135`
-
-<a id="activesidestick-stop"></a>
-
-#### `stop`
-
-```python
-def stop() -> None
-```
-
-停止 UDP 收发循环并释放套接字。
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:147`
-
-<a id="activesidestick-fetch_nowait"></a>
-
-#### `fetch_nowait`
-
-```python
-def fetch_nowait() -> ActiveSidestickState
-```
-
-立即返回最近一次遥测快照，不等待新数据。
-
-**返回**
-
-| 类型                              | 说明                 |
-| --------------------------------- | -------------------- |
-| <code>ActiveSidestickState</code> | 当前缓存的状态快照。 |
-
-**异常**
-
-| 类型                      | 说明                                   |
-| ------------------------- | -------------------------------------- |
-| <code>RuntimeError</code> | 尚未调用 <code>start()</code> 时抛出。 |
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:150`
-
-<a id="activesidestick-fetch"></a>
-
-#### `fetch`
-
-```python
-def fetch(timeout_seconds: float | None = None) -> ActiveSidestickState
-```
-
-等待并返回新的遥测状态。
-
-若已收到过状态包，则立即返回当前快照，否则等待新状态或超时。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>timeout_seconds</code> | <code>float \| None</code> | <code>None</code> | 等待超时秒数；<code>None</code> 表示一直等待。 |
-
-**返回**
-
-| 类型                              | 说明             |
-| --------------------------------- | ---------------- |
-| <code>ActiveSidestickState</code> | 收到的状态快照。 |
-
-**异常**
-
-| 类型 | 说明 |
-| --- | --- |
-| <code>TimeoutError</code> | 超过 <code>timeout_seconds</code> 仍未收到状态包时抛出。 |
-| <code>RuntimeError</code> | 尚未调用 <code>start()</code> 或连接不可用时抛出。 |
-| <code>OSError</code> | 其他底层 I/O 错误。 |
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:160`
-
-<a id="activesidestick-send_aircraft_state"></a>
-
-#### `send_aircraft_state`
-
-```python
-def send_aircraft_state(aoa_rad: float, elevator_rad: float, aileron_rad: float) -> None
-```
-
-向主动侧杆下发当前迎角与舵面偏度。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>aoa_rad</code> | <code>float</code> | <code>—</code> | 迎角，单位弧度。 |
-| <code>elevator_rad</code> | <code>float</code> | <code>—</code> | 升降舵偏度，单位弧度。 |
-| <code>aileron_rad</code> | <code>float</code> | <code>—</code> | 副翼偏度，单位弧度。 |
-
-**异常**
-
-| 类型                      | 说明                                   |
-| ------------------------- | -------------------------------------- |
-| <code>RuntimeError</code> | 尚未调用 <code>start()</code> 时抛出。 |
-| <code>OSError</code>      | 报文发送失败时抛出。                   |
-| <code>ValueError</code>   | 报文编码失败时抛出。                   |
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:177`
-
-<a id="activesidestick-running"></a>
-
-#### `running`
-
-```python
-running: bool
-```
-
-UDP 收发循环是否正在运行。
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:194`
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:99`
-
-<a id="activesidestickconfig"></a>
-
-### `ActiveSidestickConfig`
-
-```python
-class ActiveSidestickConfig(bind_host: str = '0.0.0.0', teensy_host: str = '30.30.30.6', command_port: int = 5405, logic_port: int = 5406, state_port: int = 5407, stale_after_ms: int = 100)
-```
-
-主动侧杆的 UDP 通信与状态过期配置。
-
-描述 `ActiveSidestick` 与 Teensy 主动侧杆控制器通信时使用的本地绑定地址、目标主机、各通道端口以及遥测状态的有效期。
-
-**属性**
-
-| 名称 | 类型 | 说明 |
-| --- | --- | --- |
-| <code>bind_host</code> | <code>str</code> | 本地 UDP 绑定地址。 |
-| <code>teensy_host</code> | <code>str</code> | Teensy 主动侧杆控制器的目标主机地址。 |
-| <code>command_port</code> | <code>int</code> | 指令通道的 UDP 端口。 |
-| <code>logic_port</code> | <code>int</code> | 逻辑通道的 UDP 端口。 |
-| <code>state_port</code> | <code>int</code> | 状态遥测通道的 UDP 端口。 |
-| <code>stale_after_ms</code> | <code>int</code> | 遥测过期阈值（毫秒）；超过该时长未收到状态包即视为 过期。 |
-
-<a id="activesidestickconfig-bind_host"></a>
-
-#### `bind_host`
-
-```python
-bind_host: str
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:23`
-
-<a id="activesidestickconfig-teensy_host"></a>
-
-#### `teensy_host`
-
-```python
-teensy_host: str
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:24`
-
-<a id="activesidestickconfig-command_port"></a>
-
-#### `command_port`
-
-```python
-command_port: int
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:25`
-
-<a id="activesidestickconfig-logic_port"></a>
-
-#### `logic_port`
-
-```python
-logic_port: int
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:26`
-
-<a id="activesidestickconfig-state_port"></a>
-
-#### `state_port`
-
-```python
-state_port: int
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:27`
-
-<a id="activesidestickconfig-stale_after_ms"></a>
-
-#### `stale_after_ms`
-
-```python
-stale_after_ms: int
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:28`
-
-<a id="activesidestickconfig-__init__"></a>
-
-#### `__init__`
-
-```python
-def __init__(bind_host: str = '0.0.0.0', teensy_host: str = '30.30.30.6', command_port: int = 5405, logic_port: int = 5406, state_port: int = 5407, stale_after_ms: int = 100) -> None
-```
-
-构造通信配置。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>bind_host</code> | <code>str</code> | <code>'0.0.0.0'</code> | 本地 UDP 绑定地址。 |
-| <code>teensy_host</code> | <code>str</code> | <code>'30.30.30.6'</code> | Teensy 主动侧杆控制器的目标主机地址。 |
-| <code>command_port</code> | <code>int</code> | <code>5405</code> | 指令通道的 UDP 端口。 |
-| <code>logic_port</code> | <code>int</code> | <code>5406</code> | 逻辑通道的 UDP 端口。 |
-| <code>state_port</code> | <code>int</code> | <code>5407</code> | 状态遥测通道的 UDP 端口。 |
-| <code>stale_after_ms</code> | <code>int</code> | <code>100</code> | 遥测过期阈值（毫秒），必须大于 0。 |
-
-**异常**
-
-| 类型                    | 说明                                          |
-| ----------------------- | --------------------------------------------- |
-| <code>ValueError</code> | <code>stale_after_ms</code> 不大于 0 时抛出。 |
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:30`
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:7`
-
-<a id="activesidestickstate"></a>
-
-### `ActiveSidestickState`
-
-```python
-class ActiveSidestickState
-```
-
-一次主动侧杆状态快照。
-
-**属性**
-
-| 名称 | 类型 | 说明 |
-| --- | --- | --- |
-| <code>stick_1</code> | <code>SidestickStickTelemetry</code> | 一号杆的遥测。 |
-| <code>stick_2</code> | <code>SidestickStickTelemetry</code> | 二号杆的遥测。 |
-| <code>ap_enabled</code> | <code>bool</code> | 自动驾驶是否启用。 |
-| <code>active</code> | <code>bool</code> | 主动侧杆是否处于激活状态。 |
-| <code>coupling_disconnected</code> | <code>bool</code> | 力耦合是否已断开。 |
-| <code>connected</code> | <code>bool</code> | 是否已收到状态包且未过期。 |
-| <code>stale</code> | <code>bool</code> | 是否超过 <code>stale_after_ms</code> 未收到状态包。 |
-
-<a id="activesidestickstate-stick_1"></a>
-
-#### `stick_1`
-
-```python
-stick_1: SidestickStickTelemetry
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:91`
-
-<a id="activesidestickstate-stick_2"></a>
-
-#### `stick_2`
-
-```python
-stick_2: SidestickStickTelemetry
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:92`
-
-<a id="activesidestickstate-ap_enabled"></a>
-
-#### `ap_enabled`
-
-```python
-ap_enabled: bool
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:93`
-
-<a id="activesidestickstate-active"></a>
-
-#### `active`
-
-```python
-active: bool
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:94`
-
-<a id="activesidestickstate-coupling_disconnected"></a>
-
-#### `coupling_disconnected`
-
-```python
-coupling_disconnected: bool
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:95`
-
-<a id="activesidestickstate-connected"></a>
-
-#### `connected`
-
-```python
-connected: bool
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:96`
-
-<a id="activesidestickstate-stale"></a>
-
-#### `stale`
-
-```python
-stale: bool
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:97`
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:78`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:184`
 
 <a id="joystickinfo"></a>
 
@@ -779,7 +377,7 @@ class JoystickInfo(path: str, name: str)
 path: str
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:206`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:15`
 
 <a id="joystickinfo-name"></a>
 
@@ -789,7 +387,7 @@ path: str
 name: str
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:207`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:16`
 
 <a id="joystickinfo-__init__"></a>
 
@@ -808,9 +406,9 @@ def __init__(path: str, name: str) -> None
 | <code>path</code> | <code>str</code> | <code>—</code> | 设备节点路径。 |
 | <code>name</code> | <code>str</code> | <code>—</code> | 设备名称。     |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:209`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:18`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:198`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:7`
 
 <a id="joystickstate"></a>
 
@@ -847,7 +445,7 @@ class JoystickState()
 axes: dict[int, float]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:229`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:38`
 
 <a id="joystickstate-buttons"></a>
 
@@ -857,7 +455,7 @@ axes: dict[int, float]
 buttons: dict[int, int]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:230`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:39`
 
 <a id="joystickstate-hats"></a>
 
@@ -867,7 +465,7 @@ buttons: dict[int, int]
 hats: dict[int, int]
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:231`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:40`
 
 <a id="joystickstate-__init__"></a>
 
@@ -879,7 +477,7 @@ def __init__() -> None
 
 构造三个内部映射均为空的初始状态。
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:233`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:42`
 
 <a id="joystickstate-to_dict"></a>
 
@@ -898,7 +496,7 @@ def to_dict() -> dict[str, dict[int, float | int]]
 | <code>dict[str, dict[int, float \| int]]</code> | dict[str, dict[int, float \| int]]: 含 <code>"axes"</code>、<code>"buttons"</code> 与 |
 | <code>dict[str, dict[int, float \| int]]</code> | <code>"hats"</code> 三个键，其值为 code 到数值的字典。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:242`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:51`
 
 <a id="joystickstate-to_alias_dict"></a>
 
@@ -924,7 +522,7 @@ def to_alias_dict(desc: DeviceDescription) -> dict[str, dict[str, float | int]]
 | <code>dict[str, dict[str, float \| int]]</code> | <code>"hats"</code> 三个键，其值为别名到数值的字典；没有别名的输入项回退 |
 | <code>dict[str, dict[str, float \| int]]</code> | 为 code 的字符串形式。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:251`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:60`
 
 <a id="joystickstate-get_alias_axes"></a>
 
@@ -948,7 +546,7 @@ def get_alias_axes(desc: DeviceDescription) -> dict[str, float]
 | ----------------------------- | -------------------------------------- |
 | <code>dict[str, float]</code> | dict[str, float]: 别名到轴数值的字典。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:266`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:75`
 
 <a id="joystickstate-get_alias_buttons"></a>
 
@@ -972,7 +570,7 @@ def get_alias_buttons(desc: DeviceDescription) -> dict[str, int]
 | --------------------------- | -------------------------------------- |
 | <code>dict[str, int]</code> | dict[str, int]: 别名到按键数值的字典。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:277`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:86`
 
 <a id="joystickstate-get_alias_hats"></a>
 
@@ -996,9 +594,9 @@ def get_alias_hats(desc: DeviceDescription) -> dict[str, int]
 | --------------------------- | ---------------------------------------- |
 | <code>dict[str, int]</code> | dict[str, int]: 别名到帽开关数值的字典。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:288`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:97`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:218`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:27`
 
 <a id="pydevicepool"></a>
 
@@ -1063,7 +661,7 @@ def __init__(device_descs: dict[str, DeviceDescription], debounce_seconds: float
 | <code>debounce_seconds</code> | <code>float</code> | <code>0.1</code> | 按键与帽开关的去抖时长，单位秒。 |
 | <code>btn_mode</code> | <code>DeviceButtonMode</code> | <code>...</code> | 按键语义模式，决定读取后是否清空按键与帽。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:551`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:360`
 
 <a id="pydevicepool-reset"></a>
 
@@ -1084,7 +682,7 @@ def reset() -> dict[str, tuple[DeviceDescription, JoystickInfo]]
 | <code>dict[str, tuple[DeviceDescription, JoystickInfo]]</code> | dict[str, tuple[DeviceDescription, JoystickInfo]]: 逻辑设备名到 |
 | <code>dict[str, tuple[DeviceDescription, JoystickInfo]]</code> | <code>(设备描述, 设备信息)</code> 的映射。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:565`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:374`
 
 <a id="pydevicepool-fetch_nowait"></a>
 
@@ -1114,7 +712,7 @@ for name, state in states.items():
     print(name, state.axes)
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:576`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:385`
 
 <a id="pydevicepool-fetch"></a>
 
@@ -1144,7 +742,7 @@ def fetch(timeout_seconds: float | None = None) -> dict[str, JoystickState]
 | ------------------------- | ---------------------------------------- |
 | <code>RuntimeError</code> | 设备池未初始化、已停止或等待超时时抛出。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:594`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:403`
 
 <a id="pydevicepool-stop"></a>
 
@@ -1160,7 +758,7 @@ def stop() -> None
 >
 > 设备池不再使用时务必调用本方法以完成清理。
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:609`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:418`
 
 <a id="pydevicepool-debounce_time"></a>
 
@@ -1172,7 +770,7 @@ debounce_time: float
 
 当前按键去抖间隔，单位秒。
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:618`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:427`
 
 <a id="pydevicepool-devices"></a>
 
@@ -1184,7 +782,7 @@ devices: dict[str, tuple[DeviceDescription, JoystickInfo]]
 
 已注册的逻辑设备名到 `(设备描述, 设备信息)` 的映射。
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:622`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:431`
 
 <a id="pydevicepool-button_mode"></a>
 
@@ -1196,9 +794,9 @@ button_mode: DeviceButtonMode
 
 当前按键触发模式。
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:626`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:435`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:514`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:323`
 
 <a id="pyjoystick"></a>
 
@@ -1242,7 +840,7 @@ def __init__(device_path: str) -> None
 | --- | --- | --- | --- |
 | <code>device_path</code> | <code>str</code> | <code>—</code> | 设备节点路径，如 <code>/dev/input/event0</code>。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:496`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:305`
 
 <a id="pyjoystick-get_state"></a>
 
@@ -1266,98 +864,9 @@ def get_state() -> JoystickState
 | -------------------- | -------------------- |
 | <code>OSError</code> | 读取设备失败时抛出。 |
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:503`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:312`
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:477`
-
-<a id="sidestickaxistelemetry"></a>
-
-### `SidestickAxisTelemetry`
-
-```python
-class SidestickAxisTelemetry
-```
-
-单根侧杆单个轴的力反馈遥测。
-
-**属性**
-
-| 名称 | 类型 | 说明 |
-| --- | --- | --- |
-| <code>position_rad</code> | <code>float</code> | 轴的角位置，单位弧度。 |
-| <code>velocity_rad_s</code> | <code>float</code> | 轴的角速度，单位弧度每秒。 |
-| <code>current_a</code> | <code>float</code> | 轴的电机电流，单位安培。 |
-
-<a id="sidestickaxistelemetry-position_rad"></a>
-
-#### `position_rad`
-
-```python
-position_rad: float
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:63`
-
-<a id="sidestickaxistelemetry-velocity_rad_s"></a>
-
-#### `velocity_rad_s`
-
-```python
-velocity_rad_s: float
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:64`
-
-<a id="sidestickaxistelemetry-current_a"></a>
-
-#### `current_a`
-
-```python
-current_a: float
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:65`
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:54`
-
-<a id="sidesticksticktelemetry"></a>
-
-### `SidestickStickTelemetry`
-
-```python
-class SidestickStickTelemetry
-```
-
-单根侧杆的俯仰与滚转遥测。
-
-**属性**
-
-| 名称               | 类型                                | 说明         |
-| ------------------ | ----------------------------------- | ------------ |
-| <code>roll</code>  | <code>SidestickAxisTelemetry</code> | 滚转轴遥测。 |
-| <code>pitch</code> | <code>SidestickAxisTelemetry</code> | 俯仰轴遥测。 |
-
-<a id="sidesticksticktelemetry-roll"></a>
-
-#### `roll`
-
-```python
-roll: SidestickAxisTelemetry
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:75`
-
-<a id="sidesticksticktelemetry-pitch"></a>
-
-#### `pitch`
-
-```python
-pitch: SidestickAxisTelemetry
-```
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:76`
-
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:67`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:286`
 
 <a id="fetch_connected_joysticks"></a>
 
@@ -1384,4 +893,4 @@ for device in fetch_connected_joysticks():
     print(device.path, device.name)
 ```
 
-实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:299`
+实现位置：`packages/fly_stick/src/fly_stick/_core.pyi:108`
