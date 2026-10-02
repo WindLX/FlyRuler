@@ -266,3 +266,11 @@ def test_native_cmake_lists_has_no_windows_escape() -> None:
         'RUNTIME_OUTPUT_DIRECTORY_${CONFIG_UPPER} "D:/a/_temp/flyruler-native-abcd/src"'
         in rendered
     )
+
+
+def test_native_wrapper_avoids_posix_ssize_t() -> None:
+    """回归：MSVC 没有 POSIX 的 `ssize_t`，生成代码只能用 `py::ssize_t`。"""
+    source = (_NATIVE_TEMPLATES / "wrapper.cpp.jinja2").read_text(encoding="utf-8")
+
+    assert "std::vector<py::ssize_t>" in source
+    assert "std::vector<ssize_t>" not in source

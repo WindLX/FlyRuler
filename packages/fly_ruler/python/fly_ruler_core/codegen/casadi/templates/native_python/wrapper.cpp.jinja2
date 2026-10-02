@@ -124,18 +124,18 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
     double* u_ptr = static_cast<double*>(u_arr.request().ptr);
     double* p_ptr = static_cast<double*>(p_arr.request().ptr);
 
-    std::vector<ssize_t> x_dot_shape = (!IS_BATCH)
-        ? std::vector<ssize_t>{N_XDOT}
-        : std::vector<ssize_t>{BATCH_SIZE, N_XDOT};
-    std::vector<ssize_t> xd_next_shape = (!IS_BATCH)
-        ? std::vector<ssize_t>{N_XD}
-        : std::vector<ssize_t>{BATCH_SIZE, N_XD};
-    std::vector<ssize_t> y_shape = (!IS_BATCH)
-        ? std::vector<ssize_t>{N_Y}
-        : std::vector<ssize_t>{BATCH_SIZE, N_Y};
-    std::vector<ssize_t> effects_shape = (!IS_BATCH)
-        ? std::vector<ssize_t>{N_E}
-        : std::vector<ssize_t>{BATCH_SIZE, N_E};
+    std::vector<py::ssize_t> x_dot_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_XDOT}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_XDOT};
+    std::vector<py::ssize_t> xd_next_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_XD}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_XD};
+    std::vector<py::ssize_t> y_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_Y}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_Y};
+    std::vector<py::ssize_t> effects_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_E}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_E};
 
     py::array_t<double> x_dot_arr(x_dot_shape);
     py::array_t<double> xd_next_arr(xd_next_shape);
@@ -196,9 +196,9 @@ py::array_t<double> constrain_fn_py(py::array_t<double> t_arr,
     double* u_ptr = static_cast<double*>(u_arr.request().ptr);
     double* p_ptr = static_cast<double*>(p_arr.request().ptr);
 
-    std::vector<ssize_t> out_shape = (!IS_BATCH)
-        ? std::vector<ssize_t>{N_X}
-        : std::vector<ssize_t>{BATCH_SIZE, N_X};
+    std::vector<py::ssize_t> out_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_X}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_X};
 
     py::array_t<double> out_arr(out_shape);
     double* out_ptr = static_cast<double*>(out_arr.request().ptr);
@@ -246,18 +246,18 @@ py::tuple discrete_fn_py(py::array_t<double> t_arr,
     double* u_ptr = static_cast<double*>(u_arr.request().ptr);
     double* p_ptr = static_cast<double*>(p_arr.request().ptr);
 
-    std::vector<ssize_t> x_next_shape = (!IS_BATCH)
-        ? std::vector<ssize_t>{N_X}
-        : std::vector<ssize_t>{BATCH_SIZE, N_X};
-    std::vector<ssize_t> xd_next_shape = (!IS_BATCH)
-        ? std::vector<ssize_t>{N_XD}
-        : std::vector<ssize_t>{BATCH_SIZE, N_XD};
-    std::vector<ssize_t> y_shape = (!IS_BATCH)
-        ? std::vector<ssize_t>{N_Y}
-        : std::vector<ssize_t>{BATCH_SIZE, N_Y};
-    std::vector<ssize_t> effects_shape = (!IS_BATCH)
-        ? std::vector<ssize_t>{N_E}
-        : std::vector<ssize_t>{BATCH_SIZE, N_E};
+    std::vector<py::ssize_t> x_next_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_X}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_X};
+    std::vector<py::ssize_t> xd_next_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_XD}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_XD};
+    std::vector<py::ssize_t> y_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_Y}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_Y};
+    std::vector<py::ssize_t> effects_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_E}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_E};
 
     py::array_t<double> x_next_arr(x_next_shape);
     py::array_t<double> xd_next_arr(xd_next_shape);
