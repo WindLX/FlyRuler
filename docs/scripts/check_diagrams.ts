@@ -209,6 +209,32 @@ const MEASURE = `(async () => {
 })()`;
 
 /**
+ * 删除 Chromium 临时 profile 目录。
+ *
+ * 浏览器主进程退出后，Crashpad、缓存等子进程可能仍在瞬时写 profile，递归删除
+ * 会撞上 `ENOTEMPTY`（`Directory not empty (os error 39)`）而让图表检查误报失败。
+ * 这里对 `ENOTEMPTY`/`EBUSY` 退避重试几次；仍然失败时只警告——临时目录残留
+ * 不影响图表结论，也不该把 CI 判成红。
+ */
+async function removeProfile(profile: string): Promise<void> {
+  for (let attempt = 0;; attempt++) {
+    try {
+      await Deno.remove(profile, { recursive: true });
+      return;
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) return;
+      const code = (error as { code?: string }).code;
+      if (code !== "ENOTEMPTY" && code !== "EBUSY") throw error;
+      if (attempt >= 4) {
+        console.warn(`warning: 无法清理临时目录 ${profile}（${code}），已忽略`);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+    }
+  }
+}
+
+/**
  * 收尾：关闭 CDP 连接、结束浏览器进程、删除临时 profile、关掉静态服务。
  *
  * 进程已退出或临时目录已被清理属于正常情况；其他错误交给调用方暴露。
@@ -226,11 +252,7 @@ async function cleanup(
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
   await browser.status;
-  try {
-    await Deno.remove(profile, { recursive: true });
-  } catch (error) {
-    if (!(error instanceof Deno.errors.NotFound)) throw error;
-  }
+  await removeProfile(profile);
   await server.shutdown();
 }
 
