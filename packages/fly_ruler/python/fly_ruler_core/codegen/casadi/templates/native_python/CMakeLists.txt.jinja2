@@ -46,3 +46,15 @@ set_target_properties({{ MODULE_NAME }}
   LIBRARY_OUTPUT_DIRECTORY "{{ OUTPUT_DIR }}"
   RUNTIME_OUTPUT_DIRECTORY "{{ OUTPUT_DIR }}"
 )
+
+# 多配置生成器（Visual Studio 等）默认会在输出目录下再插入配置子目录，
+# 使扩展落到 OUTPUT_DIR/<Config>/；这里逐配置显式覆盖，让产物始终落在
+# OUTPUT_DIR，构建侧只需在一个确定位置查找扩展模块。
+foreach(CONFIG_TYPE IN LISTS CMAKE_CONFIGURATION_TYPES)
+  string(TOUPPER "${CONFIG_TYPE}" CONFIG_UPPER)
+  set_target_properties({{ MODULE_NAME }}
+    PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY_${CONFIG_UPPER} "{{ OUTPUT_DIR }}"
+    RUNTIME_OUTPUT_DIRECTORY_${CONFIG_UPPER} "{{ OUTPUT_DIR }}"
+  )
+endforeach()

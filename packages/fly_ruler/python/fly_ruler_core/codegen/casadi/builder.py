@@ -184,12 +184,18 @@ def build_native_module(
 
     # 多配置生成器通常把扩展放在 build_dir 之下；
     # 单配置生成器则可能采用模板中显式的输出路径。
-    # 因此只在两个确定位置查找，
-    # 而不是递归接受上一次构建残留的无关扩展。
+    # 因此只在确定位置查找，而不是递归接受上一次构建残留的无关扩展。
+    # 多配置生成器仍可能插入一层配置子目录（Release/ 等），
+    # 因此对两个目录各多查一层配置目录，深度依然受限。
     ext = ".pyd" if platform.system() == "Windows" else ".so"
-    candidates = sorted(build_dir.glob(f"_fly_ruler_native_*{ext}"))
+    pattern = f"_fly_ruler_native_*{ext}"
+    candidates = sorted(build_dir.glob(pattern))
     if not candidates:
-        candidates = sorted(source_dir.glob(f"_fly_ruler_native_*{ext}"))
+        candidates = sorted(build_dir.glob(f"*/{pattern}"))
+    if not candidates:
+        candidates = sorted(source_dir.glob(pattern))
+    if not candidates:
+        candidates = sorted(source_dir.glob(f"*/{pattern}"))
 
     if not candidates:
         raise RuntimeError(

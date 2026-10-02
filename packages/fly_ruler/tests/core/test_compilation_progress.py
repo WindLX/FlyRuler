@@ -136,4 +136,32 @@ def test_compile_and_export_color_default_to_enabled() -> None:
     assert fr.CompilerSpec().color
     assert fr.targets.NativeTarget().build_type == "Release"
     assert fr.targets.CppTarget().project_name == "flyruler_model"
+
+
+def test_failure_event_renders_even_when_verbosity_is_quiet() -> None:
+    """回归：native 构建失败的原因必须在默认 quiet 下也可见。"""
+    stream = StringIO()
+    reporter = _CompilationReporter(
+        "compile", "demo", "native", "quiet", color=False, stream=stream
+    )
+    reporter.event(
+        "cmake_configure",
+        "failed",
+        message="log=/tmp/configure.log\nCMake Error at CMakeLists.txt:12",
+        always=True,
+    )
+
+    output = stream.getvalue()
+    assert "cmake_configure failed" in output
+    assert "CMake Error at CMakeLists.txt:12" in output
+
+
+def test_detailed_event_stays_hidden_when_verbosity_is_quiet() -> None:
+    stream = StringIO()
+    reporter = _CompilationReporter(
+        "compile", "demo", "native", "quiet", color=False, stream=stream
+    )
+    reporter.event("cmake_build", "completed", level="detailed")
+
+    assert stream.getvalue() == ""
     assert fr.targets.Px4Target().module_name == "flyruler_model"

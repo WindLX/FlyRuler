@@ -9,7 +9,19 @@ import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core.codegen.casadi.native import cmake_path
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from numpy.typing import NDArray
+
+_NATIVE_TEMPLATES = (
+    Path(__file__).resolve().parents[3]
+    / "python"
+    / "fly_ruler_core"
+    / "codegen"
+    / "casadi"
+    / "templates"
+    / "native_python"
+)
 
 
 def _make_model(
@@ -219,3 +231,38 @@ def test_native_codegen_reports_cmake_output_and_warm_cache(
     assert "cache=hit" in warm_output
     assert "cmake_build" not in warm_output
     assert cached.artifact is not None and cached.artifact.cache_hit
+
+
+def test_cmake_path_normalizes_windows_separators() -> None:
+    assert cmake_path(r"D:\a\_temp\venv\Lib\site-packages") == (
+        "D:/a/_temp/venv/Lib/site-packages"
+    )
+    assert cmake_path(Path("relative/dir")) == "relative/dir"
+
+
+def test_native_cmake_lists_has_no_windows_escape() -> None:
+    """回归：Windows 路径里的 `\\a` 曾让 CMake 报 Invalid character escape。"""
+    templates = Environment(
+        loader=FileSystemLoader(_NATIVE_TEMPLATES),
+        undefined=StrictUndefined,
+        autoescape=False,
+        keep_trailing_newline=True,
+    )
+    rendered = templates.get_template("CMakeLists.txt.jinja2").render(
+        MODULE_NAME="_fly_ruler_native_deadbeef",
+        BUILD_TYPE="Release",
+        PYBIND11_CMAKE_DIR=cmake_path(
+            r"D:\a\_temp\venv\Lib\site-packages\pybind11\share\cmake\pybind11"
+        ),
+        ENABLE_OPENMP="OFF",
+        OUTPUT_DIR=cmake_path(r"D:\a\_temp\flyruler-native-abcd\src"),
+        CASADI_INCLUDE=cmake_path(r"D:\a\_temp\venv\Lib\site-packages\casadi\include"),
+    )
+
+    assert "\\" not in rendered
+    assert "D:/a/_temp/venv/Lib/site-packages/pybind11/share/cmake/pybind11" in rendered
+    assert "foreach(CONFIG_TYPE IN LISTS CMAKE_CONFIGURATION_TYPES)" in rendered
+    assert (
+        'RUNTIME_OUTPUT_DIRECTORY_${CONFIG_UPPER} "D:/a/_temp/flyruler-native-abcd/src"'
+        in rendered
+    )

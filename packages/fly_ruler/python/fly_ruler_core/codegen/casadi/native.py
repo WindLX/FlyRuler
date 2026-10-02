@@ -16,6 +16,22 @@ from ...targets import NativeBatchTarget, NativeTarget
 _NATIVE_TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "native_python"
 
 
+def cmake_path(path: str | Path) -> str:
+    """把本地路径渲染成 CMake 代码里的正斜杠形式。
+
+    CMake 解析带引号的字符串时把反斜杠当转义字符，Windows 路径
+    `D:\\a\\_temp\\...` 会因 `\\a` 报 `Invalid character escape`；而 CMake
+    在 Windows 上同样接受正斜杠，因此渲染前统一换算。
+
+    Args:
+        path: 本地路径。
+
+    Returns:
+        以 `/` 分隔的等价路径字符串。
+    """
+    return str(path).replace("\\", "/")
+
+
 def native_target_name(target: NativeTarget | NativeBatchTarget) -> str:
     return "native" if isinstance(target, NativeTarget) else "native_batch"
 
@@ -108,10 +124,10 @@ def generate_native_code(
         templates.get_template("CMakeLists.txt.jinja2").render(
             MODULE_NAME=module_name,
             BUILD_TYPE=build_type,
-            PYBIND11_CMAKE_DIR=str(Path(pybind11.get_cmake_dir())),
+            PYBIND11_CMAKE_DIR=cmake_path(Path(pybind11.get_cmake_dir())),
             ENABLE_OPENMP="ON" if batch_size > 1 else "OFF",
-            OUTPUT_DIR=str(output_dir),
-            CASADI_INCLUDE=str(Path(ca.__file__).parent / "include"),
+            OUTPUT_DIR=cmake_path(output_dir),
+            CASADI_INCLUDE=cmake_path(Path(ca.__file__).parent / "include"),
         ),
         encoding="utf-8",
     )
