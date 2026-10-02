@@ -117,7 +117,7 @@ state_mapping: dict[str, str] = {}
 ### `LinearizationSolver`
 
 ```python
-class LinearizationSolver(model: CompiledModel[CasadiArray], spec: LinearizationSpec)
+class LinearizationSolver(model: CasadiModel, spec: LinearizationSpec)
 ```
 
 在操作点求 Jacobian 得到线性状态空间模型的求解器。
@@ -134,7 +134,7 @@ result = solver.solve()
 #### `__init__`
 
 ```python
-def __init__(model: CompiledModel[CasadiArray], spec: LinearizationSpec)
+def __init__(model: CasadiModel, spec: LinearizationSpec)
 ```
 
 保存模型与规格并校验后端、键名与变量尺寸。
@@ -143,7 +143,7 @@ def __init__(model: CompiledModel[CasadiArray], spec: LinearizationSpec)
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>CompiledModel[CasadiArray]</code> | <code>—</code> | 以 <code>fr.backends.casadi</code> 后端编译的模型。 |
+| <code>model</code> | <code>CasadiModel</code> | <code>—</code> | 以 <code>fr.backends.casadi</code> 后端编译的模型。 |
 | <code>spec</code> | <code>LinearizationSpec</code> | <code>—</code> | 线性化规格，定义操作点、变量子集与可选状态映射。 |
 
 **异常**
@@ -203,7 +203,7 @@ def solve() -> LinearizationResult
 | ----------------------- | ------------------------------------------------- |
 | <code>ValueError</code> | 操作点处 A、B、C、D、输出或状态导数出现非有限值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:134`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:132`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:23`
 

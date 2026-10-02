@@ -29,7 +29,7 @@ fr_quad 导出的可复用物理与观测块。
 ### `GroundContact`
 
 ```python
-def GroundContact(cfg: GroundContactConfig)
+def GroundContact(cfg: GroundContactConfig) -> None
 ```
 
 聚合并配置任意数量的轮、滑橇或着陆接触点。
@@ -51,10 +51,58 @@ def GroundContact(cfg: GroundContactConfig)
 ### `GroundContactConfig`
 
 ```python
-class GroundContactConfig
+class GroundContactConfig(BaseModel)
 ```
 
 平直地面子系统的编译期开关与接触数据。
+
+<a id="groundcontactconfig-enabled"></a>
+
+#### `enabled`
+
+```python
+enabled: bool = False
+```
+
+是否启用地面接触，为 `False` 时法向力与接触计数恒为 0。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:71`
+
+<a id="groundcontactconfig-ground_down"></a>
+
+#### `ground_down`
+
+```python
+ground_down: float = 0.0
+```
+
+地面在 NED 系下的 Down 坐标，单位 m。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:73`
+
+<a id="groundcontactconfig-friction_velocity_scale"></a>
+
+#### `friction_velocity_scale`
+
+```python
+friction_velocity_scale: float
+```
+
+摩擦速度正则化尺度，必须为正数，单位 m/s。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:75`
+
+<a id="groundcontactconfig-contacts"></a>
+
+#### `contacts`
+
+```python
+contacts: list[GroundContactPointConfig]
+```
+
+接触点配置列表，至少一个且名称互不重复。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:77`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:68`
 
@@ -63,9 +111,93 @@ class GroundContactConfig
 ### `GroundContactPointConfig`
 
 ```python
-class GroundContactPointConfig
+class GroundContactPointConfig(BaseModel)
 ```
 
 相对质心（FRD 机体系）的一个轮、滑橇或着陆接触点。
+
+<a id="groundcontactpointconfig-name"></a>
+
+#### `name`
+
+```python
+name: str
+```
+
+接触点名称，必须是合法的 FlyRuler 组件名。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:15`
+
+<a id="groundcontactpointconfig-point_body"></a>
+
+#### `point_body`
+
+```python
+point_body: list[float]
+```
+
+接触点在 FRD 机体系下的坐标 `[x, y, z]`，单位 m。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:17`
+
+<a id="groundcontactpointconfig-normal_stiffness"></a>
+
+#### `normal_stiffness`
+
+```python
+normal_stiffness: float
+```
+
+法向接触刚度，必须为正数，单位 N/m。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:19`
+
+<a id="groundcontactpointconfig-normal_damping"></a>
+
+#### `normal_damping`
+
+```python
+normal_damping: float
+```
+
+法向接触阻尼，必须非负。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:21`
+
+<a id="groundcontactpointconfig-rolling_resistance_coefficient"></a>
+
+#### `rolling_resistance_coefficient`
+
+```python
+rolling_resistance_coefficient: float
+```
+
+滚动阻力系数，默认 0.02，必须非负。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:23`
+
+<a id="groundcontactpointconfig-lateral_friction_coefficient"></a>
+
+#### `lateral_friction_coefficient`
+
+```python
+lateral_friction_coefficient: float
+```
+
+侧向摩擦系数，默认 0.5，必须非负。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:25`
+
+<a id="groundcontactpointconfig-max_normal_force"></a>
+
+#### `max_normal_force`
+
+```python
+max_normal_force: float
+```
+
+法向力上限，必须为正数，单位 N。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:27`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:12`

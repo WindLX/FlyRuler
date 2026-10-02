@@ -14,7 +14,6 @@
 | --------------------------------------- | ---- | -------- |
 | [`Backend`](#backend)                   | 类   | 本页     |
 | [`BackendGenerator`](#backendgenerator) | 类   | 本页     |
-| [`MissingBackend`](#missingbackend)     | 类   | 本页     |
 | [`RuntimeOps`](#runtimeops)             | 类   | 本页     |
 
 ## 定义
@@ -47,7 +46,7 @@ name: str
 
 后端名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:196`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:201`
 
 <a id="backend-codegen_factory"></a>
 
@@ -59,7 +58,7 @@ codegen_factory: Callable[[], BackendGenerator[ArrayT]]
 
 返回模块生成器的惰性工厂。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:198`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:203`
 
 <a id="backend-runtime_factory"></a>
 
@@ -71,7 +70,7 @@ runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
 
 返回运行时操作类的惰性工厂。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:200`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:205`
 
 <a id="backend-runtime"></a>
 
@@ -89,7 +88,7 @@ runtime: RuntimeOps[ArrayT]
 | ------------------------------- | ---------------- |
 | <code>RuntimeOps[ArrayT]</code> | 运行时操作实例。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:205`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:210`
 
 <a id="backend-array"></a>
 
@@ -114,7 +113,7 @@ def array(data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 后端原生数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:217`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:222`
 
 <a id="backend-zeros"></a>
 
@@ -138,7 +137,7 @@ def zeros(shape: tuple[int, ...]) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 全零数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:229`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:234`
 
 <a id="backend-flatten"></a>
 
@@ -162,7 +161,7 @@ def flatten(x: ArrayT) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 一维数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:240`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:245`
 
 <a id="backend-reshape"></a>
 
@@ -187,7 +186,7 @@ def reshape(x: ArrayT, shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 重排后的数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:251`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:256`
 
 <a id="backend-slice"></a>
 
@@ -213,7 +212,7 @@ def slice(x: ArrayT, start: int, stop: int) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 切片结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:263`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:268`
 
 <a id="backend-size"></a>
 
@@ -237,7 +236,7 @@ def size(x: ArrayT) -> int
 | ---------------- | ---------- |
 | <code>int</code> | 元素个数。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:276`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:281`
 
 <a id="backend-concatenate"></a>
 
@@ -262,7 +261,7 @@ def concatenate(arrays: list[ArrayT], axis: int = 0) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 拼接结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:287`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:292`
 
 <a id="backend-to_numpy"></a>
 
@@ -287,7 +286,7 @@ def to_numpy(data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray
 | ----------------------- | ------------ |
 | <code>NumpyArray</code> | NumPy 数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:299`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:304`
 
 <a id="backend-create_codegen"></a>
 
@@ -305,7 +304,7 @@ def create_codegen() -> BackendGenerator[ArrayT]
 | ------------------------------------- | -------------------- |
 | <code>BackendGenerator[ArrayT]</code> | 新的模块生成器实例。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:311`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:316`
 
 <a id="backend-__init__"></a>
 
@@ -317,7 +316,7 @@ def __init__(name: str, codegen_factory: Callable[[], BackendGenerator[ArrayT]],
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:186`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:191`
 
 <a id="backendgenerator"></a>
 
@@ -334,7 +333,7 @@ class BackendGenerator(Protocol[ArrayT])
 #### `compile`
 
 ```python
-def compile(plan: PyCompiledPlan, resource_map: ResourceMap | None = None, dt: float = 0.01, integrator: str = 'euler', so3_integrator: SO3Integrator = 'rkmk') -> GeneratedModule[ArrayT]
+def compile(plan: PyCompiledPlan, description: ModelDescription, resource_map: ResourceMap | None = None, dt: float = 0.01, integrator: str = 'euler', so3_integrator: SO3Integrator = 'rkmk') -> BackendProgram[ArrayT]
 ```
 
 把编译计划降级为指定后端方言的生成模块。
@@ -351,18 +350,18 @@ def compile(plan: PyCompiledPlan, resource_map: ResourceMap | None = None, dt: f
 
 **返回**
 
-| 类型                                 | 说明                                 |
-| ------------------------------------ | ------------------------------------ |
-| <code>GeneratedModule[ArrayT]</code> | 生成的后端模块，含源码与各函数句柄。 |
+| 类型                                | 说明                                 |
+| ----------------------------------- | ------------------------------------ |
+| <code>BackendProgram[ArrayT]</code> | 生成的后端模块，含源码与各函数句柄。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:34`
 
 <a id="backendgenerator-restore"></a>
 
 #### `restore`
 
 ```python
-def restore(plan: PyCompiledPlan, source_code: str, resource_map: ResourceMap | None = None) -> GeneratedModule[ArrayT]
+def restore(plan: PyCompiledPlan, description: ModelDescription, source_code: str, resource_map: ResourceMap | None = None, dt: float = 0.01, build_casadi_functions: bool = True) -> BackendProgram[ArrayT]
 ```
 
 用已有源码恢复生成模块，而不重新生成代码。
@@ -377,347 +376,13 @@ def restore(plan: PyCompiledPlan, source_code: str, resource_map: ResourceMap | 
 
 **返回**
 
-| 类型                                 | 说明               |
-| ------------------------------------ | ------------------ |
-| <code>GeneratedModule[ArrayT]</code> | 恢复出的后端模块。 |
+| 类型                                | 说明               |
+| ----------------------------------- | ------------------ |
+| <code>BackendProgram[ArrayT]</code> | 恢复出的后端模块。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:55`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:57`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:30`
-
-<a id="missingbackend"></a>
-
-### `MissingBackend`
-
-```python
-class MissingBackend(name: str)
-```
-
-可选后端未安装时代替它的占位对象。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>name</code> | <code>str</code> | <code>—</code> | 缺失的后端名称，如 "jax"、"casadi"。 |
-
-<a id="missingbackend-name"></a>
-
-#### `name`
-
-```python
-name: str
-```
-
-缺失的后端名称。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:328`
-
-<a id="missingbackend-runtime"></a>
-
-#### `runtime`
-
-```python
-runtime: RuntimeOps[ArrayT]
-```
-
-占位实现，访问时提示安装缺失后端。
-
-**返回**
-
-| 类型                            | 说明                                     |
-| ------------------------------- | ---------------------------------------- |
-| <code>RuntimeOps[ArrayT]</code> | 运行时操作实例，但占位实现不会正常返回。 |
-
-**异常**
-
-| 类型                     | 说明             |
-| ------------------------ | ---------------- |
-| <code>ImportError</code> | 后端依赖未安装。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:341`
-
-<a id="missingbackend-array"></a>
-
-#### `array`
-
-```python
-def array(data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT
-```
-
-占位实现，提示安装缺失后端。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>data</code> | <code>BuildValue[ArrayT]</code> | <code>—</code> | 数组初值。 |
-| <code>shape</code> | <code>tuple[int, ...]</code> | <code>—</code> | 目标形状。 |
-
-**返回**
-
-| 类型                | 说明                                   |
-| ------------------- | -------------------------------------- |
-| <code>ArrayT</code> | 后端原生数组，但占位实现不会正常返回。 |
-
-**异常**
-
-| 类型                     | 说明             |
-| ------------------------ | ---------------- |
-| <code>ImportError</code> | 后端依赖未安装。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:352`
-
-<a id="missingbackend-zeros"></a>
-
-#### `zeros`
-
-```python
-def zeros(shape: tuple[int, ...]) -> ArrayT
-```
-
-占位实现，提示安装缺失后端。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>shape</code> | <code>tuple[int, ...]</code> | <code>—</code> | 数组形状。 |
-
-**返回**
-
-| 类型                | 说明                               |
-| ------------------- | ---------------------------------- |
-| <code>ArrayT</code> | 全零数组，但占位实现不会正常返回。 |
-
-**异常**
-
-| 类型                     | 说明             |
-| ------------------------ | ---------------- |
-| <code>ImportError</code> | 后端依赖未安装。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:367`
-
-<a id="missingbackend-flatten"></a>
-
-#### `flatten`
-
-```python
-def flatten(x: ArrayT) -> ArrayT
-```
-
-占位实现，提示安装缺失后端。
-
-**参数**
-
-| 名称           | 类型                | 默认值         | 说明       |
-| -------------- | ------------------- | -------------- | ---------- |
-| <code>x</code> | <code>ArrayT</code> | <code>—</code> | 输入数组。 |
-
-**返回**
-
-| 类型                | 说明                               |
-| ------------------- | ---------------------------------- |
-| <code>ArrayT</code> | 一维数组，但占位实现不会正常返回。 |
-
-**异常**
-
-| 类型                     | 说明             |
-| ------------------------ | ---------------- |
-| <code>ImportError</code> | 后端依赖未安装。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:381`
-
-<a id="missingbackend-reshape"></a>
-
-#### `reshape`
-
-```python
-def reshape(x: ArrayT, shape: tuple[int, ...]) -> ArrayT
-```
-
-占位实现，提示安装缺失后端。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>x</code> | <code>ArrayT</code> | <code>—</code> | 输入数组。 |
-| <code>shape</code> | <code>tuple[int, ...]</code> | <code>—</code> | 目标形状。 |
-
-**返回**
-
-| 类型                | 说明                                   |
-| ------------------- | -------------------------------------- |
-| <code>ArrayT</code> | 重排后的数组，但占位实现不会正常返回。 |
-
-**异常**
-
-| 类型                     | 说明             |
-| ------------------------ | ---------------- |
-| <code>ImportError</code> | 后端依赖未安装。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:395`
-
-<a id="missingbackend-slice"></a>
-
-#### `slice`
-
-```python
-def slice(x: ArrayT, start: int, stop: int) -> ArrayT
-```
-
-占位实现，提示安装缺失后端。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>x</code> | <code>ArrayT</code> | <code>—</code> | 输入数组。 |
-| <code>start</code> | <code>int</code> | <code>—</code> | 起始下标（含）。 |
-| <code>stop</code> | <code>int</code> | <code>—</code> | 结束下标（不含）。 |
-
-**返回**
-
-| 类型                | 说明                               |
-| ------------------- | ---------------------------------- |
-| <code>ArrayT</code> | 切片结果，但占位实现不会正常返回。 |
-
-**异常**
-
-| 类型                     | 说明             |
-| ------------------------ | ---------------- |
-| <code>ImportError</code> | 后端依赖未安装。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:410`
-
-<a id="missingbackend-size"></a>
-
-#### `size`
-
-```python
-def size(x: ArrayT) -> int
-```
-
-占位实现，提示安装缺失后端。
-
-**参数**
-
-| 名称           | 类型                | 默认值         | 说明       |
-| -------------- | ------------------- | -------------- | ---------- |
-| <code>x</code> | <code>ArrayT</code> | <code>—</code> | 输入数组。 |
-
-**返回**
-
-| 类型             | 说明                               |
-| ---------------- | ---------------------------------- |
-| <code>int</code> | 元素个数，但占位实现不会正常返回。 |
-
-**异常**
-
-| 类型                     | 说明             |
-| ------------------------ | ---------------- |
-| <code>ImportError</code> | 后端依赖未安装。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:426`
-
-<a id="missingbackend-concatenate"></a>
-
-#### `concatenate`
-
-```python
-def concatenate(arrays: list[ArrayT], axis: int = 0) -> ArrayT
-```
-
-占位实现，提示安装缺失后端。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>arrays</code> | <code>list[ArrayT]</code> | <code>—</code> | 待拼接的数组列表。 |
-| <code>axis</code> | <code>int</code> | <code>0</code> | 拼接轴，默认 0。 |
-
-**返回**
-
-| 类型                | 说明                               |
-| ------------------- | ---------------------------------- |
-| <code>ArrayT</code> | 拼接结果，但占位实现不会正常返回。 |
-
-**异常**
-
-| 类型                     | 说明             |
-| ------------------------ | ---------------- |
-| <code>ImportError</code> | 后端依赖未安装。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:440`
-
-<a id="missingbackend-to_numpy"></a>
-
-#### `to_numpy`
-
-```python
-def to_numpy(data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray
-```
-
-占位实现，提示安装缺失后端。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>data</code> | <code>BuildValue[ArrayT]</code> | <code>—</code> | 待转换的值。 |
-| <code>copy</code> | <code>bool</code> | <code>True</code> | 是否返回可写副本，默认 True。 |
-
-**返回**
-
-| 类型                    | 说明                                 |
-| ----------------------- | ------------------------------------ |
-| <code>NumpyArray</code> | NumPy 数组，但占位实现不会正常返回。 |
-
-**异常**
-
-| 类型                     | 说明             |
-| ------------------------ | ---------------- |
-| <code>ImportError</code> | 后端依赖未安装。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:455`
-
-<a id="missingbackend-create_codegen"></a>
-
-#### `create_codegen`
-
-```python
-def create_codegen() -> BackendGenerator[ArrayT]
-```
-
-占位实现，提示安装缺失后端。
-
-**返回**
-
-| 类型                                  | 说明                                 |
-| ------------------------------------- | ------------------------------------ |
-| <code>BackendGenerator[ArrayT]</code> | 模块生成器，但占位实现不会正常返回。 |
-
-**异常**
-
-| 类型                     | 说明             |
-| ------------------------ | ---------------- |
-| <code>ImportError</code> | 后端依赖未安装。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:470`
-
-<a id="missingbackend-__init__"></a>
-
-#### `__init__`
-
-```python
-def __init__(name: str) -> None
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py`
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:320`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:31`
 
 <a id="runtimeops"></a>
 
@@ -756,7 +421,7 @@ def array(data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 后端原生数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:83`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:88`
 
 <a id="runtimeops-zeros"></a>
 
@@ -780,7 +445,7 @@ def zeros(shape: tuple[int, ...]) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 全零数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:96`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:101`
 
 <a id="runtimeops-flatten"></a>
 
@@ -804,7 +469,7 @@ def flatten(x: ArrayT) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 一维数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:108`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:113`
 
 <a id="runtimeops-reshape"></a>
 
@@ -829,7 +494,7 @@ def reshape(x: ArrayT, shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 重排后的数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:120`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:125`
 
 <a id="runtimeops-slice"></a>
 
@@ -855,7 +520,7 @@ def slice(x: ArrayT, start: int, stop: int) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 切片结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:133`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:138`
 
 <a id="runtimeops-size"></a>
 
@@ -879,7 +544,7 @@ def size(x: ArrayT) -> int
 | ---------------- | ---------- |
 | <code>int</code> | 元素个数。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:147`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:152`
 
 <a id="runtimeops-concatenate"></a>
 
@@ -904,7 +569,7 @@ def concatenate(arrays: list[ArrayT], axis: int = 0) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 拼接结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:159`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:164`
 
 <a id="runtimeops-to_numpy"></a>
 
@@ -929,6 +594,6 @@ def to_numpy(data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray
 | ----------------------- | ------------ |
 | <code>NumpyArray</code> | NumPy 数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:172`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:177`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:74`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:79`

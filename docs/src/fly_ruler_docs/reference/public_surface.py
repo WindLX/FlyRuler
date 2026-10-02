@@ -55,9 +55,12 @@ def public_names(module: Module) -> list[str]:
             for name, member in module.members.items()
             if isinstance(member, Module)
             and not name.startswith("_")
-            and (module.package.path != "fly_ruler_std" or has_std_public_entry(member))
+            and (
+                module.package.path not in ("fly_ruler_core", "fly_ruler_std")
+                or has_std_public_entry(member)
+            )
         ]
-    if module.package.path == "fly_ruler_std":
+    if module.package.path in ("fly_ruler_core", "fly_ruler_std"):
         return []
     return [
         name
@@ -68,7 +71,7 @@ def public_names(module: Module) -> list[str]:
 
 def documented_modules(root: Module, found: dict[str, Module]) -> dict[str, Module]:
     """Return public entries and their namespace pages, keyed by dotted path."""
-    if root.path == "fly_ruler_std":
+    if root.path in ("fly_ruler_core", "fly_ruler_std"):
         return {
             path: module
             for path, module in found.items()
@@ -110,7 +113,7 @@ def resolved(member: Member) -> Member | None:
     """Return the object an alias points at, or the member itself."""
     if isinstance(member, Alias):
         try:
-            return member.target
+            return member.final_target
         except Exception:  # noqa: BLE001 - 未解析的别名按原样保留
             # pragma: no cover - unresolved aliases stay aliases
             return None

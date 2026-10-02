@@ -21,24 +21,24 @@
 ### `casadi`
 
 ```python
-casadi: Backend[CasadiArray] = Backend('casadi', _casadi_codegen, _casadi_runtime) if _HAS_CASADI else cast(Backend[CasadiArray], MissingBackend[CasadiArray]('casadi'))
+casadi: Backend[CasadiDMArray] = Backend('casadi', _casadi_codegen, _casadi_runtime)
 ```
 
 CasADi 后端；未安装 casadi 时为提示安装的占位对象。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:70`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:64`
 
 <a id="jax"></a>
 
 ### `jax`
 
 ```python
-jax: Backend[JaxArray] = Backend('jax', _jax_codegen, _jax_runtime) if _HAS_JAX else cast(Backend[JaxArray], MissingBackend[JaxArray]('jax'))
+jax: Backend[JaxArray] = Backend('jax', _jax_codegen, _jax_runtime)
 ```
 
 JAX 后端；未安装 jax 时为提示安装的占位对象。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:63`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:61`
 
 <a id="numpy"></a>
 
@@ -50,4 +50,4 @@ numpy: Backend[NumpyArray] = Backend('numpy', _numpy_codegen, _numpy_runtime)
 
 始终可用的 NumPy 后端。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:60`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:58`

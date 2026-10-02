@@ -33,6 +33,7 @@ from griffe import (
     DocstringSectionText,
     DocstringSectionWarns,
     DocstringSectionYields,
+    ExprCall,
     Function,
     Module,
     Object,
@@ -402,9 +403,16 @@ def render_object(obj: Member, level: int, prefix: str) -> list[str]:
         "",
     ]
     lines += render_sections(obj)
-    if isinstance(target, Class):
-        lines += render_operator_table(target)
-        for name, member in target.members.items():
+    class_target = target if isinstance(target, Class) else None
+    if isinstance(target, Attribute) and isinstance(target.value, ExprCall):
+        constructor = target.module.members.get(str(target.value.function))
+        if isinstance(constructor, Class) and constructor.name.startswith("_"):
+            class_target = constructor
+    if class_target is not None:
+        lines += render_operator_table(class_target)
+        for name, member in class_target.members.items():
+            if isinstance(target, Attribute) and name == "__init__":
+                continue
             if name.startswith("_") and name != "__init__":
                 continue
             if name in OPERATOR_SYMBOLS:

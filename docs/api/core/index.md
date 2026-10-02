@@ -15,52 +15,1223 @@ Signal-first 公共 API：`@fr.block` / `@fr.system` 加表达式 IR，经 `PyIr
 | [`ManifoldType`](basic.md#manifoldtype) | 类型别名 | [fly_ruler_core.basic](basic.md) |
 | [`SO3Representation`](basic.md#so3representation) | 类型别名 | [fly_ruler_core.basic](basic.md) |
 | [`SO3Integrator`](basic.md#so3integrator) | 类型别名 | [fly_ruler_core.basic](basic.md) |
-| [`CompilerSpec`](compiler.md#compilerspec) | 类 | [fly_ruler_core.compiler](compiler.md) |
-| [`Compiler`](compiler.md#compiler) | 类 | [fly_ruler_core.compiler](compiler.md) |
-| [`CompiledModel`](runtime/model.md#compiledmodel) | 类 | [fly_ruler_core.runtime.model](runtime/model.md) |
+| [`CompilerSpec`](#compilerspec) | 类 | 本页 |
+| [`Compiler`](#compiler) | 类 | 本页 |
+| [`CompiledModel`](#compiledmodel) | 类 | 本页 |
+| [`CasadiModel`](#casadimodel) | 类 | 本页 |
+| [`NativeModel`](#nativemodel) | 类 | 本页 |
+| [`BatchModel`](#batchmodel) | 类 | 本页 |
+| [`BatchVariableView`](#batchvariableview) | 类 | 本页 |
 | [`Backend`](backend_spec.md#backend) | 类 | [fly_ruler_core.backend_spec](backend_spec.md) |
-| [`Artifact`](artifacts.md#artifact) | 类 | [fly_ruler_core.artifacts](artifacts.md) |
-| [`ArtifactFile`](artifacts.md#artifactfile) | 类 | [fly_ruler_core.artifacts](artifacts.md) |
-| [`ArtifactCachePolicy`](artifacts.md#artifactcachepolicy) | 类型别名 | [fly_ruler_core.artifacts](artifacts.md) |
+| [`Artifact`](artifacts/index.md#artifact) | 类 | [fly_ruler_core.artifacts](artifacts/index.md) |
+| [`ArtifactFile`](artifacts/index.md#artifactfile) | 类 | [fly_ruler_core.artifacts](artifacts/index.md) |
+| [`ArtifactCachePolicy`](artifacts/index.md#artifactcachepolicy) | 类型别名 | [fly_ruler_core.artifacts](artifacts/index.md) |
 | [`CompilationEvent`](progress.md#compilationevent) | 类 | [fly_ruler_core.progress](progress.md) |
 | [`CompilationReport`](progress.md#compilationreport) | 类 | [fly_ruler_core.progress](progress.md) |
 | [`CompilationVerbosity`](progress.md#compilationverbosity) | 类型别名 | [fly_ruler_core.progress](progress.md) |
 | [`JaxRuntimePolicy`](jax_runtime.md#jaxruntimepolicy) | 类 | [fly_ruler_core.jax_runtime](jax_runtime.md) |
 | [`configure_jax_runtime`](jax_runtime.md#configure_jax_runtime) | 函数 | [fly_ruler_core.jax_runtime](jax_runtime.md) |
 | [`backends`](backends.md) | 模块 | [fly_ruler_core.backends](backends.md) |
+| [`targets`](targets.md) | 模块 | [fly_ruler_core.targets](targets.md) |
 | [`PyIrBuilder`](#pyirbuilder) | 类 | 本页 |
 | [`Signal`](#signal) | 类 | 本页 |
 | [`BlockHandle`](#blockhandle) | 类 | 本页 |
-| [`BlockDefinition`](api/definitions.md#blockdefinition) | 类 | [fly_ruler_core.api.definitions](api/definitions.md) |
+| [`BlockDefinition`](#blockdefinition) | 类 | 本页 |
 | [`SubsystemHandle`](#subsystemhandle) | 类 | 本页 |
-| [`SystemDefinition`](api/definitions.md#systemdefinition) | 类 | [fly_ruler_core.api.definitions](api/definitions.md) |
-| [`block`](api/definitions.md#block) | 函数 | [fly_ruler_core.api.definitions](api/definitions.md) |
-| [`system`](api/definitions.md#system) | 函数 | [fly_ruler_core.api.definitions](api/definitions.md) |
-| [`input`](api/declarations.md#input) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`jacobian`](api/declarations.md#jacobian) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`state`](api/declarations.md#state) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`dstate`](api/declarations.md#dstate) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`param`](api/declarations.md#param) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`output`](api/declarations.md#output) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`effects`](api/declarations.md#effects) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`dynamics`](api/declarations.md#dynamics) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`next_step`](api/declarations.md#next_step) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`constrain`](api/declarations.md#constrain) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`export`](api/declarations.md#export) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`connect`](api/declarations.md#connect) | 函数 | [fly_ruler_core.api.declarations](api/declarations.md) |
-| [`math`](api/math_namespace.md#math) | 属性 | [fly_ruler_core.api.math_namespace](api/math_namespace.md) |
-| [`resource`](api/resource_namespace.md#resource) | 属性 | [fly_ruler_core.api.resource_namespace](api/resource_namespace.md) |
-| [`MathNamespace`](api/math_namespace.md#mathnamespace) | 类 | [fly_ruler_core.api.math_namespace](api/math_namespace.md) |
-| [`ResourceNamespace`](api/resource_namespace.md#resourcenamespace) | 类 | [fly_ruler_core.api.resource_namespace](api/resource_namespace.md) |
-| [`NumpyArray`](runtime/backend.md#numpyarray) | 类型别名 | [fly_ruler_core.runtime.backend](runtime/backend.md) |
-| [`JaxArray`](runtime/backend.md#jaxarray) | 类型别名 | [fly_ruler_core.runtime.backend](runtime/backend.md) |
-| [`CasadiArray`](runtime/backend.md#casadiarray) | 类型别名 | [fly_ruler_core.runtime.backend](runtime/backend.md) |
-| [`BuildValue`](runtime/backend.md#buildvalue) | 类型别名 | [fly_ruler_core.runtime.backend](runtime/backend.md) |
-| [`RuntimeInput`](runtime/backend.md#runtimeinput) | 类型别名 | [fly_ruler_core.runtime.backend](runtime/backend.md) |
-| [`VariableInfo`](runtime/variable.md#variableinfo) | 类 | [fly_ruler_core.runtime.variable](runtime/variable.md) |
-| [`VariableView`](runtime/variable.md#variableview) | 类 | [fly_ruler_core.runtime.variable](runtime/variable.md) |
+| [`SystemDefinition`](#systemdefinition) | 类 | 本页 |
+| [`block`](#block) | 函数 | 本页 |
+| [`system`](#system) | 函数 | 本页 |
+| [`input`](#input) | 函数 | 本页 |
+| [`jacobian`](#jacobian) | 函数 | 本页 |
+| [`state`](#state) | 函数 | 本页 |
+| [`dstate`](#dstate) | 函数 | 本页 |
+| [`param`](#param) | 函数 | 本页 |
+| [`output`](#output) | 函数 | 本页 |
+| [`effects`](#effects) | 函数 | 本页 |
+| [`dynamics`](#dynamics) | 函数 | 本页 |
+| [`next_step`](#next_step) | 函数 | 本页 |
+| [`constrain`](#constrain) | 函数 | 本页 |
+| [`export`](#export) | 函数 | 本页 |
+| [`connect`](#connect) | 函数 | 本页 |
+| [`math`](#math) | 属性 | 本页 |
+| [`resource`](#resource) | 属性 | 本页 |
+| [`NumpyArray`](#numpyarray) | 类型别名 | 本页 |
+| [`JaxArray`](#jaxarray) | 类型别名 | 本页 |
+| [`CasadiArray`](#casadiarray) | 类型别名 | 本页 |
+| [`BuildValue`](#buildvalue) | 类型别名 | 本页 |
+| [`RuntimeInput`](#runtimeinput) | 类型别名 | 本页 |
+| [`VariableInfo`](#variableinfo) | 类 | 本页 |
+| [`VariableView`](#variableview) | 类 | 本页 |
 
 ## 定义
+
+<a id="compilerspec"></a>
+
+### `CompilerSpec`
+
+```python
+class CompilerSpec(integrator: str = 'euler', so3_integrator: SO3Integrator = 'rkmk', dt: float = 0.01, artifact_dir: Path = Path('build/flyruler'), cache_policy: ArtifactCachePolicy = 'reuse', verbosity: CompilationVerbosity = 'quiet', color: bool = True)
+```
+
+<a id="compilerspec-integrator"></a>
+
+#### `integrator`
+
+```python
+integrator: str = 'euler'
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:88`
+
+<a id="compilerspec-so3_integrator"></a>
+
+#### `so3_integrator`
+
+```python
+so3_integrator: SO3Integrator = 'rkmk'
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:89`
+
+<a id="compilerspec-dt"></a>
+
+#### `dt`
+
+```python
+dt: float = 0.01
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:90`
+
+<a id="compilerspec-artifact_dir"></a>
+
+#### `artifact_dir`
+
+```python
+artifact_dir: Path = field(default_factory=lambda: Path('build/flyruler'))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:91`
+
+<a id="compilerspec-cache_policy"></a>
+
+#### `cache_policy`
+
+```python
+cache_policy: ArtifactCachePolicy = 'reuse'
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:92`
+
+<a id="compilerspec-verbosity"></a>
+
+#### `verbosity`
+
+```python
+verbosity: CompilationVerbosity = 'quiet'
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:93`
+
+<a id="compilerspec-color"></a>
+
+#### `color`
+
+```python
+color: bool = True
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:94`
+
+<a id="compilerspec-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(integrator: str = 'euler', so3_integrator: SO3Integrator = 'rkmk', dt: float = 0.01, artifact_dir: Path = Path('build/flyruler'), cache_policy: ArtifactCachePolicy = 'reuse', verbosity: CompilationVerbosity = 'quiet', color: bool = True) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:86`
+
+<a id="compiler"></a>
+
+### `Compiler`
+
+```python
+class Compiler(spec: CompilerSpec | None = None)
+```
+
+<a id="compiler-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(spec: CompilerSpec | None = None)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:110`
+
+<a id="compiler-spec"></a>
+
+#### `spec`
+
+```python
+spec = spec or CompilerSpec()
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:111`
+
+<a id="compiler-compile"></a>
+
+#### `compile`
+
+```python
+def compile(source: PyIrBuilder, *, target: object = numpy) -> object
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:141`
+
+<a id="compiler-convert"></a>
+
+#### `convert`
+
+```python
+def convert(model: CasadiModel, *, target: NativeTarget | NativeBatchTarget) -> NativeModel | BatchModel
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:539`
+
+<a id="compiler-export"></a>
+
+#### `export`
+
+```python
+def export(source: PyIrBuilder | CasadiModel, *, target: CppTarget | Px4Target, output_dir: Path, overwrite: bool = False) -> CodegenProject
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:820`
+
+<a id="compiler-save"></a>
+
+#### `save`
+
+```python
+def save(model: CompiledModel[ArrayT] | BatchModel, *, output_dir: str | Path, overwrite: bool = False) -> Artifact
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:857`
+
+<a id="compiler-inspect"></a>
+
+#### `inspect`
+
+```python
+def inspect(path: str | Path) -> ArtifactInfo
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:868`
+
+<a id="compiler-load"></a>
+
+#### `load`
+
+```python
+def load(path: str | Path, *, target: _BuiltinTarget[Literal['numpy']] | _BuiltinTarget[Literal['jax']] | _BuiltinTarget[Literal['casadi']] | PythonTarget[ArrayT] | NativeTarget | NativeBatchTarget) -> CompiledModel[NumpyArray] | CompiledModel[JaxArray] | CasadiModel | NativeModel | BatchModel | CompiledModel[ArrayT]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:900`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:109`
+
+<a id="compiledmodel"></a>
+
+### `CompiledModel`
+
+```python
+class CompiledModel(functions: RuntimeFunctions[ArrayT], description: ModelDescription, inspect: ModelInspection, provenance: TargetProvenance, settings: NumericalSettings, backend: Backend[ArrayT], artifact: Artifact | None = None, compilation_report: CompilationReport | None = None)
+```
+
+某个编译后端的可执行函数，以及覆盖全部扁平 ABI 向量的路径视图。
+
+初始化时参数 payload 引用被解析一次并作为 `p` 的默认值。`x/xd/u/p.build` 把命名值转换为后端原生的扁平向量，`x/xd/y/effects.read` 执行反向映射；生成的数值函数本身只接受扁平向量。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>module</code> | — | <code>—</code> | 生成模块，持有连续与可选的离散、约束函数。 |
+| <code>plan</code> | — | <code>—</code> | Rust 编译计划，定义各变量空间的路径、切片与执行顺序。 |
+| <code>backend</code> | <code>Backend[ArrayT]</code> | <code>—</code> | 负责数组构造与宿主转换的后端实现。 |
+| <code>dt</code> | — | <code>—</code> | 离散步长，单位为秒，<code>0.0</code> 表示未声明。 |
+| <code>artifact</code> | <code>Artifact \| None</code> | <code>None</code> | 编译产物的来源信息，没有持久化产物时为 <code>None</code>。 |
+| <code>compilation_report</code> | <code>CompilationReport \| None</code> | <code>None</code> | 编译过程报告，未收集时为 <code>None</code>。 |
+
+<a id="compiledmodel-functions"></a>
+
+#### `functions`
+
+```python
+functions: RuntimeFunctions[ArrayT]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:174`
+
+<a id="compiledmodel-description"></a>
+
+#### `description`
+
+```python
+description: ModelDescription
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:176`
+
+<a id="compiledmodel-inspect"></a>
+
+#### `inspect`
+
+```python
+inspect: ModelInspection
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:178`
+
+<a id="compiledmodel-provenance"></a>
+
+#### `provenance`
+
+```python
+provenance: TargetProvenance
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:180`
+
+<a id="compiledmodel-settings"></a>
+
+#### `settings`
+
+```python
+settings: NumericalSettings
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:182`
+
+<a id="compiledmodel-backend"></a>
+
+#### `backend`
+
+```python
+backend: Backend[ArrayT]
+```
+
+负责数组构造、扁平化与宿主转换的后端实现。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:184`
+
+<a id="compiledmodel-artifact"></a>
+
+#### `artifact`
+
+```python
+artifact: Artifact | None = None
+```
+
+编译产物的来源信息，没有持久化产物时为 `None`。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:187`
+
+<a id="compiledmodel-compilation_report"></a>
+
+#### `compilation_report`
+
+```python
+compilation_report: CompilationReport | None = None
+```
+
+编译过程报告，未收集时为 `None`。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:190`
+
+<a id="compiledmodel-x"></a>
+
+#### `x`
+
+```python
+x: VariableView[ArrayT] = field(init=False)
+```
+
+状态空间视图，按计划顺序暴露全部状态切片。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:193`
+
+<a id="compiledmodel-xdot"></a>
+
+#### `xdot`
+
+```python
+xdot: VariableView[ArrayT] = field(init=False)
+```
+
+状态导数空间视图，坐标由动力学声明而非由 `x` 长度推断。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:196`
+
+<a id="compiledmodel-xd"></a>
+
+#### `xd`
+
+```python
+xd: VariableView[ArrayT] = field(init=False)
+```
+
+离散状态空间视图，用于逐步更新的状态量。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:199`
+
+<a id="compiledmodel-u"></a>
+
+#### `u`
+
+```python
+u: VariableView[ArrayT] = field(init=False)
+```
+
+输入空间视图，覆盖全部外部输入切片。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:202`
+
+<a id="compiledmodel-p"></a>
+
+#### `p`
+
+```python
+p: VariableView[ArrayT] = field(init=False)
+```
+
+参数空间视图，缺失取值由 `param_defaults` 提供默认值。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:205`
+
+<a id="compiledmodel-y"></a>
+
+#### `y`
+
+```python
+y: VariableView[ArrayT] = field(init=False)
+```
+
+输出空间视图，只读，不参与 `build` 打包。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:208`
+
+<a id="compiledmodel-effects"></a>
+
+#### `effects`
+
+```python
+effects: VariableView[ArrayT] = field(init=False)
+```
+
+效应空间视图，只读，汇总非状态、非输出的副作用量。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:211`
+
+<a id="compiledmodel-continuous_fn"></a>
+
+#### `continuous_fn`
+
+```python
+continuous_fn: StepFn[ArrayT]
+```
+
+连续动力学与输出函数，签名为 `(t0, x0, xd0, u, p)`。
+
+**返回**
+
+| 类型                        | 说明                     |
+| --------------------------- | ------------------------ |
+| <code>StepFn[ArrayT]</code> | 生成模块暴露的连续函数。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:241`
+
+<a id="compiledmodel-discrete_fn"></a>
+
+#### `discrete_fn`
+
+```python
+discrete_fn: DiscreteFn[ArrayT]
+```
+
+内联积分器的一步更新函数。
+
+**返回**
+
+| 类型                            | 说明                     |
+| ------------------------------- | ------------------------ |
+| <code>DiscreteFn[ArrayT]</code> | 生成模块暴露的离散函数。 |
+
+**异常**
+
+| 类型                      | 说明                           |
+| ------------------------- | ------------------------------ |
+| <code>RuntimeError</code> | 当生成模块没有离散函数时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:250`
+
+<a id="compiledmodel-constrain_fn"></a>
+
+#### `constrain_fn`
+
+```python
+constrain_fn: ConstrainFn[ArrayT]
+```
+
+状态约束函数，把状态投影回声明的约束集合。
+
+**返回**
+
+| 类型                             | 说明                     |
+| -------------------------------- | ------------------------ |
+| <code>ConstrainFn[ArrayT]</code> | 生成模块暴露的约束函数。 |
+
+**异常**
+
+| 类型                      | 说明                           |
+| ------------------------- | ------------------------------ |
+| <code>RuntimeError</code> | 当生成模块没有约束函数时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:264`
+
+<a id="compiledmodel-n_x"></a>
+
+#### `n_x`
+
+```python
+n_x: int
+```
+
+状态向量的标量总数。
+
+**返回**
+
+| 类型             | 说明       |
+| ---------------- | ---------- |
+| <code>int</code> | 状态维度。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:278`
+
+<a id="compiledmodel-n_xdot"></a>
+
+#### `n_xdot`
+
+```python
+n_xdot: int
+```
+
+状态导数向量的标量总数。
+
+**返回**
+
+| 类型             | 说明           |
+| ---------------- | -------------- |
+| <code>int</code> | 状态导数维度。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:287`
+
+<a id="compiledmodel-n_xd"></a>
+
+#### `n_xd`
+
+```python
+n_xd: int
+```
+
+离散状态向量的标量总数。
+
+**返回**
+
+| 类型             | 说明           |
+| ---------------- | -------------- |
+| <code>int</code> | 离散状态维度。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:296`
+
+<a id="compiledmodel-n_p"></a>
+
+#### `n_p`
+
+```python
+n_p: int
+```
+
+参数向量的标量总数。
+
+**返回**
+
+| 类型             | 说明       |
+| ---------------- | ---------- |
+| <code>int</code> | 参数维度。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:305`
+
+<a id="compiledmodel-n_u"></a>
+
+#### `n_u`
+
+```python
+n_u: int
+```
+
+输入向量的标量总数。
+
+**返回**
+
+| 类型             | 说明       |
+| ---------------- | ---------- |
+| <code>int</code> | 输入维度。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:314`
+
+<a id="compiledmodel-n_y"></a>
+
+#### `n_y`
+
+```python
+n_y: int
+```
+
+输出向量的标量总数。
+
+**返回**
+
+| 类型             | 说明       |
+| ---------------- | ---------- |
+| <code>int</code> | 输出维度。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:323`
+
+<a id="compiledmodel-n_e"></a>
+
+#### `n_e`
+
+```python
+n_e: int
+```
+
+效应向量的标量总数。
+
+**返回**
+
+| 类型             | 说明       |
+| ---------------- | ---------- |
+| <code>int</code> | 效应维度。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:332`
+
+<a id="compiledmodel-state_pairs"></a>
+
+#### `state_pairs`
+
+```python
+state_pairs: tuple[StatePairInfo, ...]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:341`
+
+<a id="compiledmodel-param_defaults"></a>
+
+#### `param_defaults`
+
+```python
+param_defaults: dict[str, object]
+```
+
+解析后的参数默认值。
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>dict[str, object]</code> | 完整参数路径到默认值的字典，payload 引用已解析为具体对象。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:345`
+
+<a id="compiledmodel-dt"></a>
+
+#### `dt`
+
+```python
+dt: float
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:362`
+
+<a id="compiledmodel-to_numpy"></a>
+
+#### `to_numpy`
+
+```python
+def to_numpy(value: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray
+```
+
+把后端值转换为可预期的宿主 NumPy 数组。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>value</code> | <code>BuildValue[ArrayT]</code> | <code>—</code> | 待转换的后端值或宿主值。 |
+| <code>copy</code> | <code>bool</code> | <code>True</code> | 是否强制复制，默认为 <code>True</code>。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>NumpyArray</code> | 类型为 <code>float64</code>、按 C 顺序存储的 NumPy 数组。 |
+
+> [!NOTE]
+>
+> 默认 `copy=True` 时结果总是可写；`copy=False` 可能返回只读或由后端持有的视图，只适合立即检查。含自由变量的符号 CasADi 值必须先求值才能跨越这条数值宿主边界。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:365`
+
+<a id="compiledmodel-dump"></a>
+
+#### `dump`
+
+```python
+def dump() -> dict[str, object]
+```
+
+返回模型的可序列化摘要。
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>dict[str, object]</code> | 含后端名、步长、各空间维度、执行顺序与 artifact 键的字典。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:415`
+
+<a id="compiledmodel-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(functions: RuntimeFunctions[ArrayT], description: ModelDescription, inspect: ModelInspection, provenance: TargetProvenance, settings: NumericalSettings, backend: Backend[ArrayT], artifact: Artifact | None = None, compilation_report: CompilationReport | None = None) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:157`
+
+<a id="casadimodel"></a>
+
+### `CasadiModel`
+
+```python
+class CasadiModel(functions: RuntimeFunctions[ArrayT], description: ModelDescription, inspect: ModelInspection, provenance: TargetProvenance, settings: NumericalSettings, backend: Backend[ArrayT], artifact: Artifact | None = None, compilation_report: CompilationReport | None = None, *, function_set: CasadiFunctionSet)
+```
+
+<a id="casadimodel-function_set"></a>
+
+#### `function_set`
+
+```python
+function_set: CasadiFunctionSet = field(kw_only=True)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:507`
+
+<a id="casadimodel-sx"></a>
+
+#### `sx`
+
+```python
+sx: CasadiFunctionView[CasadiSXArray]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:522`
+
+<a id="casadimodel-mx"></a>
+
+#### `mx`
+
+```python
+mx: CasadiFunctionView[CasadiMXArray]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:528`
+
+<a id="casadimodel-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(functions: RuntimeFunctions[ArrayT], description: ModelDescription, inspect: ModelInspection, provenance: TargetProvenance, settings: NumericalSettings, backend: Backend[ArrayT], artifact: Artifact | None = None, compilation_report: CompilationReport | None = None, *, function_set: CasadiFunctionSet) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:505`
+
+<a id="nativemodel"></a>
+
+### `NativeModel`
+
+```python
+class NativeModel(functions: RuntimeFunctions[ArrayT], description: ModelDescription, inspect: ModelInspection, provenance: TargetProvenance, settings: NumericalSettings, backend: Backend[ArrayT], artifact: Artifact | None = None, compilation_report: CompilationReport | None = None, _runtime_owner: TemporaryDirectory[str] | None = None)
+```
+
+<a id="nativemodel-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(functions: RuntimeFunctions[ArrayT], description: ModelDescription, inspect: ModelInspection, provenance: TargetProvenance, settings: NumericalSettings, backend: Backend[ArrayT], artifact: Artifact | None = None, compilation_report: CompilationReport | None = None, _runtime_owner: TemporaryDirectory[str] | None = None) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:434`
+
+<a id="batchmodel"></a>
+
+### `BatchModel`
+
+```python
+class BatchModel(functions: RuntimeFunctions[NumpyArray], description: ModelDescription, inspect: ModelInspection, provenance: TargetProvenance, settings: NumericalSettings, backend: Backend[NumpyArray], batch_size: int, artifact: Artifact | None = None, compilation_report: CompilationReport | None = None, _runtime_owner: TemporaryDirectory[str] | None = None)
+```
+
+<a id="batchmodel-functions"></a>
+
+#### `functions`
+
+```python
+functions: RuntimeFunctions[NumpyArray]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:241`
+
+<a id="batchmodel-description"></a>
+
+#### `description`
+
+```python
+description: ModelDescription
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:242`
+
+<a id="batchmodel-inspect"></a>
+
+#### `inspect`
+
+```python
+inspect: ModelInspection
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:243`
+
+<a id="batchmodel-provenance"></a>
+
+#### `provenance`
+
+```python
+provenance: TargetProvenance
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:244`
+
+<a id="batchmodel-settings"></a>
+
+#### `settings`
+
+```python
+settings: NumericalSettings
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:245`
+
+<a id="batchmodel-backend"></a>
+
+#### `backend`
+
+```python
+backend: Backend[NumpyArray]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:246`
+
+<a id="batchmodel-batch_size"></a>
+
+#### `batch_size`
+
+```python
+batch_size: int
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:247`
+
+<a id="batchmodel-artifact"></a>
+
+#### `artifact`
+
+```python
+artifact: Artifact | None = None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:248`
+
+<a id="batchmodel-compilation_report"></a>
+
+#### `compilation_report`
+
+```python
+compilation_report: CompilationReport | None = None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:249`
+
+<a id="batchmodel-x"></a>
+
+#### `x`
+
+```python
+x: BatchVariableView = field(init=False)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:251`
+
+<a id="batchmodel-xdot"></a>
+
+#### `xdot`
+
+```python
+xdot: BatchVariableView = field(init=False)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:252`
+
+<a id="batchmodel-xd"></a>
+
+#### `xd`
+
+```python
+xd: BatchVariableView = field(init=False)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:253`
+
+<a id="batchmodel-u"></a>
+
+#### `u`
+
+```python
+u: BatchVariableView = field(init=False)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:254`
+
+<a id="batchmodel-p"></a>
+
+#### `p`
+
+```python
+p: BatchVariableView = field(init=False)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:255`
+
+<a id="batchmodel-y"></a>
+
+#### `y`
+
+```python
+y: BatchVariableView = field(init=False)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:256`
+
+<a id="batchmodel-effects"></a>
+
+#### `effects`
+
+```python
+effects: BatchVariableView = field(init=False)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:257`
+
+<a id="batchmodel-dt"></a>
+
+#### `dt`
+
+```python
+dt: float
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:291`
+
+<a id="batchmodel-state_pairs"></a>
+
+#### `state_pairs`
+
+```python
+state_pairs: tuple[StatePairInfo, ...]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:295`
+
+<a id="batchmodel-n_x"></a>
+
+#### `n_x`
+
+```python
+n_x: int
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:299`
+
+<a id="batchmodel-n_xdot"></a>
+
+#### `n_xdot`
+
+```python
+n_xdot: int
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:303`
+
+<a id="batchmodel-n_xd"></a>
+
+#### `n_xd`
+
+```python
+n_xd: int
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:307`
+
+<a id="batchmodel-n_u"></a>
+
+#### `n_u`
+
+```python
+n_u: int
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:311`
+
+<a id="batchmodel-n_p"></a>
+
+#### `n_p`
+
+```python
+n_p: int
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:315`
+
+<a id="batchmodel-n_y"></a>
+
+#### `n_y`
+
+```python
+n_y: int
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:319`
+
+<a id="batchmodel-n_e"></a>
+
+#### `n_e`
+
+```python
+n_e: int
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:323`
+
+<a id="batchmodel-continuous_fn"></a>
+
+#### `continuous_fn`
+
+```python
+continuous_fn: StepFn[NumpyArray]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:327`
+
+<a id="batchmodel-discrete_fn"></a>
+
+#### `discrete_fn`
+
+```python
+discrete_fn: DiscreteFn[NumpyArray]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:335`
+
+<a id="batchmodel-constrain_fn"></a>
+
+#### `constrain_fn`
+
+```python
+constrain_fn: ConstrainFn[NumpyArray]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:346`
+
+<a id="batchmodel-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(functions: RuntimeFunctions[NumpyArray], description: ModelDescription, inspect: ModelInspection, provenance: TargetProvenance, settings: NumericalSettings, backend: Backend[NumpyArray], batch_size: int, artifact: Artifact | None = None, compilation_report: CompilationReport | None = None, _runtime_owner: TemporaryDirectory[str] | None = None) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:239`
+
+<a id="batchvariableview"></a>
+
+### `BatchVariableView`
+
+```python
+class BatchVariableView(infos: tuple[VariableInfo, ...], total_size: int, batch_size: int, kind: str, _defaults: NumpyArray | None = None)
+```
+
+**运算符**
+
+| 运算符          | 方法                     | 说明 |
+| --------------- | ------------------------ | ---- |
+| <code>[]</code> | <code>**getitem**</code> | —    |
+
+<a id="batchvariableview-infos"></a>
+
+#### `infos`
+
+```python
+infos: tuple[VariableInfo, ...]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:38`
+
+<a id="batchvariableview-total_size"></a>
+
+#### `total_size`
+
+```python
+total_size: int
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:39`
+
+<a id="batchvariableview-batch_size"></a>
+
+#### `batch_size`
+
+```python
+batch_size: int
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:40`
+
+<a id="batchvariableview-kind"></a>
+
+#### `kind`
+
+```python
+kind: str
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:41`
+
+<a id="batchvariableview-keys"></a>
+
+#### `keys`
+
+```python
+keys: tuple[str, ...]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:51`
+
+<a id="batchvariableview-names"></a>
+
+#### `names`
+
+```python
+names: tuple[str, ...]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:55`
+
+<a id="batchvariableview-info"></a>
+
+#### `info`
+
+```python
+def info(key_or_name: str) -> VariableInfo
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:58`
+
+<a id="batchvariableview-slice_for"></a>
+
+#### `slice_for`
+
+```python
+def slice_for(key_or_name: str) -> slice
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:69`
+
+<a id="batchvariableview-build"></a>
+
+#### `build`
+
+```python
+def build(values: Mapping[BatchKey, BatchValue] | None = None) -> NumpyArray
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:72`
+
+<a id="batchvariableview-read"></a>
+
+#### `read`
+
+```python
+def read(flat: BatchValue, *, by: str = 'name') -> dict[str, NumpyArray]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:115`
+
+<a id="batchvariableview-default"></a>
+
+#### `default`
+
+```python
+def default() -> NumpyArray
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:133`
+
+<a id="batchvariableview-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(infos: tuple[VariableInfo, ...], total_size: int, batch_size: int, kind: str, _defaults: NumpyArray | None = None) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/batch.py:36`
 
 <a id="pyirbuilder"></a>
 
@@ -154,7 +1325,7 @@ def begin_subsystem(name: str) -> str
 | ----------------------- | -------------------------- |
 | <code>ValueError</code> | 不在系统或子系统作用域内。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:244`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:248`
 
 <a id="pyirbuilder-end_subsystem"></a>
 
@@ -178,7 +1349,7 @@ def end_subsystem() -> PySubsystemHandle
 | ----------------------- | ---------------------- |
 | <code>ValueError</code> | 当前不在子系统作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:258`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:262`
 
 <a id="pyirbuilder-begin_block"></a>
 
@@ -203,7 +1374,7 @@ def begin_block(name: str, type_id: str) -> str
 | ---------------- | -------------- |
 | <code>str</code> | 块的稳定路径。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:269`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:273`
 
 <a id="pyirbuilder-end_block"></a>
 
@@ -227,7 +1398,7 @@ def end_block() -> PyBlockHandle
 | ----------------------- | ------------------ |
 | <code>ValueError</code> | 当前不在块作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:281`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:285`
 
 <a id="pyirbuilder-finalize"></a>
 
@@ -251,7 +1422,7 @@ def finalize() -> PySystemIr
 | ----------------------- | ------------------ |
 | <code>ValueError</code> | 作用域栈尚未清空。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:292`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:296`
 
 <a id="pyirbuilder-iter_blocks"></a>
 
@@ -269,7 +1440,7 @@ def iter_blocks() -> list[tuple[str, str, str]]
 | --- | --- |
 | <code>list[tuple[str, str, str]]</code> | (块路径, 块名, 类型 ID) 三元组列表。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:314`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:318`
 
 <a id="pyirbuilder-name"></a>
 
@@ -281,7 +1452,7 @@ name: str
 
 当前系统名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:323`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:327`
 
 <a id="pyirbuilder-block_count"></a>
 
@@ -293,7 +1464,7 @@ block_count: int
 
 当前 IR 中的块数量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:328`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:332`
 
 <a id="pyirbuilder-scope_kind"></a>
 
@@ -311,7 +1482,7 @@ scope_kind: str
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前没有活动作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:333`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:337`
 
 <a id="pyirbuilder-scope_path"></a>
 
@@ -329,7 +1500,7 @@ scope_path: str
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前没有活动作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:342`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:346`
 
 <a id="pyirbuilder-resource_paths"></a>
 
@@ -341,7 +1512,7 @@ resource_paths: list[str]
 
 已声明资源的路径列表。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:351`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:355`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:220`
 
@@ -553,6 +1724,58 @@ path: str
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:139`
 
+<a id="blockdefinition"></a>
+
+### `BlockDefinition`
+
+```python
+class BlockDefinition(fn: Callable[P, None])
+```
+
+装饰后的组件定义。
+
+在 `@fr.system` 作用域内调用时创建子作用域并把组件声明写入 Rust `PyIrBuilder`，返回供用户引用端口的 `PyBlockHandle`。
+
+**运算符**
+
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>()</code> | <code>**call**</code> | 在 system 或 subsystem 作用域内实例化组件。 |
+
+<a id="blockdefinition-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(fn: Callable[P, None]) -> None
+```
+
+包装 `@fr.block` 装饰的函数。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:59`
+
+<a id="blockdefinition-fn"></a>
+
+#### `fn`
+
+```python
+fn = fn
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:61`
+
+<a id="blockdefinition-type_id"></a>
+
+#### `type_id`
+
+```python
+type_id = fn.__name__
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:62`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:52`
+
 <a id="subsystemhandle"></a>
 
 ### `SubsystemHandle`
@@ -594,3 +1817,3076 @@ name: str
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:174`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:165`
+
+<a id="systemdefinition"></a>
+
+### `SystemDefinition`
+
+```python
+class SystemDefinition(fn: Callable[P, None])
+```
+
+装饰后的系统定义。
+
+**运算符**
+
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>()</code> | <code>**call**</code> | 在父 system 或 subsystem 中创建嵌套子系统。 |
+
+<a id="systemdefinition-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(fn: Callable[P, None]) -> None
+```
+
+包装 `@fr.system` 装饰的函数。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:107`
+
+<a id="systemdefinition-fn"></a>
+
+#### `fn`
+
+```python
+fn = fn
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:109`
+
+<a id="systemdefinition-build"></a>
+
+#### `build`
+
+```python
+def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuilder
+```
+
+创建新的顶层系统 IR builder。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:115`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:104`
+
+<a id="block"></a>
+
+### `block`
+
+```python
+def block(fn: Callable[..., None] | None = None, *, config: type[BaseModel] | None = None) -> object
+```
+
+把函数装饰为 FlyRuler Block 定义。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:184`
+
+<a id="system"></a>
+
+### `system`
+
+```python
+def system(fn: Callable[..., None] | None = None, *, config: type[BaseModel] | None = None) -> object
+```
+
+把函数装饰为 FlyRuler 系统定义。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:205`
+
+<a id="input"></a>
+
+### `input`
+
+```python
+def input(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '', description: str = '') -> PySignal
+```
+
+声明输入端口，作用域决定它是系统根输入还是组件输入。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>name</code> | <code>str</code> | <code>—</code> | 端口名称。 |
+| <code>dim</code> | <code>Dimension</code> | <code>—</code> | 端口维度，单 int 或 int 的 list/tuple。 |
+| <code>dtype</code> | <code>DType</code> | <code>'Float'</code> | 数据类型，默认 <code>"Float"</code>。 |
+| <code>unit</code> | <code>str</code> | <code>''</code> | 单位文本，默认空字符串。 |
+| <code>description</code> | <code>str</code> | <code>''</code> | 说明文本，默认空字符串。 |
+
+**返回**
+
+| 类型                  | 说明                               |
+| --------------------- | ---------------------------------- |
+| <code>PySignal</code> | 可作为下接线源或表达式的输入信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:41`
+
+<a id="jacobian"></a>
+
+### `jacobian`
+
+```python
+def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PySignal
+```
+
+声明系统级 Jacobian，仅可在 `@fr.system` 函数体内使用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>output</code> | <code>PySignal</code> | <code>—</code> | 求导的输出信号。 |
+| <code>wrt</code> | <code>PySignal</code> | <code>—</code> | 求导所针对的信号。 |
+| <code>name</code> | <code>str \| None</code> | <code>None</code> | 可选的 Jacobian 名称，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                  | 说明                     |
+| --------------------- | ------------------------ |
+| <code>PySignal</code> | 表示该 Jacobian 的信号。 |
+
+> [!NOTE]
+>
+> 查询延迟到完整 SystemIR 可用时求值。Euclidean 信号使用存储坐标，SO3 信号使用与 RKMK 积分器一致的右平凡化切空间约定。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:241`
+
+<a id="state"></a>
+
+### `state`
+
+```python
+def state(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '', description: str = '', manifold: ManifoldType = 'Euclidean') -> PySignal
+```
+
+声明连续状态端口，仅可在 `@fr.block` 函数体内使用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>name</code> | <code>str</code> | <code>—</code> | 状态名称，在同一块内唯一。 |
+| <code>dim</code> | <code>Dimension</code> | <code>—</code> | 状态维度，单 int 或 int 的 list/tuple。 |
+| <code>dtype</code> | <code>DType</code> | <code>'Float'</code> | 数据类型，默认 <code>"Float"</code>。 |
+| <code>unit</code> | <code>str</code> | <code>''</code> | 单位文本，默认空字符串。 |
+| <code>description</code> | <code>str</code> | <code>''</code> | 说明文本，默认空字符串。 |
+| <code>manifold</code> | <code>ManifoldType</code> | <code>'Euclidean'</code> | 状态流形，默认 <code>"Euclidean"</code>。 |
+
+**返回**
+
+| 类型                  | 说明                                                 |
+| --------------------- | ---------------------------------------------------- |
+| <code>PySignal</code> | 作为 <code>fr.dynamics</code> 键与表达式的状态信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:66`
+
+<a id="dstate"></a>
+
+### `dstate`
+
+```python
+def dstate(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '', description: str = '') -> PySignal
+```
+
+声明离散状态端口，仅可在 `@fr.block` 函数体内使用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>name</code> | <code>str</code> | <code>—</code> | 状态名称，在同一块内唯一。 |
+| <code>dim</code> | <code>Dimension</code> | <code>—</code> | 状态维度，单 int 或 int 的 list/tuple。 |
+| <code>dtype</code> | <code>DType</code> | <code>'Float'</code> | 数据类型，默认 <code>"Float"</code>。 |
+| <code>unit</code> | <code>str</code> | <code>''</code> | 单位文本，默认空字符串。 |
+| <code>description</code> | <code>str</code> | <code>''</code> | 说明文本，默认空字符串。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>PySignal</code> | 作为 <code>fr.next_step</code> 键与表达式的离散状态信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:98`
+
+<a id="param"></a>
+
+### `param`
+
+```python
+def param(name: str, dim: Dimension | None = None, *, default: DeclValue | None = None, dtype: DType = 'Float', unit: str = '', description: str = '') -> PySignal
+```
+
+声明参数端口，仅可在 `@fr.block` 函数体内使用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>name</code> | <code>str</code> | <code>—</code> | 参数名称，在同一块内唯一。 |
+| <code>dim</code> | <code>Dimension \| None</code> | <code>None</code> | 参数维度；省略时从 <code>default</code> 推断，默认 <code>None</code>。 |
+| <code>default</code> | <code>DeclValue \| None</code> | <code>None</code> | 参数默认值；与 <code>dim</code> 至少提供一个，默认 <code>None</code>。 |
+| <code>dtype</code> | <code>DType</code> | <code>'Float'</code> | 数据类型，默认 <code>"Float"</code>。 |
+| <code>unit</code> | <code>str</code> | <code>''</code> | 单位文本，默认空字符串。 |
+| <code>description</code> | <code>str</code> | <code>''</code> | 说明文本，默认空字符串。 |
+
+**返回**
+
+| 类型                  | 说明               |
+| --------------------- | ------------------ |
+| <code>PySignal</code> | 引用该参数的信号。 |
+
+**异常**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>TypeError</code> | <code>dim</code> 与 <code>default</code> 同时省略时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:123`
+
+<a id="output"></a>
+
+### `output`
+
+```python
+def output(name: str, value: DeclValue, *, dim: Dimension | None = None, dtype: DType | None = None, unit: str = '', description: str = '') -> PySignal
+```
+
+声明组件输出值，直接写入当前块的 builder。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>name</code> | <code>str</code> | <code>—</code> | 输出名称。 |
+| <code>value</code> | <code>DeclValue</code> | <code>—</code> | 输出表达式或字面量。 |
+| <code>dim</code> | <code>Dimension \| None</code> | <code>None</code> | 输出维度；省略时从 <code>value</code> 推断，默认 <code>None</code>。 |
+| <code>dtype</code> | <code>DType \| None</code> | <code>None</code> | 数据类型；省略时从 <code>value</code> 推断，默认 <code>None</code>。 |
+| <code>unit</code> | <code>str</code> | <code>''</code> | 单位文本，默认空字符串。 |
+| <code>description</code> | <code>str</code> | <code>''</code> | 说明文本，默认空字符串。 |
+
+**返回**
+
+| 类型                  | 说明                        |
+| --------------------- | --------------------------- |
+| <code>PySignal</code> | 写入 builder 后的输出信号。 |
+
+```python
+fr.output("y", u)
+fr.output("z", x + u, dim=(1,))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:180`
+
+<a id="effects"></a>
+
+### `effects`
+
+```python
+def effects(**items: DeclValue) -> None
+```
+
+声明按仿真步求值并记录的表达式，块内与系统内均可使用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>items</code> | <code>DeclValue</code> | <code>{}</code> | 关键字参数，名称到表达式值的映射。 |
+
+> [!NOTE]
+>
+> 块内声明的路径为 `<block>::<name>`，系统内为 `<system>::<name>`；系统 effect 会降为 synthetic Effect Block 参与调度。
+
+```python
+fr.effects(energy=0.5 * m * v**2, speed=v)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:223`
+
+<a id="dynamics"></a>
+
+### `dynamics`
+
+```python
+def dynamics(items: Mapping[PySignal, DeclValue]) -> None
+```
+
+声明连续动力学映射，仅可在 `@fr.block` 函数体内使用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>items</code> | <code>Mapping[PySignal, DeclValue]</code> | <code>—</code> | <code>{状态信号: 右侧表达式}</code> 映射，键必须是 <code>fr.state</code> 的返回值。 |
+
+```python
+fr.dynamics({x: -k * x, v: a})
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:259`
+
+<a id="next_step"></a>
+
+### `next_step`
+
+```python
+def next_step(items: Mapping[PySignal, DeclValue]) -> None
+```
+
+声明离散状态更新映射，仅可在 `@fr.block` 函数体内使用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>items</code> | <code>Mapping[PySignal, DeclValue]</code> | <code>—</code> | <code>{离散状态信号: 下一时刻取值}</code> 映射，键必须是 <code>fr.dstate</code> 的返回值。 |
+
+```python
+fr.next_step({counter: counter + 1})
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:273`
+
+<a id="constrain"></a>
+
+### `constrain`
+
+```python
+def constrain(items: Mapping[PySignal, DeclValue]) -> None
+```
+
+声明状态约束映射，仅可在 `@fr.block` 函数体内使用。
+
+约束在积分后应用，把状态值替换为约束表达式的结果。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>items</code> | <code>Mapping[PySignal, DeclValue]</code> | <code>—</code> | <code>{状态信号: 约束表达式}</code> 映射，键必须是 <code>fr.state</code> 的返回值。 |
+
+```python
+fr.constrain({q: q / fr.math.norm(q)})
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:289`
+
+<a id="export"></a>
+
+### `export`
+
+```python
+def export(**items: DeclValue) -> None
+```
+
+声明系统输出端口，仅可在 `@fr.system` 函数体内使用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>items</code> | <code>DeclValue</code> | <code>{}</code> | 关键字参数，输出名称到输出表达式的映射。 |
+
+**异常**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>RuntimeError</code> | 不在 <code>@fr.system</code> 作用域内调用时抛出。 |
+
+> [!NOTE]
+>
+> 返回 `None`，系统函数体不需要 `return` 输出字典。
+
+```python
+@fr.system
+def MySystem():
+    u = fr.input("u", (1,))
+    plant = MyBlock(name="plant")
+    fr.connect(u, plant.u)
+    fr.export(y=plant.y)
+    fr.export(err=ref - plant.y)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:310`
+
+<a id="connect"></a>
+
+### `connect`
+
+```python
+def connect(src: PySignal, dst: PySignal) -> None
+```
+
+把源信号连接到目标端口，仅可在系统作用域内使用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>src</code> | <code>PySignal</code> | <code>—</code> | 源信号，可以是系统输入、组件输出或表达式。 |
+| <code>dst</code> | <code>PySignal</code> | <code>—</code> | 目标端口，必须是组件输入端口。 |
+
+> [!NOTE]
+>
+> 也可以使用 `>>` 操作符，例如 `u >> plant.u`。
+
+```python
+fr.connect(u, plant.u)
+fr.connect(plant1.y, plant2.u)
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:354`
+
+<a id="math"></a>
+
+### `math`
+
+```python
+math = _MathNamespace()
+```
+
+`fr.math` 暴露的数学运算命名空间单例。
+
+<a id="math-vector"></a>
+
+#### `vector`
+
+```python
+def vector(data: _ArrayConstructorInput) -> PySignal
+```
+
+把 Python 一维数组转换为后端向量信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>data</code> | <code>_ArrayConstructorInput</code> | <code>—</code> | 一维数组或符号信号序列。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:71`
+
+<a id="math-matrix"></a>
+
+#### `matrix`
+
+```python
+def matrix(data: _ArrayConstructorInput) -> PySignal
+```
+
+把 Python 二维数组转换为后端矩阵信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>data</code> | <code>_ArrayConstructorInput</code> | <code>—</code> | 二维数组或按行组织的符号信号序列。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:83`
+
+<a id="math-scalar"></a>
+
+#### `scalar`
+
+```python
+def scalar(value: float) -> PySignal
+```
+
+把 Python 浮点数转换为后端标量信号。
+
+**参数**
+
+| 名称               | 类型               | 默认值         | 说明       |
+| ------------------ | ------------------ | -------------- | ---------- |
+| <code>value</code> | <code>float</code> | <code>—</code> | 标量数值。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:95`
+
+<a id="math-zeros"></a>
+
+#### `zeros`
+
+```python
+def zeros(shape: Dimension) -> PySignal
+```
+
+创建指定形状的全零张量信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>shape</code> | <code>Dimension</code> | <code>—</code> | 张量形状，单 int 或 int 的 list/tuple。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:106`
+
+<a id="math-zeros_like"></a>
+
+#### `zeros_like`
+
+```python
+def zeros_like(x: _MathOperand) -> PySignal
+```
+
+创建与输入同形状的全零张量信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:118`
+
+<a id="math-ones"></a>
+
+#### `ones`
+
+```python
+def ones(shape: Dimension) -> PySignal
+```
+
+创建指定形状的全一张量信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>shape</code> | <code>Dimension</code> | <code>—</code> | 张量形状，单 int 或 int 的 list/tuple。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:129`
+
+<a id="math-ones_like"></a>
+
+#### `ones_like`
+
+```python
+def ones_like(x: _MathOperand) -> PySignal
+```
+
+创建与输入同形状的全一张量信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:141`
+
+<a id="math-eye"></a>
+
+#### `eye`
+
+```python
+def eye(n: int) -> PySignal
+```
+
+创建 n×n 单位矩阵信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>n</code> | <code>int</code> | <code>—</code> | 矩阵阶数，必须为正整数。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:152`
+
+<a id="math-reshape"></a>
+
+#### `reshape`
+
+```python
+def reshape(x: _MathOperand, shape: Dimension) -> PySignal
+```
+
+把输入重塑为指定形状。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>shape</code> | <code>Dimension</code> | <code>—</code> | 目标形状，单 int 或 int 的 list/tuple。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:165`
+
+<a id="math-concatenate"></a>
+
+#### `concatenate`
+
+```python
+def concatenate(arrays: list[_MathOperand], axis: int = 0) -> PySignal
+```
+
+沿已有轴连接一组数组。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>arrays</code> | <code>list[_MathOperand]</code> | <code>—</code> | 待连接的数组序列。 |
+| <code>axis</code> | <code>int</code> | <code>0</code> | 连接轴，默认 0。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:178`
+
+<a id="math-stack"></a>
+
+#### `stack`
+
+```python
+def stack(arrays: list[_MathOperand], axis: int = 0) -> PySignal
+```
+
+沿新轴堆叠一组数组。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>arrays</code> | <code>list[_MathOperand]</code> | <code>—</code> | 待堆叠的数组序列。 |
+| <code>axis</code> | <code>int</code> | <code>0</code> | 新轴位置，默认 0。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:190`
+
+<a id="math-flatten"></a>
+
+#### `flatten`
+
+```python
+def flatten(x: _MathOperand) -> PySignal
+```
+
+把输入展平为一维数组。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:202`
+
+<a id="math-split"></a>
+
+#### `split`
+
+```python
+def split(x: _MathOperand, indices_or_sections: int | list[int], axis: int = 0) -> tuple[PySignal, ...]
+```
+
+沿静态边界把向量或矩阵拆成多个信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 待拆分的向量或矩阵操作数。 |
+| <code>indices_or_sections</code> | <code>int \| list[int]</code> | <code>—</code> | 分片数或分界索引列表。 |
+| <code>axis</code> | <code>int</code> | <code>0</code> | 拆分轴，默认 0。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>tuple[PySignal, ...]</code> | tuple[PySignal, ...]: 拆分得到的信号元组。 |
+
+**异常**
+
+| 类型                    | 说明                                               |
+| ----------------------- | -------------------------------------------------- |
+| <code>ValueError</code> | 存储秩不是一维或二维、分片无法整除或轴越界时抛出。 |
+| <code>TypeError</code>  | 轴、分片数或分界索引类型不合法时抛出。             |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:213`
+
+<a id="math-squeeze"></a>
+
+#### `squeeze`
+
+```python
+def squeeze(x: _MathOperand, axis: int | None = None) -> PySignal
+```
+
+删除长度为 1 的维度。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>axis</code> | <code>int \| None</code> | <code>None</code> | 要删除的轴；省略时删除所有长度为 1 的轴，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:289`
+
+<a id="math-unsqueeze"></a>
+
+#### `unsqueeze`
+
+```python
+def unsqueeze(x: _MathOperand, axis: int) -> PySignal
+```
+
+在指定位置插入一个长度为 1 的维度。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>axis</code> | <code>int</code> | <code>—</code> | 插入位置。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:301`
+
+<a id="math-expand_dims"></a>
+
+#### `expand_dims`
+
+```python
+def expand_dims(x: _MathOperand, axis: int) -> PySignal
+```
+
+在指定位置扩展一个维度。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>axis</code> | <code>int</code> | <code>—</code> | 扩展位置。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:313`
+
+<a id="math-sin"></a>
+
+#### `sin`
+
+```python
+def sin(x: _MathOperand) -> PySignal
+```
+
+计算逐元素正弦。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:327`
+
+<a id="math-cos"></a>
+
+#### `cos`
+
+```python
+def cos(x: _MathOperand) -> PySignal
+```
+
+计算逐元素余弦。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:338`
+
+<a id="math-tan"></a>
+
+#### `tan`
+
+```python
+def tan(x: _MathOperand) -> PySignal
+```
+
+计算逐元素正切。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:349`
+
+<a id="math-asin"></a>
+
+#### `asin`
+
+```python
+def asin(x: _MathOperand) -> PySignal
+```
+
+计算逐元素反正弦。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:360`
+
+<a id="math-acos"></a>
+
+#### `acos`
+
+```python
+def acos(x: _MathOperand) -> PySignal
+```
+
+计算逐元素反余弦。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:371`
+
+<a id="math-atan"></a>
+
+#### `atan`
+
+```python
+def atan(x: _MathOperand) -> PySignal
+```
+
+计算逐元素反正切。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:382`
+
+<a id="math-atan2"></a>
+
+#### `atan2`
+
+```python
+def atan2(x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+计算逐元素两参数反正切。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:393`
+
+<a id="math-sinh"></a>
+
+#### `sinh`
+
+```python
+def sinh(x: _MathOperand) -> PySignal
+```
+
+计算逐元素双曲正弦。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:407`
+
+<a id="math-cosh"></a>
+
+#### `cosh`
+
+```python
+def cosh(x: _MathOperand) -> PySignal
+```
+
+计算逐元素双曲余弦。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:418`
+
+<a id="math-tanh"></a>
+
+#### `tanh`
+
+```python
+def tanh(x: _MathOperand) -> PySignal
+```
+
+计算逐元素双曲正切。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:429`
+
+<a id="math-asinh"></a>
+
+#### `asinh`
+
+```python
+def asinh(x: _MathOperand) -> PySignal
+```
+
+计算逐元素反双曲正弦。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:440`
+
+<a id="math-acosh"></a>
+
+#### `acosh`
+
+```python
+def acosh(x: _MathOperand) -> PySignal
+```
+
+计算逐元素反双曲余弦。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:451`
+
+<a id="math-atanh"></a>
+
+#### `atanh`
+
+```python
+def atanh(x: _MathOperand) -> PySignal
+```
+
+计算逐元素反双曲正切。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:462`
+
+<a id="math-exp"></a>
+
+#### `exp`
+
+```python
+def exp(x: _MathOperand) -> PySignal
+```
+
+计算逐元素自然指数。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:475`
+
+<a id="math-log"></a>
+
+#### `log`
+
+```python
+def log(x: _MathOperand) -> PySignal
+```
+
+计算逐元素自然对数。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:486`
+
+<a id="math-log10"></a>
+
+#### `log10`
+
+```python
+def log10(x: _MathOperand) -> PySignal
+```
+
+计算逐元素常用对数。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:497`
+
+<a id="math-sqrt"></a>
+
+#### `sqrt`
+
+```python
+def sqrt(x: _MathOperand) -> PySignal
+```
+
+计算逐元素平方根。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:508`
+
+<a id="math-smooth_abs"></a>
+
+#### `smooth_abs`
+
+```python
+def smooth_abs(x: _MathOperand, *, epsilon: float) -> PySignal
+```
+
+计算光滑近似的绝对值。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>epsilon</code> | <code>float</code> | <code>—</code> | 正则化尺度，必须为正的有限数。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:519`
+
+<a id="math-smooth_norm"></a>
+
+#### `smooth_norm`
+
+```python
+def smooth_norm(x: _MathOperand, *, epsilon: float) -> PySignal
+```
+
+计算光滑近似的欧几里得范数。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>epsilon</code> | <code>float</code> | <code>—</code> | 正则化尺度，必须为正的有限数。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:531`
+
+<a id="math-smooth_positive"></a>
+
+#### `smooth_positive`
+
+```python
+def smooth_positive(x: _MathOperand, *, epsilon: float) -> PySignal
+```
+
+计算光滑近似的 `max(x, 0)`。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>epsilon</code> | <code>float</code> | <code>—</code> | 正则化尺度，必须为正的有限数。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:543`
+
+<a id="math-smooth_clip"></a>
+
+#### `smooth_clip`
+
+```python
+def smooth_clip(x: _MathOperand, lower: _MathOperand, upper: _MathOperand, *, epsilon: float) -> PySignal
+```
+
+计算光滑近似的区间截断。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>lower</code> | <code>_MathOperand</code> | <code>—</code> | 下界。 |
+| <code>upper</code> | <code>_MathOperand</code> | <code>—</code> | 上界。 |
+| <code>epsilon</code> | <code>float</code> | <code>—</code> | 正则化尺度，必须为正的有限数。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:555`
+
+<a id="math-regularized_divide"></a>
+
+#### `regularized_divide`
+
+```python
+def regularized_divide(numerator: _MathOperand, denominator: _MathOperand, *, epsilon: float) -> PySignal
+```
+
+在分母接近零时使用正则化除法。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>numerator</code> | <code>_MathOperand</code> | <code>—</code> | 分子。 |
+| <code>denominator</code> | <code>_MathOperand</code> | <code>—</code> | 分母。 |
+| <code>epsilon</code> | <code>float</code> | <code>—</code> | 正则化尺度，必须为正的有限数。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:578`
+
+<a id="math-smooth_sqrt"></a>
+
+#### `smooth_sqrt`
+
+```python
+def smooth_sqrt(x: _MathOperand, *, epsilon: float) -> PySignal
+```
+
+计算被开方数经光滑正化后的平方根。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>epsilon</code> | <code>float</code> | <code>—</code> | 正则化尺度，必须为正的有限数。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:602`
+
+<a id="math-power"></a>
+
+#### `power`
+
+```python
+def power(x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+计算逐元素幂。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:614`
+
+<a id="math-abs"></a>
+
+#### `abs`
+
+```python
+def abs(x: _MathOperand) -> PySignal
+```
+
+计算逐元素绝对值。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:628`
+
+<a id="math-sign"></a>
+
+#### `sign`
+
+```python
+def sign(x: _MathOperand) -> PySignal
+```
+
+计算逐元素符号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:639`
+
+<a id="math-ceil"></a>
+
+#### `ceil`
+
+```python
+def ceil(x: _MathOperand) -> PySignal
+```
+
+计算逐元素向上取整。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:650`
+
+<a id="math-floor"></a>
+
+#### `floor`
+
+```python
+def floor(x: _MathOperand) -> PySignal
+```
+
+计算逐元素向下取整。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:661`
+
+<a id="math-round"></a>
+
+#### `round`
+
+```python
+def round(x: _MathOperand) -> PySignal
+```
+
+计算逐元素四舍五入。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:672`
+
+<a id="math-max"></a>
+
+#### `max`
+
+```python
+def max(x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+计算逐元素较大值。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:685`
+
+<a id="math-min"></a>
+
+#### `min`
+
+```python
+def min(x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+计算逐元素较小值。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:697`
+
+<a id="math-clip"></a>
+
+#### `clip`
+
+```python
+def clip(x: _MathOperand, lower: _MathOperand, upper: _MathOperand) -> PySignal
+```
+
+把逐元素取值截断到 `[lower, upper]`。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>lower</code> | <code>_MathOperand</code> | <code>—</code> | 下界。 |
+| <code>upper</code> | <code>_MathOperand</code> | <code>—</code> | 上界。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:709`
+
+<a id="math-matmul"></a>
+
+#### `matmul`
+
+```python
+def matmul(a: _MathOperand, b: _MathOperand) -> PySignal
+```
+
+计算矩阵乘法。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>a</code> | <code>_MathOperand</code> | <code>—</code> | 左操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>b</code> | <code>_MathOperand</code> | <code>—</code> | 右操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:726`
+
+<a id="math-transpose"></a>
+
+#### `transpose`
+
+```python
+def transpose(x: _MathOperand) -> PySignal
+```
+
+计算矩阵转置。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:738`
+
+<a id="math-dot"></a>
+
+#### `dot`
+
+```python
+def dot(a: _MathOperand, b: _MathOperand) -> PySignal
+```
+
+计算向量点积。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>a</code> | <code>_MathOperand</code> | <code>—</code> | 左操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>b</code> | <code>_MathOperand</code> | <code>—</code> | 右操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:749`
+
+<a id="math-cross"></a>
+
+#### `cross`
+
+```python
+def cross(a: _MathOperand, b: _MathOperand) -> PySignal
+```
+
+计算三维向量叉积。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>a</code> | <code>_MathOperand</code> | <code>—</code> | 左操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>b</code> | <code>_MathOperand</code> | <code>—</code> | 右操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:761`
+
+<a id="math-hadamard"></a>
+
+#### `hadamard`
+
+```python
+def hadamard(a: _MathOperand, b: _MathOperand) -> PySignal
+```
+
+计算逐元素乘积。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>a</code> | <code>_MathOperand</code> | <code>—</code> | 左操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>b</code> | <code>_MathOperand</code> | <code>—</code> | 右操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:773`
+
+<a id="math-norm"></a>
+
+#### `norm`
+
+```python
+def norm(x: _MathOperand, ord: float = 2) -> PySignal
+```
+
+计算向量范数。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>ord</code> | <code>float</code> | <code>2</code> | 范数阶数，默认 2。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:785`
+
+<a id="math-det"></a>
+
+#### `det`
+
+```python
+def det(x: _MathOperand) -> PySignal
+```
+
+计算矩阵行列式。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:802`
+
+<a id="math-inv"></a>
+
+#### `inv`
+
+```python
+def inv(x: _MathOperand) -> PySignal
+```
+
+计算矩阵逆。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:813`
+
+<a id="math-solve"></a>
+
+#### `solve`
+
+```python
+def solve(a: _MathOperand, b: _MathOperand) -> PySignal
+```
+
+求解线性方程组 `a @ x = b`。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>a</code> | <code>_MathOperand</code> | <code>—</code> | 左操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>b</code> | <code>_MathOperand</code> | <code>—</code> | 右操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:824`
+
+<a id="math-where"></a>
+
+#### `where`
+
+```python
+def where(cond: _MathOperand, x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+按条件在两个操作数间逐元素选择。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>cond</code> | <code>_MathOperand</code> | <code>—</code> | 条件操作数。 |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:838`
+
+<a id="math-if_else"></a>
+
+#### `if_else`
+
+```python
+def if_else(cond: _MathOperand, if_true: _MathOperand, if_false: _MathOperand) -> PySignal
+```
+
+按条件在真值与假值间逐元素选择。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>cond</code> | <code>_MathOperand</code> | <code>—</code> | 条件操作数。 |
+| <code>if_true</code> | <code>_MathOperand</code> | <code>—</code> | 条件成立时的取值。 |
+| <code>if_false</code> | <code>_MathOperand</code> | <code>—</code> | 条件不成立时的取值。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:851`
+
+<a id="math-logic_and"></a>
+
+#### `logic_and`
+
+```python
+def logic_and(x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+计算逐元素逻辑与。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:866`
+
+<a id="math-logic_or"></a>
+
+#### `logic_or`
+
+```python
+def logic_or(x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+计算逐元素逻辑或。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:878`
+
+<a id="math-logic_not"></a>
+
+#### `logic_not`
+
+```python
+def logic_not(x: _MathOperand) -> PySignal
+```
+
+计算逐元素逻辑非。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:890`
+
+<a id="math-greater_than"></a>
+
+#### `greater_than`
+
+```python
+def greater_than(x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+逐元素比较 `x > y`，返回布尔信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 布尔结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:903`
+
+<a id="math-less_than"></a>
+
+#### `less_than`
+
+```python
+def less_than(x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+逐元素比较 `x < y`，返回布尔信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 布尔结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:915`
+
+<a id="math-greater_equal"></a>
+
+#### `greater_equal`
+
+```python
+def greater_equal(x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+逐元素比较 `x >= y`，返回布尔信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 布尔结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:927`
+
+<a id="math-less_equal"></a>
+
+#### `less_equal`
+
+```python
+def less_equal(x: _MathOperand, y: _MathOperand) -> PySignal
+```
+
+逐元素比较 `x <= y`，返回布尔信号。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>y</code> | <code>_MathOperand</code> | <code>—</code> | 第二个操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 布尔结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:939`
+
+<a id="math-sum"></a>
+
+#### `sum`
+
+```python
+def sum(x: _MathOperand, axis: int | None = None) -> PySignal
+```
+
+沿轴求和。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>axis</code> | <code>int \| None</code> | <code>None</code> | 归约轴；省略时对所有元素归约，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:953`
+
+<a id="math-mean"></a>
+
+#### `mean`
+
+```python
+def mean(x: _MathOperand, axis: int | None = None) -> PySignal
+```
+
+沿轴求平均。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>axis</code> | <code>int \| None</code> | <code>None</code> | 归约轴；省略时对所有元素归约，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:965`
+
+<a id="math-prod"></a>
+
+#### `prod`
+
+```python
+def prod(x: _MathOperand, axis: int | None = None) -> PySignal
+```
+
+沿轴求乘积。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>axis</code> | <code>int \| None</code> | <code>None</code> | 归约轴；省略时对所有元素归约，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:977`
+
+<a id="math-max_reduce"></a>
+
+#### `max_reduce`
+
+```python
+def max_reduce(x: _MathOperand, axis: int | None = None) -> PySignal
+```
+
+沿轴求最大值。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>axis</code> | <code>int \| None</code> | <code>None</code> | 归约轴；省略时对所有元素归约，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:989`
+
+<a id="math-min_reduce"></a>
+
+#### `min_reduce`
+
+```python
+def min_reduce(x: _MathOperand, axis: int | None = None) -> PySignal
+```
+
+沿轴求最小值。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>axis</code> | <code>int \| None</code> | <code>None</code> | 归约轴；省略时对所有元素归约，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1001`
+
+<a id="math-argmax"></a>
+
+#### `argmax`
+
+```python
+def argmax(x: _MathOperand, axis: int | None = None) -> PySignal
+```
+
+沿轴求最大值索引。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>axis</code> | <code>int \| None</code> | <code>None</code> | 归约轴；省略时对所有元素归约，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1013`
+
+<a id="math-argmin"></a>
+
+#### `argmin`
+
+```python
+def argmin(x: _MathOperand, axis: int | None = None) -> PySignal
+```
+
+沿轴求最小值索引。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>axis</code> | <code>int \| None</code> | <code>None</code> | 归约轴；省略时对所有元素归约，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1025`
+
+<a id="math-get_at"></a>
+
+#### `get_at`
+
+```python
+def get_at(x: _MathOperand, indices: _MathOperand) -> PySignal
+```
+
+按索引从输入中取值。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>indices</code> | <code>_MathOperand</code> | <code>—</code> | 索引操作数。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1039`
+
+<a id="math-update_at"></a>
+
+#### `update_at`
+
+```python
+def update_at(x: _MathOperand, indices: _MathOperand, values: _MathOperand) -> PySignal
+```
+
+按索引把值写入输入的副本。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>indices</code> | <code>_MathOperand</code> | <code>—</code> | 索引操作数。 |
+| <code>values</code> | <code>_MathOperand</code> | <code>—</code> | 待写入的值。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1051`
+
+<a id="math-add_at"></a>
+
+#### `add_at`
+
+```python
+def add_at(x: _MathOperand, indices: _MathOperand, values: _MathOperand) -> PySignal
+```
+
+按索引把值累加到输入的副本。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+| <code>indices</code> | <code>_MathOperand</code> | <code>—</code> | 索引操作数。 |
+| <code>values</code> | <code>_MathOperand</code> | <code>—</code> | 待累加的值。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1066`
+
+<a id="math-polyval"></a>
+
+#### `polyval`
+
+```python
+def polyval(coeffs: _MathOperand, x: _MathOperand) -> PySignal
+```
+
+按系数序列计算多项式取值。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>coeffs</code> | <code>_MathOperand</code> | <code>—</code> | 多项式系数，按最高次到常数项排列。 |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1083`
+
+<a id="math-stop_gradient"></a>
+
+#### `stop_gradient`
+
+```python
+def stop_gradient(x: _MathOperand) -> PySignal
+```
+
+阻断反向传播中的梯度。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1095`
+
+<a id="math-ste"></a>
+
+#### `ste`
+
+```python
+def ste(forward_value: _MathOperand, backward_value: _MathOperand) -> PySignal
+```
+
+构造前向取真值、反向取梯度的直通估计。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>forward_value</code> | <code>_MathOperand</code> | <code>—</code> | 前向取值。 |
+| <code>backward_value</code> | <code>_MathOperand</code> | <code>—</code> | 反向梯度取值。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1106`
+
+<a id="math-custom_call"></a>
+
+#### `custom_call`
+
+```python
+def custom_call(func: object, args: object, kwargs: object | None = None, name: str | None = None) -> PySignal
+```
+
+在声明阶段拒绝自定义 Python 调用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>func</code> | <code>object</code> | <code>—</code> | 被调用的 Python 函数对象。 |
+| <code>args</code> | <code>object</code> | <code>—</code> | 位置参数。 |
+| <code>kwargs</code> | <code>object \| None</code> | <code>None</code> | 关键字参数，默认 <code>None</code>。 |
+| <code>name</code> | <code>str \| None</code> | <code>None</code> | 调用名称，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+**异常**
+
+| 类型                                | 说明                                   |
+| ----------------------------------- | -------------------------------------- |
+| <code>BackendCapabilityError</code> | 函数对象无法持久化进 SystemIR 时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1120`
+
+<a id="math-radians"></a>
+
+#### `radians`
+
+```python
+def radians(x: _MathOperand) -> PySignal
+```
+
+把角度转换为弧度。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1152`
+
+<a id="math-degrees"></a>
+
+#### `degrees`
+
+```python
+def degrees(x: _MathOperand) -> PySignal
+```
+
+把弧度转换为角度。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>x</code> | <code>_MathOperand</code> | <code>—</code> | 输入操作数，<code>PySignal</code> 或 Python 字面量。 |
+
+**返回**
+
+| 类型                  | 说明           |
+| --------------------- | -------------- |
+| <code>PySignal</code> | 计算结果信号。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1163`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1176`
+
+<a id="resource"></a>
+
+### `resource`
+
+```python
+resource = _ResourceNamespace()
+```
+
+`fr.resource` 暴露的资源声明命名空间单例。
+
+<a id="resource-interpolator"></a>
+
+#### `interpolator`
+
+```python
+def interpolator(name: str, grid_points: Any, values: Any, *, method: str = 'linear', n_out: int | None = None) -> PyResource
+```
+
+声明一个查找表/插值器资源。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>name</code> | <code>str</code> | <code>—</code> | 资源名称，必须在当前 SystemIR 范围内唯一。 |
+| <code>grid_points</code> | <code>Any</code> | <code>—</code> | 每个维度的网格点列表，每项是至少含两个点的 1-D 数组。 |
+| <code>values</code> | <code>Any</code> | <code>—</code> | 网格点对应的输出值数组，前导维度须与网格长度一致。 |
+| <code>method</code> | <code>str</code> | <code>'linear'</code> | 插值方法，支持 <code>"linear"</code> 或 <code>"cubic"</code>，默认 <code>"linear"</code>。 |
+| <code>n_out</code> | <code>int \| None</code> | <code>None</code> | 输出维度；省略时从 <code>values</code> 推断，默认 <code>None</code>。 |
+
+**返回**
+
+| 类型                    | 说明                         |
+| ----------------------- | ---------------------------- |
+| <code>PyResource</code> | 表示已声明插值器资源的对象。 |
+
+**异常**
+
+| 类型                    | 说明                                       |
+| ----------------------- | ------------------------------------------ |
+| <code>ValueError</code> | 方法不受支持、网格或取值形状不合法时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:25`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:126`
+
+<a id="numpyarray"></a>
+
+### `NumpyArray`
+
+```python
+type NumpyArray = NDArray[np.float64]
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/backend.py:24`
+
+<a id="jaxarray"></a>
+
+### `JaxArray`
+
+```python
+type JaxArray = Any
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/backend.py:46`
+
+<a id="casadiarray"></a>
+
+### `CasadiArray`
+
+```python
+type CasadiArray = Any
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/backend.py:47`
+
+<a id="buildvalue"></a>
+
+### `BuildValue`
+
+```python
+type BuildValue = ArrayT | ArrayLike
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/backend.py:32`
+
+<a id="runtimeinput"></a>
+
+### `RuntimeInput`
+
+```python
+type RuntimeInput = ArrayT | NumpyArray
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/backend.py:33`
+
+<a id="variableinfo"></a>
+
+### `VariableInfo`
+
+```python
+class VariableInfo(name: str, path: str, kind: str, dim: tuple[int, ...], unit: str, description: str, start: int, size: int, has_default: bool, manifold: ManifoldType | None = None, representation: SO3Representation | None = None)
+```
+
+一个已编译变量的用户可见元数据。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>name</code> | <code>str</code> | <code>—</code> | 变量短名称，重名时由所属路径限定。 |
+| <code>path</code> | <code>str</code> | <code>—</code> | 变量完整路径，是唯一身份。 |
+| <code>kind</code> | <code>str</code> | <code>—</code> | 变量空间类别，取自编译计划。 |
+| <code>dim</code> | <code>tuple[int, ...]</code> | <code>—</code> | 声明维度，标量为单元素元组。 |
+| <code>unit</code> | <code>str</code> | <code>—</code> | 物理单位，未知时为空字符串。 |
+| <code>description</code> | <code>str</code> | <code>—</code> | 变量用途说明。 |
+| <code>has_default</code> | <code>bool</code> | <code>—</code> | 是否声明了默认值。数值默认值由参数视图的 <code>default()</code> 提供。 |
+| <code>manifold</code> | <code>ManifoldType \| None</code> | <code>None</code> | 流形类型，非流形变量为 <code>None</code>。 |
+| <code>representation</code> | <code>SO3Representation \| None</code> | <code>None</code> | SO3 状态的表示方式，非 SO3 变量为 <code>None</code>。 |
+
+<a id="variableinfo-name"></a>
+
+#### `name`
+
+```python
+name: str
+```
+
+变量短名称，重名时由所属路径限定。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:48`
+
+<a id="variableinfo-path"></a>
+
+#### `path`
+
+```python
+path: str
+```
+
+变量完整路径，是唯一身份。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:51`
+
+<a id="variableinfo-kind"></a>
+
+#### `kind`
+
+```python
+kind: str
+```
+
+变量空间类别，取自编译计划。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:54`
+
+<a id="variableinfo-dim"></a>
+
+#### `dim`
+
+```python
+dim: tuple[int, ...]
+```
+
+声明维度，标量为单元素元组。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:57`
+
+<a id="variableinfo-unit"></a>
+
+#### `unit`
+
+```python
+unit: str
+```
+
+物理单位，未知时为空字符串。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:60`
+
+<a id="variableinfo-description"></a>
+
+#### `description`
+
+```python
+description: str
+```
+
+变量用途说明。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:63`
+
+<a id="variableinfo-start"></a>
+
+#### `start`
+
+```python
+start: int
+```
+
+在所属扁平向量中的起始下标。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:66`
+
+<a id="variableinfo-size"></a>
+
+#### `size`
+
+```python
+size: int
+```
+
+占用的标量个数。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:69`
+
+<a id="variableinfo-has_default"></a>
+
+#### `has_default`
+
+```python
+has_default: bool
+```
+
+是否声明了默认值。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:72`
+
+<a id="variableinfo-manifold"></a>
+
+#### `manifold`
+
+```python
+manifold: ManifoldType | None = None
+```
+
+流形类型，非流形变量为 `None`。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:75`
+
+<a id="variableinfo-representation"></a>
+
+#### `representation`
+
+```python
+representation: SO3Representation | None = None
+```
+
+SO3 状态的表示方式，非 SO3 变量为 `None`。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:78`
+
+<a id="variableinfo-stop"></a>
+
+#### `stop`
+
+```python
+stop: int
+```
+
+扁平向量切片的结束下标（不含）。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:82`
+
+<a id="variableinfo-slice"></a>
+
+#### `slice`
+
+```python
+slice: slice
+```
+
+变量在所属扁平向量中的半开区间。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:87`
+
+<a id="variableinfo-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(name: str, path: str, kind: str, dim: tuple[int, ...], unit: str, description: str, start: int, size: int, has_default: bool, manifold: ManifoldType | None = None, representation: SO3Representation | None = None) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:32`
+
+<a id="variableview"></a>
+
+### `VariableView`
+
+```python
+class VariableView(*, kind: str, total_size: int, infos: tuple[VariableInfo, ...], backend: type[RuntimeOps[ArrayT]], defaults: Mapping[str, BuildValue[ArrayT]] | None = None, buildable: bool = True, readable: bool = True)
+```
+
+某个已编译扁平向量空间上的命名、后端感知视图。
+
+`build` 用默认值或零填充缺失的切片并按计划顺序打包；`read` 切分扁平结果并通过后端的行主序 ABI 转换恢复声明的形状。除所选后端操作本身要求外，本类不复制后端数组。
+
+**运算符**
+
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>[]</code> | <code>**getitem**</code> | 按路径或短名称取变量元数据，等价于 <code>info</code>。 |
+
+<a id="variableview-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(*, kind: str, total_size: int, infos: tuple[VariableInfo, ...], backend: type[RuntimeOps[ArrayT]], defaults: Mapping[str, BuildValue[ArrayT]] | None = None, buildable: bool = True, readable: bool = True)
+```
+
+按编译计划与后端构造视图。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>plan</code> | — | <code>—</code> | 变量空间计划，提供路径、切片、流形与默认值信息。 |
+| <code>backend</code> | <code>type[RuntimeOps[ArrayT]]</code> | <code>—</code> | 负责数组构造、切片与扁平化的后端实现。 |
+| <code>defaults</code> | <code>Mapping[str, BuildValue[ArrayT]] \| None</code> | <code>None</code> | 按完整路径给出的默认值，<code>None</code> 表示没有默认值。 |
+| <code>buildable</code> | <code>bool</code> | <code>True</code> | 是否允许 <code>build</code> 打包该空间，默认为 <code>True</code>。 |
+| <code>readable</code> | <code>bool</code> | <code>True</code> | 是否允许 <code>read</code> 解析该空间，默认为 <code>True</code>。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:141`
+
+<a id="variableview-kind"></a>
+
+#### `kind`
+
+```python
+kind = kind
+```
+
+变量空间类别，取自编译计划。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:161`
+
+<a id="variableview-total_size"></a>
+
+#### `total_size`
+
+```python
+total_size = total_size
+```
+
+该空间的标量总数。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:163`
+
+<a id="variableview-keys"></a>
+
+#### `keys`
+
+```python
+keys: list[str]
+```
+
+按存储顺序返回全部变量的完整路径。
+
+**返回**
+
+| 类型                   | 说明                               |
+| ---------------------- | ---------------------------------- |
+| <code>list[str]</code> | 完整路径列表，顺序与扁平向量一致。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:177`
+
+<a id="variableview-names"></a>
+
+#### `names`
+
+```python
+names: list[str]
+```
+
+按存储顺序返回全部变量的短名称。
+
+**返回**
+
+| 类型                   | 说明                                 |
+| ---------------------- | ------------------------------------ |
+| <code>list[str]</code> | 短名称列表，重名时已被所属路径限定。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:186`
+
+<a id="variableview-infos"></a>
+
+#### `infos`
+
+```python
+infos: tuple[VariableInfo, ...]
+```
+
+按存储顺序返回全部变量的元数据。
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>tuple[VariableInfo, ...]</code> | <code>VariableInfo</code> 列表，顺序与扁平向量一致。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:195`
+
+<a id="variableview-layout_rows"></a>
+
+#### `layout_rows`
+
+```python
+def layout_rows() -> tuple[VariableInfo, ...]
+```
+
+返回带扁平切片信息的布局行，供文档表格使用。
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>VariableInfo</code> | 每行一个字典，包含名称、路径、维度、单位、描述、默认值、流形、 |
+| <code>...</code> | 表示方式以及 <code>start</code>、<code>stop</code>、<code>size</code> 三个切片字段。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:203`
+
+<a id="variableview-info"></a>
+
+#### `info`
+
+```python
+def info(key_or_name: str) -> VariableInfo
+```
+
+按完整路径或短名称查询单个变量的元数据。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>key_or_name</code> | <code>str</code> | <code>—</code> | 变量的完整路径或短名称。 |
+
+**返回**
+
+| 类型                      | 说明                                 |
+| ------------------------- | ------------------------------------ |
+| <code>VariableInfo</code> | 该变量的 <code>VariableInfo</code>。 |
+
+**异常**
+
+| 类型                  | 说明                                 |
+| --------------------- | ------------------------------------ |
+| <code>KeyError</code> | 当路径与短名称都匹配不到变量时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:212`
+
+<a id="variableview-resolve"></a>
+
+#### `resolve`
+
+```python
+def resolve(key_or_name: str) -> list[str]
+```
+
+把完整路径或短名称解析为规范完整路径。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>key_or_name</code> | <code>str</code> | <code>—</code> | 变量的完整路径或短名称。 |
+
+**返回**
+
+| 类型                   | 说明                             |
+| ---------------------- | -------------------------------- |
+| <code>list[str]</code> | 只含该变量完整路径的单元素列表。 |
+
+**异常**
+
+| 类型                  | 说明                                 |
+| --------------------- | ------------------------------------ |
+| <code>KeyError</code> | 当路径与短名称都匹配不到变量时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:226`
+
+<a id="variableview-build"></a>
+
+#### `build`
+
+```python
+def build(values: Mapping[str | VariableInfo, BuildValue[ArrayT]] | None = None) -> ArrayT
+```
+
+按计划顺序打包全部变量，缺失切片用默认值或零填充。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>values</code> | <code>Mapping[str \| VariableInfo, BuildValue[ArrayT]] \| None</code> | <code>None</code> | 变量路径、短名称或 <code>VariableInfo</code> 到值的映射；缺省为 <code>None</code>， 表示全部使用默认值或零。 |
+
+**返回**
+
+| 类型                | 说明                           |
+| ------------------- | ------------------------------ |
+| <code>ArrayT</code> | 按计划顺序排列的扁平后端向量。 |
+
+**异常**
+
+| 类型                    | 说明                                       |
+| ----------------------- | ------------------------------------------ |
+| <code>TypeError</code>  | 当该空间不允许 <code>build</code> 时抛出。 |
+| <code>ValueError</code> | 当某个值无法转换为该变量的声明形状时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:244`
+
+<a id="variableview-read"></a>
+
+#### `read`
+
+```python
+def read(flat: ArrayT | NDArray[Any], *, by: Literal['name', 'path'] = 'name') -> dict[str, ArrayT] | dict[str, NDArray[Any]]
+```
+
+把扁平向量切分为变量字典，并恢复声明的维度。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>flat</code> | <code>ArrayT \| NDArray[Any]</code> | <code>—</code> | 按计划顺序排列的扁平向量。 |
+| <code>by</code> | <code>Literal['name', 'path']</code> | <code>'name'</code> | 返回字典的键类型，<code>"name"</code> 用短名称，<code>"path"</code> 用完整路径， 默认为 <code>"name"</code>。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>dict[str, ArrayT] \| dict[str, NDArray[Any]]</code> | 短名称或完整路径到切片值的字典，多维变量已重塑回声明维度。 |
+
+**异常**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>TypeError</code> | 当该空间不允许 <code>read</code> 时抛出。 |
+| <code>ValueError</code> | 当 <code>by</code> 不是 <code>"name"</code> 或 <code>"path"</code>，或扁平向量长度不符时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:307`
+
+<a id="variableview-default"></a>
+
+#### `default`
+
+```python
+def default() -> ArrayT
+```
+
+返回参数空间默认值的扁平向量。
+
+**返回**
+
+| 类型                | 说明                           |
+| ------------------- | ------------------------------ |
+| <code>ArrayT</code> | 按计划顺序排列的默认参数向量。 |
+
+**异常**
+
+| 类型                   | 说明                                         |
+| ---------------------- | -------------------------------------------- |
+| <code>TypeError</code> | 当该空间不是参数空间 <code>p</code> 时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:365`
+
+<a id="variableview-slice_for"></a>
+
+#### `slice_for`
+
+```python
+def slice_for(key_or_name: str) -> slice
+```
+
+返回指定变量在扁平向量中的切片。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>key_or_name</code> | <code>str</code> | <code>—</code> | 变量的完整路径或短名称。 |
+
+**返回**
+
+| 类型               | 说明                                       |
+| ------------------ | ------------------------------------------ |
+| <code>slice</code> | 覆盖该变量元素的 <code>slice</code> 对象。 |
+
+**异常**
+
+| 类型                  | 说明                                 |
+| --------------------- | ------------------------------------ |
+| <code>KeyError</code> | 当路径与短名称都匹配不到变量时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:378`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:133`

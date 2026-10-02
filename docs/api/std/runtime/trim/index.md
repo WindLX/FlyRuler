@@ -236,7 +236,7 @@ solver_opts: Mapping[str, Any] = {}
 ### `TrimSolver`
 
 ```python
-class TrimSolver(model: CompiledModel[CasadiArray], spec: TrimSpec)
+class TrimSolver(model: CasadiModel, spec: TrimSpec)
 ```
 
 基于 CasADi 与 IPOPT 的配平求解器。
@@ -253,7 +253,7 @@ result = solver.solve(verbose=True)
 #### `__init__`
 
 ```python
-def __init__(model: CompiledModel[CasadiArray], spec: TrimSpec)
+def __init__(model: CasadiModel, spec: TrimSpec)
 ```
 
 保存模型与规格并校验后端、键名与变量尺寸。
@@ -262,7 +262,7 @@ def __init__(model: CompiledModel[CasadiArray], spec: TrimSpec)
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>CompiledModel[CasadiArray]</code> | <code>—</code> | 以 <code>fr.backends.casadi</code> 后端编译的模型。 |
+| <code>model</code> | <code>CasadiModel</code> | <code>—</code> | 以 <code>fr.backends.casadi</code> 后端编译的模型。 |
 | <code>spec</code> | <code>TrimSpec</code> | <code>—</code> | 配平规格，定义约束、边界、目标权重与求解器选项。 |
 
 **异常**
@@ -272,7 +272,7 @@ def __init__(model: CompiledModel[CasadiArray], spec: TrimSpec)
 | <code>TypeError</code> | 模型不是用 CasADi 后端编译的。         |
 | <code>KeyError</code>  | 规格中的键不在模型对应的变量键集合中。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:34`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:33`
 
 <a id="trimsolver-model"></a>
 
@@ -284,7 +284,7 @@ model = model
 
 以 CasADi 后端编译的模型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:44`
 
 <a id="trimsolver-spec"></a>
 
@@ -296,7 +296,7 @@ spec = spec
 
 配平规格。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:46`
 
 <a id="trimsolver-solve"></a>
 
@@ -329,9 +329,9 @@ def solve(verbose: bool = False) -> TrimResult
 | <code>ValueError</code> | 模型缺少向量布局、SO3 表示不受支持、SO3 初始值非法， 或初始猜测在目标、约束或雅可比上产生非有限值。 |
 | <code>KeyError</code> | 约束中引用了不在任何变量切片中的键。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:114`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:113`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:21`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:20`
 
 <a id="trimresult"></a>
 

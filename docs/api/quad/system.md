@@ -90,8 +90,8 @@ from fr_quad import QuadSystem, build_initial_state, load_config
 cfg = load_config("models/fr_quad/config.toml")
 ir = cast(fr.PyIrBuilder, QuadSystem(cfg, name="Root"))
 model = fr.Compiler(
-    fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-).compile(ir)
+    fr.CompilerSpec(integrator="rk4", dt=0.01)
+).compile(ir, target=fr.targets.numpy)
 x0 = build_initial_state(model, cfg, altitude_agl_m=1.0)
 ```
 
