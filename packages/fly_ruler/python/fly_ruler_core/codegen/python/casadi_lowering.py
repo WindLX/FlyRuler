@@ -189,12 +189,13 @@ class CasADiExpressionLowerer:
             重塑后的源码片段。
         """
         dims = self._shape_dims(shape)
+        flat = self.flatten_storage(f"ca.vertcat({expression})")
         if dims is None:
-            return f"ca.reshape({expression}, {shape})"
+            return f"ca.reshape({flat}, {shape})"
         if len(dims) == 1:
-            return f"ca.reshape({expression}, {dims[0]}, 1)"
+            return f"ca.reshape({flat}, {dims[0]}, 1)"
         rows, cols = dims
-        return f"ca.reshape({expression}, {cols}, {rows}).T"
+        return f"ca.reshape({flat}, {cols}, {rows}).T"
 
     def concatenate(self, parts: str, axis: int = 0) -> str:
         """用垂直或水平拼接合并 CasADi 存储片段。
