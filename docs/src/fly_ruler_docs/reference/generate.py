@@ -41,7 +41,7 @@ from griffe import (
 )
 
 from ..paths import REPO_ROOT
-from .packages import PACKAGES, load_package_roots
+from .packages import load_package_roots, selected_packages
 from .public_surface import (
     Member,
     collect_modules,
@@ -105,6 +105,41 @@ NOTE: Final = (
     "请勿手工编辑；重新生成执行 `just api`。"
 )
 
+# These objects are created by compiler/runtime operations. Their dataclass
+# constructors accept assembly details that are not supported user factories.
+RESULT_OBJECTS: Final[frozenset[str]] = frozenset(
+    {
+        "fly_ruler_core.artifacts.Artifact",
+        "fly_ruler_core.artifacts.ArtifactInfo",
+        "fly_ruler_core.artifacts.CodegenProject",
+        "fly_ruler_core.progress.CompilationEvent",
+        "fly_ruler_core.progress.CompilationReport",
+        "fly_ruler_core.runtime.batch.BatchModel",
+        "fly_ruler_core.runtime.batch.BatchVariableView",
+        "fly_ruler_core.runtime.model.CasadiFunctionView",
+        "fly_ruler_core.runtime.model.CasadiModel",
+        "fly_ruler_core.runtime.model.CompiledModel",
+        "fly_ruler_core.runtime.model.ModelDescription",
+        "fly_ruler_core.runtime.model.ModelInspection",
+        "fly_ruler_core.runtime.model.NativeModel",
+        "fly_ruler_core.runtime.model.NumericalSettings",
+        "fly_ruler_core.runtime.model.StatePairInfo",
+        "fly_ruler_core.runtime.model.TargetProvenance",
+        "fly_ruler_core.runtime.model.VariableSpaceDescription",
+        "fly_ruler_core.runtime.variable.VariableInfo",
+        "fly_ruler_core.runtime.variable.VariableView",
+    }
+)
+
+BUILTIN_TARGETS: Final[frozenset[str]] = frozenset({"numpy", "jax", "casadi"})
+_BUILTIN_TARGET_PARAMETER = re.compile(
+    r"target: _BuiltinTarget\[Literal\[['\"](?P<name>numpy|jax|casadi)['\"]\]\]"
+    r"(?: = (?P<default>numpy|jax|casadi))?"
+)
+_BUILTIN_TARGET_TYPE = re.compile(
+    r"_BuiltinTarget\[Literal\[['\"](?P<name>numpy|jax|casadi)['\"]\]\]"
+)
+
 
 def slug(text: str) -> str:
     """Return an ASCII anchor id for an object name."""
@@ -125,6 +160,8 @@ def render_signature(obj: Member) -> str:
     target = resolved(obj) or obj
     name = obj.name
     if isinstance(target, Attribute):
+        if target.path == f"fly_ruler_core.targets.{name}" and name in BUILTIN_TARGETS:
+            return f"fr.targets.{name}"
         annotation = f": {target.annotation}" if target.annotation is not None else ""
         default = "" if target.value is None else clean_field_value(str(target.value))
         value = f" = {default}" if default else ""
@@ -144,11 +181,124 @@ def render_signature(obj: Member) -> str:
             rendered = ""
     if rendered.startswith(target.name):
         rendered = name + rendered[len(target.name) :]
+    if isinstance(target, Class) and target.path in RESULT_OBJECTS:
+        return f"class {name}"
     if rendered:
         return prefix + rendered
     if isinstance(target, Class) and target.bases:
         return f"class {name}({', '.join(str(base) for base in target.bases)})"
     return f"{prefix}{name}"
+
+
+def render_annotation(annotation: object) -> str:
+    """Render private built-in target classes as their public singleton paths."""
+    return _BUILTIN_TARGET_TYPE.sub(
+        lambda match: f"fr.targets.{match.group('name')}", str(annotation)
+    )
+
+
+def overload_functions(obj: Member) -> list[Function]:
+    """Return the parsed overload declarations for a callable."""
+    if isinstance(obj, Alias):
+        target = resolved(obj)
+        if not isinstance(target, Function):
+            return []
+        overloads = obj.overloads
+    elif isinstance(obj, Function):
+        overloads = obj.overloads
+    else:
+        return []
+    if not isinstance(overloads, list):
+        return []
+    return [overload for overload in overloads if isinstance(overload, Function)]
+
+
+def overload_parameter_contract(obj: Member) -> dict[str, tuple[str, str]]:
+    """Return parameter type/default summaries derived from public overloads."""
+    contracts: dict[str, tuple[str, str]] = {}
+    overloads = overload_functions(obj)
+    parameter_names = dict.fromkeys(
+        parameter.name for overload in overloads for parameter in overload.parameters
+    )
+    for name in parameter_names:
+        parameters = [
+            parameter
+            for overload in overloads
+            for parameter in overload.parameters
+            if parameter.name == name
+        ]
+        annotations = list(
+            dict.fromkeys(
+                render_annotation(parameter.annotation)
+                for parameter in parameters
+                if parameter.annotation is not None
+            )
+        )
+        defaults = list(
+            dict.fromkeys(
+                None
+                if parameter.default is None
+                else clean_default(str(parameter.default))
+                for parameter in parameters
+            )
+        )
+        annotation = " | ".join(annotations) or "—"
+        default = defaults[0] if len(defaults) == 1 else "见上方重载表"
+        contracts[name] = (annotation, default or "—")
+    return contracts
+
+
+def overload_return_type(obj: Member) -> str | None:
+    """Return the union of overload return types, when overloads are available."""
+    returns = list(
+        dict.fromkeys(
+            render_annotation(overload.returns)
+            for overload in overload_functions(obj)
+            if overload.returns is not None
+        )
+    )
+    return " | ".join(returns) or None
+
+
+def render_overload_table(obj: Member) -> list[str]:
+    """Render a callable's overloads with public target values and results."""
+    overloads = overload_functions(obj)
+    if not overloads:
+        return []
+
+    rows: list[tuple[str, str]] = []
+    for overload in overloads:
+        if not isinstance(overload, Function):
+            continue
+        signature = clean_default(str(overload.signature()))
+        target_match = _BUILTIN_TARGET_PARAMETER.search(signature)
+        if target_match is not None:
+            target_name = target_match.group("name")
+            signature = _BUILTIN_TARGET_PARAMETER.sub(
+                f"target=fr.targets.{target_name}", signature
+            )
+        signature, separator, returns = signature.partition(" -> ")
+        if not separator:
+            returns = "—"
+        rows.append((f"`{signature}`", f"`{returns}`"))
+
+    return ["**重载**", "", *table(("调用形式", "返回类型"), rows)]
+
+
+def is_result_object(obj: Member) -> bool:
+    """Return whether a public class is constructed by a library operation."""
+    target = resolved(obj)
+    return isinstance(target, Class) and target.path in RESULT_OBJECTS
+
+
+def is_builtin_target(obj: Member) -> bool:
+    """Return whether an attribute is one of the public built-in targets."""
+    target = resolved(obj)
+    return (
+        isinstance(target, Attribute)
+        and target.path == f"fly_ruler_core.targets.{obj.name}"
+        and obj.name in BUILTIN_TARGETS
+    )
 
 
 def implementation_pointer(obj: Member) -> str:
@@ -261,6 +411,8 @@ def render_sections(obj: Member) -> list[str]:
         return []
     lines: list[str] = []
     defaults = parameter_defaults(obj)
+    overload_parameters = overload_parameter_contract(obj)
+    overload_returns = overload_return_type(obj)
     for section in obj.docstring.parsed:
         if isinstance(section, DocstringSectionText):
             text = str(section.value).strip()
@@ -274,11 +426,23 @@ def render_sections(obj: Member) -> list[str]:
             )
             parameter_rows: list[tuple[str, ...]] = []
             for item in section.value:
-                default = defaults.get(item.name) or item.value or "—"
+                overload_parameter = overload_parameters.get(item.name)
+                annotation = (
+                    overload_parameter[0]
+                    if overload_parameter is not None
+                    else render_annotation(item.annotation)
+                    if item.annotation
+                    else "—"
+                )
+                default = (
+                    overload_parameter[1]
+                    if overload_parameter is not None
+                    else defaults.get(item.name) or item.value or "—"
+                )
                 parameter_rows.append(
                     (
                         f"`{item.name}`",
-                        f"`{item.annotation}`" if item.annotation else "—",
+                        f"`{annotation}`" if annotation != "—" else "—",
                         f"`{clean_default(str(default))}`",
                         item.description.replace("\n", " "),
                     )
@@ -287,15 +451,21 @@ def render_sections(obj: Member) -> list[str]:
             lines += table(("名称", "类型", "默认值", "说明"), parameter_rows)
         elif isinstance(section, (DocstringSectionReturns, DocstringSectionYields)):
             title = "返回" if isinstance(section, DocstringSectionReturns) else "生成"
-            return_rows = [
-                (
-                    f"`{item.annotation or item.name}`"
-                    if (item.annotation or item.name)
-                    else "—",
-                    item.description.replace("\n", " "),
+            if overload_returns:
+                description = " ".join(
+                    item.description.replace("\n", " ") for item in section.value
                 )
-                for item in section.value
-            ]
+                return_rows = [(f"`{overload_returns}`", description)]
+            else:
+                return_rows = [
+                    (
+                        f"`{render_annotation(item.annotation) or item.name}`"
+                        if (item.annotation or item.name)
+                        else "—",
+                        item.description.replace("\n", " "),
+                    )
+                    for item in section.value
+                ]
             lines += [f"**{title}**", ""]
             lines += table(("类型", "说明"), return_rows)
         elif isinstance(section, (DocstringSectionRaises, DocstringSectionWarns)):
@@ -397,14 +567,19 @@ def render_object(obj: Member, level: int, prefix: str) -> list[str]:
         "",
         f"{'#' * level} `{obj.name}`",
         "",
-        "```python",
-        render_signature(obj),
-        "```",
-        "",
     ]
+    overload_table = render_overload_table(obj)
+    if overload_table:
+        lines += overload_table
+    else:
+        lines += ["```python", render_signature(obj), "```", ""]
     lines += render_sections(obj)
     class_target = target if isinstance(target, Class) else None
-    if isinstance(target, Attribute) and isinstance(target.value, ExprCall):
+    if (
+        not is_builtin_target(obj)
+        and isinstance(target, Attribute)
+        and isinstance(target.value, ExprCall)
+    ):
         constructor = target.module.members.get(str(target.value.function))
         if isinstance(constructor, Class) and constructor.name.startswith("_"):
             class_target = constructor
@@ -412,6 +587,8 @@ def render_object(obj: Member, level: int, prefix: str) -> list[str]:
         lines += render_operator_table(class_target)
         for name, member in class_target.members.items():
             if isinstance(target, Attribute) and name == "__init__":
+                continue
+            if name == "__init__" and is_result_object(obj):
                 continue
             if name.startswith("_") and name != "__init__":
                 continue
@@ -527,15 +704,17 @@ def relative_link(source: Path, target: Path) -> str:
     return os.path.relpath(target, start=source.parent)
 
 
-def generate_all(out_root: Path) -> None:
+def generate_all(out_root: Path, *, packages: Sequence[str] | None = None) -> None:
     """Generate every API reference page under an output directory.
 
     Args:
         out_root: 输出根目录，每个包写到它的子目录（如 `out_root/core`）；
             已存在的包目录会先整目录删除，保证结果与源码一一对应。
+        packages: 导入名子集；省略时生成全部已配置包。
     """
-    roots = load_package_roots()
-    for package, directory, _ in PACKAGES:
+    selected = selected_packages(packages)
+    roots = load_package_roots(packages)
+    for package, directory, _ in selected:
         root = roots[package]
         found: dict[str, Module] = {}
         collect_modules(root, found)

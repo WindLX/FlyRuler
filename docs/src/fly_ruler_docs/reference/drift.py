@@ -9,12 +9,14 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ..paths import API_DIR
 from ..site import prettier_write
 from .generate import generate_all
+from .packages import selected_packages
 
 #: 人工维护、不由生成器产出的页面。
 MANUAL_PAGES: frozenset[Path] = frozenset({Path("index.md")})
@@ -62,17 +64,29 @@ def compare_api_trees(
     return differences
 
 
-def run() -> int:
+def run(packages: Sequence[str] | None = None) -> int:
     """Compare the checked-in API pages with freshly generated ones.
 
     Returns:
         0 表示一致，1 表示存在差异。
     """
+    selected = selected_packages(packages)
     with TemporaryDirectory() as temporary:
         generated = Path(temporary) / "api"
-        generate_all(generated)
+        generate_all(generated, packages=packages)
         prettier_write([generated])
-        differences = compare_api_trees(API_DIR, generated)
+        if packages is None:
+            differences = compare_api_trees(API_DIR, generated)
+        else:
+            differences = [
+                f"{directory}/{difference}"
+                for _package, directory, _source in selected
+                for difference in compare_api_trees(
+                    API_DIR / directory,
+                    generated / directory,
+                    manual_pages=frozenset(),
+                )
+            ]
     if differences:
         for difference in differences:
             print(difference, file=sys.stderr)

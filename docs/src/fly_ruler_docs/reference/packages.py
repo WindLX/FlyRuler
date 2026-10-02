@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
@@ -29,6 +30,10 @@ PACKAGES: Final[tuple[tuple[str, str, Path], ...]] = (
     ),
     ("fly_stick", "fly_stick", REPO_ROOT / "packages" / "fly_stick" / "src"),
 )
+PACKAGE_NAMES: Final[tuple[str, ...]] = tuple(package for package, _, _ in PACKAGES)
+MODEL_PACKAGES: Final[frozenset[str]] = frozenset(
+    {"fr_quad", "fr_gtm", "fr_f16", "fr_evtol"}
+)
 
 
 def all_source_roots() -> list[str]:
@@ -41,22 +46,42 @@ def all_source_roots() -> list[str]:
     return roots
 
 
-def load_package_roots() -> dict[str, Module]:
-    """一次加载全部包，返回导入名到根模块的映射。
+def selected_packages(
+    packages: Sequence[str] | None = None,
+) -> tuple[tuple[str, str, Path], ...]:
+    """Return selected package specs in canonical order; reject unknown names."""
+    if packages is None:
+        return PACKAGES
+    requested = set(packages)
+    unknown = requested.difference(PACKAGE_NAMES)
+    if unknown:
+        raise ValueError(f"unknown API package(s): {', '.join(sorted(unknown))}")
+    return tuple(spec for spec in PACKAGES if spec[0] in requested)
 
-    模型包会再导出 `fly_ruler_std` 的对象，共用一个 `GriffeLoader` 才能解析这些别名。
+
+def load_package_roots(packages: Sequence[str] | None = None) -> dict[str, Module]:
+    """Load selected package roots with one cross-package Griffe loader.
+
+    Search paths always include every configured source root so aliases can resolve
+    across packages. Only selected roots are returned and explicitly loaded.
     """
+    selected = selected_packages(packages)
+    selected_names = {package for package, _, _ in selected}
+    load_names = set(selected_names)
+    if selected_names & MODEL_PACKAGES:
+        load_names.update({"fly_ruler_core", "fly_ruler_std"})
+
     loader = GriffeLoader(
         search_paths=all_source_roots(),
         docstring_parser="google",
         allow_inspection=False,
     )
     roots: dict[str, Module] = {}
-    for package, _, _ in PACKAGES:
+    for package, _, _ in selected_packages(tuple(load_names)):
         loaded = loader.load(package)
         root = loaded.target if isinstance(loaded, Alias) else loaded
         if not isinstance(root, Module):
             raise RuntimeError(f"{package} 的加载结果不是模块：{type(root).__name__}")
         roots[package] = root
     loader.resolve_aliases(implicit=False, external=None)
-    return roots
+    return {package: roots[package] for package, _, _ in selected}
