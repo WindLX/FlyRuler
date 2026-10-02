@@ -3,9 +3,9 @@ id: IM-49
 kind: work
 group: proto
 title: 建立proto独立手册与示例阶梯
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: proto 主仓壳页与侧边栏、子仓 guide 八章 + dev 六章 + 五个高级专题、示例阶梯与截图资产、安装脚本一路做完并发布 v0.4.0；曾经的两个文档门禁阻塞（_api 54 缺口、_snippets 报 SystemDefinition 缺 instance_name）已随 IM-51 的 core 重构收尾消失。
+completion_evidence: cd docs && just check 全绿（Checked 167 formal pages，31 页来自子模块；prose 94 页；API docstring 缺口 0）；子仓 run 37009517413 三个 job 全绿；tag v0.4.0 与 Release 已发布。
 parent: IM-1
 ---
 

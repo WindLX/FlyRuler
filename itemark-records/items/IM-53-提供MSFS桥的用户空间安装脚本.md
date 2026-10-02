@@ -3,9 +3,9 @@ id: IM-53
 kind: work
 group: proto
 title: 提供MSFS桥的用户空间安装脚本
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: install-msfs.sh 一步装到用户空间：版本目录 + current 软链、两份配置、命令、可选 systemd user unit；卸载与 --purge 都实测过，文档与 Release 资产同步。
+completion_evidence: sandbox install→uninstall→purge 三路径 exit 0；systemctl --user start fly-ruler-msfs 到 active 且日志出现 SimConnect connected；子仓 run 37007258676/37007935671/37008550357/37009517413 全绿。
 parent: IM-1
 ---
 
