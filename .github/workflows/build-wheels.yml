@@ -44,7 +44,9 @@ jobs:
 
   python-wheel:
     needs: [workspace, version]
-    if: ${{ needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
+    # always() 必须显式写出：被 needs 的作业一旦 skipped，依赖作业会连带 skipped。
+    # !cancelled() 保证取消工作流时不再启动新作业。
+    if: ${{ !cancelled() && always() && needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
     defaults:
       run:
         shell: bash
@@ -117,7 +119,9 @@ jobs:
 
   python-sdist:
     needs: [workspace, version]
-    if: ${{ needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
+    # always() 必须显式写出：被 needs 的作业一旦 skipped，依赖作业会连带 skipped。
+    # !cancelled() 保证取消工作流时不再启动新作业。
+    if: ${{ !cancelled() && always() && needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -148,7 +152,9 @@ jobs:
 
   tool-bundles:
     needs: [workspace, version]
-    if: ${{ needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
+    # always() 必须显式写出：被 needs 的作业一旦 skipped，依赖作业会连带 skipped。
+    # !cancelled() 保证取消工作流时不再启动新作业。
+    if: ${{ !cancelled() && always() && needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
     defaults:
       run:
         shell: bash
