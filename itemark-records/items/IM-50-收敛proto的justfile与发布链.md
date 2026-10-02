@@ -5,7 +5,7 @@ group: proto
 title: 收敛proto的justfile与发布链
 status: done
 completion_note: '可见命令收敛到 10 个，版本收敛到 Cargo.toml 单一事实源，新增三面 CI；首次推送暴露并修掉一处真实缺陷（maturin 只在开发者本机 PATH，未入项目依赖），修好后 CI 全绿。'
-completion_evidence: 'uv run maturin build 产出 fly_ruler_proto_python-0.4.0-cp39-abi3-manylinux_2_34_x86_64.whl；GitHub Actions run 36990051599 三个 job 全绿（控制台前端、Python 绑定、Rust 内核与传输层）。'
+completion_evidence: 'uv run maturin build 产出 fly_ruler_proto_python-0.4.0-cp39-abi3-manylinux_2_34_x86_64.whl；GitHub Actions run 36990051599 三个 job 全绿（控制台前端、Python 绑定、Rust 内核与传输层），收尾提交 d04098a 的 run 36990845970 同样三个 job 全绿。'
 parent: IM-1
 ---
 
@@ -39,3 +39,4 @@ parent: IM-1
 - `bindings/python/pyproject.toml` 改为动态版本并接入 mypy strict，`RELEASING.md` 与 `scripts/update_version.py` 同步；wheel 产物与首次 CI 运行待推送后核对。
 - 首次推送的 CI run `36989548211` 里 Python 绑定 job 失败：`uv run maturin develop` 报 `error: Failed to spawn: maturin`，原因是 maturin 只装在开发者本机 `/home/windlx/.local/bin`，不在项目依赖里。把 `maturin>=1.7` 加入 dev 依赖组并更新 `uv.lock`（提交 `6b45f91 fix(fly_ruler_proto): 把 maturin 纳入 Python 开发依赖`），本地按 CI 的 Python 步骤复跑：`maturin develop` 安装 0.4.0、`pytest` 14 passed、`ruff check` 与 `ruff format --check` 通过、`mypy` 4 个源文件无问题。
 - 推送后 CI run `36990051599` 三个 job 全绿；`uv run maturin build` 产出 wheel `fly_ruler_proto_python-0.4.0-cp39-abi3-manylinux_2_34_x86_64.whl`，`pyproject.toml` 无字面版本号。
+- 收尾提交 `d04098a`（`AGENTS.md` 的元描述禁令改写为只禁止描述主站文档站结构与写作规则，并去掉对主仓私有 recipe `_drift` 的引用）后，CI run `36990845970` 三个 job 全绿。
