@@ -8,11 +8,11 @@
 
 先看一个带向量状态、effects 与约束的块：
 
-<<< @/../packages/fly_ruler/examples/core/runtime.py{39,56}
+<<< @/../packages/fly_ruler/examples/core/runtime.py#04-run-1
 
 `fr.math.stack([...])` 把两个标量拼成向量，`fr.constrain({state: state})` 在这里是恒等约束（示例用它演示约束通道），`fr.effects(energy=...)` 声明一个派生量。编译与一次调用：
 
-<<< @/../packages/fly_ruler/examples/core/runtime.py{144,157}
+<<< @/../packages/fly_ruler/examples/core/runtime.py#04-run-2
 
 三个函数的分工是固定的：
 

@@ -6,19 +6,19 @@
 
 ## 六自由度刚体
 
-<<< @/../packages/fly_ruler/examples/std/rotation_matrix_6dof.py{26,48}
+<<< @/../packages/fly_ruler/examples/std/rotation_matrix_6dof.py#04-physics-1
 
 `RigidBody6DOFMatrix` 用旋转矩阵表示姿态（`RigidBody6DOFQuaternion` 是对应的四元数版本）；`enable_geodetic_output` 决定是否额外输出地理坐标。刚体的状态在 `Root.body::rotation_matrix`、`Root.body::pos_ned`、`Root.body::omega_body` 这些路径上，输入是机体力与力矩。
 
 工程函数可以直接写进系统里——它们接收并返回信号，切换后端不用改代码：
 
-<<< @/../packages/fly_ruler/examples/std/rotation_matrix_6dof.py{49,70}
+<<< @/../packages/fly_ruler/examples/std/rotation_matrix_6dof.py#04-physics-2
 
 `body_vel_to_aero(body_velocity)` 一次给出真空速、攻角与侧滑角，`atmos76(altitude[0])` 给出标准大气结果（取 `.density` 等字段），`body_to_ned(quat, body_velocity)` 与 `Quaternion.to_matrix(quat)` 负责坐标与姿态换算。
 
 值得记住的是推进后姿态仍然正交：
 
-<<< @/../packages/fly_ruler/examples/std/rotation_matrix_6dof.py{108,116}
+<<< @/../packages/fly_ruler/examples/std/rotation_matrix_6dof.py#04-physics-3
 
 刚体的姿态状态走 SO(3) 通道，`so3_integrator` 决定投影方式（示例用 `"rkmk"`），所以长时间推进不会积累正交性误差。
 
@@ -30,9 +30,9 @@
 
 ## 风与大气
 
-<<< @/../packages/fly_ruler/examples/std/wind.py{26,47}
+<<< @/../packages/fly_ruler/examples/std/wind.py#04-physics-1
 
-<<< @/../packages/fly_ruler/examples/std/wind.py{48,64}
+<<< @/../packages/fly_ruler/examples/std/wind.py#04-physics-2
 
 三个风模型按信号连接组合：`WindShear` 由高度给出切变因子，`SteadyWind` 把风向、风速与切变因子合成稳定风，`DrydenTurbulence` 用白噪声输入生成机体系阵风速度与角速度。`DCM` 一律是 BODY-FRD 到 NED 的旋转矩阵，风向以弧度表示。
 

@@ -6,7 +6,7 @@ core 的模型由一次声明过程产生：你在 `@fr.block` 与 `@fr.system` 
 
 ## 声明一个块
 
-<<< @/../packages/fly_ruler/examples/core/dsl.py{17,25}
+<<< @/../packages/fly_ruler/examples/core/dsl.py#01-declare-1
 
 逐行看这段声明：
 
@@ -23,9 +23,9 @@ core 的模型由一次声明过程产生：你在 `@fr.block` 与 `@fr.system` 
 
 系统函数把块连起来，并决定哪些量对外可见：
 
-<<< @/../packages/fly_ruler/examples/core/dsl.py{28,33}
+<<< @/../packages/fly_ruler/examples/core/dsl.py#01-declare-2
 
-<<< @/../packages/fly_ruler/examples/core/dsl.py{36,45}
+<<< @/../packages/fly_ruler/examples/core/dsl.py#01-declare-3
 
 - `command >> gain.command` 表示连接（等价写法是 `fr.connect(command, gain.command)`）；右值是块的输入端口，左值是信号。
 - `GainBlock("gain")` 是实例化：块定义可以实例化多次，字符串是实例名，会进入完整路径。

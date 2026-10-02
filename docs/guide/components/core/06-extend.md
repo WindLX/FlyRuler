@@ -8,29 +8,29 @@ core 的公开面里留了三处扩展点：自定义后端、自定义运行期
 
 一个后端由两部分组成：代码生成器（`BackendGenerator`）与运行期操作（`RuntimeOps`）。运行期操作负责把宿主数据打包成后端自己的数组类型：
 
-<<< @/../packages/fly_ruler/examples/core/extensions.py{28,40}
+<<< @/../packages/fly_ruler/examples/core/extensions.py#06-extend-1
 
 代码生成器保留 `compile` / `restore` 两个入口，前者从编译计划产出后端程序，后者按已有源码与资源映射恢复：
 
-<<< @/../packages/fly_ruler/examples/core/extensions.py{70,89}
+<<< @/../packages/fly_ruler/examples/core/extensions.py#06-extend-2
 
 把两者装进 `fr.Backend` 就得到了可用的 target：
 
-<<< @/../packages/fly_ruler/examples/core/extensions.py{110,117}
+<<< @/../packages/fly_ruler/examples/core/extensions.py#06-extend-3
 
 然后在 `fr.targets.PythonTarget(backend)` 里指名用它，其余流程与内建后端完全一样：
 
-<<< @/../packages/fly_ruler/examples/core/extensions.py{138,148}
+<<< @/../packages/fly_ruler/examples/core/extensions.py#06-extend-4
 
 自定义后端同样享受产物机制——`model.artifact` 上有路径，也能按文件种类取出单项产物：
 
-<<< @/../packages/fly_ruler/examples/core/extensions.py{157,163}
+<<< @/../packages/fly_ruler/examples/core/extensions.py#06-extend-5
 
 ## 带类型的声明配置
 
 `@fr.block` 与 `@fr.system` 接受 `config=` 参数：配置模型的首个参数会做校验并原样传给函数体，其余参数按声明时的关键字传参。配置模型用 Pydantic 定义，嵌套系统会把它一路带下去：
 
-<<< @/../packages/fly_ruler/examples/core/types_contracts.py{113,131}
+<<< @/../packages/fly_ruler/examples/core/types_contracts.py#06-extend-1
 
 配置字段的类型与默认值跟着模型走，`just check-python-core` 会对声明与配置做静态检查。
 

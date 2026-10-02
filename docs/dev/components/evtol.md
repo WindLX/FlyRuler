@@ -1,4 +1,4 @@
-# evtol 实现：当前结构与后续入口
+# evtol 实现：配置层、执行机构包装与装配
 
 `fr_evtol` 是 eVTOL 模型包，当前由配置层、一个执行机构块包装与一个系统装配组成。包内三层分工固定：配置层用 pydantic 描述机体常量、控制限幅与初值，块层包装 std 的执行机构，系统层把根输入、执行机构与 std 刚体块接起来。推进与气动力块还没有落地，执行机构的输出还没有映射成刚体载荷，`eVTOLSystem` 需要调用方提供机体力与力矩才能推进状态。
 
@@ -30,11 +30,19 @@ flowchart LR
 - `eVTOLInitialCondition.quat` 由 ZYX 欧拉角换算成 scalar-first 四元数，输入仍是欧拉角。
 - 旋翼参数以 5 元素列表给出：`D`、`Tmax`、`Tmin`、`CT`；`RPMMax` 默认为 `None`，等待推进数据。
 
-系统层现在的装配：`u` → `actuator.command`，`force_body`、`moment_body` → `eom`，执行机构输出 `position_out` 只导出、还没有变成刚体载荷。默认配置的编译结果是 `n_x=17`、`n_u=10`、`n_p=19`、`n_y=27`。
+系统层现在的装配：`u` → `actuator.command`，`force_body`、`moment_body` → `eom`，执行机构输出 `position_out` 只导出、还没有变成刚体载荷。默认配置的编译结果是 `n_x=17`、`n_u=10`、`n_p=19`、`n_y=27`，`n_xd` 为 0。
 
 > [!NOTE]
 >
 > 刚体块 `RigidBody6DOFQuaternion` 只接受机体力与力矩输入，本身不含重力项，本系统也没有接入重力块。要让状态真的动起来，调用方必须写 `Root::force_body` 与 `Root::moment_body`；留空则两个根输入为零，调用方只提供姿态与推力指令时看不到飞行响应。
+
+## 章节导览
+
+| 章 | 内容 |
+| --- | --- |
+| [装配与语义边界](/dev/components/evtol/01-architecture) | 分层、接线、状态与不变量 |
+| [块方程与配置](/dev/components/evtol/02-blocks-config) | `eVTOLActuator` 与三个配置模型 |
+| [验证与扩展](/dev/components/evtol/03-verification) | 测试覆盖、命令与扩展点 |
 
 ## 公开接口
 
@@ -47,39 +55,33 @@ flowchart LR
 | 块 | `eVTOLActuator` | `def eVTOLActuator(limits: eVTOLControlLimits, name: str = "actuator")`，输入端口 `command`，状态 `position`，输出 `position_out` |
 | 系统 | `eVTOLSystem` | `def eVTOLSystem(config: eVTOLConfig = _DEFAULT_CONFIG) -> None`，创建 `actuator` 与 `eom`，接好根输入并导出状态 |
 
-完整签名、字段与默认值见 [API 参考](../../api/evtol/index.md)，其中配置逐字段说明在 [config](../../api/evtol/config.md)，系统装配在 [system](../../api/evtol/system.md)，执行机构在 [blocks/actuator](../../api/evtol/blocks/actuator.md)。
+完整签名、字段与默认值见 [API 参考](/api/evtol/index)，其中配置逐字段说明在 [config](/api/evtol/config)，系统装配在 [system](/api/evtol/system)，执行机构在 [blocks/actuator](/api/evtol/blocks/actuator)。
 
-## 扩展点
+## 与 std、core 的边界
 
-| 改动目标与源码位置 | 首先验证 |
+| 依赖 | 用法 |
 | --- | --- |
-| 把执行机构输出映射成刚体载荷：`models/fr_evtol/src/fr_evtol/system.py` 中 `actuator.position_out` 到 `eom.force_body`、`eom.moment_body` 的连接 | 去掉两个力/力矩根输入后仍能编译，并补一条数值回归 |
-| 接入推进与气动力块：`models/fr_evtol/src/fr_evtol/system.py` 的装配与 `models/fr_evtol/src/fr_evtol/blocks/` 的新块 | 编译成功，且刚体输入端口有来自块的连接 |
-| 新增推进或气动力块：`models/fr_evtol/src/fr_evtol/blocks/` 与同目录 `__init__.py` 的 `__all__` | `just check-lint`、`just check-types`，再跑 `just test` |
-| 修改旋翼数量或推进常量：`models/fr_evtol/src/fr_evtol/config.py` 的 `eVTOLPlantConstants` | `just test-one tests/test_config.py` 中惯量自洽与限幅长度断言 |
-| 调整控制限幅与增益：`models/fr_evtol/src/fr_evtol/config.py` 的 `eVTOLControlLimits` | `just test-one tests/test_config.py`，并确认执行机构初始位置取到 `thrust_cmd_limit_bottom` |
-| 增加示例流程：`models/fr_evtol/examples/` 与 `models/fr_evtol/justfile` 的新 recipe | 新 recipe 从 `eVTOLConfig.default()` 走到编译，并同步更新用户页 |
+| std `SimpleActuator` | 执行机构的状态方程、速率与位置限幅全部来自 std，本包只提供限幅与初值 |
+| std `RigidBody6DOFQuaternion` | 刚体动力学全部来自 std，质量与惯量在构造时传入 |
+| std `libs.units` | `Length.in_to_m`、`Angle.deg_to_rad` 用于把常量换算成 SI |
+| core | `fr.input`、`fr.system`、`fr.export`、`fr.BlockHandle` 等声明与导出接口；编译、后端与产物不在本包内 |
+| 包根 `__init__.py` | 空文件，不做聚合导出，使用方按子模块导入 |
 
-## 验证
+## 验证入口
 
-命令都在 `models/fr_evtol/` 目录下通过该目录的 `justfile` 执行，仓库根 `just setup` 之后即可使用。
+命令都在 `models/fr_evtol/` 下通过该目录的 `justfile` 执行：
 
-| 命令 | 覆盖范围 |
-| --- | --- |
-| `just test` | `tests/` 下全部 pytest 用例：`tests/test_config.py` 四个用例（惯量与限幅自洽、`RPMMax` 可设置、推力限幅按本机标定、初值为地面悬停）与 `tests/test_system.py` 两个用例（系统可编译且每个块输入都有来源、带载荷推进一步后状态有限） |
-| `just test-one tests/test_config.py` | 单个测试文件或单个用例，用于改动配置字段后的窄验证 |
-| `just check-lint` | 对 `src/`、`tests/`、`examples/` 执行 ruff check 与格式检查 |
-| `just check-types` | 对 `src/`、`tests/` 执行 mypy |
-| `just check` | `check-lint` 与 `check-types` 的组合，是提交前的窄门 |
-| `just build` | 用 uv 构建 `fr_evtol` 分发包 |
-| `just pre-commit` | 依次执行 `check`、`test`、`build` |
-| `just setup-stick` | 引入 fly-stick 与 proto 绑定，用于手柄联调；可选，不是测试前置 |
-
-当前测试覆盖配置默认值与系统装配两条线；`eVTOLActuator` 没有独立测试，它的行为通过系统用例间接验证。推进与气动力块尚未实现，因此还没有端到端的飞行数值回归。
+| 入口 | 行号 | 内容 |
+| --- | --- | --- |
+| `just test` | `models/fr_evtol/justfile:33` | `uv run pytest tests/ -v` |
+| `just check` | `models/fr_evtol/justfile:53` | `check-lint` 与 `check-types` 的组合 |
+| `just check-lint` | `models/fr_evtol/justfile:57` | ruff check 与格式检查 |
+| `just check-types` | `models/fr_evtol/justfile:63` | mypy 类型检查 |
+| `just pre-commit` | `models/fr_evtol/justfile:123` | 依次执行 `check`、`test`、`build` |
 
 ## 相关页面
 
-- [evtol：eVTOL 模型](../../guide/components/evtol.md)：用途、安装与使用范式
-- [API 参考](../../api/evtol/index.md)：`fr_evtol` 的签名与默认值
-- [std 实现](std.md)：`SimpleActuator` 与 `RigidBody6DOFQuaternion` 的接口
-- [开发总览](../index.md)：各包的开发入口
+- [evtol：可编译的 eVTOL 骨架](/guide/components/evtol)：用途、安装与使用范式
+- [API 参考](/api/evtol/index)：`fr_evtol` 的签名与默认值
+- [std 实现](/dev/components/std)：`SimpleActuator` 与 `RigidBody6DOFQuaternion` 的接口
+- [开发总览](/dev/index)：各包的开发入口

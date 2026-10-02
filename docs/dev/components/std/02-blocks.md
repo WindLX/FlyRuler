@@ -22,8 +22,18 @@ def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG):
     """构造线性连续状态空间 Block。"""
     x = fr.state("x", (cfg.xdim,), description="System state")
     u = fr.input("u", (cfg.udim,), description="Control input")
-    A = fr.param("A", (cfg.xdim, cfg.xdim), default=_zeros(cfg.xdim, cfg.xdim), description="State matrix")
-    B = fr.param("B", (cfg.xdim, cfg.udim), default=_zeros(cfg.xdim, cfg.udim), description="Input matrix")
+    A = fr.param(
+        "A",
+        (cfg.xdim, cfg.xdim),
+        default=_zeros(cfg.xdim, cfg.xdim),
+        description="State matrix",
+    )
+    B = fr.param(
+        "B",
+        (cfg.xdim, cfg.udim),
+        default=_zeros(cfg.xdim, cfg.udim),
+        description="Input matrix",
+    )
     y = C @ x + D @ u
     dx = A @ x + B @ u
     fr.output("y", y, dim=(cfg.ydim,), description="System output")

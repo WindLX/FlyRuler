@@ -6,9 +6,9 @@
 
 ## 最小可运行
 
-<<< @/../packages/fly_ruler/examples/core/compile.py{83,91}
+<<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-1
 
-<<< @/../packages/fly_ruler/examples/core/compile.py{106,114}
+<<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-2
 
 | 字段 | 默认值 | 含义 |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
 
 每次 `compile(...)` 都会产出一份 `CompilationReport`：`operation`、`name`、`target` 说明这次编译做了什么，`events` 是分阶段的事件流，`total_seconds` 是总耗时。事件里带着 `stage`、`status`、`message`、`elapsed_seconds` 与 `details`，命中已有产物的事件状态是 `cache_hit`，因此「这次到底编了什么、有没有复用」可以直接从报告里读出来：
 
-<<< @/../packages/fly_ruler/examples/core/compile.py{128,137}
+<<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-3
 
 `cache_policy` 决定怎么处理已有产物：`"reuse"` 命中就复用、缺失才编；`"rebuild"` 每次重编；`"readonly"` 只允许复用、缺失即失败；`"off"` 关闭产物缓存。想让 report 更啰嗦，把 `verbosity` 调成 `"detailed"`，编译过程会按阶段打印进度。
 
@@ -34,7 +34,7 @@
 
 编译后的模型可以落盘成一个 artifact，之后再从磁盘恢复：
 
-<<< @/../packages/fly_ruler/examples/core/compile.py{139,154}
+<<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-4
 
 `compiler.save(model, output_dir=...)` 返回 artifact，`artifact.path` 是落盘位置；`compiler.inspect(path)` 读回元数据，里面记着 `kind`、`backend`、`target`、`batch_size` 与 `settings`；`compiler.load(path, target=...)` 按给定后端把模型恢复出来，返回的 `CompiledModel` 与刚编译出来的用法完全一致。恢复时要用与保存时一致的后端，跨后端恢复会走重新生成。
 

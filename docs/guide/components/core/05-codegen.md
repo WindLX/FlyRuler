@@ -8,7 +8,7 @@
 
 先用 CasADi 后端编出一个基准模型，再把它转换成标量 native 产物：
 
-<<< @/../packages/fly_ruler/examples/core/native.py{52,61}
+<<< @/../packages/fly_ruler/examples/core/native.py#05-codegen-1
 
 `fr.targets.NativeTarget(build_type="Release")` 描述产物形态，`compiler.convert(model, target=...)` 从已有模型派生新形态；返回的 `NativeModel` 用起来和普通模型一样——`discrete_fn(t, x, xd, u, p)` 的入参已经是宿主 NumPy 数组（先用 `model.to_numpy(...)` 转过去），`scalar.provenance.kind` 是 `TargetKind.NATIVE`。这一步会调用本机 C++ 工具链，示例因此把它放在 `--native` 开关后面。
 
@@ -16,7 +16,7 @@
 
 批量产物一次推进多份并行状态，适合扫参、蒙特卡洛和批量仿真：
 
-<<< @/../packages/fly_ruler/examples/core/native.py{87,99}
+<<< @/../packages/fly_ruler/examples/core/native.py#05-codegen-2
 
 `fr.targets.NativeBatchTarget(batch_size=4, num_threads=2, build_type="Release")` 给出批次大小与线程数，`compiler.convert(...)` 得到 `BatchModel`（provenance 为 `TargetKind.NATIVE_BATCH`）。批量模型的变量视图多一个维度：`batch.x.build({"Root.plant::state": np.array([[1.0], [0.5], [0.0], [-0.5]])})`，返回值形状是 `(batch_size, dim)`；`batch.x.batch_size`、`batch.x.kind`、`batch.x.read(...)` 与 `slice_for(...)` 的语义和标量视图一致。
 
@@ -24,9 +24,9 @@
 
 工程导出把模型写成一个可以脱离 Python 构建的项目：
 
-<<< @/../packages/fly_ruler/examples/core/artifacts.py{62,79}
+<<< @/../packages/fly_ruler/examples/core/artifacts.py#05-codegen-1
 
-<<< @/../packages/fly_ruler/examples/core/artifacts.py{94,113}
+<<< @/../packages/fly_ruler/examples/core/artifacts.py#05-codegen-2
 
 `fr.targets.CppTarget(project_name=...)` 与 `fr.targets.Px4Target(project_name=..., module_name=...)` 分别描述两种工程形态；`compiler.export(model, target=..., output_dir=...)` 的结果里，`output_dir` 是工程目录，`artifact.files` 列出生成的文件，`artifact.cache_hit` 说明是否复用了已有产物，`build_hint` 给出构建命令，`compilation_report` 与普通编译一样按阶段记账。C++ 工程用 CMake 构建（示例 `--build-cpp` 走 `cmake -S … -B …` 加 `cmake --build …`），PX4 模块用 `make px4_sitl EXTERNAL_MODULES_LOCATION=<工程目录>` 在 PX4 checkout 里构建（示例 `--px4-root`）。
 
@@ -36,7 +36,7 @@
 
 不是所有 Python 代码都能进持久化 IR。`fr.math.custom_call(...)` 这类要在运行期调用任意 Python 函数的写法在声明期就会被拒绝，抛出的 `BackendCapabilityError` 带着 `code`、`backend`、`operation`、`path` 与 `reason`：
 
-<<< @/../packages/fly_ruler/examples/core/artifacts.py{145,151}
+<<< @/../packages/fly_ruler/examples/core/artifacts.py#05-codegen-3
 
 看到这个错误说明模型选了一条无法固化的路径，需要改写成 core 支持的算子，或者换用不要求持久化的后端。
 

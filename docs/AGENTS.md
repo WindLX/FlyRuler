@@ -7,7 +7,7 @@ FlyRuler 的 VitePress 文档站，维护用户指南、开发架构和公共 AP
 - **约定**：命令以 `just --list` 为准；安装依赖 `just setup`，本地开发 `just dev`，格式化 `just fmt`，无浏览器门禁 `just check`，完整门禁 `just test`，交付 `just pre-commit`。
 - **约定**：本站是独立的 uv + deno + pnpm 项目：Python 工具用 `uv run fr-docs <子命令>`，Deno 门禁用 `deno task`，站点内容与 npm 依赖用 `pnpm`。
 - **约定**：文档描述当前实现；代码和配置是实现事实源，历史过程不作为兼容说明。
-- **约定**：每个组件与模型各两页，用户手册写用途、安装、使用范式、示例与排障，开发者手册写架构原理、公开接口、扩展点与验证，两页互链。`fly_stick` 与 `fly_ruler_proto` 是渐进式试点的例外：概览页加子目录章节页，章节正文的事实源分别在 `../packages/fly_stick/docs/` 与 `../packages/fly_ruler_proto/docs/`。
+- **约定**：`graph`、`plot`、`docs` 等组件各两页：用户手册写用途、安装、使用范式、示例与排障，开发者手册写架构原理、公开接口、扩展点与验证，两页互链。`core`、`std`、`quad`、`gtm`、`f16`、`evtol`、`fly_stick`、`fly_ruler_proto` 用「概览页 + 分章」：用户侧是渐进式教程（最小可运行 → 常用选项 → 边界与常见坑 → 这一章用到的 API），开发侧是架构与实现剖析（这层做什么 → 关键数据结构与不变量 → 改这里的连带影响 → 怎么验证）；`fly_stick`、`fly_ruler_proto` 的章节正文事实源在 `../packages/fly_stick/docs/` 与 `../packages/fly_ruler_proto/docs/`，其余章节直接写在本站。
 - **约定**：侧边栏把基础设施（core、std、graph、plot、proto、fly_stick、docs）与飞行器模型（quad、gtm、f16、evtol）分成「组件」和「模型」两组，新增页按同一分组登记。
 - **约定**：术语先在中立位置定义，新术语写入 `guide/glossary.md`，项目级术语同时在 Itemark 登记 `term` 记录。
 - `.vitepress/config.mts` —— 页面路由与侧边栏登记

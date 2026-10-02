@@ -8,17 +8,17 @@
 
 配平与线性化只能作用于 CasADi 模型：
 
-<<< @/../packages/fly_ruler/examples/std/solvers.py{45,54}
+<<< @/../packages/fly_ruler/examples/std/solvers.py#06-analysis-1
 
 先描述工作点与约束：
 
-<<< @/../packages/fly_ruler/examples/std/solvers.py{56,71}
+<<< @/../packages/fly_ruler/examples/std/solvers.py#06-analysis-2
 
 `TrimSpec` 的字段分三类：**目标**（`state_derivative`、`output_value`、`input_value`、`state_value`、`param_value`）、**边界**（`state_bounds`、`input_bounds`、`output_bounds`）、**求解设置**（`initial_guess`、`objective_weights`、`solver_name`、`solver_opts`、`model_config`）。把某一项设为 `None`（例如 `input_value={"Root::command": None}`）表示把它当自由量交给求解器。示例用 `ipopt`，并把它的打印级别压到 0。
 
 求解与结果字段：
 
-<<< @/../packages/fly_ruler/examples/std/solvers.py{71,95}
+<<< @/../packages/fly_ruler/examples/std/solvers.py#06-analysis-3
 
 `TrimResult` 里 `success` 是收敛标志，`x_opt`、`u_opt`、`y_opt`、`x_dot_opt` 是配平点的状态、输入、输出与状态导数，`stats` 是求解器统计，`x_keys`、`u_keys`、`y_keys` 给出这些向量的路径顺序——按索引取值前先看清顺序。
 
@@ -26,7 +26,7 @@
 
 拿到工作点后把它交给 `LinearizationSpec`：
 
-<<< @/../packages/fly_ruler/examples/std/solvers.py{97,120}
+<<< @/../packages/fly_ruler/examples/std/solvers.py#06-analysis-4
 
 `x_op`、`u_op` 给出工作点，`p_override` 覆盖参数，`x_keys`、`u_keys`、`y_keys` 选择参与线性化的量与顺序，`state_mapping` 把状态映射到输出（需要时框架会做状态变换，`use_state_transform` 说明是否用了）。`LinearizationResult` 里 `A`、`B`、`C`、`D` 是矩阵，`T` 是状态变换矩阵，`dt` 是离散化步长，`num_states`、`num_inputs`、`num_outputs` 给出维数，`x_op`、`u_op`、`y_op`、`x_dot_op` 回显工作点，`success` 是成功标志。
 

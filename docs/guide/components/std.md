@@ -30,11 +30,11 @@ uv add fly-ruler
 
 一段五步的可运行流程：用标准块声明系统，编译，按完整路径给初值与参数，逐点推进，把每一步写进记录。
 
-<<< @/../packages/fly_ruler/examples/std/two_order.py{17,29}
+<<< @/../packages/fly_ruler/examples/std/two_order.py#std-1
 
 `StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))` 把标准块挂到 `Root.plant` 这个路径上；`A`、`B`、`C`、`D` 是运行期参数，用 `model.p.build({"A": …})` 覆盖默认矩阵，因此同一个模型能跑不同的系统矩阵。
 
-<<< @/../packages/fly_ruler/examples/std/two_order.py{31,51}
+<<< @/../packages/fly_ruler/examples/std/two_order.py#std-2
 
 循环里 `discrete_fn` 返回的四元组与 core 完全一致，`Recorder` 负责把每一步的 `x`/`y`/`u` 按编译布局写进 Parquet。
 

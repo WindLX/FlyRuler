@@ -86,9 +86,9 @@ fr.configure_jax_runtime(
 `CompiledModel` 为每个数组提供视图：`x`、`xdot`、`xd`、`u`、`p` 可以 `build()`，`x`、`xd`、`y`、`effects` 可以 `read()`。`u`、`p`、`y` 的完整语义见[记录与回读](../runtime/recording.md)。
 
 ```python
-x = model.x.build({"Root.plant::x": [1.0]})   # 按完整路径合成后端向量
-values = model.x.read(x, by="path")           # 反向取回"路径 → 数组"
-p = model.p.default()                         # 使用声明里的参数默认值
+x = model.x.build({"Root.plant::x": [1.0]})  # 按完整路径合成后端向量
+values = model.x.read(x, by="path")  # 反向取回"路径 → 数组"
+p = model.p.default()  # 使用声明里的参数默认值
 ```
 
 `build()` 未给出的信号使用参数默认值或零；未知路径、未知短名称抛 `KeyError`，值的形状不匹配抛 `ValueError`，只读空间调用 `build()` 抛 `TypeError`。内部下标来自编译布局，不要假设某个下标永远对应某个状态。

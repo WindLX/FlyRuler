@@ -34,7 +34,9 @@ backend = fr.Backend(
     codegen_factory=lambda: MyGenerator(),
     runtime_factory=lambda: MyRuntimeOps,
 )
-model = fr.Compiler(spec).compile(System.build("Root"), target=fr.targets.PythonTarget(backend))
+model = fr.Compiler(spec).compile(
+    System.build("Root"), target=fr.targets.PythonTarget(backend)
+)
 ```
 
 要点：

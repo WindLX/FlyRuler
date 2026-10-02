@@ -37,16 +37,55 @@
 ## 典型用法
 
 ```python
-recorder = fr_std.Recorder(model, root_name="Root")
-sync = fr_std.SyncLoop(tasks, dt=0.01, record=recorder)
-sync.run(steps=2000)
+from fly_ruler_std.runtime.loop import (
+    LoopTask,
+    SimulationContext,
+    SyncLoop,
+    make_discrete_model_task,
+)
+from fly_ruler_std.runtime.record import Loader, Recorder
+
+ctx = SimulationContext(dt=model.dt)
+ctx.state["x"] = model.x.build({...})
+ctx.state["xd"] = model.xd.build()
+ctx.state["u"] = model.u.default()  # 输入没有缺省值时改用 model.u.build({路径: 值})
+ctx.state["p"] = model.p.default()
+
+recorder = Recorder(model, output_dir="results/hover")
+
+
+def record_step(ctx: SimulationContext) -> None:
+    recorder.record(
+        ctx.step,
+        (ctx.step + 1) * ctx.dt,
+        x=ctx.state["x"],
+        xd=ctx.state["xd"],
+        y=ctx.state["y"],
+        u=ctx.state["u"],
+        p=ctx.state["p"],
+        effect=ctx.state["effects"],
+    )
+
+
+model_task = make_discrete_model_task(model, name="integrate", rate_hz=100.0)
+record_task = LoopTask(
+    name="record",
+    fn=record_step,
+    rate_hz=100.0,
+    stage="record",
+    wait_for=("integrate",),
+)
+loop = SyncLoop(ctx, [model_task, record_task])
+loop.run(max_steps=2000)
 recorder.save("hover")
 
 # 回读
-loader = fr_std.Loader("results/hover", model=model)
+loader = Loader("results/hover", filename="hover", model=model)
 df = loader.get_dataframe()
 u = loader.get_u()
 ```
+
+`SyncLoop` 不内置记录参数：记录是挂在 `record` 阶段的一个 `LoopTask`，回调里自己调 `recorder.record(...)`。`make_discrete_model_task` 把 `x`、`xd`、`u`、`p` 从 `ctx.state` 取出、推进一次并写回 `x`、`xd`、`y`、`effects`，所以记录任务要 `wait_for=("integrate",)`。
 
 异步场景把 `Recorder` 换成 `AsyncRecorder`：实时循环里用 `record_nowait` 避免阻塞推进，退出前 `await flush()` 与 `await close()`，否则尾部样本会丢在队列里。
 

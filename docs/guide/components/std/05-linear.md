@@ -6,7 +6,7 @@
 
 ## 最小可运行
 
-<<< @/../packages/fly_ruler/examples/std/linear_system.py{32,50}
+<<< @/../packages/fly_ruler/examples/std/linear_system.py#05-linear-1
 
 这一段把完整链路串起来：先判可控，再用 LQR 综合增益，检查闭环极点是否都在左半平面，最后做零阶保持离散化得到 `Ad`、`Bd`。
 

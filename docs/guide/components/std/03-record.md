@@ -6,11 +6,11 @@
 
 ## 最小可运行
 
-<<< @/../packages/fly_ruler/examples/std/record.py{15,43}
+<<< @/../packages/fly_ruler/examples/std/record.py#03-record-1
 
 `Recorder(model, output_dir=...)` 绑定模型与目录；每推进一步记一次：
 
-<<< @/../packages/fly_ruler/examples/std/record.py{55,93}
+<<< @/../packages/fly_ruler/examples/std/record.py#03-record-2
 
 `recorder.samples` 是内存里的样本列表，`recorder.clear()` 清空，`recorder.save("sync_data")` 落盘（`.parquet` 加同名的元数据文件）。数组一律先 `model.to_numpy(...)` 转成宿主数组，`Recorder` 不关心后端类型。
 
@@ -18,11 +18,11 @@
 
 批量记录一次写入多组轨迹，`record_batch(times=..., x=..., y=..., u=..., p=..., effect=...)` 的数组形状是 `(batch, steps, dim)`：
 
-<<< @/../packages/fly_ruler/examples/std/record.py{95,121}
+<<< @/../packages/fly_ruler/examples/std/record.py#03-record-3
 
 异步记录把写盘放到后台队列：`record_nowait(...)` 队列有空位就返回 `True`，满了返回 `False`，此时用 `await record(...)` 落一次同步写入；`drop_policy` 决定队列满时的行为，`pending` 给出未落盘数量：
 
-<<< @/../packages/fly_ruler/examples/std/record.py{146,168}
+<<< @/../packages/fly_ruler/examples/std/record.py#03-record-5
 
 用完记得 `await async_recorder.flush()` 与 `await async_recorder.close()`，否则尾部数据可能还在队列里。
 
@@ -30,7 +30,7 @@
 
 `Loader(output_dir, filename=..., model=model)` 读回一份记录，按类别与完整路径取列：
 
-<<< @/../packages/fly_ruler/examples/std/record.py{123,142}
+<<< @/../packages/fly_ruler/examples/std/record.py#03-record-4
 
 可取的内容包括 `batches`、`total_records`、`time_range`、`columns`、`timestamp`、`save_timestamp`、`compiled_model_info`、`metadata`，以及 `dataframe` 与 `get_dataframe(batch_id=...)`。列名是 `类别:完整路径[分量]`，例如 `x:Root.plant::state[0]`——同一个模型里重复的局部名靠完整路径区分，所以 `Loader` 必须拿到生成数据时的那个模型。
 
@@ -38,7 +38,7 @@
 
 `fr-graph` 与 `fr-plot` 直接读这种记录目录。生成一份可加载的数据只要两行：
 
-<<< @/../packages/fly_ruler/examples/std/plot_demo.py{73,77}
+<<< @/../packages/fly_ruler/examples/std/plot_demo.py#03-record-1
 
 `plot_demo.py` 会写出 `simulation_data.parquet` 与 `simulation_data_metadata.json`，随后用 `fr-plot serve --data-dir <目录>` 打开即可。两个工具的安装与用法见 [Graph](/guide/components/graph) 与 [Plot](/guide/components/plot)；记录目录的通用约定见[记录与回读](/guide/runtime/recording)。
 

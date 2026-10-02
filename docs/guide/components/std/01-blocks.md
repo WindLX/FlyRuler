@@ -6,11 +6,11 @@
 
 ## 最小可运行
 
-<<< @/../packages/fly_ruler/examples/std/blocks.py{20,45}
+<<< @/../packages/fly_ruler/examples/std/blocks.py#01-blocks-1
 
 四个块挂在同一层路径下：`Root.plant`、`Root.delay`、`Root.memory`、`Root.actuator`。`command` 同时接给四个块，`fr.export(...)` 把各自的输出暴露成系统输出。编译与单步推进：
 
-<<< @/../packages/fly_ruler/examples/std/blocks.py{55,71}
+<<< @/../packages/fly_ruler/examples/std/blocks.py#01-blocks-2
 
 注意 `A`、`B`、`C`、`D` 是用 `model.p.build({"Root.plant::A": …})` 覆盖的**参数**：配置只决定维数与结构，具体矩阵在运行期给。
 

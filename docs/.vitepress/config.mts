@@ -304,10 +304,122 @@ export default defineConfig({
           text: "模型",
           collapsed: false,
           items: [
-            { text: "quad", link: "/guide/components/quad" },
-            { text: "gtm", link: "/guide/components/gtm" },
-            { text: "f16", link: "/guide/components/f16" },
-            { text: "evtol", link: "/guide/components/evtol" },
+            {
+              text: "quad",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/guide/components/quad" },
+                {
+                  text: "组装与配置",
+                  link: "/guide/components/quad/01-build",
+                },
+                {
+                  text: "初值、输入与参数",
+                  link: "/guide/components/quad/02-state-input",
+                },
+                {
+                  text: "推进与记录",
+                  link: "/guide/components/quad/03-simulate",
+                },
+                {
+                  text: "地面、风与扰动",
+                  link: "/guide/components/quad/04-scenarios",
+                },
+                {
+                  text: "配平、线性化与后端对比",
+                  link: "/guide/components/quad/05-analysis",
+                },
+                {
+                  text: "排障",
+                  link: "/guide/components/quad/06-troubleshooting",
+                },
+              ],
+            },
+            {
+              text: "gtm",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/guide/components/gtm" },
+                {
+                  text: "尺度、构型与组装",
+                  link: "/guide/components/gtm/01-build",
+                },
+                {
+                  text: "初值、输入与参数",
+                  link: "/guide/components/gtm/02-state-input",
+                },
+                {
+                  text: "推进与记录",
+                  link: "/guide/components/gtm/03-simulate",
+                },
+                {
+                  text: "地面、风与扰动",
+                  link: "/guide/components/gtm/04-scenarios",
+                },
+                {
+                  text: "配平、线性化与后端对比",
+                  link: "/guide/components/gtm/05-analysis",
+                },
+                {
+                  text: "排障",
+                  link: "/guide/components/gtm/06-troubleshooting",
+                },
+              ],
+            },
+            {
+              text: "f16",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/guide/components/f16" },
+                {
+                  text: "组装与编译",
+                  link: "/guide/components/f16/01-build",
+                },
+                {
+                  text: "初值、输入与参数",
+                  link: "/guide/components/f16/02-state-input",
+                },
+                {
+                  text: "推进与记录",
+                  link: "/guide/components/f16/03-simulate",
+                },
+                {
+                  text: "地面、风与扰动",
+                  link: "/guide/components/f16/04-scenarios",
+                },
+                {
+                  text: "配平、线性化与后端对比",
+                  link: "/guide/components/f16/05-analysis",
+                },
+                {
+                  text: "排障",
+                  link: "/guide/components/f16/06-troubleshooting",
+                },
+              ],
+            },
+            {
+              text: "evtol",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/guide/components/evtol" },
+                {
+                  text: "组装与编译",
+                  link: "/guide/components/evtol/01-build",
+                },
+                {
+                  text: "初值、输入与参数",
+                  link: "/guide/components/evtol/02-state-input",
+                },
+                {
+                  text: "推进与记录",
+                  link: "/guide/components/evtol/03-simulate",
+                },
+                {
+                  text: "能力边界与扩展",
+                  link: "/guide/components/evtol/04-boundaries",
+                },
+              ],
+            },
           ],
         },
         {
@@ -466,10 +578,82 @@ export default defineConfig({
           text: "模型",
           collapsed: false,
           items: [
-            { text: "quad", link: "/dev/components/quad" },
-            { text: "gtm", link: "/dev/components/gtm" },
-            { text: "f16", link: "/dev/components/f16" },
-            { text: "evtol", link: "/dev/components/evtol" },
+            {
+              text: "quad",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/dev/components/quad" },
+                {
+                  text: "装配与语义边界",
+                  link: "/dev/components/quad/01-architecture",
+                },
+                {
+                  text: "块方程与参数化",
+                  link: "/dev/components/quad/02-blocks-config",
+                },
+                {
+                  text: "验证与扩展",
+                  link: "/dev/components/quad/03-verification",
+                },
+              ],
+            },
+            {
+              text: "gtm",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/dev/components/gtm" },
+                {
+                  text: "装配与语义边界",
+                  link: "/dev/components/gtm/01-architecture",
+                },
+                {
+                  text: "块方程与气动数据",
+                  link: "/dev/components/gtm/02-aero-data",
+                },
+                {
+                  text: "验证与扩展",
+                  link: "/dev/components/gtm/03-verification",
+                },
+              ],
+            },
+            {
+              text: "f16",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/dev/components/f16" },
+                {
+                  text: "装配与语义边界",
+                  link: "/dev/components/f16/01-architecture",
+                },
+                {
+                  text: "气动数据与块方程",
+                  link: "/dev/components/f16/02-aero-data",
+                },
+                {
+                  text: "验证与扩展",
+                  link: "/dev/components/f16/03-verification",
+                },
+              ],
+            },
+            {
+              text: "evtol",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/dev/components/evtol" },
+                {
+                  text: "装配与语义边界",
+                  link: "/dev/components/evtol/01-architecture",
+                },
+                {
+                  text: "块方程与配置",
+                  link: "/dev/components/evtol/02-blocks-config",
+                },
+                {
+                  text: "验证与扩展",
+                  link: "/dev/components/evtol/03-verification",
+                },
+              ],
+            },
           ],
         },
       ],

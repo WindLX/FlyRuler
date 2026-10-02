@@ -1,0 +1,85 @@
+# 组装与编译
+
+F-16 模型由一份 `F16Config` 和一次 `F16System.build` 装配出来，再交给编译器生成可执行后端。这一章给出最小可运行流程、配置分组与编译期选项。
+
+## 最小可运行
+
+```python
+import fly_ruler_core as fr
+
+from fr_f16 import F16Config, F16System
+
+cfg = F16Config.default()
+builder = F16System.build("Root", cfg)
+model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
+    builder, target=fr.targets.numpy
+)
+```
+
+`F16System` 是 `@fr.system` 装配定义，`build("Root", cfg)` 创建名为 `Root` 的顶层系统 IR，因此所有变量路径都以 `Root` 开头。完整脚本见 `models/fr_f16/examples/simulate.py`。
+
+## 配置分组
+
+`F16Config.default(enable_ground=False)` 返回默认配置，默认值由 NASA/pyf16 常数换算到 SI：
+
+| 分组 | 类 | 内容 |
+| --- | --- | --- |
+| 植物常数 | `F16PlantConstants` | 质量、翼展、参考面积、平均气动弦、重心位置与惯量矩阵；`inertia_inv` 由 `model_post_init` 一并算出 |
+| 控制限幅 | `F16ControlLimits` | 推力上下限与速率、升降舵 ±25°（60°/s）、副翼 ±21.5°（80°/s）、方向舵 ±30°（120°/s），另有迎角与侧滑角限幅 |
+| 初始条件 | `F16InitialCondition` | NED 位置、FRD 机体速度、欧拉角、机体角速度与初始控制；编译后的状态用 `quat` 属性给出的四元数 |
+| 风 | `F16WindConfig` | 跑道高度、稳态风速与风向、紊流强度、Dryden 低频风速与高频尺度长度 |
+| 地面 | `GroundContactConfig` | 由 JSBSim F-16A 机轮与支柱数据换算，`default(enable_ground=True)` 打开 |
+| 不确定度 | `F16UncertaintyConfig` | `relative_limit` 默认 0.5，是质量、惯量、气动系数与推力的统一上界 |
+| 传感器噪声 | `F16SensorNoiseConfig` | 23 通道一倍标准差，`flat_std()` 按公开顺序拼接 |
+| 大气 | `F16AtmosphereModel` | `"pyf16"`（默认）保留原 F-16 参考大气，`"atmos76"` 改用 std 的 `atmos76` |
+
+`F16Config` 是 pydantic 模型，字段可以直接改后重建系统；想在文件里维护参数时，同样可以构造实例再交给 `F16System.build`。
+
+## 编译期选项
+
+| 选项 | 取值 | 影响 |
+| --- | --- | --- |
+| `integrator` | `"rk4"`、`"euler"` 等 | 连续状态的积分方法，步长由 `dt` 决定 |
+| `dt` | 秒 | 每次推进的时间步长，噪声与记录频率都按它对齐 |
+| `target` | `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` | 生成的后端源码；配平与线性化需要 CasADi |
+| `artifact_dir` | 路径 | 产物落盘位置，默认在模型目录下的 `build/flyruler` |
+
+JAX 需要在首次编译前配置运行策略：
+
+```python
+fr.configure_jax_runtime(
+    fr.JaxRuntimePolicy(platforms=("cpu",), preallocate=False, enable_x64=True)
+)
+```
+
+想要 C++/pybind11 扩展时，先用 CasADi 编译出符号模型，再转换一次：
+
+```python
+compiler = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01))
+symbolic = compiler.compile(builder, target=fr.targets.casadi)
+native = compiler.convert(symbolic, target=fr.targets.NativeTarget())
+```
+
+## 边界与常见坑
+
+| 情况 | 说明 |
+| --- | --- |
+| 切换 `atmosphere` | `pyf16` 与 `atmos76` 两套参考各自独立，改默认大气要同步覆盖两者的期望值 |
+| 打开地面接触 | 必须用 `F16Config.default(enable_ground=True)`，否则系统里不会挂地面块 |
+| 缩放与构型 | F-16 模型没有缩比开关，尺度由 `F16PlantConstants` 里的质量、面积与惯量直接决定 |
+| 首次 JAX 运行 | 未开启 x64 时精度达不到参考，平台与 x64 都在 `JaxRuntimePolicy` 里设置 |
+| 配平示例 | `just example-trim` 内部用 CasADi，NumPy 或 JAX 编译的模型不能配平 |
+
+## 这一章用到的 API
+
+- [`fr.Compiler`、`fr.CompilerSpec`](/api/core/compiler/index)：编译入口与步长、积分器设置
+- [`fr.targets`](/api/core/targets)：四个后端目标与 `NativeTarget`
+- [`fr.configure_jax_runtime`、`fr.JaxRuntimePolicy`](/api/core/jax_runtime)：JAX 平台与 x64
+- [`F16Config`](/api/f16/config)：配置分组与默认值
+- [`F16System`](/api/f16/system)：装配入口与变量路径前缀
+
+## 相关页面
+
+- [初值、输入与参数](/guide/components/f16/02-state-input)：下一步给模型喂数据
+- [f16 实现](/dev/components/f16/01-architecture)：装配与语义边界
+- [f16 组件](/guide/components/f16)：回到概览

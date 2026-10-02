@@ -8,15 +8,15 @@
 
 先准备一个供循环推进的模型：
 
-<<< @/../packages/fly_ruler/examples/std/loops.py{26,41}
+<<< @/../packages/fly_ruler/examples/std/loops.py#02-loops-1
 
 循环里的共享状态放在 `SimulationContext` 里，模型本身被包成一个任务：
 
-<<< @/../packages/fly_ruler/examples/std/loops.py{64,98}
+<<< @/../packages/fly_ruler/examples/std/loops.py#02-loops-2
 
 `SyncLoop(context, tasks)` 按任务的 `stage`、`order` 与 `wait_for` 排出执行顺序——传入顺序不等于执行顺序：
 
-<<< @/../packages/fly_ruler/examples/std/loops.py{115,126}
+<<< @/../packages/fly_ruler/examples/std/loops.py#02-loops-3
 
 `loop.run(max_steps=5)` 返回每个任务名到 `LoopStats` 的映射；`loop.tasks` 是排序后的任务列表，`loop.ctx` 就是传进去的那个上下文对象。
 
@@ -56,7 +56,7 @@
 
 把 `SyncLoop` 换成 `AsyncRealtimeLoop`，回调写成 `async def`，循环就会按真实时间等待：
 
-<<< @/../packages/fly_ruler/examples/std/loops.py{167,179}
+<<< @/../packages/fly_ruler/examples/std/loops.py#02-loops-4
 
 `asyncio.run(async_loop.run(max_steps=3))` 的返回值结构与同步循环相同。不想自己建循环对象时，用 `run_sync(context, tasks, max_steps=...)` 与 `run_async_realtime(context, tasks, max_steps=...)` 这两个快捷入口。
 

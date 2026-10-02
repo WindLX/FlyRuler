@@ -6,7 +6,7 @@
 
 ## 最小可运行
 
-<<< @/../packages/fly_ruler/examples/core/expressions.py{17,35}
+<<< @/../packages/fly_ruler/examples/core/expressions.py#02-expressions-1
 
 - `fr.resource.interpolator(...)` 声明一张插值表：`grid_points` 是每个维度上的网格点，`values` 的前导维度要和网格长度一致。声明返回的资源对象可以直接当函数调用，`table(command[0], command[1])` 就是在这张表上取值。
 - `command[0]`、`command[1]` 是信号索引：从形状为 `(2,)` 的输入里取出第 0 和第 1 个分量，结果形状是 `(1,)`。
