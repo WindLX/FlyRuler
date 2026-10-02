@@ -21,7 +21,7 @@ depends_on:
 
 ## 当前下一步
 
-用户后续决定正式发布和账号接入。最终本地Linux wheel为98,571,670字节（98.57 MB），低于本轮100,000,000字节限制；六隔离环境与glibc2.28验收通过。本轮没有上传PyPI/TestPyPI，没有发布工作流；其他平台实测由IM-26接续。
+等待用户决定实际发布与账号接入。当前发行范围按IM-55改为Python-only core/std wheel（2,524,290字节），Graph/Plot独立工具；最终Linux六环境与glibc2.28验收通过，普通push/PR校验和v版本tag验收后发布CI已准备。实际tag推送、PyPI/TestPyPI/GitHub Release上传均未由本轮执行；其他四平台实际运行由IM-26接续，不再沿用旧98MB四件套作为当前候选。
 
 ## 进展
 
