@@ -1,4 +1,12 @@
-"""独立 C++ 工程与 PX4 模块导出及显式构建入口。"""
+"""独立 C++ 工程与 PX4 模块导出，以及显式构建入口。
+
+运行：``python artifacts.py [--output 目录] [--build-cpp] [--px4-root PX4路径]``。
+默认只生成源码并打印产物清单；``--build-cpp`` 额外调用 CMake 配置并构建，
+``--px4-root`` 在指定 PX4-Autopilot checkout 中执行 SITL 构建。
+预期：打印 CasADi 后端程序信息、C++ 与 PX4 工程的文件清单和构建提示，
+最后打印一条 ``flyruler.codegen.backend_capability`` 能力错误（自定义回调无法
+写入 SystemIR），退出码为 0。
+"""
 
 from __future__ import annotations
 
@@ -9,10 +17,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import fly_ruler_core as fr
+
+# BackendProgram 承载单后端源码与函数句柄；ResourceMap 描述块到资源文件的映射。
 from fly_ruler_core.codegen import BackendCapabilityError, BackendProgram, ResourceMap
 from fly_ruler_core.runtime.backend import CasadiDMArray
 
 
+# 一阶对象：输入是速率，状态是位置，因此 state' = command。
 @fr.block
 def RatePlant() -> None:
     """积分器把输入速率累积到位置状态。"""
@@ -25,6 +36,7 @@ def RatePlant() -> None:
 @fr.system
 def RateSystem() -> None:
     """导出一个便于生成 C++/PX4 工程的一阶模型。"""
+    # 系统层只做连接与导出，保证两种代码生成目标看到同一份 IR。
     command = fr.input("command", (1,), unit="m/s")
     plant = RatePlant("plant")
     command >> plant.command
@@ -32,7 +44,9 @@ def RateSystem() -> None:
 
 
 def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
+    """导出 C++ 与 PX4 工程，并按需触发真实构建。"""
     output.mkdir(parents=True, exist_ok=True)
+    # dt=0.01 与 rk4 组合用于飞行控制这类高频回路；这里只生成源码，不做积分。
     compiler = fr.Compiler(
         fr.CompilerSpec(
             integrator="rk4",
@@ -45,7 +59,9 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     )
     source = RateSystem.build("Root")
     model = compiler.compile(source, target=fr.targets.casadi)
+    # resource_map 把 IR 里的层级路径映射到资源标识，代码生成时据此查表。
     resource_map: ResourceMap = {"Root.plant": {"source": "RatePlant"}}
+    # BackendProgram 是代码生成前的中间载体：源码文本加上运行时与 CasADi 函数句柄。
     backend_program: BackendProgram[CasadiDMArray] = BackendProgram(
         source_code=model.inspect.program_sources["casadi"],
         runtime_functions=model.functions,
@@ -59,12 +75,15 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     )
 
     cpp_dir = output / "cpp-project"
+    # #region 05-codegen-1
+    # CppTarget 生成独立 CMake 工程，project_name 决定工程与目标名。
     cpp_target = fr.targets.CppTarget(project_name="rate_controller")
     cpp = compiler.export(
         model,
         target=cpp_target,
         output_dir=cpp_dir,
     )
+    # 导出结果必须带 artifact，否则调用方拿不到落盘的文件清单。
     if cpp.artifact is None:
         raise RuntimeError("C++ project export did not persist its artifact")
     print(
@@ -77,9 +96,12 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
         f"{len(cpp.compilation_report.events)} events"
     )
     if build_cpp:
+        # #endregion 05-codegen-1
+        # 构建是可选项，缺 cmake 时直接报错而不是静默跳过。
         cmake = shutil.which("cmake")
         if cmake is None:
             raise FileNotFoundError("C++ 验收需要 PATH 中可用的 cmake。")
+        # 先配置再构建；-S 是源码目录，-B 是构建目录。
         subprocess.run(
             [cmake, "-S", str(cpp.output_dir), "-B", str(cpp.output_dir / "build")],
             check=True,
@@ -91,6 +113,8 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
         print(f"C++ build passed: {cpp.output_dir / 'build'}")
 
     px4_dir = output / "px4-module"
+    # #region 05-codegen-2
+    # Px4Target 额外要求 module_name，生成可放进 EXTERNAL_MODULES_LOCATION 的模块。
     px4_target = fr.targets.Px4Target(
         project_name="rate_controller_px4", module_name="rate_controller"
     )
@@ -111,6 +135,8 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
         f"{len(px4.compilation_report.events)} events"
     )
     if px4_root is not None:
+        # #endregion 05-codegen-2
+        # 在 PX4 checkout 里以外部模块方式构建 SITL 目标，需要 PATH 中有 make。
         make = shutil.which("make")
         if make is None:
             raise FileNotFoundError("PX4 验收需要 PATH 中可用的 make。")
@@ -124,6 +150,7 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
             check=True,
         )
 
+    # 下面演示受支持的边界：普通 Python 函数无法持久化进 SystemIR。
     def custom_transform(value: float) -> float:
         return value
 
@@ -131,6 +158,7 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     def UnsupportedCallBlock() -> None:
         """展示不可持久化 Python 函数在声明阶段的具体错误。"""
         input_signal = fr.input("input", (1,))
+        # custom_call 只能搬运 IR 表达式，闭包或外部函数会在 build 时被拒绝。
         result = fr.math.custom_call(custom_transform, [input_signal])
         fr.output("output", result)
 
@@ -142,17 +170,23 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
         fr.export(output=block.output)
 
     try:
+        # #region 05-codegen-3
+        # 这一步预期抛出 BackendCapabilityError，属于演示内容而不是失败。
         UnsupportedCallSystem.build("unsupported")
     except BackendCapabilityError as error:
+        # 结构化错误带有 code/backend/operation/path/reason，便于定位到具体声明。
         print(
             f"capability error: {error.code}; backend={error.backend}; "
             f"operation={error.operation}; path={error.path}; reason={error.reason}"
         )
     else:
+        # #endregion 05-codegen-3
+        # 若没有报错，说明能力检查漏掉了 custom_call，需要立刻暴露出来。
         raise RuntimeError("custom_call unexpectedly entered the persistent SystemIR")
 
 
 def main() -> None:
+    """解析参数，准备产物目录后运行导出流程。"""
     parser = argparse.ArgumentParser(
         description=(
             "导出独立 C++ 工程和 PX4 模块。默认只生成源码；"

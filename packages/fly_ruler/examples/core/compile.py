@@ -1,4 +1,10 @@
-"""三后端编译、缓存、进度报告与 artifact 保存/恢复的完整生命周期。"""
+"""三后端编译、缓存、进度报告与 artifact 保存/恢复的完整生命周期。
+
+运行：``python packages/fly_ruler/examples/core/compile.py [--output 目录]``。
+预期：先打印 JAX 运行时策略与公开类型别名，再依次用 NumPy、PythonTarget[numpy]、
+CasADi 和 JAX 执行同一步离散更新；随后重复编译 CasADi 目标应全部命中缓存，
+最后保存 artifact、inspect 元信息、load 回来后重新求值。
+"""
 
 from __future__ import annotations
 
@@ -8,6 +14,8 @@ from tempfile import TemporaryDirectory
 from typing import TypeVar
 
 import fly_ruler_core as fr
+
+# 下面这批从子模块直接导入的名字，用来验证「子模块入口」与「顶层入口」是同一个对象。
 from fly_ruler_core.compiler import Compiler as CompilerModuleExport
 from fly_ruler_core.compiler import CompilerSpec as CompilerSpecModuleExport
 from fly_ruler_core.jax_runtime import JaxAllocator, JaxPlatform
@@ -20,6 +28,7 @@ from fly_ruler_core.progress import CompilationReport as CompilationReportModule
 ArrayT = TypeVar("ArrayT")
 
 
+# 被控对象是一阶线性系统：state' = -gain*state + command，gain 默认 2.0。
 @fr.block
 def FirstOrderPlant() -> None:
     """一阶系统用来观察不同后端的同一离散步。"""
@@ -33,6 +42,7 @@ def FirstOrderPlant() -> None:
 @fr.system
 def FirstOrderSystem() -> None:
     """暴露单输入与植物观测量。"""
+    # 系统层只做连接与导出，保证四个目标看到完全相同的 IR。
     command = fr.input("command", (1,), unit="m/s")
     plant = FirstOrderPlant("plant")
     command >> plant.command
@@ -41,6 +51,7 @@ def FirstOrderSystem() -> None:
 
 def run(output: Path) -> None:
     """编译三种公开 Python 后端并检查保存产物可恢复。"""
+    # JAX 运行时策略必须在任何 JAX 编译发生之前配置一次。
     jax_platform: JaxPlatform = "cpu"
     jax_allocator: JaxAllocator = "default"
     runtime_policy = fr.JaxRuntimePolicy(
@@ -58,6 +69,7 @@ def run(output: Path) -> None:
         f"memory_fraction={runtime_policy.memory_fraction}; "
         f"allocator={runtime_policy.allocator}; enable_x64={runtime_policy.enable_x64}"
     )
+    # 这些 Literal 别名是公开的类型契约；下面用赋值与断言固定它们可以接受的取值。
     dtype: fr.DType = "Float"
     dimension: fr.Dimension = (2,)
     manifold: fr.ManifoldType = "Euclidean"
@@ -69,6 +81,7 @@ def run(output: Path) -> None:
     basic_representation: fr.basic.SO3Representation = representation
     basic_so3_integrator: fr.basic.SO3Integrator = so3_integrator
     verbosity: fr.CompilationVerbosity = "detailed"
+    # 子模块入口与顶层入口必须是同一个对象，避免出现两套互不兼容的类型。
     assert CompilerModuleExport is fr.Compiler
     assert CompilerSpecModuleExport is fr.CompilerSpec
     assert CompilationEventModuleExport is fr.CompilationEvent
@@ -80,6 +93,8 @@ def run(output: Path) -> None:
         f"({basic_dtype}, {basic_dimension}, {basic_manifold}, "
         f"{basic_representation}, {basic_so3_integrator})"
     )
+    # #region 03-compile-1
+    # 编译规格集中描述积分器、步长、缓存目录与日志级别，四个目标共用同一份。
     spec = fr.CompilerSpec(
         integrator="rk4",
         dt=0.02,
@@ -89,6 +104,7 @@ def run(output: Path) -> None:
         color=False,
     )
     compiler = fr.Compiler(spec)
+    # #endregion 03-compile-1
     print(
         f"规格：integrator={compiler.spec.integrator}, dt={compiler.spec.dt}, "
         f"artifact_dir={compiler.spec.artifact_dir}; "
@@ -100,9 +116,12 @@ def run(output: Path) -> None:
         f"JAX policy types=({jax_platform}, {jax_allocator})"
     )
 
+    # PythonTarget 把后端对象包装成可编译目标，用于演示自定义目标的写法。
     numpy_target: fr.targets.PythonTarget[fr.NumpyArray] = fr.targets.PythonTarget(
         fr.backends.numpy
     )
+    # #region 03-compile-2
+    # 三个内置目标各编译一份；JAX 目标的数组类型是 JaxArray，与 NumPy 不同。
     numpy_model: fr.CompiledModel[fr.NumpyArray] = compiler.compile(
         FirstOrderSystem.build("Root"), target=fr.targets.numpy
     )
@@ -112,7 +131,9 @@ def run(output: Path) -> None:
     jax_model: fr.CompiledModel[fr.JaxArray] = compiler.compile(
         FirstOrderSystem.build("Root"), target=fr.targets.jax
     )
+    # #endregion 03-compile-2
     assert numpy_target.backend is fr.backends.numpy
+    # 同一个 IR 再交给 PythonTarget[numpy] 编译，结果应与内置 numpy 目标一致。
     python_target_model: fr.CompiledModel[fr.NumpyArray] = compiler.compile(
         FirstOrderSystem.build("Root"), target=numpy_target
     )
@@ -121,25 +142,33 @@ def run(output: Path) -> None:
         f"casadi={fr.targets.casadi.name}; "
         f"jax={fr.targets.jax.name}; PythonTarget backend={numpy_target.backend.name}"
     )
+    # 四个模型执行同一步离散更新，初值与参数相同，输出应逐位一致。
     show_model("numpy", numpy_model)
     show_model("PythonTarget[numpy]", python_target_model)
     show_model("casadi", casadi_model)
     show_model("jax", jax_model)
+    # #region 03-compile-3
+    # 重复编译同一目标；第二次应从缓存恢复，事件里出现 cache_hit。
     first_report = casadi_model.compilation_report
     cached_model = compiler.compile(
         FirstOrderSystem.build("Root"), target=fr.targets.casadi
     )
     cached_report = cached_model.compilation_report
+    # 进度报告可能为空，缺失时跳过缓存统计而不是静默假定命中。
     if first_report is not None and cached_report is not None:
         cache_events = tuple(
             event for event in cached_report.events if event.status == "cache_hit"
         )
         print(f"重复编译的缓存命中事件：{len(cache_events)}")
+    # #endregion 03-compile-3
 
+    # #region 03-compile-4
+    # save 落盘模型与资源，inspect 读出元信息，load 从磁盘恢复可执行模型。
     saved_path = output / "casadi-artifact"
     artifact = compiler.save(casadi_model, output_dir=saved_path)
     info = compiler.inspect(saved_path)
     restored = compiler.load(saved_path, target=fr.targets.casadi)
+    # 恢复后的模型用同一组初值再走一步，y 应与原模型完全一致。
     restored_result = restored.discrete_fn(
         0.0,
         restored.x.build({"Root.plant::state": [1.0]}),
@@ -154,7 +183,12 @@ def run(output: Path) -> None:
     )
 
 
+# #endregion 03-compile-4
+
+
 def show_model[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
+    """执行一步离散更新，并把编译报告的每个事件打印出来。"""
+    # 初值 state=1.0、command=0.5，gain 取默认 2.0。
     x = model.x.build({"Root.plant::state": [1.0]})
     xd = model.xd.build()
     u = model.u.build({"Root::command": [0.5]})
@@ -162,6 +196,7 @@ def show_model[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
     result = model.discrete_fn(0.0, x, xd, u, p)
     print(f"{name}: x_next={result.x_next}, y={result.y}")
     report = model.compilation_report
+    # 报告只在启用了进度上报的后端生成；缺失时报错，避免悄悄少打信息。
     if report is None:
         raise RuntimeError("Compiler.compile returned no compilation report")
     print(
@@ -176,6 +211,7 @@ def show_model[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
 
 
 def main() -> None:
+    """解析参数，准备产物目录后运行完整流程。"""
     parser = argparse.ArgumentParser(
         description="演示 NumPy/CasADi/JAX 编译、进度报告、缓存和 artifact 恢复。"
     )
@@ -189,6 +225,7 @@ def main() -> None:
         args.output.mkdir(parents=True, exist_ok=True)
         run(args.output)
         return
+    # 省略 --output 时产物落在临时目录，退出即清理。
     with TemporaryDirectory(prefix="flyruler-compile-") as directory:
         run(Path(directory))
 

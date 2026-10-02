@@ -1,4 +1,10 @@
-"""显式编译并运行 scalar 与固定批量 native Python 扩展。"""
+"""显式编译并运行 scalar 与固定批量 native Python 扩展。
+
+运行：``python native.py --native [--output 目录]``；省略 ``--native`` 时只打印帮助。
+本机需要可用的 C++ 工具链，扩展编译在首次运行时完成。
+预期：打印 native 后端信息（build_type、artifact、provenance、x_next、y）、
+inspect 元信息、restored native x_next，以及批量视图与批量执行结果。
+"""
 
 from __future__ import annotations
 
@@ -8,9 +14,12 @@ from tempfile import TemporaryDirectory
 
 import fly_ruler_core as fr
 import numpy as np
+
+# BatchModel/NativeModel 是 convert 之后的具体模型类型，TargetKind 标识来源。
 from fly_ruler_core.runtime import BatchModel, NativeModel, TargetKind, TargetProvenance
 
 
+# 一阶衰减对象：state' = -0.4*state + command，用来验证 native 求值路径。
 @fr.block
 def DampedPlant() -> None:
     """以一阶衰减动力学验证标量和批量 native 运行。"""
@@ -23,6 +32,7 @@ def DampedPlant() -> None:
 @fr.system
 def DampedSystem() -> None:
     """创建 native codegen 需要的顶层输入与输出。"""
+    # 系统层只做连接与导出。
     command = fr.input("command", (1,), unit="m/s^2")
     plant = DampedPlant("plant")
     command >> plant.command
@@ -31,6 +41,7 @@ def DampedSystem() -> None:
 
 def run(output: Path) -> None:
     """编译 CasADi 基准，再生成 scalar 和 batch native artifact。"""
+    # 先用 CasADi 目标得到参考模型，native 转换以它为输入。
     cache_dir = output / "cache"
     compiler = fr.Compiler(
         fr.CompilerSpec(
@@ -44,21 +55,27 @@ def run(output: Path) -> None:
     )
     source = DampedSystem.build("Root")
     model = compiler.compile(source, target=fr.targets.casadi)
+    # 初值 state=1.0、command=0.25；下面把数组转成 NumPy 供 native 函数消费。
     x = model.x.build({"Root.plant::state": [1.0]})
     xd = model.xd.build()
     u = model.u.build({"Root::command": [0.25]})
     p = model.p.default()
 
+    # #region 05-codegen-1
+    # NativeTarget 走 C++ 扩展路径，Release 用于得到优化后的单样本算子。
     native_target = fr.targets.NativeTarget(build_type="Release")
     scalar = compiler.convert(model, target=native_target)
     assert isinstance(scalar, NativeModel)
+    # provenance 记录这个模型从哪种目标转换而来，kind 应为 NATIVE。
     scalar_provenance: TargetProvenance = scalar.provenance
     assert scalar_provenance.kind is TargetKind.NATIVE
+    # native 入口只接受平坦 NumPy 数组，因此先展平再调用。
     numpy_x = model.to_numpy(x).reshape(-1)
     numpy_xd = model.to_numpy(xd).reshape(-1)
     numpy_u = model.to_numpy(u).reshape(-1)
     numpy_p = model.to_numpy(p).reshape(-1)
     scalar_result = scalar.discrete_fn(0.0, numpy_x, numpy_xd, numpy_u, numpy_p)
+    # #endregion 05-codegen-1
     print(
         f"native: backend={scalar.backend.name}; "
         f"target build_type={native_target.build_type}; "
@@ -69,6 +86,7 @@ def run(output: Path) -> None:
         f"y={scalar_result.y}; runtime_files={scalar.inspect.runtime_files}"
     )
     if scalar.artifact is not None:
+        # inspect 读取落盘元信息，load 再从磁盘恢复一个可执行的 native 模型。
         info = compiler.inspect(scalar.artifact.path)
         print(
             f"native inspect: name={info.name}; backend={info.backend}; "
@@ -79,11 +97,14 @@ def run(output: Path) -> None:
         restored_scalar = compiler.load(
             scalar.artifact.path, target=fr.targets.NativeTarget()
         )
+        # 恢复后的模型用同一组输入应给出与 scalar 相同的 x_next。
         restored_result = restored_scalar.discrete_fn(
             0.0, numpy_x, numpy_xd, numpy_u, numpy_p
         )
         print(f"restored native x_next={restored_result.x_next}")
 
+    # #region 05-codegen-2
+    # 批量目标一次算 4 个样本，num_threads=2 控制并行线程数。
     batch_size = 4
     batch_target = fr.targets.NativeBatchTarget(
         batch_size=batch_size, num_threads=2, build_type="Release"
@@ -91,12 +112,16 @@ def run(output: Path) -> None:
     batch = compiler.convert(model, target=batch_target)
     assert isinstance(batch, BatchModel)
     assert batch.provenance.kind is TargetKind.NATIVE_BATCH
+    # 批量状态下每一行是一个样本，因此形状是 (batch_size, 1)。
     batch_x = batch.x.build(
         {"Root.plant::state": np.array([[1.0], [0.5], [0.0], [-0.5]])}
     )
     batch_xd = batch.xd.build()
+    # 输入广播到全部样本，command 全为 0.25。
     batch_u = batch.u.build({"Root::command": np.full((batch_size, 1), 0.25)})
     batch_p = batch.p.default()
+    # #endregion 05-codegen-2
+    # 变量视图提供布局查询：info 给形状与切片，read 把缓冲还原成命名结果。
     batch_info = batch.x.info("Root.plant::state")
     assert batch.x[batch_info.path] == batch_info
     print(
@@ -108,6 +133,7 @@ def run(output: Path) -> None:
         f"read={batch.x.read(batch_x)}; "
         f"path read={batch.x.read(batch_x, by='path')}"
     )
+    # 批量执行一次性推进全部样本，x_next 与 y 保留批量维。
     batch_result = batch.discrete_fn(
         0.0,
         batch_x,
@@ -135,6 +161,7 @@ def run(output: Path) -> None:
 
 
 def main() -> None:
+    """解析参数；未显式给出 --native 时只打印帮助，不触发本机编译。"""
     parser = argparse.ArgumentParser(
         description="运行单样本及批量 native 扩展；需要本机 C++ 工具链。"
     )

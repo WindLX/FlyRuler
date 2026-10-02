@@ -7,6 +7,8 @@
 - **约定**：命令以本目录 `just --list` 为准；安装 `setup`，CPU JAX `setup jax`，扩展 `_build-dev`，Python wheel `build`；工具在各自目录 `just build`。
 - **约定**：core/std 窄检查为 `_check-python-core` / `_check-python-std`；下划线配方不显示在默认列表，但可直接调用；Rust 验证显式使用 `rust/Cargo.toml`。
 - **约定**：本包 `check/test` 覆盖 Python/Rust、发行验收程序及已交付示例；命令平铺并逐项写中文说明。Graph/Plot 由根 toolkit 分组校验，避免重复执行。
+- **约定**：`examples/` 是主要教学入口，注释密度对齐 `examples/mainline/hybrid_system.py`：模块 docstring 写主题、运行命令与预期结果，逻辑段前说明这一步做什么、为什么，单位、坐标系与易错点写在行内。改完示例跑 `just test-examples`。
+- **约定**：主仓文档用 `# #region <name>` / `# #endregion <name>` 片段引用示例文件；改示例时保留 region 名称与相对顺序，两个 region 不能交叉。改完示例与文档跑 `cd ../../docs && just check`，再跑 `just test`（它会执行已交付示例并比对 API 页面）。
 - `../../docs/dev/components/core.md` —— core 范式、时序与修改入口
 - `../../docs/dev/components/std.md` —— std 工程能力及记录回读
 - `python/`、`rust/`、`tests/`、`graph/`、`plot/` —— 实现与分层验证
