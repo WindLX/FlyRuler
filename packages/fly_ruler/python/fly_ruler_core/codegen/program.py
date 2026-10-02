@@ -14,6 +14,17 @@ type ResourceMap = Mapping[str, Mapping[str, object]]
 
 @dataclass(frozen=True)
 class BackendProgram(Generic[ArrayT]):
+    """后端生成器返回的源码与可调用函数集合。
+
+    Args:
+        source_code: 可用于检查或恢复运行时的生成源码。
+        runtime_functions: 后端原生数组类型上的函数集合。
+        casadi_functions: 可选的数值、SX 和 MX 函数组；非 CasADi 后端为 `None`。
+    """
+
     source_code: str
+    """可用于检查或恢复运行时的生成源码。"""
     runtime_functions: RuntimeFunctions[ArrayT]
+    """后端原生数组类型上的函数集合。"""
     casadi_functions: CasadiFunctionSet | None = None
+    """可选的数值、SX 和 MX 函数组；非 CasADi 后端为 `None`。"""

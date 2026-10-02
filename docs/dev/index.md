@@ -37,7 +37,7 @@ Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第�
 
 ## 验证入口
 
-在 `packages/fly_ruler/` 下用 `just --list` 查看全部 recipe；常用的窄入口：
+在 `packages/fly_ruler/` 下用 `just --list` 查看日常入口；下面的窄 recipe 仍可直接调用，但为缩短命令列表不会显示：
 
 | 目标 | 命令 |
 | --- | --- |
@@ -48,13 +48,13 @@ Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第�
 | 分组测试 | `just test-blocks`、`just test-libs`、`just test-runtime`、`just test-codegen`、`just test-integration` |
 | 交付前 | `just pre-commit` |
 
-主仓根目录另外提供聚合入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs`，以及对应的 `test-*`。工具与文档各自还有更窄的入口：
+主仓根目录提供日常聚合入口：`just check`、`just test`、`just pre-commit`，以及 `just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 和对应的 `test-*` 分组。独立 SDK 与 Godot 不进入默认范围，分别通过 `just check-sdk` / `just test-sdk` 和 `just check-viz-sensitive` / `just test-viz-sensitive` 显式选择。组件细项仍可直接运行，但不会出现在根 `just --list` 中：
 
 | 目标 | 命令 |
 | --- | --- |
-| 产物拓扑图服务 | `just check-graph`、`just test-graph` |
-| 曲线查看器 | `just check-plot`、`just test-plot` |
-| 两者一起 | `just check-toolkit`、`just test-toolkit` |
+| 产物拓扑图服务 | `cd packages/fly_ruler/graph && just check` / `just test` |
+| 曲线查看器 | `cd packages/fly_ruler/plot && just check` / `just test` |
+| 两者一起 | 根 `just check-toolkit` / `just test-toolkit` |
 | 文档站门禁 | `just check-docs`（构建与链接、正文、API、docstring 门禁）、`just test-docs`（再加图示、示例与参考漂移） |
 
 先跑最窄的相关检查，再跑适用的分组入口，并如实记录没有运行的项。core 的严格 mypy 与 std 的现有类型边界分开维护，合并配置不能降低 core 的严格度。

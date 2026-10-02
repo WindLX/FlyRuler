@@ -35,10 +35,16 @@ type BatchKey = str | VariableInfo
 
 @dataclass(frozen=True)
 class BatchVariableView:
+    """定长 batch 扁平向量空间的路径索引与打包视图。"""
+
     infos: tuple[VariableInfo, ...]
+    """按向量存储顺序排列的变量元数据。"""
     total_size: int
+    """单个模型实例的空间标量总数。"""
     batch_size: int
+    """每批模型实例数。"""
     kind: str
+    """空间名称，例如 `x`、`u` 或 `p`。"""
     _defaults: NumpyArray | None = None
     _by_path: dict[str, VariableInfo] = field(init=False)
     _by_name: dict[str, VariableInfo] = field(init=False)
@@ -49,13 +55,26 @@ class BatchVariableView:
 
     @property
     def keys(self) -> tuple[str, ...]:
+        """按存储顺序返回变量完整路径。"""
         return tuple(info.path for info in self.infos)
 
     @property
     def names(self) -> tuple[str, ...]:
+        """按存储顺序返回变量短名称。"""
         return tuple(info.name for info in self.infos)
 
     def info(self, key_or_name: str) -> VariableInfo:
+        """按完整路径或短名称查找变量。
+
+        Args:
+            key_or_name: 完整路径或短名称。
+
+        Returns:
+            匹配变量的元数据。
+
+        Raises:
+            KeyError: 未找到变量时抛出。
+        """
         info = self._by_path.get(key_or_name)
         if info is None:
             info = self._by_name.get(key_or_name)
@@ -64,12 +83,37 @@ class BatchVariableView:
         return info
 
     def __getitem__(self, key_or_name: str) -> VariableInfo:
+        """按路径或短名称查找变量元数据，等价于 `info()`。"""
         return self.info(key_or_name)
 
     def slice_for(self, key_or_name: str) -> slice:
+        """返回变量在单模型扁平向量中的半开区间。
+
+        Args:
+            key_or_name: 完整路径或短名称。
+
+        Returns:
+            覆盖该变量元素的 `slice`。
+
+        Raises:
+            KeyError: 未找到变量时抛出。
+        """
         return self.info(key_or_name).slice
 
     def build(self, values: Mapping[BatchKey, BatchValue] | None = None) -> NumpyArray:
+        """把各变量值打包为形状 `(batch_size, total_size)` 的矩阵。
+
+        Args:
+            values: 以完整路径、短名称或 `VariableInfo` 为键的批量值映射；
+                缺失值使用参数默认值或零。
+
+        Returns:
+            NumPy `float64` 矩阵，每行对应一个模型实例。
+
+        Raises:
+            KeyError: 出现未知变量时抛出。
+            ValueError: 某变量值不符合 `(batch_size, *dim)` 形状时抛出。
+        """
         path_values: dict[str, BatchValue] = {}
         for key, input_value in (values or {}).items():
             if isinstance(key, VariableInfo):
@@ -113,6 +157,18 @@ class BatchVariableView:
         return np.concatenate(columns, axis=1)
 
     def read(self, flat: BatchValue, *, by: str = "name") -> dict[str, NumpyArray]:
+        """把批量扁平矩阵拆成按路径或短名称索引的变量数组。
+
+        Args:
+            flat: 形状为 `(batch_size, total_size)` 的矩阵。
+            by: 返回键类型，`"name"` 或 `"path"`，默认为 `"name"`。
+
+        Returns:
+            键到形状 `(batch_size, *dim)` 的 NumPy `float64` 数组映射。
+
+        Raises:
+            ValueError: 键类型无效或输入矩阵形状不匹配时抛出。
+        """
         if by not in ("name", "path"):
             raise ValueError("BatchVariableView.read(by=...) must be 'name' or 'path'.")
         array = np.asarray(flat)
@@ -131,6 +187,14 @@ class BatchVariableView:
         return result
 
     def default(self) -> NumpyArray:
+        """返回参数空间默认值，按行复制到整个 batch。
+
+        Returns:
+            形状为 `(batch_size, total_size)` 的默认参数矩阵。
+
+        Raises:
+            TypeError: 该视图不是参数空间 `p` 时抛出。
+        """
         if self.kind != "p":
             raise TypeError("Only parameter variables provide default().")
         values = (
@@ -238,23 +302,45 @@ def shared_time_scalar(value: object) -> None:
 
 @dataclass(frozen=True)
 class BatchModel:
+    """由固定批量大小的 native 扩展执行的模型。
+
+    每次函数调用都接收 NumPy 二维数组，首维必须等于 `batch_size`；模型只支持
+    NumPy 运行时，不接受可变批量大小。
+    """
+
     functions: RuntimeFunctions[NumpyArray]
+    """native batch 模块的运行函数。"""
     description: ModelDescription
+    """模型路径、执行顺序与变量空间描述。"""
     inspect: ModelInspection
+    """IR、生成源码、资源与运行文件的检查视图。"""
     provenance: TargetProvenance
+    """native batch 目标和批量大小来源。"""
     settings: NumericalSettings
+    """积分方法与时间步长。"""
     backend: Backend[NumpyArray]
+    """固定使用 NumPy 的数组运行时。"""
     batch_size: int
+    """每次函数调用中的模型实例数。"""
     artifact: Artifact | None = None
+    """native batch artifact 来源；关闭缓存时为 `None`。"""
     compilation_report: CompilationReport | None = None
+    """编译过程报告；未收集时为 `None`。"""
     _runtime_owner: TemporaryDirectory[str] | None = None
     x: BatchVariableView = field(init=False)
+    """连续状态的批量变量视图。"""
     xdot: BatchVariableView = field(init=False)
+    """状态导数的批量变量视图。"""
     xd: BatchVariableView = field(init=False)
+    """离散状态的批量变量视图。"""
     u: BatchVariableView = field(init=False)
+    """输入的批量变量视图。"""
     p: BatchVariableView = field(init=False)
+    """参数的批量变量视图，缺失值由参数默认值填充。"""
     y: BatchVariableView = field(init=False)
+    """输出的批量变量视图。"""
     effects: BatchVariableView = field(init=False)
+    """效应量的批量变量视图。"""
 
     def __post_init__(self) -> None:
         if not isinstance(self.backend, Backend) or self.backend.name != "numpy":
@@ -289,42 +375,52 @@ class BatchModel:
 
     @property
     def dt(self) -> float:
+        """返回离散化步长，单位为秒。"""
         return self.settings.dt
 
     @property
     def state_pairs(self) -> tuple[StatePairInfo, ...]:
+        """返回按完整路径配对的状态存储与切空间导数元数据。"""
         return self.description.state_pairs
 
     @property
     def n_x(self) -> int:
+        """返回单个模型实例的状态向量标量数。"""
         return self.x.total_size
 
     @property
     def n_xdot(self) -> int:
+        """返回单个模型实例的状态导数向量标量数。"""
         return self.xdot.total_size
 
     @property
     def n_xd(self) -> int:
+        """返回单个模型实例的离散状态向量标量数。"""
         return self.xd.total_size
 
     @property
     def n_u(self) -> int:
+        """返回单个模型实例的输入向量标量数。"""
         return self.u.total_size
 
     @property
     def n_p(self) -> int:
+        """返回单个模型实例的参数向量标量数。"""
         return self.p.total_size
 
     @property
     def n_y(self) -> int:
+        """返回单个模型实例的输出向量标量数。"""
         return self.y.total_size
 
     @property
     def n_e(self) -> int:
+        """返回单个模型实例的效应向量标量数。"""
         return self.effects.total_size
 
     @property
     def continuous_fn(self) -> StepFn[NumpyArray]:
+        """返回检查 batch 输入形状后的连续动力学与输出函数。"""
         return _BatchStep(
             self.functions.continuous_fn,
             self.batch_size,
@@ -333,6 +429,11 @@ class BatchModel:
 
     @property
     def discrete_fn(self) -> DiscreteFn[NumpyArray]:
+        """返回检查 batch 输入形状后执行一步更新的函数。
+
+        Raises:
+            RuntimeError: native 模块没有离散函数时抛出。
+        """
         function = self.functions.discrete_fn
         if function is None:
             raise RuntimeError("Batch program has no discrete_fn")
@@ -344,6 +445,11 @@ class BatchModel:
 
     @property
     def constrain_fn(self) -> ConstrainFn[NumpyArray]:
+        """返回检查 batch 输入形状后执行状态约束的函数。
+
+        Raises:
+            RuntimeError: native 模块没有约束函数时抛出。
+        """
         function = self.functions.constrain_fn
         if function is None:
             raise RuntimeError("Batch program has no constrain_fn")

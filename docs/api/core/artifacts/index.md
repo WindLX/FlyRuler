@@ -278,7 +278,7 @@ BUILD_LOG = 'build_log'
 ### `Artifact`
 
 ```python
-class Artifact(kind: ArtifactKind, key: str, path: Path, cache_hit: bool, files: Mapping[ArtifactFile, Path], dependencies: Mapping[str, Artifact], metadata: Mapping[str, object])
+class Artifact
 ```
 
 已验证清单及其全部依赖的不可变视图。
@@ -466,16 +466,6 @@ def dependency(kind: str) -> Artifact
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:145`
 
-<a id="artifact-__init__"></a>
-
-#### `__init__`
-
-```python
-def __init__(kind: ArtifactKind, key: str, path: Path, cache_hit: bool, files: Mapping[ArtifactFile, Path], dependencies: Mapping[str, Artifact], metadata: Mapping[str, object]) -> None
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py`
-
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:75`
 
 <a id="artifactinfo"></a>
@@ -483,8 +473,21 @@ def __init__(kind: ArtifactKind, key: str, path: Path, cache_hit: bool, files: M
 ### `ArtifactInfo`
 
 ```python
-class ArtifactInfo(artifact: Artifact, name: str, backend: str | None, target: str | None, batch_size: int | None, settings: NumericalSettings | None)
+class ArtifactInfo
 ```
+
+可读的 artifact 索引信息。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>artifact</code> | <code>Artifact</code> | <code>—</code> | 已验证的清单及依赖视图。 |
+| <code>name</code> | <code>str</code> | <code>—</code> | 模型或工程名称。 |
+| <code>backend</code> | <code>str \| None</code> | <code>—</code> | 后端名称；不适用时为 <code>None</code>。 |
+| <code>target</code> | <code>str \| None</code> | <code>—</code> | 目标名称；不适用时为 <code>None</code>。 |
+| <code>batch_size</code> | <code>int \| None</code> | <code>—</code> | 批量大小；非批量目标为 <code>None</code>。 |
+| <code>settings</code> | <code>NumericalSettings \| None</code> | <code>—</code> | 数值设置；artifact 未携带时为 <code>None</code>。 |
 
 <a id="artifactinfo-artifact"></a>
 
@@ -494,7 +497,9 @@ class ArtifactInfo(artifact: Artifact, name: str, backend: str | None, target: s
 artifact: Artifact
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:185`
+已验证的清单及依赖视图。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:196`
 
 <a id="artifactinfo-name"></a>
 
@@ -504,7 +509,9 @@ artifact: Artifact
 name: str
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:186`
+模型或工程名称。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:198`
 
 <a id="artifactinfo-backend"></a>
 
@@ -514,7 +521,9 @@ name: str
 backend: str | None
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:187`
+后端名称；不适用时为 `None`。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:200`
 
 <a id="artifactinfo-target"></a>
 
@@ -524,7 +533,9 @@ backend: str | None
 target: str | None
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:188`
+目标名称；不适用时为 `None`。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:202`
 
 <a id="artifactinfo-batch_size"></a>
 
@@ -534,7 +545,9 @@ target: str | None
 batch_size: int | None
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:189`
+批量大小；非批量目标为 `None`。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:204`
 
 <a id="artifactinfo-settings"></a>
 
@@ -544,17 +557,9 @@ batch_size: int | None
 settings: NumericalSettings | None
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:190`
+数值设置；artifact 未携带时为 `None`。
 
-<a id="artifactinfo-__init__"></a>
-
-#### `__init__`
-
-```python
-def __init__(artifact: Artifact, name: str, backend: str | None, target: str | None, batch_size: int | None, settings: NumericalSettings | None) -> None
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:206`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:183`
 
@@ -563,8 +568,20 @@ def __init__(artifact: Artifact, name: str, backend: str | None, target: str | N
 ### `CodegenProject`
 
 ```python
-class CodegenProject(output_dir: Path, target: Literal['cpp_project', 'px4_module'], artifact: Artifact | None, build_hint: str, compilation_report: CompilationReport)
+class CodegenProject
 ```
+
+导出的 C++ 或 PX4 工程及构建提示。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>output_dir</code> | <code>Path</code> | <code>—</code> | 已生成工程的目录。 |
+| <code>target</code> | <code>Literal['cpp_project', 'px4_module']</code> | <code>—</code> | 工程目标类型。 |
+| <code>artifact</code> | <code>Artifact \| None</code> | <code>—</code> | 持久化工程 artifact；缓存关闭时为 <code>None</code>。 |
+| <code>build_hint</code> | <code>str</code> | <code>—</code> | 构建该工程的命令提示。 |
+| <code>compilation_report</code> | <code>CompilationReport</code> | <code>—</code> | 生成过程的编译报告。 |
 
 <a id="codegenproject-output_dir"></a>
 
@@ -574,7 +591,9 @@ class CodegenProject(output_dir: Path, target: Literal['cpp_project', 'px4_modul
 output_dir: Path
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:195`
+已生成工程的目录。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:222`
 
 <a id="codegenproject-target"></a>
 
@@ -584,7 +603,9 @@ output_dir: Path
 target: Literal['cpp_project', 'px4_module']
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:196`
+工程目标类型。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:224`
 
 <a id="codegenproject-artifact"></a>
 
@@ -594,7 +615,9 @@ target: Literal['cpp_project', 'px4_module']
 artifact: Artifact | None
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:197`
+持久化工程 artifact；缓存关闭时为 `None`。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:226`
 
 <a id="codegenproject-build_hint"></a>
 
@@ -604,7 +627,9 @@ artifact: Artifact | None
 build_hint: str
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:198`
+构建该工程的命令提示。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:228`
 
 <a id="codegenproject-compilation_report"></a>
 
@@ -614,16 +639,8 @@ build_hint: str
 compilation_report: CompilationReport
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:199`
+生成过程的编译报告。
 
-<a id="codegenproject-__init__"></a>
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:230`
 
-#### `__init__`
-
-```python
-def __init__(output_dir: Path, target: Literal['cpp_project', 'px4_module'], artifact: Artifact | None, build_hint: str, compilation_report: CompilationReport) -> None
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py`
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:193`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:210`

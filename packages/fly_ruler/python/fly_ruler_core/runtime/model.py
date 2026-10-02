@@ -51,29 +51,53 @@ ArrayT = TypeVar("ArrayT")
 
 @dataclass(frozen=True)
 class VariableSpaceDescription:
+    """编译计划中一个扁平变量空间的布局摘要。"""
+
     kind: str
+    """空间名称，例如 `x`、`u` 或 `p`。"""
     total_size: int
+    """该空间的扁平标量总数。"""
     infos: tuple[VariableInfo, ...]
+    """按存储顺序排列的变量元数据。"""
 
 
 @dataclass(frozen=True)
 class StatePairInfo:
+    """同一状态路径的存储坐标与切空间导数元数据。"""
+
     storage: VariableInfo
+    """保存在 `x` 空间中的状态表示。"""
     tangent: VariableInfo
+    """保存在 `xdot` 空间中的导数表示。"""
 
 
 @dataclass(frozen=True)
 class ModelDescription:
+    """从编译计划提取的路径、执行顺序、向量空间与状态配对信息。"""
+
     name: str
+    """系统根名称。"""
     execution_order: tuple[str, ...]
+    """运行时 Block 的拓扑执行顺序。"""
     spaces: Mapping[str, VariableSpaceDescription]
+    """以空间名索引的变量布局描述。"""
     state_pairs: tuple[StatePairInfo, ...]
+    """按完整路径匹配的状态存储与切空间配对。"""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "spaces", MappingProxyType(dict(self.spaces)))
 
     @classmethod
     def from_plan(cls, plan: PyCompiledPlan, *, name: str) -> ModelDescription:
+        """从 Rust 编译计划构造公开模型描述。
+
+        Args:
+            plan: Rust 编译器生成的计划。
+            name: 系统根名称。
+
+        Returns:
+            包含各向量空间布局和执行顺序的描述。
+        """
         plans: dict[str, PyVariableSpacePlan | None] = {
             "x": plan.x_plan,
             "xdot": plan.xdot_plan,
@@ -106,17 +130,28 @@ class ModelDescription:
 
 
 class TargetKind(StrEnum):
+    """模型产物使用的运行目标类别。"""
+
     PYTHON = "python"
+    """由 Python 后端运行。"""
     NATIVE = "native"
+    """由标量 native 扩展运行。"""
     NATIVE_BATCH = "native_batch"
+    """由固定批量大小的 native 扩展运行。"""
 
 
 @dataclass(frozen=True)
 class TargetProvenance:
+    """记录编译模型的目标、后端和可选缓存身份。"""
+
     kind: TargetKind
+    """运行目标类别。"""
     backend: str
+    """生成函数所用的数组 backend 名称。"""
     key: str | None = None
+    """来源 artifact 的内容键；无持久化 artifact 时为 `None`。"""
     batch_size: int | None = None
+    """批量目标的固定大小；非批量目标为 `None`。"""
 
     def __post_init__(self) -> None:
         if self.kind is TargetKind.NATIVE_BATCH:
@@ -128,18 +163,30 @@ class TargetProvenance:
 
 @dataclass(frozen=True)
 class NumericalSettings:
+    """运行模型所使用的积分器和时间步长。"""
+
     dt: float
+    """离散化步长，单位为秒。"""
     integrator: str
+    """连续状态的积分方法名称。"""
     so3_integrator: SO3Integrator
+    """SO(3) 状态的积分方法。"""
 
 
 @dataclass(frozen=True)
 class ModelInspection:
+    """编译模型可检查的 IR、生成源码、资源和运行时文件视图。"""
+
     raw_plan: PyCompiledPlan
+    """Rust 编译计划对象。"""
     system_ir: Mapping[str, object]
+    """可读的系统 IR 数据。"""
     sources: Mapping[str, str]
+    """按 backend 名称索引的生成源码。"""
     assets: Mapping[str, NDArray[np.generic]]
+    """已解析的资源载荷数组。"""
     runtime_files: Mapping[ArtifactFile, Path] = field(default_factory=dict)
+    """运行模块及布局文件；没有落盘文件时为空映射。"""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "system_ir", MappingProxyType(dict(self.system_ir)))
@@ -151,6 +198,7 @@ class ModelInspection:
 
     @property
     def program_sources(self) -> Mapping[str, str]:
+        """返回生成源码映射，与 `sources` 相同。"""
         return self.sources
 
 
@@ -163,23 +211,30 @@ class CompiledModel(Generic[ArrayT]):
     生成的数值函数本身只接受扁平向量。
 
     Args:
-        module: 生成模块，持有连续与可选的离散、约束函数。
-        plan: Rust 编译计划，定义各变量空间的路径、切片与执行顺序。
+        functions: 后端运行函数集合。
+        description: Rust 编译计划提取的变量空间与执行顺序。
+        inspect: 编译计划、系统 IR、源码、资源与运行文件检查视图。
+        provenance: 编译目标、后端和 artifact 内容键。
+        settings: 积分方法与时间设置。
         backend: 负责数组构造与宿主转换的后端实现。
-        dt: 离散步长，单位为秒，`0.0` 表示未声明。
         artifact: 编译产物的来源信息，没有持久化产物时为 `None`。
         compilation_report: 编译过程报告，未收集时为 `None`。
     """
 
     functions: RuntimeFunctions[ArrayT]
+    """当前 backend 上的连续、离散、约束与默认参数函数。"""
 
     description: ModelDescription
+    """模型路径、执行顺序与向量布局描述。"""
 
     inspect: ModelInspection
+    """IR、生成源码、资源与运行文件的检查视图。"""
 
     provenance: TargetProvenance
+    """目标类别、backend 与缓存身份。"""
 
     settings: NumericalSettings
+    """积分器、步长与 SO(3) 积分设置。"""
 
     backend: Backend[ArrayT]
     """负责数组构造、扁平化与宿主转换的后端实现。"""
@@ -339,6 +394,7 @@ class CompiledModel(Generic[ArrayT]):
 
     @property
     def state_pairs(self) -> tuple[StatePairInfo, ...]:
+        """返回按完整路径配对的存储状态与切空间导数元数据。"""
         return self.description.state_pairs
 
     @property
@@ -360,6 +416,7 @@ class CompiledModel(Generic[ArrayT]):
 
     @property
     def dt(self) -> float:
+        """返回离散化步长，单位为秒。"""
         return self.settings.dt
 
     def to_numpy(self, value: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray:
@@ -386,10 +443,10 @@ class CompiledModel(Generic[ArrayT]):
         defaults: dict[str, BuildValue[ArrayT]] | None = None,
         buildable: bool = True,
     ) -> VariableView[ArrayT]:
-        """按给定计划构造一个变量视图。
+        """按给定变量空间名称构造一个变量视图。
 
         Args:
-            plan: 变量空间计划，`None` 表示编译产物缺少该空间。
+            name: 变量空间名，例如 `x`、`p` 或 `y`。
             defaults: 按完整路径给出的默认值，`None` 表示没有默认值。
             buildable: 是否允许 `build` 打包该空间，默认为 `True`。
 
@@ -397,7 +454,7 @@ class CompiledModel(Generic[ArrayT]):
             可读且按需可写的变量视图。
 
         Raises:
-            RuntimeError: 当 `plan` 为 `None` 时抛出。
+            RuntimeError: 编译模型没有该变量空间时抛出。
         """
         space = self.description.spaces.get(name)
         if space is None:
@@ -433,6 +490,8 @@ class CompiledModel(Generic[ArrayT]):
 
 @dataclass(frozen=True)
 class NativeModel(CompiledModel[NumpyArray]):
+    """由本机 native 扩展执行的 NumPy ABI 模型。"""
+
     _runtime_owner: TemporaryDirectory[str] | None = None
 
     def __post_init__(self) -> None:
@@ -448,16 +507,28 @@ class NativeModel(CompiledModel[NumpyArray]):
 
 @dataclass(frozen=True)
 class CasadiFunctionView[ArrayT]:
+    """用指定符号类型和变量布局包装一组 CasADi 运行函数。"""
+
     functions: RuntimeFunctions[ArrayT]
+    """该符号类型上的运行函数集合。"""
     description: ModelDescription
+    """函数使用的模型布局与完整路径。"""
     runtime: type[RuntimeOps[ArrayT]]
+    """构造和切分相应 CasADi 数组的运行时操作。"""
     x: VariableView[ArrayT] = field(init=False)
+    """连续状态空间的路径与切片视图。"""
     xdot: VariableView[ArrayT] = field(init=False)
+    """状态导数空间的路径与切片视图。"""
     xd: VariableView[ArrayT] = field(init=False)
+    """离散状态空间的路径与切片视图。"""
     u: VariableView[ArrayT] = field(init=False)
+    """输入空间的路径与切片视图。"""
     p: VariableView[ArrayT] = field(init=False)
+    """参数空间的路径与切片视图，包含编译得到的默认值。"""
     y: VariableView[ArrayT] = field(init=False)
+    """只读输出空间的路径与切片视图。"""
     effects: VariableView[ArrayT] = field(init=False)
+    """只读效应空间的路径与切片视图。"""
 
     def __post_init__(self) -> None:
         parameter_defaults: dict[str, BuildValue[ArrayT]] = {}
@@ -487,24 +558,31 @@ class CasadiFunctionView[ArrayT]:
 
     @property
     def continuous_fn(self) -> StepFn[ArrayT]:
+        """返回当前符号类型的连续函数。"""
         return self.functions.continuous_fn
 
     @property
     def discrete_fn(self) -> DiscreteFn[ArrayT] | None:
+        """返回一步离散函数；模型未生成时为 `None`。"""
         return self.functions.discrete_fn
 
     @property
     def constrain_fn(self) -> ConstrainFn[ArrayT] | None:
+        """返回状态约束函数；模型未声明约束时为 `None`。"""
         return self.functions.constrain_fn
 
     @property
     def state_pairs(self) -> tuple[StatePairInfo, ...]:
+        """返回按完整路径配对的存储状态与切空间导数元数据。"""
         return self.description.state_pairs
 
 
 @dataclass(frozen=True)
 class CasadiModel(CompiledModel[CasadiDMArray]):
+    """数值执行使用 CasADi DM，另提供 SX 与 MX 符号函数视图。"""
+
     function_set: CasadiFunctionSet = field(kw_only=True)
+    """同一 CasADi 编译生成的 DM、SX、MX 函数组集合。"""
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -520,12 +598,14 @@ class CasadiModel(CompiledModel[CasadiDMArray]):
 
     @property
     def sx(self) -> CasadiFunctionView[CasadiSXArray]:
+        """返回基于 CasADi SX 表达式的函数与变量视图。"""
         return CasadiFunctionView(
             self.function_set.sx, self.description, CasADiSXRuntime
         )
 
     @property
     def mx(self) -> CasadiFunctionView[CasadiMXArray]:
+        """返回基于 CasADi MX 图的函数与变量视图。"""
         return CasadiFunctionView(
             self.function_set.mx, self.description, CasADiMXRuntime
         )

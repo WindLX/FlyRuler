@@ -1,6 +1,6 @@
 # docs：文档站与门禁
 
-`docs/` 是这个文档站的源码：用户手册在 `docs/guide/`，开发者手册在 `docs/dev/`，公共 API 参考由 `uv run fr-docs gen-api` 从源码 docstring 生成并写入 `docs/api/`，教学脚本放在 `docs/examples/`，门禁脚本放在 `docs/scripts/`（Deno）与 `docs/src/fly_ruler_docs/`（Python）。站点用 VitePress 构建，数学公式走 KaTeX，图示走 Mermaid，一套 `just` 入口覆盖写作、构建、预览与门禁。读完这页你能在本地起站点、写一页并把它接进门禁，再按报错定位到具体环节。
+`docs/` 是这个文档站的源码：用户手册在 `docs/guide/`，开发者手册在 `docs/dev/`，公共 API 参考由 `uv run fr-docs gen-api` 从源码 docstring 生成并写入 `docs/api/`，core/std 教学脚本保存在 `packages/fly_ruler/examples/` 并由页面直接引用，门禁脚本放在 `docs/scripts/`（Deno）与 `docs/src/fly_ruler_docs/`（Python）。站点用 VitePress 构建，数学公式走 KaTeX，图示走 Mermaid，一套 `just` 入口覆盖写作、构建、预览与门禁。读完这页你能在本地起站点、写一页并把它接进门禁，再按报错定位到具体环节。
 
 ## 用途
 
@@ -20,7 +20,7 @@
 
 `_` 前缀的 recipe（如 `just _build`、`just _links`）是私有的，不在 `just --list` 里，供单项排障单独调用。
 
-`just check` 是无需浏览器的门禁：构建、格式、Deno lint 与类型、ruff、mypy、链接、正文与两条 docstring 门禁；`just test` 在它之外还跑图示与示例，并校验生成结果没有漂移；`just pre-commit` 把 `check` 与 `test` 串起来。完整清单见 `cd docs && just --list`。
+`just check` 是无需浏览器的门禁：构建、格式、Deno lint 与类型、ruff、mypy、链接、正文与两条 docstring 门禁；`just test` 在它之外还跑图示与示例，并校验生成结果没有漂移；`just pre-commit` 执行包含 `check` 的完整 `test`。完整清单见 `cd docs && just --list`。
 
 ## 安装
 
@@ -43,7 +43,7 @@ just setup     # CI=true pnpm install --frozen-lockfile && uv sync
 
 新增页面必须在 `docs/.vitepress/config.mts` 登记路由与侧边栏，路由与 Markdown 文件路径保持一致；未登记的页面会被 `deno task test-links` 报出来。
 
-教学片段放 `docs/examples/`，页面用 `<<< @/examples/std_workflow.py#block` 这样的写法引入；`docs/examples/` 是片段唯一来源，每个脚本都要接受 `--output <目录>` 参数。`docs/api/` 下的内容由 `just api` 生成，不要手工编辑，参考内容的改动从源码 docstring 或生成脚本入手。
+core/std 教学片段直接从包内示例引入，例如 `<<< @/../packages/fly_ruler/examples/std/workflow.py#block`；core 主线与 std workflow 都接受 `--output <目录>`，主线还可用 `--backend all` 对比三个后端。`docs/api/` 下的内容由 `just api` 生成，不要手工编辑，参考内容的改动从源码 docstring 或生成脚本入手。
 
 ### 构建与预览
 
@@ -71,7 +71,7 @@ just pre-commit  # check 与 test 串联
 | `just _links` | 相对与根路径链接、`.md`、`.html` 与目录写法、锚点、`<<<` 片段源文件、图片与 `public/` 资源、页面登记与 `archive/` 链接 |
 | `just _prose` | `docs/guide/`、`docs/dev/` 与首页的中文正文：禁用词、堆叠否定与 RST 残留 |
 | `just _diagrams` | 含 Mermaid 的页面：标签是否被节点边框裁掉、渲染失败是否回退成源码块 |
-| `just _snippets` | 逐个执行 `docs/examples/*.py`，每个脚本都要接受 `--output <目录>` |
+| `cd ../packages/fly_ruler && just test-examples` | 运行 core/std 包内已交付的离线示例 |
 | `just _api` | API 参考会渲染的公开对象：摘要、`Args:`、`Returns:`、`Raises:` 与 `Examples:` 代码块 |
 | `just _docstrings` | 全仓 `.py` 与 `.pyi` 的 docstring 风格：RST 残留与未知 Google section |
 
@@ -79,16 +79,16 @@ just pre-commit  # check 与 test 串联
 
 ## 示例
 
-- `docs/examples/hybrid_recording.py`：同一份声明编译到 NumPy、CasADi 与 CPU JAX，十步递推与手推结果逐点比对，写入 Parquet 后按完整路径读回；`--output` 默认 `results/hybrid_recording`
-- `docs/examples/std_workflow.py`：用标准块搭一个被控对象，在声明期取大气参数，用 `SimulationContext` 与 `SyncLoop` 推进，记录后读回；`--output` 默认 `results/std_workflow`
+- `packages/fly_ruler/examples/mainline/hybrid_system.py`：同一份混合连续/离散系统编译到 NumPy、CasADi 与 CPU JAX，十步递推与手推结果逐点比对，写入 Parquet 后按完整路径读回；显式 `--output` 可保留结果到 `results/hybrid_recording`
+- `packages/fly_ruler/examples/std/workflow.py`：用标准块搭一个被控对象，在声明期取大气参数，用 `SimulationContext` 与 `SyncLoop` 推进，记录后读回；`--output` 默认 `results/std_workflow`
 
 在仓库根直接跑一个示例：
 
 ```bash
-uv run --extra jax python docs/examples/hybrid_recording.py --output results/hybrid_recording
+uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py --backend all --output results/hybrid_recording
 ```
 
-门禁里由 `just _snippets` 在临时目录逐个执行；只想跑匹配的脚本时用 `cd docs && uv run fr-docs snippets <子串>`。页面上用 `<<< @/examples/hybrid_recording.py#plant` 这类写法取 region，[首个完整任务](../quickstart.md)与 [std 组件](std.md)都引用同一份源码。
+core/std 的已交付示例由 `cd packages/fly_ruler && just test-examples` 运行；页面上用 `<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#plant` 这类写法取 region，[首个完整任务](../quickstart.md)与 [std 组件](std.md)都引用包内同一份源码。
 
 ## 排障
 

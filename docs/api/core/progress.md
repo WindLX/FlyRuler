@@ -23,7 +23,7 @@ FlyRuler 首先是库，因此除非调用方显式开启，编译必须保持�
 ### `CompilationEvent`
 
 ```python
-class CompilationEvent(stage: str, status: CompilationEventStatus, elapsed_seconds: float | None = None, message: str = '', details: dict[str, str | int | float | bool] = dict())
+class CompilationEvent
 ```
 
 编译或代码生成操作中的一次已完成观测。
@@ -98,16 +98,6 @@ details: dict[str, str | int | float | bool] = field(default_factory=dict)
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/progress.py:66`
 
-<a id="compilationevent-__init__"></a>
-
-#### `__init__`
-
-```python
-def __init__(stage: str, status: CompilationEventStatus, elapsed_seconds: float | None = None, message: str = '', details: dict[str, str | int | float | bool] = dict()) -> None
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/progress.py`
-
 实现位置：`packages/fly_ruler/python/fly_ruler_core/progress.py:46`
 
 <a id="compilationreport"></a>
@@ -115,7 +105,7 @@ def __init__(stage: str, status: CompilationEventStatus, elapsed_seconds: float 
 ### `CompilationReport`
 
 ```python
-class CompilationReport(operation: Literal['compile', 'codegen'], name: str, target: str, total_seconds: float, events: tuple[CompilationEvent, ...])
+class CompilationReport
 ```
 
 编译模型或生成工程保留的结构化结果。
@@ -189,16 +179,6 @@ events: tuple[CompilationEvent, ...]
 按发生顺序记录的事件元组。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/progress.py:90`
-
-<a id="compilationreport-__init__"></a>
-
-#### `__init__`
-
-```python
-def __init__(operation: Literal['compile', 'codegen'], name: str, target: str, total_seconds: float, events: tuple[CompilationEvent, ...]) -> None
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/progress.py`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/progress.py:70`
 

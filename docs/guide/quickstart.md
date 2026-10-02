@@ -29,7 +29,7 @@ FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与�
 
 `@fr.block` 修饰的函数在调用时把端口和方程写进构建器，而不是逐步执行数值。状态、输入、参数都是符号信号，`dynamics` 声明导数，`next_step` 声明离散更新，`output` 声明块对外可见的量。
 
-<<< @/examples/hybrid_recording.py#plant
+<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#plant
 
 `fr.param("gain", default=[2.0])` 省略了 `dim`，维度由默认值推断；参数默认值保存在 Python 侧，只有在构建参数数组时才会被取用。
 
@@ -37,13 +37,13 @@ FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与�
 
 `@fr.system` 函数实例化块、连接端口并把输出导出到根系统。`>>` 是 `fr.connect` 的等价写法，方向是源到目标；`fr.export` 把块输出提升为根输出，之后就能用 `Root::position` 这样的路径读到它。
 
-<<< @/examples/hybrid_recording.py#system
+<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#system
 
 ## 第三步：编译
 
-编译把声明变成某个后端上的可执行函数。`CompilerSpec` 决定后端、积分器、步长、产物目录和缓存策略；`Compiler(spec).compile(builder)` 返回一个 `CompiledModel`。
+编译把声明变成某个目标上的可执行函数。`CompilerSpec` 决定积分器、步长、产物目录和缓存策略；后端通过 `Compiler.compile(builder, target=...)` 选择，省略时使用 NumPy。
 
-<<< @/examples/hybrid_recording.py#compile
+<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#compile
 
 `cache_policy="rebuild"` 让每次运行都重新生成产物，避免旧缓存掩盖声明改动；日常迭代可以用默认的 `"reuse"`。编译结果的 `model.artifact` 保存拓扑与代码，Graph 靠它浏览模型结构。参数含义与可选值见[编译与后端](concepts/compilation.md)。
 
@@ -51,7 +51,7 @@ FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与�
 
 `model.x`、`model.xd`、`model.u`、`model.p` 是变量视图，负责在后端数组布局和具名信号之间转换。`build()` 接收"完整路径 → 值"的映射，没给出的信号使用声明默认值或零；`p.default()` 直接取声明好的参数默认值。
 
-<<< @/examples/hybrid_recording.py#state
+<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#state
 
 数组的内部排列由编译结果决定，示例不假设某个下标永远对应某个状态，而是始终经过视图读写。
 
@@ -59,9 +59,9 @@ FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与�
 
 `discrete_fn(t, x, xd, u, p)` 返回新的连续状态、新的离散状态、本步输出和 effects。它不修改传入的数组，也不做记录。
 
-<<< @/examples/hybrid_recording.py#step
+<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#step
 
-返回数组属于后端自己的类型：NumPy 给 `ndarray`，CasADi 给 `DM`，JAX 给设备数组。示例统一用 `backend.runtime.to_numpy(...)` 转成 NumPy，再用 `model.x.read(..., by="path")` 按完整路径取值，这样三个后端可以共用同一段断言。
+返回数组属于后端自己的类型：NumPy 给 `ndarray`，CasADi 给 `DM`，JAX 给设备数组。示例统一用 `model.to_numpy(...)` 转成 NumPy，再用 `model.x.read(..., by="path")` 按完整路径取值，这样三个后端可以共用同一段断言。
 
 注意输出用的是**更新后的连续状态**和**更新前的离散状态**：第十次调用返回 `xd=10`，而同一时刻的 `sample_sum` 是 9。这条规则与原因见[混合状态与输出时序](concepts/state-timing.md)。
 
@@ -69,18 +69,18 @@ FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与�
 
 `Recorder` 按模型布局解释数组，把每次调用后的状态、输出和输入写进内存；`step` 与 `time` 由你提供，它不替你判断记录的是步前还是步后。
 
-<<< @/examples/hybrid_recording.py#record
+<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#record
 
 ## 第七步：落盘并回读
 
 `save` 写出 Parquet 和同名的 metadata JSON；`Loader` 需要你传入当初的 `model`，才能把记录里的列还原成完整路径。
 
-<<< @/examples/hybrid_recording.py#load
+<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#load
 
 ## 运行并核对结果
 
 ```bash
-uv run --extra jax python docs/examples/hybrid_recording.py --output results/hybrid_recording
+uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py --backend all --output results/hybrid_recording
 ```
 
 Euler 递推是 `x_{k+1}=0.9 x_k + 0.2`，不动点为 2，于是

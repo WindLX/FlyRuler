@@ -54,12 +54,21 @@ class BlockDefinition(Generic[P]):
 
     在 `@fr.system` 作用域内调用时创建子作用域并把组件声明写入 Rust
     `PyIrBuilder`，返回供用户引用端口的 `PyBlockHandle`。
+
+    Args:
+        fn: 在组件实例化时执行的声明回调。
     """
 
     def __init__(self, fn: Callable[P, None]) -> None:
-        """包装 `@fr.block` 装饰的函数。"""
+        """包装 `@fr.block` 装饰的函数。
+
+        Args:
+            fn: 在组件实例化时执行的声明回调。
+        """
         self.fn = fn
+        """在组件实例化时执行的声明回调。"""
         self.type_id = fn.__name__
+        """用于诊断与 IR 标识的组件类型名。"""
         self.__name__ = fn.__name__
         self.__doc__ = fn.__doc__
         self.__wrapped__ = fn
@@ -90,23 +99,46 @@ class BlockDefinition(Generic[P]):
 
 
 class ConfiguredBlockDefinition(BlockDefinition[P], Generic[P, C]):
-    """带有显式配置模型的组件定义。"""
+    """带有显式 Pydantic 配置模型的组件定义。
+
+    Args:
+        fn: 接收配置对象并声明组件的回调。
+        config: 回调首参数使用的 Pydantic 模型类型。
+    """
 
     Config: type[C]
+    """此定义使用的 Pydantic 配置模型类型。"""
 
     def __init__(self, fn: Callable[P, None], config: type[C]) -> None:
-        """验证配置类型并包装组件函数。"""
+        """验证配置类型并包装组件函数。
+
+        Args:
+            fn: 接收配置对象并声明组件的回调。
+            config: 回调首参数使用的 Pydantic 模型类型。
+
+        Raises:
+            TypeError: 回调没有参数或首参数注解与配置类型不完全一致时抛出。
+        """
         _validate_config(fn, config)
         super().__init__(fn)
         self.Config = config
 
 
 class SystemDefinition(Generic[P]):
-    """装饰后的系统定义。"""
+    """装饰后的系统定义。
+
+    Args:
+        fn: 声明系统根端口和子组件的回调。
+    """
 
     def __init__(self, fn: Callable[P, None]) -> None:
-        """包装 `@fr.system` 装饰的函数。"""
+        """包装 `@fr.system` 装饰的函数。
+
+        Args:
+            fn: 声明系统根端口和子组件的回调。
+        """
         self.fn = fn
+        """构建系统 IR 或子系统实例时执行的声明回调。"""
         self.__name__ = fn.__name__
         self.__doc__ = fn.__doc__
         self.__wrapped__ = fn
@@ -115,7 +147,19 @@ class SystemDefinition(Generic[P]):
     def build(
         self, instance_name: str, /, *args: P.args, **kwargs: P.kwargs
     ) -> PyIrBuilder:
-        """创建新的顶层系统 IR builder。"""
+        """创建新的顶层系统 IR builder。
+
+        Args:
+            instance_name: 系统实例名，形成完整变量路径的根。
+            args: 传给声明回调的位置参数。
+            kwargs: 传给声明回调的关键字参数。
+
+        Returns:
+            已封口的 Rust `PyIrBuilder`，可交给 `Compiler.compile()`。
+
+        Raises:
+            RuntimeError: 当前已有活动 system/subsystem 作用域，或声明回调失败时抛出。
+        """
         try:
             active = _get_current_builder()
         except (RuntimeError, ValueError):
@@ -160,12 +204,26 @@ class SystemDefinition(Generic[P]):
 
 
 class ConfiguredSystemDefinition(SystemDefinition[P], Generic[P, C]):
-    """带有显式配置模型的系统定义。"""
+    """带有显式 Pydantic 配置模型的系统定义。
+
+    Args:
+        fn: 接收配置对象并声明系统的回调。
+        config: 回调首参数使用的 Pydantic 模型类型。
+    """
 
     Config: type[C]
+    """此定义使用的 Pydantic 配置模型类型。"""
 
     def __init__(self, fn: Callable[P, None], config: type[C]) -> None:
-        """验证配置类型并包装系统函数。"""
+        """验证配置类型并包装系统函数。
+
+        Args:
+            fn: 接收配置对象并声明系统的回调。
+            config: 回调首参数使用的 Pydantic 模型类型。
+
+        Raises:
+            TypeError: 回调没有参数或首参数注解与配置类型不完全一致时抛出。
+        """
         _validate_config(fn, config)
         super().__init__(fn)
         self.Config = config
@@ -184,7 +242,18 @@ def block(
 def block(
     fn: Callable[..., None] | None = None, *, config: type[BaseModel] | None = None
 ) -> object:
-    """把函数装饰为 FlyRuler Block 定义。"""
+    """把函数装饰为 FlyRuler Block 定义。
+
+    Args:
+        fn: 直接传入时作为 Block 声明回调；使用 `config=` 时留空。
+        config: 可选的 Pydantic 配置类型，回调首参数必须精确标注为该类型。
+
+    Returns:
+        未配置时返回 `BlockDefinition`；配置时返回接收声明回调的装饰器。
+
+    Raises:
+        TypeError: 未提供回调或配置，或配置回调签名不符合约定时抛出。
+    """
     if config is None:
         if fn is None:
             raise TypeError("block() requires a callback or config=...")
@@ -205,7 +274,18 @@ def system(
 def system(
     fn: Callable[..., None] | None = None, *, config: type[BaseModel] | None = None
 ) -> object:
-    """把函数装饰为 FlyRuler 系统定义。"""
+    """把函数装饰为 FlyRuler 系统定义。
+
+    Args:
+        fn: 直接传入时作为 System 声明回调；使用 `config=` 时留空。
+        config: 可选的 Pydantic 配置类型，回调首参数必须精确标注为该类型。
+
+    Returns:
+        未配置时返回 `SystemDefinition`；配置时返回接收声明回调的装饰器。
+
+    Raises:
+        TypeError: 未提供回调或配置，或配置回调签名不符合约定时抛出。
+    """
     if config is None:
         if fn is None:
             raise TypeError("system() requires a callback or config=...")

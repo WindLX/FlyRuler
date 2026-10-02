@@ -25,9 +25,9 @@ flowchart LR
 
 - `cli.ts` 用 `@cliffy/command` 定义 `fr-graph`，把 `serve` 注册为默认子命令，解析 `--artifact`、`--host`、`--port` 后交给 `Deno.serve`，并监听 `SIGINT` 与 `SIGTERM` 做优雅退出；`--artifact` 缺省时取 `resolve(Deno.cwd(), "build", "flyruler")`。
 - `app.ts` 的 `createGraphApplication({artifactPath, rootDir, host, port})` 建 Hono 应用，注册 `/api/health` 与 `/api/system`，再挂 `dist/` 静态文件与 SPA 回退；返回值是 `{app, artifactPath, close}`，其中 `artifactPath` 是实际选中的产物路径，用于在启动日志和健康检查里暴露自动选择的结果。
-- `data.ts` 的 `createSystemAccess(artifactPath)` 负责产物发现与校验：路径是文件就当清单，是目录时先看 `manifest.json`、再看 `system/manifest.json`，两者都没有就迭代遍历整棵目录树，比较各清单的 mtime，选出最新的 schema-v2 清单；随后沿 `dependencies` 逐级前进，直到遇到 `kind === "system"` 的清单。系统 IR 的位置写成 `system_ir.path`，用 `resolve(dirname(manifestPath), path)` 解析，因此可以指向产物目录之外。
+- `data.ts` 的 `createSystemAccess(artifactPath)` 负责产物发现与校验：路径是文件就当清单，是目录时先看 `manifest.json`、再看 `system/manifest.json`，两者都没有就迭代遍历整棵目录树，比较各清单的 mtime，选出最新的 schema-v3 清单；随后沿 `dependencies` 逐级前进，直到遇到 `kind === "system"` 的清单。系统 IR 的位置写成 `system_ir.path`，用 `resolve(dirname(manifestPath), path)` 解析，因此可以指向产物目录之外。
 
-校验有三道：清单本身必须 `schema_version === 2`；进入系统清单时 `kind === "system"`；`system_ir.json` 的原文做 SHA-256，与清单里的 `files.system_ir.checksum` 比对。system IR 的 schema 是 `"fly-ruler.system-ir"`，类型定义集中在 `server/schema.ts` 的 `SystemData`、`BlockData`、`PortDecl`、`PortIr`、`ResourceMeta` 与 `ConnectionData`；`server/data.ts` 与 `src/types/index.ts` 都从它再导出，前后端因此共用同一份定义。
+校验有三道：清单本身必须 `schema_version === 3`；进入系统清单时 `kind === "system"`；`system_ir.json` 的原文做 SHA-256，与清单里的 `files.system_ir.checksum` 比对。system IR 的 schema 是 `"fly-ruler.system-ir"`，类型定义集中在 `server/schema.ts` 的 `SystemData`、`BlockData`、`PortDecl`、`PortIr`、`ResourceMeta` 与 `ConnectionData`；`server/data.ts` 与 `src/types/index.ts` 都从它再导出，前后端因此共用同一份定义。
 
 前端在 `packages/fly_ruler/graph/src/`：`stores/systemStore.ts` 把 `SystemData` 摊平成节点与边，节点类型是 `'block' | 'expression' | 'subsystem' | 'exposedInput' | 'exposedOutput'`，`enterSubsystem` 与 `navigateToLevel` 支撑层级导航；`composables/useAutoLayout.ts` 用 `dagre.graphlib.Graph` 以 `rankdir: 'LR'` 计算位置；`components/graph/` 里是 Vue Flow 画布与 Block、Subsystem、ExposedPort、Expression 节点组件；`i18n/messages.ts` 同时维护 `zh-CN` 与 `en-US` 文案。
 

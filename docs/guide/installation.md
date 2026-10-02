@@ -23,7 +23,7 @@ FlyRuler 以 `fly-ruler` 为发行名发布，导入名保持 `fly_ruler_core` �
 | --- | --- |
 | `just setup` | 根 `.venv`、`fly-ruler` 必需依赖与开发工具（mypy、pytest、ruff、griffe、maturin） |
 | `just setup-jax` | 上者加 CPU 版 JAX，`fr.Compiler` 的 JAX 后端可用 |
-| `just setup-dev` | 上者再加全部工作区成员（RL 与四个模型），适合同时改多个包 |
+| `just setup-dev` | 工作区全部 Python 成员、CPU JAX、Graph/Plot 前端依赖与文档站依赖，适合跨包开发 |
 
 `just setup-jax` 是跟随本手册运行示例时最常用的一个：示例要在 NumPy、CasADi、CPU JAX 三个后端上跑同一个模型，缺少 JAX 时会直接报 `Backend 'jax' is not available`。
 
@@ -31,7 +31,7 @@ FlyRuler 以 `fly-ruler` 为发行名发布，导入名保持 `fly_ruler_core` �
 just setup-jax
 ```
 
-工作区只有一个 `uv.lock` 和一份根 `.venv`；`fly_ruler_core`、`fly_ruler_std`、`fly_ruler_rl` 与四个模型都以工作区成员的形式解析到同一环境，不会各自建立虚拟环境。
+工作区只有一个 `uv.lock` 和一份根 `.venv`；`fly_ruler_core`、`fly_ruler_std`、`fly_ruler_rl` 与四个模型都以工作区成员的形式解析到同一环境，不会各自建立虚拟环境。`setup-dev` 还安装 Graph、Plot 与 docs 各自锁文件所管理的前端和站点依赖；独立 SDK 环境仍由 `check-sdk`、`test-sdk` 对应的子模块 setup 建立。
 
 ## 选择可选能力
 
@@ -53,10 +53,10 @@ proto、PX4、fly_stick 与 viz 是独立子模块，保留各自的依赖和 Ca
 跑一遍文档示例，它会在三个后端上编译同一个模型、逐步比对解析解、记录 Parquet 并回读：
 
 ```bash
-uv run --extra jax python docs/examples/hybrid_recording.py --output results/hybrid_recording
+uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py --backend all --output results/hybrid_recording
 ```
 
-三个后端各打印一行 artifact 路径和一行 recording 目录即表示安装成功。同一入口也可以走 `just test-docs` 的示例门禁，它把两个教学脚本写到临时目录并逐个校验。
+三个后端各打印一行 artifact 路径和一行 recording 目录即表示安装成功。包内完整示例回归使用 `cd packages/fly_ruler && just test-examples`；独立运行时显式给 `--output` 可保留 Graph/Plot 使用的数据。
 
 ## 构建 Graph 与 Plot
 

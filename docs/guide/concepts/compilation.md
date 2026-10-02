@@ -17,38 +17,38 @@ flowchart LR
 
 ```python
 spec = fr.CompilerSpec(
-    backend=fr.backends.numpy,
     integrator="euler",
     dt=0.1,
     artifact_dir=Path("build/flyruler"),
     cache_policy="rebuild",
 )
+builder = System.build("Root")
+model = fr.Compiler(spec).compile(builder, target=fr.targets.numpy)
 ```
 
 | 字段 | 默认值 | 含义与合法取值 |
 | --- | --- | --- |
-| `backend` | `fr.backends.numpy` | 必须是 `Backend` 对象；其余取值抛 `TypeError` |
-| `integrator` | `None` | `None` 等价于 `"euler"`；其他名字取决于 core 里的积分器表 |
-| `dt` | `0.01` | 积分步长，单位由模型自行约定 |
+| `integrator` | `"euler"` | 连续状态积分方法名；目标选择在 `compile(..., target=...)` 中单独给出 |
+| `dt` | `0.01` | 离散化步长，单位为秒 |
 | `artifact_dir` | `Path("build/flyruler")` | 产物根目录；各后端在其中占独立子目录 |
 | `cache_policy` | `"reuse"` | `"reuse"`、`"rebuild"`、`"readonly"`、`"off"` 之一，其他值抛 `ValueError` |
 | `so3_integrator` | `"rkmk"` | SO3 状态的积分方式，`"rkmk"` 或 `"projected"` |
 | `verbosity` | `"quiet"` | `"quiet"`、`"summary"`、`"detailed"`、`"debug"` 之一 |
 | `color` | `True` | 只影响终端输出着色 |
 
-`Compiler(spec).compile(builder)` 返回 `CompiledModel`。编译期校验集中在 `CompilerSpec` 构造时：`backend` 不是后端对象、`color` 不是布尔值抛 `TypeError`，其余字段取值越界抛 `ValueError`，错误消息会列出合法取值。
+`CompilerSpec` 不选择 backend。`Compiler.compile(builder)` 默认使用 NumPy；显式指定时用 `target=fr.targets.numpy`、`fr.targets.casadi` 或 `fr.targets.jax`。配置构造时会检查 `so3_integrator`、`cache_policy`、`verbosity` 的枚举值和 `color` 类型；积分方法与步长的可用性由后续编译阶段判定。
 
 ## 三个后端
 
-| 后端对象             | 生成的函数数组  | 需要安装                    |
-| -------------------- | --------------- | --------------------------- |
-| `fr.backends.numpy`  | `numpy.ndarray` | 无，随 `fly-ruler` 一起安装 |
-| `fr.backends.casadi` | CasADi `DM`     | CasADi 已在必需依赖里       |
-| `fr.backends.jax`    | JAX 设备数组    | `uv sync --extra jax`       |
+| 编译目标 | 生成模型类型 | 运行数组类型 | 需要安装 |
+| --- | --- | --- | --- |
+| `fr.targets.numpy` | `CompiledModel` | `numpy.ndarray` | 无，随 `fly-ruler` 一起安装 |
+| `fr.targets.casadi` | `CasadiModel` | CasADi `DM` | CasADi 随 `fly-ruler` 安装 |
+| `fr.targets.jax` | `CompiledModel` | JAX 设备数组 | 可选依赖：`uv sync --extra jax` |
 
-未安装可选后端时，`fr.backends.jax` 仍然存在，但它的每个方法都会抛出 `ImportError` 并给出安装提示，而不是退回另一个后端。FlyRuler 不会静默替换数值语义。
+`fr.backends` 是 backend 实现及其运行时操作的命名空间；编译目标由 `fr.targets` 提供。未安装可选 JAX 时，使用 JAX 目标会报告安装错误，不会回退到其他后端。
 
-同一份声明可以在三个后端上分别编译，NumPy、CasADi、JAX 的计算结果必须一致；数组的存储形状不同（CasADi 是列向量），用 `backend.runtime.to_numpy(...)` 转换后即可比较。
+同一份声明可以分别编译到三个目标。数值结果按后端原生数组返回；用 `model.to_numpy(value)` 显式转为宿主 NumPy 数组后可进行跨后端比较。
 
 ## JAX 的进程级配置
 
@@ -79,7 +79,7 @@ fr.configure_jax_runtime(
 | `"readonly"` | 只读已有产物，缺失即失败                     |
 | `"off"`      | 完全绕过产物存储，只在内存里编译             |
 
-编译成功后 `model.artifact` 给出产物位置与文件清单，Graph 靠它还原系统拓扑。产物路径含内容哈希，请使用 `model.artifact.path`，不要手工拼接内部目录。产物只影响复用与检查，不参与数值计算；`dt`、`integrator` 这类数值设置变了，产物也必须重新生成才能反映变化。
+编译成功后，若使用缓存策略，`model.artifact` 给出产物位置与文件清单；`cache_policy="off"` 时它为 `None`。当前 artifact manifest 使用 schema 3，编译计划单独使用 schema 4；后端布局写在 program artifact 的 `layout.json`。产物路径含内容哈希，请使用 `model.artifact.path`，不要手工拼接内部目录。缓存用于复用与检查，不改变数值语义；修改数值设置会改变后端产物内容键。
 
 ## 变量视图
 
@@ -91,7 +91,7 @@ values = model.x.read(x, by="path")           # 反向取回"路径 → 数组"
 p = model.p.default()                         # 使用声明里的参数默认值
 ```
 
-`build()` 未给出的信号使用声明默认值或零；键与声明不符抛带路径的 `ValueError`，视图本身不可构建时抛 `TypeError`。内部下标来自编译布局，不要假设某个下标永远对应某个状态。
+`build()` 未给出的信号使用参数默认值或零；未知路径、未知短名称抛 `KeyError`，值的形状不匹配抛 `ValueError`，只读空间调用 `build()` 抛 `TypeError`。内部下标来自编译布局，不要假设某个下标永远对应某个状态。
 
 ## 编译失败时先看什么
 

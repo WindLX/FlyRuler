@@ -122,6 +122,16 @@ reason = reason
 class BackendProgram(source_code: str, runtime_functions: RuntimeFunctions[ArrayT], casadi_functions: CasadiFunctionSet | None = None)
 ```
 
+后端生成器返回的源码与可调用函数集合。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>source_code</code> | <code>str</code> | <code>—</code> | 可用于检查或恢复运行时的生成源码。 |
+| <code>runtime_functions</code> | <code>RuntimeFunctions[ArrayT]</code> | <code>—</code> | 后端原生数组类型上的函数集合。 |
+| <code>casadi_functions</code> | <code>CasadiFunctionSet \| None</code> | <code>None</code> | 可选的数值、SX 和 MX 函数组；非 CasADi 后端为 <code>None</code>。 |
+
 <a id="backendprogram-source_code"></a>
 
 #### `source_code`
@@ -130,7 +140,9 @@ class BackendProgram(source_code: str, runtime_functions: RuntimeFunctions[Array
 source_code: str
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/program.py:17`
+可用于检查或恢复运行时的生成源码。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/program.py:25`
 
 <a id="backendprogram-runtime_functions"></a>
 
@@ -140,7 +152,9 @@ source_code: str
 runtime_functions: RuntimeFunctions[ArrayT]
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/program.py:18`
+后端原生数组类型上的函数集合。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/program.py:27`
 
 <a id="backendprogram-casadi_functions"></a>
 
@@ -150,7 +164,9 @@ runtime_functions: RuntimeFunctions[ArrayT]
 casadi_functions: CasadiFunctionSet | None = None
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/program.py:19`
+可选的数值、SX 和 MX 函数组；非 CasADi 后端为 `None`。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/program.py:29`
 
 <a id="backendprogram-__init__"></a>
 

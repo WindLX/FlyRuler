@@ -182,21 +182,53 @@ class Artifact:
 
 @dataclass(frozen=True)
 class ArtifactInfo:
+    """可读的 artifact 索引信息。
+
+    Args:
+        artifact: 已验证的清单及依赖视图。
+        name: 模型或工程名称。
+        backend: 后端名称；不适用时为 `None`。
+        target: 目标名称；不适用时为 `None`。
+        batch_size: 批量大小；非批量目标为 `None`。
+        settings: 数值设置；artifact 未携带时为 `None`。
+    """
+
     artifact: Artifact
+    """已验证的清单及依赖视图。"""
     name: str
+    """模型或工程名称。"""
     backend: str | None
+    """后端名称；不适用时为 `None`。"""
     target: str | None
+    """目标名称；不适用时为 `None`。"""
     batch_size: int | None
+    """批量大小；非批量目标为 `None`。"""
     settings: NumericalSettings | None
+    """数值设置；artifact 未携带时为 `None`。"""
 
 
 @dataclass(frozen=True)
 class CodegenProject:
+    """导出的 C++ 或 PX4 工程及构建提示。
+
+    Args:
+        output_dir: 已生成工程的目录。
+        target: 工程目标类型。
+        artifact: 持久化工程 artifact；缓存关闭时为 `None`。
+        build_hint: 构建该工程的命令提示。
+        compilation_report: 生成过程的编译报告。
+    """
+
     output_dir: Path
+    """已生成工程的目录。"""
     target: Literal["cpp_project", "px4_module"]
+    """工程目标类型。"""
     artifact: Artifact | None
+    """持久化工程 artifact；缓存关闭时为 `None`。"""
     build_hint: str
+    """构建该工程的命令提示。"""
     compilation_report: CompilationReport
+    """生成过程的编译报告。"""
 
 
 __all__ = [

@@ -76,7 +76,7 @@ Parquet 里的变量列写作 `类别:完整路径[分量]`，例如 `x:Root.pla
 
 ## 一个完整的往返
 
-<<< @/examples/hybrid_recording.py#load
+<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#load
 
 示例先保存再立刻读回，并用与推进阶段相同的解析值校验状态、输出与时间列，这样一次运行就同时覆盖了写入布局、列名解析、路径映射和数据类型四个边界。
 

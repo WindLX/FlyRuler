@@ -4,7 +4,7 @@
 之间重复。本模块是键、锁、原子文件发布、清单、校验和验证与依赖加载的
 唯一边界，阶段顺序为 system -> plan -> backend -> native/project。
 
-每份清单使用 schema v2，除 schema 版本外只含 `kind`、`key`、
+每份 artifact 清单使用 schema v3，除 schema 版本外只含 `kind`、`key`、
 `metadata`、`dependencies` 与 `files`；按 kind 区分的配置放在
 `metadata` 下。清单最后写入，因此它的存在意味着所有引用文件都已完整，
 缓存读者不会看到只生成了一半的目录。
@@ -233,7 +233,7 @@ class _ArtifactStore:
         dependencies: Mapping[str, Artifact],
         files: Mapping[ArtifactFile, Path],
     ) -> Artifact:
-        """校验每个声明的文件都存在后发布 schema v2。
+        """校验每个声明的文件都存在后发布 schema v3 artifact 清单。
 
         Args:
             path: 本次发布的 artifact 目录。
@@ -293,7 +293,7 @@ class _ArtifactStore:
         expected_kind: str | None = None,
         cache_hit: bool = True,
     ) -> Artifact:
-        """递归加载并校验完整的 schema v2 依赖图。
+        """递归加载并校验完整的 schema v3 artifact 依赖图。
 
         Args:
             path: artifact 目录或清单路径。

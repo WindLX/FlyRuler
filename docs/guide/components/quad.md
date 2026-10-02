@@ -57,11 +57,11 @@ from fr_quad import QuadSystem, load_config
 
 cfg = load_config(Path("models/fr_quad/config.toml"))
 model = fr.Compiler(
-    fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-).compile(QuadSystem(cfg, name="Root"))
+    fr.CompilerSpec(integrator="rk4", dt=0.01)
+).compile(QuadSystem.build("Root", cfg), target=fr.targets.numpy)
 ```
 
-`QuadSystem` 实例化 `mass`、`rb`、`rotor`、`aero`、`gravity`、`wind`、`ground`、`sensor` 八个块并完成连接；根系统名为 `Root`，编译后的完整路径都以它开头。换后端只改 `CompilerSpec.backend`，JAX 需要先调 `fr.configure_jax_runtime(...)` 打开 x64。
+`QuadSystem` 实例化 `mass`、`rb`、`rotor`、`aero`、`gravity`、`wind`、`ground`、`sensor` 八个块并完成连接；根系统名为 `Root`，编译后的完整路径都以它开头。换后端时传入不同的 `target=fr.targets.*`，JAX 需要先调 `fr.configure_jax_runtime(...)` 打开 x64。
 
 ### 给出配置与参数
 
@@ -126,7 +126,7 @@ output = model.y.read(y, by="path")
 print(output["Root::pos_ned"], output["Root::vel_ned"])
 ```
 
-数组的内部排列由编译结果决定，按完整路径读写就不必关心下标；跨后端时先用 `backend.runtime.to_numpy(...)` 把结果转成 NumPy，再交给 `model.y.read(..., by="path")`。
+数组的内部排列由编译结果决定，按完整路径读写就不必关心下标；跨后端时先用 `model.to_numpy(...)` 把结果转成宿主 NumPy，再交给 `model.y.read(..., by="path")`。
 
 ### 记录与回读
 

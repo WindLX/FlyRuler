@@ -46,7 +46,7 @@ name: str
 
 后端名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:201`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:205`
 
 <a id="backend-codegen_factory"></a>
 
@@ -58,7 +58,7 @@ codegen_factory: Callable[[], BackendGenerator[ArrayT]]
 
 返回模块生成器的惰性工厂。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:203`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:207`
 
 <a id="backend-runtime_factory"></a>
 
@@ -70,7 +70,7 @@ runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
 
 返回运行时操作类的惰性工厂。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:205`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:209`
 
 <a id="backend-runtime"></a>
 
@@ -88,7 +88,7 @@ runtime: RuntimeOps[ArrayT]
 | ------------------------------- | ---------------- |
 | <code>RuntimeOps[ArrayT]</code> | 运行时操作实例。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:210`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:214`
 
 <a id="backend-array"></a>
 
@@ -113,7 +113,7 @@ def array(data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 后端原生数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:222`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:226`
 
 <a id="backend-zeros"></a>
 
@@ -137,7 +137,7 @@ def zeros(shape: tuple[int, ...]) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 全零数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:234`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:238`
 
 <a id="backend-flatten"></a>
 
@@ -161,7 +161,7 @@ def flatten(x: ArrayT) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 一维数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:245`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:249`
 
 <a id="backend-reshape"></a>
 
@@ -186,7 +186,7 @@ def reshape(x: ArrayT, shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 重排后的数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:256`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:260`
 
 <a id="backend-slice"></a>
 
@@ -212,7 +212,7 @@ def slice(x: ArrayT, start: int, stop: int) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 切片结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:268`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:272`
 
 <a id="backend-size"></a>
 
@@ -236,7 +236,7 @@ def size(x: ArrayT) -> int
 | ---------------- | ---------- |
 | <code>int</code> | 元素个数。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:281`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:285`
 
 <a id="backend-concatenate"></a>
 
@@ -261,7 +261,7 @@ def concatenate(arrays: list[ArrayT], axis: int = 0) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 拼接结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:292`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:296`
 
 <a id="backend-to_numpy"></a>
 
@@ -286,7 +286,7 @@ def to_numpy(data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray
 | ----------------------- | ------------ |
 | <code>NumpyArray</code> | NumPy 数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:304`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:308`
 
 <a id="backend-create_codegen"></a>
 
@@ -304,7 +304,7 @@ def create_codegen() -> BackendGenerator[ArrayT]
 | ------------------------------------- | -------------------- |
 | <code>BackendGenerator[ArrayT]</code> | 新的模块生成器实例。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:316`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:320`
 
 <a id="backend-__init__"></a>
 
@@ -316,7 +316,7 @@ def __init__(name: str, codegen_factory: Callable[[], BackendGenerator[ArrayT]],
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:191`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:195`
 
 <a id="backendgenerator"></a>
 
@@ -343,6 +343,7 @@ def compile(plan: PyCompiledPlan, description: ModelDescription, resource_map: R
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>plan</code> | <code>PyCompiledPlan</code> | <code>—</code> | Rust 产出的编译计划。 |
+| <code>description</code> | <code>ModelDescription</code> | <code>—</code> | 与计划对应的模型路径与空间描述。 |
 | <code>resource_map</code> | <code>ResourceMap \| None</code> | <code>None</code> | 资源名到实现的映射，默认 None。 |
 | <code>dt</code> | <code>float</code> | <code>0.01</code> | 离散化步长（秒），默认 0.01。 |
 | <code>integrator</code> | <code>str</code> | <code>'euler'</code> | 连续系统积分方法，默认 "euler"。 |
@@ -371,8 +372,11 @@ def restore(plan: PyCompiledPlan, description: ModelDescription, source_code: st
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>plan</code> | <code>PyCompiledPlan</code> | <code>—</code> | Rust 产出的编译计划。 |
+| <code>description</code> | <code>ModelDescription</code> | <code>—</code> | 与计划对应的模型路径与空间描述。 |
 | <code>source_code</code> | <code>str</code> | <code>—</code> | 之前生成的模块源码。 |
 | <code>resource_map</code> | <code>ResourceMap \| None</code> | <code>None</code> | 资源名到实现的映射，默认 None。 |
+| <code>dt</code> | <code>float</code> | <code>0.01</code> | 离散化步长（秒），默认 0.01。 |
+| <code>build_casadi_functions</code> | <code>bool</code> | <code>True</code> | 是否同时构建 CasADi 函数句柄，默认 <code>True</code>。 |
 
 **返回**
 
@@ -380,7 +384,7 @@ def restore(plan: PyCompiledPlan, description: ModelDescription, source_code: st
 | ----------------------------------- | ------------------ |
 | <code>BackendProgram[ArrayT]</code> | 恢复出的后端模块。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:57`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:58`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:31`
 
@@ -421,7 +425,7 @@ def array(data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 后端原生数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:88`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:92`
 
 <a id="runtimeops-zeros"></a>
 
@@ -445,7 +449,7 @@ def zeros(shape: tuple[int, ...]) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 全零数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:101`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:105`
 
 <a id="runtimeops-flatten"></a>
 
@@ -469,7 +473,7 @@ def flatten(x: ArrayT) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 一维数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:113`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:117`
 
 <a id="runtimeops-reshape"></a>
 
@@ -494,7 +498,7 @@ def reshape(x: ArrayT, shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 重排后的数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:125`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:129`
 
 <a id="runtimeops-slice"></a>
 
@@ -520,7 +524,7 @@ def slice(x: ArrayT, start: int, stop: int) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 切片结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:138`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:142`
 
 <a id="runtimeops-size"></a>
 
@@ -544,7 +548,7 @@ def size(x: ArrayT) -> int
 | ---------------- | ---------- |
 | <code>int</code> | 元素个数。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:152`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:156`
 
 <a id="runtimeops-concatenate"></a>
 
@@ -569,7 +573,7 @@ def concatenate(arrays: list[ArrayT], axis: int = 0) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 拼接结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:164`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:168`
 
 <a id="runtimeops-to_numpy"></a>
 
@@ -594,6 +598,6 @@ def to_numpy(data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray
 | ----------------------- | ------------ |
 | <code>NumpyArray</code> | NumPy 数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:177`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:181`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:79`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:83`

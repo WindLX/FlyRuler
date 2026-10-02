@@ -45,6 +45,12 @@ class BlockDefinition(fn: Callable[P, None])
 
 在 `@fr.system` 作用域内调用时创建子作用域并把组件声明写入 Rust `PyIrBuilder`，返回供用户引用端口的 `PyBlockHandle`。
 
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 在组件实例化时执行的声明回调。 |
+
 **运算符**
 
 | 运算符 | 方法 | 说明 |
@@ -61,7 +67,13 @@ def __init__(fn: Callable[P, None]) -> None
 
 包装 `@fr.block` 装饰的函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:59`
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 在组件实例化时执行的声明回调。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:62`
 
 <a id="blockdefinition-fn"></a>
 
@@ -71,7 +83,9 @@ def __init__(fn: Callable[P, None]) -> None
 fn = fn
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:61`
+在组件实例化时执行的声明回调。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:68`
 
 <a id="blockdefinition-type_id"></a>
 
@@ -81,7 +95,9 @@ fn = fn
 type_id = fn.__name__
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:62`
+用于诊断与 IR 标识的组件类型名。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:70`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:52`
 
@@ -93,7 +109,14 @@ type_id = fn.__name__
 class ConfiguredBlockDefinition(fn: Callable[P, None], config: type[C])
 ```
 
-带有显式配置模型的组件定义。
+带有显式 Pydantic 配置模型的组件定义。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 接收配置对象并声明组件的回调。 |
+| <code>config</code> | <code>type[C]</code> | <code>—</code> | 回调首参数使用的 Pydantic 模型类型。 |
 
 <a id="configuredblockdefinition-config"></a>
 
@@ -103,7 +126,9 @@ class ConfiguredBlockDefinition(fn: Callable[P, None], config: type[C])
 Config: type[C] = config
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:101`
+此定义使用的 Pydantic 配置模型类型。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:124`
 
 <a id="configuredblockdefinition-__init__"></a>
 
@@ -115,9 +140,22 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 
 验证配置类型并包装组件函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:97`
+**参数**
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:92`
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 接收配置对象并声明组件的回调。 |
+| <code>config</code> | <code>type[C]</code> | <code>—</code> | 回调首参数使用的 Pydantic 模型类型。 |
+
+**异常**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>TypeError</code> | 回调没有参数或首参数注解与配置类型不完全一致时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:112`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:101`
 
 <a id="configuredsystemdefinition"></a>
 
@@ -127,7 +165,14 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 class ConfiguredSystemDefinition(fn: Callable[P, None], config: type[C])
 ```
 
-带有显式配置模型的系统定义。
+带有显式 Pydantic 配置模型的系统定义。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 接收配置对象并声明系统的回调。 |
+| <code>config</code> | <code>type[C]</code> | <code>—</code> | 回调首参数使用的 Pydantic 模型类型。 |
 
 <a id="configuredsystemdefinition-config"></a>
 
@@ -137,7 +182,9 @@ class ConfiguredSystemDefinition(fn: Callable[P, None], config: type[C])
 Config: type[C] = config
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:171`
+此定义使用的 Pydantic 配置模型类型。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:229`
 
 <a id="configuredsystemdefinition-__init__"></a>
 
@@ -149,9 +196,22 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 
 验证配置类型并包装系统函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:167`
+**参数**
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:162`
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 接收配置对象并声明系统的回调。 |
+| <code>config</code> | <code>type[C]</code> | <code>—</code> | 回调首参数使用的 Pydantic 模型类型。 |
+
+**异常**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>TypeError</code> | 回调没有参数或首参数注解与配置类型不完全一致时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:217`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:206`
 
 <a id="systemdefinition"></a>
 
@@ -162,6 +222,12 @@ class SystemDefinition(fn: Callable[P, None])
 ```
 
 装饰后的系统定义。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 声明系统根端口和子组件的回调。 |
 
 **运算符**
 
@@ -179,7 +245,13 @@ def __init__(fn: Callable[P, None]) -> None
 
 包装 `@fr.system` 装饰的函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:107`
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 声明系统根端口和子组件的回调。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:134`
 
 <a id="systemdefinition-fn"></a>
 
@@ -189,7 +261,9 @@ def __init__(fn: Callable[P, None]) -> None
 fn = fn
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:109`
+构建系统 IR 或子系统实例时执行的声明回调。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:140`
 
 <a id="systemdefinition-build"></a>
 
@@ -201,33 +275,97 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 
 创建新的顶层系统 IR builder。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:115`
+**参数**
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:104`
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>instance_name</code> | <code>str</code> | <code>—</code> | 系统实例名，形成完整变量路径的根。 |
+| <code>args</code> | <code>P.args</code> | <code>()</code> | 传给声明回调的位置参数。 |
+| <code>kwargs</code> | <code>P.kwargs</code> | <code>{}</code> | 传给声明回调的关键字参数。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>PyIrBuilder</code> | 已封口的 Rust <code>PyIrBuilder</code>，可交给 <code>Compiler.compile()</code>。 |
+
+**异常**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>RuntimeError</code> | 当前已有活动 system/subsystem 作用域，或声明回调失败时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:147`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:127`
 
 <a id="block"></a>
 
 ### `block`
 
-```python
-def block(fn: Callable[..., None] | None = None, *, config: type[BaseModel] | None = None) -> object
-```
+**重载**
+
+| 调用形式 | 返回类型 |
+| --- | --- |
+| <code>block(fn: Callable[P, None], /)</code> | <code>BlockDefinition[P]</code> |
+| <code>block(*, config: type[C])</code> | <code>Callable[[Callable[P, None]], ConfiguredBlockDefinition[P, C]]</code> |
 
 把函数装饰为 FlyRuler Block 定义。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:184`
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 直接传入时作为 Block 声明回调；使用 <code>config=</code> 时留空。 |
+| <code>config</code> | <code>type[C]</code> | <code>—</code> | 可选的 Pydantic 配置类型，回调首参数必须精确标注为该类型。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>BlockDefinition[P] \| Callable[[Callable[P, None]], ConfiguredBlockDefinition[P, C]]</code> | 未配置时返回 <code>BlockDefinition</code>；配置时返回接收声明回调的装饰器。 |
+
+**异常**
+
+| 类型                   | 说明                                               |
+| ---------------------- | -------------------------------------------------- |
+| <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:242`
 
 <a id="system"></a>
 
 ### `system`
 
-```python
-def system(fn: Callable[..., None] | None = None, *, config: type[BaseModel] | None = None) -> object
-```
+**重载**
+
+| 调用形式 | 返回类型 |
+| --- | --- |
+| <code>system(fn: Callable[P, None], /)</code> | <code>SystemDefinition[P]</code> |
+| <code>system(*, config: type[C])</code> | <code>Callable[[Callable[P, None]], ConfiguredSystemDefinition[P, C]]</code> |
 
 把函数装饰为 FlyRuler 系统定义。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:205`
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 直接传入时作为 System 声明回调；使用 <code>config=</code> 时留空。 |
+| <code>config</code> | <code>type[C]</code> | <code>—</code> | 可选的 Pydantic 配置类型，回调首参数必须精确标注为该类型。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>SystemDefinition[P] \| Callable[[Callable[P, None]], ConfiguredSystemDefinition[P, C]]</code> | 未配置时返回 <code>SystemDefinition</code>；配置时返回接收声明回调的装饰器。 |
+
+**异常**
+
+| 类型                   | 说明                                               |
+| ---------------------- | -------------------------------------------------- |
+| <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:274`
 
 <a id="input"></a>
 
@@ -505,7 +643,7 @@ def constrain(items: Mapping[PySignal, DeclValue]) -> None
 fr.constrain({q: q / fr.math.norm(q)})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:289`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:287`
 
 <a id="export"></a>
 
@@ -543,7 +681,7 @@ def MySystem():
     fr.export(err=ref - plant.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:310`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:308`
 
 <a id="connect"></a>
 
@@ -571,7 +709,7 @@ fr.connect(u, plant.u)
 fr.connect(plant1.y, plant2.u)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:354`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:352`
 
 <a id="math"></a>
 

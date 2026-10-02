@@ -28,8 +28,8 @@
 | --- | --- | --- | --- |
 | 编译 | compile | 把声明好的模型变成某个后端上可执行函数的过程，分结构检查、代码生成与包装三步。 | [编译与后端](concepts/compilation.md) |
 | 编译器 | Compiler | 接收编译配置并产出 `CompiledModel` 的入口。 | [编译与后端](concepts/compilation.md) |
-| 编译配置 | CompilerSpec | 后端、步长、积分器、产物目录与缓存策略等编译参数。 | [编译与后端](concepts/compilation.md) |
-| 后端 | backend | 目标数值库，当前提供 NumPy、CasADi 与 JAX。 | [编译与后端](concepts/compilation.md) |
+| 编译配置 | CompilerSpec | 积分器、步长、产物目录、缓存与编译报告设置；编译 target 由 `compile(..., target=...)` 另行指定。 | [编译与后端](concepts/compilation.md) |
+| 后端 | backend | 为生成函数提供数组操作与代码生成实现；内置 NumPy、CasADi 与 JAX target 由 `fr.targets` 选择。 | [编译与后端](concepts/compilation.md) |
 | 降级 | lowering | 把编译计划翻译成某个后端代码的步骤。 | [编译与后端](concepts/compilation.md) |
 | 积分器 | integrator | 连续状态的推进方法，教学示例用 Euler。 | [编译与后端](concepts/compilation.md) |
 | 步长 | dt | 一次调用推进的时间长度。 | [混合状态与输出时序](concepts/state-timing.md) |
@@ -84,7 +84,7 @@
 | Itemark | — | 记录工作事项、事实与术语的工具，记录在 `itemark-records/`。 | [开发者手册](../dev/index.md) |
 | fr-graph | — | 只读编译产物的模型拓扑浏览器。 | [graph 组件](components/graph.md) |
 | fr-plot | — | 只读 Parquet 记录的结果查询与曲线工具。 | [plot 组件](components/plot.md) |
-| 教学源 | source snippet | 被页面引用的可运行脚本，当前存放在 `docs/examples/`。 | [文档站](components/docs.md) |
+| 教学源 | source snippet | 被页面引用的可运行示例；core/std 教学源存放在 `packages/fly_ruler/examples/`。 | [文档站](components/docs.md) |
 
 ## 相关页面
 

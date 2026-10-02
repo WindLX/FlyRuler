@@ -22,7 +22,7 @@ flowchart TB
 
 **块**描述一件事物的输入、状态、参数、方程和输出。连续状态用 `fr.state`，离散状态用 `fr.dstate`；`fr.dynamics` 声明导数，`fr.next_step` 声明离散状态的下一步取值，`fr.output` 声明块对外开放的量。
 
-**系统**把块实例化、命名、连接，并决定哪些量成为根输出。`Plant(name="plant")` 里的名字会进入完整路径，`u >> plant.u` 把源端口连到目标端口，`fr.export(position=...)` 把块输出提升为 `Root::position`。
+**系统**把块实例化、命名、连接，并决定哪些量成为根输出。块和嵌套系统以位置参数接收实例名，例如 `Plant("plant")`；顶层系统用 `System.build("Root")` 创建 builder。`u >> plant.u` 把源端口连到目标端口，`fr.export(position=...)` 把块输出提升为 `Root::position`。
 
 `fr.input` 的含义由作用域决定：写在 `@fr.system` 函数体里声明根系统自己的输入端口，写在 `@fr.block` 函数体里声明组件输入端口。`fr.state`、`fr.dstate`、`fr.param` 只能在块里使用，`fr.export`、`fr.jacobian` 只能在系统里使用。
 
@@ -30,14 +30,14 @@ flowchart TB
 
 | 函数 | 可用位置 | 作用 |
 | --- | --- | --- |
-| `fr.input(name, dim, *, dtype, unit, description)` | 块或系统 | 声明输入端口；在系统里是根输入 |
-| `fr.state(name, dim, *, manifold="Euclidean", …)` | 仅块 | 声明连续状态，`manifold` 选择欧氏或 SO3 语义 |
+| `fr.input(name, dim, *, dtype="Float", unit="", description="")` | 块或系统 | 声明输入端口；在系统里是根输入 |
+| `fr.state(name, dim, *, dtype="Float", unit="", description="", manifold="Euclidean")` | 仅块 | 声明连续状态，`manifold` 选择欧氏或 SO3 语义 |
 | `fr.dstate(name, dim, *, …)` | 仅块 | 声明离散状态 |
 | `fr.param(name, dim=None, *, default=None, …)` | 仅块 | 声明参数；`dim` 与 `default` 至少要给一个 |
 | `fr.dynamics({state: 表达式})` | 仅块 | 声明连续导数 |
 | `fr.next_step({dstate: 表达式})` | 仅块 | 声明离散状态的下一步取值 |
 | `fr.constrain({state: 表达式})` | 仅块 | 积分之后把状态替换为约束表达式的结果，例如四元数归一化 |
-| `fr.output(name, value, *, dim=None, dtype=None)` | 仅块 | 声明块输出，`dim` 与 `dtype` 省略时从表达式推断 |
+| `fr.output(name, value, *, dim=None, dtype=None, unit="", description="")` | 仅块 | 声明块输出，`dim` 与 `dtype` 省略时从表达式推断 |
 | `fr.effects(name=表达式)` | 块或系统 | 声明每步求值的派生量，路径为 `<拥有者>::<名字>`，便于观察而不进入状态 |
 | `fr.export(**{名字: 表达式})` | 仅系统 | 声明根输出，表达式可以是块输出，也可以是新组合（如 `error=ref - y`） |
 | `fr.connect(src, dst)` 或 `src >> dst` | 仅系统 | 把源端口连到目标端口，目标是组件输入 |

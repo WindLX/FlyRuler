@@ -149,10 +149,12 @@ class VariableView[ArrayT]:
         buildable: bool = True,
         readable: bool = True,
     ):
-        """按编译计划与后端构造视图。
+        """按变量空间布局与后端构造视图。
 
         Args:
-            plan: 变量空间计划，提供路径、切片、流形与默认值信息。
+            kind: 变量空间名称，例如 `x`、`u` 或 `p`。
+            total_size: 扁平向量的标量总数。
+            infos: 按计划顺序排列的变量路径、维度与切片信息。
             backend: 负责数组构造、切片与扁平化的后端实现。
             defaults: 按完整路径给出的默认值，`None` 表示没有默认值。
             buildable: 是否允许 `build` 打包该空间，默认为 `True`。
@@ -196,7 +198,7 @@ class VariableView[ArrayT]:
         """按存储顺序返回全部变量的元数据。
 
         Returns:
-            `VariableInfo` 列表，顺序与扁平向量一致。
+            `VariableInfo` 元组，顺序与扁平向量一致。
         """
         return tuple(item.info for item in self._items)
 
@@ -204,8 +206,8 @@ class VariableView[ArrayT]:
         """返回带扁平切片信息的布局行，供文档表格使用。
 
         Returns:
-            每行一个字典，包含名称、路径、维度、单位、描述、默认值、流形、
-            表示方式以及 `start`、`stop`、`size` 三个切片字段。
+            按存储顺序排列的 `VariableInfo` 元组；每项含名称、路径、维度、单位、
+            描述、默认值标记、流形、表示方式与 `start`、`stop`、`size` 切片字段。
         """
         return self.infos
 
@@ -256,6 +258,8 @@ class VariableView[ArrayT]:
 
         Raises:
             TypeError: 当该空间不允许 `build` 时抛出。
+            KeyError: 映射中出现未知路径、短名称或不属于当前视图的
+                `VariableInfo` 时抛出。
             ValueError: 当某个值无法转换为该变量的声明形状时抛出。
         """
         if not self._buildable:

@@ -53,7 +53,7 @@ import fly_ruler_core as fr
 import fr_gtm
 
 cfg = fr_gtm.GTMConfig.default(is_fullscale=True, mode=fr_gtm.Mode.NORMAL)
-builder = fr_gtm.GTMSystem(cfg, name="Root")
+builder = fr_gtm.GTMSystem.build("Root", cfg)
 ```
 
 `GTMSystem` 只做语义接线：作动器、风、质量、气动、发动机、刚体与传感器各自成块，气动表的方向与单位转换留在块内部，输入输出用完整路径标识。
@@ -64,13 +64,13 @@ builder = fr_gtm.GTMSystem(cfg, name="Root")
 
 ```python
 model = fr.Compiler(
-    fr.CompilerSpec(backend=fr.backends.numpy, integrator="rk4", dt=0.01)
-).compile(builder)
+    fr.CompilerSpec(integrator="rk4", dt=0.01)
+).compile(builder, target=fr.targets.numpy)
 
 assert model.artifact is not None
 ```
 
-JAX 后端需要先配置运行策略，CPU 与 float64 的写法见 `models/fr_gtm/examples/backend_compare.py`：
+JAX 后端目标需要先配置运行策略，CPU 与 float64 的写法见 `models/fr_gtm/examples/backend_compare.py`；显式指定方式是 `target=fr.targets.jax`：
 
 ```python
 import fly_ruler_core as fr

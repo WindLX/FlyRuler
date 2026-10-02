@@ -66,7 +66,7 @@ def System() -> None:
 ```python
 model = fr.Compiler(
     fr.CompilerSpec(integrator="euler", dt=0.01, cache_policy="rebuild")
-).compile(System(name="Root"))
+).compile(System.build("Root"))
 ```
 
 `CompilerSpec` 的其它字段与默认值见[编译与后端](../concepts/compilation.md)。

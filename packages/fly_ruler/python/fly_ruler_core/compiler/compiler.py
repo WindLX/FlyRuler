@@ -85,13 +85,32 @@ class _NativeBuild:
 
 @dataclass(frozen=True)
 class CompilerSpec:
+    """控制数值积分、artifact 目录、缓存与编译报告的设置。
+
+    Args:
+        integrator: 连续状态的积分方法名称，默认为 `"euler"`。
+        so3_integrator: SO(3) 状态的积分方法，默认为 `"rkmk"`。
+        dt: 离散化步长，单位为秒，默认为 `0.01`。
+        artifact_dir: 持久化产物的根目录，默认为 `build/flyruler`。
+        cache_policy: 产物缓存策略，默认为 `"reuse"`。
+        verbosity: 编译报告级别，默认为 `"quiet"`。
+        color: 编译报告是否使用颜色，默认为 `True`。
+    """
+
     integrator: str = "euler"
+    """连续状态的积分方法名称。"""
     so3_integrator: SO3Integrator = "rkmk"
+    """SO(3) 状态的积分方法。"""
     dt: float = 0.01
+    """离散化步长，单位为秒。"""
     artifact_dir: Path = field(default_factory=lambda: Path("build/flyruler"))
+    """持久化产物的根目录。"""
     cache_policy: ArtifactCachePolicy = "reuse"
+    """产物缓存策略：复用、重建、只读或关闭。"""
     verbosity: CompilationVerbosity = "quiet"
+    """编译报告级别。"""
     color: bool = True
+    """编译报告是否使用颜色。"""
 
     def __post_init__(self) -> None:
         if self.so3_integrator not in ("rkmk", "projected"):
@@ -107,8 +126,20 @@ class CompilerSpec:
 
 
 class Compiler:
+    """将已构建的系统 IR 编译、转换、导出或重新加载为运行模型。
+
+    Args:
+        spec: 编译、缓存和报告设置；省略时使用 `CompilerSpec()`。
+    """
+
     def __init__(self, spec: CompilerSpec | None = None):
+        """创建编译器。
+
+        Args:
+            spec: 编译、缓存和报告设置；省略时使用默认 `CompilerSpec`。
+        """
         self.spec = spec or CompilerSpec()
+        """该编译器使用的不可变设置。"""
 
     @overload
     def compile(
@@ -139,6 +170,26 @@ class Compiler:
     ) -> BatchModel: ...
 
     def compile(self, source: PyIrBuilder, *, target: object = numpy) -> object:
+        """按指定目标编译系统 IR。
+
+        Args:
+            source: `SystemDefinition.build()` 返回的已封口 IR builder。
+            target: `fr.targets.numpy`、`jax`、`casadi`、自定义 Python 后端，或
+                native/native batch 目标；省略时使用 NumPy。
+
+        Returns:
+            与目标对应的 `CompiledModel`、`CasadiModel`、`NativeModel` 或
+            `BatchModel`。
+
+        Note:
+            内置 Python 目标用 `fr.targets.numpy`、`fr.targets.jax` 或
+            `fr.targets.casadi`；自定义 `Backend` 必须包装为
+            `PythonTarget(backend)`。`Backend` 本身不是编译目标。
+
+        Raises:
+            TypeError: 目标类型不受支持时抛出。
+            ValueError: Rust 编译诊断或后端不支持的模型特性阻止编译时抛出。
+        """
         if isinstance(target, NativeTarget):
             return self._compile_native(source, target, batch_size=None)
         if isinstance(target, NativeBatchTarget):
@@ -539,6 +590,23 @@ class Compiler:
     def convert(
         self, model: CasadiModel, *, target: NativeTarget | NativeBatchTarget
     ) -> NativeModel | BatchModel:
+        """把 CasADi 模型编译为 native 标量或批量运行模型。
+
+        Args:
+            model: 由 CasADi 目标编译得到的模型。
+            target: native 标量或固定批量大小的 native 目标。
+
+        Returns:
+            `NativeTarget` 对应 `NativeModel`；`NativeBatchTarget` 对应 `BatchModel`。
+
+        Note:
+            转换使用输入 CasADi 模型保存的积分器和 `dt`，不会改用此
+            `Compiler` 当前 `spec` 中的数值设置。
+
+        Raises:
+            RuntimeError: native 代码生成或本机编译失败时抛出。
+            ValueError: 模型包含不支持 native lowering 的资源时抛出。
+        """
         return self._convert_native(model, target)
 
     def _convert_native(
@@ -825,6 +893,23 @@ class Compiler:
         output_dir: Path,
         overwrite: bool = False,
     ) -> CodegenProject:
+        """从 IR 或 CasADi 模型生成独立 C++ 或 PX4 工程。
+
+        Args:
+            source: 已构建系统 IR，或先前编译的 CasADi 模型。
+            target: `CppTarget` 或 `Px4Target`。
+            output_dir: 工程输出目录。
+            overwrite: 是否替换已存在的输出目录，默认为 `False`。
+
+        Returns:
+            工程目录、artifact 来源与构建提示。
+
+        Raises:
+            FileExistsError: 目标目录非空且 `overwrite=False` 时抛出；不存在或空目录可
+                直接使用。
+            FileNotFoundError: 只读缓存策略下项目缓存缺失时抛出。
+            RuntimeError: CasADi lowering 或工程生成失败时抛出。
+        """
         from ..codegen.casadi.project import codegen_project
 
         if isinstance(source, PyIrBuilder):
@@ -861,12 +946,37 @@ class Compiler:
         output_dir: str | Path,
         overwrite: bool = False,
     ) -> Artifact:
+        """将已编译模型及其依赖保存为可重新加载的 artifact。
+
+        Args:
+            model: Python、CasADi、native 标量或 native batch 编译模型。
+            output_dir: artifact 输出目录。
+            overwrite: 是否替换非空输出目录，默认为 `False`；不存在或空目录可以使用。
+
+        Returns:
+            已验证的模型 artifact。
+
+        Raises:
+            FileExistsError: 输出目录非空且 `overwrite=False` 时抛出。
+        """
         from ..artifacts.io import save_model
 
         return save_model(model, output_dir, overwrite=overwrite)
 
     @staticmethod
     def inspect(path: str | Path) -> ArtifactInfo:
+        """读取 artifact 清单并返回其公开索引信息。
+
+        Args:
+            path: artifact 目录或清单文件路径。
+
+        Returns:
+            artifact kind、key、目标、后端和数值设置等索引信息。
+
+        Raises:
+            FileNotFoundError: 清单不存在时抛出。
+            ValueError: 清单格式、schema、数值设置或校验和无效时抛出。
+        """
         from ..artifacts.io import inspect_artifact
 
         return inspect_artifact(path)
@@ -915,6 +1025,25 @@ class Compiler:
         | BatchModel
         | CompiledModel[ArrayT]
     ):
+        """按指定后端从已保存模型 artifact 恢复运行模型。
+
+        Args:
+            path: 模型 artifact 目录或清单路径。
+            target: Python 数值后端、native 标量目标或 native batch 目标。
+
+        Returns:
+            与目标对应的 `CompiledModel`、`CasadiModel`、`NativeModel` 或
+            `BatchModel`。
+
+        Note:
+            `target` 必须显式指定。模型设置从 artifact 读取，当前 `CompilerSpec`
+            不覆盖保存的积分器或步长；此方法恢复保存的运行产物，不重新编译声明。
+
+        Raises:
+            FileNotFoundError: artifact 清单或其引用文件缺失时抛出。
+            ValueError: artifact schema、内容、保存目标或当前请求目标不匹配时抛出。
+            TypeError: `target` 不是受支持的目标类型时抛出。
+        """
         from .model_loading import load_model
 
         return load_model(path, target=target)

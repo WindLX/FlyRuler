@@ -22,60 +22,36 @@
 ### `numpy`
 
 ```python
-numpy: _BuiltinTarget[Literal['numpy']] = _BuiltinTarget('numpy')
+fr.targets.numpy
 ```
 
-<a id="numpy-name"></a>
+使用 NumPy 后端编译 Python 模型的目标。
 
-#### `name`
-
-```python
-name: NameT
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:16`
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:59`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:100`
 
 <a id="jax"></a>
 
 ### `jax`
 
 ```python
-jax: _BuiltinTarget[Literal['jax']] = _BuiltinTarget('jax')
+fr.targets.jax
 ```
 
-<a id="jax-name"></a>
+使用 JAX 后端编译 Python 模型的目标。
 
-#### `name`
-
-```python
-name: NameT
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:16`
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:60`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:102`
 
 <a id="casadi"></a>
 
 ### `casadi`
 
 ```python
-casadi: _BuiltinTarget[Literal['casadi']] = _BuiltinTarget('casadi')
+fr.targets.casadi
 ```
 
-<a id="casadi-name"></a>
+使用 CasADi 后端编译 Python 模型的目标。
 
-#### `name`
-
-```python
-name: NameT
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:16`
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:61`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:104`
 
 <a id="pythontarget"></a>
 
@@ -85,6 +61,14 @@ name: NameT
 class PythonTarget(backend: Backend[ArrayT])
 ```
 
+使用已注册 Python backend 的编译目标。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>backend</code> | <code>Backend[ArrayT]</code> | <code>—</code> | 提供代码生成与运行时数组操作的 backend。 |
+
 <a id="pythontarget-backend"></a>
 
 #### `backend`
@@ -93,7 +77,9 @@ class PythonTarget(backend: Backend[ArrayT])
 backend: Backend[ArrayT]
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:21`
+提供代码生成与运行时数组操作的 backend。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:27`
 
 <a id="pythontarget-__init__"></a>
 
@@ -115,6 +101,14 @@ def __init__(backend: Backend[ArrayT]) -> None
 class NativeTarget(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release')
 ```
 
+编译生成的标量 native Python 扩展。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>build_type</code> | <code>Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel']</code> | <code>'Release'</code> | CMake 构建类型，默认为 <code>"Release"</code>。 |
+
 <a id="nativetarget-build_type"></a>
 
 #### `build_type`
@@ -123,7 +117,9 @@ class NativeTarget(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'Mi
 build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release'
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:26`
+CMake 构建类型。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:39`
 
 <a id="nativetarget-__init__"></a>
 
@@ -135,7 +131,7 @@ def __init__(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeR
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:24`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:31`
 
 <a id="nativebatchtarget"></a>
 
@@ -145,6 +141,16 @@ def __init__(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeR
 class NativeBatchTarget(batch_size: int, num_threads: int | None = None, build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release')
 ```
 
+编译支持固定批量维度的 native Python 扩展。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>batch_size</code> | <code>int</code> | <code>—</code> | 每次调用处理的模型实例数，必须大于零。 |
+| <code>num_threads</code> | <code>int \| None</code> | <code>None</code> | OpenMP 工作线程数；<code>None</code> 使用构建器的默认值。 |
+| <code>build_type</code> | <code>Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel']</code> | <code>'Release'</code> | CMake 构建类型，默认为 <code>"Release"</code>。 |
+
 <a id="nativebatchtarget-batch_size"></a>
 
 #### `batch_size`
@@ -153,7 +159,9 @@ class NativeBatchTarget(batch_size: int, num_threads: int | None = None, build_t
 batch_size: int
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:35`
+每次调用处理的模型实例数。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:57`
 
 <a id="nativebatchtarget-num_threads"></a>
 
@@ -163,7 +171,9 @@ batch_size: int
 num_threads: int | None = None
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:36`
+OpenMP 工作线程数；`None` 使用构建器的默认值。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:59`
 
 <a id="nativebatchtarget-build_type"></a>
 
@@ -173,7 +183,9 @@ num_threads: int | None = None
 build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release'
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:37`
+CMake 构建类型。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:61`
 
 <a id="nativebatchtarget-__init__"></a>
 
@@ -185,7 +197,7 @@ def __init__(batch_size: int, num_threads: int | None = None, build_type: Litera
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:47`
 
 <a id="cpptarget"></a>
 
@@ -195,6 +207,14 @@ def __init__(batch_size: int, num_threads: int | None = None, build_type: Litera
 class CppTarget(project_name: str = 'flyruler_model')
 ```
 
+生成可独立构建的 C++ 工程。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>project_name</code> | <code>str</code> | <code>'flyruler_model'</code> | 生成工程使用的项目名，默认为 <code>"flyruler_model"</code>。 |
+
 <a id="cpptarget-project_name"></a>
 
 #### `project_name`
@@ -203,7 +223,9 @@ class CppTarget(project_name: str = 'flyruler_model')
 project_name: str = 'flyruler_model'
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:50`
+生成工程使用的项目名。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:81`
 
 <a id="cpptarget-__init__"></a>
 
@@ -215,7 +237,7 @@ def __init__(project_name: str = 'flyruler_model') -> None
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:48`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:73`
 
 <a id="px4target"></a>
 
@@ -225,6 +247,15 @@ def __init__(project_name: str = 'flyruler_model') -> None
 class Px4Target(project_name: str = 'flyruler_model', module_name: str = 'flyruler_model')
 ```
 
+生成 PX4 模块工程。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>project_name</code> | <code>str</code> | <code>'flyruler_model'</code> | 工程目录名称，默认为 <code>"flyruler_model"</code>。 |
+| <code>module_name</code> | <code>str</code> | <code>'flyruler_model'</code> | PX4 模块标识，默认为 <code>"flyruler_model"</code>。 |
+
 <a id="px4target-project_name"></a>
 
 #### `project_name`
@@ -233,7 +264,9 @@ class Px4Target(project_name: str = 'flyruler_model', module_name: str = 'flyrul
 project_name: str = 'flyruler_model'
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:55`
+工程目录名称。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:94`
 
 <a id="px4target-module_name"></a>
 
@@ -243,7 +276,9 @@ project_name: str = 'flyruler_model'
 module_name: str = 'flyruler_model'
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:56`
+PX4 模块标识。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:96`
 
 <a id="px4target-__init__"></a>
 
@@ -255,4 +290,4 @@ def __init__(project_name: str = 'flyruler_model', module_name: str = 'flyruler_
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:85`

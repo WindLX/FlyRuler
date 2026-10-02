@@ -44,6 +44,7 @@ class BackendGenerator(Protocol[ArrayT]):
 
         Args:
             plan: Rust 产出的编译计划。
+            description: 与计划对应的模型路径与空间描述。
             resource_map: 资源名到实现的映射，默认 None。
             dt: 离散化步长（秒），默认 0.01。
             integrator: 连续系统积分方法，默认 "euler"。
@@ -67,8 +68,11 @@ class BackendGenerator(Protocol[ArrayT]):
 
         Args:
             plan: Rust 产出的编译计划。
+            description: 与计划对应的模型路径与空间描述。
             source_code: 之前生成的模块源码。
             resource_map: 资源名到实现的映射，默认 None。
+            dt: 离散化步长（秒），默认 0.01。
+            build_casadi_functions: 是否同时构建 CasADi 函数句柄，默认 `True`。
 
         Returns:
             恢复出的后端模块。

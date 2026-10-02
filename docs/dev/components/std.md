@@ -19,7 +19,7 @@ flowchart TB
 
 三个分区共用同一份基础，但责任不同。
 
-**blocks** 是声明期代码。每个块都是 `@fr.block` 装饰的工厂函数，函数体内只使用 `fr.state`、`fr.input`、`fr.param`、`fr.output`、`fr.dynamics` 与 `fr.next_step`，因此不直接接触 NumPy、CasADi 或 JAX，换后端也不需要改块本身。配置类是 pydantic 模型，装饰器从函数签名里带 `BaseModel` 默认值或标注的参数推断出它，并挂在 `BlockDefinition.Config` 上；调用块时必须显式写 `name=`，这个名字会成为完整路径的一部分。
+**blocks** 是声明期代码。每个块都是 `@fr.block` 装饰的工厂函数，函数体内只使用 core 的声明与 Signal 运算，因此不直接接触 NumPy、CasADi 或 JAX，换后端也不需要改块本身。带配置的块在装饰时显式传 `config=ConfigType`，core 会检查回调首参数标注与配置类型一致，并把配置类型挂在 `BlockDefinition.Config` 上；实例名是调用时的第一个位置参数，例如 `StateSpace("plant", config)`，它会成为完整路径的一部分。
 
 **libs** 分两类。`rotation`、`coordinates`、`atmosphere` 里接受 `Signal` 并返回 `Signal` 的函数是表达式函数，用来在块内构造符号表达式；`units` 与 `linear_system` 接受数组或标量，是离线计算用的数值工具，供你在设计阶段算 LQR、标准型或稳定性判据。
 

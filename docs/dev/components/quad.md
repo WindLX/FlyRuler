@@ -19,7 +19,7 @@ flowchart TB
     core --> backend
 ```
 
-**system** 是唯一的装配点。`QuadSystem(cfg, name="Root")` 实例化八个块：`MassProperties`、`RigidBody6DOFQuaternion`、`QuadRotorMotor`、`QuadRotorAerodynamics`、`ConstantGravity`、`ExternalWind`、`GroundContact`、`QuadSensor`。刚体用 std 的六自由度块，参数打开 `enable_external_mass=True`、关掉大地坐标输出；重力用 `ConstantGravity`，质量由 `mass.mass` 喂入；地面接触直接用 std 的多点接触块，模型包只提供四点滑橇的默认配置。
+**system** 是唯一的装配点。`QuadSystem.build("Root", cfg)` 创建顶层 IR，并实例化八个块：`MassProperties`、`RigidBody6DOFQuaternion`、`QuadRotorMotor`、`QuadRotorAerodynamics`、`ConstantGravity`、`ExternalWind`、`GroundContact`、`QuadSensor`。刚体用 std 的六自由度块，参数打开 `enable_external_mass=True`、关掉大地坐标输出；重力用 `ConstantGravity`，质量由 `mass.mass` 喂入；地面接触直接用 std 的多点接触块，模型包只提供四点滑橇的默认配置。
 
 合力与力矩也在这一层拼装：`aero.force_body + ground.force_body` 再加上姿态旋转后的重力 `rb.DCM.T @ gravity.g_ned` 写回 `rb.force_body`，力矩只含气动与地面两项；比力输出 `specific_force_body` 取气动力与地面力之和除以质量，排除重力、包含地面支撑力。系统把 21 个信号用 `fr.export` 提升为根输出，包括位置、速度、姿态、转速、气动与地面力/力矩、四个接触力分量、接触点计数，以及 19 维的 `clean_y` 与 `y`。
 

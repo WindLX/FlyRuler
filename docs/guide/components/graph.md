@@ -1,6 +1,6 @@
 # graph：把编译产物读成系统拓扑
 
-`fr-graph` 读取编译产物里的轻量系统描述 `system/system_ir.json`，在浏览器里把模型拓扑画成可交互的节点图。服务端确认清单是 schema-v2 的 `system` 产物，再按清单里的 SHA-256 校验和核对系统 IR 原文，然后把这份描述交给前端；压缩后的可执行计划与外部数值载荷留在磁盘上。
+`fr-graph` 读取编译产物里的轻量系统描述 `system/system_ir.json`，在浏览器里把模型拓扑画成可交互的节点图。服务端确认清单是 schema-v3 的 `system` 产物，再按清单里的 SHA-256 校验和核对系统 IR 原文，然后把这份描述交给前端；压缩后的可执行计划与外部数值载荷留在磁盘上。
 
 graph 只读编译产物，不参与建模、编译和仿真；要改模型请回到 core 或模型包。
 
@@ -15,7 +15,7 @@ graph 只读编译产物，不参与建模、编译和仿真；要改模型请�
 | 在源码里调前端 | `just dev-server` 与 `just dev-web` |
 | 对照数据格式 | `packages/fly_ruler/graph/test_data/test_system.json` |
 
-产物清单的 `schema_version` 必须是 2，系统产物清单的 `kind` 是 `system`。给一个构建目录时，服务按清单 mtime 选择最新的 schema-v2 产物，再沿 `dependencies` 找到系统层产物；系统、计划、后端、native 与工程产物目录都能作为输入，直接指向其中的 `manifest.json` 也可以。
+产物清单的 `schema_version` 必须是 3，系统产物清单的 `kind` 是 `system`。给一个构建目录时，服务按清单 mtime 选择最新的 schema-v3 产物，再沿 `dependencies` 找到系统层产物；系统、计划、后端、native 与工程产物目录都能作为输入，直接指向其中的 `manifest.json` 也可以。
 
 ## 安装
 
@@ -53,7 +53,7 @@ uv run --no-sync fr-graph serve --artifact results/hybrid_recording/numpy/artifa
 
 服务启动后打印实际监听的地址与选中的产物目录，浏览器打开该地址即可看到节点图。
 
-`serve` 是默认子命令，`fr-graph` 后面不写子命令时按 `serve` 执行。`--artifact` 没有默认值，缺省时取进程工作目录下的 `build/flyruler`，并在其中选择最新的 schema-v2 产物：
+`serve` 是默认子命令，`fr-graph` 后面不写子命令时按 `serve` 执行。`--artifact` 没有默认值，缺省时取进程工作目录下的 `build/flyruler`，并在其中选择最新的 schema-v3 产物：
 
 ```bash
 # 在仓库根目录执行
@@ -77,11 +77,11 @@ fr-graph serve --artifact packages/fly_ruler/graph/test_data/artifact/system/man
 
 | 现象 | 先查什么 |
 | --- | --- |
-| 提示 `No schema-v2 FlyRuler artifact found under:` | `--artifact` 是否指向编译产物或其上层构建目录；模型是否用当前 `fly-ruler` 编译 |
+| 提示 `No schema-v3 FlyRuler artifact found under:` | `--artifact` 是否指向编译产物或其上层构建目录；模型是否用当前 `fly-ruler` 编译 |
 | 提示 `Artifact checksum mismatch:` | 产物里的 `system_ir.json` 是否被手工改动，或换行、编码被改写 |
-| 提示 `Unsupported FlyRuler artifact schema` | 清单里的 `schema_version` 是否为 2，旧产物需要重新编译 |
+| 提示 `Unsupported FlyRuler artifact schema` | 清单里的 `schema_version` 是否为 3，旧产物需要重新编译 |
 | 提示 `Artifact has no system dependency:` | 该产物的 `dependencies` 是否指向系统产物 |
-| 页面能开但没有图 | `GET /api/system` 是否返回系统描述；产物是否为 schema-v2 系统产物 |
+| 页面能开但没有图 | `GET /api/system` 是否返回系统描述；产物是否为 schema-v3 系统产物 |
 | 端口被占用 | 换一个 `--port`，或确认没有另一个 `fr-graph` 在监听 |
 | 用 `deno run` 直接启动时报缺少权限 | 加上 `--allow-read` 与 `--allow-net`，或改用 `deno task dev`；编译后的单文件可执行程序把这两项权限写进了程序本身 |
 
