@@ -1,6 +1,6 @@
-"""执行 `docs/examples` 下的全部示例脚本。
+"""执行正式页面引用的 core/std 教学源。
 
-约定：`docs/examples/**/*.py` 是文档片段的唯一来源，每个脚本必须接受
+约定：`packages/fly_ruler/examples` 是 core/std 片段来源，每个被引用的脚本接受
 `--output <目录>` 参数，把运行产物写进该目录，并在失败时以非零码退出。
 每次运行使用独立的临时目录，脚本之间互不影响。
 
@@ -13,18 +13,26 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ..errors import ToolUnavailableError
-from ..paths import EXAMPLES_DIR, REPO_ROOT, runtime_python
+from ..paths import DOCS_ROOT, EXAMPLES_DIR, REPO_ROOT, runtime_python
 
 
 def examples(pattern: str | None) -> list[Path]:
-    """Return the example scripts to run, in a stable order."""
-    scripts = sorted(path for path in EXAMPLES_DIR.rglob("*.py") if path.is_file())
+    """收集正式页面直接引用的 Python 教学源，避免执行工具模块和旧专题。"""
+    referenced: set[Path] = set()
+    for section in ("guide", "dev"):
+        for page in (DOCS_ROOT / section).rglob("*.md"):
+            for source in re.findall(r"^<<<\s+@/([^\s#{]+)", page.read_text(), re.M):
+                path = (DOCS_ROOT / source).resolve()
+                if path.suffix == ".py" and path.is_relative_to(EXAMPLES_DIR):
+                    referenced.add(path)
+    scripts = sorted(referenced)
     if pattern:
         scripts = [
             path for path in scripts if pattern in str(path.relative_to(EXAMPLES_DIR))

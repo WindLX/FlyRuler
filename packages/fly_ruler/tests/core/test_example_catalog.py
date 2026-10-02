@@ -45,7 +45,7 @@ PUBLIC_OPERATORS = {
 
 
 def _visible_paths() -> tuple[set[str], dict[str, Module]]:
-    roots = api_packages.load_package_roots()
+    roots = api_packages.load_package_roots(("fly_ruler_core", "fly_ruler_std"))
     modules: dict[str, Module] = {}
     public_paths: set[str] = set()
     for package in ("fly_ruler_core", "fly_ruler_std"):
@@ -164,7 +164,7 @@ def test_catalog_accounts_for_the_current_public_surface_and_candidates() -> Non
 
 
 def test_std_catalog_uses_public_facades_without_internal_pages() -> None:
-    roots = api_packages.load_package_roots()
+    roots = api_packages.load_package_roots(("fly_ruler_core", "fly_ruler_std"))
     found: dict[str, Module] = {}
     public_surface.collect_modules(roots["fly_ruler_std"], found)
     documented = public_surface.documented_modules(roots["fly_ruler_std"], found)

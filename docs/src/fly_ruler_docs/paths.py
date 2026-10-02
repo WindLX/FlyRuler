@@ -12,7 +12,7 @@ from pathlib import Path
 
 DOCS_ROOT: Path = Path(__file__).resolve().parents[2]
 REPO_ROOT: Path = DOCS_ROOT.parent
-EXAMPLES_DIR: Path = DOCS_ROOT / "examples"
+EXAMPLES_DIR: Path = REPO_ROOT / "packages" / "fly_ruler" / "examples"
 API_DIR: Path = DOCS_ROOT / "api"
 FLY_RULER_SOURCE: Path = REPO_ROOT / "packages" / "fly_ruler" / "python"
 

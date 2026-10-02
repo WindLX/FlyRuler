@@ -1,29 +1,41 @@
 """FlyRuler std 的单一教学源：标准块、工程函数、循环、记录与回读。
 
-用法：``python docs/examples/std_workflow.py --output /tmp/std-workflow``。
+在仓库根运行，使用 --output 指定记录目录。
 """
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from typing import Any, cast
+from typing import TypedDict
 
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import Backend
 from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.libs.atmosphere import atmos76
-from fly_ruler_std.runtime.record import (
-    Loader,
-    Recorder,
-)
 from fly_ruler_std.runtime.loop import (
     LoopTask,
     SimulationContext,
     SyncLoop,
     make_discrete_model_task,
 )
+from fly_ruler_std.runtime.record import (
+    Loader,
+    Recorder,
+)
+
+type ModelState = tuple[fr.NumpyArray, fr.NumpyArray, fr.NumpyArray, fr.NumpyArray]
+
+
+class RecordingData(TypedDict):
+    """回读得到的 NumPy 数组及样本数。"""
+
+    x: fr.NumpyArray
+    y: fr.NumpyArray
+    density: fr.NumpyArray
+    time: fr.NumpyArray
+    total: int
+
 
 DT = 0.1
 STEPS = 10
@@ -58,8 +70,8 @@ def PlantSystem() -> None:
     u = fr.input("u", (1,))
     altitude = fr.input("altitude", (1,))
     plant_cfg = StateSpace.Config(xdim=2, udim=1, ydim=1)
-    plant = StateSpace(plant_cfg, name="plant")
-    air = AirData(name="air")
+    plant = StateSpace("plant", plant_cfg)
+    air = AirData("air")
     u >> plant.u
     altitude >> air.altitude
     fr.export(y=plant.y, density=air.density)
@@ -68,17 +80,14 @@ def PlantSystem() -> None:
 # #endregion
 
 
-def compile_model[ArrayT](
-    backend: Backend[ArrayT], artifact_dir: Path
-) -> fr.CompiledModel[ArrayT]:
+def compile_model(artifact_dir: Path) -> fr.CompiledModel[fr.NumpyArray]:
     """编译 PlantSystem，返回可在该后端上执行的模型。"""
 
-    builder = cast(fr.PyIrBuilder, PlantSystem(name="Root"))
+    builder = PlantSystem.build("Root")
 
     # #region compile
     model = fr.Compiler(
         fr.CompilerSpec(
-            backend=backend,
             integrator="euler",
             dt=DT,
             artifact_dir=artifact_dir,
@@ -92,7 +101,7 @@ def compile_model[ArrayT](
     return model
 
 
-def build_initial_state(model: fr.CompiledModel) -> tuple:
+def build_initial_state(model: fr.CompiledModel[fr.NumpyArray]) -> ModelState:
     """给出完整路径上的初值与参数覆盖。"""
 
     # #region params
@@ -112,7 +121,9 @@ def build_initial_state(model: fr.CompiledModel) -> tuple:
     return x, xd, u, p
 
 
-def run_loop(model: fr.CompiledModel, state: tuple, recording_dir: Path) -> tuple:
+def run_loop(
+    model: fr.CompiledModel[fr.NumpyArray], state: ModelState, recording_dir: Path
+) -> tuple[fr.NumpyArray, fr.NumpyArray, Recorder[fr.NumpyArray]]:
     """用固定步长循环推进模型，边推进边记录。"""
 
     x, xd, u, p = state
@@ -144,10 +155,14 @@ def run_loop(model: fr.CompiledModel, state: tuple, recording_dir: Path) -> tupl
     SyncLoop(context, [step_model, record]).run(max_steps=STEPS)
 
     # #endregion
-    return context.state["x"], context.state["y"], recorder
+    return (
+        model.to_numpy(context.state["x"]),
+        model.to_numpy(context.state["y"]),
+        recorder,
+    )
 
 
-def save_recording(recorder: Recorder, recording_dir: Path) -> None:
+def save_recording(recorder: Recorder[fr.NumpyArray], recording_dir: Path) -> None:
     """把内存里的样本写成 Parquet 与元数据。"""
 
     # #region record
@@ -156,7 +171,9 @@ def save_recording(recorder: Recorder, recording_dir: Path) -> None:
     print(f"记录样本数：{len(recorder.samples)}，落盘目录：{recording_dir}")
 
 
-def read_recording(model: fr.CompiledModel, recording_dir: Path) -> dict[str, Any]:
+def read_recording(
+    model: fr.CompiledModel[fr.NumpyArray], recording_dir: Path
+) -> RecordingData:
     """按完整路径读回记录，并给出时间列。"""
 
     # #region load
@@ -191,7 +208,7 @@ def main() -> None:
     artifact_dir.mkdir(parents=True, exist_ok=True)
     recording_dir.mkdir(parents=True, exist_ok=True)
 
-    model = compile_model(fr.backends.numpy, artifact_dir)
+    model = compile_model(artifact_dir)
     state = build_initial_state(model)
     x_final, y_final, recorder = run_loop(model, state, recording_dir)
     save_recording(recorder, recording_dir)
@@ -202,15 +219,21 @@ def main() -> None:
     for _ in range(STEPS):
         x_expected = x_expected + DT * (A_TRUE @ x_expected + B_TRUE[:, 0])
 
-    np.testing.assert_allclose(loaded["time"], np.arange(1, STEPS + 1) * DT, atol=TOLERANCE)
+    np.testing.assert_allclose(
+        loaded["time"], np.arange(1, STEPS + 1) * DT, atol=TOLERANCE
+    )
     np.testing.assert_allclose(loaded["x"][-1], x_expected, atol=TOLERANCE, rtol=0.0)
     np.testing.assert_allclose(x_final, x_expected, atol=TOLERANCE, rtol=0.0)
     y_named = model.y.read(y_final, by="path")
-    np.testing.assert_allclose(y_named["Root::y"], C_TRUE @ x_expected, atol=TOLERANCE, rtol=0.0)
-    np.testing.assert_allclose(loaded["y"][-1], C_TRUE @ x_expected, atol=TOLERANCE, rtol=0.0)
+    np.testing.assert_allclose(
+        y_named["Root::y"], C_TRUE @ x_expected, atol=TOLERANCE, rtol=0.0
+    )
+    np.testing.assert_allclose(
+        loaded["y"][-1], C_TRUE @ x_expected, atol=TOLERANCE, rtol=0.0
+    )
 
     print(f"回读 {loaded['total']} 个样本，末态 x={loaded['x'][-1]}")
-    print(f"1000 m 处密度：{loaded['density'][-1]} kg/m^3，artifact: {model.artifact.path}")
+    print(f"1000 m 处密度：{loaded['density'][-1]} kg/m^3")
 
 
 if __name__ == "__main__":

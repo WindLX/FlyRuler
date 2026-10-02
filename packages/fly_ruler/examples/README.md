@@ -1,0 +1,29 @@
+# FlyRuler 示例
+
+从一个完整任务开始，再按需要阅读独立专题。每个示例都在仓库根运行，使用当前公开入口；教学页面引用同一源文件，不复制另一份实现。
+
+## 准备
+
+运行 `just setup` 建立基础四件套环境。三后端对比使用 `just setup-jax`；完整开发与工程验证使用 `just setup-dev`。JAX 样例固定 CPU 和 x64，显式选择尚未安装的后端时会给出安装错误。
+
+## 阅读顺序
+
+| 顺序 | 示例 | 主题 | 运行命令 |
+| --- | --- | --- | --- |
+| 1 | [mainline/hybrid_system.py](mainline/hybrid_system.py) | 声明混合系统 → 编译 → 十步运行 → Parquet 记录与回读 | `uv run --no-sync python packages/fly_ruler/examples/mainline/hybrid_system.py --backend numpy` |
+| 2 | 同一主线 | NumPy、CasADi 与 CPU JAX 的相同轨迹和输出时序 | 同上，选择 `--backend all` |
+| 3 | [std/workflow.py](std/workflow.py) | 标准状态空间块、大气函数、同步循环和记录回读 | `uv run --no-sync python packages/fly_ruler/examples/std/workflow.py --output results/std_workflow` |
+
+主线默认使用自动清理的临时目录。需要保留模型与数据时，传入 `--output results/hybrid_recording`；目录按后端分开，记录名是 `hybrid_recording`。编译后会打印可直接交给 Graph 的 artifact 路径；Plot 读取对应 `<后端>/recording` 目录。
+
+## 主线的预期结果
+
+设步长为 0.1 秒、输入为 1、增益为 2，连续状态从 1 开始，离散状态从 0 开始。Euler 递推为 `x[k+1] = 0.9*x[k] + 0.2`，离散累加为 `xd[k+1] = xd[k] + 1`；十步后 `x = 1.6513215599`、`xd = 10`。
+
+现行离散执行输出中，`position` 使用新连续状态，`sample_sum` 使用旧离散状态，所以第十个样本的 `sample_sum = 9`。样本 `time` 是示例约定的步末时间；它不能将不同输出分量的时序变成同一个状态时刻。脚本逐点验证这项约定，并按完整路径回读 x、xd、y、p 和时间列。
+
+其他现有脚本在 `core/` 与 `std/`。公开接口与主题分配见 [catalog.toml](catalog.toml)；该目录描述所需覆盖，实际用法与类型契约由相应脚本和工程验证提供。
+
+## 验证
+
+在包目录运行 `just test-examples`，各脚本在独立临时工作目录执行并自动清理产物。只查看某个脚本的参数，使用该脚本的 `--help`。

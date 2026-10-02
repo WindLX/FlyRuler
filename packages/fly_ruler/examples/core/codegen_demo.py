@@ -24,7 +24,7 @@ def System():
 
 def main() -> None:
     model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        System.build("System"), target=fr.targets.casadi
+        System.build("Root"), target=fr.targets.casadi
     )
     x = np.asarray(model.x.build({"Root.plant::x": [1.0]}), dtype=float).reshape(-1)
     xd = np.asarray(model.xd.build(), dtype=float).reshape(-1)

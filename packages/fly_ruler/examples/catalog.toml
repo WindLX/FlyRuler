@@ -568,7 +568,7 @@ stage = "建模"
 level = "基础"
 contract = "一个贯穿式模型例子覆盖装饰器、声明、连接、组合、effects、约束与 Jacobian。"
 acceptance = "executable"
-evidence = ["docs/examples/hybrid_recording.py", "docs/examples/std_workflow.py"]
+evidence = ["packages/fly_ruler/examples/mainline/hybrid_system.py", "packages/fly_ruler/examples/std/workflow.py"]
 objects = [
   "fly_ruler_core.BlockDefinition",
   "fly_ruler_core.BlockDefinition.__call__",
