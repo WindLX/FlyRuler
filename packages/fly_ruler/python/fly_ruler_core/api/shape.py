@@ -47,7 +47,18 @@ def normalize_dim(dim: Dimension) -> tuple[int, ...]:
     return dims
 
 
-def _infer_sequence_dim(value: list[object] | tuple[object, ...]) -> tuple[int, ...]:
+def infer_sequence_dim(value: list[object] | tuple[object, ...]) -> tuple[int, ...]:
+    """从嵌套的 Python 序列推断维度。
+
+    Args:
+        value: 要推断维度的嵌套序列。
+
+    Returns:
+        tuple[int, ...]: 推断出的维度元组。
+
+    Raises:
+        TypeError: 嵌套序列不规则时抛出。
+    """
     if not value:
         return (0,)
 
@@ -79,7 +90,7 @@ def infer_dim(value: object) -> tuple[int, ...]:
         return normalize_dim(dims or (1,))
 
     if isinstance(value, list | tuple):
-        return _infer_sequence_dim(value)
+        return infer_sequence_dim(value)
 
     return (1,)
 
