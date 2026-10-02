@@ -18,10 +18,6 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
     [
         ("mainline/hybrid_system.py", ("--backend", "all", "--output", "output")),
         ("std/workflow.py", ("--output", "output")),
-        ("core/codegen_demo.py", ()),
-        ("std/recorder_examples.py", ()),
-        ("std/rotation_matrix_6dof.py", ()),
-        ("std/plot_demo.py", ("--output-dir", "output")),
     ],
 )
 def test_delivered_example_runs_without_repository_outputs(

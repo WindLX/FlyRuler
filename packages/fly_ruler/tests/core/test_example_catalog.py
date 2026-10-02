@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import sys
 import tomllib
 from pathlib import Path
@@ -161,6 +162,24 @@ def test_catalog_accounts_for_the_current_public_surface_and_candidates() -> Non
     assert all(
         _resolve_path(path, modules) is not None for path in covered | candidates
     )
+
+
+def test_catalog_scenario_and_check_references_resolve() -> None:
+    package = REPO_ROOT / "packages" / "fly_ruler"
+    for topic in tomllib.loads(CATALOG.read_text())["topic"]:
+        assert topic["scenarios"], topic["id"]
+        assert topic["checks"], topic["id"]
+        for reference in topic["scenarios"]:
+            source, function = reference.split("::")
+            path = package / "examples" / source
+            declared = {
+                node.name
+                for node in ast.walk(ast.parse(path.read_text()))
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+            }
+            assert function in declared, reference
+        for reference in topic["checks"]:
+            assert (package / reference).is_file(), reference
 
 
 def test_std_catalog_uses_public_facades_without_internal_pages() -> None:

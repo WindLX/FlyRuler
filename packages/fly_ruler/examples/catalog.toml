@@ -12,7 +12,9 @@ stage = "编译"
 level = "基础"
 contract = "展示编译规格、后端、缓存、进度、JAX 运行策略及核心 compile/load 行为。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/core/codegen_demo.py", "packages/fly_ruler/examples/std/rotation_matrix_6dof.py"]
+evidence = ["packages/fly_ruler/examples/core/compile.py", "packages/fly_ruler/examples/core/native.py", "packages/fly_ruler/examples/core/artifacts.py"]
+scenarios = ["core/compile.py::run", "core/native.py::run", "core/artifacts.py::run"]
+checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_core.CompilationEvent",
   "fly_ruler_core.CompilationEvent.details",
@@ -115,7 +117,9 @@ stage = "运行"
 level = "基础"
 contract = "展示 CompiledModel 自身方法、VariableView 的声明方法及变量元数据。"
 acceptance = "executable"
-evidence = []
+evidence = ["packages/fly_ruler/examples/core/runtime.py", "packages/fly_ruler/examples/core/native.py"]
+scenarios = ["core/runtime.py::run", "core/native.py::run"]
+checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_core.BatchModel",
   "fly_ruler_core.BatchModel.artifact",
@@ -429,7 +433,9 @@ stage = "编译与运行"
 level = "进阶"
 contract = "以类型检查示例覆盖 BackendGenerator、RuntimeOps、回调 Protocol、资源类型与生成模块结构。"
 acceptance = "executable"
-evidence = []
+evidence = ["packages/fly_ruler/examples/core/types_contracts.py", "packages/fly_ruler/examples/core/extensions.py"]
+scenarios = ["core/types_contracts.py::backend_protocol_contract", "core/types_contracts.py::runtime_callback_contract", "core/types_contracts.py::compiler_return_contract", "core/types_contracts.py::declaration_param_spec_contract", "core/types_contracts.py::artifact_file_role_contract", "core/extensions.py::run"]
+checks = ["tests/examples/test_extension_topics.py"]
 objects = [
   "fly_ruler_core.Artifact",
   "fly_ruler_core.Artifact.cache_hit",
@@ -568,7 +574,9 @@ stage = "建模"
 level = "基础"
 contract = "一个贯穿式模型例子覆盖装饰器、声明、连接、组合、effects、约束与 Jacobian。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/mainline/hybrid_system.py", "packages/fly_ruler/examples/std/workflow.py"]
+evidence = ["packages/fly_ruler/examples/core/dsl.py", "packages/fly_ruler/examples/core/authoring.py", "packages/fly_ruler/examples/core/types_contracts.py", "packages/fly_ruler/examples/mainline/hybrid_system.py"]
+scenarios = ["core/dsl.py::RootSystem", "core/authoring.py::build_model", "core/types_contracts.py::declaration_param_spec_contract", "mainline/hybrid_system.py::run_model"]
+checks = ["tests/examples/test_authoring_topics.py", "tests/examples/test_modeling_topics.py", "tests/examples/test_examples.py"]
 objects = [
   "fly_ruler_core.BlockDefinition",
   "fly_ruler_core.BlockDefinition.__call__",
@@ -679,7 +687,9 @@ stage = "建模"
 level = "基础"
 contract = "组合 Signal 运算、math/resource 命名空间、shape 推断与资源声明；命名空间方法按声明级别覆盖。"
 acceptance = "executable"
-evidence = []
+evidence = ["packages/fly_ruler/examples/core/expressions.py", "packages/fly_ruler/examples/core/math_shapes.py", "packages/fly_ruler/examples/core/math_elementwise.py", "packages/fly_ruler/examples/core/math_logic.py", "packages/fly_ruler/examples/core/math_linear_algebra.py", "packages/fly_ruler/examples/core/resources.py", "packages/fly_ruler/tests/examples/test_math_resources.py"]
+scenarios = ["core/math_shapes.py::main", "core/math_elementwise.py::main", "core/math_logic.py::main", "core/math_linear_algebra.py::main", "core/resources.py::main"]
+checks = ["tests/examples/test_math_resources.py"]
 objects = [
   "fly_ruler_core.api.math",
   "fly_ruler_core.api.resource",
@@ -777,7 +787,9 @@ stage = "建模"
 level = "基础"
 contract = "以可组合模型覆盖连续 Block、配置对象及声明的配置字段。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/std/two_order.py", "packages/fly_ruler/examples/std/ss.py"]
+evidence = ["packages/fly_ruler/examples/std/continuous.py", "packages/fly_ruler/examples/std/blocks.py"]
+scenarios = ["std/continuous.py::ContinuousBlocks", "std/continuous.py::run_backend"]
+checks = ["tests/examples/test_std_blocks.py"]
 objects = [
   "fly_ruler_std.blocks.continous.BoundedIntegrator",
   "fly_ruler_std.blocks.continous.BoundedIntegratorConfig",
@@ -807,9 +819,11 @@ id = "std.physics"
 title = "物理与风 Blocks"
 stage = "建模"
 level = "进阶"
-contract = "综合飞行动力学场景覆盖重力、地面、刚体、稳定风/风切变/Dryden。"
+contract = "综合飞行动力学场景覆盖重力、地面、静力姿态与四元数/矩阵刚体。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/std/rotation_matrix_6dof.py"]
+evidence = ["packages/fly_ruler/examples/std/physics.py", "packages/fly_ruler/examples/std/rotation_matrix_6dof.py"]
+scenarios = ["std/physics.py::SupportedAircraft", "std/physics.py::run_backend", "std/rotation_matrix_6dof.py::main"]
+checks = ["tests/examples/test_std_blocks.py", "tests/examples/test_modeling_topics.py"]
 objects = [
   "fly_ruler_std.blocks.physics.ConstantGravity",
   "fly_ruler_std.blocks.physics.ConstantGravityConfig",
@@ -854,7 +868,9 @@ stage = "建模"
 level = "基础"
 contract = "覆盖离散状态、Delay/Memory 与 SimpleActuator。"
 acceptance = "executable"
-evidence = []
+evidence = ["packages/fly_ruler/examples/std/discrete.py", "packages/fly_ruler/examples/std/blocks.py"]
+scenarios = ["std/discrete.py::DiscreteBlocks", "std/discrete.py::run_backend"]
+checks = ["tests/examples/test_remaining_std.py"]
 objects = [
   "fly_ruler_std.blocks.actuator.SimpleActuator",
   "fly_ruler_std.blocks.actuator.SimpleActuatorConfig",
@@ -882,7 +898,9 @@ stage = "建模"
 level = "进阶"
 contract = "覆盖标准风模型及其配置。"
 acceptance = "executable"
-evidence = []
+evidence = ["packages/fly_ruler/examples/std/wind.py"]
+scenarios = ["std/wind.py::WindSystem", "std/wind.py::main"]
+checks = ["tests/examples/test_modeling_topics.py"]
 objects = [
   "fly_ruler_std.blocks.wind.DrydenConfig",
   "fly_ruler_std.blocks.wind.DrydenConfig.expose_scale_length_high",
@@ -910,7 +928,9 @@ stage = "建模"
 level = "进阶"
 contract = "覆盖旋转、坐标/空速、标准大气与单位换算；列出本项目声明的方法。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/std/rotation_matrix_6dof.py"]
+evidence = ["packages/fly_ruler/examples/std/coordinates.py", "packages/fly_ruler/examples/std/rotation.py", "packages/fly_ruler/examples/std/units.py", "packages/fly_ruler/examples/std/atmosphere.py", "packages/fly_ruler/examples/std/rotation_matrix_6dof.py", "packages/fly_ruler/examples/std/workflow.py"]
+scenarios = ["std/atmosphere.py::run_backend", "std/coordinates.py::CoordinateFunctions", "std/coordinates.py::run", "std/rotation.py::RotationFunctions", "std/rotation.py::run", "std/units.py::main"]
+checks = ["tests/examples/test_remaining_std.py", "tests/examples/test_std_utilities.py"]
 objects = [
   "fly_ruler_std.libs.atmosphere.AtmResult",
   "fly_ruler_std.libs.atmosphere.AtmResult.density",
@@ -1030,7 +1050,9 @@ stage = "分析"
 level = "进阶"
 contract = "用少量流程覆盖线性系统分析、实现、设计、变换公开对象。"
 acceptance = "executable"
-evidence = []
+evidence = ["packages/fly_ruler/examples/std/linear_system.py", "packages/fly_ruler/examples/std/linear_design.py"]
+scenarios = ["std/linear_design.py::run"]
+checks = ["tests/examples/test_remaining_std.py"]
 objects = [
   "fly_ruler_std.libs.linear_system.acker",
   "fly_ruler_std.libs.linear_system.balreal",
@@ -1068,7 +1090,9 @@ stage = "运行"
 level = "基础"
 contract = "分别展示同步仿真和异步实时 loop、任务、上下文、策略与结果。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/std/runtime_sync_loop.py", "packages/fly_ruler/examples/std/runtime_async_realtime.py"]
+evidence = ["packages/fly_ruler/examples/std/loops.py"]
+scenarios = ["std/loops.py::run", "std/loops.py::show_stats"]
+checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_std.runtime.loop.AsyncRealtimeLoop",
   "fly_ruler_std.runtime.loop.AsyncRealtimeLoop.ctx",
@@ -1135,7 +1159,9 @@ stage = "运行与回读"
 level = "基础"
 contract = "同一可组合工作流记录、保存、回读并检查记录类型和公开字段。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/std/recorder_examples.py"]
+evidence = ["packages/fly_ruler/examples/std/record.py"]
+scenarios = ["std/record.py::run"]
+checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_std.runtime.record.AsyncRecorder",
   "fly_ruler_std.runtime.record.AsyncRecorder.close",
@@ -1188,7 +1214,9 @@ stage = "分析"
 level = "进阶"
 contract = "覆盖 Trim/Linearization spec、solver、结果结构、结果字段及声明方法。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/std/trim_demo.py"]
+evidence = ["packages/fly_ruler/examples/std/solvers.py"]
+scenarios = ["std/solvers.py::run"]
+checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_std.runtime.linearize.LinearizationResult",
   "fly_ruler_std.runtime.linearize.LinearizationResult.A",
@@ -1262,7 +1290,9 @@ stage = "代码生成"
 level = "进阶"
 contract = "从 CasADi 模型生成单体与 batch native module，覆盖 NativeTarget/NativeBatchTarget 与生成模型的运行契约。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/core/codegen_demo.py"]
+evidence = ["packages/fly_ruler/examples/core/native.py"]
+scenarios = ["core/native.py::run"]
+checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_core.codegen.BackendCapabilityError",
   "fly_ruler_core.targets.NativeBatchTarget",
@@ -1280,7 +1310,9 @@ stage = "代码生成"
 level = "进阶"
 contract = "以可编译验收场景覆盖 CppTarget、工程输出与构建入口。"
 acceptance = "executable"
-evidence = []
+evidence = ["packages/fly_ruler/examples/core/artifacts.py"]
+scenarios = ["core/artifacts.py::run"]
+checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_core.targets.CppTarget",
   "fly_ruler_core.targets.CppTarget.project_name",
@@ -1293,7 +1325,9 @@ stage = "代码生成"
 level = "进阶"
 contract = "以目标工程验收场景覆盖 Px4Target、模块输出与构建入口。"
 acceptance = "executable"
-evidence = []
+evidence = ["packages/fly_ruler/examples/core/artifacts.py"]
+scenarios = ["core/artifacts.py::run"]
+checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_core.targets.Px4Target",
   "fly_ruler_core.targets.Px4Target.module_name",
@@ -1307,7 +1341,9 @@ stage = "代码生成"
 level = "进阶"
 contract = "覆盖共同 codegen 分发、project 结果与能力错误 contract。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/core/codegen_demo.py"]
+evidence = ["packages/fly_ruler/examples/core/artifacts.py", "packages/fly_ruler/examples/core/extensions.py"]
+scenarios = ["core/artifacts.py::run", "core/extensions.py::run"]
+checks = ["tests/examples/test_execution_topics.py", "tests/examples/test_extension_topics.py"]
 objects = [
   "fly_ruler_core.artifacts.ArtifactInfo",
   "fly_ruler_core.artifacts.ArtifactInfo.artifact",

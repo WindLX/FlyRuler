@@ -4,7 +4,7 @@
 
 ## 准备
 
-运行 `just setup` 建立基础四件套环境。三后端对比使用 `just setup-jax`；完整开发与工程验证使用 `just setup-dev`。JAX 样例固定 CPU 和 x64，显式选择尚未安装的后端时会给出安装错误。
+运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph/Plot 单独安装。JAX 样例固定 CPU 和 x64，显式选择尚未安装的后端时会给出安装错误。
 
 ## 阅读顺序
 
@@ -23,6 +23,34 @@
 现行离散执行输出中，`position` 使用新连续状态，`sample_sum` 使用旧离散状态，所以第十个样本的 `sample_sum = 9`。样本 `time` 是示例约定的步末时间；它不能将不同输出分量的时序变成同一个状态时刻。脚本逐点验证这项约定，并按完整路径回读 x、xd、y、p 和时间列。
 
 其他现有脚本在 `core/` 与 `std/`。公开接口与主题分配见 [catalog.toml](catalog.toml)；该目录描述所需覆盖，实际用法与类型契约由相应脚本和工程验证提供。
+
+## 独立专题
+
+在根目录运行 `uv run --no-sync python packages/fly_ruler/examples/<下表路径>`。各脚本的 `--help` 说明后端选择、有效输入域与输出位置；默认使用临时目录，`--output DIR` 保留结果。先看普通声明与运行，再按需要进入低层 IR、类型协议或原生构建。
+
+| 阶段 | 示例 | 学到的用法 |
+| --- | --- | --- |
+| 建模 | [core/dsl.py](core/dsl.py) | 层级声明、连接、约束、effects 和 Jacobian |
+| 建模 | [core/authoring.py](core/authoring.py) | 配置关联、句柄与 Signal 元数据、低层 IR 作用域 |
+| 数学 | [core/math_shapes.py](core/math_shapes.py) | 数组构造、形状、索引与更新 |
+| 数学 | [core/math_elementwise.py](core/math_elementwise.py) | 有效域、逐元素函数和平滑函数 |
+| 数学 | [core/math_logic.py](core/math_logic.py) | 符号比较、逻辑与条件选择 |
+| 数学 | [core/math_linear_algebra.py](core/math_linear_algebra.py) | 矩阵运算、归约与线性求解 |
+| 资源 | [core/resources.py](core/resources.py) | 一维/二维插值、向量输出及运行包搬迁 |
+| 编译 | [core/compile.py](core/compile.py) | 三后端、缓存、进度及保存恢复 |
+| 运行 | [core/runtime.py](core/runtime.py) | 变量视图、具名返回和 CasADi DM/SX/MX |
+| 扩展 | [core/extensions.py](core/extensions.py)、[core/types_contracts.py](core/types_contracts.py) | 自定义后端及静态类型契约 |
+| 原生 | [core/native.py](core/native.py) | `--native` 真实构建单样本与批量扩展 |
+| 导出 | [core/artifacts.py](core/artifacts.py) | C++/PX4 工程；构建参数和环境见 `--help` |
+| 标准块 | [std/continuous.py](std/continuous.py)、[std/discrete.py](std/discrete.py)、[std/blocks.py](std/blocks.py) | 连续块、离散时序、配置、约束及组装 |
+| 物理 | [std/physics.py](std/physics.py)、[std/rotation_matrix_6dof.py](std/rotation_matrix_6dof.py) | 重力、刚体、地面接触、静力姿态与 SO3 |
+| 风场 | [std/wind.py](std/wind.py) | 稳定风、风切变和 Dryden 的连接与输入 |
+| 工程 | [std/coordinates.py](std/coordinates.py)、[std/rotation.py](std/rotation.py)、[std/units.py](std/units.py)、[std/atmosphere.py](std/atmosphere.py) | 坐标、姿态有效域、单位和标准大气 |
+| 控制 | [std/linear_system.py](std/linear_system.py)、[std/linear_design.py](std/linear_design.py)、[std/solvers.py](std/solvers.py) | 线性系统分析/设计/变换、配平和线性化 |
+| 调度 | [std/loops.py](std/loops.py) | 同步/异步循环、任务阶段和停止条件 |
+| 记录 | [std/record.py](std/record.py) | 同步/批量/异步记录及完整路径回读 |
+
+JAX 示例运行 CPU x64；原生/C++ 构建需要本机 C/C++ 工具链，PX4 实际构建还需要适用的 PX4 checkout。执行工程测试时，这些前提通过显式环境变量选择，默认回归不执行 PX4 SITL 构建。
 
 ## 验证
 
