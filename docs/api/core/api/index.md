@@ -293,8 +293,8 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>RuntimeError</code> | 已有活动建模作用域，或被捕获的子构造失败使根模型失效。 |
-| <code>ValueError</code> | 根实例名为空或包含路径分隔符。 |
+| <code>RuntimeError</code> | 调用时已有活动建模作用域。 |
+| <code>ValueError</code> | 根实例名非法，或被捕获的子构造失败使根模型无法封口。 |
 
 > [!NOTE]
 >
