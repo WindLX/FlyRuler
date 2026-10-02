@@ -1,38 +1,51 @@
 set shell := ["bash", "-c"]
 
+# 默认命令，列出可用 recipe。
 default: help
 
+# 列出本项目可用命令。
 help:
     @just --list
 
+# 安装运行和开发依赖。
 setup:
     uv sync
 
+# 格式化源码、测试和示例。
 fmt:
     uv run ruff format src/ tests/ examples/
 
+# 检查代码风格与格式。
 check-lint:
     uv run ruff check src/ tests/ examples/
     uv run ruff format src/ tests/ examples/ --check
 
+# 对源码、测试和示例运行严格类型检查。
 check-types:
     uv run mypy src/ tests/ examples/
 
+# 运行 lint、格式和严格类型检查。
 check: check-lint check-types
 
+# 运行项目测试。
 test:
     uv run pytest tests/ -v
 
+# 运行指定测试文件，例如 `just test-one tests/test_system.py`。
 test-one TEST:
     uv run pytest {{TEST}} -v
 
+# 构建 Python wheel 与源码分发包。
 build:
     uv build
 
+# 编译模型并检查状态、输入、输出和 artifact 布局；省略参数时清理临时产物。
 example-inspect:
     uv run python examples/inspect_model.py
 
-example-simulate:
-    uv run python examples/simulate.py
+# 运行短仿真；传 `--output DIR` 保留记录，省略时清理临时目录。
+example-simulate *ARGS="":
+    uv run python examples/simulate.py {{ARGS}}
 
+# 执行静态检查、测试、构建和两个可运行示例。
 pre-commit: check test build example-inspect example-simulate

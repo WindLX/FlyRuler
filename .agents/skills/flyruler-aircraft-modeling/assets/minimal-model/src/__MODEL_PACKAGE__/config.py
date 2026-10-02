@@ -1,4 +1,4 @@
-"""Configuration for the __MODEL_TITLE__ baseline."""
+"""__MODEL_TITLE__ 基线的飞机参数与边界校验。"""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class AircraftConfig(BaseModel):
-    """Mass, inertia, and propulsion parameters in SI units."""
+    """以 SI 单位表达的质量、惯量和推进参数。"""
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 

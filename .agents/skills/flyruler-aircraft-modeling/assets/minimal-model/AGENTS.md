@@ -1,21 +1,15 @@
-# __MODEL_TITLE__ Model Guide
+# __MODEL_TITLE__ Model
 
-## Project Purpose
+`__MODEL_PACKAGE__` contains aircraft-specific configuration, Blocks, resources, tests, and examples.
 
-`__MODEL_PACKAGE__` is a FlyRuler aircraft model. Keep its aircraft-specific configuration, Blocks, reference data, tests, and examples inside this repository; reuse the FlyRuler standard library for shared physics and runtime capabilities.
+## 事实源与入口
 
-## Tooling and Validation
+- **约定**：项目命令以本仓 `just --list` 为准；使用公开 `fly-ruler` core/std API，当前参考见 FlyRuler 的声明式建模、编译与后端文档。
+- `src/__MODEL_PACKAGE__/`、`tests/`、`examples/` —— 本模型实现与回归
 
-- Run `just --list` before editing; use its commands as the source of truth.
-- Use `just test-one <path>` for the narrowest regression, then run `just check` and `just test`.
-- Run `just example-inspect` and `just example-simulate` when changing topology, layout, or integration behavior.
-- Do not claim unrun checks passed. Report failures and whether they are related.
+## 本目录特有边界
 
-## Model Rules
-
-- Use SI units, NED/FRD frames, an explicit SO3 representation, and complete FlyRuler paths.
-- Reuse std `RigidBody6DOFQuaternion`/`RigidBody6DOFMatrix`, gravity, atmosphere, and wind Blocks; do not duplicate their equations.
-- Keep table axis order, unit conversions, sign conventions, and public layouts under numerical regression tests.
-- Expose noise/disturbance samples and bounded uncertainty as explicit inputs/parameters; do not draw randomness inside the model.
-- Add a regression for every new behavior. Keep external-reference generation separate from normal tests.
-- When writing Markdown, do not wrap an existing paragraph merely because a line is long.
+- **必须**：使用 SI 单位、NED 导航轴、FRD 机体系、明确的 SO(3) 表示和完整 FlyRuler 路径。
+- **必须**：复用 std `RigidBody6DOFQuaternion` / `RigidBody6DOFMatrix`、重力、大气与风能力；数值表顺序、单位换算、符号约定和公共向量布局须有回归验证。
+- **必须**：把随机扰动样本作为输入或参数暴露；模型内不生成随机数，外部参考数据生成与常规测试分开。
+- **必须**：新增行为配回归；运行检查后只报告实际执行的命令与结果。

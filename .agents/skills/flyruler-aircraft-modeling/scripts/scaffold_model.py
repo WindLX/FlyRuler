@@ -13,24 +13,24 @@ _SLUG = re.compile(r"[a-z][a-z0-9_]*")
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Create a FlyRuler aircraft-model repository."
+        description="从内置最小模板创建 FlyRuler 飞行器模型项目。"
     )
     parser.add_argument(
-        "--name", required=True, help="Aircraft slug, for example trainer"
+        "--name", required=True, help="飞行器小写标识，例如 trainer 或 fixed_wing"
     )
-    parser.add_argument("--title", help="Human-readable title; defaults from --name")
+    parser.add_argument("--title", help="可读项目标题；默认根据 --name 生成")
     parser.add_argument(
         "--destination",
         required=True,
         type=Path,
-        help="New, non-existent model repository directory",
+        help="新项目目录；目标必须不存在",
     )
     return parser.parse_args()
 
 
 def validate_slug(name: str) -> str:
     if not _SLUG.fullmatch(name):
-        raise ValueError("--name must match [a-z][a-z0-9_]*")
+        raise ValueError("--name 必须匹配 [a-z][a-z0-9_]*")
     return name
 
 
@@ -59,7 +59,7 @@ def main() -> None:
     slug = validate_slug(args.name)
     destination = args.destination.resolve()
     if destination.exists():
-        raise FileExistsError(f"destination already exists: {destination}")
+        raise FileExistsError(f"目标目录已经存在：{destination}")
 
     template = Path(__file__).resolve().parent.parent / "assets" / "minimal-model"
     shutil.copytree(

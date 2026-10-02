@@ -1,4 +1,4 @@
-"""Top-level __MODEL_TITLE__ FlyRuler system."""
+"""__MODEL_TITLE__ FlyRuler 顶层系统装配。"""
 
 from __future__ import annotations
 
@@ -14,14 +14,12 @@ from fly_ruler_std.blocks.physics import (
 from .blocks import Propulsion, PropulsionConfig
 from .config import AircraftConfig
 
-_DEFAULT_CONFIG = AircraftConfig()
 
+@fr.system(config=AircraftConfig)
+def AircraftSystem(cfg: AircraftConfig) -> None:
+    """装配推进、重力与六自由度刚体运动方程。"""
 
-@fr.system
-def AircraftSystem(cfg: AircraftConfig = _DEFAULT_CONFIG) -> None:
-    """Build the baseline aircraft with propulsion, gravity, and 6-DOF EOM."""
-
-    throttle = fr.input("throttle", (1,), description="Normalized throttle [0, 1]")
+    throttle = fr.input("throttle", (1,), description="归一化油门命令 [0, 1]")
     propulsion = Propulsion(
         "propulsion",
         PropulsionConfig(
@@ -65,9 +63,8 @@ def AircraftSystem(cfg: AircraftConfig = _DEFAULT_CONFIG) -> None:
 
 def build_initial_state(
     model: fr.CompiledModel[fr.NumpyArray],
-    cfg: AircraftConfig = _DEFAULT_CONFIG,
 ) -> np.ndarray:
-    """Build a level, stationary initial state using full FlyRuler paths."""
+    """使用完整路径构造水平、静止的初始状态。"""
 
     return model.x.build(
         {

@@ -4,7 +4,7 @@ Use SI units: m, m/s, rad, rad/s, m/s², Pa, N, N·m, kg, and kg·m². Use NED n
 
 Name ports by quantity and frame: `pos_ned`, `vel_body`, `vel_ned`, `omega_body`, `force_body`, and `moment_body`. Calculate altitude from NED as `-pos_ned[2]`. Document the order, unit, frame, and meaning of every public vector channel.
 
-SO3 storage must be explicit. `fr.state("quat", (4,), manifold="SO3")` is scalar-first `[w,x,y,z]`; `fr.state("rotation_matrix", (3,3), manifold="SO3")` is row-major. Both represent BODY→NED and both return 3-D BODY angular velocity as their tangent derivative. Use `RigidBody6DOFQuaternion` or `RigidBody6DOFMatrix`; the old unqualified `RigidBody6DOF` API does not exist.
+SO3 storage must be explicit. `fr.state("quat", (4,), manifold="SO3")` is scalar-first `[w,x,y,z]`; `fr.state("rotation_matrix", (3,3), manifold="SO3")` is row-major. Both represent BODY→NED and both return 3-D BODY angular velocity as their tangent derivative. Choose `RigidBody6DOFQuaternion` or `RigidBody6DOFMatrix` and keep the representation consistent in configuration, state paths, and numerical references.
 
 Build root vector spaces with fully qualified paths: `model.x.build({"Root.eom::quat": ...})`, `model.u.build({"Root::u": ...})`, and `model.p.default()`. Read results with `by="path"`. Root inputs, exports, and `x/xd/u/p/y` slices are public compatibility surfaces; rename or reshape them only with synchronized examples, tests, references, and documentation.
 

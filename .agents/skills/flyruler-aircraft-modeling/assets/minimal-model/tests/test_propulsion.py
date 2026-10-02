@@ -1,4 +1,4 @@
-"""Propulsion Block tests."""
+"""推进 Block 回归测试。"""
 
 from __future__ import annotations
 
