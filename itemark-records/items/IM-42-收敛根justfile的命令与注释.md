@@ -28,3 +28,4 @@ parent: IM-1
 - 2026-10-02：root与包级justfile已收敛标准/分组入口，窄入口保持可直接调用并隐藏，SDK/viz显式选择；CI加入示例与生成器/漂移检查，五平台构建继续只保存产物。check-packages/models/toolkit与test-packages（Rust215、Python826/4跳过、示例6、RL36）、test-models128、Graph20与Plot7/24均通过；文档完整门禁正在最终收尾。
 用户新增约束：justfile 不需要 private 分组，中文注释应完整。已落实到根与 fly_ruler 命令；通过 just --list 检查可见帮助内容。
 2026-10-02：root与包justfile全部平铺可见，取消private/下划线隐藏命令，补全中文用途、前提、范围、产物说明。四check分组通过；test-packages Rust215、Python833/4跳过、示例47/3跳过、RL36；test-models128；Graph20/Plot7+24/安装器8；文档最新完整门禁通过（226页、16单测、18图示与18教学脚本、API/docstring缺口0、生成漂移通过）。后续新增ss2tf2项及catalog引用测试另通过，最新check-packages再次通过。
+2026-10-02进展核对发现包justfile在工程提交后有用户/并行修改：部分配方改为下划线名称，但check/test依赖仍引用旧名称。当前just --list实测失败：recipe check has unknown dependency check-rust。原先门禁通过针对已提交快照，不代表当前并行修改后的文件通过；保留修改，需同步依赖及调用引用后再验收。
