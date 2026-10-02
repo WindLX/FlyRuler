@@ -1,0 +1,85 @@
+# 后端与代码生成
+
+后端是「把计划变成可调用对象」的实现。core 内置 NumPy、CasADi、JAX 三条路径，另外提供 native（C++ 编译成扩展）、C++ 工程与 PX4 模块导出；它们都通过同一组公开协议接入。
+
+## 协议：三步接入
+
+`python/fly_ruler_core/backend_spec.py` 定义了全部协议：
+
+| 协议 | 方法 | 职责 |
+| --- | --- | --- |
+| `BackendGenerator` | `compile(...)`、`restore(...)` | 把计划生成为可执行模块（源码 + 运行时函数）；`restore` 从已保存的源码恢复 |
+| `RuntimeOps` | `array`、`zeros`、`flatten`、`reshape`、`slice`、`size`、`concatenate`、`to_numpy` | 扁平向量的打包与解包原语，供 `VariableView` 使用 |
+| `Backend` | `runtime`、`create_codegen()`，以及转发上表全部方法的便捷成员 | 后端描述：名称、代码生成工厂、运行时工厂 |
+
+`Backend` 是 `frozen` dataclass：名字进产物键，所以**改后端名字会换缓存目录**，这是有意的（改了实现就该重建）。自定义后端只要构造一个 `Backend` 实例，再用 `fr.targets.PythonTarget(backend)` 传给编译器即可；`examples/core/extensions.py` 是一份完整实现。
+
+## 内置后端与目标
+
+`backends.py` 把三个内置后端注册成模块级对象（`fr.backends.numpy`、`fr.backends.jax`、`fr.backends.casadi`），各自的代码生成与运行时工厂是私有函数。
+
+`targets.py` 定义编译目标，与后端分开：
+
+| 目标 | 含义 |
+| --- | --- |
+| `PythonTarget(backend)` | 用 `BackendGenerator` 生成 Python 模块（NumPy/JAX/CasADi 与自定义后端都走这里） |
+| `NativeTarget(build_type=...)` | 生成本机 C++ 扩展并编译成可导入模块 |
+| `NativeBatchTarget(batch_size, num_threads, build_type)` | 生成本机批量扩展，一次推进固定批大小的多份样本 |
+| `CppTarget(project_name, ...)` | 导出可独立编译的 C++ 工程（CMake） |
+| `Px4Target(project_name, module_name)` | 导出 PX4 外部模块 |
+
+目标决定**产物形态**，后端决定**数值语义**。`compiler.convert(model, target=NativeTarget(...))` 可以从已有 CasADi 模型直接转出 native 模型，不必重走声明期。
+
+## 代码生成目录
+
+| 路径 | 职责 |
+| --- | --- |
+| `codegen/program.py` | `BackendProgram`：生成源码、运行时函数与 CasADi 函数集的载体 |
+| `codegen/capabilities.py` | `validate_backend_capabilities`：lowering 前遍历表达式树，遇到后端不支持的算子抛 `BackendCapabilityError` |
+| `codegen/python/numpy_lowering.py`、`casadi_lowering.py` | 各后端的算子 lower 规则 |
+| `codegen/python/generator.py`、`expression_program.py`、`resources.py` | 模块组装、表达式程序与资源固化 |
+| `codegen/python/templates/` | 生成模块的模板 |
+| `codegen/casadi/builder.py`、`functions.py`、`native.py`、`project.py` | CasADi 函数构建、native 与 C++/PX4 工程导出 |
+| `runtime/native.py` | `load_native_functions`：把编译好的扩展加载成运行时函数 |
+
+能力检查先于生成：`BackendCapabilityError` 带着 `.code`、`.backend`、`.operation`、`.path`、`.reason`，能直接指到不支持的算子与路径，而不是等编译报一行 C++ 错误。
+
+## 资源载荷怎么进生成代码
+
+资源值（插值表等）留在 Python 侧：`payloads.py` 的 `PAYLOADS` 把大数组外置成 `PayloadRef`，编译时 `collect` 收集、`resolve` 还原，`codegen/python/resources.py` 把它们固化进生成模块。Rust 只接收元数据，所以 FFI 不会传大数组。
+
+## 数值设置的影响面
+
+- **积分器**：`CompilerSpec.integrator` 选择 RK 表（`integrator/tableau.py` 的 `ButcherTableau` 与注册表），影响连续模型的 `discrete_fn`。
+- **dt**：进产物键，也进 `model.dt`；改 dt 会重建产物。
+- **JAX 进程级设置**：平台、预分配与 64 位开关在 `jax_runtime.py`（`fr.configure_jax_runtime`），必须在编译前确定——它不进产物键，但会改变生成代码的行为。
+- **native 构建参数**：`build_type`、`batch_size`、`num_threads` 进产物键，批量模型还受它们约束。
+
+## 缓存的边界
+
+产物按内容键存储在 `artifact_dir`，后端名、后端实现标识、`dt` 与 integrator 都是键的一部分。因此：
+
+- 改了 lowering 或模板，要重建（`cache_policy="rebuild"`）；
+- 换后端名等于换键，旧产物不会误命中；
+- 生成源码保存在 program artifact 的 `layout.json` 与源码文件里，`compiler.inspect(path)` 可回看 `kind`、`backend`、`target`、`batch_size` 与 `settings`。
+
+## 改这一层要注意什么
+
+- **三后端语义一致**：新增算子要同时在 NumPy、CasADi、JAX 路径实现，并在 `codegen/capabilities.py` 登记能力；只做一条路径会让模型在换后端时行为不同。
+- **不要在 lowering 里做结构判断**：结构在上一步已检查完，lowering 只翻译。
+- **符号路径不做真值分支**：CasADi 的表达式没有真值，JAX 路径要避免数据相关分支与动态 shape。
+- **模板与生成物一致**：模板改动后重跑生成，`tests/core/codegen` 会比对行为。
+
+## 验证
+
+| 命令                    | 覆盖                                             |
+| ----------------------- | ------------------------------------------------ |
+| `just test-codegen`     | 生成代码在各后端上的行为（`tests/core/codegen`） |
+| `just test-python-core` | `Backend`、`BackendSpec` 与产物归档              |
+| `just test-rust`        | native 与 FFI 侧的加载路径                       |
+
+## 相关页面
+
+- [编译与计划](03-compile-plan.md)：生成前的检查与规划
+- [运行时与产物](05-runtime-artifacts.md)：生成物如何被加载
+- [扩展 core](06-extending.md)：新增后端与算子的完整清单

@@ -1,0 +1,93 @@
+# 扩展 core
+
+core 的扩展点分布在四层，改动范围差别很大：只有 Python 的块最容易，跨到 Rust 的算子最贵。先按目标选路径，再按清单同步。
+
+## 先判断改哪一层
+
+| 目标 | 需要改 | 首先验证 |
+| --- | --- | --- |
+| 新增一个块（组合已有算子） | 只要 Python：写在 `fly_ruler_std` 或你自己的包里，用 `@fr.block` | `just test-blocks` 或对应包的测试 |
+| 新增一个符号操作 | Rust IR 与编译器 + 每个后端的 lowering + 能力声明 + `_core.pyi` | `just test-rust`、`just test-codegen` |
+| 新增一个后端 | `BackendGenerator` 与 `RuntimeOps` 实现，注册成 `Backend` | `just test-python-core` |
+| 新增一个编译目标（如新的 native 变体） | `targets.py` + `compiler.py` 的分派与产物落盘 | `just test-python-core`、`just test-codegen` |
+| 新增数值积分方法 | `integrator/tableau.py` 的 `ButcherTableau` + 注册 | `just test-python-core` |
+| 新增资源类型 | `payloads.py` 的载荷处理 + lowering 的固化路径 | `just test-python-core`、`just test-codegen` |
+
+## 新增一个符号操作
+
+按这个顺序做，避免只在一个后端上通过：
+
+1. **定契约**：参数、维度与 dtype、支持的 target/backend、数学依据、错误行为与错误文案。
+2. **Rust IR 与编译器**：新节点要能进入 `ir/expr.rs`、参与 `compiler/plan.rs` 的规划、并在 `compiler/check.rs` 里有诊断（维度不合法、后端不支持等）。
+3. **每个后端各实现一遍**：`codegen/python/numpy_lowering.py`、`casadi_lowering.py` 与 JAX 路径；语义必须一致，不允许「只支持 NumPy」的隐含前提。
+4. **登记能力**：在 `codegen/capabilities.py` 里写清各后端支持与否，让 `BackendCapabilityError` 指到具体路径而不是等生成失败。
+5. **跨 FFI 的同步**：`rust/src/ffi/` 的包装、`python/fly_ruler_core/_core.pyi`、Python 门面（`api/math_namespace.py` 等）。
+6. **独立验证**：用解析解或手推递推给出预期值，不要用实现自身的输出当基准。
+
+## 新增一个后端
+
+自定义后端只依赖三个协议，不需要改 core：
+
+```python
+backend = fr.Backend(
+    name="my-backend",
+    codegen_factory=lambda: MyGenerator(),
+    runtime_factory=lambda: MyRuntimeOps,
+)
+model = fr.Compiler(spec).compile(System.build("Root"), target=fr.targets.PythonTarget(backend))
+```
+
+要点：
+
+- `RuntimeOps` 的八个原语（`array`、`zeros`、`flatten`、`reshape`、`slice`、`size`、`concatenate`、`to_numpy`）必须自洽，`VariableView` 完全依赖它们。
+- `name` 进产物键：改实现就要改名字或清产物目录，否则会命中旧产物。
+- 后端只能在计划允许的范围内工作；遇到不支持的算子应抛 `BackendCapabilityError`，不要静默降级。
+- `examples/core/extensions.py` 是一份可运行的完整样例（NumPy 适配器包装内置后端）。
+
+## 新增一个块
+
+块的实现写在 `fly_ruler_std` 或下游包中，不碰 core：
+
+- 配置用 Pydantic 模型并通过 `@fr.block(config=...)` 传入，声明期就固定；
+- 状态用 `fr.state` + `fr.dynamics`（连续）或 `fr.next_step`（离散），不要自己攒积分；
+- 参数用 `fr.param`，运行期可覆盖；派生量用 `fr.effects`；
+- 只用 core 的 Signal 运算与 backend API，不直接引用 NumPy/CasADi/JAX 的实现。
+
+完整写法见 [std 的块实现](../std/02-blocks.md)。
+
+## 文档与接口契约
+
+- `python/fly_ruler_core/_core.pyi` 是公开面的类型契约，PyO3 改动必须同步它；`just check-python-core` 会跑 mypy（配置在 `tests/core/mypy.toml`）。
+- 公开面变化要同步 `bindings`、示例与 `docs/`；`just _drift` 检查 API 参考是否与源码注释一致，`just _report` 列出缺摘要的公开对象。
+- Rust 侧公开条目用中文 `///` 注释，随 `cargo doc` 发布；`just docs-rust` 可本地生成含私有项的文档。
+- 资源载荷留在 Python 侧：Rust 只接收元数据，FFI 不传大数组。
+
+## 验证矩阵
+
+在 `packages/fly_ruler/` 下：
+
+| 命令 | 覆盖 |
+| --- | --- |
+| `just check-python-core` | core 的 ruff 与 mypy（含 `_core.pyi`） |
+| `just test-python-core` | core 的 Python 测试 |
+| `just test-rust` | Rust 单元与集成测试 |
+| `just test-codegen` | 生成代码行为（`tests/core/codegen`） |
+| `just test-rust-one <name>` / `just test-python-one <path>` | 单点复跑 |
+| `just docs-rust` | 生成 Rust 文档 |
+| `just pre-commit` | 交付前完整门禁 |
+
+在 `docs/` 下：
+
+| 命令           | 覆盖                                           |
+| -------------- | ---------------------------------------------- |
+| `just api`     | 重生成 `docs/api/core` 与 `docs/api/std`       |
+| `just _drift`  | 生成结果与源码注释是否一致                     |
+| `just _report` | 缺摘要或小节注释的公开对象、docstring 风格问题 |
+| `just check`   | 链接、锚点、正文与图示门禁                     |
+| `just test`    | 文档站全部门禁，含示例与注释检查               |
+
+## 相关页面
+
+- [架构与分层](01-architecture.md)：改动落点的全貌
+- [后端与代码生成](04-backends-codegen.md)：后端协议的细节
+- [std 的扩展](../std/05-extending.md)：块与库层面的扩展

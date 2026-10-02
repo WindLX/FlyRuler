@@ -1,0 +1,90 @@
+# 运行时与产物
+
+运行时把三样东西组合起来：编译计划、生成模块与后端对象。它对用户暴露变量视图与执行函数，对内部负责所有权、形状与类型检查。
+
+## CompiledModel 的构成
+
+`python/fly_ruler_core/runtime/model.py` 定义运行时的全部数据结构：
+
+| 类型 | 用途 |
+| --- | --- |
+| `CompiledModel` | 对外主体：`x`、`xdot`、`xd`、`u`、`p`、`y`、`effects` 视图，`continuous_fn`、`discrete_fn`、`constrain_fn`，维度属性 `n_x`、`n_xdot`、`n_xd`、`n_u`、`n_p`，以及 `to_numpy`、`dump` |
+| `ModelDescription` | 人读模型描述：`name`、`execution_order`、`spaces`；`from_plan(plan, name=...)` 直接从计划构造 |
+| `ModelInspection` | 排障入口：`sources`、`program_sources`、`system_ir`、`raw_plan`、`runtime_files`、`assets` |
+| `TargetKind` | 产物种类枚举：Python、Native、NativeBatch 等 |
+| `TargetProvenance` | 产物来源：`kind`、`backend`、内容 `key`、`batch_size` |
+| `NumericalSettings` | `dt`、`integrator`、`so3_integrator` |
+| `StatePairInfo` | 状态与其导数的配对信息（`storage`、`tangent`），SO(3) 状态在这里体现 |
+| `VariableSpaceDescription` | 变量空间的可读摘要 |
+
+## 变量视图
+
+`runtime/variable.py` 的 `VariableView` 是变量空间的唯一入口：`keys`、`names`、`infos`、`layout_rows` 是只读属性，`info`、`resolve`、`__getitem__`、`slice_for` 做路径解析，`build` 与 `read` 在「路径 → 值」与「扁平向量 → 路径」两个方向搬运数据。
+
+内部按 `_VariableItem` 组织，每个条目的 `start`/`stop` 来自计划里的布局（`layout.rs` 的产物），所以视图不需要自己算偏移。**视图只读计划，不读声明**——这是缓存命中时行为一致的前提。
+
+`runtime/backend.py` 里 `NumPyRuntime`、`CasADiRuntime`、`CasADiDMRuntime` 三份实现把 `RuntimeOps` 协议落到具体数组类型上；`runtime/functions.py` 的 `RuntimeFunctions` 与 `CasadiFunctionSet` 则承载步进函数集合。
+
+## 执行函数与结果
+
+| 类型 | 含义 |
+| --- | --- |
+| `StepFn` / `ContinuousResult` | 连续模型一步：返回 `xdot`、`xd_next`、`y`、`effects` |
+| `DiscreteFn` / `DiscreteResult` | 离散模型一步：返回 `x_next`、`xd_next`、`y`、`effects` |
+| `ConstrainFn` | 约束投影：把状态拉回允许集合 |
+| `DefaultPFn` | 取默认参数向量 |
+
+参数覆盖走 `model.p.build({路径: 值})`；未给的项用默认值。`to_numpy` 是显式的宿主转换，绝不隐式转换——后端数组保持后端类型，跨边界要写清楚。
+
+## native 与批量模型
+
+- `runtime/native.py` 的 `load_native_functions` 把编译好的扩展加载成运行时函数；`normalize_native_output` 与 `shared_time_buffer` 负责形状与缓冲区约束，`_NativeModule` 是扩展必须满足的接口。
+- `runtime/batch.py` 的 `BatchModel` 与 `BatchVariableView` 是批量版本：向量多一个批维（`(batch, steps, dim)`），`_BatchStep`、`_BatchDiscrete`、`_BatchConstrain` 是它的三个调用包装。批量大小由 `NativeBatchTarget` 固定进产物，运行期不能改。
+
+## 积分器
+
+`integrator/tableau.py` 维护显式 Runge-Kutta 的 `ButcherTableau` 与注册表，`get_tableau(method)` 按 `CompilerSpec.integrator` 取名。SO(3) 状态另有 `so3_integrator`（`"rkmk"` 或 `"projected"`），因为姿态不能按普通向量空间积分。
+
+## 产物存储
+
+`artifacts/store.py` 是内容寻址存储：
+
+| 成员 | 作用 |
+| --- | --- |
+| `_ArtifactStore.content_key(...)` | 由系统 IR、数值设置与后端标识算内容键 |
+| `publish` / `open` / `publish_program` / `locate_program` / `load_plan` | 写入与读取产物、定位 program artifact、加载计划 |
+| `lock` / `write_bytes` / `write_json` | 文件锁与原子写（避免并发编译写坏同一个目录） |
+| `system_schema(...)` | 系统 IR 的 schema 校验 |
+
+版本与布局：外层 artifact manifest 是 schema 3，编译计划是 schema 4；后端布局写在 program artifact 的 `layout.json` 里，`save_model` 生成的 bundle 也会带上布局。版本不符时报错，不做「尽力兼容」。
+
+`artifacts/io.py` 提供面向用户的归档接口：`staged_output`（先写临时目录再原子替换）、`save_model`、`read_model`、`ModelArchive`、`inspect_artifact` → `ArtifactInfo`、`numerical_settings`。
+
+## 排障顺序
+
+1. `model.provenance`：产物是 Python 还是 native，来自哪个后端与内容键。
+2. `model.settings` 与 `model.dt`：数值设置是否与预期一致。
+3. `model.compilation_report`（编译期）：`cache_hit` 说明产物是复用还是重建。
+4. `model.inspect`：`sources`、`runtime_files` 与 `raw_plan` 直接给出生成物与计划。
+5. `model.dump()`：一次性打印模型摘要，便于贴进 issue。
+
+## 改这一层要注意什么
+
+- **视图与计划同步**：计划里新增变量空间，视图、批量视图与 native 加载三处都要跟上。
+- **不要隐式转换**：跨后端边界一律显式 `to_numpy`。
+- **批量与标量同源**：批量函数的语义要与标量一致，差异只在批维上。
+- **原子写**：写产物必须走 `staged_output` 与 `write_bytes`，别直接 `open(...)`。
+
+## 验证
+
+| 命令                    | 覆盖                   |
+| ----------------------- | ---------------------- |
+| `just test-python-core` | 运行时、视图与产物归档 |
+| `just test-codegen`     | 生成模块的加载与执行   |
+| `just test-rust`        | native 加载与 FFI 边界 |
+
+## 相关页面
+
+- [编译与计划](03-compile-plan.md)：视图的数据来源
+- [后端与代码生成](04-backends-codegen.md)：生成模块的形态
+- [扩展 core](06-extending.md)：改动时的验证清单

@@ -154,8 +154,73 @@ export default defineConfig({
           text: "组件",
           collapsed: false,
           items: [
-            { text: "core", link: "/guide/components/core" },
-            { text: "std", link: "/guide/components/std" },
+            {
+              text: "core",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/guide/components/core" },
+                {
+                  text: "声明模型",
+                  link: "/guide/components/core/01-declare",
+                },
+                {
+                  text: "表达式与资源",
+                  link: "/guide/components/core/02-expressions",
+                },
+                {
+                  text: "编译与后端",
+                  link: "/guide/components/core/03-compile",
+                },
+                {
+                  text: "运行与变量视图",
+                  link: "/guide/components/core/04-run",
+                },
+                {
+                  text: "代码生成与产物",
+                  link: "/guide/components/core/05-codegen",
+                },
+                { text: "扩展 core", link: "/guide/components/core/06-extend" },
+                {
+                  text: "排障",
+                  link: "/guide/components/core/07-troubleshooting",
+                },
+              ],
+            },
+            {
+              text: "std",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/guide/components/std" },
+                {
+                  text: "标准块与配置",
+                  link: "/guide/components/std/01-blocks",
+                },
+                {
+                  text: "循环与调度",
+                  link: "/guide/components/std/02-loops",
+                },
+                {
+                  text: "记录与回读",
+                  link: "/guide/components/std/03-record",
+                },
+                {
+                  text: "物理与数学",
+                  link: "/guide/components/std/04-physics",
+                },
+                {
+                  text: "线性系统工具",
+                  link: "/guide/components/std/05-linear",
+                },
+                {
+                  text: "配平与线性化",
+                  link: "/guide/components/std/06-analysis",
+                },
+                {
+                  text: "排障",
+                  link: "/guide/components/std/07-troubleshooting",
+                },
+              ],
+            },
             { text: "graph", link: "/guide/components/graph" },
             { text: "plot", link: "/guide/components/plot" },
             {
@@ -259,8 +324,58 @@ export default defineConfig({
           text: "组件",
           collapsed: false,
           items: [
-            { text: "core", link: "/dev/components/core" },
-            { text: "std", link: "/dev/components/std" },
+            {
+              text: "core",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/dev/components/core" },
+                {
+                  text: "架构与分层",
+                  link: "/dev/components/core/01-architecture",
+                },
+                {
+                  text: "声明与 IR",
+                  link: "/dev/components/core/02-declaration-ir",
+                },
+                {
+                  text: "编译与计划",
+                  link: "/dev/components/core/03-compile-plan",
+                },
+                {
+                  text: "后端与代码生成",
+                  link: "/dev/components/core/04-backends-codegen",
+                },
+                {
+                  text: "运行时与产物",
+                  link: "/dev/components/core/05-runtime-artifacts",
+                },
+                {
+                  text: "扩展 core",
+                  link: "/dev/components/core/06-extending",
+                },
+              ],
+            },
+            {
+              text: "std",
+              collapsed: false,
+              items: [
+                { text: "概览", link: "/dev/components/std" },
+                {
+                  text: "架构与分层",
+                  link: "/dev/components/std/01-architecture",
+                },
+                { text: "块实现", link: "/dev/components/std/02-blocks" },
+                { text: "运行时", link: "/dev/components/std/03-runtime" },
+                {
+                  text: "库与求解器",
+                  link: "/dev/components/std/04-libs-solvers",
+                },
+                {
+                  text: "扩展 std",
+                  link: "/dev/components/std/05-extending",
+                },
+              ],
+            },
             { text: "graph", link: "/dev/components/graph" },
             { text: "plot", link: "/dev/components/plot" },
             {

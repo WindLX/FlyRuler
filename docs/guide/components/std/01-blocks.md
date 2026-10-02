@@ -1,0 +1,65 @@
+# 标准块与配置
+
+对应主题：`std.continuous`、`std.discrete`。对应示例：`packages/fly_ruler/examples/std/blocks.py`。
+
+标准块是写好了方程的普通块：声明方式和自定义块一样，但方程、状态与参数由配置决定。配置项是 Pydantic 模型，字段在实例化时校验，写错了在编译之前就会报错。
+
+## 最小可运行
+
+<<< @/../packages/fly_ruler/examples/std/blocks.py{20,45}
+
+四个块挂在同一层路径下：`Root.plant`、`Root.delay`、`Root.memory`、`Root.actuator`。`command` 同时接给四个块，`fr.export(...)` 把各自的输出暴露成系统输出。编译与单步推进：
+
+<<< @/../packages/fly_ruler/examples/std/blocks.py{55,71}
+
+注意 `A`、`B`、`C`、`D` 是用 `model.p.build({"Root.plant::A": …})` 覆盖的**参数**：配置只决定维数与结构，具体矩阵在运行期给。
+
+## 配置怎么给
+
+标准块的第一个位置参数永远是实例名，第二个是配置。配置类既可以按类名导入，也可以从块本身取：
+
+```python
+from fly_ruler_std.blocks.continous import StateSpace, StateSpaceConfig
+
+plant = StateSpace("plant", StateSpaceConfig(xdim=2, udim=1, ydim=1))
+plant = StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))  # 等价写法
+```
+
+实例名进路径，所以同名块要起不同实例名；块内信号路径形如 `Root.plant::x`。
+
+## 块一览
+
+| 类别 | 块 | 配置要点 |
+| --- | --- | --- |
+| 连续 | `StateSpace` | `xdim`、`udim`、`ydim`；`A`、`B`、`C`、`D` 是运行期参数 |
+| 连续 | `TransferFunction` | `num`、`den`（传递函数系数） |
+| 连续 | `ZeroPole` | `zeros`、`poles`、`gain` |
+| 连续 | `BoundedIntegrator` | `xdim`；输出带上下界 |
+| 连续 | `Derivative` | `xdim`、`tau`（近似微分的时间常数） |
+| 离散 | `Delay` | `steps`（延迟步数）、`shape` |
+| 离散 | `Memory` | `shape`（保持上一拍的输入） |
+| 作动器 | `SimpleActuator` | `adim`、`is_trim`、`expose_params`、`gain`、`rate_limit`、`position_lower`、`position_upper`、`initial_position` |
+| 物理 | `RigidBody6DOFMatrix` 等 | 见[物理与数学](/guide/components/std/04-physics) |
+
+离散块把上一拍的值放在离散状态通道里，因此推进要用 `model.discrete_fn(...)`（它同时返回 `x_next` 与 `xd_next`）；只用 `continuous_fn` 时离散块不前进。
+
+作动器配置是最能体现「配置决定方程」的一个：`position_lower` / `position_upper` 给出限幅，`rate_limit` 给出速率限制，`initial_position` 给出初始行程；`gain` 为 `None` 时不施加额外增益，`expose_params=True` 会把行程与速率限制暴露成可调参数。
+
+## 边界与常见坑
+
+| 现象 | 先查什么 |
+| --- | --- |
+| 实例化时报校验错误 | 必填维度缺失或非正：`xdim`、`udim`、`ydim` 都必须大于 0 |
+| 找不到变量 | 标准块的信号都在实例路径下：`Root.plant::x`；`model.x.keys` 打印真实清单 |
+| 改了配置却没变化 | 维度与结构来自配置，矩阵与增益来自参数；覆盖参数要用 `model.p.build(...)` |
+| 离散环节不动 | 用了 `continuous_fn` 或 `discrete_fn` 的返回值里没接 `xd_next` |
+| 两个同名块冲突 | 实例名是路径的一部分，同层不能重名 |
+| 限幅后行为不对 | `SimpleActuator` 的限幅作用在位置与速率上，检查上下界是否写反（下界必须小于上界） |
+
+## 这一章用到的 API
+
+- [标准块：连续](/api/std/blocks/continous/index)：`StateSpace`、`TransferFunction`、`ZeroPole`、`BoundedIntegrator`、`Derivative`
+- [标准块：离散](/api/std/blocks/discrete/index)：`Delay`、`Memory`
+- [标准块：作动器](/api/std/blocks/actuator/index)：`SimpleActuator`
+- [声明接口](/api/core/basic)：`fr.block`、`fr.system`、`fr.export`
+- [运行与变量视图](/guide/components/core/04-run)：`model.p.build(...)` 与路径规则

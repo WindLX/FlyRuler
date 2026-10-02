@@ -1,6 +1,17 @@
 # core 实现：分层、接口与扩展
 
-`fly_ruler_core` 的实现跨 Python、Rust 与绑定层：Python 声明层把声明写进 Rust 构建器，Rust 负责模型、IR、编译与诊断，Python 的另一半实现各后端的 lowering 与代码生成。改一个功能之前先确认它属于哪一层，否则很容易只在一个后端上通过。这页给出分层边界、公开接口清单、扩展步骤和验证命令。
+`fly_ruler_core` 的实现跨 Python、Rust 与绑定层：Python 声明层把声明写进 Rust 构建器，Rust 负责模型、IR、编译与诊断，Python 的另一半实现各后端的 lowering 与代码生成。改一个功能之前先确认它属于哪一层，否则很容易只在一个后端上通过。这页给出全局概览与公开接口，逐层的细节见各章。
+
+## 章节导览
+
+| 章节 | 内容 |
+| --- | --- |
+| [架构与分层](core/01-architecture.md) | 三层职责、不变量、一次编译的六个阶段 |
+| [声明与 IR](core/02-declaration-ir.md) | 声明函数、装饰器、FFI 句柄与 Rust 语义 IR |
+| [编译与计划](core/03-compile-plan.md) | 静态检查、物化、布局、调度、雅可比与诊断 |
+| [后端与代码生成](core/04-backends-codegen.md) | 后端协议、内置后端、目标与能力检查 |
+| [运行时与产物](core/05-runtime-artifacts.md) | 变量视图、批量模型、内容寻址存储 |
+| [扩展 core](core/06-extending.md) | 新增算子、后端与块的清单与门禁 |
 
 ## 架构原理
 

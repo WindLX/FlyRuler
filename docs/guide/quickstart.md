@@ -10,6 +10,10 @@ $$
 
 取 `g=2`、`u=1`、`x_0=1`、`x_{d,0}=0`，积分器 `euler`、`dt=0.1`，推进十步。这些量都是无量纲的教学量，只把时间按秒计；`position` 只是输出名，不代表真实长度。
 
+## 开始之前
+
+按[安装](installation.md)准备好环境。从 PyPI 安装时 JAX 后端要带 extras（`uv add "fly-ruler[jax]"`），从源码工作区安装时用 `just setup-jax`。本任务运行 `packages/fly_ruler/examples/mainline/hybrid_system.py`，这份示例随源码仓库提供，只装了 PyPI 包的话请先克隆仓库，再跑《运行并核对结果》一节。
+
 ## 变量一览
 
 FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与子块，用 `::` 分隔拥有者与端口名，例如 `Root.plant::x` 表示根系统 `Root` 下名为 `plant` 的块所拥有的状态 `x`，而 `Root::u` 表示根系统自己的输入端口。
@@ -116,12 +120,14 @@ Parquet 只存数值，metadata 说明模型与记录设置，两者要一起移
 
 ## 用 Graph 与 Plot 查看
 
-先执行 `just build-tools` 构建两个工具，再从主仓根目录启动：
+两个工具用[安装脚本](installation.md)装好后，直接从主仓根目录启动：
 
 ```bash
-uv run --no-sync fr-graph serve --artifact results/hybrid_recording/numpy/artifacts --port 8001
-uv run --no-sync fr-plot serve --data-dir results/hybrid_recording/numpy/recording --port 8002
+fr-graph serve --artifact results/hybrid_recording/numpy/artifacts --port 8001
+fr-plot serve --data-dir results/hybrid_recording/numpy/recording --port 8002
 ```
+
+改工具源码时在 `packages/fly_ruler` 下执行 `just build-tools`，再用 `uv run --no-sync fr-graph …` 调用仓库里构建出的版本。
 
 Graph 读取 artifact 并按 manifest 找到真实系统产物，用它可以检查 `Root`、`plant`、输入连接和导出输出；Plot 读取 recording 目录里的 Parquet，选 `hybrid_recording.parquet` 就能画出 `x`、`xd`、`position`、`sample_sum` 与 `time` 的关系。两个工具都是只读的：换后端只需换目录。
 
@@ -129,7 +135,7 @@ Graph 读取 artifact 并按 manifest 找到真实系统产物，用它可以检
 
 | 现象 | 检查什么 |
 | --- | --- |
-| `Backend 'jax' is not available` | 安装时是否带了 `--extra jax` |
+| `Backend 'jax' is not available` | 是否装了 JAX extras：PyPI 路径写 `fly-ruler[jax]`，源码路径加 `--extra jax` |
 | 轨迹与解析值不一致 | JAX 是否在首次使用前配置为 CPU 与 x64；`dt`、积分器是否被改过 |
 | `KeyError` 或路径歧义 | 键是否写成 `Root.plant::x` 这样的完整路径 |
 | `Loader` 找不到文件 | `filename` 是不带扩展名的 stem；metadata 与 Parquet 是否同目录 |
@@ -142,4 +148,4 @@ Graph 读取 artifact 并按 manifest 找到真实系统产物，用它可以检
 - [编译与后端](concepts/compilation.md)：`CompilerSpec` 每个字段的含义与取值
 - [混合状态与输出时序](concepts/state-timing.md)：解释 `xd=10` 而 `sample_sum=9`
 - [记录与回读](runtime/recording.md)：`Recorder` 与 `Loader` 的完整参数
-- [安装](installation.md)：建立环境与构建工具
+- [安装](installation.md)：PyPI、源码工作区与两个图工具三条路径

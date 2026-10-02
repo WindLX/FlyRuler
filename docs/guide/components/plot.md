@@ -20,18 +20,34 @@ plot 不生成数据，也不推断变量的物理含义：变量树按列名解
 
 ## 安装
 
-源码构建在 `packages/fly_ruler/plot` 下进行，需要 pnpm 与 Deno：
+`fr-plot` 以独立二进制分发：每个平台的 Release 里各有 `fr-plot-<平台>.tar.gz`（Windows 是 `.zip`），随 Release 一起发布的 `install-plot.sh` 负责把它装到用户空间。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_ruler/plot/scripts/install.sh | bash
+```
+
+脚本按 `uname` 判断系统与架构，从 GitHub Release 下载对应的 `fr-plot-<系统>-<架构>.tar.gz`，取出其中的 `fr-plot` 装进 `~/.local/bin`：
+
+| 选项               | 作用                                           |
+| ------------------ | ---------------------------------------------- |
+| `--version vX.Y.Z` | 取指定版本的 Release 资产；默认 `latest`       |
+| `--prefix DIR`     | 装到 `DIR/bin`；默认 `~/.local`                |
+| `--dir BIN_DIR`    | 直接指定可执行文件目录                         |
+| `--uninstall`      | 只删除该目录里的 `fr-plot`，缓存与用户数据保留 |
+| `--dry-run`        | 只打印下载地址与目标路径，不下载               |
+| `--help`           | 打印用法                                       |
+
+平台：Linux x86_64 官方验证；Linux arm64、macOS x86_64 与 arm64 由 CI 构建、尚未实测；Windows 用户从 Release 下载 `fr-plot-windows-x86_64.zip`，解压后直接运行 `fr-plot.exe`。
+
+改工具源码时才需要从源码构建：
 
 ```bash
 cd packages/fly_ruler/plot
 just setup            # pnpm install
-just build            # 先 pnpm build 生成前端 dist/，再 deno task compile 生成 bin/fr-plot
-bash scripts/install.sh
+just build            # 先构建前端 dist/，再编译出 bin/fr-plot
 ```
 
-`scripts/install.sh` 把 `bin/fr-plot` 放进 `~/.local/bin`（在 `PATH` 中时）或 `/usr/local/bin`，之后直接调用 `fr-plot`。
-
-`fly-ruler` 发行包也带 `fr-plot`：在仓库根执行 `just build-tools` 构建工具，再用 `uv run --no-sync fr-plot ...` 调用，见[首个完整任务](../quickstart.md)。
+主仓根目录的 `just build-tools` 会把两个工具的程序收进 `packages/fly_ruler/build/wheel-data/scripts/`，供 `uv run --no-sync fr-plot …` 调用，见[首个完整任务](../quickstart.md)。
 
 ## 使用范式
 
@@ -42,7 +58,7 @@ bash scripts/install.sh
 #    例如 results/hybrid_recording/numpy/recording/hybrid_recording.parquet
 
 # 2. 启动服务（在仓库根执行）
-uv run --no-sync fr-plot serve --data-dir results/hybrid_recording/numpy/recording --port 8002
+fr-plot serve --data-dir results/hybrid_recording/numpy/recording --port 8002
 
 # 3. 浏览器打开 http://127.0.0.1:8002
 

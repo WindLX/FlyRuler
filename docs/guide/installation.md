@@ -1,23 +1,52 @@
 # 安装
 
-FlyRuler 以 `fly-ruler` 为发行名发布，导入名保持 `fly_ruler_core` 与 `fly_ruler_std`。它目前从源码工作区安装：下面几步会在主仓根目录建立 `.venv`，编译 Rust 扩展，并装好运行示例所需的全部依赖。
+FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 `fly_ruler_std`。在项目里用它，从 PyPI 安装；要跟着本手册跑示例、改源码或做贡献，从源码工作区安装；`fr-graph` 与 `fr-plot` 两个图工具是独立二进制，用安装脚本装到用户空间。
 
-## 前置要求
+## 选哪条路径
 
-| 依赖 | 用途 | 最低版本 |
-| --- | --- | --- |
-| Linux x86_64 | 官方支持并验证的平台 | — |
-| Python | 运行声明层与运行时 | 3.12 |
-| [uv](https://docs.astral.sh/uv/) | 建立虚拟环境、解析依赖并调用 `uv run` | 最新稳定版 |
-| Rust 工具链 | 用 Maturin 编译 `fly_ruler_core._core` 扩展模块 | 稳定版 |
-| [just](https://just.systems/) | 执行仓库里的标准命令 | 最新稳定版 |
-| pnpm、Node、Deno | 只在你从源码构建 `fr-graph` 与 `fr-plot` 前端时需要 | Node 20+ |
+| 你的情况 | 走哪条 |
+| --- | --- |
+| 在项目里 `import fly_ruler_core`、`fly_ruler_std` | 下面的《从 PyPI 安装》 |
+| 跟着本手册跑示例、改源码、做贡献 | 下面的《从源码工作区安装》 |
+| 只想用 `fr-graph` 看模型拓扑、用 `fr-plot` 画曲线 | [graph](components/graph.md) 与 [plot](components/plot.md) 里的安装脚本 |
+| 用 Windows | Python 包有 wheel；两个图工具从 Release 下载 ZIP 解压 |
 
-命令以根 `justfile` 为准，随时用 `just --list` 查看当前可用入口。
+## 平台
 
-## 建立环境
+| 平台                | Python 包            | 两个图工具           |
+| ------------------- | -------------------- | -------------------- |
+| Linux x86_64        | 官方验证             | 官方验证             |
+| Linux arm64         | 由 CI 构建，尚未实测 | 由 CI 构建，尚未实测 |
+| macOS x86_64、arm64 | 由 CI 构建，尚未实测 | 由 CI 构建，尚未实测 |
+| Windows x86_64      | 由 CI 构建，尚未实测 | 下载 Release ZIP     |
 
-在主仓根目录执行下面之一：
+Python 侧要求 3.12 及以上（`packages/fly_ruler/pyproject.toml:9`）。wheel 由 Maturin 构建，Linux 侧产出 manylinux 2_28 标签（`.github/workflows/build-wheels.yml:59-76`）。
+
+## 从 PyPI 安装
+
+```bash
+uv add fly-ruler          # 写进项目依赖
+pip install fly-ruler     # 不用 uv 时的等价写法
+```
+
+NumPy 与 CasADi 两个后端随包自带。要用 JAX 后端时加 extras：
+
+```bash
+uv add "fly-ruler[jax]"           # CPU 版 JAX
+uv add "fly-ruler[jax-cuda12]"    # 有对应 CUDA 驱动的机器
+```
+
+可选的 extras 还有 `jax-cuda13` 与 `all`（`packages/fly_ruler/pyproject.toml:27-31`）。装好后确认两个导入名都在：
+
+```bash
+python -c "import fly_ruler_core, fly_ruler_std"
+```
+
+模型（`fr-quad`、`fr-gtm`、`fr-f16`、`fr-evtol`）与 RL（`fly-ruler-rl`）是各自独立的发行包，按各自页面的说明安装，不在这一个包里。
+
+## 从源码工作区安装
+
+克隆仓库后在主仓根目录执行下面之一：
 
 | 命令 | 得到什么 |
 | --- | --- |
@@ -25,15 +54,26 @@ FlyRuler 以 `fly-ruler` 为发行名发布，导入名保持 `fly_ruler_core` �
 | `just setup-jax` | 上者加 CPU 版 JAX，`fr.Compiler` 的 JAX 后端可用 |
 | `just setup-dev` | 工作区全部 Python 成员、CPU JAX、Graph/Plot 前端依赖与文档站依赖，适合跨包开发 |
 
-`just setup-jax` 是跟随本手册运行示例时最常用的一个：示例要在 NumPy、CasADi、CPU JAX 三个后端上跑同一个模型，缺少 JAX 时会直接报 `Backend 'jax' is not available`。
+`just setup-jax` 是跟着本手册运行示例时最常用的一个：示例要在 NumPy、CasADi、CPU JAX 三个后端上跑同一个模型，缺少 JAX 时会直接报 `Backend 'jax' is not available`。
 
 ```bash
 just setup-jax
 ```
 
+源码安装还要求下列工具：
+
+| 依赖 | 用途 | 最低版本 |
+| --- | --- | --- |
+| [uv](https://docs.astral.sh/uv/) | 建立虚拟环境、解析依赖并调用 `uv run` | 最新稳定版 |
+| Rust 工具链 | 用 Maturin 编译 `fly_ruler_core._core` 扩展模块 | 稳定版 |
+| [just](https://just.systems/) | 执行仓库里的标准命令 | 最新稳定版 |
+| pnpm、Node、Deno | 只在你从源码构建 `fr-graph` 与 `fr-plot` 前端时需要 | Node 20+ |
+
+命令以根 `justfile` 为准，随时用 `just --list` 查看当前可用入口。
+
 工作区只有一个 `uv.lock` 和一份根 `.venv`；`fly_ruler_core`、`fly_ruler_std`、`fly_ruler_rl` 与四个模型都以工作区成员的形式解析到同一环境，不会各自建立虚拟环境。`setup-dev` 还安装 Graph、Plot 与 docs 各自锁文件所管理的前端和站点依赖；独立 SDK 环境仍由 `check-sdk`、`test-sdk` 对应的子模块 setup 建立。
 
-## 选择可选能力
+### 选择可选能力
 
 需要模型或强化学习时再显式追加 extras：
 
@@ -48,7 +88,7 @@ uv sync --extra jax-cuda12                               # 有对应驱动的机
 
 proto、PX4、fly_stick 与 viz 是独立子模块，保留各自的依赖和 Cargo 项目，默认不进入工作区环境。硬件联调前用 `just bootstrap` 拉取子模块，再按对应子模块的说明单独建立环境。
 
-## 验证安装
+### 验证安装
 
 跑一遍文档示例，它会在三个后端上编译同一个模型、逐步比对解析解、记录 Parquet 并回读：
 
@@ -58,15 +98,16 @@ uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py 
 
 三个后端各打印一行 artifact 路径和一行 recording 目录即表示安装成功。包内完整示例回归使用 `cd packages/fly_ruler && just test-examples`；独立运行时显式给 `--output` 可保留 Graph/Plot 使用的数据。
 
-## 构建 Graph 与 Plot
+## 安装两个图工具
 
-`fr-graph` 与 `fr-plot` 的前端源码不在 Python 包里，需要单独构建一次：
+`fr-graph` 与 `fr-plot` 是独立的单文件二进制，安装脚本把它们放进 `~/.local/bin`：
 
 ```bash
-just build-tools
+curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_ruler/graph/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_ruler/plot/scripts/install.sh | bash
 ```
 
-构建先编译前端，再从干净的 staging 目录打包，产物落在 `packages/fly_ruler/build/wheel-data/scripts/`，Maturin 会把它们收进 wheel 的 `fr-graph`、`fr-plot` 入口。构建过之后，用 `uv run --no-sync fr-graph serve --help` 检查入口是否可用。
+两个脚本都支持 `--version`、`--prefix`、`--dir`、`--uninstall`、`--dry-run`，平台矩阵与资产名见 [graph](components/graph.md) 与 [plot](components/plot.md)。只有改工具源码时才需要在 `packages/fly_ruler` 下执行 `just build-tools` 从源码构建。
 
 ## 本地运行文档站
 
@@ -84,5 +125,6 @@ just preview   # 构建后预览（会自动先执行私有的 _build）
 ## 相关页面
 
 - [首个完整任务](quickstart.md)：跑通建模、编译、推进、记录与回读
+- [graph](components/graph.md)、[plot](components/plot.md)：两个图工具的安装与用法
 - [记录与回读](runtime/recording.md)：结果落盘与读取的完整接口
 - [开发者手册](../dev/)：源码分层、验证入口与文档规范

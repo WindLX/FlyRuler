@@ -19,36 +19,46 @@ graph 只读编译产物，不参与建模、编译和仿真；要改模型请�
 
 ## 安装
 
-graph 随 `fly-ruler` 发行：`packages/fly_ruler/justfile` 的 `build-tools` 把两个 Deno 工具的本地可执行程序收进 `packages/fly_ruler/build/wheel-data/scripts/`，wheel 安装后 `fr-graph` 出现在环境 PATH 上。
+`fr-graph` 以独立二进制分发：每个平台的 Release 里各有 `fr-graph-<平台>.tar.gz`（Windows 是 `.zip`），随 Release 一起发布的 `install-graph.sh` 负责把它装到用户空间。
 
-从源码构建并把可执行程序装进 PATH：
+```bash
+curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_ruler/graph/scripts/install.sh | bash
+```
+
+脚本按 `uname` 判断系统与架构，从 GitHub Release 下载对应的 `fr-graph-<系统>-<架构>.tar.gz`，取出其中的 `fr-graph` 装进 `~/.local/bin`：
+
+| 选项               | 作用                                            |
+| ------------------ | ----------------------------------------------- |
+| `--version vX.Y.Z` | 取指定版本的 Release 资产；默认 `latest`        |
+| `--prefix DIR`     | 装到 `DIR/bin`；默认 `~/.local`                 |
+| `--dir BIN_DIR`    | 直接指定可执行文件目录                          |
+| `--uninstall`      | 只删除该目录里的 `fr-graph`，缓存与用户数据保留 |
+| `--dry-run`        | 只打印下载地址与目标路径，不下载                |
+| `--help`           | 打印用法                                        |
+
+平台：Linux x86_64 官方验证；Linux arm64、macOS x86_64 与 arm64 由 CI 构建、尚未实测；Windows 用户从 Release 下载 `fr-graph-windows-x86_64.zip`，解压后直接运行 `fr-graph.exe`。
+
+改工具源码时才需要从源码构建：
 
 ```bash
 cd packages/fly_ruler/graph
-pnpm build            # 构建前端 dist/
-deno task compile     # 编译单文件可执行程序，产物在 packages/fly_ruler/build/wheel-data/scripts/
-
-# install.sh 依次查找 wheel 数据目录与 packages/fly_ruler/graph/bin 下的 fr-graph
-bash scripts/install.sh
+just setup            # pnpm install
+just build            # 先构建前端 dist/，再编译出 bin/fr-graph
 ```
 
-`bash scripts/install.sh` 先找 `packages/fly_ruler/build/wheel-data/scripts/fr-graph`，再找 `packages/fly_ruler/graph/bin/fr-graph`，找到后复制到 `~/.local/bin`；该目录不可写时才退回 `/usr/local/bin`（可能要求 `sudo`）。用 `--dir <目录>` 指定安装位置、`--system` 强制装到 `/usr/local/bin`、`--uninstall` 移除已装程序、`--help` 打印用法。`deno task compile` 经仓库根目录的 `scripts/build_tools.py graph` 产出 wheel 数据目录里的程序，`deno task compile:windows` 直接写出 `bin/fr-graph.exe`。运行期只需要 `--allow-read` 与 `--allow-net`。
+主仓根目录的 `just build-tools` 会把两个工具的程序收进 `packages/fly_ruler/build/wheel-data/scripts/`，供 `uv run --no-sync fr-graph …` 调用；`deno task compile:windows` 直接写出 `bin/fr-graph.exe`。运行期只需要 `--allow-read` 与 `--allow-net`。
 
 ## 使用范式
 
 从编译产物到浏览器窗口的完整流程：
 
 ```bash
-# 1. 主仓根目录：首次构建两个图工具
-cd packages/fly_ruler
-just build-tools
-cd ../..
+# 1. 编译模型，产物目录由编译程序打印；也可用 results/ 下已有的产物
+uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py \
+  --backend all --output results/hybrid_recording
 
-# 2. 编译模型，产物目录由编译程序打印；也可用 results/ 下已有的产物
-#    uv run --no-sync python ...
-
-# 3. 启动 Graph
-uv run --no-sync fr-graph serve --artifact results/hybrid_recording/numpy/artifacts --port 8001
+# 2. 启动 Graph
+fr-graph serve --artifact results/hybrid_recording/numpy/artifacts --port 8001
 ```
 
 服务启动后打印实际监听的地址与选中的产物目录，浏览器打开该地址即可看到节点图。
