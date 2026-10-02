@@ -9,10 +9,10 @@ F-16 空气数据与前缘襟翼初值的数值契约。
 | 名称                                | 类型 | 定义位置 |
 | ----------------------------------- | ---- | -------- |
 | [`AtmosResult`](#atmosresult)       | 类   | 本页     |
-| [`pyf16_atmos_si`](#pyf16_atmos_si) | 函数 | 本页     |
 | [`atmos76_si`](#atmos76_si)         | 函数 | 本页     |
 | [`atmosphere_si`](#atmosphere_si)   | 函数 | 本页     |
 | [`initial_lef`](#initial_lef)       | 函数 | 本页     |
+| [`pyf16_atmos_si`](#pyf16_atmos_si) | 函数 | 本页     |
 
 ## 定义
 
@@ -87,33 +87,6 @@ ps_psf: Signal
 实现位置：`models/fr_f16/src/fr_f16/model.py:31`
 
 实现位置：`models/fr_f16/src/fr_f16/model.py:16`
-
-<a id="pyf16_atmos_si"></a>
-
-### `pyf16_atmos_si`
-
-```python
-def pyf16_atmos_si(altitude_m: Signal, tas_mps: Signal) -> AtmosResult
-```
-
-用 SI 输入和压力输出复现 pyf16 大气近似。
-
-该近似使用源模型的温跃层假设：高度超过 35000 ft 时温度固定为 390 R，否则按 519 R 的线性递减率计算。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>altitude_m</code> | <code>Signal</code> | <code>—</code> | 海拔高度 <code>[m]</code>。 |
-| <code>tas_mps</code> | <code>Signal</code> | <code>—</code> | 真空速 <code>[m/s]</code>。 |
-
-**返回**
-
-| 类型 | 说明 |
-| --- | --- |
-| <code>AtmosResult</code> | 含马赫数、SI 与 psf 压力的 <code>AtmosResult</code>。 |
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:34`
 
 <a id="atmos76_si"></a>
 
@@ -204,3 +177,30 @@ def initial_lef(altitude_m: float, tas_mps: float, alpha_rad: float, atmosphere:
 | <code>ValueError</code> | <code>atmosphere</code> 不是支持的模型名。 |
 
 实现位置：`models/fr_f16/src/fr_f16/model.py:164`
+
+<a id="pyf16_atmos_si"></a>
+
+### `pyf16_atmos_si`
+
+```python
+def pyf16_atmos_si(altitude_m: Signal, tas_mps: Signal) -> AtmosResult
+```
+
+用 SI 输入和压力输出复现 pyf16 大气近似。
+
+该近似使用源模型的温跃层假设：高度超过 35000 ft 时温度固定为 390 R，否则按 519 R 的线性递减率计算。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>altitude_m</code> | <code>Signal</code> | <code>—</code> | 海拔高度 <code>[m]</code>。 |
+| <code>tas_mps</code> | <code>Signal</code> | <code>—</code> | 真空速 <code>[m/s]</code>。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>AtmosResult</code> | 含马赫数、SI 与 psf 压力的 <code>AtmosResult</code>。 |
+
+实现位置：`models/fr_f16/src/fr_f16/model.py:34`

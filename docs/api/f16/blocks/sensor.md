@@ -8,22 +8,10 @@
 
 | 名称                        | 类型 | 定义位置 |
 | --------------------------- | ---- | -------- |
-| [`SENSOR_DIM`](#sensor_dim) | 属性 | 本页     |
 | [`F16Sensor`](#f16sensor)   | 函数 | 本页     |
+| [`SENSOR_DIM`](#sensor_dim) | 属性 | 本页     |
 
 ## 定义
-
-<a id="sensor_dim"></a>
-
-### `SENSOR_DIM`
-
-```python
-SENSOR_DIM = 23
-```
-
-观测向量的通道数：位置、速度、欧拉角、角速度、比力各 3 路，加 5 个标量。
-
-实现位置：`models/fr_f16/src/fr_f16/blocks/sensor.py:7`
 
 <a id="f16sensor"></a>
 
@@ -44,3 +32,15 @@ def F16Sensor(cfg: F16SensorNoiseConfig) -> None
 | <code>cfg</code> | <code>F16SensorNoiseConfig</code> | <code>—</code> | 23 通道一倍标准差尺度配置。 |
 
 实现位置：`models/fr_f16/src/fr_f16/blocks/sensor.py:11`
+
+<a id="sensor_dim"></a>
+
+### `SENSOR_DIM`
+
+```python
+SENSOR_DIM = 23
+```
+
+观测向量的通道数：位置、速度、欧拉角、角速度、比力各 3 路，加 5 个标量。
+
+实现位置：`models/fr_f16/src/fr_f16/blocks/sensor.py:7`

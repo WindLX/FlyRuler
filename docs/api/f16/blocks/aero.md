@@ -10,9 +10,9 @@ F-16 HIFI 气动载荷块。
 | ----------------------------------------- | ---- | -------- |
 | [`AeroCoefficients`](#aerocoefficients)   | 类   | 本页     |
 | [`AeroLoads`](#aeroloads)                 | 类   | 本页     |
-| [`hifi_coefficients`](#hifi_coefficients) | 函数 | 本页     |
-| [`aero_loads`](#aero_loads)               | 函数 | 本页     |
 | [`F16Aero`](#f16aero)                     | 函数 | 本页     |
+| [`aero_loads`](#aero_loads)               | 函数 | 本页     |
+| [`hifi_coefficients`](#hifi_coefficients) | 函数 | 本页     |
 
 ## 定义
 
@@ -215,37 +215,29 @@ beta: Signal
 
 实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:37`
 
-<a id="hifi_coefficients"></a>
+<a id="f16aero"></a>
 
-### `hifi_coefficients`
+### `F16Aero`
 
 ```python
-def hifi_coefficients(cfg: F16Config, tas_mps: Signal, alpha_rad: Signal, beta_rad: Signal, omega_body: Signal, control: Signal, d_lef_rad: Signal) -> AeroCoefficients
+def F16Aero(cfg: F16Config) -> None
 ```
 
-由 SI 状态与控制信号计算 HIFI 系数。
+由空气相对运动计算含不确定度的 F-16 HIFI 力与力矩。
 
-查表前把弧度换算为度，并按 pyf16 的 LEF、阻尼、副翼、方向舵和 `eta` 修正项组合成总系数。
+六个相对系数扰动遵循导出的 pyf16 顺序 `[CX, CZ, Cm, CY, Cn, Cl]`；零扰动精确保留标称 HIFI 查表结果。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>cfg</code> | <code>F16Config</code> | <code>—</code> | F-16 配置，提供几何常数与重心纵向位置。 |
-| <code>tas_mps</code> | <code>Signal</code> | <code>—</code> | 真空速 <code>[m/s]</code>。 |
-| <code>alpha_rad</code> | <code>Signal</code> | <code>—</code> | 迎角 <code>[rad]</code>。 |
-| <code>beta_rad</code> | <code>Signal</code> | <code>—</code> | 侧滑角 <code>[rad]</code>。 |
-| <code>omega_body</code> | <code>Signal</code> | <code>—</code> | FRD 机体角速度 <code>[rad/s]</code>，顺序 <code>[p, q, r]</code>。 |
-| <code>control</code> | <code>Signal</code> | <code>—</code> | 实际控制 <code>[thrust_N, elevator_rad, aileron_rad, rudder_rad]</code>。 |
-| <code>d_lef_rad</code> | <code>Signal</code> | <code>—</code> | 前缘襟翼偏角 <code>[rad]</code>，对应 0~25 deg 行程。 |
+| <code>cfg</code> | <code>F16Config</code> | <code>—</code> | F-16 配置，提供大气模型、几何常数与不确定度上界。 |
 
-**返回**
+> [!NOTE]
+>
+> 输入 `control` 顺序为 `[thrust_N, ele_rad, ail_rad, rud_rad]`；力/力矩装配把系数顺序映射回 FRD `[X, Y, Z]`/`[L, M, N]`。
 
-| 类型 | 说明 |
-| --- | --- |
-| <code>AeroCoefficients</code> | 六分量气动系数 <code>AeroCoefficients</code>。 |
-
-实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:159`
+实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:486`
 
 <a id="aero_loads"></a>
 
@@ -277,26 +269,34 @@ def aero_loads(cfg: F16Config, vel_air_body: Signal, omega_air_body: Signal, alt
 
 实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:424`
 
-<a id="f16aero"></a>
+<a id="hifi_coefficients"></a>
 
-### `F16Aero`
+### `hifi_coefficients`
 
 ```python
-def F16Aero(cfg: F16Config) -> None
+def hifi_coefficients(cfg: F16Config, tas_mps: Signal, alpha_rad: Signal, beta_rad: Signal, omega_body: Signal, control: Signal, d_lef_rad: Signal) -> AeroCoefficients
 ```
 
-由空气相对运动计算含不确定度的 F-16 HIFI 力与力矩。
+由 SI 状态与控制信号计算 HIFI 系数。
 
-六个相对系数扰动遵循导出的 pyf16 顺序 `[CX, CZ, Cm, CY, Cn, Cl]`；零扰动精确保留标称 HIFI 查表结果。
+查表前把弧度换算为度，并按 pyf16 的 LEF、阻尼、副翼、方向舵和 `eta` 修正项组合成总系数。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>cfg</code> | <code>F16Config</code> | <code>—</code> | F-16 配置，提供大气模型、几何常数与不确定度上界。 |
+| <code>cfg</code> | <code>F16Config</code> | <code>—</code> | F-16 配置，提供几何常数与重心纵向位置。 |
+| <code>tas_mps</code> | <code>Signal</code> | <code>—</code> | 真空速 <code>[m/s]</code>。 |
+| <code>alpha_rad</code> | <code>Signal</code> | <code>—</code> | 迎角 <code>[rad]</code>。 |
+| <code>beta_rad</code> | <code>Signal</code> | <code>—</code> | 侧滑角 <code>[rad]</code>。 |
+| <code>omega_body</code> | <code>Signal</code> | <code>—</code> | FRD 机体角速度 <code>[rad/s]</code>，顺序 <code>[p, q, r]</code>。 |
+| <code>control</code> | <code>Signal</code> | <code>—</code> | 实际控制 <code>[thrust_N, elevator_rad, aileron_rad, rudder_rad]</code>。 |
+| <code>d_lef_rad</code> | <code>Signal</code> | <code>—</code> | 前缘襟翼偏角 <code>[rad]</code>，对应 0~25 deg 行程。 |
 
-> [!NOTE]
->
-> 输入 `control` 顺序为 `[thrust_N, ele_rad, ail_rad, rud_rad]`；力/力矩装配把系数顺序映射回 FRD `[X, Y, Z]`/`[L, M, N]`。
+**返回**
 
-实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:486`
+| 类型 | 说明 |
+| --- | --- |
+| <code>AeroCoefficients</code> | 六分量气动系数 <code>AeroCoefficients</code>。 |
+
+实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:159`

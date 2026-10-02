@@ -10,40 +10,10 @@ X 型四旋翼的电机/螺旋桨动力学与气动载荷。
 
 | 名称                                              | 类型 | 定义位置 |
 | ------------------------------------------------- | ---- | -------- |
-| [`QuadRotorMotor`](#quadrotormotor)               | 函数 | 本页     |
 | [`QuadRotorAerodynamics`](#quadrotoraerodynamics) | 函数 | 本页     |
+| [`QuadRotorMotor`](#quadrotormotor)               | 函数 | 本页     |
 
 ## 定义
-
-<a id="quadrotormotor"></a>
-
-### `QuadRotorMotor`
-
-```python
-def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None
-```
-
-把归一化指令映射为 RPM 并施加一阶电机动力学。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>cfg</code> | <code>QuadRotorConfig</code> | <code>_DEFAULT_CONFIG</code> | 四旋翼配置，提供指令与 PWM 区间、PWM 到 RPM 标定表和电机时间常数。 |
-
-> [!NOTE]
->
-> 每个旋翼的指令路径为 `command [-1, 1] -> 名义 PWM -> PWM/RPM 标定表 -> 目标 RPM`，转速按 `d(rpm)/dt = (target_rpm - rpm) / motor_time_constant` 演化。
->
-> FlyRuler 线性插值器会在标定表之外外推，`pwm_saturation_min` 与 `pwm_saturation_max` 限定该外推区间。向低 PWM 外推可用于到达第一个实测运行点以下的电机停车状态，但外推得到的负值会在进入电机动力学前截断为零；状态约束在积分后再提供第二重非负保护。
->
-> 端口：
->
-> - `motor_cmds`：`(4,)` 归一化指令，固定旋翼顺序，取值 `[-1, 1]`。
-> - `motor_rpms`：`(4,)` 非负转速状态，rpm。
-> - `motor_rpms_out`：`(4,)` 状态直通，供气动与传感器使用，rpm。
-
-实现位置：`models/fr_quad/src/fr_quad/blocks/rotor.py:17`
 
 <a id="quadrotoraerodynamics"></a>
 
@@ -77,3 +47,33 @@ def QuadRotorAerodynamics(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None
 > - `moment_body`：`(3,)` 滚转、俯仰与反扭矩力矩，FRD，N*m。
 
 实现位置：`models/fr_quad/src/fr_quad/blocks/rotor.py:83`
+
+<a id="quadrotormotor"></a>
+
+### `QuadRotorMotor`
+
+```python
+def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None
+```
+
+把归一化指令映射为 RPM 并施加一阶电机动力学。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>cfg</code> | <code>QuadRotorConfig</code> | <code>_DEFAULT_CONFIG</code> | 四旋翼配置，提供指令与 PWM 区间、PWM 到 RPM 标定表和电机时间常数。 |
+
+> [!NOTE]
+>
+> 每个旋翼的指令路径为 `command [-1, 1] -> 名义 PWM -> PWM/RPM 标定表 -> 目标 RPM`，转速按 `d(rpm)/dt = (target_rpm - rpm) / motor_time_constant` 演化。
+>
+> FlyRuler 线性插值器会在标定表之外外推，`pwm_saturation_min` 与 `pwm_saturation_max` 限定该外推区间。向低 PWM 外推可用于到达第一个实测运行点以下的电机停车状态，但外推得到的负值会在进入电机动力学前截断为零；状态约束在积分后再提供第二重非负保护。
+>
+> 端口：
+>
+> - `motor_cmds`：`(4,)` 归一化指令，固定旋翼顺序，取值 `[-1, 1]`。
+> - `motor_rpms`：`(4,)` 非负转速状态，rpm。
+> - `motor_rpms_out`：`(4,)` 状态直通，供气动与传感器使用，rpm。
+
+实现位置：`models/fr_quad/src/fr_quad/blocks/rotor.py:17`

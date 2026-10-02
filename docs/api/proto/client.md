@@ -8,41 +8,10 @@
 
 | 名称                                              | 类型 | 定义位置 |
 | ------------------------------------------------- | ---- | -------- |
-| [`create_aircraft_state`](#create_aircraft_state) | 函数 | 本页     |
 | [`FlyRulerClient`](#flyrulerclient)               | 类   | 本页     |
+| [`create_aircraft_state`](#create_aircraft_state) | 函数 | 本页     |
 
 ## 定义
-
-<a id="create_aircraft_state"></a>
-
-### `create_aircraft_state`
-
-```python
-def create_aircraft_state(position: tuple[float, float, float] = (0.0, 0.0, 0.0), velocity: tuple[float, float, float] = (0.0, 0.0, 0.0), attitude: Attitude | None = None, angular_velocity: tuple[float, float, float] = (0.0, 0.0, 0.0), derived: DerivedState | None = None, control_surfaces: ControlSurfaceState | None = None, linear_acceleration_body: tuple[float, float, float] | None = None, propulsors: list[PropulsorState] | None = None) -> AircraftState
-```
-
-创建带默认值的 `AircraftState`，便于脚本化构造。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>position</code> | <code>tuple[float, float, float]</code> | <code>(0.0, 0.0, 0.0)</code> | NED 位置 <code>(x, y, z)</code>，单位 <code>[m]</code>。 |
-| <code>velocity</code> | <code>tuple[float, float, float]</code> | <code>(0.0, 0.0, 0.0)</code> | 机体系 BODY-FRD 速度 <code>(vx, vy, vz)</code>，单位 <code>[m/s]</code>（x 前、y 右、z 下）。 |
-| <code>attitude</code> | <code>Attitude \| None</code> | <code>None</code> | 姿态；<code>None</code> 时使用 <code>Attitude.identity()</code>。 |
-| <code>angular_velocity</code> | <code>tuple[float, float, float]</code> | <code>(0.0, 0.0, 0.0)</code> | 机体系角速度 <code>(p, q, r)</code>，单位 <code>[rad/s]</code>。 |
-| <code>derived</code> | <code>DerivedState \| None</code> | <code>None</code> | 可选的派生状态。 |
-| <code>control_surfaces</code> | <code>ControlSurfaceState \| None</code> | <code>None</code> | 可选的控制面状态。 |
-| <code>linear_acceleration_body</code> | <code>tuple[float, float, float] \| None</code> | <code>None</code> | 可选的机体系线加速度 <code>[m/s^2]</code>。 |
-| <code>propulsors</code> | <code>list[PropulsorState] \| None</code> | <code>None</code> | 可选的推进器状态列表。 |
-
-**返回**
-
-| 类型                       | 说明                                         |
-| -------------------------- | -------------------------------------------- |
-| <code>AircraftState</code> | 构造完成的 <code>AircraftState</code> 实例。 |
-
-实现位置：`packages/fly_ruler_proto/bindings/python/src/fly_ruler_proto_python/client.py:35`
 
 <a id="flyrulerclient"></a>
 
@@ -261,3 +230,34 @@ def close() -> None
 实现位置：`packages/fly_ruler_proto/bindings/python/src/fly_ruler_proto_python/client.py:225`
 
 实现位置：`packages/fly_ruler_proto/bindings/python/src/fly_ruler_proto_python/client.py:76`
+
+<a id="create_aircraft_state"></a>
+
+### `create_aircraft_state`
+
+```python
+def create_aircraft_state(position: tuple[float, float, float] = (0.0, 0.0, 0.0), velocity: tuple[float, float, float] = (0.0, 0.0, 0.0), attitude: Attitude | None = None, angular_velocity: tuple[float, float, float] = (0.0, 0.0, 0.0), derived: DerivedState | None = None, control_surfaces: ControlSurfaceState | None = None, linear_acceleration_body: tuple[float, float, float] | None = None, propulsors: list[PropulsorState] | None = None) -> AircraftState
+```
+
+创建带默认值的 `AircraftState`，便于脚本化构造。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>position</code> | <code>tuple[float, float, float]</code> | <code>(0.0, 0.0, 0.0)</code> | NED 位置 <code>(x, y, z)</code>，单位 <code>[m]</code>。 |
+| <code>velocity</code> | <code>tuple[float, float, float]</code> | <code>(0.0, 0.0, 0.0)</code> | 机体系 BODY-FRD 速度 <code>(vx, vy, vz)</code>，单位 <code>[m/s]</code>（x 前、y 右、z 下）。 |
+| <code>attitude</code> | <code>Attitude \| None</code> | <code>None</code> | 姿态；<code>None</code> 时使用 <code>Attitude.identity()</code>。 |
+| <code>angular_velocity</code> | <code>tuple[float, float, float]</code> | <code>(0.0, 0.0, 0.0)</code> | 机体系角速度 <code>(p, q, r)</code>，单位 <code>[rad/s]</code>。 |
+| <code>derived</code> | <code>DerivedState \| None</code> | <code>None</code> | 可选的派生状态。 |
+| <code>control_surfaces</code> | <code>ControlSurfaceState \| None</code> | <code>None</code> | 可选的控制面状态。 |
+| <code>linear_acceleration_body</code> | <code>tuple[float, float, float] \| None</code> | <code>None</code> | 可选的机体系线加速度 <code>[m/s^2]</code>。 |
+| <code>propulsors</code> | <code>list[PropulsorState] \| None</code> | <code>None</code> | 可选的推进器状态列表。 |
+
+**返回**
+
+| 类型                       | 说明                                         |
+| -------------------------- | -------------------------------------------- |
+| <code>AircraftState</code> | 构造完成的 <code>AircraftState</code> 实例。 |
+
+实现位置：`packages/fly_ruler_proto/bindings/python/src/fly_ruler_proto_python/client.py:35`

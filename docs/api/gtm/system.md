@@ -11,8 +11,8 @@ GTM 顶层接线，使用 NED 导航系与 FRD 机体系。
 | 名称 | 类型 | 定义位置 |
 | --- | --- | --- |
 | [`GTMSystem`](#gtmsystem) | 函数 | 本页 |
-| [`build_initial_state`](#build_initial_state) | 函数 | 本页 |
 | [`build_ground_initial_state`](#build_ground_initial_state) | 函数 | 本页 |
+| [`build_initial_state`](#build_initial_state) | 函数 | 本页 |
 
 ## 定义
 
@@ -37,35 +37,6 @@ def GTMSystem(cfg: GTMConfig = _DEFAULT_CONFIG) -> None
 > 根输入 `u(4,)` 为 `[elevator_deg, aileron_deg, rudder_deg, throttle_percent]`，`d(4,)` 驱动四个 Dryden 滤波器，`n(21,)` 提供标准化传感器噪声。所有随机量都由外部输入，因此零输入下系统是确定性的。`feedback_y` 只含 17 个物理量，刻意不含四个作动器指令遥测通道，便于在内层接入控制器。
 
 实现位置：`models/fr_gtm/src/fr_gtm/system.py:26`
-
-<a id="build_initial_state"></a>
-
-### `build_initial_state`
-
-```python
-def build_initial_state(model: fr.CompiledModel[ArrayT], cfg: GTMConfig = _DEFAULT_CONFIG) -> np.ndarray
-```
-
-用完整路径构建默认的 25 元物理初始状态。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[ArrayT]</code> | <code>—</code> | 编译后的 GTM 模型，提供 <code>x.build</code> 状态索引。 |
-| <code>cfg</code> | <code>GTMConfig</code> | <code>_DEFAULT_CONFIG</code> | GTM 配置；当前实现不读取该参数，保留它是为了统一调用签名。 |
-
-**返回**
-
-| 类型 | 说明 |
-| --- | --- |
-| <code>np.ndarray</code> | np.ndarray: 长度为 25 的浮点状态向量，依次为 13 个刚体状态、4 个 作动器状态与 8 个 Dryden 成形滤波器状态，四元数按标量在前排列。 |
-
-> [!NOTE]
->
-> 默认为机体系 50 m/s 前向速度，姿态与角速率为零，位置在 NED 原点。
-
-实现位置：`models/fr_gtm/src/fr_gtm/system.py:199`
 
 <a id="build_ground_initial_state"></a>
 
@@ -104,3 +75,32 @@ def build_ground_initial_state(model: fr.CompiledModel[ArrayT], cfg: GTMConfig, 
 > `forward_speed_mps` 是水平速度，`sink_rate_mps` 是 NED 下向速度；两者在写入刚体状态前旋转到 FRD，因此带俯仰的停机姿态不会引入额外的爬升或下降率。
 
 实现位置：`models/fr_gtm/src/fr_gtm/system.py:236`
+
+<a id="build_initial_state"></a>
+
+### `build_initial_state`
+
+```python
+def build_initial_state(model: fr.CompiledModel[ArrayT], cfg: GTMConfig = _DEFAULT_CONFIG) -> np.ndarray
+```
+
+用完整路径构建默认的 25 元物理初始状态。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>model</code> | <code>fr.CompiledModel[ArrayT]</code> | <code>—</code> | 编译后的 GTM 模型，提供 <code>x.build</code> 状态索引。 |
+| <code>cfg</code> | <code>GTMConfig</code> | <code>_DEFAULT_CONFIG</code> | GTM 配置；当前实现不读取该参数，保留它是为了统一调用签名。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>np.ndarray</code> | np.ndarray: 长度为 25 的浮点状态向量，依次为 13 个刚体状态、4 个 作动器状态与 8 个 Dryden 成形滤波器状态，四元数按标量在前排列。 |
+
+> [!NOTE]
+>
+> 默认为机体系 50 m/s 前向速度，姿态与角速率为零，位置在 NED 原点。
+
+实现位置：`models/fr_gtm/src/fr_gtm/system.py:199`

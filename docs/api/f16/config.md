@@ -11,13 +11,13 @@ SI、NED/FRD 的 FlyRuler F-16 模型校验配置。
 | 名称                                            | 类型 | 定义位置 |
 | ----------------------------------------------- | ---- | -------- |
 | [`F16AtmosphereModel`](#f16atmospheremodel)     | 属性 | 本页     |
-| [`F16PlantConstants`](#f16plantconstants)       | 类   | 本页     |
+| [`F16Config`](#f16config)                       | 类   | 本页     |
 | [`F16ControlLimits`](#f16controllimits)         | 类   | 本页     |
 | [`F16InitialCondition`](#f16initialcondition)   | 类   | 本页     |
-| [`F16WindConfig`](#f16windconfig)               | 类   | 本页     |
-| [`F16UncertaintyConfig`](#f16uncertaintyconfig) | 类   | 本页     |
+| [`F16PlantConstants`](#f16plantconstants)       | 类   | 本页     |
 | [`F16SensorNoiseConfig`](#f16sensornoiseconfig) | 类   | 本页     |
-| [`F16Config`](#f16config)                       | 类   | 本页     |
+| [`F16UncertaintyConfig`](#f16uncertaintyconfig) | 类   | 本页     |
+| [`F16WindConfig`](#f16windconfig)               | 类   | 本页     |
 
 ## 定义
 
@@ -33,136 +33,134 @@ F16AtmosphereModel = Literal['pyf16', 'atmos76']
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:27`
 
-<a id="f16plantconstants"></a>
+<a id="f16config"></a>
 
-### `F16PlantConstants`
+### `F16Config`
 
 ```python
-class F16PlantConstants(BaseModel)
+class F16Config(BaseModel)
 ```
 
-SI 单位的标称刚体与气动参考常数。
-
-惯量张量在 FRD 机体系下相对质心定义，非对角项保留矩阵的代数符号，而不是存储无符号的惯性积。
+按物理子系统分组的顶层配置。
 
 **属性**
 
 | 名称 | 类型 | 说明 |
 | --- | --- | --- |
-| <code>mass</code> | <code>float</code> | 标称质量 <code>[kg]</code>，须为正。 |
-| <code>b</code> | <code>float</code> | 翼展 <code>[m]</code>，须为正。 |
-| <code>s</code> | <code>float</code> | 机翼参考面积 <code>[m^2]</code>，须为正。 |
-| <code>c_bar</code> | <code>float</code> | 平均气动弦长 <code>[m]</code>，须为正。 |
-| <code>x_cg_r</code> | <code>float</code> | 气动参考点纵向位置，以平均弦长归一化。 |
-| <code>x_cg</code> | <code>float</code> | 实际质心纵向位置，以平均弦长归一化。 |
-| <code>inertia</code> | <code>list[list[float]]</code> | 3x3 FRD 惯量张量 <code>[kg*m^2]</code>。 |
-| <code>inertia_inv</code> | <code>list[list[float]]</code> | 惯量逆矩阵 <code>[1/(kg*m^2)]</code>，留空时由 <code>inertia</code> 求逆。 |
+| <code>constants</code> | <code>F16PlantConstants</code> | 标称刚体与气动参考常数。 |
+| <code>limits</code> | <code>F16ControlLimits</code> | 控制限幅与速率。 |
+| <code>initial</code> | <code>F16InitialCondition</code> | 默认初始条件。 |
+| <code>wind</code> | <code>F16WindConfig</code> | 风与 Dryden 配置。 |
+| <code>ground</code> | <code>GroundContactConfig</code> | 地面接触配置，默认按 JSBSim F-16A 起落架数据换算。 |
+| <code>uncertainty</code> | <code>F16UncertaintyConfig</code> | 相对不确定度上界。 |
+| <code>sensor_noise</code> | <code>F16SensorNoiseConfig</code> | 23 通道传感器噪声尺度。 |
+| <code>atmosphere</code> | <code>F16AtmosphereModel</code> | 空气数据模型，<code>"pyf16"</code>（默认）或 <code>"atmos76"</code>。 |
 
-<a id="f16plantconstants-mass"></a>
+<a id="f16config-constants"></a>
 
-#### `mass`
-
-```python
-mass: float
-```
-
-实现位置：`models/fr_f16/src/fr_f16/config.py:48`
-
-<a id="f16plantconstants-b"></a>
-
-#### `b`
+#### `constants`
 
 ```python
-b: float
+constants: F16PlantConstants = F16PlantConstants()
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:49`
+实现位置：`models/fr_f16/src/fr_f16/config.py:389`
 
-<a id="f16plantconstants-s"></a>
+<a id="f16config-limits"></a>
 
-#### `s`
+#### `limits`
 
 ```python
-s: float
+limits: F16ControlLimits = F16ControlLimits()
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:50`
+实现位置：`models/fr_f16/src/fr_f16/config.py:390`
 
-<a id="f16plantconstants-c_bar"></a>
+<a id="f16config-initial"></a>
 
-#### `c_bar`
+#### `initial`
 
 ```python
-c_bar: float
+initial: F16InitialCondition = F16InitialCondition()
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:51`
+实现位置：`models/fr_f16/src/fr_f16/config.py:391`
 
-<a id="f16plantconstants-x_cg_r"></a>
+<a id="f16config-wind"></a>
 
-#### `x_cg_r`
+#### `wind`
 
 ```python
-x_cg_r: float = 0.35
+wind: F16WindConfig = F16WindConfig()
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:52`
+实现位置：`models/fr_f16/src/fr_f16/config.py:392`
 
-<a id="f16plantconstants-x_cg"></a>
+<a id="f16config-ground"></a>
 
-#### `x_cg`
+#### `ground`
 
 ```python
-x_cg: float = 0.3
+ground: GroundContactConfig = _build_ground_config(F16PlantConstants())
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:53`
+实现位置：`models/fr_f16/src/fr_f16/config.py:393`
 
-<a id="f16plantconstants-inertia"></a>
+<a id="f16config-uncertainty"></a>
 
-#### `inertia`
+#### `uncertainty`
 
 ```python
-inertia: list[list[float]] = [[Inertia.slug_ft2_to_kg_m2(9496.0), 0.0, -Inertia.slug_ft2_to_kg_m2(982.0)], [0.0, Inertia.slug_ft2_to_kg_m2(55814.0), 0.0], [-Inertia.slug_ft2_to_kg_m2(982.0), 0.0, Inertia.slug_ft2_to_kg_m2(63100.0)]]
+uncertainty: F16UncertaintyConfig = F16UncertaintyConfig()
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:54`
+实现位置：`models/fr_f16/src/fr_f16/config.py:396`
 
-<a id="f16plantconstants-inertia_inv"></a>
+<a id="f16config-sensor_noise"></a>
 
-#### `inertia_inv`
+#### `sensor_noise`
 
 ```python
-inertia_inv: list[list[float]] = []
+sensor_noise: F16SensorNoiseConfig = F16SensorNoiseConfig()
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:65`
+实现位置：`models/fr_f16/src/fr_f16/config.py:397`
 
-<a id="f16plantconstants-model_post_init"></a>
+<a id="f16config-atmosphere"></a>
 
-#### `model_post_init`
+#### `atmosphere`
 
 ```python
-def model_post_init(__context: object) -> None
+atmosphere: F16AtmosphereModel
 ```
 
-校验 FRD 惯量张量，并在未提供时求逆。
+实现位置：`models/fr_f16/src/fr_f16/config.py:398`
+
+<a id="f16config-default"></a>
+
+#### `default`
+
+```python
+def default(*, enable_ground: bool = False) -> 'F16Config'
+```
+
+返回默认配置，可选择启用地面接触。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>__context</code> | <code>object</code> | <code>—</code> | pydantic 传入的初始化上下文，本方法不使用。 |
+| <code>enable_ground</code> | <code>bool</code> | <code>False</code> | 为 <code>True</code> 时把 <code>ground.enabled</code> 置为真。 |
 
-**异常**
+**返回**
 
-| 类型                    | 说明                                           |
-| ----------------------- | ---------------------------------------------- |
-| <code>ValueError</code> | 惯量形状不是 3x3、含非有限值、不对称或非正定。 |
+| 类型                     | 说明                                 |
+| ------------------------ | ------------------------------------ |
+| <code>'F16Config'</code> | 新建的 <code>F16Config</code> 实例。 |
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:67`
+实现位置：`models/fr_f16/src/fr_f16/config.py:406`
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:31`
+实现位置：`models/fr_f16/src/fr_f16/config.py:375`
 
 <a id="f16controllimits"></a>
 
@@ -526,120 +524,136 @@ quat: list[float]
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:185`
 
-<a id="f16windconfig"></a>
+<a id="f16plantconstants"></a>
 
-### `F16WindConfig`
+### `F16PlantConstants`
 
 ```python
-class F16WindConfig(BaseModel)
+class F16PlantConstants(BaseModel)
 ```
 
-稳态风、风切变与 Dryden 默认值。
+SI 单位的标称刚体与气动参考常数。
 
-`wind_direction` 是从 NED 正北顺时针量取的弧度。运行时参数可以在不重新编译的情况下调整风速、风向和湍流强度。Dryden 成形滤波器使用植物常数中配置的翼展，并在此保留低/高空标定参数。
+惯量张量在 FRD 机体系下相对质心定义，非对角项保留矩阵的代数符号，而不是存储无符号的惯性积。
 
 **属性**
 
 | 名称 | 类型 | 说明 |
 | --- | --- | --- |
-| <code>runway_altitude</code> | <code>float</code> | NED 参考跑道高度 <code>[m]</code>。 |
-| <code>wind_speed</code> | <code>float</code> | 参考稳态风速 <code>[m/s]</code>，非负。 |
-| <code>wind_direction</code> | <code>float</code> | 平均风向 <code>[rad]</code>，从正北顺时针。 |
-| <code>turbulence_level</code> | <code>float</code> | Dryden 湍流强度，取值范围 0~7。 |
-| <code>wind_speed_low</code> | <code>float</code> | Dryden 低空风速输入 <code>[m/s]</code>，须为正。 |
-| <code>scale_length_high</code> | <code>float</code> | Dryden 高空尺度长度 <code>[m]</code>，须为正。 |
+| <code>mass</code> | <code>float</code> | 标称质量 <code>[kg]</code>，须为正。 |
+| <code>b</code> | <code>float</code> | 翼展 <code>[m]</code>，须为正。 |
+| <code>s</code> | <code>float</code> | 机翼参考面积 <code>[m^2]</code>，须为正。 |
+| <code>c_bar</code> | <code>float</code> | 平均气动弦长 <code>[m]</code>，须为正。 |
+| <code>x_cg_r</code> | <code>float</code> | 气动参考点纵向位置，以平均弦长归一化。 |
+| <code>x_cg</code> | <code>float</code> | 实际质心纵向位置，以平均弦长归一化。 |
+| <code>inertia</code> | <code>list[list[float]]</code> | 3x3 FRD 惯量张量 <code>[kg*m^2]</code>。 |
+| <code>inertia_inv</code> | <code>list[list[float]]</code> | 惯量逆矩阵 <code>[1/(kg*m^2)]</code>，留空时由 <code>inertia</code> 求逆。 |
 
-<a id="f16windconfig-runway_altitude"></a>
+<a id="f16plantconstants-mass"></a>
 
-#### `runway_altitude`
-
-```python
-runway_altitude: float = 0.0
-```
-
-实现位置：`models/fr_f16/src/fr_f16/config.py:248`
-
-<a id="f16windconfig-wind_speed"></a>
-
-#### `wind_speed`
+#### `mass`
 
 ```python
-wind_speed: float
+mass: float
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:249`
+实现位置：`models/fr_f16/src/fr_f16/config.py:48`
 
-<a id="f16windconfig-wind_direction"></a>
+<a id="f16plantconstants-b"></a>
 
-#### `wind_direction`
+#### `b`
 
 ```python
-wind_direction: float = 0.0
+b: float
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:250`
+实现位置：`models/fr_f16/src/fr_f16/config.py:49`
 
-<a id="f16windconfig-turbulence_level"></a>
+<a id="f16plantconstants-s"></a>
 
-#### `turbulence_level`
+#### `s`
 
 ```python
-turbulence_level: float
+s: float
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:251`
+实现位置：`models/fr_f16/src/fr_f16/config.py:50`
 
-<a id="f16windconfig-wind_speed_low"></a>
+<a id="f16plantconstants-c_bar"></a>
 
-#### `wind_speed_low`
+#### `c_bar`
 
 ```python
-wind_speed_low: float
+c_bar: float
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:252`
+实现位置：`models/fr_f16/src/fr_f16/config.py:51`
 
-<a id="f16windconfig-scale_length_high"></a>
+<a id="f16plantconstants-x_cg_r"></a>
 
-#### `scale_length_high`
+#### `x_cg_r`
 
 ```python
-scale_length_high: float
+x_cg_r: float = 0.35
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:255`
+实现位置：`models/fr_f16/src/fr_f16/config.py:52`
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:232`
+<a id="f16plantconstants-x_cg"></a>
 
-<a id="f16uncertaintyconfig"></a>
-
-### `F16UncertaintyConfig`
+#### `x_cg`
 
 ```python
-class F16UncertaintyConfig(BaseModel)
+x_cg: float = 0.3
 ```
 
-运行时无量纲相对扰动共用的上界。
+实现位置：`models/fr_f16/src/fr_f16/config.py:53`
 
-每个不确定度 `delta` 都以 `1 + delta` 缩放标称量，编译后的模型把输入对称裁剪到 `relative_limit`。
+<a id="f16plantconstants-inertia"></a>
 
-**属性**
-
-| 名称 | 类型 | 说明 |
-| --- | --- | --- |
-| <code>relative_limit</code> | <code>float</code> | 相对扰动上界，取值范围 0~0.5 且须为正。 |
-
-<a id="f16uncertaintyconfig-relative_limit"></a>
-
-#### `relative_limit`
+#### `inertia`
 
 ```python
-relative_limit: float
+inertia: list[list[float]] = [[Inertia.slug_ft2_to_kg_m2(9496.0), 0.0, -Inertia.slug_ft2_to_kg_m2(982.0)], [0.0, Inertia.slug_ft2_to_kg_m2(55814.0), 0.0], [-Inertia.slug_ft2_to_kg_m2(982.0), 0.0, Inertia.slug_ft2_to_kg_m2(63100.0)]]
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:268`
+实现位置：`models/fr_f16/src/fr_f16/config.py:54`
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:258`
+<a id="f16plantconstants-inertia_inv"></a>
+
+#### `inertia_inv`
+
+```python
+inertia_inv: list[list[float]] = []
+```
+
+实现位置：`models/fr_f16/src/fr_f16/config.py:65`
+
+<a id="f16plantconstants-model_post_init"></a>
+
+#### `model_post_init`
+
+```python
+def model_post_init(__context: object) -> None
+```
+
+校验 FRD 惯量张量，并在未提供时求逆。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>__context</code> | <code>object</code> | <code>—</code> | pydantic 传入的初始化上下文，本方法不使用。 |
+
+**异常**
+
+| 类型                    | 说明                                           |
+| ----------------------- | ---------------------------------------------- |
+| <code>ValueError</code> | 惯量形状不是 3x3、含非有限值、不对称或非正定。 |
+
+实现位置：`models/fr_f16/src/fr_f16/config.py:67`
+
+实现位置：`models/fr_f16/src/fr_f16/config.py:31`
 
 <a id="f16sensornoiseconfig"></a>
 
@@ -849,131 +863,117 @@ def flat_std() -> list[float]
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:271`
 
-<a id="f16config"></a>
+<a id="f16uncertaintyconfig"></a>
 
-### `F16Config`
+### `F16UncertaintyConfig`
 
 ```python
-class F16Config(BaseModel)
+class F16UncertaintyConfig(BaseModel)
 ```
 
-按物理子系统分组的顶层配置。
+运行时无量纲相对扰动共用的上界。
+
+每个不确定度 `delta` 都以 `1 + delta` 缩放标称量，编译后的模型把输入对称裁剪到 `relative_limit`。
 
 **属性**
 
 | 名称 | 类型 | 说明 |
 | --- | --- | --- |
-| <code>constants</code> | <code>F16PlantConstants</code> | 标称刚体与气动参考常数。 |
-| <code>limits</code> | <code>F16ControlLimits</code> | 控制限幅与速率。 |
-| <code>initial</code> | <code>F16InitialCondition</code> | 默认初始条件。 |
-| <code>wind</code> | <code>F16WindConfig</code> | 风与 Dryden 配置。 |
-| <code>ground</code> | <code>GroundContactConfig</code> | 地面接触配置，默认按 JSBSim F-16A 起落架数据换算。 |
-| <code>uncertainty</code> | <code>F16UncertaintyConfig</code> | 相对不确定度上界。 |
-| <code>sensor_noise</code> | <code>F16SensorNoiseConfig</code> | 23 通道传感器噪声尺度。 |
-| <code>atmosphere</code> | <code>F16AtmosphereModel</code> | 空气数据模型，<code>"pyf16"</code>（默认）或 <code>"atmos76"</code>。 |
+| <code>relative_limit</code> | <code>float</code> | 相对扰动上界，取值范围 0~0.5 且须为正。 |
 
-<a id="f16config-constants"></a>
+<a id="f16uncertaintyconfig-relative_limit"></a>
 
-#### `constants`
+#### `relative_limit`
 
 ```python
-constants: F16PlantConstants = F16PlantConstants()
+relative_limit: float
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:389`
+实现位置：`models/fr_f16/src/fr_f16/config.py:268`
 
-<a id="f16config-limits"></a>
+实现位置：`models/fr_f16/src/fr_f16/config.py:258`
 
-#### `limits`
+<a id="f16windconfig"></a>
+
+### `F16WindConfig`
 
 ```python
-limits: F16ControlLimits = F16ControlLimits()
+class F16WindConfig(BaseModel)
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:390`
+稳态风、风切变与 Dryden 默认值。
 
-<a id="f16config-initial"></a>
+`wind_direction` 是从 NED 正北顺时针量取的弧度。运行时参数可以在不重新编译的情况下调整风速、风向和湍流强度。Dryden 成形滤波器使用植物常数中配置的翼展，并在此保留低/高空标定参数。
 
-#### `initial`
+**属性**
+
+| 名称 | 类型 | 说明 |
+| --- | --- | --- |
+| <code>runway_altitude</code> | <code>float</code> | NED 参考跑道高度 <code>[m]</code>。 |
+| <code>wind_speed</code> | <code>float</code> | 参考稳态风速 <code>[m/s]</code>，非负。 |
+| <code>wind_direction</code> | <code>float</code> | 平均风向 <code>[rad]</code>，从正北顺时针。 |
+| <code>turbulence_level</code> | <code>float</code> | Dryden 湍流强度，取值范围 0~7。 |
+| <code>wind_speed_low</code> | <code>float</code> | Dryden 低空风速输入 <code>[m/s]</code>，须为正。 |
+| <code>scale_length_high</code> | <code>float</code> | Dryden 高空尺度长度 <code>[m]</code>，须为正。 |
+
+<a id="f16windconfig-runway_altitude"></a>
+
+#### `runway_altitude`
 
 ```python
-initial: F16InitialCondition = F16InitialCondition()
+runway_altitude: float = 0.0
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:391`
+实现位置：`models/fr_f16/src/fr_f16/config.py:248`
 
-<a id="f16config-wind"></a>
+<a id="f16windconfig-wind_speed"></a>
 
-#### `wind`
+#### `wind_speed`
 
 ```python
-wind: F16WindConfig = F16WindConfig()
+wind_speed: float
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:392`
+实现位置：`models/fr_f16/src/fr_f16/config.py:249`
 
-<a id="f16config-ground"></a>
+<a id="f16windconfig-wind_direction"></a>
 
-#### `ground`
+#### `wind_direction`
 
 ```python
-ground: GroundContactConfig = _build_ground_config(F16PlantConstants())
+wind_direction: float = 0.0
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:393`
+实现位置：`models/fr_f16/src/fr_f16/config.py:250`
 
-<a id="f16config-uncertainty"></a>
+<a id="f16windconfig-turbulence_level"></a>
 
-#### `uncertainty`
+#### `turbulence_level`
 
 ```python
-uncertainty: F16UncertaintyConfig = F16UncertaintyConfig()
+turbulence_level: float
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:396`
+实现位置：`models/fr_f16/src/fr_f16/config.py:251`
 
-<a id="f16config-sensor_noise"></a>
+<a id="f16windconfig-wind_speed_low"></a>
 
-#### `sensor_noise`
+#### `wind_speed_low`
 
 ```python
-sensor_noise: F16SensorNoiseConfig = F16SensorNoiseConfig()
+wind_speed_low: float
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:397`
+实现位置：`models/fr_f16/src/fr_f16/config.py:252`
 
-<a id="f16config-atmosphere"></a>
+<a id="f16windconfig-scale_length_high"></a>
 
-#### `atmosphere`
+#### `scale_length_high`
 
 ```python
-atmosphere: F16AtmosphereModel
+scale_length_high: float
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/config.py:398`
+实现位置：`models/fr_f16/src/fr_f16/config.py:255`
 
-<a id="f16config-default"></a>
-
-#### `default`
-
-```python
-def default(*, enable_ground: bool = False) -> 'F16Config'
-```
-
-返回默认配置，可选择启用地面接触。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>enable_ground</code> | <code>bool</code> | <code>False</code> | 为 <code>True</code> 时把 <code>ground.enabled</code> 置为真。 |
-
-**返回**
-
-| 类型                     | 说明                                 |
-| ------------------------ | ------------------------------------ |
-| <code>'F16Config'</code> | 新建的 <code>F16Config</code> 实例。 |
-
-实现位置：`models/fr_f16/src/fr_f16/config.py:406`
-
-实现位置：`models/fr_f16/src/fr_f16/config.py:375`
+实现位置：`models/fr_f16/src/fr_f16/config.py:232`

@@ -10,216 +10,80 @@ FlyRuler eVTOL 模型的配置定义。
 
 | 名称                                              | 类型 | 定义位置 |
 | ------------------------------------------------- | ---- | -------- |
-| [`eVTOLPlantConstants`](#evtolplantconstants)     | 类   | 本页     |
+| [`eVTOLConfig`](#evtolconfig)                     | 类   | 本页     |
 | [`eVTOLControlLimits`](#evtolcontrollimits)       | 类   | 本页     |
 | [`eVTOLInitialCondition`](#evtolinitialcondition) | 类   | 本页     |
-| [`eVTOLConfig`](#evtolconfig)                     | 类   | 本页     |
+| [`eVTOLPlantConstants`](#evtolplantconstants)     | 类   | 本页     |
 
 ## 定义
 
-<a id="evtolplantconstants"></a>
+<a id="evtolconfig"></a>
 
-### `eVTOLPlantConstants`
+### `eVTOLConfig`
 
 ```python
-class eVTOLPlantConstants(BaseModel)
+class eVTOLConfig(BaseModel)
 ```
 
-eVTOL 的质量、几何、惯量与推进常量，全部采用 SI 单位。
+eVTOL 顶层配置，汇总常量、限幅与初始条件。
 
 **属性**
 
 | 名称 | 类型 | 说明 |
 | --- | --- | --- |
-| <code>mass</code> | <code>float</code> | 整机质量，单位 kg，默认 20.97。 |
-| <code>b</code> | <code>float</code> | 机翼展长，单位 m，默认 2.930。 |
-| <code>s</code> | <code>float</code> | 机翼参考面积，单位 m²，默认 0.97402。 |
-| <code>c</code> | <code>float</code> | 平均气动弦长，单位 m，默认 0.341。 |
-| <code>inertia</code> | <code>list[list[float]]</code> | 3×3 惯量张量，单位 kg·m²，对角项为 4.1/6.2/8.7；惯量积取 <code>Ixz = 0.1</code>，矩阵非对角元按航空惯例写成 <code>-Ixz = -0.1</code>，与 <code>fr_f16</code>、<code>fr_gtm</code> 的写法一致。 |
-| <code>inertia_inv</code> | <code>list[list[float]]</code> | 3×3 惯量逆矩阵，单位 1/(kg·m²)；默认空列表，由 <code>model_post_init</code> 对 <code>inertia</code> 求逆后填入。 |
-| <code>Cp</code> | <code>float</code> | 模型系数，无量纲，默认 2。 |
-| <code>alpha0</code> | <code>float</code> | 迎角常量，单位 rad，默认 15°。 |
-| <code>M</code> | <code>float</code> | 模型系数，无量纲，默认 30。 |
-| <code>tau_eng</code> | <code>float</code> | 发动机一阶滞后时间常数，单位 s，默认 1/6。 |
-| <code>D</code> | <code>list[float]</code> | 5 个旋翼的直径，单位 m，默认依次为 24/24/24/24/20 in 的换算值。 |
-| <code>Tmax</code> | <code>list[float]</code> | 5 个旋翼的最大推力，单位 N，默认依次为 9.466/9.466/9.466/9.466/11.501 kgf 的换算值。 |
-| <code>Tmin</code> | <code>list[float]</code> | 5 个旋翼的最小推力，单位 N，默认全为 0。 |
-| <code>CT</code> | <code>list[float]</code> | 5 个旋翼的推力系数，无量纲，默认全为 0.9。 |
-| <code>RPMMax</code> | <code>float \| None</code> | 最大转速，单位 rpm；默认 None 表示推进数据缺失、暂不可用。 |
+| <code>constants</code> | <code>eVTOLPlantConstants</code> | 机体与推进常量，默认取 <code>eVTOLPlantConstants</code>。 |
+| <code>limits</code> | <code>eVTOLControlLimits</code> | 四通道控制限幅，默认取 <code>eVTOLControlLimits</code>。 |
+| <code>initial</code> | <code>eVTOLInitialCondition</code> | 初始条件，默认取 <code>eVTOLInitialCondition</code>。 |
 
-> [!NOTE]
->
-> `inertia_inv` 由 `model_post_init` 在构造时自动求逆填充；单独改写 `inertia` 会使两者不一致。
->
-> `Tmax`/`Tmin` 直接以 N 给出，足以定义推力上下限；`CT` 与 `D` 是尚未接入的「转速→推力」路径所需的系数，`RPMMax = None` 表示该路径暂不可用。因此该字段组合自洽：直接读取 `Tmax`/`Tmin` 的消费者不依赖 `RPMMax`，只有走转速换算的消费者才需要显式设置 `RPMMax`。
+<a id="evtolconfig-constants"></a>
 
-<a id="evtolplantconstants-mass"></a>
-
-#### `mass`
+#### `constants`
 
 ```python
-mass: float = 20.97
+constants: eVTOLPlantConstants = eVTOLPlantConstants()
 ```
 
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:49`
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:251`
 
-<a id="evtolplantconstants-b"></a>
+<a id="evtolconfig-limits"></a>
 
-#### `b`
+#### `limits`
 
 ```python
-b: float = 2.93
+limits: eVTOLControlLimits = eVTOLControlLimits()
 ```
 
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:50`
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:252`
 
-<a id="evtolplantconstants-s"></a>
+<a id="evtolconfig-initial"></a>
 
-#### `s`
+#### `initial`
 
 ```python
-s: float = 0.97402
+initial: eVTOLInitialCondition = eVTOLInitialCondition()
 ```
 
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:51`
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:253`
 
-<a id="evtolplantconstants-c"></a>
+<a id="evtolconfig-default"></a>
 
-#### `c`
+#### `default`
 
 ```python
-c: float = 0.341
+def default() -> 'eVTOLConfig'
 ```
 
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:52`
+构造一份各字段均取默认值的配置。
 
-<a id="evtolplantconstants-inertia"></a>
+**返回**
 
-#### `inertia`
+| 类型                       | 说明                                 |
+| -------------------------- | ------------------------------------ |
+| <code>'eVTOLConfig'</code> | 新的 <code>eVTOLConfig</code> 实例。 |
 
-```python
-inertia: list[list[float]] = [[4.1, 0.0, -0.1], [0.0, 6.2, 0.0], [-0.1, 0.0, 8.7]]
-```
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:255`
 
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:55`
-
-<a id="evtolplantconstants-inertia_inv"></a>
-
-#### `inertia_inv`
-
-```python
-inertia_inv: list[list[float]] = []
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:62`
-
-<a id="evtolplantconstants-cp"></a>
-
-#### `Cp`
-
-```python
-Cp: float = 2
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:63`
-
-<a id="evtolplantconstants-alpha0"></a>
-
-#### `alpha0`
-
-```python
-alpha0: float = Angle.deg_to_rad(15)
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:64`
-
-<a id="evtolplantconstants-m"></a>
-
-#### `M`
-
-```python
-M: float = 30
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:65`
-
-<a id="evtolplantconstants-tau_eng"></a>
-
-#### `tau_eng`
-
-```python
-tau_eng: float = 1 / 6
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:67`
-
-<a id="evtolplantconstants-d"></a>
-
-#### `D`
-
-```python
-D: list[float] = list(map(Length.in_to_m, [24.0, 24.0, 24.0, 24.0, 20.0]))
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:68`
-
-<a id="evtolplantconstants-tmax"></a>
-
-#### `Tmax`
-
-```python
-Tmax: list[float] = [9.466 * 9.8, 9.466 * 9.8, 9.466 * 9.8, 9.466 * 9.8, 11.501 * 9.8]
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:73`
-
-<a id="evtolplantconstants-tmin"></a>
-
-#### `Tmin`
-
-```python
-Tmin: list[float] = [0.0] * 5
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:82`
-
-<a id="evtolplantconstants-ct"></a>
-
-#### `CT`
-
-```python
-CT: list[float] = [0.9] * 5
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:83`
-
-<a id="evtolplantconstants-rpmmax"></a>
-
-#### `RPMMax`
-
-```python
-RPMMax: float | None = None
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:84`
-
-<a id="evtolplantconstants-model_post_init"></a>
-
-#### `model_post_init`
-
-```python
-def model_post_init(__context: object) -> None
-```
-
-在字段初始化后填充惯量逆矩阵。
-
-> [!NOTE]
->
-> 仅当 `inertia_inv` 为空时执行求逆，显式传入的 `inertia_inv` 不会被覆盖。
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:86`
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:15`
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:242`
 
 <a id="evtolcontrollimits"></a>
 
@@ -585,70 +449,206 @@ quat: list[float]
 
 实现位置：`models/fr_evtol/src/fr_evtol/config.py:200`
 
-<a id="evtolconfig"></a>
+<a id="evtolplantconstants"></a>
 
-### `eVTOLConfig`
+### `eVTOLPlantConstants`
 
 ```python
-class eVTOLConfig(BaseModel)
+class eVTOLPlantConstants(BaseModel)
 ```
 
-eVTOL 顶层配置，汇总常量、限幅与初始条件。
+eVTOL 的质量、几何、惯量与推进常量，全部采用 SI 单位。
 
 **属性**
 
 | 名称 | 类型 | 说明 |
 | --- | --- | --- |
-| <code>constants</code> | <code>eVTOLPlantConstants</code> | 机体与推进常量，默认取 <code>eVTOLPlantConstants</code>。 |
-| <code>limits</code> | <code>eVTOLControlLimits</code> | 四通道控制限幅，默认取 <code>eVTOLControlLimits</code>。 |
-| <code>initial</code> | <code>eVTOLInitialCondition</code> | 初始条件，默认取 <code>eVTOLInitialCondition</code>。 |
+| <code>mass</code> | <code>float</code> | 整机质量，单位 kg，默认 20.97。 |
+| <code>b</code> | <code>float</code> | 机翼展长，单位 m，默认 2.930。 |
+| <code>s</code> | <code>float</code> | 机翼参考面积，单位 m²，默认 0.97402。 |
+| <code>c</code> | <code>float</code> | 平均气动弦长，单位 m，默认 0.341。 |
+| <code>inertia</code> | <code>list[list[float]]</code> | 3×3 惯量张量，单位 kg·m²，对角项为 4.1/6.2/8.7；惯量积取 <code>Ixz = 0.1</code>，矩阵非对角元按航空惯例写成 <code>-Ixz = -0.1</code>，与 <code>fr_f16</code>、<code>fr_gtm</code> 的写法一致。 |
+| <code>inertia_inv</code> | <code>list[list[float]]</code> | 3×3 惯量逆矩阵，单位 1/(kg·m²)；默认空列表，由 <code>model_post_init</code> 对 <code>inertia</code> 求逆后填入。 |
+| <code>Cp</code> | <code>float</code> | 模型系数，无量纲，默认 2。 |
+| <code>alpha0</code> | <code>float</code> | 迎角常量，单位 rad，默认 15°。 |
+| <code>M</code> | <code>float</code> | 模型系数，无量纲，默认 30。 |
+| <code>tau_eng</code> | <code>float</code> | 发动机一阶滞后时间常数，单位 s，默认 1/6。 |
+| <code>D</code> | <code>list[float]</code> | 5 个旋翼的直径，单位 m，默认依次为 24/24/24/24/20 in 的换算值。 |
+| <code>Tmax</code> | <code>list[float]</code> | 5 个旋翼的最大推力，单位 N，默认依次为 9.466/9.466/9.466/9.466/11.501 kgf 的换算值。 |
+| <code>Tmin</code> | <code>list[float]</code> | 5 个旋翼的最小推力，单位 N，默认全为 0。 |
+| <code>CT</code> | <code>list[float]</code> | 5 个旋翼的推力系数，无量纲，默认全为 0.9。 |
+| <code>RPMMax</code> | <code>float \| None</code> | 最大转速，单位 rpm；默认 None 表示推进数据缺失、暂不可用。 |
 
-<a id="evtolconfig-constants"></a>
+> [!NOTE]
+>
+> `inertia_inv` 由 `model_post_init` 在构造时自动求逆填充；单独改写 `inertia` 会使两者不一致。
+>
+> `Tmax`/`Tmin` 直接以 N 给出，足以定义推力上下限；`CT` 与 `D` 是尚未接入的「转速→推力」路径所需的系数，`RPMMax = None` 表示该路径暂不可用。因此该字段组合自洽：直接读取 `Tmax`/`Tmin` 的消费者不依赖 `RPMMax`，只有走转速换算的消费者才需要显式设置 `RPMMax`。
 
-#### `constants`
+<a id="evtolplantconstants-mass"></a>
 
-```python
-constants: eVTOLPlantConstants = eVTOLPlantConstants()
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:251`
-
-<a id="evtolconfig-limits"></a>
-
-#### `limits`
-
-```python
-limits: eVTOLControlLimits = eVTOLControlLimits()
-```
-
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:252`
-
-<a id="evtolconfig-initial"></a>
-
-#### `initial`
+#### `mass`
 
 ```python
-initial: eVTOLInitialCondition = eVTOLInitialCondition()
+mass: float = 20.97
 ```
 
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:253`
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:49`
 
-<a id="evtolconfig-default"></a>
+<a id="evtolplantconstants-b"></a>
 
-#### `default`
+#### `b`
 
 ```python
-def default() -> 'eVTOLConfig'
+b: float = 2.93
 ```
 
-构造一份各字段均取默认值的配置。
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:50`
 
-**返回**
+<a id="evtolplantconstants-s"></a>
 
-| 类型                       | 说明                                 |
-| -------------------------- | ------------------------------------ |
-| <code>'eVTOLConfig'</code> | 新的 <code>eVTOLConfig</code> 实例。 |
+#### `s`
 
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:255`
+```python
+s: float = 0.97402
+```
 
-实现位置：`models/fr_evtol/src/fr_evtol/config.py:242`
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:51`
+
+<a id="evtolplantconstants-c"></a>
+
+#### `c`
+
+```python
+c: float = 0.341
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:52`
+
+<a id="evtolplantconstants-inertia"></a>
+
+#### `inertia`
+
+```python
+inertia: list[list[float]] = [[4.1, 0.0, -0.1], [0.0, 6.2, 0.0], [-0.1, 0.0, 8.7]]
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:55`
+
+<a id="evtolplantconstants-inertia_inv"></a>
+
+#### `inertia_inv`
+
+```python
+inertia_inv: list[list[float]] = []
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:62`
+
+<a id="evtolplantconstants-cp"></a>
+
+#### `Cp`
+
+```python
+Cp: float = 2
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:63`
+
+<a id="evtolplantconstants-alpha0"></a>
+
+#### `alpha0`
+
+```python
+alpha0: float = Angle.deg_to_rad(15)
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:64`
+
+<a id="evtolplantconstants-m"></a>
+
+#### `M`
+
+```python
+M: float = 30
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:65`
+
+<a id="evtolplantconstants-tau_eng"></a>
+
+#### `tau_eng`
+
+```python
+tau_eng: float = 1 / 6
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:67`
+
+<a id="evtolplantconstants-d"></a>
+
+#### `D`
+
+```python
+D: list[float] = list(map(Length.in_to_m, [24.0, 24.0, 24.0, 24.0, 20.0]))
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:68`
+
+<a id="evtolplantconstants-tmax"></a>
+
+#### `Tmax`
+
+```python
+Tmax: list[float] = [9.466 * 9.8, 9.466 * 9.8, 9.466 * 9.8, 9.466 * 9.8, 11.501 * 9.8]
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:73`
+
+<a id="evtolplantconstants-tmin"></a>
+
+#### `Tmin`
+
+```python
+Tmin: list[float] = [0.0] * 5
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:82`
+
+<a id="evtolplantconstants-ct"></a>
+
+#### `CT`
+
+```python
+CT: list[float] = [0.9] * 5
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:83`
+
+<a id="evtolplantconstants-rpmmax"></a>
+
+#### `RPMMax`
+
+```python
+RPMMax: float | None = None
+```
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:84`
+
+<a id="evtolplantconstants-model_post_init"></a>
+
+#### `model_post_init`
+
+```python
+def model_post_init(__context: object) -> None
+```
+
+在字段初始化后填充惯量逆矩阵。
+
+> [!NOTE]
+>
+> 仅当 `inertia_inv` 为空时执行求逆，显式传入的 `inertia_inv` 不会被覆盖。
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:86`
+
+实现位置：`models/fr_evtol/src/fr_evtol/config.py:15`

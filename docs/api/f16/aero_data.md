@@ -10,70 +10,15 @@
 
 | 名称                          | 类型 | 定义位置 |
 | ----------------------------- | ---- | -------- |
-| [`load_vector`](#load_vector) | 函数 | 本页     |
-| [`load_table`](#load_table)   | 函数 | 本页     |
 | [`ALPHA1`](#alpha1)           | 属性 | 本页     |
 | [`ALPHA2`](#alpha2)           | 属性 | 本页     |
 | [`BETA1`](#beta1)             | 属性 | 本页     |
 | [`DH1`](#dh1)                 | 属性 | 本页     |
 | [`DH2`](#dh2)                 | 属性 | 本页     |
+| [`load_table`](#load_table)   | 函数 | 本页     |
+| [`load_vector`](#load_vector) | 函数 | 本页     |
 
 ## 定义
-
-<a id="load_vector"></a>
-
-### `load_vector`
-
-```python
-def load_vector(name: str) -> NDArray[np.float64]
-```
-
-从包资源读取一维 `.dat` 向量。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>name</code> | <code>str</code> | <code>—</code> | 资源文件名，例如 <code>"ALPHA1.dat"</code>。 |
-
-**返回**
-
-| 类型 | 说明 |
-| --- | --- |
-| <code>NDArray[np.float64]</code> | 按空白分隔解析出的一维 <code>float64</code> 数组。 |
-
-实现位置：`models/fr_f16/src/fr_f16/aero_data.py:16`
-
-<a id="load_table"></a>
-
-### `load_table`
-
-```python
-def load_table(name: str, shape: tuple[int, ...]) -> NDArray[np.float64]
-```
-
-按源 C 代码的列主序约定读取 pyf16 张量。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>name</code> | <code>str</code> | <code>—</code> | 资源文件名，例如 <code>"CX0120_ALPHA1_BETA1_DH1_201.dat"</code>。 |
-| <code>shape</code> | <code>tuple[int, ...]</code> | <code>—</code> | 目标张量形状，其元素总数必须等于表值个数。 |
-
-**返回**
-
-| 类型 | 说明 |
-| --- | --- |
-| <code>NDArray[np.float64]</code> | 形状为 <code>shape</code> 的 <code>float64</code> 数组，按 <code>order="F"</code> 重排。 |
-
-**异常**
-
-| 类型                    | 说明                                             |
-| ----------------------- | ------------------------------------------------ |
-| <code>ValueError</code> | 表值个数与 <code>shape</code> 的元素总数不一致。 |
-
-实现位置：`models/fr_f16/src/fr_f16/aero_data.py:31`
 
 <a id="alpha1"></a>
 
@@ -134,3 +79,58 @@ DH2 = 'DH2.dat'
 升降舵偏度坐标轴，`-25`~`25` deg，3 个点，用于稀疏的偏航/滚转表。
 
 实现位置：`models/fr_f16/src/fr_f16/aero_data.py:61`
+
+<a id="load_table"></a>
+
+### `load_table`
+
+```python
+def load_table(name: str, shape: tuple[int, ...]) -> NDArray[np.float64]
+```
+
+按源 C 代码的列主序约定读取 pyf16 张量。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>name</code> | <code>str</code> | <code>—</code> | 资源文件名，例如 <code>"CX0120_ALPHA1_BETA1_DH1_201.dat"</code>。 |
+| <code>shape</code> | <code>tuple[int, ...]</code> | <code>—</code> | 目标张量形状，其元素总数必须等于表值个数。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>NDArray[np.float64]</code> | 形状为 <code>shape</code> 的 <code>float64</code> 数组，按 <code>order="F"</code> 重排。 |
+
+**异常**
+
+| 类型                    | 说明                                             |
+| ----------------------- | ------------------------------------------------ |
+| <code>ValueError</code> | 表值个数与 <code>shape</code> 的元素总数不一致。 |
+
+实现位置：`models/fr_f16/src/fr_f16/aero_data.py:31`
+
+<a id="load_vector"></a>
+
+### `load_vector`
+
+```python
+def load_vector(name: str) -> NDArray[np.float64]
+```
+
+从包资源读取一维 `.dat` 向量。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>name</code> | <code>str</code> | <code>—</code> | 资源文件名，例如 <code>"ALPHA1.dat"</code>。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>NDArray[np.float64]</code> | 按空白分隔解析出的一维 <code>float64</code> 数组。 |
+
+实现位置：`models/fr_f16/src/fr_f16/aero_data.py:16`

@@ -10,206 +10,12 @@ fr_quad 的校验配置模型与 TOML 加载器。
 
 | 名称                                      | 类型 | 定义位置 |
 | ----------------------------------------- | ---- | -------- |
-| [`UncertaintyConfig`](#uncertaintyconfig) | 类   | 本页     |
-| [`SensorNoiseConfig`](#sensornoiseconfig) | 类   | 本页     |
 | [`QuadRotorConfig`](#quadrotorconfig)     | 类   | 本页     |
+| [`SensorNoiseConfig`](#sensornoiseconfig) | 类   | 本页     |
+| [`UncertaintyConfig`](#uncertaintyconfig) | 类   | 本页     |
 | [`load_config`](#load_config)             | 函数 | 本页     |
 
 ## 定义
-
-<a id="uncertaintyconfig"></a>
-
-### `UncertaintyConfig`
-
-```python
-class UncertaintyConfig(BaseModel)
-```
-
-运行时无量纲参数扰动的统一上界。
-
-扰动 `delta` 把标称值缩放为 `1 + delta`；实际参数端口由质量块与气动块声明。
-
-**属性**
-
-| 名称 | 类型 | 说明 |
-| --- | --- | --- |
-| <code>relative_limit</code> | <code>float</code> | 扰动绝对值上界，无量纲，取值 <code>(0, 0.5]</code>，默认 0.5。 |
-
-<a id="uncertaintyconfig-relative_limit"></a>
-
-#### `relative_limit`
-
-```python
-relative_limit: float
-```
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:62`
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:53`
-
-<a id="sensornoiseconfig"></a>
-
-### `SensorNoiseConfig`
-
-```python
-class SensorNoiseConfig(BaseModel)
-```
-
-外部 19 通道噪声向量的 1σ 缩放系数。
-
-模型自身不生成随机值，而是接收标准化样本并按 `measurement = truth + std * sample` 计算测量值。位置与速度位于 NED，欧拉角、陀螺与比力遵循 FRD 约定。
-
-**属性**
-
-| 名称 | 类型 | 说明 |
-| --- | --- | --- |
-| <code>position_std</code> | <code>list[float]</code> | NED 位置 1σ，<code>(3,)</code>，m，逐元素非负，默认 <code>[0.05, 0.05, 0.10]</code>。 |
-| <code>velocity_std</code> | <code>list[float]</code> | NED 速度 1σ，<code>(3,)</code>，m/s，逐元素非负，默认 <code>[0.02] * 3</code>。 |
-| <code>euler_std</code> | <code>list[float]</code> | FRD 欧拉角 1σ，<code>(3,)</code>，rad，逐元素非负，默认 <code>[0.002] * 3</code>。 |
-| <code>gyro_std</code> | <code>list[float]</code> | FRD 机体角速度 1σ，<code>(3,)</code>，rad/s，逐元素非负，默认 <code>[0.001] * 3</code>。 |
-| <code>specific_force_std</code> | <code>list[float]</code> | FRD 比力 1σ，<code>(3,)</code>，m/s^2，逐元素非负，默认 <code>[0.02] * 3</code>。 |
-| <code>rpm_std</code> | <code>list[float]</code> | 四个旋翼转速 1σ，<code>(4,)</code>，rpm，逐元素非负，默认 <code>[5.0] * 4</code>。 |
-
-<a id="sensornoiseconfig-position_std"></a>
-
-#### `position_std`
-
-```python
-position_std: list[float] = [0.05, 0.05, 0.1]
-```
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:84`
-
-<a id="sensornoiseconfig-velocity_std"></a>
-
-#### `velocity_std`
-
-```python
-velocity_std: list[float] = [0.02] * 3
-```
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:85`
-
-<a id="sensornoiseconfig-euler_std"></a>
-
-#### `euler_std`
-
-```python
-euler_std: list[float] = [0.002] * 3
-```
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:86`
-
-<a id="sensornoiseconfig-gyro_std"></a>
-
-#### `gyro_std`
-
-```python
-gyro_std: list[float] = [0.001] * 3
-```
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:87`
-
-<a id="sensornoiseconfig-specific_force_std"></a>
-
-#### `specific_force_std`
-
-```python
-specific_force_std: list[float] = [0.02] * 3
-```
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:88`
-
-<a id="sensornoiseconfig-rpm_std"></a>
-
-#### `rpm_std`
-
-```python
-rpm_std: list[float] = [5.0] * 4
-```
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:89`
-
-<a id="sensornoiseconfig-validate_vector3_std"></a>
-
-#### `validate_vector3_std`
-
-```python
-def validate_vector3_std(value: list[float]) -> list[float]
-```
-
-校验三维标准差向量由 3 个有限的非负值组成。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>value</code> | <code>list[float]</code> | <code>—</code> | 待校验的标准差列表。 |
-
-**返回**
-
-| 类型                     | 说明               |
-| ------------------------ | ------------------ |
-| <code>list[float]</code> | 通过校验的原列表。 |
-
-**异常**
-
-| 类型                    | 说明                               |
-| ----------------------- | ---------------------------------- |
-| <code>ValueError</code> | 长度不为 3，或存在非有限值、负值。 |
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:91`
-
-<a id="sensornoiseconfig-validate_rpm_std"></a>
-
-#### `validate_rpm_std`
-
-```python
-def validate_rpm_std(value: list[float]) -> list[float]
-```
-
-校验四个旋翼转速的标准差向量由 4 个有限的非负值组成。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>value</code> | <code>list[float]</code> | <code>—</code> | 待校验的标准差列表。 |
-
-**返回**
-
-| 类型                     | 说明               |
-| ------------------------ | ------------------ |
-| <code>list[float]</code> | 通过校验的原列表。 |
-
-**异常**
-
-| 类型                    | 说明                               |
-| ----------------------- | ---------------------------------- |
-| <code>ValueError</code> | 长度不为 4，或存在非有限值、负值。 |
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:120`
-
-<a id="sensornoiseconfig-flat_std"></a>
-
-#### `flat_std`
-
-```python
-def flat_std() -> list[float]
-```
-
-按公开传感器向量顺序返回各通道标准差。
-
-**返回**
-
-| 类型 | 说明 |
-| --- | --- |
-| <code>list[float]</code> | <code>(19,)</code> 标准差列表，通道顺序为位置 <code>0:3</code>、速度 <code>3:6</code>、欧拉角 |
-| <code>list[float]</code> | <code>6:9</code>、角速度 <code>9:12</code>、比力 <code>12:15</code> 和旋翼转速 <code>15:19</code>。 |
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:141`
-
-实现位置：`models/fr_quad/src/fr_quad/config.py:65`
 
 <a id="quadrotorconfig"></a>
 
@@ -528,6 +334,200 @@ def model_post_init(__context: object) -> None
 实现位置：`models/fr_quad/src/fr_quad/config.py:300`
 
 实现位置：`models/fr_quad/src/fr_quad/config.py:159`
+
+<a id="sensornoiseconfig"></a>
+
+### `SensorNoiseConfig`
+
+```python
+class SensorNoiseConfig(BaseModel)
+```
+
+外部 19 通道噪声向量的 1σ 缩放系数。
+
+模型自身不生成随机值，而是接收标准化样本并按 `measurement = truth + std * sample` 计算测量值。位置与速度位于 NED，欧拉角、陀螺与比力遵循 FRD 约定。
+
+**属性**
+
+| 名称 | 类型 | 说明 |
+| --- | --- | --- |
+| <code>position_std</code> | <code>list[float]</code> | NED 位置 1σ，<code>(3,)</code>，m，逐元素非负，默认 <code>[0.05, 0.05, 0.10]</code>。 |
+| <code>velocity_std</code> | <code>list[float]</code> | NED 速度 1σ，<code>(3,)</code>，m/s，逐元素非负，默认 <code>[0.02] * 3</code>。 |
+| <code>euler_std</code> | <code>list[float]</code> | FRD 欧拉角 1σ，<code>(3,)</code>，rad，逐元素非负，默认 <code>[0.002] * 3</code>。 |
+| <code>gyro_std</code> | <code>list[float]</code> | FRD 机体角速度 1σ，<code>(3,)</code>，rad/s，逐元素非负，默认 <code>[0.001] * 3</code>。 |
+| <code>specific_force_std</code> | <code>list[float]</code> | FRD 比力 1σ，<code>(3,)</code>，m/s^2，逐元素非负，默认 <code>[0.02] * 3</code>。 |
+| <code>rpm_std</code> | <code>list[float]</code> | 四个旋翼转速 1σ，<code>(4,)</code>，rpm，逐元素非负，默认 <code>[5.0] * 4</code>。 |
+
+<a id="sensornoiseconfig-position_std"></a>
+
+#### `position_std`
+
+```python
+position_std: list[float] = [0.05, 0.05, 0.1]
+```
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:84`
+
+<a id="sensornoiseconfig-velocity_std"></a>
+
+#### `velocity_std`
+
+```python
+velocity_std: list[float] = [0.02] * 3
+```
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:85`
+
+<a id="sensornoiseconfig-euler_std"></a>
+
+#### `euler_std`
+
+```python
+euler_std: list[float] = [0.002] * 3
+```
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:86`
+
+<a id="sensornoiseconfig-gyro_std"></a>
+
+#### `gyro_std`
+
+```python
+gyro_std: list[float] = [0.001] * 3
+```
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:87`
+
+<a id="sensornoiseconfig-specific_force_std"></a>
+
+#### `specific_force_std`
+
+```python
+specific_force_std: list[float] = [0.02] * 3
+```
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:88`
+
+<a id="sensornoiseconfig-rpm_std"></a>
+
+#### `rpm_std`
+
+```python
+rpm_std: list[float] = [5.0] * 4
+```
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:89`
+
+<a id="sensornoiseconfig-validate_vector3_std"></a>
+
+#### `validate_vector3_std`
+
+```python
+def validate_vector3_std(value: list[float]) -> list[float]
+```
+
+校验三维标准差向量由 3 个有限的非负值组成。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>value</code> | <code>list[float]</code> | <code>—</code> | 待校验的标准差列表。 |
+
+**返回**
+
+| 类型                     | 说明               |
+| ------------------------ | ------------------ |
+| <code>list[float]</code> | 通过校验的原列表。 |
+
+**异常**
+
+| 类型                    | 说明                               |
+| ----------------------- | ---------------------------------- |
+| <code>ValueError</code> | 长度不为 3，或存在非有限值、负值。 |
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:91`
+
+<a id="sensornoiseconfig-validate_rpm_std"></a>
+
+#### `validate_rpm_std`
+
+```python
+def validate_rpm_std(value: list[float]) -> list[float]
+```
+
+校验四个旋翼转速的标准差向量由 4 个有限的非负值组成。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>value</code> | <code>list[float]</code> | <code>—</code> | 待校验的标准差列表。 |
+
+**返回**
+
+| 类型                     | 说明               |
+| ------------------------ | ------------------ |
+| <code>list[float]</code> | 通过校验的原列表。 |
+
+**异常**
+
+| 类型                    | 说明                               |
+| ----------------------- | ---------------------------------- |
+| <code>ValueError</code> | 长度不为 4，或存在非有限值、负值。 |
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:120`
+
+<a id="sensornoiseconfig-flat_std"></a>
+
+#### `flat_std`
+
+```python
+def flat_std() -> list[float]
+```
+
+按公开传感器向量顺序返回各通道标准差。
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>list[float]</code> | <code>(19,)</code> 标准差列表，通道顺序为位置 <code>0:3</code>、速度 <code>3:6</code>、欧拉角 |
+| <code>list[float]</code> | <code>6:9</code>、角速度 <code>9:12</code>、比力 <code>12:15</code> 和旋翼转速 <code>15:19</code>。 |
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:141`
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:65`
+
+<a id="uncertaintyconfig"></a>
+
+### `UncertaintyConfig`
+
+```python
+class UncertaintyConfig(BaseModel)
+```
+
+运行时无量纲参数扰动的统一上界。
+
+扰动 `delta` 把标称值缩放为 `1 + delta`；实际参数端口由质量块与气动块声明。
+
+**属性**
+
+| 名称 | 类型 | 说明 |
+| --- | --- | --- |
+| <code>relative_limit</code> | <code>float</code> | 扰动绝对值上界，无量纲，取值 <code>(0, 0.5]</code>，默认 0.5。 |
+
+<a id="uncertaintyconfig-relative_limit"></a>
+
+#### `relative_limit`
+
+```python
+relative_limit: float
+```
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:62`
+
+实现位置：`models/fr_quad/src/fr_quad/config.py:53`
 
 <a id="load_config"></a>
 

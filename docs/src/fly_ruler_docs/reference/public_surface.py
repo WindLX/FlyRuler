@@ -41,8 +41,13 @@ def has_std_public_entry(module: Module) -> bool:
     )
 
 
+#: 无显式导出声明时，griffe 的成员顺序取决于包目录的扫描顺序，会随文件系统
+#: 与检出方式变化；统一排序，保证 `just api` 在任何机器上生成同样的页面。
 def public_names(module: Module) -> list[str]:
-    """Return the names a documented module exposes, in declaration order."""
+    """Return the names a documented module exposes.
+
+    Explicit export lists keep their declaration order; scans are sorted.
+    """
     if module.exports is not None:
         return [
             name
@@ -50,7 +55,7 @@ def public_names(module: Module) -> list[str]:
             if isinstance(name, str) and name in module.members
         ]
     if module.is_init_module:
-        return [
+        return sorted(
             name
             for name, member in module.members.items()
             if isinstance(member, Module)
@@ -59,14 +64,14 @@ def public_names(module: Module) -> list[str]:
                 module.package.path not in ("fly_ruler_core", "fly_ruler_std")
                 or has_std_public_entry(member)
             )
-        ]
+        )
     if module.package.path in ("fly_ruler_core", "fly_ruler_std"):
         return []
-    return [
+    return sorted(
         name
         for name, member in module.members.items()
         if not name.startswith("_") and not isinstance(member, Alias)
-    ]
+    )
 
 
 def documented_modules(root: Module, found: dict[str, Module]) -> dict[str, Module]:

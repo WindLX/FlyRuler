@@ -8,22 +8,10 @@
 
 | 名称                        | 类型 | 定义位置 |
 | --------------------------- | ---- | -------- |
-| [`SENSOR_DIM`](#sensor_dim) | 属性 | 本页     |
 | [`QuadSensor`](#quadsensor) | 函数 | 本页     |
+| [`SENSOR_DIM`](#sensor_dim) | 属性 | 本页     |
 
 ## 定义
-
-<a id="sensor_dim"></a>
-
-### `SENSOR_DIM`
-
-```python
-SENSOR_DIM = 19
-```
-
-观测向量的通道数：位置、速度、欧拉角、角速度、比力各 3 路，加 4 路转速。
-
-实现位置：`models/fr_quad/src/fr_quad/blocks/sensor.py:7`
 
 <a id="quadsensor"></a>
 
@@ -50,3 +38,15 @@ def QuadSensor(cfg: SensorNoiseConfig) -> None
 > 输出端口 `clean_y` 与 `measurement` 均为 `(19,)`，通道顺序为 NED 位置 `0:3`（m）、NED 速度 `3:6`（m/s）、FRD 欧拉角 `6:9`（rad）、FRD 机体角速度 `9:12`（rad/s）、FRD 比力 `12:15`（m/s^2）和四个旋翼转速 `15:19`（rpm，固定旋翼顺序）。
 
 实现位置：`models/fr_quad/src/fr_quad/blocks/sensor.py:11`
+
+<a id="sensor_dim"></a>
+
+### `SENSOR_DIM`
+
+```python
+SENSOR_DIM = 19
+```
+
+观测向量的通道数：位置、速度、欧拉角、角速度、比力各 3 路，加 4 路转速。
+
+实现位置：`models/fr_quad/src/fr_quad/blocks/sensor.py:7`

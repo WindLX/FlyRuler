@@ -6,6 +6,6 @@
 
 | 名称                        | 类型 | 定义位置                           |
 | --------------------------- | ---- | ---------------------------------- |
-| [`system`](system.md)       | 模块 | [fr_evtol.system](system.md)       |
-| [`config`](config.md)       | 模块 | [fr_evtol.config](config.md)       |
 | [`blocks`](blocks/index.md) | 模块 | [fr_evtol.blocks](blocks/index.md) |
+| [`config`](config.md)       | 模块 | [fr_evtol.config](config.md)       |
+| [`system`](system.md)       | 模块 | [fr_evtol.system](system.md)       |
