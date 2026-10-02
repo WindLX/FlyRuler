@@ -157,8 +157,22 @@ class _CompilationReporter:
         message: str = "",
         details: dict[str, str | int | float | bool] | None = None,
         level: CompilationEventLevel = "detailed",
+        always: bool = False,
     ) -> None:
-        """Record an event and render it when the selected level permits."""
+        """Record an event and render it when the selected level permits.
+
+        Args:
+            stage: 事件所属的阶段名。
+            status: 事件状态。
+            elapsed_seconds: 该阶段耗时，`None` 表示不计时。
+            message: 事件附带的自由文本。
+            details: 事件附带的键值明细。
+            level: 渲染该事件所需的最低 verbosity。
+            always: 为 `True` 时忽略 `verbosity` 门禁，无条件渲染。用于
+                configure/build 失败这类必须让用户看到的事件：默认
+                verbosity 是 `"quiet"`，而日志目录属于临时目录，失败
+                信息一旦被门禁吞掉就再也拿不到。
+        """
         event = CompilationEvent(
             stage=stage,
             status=status,
@@ -167,7 +181,7 @@ class _CompilationReporter:
             details=details or {},
         )
         self.events.append(event)
-        if _VERBOSITY_RANK[self.verbosity] < _VERBOSITY_RANK[level]:
+        if not always and _VERBOSITY_RANK[self.verbosity] < _VERBOSITY_RANK[level]:
             return
 
         duration = (

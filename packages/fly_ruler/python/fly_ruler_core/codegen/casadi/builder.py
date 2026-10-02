@@ -168,6 +168,10 @@ def build_native_module(
                 elapsed_seconds=elapsed,
                 message=f"log={log_path}\n{tail}",
                 level="summary",
+                # 默认 verbosity 是 "quiet"，且日志目录位于随后会被清理的
+                # 临时目录中；失败原因必须无条件可见，否则用户与 CI 都只能
+                # 看到一句退出码。
+                always=True,
             )
             raise subprocess.CalledProcessError(return_code, command)
         reporter.event(
