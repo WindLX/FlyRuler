@@ -8,7 +8,7 @@ SENSOR_DIM = 23
 """观测向量的通道数：位置、速度、欧拉角、角速度、比力各 3 路，加 5 个标量。"""
 
 
-@fr.block
+@fr.block(config=F16SensorNoiseConfig)
 def F16Sensor(cfg: F16SensorNoiseConfig) -> None:
     """组装真值并叠加外部提供的标准化噪声。
 

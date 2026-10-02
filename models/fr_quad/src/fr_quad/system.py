@@ -7,8 +7,6 @@
 
 from __future__ import annotations
 
-from typing import cast
-
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_std.blocks.physics import (
@@ -32,7 +30,7 @@ from fr_quad.config import QuadRotorConfig
 _DEFAULT_CONFIG = QuadRotorConfig()
 
 
-@fr.system
+@fr.system(config=QuadRotorConfig)
 def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
     """装配完整被控对象并导出真值与测量信号。
 
@@ -85,7 +83,7 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
         ),
     )
     wind = ExternalWind("wind")
-    ground = cast(fr.SubsystemHandle, GroundContact("ground", cfg.ground))
+    ground = GroundContact("ground", cfg.ground)
     sensor = QuadSensor("sensor", cfg.sensor_noise)
 
     # Propulsion chain: normalized command -> dynamic RPM -> static aero loads.

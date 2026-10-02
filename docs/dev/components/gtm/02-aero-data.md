@@ -15,7 +15,7 @@
 
 | 约定 | 内容 |
 | --- | --- |
-| 表资源 | `models/fr_gtm/src/fr_gtm/data/aero_tables.npz`，配置里以 `Field(exclude=True)` 缓存，不进序列化 |
+| 表资源 | `models/fr_gtm/src/fr_gtm/data/aero_tables.npz`，由 `resources.py` 读取并校验，存放在 `cfg.aero.tables`，以 `Field(exclude=True)` 排除序列化 |
 | 系数顺序 | `[CX, CY, CZ, Cl, Cm, Cn]`，前三通道是力系数，后三通道是力矩系数 |
 | 雷诺数表方向 | 原始数据先 `flatten(order="F")` 再 reshape 成 `(len(altitude_ft), len(mach_bp))`，沿用 gtm_ad 的 MATLAB 展开 |
 | 静态系数 | 三维线性插值器，网格 `[alpha_c2, beta_c2, reynolds_c2]`，`n_out=2` 一次给出 CX 与 CZ |
@@ -25,6 +25,8 @@
 | 方向舵零点 | 上面的单侧写法在零点保持单侧导数；旧写法在 CasADi/JAX 下会因 `sign(0)=0` 误报零舵效 |
 | 动导系数 | `_hykal(alpha, beta, tas, pqr, span, chord)` 做 Kalviste 速率拆分，分母带 `abs(cacb)>1e-10`、`abs(p)>1e-10` 等安全分支 |
 | 不确定度顺序 | 运行时扰动按 gtm_ad 的 31 参数顺序排列：`c_static_unc(6)`、`c_e_unc(3)`、`c_a_unc(6)`、`c_r_unc(6)`，落在风与质量参数之后 |
+
+`resources.py` 用有类型的资源组保存雷诺数、基本机体、操纵面和动导表。加载时检查轴有限、严格递增，表值有限且形状与各轴和输出通道数一致；数组从 `cfg.aero.tables.reynolds`、`basic_airframe`、`control_surfaces`、`dynamic_derivatives` 读取。配置层仅保存操纵面力臂、动导参考长度与力矩换算参数；构型和缩放由 `GTMConfig.default/load` 派生。修改资源内容不改变源表轴序或单位转换。
 
 ## 块方程
 

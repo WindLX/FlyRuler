@@ -113,7 +113,7 @@ def aerodynamic_loads(cfg: GTMConfig, *, altitude: Signal, mach: Signal, qbar: S
 >
 > 力系数占前三个通道，力矩系数使用参考长度 `[b, Cbar, b]`；最后的 `arm x force` 把载荷从气动参考点平移到配置的重心。
 
-实现位置：`models/fr_gtm/src/fr_gtm/blocks/aero.py:345`
+实现位置：`models/fr_gtm/src/fr_gtm/blocks/aero.py:346`
 
 <a id="aero"></a>
 
@@ -135,4 +135,4 @@ def Aero(cfg: GTMConfig) -> None
 >
 > 位置与速度使用 NED/FRD 国际单位制。GTM 气动查表坐标保留度，因此 alpha/beta 在本 Block 边界处换算。动导分解前会先减去突风角速度。
 
-实现位置：`models/fr_gtm/src/fr_gtm/blocks/aero.py:407`
+实现位置：`models/fr_gtm/src/fr_gtm/blocks/aero.py:408`

@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import cast
 
 import fly_ruler_core as fr
 import numpy as np
@@ -17,7 +17,6 @@ from fly_ruler_std.blocks.physics import (
     RigidBody6DOFQuaternion,
     solve_static_ground_pose,
 )
-from fly_ruler_std.libs.units import Angle, Length, Speed
 
 from .blocks import (
     F16Actuator,
@@ -28,93 +27,13 @@ from .blocks import (
     F16Wind,
     LeadingEdgeFlap,
 )
-from .config import F16AtmosphereModel, F16Config
+from .config import F16Config
+from .model import initial_lef
 
 _DEFAULT_CONFIG = F16Config.default()
 
 
-def _pyf16_qbar_ps(altitude_m: float, tas_mps: float) -> tuple[float, float]:
-    """返回 pyf16 psf 单位下自洽的动压与静压。
-
-    Args:
-        altitude_m: 海拔高度 ``[m]``。
-        tas_mps: 真空速 ``[m/s]``。
-
-    Returns:
-        ``(qbar, ps)``，两者同为 psf 单位。
-    """
-
-    altitude_ft = Length.m_to_ft(altitude_m)
-    velocity_fps = Speed.mps_to_fps(tas_mps)
-    rho0 = 2.377e-3
-    tfac = 1.0 - 0.703e-5 * altitude_ft
-    temp = 390.0 if altitude_ft >= 35000.0 else 519.0 * tfac
-    rho = rho0 * tfac**4.14
-    qbar = 0.5 * rho * velocity_fps**2
-    return qbar, 1715.0 * rho * temp
-
-
-def _atmos76_qbar_ps(altitude_m: float, tas_mps: float) -> tuple[float, float]:
-    """返回 SI 单位下自洽的动压与静压。
-
-    Args:
-        altitude_m: 海拔高度 ``[m]``，内部按对流层顶截断。
-        tas_mps: 真空速 ``[m/s]``。
-
-    Returns:
-        ``(qbar_pa, ps_pa)``，两者同为 Pa。
-    """
-
-    r_air = 287.05287
-    earth_radius = 6_356_766.0
-    sea_level_temperature = 288.15
-    sea_level_pressure = 101_325.0
-    lapse_rate = -0.0065
-    gravity = 9.80665
-
-    geopotential_altitude = (earth_radius * altitude_m) / (earth_radius + altitude_m)
-    h = float(np.clip(geopotential_altitude, 0.0, 11_000.0))
-    temperature = sea_level_temperature + lapse_rate * h
-    theta = temperature / sea_level_temperature
-    pressure = sea_level_pressure * theta ** (-gravity / (r_air * lapse_rate))
-    density = pressure / (r_air * temperature)
-    qbar = 0.5 * density * tas_mps**2
-    return qbar, pressure
-
-
-def initial_lef(
-    altitude_m: float,
-    tas_mps: float,
-    alpha_rad: float,
-    atmosphere: F16AtmosphereModel = "pyf16",
-) -> float:
-    """计算配平状态下的前缘襟翼角。
-
-    Args:
-        altitude_m: 海拔高度 ``[m]``。
-        tas_mps: 真空速 ``[m/s]``。
-        alpha_rad: 迎角 ``[rad]``。
-        atmosphere: 空气数据模型，``"pyf16"`` 或 ``"atmos76"``。
-
-    Returns:
-        前缘襟翼角 ``[rad]``，裁剪到 0~25 deg 等效范围。
-
-    Raises:
-        ValueError: ``atmosphere`` 不是支持的模型名。
-    """
-
-    if atmosphere == "pyf16":
-        qbar, ps = _pyf16_qbar_ps(altitude_m, tas_mps)
-    elif atmosphere == "atmos76":
-        qbar, ps = _atmos76_qbar_ps(altitude_m, tas_mps)
-    else:
-        raise ValueError(f"unsupported F-16 atmosphere model: {atmosphere}")
-
-    lef_deg = 1.38 * (alpha_rad * Angle.RAD_TO_DEG) - 9.05 * qbar / ps + 1.45
-    return float(np.clip(lef_deg, 0.0, 25.0) * Angle.DEG_TO_RAD)
-
-
-@fr.system
+@fr.system(config=F16Config)
 def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
     """组装完整的 F-16 植物、扰动与观测。
 
@@ -131,7 +50,7 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
         from fr_f16 import F16Config, F16System
 
         cfg = F16Config.default()
-        builder = F16System(cfg, name="Root")
+        builder = F16System.build("Root", cfg)
         model = fr.Compiler(
             fr.CompilerSpec(integrator="rk4", dt=0.01)
         ).compile(builder, target=fr.targets.numpy)
@@ -149,7 +68,7 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
     )
 
     actuator = F16Actuator(cfg.limits, name="actuator")
-    wind = cast(Any, F16Wind("wind", cfg))
+    wind = cast(fr.SubsystemHandle, F16Wind("wind", cfg))
     mass = F16Mass("mass", cfg)
     aero = F16Aero("aero", cfg)
     propulsion = F16Propulsion("propulsion", cfg.uncertainty)
@@ -287,8 +206,8 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
         )
 
 
-def build_initial_state(
-    model: fr.CompiledModel[Any],
+def build_initial_state[ArrayT](
+    model: fr.CompiledModel[ArrayT],
     cfg: F16Config = _DEFAULT_CONFIG,
 ) -> np.ndarray:
     """用完整变量路径构建 27 元标称初始状态。
@@ -310,7 +229,7 @@ def build_initial_state(
         cfg = F16Config.default()
         model = fr.Compiler(
             fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(F16System(cfg, name="Root"), target=fr.targets.numpy)
+        ).compile(F16System.build("Root", cfg), target=fr.targets.numpy)
         x0 = build_initial_state(model, cfg)
         ```
     """
@@ -324,29 +243,31 @@ def build_initial_state(
     alpha = float(np.arctan2(vel[2], vel[0]))
     lef = initial_lef(float(-pos[2]), tas, alpha, cfg.atmosphere)
     return np.asarray(
-        model.x.build(
-            {
-                "Root.eom::pos_ned": pos,
-                "Root.eom::vel_body": vel,
-                "Root.eom::quat": quat,
-                "Root.eom::omega_body": omega,
-                "Root.actuator::position": control,
-                "Root.lef::lef": np.array([lef]),
-                "Root.lef::feedback_state": np.array([-np.degrees(alpha)]),
-                "Root.wind.dryden::u_gw": np.zeros(1),
-                "Root.wind.dryden::v_gw": np.zeros(2),
-                "Root.wind.dryden::w_gw": np.zeros(2),
-                "Root.wind.dryden::p_gw": np.zeros(1),
-                "Root.wind.dryden::q_gw": np.zeros(1),
-                "Root.wind.dryden::r_gw": np.zeros(1),
-            }
+        model.to_numpy(
+            model.x.build(
+                {
+                    "Root.eom::pos_ned": pos,
+                    "Root.eom::vel_body": vel,
+                    "Root.eom::quat": quat,
+                    "Root.eom::omega_body": omega,
+                    "Root.actuator::position": control,
+                    "Root.lef::lef": np.array([lef]),
+                    "Root.lef::feedback_state": np.array([-np.degrees(alpha)]),
+                    "Root.wind.dryden::u_gw": np.zeros(1),
+                    "Root.wind.dryden::v_gw": np.zeros(2),
+                    "Root.wind.dryden::w_gw": np.zeros(2),
+                    "Root.wind.dryden::p_gw": np.zeros(1),
+                    "Root.wind.dryden::q_gw": np.zeros(1),
+                    "Root.wind.dryden::r_gw": np.zeros(1),
+                }
+            )
         ),
         dtype=float,
     )
 
 
-def build_input(
-    model: fr.CompiledModel[Any],
+def build_input[ArrayT](
+    model: fr.CompiledModel[ArrayT],
     command: list[float] | np.ndarray | None = None,
     *,
     dryden_noise: list[float] | np.ndarray | None = None,
@@ -372,7 +293,7 @@ def build_input(
         cfg = F16Config.default()
         model = fr.Compiler(
             fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(F16System(cfg, name="Root"), target=fr.targets.numpy)
+        ).compile(F16System.build("Root", cfg), target=fr.targets.numpy)
         u0 = build_input(model, cfg.initial.control)
         ```
     """
@@ -380,23 +301,25 @@ def build_input(
     if command is None:
         command = _DEFAULT_CONFIG.initial.control
     return np.asarray(
-        model.u.build(
-            {
-                "Root::u": np.asarray(command, dtype=float),
-                "Root::d": np.zeros(4)
-                if dryden_noise is None
-                else np.asarray(dryden_noise, dtype=float),
-                "Root::n": np.zeros(23)
-                if sensor_noise is None
-                else np.asarray(sensor_noise, dtype=float),
-            }
+        model.to_numpy(
+            model.u.build(
+                {
+                    "Root::u": np.asarray(command, dtype=float),
+                    "Root::d": np.zeros(4)
+                    if dryden_noise is None
+                    else np.asarray(dryden_noise, dtype=float),
+                    "Root::n": np.zeros(23)
+                    if sensor_noise is None
+                    else np.asarray(sensor_noise, dtype=float),
+                }
+            )
         ),
         dtype=float,
     )
 
 
-def build_ground_initial_state(
-    model: fr.CompiledModel[Any],
+def build_ground_initial_state[ArrayT](
+    model: fr.CompiledModel[ArrayT],
     cfg: F16Config,
     *,
     forward_speed_mps: float = 0.0,
@@ -430,7 +353,7 @@ def build_ground_initial_state(
         cfg = F16Config.default(enable_ground=True)
         model = fr.Compiler(
             fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(F16System(cfg, name="Root"), target=fr.targets.numpy)
+        ).compile(F16System.build("Root", cfg), target=fr.targets.numpy)
         x0 = build_ground_initial_state(model, cfg, forward_speed_mps=50.0)
         ```
     """
@@ -466,22 +389,26 @@ def build_ground_initial_state(
     velocity_body = dcm.T @ np.array([forward_speed_mps, 0.0, sink_rate_mps])
     lef = initial_lef(-down, forward_speed_mps, 0.0, cfg.atmosphere)
     return np.asarray(
-        model.x.build(
-            {
-                "Root.eom::pos_ned": np.array([0.0, 0.0, down]),
-                "Root.eom::vel_body": velocity_body,
-                "Root.eom::quat": quat,
-                "Root.eom::omega_body": np.zeros(3),
-                "Root.actuator::position": np.asarray(cfg.initial.control, dtype=float),
-                "Root.lef::lef": np.array([lef]),
-                "Root.lef::feedback_state": np.zeros(1),
-                "Root.wind.dryden::u_gw": np.zeros(1),
-                "Root.wind.dryden::v_gw": np.zeros(2),
-                "Root.wind.dryden::w_gw": np.zeros(2),
-                "Root.wind.dryden::p_gw": np.zeros(1),
-                "Root.wind.dryden::q_gw": np.zeros(1),
-                "Root.wind.dryden::r_gw": np.zeros(1),
-            }
+        model.to_numpy(
+            model.x.build(
+                {
+                    "Root.eom::pos_ned": np.array([0.0, 0.0, down]),
+                    "Root.eom::vel_body": velocity_body,
+                    "Root.eom::quat": quat,
+                    "Root.eom::omega_body": np.zeros(3),
+                    "Root.actuator::position": np.asarray(
+                        cfg.initial.control, dtype=float
+                    ),
+                    "Root.lef::lef": np.array([lef]),
+                    "Root.lef::feedback_state": np.zeros(1),
+                    "Root.wind.dryden::u_gw": np.zeros(1),
+                    "Root.wind.dryden::v_gw": np.zeros(2),
+                    "Root.wind.dryden::w_gw": np.zeros(2),
+                    "Root.wind.dryden::p_gw": np.zeros(1),
+                    "Root.wind.dryden::q_gw": np.zeros(1),
+                    "Root.wind.dryden::r_gw": np.zeros(1),
+                }
+            )
         ),
         dtype=float,
     )

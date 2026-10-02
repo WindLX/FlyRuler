@@ -2,17 +2,17 @@
 
 > 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
-F-16 HIFI 气动系数与 SI 载荷表达式。
+F-16 空气数据与前缘襟翼初值的数值契约。
 
 ## 公开成员
 
-| 名称                                    | 类型 | 定义位置 |
-| --------------------------------------- | ---- | -------- |
-| [`AtmosResult`](#atmosresult)           | 类   | 本页     |
-| [`AeroCoefficients`](#aerocoefficients) | 类   | 本页     |
-| [`AeroLoads`](#aeroloads)               | 类   | 本页     |
-| [`pyf16_atmos_si`](#pyf16_atmos_si)     | 函数 | 本页     |
-| [`atmos76_si`](#atmos76_si)             | 函数 | 本页     |
+| 名称                                | 类型 | 定义位置 |
+| ----------------------------------- | ---- | -------- |
+| [`AtmosResult`](#atmosresult)       | 类   | 本页     |
+| [`pyf16_atmos_si`](#pyf16_atmos_si) | 函数 | 本页     |
+| [`atmos76_si`](#atmos76_si)         | 函数 | 本页     |
+| [`atmosphere_si`](#atmosphere_si)   | 函数 | 本页     |
+| [`initial_lef`](#initial_lef)       | 函数 | 本页     |
 
 ## 定义
 
@@ -44,7 +44,7 @@ class AtmosResult(NamedTuple)
 mach: Signal
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/model.py:24`
+实现位置：`models/fr_f16/src/fr_f16/model.py:27`
 
 <a id="atmosresult-qbar_pa"></a>
 
@@ -54,7 +54,7 @@ mach: Signal
 qbar_pa: Signal
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/model.py:25`
+实现位置：`models/fr_f16/src/fr_f16/model.py:28`
 
 <a id="atmosresult-ps_pa"></a>
 
@@ -64,7 +64,7 @@ qbar_pa: Signal
 ps_pa: Signal
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/model.py:26`
+实现位置：`models/fr_f16/src/fr_f16/model.py:29`
 
 <a id="atmosresult-qbar_psf"></a>
 
@@ -74,7 +74,7 @@ ps_pa: Signal
 qbar_psf: Signal
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/model.py:27`
+实现位置：`models/fr_f16/src/fr_f16/model.py:30`
 
 <a id="atmosresult-ps_psf"></a>
 
@@ -84,208 +84,9 @@ qbar_psf: Signal
 ps_psf: Signal
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/model.py:28`
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:13`
-
-<a id="aerocoefficients"></a>
-
-### `AeroCoefficients`
-
-```python
-class AeroCoefficients(NamedTuple)
-```
-
-pyf16 使用的 F-16 气动系数顺序。
-
-**属性**
-
-| 名称             | 类型                | 说明              |
-| ---------------- | ------------------- | ----------------- |
-| <code>c_x</code> | <code>Signal</code> | 轴向力系数 CX。   |
-| <code>c_z</code> | <code>Signal</code> | 法向力系数 CZ。   |
-| <code>c_m</code> | <code>Signal</code> | 俯仰力矩系数 Cm。 |
-| <code>c_y</code> | <code>Signal</code> | 侧向力系数 CY。   |
-| <code>c_n</code> | <code>Signal</code> | 偏航力矩系数 Cn。 |
-| <code>c_l</code> | <code>Signal</code> | 滚转力矩系数 Cl。 |
-
-<a id="aerocoefficients-c_x"></a>
-
-#### `c_x`
-
-```python
-c_x: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:43`
-
-<a id="aerocoefficients-c_z"></a>
-
-#### `c_z`
-
-```python
-c_z: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:44`
-
-<a id="aerocoefficients-c_m"></a>
-
-#### `c_m`
-
-```python
-c_m: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:45`
-
-<a id="aerocoefficients-c_y"></a>
-
-#### `c_y`
-
-```python
-c_y: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:46`
-
-<a id="aerocoefficients-c_n"></a>
-
-#### `c_n`
-
-```python
-c_n: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:47`
-
-<a id="aerocoefficients-c_l"></a>
-
-#### `c_l`
-
-```python
-c_l: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:48`
-
 实现位置：`models/fr_f16/src/fr_f16/model.py:31`
 
-<a id="aeroloads"></a>
-
-### `AeroLoads`
-
-```python
-class AeroLoads(NamedTuple)
-```
-
-SI 单位的 F-16 气动载荷与派生大气数据。
-
-**属性**
-
-| 名称 | 类型 | 说明 |
-| --- | --- | --- |
-| <code>coefficients</code> | <code>Signal</code> | 6 元系数向量 <code>[CX, CZ, Cm, CY, Cn, Cl]</code>。 |
-| <code>force_body</code> | <code>Signal</code> | FRD 机体力 <code>[N]</code>。 |
-| <code>moment_body</code> | <code>Signal</code> | FRD 机体力矩 <code>[N*m]</code>。 |
-| <code>mach</code> | <code>Signal</code> | 马赫数。 |
-| <code>qbar_pa</code> | <code>Signal</code> | 动压 <code>[Pa]</code>。 |
-| <code>ps_pa</code> | <code>Signal</code> | 静压 <code>[Pa]</code>。 |
-| <code>tas</code> | <code>Signal</code> | 真空速 <code>[m/s]</code>。 |
-| <code>alpha</code> | <code>Signal</code> | 迎角 <code>[rad]</code>。 |
-| <code>beta</code> | <code>Signal</code> | 侧滑角 <code>[rad]</code>。 |
-
-<a id="aeroloads-coefficients"></a>
-
-#### `coefficients`
-
-```python
-coefficients: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:66`
-
-<a id="aeroloads-force_body"></a>
-
-#### `force_body`
-
-```python
-force_body: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:67`
-
-<a id="aeroloads-moment_body"></a>
-
-#### `moment_body`
-
-```python
-moment_body: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:68`
-
-<a id="aeroloads-mach"></a>
-
-#### `mach`
-
-```python
-mach: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:69`
-
-<a id="aeroloads-qbar_pa"></a>
-
-#### `qbar_pa`
-
-```python
-qbar_pa: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:70`
-
-<a id="aeroloads-ps_pa"></a>
-
-#### `ps_pa`
-
-```python
-ps_pa: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:71`
-
-<a id="aeroloads-tas"></a>
-
-#### `tas`
-
-```python
-tas: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:72`
-
-<a id="aeroloads-alpha"></a>
-
-#### `alpha`
-
-```python
-alpha: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:73`
-
-<a id="aeroloads-beta"></a>
-
-#### `beta`
-
-```python
-beta: Signal
-```
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:74`
-
-实现位置：`models/fr_f16/src/fr_f16/model.py:51`
+实现位置：`models/fr_f16/src/fr_f16/model.py:16`
 
 <a id="pyf16_atmos_si"></a>
 
@@ -312,7 +113,7 @@ def pyf16_atmos_si(altitude_m: Signal, tas_mps: Signal) -> AtmosResult
 | --- | --- |
 | <code>AtmosResult</code> | 含马赫数、SI 与 psf 压力的 <code>AtmosResult</code>。 |
 
-实现位置：`models/fr_f16/src/fr_f16/model.py:77`
+实现位置：`models/fr_f16/src/fr_f16/model.py:34`
 
 <a id="atmos76_si"></a>
 
@@ -337,4 +138,69 @@ def atmos76_si(altitude_m: Signal, tas_mps: Signal) -> AtmosResult
 | --- | --- |
 | <code>AtmosResult</code> | 含马赫数、SI 与 psf 压力的 <code>AtmosResult</code>。 |
 
-实现位置：`models/fr_f16/src/fr_f16/model.py:109`
+实现位置：`models/fr_f16/src/fr_f16/model.py:66`
+
+<a id="atmosphere_si"></a>
+
+### `atmosphere_si`
+
+```python
+def atmosphere_si(atmosphere: F16AtmosphereModel, altitude_m: Signal, tas_mps: Signal) -> AtmosResult
+```
+
+按编译期配置选择 SI 空气数据表达式。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>atmosphere</code> | <code>F16AtmosphereModel</code> | <code>—</code> | pyf16 或 atmos76 大气口径。 |
+| <code>altitude_m</code> | <code>Signal</code> | <code>—</code> | 海拔高度 [m]。 |
+| <code>tas_mps</code> | <code>Signal</code> | <code>—</code> | 真空速 [m/s]。 |
+
+**返回**
+
+| 类型                     | 说明                              |
+| ------------------------ | --------------------------------- |
+| <code>AtmosResult</code> | 含 SI 与 psf 压力的符号空气数据。 |
+
+**异常**
+
+| 类型                    | 说明               |
+| ----------------------- | ------------------ |
+| <code>ValueError</code> | 大气口径未受支持。 |
+
+实现位置：`models/fr_f16/src/fr_f16/model.py:90`
+
+<a id="initial_lef"></a>
+
+### `initial_lef`
+
+```python
+def initial_lef(altitude_m: float, tas_mps: float, alpha_rad: float, atmosphere: F16AtmosphereModel = 'pyf16') -> float
+```
+
+计算配平状态下的前缘襟翼角。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>altitude_m</code> | <code>float</code> | <code>—</code> | 海拔高度 <code>[m]</code>。 |
+| <code>tas_mps</code> | <code>float</code> | <code>—</code> | 真空速 <code>[m/s]</code>。 |
+| <code>alpha_rad</code> | <code>float</code> | <code>—</code> | 迎角 <code>[rad]</code>。 |
+| <code>atmosphere</code> | <code>F16AtmosphereModel</code> | <code>'pyf16'</code> | 空气数据模型，<code>"pyf16"</code> 或 <code>"atmos76"</code>。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>float</code> | 前缘襟翼角 <code>[rad]</code>，裁剪到 0~25 deg 等效范围。 |
+
+**异常**
+
+| 类型                    | 说明                                       |
+| ----------------------- | ------------------------------------------ |
+| <code>ValueError</code> | <code>atmosphere</code> 不是支持的模型名。 |
+
+实现位置：`models/fr_f16/src/fr_f16/model.py:164`

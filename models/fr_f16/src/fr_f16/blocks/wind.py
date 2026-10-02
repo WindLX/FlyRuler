@@ -13,7 +13,7 @@ from fly_ruler_std.blocks.wind import (
 from fr_f16.config import F16Config
 
 
-@fr.block
+@fr.block(config=F16Config)
 def F16WindParameters(cfg: F16Config) -> None:
     """暴露运行时风参数，默认值来自编译期配置。
 
@@ -31,7 +31,7 @@ def F16WindParameters(cfg: F16Config) -> None:
     fr.output("turbulence", turbulence, dim=(1,))
 
 
-@fr.system
+@fr.system(config=F16Config)
 def F16Wind(cfg: F16Config) -> None:
     """组合剪切修正后的稳态风与带门控的 Dryden 湍流。
 

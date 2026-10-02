@@ -511,7 +511,7 @@ sensor_noise: SensorNoiseConfig = SensorNoiseConfig()
 def model_post_init(__context: object) -> None
 ```
 
-校验惯量张量，并在未显式给出时推导其逆。
+校验模型计算依赖的不变量，并在未显式给出时推导逆惯量。
 
 **参数**
 
@@ -521,9 +521,9 @@ def model_post_init(__context: object) -> None
 
 **异常**
 
-| 类型 | 说明 |
-| --- | --- |
-| <code>ValueError</code> | 惯量形状不是 <code>(3, 3)</code>、不对称或非正定时抛出。 |
+| 类型                    | 说明                                               |
+| ----------------------- | -------------------------------------------------- |
+| <code>ValueError</code> | 标定、执行器、机体参数或惯量不满足模型约束时抛出。 |
 
 实现位置：`models/fr_quad/src/fr_quad/config.py:300`
 
@@ -569,4 +569,4 @@ from fr_quad import load_config
 cfg = load_config("models/fr_quad/config.toml")
 ```
 
-实现位置：`models/fr_quad/src/fr_quad/config.py:321`
+实现位置：`models/fr_quad/src/fr_quad/config.py:393`

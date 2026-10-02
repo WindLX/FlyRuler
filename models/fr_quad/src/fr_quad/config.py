@@ -298,24 +298,96 @@ class QuadRotorConfig(BaseModel):
     sensor_noise: SensorNoiseConfig = Field(default_factory=lambda: SensorNoiseConfig())
 
     def model_post_init(self, __context: object) -> None:
-        """校验惯量张量，并在未显式给出时推导其逆。
+        """校验模型计算依赖的不变量，并在未显式给出时推导逆惯量。
 
         Args:
             __context: Pydantic 传入的模型上下文，本实现不使用。
 
         Raises:
-            ValueError: 惯量形状不是 `(3, 3)`、不对称或非正定时抛出。
+            ValueError: 标定、执行器、机体参数或惯量不满足模型约束时抛出。
         """
 
+        finite_scalars = (
+            self.motor_time_constant,
+            self.initial_rpm,
+            self.cmd_min,
+            self.cmd_max,
+            self.pwm_min,
+            self.pwm_max,
+            self.pwm_saturation_min,
+            self.pwm_saturation_max,
+            self.thrust_saturation_max,
+            self.arm_length,
+            self.rpm_to_rads_gain,
+            self.z_torque_coefficient,
+            self.drag_coefficient,
+            self.drag_speed_epsilon,
+            self.mass,
+        )
+        if not all(math.isfinite(value) for value in finite_scalars):
+            raise ValueError("quad model scalar parameters must be finite")
+
+        calibration_pairs = (
+            (self.pwm_to_rpm_breakpoints, self.pwm_to_rpm_table, "PWM-to-RPM"),
+            (self.rpm_to_thrust_breakpoints, self.rpm_to_thrust_table, "RPM-to-thrust"),
+        )
+        for axis, values, name in calibration_pairs:
+            if len(axis) != len(values) or len(axis) < 2:
+                raise ValueError(
+                    f"{name} calibration axis and table must have equal length >= 2"
+                )
+            if not all(math.isfinite(value) for value in (*axis, *values)):
+                raise ValueError(f"{name} calibration values must be finite")
+            if any(
+                right <= left for left, right in zip(axis[:-1], axis[1:], strict=True)
+            ):
+                raise ValueError(f"{name} calibration axis must be strictly increasing")
+
+        if self.motor_time_constant <= 0.0:
+            raise ValueError("motor_time_constant must be positive")
+        if self.initial_rpm < 0.0:
+            raise ValueError("initial_rpm must be nonnegative")
+        if self.cmd_max <= self.cmd_min:
+            raise ValueError("command interval must be increasing")
+        if self.pwm_max <= self.pwm_min:
+            raise ValueError("PWM interval must be increasing")
+        if self.pwm_saturation_max <= self.pwm_saturation_min:
+            raise ValueError("PWM saturation interval must be increasing")
+        if self.thrust_saturation_max <= 0.0:
+            raise ValueError("thrust_saturation_max must be positive")
+        if self.arm_length <= 0.0:
+            raise ValueError("arm_length must be positive")
+        if self.rpm_to_rads_gain <= 0.0:
+            raise ValueError("rpm_to_rads_gain must be positive")
+        if self.z_torque_coefficient < 0.0:
+            raise ValueError("z_torque_coefficient must be nonnegative")
+        if self.drag_coefficient < 0.0:
+            raise ValueError("drag_coefficient must be nonnegative")
+        if self.drag_speed_epsilon <= 0.0:
+            raise ValueError("drag_speed_epsilon must be positive")
+        if self.mass <= 0.0:
+            raise ValueError("mass must be positive")
+        if len(self.motor_directions) != 4 or any(
+            direction not in (-1.0, 1.0) for direction in self.motor_directions
+        ):
+            raise ValueError("motor_directions must contain four +1/-1 signs")
         inertia = np.asarray(self.inertia, dtype=np.float64)
         if inertia.shape != (3, 3):
             raise ValueError("inertia must have shape (3, 3)")
+        if not np.all(np.isfinite(inertia)):
+            raise ValueError("inertia must contain finite values")
         if not np.allclose(inertia, inertia.T):
             raise ValueError("inertia must be symmetric")
         if np.min(np.linalg.eigvalsh(inertia)) <= 0.0:
             raise ValueError("inertia must be positive definite")
         if not self.inertia_inv:
             self.inertia_inv = np.linalg.inv(inertia).tolist()
+        else:
+            inertia_inv = np.asarray(self.inertia_inv, dtype=np.float64)
+            if inertia_inv.shape != (3, 3) or not np.all(np.isfinite(inertia_inv)):
+                raise ValueError("inertia_inv must be a finite (3, 3) matrix")
+            if not np.allclose(inertia @ inertia_inv, np.eye(3), rtol=1e-7, atol=1e-9):
+                raise ValueError("inertia_inv must be the inverse of inertia")
 
 
 def load_config(path: str | Path) -> QuadRotorConfig:
@@ -371,9 +443,9 @@ def load_config(path: str | Path) -> QuadRotorConfig:
         z_torque_coefficient=fm["z_torque_coefficient"],
         motor_directions=fm["motor_directions"],
         drag_coefficient=fm["drag_coefficient"],
+        drag_speed_epsilon=fm.get("drag_speed_epsilon", 1.0e-3),
         mass=uav["mass"],
         inertia=inertia.tolist(),
-        inertia_inv=np.linalg.inv(inertia).tolist(),
         ground=(
             GroundContactConfig.model_validate(raw["ground"])
             if "ground" in raw

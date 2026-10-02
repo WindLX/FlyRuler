@@ -14,7 +14,6 @@ NASA Generic Transport Model（GTM）的 FlyRuler 实现。
 | [`AeroConfig`](config.md#aeroconfig) | 类 | [fr_gtm.config](config.md) |
 | [`AeroForceMomentConfig`](config.md#aeroforcemomentconfig) | 类 | [fr_gtm.config](config.md) |
 | [`AircraftConfig`](config.md#aircraftconfig) | 类 | [fr_gtm.config](config.md) |
-| [`BasicAirframeConfig`](config.md#basicairframeconfig) | 类 | [fr_gtm.config](config.md) |
 | [`ControlSurfacesConfig`](config.md#controlsurfacesconfig) | 类 | [fr_gtm.config](config.md) |
 | [`DDIM`](constants.md#ddim) | 属性 | [fr_gtm.constants](constants.md) |
 | [`DynamicDerivativesConfig`](config.md#dynamicderivativesconfig) | 类 | [fr_gtm.config](config.md) |
@@ -24,7 +23,6 @@ NASA Generic Transport Model（GTM）的 FlyRuler 实现。
 | [`Mode`](config.md#mode) | 类 | [fr_gtm.config](config.md) |
 | [`NDIM`](constants.md#ndim) | 属性 | [fr_gtm.constants](constants.md) |
 | [`PDIM`](constants.md#pdim) | 属性 | [fr_gtm.constants](constants.md) |
-| [`ReynoldsConfig`](config.md#reynoldsconfig) | 类 | [fr_gtm.config](config.md) |
 | [`SensorConfig`](config.md#sensorconfig) | 类 | [fr_gtm.config](config.md) |
 | [`SensorSingleConfig`](config.md#sensorsingleconfig) | 类 | [fr_gtm.config](config.md) |
 | [`UDIM`](constants.md#udim) | 属性 | [fr_gtm.constants](constants.md) |

@@ -245,7 +245,7 @@ def hifi_coefficients(cfg: F16Config, tas_mps: Signal, alpha_rad: Signal, beta_r
 | --- | --- |
 | <code>AeroCoefficients</code> | 六分量气动系数 <code>AeroCoefficients</code>。 |
 
-实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:180`
+实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:159`
 
 <a id="aero_loads"></a>
 
@@ -275,7 +275,7 @@ def aero_loads(cfg: F16Config, vel_air_body: Signal, omega_air_body: Signal, alt
 | ---------------------- | ------------------------------------------------ |
 | <code>AeroLoads</code> | SI 单位的载荷与大气数据 <code>AeroLoads</code>。 |
 
-实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:445`
+实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:424`
 
 <a id="f16aero"></a>
 
@@ -299,4 +299,4 @@ def F16Aero(cfg: F16Config) -> None
 >
 > 输入 `control` 顺序为 `[thrust_N, ele_rad, ail_rad, rud_rad]`；力/力矩装配把系数顺序映射回 FRD `[X, Y, Z]`/`[L, M, N]`。
 
-实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:507`
+实现位置：`models/fr_f16/src/fr_f16/blocks/aero.py:486`

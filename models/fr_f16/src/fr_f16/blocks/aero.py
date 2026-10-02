@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 import fly_ruler_core as fr
 from fly_ruler_core import Signal
@@ -11,7 +11,7 @@ from fly_ruler_std.libs.units import Speed
 
 from ..aero_data import ALPHA1, ALPHA2, BETA1, DH1, DH2, load_table, load_vector
 from ..config import F16Config
-from ..model import AtmosResult, atmos76_si, pyf16_atmos_si
+from ..model import atmosphere_si
 
 
 class AeroCoefficients(NamedTuple):
@@ -60,33 +60,12 @@ class AeroLoads(NamedTuple):
     beta: Signal
 
 
-def _atmosphere(cfg: F16Config, altitude_m: Signal, tas_mps: Signal) -> AtmosResult:
-    """按配置选择 pyf16 或 atmos76 大气模型。
-
-    Args:
-        cfg: F-16 配置，``atmosphere`` 决定使用哪套空气数据模型。
-        altitude_m: 海拔高度 ``[m]``。
-        tas_mps: 真空速 ``[m/s]``。
-
-    Returns:
-        含马赫数、动压和静压的 ``AtmosResult``。
-
-    Raises:
-        ValueError: 配置了不支持的大气模型名称。
-    """
-    if cfg.atmosphere == "pyf16":
-        return pyf16_atmos_si(altitude_m, tas_mps)
-    if cfg.atmosphere == "atmos76":
-        return atmos76_si(altitude_m, tas_mps)
-    raise ValueError(f"unsupported F-16 atmosphere model: {cfg.atmosphere}")
-
-
 def _interp(
     name: str,
     axes: list[str],
     file_name: str,
     shape: tuple[int, ...],
-    *args: Any,
+    *args: Signal | float,
 ) -> Signal:
     """声明并调用一张标量插值表。
 
@@ -109,7 +88,7 @@ def _interp(
 
 
 def _hifi_base(
-    alpha_deg: Signal, beta_deg: Signal, elevator_deg: Any
+    alpha_deg: Signal, beta_deg: Signal, elevator_deg: Signal | float
 ) -> tuple[Signal, ...]:
     """查表得到基准六分量系数 ``(CX, CZ, Cm, CY, Cn, Cl)``。
 
@@ -471,7 +450,7 @@ def aero_loads(
         alpha, cfg.limits.alpha_limit_bottom, cfg.limits.alpha_limit_top
     )
     beta = fr.math.clip(beta, cfg.limits.beta_limit_bottom, cfg.limits.beta_limit_top)
-    atmosphere = _atmosphere(cfg, altitude_m, tas)
+    atmosphere = atmosphere_si(cfg.atmosphere, altitude_m, tas)
     coeff = hifi_coefficients(cfg, tas, alpha, beta, omega_air_body, control, d_lef_rad)
     coefficients = (
         fr.math.vector(
@@ -504,7 +483,7 @@ def aero_loads(
     )
 
 
-@fr.block
+@fr.block(config=F16Config)
 def F16Aero(cfg: F16Config) -> None:
     """由空气相对运动计算含不确定度的 F-16 HIFI 力与力矩。
 

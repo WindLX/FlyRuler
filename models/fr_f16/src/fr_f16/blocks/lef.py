@@ -6,33 +6,10 @@ import fly_ruler_core as fr
 from fly_ruler_std.libs.units import Angle
 
 from fr_f16.config import F16Config
-from fr_f16.model import AtmosResult, atmos76_si, pyf16_atmos_si
+from fr_f16.model import atmosphere_si
 
 
-def _atmosphere(
-    cfg: F16Config, altitude_m: fr.Signal, tas_mps: fr.Signal
-) -> AtmosResult:
-    """按配置选择 pyf16 或 atmos76 大气模型。
-
-    Args:
-        cfg: F-16 配置，``atmosphere`` 决定使用哪套空气数据模型。
-        altitude_m: 海拔高度 ``[m]``。
-        tas_mps: 真空速 ``[m/s]``。
-
-    Returns:
-        含马赫数、动压和静压的 ``AtmosResult``。
-
-    Raises:
-        ValueError: 配置了不支持的大气模型名称。
-    """
-    if cfg.atmosphere == "pyf16":
-        return pyf16_atmos_si(altitude_m, tas_mps)
-    if cfg.atmosphere == "atmos76":
-        return atmos76_si(altitude_m, tas_mps)
-    raise ValueError(f"unsupported F-16 atmosphere model: {cfg.atmosphere}")
-
-
-@fr.block
+@fr.block(config=F16Config)
 def LeadingEdgeFlap(cfg: F16Config) -> None:
     """复现 pyf16 的前缘襟翼反馈与作动动力学。
 
@@ -54,7 +31,7 @@ def LeadingEdgeFlap(cfg: F16Config) -> None:
     # The reference feedback combines a filtered alpha term with the current
     # alpha before forming the scheduled flap command.
     alpha_deg = alpha[0] * Angle.RAD_TO_DEG
-    atmosphere = _atmosphere(cfg, altitude[0], velocity[0])
+    atmosphere = atmosphere_si(cfg.atmosphere, altitude[0], velocity[0])
     feedback = feedback_state[0] + 2.0 * alpha_deg
     feedback_state_dot = (alpha_deg - feedback) * 7.25
     command_deg = 1.45 + 1.38 * feedback - 9.05 * atmosphere.qbar_pa / atmosphere.ps_pa

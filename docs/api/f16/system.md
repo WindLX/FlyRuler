@@ -10,46 +10,12 @@ NED 导航、FRD 机体系下的顶层 SI F-16 植物装配。
 
 | 名称 | 类型 | 定义位置 |
 | --- | --- | --- |
-| [`initial_lef`](#initial_lef) | 函数 | 本页 |
 | [`F16System`](#f16system) | 函数 | 本页 |
 | [`build_initial_state`](#build_initial_state) | 函数 | 本页 |
 | [`build_input`](#build_input) | 函数 | 本页 |
 | [`build_ground_initial_state`](#build_ground_initial_state) | 函数 | 本页 |
 
 ## 定义
-
-<a id="initial_lef"></a>
-
-### `initial_lef`
-
-```python
-def initial_lef(altitude_m: float, tas_mps: float, alpha_rad: float, atmosphere: F16AtmosphereModel = 'pyf16') -> float
-```
-
-计算配平状态下的前缘襟翼角。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>altitude_m</code> | <code>float</code> | <code>—</code> | 海拔高度 <code>[m]</code>。 |
-| <code>tas_mps</code> | <code>float</code> | <code>—</code> | 真空速 <code>[m/s]</code>。 |
-| <code>alpha_rad</code> | <code>float</code> | <code>—</code> | 迎角 <code>[rad]</code>。 |
-| <code>atmosphere</code> | <code>F16AtmosphereModel</code> | <code>'pyf16'</code> | 空气数据模型，<code>"pyf16"</code> 或 <code>"atmos76"</code>。 |
-
-**返回**
-
-| 类型 | 说明 |
-| --- | --- |
-| <code>float</code> | 前缘襟翼角 <code>[rad]</code>，裁剪到 0~25 deg 等效范围。 |
-
-**异常**
-
-| 类型                    | 说明                                       |
-| ----------------------- | ------------------------------------------ |
-| <code>ValueError</code> | <code>atmosphere</code> 不是支持的模型名。 |
-
-实现位置：`models/fr_f16/src/fr_f16/system.py:85`
 
 <a id="f16system"></a>
 
@@ -74,20 +40,20 @@ import fly_ruler_core as fr
 from fr_f16 import F16Config, F16System
 
 cfg = F16Config.default()
-builder = F16System(cfg, name="Root")
+builder = F16System.build("Root", cfg)
 model = fr.Compiler(
     fr.CompilerSpec(integrator="rk4", dt=0.01)
 ).compile(builder, target=fr.targets.numpy)
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/system.py:117`
+实现位置：`models/fr_f16/src/fr_f16/system.py:36`
 
 <a id="build_initial_state"></a>
 
 ### `build_initial_state`
 
 ```python
-def build_initial_state(model: fr.CompiledModel[Any], cfg: F16Config = _DEFAULT_CONFIG) -> np.ndarray
+def build_initial_state(model: fr.CompiledModel[ArrayT], cfg: F16Config = _DEFAULT_CONFIG) -> np.ndarray
 ```
 
 用完整变量路径构建 27 元标称初始状态。
@@ -96,7 +62,7 @@ def build_initial_state(model: fr.CompiledModel[Any], cfg: F16Config = _DEFAULT_
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[Any]</code> | <code>—</code> | 已编译的 F-16 模型。 |
+| <code>model</code> | <code>fr.CompiledModel[ArrayT]</code> | <code>—</code> | 已编译的 F-16 模型。 |
 | <code>cfg</code> | <code>F16Config</code> | <code>_DEFAULT_CONFIG</code> | 提供初始位置、速度、四元数、角速度和舵面的配置。 |
 
 **返回**
@@ -114,18 +80,18 @@ from fr_f16 import F16Config, F16System, build_initial_state
 cfg = F16Config.default()
 model = fr.Compiler(
     fr.CompilerSpec(integrator="rk4", dt=0.01)
-).compile(F16System(cfg, name="Root"), target=fr.targets.numpy)
+).compile(F16System.build("Root", cfg), target=fr.targets.numpy)
 x0 = build_initial_state(model, cfg)
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/system.py:290`
+实现位置：`models/fr_f16/src/fr_f16/system.py:209`
 
 <a id="build_input"></a>
 
 ### `build_input`
 
 ```python
-def build_input(model: fr.CompiledModel[Any], command: list[float] | np.ndarray | None = None, *, dryden_noise: list[float] | np.ndarray | None = None, sensor_noise: list[float] | np.ndarray | None = None) -> np.ndarray
+def build_input(model: fr.CompiledModel[ArrayT], command: list[float] | np.ndarray | None = None, *, dryden_noise: list[float] | np.ndarray | None = None, sensor_noise: list[float] | np.ndarray | None = None) -> np.ndarray
 ```
 
 构建完整的 `u/d/n` 向量，缺省为确定性零值。
@@ -134,7 +100,7 @@ def build_input(model: fr.CompiledModel[Any], command: list[float] | np.ndarray 
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[Any]</code> | <code>—</code> | 已编译的 F-16 模型。 |
+| <code>model</code> | <code>fr.CompiledModel[ArrayT]</code> | <code>—</code> | 已编译的 F-16 模型。 |
 | <code>command</code> | <code>list[float] \| np.ndarray \| None</code> | <code>None</code> | 4 元控制 <code>[thrust_N, elevator_rad, aileron_rad, rudder_rad]</code>； 为 <code>None</code> 时使用默认初始舵面。 |
 | <code>dryden_noise</code> | <code>list[float] \| np.ndarray \| None</code> | <code>None</code> | 4 元 Dryden 白噪声输入；为 <code>None</code> 时取零。 |
 | <code>sensor_noise</code> | <code>list[float] \| np.ndarray \| None</code> | <code>None</code> | 23 元标准化传感器噪声；为 <code>None</code> 时取零。 |
@@ -152,18 +118,18 @@ from fr_f16 import F16Config, F16System, build_input
 cfg = F16Config.default()
 model = fr.Compiler(
     fr.CompilerSpec(integrator="rk4", dt=0.01)
-).compile(F16System(cfg, name="Root"), target=fr.targets.numpy)
+).compile(F16System.build("Root", cfg), target=fr.targets.numpy)
 u0 = build_input(model, cfg.initial.control)
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/system.py:348`
+实现位置：`models/fr_f16/src/fr_f16/system.py:269`
 
 <a id="build_ground_initial_state"></a>
 
 ### `build_ground_initial_state`
 
 ```python
-def build_ground_initial_state(model: fr.CompiledModel[Any], cfg: F16Config, *, forward_speed_mps: float = 0.0, altitude_agl_m: float = 0.0, sink_rate_mps: float = 0.0) -> np.ndarray
+def build_ground_initial_state(model: fr.CompiledModel[ArrayT], cfg: F16Config, *, forward_speed_mps: float = 0.0, altitude_agl_m: float = 0.0, sink_rate_mps: float = 0.0) -> np.ndarray
 ```
 
 构建用于地面滑跑或接地的跑道相对状态。
@@ -174,7 +140,7 @@ def build_ground_initial_state(model: fr.CompiledModel[Any], cfg: F16Config, *, 
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[Any]</code> | <code>—</code> | 已编译的 F-16 模型。 |
+| <code>model</code> | <code>fr.CompiledModel[ArrayT]</code> | <code>—</code> | 已编译的 F-16 模型。 |
 | <code>cfg</code> | <code>F16Config</code> | <code>—</code> | F-16 配置，提供植物常数与地面接触几何。 |
 | <code>forward_speed_mps</code> | <code>float</code> | <code>0.0</code> | 沿 NED 正北的水平速度 <code>[m/s]</code>，须有限且非负。 |
 | <code>altitude_agl_m</code> | <code>float</code> | <code>0.0</code> | 离地高度 <code>[m]</code>，须有限且非负。 |
@@ -199,8 +165,8 @@ from fr_f16 import F16Config, F16System, build_ground_initial_state
 cfg = F16Config.default(enable_ground=True)
 model = fr.Compiler(
     fr.CompilerSpec(integrator="rk4", dt=0.01)
-).compile(F16System(cfg, name="Root"), target=fr.targets.numpy)
+).compile(F16System.build("Root", cfg), target=fr.targets.numpy)
 x0 = build_ground_initial_state(model, cfg, forward_speed_mps=50.0)
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/system.py:398`
+实现位置：`models/fr_f16/src/fr_f16/system.py:321`

@@ -43,7 +43,7 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None
 >
 > 传感器噪声是显式输入，因此确定性、随机与 HITL 调用方共享同一个被控对象。
 
-实现位置：`models/fr_quad/src/fr_quad/system.py:35`
+实现位置：`models/fr_quad/src/fr_quad/system.py:33`
 
 <a id="build_initial_state"></a>
 
@@ -95,4 +95,4 @@ model = fr.Compiler(
 x0 = build_initial_state(model, cfg, altitude_agl_m=1.0)
 ```
 
-实现位置：`models/fr_quad/src/fr_quad/system.py:160`
+实现位置：`models/fr_quad/src/fr_quad/system.py:158`

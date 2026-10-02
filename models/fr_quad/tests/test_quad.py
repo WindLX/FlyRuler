@@ -22,6 +22,11 @@ def _compile(ir: fr.PyIrBuilder | fr.SubsystemHandle):
 
 
 class TestQuadCompilation:
+    def test_compiles_with_default_configuration(self) -> None:
+        model = _compile(QuadSystem.build("quad"))
+
+        assert model.n_x == 17
+
     def test_compiles_with_numpy(self, rotor_config: QuadRotorConfig) -> None:
         ir = QuadSystem.build("quad", rotor_config)
         model = _compile(ir)

@@ -30,4 +30,4 @@ def LeadingEdgeFlap(cfg: F16Config) -> None
 | --- | --- | --- | --- |
 | <code>cfg</code> | <code>F16Config</code> | <code>—</code> | F-16 配置，提供大气模型选择。 |
 
-实现位置：`models/fr_f16/src/fr_f16/blocks/lef.py:35`
+实现位置：`models/fr_f16/src/fr_f16/blocks/lef.py:12`

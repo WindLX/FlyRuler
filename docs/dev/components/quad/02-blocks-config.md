@@ -57,6 +57,8 @@
 - 改推进动态、旋翼顺序与旋向：`just test-one tests/test_rotor.py`（等转速零力矩、反扭矩符号与角速度平方关系、零速阻力雅可比）。
 - 改质量与惯量缩放、传感器通道：`just test-one tests/test_extended_model.py`。
 
+直接构造 `QuadRotorConfig` 与 `load_config` 加载 TOML 都通过配置模型校验：标定轴与表值长度相同、至少两个有限点且轴严格递增；电机时间常数、质量与正则化速度尺度为正，指令及 PWM 区间有序，旋翼旋向为四个 ±1。惯量必须有限、对称正定，省略逆惯量时在校验后求逆，显式逆惯量必须与惯量一致。TOML 的 `fm_model.drag_speed_epsilon` 与直接构造使用同一个字段。
+
 ## 相关页面
 
 - [装配与语义边界](/dev/components/quad/01-architecture)：块的接线与合力组装

@@ -5,7 +5,7 @@ import fly_ruler_core as fr
 from fr_f16.config import F16UncertaintyConfig
 
 
-@fr.block
+@fr.block(config=F16UncertaintyConfig)
 def F16Propulsion(cfg: F16UncertaintyConfig) -> None:
     """把执行机构推力转换为 FRD +X 方向力。
 

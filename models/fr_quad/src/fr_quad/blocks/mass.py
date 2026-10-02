@@ -5,7 +5,7 @@ import fly_ruler_core as fr
 from fr_quad.config import QuadRotorConfig
 
 
-@fr.block
+@fr.block(config=QuadRotorConfig)
 def MassProperties(cfg: QuadRotorConfig) -> None:
     """按相对扰动缩放标称质量与惯量，并给出解析逆张量。
 

@@ -14,7 +14,7 @@ from fr_quad.config import QuadRotorConfig
 _DEFAULT_CONFIG = QuadRotorConfig()
 
 
-@fr.block
+@fr.block(config=QuadRotorConfig)
 def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
     """把归一化指令映射为 RPM 并施加一阶电机动力学。
 
@@ -80,7 +80,7 @@ def QuadRotorMotor(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
     fr.constrain({motor_rpms: fr.math.max(motor_rpms, 0.0)})
 
 
-@fr.block
+@fr.block(config=QuadRotorConfig)
 def QuadRotorAerodynamics(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
     """由旋翼转速与相对气流速度计算 FRD 力与力矩。
 

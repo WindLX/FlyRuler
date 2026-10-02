@@ -5,7 +5,7 @@ import fly_ruler_core as fr
 from fr_f16.config import F16Config
 
 
-@fr.block
+@fr.block(config=F16Config)
 def F16Mass(cfg: F16Config) -> None:
     """对质量和对称惯量施加有界相对不确定度。
 

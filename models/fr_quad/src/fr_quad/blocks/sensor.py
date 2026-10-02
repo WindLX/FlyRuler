@@ -8,7 +8,7 @@ SENSOR_DIM = 19
 """观测向量的通道数：位置、速度、欧拉角、角速度、比力各 3 路，加 4 路转速。"""
 
 
-@fr.block
+@fr.block(config=SensorNoiseConfig)
 def QuadSensor(cfg: SensorNoiseConfig) -> None:
     """返回干净真值与叠加按标准差缩放的标准化噪声后的测量值。
 
