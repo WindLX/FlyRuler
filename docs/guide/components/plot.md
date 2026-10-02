@@ -78,7 +78,7 @@ fr-plot cache clear
 
 - `packages/fly_ruler/plot/scripts/generate_test_data.py`：生成两批次各 100 步的 `test_data.parquet` 与 `test_data_metadata.json`，覆盖 `x:`、`y:`、`u:`、`p:`、`effect:` 五类列，可直接指向它验证界面
 - `packages/fly_ruler/plot/README.md`：命令、缓存位置与部署方式
-- `packages/fly_ruler/examples/std/plot_demo.py`：用 `std` 的 `StateSpace` 生成三批次各 500 步的 `simulation_data.parquet` 与 `simulation_data_metadata.json`，可直接作为 `--data-dir`
+- `packages/fly_ruler/examples/std/record.py`：用 `std` 的 `Recorder.record_batch` 批量写出 `batch_data.parquet` 与 `batch_data_metadata.json`，可直接作为 `--data-dir`
 - [首个完整任务](../quickstart.md)：记录生成与 `fr-plot serve --port 8002` 的完整命令
 - [记录与回读](../runtime/recording.md)：`Recorder.save()` 的产物结构与列名规则
 
@@ -91,7 +91,7 @@ fr-plot serve --data-dir results/plot_demo
 
 脚本接受一个输出目录参数；不传时写到相对当前目录的 `tests/server/test-data`，在 `packages/fly_ruler/plot` 下运行即落到 `packages/fly_ruler/plot/tests/server/test-data`。
 
-在 `packages/fly_ruler` 下运行 `python examples/std/plot_demo.py` 可以直接跑该示例：它无头执行，省略 `--output-dir` 时把数据与编译缓存写入临时目录并打印路径；`just test-examples` 会连同其余示例一起验证。
+在仓库根目录运行 `python packages/fly_ruler/examples/std/record.py --output results/plot_demo` 可以直接生成一份可加载的记录：省略 `--output` 时它把 Parquet 与编译缓存写进临时目录并打印路径，示例固定用 CasADi 后端（需要安装 CasADi）；`just test-examples` 会连同其余示例一起验证。
 
 服务起来后可以不走界面直接读接口：
 

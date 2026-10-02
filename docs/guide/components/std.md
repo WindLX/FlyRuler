@@ -30,13 +30,13 @@ uv add fly-ruler
 
 一段五步的可运行流程：用标准块声明系统，编译，按完整路径给初值与参数，逐点推进，把每一步写进记录。
 
-<<< @/../packages/fly_ruler/examples/std/two_order.py#std-1
+<<< @/../packages/fly_ruler/examples/std/workflow.py#block
 
-`StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))` 把标准块挂到 `Root.plant` 这个路径上；`A`、`B`、`C`、`D` 是运行期参数，用 `model.p.build({"A": …})` 覆盖默认矩阵，因此同一个模型能跑不同的系统矩阵。
+`PlantSystem` 把 `StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))` 挂在 `Root.plant` 这个路径上，同时挂一个用 `atmos76` 在声明期取值的大气块；`A`、`B`、`C`、`D` 是运行期参数，用 `model.p.build({"Root.plant::A": …})` 按完整路径覆盖，因此同一个模型能跑不同的系统矩阵。
 
-<<< @/../packages/fly_ruler/examples/std/two_order.py#std-2
+<<< @/../packages/fly_ruler/examples/std/workflow.py#loop
 
-循环里 `discrete_fn` 返回的四元组与 core 完全一致，`Recorder` 负责把每一步的 `x`/`y`/`u` 按编译布局写进 Parquet。
+`SyncLoop` 按固定频率推进 `make_discrete_model_task` 生成的模型步，记录任务用 `wait_for=("model",)` 保证先推进再取值，`Recorder` 负责把每一步的 `x`/`y`/`u` 按编译布局写进 Parquet。
 
 ## 教程目录
 

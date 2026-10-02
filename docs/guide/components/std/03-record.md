@@ -1,6 +1,6 @@
 # 记录与回读
 
-对应主题：`std.recording`。对应示例：`packages/fly_ruler/examples/std/record.py`（同步、批量、异步三种写法和 `Loader` 回读）与 `packages/fly_ruler/examples/std/plot_demo.py`（生成可直接交给 Graph / Plot 的数据）。
+对应主题：`std.recording`。对应示例：`packages/fly_ruler/examples/std/record.py`（同步、批量、异步三种写法与 `Loader` 回读；批量写出的记录可直接交给 Graph / Plot）。
 
 记录的基本单位是一次采样：哪一步、什么时间、`x`/`y`/`u`/`p`/`effects` 各是什么。`Recorder` 按编译后的布局把数组解释成完整路径，落盘成 Parquet 加一份元数据；`Loader` 需要同一个模型，才能把列还原回路径。
 
@@ -36,11 +36,13 @@
 
 ## 把数据交给 Graph 与 Plot
 
-`fr-graph` 与 `fr-plot` 直接读这种记录目录。生成一份可加载的数据只要两行：
+`fr-graph` 与 `fr-plot` 直接读这种记录目录：目录顶层的 `.parquet` 与同名的 `_metadata.json` 会被一起加载，批量写出的记录不需要转换就能打开。`record.py` 的批量写法落盘为 `batch_data.parquet` 与 `batch_data_metadata.json`：
 
-<<< @/../packages/fly_ruler/examples/std/plot_demo.py#03-record-1
+```bash
+fr-plot serve --data-dir <记录目录>
+```
 
-`plot_demo.py` 会写出 `simulation_data.parquet` 与 `simulation_data_metadata.json`，随后用 `fr-plot serve --data-dir <目录>` 打开即可。两个工具的安装与用法见 [Graph](/guide/components/graph) 与 [Plot](/guide/components/plot)；记录目录的通用约定见[记录与回读](/guide/runtime/recording)。
+两个工具的安装与用法见 [Graph](/guide/components/graph) 与 [Plot](/guide/components/plot)；记录目录的通用约定见[记录与回读](/guide/runtime/recording)。
 
 ## 边界与常见坑
 

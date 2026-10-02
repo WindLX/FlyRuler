@@ -3,9 +3,9 @@ id: IM-24
 kind: work
 group: docs
 title: 重写 core 与 std 的示例池
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 旧示例池收口：examples/std 只保留 catalog.toml 登记的 16 个脚本（core 14 + std 16 = 30 个全覆盖），docs 正文片段改引 workflow.py/record.py，未登记的 two_order.py、plot_demo.py、ss.py 已删除。
+completion_evidence: cd docs && just check EXIT=0（227 正式页，含 snippet sources 解析）；cd docs && just test EXIT=0（教学脚本 17 个，失败 0 个，api-drift 无差异）；cd packages/fly_ruler && just test-examples EXIT=0（47 passed, 3 skipped）；just test-python-one tests/core/test_example_catalog.py = 3 passed。
 parent: IM-9
 ---
 
@@ -19,7 +19,7 @@ parent: IM-9
 
 ## 当前下一步
 
-剩余迁移：docs/guide/components/std.md:33,37 仍引 examples/std/two_order.py 的 #std-1/#std-2 区域，docs/guide/components/std/03-record.md:3,41,43 与 docs/guide/components/plot.md:81,88,89,94 仍引 examples/std/plot_demo.py。这三个脚本（two_order.py、plot_demo.py、ss.py）不在 examples/catalog.toml 登记的 30 个脚本内（catalog 覆盖 core 14 + std 16），且前两者正被 docs 片段真实执行（cd docs && just test 的 18 个教学脚本含二者）。下一步选定替代脚本、改写正文片段，再删除两个旧脚本与 ss.py，最后复跑 cd docs && just test 与 cd packages/fly_ruler && just test-examples。
+（已关闭）旧示例池与文档片段引用已一致，后续新增示例需同时登记 examples/catalog.toml 并跑 cd docs && just check 与 just test-examples。
 
 ## 进展
 
@@ -34,3 +34,4 @@ parent: IM-9
 - 2026-10-02：用户明确说“IM-24审核通过，你继续撰写”，首组等待条件解除。协调gpt-6-luna按互斥文件组继续专题；发行新方案另行grill讨论，不阻断已确认的示例工作。
 2026-10-02：完成18主题逐对象证据映射（1129公开路径/885去重对象成员）；新增建模、数学、资源、编译/运行、原生/产物、扩展类型及std专题。catalog关联实际函数与测试，3项结构/引用回归通过；专题进程测试47通过/3项环境入口跳过，native及C++显式入口另已实跑通过。最终core strict与19份std示例类型检查通过；四模型128项回归通过。教学源发现并修复IM-58矩阵重塑及IM-59传递函数系数问题，未弱化断言。允许纯注释region片段标记，保留用户并行修改。
 - 2026-10-02：本轮复核确认 catalog 只登记 30 个脚本，two_order.py、plot_demo.py、ss.py 三个旧脚本未登记但仍被 docs 片段执行（cd docs && just test 的 18 个教学脚本包含前两者）；迁移与删除保持未实施，未把主题存在当作逐对象证据。
+- 2026-10-02：本轮完成迁移收口。docs/guide/components/std.md 的最小闭环改引 examples/std/workflow.py 的 #block 与 #loop；docs/guide/components/std/03-record.md 删掉 plot_demo.py 片段、改为「把数据交给 Graph 与 Plot」散文加 fr-plot serve 命令块；docs/guide/components/plot.md 的示例条目与运行说明改引 examples/std/record.py（批量产物 batch_data.parquet 与 batch_data_metadata.json）。git rm 删除 three legacy 脚本后 examples/std 剩余 16 个文件，与 catalog.toml 的 16 个 std 条目一一对应；prettier --check 三份改动文件通过。
