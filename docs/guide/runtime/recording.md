@@ -3,7 +3,7 @@
 `fly_ruler_std.runtime` 里的 `Recorder` 把每次推进后的数组写进内存，`save` 把它落成 Parquet 加一份 JSON 说明；`Loader` 再从同一目录读回来，按完整路径取出任意信号。读完这页你会知道该记录哪些量、`record` 与 `get_*` 的每个参数是什么意思，以及文件里到底存了什么。
 
 ```python
-from fly_ruler_std.runtime import Loader, Recorder
+from fly_ruler_std.runtime.record import Loader, Recorder
 ```
 
 ## 记录

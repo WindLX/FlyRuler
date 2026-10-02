@@ -133,7 +133,7 @@ print(output["Root::pos_ned"], output["Root::vel_ned"])
 `Recorder` 按编译后的布局解释数组，落盘成 Parquet 与一份 JSON 说明；`Loader` 需要同一个模型，才能把列名还原成完整路径：
 
 ```python
-from fly_ruler_std.runtime import Loader, Recorder
+from fly_ruler_std.runtime.record import Loader, Recorder
 
 recorder = Recorder(model, Path("results/quad_nominal"))
 for step in range(300):

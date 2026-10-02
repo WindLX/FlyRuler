@@ -27,9 +27,10 @@ pip install fly-ruler
 ```
 
 ```python
-from fly_ruler_std.blocks import StateSpace
+from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.libs import atmosphere
-from fly_ruler_std.runtime import Loader, Recorder, SimulationContext, SyncLoop
+from fly_ruler_std.runtime.loop import SimulationContext, SyncLoop
+from fly_ruler_std.runtime.record import Loader, Recorder
 ```
 
 在源码仓库里工作用 `just setup`。

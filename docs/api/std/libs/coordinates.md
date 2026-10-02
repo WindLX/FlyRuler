@@ -310,7 +310,8 @@ from fly_ruler_std.libs.coordinates import ned_to_body
 def VelocityBody():
     quat = fr.input("quat", (4,))
     vel_ned = fr.input("vel_ned", (3,), unit="m/s")
-    fr.output("vel_body", ned_to_body(quat, vel_ned), dim=(3,))
+    vel_body = Quaternion.rotate_vector(Quaternion.conjugate(quat), vel_ned)
+    fr.output("vel_body", vel_body, dim=(3,))
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:257`
@@ -348,7 +349,7 @@ from fly_ruler_std.libs.coordinates import body_to_ned
 def VelocityNed():
     quat = fr.input("quat", (4,))
     vel_body = fr.input("vel_body", (3,), unit="m/s")
-    fr.output("vel_ned", body_to_ned(quat, vel_body), dim=(3,))
+    fr.output("vel_ned", Quaternion.rotate_vector(quat, vel_body), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:289`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:290`

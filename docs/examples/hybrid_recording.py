@@ -14,7 +14,10 @@ from typing import cast
 
 import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_std.runtime import Loader, Recorder
+from fly_ruler_std.runtime.record import (
+    Loader,
+    Recorder,
+)
 
 DT = 0.1
 STEPS = 10

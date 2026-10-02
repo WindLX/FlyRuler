@@ -132,7 +132,7 @@ p = model.p.build(
 ```python
 from pathlib import Path
 
-from fly_ruler_std.runtime import Recorder
+from fly_ruler_std.runtime.record import Recorder
 
 xd = model.xd.build()
 recorder = Recorder(model, Path("results") / "gtm_nominal")
@@ -151,7 +151,9 @@ recorder.save("nominal")
 两个求解器都要求 CasADi 后端，工作点、约束与参数覆盖用完整路径给出，路径写错直接抛 `KeyError`：
 
 ```python
-from fly_ruler_std.runtime import LinearizationSolver, LinearizationSpec
+from fly_ruler_std.runtime.linearize import (
+    LinearizationSolver, LinearizationSpec
+)
 
 linear = LinearizationSolver(
     model,

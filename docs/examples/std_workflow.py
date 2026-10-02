@@ -12,12 +12,14 @@ from typing import Any, cast
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core import Backend
-from fly_ruler_std.blocks import StateSpace
-from fly_ruler_std.libs import atmosphere
-from fly_ruler_std.runtime import (
+from fly_ruler_std.blocks.continous import StateSpace
+from fly_ruler_std.libs.atmosphere import atmos76
+from fly_ruler_std.runtime.record import (
     Loader,
-    LoopTask,
     Recorder,
+)
+from fly_ruler_std.runtime.loop import (
+    LoopTask,
     SimulationContext,
     SyncLoop,
     make_discrete_model_task,
@@ -40,7 +42,7 @@ def AirData() -> None:
     """用 std 的大气函数在声明期取值。"""
 
     altitude = fr.input("altitude", (1,))
-    standard = atmosphere.atmos76(altitude[0])
+    standard = atmos76(altitude[0])
     fr.output("density", standard.density, dim=(1,))
     fr.output("speed_of_sound", standard.speed_of_sound, dim=(1,))
 

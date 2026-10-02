@@ -47,7 +47,7 @@ def GroundContact(cfg: GroundContactConfig)
 >
 > 输入为质心 NED 位置 `position`、机体系速度 `velocity_body`、体到 NED 的 `dcm` 与机体系角速度 `omega_body`。每个接触点实例以配置中的 `name` 命名。导出 `force_body`、`moment_body`、 `penetrations`、`normal_forces`、`longitudinal_forces`、 `lateral_forces` 与 `contact_count`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:356`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:330`
 
 <a id="groundcontactconfig"></a>
 

@@ -137,6 +137,19 @@ def collect_modules(module: Module, found: dict[str, Module]) -> None:
             collect_modules(member, found)
 
 
+def has_std_public_entry(module: Module) -> bool:
+    """Return whether a std entry or namespace leads to a public API."""
+    if is_private(module.path):
+        return False
+    if module.exports is not None and module.exports:
+        return True
+    return module.is_init_module and any(
+        has_std_public_entry(member)
+        for member in module.members.values()
+        if isinstance(member, Module)
+    )
+
+
 def public_names(module: Module) -> list[str]:
     """Return the names a documented module exposes, in declaration order."""
     if module.exports is not None:
@@ -145,8 +158,12 @@ def public_names(module: Module) -> list[str]:
         return [
             name
             for name, member in module.members.items()
-            if isinstance(member, Module) and not name.startswith("_")
+            if isinstance(member, Module)
+            and not name.startswith("_")
+            and (module.package.path != "fly_ruler_std" or has_std_public_entry(member))
         ]
+    if module.package.path == "fly_ruler_std":
+        return []
     return [
         name
         for name, member in module.members.items()
@@ -155,7 +172,13 @@ def public_names(module: Module) -> list[str]:
 
 
 def documented_modules(root: Module, found: dict[str, Module]) -> dict[str, Module]:
-    """Return every non-private module of a package, keyed by dotted path."""
+    """Return public entries and their namespace pages, keyed by dotted path."""
+    if root.path == "fly_ruler_std":
+        return {
+            path: module
+            for path, module in found.items()
+            if has_std_public_entry(module)
+        }
     return {
         path: module
         for path, module in found.items()
@@ -509,6 +532,51 @@ def render_object(obj: Object, level: int, prefix: str) -> list[str]:
     return lines
 
 
+def render_internal_types(module: Module, contents: str) -> list[str]:
+    """Explain std signature aliases without making them public objects."""
+    if module.package.path != "fly_ruler_std" or not module.is_init_module:
+        return []
+    found: dict[str, Module] = {}
+    collect_modules(module, found)
+    aliases = {
+        name: member
+        for child in found.values()
+        for name, member in child.members.items()
+        if not isinstance(member, Alias)
+        and member.kind.value == "type alias"
+        and name not in public_names(module)
+    }
+    referenced: dict[str, Object] = {}
+    remaining = dict(aliases)
+    while remaining:
+        selected = {
+            name: member
+            for name, member in remaining.items()
+            if re.search(rf"\b{re.escape(name)}\b", contents)
+        }
+        if not selected:
+            break
+        for name, member in selected.items():
+            referenced[name] = member
+            contents += "\n" + render_signature(member)
+            del remaining[name]
+    if not referenced:
+        return []
+    return [
+        "## 签名类型说明",
+        "",
+        "以下别名用于解释参数与返回值，不是本包的公开导出对象。",
+        "",
+        *table(
+            ("内部别名", "类型定义"),
+            [
+                (f"`{name}`", f"`{render_signature(member)}`")
+                for name, member in referenced.items()
+            ],
+        ),
+    ]
+
+
 def render_page(
     module: Module,
     documented: dict[str, Module],
@@ -547,6 +615,8 @@ def render_page(
             lines += ["## 定义", ""]
             for name in inline:
                 lines += render_object(module.members[name], 3, "")
+    contents = "\n".join(lines)
+    lines += render_internal_types(module, contents)
     return "\n".join(lines).rstrip() + "\n"
 
 

@@ -14,7 +14,7 @@
 
 - **必须**：发行名为 `fly-ruler`；保留 `fly_ruler_core`、`fly_ruler_std`、`fly_ruler_core._core`、`fr-graph`、`fr-plot`。
 - **必须**：保留 `.pyi`、`py.typed` 和全部 codegen 模板；共同版本同步 Python/Rust 和两个工具。
-- **必须**：core/std 公共模块显式声明 `__all__`，空列表表示无公开对象；私有名字以下划线开头，内部实现不得重导出为公开名字，具体约定见根 `CONTRIBUTING.md`。
+- **必须**：core/std 支持的公开入口显式声明 `__all__`；std 功能包在 `__init__.py` 声明，内部文件无需声明，导航命名空间仅索引入口；空列表表示无公开对象，具体约定见根 `CONTRIBUTING.md`。
 - **必须**：保持 Rust model、ir、compiler、ffi 分层；FFI 不承载核心算法，可恢复输入错误返回结构化 diagnostic。
 - **必须**：PyO3 变化同步 `_core.pyi`、wrapper、回归与正式参考。
 - **必须**：core strict mypy 与 std 现有类型边界分开检查；不能以合并配置降低 core 严格度。

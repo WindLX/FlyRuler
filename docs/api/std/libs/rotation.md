@@ -4,30 +4,57 @@
 
 Signal 优先的四元数与旋转矩阵工具。
 
-所有函数构造 FlyRuler `Signal` 表达式，供 `@fr.block` 声明使用；四元数按 scalar-first 顺序存储为 `[w, x, y, z]`，欧拉角约定为弧度。
+所有函数构造 FlyRuler `Signal` 表达式，供 `@fr.block` 声明使用；四元数按 scalar-first 顺序存储为 `[w, x, y, z]`。RPY (rad) 表示机体系到 NED 的 `Rz(psi) Ry(theta) Rx(phi)` 主动旋转。四元数姿态操作假设单位四元数；角速度为机体系分量。
 
 ## 公开成员
 
-| 名称                                            | 类型 | 定义位置 |
-| ----------------------------------------------- | ---- | -------- |
-| [`normalize`](#normalize)                       | 函数 | 本页     |
-| [`conjugate`](#conjugate)                       | 函数 | 本页     |
-| [`multiply`](#multiply)                         | 函数 | 本页     |
-| [`rotate_vector`](#rotate_vector)               | 函数 | 本页     |
-| [`euler_to_quat`](#euler_to_quat)               | 函数 | 本页     |
-| [`quat_to_euler`](#quat_to_euler)               | 函数 | 本页     |
-| [`quat_to_dcm`](#quat_to_dcm)                   | 函数 | 本页     |
-| [`Quaternion`](#quaternion)                     | 类   | 本页     |
-| [`euler_to_matrix`](#euler_to_matrix)           | 函数 | 本页     |
-| [`matrix_to_euler`](#matrix_to_euler)           | 函数 | 本页     |
-| [`matrix_rotate_vector`](#matrix_rotate_vector) | 函数 | 本页     |
-| [`RotationMatrix`](#rotationmatrix)             | 类   | 本页     |
+| 名称                                | 类型 | 定义位置 |
+| ----------------------------------- | ---- | -------- |
+| [`Quaternion`](#quaternion)         | 类   | 本页     |
+| [`RotationMatrix`](#rotationmatrix) | 类   | 本页     |
 
 ## 定义
 
-<a id="normalize"></a>
+<a id="quaternion"></a>
 
-### `normalize`
+### `Quaternion`
+
+```python
+class Quaternion
+```
+
+四元数运算的静态方法集合，供 `@fr.block` 声明使用。
+
+<a id="quaternion-identity"></a>
+
+#### `identity`
+
+```python
+def identity() -> Signal
+```
+
+单位四元数 `[1, 0, 0, 0]`。
+
+**返回**
+
+| 类型                | 说明              |
+| ------------------- | ----------------- |
+| <code>Signal</code> | 单位四元数 (4,)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import Quaternion
+
+@fr.block
+def Attitude():
+    fr.output("quat_unit", Quaternion.identity(), dim=(4,))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:17`
+
+<a id="quaternion-normalize"></a>
+
+#### `normalize`
 
 ```python
 def normalize(q: Signal) -> Signal
@@ -51,19 +78,19 @@ def normalize(q: Signal) -> Signal
 
 ```python
 import fly_ruler_core as fr
-from fly_ruler_std.libs.rotation import normalize
+from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
 def Attitude():
     quat = fr.input("quat", (4,))
-    fr.output("quat_unit", normalize(quat), dim=(4,))
+    fr.output("quat_unit", Quaternion.normalize(quat), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:13`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:36`
 
-<a id="conjugate"></a>
+<a id="quaternion-conjugate"></a>
 
-### `conjugate`
+#### `conjugate`
 
 ```python
 def conjugate(q: Signal) -> Signal
@@ -85,19 +112,19 @@ def conjugate(q: Signal) -> Signal
 
 ```python
 import fly_ruler_core as fr
-from fly_ruler_std.libs.rotation import conjugate
+from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
 def InverseRotation():
     quat = fr.input("quat", (4,))
-    fr.output("quat_conj", conjugate(quat), dim=(4,))
+    fr.output("quat_conj", Quaternion.conjugate(quat), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:38`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:61`
 
-<a id="multiply"></a>
+<a id="quaternion-multiply"></a>
 
-### `multiply`
+#### `multiply`
 
 ```python
 def multiply(q1: Signal, q2: Signal) -> Signal
@@ -120,266 +147,50 @@ def multiply(q1: Signal, q2: Signal) -> Signal
 
 ```python
 import fly_ruler_core as fr
-from fly_ruler_std.libs.rotation import multiply
+from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
 def Compose():
     q1 = fr.input("q1", (4,))
     q2 = fr.input("q2", (4,))
-    fr.output("q12", multiply(q1, q2), dim=(4,))
+    fr.output("q12", Quaternion.multiply(q1, q2), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:61`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:84`
 
-<a id="rotate_vector"></a>
+<a id="quaternion-inverse"></a>
 
-### `rotate_vector`
+#### `inverse`
 
 ```python
-def rotate_vector(q_ab: Signal, v_a: Signal) -> Signal
+def inverse(q: Signal) -> Signal
 ```
 
-用四元数 `q_ab` 把向量从 A 系旋转到 B 系。
-
-等价于 `v_b = q_ab ⊗ [0, v_a] ⊗ q_ab^*`。
+计算四元数逆 `q^{-1} = q^* / ||q||^2`。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>q_ab</code> | <code>Signal</code> | <code>—</code> | A 系到 B 系的旋转四元数 (4, scalar-first)。 |
-| <code>v_a</code> | <code>Signal</code> | <code>—</code> | A 系中的向量 (3,)。 |
+| <code>q</code> | <code>Signal</code> | <code>—</code> | 非零输入四元数 (4, scalar-first)。 |
 
 **返回**
 
-| 类型                | 说明                |
-| ------------------- | ------------------- |
-| <code>Signal</code> | B 系中的向量 (3,)。 |
+| 类型                | 说明                         |
+| ------------------- | ---------------------------- |
+| <code>Signal</code> | 逆四元数 (4, scalar-first)。 |
 
 ```python
 import fly_ruler_core as fr
-from fly_ruler_std.libs.rotation import rotate_vector
+from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
-def ToBody():
-    q_ab = fr.input("q_ab", (4,))
-    v_a = fr.input("v_a", (3,))
-    fr.output("v_b", rotate_vector(q_ab, v_a), dim=(3,))
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:95`
-
-<a id="euler_to_quat"></a>
-
-### `euler_to_quat`
-
-```python
-def euler_to_quat(rpy: Signal) -> Signal
-```
-
-把 Roll-Pitch-Yaw 角 (rad) 转为四元数 (scalar-first)。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>rpy</code> | <code>Signal</code> | <code>—</code> | Roll-Pitch-Yaw 角 (3,) (rad)，顺序为 <code>[phi, theta, psi]</code>。 |
-
-**返回**
-
-| 类型                | 说明                           |
-| ------------------- | ------------------------------ |
-| <code>Signal</code> | 单位四元数 (4, scalar-first)。 |
-
-```python
-import fly_ruler_core as fr
-from fly_ruler_std.libs.rotation import euler_to_quat
-
-@fr.block
-def Attitude():
-    rpy = fr.input("rpy", (3,), unit="rad")
-    fr.output("quat", euler_to_quat(rpy), dim=(4,))
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:127`
-
-<a id="quat_to_euler"></a>
-
-### `quat_to_euler`
-
-```python
-def quat_to_euler(q: Signal) -> Signal
-```
-
-把四元数 (scalar-first) 转为 Roll-Pitch-Yaw 角 (rad)。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>q</code> | <code>Signal</code> | <code>—</code> | 输入四元数 (4, scalar-first)。 |
-
-**返回**
-
-| 类型                | 说明                           |
-| ------------------- | ------------------------------ |
-| <code>Signal</code> | Roll-Pitch-Yaw 角 (3,) (rad)。 |
-
-> [!NOTE]
->
-> 欧拉角在俯仰 ±π/2 处存在不可消除的奇异 Jacobian；梯度类算法应直接使用四元数或 DCM。
-
-```python
-import fly_ruler_core as fr
-from fly_ruler_std.libs.rotation import quat_to_euler
-
-@fr.block
-def EulerAngles():
+def InverseRotation():
     quat = fr.input("quat", (4,))
-    fr.output("rpy", quat_to_euler(quat), dim=(3,), unit="rad")
+    fr.output("quat_inv", Quaternion.inverse(quat), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:164`
-
-<a id="quat_to_dcm"></a>
-
-### `quat_to_dcm`
-
-```python
-def quat_to_dcm(q: Signal) -> Signal
-```
-
-把四元数 (scalar-first) 转为方向余弦矩阵 (3×3)。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>q</code> | <code>Signal</code> | <code>—</code> | 输入四元数 (4, scalar-first)。 |
-
-**返回**
-
-| 类型                | 说明                  |
-| ------------------- | --------------------- |
-| <code>Signal</code> | 方向余弦矩阵 (3, 3)。 |
-
-```python
-import fly_ruler_core as fr
-from fly_ruler_std.libs.rotation import quat_to_dcm
-
-@fr.block
-def BodyToNed():
-    quat = fr.input("quat", (4,))
-    fr.output("dcm", quat_to_dcm(quat), dim=(3, 3))
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:195`
-
-<a id="quaternion"></a>
-
-### `Quaternion`
-
-```python
-class Quaternion
-```
-
-四元数运算的静态方法集合，供 `@fr.block` 声明使用。
-
-<a id="quaternion-identity"></a>
-
-#### `identity`
-
-```python
-identity = staticmethod(lambda: fr.math.vector([1.0, 0.0, 0.0, 0.0]))
-```
-
-单位四元数 `[1, 0, 0, 0]`。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:228`
-
-<a id="quaternion-normalize"></a>
-
-#### `normalize`
-
-```python
-normalize = staticmethod(normalize)
-```
-
-把非零四元数归一化为单位长度。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:230`
-
-<a id="quaternion-conjugate"></a>
-
-#### `conjugate`
-
-```python
-conjugate = staticmethod(conjugate)
-```
-
-计算四元数共轭 `[w, -x, -y, -z]`。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:232`
-
-<a id="quaternion-multiply"></a>
-
-#### `multiply`
-
-```python
-multiply = staticmethod(multiply)
-```
-
-计算 Hamilton 乘积 `q1 ⊗ q2`。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:234`
-
-<a id="quaternion-rotate_vector"></a>
-
-#### `rotate_vector`
-
-```python
-rotate_vector = staticmethod(rotate_vector)
-```
-
-用四元数把向量从一个坐标系旋转到另一个坐标系。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:236`
-
-<a id="quaternion-from_euler"></a>
-
-#### `from_euler`
-
-```python
-from_euler = staticmethod(euler_to_quat)
-```
-
-把 Roll-Pitch-Yaw 角 (rad) 转为四元数 (scalar-first)。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:238`
-
-<a id="quaternion-to_euler"></a>
-
-#### `to_euler`
-
-```python
-to_euler = staticmethod(quat_to_euler)
-```
-
-把四元数 (scalar-first) 转为 Roll-Pitch-Yaw 角 (rad)。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:240`
-
-<a id="quaternion-to_dcm"></a>
-
-#### `to_dcm`
-
-```python
-to_dcm = staticmethod(quat_to_dcm)
-```
-
-把四元数 (scalar-first) 转为方向余弦矩阵 (3×3)。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:242`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:118`
 
 <a id="quaternion-derivative"></a>
 
@@ -415,19 +226,55 @@ def Kinematics():
     fr.output("quat_dot", Quaternion.derivative(quat, omega), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:245`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:141`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:225`
+<a id="quaternion-rotate_vector"></a>
 
-<a id="euler_to_matrix"></a>
-
-### `euler_to_matrix`
+#### `rotate_vector`
 
 ```python
-def euler_to_matrix(rpy: Signal) -> Signal
+def rotate_vector(q_ab: Signal, v_a: Signal) -> Signal
 ```
 
-把 Roll-Pitch-Yaw 角 (rad) 转为机体系到 NED 的旋转矩阵。
+用四元数 `q_ab` 把向量从 A 系旋转到 B 系。
+
+等价于 `v_b = q_ab ⊗ [0, v_a] ⊗ q_ab^*`。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>q_ab</code> | <code>Signal</code> | <code>—</code> | A 系到 B 系的旋转四元数 (4, scalar-first)。 |
+| <code>v_a</code> | <code>Signal</code> | <code>—</code> | A 系中的向量 (3,)。 |
+
+**返回**
+
+| 类型                | 说明                |
+| ------------------- | ------------------- |
+| <code>Signal</code> | B 系中的向量 (3,)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import Quaternion
+
+@fr.block
+def ToBody():
+    q_ab = fr.input("q_ab", (4,))
+    v_a = fr.input("v_a", (3,))
+    fr.output("v_b", Quaternion.rotate_vector(q_ab, v_a), dim=(3,))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:168`
+
+<a id="quaternion-from_euler"></a>
+
+#### `from_euler`
+
+```python
+def from_euler(rpy: Signal) -> Signal
+```
+
+把 Roll-Pitch-Yaw 角 (rad) 转为四元数 (scalar-first)。
 
 **参数**
 
@@ -437,37 +284,37 @@ def euler_to_matrix(rpy: Signal) -> Signal
 
 **返回**
 
-| 类型                | 说明                             |
-| ------------------- | -------------------------------- |
-| <code>Signal</code> | 机体系到 NED 的旋转矩阵 (3, 3)。 |
+| 类型                | 说明                           |
+| ------------------- | ------------------------------ |
+| <code>Signal</code> | 单位四元数 (4, scalar-first)。 |
 
 ```python
 import fly_ruler_core as fr
-from fly_ruler_std.libs.rotation import euler_to_matrix
+from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
-def BodyToNed():
+def Attitude():
     rpy = fr.input("rpy", (3,), unit="rad")
-    fr.output("dcm", euler_to_matrix(rpy), dim=(3, 3))
+    fr.output("quat", Quaternion.from_euler(rpy), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:273`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:200`
 
-<a id="matrix_to_euler"></a>
+<a id="quaternion-to_euler"></a>
 
-### `matrix_to_euler`
+#### `to_euler`
 
 ```python
-def matrix_to_euler(rotation_matrix: Signal) -> Signal
+def to_euler(q: Signal) -> Signal
 ```
 
-把机体系到 NED 的旋转矩阵转为 Roll-Pitch-Yaw 角 (rad)。
+把四元数 (scalar-first) 转为 Roll-Pitch-Yaw 角 (rad)。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>rotation_matrix</code> | <code>Signal</code> | <code>—</code> | 机体系到 NED 的旋转矩阵 (3, 3)。 |
+| <code>q</code> | <code>Signal</code> | <code>—</code> | 单位输入四元数 (4, scalar-first)。 |
 
 **返回**
 
@@ -477,26 +324,277 @@ def matrix_to_euler(rotation_matrix: Signal) -> Signal
 
 > [!NOTE]
 >
-> 欧拉角在俯仰 ±π/2 处存在不可消除的奇异 Jacobian。
+> 返回 RPY 主值。俯仰 ±π/2 时欧拉角表示不唯一，Jacobian 奇异；梯度类算法应使用四元数或旋转矩阵。
 
 ```python
 import fly_ruler_core as fr
-from fly_ruler_std.libs.rotation import matrix_to_euler
+from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
 def EulerAngles():
-    dcm = fr.input("dcm", (3, 3))
-    fr.output("rpy", matrix_to_euler(dcm), dim=(3,), unit="rad")
+    quat = fr.input("quat", (4,))
+    fr.output("rpy", Quaternion.to_euler(quat), dim=(3,), unit="rad")
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:306`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:237`
 
-<a id="matrix_rotate_vector"></a>
+<a id="quaternion-from_matrix"></a>
 
-### `matrix_rotate_vector`
+#### `from_matrix`
 
 ```python
-def matrix_rotate_vector(rotation_matrix: Signal, vector: Signal) -> Signal
+def from_matrix(dcm: Signal) -> Signal
+```
+
+把旋转矩阵 (3×3) 转为四元数 (scalar-first)。
+
+**参数**
+
+| 名称             | 类型                | 默认值         | 说明              |
+| ---------------- | ------------------- | -------------- | ----------------- |
+| <code>dcm</code> | <code>Signal</code> | <code>—</code> | 旋转矩阵 (3, 3)。 |
+
+**返回**
+
+| 类型                | 说明                           |
+| ------------------- | ------------------------------ |
+| <code>Signal</code> | 单位四元数 (4, scalar-first)。 |
+
+> [!NOTE]
+>
+> 输入必须是有效 SO(3) 矩阵。由对角线元素可得 `c_w = 1 + tr(R)`、`c_x = 1 + R00 - R11 - R22`、 `c_y = 1 - R00 + R11 - R22`、`c_z = 1 - R00 - R11 + R22`，分别等于 `4w²`、`4x²`、`4y²`、`4z²`。算法选择最大候选分量，再由矩阵的对称/反对称元素求出其余分量，从而避免在半转附近除以趋近于零的分量。输出符号规范为 `w >= 0`；当 `w == 0` 时，`x/y/z` 中首个非零分量为正。候选最大值切换处不保证可导。该稳定分支法与 [Shepperd (1978)](https://ntrs.nasa.gov/citations/19780048191) 摘要描述的矩阵转四元数算法思路一致；符号规范可参照 [SciPy `as_quat`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.transform.Rotation.as_quat.html)。
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import Quaternion
+
+@fr.block
+def Attitude():
+    dcm = fr.input("dcm", (3, 3))
+    fr.output("quat", Quaternion.from_matrix(dcm), dim=(4,))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:268`
+
+<a id="quaternion-to_matrix"></a>
+
+#### `to_matrix`
+
+```python
+def to_matrix(q: Signal) -> Signal
+```
+
+把四元数 (scalar-first) 转为旋转矩阵 (3×3)。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>q</code> | <code>Signal</code> | <code>—</code> | 单位输入四元数 (4, scalar-first)。 |
+
+**返回**
+
+| 类型                | 说明              |
+| ------------------- | ----------------- |
+| <code>Signal</code> | 旋转矩阵 (3, 3)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import Quaternion
+
+@fr.block
+def BodyToNed():
+    quat = fr.input("quat", (4,))
+    fr.output("dcm", Quaternion.to_matrix(quat), dim=(3, 3))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:391`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:14`
+
+<a id="rotationmatrix"></a>
+
+### `RotationMatrix`
+
+```python
+class RotationMatrix
+```
+
+旋转矩阵运算的静态方法集合，供 `@fr.block` 声明使用。
+
+<a id="rotationmatrix-identity"></a>
+
+#### `identity`
+
+```python
+def identity() -> Signal
+```
+
+单位旋转矩阵。
+
+**返回**
+
+| 类型                | 说明                  |
+| ------------------- | --------------------- |
+| <code>Signal</code> | 单位旋转矩阵 (3, 3)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import RotationMatrix
+
+@fr.block
+def Identity():
+    fr.output("dcm_unit", RotationMatrix.identity(), dim=(3, 3))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:437`
+
+<a id="rotationmatrix-transpose"></a>
+
+#### `transpose`
+
+```python
+def transpose(rotation_matrix: Signal) -> Signal
+```
+
+计算旋转矩阵的转置。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>rotation_matrix</code> | <code>Signal</code> | <code>—</code> | 旋转矩阵 (3, 3)。 |
+
+**返回**
+
+| 类型                | 说明                  |
+| ------------------- | --------------------- |
+| <code>Signal</code> | 转置旋转矩阵 (3, 3)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import RotationMatrix
+
+@fr.block
+def Transpose():
+    dcm = fr.input("dcm", (3, 3))
+    fr.output("dcm_T", RotationMatrix.transpose(dcm), dim=(3, 3))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:456`
+
+<a id="rotationmatrix-inverse"></a>
+
+#### `inverse`
+
+```python
+def inverse(rotation_matrix: Signal) -> Signal
+```
+
+计算旋转矩阵的逆。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>rotation_matrix</code> | <code>Signal</code> | <code>—</code> | 旋转矩阵 (3, 3)。 |
+
+**返回**
+
+| 类型                | 说明                |
+| ------------------- | ------------------- |
+| <code>Signal</code> | 逆旋转矩阵 (3, 3)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import RotationMatrix
+
+@fr.block
+def Inverse():
+    dcm = fr.input("dcm", (3, 3))
+    fr.output("dcm_inv", RotationMatrix.inverse(dcm), dim=(3, 3))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:479`
+
+<a id="rotationmatrix-multiply"></a>
+
+#### `multiply`
+
+```python
+def multiply(rotation_matrix1: Signal, rotation_matrix2: Signal) -> Signal
+```
+
+计算旋转矩阵乘积。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>rotation_matrix1</code> | <code>Signal</code> | <code>—</code> | 左乘旋转矩阵 (3, 3)。 |
+| <code>rotation_matrix2</code> | <code>Signal</code> | <code>—</code> | 右乘旋转矩阵 (3, 3)。 |
+
+**返回**
+
+| 类型                | 说明                  |
+| ------------------- | --------------------- |
+| <code>Signal</code> | 乘积旋转矩阵 (3, 3)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import RotationMatrix
+
+@fr.block
+def Compose():
+    dcm1 = fr.input("dcm1", (3, 3))
+    dcm2 = fr.input("dcm2", (3, 3))
+    fr.output("dcm12", RotationMatrix.multiply(dcm1, dcm2), dim=(3, 3))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:502`
+
+<a id="rotationmatrix-derivative"></a>
+
+#### `derivative`
+
+```python
+def derivative(rotation_matrix: Signal, omega: Signal) -> Signal
+```
+
+计算旋转矩阵运动学导数 `R_dot = R * skew(omega)`。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>rotation_matrix</code> | <code>Signal</code> | <code>—</code> | 当前姿态旋转矩阵 (3, 3)。 |
+| <code>omega</code> | <code>Signal</code> | <code>—</code> | 机体系角速度 (3,) (rad/s)。 |
+
+**返回**
+
+| 类型                | 说明                  |
+| ------------------- | --------------------- |
+| <code>Signal</code> | 旋转矩阵导数 (3, 3)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import RotationMatrix
+
+@fr.block
+def Kinematics():
+    dcm = fr.input("dcm", (3, 3))
+    omega = fr.input("omega", (3,), unit="rad/s")
+    fr.output("dcm_dot", RotationMatrix.derivative(dcm, omega), dim=(3, 3))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:527`
+
+<a id="rotationmatrix-rotate_vector"></a>
+
+#### `rotate_vector`
+
+```python
+def rotate_vector(rotation_matrix: Signal, vector: Signal) -> Signal
 ```
 
 用机体系到 NED 的旋转矩阵旋转向量。
@@ -516,73 +614,155 @@ def matrix_rotate_vector(rotation_matrix: Signal, vector: Signal) -> Signal
 
 ```python
 import fly_ruler_core as fr
-from fly_ruler_std.libs.rotation import matrix_rotate_vector
+from fly_ruler_std.libs.rotation import RotationMatrix
 
 @fr.block
 def RotateVector():
     dcm = fr.input("dcm", (3, 3))
     vec = fr.input("vec", (3,))
-    fr.output("rotated", matrix_rotate_vector(dcm, vec), dim=(3,))
+    fr.output("rotated", RotationMatrix.rotate_vector(dcm, vec), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:336`
-
-<a id="rotationmatrix"></a>
-
-### `RotationMatrix`
-
-```python
-class RotationMatrix
-```
-
-旋转矩阵运算的静态方法集合，供 `@fr.block` 声明使用。
-
-<a id="rotationmatrix-identity"></a>
-
-#### `identity`
-
-```python
-identity = staticmethod(lambda: fr.math.matrix([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]))
-```
-
-3×3 单位矩阵。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:364`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:559`
 
 <a id="rotationmatrix-from_euler"></a>
 
 #### `from_euler`
 
 ```python
-from_euler = staticmethod(euler_to_matrix)
+def from_euler(rpy: Signal) -> Signal
 ```
 
 把 Roll-Pitch-Yaw 角 (rad) 转为机体系到 NED 的旋转矩阵。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:368`
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>rpy</code> | <code>Signal</code> | <code>—</code> | Roll-Pitch-Yaw 角 (3,) (rad)，顺序为 <code>[phi, theta, psi]</code>。 |
+
+**返回**
+
+| 类型                | 说明                             |
+| ------------------- | -------------------------------- |
+| <code>Signal</code> | 机体系到 NED 的旋转矩阵 (3, 3)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import RotationMatrix
+
+@fr.block
+def BodyToNed():
+    rpy = fr.input("rpy", (3,), unit="rad")
+    fr.output("dcm", RotationMatrix.from_euler(rpy), dim=(3, 3))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:584`
 
 <a id="rotationmatrix-to_euler"></a>
 
 #### `to_euler`
 
 ```python
-to_euler = staticmethod(matrix_to_euler)
+def to_euler(rotation_matrix: Signal) -> Signal
 ```
 
 把机体系到 NED 的旋转矩阵转为 Roll-Pitch-Yaw 角 (rad)。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:370`
+**参数**
 
-<a id="rotationmatrix-rotate_vector"></a>
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>rotation_matrix</code> | <code>Signal</code> | <code>—</code> | 机体系到 NED 的旋转矩阵 (3, 3)。 |
 
-#### `rotate_vector`
+**返回**
+
+| 类型                | 说明                           |
+| ------------------- | ------------------------------ |
+| <code>Signal</code> | Roll-Pitch-Yaw 角 (3,) (rad)。 |
+
+> [!NOTE]
+>
+> 返回 RPY 主值。俯仰 ±π/2 时欧拉角表示不唯一，Jacobian 奇异；梯度类算法应使用四元数或旋转矩阵。
 
 ```python
-rotate_vector = staticmethod(matrix_rotate_vector)
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import RotationMatrix
+
+@fr.block
+def EulerAngles():
+    dcm = fr.input("dcm", (3, 3))
+    fr.output("rpy", RotationMatrix.to_euler(dcm), dim=(3,), unit="rad")
 ```
 
-用机体系到 NED 的旋转矩阵旋转向量。
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:617`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:372`
+<a id="rotationmatrix-from_quaternion"></a>
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:361`
+#### `from_quaternion`
+
+```python
+def from_quaternion(q: Signal) -> Signal
+```
+
+把四元数 (scalar-first) 转为机体系到 NED 的旋转矩阵。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>q</code> | <code>Signal</code> | <code>—</code> | 输入四元数 (4, scalar-first)。 |
+
+**返回**
+
+| 类型                | 说明                             |
+| ------------------- | -------------------------------- |
+| <code>Signal</code> | 机体系到 NED 的旋转矩阵 (3, 3)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import RotationMatrix
+
+@fr.block
+def BodyToNed():
+    quat = fr.input("quat", (4,))
+    fr.output("dcm", RotationMatrix.from_quaternion(quat), dim=(3, 3))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:648`
+
+<a id="rotationmatrix-to_quaternion"></a>
+
+#### `to_quaternion`
+
+```python
+def to_quaternion(rotation_matrix: Signal) -> Signal
+```
+
+把机体系到 NED 的旋转矩阵转为四元数 (scalar-first)。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>rotation_matrix</code> | <code>Signal</code> | <code>—</code> | 机体系到 NED 的旋转矩阵 (3, 3)。 |
+
+**返回**
+
+| 类型                | 说明                           |
+| ------------------- | ------------------------------ |
+| <code>Signal</code> | 单位四元数 (4, scalar-first)。 |
+
+```python
+import fly_ruler_core as fr
+from fly_ruler_std.libs.rotation import Quaternion
+
+@fr.block
+def Attitude():
+    dcm = fr.input("dcm", (3, 3))
+    fr.output("quat", RotationMatrix.to_quaternion(dcm), dim=(4,))
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:671`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:434`

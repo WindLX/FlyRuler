@@ -6,12 +6,812 @@
 
 ## 公开成员
 
-| 名称 | 类型 | 定义位置 |
-| --- | --- | --- |
-| [`AsyncRecorder`](async_recorder.md#asyncrecorder) | 类 | [fly_ruler_std.runtime.record.async_recorder](async_recorder.md) |
-| [`JsonObject`](types.md#jsonobject) | 类型别名 | [fly_ruler_std.runtime.record.types](types.md) |
-| [`Loader`](loader.md#loader) | 类 | [fly_ruler_std.runtime.record.loader](loader.md) |
-| [`RecordArray`](types.md#recordarray) | 类型别名 | [fly_ruler_std.runtime.record.types](types.md) |
-| [`RecordKind`](types.md#recordkind) | 类型别名 | [fly_ruler_std.runtime.record.types](types.md) |
-| [`RecordValue`](types.md#recordvalue) | 类型别名 | [fly_ruler_std.runtime.record.types](types.md) |
-| [`Recorder`](recorder.md#recorder) | 类 | [fly_ruler_std.runtime.record.recorder](recorder.md) |
+| 名称                              | 类型 | 定义位置 |
+| --------------------------------- | ---- | -------- |
+| [`Recorder`](#recorder)           | 类   | 本页     |
+| [`AsyncRecorder`](#asyncrecorder) | 类   | 本页     |
+| [`Loader`](#loader)               | 类   | 本页     |
+| [`RecordSample`](#recordsample)   | 类   | 本页     |
+
+## 定义
+
+<a id="recorder"></a>
+
+### `Recorder`
+
+```python
+class Recorder(model: CompiledModel[ArrayT], output_dir: Path | str = './results')
+```
+
+把仿真样本规范化为扁平数组并写出 parquet 与元数据的记录器。
+
+<a id="recorder-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(model: CompiledModel[ArrayT], output_dir: Path | str = './results') -> None
+```
+
+构造记录器并准备输出目录。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>model</code> | <code>CompiledModel[ArrayT]</code> | <code>—</code> | 提供变量空间布局的已编译模型。 |
+| <code>output_dir</code> | <code>Path \| str</code> | <code>'./results'</code> | parquet 与元数据的输出目录，默认 <code>./results</code>。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:32`
+
+<a id="recorder-model"></a>
+
+#### `model`
+
+```python
+model = model
+```
+
+用于规范化取值与生成列名的已编译模型。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:43`
+
+<a id="recorder-output_dir"></a>
+
+#### `output_dir`
+
+```python
+output_dir = Path(output_dir)
+```
+
+parquet 与元数据的输出目录，构造时创建。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:45`
+
+<a id="recorder-record"></a>
+
+#### `record`
+
+```python
+def record(step: int, time: float, x: RecordValue = None, xd: RecordValue = None, y: RecordValue = None, u: RecordValue = None, p: RecordValue = None, effect: RecordValue = None, batch_idx: int = 0) -> None
+```
+
+记录一个仿真样本。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>step</code> | <code>int</code> | <code>—</code> | 仿真步数索引。 |
+| <code>time</code> | <code>float</code> | <code>—</code> | 仿真时间，单位秒。 |
+| <code>x</code> | <code>RecordValue</code> | <code>None</code> | 连续状态，支持数组、序列或路径映射；<code>None</code> 表示不记录。 |
+| <code>xd</code> | <code>RecordValue</code> | <code>None</code> | 离散状态，取值形式同 <code>x</code>。 |
+| <code>y</code> | <code>RecordValue</code> | <code>None</code> | 输出，取值形式同 <code>x</code>。 |
+| <code>u</code> | <code>RecordValue</code> | <code>None</code> | 输入，取值形式同 <code>x</code>。 |
+| <code>p</code> | <code>RecordValue</code> | <code>None</code> | 参数，取值形式同 <code>x</code>。 |
+| <code>effect</code> | <code>RecordValue</code> | <code>None</code> | 效果或探测量，取值形式同 <code>x</code>。 |
+| <code>batch_idx</code> | <code>int</code> | <code>0</code> | 批次索引，默认 0。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:60`
+
+<a id="recorder-record_batch"></a>
+
+#### `record_batch`
+
+```python
+def record_batch(times: np.ndarray, x: np.ndarray | None = None, xd: np.ndarray | None = None, y: np.ndarray | None = None, u: np.ndarray | None = None, p: np.ndarray | None = None, effect: np.ndarray | None = None) -> None
+```
+
+记录成批仿真数据。
+
+`times` 形状为 `(steps,)` 或 `(batch, steps)`；其余数组形状为 `(batch, steps, dim)`，而 `p` 也可为 `(batch, dim)` 并在各步重复。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>times</code> | <code>np.ndarray</code> | <code>—</code> | 时间序列，形状 <code>(steps,)</code> 或 <code>(batch, steps)</code>。 |
+| <code>x</code> | <code>np.ndarray \| None</code> | <code>None</code> | 连续状态，形状 <code>(batch, steps, dim)</code>。 |
+| <code>xd</code> | <code>np.ndarray \| None</code> | <code>None</code> | 离散状态，形状 <code>(batch, steps, dim)</code>。 |
+| <code>y</code> | <code>np.ndarray \| None</code> | <code>None</code> | 输出，形状 <code>(batch, steps, dim)</code>。 |
+| <code>u</code> | <code>np.ndarray \| None</code> | <code>None</code> | 输入，形状 <code>(batch, steps, dim)</code>。 |
+| <code>p</code> | <code>np.ndarray \| None</code> | <code>None</code> | 参数，形状 <code>(batch, steps, dim)</code> 或 <code>(batch, dim)</code>。 |
+| <code>effect</code> | <code>np.ndarray \| None</code> | <code>None</code> | 效果或探测量，形状 <code>(batch, steps, dim)</code>。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:96`
+
+<a id="recorder-clear"></a>
+
+#### `clear`
+
+```python
+def clear() -> None
+```
+
+清空已记录样本与活跃变量类别。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:141`
+
+<a id="recorder-save"></a>
+
+#### `save`
+
+```python
+def save(filename: str = 'simulation_data') -> None
+```
+
+把已记录数据写为 parquet 与 JSON 元数据。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>filename</code> | <code>str</code> | <code>'simulation_data'</code> | 输出文件名（不含扩展名），默认 <code>simulation_data</code>。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:146`
+
+<a id="recorder-samples"></a>
+
+#### `samples`
+
+```python
+samples: tuple[RecordSample, ...]
+```
+
+已记录样本的不可变快照。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:179`
+
+<a id="recorder-metadata"></a>
+
+#### `metadata`
+
+```python
+metadata: JsonObject
+```
+
+元数据字典的浅拷贝，含时间戳与编译模型信息。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:184`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:29`
+
+<a id="asyncrecorder"></a>
+
+### `AsyncRecorder`
+
+```python
+class AsyncRecorder(model: CompiledModel[ArrayT], output_dir: Path | str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise')
+```
+
+用 asyncio 队列包装 `Recorder` 的非阻塞异步记录器。
+
+取值进入队列前已规范化并复制，工作协程只把扁平 numpy 数组转交 `Recorder.record`，parquet 写入仍在线程池中执行。
+
+<a id="asyncrecorder-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(model: CompiledModel[ArrayT], output_dir: Path | str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise') -> None
+```
+
+构造异步记录器。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>model</code> | <code>CompiledModel[ArrayT]</code> | <code>—</code> | 提供变量空间布局的已编译模型。 |
+| <code>output_dir</code> | <code>Path \| str</code> | <code>'./results'</code> | parquet 与元数据的输出目录，默认 <code>./results</code>。 |
+| <code>max_queue_size</code> | <code>int</code> | <code>0</code> | 队列容量；0 表示无界。 |
+| <code>drop_policy</code> | <code>DropPolicy</code> | <code>'raise'</code> | 队列满时的策略，<code>raise</code>、<code>drop_newest</code> 或 <code>drop_oldest</code>，默认 <code>raise</code>。 |
+
+**异常**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>ValueError</code> | <code>max_queue_size</code> 为负数或 <code>drop_policy</code> 不是允许值。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:48`
+
+<a id="asyncrecorder-recorder"></a>
+
+#### `recorder`
+
+```python
+recorder = Recorder(model, output_dir)
+```
+
+底层同步记录器。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:73`
+
+<a id="asyncrecorder-drop_policy"></a>
+
+#### `drop_policy`
+
+```python
+drop_policy = drop_policy
+```
+
+队列满时采用的丢弃策略。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:75`
+
+<a id="asyncrecorder-pending"></a>
+
+#### `pending`
+
+```python
+pending: int
+```
+
+当前队列中待处理样本的数量。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:84`
+
+<a id="asyncrecorder-start"></a>
+
+#### `start`
+
+```python
+def start() -> None
+```
+
+启动后台工作协程，已启动则不重复创建。
+
+**异常**
+
+| 类型                      | 说明           |
+| ------------------------- | -------------- |
+| <code>RuntimeError</code> | 记录器已关闭。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:88`
+
+<a id="asyncrecorder-record"></a>
+
+#### `record`
+
+```python
+def record(step: int, time: float, x: RecordValue = None, xd: RecordValue = None, y: RecordValue = None, u: RecordValue = None, p: RecordValue = None, effect: RecordValue = None, batch_idx: int = 0) -> None
+```
+
+把单个样本放入队列并在需要时启动工作协程。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>step</code> | <code>int</code> | <code>—</code> | 仿真步数索引。 |
+| <code>time</code> | <code>float</code> | <code>—</code> | 仿真时间，单位秒。 |
+| <code>x</code> | <code>RecordValue</code> | <code>None</code> | 连续状态，支持数组、序列或路径映射；<code>None</code> 表示不记录。 |
+| <code>xd</code> | <code>RecordValue</code> | <code>None</code> | 离散状态，取值形式同 <code>x</code>。 |
+| <code>y</code> | <code>RecordValue</code> | <code>None</code> | 输出，取值形式同 <code>x</code>。 |
+| <code>u</code> | <code>RecordValue</code> | <code>None</code> | 输入，取值形式同 <code>x</code>。 |
+| <code>p</code> | <code>RecordValue</code> | <code>None</code> | 参数，取值形式同 <code>x</code>。 |
+| <code>effect</code> | <code>RecordValue</code> | <code>None</code> | 效果或探测量，取值形式同 <code>x</code>。 |
+| <code>batch_idx</code> | <code>int</code> | <code>0</code> | 批次索引，默认 0。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:100`
+
+<a id="asyncrecorder-record_nowait"></a>
+
+#### `record_nowait`
+
+```python
+def record_nowait(*, step: int, time: float, x: RecordValue = None, xd: RecordValue = None, y: RecordValue = None, u: RecordValue = None, p: RecordValue = None, effect: RecordValue = None, batch_idx: int = 0) -> bool
+```
+
+尝试立即把单个样本放入队列，不等待队列腾出空间。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>step</code> | <code>int</code> | <code>—</code> | 仿真步数索引。 |
+| <code>time</code> | <code>float</code> | <code>—</code> | 仿真时间，单位秒。 |
+| <code>x</code> | <code>RecordValue</code> | <code>None</code> | 连续状态，支持数组、序列或路径映射；<code>None</code> 表示不记录。 |
+| <code>xd</code> | <code>RecordValue</code> | <code>None</code> | 离散状态，取值形式同 <code>x</code>。 |
+| <code>y</code> | <code>RecordValue</code> | <code>None</code> | 输出，取值形式同 <code>x</code>。 |
+| <code>u</code> | <code>RecordValue</code> | <code>None</code> | 输入，取值形式同 <code>x</code>。 |
+| <code>p</code> | <code>RecordValue</code> | <code>None</code> | 参数，取值形式同 <code>x</code>。 |
+| <code>effect</code> | <code>RecordValue</code> | <code>None</code> | 效果或探测量，取值形式同 <code>x</code>。 |
+| <code>batch_idx</code> | <code>int</code> | <code>0</code> | 批次索引，默认 0。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>bool</code> | <code>True</code> 表示已入队；策略丢弃或替换旧样本时返回 <code>False</code>。 |
+
+**异常**
+
+| 类型                           | 说明                                  |
+| ------------------------------ | ------------------------------------- |
+| <code>RuntimeError</code>      | 记录器已关闭。                        |
+| <code>asyncio.QueueFull</code> | 队列已满且策略为 <code>raise</code>。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:140`
+
+<a id="asyncrecorder-flush"></a>
+
+#### `flush`
+
+```python
+def flush() -> None
+```
+
+等待队列中所有样本被处理完毕。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:201`
+
+<a id="asyncrecorder-save"></a>
+
+#### `save`
+
+```python
+def save(filename: str = 'simulation_data') -> None
+```
+
+先清空队列，再在线程池中写出数据文件。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>filename</code> | <code>str</code> | <code>'simulation_data'</code> | 输出文件名（不含扩展名），默认 <code>simulation_data</code>。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:206`
+
+<a id="asyncrecorder-close"></a>
+
+#### `close`
+
+```python
+def close(*, save: bool = False, filename: str = 'simulation_data') -> None
+```
+
+关闭记录器并回收后台工作协程，重复调用无副作用。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>save</code> | <code>bool</code> | <code>False</code> | 关闭前是否写出数据文件，默认 <code>False</code>。 |
+| <code>filename</code> | <code>str</code> | <code>'simulation_data'</code> | <code>save</code> 为 <code>True</code> 时使用的文件名。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:215`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/async_recorder.py:41`
+
+<a id="loader"></a>
+
+### `Loader`
+
+```python
+class Loader(data_dir: Path | str, filename: str = 'simulation_data', *, model: CompiledModel)
+```
+
+读取 `Recorder` 写出的 parquet 与 JSON 元数据。
+
+配合 `CompiledModel` 可按完整信号路径访问各变量空间，并支持索引、时间区间与批次过滤。
+
+```python
+loader = Loader("./results_step", model=compiled_model)
+x_data = loader.get_x("Root.ss::x")          # 全部步, 形状 (N, 2)
+x0 = loader.get_x("Root.ss::x", index=0)      # 只取第一个元素
+subset = loader.get_x(time_range=(0.0, 1.0))  # 按时间过滤
+```
+
+<a id="loader-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(data_dir: Path | str, filename: str = 'simulation_data', *, model: CompiledModel)
+```
+
+从输出目录加载 parquet 与元数据并建立路径索引。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>data_dir</code> | <code>Path \| str</code> | <code>—</code> | 存放 parquet 与元数据的目录。 |
+| <code>filename</code> | <code>str</code> | <code>'simulation_data'</code> | 数据文件名（不含扩展名），默认 <code>simulation_data</code>。 |
+| <code>model</code> | <code>CompiledModel</code> | <code>—</code> | 用于路径解析与形状查询的已编译模型。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:45`
+
+<a id="loader-get_dataframe"></a>
+
+#### `get_dataframe`
+
+```python
+def get_dataframe(batch_id: int | None = None) -> pl.DataFrame
+```
+
+返回底层数据表，可按批次过滤。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>batch_id</code> | <code>int \| None</code> | <code>None</code> | 批次索引；<code>None</code> 表示不按批次过滤。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>pl.DataFrame</code> | 与 <code>Recorder</code> 相同列布局的 Polars DataFrame。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:246`
+
+<a id="loader-get_x"></a>
+
+#### `get_x`
+
+```python
+def get_x(path: str | None = None, index: int | None = None, time_range: tuple[float, float] | None = None, *, batch_id: int | None = None) -> np.ndarray
+```
+
+取连续状态数据。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>path</code> | <code>str \| None</code> | <code>None</code> | 完整信号路径；<code>None</code> 表示该空间的全部列。 |
+| <code>index</code> | <code>int \| None</code> | <code>None</code> | 非标量信号最后一维的索引；标量信号忽略。 |
+| <code>time_range</code> | <code>tuple[float, float] \| None</code> | <code>None</code> | <code>(起, 止)</code> 时间区间，闭区间，单位秒。 |
+| <code>batch_id</code> | <code>int \| None</code> | <code>None</code> | 批次索引；<code>None</code> 表示不按批次过滤。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:260`
+
+<a id="loader-get_xd"></a>
+
+#### `get_xd`
+
+```python
+def get_xd(path: str | None = None, index: int | None = None, time_range: tuple[float, float] | None = None, *, batch_id: int | None = None) -> np.ndarray
+```
+
+取离散状态数据。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>path</code> | <code>str \| None</code> | <code>None</code> | 完整信号路径；<code>None</code> 表示该空间的全部列。 |
+| <code>index</code> | <code>int \| None</code> | <code>None</code> | 非标量信号最后一维的索引；标量信号忽略。 |
+| <code>time_range</code> | <code>tuple[float, float] \| None</code> | <code>None</code> | <code>(起, 止)</code> 时间区间，闭区间，单位秒。 |
+| <code>batch_id</code> | <code>int \| None</code> | <code>None</code> | 批次索引；<code>None</code> 表示不按批次过滤。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:281`
+
+<a id="loader-get_y"></a>
+
+#### `get_y`
+
+```python
+def get_y(path: str | None = None, index: int | None = None, time_range: tuple[float, float] | None = None, *, batch_id: int | None = None) -> np.ndarray
+```
+
+取输出数据。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>path</code> | <code>str \| None</code> | <code>None</code> | 完整信号路径；<code>None</code> 表示该空间的全部列。 |
+| <code>index</code> | <code>int \| None</code> | <code>None</code> | 非标量信号最后一维的索引；标量信号忽略。 |
+| <code>time_range</code> | <code>tuple[float, float] \| None</code> | <code>None</code> | <code>(起, 止)</code> 时间区间，闭区间，单位秒。 |
+| <code>batch_id</code> | <code>int \| None</code> | <code>None</code> | 批次索引；<code>None</code> 表示不按批次过滤。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:302`
+
+<a id="loader-get_u"></a>
+
+#### `get_u`
+
+```python
+def get_u(path: str | None = None, index: int | None = None, time_range: tuple[float, float] | None = None, *, batch_id: int | None = None) -> np.ndarray
+```
+
+取输入数据。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>path</code> | <code>str \| None</code> | <code>None</code> | 完整信号路径；<code>None</code> 表示该空间的全部列。 |
+| <code>index</code> | <code>int \| None</code> | <code>None</code> | 非标量信号最后一维的索引；标量信号忽略。 |
+| <code>time_range</code> | <code>tuple[float, float] \| None</code> | <code>None</code> | <code>(起, 止)</code> 时间区间，闭区间，单位秒。 |
+| <code>batch_id</code> | <code>int \| None</code> | <code>None</code> | 批次索引；<code>None</code> 表示不按批次过滤。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:323`
+
+<a id="loader-get_p"></a>
+
+#### `get_p`
+
+```python
+def get_p(path: str | None = None, index: int | None = None, time_range: tuple[float, float] | None = None, *, batch_id: int | None = None) -> np.ndarray
+```
+
+取参数数据。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>path</code> | <code>str \| None</code> | <code>None</code> | 完整信号路径；<code>None</code> 表示该空间的全部列。 |
+| <code>index</code> | <code>int \| None</code> | <code>None</code> | 非标量信号最后一维的索引；标量信号忽略。 |
+| <code>time_range</code> | <code>tuple[float, float] \| None</code> | <code>None</code> | <code>(起, 止)</code> 时间区间，闭区间，单位秒。 |
+| <code>batch_id</code> | <code>int \| None</code> | <code>None</code> | 批次索引；<code>None</code> 表示不按批次过滤。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:344`
+
+<a id="loader-get_effect"></a>
+
+#### `get_effect`
+
+```python
+def get_effect(path: str | None = None, index: int | None = None, time_range: tuple[float, float] | None = None, *, batch_id: int | None = None) -> np.ndarray
+```
+
+取效果或探测数据。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>path</code> | <code>str \| None</code> | <code>None</code> | 完整信号路径；<code>None</code> 表示该空间的全部列。 |
+| <code>index</code> | <code>int \| None</code> | <code>None</code> | 非标量信号最后一维的索引；标量信号忽略。 |
+| <code>time_range</code> | <code>tuple[float, float] \| None</code> | <code>None</code> | <code>(起, 止)</code> 时间区间，闭区间，单位秒。 |
+| <code>batch_id</code> | <code>int \| None</code> | <code>None</code> | 批次索引；<code>None</code> 表示不按批次过滤。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:365`
+
+<a id="loader-metadata"></a>
+
+#### `metadata`
+
+```python
+metadata: JsonObject
+```
+
+从 JSON 加载的完整元数据字典。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:391`
+
+<a id="loader-columns"></a>
+
+#### `columns`
+
+```python
+columns: list[str]
+```
+
+元数据中记录的列名列表。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:396`
+
+<a id="loader-total_records"></a>
+
+#### `total_records`
+
+```python
+total_records: int
+```
+
+记录总数。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:404`
+
+<a id="loader-timestamp"></a>
+
+#### `timestamp`
+
+```python
+timestamp: str | None
+```
+
+最初记录时的时间戳。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:410`
+
+<a id="loader-save_timestamp"></a>
+
+#### `save_timestamp`
+
+```python
+save_timestamp: str | None
+```
+
+数据保存时的时间戳。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:416`
+
+<a id="loader-batches"></a>
+
+#### `batches`
+
+```python
+batches: list[int]
+```
+
+数据中出现过的批次索引，升序排列。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:422`
+
+<a id="loader-time_range"></a>
+
+#### `time_range`
+
+```python
+time_range: tuple[float, float]
+```
+
+数据中的最小与最大仿真时间，单位秒。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:427`
+
+<a id="loader-compiled_model_info"></a>
+
+#### `compiled_model_info`
+
+```python
+compiled_model_info: JsonObject
+```
+
+已保存的编译模型元数据；不存在时为空字典。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:435`
+
+<a id="loader-dataframe"></a>
+
+#### `dataframe`
+
+```python
+dataframe: pl.DataFrame
+```
+
+底层原始 Polars DataFrame。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:441`
+
+<a id="loader-model"></a>
+
+#### `model`
+
+```python
+model: CompiledModel | None
+```
+
+用于路径解析的已编译模型。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:446`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:28`
+
+<a id="recordsample"></a>
+
+### `RecordSample`
+
+```python
+class RecordSample(batch_idx: int, step: int, time: float, values: Mapping[RecordKind, RecordArray])
+```
+
+一次记录调用的样本，含批次、步数与各变量空间的扁平值。
+
+<a id="recordsample-batch_idx"></a>
+
+#### `batch_idx`
+
+```python
+batch_idx: int
+```
+
+批次索引，用于区分并行轨迹。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:26`
+
+<a id="recordsample-step"></a>
+
+#### `step`
+
+```python
+step: int
+```
+
+仿真步数索引。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:29`
+
+<a id="recordsample-time"></a>
+
+#### `time`
+
+```python
+time: float
+```
+
+仿真时间，单位秒。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:32`
+
+<a id="recordsample-values"></a>
+
+#### `values`
+
+```python
+values: Mapping[RecordKind, RecordArray]
+```
+
+变量空间类别到扁平 `float64` 数组的映射，仅含本次提供的类别。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:35`
+
+<a id="recordsample-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(batch_idx: int, step: int, time: float, values: Mapping[RecordKind, RecordArray]) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:22`
+
+## 签名类型说明
+
+以下别名用于解释参数与返回值，不是本包的公开导出对象。
+
+| 内部别名 | 类型定义 |
+| --- | --- |
+| <code>DropPolicy</code> | <code>type DropPolicy = Literal['raise', 'drop_newest', 'drop_oldest']</code> |
+| <code>RecordKind</code> | <code>type RecordKind = Literal['x', 'xd', 'y', 'u', 'p', 'effect']</code> |
+| <code>RecordValue</code> | <code>type RecordValue = ArrayLike \| Mapping[str, ArrayLike] \| None</code> |
+| <code>RecordArray</code> | <code>type RecordArray = NumpyArray</code> |
+| <code>JsonObject</code> | <code>type JsonObject = dict[str, JsonValue]</code> |
+| <code>ArrayLike</code> | <code>type ArrayLike = np.ndarray \| Sequence[float] \| Sequence[Sequence[float]] \| float \| int</code> |
+| <code>JsonValue</code> | <code>type JsonValue = str \| int \| float \| bool \| None \| list['JsonValue'] \| dict[str, 'JsonValue']</code> |

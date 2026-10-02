@@ -40,11 +40,11 @@ flowchart TB
 
 | 子包 | 内容 | 导入方式 |
 | --- | --- | --- |
-| `fly_ruler_std.blocks` | 15 个标准块，清单见 `python/fly_ruler_std/blocks/__init__.py` 的 `__all__` | `from fly_ruler_std.blocks import StateSpace` |
-| `fly_ruler_std.libs` | 命名空间模块 `atmosphere`、`coordinates`、`rotation`、`units`、`linear_system` | `from fly_ruler_std import libs` |
-| `fly_ruler_std.runtime` | 记录、回读、循环、配平与线性化 | `from fly_ruler_std.runtime import Recorder` |
+| `fly_ruler_std.blocks.<分区>` | 按作动器、连续、离散、物理与风分组的标准块；公开清单见各分区 `__init__.py` | `from fly_ruler_std.blocks.continous import StateSpace` |
+| `fly_ruler_std.libs.<模块>` | 大气、坐标、旋转、单位与线性系统工程函数 | `from fly_ruler_std.libs.atmosphere import atmos76` |
+| `fly_ruler_std.runtime.<用途>` | 记录、回读、循环、配平与线性化；各用途的公开清单见 `runtime/{record,loop,trim,linearize}/__init__.py` | `from fly_ruler_std.runtime.record import Recorder` |
 
-标准块按物理域分组，`SimpleActuator` 是一阶作动器；`Derivative`、`BoundedIntegrator`、`StateSpace`、`TransferFunction`、`ZeroPole` 覆盖连续系统；`Delay`、`Memory` 覆盖离散系统；`RigidBody6DOFMatrix`、`RigidBody6DOFQuaternion`、`ConstantGravity`、`WGS84Gravity` 覆盖刚体与重力；`SteadyWind`、`WindShear`、`DrydenTurbulence` 覆盖风与大气扰动。地面接触是多接地点系统，位于 `blocks/physics/ground_contact.py`，从 `fly_ruler_std.blocks.physics` 导入而不在顶层 `__all__` 里。
+标准块按物理域分组，`SimpleActuator` 是一阶作动器；`Derivative`、`BoundedIntegrator`、`StateSpace`、`TransferFunction`、`ZeroPole` 覆盖连续系统；`Delay`、`Memory` 覆盖离散系统；`RigidBody6DOFMatrix`、`RigidBody6DOFQuaternion`、`ConstantGravity`、`WGS84Gravity` 覆盖刚体与重力；`SteadyWind`、`WindShear`、`DrydenTurbulence` 覆盖风与大气扰动。地面接触是多接地点系统，位于 `blocks/physics/ground_contact.py`，由 `fly_ruler_std.blocks.physics` 分区 facade 导出。
 
 运行时对象按用途分四组：
 

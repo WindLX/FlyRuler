@@ -99,10 +99,68 @@ def test_api_drift_preserves_the_manual_landing_page() -> None:
         expected.mkdir()
         generated.mkdir()
         (expected / "index.md").write_text("manual navigation\n")
-        assert compare_api_trees(
-            expected, generated, manual_pages=frozenset({Path("index.md")})
-        ) == []
+        assert (
+            compare_api_trees(
+                expected, generated, manual_pages=frozenset({Path("index.md")})
+            )
+            == []
+        )
         (expected / "unexpected.md").write_bytes(b"")
         assert compare_api_trees(
             expected, generated, manual_pages=frozenset({Path("index.md")})
         ) == ["missing generated page: unexpected.md"]
+
+
+def test_std_documents_only_entries_and_navigation() -> None:
+    roots = gen.load_package_roots()
+    found: dict[str, gen.Module] = {}
+    gen.collect_modules(roots["fly_ruler_std"], found)
+    documented = gen.documented_modules(roots["fly_ruler_std"], found)
+
+    assert "fly_ruler_std.runtime.linearize" in documented
+    assert "fly_ruler_std.runtime.linearize.solver" not in documented
+    assert "fly_ruler_std.runtime.linearize.spec" not in documented
+    assert gen.public_names(found["fly_ruler_std.runtime.linearize.solver"]) == []
+    assert set(gen.public_names(found["fly_ruler_std.runtime"])) == {
+        "linearize",
+        "loop",
+        "record",
+        "trim",
+    }
+    pages = {path: gen.page_path(module) for path, module in documented.items()}
+    page = gen.render_page(
+        documented["fly_ruler_std.runtime.linearize"], documented, pages
+    )
+    assert "class LinearizationSolver(model:" in page
+    assert "def solve(" in page
+    assert "solver.md#" not in page
+
+
+def test_std_internal_aliases_explained_without_exporting_them() -> None:
+    roots = gen.load_package_roots()
+    found: dict[str, gen.Module] = {}
+    gen.collect_modules(roots["fly_ruler_std"], found)
+    documented = gen.documented_modules(roots["fly_ruler_std"], found)
+    pages = {path: gen.page_path(module) for path, module in documented.items()}
+    page = gen.render_page(documented["fly_ruler_std.runtime.loop"], documented, pages)
+    assert "TaskFn" not in gen.public_names(found["fly_ruler_std.runtime.loop"])
+    assert "## 签名类型说明" in page
+    assert "type TaskFn = Callable" in page
+    assert 'id="taskfn"' not in page
+    page = gen.render_page(
+        documented["fly_ruler_std.runtime.record"], documented, pages
+    )
+    assert "type RecordValue = ArrayLike" in page
+    assert "type ArrayLike = np.ndarray" in page
+    assert 'id="recordvalue"' not in page
+
+
+def test_std_public_aliases_are_not_labeled_internal() -> None:
+    roots = gen.load_package_roots()
+    found: dict[str, gen.Module] = {}
+    gen.collect_modules(roots["fly_ruler_std"], found)
+    documented = gen.documented_modules(roots["fly_ruler_std"], found)
+    pages = {path: gen.page_path(module) for path, module in documented.items()}
+    page = gen.render_page(documented["fly_ruler_std.runtime.trim"], documented, pages)
+    assert 'id="constraintvalue"' in page
+    assert "## 签名类型说明" not in page
