@@ -10,10 +10,12 @@ import { useI18n } from 'vue-i18n'
  *
  * @property data 子系统节点视图数据，含对外暴露的输入输出与块数量统计。
  * @property selected 是否为当前选中节点，缺省 `false`。
+ * @property related 是否为与当前选中项关联的节点（弱高亮），缺省 `false`。
  */
 const props = defineProps<{
   data: GraphNode['data']
   selected?: boolean
+  related?: boolean
 }>()
 const { t } = useI18n()
 
@@ -37,7 +39,13 @@ const outputs = computed(() => props.data.ports?.filter((p) => p.kind === 'outpu
 <template>
   <div
     class="w-50 cursor-pointer rounded-lg border bg-(--card-bg) shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
-    :class="selected ? 'border-(--accent) ring-2 ring-(--accent-soft)' : 'border-(--border-color)'"
+    :class="
+      selected
+        ? 'border-(--accent) ring-2 ring-(--accent-soft)'
+        : related
+          ? 'border-(--accent-soft) ring-1 ring-(--accent-soft)'
+          : 'border-(--border-color)'
+    "
     @dblclick="onDoubleClick"
   >
     <div class="rounded-t-lg border-b border-(--border-color) bg-(--card-bg-soft) px-3 py-2">

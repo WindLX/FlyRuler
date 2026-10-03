@@ -13,6 +13,8 @@ export type {
   SystemData,
 } from '../../server/schema.ts'
 
+import type { JacobianRequest } from '../../server/schema.ts'
+
 /** 端口类别，与 core `PortDecl.kind` 一一对应。 */
 export type PortKind = 'input' | 'output' | 'state' | 'discrete_state' | 'param'
 
@@ -94,6 +96,111 @@ export interface GraphEdge {
   sourceHandle?: string
   /** 目标端口名，对应节点上的 handle id。 */
   targetHandle?: string
+}
+
+/**
+ * 一条真实连接在左侧栏与检视面板里的视图模型：把 IR 连接、画布边 id 与相对当前
+ * 系统的展示标签绑在一起，供侧栏条目、画布选中态与检视面板共用。
+ */
+export interface ConnectionEntry {
+  /** 画布边 id，真实连接恒为 `e_<下标>`，与 `currentEdges` 里的边一一对应。 */
+  edgeId: string
+  /** 连接在 `SystemData.connections` 中的下标。 */
+  index: number
+  /** 原始源端口引用（core 完整路径 `owner::port`）。 */
+  src: string
+  /** 原始目标端口引用。 */
+  dst: string
+  /** 相对当前系统的源标签。 */
+  srcLabel: string
+  /** 相对当前系统的目标标签。 */
+  dstLabel: string
+  /** 画布上的源节点 id；系统级输入被重定向为 `__in_<port>`。 */
+  source: string
+  /** 画布上的目标节点 id；系统级输出被重定向为 `__out_<port>`。 */
+  target: string
+  /** 源端口名，即源节点上的 handle id。 */
+  sourcePort: string
+  /** 目标端口名，即目标节点上的 handle id。 */
+  targetPort: string
+  /** 源端是否为系统级暴露输入。 */
+  srcExposed: boolean
+  /** 目标端是否为系统级暴露输出。 */
+  dstExposed: boolean
+}
+
+/**
+ * 一条 Jacobian 虚拟依赖在左侧栏与检视面板里的视图模型：把求导请求、画布上的
+ * 虚拟边 id 与解析后的真实信号源绑在一起，供侧栏条目与画布选中态共用。
+ */
+export interface JacobianEntry {
+  /** 画布边 id，恒为 `jac_<序号>`，与 `currentEdges` 里的虚拟边一一对应。 */
+  edgeId: string
+  /** 虚拟边连到 Jacobian 块的哪个合成输入。 */
+  role: 'output' | 'wrt'
+  /** 所属 Jacobian 块在 IR 中的路径。 */
+  blockPath: string
+  /** 求导请求名，取自 `JacobianRequest.name`。 */
+  name: string
+  /** 解析后的真实信号源端口引用（沿连接链回溯到起点）。 */
+  src: string
+  /** 目标端口引用，形如 `<块路径>::output`。 */
+  dst: string
+  /** 相对当前系统的源标签。 */
+  srcLabel: string
+  /** 目标标签，形如 `effectiveness::output`。 */
+  dstLabel: string
+  /** 画布上的源节点 id。 */
+  source: string
+  /** 画布上的目标节点 id，即 Jacobian 块路径。 */
+  target: string
+  /** 源端口名。 */
+  sourcePort: string
+  /** 目标端口名，等于 `role`。 */
+  targetPort: string
+  /** 源端是否为系统级暴露输入。 */
+  srcExposed: boolean
+  /** 完整的求导请求，供检视面板展示元数据。 */
+  request: JacobianRequest
+}
+
+/** 面包屑自动补全的一个候选子系统。 */
+export interface PathOption {
+  /** 子系统在 IR 中的完整路径。 */
+  path: string
+  /** 子系统叶子名。 */
+  name: string
+  /** 带祖先前缀的展示标签，例如 `Root/Plant/Engine`。 */
+  label: string
+  /** 从根系统算起的层级，根系统的直属子系统为 1。 */
+  depth: number
+}
+
+/** 面包屑上的一级入口：根系统为 level 0，下钻路径依次递增。 */
+export interface BreadcrumbEntry {
+  /** 叶子名，用于展示。 */
+  name: string
+  /** 该级在 IR 中的完整路径，根系统即其系统路径。 */
+  path: string
+  /** 从根系统算起的层级，根系统为 0。 */
+  level: number
+  /** 是否为当前所在层级。 */
+  isLast: boolean
+}
+
+/**
+ * 由选中项与悬停项共同派生的高亮集合：`primary*` 是需要强高亮的那一个，集合里
+ * 其余成员是与之关联的节点/边，用弱高亮表示。
+ */
+export interface HighlightState {
+  /** 需要高亮的节点 id 集合。 */
+  nodes: Set<string>
+  /** 需要高亮的边 id 集合。 */
+  edges: Set<string>
+  /** 主高亮节点 id；没有选中或悬停节点时为 `null`。 */
+  primaryNode: string | null
+  /** 主高亮边 id；没有选中或悬停边时为 `null`。 */
+  primaryEdge: string | null
 }
 
 /** 界面主题模式，持久化在 `uiStore` 内。 */

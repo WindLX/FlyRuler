@@ -1,43 +1,85 @@
 // 模块职责：用 dagre 计算语义节点的从左到右布局，把系统级输入输出节点排成左右
 // 两列，并按连接对端的高度重排端口顺序以减少连线交叉。
+//
+// 尺寸先按组件结构估算，再允许调用方传入由真实 DOM 测量得到的覆盖值（`overrides`）：
+// 估算用于第一次布局，测量值用于随后的一次校正重排，二者共同保证节点既不被裁切
+// 也不互相遮盖。
 
 import dagre from 'dagre'
 import type { GraphEdge, GraphNode, PortData } from '@/types'
 
-// 布局尺寸常量，单位为像素；节点宽高按类型与端口数推导，间距供 dagre 与 IO 列使用。
+// 布局尺寸常量，单位为像素。节点标题区高度与每个端口行的高度按组件实际渲染估算，
+// 端口行取 `text-[11px]` 行盒加 `py-0.5` 的实测值上界。
 const NODE_WIDTH = 200
 const EXPRESSION_NODE_WIDTH = 88
 const EXPOSED_NODE_WIDTH = 160
+const EXPOSED_NODE_HEIGHT = 36
 const EXPRESSION_NODE_HEIGHT = 30
-const NODE_HEIGHT_BASE = 40
-const NODE_HEIGHT_PER_PORT = 16
+const NODE_HEADER_HEIGHT = 58
+const SUBSYSTEM_STATS_HEIGHT = 20
+const NODE_HEIGHT_PER_PORT = 22
 const SEMANTIC_NODE_SEP = 90
 const SEMANTIC_RANK_SEP = 120
 const IO_COLUMN_GAP = 120
 const IO_NODE_GAP = 10
 
-function nodeHeight(node: GraphNode): number {
-  if (node.type === 'exposedInput' || node.type === 'exposedOutput') {
-    return 36
-  }
+/** 单个节点的真实尺寸覆盖值；两个字段都可缺省，缺省时退回估算值。 */
+export interface NodeSizeOverride {
+  /** 由 DOM 测量得到的节点宽度。 */
+  width?: number
+  /** 由 DOM 测量得到的节点高度。 */
+  height?: number
+}
+
+/** 以节点 id 为键的尺寸覆盖表。 */
+export type NodeSizeOverrides = Record<string, NodeSizeOverride>
+
+/**
+ * 过滤掉无效的测量值。
+ *
+ * @param value 候选尺寸。
+ * @returns 正整数尺寸，无效时为 `null`。
+ */
+function positiveSize(value: number | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : null
+}
+
+/**
+ * 估算一个节点的布局尺寸：块与子系统按标题区加端口行数推导，表达式节点按最大
+ * 端口数推导，系统级输入输出按固定胶囊尺寸推导。
+ *
+ * @param node 画布节点。
+ * @returns 估算的宽高，单位为像素。
+ */
+export function estimateNodeSize(node: GraphNode): { width: number; height: number } {
   if (node.type === 'expression') {
     const inputCount = node.data.ports?.filter((port) => port.kind === 'input').length ?? 0
     const outputCount = node.data.ports?.filter((port) => port.kind === 'output').length ?? 0
-    return Math.max(EXPRESSION_NODE_HEIGHT, 16 + Math.max(inputCount, outputCount) * 9)
-  }
-
-  const portCount = node.data.ports?.length ?? 0
-  return Math.max(72, NODE_HEIGHT_BASE + portCount * NODE_HEIGHT_PER_PORT)
-}
-
-function nodeWidth(node: GraphNode): number {
-  if (node.type === 'expression') {
-    return EXPRESSION_NODE_WIDTH
+    return {
+      width: EXPRESSION_NODE_WIDTH,
+      height: Math.max(EXPRESSION_NODE_HEIGHT, 16 + Math.max(inputCount, outputCount) * 9),
+    }
   }
   if (node.type === 'exposedInput' || node.type === 'exposedOutput') {
-    return EXPOSED_NODE_WIDTH
+    return { width: EXPOSED_NODE_WIDTH, height: EXPOSED_NODE_HEIGHT }
   }
-  return NODE_WIDTH
+
+  // 子系统节点在标题区里多渲染一行规模统计，因此基线更高。
+  const headerHeight =
+    node.type === 'subsystem' ? NODE_HEADER_HEIGHT + SUBSYSTEM_STATS_HEIGHT : NODE_HEADER_HEIGHT
+  const portCount = node.data.ports?.length ?? 0
+  return {
+    width: NODE_WIDTH,
+    height: Math.max(72, headerHeight + portCount * NODE_HEIGHT_PER_PORT),
+  }
+}
+
+function nodeHeight(node: GraphNode, overrides: NodeSizeOverrides): number {
+  return positiveSize(overrides[node.id]?.height) ?? estimateNodeSize(node).height
+}
+
+function nodeWidth(node: GraphNode, overrides: NodeSizeOverrides): number {
+  return positiveSize(overrides[node.id]?.width) ?? estimateNodeSize(node).width
 }
 
 function cloneNode(node: GraphNode): GraphNode {
@@ -143,6 +185,20 @@ function median(values: number[]): number | null {
   return (sorted[mid - 1] + sorted[mid]) / 2
 }
 
+/**
+ * 一列系统级端口节点的总高度，用于把整列在语义区域里垂直居中。
+ *
+ * @param nodes 该列的节点。
+ * @param overrides 尺寸覆盖表。
+ * @returns 该列自顶到底的总高度。
+ */
+function columnHeight(nodes: GraphNode[], overrides: NodeSizeOverrides): number {
+  return nodes.reduce(
+    (sum, node, index) => sum + nodeHeight(node, overrides) + (index > 0 ? IO_NODE_GAP : 0),
+    0,
+  )
+}
+
 function placeIoColumn(
   nodes: GraphNode[],
   edges: GraphEdge[],
@@ -150,6 +206,7 @@ function placeIoColumn(
   kind: 'exposedInput' | 'exposedOutput',
   x: number,
   baseY: number,
+  overrides: NodeSizeOverrides,
 ): GraphNode[] {
   const scored = nodes.map((node, index) => {
     const connectedY =
@@ -177,13 +234,15 @@ function placeIoColumn(
     return a.index - b.index
   })
 
-  return scored.map(({ node }, index) => ({
-    ...node,
-    position: {
-      x,
-      y: baseY + index * (nodeHeight(node) + IO_NODE_GAP),
-    },
-  }))
+  let offsetY = baseY
+  return scored.map(({ node }) => {
+    const placed = {
+      ...node,
+      position: { x, y: offsetY },
+    }
+    offsetY += nodeHeight(node, overrides) + IO_NODE_GAP
+    return placed
+  })
 }
 
 /**
@@ -195,9 +254,14 @@ function placeIoColumn(
  *
  * @param nodes 当前层级的节点，包含 block、expression、subsystem 与 exposed 端口节点。
  * @param edges 当前层级的连接。
+ * @param overrides 由真实 DOM 测量得到的尺寸覆盖表；缺省时全部按估算尺寸布局。
  * @returns 带 `position` 的新节点数组。
  */
-export function autoLayout(nodes: GraphNode[], edges: GraphEdge[]): GraphNode[] {
+export function autoLayout(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  overrides: NodeSizeOverrides = {},
+): GraphNode[] {
   const clonedNodes = nodes.map(cloneNode)
   const semanticNodes = clonedNodes.filter(
     (node) => node.type !== 'exposedInput' && node.type !== 'exposedOutput',
@@ -216,7 +280,7 @@ export function autoLayout(nodes: GraphNode[], edges: GraphEdge[]): GraphNode[] 
   g.setDefaultEdgeLabel(() => ({}))
 
   for (const node of semanticNodes) {
-    g.setNode(node.id, { width: nodeWidth(node), height: nodeHeight(node) })
+    g.setNode(node.id, { width: nodeWidth(node, overrides), height: nodeHeight(node, overrides) })
   }
 
   for (const edge of edges) {
@@ -235,8 +299,8 @@ export function autoLayout(nodes: GraphNode[], edges: GraphEdge[]): GraphNode[] 
     return {
       ...node,
       position: {
-        x: pos.x - nodeWidth(node) / 2,
-        y: pos.y - nodeHeight(node) / 2,
+        x: pos.x - nodeWidth(node, overrides) / 2,
+        y: pos.y - nodeHeight(node, overrides) / 2,
       },
     }
   })
@@ -244,8 +308,8 @@ export function autoLayout(nodes: GraphNode[], edges: GraphEdge[]): GraphNode[] 
   const positions = new Map<string, { x: number; y: number }>()
   for (const node of laidOutSemanticNodes) {
     positions.set(node.id, {
-      x: node.position.x + nodeWidth(node) / 2,
-      y: node.position.y + nodeHeight(node) / 2,
+      x: node.position.x + nodeWidth(node, overrides) / 2,
+      y: node.position.y + nodeHeight(node, overrides) / 2,
     })
   }
 
@@ -254,9 +318,9 @@ export function autoLayout(nodes: GraphNode[], edges: GraphEdge[]): GraphNode[] 
       ? laidOutSemanticNodes.reduce(
           (bounds, node) => ({
             minX: Math.min(bounds.minX, node.position.x),
-            maxX: Math.max(bounds.maxX, node.position.x + nodeWidth(node)),
+            maxX: Math.max(bounds.maxX, node.position.x + nodeWidth(node, overrides)),
             minY: Math.min(bounds.minY, node.position.y),
-            maxY: Math.max(bounds.maxY, node.position.y + nodeHeight(node)),
+            maxY: Math.max(bounds.maxY, node.position.y + nodeHeight(node, overrides)),
           }),
           {
             minX: Number.POSITIVE_INFINITY,
@@ -269,22 +333,29 @@ export function autoLayout(nodes: GraphNode[], edges: GraphEdge[]): GraphNode[] 
           minX: 0,
           maxX: NODE_WIDTH,
           minY: 0,
-          maxY: NODE_HEIGHT_BASE,
+          maxY: NODE_HEADER_HEIGHT,
         }
 
-  const maxIoCount = Math.max(inputNodes.length, outputNodes.length)
-  const ioColumnHeight =
-    maxIoCount > 0 ? maxIoCount * 36 + Math.max(0, maxIoCount - 1) * IO_NODE_GAP : 0
+  const ioColumnHeight = Math.max(
+    columnHeight(inputNodes, overrides),
+    columnHeight(outputNodes, overrides),
+  )
   const semanticCenterY = (semanticBounds.minY + semanticBounds.maxY) / 2
   const ioBaseY = semanticCenterY - ioColumnHeight / 2
+
+  const inputColumnWidth = inputNodes.reduce(
+    (max, node) => Math.max(max, nodeWidth(node, overrides)),
+    0,
+  )
 
   const laidOutInputNodes = placeIoColumn(
     inputNodes,
     edges,
     positions,
     'exposedInput',
-    semanticBounds.minX - IO_COLUMN_GAP - EXPOSED_NODE_WIDTH,
+    semanticBounds.minX - IO_COLUMN_GAP - inputColumnWidth,
     ioBaseY,
+    overrides,
   )
   const laidOutOutputNodes = placeIoColumn(
     outputNodes,
@@ -293,14 +364,15 @@ export function autoLayout(nodes: GraphNode[], edges: GraphEdge[]): GraphNode[] 
     'exposedOutput',
     semanticBounds.maxX + IO_COLUMN_GAP,
     ioBaseY,
+    overrides,
   )
 
   const allNodes = [...laidOutSemanticNodes, ...laidOutInputNodes, ...laidOutOutputNodes]
 
   for (const node of allNodes) {
     positions.set(node.id, {
-      x: node.position.x + nodeWidth(node) / 2,
-      y: node.position.y + nodeHeight(node) / 2,
+      x: node.position.x + nodeWidth(node, overrides) / 2,
+      y: node.position.y + nodeHeight(node, overrides) / 2,
     })
   }
 

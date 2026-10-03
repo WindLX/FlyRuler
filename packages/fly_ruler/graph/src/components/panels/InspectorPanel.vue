@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// 本文件职责：右侧检视面板，按选中项类别展示块/子系统/端口的详细信息。
+// 本文件职责：右侧检视面板，按选中项类别展示块/子系统/端口/连接/求导依赖的详细信息。
 import { computed } from 'vue'
 import {
-  ArrowRightLeft,
   ArrowDown,
+  ArrowRightLeft,
   Box,
   CircleDot,
   Hash,
@@ -16,7 +16,7 @@ import {
 import { useSystemStore } from '@/stores/systemStore'
 import { formatPayloadRef, isExternalPayloadRef } from '@/utils/payload'
 import { useI18n } from 'vue-i18n'
-import type { BlockData, PortData, PortKind } from '@/types'
+import type { BlockData, JacobianRequest, PortData, PortKind } from '@/types'
 import { leafName, relativePortRef } from '@/utils/path'
 
 const { t } = useI18n()
@@ -26,6 +26,9 @@ const block = computed(() => systemStore.selectedBlock)
 const subsystem = computed(() => systemStore.selectedSubsystem)
 const exposedInput = computed(() => systemStore.selectedExposedInput)
 const exposedOutput = computed(() => systemStore.selectedExposedOutput)
+const selectedConnection = computed(() => systemStore.selectedConnection)
+const selectedJacobian = computed(() => systemStore.selectedJacobian)
+const selectedJacobianRequest = computed(() => systemStore.selectedJacobianRequest)
 const selectedKind = computed(() => systemStore.selectedKind)
 const selectedPath = computed(() => systemStore.selectedPath)
 
@@ -155,6 +158,82 @@ const subsystemConnections = computed(() => {
   }))
 })
 
+/** 连接或求导依赖的端点描述行，源在前、目标在后。 */
+const endpointRows = computed(() => {
+  const entry = selectedConnection.value ?? selectedJacobian.value
+  if (!entry) return []
+  return [
+    {
+      key: 'source',
+      label: t('inspector.source'),
+      text: entry.srcLabel,
+      ref: entry.src,
+      port: entry.sourcePort,
+    },
+    {
+      key: 'target',
+      label: t('inspector.target'),
+      text: entry.dstLabel,
+      ref: entry.dst,
+      port: entry.targetPort,
+    },
+  ]
+})
+
+/** 连接的固定属性行。 */
+const connectionAttributes = computed(() => {
+  const entry = selectedConnection.value
+  if (!entry) return []
+  return [
+    { key: 'edgeId', label: t('inspector.edgeId'), value: entry.edgeId },
+    { key: 'sourcePort', label: t('inspector.sourcePort'), value: entry.sourcePort },
+    { key: 'targetPort', label: t('inspector.targetPort'), value: entry.targetPort },
+    {
+      key: 'srcExposed',
+      label: t('inspector.exposedInputFlag'),
+      value: entry.srcExposed ? t('common.yes') : t('common.no'),
+    },
+    {
+      key: 'dstExposed',
+      label: t('inspector.exposedOutputFlag'),
+      value: entry.dstExposed ? t('common.yes') : t('common.no'),
+    },
+  ]
+})
+
+/**
+ * 把求导请求展开成可展示的键值行，空值行被丢弃。
+ *
+ * @param request 该块的求导请求描述。
+ * @returns 依 IR 字段顺序排列的行。
+ */
+function jacobianFieldRows(request: JacobianRequest): { key: string; value: string }[] {
+  const raw: [string, unknown][] = [
+    ['name', request.name],
+    ['scope_path', request.scope_path],
+    ['block_path', request.block_path],
+    ['result_path', request.result_path],
+    ['output_path', request.output_path],
+    ['wrt_path', request.wrt_path],
+    ['output_dim', request.output_dim],
+    ['wrt_dim', request.wrt_dim],
+    ['output_manifold', request.output_manifold],
+    ['wrt_manifold', request.wrt_manifold],
+    ['output_representation', request.output_representation],
+    ['wrt_representation', request.wrt_representation],
+  ]
+  return raw
+    .filter(([, value]) => value !== undefined && value !== null && value !== '')
+    .map(([key, value]) => ({
+      key,
+      value: Array.isArray(value) ? `[${value.join(',')}]` : String(value),
+    }))
+}
+
+const jacobianRows = computed(() =>
+  selectedJacobianRequest.value ? jacobianFieldRows(selectedJacobianRequest.value) : [],
+)
+
 function formatValue(value: unknown): string {
   if (value === undefined) return 'undefined'
   if (value === null) return 'null'
@@ -181,21 +260,159 @@ function toneClass(tone: string) {
 
 <template>
   <div class="flex h-full min-h-0 flex-col overflow-y-auto">
-    <template v-if="block">
-      <div class="border-b border-(--border-color) bg-(--card-bg-soft) px-4 py-3">
+    <template v-if="selectedConnection">
+      <div class="border-b border-(--border-color) bg-(--card-bg-soft) px-2.5 py-2">
         <div class="flex items-start gap-2">
-          <Box class="mt-0.5 h-4 w-4 text-(--accent)" />
+          <Route class="mt-0.5 h-3.5 w-3.5 text-(--accent)" />
           <div class="min-w-0">
-            <div class="text-sm font-semibold wrap-anywhere text-(--text-primary)">
+            <div class="text-[11px] font-semibold wrap-anywhere text-(--text-primary)">
+              {{ selectedConnection.srcLabel }} → {{ selectedConnection.dstLabel }}
+            </div>
+            <div class="mt-1 flex flex-wrap items-center gap-1">
+              <span
+                class="rounded bg-(--accent)/10 px-1 py-px text-[9px] font-semibold text-(--accent)"
+                >{{ t('overview.groupToOutput') }}</span
+              >
+              <span class="font-mono text-[10px] text-(--text-disabled)">{{
+                selectedConnection.edgeId
+              }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section class="space-y-1 border-b border-(--border-color) px-2.5 py-2">
+        <div
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
+        >
+          <ArrowRightLeft class="h-3 w-3 text-(--accent)" />
+          {{ t('inspector.endpoints') }}
+        </div>
+        <div
+          v-for="row in endpointRows"
+          :key="row.key"
+          class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
+        >
+          <div class="text-[10px] font-semibold text-(--text-disabled) uppercase">
+            {{ row.label }}
+          </div>
+          <div class="mt-0.5 text-[11px] font-medium wrap-anywhere text-(--text-primary)">
+            {{ row.text }}
+          </div>
+          <div class="mt-0.5 font-mono text-[10px] wrap-anywhere text-(--text-muted)">
+            {{ row.port }} · {{ row.ref }}
+          </div>
+        </div>
+      </section>
+
+      <section class="space-y-1 px-2.5 py-2">
+        <div
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
+        >
+          <Info class="h-3 w-3" />
+          {{ t('inspector.attributes') }}
+        </div>
+        <div
+          v-for="row in connectionAttributes"
+          :key="row.key"
+          class="flex min-w-0 items-center gap-2 rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
+        >
+          <span class="shrink-0 text-[10px] text-(--text-muted)">{{ row.label }}</span>
+          <span class="ml-auto min-w-0 truncate font-mono text-[10px] text-(--text-secondary)">{{
+            row.value
+          }}</span>
+        </div>
+      </section>
+    </template>
+
+    <template v-else-if="selectedJacobian">
+      <div class="border-b border-(--border-color) bg-(--card-bg-soft) px-2.5 py-2">
+        <div class="flex items-start gap-2">
+          <Sigma class="mt-0.5 h-3.5 w-3.5 text-(--node-jacobian)" />
+          <div class="min-w-0">
+            <div class="text-[11px] font-semibold wrap-anywhere text-(--text-primary)">
+              {{ selectedJacobian.name }}
+            </div>
+            <div class="mt-1 flex flex-wrap items-center gap-1">
+              <span
+                class="rounded bg-(--node-jacobian)/10 px-1 py-px text-[9px] font-semibold text-(--node-jacobian)"
+                >JAC</span
+              >
+              <span class="text-[10px] text-(--text-muted)">
+                {{
+                  selectedJacobian.role === 'output'
+                    ? t('inspector.jacobianRoleOutput')
+                    : t('inspector.jacobianRoleWrt')
+                }}
+              </span>
+              <span class="font-mono text-[10px] text-(--text-disabled)">{{
+                selectedJacobian.blockPath
+              }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section class="space-y-1 border-b border-(--border-color) px-2.5 py-2">
+        <div
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
+        >
+          <ArrowRightLeft class="h-3 w-3 text-(--node-jacobian)" />
+          {{ t('inspector.jacobianDependency') }}
+        </div>
+        <div
+          v-for="row in endpointRows"
+          :key="row.key"
+          class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
+        >
+          <div class="text-[10px] font-semibold text-(--text-disabled) uppercase">
+            {{ row.label }}
+          </div>
+          <div class="mt-0.5 text-[11px] font-medium wrap-anywhere text-(--text-primary)">
+            {{ row.text }}
+          </div>
+          <div class="mt-0.5 font-mono text-[10px] wrap-anywhere text-(--text-muted)">
+            {{ row.port }} · {{ row.ref }}
+          </div>
+        </div>
+      </section>
+
+      <section v-if="jacobianRows.length > 0" class="space-y-1 px-2.5 py-2">
+        <div
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
+        >
+          <Hash class="h-3 w-3 text-(--text-disabled)" />
+          {{ t('inspector.jacobianRequest') }}
+        </div>
+        <div
+          v-for="row in jacobianRows"
+          :key="row.key"
+          class="flex min-w-0 items-baseline gap-2 rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
+        >
+          <span class="shrink-0 font-mono text-[10px] text-(--text-muted)">{{ row.key }}</span>
+          <span
+            class="ml-auto min-w-0 text-right font-mono text-[10px] wrap-anywhere text-(--text-secondary)"
+            >{{ row.value }}</span
+          >
+        </div>
+      </section>
+    </template>
+
+    <template v-else-if="block">
+      <div class="border-b border-(--border-color) bg-(--card-bg-soft) px-2.5 py-2">
+        <div class="flex items-start gap-2">
+          <Box class="mt-0.5 h-3.5 w-3.5 text-(--accent)" />
+          <div class="min-w-0">
+            <div class="text-[11px] font-semibold wrap-anywhere text-(--text-primary)">
               {{ leafName(systemStore.selectedNodeId ?? '') }}
             </div>
             <div class="mt-1 flex flex-wrap items-center gap-1.5">
               <span
-                class="inline-block max-w-full truncate rounded bg-(--accent-soft) px-1.5 py-0.5 text-xs font-medium text-(--accent)"
+                class="inline-block max-w-full truncate rounded bg-(--accent-soft) px-1 py-px text-[10px] font-medium text-(--accent)"
                 :title="block.type_id"
                 >{{ block.type_id }}</span
               >
-              <span class="text-xs text-(--text-muted)">
+              <span class="text-[10px] text-(--text-muted)">
                 {{
                   t('inspector.portSummary', {
                     i: inputs.length,
@@ -207,11 +424,11 @@ function toneClass(tone: string) {
                 }}
               </span>
             </div>
-            <div v-if="selectedPath" class="mt-2 min-w-0">
+            <div v-if="selectedPath" class="mt-1 min-w-0">
               <div class="text-[10px] font-semibold tracking-wide text-(--text-disabled) uppercase">
                 {{ t('inspector.path') }}
               </div>
-              <div class="mt-0.5 font-mono text-[11px] leading-4 wrap-anywhere text-(--text-muted)">
+              <div class="mt-0.5 font-mono text-[10px] leading-4 wrap-anywhere text-(--text-muted)">
                 {{ selectedPath }}
               </div>
             </div>
@@ -219,33 +436,53 @@ function toneClass(tone: string) {
         </div>
       </div>
 
-      <section v-if="configEntries.length > 0" class="border-b border-(--border-color) px-4 py-3">
+      <section v-if="configEntries.length > 0" class="border-b border-(--border-color) px-2.5 py-2">
         <div
-          class="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
         >
-          <Info class="h-3.5 w-3.5" />
+          <Info class="h-3 w-3" />
           {{ t('inspector.config') }}
         </div>
-        <div class="space-y-1.5">
+        <div class="space-y-1">
           <div
             v-for="[key, val] in configEntries"
             :key="key"
-            class="rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5"
+            class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
           >
-            <div class="mb-1 text-xs font-medium wrap-anywhere text-(--text-secondary)">
+            <div class="mb-0.5 text-[11px] font-medium wrap-anywhere text-(--text-secondary)">
               {{ key }}
             </div>
             <pre
               v-if="isComplexValue(val)"
-              class="max-h-36 overflow-y-auto rounded bg-(--card-bg-soft) p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-(--text-secondary)"
+              class="max-h-36 overflow-y-auto rounded bg-(--card-bg-soft) p-1.5 font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-secondary)"
               >{{ formatValue(val) }}</pre
             >
             <code
               v-else
-              class="font-mono text-xs wrap-anywhere whitespace-pre-wrap text-(--text-muted)"
+              class="font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-muted)"
               >{{ formatValue(val) }}</code
             >
           </div>
+        </div>
+      </section>
+
+      <section v-if="jacobianRows.length > 0" class="border-b border-(--border-color) px-2.5 py-2">
+        <div
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
+        >
+          <Sigma class="h-3 w-3 text-(--node-jacobian)" />
+          {{ t('inspector.jacobianRequest') }}
+        </div>
+        <div
+          v-for="row in jacobianRows"
+          :key="row.key"
+          class="flex min-w-0 items-baseline gap-2 rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
+        >
+          <span class="shrink-0 font-mono text-[10px] text-(--text-muted)">{{ row.key }}</span>
+          <span
+            class="ml-auto min-w-0 text-right font-mono text-[10px] wrap-anywhere text-(--text-secondary)"
+            >{{ row.value }}</span
+          >
         </div>
       </section>
 
@@ -253,60 +490,60 @@ function toneClass(tone: string) {
         v-for="group in portGroups"
         v-show="group.ports.length > 0"
         :key="group.kind"
-        class="border-b border-(--border-color) px-4 py-3 last:border-b-0"
+        class="border-b border-(--border-color) px-2.5 py-2 last:border-b-0"
       >
         <div
-          class="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
         >
           <ArrowRightLeft
             v-if="group.kind === 'inputs' || group.kind === 'outputs'"
-            class="h-3.5 w-3.5"
+            class="h-3 w-3"
             :class="group.kind === 'inputs' ? 'text-(--success)' : 'text-(--accent)'"
           />
           <Sigma
             v-else-if="group.kind === 'states' || group.kind === 'discreteStates'"
-            class="h-3.5 w-3.5 text-(--warning)"
+            class="h-3 w-3 text-(--warning)"
           />
-          <Hash v-else class="h-3.5 w-3.5 text-(--text-disabled)" />
+          <Hash v-else class="h-3 w-3 text-(--text-disabled)" />
           {{ groupLabel(group.kind) }} ({{ group.ports.length }})
         </div>
-        <div class="space-y-1.5">
+        <div class="space-y-1">
           <div
             v-for="port in group.ports"
             :key="port.name"
-            class="rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5"
+            class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
           >
-            <div class="text-sm font-medium wrap-anywhere text-(--text-primary)">
+            <div class="text-[11px] font-medium wrap-anywhere text-(--text-primary)">
               {{ port.name }}
             </div>
-            <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
-              <span class="font-mono text-xs text-(--text-disabled)">{{ port.dtype }}</span>
-              <span class="font-mono text-xs text-(--text-disabled)"
+            <div class="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
+              <span class="font-mono text-[10px] text-(--text-disabled)">{{ port.dtype }}</span>
+              <span class="font-mono text-[10px] text-(--text-disabled)"
                 >[{{ port.dim?.join(',') || '-' }}]</span
               >
-              <span v-if="port.unit" class="text-xs text-(--text-muted)">{{ port.unit }}</span>
+              <span v-if="port.unit" class="text-[10px] text-(--text-muted)">{{ port.unit }}</span>
               <span
                 v-if="port.manifold"
-                class="rounded bg-(--warning)/10 px-1.5 py-0.5 text-[11px] text-(--warning)"
+                class="rounded bg-(--warning)/10 px-1 py-px text-[10px] text-(--warning)"
                 >{{ port.manifold
                 }}<template v-if="port.representation"> / {{ port.representation }}</template></span
               >
             </div>
             <div
               v-if="port.description"
-              class="mt-1 text-xs leading-4 wrap-anywhere text-(--text-muted)"
+              class="mt-0.5 text-[10px] leading-4 wrap-anywhere text-(--text-muted)"
             >
               {{ port.description }}
             </div>
-            <div v-if="port.default_value !== undefined" class="mt-1">
+            <div v-if="port.default_value !== undefined" class="mt-0.5">
               <pre
                 v-if="isComplexValue(port.default_value)"
-                class="max-h-36 overflow-y-auto rounded bg-(--card-bg-soft) p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-(--text-secondary)"
+                class="max-h-36 overflow-y-auto rounded bg-(--card-bg-soft) p-1.5 font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-secondary)"
                 >{{ formatValue(port.default_value) }}</pre
               >
               <code
                 v-else
-                class="inline-block max-w-full rounded bg-(--card-bg-soft) px-1.5 py-0.5 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-(--text-muted)"
+                class="inline-block max-w-full rounded bg-(--card-bg-soft) px-1 py-px font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-muted)"
                 >= {{ formatValue(port.default_value) }}</code
               >
             </div>
@@ -316,22 +553,22 @@ function toneClass(tone: string) {
     </template>
 
     <template v-else-if="subsystem">
-      <div class="border-b border-(--border-color) bg-(--card-bg-soft) px-4 py-3">
+      <div class="border-b border-(--border-color) bg-(--card-bg-soft) px-2.5 py-2">
         <div class="flex items-start gap-2">
-          <Layers class="mt-0.5 h-4 w-4 text-(--warning)" />
+          <Layers class="mt-0.5 h-3.5 w-3.5 text-(--warning)" />
           <div class="min-w-0">
-            <div class="text-sm font-semibold wrap-anywhere text-(--text-primary)">
+            <div class="text-[11px] font-semibold wrap-anywhere text-(--text-primary)">
               {{ leafName(subsystem.name) }}
             </div>
-            <div v-if="selectedPath" class="mt-2 min-w-0">
+            <div v-if="selectedPath" class="mt-1 min-w-0">
               <div class="text-[10px] font-semibold tracking-wide text-(--text-disabled) uppercase">
                 {{ t('inspector.path') }}
               </div>
-              <div class="mt-0.5 font-mono text-[11px] leading-4 wrap-anywhere text-(--text-muted)">
+              <div class="mt-0.5 font-mono text-[10px] leading-4 wrap-anywhere text-(--text-muted)">
                 {{ selectedPath }}
               </div>
             </div>
-            <div class="mt-1 text-xs text-(--text-muted)">
+            <div class="mt-1 text-[10px] text-(--text-muted)">
               {{
                 t('inspector.blocksCount', {
                   b: Object.keys(subsystem.blocks).length,
@@ -342,110 +579,119 @@ function toneClass(tone: string) {
         </div>
       </div>
 
-      <section class="border-b border-(--border-color) px-4 py-3">
-        <div class="grid grid-cols-2 gap-2">
-          <div class="rounded-md border border-(--border-color) bg-(--card-bg) p-2">
-            <div class="text-lg font-semibold text-(--text-primary)">
+      <section class="border-b border-(--border-color) px-2.5 py-2">
+        <div class="grid grid-cols-2 gap-1">
+          <div class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1">
+            <div class="text-sm font-semibold text-(--text-primary)">
               {{ subsystem.connections.length }}
             </div>
-            <div class="text-xs text-(--text-muted)">
+            <div class="text-[10px] text-(--text-muted)">
               {{ t('common.connections') }}
             </div>
           </div>
-          <div class="rounded-md border border-(--border-color) bg-(--card-bg) p-2">
-            <div class="text-lg font-semibold text-(--text-primary)">
+          <div class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1">
+            <div class="text-sm font-semibold text-(--text-primary)">
               {{ subsystem.system_inputs.length + subsystem.system_outputs.length }}
             </div>
-            <div class="text-xs text-(--text-muted)">
+            <div class="text-[10px] text-(--text-muted)">
               {{ t('inspector.exposedPorts') }}
             </div>
           </div>
         </div>
       </section>
 
-      <section class="border-b border-(--border-color) px-4 py-3">
+      <section class="border-b border-(--border-color) px-2.5 py-2">
         <div
-          class="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
         >
-          <CircleDot class="h-3.5 w-3.5 text-(--success)" />
+          <CircleDot class="h-3 w-3 text-(--success)" />
           {{ t('overview.exposedInputs') }} ({{ exposedInputPorts.length }})
         </div>
-        <div v-if="exposedInputPorts.length > 0" class="space-y-1.5">
+        <div v-if="exposedInputPorts.length > 0" class="space-y-1">
           <div
             v-for="port in exposedInputPorts"
             :key="port.name"
-            class="rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5"
+            class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
           >
-            <div class="font-medium wrap-anywhere text-(--text-primary)">{{ port.name }}</div>
-            <div class="text-xs wrap-anywhere text-(--text-muted)">
+            <div class="text-[11px] font-medium wrap-anywhere text-(--text-primary)">
+              {{ port.name }}
+            </div>
+            <div class="text-[10px] wrap-anywhere text-(--text-muted)">
               {{ port.description || t('inspector.noDescription') }}
             </div>
           </div>
         </div>
-        <div v-else class="rounded-md bg-(--warning)/10 p-2 text-xs text-(--warning)">
+        <div v-else class="rounded bg-(--warning)/10 px-2 py-1 text-[10px] text-(--warning)">
           {{ t('inspector.noExposedInputs') }}
         </div>
       </section>
 
-      <section class="border-b border-(--border-color) px-4 py-3">
+      <section class="border-b border-(--border-color) px-2.5 py-2">
         <div
-          class="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
         >
-          <CircleDot class="h-3.5 w-3.5 text-(--accent)" />
+          <CircleDot class="h-3 w-3 text-(--accent)" />
           {{ t('overview.exposedOutputs') }} ({{ exposedOutputPorts.length }})
         </div>
-        <div v-if="exposedOutputPorts.length > 0" class="space-y-1.5">
+        <div v-if="exposedOutputPorts.length > 0" class="space-y-1">
           <div
             v-for="port in exposedOutputPorts"
             :key="port.name"
-            class="rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5"
+            class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
           >
-            <div class="font-medium wrap-anywhere text-(--text-primary)">{{ port.name }}</div>
-            <div class="text-xs wrap-anywhere text-(--text-muted)">
+            <div class="text-[11px] font-medium wrap-anywhere text-(--text-primary)">
+              {{ port.name }}
+            </div>
+            <div class="text-[10px] wrap-anywhere text-(--text-muted)">
               {{ port.description || t('inspector.noDescription') }}
             </div>
           </div>
         </div>
-        <div v-else class="rounded-md bg-(--warning)/10 p-2 text-xs text-(--warning)">
+        <div v-else class="rounded bg-(--warning)/10 px-2 py-1 text-[10px] text-(--warning)">
           {{ t('inspector.noExposedOutputs') }}
         </div>
       </section>
 
-      <section v-if="subsystemBlocks.length > 0" class="border-b border-(--border-color) px-4 py-3">
+      <section
+        v-if="subsystemBlocks.length > 0"
+        class="border-b border-(--border-color) px-2.5 py-2"
+      >
         <div
-          class="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
         >
-          <Tag class="h-3.5 w-3.5 text-(--node-expression)" />
+          <Tag class="h-3 w-3 text-(--node-expression)" />
           {{ t('inspector.blocks') }} ({{ subsystemBlocks.length }})
         </div>
-        <div class="space-y-1.5">
+        <div class="space-y-1">
           <div
             v-for="comp in subsystemBlocks"
             :key="comp.path"
-            class="rounded-md border border-(--border-color) bg-(--card-bg) px-2 py-1.5"
+            class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
           >
-            <div class="text-sm font-medium wrap-anywhere text-(--text-primary)">
+            <div class="text-[11px] font-medium wrap-anywhere text-(--text-primary)">
               {{ comp.name }}
             </div>
-            <div class="mt-0.5 flex items-center gap-1 text-xs text-(--text-disabled)">
-              <span class="font-mono wrap-anywhere">{{ comp.typeId }}</span>
+            <div
+              class="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-(--text-disabled)"
+            >
+              <span class="wrap-anywhere">{{ comp.typeId }}</span>
             </div>
           </div>
         </div>
       </section>
 
-      <section v-if="subsystemConnections.length > 0" class="px-4 py-3">
+      <section v-if="subsystemConnections.length > 0" class="px-2.5 py-2">
         <div
-          class="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-(--text-muted) uppercase"
+          class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
         >
-          <Route class="h-3.5 w-3.5" />
+          <Route class="h-3 w-3" />
           {{ t('common.connections') }}
         </div>
-        <div class="space-y-1">
+        <div class="space-y-0.5">
           <div
             v-for="conn in subsystemConnections"
             :key="`${conn.src}→${conn.dst}`"
-            class="rounded-md bg-(--card-bg) px-2 py-1.5 font-mono text-[11px] leading-4 text-(--text-muted)"
+            class="rounded bg-(--card-bg) px-2 py-1 font-mono text-[10px] leading-4 text-(--text-muted)"
           >
             <div class="wrap-anywhere">{{ conn.srcLabel }}</div>
             <ArrowDown class="my-0.5 h-3 w-3 text-(--text-disabled)" aria-hidden="true" />
@@ -456,27 +702,27 @@ function toneClass(tone: string) {
     </template>
 
     <template v-else-if="selectedExposed">
-      <div class="border-b border-(--border-color) bg-(--card-bg-soft) px-4 py-3">
+      <div class="border-b border-(--border-color) bg-(--card-bg-soft) px-2.5 py-2">
         <div class="flex items-start gap-2">
           <CircleDot
-            class="mt-0.5 h-4 w-4"
+            class="mt-0.5 h-3.5 w-3.5"
             :class="selectedKind === 'exposedInput' ? 'text-(--success)' : 'text-(--accent)'"
           />
           <div class="min-w-0">
-            <div class="text-sm font-semibold wrap-anywhere text-(--text-primary)">
+            <div class="text-[11px] font-semibold wrap-anywhere text-(--text-primary)">
               {{ selectedExposed.name }}
             </div>
-            <div v-if="selectedPath" class="mt-2 min-w-0">
+            <div v-if="selectedPath" class="mt-1 min-w-0">
               <div class="text-[10px] font-semibold tracking-wide text-(--text-disabled) uppercase">
                 {{ t('inspector.path') }}
               </div>
-              <div class="mt-0.5 font-mono text-[11px] leading-4 wrap-anywhere text-(--text-muted)">
+              <div class="mt-0.5 font-mono text-[10px] leading-4 wrap-anywhere text-(--text-muted)">
                 {{ selectedPath }}
               </div>
             </div>
             <div class="mt-1">
               <span
-                class="rounded px-1.5 py-0.5 text-xs font-semibold uppercase"
+                class="rounded px-1 py-px text-[10px] font-semibold uppercase"
                 :class="
                   selectedKind === 'exposedInput' ? toneClass('success') : toneClass('accent')
                 "
@@ -491,25 +737,25 @@ function toneClass(tone: string) {
         </div>
       </div>
 
-      <section class="space-y-2 px-4 py-3">
-        <div class="rounded-md border border-(--border-color) bg-(--card-bg) p-2">
-          <div class="text-xs font-semibold text-(--text-muted) uppercase">
+      <section class="space-y-2 px-2.5 py-2">
+        <div class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1">
+          <div class="text-[11px] font-semibold text-(--text-muted) uppercase">
             {{ t('inspector.signal') }}
           </div>
           <div class="mt-1 flex flex-wrap items-center gap-1.5">
-            <span class="font-mono text-xs text-(--text-disabled)">{{
+            <span class="font-mono text-[10px] text-(--text-disabled)">{{
               selectedExposed.dtype
             }}</span>
-            <span class="font-mono text-xs text-(--text-disabled)"
+            <span class="font-mono text-[10px] text-(--text-disabled)"
               >[{{ selectedExposed.dim?.join(',') || '-' }}]</span
             >
-            <span v-if="selectedExposed.unit" class="text-xs text-(--text-muted)">{{
+            <span v-if="selectedExposed.unit" class="text-[10px] text-(--text-muted)">{{
               selectedExposed.unit
             }}</span>
           </div>
           <div
             v-if="selectedExposed.description"
-            class="mt-2 text-xs leading-4 wrap-anywhere text-(--text-muted)"
+            class="mt-1 text-[10px] leading-4 wrap-anywhere text-(--text-muted)"
           >
             {{ selectedExposed.description }}
           </div>
@@ -519,11 +765,11 @@ function toneClass(tone: string) {
 
     <div
       v-else
-      class="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-12 text-center text-(--text-muted)"
+      class="flex flex-1 flex-col items-center justify-center gap-2 px-2.5 py-12 text-center text-(--text-muted)"
     >
-      <Box class="h-10 w-10 opacity-30" />
-      <div class="text-sm font-medium">{{ t('inspector.noSelection') }}</div>
-      <div class="text-xs">{{ t('inspector.noSelectionHint') }}</div>
+      <Box class="h-8 w-8 opacity-30" />
+      <div class="text-[11px] font-medium">{{ t('inspector.noSelection') }}</div>
+      <div class="text-[10px]">{{ t('inspector.noSelectionHint') }}</div>
     </div>
   </div>
 </template>

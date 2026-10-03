@@ -4,8 +4,20 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { getSystem } from '@/api/client'
-import type { BlockData, GraphEdge, GraphNode, PortData, PortKind, SystemData } from '@/types'
-import { leafName, syntheticLeafName } from '@/utils/path'
+import type {
+  BlockData,
+  BreadcrumbEntry,
+  ConnectionEntry,
+  GraphEdge,
+  GraphNode,
+  HighlightState,
+  JacobianEntry,
+  PathOption,
+  PortData,
+  PortKind,
+  SystemData,
+} from '@/types'
+import { leafName, rankPathOptions, relativePortRef, syntheticLeafName } from '@/utils/path'
 
 /**
  * 把一个端口规格（IR 中的 input/output/state/param 条目）转成视图用的 `PortData`。
@@ -133,6 +145,60 @@ function findSubsystem(parent: SystemData, idOrName: string): SystemData | null 
 }
 
 /**
+ * 从根系统出发查找一条子系统路径对应的下钻链。
+ *
+ * 先按完整路径精确匹配，未命中再退回按叶子名匹配；两种情况都取先序遍历遇到的
+ * 第一个候选，因此同名子系统以更靠前的一支为准。
+ *
+ * @param root 根系统。
+ * @param target 用户输入的子系统路径或叶子名；空白串不匹配。
+ * @returns 从根到目标的路径数组（目标即根系统时为空数组），未找到时为 `null`。
+ */
+function findPathChain(root: SystemData, target: string): string[] | null {
+  const normalized = target.trim()
+  if (!normalized) return null
+  const rootPath = systemPath(root)
+  if (normalized === rootPath || normalized === leafName(rootPath)) return []
+
+  const walk = (sys: SystemData, chain: string[], byLeafName: boolean): string[] | null => {
+    for (const subsystem of sys.subsystems) {
+      const path = systemPath(subsystem)
+      const next = [...chain, path]
+      const hit = byLeafName
+        ? leafName(path) === normalized || subsystem.name === normalized
+        : path === normalized
+      if (hit) return next
+      const found = walk(subsystem, next, byLeafName)
+      if (found) return found
+    }
+    return null
+  }
+
+  return walk(root, [], false) ?? walk(root, [], true)
+}
+
+/**
+ * 展开整棵子系统树，生成面包屑自动补全使用的候选路径清单。
+ *
+ * @param root 根系统。
+ * @returns 按先序排列的候选路径，`label` 形如 `Root/Plant/Engine`。
+ */
+function collectPathOptions(root: SystemData): PathOption[] {
+  const options: PathOption[] = []
+  const walk = (sys: SystemData, depth: number, prefix: string) => {
+    for (const subsystem of sys.subsystems) {
+      const path = systemPath(subsystem)
+      const name = leafName(path)
+      const label = `${prefix}${name}`
+      options.push({ path, name, label, depth })
+      walk(subsystem, depth + 1, `${label}/`)
+    }
+  }
+  walk(root, 1, `${leafName(systemPath(root))}/`)
+  return options
+}
+
+/**
  * 把子系统对外暴露的输入输出整理成端口列表。
  *
  * @param subsystem 子系统数据。
@@ -183,6 +249,12 @@ export const useSystemStore = defineStore('system', () => {
   const error = ref<string | null>(null)
   /** 当前选中的节点 id（块路径、子系统路径或 `__in_`/`__out_` 前缀）。 */
   const selectedNodeId = ref<string | null>(null)
+  /** 当前选中的画布边 id：真实连接为 `e_<下标>`，Jacobian 虚拟边为 `jac_<序号>`。 */
+  const selectedEdgeId = ref<string | null>(null)
+  /** 当前被悬停的节点 id；悬停只做临时高亮，不改变持久选中态。 */
+  const hoveredNodeId = ref<string | null>(null)
+  /** 当前被悬停的边 id；悬停只做临时高亮。 */
+  const hoveredEdgeId = ref<string | null>(null)
   /** 从根到当前子系统的路径栈，空数组表示根层级。 */
   const pathStack = ref<string[]>([])
   /** 是否把表达式节点展开为完整块节点。 */
@@ -395,6 +467,231 @@ export const useSystemStore = defineStore('system', () => {
     return rawEdges.filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target))
   })
 
+  /**
+   * 当前层级真实连接的侧栏视图模型，按 `SystemData.connections` 顺序排列；每条
+   * 条目的 `edgeId` 与 `currentEdges` 里的 `e_<下标>` 一一对应。
+   */
+  const connectionEntries = computed<ConnectionEntry[]>(() => {
+    const sys = currentSystem.value
+    if (!sys) return []
+    const ownerPath = systemPath(sys)
+    const currentPath = currentSystemPath.value
+    const entries: ConnectionEntry[] = []
+
+    for (let i = 0; i < sys.connections.length; i++) {
+      const conn = sys.connections[i]
+      const src = splitPortRef(conn.src)
+      const dst = splitPortRef(conn.dst)
+      const srcIsSystemInput =
+        src.owner === ownerPath && sys.system_inputs.some((p) => p.name === src.port)
+      const dstIsSystemOutput =
+        dst.owner === ownerPath && sys.system_outputs.some((p) => p.name === dst.port)
+      entries.push({
+        edgeId: `e_${i}`,
+        index: i,
+        src: conn.src,
+        dst: conn.dst,
+        srcLabel: relativePortRef(conn.src, currentPath),
+        dstLabel: relativePortRef(conn.dst, currentPath),
+        source: srcIsSystemInput ? `__in_${src.port}` : src.owner,
+        target: dstIsSystemOutput ? `__out_${dst.port}` : dst.owner,
+        sourcePort: src.port,
+        targetPort: dst.port,
+        srcExposed: srcIsSystemInput,
+        dstExposed: dstIsSystemOutput,
+      })
+    }
+
+    return entries
+  })
+
+  /**
+   * 当前层级 Jacobian 虚拟依赖的侧栏视图模型。遍历顺序与 `currentEdges` 生成
+   * `jac_<序号>` 的顺序一致（块按 IR 插入序、每个块先 `output` 后 `wrt`），因此
+   * `edgeId` 可以直接与画布上的虚拟边对齐。
+   */
+  const jacobianEntries = computed<JacobianEntry[]>(() => {
+    const sys = currentSystem.value
+    if (!sys) return []
+    const ownerPath = systemPath(sys)
+    const currentPath = currentSystemPath.value
+    const connectionSources = new Map(
+      sys.connections.map((connection) => [connection.dst, connection.src]),
+    )
+    const entries: JacobianEntry[] = []
+    let index = 0
+
+    for (const [path, block] of Object.entries(sys.blocks)) {
+      if (!block.jacobian) continue
+      for (const [role, requestedPath] of [
+        ['output', block.jacobian.output_path],
+        ['wrt', block.jacobian.wrt_path],
+      ] as const) {
+        let sourcePath = requestedPath
+        const visited = new Set<string>()
+        while (connectionSources.has(sourcePath) && !visited.has(sourcePath)) {
+          visited.add(sourcePath)
+          sourcePath = connectionSources.get(sourcePath)!
+        }
+        const sourceRef = splitPortRef(sourcePath)
+        const sourceIsSystemInput =
+          sourceRef.owner === ownerPath &&
+          sys.system_inputs.some((port) => port.name === sourceRef.port)
+        entries.push({
+          edgeId: `jac_${index++}`,
+          role,
+          blockPath: path,
+          name: block.jacobian.name,
+          src: sourcePath,
+          dst: `${path}::${role}`,
+          srcLabel: relativePortRef(sourcePath, currentPath),
+          dstLabel: `${syntheticLeafName(path)}::${role}`,
+          source: sourceIsSystemInput ? `__in_${sourceRef.port}` : sourceRef.owner,
+          target: path,
+          sourcePort: sourceRef.port,
+          targetPort: role,
+          srcExposed: sourceIsSystemInput,
+          request: block.jacobian,
+        })
+      }
+    }
+
+    return entries
+  })
+
+  /** 选中边对应的一条真实连接；选中的是虚拟边或未选中时为 `null`。 */
+  const selectedConnection = computed<ConnectionEntry | null>(() => {
+    const id = selectedEdgeId.value
+    if (!id) return null
+    return connectionEntries.value.find((entry) => entry.edgeId === id) ?? null
+  })
+
+  /** 选中边对应的一条 Jacobian 虚拟依赖；未选中虚拟边时为 `null`。 */
+  const selectedJacobian = computed<JacobianEntry | null>(() => {
+    const id = selectedEdgeId.value
+    if (!id) return null
+    return jacobianEntries.value.find((entry) => entry.edgeId === id) ?? null
+  })
+
+  /**
+   * 当前选中项的求导请求：选中 Jacobian 块时取该块，选中它的虚拟依赖边时取
+   * 该边回溯到的请求，两者都不是时为 `null`。
+   */
+  const selectedJacobianRequest = computed(
+    () => selectedBlock.value?.jacobian ?? selectedJacobian.value?.request ?? null,
+  )
+
+  /** 悬停优先于选中，使鼠标划过侧栏时画布临时跟随。 */
+  const activeNodeId = computed(() => hoveredNodeId.value ?? selectedNodeId.value)
+  /** 悬停优先于选中的边。 */
+  const activeEdgeId = computed(() => hoveredEdgeId.value ?? selectedEdgeId.value)
+
+  /**
+   * 由选中/悬停派生出的高亮集合：主高亮是当前那一项，集合内其余成员是它的关联
+   * 节点与关联边（弱高亮）。侧栏与画布共用这一份结果，保证两个方向一致。
+   */
+  const highlight = computed<HighlightState>(() => {
+    const nodes = new Set<string>()
+    const edges = new Set<string>()
+    let primaryNode: string | null = null
+    let primaryEdge: string | null = null
+
+    const nodeId = activeNodeId.value
+    if (nodeId) {
+      primaryNode = nodeId
+      nodes.add(nodeId)
+      for (const edge of currentEdges.value) {
+        if (edge.source !== nodeId && edge.target !== nodeId) continue
+        edges.add(edge.id)
+        nodes.add(edge.source)
+        nodes.add(edge.target)
+      }
+    }
+
+    const edgeId = activeEdgeId.value
+    if (edgeId) {
+      const edge = currentEdges.value.find((item) => item.id === edgeId)
+      if (edge) {
+        primaryEdge = edge.id
+        edges.add(edge.id)
+        if (!primaryNode) {
+          nodes.add(edge.source)
+          nodes.add(edge.target)
+        }
+      }
+    }
+
+    return { nodes, edges, primaryNode, primaryEdge }
+  })
+
+  /** 整棵子系统树的候选路径，供面包屑自动补全。 */
+  const pathOptions = computed<PathOption[]>(() =>
+    system.value ? collectPathOptions(system.value) : [],
+  )
+
+  /** 面包屑的逐级入口：根系统是 level 0，下钻路径依次递增。 */
+  const breadcrumbEntries = computed<BreadcrumbEntry[]>(() => {
+    const rootPath = system.value ? systemPath(system.value) : ''
+    const rootName = leafName(system.value?.name ?? 'System')
+    return [
+      { name: rootName, path: rootPath, level: 0, isLast: pathStack.value.length === 0 },
+      ...pathStack.value.map((path: string, index: number) => ({
+        name: leafName(path),
+        path,
+        level: index + 1,
+        isLast: index === pathStack.value.length - 1,
+      })),
+    ]
+  })
+
+  /**
+   * 正在查看的系统下的子系统路径，作为面包屑的优先候选：在根层列出根的子
+   * 系统，下钻一层后列出该层的子系统，让"下一层可跳哪里"始终排在前面。
+   */
+  function currentLevelPaths(): string[] {
+    const root = system.value
+    if (!root) return []
+
+    let current = root
+    for (const path of pathStack.value) {
+      const next = findSubsystem(current, path)
+      if (!next) return []
+      current = next
+    }
+    return (current.subsystems ?? []).map((sub: SystemData) => systemPath(sub))
+  }
+
+  /**
+   * 面包屑候选项：空查询优先列出当前层级的兄弟子系统，非空查询按标签/路径前缀、
+   * 叶子名前缀、首字母缩写、子串的优先级匹配整棵树。
+   *
+   * @param query 输入框中的原始文本。
+   * @param limit 最多返回的候选数，默认 8。
+   * @returns 排序后的候选路径。
+   */
+  function suggestPaths(query: string, limit = 8): PathOption[] {
+    return rankPathOptions(pathOptions.value, query, currentLevelPaths()).slice(0, limit)
+  }
+
+  /**
+   * 跳转到一条子系统路径：展开到它所在的父层，选中该子系统并清空悬停，
+   * 由画布负责把选中的节点移入视口。
+   *
+   * @param path 用户输入的完整路径或叶子名；空白串与不存在的路径都不生效。
+   * @returns 跳转成功时为 `true`。
+   */
+  function jumpToPath(path: string): boolean {
+    const root = system.value
+    if (!root) return false
+    const chain = findPathChain(root, path)
+    if (!chain) return false
+    pathStack.value = chain.slice(0, -1)
+    selectedNodeId.value = chain[chain.length - 1] ?? null
+    selectedEdgeId.value = null
+    clearHover()
+    return true
+  }
+
   /** 选中的块（当选中项是块路径时）。 */
   const selectedBlock = computed<BlockData | null>(() => {
     const sys = currentSystem.value
@@ -431,15 +728,17 @@ export const useSystemStore = defineStore('system', () => {
   })
 
   /** 选中项的类别，供检视面板选择渲染分支。 */
-  const selectedKind = computed<'block' | 'subsystem' | 'exposedInput' | 'exposedOutput' | null>(
-    () => {
-      if (selectedBlock.value) return 'block'
-      if (selectedSubsystem.value) return 'subsystem'
-      if (selectedExposedInput.value) return 'exposedInput'
-      if (selectedExposedOutput.value) return 'exposedOutput'
-      return null
-    },
-  )
+  const selectedKind = computed<
+    'block' | 'subsystem' | 'exposedInput' | 'exposedOutput' | 'connection' | 'jacobianEdge' | null
+  >(() => {
+    if (selectedConnection.value) return 'connection'
+    if (selectedJacobian.value) return 'jacobianEdge'
+    if (selectedBlock.value) return 'block'
+    if (selectedSubsystem.value) return 'subsystem'
+    if (selectedExposedInput.value) return 'exposedInput'
+    if (selectedExposedOutput.value) return 'exposedOutput'
+    return null
+  })
 
   /** 选中项在 IR 中的路径（块为块路径，子系统为其系统路径，端口为其引用路径）。 */
   const selectedPath = computed<string | null>(() => {
@@ -476,6 +775,8 @@ export const useSystemStore = defineStore('system', () => {
     try {
       system.value = await getSystem()
       selectedNodeId.value = null
+      selectedEdgeId.value = null
+      clearHover()
       pathStack.value = []
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : 'Failed to load system'
@@ -486,12 +787,48 @@ export const useSystemStore = defineStore('system', () => {
   }
 
   /**
-   * 选中或取消选中一个节点。
+   * 选中或取消选中一个节点；选中节点会清掉边选中，使两者互斥。
    *
    * @param id 节点 id，传 `null` 表示清空选中。
    */
   function selectNode(id: string | null) {
     selectedNodeId.value = id
+    if (id !== null) selectedEdgeId.value = null
+  }
+
+  /**
+   * 选中或取消选中一条画布边（真实连接 `e_<下标>` 或 Jacobian 虚拟边 `jac_<序号>`）；
+   * 选中边会清掉节点选中，使两者互斥。
+   *
+   * @param id 边 id，传 `null` 表示清空选中。
+   */
+  function selectEdge(id: string | null) {
+    selectedEdgeId.value = id
+    if (id !== null) selectedNodeId.value = null
+  }
+
+  /**
+   * 悬停一个节点；悬停是临时高亮，会在鼠标移开时由 `clearHover` 清除。
+   *
+   * @param id 节点 id，传 `null` 清除。
+   */
+  function hoverNode(id: string | null) {
+    hoveredNodeId.value = id
+  }
+
+  /**
+   * 悬停一条边；悬停是临时高亮。
+   *
+   * @param id 边 id，传 `null` 清除。
+   */
+  function hoverEdge(id: string | null) {
+    hoveredEdgeId.value = id
+  }
+
+  /** 清除全部悬停态。 */
+  function clearHover() {
+    hoveredNodeId.value = null
+    hoveredEdgeId.value = null
   }
 
   /**
@@ -514,6 +851,8 @@ export const useSystemStore = defineStore('system', () => {
     if (!subsystem) return
     pathStack.value = [...pathStack.value, systemPath(subsystem)]
     selectedNodeId.value = null
+    selectedEdgeId.value = null
+    clearHover()
   }
 
   /**
@@ -524,12 +863,16 @@ export const useSystemStore = defineStore('system', () => {
   function navigateToLevel(level: number) {
     pathStack.value = pathStack.value.slice(0, Math.max(0, level))
     selectedNodeId.value = null
+    selectedEdgeId.value = null
+    clearHover()
   }
 
-  /** 清空已加载的系统、选中项、错误信息与下钻路径。 */
+  /** 清空已加载的系统、选中项、悬停态、错误信息与下钻路径。 */
   function reset() {
     system.value = null
     selectedNodeId.value = null
+    selectedEdgeId.value = null
+    clearHover()
     error.value = null
     pathStack.value = []
   }
@@ -539,25 +882,44 @@ export const useSystemStore = defineStore('system', () => {
     loading,
     error,
     selectedNodeId,
+    selectedEdgeId,
+    hoveredNodeId,
+    hoveredEdgeId,
     showExpressionNodes,
     currentSystem,
     currentSystemPath,
     currentNodes,
     currentEdges,
+    connectionEntries,
+    jacobianEntries,
     selectedBlock,
     selectedExposedInput,
     selectedExposedOutput,
+    selectedConnection,
+    selectedJacobian,
+    selectedJacobianRequest,
     selectedKind,
     selectedPath,
     selectedItem,
+    activeNodeId,
+    activeEdgeId,
+    highlight,
+    pathOptions,
+    breadcrumbEntries,
     pathStack,
     breadcrumb,
     selectedSubsystem,
     setShowExpressionNodes,
     enterSubsystem,
     navigateToLevel,
+    suggestPaths,
+    jumpToPath,
     loadSystem,
     selectNode,
+    selectEdge,
+    hoverNode,
+    hoverEdge,
+    clearHover,
     reset,
   }
 })

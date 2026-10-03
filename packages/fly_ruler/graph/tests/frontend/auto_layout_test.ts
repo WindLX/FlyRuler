@@ -1,5 +1,9 @@
 import { assert, assertEquals, assertLess } from "@std/assert";
-import { autoLayout } from "../../src/composables/useAutoLayout.ts";
+import {
+  autoLayout,
+  estimateNodeSize,
+  type NodeSizeOverrides,
+} from "../../src/composables/useAutoLayout.ts";
 import type { GraphEdge, GraphNode, PortData } from "../../src/types/index.ts";
 
 function port(name: string, kind: PortData["kind"]): PortData {
@@ -212,3 +216,129 @@ Deno.test("autoLayout keeps expression nodes compact", () => {
   assert(block);
   assertLess(expression.position.x, block.position.x);
 });
+
+/** 每个端口一行的真实 DOM 高度：行盒 16.5px 加 `py-0.5` 与服务端渲染取整后为 22px。 */
+const PORT_ROW_HEIGHT = 22;
+/** 组件真实高度模型：块标题区与主体合计 69px，子系统多渲染一行规模统计后为 89px。 */
+const BLOCK_CHROME_HEIGHT = 69;
+const SUBSYSTEM_CHROME_HEIGHT = 89;
+
+function manyPorts(prefix: string, count = 10): PortData[] {
+  return [
+    ...Array.from(
+      { length: count },
+      (_, index) => port(`${prefix}_in_${index}`, "input"),
+    ),
+    ...Array.from(
+      { length: count },
+      (_, index) => port(`${prefix}_out_${index}`, "output"),
+    ),
+  ];
+}
+
+/** 按真实 DOM 高度模型算出的节点高度，与估算值分开维护，才能发现低估回归。 */
+function realHeight(node: GraphNode): number {
+  if (node.type === "subsystem") {
+    return SUBSYSTEM_CHROME_HEIGHT +
+      PORT_ROW_HEIGHT * (node.data.ports?.length ?? 0);
+  }
+  return BLOCK_CHROME_HEIGHT + PORT_ROW_HEIGHT * (node.data.ports?.length ?? 0);
+}
+
+/**
+ * 断言同一 rank（同一列）内的节点不会互相遮盖。
+ *
+ * @param nodes 已布局的节点。
+ * @param sizeOf 取节点高度的函数。
+ * @returns 参与比较的同列节点组数。
+ */
+function sameColumnOverlaps(
+  nodes: GraphNode[],
+  sizeOf: (node: GraphNode) => number,
+): string[] {
+  const columns = new Map<number, GraphNode[]>();
+  for (const node of nodes) {
+    const key = Math.round(node.position.x);
+    columns.set(key, [...(columns.get(key) ?? []), node]);
+  }
+
+  const failures: string[] = [];
+  for (const column of columns.values()) {
+    if (column.length < 2) continue;
+    const boxes = column
+      .map((node) => ({
+        id: node.id,
+        top: node.position.y,
+        bottom: node.position.y + sizeOf(node),
+      }))
+      .sort((a, b) => a.top - b.top);
+    for (let index = 1; index < boxes.length; index++) {
+      if (boxes[index - 1].bottom > boxes[index].top) {
+        failures.push(
+          `${boxes[index - 1].id} 覆盖 ${boxes[index].id}`,
+        );
+      }
+    }
+  }
+  return failures;
+}
+
+Deno.test(
+  "autoLayout estimates every port row so tall same-rank blocks never overlap",
+  () => {
+    const nodes = [
+      node("Root.alpha", "block", manyPorts("a")),
+      node("Root.beta", "block", manyPorts("b")),
+      node("Root.gamma", "subsystem", manyPorts("c")),
+    ];
+
+    const laidOut = autoLayout(nodes, []);
+
+    const alpha = laidOut.find((item) => item.id === "Root.alpha");
+    const gamma = laidOut.find((item) => item.id === "Root.gamma");
+    assert(alpha);
+    assert(gamma);
+
+    // 端口行模型必须被钉住：块 58 + 22N，子系统 78 + 22N。
+    assertEquals(
+      estimateNodeSize(alpha).height,
+      58 + PORT_ROW_HEIGHT * 20,
+    );
+    assertEquals(
+      estimateNodeSize(gamma).height,
+      78 + PORT_ROW_HEIGHT * 20,
+    );
+
+    // 夹具必须真的产生同列节点，检查才有意义。
+    const columns = new Set(laidOut.map((item) => Math.round(item.position.x)));
+    assertLess(columns.size, laidOut.length);
+
+    assertEquals(sameColumnOverlaps(laidOut, realHeight), []);
+  },
+);
+
+Deno.test(
+  "autoLayout honors measured node sizes and keeps measured boxes apart",
+  () => {
+    const nodes = [
+      node("Root.alpha", "block", manyPorts("a")),
+      node("Root.beta", "block", manyPorts("b")),
+    ];
+    const measuredHeight = realHeight(nodes[0]);
+    const overrides: NodeSizeOverrides = {
+      "Root.alpha": { height: measuredHeight },
+      "Root.beta": { height: measuredHeight },
+    };
+
+    const laidOut = autoLayout(nodes, [], overrides);
+    const sorted = [...laidOut].sort((a, b) => a.position.y - b.position.y);
+
+    assertEquals(sorted.length, 2);
+    // dagre 同 rank 间距是 nodesep，这里必须按测量高度而非估算高度留白。
+    assertEquals(
+      Math.round(sorted[1].position.y - sorted[0].position.y),
+      measuredHeight + 90,
+    );
+    assertEquals(sameColumnOverlaps(laidOut, realHeight), []);
+  },
+);

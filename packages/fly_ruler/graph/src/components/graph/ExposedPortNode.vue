@@ -10,11 +10,13 @@ import type { GraphNode } from '@/types'
  * @property data 节点视图数据，`ports[0]` 即该暴露端口。
  * @property type 暴露方向，`exposedInput` 在右侧出线、`exposedOutput` 在左侧入线。
  * @property selected 是否为当前选中节点，缺省 `false`。
+ * @property related 是否为与当前选中项关联的节点（弱高亮），缺省 `false`。
  */
 const props = defineProps<{
   data: GraphNode['data']
   type: 'exposedInput' | 'exposedOutput'
   selected?: boolean
+  related?: boolean
 }>()
 
 const port = computed(() => props.data.ports?.[0])
@@ -27,7 +29,11 @@ const port = computed(() => props.data.ports?.[0])
       type === 'exposedInput'
         ? 'border-(--success)/30 text-(--success)'
         : 'border-(--accent)/30 text-(--accent)',
-      selected ? 'border-(--accent) ring-2 ring-(--accent-soft)' : 'border-(--border-color)',
+      selected
+        ? 'border-(--accent) ring-2 ring-(--accent-soft)'
+        : related
+          ? 'border-(--accent-soft) ring-1 ring-(--accent-soft)'
+          : 'border-(--border-color)',
     ]"
   >
     <Handle

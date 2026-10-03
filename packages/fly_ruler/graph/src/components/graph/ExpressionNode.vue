@@ -9,10 +9,12 @@ import type { GraphNode } from '@/types'
  *
  * @property data 节点视图数据，据此决定显示 `EXPR`/`EFFECT`/`JAC` 标签。
  * @property selected 是否为当前选中节点，缺省 `false`。
+ * @property related 是否为与当前选中项关联的节点（弱高亮），缺省 `false`。
  */
 const props = defineProps<{
   data: GraphNode['data']
   selected?: boolean
+  related?: boolean
 }>()
 
 const inputs = computed(() => props.data.ports?.filter((port) => port.kind === 'input') ?? [])
@@ -35,7 +37,9 @@ function handleTop(index: number, total: number) {
     :class="
       selected
         ? 'border-(--accent) ring-2 ring-(--accent-soft)'
-        : 'border-(--border-color) text-(--text-muted)'
+        : related
+          ? 'border-(--accent-soft) text-(--text-secondary) ring-1 ring-(--accent-soft)'
+          : 'border-(--border-color) text-(--text-muted)'
     "
   >
     <Handle

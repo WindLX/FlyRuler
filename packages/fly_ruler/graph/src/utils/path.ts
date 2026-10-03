@@ -1,5 +1,7 @@
 // 模块职责：把 core 的完整端口路径派生成界面用的简洁标签；派生只影响展示，
-// 不改变真实连接关系。
+// 不改变真实连接关系。另提供面包屑自动补全的候选排序。
+
+import type { PathOption } from '@/types'
 
 /**
  * 取路径的叶子名作为展示标签，例如 `Root.Engine::thrust` 得到 `Engine`。
@@ -45,4 +47,69 @@ export function relativePortRef(ref: string, currentSystemPath: string): string 
   }
 
   return ref
+}
+
+/**
+ * 判断叶子名是否命中查询的首字母缩写，例如 `inner_loop` 命中 `il`。
+ *
+ * @param name 子系统叶子名。
+ * @param query 已小写的查询串。
+ * @returns 首字母缩写以查询串开头时为 `true`。
+ */
+function matchesInitials(name: string, query: string): boolean {
+  if (!query) return false
+  const words = name
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+  return words
+    .map((word) => word[0])
+    .join('')
+    .startsWith(query)
+}
+
+/**
+ * 给面包屑自动补全的候选排序：完整标签/路径前缀 > 叶子名前缀 > 首字母缩写 >
+ * 子串；同分时「当前层级兄弟条目」优先，其次层级更浅者靠前，最后按标签字典序。
+ *
+ * 空查询保留全部候选，因此给出一份"当前层可跳转的下一层子系统"清单。
+ *
+ * @param options 全部候选路径。
+ * @param query 输入框中的原始文本，大小写与 `_`/`/`/`.` 分隔符都按字面处理。
+ * @param preferred 需要优先展示的路径，通常是当前层级下的子系统。
+ * @returns 排序后的候选；不匹配任何规则的候选被丢弃。
+ */
+export function rankPathOptions(
+  options: PathOption[],
+  query: string,
+  preferred: string[] = [],
+): PathOption[] {
+  const normalized = query.trim().toLowerCase()
+  const preferredSet = new Set(preferred)
+  const scored: { option: PathOption; score: number }[] = []
+
+  for (const option of options) {
+    const label = option.label.toLowerCase()
+    const name = option.name.toLowerCase()
+    const path = option.path.toLowerCase()
+    let score: number
+    if (!normalized) score = 4
+    else if (label.startsWith(normalized) || path.startsWith(normalized)) score = 0
+    else if (name.startsWith(normalized)) score = 1
+    else if (matchesInitials(option.name, normalized)) score = 2
+    else if (label.includes(normalized) || path.includes(normalized)) score = 3
+    else continue
+    scored.push({ option, score })
+  }
+
+  scored.sort((a, b) => {
+    if (a.score !== b.score) return a.score - b.score
+    const aPreferred = preferredSet.has(a.option.path) ? 0 : 1
+    const bPreferred = preferredSet.has(b.option.path) ? 0 : 1
+    if (aPreferred !== bPreferred) return aPreferred - bPreferred
+    if (a.option.depth !== b.option.depth) return a.option.depth - b.option.depth
+    return a.option.label.localeCompare(b.option.label)
+  })
+
+  return scored.map((item) => item.option)
 }
