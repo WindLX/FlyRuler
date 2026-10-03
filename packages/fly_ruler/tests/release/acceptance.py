@@ -58,6 +58,42 @@ def _rollout(fr, backend, system, work: Path, persist: bool):
     if persist and model.artifact is None:
         raise AssertionError("Compiler did not publish an artifact")
 
+    if backend.name in ("numpy", "jax"):
+        from fly_ruler_std.runtime.env import JaxEnv, NumpyEnv
+
+        environment = NumpyEnv(model) if backend.name == "numpy" else JaxEnv(model)
+        initial = environment.reset()
+        np.testing.assert_allclose(model.to_numpy(initial.x).reshape(-1), [1.0])
+        np.testing.assert_allclose(model.to_numpy(initial.xd).reshape(-1), [-0.25])
+        action = model.u.build({"Root::command": [0.25]})
+        next_state, info = environment.step(initial, action)
+        expected = model.discrete_fn(
+            initial.t, initial.x, initial.xd, action, initial.p
+        )
+        for actual, value in zip(
+            (next_state.x, next_state.xd, next_state.y, next_state.effects),
+            expected,
+            strict=True,
+        ):
+            np.testing.assert_allclose(model.to_numpy(actual), model.to_numpy(value))
+        np.testing.assert_allclose(model.to_numpy(next_state.t), model.dt)
+        np.testing.assert_allclose(model.to_numpy(next_state.step_count), 1)
+        assert info["effects"] is next_state.effects
+        if backend.name == "jax":
+            from fly_ruler_std.runtime.env import JaxVectorizedEnv
+
+            vector_env = JaxVectorizedEnv(model, num_envs=4)
+            vector_state = vector_env.reset()
+            vector_action = model.backend.array(
+                np.repeat(model.to_numpy(action).reshape(1, -1), 4, axis=0),
+                (4, model.n_u),
+            )
+            vector_next, _ = vector_env.step(vector_state, vector_action)
+            np.testing.assert_allclose(
+                model.to_numpy(vector_next.x),
+                np.repeat(model.to_numpy(next_state.x).reshape(1, -1), 4, axis=0),
+            )
+
     x = model.x.build()
     np.testing.assert_allclose(model.to_numpy(x).reshape(-1), [1.0])
     np.testing.assert_allclose(
@@ -421,6 +457,35 @@ def main() -> None:
         )
         if not np.isfinite(native.to_numpy(native_x_next)).all():
             raise AssertionError("Native generated model returned non-finite output")
+        from fly_ruler_std.runtime.env import CasADiEnv, CasADiVectorizedEnv
+
+        environment_compiler = fr.Compiler(
+            fr.CompilerSpec(artifact_dir=work / "environment-artifacts")
+        )
+        native_environment = CasADiEnv(casadi_model, compiler=environment_compiler)
+        environment_state = native_environment.reset()
+        np.testing.assert_allclose(environment_state.x, [1.0])
+        np.testing.assert_allclose(environment_state.xd, [-0.25])
+        environment_next, _ = native_environment.step(
+            environment_state, np.array([0.25])
+        )
+        np.testing.assert_allclose(environment_next.x, native_x_next)
+        vector_environment = CasADiVectorizedEnv(
+            casadi_model, num_envs=4, compiler=environment_compiler
+        )
+        vector_state = vector_environment.reset()
+        vector_next, _ = vector_environment.step(vector_state, np.full((4, 1), 0.25))
+        np.testing.assert_allclose(vector_state.x, np.ones((4, 1)))
+        np.testing.assert_allclose(vector_state.xd, np.full((4, 1), -0.25))
+        np.testing.assert_allclose(
+            vector_next.x, np.repeat(native_x_next[None], 4, axis=0)
+        )
+        evidence["standard_environments"] = {
+            "numpy": "reset-step-defaults",
+            "jax": "reset-step-and-vmap" if "jax" in selected else "not-selected",
+            "casadi_native": "reset-step-defaults",
+            "casadi_batch": 4,
+        }
         evidence["native"] = "built-and-executed"
         evidence["cpp_project"] = _cpp_project_check(casadi_model, work)
         compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))

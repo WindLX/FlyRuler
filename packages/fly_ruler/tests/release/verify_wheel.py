@@ -246,13 +246,18 @@ def verify(
                     "-c",
                     "\n".join(
                         (
-                            "import importlib.util, json",
+                            "import importlib.util, json, sys",
                             "import fly_ruler_core, fly_ruler_std",
                             "from fly_ruler_core import _core",
+                            "from fly_ruler_std.runtime.env import NumpyEnv",
                             "print(json.dumps({",
                             "    'core': fly_ruler_core.__file__,",
                             "    'std': fly_ruler_std.__file__,",
                             "    'native': _core.__file__,",
+                            "    'env_without_jax': 'jax' not in sys.modules,",
+                            "    'rl_absent': (",
+                            "        importlib.util.find_spec('fly_ruler_rl') is None",
+                            "    ),",
                             "    'sdk_absent': all(",
                             "        importlib.util.find_spec(name) is None",
                             "        for name in (",
@@ -272,9 +277,14 @@ def verify(
                 capture_output=True,
             )
             imports = json.loads(import_check.stdout)
-            if not imports["sdk_absent"] or any(
-                not Path(imports[name]).resolve().is_relative_to(venv)
-                for name in ("core", "std", "native")
+            if (
+                not imports["sdk_absent"]
+                or not imports["env_without_jax"]
+                or not imports["rl_absent"]
+                or any(
+                    not Path(imports[name]).resolve().is_relative_to(venv)
+                    for name in ("core", "std", "native")
+                )
             ):
                 raise RuntimeError("installed imports depend on source or SDK packages")
             basic = run_acceptance(
