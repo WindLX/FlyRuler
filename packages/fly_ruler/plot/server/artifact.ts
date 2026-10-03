@@ -17,6 +17,9 @@ import type {
 /** manifest 递归查找的最大目录深度。 */
 const MAX_MANIFEST_DEPTH = 6;
 
+/** 按数据源同级约定向上寻找 `artifacts` 目录的最大层数。 */
+const SOURCE_ROOT_LOOKUP_DEPTH = 3;
+
 /** 判定为「程序（后端）产物」的 manifest kind 集合。 */
 const PROGRAM_KINDS = new Set(["program", "backend", "native", "project"]);
 
@@ -41,6 +44,8 @@ export type ArtifactLookup = {
   artifactRoot?: string | null;
   /** 单个数据源的产物根覆盖（`PlotView.artifactRoots[sourceId]`），优先级最高。 */
   override?: string | null;
+  /** 数据源相对数据目录的路径，用于按「数据源同级 artifacts」约定推导产物根。 */
+  sourceId?: string | null;
   /** 记录声明的产物键，来自 `compiled_model.artifact_key`。 */
   artifactKey?: string | null;
   /** 记录声明的后端名，来自 `compiled_model.backend`。 */
@@ -128,7 +133,8 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 /**
  * 按固定优先序解析产物根目录。
  *
- * 顺序为：单数据源覆盖 → `--artifact` → `<dataDir>/artifacts` →
+ * 顺序为：单数据源覆盖 → `--artifact` → 数据源同级 `artifacts`（沿数据源所在目录
+ * 向上最多 {@link SOURCE_ROOT_LOOKUP_DEPTH} 层） → `<dataDir>/artifacts` →
  * `<dataDir>/../artifacts` → `<dataDir>/../../artifacts` → `<cwd>/build/flyruler`；
  * 返回第一个真实存在的目录。
  *
@@ -141,6 +147,7 @@ export async function resolveArtifactRoot(
   const candidates = [
     lookup.override,
     lookup.artifactRoot,
+    ...sourceRelativeArtifactRoots(lookup.dataDir, lookup.sourceId),
     join(lookup.dataDir, "artifacts"),
     join(lookup.dataDir, "..", "artifacts"),
     join(lookup.dataDir, "..", "..", "artifacts"),
@@ -165,6 +172,32 @@ export async function resolveArtifactRoot(
   }
 
   return null;
+}
+
+/**
+ * 按「数据源同级 artifacts」约定推导产物根候选。
+ *
+ * 记录与产物通常并列存放，例如 `results/plant/numpy/recording/x.parquet` 的产物在
+ * `results/plant/numpy/artifacts/`，因此从数据源所在目录向上逐层寻找 `artifacts`。
+ *
+ * @param dataDir 数据目录绝对路径。
+ * @param sourceId 数据源相对数据目录的路径，缺省时返回空数组。
+ * @returns 由近及远的产物根候选列表。
+ */
+function sourceRelativeArtifactRoots(
+  dataDir: string,
+  sourceId?: string | null,
+): string[] {
+  if (!sourceId) return [];
+  const roots: string[] = [];
+  let directory = dirname(join(dataDir, sourceId));
+  for (let depth = 0; depth < SOURCE_ROOT_LOOKUP_DEPTH; depth += 1) {
+    roots.push(join(directory, "artifacts"));
+    const parent = dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return roots;
 }
 
 /**

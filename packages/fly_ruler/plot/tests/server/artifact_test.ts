@@ -215,6 +215,37 @@ function portAt(ports: ArtifactPort[], path: string): ArtifactPort {
   return found;
 }
 
+Deno.test("resolveArtifactRoot finds the artifacts directory beside a nested source", async () => {
+  const temp = await Deno.makeTempDir({ prefix: "fr-plot-artifact-" });
+  try {
+    const dataDir = join(temp, "results");
+    const recordingDir = join(dataDir, "plant", "numpy", "recording");
+    const siblingArtifacts = join(dataDir, "plant", "numpy", "artifacts");
+    await Deno.mkdir(recordingDir, { recursive: true });
+    await Deno.mkdir(siblingArtifacts, { recursive: true });
+
+    // 数据源与产物并列时，即使数据目录下没有顶层 artifacts 也应命中。
+    assertEquals(
+      await resolveArtifactRoot({
+        dataDir,
+        sourceId: "plant/numpy/recording/hybrid.parquet",
+      }),
+      siblingArtifacts,
+    );
+    // 没有 sourceId 时不猜同级目录，仍回落到数据目录推导。
+    assertEquals(
+      await resolveArtifactRoot({
+        dataDir,
+        sourceId: "plant/numpy/recording/hybrid.parquet",
+        artifactRoot: siblingArtifacts,
+      }),
+      siblingArtifacts,
+    );
+  } finally {
+    await Deno.remove(temp, { recursive: true });
+  }
+});
+
 Deno.test("resolveArtifactRoot prefers override over --artifact over dataDir", async () => {
   const temp = await Deno.makeTempDir({ prefix: "fr-plot-artifact-" });
   try {

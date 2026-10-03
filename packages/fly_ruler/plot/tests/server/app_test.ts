@@ -676,3 +676,52 @@ Deno.test("artifactRoots survive the workspace round trip and drive artifact loo
   await close();
   await Deno.remove(tmpDir, { recursive: true });
 });
+
+Deno.test("GET /api/artifact finds the artifacts directory beside a nested source", async () => {
+  const tmpDir = await Deno.makeTempDir({ prefix: "fly-ruler-app-test-" });
+  const dataDir = join(tmpDir, "data");
+  const recordingDir = join(dataDir, "plant", "numpy", "recording");
+  const siblingArtifacts = join(dataDir, "plant", "numpy", "artifacts");
+  await Deno.mkdir(recordingDir, { recursive: true });
+  await Deno.mkdir(siblingArtifacts, { recursive: true });
+  await Deno.copyFile(
+    new URL("./test-data/test_data.parquet", import.meta.url),
+    join(recordingDir, "nested.parquet"),
+  );
+  await Deno.copyFile(
+    new URL("./test-data/test_data_metadata.json", import.meta.url),
+    join(recordingDir, "nested_metadata.json"),
+  );
+
+  const { app, close } = await createPlotApplication({
+    dataDir,
+    rootDir: tmpDir,
+    host: "127.0.0.1",
+    port: 0,
+  });
+
+  // 数据目录下没有顶层 artifacts，只有与 recording 并列的 artifacts 目录。
+  const artifact = await app.fetch(
+    new Request(
+      "http://localhost/api/artifact?sourceId=plant/numpy/recording/nested.parquet",
+    ),
+  );
+  assertEquals(artifact.status, 200);
+  const resolution = (await artifact.json()) as {
+    status: string;
+    root?: string;
+  };
+  assertEquals(resolution.status, "unlinked");
+  assertEquals(resolution.root, siblingArtifacts);
+
+  // 端口路由走同一套产物根推导，解析不到产物时返回空端口而不是报错。
+  const ports = await app.fetch(
+    new Request(
+      "http://localhost/api/artifact/ports?sourceId=plant/numpy/recording/nested.parquet",
+    ),
+  );
+  assertEquals(ports.status, 200);
+
+  await close();
+  await Deno.remove(tmpDir, { recursive: true });
+});

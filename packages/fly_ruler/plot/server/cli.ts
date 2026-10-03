@@ -27,6 +27,22 @@ function resolveDataDir(explicitDataDir?: string): string {
 }
 
 /**
+ * 判断路径是否为已存在的目录。
+ *
+ * @param path 待检查的绝对路径。
+ * @returns 路径存在且是目录时为 `true`，不存在或不是目录时为 `false`。
+ * @throws 仅当读取失败的原因不是「不存在」时向上抛出。
+ */
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await Deno.stat(path)).isDirectory;
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return false;
+    throw error;
+  }
+}
+
+/**
  * 启动 `fr-plot` 服务：装配应用、监听数据目录的 `.parquet` 变化并通过 SSE 广播，
  * 在 `SIGINT`/`SIGTERM` 时关闭 watcher、HTTP 服务与 DuckDB 连接。
  *
@@ -45,6 +61,15 @@ async function runServer(
 ) {
   const dataDir = resolveDataDir(options.dataDir);
   const { host, port, dev } = options;
+
+  if (!(await isDirectory(dataDir))) {
+    console.log(`${yellow("⚠")} Data directory not found: ${dataDir}`);
+    console.log(
+      `  ${
+        gray("Hint:")
+      } pass --data-dir <path> or set DATA_DIR; the server keeps running and starts watching once it appears.`,
+    );
+  }
 
   const rootDir = resolve(import.meta.dirname!, "..");
 

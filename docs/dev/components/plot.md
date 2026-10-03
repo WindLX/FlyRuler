@@ -62,6 +62,8 @@ packages/fly_ruler/plot/
 | `fr-plot cache clear` |  | 清空缓存目录并打印 `Cache cleared: <path> (<removed> items)` |
 | `fr-plot --version`、`fr-plot --help` |  | Cliffy 内置，版本号来自 `packages/fly_ruler/plot/version.json` |
 
+数据目录不存在时服务照常启动，只在标准输出打印一行提示，并按两秒间隔等待目录出现；目录出现后立即让客户端重扫一次目录。这条路径由 `packages/fly_ruler/plot/server/watch.ts` 的 `watchCatalog` 实现，回归用例见 `packages/fly_ruler/plot/tests/server/watch_test.ts`。
+
 前端开发需要两个进程：`just dev-server` 起 Deno 服务（默认 `18000`），`just dev-web` 起 Vite dev server（默认 `http://localhost:5173`）；`packages/fly_ruler/plot/vite.config.ts` 把 `/api` 代理到 `http://127.0.0.1:18000`。
 
 ### HTTP 端点
@@ -118,7 +120,7 @@ Python 导出由 `server/export.ts` 直接生成，不调用 Python 或 Deno 子
 
 记录侧只写出 `artifact_key`、`backend` 与 `execution_order`，不写出产物路径，所以要靠扫描产物目录把两者接起来。`server/artifact.ts` 的解析顺序是：
 
-1. 产物根按优先级取请求的 `root` 查询参数、已保存工作区里的 `artifactRoots[sourceId]`、CLI 的 `--artifact`，最后从数据目录推导（依次尝试 `<dataDir>/artifacts`、`../artifacts`、`../../artifacts` 与 `<cwd>/build/flyruler`）。
+1. 产物根按优先级取请求的 `root` 查询参数、已保存工作区里的 `artifactRoots[sourceId]`、CLI 的 `--artifact`，再按「数据源同级 `artifacts`」约定沿着该记录所在目录向上最多 3 层寻找 `artifacts` 目录，最后从数据目录推导（依次尝试 `<dataDir>/artifacts`、`../artifacts`、`../../artifacts` 与 `<cwd>/build/flyruler`）。
 2. 在根下递归查找 `manifest.json`（深度上限 6，跳过 `node_modules`），挑出 `key` 等于记录 `artifact_key` 的那份；同一键有多个时取修改时间最新的。
 3. 沿 manifest 的 `dependencies` 相对路径向上找 `kind` 为 `system` 或 `bundle` 的清单，两种常见布局都支持：`programs/<backend>/<key>/` 与 `backends/<backend>/<key>/`。
 4. 读该清单 `files.system_ir.path` 指向的 IR，声明了 `checksum` 时校验原始文本的 SHA-256；不匹配则整条关联降为 `inferred` 并把原因写进 `warnings`。

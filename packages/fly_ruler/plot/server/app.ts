@@ -199,7 +199,8 @@ export async function createPlotApplication({
    * 组装某个数据源的产物解析输入。
    *
    * 产物根优先级：请求的 `root` 查询参数 → 已保存工作区里的 `artifactRoots[sourceId]`
-   * → `--artifact` → 数据目录推导。列名与执行顺序优先取记录元数据。
+   * → `--artifact` → 数据源同级 `artifacts` 约定 → 数据目录推导。列名与执行顺序优先
+   * 取记录元数据。
    *
    * @param c 当前请求上下文，需带 `sourceId` 查询参数。
    * @returns 产物解析输入，附带该数据源的全部列名。
@@ -226,6 +227,7 @@ export async function createPlotApplication({
       dataDir: dataAccess.dataDir,
       artifactRoot: artifact ?? null,
       override,
+      sourceId,
       artifactKey: metadata?.artifact_key ??
         metadata?.compiled_model?.artifact_key ?? null,
       backend: metadata?.backend ?? metadata?.compiled_model?.backend ?? null,
@@ -290,6 +292,7 @@ export async function createPlotApplication({
         dataDir: lookup.dataDir,
         artifactRoot: lookup.artifactRoot,
         override: lookup.override,
+        sourceId: lookup.sourceId,
         artifactKey: lookup.artifactKey,
         backend: lookup.backend,
         executionOrder: lookup.executionOrder,
