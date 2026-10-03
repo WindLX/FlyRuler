@@ -36,7 +36,7 @@ parent: IM-1
 
 ## 当前下一步
 
-- 回填 `just check`/`just test` 与 CI 结论（提交 `1f9c4f4` 的 run 待出）；已发布的 `v0.4.0` 缺 `install-msfs.sh` 资产这件事已不再阻塞文档——主推地址改成主干 raw 后不需要补传，是否顺手补传由用户决定。
+本事项已完成并归档。原下一步与能力边界保留在历史进展；新需求或环境敏感验证以独立事项接续，不重新打开已交付范围。
 
 ## 进展
 
@@ -53,3 +53,7 @@ parent: IM-1
 - 用户随后指出「dev 需要 cors_origins」：`bindings/msfs/fly-ruler-msfs.dev.toml` 保留显式 `cors_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]` 并加注释说明——`web/vite.config.ts` 的 dev server 默认把 `/api` 代理到 `127.0.0.1:18003`、前端注入的 `api_base_url` 是相对 `/api/v1`，所以浏览器停留在 5173、代理路径不需要 CORS；只有前端直连管理面（绝对地址）时才用得上这份清单。实测（`protontricks-launch` 带该配置起桥后 curl 预检）：`Origin: http://localhost:5173` → `access-control-allow-origin: http://localhost:5173`，`Origin: http://example.test` → 不返回 allow-origin。
 - 用户指出安装脚本不该只能从 Release 资产拿，并要 README 补安装说明：主推地址改成主干 `https://raw.githubusercontent.com/WindLX/fly_ruler_proto/main/scripts/install-msfs.sh`（仓库是 public，`main` 上脚本 16927 字节可查），标签地址与同 Release 资产地址作为按版本钉住的替代写法，写进 `docs/guide/01-install.md`、`docs/guide/07-troubleshooting.md`、`bindings/msfs/README.md`、`scripts/install-msfs.sh` 头部注释、`RELEASING.md`（资产行与发布后核对）与 `AGENTS.md`（资产规则措辞）；`packages/fly_ruler_proto/README.md` 的「安装」段补上桥的一条命令安装、目录、常用选项与「不是常驻服务」。顺带修掉主站文档门报的 11 条死链（`docs/dev/advanced/*.md` 里 `../01-architecture.md` 这类上跳相对链接被 VitePress include 插件重写成相对壳页的地址、落在 srcDir 之外），改成行内代码路径并把该约束写进 `AGENTS.md`；提交 `1f9c4f4`。修完后 `cd docs && just _build && just _links` 通过（`Checked 167 formal pages，其中 31 页来自子模块文档事实源`）。
 - 同一次配置追问还暴露并修掉一个真 bug：`check_environment` 里 `free_kb="$(df -Pk "$HOME" | awk …)"` 在 `HOME` 不存在时因 `set -o pipefail` 返回非零、被 `set -e` 直接掐断安装（沙箱全新的 `HOME` 必现，退出码 1、无任何提示）；改成失败即跳过磁盘提醒。修后沙箱 `HOME=/tmp/fr-cors-test` 全新安装退出 0，生成的配置被桥接受：`protontricks-launch … --config <生成的 toml>` 日志出现 `MSFS bridge configuration loaded config_path=Some(...)`、两个端口绑定与 `SimConnect connected`。
+
+## 历史进展
+
+归档时保留原下一步：- 回填 `just check`/`just test` 与 CI 结论（提交 `1f9c4f4` 的 run 待出）；已发布的 `v0.4.0` 缺 `install-msfs.sh` 资产这件事已不再阻塞文档——主推地址改成主干 raw 后不需要补传，是否顺手补传由用户决定。

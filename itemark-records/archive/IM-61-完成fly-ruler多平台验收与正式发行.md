@@ -25,7 +25,7 @@ Linux及其他四平台取得实际构建/隔离安装和工具数据/资源验�
 
 ## 当前下一步
 
-已完成，无待办。遗留（不属于本条目验收范围）：toolkit/fly-ruler-viz 的未推送历史含 283.68 MB `libfly_ruler_proto_godot.so`，推送被 GitHub 拒绝，需用户决定是否改写历史或本地保留。
+本事项已完成并归档。原下一步与能力边界保留在历史进展；新需求或环境敏感验证以独立事项接续，不重新打开已交付范围。
 
 ## 进展
 
@@ -59,3 +59,5 @@ Linux及其他四平台取得实际构建/隔离安装和工具数据/资源验�
 - 2026-10-03：发行闭环完成。tag `v0.1.0` 重指 `1eaeb79`（含全部 Windows 修复与「PyPI 上传以 workspace 门禁为前置」），Release run 37083955963 全绿：version、workspace 验收（just check + just test）、python-sdist、五平台 wheel 隔离安装校验（linux-x86_64/linux-arm64/macos-x86_64/macos-arm64/windows-x86_64）、五平台工具包、publish-pypi、github-release 全部 success。PyPI 项目 fly-ruler 0.1.0 上线（5 wheel + sdist，MIT，requires-python >=3.12）；GitHub Release v0.1.0 挂 16 个资产（含 install-graph.sh/install-plot.sh）。上传后独立核对：干净 venv 安装 `fly-ruler[jax]==0.1.0`（jax 0.11.2）跑通文档首个任务 `examples/mainline/hybrid_system.py --backend all`，numpy/casadi/jax 三后端十步与 Parquet 回读全部通过。
 
 ## 历史进展
+
+归档时保留原下一步：已完成，无待办。遗留（不属于本条目验收范围）：toolkit/fly-ruler-viz 的未推送历史含 283.68 MB `libfly_ruler_proto_godot.so`，推送被 GitHub 拒绝，需用户决定是否改写历史或本地保留。

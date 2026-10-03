@@ -19,7 +19,7 @@ parent: IM-9
 
 ## 当前下一步
 
-等待用户逐项确认 std 两个页面、API 参考与导出面注释；确认后标记完成。
+本事项已完成并归档。原下一步与能力边界保留在历史进展；新需求或环境敏感验证以独立事项接续，不重新打开已交付范围。
 
 ## 进展
 
@@ -28,3 +28,7 @@ parent: IM-9
 - 2026-10-01：基线清零：api_docs_baseline.txt 173 → 0（仅头注释，删除 173 行、无新增）；docstring_style_baseline.txt 保持 2 处（plot/generate_test_data.py 与 fly_ruler_proto/update_version.py 的 Usage: 段落，属 IM-20/IM-21 范围）。
 - 2026-10-01：门禁与预览（在最后编辑之后重跑）：just test 全绿（123 页链接、32 页散文、7 页图无裁剪、示例 2/2、API 与风格门禁 0 新增）；just api-drift 无 git 变更；预览 http://127.0.0.1:5317（后台任务 bash-1148），std 两页与 core 页均 200，扩展点表已由三列改为两列以消除窄列竖排。
 - 2026-10-02：当前std正文已同步入口、rotation类方法及core目标编译接口，教学源迁至packages/fly_ruler/examples/std/workflow.py；两份正式引用脚本实际执行通过，core/std完整826通过/4跳过，std类型检查通过。保留用户逐项文档审阅条件。
+
+## 历史进展
+
+归档时保留原下一步：等待用户逐项确认 std 两个页面、API 参考与导出面注释；确认后标记完成。

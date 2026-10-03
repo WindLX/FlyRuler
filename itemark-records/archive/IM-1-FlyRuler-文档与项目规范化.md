@@ -3,9 +3,9 @@ id: IM-1
 kind: work
 group: workspace
 title: FlyRuler 文档与项目规范化
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 用户明确确认本轮文档与项目规范化完成；统一源码、公开接口、示例、命令与fly-ruler0.1.0正式发行已交付。后续需求独立工作事项追踪。
+completion_evidence: IM-9、IM-24、IM-31、IM-42、IM-46、IM-60、IM-61、IM-62、IM-63；https://pypi.org/project/fly-ruler/0.1.0/；用户2026-10-03明确要求标done
 ---
 
 ## 目标
@@ -18,7 +18,7 @@ completion_evidence: ''
 
 ## 当前下一步
 
-fly-ruler 0.1.0已发布（IM-61完成）；IM-24、IM-60、IM-62和IM-63均已完成，三包发布技能已交付。本轮JAX默认float32/显式float64源码与文档修正未再次发布，按下一补丁流程接续。IM-9/IM-19继续处理eVTOL最小示例与模型文档审阅；后续保留IM-15、IM-23、IM-39、IM-52和IM-54。viz未推送大文件历史由用户另行决定，不擅自改写。
+本事项已完成并归档。原下一步与能力边界保留在历史进展；新需求或环境敏感验证以独立事项接续，不重新打开已交付范围。
 
 ## 进展
 
@@ -29,5 +29,8 @@ fly-ruler 0.1.0已发布（IM-61完成）；IM-24、IM-60、IM-62和IM-63均已�
 - 2026-10-02：按用户「把一些IM结束」收口六项，IM-18/20/21/28/29/42 已标 done（依据 cd docs && just check 与 just test EXIT=0、packages/fly_ruler just check 与 just test-examples EXIT=0、docs 内 568 处 just 引用 0 失效、三包版本一致）；IM-19 与 IM-24 保留开放并写入确切剩余项。
 2026-10-03：用户确认fly-ruler成功发布；复核IM-61发行闭环和公开PyPI版本页，GitHub v0.1.0现有18个资产（5 wheel、sdist、10工具包、2安装脚本）。五平台构建与隔离验收来自Release run https://github.com/WindLX/FlyRuler/actions/runs/37083955963，公开版本https://pypi.org/project/fly-ruler/0.1.0/，Release https://github.com/WindLX/FlyRuler/releases/tag/v0.1.0。工程发行完成不自动关闭eVTOL功能与模型文档审阅条件。
 - 2026-10-03：新增项目技能.agents/skills/flyruler-release（个人技能目录链接同一原稿），描述三包所属Git仓、pre-commit、统一set-version、审核提交、分支CI、版本tag发布、远程作业排障和公开安装核对。仅实现技能，不执行新版本更新或外部发布；quick_validate通过。JAX精度专项记录为IM-63，用户确认默认f32、需要时开启f64。
+2026-10-03：用户明确要求本事项标记为done；依据已交付成果和既有验证关闭，保留历史正文及真实能力边界。
 
 ## 历史进展
+
+归档时保留原下一步：本事项按用户2026-10-03明确要求关闭，无需继续等待原审阅节点。新的能力迁移和后续实现独立追踪；eVTOL闭环仍归IM-15。
