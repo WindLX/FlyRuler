@@ -3,9 +3,9 @@ id: IM-64
 kind: work
 group: workspace
 title: 让Graph、Plot与MSFS安装脚本支持本地源码安装
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: Graph/Plot/MSFS 三个安装脚本的本地源码安装能力与文档口径已交付并验证。
+completion_evidence: proto 子仓提交 2728a81（34e8017..2728a81）推送 main，CI run 37092452298 completed/success；主仓提交 cd27748（e2af4cd..cd27748）推送 main，CI run 37092464458（Check FlyRuler workspace）completed/success；本机 tests/tools 22 passed、proto unittest 6 OK、just _msfs-check、cd docs && just check、version.py check --expect 0.1.0 全绿。
 ---
 
 ## 目标
@@ -30,7 +30,7 @@ completion_evidence: ''
 
 ## 当前下一步
 
-- proto 子仓与主仓分别提交并推送（主仓同时更新 `packages/fly_ruler_proto` gitlink），回填主干 CI 结论。
+无（已交付并完成主干 CI 核对）
 
 ## 进展
 
@@ -40,3 +40,4 @@ completion_evidence: ''
 - 文档全部更新；proto 与主仓门禁复跑全绿。
 - 踩坑：`docs` 的 `format:check` 用 `prettier --check --prose-wrap never`，在 `docs/` 里不带该 flag 执行 `prettier --write` 会把既有表格重新 padding 导致门禁失败，正确写法是 `pnpm exec prettier --write --prose-wrap never <file>`。
 - 同一工作树里有其他会话未提交的 JAX 精度契约改动（`docs/guide/installation.md` 的 JAX 段、`IM-63` 记录、`packages/fly_ruler/tests/core/test_jax_precision.py` 等）：本次提交只 `git add` 自己的文件，`docs/guide/installation.md` 只暂存 `--source` 那一块。
+主干 CI 回填：proto run 37092452298 completed/success；主仓 Check FlyRuler workspace run 37092464458 completed/success。
