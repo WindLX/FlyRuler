@@ -3,9 +3,9 @@ id: IM-61
 kind: work
 group: workspace
 title: 完成fly-ruler多平台验收与正式发行
-status: in_progress
-completion_note: null
-completion_evidence: null
+status: done
+completion_note: 五平台发行完成：tag v0.1.0 指向 1eaeb79，Release run 37083955963 全绿（工作区验收、五平台 wheel 隔离校验、sdist、五平台工具包、publish-pypi、github-release）；PyPI fly-ruler 0.1.0 与 GitHub Release v0.1.0 均已上线，干净环境安装 PyPI 包跑通文档首个任务的三后端与 Parquet 回读。
+completion_evidence: Release run https://github.com/WindLX/FlyRuler/actions/runs/37083955963（workspace/publish-pypi/github-release success）；PyPI https://pypi.org/project/fly-ruler/0.1.0/（5 wheel + sdist）；GitHub Release https://github.com/WindLX/FlyRuler/releases/tag/v0.1.0（16 资产）；main CI run 37080027765 success；干净 venv 复现：uv venv --python 3.12 + pip install fly-ruler[jax]==0.1.0 + examples/mainline/hybrid_system.py --backend all → numpy/casadi/jax 全通过。
 parent: IM-1
 depends_on:
 - IM-12
@@ -25,7 +25,7 @@ Linux及其他四平台取得实际构建/隔离安装和工具数据/资源验�
 
 ## 当前下一步
 
-Windows 与 Intel macOS 的干净环境校验已经通过（干跑 37075644950 success；37074854258 的 macos-15-intel wheel success）。下一步：在最新提交上跑一次不筛平台的全量干跑，确认五平台都真实完成校验，然后把 tag `v0.1.0` 重指最终提交（`git push --force origin v0.1.0`）触发正式 Release run，盯到 `publish-pypi`（Trusted Publisher 新建项目）与 `github-release` 全绿。toolkit/fly-ruler-viz 因未推送历史含 283.68 MB `libfly_ruler_proto_godot.so` 仍待用户决定。
+已完成，无待办。遗留（不属于本条目验收范围）：toolkit/fly-ruler-viz 的未推送历史含 283.68 MB `libfly_ruler_proto_godot.so`，推送被 GitHub 拒绝，需用户决定是否改写历史或本地保留。
 
 ## 进展
 
@@ -56,5 +56,6 @@ Windows 与 Intel macOS 的干净环境校验已经通过（干跑 37075644950 s
 - 2026-10-03：首次正式 Release run 37067554503（tag v0.1.0 指向 434f1ca）暴露两处干净环境校验失败。macOS Intel 是上游缺口：`jax>=0.11.2` 在 macOS x86_64 无 jaxlib 轮子，verify_wheel.py 新增 `jax_skip_reason` 在该平台跳过 jax 校验并把跳过原因写进证据（9c01dd7）。
 - 2026-10-03：Windows 原生验收又依次暴露三个真实产品缺陷并修复：①`CompilerSpec.verbosity` 默认 quiet，summary 级失败事件从不渲染，CMake 日志在被清理的临时目录里，用户与 CI 都看不到失败原因——`_CompilationReporter.event` 新增 `always` 开关，builder 的 cmake 失败事件强制输出（0b467b9）；②CMake 把带引号字符串里的反斜杠当转义，`D:\a\_temp\...` 报 Invalid character escape——`native.py` 新增 `cmake_path` 统一换算正斜杠，并让多配置生成器的产物不再落进 `<Config>` 子目录（CMakeLists 逐配置覆盖输出目录 + builder 多查一层），806c789；③wrapper.cpp 用 POSIX `ssize_t` 记录数组形状，MSVC 报 C2065/C2923 并因错误数超限停止，改用 `py::ssize_t`（cca2091）。
 - 2026-10-03：build-wheels.yml 新增 `workflow_dispatch` 不发布干跑入口（输入 version/platforms；workspace 与 publish-pypi/github-release 仅 push 触发；被 skipped 的 needs 会连坐，故三个构建作业显式用 `always()`），配套 RELEASING.md「发布前干跑」小节（5eb3f86/292d23b）。干跑 37075644950（cca2091）全绿：version、python-sdist、五平台 tool-bundles、windows-x86_64 wheel 隔离校验 success；干跑 37074854258 的 macos-15-intel wheel 亦 success，证明 jax 跳过生效。
+- 2026-10-03：发行闭环完成。tag `v0.1.0` 重指 `1eaeb79`（含全部 Windows 修复与「PyPI 上传以 workspace 门禁为前置」），Release run 37083955963 全绿：version、workspace 验收（just check + just test）、python-sdist、五平台 wheel 隔离安装校验（linux-x86_64/linux-arm64/macos-x86_64/macos-arm64/windows-x86_64）、五平台工具包、publish-pypi、github-release 全部 success。PyPI 项目 fly-ruler 0.1.0 上线（5 wheel + sdist，MIT，requires-python >=3.12）；GitHub Release v0.1.0 挂 16 个资产（含 install-graph.sh/install-plot.sh）。上传后独立核对：干净 venv 安装 `fly-ruler[jax]==0.1.0`（jax 0.11.2）跑通文档首个任务 `examples/mainline/hybrid_system.py --backend all`，numpy/casadi/jax 三后端十步与 Parquet 回读全部通过。
 
 ## 历史进展
