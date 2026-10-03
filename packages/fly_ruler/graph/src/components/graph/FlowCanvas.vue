@@ -10,8 +10,8 @@ import {
   type NodeMouseEvent,
 } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
-import { Controls } from '@vue-flow/controls'
 import { MiniMap } from '@vue-flow/minimap'
+import { Lock, Maximize, Unlock, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import { useSystemStore } from '@/stores/systemStore'
 import { autoLayout, type NodeSizeOverrides } from '@/composables/useAutoLayout'
 import type { GraphEdge, GraphNode } from '@/types'
@@ -72,7 +72,7 @@ function edgeStyle(edge: GraphEdge): Record<string, string> {
   const base = isJacobian ? 'var(--node-jacobian)' : 'var(--border-color)'
 
   return {
-    stroke: isPrimary ? 'var(--accent)' : isRelated ? 'var(--accent-soft)' : base,
+    stroke: isPrimary ? 'var(--accent)' : isRelated ? 'var(--accent-muted)' : base,
     strokeWidth: isPrimary ? '2.5' : isRelated ? '2' : '1.25',
   }
 }
@@ -100,7 +100,30 @@ const layoutKey = computed(() =>
 )
 
 const nodesInitialized = useNodesInitialized()
-const { dimensions, fitView, getNodes, setViewport, viewport } = useVueFlow()
+const { dimensions, fitView, getNodes, nodesDraggable, setViewport, viewport, zoomIn, zoomOut } =
+  useVueFlow()
+
+/** 是否锁定节点位置（锁定后仍可选中、缩放与平移）。 */
+const draggingLocked = ref(false)
+
+watch(draggingLocked, (locked) => {
+  nodesDraggable.value = !locked
+})
+
+/**
+ * 让全部节点重新适配到视口，供左下角工具条的"适配画布"按钮调用。
+ *
+ * @returns 适配完成后的 promise。
+ */
+function fitAllNodes() {
+  return fitView({
+    nodes: nodes.value.map((node) => node.id),
+    padding: 0.16,
+    maxZoom: 1.1,
+    minZoom: 0.03,
+    duration: 200,
+  })
+}
 let fitRequestId = 0
 /** 已经做过测量校正的布局签名，保证每个签名最多校正一次。 */
 let correctedForKey = ''
@@ -306,12 +329,55 @@ function onPaneClick() {
       @pane-click="onPaneClick"
     >
       <Background pattern-color="var(--border-color)" :gap="20" />
-      <Controls />
       <MiniMap
         mask-color="rgba(15, 23, 42, 0.1)"
         node-color="var(--accent)"
         :node-border-radius="4"
       />
+
+      <div
+        class="pointer-events-auto absolute bottom-3 left-3 z-10 flex items-center gap-0.5 rounded-md border border-(--border-color) bg-(--card-bg) px-0.5 py-0.5 shadow-(--shadow-soft)"
+      >
+        <button
+          type="button"
+          class="canvas-control"
+          :title="t('graph.zoomIn')"
+          :aria-label="t('graph.zoomIn')"
+          @click="zoomIn({ duration: 150 })"
+        >
+          <ZoomIn class="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          class="canvas-control"
+          :title="t('graph.zoomOut')"
+          :aria-label="t('graph.zoomOut')"
+          @click="zoomOut({ duration: 150 })"
+        >
+          <ZoomOut class="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          class="canvas-control"
+          :title="t('graph.fitView')"
+          :aria-label="t('graph.fitView')"
+          @click="fitAllNodes()"
+        >
+          <Maximize class="h-3.5 w-3.5" />
+        </button>
+        <span class="canvas-control-divider" aria-hidden="true" />
+        <button
+          type="button"
+          class="canvas-control"
+          :aria-pressed="draggingLocked"
+          :title="draggingLocked ? t('graph.unlockNodes') : t('graph.lockNodes')"
+          :aria-label="draggingLocked ? t('graph.unlockNodes') : t('graph.lockNodes')"
+          @click="draggingLocked = !draggingLocked"
+        >
+          <Lock v-if="draggingLocked" class="h-3.5 w-3.5" />
+          <Unlock v-else class="h-3.5 w-3.5" />
+        </button>
+      </div>
 
       <div
         class="absolute top-2 right-2 z-10 flex items-center gap-1.5 rounded-md border border-(--border-color) bg-(--card-bg)/90 px-2 py-1 text-[11px] text-(--text-secondary) shadow-(--shadow-soft) backdrop-blur"

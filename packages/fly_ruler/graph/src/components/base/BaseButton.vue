@@ -6,7 +6,7 @@ import { computed } from 'vue'
  * 组件对外属性。
  *
  * @property tone 视觉语气，缺省 `default`。
- * @property size 尺寸，`sm` 或 `md`（缺省）。
+ * @property size 尺寸，`xs`（24px，仅用于顶栏与紧凑工具条）、`sm` 或 `md`（缺省）。
  * @property type 原生按钮的 `type`，缺省 `button`。
  * @property block 是否占满父容器宽度，缺省 `false`。
  * @property disabled 是否禁用，缺省 `false`。
@@ -15,7 +15,7 @@ import { computed } from 'vue'
 const props = withDefaults(
   defineProps<{
     tone?: 'default' | 'primary' | 'success' | 'danger' | 'ghost'
-    size?: 'sm' | 'md'
+    size?: 'xs' | 'sm' | 'md'
     type?: 'button' | 'submit'
     block?: boolean
     disabled?: boolean
@@ -34,12 +34,16 @@ const props = withDefaults(
 const classes = computed(() => [
   'inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent) focus-visible:ring-offset-0',
   props.iconOnly
-    ? props.size === 'sm'
-      ? 'h-8 w-8 p-0'
-      : 'h-9 w-9 p-0'
-    : props.size === 'sm'
-      ? 'min-h-8 px-2.5 text-xs'
-      : 'min-h-9 px-3 text-sm',
+    ? props.size === 'xs'
+      ? 'h-6 w-6 p-0'
+      : props.size === 'sm'
+        ? 'h-8 w-8 p-0'
+        : 'h-9 w-9 p-0'
+    : props.size === 'xs'
+      ? 'min-h-6 px-1.5 text-[11px]'
+      : props.size === 'sm'
+        ? 'min-h-8 px-2.5 text-xs'
+        : 'min-h-9 px-3 text-sm',
   props.block ? 'w-full' : '',
   props.tone === 'primary'
     ? 'border-(--accent) bg-(--accent) text-white hover:border-(--accent-strong) hover:bg-(--accent-strong)'

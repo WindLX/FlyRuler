@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { GraphNode } from '@/types'
 import { previewDefaultValue } from '@/utils/payload'
+import { nodeHighlightClass } from '@/utils/nodeHighlight'
 
 /**
  * 组件对外属性。
@@ -30,13 +31,7 @@ const params = computed(() => props.data.ports?.filter((p) => p.kind === 'param'
 <template>
   <div
     class="w-50 cursor-pointer rounded-lg border bg-(--card-bg) shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
-    :class="
-      selected
-        ? 'border-(--accent) ring-2 ring-(--accent-soft)'
-        : related
-          ? 'border-(--accent-soft) ring-1 ring-(--accent-soft)'
-          : 'border-(--border-color)'
-    "
+    :class="nodeHighlightClass(selected, related) || 'border-(--border-color)'"
   >
     <!-- Header -->
     <div class="rounded-t-lg border-b border-(--border-color) bg-(--card-bg-soft) px-3 py-2">

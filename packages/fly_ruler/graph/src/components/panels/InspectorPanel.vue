@@ -14,10 +14,11 @@ import {
   Tag,
 } from 'lucide-vue-next'
 import { useSystemStore } from '@/stores/systemStore'
-import { formatPayloadRef, isExternalPayloadRef } from '@/utils/payload'
+import { formatIrValue, isComplexIrValue } from '@/utils/payload'
 import { useI18n } from 'vue-i18n'
 import type { BlockData, JacobianRequest, PortData, PortKind } from '@/types'
 import { leafName, relativePortRef } from '@/utils/path'
+import PortCard from '../base/PortCard.vue'
 
 const { t } = useI18n()
 const systemStore = useSystemStore()
@@ -180,6 +181,20 @@ const endpointRows = computed(() => {
   ]
 })
 
+/**
+ * 端点卡片：端点本身就是端口，因此复用块/子系统用的端口卡片，并把解析到的端口
+ * 声明一并带过去；解析不到时只渲染端口名与引用。
+ */
+const endpointCards = computed(() =>
+  endpointRows.value.map((row) => ({
+    ...row,
+    portData:
+      row.key === 'source'
+        ? systemStore.endpointPortData.source
+        : systemStore.endpointPortData.target,
+  })),
+)
+
 /** 连接的固定属性行。 */
 const connectionAttributes = computed(() => {
   const entry = selectedConnection.value
@@ -234,22 +249,6 @@ const jacobianRows = computed(() =>
   selectedJacobianRequest.value ? jacobianFieldRows(selectedJacobianRequest.value) : [],
 )
 
-function formatValue(value: unknown): string {
-  if (value === undefined) return 'undefined'
-  if (value === null) return 'null'
-  if (isExternalPayloadRef(value)) return formatPayloadRef(value)
-  if (typeof value === 'string') return value
-  if (typeof value === 'number' || typeof value === 'boolean') {
-    return String(value)
-  }
-  return JSON.stringify(value, null, 2)
-}
-
-function isComplexValue(value: unknown): boolean {
-  if (isExternalPayloadRef(value)) return false
-  return Array.isArray(value) || (typeof value === 'object' && value !== null)
-}
-
 function toneClass(tone: string) {
   if (tone === 'success') return 'bg-(--success)/10 text-(--success)'
   if (tone === 'accent') return 'bg-(--accent)/10 text-(--accent)'
@@ -288,21 +287,14 @@ function toneClass(tone: string) {
           <ArrowRightLeft class="h-3 w-3 text-(--accent)" />
           {{ t('inspector.endpoints') }}
         </div>
-        <div
-          v-for="row in endpointRows"
+        <PortCard
+          v-for="row in endpointCards"
           :key="row.key"
-          class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
-        >
-          <div class="text-[10px] font-semibold text-(--text-disabled) uppercase">
-            {{ row.label }}
-          </div>
-          <div class="mt-0.5 text-[11px] font-medium wrap-anywhere text-(--text-primary)">
-            {{ row.text }}
-          </div>
-          <div class="mt-0.5 font-mono text-[10px] wrap-anywhere text-(--text-muted)">
-            {{ row.port }} · {{ row.ref }}
-          </div>
-        </div>
+          :label="row.label"
+          :name="row.port"
+          :port-ref="row.text"
+          :port="row.portData"
+        />
       </section>
 
       <section class="space-y-1 px-2.5 py-2">
@@ -360,21 +352,14 @@ function toneClass(tone: string) {
           <ArrowRightLeft class="h-3 w-3 text-(--node-jacobian)" />
           {{ t('inspector.jacobianDependency') }}
         </div>
-        <div
-          v-for="row in endpointRows"
+        <PortCard
+          v-for="row in endpointCards"
           :key="row.key"
-          class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
-        >
-          <div class="text-[10px] font-semibold text-(--text-disabled) uppercase">
-            {{ row.label }}
-          </div>
-          <div class="mt-0.5 text-[11px] font-medium wrap-anywhere text-(--text-primary)">
-            {{ row.text }}
-          </div>
-          <div class="mt-0.5 font-mono text-[10px] wrap-anywhere text-(--text-muted)">
-            {{ row.port }} · {{ row.ref }}
-          </div>
-        </div>
+          :label="row.label"
+          :name="row.port"
+          :port-ref="row.text"
+          :port="row.portData"
+        />
       </section>
 
       <section v-if="jacobianRows.length > 0" class="space-y-1 px-2.5 py-2">
@@ -453,14 +438,14 @@ function toneClass(tone: string) {
               {{ key }}
             </div>
             <pre
-              v-if="isComplexValue(val)"
+              v-if="isComplexIrValue(val)"
               class="max-h-36 overflow-y-auto rounded bg-(--card-bg-soft) p-1.5 font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-secondary)"
-              >{{ formatValue(val) }}</pre
+              >{{ formatIrValue(val) }}</pre
             >
             <code
               v-else
               class="font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-muted)"
-              >{{ formatValue(val) }}</code
+              >{{ formatIrValue(val) }}</code
             >
           </div>
         </div>
@@ -508,46 +493,7 @@ function toneClass(tone: string) {
           {{ groupLabel(group.kind) }} ({{ group.ports.length }})
         </div>
         <div class="space-y-1">
-          <div
-            v-for="port in group.ports"
-            :key="port.name"
-            class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
-          >
-            <div class="text-[11px] font-medium wrap-anywhere text-(--text-primary)">
-              {{ port.name }}
-            </div>
-            <div class="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
-              <span class="font-mono text-[10px] text-(--text-disabled)">{{ port.dtype }}</span>
-              <span class="font-mono text-[10px] text-(--text-disabled)"
-                >[{{ port.dim?.join(',') || '-' }}]</span
-              >
-              <span v-if="port.unit" class="text-[10px] text-(--text-muted)">{{ port.unit }}</span>
-              <span
-                v-if="port.manifold"
-                class="rounded bg-(--warning)/10 px-1 py-px text-[10px] text-(--warning)"
-                >{{ port.manifold
-                }}<template v-if="port.representation"> / {{ port.representation }}</template></span
-              >
-            </div>
-            <div
-              v-if="port.description"
-              class="mt-0.5 text-[10px] leading-4 wrap-anywhere text-(--text-muted)"
-            >
-              {{ port.description }}
-            </div>
-            <div v-if="port.default_value !== undefined" class="mt-0.5">
-              <pre
-                v-if="isComplexValue(port.default_value)"
-                class="max-h-36 overflow-y-auto rounded bg-(--card-bg-soft) p-1.5 font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-secondary)"
-                >{{ formatValue(port.default_value) }}</pre
-              >
-              <code
-                v-else
-                class="inline-block max-w-full rounded bg-(--card-bg-soft) px-1 py-px font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-muted)"
-                >= {{ formatValue(port.default_value) }}</code
-              >
-            </div>
-          </div>
+          <PortCard v-for="port in group.ports" :key="port.name" :name="port.name" :port="port" />
         </div>
       </section>
     </template>
@@ -608,18 +554,13 @@ function toneClass(tone: string) {
           {{ t('overview.exposedInputs') }} ({{ exposedInputPorts.length }})
         </div>
         <div v-if="exposedInputPorts.length > 0" class="space-y-1">
-          <div
+          <PortCard
             v-for="port in exposedInputPorts"
             :key="port.name"
-            class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
-          >
-            <div class="text-[11px] font-medium wrap-anywhere text-(--text-primary)">
-              {{ port.name }}
-            </div>
-            <div class="text-[10px] wrap-anywhere text-(--text-muted)">
-              {{ port.description || t('inspector.noDescription') }}
-            </div>
-          </div>
+            :name="port.name"
+            :port="port"
+            :fallback-description="t('inspector.noDescription')"
+          />
         </div>
         <div v-else class="rounded bg-(--warning)/10 px-2 py-1 text-[10px] text-(--warning)">
           {{ t('inspector.noExposedInputs') }}
@@ -634,18 +575,13 @@ function toneClass(tone: string) {
           {{ t('overview.exposedOutputs') }} ({{ exposedOutputPorts.length }})
         </div>
         <div v-if="exposedOutputPorts.length > 0" class="space-y-1">
-          <div
+          <PortCard
             v-for="port in exposedOutputPorts"
             :key="port.name"
-            class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1"
-          >
-            <div class="text-[11px] font-medium wrap-anywhere text-(--text-primary)">
-              {{ port.name }}
-            </div>
-            <div class="text-[10px] wrap-anywhere text-(--text-muted)">
-              {{ port.description || t('inspector.noDescription') }}
-            </div>
-          </div>
+            :name="port.name"
+            :port="port"
+            :fallback-description="t('inspector.noDescription')"
+          />
         </div>
         <div v-else class="rounded bg-(--warning)/10 px-2 py-1 text-[10px] text-(--warning)">
           {{ t('inspector.noExposedOutputs') }}

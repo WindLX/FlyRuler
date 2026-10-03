@@ -71,3 +71,32 @@ export function previewDefaultValue(value: unknown): string {
   if (typeof value === 'object' && value !== null) return 'inline default'
   return String(value)
 }
+
+/**
+ * 把任意 IR 值格式化成可展示文本：外部载荷引用走摘要，标量取字符串原值，
+ * 数组与对象走缩进 JSON。
+ *
+ * @param value 任意 IR 值。
+ * @returns 供界面展示的文本。
+ */
+export function formatIrValue(value: unknown): string {
+  if (value === undefined) return 'undefined'
+  if (value === null) return 'null'
+  if (isExternalPayloadRef(value)) return formatPayloadRef(value)
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value)
+  }
+  return JSON.stringify(value, null, 2)
+}
+
+/**
+ * 判断 IR 值是否需要多行折叠展示。
+ *
+ * @param value 任意 IR 值。
+ * @returns 数组或对象为 `true`；外部载荷引用虽然也是对象，但按单行摘要展示。
+ */
+export function isComplexIrValue(value: unknown): boolean {
+  if (isExternalPayloadRef(value)) return false
+  return Array.isArray(value) || (typeof value === 'object' && value !== null)
+}

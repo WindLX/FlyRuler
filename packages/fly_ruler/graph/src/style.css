@@ -24,6 +24,11 @@
   --accent: #1666c5;
   --accent-strong: #0d56a8;
   --accent-soft: #d9e8fb;
+  /* 画布高亮的三个层级：主高亮的描边用 --accent，主高亮外环用 --accent-ring，
+     关联项的描边用 --accent-muted、外环用 --accent-halo；四类节点与边共用。 */
+  --accent-ring: rgba(22, 102, 197, 0.45);
+  --accent-halo: rgba(22, 102, 197, 0.2);
+  --accent-muted: rgba(22, 102, 197, 0.62);
   --success: #1f8f53;
   --warning: #b66b0f;
   --danger: #c73a42;
@@ -55,6 +60,9 @@
   --accent: #4b92f0;
   --accent-strong: #357edc;
   --accent-soft: rgba(75, 146, 240, 0.18);
+  --accent-ring: rgba(75, 146, 240, 0.5);
+  --accent-halo: rgba(75, 146, 240, 0.24);
+  --accent-muted: rgba(75, 146, 240, 0.68);
   --success: #38a169;
   --warning: #d69e2e;
   --danger: #fc8181;
@@ -302,27 +310,35 @@ button:disabled {
   border-radius: 6px;
 }
 
-.vue-flow__controls {
-  background: var(--panel-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-}
-
-.vue-flow__controls-button {
-  width: 20px;
-  height: 20px;
-  background: var(--card-bg);
+/* 画布左下角的缩放工具条：与顶栏按钮同尺寸（24px）、同圆角、同悬停语气。 */
+.canvas-control {
+  display: inline-flex;
+  height: 1.5rem;
+  width: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
   color: var(--text-secondary);
-  border-bottom: 1px solid var(--border-color);
+  transition:
+    background 120ms ease,
+    color 120ms ease;
 }
 
-.vue-flow__controls-button svg {
-  max-width: 11px;
-  max-height: 11px;
-}
-
-.vue-flow__controls-button:hover {
+.canvas-control:hover {
   background: var(--panel-muted);
+  color: var(--text-primary);
+}
+
+.canvas-control[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.canvas-control-divider {
+  width: 1px;
+  height: 1rem;
+  margin: 0 0.125rem;
+  background: var(--border-color);
 }
 
 @media (max-width: 1024px) {

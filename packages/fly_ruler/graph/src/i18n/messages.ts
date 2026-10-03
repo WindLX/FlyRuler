@@ -39,6 +39,11 @@ export const messages = {
       loading: '正在加载系统…',
       expandExpressionNodes: '展开表达式节点',
       noExposedPorts: '无暴露端口',
+      zoomIn: '放大',
+      zoomOut: '缩小',
+      fitView: '适配画布',
+      lockNodes: '锁定节点位置',
+      unlockNodes: '解锁节点位置',
     },
     layout: {
       resizeLeftPanel: '调整左侧栏宽度',
@@ -158,6 +163,11 @@ export const messages = {
       loading: 'Loading system…',
       expandExpressionNodes: 'Expand expression nodes',
       noExposedPorts: 'No exposed ports',
+      zoomIn: 'Zoom in',
+      zoomOut: 'Zoom out',
+      fitView: 'Fit to canvas',
+      lockNodes: 'Lock node positions',
+      unlockNodes: 'Unlock node positions',
     },
     layout: {
       resizeLeftPanel: 'Resize left panel',

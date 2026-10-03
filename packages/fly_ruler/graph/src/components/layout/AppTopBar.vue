@@ -42,63 +42,56 @@ async function reload() {
 
 <template>
   <header
-    class="mx-1 mt-1 mb-1 flex min-h-14 items-center justify-between gap-3 rounded-md border border-(--border-color) bg-(--panel-elevated) px-3 py-2 shadow-(--shadow-soft)"
+    class="mx-1 mt-1 mb-1 flex min-h-9 items-center justify-between gap-2 rounded-md border border-(--border-color) bg-(--panel-elevated) px-2 py-1 shadow-(--shadow-soft)"
   >
-    <div class="flex min-w-0 flex-1 items-center gap-3">
-      <div class="flex w-64 shrink-0 items-center gap-3">
-        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-(--card-bg)">
-          <img src="/fly_ruler.svg" alt="FlyRuler" class="h-10 w-10" />
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2 leading-none">
-            <h1 class="text-base font-semibold text-(--text-primary)">
-              {{ t('common.appName') }}
-            </h1>
-            <span
-              class="rounded bg-(--accent-soft) px-1.5 py-0.5 text-[11px] font-semibold text-(--accent)"
-              >{{ t('common.workspace') }}</span
-            >
-          </div>
-          <p class="mt-1 truncate text-xs text-(--text-muted)">
-            {{ t('toolbar.description') }}
-          </p>
+    <div class="flex min-w-0 flex-1 items-center gap-2">
+      <div class="flex w-44 shrink-0 items-center gap-2" :title="t('toolbar.description')">
+        <img src="/fly_ruler.svg" alt="FlyRuler" class="h-6 w-6 shrink-0" />
+        <div class="flex min-w-0 items-center gap-1.5 leading-none">
+          <h1 class="truncate text-[13px] font-semibold text-(--text-primary)">
+            {{ t('common.appName') }}
+          </h1>
+          <span
+            class="rounded bg-(--accent-soft) px-1 py-px text-[10px] font-semibold text-(--accent)"
+            >{{ t('common.workspace') }}</span
+          >
         </div>
       </div>
 
       <BreadcrumbNav class="min-w-0 flex-1" />
     </div>
 
-    <div class="flex min-w-0 flex-wrap items-center justify-end gap-2">
+    <div class="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
       <div class="toolbar-group">
-        <BaseButton tone="ghost" size="sm" @click="reload">
-          <RefreshCw class="h-4 w-4" />
+        <BaseButton tone="ghost" size="xs" @click="reload">
+          <RefreshCw class="h-3.5 w-3.5" />
           {{ t('common.reload') }}
         </BaseButton>
         <BaseButton
           :tone="uiStore.leftPanelOpen ? 'primary' : 'ghost'"
-          size="sm"
+          size="xs"
           @click="uiStore.leftPanelOpen = !uiStore.leftPanelOpen"
         >
-          <PanelLeft class="h-4 w-4" />
+          <PanelLeft class="h-3.5 w-3.5" />
           {{ t('common.overview') }}
         </BaseButton>
         <BaseButton
           :tone="uiStore.rightPanelOpen ? 'primary' : 'ghost'"
-          size="sm"
+          size="xs"
           @click="uiStore.rightPanelOpen = !uiStore.rightPanelOpen"
         >
-          <PanelRight class="h-4 w-4" />
+          <PanelRight class="h-3.5 w-3.5" />
           {{ t('common.inspector') }}
         </BaseButton>
-        <BaseButton tone="ghost" size="sm" @click="uiStore.toggleTheme()">
-          <SunMoon class="h-4 w-4" />
+        <BaseButton tone="ghost" size="xs" @click="uiStore.toggleTheme()">
+          <SunMoon class="h-3.5 w-3.5" />
           {{ uiStore.theme === 'dark' ? t('common.dark') : t('common.light') }}
         </BaseButton>
       </div>
 
       <div class="toolbar-group">
         <span class="toolbar-inline-label">
-          <Languages class="h-4 w-4" />
+          <Languages class="h-3.5 w-3.5" />
           {{ t('common.language') }}
         </span>
         <BaseSelect v-model="localeModel">

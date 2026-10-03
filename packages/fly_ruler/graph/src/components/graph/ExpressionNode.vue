@@ -3,6 +3,7 @@
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { GraphNode } from '@/types'
+import { nodeHighlightClass } from '@/utils/nodeHighlight'
 
 /**
  * 组件对外属性。
@@ -29,18 +30,20 @@ function handleTop(index: number, total: number) {
   if (total <= 1) return '50%'
   return `${((index + 1) / (total + 1)) * 100}%`
 }
+
+/** 紧凑节点的高亮态文字比默认态更亮，便于在缩小视图里认出关联表达式。 */
+const stateClass = computed(() => {
+  const highlight = nodeHighlightClass(props.selected, props.related)
+  return highlight
+    ? `${highlight} text-(--text-secondary)`
+    : 'border-(--border-color) text-(--text-muted)'
+})
 </script>
 
 <template>
   <div
     class="relative flex min-h-7 w-22 cursor-pointer items-center justify-center rounded-full border bg-(--panel-muted) px-2 py-1 text-[10px] shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
-    :class="
-      selected
-        ? 'border-(--accent) ring-2 ring-(--accent-soft)'
-        : related
-          ? 'border-(--accent-soft) text-(--text-secondary) ring-1 ring-(--accent-soft)'
-          : 'border-(--border-color) text-(--text-muted)'
-    "
+    :class="stateClass"
   >
     <Handle
       v-for="(port, index) in inputs"

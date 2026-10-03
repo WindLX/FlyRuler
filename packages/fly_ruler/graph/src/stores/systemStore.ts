@@ -574,6 +574,53 @@ export const useSystemStore = defineStore('system', () => {
   })
 
   /**
+   * 把一条端口引用解析成完整端口声明，用于让连接检视复用端口卡片。
+   *
+   * @param ref 端口引用，形如 `A/B::u`。
+   * @param role `source` 取输出侧端口，`target` 取输入侧端口。
+   * @returns 命中的端口声明；引用不可解析或宿主不在当前层时为 `null`。
+   */
+  function resolvePortData(ref: string, role: 'source' | 'target'): PortData | null {
+    const sys = currentSystem.value
+    if (!sys) return null
+    const { owner, port } = splitPortRef(ref)
+    if (!port) return null
+    if (owner === systemPath(sys)) {
+      const list = role === 'source' ? sys.system_inputs : sys.system_outputs
+      const exposed = list.find((item) => item.name === port)
+      if (exposed) {
+        return specToPort({
+          name: exposed.name,
+          kind: role === 'source' ? 'input' : 'output',
+          dim: exposed.dim,
+          dtype: exposed.dtype,
+          description: exposed.description,
+          unit: exposed.unit,
+          manifold: exposed.manifold,
+          representation: exposed.representation,
+          default_value: exposed.default_value,
+        })
+      }
+    }
+    const block = sys.blocks[owner]
+    const spec = role === 'source' ? block?.outputs[port] : block?.inputs[port]
+    return spec ? specToPort(spec) : null
+  }
+
+  /**
+   * 选中连接或求导依赖两端的端口声明；各自解析不到时为 `null`，检视面板据此退回
+   * 只显示端口名的简约卡片。
+   */
+  const endpointPortData = computed<{ source: PortData | null; target: PortData | null }>(() => {
+    const entry = selectedConnection.value ?? selectedJacobian.value
+    if (!entry) return { source: null, target: null }
+    return {
+      source: resolvePortData(entry.src, 'source'),
+      target: resolvePortData(entry.dst, 'target'),
+    }
+  })
+
+  /**
    * 当前选中项的求导请求：选中 Jacobian 块时取该块，选中它的虚拟依赖边时取
    * 该边回溯到的请求，两者都不是时为 `null`。
    */
@@ -898,6 +945,7 @@ export const useSystemStore = defineStore('system', () => {
     selectedConnection,
     selectedJacobian,
     selectedJacobianRequest,
+    endpointPortData,
     selectedKind,
     selectedPath,
     selectedItem,

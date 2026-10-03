@@ -3,6 +3,7 @@
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { GraphNode } from '@/types'
+import { nodeHighlightClass } from '@/utils/nodeHighlight'
 
 /**
  * 组件对外属性。
@@ -20,21 +21,22 @@ const props = defineProps<{
 }>()
 
 const port = computed(() => props.data.ports?.[0])
+
+/**
+ * 胶囊的边框类。默认态按方向用输入/输出自有配色，高亮态统一改用强调色层级；两者
+ * 互斥，避免方向配色与高亮配色同时出现而让高亮被稀释。
+ */
+const stateClass = computed(
+  () =>
+    nodeHighlightClass(props.selected, props.related) ||
+    (props.type === 'exposedInput' ? 'border-(--success)/30' : 'border-(--accent)/30'),
+)
 </script>
 
 <template>
   <div
     class="relative flex cursor-pointer items-center gap-2 rounded-full border bg-(--card-bg) px-3 py-1.5 shadow-(--shadow-soft) transition-all hover:shadow-(--shadow-elevated)"
-    :class="[
-      type === 'exposedInput'
-        ? 'border-(--success)/30 text-(--success)'
-        : 'border-(--accent)/30 text-(--accent)',
-      selected
-        ? 'border-(--accent) ring-2 ring-(--accent-soft)'
-        : related
-          ? 'border-(--accent-soft) ring-1 ring-(--accent-soft)'
-          : 'border-(--border-color)',
-    ]"
+    :class="[type === 'exposedInput' ? 'text-(--success)' : 'text-(--accent)', stateClass]"
   >
     <Handle
       v-if="type === 'exposedInput'"
