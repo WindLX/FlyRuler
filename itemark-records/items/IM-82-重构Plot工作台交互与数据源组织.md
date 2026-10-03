@@ -40,5 +40,6 @@ completion_evidence: plot just check EXIT 0；just test 全绿（vitest 32 passe
 
 2026-10-03 立项：用户已确认 Q1-Q9、Q13(a)、Q14(b+a)、Q15、Q16 与 Q18；依赖 IM-81 的共享 UI 层。
 2026-10-03 完成：见完成说明与证据；服务端错误契约由 500 调整为 4xx 加 detail，并在 app_test.ts 增加 400 断言。
+2026-10-03 收尾补强（bc8e795）：数据目录不存在时服务不再崩溃，改为打印提示并每 2 秒轮询等待目录出现，目录出现后建立监听并广播整目录重扫（plot/server/watch.ts 新增 WATCH_RETRY_MS 与延迟启动分支，cli.ts 增加目录检查提示，新增 tests/server/watch_test.ts）；实测 just dev-server serve 在缺失目录下可正常启动与优雅退出。
 
 ## 历史进展

@@ -36,5 +36,6 @@ completion_evidence: cd docs && just check EXIT 0（prettier 以 --prose-wrap ne
 
 2026-10-03 立项：已完成差距清单（17 条路由缺状态码与响应体、错误契约、五个前端类型、脚本执行模型、shebang 缺 --allow-env 等），等待实现落地后撰写。
 2026-10-03 完成：见完成说明与证据。
+2026-10-03 收尾补强（bc8e795）：按实现更新 docs/guide/components/plot.md 与 docs/dev/components/plot.md 的产物根优先级，补入「数据源同级 artifacts」约定；docs 侧 just check 全绿（230 正式页链接、155 页 prose、api 缺口 0、docstring 问题 0）。
 
 ## 历史进展
