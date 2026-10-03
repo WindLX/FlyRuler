@@ -11,14 +11,19 @@ from verify_sdist import inspect_sdist
 from verify_wheel import inspect_wheel
 
 PACKAGE = Path(__file__).resolve().parents[2]
+VERSION = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8"))[
+    "project"
+]["version"]
 
 
-def write_wheel(path: Path, *, include_tool: bool = False) -> Path:
-    dist_info = "fly_ruler-0.1.0.dist-info"
+def write_wheel(
+    path: Path, *, include_tool: bool = False, version: str = VERSION
+) -> Path:
+    dist_info = f"fly_ruler-{version}.dist-info"
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr(
             f"{dist_info}/METADATA",
-            "Name: fly-ruler\nVersion: 0.1.0\nLicense-Expression: MIT\n",
+            f"Name: fly-ruler\nVersion: {version}\nLicense-Expression: MIT\n",
         )
         archive.writestr(f"{dist_info}/licenses/LICENSE", "MIT\n")
         for package in ("fly_ruler_core", "fly_ruler_std"):
@@ -29,7 +34,7 @@ def write_wheel(path: Path, *, include_tool: bool = False) -> Path:
         for index in range(23):
             archive.writestr(f"fly_ruler_core/template_{index}.jinja2", "{{ value }}\n")
         if include_tool:
-            archive.writestr("fly_ruler-0.1.0.data/scripts/fr-graph", b"tool")
+            archive.writestr(f"fly_ruler-{version}.data/scripts/fr-graph", b"tool")
     return path
 
 
@@ -60,7 +65,7 @@ def test_maturin_metadata_selects_python_core_and_std_only() -> None:
 
 def test_wheel_inspection_accepts_core_std_payload(tmp_path: Path) -> None:
     wheel = write_wheel(
-        tmp_path / "fly_ruler-0.1.0-cp312-cp312-manylinux_2_28_x86_64.whl"
+        tmp_path / f"fly_ruler-{VERSION}-cp312-cp312-manylinux_2_28_x86_64.whl"
     )
     evidence = inspect_wheel(wheel)
     assert evidence["templates"] == 23
@@ -69,7 +74,7 @@ def test_wheel_inspection_accepts_core_std_payload(tmp_path: Path) -> None:
 
 def test_wheel_inspection_rejects_standalone_tool_binary(tmp_path: Path) -> None:
     wheel = write_wheel(
-        tmp_path / "fly_ruler-0.1.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+        tmp_path / f"fly_ruler-{VERSION}-cp312-cp312-manylinux_2_28_x86_64.whl",
         include_tool=True,
     )
     with pytest.raises(RuntimeError, match="development/cache payloads"):
@@ -120,3 +125,11 @@ def test_sdist_inspection_accepts_core_sources_and_rejects_tools(
     )
     with pytest.raises(RuntimeError, match="excluded tools"):
         inspect_sdist(tool_sdist)
+
+
+def test_wheel_inspection_rejects_a_version_different_from_the_manifest(
+    tmp_path: Path,
+) -> None:
+    wheel = write_wheel(tmp_path / "wrong-version.whl", version="0.0.0")
+    with pytest.raises(RuntimeError, match="unexpected distribution name or version"):
+        inspect_wheel(wheel)

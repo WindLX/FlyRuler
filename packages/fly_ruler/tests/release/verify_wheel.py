@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -17,6 +18,8 @@ ACCEPTANCE = PACKAGE / "tests/release/acceptance.py"
 
 
 def inspect_wheel(wheel: Path) -> dict[str, object]:
+    config = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8"))
+    expected_version = config["project"]["version"]
     with zipfile.ZipFile(wheel) as archive:
         entries = archive.infolist()
         names = {item.filename for item in entries}
@@ -24,7 +27,7 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
             name for name in names if name.endswith(".dist-info/METADATA")
         )
         metadata = email.message_from_bytes(archive.read(metadata_name))
-        if metadata["Name"] != "fly-ruler" or metadata["Version"] != "0.1.0":
+        if metadata["Name"] != "fly-ruler" or metadata["Version"] != expected_version:
             raise RuntimeError("unexpected distribution name or version")
         if metadata["License-Expression"] != "MIT":
             raise RuntimeError("missing MIT license expression")

@@ -55,7 +55,7 @@ git push origin v0.1.1
 
 ### 发布前干跑（不发布）
 
-`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.1`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（该作业仅核验普通 CI 结果），`publish-pypi` 与 `github-release` 只在 tag 推送时执行，因此干跑绝不触发上传。它比重指 tag 快得多——后者每轮都要重放整套 workspace 门禁。
+`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.1`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（该作业仅核验普通 CI 结果），`publish-pypi` 与 `github-release` 在默认干跑中不执行。若要恢复尚未上传的标签，使用第八节的显式发布入口。
 
 ## 四、一次性配置
 
@@ -81,3 +81,9 @@ wheel 与工具包各覆盖五个平台：`linux-x86_64`、`linux-arm64`、`maco
 ## 七、发布后核对
 
 确认 PyPI 的 `fly-ruler` 版本页出现新版本，GitHub Release 里五类 wheel、sdist 与十个工具包齐全，安装脚本资产能按版本下载。已发布的版本号不能修改，PyPI 不接受覆盖同名文件；发现缺陷时提升版本重新发布。
+
+## 八、恢复尚未上传的发行
+
+如果标签源码已经正确，但发行验收工具有缺陷，先修正验收工具、完成本地回归并推送 main，等待轻量 CI 成功。不要删除或重指发行标签；通过 `build-wheels.yml` 的 `workflow_dispatch` 指定 `version=vX.Y.Z`、`publish=true`、`platforms` 留空来恢复。产品源码仍从既有标签检出，wheel 验收器从本次工作流提交单独检出；门禁要求标签提交和验收工具提交都已有成功的普通 CI。
+
+此入口只用于尚未上传的发行；若 PyPI 已有该版本，则使用新版本号，不重复上传。默认 `publish=false` 仍是纯干跑。
