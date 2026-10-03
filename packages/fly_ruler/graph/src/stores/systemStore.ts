@@ -578,7 +578,7 @@ export const useSystemStore = defineStore('system', () => {
    *
    * @param ref 端口引用，形如 `A/B::u`。
    * @param role `source` 取输出侧端口，`target` 取输入侧端口。
-   * @returns 命中的端口声明；引用不可解析或宿主不在当前层时为 `null`。
+   * @returns 命中的端口声明；宿主可以是当前层的块，也可以是当前层的子系统（取其导出端口），引用不可解析或宿主不在当前层时为 `null`。
    */
   function resolvePortData(ref: string, role: 'source' | 'target'): PortData | null {
     const sys = currentSystem.value
@@ -592,6 +592,24 @@ export const useSystemStore = defineStore('system', () => {
         return specToPort({
           name: exposed.name,
           kind: role === 'source' ? 'input' : 'output',
+          dim: exposed.dim,
+          dtype: exposed.dtype,
+          description: exposed.description,
+          unit: exposed.unit,
+          manifold: exposed.manifold,
+          representation: exposed.representation,
+          default_value: exposed.default_value,
+        })
+      }
+    }
+    const subsystem = sys.subsystems.find((item) => systemPath(item) === owner)
+    if (subsystem) {
+      const list = role === 'source' ? subsystem.system_outputs : subsystem.system_inputs
+      const exposed = list.find((item) => item.name === port)
+      if (exposed) {
+        return specToPort({
+          name: exposed.name,
+          kind: role === 'source' ? 'output' : 'input',
           dim: exposed.dim,
           dtype: exposed.dtype,
           description: exposed.description,

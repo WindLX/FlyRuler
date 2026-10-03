@@ -182,3 +182,50 @@ Deno.test("endpointPortData resolves both ends of a connection to port declarati
   store.selectEdge(null);
   assertEquals(store.endpointPortData, { source: null, target: null });
 });
+
+Deno.test("endpointPortData resolves subsystem endpoints through exported ports", () => {
+  setActivePinia(createPinia());
+  const store = useSystemStore();
+  const subsystem: SystemData = {
+    schema: "fly-ruler.system-ir",
+    name: "inner",
+    blocks: {},
+    connections: [],
+    system_inputs: [portIr("Root.inner::command", "command")],
+    system_outputs: [portIr("Root.inner::response", "response")],
+    subsystems: [],
+    resources: {},
+  };
+  store.system = {
+    schema: "fly-ruler.system-ir",
+    name: "Root",
+    blocks: {},
+    connections: [
+      { src: "Root::command", dst: "Root.inner::command" },
+      { src: "Root.inner::response", dst: "Root::response" },
+    ],
+    system_inputs: [portIr("Root::command", "command")],
+    system_outputs: [portIr("Root::response", "response")],
+    subsystems: [subsystem],
+    resources: {},
+  };
+
+  // 子系统导出输入：取该子系统的 system_inputs。
+  store.selectEdge("e_0");
+  assertEquals(store.endpointPortData.source?.kind, "input");
+  assertEquals(store.endpointPortData.source?.name, "command");
+  assertEquals(store.endpointPortData.target?.kind, "input");
+  assertEquals(store.endpointPortData.target?.name, "command");
+  assertEquals(store.endpointPortData.target?.unit, "m/s");
+
+  // 子系统导出输出：取该子系统的 system_outputs。
+  store.selectEdge("e_1");
+  assertEquals(store.endpointPortData.source?.kind, "output");
+  assertEquals(store.endpointPortData.source?.name, "response");
+  assertEquals(
+    store.endpointPortData.source?.description,
+    "response description",
+  );
+  assertEquals(store.endpointPortData.target?.kind, "output");
+  assertEquals(store.endpointPortData.target?.name, "response");
+});
