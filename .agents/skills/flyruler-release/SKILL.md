@@ -38,6 +38,6 @@ description: 准备、执行或核验 FlyRuler 工作区的 fly-ruler、fly-rule
 
 - PyPI Trusted Publishing 需要目标仓对应的 `pypi` Environment、正确 workflow 文件名与项目配置，作业需要 `id-token: write`；不要改成提交或输出长期令牌。proto 的 crates.io 还需要本仓 `CARGO_REGISTRY_TOKEN`，MSFS 构建需要当前工作流指定的 SDK 缓存。
 - fly-ruler 的五平台为 Linux x86_64/arm64、macOS x86_64/arm64、Windows x86_64；Linux 正式构建基线 manylinux 2.28。上游没有 macOS Intel JAX wheel 时，验收可能明确跳过 JAX，不能报告五平台三后端全部实测。
-- 发布阶段必须验收最终产物；本地 editable 源码回归不能代替干净 wheel 安装。复用 `tests/release/` 现有验收，不新建重复的打包脚本。
+- 发布阶段必须验收最终产物；本地 editable 源码回归不能代替干净 wheel 安装。fly-ruler 复用包内 `tests/release/` 验收程序；proto/stick 当前没有同等隔离安装程序时，在新环境做导入与最小实际任务核对，准确区分本地源码测试、矩阵构建和公开安装结果。无需为此再建打包脚本。
 - 已上传的 PyPI/crates.io 版本不可覆盖。proto 的当前工作流会查询已存在版本并跳过上传；这不证明本轮新源码已发布。发布后代码修复用新版本；发布前构建干跑失败可在新提交重跑，不用移动公开 tag。
 - 仅把工作区必要的源码 gitlink 推到远程；viz 或其他独立仓若含大文件被拒绝，不因此改写历史或阻塞不依赖它的发行，更不在发布任务中擅自强推。
