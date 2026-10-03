@@ -1,6 +1,12 @@
 # 运行时
 
-`runtime/` 分成两个子包：`loop/` 负责驱动时间，`record/` 负责把样本落成 Parquet 与元数据。两者都只依赖 `CompiledModel`，不碰声明期。
+`runtime/` 包含 `env/`、`loop/` 与 `record/` 三类设施：`env/` 为已编译模型提供环境状态与单步适配，`loop/` 驱动仿真时间，`record/` 把样本落成 Parquet 与元数据。它们都消费编译模型或执行函数，不碰声明期。
+
+## 环境包装
+
+`runtime/env/` 提供 `State`、`FlyRulerEnv`、`FlyRulerVectorizedEnv` 与 NumPy、JAX、CasADi/native 后端的构造器。其职责是把已编译模型的初值、单步推进结果和 effects 封装为 `reset` / `step` 接口；reward、done、episode 策略、rollout 与 Gym 注册属于上层 RL 应用，不进入该子包。内部 `EnvironmentRuntime` 只连接模型执行函数和后端操作，不是公开入口。
+
+后端构造器分别位于 `env/numpy.py`、`env/jax.py` 与 `env/casadi.py`，共享状态和通用适配逻辑由 `env/base.py` 维护。NumPy 环境不导入 JAX；JAX 依赖在构造 JAX 环境时加载；CasADi 环境将符号模型转换为 native NumPy 执行，批量构造依赖 C++ 工具链。
 
 ## 循环
 

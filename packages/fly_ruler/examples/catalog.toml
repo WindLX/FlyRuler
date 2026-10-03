@@ -1370,6 +1370,44 @@ objects = [
   "fly_ruler_core.codegen.ResourceMap",
 ]
 
+[[topic]]
+id = "std.runtime.env"
+title = "RL 环境与可重入状态"
+stage = "运行"
+level = "进阶"
+contract = "以非零连续/离散初值验证 State、单环境 reset/step、纯状态接续、JAX JIT/vmap 与 CasADi 原生转换。"
+acceptance = "executable"
+evidence = ["packages/fly_ruler/examples/std/env.py"]
+scenarios = ["std/env.py::_run_numpy", "std/env.py::_run_jax", "std/env.py::_run_casadi"]
+checks = ["tests/examples/test_env_example.py"]
+objects = [
+  "fly_ruler_std.runtime.env.State",
+  "fly_ruler_std.runtime.env.State.step_count",
+  "fly_ruler_std.runtime.env.State.t",
+  "fly_ruler_std.runtime.env.State.x",
+  "fly_ruler_std.runtime.env.State.xd",
+  "fly_ruler_std.runtime.env.State.p",
+  "fly_ruler_std.runtime.env.State.u",
+  "fly_ruler_std.runtime.env.State.y",
+  "fly_ruler_std.runtime.env.State.effects",
+  "fly_ruler_std.runtime.env.State.custom_data",
+  "fly_ruler_std.runtime.env.State.tree_flatten",
+  "fly_ruler_std.runtime.env.State.tree_unflatten",
+  "fly_ruler_std.runtime.env.FlyRulerEnv",
+  "fly_ruler_std.runtime.env.FlyRulerEnv.array_type",
+  "fly_ruler_std.runtime.env.FlyRulerEnv.reset",
+  "fly_ruler_std.runtime.env.FlyRulerEnv.step",
+  "fly_ruler_std.runtime.env.FlyRulerVectorizedEnv",
+  "fly_ruler_std.runtime.env.FlyRulerVectorizedEnv.array_type",
+  "fly_ruler_std.runtime.env.FlyRulerVectorizedEnv.reset",
+  "fly_ruler_std.runtime.env.FlyRulerVectorizedEnv.step",
+  "fly_ruler_std.runtime.env.NumpyEnv",
+  "fly_ruler_std.runtime.env.JaxEnv",
+  "fly_ruler_std.runtime.env.JaxVectorizedEnv",
+  "fly_ruler_std.runtime.env.CasADiEnv",
+  "fly_ruler_std.runtime.env.CasADiVectorizedEnv",
+]
+
 [[private]]
 path = "fly_ruler_core.codegen.python.PythonBackend"
 reason = "API 实施已将其改为私有 _PythonBackend。"

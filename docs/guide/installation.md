@@ -44,7 +44,7 @@ uv add "fly-ruler[jax-cuda12]"    # 有对应 CUDA 驱动的机器
 python -c "import fly_ruler_core, fly_ruler_std"
 ```
 
-模型（`fr-quad`、`fr-gtm`、`fr-f16`、`fr-evtol`）与 RL（`fly-ruler-rl`）是各自独立的发行包，按各自页面的说明安装，不在这一个包里。
+模型（`fr-quad`、`fr-gtm`、`fr-f16`、`fr-evtol`）与 RL 算法包（`fly-ruler-rl`）是各自独立的发行包，按各自页面的说明安装。编译模型的环境单步接口属于随 `fly-ruler` 提供的 std，不需要安装 RL 算法包。
 
 ## 从源码工作区安装
 

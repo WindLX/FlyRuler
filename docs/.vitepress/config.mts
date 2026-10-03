@@ -219,6 +219,10 @@ export default defineConfig({
                   text: "排障",
                   link: "/guide/components/std/07-troubleshooting",
                 },
+                {
+                  text: "编译模型的环境接口",
+                  link: "/guide/components/std/08-env",
+                },
               ],
             },
             { text: "graph", link: "/guide/components/graph" },

@@ -4,7 +4,7 @@
 
 ## 准备
 
-运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph/Plot 单独安装。JAX 样例固定 CPU 和 x64，显式选择尚未安装的后端时会给出安装错误。
+运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph/Plot 单独安装。JAX 示例按主题说明平台和精度策略：混合主线固定 CPU x64，`std/env.py` 固定 CPU、默认遵循 JAX float32，并保留进程已有的 x64 设置。显式选择尚未安装的后端时会给出安装错误。
 
 ## 阅读顺序
 
@@ -47,6 +47,7 @@
 | 风场 | [std/wind.py](std/wind.py) | 稳定风、风切变和 Dryden 的连接与输入 |
 | 工程 | [std/coordinates.py](std/coordinates.py)、[std/rotation.py](std/rotation.py)、[std/units.py](std/units.py)、[std/atmosphere.py](std/atmosphere.py) | 坐标、姿态有效域、单位和标准大气 |
 | 控制 | [std/linear_system.py](std/linear_system.py)、[std/linear_design.py](std/linear_design.py)、[std/solvers.py](std/solvers.py) | 线性系统分析/设计/变换、配平和线性化 |
+| 运行 | [std/env.py](std/env.py) | 非零状态初值、纯状态环境步进、JAX JIT/vmap 与 CasADi 原生转换 |
 | 调度 | [std/loops.py](std/loops.py) | 同步/异步循环、任务阶段和停止条件 |
 | 记录 | [std/record.py](std/record.py) | 同步/批量/异步记录及完整路径回读 |
 

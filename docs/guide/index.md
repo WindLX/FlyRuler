@@ -39,7 +39,7 @@ flowchart LR
 | [proto](components/proto.md) | 协议、数据内核与跨语言 SDK，独立子模块 |
 | [fly_stick](components/fly_stick.md) | Linux 操纵杆 SDK，独立子模块 |
 | [docs](components/docs.md) | 本手册、开发者手册与 API 参考，以及可执行的教学代码 |
-| RL | 与模型无关的强化学习环境与 JAX 算法 |
+| RL | 与模型无关的强化学习算法包；环境单步接口由 std 提供 |
 | PX4 | MAVLink / HIL 通信 SDK，独立子模块 |
 | viz | Godot 可视化应用，独立子模块 |
 

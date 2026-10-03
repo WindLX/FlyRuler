@@ -1,6 +1,6 @@
 # std：标准块、工程函数与运行工具
 
-`fly_ruler_std`（导入名 `fly_ruler_std`）把搭模型时反复要用的东西做成可直接复用的能力：标准块、大气与坐标等工程函数、线性系统工具、配平与线性化，以及记录、回读和仿真循环。它和 core 同一个发行包；标准块经 core 编译到 NumPy、CasADi 或 JAX，工程函数按各自的数值输入输出工作。读完这页你能用标准块搭出一个可编译的系统，逐点推进它，并把结果记录、按完整路径读回。
+`fly_ruler_std`（导入名 `fly_ruler_std`）把搭模型时反复要用的东西做成可直接复用的能力：标准块、大气与坐标等工程函数、线性系统工具、配平与线性化、记录与回读、仿真循环，以及把已编译模型接成单步环境接口的包装器。它和 core 同一个发行包；标准块经 core 编译到 NumPy、CasADi 或 JAX，工程函数按各自的数值输入输出工作。读完这页你能用标准块搭出一个可编译的系统，逐点推进它，或通过环境的 `reset` / `step` 接口推进，再把结果记录并按完整路径读回。
 
 ## 用途
 
@@ -15,8 +15,10 @@
 | 推进与计时 | `SyncLoop`、`AsyncRealtimeLoop`、`make_discrete_model_task` |
 | 记录与回读 | `Recorder`、`AsyncRecorder`、`Loader` |
 | 配平与线性化 | `TrimSolver`、`LinearizationSolver` |
+| 单环境包装 | `State`、`FlyRulerEnv`、`NumpyEnv`、`JaxEnv`、`CasADiEnv` |
+| 向量化环境包装 | `FlyRulerVectorizedEnv`、`JaxVectorizedEnv`、`CasADiVectorizedEnv` |
 
-std 不包含具体飞机的气动、推进与布局，这些留在各自的模型包里；它也不推断 SI 单位、不修正坐标系、不替你安排时间戳。
+环境包装只为已编译模型提供 `reset` / `step` 和状态容器；reward、done、策略、rollout 与 Gym 环境注册仍由调用者或 RL 包负责。std 不包含具体飞机的气动、推进与布局，这些留在各自的模型包里；它也不推断 SI 单位、不修正坐标系、不替你安排时间戳。
 
 ## 安装
 
@@ -49,6 +51,7 @@ uv add fly-ruler
 | [线性系统工具](/guide/components/std/05-linear) | 可控可观性、LQR、极点配置、连续离散转换 |
 | [配平与线性化](/guide/components/std/06-analysis) | 工作点求解、A/B/C/D 线性化结果与坐标导航转换 |
 | [排障](/guide/components/std/07-troubleshooting) | 常见报错与检查顺序 |
+| [编译模型的环境接口](/guide/components/std/08-env) | 从 NumPy 单环境到 JAX 与 native 批量环境的 `reset` / `step` 用法 |
 
 ## 相关页面
 
