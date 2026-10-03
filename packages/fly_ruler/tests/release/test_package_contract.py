@@ -38,7 +38,8 @@ def test_maturin_metadata_selects_python_core_and_std_only() -> None:
     project = config["project"]
     maturin = config["tool"]["maturin"]
     assert project["name"] == "fly-ruler"
-    assert project["version"] == "0.1.0"
+    rust = tomllib.loads((PACKAGE / "rust/Cargo.toml").read_text(encoding="utf-8"))
+    assert project["version"] == rust["package"]["version"]
     assert maturin["python-packages"] == ["fly_ruler_core", "fly_ruler_std"]
     assert "data" not in maturin
     excluded = set(maturin["exclude"])
