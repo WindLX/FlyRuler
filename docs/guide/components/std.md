@@ -50,8 +50,8 @@ uv add fly-ruler
 | [物理与数学](/guide/components/std/04-physics) | 六自由度刚体、重力、地面、风与大气 |
 | [线性系统工具](/guide/components/std/05-linear) | 可控可观性、LQR、极点配置、连续离散转换 |
 | [配平与线性化](/guide/components/std/06-analysis) | 工作点求解、A/B/C/D 线性化结果与坐标导航转换 |
-| [排障](/guide/components/std/07-troubleshooting) | 常见报错与检查顺序 |
 | [编译模型的环境接口](/guide/components/std/08-env) | 从 NumPy 单环境到 JAX 与 native 批量环境的 `reset` / `step` 用法 |
+| [排障](/guide/components/std/07-troubleshooting) | 常见报错与检查顺序 |
 
 ## 相关页面
 

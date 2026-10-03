@@ -4,13 +4,13 @@
 
 ## 章节导览
 
-| 章节                                 | 内容                               |
-| ------------------------------------ | ---------------------------------- |
-| [架构与分层](std/01-architecture.md) | 块、库与运行设施的分工与不变量     |
-| [块实现](std/02-blocks.md)           | 配置类、声明原语、参数与文档字符串 |
-| [运行时](std/03-runtime.md)          | 循环调度、记录与回读的实现         |
-| [库与求解器](std/04-libs-solvers.md) | 工程函数、配平与线性化的内部结构   |
-| [扩展 std](std/05-extending.md)      | 新增块与库的清单与门禁             |
+| 章节                                 | 内容                                 |
+| ------------------------------------ | ------------------------------------ |
+| [架构与分层](std/01-architecture.md) | 块、库与运行设施的分工与不变量       |
+| [块实现](std/02-blocks.md)           | 配置类、声明原语、参数与文档字符串   |
+| [运行时](std/03-runtime.md)          | 环境包装、循环调度、记录与回读的实现 |
+| [库与求解器](std/04-libs-solvers.md) | 工程函数、配平与线性化的内部结构     |
+| [扩展 std](std/05-extending.md)      | 新增块与库的清单与门禁               |
 
 ## 架构原理
 
@@ -19,7 +19,7 @@ flowchart TB
     subgraph std["fly_ruler_std（纯 Python）"]
         blocks["blocks：15 个标准块<br/>声明期复用物理与动态"]
         libs["libs：工程函数与线性系统<br/>表达式函数 + 数值工具"]
-        runtime["runtime：记录、回读、循环<br/>配平与线性化"]
+        runtime["runtime：环境包装、记录、回读、循环<br/>配平与线性化"]
     end
     core["fly_ruler_core：声明 DSL、编译、后端 lowering"]
     backend["NumPy / CasADi / JAX 上的可执行函数"]
@@ -52,7 +52,7 @@ flowchart TB
 | --- | --- | --- |
 | `fly_ruler_std.blocks.<分区>` | 按作动器、连续、离散、物理与风分组的标准块；公开清单见各分区 `__init__.py` | `from fly_ruler_std.blocks.continous import StateSpace` |
 | `fly_ruler_std.libs.<模块>` | 大气、坐标、旋转、单位与线性系统工程函数 | `from fly_ruler_std.libs.atmosphere import atmos76` |
-| `fly_ruler_std.runtime.<用途>` | 记录、回读、循环、配平与线性化；各用途的公开清单见 `runtime/{record,loop,trim,linearize}/__init__.py` | `from fly_ruler_std.runtime.record import Recorder` |
+| `fly_ruler_std.runtime.<用途>` | 环境包装、记录、回读、循环、配平与线性化；各用途的公开清单见对应子包 `__init__.py` | `from fly_ruler_std.runtime.env import NumpyEnv` |
 
 标准块按物理域分组，`SimpleActuator` 是一阶作动器；`Derivative`、`BoundedIntegrator`、`StateSpace`、`TransferFunction`、`ZeroPole` 覆盖连续系统；`Delay`、`Memory` 覆盖离散系统；`RigidBody6DOFMatrix`、`RigidBody6DOFQuaternion`、`ConstantGravity`、`WGS84Gravity` 覆盖刚体与重力；`SteadyWind`、`WindShear`、`DrydenTurbulence` 覆盖风与大气扰动。地面接触是多接地点系统，位于 `blocks/physics/ground_contact.py`，由 `fly_ruler_std.blocks.physics` 分区 facade 导出。
 
@@ -64,6 +64,7 @@ flowchart TB
 | `Loader` | `get_x`、`get_y`、`get_dataframe`、`columns`、`batches`、`time_range` | 按完整路径、下标或时间区间读回记录 |
 | `SimulationContext`、`LoopTask`、`SyncLoop`、`AsyncRealtimeLoop` | `run`、`stats`、`make_discrete_model_task` | 固定频率推进、阶段排序与超限统计 |
 | `TrimSolver`、`LinearizationSolver` | `solve` | 求配平工作点与状态空间线性化 |
+| `State`、`NumpyEnv`、`JaxEnv`、`JaxVectorizedEnv`、`CasADiEnv`、`CasADiVectorizedEnv` | `reset`、`step` | 将已编译模型接成单环境或定长批量环境 |
 
 `TrimSpec` 与 `LinearizationSpec` 是两者的配置模型，`TaskMode`、`OverrunPolicy`、`LoopStats` 是循环的配置与结果类型。逐模块的签名与示例见[API 参考](../../api/std/index.md)。
 
@@ -78,6 +79,7 @@ flowchart TB
 | **记录写入与列布局**：`python/fly_ruler_std/runtime/record/recorder.py`、`layout.py` | `just test-python-one tests/std/runtime/test_record_loader_roundtrip.py` |
 | **回读与路径映射**：`python/fly_ruler_std/runtime/record/loader.py`、`types.py` | `just test-python-one tests/std/runtime` |
 | **循环与实时任务**：`python/fly_ruler_std/runtime/loop/` | `just test-python-one tests/std/runtime` |
+| **环境状态与后端包装**：`python/fly_ruler_std/runtime/env/` | `just test-python-one tests/std/runtime/test_env.py` |
 | **配平与线性化**：`python/fly_ruler_std/runtime/trim/`、`runtime/linearize/` | `just test-python-one tests/std/runtime/test_solver_paths.py` |
 
 给 std 加一块新能力时，按这个顺序做，避免它只在当前用例里成立：
@@ -108,4 +110,5 @@ flowchart TB
 
 - [core 实现](core.md)：std 依赖的声明、编译与后端 lowering
 - [记录与回读](../../guide/runtime/recording.md)：`Recorder` 与 `Loader` 的使用方式
+- [环境接口](../../guide/components/std/08-env)：reset/step、后端选择与批量形状
 - [API 参考](../../api/std/index.md)：`fly_ruler_std` 的完整签名与示例

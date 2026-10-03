@@ -4,9 +4,24 @@
 
 ## 环境包装
 
-`runtime/env/` 提供 `State`、`FlyRulerEnv`、`FlyRulerVectorizedEnv` 与 NumPy、JAX、CasADi/native 后端的构造器。其职责是把已编译模型的初值、单步推进结果和 effects 封装为 `reset` / `step` 接口；reward、done、episode 策略、rollout 与 Gym 注册属于上层 RL 应用，不进入该子包。内部 `EnvironmentRuntime` 只连接模型执行函数和后端操作，不是公开入口。
+`runtime/env/` 提供 `State`、`FlyRulerEnv`、`FlyRulerVectorizedEnv` 与 NumPy、JAX、CasADi/native 后端的构造器。其职责是把已编译模型的默认状态、单步推进结果和 effects 封装为 `reset` / `step` 接口；reward、done、episode 策略、rollout 与 Gym 注册属于上层 RL 应用，不进入该子包。内部 `EnvironmentRuntime` 只连接模型执行函数、变量布局、默认值、时间步长和可选资源所有者，不是公开入口。
 
-后端构造器分别位于 `env/numpy.py`、`env/jax.py` 与 `env/casadi.py`，共享状态和通用适配逻辑由 `env/base.py` 维护。NumPy 环境不导入 JAX；JAX 依赖在构造 JAX 环境时加载；CasADi 环境将符号模型转换为 native NumPy 执行，批量构造依赖 C++ 工具链。
+后端构造器分别位于 `env/numpy.py`、`env/jax.py` 与 `env/casadi.py`，共享状态和通用适配逻辑由 `env/base.py` 维护。NumPy 环境不导入 JAX；JAX 依赖在构造 JAX 环境时加载并把 `State` 注册为 PyTree；CasADi 环境将符号模型转换为 native NumPy 执行，批量构造依赖 C++ 工具链。转换得到的 native 模型运行时持有临时模块目录的所有者，因此目录随环境运行时存活。
+
+### 环境状态流
+
+`reset(x=None, xd=None, p=None, u=None, custom_data=None)` 创建一次新的状态：缺省 `x`、`xd` 分别由 `model.x.build()`、`model.xd.build()` 构造，缺省 `p` 来自 `model.p.default()`，`u` 为零；批量包装器将这些默认向量按环境数重复为 `(B, n)` 布局，时间和步数仍为共享标量。它用 `t=0` 调用连续函数计算初始 `y` 与 `effects`，再将这些值及输入写入 `State`。
+
+`step(state, u)` 将当前时间、状态、离散状态、输入和参数交给 `discrete_fn`，用结果构造新的 `State`，递增步数并将时间加上 `dt`；返回的 info 只含本步 `effects`。包装器不持有可变 episode 状态，不隐式 reset，也不复制 `custom_data`。`State` 是 `frozen=True` dataclass，限制字段重新赋值但不深度冻结数组或字典；`step` 将同一 `custom_data` 对象引用带到新状态，由调用者管理其修改与所有权。
+
+JAX 构造器惰性导入 JAX 并显式注册 `State.tree_flatten` / `tree_unflatten`，让状态本身可作为 `jax.jit`、`jax.vmap` 的输入输出。NumPy 导入路径保持无 JAX 依赖。批量 JAX 包装用 `jax.vmap` 适配单环境模型函数；CasADi 批量包装则将 CasADi 模型转换为 native `BatchModel`，把 native 模型的临时目录所有权交给环境运行时。
+
+| 模块            | 内容                                                 |
+| --------------- | ---------------------------------------------------- |
+| `env/base.py`   | `State`、单步与批量基类、后端无关运行时和默认状态流  |
+| `env/numpy.py`  | 直接包装 NumPy `CompiledModel`，不加载 JAX           |
+| `env/jax.py`    | 惰性加载 JAX，构造单环境或经 `vmap` 包装的定长批次   |
+| `env/casadi.py` | 转换为 native NumPy 模型，并由运行时持有临时模块目录 |
 
 ## 循环
 
@@ -104,11 +119,13 @@ u = loader.get_u()
 
 ## 验证
 
-| 命令                                     | 覆盖               |
-| ---------------------------------------- | ------------------ |
-| `just test-python-one tests/std/runtime` | 循环与记录的测试   |
-| `python examples/std/record.py`          | 记录与回读示例可跑 |
-| `just test-python-one <path>`            | 单个测试文件       |
+| 命令 | 覆盖 |
+| --- | --- |
+| `just test-python-one tests/std/runtime` | 循环与记录的测试 |
+| `just test-python-one tests/std/runtime/test_env.py` | 环境默认值、reset/step、PyTree 与 native 批次 |
+| `python examples/std/env.py` | NumPy 环境默认演示；`--backend jax` 或 `casadi` 运行可选后端 |
+| `python examples/std/record.py` | 记录与回读示例可跑 |
+| `just test-python-one <path>` | 单个测试文件 |
 
 ## 相关页面
 

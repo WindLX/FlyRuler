@@ -8,7 +8,7 @@
 flowchart TB
   blocks["blocks/<br/>可声明 Block 与配置"]
   libs["libs/<br/>工程函数与线性系统工具"]
-  runtime["runtime/<br/>循环、记录、配平、线性化"]
+  runtime["runtime/<br/>环境、循环、记录、配平、线性化"]
   core["fly_ruler_core<br/>Signal 运算、声明原语、编译与运行时视图"]
   blocks --> core
   libs --> core
@@ -19,14 +19,14 @@ flowchart TB
 | --- | --- | --- | --- |
 | 标准块 | `python/fly_ruler_std/blocks/` | `@fr.block(config=...)` 装饰的函数 + Pydantic 配置 | core 的 `fr.state`/`fr.input`/`fr.param`/`fr.dynamics`/`fr.next_step`/Signal 运算 |
 | 工程函数 | `python/fly_ruler_std/libs/` | 接收并返回 `fr.Signal` 的函数，或接收数组的数值工具 | core 的数学命名空间；数值工具只用数组运算 |
-| 运行设施 | `python/fly_ruler_std/runtime/` | 类与协议：循环、记录、配平、线性化 | `CompiledModel`、`VariableView` 与 CasADi（仅求解器） |
+| 运行设施 | `python/fly_ruler_std/runtime/` | 已编译模型的环境包装、循环、记录、配平与线性化 | `CompiledModel`、`VariableView` 与 CasADi（仅求解器） |
 
 目录分布：
 
 ```
 blocks/{actuator,continous,discrete,physics,wind}/
 libs/{atmosphere,coordinates,rotation,units}.py 与 libs/linear_system/{analysis,canonical,design,transform}.py
-runtime/{loop,record,trim,linearize}/
+runtime/{env,loop,record,trim,linearize}/
 ```
 
 ## 不变量
@@ -41,7 +41,7 @@ runtime/{loop,record,trim,linearize}/
 
 - **块**：会进入模型结构（端口、状态、参数、方程）。判据是「它需要出现在 `model.x`/`model.u`/`model.p` 里吗」。
 - **库**：只在表达式里被调用（`atmos76`、`body_to_ned`），或纯数组计算（`lqr`）。判据是「它需要状态吗」。
-- **运行设施**：在模型之外驱动时间（循环）、存数据（记录）或求解工作点（配平/线性化）。判据是「它需要 `CompiledModel` 实例吗」。
+- **运行设施**：在模型之外适配已编译模型状态（环境）、驱动时间（循环）、存数据（记录）或求解工作点（配平/线性化）。环境包装只管 `reset` / `step` 和 `State`，reward、done、episode 管理与 rollout 留给上层 RL 应用。
 
 ## 与 core 的接口面
 
@@ -60,5 +60,6 @@ core 的分层见 [core 架构](../core/01-architecture.md)。
 
 - [块实现](02-blocks.md)：配置与声明原语的用法
 - [运行时](03-runtime.md)：循环与记录
+- [环境接口](/guide/components/std/08-env)：单步环境的用户用法
 - [库与求解器](04-libs-solvers.md)：工程函数与配平、线性化
 - [扩展 std](05-extending.md)：新增块与库的清单

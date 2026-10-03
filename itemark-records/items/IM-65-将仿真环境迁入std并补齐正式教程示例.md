@@ -27,5 +27,6 @@ completion_evidence: packages/fly_ruler/python/fly_ruler_std/runtime/env/; packa
 2026-10-03：唯一入口std.runtime.env导出State、两个基类、NumpyEnv、JaxEnv/JaxVectorizedEnv、CasADiEnv/CasADiVectorizedEnv；runtime根不重导出，旧RL envs/re-export删除，算法/hooks/checkpoint/rollout使用标准State。NumPy基础导入不加载JAX，JAX在实际使用时注册State PyTree；reset默认模型x/xd.build与p.default，批量B=1/4保留批次轴，显式值覆盖；step返回模型现行输出/effects，不隐式reset，State不深拷贝数组/custom_data。
 2026-10-03验收：环境18项、RL27项、示例49 passed/3可选构建跳过，源码环境strict mypy5文件、root check-packages/core50/std94及examples17/RL19类型通过；完整core/std/release首轮899 passed/4 skipped，覆盖目录中继承array_type重复登记导致1失败，修正为基类规范路径后catalog与新例5项复验通过，另公开入口与catalog6项通过；实现未改动，不重复全量899。root check-docs与docs just test通过（229正式页、154正文、19个std API页面、API/docstring缺口0、示例snippet0失败、所有API漂移通过）。
 2026-10-03发行验收：manylinux2.28 x86_64非editable wheel含5个新env文件/23模板，101个Python源码逐字节一致；压缩1,994,011/安装5,058,100字节。CPython3.12/3.13/3.14各pip/uv六格隔离验收全部通过：基础环境无RL/JAX/SDK依赖，NumPy reset/step默认初态，安装JAX后的单/向量环境，CasADi-native单环境及B4，记录回读、native/C++与搬迁包通过；普通用户glibc2.28容器同样实跑通过。其他平台、真机/PX4 SITL未运行，未推送/发布。
+2026-10-03 文档补正：env在概览与侧栏移到排障前，保留08-env URL；std开发者概览、架构与运行时分章补齐默认初态、reset/step、State浅冻结/PyTree、批量时间、native所有权及RL分工。Prettier、154页正文检查、229页链接检查通过；证据 docs/.vitepress/config.mts、docs/dev/components/std.md、docs/dev/components/std/01-architecture.md、docs/dev/components/std/03-runtime.md。
 
 ## 历史进展

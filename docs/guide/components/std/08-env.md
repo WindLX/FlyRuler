@@ -16,7 +16,7 @@
 
 <<< @/../packages/fly_ruler/examples/std/env.py#08-env-2-reset
 
-初始状态中的 `y` 和 `effects` 来自 `reset` 时对模型连续函数的求值。每一步都返回新 `State`，因此调用者应显式接住它；`State` 是不可变数据容器，适合在循环、记录器或外层算法之间传递。
+初始状态中的 `y` 和 `effects` 来自 `reset` 时对模型连续函数的求值。每一步都返回新 `State`，因此调用者应显式接住它。`State` 是冻结的 dataclass，字段不能重新绑定；数组和 `custom_data` 字典仍可变，环境不做深拷贝，`step` 会沿用同一个 `custom_data` 引用。调用者负责管理这些对象的修改与所有权。
 
 ## 推进一步
 
@@ -26,7 +26,7 @@
 
 ## JAX 与向量化
 
-将 JAX 模型包装为 `JaxEnv` 后，可将状态和动作送入 `jax.jit`；需要批量执行时，`JaxVectorizedEnv` 使用 JAX 向量化模型函数。默认数值精度为 float32；只有确实需要更高精度时，才由应用显式启用 JAX x64，并在启用后构造模型与环境。
+将 JAX 模型包装为 `JaxEnv` 后，可将状态和动作送入 `jax.jit`；需要批量执行时，`JaxVectorizedEnv` 使用 JAX 向量化模型函数。默认数值精度为 float32；只有确实需要更高精度时，才由应用显式启用 JAX x64，并在启用后构造模型与环境。环境示例不覆盖调用方的 JAX 精度配置。
 
 向量环境具有固定批大小 `B`：状态与动作数组形状分别为 `(B, n)`，即使 `B=1` 也保留批次轴。批量 `reset` 的 `x`、`xd`、`p` 默认按样本重复对应模型默认值，`u` 默认是零矩阵；显式覆盖数组应包含完整批次维。`t` 与 `step_count` 是所有样本共享的标量。
 
@@ -53,5 +53,4 @@ CasADi 环境把符号模型转换为 native NumPy 执行，因此状态与输�
 
 - [环境接口](/api/std/runtime/env/index)：`State`、`FlyRulerEnv`、`FlyRulerVectorizedEnv` 与后端环境构造器
 - [运行与变量视图](/guide/components/core/04-run)：编译模型、变量布局与后端
-- [安装与环境](/guide/installation)：`fly-ruler` extras 与可选组件
-- [安装与环境](/guide/installation)：`fly-ruler-rl` 算法包与可选依赖
+- [安装与环境](/guide/installation)：`fly-ruler` extras 与 `fly-ruler-rl` 算法包
