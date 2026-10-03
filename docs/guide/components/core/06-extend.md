@@ -10,7 +10,7 @@ core 的公开面里留了三处扩展点：自定义后端、自定义运行期
 
 <<< @/../packages/fly_ruler/examples/core/extensions.py#06-extend-1
 
-代码生成器保留 `compile` / `restore` 两个入口，前者从编译计划产出后端程序，后者按已有源码与资源映射恢复：
+代码生成器保留 `compile` / `restore` 两个入口，前者从编译计划产出后端程序，后者按已有源码与资源映射恢复。两个入口都带 `prune_unused` 参数，需要遵守它：开启时只生成连续与约束切片选中的活根，关闭时按完整计划生成；`restore` 在产物缓存命中时也会收到调用方设置里的同一个值，不能忽略。后端实现不支持某一策略时显式抛能力错误，不要静默改用自己以为合理的默认值：
 
 <<< @/../packages/fly_ruler/examples/core/extensions.py#06-extend-2
 

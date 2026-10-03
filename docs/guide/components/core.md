@@ -16,6 +16,7 @@ core 覆盖从声明到执行的各个环节，每个环节都有稳定的入口
 | 编译与选择后端 | `fr.Compiler`、`fr.CompilerSpec`、`fr.targets` |
 | 读取初值、参数与变量信息 | `CompiledModel.x/xdot/xd/u/p/y/effects`、`fr.VariableView` |
 | 管理编译产物 | `CompiledModel.artifact`、`CompilerSpec.artifact_dir`、`CompilerSpec.cache_policy` |
+| 查看依赖裁切结果 | `CompiledModel.optimization`、`CompilerSpec.prune_unused` |
 
 标准物理块、工程函数与记录回读在 [std](/guide/components/std)：`fly_ruler_std` 的每个块都建立在 core 的声明接口上，读它们的源码是学习声明接口最快的路径。机型相关的动力学在各自的模型包里，模型包用 core 组装系统、用 std 的块写方程。
 
@@ -72,7 +73,7 @@ print(model.y.read(result.y, by="path"))
 | --- | --- |
 | [声明模型](/guide/components/core/01-declare) | `@fr.block`、`@fr.system`、端口与连接、层次、约束、effects 与 Jacobian |
 | 表达式、形状与资源 | 信号数学、向量维度与形状规则、resource 载荷 |
-| 编译与后端 | `CompilerSpec`、三个后端、缓存策略与编译进度 |
+| 编译与后端 | `CompilerSpec`、三个后端、缓存策略、编译进度、依赖裁切与优化报告 |
 | 运行与变量视图 | 初值、参数与输入怎么喂进去，平坦向量与完整路径怎么互转 |
 | 代码生成与产物 | native 扩展、独立 C++ 工程、PX4 模块与产物的保存与恢复 |
 | 扩展与类型契约 | 自定义 backend 协议、公开类型契约与 strict mypy |

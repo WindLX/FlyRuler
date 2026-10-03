@@ -493,7 +493,14 @@ export default defineConfig({
               ],
             },
             { text: "graph", link: "/dev/components/graph" },
-            { text: "plot", link: "/dev/components/plot" },
+            {
+              text: "plot",
+              collapsed: false,
+              items: [
+                { text: "架构与接口", link: "/dev/components/plot" },
+                { text: "脚本 API", link: "/dev/components/plot-script-api" },
+              ],
+            },
             {
               text: "proto",
               collapsed: false,

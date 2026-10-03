@@ -35,8 +35,9 @@ model = fr.Compiler(spec).compile(builder, target=fr.targets.numpy)
 | `so3_integrator` | `"rkmk"` | SO3 状态的积分方式，`"rkmk"` 或 `"projected"` |
 | `verbosity` | `"quiet"` | `"quiet"`、`"summary"`、`"detailed"`、`"debug"` 之一 |
 | `color` | `True` | 只影响终端输出着色 |
+| `prune_unused` | `True` | 是否按执行入口裁掉不可达的表达式根；见下面的[依赖裁切](#依赖裁切) |
 
-`CompilerSpec` 不选择 backend。`Compiler.compile(builder)` 默认使用 NumPy；显式指定时用 `target=fr.targets.numpy`、`fr.targets.casadi` 或 `fr.targets.jax`。配置构造时会检查 `so3_integrator`、`cache_policy`、`verbosity` 的枚举值和 `color` 类型；积分方法与步长的可用性由后续编译阶段判定。
+`CompilerSpec` 不选择 backend。`Compiler.compile(builder)` 默认使用 NumPy；显式指定时用 `target=fr.targets.numpy`、`fr.targets.casadi` 或 `fr.targets.jax`。配置构造时会检查 `so3_integrator`、`cache_policy`、`verbosity` 的枚举值、`color` 类型以及 `prune_unused` 是否为 `bool`（不是则抛 `TypeError`）；积分方法与步长的可用性由后续编译阶段判定。
 
 ## 三个后端
 
@@ -79,7 +80,13 @@ fr.configure_jax_runtime(
 | `"readonly"` | 只读已有产物，缺失即失败                     |
 | `"off"`      | 完全绕过产物存储，只在内存里编译             |
 
-编译成功后，若使用缓存策略，`model.artifact` 给出产物位置与文件清单；`cache_policy="off"` 时它为 `None`。当前 artifact manifest 使用 schema 3，编译计划单独使用 schema 4；后端布局写在 program artifact 的 `layout.json`。产物路径含内容哈希，请使用 `model.artifact.path`，不要手工拼接内部目录。缓存用于复用与检查，不改变数值语义；修改数值设置会改变后端产物内容键。
+编译成功后，若使用缓存策略，`model.artifact` 给出产物位置与文件清单；`cache_policy="off"` 时它为 `None`。当前 artifact manifest 使用 schema 4，Python 计划产物与 `plan_summary.json` 使用 schema 6，压缩后的 Rust `CompiledPlan` envelope 使用 schema 8；后端布局写在 program artifact 的 `layout.json`。产物路径含内容哈希，请使用 `model.artifact.path`，不要手工拼接内部目录。缓存用于复用与检查，不改变数值语义；修改数值设置会改变后端产物内容键。产物里记着编译时的数值设置，其中包含 `prune_unused`；加载不认识的旧 schema 时不做兼容推断，直接报错要求重新编译。
+
+## 依赖裁切
+
+声明期写下的表达式并不都会进入一次仿真的结果：某个块里的中间量可能既不是状态导数、也不参与更新、约束、顶层导出或 effects，只是调试或早期建模留下的分支。`CompilerSpec.prune_unused` 控制代码生成阶段是否按执行入口的依赖闭包把这类不可达的根裁掉，默认开启。
+
+裁切的对象是**表达式根**，也就是每个执行入口（连续、动力学、转移、约束、观测）所依赖的表达式；它不做代数化简，也不替后端做优化。所有状态依旧存在，变量路径、shape、存储顺序、`u` / `p` 槽位和输出时序都不变，因此裁切前后同一次仿真的数值结果一致，区别只在生成代码里少了哪些计算。`model.optimization` 给出只读的裁切结果，`model.settings.prune_unused` 记录本次编译采用的策略；细节与可运行示例见[编译与后端](../components/core/03-compile.md#依赖裁切与优化报告)。
 
 ## 变量视图
 

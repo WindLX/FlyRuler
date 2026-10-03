@@ -42,6 +42,7 @@ model = fr.Compiler(spec).compile(
 要点：
 
 - `RuntimeOps` 的八个原语（`array`、`zeros`、`flatten`、`reshape`、`slice`、`size`、`concatenate`、`to_numpy`）必须自洽，`VariableView` 完全依赖它们。
+- `BackendGenerator.compile` 与 `restore` 要接受 `prune_unused: bool = True` 并遵守它：关闭时按完整计划生成，开启时只生成活执行根；`restore` 在缓存命中路径上也会收到调用方的同一个值，不能忽略。无法支持某一策略时抛能力错误，不要静默按自己的默认值处理。
 - `name` 进产物键：改实现就要改名字或清产物目录，否则会命中旧产物。
 - 后端只能在计划允许的范围内工作；遇到不支持的算子应抛 `BackendCapabilityError`，不要静默降级。
 - `examples/core/extensions.py` 是一份可运行的完整样例（NumPy 适配器包装内置后端）。
