@@ -487,7 +487,9 @@ class JAXRuntime:
 
     JAX 数组不可变，所有返回值都可能是对设备存储的零拷贝视图；
     `to_numpy` 通过 `jax.device_get` 同步到宿主。若未安装 JAX，任何方法在
-    首次使用时会抛出 `ImportError`。
+    首次使用时会抛出 `ImportError`。设备计算默认采用 JAX 的 float32；
+    用户显式开启 x64 后采用 float64，FlyRuler 不自动修改精度配置。
+    `to_numpy` 的 float64 宿主转换不会恢复 float32 计算已经损失的精度。
     """
 
     @staticmethod

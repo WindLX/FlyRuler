@@ -91,7 +91,9 @@ class NumPyLikeExpressionLowerer:
         if isinstance(value, bool | int | str):
             return repr(value)
         if isinstance(value, float):
-            return f"{self._alias}.float64({value!r})"
+            if self._alias == "jnp":
+                return f"jnp.asarray({value!r}, dtype=float)"
+            return f"np.float64({value!r})"
         if isinstance(value, np.ndarray):
             value = value.tolist()
         return f"{self._alias}.array({value!r})"

@@ -27,11 +27,13 @@ class JaxRuntimePolicy:
         preallocate: 是否预分配 GPU 显存，默认 None 表示不设置。
         memory_fraction: 可用的显存比例，默认 None 表示不设置。
         allocator: 显存分配器，默认 None 表示不设置。
-        enable_x64: 是否启用 64 位浮点，默认 None 表示不设置。
+        enable_x64: 是否启用 64 位浮点，默认 None 表示不设置，沿用 JAX
+            的 float32 默认值或用户已有的进程设置。
 
     Note:
         取值为 `None` 表示 FlyRuler 不触碰对应的环境变量，这对已经掌管
-        设备策略的启动器与集群调度器很重要。
+        设备策略的启动器与集群调度器很重要。普通 JAX 使用无需配置；只有
+        需要 float64 时才显式设置 `enable_x64=True`，并在首次导入 JAX 前应用。
     """
 
     platforms: tuple[JaxPlatform, ...] | None = None
@@ -43,7 +45,7 @@ class JaxRuntimePolicy:
     allocator: JaxAllocator | None = None
     """显存分配器。"""
     enable_x64: bool | None = None
-    """是否启用 64 位浮点。"""
+    """显式双精度开关；None 不修改进程配置，JAX 默认使用 float32。"""
 
 
 def configure_jax_runtime(policy: JaxRuntimePolicy) -> None:
