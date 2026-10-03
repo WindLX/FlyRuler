@@ -18,12 +18,13 @@ CI 不安装全套仿真/JAX 环境、不运行四组全量测试；改动范围
 
 ## 当前下一步
 
-提交优化并运行轻量 CI，正式发布继续由 IM-94 跟踪。
+轻量CI优化完成，实际运行约2分钟；本轮发布已由IM-94手动完成，不再启动Actions。
 
 ## 进展
 
 用户已取消全量远程运行 37135408145，明确多数测试在本地完成、远程简单 CI/CD。记录中的 507 条警告主要为正常剪枝报告，另有 SAC 回放缓存 scatter 隐式窄化 FutureWarning。
 首次轻量 CI 37138127685 已通过 Python/Rust/toolkit 静态及快速回归，约两分钟后在站点构建发现原截图准备依赖 just 私有前置步骤。将截图复制提取为 Node prepare_assets.mjs，由 pnpm docs:build 和 just _assets 共用；本地格式检查、Deno fmt/lint、站点重建通过（6.65秒），更新构建与 CI 文档。
 轻量 CI 37138558765 已成功；实际 Git diff 的中文记录名默认被转义导致范围误判，改用 -z 原始路径，新增真实临时 Git 仓的中文文件名回归。check-ci/test-ci 8 项通过，重放 e6a5435→afaace1 输出仅 docs=true。
+额度耗尽后仅本地修正Windows显式pnpm版本和CMake工具链选择，actionlint通过；后续提交带skip ci，不耗用本月Actions。
 
 ## 历史进展

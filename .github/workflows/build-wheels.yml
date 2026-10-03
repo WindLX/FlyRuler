@@ -133,6 +133,9 @@ jobs:
           VALIDATION_ROOT: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && '.release-validation/' || '' }}
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export CMAKE_GENERATOR="Visual Studio 17 2022"
+          fi
           wheel="$(find packages/fly_ruler/dist -maxdepth 1 -name '*.whl' -print -quit)"
           test -n "$wheel"
           python "${VALIDATION_ROOT}packages/fly_ruler/tests/release/verify_wheel.py" "$wheel" \
@@ -221,13 +224,13 @@ jobs:
           node-version: "26.10.0"
       - uses: pnpm/action-setup@v4
         with:
-          version: "11.0.9"
+          version: "12.8.1"
       - uses: denoland/setup-deno@v2
         with:
           deno-version: "2.9.7"
       - uses: actions/cache@v6
         with:
-          path: ~/.cargo/bin/just
+          path: ~/.cargo/bin/just*
           key: ${{ runner.os }}-${{ runner.arch }}-just-1.58.0
       - name: Install just
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
@@ -235,10 +238,19 @@ jobs:
           rustup toolchain install 1.97.1 --profile minimal
           rustup default 1.97.1
           if ! command -v just >/dev/null; then cargo install just --locked --version 1.58.0; fi
-      - name: Build Graph and Plot binaries
+      - name: Build Graph binary
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         run: |
+          pnpm --version
           just --justfile packages/fly_ruler/graph/justfile --working-directory packages/fly_ruler/graph build
+      - uses: pnpm/action-setup@v4
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
+        with:
+          version: "11.0.9"
+      - name: Build Plot binary
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
+        run: |
+          pnpm --version
           just --justfile packages/fly_ruler/plot/justfile --working-directory packages/fly_ruler/plot build
       - name: Package standalone binaries and project license
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
