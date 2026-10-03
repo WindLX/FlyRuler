@@ -1,3 +1,5 @@
+"""通过 native NumPy 代码执行 CasADi 模型的环境。"""
+
 from __future__ import annotations
 
 import fly_ruler_core as fr
@@ -15,7 +17,7 @@ from .base import FlyRulerEnv, FlyRulerVectorizedEnv, batch_runtime, scalar_runt
 
 
 class CasADiEnv(FlyRulerEnv[NumpyArray]):
-    """单环境 CasADi backend，通过 codegen 生成 native numpy 代码."""
+    """将 CasADi 模型转换为 native NumPy 单环境执行。"""
 
     def __init__(
         self,
@@ -23,6 +25,17 @@ class CasADiEnv(FlyRulerEnv[NumpyArray]):
         target: NativeTarget | None = None,
         compiler: Compiler | None = None,
     ):
+        """转换 CasADi 模型并创建 native 环境。
+
+        Args:
+            model: 以 CasADi backend 编译的模型。
+            target: 可选 native 编译目标；省略时使用默认 `NativeTarget()`。
+            compiler: 可选转换编译器；省略时创建默认 `Compiler()`。
+
+        Raises:
+            TypeError: 模型 backend 不是 CasADi backend 时抛出。
+            RuntimeError: native 构建失败时由 core 编译器抛出。
+        """
         if model.backend is not fr.backends.casadi:
             raise TypeError(
                 f"CasADiEnv requires casadi backend, got {model.backend.name}"
@@ -39,7 +52,7 @@ class CasADiEnv(FlyRulerEnv[NumpyArray]):
 
 
 class CasADiVectorizedEnv(FlyRulerVectorizedEnv[NumpyArray]):
-    """向量化 CasADi backend，通过 codegen + OpenMP 批量执行."""
+    """将 CasADi 模型转换为 native batch NumPy 向量环境。"""
 
     def __init__(
         self,
@@ -48,6 +61,20 @@ class CasADiVectorizedEnv(FlyRulerVectorizedEnv[NumpyArray]):
         target: NativeBatchTarget | None = None,
         compiler: Compiler | None = None,
     ):
+        """转换 CasADi 模型并创建固定批次的 native 环境。
+
+        Args:
+            model: 以 CasADi backend 编译的模型。
+            num_envs: 批量环境数；B=1 仍使用 `(1, n)` 输入/状态布局。
+            target: 可选 native batch 目标，批次大小须与 `num_envs` 相等；
+                省略时创建对应大小的 `NativeBatchTarget`。
+            compiler: 可选转换编译器；省略时创建默认 `Compiler()`。
+
+        Raises:
+            TypeError: 模型 backend 不是 CasADi backend 时抛出。
+            ValueError: 目标批次与 `num_envs` 不一致时抛出。
+            RuntimeError: native batch 构建失败时由 core 编译器抛出。
+        """
         if model.backend is not fr.backends.casadi:
             raise TypeError(
                 f"CasADiVectorizedEnv requires casadi backend, got {model.backend.name}"

@@ -8,11 +8,11 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from fly_ruler_std.runtime.env import State
 
 from fly_ruler_rl import (
     CheckpointKind,
     CheckpointManager,
-    State,
     TrainingProgress,
 )
 from fly_ruler_rl.algorithms import ppo

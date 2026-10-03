@@ -7,8 +7,8 @@ import jax
 import jax.numpy as jnp
 import optax
 from flax import nnx
+from fly_ruler_std.runtime.env import State
 
-from fly_ruler_rl.envs import State
 from fly_ruler_rl.nn import DeterministicController
 from fly_ruler_rl.rollout import Rollout, RolloutEnv, create_rollout_fn
 from fly_ruler_rl.types import DoneFn, ObsFn, ResetSampler, RewardFn

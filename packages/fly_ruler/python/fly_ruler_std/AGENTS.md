@@ -1,6 +1,6 @@
 # fly_ruler_std
 
-建立在 core 上的 Python 标准库，提供 Blocks、工程函数、配平、线性化、仿真循环和 Recorder。
+建立在 core 上的 Python 标准库，提供 Blocks、工程函数、配平、线性化、仿真环境、循环和 Recorder。
 
 ## 事实源与入口
 

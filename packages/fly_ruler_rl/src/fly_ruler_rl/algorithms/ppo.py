@@ -16,8 +16,8 @@ import jax
 import jax.numpy as jnp
 import optax
 from flax import nnx
+from fly_ruler_std.runtime.env import State
 
-from fly_ruler_rl.envs import State
 from fly_ruler_rl.nn import (
     RecurrentVisionStateActor,
     TanhGaussianActor,

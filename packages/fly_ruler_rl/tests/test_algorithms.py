@@ -7,8 +7,9 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 from flax import nnx
+from fly_ruler_std.runtime.env import State
 
-from fly_ruler_rl import CheckpointManager, DoneInfo, State, TrainingProgress
+from fly_ruler_rl import CheckpointManager, DoneInfo, TrainingProgress
 from fly_ruler_rl.algorithms import dpc, pidm, ppo, sac
 from fly_ruler_rl.rollout import create_rollout_fn, make_fixed_reset_sampler
 from fly_ruler_rl.types import zero_reward

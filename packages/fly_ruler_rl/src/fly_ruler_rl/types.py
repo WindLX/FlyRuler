@@ -6,8 +6,7 @@ from typing import Any, NamedTuple, Protocol, TypeVar
 
 import jax
 import jax.numpy as jnp
-
-from .envs import State
+from fly_ruler_std.runtime.env import State
 
 Metrics = Mapping[str, jax.Array]
 EnvInfoT_contra = TypeVar("EnvInfoT_contra", contravariant=True)

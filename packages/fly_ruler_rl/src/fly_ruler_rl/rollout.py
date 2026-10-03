@@ -14,8 +14,8 @@ from typing import NamedTuple, Protocol, TypeVar, cast
 
 import jax
 import jax.numpy as jnp
+from fly_ruler_std.runtime.env import State
 
-from .envs import State
 from .types import DoneFn, ObsFn, PolicyFn, ResetSampler, RewardFn, Transition
 
 EnvInfoT = TypeVar("EnvInfoT", covariant=True)

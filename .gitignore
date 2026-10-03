@@ -6,6 +6,10 @@ __pycache__/
 .Python
 .venv/
 env/
+!packages/fly_ruler/python/fly_ruler_std/runtime/env/
+!packages/fly_ruler/python/fly_ruler_std/runtime/env/*.py
+!docs/api/std/runtime/env/
+!docs/api/std/runtime/env/*.md
 venv/
 dist/
 build/
