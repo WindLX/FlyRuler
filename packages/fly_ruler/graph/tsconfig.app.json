@@ -4,7 +4,14 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "types": ["vite/client"],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      /* 共享 UI 层（packages/fly_ruler/ui）的源码路径别名，与 vite.config.ts 的 '@ui' 别名一致。 */
+      "@ui": ["../ui/src/index.ts"],
+      "@ui/*": ["../ui/src/*"],
+      /* 共享层没有自己的 node_modules，浏览器依赖统一解析到本应用的依赖目录。 */
+      "vue": ["./node_modules/vue"],
+      "pinia": ["./node_modules/pinia"],
+      "lucide-vue-next": ["./node_modules/lucide-vue-next"]
     },
 
     /* Linting */
@@ -15,5 +22,12 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.vue",
+    "../ui/src/**/*.ts",
+    "../ui/src/**/*.tsx",
+    "../ui/src/**/*.vue"
+  ]
 }

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-// 本文件职责：顶栏，提供面包屑、语言、主题、刷新与面板开合控制。
+// 本文件职责：Graph 顶栏。外观由共享 UI 层（`@ui` 的 `AppTopBar`）提供，这里只把 Graph 自己
+// 的状态与文案接上去：系统 store 的重新加载、界面 store 的面板与主题开关、语言的持久化。
 import { computed } from 'vue'
-import { Languages, PanelLeft, PanelRight, RefreshCw, SunMoon } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
-import BaseButton from '../base/BaseButton.vue'
-import BaseSelect from '../base/BaseSelect.vue'
+import { AppTopBar } from '@ui'
 import BreadcrumbNav from '../panels/BreadcrumbNav.vue'
 import { useSystemStore } from '@/stores/systemStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -13,19 +12,33 @@ const systemStore = useSystemStore()
 const uiStore = useUiStore()
 const { t, locale } = useI18n()
 
+/** 语言下拉的选项；标签用各自语言的自称，不随界面语言变化。 */
 const locales = [
   { value: 'zh-CN', label: '中文' },
   { value: 'en-US', label: 'English' },
-] as const
+]
 
-const localeModel = computed({
-  get: () => locale.value,
-  set: (value: string) => {
-    locale.value = value
-    localStorage.setItem('fr-graph-locale', value)
-  },
-})
+/** 顶栏按钮的文案，由应用侧的多语言资源提供（共享层不读多语言）。 */
+const labels = computed(() => ({
+  reload: t('common.reload'),
+  overview: t('common.overview'),
+  inspector: t('common.inspector'),
+  dark: t('common.dark'),
+  light: t('common.light'),
+  language: t('common.language'),
+}))
 
+/**
+ * 切换界面语言并持久化到 localStorage，下次打开沿用同一语言。
+ *
+ * @param value 新的语言代码，例如 `zh-CN`。
+ */
+function setLocale(value: string) {
+  locale.value = value
+  localStorage.setItem('fr-graph-locale', value)
+}
+
+/** 重新加载系统数据；成功与失败都以浮层提示告知用户。 */
 async function reload() {
   try {
     await systemStore.loadSystem()
@@ -41,65 +54,25 @@ async function reload() {
 </script>
 
 <template>
-  <header
-    class="mx-1 mt-1 mb-1 flex min-h-9 items-center justify-between gap-2 rounded-md border border-(--border-color) bg-(--panel-elevated) px-2 py-1 shadow-(--shadow-soft)"
+  <AppTopBar
+    :app-name="t('common.appName')"
+    :workspace-label="t('common.workspace')"
+    :description="t('toolbar.description')"
+    :labels="labels"
+    :theme="uiStore.theme"
+    :left-panel-open="uiStore.leftPanelOpen"
+    :right-panel-open="uiStore.rightPanelOpen"
+    :locale="locale"
+    :locales="locales"
+    logo-src="/fly_ruler.svg"
+    @reload="reload"
+    @toggle-left="uiStore.toggleLeftPanel()"
+    @toggle-right="uiStore.toggleRightPanel()"
+    @toggle-theme="uiStore.toggleTheme()"
+    @update:locale="setLocale"
   >
-    <div class="flex min-w-0 flex-1 items-center gap-2">
-      <div class="flex w-44 shrink-0 items-center gap-2" :title="t('toolbar.description')">
-        <img src="/fly_ruler.svg" alt="FlyRuler" class="h-6 w-6 shrink-0" />
-        <div class="flex min-w-0 items-center gap-1.5 leading-none">
-          <h1 class="truncate text-[13px] font-semibold text-(--text-primary)">
-            {{ t('common.appName') }}
-          </h1>
-          <span
-            class="rounded bg-(--accent-soft) px-1 py-px text-[10px] font-semibold text-(--accent)"
-            >{{ t('common.workspace') }}</span
-          >
-        </div>
-      </div>
-
+    <template #center>
       <BreadcrumbNav class="min-w-0 flex-1" />
-    </div>
-
-    <div class="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-      <div class="toolbar-group">
-        <BaseButton tone="ghost" size="xs" @click="reload">
-          <RefreshCw class="h-3.5 w-3.5" />
-          {{ t('common.reload') }}
-        </BaseButton>
-        <BaseButton
-          :tone="uiStore.leftPanelOpen ? 'primary' : 'ghost'"
-          size="xs"
-          @click="uiStore.leftPanelOpen = !uiStore.leftPanelOpen"
-        >
-          <PanelLeft class="h-3.5 w-3.5" />
-          {{ t('common.overview') }}
-        </BaseButton>
-        <BaseButton
-          :tone="uiStore.rightPanelOpen ? 'primary' : 'ghost'"
-          size="xs"
-          @click="uiStore.rightPanelOpen = !uiStore.rightPanelOpen"
-        >
-          <PanelRight class="h-3.5 w-3.5" />
-          {{ t('common.inspector') }}
-        </BaseButton>
-        <BaseButton tone="ghost" size="xs" @click="uiStore.toggleTheme()">
-          <SunMoon class="h-3.5 w-3.5" />
-          {{ uiStore.theme === 'dark' ? t('common.dark') : t('common.light') }}
-        </BaseButton>
-      </div>
-
-      <div class="toolbar-group">
-        <span class="toolbar-inline-label">
-          <Languages class="h-3.5 w-3.5" />
-          {{ t('common.language') }}
-        </span>
-        <BaseSelect v-model="localeModel">
-          <option v-for="l in locales" :key="l.value" :value="l.value">
-            {{ l.label }}
-          </option>
-        </BaseSelect>
-      </div>
-    </div>
-  </header>
+    </template>
+  </AppTopBar>
 </template>

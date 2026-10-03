@@ -16,7 +16,7 @@ export type {
 import type { JacobianRequest } from '../../server/schema.ts'
 
 /** 端口类别，与 core `PortDecl.kind` 一一对应。 */
-export type PortKind = 'input' | 'output' | 'state' | 'discrete_state' | 'param'
+export type PortKind = 'input' | 'output' | 'state' | 'dstate' | 'param'
 
 /**
  * 节点上展示的端口视图模型：在 `PortDecl` 基础上把 `manifold` 放宽为字符串，
@@ -203,25 +203,7 @@ export interface HighlightState {
   primaryEdge: string | null
 }
 
-/** 界面主题模式，持久化在 `uiStore` 内。 */
-export type ThemeMode = 'dark' | 'light'
-
-/** 一条浮层提示；`tone` 决定配色，由 `BaseToastRegion` 呈现。 */
-export interface ToastItem {
-  /** 提示唯一 id，用于去重与关闭。 */
-  id: string
-  /** 提示标题，必填。 */
-  title: string
-  /** 补充说明，可省略。 */
-  description?: string
-  /** 语气，对应成功、信息、警告或危险配色。 */
-  tone: 'info' | 'success' | 'warning' | 'danger'
-}
-
-/** 通用对话框载荷；`kind` 决定对话框形态，其余字段由该形态自行约定。 */
-export interface DialogPayload {
-  /** 对话框种类标识。 */
-  kind: string
-  /** 其余形态相关字段。 */
-  [key: string]: unknown
-}
+// 界面外壳相关类型（主题、浮层提示、对话框载荷）由共享 UI 层定义，这里再导出，
+// 使 Graph 内部的导入路径保持不变。
+export type { ThemeMode } from '@ui/utils/theme.ts'
+export type { DialogPayload, ToastItem } from '@ui/composables/useUiChrome.ts'

@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { ChevronRight, Home } from 'lucide-vue-next'
 import { useSystemStore } from '@/stores/systemStore'
 import { useI18n } from 'vue-i18n'
-import BaseCombobox from '../base/BaseCombobox.vue'
+import { BaseCombobox } from '@ui'
 
 const { t } = useI18n()
 const systemStore = useSystemStore()

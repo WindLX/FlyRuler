@@ -167,7 +167,7 @@ Deno.test("createSystemAccess explains an explicitly selected legacy schema", as
       message = error instanceof Error ? error.message : String(error);
     }
     assert(message.includes("schema 1"));
-    assert(message.includes("expected schema 4"));
+    assert(message.includes("expected schema 2, 3 or 4"));
     assert(message.includes("Recompile the model"));
   } finally {
     await Deno.remove(temporary, { recursive: true });
@@ -200,6 +200,104 @@ Deno.test("createSystemAccess opens a relocated self-contained runtime bundle", 
     assertEquals(access.systemPath, temporary);
     assertEquals(access.getSystem().schema, "fly-ruler.system-ir");
     await access.close();
+  } finally {
+    await Deno.remove(temporary, { recursive: true });
+  }
+});
+
+Deno.test("createSystemAccess loads manifests declaring schema 2, 3 and 4", async () => {
+  const repoRoot = join(import.meta.dirname!, "..", "..");
+  const temporary = await Deno.makeTempDir();
+  try {
+    for (const schemaVersion of [2, 3, 4]) {
+      const system = join(temporary, `schema-${schemaVersion}`, "system");
+      await Deno.mkdir(system, { recursive: true });
+      // 只声明三个必需字段，省略 metadata、dependencies、size 与 checksum，
+      // 以证明旧清单缺少可选字段时同样可以打开。
+      await Deno.writeTextFile(
+        join(system, "manifest.json"),
+        JSON.stringify({
+          schema_version: schemaVersion,
+          kind: "system",
+          key: `key-${schemaVersion}`,
+          files: { system_ir: { path: "system_ir.json" } },
+        }),
+      );
+      await Deno.copyFile(
+        join(repoRoot, "test_data", "test_system.json"),
+        join(system, "system_ir.json"),
+      );
+
+      const access = await createSystemAccess(system);
+      assertEquals(
+        access.systemPath,
+        join(temporary, `schema-${schemaVersion}`),
+      );
+      assertEquals(access.getSystem().schema, "fly-ruler.system-ir");
+      await access.close();
+    }
+  } finally {
+    await Deno.remove(temporary, { recursive: true });
+  }
+});
+
+Deno.test("createSystemAccess requires key, kind and files.system_ir.path", async () => {
+  const temporary = await Deno.makeTempDir();
+  try {
+    // schema 版本受支持、kind 合法，但缺少 files.system_ir.path 这个必需字段。
+    await Deno.writeTextFile(
+      join(temporary, "manifest.json"),
+      JSON.stringify({
+        schema_version: 2,
+        kind: "system",
+        key: "missing-system-ir",
+      }),
+    );
+    let message = "";
+    try {
+      await createSystemAccess(temporary);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    assert(message.includes("Unsupported FlyRuler system artifact"));
+  } finally {
+    await Deno.remove(temporary, { recursive: true });
+  }
+});
+
+Deno.test("createSystemAccess still verifies a declared checksum", async () => {
+  const repoRoot = join(import.meta.dirname!, "..", "..");
+  const temporary = await Deno.makeTempDir();
+  try {
+    const system = join(temporary, "system");
+    await Deno.mkdir(system, { recursive: true });
+    // 声明了 checksum 就必须比对：可选字段不等于跳过完整性校验。
+    await Deno.writeTextFile(
+      join(system, "manifest.json"),
+      JSON.stringify({
+        schema_version: 3,
+        kind: "system",
+        key: "checksum-mismatch",
+        files: {
+          system_ir: {
+            path: "system_ir.json",
+            checksum: "0".repeat(64),
+          },
+        },
+      }),
+    );
+    await Deno.copyFile(
+      join(repoRoot, "test_data", "test_system.json"),
+      join(system, "system_ir.json"),
+    );
+
+    let message = "";
+    try {
+      await createSystemAccess(system);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    assert(message.includes("checksum mismatch"));
   } finally {
     await Deno.remove(temporary, { recursive: true });
   }

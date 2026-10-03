@@ -91,7 +91,7 @@ const portGroups = computed(() => {
     {
       kind: 'discreteStates' as GroupKind,
       tone: 'warning',
-      ports: ports.filter((p) => p.kind === 'discrete_state'),
+      ports: ports.filter((p) => p.kind === 'dstate'),
     },
     {
       kind: 'params' as GroupKind,

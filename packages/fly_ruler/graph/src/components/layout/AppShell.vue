@@ -1,12 +1,11 @@
 <script setup lang="ts">
 // 本文件职责：整体三栏布局，装配顶栏、画布与左右面板及拖拽分隔条。
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { BaseToastRegion, PanelResizeHandle, applyTheme } from '@ui'
 import FlowCanvas from '../graph/FlowCanvas.vue'
-import BaseToastRegion from '../base/BaseToastRegion.vue'
 import AppTopBar from './AppTopBar.vue'
 import SystemOverviewPanel from '../panels/SystemOverviewPanel.vue'
 import InspectorPanel from '../panels/InspectorPanel.vue'
-import PanelResizeHandle from './PanelResizeHandle.vue'
 import { useSystemStore } from '@/stores/systemStore'
 import { useUiStore } from '@/stores/uiStore'
 import { PANEL_MAX_WIDTH, PANEL_MIN_WIDTH } from '@/stores/uiStore'
@@ -18,12 +17,18 @@ const { t } = useI18n()
 
 const workspaceReady = ref(false)
 
+/** 浮层提示的文案；共享层不读多语言资源，因此由应用侧提供。 */
+const toastLabels = computed(() => ({
+  info: t('toast.info'),
+  success: t('toast.success'),
+  warning: t('toast.warning'),
+  danger: t('toast.danger'),
+  close: t('toast.close'),
+}))
+
 watch(
   () => uiStore.theme,
-  (theme) => {
-    document.documentElement.dataset.theme = theme
-    document.body.dataset.theme = theme
-  },
+  (theme) => applyTheme(theme),
   { immediate: true },
 )
 
@@ -82,6 +87,10 @@ onMounted(async () => {
       <div class="text-sm text-(--text-muted)">{{ t('graph.loading') }}</div>
     </div>
 
-    <BaseToastRegion :toasts="uiStore.toasts" @dismiss="uiStore.removeToast" />
+    <BaseToastRegion
+      :toasts="uiStore.toasts"
+      :labels="toastLabels"
+      @dismiss="uiStore.removeToast"
+    />
   </div>
 </template>

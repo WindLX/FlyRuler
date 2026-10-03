@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "nodeModulesDir": "auto",
   "imports": {
     "hono": "jsr:@hono/hono",
@@ -12,6 +12,12 @@
     "@/utils/path": "./src/utils/path.ts",
     "@/": "./src/",
     "dagre": "npm:dagre@^0.8.5",
+    // 共享 UI 层位于本应用目录之外，Deno 需要显式映射：`@ui` 指向共享层入口，`@ui/` 指向其源码目录。
+    "@ui": "../ui/src/index.ts",
+    "@ui/": "../ui/src/",
+    // 共享 UI 层的源码 import vue/pinia，Deno 从 ui/src 向上找不到 node_modules，因此在此登记依赖。
+    "pinia": "npm:pinia@^3.0.4",
+    "vue": "npm:vue@^3.5.34",
   },
   "tasks": {
     "dev": "deno run --allow-read --allow-net server/cli.ts",

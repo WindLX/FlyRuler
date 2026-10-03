@@ -1,16 +1,21 @@
 <script setup lang="ts">
-// 本文件职责：渲染右下角浮层提示列表并支持逐条关闭。
+// 本文件职责：渲染浮层提示列表并支持逐条关闭。
+//
+// 文案不写死在组件里：语气标签与关闭按钮的无障碍标签都由消费方以 `labels` 传入，
+// 这样 Graph 与 Plot 各自维护自己的多语言文案，而视觉与交互共用一份实现。
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-vue-next'
-import { useI18n } from 'vue-i18n'
-import type { ToastItem } from '@/types'
+import type { ToastItem } from '../composables/useUiChrome'
+import type { ToastLabels } from '../types'
 
 /**
  * 组件对外属性。
  *
  * @property toasts 待显示的浮层提示列表，由界面 store 维护。
+ * @property labels 语气标签与关闭按钮文案。
  */
 defineProps<{
   toasts: ToastItem[]
+  labels: ToastLabels
 }>()
 
 /**
@@ -21,8 +26,6 @@ defineProps<{
 defineEmits<{
   dismiss: [id: string]
 }>()
-
-const { t } = useI18n()
 
 function toneClass(tone?: ToastItem['tone']) {
   if (tone === 'success') {
@@ -42,13 +45,6 @@ function iconClass(tone?: ToastItem['tone']) {
   if (tone === 'warning') return 'text-(--warning)'
   if (tone === 'danger') return 'text-(--danger)'
   return 'text-(--accent)'
-}
-
-function toneLabel(tone?: ToastItem['tone']) {
-  if (tone === 'success') return t('toast.success')
-  if (tone === 'warning') return t('toast.warning')
-  if (tone === 'danger') return t('toast.danger')
-  return t('toast.info')
 }
 </script>
 
@@ -74,7 +70,15 @@ function toneLabel(tone?: ToastItem['tone']) {
             </div>
             <div class="space-y-1">
               <p class="text-[11px] font-semibold tracking-[0.12em] text-(--text-muted) uppercase">
-                {{ toneLabel(toast.tone) }}
+                {{
+                  toast.tone === 'success'
+                    ? labels.success
+                    : toast.tone === 'warning'
+                      ? labels.warning
+                      : toast.tone === 'danger'
+                        ? labels.danger
+                        : labels.info
+                }}
               </p>
               <p class="text-sm font-semibold text-(--text-primary)">
                 {{ toast.title }}
@@ -86,7 +90,7 @@ function toneLabel(tone?: ToastItem['tone']) {
           </div>
           <button
             class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-transparent text-(--text-muted) transition hover:border-(--border-color) hover:bg-(--panel-muted) hover:text-(--text-primary)"
-            :aria-label="t('toast.close')"
+            :aria-label="labels.close"
             @click="$emit('dismiss', toast.id)"
           >
             <X class="h-4 w-4" />

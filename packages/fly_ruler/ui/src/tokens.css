@@ -1,0 +1,81 @@
+/*
+ * 模块职责：FlyRuler Graph 与 Plot 共用的设计 Token，是两端配色、字体与阴影的唯一事实源。
+ *
+ * 浅色值定义在 `:root`，深色覆盖定义在 `[data-theme='dark']`；消费方只需在入口样式中
+ * 相对引入本文件，再由界面代码写入 `document.documentElement.dataset.theme` 切换主题。
+ */
+
+:root {
+  color-scheme: light;
+  --font-ui:
+    'Fira Sans', 'Segoe UI', 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'Noto Sans CJK SC', 'Source Han Sans SC', 'Hiragino Sans GB', 'WenQuanYi Micro Hei',
+    'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Fira Code', 'SFMono-Regular', 'JetBrains Mono', 'Cascadia Code', monospace;
+  --shell-bg: #e7eaee;
+  --workspace-bg: #eef1f4;
+  --panel-bg: #f7f8fa;
+  --panel-muted: #f2f4f7;
+  --panel-elevated: #fbfcfd;
+  --dock-bg: #f4f6f8;
+  --card-bg: #ffffff;
+  --card-bg-soft: #f7f8fa;
+  --border-color: #cfd6df;
+  --border-strong: #b8c2ce;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #526173;
+  --text-disabled: #7f8a98;
+  --accent: #1666c5;
+  --accent-strong: #0d56a8;
+  --accent-soft: #d9e8fb;
+  /* 高亮的三个层级：主高亮的描边用 --accent，主高亮外环用 --accent-ring，
+     关联项的描边用 --accent-muted、外环用 --accent-halo；两端的选中态共用。 */
+  --accent-ring: rgba(22, 102, 197, 0.45);
+  --accent-halo: rgba(22, 102, 197, 0.2);
+  --accent-muted: rgba(22, 102, 197, 0.62);
+  --success: #1f8f53;
+  --warning: #b66b0f;
+  --danger: #c73a42;
+  --node-block: #1666c5;
+  --node-subsystem: #a45f0b;
+  --node-expression: #526173;
+  --node-effect: #087f72;
+  --node-jacobian: #7347b8;
+  --shadow-elevated: 0 3px 10px rgba(15, 23, 42, 0.08);
+  --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --shell-bg: #14181d;
+  --workspace-bg: #191e24;
+  --panel-bg: #212730;
+  --panel-muted: #1b2129;
+  --panel-elevated: #252c35;
+  --dock-bg: #1f252d;
+  --card-bg: #252d37;
+  --card-bg-soft: #2a3340;
+  --border-color: #3b4654;
+  --border-strong: #4c596a;
+  --text-primary: #edf2f7;
+  --text-secondary: #ced6df;
+  --text-muted: #98a4b3;
+  --text-disabled: #748092;
+  --accent: #4b92f0;
+  --accent-strong: #357edc;
+  --accent-soft: rgba(75, 146, 240, 0.18);
+  --accent-ring: rgba(75, 146, 240, 0.5);
+  --accent-halo: rgba(75, 146, 240, 0.24);
+  --accent-muted: rgba(75, 146, 240, 0.68);
+  --success: #38a169;
+  --warning: #d69e2e;
+  --danger: #fc8181;
+  --node-block: #66a7ff;
+  --node-subsystem: #e5ad48;
+  --node-expression: #aab6c5;
+  --node-effect: #47c7b5;
+  --node-jacobian: #b89af4;
+  --shadow-elevated: 0 3px 10px rgba(0, 0, 0, 0.25);
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.15);
+}

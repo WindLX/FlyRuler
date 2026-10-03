@@ -22,9 +22,7 @@ const props = defineProps<{
 const inputs = computed(() => props.data.ports?.filter((p) => p.kind === 'input') ?? [])
 const outputs = computed(() => props.data.ports?.filter((p) => p.kind === 'output') ?? [])
 const states = computed(() => props.data.ports?.filter((p) => p.kind === 'state') ?? [])
-const discreteStates = computed(
-  () => props.data.ports?.filter((p) => p.kind === 'discrete_state') ?? [],
-)
+const discreteStates = computed(() => props.data.ports?.filter((p) => p.kind === 'dstate') ?? [])
 const params = computed(() => props.data.ports?.filter((p) => p.kind === 'param') ?? [])
 </script>
 
@@ -110,7 +108,7 @@ const params = computed(() => props.data.ports?.filter((p) => p.kind === 'param'
         <span
           class="shrink-0 rounded bg-(--warning)/10 px-1 py-px text-[10px] font-semibold text-(--warning)"
         >
-          {{ port.kind === 'discrete_state' ? 'XD' : 'X' }}
+          {{ port.kind === 'dstate' ? 'XD' : 'X' }}
         </span>
         <span class="flex-1 truncate text-(--text-muted)">{{ port.name }}</span>
         <span class="shrink-0 font-mono text-[9px] text-(--text-disabled)"

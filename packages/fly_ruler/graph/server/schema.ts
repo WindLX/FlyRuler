@@ -24,7 +24,7 @@ export interface PortDecl {
   /** 数值类型；`Float` 为浮点向量，`Bool` 为布尔量。 */
   dtype: "Float" | "Bool";
   /** 端口类别，决定它在界面上的连接与展示方式。 */
-  kind: "input" | "output" | "state" | "discrete_state" | "param";
+  kind: "input" | "output" | "state" | "dstate" | "param";
   /** 面向使用者的说明文本，可为空串。 */
   description: string;
   /** 物理单位；无量纲时为空串。 */

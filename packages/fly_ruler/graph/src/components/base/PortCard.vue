@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// 本文件职责：统一的端口卡片。块的端口分组、子系统的暴露端口列表与连接检视的
-// 两端都复用同一份排版，因为它们描述的是同一件事。
+// 本文件职责：Graph 的端口卡片。排版由共享 UI 层的 `MetaCard` 提供（五段式：类别、标题行、
+// 标签行、描述、默认值），这里只把 IR 端口声明映射成卡片字段。块的端口分组、子系统的暴露
+// 端口列表与连接检视的两端都复用本组件，因为它们描述的是同一件事。
+import { computed } from 'vue'
+import { MetaCard, type MetaChip } from '@ui'
 import type { PortData } from '@/types'
-import { formatIrValue, isComplexIrValue } from '@/utils/payload'
 
 /**
  * 组件对外属性。
@@ -13,56 +15,45 @@ import { formatIrValue, isComplexIrValue } from '@/utils/payload'
  * @property portRef 端口引用，例如 `system::u`；缺省时不渲染。
  * @property fallbackDescription 描述为空时展示的兜底文本，缺省不渲染描述行。
  */
-defineProps<{
+const props = defineProps<{
   name: string
   port?: PortData | null
   label?: string
   portRef?: string
   fallbackDescription?: string
 }>()
+
+/**
+ * 端口的数据类型、维度、单位与流形，按信息密度从高到低排列。
+ *
+ * @returns 供 `MetaCard` 渲染的小标签；没有端口声明时为空数组。
+ */
+const chips = computed<MetaChip[]>(() => {
+  const port = props.port
+  if (!port) return []
+  const items: MetaChip[] = [
+    { text: port.dtype, mono: true },
+    { text: `[${port.dim?.join(',') || '-'}]`, mono: true },
+  ]
+  if (port.unit) items.push({ text: port.unit })
+  if (port.manifold) {
+    items.push({
+      text: port.representation ? `${port.manifold} / ${port.representation}` : port.manifold,
+      tone: 'warning',
+    })
+  }
+  return items
+})
 </script>
 
 <template>
-  <div class="rounded border border-(--border-color) bg-(--card-bg) px-2 py-1">
-    <div v-if="label" class="text-[10px] font-semibold text-(--text-disabled) uppercase">
-      {{ label }}
-    </div>
-    <div class="flex min-w-0 flex-wrap items-baseline gap-1.5">
-      <span class="text-[11px] font-medium wrap-anywhere text-(--text-primary)">{{ name }}</span>
-      <span v-if="portRef" class="font-mono text-[10px] wrap-anywhere text-(--text-muted)">{{
-        portRef
-      }}</span>
-    </div>
-    <div v-if="port" class="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
-      <span class="font-mono text-[10px] text-(--text-disabled)">{{ port.dtype }}</span>
-      <span class="font-mono text-[10px] text-(--text-disabled)"
-        >[{{ port.dim?.join(',') || '-' }}]</span
-      >
-      <span v-if="port.unit" class="text-[10px] text-(--text-muted)">{{ port.unit }}</span>
-      <span
-        v-if="port.manifold"
-        class="rounded bg-(--warning)/10 px-1 py-px text-[10px] text-(--warning)"
-        >{{ port.manifold
-        }}<template v-if="port.representation"> / {{ port.representation }}</template></span
-      >
-    </div>
-    <div
-      v-if="port?.description || fallbackDescription"
-      class="mt-0.5 text-[10px] leading-4 wrap-anywhere text-(--text-muted)"
-    >
-      {{ port?.description || fallbackDescription }}
-    </div>
-    <div v-if="port?.default_value !== undefined" class="mt-0.5">
-      <pre
-        v-if="isComplexIrValue(port.default_value)"
-        class="max-h-36 overflow-y-auto rounded bg-(--card-bg-soft) p-1.5 font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-secondary)"
-        >{{ formatIrValue(port.default_value) }}</pre
-      >
-      <code
-        v-else
-        class="inline-block max-w-full rounded bg-(--card-bg-soft) px-1 py-px font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-muted)"
-        >= {{ formatIrValue(port.default_value) }}</code
-      >
-    </div>
-  </div>
+  <MetaCard
+    :label="label"
+    :title="name"
+    :subtitle="portRef"
+    :chips="chips"
+    :description="port?.description"
+    :fallback-description="fallbackDescription"
+    :default-value="port?.default_value"
+  />
 </template>

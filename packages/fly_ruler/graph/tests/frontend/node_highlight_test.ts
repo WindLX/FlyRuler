@@ -16,9 +16,15 @@ import type {
 } from "../../src/types/index.ts";
 
 const SOURCE_ROOT = new URL("../../src/", import.meta.url);
+/** 共享 UI 层的源码根，用于断言卡片排版确实来自共享层。 */
+const SHARED_ROOT = new URL("../../../ui/src/", import.meta.url);
 
 function readSource(relative: string): string {
   return Deno.readTextFileSync(new URL(relative, SOURCE_ROOT));
+}
+
+function readSharedSource(relative: string): string {
+  return Deno.readTextFileSync(new URL(relative, SHARED_ROOT));
 }
 
 function portDecl(
@@ -137,7 +143,12 @@ Deno.test("inspector renders connection endpoints with the shared port card", ()
   );
   assert(!inspector.includes("{{ row.port }} · {{ row.ref }}"));
 
+  // 卡片排版已抽到共享 UI 层：Graph 侧只把 IR 端口字段映射给共享卡片。
   const card = readSource("components/base/PortCard.vue");
+  assert(card.includes("MetaCard"), "PortCard 应复用共享 UI 层的 MetaCard");
+  assert(card.includes("from '@ui'"), "PortCard 应从 '@ui' 取共享卡片");
+
+  const sharedCard = readSharedSource("components/MetaCard.vue");
   for (
     const className of [
       "border-(--border-color)",
@@ -149,8 +160,8 @@ Deno.test("inspector renders connection endpoints with the shared port card", ()
     ]
   ) {
     assert(
-      card.includes(className),
-      `PortCard 应保留共享卡片样式 ${className}`,
+      sharedCard.includes(className),
+      `共享卡片应保留样式 ${className}`,
     );
   }
 });

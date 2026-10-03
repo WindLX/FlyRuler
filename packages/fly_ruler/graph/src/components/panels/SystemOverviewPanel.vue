@@ -20,7 +20,7 @@ type OverviewBlock = BlockData & {
 }
 
 /** 概览面板支持的变量类别。 */
-type VariableKind = 'state' | 'discrete_state' | 'param'
+type VariableKind = 'state' | 'dstate' | 'param'
 
 const { t } = useI18n()
 const systemStore = useSystemStore()
@@ -116,7 +116,7 @@ function edgeRowClass(edgeId: string) {
 
 function variableBadge(kind: VariableKind) {
   if (kind === 'state') return 'X'
-  if (kind === 'discrete_state') return 'XD'
+  if (kind === 'dstate') return 'XD'
   return 'P'
 }
 
@@ -343,8 +343,8 @@ function defaultPreview(value: unknown) {
             >
               <span
                 class="shrink-0 rounded px-1 py-px text-[9px] font-semibold"
-                :class="variableBadgeClass('discrete_state')"
-                >{{ variableBadge('discrete_state') }}</span
+                :class="variableBadgeClass('dstate')"
+                >{{ variableBadge('dstate') }}</span
               >
               <span class="min-w-0 flex-1 truncate text-(--text-muted)">{{ port.name }}</span>
               <span class="shrink-0 font-mono text-[9px] text-(--text-disabled)">{{

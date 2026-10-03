@@ -1,0 +1,7 @@
+set shell := ["bash", "-lc"]
+
+# 共享 UI 层是纯源码包：Token、全局样式类与基础组件，由 Graph/Plot 的 Vite 直接编译，
+# 没有独立构建产物，因此这里不重复声明 check/test。格式化、lint 与类型检查由两个消费方
+# 的 `just fmt` / `just check` 覆盖（graph/plot 的脚本都把 ../ui/src 列入扫描范围）。
+default:
+    @just --list
