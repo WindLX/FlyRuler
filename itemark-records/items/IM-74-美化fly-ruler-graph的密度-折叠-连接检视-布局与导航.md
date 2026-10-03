@@ -3,9 +3,9 @@ id: IM-74
 kind: work
 group: graph
 title: 美化fly-ruler-graph的密度、折叠、连接检视、布局与导航
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 按用户四轮反馈完成：密度基准收到 11px、左栏五栏目独立折叠并持久化、连接与 Jacobian 专属栏目及检视、布局高度模型重写与受控重排、store 驱动画布与侧栏双向高亮（新增 nodeHighlight.ts 三级高亮）、顶栏收到 44px 并新增 BaseButton xs 与自绘画布工具条、新增 BaseCombobox 与面包屑分层补全跳转、抽取并复用 PortCard 统一端口展示。用户已审阅通过。
+completion_evidence: graph 下 just check EXIT 0；just test 33 passed / 0 failed（含新增 tests/frontend/node_highlight_test.ts 5 例）；pnpm build 成功；提交 a0a6dfc（15 文件，+571/−195）；截图 build/IM-74-evidence/（仓库根，14 张，含 graph_before_*、graph_after_*、graph_round2_*）。
 ---
 
 ## 目标
@@ -46,3 +46,4 @@ completion_evidence: ''
 2026-10-04 顶栏收小到 44px（原约 64px）：min-h-14→min-h-9，铭牌去掉 40px logo 卡片与副标题、logo 24px，四个按钮改用新增的 BaseButton xs 尺寸；画布工具条自绘（去掉 @vue-flow/controls，改 lucide 图标 + .canvas-control 24px，新增适配画布与锁定节点位置并补 i18n）。
 2026-10-04 按用户三轮反馈（m15461）复用端口卡片：新增 src/components/base/PortCard.vue，块/子系统端口列表与连接/Jacobian 的源目标端点共用同一张卡片；systemStore 新增 resolvePortData/endpointPortData，连接检视现在能显示解析出的 dtype/dim/unit/manifold 与描述（实机：源 force system::force Float [3] Euclidean / 目标 force_body quat_body::force_body Float [3] N Euclidean Force in body frame）。
 2026-10-04 门禁与提交：新增 tests/frontend/node_highlight_test.ts（5 例）；packages/fly_ruler/graph 下 just check EXIT=0、just test 33 passed / 0 failed、pnpm build 成功；实机截图见 build/IM-74-evidence/graph_round2_*.png；提交 a0a6dfc（15 文件，+571/−195）。
+2026-10-03 用户审阅通过并确认 Q1–Q8（只改 graph、按名对齐数值不抽共享包、不抄配色）；本条置为 done，共享 UI 层与 plot 侧对齐作为后续工作项另行记录。
