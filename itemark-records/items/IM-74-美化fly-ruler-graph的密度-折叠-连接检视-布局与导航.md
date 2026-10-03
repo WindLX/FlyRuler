@@ -34,7 +34,7 @@ completion_evidence: ''
 
 ## 当前下一步
 
-- 等用户审阅实机截图与交互结果；通过后提交 graph 改动并按 `packages/fly_ruler/graph` 门禁复核。
+- 等用户审阅二轮/三轮反馈的实机效果（顶栏高度、自绘工具条、统一高亮、连接检视端口卡片）。
 
 ## 进展
 
@@ -42,3 +42,7 @@ completion_evidence: ''
 - 2026-10-03 实现完成：密度基准 11px（`src/style.css` 的 body/按钮/topbar token）、左栏五栏目独立折叠并持久化到 localStorage（含全展开/全收起）、连接栏目分「输入到输出」/「Jacobian 依赖」两组、右栏新增连接与 Jacobian 检视、`useAutoLayout.ts` 高度模型重写为真实行高并在 `nodesInitialized` 后做一次测量校正、store 驱动画布与侧栏双向高亮、新增 `BaseCombobox.vue` 与面包屑分层补全/跳转。
 - 2026-10-03 门禁：`cd packages/fly_ruler/graph && just check` EXIT 0（prettier / eslint 仅 BaseCombobox 三条 require-default-prop warning / vue-tsc / deno fmt / deno lint / deno check）；`just test` EXIT 0，28 passed / 0 failed。
 - 2026-10-03 真机截图（gitignored `build/IM-74-evidence/`，同一 1600x1000 视口、同一 schema-3 产物）：改造前 `Sys/07fca54f`（quat_body 与 matrix_body 各 13 端口）重叠 1 处、161x74 px；改造后同产物重叠 0 处、两节点间距 62 px。稠密产物 `Root/379fd0ea`（13 模块 / 59 连接 / 24 端口）改造后 38 个节点重叠 0 处。另附 选中连接（左栏行 + 画布边 + 右栏属性联动）、面包屑候选（Root/ground）、子系统检视、折叠栏目 截图。
+2026-10-04 按用户二轮反馈（m15354）统一高亮层级：新增 src/utils/nodeHighlight.ts 与 --accent-ring/--accent-halo/--accent-muted token，四类节点与边共用同一套主/关联高亮类串；ExposedPortNode 的方向配色与高亮改为互斥，修掉「输入输出节点高亮太浅」（真因是两条 border-color 工具类互相竞争）。实机计算样式：选中 border rgb(22,102,197) + ring rgba(22,102,197,.45) 2px，关联 border rgba(22,102,197,.62) + ring rgba(22,102,197,.2) 2px，关联边 stroke 同色 2px、常态边 1px 灰。
+2026-10-04 顶栏收小到 44px（原约 64px）：min-h-14→min-h-9，铭牌去掉 40px logo 卡片与副标题、logo 24px，四个按钮改用新增的 BaseButton xs 尺寸；画布工具条自绘（去掉 @vue-flow/controls，改 lucide 图标 + .canvas-control 24px，新增适配画布与锁定节点位置并补 i18n）。
+2026-10-04 按用户三轮反馈（m15461）复用端口卡片：新增 src/components/base/PortCard.vue，块/子系统端口列表与连接/Jacobian 的源目标端点共用同一张卡片；systemStore 新增 resolvePortData/endpointPortData，连接检视现在能显示解析出的 dtype/dim/unit/manifold 与描述（实机：源 force system::force Float [3] Euclidean / 目标 force_body quat_body::force_body Float [3] N Euclidean Force in body frame）。
+2026-10-04 门禁与提交：新增 tests/frontend/node_highlight_test.ts（5 例）；packages/fly_ruler/graph 下 just check EXIT=0、just test 33 passed / 0 failed、pnpm build 成功；实机截图见 build/IM-74-evidence/graph_round2_*.png；提交 a0a6dfc（15 文件，+571/−195）。
