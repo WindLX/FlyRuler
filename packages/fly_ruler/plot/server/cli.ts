@@ -10,6 +10,7 @@ import { resolve } from "@std/path";
 import { createPlotApplication } from "./app.ts";
 import { watchCatalog } from "./watch.ts";
 import { clearCache, getCacheDir } from "./cache.ts";
+import { initializeScriptWorkspace } from "./script_assets.ts";
 import { DEFAULT_SCRIPT_TIMEOUT_MS } from "./script.ts";
 import pkg from "../version.json" with { type: "json" };
 
@@ -176,6 +177,27 @@ const cacheCommand = new Command()
     );
   });
 
+const scriptCommand = new Command()
+  .description("Create a local script workspace without starting a server")
+  .command("init")
+  .description(
+    "Write embedded plot-api.ts, comparison.ts and deno.json; preserve existing files",
+  )
+  .arguments("<directory:string>")
+  .action(async (_options, directory) => {
+    const destination = await initializeScriptWorkspace(directory);
+    console.log(
+      `${
+        green("✓")
+      } Script workspace initialized with fr-plot ${version}: ${destination}`,
+    );
+    console.log("  Files: plot-api.ts, comparison.ts, deno.json");
+    console.log("  Check: cd <directory> && deno task check");
+    console.log(
+      "  Run: fr-plot serve --data-dir <results> --script <directory>/comparison.ts",
+    );
+  });
+
 new Command()
   .name("fr-plot")
   .version(version)
@@ -185,4 +207,5 @@ new Command()
   .default("serve")
   .command("serve", serveCommand)
   .command("cache", cacheCommand)
+  .command("script", scriptCommand)
   .parse(Deno.args);

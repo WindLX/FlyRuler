@@ -5,7 +5,7 @@
  * 关联状态分三档：`exact`（唯一命中）、`inferred`（按类别与执行顺序推断）、
  * `unlinked`（未关联到编译产物）。未关联时给出显式说明，绝不静默。
  */
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { MetaCard, type MetaChip } from '@ui'
@@ -21,6 +21,13 @@ const props = defineProps<{
 
 const artifacts = useArtifactStore()
 const { t } = useI18n()
+watch(
+  () => props.sourceId,
+  (id) => {
+    void artifacts.ensure(id)
+  },
+  { immediate: true },
+)
 
 const port = computed(() => artifacts.portFor(props.sourceId, props.column))
 const confidence = computed(() => artifacts.confidenceFor(props.sourceId, props.column))
@@ -48,12 +55,12 @@ const chips = computed<MetaChip[]>(() => {
 })
 
 const title = computed(() => port.value?.name ?? props.column)
-const description = computed(() => port.value?.description ?? t('inspector.portUnlinkedHint'))
+const description = computed(() => port.value?.description)
 </script>
 
 <template>
   <MetaCard
-    :label="t('inspector.portDetails')"
+    density="comfortable"
     :title="title"
     :subtitle="port?.path"
     :chips="chips"
@@ -61,25 +68,12 @@ const description = computed(() => port.value?.description ?? t('inspector.portU
     :default-value="port?.default_value"
   >
     <template #extra>
-      <p class="mt-1 flex items-center gap-1 text-[10px]">
-        <span
-          class="rounded px-1 py-px font-semibold"
-          :class="{
-            'bg-(--accent-soft) text-(--accent)': confidence === 'exact',
-            'bg-(--warning)/10 text-(--warning)': confidence === 'inferred',
-            'bg-(--card-bg-soft) text-(--text-disabled)': confidence === 'unlinked',
-          }"
-        >
-          {{ t(`sourceLibrary.confidence.${confidence}`) }}
-        </span>
-        <span v-if="confidence === 'inferred'" class="text-(--text-muted)">
-          {{ t('inspector.portInferred') }}
-        </span>
-        <span v-else-if="confidence === 'unlinked'" class="text-(--text-muted)">
-          {{ t('inspector.portUnlinkedHint') }}
-        </span>
-        <span v-else-if="!port" class="text-(--text-muted)">{{ t('inspector.portMissing') }}</span>
-      </p>
+      <span
+        v-if="confidence !== 'exact'"
+        class="text-(--text-muted)"
+        :title="t('inspector.portInferred')"
+        >{{ t(`sourceLibrary.confidence.${confidence}`) }}</span
+      >
     </template>
   </MetaCard>
 </template>

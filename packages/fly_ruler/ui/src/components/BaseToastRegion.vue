@@ -54,11 +54,11 @@ function iconClass(tone?: ToastItem['tone']) {
       <div
         v-for="toast in toasts"
         :key="toast.id"
-        class="pointer-events-auto rounded-md border px-3 py-3 shadow-(--shadow-elevated)"
+        class="toast-card pointer-events-auto rounded-md border px-3 py-3 shadow-(--shadow-elevated)"
         :class="toneClass(toast.tone)"
       >
         <div class="flex items-start justify-between gap-3">
-          <div class="flex items-start gap-3">
+          <div class="flex min-w-0 flex-1 items-start gap-3">
             <div
               class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-(--panel-muted)"
               :class="iconClass(toast.tone)"
@@ -68,7 +68,7 @@ function iconClass(tone?: ToastItem['tone']) {
               <AlertCircle v-else-if="toast.tone === 'danger'" class="h-4 w-4" />
               <Info v-else class="h-4 w-4" />
             </div>
-            <div class="space-y-1">
+            <div class="min-w-0 flex-1 space-y-1">
               <p class="text-[11px] font-semibold tracking-[0.12em] text-(--text-muted) uppercase">
                 {{
                   toast.tone === 'success'
@@ -80,10 +80,10 @@ function iconClass(tone?: ToastItem['tone']) {
                         : labels.info
                 }}
               </p>
-              <p class="text-sm font-semibold text-(--text-primary)">
+              <p class="toast-text text-sm font-semibold text-(--text-primary)">
                 {{ toast.title }}
               </p>
-              <p v-if="toast.description" class="text-sm text-(--text-secondary)">
+              <p v-if="toast.description" class="toast-text text-sm text-(--text-secondary)">
                 {{ toast.description }}
               </p>
             </div>
@@ -100,3 +100,14 @@ function iconClass(tone?: ToastItem['tone']) {
     </div>
   </teleport>
 </template>
+
+<style scoped>
+.toast-card {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+.toast-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+</style>

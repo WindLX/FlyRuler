@@ -8,6 +8,7 @@ import { translate } from '@/i18n'
 import type { ChartCurveStyle, ChartViewState, ChartModel } from '@/types'
 import { formatNumericValue } from '@/utils/format'
 import { useCatalogStore } from '@/stores/catalogStore'
+import { useUiStore } from '@/stores/uiStore'
 import { useSeriesStore } from '@/stores/seriesStore'
 
 /**
@@ -24,8 +25,14 @@ export function useChartOptionBuilder(
 ) {
   const seriesStore = useSeriesStore()
   const catalog = useCatalogStore()
+  const ui = useUiStore()
 
   return computed(() => {
+    // CSS token 是配色事实源；显式读取主题让 canvas option 在切换时重算。
+    void ui.theme
+    const tokens = getComputedStyle(document.documentElement)
+    const foreground = tokens.getPropertyValue('--text-secondary').trim()
+    const border = tokens.getPropertyValue('--border-color').trim()
     const currentViewState = viewState()
     const currentPanel = panel()
     const series: LineSeriesOption[] = curveStyles()
@@ -52,6 +59,7 @@ export function useChartOptionBuilder(
           {
             name: style.alias || `${run.name} · ${curveRef.column}`,
             type: 'line',
+            yAxisIndex: style.axis === 'right' ? 1 : 0,
             data: curveData.points.map(([time, value]) => [time - anchor + rule.offset, value]),
             showSymbol: false,
             sampling: 'lttb',
@@ -70,18 +78,29 @@ export function useChartOptionBuilder(
         ]
       })
 
+    const hasRightAxis = curveStyles().some((style) => style.visible && style.axis === 'right')
     const option: EChartsOption = {
-      legend: { selectedMode: false, show: currentPanel?.legend !== false, top: 0 },
+      legend: {
+        selectedMode: false,
+        show: currentPanel?.legend !== false,
+        bottom: 4,
+        textStyle: { fontSize: 12, color: foreground },
+      },
       animation: false,
+      textStyle: { color: foreground },
       grid: {
-        top: currentPanel?.legend !== false ? 30 : 12,
+        top: 16,
         right: 15,
-        bottom: 35,
+        bottom: currentPanel?.legend !== false ? 70 : 48,
         left: 5,
         containLabel: true,
       },
       tooltip: {
         trigger: 'axis',
+        renderMode: 'html',
+        backgroundColor: 'var(--card-bg)',
+        borderColor: 'var(--border-color)',
+        textStyle: { color: 'var(--text-primary)' },
         axisPointer: {
           type: 'cross',
           label: {
@@ -121,50 +140,46 @@ export function useChartOptionBuilder(
       xAxis: {
         type: 'value',
         name: currentPanel?.xLabel,
+        nameLocation: 'middle',
+        nameGap: 28,
         axisPointer: { show: true },
         axisLabel: {
           formatter: (value: number) => formatNumericValue(value),
+          color: foreground,
         },
         splitLine: {
           lineStyle: {
-            color: 'rgba(148, 163, 184, 0.12)',
+            color: border,
           },
         },
       },
-      yAxis: {
-        type: 'value',
-        name: currentPanel?.yLabel,
-        min: currentPanel?.yMin,
-        max: currentPanel?.yMax,
-        scale: true,
-        axisLabel: {
-          formatter: (value: number) => formatNumericValue(value),
+      yAxis: [
+        {
+          type: 'value',
+          name: currentPanel?.yLabel,
+          min: currentPanel?.yMin,
+          max: currentPanel?.yMax,
+          scale: true,
+          axisLabel: { formatter: formatNumericValue, color: foreground },
+          splitLine: { lineStyle: { color: border } },
         },
-        splitLine: {
-          lineStyle: {
-            color: 'rgba(148, 163, 184, 0.12)',
-          },
+        {
+          type: 'value',
+          position: 'right',
+          show: hasRightAxis,
+          name: currentPanel?.yRightLabel,
+          min: currentPanel?.yRightMin,
+          max: currentPanel?.yRightMax,
+          scale: true,
+          axisLabel: { formatter: formatNumericValue, color: foreground },
+          splitLine: { show: false },
         },
-      },
+      ],
       dataZoom: [
         {
           type: 'inside',
           zoomOnMouseWheel: true,
           moveOnMouseMove: true,
-          startValue: currentViewState?.zoomStartValue ?? undefined,
-          endValue: currentViewState?.zoomEndValue ?? undefined,
-        },
-        {
-          type: 'slider',
-          bottom: 12,
-          height: 18,
-          borderColor: 'transparent',
-          fillerColor: 'rgba(56, 189, 248, 0.18)',
-          backgroundColor: 'rgba(148, 163, 184, 0.08)',
-          handleStyle: {
-            color: '#38BDF8',
-            borderColor: '#38BDF8',
-          },
           startValue: currentViewState?.zoomStartValue ?? undefined,
           endValue: currentViewState?.zoomEndValue ?? undefined,
         },

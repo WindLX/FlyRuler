@@ -25,6 +25,7 @@ export type ArtifactUiStatus = 'idle' | 'loading' | 'exact' | 'inferred' | 'unli
  * `rootOverrides` 每个数据源的产物根覆盖（随视图往返，键为数据源 id）。
  */
 export const useArtifactStore = defineStore('artifact', () => {
+  let generation = 0
   const resolutions = ref<Record<string, ArtifactResolution | undefined>>({})
   const portsBySource = ref<Record<string, ArtifactPort[]>>({})
   const matchesBySource = ref<Record<string, Record<string, ColumnPortMatch>>>({})
@@ -133,28 +134,28 @@ export const useArtifactStore = defineStore('artifact', () => {
       return
     }
 
+    const captured = generation
     pendingBySource.value = { ...pendingBySource.value, [sourceId]: true }
     errorBySource.value = { ...errorBySource.value, [sourceId]: undefined }
     try {
       const resolution = await resolveArtifact(sourceId)
+      const payload =
+        resolution.status === 'unlinked'
+          ? { ports: [], columns: {} }
+          : await getArtifactPorts(sourceId)
+      if (captured !== generation) return
       resolutions.value = { ...resolutions.value, [sourceId]: resolution }
-
-      if (resolution.status === 'unlinked') {
-        portsBySource.value = { ...portsBySource.value, [sourceId]: [] }
-        matchesBySource.value = { ...matchesBySource.value, [sourceId]: {} }
-        return
-      }
-
-      const payload = await getArtifactPorts(sourceId)
       portsBySource.value = { ...portsBySource.value, [sourceId]: payload.ports }
       matchesBySource.value = { ...matchesBySource.value, [sourceId]: payload.columns }
     } catch (cause) {
+      if (captured !== generation) return
       errorBySource.value = {
         ...errorBySource.value,
         [sourceId]: cause instanceof Error ? cause.message : translate('errors.loadArtifact'),
       }
     } finally {
-      pendingBySource.value = { ...pendingBySource.value, [sourceId]: false }
+      if (captured === generation)
+        pendingBySource.value = { ...pendingBySource.value, [sourceId]: false }
     }
   }
 
@@ -164,6 +165,7 @@ export const useArtifactStore = defineStore('artifact', () => {
    * 产物根覆盖属于视图内容而非缓存，因此不在这里清空。
    */
   function reset(): void {
+    generation++
     resolutions.value = {}
     portsBySource.value = {}
     matchesBySource.value = {}

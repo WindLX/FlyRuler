@@ -109,3 +109,41 @@ describe('artifact store', () => {
     expect(store.rootOverrides).toEqual({ 'a.parquet': '/custom/artifacts' })
   })
 })
+
+it('retries a failed port query without caching a partial resolution', async () => {
+  setActivePinia(createPinia())
+  resolveArtifact.mockReset()
+  getArtifactPorts.mockReset()
+  resolveArtifact.mockResolvedValue({ status: 'exact', warnings: [] })
+  getArtifactPorts
+    .mockRejectedValueOnce(new Error('ports unavailable'))
+    .mockResolvedValueOnce(exactMatch)
+  const store = useArtifactStore()
+  await store.ensure('retry.parquet')
+  expect(store.resolutions['retry.parquet']).toBeUndefined()
+  await store.ensure('retry.parquet')
+  expect(store.portFor('retry.parquet', 'y:position')?.unit).toBe('m')
+})
+
+it('does not restore old artifact responses after reset', async () => {
+  setActivePinia(createPinia())
+  resolveArtifact.mockReset()
+  getArtifactPorts.mockReset()
+  resolveArtifact.mockResolvedValue({ status: 'exact', warnings: [] })
+  let deliver!: (value: typeof exactMatch) => void
+  getArtifactPorts.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        deliver = resolve
+      }),
+  )
+  const store = useArtifactStore()
+  const old = store.ensure('old.parquet')
+  await Promise.resolve()
+  store.reset()
+  deliver(exactMatch)
+  await old
+  expect(store.resolutions).toEqual({})
+  expect(store.portsBySource).toEqual({})
+  expect(store.pendingBySource).toEqual({})
+})

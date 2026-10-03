@@ -8,7 +8,7 @@
 import { createUiChromeStore } from '@ui/composables/useUiChrome.ts'
 
 /** 检查器右侧面板的四个分区，顺序即渲染顺序。 */
-export const PANEL_SECTION_IDS = ['chart', 'curves', 'script', 'export'] as const
+export const PANEL_SECTION_IDS = ['chart', 'axes', 'curves'] as const
 
 /** 检查器分区 id。 */
 export type PanelSectionId = (typeof PANEL_SECTION_IDS)[number]
@@ -23,5 +23,7 @@ export const useUiStore = createUiChromeStore<PanelSectionId>({
   id: 'ui',
   storagePrefix: 'fr-plot',
   sectionIds: PANEL_SECTION_IDS,
-  defaultRightPanelOpen: false,
+  defaultRightPanelOpen: true,
+  defaultLeftPanelWidth: 280,
+  defaultRightPanelWidth: 320,
 })

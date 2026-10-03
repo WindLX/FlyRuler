@@ -6,7 +6,7 @@
  * 选中态分三档：默认（悬停浅底）、选中（共享主色描边）、编辑中（本图正在右栏编辑）。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Eye, Link2, LineChart, Maximize2, Trash2, Unlink } from 'lucide-vue-next'
+import { Link2, LineChart, Maximize2, Trash2, Unlink } from 'lucide-vue-next'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart as EchartsLineChart } from 'echarts/charts'
@@ -21,10 +21,8 @@ import VChart from 'vue-echarts'
 import { useI18n } from 'vue-i18n'
 
 import { BaseButton, BaseEmptyState, highlightClass } from '@ui'
-import ChartLegend from './ChartLegend.vue'
 
 import { useChartOptionBuilder } from '@/composables/useChartOptionBuilder'
-import { useChartSeriesFormatter } from '@/composables/useChartSeriesFormatter'
 import { useChartSync } from '@/composables/useChartSync'
 import { useSeriesStore } from '@/stores/seriesStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -102,7 +100,6 @@ const chartOption = useChartOptionBuilder(
   () => chart.value?.viewState,
   () => chart.value,
 )
-const { legendItems } = useChartSeriesFormatter(() => curveStyles.value)
 useChartSync(chartRef, () => chartStore.syncCharts && chart.value?.linked !== false)
 
 watch(
@@ -203,15 +200,6 @@ function requestRemove(): void {
 }
 
 /** 切换右侧检查器：当前图表已选中且面板展开时收起，否则选中本图并展开。 */
-function toggleInspector(): void {
-  if (isSelected.value && uiStore.rightPanelOpen) {
-    uiStore.setRightPanelOpen(false)
-    return
-  }
-
-  chartStore.selectChart(props.chartId)
-  uiStore.setRightPanelOpen(true)
-}
 
 /** 切换本图是否参与多图联动（`linked` 是图表自身的字段，不是缩放状态）。 */
 function toggleLinked(): void {
@@ -259,14 +247,12 @@ function onDataZoom(_event: unknown) {
     :class="[cardClass, { 'chart-card-pulse': pulsing }]"
     @click="onCardClick"
   >
-    <header
-      class="flex items-center justify-between gap-2 border-b border-(--border-color) bg-(--card-bg-soft) px-2 py-1.5"
-    >
+    <header class="chart-heading">
       <div class="min-w-0">
-        <h3 class="truncate text-[11px] font-semibold text-(--text-primary)">
+        <h3 class="chart-heading-title">
           {{ chart?.title }}
         </h3>
-        <p class="mt-0.5 truncate text-[10px] text-(--text-muted)">
+        <p class="chart-heading-count">
           {{ t('common.curvesCount', { count: visibleSeriesCount }) }} · {{ rowCountText }}
         </p>
       </div>
@@ -281,16 +267,6 @@ function onDataZoom(_event: unknown) {
         >
           <Link2 v-if="isLinked" :size="12" />
           <Unlink v-else :size="12" />
-        </BaseButton>
-        <BaseButton
-          size="xs"
-          icon-only
-          tone="ghost"
-          :aria-label="t('chart.inspect')"
-          :title="t('chart.inspect')"
-          @click.stop="toggleInspector"
-        >
-          <Eye :size="12" />
         </BaseButton>
         <BaseButton
           size="xs"
@@ -324,20 +300,15 @@ function onDataZoom(_event: unknown) {
         class="h-full w-full"
         @datazoom="onDataZoom"
       />
-      <BaseEmptyState
-        v-else-if="!hasVisibleSeries"
-        :title="t('chart.emptyTitle')"
-        :description="t('chart.addCurveHint')"
-      >
+      <BaseEmptyState v-else-if="!hasVisibleSeries" :title="t('chart.emptyTitle')" description="">
         <template #icon>
           <LineChart class="text-(--text-muted)" :size="20" />
         </template>
       </BaseEmptyState>
     </div>
 
-    <footer class="space-y-1.5 border-t border-(--border-color) bg-(--card-bg-soft) px-2 py-1.5">
+    <footer v-if="seriesStore.error" class="border-t border-(--border-color) px-3 py-2">
       <p v-if="seriesStore.error" class="text-[10px] text-(--danger)">{{ seriesStore.error }}</p>
-      <ChartLegend v-if="chart?.legend !== false" :items="legendItems" />
     </footer>
   </article>
 </template>

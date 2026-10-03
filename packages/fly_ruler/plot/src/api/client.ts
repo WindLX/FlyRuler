@@ -7,12 +7,11 @@ import type {
   SeriesQueryRequest,
   SeriesQueryResponse,
   PlotView,
+  ScriptFile,
   WorkspaceLoad,
   PlotResult,
   ArtifactResolution,
   ArtifactPortsResponse,
-  TemplateSummary,
-  TemplateRecord,
 } from '@/types'
 import { translate } from '@/i18n'
 
@@ -101,11 +100,13 @@ export function saveWorkspace(snapshot: PlotView): Promise<{ status: 'ok' }> {
 }
 
 /** 读取服务端启动脚本的自动执行结果（`GET /api/script/startup`）。 */
-export function getStartupScript(): Promise<{
-  path?: string
-  result?: PlotResult
-  error?: string
-}> {
+export function getStartupScript(): Promise<
+  {
+    path?: string
+    result?: PlotResult
+    error?: string
+  } & ScriptRunOutcome
+> {
   return apiFetch('/script/startup')
 }
 
@@ -116,10 +117,10 @@ export function getStartupScript(): Promise<{
  * @param timeoutMs 超时毫秒数，省略时使用服务端默认值（60 秒）。
  * @returns 视图结果与子进程诊断信息。
  */
-export function runScript(path: string, timeoutMs?: number): Promise<ScriptRunOutcome> {
+export function runScript(path?: string, timeoutMs?: number): Promise<ScriptRunOutcome> {
   return apiFetch('/script/run', {
     method: 'POST',
-    body: JSON.stringify(timeoutMs === undefined ? { path } : { path, timeoutMs }),
+    body: JSON.stringify({ path, timeoutMs }),
   })
 }
 
@@ -150,27 +151,14 @@ export function getArtifactPorts(sourceId: string): Promise<ArtifactPortsRespons
   return apiFetch<ArtifactPortsResponse>(`/artifact/ports?sourceId=${encodeURIComponent(sourceId)}`)
 }
 
-/** 列出服务端具名模板（`GET /api/templates`）。 */
-export function getTemplates(): Promise<TemplateSummary[]> {
-  return apiFetch<TemplateSummary[]>('/templates')
-}
-
-/** 读取单个模板内容（`GET /api/templates?slug=`）。 */
-export function getTemplate(slug: string): Promise<TemplateRecord> {
-  return apiFetch<TemplateRecord>(`/templates?slug=${encodeURIComponent(slug)}`)
-}
-
-/** 以名称保存当前视图为模板（`PUT /api/templates`）。 */
-export function saveTemplate(name: string, view: PlotView): Promise<TemplateSummary> {
-  return apiFetch<TemplateSummary>('/templates', {
+/** 关联脚本文件内容和乐观并发修订。 */
+export type { ScriptFile } from '@/types'
+export const getScriptFiles = () =>
+  apiFetch<{ entry: string | null; files: string[] }>('/script/files')
+export const readScriptFile = (id: string) =>
+  apiFetch<ScriptFile>(`/script/file?id=${encodeURIComponent(id)}`)
+export const saveScriptFile = (id: string, content: string, revision: string) =>
+  apiFetch<ScriptFile>('/script/file', {
     method: 'PUT',
-    body: JSON.stringify({ name, view }),
+    body: JSON.stringify({ id, content, revision }),
   })
-}
-
-/** 删除模板（`DELETE /api/templates?slug=`）。 */
-export function deleteTemplate(slug: string): Promise<{ status: 'ok' }> {
-  return apiFetch<{ status: 'ok' }>(`/templates?slug=${encodeURIComponent(slug)}`, {
-    method: 'DELETE',
-  })
-}

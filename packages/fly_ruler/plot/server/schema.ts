@@ -89,7 +89,7 @@ export type SeriesQueryRequest = z.infer<typeof seriesQuerySchema>;
 /** `POST /api/script/run` 的请求体校验规则。 */
 export const scriptRunRequestSchema = z.object({
   /** 本地脚本路径。 */
-  path: z.string().min(1),
+  path: z.string().min(1).optional(),
   /** 可选执行超时（毫秒），省略时用服务端默认值。 */
   timeoutMs: z.number().int().positive().optional(),
 });
@@ -164,6 +164,9 @@ export const plotViewSchema = z.object({
       yMin: finiteNumber.optional(),
       /** Y 轴上限。 */
       yMax: finiteNumber.optional(),
+      yRightLabel: z.string().optional(),
+      yRightMin: finiteNumber.optional(),
+      yRightMax: finiteNumber.optional(),
       /** 是否显示图例。 */
       legend: z.boolean().default(true),
       /** 曲线样式列表。 */
@@ -305,65 +308,6 @@ export const artifactResolutionSchema = z.object({
 /** 产物关联结果推导类型。 */
 export type ArtifactResolution = z.infer<typeof artifactResolutionSchema>;
 
-// ── 模板契约 ──────────────────────────────────────────────────────────────
-
-/** 模板名；用于派生落盘 slug。 */
-export const templateNameSchema = z.string().trim().min(1).max(120);
-
-/** `PUT /api/templates` 的请求体：具名标题 + 仅视图内容。 */
-export const templateSaveRequestSchema = z.object({
-  /** 用户可读的模板名。 */
-  name: templateNameSchema,
-  /** 视图对象，落到磁盘前会经 `parsePlotView` 校验。 */
-  view: z.unknown(),
-});
-
-/** 模板落盘文件的结构（只存视图，不存数据源绑定）。 */
-export const templateFileSchema = z.object({
-  /** 文件格式版本。 */
-  version: z.literal(1),
-  /** 模板名。 */
-  name: z.string().min(1),
-  /** 视图内容。 */
-  view: plotViewSchema,
-});
-
-/** 模板文件推导类型。 */
-export type TemplateFile = z.infer<typeof templateFileSchema>;
-
-/** `GET /api/templates` 列表项，字段与前端 `TemplateSummary` 一致。 */
-export const templateSummarySchema = z.object({
-  /** 由模板名派生的落盘标识。 */
-  slug: z.string(),
-  /** 模板名。 */
-  name: z.string(),
-  /** 保存时间（ISO 8601 字符串）。 */
-  savedAt: z.string(),
-  /** 模板内的图表数量，供选择器展示。 */
-  chartCount: z.number().int().nonnegative(),
-});
-
-/** 模板列表项推导类型。 */
-export type TemplateSummary = z.infer<typeof templateSummarySchema>;
-
-/** `GET /api/templates?slug=` 的单条模板响应：摘要 + 视图内容。 */
-export const templateRecordSchema = templateSummarySchema.extend({
-  /** 视图内容。 */
-  view: plotViewSchema,
-});
-
-/** 单条模板推导类型。 */
-export type TemplateRecord = z.infer<typeof templateRecordSchema>;
-
-/** `GET /api/templates` 的响应体：模板摘要数组。 */
-export const templateListSchema = z.array(templateSummarySchema);
-
-/** `DELETE /api/templates` 的响应体。 */
-export const templateDeleteResponseSchema = z.object({
-  /** 固定为 `ok`，表示模板已删除或本就不存在。 */
-  status: z.literal("ok"),
-});
-
 // ── 目录卡片契约 ──────────────────────────────────────────────────────────
 
 /**
@@ -448,3 +392,10 @@ export const scriptRunResultSchema = z.object({
 
 /** 脚本执行响应推导类型。 */
 export type ScriptRunResult = z.infer<typeof scriptRunResultSchema>;
+
+/** 保存已登记脚本文件；修订冲突由文件服务校验。 */
+export const scriptFileSaveSchema = z.object({
+  id: z.string(),
+  content: z.string(),
+  revision: z.string(),
+});

@@ -41,6 +41,9 @@ export const plotViewSchema = z.object({
       yLabel: z.string().default(''),
       yMin: finite.optional(),
       yMax: finite.optional(),
+      yRightLabel: z.string().optional(),
+      yRightMin: finite.optional(),
+      yRightMax: finite.optional(),
       legend: z.boolean().default(true),
       curveStyles: z.array(
         z.object({
@@ -84,6 +87,12 @@ export function parsePlotView(input: unknown): PlotView {
     if (chart.x + chart.w > 12) throw new Error(`Panel outside grid: ${chart.id}`)
     if (chart.yMin !== undefined && chart.yMax !== undefined && chart.yMin >= chart.yMax)
       throw new Error(`Invalid y range: ${chart.id}`)
+    if (
+      chart.yRightMin !== undefined &&
+      chart.yRightMax !== undefined &&
+      chart.yRightMin >= chart.yRightMax
+    )
+      throw new Error(`Invalid right y range: ${chart.id}`)
     const range = chart.viewState
     if (
       range?.zoomStartValue != null &&

@@ -40,6 +40,15 @@ class ExportRuntimeTests(unittest.TestCase):
                 return module
 
             exported = load(root / "relative")
+            dual = load(root / "dual")
+            self.assertEqual(len(dual.fig.axes), 2)
+            self.assertEqual(len(dual.fig.axes[1].lines[0].get_xdata()), 5000)
+            self.assertEqual(dual.fig.axes[1].get_ylabel(), "Right axis")
+            self.assertEqual(tuple(dual.fig.axes[1].get_ylim()), (-10, 10))
+            self.assertEqual(
+                [text.get_text() for text in dual.AXES[0].get_legend().get_texts()],
+                ["Original", "Right"],
+            )
             axis = exported.AXES[0]
             line = axis.lines[0]
             self.assertEqual(len(line.get_xdata()), 5000)

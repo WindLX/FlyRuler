@@ -30,8 +30,9 @@ const props = withDefaults(
     fallbackDescription?: string
     defaultValue?: unknown
     compact?: boolean
+    density?: 'compact' | 'comfortable'
   }>(),
-  { compact: false },
+  { compact: false, density: 'compact' },
 )
 
 /** 同行小标签；调用方可用 `chips` 插槽完全接管这一行。 */
@@ -46,14 +47,19 @@ const hasDefaultValue = computed(() => props.defaultValue !== undefined)
 
 <template>
   <div
-    class="rounded border border-(--border-color) bg-(--card-bg)"
-    :class="compact ? 'px-1.5 py-1' : 'px-2 py-1'"
+    class="meta-card rounded border border-(--border-color) bg-(--card-bg)"
+    :class="[
+      compact ? 'px-1.5 py-1' : 'px-2 py-1',
+      { 'meta-card-comfortable': density === 'comfortable' },
+    ]"
   >
     <div v-if="label" class="text-[10px] font-semibold text-(--text-disabled) uppercase">
       {{ label }}
     </div>
     <div class="flex min-w-0 flex-wrap items-baseline gap-1.5">
-      <span class="text-[11px] font-medium wrap-anywhere text-(--text-primary)">{{ title }}</span>
+      <span class="meta-card-title text-[11px] font-medium wrap-anywhere text-(--text-primary)">{{
+        title
+      }}</span>
       <span v-if="subtitle" class="font-mono text-[10px] wrap-anywhere text-(--text-muted)">{{
         subtitle
       }}</span>
@@ -61,7 +67,7 @@ const hasDefaultValue = computed(() => props.defaultValue !== undefined)
 
     <div
       v-if="$slots.chips || visibleChips.length > 0"
-      class="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5"
+      class="meta-card-chips mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5"
     >
       <slot name="chips">
         <template v-for="chip in visibleChips" :key="chip.text">
@@ -82,7 +88,7 @@ const hasDefaultValue = computed(() => props.defaultValue !== undefined)
 
     <div
       v-if="descriptionText"
-      class="mt-0.5 text-[10px] leading-4 wrap-anywhere text-(--text-muted)"
+      class="meta-card-description mt-0.5 text-[10px] leading-4 wrap-anywhere text-(--text-muted)"
     >
       {{ descriptionText }}
     </div>
@@ -104,3 +110,31 @@ const hasDefaultValue = computed(() => props.defaultValue !== undefined)
     <slot />
   </div>
 </template>
+
+<style scoped>
+.meta-card-comfortable {
+  padding: 8px 10px;
+  border-radius: 5px;
+}
+.meta-card-comfortable .meta-card-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+.meta-card-comfortable .meta-card-chips {
+  margin-top: 4px;
+  gap: 6px;
+}
+.meta-card-comfortable .meta-card-chips span {
+  font-size: 12px;
+  line-height: 16px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--card-bg-soft);
+}
+.meta-card-comfortable .meta-card-description {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+}
+</style>

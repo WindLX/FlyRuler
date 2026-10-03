@@ -28,9 +28,12 @@ Plot 独立于 `pip install fly-ruler`。Windows 从同一 GitHub Release 下载
 ```bash
 fr-plot serve --data-dir /path/to/results
 fr-plot cache clear
+fr-plot script init analysis  # 离线生成类型、示例和 deno task check 配置
 ```
 
-类型和脚本示例可在工具栏“脚本与导出”下载；本仓示例为 `examples/comparison.ts`。脚本支持相邻本地辅助模块，失败保留原视图，GUI 编辑不改写 TS。Python 导出目录内执行 `python -m pip install -r requirements.txt`，然后 `python plot.py --output figure.png`。
+优先用 `fr-plot script init <目录>` 从已安装二进制离线获得匹配版本的类型、示例和 Deno 检查配置；已有同名文件不会被覆盖。用户脚本使用 `import type { PlotScript } from './plot-api.ts'`。渐进式编写流程见[脚本教程](../../../docs/guide/components/plot-scripting.md)。
+
+用 `fr-plot script init analysis` 获取类型与示例，再通过 `--script` 关联入口；左侧脚本活动栏打开支持多文件页签的 Monaco 编辑面板。脚本支持相邻本地辅助模块，失败保留原视图，图表属性编辑不改写 TS；代码保存直接写回关联文件，修订冲突保留草稿。Python 导出目录内执行 `python -m pip install -r requirements.txt`，然后 `python plot.py --output figure.png`。
 
 ## 功能概览
 

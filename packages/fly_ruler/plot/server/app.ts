@@ -5,6 +5,8 @@
  * 错误契约：请求级问题（缺参数、zod 校验失败、JSON 语法错误、未知数据源或模板）
  * 一律 4xx + `{ detail }`；只有未预期的服务端故障才是 500。
  */
+import { readScriptExample, readScriptTypes } from "./script_assets.ts";
+import { createScriptFiles } from "./script_files.ts";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { join } from "@std/path";
@@ -24,9 +26,9 @@ import {
   createHttpError,
   exportRequestSchema,
   parseArtifactRoots,
+  scriptFileSaveSchema,
   scriptRunRequestSchema,
   type ScriptRunResult,
-  templateSaveRequestSchema,
 } from "./schema.ts";
 
 /**
@@ -77,7 +79,7 @@ type PlotApplicationOptions = {
  */
 type SyncEvent = {
   /** 数据目录内容变化，前端应重新拉取目录。 */
-  type: "catalogChanged";
+  type: "catalogChanged" | "scriptChanged";
   sources: string[];
 };
 
@@ -163,6 +165,7 @@ export async function createPlotApplication({
   const workspaceStore = await createWorkspaceStore(rootDir, dataDir);
   const clients = new Set<ReadableStreamDefaultController>();
   const encoder = new TextEncoder();
+  const scriptFiles = await createScriptFiles(script);
   let startup: StartupState = {};
   if (script) {
     try {
@@ -305,33 +308,6 @@ export async function createPlotApplication({
     return c.json(await collectArtifactPorts(await buildArtifactLookup(c)));
   });
 
-  app.get("/api/templates", async (c) => {
-    const slug = c.req.query("slug");
-    if (slug === undefined) {
-      // 不带 slug 时返回裸数组摘要，按 `savedAt` 倒序。
-      return c.json(await workspaceStore.listTemplates());
-    }
-    const record = await workspaceStore.loadTemplate(slug);
-    if (!record) {
-      throw createHttpError(404, `Template not found: ${slug}`);
-    }
-    return c.json(record);
-  });
-
-  app.put("/api/templates", async (c) => {
-    const body = templateSaveRequestSchema.parse(await c.req.json());
-    return c.json(await workspaceStore.saveTemplate(body.name, body.view));
-  });
-
-  app.delete("/api/templates", async (c) => {
-    const slug = requireQuery(c, "slug");
-    const { removed } = await workspaceStore.removeTemplate(slug);
-    if (!removed) {
-      throw createHttpError(404, `Template not found: ${slug}`);
-    }
-    return c.json({ status: "ok" as const });
-  });
-
   app.get("/api/workspace", async (c) => {
     const loaded = await workspaceStore.load();
     if (!loaded.view) return c.json(loaded);
@@ -357,13 +333,34 @@ export async function createPlotApplication({
 
   app.get("/api/script/startup", (c) => c.json(startup));
 
-  // 子进程完成即 200（含非零退出与超时），只有请求级问题才 4xx。
+  scriptFiles.watch(() => broadcast({ type: "scriptChanged", sources: [] }));
+  app.get("/api/script/files", async (c) => c.json(await scriptFiles.list()));
+  app.get(
+    "/api/script/file",
+    async (c) => c.json(await scriptFiles.read(requireQuery(c, "id"))),
+  );
+  app.put("/api/script/file", async (c) => {
+    const body = scriptFileSaveSchema.parse(await c.req.json());
+    const file = await scriptFiles.save(body.id, body.content, body.revision);
+    broadcast({ type: "scriptChanged", sources: [] });
+    return c.json(file);
+  });
   app.post("/api/script/run", async (c) => {
     const body = scriptRunRequestSchema.parse(await c.req.json());
+    if (
+      !scriptFiles.entryPath ||
+      (body.path && body.path !== script && body.path !== scriptFiles.entryPath)
+    ) {
+      throw createHttpError(400, "Run the CLI-associated --script file");
+    }
     return c.json(
-      await executeScript(body.path, await collectContext(dataAccess), {
-        timeoutMs: body.timeoutMs ?? scriptTimeout,
-      }),
+      await executeScript(
+        scriptFiles.entryPath,
+        await collectContext(dataAccess),
+        {
+          timeoutMs: body.timeoutMs ?? scriptTimeout,
+        },
+      ),
     );
   });
 
@@ -390,20 +387,14 @@ export async function createPlotApplication({
   });
 
   app.get("/api/script/types", async (c) => {
-    const content = await Deno.readTextFile(
-      new URL("../src/types/index.ts", import.meta.url),
-    );
+    const content = await readScriptTypes();
     c.header("Content-Disposition", 'attachment; filename="plot-api.ts"');
     return c.text(content);
   });
 
   app.get("/api/script/example", async (c) => {
     c.header("Content-Disposition", 'attachment; filename="comparison.ts"');
-    return c.text(
-      (await Deno.readTextFile(
-        new URL("../examples/comparison.ts", import.meta.url),
-      )).replace("../src/types/index.ts", "./plot-api.ts"),
-    );
+    return c.text(await readScriptExample());
   });
 
   app.delete("/api/cache", async (c) => {
@@ -511,6 +502,7 @@ export async function createPlotApplication({
     dataDir: dataAccess.dataDir,
     broadcast,
     async close() {
+      await scriptFiles.close();
       for (const controller of clients) {
         try {
           controller.close();

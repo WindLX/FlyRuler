@@ -10,8 +10,6 @@ import type { DialogPayload } from '@ui'
 export const DIALOG_REMOVE_CHART = 'remove-chart'
 /** 对话框种类：从图表移除单条曲线。 */
 export const DIALOG_REMOVE_CURVE = 'remove-curve'
-/** 对话框种类：删除已保存的模板。 */
-export const DIALOG_REMOVE_TEMPLATE = 'remove-template'
 
 /** 打开对话框所需的最小接口，便于测试时传入替身。 */
 export interface DialogOpener {
@@ -48,17 +46,6 @@ export function requestRemoveCurve(
 }
 
 /**
- * 请求确认删除某个模板。
- *
- * @param ui 具备 `openDialog` 的界面 store。
- * @param slug 模板文件键。
- * @param name 模板展示名。
- */
-export function requestRemoveTemplate(ui: DialogOpener, slug: string, name: string): void {
-  ui.openDialog(DIALOG_REMOVE_TEMPLATE, { kind: DIALOG_REMOVE_TEMPLATE, slug, name })
-}
-
-/**
  * 从对话框载荷里读取字符串字段。
  *
  * @param payload 当前对话框载荷，可能为 `null`。
@@ -78,9 +65,4 @@ export function dialogChartId(payload: DialogPayload | null): string | null {
 /** 读取「移除曲线」载荷里的曲线键。 */
 export function dialogCurveKey(payload: DialogPayload | null): string | null {
   return readString(payload, 'curveKey')
-}
-
-/** 读取「删除模板」载荷里的模板键。 */
-export function dialogSlug(payload: DialogPayload | null): string | null {
-  return readString(payload, 'slug')
 }

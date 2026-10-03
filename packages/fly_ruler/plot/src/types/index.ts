@@ -215,7 +215,7 @@ export interface ChartCurveStyle {
   lineWidth: number
   /** 是否可见。 */
   visible: boolean
-  /** 曲线使用的数值轴，缺省按左轴处理。 */
+  /** 数值轴配置标记；当前渲染与 Python 导出仍为单轴，仅保存选择。 */
   axis?: AxisSide
 }
 
@@ -243,11 +243,23 @@ export interface ChartModel {
   h: number
   /** 曲线样式列表。 */
   curveStyles: ChartCurveStyle[]
+  /** 是否参加时间轴联动；运行时缺省为 true。 */
   linked?: boolean
+  /** 时间轴标题；运行时缺省为 time (s)。 */
   xLabel?: string
+  /** 左侧数值轴标题。 */
   yLabel?: string
+  /** 左侧数值轴下限；省略则自动取值。 */
   yMin?: number
+  /** 左侧数值轴上限；同时给出上下限时必须递增。 */
   yMax?: number
+  /** 右侧数值轴标题；仅存在右轴曲线时显示。 */
+  yRightLabel?: string
+  /** 右侧数值轴下限；省略则自动取值。 */
+  yRightMin?: number
+  /** 右侧数值轴上限。 */
+  yRightMax?: number
+  /** 是否显示图例；运行时缺省为 true。 */
   legend?: boolean
   /** 缩放状态。 */
   viewState?: ChartViewState
@@ -289,20 +301,31 @@ export type TimeTransform =
 
 /** 可比较的轨迹。颜色和时间规则在所有面板共用。 */
 export interface PlotRun {
+  /** 相对数据目录的 Parquet 路径，包含扩展名。 */
   sourceId: string
+  /** 文件里的整数批次号；与 sourceId 一起标识轨迹。 */
   batch: number
+  /** 图例中使用的轨迹显示名称。 */
   name: string
+  /** #rrggbb 颜色；默认组织曲线时用于跨面板保持一致。 */
   color: string
+  /** 此轨迹的显示时间变换，作用于所有面板。 */
   time: TimeTransform
 }
 
 /** GUI、脚本、快照与 Python 导出共享的完整视图。 */
 export interface PlotView extends Partial<WorkspacePreferences> {
+  /** 视图格式版本，必须显式提供字面量 1。 */
   version: 1
+  /** 参与视图的轨迹，不可重复 sourceId + batch。 */
   runs: PlotRun[]
+  /** 面板列表，每条曲线必须引用 runs 里的轨迹。 */
   charts: ChartModel[]
+  /** 全局时间轴联动；各面板还可单独解除。 */
   syncCharts: boolean
+  /** 正整数显示降采样上限，不影响 Python 导出原始点数。 */
   maxPoints: number
+  /** 缺失轨迹/变量时，warn 跳过并报告；strict 拒绝整个候选视图。 */
   missing: 'warn' | 'strict'
   /** 每个数据源自定的产物根目录覆盖，键为数据源 id。 */
   artifactRoots?: Record<string, string>
@@ -315,10 +338,13 @@ export interface PlotSource extends DataSourceSummary {
 
 /** 外部脚本上下文；查询规则使用标准数组 filter 与完整列名。 */
 export interface PlotContext {
+  /** 服务端解析后的数据目录绝对路径。 */
   dataDir: string
+  /** 可用 source 及完整批次/列结构，供 filter、find 等选择。 */
   sources: PlotSource[]
 }
 
+/** 本地 TS 模块默认导出的函数；返回完整视图，成功校验后整体应用。 */
 export type PlotScript = (context: PlotContext) => PlotView | Promise<PlotView>
 export interface PlotResult {
   view: PlotView
@@ -397,20 +423,14 @@ export interface ArtifactPortsResponse {
   columns: Record<string, ColumnPortMatch>
 }
 
-/** 具名模板的摘要，用于模板选择器。 */
-export interface TemplateSummary {
-  /** 文件系统安全的模板标识。 */
-  slug: string
-  /** 用户可读的模板名。 */
-  name: string
-  /** 保存时间（ISO 8601）。 */
-  savedAt: string
-  /** 模板内的图表数量。 */
-  chartCount: number
-}
-
-/** 具名模板的完整内容，`view` 只存视图，不存数据源绑定。 */
-export interface TemplateRecord extends TemplateSummary {
-  /** 模板保存的视图。 */
-  view: PlotView
+/** CLI 关联脚本文件的读取与保存响应。 */
+export interface ScriptFile {
+  /** 登记的相对文件标识。 */
+  id: string
+  /** 当前磁盘内容。 */
+  content: string
+  /** 内容 SHA-256，用于乐观保存。 */
+  revision: string
+  /** 类型文件只读。 */
+  readonly: boolean
 }

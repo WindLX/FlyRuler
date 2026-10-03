@@ -11,7 +11,7 @@ const directory = join(root, "original", "nested");
 await Deno.mkdir(directory, { recursive: true });
 const db = await DuckDBConnection.create();
 await db.run(
-  `copy (select 0 as batch, i as step, 10 + i * 0.001 as time, i * 0.01 as "y:position" from range(5000) t(i)) to '${
+  `copy (select 0 as batch, i as step, 10 + i * 0.001 as time, i * 0.01 as "y:position", i * -0.001 as "y:velocity" from range(5000) t(i)) to '${
     join(directory, "run.parquet").replaceAll("'", "''")
   }' (format parquet)`,
 );
@@ -21,7 +21,18 @@ try {
   const context = await collectContext(data);
   const view = sampleView("nested/run.parquet");
   view.charts[0].viewState = { zoomStartValue: 10.8, zoomEndValue: 15.8 };
+  const dual = structuredClone(view);
+  dual.charts[0].yRightLabel = "Right axis";
+  dual.charts[0].yRightMin = -10;
+  dual.charts[0].yRightMax = 10;
+  dual.charts[0].curveStyles.push({
+    ...dual.charts[0].curveStyles[0],
+    axis: "right",
+    alias: "Right",
+    curveKey: JSON.stringify(["nested/run.parquet", 0, "y:velocity"]),
+  });
   await exportPython(view, context, join(root, "relative"), false);
+  await exportPython(dual, context, join(root, "dual"), false);
   await exportPython(view, context, join(root, "portable"), true);
   for (const origin of ["raw", "start"] as const) {
     const changed = structuredClone(view);

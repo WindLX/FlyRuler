@@ -39,7 +39,7 @@ describe('workspace panel preferences', () => {
   })
 
   it('exposes the four plot inspector sections', () => {
-    expect(PANEL_SECTION_IDS).toEqual(['chart', 'curves', 'script', 'export'])
+    expect(PANEL_SECTION_IDS).toEqual(['chart', 'axes', 'curves'])
   })
 
   it('tracks collapsed sections per section id', () => {
@@ -48,7 +48,7 @@ describe('workspace panel preferences', () => {
 
     store.toggleSection('curves')
     expect(store.isSectionCollapsed('curves')).toBe(true)
-    expect(store.isSectionCollapsed('script')).toBe(false)
+    expect(store.isSectionCollapsed('chart')).toBe(false)
 
     store.setSectionCollapsed('curves', false)
     expect(store.isSectionCollapsed('curves')).toBe(false)

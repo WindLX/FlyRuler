@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -54,6 +55,73 @@ class BinaryTests(unittest.TestCase):
                     process.terminate()
                     process.wait(timeout=10)
 
+    def test_offline_init_needs_no_deno_and_preserves_user_files(self):
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as servers:
+            root = Path(directory)
+            destination = root / "analysis"
+            result = subprocess.run(
+                [str(BINARY), "script", "init", str(destination)],
+                env={**os.environ, "PATH": str(root / "no-deno")},
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("Script workspace initialized", result.stdout)
+            self.assertIn("PlotScript", (destination / "plot-api.ts").read_text())
+            self.assertIn(
+                "'./plot-api.ts'", (destination / "comparison.ts").read_text()
+            )
+            subprocess.run(["deno", "task", "check"], cwd=destination, check=True)
+            tutorial = (
+                PLOT.parents[2] / "docs/guide/components/plot-scripting.md"
+            ).read_text(encoding="utf-8")
+            examples = [
+                code
+                for code in re.findall(r"```ts\n(.*?)\n```", tutorial, re.S)
+                if "const createView: PlotScript" in code
+            ]
+            self.assertEqual(len(examples), 2)
+            for experiment in ["experiment-a", "experiment-b"]:
+                data = root / "data" / experiment
+                data.mkdir(parents=True)
+                shutil.copyfile(
+                    PLOT / "tests/server/test-data/test_data.parquet",
+                    data / "run.parquet",
+                )
+            for index, code in enumerate(examples):
+                path = destination / f"tutorial-{index}.ts"
+                path.write_text(code, encoding="utf-8")
+                base = servers.enter_context(
+                    self.run_server(
+                        root,
+                        {**os.environ, "XDG_CACHE_HOME": str(root / "cache")},
+                        path,
+                    )
+                )
+                request = urllib.request.Request(
+                    base + "/script/run",
+                    data=json.dumps({"path": str(path)}).encode(),
+                    headers={"Content-Type": "application/json"},
+                )
+                output = json.load(urllib.request.urlopen(request))
+                self.assertEqual(output["exitCode"], 0, output["stderr"])
+                self.assertEqual(len(output["result"]["view"]["charts"]), index + 1)
+                self.assertEqual(
+                    len(output["result"]["view"]["charts"][0]["curveStyles"]),
+                    1 if index == 0 else 4,
+                )
+            script = destination / "comparison.ts"
+            script.write_text("user script", encoding="utf-8")
+            repeated = subprocess.run(
+                [str(BINARY), "script", "init", str(destination)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(repeated.returncode, 0)
+            self.assertIn("already exists", repeated.stderr)
+            self.assertEqual(script.read_text(), "user script")
+
     def test_compiled_types_script_and_fresh_helper(self):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as servers:
             root = Path(directory)
@@ -79,6 +147,31 @@ class BinaryTests(unittest.TestCase):
             )
             helper = root / "helper.ts"
             helper.write_text("export const label = 'First';")
+            base = servers.enter_context(self.run_server(root, environment, script))
+            listing = json.load(urllib.request.urlopen(base + "/script/files"))
+            self.assertEqual(listing["entry"], "comparison.ts")
+            file = json.load(urllib.request.urlopen(base + "/script/file?id=helper.ts"))
+            save = urllib.request.Request(
+                base + "/script/file",
+                method="PUT",
+                data=json.dumps(
+                    {
+                        "id": file["id"],
+                        "revision": file["revision"],
+                        "content": file["content"],
+                    }
+                ).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            self.assertEqual(
+                json.load(urllib.request.urlopen(save))["content"], file["content"]
+            )
+            for asset in (PLOT / "dist/assets").glob("*worker*.js"):
+                content = urllib.request.urlopen(
+                    base.replace("/api", "") + "/assets/" + asset.name
+                ).read()
+                self.assertGreater(len(content), 1000)
+            self.assertTrue(list((PLOT / "dist/assets").glob("ts.worker-*.js")))
 
             def execute():
                 request = urllib.request.Request(

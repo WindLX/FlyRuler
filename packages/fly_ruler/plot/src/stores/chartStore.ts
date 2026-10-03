@@ -11,7 +11,7 @@ import type { ChartCurveStyle, ChartModel, ChartViewState, CurveKey, LayoutItem 
 import { createChartCurveStyle, createChartId, makeChartTitle } from '@/utils/workspace'
 
 /** 新建图表的默认网格尺寸（宽 6、高 5 个网格单位）。 */
-const DEFAULT_CHART_SIZE = { w: 6, h: 5 }
+const DEFAULT_CHART_SIZE = { w: 12, h: 4 }
 
 /**
  * 图表状态容器（Pinia setup store）。

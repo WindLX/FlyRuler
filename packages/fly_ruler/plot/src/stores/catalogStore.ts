@@ -17,6 +17,7 @@ import type { DataSourceSummary, FileStructure, LoadedSource, VariableTree } fro
  * getters：`activeSource`/`activeStructure`/`activeVariables`/`activeBatches`/`activeTimeRange`。
  */
 export const useCatalogStore = defineStore('catalog', () => {
+  let activation = 0
   const catalog = ref<DataSourceSummary[]>([])
   const loadedSources = ref<Record<string, LoadedSource>>({})
   const activeSourceId = ref<string | null>(null)
@@ -110,8 +111,9 @@ export const useCatalogStore = defineStore('catalog', () => {
 
   /** 确保数据源已加载后，把它设为当前数据源。 */
   async function setActiveSource(sourceId: string) {
+    const token = ++activation
     await ensureSourceLoaded(sourceId)
-    activeSourceId.value = sourceId
+    if (token === activation) activeSourceId.value = sourceId
   }
 
   /** 设置某数据源的主批次（其余选中批次作为对比叠线）。 */

@@ -1,28 +1,30 @@
 <script setup lang="ts">
-/**
- * 数据源面板：搜索 + 目录分组 + 一文件一卡。
- *
- * 交互约定：先新建并选中图表，再在左侧挑选变量，点击即加入选中图表。
- * 未选中图表时给出明确引导，而不是默默创建一张图；批次默认选中首个，
- * 因此「展开数据源 → 点变量」即可看到曲线。
- */
-import { computed, ref, watch } from 'vue'
+/** 两级浏览：紧凑 source 目录与当前 source/batch 的虚拟变量列表。 */
+import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { FileSearch, Plus } from 'lucide-vue-next'
-
-import { BaseButton, BaseEmptyState } from '@ui'
-import { translate } from '@/i18n'
-import { useArtifactStore } from '@/stores/artifactStore'
+import {
+  ChevronRight,
+  FileChartColumn,
+  Folder,
+  Database,
+  Braces,
+  Activity,
+  Clock3,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  SlidersHorizontal,
+  Zap,
+  Box,
+} from 'lucide-vue-next'
+import { MetaCard, type MetaChip } from '@ui'
 import { useCatalogStore } from '@/stores/catalogStore'
 import { useChartStore } from '@/stores/chartStore'
 import { useSeriesStore } from '@/stores/seriesStore'
+import { useArtifactStore } from '@/stores/artifactStore'
 import { useUiStore } from '@/stores/uiStore'
-import { selectionFromCurveKey } from '@/utils/workspace'
-import type { CurveSelection, DataSourceSummary } from '@/types'
-import SourceCard from './SourceCard.vue'
-
-/** 展开的数据源 id 的本地存储键，重启后保持折叠习惯。 */
-const EXPANDED_STORAGE_KEY = 'fr-plot-expanded-sources'
+import { buildCategoryTree, filterCategoryTree, type VariableGroup } from '@/utils/variableTree'
+import { curveKey } from '@/types/view'
+import VirtualList from './VirtualList.vue'
 
 const catalog = useCatalogStore()
 const charts = useChartStore()
@@ -30,323 +32,308 @@ const series = useSeriesStore()
 const artifacts = useArtifactStore()
 const ui = useUiStore()
 const { t } = useI18n()
-
-const search = ref('')
-const expandedIds = ref<string[]>(readExpanded())
-const loadingStructures = ref<Record<string, boolean>>({})
-
-/**
- * 读取本地存储的展开列表。
- *
- * @returns 已展开的数据源 id 列表；无记录或解析失败时为空数组。
- */
-function readExpanded(): string[] {
-  try {
-    const raw = localStorage.getItem(EXPANDED_STORAGE_KEY)
-    const parsed: unknown = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === 'string')
-      : []
-  } catch {
-    return []
-  }
-}
-
-watch(expandedIds, (value) => {
-  try {
-    localStorage.setItem(EXPANDED_STORAGE_KEY, JSON.stringify(value))
-  } catch {
-    // 存储不可用时忽略：展开状态只是界面偏好。
-  }
-})
-
-/** 已出现在任一图表上的列名集合。 */
-const selectedColumns = computed(() => {
-  const columns = new Set<string>()
-  for (const chart of charts.charts) {
-    for (const style of chart.curveStyles) {
-      const selection = selectionFromCurveKey(style.curveKey)
-      if (selection) columns.add(selection.column)
+const sourceSearch = shallowRef('')
+const variableSearch = shallowRef('')
+const expanded = shallowRef(new Set<string>(['category:x']))
+const sources = computed(() =>
+  catalog.catalog.filter((source) =>
+    `${source.id} ${source.name}`.toLowerCase().includes(sourceSearch.value.trim().toLowerCase()),
+  ),
+)
+const sourceRows = computed(() => {
+  const result: { id: string; height: number; label: string; source?: string }[] = []
+  let directory: string | undefined
+  for (const source of [...sources.value].sort((a, b) => a.id.localeCompare(b.id))) {
+    const parts = source.id.split('/')
+    const parent = parts.slice(0, -1).join('/')
+    if (parent !== directory) {
+      directory = parent
+      if (parent) result.push({ id: `dir:${parent}`, height: 28, label: parent })
     }
+    result.push({ id: source.id, source: source.id, height: 30, label: parts[parts.length - 1]! })
   }
-  return columns
+  return result
 })
-
-/** 搜索关键字（去空白、小写）。 */
-const needle = computed(() => search.value.trim().toLowerCase())
-
-/**
- * 判断某数据源是否命中搜索：匹配文件名、展示名、相对路径，或其中任一列名。
- *
- * @param source 数据源摘要。
- * @returns 命中时返回 true。
- */
-function matchesSource(source: DataSourceSummary): boolean {
-  if (!needle.value) return true
-  if (source.id.toLowerCase().includes(needle.value)) return true
-  if (source.name.toLowerCase().includes(needle.value)) return true
-  const columns =
-    source.metadata?.columns ?? catalog.loadedSources[source.id]?.structure.columns ?? []
-  return columns.some((column) => column.toLowerCase().includes(needle.value))
+const tree = computed(() =>
+  filterCategoryTree(
+    buildCategoryTree(catalog.activeStructure?.columns ?? []),
+    variableSearch.value,
+  ),
+)
+type Row = {
+  id: string
+  height: number
+  kind: 'category' | 'group' | 'leaf'
+  category?: string
+  count?: number
+  group?: VariableGroup
+  column?: string
+  label: string
 }
-
-/** 搜索过滤后的数据源。 */
-const filteredSources = computed(() => catalog.catalog.filter(matchesSource))
-
-/** 按目录分组后的数据源，用于左栏分区展示。 */
-const directoryGroups = computed(() => {
-  const groups = new Map<string, DataSourceSummary[]>()
-  for (const source of filteredSources.value) {
-    const segments = source.id.split('/')
-    const directory = segments.length > 1 ? segments.slice(0, -1).join('/') : ''
-    const bucket = groups.get(directory) ?? []
-    bucket.push(source)
-    groups.set(directory, bucket)
-  }
-  return [...groups.entries()]
-    .map(([directory, sources]) => ({ directory, sources }))
-    .sort((left, right) => left.directory.localeCompare(right.directory))
-})
-
-/** 面板整体是否为空目录。 */
-const catalogEmpty = computed(() => catalog.catalog.length === 0)
-
-/**
- * 判断数据源卡是否展开。
- *
- * @param sourceId 数据源 id。
- * @returns 已展开时返回 true。
- */
-function isExpanded(sourceId: string): boolean {
-  return expandedIds.value.includes(sourceId)
-}
-
-/**
- * 展开或折叠数据源卡；首次展开时按需加载结构与产物信息。
- *
- * @param sourceId 数据源 id。
- */
-async function toggleSource(sourceId: string): Promise<void> {
-  if (isExpanded(sourceId)) {
-    expandedIds.value = expandedIds.value.filter((id) => id !== sourceId)
-    return
-  }
-
-  expandedIds.value = [...expandedIds.value, sourceId]
-  loadingStructures.value = { ...loadingStructures.value, [sourceId]: true }
-  try {
-    await catalog.ensureSourceLoaded(sourceId)
-  } catch (cause) {
-    series.warnings.push(
-      `${sourceId}: ${cause instanceof Error ? cause.message : translate('errors.loadSource')}`,
-    )
-  } finally {
-    loadingStructures.value = { ...loadingStructures.value, [sourceId]: false }
-  }
-  void artifacts.ensure(sourceId)
-}
-
-/**
- * 重新加载某个数据源的结构与产物信息。
- *
- * @param sourceId 数据源 id。
- */
-async function refreshSource(sourceId: string): Promise<void> {
-  loadingStructures.value = { ...loadingStructures.value, [sourceId]: true }
-  try {
-    await catalog.reloadSource(sourceId)
-  } catch (cause) {
-    series.warnings.push(
-      `${sourceId}: ${cause instanceof Error ? cause.message : translate('errors.loadSource')}`,
-    )
-  } finally {
-    loadingStructures.value = { ...loadingStructures.value, [sourceId]: false }
-  }
-  await artifacts.ensure(sourceId, { force: true })
-}
-
-/**
- * 切换某个批次的选中状态，未加载结构时先加载。
- *
- * @param sourceId 数据源 id。
- * @param batch 批次号。
- */
-async function toggleBatch(sourceId: string, batch: number): Promise<void> {
-  if (!catalog.loadedSources[sourceId]) {
-    await catalog.ensureSourceLoaded(sourceId)
-  }
-  catalog.toggleBatchSelection(sourceId, batch)
-}
-
-/**
- * 取某列的关联状态（供数据源卡查询）。
- *
- * @param sourceId 数据源 id。
- * @param column 完整列名。
- * @returns 关联状态。
- */
-function confidenceOf(sourceId: string, column: string) {
-  return artifacts.confidenceFor(sourceId, column)
-}
-
-/**
- * 取某列匹配到的端口短名（供数据源卡查询）。
- *
- * @param sourceId 数据源 id。
- * @param column 完整列名。
- * @returns 端口短名；未匹配时为空串。
- */
-function portLabelOf(sourceId: string, column: string): string {
-  return artifacts.portFor(sourceId, column)?.name ?? ''
-}
-
-/**
- * 把若干列加入当前选中的图表。
- *
- * 批次取该数据源已选中的批次（默认首个）；结构已加载时校验列是否存在，
- * 缺失的列按旧行为写入告警而不是静默加入。
- *
- * @param sourceId 数据源 id。
- * @param columns 完整列名列表。
- */
-function addColumns(sourceId: string, columns: string[]): void {
-  if (columns.length === 0) return
-  if (charts.selectionCount === 0) {
-    series.warnings.push(translate('sourceLibrary.needChartHint'))
-    return
-  }
-
-  const batches = catalog.selectedBatchesBySource[sourceId] ?? []
-  if (batches.length === 0) {
-    return
-  }
-
-  const structure = catalog.loadedSources[sourceId]?.structure
-  const selections: CurveSelection[] = []
-  for (const batch of batches) {
-    for (const column of columns) {
-      if (structure && !structure.columns.includes(column)) {
-        const warning = `Missing curve: ${sourceId} [${batch}] ${column}`
-        if (!series.warnings.includes(warning)) series.warnings.push(warning)
-        continue
-      }
-      selections.push({ sourceId, batch, column })
-    }
-  }
-  if (selections.length === 0) return
-
-  const refs = series.ensureCurveRefs(selections)
-  series.ensureRuns(selections)
-  const { addedTo, skipped } = charts.addCurvesToSelected(refs.map((ref) => ref.key))
-
-  if (addedTo.length === 0) {
-    if (skipped > 0) {
-      ui.pushToast({
-        title: t('sourceLibrary.skippedTitle'),
-        description: t('sourceLibrary.skippedDescription', { count: skipped }),
-        tone: 'warning',
+const rows = computed(() => {
+  const result: Row[] = []
+  for (const category of tree.value) {
+    const id = `category:${category.category}`
+    result.push({
+      id,
+      height: 36,
+      kind: 'category',
+      category: category.category,
+      count: category.columnCount,
+      label: category.category,
+    })
+    if (!expanded.value.has(id) && !variableSearch.value) continue
+    for (const group of category.groups) {
+      const groupId = `${id}:${group.name}`
+      result.push({
+        id: groupId,
+        height: port(group)?.description ? 90 : port(group) ? 68 : 48,
+        kind: 'group',
+        group,
+        label: group.name,
       })
+      if (group.leaves.length > 1 && (expanded.value.has(groupId) || variableSearch.value)) {
+        for (const leaf of group.leaves)
+          result.push({
+            id: leaf.column,
+            height: 30,
+            kind: 'leaf',
+            group,
+            column: leaf.column,
+            label: `[${leaf.index}]`,
+          })
+      }
     }
-    return
   }
-
-  ui.pushToast({
-    title: t('sourceLibrary.addedTitle'),
-    description:
-      addedTo.length > 1
-        ? t('sourceLibrary.multiChartAddedDescription', { count: addedTo.length })
-        : t('sourceLibrary.addedDescription'),
-    tone: 'success',
-  })
+  return result
+})
+const selectedKeys = computed(
+  () =>
+    new Map(
+      charts.charts
+        .filter((chart) => charts.selectedChartIds.has(chart.id))
+        .map((chart) => [chart.id, new Set(chart.curveStyles.map((style) => style.curveKey))]),
+    ),
+)
+function selected(column: string) {
+  const id = catalog.activeSourceId
+  const batches = id ? (catalog.selectedBatchesBySource[id] ?? []) : []
+  return Boolean(
+    id &&
+    batches.length &&
+    selectedKeys.value.size &&
+    [...selectedKeys.value.values()].every((keys) =>
+      batches.every((batch) => keys.has(curveKey(id, batch, column))),
+    ),
+  )
+}
+function toggle(id: string) {
+  const next = new Set(expanded.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expanded.value = next
+}
+function port(group?: VariableGroup) {
+  return group && catalog.activeSourceId
+    ? artifacts.portFor(catalog.activeSourceId, group.leaves[0]!.column)
+    : undefined
+}
+function chips(group?: VariableGroup): MetaChip[] {
+  const current = port(group)
+  if (!current) return []
+  const items: MetaChip[] = [
+    { text: current.dtype || '', mono: true },
+    { text: `[${current.dim?.join(',') ?? ''}]`, mono: true },
+  ]
+  if (current.unit) items.push({ text: current.unit })
+  if (current.manifold) items.push({ text: current.manifold, tone: 'warning' })
+  return items
+}
+const categoryIcons = {
+  x: Activity,
+  xd: Clock3,
+  y: ArrowUpFromLine,
+  u: ArrowDownToLine,
+  p: SlidersHorizontal,
+  effect: Zap,
+}
+function categoryIcon(category: string) {
+  return categoryIcons[category as keyof typeof categoryIcons] ?? Box
+}
+function categoryLabel(category: string) {
+  return ['x', 'xd', 'y', 'u', 'p', 'effect'].includes(category)
+    ? t(`sourceLibrary.category.${category}`)
+    : category
+}
+watch(
+  () => catalog.activeSourceId,
+  (id) => {
+    if (id) void artifacts.ensure(id)
+  },
+  { immediate: true },
+)
+async function activate(id: string) {
+  try {
+    await catalog.setActiveSource(id)
+    await artifacts.ensure(id)
+  } catch (cause) {
+    ui.pushToast({ title: cause instanceof Error ? cause.message : String(cause), tone: 'danger' })
+  }
+}
+async function add(columns: string[]) {
+  const id = catalog.activeSourceId
+  if (!id) return
+  try {
+    await catalog.ensureSourceLoaded(id)
+    if (!charts.selectionCount) charts.addChart()
+    const selections = (catalog.selectedBatchesBySource[id] ?? []).flatMap((batch) =>
+      columns.map((column) => ({ sourceId: id, batch, column })),
+    )
+    if (columns.every(selected)) {
+      for (const chartId of [...charts.selectedChartIds])
+        for (const selection of selections)
+          charts.removeCurveFromChart(chartId, curveKey(id, selection.batch, selection.column))
+    } else {
+      const refs = series.ensureCurveRefs(selections)
+      series.ensureRuns(selections)
+      charts.addCurvesToSelected(refs.map((ref) => ref.key))
+    }
+  } catch (cause) {
+    ui.pushToast({ title: cause instanceof Error ? cause.message : String(cause), tone: 'danger' })
+  }
 }
 </script>
 
 <template>
-  <aside data-testid="source-library" class="flex h-full min-h-0 flex-col bg-(--panel-bg)">
-    <header class="border-b border-(--border-color) px-2 py-1.5">
-      <div class="flex items-center gap-1.5">
-        <FileSearch :size="13" class="text-(--accent)" />
-        <h2 class="text-[11px] font-semibold text-(--text-primary)">
-          {{ t('sourceLibrary.title') }}
-        </h2>
-        <span class="mono ml-auto text-[10px] text-(--text-disabled)">{{
-          filteredSources.length
-        }}</span>
-      </div>
-      <p class="mt-0.5 text-[10px] leading-4 text-(--text-muted)">
-        {{ t('sourceLibrary.description') }}
-      </p>
+  <aside data-testid="source-library" class="source-browser">
+    <header class="browser-header">
+      <Database :size="15" class="text-(--accent)" /><strong>{{ t('common.sources') }}</strong
+      ><span>{{ sources.length }}</span>
+    </header>
+    <div class="browser-search">
       <input
-        v-model="search"
+        v-model="sourceSearch"
         type="search"
         data-testid="source-search"
-        class="mt-1 w-full rounded border border-(--border-color) bg-(--card-bg) px-1.5 py-0.5 text-[11px] text-(--text-primary) outline-none placeholder:text-(--text-disabled) focus:border-(--accent)"
-        :placeholder="t('sourceLibrary.searchPlaceholder')"
+        :placeholder="t('workbench.sourceSearch')"
+        :aria-label="t('workbench.sourceSearch')"
       />
-      <div
-        v-if="charts.selectionCount === 0"
-        data-testid="need-chart"
-        class="mt-1 flex items-start gap-1.5 rounded border border-(--accent)/40 bg-(--accent)/8 px-1.5 py-1"
-      >
-        <div class="min-w-0 flex-1">
-          <p class="text-[10px] font-semibold text-(--accent)">
-            {{ t('sourceLibrary.needChartTitle') }}
-          </p>
-          <p class="text-[10px] leading-4 text-(--text-muted)">
-            {{ t('sourceLibrary.needChartHint') }}
-          </p>
-        </div>
-        <BaseButton size="xs" tone="primary" @click="charts.addChart()">
-          <Plus :size="12" />
-          {{ t('common.createChart') }}
-        </BaseButton>
-      </div>
-    </header>
-
-    <div class="min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
-      <BaseEmptyState
-        v-if="catalogEmpty"
-        data-testid="source-empty"
-        :title="t('sourceLibrary.emptyTitle')"
-        :description="t('sourceLibrary.emptyDescription')"
-      />
-      <BaseEmptyState
-        v-else-if="filteredSources.length === 0"
-        data-testid="source-empty"
-        :title="t('sourceLibrary.noResultTitle')"
-        :description="t('sourceLibrary.noResultDescription')"
-      />
-
-      <div v-else class="flex flex-col gap-2">
-        <section
-          v-for="group in directoryGroups"
-          :key="group.directory"
-          class="flex flex-col gap-1"
-        >
-          <span class="tool-label truncate" :title="group.directory || undefined">
-            {{ group.directory || t('common.sources') }}
-          </span>
-          <SourceCard
-            v-for="source in group.sources"
-            :key="source.id"
-            :source="source"
-            :expanded="isExpanded(source.id)"
-            :structure="catalog.loadedSources[source.id]?.structure"
-            :loading-structure="Boolean(loadingStructures[source.id])"
-            :selected-batches="catalog.selectedBatchesBySource[source.id] ?? []"
-            :selected-columns="selectedColumns"
-            :search="search"
-            :artifact-status="artifacts.statusFor(source.id)"
-            :artifact-warnings="artifacts.warningsFor(source.id)"
-            :confidence-of="(column) => confidenceOf(source.id, column)"
-            :port-label-of="(column) => portLabelOf(source.id, column)"
-            @toggle="toggleSource(source.id)"
-            @refresh="refreshSource(source.id)"
-            @toggle-batch="(batch) => toggleBatch(source.id, batch)"
-            @add="(columns) => addColumns(source.id, columns)"
-          />
-        </section>
-      </div>
     </div>
+    <VirtualList :rows="sourceRows" class="source-list">
+      <template #default="{ index }">
+        <button
+          v-if="sourceRows[index]!.source"
+          class="source-row"
+          :class="{ active: catalog.activeSourceId === sourceRows[index]!.source }"
+          data-testid="source-toggle"
+          :title="sourceRows[index]!.id"
+          @click="activate(sourceRows[index]!.source!)"
+        >
+          <FileChartColumn :size="14" /><span>{{ sourceRows[index]!.label }}</span>
+        </button>
+        <div v-else class="source-directory" :title="sourceRows[index]!.label">
+          <Folder :size="13" /><span>{{ sourceRows[index]!.label }}</span>
+        </div>
+      </template>
+    </VirtualList>
+    <header class="browser-header border-t border-(--border-color)">
+      <Braces :size="15" class="text-(--accent)" /><strong>{{ t('workbench.variables') }}</strong
+      ><span>{{ catalog.activeStructure?.columns.length ?? 0 }}</span>
+    </header>
+    <div class="browser-search">
+      <input
+        v-model="variableSearch"
+        type="search"
+        data-testid="variable-search"
+        :placeholder="t('workbench.variableSearch')"
+        :aria-label="t('workbench.variableSearch')"
+      />
+    </div>
+    <div v-if="catalog.activeBatches.length > 1" class="batch-list">
+      <button
+        v-for="batch in catalog.activeBatches"
+        :key="batch"
+        :class="{
+          active: catalog.selectedBatchesBySource[catalog.activeSourceId!]?.includes(batch),
+        }"
+        :aria-pressed="catalog.selectedBatchesBySource[catalog.activeSourceId!]?.includes(batch)"
+        @click="catalog.toggleBatchSelection(catalog.activeSourceId!, batch)"
+      >
+        Batch {{ batch }}
+      </button>
+    </div>
+    <p v-if="!sources.length" class="browser-empty">{{ t('sourceLibrary.noResultTitle') }}</p>
+    <p v-if="catalog.error" class="browser-empty text-(--danger)">{{ catalog.error }}</p>
+    <VirtualList :rows="rows" class="flex-1" data-testid="variable-list">
+      <template #default="{ index }">
+        <button
+          v-if="rows[index]!.kind === 'category'"
+          class="variable-category"
+          @click="toggle(rows[index]!.id)"
+        >
+          <ChevronRight
+            :size="13"
+            :class="{ 'rotate-90': expanded.has(rows[index]!.id) || variableSearch }"
+          /><component
+            :is="categoryIcon(rows[index]!.category!)"
+            :size="14"
+            class="category-icon"
+          /><strong>{{ categoryLabel(rows[index]!.category!) }}</strong
+          ><small class="category-tag">{{ rows[index]!.category!.toUpperCase() }}</small
+          ><span>{{ rows[index]!.count }}</span>
+        </button>
+        <div
+          v-else-if="rows[index]!.kind === 'group'"
+          class="variable-group"
+          :class="{ active: rows[index]!.group!.leaves.some((leaf) => selected(leaf.column)) }"
+        >
+          <button
+            class="variable-card"
+            data-testid="variable-leaf"
+            :data-column="
+              rows[index]!.group!.leaves.length === 1
+                ? rows[index]!.group!.leaves[0]!.column
+                : undefined
+            "
+            :aria-expanded="
+              rows[index]!.group!.leaves.length > 1
+                ? expanded.has(rows[index]!.id) || Boolean(variableSearch)
+                : undefined
+            "
+            :title="rows[index]!.label"
+            @click="
+              rows[index]!.group!.leaves.length === 1
+                ? add([rows[index]!.group!.leaves[0]!.column])
+                : toggle(rows[index]!.id)
+            "
+          >
+            <MetaCard
+              density="comfortable"
+              :title="rows[index]!.label"
+              :chips="chips(rows[index]!.group)"
+              :description="port(rows[index]!.group)?.description"
+            />
+            <ChevronRight
+              v-if="rows[index]!.group!.leaves.length > 1"
+              class="variable-card-arrow"
+              :size="14"
+              :class="{ 'rotate-90': expanded.has(rows[index]!.id) || variableSearch }"
+            />
+          </button>
+        </div>
+        <button
+          v-else
+          type="button"
+          class="variable-component"
+          :class="{ active: selected(rows[index]!.column!) }"
+          data-testid="variable-leaf"
+          :data-column="rows[index]!.column"
+          :title="rows[index]!.column"
+          @click="add([rows[index]!.column!])"
+        >
+          <span class="component-mark" /><span>{{ rows[index]!.label }}</span>
+        </button>
+      </template>
+    </VirtualList>
   </aside>
 </template>

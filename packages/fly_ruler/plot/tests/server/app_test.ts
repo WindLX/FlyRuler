@@ -357,7 +357,7 @@ Deno.test("missing query parameters and invalid bodies are 400", async () => {
       body: JSON.stringify({ view: {} }),
     }),
   );
-  assertEquals(template.status, 400);
+  assertEquals(template.status, 404);
 
   await close();
   await Deno.remove(tmpDir, { recursive: true });
@@ -412,91 +412,6 @@ Deno.test("GET /api/artifact reports unlinked when no artifact root exists", asy
   };
   assertEquals(Array.isArray(portBody.ports), true);
   assertEquals(typeof portBody.columns, "object");
-
-  await close();
-  await Deno.remove(tmpDir, { recursive: true });
-});
-
-Deno.test("templates round-trip through list, get, save and delete", async () => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "fly-ruler-app-test-" });
-  const dataDir = join(tmpDir, "data");
-  await Deno.mkdir(dataDir);
-
-  const { app, close } = await createPlotApplication({
-    dataDir,
-    rootDir: tmpDir,
-    host: "127.0.0.1",
-    port: 0,
-  });
-
-  const empty = await app.fetch(new Request("http://localhost/api/templates"));
-  assertEquals(empty.status, 200);
-  assertEquals(await empty.json(), []);
-
-  const saved = await app.fetch(
-    new Request("http://localhost/api/templates", {
-      method: "PUT",
-      body: JSON.stringify({ name: "位置对比", view: sampleView() }),
-    }),
-  );
-  assertEquals(saved.status, 200);
-  const summary = (await saved.json()) as {
-    slug: string;
-    name: string;
-    savedAt: string;
-    chartCount: number;
-  };
-  // CJK 保留在 slug 里，空格换成 `-`。
-  assertEquals(summary.name, "位置对比");
-  assertEquals(summary.slug, "位置对比");
-  assertEquals(summary.chartCount, 1);
-  assertEquals(typeof summary.savedAt, "string");
-
-  const listed = await app.fetch(new Request("http://localhost/api/templates"));
-  const list = (await listed.json()) as Array<{ slug: string }>;
-  assertEquals(list.length, 1);
-  assertEquals(list[0].slug, summary.slug);
-
-  const single = await app.fetch(
-    new Request(
-      `http://localhost/api/templates?slug=${encodeURIComponent(summary.slug)}`,
-    ),
-  );
-  assertEquals(single.status, 200);
-  const record = (await single.json()) as {
-    slug: string;
-    view: { charts: unknown[] };
-  };
-  assertEquals(record.slug, summary.slug);
-  assertEquals(record.view.charts.length, 1);
-
-  const missing = await app.fetch(
-    new Request("http://localhost/api/templates?slug=nope"),
-  );
-  assertEquals(missing.status, 404);
-
-  const removed = await app.fetch(
-    new Request(
-      `http://localhost/api/templates?slug=${encodeURIComponent(summary.slug)}`,
-      { method: "DELETE" },
-    ),
-  );
-  assertEquals(removed.status, 200);
-  assertEquals(await removed.json(), { status: "ok" });
-
-  const removedAgain = await app.fetch(
-    new Request(
-      `http://localhost/api/templates?slug=${encodeURIComponent(summary.slug)}`,
-      { method: "DELETE" },
-    ),
-  );
-  assertEquals(removedAgain.status, 404);
-
-  // 缺 `slug` 时删除请求按 400 处理，而不是静默成功。
-  const noSlug = await app.fetch(
-    new Request("http://localhost/api/templates", { method: "DELETE" }),
-  );
-  assertEquals(noSlug.status, 400);
 
   await close();
   await Deno.remove(tmpDir, { recursive: true });
@@ -559,6 +474,7 @@ Deno.test("POST /api/script/run is 200 for a timed-out script and 404 when missi
     rootDir: tmpDir,
     host: "127.0.0.1",
     port: 0,
+    script: join(tmpDir, "never.ts"),
   });
 
   // 默认导出里永不 resolve：被超时 kill 也必须以 200 + timeout:true 返回。
@@ -600,7 +516,7 @@ Deno.test("POST /api/script/run is 200 for a timed-out script and 404 when missi
       body: JSON.stringify({ path: join(tmpDir, "missing.ts") }),
     }),
   );
-  assertEquals(missing.status, 404);
+  assertEquals(missing.status, 400);
 
   await close();
   await Deno.remove(tmpDir, { recursive: true });
