@@ -26,6 +26,7 @@ check:
 test:
     pnpm test:unit
     deno task test
+    uv run --no-project --with pyarrow --with matplotlib python -m unittest discover -s tests/python
 
 # 需要 pnpm 和 Deno；临时 staging 保留目标 DuckDB 原生库和前端，退出后清理。
 # 构建当前平台独立程序 bin/fr-plot（Windows 为 .exe），不构建 Python wheel。
@@ -54,14 +55,14 @@ build:
     trap 'rm -rf "$STAGE"; rm -f "$TEMP_BINARY"' EXIT
     RUNTIME=$STAGE/runtime
     mkdir -p "$RUNTIME"
-    cp -R server dist "$RUNTIME/"
+    cp -R server dist examples "$RUNTIME/"
     mkdir -p "$RUNTIME/src"
     cp -R src/types "$RUNTIME/src/"
     cp deno.runtime.jsonc "$RUNTIME/deno.jsonc"
     cp deno.runtime.lock "$RUNTIME/deno.lock"
     cp version.json "$RUNTIME/version.json"
     cd "$RUNTIME"
-    COMPILE_ARGS=(--config deno.jsonc --lock deno.lock --frozen-lockfile --include dist/ --self-extracting --allow-read --allow-net --allow-write --allow-env --allow-ffi)
+    COMPILE_ARGS=(--config deno.jsonc --lock deno.lock --frozen-lockfile --include dist/ --self-extracting --allow-read --allow-net --allow-write --allow-env --allow-ffi --allow-run=deno --include src/types/ --include examples/)
     if [ "$HOST" = Linux ]; then
         MUSL_PACKAGE=@duckdb/node-bindings-linux-$NODE_ARCH-musl
         MUSL_VERSION=$(grep -F "\"$MUSL_PACKAGE@" deno.lock | sed -E 's/.*@([^\"]+)".*/\1/')
@@ -82,5 +83,9 @@ dev-server *ARGS:
 dev-web:
     pnpm dev
 
+# 验证已构建的二进制：类型下载、脚本重载、启动脚本与缺少 Deno 时的查看/导出。
+test-binary:
+    uv run --no-project python -m unittest discover -s tests/binary
+
 # 提交前执行静态检查、回归和完整工具构建，不上传产物。
-pre-commit: check test build
+pre-commit: check test build test-binary

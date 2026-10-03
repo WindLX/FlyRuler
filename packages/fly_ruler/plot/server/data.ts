@@ -2,9 +2,8 @@
  * Parquet 数据访问层：扫描数据目录、读取结构、按请求查询曲线，全部 SQL 在 DuckDB 内执行。
  * 对外只暴露经过 Zod 校验的请求；文件路径与列名在拼接 SQL 前都会做转义或白名单校验。
  */
-import { basename, join, normalize, resolve } from "@std/path";
+import { join, normalize, resolve } from "@std/path";
 import { DuckDBConnection } from "@duckdb/node-api";
-import { z } from "zod";
 import {
   type CurveData,
   type CurveSelection,
@@ -13,50 +12,16 @@ import {
   type FileStructure,
   type VariableTree,
 } from "../src/types/index.ts";
+import {
+  type CatalogEntry,
+  dataRequestSchema,
+  seriesQuerySchema,
+} from "./schema.ts";
 
 /** 系统列，不进入变量树，也不作为可绘制曲线暴露给前端。 */
 const SKIP_COLUMNS = new Set(["batch", "step", "time"]);
 
-/** `POST /api/data` 的请求体校验规则。 */
-const dataRequestSchema = z.object({
-  /** 数据源 id，即 Parquet 文件名去掉扩展名。 */
-  filename: z.string().min(1),
-  /** 目标批次号。 */
-  batch_idx: z.number().int(),
-  /** 要取出的列名，遵循 `category:path[index]` 契约。 */
-  columns: z.array(z.string()).min(1),
-  /** 可选时间窗起点（秒）。 */
-  t_start: z.number().optional(),
-  /** 可选时间窗终点（秒）。 */
-  t_end: z.number().optional(),
-  /** 降采样上限，省略时用 `DEFAULT_MAX_POINTS`。 */
-  max_points: z.number().int().positive().optional(),
-});
-
-/** `POST /api/series/query` 中单条曲线选择。 */
-const seriesSelectionSchema = z.object({
-  /** 数据源 id。 */
-  sourceId: z.string().min(1),
-  /** 批次号。 */
-  batch: z.number().int(),
-  /** 列名，遵循 `category:path[index]` 契约。 */
-  column: z.string().min(1),
-});
-
-/** `POST /api/series/query` 的请求体校验规则。 */
-const seriesQuerySchema = z.object({
-  /** 至少一条曲线选择。 */
-  selections: z.array(seriesSelectionSchema).min(1),
-  /** 可选时间窗，`start`/`end` 单位为秒。 */
-  timeRange: z
-    .object({
-      start: z.number(),
-      end: z.number(),
-    })
-    .optional(),
-  /** 每条曲线的降采样上限，省略时由 `queryData` 回退到 `DEFAULT_MAX_POINTS`。 */
-  maxPoints: z.number().int().positive().optional(),
-});
+// HTTP 请求体校验规则集中在 `server/schema.ts`，本模块只负责执行与数据整形。
 
 /** DuckDB 连接类型别名。 */
 type DuckConnection = Awaited<ReturnType<typeof DuckDBConnection.create>>;
@@ -89,7 +54,7 @@ export async function createDataAccess(dataDir: string) {
 
   return {
     dataDir: resolvedDataDir,
-    listFiles: () => listFiles(resolvedDataDir),
+    listFiles: () => listFiles(connection, resolvedDataDir),
     getStructure: (filename: string) =>
       getStructure(connection, resolvedDataDir, filename),
     querySeries: (request: unknown) =>
@@ -111,46 +76,106 @@ export async function createDataAccess(dataDir: string) {
 }
 
 /**
- * 扫描数据目录顶层的 `.parquet` 文件，并读取同名 `<stem>_metadata.json`。
+ * 递归扫描数据目录的 `.parquet` 文件，读取同名 `<stem>_metadata.json`，
+ * 并附带卡片头部字段（相对路径、列数、时间跨度、backend、execution_order）。
  *
+ * 时间跨度用一条聚合查询从 Parquet 直接读取：只统计元数据声明了 `time` 列的文件，
+ * 避免为每个文件单独往返。
+ *
+ * @param connection 已建立的 DuckDB 连接。
  * @param dataDir 已解析为绝对路径的数据目录。
- * @returns 按文件名升序排列的数据源摘要；目录不存在时返回空数组。
+ * @returns 按文件名升序排列的目录条目；目录不存在时返回空数组。
  */
-async function listFiles(dataDir: string): Promise<DataSourceSummary[]> {
-  let entries: Deno.DirEntry[];
+async function listFiles(
+  connection: DuckConnection,
+  dataDir: string,
+): Promise<CatalogEntry[]> {
+  const entries: Array<{
+    id: string;
+    size: number;
+    metadata?: DataSourceSummary["metadata"];
+  }> = [];
+  async function walk(directory: string, prefix: string): Promise<void> {
+    try {
+      for await (const entry of Deno.readDir(directory)) {
+        const id = prefix + entry.name;
+        if (entry.isDirectory) {
+          await walk(join(directory, entry.name), id + "/");
+        }
+        if (entry.isFile && entry.name.endsWith(".parquet")) {
+          const stat = await Deno.stat(join(directory, entry.name));
+          entries.push({
+            id,
+            size: stat.size,
+            metadata: await readMetadata(
+              join(directory, entry.name.slice(0, -8) + "_metadata.json"),
+            ),
+          });
+        }
+      }
+    } catch (error) {
+      if (!isNotFound(error)) throw error;
+    }
+  }
+  await walk(dataDir, "");
+  entries.sort((left, right) => left.id.localeCompare(right.id));
 
-  try {
-    entries = [];
-    for await (const entry of Deno.readDir(dataDir)) {
-      entries.push(entry);
-    }
-  } catch (error: unknown) {
-    if (isNotFound(error)) {
-      return [];
-    }
-    throw error;
+  const timeRanges = await readTimeRanges(connection, dataDir, entries);
+  return entries.map((entry) => ({
+    id: entry.id,
+    name: entry.id,
+    size: entry.size,
+    metadata: entry.metadata,
+    path: entry.id,
+    columns: entry.metadata?.columns.length ?? null,
+    time_range: timeRanges.get(entry.id) ?? null,
+    backend: entry.metadata?.backend ?? null,
+    execution_order: entry.metadata?.execution_order ?? [],
+  }));
+}
+
+/**
+ * 批量读取各数据源的时间跨度。
+ *
+ * @param connection 已建立的 DuckDB 连接。
+ * @param dataDir 已解析为绝对路径的数据目录，用于校验文件路径。
+ * @param entries 目录扫描结果。
+ * @returns `id` 到 `{min, max}` 的映射；没有可统计文件时为空表。
+ */
+async function readTimeRanges(
+  connection: DuckConnection,
+  dataDir: string,
+  entries: readonly { id: string; metadata?: DataSourceSummary["metadata"] }[],
+): Promise<Map<string, { min: number; max: number }>> {
+  const ranges = new Map<string, { min: number; max: number }>();
+  const targets = entries.filter((entry) =>
+    entry.metadata?.columns.includes("time") === true
+  );
+  if (targets.length === 0) {
+    return ranges;
   }
 
-  const files = await Promise.all(
-    entries
-      .filter((entry) => entry.isFile && entry.name.endsWith(".parquet"))
-      .map(async (entry) => {
-        const filePath = join(dataDir, entry.name);
-        const fileStat = await Deno.stat(filePath);
-        const stem = basename(entry.name, ".parquet");
-        const metadataPath = join(dataDir, `${stem}_metadata.json`);
+  const idByPath = new Map<string, string>();
+  const literals: string[] = [];
+  for (const entry of targets) {
+    const parquetPath = await resolveParquetPath(dataDir, entry.id);
+    idByPath.set(parquetPath, entry.id);
+    literals.push(quoteLiteral(parquetPath));
+  }
 
-        return {
-          id: stem,
-          name: stem,
-          size: fileStat.size,
-          metadata: await readMetadata(metadataPath),
-        } satisfies DataSourceSummary;
-      }),
-  );
-
-  files.sort((left, right) => left.name.localeCompare(right.name));
-  return files;
+  const sql = [
+    'select "filename" as file, min("time") as t_min, max("time") as t_max',
+    `from read_parquet([${literals.join(", ")}], filename = true)`,
+    'group by "filename"',
+  ].join(" ");
+  for (const row of await runRowObjects(connection, sql)) {
+    const file = row.file;
+    const id = typeof file === "string" ? idByPath.get(file) : undefined;
+    if (id && typeof row.t_min === "number" && typeof row.t_max === "number") {
+      ranges.set(id, { min: row.t_min, max: row.t_max });
+    }
+  }
+  return ranges;
 }
 
 /**
@@ -158,7 +183,7 @@ async function listFiles(dataDir: string): Promise<DataSourceSummary[]> {
  *
  * @param connection 复用的 DuckDB 连接。
  * @param dataDir 数据目录。
- * @param filename 数据源 id（不含 `.parquet`）。
+ * @param filename 数据源相对路径（含 `.parquet`）。
  * @returns 前端用于构建变量树的结构对象；文件不存在时抛 404。
  */
 async function getStructure(
@@ -185,6 +210,12 @@ async function getStructure(
 
   return {
     batches: batchesRows.map((row) => Number(row.batch)),
+    batchStarts: Object.fromEntries(
+      (await runRowObjects(
+        connection,
+        `select batch::bigint as batch, min(time)::double as start from ${source} group by batch`,
+      )).map((row) => [String(row.batch), Number(row.start)]),
+    ),
     time_range: {
       min: Number(timeRows[0]?.t_min ?? 0),
       max: Number(timeRows[0]?.t_max ?? 0),
@@ -200,7 +231,7 @@ async function getStructure(
  * @param connection 复用的 DuckDB 连接。
  * @param dataDir 数据目录。
  * @param request 未经校验的请求体，内部用 `seriesQuerySchema` 解析。
- * @returns 每条选择对应一条 `CurveData`，`key` 为 `sourceId::batch::column`。
+ * @returns 每条选择对应一条 `CurveData`，`key` 为 `JSON [sourceId, batch, column]`。
  */
 async function querySeries(
   connection: DuckConnection,
@@ -376,19 +407,23 @@ async function resolveParquetPath(
   dataDir: string,
   filename: string,
 ): Promise<string> {
-  const safeName = basename(filename);
-  if (!safeName || safeName !== filename) {
-    throw createNotFoundError("File not found");
+  if (
+    !filename.endsWith(".parquet") || filename.includes("\\") ||
+    filename.split("/").some((part) =>
+      !part || part === "." || part === ".."
+    ) || /^[A-Za-z]:/.test(filename)
+  ) {
+    throw createNotFoundError("Invalid relative Parquet path");
   }
-
-  const parquetPath = normalize(resolve(dataDir, `${safeName}.parquet`));
-  const dataDirNormalized = normalize(dataDir);
+  const parquetPath = normalize(resolve(dataDir, filename));
+  const root = await Deno.realPath(dataDir);
+  const realPath = await Deno.realPath(parquetPath).catch((error: unknown) => {
+    if (isNotFound(error)) throw createNotFoundError("File not found");
+    throw error;
+  });
   const sep = Deno.build.os === "windows" ? "\\" : "/";
-  const dataDirWithSep = dataDirNormalized.endsWith(sep)
-    ? dataDirNormalized
-    : dataDirNormalized + sep;
-  if (!parquetPath.startsWith(dataDirWithSep)) {
-    throw createNotFoundError("File not found");
+  if (!realPath.startsWith(root + sep)) {
+    throw createNotFoundError("File outside data directory");
   }
 
   try {
@@ -429,10 +464,13 @@ async function readMetadata(
 }
 
 /**
- * 兼容新旧元数据布局：优先取顶层字段，缺失时回退到 `compiled_model` 内的同名字段。
+ * 规范化元数据：只认 `CompiledModel.dump()` 写出的真实键，并把这些字段提升到顶层，
+ * 供前端卡片直接读取。`dump()` 的键为 `backend`/`target`/`dt`/`n_x`/`n_u`/`n_y`/
+ * `n_e`/`execution_order`/`artifact_key`；其中 `n_e` 在共享契约里尚无对应字段，
+ * 故不透出。
  *
  * @param metadata 原始 JSON 元数据。
- * @returns 字段补齐后的元数据；入参为空时原样返回。
+ * @returns 字段补齐后的元数据；入参为空时返回 `undefined`。
  */
 function normalizeMetadata(
   metadata: DataSourceSummary["metadata"] | undefined,
@@ -441,16 +479,18 @@ function normalizeMetadata(
     return undefined;
   }
 
-  const cm = metadata.compiled_model;
+  const compiled = metadata.compiled_model;
 
   return {
     ...metadata,
-    backend: metadata.backend ?? cm?.backend,
-    dt: metadata.dt ?? cm?.dt,
-    n_x: cm?.n_x ?? metadata.n_x,
-    n_u: cm?.n_u ?? metadata.n_u,
-    n_y: cm?.n_y ?? metadata.n_y,
-    execution_order: cm?.execution_order ?? metadata.execution_order,
+    backend: compiled?.backend,
+    target: compiled?.target,
+    dt: compiled?.dt,
+    n_x: compiled?.n_x,
+    n_u: compiled?.n_u,
+    n_y: compiled?.n_y,
+    execution_order: compiled?.execution_order,
+    artifact_key: compiled?.artifact_key,
   };
 }
 
@@ -560,13 +600,13 @@ function normalizeNumber(value: number, name: string): number {
   return value;
 }
 
-/** 按 `sourceId::batch::column` 生成曲线唯一键，与前端 `CurveKey` 契约一致。 */
+/** 按 `JSON [sourceId, batch, column]` 生成曲线唯一键，与前端 `CurveKey` 契约一致。 */
 function createCurveKey(
   sourceId: string,
   batch: number,
   column: string,
 ): string {
-  return `${sourceId}::${batch}::${column}`;
+  return JSON.stringify([sourceId, batch, column]);
 }
 
 /** 判断错误是否为 ENOENT（文件/目录不存在）。 */

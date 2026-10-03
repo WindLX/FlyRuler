@@ -93,9 +93,10 @@ export const useCatalogStore = defineStore('catalog', () => {
         ...primaryBatchBySource.value,
         [sourceId]: defaultBatch,
       }
+      // 默认选中首个批次，让用户在数据源卡上第一次点击变量就能立刻得到一条曲线。
       selectedBatchesBySource.value = {
         ...selectedBatchesBySource.value,
-        [sourceId]: structure.batches.slice(0, 1),
+        [sourceId]: [defaultBatch],
       }
 
       return loaded
@@ -130,7 +131,7 @@ export const useCatalogStore = defineStore('catalog', () => {
 
     selectedBatchesBySource.value = {
       ...selectedBatchesBySource.value,
-      [sourceId]: next.length > 0 ? next : [batch],
+      [sourceId]: next,
     }
   }
 
@@ -171,35 +172,14 @@ export const useCatalogStore = defineStore('catalog', () => {
     }
   }
 
-  /**
-   * 从工作区快照恢复：逐个加载快照中的数据源，再合并批次选择并确定当前数据源。
-   *
-   * @param snapshot 工作区快照中与目录相关的字段子集。
-   */
-  async function hydrateWorkspace(snapshot: {
-    activeSourceId?: string | null
-    loadedSourceIds?: string[]
-    primaryBatchBySource?: Record<string, number>
-    selectedBatchesBySource?: Record<string, number[]>
-  }) {
-    const sourceIds = snapshot.loadedSourceIds ?? []
-    for (const sourceId of sourceIds) {
-      await ensureSourceLoaded(sourceId)
+  async function hydrateWorkspace(snapshot: { runs: { sourceId: string; batch: number }[] }) {
+    selectedBatchesBySource.value = {}
+    for (const run of snapshot.runs) {
+      await ensureSourceLoaded(run.sourceId)
+      const current = selectedBatchesBySource.value[run.sourceId] ?? []
+      selectedBatchesBySource.value[run.sourceId] = [...current, run.batch]
     }
-
-    primaryBatchBySource.value = {
-      ...primaryBatchBySource.value,
-      ...(snapshot.primaryBatchBySource ?? {}),
-    }
-    selectedBatchesBySource.value = {
-      ...selectedBatchesBySource.value,
-      ...(snapshot.selectedBatchesBySource ?? {}),
-    }
-
-    const fallbackSourceId = snapshot.activeSourceId ?? sourceIds[0] ?? catalog.value[0]?.id ?? null
-    if (fallbackSourceId) {
-      await setActiveSource(fallbackSourceId)
-    }
+    activeSourceId.value = snapshot.runs[0]?.sourceId ?? catalog.value[0]?.id ?? null
   }
 
   return {

@@ -2,7 +2,7 @@
 
 `fly_ruler_plot` 是 FlyRuler 的本地结果检查工具。它通过一个 Deno 进程同时提供
 Web 界面与数据 API，用于浏览、筛选和绘制仿真输出的 Parquet 数据。
-支持编译为单文件 CLI 可执行程序，无需依赖即可运行。
+支持编译为单文件 CLI；普通查看无需 Node/Deno，外部 TS 脚本需要 PATH 中有 Deno，运行导出的 Python 需要 PyArrow/Matplotlib。
 
 ## 快速安装
 
@@ -11,7 +11,7 @@ Web 界面与数据 API，用于浏览、筛选和绘制仿真输出的 Parquet 
 curl -fsSL https://github.com/WindLX/FlyRuler/releases/latest/download/install-plot.sh | sh
 
 # 指定版本或自定义目录；--version 使用 Release tag
-sh scripts/install.sh --version v0.1.0 --dir ~/.local/bin
+sh scripts/install.sh --version v0.1.1 --dir ~/.local/bin
 
 # 从本地源码树安装：--source 指向仓库根、包目录或本目录
 # 优先用已构建的 bin/fr-plot，缺失时执行 just build；--no-build 表示缺失即报错
@@ -30,12 +30,16 @@ fr-plot serve --data-dir /path/to/results
 fr-plot cache clear
 ```
 
+类型和脚本示例可在工具栏“脚本与导出”下载；本仓示例为 `examples/comparison.ts`。脚本支持相邻本地辅助模块，失败保留原视图，GUI 编辑不改写 TS。Python 导出目录内执行 `python -m pip install -r requirements.txt`，然后 `python plot.py --output figure.png`。
+
 ## 功能概览
 
-- 自动发现数据目录中的 Parquet 文件
+- 递归发现数据目录及子目录中的 Parquet 文件，按相对路径区分同名文件
 - 读取批次列表、时间范围和变量结构
 - 多图表联动浏览
-- 拖拽变量构建曲线
+- 左侧 source/变量搜索过滤，勾选运行与变量立即构建曲线
+- 外部 TS 视图配置、重跑和独立 JSON 快照
+- 当前视图导出可编辑 Matplotlib Python，可携带完整原始数据
 - 单文件 CLI 部署（无需 Node/Deno 运行时）
 - Deno 单进程部署
 
@@ -78,6 +82,7 @@ pnpm dev
 | 参数         | 默认值                              | 说明                                     |
 | ------------ | ----------------------------------- | ---------------------------------------- |
 | `--data-dir` | `results`（或 `DATA_DIR` 环境变量） | 挂载的数据目录                           |
+| `--script` | 无 | 本地 TS 默认导出视图函数，需要外部 Deno |
 | `--host`     | `127.0.0.1`                         | 监听地址                                 |
 | `--port`     | `18000`                             | 监听端口                                 |
 | `--dev`      | `false`                             | 开发模式：静态资源禁用缓存，错误附带堆栈 |
@@ -166,7 +171,7 @@ deno task dev serve --data-dir /path/to/results
 
 返回当前数据目录下的可用数据集列表。
 
-### `GET /api/structure/:filename`
+### `GET /api/catalog/structure?sourceId=...`
 
 返回指定数据集的：
 
@@ -194,7 +199,7 @@ deno task dev serve --data-dir /path/to/results
 
 ### `GET /api/workspace` / `PUT /api/workspace`
 
-读取/保存工作区快照（图表布局、曲线样式、面板状态）。
+读取 `{ view, warnings }` / 保存共享 `PlotView`（轨迹、时间规则、图表布局、样式及数值轴范围）。新文件名后缀为 `.view-v1.json`，旧快照不迁移且保持原样。
 
 ## 开发
 

@@ -1,7 +1,7 @@
 {
   "name": "fly-ruler-plot",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "packageManager": "pnpm@11.0.9",
   "scripts": {
@@ -10,10 +10,10 @@
     "preview": "vite preview",
     "test:unit": "vitest run",
     "start": "deno task dev",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "format": "prettier --write --config .prettierrc . ../ui/src",
+    "format:check": "prettier --check --config .prettierrc . ../ui/src",
+    "lint": "eslint . ../ui/src",
+    "lint:fix": "eslint . ../ui/src --fix"
   },
   "dependencies": {
     "@duckdb/node-api": "^1.5.2-r.1",

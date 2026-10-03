@@ -5,9 +5,9 @@ import { computed } from 'vue'
 import type { EChartsOption, LineSeriesOption } from 'echarts'
 
 import { translate } from '@/i18n'
-import type { ChartCurveStyle, ChartViewState } from '@/types'
-import { formatCurveShortLabel } from '@/utils/display'
+import type { ChartCurveStyle, ChartViewState, ChartModel } from '@/types'
 import { formatNumericValue } from '@/utils/format'
+import { useCatalogStore } from '@/stores/catalogStore'
 import { useSeriesStore } from '@/stores/seriesStore'
 
 /**
@@ -20,25 +20,39 @@ import { useSeriesStore } from '@/stores/seriesStore'
 export function useChartOptionBuilder(
   curveStyles: () => ChartCurveStyle[],
   viewState: () => ChartViewState | undefined,
+  panel: () => ChartModel | null,
 ) {
   const seriesStore = useSeriesStore()
+  const catalog = useCatalogStore()
 
   return computed(() => {
     const currentViewState = viewState()
+    const currentPanel = panel()
     const series: LineSeriesOption[] = curveStyles()
       .filter((style) => style.visible)
       .flatMap((style) => {
         const curveRef = seriesStore.registry[style.curveKey]
         const curveData = seriesStore.getCurveData(style.curveKey)
-        if (!curveRef || !curveData) {
-          return []
-        }
+        if (!curveRef || !curveData) return []
+        const run = seriesStore.runs.find(
+          (run) => run.sourceId === curveRef.sourceId && run.batch === curveRef.batch,
+        )
+        if (!run) throw new Error(`Curve has no trajectory: ${style.curveKey}`)
+        const rule = run.time
+        const anchor =
+          rule.origin === 'event'
+            ? rule.eventTime
+            : rule.origin === 'start'
+              ? catalog.loadedSources[curveRef.sourceId]!.structure.batchStarts[
+                  String(curveRef.batch)
+                ]!
+              : 0
 
         return [
           {
-            name: style.alias || formatCurveShortLabel(style.curveKey, curveRef),
+            name: style.alias || `${run.name} · ${curveRef.column}`,
             type: 'line',
-            data: curveData.points,
+            data: curveData.points.map(([time, value]) => [time - anchor + rule.offset, value]),
             showSymbol: false,
             sampling: 'lttb',
             smooth: false,
@@ -57,9 +71,10 @@ export function useChartOptionBuilder(
       })
 
     const option: EChartsOption = {
+      legend: { selectedMode: false, show: currentPanel?.legend !== false, top: 0 },
       animation: false,
       grid: {
-        top: 12,
+        top: currentPanel?.legend !== false ? 30 : 12,
         right: 15,
         bottom: 35,
         left: 5,
@@ -105,6 +120,8 @@ export function useChartOptionBuilder(
       },
       xAxis: {
         type: 'value',
+        name: currentPanel?.xLabel,
+        axisPointer: { show: true },
         axisLabel: {
           formatter: (value: number) => formatNumericValue(value),
         },
@@ -116,6 +133,9 @@ export function useChartOptionBuilder(
       },
       yAxis: {
         type: 'value',
+        name: currentPanel?.yLabel,
+        min: currentPanel?.yMin,
+        max: currentPanel?.yMax,
         scale: true,
         axisLabel: {
           formatter: (value: number) => formatNumericValue(value),
@@ -131,8 +151,6 @@ export function useChartOptionBuilder(
           type: 'inside',
           zoomOnMouseWheel: true,
           moveOnMouseMove: true,
-          start: currentViewState?.zoomStart,
-          end: currentViewState?.zoomEnd,
           startValue: currentViewState?.zoomStartValue ?? undefined,
           endValue: currentViewState?.zoomEndValue ?? undefined,
         },
@@ -147,8 +165,6 @@ export function useChartOptionBuilder(
             color: '#38BDF8',
             borderColor: '#38BDF8',
           },
-          start: currentViewState?.zoomStart,
-          end: currentViewState?.zoomEnd,
           startValue: currentViewState?.zoomStartValue ?? undefined,
           endValue: currentViewState?.zoomEndValue ?? undefined,
         },

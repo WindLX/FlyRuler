@@ -1,56 +1,56 @@
+/**
+ * 界面外壳 store 的回归测试：左右面板互相独立、分区折叠按 id 记录。
+ *
+ * 这些能力原本由 plot 自己的 store 实现，现在统一来自共享的 `@ui` 工厂，
+ * 因此测试同时充当「共享工厂在 plot 侧的配置正确」的看门人。
+ */
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { useUiStore } from '@/stores/uiStore'
+import { PANEL_SECTION_IDS, useUiStore } from '@/stores/uiStore'
 
 describe('workspace panel preferences', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
   })
 
-  it.each(['leftPanelOpen', 'rightPanelOpen', 'basketOpen'] as const)(
-    'updates only %s after restoring a workspace',
-    (panel) => {
-      const store = useUiStore()
-      store.hydrateWorkspace({
-        leftPanelOpen: false,
-        rightPanelOpen: false,
-        basketOpen: false,
-      })
-
-      store.setPanelState(panel, true)
-
-      expect({
-        leftPanelOpen: store.leftPanelOpen,
-        rightPanelOpen: store.rightPanelOpen,
-        basketOpen: store.basketOpen,
-      }).toEqual({
-        leftPanelOpen: panel === 'leftPanelOpen',
-        rightPanelOpen: panel === 'rightPanelOpen',
-        basketOpen: panel === 'basketOpen',
-      })
-    },
-  )
-
-  it('restores the three preferences and their defaults without changing the basket', () => {
+  it.each(['left', 'right'] as const)('toggles only the %s panel', (panel) => {
     const store = useUiStore()
-    store.hydrateWorkspace({ rightPanelOpen: true, basketOpen: false })
+    store.setLeftPanelOpen(true)
+    store.setRightPanelOpen(false)
 
-    expect(store.leftPanelOpen).toBe(true)
-    expect(store.rightPanelOpen).toBe(true)
-    expect(store.basketOpen).toBe(false)
-    store.setPanelState('rightPanelOpen', false)
-    expect(store.basketOpen).toBe(false)
+    if (panel === 'left') {
+      store.toggleLeftPanel()
+    } else {
+      store.toggleRightPanel()
+    }
+
+    expect({
+      left: store.leftPanelOpen,
+      right: store.rightPanelOpen,
+    }).toEqual(panel === 'left' ? { left: false, right: false } : { left: true, right: true })
   })
 
-  it('ignores a legacy docking preference when restoring the basket switch', () => {
-    const legacySnapshot = { basketOpen: false, basketDockExpanded: true }
+  it('keeps the inspector panel independent from the source panel', () => {
     const store = useUiStore()
-
-    store.hydrateWorkspace(legacySnapshot)
-
-    expect(store.basketOpen).toBe(false)
+    store.setRightPanelOpen(false)
     expect(store.leftPanelOpen).toBe(true)
     expect(store.rightPanelOpen).toBe(false)
+  })
+
+  it('exposes the four plot inspector sections', () => {
+    expect(PANEL_SECTION_IDS).toEqual(['chart', 'curves', 'script', 'export'])
+  })
+
+  it('tracks collapsed sections per section id', () => {
+    const store = useUiStore()
+    expect(store.isSectionCollapsed('curves')).toBe(false)
+
+    store.toggleSection('curves')
+    expect(store.isSectionCollapsed('curves')).toBe(true)
+    expect(store.isSectionCollapsed('script')).toBe(false)
+
+    store.setSectionCollapsed('curves', false)
+    expect(store.isSectionCollapsed('curves')).toBe(false)
   })
 })

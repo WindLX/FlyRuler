@@ -43,3 +43,28 @@ export function formatNumericValue(value: number): string {
 export function formatRangeLabel(start: number, end: number): string {
   return `${formatNumericValue(start)} - ${formatNumericValue(end)}`
 }
+
+/** 字节单位的进位基数与单位表。 */
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const
+
+/**
+ * 把字节数格式化成便于阅读的短字符串。
+ *
+ * @param bytes 字节数；非有限数或负数按 `0 B` 处理。
+ * @returns 形如 `1.4 MB` 的展示字符串。
+ */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0 B'
+  }
+
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+
+  const digits = value >= 100 || unit === 0 ? 0 : 1
+  return `${value.toFixed(digits)} ${BYTE_UNITS[unit]}`
+}

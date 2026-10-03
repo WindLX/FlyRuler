@@ -1,317 +1,23 @@
+/* 本文件职责：Plot 工作台自身的布局样式。
+ *
+ * 设计 Token（配色、字体、圆角与阴影）与两端共用的通用规则（文档基线、工具条、下拉、画布控件）
+ * 都放在共享 UI 层 `packages/fly_ruler/ui` 中维护，这里以相对路径引入，使 Plot 与 Graph 保持
+ * 同一套观感；`@source` 让共享层组件用到的工具类也被 Tailwind 扫描进产物。
+ *
+ * 这里只保留 Plot 独有的画布与图表样式：图卡网格、ECharts 自定义浮层的排版、
+ * 曲线加入后的脉冲提示，以及窄屏下工具条标签的收折。
+ */
 @import 'tailwindcss';
+@import '../../ui/src/tokens.css';
+@import '../../ui/src/ui.css';
+@source '../../ui/src';
 
-:root {
-  color-scheme: light;
-  --font-ui:
-    'Fira Sans', 'Segoe UI', 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
-  --font-mono: 'Fira Code', 'SFMono-Regular', 'JetBrains Mono', 'Cascadia Code', monospace;
-  --shell-bg: #d7d9dc;
-  --workspace-bg: #cfd2d6;
-  --panel-bg: #e7e8ea;
-  --panel-muted: #dadcdf;
-  --panel-elevated: #eceef0;
-  --dock-bg: #e2e4e6;
-  --card-bg: #f2f3f4;
-  --card-bg-soft: #e8eaec;
-  --border-color: #aeb2b7;
-  --border-strong: #858b92;
-  --text-primary: #202327;
-  --text-secondary: #3d4248;
-  --text-muted: #636970;
-  --text-disabled: #8c9299;
-  --accent: #2f73b8;
-  --accent-strong: #235f9a;
-  --accent-soft: #c8dcef;
-  --success: #3f8558;
-  --warning: #a36b20;
-  --danger: #b34848;
-  --shadow-elevated: 0 6px 18px rgb(24 28 33 / 22%);
-  --shadow-soft: 0 1px 2px rgb(24 28 33 / 14%);
-}
-
-[data-theme='dark'] {
-  color-scheme: dark;
-  --shell-bg: #1d2024;
-  --workspace-bg: #181b1f;
-  --panel-bg: #282c31;
-  --panel-muted: #22262a;
-  --panel-elevated: #30343a;
-  --dock-bg: #25292e;
-  --card-bg: #30343a;
-  --card-bg-soft: #292d32;
-  --border-color: #454a51;
-  --border-strong: #60666e;
-  --text-primary: #e5e7ea;
-  --text-secondary: #c1c5ca;
-  --text-muted: #949aa2;
-  --text-disabled: #6f757d;
-  --accent: #568fca;
-  --accent-strong: #73a7dc;
-  --accent-soft: #29445f;
-  --success: #62a978;
-  --warning: #d19a50;
-  --danger: #d06b6b;
-  --shadow-elevated: 0 8px 20px rgb(0 0 0 / 34%);
-  --shadow-soft: 0 1px 2px rgb(0 0 0 / 30%);
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#app {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-}
-
+/* 工作台自己管理内部滚动，文档本身不滚动。 */
 body {
   overflow: hidden;
-  background: var(--shell-bg);
-  color: var(--text-primary);
-  font-family: var(--font-ui);
-  font-size: 11px;
 }
 
-button,
-input,
-select {
-  font: inherit;
-}
-
-button {
-  cursor: pointer;
-}
-
-.app-shell {
-  display: flex;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
-  background: var(--workspace-bg);
-}
-
-.app-toolbar {
-  display: flex;
-  height: 34px;
-  flex: 0 0 34px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  border-bottom: 1px solid var(--border-strong);
-  background: linear-gradient(var(--panel-elevated), var(--panel-bg));
-  padding: 3px 6px;
-}
-
-.toolbar-brand,
-.toolbar-actions,
-.toolbar-group {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-}
-
-.toolbar-brand {
-  gap: 5px;
-  white-space: nowrap;
-}
-
-.toolbar-brand img {
-  width: 22px;
-  height: 22px;
-}
-
-.toolbar-brand h1 {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.toolbar-actions {
-  justify-content: flex-end;
-  gap: 4px;
-  overflow: hidden;
-}
-
-.toolbar-group {
-  height: 26px;
-  gap: 2px;
-  border-left: 1px solid var(--border-color);
-  padding-left: 4px;
-}
-
-.toolbar-group:first-child {
-  border-left: 0;
-}
-
-.toolbar-inline-label {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 2px;
-  color: var(--text-muted);
-}
-
-.toolbar-input,
-.toolbar-select {
-  height: 24px;
-  border: 1px solid var(--border-color);
-  border-radius: 3px;
-  background: var(--card-bg);
-  color: var(--text-primary);
-  padding: 0 5px;
-}
-
-.toolbar-input:focus-visible,
-.toolbar-select:focus-visible {
-  border-color: var(--accent);
-  outline: 1px solid var(--accent);
-}
-
-.workbench {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-}
-
-.workbench-left {
-  width: 280px;
-  flex: 0 0 280px;
-  border-right: 1px solid var(--border-strong);
-}
-
-.workbench-right {
-  width: 320px;
-  flex: 0 0 320px;
-  border-left: 1px solid var(--border-strong);
-}
-
-.workspace-main {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-}
-
-.workspace-main > section {
-  height: 100%;
-}
-
-.workspace-loading {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-}
-
-.panel-surface,
-.card-surface,
-.dock-surface {
-  background: var(--panel-bg);
-  border-color: var(--border-color);
-  box-shadow: none;
-}
-
-.card-surface {
-  background: var(--card-bg);
-}
-
-.dock-surface {
-  background: var(--dock-bg);
-}
-
-.basket-dock {
-  flex: none;
-  overflow: hidden;
-  border-top: 1px solid var(--border-strong);
-  background: var(--dock-bg);
-}
-
-.basket-header {
-  display: flex;
-  height: 28px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 2px 6px;
-}
-
-.basket-body {
-  min-height: 40px;
-  border-top: 1px solid var(--border-color);
-  background: var(--card-bg);
-}
-
-.basket-row {
-  display: grid;
-  height: 40px;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  border-bottom: 1px solid var(--border-color);
-  padding: 3px 6px;
-}
-
-.basket-row:last-child {
-  border-bottom: 0;
-}
-
-.basket-empty {
-  display: flex;
-  height: 40px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  color: var(--text-muted);
-}
-
-.tool-label {
-  color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.mono {
-  font-family: var(--font-mono);
-}
-
-.break-anywhere {
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.text-clamp-2 {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.identity-chip {
-  display: inline-flex;
-  min-width: 0;
-  height: 18px;
-  align-items: center;
-  border: 1px solid var(--border-color);
-  border-radius: 3px;
-  background: var(--panel-muted);
-  color: var(--text-secondary);
-  padding: 0 4px;
-  font-size: 10px;
-}
-
-.identity-chip > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* 图卡网格：拖拽由 vue-grid-layout 接管，需要禁用触摸滚动。 */
 .chart-grid-item {
   touch-action: none;
 }
@@ -320,14 +26,25 @@ button {
   user-select: none;
 }
 
-.chart-card-selected {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+/* 曲线刚加入图表时的提示脉冲（约 800ms，与 ChartCard 里的定时器一致）。 */
+@keyframes chart-card-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--accent-ring);
+  }
+
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
 }
 
+.chart-card-pulse {
+  animation: chart-card-pulse 800ms ease-out;
+}
+
+/* ECharts 自定义浮层：类名由 useChartOptionBuilder 写进 tooltip 模板，因此必须在全局生效。 */
 .chart-tooltip {
   min-width: 160px;
-  border-radius: 3px;
+  border-radius: 4px;
   padding: 6px;
 }
 
@@ -369,134 +86,10 @@ button {
   color: var(--text-primary);
 }
 
-.scrollbar-thin {
-  scrollbar-color: var(--border-strong) transparent;
-  scrollbar-width: thin;
-}
-
-.scrollbar-thin::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.scrollbar-thin::-webkit-scrollbar-thumb {
-  border-radius: 3px;
-  background: var(--border-strong);
-}
-
-.base-select {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.base-select-trigger {
-  display: flex;
-  width: 100%;
-  height: 24px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  border: 1px solid var(--border-color);
-  border-radius: 3px;
-  background: linear-gradient(var(--card-bg), var(--panel-muted));
-  color: var(--text-primary);
-  padding: 0 5px;
-}
-
-.base-select-trigger:hover,
-.base-select-trigger:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-}
-
-.base-select-value {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  font-size: 11px;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.base-select-chevron {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  color: var(--text-muted);
-  transition: transform 120ms ease;
-}
-
-.base-select-chevron-open {
-  transform: rotate(180deg);
-}
-
-.base-select-menu {
-  position: absolute;
-  z-index: 50;
-  top: calc(100% + 2px);
-  right: 0;
-  left: 0;
-  max-height: 220px;
-  overflow-y: auto;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--panel-elevated);
-  padding: 2px;
-  box-shadow: var(--shadow-elevated);
-}
-
-.base-select-item {
-  display: flex;
-  width: 100%;
-  min-height: 22px;
-  align-items: center;
-  border: 0;
-  border-radius: 2px;
-  background: transparent;
-  color: var(--text-primary);
-  padding: 2px 5px;
-  text-align: left;
-}
-
-.base-select-item:hover,
-.base-select-item-selected {
-  background: var(--accent-soft);
-}
-
-.base-select-item-selected {
-  color: var(--accent-strong);
-  font-weight: 600;
-}
-
-.base-select-item-disabled {
-  color: var(--text-disabled);
-  cursor: not-allowed;
-}
-
-.base-select-item-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* 窄屏收折：面板宽度已由用户拖拽决定，这里只隐藏工具条上的文字标签省出空间。 */
 @media (max-width: 1100px) {
-  .toolbar-brand h1,
-  .toolbar-brand span,
   .toolbar-inline-label {
     display: none;
-  }
-
-  .workbench-left {
-    width: 240px;
-    flex-basis: 240px;
-  }
-
-  .workbench-right {
-    width: 280px;
-    flex-basis: 280px;
   }
 }
 

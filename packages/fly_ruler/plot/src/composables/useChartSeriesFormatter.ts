@@ -5,7 +5,6 @@ import { computed } from 'vue'
 
 import { useSeriesStore } from '@/stores/seriesStore'
 import type { ChartCurveStyle } from '@/types'
-import { formatCurveShortLabel } from '@/utils/display'
 
 /**
  * 生成图例数据。
@@ -27,14 +26,16 @@ export function useChartSeriesFormatter(curveStyles: () => ChartCurveStyle[]) {
   >(() =>
     curveStyles().flatMap((style) => {
       const curveRef = seriesStore.registry[style.curveKey]
-      if (!curveRef) {
-        return []
-      }
+      if (!curveRef) return []
+      const run = seriesStore.runs.find(
+        (run) => run.sourceId === curveRef.sourceId && run.batch === curveRef.batch,
+      )
+      if (!run) throw new Error(`Curve has no trajectory: ${style.curveKey}`)
 
       return [
         {
           key: style.curveKey,
-          label: style.alias || formatCurveShortLabel(style.curveKey, curveRef),
+          label: style.alias || `${run.name} · ${curveRef.column}`,
           color: style.color,
           linePattern: style.linePattern,
           visible: style.visible,

@@ -34,7 +34,7 @@ Deno.test("POST /api/data downsamples with the shared default max points", async
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        filename: "downsample",
+        filename: "downsample.parquet",
         batch_idx: 0,
         columns: ["x:plant.x[0]"],
       }),

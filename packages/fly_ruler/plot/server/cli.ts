@@ -1,4 +1,4 @@
-#!/usr/bin/env -S deno run --allow-read --allow-net --allow-write --allow-ffi
+#!/usr/bin/env -S deno run --allow-read --allow-net --allow-write --allow-env --allow-ffi --allow-run=deno
 
 /**
  * `fr-plot` 命令行入口：`fr-plot serve` 启动本地查看服务（含数据目录监听与优雅退出），
@@ -8,7 +8,9 @@ import { Command } from "@cliffy/command";
 import { gray, green, red, yellow } from "@std/fmt/colors";
 import { resolve } from "@std/path";
 import { createPlotApplication } from "./app.ts";
+import { watchCatalog } from "./watch.ts";
 import { clearCache, getCacheDir } from "./cache.ts";
+import { DEFAULT_SCRIPT_TIMEOUT_MS } from "./script.ts";
 import pkg from "../version.json" with { type: "json" };
 
 const { version } = pkg;
@@ -31,7 +33,15 @@ function resolveDataDir(explicitDataDir?: string): string {
  * @param options `serve` 子命令解析出的参数，`dataDir` 省略时回退到 `DATA_DIR` 或 `results`。
  */
 async function runServer(
-  options: { dataDir?: string; host: string; port: number; dev: boolean },
+  options: {
+    dataDir?: string;
+    host: string;
+    port: number;
+    dev: boolean;
+    script?: string;
+    artifact?: string;
+    scriptTimeout?: number;
+  },
 ) {
   const dataDir = resolveDataDir(options.dataDir);
   const { host, port, dev } = options;
@@ -44,33 +54,12 @@ async function runServer(
     host,
     port,
     dev,
+    script: options.script,
+    artifact: options.artifact,
+    scriptTimeout: options.scriptTimeout,
   });
 
-  // Watch data directory for parquet file changes and broadcast updates
-  let broadcastTimer: ReturnType<typeof setTimeout> | null = null;
-  const DEBOUNCE_MS = 300;
-
-  function scheduleBroadcast() {
-    if (broadcastTimer !== null) {
-      clearTimeout(broadcastTimer);
-    }
-    broadcastTimer = setTimeout(() => {
-      broadcastTimer = null;
-      broadcast({ type: "catalogChanged" });
-    }, DEBOUNCE_MS);
-  }
-
-  const watcher = Deno.watchFs(dataDir, { recursive: false });
-  const watchTask = (async () => {
-    for await (const event of watcher) {
-      const hasParquet = event.paths.some((p) =>
-        p.toLowerCase().endsWith(".parquet")
-      );
-      if (hasParquet) {
-        scheduleBroadcast();
-      }
-    }
-  })();
+  const watcher = watchCatalog(dataDir, broadcast);
 
   const controller = new AbortController();
 
@@ -106,14 +95,7 @@ async function runServer(
     try {
       controller.abort();
       await server.finished;
-      watcher.close();
-      await watchTask.catch(() => {
-        // ignore watcher errors during shutdown
-      });
-      if (broadcastTimer !== null) {
-        clearTimeout(broadcastTimer);
-        broadcastTimer = null;
-      }
+      await watcher.close();
       await close();
       clearTimeout(forceExit);
       console.log(`${green("✓")} Shutdown complete.`);
@@ -131,6 +113,19 @@ async function runServer(
 const serveCommand = new Command()
   .description("Start the FlyRuler Plot server")
   .option("--data-dir <path:string>", "Path to the data directory")
+  .option(
+    "--script <path:string>",
+    "Local TS view script (requires external Deno)",
+  )
+  .option(
+    "--artifact <path:string>",
+    "Artifact root directory used to link recordings to compiled models",
+  )
+  .option(
+    "--script-timeout <ms:number>",
+    "Timeout for a single script run in milliseconds",
+    { default: DEFAULT_SCRIPT_TIMEOUT_MS },
+  )
   .option("--host <host:string>", "Host to bind the server to", {
     default: "127.0.0.1",
   })

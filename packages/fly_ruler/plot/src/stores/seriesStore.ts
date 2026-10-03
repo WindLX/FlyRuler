@@ -1,28 +1,26 @@
 /**
- * 曲线数据 store：登记曲线引用、维护对比篮、按「曲线 + 时间窗 + 降采样点数」缓存数据，
+ * 曲线数据 store：登记轨迹与曲线引用、按「曲线 + 时间窗 + 降采样点数」缓存数据，
  * 并对并发请求做去重合并。
  */
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 
 import { querySeries } from '@/api/client'
 import { translate } from '@/i18n'
 import {
   DEFAULT_MAX_POINTS,
-  type CompareBasketItem,
+  type PlotRun,
   type CurveData,
   type CurveKey,
   type CurveRef,
   type CurveSelection,
 } from '@/types'
-import { buildCurveLabel, createCurveKey, selectionFromCurveKey } from '@/utils/workspace'
-
-/**
- * 正在进行的请求，按缓存键去重：多个调用方共享同一个 `Promise`。
- *
- * 放在 store 之外是为了在 Pinia 实例重建后仍能复用飞行中的请求。
- */
-const pendingLoads = new Map<string, Promise<void>>()
+import {
+  buildCurveLabel,
+  createCurveKey,
+  mergeRuns,
+  selectionFromCurveKey,
+} from '@/utils/workspace'
 
 /**
  * 生成曲线数据的缓存键。
@@ -44,21 +42,24 @@ function createCacheKey(
 /**
  * 曲线数据状态容器（Pinia setup store）。
  *
- * state：`registry` 曲线引用表、`basket` 对比篮、`curveCache` 数据缓存、`loadingKeys` 加载中曲线、
+ * state：`registry` 曲线引用表、`runs` 轨迹、`curveCache` 数据缓存、`loadingKeys` 加载中曲线、
  * `queryWindow`/`maxPoints` 查询参数、`error`、`refreshVersion`（缓存失效计数）。
- * getters：`basketCurveKeys`。
  */
 export const useSeriesStore = defineStore('series', () => {
+  const unavailable = ref<string[]>([])
   const registry = ref<Record<CurveKey, CurveRef>>({})
-  const basket = ref<CompareBasketItem[]>([])
+  const runs = ref<PlotRun[]>([])
+  const missing = ref<'warn' | 'strict'>('warn')
+  const warnings = ref<string[]>([])
+  const scriptPath = ref('')
+  const pendingLoads = new Map<string, Promise<void>>()
+  const revisions = new Map<string, number>()
   const curveCache = ref<Record<string, CurveData>>({})
   const loadingKeys = ref<Record<string, boolean>>({})
   const queryWindow = ref<{ start: number; end: number } | null>(null)
   const maxPoints = ref(DEFAULT_MAX_POINTS)
   const error = ref<string | null>(null)
   const refreshVersion = ref(0)
-
-  const basketCurveKeys = computed(() => basket.value.map((item) => item.curveKey))
 
   /**
    * 登记曲线引用（幂等），已存在时直接返回旧对象。
@@ -94,24 +95,15 @@ export const useSeriesStore = defineStore('series', () => {
     return selections.map((selection) => ensureCurveRef(selection))
   }
 
-  /** 把曲线加入对比篮，已存在的曲线键会被跳过。 */
-  function addToBasket(selections: CurveSelection[]) {
-    const keys = ensureCurveRefs(selections).map((curve) => curve.key)
-    const existing = new Set(basket.value.map((item) => item.curveKey))
-    const additions = keys
-      .filter((curveKey) => !existing.has(curveKey))
-      .map((curveKey) => ({ curveKey }))
-    basket.value = [...basket.value, ...additions]
-  }
-
-  /** 从对比篮移除一条曲线（不清理 `registry`）。 */
-  function removeFromBasket(curveKey: CurveKey) {
-    basket.value = basket.value.filter((item) => item.curveKey !== curveKey)
-  }
-
-  /** 清空对比篮。 */
-  function clearBasket() {
-    basket.value = []
+  /**
+   * 确保若干曲线选择都有对应轨迹（幂等，按数据源 + 批次去重）。
+   *
+   * 新交互允许直接点击变量加入图表，因此轨迹不再由面板逐条勾选维护；
+   * 由本方法在加入曲线时补齐，保证快照与脚本上下文始终通过视图校验。
+   */
+  function ensureRuns(selections: CurveSelection[]) {
+    if (selections.length === 0) return
+    runs.value = mergeRuns(runs.value, selections)
   }
 
   /** 设置查询时间窗；`null` 表示查询全时段。 */
@@ -142,17 +134,27 @@ export const useSeriesStore = defineStore('series', () => {
    * @throws 请求失败时透传错误并写入 `error`。
    */
   async function ensureCurveData(curveKeys: CurveKey[]) {
+    const window = queryWindow.value ? { ...queryWindow.value } : null
+    const limit = maxPoints.value
+    const revisionByKey = new Map(
+      curveKeys.map((key) => [key, revisions.get(registry.value[key]?.sourceId ?? '') ?? 0]),
+    )
+    const requestKey = (ref: CurveRef) =>
+      createCacheKey(ref.key, window, limit) + '::' + revisionByKey.get(ref.key)
     const curveRefs = curveKeys
       .map((curveKey) => registry.value[curveKey])
-      .filter((curveRef): curveRef is CurveRef => Boolean(curveRef))
+      .filter(
+        (curveRef): curveRef is CurveRef =>
+          Boolean(curveRef) && !unavailable.value.includes(curveRef!.key),
+      )
 
     const missing = curveRefs.filter((curveRef) => {
-      const cacheKey = createCacheKey(curveRef.key, queryWindow.value, maxPoints.value)
-      return !curveCache.value[cacheKey] && !pendingLoads.has(cacheKey)
+      const cacheKey = requestKey(curveRef)
+      return !getCurveData(curveRef.key) && !pendingLoads.has(cacheKey)
     })
 
     const existingPending = curveRefs
-      .map((curveRef) => createCacheKey(curveRef.key, queryWindow.value, maxPoints.value))
+      .map((curveRef) => requestKey(curveRef))
       .map((cacheKey) => pendingLoads.get(cacheKey))
       .filter((pending): pending is Promise<void> => Boolean(pending))
 
@@ -177,14 +179,15 @@ export const useSeriesStore = defineStore('series', () => {
     const requestPromise = (async () => {
       const response = await querySeries({
         selections,
-        timeRange: queryWindow.value ?? undefined,
-        maxPoints: maxPoints.value,
+        timeRange: window ?? undefined,
+        maxPoints: limit,
       })
 
       const nextCache = { ...curveCache.value }
       for (const series of response.series) {
         const curveKey = createCurveKey(series.sourceId, series.batch, series.column)
-        nextCache[createCacheKey(curveKey, queryWindow.value, maxPoints.value)] = {
+        if ((revisions.get(series.sourceId) ?? 0) !== revisionByKey.get(curveKey)) continue
+        nextCache[createCacheKey(curveKey, window, limit)] = {
           ...series,
           key: curveKey,
         }
@@ -193,7 +196,7 @@ export const useSeriesStore = defineStore('series', () => {
     })()
 
     for (const curveRef of missing) {
-      const cacheKey = createCacheKey(curveRef.key, queryWindow.value, maxPoints.value)
+      const cacheKey = requestKey(curveRef)
       pendingLoads.set(cacheKey, requestPromise)
     }
 
@@ -208,7 +211,7 @@ export const useSeriesStore = defineStore('series', () => {
     } finally {
       const nextLoading = { ...loadingKeys.value }
       for (const curveRef of missing) {
-        const cacheKey = createCacheKey(curveRef.key, queryWindow.value, maxPoints.value)
+        const cacheKey = requestKey(curveRef)
         pendingLoads.delete(cacheKey)
         delete nextLoading[curveRef.key]
       }
@@ -218,50 +221,52 @@ export const useSeriesStore = defineStore('series', () => {
     return curveRefs.map((curveRef) => getCurveData(curveRef.key)).filter(Boolean) as CurveData[]
   }
 
-  /**
-   * 从工作区快照恢复：先按保存的曲线键重建 `registry`，再恢复对比篮、时间窗与降采样值。
-   */
+  /** Restore curve references from a validated complete view. */
   function hydrateWorkspace(snapshot: {
-    basketCurveKeys?: CurveKey[]
-    queryWindow?: { start: number; end: number } | null
-    maxPoints?: number
-    chartCurveKeys?: CurveKey[]
+    runs: PlotRun[]
+    maxPoints: number
+    chartCurveKeys: CurveKey[]
   }) {
-    const persistedKeys = [...(snapshot.basketCurveKeys ?? []), ...(snapshot.chartCurveKeys ?? [])]
-
-    for (const curveKey of persistedKeys) {
-      const selection = selectionFromCurveKey(curveKey)
-      if (selection) {
-        ensureCurveRef(selection)
-      }
+    invalidateCache()
+    registry.value = {}
+    unavailable.value = []
+    runs.value = snapshot.runs
+    for (const key of snapshot.chartCurveKeys) {
+      const selection = selectionFromCurveKey(key)
+      if (selection) ensureCurveRef(selection)
     }
-
-    basket.value = (snapshot.basketCurveKeys ?? []).map((curveKey) => ({ curveKey }))
-    queryWindow.value = snapshot.queryWindow ?? null
-    maxPoints.value = snapshot.maxPoints ?? DEFAULT_MAX_POINTS
+    queryWindow.value = null
+    maxPoints.value = snapshot.maxPoints
+    invalidateCache()
   }
 
-  /** 清空数据缓存并递增 `refreshVersion`，促使图表重新取数。 */
-  function invalidateCache() {
-    curveCache.value = {}
+  /** Invalidate every window for changed sources; late responses retain the old revision. */
+  function invalidateCache(
+    sourceIds = [...new Set(Object.values(registry.value).map((ref) => ref.sourceId))],
+  ) {
+    for (const sourceId of sourceIds) revisions.set(sourceId, (revisions.get(sourceId) ?? 0) + 1)
+    curveCache.value = Object.fromEntries(
+      Object.entries(curveCache.value).filter(([, data]) => !sourceIds.includes(data.sourceId)),
+    )
     refreshVersion.value++
   }
 
   return {
     registry,
-    basket,
+    unavailable,
+    runs,
+    missing,
+    warnings,
+    scriptPath,
     curveCache,
     loadingKeys,
     queryWindow,
     maxPoints,
     error,
     refreshVersion,
-    basketCurveKeys,
     ensureCurveRef,
     ensureCurveRefs,
-    addToBasket,
-    removeFromBasket,
-    clearBasket,
+    ensureRuns,
     setQueryWindow,
     setMaxPoints,
     getCurveData,

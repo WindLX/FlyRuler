@@ -11,11 +11,19 @@
  */
 export const DEFAULT_MAX_POINTS = 1600
 
-/** 界面主题。 */
-export type ThemeMode = 'dark' | 'light'
+/**
+ * 界面主题。取值与共享 UI 层 `@ui/utils/theme.ts` 的 `ThemeMode` 保持一致。
+ *
+ * 这里重复声明而不是从 `@ui` 再导出，是因为本目录会被复制进 Deno 编译产物
+ * （见 `justfile` 的 `build`：`cp -R src/types "$RUNTIME/src/"`），而共享 UI 层
+ * 只在浏览器构建时参与打包，运行时不应依赖它。
+ */
+export type ThemeMode = 'light' | 'dark'
 /** 折线样式。 */
 export type LinePattern = 'solid' | 'dashed' | 'dotted'
-/** 曲线唯一键，形如 `sourceId::batch::column`。 */
+/** 曲线挂在图表的左轴还是右轴。 */
+export type AxisSide = 'left' | 'right'
+/** 曲线唯一键，形如 `JSON [sourceId, batch, column]`。 */
 export type CurveKey = string
 
 /** 记录 Parquet 元数据里 `compiled_model` 字段的编译信息。 */
@@ -24,8 +32,10 @@ export interface CompiledModelMeta {
   backend?: string
   /** 离散化步长（秒）。 */
   dt?: number
-  /** 编译期生成的源码片段。 */
-  source_code_snippet?: string
+  /** 编译产物的后端键，用于在 `artifacts/` 下定位端口声明。 */
+  artifact_key?: string
+  /** 记录声明的目标平台；旧版记录没有该字段。 */
+  target?: string
   /** 状态维数。 */
   n_x?: number
   /** 输入维数。 */
@@ -42,6 +52,10 @@ export interface FileMetadata {
   backend?: string
   /** 离散化步长（秒）。 */
   dt?: number
+  /** 编译产物的后端键。 */
+  artifact_key?: string
+  /** 记录声明的目标平台。 */
+  target?: string
   /** 状态维数。 */
   n_x?: number
   /** 输入维数。 */
@@ -62,7 +76,7 @@ export interface FileMetadata {
   compiled_model?: CompiledModelMeta
 }
 
-/** 数据源列表项，`id` 即文件名去掉 `.parquet`。 */
+/** 数据源列表项，`id` 即相对 Parquet 路径。 */
 export interface DataSourceSummary {
   /** 数据源 id。 */
   id: string
@@ -76,8 +90,6 @@ export interface DataSourceSummary {
 
 /** 变量树节点；数组形式用于 `category:path[index]` 这类带下标的分量。 */
 export interface VariableNode {
-  /** 变量名，仅部分场景使用。 */
-  name?: string
   /** 完整列名 `category:path[index]`。 */
   path?: string
   /** 子节点。 */
@@ -102,6 +114,8 @@ export interface FileStructure {
     min: number
     max: number
   }
+  /** 每个 batch 完整数据的首个原始时间。 */
+  batchStarts: Record<string, number>
   /** 变量树。 */
   variables: VariableTree
   /** 原始列名列表。 */
@@ -114,7 +128,7 @@ export interface LoadedSource {
   structure: FileStructure
 }
 
-/** 曲线引用，比较篮与图表样式都基于它。 */
+/** 曲线引用，图表样式基于它。 */
 export interface CurveRef {
   /** 曲线唯一键。 */
   key: CurveKey
@@ -187,12 +201,6 @@ export interface SeriesQueryResponse {
   series: CurveData[]
 }
 
-/** 对比篮条目。 */
-export interface CompareBasketItem {
-  /** 纳入对比的曲线键。 */
-  curveKey: CurveKey
-}
-
 /** 图表上单条曲线的样式。 */
 export interface ChartCurveStyle {
   /** 曲线唯一键。 */
@@ -207,14 +215,12 @@ export interface ChartCurveStyle {
   lineWidth: number
   /** 是否可见。 */
   visible: boolean
+  /** 曲线使用的数值轴，缺省按左轴处理。 */
+  axis?: AxisSide
 }
 
 /** 图表缩放状态，由 ECharts `dataZoom` 同步。 */
 export interface ChartViewState {
-  /** 百分比缩放起点。 */
-  zoomStart?: number
-  /** 百分比缩放终点。 */
-  zoomEnd?: number
   /** 数值轴缩放起点。 */
   zoomStartValue?: number | null
   /** 数值轴缩放终点。 */
@@ -237,6 +243,12 @@ export interface ChartModel {
   h: number
   /** 曲线样式列表。 */
   curveStyles: ChartCurveStyle[]
+  linked?: boolean
+  xLabel?: string
+  yLabel?: string
+  yMin?: number
+  yMax?: number
+  legend?: boolean
   /** 缩放状态。 */
   viewState?: ChartViewState
 }
@@ -267,61 +279,138 @@ export interface WorkspacePreferences {
   leftPanelOpen: boolean
   /** 右侧检查器是否展开。 */
   rightPanelOpen: boolean
-  /** 对比篮是否展开。 */
-  basketOpen: boolean
 }
 
-/** 工作区快照，服务端校验并落盘，前端 `hydrateWorkspace` 消费。 */
-export interface WorkspaceSnapshot extends Partial<WorkspacePreferences> {
-  /** 已加载的数据源 id。 */
-  loadedSourceIds: string[]
-  /** 当前激活的数据源 id。 */
-  activeSourceId: string | null
-  /** 每个数据源的主批次。 */
-  primaryBatchBySource: Record<string, number>
-  /** 每个数据源选中的批次列表。 */
-  selectedBatchesBySource: Record<string, number[]>
-  /** 图表列表。 */
+/** 每条轨迹的时间变换；事件锚点使用原始时间（秒）。 */
+export type TimeTransform =
+  | { origin: 'raw'; offset: number }
+  | { origin: 'start'; offset: number }
+  | { origin: 'event'; eventTime: number; offset: number }
+
+/** 可比较的轨迹。颜色和时间规则在所有面板共用。 */
+export interface PlotRun {
+  sourceId: string
+  batch: number
+  name: string
+  color: string
+  time: TimeTransform
+}
+
+/** GUI、脚本、快照与 Python 导出共享的完整视图。 */
+export interface PlotView extends Partial<WorkspacePreferences> {
+  version: 1
+  runs: PlotRun[]
   charts: ChartModel[]
-  /** 当前选中的图表 id。 */
-  selectedChartId: string | null
-  /** 是否开启多图缩放同步。 */
   syncCharts: boolean
-  /** 对比篮中的曲线键列表。 */
-  basketCurveKeys: string[]
-  /** 全局查询窗口（秒）。 */
-  queryWindow: { start: number; end: number } | null
-  /** 降采样上限。 */
   maxPoints: number
-  /** 主题，显式重复声明以便独立读取。 */
-  theme?: ThemeMode
+  missing: 'warn' | 'strict'
+  /** 每个数据源自定的产物根目录覆盖，键为数据源 id。 */
+  artifactRoots?: Record<string, string>
 }
 
-/** 对话框请求。 */
-export interface DialogRequest {
-  /** 是否打开。 */
-  open: boolean
-  /** 标题。 */
-  title: string
-  /** 描述文本。 */
-  description: string
-  /** 语气，`danger` 用于破坏性操作。 */
-  tone?: 'default' | 'danger'
-  /** 确认后要执行的动作。 */
-  payload?:
-    | { kind: 'remove-chart'; chartId: string }
-    | { kind: 'clear-basket' }
-    | { kind: 'remove-curve'; chartId: string; curveKey: CurveKey }
+/** 已发现的 source 及完整结构；不包含降采样曲线。 */
+export interface PlotSource extends DataSourceSummary {
+  structure: FileStructure
 }
 
-/** 轻提示消息。 */
-export interface ToastMessage {
-  /** 唯一 id。 */
-  id: string
-  /** 标题。 */
-  title: string
-  /** 可选描述。 */
+/** 外部脚本上下文；查询规则使用标准数组 filter 与完整列名。 */
+export interface PlotContext {
+  dataDir: string
+  sources: PlotSource[]
+}
+
+export type PlotScript = (context: PlotContext) => PlotView | Promise<PlotView>
+export interface PlotResult {
+  view: PlotView
+  warnings: string[]
+}
+export interface WorkspaceLoad {
+  view: PlotView | null
+  warnings: string[]
+}
+
+/**
+ * 端口关联状态：`exact` 为唯一命中、`inferred` 为按类别与执行顺序推断、`unlinked` 为未关联。
+ */
+export type ArtifactStatus = 'exact' | 'inferred' | 'unlinked'
+
+/** 列到端口匹配的可信度，取值与 `ArtifactStatus` 的前两项一致。 */
+export type ArtifactConfidence = 'exact' | 'inferred'
+
+/** 编译产物 IR 中的一段端口声明，字段名与 IR 保持一致。 */
+export interface ArtifactPort {
+  /** 端口短名。 */
+  name: string
+  /** 端口路径 `owner::port`。 */
+  path: string
+  /** 维数，标量为 `[1]`。 */
+  dim?: number[]
+  /** 数据类型，例如 `Float`。 */
+  dtype?: string
+  /** 端口类别，取 core 的字面量（含 `dstate`）。 */
+  kind?: string
+  /** 端口描述。 */
   description?: string
-  /** 语气。 */
-  tone?: 'info' | 'success' | 'warning' | 'danger'
+  /** 单位，缺省表示无单位。 */
+  unit?: string
+  /** 流形，例如 `SO3`。 */
+  manifold?: string
+  /** 流形表示，例如 `Quaternion`。 */
+  representation?: string
+  /** 参数默认值。 */
+  default_value?: unknown
+}
+
+/** 一条记录列解析到的端口。 */
+export interface ColumnPortMatch {
+  /** 端口路径 `owner::port`。 */
+  portPath: string
+  /** 所属编译单元路径。 */
+  component: string
+  /** 匹配可信度。 */
+  confidence: ArtifactConfidence
+}
+
+/** `GET /api/artifact` 的响应：一个数据源的产物解析结果。 */
+export interface ArtifactResolution {
+  /** 关联状态。 */
+  status: ArtifactStatus
+  /** 命中的产物根目录，未命中时缺省。 */
+  root?: string
+  /** 命中的 manifest 路径，未命中时缺省。 */
+  manifestPath?: string
+  /** 命中的系统 IR 路径，未命中时缺省。 */
+  systemIrPath?: string
+  /** 后端键，来自记录元数据。 */
+  backendKey?: string
+  /** 编译单元键。 */
+  systemKey?: string
+  /** 解析过程中的告警，例如校验和不匹配。 */
+  warnings: string[]
+}
+
+/** `GET /api/artifact/ports` 的响应：端口清单与列匹配表。 */
+export interface ArtifactPortsResponse {
+  /** 端口列表。 */
+  ports: ArtifactPort[]
+  /** 列名到端口匹配的映射。 */
+  columns: Record<string, ColumnPortMatch>
+}
+
+/** 具名模板的摘要，用于模板选择器。 */
+export interface TemplateSummary {
+  /** 文件系统安全的模板标识。 */
+  slug: string
+  /** 用户可读的模板名。 */
+  name: string
+  /** 保存时间（ISO 8601）。 */
+  savedAt: string
+  /** 模板内的图表数量。 */
+  chartCount: number
+}
+
+/** 具名模板的完整内容，`view` 只存视图，不存数据源绑定。 */
+export interface TemplateRecord extends TemplateSummary {
+  /** 模板保存的视图。 */
+  view: PlotView
 }

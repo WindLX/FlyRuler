@@ -1,50 +1,48 @@
 <script setup lang="ts">
 /**
- * 工作区工具栏：重载目录、开合面板、图表同步、主题与语言切换、查询时间窗与新建图表。
+ * 工作区工具条：装配在共享顶栏右侧的图表操作组。
+ *
+ * 顶栏本身（品牌、刷新、面板开合、主题、语言）由共享 UI 层负责，
+ * 这里只放工作区特有操作：新建图表、多图同步、查询时间窗与模板。
  */
-import { computed, ref, watch } from 'vue'
-import {
-  Check,
-  Link2,
-  Languages,
-  MoveHorizontal,
-  PanelLeft,
-  Plus,
-  RefreshCw,
-  Rows3,
-  SunMoon,
-} from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Check, Link2, MoveHorizontal, Plus, Save, Trash2 } from 'lucide-vue-next'
 
-import BaseButton from '../base/BaseButton.vue'
-import BaseSelect from '../base/BaseSelect.vue'
-import BaseStatBadge from '../base/BaseStatBadge.vue'
-
-import { setAppLocale, type AppLocale } from '@/i18n'
+import { BaseButton, BaseSelect } from '@ui'
 import { useCatalogStore } from '@/stores/catalogStore'
 import { useChartStore } from '@/stores/chartStore'
 import { useSeriesStore } from '@/stores/seriesStore'
+import { useTemplateStore } from '@/stores/templateStore'
 import { useUiStore } from '@/stores/uiStore'
+import { requestRemoveTemplate } from '@/utils/dialog'
 
-const catalogStore = useCatalogStore()
-const chartStore = useChartStore()
-const seriesStore = useSeriesStore()
-const uiStore = useUiStore()
-const { t, locale } = useI18n()
+const catalog = useCatalogStore()
+const charts = useChartStore()
+const series = useSeriesStore()
+const templates = useTemplateStore()
+const ui = useUiStore()
+const { t } = useI18n()
 
-const activeRange = computed(() => catalogStore.activeTimeRange)
-/** 语言选择器的双向绑定，写入时同步切换全局语言。 */
-const localeModel = computed({
-  get: () => locale.value,
-  set: (value: string) => setAppLocale(value as AppLocale),
-})
+const templateName = ref('')
 const start = ref(0)
 const end = ref(100)
+
+/** 当前数据源的时间范围。 */
+const activeRange = computed(() => catalog.activeTimeRange)
+
+/** 模板下拉的当前值；空串表示未选择。 */
+const selectedTemplate = computed({
+  get: () => templates.selectedSlug,
+  set: (value: string) => {
+    templates.selectedSlug = value
+  },
+})
 
 watch(
   activeRange,
   (range) => {
-    if (!seriesStore.queryWindow) {
+    if (!series.queryWindow) {
       start.value = range.min
       end.value = range.max
     }
@@ -53,7 +51,7 @@ watch(
 )
 
 watch(
-  () => seriesStore.queryWindow,
+  () => series.queryWindow,
   (window) => {
     if (window) {
       start.value = window.start
@@ -63,134 +61,171 @@ watch(
   { immediate: true },
 )
 
-/** 应用输入框中的查询时间窗并提示。 */
-function applyWindow() {
-  seriesStore.setQueryWindow({
-    start: Number(start.value),
-    end: Number(end.value),
-  })
-  uiStore.pushToast({
+onMounted(() => {
+  void refreshTemplates()
+})
+
+/** 重新拉取模板列表；失败时以提示告知，不阻塞界面。 */
+async function refreshTemplates(): Promise<void> {
+  try {
+    await templates.refresh()
+  } catch (cause) {
+    ui.pushToast({
+      title: t('errors.loadTemplate'),
+      description: cause instanceof Error ? cause.message : undefined,
+      tone: 'warning',
+    })
+  }
+}
+
+/**
+ * 把工具栏里的时间窗应用到所有联动图表。
+ *
+ * 同时更新曲线查询时间窗，使曲线数据与图表缩放保持一致。
+ */
+function applyWindow(): void {
+  series.setQueryWindow({ start: Number(start.value), end: Number(end.value) })
+  for (const chart of charts.charts) {
+    if (chart.linked !== false) {
+      charts.updateChartViewState(chart.id, {
+        zoomStartValue: Number(start.value),
+        zoomEndValue: Number(end.value),
+      })
+    }
+  }
+  ui.pushToast({
     title: t('toolbar.windowUpdatedTitle'),
-    description: t('toolbar.windowUpdatedDescription', {
-      start: start.value,
-      end: end.value,
-    }),
+    description: t('toolbar.windowUpdatedDescription', { start: start.value, end: end.value }),
     tone: 'info',
   })
 }
 
-/** 反转多图缩放同步开关。 */
-function toggleSync() {
-  chartStore.setSyncCharts(!chartStore.syncCharts)
-}
-
-/** 新建一张空白图表。 */
-function createEmptyChart() {
-  chartStore.addChart()
-}
-
-/**
- * 重载目录：刷新目录、重新拉取已加载数据源的结构，并让曲线缓存失效后提示结果。
- */
-async function handleReload() {
+/** 应用选中的模板。 */
+async function applySelectedTemplate(): Promise<void> {
   try {
-    await catalogStore.loadCatalog()
-
-    const loadedSourceIds = Object.keys(catalogStore.loadedSources)
-    for (const sourceId of loadedSourceIds) {
-      await catalogStore.ensureSourceLoaded(sourceId)
-    }
-
-    seriesStore.invalidateCache()
-
-    uiStore.pushToast({
-      title: t('toolbar.reloadTitle'),
-      description: t('toolbar.reloadDescription'),
+    const name = await templates.apply()
+    ui.pushToast({
+      title: t('toolbar.templateAppliedTitle'),
+      description: t('toolbar.templateAppliedDescription', { name }),
       tone: 'success',
     })
-  } catch {
-    uiStore.pushToast({
-      title: t('toolbar.reloadFailedTitle'),
-      description: t('toolbar.reloadFailedDescription'),
+  } catch (cause) {
+    ui.pushToast({
+      title: t('errors.loadTemplate'),
+      description: cause instanceof Error ? cause.message : undefined,
       tone: 'danger',
     })
   }
 }
+
+/** 把当前视图保存为具名模板。 */
+async function saveCurrentTemplate(): Promise<void> {
+  const name = templateName.value
+  if (!name.trim()) return
+  try {
+    const summary = await templates.save(name)
+    templateName.value = ''
+    ui.pushToast({
+      title: t('toolbar.templateSavedTitle'),
+      description: t('toolbar.templateSavedDescription', { name: summary.name }),
+      tone: 'success',
+    })
+  } catch (cause) {
+    ui.pushToast({
+      title: t('plot.operationFailed'),
+      description: cause instanceof Error ? cause.message : undefined,
+      tone: 'danger',
+    })
+  }
+}
+
+/** 请求删除选中的模板（在确认对话框里真正执行）。 */
+function removeSelectedTemplate(): void {
+  if (!templates.selectedSlug) return
+  requestRemoveTemplate(ui, templates.selectedSlug, templates.selectedName())
+}
 </script>
 
 <template>
-  <header class="app-toolbar">
-    <div class="toolbar-brand">
-      <img src="/fly_ruler.svg" alt="FlyRuler" />
-      <h1>{{ t('common.appName') }}</h1>
-      <BaseStatBadge tone="accent">{{ t('common.workspace') }}</BaseStatBadge>
-    </div>
+  <div class="toolbar-group">
+    <span class="toolbar-inline-label">
+      <MoveHorizontal :size="13" />
+    </span>
+    <input
+      v-model.number="start"
+      type="number"
+      step="0.1"
+      class="mono w-20 rounded border border-(--border-color) bg-(--card-bg) px-1.5 py-0.5 text-[11px] text-(--text-primary) outline-none focus:border-(--accent)"
+      :title="t('plot.zoomStartValue')"
+    />
+    <span class="text-(--text-muted)">-</span>
+    <input
+      v-model.number="end"
+      type="number"
+      step="0.1"
+      class="mono w-20 rounded border border-(--border-color) bg-(--card-bg) px-1.5 py-0.5 text-[11px] text-(--text-primary) outline-none focus:border-(--accent)"
+      :title="t('plot.zoomEndValue')"
+    />
+    <BaseButton size="xs" tone="ghost" :title="t('common.apply')" @click="applyWindow">
+      <Check :size="12" />
+    </BaseButton>
+  </div>
 
-    <div class="toolbar-actions">
-      <div class="toolbar-group">
-        <BaseButton tone="ghost" size="sm" :title="t('common.reload')" @click="handleReload">
-          <RefreshCw class="h-3.5 w-3.5" />
-        </BaseButton>
-        <BaseButton
-          tone="ghost"
-          size="sm"
-          :title="t('common.sources')"
-          @click="uiStore.setPanelState('leftPanelOpen', !uiStore.leftPanelOpen)"
-        >
-          <PanelLeft class="h-3.5 w-3.5" />
-        </BaseButton>
-        <BaseButton
-          tone="ghost"
-          size="sm"
-          :title="t('common.basket')"
-          @click="uiStore.setPanelState('basketOpen', !uiStore.basketOpen)"
-        >
-          <Rows3 class="h-3.5 w-3.5" />
-        </BaseButton>
-        <BaseButton
-          tone="ghost"
-          size="sm"
-          :title="chartStore.syncCharts ? t('common.linked') : t('common.unlinked')"
-          @click="toggleSync"
-        >
-          <Link2 class="h-3.5 w-3.5" />
-        </BaseButton>
-        <BaseButton
-          tone="ghost"
-          size="sm"
-          :title="uiStore.theme === 'dark' ? t('common.dark') : t('common.light')"
-          @click="uiStore.toggleTheme()"
-        >
-          <SunMoon class="h-3.5 w-3.5" />
-        </BaseButton>
-      </div>
+  <div class="toolbar-group">
+    <BaseButton
+      size="xs"
+      :tone="charts.syncCharts ? 'primary' : 'ghost'"
+      :title="charts.syncCharts ? t('chart.linked') : t('chart.unlinked')"
+      @click="charts.setSyncCharts(!charts.syncCharts)"
+    >
+      <Link2 :size="12" />
+    </BaseButton>
+  </div>
 
-      <div class="toolbar-group">
-        <span class="toolbar-inline-label">
-          <Languages class="h-3.5 w-3.5" />
-        </span>
-        <BaseSelect v-model="localeModel">
-          <option value="zh-CN">{{ t('common.localeZhCN') }}</option>
-          <option value="en-US">{{ t('common.localeEnUS') }}</option>
-        </BaseSelect>
-      </div>
+  <div class="toolbar-group">
+    <BaseSelect v-model="selectedTemplate" :label="t('toolbar.templates')">
+      <option value="">{{ t('toolbar.templateNone') }}</option>
+      <option v-for="item in templates.templates" :key="item.slug" :value="item.slug">
+        {{ item.name }}
+      </option>
+    </BaseSelect>
+    <BaseButton
+      size="xs"
+      tone="ghost"
+      :disabled="!templates.selectedSlug"
+      :title="t('common.apply')"
+      @click="applySelectedTemplate"
+    >
+      <Check :size="12" />
+    </BaseButton>
+    <input
+      v-model="templateName"
+      type="text"
+      class="w-28 rounded border border-(--border-color) bg-(--card-bg) px-1.5 py-0.5 text-[11px] text-(--text-primary) outline-none placeholder:text-(--text-disabled) focus:border-(--accent)"
+      :placeholder="t('toolbar.templateNamePlaceholder')"
+    />
+    <BaseButton
+      size="xs"
+      tone="ghost"
+      :disabled="!templateName.trim()"
+      :title="t('toolbar.saveTemplate')"
+      @click="saveCurrentTemplate"
+    >
+      <Save :size="12" />
+    </BaseButton>
+    <BaseButton
+      size="xs"
+      tone="ghost"
+      :disabled="!templates.selectedSlug"
+      :title="t('toolbar.deleteTemplate')"
+      @click="removeSelectedTemplate"
+    >
+      <Trash2 :size="12" />
+    </BaseButton>
+  </div>
 
-      <div class="toolbar-group">
-        <span class="toolbar-inline-label">
-          <MoveHorizontal class="h-3.5 w-3.5" />
-        </span>
-        <input v-model.number="start" type="number" step="0.1" class="toolbar-input mono w-20" />
-        <span class="text-(--text-muted)">-</span>
-        <input v-model.number="end" type="number" step="0.1" class="toolbar-input mono w-20" />
-        <BaseButton size="sm" tone="primary" @click="applyWindow">
-          <Check class="h-3.5 w-3.5" />
-        </BaseButton>
-      </div>
-
-      <BaseButton tone="primary" size="sm" @click="createEmptyChart">
-        <Plus class="h-3.5 w-3.5" />
-        {{ t('common.newChart') }}
-      </BaseButton>
-    </div>
-  </header>
+  <BaseButton size="xs" tone="primary" @click="charts.addChart()">
+    <Plus :size="12" />
+    {{ t('common.newChart') }}
+  </BaseButton>
 </template>

@@ -1,98 +1,94 @@
-/**
- * 订阅后端 SSE `GET /api/events`；收到 `catalogChanged` 后重载目录与当前数据源，
- * 断线时按指数退避重连。
- */
+/** Serialize refreshes; invalidate source revisions before reloading structures. */
 import { onBeforeUnmount, ref } from 'vue'
-
 import { useCatalogStore } from '@/stores/catalogStore'
+import { useSeriesStore } from '@/stores/seriesStore'
 import { useUiStore } from '@/stores/uiStore'
+import { translate } from '@/i18n'
 
-/** 首次重连延迟（毫秒）。 */
-const INITIAL_RETRY_MS = 1000
-/** 重连延迟上限（毫秒）。 */
-const MAX_RETRY_MS = 30000
-
-/**
- * 建立并维护目录同步的 SSE 连接。
- *
- * @returns `connected` 反映当前连接状态；组件卸载时自动断开。
- */
 export function useCatalogSync() {
-  const catalogStore = useCatalogStore()
-  const uiStore = useUiStore()
-
+  const catalog = useCatalogStore()
+  const series = useSeriesStore()
+  const ui = useUiStore()
   const connected = ref(false)
-  let eventSource: EventSource | null = null
-  let retryDelay = INITIAL_RETRY_MS
-  let reconnectTimer: number | null = null
-
-  /** 建立 SSE 连接并注册 open/message/error 回调。 */
+  let source: EventSource | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let delay = 1000
+  let queue = Promise.resolve()
+  let closed = false
+  async function refresh(paths: string[]) {
+    const oldIds = new Set(catalog.catalog.map((source) => source.id))
+    await catalog.loadCatalog()
+    for (const id of paths) {
+      if (!catalog.catalog.some((source) => source.id === id))
+        series.warnings = [...new Set([...series.warnings, `${translate('plot.deleted')}: ${id}`])]
+      if (catalog.loadedSources[id]) await catalog.reloadSource(id)
+    }
+    series.unavailable = Object.values(series.registry)
+      .filter((ref) => {
+        const structure = catalog.loadedSources[ref.sourceId]?.structure
+        return (
+          !structure ||
+          !structure.batches.includes(ref.batch) ||
+          !structure.columns.includes(ref.column)
+        )
+      })
+      .map((ref) => ref.key)
+    if (series.unavailable.length)
+      series.warnings = [
+        ...new Set([
+          ...series.warnings,
+          ...series.unavailable.map((key) => `Missing curve: ${key}`),
+        ]),
+      ]
+    series.refreshVersion++
+    const added = catalog.catalog.filter((source) => !oldIds.has(source.id))
+    ui.pushToast({
+      title: translate('plot.catalogUpdated'),
+      description: added.length ? added.map((source) => source.id).join('\n') : paths.join('\n'),
+      tone: 'info',
+    })
+  }
+  function report(error: unknown) {
+    series.warnings = [...series.warnings, error instanceof Error ? error.message : String(error)]
+  }
   function connect() {
-    if (eventSource) {
-      eventSource.close()
-      eventSource = null
-    }
-
-    eventSource = new EventSource('/api/events')
-
-    eventSource.onopen = () => {
+    source = new EventSource('/api/events')
+    source.onopen = () => {
       connected.value = true
-      retryDelay = INITIAL_RETRY_MS
+      delay = 1000
     }
-
-    eventSource.onmessage = async (event) => {
-      try {
-        const payload = JSON.parse(event.data) as { type: string }
-        if (payload.type === 'catalogChanged') {
-          await catalogStore.loadCatalog()
-          if (catalogStore.activeSourceId) {
-            await catalogStore.reloadSource(catalogStore.activeSourceId).catch(() => {
-              // ignore refresh errors for individual sources
-            })
-          }
-          uiStore.pushToast({
-            title: '数据已更新',
-            description: '检测到新数据文件，目录已自动刷新',
-            tone: 'info',
-          })
-        }
-      } catch {
-        // ignore malformed events
-      }
+    source.onmessage = (event) => {
+      const payload = JSON.parse(event.data) as { type: string; sources?: string[] }
+      if (payload.type !== 'catalogChanged') return
+      const paths = payload.sources?.length ? payload.sources : Object.keys(catalog.loadedSources)
+      series.unavailable = [
+        ...new Set([
+          ...series.unavailable,
+          ...Object.values(series.registry)
+            .filter((ref) => paths.includes(ref.sourceId))
+            .map((ref) => ref.key),
+        ]),
+      ]
+      series.invalidateCache(paths)
+      queue = queue.then(() => refresh(paths)).catch(report)
     }
-
-    eventSource.onerror = () => {
+    source.onerror = () => {
       connected.value = false
-      eventSource?.close()
-      eventSource = null
-
-      reconnectTimer = window.setTimeout(() => {
-        reconnectTimer = null
+      source?.close()
+      if (closed) return
+      timer = setTimeout(() => {
         connect()
-      }, retryDelay)
-
-      retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS)
+        series.invalidateCache()
+        queue = queue.then(() => refresh(Object.keys(catalog.loadedSources))).catch(report)
+      }, delay)
+      delay = Math.min(delay * 2, 30000)
     }
   }
-
-  /** 关闭连接并清理待执行的重连定时器。 */
-  function disconnect() {
-    if (reconnectTimer !== null) {
-      window.clearTimeout(reconnectTimer)
-      reconnectTimer = null
-    }
-    eventSource?.close()
-    eventSource = null
-    connected.value = false
-  }
-
   connect()
-
   onBeforeUnmount(() => {
-    disconnect()
+    closed = true
+    clearTimeout(timer)
+    source?.close()
   })
-
-  return {
-    connected,
-  }
+  return { connected }
 }

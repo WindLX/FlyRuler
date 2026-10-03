@@ -1,112 +1,27 @@
 /**
- * 界面 store：主题、左右面板与对比篮的开关、全局对话框和 toast 提示。
+ * 界面 store：由共享 UI 层的 `createUiChromeStore` 生成，承载主题、左右面板开合与宽度、
+ * 检查器分区折叠状态、全局对话框与浮层提示。
+ *
+ * 持久化键前缀为 `fr-plot`（`fr-plot-theme`、`fr-plot-left-panel-width`、
+ * `fr-plot-right-panel-width`、`fr-plot-collapsed-sections`），与 Graph 的 `fr-graph-*` 互不影响。
  */
-import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { createUiChromeStore } from '@ui/composables/useUiChrome.ts'
 
-import type { DialogRequest, ThemeMode, ToastMessage, WorkspacePreferences } from '@/types'
+/** 检查器右侧面板的四个分区，顺序即渲染顺序。 */
+export const PANEL_SECTION_IDS = ['chart', 'curves', 'script', 'export'] as const
+
+/** 检查器分区 id。 */
+export type PanelSectionId = (typeof PANEL_SECTION_IDS)[number]
 
 /**
  * 界面状态容器（Pinia setup store）。
  *
- * state：`theme`、`leftPanelOpen`、`rightPanelOpen`、`basketOpen`、`dialog`、`toasts`。
+ * state：`theme`、`leftPanelOpen`/`rightPanelOpen`、左右面板宽度、`collapsedSections`、
+ * `toasts`、`dialog`。
  */
-export const useUiStore = defineStore('ui', () => {
-  const theme = ref<ThemeMode>('light')
-  const leftPanelOpen = ref(true)
-  const rightPanelOpen = ref(false)
-  const basketOpen = ref(true)
-  const dialog = ref<DialogRequest>({
-    open: false,
-    title: '',
-    description: '',
-  })
-  const toasts = ref<ToastMessage[]>([])
-
-  /** 设置主题。 */
-  function setTheme(nextTheme: ThemeMode) {
-    theme.value = nextTheme
-  }
-
-  /** 在明暗主题之间切换。 */
-  function toggleTheme() {
-    theme.value = theme.value === 'dark' ? 'light' : 'dark'
-  }
-
-  /** 设置现有面板的开合状态，各面板互不影响。 */
-  function setPanelState(panel: 'leftPanelOpen' | 'rightPanelOpen' | 'basketOpen', value: boolean) {
-    switch (panel) {
-      case 'leftPanelOpen':
-        leftPanelOpen.value = value
-        break
-      case 'rightPanelOpen':
-        rightPanelOpen.value = value
-        break
-      case 'basketOpen':
-        basketOpen.value = value
-        break
-      default: {
-        const unsupported: never = panel
-        throw new Error(`Unsupported panel: ${unsupported}`)
-      }
-    }
-  }
-
-  /** 打开全局对话框，调用方提供标题与描述。 */
-  function openDialog(nextDialog: Omit<DialogRequest, 'open'>) {
-    dialog.value = {
-      open: true,
-      ...nextDialog,
-    }
-  }
-
-  /** 关闭全局对话框并清空内容。 */
-  function closeDialog() {
-    dialog.value = {
-      open: false,
-      title: '',
-      description: '',
-    }
-  }
-
-  /** 追加一条 toast 提示，3200ms 后自动消失。 */
-  function pushToast(toast: Omit<ToastMessage, 'id'>) {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-    toasts.value = [...toasts.value, { id, ...toast }]
-    window.setTimeout(() => {
-      dismissToast(id)
-    }, 3200)
-  }
-
-  /** 按 id 关闭指定 toast。 */
-  function dismissToast(id: string) {
-    toasts.value = toasts.value.filter((toast) => toast.id !== id)
-  }
-
-  /**
-   * 从工作区偏好恢复主题与面板状态，缺省值分别为 `light`/`true`/`false`/`true`。
-   */
-  function hydrateWorkspace(preferences: Partial<WorkspacePreferences> & { theme?: ThemeMode }) {
-    theme.value = preferences.theme ?? 'light'
-    leftPanelOpen.value = preferences.leftPanelOpen ?? true
-    rightPanelOpen.value = preferences.rightPanelOpen ?? false
-    basketOpen.value = preferences.basketOpen ?? true
-  }
-
-  return {
-    theme,
-    leftPanelOpen,
-    rightPanelOpen,
-    basketOpen,
-    dialog,
-    toasts,
-    setTheme,
-    toggleTheme,
-    setPanelState,
-    openDialog,
-    closeDialog,
-    pushToast,
-    dismissToast,
-    hydrateWorkspace,
-  }
+export const useUiStore = createUiChromeStore<PanelSectionId>({
+  id: 'ui',
+  storagePrefix: 'fr-plot',
+  sectionIds: PANEL_SECTION_IDS,
+  defaultRightPanelOpen: false,
 })
