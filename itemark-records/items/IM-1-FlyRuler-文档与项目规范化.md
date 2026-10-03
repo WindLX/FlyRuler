@@ -10,15 +10,15 @@ completion_evidence: ''
 
 ## 目标
 
-收敛既有修改、统一主仓与fly-ruler发行项目，重写正式文档，并用Itemark接续工作。当前批次先推进到首个文档样板审阅节点。
+完成工作区文档与项目规范化的持续收敛：统一源码与工程入口、正式文档及公开API、示例和Itemark追踪，并建立可重复的发行流程。首组示例审阅已通过，fly-ruler 0.1.0已正式发布；后续工作按真实未完成事项推进。
 
 ## 验收
 
-现有工作安全保留且按逻辑验证和本地提交；十仓完整历史导入；默认四件套和统一文档入口可用；首个样板经三后端与真实回读验证，并由用户明确同意。获同意后再完成全组件文档及Linux本地wheel验收。
+既有工作安全保留并按逻辑验证提交，十仓完整历史导入；core/std Python包与同版本独立Graph/Plot发行可用，统一正式文档及公开API入口清晰；首组样例已获用户审阅同意，十一项组件文档与示例通过适用门禁。fly-ruler 0.1.0五平台发行及公开安装已有IM-61证据；剩余模型文档审阅与明确未完成工作按各子事项接续，不重复等待已完成节点。
 
 ## 当前下一步
 
-文档类事项本轮收口（IM-18/20/21/28/29/42 已关闭）。仍开放：IM-19（eVTOL 缺可运行最小示例，待用户决定补齐或调整验收）、IM-24（two_order.py/plot_demo.py 的正文引用迁移与旧池删除）、IM-15/IM-23/IM-39/IM-52/IM-54/IM-60/IM-62 按各自记录推进。IM-61 接续发行准备：三包版本脚本与 CI 已就位，PyPI pending publisher 与 GitHub pypi Environment 未配置，未获授权打标签或上传。
+fly-ruler 0.1.0已发布（IM-61完成）；IM-24、IM-60、IM-62和IM-63均已完成，三包发布技能已交付。本轮JAX默认float32/显式float64源码与文档修正未再次发布，按下一补丁流程接续。IM-9/IM-19继续处理eVTOL最小示例与模型文档审阅；后续保留IM-15、IM-23、IM-39、IM-52和IM-54。viz未推送大文件历史由用户另行决定，不擅自改写。
 
 ## 进展
 
@@ -27,5 +27,7 @@ completion_evidence: ''
 2026-10-02：按用户追加决定改为Python wheel只含core/std+Rust，Graph/Plot独立工具。同版本0.1.0最终manylinux_2_28 wheel为2,524,290字节，六环境及glibc2.28完整通过；旧98MB四件套结论仅为历史证据。完善root/包平铺justfile中文注释、标签校验后发布CI、用户空间installer、新专题示例及现行建模skill，并本地分组提交。用户删除.codex及其他并行修改原样保留；项目总事项继续进行中。
 2026-10-02：用户要求废弃IM-14/22，合并IM-26/27/55为IM-61，归档历史事项。已归档21项已完成事项以及两项废弃条目；合并三份来源由CLI自动归档，ID/正文/证据与可达引用保留。未移动当前其他AI正在编辑的记录。
 - 2026-10-02：按用户「把一些IM结束」收口六项，IM-18/20/21/28/29/42 已标 done（依据 cd docs && just check 与 just test EXIT=0、packages/fly_ruler just check 与 just test-examples EXIT=0、docs 内 568 处 just 引用 0 失效、三包版本一致）；IM-19 与 IM-24 保留开放并写入确切剩余项。
+2026-10-03：用户确认fly-ruler成功发布；复核IM-61发行闭环和公开PyPI版本页，GitHub v0.1.0现有18个资产（5 wheel、sdist、10工具包、2安装脚本）。五平台构建与隔离验收来自Release run https://github.com/WindLX/FlyRuler/actions/runs/37083955963，公开版本https://pypi.org/project/fly-ruler/0.1.0/，Release https://github.com/WindLX/FlyRuler/releases/tag/v0.1.0。工程发行完成不自动关闭eVTOL功能与模型文档审阅条件。
+- 2026-10-03：新增项目技能.agents/skills/flyruler-release（个人技能目录链接同一原稿），描述三包所属Git仓、pre-commit、统一set-version、审核提交、分支CI、版本tag发布、远程作业排障和公开安装核对。仅实现技能，不执行新版本更新或外部发布；quick_validate通过。JAX精度专项记录为IM-63，用户确认默认f32、需要时开启f64。
 
 ## 历史进展
