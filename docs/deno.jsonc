@@ -4,6 +4,7 @@
   // 否则 deno.lock 会把 npm 包写进去并绑定当前 npm 镜像。
   "nodeModulesDir": "manual",
   "imports": {
+    "typescript": "./node_modules/typescript/lib/typescript.js",
     "@std/fs": "jsr:@std/fs@^1.0.0",
     "@std/path": "jsr:@std/path@^1.0.0"
   },
@@ -14,7 +15,7 @@
     "test": "deno task test-links && deno task test-prose && deno task test-diagrams",
     "fmt": "deno fmt scripts",
     "lint": "deno lint scripts",
-    "check": "deno check scripts/check_links.ts scripts/check_prose.ts scripts/check_diagrams.ts"
+    "check": "deno check scripts/check_links.ts scripts/check_prose.ts scripts/check_diagrams.ts scripts/generate_plot_api.ts"
   },
   "fmt": {
     "exclude": ["node_modules", ".vitepress", "api", "examples", "public"]

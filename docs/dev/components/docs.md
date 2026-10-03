@@ -28,7 +28,7 @@ flowchart LR
 - `policy/` 放 `style_rules.py`（规则与风格问题判定）与 `check_docstrings.py`（扫全仓 `.py`/`.pyi`）。
 - `runtime/snippets.py` 是正式页面引用的包内教学脚本执行入口；core/std 包内示例由 `cd packages/fly_ruler && just test-examples` 验证。
 
-API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`、`fly_ruler_proto_python` 与 `fly_stick`，各自的源码搜索根写在 `docs/src/fly_ruler_docs/reference/packages.py` 的 `PACKAGES` 里。graph、plot 与 docs 三个部分是 Deno 与 TypeScript 程序，没有 Python 导入名，因此不生成 API 页。
+API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`、`fly_ruler_proto_python` 与 `fly_stick`，各自的源码搜索根写在 `docs/src/fly_ruler_docs/reference/packages.py` 的 `PACKAGES` 里。Plot 的脚本契约由 `scripts/generate_plot_api.ts` 使用 TypeScript AST 与 JSDoc 生成到 `api/plot/index.md`，入口是 `PlotScript`、`PlotContext`、`PlotView` 及默认点数常量，并沿类型引用和继承收录依赖。`just api` 同时生成 Python 与 Plot 参考，`just _drift` 将两者与当前源码比较；graph 和 docs 没有额外的脚本参考页。
 
 ## 公开接口
 
@@ -39,7 +39,7 @@ API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_qua
 | `cd docs && just dev` | 起本地开发服务器 | `pnpm docs:dev` |
 | `cd docs && just _build` | 生成生产构建 | `pnpm docs:build`，产物在 `docs/.vitepress/dist` |
 | `cd docs && just preview` | 预览构建结果 | `pnpm docs:preview` |
-| `cd docs && just api` | 从源码 docstring 生成 API 参考 | `fr-docs gen-api`，生成器内部用同一 prettier 入口格式化 |
+| `cd docs && just api` | 从 Python docstring 与 Plot TypeScript AST/JSDoc 生成 API 参考 | `fr-docs gen-api`，生成器内部用同一 prettier 入口格式化 |
 | `cd docs && just _drift` | 校验生成页与源码同步 | `fr-docs api-drift`，临时目录内重新生成后逐字节比较，不改 `docs/api/` |
 | `cd docs && just check` | 无浏览器门禁 | `_build`、`pnpm run format:check`、`deno fmt --check`、`deno task lint`、`deno task check`、`ruff check`、`ruff format --check`、`mypy`、`_links`、`_prose`、`_api`、`_docstrings` |
 | `cd docs && just test` | 完整文档门禁 | `check`、`_diagrams`、`_snippets`、`_drift`；core/std 示例另由包内 `test-examples` 覆盖 |
@@ -82,7 +82,7 @@ API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_qua
 | **新增工具子命令**：`docs/src/fly_ruler_docs/cli.py` | `cd docs && uv run fr-docs --help`，再跑 `just check` |
 | **新增门禁或入口**：`docs/justfile`、`docs/deno.jsonc`，以及在根 `justfile` 接上 `check-docs` 与 `test-docs` | 主仓根 `just check-docs`、`just test-docs` |
 
-改 API 参考的覆盖范围时先动 `PACKAGES`，再跑 `just api` 与 `just _drift`；新增页面时先登记 `docs/.vitepress/config.mts`，再跑链接门禁确认没有孤儿页。
+改 Python API 参考的覆盖范围时先动 `PACKAGES`，Plot 的入口集合在 `scripts/generate_plot_api.ts`，再跑 `just api` 与 `just _drift`；新增页面时先登记 `docs/.vitepress/config.mts`，再跑链接门禁确认没有孤儿页。
 
 ## 验证
 

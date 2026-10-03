@@ -4,6 +4,7 @@
 对象按 Google 风格 section 渲染成签名、参数表、返回、异常、示例与实现位置；
 类的运算符（`+`、`@`、`>>`…）汇总成一张运算符表。
 
+Plot 脚本契约另用 TypeScript AST/JSDoc 生成，并与 Python 页一起进入同一个输出目录。
 由 `fr-docs gen-api` 调用，生成结果经 prettier 格式化后提交。
 """
 
@@ -42,6 +43,7 @@ from griffe import (
 
 from ..paths import REPO_ROOT
 from .packages import load_package_roots, selected_packages
+from .plot import generate_plot_reference
 from .public_surface import (
     Member,
     collect_modules,
@@ -710,10 +712,13 @@ def generate_all(out_root: Path, *, packages: Sequence[str] | None = None) -> No
     Args:
         out_root: 输出根目录，每个包写到它的子目录（如 `out_root/core`）；
             已存在的包目录会先整目录删除，保证结果与源码一一对应。
-        packages: 导入名子集；省略时生成全部已配置包。
+        packages: Python 导入名或 plot 的子集；省略时生成全部 Python 与 Plot 参考。
     """
-    selected = selected_packages(packages)
-    roots = load_package_roots(packages)
+    python_packages = (
+        None if packages is None else [name for name in packages if name != "plot"]
+    )
+    selected = selected_packages(python_packages)
+    roots = load_package_roots(python_packages)
     for package, directory, _ in selected:
         root = roots[package]
         found: dict[str, Module] = {}
@@ -734,3 +739,6 @@ def generate_all(out_root: Path, *, packages: Sequence[str] | None = None) -> No
             f"{package}: {len(documented)} pages -> "
             f"{target_dir.relative_to(out_root.parent)}"
         )
+
+    if packages is None or "plot" in packages:
+        generate_plot_reference(out_root)

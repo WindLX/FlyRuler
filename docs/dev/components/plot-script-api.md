@@ -1,9 +1,9 @@
 # plot 脚本 API：类型契约与视图校验
 
-plot 的外部 TS 脚本、工作区快照、具名模板与 Python 导出共用同一份视图契约：脚本返回的 `PlotView`、快照文件里的 JSON 与服务端校验和解析用的是同一套 schema，因此脚本能表达的东西与 GUI 能保存的东西完全一致。事实源有三处，改动时同步维护：
+plot 的外部 TS 脚本、工作区快照与 Python 导出共用同一份视图契约：脚本返回的 `PlotView`、快照文件里的 JSON 与服务端校验和解析用的是同一套 schema，因此脚本能表达的东西与 GUI 能保存的东西完全一致。事实源有三处，改动时同步维护：
 
 - `packages/fly_ruler/plot/src/types/index.ts`：对外类型，`GET /api/script/types` 原样投递成 `plot-api.ts` 供外部编辑器使用。
-- `packages/fly_ruler/plot/src/types/view.ts`：zod schema 与跨字段校验，脚本结果、快照与模板都走 `parsePlotView`。
+- `packages/fly_ruler/plot/src/types/view.ts`：zod schema 与跨字段校验，脚本结果、快照都走 `parsePlotView`。
 - `packages/fly_ruler/plot/server/schema.ts`：HTTP 边界的请求与响应镜像，请求体校验失败统一返回 400。
 
 ## 脚本入口
@@ -60,7 +60,7 @@ const hasPosition = context.sources.some((source) =>
 
 ## 视图契约
 
-`PlotView` 是脚本、快照与模板的共同载荷：
+`PlotView` 是脚本、快照的共同载荷：
 
 | 字段 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ const hasPosition = context.sources.some((source) =>
 | `linePattern` | `'solid' \| 'dashed' \| 'dotted'` | 折线样式 |
 | `lineWidth` | `number` | 正的有限数 |
 | `visible` | `boolean` | 是否绘制 |
-| `axis` | `'left' \| 'right'` | 可选，缺省按左轴处理 |
+| `axis` | `'left' \| 'right'` | 可选的保存标记；当前浏览器渲染和 Python 导出仍为单轴 |
 
 ## 曲线键
 
@@ -138,7 +138,7 @@ const hasPosition = context.sources.some((source) =>
 | 轨迹 `(sourceId, batch)` 重复 | `Duplicate trajectory: ["...",0]` |
 | 面板 id 重复 | `Duplicate panel: <id>` |
 | 面板超出 12 列栅格 | `Panel outside grid: <id>` |
-| 只给了一个轴范围且 `yMin >= yMax` | `Invalid y range: <id>` |
+| 同时给出上下限且 `yMin >= yMax` | `Invalid y range: <id>` |
 | 缩放范围 `zoomStartValue >= zoomEndValue` | `Invalid time range: <id>` |
 | 同一面板内曲线键重复 | `Duplicate curve: <curveKey>` |
 | 曲线所属轨迹不在 `runs` 里 | `Curve has no trajectory: <curveKey>` |
@@ -149,15 +149,24 @@ const hasPosition = context.sources.some((source) =>
 
 ## 获取类型声明
 
+推荐执行 `fr-plot script init <目录>`，从当前二进制离线导出 `plot-api.ts`、`comparison.ts` 与 `deno.json`；已有同名文件则报错，不覆盖用户脚本。HTTP 下载复用 `server/script_assets.ts` 的同一资源读取接口。安装器只安装可执行文件，类型资源嵌入其中，未注册成 npm 包。
+
 | 端点 | 返回 |
 | --- | --- |
 | `GET /api/script/types` | `plot-api.ts`，即 `src/types/index.ts` 原文 |
 | `GET /api/script/example` | `comparison.ts`，多 source、多 batch 的示例，导入相邻的 `plot-api.ts` |
 
-把两个文件下到同一目录，用外部编辑器改示例，再通过 GUI 的脚本区或 `--script` 运行。类型声明只包含契约本身，不含 Deno 或浏览器 API。
+初始化后通过 `--script` 关联入口，再在网页编辑器或外部编辑器修改；GUI 重跑使用同一个执行服务。类型声明只包含契约本身，不含 Deno 或浏览器 API。
 
 ## 相关页面
+
+- [脚本绘图教程](../../guide/components/plot-scripting.md)：从离线初始化到批量比较和时间对齐
+- [自动生成 API 参考](../../api/plot/)：TypeScript 签名、字段和 JSDoc，由 `just api` 生成并参与漂移校验
 
 - [plot 组件](../../guide/components/plot.md)：安装、使用范式与排障
 - [plot 实现](plot.md)：服务端文件分工、HTTP 端点与产物关联
 - [记录与回读](../../guide/runtime/recording.md)：Parquet 与元数据的产物结构与列名规则
+
+## 右侧纵轴
+
+图表的 `yRightLabel`、`yRightMin` 和 `yRightMax` 分别定义右侧纵轴标题及数值范围。曲线的 `axis: 'right'` 指向右轴，缺省或 `'left'` 使用左轴。右轴仅在存在可见右轴曲线时显示；两侧范围分别校验，GUI、快照、脚本和 Python 导出使用同一规则。

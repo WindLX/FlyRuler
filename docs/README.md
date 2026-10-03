@@ -20,7 +20,7 @@
 | `dev/` | 开发者手册正文 | 能 |
 | `api/` | API 参考（`fr-docs gen-api` 生成） | **不能**，只有 `api/index.md` 是人工导航 |
 | `examples/` | 教学脚本，也是页面片段的唯一来源 | 能 |
-| `scripts/` | 三个 Deno 门禁：`check_links.ts`、`check_prose.ts`、`check_diagrams.ts` | 能 |
+| `scripts/` | Deno 门禁与 Plot TypeScript AST 参考生成器 | 能 |
 | `src/fly_ruler_docs/` | Python 工具包，入口 `fr-docs` | 能 |
 | `.vitepress/` | 站点配置、主题；`config.mts` 同时是页面导航登记处 | 能 |
 | `justfile` | 命令入口 | 能 |
@@ -95,8 +95,8 @@ Markdown 格式化由 prettier 负责，`package.json` 的 `format`/`format:chec
 
 ## API 参考的修改流程
 
-1. 改源码 docstring（生成器的公开面判据在 `src/fly_ruler_docs/reference/`，覆盖面在 `packages.py` 的 `PACKAGES`）。
-2. `just api` 重新生成，看一遍 diff。
+1. 改 Python docstring 或 Plot 共享类型/JSDoc（Python 生成器的公开面判据在 `src/fly_ruler_docs/reference/`，覆盖面在 `packages.py` 的 `PACKAGES`）。
+2. `just api` 重新生成 Python 与 Plot 参考，看一遍 diff；只生成脚本契约可用 `uv run fr-docs gen-api --packages plot`。
 3. `just check` 会跑 `check-api` 与 `check-docstrings`；`just test` 的 `_drift` 会拦住「改了源码却忘了重新生成」。
 
 `api/` 下的页面由生成器写，手工改动会在下一次生成或漂移比对时被发现（唯一例外是 `api/index.md`，它是人工导航页）。

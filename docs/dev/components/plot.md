@@ -14,7 +14,7 @@ packages/fly_ruler/plot/
 │   ├── schema.ts     HTTP 边界的 zod 契约：请求体、响应体与错误体
 │   ├── data.ts       DuckDB 查询：数据集列表、结构、曲线数据、变量树
 │   ├── artifact.ts   编译产物定位、IR 读取与列到端口的匹配
-│   ├── workspace.ts  工作区快照与具名模板的读写（zod 校验）
+│   ├── workspace.ts  工作区快照的读写（zod 校验）
 │   ├── script.ts     外部 Deno 的类型检查、子进程执行与超时
 │   ├── view.ts       按当前目录解析视图里的缺失引用
 │   ├── export.ts     生成 Matplotlib Python 导出目录
@@ -31,7 +31,7 @@ packages/fly_ruler/plot/
 
 `packages/fly_ruler/ui/` 是 graph 与 plot 共用的源码包：设计 token、基础组件（按钮、下拉、对话框、空状态、轻提示、面板分区与拖拽把手）与 `useUiChrome` store 工厂放在这里，两端通过 Vite alias `@ui` 直接编译同一份源码。plot 的 `src/style.css` 只保留本工具特有的规则，其余用相对路径 `@import '../../ui/src/tokens.css'` 与 `'../../ui/src/ui.css'` 引入，并用 `@source '../../ui/src'` 让 Tailwind 扫描共享组件的类名。共享层只服务浏览器构建，`just build` 的运行时 staging 只复制 `server/`、`dist/`、`examples/` 与 `src/types/`，因此 `src/types/` 不与共享层发生导入关系。
 
-`server/cli.ts` 解析参数并启动 `Deno.serve`，把 `createPlotApplication({ dataDir, rootDir, host, port, dev, artifact, scriptTimeout })` 返回的应用交给运行时；目录监听也在这一层，用 `Deno.watchFs(dataDir, { recursive: true })` 递归监视变化。`server/app.ts` 建 Hono 实例，挂 API 路由、SSE 与静态文件中间件，`broadcast` 只向已连接的 SSE 客户端推事件。`server/data.ts` 用 `@duckdb/node-api` 在 Parquet 上直接查询，不把整份数据读进内存，并按列名构建变量树。`server/workspace.ts` 把快照与具名模板写到缓存目录与数据目录下的 `workspaces/`。
+`server/cli.ts` 解析参数并启动 `Deno.serve`，把 `createPlotApplication({ dataDir, rootDir, host, port, dev, artifact, scriptTimeout })` 返回的应用交给运行时；目录监听也在这一层，用 `Deno.watchFs(dataDir, { recursive: true })` 递归监视变化。`server/app.ts` 建 Hono 实例，挂 API 路由、SSE 与静态文件中间件，`broadcast` 只向已连接的 SSE 客户端推事件。`server/data.ts` 用 `@duckdb/node-api` 在 Parquet 上直接查询，不把整份数据读进内存，并按列名构建变量树。`server/workspace.ts` 把当前视图快照写到缓存目录。旧模板文件保留，但不提供模板管理功能。
 
 `deno.jsonc` 固定了 `hono`、`zod`、`@duckdb/node-api`、`@std/*` 与 `@cliffy/command` 的来源，任务用 `deno task` 调用；前端依赖与脚本在 `package.json`，构建走 Vite。
 
@@ -40,10 +40,10 @@ packages/fly_ruler/plot/
 - **数据目录递归发现**：sourceId 是包含扩展名、以 `/` 分隔的相对路径，结构查询使用 query 参数；Parquet 与 metadata 都参与监听。路径解析拒绝越界与指向数据目录外的符号链接。
 - **列名即语义**：变量树由 `buildVariableTree` 按 `category:path` 与 `category:path[index]` 解析列名，没有 `:` 的列与 `batch`、`step`、`time` 三个系统列被跳过。plot 不依赖 std 的 `Loader` 还原路径，只要求列名符合记录侧的命名规则。
 - **元数据可选**：同目录的 `<stem>_metadata.json` 存在就随数据集一起返回，缺失不影响列结构与出图；带 `compiled_model` 的记录额外提供 `artifact_key`、`backend` 与 `execution_order`。
-- **只读数据**：服务不改写 Parquet 与元数据，自动快照写入平台缓存目录，显式导出写入用户指定目录；具名模板写到数据目录的 `workspaces/` 子目录。
+- **只读数据**：服务不改写 Parquet 与元数据，自动快照写入平台缓存目录，显式导出写入用户指定目录；脚本编辑保存仅写回 CLI 关联目录内登记的文件。
 - **工作区按数据目录隔离**：`workspaceId` 取数据目录绝对路径的 SHA-1 前 12 位，同一台机器上不同数据目录各有自己的快照。
 - **降采样在服务端完成**：`queryData` 按 `max_points` 用 `row_number()` 抽稀，返回的 `points` 与 `stats` 都是抽稀后的结果。
-- **错误一律 4xx 加 `{ detail }`**：缺参数、zod 校验失败与非法 JSON 都是 400，未知数据源与未知模板是 404，只有未预期的服务端故障才是 500；`--dev` 时响应额外带 `stack`。
+- **错误一律 4xx 加 `{ detail }`**：缺参数、zod 校验失败与非法 JSON 都是 400，未知数据源或脚本文件是 404，文件修订冲突是 409，只有未预期的服务端故障才是 500；`--dev` 时响应额外带 `stack`。
 
 ## 公开接口
 
@@ -59,6 +59,7 @@ packages/fly_ruler/plot/
 | `--host` | `127.0.0.1` | 监听地址 |
 | `--port` | `18000` | 监听端口 |
 | `--dev` | `false` | 开发模式：静态资源加 `Cache-Control: no-store`，HTTP 错误响应附带 `stack`（生产模式只回 `detail`）；不改变前端资源来源，热更新由 Vite dev server 提供 |
+| `fr-plot script init <目录>` | 无 | 离线写出与当前二进制同源的类型、示例和检查配置；遇同名文件拒绝覆盖 |
 | `fr-plot cache clear` |  | 清空缓存目录并打印 `Cache cleared: <path> (<removed> items)` |
 | `fr-plot --version`、`fr-plot --help` |  | Cliffy 内置，版本号来自 `packages/fly_ruler/plot/version.json` |
 
@@ -76,9 +77,6 @@ packages/fly_ruler/plot/
 | `POST /api/series/query` | `{ series }`，按 `selections`、`timeRange`、`maxPoints` 抽稀 | 请求体不合法 400 |
 | `GET /api/artifact?sourceId=...` | `{ status, root?, manifestPath?, systemIrPath?, backendKey?, systemKey?, warnings }`，未命中时定位字段整体省略 | 缺 `sourceId` 400；未知数据源 404 |
 | `GET /api/artifact/ports?sourceId=...` | `{ ports, columns }`，`columns[列名] = { portPath, component, confidence }` | 同上；产物不可用时返回空的 `ports` 与 `columns` |
-| `GET /api/templates` | 模板摘要的裸数组，按 `savedAt` 倒序 | — |
-| `PUT /api/templates` | 落盘后的模板记录 | 名字为空或超长 400 |
-| `DELETE /api/templates?slug=...` | `{ status: "ok" }` | 缺 `slug` 400；未知模板 404 |
 | `GET /api/workspace` | `{ view, warnings }`，不存在时 `view` 为 `null` | — |
 | `PUT /api/workspace` | 保存结果 | 视图不合法 400 |
 | `GET /api/script/startup` | `{ path, result?, error?, stdout, stderr, exitCode, durationMs, timeout }` | 启动脚本失败时带 `error`，端点本身仍 200 |
@@ -98,7 +96,7 @@ packages/fly_ruler/plot/
 >
 > 这里的 CLI 与 HTTP schema 就是 plot 的公开签名，事实源是 `packages/fly_ruler/plot/server/cli.ts` 与 `packages/fly_ruler/plot/server/app.ts`，边界校验的 zod 定义在 `packages/fly_ruler/plot/server/schema.ts`。
 >
-> `docs/api/` 由 Python docstring 生成，只收录 `fly_ruler_core`、`fly_ruler_std` 等 Python 包；plot 是 Deno 应用，不进入该参考。
+> `docs/api/` 同时收录 Python docstring 参考与[Plot 脚本 TypeScript 参考](../../api/plot/)。Plot 参考从共享类型的 AST/JSDoc 自动生成；CLI 与 HTTP 行为见开发者手册的公开接口章节。
 
 改动端点时同步 `packages/fly_ruler/plot/src/types/index.ts`，它同时被前端 store 与服务端校验后的返回值使用。
 
@@ -108,7 +106,7 @@ packages/fly_ruler/plot/
 
 `src/types/view.ts` 是共用结构校验，`server/view.ts` 按当前 catalog 解析引用。缺失默认警告并跳过，严格模式整体失败；GUI 的 `usePlotView` 在准备完所有结构后同一轮应用候选视图。加载状态、曲线缓存和脚本原文件均不写入快照。
 
-`PlotScript` 接收 `PlotContext`（dataDir 与 sources），默认导出函数返回 PlotView 或 Promise。`server/script.ts` 先调用外部 `deno check`，再用新子进程执行本地模块图，通过独立结果文件取回 JSON，console 输出不污染结果；单次运行默认 60 秒超时，`stdout`/`stderr` 各截断 4096 字节后随响应回传。下载类型来自共享类型事实源。编译产物包含类型和示例，启动程序允许执行外部 Deno，用户不必安装前端依赖。
+`PlotScript` 接收 `PlotContext`（dataDir 与 sources），默认导出函数返回 PlotView 或 Promise。`server/script.ts` 先调用外部 `deno check`，再用新子进程执行本地模块图，通过独立结果文件取回 JSON，console 输出不污染结果；单次运行默认 60 秒超时，`stdout`/`stderr` 各截断 4096 字节后随响应回传。编辑器类型提示来自共享类型事实源。编译产物包含类型和示例，启动程序允许执行外部 Deno，用户不必安装前端依赖。
 
 显示时间遵循 `t_display = t_raw - anchor + offset`。start 的 anchor 是该 batch 完整数据的 min(time)，event 为脚本显式时刻，raw 为零；Python 使用相同规则。时间范围存数值坐标，联动只传播 x 范围和游标，不连接 y 轴。每个面板可单独退出。
 
@@ -131,10 +129,6 @@ Python 导出由 `server/export.ts` 直接生成，不调用 Python 或 Deno 子
 
 真实 IR 里的 `effects` 与 `effect_output_paths` 目前为空，`representation` 也不在记录侧输出，所以 `effect` 类别的端口匹配与流形表示只在合成用例中覆盖。
 
-### 具名模板
-
-模板把一份 `PlotView` 存成可复用的文件，落盘位置是 `<dataDir>/workspaces/<数据目录哈希前 12 位>.template-<slug>.view-v1.json`，只存视图，不存曲线数据与数据源绑定。`slug` 由模板名生成：小写字母与数字保留，CJK 字符按原样保留，其余字符折叠成 `-`，同名时追加 `-2`、`-3` 这样的尾缀。模板名必须是 1 到 120 个字符的非空字符串。
-
 ## 扩展点
 
 路径相对仓库根：
@@ -146,7 +140,7 @@ Python 导出由 `server/export.ts` 直接生成，不调用 Python 或 Deno 子
 | **产物定位、IR 读取与列到端口匹配**：`packages/fly_ruler/plot/server/artifact.ts` | `tests/server/artifact_test.ts`（三档状态、校验和失败、两种目录布局、`--artifact` 覆盖、真实记录的列匹配） |
 | **CLI 选项与子命令**：`packages/fly_ruler/plot/server/cli.ts` | `deno check server/cli.ts`（在 `packages/fly_ruler/plot` 下运行，属于 `just check` 的一步） |
 | **缓存目录与清理**：`packages/fly_ruler/plot/server/cache.ts` | `tests/server/cache_test.ts` |
-| **工作区快照、模板 schema 与旧格式检测**：`packages/fly_ruler/plot/server/workspace.ts`、`packages/fly_ruler/plot/src/types/index.ts` | `tests/server/workspace_test.ts` |
+| **工作区快照 schema 与旧格式检测**：`packages/fly_ruler/plot/server/workspace.ts`、`packages/fly_ruler/plot/src/types/index.ts` | `tests/server/workspace_test.ts` |
 | **脚本检查、执行与超时**：`packages/fly_ruler/plot/server/script.ts` | `tests/server/script_test.ts` |
 | **目录监听与 SSE 广播**：`packages/fly_ruler/plot/server/cli.ts` 的 `Deno.watchFs`、`packages/fly_ruler/plot/server/app.ts` 的 `broadcast` | 启动服务后改动子目录 `.parquet` 或 `_metadata.json`，观察 `GET /api/events` 是否收到 `catalogChanged` |
 | **图表渲染与交互**：`packages/fly_ruler/plot/src/components/workspace/`、`packages/fly_ruler/plot/src/components/inspector/` | `pnpm test:unit`，用例在 `src/components/workspace/WorkspaceLayout.test.ts` |
@@ -189,3 +183,13 @@ Python 导出由 `server/export.ts` 直接生成，不调用 Python 或 Deno 子
 - [graph 实现](graph.md)：同为 Deno 服务加 Vue 前端的工具，可对照其接口划分
 - [记录与回读](../../guide/runtime/recording.md)：Parquet 与元数据的产物结构
 - [开发者手册](../index.md)：分层与验证入口
+
+## 脚本编辑工作区
+
+`server/script_files.ts` 登记 CLI 入口目录内已有 `.ts/.mts/.tsx` 文件，排除符号链接、隐藏目录和 node_modules；客户端使用登记的相对文件标识，不能提交任意路径。`GET /api/script/files` 返回入口和文件清单，`GET /api/script/file?id=...` 返回内容、SHA-256 修订及只读状态，`PUT /api/script/file` 接收 `{ id, content, revision }`。未知文件返回 404，类型文件或符号链接拒绝写入，修订冲突返回 409；保存使用同目录临时文件替换原文件。
+
+脚本目录监听推送 `scriptChanged` SSE。前端 `scriptStore` 持有多文件草稿、冲突版本、运行日志和面板状态，Monaco 组件负责编辑视图；检查器生命周期不参与脚本执行。`POST /api/script/run` 执行 CLI 关联入口，每次读取最新本地模块，不允许从网页选择其它路径。数据刷新与脚本变化通知保持独立。
+
+Monaco 与 TypeScript worker 经 Vite 打包进 dist，再嵌入独立二进制；按需加载代码编辑模块。文件模型使用一致的虚拟 URI，使相邻相对导入及 plot-api.ts 类型提示可解析。浏览器诊断辅助编辑，服务端 Deno 是执行校验入口。
+
+数据浏览器将 source 与变量搜索分离，以当前 source/batch 为浏览范围，虚拟列表按累计行高计算可见窗口；选中状态以图表及完整曲线标识计算。产物查询仅在两阶段都完成后提交缓存，reset 增加代次阻止旧响应写回；失败保留错误并允许重试。

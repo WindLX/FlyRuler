@@ -1,8 +1,8 @@
 # API 参考
 
-这里是 FlyRuler 公开 Python 接口的完整参考，覆盖 `fly_ruler_core`、`fly_ruler_std`、四个模型包与两个桥接包。每一页对应一个模块或一个子包，列出它对使用者公开的名字、完整的签名和源码 docstring 中的说明。
+这里是 FlyRuler 公开接口的完整参考，包含 Plot 脚本的 TypeScript 契约，以及 Python 接口，覆盖 `fly_ruler_core`、`fly_ruler_std`、四个模型包与两个桥接包。每一页对应一个模块或一个子包，列出它对使用者公开的名字、完整的签名和源码 docstring 中的说明。
 
-参考页由 `uv run fr-docs gen-api` 从源码静态解析生成，重新生成并格式化执行：
+参考页由 `uv run fr-docs gen-api` 从源码静态解析生成：Python 读取 docstring，Plot 读取共享 TypeScript AST 与 JSDoc，重新生成并格式化执行：
 
 ```bash
 cd docs && just api
@@ -10,7 +10,11 @@ cd docs && just api
 
 因此页面上的签名和说明始终与当前源码一致。需要按任务组织的过程说明请看[用户手册](../guide/)；要理解实现分层与源码位置请看[开发者手册](../dev/)。
 
-## 覆盖的包
+## Plot 脚本接口
+
+[Plot 脚本 API](./plot/) 自动收录 `PlotScript` 的参数、返回视图及全部依赖类型，包含轨迹、时间规则、面板、曲线样式和数据结构。签名与字段来自 `packages/fly_ruler/plot/src/types/index.ts`，与 `fr-plot script init` 和类型下载接口同源。如何取得类型文件并自己写脚本见[渐进式教程](../guide/components/plot-scripting.md)。
+
+## 覆盖的 Python 包
 
 | 包 | 页面 | 内容 |
 | --- | --- | --- |
@@ -23,7 +27,7 @@ cd docs && just api
 | `fly_ruler_proto_python` | [proto](./proto/) | 与 Godot 视景之间的协议类型与客户端 |
 | `fly_stick` | [fly_stick](./fly_stick/) | 实体手柄设备的读取接口 |
 
-`fly_ruler_core` 与 `fly_ruler_std` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。文档站、`fr-graph`、`fr-plot` 是 Deno 与 TypeScript 程序，接口写在各自的开发者手册页面里，不在本参考范围内。
+`fly_ruler_core` 与 `fly_ruler_std` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。文档站与 `fr-graph` 的工程接口写在各自开发者手册中；`fr-plot` 的脚本契约已收录到上述 TypeScript 参考，HTTP 与 CLI 行为见开发者手册。
 
 ## 阅读方式
 

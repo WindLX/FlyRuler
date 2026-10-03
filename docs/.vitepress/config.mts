@@ -226,7 +226,17 @@ export default defineConfig({
               ],
             },
             { text: "graph", link: "/guide/components/graph" },
-            { text: "plot", link: "/guide/components/plot" },
+            {
+              text: "plot",
+              collapsed: false,
+              items: [
+                { text: "界面与结果查看", link: "/guide/components/plot" },
+                {
+                  text: "脚本绘图教程",
+                  link: "/guide/components/plot-scripting",
+                },
+              ],
+            },
             {
               text: "proto",
               collapsed: false,
@@ -673,6 +683,7 @@ export default defineConfig({
           text: "API 参考",
           items: [{ text: "概述", link: "/api/" }],
         },
+        { text: "Plot 脚本（TypeScript）", items: apiSidebar("plot") },
         { text: "fly_ruler_core", items: apiSidebar("core") },
         { text: "fly_ruler_std", items: apiSidebar("std") },
         { text: "fly_ruler_proto_python", items: apiSidebar("proto") },

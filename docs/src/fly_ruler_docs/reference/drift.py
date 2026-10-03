@@ -70,7 +70,10 @@ def run(packages: Sequence[str] | None = None) -> int:
     Returns:
         0 表示一致，1 表示存在差异。
     """
-    selected = selected_packages(packages)
+    python_packages = (
+        None if packages is None else [name for name in packages if name != "plot"]
+    )
+    selected = selected_packages(python_packages)
     with TemporaryDirectory() as temporary:
         generated = Path(temporary) / "api"
         generate_all(generated, packages=packages)
@@ -87,6 +90,13 @@ def run(packages: Sequence[str] | None = None) -> int:
                     manual_pages=frozenset(),
                 )
             ]
+            if "plot" in packages:
+                differences.extend(
+                    f"plot/{difference}"
+                    for difference in compare_api_trees(
+                        API_DIR / "plot", generated / "plot", manual_pages=frozenset()
+                    )
+                )
     if differences:
         for difference in differences:
             print(difference, file=sys.stderr)

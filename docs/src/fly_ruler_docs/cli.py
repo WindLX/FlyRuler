@@ -37,8 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument(
         "--packages",
         nargs="+",
-        choices=PACKAGE_NAMES,
-        help="只生成指定导入包的 API 页；默认全部包",
+        choices=(*PACKAGE_NAMES, "plot"),
+        help="只生成指定 Python 包或 plot 脚本 API；默认全部",
     )
     generate.add_argument(
         "--no-format", action="store_true", help="跳过 prettier 格式化"
@@ -56,8 +56,8 @@ def build_parser() -> argparse.ArgumentParser:
     drift.add_argument(
         "--packages",
         nargs="+",
-        choices=PACKAGE_NAMES,
-        help="只比较指定导入包的 API 页；默认全部包",
+        choices=(*PACKAGE_NAMES, "plot"),
+        help="只比较指定 Python 包或 plot 脚本 API；默认全部",
     )
 
     run_snippets = subparsers.add_parser(
