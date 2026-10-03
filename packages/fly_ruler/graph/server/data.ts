@@ -1,5 +1,5 @@
 /**
- * 模块职责：在编译产物目录中发现 schema-v3 系统产物，校验清单与 `system_ir.json`
+ * 模块职责：在编译产物目录中发现 schema-v4 系统产物，校验清单与 `system_ir.json`
  * 的 SHA-256 摘要，并把系统 IR 按需交给上层；本模块只读产物，不触发编译也不写入。
  */
 
@@ -23,7 +23,7 @@ export type {
 /** 系统产物清单：指向本层系统 IR，并通过 `dependencies` 指回上游产物。 */
 interface SystemManifest {
   /** 产物格式版本，当前只支持 3。 */
-  schema_version: 3;
+  schema_version: 4;
   /** 产物种类，系统产物固定为 `system`。 */
   kind: "system" | "bundle";
   /** 产物键，用于标识同一次编译链路。 */
@@ -48,7 +48,7 @@ interface SystemManifest {
 /** 遍历依赖链时读到的通用产物清单，可能是 system、plan、backend、native 或 project。 */
 interface ArtifactManifest {
   /** 产物格式版本，当前只支持 3。 */
-  schema_version: 3;
+  schema_version: 4;
   /** 产物种类；只有 `system` 会终止依赖遍历。 */
   kind: "system" | "plan" | "program" | "native" | "project" | "bundle";
   /** 产物键。 */
@@ -62,13 +62,13 @@ interface ArtifactManifest {
 }
 
 /**
- * 打开一份编译产物并建立只读访问：定位最新的 schema-v3 产物、沿依赖链找到系统
+ * 打开一份编译产物并建立只读访问：定位最新的 schema-v4 产物、沿依赖链找到系统
  * 产物、校验 `system_ir.json` 摘要，然后返回按需解析的 `getSystem`。
  *
  * @param artifactPath 产物目录、某个 `manifest.json`，或它们的上级构建目录；目录
- *   输入会在整棵子树里按清单 mtime 选择最新的 schema-v3 产物。
+ *   输入会在整棵子树里按清单 mtime 选择最新的 schema-v4 产物。
  * @returns 选中的产物路径、系统产物根目录、IR 文件路径，以及 `getSystem` 与 `close`。
- * @throws 找不到 schema-v3 产物、schema 版本不受支持、依赖链没有系统产物，
+ * @throws 找不到 schema-v4 产物、schema 版本不受支持、依赖链没有系统产物，
  *   或 IR 摘要与清单不一致时抛出 `Error`。
  */
 export async function createSystemAccess(artifactPath: string) {
@@ -83,7 +83,7 @@ export async function createSystemAccess(artifactPath: string) {
   ) as SystemManifest;
   if (
     !(["system", "bundle"].includes(manifest.kind)) ||
-    manifest.schema_version !== 3
+    manifest.schema_version !== 4
   ) {
     throw new Error(`Unsupported FlyRuler system artifact: ${manifestPath}`);
   }
@@ -128,11 +128,11 @@ export async function createSystemAccess(artifactPath: string) {
 /**
  * 定位系统产物清单：文件输入直接当清单；目录输入先看 `manifest.json` 与
  * `system/manifest.json`，都没有时迭代遍历整棵目录树并按 mtime 选最新的
- * schema-v3 清单；最后沿 `dependencies` 逐级前进到 `kind === "system"`。
+ * schema-v4 清单；最后沿 `dependencies` 逐级前进到 `kind === "system"`。
  *
  * @param path 已解析为绝对路径的候选产物路径。
  * @returns `selectedArtifactPath`（用户可见的选中产物）与 `systemManifestPath`。
- * @throws 找不到 schema-v3 产物、schema 版本不是 3，或依赖链里没有系统产物时抛出 `Error`。
+ * @throws 找不到 schema-v4 产物、schema 版本不是 4，或依赖链里没有系统产物时抛出 `Error`。
  */
 async function findSystemManifest(path: string): Promise<{
   selectedArtifactPath: string;
@@ -165,7 +165,7 @@ async function findSystemManifest(path: string): Promise<{
     }
 
     // A build root is not itself an artifact. Walk it iteratively and select
-    // the newest valid schema-v3 manifest. We compare manifest mtimes because
+    // the newest valid schema-v4 manifest. We compare manifest mtimes because
     // publication is the final atomic step of every compiler/codegen stage.
     // Old schema caches may coexist under build/flyruler and are deliberately
     // ignored here; explicitly selecting one still produces a version error.
@@ -183,7 +183,7 @@ async function findSystemManifest(path: string): Promise<{
               await Deno.readTextFile(entryPath),
             ) as Partial<ArtifactManifest>;
             if (
-              content.schema_version === 3 && typeof content.kind === "string"
+              content.schema_version === 4 && typeof content.kind === "string"
             ) {
               const info = await Deno.stat(entryPath);
               candidates.push({
@@ -201,7 +201,7 @@ async function findSystemManifest(path: string): Promise<{
       manifestPath = candidates[0]?.path;
       if (manifestPath === undefined) {
         throw new Error(
-          `No schema-v3 FlyRuler artifact found under: ${path}. ` +
+          `No schema-v4 FlyRuler artifact found under: ${path}. ` +
             "Compile the model with the current fly-ruler first.",
         );
       }
@@ -221,10 +221,10 @@ async function findSystemManifest(path: string): Promise<{
     const manifest = JSON.parse(
       await Deno.readTextFile(current),
     ) as ArtifactManifest;
-    if (manifest.schema_version !== 3) {
+    if (manifest.schema_version !== 4) {
       throw new Error(
         `Unsupported FlyRuler artifact schema ${manifest.schema_version} at ` +
-          `${current}; expected schema 3. Recompile the model with the current ` +
+          `${current}; expected schema 4. Recompile the model with the current ` +
           "fly-ruler or select a newer artifact.",
       );
     }

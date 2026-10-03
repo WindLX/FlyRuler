@@ -56,7 +56,7 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(plan, "manifest.json"),
       JSON.stringify({
-        schema_version: 3,
+        schema_version: 4,
         kind: "plan",
         key: "plan-key",
         metadata: {},
@@ -69,7 +69,7 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(backend, "manifest.json"),
       JSON.stringify({
-        schema_version: 3,
+        schema_version: 4,
         kind: "program",
         key: "backend-key",
         metadata: {},
@@ -80,7 +80,7 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(native, "manifest.json"),
       JSON.stringify({
-        schema_version: 3,
+        schema_version: 4,
         kind: "native",
         key: "native-key",
         metadata: {},
@@ -91,7 +91,7 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(project, "manifest.json"),
       JSON.stringify({
-        schema_version: 3,
+        schema_version: 4,
         kind: "project",
         key: "project-key",
         metadata: {},
@@ -167,7 +167,7 @@ Deno.test("createSystemAccess explains an explicitly selected legacy schema", as
       message = error instanceof Error ? error.message : String(error);
     }
     assert(message.includes("schema 1"));
-    assert(message.includes("expected schema 3"));
+    assert(message.includes("expected schema 4"));
     assert(message.includes("Recompile the model"));
   } finally {
     await Deno.remove(temporary, { recursive: true });
