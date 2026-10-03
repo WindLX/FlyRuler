@@ -186,3 +186,209 @@ def test_default_target_dry_run_does_not_write_to_home(
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"{os.environ['HOME']}/.local/bin/{app}" in result.stdout
+
+
+def _source_tree(
+    root: Path,
+    tool: str,
+    *,
+    layout: str = "tool",
+    binary: bytes | None = b"local build",
+) -> Path:
+    """造一个最小工具源码树；binary 为 None 表示只有源码、还没构建。"""
+    tool_dir = (
+        root / tool if layout == "tool" else root / "packages" / "fly_ruler" / tool
+    )
+    tool_dir.mkdir(parents=True)
+    (tool_dir / "justfile").write_text("build:\n\t@echo build\n", encoding="utf-8")
+    (tool_dir / "version.json").write_text('{"version": "9.9.9"}\n', encoding="utf-8")
+    if binary is not None:
+        built = tool_dir / "bin"
+        built.mkdir()
+        (built / f"fr-{tool}").write_bytes(binary)
+    return tool_dir
+
+
+def _fake_just(directory: Path) -> None:
+    """假 just：记录调用与工作目录，按 JUST_PAYLOAD 造出 bin/<JUST_APP>。"""
+    just = directory / "just"
+    just.write_text(
+        "#!/usr/bin/env python3\n"
+        "import os, pathlib, sys\n"
+        "log = os.environ.get('JUST_LOG')\n"
+        "if log:\n"
+        "    with open(log, 'a', encoding='utf-8') as handle:\n"
+        "        handle.write(' '.join(sys.argv[1:]) + ' @ ' + os.getcwd() + '\\n')\n"
+        "if os.environ.get('JUST_FAIL') == '1':\n"
+        "    raise SystemExit(1)\n"
+        "target = pathlib.Path('bin') / os.environ['JUST_APP']\n"
+        "target.parent.mkdir(parents=True, exist_ok=True)\n"
+        "target.write_bytes(pathlib.Path(os.environ['JUST_PAYLOAD']).read_bytes())\n",
+        encoding="utf-8",
+    )
+    just.chmod(0o755)
+
+
+def _source_env(tmp_path: Path, fake_bin: Path, app: str) -> dict[str, str]:
+    payload = tmp_path / "payload.bin"
+    payload.write_bytes(b"built by just")
+    return os.environ | {
+        "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
+        "URL_LOG": str(tmp_path / "urls.txt"),
+        "CURL_FAIL": "1",
+        "FIXTURE_ARCHIVE": str(tmp_path / "missing.tar.gz"),
+        "JUST_LOG": str(tmp_path / "just.txt"),
+        "JUST_APP": app,
+        "JUST_PAYLOAD": str(payload),
+        "TMPDIR": str(tmp_path),
+    }
+
+
+def _run(
+    installer: Path, env: dict[str, str], *args: str
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["sh", str(installer), *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("tool", TOOLS)
+@pytest.mark.parametrize("layout", ("tool", "package", "direct"))
+def test_source_install_uses_prebuilt_binary_and_never_contacts_network(
+    tmp_path: Path, tool: str, layout: str
+) -> None:
+    app = f"fr-{tool}"
+    installer = PACKAGE / tool / "scripts" / "install.sh"
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    _fake_curl(fake_bin)
+    _fake_just(fake_bin)
+    src = tmp_path / "repo"
+    tool_dir = _source_tree(src, tool, layout="tool" if layout == "tool" else "package")
+    target = tool_dir if layout == "direct" else src
+    bin_dir = tmp_path / "bin"
+    env = _source_env(tmp_path, fake_bin, app) | {"JUST_FAIL": "1"}
+
+    installed = _run(
+        installer, env, "--source", str(target), "--no-build", "--dir", str(bin_dir)
+    )
+    assert installed.returncode == 0, installed.stdout + installed.stderr
+    executable = bin_dir / app
+    assert executable.read_bytes() == b"local build"
+    assert executable.stat().st_mode & 0o111
+    assert "已从源码安装" in installed.stdout
+    assert "9.9.9" in installed.stdout
+    # 假 curl 与假 just 都注定失败：源码模式下它们不该被调用。
+    assert not (tmp_path / "urls.txt").exists()
+    assert not (tmp_path / "just.txt").exists()
+
+    uninstalled = _run(installer, env, "--dir", str(bin_dir), "--uninstall")
+    assert uninstalled.returncode == 0, uninstalled.stdout + uninstalled.stderr
+    assert not executable.exists()
+
+
+@pytest.mark.parametrize("tool", TOOLS)
+def test_source_builds_in_place_when_binary_is_missing(
+    tmp_path: Path, tool: str
+) -> None:
+    app = f"fr-{tool}"
+    installer = PACKAGE / tool / "scripts" / "install.sh"
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    _fake_just(fake_bin)
+    src = tmp_path / "repo"
+    tool_dir = _source_tree(src, tool, binary=None)
+    bin_dir = tmp_path / "bin"
+    env = _source_env(tmp_path, fake_bin, app)
+
+    result = _run(installer, env, "--source", str(src), "--dir", str(bin_dir))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "构建源码" in result.stdout
+    assert (bin_dir / app).read_bytes() == b"built by just"
+    calls = (tmp_path / "just.txt").read_text(encoding="utf-8")
+    assert f"build @ {tool_dir}" in calls
+
+
+@pytest.mark.parametrize("tool", TOOLS)
+def test_source_no_build_fails_without_binary_and_keeps_previous(
+    tmp_path: Path, tool: str
+) -> None:
+    app = f"fr-{tool}"
+    installer = PACKAGE / tool / "scripts" / "install.sh"
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    _fake_just(fake_bin)
+    src = tmp_path / "repo"
+    _source_tree(src, tool, binary=None)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    executable = bin_dir / app
+    executable.write_bytes(b"previous local build")
+    env = _source_env(tmp_path, fake_bin, app)
+
+    result = _run(
+        installer, env, "--source", str(src), "--no-build", "--dir", str(bin_dir)
+    )
+    assert result.returncode != 0
+    assert "just build" in result.stderr
+    assert executable.read_bytes() == b"previous local build"
+    assert not (tmp_path / "just.txt").exists()
+    assert not list(bin_dir.glob(f".{app}.tmp.*"))
+
+
+@pytest.mark.parametrize("tool", TOOLS)
+def test_source_argument_conflicts(tmp_path: Path, tool: str) -> None:
+    app = f"fr-{tool}"
+    installer = PACKAGE / tool / "scripts" / "install.sh"
+    src = tmp_path / "repo"
+    _source_tree(src, tool)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    cases = (
+        (("--version", "v1.0.0", "--source", str(src)), "不能同时使用"),
+        (("--no-build",), "只能与 --source"),
+        (("--source", str(empty)), "找不到"),
+        (("--source", str(tmp_path / "missing")), "源码目录不存在"),
+    )
+    for args, needle in cases:
+        result = _run(installer, os.environ, *args)
+        assert result.returncode == 2, f"{args}: {result.stdout}{result.stderr}"
+        assert needle in result.stderr, f"{args}: {result.stderr}"
+    assert app  # 参数解析阶段就返回，没有写任何安装目录
+
+
+@pytest.mark.parametrize("tool", TOOLS)
+def test_source_dry_run_reports_source_without_building(
+    tmp_path: Path, tool: str
+) -> None:
+    app = f"fr-{tool}"
+    installer = PACKAGE / tool / "scripts" / "install.sh"
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    _fake_just(fake_bin)
+    src = tmp_path / "repo"
+    tool_dir = _source_tree(src, tool, binary=None)
+    bin_dir = tmp_path / "bin"
+    env = _source_env(tmp_path, fake_bin, app)
+
+    pending = _run(
+        installer, env, "--source", str(src), "--dir", str(bin_dir), "--dry-run"
+    )
+    assert pending.returncode == 0, pending.stdout + pending.stderr
+    assert "将从源码构建" in pending.stdout
+    assert not (tmp_path / "just.txt").exists()
+    assert not bin_dir.exists()
+
+    (tool_dir / "bin").mkdir()
+    (tool_dir / "bin" / app).write_bytes(b"local build")
+    ready = _run(
+        installer, env, "--source", str(src), "--dir", str(bin_dir), "--dry-run"
+    )
+    assert ready.returncode == 0, ready.stdout + ready.stderr
+    assert "将从源码安装" in ready.stdout
+    assert not (tmp_path / "just.txt").exists()
+    assert not bin_dir.exists()

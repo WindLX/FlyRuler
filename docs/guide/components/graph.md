@@ -30,13 +30,25 @@ curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_r
 | 选项               | 作用                                            |
 | ------------------ | ----------------------------------------------- |
 | `--version vX.Y.Z` | 取指定版本的 Release 资产；默认 `latest`        |
+| `--source DIR`     | 从本地源码树安装，不下载 Release 资产           |
+| `--no-build`       | 配合 `--source`：只用已构建的二进制，缺失即报错 |
 | `--prefix DIR`     | 装到 `DIR/bin`；默认 `~/.local`                 |
 | `--dir BIN_DIR`    | 直接指定可执行文件目录                          |
 | `--uninstall`      | 只删除该目录里的 `fr-graph`，缓存与用户数据保留 |
-| `--dry-run`        | 只打印下载地址与目标路径，不下载                |
+| `--dry-run`        | 只打印下载地址与目标路径，不下载、不构建        |
 | `--help`           | 打印用法                                        |
 
 平台：Linux x86_64 官方验证；Linux arm64、macOS x86_64 与 arm64 由 CI 构建、尚未实测；Windows 用户从 Release 下载 `fr-graph-windows-x86_64.zip`，解压后直接运行 `fr-graph.exe`。
+
+改工具源码时可以用 `--source` 直接从本地仓库安装：`DIR` 可以是仓库根、包目录或工具目录，脚本体认含 `justfile` 与 `version.json` 的那一层，优先使用已构建的 `bin/fr-graph`，没有就用 `just build` 现场构建（要求 PATH 里有 `just`）。`--source` 与 `--version` 互斥，`--no-build` 只与 `--source` 一起用，`--dry-run` 只打印计划、不构建也不写入；源码安装的目标版本号取自工具目录的 `version.json`。
+
+```bash
+# 从仓库根安装（自动定位到 packages/fly_ruler/graph）
+sh packages/fly_ruler/graph/scripts/install.sh --source /path/to/FlyRuler
+
+# 只用已经构建好的二进制，不在安装时构建
+sh packages/fly_ruler/graph/scripts/install.sh --source /path/to/FlyRuler --no-build
+```
 
 改工具源码时才需要从源码构建：
 

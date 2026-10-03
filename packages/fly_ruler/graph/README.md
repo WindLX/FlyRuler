@@ -32,6 +32,10 @@ curl -fsSL https://github.com/WindLX/FlyRuler/releases/latest/download/install-g
 # 指定版本或自定义目录；--version 使用 Release tag
 sh scripts/install.sh --version v0.1.0 --dir ~/.local/bin
 
+# 从本地源码树安装：--source 指向仓库根、包目录或本目录
+# 优先用已构建的 bin/fr-graph，缺失时执行 just build；--no-build 表示缺失即报错
+sh scripts/install.sh --source /path/to/FlyRuler
+
 # 卸载可执行文件，保留用户缓存和数据
 sh scripts/install.sh --uninstall
 
@@ -40,7 +44,7 @@ just setup
 just build
 ```
 
-Graph 独立于 `pip install fly-ruler`。Windows 从同一 GitHub Release 下载 `fr-graph-windows-x86_64.zip`，解压并将程序目录加入 PATH。完整安装、使用与排障见[Graph 指南](../../../docs/guide/components/graph.md)；本地脚本支持 `--help` 与 `--dry-run`。
+Graph 独立于 `pip install fly-ruler`。Windows 从同一 GitHub Release 下载 `fr-graph-windows-x86_64.zip`，解压并将程序目录加入 PATH。完整安装、使用与排障见[Graph 指南](../../../docs/guide/components/graph.md)；本地脚本支持 `--source`、`--help` 与 `--dry-run`。
 
 ## 功能概览
 

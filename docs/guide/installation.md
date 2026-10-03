@@ -109,6 +109,13 @@ curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_r
 
 两个脚本都支持 `--version`、`--prefix`、`--dir`、`--uninstall`、`--dry-run`，平台矩阵与资产名见 [graph](components/graph.md) 与 [plot](components/plot.md)。只有改工具源码时才需要从源码构建，分别在 `packages/fly_ruler/graph` 与 `packages/fly_ruler/plot` 下执行 `just build`。
 
+想把自己仓库里的源码直接装上，用同一个脚本的 `--source DIR`（`DIR` 指仓库根、包目录或工具目录），它优先使用已构建的 `bin/`，缺失时执行 `just build`；加 `--no-build` 就要求二进制已经构建好，缺失即报错：
+
+```bash
+sh packages/fly_ruler/graph/scripts/install.sh --source /path/to/FlyRuler
+sh packages/fly_ruler/plot/scripts/install.sh --source /path/to/FlyRuler --no-build
+```
+
 ## 本地运行文档站
 
 文档站是独立的 uv + deno + pnpm 项目，锁文件在 `docs/uv.lock`、`docs/deno.lock` 与 `docs/pnpm-lock.yaml`：

@@ -31,7 +31,7 @@
 
 ## 依赖与命令
 
-根工作区只有一份 `uv.lock` 和共享的根 `.venv`。RL 与四个模型是显式 workspace 成员，基础安装提供 core/std；JAX、模型与 RL 按需安装，Graph/Plot 单独构建或从 GitHub Release 安装。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
+根工作区只有一份 `uv.lock` 和共享的根 `.venv`。RL 与四个模型是显式 workspace 成员，基础安装提供 core/std；JAX、模型与 RL 按需安装，Graph/Plot 单独构建、从 GitHub Release 安装，或用安装脚本的 `--source` 从本地源码树安装。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
 
 ```bash
 just setup        # 安装基础 Python 包与开发依赖
