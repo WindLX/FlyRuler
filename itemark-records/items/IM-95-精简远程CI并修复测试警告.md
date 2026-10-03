@@ -23,5 +23,6 @@ CI 不安装全套仿真/JAX 环境、不运行四组全量测试；改动范围
 ## 进展
 
 用户已取消全量远程运行 37135408145，明确多数测试在本地完成、远程简单 CI/CD。记录中的 507 条警告主要为正常剪枝报告，另有 SAC 回放缓存 scatter 隐式窄化 FutureWarning。
+首次轻量 CI 37138127685 已通过 Python/Rust/toolkit 静态及快速回归，约两分钟后在站点构建发现原截图准备依赖 just 私有前置步骤。将截图复制提取为 Node prepare_assets.mjs，由 pnpm docs:build 和 just _assets 共用；本地格式检查、Deno fmt/lint、站点重建通过（6.65秒），更新构建与 CI 文档。
 
 ## 历史进展

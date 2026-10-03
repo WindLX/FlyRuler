@@ -48,7 +48,7 @@ preview: _build
     pnpm docs:preview
 
 # 无浏览器依赖的全部门禁：构建、格式、Deno lint/类型、ruff、mypy，再到链接、正文、
-# API 参考与全仓 docstring。CI 另跑生成器回归、API 漂移与教学脚本（.github/workflows/docs.yml）；本地改完页面先跑它。
+# API 参考与全仓 docstring。本地改完页面先跑它；远程仅运行格式检查与生产构建。
 
 # 无浏览器门禁（CI 入口）
 check: _build
@@ -81,13 +81,10 @@ pre-commit: test
 # 子模块正文按相对路径引用 assets/ 下的截图，而这些目录不在本仓跟踪范围内：
 # 构建前从子模块正文同级的 docs/guide/assets/ 复制过来，事实源始终在子模块里。
 _assets:
-    rm -rf guide/components/proto/assets dev/components/proto/assets
-    mkdir -p guide/components/proto/assets dev/components/proto/assets
-    cp -f ../packages/fly_ruler_proto/docs/guide/assets/*.png guide/components/proto/assets/
-    cp -f ../packages/fly_ruler_proto/docs/guide/assets/*.png dev/components/proto/assets/
+    node scripts/prepare_assets.mjs
 
 # 生产构建，产物在 .vitepress/dist（链接与图示门禁都读它）
-_build: _assets
+_build:
     pnpm docs:build
 
 # 链接、锚点、`<<<` 片段来源与导航登记

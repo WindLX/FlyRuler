@@ -94,9 +94,9 @@ API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_qua
 | `cd docs && just pre-commit` | `check` 与 `test` 串联 |
 | 主仓根 `just check-docs` | 转调 `cd docs && just check` |
 | 主仓根 `just test-docs` | 转调 `cd docs && just test` |
-| `.github/workflows/docs.yml` | `docs/**`、`packages/**`、`models/**` 变化时在 CI 跑 `just check`、生成器回归、API 漂移和正式引用的教学脚本 |
+| `.github/workflows/check-workspace.yml` | 文档改动时在远程跑格式检查与生产构建；完整内容、API 漂移、教学脚本和图示回归在本地完成 |
 
-`just check` 不依赖浏览器，`just test` 才跑图示门禁，CI 用前者，因此图示校验只在装有 Chromium 的机器上执行；缺浏览器时 `just _diagrams` 以退出码 2 报环境缺失，不会被误读成通过。链接与图示门禁都读 `docs/.vitepress/dist`，缺产物时报「找不到构建产物 dist/，请先执行 `just _build`」。`check_prose.ts` 只扫 `docs/guide/`、`docs/dev/` 与首页，`docs/api/` 的生成内容不参与；`fr-docs check-docstrings`（`docs/src/fly_ruler_docs/policy/check_docstrings.py`）扫全仓 `.py` 与 `.pyi`，跳过虚拟环境、缓存与构建目录。
+`just check` 不依赖浏览器，`just test` 才跑图示门禁，远程只执行格式检查与生产构建，因此完整文档验收在本地装有 Chromium 的机器上执行；缺浏览器时 `just _diagrams` 以退出码 2 报环境缺失，不会被误读成通过。链接与图示门禁都读 `docs/.vitepress/dist`，缺产物时报「找不到构建产物 dist/，请先执行 `just _build`」。`check_prose.ts` 只扫 `docs/guide/`、`docs/dev/` 与首页，`docs/api/` 的生成内容不参与；`fr-docs check-docstrings`（`docs/src/fly_ruler_docs/policy/check_docstrings.py`）扫全仓 `.py` 与 `.pyi`，跳过虚拟环境、缓存与构建目录。
 
 ## 相关页面
 

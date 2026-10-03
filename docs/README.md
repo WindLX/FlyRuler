@@ -31,7 +31,7 @@
 
 `check_links.ts` 与 `check_prose.ts` 除了扫 `docs/`，还会扫 `../packages/fly_stick/docs/` 与 `../packages/fly_ruler_proto/docs/` 下的 `guide/`、`dev/`（分别挂到 `guide/components/<组件>/` 与 `dev/components/<组件>/`），并要求每个事实源文件在根站存在同名壳页；缺目录时只提示、不报错，方便在子模块单独检出时使用。
 
-子模块正文用相对路径引用同级 `assets/*.png`，图片事实源在 `../packages/fly_ruler_proto/docs/guide/assets/`。`just _assets` 会在构建前把这些图片复制到 `guide/components/proto/assets/` 与 `dev/components/proto/assets/`，复制目录已进 `.gitignore`；`_build` 依赖它，所以 `just check` 与 `just test` 都会先同步一次。
+子模块正文用相对路径引用同级 `assets/*.png`，图片事实源在 `../packages/fly_ruler_proto/docs/guide/assets/`。`pnpm docs:build` 先运行 `scripts/prepare_assets.mjs`，把这些图片复制到 `guide/components/proto/assets/` 与 `dev/components/proto/assets/`，复制目录已进 `.gitignore`；`just _build`、`just check` 与 `just test` 共用此构建入口。`just _assets` 可单独同步截图。
 
 壳页与事实源的目录层级一一对应（`guide/components/proto/` ↔ `packages/fly_ruler_proto/docs/guide/`，`dev/components/proto/advanced/` ↔ `packages/fly_ruler_proto/docs/dev/advanced/`），所以 `config.mts` 关掉了 include 的 URL 重写（`markdown.include.rebaseRelativeUrls: false`）。这样正文里的 `../01-architecture.md`、`advanced/udp-session.md`、`assets/*.png` 都按壳页位置解析，既不会被指到 `docs/` 之外判成死链，也不会让截图变成站外资源；新增壳页时保持同一套层级即可，不要依赖 VitePress 的自动重写。
 
