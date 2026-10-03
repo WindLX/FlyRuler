@@ -1,0 +1,4 @@
+interface:
+  display_name: "FlyRuler 发布"
+  short_description: "准备并核验 fly-ruler、proto 与 stick 的版本发布流程"
+  default_prompt: "使用 $flyruler-release 准备指定包的下一次发行，并核对门禁、版本、标签与发布结果。"

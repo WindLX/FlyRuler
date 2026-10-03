@@ -49,11 +49,7 @@ results*
 .agents/skills/*
 !.agents/skills/flyruler-aircraft-modeling/
 !.agents/skills/flyruler-aircraft-modeling/**
-!.codex/
-!.codex/skills/
-.codex/skills/*
-!.codex/skills/flyruler-aircraft-modeling/
-!.codex/skills/flyruler-aircraft-modeling/**
+!.agents/skills/flyruler-release/
+!.agents/skills/flyruler-release/**
 .prompt/
-.promt/
 target/
