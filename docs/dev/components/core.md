@@ -46,7 +46,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 - **完整路径是公共定位方式**：`Root.plant::x` 是根系统下 `plant` 拥有的信号 `x`，`Root::position` 是根系统导出的输出。Python 侧不暴露 Rust 的数字 `PortId`，端口、信号与布局都通过变量视图访问，下标不会写进用户代码。
 - **诊断只有一次机会**：结构错误在编译期汇总成一份清单，你按清单修正声明后重新编译，运行期不会再重复检查结构。
 - **目标与 backend 分开**：`fr.targets.*` 选择内置编译目标，`fr.backends.*` 提供 backend 实现及运行时数组操作；自定义 backend 通过 `fr.targets.PythonTarget(backend)` 传给编译器。NumPy、CasADi 与 JAX 的 lowering 不同，语义必须一致。
-- **进程级状态只有 JAX**：JAX 的平台、预分配与 64 位开关是进程级设置，用 `fr.configure_jax_runtime` 在编译前确定；NumPy 与 CasADi 没有这层状态。
+- **进程级状态只有 JAX**：JAX 默认使用 float32，FlyRuler 不会自动启用 x64。平台、预分配与 64 位开关都是进程级设置；需要 float64 时，用 `fr.configure_jax_runtime` 在首次导入 JAX 前显式确定。`model.to_numpy` 即使将结果转成 NumPy float64，也不能恢复先前 float32 运算已经舍入的精度；NumPy 与 CasADi 没有这层状态。
 - **资源载荷留在 Python 侧**：`fr.resource` 注册的表数据由 Python 侧的 lowering 处理，Rust 只接收编译元数据，FFI 不传输大数组。
 
 ## 公开接口

@@ -67,7 +67,7 @@
 | SO3 状态 | SO3 manifold | 声明为三维旋转的状态，配合流形约束与四元数归一化。 | [声明式建模](concepts/modeling.md) |
 | 大气模型 | atmosphere | 由高度求温度、密度、压强等量的函数，默认 `atmos76`。 | [F16 组件](components/f16.md) |
 | 单位声明 | unit | 声明里记录的物理单位，库不做推断，也不自动换算。 | [std 组件](components/std.md) |
-| x64 | 双精度模式 | JAX 的 64 位浮点开关，轨迹参考与回归需要开启。 | [F16 组件](components/f16.md) |
+| x64 | JAX 双精度开关 | JAX 默认使用 float32，FlyRuler 不自动启用 x64；需要 float64 时由调用者显式配置。 | [编译与后端](concepts/compilation.md) |
 
 ## 仓库、工具与流程
 

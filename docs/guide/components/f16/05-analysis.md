@@ -134,7 +134,7 @@ native_model = fr.Compiler(fr.CompilerSpec(target=NativeTarget(), dt=0.01)).comp
 )
 ```
 
-`models/fr_f16/examples/backend_compare.py` 逐个后端编译并计一次求值，打印 `max|xdot|` 与 `max|y|` 的相对偏差。JAX 需要先安装可选依赖并配置 policy，未安装时脚本跳过该后端。参考轨迹由 `tests/data/pyf16_backend_trajectory.npz` 冻结，`tests/test_backends.py` 覆盖四个后端。
+`models/fr_f16/examples/backend_compare.py` 逐个后端编译并计一次求值，打印 `max|xdot|` 与 `max|y|` 的相对偏差。JAX 需要先安装可选依赖；该比较示例显式配置 CPU x64，以匹配高精度参考，未安装时脚本跳过该后端。一般 JAX 运行默认使用 float32，FlyRuler 不自动开启 x64。参考轨迹由 `tests/data/pyf16_backend_trajectory.npz` 冻结，`tests/test_backends.py` 覆盖四个后端。
 
 ## 产物
 

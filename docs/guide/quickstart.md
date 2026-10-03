@@ -99,7 +99,7 @@ $$
 | 2         | 0.2  | 1.19         | 2   | 1          |
 | 10        | 1.0  | 1.6513215599 | 10  | 9          |
 
-示例对每一步用 `atol=1e-12`、`rtol=0` 校验连续状态、离散状态和两个输出，回读阶段再校验四个完整路径与时间列。NumPy、CasADi、CPU JAX x64 三个后端都必须满足同一组解析值；验收不涉及 GPU、native 代码生成或真实飞机性能。
+示例对每一步用 `atol=1e-12`、`rtol=0` 校验连续状态、离散状态和两个输出，回读阶段再校验四个完整路径与时间列。为满足这项严格的跨后端回归，示例显式让 JAX 使用 CPU x64，再与 NumPy、CasADi 比较；这是示例的精度选择，不是日常 JAX 运行的要求。JAX 默认使用 float32，FlyRuler 不自动启用 x64；`to_numpy` 即使返回 float64 数组，也不会恢复先前 float32 计算时舍入掉的位。
 
 ## 产物结构
 
@@ -136,7 +136,7 @@ Graph 读取 artifact 并按 manifest 找到真实系统产物，用它可以检
 | 现象 | 检查什么 |
 | --- | --- |
 | `Backend 'jax' is not available` | 是否装了 JAX extras：PyPI 路径写 `fly-ruler[jax]`，源码路径加 `--extra jax` |
-| 轨迹与解析值不一致 | JAX 是否在首次使用前配置为 CPU 与 x64；`dt`、积分器是否被改过 |
+| 轨迹与严格解析值不一致 | 此示例用 `1e-12` 容差，检查 JAX 是否在首次导入前配置为 CPU 与 x64；同时确认 `dt`、积分器未改 |
 | `KeyError` 或路径歧义 | 键是否写成 `Root.plant::x` 这样的完整路径 |
 | `Loader` 找不到文件 | `filename` 是不带扩展名的 stem；metadata 与 Parquet 是否同目录 |
 | 记录时类型报错 | 是否先做了 `to_numpy`，而不是直接传 `DM` 或 JAX 数组 |

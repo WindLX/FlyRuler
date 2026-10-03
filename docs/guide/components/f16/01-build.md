@@ -44,7 +44,7 @@ model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
 | `target` | `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` | 生成的后端源码；配平与线性化需要 CasADi |
 | `artifact_dir` | 路径 | 产物落盘位置，默认在模型目录下的 `build/flyruler` |
 
-JAX 需要在首次编译前配置运行策略：
+F-16 的后端比较示例在需要匹配高精度参考时会配置 x64。JAX 默认使用 float32，FlyRuler 不会自动开启 x64；只有需要 float64 时，才在首次导入 JAX 前显式配置运行策略：
 
 ```python
 fr.configure_jax_runtime(
@@ -67,7 +67,7 @@ native = compiler.convert(symbolic, target=fr.targets.NativeTarget())
 | 切换 `atmosphere` | `pyf16` 与 `atmos76` 两套参考各自独立，改默认大气要同步覆盖两者的期望值 |
 | 打开地面接触 | 必须用 `F16Config.default(enable_ground=True)`，否则系统里不会挂地面块 |
 | 缩放与构型 | F-16 模型没有缩比开关，尺度由 `F16PlantConstants` 里的质量、面积与惯量直接决定 |
-| 首次 JAX 运行 | 未开启 x64 时精度达不到参考，平台与 x64 都在 `JaxRuntimePolicy` 里设置 |
+| JAX 与高精度参考有差异 | JAX 默认使用 float32；参考若要求 float64，则在首次导入 JAX 前于 `JaxRuntimePolicy` 中显式启用 x64 |
 | 配平示例 | `just example-trim` 内部用 CasADi，NumPy 或 JAX 编译的模型不能配平 |
 
 ## 这一章用到的 API

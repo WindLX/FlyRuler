@@ -36,6 +36,8 @@ uv add "fly-ruler[jax]"           # CPU 版 JAX
 uv add "fly-ruler[jax-cuda12]"    # 有对应 CUDA 驱动的机器
 ```
 
+安装 JAX extras 不会启用 x64。JAX 默认使用 float32，FlyRuler 也不会自动打开 x64；只有需要 float64 时，才在首次导入 JAX 前通过 `fr.configure_jax_runtime(fr.JaxRuntimePolicy(enable_x64=True))` 显式开启，配置细节见[编译与后端](concepts/compilation.md)。
+
 可选的 extras 还有 `jax-cuda13` 与 `all`（`packages/fly_ruler/pyproject.toml:27-31`）。装好后确认两个导入名都在：
 
 ```bash

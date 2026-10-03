@@ -38,7 +38,7 @@ motor_xdot = model.xdot.read(trim.x_dot_opt, by="path")["Root.rotor::motor_rpms"
 
 <<< @/../models/fr_quad/examples/backend_compare.py#05-analysis-1
 
-以 NumPy 的结果为参考，打印每个后端的编译耗时与 `xdot`、`y` 的最大偏差。JAX 未安装时脚本会跳过它；安装后先调 `fr.configure_jax_runtime(...)` 打开 x64，否则数量级会与 NumPy 不一致。
+以 NumPy 的结果为参考，打印每个后端的编译耗时与 `xdot`、`y` 的最大偏差。JAX 未安装时脚本会跳过它；启用 JAX 时，此比较脚本显式配置 CPU x64，以符合其参考精度要求。普通 JAX 仿真默认使用 float32，FlyRuler 不会自动切换到 x64。
 
 ## 产物与缓存
 
@@ -55,7 +55,7 @@ motor_xdot = model.xdot.read(trim.x_dot_opt, by="path")["Root.rotor::motor_rpms"
 | 配平跑不起来 | `TrimSolver` 与 `LinearizationSolver` 需要 CasADi 后端编译出的模型 |
 | 配平不收敛 | 初值离解太远；用标定表反查悬停转速，并把 `motor_rpms` 的导数约束与初值放在同一量级 |
 | A、B 形状与预期不符 | `x_keys`、`u_keys` 没写就是全通道；本模型的状态含四元数，姿态通道会展开 |
-| JAX 与 NumPy 结果差一个量级 | 没开 x64，或没有用同一初值、输入与 `dt` |
+| JAX 与 NumPy 偏差超出预期 | JAX 默认使用 float32；初值、输入或 `dt` 不一致也会改变结果。先统一比较条件；严格参考需要 float64 时，在首次导入前显式配置 CPU x64 |
 | 改了标定表后旧产物还在用 | `artifact.cache_hit` 为真表示命中缓存；换 `artifact_dir` 或改 `cache_policy` 重编 |
 | 配平成功但仿真仍然漂移 | 线性化的工作点与仿真的初值不是同一个点；用 `LinearizationResult.x_op`、`u_op` 做对比 |
 

@@ -47,7 +47,8 @@
 | 改了声明但结果没变 | 默认 `"reuse"` 按声明内容、编译器设置与后端内容做键；确认改动进了 `System.build()`，或临时用 `"rebuild"` |
 | 想知道这次编译复用了什么 | 读 `model.compilation_report.events`，看 `cache_hit` 事件与各阶段耗时 |
 | `compilation_report` 是 `None` | 从磁盘 `load` 回来的模型没有编译过程，报告为空；需要报告就用 `compile` |
-| JAX 策略没生效 | `fr.configure_jax_runtime(...)` 是进程级设置，要在编译之前调用 |
+| JAX 策略没生效 | `fr.configure_jax_runtime(...)` 是进程级设置；JAX 默认 float32，FlyRuler 不自动开 x64。需要 float64 时，在首次导入 JAX 前显式设置 `enable_x64=True` |
+| JAX 与高精度参考有差异 | JAX 默认 float32；转成 NumPy float64 不会恢复已舍入精度。参考要求 float64 时，按误差预算显式启用 x64 |
 | 产物目录越积越多 | `artifact_dir` 下按模型与后端分目录；不想要缓存在 spec 里设 `cache_policy="off"` 并指定临时目录 |
 
 ## 这一章用到的 API

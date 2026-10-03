@@ -69,7 +69,7 @@ model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
 )
 ```
 
-可选目标是 `fr.targets.numpy`、`fr.targets.casadi` 与 `fr.targets.jax`；JAX 需要先打开 x64：
+可选目标是 `fr.targets.numpy`、`fr.targets.casadi` 与 `fr.targets.jax`。JAX 默认使用 float32，FlyRuler 不会自动开启 x64；下面的 CPU+x64 配置用于对照高精度参考，需要 float64 时才显式选择：
 
 ```python
 fr.configure_jax_runtime(
@@ -84,7 +84,7 @@ fr.configure_jax_runtime(
 | 现象 | 原因 |
 | --- | --- |
 | 构造配置时抛 `ValueError` | 惯量形状不是 9 个数或 3×3、不对称或不正定 |
-| 换到 JAX 后数量级变了 | JAX 默认 32 位浮点，`JaxRuntimePolicy(enable_x64=True)` 才与 NumPy/CasADi 对齐 |
+| JAX 与其他后端的结果差异超出预期 | JAX 默认使用 float32；初值、输入、步长和求解配置也会影响比较。若参考值要求 float64，在首次导入 JAX 前显式启用 x64 |
 | 改了 TOML 但结果没变 | 产物命中缓存，换 `artifact_dir` 或改 `cache_policy` 再编 |
 | 指令给 1 却没到满推力 | 指令先仿射到 PWM 1000–2000、再裁剪到 `[0, 2400]`，标定表两端之外的转速落在饱和区 |
 | 想改旋翼数量或布局 | 旋翼顺序、`arm_length` 与 `motor_directions` 一起决定力矩与反扭矩符号，改动要带数值回归 |

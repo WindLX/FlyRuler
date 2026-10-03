@@ -42,6 +42,7 @@ core 的错误可以分成三个阶段：声明期（`fr.block` / `fr.system` �
 | 类型不是宿主 NumPy | 各后端返回自己的数组类型 | 先 `model.to_numpy(...)` 再断言、打印或画图 |
 | `load` 回来的模型行为不同 | 恢复时用了不同后端，或产物键已过期 | 用保存时一致的后端；对照 `model.provenance.key` 与 artifact 路径 |
 | 约束看起来没生效 | `fr.constrain` 是每步推进后投影一次，不是把不等式交给积分器 | 确认投影表达式写对；越界幅度与步长、积分方法有关，必要时调小 `dt` |
+| JAX 与高精度参考有差异 | JAX 默认使用 float32，FlyRuler 不会自动开启 x64；转成 NumPy float64 也不会恢复已舍入的精度 | 按参考结果的精度要求，在首次导入 JAX 前显式设置 `enable_x64=True` |
 | SO(3) 状态漂移 | 积分方式与表示不匹配 | 检查 `fr.SO3Representation` 与 `fr.SO3Integrator`（`"rkmk"` / `"projected"`） |
 
 ## 需要更多帮助时

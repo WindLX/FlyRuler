@@ -10,7 +10,7 @@ GTM 的多数「异常」来自单位、符号与路径约定，而不是数值�
 | 找不到变量路径 | 用 `model.x.keys`、`model.u.keys`、`model.y.keys` 打印实际路径；`Root.eom::`、`Root.actuator::`、`Root::u` 都是完整路径 |
 | 风的方向不对 | 公开的 `wind_direction` 单位是弧度，从 NED 北向顺时针度量；冻结参考轨迹里存的是度 |
 | 风完全没有作用 | `turbulence_level` 与 `wind_speed` 都是零，或 `turbulence_level` 未超过 `1e-3` 的门控阈值 |
-| 后端之间数值有差异 | 先用同一初值与 `dt` 对比，再确认 JAX 是否开了 x64；CPU 策略见 `backend_compare.py` |
+| 后端之间数值有差异 | 先用同一初值与 `dt` 对比；JAX 默认 float32，只有高精度参考要求 float64 时才需显式启用 x64，CPU 策略见 `backend_compare.py` |
 | 读了 `Root::ground_*` 报错 | 配置里没打开地面接触，重建配置时传 `enable_ground=True` |
 | 配平不收敛 | 检查 `TrimSpec` 的固定状态、约束导数路径与初始猜测，四个作动器位置与八个 Dryden 状态需要一起约束 |
 | 线性化的矩阵形状不符合预期 | `x_keys`、`u_keys`、`y_keys` 的数量与顺序决定 A、B、C、D 的布局 |

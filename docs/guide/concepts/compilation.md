@@ -48,11 +48,11 @@ model = fr.Compiler(spec).compile(builder, target=fr.targets.numpy)
 
 `fr.backends` 是 backend 实现及其运行时操作的命名空间；编译目标由 `fr.targets` 提供。未安装可选 JAX 时，使用 JAX 目标会报告安装错误，不会回退到其他后端。
 
-同一份声明可以分别编译到三个目标。数值结果按后端原生数组返回；用 `model.to_numpy(value)` 显式转为宿主 NumPy 数组后可进行跨后端比较。
+同一份声明可以分别编译到三个目标。数值结果按后端原生数组返回；用 `model.to_numpy(value)` 显式转为宿主 NumPy 数组后可进行跨后端比较。这个转换不会恢复已丢失的精度：JAX 若先以 float32 计算，即使转成 NumPy float64 数组，低位信息也不会回来。
 
 ## JAX 的进程级配置
 
-JAX 在导入时就确定设备并初始化显存分配器，所以这些选择不能放进 `CompilerSpec`，必须在导入 JAX 之前设置：
+JAX 默认使用 float32，FlyRuler 不会自动启用 x64。JAX 在导入时就确定设备、精度策略并初始化显存分配器，所以这些选择不能放进 `CompilerSpec`，必须在首次导入 JAX 之前设置。需要 float64 时由调用者显式打开；下面的 CPU+x64 配置用于需要高精度的比较示例，并非普通运行的前置条件：
 
 ```python
 fr.configure_jax_runtime(
@@ -66,7 +66,7 @@ fr.configure_jax_runtime(
 | `preallocate` | `XLA_PYTHON_CLIENT_PREALLOCATE` | 是否预分配显存 |
 | `memory_fraction` | `XLA_PYTHON_CLIENT_MEM_FRACTION` | 取值范围 `(0, 1]` |
 | `allocator` | `XLA_PYTHON_CLIENT_ALLOCATOR` | 与 `preallocate`、`memory_fraction` 互斥 |
-| `enable_x64` | `JAX_ENABLE_X64` | 双精度开关；示例依赖它做 `1e-12` 级比对 |
+| `enable_x64` | `JAX_ENABLE_X64` | 显式启用 float64；默认关闭，JAX 使用 float32；严格到 `1e-12` 的示例会主动开启 |
 
 只设置你显式给出的字段，其余交给启动器。已经导入 `jax` 之后再调用会抛 `RuntimeError`——晚设置不会有任何效果，FlyRuler 不会假装成功。
 

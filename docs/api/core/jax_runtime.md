@@ -59,11 +59,11 @@ class JaxRuntimePolicy(platforms: tuple[JaxPlatform, ...] | None = None, preallo
 | <code>preallocate</code> | <code>bool \| None</code> | <code>None</code> | 是否预分配 GPU 显存，默认 None 表示不设置。 |
 | <code>memory_fraction</code> | <code>float \| None</code> | <code>None</code> | 可用的显存比例，默认 None 表示不设置。 |
 | <code>allocator</code> | <code>JaxAllocator \| None</code> | <code>None</code> | 显存分配器，默认 None 表示不设置。 |
-| <code>enable_x64</code> | <code>bool \| None</code> | <code>None</code> | 是否启用 64 位浮点，默认 None 表示不设置。 |
+| <code>enable_x64</code> | <code>bool \| None</code> | <code>None</code> | 是否启用 64 位浮点，默认 None 表示不设置，沿用 JAX 的 float32 默认值或用户已有的进程设置。 |
 
 > [!NOTE]
 >
-> 取值为 `None` 表示 FlyRuler 不触碰对应的环境变量，这对已经掌管设备策略的启动器与集群调度器很重要。
+> 取值为 `None` 表示 FlyRuler 不触碰对应的环境变量，这对已经掌管设备策略的启动器与集群调度器很重要。普通 JAX 使用无需配置；只有需要 float64 时才显式设置 `enable_x64=True`，并在首次导入 JAX 前应用。
 
 <a id="jaxruntimepolicy-platforms"></a>
 
@@ -75,7 +75,7 @@ platforms: tuple[JaxPlatform, ...] | None = None
 
 允许的 JAX 平台。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:39`
 
 <a id="jaxruntimepolicy-preallocate"></a>
 
@@ -87,7 +87,7 @@ preallocate: bool | None = None
 
 是否预分配 GPU 显存。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:41`
 
 <a id="jaxruntimepolicy-memory_fraction"></a>
 
@@ -99,7 +99,7 @@ memory_fraction: float | None = None
 
 可用的显存比例。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:43`
 
 <a id="jaxruntimepolicy-allocator"></a>
 
@@ -111,7 +111,7 @@ allocator: JaxAllocator | None = None
 
 显存分配器。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:45`
 
 <a id="jaxruntimepolicy-enable_x64"></a>
 
@@ -121,9 +121,9 @@ allocator: JaxAllocator | None = None
 enable_x64: bool | None = None
 ```
 
-是否启用 64 位浮点。
+显式双精度开关；None 不修改进程配置，JAX 默认使用 float32。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:47`
 
 <a id="jaxruntimepolicy-__init__"></a>
 
@@ -164,4 +164,4 @@ def configure_jax_runtime(policy: JaxRuntimePolicy) -> None
 >
 > JAX 导入之后再修改设备或分配器不会生效，因此本函数在导入后直接报错，而不是假装配置成功。只有显式设置的字段会写入环境变量，其余由启动器掌控的设置保持不变。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:49`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/jax_runtime.py:51`

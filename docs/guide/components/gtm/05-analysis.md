@@ -36,7 +36,7 @@
 
 <<< @/../models/fr_gtm/examples/backend_compare.py#05-analysis-2
 
-JAX 后端要先配置运行策略，CPU 与 float64 的写法是：
+`backend_compare.py` 为高精度后端比较显式配置 CPU 与 float64：
 
 <<< @/../models/fr_gtm/examples/backend_compare.py#05-analysis-1
 
@@ -71,7 +71,7 @@ native 后端在另外两个示例里出现：`ground_operations.py` 用 `compil
 | 路径写错抛 `KeyError` | `TrimSpec`、`LinearizationSpec` 里的路径先经 `model.x.keys` 与 `model.u.keys` 核对 |
 | 初始猜测影响收敛 | 八个 Dryden 状态与四个作动器位置要一起猜，离工作点太远会不收敛 |
 | 键的顺序决定矩阵布局 | `x_keys`、`u_keys`、`y_keys` 的顺序与 A、B、C、D 的行列一一对应 |
-| 后端偏差是浮点级的 | 对比时用同一初值与 `dt`；JAX 未开 x64 时偏差会明显变大 |
+| 后端偏差超出预期 | 对比时用同一初值与 `dt`；JAX 默认 float32，若参考要求 float64 则在首次导入前显式启用 x64 |
 | native 首次编译慢 | 首次生成并缓存 C++ 扩展，后续运行复用缓存 |
 
 ## 相关页面
