@@ -28,6 +28,7 @@ from .model import (
     TargetProvenance,
     _resolve_state_defaults,
 )
+from .optimization import OptimizationReport, optimization_report
 from .variable import VariableInfo
 
 type BatchValue = ArrayLike
@@ -328,6 +329,13 @@ class BatchModel:
     每次函数调用都接收 NumPy 二维数组，首维必须等于 `batch_size`；模型只支持
     NumPy 运行时，不接受可变批量大小。
     """
+
+    @property
+    def optimization(self) -> OptimizationReport:
+        """返回与单样本布局相同的只读依赖裁切报告。"""
+        return optimization_report(
+            self.inspect.raw_plan, enabled=self.settings.prune_unused
+        )
 
     functions: RuntimeFunctions[NumpyArray]
     """native batch 模块的运行函数。"""

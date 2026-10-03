@@ -43,6 +43,7 @@ from .functions import (
     RuntimeFunctions,
     StepFn,
 )
+from .optimization import OptimizationReport, optimization_report
 from .variable import VariableInfo, VariableView, variable_infos
 
 ArrayT = TypeVar("ArrayT")
@@ -204,6 +205,8 @@ class NumericalSettings:
     """连续状态的积分方法名称。"""
     so3_integrator: SO3Integrator
     """SO(3) 状态的积分方法。"""
+    prune_unused: bool = True
+    """生成执行代码时采用的 FlyRuler 依赖裁切策略。"""
 
 
 @dataclass(frozen=True)
@@ -253,6 +256,13 @@ class CompiledModel(Generic[ArrayT]):
         artifact: 编译产物的来源信息，没有持久化产物时为 `None`。
         compilation_report: 编译过程报告，未收集时为 `None`。
     """
+
+    @property
+    def optimization(self) -> OptimizationReport:
+        """返回只读依赖裁切报告；统计按表达式根计数。"""
+        return optimization_report(
+            self.inspect.raw_plan, enabled=self.settings.prune_unused
+        )
 
     functions: RuntimeFunctions[ArrayT]
     """当前 backend 上的连续、离散、约束与默认参数函数。"""

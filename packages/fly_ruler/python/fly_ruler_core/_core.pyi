@@ -1091,6 +1091,11 @@ class PyBlockExecutionSlice:
         ...
 
     @property
+    def input_routes(self) -> list[str]:
+        """该切片表达式直接依赖的块输入端口名。"""
+        ...
+
+    @property
     def state_outputs(self) -> list[str]:
         """状态输出表达式路径。"""
         ...
@@ -1694,6 +1699,16 @@ class PyCompiledPlan:
     @property
     def contexts(self) -> list[PyBlockContext]:
         """各块的执行上下文列表。"""
+        ...
+
+    @property
+    def full_slice(self) -> PyExecutionSlice:
+        """包含全部块表达式根的完整依赖闭包。"""
+        ...
+
+    @property
+    def continuous_slice(self) -> PyExecutionSlice:
+        """连续/递推/公开输出/效应根的联合依赖切片。"""
         ...
 
     @property

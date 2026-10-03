@@ -79,7 +79,7 @@ def _dynamics_fn(t, x_flat, xd_flat, u_flat, p_flat):
     signal_bus[{{ si.path }}] = u_sys.get({{ si.path }}, {{ si.zeros }})
 {% endfor %}
 {% for blk in dynamics_phase1_blocks %}
-    p1 = _block_{{ blk.safe_name }}_dynamics__phase1(x, xd, p, t, _RESOURCES)
+    p1 = _block_{{ blk.safe_name }}{{ dynamics_suffix }}__phase1(x, xd, p, t, _RESOURCES)
 {% for po in blk.state_outputs %}
     signal_bus[{{ po.output_path }}] = p1[{{ po.port }}]
 {% endfor %}
@@ -91,7 +91,7 @@ def _dynamics_fn(t, x_flat, xd_flat, u_flat, p_flat):
 {% for route in blk.input_routes %}
     bu[{{ route.port }}] = signal_bus.get({{ route.source_path }}, {{ route.zeros }})
 {% endfor %}
-    p2 = _block_{{ blk.safe_name }}_dynamics__phase2(x, xd, p, bu, t, _RESOURCES)
+    p2 = _block_{{ blk.safe_name }}{{ dynamics_suffix }}__phase2(x, xd, p, bu, t, _RESOURCES)
 {% for po in blk.input_outputs %}
     signal_bus[{{ po.output_path }}] = p2[{{ po.port }}]
 {% endfor %}
@@ -113,7 +113,7 @@ def _finalize_fn(t, x_flat, xd_flat, u_flat, p_flat):
     signal_bus[{{ si.path }}] = u_sys.get({{ si.path }}, {{ si.zeros }})
 {% endfor %}
 {% for blk in final_phase1_blocks %}
-    p1 = _block_{{ blk.safe_name }}_final__phase1(x, xd, p, t, _RESOURCES)
+    p1 = _block_{{ blk.safe_name }}{{ final_suffix }}__phase1(x, xd, p, t, _RESOURCES)
 {% for po in blk.state_outputs %}
     signal_bus[{{ po.output_path }}] = p1[{{ po.port }}]
 {% endfor %}
@@ -126,7 +126,7 @@ def _finalize_fn(t, x_flat, xd_flat, u_flat, p_flat):
 {% for route in blk.input_routes %}
     bu[{{ route.port }}] = signal_bus.get({{ route.source_path }}, {{ route.zeros }})
 {% endfor %}
-    p2 = _block_{{ blk.safe_name }}_final__phase2(x, xd, p, bu, t, _RESOURCES)
+    p2 = _block_{{ blk.safe_name }}{{ final_suffix }}__phase2(x, xd, p, bu, t, _RESOURCES)
 {% for po in blk.input_outputs %}
     signal_bus[{{ po.output_path }}] = p2[{{ po.port }}]
 {% endfor %}
@@ -165,7 +165,7 @@ def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat):
     signal_bus[{{ si.path }}] = u_sys.get({{ si.path }}, {{ si.zeros }})
 {% endfor %}
 {% for blk in constraint_phase1_blocks %}
-    p1 = _block_{{ blk.safe_name }}_constraint__phase1(x, xd, p, t, _RESOURCES)
+    p1 = _block_{{ blk.safe_name }}{{ constraint_suffix }}__phase1(x, xd, p, t, _RESOURCES)
 {% for po in blk.state_outputs %}
     signal_bus[{{ po.output_path }}] = p1[{{ po.port }}]
 {% endfor %}
@@ -180,7 +180,7 @@ def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat):
     bu[{{ route.port }}] = signal_bus.get({{ route.source_path }}, {{ route.zeros }})
 {% endfor %}
 
-    p2 = _block_{{ blk.safe_name }}_constraint__phase2(x, xd, p, bu, t, _RESOURCES)
+    p2 = _block_{{ blk.safe_name }}{{ constraint_suffix }}__phase2(x, xd, p, bu, t, _RESOURCES)
 {% for po in blk.input_outputs %}
     signal_bus[{{ po.output_path }}] = p2[{{ po.port }}]
 {% endfor %}

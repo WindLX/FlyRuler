@@ -35,7 +35,7 @@
 | 路径 | 职责 |
 | --- | --- |
 | `codegen/program.py` | `BackendProgram`：生成源码、运行时函数与 CasADi 函数集的载体 |
-| `codegen/capabilities.py` | `validate_backend_capabilities`：lowering 前遍历表达式树，遇到后端不支持的算子抛 `BackendCapabilityError` |
+| `codegen/capabilities.py` | `validate_backend_capabilities`：lowering 前遍历表达式树，遇到后端不支持的算子抛 `BackendCapabilityError`；可传入执行切片，只校验活根 |
 | `codegen/python/numpy_lowering.py`、`casadi_lowering.py` | 各后端的算子 lower 规则 |
 | `codegen/python/generator.py`、`expression_program.py`、`resources.py` | 模块组装、表达式程序与资源固化 |
 | `codegen/python/templates/` | 生成模块的模板 |
@@ -48,16 +48,30 @@
 
 资源值（插值表等）留在 Python 侧：`payloads.py` 的 `PAYLOADS` 把大数组外置成 `PayloadRef`，编译时 `collect` 收集、`resolve` 还原，`codegen/python/resources.py` 把它们固化进生成模块。Rust 只接收元数据，所以 FFI 不会传大数组。
 
+## 生成器怎么消费执行切片
+
+Rust 计划里带着六个依赖切片：`full`、`continuous`、`dynamics`、`transition`、`constraint`、`observation`。每个切片记录「哪些块、每块要保留哪些表达式根」，以及该块输入端口的路由 `input_routes`；块顺序沿用原有调度顺序，所以裁切只减少计算量，不改变执行语义。
+
+`codegen/python/generator.py` 在 `prune_unused=True` 时按活根工作：
+
+- 把 `plan.continuous_slice` 与 `plan.constraint_slice` 里每块的 state output、input output、dynamics、next step、constraint 与 effect 根汇总成白名单，只渲染白名单内的表达式；
+- 只保留被这些根（以及保留的雅可比查询）引用到的资源载荷，未被引用的资源初始化不会进生成代码；
+- 雅可比查询单独判断：只有在这两个切片里仍保留 `value` 输出的块，其查询才继续作为根参与生成与能力校验；
+- `prune_unused=False` 时改传 `slices=None`，按完整计划生成。
+
+能力校验同样按活根进行：`validate_backend_capabilities(plan, backend, slices=None, jacobian_plans=())` 在收到切片时只遍历选中根里的表达式，没出现在切片里的块直接跳过，最后逐条校验保留的雅可比查询。结果是死分支上即使有后端不支持的算子也不会让编译失败，而活分支仍然带着路径报出 `BackendCapabilityError`。
+
 ## 数值设置的影响面
 
 - **积分器**：`CompilerSpec.integrator` 选择 RK 表（`integrator/tableau.py` 的 `ButcherTableau` 与注册表），影响连续模型的 `discrete_fn`。
+- **依赖切片**：`CompilerSpec.prune_unused` 控制 FlyRuler 在生成前按各执行入口裁切表达式根，默认开启且进入 program 缓存键；它不禁止 NumPy、CasADi、JAX 或本机编译器各自的后端优化。消费方式见上面的[生成器怎么消费执行切片](#生成器怎么消费执行切片)。
 - **dt**：进产物键，也进 `model.dt`；改 dt 会重建产物。
 - **JAX 进程级设置**：平台、预分配与 64 位开关在 `jax_runtime.py`（`fr.configure_jax_runtime`），必须在编译前确定——它不进产物键，但会改变生成代码的行为。
 - **native 构建参数**：`build_type`、`batch_size`、`num_threads` 进产物键，批量模型还受它们约束。
 
 ## 缓存的边界
 
-产物按内容键存储在 `artifact_dir`，后端名、后端实现标识、`dt` 与 integrator 都是键的一部分。因此：
+产物按内容键存储在 `artifact_dir`，后端名、后端实现标识、`dt`、integrator、SO(3) 积分方式与 `prune_unused` 都是键的一部分。因此：
 
 - 改了 lowering 或模板，要重建（`cache_policy="rebuild"`）；
 - 换后端名等于换键，旧产物不会误命中；

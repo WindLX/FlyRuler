@@ -46,7 +46,7 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
         "dependencies",
         "files",
     }
-    assert manifest["schema_version"] == 3
+    assert manifest["schema_version"] == 4
     assert set(manifest["files"]) == {"backend_source", "layout"}
     assert not ({"source", "plan", "layout", "assets"} & manifest.keys())
     assert all(
@@ -324,7 +324,7 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         first / "manifest.json",
         {
-            "schema_version": 3,
+            "schema_version": 4,
             "kind": "system",
             "key": "first",
             "metadata": {},
@@ -335,7 +335,7 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         second / "manifest.json",
         {
-            "schema_version": 3,
+            "schema_version": 4,
             "kind": "plan",
             "key": "second",
             "metadata": {},
@@ -353,7 +353,7 @@ def test_missing_artifact_dependency_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         artifact_path / "manifest.json",
         {
-            "schema_version": 3,
+            "schema_version": 4,
             "kind": "program",
             "key": "program",
             "metadata": {},

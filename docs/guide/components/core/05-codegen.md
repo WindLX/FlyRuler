@@ -20,6 +20,8 @@
 
 `fr.targets.NativeBatchTarget(batch_size=4, num_threads=2, build_type="Release")` 给出批次大小与线程数，`compiler.convert(...)` 得到 `BatchModel`（provenance 为 `TargetKind.NATIVE_BATCH`）。批量模型的变量视图多一个维度：`batch.x.build({"Root.plant::state": np.array([[1.0], [0.5], [0.0], [-0.5]])})`，返回值形状是 `(batch_size, dim)`；`batch.x.batch_size`、`batch.x.kind`、`batch.x.read(...)` 与 `slice_for(...)` 的语义和标量视图一致。
 
+native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置区分转换产物缓存键。该选项只控制 FlyRuler 在生成阶段保留哪些依赖分支；C++ 编译器仍可执行自己的优化。
+
 ## 导出 C++ 工程与 PX4 模块
 
 工程导出把模型写成一个可以脱离 Python 构建的项目：

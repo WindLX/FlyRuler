@@ -123,6 +123,7 @@ def codegen_project(
             "dt": settings.dt,
             "integrator": settings.integrator,
             "so3_integrator": settings.so3_integrator,
+            "prune_unused": settings.prune_unused,
         },
         tuple(sorted(_TEMPLATE_DIR.rglob("*.jinja2"))),
     )
@@ -242,8 +243,12 @@ def codegen_project(
                 "DISC_W": max(1, int(discrete.sz_w())),
                 "OUTPUT_DIR": str(output_dir),
             }
-            model_info: dict[str, str | int | None] = {
+            model_info: dict[str, str | int | float | None] = {
                 "target": project_target,
+                "prune_unused": settings.prune_unused,
+                "dt": settings.dt,
+                "integrator": settings.integrator,
+                "so3_integrator": settings.so3_integrator,
                 "n_x": spaces["x"].total_size,
                 "n_xdot": spaces["xdot"].total_size,
                 "n_xd": spaces["xd"].total_size,
@@ -404,6 +409,7 @@ def codegen_project(
                         "project_name": project_name,
                         "module_name": module_name,
                         "build_hint": build_hint,
+                        "prune_unused": settings.prune_unused,
                     },
                     dependencies=(
                         {upstream.kind: upstream} if upstream is not None else {}

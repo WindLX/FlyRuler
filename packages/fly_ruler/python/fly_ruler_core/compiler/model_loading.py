@@ -56,6 +56,7 @@ def _python_model[ArrayT](
         description,
         archive.inspection.sources[backend.name],
         dt=archive.settings.dt,
+        prune_unused=archive.settings.prune_unused,
     )
     return CompiledModel(
         functions=program.runtime_functions,

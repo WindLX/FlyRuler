@@ -36,9 +36,9 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 
 1. **声明期**：`@fr.block` 与 `@fr.system` 的函数体执行一次，把信号、端口、方程与连接写进 `PyIrBuilder`。这个阶段没有数值，符号表达式只有在声明期才有意义。
 2. **模型与 IR**：Rust 侧把声明固定成系统结构（`PySystemIr`）、表达式节点（`PyExprNode`）与实例接口（`PyBlockInterface`），并把结构问题记成诊断（`PyDiagnostic`）。
-3. **编译与规划**：`Compiler` 把系统 IR 编译成 `PyCompiledPlan`，其中包含变量空间、向量布局、切片计划、雅可比计划与派生量布局。诊断在这个阶段汇总，一次性以 `ValueError` 抛出。
-4. **lowering 与代码生成**：Python 侧根据 `Compiler.compile(..., target=...)` 指定的 target 和 `CompilerSpec` 数值设置生成源文件与可调用对象，打包成后端程序（连续函数、离散函数、约束函数、默认参数函数与各变量维度）。
-5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `artifact_dir`，维护 manifest、文件角色与校验和，并按内容键和 `cache_policy` 决定复用还是重建。外层 artifact manifest schema 为 3，编译计划另有 schema 4；后端布局写在 program artifact 的 `layout.json`，bundle 保存时也会携带布局。
+3. **编译与规划**：`Compiler` 把系统 IR 编译成 `PyCompiledPlan`，其中包含变量空间、向量布局、切片计划、雅可比计划与派生量布局。默认开启的依赖裁切在这一步算出 `full`、`continuous`、`dynamics`、`transition`、`constraint`、`observation` 六个执行切片，记录每个执行入口依赖哪些表达式根。诊断在这个阶段汇总，一次性以 `ValueError` 抛出。
+4. **lowering 与代码生成**：Python 侧根据 `Compiler.compile(..., target=...)` 指定的 target 和 `CompilerSpec` 数值设置生成源文件与可调用对象，打包成后端程序（连续函数、离散函数、约束函数、默认参数函数与各变量维度）。`prune_unused` 开启时只生成切片选中的活根与它们引用到的资源，关闭时按完整计划生成；`model.optimization` 的只读报告也从同一份切片数据算出。
+5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `artifact_dir`，维护 manifest、文件角色与校验和，并按内容键和 `cache_policy` 决定复用还是重建。这里有三层独立版本：外层 artifact manifest 为 schema 4；Python plan artifact 的 metadata 与 `plan_summary.json` 为 schema 6，其中摘要包含变量布局；压缩的 Rust `CompiledPlan` envelope 为 schema 8。后端程序布局另存为 `layout.json`，bundle 保存时也会携带布局。
 6. **运行**：`CompiledModel` 把 `GeneratedModule`、`PyCompiledPlan` 与后端对象组合起来，对外暴露变量视图与执行函数。
 
 ### 语义边界

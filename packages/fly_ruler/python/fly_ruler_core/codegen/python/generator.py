@@ -20,6 +20,7 @@ from ..._core import (
     PyBlockContext,
     PyBlockExecutionSlice,
     PyCompiledPlan,
+    PyExprNode,
     PyJacobianPlan,
     PyManifoldSegment,
     PyVectorLayout,
@@ -113,6 +114,7 @@ class _PythonModuleGenerator[ArrayT]:
         dt: float = 0.01,
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
+        prune_unused: bool = True,
     ) -> str:
         """生成完整的 Python 源码，但不执行。
 
@@ -124,6 +126,7 @@ class _PythonModuleGenerator[ArrayT]:
             dt: 离散步长，默认 0.01。
             integrator: 离散积分器名称，默认 `"euler"`。
             so3_integrator: SO3 流形积分方式，默认 `"rkmk"`。
+            prune_unused: 是否按活根裁剪代码与资源，默认 `True`。
 
         Returns:
             生成模块的完整源码文本。
@@ -140,13 +143,38 @@ class _PythonModuleGenerator[ArrayT]:
                 f"so3_integrator must be 'rkmk' or 'projected', got {so3_integrator!r}."
             )
 
+        jacobian_plans = list(plan.jacobian_plans)
+        selected_query_paths = {
+            block.block_path
+            for block in (
+                *plan.continuous_slice.blocks,
+                *plan.constraint_slice.blocks,
+            )
+            if "value" in block.input_outputs
+        }
+        if prune_unused:
+            jacobian_plans = [
+                query
+                for query in jacobian_plans
+                if query.block_path in selected_query_paths
+            ]
         operations = validate_backend_capabilities(
-            plan, cast(PythonBackendName, self.name)
+            plan,
+            cast(PythonBackendName, self.name),
+            (
+                (
+                    plan.continuous_slice,
+                    plan.constraint_slice,
+                )
+                if prune_unused
+                else None
+            ),
+            jacobian_plans,
         )
-        if plan.jacobian_plans and self.backend is _PythonBackend.NUMPY:
+        if jacobian_plans and self.backend is _PythonBackend.NUMPY:
             from ..errors import BackendCapabilityError
 
-            query = plan.jacobian_plans[0]
+            query = jacobian_plans[0]
             raise BackendCapabilityError(
                 backend="numpy",
                 operation="system_jacobian",
@@ -160,6 +188,70 @@ class _PythonModuleGenerator[ArrayT]:
         resource_map = (
             resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
         )
+        if prune_unused:
+            selected_roots: dict[str, dict[str, set[str]]] = {}
+            for execution_slice in (plan.continuous_slice, plan.constraint_slice):
+                for block_slice in execution_slice.blocks:
+                    roots = selected_roots.setdefault(
+                        block_slice.block_path,
+                        {
+                            key: set()
+                            for key in (
+                                "state_outputs",
+                                "input_outputs",
+                                "dynamics",
+                                "next_step",
+                                "constraints",
+                                "effects",
+                            )
+                        },
+                    )
+                    roots["state_outputs"].update(block_slice.state_outputs)
+                    roots["input_outputs"].update(block_slice.input_outputs)
+                    roots["dynamics"].update(block_slice.dynamics)
+                    roots["next_step"].update(block_slice.next_step)
+                    roots["constraints"].update(block_slice.constraints)
+                    roots["effects"].update(block_slice.effects)
+            resource_paths: set[str] = set()
+
+            def collect_resource_paths(node: PyExprNode) -> None:
+                if node.kind == "resource" and node.path is not None:
+                    resource_paths.add(node.path)
+                if node.expr is not None:
+                    collect_resource_paths(node.expr)
+                for child in node.args or []:
+                    collect_resource_paths(child)
+                for child in (node.kwargs or {}).values():
+                    collect_resource_paths(child)
+                for child in node.items or []:
+                    collect_resource_paths(child)
+
+            for block_path, roots in selected_roots.items():
+                block_program = plan.block_program(block_path)
+                if block_program is None:
+                    continue
+                for name in roots["state_outputs"]:
+                    collect_resource_paths(block_program.state_outputs[name])
+                for name in roots["input_outputs"]:
+                    collect_resource_paths(block_program.input_outputs[name])
+                for entry in block_program.dynamics_entries:
+                    if entry.name in roots["dynamics"]:
+                        collect_resource_paths(entry.expr)
+                for entry in block_program.next_step_entries:
+                    if entry.name in roots["next_step"]:
+                        collect_resource_paths(entry.expr)
+                for entry in block_program.constraint_entries:
+                    if entry.name in roots["constraints"]:
+                        collect_resource_paths(entry.expr)
+                for name in roots["effects"]:
+                    collect_resource_paths(block_program.effects[name])
+            for query in jacobian_plans:
+                collect_resource_paths(query.expression)
+            resource_map = {
+                path: data
+                for path, data in resource_map.items()
+                if path in resource_paths
+            }
 
         contexts: list[PyBlockContext] = plan.contexts
         layout = plan.layout
@@ -233,18 +325,32 @@ class _PythonModuleGenerator[ArrayT]:
         self._emit_unpack_pack(unpack_pack_lines.append, plan)
 
         block_lines: list[str] = []
-        jacobian_paths = {query.block_path for query in plan.jacobian_plans}
+        jacobian_paths = {query.block_path for query in jacobian_plans}
+        live_block_paths = {
+            block.block_path
+            for execution_slice in (
+                plan.continuous_slice,
+                plan.constraint_slice,
+            )
+            for block in execution_slice.blocks
+        }
         for ctx in contexts:
+            if prune_unused and ctx.block_path not in live_block_paths | jacobian_paths:
+                continue
             if ctx.block_path not in jacobian_paths:
-                self._emit_block_functions(block_lines.append, plan, ctx)
-        for query in plan.jacobian_plans:
-            self._emit_jacobian_functions(block_lines.append, plan, query)
+                self._emit_block_functions(
+                    block_lines.append, plan, ctx, prune_unused=prune_unused
+                )
+        for query in jacobian_plans:
+            self._emit_jacobian_functions(
+                block_lines.append, plan, query, prune_unused=prune_unused
+            )
 
         so3_lines: list[str] = []
         if so3_segments:
             query_representations = {
                 representation
-                for query in plan.jacobian_plans
+                for query in jacobian_plans
                 for representation in (
                     query.output_representation,
                     query.wrt_representation,
@@ -261,7 +367,9 @@ class _PythonModuleGenerator[ArrayT]:
             )
 
         system_lines: list[str] = []
-        self._emit_continuous_fn(system_lines.append, plan, contexts, layout)
+        self._emit_continuous_fn(
+            system_lines.append, plan, contexts, layout, prune_unused=prune_unused
+        )
 
         discrete_lines: list[str] = []
         self._emit_discrete_fn(
@@ -305,6 +413,7 @@ class _PythonModuleGenerator[ArrayT]:
         dt: float = 0.01,
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
+        prune_unused: bool = True,
     ) -> BackendProgram[ArrayT]:
         """由 plan 生成一个完整的 Python 模块。
 
@@ -317,6 +426,7 @@ class _PythonModuleGenerator[ArrayT]:
             dt: 离散步长，默认 0.01，写入生成模块的默认积分步长。
             integrator: 离散积分器名称，默认 `"euler"`。
             so3_integrator: SO3 流形积分方式，默认 `"rkmk"`。
+            prune_unused: 是否按活根依赖裁剪生成模块，默认 `True`。
 
         Returns:
             含源码与各运行入口的生成模块。
@@ -328,9 +438,17 @@ class _PythonModuleGenerator[ArrayT]:
             dt=dt,
             integrator=integrator,
             so3_integrator=so3_integrator,
+            prune_unused=prune_unused,
         )
 
-        return self.restore(plan, description, source_code, resource_map, dt)
+        return self.restore(
+            plan,
+            description,
+            source_code,
+            resource_map,
+            dt,
+            prune_unused=prune_unused,
+        )
 
     def restore(
         self,
@@ -340,6 +458,7 @@ class _PythonModuleGenerator[ArrayT]:
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         build_casadi_functions: bool = True,
+        prune_unused: bool = True,
     ) -> BackendProgram[ArrayT]:
         """直接执行持久化的生成源码，不再降低 plan。
 
@@ -347,6 +466,7 @@ class _PythonModuleGenerator[ArrayT]:
             plan: 生成该源码时使用的已编译 plan。
             source_code: 之前生成的模块源码。
             resource_map: 资源路径到载荷的映射，默认 `None` 表示从 plan 收集。
+            prune_unused: 是否按已生成模块对应的活根恢复资源，默认 `True`。
 
         Returns:
             含源码与各运行入口的生成模块。
@@ -505,6 +625,8 @@ class _PythonModuleGenerator[ArrayT]:
         w: _Emitter,
         plan: PyCompiledPlan,
         ctx: PyBlockContext,
+        *,
+        prune_unused: bool = True,
     ) -> None:
         """生成单个 block 的 phase1 与 phase2 函数。
 
@@ -533,59 +655,103 @@ class _PythonModuleGenerator[ArrayT]:
             var_env[dstate_path] = f"xd[{dstate_path!r}]"
         for param_path, _start, _size, _shape in param_slices:
             var_env[param_path] = f"p[{param_path!r}]"
+        active_slices = (
+            (
+                plan.continuous_slice,
+                plan.dynamics_slice,
+                plan.constraint_slice,
+                plan.transition_slice,
+                plan.observation_slice,
+            )
+            if prune_unused
+            else ()
+        )
+        active_blocks = [
+            block
+            for execution_slice in active_slices
+            for block in execution_slice.blocks
+            if block.block_path == block_path
+        ]
+        live_input_routes = (
+            {name for block in active_blocks for name in block.input_routes}
+            if prune_unused
+            else {name for name, _source_path in ctx.input_routes}
+        )
         for port_name, _source_path in ctx.input_routes:
-            var_env[port_name] = f"u[{port_name!r}]"
+            if port_name in live_input_routes:
+                var_env[port_name] = f"u[{port_name!r}]"
         var_env["t"] = "t"
 
         # 无后缀变体是公开的连续内核。
         # 内部变体只保留 Rust 依赖分析选中的根。
         # 把变体构造放在这里，使模板成为透明的渲染层，
         # 而不是执行语义的第二个来源。
-        variants: list[tuple[str, list[PyBlockExecutionSlice]]] = [("", [])]
+        continuous_selected = (
+            [
+                block
+                for block in plan.continuous_slice.blocks
+                if block.block_path == block_path
+            ]
+            if prune_unused
+            else None
+        )
+        variants: list[tuple[str, list[PyBlockExecutionSlice] | None]] = [
+            ("", continuous_selected)
+        ]
         for suffix, execution_slices in (
             ("_dynamics", (plan.dynamics_slice,)),
             ("_constraint", (plan.constraint_slice,)),
             ("_final", (plan.transition_slice, plan.observation_slice)),
         ):
-            selected = [
+            selected_suffix_blocks = [
                 block
                 for execution_slice in execution_slices
                 for block in execution_slice.blocks
                 if block.block_path == block_path
             ]
-            if selected:
-                variants.append((suffix, selected))
+            if selected_suffix_blocks and prune_unused:
+                variants.append((suffix, selected_suffix_blocks))
 
         rendered_variants: list[_TemplateItem] = []
         for suffix, selected in variants:
+            if selected is not None and not any(
+                block.state_outputs
+                or block.input_outputs
+                or block.dynamics
+                or block.next_step
+                or block.constraints
+                or block.effects
+                for block in selected
+            ):
+                continue
             state_names = (
                 set(block_prog.state_outputs)
-                if not selected
+                if selected is None
                 else {name for block in selected for name in block.state_outputs}
             )
             input_names = (
                 set(block_prog.input_outputs)
-                if not selected
+                if selected is None
                 else {name for block in selected for name in block.input_outputs}
             )
             dynamics_names = (
                 {entry.name for entry in block_prog.dynamics_entries}
-                if not selected
+                if selected is None
                 else {name for block in selected for name in block.dynamics}
             )
             next_names = (
                 {entry.name for entry in block_prog.next_step_entries}
-                if not selected
+                if selected is None
                 else {name for block in selected for name in block.next_step}
             )
             constraint_names = (
                 {entry.name for entry in block_prog.constraint_entries}
-                if not selected
+                if selected is None
                 else {name for block in selected for name in block.constraints}
             )
             effect_names = (
                 set(block_prog.effects)
-                if not selected
+                if selected is None
                 else {name for block in selected for name in block.effects}
             )
             phase1_program = self.lowering.lower_program(
@@ -645,6 +811,8 @@ class _PythonModuleGenerator[ArrayT]:
         w: _Emitter,
         plan: PyCompiledPlan,
         query: PyJacobianPlan,
+        *,
+        prune_unused: bool = True,
     ) -> None:
         """为每个需要的执行切片生成一个系统导数内核。
 
@@ -659,13 +827,21 @@ class _PythonModuleGenerator[ArrayT]:
         """
         if self.backend is _PythonBackend.NUMPY:
             return
-        selected_suffixes = [""]
+        selected_suffixes = (
+            [""]
+            if not prune_unused
+            or any(
+                block.block_path == query.block_path and "value" in block.input_outputs
+                for block in plan.continuous_slice.blocks
+            )
+            else []
+        )
         for suffix, execution_slices in (
             ("_dynamics", (plan.dynamics_slice,)),
             ("_constraint", (plan.constraint_slice,)),
             ("_final", (plan.transition_slice, plan.observation_slice)),
         ):
-            if any(
+            if prune_unused and any(
                 block.block_path == query.block_path
                 for execution_slice in execution_slices
                 for block in execution_slice.blocks
@@ -759,6 +935,8 @@ class _PythonModuleGenerator[ArrayT]:
         plan: PyCompiledPlan,
         contexts: list[PyBlockContext],
         layout: PyVectorLayout,
+        *,
+        prune_unused: bool = True,
     ) -> None:
         """生成系统级的 continuous_fn 与 constrain_fn。
 
@@ -774,6 +952,26 @@ class _PythonModuleGenerator[ArrayT]:
         routing = plan.routing
         if routing is None:
             raise RuntimeError("Compiled plan missing routing metadata")
+
+        continuous_slice = plan.continuous_slice if prune_unused else plan.full_slice
+        dynamics_slice = plan.dynamics_slice if prune_unused else plan.full_slice
+        transition_slice = plan.transition_slice if prune_unused else plan.full_slice
+        constraint_slice = plan.constraint_slice if prune_unused else plan.full_slice
+        observation_slice = plan.observation_slice if prune_unused else plan.full_slice
+        continuous_by_path = {
+            block.block_path: block for block in continuous_slice.blocks
+        }
+        active_block_paths = {
+            block.block_path
+            for execution_slice in (
+                continuous_slice,
+                dynamics_slice,
+                transition_slice,
+                constraint_slice,
+                observation_slice,
+            )
+            for block in execution_slice.blocks
+        }
 
         output_routes = list(layout.outputs) if layout else []
         output_route_items = []
@@ -794,10 +992,51 @@ class _PythonModuleGenerator[ArrayT]:
             )
 
         # 阶段 0：系统输入
+        live_input_sources: set[str] = set()
+        for ctx in contexts:
+            selected = continuous_by_path.get(ctx.block_path)
+            if selected is None:
+                continue
+            live_input_sources.update(
+                source_path
+                for name, source_path in ctx.input_routes
+                if name in selected.input_routes
+            )
+        layout_input_paths = {path for path, _start, _size, _shape in layout.inputs}
+        live_input_sources.update(
+            source_path
+            for signal_path, _start, _size, _shape in layout.outputs
+            if (source_path := routing.get_source(signal_path)) in layout_input_paths
+        )
+        if prune_unused:
+            for execution_slice in (
+                constraint_slice,
+                transition_slice,
+                observation_slice,
+            ):
+                for block_slice in execution_slice.blocks:
+                    ctx = next(
+                        context
+                        for context in contexts
+                        if context.block_path == block_slice.block_path
+                    )
+                    live_input_sources.update(
+                        source_path
+                        for name, source_path in ctx.input_routes
+                        if name in block_slice.input_routes
+                    )
+        else:
+            live_input_sources = {
+                source_path
+                for ctx in contexts
+                for _name, source_path in ctx.input_routes
+            }
         system_inputs: list[_TemplateItem] = []
         for signal_path, _start, size, _shape in sorted(
             layout.inputs, key=lambda x: x[1]
         ):
+            if prune_unused and signal_path not in live_input_sources:
+                continue
             system_inputs.append(
                 {
                     "path": repr(signal_path),
@@ -809,9 +1048,19 @@ class _PythonModuleGenerator[ArrayT]:
         # 阶段 1：block
         phase1_blocks: list[_TemplateItem] = []
         for ctx in contexts:
+            selected_continuous = continuous_by_path.get(ctx.block_path)
+            if prune_unused and selected_continuous is None:
+                continue
+            selected_state_names = (
+                set(selected_continuous.state_outputs)
+                if selected_continuous is not None
+                else None
+            )
             state_output_items: list[_TemplateItem] = []
             for port_name, output_path in ctx.output_ports:
-                if ctx.output_sources.get(port_name) == "state":
+                if ctx.output_sources.get(port_name) == "state" and (
+                    selected_state_names is None or port_name in selected_state_names
+                ):
                     state_output_items.append(
                         {
                             "port": repr(port_name),
@@ -829,17 +1078,15 @@ class _PythonModuleGenerator[ArrayT]:
         # 内部切片沿用同一调度，但只暴露选定的输出根。
         # 这些映射以路径为键，因为 Rust 已经
         # 解析了子系统代理与依赖闭包。
-        dynamics_by_path = {
-            block.block_path: block for block in plan.dynamics_slice.blocks
-        }
+        dynamics_by_path = {block.block_path: block for block in dynamics_slice.blocks}
         constraint_by_path = {
-            block.block_path: block for block in plan.constraint_slice.blocks
+            block.block_path: block for block in constraint_slice.blocks
         }
         transition_by_path = {
-            block.block_path: block for block in plan.transition_slice.blocks
+            block.block_path: block for block in transition_slice.blocks
         }
         observation_by_path = {
-            block.block_path: block for block in plan.observation_slice.blocks
+            block.block_path: block for block in observation_slice.blocks
         }
         dynamics_phase1_blocks: list[_TemplateItem] = []
         constraint_phase1_blocks: list[_TemplateItem] = []
@@ -886,48 +1133,125 @@ class _PythonModuleGenerator[ArrayT]:
 
         for ctx in contexts:
             block_path = ctx.block_path
+            selected_continuous = continuous_by_path.get(block_path)
+            if prune_unused and block_path not in active_block_paths:
+                continue
             safe_name = sanitize_identifier(block_path)
-            input_route_items: list[_TemplateItem] = []
+            all_input_route_items: list[_TemplateItem] = []
             for port_name, source_path in ctx.input_routes:
                 src_info = input_layout_map.get(source_path)
                 src_size = src_info[1] if src_info else 1
-                input_route_items.append(
+                all_input_route_items.append(
                     {
                         "port": repr(port_name),
                         "source_path": repr(source_path),
                         "zeros": self.lowering.zeros(f"({src_size},)"),
                     }
                 )
-            input_output_items: list[_TemplateItem] = []
-            input_output_names: list[str] = []
+            input_route_items = (
+                [
+                    item
+                    for item in all_input_route_items
+                    if item["port"]
+                    in {repr(name) for name in selected_continuous.input_routes}
+                ]
+                if selected_continuous is not None
+                else all_input_route_items
+            )
+            if prune_unused and selected_continuous is None:
+                input_route_items = []
+
+            def routes_for(
+                selected_blocks: Sequence[PyBlockExecutionSlice | None],
+                *,
+                input_routes: list[tuple[str, str]] = ctx.input_routes,
+                route_items: list[_TemplateItem] = all_input_route_items,
+            ) -> list[_TemplateItem]:
+                selected_names = {
+                    name
+                    for selected in selected_blocks
+                    if selected is not None
+                    for name in selected.input_routes
+                }
+                return [
+                    item
+                    for (name, _source_path), item in zip(
+                        input_routes, route_items, strict=True
+                    )
+                    if name in selected_names
+                ]
+
+            all_input_output_items: list[_TemplateItem] = []
+            all_input_output_names: list[str] = []
+            selected_input_names = (
+                set(selected_continuous.input_outputs)
+                if selected_continuous is not None
+                else (set() if prune_unused else None)
+            )
             for port_name, output_path in ctx.output_ports:
                 if ctx.output_sources.get(port_name) == "input":
-                    input_output_names.append(port_name)
-                    input_output_items.append(
+                    all_input_output_names.append(port_name)
+                    all_input_output_items.append(
                         {
                             "port": repr(port_name),
                             "output_path": repr(output_path),
                         }
                     )
-            state_port_items = [
+            input_output_items = [
+                item
+                for name, item in zip(
+                    all_input_output_names, all_input_output_items, strict=True
+                )
+                if selected_input_names is None or name in selected_input_names
+            ]
+            selected_dynamics_names = (
+                set(selected_continuous.dynamics)
+                if selected_continuous is not None
+                else (set() if prune_unused else None)
+            )
+            all_state_port_items = [
                 {
                     "port": repr(state_name),
                     "state_path": repr(state_path),
                 }
                 for state_name, state_path in ctx.state_port_paths
             ]
-            dstate_port_items = [
+            state_port_items = [
+                item
+                for item, (name, _path) in zip(
+                    all_state_port_items, ctx.state_port_paths, strict=True
+                )
+                if selected_dynamics_names is None or name in selected_dynamics_names
+            ]
+            selected_next_names = (
+                set(selected_continuous.next_step)
+                if selected_continuous is not None
+                else (set() if prune_unused else None)
+            )
+            all_dstate_port_items = [
                 {
                     "port": repr(dstate_name),
                     "dstate_path": repr(dstate_path),
                 }
                 for dstate_name, dstate_path in ctx.dstate_port_paths
             ]
+            dstate_port_items = [
+                item
+                for item, (name, _path) in zip(
+                    all_dstate_port_items, ctx.dstate_port_paths, strict=True
+                )
+                if selected_next_names is None or name in selected_next_names
+            ]
             block_program = plan.block_program(block_path)
             if block_program is None:
                 raise RuntimeError(
                     f"Compiled plan is missing block program: {block_path}"
                 )
+            selected_effect_names = (
+                set(selected_continuous.effects)
+                if selected_continuous is not None
+                else (set() if prune_unused else None)
+            )
             effect_named_items = [
                 (
                     effect_name,
@@ -939,11 +1263,19 @@ class _PythonModuleGenerator[ArrayT]:
                     },
                 )
                 for effect_name in block_program.effects
+                if selected_effect_names is None or effect_name in selected_effect_names
             ]
             effect_items = [item for _name, item in effect_named_items]
             dynamics = block_program.dynamics_entries
             next_step = block_program.next_step_entries
-            if input_output_items or dynamics or next_step or effect_items:
+            if (
+                input_output_items
+                or (selected_dynamics_names is None and dynamics)
+                or (selected_next_names is None and next_step)
+                or effect_items
+                or selected_dynamics_names
+                or selected_next_names
+            ):
                 phase2_blocks.append(
                     {
                         "block_path": block_path,
@@ -966,18 +1298,22 @@ class _PythonModuleGenerator[ArrayT]:
                     {
                         "block_path": block_path,
                         "safe_name": safe_name,
-                        "input_routes": input_route_items,
+                        "input_routes": routes_for([selected_dynamics]),
                         "input_outputs": [
                             item
                             for name, item in zip(
-                                input_output_names, input_output_items, strict=True
+                                all_input_output_names,
+                                all_input_output_items,
+                                strict=True,
                             )
                             if name in selected_outputs
                         ],
                         "state_ports": [
                             item
                             for item, (name, _path) in zip(
-                                state_port_items, ctx.state_port_paths, strict=True
+                                all_state_port_items,
+                                ctx.state_port_paths,
+                                strict=True,
                             )
                             if name in selected_states
                         ],
@@ -998,11 +1334,13 @@ class _PythonModuleGenerator[ArrayT]:
                         # 输出生产者。这里沿用完整的路由，
                         # 对嵌套子系统内部的来源是必需的；
                         # 它们并不是根 u 布局中的条目。
-                        "input_routes": input_route_items,
+                        "input_routes": routes_for([selected_constraint]),
                         "input_outputs": [
                             item
                             for name, item in zip(
-                                input_output_names, input_output_items, strict=True
+                                all_input_output_names,
+                                all_input_output_items,
+                                strict=True,
                             )
                             if name in selected_outputs
                         ],
@@ -1044,14 +1382,16 @@ class _PythonModuleGenerator[ArrayT]:
                         "input_outputs": [
                             item
                             for name, item in zip(
-                                input_output_names, input_output_items, strict=True
+                                all_input_output_names,
+                                all_input_output_items,
+                                strict=True,
                             )
                             if name in final_outputs
                         ],
                         "dstate_ports": [
                             item
                             for item, (name, _path) in zip(
-                                dstate_port_items,
+                                all_dstate_port_items,
                                 ctx.dstate_port_paths,
                                 strict=True,
                             )
@@ -1102,6 +1442,9 @@ class _PythonModuleGenerator[ArrayT]:
             final_blocks=final_blocks,
             continuous_states=continuous_states,
             output_routes=output_route_items,
+            dynamics_suffix="_dynamics" if prune_unused else "",
+            constraint_suffix="_constraint" if prune_unused else "",
+            final_suffix="_final" if prune_unused else "",
             zeros_fn=self.lowering.zeros("(size,)"),
             zeros0_fn=self.lowering.zeros("(0,)"),
             cat_fn=self.lowering.concatenate("y_parts"),

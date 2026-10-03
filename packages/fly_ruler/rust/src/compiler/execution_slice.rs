@@ -26,6 +26,7 @@ use crate::model::Topology;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BlockExecutionSlice {
     pub block_path: String,
+    pub input_routes: BTreeSet<String>,
     pub state_outputs: BTreeSet<String>,
     pub input_outputs: BTreeSet<String>,
     pub dynamics: BTreeSet<String>,
@@ -43,6 +44,8 @@ pub struct ExecutionSlice {
 /// 生成的连续/离散函数使用的四个内部内核。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExecutionSlices {
+    pub full: ExecutionSlice,
+    pub continuous: ExecutionSlice,
     pub dynamics: ExecutionSlice,
     pub transition: ExecutionSlice,
     pub constraint: ExecutionSlice,
@@ -156,6 +159,18 @@ impl<'a> SliceBuilder<'a> {
         // path identifies the producer root that this slice must retain.
         let references = signal_ref_paths(expression, false);
         for reference in references {
+            if self.input_sources.contains_key(&reference)
+                && let Some((_, input_name)) = reference.rsplit_once("::")
+            {
+                self.required
+                    .entry(block_path.to_string())
+                    .or_insert_with(|| BlockExecutionSlice {
+                        block_path: block_path.to_string(),
+                        ..BlockExecutionSlice::default()
+                    })
+                    .input_routes
+                    .insert(input_name.to_string());
+            }
             let source = self
                 .input_sources
                 .get(&reference)
@@ -220,6 +235,20 @@ pub(crate) fn build_execution_slices(
             .cloned()
             .map(|name| (path.clone(), name, RootKind::Constraint))
     });
+    let continuous_roots = programs.iter().flat_map(|(path, program)| {
+        program
+            .dynamics
+            .keys()
+            .cloned()
+            .map(|name| (path.clone(), name, RootKind::Dynamics))
+            .chain(
+                program
+                    .next_step
+                    .keys()
+                    .cloned()
+                    .map(|name| (path.clone(), name, RootKind::NextStep)),
+            )
+    });
     let mut observation_roots = Vec::new();
     for (_, source_id) in &plan.output_routes {
         if let Some(source_id) = source_id {
@@ -249,7 +278,53 @@ pub(crate) fn build_execution_slices(
             .map(|name| (path.clone(), name, RootKind::Effect))
     }));
 
+    let mut continuous_roots: Vec<_> = continuous_roots.collect();
+    continuous_roots.extend(observation_roots.iter().cloned());
+    let full_roots = programs.iter().flat_map(|(path, program)| {
+        program
+            .state_outputs
+            .keys()
+            .cloned()
+            .map(|name| (path.clone(), name, RootKind::StateOutput))
+            .chain(
+                program
+                    .input_outputs
+                    .keys()
+                    .cloned()
+                    .map(|name| (path.clone(), name, RootKind::InputOutput)),
+            )
+            .chain(
+                program
+                    .dynamics
+                    .keys()
+                    .cloned()
+                    .map(|name| (path.clone(), name, RootKind::Dynamics)),
+            )
+            .chain(
+                program
+                    .next_step
+                    .keys()
+                    .cloned()
+                    .map(|name| (path.clone(), name, RootKind::NextStep)),
+            )
+            .chain(
+                program
+                    .constraints
+                    .keys()
+                    .cloned()
+                    .map(|name| (path.clone(), name, RootKind::Constraint)),
+            )
+            .chain(
+                program
+                    .effects
+                    .keys()
+                    .cloned()
+                    .map(|name| (path.clone(), name, RootKind::Effect)),
+            )
+    });
     Ok(ExecutionSlices {
+        full: build_slice(topo, plan, programs, full_roots)?,
+        continuous: build_slice(topo, plan, programs, continuous_roots)?,
         dynamics: build_slice(topo, plan, programs, dynamics_roots)?,
         transition: build_slice(topo, plan, programs, transition_roots)?,
         constraint: build_slice(topo, plan, programs, constraint_roots)?,

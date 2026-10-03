@@ -29,7 +29,12 @@ if TYPE_CHECKING:
 
 
 class BackendGenerator(Protocol[ArrayT]):
-    """由 Python 模块生成器实现的内部编译边界。"""
+    """Python 目标的代码生成与恢复协议。
+
+    Note:
+        实现必须遵守 `prune_unused`：关闭时禁用全部 FlyRuler 依赖切片。
+        无法支持指定策略时明确抛出能力错误，不静默忽略选项。
+    """
 
     def compile(
         self,
@@ -39,6 +44,7 @@ class BackendGenerator(Protocol[ArrayT]):
         dt: float = 0.01,
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
+        prune_unused: bool = True,
     ) -> BackendProgram[ArrayT]:
         """把编译计划降级为指定后端方言的生成模块。
 
@@ -49,6 +55,7 @@ class BackendGenerator(Protocol[ArrayT]):
             dt: 离散化步长（秒），默认 0.01。
             integrator: 连续系统积分方法，默认 "euler"。
             so3_integrator: SO(3) 流形积分方式，默认 "rkmk"。
+            prune_unused: 是否仅生成被连续、约束、转移、观测根使用的计算，默认 True。
 
         Returns:
             生成的后端模块，含源码与各函数句柄。
@@ -63,6 +70,7 @@ class BackendGenerator(Protocol[ArrayT]):
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         build_casadi_functions: bool = True,
+        prune_unused: bool = True,
     ) -> BackendProgram[ArrayT]:
         """用已有源码恢复生成模块，而不重新生成代码。
 
@@ -73,6 +81,7 @@ class BackendGenerator(Protocol[ArrayT]):
             resource_map: 资源名到实现的映射，默认 None。
             dt: 离散化步长（秒），默认 0.01。
             build_casadi_functions: 是否同时构建 CasADi 函数句柄，默认 `True`。
+            prune_unused: 与调用方编译设置一致的策略标记，默认 `True`；不改写给定源码。
 
         Returns:
             恢复出的后端模块。

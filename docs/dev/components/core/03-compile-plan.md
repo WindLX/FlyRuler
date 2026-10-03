@@ -28,7 +28,7 @@
 
 | 入口 | 说明 |
 | --- | --- |
-| `CompilerSpec` | 编译设置：`dt`、`integrator`、`artifact_dir`、`cache_policy`、`verbosity`、`color`，`__post_init__` 负责校验 |
+| `CompilerSpec` | 编译设置：`dt`、`integrator`、`prune_unused`、`artifact_dir`、`cache_policy`、`verbosity`、`color`，`__post_init__` 负责校验；依赖切片默认开启 |
 | `Compiler.compile(source, *, target=...)` | 按 target 分派到内置后端或自定义后端；重载签名对应 NumPy、JAX、CasADi、Native 与通用 `Backend` |
 | `Compiler.convert(model, *, target=NativeTarget)` | 把已有的 CasADi 模型转成 native 标量或批量模型，不重新走声明期 |
 | `Compiler.save` / `inspect` / `load` | 产物归档与回读，实现在 `artifacts/io.py` 与 `compiler/model_loading.py` |
@@ -42,11 +42,11 @@
 - **变量空间**：状态、状态导数、离散状态、输入、参数、输出与派生量的路径、维度、dtype 与单位；运行时视图 `VariableView` 直接读它。
 - **向量布局**：每个变量在扁平向量里的 `start`/`stop` 与切片（`layout.rs`、`VariableInfo`）。
 - **执行顺序**：块与表达式的调度顺序，`ModelDescription.execution_order` 会把它暴露给用户。
-- **切片计划**：每个执行单元需要读写哪一段向量。
+- **切片计划**：每个执行入口需要读写哪一段向量，并为代码生成确定依赖闭包。
 - **雅可比计划**：`fr.jacobian` 声明的查询在编译期落成具体计划（`PyJacobianPlan`）。
 - **派生量布局**：`fr.effects` 的输出位置——派生量不算进状态导数，但和步进一起算。
 
-计划的结构由 schema 版本号守住：外层 artifact manifest 是 schema 3，编译计划另有 schema 4；`artifacts/store.py` 在读写时按版本校验，版本不符直接报错而不是尽力兼容。
+这三层格式分别有自己的 schema 版本：外层 artifact manifest 是 4；Python plan artifact 的 metadata 和 `plan_summary.json` 是 6，摘要含变量布局；压缩 Rust `CompiledPlan` 的 envelope 是 8（`rust/src/ffi/compiled.rs`）。`artifacts/store.py` 与 FFI 解码器在各自边界校验版本；版本不符会拒绝读取，不作跨层兼容推断。
 
 ## 诊断的形态
 
@@ -54,11 +54,37 @@
 
 运行期不再重复检查结构：能跑起来的模型，结构一定是当时检查通过的版本。这也意味着**缓存命中时不会重新检查**，改结构后一定要重建（`cache_policy="rebuild"` 或删掉 `artifact_dir`）。
 
+## 依赖裁切
+
+`CompilerSpec.prune_unused=True` 默认开启 FlyRuler 的执行依赖切片。结构检查先完整运行，之后 NumPy、CasADi 与 JAX 的 Python 代码生成按各执行入口的存活根组装模块；native、C++ 工程与 PX4 模块从上游已经裁切过的 CasADi 函数集导出，`prune_unused` 只作为它们自身内容键与元数据的一部分，不再单独重算切片。全状态、effects 和顶层导出保留，变量布局中的 `u` / `p` 维度也不变；此切片不做代数化简，也不取代后端自己的优化。
+
+设为 `False` 会令 FlyRuler 在各入口保留完整的表达式根集合，`model.settings.prune_unused` 记录该选择。`model.optimization` 从 Rust 原始计划计算只读报告：`entries` 分别给出入口的 `entry`、总根数 `total` 和保留根数 `retained`；`removed_branches` 给出没有被任一执行入口依赖的路径与原因。计数单位是表达式根，不是目标后端的操作数或机器指令。
+
+任一执行入口裁掉表达式根时，新编译会发出一条 `RuntimeWarning`，命中 program 缓存时不重复警告。警告中的 unused branch 数是跨所有入口都不可达的独立分支数；entry expression root 数按入口分别累计，同一路径可能被多次计数，因此全局死分支数为零时也可能因入口专属切片而报警。`OptimizationReport.removed_branches` 给全局独立死分支，`entries` 给各入口切片前后的根数；它们都不是 SSA 指令计数。`prune_unused` 纳入 program 缓存键，开启与关闭切片不会共用产物；保存与回读保留设置，`Compiler.convert` 继承输入模型设置。旧 artifact schema 不兼容时要求重新编译。
+
+### 切片怎么算
+
+`execution_slice.rs` 的 `build_execution_slices` 为一次编译算出六个切片，各自由一组根出发做依赖回溯：
+
+| 切片          | 根集合                                                    |
+| ------------- | --------------------------------------------------------- |
+| `dynamics`    | 各块的全部动力学条目                                      |
+| `transition`  | 各块的全部 `next_step` 条目                               |
+| `constraint`  | 各块的全部约束条目                                        |
+| `observation` | 顶层 `output_routes` 指向的输出端口，加上全部 effects     |
+| `continuous`  | dynamics 与 transition，再并入 observation 的根           |
+| `full`        | 状态输出、输入输出、动力学、更新、约束与 effects 的全部根 |
+
+回溯规则：读一条根的表达式，收集它引用到的信号；引用到块输入端口时把端口名记进该块的 `input_routes`，并把引用路由到端口背后的物理来源；来源若是另一个块的输出，就把那个输出当作新根继续回溯；状态、参数、资源与根系统输入信号终止回溯。每个「块 + 名字 + 根类型」只访问一次，遍历规模与表达式引用数线性相关。
+
+切片带两条不变量：`finish` 按计划原有的 `contexts` 顺序输出块，所以切片既依赖闭合、又与完整计划保持同一调度顺序，裁切只减少计算量而不改变执行语义；`full` 切片始终完整保留，`model.optimization` 的统计与后端能力校验都建立在同一份切片数据上。`PyCompiledPlan` 把 `full_slice`、`continuous_slice` 与其余四个切片一起暴露给 Python 侧（`PyExecutionSlice`、`PyBlockExecutionSlice`）。
+
 ## 缓存与产物键
 
 内容寻址存储（`artifacts/store.py`）按内容键决定复用：
 
 - 键由系统 IR、编译设置（`dt`、integrator 等）与后端标识共同决定；
+- `prune_unused` 参与 program 键；
 - `cache_policy="reuse"` 命中即跳过 lowering；`"rebuild"` 强制重算；
 - `compilation_report` 里的 `cache_hit` 事件说明这一次是复用还是重算——排障时先看它。
 
@@ -66,6 +92,7 @@
 
 - **新增计划字段**：同步 Rust 的 `plan.rs` 与 Python 侧读计划的代码（`runtime/variable.py`、`runtime/model.py`、各 lowering），并把 schema 版本加一。
 - **新增静态检查**：写进 `check.rs` 并补 Rust 测试；不要用 Python 侧检查替代。
+- **新增根种类或执行入口**：`execution_slice.rs` 的 `RootKind`、六类切片的根集合与 `runtime/optimization.py` 的报告统计要一起改，并同步 FFI 的 `PyExecutionSlice` 字段与 `COMPILED_PLAN_SCHEMA_VERSION`。
 - **不要绕过计划**：lowering 或运行时如果直接读声明，就会在缓存命中时行为不一致。
 - **保持诊断可读**：诊断文案面向使用者，要带完整路径。
 

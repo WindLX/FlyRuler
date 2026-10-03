@@ -19,6 +19,7 @@
 | `cache_policy` | `"reuse"` | 产物复用策略：`"reuse"`、`"rebuild"`、`"readonly"`、`"off"` |
 | `verbosity` | `"quiet"` | 编译进度输出级别 |
 | `color` | `True` | 终端输出是否着色 |
+| `prune_unused` | `True` | 是否按执行依赖裁切未使用的计算分支 |
 
 `compiler.spec` 可以回读全部字段。三个内置后端分别由 `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` 表示，也可以用 `fr.targets.PythonTarget(fr.backends.numpy)` 这样显式构造；`fr.backends.numpy.name` 给出后端的名字，用于打印与断言。同一份 IR 可以编译成多个后端的模型，声明代码完全不用改。
 
@@ -36,7 +37,29 @@
 
 <<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-4
 
-`compiler.save(model, output_dir=...)` 返回 artifact，`artifact.path` 是落盘位置；`compiler.inspect(path)` 读回元数据，里面记着 `kind`、`backend`、`target`、`batch_size` 与 `settings`；`compiler.load(path, target=...)` 按给定后端把模型恢复出来，返回的 `CompiledModel` 与刚编译出来的用法完全一致。恢复时要用与保存时一致的后端，跨后端恢复会走重新生成。
+`compiler.save(model, output_dir=...)` 返回 artifact，`artifact.path` 是落盘位置；`compiler.inspect(path)` 读回元数据，里面记着 `kind`、`backend`、`target`、`batch_size` 与 `settings`；`compiler.load(path, target=...)` 按给定后端把模型恢复出来，返回的 `CompiledModel` 与刚编译出来的用法完全一致。恢复时须指定保存时的后端与目标；不匹配会明确报错，不会重新编译。
+
+`prune_unused` 会随数值设置保存并参与编译产物键；`Compiler.convert` 从 CasADi 模型转换时继承原模型的设置。旧 schema 产物不做兼容推断，加载时报错并要求重新编译。
+
+## 依赖裁切与优化报告
+
+声明里写下的表达式不一定都会进入结果：某个块里的中间量可能既不参与状态导数，也不参与更新、约束、顶层导出或 effects，只是调试或早期建模留下的支路。默认开启的 `prune_unused` 让代码生成阶段只保留 `continuous`、`dynamics`、`transition`、`constraint` 与 `observation` 这些执行入口依赖闭包里的表达式根。
+
+裁切不动任何对外契约：完整结构校验照旧执行，所有状态、effects、顶层导出、变量路径、shape、存储顺序以及 `u` / `p` 向量槽位都保留，因此裁切前后同一次仿真的数值结果一致，差别只在生成代码里少算了哪些东西。它也不做代数化简，只关闭 FlyRuler 自己的依赖切片，NumPy、CasADi、JAX 与 C++ 编译器各自的优化照常进行。
+
+用同一份 IR 分别开、关这个开关，就能看到报告与生成源码的差别：
+
+<<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-5
+
+`model.settings.prune_unused` 是本次编译采用的设置，`model.optimization` 给出只读统计：`enabled` 是切片开关，`entries` 中每项的 `entry`、`total`、`retained` 分别是执行入口及该入口切片前后的表达式根数，`removed_branches` 列出没有被任何入口依赖的完整路径与移除原因。上面片段里，关闭裁切后每个入口的 `retained` 都回到 `total`，`removed_branches` 变空，生成源码也更长——那条探测支路又回到了代码里。
+
+几个容易混淆的点：
+
+- 计数单位是**表达式根**，不是后端指令。警告里的分支数是全局独立死分支数，入口根数是各入口裁切数之和，同一条路径可能跨入口重复计数。
+- 只要有一个入口发生裁切，新编译就会发出一条 `RuntimeWarning`；即使 `removed_branches` 为空，也可能存在入口专属裁切。缓存命中时报告仍然可用，但不重复发警告。
+- 死分支上出现当前后端不支持的算子不会报错；只有仍然存活的分支才会触发 `BackendCapabilityError`。
+- 未被使用的 Jacobian 查询会被一并裁掉，被使用的查询则作为根保留。
+- `prune_unused` 参与 program 缓存键与产物元数据，开与关不会共用产物。
 
 ## 边界与常见坑
 
@@ -46,6 +69,7 @@
 | `cache_policy="readonly"` 下报产物缺失 | 这正是该策略的语义：只复用、不重编；换 `"reuse"` 或 `"rebuild"` |
 | 改了声明但结果没变 | 默认 `"reuse"` 按声明内容、编译器设置与后端内容做键；确认改动进了 `System.build()`，或临时用 `"rebuild"` |
 | 想知道这次编译复用了什么 | 读 `model.compilation_report.events`，看 `cache_hit` 事件与各阶段耗时 |
+| 收到 `FlyRuler pruned ...` 警告 | 至少一个执行入口裁掉了未使用表达式根；全局独立死分支列表可能为空。查 `model.optimization.entries` 的 `total` / `retained` 与 `removed_branches`，警告里的入口根数按入口累加，不是后端指令数量 |
 | `compilation_report` 是 `None` | 从磁盘 `load` 回来的模型没有编译过程，报告为空；需要报告就用 `compile` |
 | JAX 策略没生效 | `fr.configure_jax_runtime(...)` 是进程级设置；JAX 默认 float32，FlyRuler 不自动开 x64。需要 float64 时，在首次导入 JAX 前显式设置 `enable_x64=True` |
 | JAX 与高精度参考有差异 | JAX 默认 float32；转成 NumPy float64 不会恢复已舍入精度。参考要求 float64 时，按误差预算显式启用 x64 |
@@ -58,5 +82,6 @@
 - [后端与目标](/api/core/targets)：`targets.numpy`、`targets.casadi`、`targets.jax`、`PythonTarget`
 - [后端实现](/api/core/backends)：`backends.numpy` 等后端对象
 - [编译产物](/api/core/artifacts/index)：`save`、`inspect`、`load` 与 artifact 元数据
+- [运行时与模型报告](/api/core/runtime/)：`NumericalSettings`、`OptimizationReport`、`EntryOptimization`、`RemovedBranch`
 - [JAX 运行期策略](/api/core/jax_runtime)：`JaxRuntimePolicy`、`configure_jax_runtime`
 - 概念页[编译与后端](/guide/concepts/compilation)：缓存策略、产物目录与跨后端差异

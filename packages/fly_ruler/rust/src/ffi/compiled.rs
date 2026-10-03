@@ -455,6 +455,9 @@ pub struct PyBlockExecutionSlice {
     /// 块路径。
     #[pyo3(get)]
     pub block_path: String,
+    /// 表达式依赖的块输入端口名。
+    #[pyo3(get)]
+    pub input_routes: Vec<String>,
     /// 状态输出路径列表。
     #[pyo3(get)]
     pub state_outputs: Vec<String>,
@@ -479,6 +482,7 @@ impl From<&BlockExecutionSlice> for PyBlockExecutionSlice {
     fn from(slice: &BlockExecutionSlice) -> Self {
         Self {
             block_path: slice.block_path.clone(),
+            input_routes: slice.input_routes.iter().cloned().collect(),
             state_outputs: slice.state_outputs.iter().cloned().collect(),
             input_outputs: slice.input_outputs.iter().cloned().collect(),
             dynamics: slice.dynamics.iter().cloned().collect(),
@@ -643,7 +647,7 @@ pub struct PyCompiledPlan {
     inner: CompiledPlan,
 }
 
-const COMPILED_PLAN_SCHEMA_VERSION: u32 = 7;
+const COMPILED_PLAN_SCHEMA_VERSION: u32 = 8;
 const COMPILED_PLAN_RECURSION_LIMIT: usize = 2048;
 
 #[derive(Serialize, Deserialize)]
@@ -798,6 +802,18 @@ impl PyCompiledPlan {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// 连续状态导数内核的块切面。
+    #[getter]
+    pub fn full_slice(&self) -> PyExecutionSlice {
+        PyExecutionSlice::from(&self.inner.execution_slices.full)
+    }
+
+    /// 连续状态导数内核的块切面。
+    #[getter]
+    pub fn continuous_slice(&self) -> PyExecutionSlice {
+        PyExecutionSlice::from(&self.inner.execution_slices.continuous)
     }
 
     /// 连续状态导数内核的块切面。

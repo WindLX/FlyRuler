@@ -114,7 +114,7 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
     assert model.n_e == 1
     assert native.n_e == 1
     manifest = json.loads(native.artifact.manifest_path.read_text(encoding="utf-8"))
-    assert manifest["schema_version"] == 3
+    assert manifest["schema_version"] == 4
     assert manifest["key"] == native.artifact.key
     assert manifest["metadata"]["module_name"].startswith("_fly_ruler_native_")
     assert model.artifact is not None

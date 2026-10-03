@@ -29,5 +29,6 @@ JAX/CasADi/native 参考重放注明后端与精度，不承诺复现 JIT/native
 ## 进展
 
 2026-10-03：用户批准上述完整设计，明确本轮不实现 debugger。
+2026-10-03 已核对可复用实现入口：packages/fly_ruler/python/fly_ruler_core/codegen/python/expression_program.py提供SSA绑定/结果/表达式ID；templates/system_functions.jinja2与discrete_function.jinja2定义动力学、积分、约束、转移、最终观测阶段；runtime/model.py的inspect保留完整IR、计划和资源。IM-75保存完整材料，执行裁切不销毁后续临时探针所需信息。NumPy诊断应复用此链路，不再建平行解释器；本轮没有fr.debug模块或正式API页。
 
 ## 历史进展

@@ -92,6 +92,7 @@ def generate_native_code(
         "num_threads": num_threads,
         "build_type": build_type,
         "dt": settings.dt,
+        "prune_unused": settings.prune_unused,
     }
     (output_dir / "model_info.json").write_text(
         json.dumps(dimensions, indent=2), encoding="utf-8"

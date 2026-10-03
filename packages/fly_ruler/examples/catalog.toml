@@ -14,7 +14,7 @@ contract = "展示编译规格、后端、缓存、进度、JAX 运行策略及�
 acceptance = "executable"
 evidence = ["packages/fly_ruler/examples/core/compile.py", "packages/fly_ruler/examples/core/native.py", "packages/fly_ruler/examples/core/artifacts.py"]
 scenarios = ["core/compile.py::run", "core/native.py::run", "core/artifacts.py::run"]
-checks = ["tests/examples/test_execution_topics.py"]
+checks = ["tests/examples/test_execution_topics.py", "tests/core/test_pruning_semantics.py", "tests/core/test_pruning_lifecycle.py"]
 objects = [
   "fly_ruler_core.CompilationEvent",
   "fly_ruler_core.CompilationEvent.details",
@@ -43,6 +43,7 @@ objects = [
   "fly_ruler_core.CompilerSpec.color",
   "fly_ruler_core.CompilerSpec.dt",
   "fly_ruler_core.CompilerSpec.integrator",
+  "fly_ruler_core.CompilerSpec.prune_unused",
   "fly_ruler_core.CompilerSpec.so3_integrator",
   "fly_ruler_core.CompilerSpec.verbosity",
   "fly_ruler_core.DType",
@@ -78,6 +79,7 @@ objects = [
   "fly_ruler_core.compiler.CompilerSpec.color",
   "fly_ruler_core.compiler.CompilerSpec.dt",
   "fly_ruler_core.compiler.CompilerSpec.integrator",
+  "fly_ruler_core.compiler.CompilerSpec.prune_unused",
   "fly_ruler_core.compiler.CompilerSpec.so3_integrator",
   "fly_ruler_core.compiler.CompilerSpec.verbosity",
   "fly_ruler_core.configure_jax_runtime",
@@ -117,8 +119,8 @@ stage = "运行"
 level = "基础"
 contract = "展示 CompiledModel 自身方法、VariableView 的声明方法及变量元数据。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/core/runtime.py", "packages/fly_ruler/examples/core/native.py"]
-scenarios = ["core/runtime.py::run", "core/native.py::run"]
+evidence = ["packages/fly_ruler/examples/core/runtime.py", "packages/fly_ruler/examples/core/native.py", "packages/fly_ruler/examples/core/compile.py"]
+scenarios = ["core/runtime.py::run", "core/native.py::run", "core/compile.py::show_model"]
 checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_core.BatchModel",
@@ -144,6 +146,7 @@ objects = [
   "fly_ruler_core.BatchModel.p",
   "fly_ruler_core.BatchModel.provenance",
   "fly_ruler_core.BatchModel.settings",
+  "fly_ruler_core.BatchModel.optimization",
   "fly_ruler_core.BatchModel.state_pairs",
   "fly_ruler_core.BatchModel.u",
   "fly_ruler_core.BatchModel.x",
@@ -193,6 +196,7 @@ objects = [
   "fly_ruler_core.CompiledModel.param_defaults",
   "fly_ruler_core.CompiledModel.provenance",
   "fly_ruler_core.CompiledModel.settings",
+  "fly_ruler_core.CompiledModel.optimization",
   "fly_ruler_core.CompiledModel.state_pairs",
   "fly_ruler_core.CompiledModel.to_numpy",
   "fly_ruler_core.CompiledModel.u",
@@ -255,6 +259,7 @@ objects = [
   "fly_ruler_core.runtime.BatchModel.p",
   "fly_ruler_core.runtime.BatchModel.provenance",
   "fly_ruler_core.runtime.BatchModel.settings",
+  "fly_ruler_core.runtime.BatchModel.optimization",
   "fly_ruler_core.runtime.BatchModel.state_pairs",
   "fly_ruler_core.runtime.BatchModel.u",
   "fly_ruler_core.runtime.BatchModel.x",
@@ -329,6 +334,7 @@ objects = [
   "fly_ruler_core.runtime.CompiledModel.param_defaults",
   "fly_ruler_core.runtime.CompiledModel.provenance",
   "fly_ruler_core.runtime.CompiledModel.settings",
+  "fly_ruler_core.runtime.CompiledModel.optimization",
   "fly_ruler_core.runtime.CompiledModel.state_pairs",
   "fly_ruler_core.runtime.CompiledModel.to_numpy",
   "fly_ruler_core.runtime.CompiledModel.u",
@@ -366,6 +372,18 @@ objects = [
   "fly_ruler_core.runtime.ModelInspection.runtime_files",
   "fly_ruler_core.runtime.ModelInspection.sources",
   "fly_ruler_core.runtime.ModelInspection.system_ir",
+  "fly_ruler_core.runtime.NumericalSettings.prune_unused",
+  "fly_ruler_core.runtime.EntryOptimization",
+  "fly_ruler_core.runtime.EntryOptimization.entry",
+  "fly_ruler_core.runtime.EntryOptimization.retained",
+  "fly_ruler_core.runtime.EntryOptimization.total",
+  "fly_ruler_core.runtime.OptimizationReport",
+  "fly_ruler_core.runtime.OptimizationReport.enabled",
+  "fly_ruler_core.runtime.OptimizationReport.entries",
+  "fly_ruler_core.runtime.OptimizationReport.removed_branches",
+  "fly_ruler_core.runtime.RemovedBranch",
+  "fly_ruler_core.runtime.RemovedBranch.path",
+  "fly_ruler_core.runtime.RemovedBranch.reason",
   "fly_ruler_core.runtime.NativeModel",
   "fly_ruler_core.runtime.NumericalSettings",
   "fly_ruler_core.runtime.NumericalSettings.dt",

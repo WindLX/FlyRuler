@@ -5,6 +5,7 @@ import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core.artifacts import Artifact, ArtifactInfo, CodegenProject
 from fly_ruler_core.backend_spec import Backend
+from fly_ruler_core.runtime import OptimizationReport
 from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
 from fly_ruler_core.runtime.batch import BatchModel
 from fly_ruler_core.runtime.model import CasadiModel, CompiledModel, NativeModel
@@ -12,11 +13,14 @@ from numpy.typing import NDArray
 
 
 def check_compiler_target_types(source: fr.PyIrBuilder) -> None:
-    compiler = fr.Compiler()
+    spec = fr.CompilerSpec(prune_unused=False)
+    assert_type(spec.prune_unused, bool)
+    compiler = fr.Compiler(spec)
     assert_type(compiler.compile(source), CompiledModel[NumpyArray])
-    assert_type(
-        compiler.compile(source, target=fr.targets.numpy), CompiledModel[NumpyArray]
-    )
+    numpy_model = compiler.compile(source, target=fr.targets.numpy)
+    assert_type(numpy_model, CompiledModel[NumpyArray])
+    assert_type(numpy_model.optimization, OptimizationReport)
+    assert_type(numpy_model.settings.prune_unused, bool)
     assert_type(
         compiler.compile(source, target=fr.targets.jax), CompiledModel[JaxArray]
     )

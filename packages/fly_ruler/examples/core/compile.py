@@ -2,7 +2,8 @@
 
 运行：``python packages/fly_ruler/examples/core/compile.py [--output 目录]``。
 预期：先打印 JAX 运行时策略与公开类型别名，再依次用 NumPy、PythonTarget[numpy]、
-CasADi 和 JAX 执行同一步离散更新；随后重复编译 CasADi 目标应全部命中缓存，
+CasADi 和 JAX 执行同一步离散更新；随后重复编译 CasADi 目标应全部命中缓存；
+接着用同一份 IR 对照开启与关闭 ``prune_unused`` 的优化报告与生成源码；
 最后保存 artifact、inspect 元信息、load 回来后重新求值。
 """
 
@@ -36,6 +37,8 @@ def FirstOrderPlant() -> None:
     state = fr.state("state", (1,), unit="m", description="连续状态")
     gain = fr.param("gain", default=2.0, description="衰减系数")
     fr.output("measurement", state, unit="m")
+    # 未导出的探测支路不会进入生成的 backend 程序；report 会记录裁切路径。
+    fr.output("unused_probe", fr.math.exp(fr.math.sin(command)))
     fr.dynamics({state: -gain * state + command})
 
 
@@ -100,6 +103,7 @@ def run(output: Path) -> None:
         dt=0.02,
         artifact_dir=output / "cache",
         cache_policy="reuse",
+        prune_unused=True,
         verbosity=verbosity,
         color=False,
     )
@@ -109,6 +113,7 @@ def run(output: Path) -> None:
         f"规格：integrator={compiler.spec.integrator}, dt={compiler.spec.dt}, "
         f"artifact_dir={compiler.spec.artifact_dir}; "
         f"cache={compiler.spec.cache_policy}; "
+        f"prune_unused={compiler.spec.prune_unused}; "
         f"color={compiler.spec.color}; verbosity={compiler.spec.verbosity}; "
         f"SO3 integrator={compiler.spec.so3_integrator}; "
         f"backends=(numpy={fr.backends.numpy.name}, casadi={fr.backends.casadi.name}, "
@@ -181,9 +186,50 @@ def run(output: Path) -> None:
         f"backend={info.backend}; target={info.target}; batch_size={info.batch_size}; "
         f"settings={info.settings}; y={restored_result.y}"
     )
+    # #endregion 03-compile-4
 
-
-# #endregion 03-compile-4
+    # #region 03-compile-5
+    # 同一份 IR 关掉依赖裁切再编一次，对照优化报告与生成源码的差别。
+    unpruned_compiler = fr.Compiler(
+        fr.CompilerSpec(
+            integrator="rk4",
+            dt=0.02,
+            artifact_dir=output / "cache-unpruned",
+            cache_policy="rebuild",
+            prune_unused=False,
+            color=False,
+        )
+    )
+    unpruned_model = unpruned_compiler.compile(
+        FirstOrderSystem.build("Root"), target=fr.targets.casadi
+    )
+    pruned_report = casadi_model.optimization
+    unpruned_report = unpruned_model.optimization
+    print(
+        f"裁切开关：enabled={pruned_report.enabled} -> {unpruned_report.enabled}; "
+        f"removed_branches={len(pruned_report.removed_branches)} -> "
+        f"{len(unpruned_report.removed_branches)}"
+    )
+    # 两个报告的入口顺序相同，可以逐项对照裁剪前后的表达式根数量。
+    for pruned_entry, unpruned_entry in zip(
+        pruned_report.entries, unpruned_report.entries, strict=True
+    ):
+        print(
+            f"入口 {pruned_entry.entry}: 保留根 {pruned_entry.retained}/"
+            f"{pruned_entry.total} -> {unpruned_entry.retained}/{unpruned_entry.total}"
+        )
+    for branch in pruned_report.removed_branches:
+        print(f"被裁切的根 {branch.path}：{branch.reason}")
+    # 裁切只减少生成代码里的计算，状态、导出输出与向量布局都不变。
+    pruned_source = casadi_model.inspect.sources[casadi_model.backend.name]
+    unpruned_source = unpruned_model.inspect.sources[unpruned_model.backend.name]
+    print(
+        f"生成源码长度：pruned={len(pruned_source)}，"
+        f"unpruned={len(unpruned_source)}"
+    )
+    assert pruned_report.removed_branches
+    assert len(pruned_source) < len(unpruned_source)
+    # #endregion 03-compile-5
 
 
 def show_model[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
@@ -196,6 +242,17 @@ def show_model[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
     result = model.discrete_fn(0.0, x, xd, u, p)
     print(f"{name}: x_next={result.x_next}, y={result.y}")
     report = model.compilation_report
+    optimization = model.optimization
+    entry_counts = [
+        (entry.entry, entry.total, entry.retained) for entry in optimization.entries
+    ]
+    print(
+        f"  pruning enabled={optimization.enabled}; "
+        f"removed_branches={len(optimization.removed_branches)}; "
+        f"entries={entry_counts}"
+    )
+    for branch in optimization.removed_branches:
+        print(f"  pruned {branch.path}: {branch.reason}")
     # 报告只在启用了进度上报的后端生成；缺失时报错，避免悄悄少打信息。
     if report is None:
         raise RuntimeError("Compiler.compile returned no compilation report")

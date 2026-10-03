@@ -13,7 +13,8 @@
 | `ModelInspection` | 排障入口：`sources`、`program_sources`、`system_ir`、`raw_plan`、`runtime_files`、`assets` |
 | `TargetKind` | 产物种类枚举：Python、Native、NativeBatch 等 |
 | `TargetProvenance` | 产物来源：`kind`、`backend`、内容 `key`、`batch_size` |
-| `NumericalSettings` | `dt`、`integrator`、`so3_integrator` |
+| `NumericalSettings` | `dt`、`integrator`、`so3_integrator`、`prune_unused` |
+| `OptimizationReport` | 只读的依赖切片开关、入口表达式根统计与已移除分支 |
 | `StatePairInfo` | 状态与其导数的配对信息（`storage`、`tangent`），SO(3) 状态在这里体现 |
 | `VariableSpaceDescription` | 变量空间的可读摘要 |
 
@@ -56,9 +57,11 @@
 | `lock` / `write_bytes` / `write_json` | 文件锁与原子写（避免并发编译写坏同一个目录） |
 | `system_schema(...)` | 系统 IR 的 schema 校验 |
 
-版本与布局：外层 artifact manifest 是 schema 3，编译计划是 schema 4；后端布局写在 program artifact 的 `layout.json` 里，`save_model` 生成的 bundle 也会带上布局。版本不符时报错，不做「尽力兼容」。
+版本与布局分属不同层：外层 artifact manifest 是 schema 4；Python plan artifact metadata 与 `plan_summary.json` 是 schema 6，摘要带有变量布局；压缩的 Rust `CompiledPlan` envelope 是 schema 8。后端布局另写在 program artifact 的 `layout.json` 里，`save_model` 生成的 bundle 也会携带布局。各层分别校验版本，版本不符时报错并要求重新编译，不做「尽力兼容」。
 
 `artifacts/io.py` 提供面向用户的归档接口：`staged_output`（先写临时目录再原子替换）、`save_model`、`read_model`、`ModelArchive`、`inspect_artifact` → `ArtifactInfo`、`numerical_settings`。
+
+`CompiledModel.optimization` 与 `BatchModel.optimization` 根据 `settings.prune_unused` 和 `inspect.raw_plan` 生成报告。`removed_branches` 是所有入口都不可达的独立分支；`entries` 的根数统计则按入口分别计算，同一路径可能多次出现。编译警告汇总这两种不同口径，数字不是后端或 SSA 指令数。保存、加载和 CasADi 到 native 的转换沿用相同设置；artifact schema 不受支持时加载会要求重新编译。
 
 ## 排障顺序
 

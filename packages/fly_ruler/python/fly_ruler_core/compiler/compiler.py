@@ -6,6 +6,7 @@ import shutil
 import sys
 import sysconfig
 import tempfile
+import warnings
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -42,6 +43,7 @@ from ..runtime.model import (
     TargetKind,
     TargetProvenance,
 )
+from ..runtime.optimization import optimization_report
 from ..targets import (
     CppTarget,
     NativeBatchTarget,
@@ -95,6 +97,7 @@ class CompilerSpec:
         cache_policy: 产物缓存策略，默认为 `"reuse"`。
         verbosity: 编译报告级别，默认为 `"quiet"`。
         color: 编译报告是否使用颜色，默认为 `True`。
+        prune_unused: 是否裁切不参与执行结果的依赖，默认为 `True`。
     """
 
     integrator: str = "euler"
@@ -112,7 +115,12 @@ class CompilerSpec:
     color: bool = True
     """编译报告是否使用颜色。"""
 
+    prune_unused: bool = True
+    """启用依赖可达性裁切；关闭时保留全部 FlyRuler 计算。"""
+
     def __post_init__(self) -> None:
+        if not isinstance(self.prune_unused, bool):
+            raise TypeError("CompilerSpec.prune_unused must be a bool.")
         if self.so3_integrator not in ("rkmk", "projected"):
             raise ValueError(
                 "CompilerSpec.so3_integrator must be 'rkmk' or 'projected'."
@@ -263,7 +271,11 @@ class Compiler:
         )
         store = _ArtifactStore(spec.artifact_dir)
         artifact_spec = ProgramArtifactSpec(
-            backend.name, spec.dt, spec.integrator, spec.so3_integrator
+            backend.name,
+            spec.dt,
+            spec.integrator,
+            spec.so3_integrator,
+            spec.prune_unused,
         )
         artifact: Artifact | None = None
         plan: PyCompiledPlan
@@ -299,6 +311,7 @@ class Compiler:
                         description,
                         source_code,
                         dt=spec.dt,
+                        prune_unused=spec.prune_unused,
                         build_casadi_functions=False,
                     )
                     functions = restore_casadi_function_set(
@@ -317,7 +330,11 @@ class Compiler:
                     )
                 else:
                     program = backend.create_codegen().restore(
-                        plan, description, source_code, dt=spec.dt
+                        plan,
+                        description,
+                        source_code,
+                        dt=spec.dt,
+                        prune_unused=spec.prune_unused,
                     )
                 reporter.event(
                     "program", "cache_hit", message=str(artifact.path), level="summary"
@@ -364,6 +381,7 @@ class Compiler:
                                 description,
                                 source_code,
                                 dt=spec.dt,
+                                prune_unused=spec.prune_unused,
                                 build_casadi_functions=False,
                             )
                             functions = restore_casadi_function_set(
@@ -382,7 +400,11 @@ class Compiler:
                             )
                         else:
                             program = backend.create_codegen().restore(
-                                plan, description, source_code, dt=spec.dt
+                                plan,
+                                description,
+                                source_code,
+                                dt=spec.dt,
+                                prune_unused=spec.prune_unused,
                             )
                         reporter.event(
                             "program",
@@ -420,6 +442,7 @@ class Compiler:
                             dt=spec.dt,
                             integrator=spec.integrator,
                             so3_integrator=spec.so3_integrator,
+                            prune_unused=spec.prune_unused,
                         )
                         reporter.event(
                             "program",
@@ -468,9 +491,22 @@ class Compiler:
                 dt=spec.dt,
                 integrator=spec.integrator,
                 so3_integrator=spec.so3_integrator,
+                prune_unused=spec.prune_unused,
             )
             reporter.event(
                 "program", "completed", elapsed_seconds=perf_counter() - started
+            )
+        optimization = optimization_report(plan, enabled=spec.prune_unused)
+        removed_roots = sum(
+            entry.total - entry.retained for entry in optimization.entries
+        )
+        if removed_roots and not (artifact is not None and artifact.cache_hit):
+            warnings.warn(
+                f"FlyRuler pruned {len(optimization.removed_branches)} "
+                f"unused branches and {removed_roots} entry expression roots; "
+                "see model.optimization for details.",
+                RuntimeWarning,
+                stacklevel=3,
             )
         description = ModelDescription.from_plan(plan, name=source.name)
         reporter.event(
@@ -511,7 +547,9 @@ class Compiler:
             program=program,
             description=description,
             inspect=inspection,
-            settings=NumericalSettings(spec.dt, spec.integrator, spec.so3_integrator),
+            settings=NumericalSettings(
+                spec.dt, spec.integrator, spec.so3_integrator, spec.prune_unused
+            ),
             artifact=artifact,
             report=report,
         )
@@ -730,6 +768,7 @@ class Compiler:
                 "dt": settings.dt,
                 "integrator": settings.integrator,
                 "so3_integrator": settings.so3_integrator,
+                "prune_unused": settings.prune_unused,
                 "python_abi": sys.implementation.cache_tag,
                 "platform": platform.system(),
                 "machine": platform.machine(),
@@ -866,6 +905,7 @@ class Compiler:
                     "dt": settings.dt,
                     "integrator": settings.integrator,
                     "so3_integrator": settings.so3_integrator,
+                    "prune_unused": settings.prune_unused,
                     "platform": platform.system(),
                     "machine": platform.machine(),
                     "python_abi": sysconfig.get_config_var("SOABI"),
@@ -877,6 +917,7 @@ class Compiler:
                         "dt": settings.dt,
                         "integrator": settings.integrator,
                         "so3_integrator": settings.so3_integrator,
+                        "prune_unused": settings.prune_unused,
                     },
                     "toolchain": {
                         "casadi": importlib.metadata.version("casadi"),

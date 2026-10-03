@@ -92,6 +92,7 @@ class NumpyGeneratorAdapter:
         dt: float = 0.01,
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
+        prune_unused: bool = True,
     ) -> BackendProgram[NumpyArray]:
         return self._delegate.compile(
             plan,
@@ -100,9 +101,8 @@ class NumpyGeneratorAdapter:
             dt,
             integrator,
             so3_integrator,
+            prune_unused,
         )
-
-    # #endregion 06-extend-2
 
     # restore 用于从已保存的源码重建，参数同样对齐协议签名。
     def restore(
@@ -113,6 +113,7 @@ class NumpyGeneratorAdapter:
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         build_casadi_functions: bool = True,
+        prune_unused: bool = True,
     ) -> BackendProgram[NumpyArray]:
         return self._delegate.restore(
             plan,
@@ -121,7 +122,10 @@ class NumpyGeneratorAdapter:
             resource_map,
             dt,
             build_casadi_functions,
+            prune_unused,
         )
+
+    # #endregion 06-extend-2
 
 
 # #region 06-extend-3
@@ -185,7 +189,11 @@ def run(output: Path) -> None:
     compiler = fr.Compiler(
         # #region 06-extend-5
         # PythonTarget 把自定义 backend 包装成可编译目标。
-        fr.CompilerSpec(artifact_dir=output / "artifacts", cache_policy="rebuild")
+        fr.CompilerSpec(
+            artifact_dir=output / "artifacts",
+            cache_policy="rebuild",
+            prune_unused=True,
+        )
     )
     model = compiler.compile(
         System.build("Root"), target=fr.targets.PythonTarget(backend)

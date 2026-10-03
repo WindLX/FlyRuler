@@ -39,9 +39,13 @@ from .model import (
     TargetProvenance,
     VariableSpaceDescription,
 )
+from .optimization import EntryOptimization, OptimizationReport, RemovedBranch
 from .variable import VariableInfo, VariableView
 
 __all__ = [
+    "EntryOptimization",
+    "OptimizationReport",
+    "RemovedBranch",
     "NumpyArray",
     "JaxArray",
     "CasadiArray",

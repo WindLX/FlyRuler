@@ -68,6 +68,7 @@ def save_model[ArrayT](
         "dt": settings.dt,
         "integrator": settings.integrator,
         "so3_integrator": settings.so3_integrator,
+        "prune_unused": settings.prune_unused,
     }
     if isinstance(model, BatchModel):
         metadata["batch_size"] = model.batch_size
@@ -175,7 +176,10 @@ def numerical_settings(metadata: Mapping[str, object]) -> NumericalSettings:
         raise ValueError("Artifact has no numeric dt setting")
     if not isinstance(integrator, str) or so3 not in ("rkmk", "projected"):
         raise ValueError("Artifact has invalid integration settings")
-    return NumericalSettings(float(dt), integrator, so3)
+    prune_unused = metadata.get("prune_unused")
+    if not isinstance(prune_unused, bool):
+        raise ValueError("Artifact has no pruning policy; recompile the model")
+    return NumericalSettings(float(dt), integrator, so3, prune_unused)
 
 
 def inspect_artifact(path: str | Path) -> ArtifactInfo:
