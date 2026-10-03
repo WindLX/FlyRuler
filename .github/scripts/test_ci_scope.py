@@ -1,11 +1,56 @@
 """Regression coverage for changed-file CI scope selection."""
 
+import os
+import subprocess
+import sys
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from ci_scope import select_checks
 
 
 class ScopeTests(unittest.TestCase):
+    def test_git_unicode_records_are_not_escaped_into_unknown_paths(self) -> None:
+        with TemporaryDirectory() as directory:
+            repo = Path(directory)
+            record = repo / "itemark-records/items/IM-95-精简远程CI.md"
+            record.parent.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            for content in ("first", "second"):
+                record.write_text(content)
+                subprocess.run(["git", "add", "."], cwd=repo, check=True)
+                subprocess.run(
+                    [
+                        "git",
+                        "-c",
+                        "user.name=CI fixture",
+                        "-c",
+                        "user.email=ci@example.com",
+                        "commit",
+                        "-qm",
+                        content,
+                    ],
+                    cwd=repo,
+                    check=True,
+                )
+            output = repo / "scope-output"
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).with_name("ci_scope.py").resolve()),
+                    "--base",
+                    "HEAD~1",
+                    "--head",
+                    "HEAD",
+                ],
+                cwd=repo,
+                env={**os.environ, "GITHUB_OUTPUT": str(output)},
+                stdout=subprocess.DEVNULL,
+                check=True,
+            )
+            self.assertNotIn("true", output.read_text())
+
     def test_records_need_no_runtime(self) -> None:
         self.assertFalse(
             any(select_checks(["itemark-records/items/IM-95.md"]).values())

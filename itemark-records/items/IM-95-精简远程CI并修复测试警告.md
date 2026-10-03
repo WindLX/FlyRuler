@@ -5,7 +5,7 @@ group: workspace
 title: 精简远程CI并修复测试警告
 status: done
 completion_note: 远程改为按范围执行 Ruff、Rust 格式、toolkit 静态/快速回归及文档构建，取消全量环境与数值测试；启用 npm/Deno/uv/just 缓存，发布核验精确 SHA 的普通 CI 并收敛安装组合。精确过滤测试剪枝提示、显式修复 SAC dtype 写入。
-completion_evidence: 本地 actionlint 1.7.12 两份工作流通过；check-ci/test-ci 7 项通过；轻量 Python 全范围 Ruff 367 文件通过；剪枝契约16项通过；RL check/test 28项通过且无警告；SAC x64/jit 3项相关回归通过；GitHub 精确 SHA 成功查询实测返回1。既有完整根 pre-commit 已通过，本轮按新增改动执行相关回归。
+completion_evidence: actionlint 1.7.12 两份工作流通过；check-ci/test-ci 8 项通过（含真实 Git 中文路径）；Python Ruff 全范围367文件通过；剪枝契约16项、RL check/test28项、SAC x64/jit相关3项通过且无 FutureWarning；站点格式及独立构建通过；轻量远程 CI 37138558765 成功。
 ---
 
 ## 目标
@@ -24,5 +24,6 @@ CI 不安装全套仿真/JAX 环境、不运行四组全量测试；改动范围
 
 用户已取消全量远程运行 37135408145，明确多数测试在本地完成、远程简单 CI/CD。记录中的 507 条警告主要为正常剪枝报告，另有 SAC 回放缓存 scatter 隐式窄化 FutureWarning。
 首次轻量 CI 37138127685 已通过 Python/Rust/toolkit 静态及快速回归，约两分钟后在站点构建发现原截图准备依赖 just 私有前置步骤。将截图复制提取为 Node prepare_assets.mjs，由 pnpm docs:build 和 just _assets 共用；本地格式检查、Deno fmt/lint、站点重建通过（6.65秒），更新构建与 CI 文档。
+轻量 CI 37138558765 已成功；实际 Git diff 的中文记录名默认被转义导致范围误判，改用 -z 原始路径，新增真实临时 Git 仓的中文文件名回归。check-ci/test-ci 8 项通过，重放 e6a5435→afaace1 输出仅 docs=true。
 
 ## 历史进展

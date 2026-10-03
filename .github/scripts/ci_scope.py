@@ -53,8 +53,9 @@ def main() -> None:
         checks = dict.fromkeys(("python", "rust", "toolkit", "docs"), True)
     else:
         paths = subprocess.check_output(
-            ["git", "diff", "--name-only", args.base, args.head], text=True
-        ).splitlines()
+            ["git", "diff", "--name-only", "-z", args.base, args.head], text=True
+        ).split("\0")
+        paths = [path for path in paths if path]
         checks = select_checks(paths)
     output = "".join(
         f"{name}={str(enabled).lower()}\n" for name, enabled in checks.items()
