@@ -223,10 +223,7 @@ def run(output: Path) -> None:
     # 裁切只减少生成代码里的计算，状态、导出输出与向量布局都不变。
     pruned_source = casadi_model.inspect.sources[casadi_model.backend.name]
     unpruned_source = unpruned_model.inspect.sources[unpruned_model.backend.name]
-    print(
-        f"生成源码长度：pruned={len(pruned_source)}，"
-        f"unpruned={len(unpruned_source)}"
-    )
+    print(f"生成源码长度：pruned={len(pruned_source)}，unpruned={len(unpruned_source)}")
     assert pruned_report.removed_branches
     assert len(pruned_source) < len(unpruned_source)
     # #endregion 03-compile-5
