@@ -25,9 +25,20 @@ concurrency:
 
 jobs:
   workspace:
-    # 干跑时跳过：main 的 CI 已经在每次推送跑过同一套门禁。
+    # 全量回归在本地完成；发布只核验同一提交已通过普通 push CI。
     if: ${{ github.event_name == 'push' }}
-    uses: ./.github/workflows/check-workspace.yml
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require successful branch CI for the exact release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          count=$(gh run list --workflow check-workspace.yml --commit "$GITHUB_SHA" --event push --status success --limit 100 --json headSha --jq '[.[] | select(.headSha == env.GITHUB_SHA)] | length')
+          test "$count" -gt 0 || { echo "Release commit has no successful branch CI; push the commit and wait for CI first." >&2; exit 1; }
 
   version:
     runs-on: ubuntu-24.04
@@ -87,7 +98,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.2.0
         with:
           version: "0.12.19"
-          enable-cache: false
+          enable-cache: true
       - name: Build the core/std wheel
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         uses: PyO3/maturin-action@v1
@@ -104,7 +115,7 @@ jobs:
           wheel="$(find packages/fly_ruler/dist -maxdepth 1 -name '*.whl' -print -quit)"
           test -n "$wheel"
           python packages/fly_ruler/tests/release/verify_wheel.py "$wheel" \
-            --out "$RUNNER_TEMP/flyruler-wheel-evidence"
+            --out "$RUNNER_TEMP/flyruler-wheel-evidence" --python 3.12 --installer uv
           if [[ "$RUNNER_OS" == Linux ]]; then
             python packages/fly_ruler/tests/release/verify_manylinux.py "$wheel" \
               --out "$RUNNER_TEMP/flyruler-glibc-evidence"
@@ -191,12 +202,16 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: "2.9.7"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/just
+          key: ${{ runner.os }}-${{ runner.arch }}-just-1.58.0
       - name: Install just
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         run: |
           rustup toolchain install 1.97.1 --profile minimal
           rustup default 1.97.1
-          cargo install just --locked --version 1.58.0
+          if ! command -v just >/dev/null; then cargo install just --locked --version 1.58.0; fi
       - name: Build Graph and Plot binaries
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         run: |
@@ -254,7 +269,7 @@ jobs:
           retention-days: 7
 
   publish-pypi:
-    # workspace 是完整验收门禁（just check + just test），上传前必须通过。
+    # workspace 核验同一提交的轻量 CI，最终 wheel/sdist 仍须通过隔离安装验收。
     needs: [workspace, python-wheel, python-sdist, version]
     # 只有打 tag 推送才发布；干跑绝不触发上传。
     if: ${{ github.event_name == 'push' }}

@@ -87,15 +87,22 @@ def create_replay_buffer(
 
 
 def replay_add(buffer: ReplayBuffer, batch: SACBatch) -> ReplayBuffer:
+    """写入一批经历；按缓存声明的 dtype 显式转换，支持 x64 与 jit。"""
     capacity = buffer.obs.shape[0]
     n = batch.obs.shape[0]
     indices = (buffer.write_index + jnp.arange(n)) % capacity
     return ReplayBuffer(
-        obs=buffer.obs.at[indices].set(batch.obs),
-        actions=buffer.actions.at[indices].set(batch.actions),
-        rewards=buffer.rewards.at[indices].set(batch.rewards),
-        next_obs=buffer.next_obs.at[indices].set(batch.next_obs),
-        dones=buffer.dones.at[indices].set(batch.dones),
+        obs=buffer.obs.at[indices].set(batch.obs.astype(buffer.obs.dtype)),
+        actions=buffer.actions.at[indices].set(
+            batch.actions.astype(buffer.actions.dtype)
+        ),
+        rewards=buffer.rewards.at[indices].set(
+            batch.rewards.astype(buffer.rewards.dtype)
+        ),
+        next_obs=buffer.next_obs.at[indices].set(
+            batch.next_obs.astype(buffer.next_obs.dtype)
+        ),
+        dones=buffer.dones.at[indices].set(batch.dones.astype(buffer.dones.dtype)),
         write_index=(buffer.write_index + n) % capacity,
         length=jnp.minimum(buffer.length + n, capacity),
     )

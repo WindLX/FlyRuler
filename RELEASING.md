@@ -1,6 +1,6 @@
 # 发布说明
 
-本仓库用 GitHub Actions 发布 `fly-ruler`：推送 `v*.*.*` 形式的标签即触发 `.github/workflows/build-wheels.yml`，构建 Python wheel 与 sdist、Graph/Plot 独立二进制包，上传 PyPI 并创建 GitHub Release。日常提交由 `.github/workflows/check-workspace.yml` 验证，发布工作流用 `uses:` 复用它，所以 tag 与普通分支共用同一套校验。
+本仓库用 GitHub Actions 发布 `fly-ruler`：推送 `v*.*.*` 形式的标签即触发 `.github/workflows/build-wheels.yml`，构建 Python wheel 与 sdist、Graph/Plot 独立二进制包，上传 PyPI 并创建 GitHub Release。日常 main 提交和 PR 由 `.github/workflows/check-workspace.yml` 按改动范围做轻量检查。完整数值与工程回归在本地 `just pre-commit` 完成；发布工作流核验同一提交已有成功的普通 push CI，不再为 tag 重跑全量工作区测试。最终 wheel、sdist 仍在发布构建中验收。
 
 `fly_ruler_rl`、四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。
 
@@ -27,12 +27,11 @@ just check-versions   # 仓库根目录，汇总 fly-ruler、proto、fly_stick �
 
 ## 二、本地门禁
 
-发布前跑完整核对：
+发布前在本地跑完整核对；远程 CI 不替代这些回归：
 
 ```bash
-cd packages/fly_ruler && just test
-cd ../.. && just check-packages check-models check-toolkit check-docs
-cd docs && just test
+just pre-commit
+just check-versions
 ```
 
 本机也可以先构建一次 wheel 观察产物：
@@ -52,11 +51,11 @@ git tag -a v0.1.1 -m "v0.1.1"
 git push origin v0.1.1
 ```
 
-标签必须与全部版本来源一致，否则 `version` job 会在其他 job 启动前失败。`fly-ruler` 的 tag 形如 `v0.1.1`，其中版本号不含前缀 `v`。
+先推送发行提交到 main，等待该 SHA 的普通 CI 成功，再推送标签；发布门禁通过 GitHub Actions API 核验精确提交。标签必须与全部版本来源一致，否则 `version` job 会在其他 job 启动前失败。`fly-ruler` 的 tag 形如 `v0.1.1`，其中版本号不含前缀 `v`。
 
 ### 发布前干跑（不发布）
 
-`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.1`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（main 的 CI 已在每次推送跑过同一套门禁），`publish-pypi` 与 `github-release` 只在 tag 推送时执行，因此干跑绝不触发上传。它比重指 tag 快得多——后者每轮都要重放整套 workspace 门禁。
+`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.1`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（该作业仅核验普通 CI 结果），`publish-pypi` 与 `github-release` 只在 tag 推送时执行，因此干跑绝不触发上传。它比重指 tag 快得多——后者每轮都要重放整套 workspace 门禁。
 
 ## 四、一次性配置
 
@@ -77,7 +76,7 @@ wheel 与工具包各覆盖五个平台：`linux-x86_64`、`linux-arm64`、`maco
 
 ## 六、job 依赖
 
-`workspace`（复用 `check-workspace.yml`）→ `version`（tag 与全部版本来源比对）→ 并行的 `python-wheel`、`python-sdist`、`tool-bundles` → `publish-pypi` → `github-release`。wheel 构建后立即在干净环境跑 `tests/release/verify_wheel.py`，Linux 追加 `tests/release/verify_manylinux.py`；任何一步失败都不会进入上传与发布。
+`workspace`（核验同一 SHA 的普通 push CI 已成功）→ `version`（tag 与全部版本来源比对）→ 并行的 `python-wheel`、`python-sdist`、`tool-bundles` → `publish-pypi` → `github-release`。wheel 构建后立即在干净环境用 CPython 3.12 + uv 跑 `tests/release/verify_wheel.py`（每个平台一组安装验收，不重复 pip/uv 与三个 Python 版本的组合），Linux 追加 `tests/release/verify_manylinux.py`；任何一步失败都不会进入上传与发布。普通 CI 使用依赖缓存，按 Python、Rust、toolkit、docs 范围运行；Itemark 记录改动只运行版本及 CI 范围回归，避免再次执行仿真测试。
 
 ## 七、发布后核对
 

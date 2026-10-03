@@ -37,12 +37,12 @@ fmt:
 # 聚合四个 check-* 校验入口；包含 lint、类型、文档生产构建和 API 漂移。
 # 先准备 setup-dev 环境；不执行独立 SDK 或 Godot 校验。
 # 执行共享范围四项静态校验。
-check: check-packages check-models check-toolkit check-docs
+check: check-packages check-models check-toolkit check-docs check-ci
 
 # 聚合四个 test-* 回归入口；实现、示例、模型、工具及文档片段均在范围内。
 # 需要 setup-dev，文档图示检查另需 Chromium；SDK/Godot 仍显式进入。
 # 执行共享范围四项回归。
-test: test-packages test-models test-toolkit test-docs
+test: test-packages test-models test-toolkit test-docs test-ci
 
 # 构建本机 core/std Python wheel，产物写主仓 dist/。
 # 本机平台标签由 Maturin 决定；Linux 发布基线由 tag CI 的 manylinux 2.28 构建。
@@ -135,3 +135,12 @@ test-viz-sensitive:
 # 显式构建 Godot 可视化，产物/前置条件由可视化子仓管理。
 build-viz-sensitive:
     cd toolkit/fly-ruler-viz && just build
+
+# 本地校验远程轻量 CI 的范围判断源码，不安装 GitHub 工具。
+check-ci:
+    uv run --no-sync ruff check .github/scripts
+    uv run --no-sync ruff format --check .github/scripts
+
+# 验证文档/工具/Python/Rust/记录改动不会误触发全量运行。
+test-ci:
+    python3 -m unittest discover -s .github/scripts

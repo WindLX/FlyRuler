@@ -1,0 +1,27 @@
+---
+id: IM-95
+kind: work
+group: workspace
+title: 精简远程CI并修复测试警告
+status: done
+completion_note: 远程改为按范围执行 Ruff、Rust 格式、toolkit 静态/快速回归及文档构建，取消全量环境与数值测试；启用 npm/Deno/uv/just 缓存，发布核验精确 SHA 的普通 CI 并收敛安装组合。精确过滤测试剪枝提示、显式修复 SAC dtype 写入。
+completion_evidence: 本地 actionlint 1.7.12 两份工作流通过；check-ci/test-ci 7 项通过；轻量 Python 全范围 Ruff 367 文件通过；剪枝契约16项通过；RL check/test 28项通过且无警告；SAC x64/jit 3项相关回归通过；GitHub 精确 SHA 成功查询实测返回1。既有完整根 pre-commit 已通过，本轮按新增改动执行相关回归。
+---
+
+## 目标
+
+按用户要求把完整测试与数值验收保留在本地，远程改为按改动触发的轻量静态检查与快速回归；发布复用同提交普通 CI，保留最终 wheel/工具产物验收；处理测试警告。
+
+## 验收
+
+CI 不安装全套仿真/JAX 环境、不运行四组全量测试；改动范围判断与发布门禁有回归，工作流静态验证通过；剪枝提示精确过滤而 warning 契约仍通过；SAC x64→float32 写入无 FutureWarning 且数值与 jit 回归通过。
+
+## 当前下一步
+
+提交优化并运行轻量 CI，正式发布继续由 IM-94 跟踪。
+
+## 进展
+
+用户已取消全量远程运行 37135408145，明确多数测试在本地完成、远程简单 CI/CD。记录中的 507 条警告主要为正常剪枝报告，另有 SAC 回放缓存 scatter 隐式窄化 FutureWarning。
+
+## 历史进展

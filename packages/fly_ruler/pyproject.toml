@@ -81,3 +81,5 @@ quote-style = "double"
 testpaths = ["tests/core", "tests/std", "tests/release"]
 python_files = ["test_*.py"]
 addopts = "-ra -q"
+# 剪枝是预期编译诊断；专门的 pytest.warns 回归仍验证该公开契约。
+filterwarnings = ["ignore:FlyRuler pruned .*:RuntimeWarning"]

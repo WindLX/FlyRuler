@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -735,3 +736,23 @@ def test_dpc_pidm_train_steps_are_finite() -> None:
 
     assert np.isfinite(np.asarray(dpc_outputs.loss))
     assert np.isfinite(np.asarray(pidm_outputs.loss))
+
+
+def test_sac_replay_x64_input_uses_declared_storage_dtype_without_warning() -> None:
+    with jax.enable_x64(), warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        for dtype in (jnp.float32, jnp.float64):
+            buffer = sac.create_replay_buffer(4, 2, 1, dtype=dtype)
+            batch = sac.SACBatch(
+                obs=jnp.full((2, 2), 1.25, dtype=jnp.float64),
+                actions=jnp.full((2, 1), 0.5, dtype=jnp.float64),
+                rewards=jnp.full((2,), 2.0, dtype=jnp.float64),
+                next_obs=jnp.full((2, 2), 3.0, dtype=jnp.float64),
+                dones=jnp.ones((2,), dtype=jnp.float64),
+            )
+            for add in (sac.replay_add, jax.jit(sac.replay_add)):
+                result = add(buffer, batch)
+                for stored, expected in zip(result[:5], batch, strict=True):
+                    assert stored.dtype == dtype
+                    np.testing.assert_array_equal(stored[:2], expected)
+                assert int(result.length) == 2

@@ -51,7 +51,7 @@ just dev          # 本地热更新预览
 
 `just check` 依次跑 `pnpm run format:check`、`deno fmt --check`、`deno task lint`、`deno task check`、`uv run ruff check`、`uv run mypy`、构建与四道内容门禁；`just test` 在此之上追加图示裁切（无头浏览器检查图示文字没有溢出节点）、教学脚本执行与生成结果漂移比对。链接门禁检查页面链接、锚点与 snippet 源文件，正文门禁检查正式正文的禁用词、修辞与残留的 RST 写法，API 与 docstring 门禁报告注释缺口，缺一个就失败，没有豁免清单。格式与行宽的最终判断仍由人工完成，`just fmt` 只做统一格式化。
 
-单项排障入口是私有 recipe（`just _links`、`just _prose`、`just _diagrams`、`just _snippets`、`just _api`、`just _docstrings`、`just _drift`、`just _report`、`just _build`），它们不出现在 `just --list` 里；完整命令表与目录结构见 `docs/README.md`。文档 CI 跑 `just check`、生成器回归、自动参考漂移与正式引用的教学脚本，共享工作区 CI 执行已交付教学示例；图示门禁在本地完整文档验证中执行。
+单项排障入口是私有 recipe（`just _links`、`just _prose`、`just _diagrams`、`just _snippets`、`just _api`、`just _docstrings`、`just _drift`、`just _report`、`just _build`），它们不出现在 `just --list` 里；完整命令表与目录结构见 `docs/README.md`。远程 CI 按改动范围执行轻量检查：文档格式与站点构建、Python Ruff、Rust 格式、工具类型/lint 与快速回归；不安装完整仿真环境。生成器、API 漂移、教学脚本、模型数值和图示验收由本地 `just pre-commit` 完成。
 
 ## 代码注释
 

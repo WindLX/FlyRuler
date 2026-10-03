@@ -2,10 +2,9 @@ name: Check FlyRuler workspace
 
 on:
   push:
-    branches: ["**"]
+    branches: ["main"]
   pull_request:
   workflow_dispatch:
-  workflow_call:
 
 permissions:
   contents: read
@@ -17,51 +16,91 @@ concurrency:
 jobs:
   workspace:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 15
     env:
-      UV_LINK_MODE: copy
-      JAX_PLATFORMS: cpu
-      JAX_ENABLE_X64: "true"
-      XLA_PYTHON_CLIENT_PREALLOCATE: "false"
+      DENO_DIR: ${{ github.workspace }}/.cache/deno
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 0
           submodules: false
           persist-credentials: false
-      - name: Initialize sources used by documentation
+      - name: Check the common release version and CI scope regressions
+        run: |
+          python3 packages/fly_ruler/scripts/version.py check
+          python3 -m unittest discover -s .github/scripts
+      - name: Select lightweight checks from changed files
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 .github/scripts/ci_scope.py --base "$BASE" --head "$HEAD"
+      - uses: astral-sh/setup-uv@v10.2.0
+        if: steps.scope.outputs.python == 'true'
+        with:
+          version: "0.12.19"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - name: Python lint and formatting without simulation dependencies
+        if: steps.scope.outputs.python == 'true'
+        run: |
+          uvx --from ruff==0.16.9 ruff check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts packages/fly_ruler_rl/src packages/fly_ruler_rl/tests models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
+          uvx --from ruff==0.16.9 ruff format --check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts packages/fly_ruler_rl/src packages/fly_ruler_rl/tests models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
+      - name: Rust formatting without compiling the extension
+        if: steps.scope.outputs.rust == 'true'
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt
+          cargo +1.97.1 fmt --manifest-path packages/fly_ruler/rust/Cargo.toml --all -- --check
+      - uses: pnpm/action-setup@v4
+        if: steps.scope.outputs.toolkit == 'true' || steps.scope.outputs.docs == 'true'
+        with:
+          version: "11.0.9"
+      - uses: actions/setup-node@v6
+        if: steps.scope.outputs.toolkit == 'true' || steps.scope.outputs.docs == 'true'
+        with:
+          node-version: "26.10.0"
+          cache: pnpm
+          cache-dependency-path: |
+            packages/fly_ruler/graph/pnpm-lock.yaml
+            packages/fly_ruler/plot/pnpm-lock.yaml
+            docs/pnpm-lock.yaml
+      - uses: denoland/setup-deno@v2
+        if: steps.scope.outputs.toolkit == 'true'
+        with:
+          deno-version: "2.9.7"
+      - uses: actions/cache@v6
+        if: steps.scope.outputs.toolkit == 'true'
+        with:
+          path: ${{ env.DENO_DIR }}
+          key: ${{ runner.os }}-deno-2.9.7-${{ hashFiles('packages/fly_ruler/graph/deno*.lock', 'packages/fly_ruler/plot/deno*.lock') }}
+      - name: Toolkit static checks and quick regressions
+        if: steps.scope.outputs.toolkit == 'true'
+        env:
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org
+        run: |
+          for tool in graph plot; do
+            (
+              cd "packages/fly_ruler/$tool"
+              pnpm install --frozen-lockfile
+              pnpm format:check
+              pnpm lint
+              pnpm exec vue-tsc -b
+              deno task lint
+              deno check server/cli.ts
+              if [ "$tool" = plot ]; then
+                pnpm test:unit
+                deno test --allow-read --allow-write --allow-env --allow-net --allow-ffi --allow-run=deno tests/server/
+              else
+                deno task test
+              fi
+            ) || exit
+          done
+      - name: Documentation formatting and site build
+        if: steps.scope.outputs.docs == 'true'
         run: |
           git config --global url."https://github.com/".insteadOf "git@github.com:"
           git submodule update --init packages/fly_ruler_proto packages/fly_stick
-      - name: Check that the fly-ruler release version stays in sync
-        run: python3 packages/fly_ruler/scripts/version.py check
-      - uses: astral-sh/setup-uv@v10.2.0
-        with:
-          version: "0.12.19"
-          enable-cache: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "26.10.0"
-      - uses: pnpm/action-setup@v4
-        with:
-          version: "11.0.9"
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: "2.9.7"
-      - name: Install Rust and just
-        run: |
-          rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
-          rustup default 1.97.1
-          cargo install just --locked --version 1.58.0
-      - name: Install shared packages, models, tools and documentation
-        run: just setup-dev
-      - uses: browser-actions/setup-chrome@v2
-        id: chrome
-        with:
-          chrome-version: stable
-          install-dependencies: true
-      - name: Configure Chromium for the documentation diagram checks
-        run: echo "FLYRULER_CHROMIUM=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
-      - name: Check all four workspace groups
-        run: just check-packages check-models check-toolkit check-docs
-      - name: Test all four workspace groups
-        run: just test-packages test-models test-toolkit test-docs
+          cd docs
+          pnpm install --frozen-lockfile
+          pnpm format:check
+          pnpm docs:build
