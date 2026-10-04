@@ -6,6 +6,8 @@
 
 | 名称                                      | 类型 | 定义位置 |
 | ----------------------------------------- | ---- | -------- |
+| [`torch`](#torch)                         | 属性 | 本页     |
+| [`TorchTarget`](#torchtarget)             | 类   | 本页     |
 | [`numpy`](#numpy)                         | 属性 | 本页     |
 | [`jax`](#jax)                             | 属性 | 本页     |
 | [`casadi`](#casadi)                       | 属性 | 本页     |
@@ -17,6 +19,71 @@
 
 ## 定义
 
+<a id="torch"></a>
+
+### `torch`
+
+```python
+fr.targets.torch
+```
+
+使用 CPU、float32 的 PyTorch 目标；需要安装 torch extra。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:126`
+
+<a id="torchtarget"></a>
+
+### `TorchTarget`
+
+```python
+class TorchTarget(device: str = 'cpu', dtype: Literal['float32', 'float64'] = 'float32')
+```
+
+生成可反向传播的 PyTorch 模型，设备和精度仅作用于该模型。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>device</code> | <code>str</code> | <code>'cpu'</code> | PyTorch 设备，例如 <code>"cpu"</code>、<code>"cuda"</code> 或 <code>"cuda:1"</code>。 |
+| <code>dtype</code> | <code>Literal['float32', 'float64']</code> | <code>'float32'</code> | 计算精度，默认 <code>"float32"</code>，也可使用 <code>"float64"</code>。 |
+
+<a id="torchtarget-device"></a>
+
+#### `device`
+
+```python
+device: str = 'cpu'
+```
+
+该模型的张量设备。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:40`
+
+<a id="torchtarget-dtype"></a>
+
+#### `dtype`
+
+```python
+dtype: Literal['float32', 'float64'] = 'float32'
+```
+
+该模型的计算精度。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:42`
+
+<a id="torchtarget-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(device: str = 'cpu', dtype: Literal['float32', 'float64'] = 'float32') -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:31`
+
 <a id="numpy"></a>
 
 ### `numpy`
@@ -27,7 +94,7 @@ fr.targets.numpy
 
 使用 NumPy 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:100`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:119`
 
 <a id="jax"></a>
 
@@ -39,7 +106,7 @@ fr.targets.jax
 
 使用 JAX 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:102`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:121`
 
 <a id="casadi"></a>
 
@@ -51,7 +118,7 @@ fr.targets.casadi
 
 使用 CasADi 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:104`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:123`
 
 <a id="pythontarget"></a>
 
@@ -119,7 +186,7 @@ build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Relea
 
 CMake 构建类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:58`
 
 <a id="nativetarget-__init__"></a>
 
@@ -131,7 +198,7 @@ def __init__(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeR
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:50`
 
 <a id="nativebatchtarget"></a>
 
@@ -161,7 +228,7 @@ batch_size: int
 
 每次调用处理的模型实例数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:57`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:76`
 
 <a id="nativebatchtarget-num_threads"></a>
 
@@ -173,7 +240,7 @@ num_threads: int | None = None
 
 OpenMP 工作线程数；`None` 使用构建器的默认值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:59`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:78`
 
 <a id="nativebatchtarget-build_type"></a>
 
@@ -185,7 +252,7 @@ build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Relea
 
 CMake 构建类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:61`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:80`
 
 <a id="nativebatchtarget-__init__"></a>
 
@@ -197,7 +264,7 @@ def __init__(batch_size: int, num_threads: int | None = None, build_type: Litera
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:66`
 
 <a id="cpptarget"></a>
 
@@ -225,7 +292,7 @@ project_name: str = 'flyruler_model'
 
 生成工程使用的项目名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:81`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:100`
 
 <a id="cpptarget-__init__"></a>
 
@@ -237,7 +304,7 @@ def __init__(project_name: str = 'flyruler_model') -> None
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:73`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:92`
 
 <a id="px4target"></a>
 
@@ -266,7 +333,7 @@ project_name: str = 'flyruler_model'
 
 工程目录名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:94`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:113`
 
 <a id="px4target-module_name"></a>
 
@@ -278,7 +345,7 @@ module_name: str = 'flyruler_model'
 
 PX4 模块标识。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:96`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:115`
 
 <a id="px4target-__init__"></a>
 
@@ -290,4 +357,4 @@ def __init__(project_name: str = 'flyruler_model', module_name: str = 'flyruler_
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:85`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:104`

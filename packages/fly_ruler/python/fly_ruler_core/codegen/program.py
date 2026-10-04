@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Generic, TypeVar
 
 if TYPE_CHECKING:
-    from ..runtime.functions import CasadiFunctionSet, RuntimeFunctions
+    from ..runtime.functions import CasadiFunctionSet, FlowFn, RuntimeFunctions
 
 ArrayT = TypeVar("ArrayT")
 
@@ -28,3 +28,5 @@ class BackendProgram(Generic[ArrayT]):
     """后端原生数组类型上的函数集合。"""
     casadi_functions: CasadiFunctionSet | None = None
     """可选的数值、SX 和 MX 函数组；非 CasADi 后端为 `None`。"""
+    flow_nonzero_fn: FlowFn[ArrayT] | None = None
+    """批量执行使用的非零时长流内核；零时长由批量入口分流。"""

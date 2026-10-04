@@ -598,3 +598,74 @@ def test_native_so3_flow_composes_unit_trajectory(
         rtol=1e-9,
         atol=1e-10,
     )
+
+
+# ---------------------------------------------------------------------------
+# 一步函数的逐行起点时间：连续、离散与约束共享逐行时间选取
+# ---------------------------------------------------------------------------
+
+
+def test_native_batch_step_reads_per_row_time(native_batch: fr.BatchModel) -> None:
+    """批量一步函数按行选取起点时间，零时长之外的逐行结果与共享标量不同。"""
+    model = native_batch
+    x = model.x.build({"Root.plant::x": [[0.0], [0.0]]})
+    xd = model.xd.build({"Root.plant::ticks": [[0.0], [0.0]]})
+    u = model.u.build({"Root::u": [[1.0], [2.0]]})
+    p = model.p.default()
+    per_row_time = np.array([[1.0], [3.0]])
+
+    continuous = model.continuous_fn(per_row_time, x, xd, u, p)
+    np.testing.assert_allclose(
+        continuous.xdot, np.array([[2.0], [5.0]]), rtol=0.0, atol=1e-12
+    )
+    discrete = model.discrete_fn(per_row_time, x, xd, u, p)
+    np.testing.assert_allclose(
+        discrete.x_next,
+        np.array(
+            [
+                [_euler_flow(0.0, 1.0, 1.0, 0.01)],
+                [_euler_flow(0.0, 2.0, 3.0, 0.01)],
+            ]
+        ),
+        rtol=0.0,
+        atol=1e-12,
+    )
+    constrained = model.constrain_fn(per_row_time, x, xd, u, p)
+    np.testing.assert_allclose(
+        constrained, np.array([[0.0], [0.0]]), rtol=0.0, atol=1e-12
+    )
+
+    shared = model.continuous_fn(2.0, x, xd, u, p)
+    np.testing.assert_allclose(
+        shared.xdot, np.array([[3.0], [4.0]]), rtol=0.0, atol=1e-12
+    )
+    # 逐行时间与共享标量必须给出不同结果，证明首行时间没有被广播。
+    assert not np.allclose(continuous.xdot, shared.xdot)
+
+
+def test_native_wrapper_selects_row_time_for_all_step_functions() -> None:
+    """包装模板对连续、离散、约束与流都按缓冲长度选取逐行起点。"""
+    environment = Environment(
+        loader=FileSystemLoader(_NATIVE_TEMPLATES),
+        undefined=StrictUndefined,
+        autoescape=False,
+        keep_trailing_newline=True,
+    )
+    template = environment.get_template("wrapper.cpp.jinja2")
+    values = {
+        "MODULE_NAME": "_fly_ruler_native_flow",
+        "N_X": 1,
+        "N_XDOT": 1,
+        "N_XD": 1,
+        "N_U": 1,
+        "N_P": 1,
+        "N_Y": 1,
+        "N_E": 1,
+        "BATCH_SIZE": 4,
+        "IS_BATCH": "true",
+        "NUM_THREADS": 1,
+        "DT": "0.01",
+    }
+    rendered = template.render(**values, HAS_FLOW=True, FLOW_NAME="flow_fn")
+    assert rendered.count("(t_count == BATCH_SIZE) ? t_ptr + b : t_ptr") == 4
+    assert "double t = *static_cast<double*>(t_arr.request().ptr);" not in rendered

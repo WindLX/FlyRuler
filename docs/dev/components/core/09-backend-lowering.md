@@ -21,7 +21,7 @@ flowchart LR
   A[SystemIR] --> B[Compiler.compile]
   B --> C[Rust CompiledPlan]
   C --> D{target}
-  D -->|PythonTarget Backend| E[能力检查与 lowering]
+  D -->|PythonTarget / TorchTarget| E[能力检查与 lowering]
   E --> F[BackendProgram]
   D -->|NativeTarget / NativeBatchTarget| G[CasADi 函数]
   G --> H[生成 C + wrapper + CMake]
@@ -30,13 +30,13 @@ flowchart LR
 
 `Backend` 把惰性 `codegen_factory` 和 `runtime_factory` 绑在同一名称下：前者解释 plan 表达式，后者为 `VariableView` 提供构造、reshape、切片、拼接和显式 `to_numpy`。这样生成器输出的数组方言与运行时打包规则不会错配；缺少可选依赖时的 `MissingBackend` 会报安装错误，不自动改用其他数组库。
 
-`Compiler.compile` 先按目标类型进入 Python、native 标量、native batch 或工程导出分支。Python target 用其 `Backend` 生成并恢复运行模块；内置 `targets.numpy/jax/casadi` 是内置后端的简写目标。Native 路径以 CasADi 函数为共同中间层，随后导出 C 并构建 Python 扩展；`CppTarget` 和 `Px4Target` 则生成工程文件，不返回可直接调用的 `CompiledModel`。`Compiler.convert` 接受 CasADi 模型转为 native 目标，复用其计划和函数语义，因此无需重新声明系统。
+`Compiler.compile` 先按目标类型进入 Python、Torch、native 标量、native batch 或工程导出分支。Python target 用其 `Backend` 生成并恢复运行模块；内置 `targets.numpy/jax/casadi` 是内置后端的简写目标。`TorchTarget(device, dtype)` 走同一条 Rust 计划与 Python 生成器，只是把表达式 lower 成 eager 的 `torch` 方言：设备与精度作为模块级常量写进生成源码并进入 program 内容键，因此同一进程可以同时持有 CPU/float32 与 CUDA/float64 的模型，加载产物时 device/dtype 必须与保存时一致。生成器额外导出无零时长分支的 `_flow_nonzero` 函数，供批量视图按样本映射。Native 路径以 CasADi 函数为共同中间层，随后导出 C 并构建 Python 扩展；`CppTarget` 和 `Px4Target` 则生成工程文件，不返回可直接调用的 `CompiledModel`。`Compiler.convert` 接受 CasADi 模型转为 native 目标，复用其计划和函数语义，因此无需重新声明系统。
 
 ## Lowering 前的能力契约
 
 `validate_backend_capabilities` 在渲染前确认操作在所选方言中有经过声明的语义。它维护显式 operation 集合及按 backend 列出的不支持原因；遇到 Rust 新增而尚未登记能力语义的 operation 同样失败，避免误把缺少语义当作漏写某个 NumPy/CasADi 调用。错误带 backend、operation、模型路径和原因，便于从表达式根定位。
 
-启用 `prune_unused` 时，generator 汇集连续和约束切片的活根，只 lower 实际被这些入口访问的表达式、Jacobian 查询和资源；关闭时按完整 plan 验证和生成。能力检查和代码裁切使用同一根集合，故死分支上不支持的算子不会阻断裁切构建，活分支仍会失败。NumPy 没有系统级 Jacobian 自动微分支持；CasADi 的 SX 对若干索引、round、stop-gradient 等操作也有明确限制，详见 `capabilities.py`，不要依据 API 名称猜测语义。
+启用 `prune_unused` 时，generator 汇集连续和约束切片的活根，只 lower 实际被这些入口访问的表达式、Jacobian 查询和资源；关闭时按完整 plan 验证和生成。能力检查和代码裁切使用同一根集合，故死分支上不支持的算子不会阻断裁切构建，活分支仍会失败。NumPy 没有系统级 Jacobian 自动微分支持；CasADi 的 SX 对若干索引、round、stop-gradient 等操作也有明确限制，详见 `capabilities.py`，不要依据 API 名称猜测语义。Torch 后端支持 Jacobian 查询，生成的 Jacobian 表达式保持可微，外层还能继续用 `torch.func.jacrev` 或 `torch.autograd.grad` 叠加求导。
 
 ## 方言 lowering 与结构生成
 

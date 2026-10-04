@@ -45,7 +45,7 @@ recorder.record(step=step + 1, time=(step + 1) * DT, x=x, xd=xd, y=y, u=u)
 
 ## 各后端只改变数组表示
 
-NumPy 返回 `ndarray`，CasADi 返回 `DM`，JAX 返回设备数组；用 `model.to_numpy(...)` 转成宿主 NumPy 后可比较，形状规则见[记录与回读](../runtime/recording.md)。表示上的差异不会改变上面的时序：示例为用 `atol=1e-12`、`rtol=0` 严格核对逐步结果，显式让 JAX 使用 CPU x64。JAX 平常默认 float32；转成 NumPy float64 也不会恢复 float32 计算中已经舍入的精度。
+NumPy 返回 `ndarray`，CasADi 返回 `DM`，JAX 返回设备数组，PyTorch 返回 Tensor；用 `model.to_numpy(...)` 转成宿主 NumPy 后可比较，形状规则见[记录与回读](../runtime/recording.md)。表示上的差异不会改变上面的时序：示例为用 `atol=1e-12`、`rtol=0` 严格核对逐步结果，显式让 JAX 使用 CPU x64。JAX 平常默认 float32；转成 NumPy float64 也不会恢复 float32 计算中已经舍入的精度。
 
 只比较最后一步的连续状态是抓不住问题的：连续状态由积分决定，离散输出错位了它照样对得上。要覆盖这条规则，就得像示例那样对每一步的每个量都做独立比对——手推递推提供了独立依据，记录与回读则保证数据在落盘往返之后没有变形。
 

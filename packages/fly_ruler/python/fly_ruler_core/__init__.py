@@ -60,6 +60,8 @@ from .runtime import (
     NativeModel,
     NumpyArray,
     RuntimeInput,
+    TorchArray,
+    TorchModel,
     VariableInfo,
     VariableView,
 )
@@ -78,6 +80,7 @@ __all__ = [
     "FlowFn",
     "CasadiModel",
     "NativeModel",
+    "TorchModel",
     "BatchModel",
     "BatchVariableView",
     "Backend",
@@ -118,6 +121,7 @@ __all__ = [
     "resource",
     # 类型
     "NumpyArray",
+    "TorchArray",
     "JaxArray",
     "CasadiArray",
     "BuildValue",

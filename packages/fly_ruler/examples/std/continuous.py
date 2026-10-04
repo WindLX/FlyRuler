@@ -1,8 +1,8 @@
 """组合并比较五种公开连续时间 Block 的默认值、状态与输出。
 
 运行：``python packages/fly_ruler/examples/std/continuous.py
-[--backend numpy|casadi|jax|all]``，默认跑 numpy。
-预期：打印「numpy：五种连续 Block 的初值、导数、输出与限幅验证通过」
+[--backend numpy|casadi|jax|all]``，默认跑 casadi。
+预期：打印「casadi：五种连续 Block 的初值、导数、输出与限幅验证通过」
 以及 artifact 路径与输出目录。
 
 示例统一使用显式欧拉与步长 DT = 0.1 s，因此每个状态都满足
@@ -228,7 +228,7 @@ def main() -> None:
     parser.add_argument(
         "--backend",
         choices=("numpy", "casadi", "jax", "all"),
-        default="numpy",
+        default="casadi",
         help="执行后端；all 按 NumPy、CasADi、CPU JAX 顺序运行。",
     )
     parser.add_argument(

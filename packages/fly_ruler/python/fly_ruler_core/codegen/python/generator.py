@@ -66,10 +66,12 @@ class _PythonBackend(StrEnum):
     """以 CasADi 符号为运行时的后端，支持自动微分。"""
     JAX = "jax"
     """以 JAX 数组为运行时的后端，支持 JIT 与自动微分。"""
+    TORCH = "torch"
+    """以 PyTorch 张量为运行时的后端，支持自动微分、vmap 与二阶导。"""
 
 
 class _PythonModuleGenerator[ArrayT]:
-    """生成并恢复一个 NumPy、CasADi 或 JAX 的 Python 模块。
+    """生成并恢复一个 NumPy、CasADi、JAX 或 Torch 的 Python 模块。
 
     生成器用显式枚举配置，不采用子类钩子。支持的方言只有三种，穷尽分支比一棵把行为
     分散到多个 mixin 的继承树更容易审计。表达式树仍然交给专门的 lowering 器，因为源码
@@ -77,22 +79,56 @@ class _PythonModuleGenerator[ArrayT]:
     这类结构性后端语法也归它所有，生成器不会把回调再注入回去。
     """
 
-    def __init__(self, backend: _PythonBackend | str) -> None:
+    _TORCH_DTYPES: dict[str, str] = {
+        "float32": "torch.float32",
+        "float64": "torch.float64",
+    }
+
+    def __init__(
+        self,
+        backend: _PythonBackend | str,
+        device: str = "cpu",
+        dtype: str = "float32",
+    ) -> None:
         """按所选方言配置生成器。
 
         Args:
-            backend: 后端枚举成员或它的字符串值，取值 `numpy`、`casadi`
-                或 `jax`。
+            backend: 后端枚举成员或它的字符串值，取值 `numpy`、`casadi`、
+                `jax` 或 `torch`。
+            device: Torch 目标设备字符串，如 `"cpu"`、`"cuda"`、`"cuda:0"`；
+                非 Torch 方言忽略，默认 `"cpu"`。
+            dtype: Torch 目标精度 `"float32"` 或 `"float64"`；非 Torch 方言
+                忽略，默认 `"float32"`。
+
+        Raises:
+            ValueError: Torch 方言收到未知精度名时抛出。
         """
         self.backend = _PythonBackend(backend)
         """配置时选定的后端枚举成员。"""
+        self.device = device
+        """Torch 目标设备字符串；非 Torch 方言不参与生成。"""
+        self.dtype = dtype
+        """Torch 目标精度名；非 Torch 方言不参与生成。"""
         self.lowering: CasADiExpressionLowerer | NumPyLikeExpressionLowerer
         """与所选方言匹配的表达式降低器。"""
         if self.backend is _PythonBackend.CASADI:
             self.lowering = CasADiExpressionLowerer()
+        elif self.backend is _PythonBackend.TORCH:
+            if dtype not in self._TORCH_DTYPES:
+                raise ValueError(
+                    f"torch dtype must be 'float32' or 'float64', got {dtype!r}"
+                )
+            self.lowering = NumPyLikeExpressionLowerer(
+                "torch", device=device, dtype=dtype
+            )
         else:
             alias = "np" if self.backend is _PythonBackend.NUMPY else "jnp"
             self.lowering = NumPyLikeExpressionLowerer(alias)
+
+    @property
+    def _torch_dtype_expr(self) -> str:
+        """返回配置精度对应的 `torch.*` 常量源码。"""
+        return self._TORCH_DTYPES.get(self.dtype, "torch.float32")
 
     @property
     def name(self) -> str:
@@ -384,6 +420,8 @@ class _PythonModuleGenerator[ArrayT]:
             "module.py.jinja2",
             backend=self.name,
             imports=imports,
+            torch_device=repr(self.device),
+            torch_dtype=self._torch_dtype_expr,
             index_helpers=index_helpers,
             payload_loader=payload_loader,
             n_x=spaces["x"].total_size,
@@ -507,10 +545,18 @@ class _PythonModuleGenerator[ArrayT]:
             runtime_functions = cast(RuntimeFunctions[ArrayT], casadi_functions.numeric)
         else:
             casadi_functions = None
+        # 批量 Torch 模型对 `_flow_nonzero` 做 vmap：它没有零时长分支，
+        # 因此可以按样本映射；零时长由标量 flow_fn 在前置分流。
+        flow_nonzero_fn: FlowFn[ArrayT] | None = None
+        if self.backend is _PythonBackend.TORCH:
+            flow_nonzero_fn = cast(
+                FlowFn[ArrayT] | None, namespace.get("_flow_nonzero")
+            )
         return BackendProgram(
             source_code=source_code,
             runtime_functions=runtime_functions,
             casadi_functions=casadi_functions,
+            flow_nonzero_fn=flow_nonzero_fn,
         )
 
     # =========================================================================
@@ -888,7 +934,7 @@ class _PythonModuleGenerator[ArrayT]:
             elif query.wrt_representation == "RotationMatrix":
                 var_env[query.wrt_path] = (
                     f"({actual_wrt} @ _so3_matrix_exp(_delta))"
-                    if self.backend is _PythonBackend.JAX
+                    if self.backend is not _PythonBackend.CASADI
                     else f"ca.mtimes({actual_wrt}, _so3_matrix_exp(_delta))"
                 )
             else:
@@ -1433,6 +1479,7 @@ class _PythonModuleGenerator[ArrayT]:
 
         src = render(
             "system_functions.jinja2",
+            backend=self.name,
             system_inputs=system_inputs,
             phase1_blocks=phase1_blocks,
             dynamics_phase1_blocks=dynamics_phase1_blocks,

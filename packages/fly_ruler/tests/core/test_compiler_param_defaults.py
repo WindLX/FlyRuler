@@ -47,7 +47,7 @@ class _NumpyMiniBackend:
 
 
 def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
-    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir, target=fr.targets.numpy)
 
 
 @fr.block

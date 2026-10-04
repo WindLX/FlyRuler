@@ -65,7 +65,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 
 - **完整路径是公共定位方式**：`Root.plant::x` 是根系统下 `plant` 拥有的信号 `x`，`Root::position` 是根系统导出的输出。Python 侧不暴露 Rust 的数字 `PortId`，端口、信号与布局都通过变量视图访问，下标不会写进用户代码。
 - **诊断按阶段定位**：声明 API 可即时抛错，编译阶段收集结构问题；修正后重新声明或编译，运行期不重复编译结构检查。
-- **目标与 backend 分开**：`fr.targets.*` 选择内置编译目标，`fr.backends.*` 提供 backend 实现及运行时数组操作；自定义 backend 通过 `fr.targets.PythonTarget(backend)` 传给编译器。NumPy、CasADi 与 JAX 的 lowering 不同，语义必须一致。
+- **目标与 backend 分开**：`fr.targets.*` 选择内置编译目标，`fr.backends.*` 提供 backend 实现及运行时数组操作；自定义 backend 通过 `fr.targets.PythonTarget(backend)` 传给编译器，PyTorch 用 `TorchTarget(device, dtype)` 把设备与精度绑定在单个模型上。NumPy、CasADi、JAX 与 Torch 的 lowering 不同，语义必须一致。
 - **进程级状态只有 JAX**：JAX 默认使用 float32，FlyRuler 不会自动启用 x64。平台、预分配与 64 位开关都是进程级设置；需要 float64 时，用 `fr.configure_jax_runtime` 在首次导入 JAX 前显式确定。`model.to_numpy` 即使将结果转成 NumPy float64，也不能恢复先前 float32 运算已经舍入的精度；NumPy 与 CasADi 没有这层状态。
 - **资源载荷留在 Python 侧**：`fr.resource` 注册的表数据由 Python 侧的 lowering 处理，Rust 只接收编译元数据，FFI 不传输大数组。
 
@@ -96,7 +96,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 
 1. 明确参数、维度与 dtype、支持的 target/backend、数学依据和错误行为。
 2. 同步 Rust 的 IR 与编译器：新节点要能进入模型、参与规划并产生诊断。
-3. 同步每个后端的 lowering 与模板，NumPy、CasADi、JAX 的语义必须一致。
+3. 同步每个后端的 lowering 与模板，NumPy、CasADi、JAX、Torch 的语义必须一致。
 4. 用独立于实现的预期值验证，例如手推递推或解析解。
 5. 跨越 FFI 边界时同步 `_core.pyi`、wrapper 与类型检查；涉及 codegen 时重新生成并运行生成物。
 

@@ -245,12 +245,12 @@ def build_model() -> tuple[fr.PyIrBuilder, BuilderEvidence]:
 
 
 def run(output: Path) -> tuple[dict[str, list[float]], BuilderEvidence]:
-    """把同一份 IR 编译到 NumPy 目标并执行一次，返回数值结果与证据。"""
+    """把同一份 IR 编译到 CasADi 目标并执行一次，返回数值结果与证据。"""
     builder, evidence = build_model()
     # rebuild 策略不复用缓存，产物写入 output/cache，保证每次示例都真编译一遍。
     model = fr.Compiler(
         fr.CompilerSpec(artifact_dir=output / "cache", cache_policy="rebuild")
-    ).compile(builder, target=fr.targets.numpy)
+    ).compile(builder, target=fr.targets.casadi)
     # 连续函数签名固定为 (t, x, xd, u, p)；纯代数模型没有状态，因此只给输入赋值。
     result = model.continuous_fn(
         0.0,

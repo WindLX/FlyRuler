@@ -13,6 +13,7 @@
 | [`casadi`](#casadi) | 属性 | 本页 |
 | [`jax`](#jax) | 属性 | 本页 |
 | [`numpy`](#numpy) | 属性 | 本页 |
+| [`torch`](#torch) | 属性 | 本页 |
 
 ## 定义
 
@@ -51,3 +52,15 @@ numpy: Backend[NumpyArray] = Backend('numpy', _numpy_codegen, _numpy_runtime)
 始终可用的 NumPy 后端。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:58`
+
+<a id="torch"></a>
+
+### `torch`
+
+```python
+torch: Backend[TorchArray] = Backend('torch', _torch_codegen, _torch_runtime, options={'device': 'cpu', 'dtype': 'float32'})
+```
+
+可选 PyTorch 后端，默认使用 CPU、float32。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:93`

@@ -36,9 +36,9 @@ def test_vector_subsystem_output_can_participate_in_parent_expression() -> None:
         value >> subsystem.value
         fr.export(result=subsystem.result + fr.math.vector([1.0, 2.0, 3.0]))
 
-    model: fr.CompiledModel[np.ndarray] = fr.Compiler(
-        fr.CompilerSpec(integrator="euler", dt=0.01)
-    ).compile(cast(fr.PyIrBuilder, RootSystem.build("Root")))
+    model = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
+        cast(fr.PyIrBuilder, RootSystem.build("Root"))
+    )
     _, _, y, _ = model.continuous_fn(
         0.0,
         model.x.build(),
@@ -46,7 +46,9 @@ def test_vector_subsystem_output_can_participate_in_parent_expression() -> None:
         model.u.build({"Root::value": np.array([2.0, 3.0, 4.0])}),
         model.p.build(),
     )
-    np.testing.assert_allclose(model.y.read(y)["result"], [5.0, 8.0, 11.0])
+    np.testing.assert_allclose(
+        model.to_numpy(model.y.read(y)["result"]).reshape(-1), [5.0, 8.0, 11.0]
+    )
 
 
 def test_nested_matrix_subsystem_expression_uses_scoped_synthetic_blocks() -> None:
@@ -92,9 +94,7 @@ def test_nested_matrix_subsystem_expression_uses_scoped_synthetic_blocks() -> No
         for path in inner_schema["blocks"]
     )
 
-    model: fr.CompiledModel[np.ndarray] = fr.Compiler(
-        fr.CompilerSpec(integrator="euler", dt=0.01)
-    ).compile(builder)
+    model = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(builder)
     _, _, y, _ = model.continuous_fn(
         0.0,
         model.x.build(),

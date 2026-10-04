@@ -12,7 +12,7 @@
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-2
 
-`recorder.samples` 是内存里的样本列表，`recorder.clear()` 清空，`recorder.save("sync_data")` 落盘（`.parquet` 加同名的元数据文件）。数组一律先 `model.to_numpy(...)` 转成宿主数组，`Recorder` 不关心后端类型。
+`recorder.samples` 是内存里的样本列表，`recorder.clear()` 清空，`recorder.save("sync_data")` 落盘（`.parquet` 加同名的元数据文件）。CasADi `DM`、JAX 设备数组与 PyTorch 张量都可以直接记录，`Recorder` 按模型后端自行转换，不需要先手工 `to_numpy`。
 
 ## 批量与异步
 
@@ -69,7 +69,7 @@ fr-plot serve --data-dir <记录目录>
 | --- | --- |
 | 列名对不上 | 列名可能是布局简写，回读使用匹配模型与完整路径，例如 `Root.plant::state` |
 | `Loader` 取到空数据 | 检查 `filename` 是否与 `save(...)` 的名字一致，以及 `time_range` / `batch_id` 过滤是否过窄 |
-| 数组类型不对 | 记录前先 `model.to_numpy(...)`；记录器写入的是宿主数组 |
+| 数组类型不对 | 传入的值应来自同一模型的后端；`DM`、JAX 数组与 PyTorch 张量本身都可直接记录 |
 | 异步记录丢尾部 | 退出前 `await save(stem)` 再 `await close()` |
 | 队列满或丢样本 | 用 `await record(...)` 等待空位，或调整容量与 `drop_policy` |
 | 批量数据形状不合 | 批量数组是 `(batch, steps, dim)`；`times` 可共享 `(steps,)` 时间戳，也可使用 `(batch, steps)` |

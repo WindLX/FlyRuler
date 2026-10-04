@@ -120,7 +120,7 @@ def ElementwiseSystem() -> None:
 
 
 def main() -> None:
-    """编译到 NumPy 后端，一次性打印全部逐元素算子结果。"""
+    """编译到 NumPy 后端，展示 CasADi 暂不支持的 stop-gradient 算子。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="产物目录；默认临时目录自动清理")
     args = parser.parse_args()
@@ -138,7 +138,10 @@ def main() -> None:
         # 输出名即算子名，便于把 JSON 的键与上面的调用逐一对上。
         print(
             json.dumps(
-                {name: model.to_numpy(value).tolist() for name, value in values.items()}
+                {
+                    name: model.to_numpy(value).reshape(model.y.info(name).dim).tolist()
+                    for name, value in values.items()
+                }
             )
         )
 

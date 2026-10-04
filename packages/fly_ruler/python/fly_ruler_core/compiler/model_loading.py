@@ -7,11 +7,12 @@ import numpy as np
 
 from ..artifacts.io import ModelArchive, read_model
 from ..backend_spec import Backend
+from ..backends import _configured_torch
 from ..backends import casadi as casadi_backend
 from ..backends import jax as jax_backend
 from ..backends import numpy as numpy_backend
 from ..payloads import PAYLOADS
-from ..runtime.backend import CasadiDMArray, JaxArray, NumpyArray
+from ..runtime.backend import CasadiDMArray, JaxArray, NumpyArray, TorchArray
 from ..runtime.batch import BatchModel
 from ..runtime.model import (
     CasadiModel,
@@ -20,11 +21,13 @@ from ..runtime.model import (
     NativeModel,
     TargetKind,
     TargetProvenance,
+    TorchModel,
 )
 from ..targets import (
     NativeBatchTarget,
     NativeTarget,
     PythonTarget,
+    TorchTarget,
     _BuiltinTarget,
 )
 
@@ -88,9 +91,15 @@ def load_model[ArrayT](
     path: str | Path, *, target: PythonTarget[ArrayT]
 ) -> CompiledModel[ArrayT]: ...
 @overload
+def load_model(
+    path: str | Path, *, target: TorchTarget
+) -> TorchModel | BatchModel[TorchArray]: ...
+@overload
 def load_model(path: str | Path, *, target: NativeTarget) -> NativeModel: ...
 @overload
-def load_model(path: str | Path, *, target: NativeBatchTarget) -> BatchModel: ...
+def load_model(
+    path: str | Path, *, target: NativeBatchTarget
+) -> BatchModel[NumpyArray]: ...
 
 
 def load_model[ArrayT](
@@ -99,18 +108,60 @@ def load_model[ArrayT](
     target: _BuiltinTarget[Literal["numpy"]]
     | _BuiltinTarget[Literal["jax"]]
     | _BuiltinTarget[Literal["casadi"]]
+    | TorchTarget
     | PythonTarget[ArrayT]
     | NativeTarget
     | NativeBatchTarget,
 ) -> (
     CompiledModel[NumpyArray]
     | CompiledModel[JaxArray]
+    | TorchModel
+    | BatchModel[TorchArray]
     | CasadiModel
     | NativeModel
-    | BatchModel
+    | BatchModel[NumpyArray]
     | CompiledModel[ArrayT]
 ):
     archive = read_model(path)
+    if isinstance(target, TorchTarget):
+        if archive.backend != "torch" or archive.target not in (
+            "python",
+            "python_batch",
+        ):
+            raise ValueError("Artifact target does not match PyTorch")
+        backend = _configured_torch(target.device, target.dtype)
+        _ = backend.runtime
+        if dict(backend.options) != archive.settings.backend_options:
+            raise ValueError(
+                "PyTorch artifact device/dtype does not match requested target"
+            )
+        description = ModelDescription.from_plan(
+            archive.inspection.raw_plan, name=archive.name
+        )
+        program = backend.create_codegen().restore(
+            archive.inspection.raw_plan,
+            description,
+            archive.inspection.sources["torch"],
+            dt=archive.settings.dt,
+            prune_unused=archive.settings.prune_unused,
+        )
+        model = TorchModel(
+            functions=program.runtime_functions,
+            _flow_nonzero_fn=program.flow_nonzero_fn,
+            backend=backend,
+            description=description,
+            inspect=archive.inspection,
+            provenance=TargetProvenance(
+                TargetKind.PYTHON, "torch", archive.artifact.key
+            ),
+            settings=archive.settings,
+            artifact=archive.artifact,
+        )
+        if archive.target == "python_batch":
+            if archive.batch_size is None:
+                raise ValueError("PyTorch batch artifact has no batch size")
+            return model.batched(batch_size=archive.batch_size)
+        return model
     if isinstance(target, PythonTarget):
         return _python_model(archive, target.backend)
     if isinstance(target, NativeTarget | NativeBatchTarget):

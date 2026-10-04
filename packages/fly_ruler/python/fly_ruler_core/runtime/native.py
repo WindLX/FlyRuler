@@ -108,7 +108,7 @@ def load_native_functions(
         u_values = host(u, shape(n_u), "u")
         p_values = host(p, shape(n_p), "p")
         values = native.continuous_fn(
-            shared_time_buffer(t), x_values, xd_values, u_values, p_values
+            native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
         )
         return ContinuousResult(
             result_array(values[0], n_xdot, "xdot"),
@@ -125,7 +125,7 @@ def load_native_functions(
         u_values = host(u, shape(n_u), "u")
         p_values = host(p, shape(n_p), "p")
         values = native.discrete_fn(
-            shared_time_buffer(t), x_values, xd_values, u_values, p_values
+            native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
         )
         return DiscreteResult(
             result_array(values[0], n_x, "x_next"),
@@ -140,7 +140,7 @@ def load_native_functions(
         u_values = host(u, shape(n_u), "u")
         p_values = host(p, shape(n_p), "p")
         values = native.constrain_fn(
-            shared_time_buffer(t), x_values, xd_values, u_values, p_values
+            native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
         )
         return result_array(values, n_x, "constrain result")
 
@@ -190,6 +190,52 @@ def shared_time_buffer(value: object) -> NumpyArray:
     if scalar.ndim != 0:
         raise ValueError("native runtime time t0 must be a shared scalar")
     return np.ascontiguousarray(scalar.reshape(1))
+
+
+def native_time_buffer(value: object, batch_size: int | None) -> NumpyArray:
+    """把一步函数的时间规范化为 native 调用缓冲。
+
+    标量目标只接受共享标量；批量目标接受共享标量（形状 `(1,)`）或逐行
+    `(B, 1)` 时间，由 C 包装按缓冲长度逐行选取，共享标量被所有行复用。
+
+    Args:
+        value: 0 维标量或形状 `(B, 1)` 的逐行时间。
+        batch_size: 批量大小；标量目标为 `None`。
+
+    Returns:
+        C 连续缓冲；共享标量为形状 `(1,)`。
+
+    Raises:
+        ValueError: 标量目标收到非标量，或批量目标形状不是共享标量或 `(B, 1)` 时抛出。
+    """
+    if batch_size is None:
+        return shared_time_buffer(value)
+    return batch_time_buffer(value, batch_size)
+
+
+def batch_time_buffer(value: object, batch_size: int) -> NumpyArray:
+    """把批量一步函数的时间规范化为共享标量或逐行 `(B, 1)` 缓冲。
+
+    Args:
+        value: 0 维标量或形状 `(B, 1)` 的逐行时间。
+        batch_size: 批量大小。
+
+    Returns:
+        C 连续缓冲；共享标量为形状 `(1,)`，逐行时间为 `(B, 1)`。
+
+    Raises:
+        ValueError: 既不是共享标量也不是 `(batch_size, 1)` 时抛出。
+    """
+    raw = np.asarray(value, dtype=np.float64)
+    if raw.ndim == 0:
+        return np.ascontiguousarray(raw.reshape(1))
+    array = np.ascontiguousarray(raw)
+    if array.shape != (batch_size, 1):
+        raise ValueError(
+            f"native batch time must be a shared scalar or ({batch_size}, 1), "
+            f"got {array.shape}"
+        )
+    return array
 
 
 def flow_start_buffer(value: object, batch_size: int | None) -> NumpyArray:

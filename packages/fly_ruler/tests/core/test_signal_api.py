@@ -87,7 +87,9 @@ class _NumpyMiniBackend:
 def _compile(
     builder: fr.PyIrBuilder, backend: type = _NumpyMiniBackend
 ) -> fr.CompiledModel[Any]:
-    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(builder)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(
+        builder, target=fr.targets.numpy
+    )
 
 
 def test_algebraic_loop_error_is_human_readable() -> None:

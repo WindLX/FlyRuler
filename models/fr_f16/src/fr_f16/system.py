@@ -53,7 +53,7 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
         builder = F16System.build("Root", cfg)
         model = fr.Compiler(
             fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(builder, target=fr.targets.numpy)
+        ).compile(builder, target=fr.targets.casadi)
         ```
     """
 
@@ -229,7 +229,7 @@ def build_initial_state[ArrayT](
         cfg = F16Config.default()
         model = fr.Compiler(
             fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(F16System.build("Root", cfg), target=fr.targets.numpy)
+        ).compile(F16System.build("Root", cfg), target=fr.targets.casadi)
         x0 = build_initial_state(model, cfg)
         ```
     """
@@ -293,7 +293,7 @@ def build_input[ArrayT](
         cfg = F16Config.default()
         model = fr.Compiler(
             fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(F16System.build("Root", cfg), target=fr.targets.numpy)
+        ).compile(F16System.build("Root", cfg), target=fr.targets.casadi)
         u0 = build_input(model, cfg.initial.control)
         ```
     """
@@ -353,7 +353,7 @@ def build_ground_initial_state[ArrayT](
         cfg = F16Config.default(enable_ground=True)
         model = fr.Compiler(
             fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(F16System.build("Root", cfg), target=fr.targets.numpy)
+        ).compile(F16System.build("Root", cfg), target=fr.targets.casadi)
         x0 = build_ground_initial_state(model, cfg, forward_speed_mps=50.0)
         ```
     """

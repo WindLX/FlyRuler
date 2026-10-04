@@ -4,7 +4,7 @@
 
     just example-inspect
 
-脚本用 NumPy 目标编译默认 F-16，产物写到仓内的 build/flyruler/，然后打印
+脚本用 CasADi 目标编译默认 F-16，产物写到仓内的 build/flyruler/，然后打印
 拓扑、生成源码与布局文件的路径、缓存命中的状态，以及 x、xdot、xd、u、p、y
 各向量的长度。最后逐条列出 x、u、y 的完整路径，便于对照模型的公开接口。
 
@@ -24,14 +24,14 @@ def main() -> None:
     root = Path(__file__).resolve().parent.parent
     # 用默认配置装配模型；Root 是随后所有公开路径的前缀。
     builder = F16System.build("Root", F16Config.default())
-    # 这里只需要布局与产物，选 NumPy 目标即可；拓扑在各目标下一致。
+    # 这里只需要布局与产物，选 CasADi 目标即可；拓扑在各目标下一致。
     model = fr.Compiler(
         fr.CompilerSpec(
             integrator="rk4",
             dt=0.01,
             artifact_dir=root / "build" / "flyruler",
         )
-    ).compile(builder, target=fr.targets.numpy)
+    ).compile(builder, target=fr.targets.casadi)
     # 指定了 artifact_dir 后产物必定落盘，因此可以直接引用它。
     assert model.artifact is not None
 

@@ -98,7 +98,7 @@ def main() -> None:
     with TemporaryDirectory(prefix="flyruler-rigid-body-") as temporary:
         artifact_dir = args.output or Path(temporary)
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        model: fr.CompiledModel[fr.NumpyArray] = fr.Compiler(
+        model: fr.CasadiModel = fr.Compiler(
             fr.CompilerSpec(
                 integrator="rk4",
                 so3_integrator="rkmk",
@@ -106,7 +106,7 @@ def main() -> None:
                 artifact_dir=artifact_dir,
                 cache_policy="rebuild",
             )
-        ).compile(RigidBodySystem.build("RigidBodySystem"), target=fr.targets.numpy)
+        ).compile(RigidBodySystem.build("RigidBodySystem"), target=fr.targets.casadi)
         x = model.x.build(
             {
                 "Root.body::rotation_matrix": np.eye(3),
@@ -131,7 +131,9 @@ def main() -> None:
         for step in range(100):
             x, xd, _, _ = model.discrete_fn(step * model.dt, x, xd, u, p)
         # 按完整路径取回 BODY→NED 姿态矩阵。
-        rotation_matrix = model.x.read(x, by="path")["Root.body::rotation_matrix"]
+        rotation_matrix = model.to_numpy(
+            model.x.read(x, by="path")["Root.body::rotation_matrix"]
+        )
         # 正交误差用 R^T R - I 的 Frobenius 范数衡量，数值积分不应破坏正交性。
         orthogonality_error = np.linalg.norm(
             rotation_matrix.T @ rotation_matrix - np.eye(3)

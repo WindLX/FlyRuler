@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Generic, Literal, TypeVar, cast, overload
 
 from fly_ruler_core import CompiledModel
-from fly_ruler_core.runtime.backend import NumpyArray
 from fly_ruler_core.runtime.batch import BatchModel
 
 from .layout import normalize_record_value
@@ -49,8 +48,8 @@ class AsyncRecorder(Generic[ArrayT]):
 
     @overload
     def __init__(
-        self: AsyncRecorder[NumpyArray],
-        model: BatchModel,
+        self,
+        model: BatchModel[ArrayT],
         output_dir: Path | str = "./results",
         max_queue_size: int = 0,
         drop_policy: DropPolicy = "raise",
@@ -67,7 +66,7 @@ class AsyncRecorder(Generic[ArrayT]):
 
     def __init__(
         self,
-        model: CompiledModel[ArrayT] | BatchModel,
+        model: CompiledModel[ArrayT] | BatchModel[ArrayT],
         output_dir: Path | str = "./results",
         max_queue_size: int = 0,
         drop_policy: DropPolicy = "raise",

@@ -90,5 +90,5 @@ def test_std_block_topic_default_output_is_temporary(script: str) -> None:
             check=False,
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "numpy：" in result.stdout
+        assert "casadi：" in result.stdout
         assert list(root.iterdir()) == []

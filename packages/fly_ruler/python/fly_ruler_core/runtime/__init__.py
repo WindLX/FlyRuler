@@ -14,6 +14,7 @@ from .backend import (
     JaxArray,
     NumpyArray,
     RuntimeInput,
+    TorchArray,
 )
 from .batch import BatchModel, BatchVariableView
 from .functions import (
@@ -38,6 +39,7 @@ from .model import (
     StatePairInfo,
     TargetKind,
     TargetProvenance,
+    TorchModel,
     VariableSpaceDescription,
 )
 from .optimization import EntryOptimization, OptimizationReport, RemovedBranch
@@ -48,6 +50,7 @@ __all__ = [
     "OptimizationReport",
     "RemovedBranch",
     "NumpyArray",
+    "TorchArray",
     "JaxArray",
     "CasadiArray",
     "CasadiDMArray",
@@ -57,6 +60,7 @@ __all__ = [
     "RuntimeInput",
     "CompiledModel",
     "NativeModel",
+    "TorchModel",
     "BatchModel",
     "BatchVariableView",
     "CasadiModel",

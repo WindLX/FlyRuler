@@ -10,7 +10,7 @@
 
 | 顺序 | 示例 | 主题 | 运行命令 |
 | --- | --- | --- | --- |
-| 1 | [mainline/hybrid_system.py](mainline/hybrid_system.py) | 声明混合系统 → 编译 → 十步运行 → Parquet 记录与回读 | `uv run --no-sync python packages/fly_ruler/examples/mainline/hybrid_system.py --backend numpy` |
+| 1 | [mainline/hybrid_system.py](mainline/hybrid_system.py) | 声明混合系统 → 编译 → 十步运行 → Parquet 记录与回读 | `uv run --no-sync python packages/fly_ruler/examples/mainline/hybrid_system.py` |
 | 2 | 同一主线 | NumPy、CasADi 与 CPU JAX 的相同轨迹和输出时序 | 同上，选择 `--backend all` |
 | 3 | [std/workflow.py](std/workflow.py) | 标准状态空间块、大气函数、同步循环和记录回读 | `uv run --no-sync python packages/fly_ruler/examples/std/workflow.py --output results/std_workflow` |
 

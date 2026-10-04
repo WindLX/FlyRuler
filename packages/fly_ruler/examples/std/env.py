@@ -1,9 +1,9 @@
 """把已编译的混合状态模型包装成可供仿真、控制和 RL 复用的环境。
 
-默认只运行 NumPy，不依赖 JAX 或本机代码生成器：
+默认运行 CasADi，并将模型转换为本机目标：
 ``python packages/fly_ruler/examples/std/env.py``。可选 ``--backend jax`` 运行
-JIT 与 vmap 批环境；``--backend casadi`` 会把 CasADi 图转换为本机代码，需 C/C++
-工具链；``--backend all`` 顺序执行三组。``--output DIR`` 保留编译产物，省略时
+JIT 与 vmap 批环境；``--backend numpy`` 运行 NumPy 环境；``--backend all``
+顺序执行三组。CasADi 路径需要 C/C++ 工具链。``--output DIR`` 保留编译产物，省略时
 在自动清理的临时目录中运行。
 
 模型的连续位置初值为 2 m，离散计数初值为 4；步长 0.1 s，状态方程为
@@ -101,7 +101,9 @@ def _check_state_pytree(state: State[fr.NumpyArray]) -> None:
 
 def _run_numpy(output: Path) -> None:
     """验证 NumPy 标量环境的默认 reset、显式覆盖和纯状态 step。"""
-    model = _compiler(output, "numpy").compile(FlightSystem.build("Root"))
+    model = _compiler(output, "numpy").compile(
+        FlightSystem.build("Root"), target=fr.targets.numpy
+    )
     env: NumpyEnv = NumpyEnv(model)
     assert isinstance(env, FlyRulerEnv)
     assert env.array_type is np.ndarray
@@ -302,8 +304,8 @@ def main() -> None:
     parser.add_argument(
         "--backend",
         choices=("numpy", "jax", "casadi", "all"),
-        default="numpy",
-        help="numpy 默认；jax 需 CPU JAX；casadi/all 需 C/C++ 工具链",
+        default="casadi",
+        help="casadi 默认；jax 需 CPU JAX；all 会额外运行各后端示例",
     )
     parser.add_argument("--output", type=Path, help="保留编译缓存和原生工程")
     args = parser.parse_args()

@@ -12,7 +12,7 @@ default:
     @just --list
 
 # 按主仓 uv.lock 安装 core/std 与开发工具到根 .venv，不安装 SDK。
-# 额外后端用 setup jax、setup jax-cuda12 或 setup jax-cuda13；extra 可省略。
+# 额外后端用 setup torch、setup jax、setup jax-cuda12 或 setup jax-cuda13；extra 可省略。
 # 安装 core/std 和开发工具，按需选择额外后端。
 setup extra="":
     uv sync --project ../.. --locked --group dev {{if extra == "" { "" } else { "--extra " + quote(extra) }}}
@@ -124,3 +124,13 @@ _build-dev:
 # 隔离安装并验收指定本地 Python wheel。
 _verify-wheel wheel:
     {{run}} python tests/release/verify_wheel.py {{quote(absolute_path(wheel))}}
+
+# 校验 PyTorch 公共接口及其集成范围；先运行 setup torch。
+check-torch:
+    {{run}} ruff check python/fly_ruler_core python/fly_ruler_std tests/core/test_torch* tests/std/runtime/test_torch*
+    {{run}} mypy --config-file tests/core/mypy.toml
+    {{run}} mypy --config-file tests/std/mypy.toml
+
+# PyTorch 标量、批量、梯度、持久化、环境与记录回归；CUDA 可用时同时验收。
+test-torch:
+    {{run}} pytest tests/core/test_torch* tests/std/runtime/test_torch*

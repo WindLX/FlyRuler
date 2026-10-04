@@ -26,7 +26,7 @@ def main() -> None:
     # 同一套初值与标称参数贯穿全部场景，只有输入不同，因此响应差异只来自指令与风。
     cfg = load_config(Path(__file__).resolve().parent.parent / "config.toml")
     model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        QuadSystem.build("Root", cfg), target=fr.targets.numpy
+        QuadSystem.build("Root", cfg), target=fr.targets.casadi
     )
     x = build_initial_state(model, cfg, altitude_agl_m=1.0)
     xd = model.xd.build()
@@ -57,8 +57,8 @@ def main() -> None:
         # y.read(by="path") 还原完整路径；rpm 为四旋翼平均转速，用作工作点概览。
         output = model.y.read(y, by="path")
         print(
-            f"{name:>12}  {np.max(np.abs(xdot)):12.3e}  "
-            f"{np.mean(output['Root::rpm']):10.1f}"
+            f"{name:>12}  {np.max(np.abs(model.to_numpy(xdot))):12.3e}  "
+            f"{np.mean(model.to_numpy(output['Root::rpm'])):10.1f}"
         )
 
 

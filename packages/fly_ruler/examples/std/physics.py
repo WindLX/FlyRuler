@@ -1,7 +1,7 @@
 """装配重力、四元数刚体和三点地面接触，验证静力支撑结果。
 
 运行：``python packages/fly_ruler/examples/std/physics.py
-[--backend numpy|casadi|jax|all]``，默认跑 numpy。
+[--backend numpy|casadi|jax|all]``，默认跑 casadi。
 预期：先打印「…三点接触与静力平衡通过；姿态 down=-0.754833750 m,
 roll=0.000000000 rad, pitch=0.000000000 rad」，再打印三点法向力、合重力、
 artifact 路径与输出目录。
@@ -295,7 +295,7 @@ def main() -> None:
     parser.add_argument(
         "--backend",
         choices=("numpy", "casadi", "jax", "all"),
-        default="numpy",
+        default="casadi",
         help="执行后端；all 按 NumPy、CasADi、CPU JAX 顺序运行。",
     )
     parser.add_argument(

@@ -38,7 +38,7 @@ class RecordSample:
 
 
 def normalize_record_value(
-    model: CompiledModel[ArrayT] | BatchModel,
+    model: CompiledModel[ArrayT] | BatchModel[ArrayT],
     kind: RecordKind,
     value: RecordValue,
 ) -> RecordArray | None:
@@ -94,7 +94,7 @@ def normalize_record_value(
 
 
 def columnar_data(
-    model: CompiledModel[ArrayT] | BatchModel,
+    model: CompiledModel[ArrayT] | BatchModel[ArrayT],
     samples: Sequence[RecordSample],
     active_kinds: Iterable[RecordKind],
     cache: dict[RecordKind, list[str]],
@@ -133,7 +133,7 @@ def columnar_data(
 
 
 def column_names(
-    model: CompiledModel[ArrayT] | BatchModel,
+    model: CompiledModel[ArrayT] | BatchModel[ArrayT],
     kind: RecordKind,
     cache: dict[RecordKind, list[str]],
 ) -> list[str]:
@@ -191,8 +191,8 @@ def ordered_kinds(active_kinds: Iterable[RecordKind]) -> list[RecordKind]:
 
 
 def _build_with_space(
-    model: CompiledModel[ArrayT] | BatchModel,
-    space: VariableView[ArrayT] | BatchVariableView,
+    model: CompiledModel[ArrayT] | BatchModel[ArrayT],
+    space: VariableView[ArrayT] | BatchVariableView[ArrayT],
     values: Mapping[str, ArrayLike],
 ) -> RecordArray:
     # Core accepts VariableInfo keys too; record mappings intentionally expose
@@ -200,7 +200,7 @@ def _build_with_space(
     if isinstance(space, BatchVariableView):
         # record() represents one trajectory row, not a full native batch call.
         # Use the same layout and per-instance defaults without broadcasting the row.
-        default_row = space.build()[0]
+        default_row = model.to_numpy(space.build())[0]
         row_space = VariableView(
             kind=space.kind,
             infos=space.infos,
@@ -222,7 +222,7 @@ def _build_with_space(
 
 
 def _resolve_mapping_values(
-    space: VariableView[ArrayT] | BatchVariableView,
+    space: VariableView[ArrayT] | BatchVariableView[ArrayT],
     values: Mapping[str, ArrayLike],
 ) -> dict[str, ArrayLike]:
     path_values: dict[str, ArrayLike] = {}

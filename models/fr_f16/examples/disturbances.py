@@ -4,7 +4,7 @@
 
     just example-disturbances
 
-脚本用 RK4、0.01 s 步长编译 NumPy 目标的默认 F-16，再构造五种情形：
+脚本用 RK4、0.01 s 步长编译 CasADi 目标的默认 F-16，再构造五种情形：
 标称、12 m/s 稳态风、叠加 Dryden 紊流、23 通道传感器噪声，以及质量、惯量、
 气动与推力各 10% 的不确定度。每个情形只做一次连续求值，然后打印 TAS、
 马赫数、稳态风与阵风输出、质量与推力，以及噪声通道带来的输出偏差范数。
@@ -27,27 +27,37 @@ def main() -> None:
     # 五种情形只改参数、输入或状态，因此编译一次模型即可全部覆盖。
     cfg = F16Config.default()
     model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        F16System.build("Root", cfg), target=fr.targets.numpy
+        F16System.build("Root", cfg), target=fr.targets.casadi
     )
     # 先准备标称状态、输入与参数，后面每个情形只替换其中一部分。
     x = build_initial_state(model, cfg)
     xd = model.xd.build()
     nominal_u = build_input(model, cfg.initial.control)
-    nominal_p = model.p.default()
+    nominal_p = model.to_numpy(model.p.default())
 
     # 参数按完整路径读写：p.read 取字典，改字段后再用 p.build 打回向量。
-    parameters = model.p.read(nominal_p, by="path")
+    parameters = {
+        path: model.to_numpy(value)
+        for path, value in model.p.read(nominal_p, by="path").items()
+    }
     # 稳态风取 12 m/s、来向 35°；方向以 NED 北向为基准，接口接收弧度。
     parameters["Root.wind.params::wind_speed"] = np.array([12.0])
     parameters["Root.wind.params::wind_direction"] = np.array([np.deg2rad(35.0)])
-    steady_p = model.p.build(cast(Mapping[str | VariableInfo, Any], parameters))
+    steady_p = model.to_numpy(
+        model.p.build(cast(Mapping[str | VariableInfo, Any], parameters))
+    )
 
-    parameters = model.p.read(nominal_p, by="path")
+    parameters = {
+        path: model.to_numpy(value)
+        for path, value in model.p.read(nominal_p, by="path").items()
+    }
     parameters["Root.wind.params::wind_speed"] = np.array([12.0])
     parameters["Root.wind.params::wind_direction"] = np.array([np.deg2rad(35.0)])
     # turbulence_level 打开 Dryden 紊流，四个白噪声通道驱动 u/v/w 与角速率。
     parameters["Root.wind.params::turbulence_level"] = np.array([3.0])
-    dryden_p = model.p.build(cast(Mapping[str | VariableInfo, Any], parameters))
+    dryden_p = model.to_numpy(
+        model.p.build(cast(Mapping[str | VariableInfo, Any], parameters))
+    )
     # dryden_noise 的四个分量是本步注入的标准化白噪声，量级在 0.1 到 1 之间。
     dryden_u = build_input(
         model,
@@ -55,7 +65,7 @@ def main() -> None:
         dryden_noise=np.array([0.4, -0.2, 0.3, -0.1]),
     )
     # Dryden 紊流带自己的状态，必须先推进一步才能得到有意义的阵风输出。
-    dryden_x, _, _, _ = model.discrete_fn(0.0, x, xd, dryden_u, dryden_p)
+    dryden_x = model.to_numpy(model.discrete_fn(0.0, x, xd, dryden_u, dryden_p)[0])
 
     # 传感器噪声占满 23 个输出通道，这里用 -1 到 1 的线性分布激发。
     sensor_u = build_input(
@@ -65,12 +75,17 @@ def main() -> None:
     )
 
     # 不确定度按相对比例给出：质量、气动与推力各 10%，惯量只扰动第一项。
-    parameters = model.p.read(nominal_p, by="path")
+    parameters = {
+        path: model.to_numpy(value)
+        for path, value in model.p.read(nominal_p, by="path").items()
+    }
     parameters["Root.mass::mass_unc"] = np.array([0.10])
     parameters["Root.mass::inertia_unc"] = np.array([0.10, 0.0, 0.0, 0.0, 0.0, 0.0])
     parameters["Root.aero::coefficient_unc"] = np.array([0.10, 0.0, 0.0, 0.0, 0.0, 0.0])
     parameters["Root.propulsion::thrust_unc"] = np.array([0.10])
-    uncertain_p = model.p.build(cast(Mapping[str | VariableInfo, Any], parameters))
+    uncertain_p = model.to_numpy(
+        model.p.build(cast(Mapping[str | VariableInfo, Any], parameters))
+    )
 
     # 五个情形共享同一份初值；Dryden 使用上一步推进后的状态。
     cases = [
@@ -86,17 +101,25 @@ def main() -> None:
         output = model.y.read(y, by="path")
         # 输出都用完整路径读取：Root::tas、Root::wind_steady 等。
         print(f"{label}:")
-        print("  TAS/mach:", output["Root::tas"], output["Root::mach"])
+        print(
+            "  TAS/mach:",
+            model.to_numpy(output["Root::tas"]),
+            model.to_numpy(output["Root::mach"]),
+        )
         print(
             "  steady/gust wind:",
-            output["Root::wind_steady"],
-            output["Root::wind_gust"],
+            model.to_numpy(output["Root::wind_steady"]),
+            model.to_numpy(output["Root::wind_gust"]),
         )
-        print("  mass/thrust:", output["Root::mass"], output["Root::thrust_force"])
+        print(
+            "  mass/thrust:",
+            model.to_numpy(output["Root::mass"]),
+            model.to_numpy(output["Root::thrust_force"]),
+        )
         # y 与 clean_y 之差即噪声通道的总偏差，用二范数汇总成一个数。
         print(
             "  sensor delta norm:",
-            np.linalg.norm(output["Root::y"] - output["Root::clean_y"]),
+            np.linalg.norm(model.to_numpy(output["Root::y"] - output["Root::clean_y"])),
         )
 
 

@@ -36,13 +36,16 @@ SymbolArrayT = TypeVar("SymbolArrayT")
 if TYPE_CHECKING:
     import casadi as ca
     import jax
+    import torch
 
+    type TorchArray = torch.Tensor
     type JaxArray = jax.Array
     type CasadiArray = ca.SX | ca.DM | ca.MX
     type CasadiDMArray = ca.DM
     type CasadiSXArray = ca.SX
     type CasadiMXArray = ca.MX
 else:
+    type TorchArray = Any
     type JaxArray = Any
     type CasadiArray = Any
     type CasadiDMArray = Any

@@ -80,7 +80,10 @@ def test_constant_gravity_compiles() -> None:
         model.p.build(),
     )
 
-    np.testing.assert_allclose(model.y.read(y)["g_ned"], [0.0, 0.0, 9.80665])
+    np.testing.assert_allclose(
+        model.to_numpy(model.y.read(y)["g_ned"]).reshape(-1),
+        [0.0, 0.0, 9.80665],
+    )
 
 
 def test_quaternion_and_matrix_rigid_body_trajectories_match() -> None:
@@ -169,8 +172,10 @@ def test_state_space_compiles() -> None:
     )
     xdot, _, y, _ = model.continuous_fn(np.array([0.0]), x, model.xd.build(), u, p)
 
-    np.testing.assert_allclose(model.xdot.read(xdot)["x"], [2.0, -7.5])
-    np.testing.assert_allclose(model.y.read(y)["y"], [1.0])
+    np.testing.assert_allclose(
+        model.to_numpy(model.xdot.read(xdot)["x"]).reshape(-1), [2.0, -7.5]
+    )
+    np.testing.assert_allclose(model.to_numpy(model.y.read(y)["y"]).reshape(-1), [1.0])
 
 
 def _assert_discrete_defaults[ArrayT](model: fr.CompiledModel[ArrayT]) -> None:
@@ -332,7 +337,9 @@ def test_memory_and_delay_keep_zero_default_when_config_value_is_none() -> None:
     model = _compile(Sys.build("Sys"))
     initial = model.xd.build()
     discrete_states = model.xd.read(initial, by="path")
-    np.testing.assert_allclose(discrete_states["Root.memory::mem"], [0.0, 0.0])
+    np.testing.assert_allclose(
+        model.to_numpy(discrete_states["Root.memory::mem"]).reshape(-1), [0.0, 0.0]
+    )
     np.testing.assert_allclose(
         discrete_states["Root.delay::buffer"], [[0.0, 0.0], [0.0, 0.0]]
     )
@@ -380,12 +387,12 @@ def test_wind_blocks_compose_with_scalar_inputs() -> None:
         model.p.build(),
     )
     output = model.y.read(y)
-    assert np.isfinite(output["wind"]).all()
-    assert output["wind"].shape == (3,)
-    np.testing.assert_allclose(
-        output["wind"], [0.0, 10.0 * output["shear"][0], 0.0], atol=1e-12
-    )
-    assert output["shear"].shape == (1,)
+    wind = model.to_numpy(output["wind"]).reshape(-1)
+    shear_value = model.to_numpy(output["shear"]).reshape(-1)
+    assert np.isfinite(wind).all()
+    assert wind.shape == (3,)
+    np.testing.assert_allclose(wind, [0.0, 10.0 * shear_value[0], 0.0], atol=1e-12)
+    assert shear_value.shape == (1,)
 
     _, _, y_crosswind, _ = model.continuous_fn(
         np.array([0.0]),
@@ -402,8 +409,8 @@ def test_wind_blocks_compose_with_scalar_inputs() -> None:
         model.p.build(),
     )
     np.testing.assert_allclose(
-        model.y.read(y_crosswind)["wind"],
-        [-10.0 * output["shear"][0], 0.0, 0.0],
+        model.to_numpy(model.y.read(y_crosswind)["wind"]).reshape(-1),
+        [-10.0 * shear_value[0], 0.0, 0.0],
         atol=1e-12,
     )
 
@@ -460,9 +467,13 @@ def test_dryden_compiles_with_standard_matlab_style_outputs() -> None:
         ),
         model.p.build(),
     )
-    np.testing.assert_allclose(model.y.read(y)["gust"], np.zeros(3))
-    np.testing.assert_allclose(model.y.read(y)["omega"], np.zeros(3))
-    np.testing.assert_allclose(np.asarray(xdot), np.zeros(model.n_xdot))
+    np.testing.assert_allclose(
+        model.to_numpy(model.y.read(y)["gust"]).reshape(-1), np.zeros(3)
+    )
+    np.testing.assert_allclose(
+        model.to_numpy(model.y.read(y)["omega"]).reshape(-1), np.zeros(3)
+    )
+    np.testing.assert_allclose(model.to_numpy(xdot).reshape(-1), np.zeros(model.n_xdot))
 
     directed_state = model.x.build(
         {

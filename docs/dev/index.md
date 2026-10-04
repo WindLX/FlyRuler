@@ -20,7 +20,7 @@ flowchart TB
   model --> std
 ```
 
-Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第二套建模图；Rust 侧负责模型、IR、编译与诊断；FFI 只暴露入口，不承载算法；Python 侧的后端 lowering 与代码生成把编译计划变成 NumPy、CasADi 或 JAX 上的函数；`fly_ruler_std` 用 core 的 Signal 操作搭建可复用的 Block、工程函数和运行设施。改一处实现之前，先确认它属于哪一层——跨层的捷径通常会在某个后端上暴露出来。
+Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第二套建模图；Rust 侧负责模型、IR、编译与诊断；FFI 只暴露入口，不承载算法；Python 侧的后端 lowering 与代码生成把编译计划变成 NumPy、CasADi、JAX 或可选 PyTorch 上的函数；`fly_ruler_std` 用 core 的 Signal 操作搭建可复用的 Block、工程函数和运行设施。改一处实现之前，先确认它属于哪一层——跨层的捷径通常会在某个后端上暴露出来。
 
 ## 从哪里开始
 

@@ -58,7 +58,7 @@ CasADi 流以 MX 短路条件调用包裹积分图，并在 SX 组合中保留�
 
 ## 单次 batch 的形状
 
-`BatchModel` 是固定大小 native batch ABI。每次调用输入 `(B, D)`，其中 `B == batch_size` 且 `D` 是对应空间扁平维数；模型时间 `t0` 是共享标量，不能传 `(B,)` 时间数组。结果同样是一次调用的一组值 `(B, D_out)`。batch variable view 用 `(B, *dim)` 输入路径值，再按每行行优先展平为 `(B, D)`；标量模型 ABI 仍是 `(D,)`。
+`BatchModel` 规定固定批大小的调用 ABI，native 与 Torch 两条路径共用同一形状约定。`x`、`xd` 逐行给出 `(B, D)`，其中 `B == batch_size` 且 `D` 是对应空间扁平维数；`u`、`p` 接受共享的一行 `(D,)` 或逐行 `(B, D)`，共享行在调用前按行展开。模型时间 `t0` 接受共享标量或逐行 `(B, 1)`，不接受 `(B,)`。结果同样是一次调用的一组值 `(B, D_out)`。batch variable view 用 `(B, *dim)` 输入路径值，再按每行行优先展平为 `(B, D)`；标量模型 ABI 仍是 `(D,)`。native 批大小由 `NativeBatchTarget` 固定在编译 provenance 和 artifact 中；Torch 的 `TorchModel.batched(batch_size=B)` 是运行期视图，复用标量编译函数，换 `B` 不重新编译，provenance 记为 `python_batch`，批量结果保持自动微分依赖。
 
 可变时长流在两条 ABI 上各有一种形状规则。标量 `flow_fn` 的起点时间与时长都必须是标量，多元素数组会被拒绝；结果为 `(n_x,)`。批量 `flow_fn` 的起点时间可以是共享标量，也可以是逐行 `(B, 1)`；时长严格为 `(B, 1)`，不接收 `(B,)` 或标量时长，零行按行恒等；结果为 `(B, n_x)`。原生标量入口与批量入口分别校验这些形状，共享标量起点会被所有行复用，逐行起点不会被首行广播。
 

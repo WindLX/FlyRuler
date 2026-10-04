@@ -1,4 +1,4 @@
-"""生成 NumPy、CasADi 与 JAX 代码时各算子的能力声明。
+"""生成 NumPy、CasADi、JAX 与 Torch 代码时各算子的能力声明。
 
 元数据推断回答表达式在结构上是否有意义，本模块回答的是另一个问题：某个数值
 后端能否保持它的值与导数语义。校验发生在渲染源码之前，因此不支持的算子会带上
@@ -13,7 +13,7 @@ from typing import Literal
 from .._core import PyCompiledPlan, PyExecutionSlice, PyExprNode, PyJacobianPlan
 from .errors import BackendCapabilityError
 
-type PythonBackendName = Literal["numpy", "casadi", "jax"]
+type PythonBackendName = Literal["numpy", "casadi", "jax", "torch"]
 
 # 这份列表刻意逐项重复书写，而不是由「全部已注册运算
 # 减去不支持的运算」推导得出。新增 Rust 运算却未确定其后端
@@ -121,6 +121,9 @@ _UNSUPPORTED: dict[PythonBackendName, dict[str, str]] = {
     "jax": {
         "custom_call": "Python function objects cannot be persisted in SystemIR",
     },
+    "torch": {
+        "custom_call": "Python function objects cannot be persisted in SystemIR",
+    },
     "casadi": {
         "custom_call": "Python function objects cannot be persisted in SystemIR",
         "argmax": "CasADi SX has no argmax operation with NumPy semantics",
@@ -147,7 +150,7 @@ def validate_backend_capabilities(
     Args:
         plan: 已编译的模型计划，遍历其中每个 block 的状态输出、输入输出、
             动力学、下一步、约束与 effect 表达式。
-        backend: 目标后端名，可选 `"numpy"`、`"casadi"` 或 `"jax"`。
+        backend: 目标后端名，可选 `"numpy"`、`"casadi"`、`"jax"` 或 `"torch"`。
         slices: 指定时仅校验这些活执行根；None 表示校验完整计划。
         jacobian_plans: 实际保留的雅可比查询。
 

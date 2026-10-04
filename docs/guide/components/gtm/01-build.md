@@ -8,7 +8,7 @@ GTM 把配置与系统分开构造：`GTMConfig` 负责按尺度与构型派生�
 
 <<< @/../models/fr_gtm/examples/simulate.py#01-build-1
 
-`GTMConfig.default()` 生成全尺寸、光洁构型的配置，`fr.targets.numpy` 选 NumPy 后端，`integrator="rk4"` 与 `dt=0.01` 是编译期设置。这段代码在 `just example-simulate` 里接着推进 100 步。
+`GTMConfig.default()` 生成全尺寸、光洁构型的配置，省略 `target` 时使用 CasADi 后端，`integrator="rk4"` 与 `dt=0.01` 是编译期设置。这段代码在 `just example-simulate` 里接着推进 100 步。
 
 ## 选择尺度与构型
 

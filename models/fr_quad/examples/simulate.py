@@ -29,9 +29,9 @@ def main() -> None:
     # config.toml 提供质量、气动、旋翼与地面参数，同一份 cfg 同时驱动构建与初值装配。
     root = Path(__file__).resolve().parent.parent
     cfg = load_config(root / "config.toml")
-    # 用 RK4、dt=0.01 s 编译 NumPy 后端；目标显式指定，示例不依赖 CasADi 或 JAX。
+    # 用 RK4、dt=0.01 s 编译 CasADi 后端。
     model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        QuadSystem.build("Root", cfg), target=fr.targets.numpy
+        QuadSystem.build("Root", cfg), target=fr.targets.casadi
     )
     # altitude_agl_m 是最低接地点到地面的间隙，1.0 m 表示略微离地起算。
     x = build_initial_state(model, cfg, altitude_agl_m=1.0)
@@ -65,8 +65,8 @@ def main() -> None:
     # y.read(by="path") 把扁平数值向量还原为完整路径到分量的映射。
     output = model.y.read(y, by="path")
     print("saved: results/quad_nominal/simulation.parquet")
-    print("final pos_ned:", output["Root::pos_ned"])
-    print("final vel_ned:", output["Root::vel_ned"])
+    print("final pos_ned:", model.to_numpy(output["Root::pos_ned"]))
+    print("final vel_ned:", model.to_numpy(output["Root::vel_ned"]))
 
 
 # #endregion quad-1

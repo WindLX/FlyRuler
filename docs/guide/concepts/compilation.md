@@ -1,6 +1,6 @@
 # 编译与后端
 
-编译把声明期的模型 IR 变成某个数值后端上的可执行函数，并决定产物写到哪里、要不要复用缓存。读完这页你会知道 `CompilerSpec` 每个字段的含义与默认值，三个后端各自的行为边界，以及编译失败时该先看什么。
+编译把声明期的模型 IR 变成某个数值后端上的可执行函数，并决定产物写到哪里、要不要复用缓存。读完这页你会知道 `CompilerSpec` 每个字段的含义与默认值，四个后端各自的行为边界，以及编译失败时该先看什么。
 
 ## 编译的三个阶段
 
@@ -37,19 +37,36 @@ model = fr.Compiler(spec).compile(builder, target=fr.targets.numpy)
 | `color` | `True` | 只影响终端输出着色 |
 | `prune_unused` | `True` | 是否按执行入口裁掉不可达的表达式根；见下面的[依赖裁切](#依赖裁切) |
 
-`CompilerSpec` 不选择 backend。`Compiler.compile(builder)` 默认使用 NumPy；显式指定时用 `target=fr.targets.numpy`、`fr.targets.casadi` 或 `fr.targets.jax`。配置构造时会检查 `so3_integrator`、`cache_policy`、`verbosity` 的枚举值、`color` 类型以及 `prune_unused` 是否为 `bool`（不是则抛 `TypeError`）；积分方法与步长的可用性由后续编译阶段判定。
+`CompilerSpec` 不选择 backend。`Compiler.compile(builder)` 默认使用 CasADi；显式指定时用 `target=fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` 或 `fr.targets.torch`。配置构造时会检查 `so3_integrator`、`cache_policy`、`verbosity` 的枚举值、`color` 类型以及 `prune_unused` 是否为 `bool`（不是则抛 `TypeError`）；积分方法与步长的可用性由后续编译阶段判定。
 
-## 三个后端
+## 四个后端
 
 | 编译目标 | 生成模型类型 | 运行数组类型 | 需要安装 |
 | --- | --- | --- | --- |
 | `fr.targets.numpy` | `CompiledModel` | `numpy.ndarray` | 无，随 `fly-ruler` 一起安装 |
 | `fr.targets.casadi` | `CasadiModel` | CasADi `DM` | CasADi 随 `fly-ruler` 安装 |
 | `fr.targets.jax` | `CompiledModel` | JAX 设备数组 | 可选依赖：`uv sync --extra jax` |
+| `fr.targets.torch` | `TorchModel` | `torch.Tensor` | 可选依赖：`uv sync --extra torch` |
 
-`fr.backends` 是 backend 实现及其运行时操作的命名空间；编译目标由 `fr.targets` 提供。未安装可选 JAX 时，使用 JAX 目标会报告安装错误，不会回退到其他后端。
+`fr.backends` 是 backend 实现及其运行时操作的命名空间；编译目标由 `fr.targets` 提供。未安装可选 JAX 或 PyTorch 时，使用对应目标会报告安装错误，不会回退到其他后端。
 
-同一份声明可以分别编译到三个目标。数值结果按后端原生数组返回；用 `model.to_numpy(value)` 显式转为宿主 NumPy 数组后可进行跨后端比较。这个转换不会恢复已丢失的精度：JAX 若先以 float32 计算，即使转成 NumPy float64 数组，低位信息也不会回来。
+同一份声明可以分别编译到不同目标。数值结果按后端原生数组返回；用 `model.to_numpy(value)` 显式转为宿主 NumPy 数组后可进行跨后端比较。这个转换不会恢复已丢失的精度：JAX 若先以 float32 计算，即使转成 NumPy float64 数组，低位信息也不会回来。
+
+## PyTorch 后端：设备、精度与可微执行
+
+与 JAX 的进程级配置不同，PyTorch 的设备与精度写在编译目标上，只作用于这一个模型：
+
+```python
+model = fr.Compiler(spec).compile(builder, target=fr.targets.TorchTarget(device="cuda", dtype="float64"))
+```
+
+`fr.targets.torch` 是 `TorchTarget()` 的简写，等价于 CPU、float32。`TorchTarget` 的 `dtype` 只接受 `"float32"` 与 `"float64"`，`device` 接受 PyTorch 设备字符串（`"cpu"`、`"cuda"`、`"cuda:1"`）。同一进程可以同时持有 CPU/float32 与 CUDA/float64 的模型，互不影响；设备与精度进入产物缓存键，加载产物时请求的目标必须与保存时一致。
+
+生成的模型走 eager 执行：`discrete_fn` 等函数的返回值是普通 `torch.Tensor`，保留自动微分依赖，可以直接接 `torch.autograd.grad`、`torch.func.jacrev` 做外层求导，不需要 `torch.compile`。`model.to_numpy(...)` 是所有权边界：先 `detach()` 断开计算图再同步到主机，所以记录与断言不会意外持有梯度；需要梯度时继续使用后端原生张量。
+
+批量执行用统一视图：`model.batched(batch_size=B)` 返回固定批大小的 `BatchModel`，复用同一份编译函数，每个模型实例占一行。`x`、`xd` 逐行给出 `(B, D)`；`u`、`p` 可以给共享的一行或逐行 `(B, D)`；`t0` 接受共享标量或逐行 `(B, 1)`。批大小只是视图参数，换 `B` 不需要重新编译，也不触发 PyTorch 侧重编译。native 批量扩展（`NativeBatchTarget`）走的是另一条路：批大小固定在编译产物里，执行在 C++ 扩展上，二者按需要选择。
+
+想在自己的机器上对比各后端的构图、冷编译、缓存命中与热运行成本，可以运行仓库自带的 `packages/fly_ruler/scripts/benchmark_backends.py`：它在同一份 RK4 模型上测量，PyTorch 热运行关闭梯度并同步 CUDA，输出 JSON 里带上平台与库版本。这些是普通 Linux 计时，只用于同机比较，不是实时系统的 WCET 保证。
 
 ## JAX 的进程级配置
 

@@ -61,7 +61,10 @@ def evaluate(
     _, _, y, _ = model.continuous_fn(
         0.0, model.x.build(), model.xd.build(), u, model.p.build()
     )
-    return model.y.read(y, by="path")
+    return {
+        path: model.to_numpy(value)
+        for path, value in model.y.read(y, by="path").items()
+    }
 
 
 def test_ground_config_rejects_invalid_wheels() -> None:
@@ -141,9 +144,9 @@ def test_spring_closing_damping_and_force_cap() -> None:
         velocity_body=np.array([0.0, 0.0, 1.0]),
     )
     capped = evaluate(model, position_down=0.0)
-    np.testing.assert_allclose(static["Root::normal_forces"], [100.0])
-    np.testing.assert_allclose(closing["Root::normal_forces"], [200.0])
-    np.testing.assert_allclose(capped["Root::normal_forces"], [250.0])
+    np.testing.assert_allclose(static["Root::normal_forces"].reshape(-1), [100.0])
+    np.testing.assert_allclose(closing["Root::normal_forces"].reshape(-1), [200.0])
+    np.testing.assert_allclose(capped["Root::normal_forces"].reshape(-1), [250.0])
 
 
 def test_rolling_resistance_is_smaller_than_lateral_friction() -> None:

@@ -195,7 +195,7 @@ def build_initial_state(
         ir = cast(fr.PyIrBuilder, QuadSystem(cfg, name="Root"))
         model = fr.Compiler(
             fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(ir, target=fr.targets.numpy)
+        ).compile(ir, target=fr.targets.casadi)
         x0 = build_initial_state(model, cfg, altitude_agl_m=1.0)
         ```
     """
@@ -222,7 +222,7 @@ def build_initial_state(
         ]
     )
     initial_rpm = cfg.initial_rpm if motor_rpm is None else motor_rpm
-    return np.asarray(
+    return model.to_numpy(
         model.x.build(
             {
                 "Root.rb::pos_ned": np.array([0.0, 0.0, position_down]),
@@ -231,6 +231,5 @@ def build_initial_state(
                 "Root.rb::omega_body": np.zeros(3),
                 "Root.rotor::motor_rpms": np.full(4, initial_rpm, dtype=np.float64),
             }
-        ),
-        dtype=np.float64,
-    )
+        )
+    ).reshape(-1)

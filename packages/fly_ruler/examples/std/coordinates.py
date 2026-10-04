@@ -1,8 +1,8 @@
 """坐标与导航转换：机体/气动/NED/地理坐标之间的公开函数。
 
 运行：``python packages/fly_ruler/examples/std/coordinates.py
-[--backend numpy|casadi|jax]``，默认跑 numpy；casadi 与 jax 需要可选依赖。
-预期：打印「坐标函数验证通过（numpy）：气动角、航迹、BODY/NED、WGS-84 局部坐标；
+[--backend numpy|casadi|jax]``，默认跑 casadi；jax 需要可选依赖。
+预期：打印「坐标函数验证通过（casadi）：气动角、航迹、BODY/NED、WGS-84 局部坐标；
 参考点=[45.0, -75.0, 120.0]°/m，NED 位移=[300.0, -120.0, 50.0] m」。
 
 本示例把 ``fly_ruler_std.libs.coordinates`` 的纯函数包成一个 Block，
@@ -288,7 +288,7 @@ def run(backend: BackendName, output: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--backend", choices=("numpy", "casadi", "jax"), default="numpy"
+        "--backend", choices=("numpy", "casadi", "jax"), default="casadi"
     )
     parser.add_argument("--output", type=Path, help="编译缓存目录；省略时自动清理")
     args = parser.parse_args()

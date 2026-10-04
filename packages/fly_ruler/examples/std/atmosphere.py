@@ -1,10 +1,10 @@
 """编译大气 Block，逐字段验证 atmos76 返回的 AtmResult。
 
 运行：``python packages/fly_ruler/examples/std/atmosphere.py
-[--backend numpy|casadi|jax|all]``，默认只跑 numpy。
-预期：打印「numpy：0 m 与 5000 m 的 AtmResult 八字段验证通过；
+[--backend numpy|casadi|jax|all]``，默认只跑 casadi。
+预期：打印「casadi：0 m 与 5000 m 的 AtmResult 八字段验证通过；
 rho(0)=1.225000018 kg/m³, p(5000)=54048.262 Pa」以及输出目录。
-选择 casadi 或 jax 后端需要对应的可选依赖，缺失时在编译阶段报错。
+选择 jax 后端需要 CPU JAX，缺失时在编译阶段报错。
 
 海拔单位是米，几何高度会被库裁剪到 0–11000 m；输出全部为 SI，
 密度 kg/m³、压强 Pa、温度 K、声速 m/s，四个比值相对海平面基准且无量纲。
@@ -206,7 +206,7 @@ def main() -> None:
     parser.add_argument(
         "--backend",
         choices=("numpy", "casadi", "jax", "all"),
-        default="numpy",
+        default="casadi",
         help="执行后端；all 按 NumPy、CasADi、CPU JAX 顺序运行。",
     )
     parser.add_argument(

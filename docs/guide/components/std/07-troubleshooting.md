@@ -46,7 +46,7 @@
 | --- | --- | --- |
 | 列名对不上 | 列按完整路径生成 | 用同一个模型回读；路径形如 `Root.plant::state` |
 | `Loader` 取到空 | `filename` 与 `save(...)` 不一致，或过滤区间过窄 | 对齐名字，放宽 `time_range` / `batch_id` |
-| 类型不对 | 记录的是后端数组 | 记录前先 `model.to_numpy(...)` |
+| 类型不对 | 传入的值不属于该模型的后端 | `DM`、JAX 数组与 PyTorch 张量都可直接记录，无需先转换 |
 | 异步记录丢尾部 | 队列还在写 | 退出前 `await flush()` 与 `await close()` |
 | `record_nowait` 总是 `False` | 队列满 | 用 `await record(...)` 落一次，或调大队列 / 改 `drop_policy` |
 | 批量形状报错 | 批量数组形状是 `(batch, steps, dim)` | 按该形状构造 `x`/`y`/`u` /`p` |

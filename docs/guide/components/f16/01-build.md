@@ -12,7 +12,7 @@ from fr_f16 import F16Config, F16System
 cfg = F16Config.default()
 builder = F16System.build("Root", cfg)
 model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    builder, target=fr.targets.numpy
+    builder
 )
 ```
 
@@ -41,7 +41,7 @@ model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
 | --- | --- | --- |
 | `integrator` | `"rk4"`、`"euler"` 等 | 连续状态的积分方法，步长由 `dt` 决定 |
 | `dt` | 秒 | 每次推进的时间步长，噪声与记录频率都按它对齐 |
-| `target` | `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` | 生成的后端源码；配平与线性化需要 CasADi |
+| `target` | 默认 CasADi；也可显式选 `numpy`、`casadi`、`jax` 或 `torch` | 生成的后端源码；配平与线性化需要 CasADi |
 | `artifact_dir` | 路径 | 产物落盘位置，默认在模型目录下的 `build/flyruler` |
 
 F-16 的后端比较示例在需要匹配高精度参考时会配置 x64。JAX 默认使用 float32，FlyRuler 不会自动开启 x64；只有需要 float64 时，才在首次导入 JAX 前显式配置运行策略：

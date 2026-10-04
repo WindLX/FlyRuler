@@ -92,7 +92,7 @@ pos_ned = loader.get_y("Root::pos_ned")
 | --- | --- |
 | `discrete_fn` 与 `continuous_fn` 的返回 | 前者四位分别是新状态、新离散状态、输出与 effects；后者第一位是导数，不是新状态 |
 | 时间参数 | 第一个参数是当前时间，记录时的第二个参数才是步末时间，两者差一个 `dt` |
-| 记录前转换类型 | CasADi 的 DM 或 JAX 数组要先转成 NumPy，`Recorder` 才能写入 |
+| 记录前转换类型 | `Recorder` 接受 DM、JAX 数组和 Tensor，在记录边界转换为主机 NumPy；求导时保留原生 Tensor |
 | 回读用同一个模型 | `Loader` 需要编译后的 `model` 才能把列名映射回路径 |
 | 忘记传 `xd` | 即使模型没有离散状态，也要把 `model.xd.build()` 的结果按签名传入 |
 

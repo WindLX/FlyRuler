@@ -6,7 +6,7 @@ FlyRuler 让你用 Python 声明飞行器的动力学、执行机构与传感器
 
 ```mermaid
 flowchart LR
-  declare["@fr.block / @fr.system<br/>声明信号与方程"] --> compile["Compiler<br/>编译到 NumPy / CasADi / JAX"]
+  declare["@fr.block / @fr.system<br/>声明信号与方程"] --> compile["Compiler<br/>编译到 NumPy / CasADi / JAX / Torch"]
   compile --> step["discrete_fn<br/>按 dt 推进状态"]
   step --> record["Recorder<br/>写入 Parquet"]
   record --> inspect["Loader / Plot / Graph<br/>回读与检查"]
@@ -32,7 +32,7 @@ flowchart LR
 
 | 组件 | 负责什么 |
 | --- | --- |
-| [core](components/core.md) | 声明式建模 DSL、Rust IR 与编译器、NumPy / CasADi / JAX 后端与代码生成 |
+| [core](components/core.md) | 声明式建模 DSL、Rust IR 与编译器、NumPy / CasADi / JAX / Torch 后端与代码生成 |
 | [std](components/std.md) | 可复用的标准 Block、工程函数、配平、线性化、仿真循环与记录回读 |
 | [graph](components/graph.md) | 只读编译产物的模型拓扑浏览器 `fr-graph` |
 | [plot](components/plot.md) | 只读落盘 Parquet 的结果查询与曲线工作区 `fr-plot` |

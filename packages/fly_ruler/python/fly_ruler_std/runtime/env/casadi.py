@@ -88,7 +88,9 @@ class CasADiVectorizedEnv(FlyRulerVectorizedEnv[NumpyArray]):
                 f"num_envs {num_envs}"
             )
         native_compiler = Compiler() if compiler is None else compiler
-        native_model: BatchModel = native_compiler.convert(model, target=native_target)
+        native_model: BatchModel[NumpyArray] = native_compiler.convert(
+            model, target=native_target
+        )
         super().__init__(
             batch_runtime(
                 native_model,

@@ -72,6 +72,27 @@
 
 CasADi 后端额外提供 `model.sx` 与 `model.mx` 两个符号视图：它们的 `x` / `u` / `p` 视图可以 build 出 `ca.SX.sym(...)` / `ca.MX.sym(...)` 符号量，再调用同一套 `discrete_fn` / `continuous_fn` / `constrain_fn` / `flow_fn`，用来做线性化、求解器集成或把它嵌进更大的 CasADi 图。`model.functions` 与 `model.function_set` 则给出更底层的函数对象（`numeric`、`sx`、`mx`、`continuous`、`constrain`、`discrete`、`flow`）。
 
+## PyTorch 模型的求导与批量视图
+
+PyTorch 后端（`fr.targets.torch` 或 `fr.targets.TorchTarget(device=..., dtype=...)`）的返回值是普通 `torch.Tensor`，保留自动微分依赖。连续多步推进、`fr.jacobian` 声明的系统 Jacobian 与插值表都参与计算图，因此可以在模型外面直接接 PyTorch 自己的求导工具，不需要 `torch.compile`。`fr.targets.torch` 默认 CPU、float32；下面的例子要拿 float64 梯度，所以显式用 `TorchTarget(dtype="float64")` 编译，而不是沿用本章开头的 CasADi 模型：
+
+```python
+import torch
+import fly_ruler_core as fr
+
+model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
+    SpringMassSystem.build("Root"), target=fr.targets.TorchTarget(dtype="float64")
+)
+force = torch.tensor([1.5], dtype=torch.float64, requires_grad=True)
+result = model.discrete_fn(0.0, model.x.build(), model.xd.build(), force, model.p.default())
+torch.autograd.backward(result.y.sum())  # 多分量输出先聚合成标量
+print(force.grad)  # 输出对 `Root::force` 的梯度
+```
+
+`model.to_numpy(...)` 会先断开计算图再同步到主机，所以记录与断言不会意外持有梯度；需要梯度时继续使用后端原生张量。
+
+需要一次推进多份样本时，用 `model.batched(batch_size=B)` 得到固定批大小的批量视图：它复用同一份编译函数，每个模型实例占一行。`x`、`xd` 按 `(B, *dim)` 逐行给出；`u`、`p` 可以给共享的一行 `(D,)`，也可以逐行 `(B, D)`；`t0` 接受共享标量或逐行 `(B, 1)`。批大小只是视图参数，换 `B` 不重新编译；PyTorch 视图保持自动微分依赖，整批结果可以一起对外层参数求导。native 批量扩展（`NativeBatchTarget`）是另一条路：批大小固定在编译产物里，执行在 C++ 扩展上，按需要选择。
+
 ## 边界与常见坑
 
 | 现象 | 先查什么 |
@@ -83,6 +104,8 @@ CasADi 后端额外提供 `model.sx` 与 `model.mx` 两个符号视图：它们�
 | 返回的数组类型不对 | 各后端数组类型不同，用 `model.to_numpy(...)` 转成宿主 NumPy 再断言或画图 |
 | 不知道跑的是哪份产物 | 看 `model.provenance`（kind/backend/key）与 `model.artifact`、`model.inspect` |
 | 需要符号量 | 用 CasADi 后端的 `model.sx` / `model.mx` 视图，不要对数值数组做符号运算 |
+| PyTorch 梯度丢失 | 中间经过 `to_numpy(...)` 会断开计算图；求导路径上保持原生张量 |
+| 批量视图形状报错 | `x` / `xd` 逐行 `(B, D)`，`u` / `p` 可共享一行或逐行，`t0` 是标量或 `(B, 1)`；换 `B` 用 `batched(batch_size=...)` 重新取视图即可 |
 
 ## 这一章用到的 API
 

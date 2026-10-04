@@ -38,7 +38,15 @@ uv add "fly-ruler[jax-cuda12]"    # 有对应 CUDA 驱动的机器
 
 安装 JAX extras 不会启用 x64。JAX 默认使用 float32，FlyRuler 也不会自动打开 x64；只有需要 float64 时，才在首次导入 JAX 前通过 `fr.configure_jax_runtime(fr.JaxRuntimePolicy(enable_x64=True))` 显式开启，配置细节见[编译与后端](concepts/compilation.md)。
 
-可选的 extras 还有 `jax-cuda13` 与 `all`（`packages/fly_ruler/pyproject.toml:27-31`）。装好后确认两个导入名都在：
+要用 PyTorch 后端时加 `torch` extras：
+
+```bash
+uv add "fly-ruler[torch]"
+```
+
+PyTorch 的设备与精度写在编译目标上，随模型走，不需要进程级配置；CPU 与 CUDA、float32 与 float64 都支持，见[编译与后端](concepts/compilation.md)。
+
+可选的 extras 还有 `jax-cuda13` 与 `all`（`packages/fly_ruler/pyproject.toml:28-32`），其中 `all` 同时包含 CPU JAX 与 PyTorch。装好后确认两个导入名都在：
 
 ```bash
 python -c "import fly_ruler_core, fly_ruler_std"
@@ -54,6 +62,7 @@ python -c "import fly_ruler_core, fly_ruler_std"
 | --- | --- |
 | `just setup` | 根 `.venv`、`fly-ruler` 必需依赖与开发工具（mypy、pytest、ruff、griffe、maturin） |
 | `just setup jax` | 上者加 CPU 版 JAX，`fr.Compiler` 的 JAX 后端可用 |
+| `just setup torch` | 上者加 PyTorch，`fr.Compiler` 的 PyTorch 后端可用 |
 | `just setup-dev` | 工作区全部 Python 成员、CPU JAX、Graph/Plot 前端依赖与文档站依赖，适合跨包开发 |
 
 `just setup jax` 是跟着本手册运行示例时最常用的一个：示例要在 NumPy、CasADi、CPU JAX 三个后端上跑同一个模型，缺少 JAX 时会直接报 `Backend 'jax' is not available`。
@@ -77,11 +86,12 @@ just setup jax
 
 ### 选择可选能力
 
-需要模型或强化学习时再显式追加 extras：
+需要模型、PyTorch 或强化学习时再显式追加 extras：
 
 ```bash
 uv sync --extra models                                   # fr_quad、fr_gtm、fr_f16、fr_evtol
 uv sync --extra rl                                       # fly_ruler_rl
+uv sync --extra torch                                    # PyTorch 后端
 uv sync --extra jax --extra models                       # 需要同时装两项时全部写出
 uv sync --extra jax-cuda12                               # 有对应驱动的机器，替换 CPU JAX
 ```

@@ -53,7 +53,7 @@ def staged_output(output_dir: Path, *, overwrite: bool) -> Generator[Path, None,
 
 
 def save_model[ArrayT](
-    model: CompiledModel[ArrayT] | BatchModel,
+    model: CompiledModel[ArrayT] | BatchModel[ArrayT],
     output_dir: str | Path,
     *,
     overwrite: bool = False,
@@ -64,6 +64,7 @@ def save_model[ArrayT](
     metadata: dict[str, object] = {
         "name": model.description.name,
         "backend": model.backend.name,
+        "backend_options": dict(model.backend.options),
         "target": model.provenance.kind.value,
         "dt": settings.dt,
         "integrator": settings.integrator,
@@ -184,7 +185,15 @@ def numerical_settings(metadata: Mapping[str, object]) -> NumericalSettings:
     prune_unused = metadata.get("prune_unused")
     if not isinstance(prune_unused, bool):
         raise ValueError("Artifact has no pruning policy; recompile the model")
-    return NumericalSettings(float(dt), integrator, so3, prune_unused)
+    options = metadata.get("backend_options", {})
+    if not isinstance(options, dict) or not all(
+        isinstance(key, str) and isinstance(value, str)
+        for key, value in options.items()
+    ):
+        raise ValueError("Artifact has invalid backend options")
+    return NumericalSettings(
+        float(dt), integrator, so3, prune_unused, cast(dict[str, str], options)
+    )
 
 
 def inspect_artifact(path: str | Path) -> ArtifactInfo:
@@ -218,7 +227,7 @@ class ModelArchive:
     artifact: Artifact
     name: str
     backend: str
-    target: Literal["python", "native", "native_batch"]
+    target: Literal["python", "python_batch", "native", "native_batch"]
     batch_size: int | None
     settings: NumericalSettings
     inspection: ModelInspection
@@ -231,7 +240,7 @@ def read_model(path: str | Path) -> ModelArchive:
         raise ValueError(f"Artifact is not a runtime model: {artifact.kind}")
     if info.backend is None or info.settings is None:
         raise ValueError("Runtime artifact is missing backend or numerical settings")
-    if info.target not in ("python", "native", "native_batch"):
+    if info.target not in ("python", "python_batch", "native", "native_batch"):
         raise ValueError(f"Unknown runtime artifact target: {info.target!r}")
     if info.target in ("native", "native_batch"):
         expected = {
@@ -253,7 +262,10 @@ def read_model(path: str | Path) -> ModelArchive:
     if not isinstance(raw_ir, dict):
         raise ValueError("Artifact system IR must be an object")
     source = {}
-    if ArtifactFile.BACKEND_SOURCE in artifact.files and info.target == "python":
+    if ArtifactFile.BACKEND_SOURCE in artifact.files and info.target in (
+        "python",
+        "python_batch",
+    ):
         source[info.backend] = artifact.file(ArtifactFile.BACKEND_SOURCE).read_text()
     inspection = ModelInspection(
         raw_plan=plan,
@@ -273,8 +285,8 @@ def read_model(path: str | Path) -> ModelArchive:
         artifact,
         info.name,
         info.backend,
-        cast(Literal["python", "native", "native_batch"], info.target),
-        info.batch_size if info.target == "native_batch" else None,
+        cast(Literal["python", "python_batch", "native", "native_batch"], info.target),
+        info.batch_size if info.target in ("native_batch", "python_batch") else None,
         info.settings,
         inspection,
     )

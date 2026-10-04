@@ -16,7 +16,7 @@ def check_compiler_target_types(source: fr.PyIrBuilder) -> None:
     spec = fr.CompilerSpec(prune_unused=False)
     assert_type(spec.prune_unused, bool)
     compiler = fr.Compiler(spec)
-    assert_type(compiler.compile(source), CompiledModel[NumpyArray])
+    assert_type(compiler.compile(source), CasadiModel)
     numpy_model = compiler.compile(source, target=fr.targets.numpy)
     assert_type(numpy_model, CompiledModel[NumpyArray])
     assert_type(numpy_model.optimization, OptimizationReport)
@@ -28,7 +28,8 @@ def check_compiler_target_types(source: fr.PyIrBuilder) -> None:
     assert_type(casadi_model, CasadiModel)
     assert_type(compiler.compile(source, target=fr.targets.NativeTarget()), NativeModel)
     assert_type(
-        compiler.compile(source, target=fr.targets.NativeBatchTarget(1)), BatchModel
+        compiler.compile(source, target=fr.targets.NativeBatchTarget(1)),
+        BatchModel[NumpyArray],
     )
     custom_backend: Backend[NDArray[np.float64]] = fr.backends.numpy
     custom_target: fr.targets.PythonTarget[NDArray[np.float64]] = (
@@ -43,7 +44,7 @@ def check_compiler_target_types(source: fr.PyIrBuilder) -> None:
     )
     assert_type(
         compiler.convert(casadi_model, target=fr.targets.NativeBatchTarget(1)),
-        BatchModel,
+        BatchModel[NumpyArray],
     )
     assert_type(
         compiler.export(
@@ -81,5 +82,5 @@ def check_compiler_target_types(source: fr.PyIrBuilder) -> None:
     )
     assert_type(
         compiler.load(Path("bundle"), target=fr.targets.NativeBatchTarget(1)),
-        BatchModel,
+        BatchModel[NumpyArray],
     )

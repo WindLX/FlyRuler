@@ -14,7 +14,6 @@ from typing import Generic, TypeVar, cast, overload
 import numpy as np
 import polars as pl
 from fly_ruler_core import CompiledModel
-from fly_ruler_core.runtime.backend import NumpyArray
 from fly_ruler_core.runtime.batch import BatchModel
 
 from .layout import (
@@ -22,7 +21,14 @@ from .layout import (
     columnar_data,
     normalize_record_value,
 )
-from .types import JsonObject, JsonValue, RecordArray, RecordKind, RecordValue
+from .types import (
+    ArrayLike,
+    JsonObject,
+    JsonValue,
+    RecordArray,
+    RecordKind,
+    RecordValue,
+)
 
 ArrayT = TypeVar("ArrayT")
 """后端数组类型变量。"""
@@ -33,8 +39,8 @@ class Recorder(Generic[ArrayT]):
 
     @overload
     def __init__(
-        self: Recorder[NumpyArray],
-        model: BatchModel,
+        self,
+        model: BatchModel[ArrayT],
         output_dir: Path | str = "./results",
     ) -> None: ...
 
@@ -47,7 +53,7 @@ class Recorder(Generic[ArrayT]):
 
     def __init__(
         self,
-        model: CompiledModel[ArrayT] | BatchModel,
+        model: CompiledModel[ArrayT] | BatchModel[ArrayT],
         output_dir: Path | str = "./results",
     ) -> None:
         """构造记录器并准备输出目录。
@@ -111,13 +117,13 @@ class Recorder(Generic[ArrayT]):
 
     def record_batch(
         self,
-        times: np.ndarray,
-        x: np.ndarray | None = None,
-        xd: np.ndarray | None = None,
-        y: np.ndarray | None = None,
-        u: np.ndarray | None = None,
-        p: np.ndarray | None = None,
-        effect: np.ndarray | None = None,
+        times: ArrayLike,
+        x: ArrayLike | None = None,
+        xd: ArrayLike | None = None,
+        y: ArrayLike | None = None,
+        u: ArrayLike | None = None,
+        p: ArrayLike | None = None,
+        effect: ArrayLike | None = None,
     ) -> None:
         """记录成批仿真数据。
 
@@ -132,8 +138,20 @@ class Recorder(Generic[ArrayT]):
             u: 输入，形状 `(batch, steps, dim)`。
             p: 参数，形状 `(batch, steps, dim)` 或 `(batch, dim)`。
             effect: 效果或探测量，形状 `(batch, steps, dim)`。
+
+        Raises:
+            ValueError: 数据批大小与绑定的批量模型视图不一致时抛出。
         """
+        times = self.model.to_numpy(times)
+        x = None if x is None else self.model.to_numpy(x)
+        xd = None if xd is None else self.model.to_numpy(xd)
+        y = None if y is None else self.model.to_numpy(y)
+        u = None if u is None else self.model.to_numpy(u)
+        p = None if p is None else self.model.to_numpy(p)
+        effect = None if effect is None else self.model.to_numpy(effect)
         batch_size, steps = self._batch_shape(x=x, xd=xd, y=y, u=u, effect=effect)
+        if isinstance(self.model, BatchModel) and batch_size != self.model.batch_size:
+            raise ValueError("Recorded batch size does not match model batch view")
         if times.ndim == 1:
             times = np.tile(times, (batch_size, 1))
 

@@ -133,8 +133,10 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
                            py::array_t<double> x_arr,
                            py::array_t<double> xd_arr,
                            py::array_t<double> u_arr,
-                           py::array_t<double> p_arr) {
-    double t = *static_cast<double*>(t_arr.request().ptr);
+    py::array_t<double> p_arr) {
+    // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
+    const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
+    const py::ssize_t t_count = t_arr.size();
 
     double* x_ptr = static_cast<double*>(x_arr.request().ptr);
     double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
@@ -180,7 +182,7 @@ py::tuple continuous_fn_py(py::array_t<double> t_arr,
         auto& res = g_continuous_ctx.res_pool[tid];
         std::fill(arg.begin(), arg.end(), nullptr);
         std::fill(res.begin(), res.end(), nullptr);
-        arg[0] = &t;
+        arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
         arg[1] = x_ptr + b * N_X;
         arg[2] = xd_ptr + b * N_XD;
         arg[3] = u_ptr + b * N_U;
@@ -205,8 +207,10 @@ py::array_t<double> constrain_fn_py(py::array_t<double> t_arr,
                                     py::array_t<double> x_arr,
                                     py::array_t<double> xd_arr,
                                     py::array_t<double> u_arr,
-                                    py::array_t<double> p_arr) {
-    double t = *static_cast<double*>(t_arr.request().ptr);
+    py::array_t<double> p_arr) {
+    // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
+    const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
+    const py::ssize_t t_count = t_arr.size();
 
     double* x_ptr = static_cast<double*>(x_arr.request().ptr);
     double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
@@ -233,7 +237,7 @@ py::array_t<double> constrain_fn_py(py::array_t<double> t_arr,
         auto& res = g_constrain_ctx.res_pool[tid];
         std::fill(arg.begin(), arg.end(), nullptr);
         std::fill(res.begin(), res.end(), nullptr);
-        arg[0] = &t;
+        arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
         arg[1] = x_ptr + b * N_X;
         arg[2] = xd_ptr + b * N_XD;
         arg[3] = u_ptr + b * N_U;
@@ -255,8 +259,10 @@ py::tuple discrete_fn_py(py::array_t<double> t_arr,
                          py::array_t<double> x_arr,
                          py::array_t<double> xd_arr,
                          py::array_t<double> u_arr,
-                         py::array_t<double> p_arr) {
-    double t = *static_cast<double*>(t_arr.request().ptr);
+    py::array_t<double> p_arr) {
+    // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
+    const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
+    const py::ssize_t t_count = t_arr.size();
 
     double* x_ptr = static_cast<double*>(x_arr.request().ptr);
     double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
@@ -299,7 +305,7 @@ py::tuple discrete_fn_py(py::array_t<double> t_arr,
         auto& res = g_discrete_ctx.res_pool[tid];
         std::fill(arg.begin(), arg.end(), nullptr);
         std::fill(res.begin(), res.end(), nullptr);
-        arg[0] = &t;
+        arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
         arg[1] = x_ptr + b * N_X;
         arg[2] = xd_ptr + b * N_XD;
         arg[3] = u_ptr + b * N_U;

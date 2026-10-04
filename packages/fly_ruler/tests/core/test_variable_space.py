@@ -50,7 +50,7 @@ class _NumpyMiniBackend:
 
 
 def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
-    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir)
+    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir, target=fr.targets.numpy)
 
 
 # ---- Test components ----
@@ -118,7 +118,7 @@ def test_so3_state_has_tangent_variable_space() -> None:
         model.u.build({}),
         model.p.build({}),
     )
-    np.testing.assert_allclose(xdot, np.array([0.0, 0.0, 1.0]))
+    np.testing.assert_allclose(np.asarray(xdot).reshape(-1), [0.0, 0.0, 1.0])
 
 
 def test_variable_space_build_and_read_match() -> None:
@@ -134,13 +134,17 @@ def test_variable_space_build_and_read_match() -> None:
 
     # build and read round-trips
     u_flat = model.u.build({"command": np.array([3.0])})
-    np.testing.assert_allclose(model.u.read(u_flat)["command"], np.array([3.0]))
+    np.testing.assert_allclose(
+        model.u.read(u_flat)["command"].reshape(-1), np.array([3.0])
+    )
 
     x_flat = model.x.build({"x": np.array([4.0])})
-    np.testing.assert_allclose(model.x.read(x_flat)["x"], np.array([4.0]))
+    np.testing.assert_allclose(model.x.read(x_flat)["x"].reshape(-1), np.array([4.0]))
 
     p_flat = model.p.build({"gain": np.array([6.0])})
-    np.testing.assert_allclose(model.p.read(p_flat)["gain"], np.array([6.0]))
+    np.testing.assert_allclose(
+        model.p.read(p_flat)["gain"].reshape(-1), np.array([6.0])
+    )
 
 
 def test_variable_space_qualifies_conflicting_auto_names() -> None:
@@ -163,7 +167,7 @@ def test_variable_space_qualifies_conflicting_auto_names() -> None:
 
     # build with qualified names
     p_flat = model.p.build({"a.gain": np.array([1.0]), "b.gain": np.array([3.0])})
-    np.testing.assert_allclose(p_flat, np.array([1.0, 3.0]))
+    np.testing.assert_allclose(p_flat.reshape(-1), np.array([1.0, 3.0]))
 
 
 def _matrix_io_system() -> fr.PyIrBuilder:

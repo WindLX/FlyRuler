@@ -10,11 +10,20 @@ from collections.abc import Mapping, Sequence
 from typing import Literal
 
 import numpy as np
-from fly_ruler_core import NumpyArray
+from fly_ruler_core import CasadiArray, JaxArray, NumpyArray, TorchArray
 
 type RecordKind = Literal["x", "xd", "y", "u", "p", "effect"]
 
-type ArrayLike = np.ndarray | Sequence[float] | Sequence[Sequence[float]] | float | int
+type ArrayLike = (
+    np.ndarray
+    | CasadiArray
+    | JaxArray
+    | TorchArray
+    | Sequence[float]
+    | Sequence[Sequence[float]]
+    | float
+    | int
+)
 type RecordValue = ArrayLike | Mapping[str, ArrayLike] | None
 type RecordArray = NumpyArray
 

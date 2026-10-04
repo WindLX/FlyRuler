@@ -56,7 +56,7 @@ def LogicSystem() -> None:
 
 
 def main() -> None:
-    """编译到 NumPy 后端，把布尔与数值输出一起序列化成 JSON。"""
+    """编译到 CasADi 后端，把布尔与数值输出一起序列化成 JSON。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="产物目录；默认临时目录自动清理")
     args = parser.parse_args()
@@ -65,7 +65,7 @@ def main() -> None:
         artifact_dir.mkdir(parents=True, exist_ok=True)
         model = fr.Compiler(
             fr.CompilerSpec(artifact_dir=artifact_dir, cache_policy="rebuild")
-        ).compile(LogicSystem.build("Root"), target=fr.targets.numpy)
+        ).compile(LogicSystem.build("Root"), target=fr.targets.casadi)
         # 无状态、无输入，空赋值即可求值。
         result = model.continuous_fn(
             0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.build()
@@ -74,7 +74,10 @@ def main() -> None:
         # to_numpy 把后端数组转成 NumPy，布尔张量经 tolist 变成 true/false。
         print(
             json.dumps(
-                {name: model.to_numpy(value).tolist() for name, value in values.items()}
+                {
+                    name: model.to_numpy(value).reshape(model.y.info(name).dim).tolist()
+                    for name, value in values.items()
+                }
             )
         )
 

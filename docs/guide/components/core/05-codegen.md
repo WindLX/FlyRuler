@@ -22,6 +22,8 @@
 
 native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置区分转换产物缓存键。该选项只控制 FlyRuler 在生成阶段保留哪些依赖分支；C++ 编译器仍可执行自己的优化。
 
+同一套批量视图也服务于 PyTorch 后端：`TorchModel.batched(batch_size=B)` 复用标量编译函数得到可微的固定批视图，换 `B` 不重新编译，也不需要 C++ 工具链；两条路径的调用形状约定一致，见[运行与变量视图](04-run.md#pytorch-模型的求导与批量视图)。
+
 ## 导出 C++ 工程与 PX4 模块
 
 工程导出把模型写成一个可以脱离 Python 构建的项目：

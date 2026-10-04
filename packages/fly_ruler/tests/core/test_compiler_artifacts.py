@@ -31,7 +31,9 @@ def ArtifactSystem() -> None:
 
 def test_backend_artifact_round_trip(tmp_path: Path) -> None:
     spec = fr.CompilerSpec(artifact_dir=tmp_path)
-    first = fr.Compiler(spec).compile(ArtifactSystem.build("ArtifactSystem"))
+    first = fr.Compiler(spec).compile(
+        ArtifactSystem.build("ArtifactSystem"), target=fr.targets.numpy
+    )
     assert first.artifact is not None
     assert not first.artifact.cache_hit
     assert first.artifact.manifest_path.is_file()
@@ -87,7 +89,9 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
             side_effect=AssertionError("assets must not be repacked on a cache hit"),
         ),
     ):
-        cached = fr.Compiler(spec).compile(ArtifactSystem.build("ArtifactSystem"))
+        cached = fr.Compiler(spec).compile(
+            ArtifactSystem.build("ArtifactSystem"), target=fr.targets.numpy
+        )
     assert cached.artifact is not None
     assert cached.artifact.cache_hit
 
@@ -146,7 +150,7 @@ def test_readonly_hit_and_rebuild_policy(tmp_path: Path) -> None:
 def test_concurrent_compiles_publish_one_valid_artifact(tmp_path: Path) -> None:
     def compile_once() -> fr.CompiledModel[np.ndarray]:
         return fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-            ArtifactSystem.build("ArtifactSystem")
+            ArtifactSystem.build("ArtifactSystem"), target=fr.targets.numpy
         )
 
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -229,7 +233,7 @@ def test_new_process_restores_external_payload(tmp_path: Path) -> None:
         fr.export(total=block.total)
 
     model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        LargeParameterSystem.build("LargeParameterSystem")
+        LargeParameterSystem.build("LargeParameterSystem"), target=fr.targets.numpy
     )
     assert model.artifact is not None
     with patch(
@@ -237,7 +241,8 @@ def test_new_process_restores_external_payload(tmp_path: Path) -> None:
         side_effect=AssertionError("warm compile must not recompress payloads"),
     ):
         warm = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-            LargeParameterSystem.build("LargeParameterSystem")
+            LargeParameterSystem.build("LargeParameterSystem"),
+            target=fr.targets.numpy,
         )
     assert warm.artifact is not None and warm.artifact.cache_hit
     script = """
@@ -314,7 +319,7 @@ def test_missing_artifact_file_is_rejected(tmp_path: Path) -> None:
     assert model.artifact is not None
     model.artifact.file(fr.ArtifactFile.BACKEND_SOURCE).unlink()
     with pytest.raises(ValueError, match="file is missing"):
-        fr.Compiler.load(model.artifact.path, target=fr.targets.numpy)
+        fr.Compiler.load(model.artifact.path, target=fr.targets.casadi)
 
 
 def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
@@ -409,7 +414,7 @@ def test_deep_expression_plan_round_trip(tmp_path: Path) -> None:
         fr.export(y=block.y)
 
     model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        DeepSystem.build("DeepSystem")
+        DeepSystem.build("DeepSystem"), target=fr.targets.numpy
     )
     assert model.artifact is not None
     restored = fr.Compiler.load(model.artifact.manifest_path, target=fr.targets.numpy)

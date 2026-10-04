@@ -1,4 +1,4 @@
-"""默认 NumPy 环境示例的真实进程验收。"""
+"""默认 CasADi 环境示例的真实进程验收。"""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "std" / "env.py"
 
 
-def test_env_example_runs_numpy_and_cleans_temporary_artifacts() -> None:
+def test_env_example_runs_casadi_and_cleans_temporary_artifacts() -> None:
     with TemporaryDirectory(prefix="flyruler-env-example-") as directory:
         root = Path(directory)
         result = subprocess.run(
@@ -24,8 +24,8 @@ def test_env_example_runs_numpy_and_cleans_temporary_artifacts() -> None:
             check=False,
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "numpy：默认初态 (2, 4)" in result.stdout
-        assert "x=0.805, xd=12" in result.stdout
+        assert "casadi native：x=1.850, xd=5" in result.stdout
+        assert "x=1.850, xd=5" in result.stdout
         assert "临时产物已清理" in result.stdout
         assert list(root.iterdir()) == []
 

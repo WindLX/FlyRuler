@@ -8,11 +8,18 @@ from dataclasses import dataclass
 from tempfile import TemporaryDirectory
 from typing import Generic, TypeVar
 
-from fly_ruler_core import Backend, BatchModel, CompiledModel, JaxArray, NumpyArray
+from fly_ruler_core import (
+    Backend,
+    BatchModel,
+    CompiledModel,
+    JaxArray,
+    NumpyArray,
+    TorchArray,
+)
 from fly_ruler_core.runtime.functions import DiscreteFn, StepFn
 from fly_ruler_core.runtime.model import ModelDescription
 
-ArrayT = TypeVar("ArrayT", NumpyArray, JaxArray)
+ArrayT = TypeVar("ArrayT", NumpyArray, JaxArray, TorchArray)
 """环境所用的具体数组类型。"""
 ScalarFactory = Callable[[float | int], ArrayT]
 """把 Python 标量转换成后端数组标量的工厂。"""
@@ -190,7 +197,7 @@ class EnvironmentRuntime(Generic[ArrayT]):
             raise ValueError("EnvironmentRuntime.batch_size must be at least 1")
 
 
-def scalar_runtime[ArrayT: (NumpyArray, JaxArray)](
+def scalar_runtime[ArrayT: (NumpyArray, JaxArray, TorchArray)](
     model: CompiledModel[ArrayT],
     scalar: ScalarFactory[ArrayT],
     *,
@@ -211,10 +218,10 @@ def scalar_runtime[ArrayT: (NumpyArray, JaxArray)](
     )
 
 
-def batch_runtime(
-    model: BatchModel, scalar: ScalarFactory[NumpyArray]
-) -> EnvironmentRuntime[NumpyArray]:
-    """从 native BatchModel 构造定长向量环境运行时。"""
+def batch_runtime[ArrayT: (NumpyArray, JaxArray, TorchArray)](
+    model: BatchModel[ArrayT], scalar: ScalarFactory[ArrayT]
+) -> EnvironmentRuntime[ArrayT]:
+    """从 BatchModel 构造定长向量环境运行时。"""
     return EnvironmentRuntime(
         description=model.description,
         continuous_fn=model.continuous_fn,

@@ -1,6 +1,6 @@
 # core：声明、编译与执行
 
-`fly_ruler_core`（导入名 `fly_ruler_core`）是 FlyRuler 的建模内核：你用 `@fr.block` 与 `@fr.system` 把信号和方程声明成模型，再编译成能在 NumPy、CasADi 或 JAX 上直接调用的数值函数。它同时提供编译器、变量视图、后端选择和编译产物管理；具体机型的参数、气动数据与仿真流程由模型包和调用者提供。
+`fly_ruler_core`（导入名 `fly_ruler_core`）是 FlyRuler 的建模内核：你用 `@fr.block` 与 `@fr.system` 把信号和方程声明成模型，再编译成能在 NumPy、CasADi、JAX 或可选的 PyTorch 上直接调用的数值函数。它同时提供编译器、变量视图、后端选择和编译产物管理；具体机型的参数、气动数据与仿真流程由模型包和调用者提供。
 
 这页是 core 教程的总入口：先看它覆盖什么，再跟着「最小闭环」走完一次完整的声明、编译与调用，之后按需要进入下面任意一章。整套教程按主题分篇，你可以只读涉及当前工作的那几篇。
 
@@ -22,10 +22,11 @@ core 覆盖从声明到执行的各个环节，每个环节都有稳定的入口
 
 ## 安装
 
-core 随统一发行包一起安装，用 `uv add fly-ruler`（或等价的 `pip install fly-ruler`）。NumPy 与 CasADi 是必需依赖；JAX 是可选后端，装 extras 后可用：
+core 随统一发行包一起安装，用 `uv add fly-ruler`（或等价的 `pip install fly-ruler`）。NumPy 与 CasADi 是必需依赖；JAX 与 PyTorch 是可选后端，装 extras 后可用：
 
 ```bash
 uv add "fly-ruler[jax]"
+uv add "fly-ruler[torch]"
 ```
 
 在源码仓库里工作用 `just setup`，需要 JAX 时用 `just setup jax`。目标后端没有安装时 core 直接抛出安装错误，不会悄悄换用另一种数值语义。完整安装路径见[安装](/guide/installation)。
@@ -63,7 +64,7 @@ result = model.continuous_fn(0.0, model.x.build(), model.xd.build(), u, model.p.
 print(model.y.read(result.y, by="path"))
 ```
 
-`@fr.block` 声明的方程进入模型，`@fr.system` 把块连成系统，`Root.build("Root")` 生成顶层 IR，`Compiler.compile` 按 `CompilerSpec` 把它降成某个后端的可执行模型。之后所有读写都通过 `model` 上的变量视图完成：`{"Root::u": [1.0]}` 是完整路径寻址，`continuous_fn` 计算导数，`discrete_fn(t, x, xd, u, p)` 推进一步并返回新的连续状态、离散状态、输出与 effects。把 `target` 换成 `fr.targets.casadi` 或 `fr.targets.jax`，同一份声明就是另一个后端上的模型。
+`@fr.block` 声明的方程进入模型，`@fr.system` 把块连成系统，`Root.build("Root")` 生成顶层 IR，`Compiler.compile` 按 `CompilerSpec` 把它降成某个后端的可执行模型；省略 `target` 时使用 CasADi。之后所有读写都通过 `model` 上的变量视图完成：`{"Root::u": [1.0]}` 是完整路径寻址，`continuous_fn` 计算导数，`discrete_fn(t, x, xd, u, p)` 推进一步并返回新的连续状态、离散状态、输出与 effects。把 `target` 换成 `fr.targets.numpy`、`fr.targets.jax` 或 `fr.targets.torch`，同一份声明就是另一个后端上的模型。
 
 跟着[首个完整任务](/guide/quickstart)走一遍，会覆盖连续与离散状态、三个后端的解析值比对、Parquet 记录与回读。
 
@@ -73,7 +74,7 @@ print(model.y.read(result.y, by="path"))
 | --- | --- |
 | [声明模型](/guide/components/core/01-declare) | `@fr.block`、`@fr.system`、端口与连接、层次、约束、effects 与 Jacobian |
 | 表达式、形状与资源 | 信号数学、向量维度与形状规则、resource 载荷 |
-| 编译与后端 | `CompilerSpec`、三个后端、缓存策略、编译进度、依赖裁切与优化报告 |
+| 编译与后端 | `CompilerSpec`、四个后端、缓存策略、编译进度、依赖裁切与优化报告 |
 | 运行与变量视图 | 初值、参数与输入怎么喂进去，平坦向量与完整路径怎么互转 |
 | 代码生成与产物 | native 扩展、独立 C++ 工程、PX4 模块与产物的保存与恢复 |
 | 扩展与类型契约 | 自定义 backend 协议、公开类型契约与 strict mypy |

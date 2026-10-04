@@ -12,7 +12,7 @@ from fr_evtol.system import eVTOLSystem
 
 cfg = eVTOLConfig.default()
 model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    eVTOLSystem.build("Root", cfg), target=fr.targets.numpy
+    eVTOLSystem.build("Root", cfg)
 )
 ```
 
@@ -67,7 +67,7 @@ flowchart LR
 | --- | --- |
 | `integrator` | `"rk4"` 或 `"euler"`，示例与测试用 `"rk4"` |
 | `dt` | 步长，测试用 `0.01` |
-| `target` | `fr.targets.numpy`；其它后端见[代码生成与后端](/guide/components/core/05-codegen) |
+| `target` | 默认 CasADi；其它后端见[代码生成与后端](/guide/components/core/05-codegen) |
 | `artifact_dir` | 指定产物目录；不指定则不落盘 |
 | `cache_policy` | 产物复用策略，改配置后重建 |
 

@@ -75,7 +75,7 @@ def LinearAlgebraSystem() -> None:
 
 
 def main() -> None:
-    """编译到 NumPy 后端，一次性打印全部线性代数结果。"""
+    """编译到 NumPy 后端，包含 CasADi 暂不支持的 argmax/argmin。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="产物目录；默认临时目录自动清理")
     args = parser.parse_args()
@@ -93,7 +93,10 @@ def main() -> None:
         # 标量输出经 tolist 变成 Python 数字，矩阵输出保留嵌套列表。
         print(
             json.dumps(
-                {name: model.to_numpy(value).tolist() for name, value in values.items()}
+                {
+                    name: model.to_numpy(value).reshape(model.y.info(name).dim).tolist()
+                    for name, value in values.items()
+                }
             )
         )
 

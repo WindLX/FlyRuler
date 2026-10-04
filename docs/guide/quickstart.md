@@ -45,7 +45,7 @@ FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与�
 
 ## 第三步：编译
 
-编译把声明变成某个目标上的可执行函数。`CompilerSpec` 决定积分器、步长、产物目录和缓存策略；后端通过 `Compiler.compile(builder, target=...)` 选择，省略时使用 NumPy。
+编译把声明变成某个目标上的可执行函数。`CompilerSpec` 决定积分器、步长、产物目录和缓存策略；后端通过 `Compiler.compile(builder, target=...)` 选择，省略时使用 CasADi，显式指定时用 `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` 或可选的 `fr.targets.torch`。
 
 <<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#compile
 
@@ -139,7 +139,7 @@ Graph 读取 artifact 并按 manifest 找到真实系统产物，用它可以检
 | 轨迹与严格解析值不一致 | 此示例用 `1e-12` 容差，检查 JAX 是否在首次导入前配置为 CPU 与 x64；同时确认 `dt`、积分器未改 |
 | `KeyError` 或路径歧义 | 键是否写成 `Root.plant::x` 这样的完整路径 |
 | `Loader` 找不到文件 | `filename` 是不带扩展名的 stem；metadata 与 Parquet 是否同目录 |
-| 记录时类型报错 | 是否先做了 `to_numpy`，而不是直接传 `DM` 或 JAX 数组 |
+| 记录时类型报错 | 传入的数组与模型后端不匹配；CasADi `DM`、JAX 数组与 PyTorch 张量本身都可以直接记录 |
 | Graph 读不到数据 | Graph 读 artifacts，Plot 读 recording，目录不能互换 |
 
 ## 相关页面

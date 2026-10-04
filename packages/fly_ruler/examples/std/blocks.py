@@ -5,7 +5,7 @@
 预期：Euler 单步后连续植物状态为 [1.0, -0.1]，作动器保持给定的行程与速率限制。
 本例只用一步离散推进验证 StateSpace 的数值；Delay、Memory 与 SimpleActuator
 在这里只完成构造与连线，它们的逐周期数值行为由同目录 discrete.py 核对。
-编译目标固定为 numpy，因此不需要安装 CasADi 或 JAX。
+默认使用 CasADi 编译；此示例不需要安装 JAX。
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ def main() -> None:
         # dt=0.1 s；rebuild 每次都重新编译，避免旧缓存掩盖本次改动。
         model = fr.Compiler(
             fr.CompilerSpec(dt=0.1, artifact_dir=artifact_dir, cache_policy="rebuild")
-        ).compile(StandardBlocks.build("Root"), target=fr.targets.numpy)
+        ).compile(StandardBlocks.build("Root"), target=fr.targets.casadi)
         # StateSpace 的四个矩阵：A 系统矩阵、B 输入矩阵、C 输出矩阵、D 直通矩阵。
         params = model.p.build(
             {
@@ -90,7 +90,7 @@ def main() -> None:
         # 只推进一个步长；discrete_fn 返回步末状态 result.x_next。
         result = model.discrete_fn(0.0, state, model.xd.build(), u, params)
         states = model.x.read(result.x_next, by="path")
-        plant_state = model.to_numpy(states["Root.plant::x"])
+        plant_state = model.to_numpy(states["Root.plant::x"]).reshape(-1)
         # 手算核对：A x + B u = [0, -1]，Euler 一步得 [1, 0] + 0.1*[0, -1]。
         np.testing.assert_allclose(plant_state, [1.0, -0.1])
         # #endregion 01-blocks-2

@@ -40,7 +40,7 @@
 ## native 与批量模型
 
 - `runtime/native.py` 的 `load_native_functions` 把编译好的扩展加载成运行时函数；`normalize_native_output` 与 `shared_time_buffer` 负责形状与缓冲区约束，`_NativeModule` 是扩展必须满足的接口。
-- `runtime/batch.py` 的 `BatchModel` 与 `BatchVariableView` 是批量版本：每次调用的向量多一个批维（`(batch, dim)`）；时间序列另由调用方累积，`_BatchStep`、`_BatchDiscrete`、`_BatchConstrain` 是它的三个调用包装。批量大小由 `NativeBatchTarget` 固定进产物，运行期不能改。
+- `runtime/batch.py` 的 `BatchModel` 与 `BatchVariableView` 是批量版本：每次调用的向量多一个批维（`(batch, dim)`）；时间序列另由调用方累积，`_BatchStep`、`_BatchDiscrete`、`_BatchConstrain` 是它的三个调用包装。native 路径的批量大小由 `NativeBatchTarget` 固定进产物，运行期不能改；Torch 路径由 `TorchModel.batched(batch_size=B)` 在运行期创建视图（`runtime/torch_batch.py`），复用标量编译函数、保留自动微分依赖，provenance 为 `PYTHON_BATCH`。
 
 ## 积分器
 

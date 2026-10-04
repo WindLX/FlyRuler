@@ -16,6 +16,8 @@ FlyRuler 模型环境与状态容器。
 | [`FlyRulerEnv`](#flyrulerenv)                     | 类   | 本页     |
 | [`FlyRulerVectorizedEnv`](#flyrulervectorizedenv) | 类   | 本页     |
 | [`NumpyEnv`](#numpyenv)                           | 类   | 本页     |
+| [`TorchEnv`](#torchenv)                           | 类   | 本页     |
+| [`TorchVectorizedEnv`](#torchvectorizedenv)       | 类   | 本页     |
 | [`JaxEnv`](#jaxenv)                               | 类   | 本页     |
 | [`JaxVectorizedEnv`](#jaxvectorizedenv)           | 类   | 本页     |
 | [`CasADiEnv`](#casadienv)                         | 类   | 本页     |
@@ -59,7 +61,7 @@ step_count: ArrayT
 
 已完成的离散步数；向量环境共享该标量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:60`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:67`
 
 <a id="state-t"></a>
 
@@ -71,7 +73,7 @@ t: ArrayT
 
 当前仿真时间；向量环境共享该标量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:62`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:69`
 
 <a id="state-x"></a>
 
@@ -83,7 +85,7 @@ x: ArrayT
 
 连续状态向量，首轴仅在向量环境中表示环境批次。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:64`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:71`
 
 <a id="state-xd"></a>
 
@@ -95,7 +97,7 @@ xd: ArrayT
 
 离散状态向量，首轴仅在向量环境中表示环境批次。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:66`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:73`
 
 <a id="state-p"></a>
 
@@ -107,7 +109,7 @@ p: ArrayT
 
 模型参数向量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:68`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:75`
 
 <a id="state-u"></a>
 
@@ -119,7 +121,7 @@ u: ArrayT
 
 最近一次传入的控制向量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:70`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:77`
 
 <a id="state-y"></a>
 
@@ -131,7 +133,7 @@ y: ArrayT
 
 最近一次模型计算的输出向量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:72`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:79`
 
 <a id="state-effects"></a>
 
@@ -143,7 +145,7 @@ effects: ArrayT
 
 最近一次模型计算的效应向量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:74`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:81`
 
 <a id="state-custom_data"></a>
 
@@ -155,7 +157,7 @@ custom_data: dict[str, ArrayT] | None = None
 
 可选的用户自定义数组状态；保留调用方提供的字典与数组对象。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:76`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:83`
 
 <a id="state-tree_flatten"></a>
 
@@ -176,7 +178,7 @@ def tree_flatten() -> tuple[tuple[ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT
 | <code>tuple[tuple[ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, dict[str, ArrayT]], bool]</code> | <code>custom_data</code> 为 <code>None</code> 时，相应子树用空字典占位并将静态标记设为 |
 | <code>tuple[tuple[ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, dict[str, ArrayT]], bool]</code> | <code>False</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:83`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:90`
 
 <a id="state-tree_unflatten"></a>
 
@@ -201,7 +203,7 @@ def tree_unflatten(has_custom_data: bool, children: tuple[ArrayT, ArrayT, ArrayT
 | -------------------------- | -------------------------------------------- |
 | <code>State[ArrayT]</code> | 具有原字段布局及自定义数据存在状态的 State。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:120`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:127`
 
 <a id="state-__init__"></a>
 
@@ -213,7 +215,7 @@ def __init__(step_count: ArrayT, t: ArrayT, x: ArrayT, xd: ArrayT, p: ArrayT, u:
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:46`
 
 <a id="flyrulerenv"></a>
 
@@ -237,7 +239,7 @@ array_type: type[ArrayT] = array_type
 
 该环境公开状态字段所使用的数组类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:256`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:263`
 
 <a id="flyrulerenv-__init__"></a>
 
@@ -262,7 +264,7 @@ def __init__(runtime: EnvironmentRuntime[ArrayT], array_type: type[ArrayT])
 | ----------------------- | --------------------------------------- |
 | <code>ValueError</code> | <code>runtime</code> 是批量模型时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:243`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:250`
 
 <a id="flyrulerenv-reset"></a>
 
@@ -290,7 +292,7 @@ def reset(*, x: ArrayT | None = None, xd: ArrayT | None = None, p: ArrayT | None
 | --- | --- |
 | <code>State[ArrayT]</code> | <code>step_count=0</code>、<code>t=0</code> 且含初始输出/效应的 State。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:258`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:265`
 
 <a id="flyrulerenv-step"></a>
 
@@ -316,9 +318,9 @@ def step(state: State[ArrayT], u: ArrayT) -> tuple[State[ArrayT], dict[str, Arra
 | <code>State[ArrayT]</code> | 新 State 与包含 <code>effects</code> 的信息字典。输出和效应遵循模型 |
 | <code>dict[str, ArrayT]</code> | <code>discrete_fn</code> 的一步时序。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:306`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:313`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:233`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:240`
 
 <a id="flyrulervectorizedenv"></a>
 
@@ -340,7 +342,7 @@ array_type: type[ArrayT] = array_type
 
 该环境公开状态字段所使用的数组类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:366`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:373`
 
 <a id="flyrulervectorizedenv-__init__"></a>
 
@@ -366,7 +368,7 @@ def __init__(runtime: EnvironmentRuntime[ArrayT], num_envs: int, array_type: typ
 | ----------------------- | ---------------------------------------- |
 | <code>ValueError</code> | 环境数量无效或与运行时批次不一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:341`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:348`
 
 <a id="flyrulervectorizedenv-reset"></a>
 
@@ -394,7 +396,7 @@ def reset(*, x: ArrayT | None = None, xd: ArrayT | None = None, p: ArrayT | None
 | --- | --- |
 | <code>State[ArrayT]</code> | 共享标量时间/步数、批量模型向量和初始输出组成的 State。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:368`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:375`
 
 <a id="flyrulervectorizedenv-step"></a>
 
@@ -420,9 +422,9 @@ def step(state: State[ArrayT], u: ArrayT) -> tuple[State[ArrayT], dict[str, Arra
 | <code>State[ArrayT]</code> | 新 State 与包含批量 <code>effects</code> 的信息字典；<code>t</code> 和 <code>step_count</code> |
 | <code>dict[str, ArrayT]</code> | 仍是共享标量。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:417`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:424`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:335`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:342`
 
 <a id="numpyenv"></a>
 
@@ -461,6 +463,67 @@ def __init__(model: CompiledModel[NumpyArray])
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/numpy.py:19`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/numpy.py:12`
+
+<a id="torchenv"></a>
+
+### `TorchEnv`
+
+```python
+class TorchEnv(model: TorchModel)
+```
+
+直接执行 PyTorch 模型，连续多步保持自动微分依赖。
+
+<a id="torchenv-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(model: TorchModel)
+```
+
+封装已配置设备和精度的标量模型。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>model</code> | <code>TorchModel</code> | <code>—</code> | 使用 <code>TorchTarget</code> 编译的模型。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/torch.py:18`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/torch.py:15`
+
+<a id="torchvectorizedenv"></a>
+
+### `TorchVectorizedEnv`
+
+```python
+class TorchVectorizedEnv(model: TorchModel, num_envs: int)
+```
+
+共用固定批大小视图的 PyTorch 向量环境。
+
+<a id="torchvectorizedenv-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(model: TorchModel, num_envs: int)
+```
+
+创建模型的轻量批量视图并封装为环境。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>model</code> | <code>TorchModel</code> | <code>—</code> | 使用 <code>TorchTarget</code> 编译的标量模型。 |
+| <code>num_envs</code> | <code>int</code> | <code>—</code> | 并行环境数量，必须大于零。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/torch.py:33`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/torch.py:30`
 
 <a id="jaxenv"></a>
 

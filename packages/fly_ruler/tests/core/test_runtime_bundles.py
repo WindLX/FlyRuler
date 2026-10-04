@@ -150,7 +150,9 @@ def test_native_bundle_has_no_casadi_restore_dependency(
 
 def test_save_directory_protection_integrity_and_target(tmp_path: Path) -> None:
     compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
-    model = compiler.compile(BundleSystem.build("BundleSystem"))
+    model = compiler.compile(
+        BundleSystem.build("BundleSystem"), target=fr.targets.numpy
+    )
     destination = tmp_path / "saved"
     compiler.save(model, output_dir=destination)
     marker = destination / "user-file"

@@ -29,6 +29,25 @@ class PythonTarget[ArrayT]:
 
 
 @dataclass(frozen=True)
+class TorchTarget:
+    """生成可反向传播的 PyTorch 模型，设备和精度仅作用于该模型。
+
+    Args:
+        device: PyTorch 设备，例如 `"cpu"`、`"cuda"` 或 `"cuda:1"`。
+        dtype: 计算精度，默认 `"float32"`，也可使用 `"float64"`。
+    """
+
+    device: str = "cpu"
+    """该模型的张量设备。"""
+    dtype: Literal["float32", "float64"] = "float32"
+    """该模型的计算精度。"""
+
+    def __post_init__(self) -> None:
+        if self.dtype not in ("float32", "float64"):
+            raise ValueError("TorchTarget.dtype must be 'float32' or 'float64'.")
+
+
+@dataclass(frozen=True)
 class NativeTarget:
     """编译生成的标量 native Python 扩展。
 
@@ -104,7 +123,12 @@ jax: _BuiltinTarget[Literal["jax"]] = _BuiltinTarget("jax")
 casadi: _BuiltinTarget[Literal["casadi"]] = _BuiltinTarget("casadi")
 """使用 CasADi 后端编译 Python 模型的目标。"""
 
+torch = TorchTarget()
+"""使用 CPU、float32 的 PyTorch 目标；需要安装 torch extra。"""
+
 __all__ = [
+    "torch",
+    "TorchTarget",
     "numpy",
     "jax",
     "casadi",

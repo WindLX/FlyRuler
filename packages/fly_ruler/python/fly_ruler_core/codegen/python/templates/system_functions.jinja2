@@ -1,5 +1,13 @@
 def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat):
     """System-level continuous dynamics function."""
+{% if backend == "torch" %}
+    # Host NumPy arrays are part of RuntimeInput; normalize once at the boundary
+    # so every downstream block sees tensors on the configured device/dtype.
+    x_flat = _torch_tensor(x_flat)
+    xd_flat = _torch_tensor(xd_flat)
+    u_flat = _torch_tensor(u_flat)
+    p_flat = _torch_tensor(p_flat)
+{% endif %}
     x = _unpack_x(x_flat)
     xd = _unpack_xd(xd_flat)
     u_sys = _unpack_u(u_flat)
@@ -70,6 +78,12 @@ def continuous_fn(t, x_flat, xd_flat, u_flat, p_flat):
 
 def _dynamics_fn(t, x_flat, xd_flat, u_flat, p_flat):
     """Evaluate only the dependency closure required by continuous dynamics."""
+{% if backend == "torch" %}
+    x_flat = _torch_tensor(x_flat)
+    xd_flat = _torch_tensor(xd_flat)
+    u_flat = _torch_tensor(u_flat)
+    p_flat = _torch_tensor(p_flat)
+{% endif %}
     x = _unpack_x(x_flat)
     xd = _unpack_xd(xd_flat)
     u_sys = _unpack_u(u_flat)
@@ -104,6 +118,12 @@ def _dynamics_fn(t, x_flat, xd_flat, u_flat, p_flat):
 
 def _finalize_fn(t, x_flat, xd_flat, u_flat, p_flat):
     """Evaluate discrete transitions, observations, and effects once per step."""
+{% if backend == "torch" %}
+    x_flat = _torch_tensor(x_flat)
+    xd_flat = _torch_tensor(xd_flat)
+    u_flat = _torch_tensor(u_flat)
+    p_flat = _torch_tensor(p_flat)
+{% endif %}
     x = _unpack_x(x_flat)
     xd = _unpack_xd(xd_flat)
     u_sys = _unpack_u(u_flat)
@@ -152,6 +172,12 @@ def _finalize_fn(t, x_flat, xd_flat, u_flat, p_flat):
 
 def constrain_fn(t, x_flat, xd_flat, u_flat, p_flat):
     """Apply state constraints after reconstructing the system signal routes."""
+{% if backend == "torch" %}
+    x_flat = _torch_tensor(x_flat)
+    xd_flat = _torch_tensor(xd_flat)
+    u_flat = _torch_tensor(u_flat)
+    p_flat = _torch_tensor(p_flat)
+{% endif %}
     x = _unpack_x(x_flat)
     xd = _unpack_xd(xd_flat)
     u_sys = _unpack_u(u_flat)

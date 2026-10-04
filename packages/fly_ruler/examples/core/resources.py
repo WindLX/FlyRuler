@@ -69,8 +69,8 @@ def LookupSystem() -> None:
     )
 
 
-def evaluate(
-    model: fr.CompiledModel[fr.NumpyArray], command: list[float]
+def evaluate[ArrayT](
+    model: fr.CompiledModel[ArrayT], command: list[float]
 ) -> dict[str, list[float]]:
     """执行一次编译模型，把输出整理成 名称 → 列表 的映射。"""
     # 输入按端口路径赋值，command 是长度 2 的向量。
@@ -94,7 +94,7 @@ def run(artifact_dir: Path) -> dict[str, list[float]]:
     cache = artifact_dir / "cache"
     # 第一次编译写入 cache/，产物的二进制里已经嵌入四张查找表的全部数据。
     compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=cache, cache_policy="rebuild"))
-    model = compiler.compile(LookupSystem.build("Root"), target=fr.targets.numpy)
+    model = compiler.compile(LookupSystem.build("Root"), target=fr.targets.casadi)
     # save 把模型与资源打包到 saved/ 目录，供其它进程或机器直接加载。
     saved = compiler.save(model, output_dir=artifact_dir / "saved")
     relocated = artifact_dir / "relocated"
@@ -102,7 +102,7 @@ def run(artifact_dir: Path) -> dict[str, list[float]]:
     shutil.move(str(saved.path), relocated)
     shutil.rmtree(cache, ignore_errors=True)
     # load 只读搬迁后的包，不需要重新编译，也不需要原来的 cache 目录。
-    restored = fr.Compiler.load(relocated, target=fr.targets.numpy)
+    restored = fr.Compiler.load(relocated, target=fr.targets.casadi)
     # 用搬迁后的模型求值，结果应与原地编译完全一致。
     return evaluate(restored, [1.5, 1.0])
 

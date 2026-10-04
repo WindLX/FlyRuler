@@ -73,7 +73,8 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 | --- | --- | --- |
 | 装饰器、声明参数 | `just test-python-one tests/core/test_api_compliance.py` | `.pyi`、导出名与完整路径 |
 | Rust 检查与规划 | `just _test-rust` | `just _build-dev` 后的 Python 调用链 |
-| lowering、资源生成 | `just test-python-one tests/core/codegen` | NumPy/CasADi/JAX 独立预期值 |
+| lowering、资源生成 | `just test-python-one tests/core/codegen` | NumPy/CasADi/JAX/Torch 独立预期值 |
+| Torch 后端与批量视图 | `just test-python-one tests/core/test_torch_codegen.py` | 设备/精度产物键与外层求导；`test_torch_batch.py`、`test_torch_artifacts.py` 覆盖 `batched` 视图与 bundle 往返 |
 | 执行切片 | `just test-python-one tests/core/test_pruning_semantics.py` | contracts、lifecycle 与各入口根集合 |
 | 变量与执行 ABI | `just test-python-one tests/core/test_runtime_contracts.py` | dtype、空空间、矩阵与批量形状 |
 | artifact 与缓存 | `just test-python-one tests/core/test_compiler_artifacts.py` | cold/warm、readonly/rebuild、schema 和校验和 |

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from .backend_spec import Backend, BackendGenerator, RuntimeOps
 
 if TYPE_CHECKING:
-    from .runtime.backend import CasadiDMArray, JaxArray, NumpyArray
+    from .runtime.backend import CasadiDMArray, JaxArray, NumpyArray, TorchArray
 
 
 def _numpy_codegen() -> BackendGenerator[NumpyArray]:
@@ -64,4 +64,38 @@ jax: Backend[JaxArray] = Backend("jax", _jax_codegen, _jax_runtime)
 casadi: Backend[CasadiDMArray] = Backend("casadi", _casadi_codegen, _casadi_runtime)
 """CasADi 后端；未安装 casadi 时为提示安装的占位对象。"""
 
-__all__ = ["Backend", "RuntimeOps", "casadi", "jax", "numpy"]
+
+def _configured_torch(
+    device: str = "cpu", dtype: str = "float32"
+) -> Backend[TorchArray]:
+    from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
+    from .runtime.torch import configured_torch_runtime
+
+    def codegen() -> BackendGenerator[TorchArray]:
+        return _PythonModuleGenerator(_PythonBackend.TORCH, device=device, dtype=dtype)
+
+    def runtime() -> type[RuntimeOps[TorchArray]]:
+        return configured_torch_runtime(device, dtype)
+
+    return Backend(
+        "torch", codegen, runtime, options={"device": device, "dtype": dtype}
+    )
+
+
+def _torch_codegen() -> BackendGenerator[TorchArray]:
+    return _configured_torch().create_codegen()
+
+
+def _torch_runtime() -> type[RuntimeOps[TorchArray]]:
+    return _configured_torch().runtime_factory()
+
+
+torch: Backend[TorchArray] = Backend(
+    "torch",
+    _torch_codegen,
+    _torch_runtime,
+    options={"device": "cpu", "dtype": "float32"},
+)
+"""可选 PyTorch 后端，默认使用 CPU、float32。"""
+
+__all__ = ["Backend", "RuntimeOps", "casadi", "jax", "numpy", "torch"]

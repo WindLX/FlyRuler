@@ -28,7 +28,8 @@ Issues = "https://github.com/WindLX/FlyRuler/issues"
 jax = ["jax>=0.11.2"]
 jax-cuda12 = ["jax[cuda12]>=0.11.2"]
 jax-cuda13 = ["jax[cuda13]>=0.11.2"]
-all = ["jax>=0.11.2"]
+torch = ["torch>=2.6"]
+all = ["jax>=0.11.2", "torch>=2.6"]
 
 [build-system]
 requires = ["maturin>=1.15.0,<2.0"]

@@ -86,8 +86,8 @@ def test_discrete_and_atmosphere_topics_run_on_all_backends(
     ("script", "args"),
     (
         ("linear_design.py", ()),
-        ("discrete.py", ("--backend", "numpy")),
-        ("atmosphere.py", ("--backend", "numpy")),
+        ("discrete.py", ()),
+        ("atmosphere.py", ()),
     ),
 )
 def test_remaining_std_examples_clean_default_temporary_output(

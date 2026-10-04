@@ -40,7 +40,7 @@ flowchart TB
         runtime["runtime：环境包装、记录、回读、循环<br/>配平与线性化"]
     end
     core["fly_ruler_core：声明 DSL、编译、后端 lowering"]
-    backend["NumPy / CasADi / JAX 上的可执行函数"]
+    backend["NumPy / CasADi / JAX / Torch 上的可执行函数"]
     std --> core
     core --> backend
 ```
@@ -82,7 +82,7 @@ flowchart TB
 | `Loader` | `get_x`、`get_y`、`get_dataframe`、`columns`、`batches`、`time_range` | 按完整路径、下标或时间区间读回记录 |
 | `SimulationContext`、`LoopTask`、`SyncLoop`、`AsyncRealtimeLoop` | `run`、`stats`、`make_discrete_model_task` | 固定频率推进、阶段排序与超限统计 |
 | `TrimSolver`、`LinearizationSolver` | `solve` | 求配平工作点与状态空间线性化 |
-| `State`、`NumpyEnv`、`JaxEnv`、`JaxVectorizedEnv`、`CasADiEnv`、`CasADiVectorizedEnv` | `reset`、`step` | 将已编译模型接成单环境或定长批量环境 |
+| `State`、`NumpyEnv`、`JaxEnv`、`JaxVectorizedEnv`、`CasADiEnv`、`CasADiVectorizedEnv`、`TorchEnv`、`TorchVectorizedEnv` | `reset`、`step` | 将已编译模型接成单环境或定长批量环境 |
 
 `TrimSpec` 与 `LinearizationSpec` 是两者的配置模型，`TaskMode`、`OverrunPolicy`、`LoopStats` 是循环的配置与结果类型。逐模块的签名与示例见[API 参考](../../api/std/index.md)。
 

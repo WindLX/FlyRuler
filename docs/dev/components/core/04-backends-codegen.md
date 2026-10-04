@@ -16,13 +16,14 @@
 
 ## 内置后端与目标
 
-`backends.py` 把三个内置后端注册成模块级对象（`fr.backends.numpy`、`fr.backends.jax`、`fr.backends.casadi`），各自的代码生成与运行时工厂是私有函数。
+`backends.py` 把内置后端注册成模块级对象（`fr.backends.numpy`、`fr.backends.jax`、`fr.backends.casadi`、`fr.backends.torch`），各自的代码生成与运行时工厂是私有函数。Torch 后端默认 CPU、float32；`_configured_torch(device, dtype)` 为 `TorchTarget` 生成绑定具体设备与精度的 `Backend`，设备与精度写进 `Backend.options` 并进入 program 内容键。
 
 `targets.py` 定义编译目标，与后端分开：
 
 | 目标 | 含义 |
 | --- | --- |
 | `PythonTarget(backend)` | 用 `BackendGenerator` 生成 Python 模块（NumPy/JAX/CasADi 与自定义后端都走这里） |
+| `TorchTarget(device, dtype)` | 生成 eager PyTorch 模块；设备与精度只作用于该模型，`fr.targets.torch` 是 CPU/float32 简写 |
 | `NativeTarget(build_type=...)` | 生成本机 C++ 扩展并编译成可导入模块 |
 | `NativeBatchTarget(batch_size, num_threads, build_type)` | 生成本机批量扩展，一次推进固定批大小的多份样本 |
 | `CppTarget(project_name, ...)` | 导出可独立编译的 C++ 工程（CMake） |
@@ -67,6 +68,7 @@ Rust 计划里带着六个依赖切片：`full`、`continuous`、`dynamics`、`t
 - **依赖切片**：`CompilerSpec.prune_unused` 控制 FlyRuler 在生成前按各执行入口裁切表达式根，默认开启且进入 program 缓存键；它不禁止 NumPy、CasADi、JAX 或本机编译器各自的后端优化。消费方式见上面的[生成器怎么消费执行切片](#生成器怎么消费执行切片)。
 - **dt**：进产物键，也进 `model.dt`；改 dt 会重建产物。
 - **JAX 进程级设置**：平台、预分配与 64 位开关在 `jax_runtime.py`（`fr.configure_jax_runtime`），必须在编译前确定——它不进产物键，但会改变生成代码的行为。
+- **Torch 设备与精度**：`TorchTarget` 的 `device`、`dtype` 通过 `Backend.options` 进产物键，只作用于该模型；加载产物时请求的 device/dtype 必须与保存时一致，否则在加载边界拒绝。
 - **native 构建参数**：`build_type`、`batch_size`、`num_threads` 进产物键，批量模型还受它们约束。
 
 ## 缓存的边界
@@ -79,7 +81,7 @@ Rust 计划里带着六个依赖切片：`full`、`continuous`、`dynamics`、`t
 
 ## 改这一层要注意什么
 
-- **三后端语义一致**：新增算子要同时在 NumPy、CasADi、JAX 路径实现，并在 `codegen/capabilities.py` 登记能力；只做一条路径会让模型在换后端时行为不同。
+- **四后端语义一致**：新增算子要同时在 NumPy、CasADi、JAX、Torch 路径实现，并在 `codegen/capabilities.py` 登记能力；只做一条路径会让模型在换后端时行为不同。
 - **不要在 lowering 里做结构判断**：结构在上一步已检查完，lowering 只翻译。
 - **符号路径不做真值分支**：CasADi 的表达式没有真值，JAX 路径要避免数据相关分支与动态 shape。
 - **模板与生成物一致**：模板改动后重跑生成，`tests/core/codegen` 会比对行为。

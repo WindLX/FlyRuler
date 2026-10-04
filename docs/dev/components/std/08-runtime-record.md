@@ -14,7 +14,7 @@
 | `record/loader.py` | 读取文件、按模型解析名称、路径/时间/batch 筛选 |
 | `record/types.py` | `RecordKind`、`RecordValue` 与 JSON 类型 |
 
-`record` 将各类别数组展平成宿主向量，追加一条 `RecordSample(batch_idx, step, time, values)`。路径映射通过模型变量空间组装；`y` 与 `effect` 映射中未给出的变量补零。整个类别传 `None` 表示该样本不记录该类别。设备数组应在调用边界先转换为 `model.to_numpy(...)`。
+`record` 将各类别数组展平成宿主向量，追加一条 `RecordSample(batch_idx, step, time, values)`。路径映射通过模型变量空间组装；`y` 与 `effect` 映射中未给出的变量补零。整个类别传 `None` 表示该样本不记录该类别。后端数组（CasADi `DM`、JAX 设备数组、PyTorch 张量）由记录边界经 `model.to_numpy(...)` 转成宿主数组，调用方不需要先转换；Torch 的 `to_numpy` 先 `detach()`，因此记录不会保留自动微分图。
 
 `save` 一次性构造整张表并调用 Polars 的 `write_parquet`。这是内存累积后的整体写入，不是按采样追加 Parquet，也不是流式分区存储。长运行的内存开销随样本数与记录维度增长，异步队列不会消除底层样本的内存占用。
 
@@ -102,14 +102,14 @@ results/takeoff/
 
 `compiled_model` 当前包含以下字段：
 
-| 字段                       | 含义                                           |
-| -------------------------- | ---------------------------------------------- |
-| `backend`、`target`        | 数值后端与执行目标                             |
-| `dt`                       | 编译模型的步长                                 |
-| `n_x`、`n_u`、`n_y`、`n_e` | 连续状态、输入、输出和效果空间大小             |
-| `execution_order`          | 模型执行顺序                                   |
-| `artifact_key`             | 已关联产物的键，无产物时为 null                |
-| `batch_size`               | 仅批量模型包含，表示 native batch 的固定实例数 |
+| 字段 | 含义 |
+| --- | --- |
+| `backend`、`target` | 数值后端与执行目标 |
+| `dt` | 编译模型的步长 |
+| `n_x`、`n_u`、`n_y`、`n_e` | 连续状态、输入、输出和效果空间大小 |
+| `execution_order` | 模型执行顺序 |
+| `artifact_key` | 已关联产物的键，无产物时为 null |
+| `batch_size` | 仅批量模型包含，表示该批量视图的固定实例数（native batch 或 Torch `batched` 视图） |
 
 这个摘要不是模型归档：不包含完整的变量路径映射、类型、单位、描述或默认值，也没有记录格式版本字段。列名的分量后缀不足以恢复全部形状，例如单列不能区分 `()` 和 `(1,)`，高阶张量只保留展平索引。不要把 `compiled_model` 当作可独立重建 `CompiledModel` 的序列化结果。
 

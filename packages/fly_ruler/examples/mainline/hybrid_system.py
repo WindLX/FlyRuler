@@ -1,6 +1,6 @@
 """构建混合系统，验证十步轨迹，并记录与回读真实 Parquet。
 
-先用 --backend numpy 运行，再用 --backend all 对比 NumPy、CasADi 和 CPU JAX。
+默认用 CasADi 运行，也可用 --backend all 对比 NumPy、CasADi 和 CPU JAX。
 --output 指定编译缓存与记录的目录；未指定时使用自动清理的临时目录。
 连续状态没有指定物理量，因此本例的状态、输入、增益均无量纲，时间单位为秒。
 """
@@ -211,8 +211,8 @@ def main() -> None:
     parser.add_argument(
         "--backend",
         choices=("numpy", "casadi", "jax", "all"),
-        default="numpy",
-        help="运行后端；all 需要先安装 CPU JAX，默认 numpy",
+        default="casadi",
+        help="运行后端；all 需要先安装 CPU JAX，默认 casadi",
     )
     parser.add_argument("--output", type=Path, help="保留缓存与 Parquet 的输出目录")
     args = parser.parse_args()

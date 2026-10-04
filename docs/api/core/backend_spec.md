@@ -23,7 +23,7 @@
 ### `Backend`
 
 ```python
-class Backend(name: str, codegen_factory: Callable[[], BackendGenerator[ArrayT]], runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]])
+class Backend(name: str, codegen_factory: Callable[[], BackendGenerator[ArrayT]], runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]], options: Mapping[str, str] = dict())
 ```
 
 配对好的代码生成后端与运行时后端。
@@ -72,6 +72,18 @@ runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:218`
 
+<a id="backend-options"></a>
+
+#### `options`
+
+```python
+options: Mapping[str, str] = field(default_factory=dict)
+```
+
+参与编译身份的模型级后端配置，如设备和精度。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:220`
+
 <a id="backend-runtime"></a>
 
 #### `runtime`
@@ -88,7 +100,7 @@ runtime: RuntimeOps[ArrayT]
 | ------------------------------- | ---------------- |
 | <code>RuntimeOps[ArrayT]</code> | 运行时操作实例。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:223`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:225`
 
 <a id="backend-array"></a>
 
@@ -113,7 +125,7 @@ def array(data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 后端原生数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:235`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:237`
 
 <a id="backend-zeros"></a>
 
@@ -137,7 +149,7 @@ def zeros(shape: tuple[int, ...]) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 全零数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:247`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:249`
 
 <a id="backend-flatten"></a>
 
@@ -161,7 +173,7 @@ def flatten(x: ArrayT) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 一维数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:258`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:260`
 
 <a id="backend-reshape"></a>
 
@@ -186,7 +198,7 @@ def reshape(x: ArrayT, shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 重排后的数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:269`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:271`
 
 <a id="backend-slice"></a>
 
@@ -212,7 +224,7 @@ def slice(x: ArrayT, start: int, stop: int) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 切片结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:281`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:283`
 
 <a id="backend-size"></a>
 
@@ -236,7 +248,7 @@ def size(x: ArrayT) -> int
 | ---------------- | ---------- |
 | <code>int</code> | 元素个数。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:294`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:296`
 
 <a id="backend-concatenate"></a>
 
@@ -261,7 +273,7 @@ def concatenate(arrays: list[ArrayT], axis: int = 0) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 拼接结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:305`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:307`
 
 <a id="backend-to_numpy"></a>
 
@@ -286,7 +298,7 @@ def to_numpy(data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray
 | ----------------------- | ------------ |
 | <code>NumpyArray</code> | NumPy 数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:317`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:319`
 
 <a id="backend-create_codegen"></a>
 
@@ -304,14 +316,14 @@ def create_codegen() -> BackendGenerator[ArrayT]
 | ------------------------------------- | -------------------- |
 | <code>BackendGenerator[ArrayT]</code> | 新的模块生成器实例。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:329`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:331`
 
 <a id="backend-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(name: str, codegen_factory: Callable[[], BackendGenerator[ArrayT]], runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]) -> None
+def __init__(name: str, codegen_factory: Callable[[], BackendGenerator[ArrayT]], runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]], options: Mapping[str, str] = dict()) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py`

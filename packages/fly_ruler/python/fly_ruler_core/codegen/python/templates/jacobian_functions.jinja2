@@ -44,6 +44,53 @@ def _block_{{ safe_name }}{{ suffix }}__phase2(x, xd, p, u, t, _RESOURCES):
         - _R[0, 0] * _J[1] - _R[1, 0] * _J[4] - _R[2, 0] * _J[7],
     ))
 {% endif %}
+{% elif backend == "torch" %}
+{% if wrt_manifold == "SO3" %}
+    def _target(_delta):
+{% else %}
+    def _target(_wrt):
+{% endif %}
+{% for assignment in assignments %}
+        {{ assignment.name }} = {{ assignment.code }}  # {{ assignment.operation }} -> {{ assignment.shape }}
+{% endfor %}
+        return _torch_tensor({{ target }}).reshape(-1)
+
+{% if wrt_manifold == "SO3" %}
+    _query_point = torch.zeros(3, dtype=_TORCH_DTYPE, device=_TORCH_DEVICE)
+{% else %}
+    _query_point = {{ actual_wrt }}
+{% endif %}
+    _output_nominal = _target(_query_point)
+    # jacrev keeps the graph, so the returned matrix still supports outer grads.
+    _ambient_jacobian = torch.reshape(
+        torch.func.jacrev(_target)(_query_point),
+        ({{ output_storage_size }}, {{ wrt_tangent_size }}),
+    )
+{% if output_manifold != "SO3" %}
+    result["value"] = _ambient_jacobian
+{% elif output_representation == "Quaternion" %}
+    _q = _output_nominal.reshape(4)
+    _projection = 2.0 * torch.cat(
+        (
+            -_q[1:4, None],
+            _q[0] * torch.eye(3, dtype=_TORCH_DTYPE, device=_TORCH_DEVICE)
+            - _so3_skew(_q[1:4]),
+        ),
+        dim=1,
+    )
+    result["value"] = _projection @ _ambient_jacobian
+{% elif output_representation == "RotationMatrix" %}
+    _R = _output_nominal.reshape(3, 3)
+    _J = _ambient_jacobian
+    result["value"] = 0.5 * torch.stack((
+        _R[0, 2] * _J[1] + _R[1, 2] * _J[4] + _R[2, 2] * _J[7]
+        - _R[0, 1] * _J[2] - _R[1, 1] * _J[5] - _R[2, 1] * _J[8],
+        _R[0, 0] * _J[2] + _R[1, 0] * _J[5] + _R[2, 0] * _J[8]
+        - _R[0, 2] * _J[0] - _R[1, 2] * _J[3] - _R[2, 2] * _J[6],
+        _R[0, 1] * _J[0] + _R[1, 1] * _J[3] + _R[2, 1] * _J[6]
+        - _R[0, 0] * _J[1] - _R[1, 0] * _J[4] - _R[2, 0] * _J[7],
+    ))
+{% endif %}
 {% elif backend == "casadi" %}
     _diff_flat = ca.SX.sym("{{ safe_name }}_diff", {{ wrt_tangent_size }})
 {% if wrt_manifold == "SO3" %}

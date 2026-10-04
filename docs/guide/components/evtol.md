@@ -47,7 +47,7 @@ from fr_evtol.system import eVTOLSystem
 
 cfg = eVTOLConfig.default()
 model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    eVTOLSystem.build("Root", cfg), target=fr.targets.numpy
+    eVTOLSystem.build("Root", cfg)
 )
 state = model.x.build(
     {

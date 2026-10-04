@@ -47,13 +47,19 @@ def test_batch_build_and_read_preserve_per_sample_row_major_values() -> None:
     )
 
 
-def test_batch_inputs_reject_scalar_broadcast_and_empty_spaces_keep_batch_axis() -> (
-    None
-):
+def test_shared_inputs_and_parameters_broadcast_but_states_require_rows() -> None:
     scalar = _info("scalar", "Root::scalar", 0, 1, (1,))
-    view = BatchVariableView(infos=(scalar,), total_size=1, batch_size=3, kind="u")
-    with pytest.raises(ValueError, match="expected u variable"):
-        view.build({scalar.path: np.array([1.0])})
+    for kind in ("u", "p"):
+        view = BatchVariableView(infos=(scalar,), total_size=1, batch_size=3, kind=kind)
+        np.testing.assert_array_equal(
+            view.build({scalar.path: np.array([1.0])}),
+            np.array([[1.0], [1.0], [1.0]]),
+        )
+
+    for kind in ("x", "xd"):
+        view = BatchVariableView(infos=(scalar,), total_size=1, batch_size=3, kind=kind)
+        with pytest.raises(ValueError, match=f"expected {kind} variable"):
+            view.build({scalar.path: np.array([1.0])})
 
     empty = BatchVariableView(infos=(), total_size=0, batch_size=3, kind="y")
     assert empty.build().shape == (3, 0)

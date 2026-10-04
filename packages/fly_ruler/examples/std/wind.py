@@ -95,7 +95,7 @@ def main() -> None:
         artifact_dir.mkdir(parents=True, exist_ok=True)
         model = fr.Compiler(
             fr.CompilerSpec(dt=0.02, artifact_dir=artifact_dir, cache_policy="rebuild")
-        ).compile(WindSystem.build("Root"), target=fr.targets.numpy)
+        ).compile(WindSystem.build("Root"), target=fr.targets.casadi)
         # 基准工况：单位 DCM（机体系与 NED 重合）、100 m 高度、55 m/s 空速、
         # 8 m/s 北风、零湍流概率与全零噪声。
         u = model.u.build(

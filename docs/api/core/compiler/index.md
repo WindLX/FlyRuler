@@ -43,7 +43,7 @@ def __init__(spec: CompilerSpec | None = None)
 | --- | --- | --- | --- |
 | <code>spec</code> | <code>CompilerSpec \| None</code> | <code>None</code> | 编译、缓存和报告设置；省略时使用默认 <code>CompilerSpec</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:143`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:146`
 
 <a id="compiler-spec"></a>
 
@@ -55,7 +55,7 @@ spec = spec or CompilerSpec()
 
 该编译器使用的不可变设置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:149`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:152`
 
 <a id="compiler-compile"></a>
 
@@ -69,8 +69,9 @@ spec = spec or CompilerSpec()
 | <code>compile(source: PyIrBuilder, *, target=fr.targets.jax)</code> | <code>CompiledModel[JaxArray]</code> |
 | <code>compile(source: PyIrBuilder, *, target=fr.targets.casadi)</code> | <code>CasadiModel</code> |
 | <code>compile(source: PyIrBuilder, *, target: PythonTarget[ArrayT])</code> | <code>CompiledModel[ArrayT]</code> |
+| <code>compile(source: PyIrBuilder, *, target: TorchTarget)</code> | <code>TorchModel</code> |
 | <code>compile(source: PyIrBuilder, *, target: NativeTarget)</code> | <code>NativeModel</code> |
-| <code>compile(source: PyIrBuilder, *, target: NativeBatchTarget)</code> | <code>BatchModel</code> |
+| <code>compile(source: PyIrBuilder, *, target: NativeBatchTarget)</code> | <code>BatchModel[NumpyArray]</code> |
 
 按指定目标编译系统 IR。
 
@@ -79,13 +80,13 @@ spec = spec or CompilerSpec()
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>source</code> | <code>PyIrBuilder</code> | <code>—</code> | <code>SystemDefinition.build()</code> 返回的已封口 IR builder。 |
-| <code>target</code> | <code>fr.targets.numpy \| fr.targets.jax \| fr.targets.casadi \| PythonTarget[ArrayT] \| NativeTarget \| NativeBatchTarget</code> | <code>见上方重载表</code> | <code>fr.targets.numpy</code>、<code>jax</code>、<code>casadi</code>、自定义 Python 后端，或 native/native batch 目标；省略时使用 NumPy。 |
+| <code>target</code> | <code>fr.targets.numpy \| fr.targets.jax \| fr.targets.casadi \| PythonTarget[ArrayT] \| TorchTarget \| NativeTarget \| NativeBatchTarget</code> | <code>见上方重载表</code> | <code>fr.targets.numpy</code>、<code>jax</code>、<code>casadi</code>、<code>torch</code>、自定义 Python 后端，或 native/native batch 目标；省略时使用 CasADi。PyTorch 的设备和精度 用 <code>TorchTarget(device="cuda", dtype="float64")</code> 指定。 |
 
 **返回**
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>CompiledModel[NumpyArray] \| CompiledModel[JaxArray] \| CasadiModel \| CompiledModel[ArrayT] \| NativeModel \| BatchModel</code> | 与目标对应的 <code>CompiledModel</code>、<code>CasadiModel</code>、<code>NativeModel</code> 或 <code>BatchModel</code>。 |
+| <code>CompiledModel[NumpyArray] \| CompiledModel[JaxArray] \| CasadiModel \| CompiledModel[ArrayT] \| TorchModel \| NativeModel \| BatchModel[NumpyArray]</code> | 与目标对应的 <code>CompiledModel</code>、<code>CasadiModel</code>、<code>TorchModel</code>、<code>NativeModel</code> 或 <code>BatchModel</code>。 |
 
 > [!NOTE]
 >
@@ -98,7 +99,7 @@ spec = spec or CompilerSpec()
 | <code>TypeError</code> | 目标类型不受支持时抛出。 |
 | <code>ValueError</code> | Rust 编译诊断或后端不支持的模型特性阻止编译时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:180`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:186`
 
 <a id="compiler-convert"></a>
 
@@ -109,7 +110,7 @@ spec = spec or CompilerSpec()
 | 调用形式 | 返回类型 |
 | --- | --- |
 | <code>convert(model: CasadiModel, *, target: NativeTarget)</code> | <code>NativeModel</code> |
-| <code>convert(model: CasadiModel, *, target: NativeBatchTarget)</code> | <code>BatchModel</code> |
+| <code>convert(model: CasadiModel, *, target: NativeBatchTarget)</code> | <code>BatchModel[NumpyArray]</code> |
 
 把 CasADi 模型编译为 native 标量或批量运行模型。
 
@@ -124,7 +125,7 @@ spec = spec or CompilerSpec()
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>NativeModel \| BatchModel</code> | <code>NativeTarget</code> 对应 <code>NativeModel</code>；<code>NativeBatchTarget</code> 对应 <code>BatchModel</code>。 |
+| <code>NativeModel \| BatchModel[NumpyArray]</code> | <code>NativeTarget</code> 对应 <code>NativeModel</code>；<code>NativeBatchTarget</code> 对应 <code>BatchModel</code>。 |
 
 > [!NOTE]
 >
@@ -137,7 +138,7 @@ spec = spec or CompilerSpec()
 | <code>RuntimeError</code> | native 代码生成或本机编译失败时抛出。         |
 | <code>ValueError</code>   | 模型包含不支持 native lowering 的资源时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:637`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:672`
 
 <a id="compiler-export"></a>
 
@@ -172,14 +173,14 @@ def export(source: PyIrBuilder | CasadiModel, *, target: CppTarget | Px4Target, 
 | <code>FileNotFoundError</code> | 只读缓存策略下项目缓存缺失时抛出。 |
 | <code>RuntimeError</code> | CasADi lowering 或工程生成失败时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:938`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:973`
 
 <a id="compiler-save"></a>
 
 #### `save`
 
 ```python
-def save(model: CompiledModel[ArrayT] | BatchModel, *, output_dir: str | Path, overwrite: bool = False) -> Artifact
+def save(model: CompiledModel[ArrayT] | BatchModel[ArrayT], *, output_dir: str | Path, overwrite: bool = False) -> Artifact
 ```
 
 将已编译模型及其依赖保存为可重新加载的 artifact。
@@ -188,7 +189,7 @@ def save(model: CompiledModel[ArrayT] | BatchModel, *, output_dir: str | Path, o
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>CompiledModel[ArrayT] \| BatchModel</code> | <code>—</code> | Python、CasADi、native 标量或 native batch 编译模型。 |
+| <code>model</code> | <code>CompiledModel[ArrayT] \| BatchModel[ArrayT]</code> | <code>—</code> | Python、CasADi、native 标量或 native batch 编译模型。 |
 | <code>output_dir</code> | <code>str \| Path</code> | <code>—</code> | artifact 输出目录。 |
 | <code>overwrite</code> | <code>bool</code> | <code>False</code> | 是否替换非空输出目录，默认为 <code>False</code>；不存在或空目录可以使用。 |
 
@@ -204,7 +205,7 @@ def save(model: CompiledModel[ArrayT] | BatchModel, *, output_dir: str | Path, o
 | --- | --- |
 | <code>FileExistsError</code> | 输出目录非空且 <code>overwrite=False</code> 时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:992`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1027`
 
 <a id="compiler-inspect"></a>
 
@@ -235,7 +236,7 @@ def inspect(path: str | Path) -> ArtifactInfo
 | <code>FileNotFoundError</code> | 清单不存在时抛出。 |
 | <code>ValueError</code> | 清单格式、schema、数值设置或校验和无效时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1016`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1051`
 
 <a id="compiler-load"></a>
 
@@ -249,8 +250,9 @@ def inspect(path: str | Path) -> ArtifactInfo
 | <code>load(path: str \| Path, *, target=fr.targets.jax)</code> | <code>CompiledModel[JaxArray]</code> |
 | <code>load(path: str \| Path, *, target=fr.targets.casadi)</code> | <code>CasadiModel</code> |
 | <code>load(path: str \| Path, *, target: PythonTarget[ArrayT])</code> | <code>CompiledModel[ArrayT]</code> |
+| <code>load(path: str \| Path, *, target: TorchTarget)</code> | <code>TorchModel \| BatchModel[TorchArray]</code> |
 | <code>load(path: str \| Path, *, target: NativeTarget)</code> | <code>NativeModel</code> |
-| <code>load(path: str \| Path, *, target: NativeBatchTarget)</code> | <code>BatchModel</code> |
+| <code>load(path: str \| Path, *, target: NativeBatchTarget)</code> | <code>BatchModel[NumpyArray]</code> |
 
 按指定后端从已保存模型 artifact 恢复运行模型。
 
@@ -259,17 +261,17 @@ def inspect(path: str | Path) -> ArtifactInfo
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>path</code> | <code>str \| Path</code> | <code>—</code> | 模型 artifact 目录或清单路径。 |
-| <code>target</code> | <code>fr.targets.numpy \| fr.targets.jax \| fr.targets.casadi \| PythonTarget[ArrayT] \| NativeTarget \| NativeBatchTarget</code> | <code>—</code> | Python 数值后端、native 标量目标或 native batch 目标。 |
+| <code>target</code> | <code>fr.targets.numpy \| fr.targets.jax \| fr.targets.casadi \| PythonTarget[ArrayT] \| TorchTarget \| NativeTarget \| NativeBatchTarget</code> | <code>—</code> | Python 数值后端、<code>TorchTarget</code>、native 标量目标或 native batch 目标。 |
 
 **返回**
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>CompiledModel[NumpyArray] \| CompiledModel[JaxArray] \| CasadiModel \| CompiledModel[ArrayT] \| NativeModel \| BatchModel</code> | 与目标对应的 <code>CompiledModel</code>、<code>CasadiModel</code>、<code>NativeModel</code> 或 <code>BatchModel</code>。 |
+| <code>CompiledModel[NumpyArray] \| CompiledModel[JaxArray] \| CasadiModel \| CompiledModel[ArrayT] \| TorchModel \| BatchModel[TorchArray] \| NativeModel \| BatchModel[NumpyArray]</code> | 与目标对应的 <code>CompiledModel</code>、<code>CasadiModel</code>、<code>TorchModel</code>、<code>NativeModel</code> 或 <code>BatchModel</code>。 |
 
 > [!NOTE]
 >
-> `target` 必须显式指定。模型设置从 artifact 读取，当前 `CompilerSpec` 不覆盖保存的积分器或步长；此方法恢复保存的运行产物，不重新编译声明。
+> `target` 必须显式指定。模型设置从 artifact 读取，当前 `CompilerSpec` 不覆盖保存的积分器或步长；此方法恢复保存的运行产物，不重新编译声明。PyTorch 目标的设备和精度须与保存时一致；保存的批量视图会恢复原批大小。
 
 **异常**
 
@@ -279,9 +281,9 @@ def inspect(path: str | Path) -> ArtifactInfo
 | <code>ValueError</code> | artifact schema、内容、保存目标或当前请求目标不匹配时抛出。 |
 | <code>TypeError</code> | <code>target</code> 不是受支持的目标类型时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1060`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1102`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:136`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:139`
 
 <a id="compilerspec"></a>
 
@@ -316,7 +318,7 @@ integrator: str = 'euler'
 
 连续状态的积分方法名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:103`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:106`
 
 <a id="compilerspec-so3_integrator"></a>
 
@@ -328,7 +330,7 @@ so3_integrator: SO3Integrator = 'rkmk'
 
 SO(3) 状态的积分方法。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:105`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:108`
 
 <a id="compilerspec-dt"></a>
 
@@ -340,7 +342,7 @@ dt: float = 0.01
 
 离散化步长，单位为秒。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:107`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:110`
 
 <a id="compilerspec-artifact_dir"></a>
 
@@ -352,7 +354,7 @@ artifact_dir: Path = field(default_factory=lambda: Path('build/flyruler'))
 
 持久化产物的根目录。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:109`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:112`
 
 <a id="compilerspec-cache_policy"></a>
 
@@ -364,7 +366,7 @@ cache_policy: ArtifactCachePolicy = 'reuse'
 
 产物缓存策略：复用、重建、只读或关闭。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:111`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:114`
 
 <a id="compilerspec-verbosity"></a>
 
@@ -376,7 +378,7 @@ verbosity: CompilationVerbosity = 'quiet'
 
 编译报告级别。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:113`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:116`
 
 <a id="compilerspec-color"></a>
 
@@ -388,7 +390,7 @@ color: bool = True
 
 编译报告是否使用颜色。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:115`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:118`
 
 <a id="compilerspec-prune_unused"></a>
 
@@ -400,7 +402,7 @@ prune_unused: bool = True
 
 启用依赖可达性裁切；关闭时保留全部 FlyRuler 计算。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:118`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:121`
 
 <a id="compilerspec-__init__"></a>
 
@@ -412,4 +414,4 @@ def __init__(integrator: str = 'euler', so3_integrator: SO3Integrator = 'rkmk', 
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:88`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:91`

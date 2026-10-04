@@ -34,7 +34,7 @@ def main() -> None:
     # 配置是编译期输入，因此修改转速后要重新构建 IR 并重新编译模型。
     ir = QuadSystem.build("Root", rotor_cfg)
     model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        ir, target=fr.targets.numpy
+        ir, target=fr.targets.casadi
     )
 
     # altitude_agl_m=10.0 让最低接地点离地 10 m；motor_cmds=-1 为最小归一化指令。
@@ -64,7 +64,8 @@ def main() -> None:
         x, xd, y, _ = model.discrete_fn(t, x, xd, u0, p0)
         y_map = model.y.read(y, by="path")
         if i % 50 == 0:
-            pos, vel = y_map["Root::pos_ned"], y_map["Root::vel_ned"]
+            pos = model.to_numpy(y_map["Root::pos_ned"]).reshape(-1)
+            vel = model.to_numpy(y_map["Root::vel_ned"]).reshape(-1)
             print(
                 f"{t:6.2f}  {pos[0]:8.3f}  {pos[1]:8.3f}  {pos[2]:8.3f}  "
                 f"{vel[0]:10.3f}  {vel[1]:10.3f}  {vel[2]:10.3f}"

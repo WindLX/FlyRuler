@@ -1,8 +1,8 @@
 """四元数与方向余弦矩阵：姿态构造、互换、运算和向量旋转。
 
 运行：``python packages/fly_ruler/examples/std/rotation.py
-[--backend numpy|casadi|jax]``，默认跑 numpy。
-预期：打印「旋转函数验证通过（numpy）：Quaternion 与 RotationMatrix 的全部公开方法；
+[--backend numpy|casadi|jax]``，默认跑 casadi。
+预期：打印「旋转函数验证通过（casadi）：Quaternion 与 RotationMatrix 的全部公开方法；
 RPY=[0.31, -0.42, 0.23] rad，向量=[2.0, -3.0, 4.0]」。
 
 示例用 SciPy 的姿态对象作为独立参考逐项核对 ``fly_ruler_std.libs.rotation``，
@@ -263,7 +263,7 @@ def run(backend: BackendName, output: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--backend", choices=("numpy", "casadi", "jax"), default="numpy"
+        "--backend", choices=("numpy", "casadi", "jax"), default="casadi"
     )
     parser.add_argument("--output", type=Path, help="编译缓存目录；省略时自动清理")
     args = parser.parse_args()

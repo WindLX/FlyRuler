@@ -132,9 +132,11 @@ def test_cache_off_bundle_move_and_fresh_process_preserve_pruning_policy(
     )
     if prune_unused:
         with pytest.warns(RuntimeWarning, match="prun"):
-            model = compiler.compile(LifecycleSystem.build("Root"))
+            model = compiler.compile(
+                LifecycleSystem.build("Root"), target=fr.targets.numpy
+            )
     else:
-        model = compiler.compile(LifecycleSystem.build("Root"))
+        model = compiler.compile(LifecycleSystem.build("Root"), target=fr.targets.numpy)
     assert model.settings.prune_unused is prune_unused
     assert model.optimization.enabled is prune_unused
     if prune_unused:
@@ -210,7 +212,7 @@ def test_pruned_cache_rejects_previous_artifact_schema(tmp_path: Path) -> None:
     manifest["schema_version"] -= 1
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="Unsupported FlyRuler artifact schema"):
-        fr.Compiler.load(model.artifact.path, target=fr.targets.numpy)
+        fr.Compiler.load(model.artifact.path, target=fr.targets.casadi)
 
 
 def test_native_convert_batch_sizes_and_cpp_export_inherit_pruned_plan(

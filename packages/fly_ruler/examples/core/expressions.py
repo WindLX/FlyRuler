@@ -59,7 +59,7 @@ def main() -> None:
         artifact_dir.mkdir(parents=True, exist_ok=True)
         model = fr.Compiler(
             fr.CompilerSpec(artifact_dir=artifact_dir, cache_policy="rebuild")
-        ).compile(LookupSystem.build("Root"), target=fr.targets.numpy)
+        ).compile(LookupSystem.build("Root"), target=fr.targets.casadi)
         # continuous_fn 返回 NamedTuple，字段顺序是 (xdot, xd_next, y, effects)，
         # 下标 2 即输出向量 y。
         values = model.y.read(

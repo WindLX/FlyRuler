@@ -21,7 +21,9 @@
 | `color` | `True` | 终端输出是否着色 |
 | `prune_unused` | `True` | 是否按执行依赖裁切未使用的计算分支 |
 
-`compiler.spec` 可以回读全部字段。三个内置后端分别由 `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` 表示，也可以用 `fr.targets.PythonTarget(fr.backends.numpy)` 这样显式构造；`fr.backends.numpy.name` 给出后端的名字，用于打印与断言。同一份 IR 可以编译成多个后端的模型，声明代码完全不用改。
+`compiler.spec` 可以回读全部字段。四个内置后端分别由 `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax`、`fr.targets.torch` 表示，也可以用 `fr.targets.PythonTarget(fr.backends.numpy)` 这样显式构造；`fr.targets.TorchTarget(device=..., dtype=...)` 为单个 PyTorch 模型指定设备与精度。`fr.backends.numpy.name` 给出后端的名字，用于打印与断言。同一份 IR 可以编译成多个后端的模型，声明代码完全不用改。省略 `target` 时使用 CasADi。
+
+PyTorch 是第四个后端，走同一份 IR 与同一条编译流水线，只是 lowering 到 eager 的 `torch` 代码。设备与精度写在目标上、只属于这一个模型：`fr.targets.torch` 是 CPU、float32，`fr.targets.TorchTarget(device="cuda", dtype="float64")` 是 CUDA 双精度，同一进程里两者可以并存。它不需要 JAX 那样的进程级配置，设备与精度进入产物缓存键，加载产物时要与保存时一致。生成的模型保留自动微分依赖，`fr.jacobian` 声明的系统 Jacobian 可以直接接 `torch.func.jacrev` 或 `torch.autograd.grad` 做外层求导，不需要 `torch.compile`。
 
 ## 缓存与编译报告
 
@@ -65,7 +67,7 @@
 
 | 现象 | 先查什么 |
 | --- | --- |
-| 编译报后端不可用 | 该后端没装：JAX 需要 `uv add "fly-ruler[jax]"`，CasADi 随发行包一起装 |
+| 编译报后端不可用 | 该后端没装：JAX 需要 `uv add "fly-ruler[jax]"`，PyTorch 需要 `uv add "fly-ruler[torch]"`，CasADi 随发行包一起装 |
 | `cache_policy="readonly"` 下报产物缺失 | 这正是该策略的语义：只复用、不重编；换 `"reuse"` 或 `"rebuild"` |
 | 改了声明但结果没变 | 默认 `"reuse"` 按声明内容、编译器设置与后端内容做键；确认改动进了 `System.build()`，或临时用 `"rebuild"` |
 | 想知道这次编译复用了什么 | 读 `model.compilation_report.events`，看 `cache_hit` 事件与各阶段耗时 |
@@ -79,7 +81,7 @@
 
 - [编译器与编译计划](/api/core/compiler/index)：`Compiler`、`CompilerSpec`
 - [编译进度与报告](/api/core/progress)：`CompilationReport`、`CompilationEvent`、`CompilationVerbosity`
-- [后端与目标](/api/core/targets)：`targets.numpy`、`targets.casadi`、`targets.jax`、`PythonTarget`
+- [后端与目标](/api/core/targets)：`targets.numpy`、`targets.casadi`、`targets.jax`、`targets.torch`、`PythonTarget`、`TorchTarget`
 - [后端实现](/api/core/backends)：`backends.numpy` 等后端对象
 - [编译产物](/api/core/artifacts/index)：`save`、`inspect`、`load` 与 artifact 元数据
 - [运行时与模型报告](/api/core/runtime/)：`NumericalSettings`、`OptimizationReport`、`EntryOptimization`、`RemovedBranch`

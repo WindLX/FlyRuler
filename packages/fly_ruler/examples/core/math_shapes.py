@@ -86,7 +86,7 @@ def ShapeSystem() -> None:
 
 
 def main() -> None:
-    """编译到 NumPy 后端，一次性打印全部形状算子结果。"""
+    """编译到 NumPy 后端，展示 CasADi 暂不支持的 scatter-add 算子。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="产物目录；默认临时目录自动清理")
     args = parser.parse_args()
@@ -105,7 +105,7 @@ def main() -> None:
         print(
             json.dumps(
                 {
-                    name: model.to_numpy(value).tolist()
+                    name: model.to_numpy(value).reshape(model.y.info(name).dim).tolist()
                     for name, value in outputs.items()
                 }
             )

@@ -1471,3 +1471,50 @@ objects = [
   "fly_ruler_core.runtime.RuntimeFunctions.flow_fn",
   "fly_ruler_core.time",
 ]
+
+[[topic]]
+id = "core.backend.options"
+title = "模型后端配置"
+stage = "编译"
+level = "进阶"
+contract = "展示后端选项、批量变量视图后端及模型保存的后端配置。"
+acceptance = "executable"
+evidence = ["packages/fly_ruler/examples/core/torch_backend.py"]
+scenarios = ["core/torch_backend.py::run"]
+checks = ["tests/core/test_backend_typing.py"]
+objects = [
+  "fly_ruler_core.Backend.options",
+  "fly_ruler_core.backend_spec.Backend.options",
+  "fly_ruler_core.backends.Backend.options",
+  "fly_ruler_core.BatchVariableView.backend",
+  "fly_ruler_core.runtime.BatchVariableView.backend",
+  "fly_ruler_core.runtime.NumericalSettings.backend_options",
+  "fly_ruler_core.runtime.TargetKind.PYTHON_BATCH",
+  "fly_ruler_core.codegen.BackendProgram.flow_nonzero_fn",
+]
+
+[[topic]]
+id = "core.torch"
+title = "PyTorch 可微后端"
+stage = "运行"
+level = "进阶"
+contract = "展示模型级 PyTorch 目标、保留梯度的固定批量执行与显式主机转换。"
+acceptance = "executable"
+evidence = ["packages/fly_ruler/examples/core/torch_backend.py"]
+scenarios = ["core/torch_backend.py::run"]
+checks = ["tests/core/test_torch_codegen.py"]
+objects = [
+  "fly_ruler_core.TorchArray",
+  "fly_ruler_core.runtime.TorchArray",
+  "fly_ruler_core.TorchModel",
+  "fly_ruler_core.runtime.TorchModel",
+  "fly_ruler_core.TorchModel.batched",
+  "fly_ruler_core.runtime.TorchModel.batched",
+  "fly_ruler_core.targets.TorchTarget",
+  "fly_ruler_core.targets.TorchTarget.device",
+  "fly_ruler_core.targets.TorchTarget.dtype",
+  "fly_ruler_core.targets.torch",
+  "fly_ruler_core.backends.torch",
+  "fly_ruler_std.runtime.env.TorchEnv",
+  "fly_ruler_std.runtime.env.TorchVectorizedEnv",
+]

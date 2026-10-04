@@ -23,6 +23,7 @@ from ..artifacts import (
 )
 from ..artifacts.store import ProgramArtifactSpec, _ArtifactStore
 from ..backend_spec import Backend
+from ..backends import _configured_torch
 from ..backends import casadi as casadi_backend
 from ..backends import jax as jax_backend
 from ..backends import numpy as numpy_backend
@@ -30,7 +31,7 @@ from ..basic import SO3Integrator
 from ..codegen import BackendProgram
 from ..payloads import PAYLOADS
 from ..progress import CompilationReport, CompilationVerbosity, _CompilationReporter
-from ..runtime.backend import CasadiDMArray, JaxArray, NumpyArray
+from ..runtime.backend import CasadiDMArray, JaxArray, NumpyArray, TorchArray
 from ..runtime.batch import BatchModel
 from ..runtime.functions import CasadiFunctionSet, DefaultPFn, RuntimeFunctions
 from ..runtime.model import (
@@ -42,6 +43,7 @@ from ..runtime.model import (
     NumericalSettings,
     TargetKind,
     TargetProvenance,
+    TorchModel,
 )
 from ..runtime.optimization import optimization_report
 from ..targets import (
@@ -50,6 +52,7 @@ from ..targets import (
     NativeTarget,
     Px4Target,
     PythonTarget,
+    TorchTarget,
     _BuiltinTarget,
     casadi,
     jax,
@@ -151,7 +154,7 @@ class Compiler:
 
     @overload
     def compile(
-        self, source: PyIrBuilder, *, target: _BuiltinTarget[Literal["numpy"]] = numpy
+        self, source: PyIrBuilder, *, target: _BuiltinTarget[Literal["numpy"]]
     ) -> CompiledModel[NumpyArray]: ...
 
     @overload
@@ -161,7 +164,7 @@ class Compiler:
 
     @overload
     def compile(
-        self, source: PyIrBuilder, *, target: _BuiltinTarget[Literal["casadi"]]
+        self, source: PyIrBuilder, *, target: _BuiltinTarget[Literal["casadi"]] = casadi
     ) -> CasadiModel: ...
 
     @overload
@@ -170,23 +173,27 @@ class Compiler:
     ) -> CompiledModel[ArrayT]: ...
 
     @overload
+    def compile(self, source: PyIrBuilder, *, target: TorchTarget) -> TorchModel: ...
+
+    @overload
     def compile(self, source: PyIrBuilder, *, target: NativeTarget) -> NativeModel: ...
 
     @overload
     def compile(
         self, source: PyIrBuilder, *, target: NativeBatchTarget
-    ) -> BatchModel: ...
+    ) -> BatchModel[NumpyArray]: ...
 
-    def compile(self, source: PyIrBuilder, *, target: object = numpy) -> object:
+    def compile(self, source: PyIrBuilder, *, target: object = casadi) -> object:
         """按指定目标编译系统 IR。
 
         Args:
             source: `SystemDefinition.build()` 返回的已封口 IR builder。
-            target: `fr.targets.numpy`、`jax`、`casadi`、自定义 Python 后端，或
-                native/native batch 目标；省略时使用 NumPy。
+            target: `fr.targets.numpy`、`jax`、`casadi`、`torch`、自定义 Python 后端，或
+                native/native batch 目标；省略时使用 CasADi。PyTorch 的设备和精度
+                用 `TorchTarget(device="cuda", dtype="float64")` 指定。
 
         Returns:
-            与目标对应的 `CompiledModel`、`CasadiModel`、`NativeModel` 或
+            与目标对应的 `CompiledModel`、`CasadiModel`、`TorchModel`、`NativeModel` 或
             `BatchModel`。
 
         Note:
@@ -198,6 +205,8 @@ class Compiler:
             TypeError: 目标类型不受支持时抛出。
             ValueError: Rust 编译诊断或后端不支持的模型特性阻止编译时抛出。
         """
+        if isinstance(target, TorchTarget):
+            return self._compile_torch(source, target)
         if isinstance(target, NativeTarget):
             return self._compile_native(source, target, batch_size=None)
         if isinstance(target, NativeBatchTarget):
@@ -211,6 +220,27 @@ class Compiler:
         if target is casadi:
             return self._compile_casadi(source)
         raise TypeError(f"Unsupported compiler target: {target!r}")
+
+    def _compile_torch(self, source: PyIrBuilder, target: TorchTarget) -> TorchModel:
+        backend = _configured_torch(target.device, target.dtype)
+        _ = backend.runtime  # Require the optional dependency before generation.
+        build = self._compile_program(source, backend)
+        model = TorchModel(
+            functions=build.program.runtime_functions,
+            _flow_nonzero_fn=build.program.flow_nonzero_fn,
+            description=build.description,
+            inspect=build.inspect,
+            provenance=TargetProvenance(
+                TargetKind.PYTHON,
+                "torch",
+                build.artifact.key if build.artifact else None,
+            ),
+            settings=build.settings,
+            backend=backend,
+            artifact=build.artifact,
+            compilation_report=build.report,
+        )
+        return model
 
     def _compile_numpy(self, source: PyIrBuilder) -> CompiledModel[NumpyArray]:
         return self._compile_backend_model(source, numpy_backend)
@@ -276,6 +306,7 @@ class Compiler:
             spec.integrator,
             spec.so3_integrator,
             spec.prune_unused,
+            dict(backend.options),
         )
         artifact: Artifact | None = None
         plan: PyCompiledPlan
@@ -550,7 +581,11 @@ class Compiler:
             description=description,
             inspect=inspection,
             settings=NumericalSettings(
-                spec.dt, spec.integrator, spec.so3_integrator, spec.prune_unused
+                spec.dt,
+                spec.integrator,
+                spec.so3_integrator,
+                spec.prune_unused,
+                dict(backend.options),
             ),
             artifact=artifact,
             report=report,
@@ -575,7 +610,7 @@ class Compiler:
         target: NativeTarget | NativeBatchTarget,
         *,
         batch_size: int | None,
-    ) -> NativeModel | BatchModel:
+    ) -> NativeModel | BatchModel[NumpyArray]:
         build = self._compile_program(source, casadi_backend)
         if build.program.casadi_functions is None:
             raise RuntimeError("Native compilation requires canonical CasADi functions")
@@ -632,11 +667,11 @@ class Compiler:
     @overload
     def convert(
         self, model: CasadiModel, *, target: NativeBatchTarget
-    ) -> BatchModel: ...
+    ) -> BatchModel[NumpyArray]: ...
 
     def convert(
         self, model: CasadiModel, *, target: NativeTarget | NativeBatchTarget
-    ) -> NativeModel | BatchModel:
+    ) -> NativeModel | BatchModel[NumpyArray]:
         """把 CasADi 模型编译为 native 标量或批量运行模型。
 
         Args:
@@ -658,7 +693,7 @@ class Compiler:
 
     def _convert_native(
         self, model: CasadiModel, target: NativeTarget | NativeBatchTarget
-    ) -> NativeModel | BatchModel:
+    ) -> NativeModel | BatchModel[NumpyArray]:
         batch_size = None if isinstance(target, NativeTarget) else target.batch_size
         native = self._build_native_program(
             function_set=model.function_set,
@@ -991,7 +1026,7 @@ class Compiler:
 
     def save(
         self,
-        model: CompiledModel[ArrayT] | BatchModel,
+        model: CompiledModel[ArrayT] | BatchModel[ArrayT],
         *,
         output_dir: str | Path,
         overwrite: bool = False,
@@ -1053,10 +1088,17 @@ class Compiler:
     ) -> CompiledModel[ArrayT]: ...
     @staticmethod
     @overload
+    def load(
+        path: str | Path, *, target: TorchTarget
+    ) -> TorchModel | BatchModel[TorchArray]: ...
+    @staticmethod
+    @overload
     def load(path: str | Path, *, target: NativeTarget) -> NativeModel: ...
     @staticmethod
     @overload
-    def load(path: str | Path, *, target: NativeBatchTarget) -> BatchModel: ...
+    def load(
+        path: str | Path, *, target: NativeBatchTarget
+    ) -> BatchModel[NumpyArray]: ...
     @staticmethod
     def load(
         path: str | Path,
@@ -1064,30 +1106,34 @@ class Compiler:
         target: _BuiltinTarget[Literal["numpy"]]
         | _BuiltinTarget[Literal["jax"]]
         | _BuiltinTarget[Literal["casadi"]]
+        | TorchTarget
         | PythonTarget[ArrayT]
         | NativeTarget
         | NativeBatchTarget,
     ) -> (
         CompiledModel[NumpyArray]
         | CompiledModel[JaxArray]
+        | TorchModel
+        | BatchModel[TorchArray]
         | CasadiModel
         | NativeModel
-        | BatchModel
+        | BatchModel[NumpyArray]
         | CompiledModel[ArrayT]
     ):
         """按指定后端从已保存模型 artifact 恢复运行模型。
 
         Args:
             path: 模型 artifact 目录或清单路径。
-            target: Python 数值后端、native 标量目标或 native batch 目标。
+            target: Python 数值后端、`TorchTarget`、native 标量目标或 native batch 目标。
 
         Returns:
-            与目标对应的 `CompiledModel`、`CasadiModel`、`NativeModel` 或
+            与目标对应的 `CompiledModel`、`CasadiModel`、`TorchModel`、`NativeModel` 或
             `BatchModel`。
 
         Note:
             `target` 必须显式指定。模型设置从 artifact 读取，当前 `CompilerSpec`
             不覆盖保存的积分器或步长；此方法恢复保存的运行产物，不重新编译声明。
+            PyTorch 目标的设备和精度须与保存时一致；保存的批量视图会恢复原批大小。
 
         Raises:
             FileNotFoundError: artifact 清单或其引用文件缺失时抛出。

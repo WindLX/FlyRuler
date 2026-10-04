@@ -54,10 +54,10 @@ def _euler_segment(
 
 
 def run(output: Path) -> None:
-    """编译 NumPy 模型并展示 flow_fn 的三种用法。"""
+    """编译 CasADi 模型并展示 flow_fn 的三种用法。"""
     model = fr.Compiler(
         fr.CompilerSpec(integrator="euler", dt=_DT, artifact_dir=output / "cache")
-    ).compile(DelaySystem.build("Root"), target=fr.targets.numpy)
+    ).compile(DelaySystem.build("Root"), target=fr.targets.casadi)
     flow_fn = model.flow_fn
     p = model.p.default()
     u_prev = model.u.build({"Root::u": [1.0]})
@@ -68,7 +68,7 @@ def run(output: Path) -> None:
     # 零流严格恒等：即使状态越界也不求动力学、不做段末投影。
     out_of_range = model.x.build({"Root.plant::position": [7.5]})
     zero = flow_fn(0.0, out_of_range, xd, u_prev, p, 0.0)
-    assert np.array_equal(np.asarray(zero), np.asarray(out_of_range))
+    assert np.array_equal(model.to_numpy(zero), model.to_numpy(out_of_range))
 
     # 单段流：一次推进整个 Δ，离散状态保持传入值不变。
     x0 = model.x.build({"Root.plant::position": [0.2]})
@@ -86,27 +86,31 @@ def run(output: Path) -> None:
     single_reference = _euler_segment(0.2, 2.0, 0.0, _DT)
     reference = _euler_segment(_euler_segment(0.2, 1.0, 0.0, tau), 2.0, tau, _DT - tau)
     np.testing.assert_allclose(
-        np.asarray(single).reshape(-1), [single_reference], rtol=0.0, atol=1e-12
+        model.to_numpy(single).reshape(-1), [single_reference], rtol=0.0, atol=1e-12
     )
     np.testing.assert_allclose(
-        np.asarray(second).reshape(-1), [reference], rtol=0.0, atol=1e-12
+        model.to_numpy(second).reshape(-1), [reference], rtol=0.0, atol=1e-12
     )
     ticks_next = model.xd.read(endpoint.xd_next)["ticks"]
     np.testing.assert_allclose(
         model.to_numpy(ticks_next).reshape(-1), [4.0], rtol=0.0, atol=0.0
     )
 
-    print(f"zero flow identity={np.asarray(zero).reshape(-1)}")
+    print(f"zero flow identity={model.to_numpy(zero).reshape(-1)}")
     print(
-        f"single segment={np.asarray(single).reshape(-1)} "
+        f"single segment={model.to_numpy(single).reshape(-1)} "
         f"independent reference={single_reference}"
     )
     print(
-        f"two segments={np.asarray(second).reshape(-1)} "
+        f"two segments={model.to_numpy(second).reshape(-1)} "
         f"independent reference={reference}"
     )
     print(f"endpoint ticks={model.to_numpy(ticks_next).reshape(-1)}")
-    print(f"endpoint outputs={model.y.read(endpoint.y, by='path')}")
+    endpoint_outputs = model.y.read(endpoint.y, by="path")
+    host_outputs = {
+        name: model.to_numpy(value) for name, value in endpoint_outputs.items()
+    }
+    print(f"endpoint outputs={host_outputs}")
     print(
         "flow_fn 只推进连续状态；两段推进是运行期组合，不构成编译采样图，"
         "也不替你调度命令或提交数字状态。"

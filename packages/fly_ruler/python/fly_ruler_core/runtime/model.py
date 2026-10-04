@@ -17,7 +17,7 @@ from enum import StrEnum
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import MappingProxyType
-from typing import Any, Generic, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -35,6 +35,7 @@ from .backend import (
     CasadiSXArray,
     CasADiSXRuntime,
     NumpyArray,
+    TorchArray,
 )
 from .functions import (
     CasadiFunctionSet,
@@ -46,6 +47,9 @@ from .functions import (
 )
 from .optimization import OptimizationReport, optimization_report
 from .variable import VariableInfo, VariableView, variable_infos
+
+if TYPE_CHECKING:
+    from .batch import BatchModel
 
 ArrayT = TypeVar("ArrayT")
 """任意后端数组类型。"""
@@ -167,6 +171,8 @@ class ModelDescription:
 class TargetKind(StrEnum):
     """模型产物使用的运行目标类别。"""
 
+    PYTHON_BATCH = "python_batch"
+    """共享 Python 编译模型的固定批量视图。"""
     PYTHON = "python"
     """由 Python 后端运行。"""
     NATIVE = "native"
@@ -189,11 +195,11 @@ class TargetProvenance:
     """批量目标的固定大小；非批量目标为 `None`。"""
 
     def __post_init__(self) -> None:
-        if self.kind is TargetKind.NATIVE_BATCH:
+        if self.kind in (TargetKind.NATIVE_BATCH, TargetKind.PYTHON_BATCH):
             if self.batch_size is None or self.batch_size < 1:
                 raise ValueError("native batch provenance requires batch_size >= 1")
         elif self.batch_size is not None:
-            raise ValueError("batch_size is only valid for native batch provenance")
+            raise ValueError("batch_size is only valid for batch provenance")
 
 
 @dataclass(frozen=True)
@@ -208,6 +214,8 @@ class NumericalSettings:
     """SO(3) 状态的积分方法。"""
     prune_unused: bool = True
     """生成执行代码时采用的 FlyRuler 依赖裁切策略。"""
+    backend_options: dict[str, str] = field(default_factory=dict)
+    """模型级后端配置，保存加载时保持设备和精度。"""
 
 
 @dataclass(frozen=True)
@@ -540,6 +548,7 @@ class CompiledModel(Generic[ArrayT]):
         """
         return {
             "backend": self.backend.name,
+            "backend_options": dict(self.backend.options),
             "target": self.provenance.kind.value,
             "dt": self.dt,
             "n_x": self.n_x,
@@ -549,6 +558,26 @@ class CompiledModel(Generic[ArrayT]):
             "execution_order": list(self.description.execution_order),
             "artifact_key": self.artifact.key if self.artifact is not None else None,
         }
+
+
+@dataclass(frozen=True)
+class TorchModel(CompiledModel[TorchArray]):
+    """使用模型级设备与精度执行的可微 PyTorch 模型。"""
+
+    _flow_nonzero_fn: FlowFn[TorchArray] | None = None
+
+    def batched(self, *, batch_size: int) -> BatchModel[TorchArray]:
+        """创建固定批大小的轻量视图，复用已有编译函数。
+
+        Args:
+            batch_size: 每次调用的样本数，必须大于零。
+
+        Returns:
+            保持自动微分依赖的批量模型视图。
+        """
+        from .torch_batch import build_torch_batch_model
+
+        return build_torch_batch_model(self, batch_size)
 
 
 @dataclass(frozen=True)

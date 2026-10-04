@@ -25,12 +25,13 @@ class ReferenceRenderTests(unittest.TestCase):
             ("fr.targets.jax", "CompiledModel[JaxArray]"),
             ("fr.targets.casadi", "CasadiModel"),
             ("PythonTarget[ArrayT]", "CompiledModel[ArrayT]"),
+            ("TorchTarget", "TorchModel"),
             ("NativeTarget", "NativeModel"),
             ("NativeBatchTarget", "BatchModel"),
         ):
             self.assertIn(target, rendered)
             self.assertIn(result, rendered)
-        self.assertEqual(rendered.count("compile(source:"), 6)
+        self.assertEqual(rendered.count("compile(source:"), 7)
         self.assertNotIn("_BuiltinTarget", rendered)
         self.assertNotIn("target: object", rendered)
         self.assertIn("fr.targets.numpy \\| fr.targets.jax", rendered)
@@ -51,8 +52,8 @@ class ReferenceRenderTests(unittest.TestCase):
     def test_root_compiler_alias_keeps_overloads_in_the_export_page(self) -> None:
         rendered = "\n".join(render_object(self.core.members["Compiler"], 3, ""))
 
-        self.assertEqual(rendered.count("compile(source:"), 6)
-        self.assertEqual(rendered.count("load(path:"), 6)
+        self.assertEqual(rendered.count("compile(source:"), 7)
+        self.assertEqual(rendered.count("load(path:"), 7)
         self.assertIn("fr.targets.numpy", rendered)
         self.assertNotIn("_BuiltinTarget", rendered)
 

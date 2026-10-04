@@ -219,7 +219,7 @@ def compiler_return_contract(
     )
     assert_type(
         compiler.compile(source, target=fr.targets.NativeBatchTarget(batch_size=2)),
-        fr.BatchModel,
+        fr.BatchModel[fr.NumpyArray],
     )
     assert_type(
         compiler.load(artifact, target=custom_target),
@@ -242,7 +242,7 @@ def compiler_return_contract(
             compiler.load(Path(artifact), target=fr.targets.casadi),
             target=fr.targets.NativeBatchTarget(batch_size=2),
         ),
-        fr.BatchModel,
+        fr.BatchModel[fr.NumpyArray],
     )
 
 

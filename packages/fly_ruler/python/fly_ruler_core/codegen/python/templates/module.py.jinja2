@@ -18,6 +18,104 @@ _N_Y = {{ n_y }}
 _N_E = {{ n_e }}
 _DT = {{ dt }}
 
+{% if backend == "torch" %}
+# Torch device/dtype are part of the generated module, so restored source keeps the
+# settings it was compiled with; construction helpers never copy a tensor list.
+_TORCH_DEVICE = torch.device({{ torch_device }})
+_TORCH_DTYPE = {{ torch_dtype }}
+
+
+def _torch_tensor(value):
+    """Move a host value or tensor onto the configured device/dtype.
+
+    A no-op ``.to`` returns the same tensor object, so gradients and identity
+    are preserved when the value already matches the module settings.
+    """
+    if isinstance(value, torch.Tensor):
+        return value.to(dtype=_TORCH_DTYPE, device=_TORCH_DEVICE)
+    return torch.asarray(value, dtype=_TORCH_DTYPE, device=_TORCH_DEVICE)
+
+
+def _torch_stack(items):
+    """Stack scalars or tensors without tensor([Tensor]) or dtype coercion."""
+    return torch.stack(
+        [item if isinstance(item, torch.Tensor) else _torch_tensor(item) for item in items]
+    )
+
+
+def _torch_polyval(coefficients, argument):
+    """Horner evaluation matching numpy.polyval's coefficient order."""
+    result = _torch_tensor(0.0)
+    for coefficient in coefficients:
+        result = result * argument + _torch_tensor(coefficient)
+    return result
+
+
+def _torch_indices(indices, reference):
+    """Normalize an index operand to a 1-D long tensor on the reference device."""
+    if isinstance(indices, torch.Tensor):
+        index = indices.to(device=reference.device).long()
+    else:
+        index = torch.asarray(indices, dtype=torch.long, device=reference.device)
+    return index.reshape(-1)
+
+
+def _update_at(array, indices, values):
+    """Functional indexed update matching NumPy's last-write-wins duplicates.
+
+    The index follows NumPy advanced-indexing semantics (first axis for a list),
+    values broadcast to the selected shape, and the winning write per target
+    element is the maximum element position, which amax resolves
+    deterministically on CPU and CUDA. The final ``where`` keeps the graph
+    attached to the original array and to the selected values only.
+    """
+    values = _torch_tensor(values)
+    flat = array.reshape(-1)
+    if isinstance(indices, slice):
+        result = array.clone()
+        result[indices] = values
+        return result
+    index = _torch_indices(indices, array)
+    if index.numel() == 0:
+        return flat.reshape(array.shape)
+    # arange lookup keeps NumPy negative-index and matrix-first-axis semantics.
+    flat_grid = torch.arange(
+        flat.numel(), dtype=torch.long, device=array.device
+    ).reshape(array.shape)[index]
+    selected_shape = flat_grid.shape
+    selected_values = torch.broadcast_to(values, selected_shape)
+    write_order = torch.arange(
+        selected_values.numel(), dtype=torch.long, device=array.device
+    ).reshape(selected_shape)
+    last_write = torch.full((flat.numel(),), -1, dtype=torch.long, device=array.device)
+    last_write = torch.scatter_reduce(
+        last_write,
+        0,
+        flat_grid.reshape(-1),
+        write_order.reshape(-1),
+        reduce="amax",
+        include_self=True,
+    )
+    selected = selected_values.reshape(-1)[last_write.clamp(min=0)]
+    updated = torch.where(last_write >= 0, selected, flat)
+    return updated.reshape(array.shape)
+
+
+def _add_at(array, indices, values):
+    """Functional indexed accumulation matching numpy.add.at for repeated indices."""
+    values = _torch_tensor(values)
+    if isinstance(indices, slice):
+        result = array.clone()
+        result[indices] = result[indices] + values
+        return result
+    return torch.index_put(
+        array,
+        (_torch_indices(indices, array),),
+        values,
+        accumulate=True,
+    )
+{% endif %}
+
 _PARAM_DEFAULTS = {
 {% for default in parameter_defaults %}
     {{ default.path }}: {{ default.expression }},

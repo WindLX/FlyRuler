@@ -119,7 +119,7 @@ reason = reason
 ### `BackendProgram`
 
 ```python
-class BackendProgram(source_code: str, runtime_functions: RuntimeFunctions[ArrayT], casadi_functions: CasadiFunctionSet | None = None)
+class BackendProgram(source_code: str, runtime_functions: RuntimeFunctions[ArrayT], casadi_functions: CasadiFunctionSet | None = None, flow_nonzero_fn: FlowFn[ArrayT] | None = None)
 ```
 
 后端生成器返回的源码与可调用函数集合。
@@ -168,12 +168,24 @@ casadi_functions: CasadiFunctionSet | None = None
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/program.py:29`
 
+<a id="backendprogram-flow_nonzero_fn"></a>
+
+#### `flow_nonzero_fn`
+
+```python
+flow_nonzero_fn: FlowFn[ArrayT] | None = None
+```
+
+批量执行使用的非零时长流内核；零时长由批量入口分流。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/program.py:31`
+
 <a id="backendprogram-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(source_code: str, runtime_functions: RuntimeFunctions[ArrayT], casadi_functions: CasadiFunctionSet | None = None) -> None
+def __init__(source_code: str, runtime_functions: RuntimeFunctions[ArrayT], casadi_functions: CasadiFunctionSet | None = None, flow_nonzero_fn: FlowFn[ArrayT] | None = None) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/program.py`

@@ -21,7 +21,7 @@ import json
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar, cast
 
@@ -62,6 +62,8 @@ class ProgramArtifactSpec:
     """SO(3) 流形积分方式。"""
     prune_unused: bool = True
     """FlyRuler 依赖裁切策略。"""
+    backend_options: dict[str, str] = field(default_factory=dict)
+    """模型级设备与精度等后端配置。"""
 
 
 @dataclass(frozen=True)
@@ -463,16 +465,22 @@ class _ArtifactStore:
         backend_paths = tuple(sorted((codegen_dir / "python").rglob("*.py"))) + tuple(
             sorted((codegen_dir / "python" / "templates").rglob("*.jinja2"))
         )
+        if spec.backend == "torch":
+            backend_paths += (codegen_dir.parent / "runtime" / "torch.py",)
         if spec.backend == "casadi":
             backend_paths += (codegen_dir / "casadi" / "functions.py",)
-        distribution = {"numpy": "numpy", "casadi": "casadi", "jax": "jax"}.get(
-            spec.backend
-        )
+        distribution = {
+            "numpy": "numpy",
+            "casadi": "casadi",
+            "jax": "jax",
+            "torch": "torch",
+        }.get(spec.backend)
         program_key = self.content_key(
             {
                 "schema": SCHEMA_VERSION,
                 "plan": plan_key,
                 "backend": spec.backend,
+                "backend_options": spec.backend_options,
                 "backend_library": (
                     importlib.metadata.version(distribution)
                     if distribution is not None
@@ -667,15 +675,19 @@ class _ArtifactStore:
         }
         if extra_files is not None:
             backend_files.update(extra_files)
-        distribution = {"numpy": "numpy", "casadi": "casadi", "jax": "jax"}.get(
-            spec.backend
-        )
+        distribution = {
+            "numpy": "numpy",
+            "casadi": "casadi",
+            "jax": "jax",
+            "torch": "torch",
+        }.get(spec.backend)
         return self.publish(
             location.program_dir,
             kind="program",
             key=location.program_key,
             metadata={
                 "backend": spec.backend,
+                "backend_options": spec.backend_options,
                 "backend_library": (
                     importlib.metadata.version(distribution)
                     if distribution is not None

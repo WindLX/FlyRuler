@@ -29,7 +29,7 @@
 | 编译 | compile | 把声明好的模型变成某个后端上可执行函数的过程，分结构检查、代码生成与包装三步。 | [编译与后端](concepts/compilation.md) |
 | 编译器 | Compiler | 接收编译配置并产出 `CompiledModel` 的入口。 | [编译与后端](concepts/compilation.md) |
 | 编译配置 | CompilerSpec | 积分器、步长、产物目录、缓存与编译报告设置；编译 target 由 `compile(..., target=...)` 另行指定。 | [编译与后端](concepts/compilation.md) |
-| 后端 | backend | 为生成函数提供数组操作与代码生成实现；内置 NumPy、CasADi 与 JAX target 由 `fr.targets` 选择。 | [编译与后端](concepts/compilation.md) |
+| 后端 | backend | 为生成函数提供数组操作与代码生成实现；内置 NumPy、CasADi、JAX 与可选 PyTorch target 由 `fr.targets` 选择。 | [编译与后端](concepts/compilation.md) |
 | 降级 | lowering | 把编译计划翻译成某个后端代码的步骤。 | [编译与后端](concepts/compilation.md) |
 | 积分器 | integrator | 连续状态的推进方法，教学示例用 Euler。 | [编译与后端](concepts/compilation.md) |
 | 步长 | dt | 一次调用推进的时间长度。 | [混合状态与输出时序](concepts/state-timing.md) |
@@ -60,6 +60,7 @@
 | 线性化 | linearize | 在某个工作点求系统矩阵的过程。 | [std 组件](components/std.md) |
 | 状态空间 | state space | 用 `A`、`B`、`C`、`D` 描述线性系统的形式。 | [std 组件](components/std.md) |
 | 传递函数 | transfer function | 用分子分母多项式描述线性系统的形式。 | [std 组件](components/std.md) |
+| 批量视图 | BatchModel | 以固定 B 组织模型命名变量和批量步进的运行对象；native B 属于编译产物，PyTorch B 属于轻量视图。 | [代码生成与产物](components/core/05-codegen.md#固定批量扩展) |
 
 ## 坐标系、单位与数值
 
@@ -73,6 +74,7 @@
 | 大气模型 | atmosphere | 由高度求温度、密度、压强等量的函数，默认 `atmos76`。 | [F16 组件](components/f16.md) |
 | 单位声明 | unit | 声明里记录的物理单位，库不做推断，也不自动换算。 | [std 组件](components/std.md) |
 | x64 | JAX 双精度开关 | JAX 默认使用 float32，FlyRuler 不自动启用 x64；需要 float64 时由调用者显式配置。 | [编译与后端](concepts/compilation.md) |
+| TorchTarget | PyTorch 编译目标 | 把设备与精度绑定在单个 PyTorch 模型上的编译目标，默认 CPU、float32；生成的模型保留自动微分依赖。 | [编译与后端](concepts/compilation.md) |
 
 ## 仓库、工具与流程
 

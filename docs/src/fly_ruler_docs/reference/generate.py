@@ -124,6 +124,7 @@ RESULT_OBJECTS: Final[frozenset[str]] = frozenset(
         "fly_ruler_core.runtime.model.ModelDescription",
         "fly_ruler_core.runtime.model.ModelInspection",
         "fly_ruler_core.runtime.model.NativeModel",
+        "fly_ruler_core.runtime.model.TorchModel",
         "fly_ruler_core.runtime.model.NumericalSettings",
         "fly_ruler_core.runtime.model.StatePairInfo",
         "fly_ruler_core.runtime.model.TargetProvenance",
@@ -133,7 +134,7 @@ RESULT_OBJECTS: Final[frozenset[str]] = frozenset(
     }
 )
 
-BUILTIN_TARGETS: Final[frozenset[str]] = frozenset({"numpy", "jax", "casadi"})
+BUILTIN_TARGETS: Final[frozenset[str]] = frozenset({"numpy", "jax", "casadi", "torch"})
 _BUILTIN_TARGET_PARAMETER = re.compile(
     r"target: _BuiltinTarget\[Literal\[['\"](?P<name>numpy|jax|casadi)['\"]\]\]"
     r"(?: = (?P<default>numpy|jax|casadi))?"

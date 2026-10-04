@@ -12,7 +12,7 @@ VariableView 把扁平向量打包委托给它的运行时代理。把两个工�
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
@@ -217,6 +217,8 @@ class Backend(Generic[ArrayT]):
     """返回模块生成器的惰性工厂。"""
     runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
     """返回运行时操作类的惰性工厂。"""
+    options: Mapping[str, str] = field(default_factory=dict)
+    """参与编译身份的模型级后端配置，如设备和精度。"""
     _runtime: RuntimeOps[ArrayT] | None = field(default=None, init=False, repr=False)
 
     @property

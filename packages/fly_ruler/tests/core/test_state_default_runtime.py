@@ -98,5 +98,5 @@ def test_native_batch_state_defaults_repeat_without_input_broadcast(
             (np.full(batch_size, 4.0), np.full(batch_size, 4.0), np.zeros(batch_size))
         ),
     )
-    with pytest.raises(ValueError, match="expected u variable"):
-        model.u.build({"Root::command": np.array([1.0])})
+    shared_u = model.u.build({"Root::command": np.array([1.0])})
+    np.testing.assert_array_equal(shared_u, np.tile([[1.0]], (batch_size, 1)))

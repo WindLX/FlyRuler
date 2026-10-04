@@ -16,11 +16,11 @@ from fr_quad import QuadSystem, load_config
 root = Path(__file__).resolve().parent.parent
 cfg = load_config(root / "config.toml")
 model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    QuadSystem.build("Root", cfg), target=fr.targets.numpy
+    QuadSystem.build("Root", cfg)
 )
 ```
 
-`QuadSystem.build("Root", cfg)` 返回一个声明好的构建器，根系统名 `Root` 决定所有完整路径的前缀；`Compiler` 把它降到选定后端上的可执行函数。要跑通这段代码，环境里只要有 `fly-ruler` 与 `numpy`，标定表由 `config.toml` 提供。
+`QuadSystem.build("Root", cfg)` 返回一个声明好的构建器，根系统名 `Root` 决定所有完整路径的前缀；`Compiler` 把它降到选定后端上的可执行函数。要跑通这段代码，环境里安装 `fly-ruler` 即可，CasADi 随基础依赖安装，标定表由 `config.toml` 提供。
 
 ## 八个块怎么接
 
@@ -69,7 +69,7 @@ model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
 )
 ```
 
-可选目标是 `fr.targets.numpy`、`fr.targets.casadi` 与 `fr.targets.jax`。JAX 默认使用 float32，FlyRuler 不会自动开启 x64；下面的 CPU+x64 配置用于对照高精度参考，需要 float64 时才显式选择：
+默认目标是 CasADi；也可显式选择 `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` 或 `fr.targets.torch`。PyTorch 的设备、精度与安装方式见[编译与后端](/guide/concepts/compilation)。JAX 默认使用 float32，FlyRuler 不会自动开启 x64；下面的 CPU+x64 配置用于对照高精度参考，需要 float64 时才显式选择：
 
 ```python
 fr.configure_jax_runtime(

@@ -14,6 +14,7 @@ from typing import TypedDict
 
 import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core.runtime.backend import CasadiDMArray
 from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.libs.atmosphere import atmos76
 from fly_ruler_std.runtime.loop import (
@@ -28,7 +29,7 @@ from fly_ruler_std.runtime.record import (
 )
 
 # 循环状态打包成 (x, xd, u, p)，便于在函数之间整体传递。
-type ModelState = tuple[fr.NumpyArray, fr.NumpyArray, fr.NumpyArray, fr.NumpyArray]
+type ModelState = tuple[fr.CasadiArray, fr.CasadiArray, fr.CasadiArray, fr.CasadiArray]
 
 
 # 回读结果用一个 TypedDict 承载，键与 Loader 提供的列一一对应。
@@ -88,7 +89,7 @@ def PlantSystem() -> None:
 # #endregion
 
 
-def compile_model(artifact_dir: Path) -> fr.CompiledModel[fr.NumpyArray]:
+def compile_model(artifact_dir: Path) -> fr.CasadiModel:
     """编译 PlantSystem，返回可在该后端上执行的模型。"""
 
     builder = PlantSystem.build("Root")
@@ -110,7 +111,7 @@ def compile_model(artifact_dir: Path) -> fr.CompiledModel[fr.NumpyArray]:
     return model
 
 
-def build_initial_state(model: fr.CompiledModel[fr.NumpyArray]) -> ModelState:
+def build_initial_state(model: fr.CasadiModel) -> ModelState:
     """给出完整路径上的初值与参数覆盖。"""
 
     # #region params
@@ -132,8 +133,8 @@ def build_initial_state(model: fr.CompiledModel[fr.NumpyArray]) -> ModelState:
 
 
 def run_loop(
-    model: fr.CompiledModel[fr.NumpyArray], state: ModelState, recording_dir: Path
-) -> tuple[fr.NumpyArray, fr.NumpyArray, Recorder[fr.NumpyArray]]:
+    model: fr.CasadiModel, state: ModelState, recording_dir: Path
+) -> tuple[fr.NumpyArray, fr.NumpyArray, Recorder[CasadiDMArray]]:
     """用固定步长循环推进模型，边推进边记录。"""
 
     x, xd, u, p = state
@@ -169,13 +170,13 @@ def run_loop(
 
     # #endregion
     return (
-        model.to_numpy(context.state["x"]),
-        model.to_numpy(context.state["y"]),
+        model.to_numpy(context.state["x"]).reshape(-1),
+        model.to_numpy(context.state["y"]).reshape(-1),
         recorder,
     )
 
 
-def save_recording(recorder: Recorder[fr.NumpyArray], recording_dir: Path) -> None:
+def save_recording(recorder: Recorder[CasadiDMArray], recording_dir: Path) -> None:
     """把内存里的样本写成 Parquet 与元数据。"""
 
     # #region record
@@ -185,9 +186,7 @@ def save_recording(recorder: Recorder[fr.NumpyArray], recording_dir: Path) -> No
     print(f"记录样本数：{len(recorder.samples)}，落盘目录：{recording_dir}")
 
 
-def read_recording(
-    model: fr.CompiledModel[fr.NumpyArray], recording_dir: Path
-) -> RecordingData:
+def read_recording(model: fr.CasadiModel, recording_dir: Path) -> RecordingData:
     """按完整路径读回记录，并给出时间列。"""
 
     # #region load

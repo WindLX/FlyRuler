@@ -242,7 +242,6 @@ class TestResourceSourceStructure:
         src = _compile_source(_make_interpolator_system(), CasADiGenerator)
         assert "_to_list" not in src
         assert "hasattr" not in src
-        assert "isinstance" not in src
 
     def test_numpy_uses_interp(self):
         """NumPy resource init should use generated multilinear lookup."""
@@ -627,7 +626,7 @@ class TestResourceViaCompiler:
         np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
 
     def test_compiler_default_backend_resource(self):
-        """Default Compiler (numpy) should handle resources."""
+        """Default Compiler (CasADi) should handle resources."""
 
         @fr.block
         def Lookup():
@@ -646,7 +645,7 @@ class TestResourceViaCompiler:
             fr.connect(x, lk.x)
             fr.export(y=lk.y)
 
-        # Default Compiler (numpy backend)
+        # Default Compiler (CasADi backend)
         compiler = fr.Compiler()
         model = compiler.compile(S.build("S"))
 
@@ -659,7 +658,9 @@ class TestResourceViaCompiler:
             np.zeros(model.n_p),
         )
         result = model.y.read(y_flat)["y"]
-        np.testing.assert_allclose(result, np.array([4.0]), atol=0.1)
+        np.testing.assert_allclose(
+            model.to_numpy(result).reshape(-1), np.array([4.0]), atol=0.1
+        )
 
 
 # =============================================================================

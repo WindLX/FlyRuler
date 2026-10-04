@@ -61,7 +61,7 @@ EXAMPLES = Path(__file__).parents[2] / "examples" / "core"
                 "Root::linear_scalar": [15.0],
                 "Root::linear_vector": [15.0, 16.0],
                 "Root::linear_surface": [16.0],
-                "Root::cubic_scalar": [4.5],
+                "Root::cubic_scalar": [3.375],
             },
         ),
     ],

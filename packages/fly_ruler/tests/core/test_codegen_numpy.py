@@ -553,16 +553,16 @@ class TestCompilerIntegration:
 
         compiler = fr.Compiler(fr.CompilerSpec(dt=0.01))
         model = compiler.compile(S.build("S"))
-        assert isinstance(model, fr.CompiledModel)
+        assert isinstance(model, fr.CasadiModel)
 
-    def test_codegen_backend_default_is_numpy(self):
+    def test_compiler_default_backend_is_casadi(self):
         @fr.system
         def S() -> None:
             u = fr.input("u", 1)
             fr.export(y=u)
 
         model = fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(S.build("S"))
-        assert model.backend is fr.backends.numpy
+        assert model.backend is fr.backends.casadi
 
     def test_string_backend_raises(self):
         @fr.system

@@ -19,7 +19,7 @@ core 的扩展点分布在四层，改动范围差别很大：只有 Python 的�
 
 1. **定契约**：参数、维度与 dtype、支持的 target/backend、数学依据、错误行为与错误文案。
 2. **Rust IR 与编译器**：新节点要能进入 `ir/expr.rs`、参与 `compiler/plan.rs` 的规划、并在 `compiler/check.rs` 里有诊断（维度不合法、后端不支持等）。
-3. **每个后端各实现一遍**：`codegen/python/numpy_lowering.py`、`casadi_lowering.py` 与 JAX 路径；语义必须一致，不允许「只支持 NumPy」的隐含前提。
+3. **每个后端各实现一遍**：`codegen/python/numpy_lowering.py`（NumPy、JAX 与 Torch 共用其名字映射）、`casadi_lowering.py` 与 `codegen/casadi/`；语义必须一致，不允许「只支持 NumPy」的隐含前提。
 4. **登记能力**：在 `codegen/capabilities.py` 里写清各后端支持与否，让 `BackendCapabilityError` 指到具体路径而不是等生成失败。
 5. **跨 FFI 的同步**：`rust/src/ffi/` 的包装、`python/fly_ruler_core/_core.pyi`、Python 门面（`api/math_namespace.py` 等）。
 6. **独立验证**：用解析解或手推递推给出预期值，不要用实现自身的输出当基准。

@@ -29,7 +29,7 @@
 | 入口 | 说明 |
 | --- | --- |
 | `CompilerSpec` | 编译设置：`dt`、`integrator`、`prune_unused`、`artifact_dir`、`cache_policy`、`verbosity`、`color`，`__post_init__` 负责校验；依赖切片默认开启 |
-| `Compiler.compile(source, *, target=...)` | 按 target 分派到内置后端或自定义后端；重载签名对应 NumPy、JAX、CasADi、Native 与通用 `Backend` |
+| `Compiler.compile(source, *, target=...)` | 按 target 分派到内置后端或自定义后端；重载签名对应 NumPy、JAX、CasADi、Torch、Native 与通用 `Backend` |
 | `Compiler.convert(model, *, target=NativeTarget)` | 把已有的 CasADi 模型转成 native 标量或批量模型，不重新走声明期 |
 | `Compiler.save` / `inspect` / `load` | 产物归档与回读，实现在 `artifacts/io.py` 与 `compiler/model_loading.py` |
 

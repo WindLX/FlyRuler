@@ -1,7 +1,7 @@
 """验证 Memory/Delay 的旧离散状态输出时序与作动器限幅。
 
 运行：在仓库根目录执行 ``python packages/fly_ruler/examples/std/discrete.py
-[--backend numpy|casadi|jax|all] [--output 目录]``；默认只跑 numpy。
+[--backend numpy|casadi|jax|all] [--output 目录]``；默认只跑 casadi。
 预期：Delay 输出 [10, 10, 2, 3, 4, 5]，Memory 输出 [9, 2, 3, 4, 5, 6]，
 作动器步末位置 [0.45, 0.5, 0.5, 0.5, 0.5, 0.5]；每个后端都打印自己的样本。
 本例要点在时序：连续输出 y 用旧的离散状态算出，作动器位置取积分后的连续状态，
@@ -195,7 +195,7 @@ def run(backend: str, output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
     # 只构建一次 IR，三个后端共享，保证对比的是同一模型。
     source = DiscreteBlocks.build("Root")
-    # NumPy 后端是默认目标，无需额外依赖。
+    # NumPy 与 CasADi 分支共享这份 IR；普通运行默认使用 CasADi。
     if backend in ("numpy", "all"):
         numpy_output = output / "numpy"
         compiler = fr.Compiler(
@@ -242,7 +242,7 @@ def main() -> None:
     parser.add_argument(
         "--backend",
         choices=("numpy", "casadi", "jax", "all"),
-        default="numpy",
+        default="casadi",
         help="执行后端；all 按 NumPy、CasADi、CPU JAX 顺序运行。",
     )
     parser.add_argument(

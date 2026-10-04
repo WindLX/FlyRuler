@@ -53,9 +53,9 @@ def _run(
             altitude_agl_m=1.0,
             sink_rate_mps=1.5,
         )
-    # 用 NumPy 后端时向量可写，先转成 float ndarray 以便逐步回写。
-    xd = np.asarray(model.xd.build(), dtype=float)
-    p = np.asarray(model.p.default(), dtype=float)
+    # 在状态、输入与记录之间使用 NumPy host 数组，明确标出后端转换边界。
+    xd = model.to_numpy(model.xd.build())
+    p = model.to_numpy(model.p.default())
     # 记录目录由入口传入，默认落在 results/f16_ground。
     recorder = Recorder(model, output_dir)
     # y 在循环里赋值，先声明为可选以便循环结束后检查。
@@ -65,7 +65,7 @@ def _run(
     for step in range(steps):
         # 机体系速度长度就是真空速，用于判断抬前轮时机。
         velocity = model.x.read(x, by="path")["Root.eom::vel_body"]
-        speed = float(np.linalg.norm(np.asarray(velocity, dtype=float)))
+        speed = float(np.linalg.norm(model.to_numpy(velocity)))
         # 控制向量顺序是 [推力, 升降舵, 副翼, 方向舵]。
         # takeoff 保持最大推力，速度到 70 m/s 后给 -0.12 rad 升降舵抬前轮。
         command = (
@@ -86,10 +86,10 @@ def _run(
         if discrete is None:
             raise RuntimeError("model has no discrete function")
         x_next, xd_next, y_next, effects_next = discrete(step * dt, x, xd, u, p)
-        x = np.asarray(x_next, dtype=float).reshape(-1)
-        xd = np.asarray(xd_next, dtype=float).reshape(-1)
-        y = np.asarray(y_next, dtype=float).reshape(-1)
-        effects = np.asarray(effects_next, dtype=float).reshape(-1)
+        x = model.to_numpy(x_next).reshape(-1)
+        xd = model.to_numpy(xd_next).reshape(-1)
+        y = model.to_numpy(y_next).reshape(-1)
+        effects = model.to_numpy(effects_next).reshape(-1)
         # 记录步号与步末时间，效果量随其他向量一起写出。
         recorder.record(
             step, (step + 1) * dt, x=x, xd=xd, y=y, u=u, p=p, effect=effects
@@ -101,10 +101,8 @@ def _run(
     # 输出按完整路径读取，地面接触法向力在 Root::ground_normal_forces。
     outputs = model.y.read(y, by="path")
     # NED 下高度向下为正，取负号得到离地高度。
-    altitude = -float(np.asarray(outputs["Root::pos_ned"], dtype=float).reshape(-1)[2])
-    wheel_loads = np.asarray(
-        outputs["Root::ground_normal_forces"], dtype=float
-    ).reshape(-1)
+    altitude = -float(model.to_numpy(outputs["Root::pos_ned"]).reshape(-1)[2])
+    wheel_loads = model.to_numpy(outputs["Root::ground_normal_forces"]).reshape(-1)
     # 轮载数组按机轮顺序给出，零表示该轮离地。
     print(f"saved: {output_dir / f'{scenario}.parquet'}")
     print(f"final altitude: {altitude:.3f} m")
@@ -115,7 +113,7 @@ def main(
     scenario: Annotated[str, typer.Option(help="takeoff or touchdown")] = "takeoff",
     backend: Annotated[
         str, typer.Option(help="numpy, casadi, jax, or native")
-    ] = "numpy",
+    ] = "casadi",
     duration: Annotated[float, typer.Option(min=0.001)] = 8.0,
     dt: Annotated[float, typer.Option(min=0.0001)] = 0.01,
     output_dir: Annotated[Path, typer.Option()] = Path("results/f16_ground"),

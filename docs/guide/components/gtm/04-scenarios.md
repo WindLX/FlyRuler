@@ -10,7 +10,7 @@ GTM 的扰动分三类：环境侧有稳态风与 Dryden 紊流，模型侧有�
 cfg = GTMConfig.default(enable_ground=True)
 builder = GTMSystem.build("Root", cfg)
 model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=dt)).compile(
-    builder, target=fr.targets.numpy
+    builder
 )
 ```
 

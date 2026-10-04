@@ -45,7 +45,7 @@ def test_quiet_compile_retains_report_without_terminal_output(
     assert capsys.readouterr().err == ""
     assert model.compilation_report is not None
     assert model.compilation_report.operation == "compile"
-    assert model.compilation_report.target == "numpy"
+    assert model.compilation_report.target == "casadi"
     assert {event.stage for event in model.compilation_report.events} >= {
         "rust",
         "program",
@@ -62,7 +62,7 @@ def test_detailed_compile_reports_cold_stages_and_model_statistics(
     ).compile(_ProgressSystem.build("_ProgressSystem"))
 
     output = capsys.readouterr().err
-    assert "FlyRuler compile: _ProgressSystem [numpy]" in output
+    assert "FlyRuler compile: _ProgressSystem [casadi]" in output
     assert "program      cache_miss" in output
     assert "plan         cache_miss" in output
     assert "rust         completed" in output
