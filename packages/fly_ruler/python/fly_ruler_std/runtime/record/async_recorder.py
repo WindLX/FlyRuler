@@ -9,9 +9,11 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Literal, TypeVar, cast
+from typing import Generic, Literal, TypeVar, cast, overload
 
 from fly_ruler_core import CompiledModel
+from fly_ruler_core.runtime.backend import NumpyArray
+from fly_ruler_core.runtime.batch import BatchModel
 
 from .layout import normalize_record_value
 from .recorder import Recorder
@@ -45,9 +47,27 @@ class AsyncRecorder(Generic[ArrayT]):
     `Recorder.record`，parquet 写入仍在线程池中执行。
     """
 
+    @overload
+    def __init__(
+        self: AsyncRecorder[NumpyArray],
+        model: BatchModel,
+        output_dir: Path | str = "./results",
+        max_queue_size: int = 0,
+        drop_policy: DropPolicy = "raise",
+    ) -> None: ...
+
+    @overload
     def __init__(
         self,
         model: CompiledModel[ArrayT],
+        output_dir: Path | str = "./results",
+        max_queue_size: int = 0,
+        drop_policy: DropPolicy = "raise",
+    ) -> None: ...
+
+    def __init__(
+        self,
+        model: CompiledModel[ArrayT] | BatchModel,
         output_dir: Path | str = "./results",
         max_queue_size: int = 0,
         drop_policy: DropPolicy = "raise",
@@ -55,7 +75,7 @@ class AsyncRecorder(Generic[ArrayT]):
         """构造异步记录器。
 
         Args:
-            model: 提供变量空间布局的已编译模型。
+            model: 提供单实例变量布局的标量或批量已编译模型。
             output_dir: parquet 与元数据的输出目录，默认 `./results`。
             max_queue_size: 队列容量；0 表示无界。
             drop_policy: 队列满时的策略，`raise`、`drop_newest` 或
@@ -70,7 +90,7 @@ class AsyncRecorder(Generic[ArrayT]):
         if drop_policy not in {"raise", "drop_newest", "drop_oldest"}:
             msg = f"invalid drop_policy {drop_policy!r}"
             raise ValueError(msg)
-        self.recorder = Recorder(model, output_dir)
+        self.recorder = cast(Recorder[ArrayT], Recorder(model, output_dir))
         """底层同步记录器。"""
         self.drop_policy = drop_policy
         """队列满时采用的丢弃策略。"""

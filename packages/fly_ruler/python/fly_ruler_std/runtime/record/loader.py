@@ -15,6 +15,7 @@ from typing import cast
 import numpy as np
 import polars as pl
 from fly_ruler_core import CompiledModel
+from fly_ruler_core.runtime.batch import BatchModel
 
 from .types import JsonObject
 
@@ -47,14 +48,14 @@ class Loader:
         data_dir: Path | str,
         filename: str = "simulation_data",
         *,
-        model: CompiledModel,
+        model: CompiledModel | BatchModel,
     ):
         """从输出目录加载 parquet 与元数据并建立路径索引。
 
         Args:
             data_dir: 存放 parquet 与元数据的目录。
             filename: 数据文件名（不含扩展名），默认 `simulation_data`。
-            model: 用于路径解析与形状查询的已编译模型。
+            model: 用于路径解析与形状查询的标量或批量已编译模型。
         """
         self._data_dir = Path(data_dir)
         self._model = model
@@ -440,6 +441,6 @@ class Loader:
         return self._df
 
     @property
-    def model(self) -> CompiledModel | None:
+    def model(self) -> CompiledModel | BatchModel | None:
         """用于路径解析的已编译模型。"""
         return self._model

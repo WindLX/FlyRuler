@@ -9,11 +9,13 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Generic, TypeVar, cast
+from typing import Generic, TypeVar, cast, overload
 
 import numpy as np
 import polars as pl
 from fly_ruler_core import CompiledModel
+from fly_ruler_core.runtime.backend import NumpyArray
+from fly_ruler_core.runtime.batch import BatchModel
 
 from .layout import (
     RecordSample,
@@ -29,15 +31,29 @@ ArrayT = TypeVar("ArrayT")
 class Recorder(Generic[ArrayT]):
     """把仿真样本规范化为扁平数组并写出 parquet 与元数据的记录器。"""
 
+    @overload
+    def __init__(
+        self: Recorder[NumpyArray],
+        model: BatchModel,
+        output_dir: Path | str = "./results",
+    ) -> None: ...
+
+    @overload
     def __init__(
         self,
         model: CompiledModel[ArrayT],
+        output_dir: Path | str = "./results",
+    ) -> None: ...
+
+    def __init__(
+        self,
+        model: CompiledModel[ArrayT] | BatchModel,
         output_dir: Path | str = "./results",
     ) -> None:
         """构造记录器并准备输出目录。
 
         Args:
-            model: 提供变量空间布局的已编译模型。
+            model: 提供单实例变量布局的标量或批量已编译模型。
             output_dir: parquet 与元数据的输出目录，默认 `./results`。
         """
         self.model = model

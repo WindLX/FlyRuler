@@ -104,6 +104,20 @@ class BatchVariableView:
             raise KeyError(f"unknown {self.kind} variable {key_or_name!r}")
         return info
 
+    def resolve(self, key_or_name: str) -> list[str]:
+        """把完整路径或短名称解析为规范完整路径。
+
+        Args:
+            key_or_name: 变量的完整路径或短名称。
+
+        Returns:
+            只含匹配变量完整路径的单元素列表。
+
+        Raises:
+            KeyError: 未找到变量时抛出。
+        """
+        return [self.info(key_or_name).path]
+
     def __getitem__(self, key_or_name: str) -> VariableInfo:
         """按路径或短名称查找变量元数据，等价于 `info()`。"""
         return self.info(key_or_name)
@@ -423,6 +437,37 @@ class BatchModel:
     def dt(self) -> float:
         """返回离散化步长，单位为秒。"""
         return self.settings.dt
+
+    def to_numpy(self, value: BatchValue, *, copy: bool = True) -> NumpyArray:
+        """将宿主数值转换为 NumPy 数组，保留其形状。
+
+        Args:
+            value: NumPy 数组、Python 序列或数值标量。
+            copy: 是否复制数据，默认 `True`。
+
+        Returns:
+            可用于记录或数值检查的 NumPy 数组。
+        """
+        return self.backend.to_numpy(value, copy=copy)
+
+    def dump(self) -> dict[str, object]:
+        """返回模型的可序列化摘要。
+
+        Returns:
+            含后端、目标、步长、单实例维度、执行顺序、artifact 键与批大小的字典。
+        """
+        return {
+            "backend": self.backend.name,
+            "target": self.provenance.kind.value,
+            "dt": self.dt,
+            "n_x": self.n_x,
+            "n_u": self.n_u,
+            "n_y": self.n_y,
+            "n_e": self.n_e,
+            "execution_order": list(self.description.execution_order),
+            "artifact_key": self.artifact.key if self.artifact is not None else None,
+            "batch_size": self.batch_size,
+        }
 
     @property
     def state_pairs(self) -> tuple[StatePairInfo, ...]:

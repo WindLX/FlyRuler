@@ -20,6 +20,25 @@
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-3
 
+`Recorder`、`AsyncRecorder` 与 `Loader` 都可以直接绑定 `BatchModel`，无需额外编译同布局的标量模型。元数据保留批量模型自身的 `target="native_batch"`、`artifact_key` 与 `batch_size`。native batch 的一次运行返回 `(B,D)`，必须先按时间堆叠为 `(B,T,D)` 才能交给 `record_batch`；也可以逐轨迹调用 `record`：
+
+```python
+# batch_model 是 NativeBatchTarget 编译得到的模型；result 为一次 batch 运行的结果。
+recorder = Recorder(batch_model, output_dir="results/batch")
+for batch_idx in range(batch_model.batch_size):
+    recorder.record(
+        step=1,
+        time=batch_model.dt,
+        x=result.x_next[batch_idx],
+        y=result.y[batch_idx],
+        batch_idx=batch_idx,
+    )
+recorder.save("batch_data")
+loader = Loader("results/batch", filename="batch_data", model=batch_model)
+```
+
+`record` 的路径映射也描述单条轨迹，例如 `x={"Root.plant::state": [1.0, 0.0]}`，不会自动广播到整个 batch。未提供的状态和参数取该模型的单实例默认值。
+
 异步记录将采样入队，由后台协程转入底层记录器的内存。`record_nowait(...)` 立即尝试入队：默认策略在队列满时抛 `asyncio.QueueFull`，`drop_newest` 丢弃当前样本并返回 `False`，`drop_oldest` 替换最旧样本并返回 `True`；`await record(...)` 则等待队列空位。`pending` 给出队列中待处理数量：
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-5

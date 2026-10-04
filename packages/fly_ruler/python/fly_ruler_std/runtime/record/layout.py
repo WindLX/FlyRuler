@@ -12,6 +12,7 @@ from typing import TypeVar, cast
 
 import numpy as np
 from fly_ruler_core import BuildValue, CompiledModel, VariableInfo, VariableView
+from fly_ruler_core.runtime.batch import BatchModel, BatchVariableView
 
 from .types import ArrayLike, RecordArray, RecordKind, RecordValue
 
@@ -37,7 +38,7 @@ class RecordSample:
 
 
 def normalize_record_value(
-    model: CompiledModel[ArrayT],
+    model: CompiledModel[ArrayT] | BatchModel,
     kind: RecordKind,
     value: RecordValue,
 ) -> RecordArray | None:
@@ -93,7 +94,7 @@ def normalize_record_value(
 
 
 def columnar_data(
-    model: CompiledModel[ArrayT],
+    model: CompiledModel[ArrayT] | BatchModel,
     samples: Sequence[RecordSample],
     active_kinds: Iterable[RecordKind],
     cache: dict[RecordKind, list[str]],
@@ -132,7 +133,7 @@ def columnar_data(
 
 
 def column_names(
-    model: CompiledModel[ArrayT],
+    model: CompiledModel[ArrayT] | BatchModel,
     kind: RecordKind,
     cache: dict[RecordKind, list[str]],
 ) -> list[str]:
@@ -190,18 +191,38 @@ def ordered_kinds(active_kinds: Iterable[RecordKind]) -> list[RecordKind]:
 
 
 def _build_with_space(
-    model: CompiledModel[ArrayT],
-    space: VariableView[ArrayT],
+    model: CompiledModel[ArrayT] | BatchModel,
+    space: VariableView[ArrayT] | BatchVariableView,
     values: Mapping[str, ArrayLike],
 ) -> RecordArray:
     # Core accepts VariableInfo keys too; record mappings intentionally expose
     # only string path/name keys.
-    built = space.build(cast(Mapping[str | VariableInfo, BuildValue[ArrayT]], values))
+    if isinstance(space, BatchVariableView):
+        # record() represents one trajectory row, not a full native batch call.
+        # Use the same layout and per-instance defaults without broadcasting the row.
+        default_row = space.build()[0]
+        row_space = VariableView(
+            kind=space.kind,
+            infos=space.infos,
+            total_size=space.total_size,
+            backend=model.backend.runtime_factory(),
+            defaults={
+                info.path: default_row[info.slice].reshape(info.dim)
+                for info in space.infos
+            },
+        )
+        built = row_space.build(
+            cast(Mapping[str | VariableInfo, BuildValue[ArrayT]], values)
+        )
+    else:
+        built = space.build(
+            cast(Mapping[str | VariableInfo, BuildValue[ArrayT]], values)
+        )
     return model.to_numpy(built).reshape(-1)
 
 
 def _resolve_mapping_values(
-    space: VariableView[ArrayT],
+    space: VariableView[ArrayT] | BatchVariableView,
     values: Mapping[str, ArrayLike],
 ) -> dict[str, ArrayLike]:
     path_values: dict[str, ArrayLike] = {}

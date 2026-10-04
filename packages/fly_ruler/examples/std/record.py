@@ -140,6 +140,8 @@ def run(output: Path) -> None:
         p=batch_p,
         effect=batch_effect,
     )
+    # 若使用 native BatchModel，也直接绑定它；记录数组仍是 (batch, steps, dim)。
+    # 不要用同布局标量模型替代，否则 metadata 的 target/artifact 会指向错误产物。
     batch_recorder.save("batch_data")
     # Loader 用完整路径取回，batch_id=1 时返回第二条轨迹的状态。
     batch_loader = Loader(batch_dir, filename="batch_data", model=model)

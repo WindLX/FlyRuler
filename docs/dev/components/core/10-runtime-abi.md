@@ -38,6 +38,8 @@
 
 `B,T,D` 只适用于调用者或记录层将连续 `T` 次输出堆叠后的时间序列，不是 `BatchModel` 单次调用形状。`_BatchStep`、`_BatchDiscrete` 与 `_BatchConstrain` 会分别验证输入及结果形状；native loader 也会把一维/二维扩展输出规范到目标 ABI，并拒绝不匹配结果。批大小由 `NativeBatchTarget` 固定在编译 provenance 和 artifact 中。
 
+`BatchModel.dump()` 返回自身 target、artifact 键、单实例维度及 `batch_size`；`to_numpy` 保留输入形状。记录与回读可直接绑定该模型，不需要以标量模型替代元数据来源。
+
 ## 贯穿例子：2×3 控制矩阵与旋转状态
 
 令参数 `Root.controller::gain` 形状为 `(2, 3)`，状态 `Root.attitude::q` 为四元数，输入 `Root.pilot::stick` 为长度 3。读取 `model.p.build({"Root.controller::gain": G})` 时，`G` 先按行优先压入参数向量对应切片，缺失参数从默认值或零得到；`model.p.read(p)` 再还原 `(2, 3)`。`continuous_fn` 返回长度为 3 的 `Root.attitude::q` 切空间导数，而 `x` 中该四元数占 4 个槽位。对 batch 大小 8 的 native 模型，输入矩阵 `x` 的形状为 `(8, n_x)`，姿态导数形状为 `(8, 3)`；连续 20 步后若自行记录状态轨迹，形状才会是 `(8, 20, n_x)`。
