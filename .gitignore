@@ -44,6 +44,7 @@ coverage/
 *.log
 output/
 results*
+.scratch/
 
 # --- Local Assistant Metadata ---
 .agents/

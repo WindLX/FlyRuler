@@ -123,6 +123,12 @@ evidence = ["packages/fly_ruler/examples/core/runtime.py", "packages/fly_ruler/e
 scenarios = ["core/runtime.py::run", "core/native.py::run", "core/compile.py::show_model"]
 checks = ["tests/examples/test_execution_topics.py"]
 objects = [
+  "fly_ruler_core.runtime.BatchVariableView.resolve",
+  "fly_ruler_core.runtime.BatchModel.to_numpy",
+  "fly_ruler_core.runtime.BatchModel.dump",
+  "fly_ruler_core.BatchVariableView.resolve",
+  "fly_ruler_core.BatchModel.to_numpy",
+  "fly_ruler_core.BatchModel.dump",
   "fly_ruler_core.BatchModel",
   "fly_ruler_core.BatchModel.artifact",
   "fly_ruler_core.BatchModel.backend",
@@ -1437,3 +1443,31 @@ reason = "API 实施已将其改为私有 _PythonModuleGenerator。"
 [[private]]
 path = "fly_ruler_std.blocks.physics.GroundPlaneParameters"
 reason = "API 实施已改为内部 _ground_plane_parameters；GroundContact 实例参数路径继续保留。"
+
+[[topic]]
+id = "core.flow"
+title = "可变时长物理流"
+stage = "运行"
+level = "进阶"
+contract = "运行时指定物理流时长，保持数字状态；零时长恒等，两段从各自绝对时间开始。"
+acceptance = "executable"
+evidence = ["packages/fly_ruler/examples/core/flow.py", "packages/fly_ruler/tests/core/test_runtime_flow.py", "packages/fly_ruler/tests/core/test_native_flow.py"]
+scenarios = ["core/flow.py::run"]
+checks = ["tests/examples/test_execution_topics.py", "tests/core/test_runtime_flow.py", "tests/core/test_native_flow.py"]
+objects = [
+  "fly_ruler_core.ArtifactFile.FLOW_FUNCTION",
+  "fly_ruler_core.BatchModel.flow_fn",
+  "fly_ruler_core.CompiledModel.flow_fn",
+  "fly_ruler_core.FlowFn",
+  "fly_ruler_core.FlowFn.__call__",
+  "fly_ruler_core.api.time",
+  "fly_ruler_core.artifacts.ArtifactFile.FLOW_FUNCTION",
+  "fly_ruler_core.runtime.BatchModel.flow_fn",
+  "fly_ruler_core.runtime.CasadiFunctionSet.flow",
+  "fly_ruler_core.runtime.CasadiFunctionView.flow_fn",
+  "fly_ruler_core.runtime.CompiledModel.flow_fn",
+  "fly_ruler_core.runtime.FlowFn",
+  "fly_ruler_core.runtime.FlowFn.__call__",
+  "fly_ruler_core.runtime.RuntimeFunctions.flow_fn",
+  "fly_ruler_core.time",
+]

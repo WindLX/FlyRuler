@@ -32,6 +32,7 @@ from ...runtime.functions import (
     ConstrainFn,
     DefaultPFn,
     DiscreteFn,
+    FlowFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -493,6 +494,7 @@ class _PythonModuleGenerator[ArrayT]:
             discrete_fn=cast(DiscreteFn[ArrayT], namespace.get("discrete_fn")),
             constrain_fn=cast(ConstrainFn[ArrayT], namespace.get("constrain_fn")),
             default_p_fn=cast(DefaultPFn[ArrayT], namespace.get("default_p")),
+            flow_fn=cast(FlowFn[ArrayT] | None, namespace.get("flow_fn")),
         )
         if self.backend is _PythonBackend.CASADI and build_casadi_functions:
             from ..casadi.functions import casadi_function_set
@@ -1523,6 +1525,7 @@ class _PythonModuleGenerator[ArrayT]:
             active_b=active_b,
             has_so3=bool(so3),
             so3_integrator=so3_integrator,
+            backend=self.name,
             alias=self.lowering.alias,
             norm_fn=self.lowering.norm_function,
             array_fn=self.lowering.array_function,

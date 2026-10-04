@@ -23,6 +23,7 @@ from .functions import (
     DefaultPFn,
     DiscreteFn,
     DiscreteResult,
+    FlowFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -63,6 +64,7 @@ __all__ = [
     "RuntimeFunctions",
     "StepFn",
     "DiscreteFn",
+    "FlowFn",
     "ConstrainFn",
     "DefaultPFn",
     "ContinuousResult",

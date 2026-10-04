@@ -167,7 +167,7 @@ Deno.test("createSystemAccess explains an explicitly selected legacy schema", as
       message = error instanceof Error ? error.message : String(error);
     }
     assert(message.includes("schema 1"));
-    assert(message.includes("expected schema 2, 3 or 4"));
+    assert(message.includes("expected schema 2, 3, 4 or 5"));
     assert(message.includes("Recompile the model"));
   } finally {
     await Deno.remove(temporary, { recursive: true });
@@ -205,11 +205,11 @@ Deno.test("createSystemAccess opens a relocated self-contained runtime bundle", 
   }
 });
 
-Deno.test("createSystemAccess loads manifests declaring schema 2, 3 and 4", async () => {
+Deno.test("createSystemAccess loads manifests declaring schema 2, 3, 4 and 5", async () => {
   const repoRoot = join(import.meta.dirname!, "..", "..");
   const temporary = await Deno.makeTempDir();
   try {
-    for (const schemaVersion of [2, 3, 4]) {
+    for (const schemaVersion of [2, 3, 4, 5]) {
       const system = join(temporary, `schema-${schemaVersion}`, "system");
       await Deno.mkdir(system, { recursive: true });
       // 只声明三个必需字段，省略 metadata、dependencies、size 与 checksum，

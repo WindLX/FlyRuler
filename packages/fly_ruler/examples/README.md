@@ -39,6 +39,7 @@
 | 资源 | [core/resources.py](core/resources.py) | 一维/二维插值、向量输出及运行包搬迁 |
 | 编译 | [core/compile.py](core/compile.py) | 三后端、缓存、进度及保存恢复 |
 | 运行 | [core/runtime.py](core/runtime.py) | 变量视图、具名返回和 CasADi DM/SX/MX |
+| 运行 | [core/flow.py](core/flow.py) | 可变时长物理流、零流恒等与两段推进 |
 | 扩展 | [core/extensions.py](core/extensions.py)、[core/types_contracts.py](core/types_contracts.py) | 自定义后端及静态类型契约 |
 | 原生 | [core/native.py](core/native.py) | `--native` 真实构建单样本与批量扩展 |
 | 导出 | [core/artifacts.py](core/artifacts.py) | C++/PX4 工程；构建参数和环境见 `--help` |

@@ -1,5 +1,5 @@
 /**
- * 模块职责：在编译产物目录中发现 schema 2、3 或 4 的系统产物，按清单声明校验
+ * 模块职责：在编译产物目录中发现 schema 2、3、4 或 5 的系统产物，按清单声明校验
  * 必需字段与 `system_ir.json` 的 SHA-256 摘要，并把系统 IR 按需交给上层；
  * 本模块只读产物，不触发编译也不写入。
  */
@@ -22,16 +22,21 @@ export type {
 } from "./schema.ts";
 
 /** 本工具能解析的产物清单 schema 版本。 */
-type SupportedSchemaVersion = 2 | 3 | 4;
+type SupportedSchemaVersion = 2 | 3 | 4 | 5;
 
 /**
  * 受支持的 `schema_version` 取值集合。
  *
- * core 在 2、3、4 上保持 `key`、`kind`、`files.system_ir.path` 与端口 kind
+ * core 在 2、3、4、5 上保持 `key`、`kind`、`files.system_ir.path` 与端口 kind
  * 字面量的兼容语义，因此按清单声明解析，而不是只认某一个版本；更高版本仍
  * 显式拒绝，避免按旧规则误读新格式。
  */
-const SUPPORTED_SCHEMA_VERSIONS: readonly SupportedSchemaVersion[] = [2, 3, 4];
+const SUPPORTED_SCHEMA_VERSIONS: readonly SupportedSchemaVersion[] = [
+  2,
+  3,
+  4,
+  5,
+];
 
 /**
  * 判断清单声明的 `schema_version` 是否受支持。
@@ -173,7 +178,7 @@ export async function createSystemAccess(artifactPath: string) {
 /**
  * 定位系统产物清单：文件输入直接当清单；目录输入先看 `manifest.json` 与
  * `system/manifest.json`，都没有时迭代遍历整棵目录树并按 mtime 选最新的
- * schema 2、3 或 4 清单；最后沿 `dependencies` 逐级前进到 `kind === "system"`。
+ * schema 2、3、4 或 5 清单；最后沿 `dependencies` 逐级前进到 `kind === "system"`。
  *
  * @param path 已解析为绝对路径的候选产物路径。
  * @returns `selectedArtifactPath`（用户可见的选中产物）与 `systemManifestPath`。
@@ -271,7 +276,7 @@ async function findSystemManifest(path: string): Promise<{
     if (!isSupportedSchemaVersion(manifest.schema_version)) {
       throw new Error(
         `Unsupported FlyRuler artifact schema ${manifest.schema_version} at ` +
-          `${current}; expected schema 2, 3 or 4. Recompile the model with the ` +
+          `${current}; expected schema 2, 3, 4 or 5. Recompile the model with the ` +
           "current fly-ruler or select a newer artifact.",
       );
     }

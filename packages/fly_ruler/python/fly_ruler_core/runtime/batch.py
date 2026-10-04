@@ -16,6 +16,7 @@ from .functions import (
     ContinuousResult,
     DiscreteFn,
     DiscreteResult,
+    FlowFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -322,6 +323,39 @@ class _BatchConstrain:
         return result
 
 
+@dataclass(frozen=True)
+class _BatchFlow:
+    """按行推进可变时长物理流，并校验批量形状。
+
+    起点时间为共享标量或逐行 `(B, 1)`，时长为严格的 `(B, 1)`；两者的逐行
+    取值由 native 包装在生成图调用前完成，本层只负责形状与前缀校验。
+    """
+
+    function: FlowFn[NumpyArray]
+    batch_size: int
+    dimensions: tuple[int, int, int, int, int, int, int]
+
+    def __call__(
+        self,
+        t0: float | RuntimeInput[NumpyArray],
+        x0: RuntimeInput[NumpyArray],
+        xd0: RuntimeInput[NumpyArray],
+        u: RuntimeInput[NumpyArray],
+        p: RuntimeInput[NumpyArray],
+        duration_s: float | RuntimeInput[NumpyArray],
+    ) -> NumpyArray:
+        nx, nxd, nu, np_, _nx_dot, _ny, _ne = self.dimensions
+        flow_start_shape(t0, self.batch_size)
+        _require_shape(x0, (self.batch_size, nx), "x0")
+        _require_shape(xd0, (self.batch_size, nxd), "xd0")
+        _require_shape(u, (self.batch_size, nu), "u")
+        _require_shape(p, (self.batch_size, np_), "p")
+        flow_duration_shape(duration_s, self.batch_size)
+        result = self.function(t0, x0, xd0, u, p, duration_s)
+        _require_shape(result, (self.batch_size, nx), "flow result")
+        return result
+
+
 def _require_shape(value: object, expected: tuple[int, ...], label: str) -> None:
     if label == "t0":
         shared_time_scalar(value)
@@ -334,6 +368,43 @@ def _require_shape(value: object, expected: tuple[int, ...], label: str) -> None
 def shared_time_scalar(value: object) -> None:
     if np.asarray(value).ndim != 0:
         raise ValueError("batch runtime time t0 must be a shared scalar")
+
+
+def flow_start_shape(value: object, batch_size: int) -> None:
+    """校验可变时长流的起点时间是共享标量或逐行 `(B, 1)`。
+
+    Args:
+        value: 起点时间。
+        batch_size: 批量大小。
+
+    Raises:
+        ValueError: 既不是 0 维标量也不是 `(batch_size, 1)` 时抛出。
+    """
+    array = np.asarray(value)
+    if array.ndim == 0:
+        return
+    if array.shape != (batch_size, 1):
+        raise ValueError(
+            f"batch flow t0 must be a shared scalar or ({batch_size}, 1), "
+            f"got {array.shape}"
+        )
+
+
+def flow_duration_shape(value: object, batch_size: int) -> None:
+    """校验可变时长流的时长严格为 `(B, 1)`。
+
+    Args:
+        value: 逐行时长。
+        batch_size: 批量大小。
+
+    Raises:
+        ValueError: 形状不是 `(batch_size, 1)` 时抛出。
+    """
+    array = np.asarray(value)
+    if array.shape != (batch_size, 1):
+        raise ValueError(
+            f"batch flow duration must have shape ({batch_size}, 1), got {array.shape}"
+        )
 
 
 @dataclass(frozen=True)
@@ -545,6 +616,22 @@ class BatchModel:
         if function is None:
             raise RuntimeError("Batch program has no constrain_fn")
         return _BatchConstrain(
+            function,
+            self.batch_size,
+            (self.n_x, self.n_xd, self.n_u, self.n_p, self.n_xdot, self.n_y, self.n_e),
+        )
+
+    @property
+    def flow_fn(self) -> FlowFn[NumpyArray]:
+        """返回检查 batch 形状后推进可变时长物理流的函数。
+
+        Raises:
+            RuntimeError: native 模块没有流函数时抛出。
+        """
+        function = self.functions.flow_fn
+        if function is None:
+            raise RuntimeError("Batch program has no flow_fn")
+        return _BatchFlow(
             function,
             self.batch_size,
             (self.n_x, self.n_xd, self.n_u, self.n_p, self.n_xdot, self.n_y, self.n_e),

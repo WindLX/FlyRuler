@@ -15,15 +15,15 @@ Artifact 系统把声明、Rust plan、后端程序和可搬迁运行包分开�
 
 ## 阶段与内容键
 
-ArtifactStore 按 system → plan → program/backend 的依赖链组织目录。System 键由 schema v4 与规范化 SystemIR（含表达式）计算；plan 键进一步包含 plan schema v6、system 键和 Rust `_core` 扩展二进制指纹。Program 键包含 plan 键、backend 名、已知 backend 库版本、`dt`、integrator、SO(3) integrator、`prune_unused`，并对实际选入的 codegen Python 文件和 Jinja 模板计算文件指纹；CasADi 还将函数构建文件纳入指纹。
+ArtifactStore 按 system → plan → program/backend 的依赖链组织目录。System 键由 schema v5 与规范化 SystemIR（含表达式）计算；plan 键进一步包含 plan schema v6、system 键和 Rust `_core` 扩展二进制指纹。Program 键包含 plan 键、backend 名、已知 backend 库版本、`dt`、integrator、SO(3) integrator、`prune_unused`，并对实际选入的 codegen Python 文件和 Jinja 模板计算文件指纹；CasADi 还将函数构建文件纳入指纹。
 
 这套实现并不声称任意自定义 backend 实现会自动进入键：未识别的自定义 backend 库版本记为 `custom`，纳入的 lowering 文件集合也是内核明确选择的文件。自定义实现若会改变结果，应使用可区分的 backend 名或自行约束产物生命周期；不要把 `Backend` 名称误解为实现代码哈希。
 
-Native artifact 在 program 层之后依据目标、固定 batch size、线程数和 build type 等目标配置生成扩展；这些构建输入与可执行文件属于 native 实现身份。外层 artifact manifest schema v4 校验 kind、key、metadata、依赖及文件角色；plan metadata 自有 schema v6；序列化的 Rust CompiledPlan 还有其内部 envelope 版本。版本边界各自校验，不应手工拼接跨版本文件。
+Native artifact 在 program 层之后依据目标、固定 batch size、线程数和 build type 等目标配置生成扩展；这些构建输入与可执行文件属于 native 实现身份。外层 artifact manifest schema v5 校验 kind、key、metadata、依赖及文件角色；plan metadata 自有 schema v6；序列化的 Rust CompiledPlan 还有其内部 envelope 版本。版本边界各自校验，不应手工拼接跨版本文件。
 
 ## 文件角色与资源
 
-Store 的文件角色枚举标明文件语义，而不是仅凭文件名猜测。System artifact 持有规范 IR 与资源资产；plan artifact 持有压缩后的编译计划及摘要/布局；program artifact 持有后端生成源码、布局及可选的目标文件。公开 bundle 中，`model/` 保存 `system_ir.json`、`compiled_plan.bin.zst`、`layout.json`，有资源时保存 `assets.npz`；`runtime/` 保存 Python `generated.py`、CasADi 的三个函数文件，或 native 扩展模块。manifest 校验声明的角色文件存在，并按依赖 manifest 递归打开图，遇到环或角色错误即失败。
+Store 的文件角色枚举标明文件语义，而不是仅凭文件名猜测。System artifact 持有规范 IR 与资源资产；plan artifact 持有压缩后的编译计划及摘要/布局；program artifact 持有后端生成源码、布局及可选的目标文件。公开 bundle 中，`model/` 保存 `system_ir.json`、`compiled_plan.bin.zst`、`layout.json`，有资源时保存 `assets.npz`；`runtime/` 保存 Python `generated.py`、CasADi 的 continuous、constrain、discrete、flow 四个函数文件，或 native 扩展模块。manifest 校验声明的角色文件存在，并按依赖 manifest 递归打开图，遇到环或角色错误即失败。
 
 `PayloadRegistry` 把小载荷内联在规范 JSON，把超过阈值的数组外置为安全的资产键引用；路径清理后载荷以 `.npz` 保存，加载使用 `allow_pickle=False`。Rust plan 只保留 payload 引用元数据，数组仍由 Python 保存和恢复。系统 artifact 已存在时 publish 复用其压缩资产，不重复收集/压缩，这是跨后端或积分设置复用缓存的热路径不变量。
 
@@ -37,7 +37,7 @@ Store 对目标目录协调文件锁，写 JSON/bytes 采用临时文件替换�
 
 `model.inspect` 提供 system IR、raw plan、源码、runtime 文件和解析后的 assets。`save_model(model, output_dir)` 将可重建信息及当前执行目标需要的运行文件写入 bundle，并记录 backend、target、数值设置；native bundle 还记录平台、机器与 Python ABI。`inspect_artifact(path)` 读取 manifest 摘要，不执行模型；`read_model(path)` 校验依赖和 schema、解出资源、源码或 runtime 文件，构造 `ModelArchive`。
 
-`load_model(path, target=...)` 必须请求与 bundle 相符的目标：Python backend 恢复保存的生成源码；CasADi 恢复 continuous/constrain/discrete 函数；native/native_batch 检查 target 类型、NumPy backend 与 batch_size 后加载扩展。Native 二进制还依赖运行平台、Python ABI 及动态库环境，因此搬迁前需匹配构建环境；搬迁 Python 或 CasADi bundle 则仍需目标依赖。Bundle 是可加载归档，不等于任意平台可移植的静态文件。
+`load_model(path, target=...)` 必须请求与 bundle 相符的目标：Python backend 恢复保存的生成源码；CasADi 恢复 continuous/constrain/discrete/flow 函数；native/native_batch 检查 target 类型、NumPy backend 与 batch_size 后加载扩展。Native 二进制还依赖运行平台、Python ABI 及动态库环境，因此搬迁前需匹配构建环境；搬迁 Python 或 CasADi bundle 则仍需目标依赖。Bundle 是可加载归档，不等于任意平台可移植的静态文件。
 
 ## 贯穿例子：同一系统切换积分器并搬迁
 
@@ -46,7 +46,7 @@ Store 对目标目录协调文件锁，写 JSON/bytes 采用临时文件替换�
 ## 关键结构与不变量
 
 - 键按依赖阶段构造；系统 IR、编译器二进制、lowering 文件、数值设置分别影响不同层身份。
-- Manifest schema v4、plan schema v6 和 Rust plan envelope 是不同版本边界。
+- Manifest schema v5、plan schema v6 和 Rust plan envelope 是不同版本边界。
 - `ArtifactFile` 角色是读写契约；manifest 中声明的文件必须存在且依赖图无环。
 - 大型 payload 由 Python 外置管理，Rust IR/plan 只承载引用和元数据。
 - 编译 store 的锁与原子文件发布保护同键并发；用户归档通过 staging 降低覆盖中断风险。

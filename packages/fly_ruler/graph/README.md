@@ -15,7 +15,7 @@ model = fr.Compiler(fr.CompilerSpec(artifact_dir=Path("build/flyruler"))).compil
 print(model.artifact.path)
 ```
 
-Graph 接收 schema-v4 的 system、plan、program、native、project artifact 或自包含 bundle，也可传入 `manifest.json`。传入 `build/flyruler` 等搜索目录时，它自动选择最近发布的有效产物；沿 manifest 依赖图找到模型拓扑，校验轻量 `system_ir.json`，浏览器不加载压缩执行计划和外置数值载荷。
+Graph 接收 schema 2、3、4、5 的 system、plan、program、native、project artifact 或自包含 bundle，也可传入 `manifest.json`。传入 `build/flyruler` 等搜索目录时，它自动选择最近发布的有效产物；沿 manifest 依赖图找到模型拓扑，校验轻量 `system_ir.json`，浏览器不加载压缩执行计划和外置数值载荷。
 
 ```bash
 fr-graph serve

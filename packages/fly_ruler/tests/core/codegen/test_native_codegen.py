@@ -9,6 +9,7 @@ import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core.artifacts.store import SCHEMA_VERSION
 from fly_ruler_core.codegen.casadi.native import cmake_path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from numpy.typing import NDArray
@@ -114,7 +115,7 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
     assert model.n_e == 1
     assert native.n_e == 1
     manifest = json.loads(native.artifact.manifest_path.read_text(encoding="utf-8"))
-    assert manifest["schema_version"] == 4
+    assert manifest["schema_version"] == SCHEMA_VERSION
     assert manifest["key"] == native.artifact.key
     assert manifest["metadata"]["module_name"].startswith("_fly_ruler_native_")
     assert model.artifact is not None

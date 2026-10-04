@@ -16,6 +16,7 @@
 | [`SystemDefinition`](#systemdefinition) | 类 | 本页 |
 | [`block`](#block) | 函数 | 本页 |
 | [`system`](#system) | 函数 | 本页 |
+| [`time`](#time) | 函数 | 本页 |
 | [`input`](#input) | 函数 | 本页 |
 | [`jacobian`](#jacobian) | 函数 | 本页 |
 | [`state`](#state) | 函数 | 本页 |
@@ -372,6 +373,24 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:278`
 
+<a id="time"></a>
+
+### `time`
+
+```python
+def time() -> PySignal
+```
+
+取得当前求值时刻，积分阶段使用该阶段的绝对时间。
+
+**返回**
+
+| 类型                  | 说明                                       |
+| --------------------- | ------------------------------------------ |
+| <code>PySignal</code> | 以秒为单位的标量信号，不占用外部输入布局。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:437`
+
 <a id="input"></a>
 
 ### `input`
@@ -398,7 +417,7 @@ def input(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '', 
 | --------------------- | ---------------------------------- |
 | <code>PySignal</code> | 可作为下接线源或表达式的输入信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:74`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:75`
 
 <a id="jacobian"></a>
 
@@ -428,7 +447,7 @@ def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PyS
 >
 > 查询延迟到完整 SystemIR 可用时求值。Euclidean 信号使用存储坐标，SO3 信号使用与 RKMK 积分器一致的右平凡化切空间约定。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:306`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:307`
 
 <a id="state"></a>
 
@@ -458,7 +477,7 @@ def state(name: str, dim: Dimension, *, default: DeclValue | None = None, dtype:
 | --------------------- | ---------------------------------------------------- |
 | <code>PySignal</code> | 作为 <code>fr.dynamics</code> 键与表达式的状态信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:99`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:100`
 
 <a id="dstate"></a>
 
@@ -487,7 +506,7 @@ def dstate(name: str, dim: Dimension, *, default: DeclValue | None = None, dtype
 | --- | --- |
 | <code>PySignal</code> | 作为 <code>fr.next_step</code> 键与表达式的离散状态信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:145`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:146`
 
 <a id="param"></a>
 
@@ -522,7 +541,7 @@ def param(name: str, dim: Dimension | None = None, *, default: DeclValue | None 
 | --- | --- |
 | <code>TypeError</code> | <code>dim</code> 与 <code>default</code> 同时省略时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:188`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:189`
 
 <a id="output"></a>
 
@@ -556,7 +575,7 @@ fr.output("y", u)
 fr.output("z", x + u, dim=(1,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:245`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:246`
 
 <a id="effects"></a>
 
@@ -582,7 +601,7 @@ def effects(**items: DeclValue) -> None
 fr.effects(energy=0.5 * m * v**2, speed=v)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:288`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:289`
 
 <a id="dynamics"></a>
 
@@ -604,7 +623,7 @@ def dynamics(items: Mapping[PySignal, DeclValue]) -> None
 fr.dynamics({x: -k * x, v: a})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:324`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:325`
 
 <a id="next_step"></a>
 
@@ -626,7 +645,7 @@ def next_step(items: Mapping[PySignal, DeclValue]) -> None
 fr.next_step({counter: counter + 1})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:338`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:339`
 
 <a id="constrain"></a>
 
@@ -650,7 +669,7 @@ def constrain(items: Mapping[PySignal, DeclValue]) -> None
 fr.constrain({q: q / fr.math.norm(q)})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:352`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:353`
 
 <a id="export"></a>
 
@@ -688,7 +707,7 @@ def MySystem():
     fr.export(err=ref - plant.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:373`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:374`
 
 <a id="connect"></a>
 
@@ -716,7 +735,7 @@ fr.connect(u, plant.u)
 fr.connect(plant1.y, plant2.u)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:417`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:418`
 
 <a id="math"></a>
 

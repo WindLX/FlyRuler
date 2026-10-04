@@ -51,12 +51,13 @@ struct CasadiFnContext {
 template <typename IncRef, typename Work, typename CheckoutMem>
 void init_casadi_context(CasadiFnContext& ctx, IncRef incref, Work work,
                          CheckoutMem checkout_mem,
+                         casadi_int public_input_count,
                          casadi_int public_result_count) {
     incref();
     if (work(&ctx.sz_arg, &ctx.sz_res, &ctx.sz_iw, &ctx.sz_w) != 0) {
         throw std::runtime_error("CasADi failed to report function workspace sizes");
     }
-    if (ctx.sz_arg < 5 || ctx.sz_res < public_result_count) {
+    if (ctx.sz_arg < public_input_count || ctx.sz_res < public_result_count) {
         throw std::runtime_error("CasADi reported an invalid arg/res workspace size");
     }
     int max_threads = 1;
@@ -81,17 +82,27 @@ void init_casadi_context(CasadiFnContext& ctx, IncRef incref, Work work,
 CasadiFnContext g_continuous_ctx;
 CasadiFnContext g_constrain_ctx;
 CasadiFnContext g_discrete_ctx;
+{% if HAS_FLOW %}
+CasadiFnContext g_flow_ctx;
+{% endif %}
 
 void init_functions() {
     init_casadi_context(g_continuous_ctx,
         continuous_fn_incref, continuous_fn_work,
-        continuous_fn_checkout, 4);
+        continuous_fn_checkout, 5, 4);
     init_casadi_context(g_constrain_ctx,
         constrain_fn_incref, constrain_fn_work,
-        constrain_fn_checkout, 1);
+        constrain_fn_checkout, 5, 1);
     init_casadi_context(g_discrete_ctx,
         discrete_fn_incref, discrete_fn_work,
-        discrete_fn_checkout, 4);
+        discrete_fn_checkout, 5, 4);
+{% if HAS_FLOW %}
+    // 可变时长流有六个公开入参（t, x, xd, u, p, duration）与一个状态出参，
+    // 使用独立上下文，工作区大小仍由生成函数的 *_work() 报告。
+    init_casadi_context(g_flow_ctx,
+        {{ FLOW_NAME }}_incref, {{ FLOW_NAME }}_work,
+        {{ FLOW_NAME }}_checkout, 6, 1);
+{% endif %}
 }
 
 void cleanup_functions() {
@@ -107,6 +118,12 @@ void cleanup_functions() {
         if (mem >= 0) discrete_fn_release(mem);
     }
     discrete_fn_decref();
+{% if HAS_FLOW %}
+    for (int mem : g_flow_ctx.mem_pool) {
+        if (mem >= 0) {{ FLOW_NAME }}_release(mem);
+    }
+    {{ FLOW_NAME }}_decref();
+{% endif %}
 }
 
 // -------------------------------------------------------------------------
@@ -300,6 +317,64 @@ py::tuple discrete_fn_py(py::array_t<double> t_arr,
     return py::make_tuple(x_next_arr, xd_next_arr, y_arr, effects_arr);
 }
 
+{% if HAS_FLOW %}
+// -------------------------------------------------------------------------
+// flow_fn
+// -------------------------------------------------------------------------
+py::array_t<double> flow_fn_py(py::array_t<double> t_arr,
+                               py::array_t<double> x_arr,
+                               py::array_t<double> xd_arr,
+                               py::array_t<double> u_arr,
+                               py::array_t<double> p_arr,
+                               py::array_t<double> duration_arr) {
+    const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
+    // 共享标量只有一个元素，逐行起点为 (B, 1)；按长度区分并在行内用行选取，
+    // 避免把首行时间广播给所有行。
+    const py::ssize_t t_count = t_arr.size();
+
+    const double* x_ptr = static_cast<const double*>(x_arr.request().ptr);
+    const double* xd_ptr = static_cast<const double*>(xd_arr.request().ptr);
+    const double* u_ptr = static_cast<const double*>(u_arr.request().ptr);
+    const double* p_ptr = static_cast<const double*>(p_arr.request().ptr);
+    const double* duration_ptr = static_cast<const double*>(duration_arr.request().ptr);
+
+    std::vector<py::ssize_t> x_next_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_X}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_X};
+
+    py::array_t<double> x_next_arr(x_next_shape);
+    double* x_next_ptr = static_cast<double*>(x_next_arr.request().ptr);
+
+#ifdef ENABLE_OPENMP
+    omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
+    #pragma omp parallel for schedule(static)
+#endif
+    for (int b = 0; b < BATCH_SIZE; b++) {
+        int tid = 0;
+#ifdef ENABLE_OPENMP
+        tid = omp_get_thread_num();
+#endif
+        auto& arg = g_flow_ctx.arg_pool[tid];
+        auto& res = g_flow_ctx.res_pool[tid];
+        std::fill(arg.begin(), arg.end(), nullptr);
+        std::fill(res.begin(), res.end(), nullptr);
+        arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+        arg[1] = x_ptr + b * N_X;
+        arg[2] = xd_ptr + b * N_XD;
+        arg[3] = u_ptr + b * N_U;
+        arg[4] = p_ptr + b * N_P;
+        arg[5] = duration_ptr + b;
+        res[0] = x_next_ptr + b * N_X;
+        {{ FLOW_NAME }}(arg.data(), res.data(),
+                        g_flow_ctx.iw_pool[tid].data(),
+                        g_flow_ctx.w_pool[tid].data(),
+                        g_flow_ctx.mem_pool[tid]);
+    }
+
+    return x_next_arr;
+}
+{% endif %}
+
 // -------------------------------------------------------------------------
 // Module definition
 // -------------------------------------------------------------------------
@@ -324,6 +399,10 @@ PYBIND11_MODULE({{ MODULE_NAME }}, m) {
           "Evaluate the state constraint function");
     m.def("discrete_fn", &discrete_fn_py,
           "Evaluate one discrete integration step");
+{% if HAS_FLOW %}
+    m.def("flow_fn", &flow_fn_py,
+          "Advance the physical flow by a caller-provided duration");
+{% endif %}
 
     // Register cleanup on interpreter exit
     auto atexit = py::module_::import("atexit");

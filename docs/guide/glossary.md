@@ -68,6 +68,7 @@
 | NED | North-East-Down | 北-东-地坐标系，机体 z 轴向下。 | [Quad 组件](components/quad.md) |
 | FRD | Front-Right-Down | 前-右-下机体坐标系。 | [Quad 组件](components/quad.md) |
 | scalar-first 四元数 | `[w, x, y, z]` | 表示机体相对 NED 姿态的四元数，实部在前。 | [Quad 组件](components/quad.md) |
+| 物理流 | flow / flow_fn | 按指定时长推进连续状态、保持数字状态且不执行数字更新的有限时长映射。 | [运行与变量视图](components/core/04-run.md#可变时长物理流) |
 | SO3 状态 | SO3 manifold | 声明为三维旋转的状态，配合流形约束与四元数归一化。 | [声明式建模](concepts/modeling.md) |
 | 大气模型 | atmosphere | 由高度求温度、密度、压强等量的函数，默认 `atmos76`。 | [F16 组件](components/f16.md) |
 | 单位声明 | unit | 声明里记录的物理单位，库不做推断，也不自动换算。 | [std 组件](components/std.md) |

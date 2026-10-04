@@ -15,6 +15,7 @@ from .functions import (
     DefaultPFn,
     DiscreteFn,
     DiscreteResult,
+    FlowFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -32,6 +33,16 @@ class _NativeModule(Protocol):
 
     def constrain_fn(
         self, t: NumpyArray, x: NumpyArray, xd: NumpyArray, u: NumpyArray, p: NumpyArray
+    ) -> NumpyArray: ...
+
+    def flow_fn(
+        self,
+        t: NumpyArray,
+        x: NumpyArray,
+        xd: NumpyArray,
+        u: NumpyArray,
+        p: NumpyArray,
+        duration: NumpyArray,
     ) -> NumpyArray: ...
 
 
@@ -133,6 +144,28 @@ def load_native_functions(
         )
         return result_array(values, n_x, "constrain result")
 
+    def flow(
+        t0: object,
+        x: object,
+        xd: object,
+        u: object,
+        p: object,
+        duration_s: object,
+    ) -> NumpyArray:
+        x_values = host(x, shape(n_x), "x0")
+        xd_values = host(xd, shape(n_xd), "xd0")
+        u_values = host(u, shape(n_u), "u")
+        p_values = host(p, shape(n_p), "p")
+        values = native.flow_fn(
+            flow_start_buffer(t0, batch_size),
+            x_values,
+            xd_values,
+            u_values,
+            p_values,
+            flow_duration_buffer(duration_s, batch_size),
+        )
+        return result_array(values, n_x, "flow result")
+
     default_fn: DefaultPFn[NumpyArray] | None = None
     if default_p_fn is not None:
 
@@ -148,6 +181,7 @@ def load_native_functions(
         discrete_fn=cast(DiscreteFn[NumpyArray], discrete),
         constrain_fn=cast(ConstrainFn[NumpyArray], constrain),
         default_p_fn=default_fn,
+        flow_fn=cast(FlowFn[NumpyArray], flow),
     )
 
 
@@ -156,6 +190,71 @@ def shared_time_buffer(value: object) -> NumpyArray:
     if scalar.ndim != 0:
         raise ValueError("native runtime time t0 must be a shared scalar")
     return np.ascontiguousarray(scalar.reshape(1))
+
+
+def flow_start_buffer(value: object, batch_size: int | None) -> NumpyArray:
+    """把可变时长流的起点时间规范化为 native 调用缓冲。
+
+    标量目标只接受共享标量，与固定步长连续函数一致。批量目标接受共享标量或
+    逐行 `(B, 1)` 起点；逐行起点由 C 包装按行选取，共享标量则被所有行复用。
+
+    Args:
+        value: 0 维标量或形状 `(B, 1)` 的逐行起点时间。
+        batch_size: 批量大小；标量目标为 `None`。
+
+    Returns:
+        C 连续缓冲；共享标量为形状 `(1,)`。
+
+    Raises:
+        ValueError: 标量目标收到非标量，或批量目标形状不是 `(B, 1)` 时抛出。
+    """
+    raw = np.asarray(value, dtype=np.float64)
+    if raw.ndim == 0:
+        return np.ascontiguousarray(raw.reshape(1))
+    array = np.ascontiguousarray(raw)
+    if batch_size is None or array.shape != (batch_size, 1):
+        raise ValueError(
+            "native flow t0 must be a shared scalar"
+            if batch_size is None
+            else f"native batch flow t0 must be a shared scalar or ({batch_size}, 1), "
+            f"got {array.shape}"
+        )
+    return array
+
+
+def flow_duration_buffer(value: object, batch_size: int | None) -> NumpyArray:
+    """把可变时长流的时长规范化为 native 调用缓冲。
+
+    标量目标接受标量并整理为形状 `(1,)`；批量目标的时长严格为 `(B, 1)`，
+    以便 C 包装按行把 `duration[b]` 交给生成图，而不做强广播。
+
+    Args:
+        value: 标量或形状 `(B, 1)` 的逐行时长。
+        batch_size: 批量大小；标量目标为 `None`。
+
+    Returns:
+        C 连续缓冲；标量目标为形状 `(1,)`。
+
+    Raises:
+        ValueError: 形状不符合目标约定时抛出。
+    """
+    raw = np.asarray(value, dtype=np.float64)
+    if batch_size is None:
+        if raw.ndim == 0:
+            return np.ascontiguousarray(raw.reshape(1))
+        array = np.ascontiguousarray(raw)
+        if array.shape == (1,):
+            return array
+        raise ValueError(
+            f"native scalar flow duration must be a scalar, got {array.shape}"
+        )
+    array = np.ascontiguousarray(raw)
+    if array.shape != (batch_size, 1):
+        raise ValueError(
+            f"native batch flow duration must have shape ({batch_size}, 1), "
+            f"got {array.shape}"
+        )
+    return array
 
 
 def normalize_native_output(

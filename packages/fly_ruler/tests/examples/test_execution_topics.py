@@ -18,6 +18,7 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
     [
         ("core/compile.py", ("cache", "casadi-artifact")),
         ("core/runtime.py", ("cache",)),
+        ("core/flow.py", ("cache",)),
         ("core/artifacts.py", ("cpp-project", "px4-module")),
         ("std/record.py", ("sync", "batch", "async")),
         ("std/solvers.py", ("cache",)),

@@ -34,6 +34,7 @@ from .api import (
     param,
     state,
     system,
+    time,
 )
 from .api.math_namespace import math
 from .api.resource_namespace import resource
@@ -54,6 +55,7 @@ from .runtime import (
     CasadiArray,
     CasadiModel,
     CompiledModel,
+    FlowFn,
     JaxArray,
     NativeModel,
     NumpyArray,
@@ -73,6 +75,7 @@ __all__ = [
     "CompilerSpec",
     "Compiler",
     "CompiledModel",
+    "FlowFn",
     "CasadiModel",
     "NativeModel",
     "BatchModel",
@@ -98,6 +101,7 @@ __all__ = [
     "SystemDefinition",
     "block",
     "system",
+    "time",
     "input",
     "jacobian",
     "state",

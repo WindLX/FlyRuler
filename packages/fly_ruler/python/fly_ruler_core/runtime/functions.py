@@ -64,6 +64,20 @@ class DiscreteFn(Protocol[ArrayT]):
     ) -> DiscreteResult[ArrayT]: ...
 
 
+class FlowFn(Protocol[ArrayT]):
+    """按运行时给定时长推进连续状态并保持离散状态的函数协议。"""
+
+    def __call__(
+        self,
+        t0: float | RuntimeInput[ArrayT],
+        x0: RuntimeInput[ArrayT],
+        xd0: RuntimeInput[ArrayT],
+        u: RuntimeInput[ArrayT],
+        p: RuntimeInput[ArrayT],
+        duration_s: float | RuntimeInput[ArrayT],
+    ) -> ArrayT: ...
+
+
 class ConstrainFn(Protocol[ArrayT]):
     """根据状态与其他输入计算约束后状态的调用协议。"""
 
@@ -85,7 +99,7 @@ class DefaultPFn(Protocol[ArrayCovT]):
 
 @dataclass(frozen=True)
 class RuntimeFunctions(Generic[ArrayT]):
-    """单个后端的运行函数集合；离散、约束和参数默认函数可以缺省。"""
+    """单个后端的运行函数集合；流、离散、约束和参数默认函数可以缺省。"""
 
     continuous_fn: StepFn[ArrayT]
     """连续动力学与输出函数。"""
@@ -95,6 +109,8 @@ class RuntimeFunctions(Generic[ArrayT]):
     """可选的状态约束函数。"""
     default_p_fn: DefaultPFn[ArrayT] | None = None
     """可选的参数默认值函数。"""
+    flow_fn: FlowFn[ArrayT] | None = None
+    """可选的可变时长连续流函数。"""
 
 
 @dataclass(frozen=True)
@@ -113,3 +129,5 @@ class CasadiFunctionSet:
     """生成的约束 CasADi Function。"""
     discrete: ca.Function
     """生成的一步离散更新 CasADi Function。"""
+    flow: ca.Function | None = None
+    """可选的可变时长连续流 CasADi Function。"""

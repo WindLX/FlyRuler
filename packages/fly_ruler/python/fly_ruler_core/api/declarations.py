@@ -30,6 +30,7 @@ from .._core import (
     _fr_state,
     _fr_system_output,
     _get_current_builder,
+    expr,
 )
 from ..basic import Dimension, DType, ManifoldType
 from ..payloads import PAYLOADS
@@ -431,3 +432,12 @@ def connect(src: PySignal, dst: PySignal) -> None:
         ```
     """
     _fr_connect(src, dst)
+
+
+def time() -> PySignal:
+    """取得当前求值时刻，积分阶段使用该阶段的绝对时间。
+
+    Returns:
+        以秒为单位的标量信号，不占用外部输入布局。
+    """
+    return expr("time")

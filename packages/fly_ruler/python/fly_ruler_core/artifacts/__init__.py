@@ -52,6 +52,8 @@ class ArtifactFile(StrEnum):
     """离散部分函数。"""
     CONSTRAIN_FUNCTION = "constrain_function"
     """约束函数。"""
+    FLOW_FUNCTION = "flow_function"
+    """可变时长连续流函数。"""
     NATIVE_MODULE = "native_module"
     """编译好的本地模块。"""
     GENERATED_C_SOURCE = "generated_c_source"

@@ -80,7 +80,7 @@ fr.configure_jax_runtime(
 | `"readonly"` | 只读已有产物，缺失即失败                     |
 | `"off"`      | 完全绕过产物存储，只在内存里编译             |
 
-编译成功后，若使用缓存策略，`model.artifact` 给出产物位置与文件清单；`cache_policy="off"` 时它为 `None`。当前 artifact manifest 使用 schema 4，Python 计划产物与 `plan_summary.json` 使用 schema 6，压缩后的 Rust `CompiledPlan` envelope 使用 schema 8；后端布局写在 program artifact 的 `layout.json`。产物路径含内容哈希，请使用 `model.artifact.path`，不要手工拼接内部目录。缓存用于复用与检查，不改变数值语义；修改数值设置会改变后端产物内容键。产物里记着编译时的数值设置，其中包含 `prune_unused`；加载不认识的旧 schema 时不做兼容推断，直接报错要求重新编译。
+编译成功后，若使用缓存策略，`model.artifact` 给出产物位置与文件清单；`cache_policy="off"` 时它为 `None`。当前 artifact manifest 使用 schema 5，Python 计划产物与 `plan_summary.json` 使用 schema 6，压缩后的 Rust `CompiledPlan` envelope 使用 schema 8；后端布局写在 program artifact 的 `layout.json`。产物路径含内容哈希，请使用 `model.artifact.path`，不要手工拼接内部目录。缓存用于复用与检查，不改变数值语义；修改数值设置会改变后端产物内容键。产物里记着编译时的数值设置，其中包含 `prune_unused`；加载不认识的旧 schema 时不做兼容推断，直接报错要求重新编译。
 
 ## 依赖裁切
 

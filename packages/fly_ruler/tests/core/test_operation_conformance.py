@@ -830,6 +830,7 @@ def test_registered_operations_have_an_explicit_conformance_home() -> None:
     registered = set(registry)
     covered = {case.name for case in UNARY_CASES + BINARY_CASES} | {
         "const",
+        "time",
         "scalar",
         "vector",
         "matrix",
@@ -1041,3 +1042,26 @@ def test_split_rejects_invalid_static_declarations(
             indices_or_sections,
             cast(int, axis),
         )
+
+
+@pytest.mark.parametrize("backend_name", ("numpy", "casadi", "jax"))
+def test_time_reads_evaluation_time_without_an_external_input(
+    backend_name: str,
+) -> None:
+    @fr.system
+    def Clock() -> None:
+        fr.export(time=fr.time())
+
+    target = {
+        "numpy": fr.targets.numpy,
+        "casadi": fr.targets.casadi,
+        "jax": fr.targets.jax,
+    }[backend_name]
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        Clock.build("Root"), target=target
+    )
+    assert model.n_u == 0
+    args = (model.x.build(), model.xd.build(), model.u.build(), model.p.default())
+    for t in (0.0, 0.0037, 0.2):
+        result = model.continuous_fn(t, *args)
+        np.testing.assert_allclose(_flat(result.y), [t], rtol=0.0, atol=1e-12)

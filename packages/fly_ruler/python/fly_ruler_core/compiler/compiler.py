@@ -304,6 +304,7 @@ class Compiler:
                             ArtifactFile.CONTINUOUS_FUNCTION,
                             ArtifactFile.CONSTRAIN_FUNCTION,
                             ArtifactFile.DISCRETE_FUNCTION,
+                            ArtifactFile.FLOW_FUNCTION,
                         )
                     }
                     restored_program = backend.create_codegen().restore(
@@ -374,6 +375,7 @@ class Compiler:
                                     ArtifactFile.CONTINUOUS_FUNCTION,
                                     ArtifactFile.CONSTRAIN_FUNCTION,
                                     ArtifactFile.DISCRETE_FUNCTION,
+                                    ArtifactFile.FLOW_FUNCTION,
                                 )
                             }
                             restored_program = backend.create_codegen().restore(

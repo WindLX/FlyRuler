@@ -192,6 +192,7 @@ def load_model[ArrayT](
                     ArtifactFile.CONTINUOUS_FUNCTION,
                     ArtifactFile.CONSTRAIN_FUNCTION,
                     ArtifactFile.DISCRETE_FUNCTION,
+                    ArtifactFile.FLOW_FUNCTION,
                 )
             },
             casadi_default_p,

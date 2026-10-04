@@ -10,7 +10,7 @@ from unittest.mock import patch
 import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core.artifacts.store import _ArtifactStore
+from fly_ruler_core.artifacts.store import SCHEMA_VERSION, _ArtifactStore
 
 
 @fr.block
@@ -46,7 +46,7 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
         "dependencies",
         "files",
     }
-    assert manifest["schema_version"] == 4
+    assert manifest["schema_version"] == SCHEMA_VERSION
     assert set(manifest["files"]) == {"backend_source", "layout"}
     assert not ({"source", "plan", "layout", "assets"} & manifest.keys())
     assert all(
@@ -324,7 +324,7 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         first / "manifest.json",
         {
-            "schema_version": 4,
+            "schema_version": SCHEMA_VERSION,
             "kind": "system",
             "key": "first",
             "metadata": {},
@@ -335,7 +335,7 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         second / "manifest.json",
         {
-            "schema_version": 4,
+            "schema_version": SCHEMA_VERSION,
             "kind": "plan",
             "key": "second",
             "metadata": {},
@@ -353,7 +353,7 @@ def test_missing_artifact_dependency_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         artifact_path / "manifest.json",
         {
-            "schema_version": 4,
+            "schema_version": SCHEMA_VERSION,
             "kind": "program",
             "key": "program",
             "metadata": {},

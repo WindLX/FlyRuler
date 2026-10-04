@@ -20,6 +20,7 @@ from ...runtime.functions import (
     DefaultPFn,
     DiscreteFn,
     DiscreteResult,
+    FlowFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -48,6 +49,7 @@ def _runtime_functions[ArrayT](
     continuous: ca.Function,
     constrain: ca.Function,
     discrete: ca.Function,
+    flow: ca.Function | None,
     default_p_fn: DefaultPFn[ArrayT] | None,
 ) -> RuntimeFunctions[ArrayT]:
     def continuous_call(
@@ -111,11 +113,35 @@ def _runtime_functions[ArrayT](
             )
         )
 
+    def flow_call(
+        t: float | RuntimeInput[ArrayT],
+        x: RuntimeInput[ArrayT],
+        xd: RuntimeInput[ArrayT],
+        u: RuntimeInput[ArrayT],
+        p: RuntimeInput[ArrayT],
+        duration_s: float | RuntimeInput[ArrayT],
+    ) -> ArrayT:
+        if flow is None:
+            raise RuntimeError("CasADi flow function is unavailable")
+        call = cast(Callable[..., object], flow)
+        return cast(
+            ArrayT,
+            call(
+                cast(CasadiCallValue, t),
+                cast(CasadiCallValue, x),
+                cast(CasadiCallValue, xd),
+                cast(CasadiCallValue, u),
+                cast(CasadiCallValue, p),
+                cast(CasadiCallValue, duration_s),
+            ),
+        )
+
     return RuntimeFunctions(
         continuous_fn=cast(StepFn[ArrayT], continuous_call),
         constrain_fn=cast(ConstrainFn[ArrayT], constrain_call),
         discrete_fn=cast(DiscreteFn[ArrayT], discrete_call),
         default_p_fn=default_p_fn,
+        flow_fn=cast(FlowFn[ArrayT], flow_call) if flow is not None else None,
     )
 
 
@@ -123,11 +149,12 @@ def _function_set(
     continuous: ca.Function,
     constrain: ca.Function,
     discrete: ca.Function,
+    flow: ca.Function | None,
     default_p_fn: DefaultPFn[CasadiDMArray] | None,
 ) -> CasadiFunctionSet:
     numeric = cast(
         RuntimeFunctions[CasadiDMArray],
-        _runtime_functions(continuous, constrain, discrete, default_p_fn),
+        _runtime_functions(continuous, constrain, discrete, flow, default_p_fn),
     )
     if default_p_fn is None:
         sx_default = None
@@ -150,6 +177,7 @@ def _function_set(
             continuous,
             constrain,
             discrete,
+            flow,
             cast(DefaultPFn[CasadiSXArray] | None, sx_default),
         ),
     )
@@ -159,6 +187,7 @@ def _function_set(
             continuous,
             constrain,
             discrete,
+            flow,
             cast(DefaultPFn[CasadiMXArray] | None, mx_default),
         ),
     )
@@ -166,6 +195,7 @@ def _function_set(
         continuous=continuous,
         constrain=constrain,
         discrete=discrete,
+        flow=flow,
         numeric=numeric,
         sx=sx,
         mx=mx,
@@ -183,13 +213,17 @@ def casadi_function_set(
     xd = ca.SX.sym("xd", sizes["xd"].total_size)
     u = ca.SX.sym("u", sizes["u"].total_size)
     p = ca.SX.sym("p", sizes["p"].total_size)
+    duration_s = ca.SX.sym("duration_s")
     trace_functions = cast(RuntimeFunctions[CasadiArray], functions)
     xdot, xd_next, y, effects = trace_functions.continuous_fn(t, x, xd, u, p)
     if trace_functions.constrain_fn is None or trace_functions.discrete_fn is None:
         raise RuntimeError("CasADi programs require constraint and discrete functions")
     constrained = trace_functions.constrain_fn(t, x, xd, u, p)
-    x_next, xd_next_discrete, _, _ = trace_functions.discrete_fn(t, x, xd, u, p)
-    _, _, y_next, effects_next = trace_functions.continuous_fn(t + dt, x_next, xd, u, p)
+    if trace_functions.flow_fn is None:
+        raise RuntimeError("CasADi programs require a flow function")
+    x_next, xd_next_discrete, y_next, effects_next = trace_functions.discrete_fn(
+        t, x, xd, u, p
+    )
     continuous = ca.Function(
         "continuous_fn",
         [t, x, xd, u, p],
@@ -221,18 +255,49 @@ def casadi_function_set(
         ["t", "x", "xd", "u", "p"],
         ["x_next", "xd_next", "y", "effects"],
     )
-    return _function_set(continuous, constrain, discrete, functions.default_p_fn)
+    # SX if_else selects values but evaluates both branches. Wrap the traced
+    # integration in an MX switch so zero duration skips dynamics and projection.
+    # Keep the call node when users compose an SX graph from this function.
+    integrated = ca.Function(
+        "flow_integrated",
+        [t, x, xd, u, p, duration_s],
+        [ca.densify(cast(ca.SX, trace_functions.flow_fn(t, x, xd, u, p, duration_s)))],
+    )
+    flow_inputs = [
+        ca.MX.sym("t", 1),
+        ca.MX.sym("x", sizes["x"].total_size),
+        ca.MX.sym("xd", sizes["xd"].total_size),
+        ca.MX.sym("u", sizes["u"].total_size),
+        ca.MX.sym("p", sizes["p"].total_size),
+        ca.MX.sym("duration_s", 1),
+    ]
+    flowed = ca.if_else(
+        flow_inputs[-1] == 0.0, flow_inputs[1], integrated(*flow_inputs), True
+    )
+    flow = ca.Function(
+        "flow_fn",
+        flow_inputs,
+        [ca.densify(flowed)],
+        ["t", "x", "xd", "u", "p", "duration_s"],
+        ["x_flow"],
+        {"never_inline": True},
+    )
+    return _function_set(continuous, constrain, discrete, flow, functions.default_p_fn)
 
 
 def persist_casadi_function_set(
     functions: CasadiFunctionSet, directory: Path
 ) -> dict[ArtifactFile, Path]:
     directory.mkdir(parents=True, exist_ok=True)
-    raw_functions = (
+    raw_functions: list[tuple[ArtifactFile, str, ca.Function]] = [
         (ArtifactFile.CONTINUOUS_FUNCTION, "continuous.casadi", functions.continuous),
         (ArtifactFile.CONSTRAIN_FUNCTION, "constrain.casadi", functions.constrain),
         (ArtifactFile.DISCRETE_FUNCTION, "discrete.casadi", functions.discrete),
-    )
+    ]
+    if functions.flow is not None:
+        raw_functions.append(
+            (ArtifactFile.FLOW_FUNCTION, "flow.casadi", functions.flow)
+        )
     files: dict[ArtifactFile, Path] = {}
     for role, name, function in raw_functions:
         path = directory / name
@@ -245,12 +310,15 @@ def persist_casadi_function_set(
 
 def casadi_function_serializations(
     functions: CasadiFunctionSet,
-) -> tuple[str, str, str]:
-    return (
+) -> tuple[str, ...]:
+    serializations = (
         functions.continuous.serialize(),
         functions.constrain.serialize(),
         functions.discrete.serialize(),
     )
+    if functions.flow is None:
+        return serializations
+    return (*serializations, functions.flow.serialize())
 
 
 def restore_casadi_function_set(
@@ -259,9 +327,12 @@ def restore_casadi_function_set(
 ) -> CasadiFunctionSet:
     import casadi as ca
 
+    flow_path = files.get(ArtifactFile.FLOW_FUNCTION)
+    flow = ca.Function.load(str(flow_path)) if flow_path is not None else None
     return _function_set(
         ca.Function.load(str(files[ArtifactFile.CONTINUOUS_FUNCTION])),
         ca.Function.load(str(files[ArtifactFile.CONSTRAIN_FUNCTION])),
         ca.Function.load(str(files[ArtifactFile.DISCRETE_FUNCTION])),
+        flow,
         default_p_fn,
     )

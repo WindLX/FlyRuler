@@ -141,6 +141,11 @@ pub fn infer_operation_meta(
                 dtype: DType::Float,
             })
         }),
+        // 零参内建 "time"：返回当前积分阶段（RK stage）的绝对时间标量。
+        "time" => Ok(Some(ExprMetadata {
+            dim: Dimension::Scalar(),
+            dtype: DType::Float,
+        })),
         "eye" => literal_integer(op, args.first(), "matrix size").map(|size| {
             Some(ExprMetadata {
                 dim: Dimension::Matrix(size, size),
@@ -732,5 +737,25 @@ fn slice_len(op: &str, len: usize, item: &IndexItem) -> Result<usize, MetadataEr
         } else {
             ((start - stop - 1) / -step + 1) as usize
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn time_builtin_infers_float_scalar() {
+        let node = ExprNode::Expr {
+            op: "time".to_string(),
+            args: Vec::new(),
+            kwargs: HashMap::new(),
+            shape: None,
+            dtype: None,
+            expr_id: None,
+        };
+        let meta = infer_expr_meta(&node).expect("infer").expect("some meta");
+        assert_eq!(meta.dim, Dimension::Scalar());
+        assert_eq!(meta.dtype, DType::Float);
     }
 }

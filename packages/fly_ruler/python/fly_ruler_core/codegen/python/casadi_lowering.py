@@ -347,6 +347,9 @@ class CasADiExpressionLowerer:
             raise ValueError("Expr node has no op")
 
         # --- const（常量）---
+        if op == "time":
+            return "t"
+
         if op == "const":
             node_args = node.args
             if node_args:

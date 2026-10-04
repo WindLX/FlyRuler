@@ -35,6 +35,14 @@ recorder.record(step=step + 1, time=(step + 1) * DT, x=x, xd=xd, y=y, u=u)
 
 也就是记录**推进之后**的状态，时间为 `t+dt`，并且不写入初始状态行，所以十步得到十行、时间从 0.1 到 1.0。如果你改为在推进前记录，时间和数值都要一起对应步前，否则同一份文件里会混进两套时间基准。做对比实验时，先确认两边用的是同一种约定。
 
+## 一拍内的可变时长流
+
+固定步进的 `discrete_fn` 把连续推进和端点更新绑在一起。需要在一拍内改变流时长或切换命令时，用 `model.flow_fn(t0, x, xd, u, p, duration_s)` 单独推进连续状态：它返回新的 `x`，保持传入的 `xd` 不变，也不返回输出。一次 `discrete_fn(..., dt)` 等价于一次 `flow_fn(..., dt)` 后接一次端点求值。
+
+于是可以把一拍拆成两段：先用 $u_{k-1}$ 从 $t_0$ 推进 $\tau$，再用 $u_k$ 从 $t_0+\tau$ 推进 $\Delta-\tau$。两段读同一个旧离散状态 $\chi_k$，端点再用 `continuous_fn(t0+Δ, x_(k+1), χ_k, u_k, p)` 求测量与唯一一次 $\chi_{k+1}$。数字状态因此每拍恰好更新一次，非自治动力学里的 `fr.time()` 在第二段取到绝对时间 $t_0+\tau$。
+
+时长为零时 `flow_fn` 严格返回输入状态：不求动力学，也不做段末投影，可以直接表达零延迟。完整可运行的两段示例见[运行模型教程](../components/core/04-run.md)。这段组合发生在运行期的两个连续流之间，不构成编译采样图，也没有替你锁存命令或调度整拍。
+
 ## 各后端只改变数组表示
 
 NumPy 返回 `ndarray`，CasADi 返回 `DM`，JAX 返回设备数组；用 `model.to_numpy(...)` 转成宿主 NumPy 后可比较，形状规则见[记录与回读](../runtime/recording.md)。表示上的差异不会改变上面的时序：示例为用 `atol=1e-12`、`rtol=0` 严格核对逐步结果，显式让 JAX 使用 CPU x64。JAX 平常默认 float32；转成 NumPy float64 也不会恢复 float32 计算中已经舍入的精度。
@@ -45,5 +53,6 @@ NumPy 返回 `ndarray`，CasADi 返回 `DM`，JAX 返回设备数组；用 `mode
 
 - [声明式建模](modeling.md)：`next_step` 与 `output` 的声明方式
 - [编译与后端](compilation.md)：`dt`、积分器与后端选择
+- [运行与变量视图](../components/core/04-run.md)：`flow_fn` 与两段物理流
 - [记录与回读](../runtime/recording.md)：记录哪些量、怎样读回
 - [首个完整任务](../quickstart.md)：完整可运行的十步比对

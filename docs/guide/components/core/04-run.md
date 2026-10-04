@@ -14,17 +14,42 @@
 
 <<< @/../packages/fly_ruler/examples/core/runtime.py#04-run-2
 
-三个函数的分工是固定的：
+这几个函数的分工是固定的：
 
 | 函数 | 返回 | 用途 |
 | --- | --- | --- |
 | `model.discrete_fn(t, x, xd, u, p)` | `DiscreteResult(x_next, xd_next, y, effects)` | 推进一步，同时更新连续状态与离散状态 |
 | `model.continuous_fn(t, x, xd, u, p)` | `ContinuousResult(xdot, xd_next, y, effects)` | 只算导数，不推进状态 |
+| `model.flow_fn(t, x, xd, u, p, duration_s)` | 新的连续状态 `x_next` | 按运行时时长推进连续状态，离散状态保持不变 |
 | `model.constrain_fn(t, x, xd, u, p)` | 投影后的状态 | 单独施加 `fr.constrain` 声明的约束 |
 
 四个参数向量的顺序不能记错：完整路径寻址用 `{"Root::force": [1.5]}` 这样的字典构造输入，参数用 `model.p.default()` 取默认值向量，离散状态没有声明时 `model.xd.build()` 给出空向量。
 
 连续状态和离散状态可分别在 `fr.state(..., default=...)`、`fr.dstate(..., default=...)` 中声明默认初态。`model.x.build()` 与 `model.xd.build()` 会采用这些值；向 `build({...})` 提供的值优先覆盖默认，未声明默认的状态仍填零。初态不是运行参数，也不会在每次推进时重新应用；符号视图、批量视图和保存后恢复的模型遵循同一规则。
+
+## 可变时长物理流
+
+`model.flow_fn(t0, x, xd, u, p, duration_s)` 按运行时给定的时长推进连续状态并返回新的 `x`，保持离散状态不变，也不返回输出。固定步进 `model.discrete_fn(t0, x, xd, u, p)` 先按 `model.dt` 执行物理流，再求端点输出并更新一次离散状态。
+
+阅读这段之前先记住三条约束：
+
+- 时长非负是调用前提。`flow_fn` 不自动细分，也不会替你校正负时长，越界输入的行为不在契约内。
+- 时长为零时严格恒等：直接返回传入的 `x`，既不求动力学，也不做段末约束投影，因此可以用来表达零延迟。
+- 非零时长在段末执行一次 `fr.constrain` 声明的投影；`flow_fn` 只读入 `xd` 而从不提交它，数字状态始终由调用方决定何时更新。
+
+底层实现复用的是编译时选定的同一个积分器：`discrete_fn` 里的 tableau 步骤被原样换成运行时时长，SO(3) 状态继续走声明的 `rkmk` 或 `projected` 群更新，而不是把存储坐标当欧氏向量相加。
+
+## 把一拍拆成两段物理流
+
+需要一拍内的可变延迟 $\tau$ 时，最直接的做法是用两次 `flow_fn` 把 $\Delta$ 拆成 $\tau$ 与 $\Delta-\tau$：第一段用旧命令从 $t_0$ 推进 $\tau$，第二段用新命令从 $t_0+\tau$ 推进 $\Delta-\tau$。两段都读取**同一个旧离散状态**，端点再用 `continuous_fn` 在 `t0+Δ` 求测量与唯一一次下一离散状态。
+
+<<< @/../packages/fly_ruler/examples/core/flow.py#04-run-flow-1
+
+<<< @/../packages/fly_ruler/examples/core/flow.py#04-run-flow-2
+
+第二段从 $t_0+\tau$ 开始，所以非自治动力学里的 `fr.time()` 取到的是绝对时间，而不是重新从 $t_0$ 计时。两段的中间状态不写回离散状态，两段各自在段末做一次投影，所以手写参考解也要按同样顺序逐段投影。
+
+这两段推进是运行期把两个连续流组合起来的结果：`flow_fn` 不持有数字状态、不排定整拍顺序，也不新增系统类型或编译采样图。命令的锁存、两段读同一旧数字状态、端点只提交一次，都发生在你的循环里，而不是由 `flow_fn` 替你完成。
 
 ## 变量视图与元数据
 
@@ -45,7 +70,7 @@
 
 `model.description` 给出模型名、执行顺序与各变量空间的描述，`ModelDescription.from_plan(model.inspect.raw_plan, name=...)` 能从计划重建同一份描述；`model.provenance` 说明这个模型是哪个后端、哪份 artifact 键产出的，`model.inspect` 暴露 sources、program_sources、system_ir、raw_plan、runtime_files 与 assets，`model.dump()` 打出一份完整快照。排查「跑的是不是我以为的那份东西」时先看这些。
 
-CasADi 后端额外提供 `model.sx` 与 `model.mx` 两个符号视图：它们的 `x` / `u` / `p` 视图可以 build 出 `ca.SX.sym(...)` / `ca.MX.sym(...)` 符号量，再调用同一套 `discrete_fn` / `continuous_fn` / `constrain_fn`，用来做线性化、求解器集成或把它嵌进更大的 CasADi 图。`model.functions` 与 `model.function_set` 则给出更底层的函数对象（`numeric`、`sx`、`mx`、`continuous`、`constrain`、`discrete`）。
+CasADi 后端额外提供 `model.sx` 与 `model.mx` 两个符号视图：它们的 `x` / `u` / `p` 视图可以 build 出 `ca.SX.sym(...)` / `ca.MX.sym(...)` 符号量，再调用同一套 `discrete_fn` / `continuous_fn` / `constrain_fn` / `flow_fn`，用来做线性化、求解器集成或把它嵌进更大的 CasADi 图。`model.functions` 与 `model.function_set` 则给出更底层的函数对象（`numeric`、`sx`、`mx`、`continuous`、`constrain`、`discrete`、`flow`）。
 
 ## 边界与常见坑
 

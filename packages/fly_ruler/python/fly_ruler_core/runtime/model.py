@@ -40,6 +40,7 @@ from .functions import (
     CasadiFunctionSet,
     ConstrainFn,
     DiscreteFn,
+    FlowFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -367,6 +368,17 @@ class CompiledModel(Generic[ArrayT]):
         return self.functions.discrete_fn
 
     @property
+    def flow_fn(self) -> FlowFn[ArrayT]:
+        """返回可变时长连续流函数。
+
+        Raises:
+            RuntimeError: 生成模块没有可变时长连续流函数时抛出。
+        """
+        if self.functions.flow_fn is None:
+            raise RuntimeError("Generated module has no flow_fn")
+        return self.functions.flow_fn
+
+    @property
     def constrain_fn(self) -> ConstrainFn[ArrayT]:
         """状态约束函数，把状态投影回声明的约束集合。
 
@@ -635,6 +647,17 @@ class CasadiFunctionView[ArrayT]:
     def discrete_fn(self) -> DiscreteFn[ArrayT] | None:
         """返回一步离散函数；模型未生成时为 `None`。"""
         return self.functions.discrete_fn
+
+    @property
+    def flow_fn(self) -> FlowFn[ArrayT]:
+        """返回当前符号类型的可变时长连续流函数。
+
+        Raises:
+            RuntimeError: 函数集合没有可变时长连续流函数时抛出。
+        """
+        if self.functions.flow_fn is None:
+            raise RuntimeError("CasADi function set has no flow_fn")
+        return self.functions.flow_fn
 
     @property
     def constrain_fn(self) -> ConstrainFn[ArrayT] | None:

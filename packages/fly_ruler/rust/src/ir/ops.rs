@@ -52,6 +52,14 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             backend_name: None,
             arity: (1, Some(1)),
         },
+        // 当前 RK 阶段的绝对时间，零参内建运算：返回该阶段局部 t。
+        // 非自治物理 RHS 引用它即可获得每段积分的绝对时间；不改变 root u。
+        OpSpec {
+            name: "time",
+            lowering: LoweringKind::Builtin,
+            backend_name: None,
+            arity: (0, Some(0)),
+        },
         OpSpec {
             name: "add",
             lowering: LoweringKind::Builtin,
@@ -666,9 +674,18 @@ mod tests {
             "neg",
             "getitem",
             "resource_call",
+            "time",
         ] {
             assert!(reg.contains(name), "missing builtin: {name}");
         }
+    }
+
+    #[test]
+    fn test_time_is_zero_arity_builtin() {
+        let reg = reg();
+        let spec = reg.get("time").expect("time op registered");
+        assert_eq!(spec.lowering, LoweringKind::Builtin);
+        assert_eq!(spec.arity, (0, Some(0)));
     }
 
     #[test]

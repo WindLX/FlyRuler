@@ -46,7 +46,9 @@
 - **雅可比计划**：`fr.jacobian` 声明的查询在编译期落成具体计划（`PyJacobianPlan`）。
 - **派生量布局**：`fr.effects` 的输出位置——派生量不算进状态导数，但和步进一起算。
 
-这三层格式分别有自己的 schema 版本：外层 artifact manifest 是 4；Python plan artifact 的 metadata 和 `plan_summary.json` 是 6，摘要含变量布局；压缩 Rust `CompiledPlan` 的 envelope 是 8（`rust/src/ffi/compiled.rs`）。`artifacts/store.py` 与 FFI 解码器在各自边界校验版本；版本不符会拒绝读取，不作跨层兼容推断。
+CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函数，flow 的运行时时长不参与编译身份。NumPy 与 JAX 从保存的生成模块恢复同一流入口。
+
+这三层格式分别有自己的 schema 版本：外层 artifact manifest 是 5；Python plan artifact 的 metadata 和 `plan_summary.json` 是 6，摘要含变量布局；压缩 Rust `CompiledPlan` 的 envelope 是 8（`rust/src/ffi/compiled.rs`）。`artifacts/store.py` 与 FFI 解码器在各自边界校验版本；版本不符会拒绝读取，不作跨层兼容推断。
 
 ## 诊断的形态
 

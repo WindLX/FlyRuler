@@ -67,6 +67,10 @@ def generate_native_code(
     generator.add(function_set.continuous)
     generator.add(function_set.constrain)
     generator.add(function_set.discrete)
+    # 可变时长流是可选图：只有 CasADi 组合确实提供 flow 时才交给代码生成器，
+    # 生成的 C 符号名随图名走，包装据此引用。
+    if function_set.flow is not None:
+        generator.add(function_set.flow)
     generator.generate(f"{output_dir}/")
     generated_c = output_dir / "combined.c"
     reporter.event(
@@ -116,6 +120,8 @@ def generate_native_code(
         "IS_BATCH": "true" if isinstance(target, NativeBatchTarget) else "false",
         "NUM_THREADS": num_threads or 0,
         "DT": repr(float(settings.dt)),
+        "HAS_FLOW": function_set.flow is not None,
+        "FLOW_NAME": function_set.flow.name() if function_set.flow is not None else "",
     }
     (output_dir / "wrapper.cpp").write_text(
         templates.get_template("wrapper.cpp.jinja2").render(**values),

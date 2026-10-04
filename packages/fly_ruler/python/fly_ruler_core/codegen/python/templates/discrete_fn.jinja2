@@ -1,48 +1,77 @@
-def discrete_fn(
-    t0, x0_flat, xd0_flat, u_flat, p_flat,
-):
-    """Single-step integrator with inlined {{ integrator_name }} tableau."""
+def _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s):
+    """按内联 {{ integrator_name }}（inlined {{ integrator_name }}）tableau 推进状态。"""
 
     x, xd = x0_flat, xd0_flat
     t_step = t0
+    h = duration_s
 
 {% for s in stages %}
 {% if s.active_weights %}
     # Stage {{ s.index }}: c = {{ s.c }}, depends on {{ s.deps }}
 {% if has_so3 %}
-    # Build stage x with {{ so3_integrator }} SO3 integration
-    _kdt_stage_{{ s.index }} = ({% for j, a_ij in s.active_weights %}k{{ j }} * (_DT * {{ a_ij }}){% if not loop.last %} + {% endif %}{% endfor %})
+    # 使用 {{ so3_integrator }} 几何积分构造阶段姿态。
+    _kdt_stage_{{ s.index }} = ({% for j, a_ij in s.active_weights %}k{{ j }} * (h * {{ a_ij }}){% if not loop.last %} + {% endif %}{% endfor %})
 {% if so3_integrator == "projected" %}
     x_stage = _so3_projected_sum(x, _kdt_stage_{{ s.index }})
 {% else %}
     x_stage = _so3_rkmk_sum(x, _kdt_stage_{{ s.index }})
 {% endif %}
 {% else %}
-    x_stage = x{% for j, a_ij in s.active_weights %} + k{{ j }} * (_DT * {{ a_ij }}){% endfor %}
-
+    x_stage = x{% for j, a_ij in s.active_weights %} + k{{ j }} * (h * {{ a_ij }}){% endfor %}
 {% endif %}
+
     k{{ s.index }} = _dynamics_fn(
-        t_step + _DT * {{ s.c }}, x_stage, xd, u_flat, p_flat)
+        t_step + h * {{ s.c }}, x_stage, xd, u_flat, p_flat)
 {% else %}
     # Stage {{ s.index }}: c = {{ s.c }}
     k{{ s.index }} = _dynamics_fn(
-        t_step + _DT * {{ s.c }}, x, xd, u_flat, p_flat)
+        t_step + h * {{ s.c }}, x, xd, u_flat, p_flat)
 {% endif %}
 {% endfor %}
-    # Assembly (combine stages)
+    # 按 tableau 权重合成连续状态端点。
 {% if has_so3 %}
-    _kdt_assembly = ({% for j, b_j in active_b %}k{{ j }} * (_DT * {{ b_j }}){% if not loop.last %} + {% endif %}{% endfor %})
+    _kdt_assembly = ({% for j, b_j in active_b %}k{{ j }} * (h * {{ b_j }}){% if not loop.last %} + {% endif %}{% endfor %})
 {% if so3_integrator == "projected" %}
     x_next = _so3_projected_sum(x, _kdt_assembly)
 {% else %}
     x_next = _so3_rkmk_sum(x, _kdt_assembly)
 {% endif %}
 {% else %}
-    x_next = x{% for j, b_j in active_b %} + k{{ j }} * (_DT * {{ b_j }}){% endfor %}
-
+    x_next = x{% for j, b_j in active_b %} + k{{ j }} * (h * {{ b_j }}){% endfor %}
 {% endif %}
-    x_next = constrain_fn(
-        t_step + _DT, x_next, xd, u_flat, p_flat)
+
+    return constrain_fn(t_step + h, x_next, xd, u_flat, p_flat)
+
+
+def flow_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s):
+    """推进指定时长的连续状态；零时长严格返回输入状态。"""
+{% if backend == "numpy" %}
+    if float(np.asarray(duration_s).item()) == 0.0:
+        return x0_flat
+    return _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s)
+{% elif backend == "jax" %}
+    return jax.lax.cond(
+        jnp.asarray(duration_s) == 0.0,
+        lambda _: x0_flat,
+        lambda _: _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s),
+        operand=None,
+    )
+{% else %}
+    if isinstance(duration_s, (int, float, ca.DM)) and float(duration_s) == 0.0:
+        return x0_flat
+    return ca.if_else(
+        duration_s == 0.0,
+        x0_flat,
+        _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s),
+        True,
+    )
+{% endif %}
+
+
+def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat):
+    """执行固定步长推进，并在端点恰好执行一次离散更新。"""
+
+    x_next = flow_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, _DT)
     xd_next, y, effects = _finalize_fn(
-        t_step + _DT, x_next, xd, u_flat, p_flat)
+        t0 + _DT, x_next, xd0_flat, u_flat, p_flat)
     return DiscreteResult(x_next, xd_next, y, effects)

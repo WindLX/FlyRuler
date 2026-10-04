@@ -17,6 +17,7 @@ from .declarations import (
     output,
     param,
     state,
+    time,
 )
 from .definitions import (
     BlockDefinition,
@@ -36,6 +37,7 @@ __all__ = [
     "SystemDefinition",
     "block",
     "system",
+    "time",
     "input",
     "jacobian",
     "state",

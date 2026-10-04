@@ -126,7 +126,7 @@ def save_model[ArrayT](
             PAYLOADS.save(path, inspection.assets)
             files[ArtifactFile.ASSETS] = path
         if isinstance(model, CasadiModel):
-            for role, filename, function in (
+            function_entries = [
                 (
                     ArtifactFile.CONTINUOUS_FUNCTION,
                     "continuous.casadi",
@@ -142,7 +142,12 @@ def save_model[ArrayT](
                     "discrete.casadi",
                     model.function_set.discrete,
                 ),
-            ):
+            ]
+            if model.function_set.flow is not None:
+                function_entries.append(
+                    (ArtifactFile.FLOW_FUNCTION, "flow.casadi", model.function_set.flow)
+                )
+            for role, filename, function in function_entries:
                 path = runtime_dir / filename
                 function.save(str(path))
                 files[role] = path

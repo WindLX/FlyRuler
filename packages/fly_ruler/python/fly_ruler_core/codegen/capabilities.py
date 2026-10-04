@@ -102,6 +102,7 @@ _DECLARED_OPERATIONS = frozenset(
         "sum",
         "tan",
         "tanh",
+        "time",
         "transpose",
         "truediv",
         "unsqueeze",
