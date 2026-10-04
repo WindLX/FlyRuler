@@ -94,6 +94,82 @@ def test_numpy_reports_automatic_differentiation_capability_error() -> None:
         )
 
 
+@pytest.mark.parametrize("backend", [fr.targets.casadi, fr.targets.jax])
+def test_direct_export_is_a_derivative_cut_at_the_consumed_output(
+    backend: BuiltinTarget,
+) -> None:
+    @fr.system
+    def Plant() -> None:
+        command = fr.input("command", (2,))
+        source = _QuadraticPlant("source")
+        consumer = _QuadraticPlant("consumer")
+        command >> source.command
+        source.response >> consumer.command
+        fr.export(surface=source.response, moment=consumer.response)
+
+    @fr.system
+    def Query() -> None:
+        command = fr.input("command", (2,))
+        plant = cast(fr.SubsystemHandle, Plant("plant"))
+        command >> plant.command
+        effectiveness = fr.jacobian(output=plant.moment, wrt=plant.surface)
+        input_gain = fr.jacobian(output=plant.moment, wrt=plant.command)
+        fr.export(effectiveness=effectiveness, input_gain=input_gain)
+
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        cast(fr.PyIrBuilder, Query.build("Query")), target=backend
+    )
+    y = model.continuous_fn(
+        0.0,
+        model.x.build(),
+        model.xd.build(),
+        model.u.build({"Root::command": [2.0, 3.0]}),
+        model.p.build(),
+    )[2]
+    outputs = model.y.read(y, by="path")
+    # The exported source is the independent cut: d(s²)/ds = 2s.
+    np.testing.assert_allclose(
+        _numeric(outputs["Root::effectiveness"]), np.diag([8.0, 18.0]).reshape(-1)
+    )
+    # A subsystem input is also a valid cut and includes the upstream square.
+    np.testing.assert_allclose(
+        _numeric(outputs["Root::input_gain"]), np.diag([32.0, 108.0]).reshape(-1)
+    )
+
+
+@pytest.mark.parametrize("consume_slice", [False, True])
+def test_equal_valued_expression_export_is_not_a_shared_derivative_cut(
+    consume_slice: bool,
+) -> None:
+    @fr.system
+    def Plant() -> None:
+        command = fr.input("command", (2,))
+        source = _QuadraticPlant("source")
+        consumer = _QuadraticPlant("consumer")
+        command >> source.command
+        combined = fr.math.concatenate([source.response, fr.math.vector([1.0])])
+        selected = combined[:2]
+        if consume_slice:
+            selected >> consumer.command
+        else:
+            source.response >> consumer.command
+        # A temporary expression is separately materialized for this export.
+        fr.export(surface=selected, moment=consumer.response)
+
+    @fr.system
+    def Query() -> None:
+        command = fr.input("command", (2,))
+        plant = cast(fr.SubsystemHandle, Plant("plant"))
+        command >> plant.command
+        effectiveness = fr.jacobian(output=plant.moment, wrt=plant.surface)
+        fr.export(effectiveness=effectiveness)
+
+    with pytest.raises(ValueError, match="jacobian_no_dependency"):
+        fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+            cast(fr.PyIrBuilder, Query.build("Query")), target=fr.targets.casadi
+        )
+
+
 def test_query_rejects_block_scope_and_unrelated_signals() -> None:
     with pytest.raises(ValueError, match="only valid inside @fr.system"):
 

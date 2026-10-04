@@ -389,7 +389,7 @@ def time() -> PySignal
 | --------------------- | ------------------------------------------ |
 | <code>PySignal</code> | 以秒为单位的标量信号，不占用外部输入布局。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:437`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:441`
 
 <a id="input"></a>
 
@@ -434,7 +434,7 @@ def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PyS
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>output</code> | <code>PySignal</code> | <code>—</code> | 求导的输出信号。 |
-| <code>wrt</code> | <code>PySignal</code> | <code>—</code> | 求导所针对的信号。 |
+| <code>wrt</code> | <code>PySignal</code> | <code>—</code> | 输出依赖链上的物理信号，作为独立求导变量。 |
 | <code>name</code> | <code>str \| None</code> | <code>None</code> | 可选的 Jacobian 名称，默认 <code>None</code>。 |
 
 **返回**
@@ -445,7 +445,7 @@ def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PyS
 
 > [!NOTE]
 >
-> 查询延迟到完整 SystemIR 可用时求值。Euclidean 信号使用存储坐标，SO3 信号使用与 RKMK 积分器一致的右平凡化切空间约定。
+> 查询延迟到完整 SystemIR 可用时求值。Euclidean 信号使用存储坐标，SO3 信号使用与 RKMK 积分器一致的右平凡化切空间约定。output 与 wrt 必须有公开物理路径，不能直接传入切片或其他临时表达式。wrt 可以是输入、状态、参数，或被输出实际消费的物理输出及其直接导出。旁路拼接、切片或重复计算得到的导出量，即使数值相同，也不自动成为求导节点；不在依赖链上时编译器报 jacobian_no_dependency。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:307`
 
@@ -623,7 +623,7 @@ def dynamics(items: Mapping[PySignal, DeclValue]) -> None
 fr.dynamics({x: -k * x, v: a})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:325`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:329`
 
 <a id="next_step"></a>
 
@@ -645,7 +645,7 @@ def next_step(items: Mapping[PySignal, DeclValue]) -> None
 fr.next_step({counter: counter + 1})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:339`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:343`
 
 <a id="constrain"></a>
 
@@ -669,7 +669,7 @@ def constrain(items: Mapping[PySignal, DeclValue]) -> None
 fr.constrain({q: q / fr.math.norm(q)})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:353`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:357`
 
 <a id="export"></a>
 
@@ -707,7 +707,7 @@ def MySystem():
     fr.export(err=ref - plant.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:374`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:378`
 
 <a id="connect"></a>
 
@@ -735,7 +735,7 @@ fr.connect(u, plant.u)
 fr.connect(plant1.y, plant2.u)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:418`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:422`
 
 <a id="math"></a>
 

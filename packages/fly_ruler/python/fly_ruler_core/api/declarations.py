@@ -309,7 +309,7 @@ def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PyS
 
     Args:
         output: 求导的输出信号。
-        wrt: 求导所针对的信号。
+        wrt: 输出依赖链上的物理信号，作为独立求导变量。
         name: 可选的 Jacobian 名称，默认 `None`。
 
     Returns:
@@ -318,6 +318,10 @@ def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PyS
     Note:
         查询延迟到完整 SystemIR 可用时求值。Euclidean 信号使用存储坐标，
         SO3 信号使用与 RKMK 积分器一致的右平凡化切空间约定。
+        output 与 wrt 必须有公开物理路径，不能直接传入切片或其他临时表达式。
+        wrt 可以是输入、状态、参数，或被输出实际消费的物理输出及其直接导出。
+        旁路拼接、切片或重复计算得到的导出量，即使数值相同，也不自动成为
+        求导节点；不在依赖链上时编译器报 jacobian_no_dependency。
     """
     return _fr_jacobian(output, wrt, name=name)
 

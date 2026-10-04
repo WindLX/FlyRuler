@@ -52,7 +52,17 @@ effectiveness = fr.jacobian(output=inner.response, wrt=command, name="effectiven
 fr.export(response=inner.response, effectiveness=effectiveness)
 ```
 
-只有符号后端会真的把这段 Jacobian 算出来。`examples/core/dsl.py` 因此在打印前判断 `model.backend.name != "numpy"`：NumPy 后端上这个导出量没有值，CasADi 与 JAX 后端会给出控制效能矩阵。
+CasADi 与 JAX 可以计算这段 Jacobian。NumPy 没有系统级自动微分能力；活跃的 Jacobian 查询会在编译时报能力错误，不能通过编译后跳过打印来使用它。
+
+### 选择求导变量
+
+`wrt` 指定输出计算链上的一个物理信号。求导时把它视为独立变量，保持其他独立量不变；它可以是块输入、子系统输入、状态或参数，也可以是输出实际使用的块输出或这个输出的直接导出。
+
+例如，GTM 的气动力矩使用三维舵面位置 `surface_position`。另一路 `actuator_position` 把舵面和有效油门拼成四维观测量，供记录与传感器使用。两路包含相同的舵面数值，但气动力矩没有读取这条四维观测支路。因此控制效能应写成 `fr.jacobian(output=plant.moment_aero, wrt=plant.surface_position)`，不能改用旁路观测量，也不能在调用处传入 `plant.actuator_position[:3]`。
+
+切片和算术结果是临时表达式，没有可供查询的物理路径。把同一个临时表达式分别用于连接和导出，也不会把两处计算合并为一个求导节点。如果需要对这种中间量求导，可以把计算放进块中，用一次 `fr.output` 声明物理输出，再用这个输出端口连接下游并直接导出；也可以在可见作用域中直接选择下游块的输入端口。数值相等不等于处在同一依赖节点上。
+
+编译器在找不到这条依赖关系时会报 `jacobian_no_dependency`，不会默默生成零矩阵。这个查询分析的是当前输出关系；对状态相关输出求输入导数，不会自动把连续动力学积分进来。需要状态转移导数时，对编译后的流或一步映射求导。
 
 ## 边界与常见坑
 

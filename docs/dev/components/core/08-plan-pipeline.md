@@ -53,6 +53,10 @@ flowchart LR
 - Jacobian 请求在 materialize 之前展开为 `JacobianPlan`，并可能将所需表达式/接口信息写回 IR；请求的 outputs、wrt 与其依赖切点影响之后的后端 capability 和导数生成。
 - `CompiledPlan` 同时承载分析产物、物化映射、默认值、block interfaces/programs、resources、effect layout 和 diagnostics。Python FFI 对 PortId 做路径化封装；model、generator 和 runtime 都从这个只读结果消费语义。
 
+Jacobian 展开按物理路径识别求导节点：`Expander` 沿连接回溯，遇到 `wrt` 或其直接导出的生产者就停止，并把该节点作为独立输入。块输入和子系统输入都可以作为这个边界；普通输出则递归展开 `output_exprs`。因此查询是对计算图中指定节点的偏导，不会寻找数值相同的另一条支路，也不会对派生观测量自动构造逆映射。输出闭包未经过指定节点时，编译器报 `jacobian_no_dependency`。
+
+声明层的 `fr.connect` 与 `fr.export` 会分别为临时表达式建立合成块；重复使用同一个 Python Signal 表达式不保证共享合成输出。直接导出物理端口则保留到生产者的连接。GTM 将真正供给 `Aero.surfaces` 的端口直接导出为 `surface_position`，而 `[舵面, 有效油门]` 的 `actuator_position` 是另一条观测支路。这个差别在 Jacobian 准备阶段已经存在，不能归因于后端常量折叠或执行裁切。
+
 ## 贯穿例子：根输入驱动的一阶 plant
 
 沿用[声明构建章节](07-declaration-build.md)中的 `Root.plant`：根输入 `command` 连到 `Root.plant::u`，plant 以 `x` 为连续状态、`gain` 为参数，动力学为 `-gain*x + u`，输出 `position` 来源于 state。物化会把根输入和 plant ports 登记到拓扑，并把 `Root::command` 与 `Root.plant::u` 的连接记录进路由；布局按其各自空间建立 `u`、`x`、`p` 和 `y` 的映射。因为 `position` 是状态相关输出，plant 输入不因该输出而形成输入依赖调度边；而 dynamics 根包含 `u` 和 `x`，因此 dynamics execution slice 会保留输入 route、plant dynamics 以及其依赖。最终 system output `position` 的根路径映射到 plant 的输出端口，`ModelDescription` 再把路径和向量区间提供给 `model.x`、`model.p` 等 Python 变量视图。

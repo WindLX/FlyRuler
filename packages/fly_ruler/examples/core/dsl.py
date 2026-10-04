@@ -78,7 +78,7 @@ def show_model[ArrayT](model: fr.CompiledModel[ArrayT]) -> None:
     y = model.y.read(result.y, by="path")
     response = model.to_numpy(y["Root::response"]).reshape(-1).tolist()
     print(f"{model.backend.name}: response={response}")
-    # NumPy 目标不生成 jacobian 输出，因此只在其它后端打印该项。
+    # 本例只编译 CasADi/JAX；NumPy 不支持活跃的系统级 jacobian 查询。
     if model.backend.name != "numpy":
         effectiveness = model.to_numpy(y["Root::effectiveness"])
         print(f"{model.backend.name}: effectiveness={effectiveness}")
