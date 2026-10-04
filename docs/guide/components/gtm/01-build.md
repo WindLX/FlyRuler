@@ -35,28 +35,30 @@ GTM 把配置与系统分开构造：`GTMConfig` 负责按尺度与构型派生�
 
 | 块 | 类型 | 消费与产出 |
 | --- | --- | --- |
-| `actuator` | `SimpleActuator` | 消费 `Root::u`，输出四个作动器位置，增益、速率限制与上下限来自配置 |
+| `actuator` | `SimpleActuator` | 只负责三个舵面，消费 `Root::u[:3]`，输出升降舵、副翼与方向舵位置，增益、速率限制与上下限来自配置 |
 | `wind` | `Wind` 子系统 | 消费高度、机体系速度与姿态矩阵，输出机体系风与风角速度 |
 | `mass` | `Mass` | 按运行时不确定度缩放重量与惯量，输出 `mass`、`inertia`、`inertia_inv` |
-| `aero` | `Aero` | 消费作动器位置、位置、速度、姿态、角速度与风，输出气动力、力矩、气流角与系数 |
-| `engine` | `Engine` | 消费作动器位置、角速度、压力比与动压，输出推力、冲压阻力与陀螺力矩 |
+| `aero` | `Aero` | 消费三个舵面位置、位置、速度、姿态、角速度与风，输出气动力、力矩、气流角与系数 |
+| `engine` | `Engine` | 消费油门指令 `Root::u[3]`、角速度、压力比与动压，内部二阶滞后先给出有效油门，再输出推力、冲压阻力与陀螺力矩 |
 | `eom` | `RigidBody6DOFQuaternion` | 打开 `enable_external_mass`、关闭大地坐标输出，积分刚体运动 |
 | `sensor` | `Sensor` | 汇总 17 个物理反馈量，`Root::y` 与 `Root::clean_y` 再接上四个指令通道 |
 | `ground` | `GroundContact` | 仅在 `cfg.ground.enabled` 为真时挂载，输出法向力、穿透量与摩擦力分量 |
 
 高度取 `-pos_ned[2]`，合力是气动力、发动机推力、地面力与旋转后的重力之和，合力矩只含气动力、发动机力矩与地面力矩；过载 `nz` 用非重力合力除以标称重量，符号取 FRD 下的向上为正。
 
+油门不进作动器：`Root::u[3]` 直接进入 `Engine` 的二阶滞后，滞后输出的有效油门既决定推力，也作为第四个作动器位置通道写进观测与 `Root::actuator_position`。三个舵面位置另有 `Root::surface_position` 导出，气动块消费的就是这一路。
+
 ## 规模
 
 | 量                    | 大小 | 组成                                       |
 | --------------------- | ---- | ------------------------------------------ |
-| 状态 `x`              | 25   | 刚体 13 + 作动器 4 + Dryden 8              |
+| 状态 `x`              | 26   | 刚体 13 + 舵面 3 + 发动机滞后 2 + Dryden 8 |
 | 离散状态 `xd`         | 0    | 模型没有额外的离散状态                     |
 | 输入 `u`              | 4    | 升降舵、副翼、方向舵（度）与油门（百分比） |
 | 扰动 `d`              | 4    | Dryden 白噪声 `[nu, nv, nw, np]`           |
 | 噪声 `n`              | 21   | 标准化传感器噪声                           |
 | 参数 `p`              | 33   | 风 5 + 不确定度 28                         |
-| 观测通道              | 21   | 13 个物理量加四个作动器位置与四个指令      |
+| 观测通道              | 21   | 13 个物理量加三个舵面、有效油门与四个指令  |
 | 因果反馈 `feedback_y` | 17   | 不含四个指令遥测，便于嵌套控制器           |
 
 `-pos_ned[2]` 与上面这些维度都由 `models/fr_gtm/src/fr_gtm/constants.py` 的 `XDIM`、`UDIM`、`DDIM`、`NDIM`、`PDIM`、`YDIM` 与 `FEEDBACK_YDIM` 固定。
@@ -75,13 +77,14 @@ GTM 把配置与系统分开构造：`GTMConfig` 负责按尺度与构型派生�
 | --- | --- |
 | 尺度与构型是编译期的 | `is_fullscale` 与 `mode` 参与气动表派生，运行时改不了，要靠 `p` 加不确定性走 |
 | 默认构型没有起落架 | 需要地面接触时传 `enable_ground=True`，否则 `ground_*` 输出与 `Root::ground_*` 路径都不存在 |
+| 油门不是作动器通道 | `ActuatorConfig` 只描述三个舵面；给初值时油门交给 `build_initial_state(..., throttle=...)` 或直接写 `Root.engine::lag_state` |
 | 气动表来自包内资源 | 默认表在 `models/fr_gtm/src/fr_gtm/data/aero_tables.npz`，换表要经 `aero.data_path` 并重新编译 |
 | 对外用度、块内用弧度 | 舵面与气流角对外是度，稳态风与 Dryden 内部消费弧度 |
 | 尺度切换要重新配平 | 缩比模型与全尺寸模型的配平点不同，切换后重新跑 `just example-trim` |
 
 ## 相关页面
 
-- [初值、输入与参数](/guide/components/gtm/02-state-input)：25 元状态与 33 维参数怎么给
+- [初值、输入与参数](/guide/components/gtm/02-state-input)：26 元状态与 33 维参数怎么给
 - [推进与记录](/guide/components/gtm/03-simulate)：编译产物怎么推进
 - [gtm 实现](/dev/components/gtm/01-architecture)：装配分层与语义边界
 - [gtm 配置参考](/api/gtm/config)：`GTMConfig` 的完整字段

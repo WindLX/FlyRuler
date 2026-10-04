@@ -102,7 +102,7 @@ reynolds: Signal
 ### `aerodynamic_loads`
 
 ```python
-def aerodynamic_loads(cfg: GTMConfig, *, altitude: Signal, mach: Signal, qbar: Signal, alpha: Signal, beta: Signal, tas: Signal, pqr: Signal, actuators: Signal, c_static_unc: Signal, c_e_unc: Signal, c_a_unc: Signal, c_r_unc: Signal) -> AeroResult
+def aerodynamic_loads(cfg: GTMConfig, *, altitude: Signal, mach: Signal, qbar: Signal, alpha: Signal, beta: Signal, tas: Signal, pqr: Signal, surfaces: Signal, c_static_unc: Signal, c_e_unc: Signal, c_a_unc: Signal, c_r_unc: Signal) -> AeroResult
 ```
 
 把静态、操纵与动导系数合成为 FRD 载荷。
@@ -119,7 +119,7 @@ def aerodynamic_loads(cfg: GTMConfig, *, altitude: Signal, mach: Signal, qbar: S
 | <code>beta</code> | <code>Signal</code> | <code>—</code> | 侧滑角，单位 deg。 |
 | <code>tas</code> | <code>Signal</code> | <code>—</code> | 真空速，单位 m/s。 |
 | <code>pqr</code> | <code>Signal</code> | <code>—</code> | 相对气流的机体系角速率，单位 rad/s。 |
-| <code>actuators</code> | <code>Signal</code> | <code>—</code> | 四个作动器位置 <code>[elevator, aileron, rudder, throttle]</code>， 角度单位 deg，油门单位 %。 |
+| <code>surfaces</code> | <code>Signal</code> | <code>—</code> | 三个舵面位置 <code>[elevator, aileron, rudder]</code>，单位 deg； 油门不参与气动。 |
 | <code>c_static_unc</code> | <code>Signal</code> | <code>—</code> | 六个静态系数的相对不确定性增量。 |
 | <code>c_e_unc</code> | <code>Signal</code> | <code>—</code> | 三个升降舵系数的相对不确定性增量。 |
 | <code>c_a_unc</code> | <code>Signal</code> | <code>—</code> | 六个副翼系数的相对不确定性增量。 |

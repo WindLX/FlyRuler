@@ -17,6 +17,7 @@ FlyRuler GTM 模型的配置对象。
 | [`ControlSurfacesConfig`](#controlsurfacesconfig)       | 类   | 本页     |
 | [`DynamicDerivativesConfig`](#dynamicderivativesconfig) | 类   | 本页     |
 | [`EngineConfig`](#engineconfig)                         | 类   | 本页     |
+| [`EngineLagConfig`](#enginelagconfig)                   | 类   | 本页     |
 | [`GTMConfig`](#gtmconfig)                               | 类   | 本页     |
 | [`Mode`](#mode)                                         | 类   | 本页     |
 | [`SensorConfig`](#sensorconfig)                         | 类   | 本页     |
@@ -34,20 +35,20 @@ FlyRuler GTM 模型的配置对象。
 class ActuatorConfig(BaseModel)
 ```
 
-`[升降舵, 副翼左右, 方向舵/油门]` 的作动器动力学限幅。
+`[升降舵, 副翼左右, 方向舵]` 的作动器动力学限幅。
 
 **属性**
 
 | 名称 | 类型 | 说明 |
 | --- | --- | --- |
-| <code>gain</code> | <code>list[float]</code> | 一阶作动器增益，四元素。 |
-| <code>rate_limit</code> | <code>list[float]</code> | 速率上限，角度通道为 deg/s、油门通道为 %/s，四元素且 必须为正。 |
-| <code>position_lower</code> | <code>list[float]</code> | 位置下限 <code>[deg, deg, deg, %]</code>，四元素。 |
-| <code>position_upper</code> | <code>list[float]</code> | 位置上限 <code>[deg, deg, deg, %]</code>，四元素。 |
+| <code>gain</code> | <code>list[float]</code> | 一阶作动器增益，三元素。 |
+| <code>rate_limit</code> | <code>list[float]</code> | 速率上限，单位 deg/s，三元素且必须为正。 |
+| <code>position_lower</code> | <code>list[float]</code> | 位置下限，单位 deg，三元素。 |
+| <code>position_upper</code> | <code>list[float]</code> | 位置上限，单位 deg，三元素。 |
 
 > [!NOTE]
 >
-> 四个向量的排列均为 `[elevator, aileron, rudder, throttle]`；位置下限必须严格小于上限。
+> 三个向量的排列均为 `[elevator, aileron, rudder]`；位置下限必须严格小于上限。油门不是作动器通道，它的指令直接进入 `Engine` 的二阶滞后。
 
 <a id="actuatorconfig-gain"></a>
 
@@ -57,7 +58,7 @@ class ActuatorConfig(BaseModel)
 gain: list[float] = []
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:455`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:562`
 
 <a id="actuatorconfig-rate_limit"></a>
 
@@ -67,27 +68,27 @@ gain: list[float] = []
 rate_limit: list[float] = []
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:456`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:563`
 
 <a id="actuatorconfig-position_lower"></a>
 
 #### `position_lower`
 
 ```python
-position_lower: list[float] = [-30.0, -20.0, -30.0, 0.0]
+position_lower: list[float] = [-30.0, -20.0, -30.0]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:457`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:564`
 
 <a id="actuatorconfig-position_upper"></a>
 
 #### `position_upper`
 
 ```python
-position_upper: list[float] = [20.0, 20.0, 30.0, 100.0]
+position_upper: list[float] = [20.0, 20.0, 30.0]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:460`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:567`
 
 <a id="actuatorconfig-validate_channels"></a>
 
@@ -97,7 +98,7 @@ position_upper: list[float] = [20.0, 20.0, 30.0, 100.0]
 def validate_channels() -> 'ActuatorConfig'
 ```
 
-校验四个作动器通道向量同长、有限，且限幅关系自洽。
+校验三个作动器通道向量同长、有限，且限幅关系自洽。
 
 **返回**
 
@@ -109,11 +110,11 @@ def validate_channels() -> 'ActuatorConfig'
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>ValueError</code> | 非空向量长度不为 4 或含非有限值、位置下限不低于 上限，或速率上限非正。 |
+| <code>ValueError</code> | 非空向量长度不为 3 或含非有限值、位置下限不低于 上限，或速率上限非正。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:464`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:571`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:440`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:548`
 
 <a id="aeroconfig"></a>
 
@@ -147,7 +148,7 @@ class AeroConfig(BaseModel)
 data_path: str | None = None
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:509`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:616`
 
 <a id="aeroconfig-tables"></a>
 
@@ -157,7 +158,7 @@ data_path: str | None = None
 tables: AeroTableResources
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:510`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:617`
 
 <a id="aeroconfig-control_surfaces"></a>
 
@@ -167,7 +168,7 @@ tables: AeroTableResources
 control_surfaces: ControlSurfacesConfig = ControlSurfacesConfig()
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:511`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:618`
 
 <a id="aeroconfig-dynamic_derivatives"></a>
 
@@ -177,7 +178,7 @@ control_surfaces: ControlSurfacesConfig = ControlSurfacesConfig()
 dynamic_derivatives: DynamicDerivativesConfig = DynamicDerivativesConfig()
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:514`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:621`
 
 <a id="aeroconfig-force_moment"></a>
 
@@ -187,9 +188,9 @@ dynamic_derivatives: DynamicDerivativesConfig = DynamicDerivativesConfig()
 force_moment: AeroForceMomentConfig = AeroForceMomentConfig()
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:517`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:624`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:493`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:600`
 
 <a id="aeroforcemomentconfig"></a>
 
@@ -220,7 +221,7 @@ class AeroForceMomentConfig(BaseModel)
 Sref: float = 1.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:312`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:420`
 
 <a id="aeroforcemomentconfig-b"></a>
 
@@ -230,7 +231,7 @@ Sref: float = 1.0
 b: float = 1.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:313`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:421`
 
 <a id="aeroforcemomentconfig-cbar"></a>
 
@@ -240,7 +241,7 @@ b: float = 1.0
 Cbar: float = 1.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:314`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:422`
 
 <a id="aeroforcemomentconfig-arm_x"></a>
 
@@ -250,7 +251,7 @@ Cbar: float = 1.0
 arm_x: float = 0.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:315`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:423`
 
 <a id="aeroforcemomentconfig-arm_y"></a>
 
@@ -260,7 +261,7 @@ arm_x: float = 0.0
 arm_y: float = 0.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:316`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:424`
 
 <a id="aeroforcemomentconfig-arm_z"></a>
 
@@ -270,9 +271,9 @@ arm_y: float = 0.0
 arm_z: float = 0.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:317`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:425`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:300`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:408`
 
 <a id="aircraftconfig"></a>
 
@@ -313,7 +314,7 @@ class AircraftConfig(BaseModel)
 w0: float = Force.lbf_to_n(185000.0)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:343`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:451`
 
 <a id="aircraftconfig-inertia0"></a>
 
@@ -323,7 +324,7 @@ w0: float = Force.lbf_to_n(185000.0)
 inertia0: list[float] = Inertia.slug_ft2_to_kg_m2(np.array([1770000.0, 5680000.0, 7270000.0, 160000.0, 0.0, 0.0])).tolist()
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:344`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:452`
 
 <a id="aircraftconfig-s"></a>
 
@@ -333,7 +334,7 @@ inertia0: list[float] = Inertia.slug_ft2_to_kg_m2(np.array([1770000.0, 5680000.0
 S: float = 5.9018 * (1.0 / 0.055) ** 2 * Length.ft_to_m(1.0) ** 2
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:360`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:468`
 
 <a id="aircraftconfig-cbar"></a>
 
@@ -343,7 +344,7 @@ S: float = 5.9018 * (1.0 / 0.055) ** 2 * Length.ft_to_m(1.0) ** 2
 Cbar: float = Length.ft_to_m(0.9153 * (1.0 / 0.055))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:361`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:469`
 
 <a id="aircraftconfig-b"></a>
 
@@ -353,7 +354,7 @@ Cbar: float = Length.ft_to_m(0.9153 * (1.0 / 0.055))
 b: float = Length.ft_to_m(6.8488 * (1.0 / 0.055))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:362`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:470`
 
 <a id="aircraftconfig-le_mac"></a>
 
@@ -363,7 +364,7 @@ b: float = Length.ft_to_m(6.8488 * (1.0 / 0.055))
 le_mac: float = Length.ft_to_m(4.5462 * (1.0 / 0.055))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:363`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:471`
 
 <a id="aircraftconfig-cg_pos0"></a>
 
@@ -373,7 +374,7 @@ le_mac: float = Length.ft_to_m(4.5462 * (1.0 / 0.055))
 cg_pos0: list[float] = []
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:364`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:472`
 
 <a id="aircraftconfig-ref_cg"></a>
 
@@ -383,7 +384,7 @@ cg_pos0: list[float] = []
 ref_cg: list[float] = []
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:365`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:473`
 
 <a id="aircraftconfig-engl_pos"></a>
 
@@ -393,7 +394,7 @@ ref_cg: list[float] = []
 engl_pos: list[float] = []
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:368`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:476`
 
 <a id="aircraftconfig-engr_pos"></a>
 
@@ -403,7 +404,7 @@ engl_pos: list[float] = []
 engr_pos: list[float] = []
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:369`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:477`
 
 <a id="aircraftconfig-engl_ang"></a>
 
@@ -413,7 +414,7 @@ engr_pos: list[float] = []
 engl_ang: list[float] = [0.0, 1.98, 2.22]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:370`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:478`
 
 <a id="aircraftconfig-engr_ang"></a>
 
@@ -423,7 +424,7 @@ engl_ang: list[float] = [0.0, 1.98, 2.22]
 engr_ang: list[float] = [0.0, 1.95, -1.18]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:373`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:481`
 
 <a id="aircraftconfig-validate_geometry_and_inertia"></a>
 
@@ -449,9 +450,9 @@ def validate_geometry_and_inertia() -> 'AircraftConfig'
 | --- | --- |
 | <code>ValueError</code> | 重量或参考几何非正、惯量向量非法或张量非正定， 或几何向量长度不是 3、含非有限值。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:377`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:485`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:320`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:428`
 
 <a id="controlsurfacesconfig"></a>
 
@@ -480,7 +481,7 @@ class ControlSurfacesConfig(BaseModel)
 arm_left_out: float = -0.07
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:282`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:390`
 
 <a id="controlsurfacesconfig-arm_left_in"></a>
 
@@ -490,7 +491,7 @@ arm_left_out: float = -0.07
 arm_left_in: float = -0.03
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:283`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:391`
 
 <a id="controlsurfacesconfig-arm_right_in"></a>
 
@@ -500,7 +501,7 @@ arm_left_in: float = -0.03
 arm_right_in: float = 0.03
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:284`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:392`
 
 <a id="controlsurfacesconfig-arm_right_out"></a>
 
@@ -510,9 +511,9 @@ arm_right_in: float = 0.03
 arm_right_out: float = 0.07
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:285`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:393`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:272`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:380`
 
 <a id="dynamicderivativesconfig"></a>
 
@@ -539,7 +540,7 @@ Kalviste 角速率分解使用的参考长度。
 b: float = 6.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:296`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:404`
 
 <a id="dynamicderivativesconfig-cbar"></a>
 
@@ -549,9 +550,9 @@ b: float = 6.0
 Cbar: float = 1.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:297`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:405`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:288`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:396`
 
 <a id="engineconfig"></a>
 
@@ -576,7 +577,8 @@ GTM 双发推力与陀螺力矩配置。
 | <code>shaft_length</code> | <code>float</code> | 转轴长度，单位 ft，沿用源模型。 |
 | <code>density</code> | <code>float</code> | 转轴材料密度，单位 slug/ft³。 |
 | <code>thrust_coefficients</code> | <code>list[float]</code> | 由参考 RPM 计算推力的多项式系数，最高次在前。 |
-| <code>throttle_coefficients</code> | <code>list[float]</code> | 由油门计算参考 RPM 的多项式系数，最高次在前。 |
+| <code>throttle_coefficients</code> | <code>list[float]</code> | 由有效油门计算参考 RPM 的多项式系数，最高次在前。 |
+| <code>lag</code> | <code>EngineLagConfig</code> | 油门指令到有效油门的二阶滞后。 |
 | <code>engl_pos</code> | <code>list[float]</code> | 左发安装位置，单位 m，机体三元素。 |
 | <code>engr_pos</code> | <code>list[float]</code> | 右发安装位置，单位 m，机体三元素。 |
 | <code>engl_ang</code> | <code>list[float]</code> | 左发 <code>[roll, pitch, yaw]</code> 安装角，单位 deg。 |
@@ -591,7 +593,7 @@ GTM 双发推力与陀螺力矩配置。
 T_gain: float = 1.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:93`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:200`
 
 <a id="engineconfig-h_gain"></a>
 
@@ -601,7 +603,7 @@ T_gain: float = 1.0
 h_gain: float = 1.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:94`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:201`
 
 <a id="engineconfig-rpmref_gain"></a>
 
@@ -611,7 +613,7 @@ h_gain: float = 1.0
 RPMref_gain: float = 1.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:95`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:202`
 
 <a id="engineconfig-ram_drag_coeff"></a>
 
@@ -621,7 +623,7 @@ RPMref_gain: float = 1.0
 ram_drag_coeff: float = 0.01
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:96`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:203`
 
 <a id="engineconfig-s"></a>
 
@@ -631,7 +633,7 @@ ram_drag_coeff: float = 0.01
 S: float = 1.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:97`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:204`
 
 <a id="engineconfig-shaft_diameter"></a>
 
@@ -641,7 +643,7 @@ S: float = 1.0
 shaft_diameter: float = 0.75 / 12.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:98`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:205`
 
 <a id="engineconfig-shaft_length"></a>
 
@@ -651,7 +653,7 @@ shaft_diameter: float = 0.75 / 12.0
 shaft_length: float = 6.25 / 12.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:99`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:206`
 
 <a id="engineconfig-density"></a>
 
@@ -661,7 +663,7 @@ shaft_length: float = 6.25 / 12.0
 density: float = 15.2
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:100`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:207`
 
 <a id="engineconfig-thrust_coefficients"></a>
 
@@ -671,7 +673,7 @@ density: float = 15.2
 thrust_coefficients: list[float] = [0.0, 0.0, 0.0, 0.41266]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:101`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:208`
 
 <a id="engineconfig-throttle_coefficients"></a>
 
@@ -681,7 +683,17 @@ thrust_coefficients: list[float] = [0.0, 0.0, 0.0, 0.41266]
 throttle_coefficients: list[float] = [0.0, -0.00835, 1.19113, 31.519]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:104`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:211`
+
+<a id="engineconfig-lag"></a>
+
+#### `lag`
+
+```python
+lag: EngineLagConfig = EngineLagConfig()
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:214`
 
 <a id="engineconfig-engl_pos"></a>
 
@@ -691,7 +703,7 @@ throttle_coefficients: list[float] = [0.0, -0.00835, 1.19113, 31.519]
 engl_pos: list[float] = [0.0, 0.0, 0.0]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:107`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:215`
 
 <a id="engineconfig-engr_pos"></a>
 
@@ -701,7 +713,7 @@ engl_pos: list[float] = [0.0, 0.0, 0.0]
 engr_pos: list[float] = [0.0, 0.0, 0.0]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:108`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:216`
 
 <a id="engineconfig-engl_ang"></a>
 
@@ -711,7 +723,7 @@ engr_pos: list[float] = [0.0, 0.0, 0.0]
 engl_ang: list[float] = [0.0, 0.0, 0.0]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:109`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:217`
 
 <a id="engineconfig-engr_ang"></a>
 
@@ -721,7 +733,7 @@ engl_ang: list[float] = [0.0, 0.0, 0.0]
 engr_ang: list[float] = [0.0, 0.0, 0.0]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:110`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:218`
 
 <a id="engineconfig-cg_pos"></a>
 
@@ -731,7 +743,7 @@ engr_ang: list[float] = [0.0, 0.0, 0.0]
 cg_pos: list[float] = [0.0, 0.0, 0.0]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:111`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:219`
 
 <a id="engineconfig-validate_vector3"></a>
 
@@ -761,7 +773,7 @@ def validate_vector3(value: list[float]) -> list[float]
 | ----------------------- | ---------------------------- |
 | <code>ValueError</code> | 长度不为 3，或存在非有限值。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:113`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:221`
 
 <a id="engineconfig-validate_polynomial"></a>
 
@@ -791,7 +803,188 @@ def validate_polynomial(value: list[float]) -> list[float]
 | ----------------------- | ---------------------------- |
 | <code>ValueError</code> | 长度不为 4，或存在非有限值。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:140`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:248`
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:178`
+
+<a id="enginelagconfig"></a>
+
+### `EngineLagConfig`
+
+```python
+class EngineLagConfig(BaseModel)
+```
+
+原始 NASA 缩比 GTM 的 JetCat P70 二阶油门滞后。
+
+状态空间为 `ẋ_e = (A x_e + B δ_c) / c`、`δ = C x_e`，其中 `δ_c` 是钳位后的油门指令百分比，`δ` 是有效油门百分比，`c` 是时间尺度系数。矩阵按行优先展开存放：`state_matrix` 是 `[a11, a12, a21, a22]`。
+
+**属性**
+
+| 名称 | 类型 | 说明 |
+| --- | --- | --- |
+| <code>state_matrix</code> | <code>list[float]</code> | 状态矩阵 <code>A</code> 的行优先展开，四元素。 |
+| <code>input_matrix</code> | <code>list[float]</code> | 输入矩阵 <code>B</code>，两元素。 |
+| <code>output_matrix</code> | <code>list[float]</code> | 输出矩阵 <code>C</code>，两元素。 |
+| <code>time_scale</code> | <code>float</code> | 时间尺度系数，必须为正；<code>A</code> 与 <code>B</code> 同时除以它。 |
+| <code>command_lower</code> | <code>float</code> | 油门指令下限，单位 %。 |
+| <code>command_upper</code> | <code>float</code> | 油门指令上限，单位 %，必须大于下限。 |
+
+> [!NOTE]
+>
+> 默认矩阵取自 `gtm_design/gtm_design.slx` 的 `Left_Engine / Jetcat P70` `Throttle Lag` 子系统，直流增益为 1，因此静态映射的输入与输出都是有效油门百分比。`time_scale` 在 fullscale 与 scale 下都取 1，两侧滞后动态相同，不按几何扩比因子缩放。
+
+<a id="enginelagconfig-state_matrix"></a>
+
+#### `state_matrix`
+
+```python
+state_matrix: list[float] = [-1.336, -0.7314, 1.0, 0.0]
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:94`
+
+<a id="enginelagconfig-input_matrix"></a>
+
+#### `input_matrix`
+
+```python
+input_matrix: list[float] = [1.0, 0.0]
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:97`
+
+<a id="enginelagconfig-output_matrix"></a>
+
+#### `output_matrix`
+
+```python
+output_matrix: list[float] = [-0.1474, 0.7314]
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:98`
+
+<a id="enginelagconfig-time_scale"></a>
+
+#### `time_scale`
+
+```python
+time_scale: float
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:99`
+
+<a id="enginelagconfig-command_lower"></a>
+
+#### `command_lower`
+
+```python
+command_lower: float = 0.0
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:100`
+
+<a id="enginelagconfig-command_upper"></a>
+
+#### `command_upper`
+
+```python
+command_upper: float = 100.0
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:101`
+
+<a id="enginelagconfig-validate_lag"></a>
+
+#### `validate_lag`
+
+```python
+def validate_lag() -> 'EngineLagConfig'
+```
+
+校验滞后矩阵形状、限幅关系与单位直流增益。
+
+**返回**
+
+| 类型                           | 说明                 |
+| ------------------------------ | -------------------- |
+| <code>'EngineLagConfig'</code> | 通过校验的自身实例。 |
+
+**异常**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>ValueError</code> | 矩阵长度或有限性不合法、指令下限不低于上限、状态矩阵 奇异，或直流增益不为 1。 |
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:103`
+
+<a id="enginelagconfig-trim_map"></a>
+
+#### `trim_map`
+
+```python
+trim_map: tuple[float, float]
+```
+
+`-A⁻¹ B`：把有效油门映射到配平一致状态的两位向量。
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>tuple[float, float]</code> | <code>(m1, m2)</code>，满足 <code>x_{e,★} = (m1, m2) · δ_★</code>。 |
+
+**异常**
+
+| 类型                    | 说明                           |
+| ----------------------- | ------------------------------ |
+| <code>ValueError</code> | 状态矩阵奇异，配平状态不唯一。 |
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:132`
+
+<a id="enginelagconfig-dc_gain"></a>
+
+#### `dc_gain`
+
+```python
+dc_gain: float
+```
+
+`C (-A⁻¹ B)`，二阶滞后从有效油门到有效油门的直流增益。
+
+**返回**
+
+| 类型               | 说明                                                  |
+| ------------------ | ----------------------------------------------------- |
+| <code>float</code> | 直流增益，必须为 1 才使有效油门在配平时等于指令油门。 |
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:150`
+
+<a id="enginelagconfig-trim_state"></a>
+
+#### `trim_state`
+
+```python
+def trim_state(throttle: float) -> tuple[float, float]
+```
+
+返回有效油门为 `throttle` 时的配平一致滞后状态。
+
+把两个内部状态都置零会人为制造一段推力暂态，因此任何非零油门初值都必须用本函数给出 `x_{e,★}`。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>throttle</code> | <code>float</code> | <code>—</code> | 配平有效油门百分比。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>tuple[float, float]</code> | <code>x_{e,★} = -A⁻¹ B δ_★</code>，两位内部状态。 |
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:161`
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:72`
 
@@ -832,7 +1025,7 @@ class GTMConfig(BaseModel)
 is_fullscale: bool = True
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:542`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:649`
 
 <a id="gtmconfig-mode"></a>
 
@@ -842,7 +1035,7 @@ is_fullscale: bool = True
 mode: Mode = Mode.NORMAL
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:543`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:650`
 
 <a id="gtmconfig-aircraft"></a>
 
@@ -852,7 +1045,7 @@ mode: Mode = Mode.NORMAL
 aircraft: AircraftConfig = _build_aircraft_config(True)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:544`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:651`
 
 <a id="gtmconfig-wind"></a>
 
@@ -862,7 +1055,7 @@ aircraft: AircraftConfig = _build_aircraft_config(True)
 wind: WindConfig = WindConfig()
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:547`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:654`
 
 <a id="gtmconfig-ground"></a>
 
@@ -872,7 +1065,7 @@ wind: WindConfig = WindConfig()
 ground: GroundContactConfig = _build_ground_config(True, _build_aircraft_config(True))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:548`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:655`
 
 <a id="gtmconfig-uncertainty"></a>
 
@@ -882,7 +1075,7 @@ ground: GroundContactConfig = _build_ground_config(True, _build_aircraft_config(
 uncertainty: UncertaintyConfig = _build_uncertainty_config(_build_aircraft_config(True))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:551`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:658`
 
 <a id="gtmconfig-engine"></a>
 
@@ -892,7 +1085,7 @@ uncertainty: UncertaintyConfig = _build_uncertainty_config(_build_aircraft_confi
 engine: EngineConfig = _build_engine_config(True, _build_aircraft_config(True))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:554`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:661`
 
 <a id="gtmconfig-actuator"></a>
 
@@ -902,7 +1095,7 @@ engine: EngineConfig = _build_engine_config(True, _build_aircraft_config(True))
 actuator: ActuatorConfig = _build_actuator_config(True)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:557`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:664`
 
 <a id="gtmconfig-aero"></a>
 
@@ -912,7 +1105,7 @@ actuator: ActuatorConfig = _build_actuator_config(True)
 aero: AeroConfig = _build_aero_config(_build_aircraft_config(True))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:560`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:667`
 
 <a id="gtmconfig-sensor"></a>
 
@@ -922,7 +1115,7 @@ aero: AeroConfig = _build_aero_config(_build_aircraft_config(True))
 sensor: SensorConfig = _build_sensor_config(True)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:563`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:670`
 
 <a id="gtmconfig-default"></a>
 
@@ -955,7 +1148,7 @@ from fr_gtm import GTMConfig, Mode
 cfg = GTMConfig.default(is_fullscale=True, mode=Mode.NORMAL)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:565`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:672`
 
 <a id="gtmconfig-from_toml"></a>
 
@@ -989,9 +1182,9 @@ def from_toml(path: str | Path) -> 'GTMConfig'
 >
 > `aero.data_path` 的相对路径按 TOML 文件所在目录解析；修改 `aircraft` 小节会重新派生发动机、不确定性与气动表配置。
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:612`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:719`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:520`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:627`
 
 <a id="mode"></a>
 
@@ -1097,7 +1290,7 @@ class SensorConfig(BaseModel)
 gamma: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:220`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:328`
 
 <a id="sensorconfig-alpha"></a>
 
@@ -1107,7 +1300,7 @@ gamma: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 alpha: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:223`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:331`
 
 <a id="sensorconfig-beta"></a>
 
@@ -1117,7 +1310,7 @@ alpha: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 beta: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:226`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:334`
 
 <a id="sensorconfig-v"></a>
 
@@ -1127,7 +1320,7 @@ beta: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 V: SensorSingleConfig = SensorSingleConfig(noise_std=0.5)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:229`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:337`
 
 <a id="sensorconfig-altitude"></a>
 
@@ -1137,7 +1330,7 @@ V: SensorSingleConfig = SensorSingleConfig(noise_std=0.5)
 altitude: SensorSingleConfig = SensorSingleConfig(noise_std=3.0)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:232`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:340`
 
 <a id="sensorconfig-phi"></a>
 
@@ -1147,7 +1340,7 @@ altitude: SensorSingleConfig = SensorSingleConfig(noise_std=3.0)
 phi: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:235`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:343`
 
 <a id="sensorconfig-theta"></a>
 
@@ -1157,7 +1350,7 @@ phi: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 theta: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:238`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:346`
 
 <a id="sensorconfig-psi"></a>
 
@@ -1167,7 +1360,7 @@ theta: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 psi: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:241`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:349`
 
 <a id="sensorconfig-p"></a>
 
@@ -1177,7 +1370,7 @@ psi: SensorSingleConfig = SensorSingleConfig(noise_std=0.125)
 p: SensorSingleConfig = SensorSingleConfig(noise_std=0.5)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:244`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:352`
 
 <a id="sensorconfig-q"></a>
 
@@ -1187,7 +1380,7 @@ p: SensorSingleConfig = SensorSingleConfig(noise_std=0.5)
 q: SensorSingleConfig = SensorSingleConfig(noise_std=0.5)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:247`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:355`
 
 <a id="sensorconfig-r"></a>
 
@@ -1197,7 +1390,7 @@ q: SensorSingleConfig = SensorSingleConfig(noise_std=0.5)
 r: SensorSingleConfig = SensorSingleConfig(noise_std=0.5)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:250`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:358`
 
 <a id="sensorconfig-nz"></a>
 
@@ -1207,7 +1400,7 @@ r: SensorSingleConfig = SensorSingleConfig(noise_std=0.5)
 nz: SensorSingleConfig = SensorSingleConfig(noise_std=0.015)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:253`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:361`
 
 <a id="sensorconfig-qbar"></a>
 
@@ -1217,7 +1410,7 @@ nz: SensorSingleConfig = SensorSingleConfig(noise_std=0.015)
 qbar: SensorSingleConfig = SensorSingleConfig(noise_std=Pressure.psi_to_pa(0.00028))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:256`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:364`
 
 <a id="sensorconfig-elevator"></a>
 
@@ -1227,7 +1420,7 @@ qbar: SensorSingleConfig = SensorSingleConfig(noise_std=Pressure.psi_to_pa(0.000
 elevator: SensorSingleConfig = SensorSingleConfig(noise_std=0.01)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:261`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:369`
 
 <a id="sensorconfig-aileron"></a>
 
@@ -1237,7 +1430,7 @@ elevator: SensorSingleConfig = SensorSingleConfig(noise_std=0.01)
 aileron: SensorSingleConfig = SensorSingleConfig(noise_std=0.01)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:264`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:372`
 
 <a id="sensorconfig-rudder"></a>
 
@@ -1247,9 +1440,9 @@ aileron: SensorSingleConfig = SensorSingleConfig(noise_std=0.01)
 rudder: SensorSingleConfig = SensorSingleConfig(noise_std=0.01)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:267`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:375`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:194`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:302`
 
 <a id="sensorsingleconfig"></a>
 
@@ -1281,7 +1474,7 @@ class SensorSingleConfig(BaseModel)
 bias: float = 0.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:174`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:282`
 
 <a id="sensorsingleconfig-scale"></a>
 
@@ -1291,7 +1484,7 @@ bias: float = 0.0
 scale: float = 1.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:175`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:283`
 
 <a id="sensorsingleconfig-noise_std"></a>
 
@@ -1301,7 +1494,7 @@ scale: float = 1.0
 noise_std: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:176`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:284`
 
 <a id="sensorsingleconfig-validate_finite"></a>
 
@@ -1325,9 +1518,9 @@ def validate_finite() -> 'SensorSingleConfig'
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 任一字段不是有限值。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:178`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:286`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:162`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:270`
 
 <a id="uncertaintyconfig"></a>
 
@@ -1469,7 +1662,7 @@ class WindConfig(BaseModel)
 runway_altitude: float = 0.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:434`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:542`
 
 <a id="windconfig-wind_speed_low"></a>
 
@@ -1479,7 +1672,7 @@ runway_altitude: float = 0.0
 wind_speed_low: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:435`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:543`
 
 <a id="windconfig-scale_length_high"></a>
 
@@ -1489,7 +1682,7 @@ wind_speed_low: float
 scale_length_high: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:436`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:544`
 
 <a id="windconfig-noise_sample_time"></a>
 
@@ -1499,6 +1692,6 @@ scale_length_high: float
 noise_sample_time: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:437`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:545`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:420`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:528`

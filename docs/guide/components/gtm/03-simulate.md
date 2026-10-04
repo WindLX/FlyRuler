@@ -14,15 +14,16 @@
 
 ## 按路径读回输出
 
-`model.y.read(y, by="path")` 把平坦向量还原成路径到数组的字典，默认 30 个路径共 140 个数值；打开地面接触后多出七个路径、共 159 个数值：
+`model.y.read(y, by="path")` 把平坦向量还原成路径到数组的字典，默认 32 个路径共 144 个数值；打开地面接触后多出七个路径、共 163 个数值：
 
 | 分组 | 路径与维度 |
 | --- | --- |
 | 运动 | `Root::pos_ned` 3、`Root::vel_body` 3、`Root::vel_ned` 3、`Root::quat` 4、`Root::omega_body` 3、`Root::euler` 3、`Root::quat_dot_reference` 4 |
 | 气流与大气 | `Root::altitude` 1、`Root::alpha` 1、`Root::beta` 1、`Root::V` 1、`Root::VE` 1、`Root::mach` 1、`Root::qbar` 1、`Root::gamma` 1、`Root::uvw` 3、`Root::wind_omega` 3、`Root::reynolds` 1、`Root::coefficients` 6 |
 | 载荷 | `Root::nz` 1、`Root::force_aero` 3、`Root::force_engine` 3、`Root::force_gravity` 3、`Root::moment_aero` 3、`Root::moment_engine` 3 |
+| 推进 | `Root::effective_throttle` 1 |
 | 传感器 | `Root::y` 21、`Root::clean_y` 21、`Root::feedback_y` 17、`Root::clean_feedback_y` 17 |
-| 作动 | `Root::actuator_position` 4 |
+| 作动 | `Root::surface_position` 3、`Root::actuator_position` 4，其中第四个通道是有效油门 |
 | 地面（开启时） | `Root::ground_force_body` 3、`Root::ground_moment_body` 3、`Root::ground_penetrations` 3、`Root::ground_normal_forces` 3、`Root::ground_longitudinal_forces` 3、`Root::ground_lateral_forces` 3、`Root::ground_contact_count` 1 |
 
 `Root::y` 是加了噪声的 21 通道，`Root::clean_y` 是同一布局的真值；`feedback_y` 与 `clean_feedback_y` 是去掉四个指令通道的 17 维因果前缀。

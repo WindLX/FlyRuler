@@ -4,7 +4,7 @@
 
 ## 配平
 
-`trim_linearize.py` 求解一个部分配平工作点：固定刚体的位置、速度、姿态与角速度，让四个作动器位置与八个 Dryden 状态收敛到零导数。这样示例既确定又快速，但仍走完整的 `TrimSolver` 路径：
+`trim_linearize.py` 求解一个部分配平工作点：固定刚体的位置、速度、姿态与角速度，让三个舵面位置、发动机二阶滞后的两个状态与八个 Dryden 状态收敛到零导数。这样示例既确定又快速，但仍走完整的 `TrimSolver` 路径：
 
 <<< @/../models/fr_gtm/examples/trim_linearize.py#05-analysis-1
 
@@ -14,9 +14,9 @@
 | --- | --- |
 | `param_value` | 参数覆盖，示例直接用 `model.p.read(model.p.default(), by="path")` 的默认值 |
 | `state_value` | 被固定的状态，示例固定刚体的位置、速度、四元数与角速度 |
-| `input_value` | 输入，示例给升降舵 0 度与油门 40% |
-| `state_derivative` | 要求导数为零的状态，示例约束四个作动器位置与八个 Dryden 状态 |
-| `initial_guess` | 初值猜测，工作点附近的取值能显著影响收敛 |
+| `input_value` | 输入，示例给升降舵 0 度与 40% 油门指令 |
+| `state_derivative` | 要求导数为零的状态，示例约束三个舵面位置、发动机滞后两个状态与八个 Dryden 状态 |
+| `initial_guess` | 初值猜测，工作点附近的取值能显著影响收敛；示例把滞后状态取成 40% 的配平值 |
 
 求解后用 `trim.success` 判断结果，失败时 `trim.stats` 给出迭代统计；示例还统计被约束状态的最大 `|xdot|`：
 
@@ -28,7 +28,7 @@
 
 <<< @/../models/fr_gtm/examples/trim_linearize.py#05-analysis-3
 
-示例只取三个刚体状态与一个输入路径，`y_keys` 用 `Root::clean_y` 保持 21 通道布局。返回结果的 `A`、`B`、`C`、`D` 形状由键的数量与观测布局决定。
+示例只取速度、角速度、三个舵面与发动机滞后状态这四个状态路径，加一个输入路径，`y_keys` 用 `Root::clean_y` 保持 21 通道布局。返回结果的 `A`、`B`、`C`、`D` 形状由键的数量与观测布局决定。
 
 ## 后端对比
 
@@ -69,7 +69,7 @@ native 后端在另外两个示例里出现：`ground_operations.py` 用 `compil
 | --- | --- |
 | 两个求解器只支持 CasADi | 用 `target=fr.targets.numpy` 编译的模型不能配平或线性化 |
 | 路径写错抛 `KeyError` | `TrimSpec`、`LinearizationSpec` 里的路径先经 `model.x.keys` 与 `model.u.keys` 核对 |
-| 初始猜测影响收敛 | 八个 Dryden 状态与四个作动器位置要一起猜，离工作点太远会不收敛 |
+| 初始猜测影响收敛 | 八个 Dryden 状态、三个舵面位置与发动机滞后状态要一起猜，离工作点太远会不收敛 |
 | 键的顺序决定矩阵布局 | `x_keys`、`u_keys`、`y_keys` 的顺序与 A、B、C、D 的行列一一对应 |
 | 后端偏差超出预期 | 对比时用同一初值与 `dt`；JAX 默认 float32，若参考要求 float64 则在首次导入前显式启用 x64 |
 | native 首次编译慢 | 首次生成并缓存 C++ 扩展，后续运行复用缓存 |

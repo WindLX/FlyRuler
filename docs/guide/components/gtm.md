@@ -1,6 +1,6 @@
 # gtm：运输机模型
 
-`fr_gtm` 把 NASA Generic Transport Model 的公开气动、推进与质量数据建成一个可编译、可仿真、可配平线性化的运输机模型：25 维状态覆盖刚体运动、四个作动器位置与 Dryden 大气紊流滤波器，21 通道观测给出气流角、过载、姿态与速度。它同时提供全尺寸与缩比两套模型、四种襟翼与起落架构型，以及一个可选的起落架地面接触系统。
+`fr_gtm` 把 NASA Generic Transport Model 的公开气动、推进与质量数据建成一个可编译、可仿真、可配平线性化的运输机模型：26 维状态覆盖刚体运动、三个舵面位置、发动机二阶油门滞后与 Dryden 大气紊流滤波器，21 通道观测给出气流角、过载、姿态与速度。它同时提供全尺寸与缩比两套模型、四种襟翼与起落架构型，以及一个可选的起落架地面接触系统。
 
 这一页给出定位与最小闭环，具体能力按章展开，从[组装与配置](/guide/components/gtm/01-build)读起即可。
 
@@ -12,6 +12,7 @@
 | 选择尺度与构型，或从 TOML 覆盖字段 | `GTMConfig.default(is_fullscale, mode)`、`Mode`、`GTMConfig.from_toml` | [01 组装与配置](/guide/components/gtm/01-build) |
 | 取平飞初值或跑道相对初值 | `build_initial_state`、`build_ground_initial_state` | [02 初值、输入与参数](/guide/components/gtm/02-state-input) |
 | 给舵面、油门与紊流白噪声 | `Root::u`、`Root::d`、`Root::n` | [02 初值、输入与参数](/guide/components/gtm/02-state-input) |
+| 指定油门滞后的配平初值 | `build_initial_state(..., throttle=...)`、`EngineLagConfig.trim_state` | [02 初值、输入与参数](/guide/components/gtm/02-state-input) |
 | 推进、按路径读输出并落盘 | `model.discrete_fn`、`model.y.read`、`Recorder` | [03 推进与记录](/guide/components/gtm/03-simulate) |
 | 开起落架地面接触 | `GTMConfig.default(enable_ground=True)` | [04 地面运行、风与扰动](/guide/components/gtm/04-scenarios) |
 | 给稳态风、紊流与不确定度 | `Root.wind.params::`、`Root.mass::weight_unc`、`Root.aero::c_static_unc` | [04 地面运行、风与扰动](/guide/components/gtm/04-scenarios) |
@@ -45,7 +46,7 @@ cfg = fr_gtm.GTMConfig.default()
 | 章 | 回答的问题 |
 | --- | --- |
 | [01 组装与配置](/guide/components/gtm/01-build) | 尺度与构型怎么选，七个块怎么接，编译期要定什么 |
-| [02 初值、输入与参数](/guide/components/gtm/02-state-input) | 两种初值怎么造，三个根输入与 33 维参数怎么给 |
+| [02 初值、输入与参数](/guide/components/gtm/02-state-input) | 两种初值怎么造，发动机滞后状态怎么配平，三个根输入与 33 维参数怎么给 |
 | [03 推进与记录](/guide/components/gtm/03-simulate) | 一步怎么推，21 通道输出怎么按路径读回，记录怎么落盘 |
 | [04 地面运行、风与扰动](/guide/components/gtm/04-scenarios) | 起飞滑跑与接地、稳态风与 Dryden 紊流、不确定度与噪声 |
 | [05 配平、线性化与后端对比](/guide/components/gtm/05-analysis) | 部分配平、A/B/C/D 与四种后端的差异 |

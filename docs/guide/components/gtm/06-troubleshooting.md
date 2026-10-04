@@ -12,7 +12,7 @@ GTM 的多数「异常」来自单位、符号与路径约定，而不是数值�
 | 风完全没有作用 | `turbulence_level` 与 `wind_speed` 都是零，或 `turbulence_level` 未超过 `1e-3` 的门控阈值 |
 | 后端之间数值有差异 | 先用同一初值与 `dt` 对比；JAX 默认 float32，只有高精度参考要求 float64 时才需显式启用 x64，CPU 策略见 `backend_compare.py` |
 | 读了 `Root::ground_*` 报错 | 配置里没打开地面接触，重建配置时传 `enable_ground=True` |
-| 配平不收敛 | 检查 `TrimSpec` 的固定状态、约束导数路径与初始猜测，四个作动器位置与八个 Dryden 状态需要一起约束 |
+| 配平不收敛 | 检查 `TrimSpec` 的固定状态、约束导数路径与初始猜测，三个舵面位置、发动机滞后两个状态与八个 Dryden 状态需要一起约束 |
 | 线性化的矩阵形状不符合预期 | `x_keys`、`u_keys`、`y_keys` 的数量与顺序决定 A、B、C、D 的布局 |
 | native 后端第一次运行很慢 | 首次会编译并缓存 C++/pybind11 扩展，后续运行复用缓存 |
 | 在 NumPy 后端上配平报错 | 配平与线性化只支持 CasADi 后端，改用 `target=fr.targets.casadi` 编译 |

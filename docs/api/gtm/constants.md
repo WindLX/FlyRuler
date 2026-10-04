@@ -74,7 +74,7 @@ PDIM = 33
 UDIM = 4
 ```
 
-控制向量维数：act_cmd(4)，即 4 个作动器指令。
+控制向量维数：三个舵面位置指令加一个油门指令。
 
 实现位置：`models/fr_gtm/src/fr_gtm/constants.py:5`
 
@@ -83,10 +83,10 @@ UDIM = 4
 ### `XDIM`
 
 ```python
-XDIM = 25
+XDIM = 26
 ```
 
-状态向量维数：25=pos(3)+vel_body(3)+att_quat(4)+omega(3)+act_pos(4)+dryden(8)。
+状态向量维数：26=pos(3)+vel_body(3)+att_quat(4)+omega(3)+act_pos(3)+lag_state(2)+dryden(8)。
 
 实现位置：`models/fr_gtm/src/fr_gtm/constants.py:3`
 
@@ -98,6 +98,6 @@ XDIM = 25
 YDIM = 21
 ```
 
-输出向量维数：13 个物理量加 act_pos(4) 与 act_cmd(4)，共 21。
+输出向量维数：13 个物理量加 4 个位置与有效油门通道、4 个指令，共 21。
 
 实现位置：`models/fr_gtm/src/fr_gtm/constants.py:13`
