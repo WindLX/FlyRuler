@@ -32,7 +32,16 @@ const props = withDefaults(
     compact?: boolean
     density?: 'compact' | 'comfortable'
   }>(),
-  { compact: false, density: 'compact' },
+  {
+    label: undefined,
+    subtitle: undefined,
+    chips: undefined,
+    description: undefined,
+    fallbackDescription: undefined,
+    defaultValue: undefined,
+    compact: false,
+    density: 'compact',
+  },
 )
 
 /** 同行小标签；调用方可用 `chips` 插槽完全接管这一行。 */

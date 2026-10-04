@@ -21,7 +21,7 @@ const props = withDefaults(
     count?: number
     density?: 'compact' | 'comfortable'
   }>(),
-  { density: 'compact' },
+  { sectionId: undefined, count: undefined, density: 'compact' },
 )
 
 /**

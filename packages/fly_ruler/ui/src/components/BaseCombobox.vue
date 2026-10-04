@@ -38,7 +38,12 @@ const props = withDefaults(
     /** 是否禁用输入。 */
     disabled?: boolean
   }>(),
-  { maxSuggestions: 8 },
+  {
+    placeholder: undefined,
+    inputId: undefined,
+    ariaLabel: undefined,
+    maxSuggestions: 8,
+  },
 )
 
 /**
