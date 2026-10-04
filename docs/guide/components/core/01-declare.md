@@ -52,7 +52,7 @@ effectiveness = fr.jacobian(output=inner.response, wrt=command, name="effectiven
 fr.export(response=inner.response, effectiveness=effectiveness)
 ```
 
-CasADi 与 JAX 可以计算这段 Jacobian。NumPy 没有系统级自动微分能力；活跃的 Jacobian 查询会在编译时报能力错误，不能通过编译后跳过打印来使用它。
+CasADi、JAX 与 PyTorch 可以计算这段 Jacobian。NumPy 没有系统级自动微分能力；活跃的 Jacobian 查询会在编译时报能力错误，不能通过编译后跳过打印来使用它。
 
 ### 选择求导变量
 
@@ -63,6 +63,21 @@ CasADi 与 JAX 可以计算这段 Jacobian。NumPy 没有系统级自动微分�
 切片和算术结果是临时表达式，没有可供查询的物理路径。把同一个临时表达式分别用于连接和导出，也不会把两处计算合并为一个求导节点。如果需要对这种中间量求导，可以把计算放进块中，用一次 `fr.output` 声明物理输出，再用这个输出端口连接下游并直接导出；也可以在可见作用域中直接选择下游块的输入端口。数值相等不等于处在同一依赖节点上。
 
 编译器在找不到这条依赖关系时会报 `jacobian_no_dependency`，不会默默生成零矩阵。这个查询分析的是当前输出关系；对状态相关输出求输入导数，不会自动把连续动力学积分进来。需要状态转移导数时，对编译后的流或一步映射求导。
+
+### 对控制效能继续求导
+
+若 `effectiveness` 来自载荷对舵偏的 Jacobian，对它求关于气动状态的导数，就会用到载荷的混合二阶导数。编译模型保留这条依赖，包括多线性查表的胞内混合导数。CasADi 可以在模型外继续构图：
+
+```python
+feedback = ca.MX.sym("feedback", model.n_u)
+result = model.mx.continuous_fn(
+    0.0, model.mx.x.build(), model.mx.xd.build(), feedback, model.mx.p.build()
+)
+effectiveness = model.mx.y.read(result.y, by="path")["Root::effectiveness"]
+effectiveness_jacobian = ca.jacobian(ca.vec(effectiveness), feedback)
+```
+
+这里的 `ca` 是 `import casadi as ca`。把矩阵 `effectiveness` 用 `ca.vec` 展平后，Jacobian 的每列对应一个反馈分量。`model.mx` 与 SX 视图使用同一模型函数，切换视图不会改变查表或求导语义。查表节点处的分支选择见[查表与自动微分](02-expressions.md#查表与自动微分)。
 
 ## 边界与常见坑
 

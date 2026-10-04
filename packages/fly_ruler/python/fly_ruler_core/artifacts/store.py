@@ -468,7 +468,10 @@ class _ArtifactStore:
         if spec.backend == "torch":
             backend_paths += (codegen_dir.parent / "runtime" / "torch.py",)
         if spec.backend == "casadi":
-            backend_paths += (codegen_dir / "casadi" / "functions.py",)
+            backend_paths += (
+                codegen_dir / "casadi" / "functions.py",
+                codegen_dir / "casadi" / "resources.py",
+            )
         distribution = {
             "numpy": "numpy",
             "casadi": "casadi",

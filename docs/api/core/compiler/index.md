@@ -261,7 +261,7 @@ def inspect(path: str | Path) -> ArtifactInfo
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>path</code> | <code>str \| Path</code> | <code>—</code> | 模型 artifact 目录或清单路径。 |
-| <code>target</code> | <code>fr.targets.numpy \| fr.targets.jax \| fr.targets.casadi \| PythonTarget[ArrayT] \| TorchTarget \| NativeTarget \| NativeBatchTarget</code> | <code>—</code> | Python 数值后端、<code>TorchTarget</code>、native 标量目标或 native batch 目标。 |
+| <code>target</code> | <code>fr.targets.numpy \| fr.targets.jax \| fr.targets.casadi \| PythonTarget[ArrayT] \| TorchTarget \| NativeTarget \| NativeBatchTarget</code> | <code>—</code> | Python 数值后端、<code>TorchTarget</code>、native 标量或批量目标。 |
 
 **返回**
 

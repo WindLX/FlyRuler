@@ -450,7 +450,7 @@ def inspect(path: str | Path) -> ArtifactInfo
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>path</code> | <code>str \| Path</code> | <code>—</code> | 模型 artifact 目录或清单路径。 |
-| <code>target</code> | <code>fr.targets.numpy \| fr.targets.jax \| fr.targets.casadi \| PythonTarget[ArrayT] \| TorchTarget \| NativeTarget \| NativeBatchTarget</code> | <code>—</code> | Python 数值后端、<code>TorchTarget</code>、native 标量目标或 native batch 目标。 |
+| <code>target</code> | <code>fr.targets.numpy \| fr.targets.jax \| fr.targets.casadi \| PythonTarget[ArrayT] \| TorchTarget \| NativeTarget \| NativeBatchTarget</code> | <code>—</code> | Python 数值后端、<code>TorchTarget</code>、native 标量或批量目标。 |
 
 **返回**
 
@@ -5028,6 +5028,10 @@ def interpolator(name: str, grid_points: Any, values: Any, *, method: str = 'lin
 | ----------------------- | ---------------------------- |
 | <code>PyResource</code> | 表示已声明插值器资源的对象。 |
 
+> [!NOTE]
+>
+> 多维 `linear` 使用多线性插值。内部节点选择右侧胞，表外沿端胞外推。CasADi、JAX 与 PyTorch 保留胞内的混合导数；同一轴的二阶导数在胞内为零，跨轴混合导数可以非零。节点处的 AD 对应所选胞，不表示跨节点光滑。Native 生成代码沿用 CasADi 的表值与导数图，NumPy 只提供数值求值。
+
 **异常**
 
 | 类型                    | 说明                                       |
@@ -5036,7 +5040,7 @@ def interpolator(name: str, grid_points: Any, values: Any, *, method: str = 'lin
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:25`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:126`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:133`
 
 <a id="numpyarray"></a>
 

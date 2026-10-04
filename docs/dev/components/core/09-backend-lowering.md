@@ -44,6 +44,22 @@ Python generator 负责变量解包、block phase 调度、系统函数、积分
 
 CasADi builder 从同一计划构造 continuous、constrain、discrete、flow 函数。Native 生成器把这些函数写入 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
 
+## 多线性资源的导数图
+
+CasADi 的 `linear` 资源在 `codegen/casadi/resources.py` 构图，Python 模板只传入网格和各输出通道的 Fortran 序列。SX 函数、MX 视图及 native/C++ 生成共享该图。各轴的一维线性插值把物理坐标 $z_j$ 映射到分数节点坐标 $q_j$：内部节点恰好映射到整数，表外继续线性外推。选择下胞索引 $i_j=\min(\max(\lfloor q_j\rfloor,0),N_j-2)$，令 $s_j=q_j-i_j$，胞内表达式为：
+
+$$
+F(z)=\sum_{\epsilon\in\{0,1\}^n}V_{i+\epsilon}\prod_{j=1}^n s_j^{\epsilon_j}(1-s_j)^{1-\epsilon_j}.
+$$
+
+索引选择的 AD 为零，坐标的一维插值在开胞内的二阶导数也确实为零。跨轴混合导数由显式权重乘积产生。不要把整张多维表替换回默认 `linear` 插值器再依赖其高阶 AD：一阶值正确不能推出导数图可继续求导。
+
+构图时把每个胞的角点和全部输出通道组织成常量向量。运行时在整数胞索引处一次读取角点，再计算权重；这个读取函数只选择常量，不承担连续坐标插值。内部节点使用右胞，最外侧节点及表外使用端胞。所选胞的导数不是跨节点的光滑导数。
+
+显式权重图的规模与 $2^n$ 和输出通道数相关，不随胞数展开；常量角点存储需要 $2^n\prod_j(N_j-1)$ 个节点向量，单胞表为满足读取器的两节点合同再存一份。相较原表，这增加常量存储，换取一次向量读取和完整的胞内导数。修改这个构图模块必须纳入 program 指纹；旧序列化函数保留原图，修复后需要重新编译声明。
+
+NumPy、JAX 和 PyTorch 在各自模板中按角点权重求值。JAX 与 PyTorch 保留胞内混合导数；native 执行生成的数值与导数图，没有独立的运行期 AD 接口。一致性回归应覆盖表值、第一阶控制效能、外层混合 AD、节点单侧、外推与生成 C 的导数求值。
+
 ## 贯穿例子：同一模型的三个交付形态
 
 假设 plan 中有状态 `Root.airframe::position`、动力学导数和输出 `Root.airframe::speed`。以 `PythonTarget(fr.backends.jax)` 编译时，能力矩阵先审核活根，再由 NumPy-like lowerer 选择 `jnp` 拼算子，结构模板输出 Python 模块并由 JAX runtime 承载函数。以 `NativeBatchTarget(batch_size=8)` 编译时，CasADi 根据该 plan 建立函数，再生成 batch wrapper；运行调用接受 `(8, D)` 向量。以 `CppTarget(project_name="flight_model")` 导出时，CasADi project 渲染独立工程文件，工程名只影响导出项目的命名，不把它变成 Python Backend。

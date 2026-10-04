@@ -1,5 +1,15 @@
+{% if backend_type == "casadi" and resources|selectattr('method', 'equalto', 'linear')|list %}
+from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant as _linear_resource_function
+{% endif %}
 {% for res in resources %}
 {% if backend_type == "casadi" %}
+{% if res.method == "linear" %}
+_RESOURCE_FN_{{ res.safe_name }} = _linear_resource_function(
+    {{ res.function_name|tojson }},
+    [{% for grid in res.grids %}{{ grid }}{% if not loop.last %}, {% endif %}{% endfor %}],
+    [{% for col in res.value_columns %}{{ col["values"] }}{% if not loop.last %}, {% endif %}{% endfor %}]
+)
+{% else %}
 _RESOURCE_X_{{ res.safe_name }} = {{ local_alias }}.SX.sym(
     {{ res.symbol_name|tojson }}, {{ res.ndim }})
 {% for col in res.value_columns %}
@@ -16,9 +26,12 @@ _RESOURCE_FN_{{ res.safe_name }}_{{ loop.index0 }} = {{ local_alias }}.Function(
     )]
 )
 {% endfor %}
+{% endif %}
 def _resource_{{ res.safe_name }}(coords):
     point = {{ local_alias }}.vertcat(*coords)
-{% if res.n_out == 1 %}
+{% if res.method == "linear" %}
+    return _RESOURCE_FN_{{ res.safe_name }}(point)
+{% elif res.n_out == 1 %}
     return _RESOURCE_FN_{{ res.safe_name }}_0(point)
 {% else %}
     return {{ local_alias }}.vertcat(

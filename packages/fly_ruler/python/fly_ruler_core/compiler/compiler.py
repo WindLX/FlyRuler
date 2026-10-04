@@ -1124,7 +1124,7 @@ class Compiler:
 
         Args:
             path: 模型 artifact 目录或清单路径。
-            target: Python 数值后端、`TorchTarget`、native 标量目标或 native batch 目标。
+            target: Python 数值后端、`TorchTarget`、native 标量或批量目标。
 
         Returns:
             与目标对应的 `CompiledModel`、`CasadiModel`、`TorchModel`、`NativeModel` 或
