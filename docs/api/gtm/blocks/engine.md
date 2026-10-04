@@ -34,4 +34,4 @@ def Engine(cfg: GTMConfig) -> None
 >
 > 二阶滞后的两个内部状态由本实现定义，既不是油门位置也不是双转子转速，也不是可测量。`lag_state` 必须按 `EngineLagConfig.trim_state` 初始化到当前指令对应的配平值，否则会在仿真起点人为制造一段推力暂态。
 
-实现位置：`models/fr_gtm/src/fr_gtm/blocks/engine.py:117`
+实现位置：`models/fr_gtm/src/fr_gtm/blocks/engine.py:118`
