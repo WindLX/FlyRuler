@@ -13,6 +13,26 @@
 | [运行时与产物](core/05-runtime-artifacts.md) | 变量视图、批量模型、内容寻址存储 |
 | [扩展 core](core/06-extending.md) | 新增算子、后端与块的清单与门禁 |
 
+## 深入实现的专题
+
+| 专题 | 关键问题 |
+| --- | --- |
+| [声明上下文与实例构建](core/07-declaration-build.md) | 函数执行时写进哪个 builder，配置与实例路径何时固定 |
+| [检查、布局与执行计划](core/08-plan-pipeline.md) | IR 如何成为路由、向量布局、调度与执行切片 |
+| [后端 lowering 与生成链](core/09-backend-lowering.md) | Backend、RuntimeOps、生成器与 target 各承担什么 |
+| [变量视图与运行 ABI](core/10-runtime-abi.md) | 路径如何映射数组，矩阵、批量和步进时序怎样保持一致 |
+| [产物与缓存生命周期](core/11-artifact-lifecycle.md) | system/plan/program 内容键、恢复、归档与资源如何关联 |
+| [诊断与开发验证](core/12-diagnostics-verification.md) | 从错误阶段选源码入口和回归，区分缓存与数值问题 |
+
+## 按修改目标选阅读路线
+
+- 修改声明或增加符号操作：声明与 IR → 声明上下文 → 检查与计划 → 后端 lowering → 扩展 core。
+- 修改执行或增加后端：后端与代码生成 → 后端 lowering → 运行 ABI → 诊断与开发验证。
+- 修改缓存、序列化或模型搬迁：运行时与产物 → 产物生命周期 → 运行 ABI → 新进程恢复回归。
+- 调查错误结果：先读诊断与开发验证，确认阶段，再进入对应专题；以计划和运行契约核对，不从某一生成后端的偶然行为反推模型语义。
+
+各章用源码阅读表定位实现，用数据流与不变量解释为什么这些文件需要一起修改。API 参考用于查精确签名，开发手册用于理解调用关系、所有权和变更影响。
+
 ## 架构原理
 
 ```mermaid
@@ -34,9 +54,9 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 
 ### 一次编译经过的步骤
 
-1. **声明期**：`@fr.block` 与 `@fr.system` 的函数体执行一次，把信号、端口、方程与连接写进 `PyIrBuilder`。这个阶段没有数值，符号表达式只有在声明期才有意义。
+1. **声明期**：`@fr.block` 与 `@fr.system` 的函数体执行一次，把信号、端口、方程与连接写进 `PyIrBuilder`。这个阶段构造结构与表达式，配置常量和默认值可为数值，但不执行仿真。
 2. **模型与 IR**：Rust 侧把声明固定成系统结构（`PySystemIr`）、表达式节点（`PyExprNode`）与实例接口（`PyBlockInterface`），并把结构问题记成诊断（`PyDiagnostic`）。
-3. **编译与规划**：`Compiler` 把系统 IR 编译成 `PyCompiledPlan`，其中包含变量空间、向量布局、切片计划、雅可比计划与派生量布局。默认开启的依赖裁切在这一步算出 `full`、`continuous`、`dynamics`、`transition`、`constraint`、`observation` 六个执行切片，记录每个执行入口依赖哪些表达式根。诊断在这个阶段汇总，一次性以 `ValueError` 抛出。
+3. **编译与规划**：`Compiler` 把系统 IR 编译成 `PyCompiledPlan`，其中包含变量空间、向量布局、切片计划、雅可比计划与派生量布局。默认开启的依赖裁切在这一步算出 `full`、`continuous`、`dynamics`、`transition`、`constraint`、`observation` 六个执行切片，记录每个执行入口依赖哪些表达式根。诊断按阶段收集并格式化为错误清单；前置失败会阻止依赖它的后续处理。
 4. **lowering 与代码生成**：Python 侧根据 `Compiler.compile(..., target=...)` 指定的 target 和 `CompilerSpec` 数值设置生成源文件与可调用对象，打包成后端程序（连续函数、离散函数、约束函数、默认参数函数与各变量维度）。`prune_unused` 开启时只生成切片选中的活根与它们引用到的资源，关闭时按完整计划生成；`model.optimization` 的只读报告也从同一份切片数据算出。
 5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `artifact_dir`，维护 manifest、文件角色与校验和，并按内容键和 `cache_policy` 决定复用还是重建。这里有三层独立版本：外层 artifact manifest 为 schema 4；Python plan artifact 的 metadata 与 `plan_summary.json` 为 schema 6，其中摘要包含变量布局；压缩的 Rust `CompiledPlan` envelope 为 schema 8。后端程序布局另存为 `layout.json`，bundle 保存时也会携带布局。
 6. **运行**：`CompiledModel` 把 `GeneratedModule`、`PyCompiledPlan` 与后端对象组合起来，对外暴露变量视图与执行函数。
@@ -44,7 +64,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 ### 语义边界
 
 - **完整路径是公共定位方式**：`Root.plant::x` 是根系统下 `plant` 拥有的信号 `x`，`Root::position` 是根系统导出的输出。Python 侧不暴露 Rust 的数字 `PortId`，端口、信号与布局都通过变量视图访问，下标不会写进用户代码。
-- **诊断只有一次机会**：结构错误在编译期汇总成一份清单，你按清单修正声明后重新编译，运行期不会再重复检查结构。
+- **诊断按阶段定位**：声明 API 可即时抛错，编译阶段收集结构问题；修正后重新声明或编译，运行期不重复编译结构检查。
 - **目标与 backend 分开**：`fr.targets.*` 选择内置编译目标，`fr.backends.*` 提供 backend 实现及运行时数组操作；自定义 backend 通过 `fr.targets.PythonTarget(backend)` 传给编译器。NumPy、CasADi 与 JAX 的 lowering 不同，语义必须一致。
 - **进程级状态只有 JAX**：JAX 默认使用 float32，FlyRuler 不会自动启用 x64。平台、预分配与 64 位开关都是进程级设置；需要 float64 时，用 `fr.configure_jax_runtime` 在首次导入 JAX 前显式确定。`model.to_numpy` 即使将结果转成 NumPy float64，也不能恢复先前 float32 运算已经舍入的精度；NumPy 与 CasADi 没有这层状态。
 - **资源载荷留在 Python 侧**：`fr.resource` 注册的表数据由 Python 侧的 lowering 处理，Rust 只接收编译元数据，FFI 不传输大数组。
@@ -85,8 +105,8 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 | 改动目标与源码位置 | 首先验证 |
 | --- | --- |
 | **声明函数与符号操作**：`python/fly_ruler_core/api/` | `just test` |
-| **Rust 模型、IR 与规划**：`rust/src/model/`、`rust/src/ir/`、`rust/src/compiler/` | `just test-rust` |
-| **PyO3 公共入口与类型声明**：`rust/src/ffi/`、`python/fly_ruler_core/_core.pyi` | `just test-rust`、`just check` |
+| **Rust 模型、IR 与规划**：`rust/src/model/`、`rust/src/ir/`、`rust/src/compiler/` | `just _test-rust` |
+| **PyO3 公共入口与类型声明**：`rust/src/ffi/`、`python/fly_ruler_core/_core.pyi` | `just _test-rust`、`just check` |
 | **NumPy、JAX lowering 与模板**：`python/fly_ruler_core/codegen/python/` | `just test-python-one tests/core/codegen` |
 | **CasADi、native 与 C++ codegen**：`python/fly_ruler_core/codegen/casadi/` | `just test-python-one tests/core/codegen` |
 | **编译产物存储与变量视图**：`python/fly_ruler_core/artifacts/store.py`、`artifacts/io.py`、`payloads.py`、`runtime/` | `just test` |
@@ -101,14 +121,14 @@ FFI 只暴露入口，不承载并行算法；Python 的 resource payload 留在
 
 | 命令 | 覆盖范围 |
 | --- | --- |
-| `just check` | core 的 ruff 与 mypy（配置在 `tests/core/mypy.toml`） |
-| `just test` | core 的 Python 测试（`pytest tests/core`） |
-| `just test-rust` | Rust 单元与集成测试 |
+| `just check` | 版本、Rust、core/std、示例与发行验收静态检查 |
+| `just test` | Rust、core/std、发行包结构和教学源回归 |
+| `just _test-rust` | Rust 库单元测试 |
 | `just test-python-one tests/core/codegen` | 生成代码的行为（`pytest tests/core/codegen`） |
 | `cargo doc --manifest-path rust/Cargo.toml --document-private-items` | 生成 Rust 文档，含私有项 |
 | `just pre-commit` | 交付前的完整门禁 |
 
-只跑单个测试文件时直接用虚拟环境里的 pytest，例如 `.venv/bin/pytest tests/core/test_api_compliance.py`。
+只跑单个测试文件时直接用虚拟环境里的 pytest，例如 `just test-python-one tests/core/test_api_compliance.py`。
 
 在 `docs/` 下，注释与 API 参考由门禁守住：
 

@@ -22,9 +22,9 @@
 
 `runtime/variable.py` 的 `VariableView` 是变量空间的唯一入口：`keys`、`names`、`infos`、`layout_rows` 是只读属性，`info`、`resolve`、`__getitem__`、`slice_for` 做路径解析，`build` 与 `read` 在「路径 → 值」与「扁平向量 → 路径」两个方向搬运数据。
 
-内部按 `_VariableItem` 组织，每个条目的 `start`/`stop` 来自计划里的布局（`layout.rs` 的产物），所以视图不需要自己算偏移。**视图只读计划，不读声明**——这是缓存命中时行为一致的前提。
+内部按 `_VariableItem` 组织，每个变量的 `start`/`size` 来自计划里的布局（`layout.rs` 的产物），所以视图不需要自己算偏移。**视图只读计划，不读声明**——这是缓存命中时行为一致的前提。
 
-`runtime/backend.py` 里 `NumPyRuntime`、`CasADiRuntime`、`CasADiDMRuntime` 三份实现把 `RuntimeOps` 协议落到具体数组类型上；`runtime/functions.py` 的 `RuntimeFunctions` 与 `CasadiFunctionSet` 则承载步进函数集合。
+`runtime/backend.py` 里的 `NumPyRuntime`、CasADi 的数值/符号运行时与 `JAXRuntime` 把 `RuntimeOps` 协议落到具体数组类型上；`runtime/functions.py` 的 `RuntimeFunctions` 与 `CasadiFunctionSet` 则承载步进函数集合。
 
 ## 执行函数与结果
 
@@ -40,7 +40,7 @@
 ## native 与批量模型
 
 - `runtime/native.py` 的 `load_native_functions` 把编译好的扩展加载成运行时函数；`normalize_native_output` 与 `shared_time_buffer` 负责形状与缓冲区约束，`_NativeModule` 是扩展必须满足的接口。
-- `runtime/batch.py` 的 `BatchModel` 与 `BatchVariableView` 是批量版本：向量多一个批维（`(batch, steps, dim)`），`_BatchStep`、`_BatchDiscrete`、`_BatchConstrain` 是它的三个调用包装。批量大小由 `NativeBatchTarget` 固定进产物，运行期不能改。
+- `runtime/batch.py` 的 `BatchModel` 与 `BatchVariableView` 是批量版本：每次调用的向量多一个批维（`(batch, dim)`）；时间序列另由调用方累积，`_BatchStep`、`_BatchDiscrete`、`_BatchConstrain` 是它的三个调用包装。批量大小由 `NativeBatchTarget` 固定进产物，运行期不能改。
 
 ## 积分器
 
@@ -80,11 +80,16 @@
 
 ## 验证
 
-| 命令                                      | 覆盖                   |
-| ----------------------------------------- | ---------------------- |
-| `just test`                               | 运行时、视图与产物归档 |
-| `just test-python-one tests/core/codegen` | 生成模块的加载与执行   |
-| `just test-rust`                          | native 加载与 FFI 边界 |
+| 命令 | 覆盖 |
+| --- | --- |
+| `just test-python-one tests/core/test_runtime_bundles.py` | 运行时与产物归档 |
+| `just test-python-one tests/core/codegen` | 生成模块的加载与执行 |
+| `just test-python-one tests/core/test_runtime_batch.py` | native batch 加载与调用 |
+
+## 深入源码
+
+- [变量视图与运行 ABI](10-runtime-abi.md)：数组形状、路径、时序与批量执行。
+- [产物与缓存生命周期](11-artifact-lifecycle.md)：内容键、文件角色、恢复与归档。
 
 ## 相关页面
 

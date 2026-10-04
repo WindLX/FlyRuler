@@ -1,6 +1,6 @@
 # 声明与 IR
 
-声明期只做一件事：把 Python 函数体里的每一次调用翻译成 Rust 侧的 IR 条目。这一层没有数值、没有后端之分，也只有在这一层才存在符号表达式。
+声明期只做一件事：把 Python 函数体里的每一次调用翻译成 Rust 侧的 IR 条目。这一层构造后端无关的表达式与模型结构，不执行仿真；配置常量和参数默认值可包含数值，符号表达式还会在后续 lowering 中转为后端表示。
 
 ## 声明层的三个文件
 
@@ -20,7 +20,7 @@
 - 带 `config=` 时走 `ConfiguredBlockDefinition`，用 `_validate_config` 检查配置类型（Pydantic 模型），配置字段在声明期就固定成常量；
 - 每次调用都会在 `PyIrBuilder` 上开一个新的块作用域；块函数体里调用的 `fr.state`、`fr.input`、`fr.output`、`fr.dynamics` 全部写进这个块。
 
-`@fr.system` 与之平行：`SystemDefinition.build(...)` 返回可交给编译器的 `PyIrBuilder`，`SystemDefinition.__call__` 只做组装，不能有数值分支。系统作用域里的 `fr.connect` 连接子系统端口，`fr.export` 决定根系统的输出。
+`@fr.system` 与之平行：`SystemDefinition.build(...)` 返回可交给编译器的 `PyIrBuilder`，`SystemDefinition.__call__` 在父作用域中组装子系统。可按配置常量选择结构；依赖运行期 Signal 的分支应使用表达式操作，不能以 Python 布尔分支求值。系统作用域里的 `fr.connect` 连接子系统端口，`fr.export` 决定根系统的输出。
 
 ## 声明函数写进 IR 的内容
 
@@ -33,11 +33,11 @@
 | `fr.jacobian(output=..., wrt=..., name=...)` | 延迟到编译期计算的雅可比计划（`PyJacobianPlan`） |
 | `fr.constrain` | 每步之后的投影/裁剪 |
 
-声明期的错误（重名、缺少方程、端口未连接、维度不匹配）大多不在这里抛，而是记成诊断，等编译时汇总——这是为了让一次声明能报出全部结构问题。
+错误分属声明与编译边界：配置、作用域、名称及部分形状错误会在调用时抛出；缺少方程、未连接端口等模型结构问题由 Rust 编译检查汇总。前置检查失败时不会继续所有后续 pass，不能假定一次调用能收集全部问题。
 
-## Rust 侧：从 JSON schema 到语义 IR
+## Rust 侧：构建器与语义 IR
 
-`rust/src/ir.rs` 的说明写得明确：IR 是「从 Python SystemSchema JSON 反序列化而来」，是 Python 数据结构的强类型镜像。
+正常声明路径直接操作 Rust 的 `PyIrBuilder`，由绑定维护 Rust 侧模型与表达式。JSON 导出用于检查与产物存储，不表示 Python 先维护一份独立 `SystemSchema` 再交给 Rust 的建模流程。
 
 | 模块 | 内容 |
 | --- | --- |
@@ -46,7 +46,7 @@
 | `rust/src/ir/interface.rs` | 块接口元数据（端口、维度、dtype） |
 | `rust/src/ir/port.rs`、`system.rs` | 端口与系统结构 |
 | `rust/src/ir/kind.rs` | IR 层语义枚举（`SignalKind`、`ResourceKind` 等） |
-| `rust/src/ir/analysis.rs` | 反序列化后的静态分析 |
+| `rust/src/ir/analysis.rs` | IR 的静态分析 |
 | `rust/src/ffi/authoring.rs`、`builder.rs` | `PySignal`、`PyResource`、`PyBlockHandle`、`PySubsystemHandle` 与 `PyIrBuilder` |
 
 Python 不再持有第二份模型：`PyIrBuilder` 是 Rust 对象的句柄，声明结束后交给 `PyCompiler`。
@@ -64,11 +64,15 @@ Python 不再持有第二份模型：`PyIrBuilder` 是 Rust 对象的句柄，�
 
 ## 验证
 
-| 命令             | 覆盖                                  |
-| ---------------- | ------------------------------------- |
-| `just test-rust` | IR、拓扑与检查器的 Rust 测试          |
-| `just test`      | 声明函数与装饰器的 Python 测试        |
-| `just check`     | ruff 与 mypy（含 `_core.pyi` 一致性） |
+| 命令              | 覆盖                                  |
+| ----------------- | ------------------------------------- |
+| `just _test-rust` | IR、拓扑与检查器的 Rust 测试          |
+| `just test`       | 声明函数与装饰器的 Python 测试        |
+| `just check`      | ruff 与 mypy（含 `_core.pyi` 一致性） |
+
+## 深入源码
+
+[声明上下文与实例构建](07-declaration-build.md) 按装饰器、构建作用域、句柄与连接逐步展开。
 
 ## 相关页面
 

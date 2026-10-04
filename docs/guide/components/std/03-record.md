@@ -20,11 +20,11 @@
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-3
 
-异步记录把写盘放到后台队列：`record_nowait(...)` 队列有空位就返回 `True`，满了返回 `False`，此时用 `await record(...)` 落一次同步写入；`drop_policy` 决定队列满时的行为，`pending` 给出未落盘数量：
+异步记录将采样入队，由后台协程转入底层记录器的内存。`record_nowait(...)` 立即尝试入队：默认策略在队列满时抛 `asyncio.QueueFull`，`drop_newest` 丢弃当前样本并返回 `False`，`drop_oldest` 替换最旧样本并返回 `True`；`await record(...)` 则等待队列空位。`pending` 给出队列中待处理数量：
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-5
 
-用完记得 `await async_recorder.flush()` 与 `await async_recorder.close()`，否则尾部数据可能还在队列里。
+落盘使用 `await async_recorder.save(stem)`，它先等待队列处理完再写文件；用完调用 `await async_recorder.close()`。`flush()` 只排空队列，默认的 `close()` 也不保存文件。
 
 ## 回读
 
@@ -32,28 +32,28 @@
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-4
 
-可取的内容包括 `batches`、`total_records`、`time_range`、`columns`、`timestamp`、`save_timestamp`、`compiled_model_info`、`metadata`，以及 `dataframe` 与 `get_dataframe(batch_id=...)`。列名是 `类别:完整路径[分量]`，例如 `x:Root.plant::state[0]`——同一个模型里重复的局部名靠完整路径区分，所以 `Loader` 必须拿到生成数据时的那个模型。
+可取的内容包括 `batches`、`total_records`、`time_range`、`columns`、`timestamp`、`save_timestamp`、`compiled_model_info`、`metadata`，以及 `dataframe` 与 `get_dataframe(batch_id=...)`。列名是 `类别:布局名称[分量]`，例如 `x:plant.state[0]`，布局名称可能是模型路径的简写——同一个模型里重复的局部名靠完整路径区分，所以 `Loader` 必须拿到生成数据时的那个模型。
 
 ## 把数据交给 Graph 与 Plot
 
-`fr-graph` 与 `fr-plot` 直接读这种记录目录：目录顶层的 `.parquet` 与同名的 `_metadata.json` 会被一起加载，批量写出的记录不需要转换就能打开。`record.py` 的批量写法落盘为 `batch_data.parquet` 与 `batch_data_metadata.json`：
+`fr-graph` 与 `fr-plot` 直接读这种记录目录：Parquet 与同 stem 的 `_metadata.json` 保持成对，Plot 可递归发现目录中的记录，批量写出的记录不需要转换就能打开。`record.py` 的批量写法落盘为 `batch_data.parquet` 与 `batch_data_metadata.json`：
 
 ```bash
 fr-plot serve --data-dir <记录目录>
 ```
 
-两个工具的安装与用法见 [Graph](/guide/components/graph) 与 [Plot](/guide/components/plot)；记录目录的通用约定见[记录与回读](/guide/runtime/recording)。
+两个工具的安装与用法见 [Graph](/guide/components/graph) 与 [Plot](/guide/components/plot)；记录目录的通用约定见[记录与回读](/guide/runtime/recording)。需要直接分析或集成文件时，参阅开发者手册的[记录器与 Parquet 布局](/dev/components/std/08-runtime-record)，其中详细说明行列结构、batch、矩阵分量和 JSON 元数据。
 
 ## 边界与常见坑
 
 | 现象 | 先查什么 |
 | --- | --- |
-| 列名对不上 | 列按完整路径生成，回读要用同一个模型；路径形如 `Root.plant::state` |
+| 列名对不上 | 列名可能是布局简写，回读使用匹配模型与完整路径，例如 `Root.plant::state` |
 | `Loader` 取到空数据 | 检查 `filename` 是否与 `save(...)` 的名字一致，以及 `time_range` / `batch_id` 过滤是否过窄 |
 | 数组类型不对 | 记录前先 `model.to_numpy(...)`；记录器写入的是宿主数组 |
-| 异步记录丢尾部 | 退出前 `flush()` 并 `close()` |
-| 队列满导致 `record_nowait` 一直返回 `False` | 用 `await record(...)` 同步写一次，或调大队列 / 改 `drop_policy` |
-| 批量数据形状不合 | 批量数组是 `(batch, steps, dim)`；`times` 共享同一串时间戳 |
+| 异步记录丢尾部 | 退出前 `await save(stem)` 再 `await close()` |
+| 队列满或丢样本 | 用 `await record(...)` 等待空位，或调整容量与 `drop_policy` |
+| 批量数据形状不合 | 批量数组是 `(batch, steps, dim)`；`times` 可共享 `(steps,)` 时间戳，也可使用 `(batch, steps)` |
 | 想直接画图却打不开数据 | 记录目录里要有 `.parquet` 与元数据文件，用 `fr-plot serve --data-dir` 指向它 |
 
 ## 这一章用到的 API

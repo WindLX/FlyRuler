@@ -4,6 +4,8 @@
 
 ## 骨架
 
+下面展示声明函数的主体；`_zeros` 与 `_rect_identity` 的实现见源码，它们在声明期构造常量列表。
+
 ```python
 class StateSpaceConfig(BaseModel):
     """线性状态空间模型的编译期配置。"""
@@ -34,6 +36,18 @@ def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG):
         default=_zeros(cfg.xdim, cfg.udim),
         description="Input matrix",
     )
+    C = fr.param(
+        "C",
+        (cfg.ydim, cfg.xdim),
+        default=_rect_identity(cfg.ydim, cfg.xdim),
+        description="Output matrix",
+    )
+    D = fr.param(
+        "D",
+        (cfg.ydim, cfg.udim),
+        default=_zeros(cfg.ydim, cfg.udim),
+        description="Feedthrough matrix",
+    )
     y = C @ x + D @ u
     dx = A @ x + B @ u
     fr.output("y", y, dim=(cfg.ydim,), description="System output")
@@ -51,7 +65,7 @@ def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG):
 
 ## 命名与路径
 
-块函数名是文档与 API 页里的名字，实例名是路径的一部分：`StateSpace(StateSpaceConfig(...), name="plant")` 在根系统里产生 `Root.plant::x`。同一父块下实例名必须唯一。
+块函数名是文档与 API 页里的名字，实例名是路径的一部分：`StateSpace("plant", StateSpaceConfig(...))` 在根系统里产生 `Root.plant::x`。同一父块下实例名必须唯一。
 
 ## 参数与运行期覆盖
 
@@ -91,6 +105,10 @@ result = model.discrete_fn(0.0, x, xd, u, p)
 | `python examples/std/rotation_matrix_6dof.py` 等 | 相关示例可跑            |
 
 新增或改动块之后，至少要有一个用解析解或已知配平点做基准的测试，别用块自己的输出当基准。
+
+## 深入源码
+
+[标准块的配置与声明生命周期](09-block-lifecycle.md) 以真实标准块追踪配置、状态、参数和输出如何进入编译模型；[物理、坐标与数值约定](10-physics-conventions.md) 解释跨块组合需要保持的单位与坐标语义。
 
 ## 相关页面
 

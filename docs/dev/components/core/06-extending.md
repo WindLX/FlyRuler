@@ -7,7 +7,7 @@ core 的扩展点分布在四层，改动范围差别很大：只有 Python 的�
 | 目标 | 需要改 | 首先验证 |
 | --- | --- | --- |
 | 新增一个块（组合已有算子） | 只要 Python：写在 `fly_ruler_std` 或你自己的包里，用 `@fr.block` | `just test-python-one tests/std/blocks` 或对应包的测试 |
-| 新增一个符号操作 | Rust IR 与编译器 + 每个后端的 lowering + 能力声明 + `_core.pyi` | `just test-rust`、`just test-python-one tests/core/codegen` |
+| 新增一个符号操作 | Rust IR 与编译器 + 每个后端的 lowering + 能力声明 + `_core.pyi` | `just _test-rust`、`just test-python-one tests/core/codegen` |
 | 新增一个后端 | `BackendGenerator` 与 `RuntimeOps` 实现，注册成 `Backend` | `just test` |
 | 新增一个编译目标（如新的 native 变体） | `targets.py` + `compiler.py` 的分派与产物落盘 | `just test`、`just test-python-one tests/core/codegen` |
 | 新增数值积分方法 | `integrator/tableau.py` 的 `ButcherTableau` + 注册 | `just test` |
@@ -71,9 +71,9 @@ model = fr.Compiler(spec).compile(
 
 | 命令 | 覆盖 |
 | --- | --- |
-| `just check` | core 的 ruff 与 mypy（含 `_core.pyi`） |
-| `just test` | core 的 Python 测试 |
-| `just test-rust` | Rust 单元与集成测试 |
+| `just check` | 版本、Rust、core/std、示例与发行验收静态检查 |
+| `just test` | Rust、core/std、发行包结构和教学源回归 |
+| `just _test-rust` | Rust 库单元测试 |
 | `just test-python-one tests/core/codegen` | 生成代码行为（`tests/core/codegen`） |
 | `cargo test --manifest-path rust/Cargo.toml --lib --all-features -- <name>` / `just test-python-one <path>` | 单点复跑 |
 | `cargo doc --manifest-path rust/Cargo.toml --document-private-items` | 生成 Rust 文档 |
@@ -88,6 +88,10 @@ model = fr.Compiler(spec).compile(
 | `just _report` | 缺摘要或小节注释的公开对象、docstring 风格问题 |
 | `just check`   | 链接、锚点、正文与图示门禁                     |
 | `just test`    | 文档站全部门禁，含示例与注释检查               |
+
+## 深入源码
+
+[诊断与开发验证](12-diagnostics-verification.md) 给出按修改面选择的回归和错误定位步骤。
 
 ## 相关页面
 

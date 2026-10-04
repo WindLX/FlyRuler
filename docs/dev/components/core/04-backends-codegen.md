@@ -90,7 +90,11 @@ Rust 计划里带着六个依赖切片：`full`、`continuous`、`dynamics`、`t
 | --- | --- |
 | `just test-python-one tests/core/codegen` | 生成代码在各后端上的行为（`tests/core/codegen`） |
 | `just test` | `Backend`、`BackendSpec` 与产物归档 |
-| `just test-rust` | native 与 FFI 侧的加载路径 |
+| `just _test-rust` | native 与 FFI 侧的加载路径 |
+
+## 深入源码
+
+[后端 lowering 与生成链](09-backend-lowering.md) 从后端 interface 追踪计划、能力检查、生成器与 target 产物。
 
 ## 相关页面
 

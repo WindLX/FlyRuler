@@ -462,22 +462,61 @@ export default defineConfig({
                 {
                   text: "声明与 IR",
                   link: "/dev/components/core/02-declaration-ir",
+                  collapsed: false,
+                  items: [
+                    {
+                      text: "上下文与实例构建",
+                      link: "/dev/components/core/07-declaration-build",
+                    },
+                  ],
                 },
                 {
                   text: "编译与计划",
                   link: "/dev/components/core/03-compile-plan",
+                  collapsed: false,
+                  items: [
+                    {
+                      text: "检查、布局与执行计划",
+                      link: "/dev/components/core/08-plan-pipeline",
+                    },
+                  ],
                 },
                 {
                   text: "后端与代码生成",
                   link: "/dev/components/core/04-backends-codegen",
+                  collapsed: false,
+                  items: [
+                    {
+                      text: "lowering 与生成链",
+                      link: "/dev/components/core/09-backend-lowering",
+                    },
+                  ],
                 },
                 {
                   text: "运行时与产物",
                   link: "/dev/components/core/05-runtime-artifacts",
+                  collapsed: false,
+                  items: [
+                    {
+                      text: "变量视图与运行 ABI",
+                      link: "/dev/components/core/10-runtime-abi",
+                    },
+                    {
+                      text: "产物与缓存生命周期",
+                      link: "/dev/components/core/11-artifact-lifecycle",
+                    },
+                  ],
                 },
                 {
                   text: "扩展 core",
                   link: "/dev/components/core/06-extending",
+                  collapsed: false,
+                  items: [
+                    {
+                      text: "诊断与开发验证",
+                      link: "/dev/components/core/12-diagnostics-verification",
+                    },
+                  ],
                 },
               ],
             },
@@ -490,11 +529,50 @@ export default defineConfig({
                   text: "架构与分层",
                   link: "/dev/components/std/01-architecture",
                 },
-                { text: "块实现", link: "/dev/components/std/02-blocks" },
-                { text: "运行时", link: "/dev/components/std/03-runtime" },
+                {
+                  text: "块实现",
+                  link: "/dev/components/std/02-blocks",
+                  collapsed: false,
+                  items: [
+                    {
+                      text: "配置与声明生命周期",
+                      link: "/dev/components/std/09-block-lifecycle",
+                    },
+                    {
+                      text: "物理与数值约定",
+                      link: "/dev/components/std/10-physics-conventions",
+                    },
+                  ],
+                },
+                {
+                  text: "运行时工具",
+                  link: "/dev/components/std/03-runtime",
+                  collapsed: false,
+                  items: [
+                    {
+                      text: "环境包装",
+                      link: "/dev/components/std/06-runtime-env",
+                    },
+                    {
+                      text: "循环与任务",
+                      link: "/dev/components/std/07-runtime-loop",
+                    },
+                    {
+                      text: "记录器与 Parquet 布局",
+                      link: "/dev/components/std/08-runtime-record",
+                    },
+                  ],
+                },
                 {
                   text: "库与求解器",
                   link: "/dev/components/std/04-libs-solvers",
+                  collapsed: false,
+                  items: [
+                    {
+                      text: "配平与线性化流程",
+                      link: "/dev/components/std/11-working-point-solvers",
+                    },
+                  ],
                 },
                 {
                   text: "扩展 std",

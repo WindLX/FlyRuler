@@ -1,0 +1,77 @@
+# Backend lowering 与目标分派
+
+本章沿着 `Backend` 的生成协议追踪表达式如何成为可调用 Python、native 扩展或可交付工程，并说明能力检查和缓存身份的边界；用户侧目标选择见[代码生成教程](../../../guide/components/core/05-codegen.md)。
+
+## 源码阅读表
+
+| 源码（相对 `packages/fly_ruler`） | 阅读重点 |
+| --- | --- |
+| `python/fly_ruler_core/backend_spec.py`、`backends.py`、`targets.py` | `BackendGenerator`、`RuntimeOps`、`Backend` 的配对关系与 target 类型 |
+| `python/fly_ruler_core/compiler/compiler.py` | `Compiler.compile` 与 `convert` 对目标的穷举分派 |
+| `python/fly_ruler_core/codegen/capabilities.py` | 表达式 operation 能力矩阵与按活根验证 |
+| `python/fly_ruler_core/codegen/python/generator.py`、`numpy_lowering.py`、`casadi_lowering.py` | 计划调度与表达式方言转换的分界 |
+| `python/fly_ruler_core/codegen/casadi/builder.py`、`functions.py`、`native.py`、`project.py` | CasADi 函数、native 构建、C++ 与 PX4 工程生成 |
+| `python/fly_ruler_core/codegen/python/templates/`、`codegen/casadi/templates/` | 生成模块、CMake、Python wrapper、PX4 文件的实际产物形状 |
+| `python/fly_ruler_core/artifacts/store.py` | system、plan、program 键及发布依赖 |
+
+## 调用链：计划到目标
+
+```mermaid
+flowchart LR
+  A[SystemIR] --> B[Compiler.compile]
+  B --> C[Rust CompiledPlan]
+  C --> D{target}
+  D -->|PythonTarget Backend| E[能力检查与 lowering]
+  E --> F[BackendProgram]
+  D -->|NativeTarget / NativeBatchTarget| G[CasADi 函数]
+  G --> H[生成 C + wrapper + CMake]
+  D -->|CppTarget / Px4Target| I[CasADi 工程模板]
+```
+
+`Backend` 把惰性 `codegen_factory` 和 `runtime_factory` 绑在同一名称下：前者解释 plan 表达式，后者为 `VariableView` 提供构造、reshape、切片、拼接和显式 `to_numpy`。这样生成器输出的数组方言与运行时打包规则不会错配；缺少可选依赖时的 `MissingBackend` 会报安装错误，不自动改用其他数组库。
+
+`Compiler.compile` 先按目标类型进入 Python、native 标量、native batch 或工程导出分支。Python target 用其 `Backend` 生成并恢复运行模块；内置 `targets.numpy/jax/casadi` 是内置后端的简写目标。Native 路径以 CasADi 函数为共同中间层，随后导出 C 并构建 Python 扩展；`CppTarget` 和 `Px4Target` 则生成工程文件，不返回可直接调用的 `CompiledModel`。`Compiler.convert` 接受 CasADi 模型转为 native 目标，复用其计划和函数语义，因此无需重新声明系统。
+
+## Lowering 前的能力契约
+
+`validate_backend_capabilities` 在渲染前确认操作在所选方言中有经过声明的语义。它维护显式 operation 集合及按 backend 列出的不支持原因；遇到 Rust 新增而尚未登记能力语义的 operation 同样失败，避免误把缺少语义当作漏写某个 NumPy/CasADi 调用。错误带 backend、operation、模型路径和原因，便于从表达式根定位。
+
+启用 `prune_unused` 时，generator 汇集连续和约束切片的活根，只 lower 实际被这些入口访问的表达式、Jacobian 查询和资源；关闭时按完整 plan 验证和生成。能力检查和代码裁切使用同一根集合，故死分支上不支持的算子不会阻断裁切构建，活分支仍会失败。NumPy 没有系统级 Jacobian 自动微分支持；CasADi 的 SX 对若干索引、round、stop-gradient 等操作也有明确限制，详见 `capabilities.py`，不要依据 API 名称猜测语义。
+
+## 方言 lowering 与结构生成
+
+Python generator 负责变量解包、block phase 调度、系统函数、积分入口及模板上下文；表达式 lowering 负责把单个计划节点拼为 `np`、`jnp` 或 `ca` 表达式。结构问题（块次序、布局、入口根）应查 generator 和模板；算子值及导数语义应查对应 lowering 和能力矩阵。模板生成的模块同时携带资源初始化、向量 pack/unpack 和连续/离散/约束函数。
+
+CasADi builder 从同一计划构造 continuous、constrain、discrete 函数。Native 生成器把这些函数写入 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
+
+## 贯穿例子：同一模型的三个交付形态
+
+假设 plan 中有状态 `Root.airframe::position`、动力学导数和输出 `Root.airframe::speed`。以 `PythonTarget(fr.backends.jax)` 编译时，能力矩阵先审核活根，再由 NumPy-like lowerer 选择 `jnp` 拼算子，结构模板输出 Python 模块并由 JAX runtime 承载函数。以 `NativeBatchTarget(batch_size=8)` 编译时，CasADi 根据该 plan 建立函数，再生成 batch wrapper；运行调用接受 `(8, D)` 向量。以 `CppTarget(project_name="flight_model")` 导出时，CasADi project 渲染独立工程文件，工程名只影响导出项目的命名，不把它变成 Python Backend。
+
+## 关键结构与不变量
+
+- `Backend` 的 generator 和 runtime 必须成对；backend 名是 artifact program 身份字段。
+- 能力矩阵是显式审核表，新 operation 未登记时 fail closed；方言差异要记录真实数值/导数语义。
+- `prune_unused` 同时约束 lowering、资源收集和能力校验；它不等价于第三方编译器优化。
+- Native 的 batch 大小属于目标 ABI；C++/PX4 是工程导出目标，不是 Python runtime 后端。
+- 自定义 backend 的标识策略需由调用者负责：内置 program key 对已知 lowering 文件做指纹，对未知名称的库标识写为 `custom`；这不等于任意自定义实现源码会自动进入内容键。
+
+## 修改影响与窄回归
+
+新增表达式 operation，要同步 Rust 表达式注册、NumPy/JAX 与 CasADi lowering、能力表和对应测试；新增 target 分支，要同步 compiler 分派、provenance、artifact 键/元数据及导出模板。改变模板或 lower 语义会影响 program 缓存身份；改变 C++/PX4 模板还要验证相应工程产物。
+
+| 变更 | 最窄回归命令 |
+| --- | --- |
+| Python lowerer、generator 或模板 | `cd packages/fly_ruler && just test-python-one tests/core/codegen` |
+| compiler 目标、缓存键或归档流程 | `cd packages/fly_ruler && just test-python-one tests/core/test_compiler_targets.py` |
+| Rust plan/operation 或 native FFI | `cd packages/fly_ruler && just _test-rust` |
+
+新增目标后还需运行包级 `just check` 和 `just test`，覆盖类型检查、Rust 与下游教学示例。
+
+## 相关页面
+
+- [编译与计划](../core/03-compile-plan.md)：lowering 的输入 plan 从何而来
+- [后端与代码生成](../core/04-backends-codegen.md)：后端入口和扩展清单
+- [运行时 ABI](10-runtime-abi.md)：生成函数的数组输入输出约定
+- [产物生命周期](11-artifact-lifecycle.md)：生成物如何寻址和加载
+- [代码生成教程](../../../guide/components/core/05-codegen.md)：用户侧目标选择与导出

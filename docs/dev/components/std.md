@@ -4,13 +4,31 @@
 
 ## 章节导览
 
-| 章节                                 | 内容                                 |
-| ------------------------------------ | ------------------------------------ |
-| [架构与分层](std/01-architecture.md) | 块、库与运行设施的分工与不变量       |
-| [块实现](std/02-blocks.md)           | 配置类、声明原语、参数与文档字符串   |
-| [运行时](std/03-runtime.md)          | 环境包装、循环调度、记录与回读的实现 |
-| [库与求解器](std/04-libs-solvers.md) | 工程函数、配平与线性化的内部结构     |
-| [扩展 std](std/05-extending.md)      | 新增块与库的清单与门禁               |
+| 章节 | 内容 |
+| --- | --- |
+| [架构与分层](std/01-architecture.md) | 块、库与运行设施的分工与不变量 |
+| [块实现](std/02-blocks.md) | 配置类、声明原语、参数与文档字符串 |
+| [运行时导览](std/03-runtime.md) | 各工具的职责、配合与修改影响 |
+| [环境包装](std/06-runtime-env.md) | 环境状态、后端和资源所有权 |
+| [循环与任务](std/07-runtime-loop.md) | 调度不变量与记录任务集成 |
+| [记录器与 Parquet 布局](std/08-runtime-record.md) | 行列排列、JSON 元数据、异步保存与回读 |
+| [库与求解器](std/04-libs-solvers.md) | 工程函数、配平与线性化的内部结构 |
+| [扩展 std](std/05-extending.md) | 新增块与库的清单与门禁 |
+
+## 深入实现的专题
+
+| 专题 | 关键问题 |
+| --- | --- |
+| [标准块的配置与声明生命周期](std/09-block-lifecycle.md) | 配置与运行参数的区别，状态、方程和输出怎样进入模型 |
+| [物理、坐标与数值约定](std/10-physics-conventions.md) | BODY/NED、矩阵/四元数、单位与 Signal/数值函数怎样配合 |
+| [配平与线性化的工作点流程](std/11-working-point-solvers.md) | 键序、未知量、约束、工作点向量与状态变换如何对齐 |
+
+## 按开发任务阅读
+
+- 新增标准块：块实现 → 配置与声明生命周期 → 物理与数值约定 → 扩展 std；涉及新算子时继续进入 core 的编译与 lowering 专题。
+- 修改环境或实时执行：运行时导览 → 环境包装或循环与任务 → 记录器与 Parquet 布局；明确谁推进时间、谁持有状态、谁保存数据。
+- 扩展数据分析：记录器与 Parquet 布局 → core 变量视图与运行 ABI → Graph/Plot 的数据读取；不要仅凭记录文件的布局简写重建模型结构。
+- 调整工作点求解：库与求解器 → 配平与线性化流程；把选择键的顺序、切片和结果矩阵作为同一条数据链核对。
 
 ## 架构原理
 
@@ -40,7 +58,7 @@ flowchart TB
 - **单位与坐标系不外推**：std 不推断 SI 单位、不替你转换坐标系，模型必须显式声明自己用的约定；`units` 里的换算是显式调用。
 - **标准块不包含具体飞机**：气动系数、推进模型、布局与控制映射留在模型包里；只有确实被多个模型共用的公式才下沉为 std 的块或函数。
 - **块与函数保持后端中立**：不直接绑定某个后端实现，符号路径里不做 Python 真值分支，JAX 路径里避免数据相关分支与动态形状。
-- **记录格式由模型布局决定**：`Recorder` 按 `CompiledModel` 的变量布局解释数组，列名写作 `类别:完整路径[分量]`；`Loader` 必须拿到同一个模型才能把列还原成路径。
+- **记录格式由模型布局决定**：`Recorder` 按 `CompiledModel` 的变量布局解释数组，列名写作 `类别:布局名称[分量]`，布局名称可能是路径简写；`Loader` 必须拿到同一个模型才能把列还原成路径。
 - **运行时公共 API 是下游契约**：改动 `fly_ruler_std.runtime` 的公共签名要同步示例、下游模型与文档。
 - **配平与线性化只依赖编译产物**：两个求解器读的是编译后的函数与布局，不重新解析你的声明。
 
@@ -56,7 +74,7 @@ flowchart TB
 
 标准块按物理域分组，`SimpleActuator` 是一阶作动器；`Derivative`、`BoundedIntegrator`、`StateSpace`、`TransferFunction`、`ZeroPole` 覆盖连续系统；`Delay`、`Memory` 覆盖离散系统；`RigidBody6DOFMatrix`、`RigidBody6DOFQuaternion`、`ConstantGravity`、`WGS84Gravity` 覆盖刚体与重力；`SteadyWind`、`WindShear`、`DrydenTurbulence` 覆盖风与大气扰动。地面接触是多接地点系统，位于 `blocks/physics/ground_contact.py`，由 `fly_ruler_std.blocks.physics` 分区 facade 导出。
 
-运行时对象按用途分四组：
+运行时对象按用途分五组：
 
 | 对象 | 关键成员 | 用途 |
 | --- | --- | --- |

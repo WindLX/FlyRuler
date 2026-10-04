@@ -28,7 +28,7 @@
 | 成员 | 作用 |
 | --- | --- |
 | `TrimSpec`（`spec.py`，Pydantic 模型） | 目标、边界与求解设置；`_validate_keys_hint` 给出键写错时的提示 |
-| `TrimSolver`（`solver.py`） | `__init__(model, spec)`；`_validate_casadi_backend` 检查后端，`_validate_keys` 对齐键，`_compute_sizes`/`_build_slices` 由键算维数与切片，`_build_z0` 造初值，`_constraint_vector`/`_bound_vector` 组装约束与边界，`solve(verbose=False)` 求解 |
+| `TrimSolver`（`solver.py`） | 构造时检查 CasADi 后端并对齐键；模块级 `_compute_sizes`、`_build_slices`、`_build_z0` 组装维数、切片与初值，`_constraint_vector` / `_bound_vector` 组装约束与边界，`solve(verbose=False)` 求解 |
 
 流程是「按类别（状态/输入/输出/参数）展开 → 未知量拼成优化向量 → 约束与边界按 `z` 的切片段拼 → 交给求解器」。所以键的**顺序与个数**决定所有东西：错一处，切片就错位。
 
@@ -56,6 +56,11 @@
 | `just test-python-one tests/std/libs`    | `libs/` 的测试（含线性系统工具） |
 | `just test-python-one tests/std/runtime` | 配平与线性化的测试               |
 | `just test-python-one <path>`            | 单个测试文件                     |
+
+## 深入源码
+
+- [物理、坐标与数值约定](10-physics-conventions.md)：Signal 表达式与离线数值函数的区别。
+- [配平与线性化的工作点流程](11-working-point-solvers.md)：未知量、约束、切片与状态映射。
 
 ## 相关页面
 

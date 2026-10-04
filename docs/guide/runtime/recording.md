@@ -72,7 +72,9 @@ get_x(path=None, index=None, time_range=None, *, batch_id=None)
 
 ## 列名与路径
 
-Parquet 里的变量列写作 `类别:完整路径[分量]`，例如 `x:Root.plant::x[0]`；`batch`、`step`、`time` 是系统列，不进入变量树。回读时优先使用完整路径：局部短名只在当前模型里解析唯一时可用，重名的局部名必须写全。
+Parquet 里的变量列写作 `类别:布局名称[分量]`，例如 `x:plant.x[0]`；名称可能是模型布局简写，effect 则使用完整路径。`batch`、`step`、`time` 是系统列，不进入变量树。回读时优先使用完整路径：局部短名只在当前模型里解析唯一时可用，重名的局部名必须写全。
+
+文件的行列顺序、矩阵展开、缺失值、batch 组织与 JSON 字段见[记录器与 Parquet 布局](/dev/components/std/08-runtime-record)。其中 `compiled_model` 只是模型摘要，不包含完整的变量描述。
 
 ## 一个完整的往返
 

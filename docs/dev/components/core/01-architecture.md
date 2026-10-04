@@ -41,7 +41,7 @@ Python 与 Rust 的分工有一条硬边界：**声明层只写 `PyIrBuilder`，
 
 ## 一次编译的六个阶段
 
-1. **声明期**（Python）：块与系统的函数体执行一次，`api/declarations.py` 把信号、方程与连接交给 `PyIrBuilder`。没有数值。
+1. **声明期**（Python）：块与系统的函数体执行一次，`api/declarations.py` 把信号、方程与连接交给 `PyIrBuilder`。构造后端无关的结构与表达式，配置常量和默认值可以是数值，不执行仿真。
 2. **IR 构建**（Rust）：`ffi/builder.rs` 把调用累加成 `SystemIr`，`ir/analysis.rs` 做静态分析，`ffi/diagnostic.rs` 收集诊断。
 3. **静态检查与规划**（Rust）：`compiler/check.rs` 校验结构，`compiler/materialize.rs` 物化，`compiler/plan.rs` 产出 `CompiledPlan`（变量空间、布局、`layout.rs`、`schedule.rs`、`execution_slice.rs`、`jacobian.rs`、`lower.rs`）。
 4. **lowering 与代码生成**（Python）：`compiler/compiler.py` 按 target 调用 `codegen/`，生成后端程序与可调用对象；`codegen/capabilities.py` 在 lowering 前拒绝后端不支持的算子。
