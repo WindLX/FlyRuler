@@ -4,7 +4,7 @@
 
 NASA Generic Transport Model（GTM）的 FlyRuler 实现。
 
-本包导出 16 个 pydantic 配置类、状态与控制维度常量、空速角投影助手，以及 26 状态的 `GTMSystem` 根系统和两个初始状态构造函数。角度对外使用度（deg），内部动力学使用弧度（rad）；`is_fullscale` 与 `mode` 是编译期配置。
+本包导出 pydantic 配置类、状态与控制维度常量、空速角投影助手，以及默认 25 状态的 `GTMSystem` 根系统和两个初始状态构造函数。角度对外使用度（deg），内部动力学使用弧度（rad）；`is_fullscale` 与 `mode` 是编译期配置。
 
 ## 公开成员
 
@@ -19,6 +19,7 @@ NASA Generic Transport Model（GTM）的 FlyRuler 实现。
 | [`DynamicDerivativesConfig`](config.md#dynamicderivativesconfig) | 类 | [fr_gtm.config](config.md) |
 | [`EngineConfig`](config.md#engineconfig) | 类 | [fr_gtm.config](config.md) |
 | [`EngineLagConfig`](config.md#enginelagconfig) | 类 | [fr_gtm.config](config.md) |
+| [`FirstOrderEngineLagConfig`](config.md#firstorderenginelagconfig) | 类 | [fr_gtm.config](config.md) |
 | [`GTMConfig`](config.md#gtmconfig) | 类 | [fr_gtm.config](config.md) |
 | [`GTMSystem`](system.md#gtmsystem) | 函数 | [fr_gtm.system](system.md) |
 | [`Mode`](config.md#mode) | 类 | [fr_gtm.config](config.md) |

@@ -4,7 +4,7 @@
 
 ## 配平
 
-`trim_linearize.py` 求解一个部分配平工作点：固定刚体的位置、速度、姿态与角速度，让三个舵面位置、发动机二阶滞后的两个状态与八个 Dryden 状态收敛到零导数。这样示例既确定又快速，但仍走完整的 `TrimSolver` 路径：
+`trim_linearize.py` 求解一个部分配平工作点：固定刚体的位置、速度、姿态与角速度，让三个舵面位置、所选发动机滞后的状态与八个 Dryden 状态收敛到零导数。这样示例既确定又快速，但仍走完整的 `TrimSolver` 路径：
 
 <<< @/../models/fr_gtm/examples/trim_linearize.py#05-analysis-1
 

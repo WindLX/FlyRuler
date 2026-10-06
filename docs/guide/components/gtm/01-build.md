@@ -10,6 +10,29 @@ GTM 把配置与系统分开构造：`GTMConfig` 负责按尺度与构型派生�
 
 `GTMConfig.default()` 生成全尺寸、光洁构型的配置，省略 `target` 时使用 CasADi 后端，`integrator="rk4"` 与 `dt=0.01` 是编译期设置。这段代码在 `just example-simulate` 里接着推进 100 步。
 
+## 选择发动机响应
+
+默认发动机使用一阶滞后，时间常数为 1.5 s。油门指令先裁切到 `[0, 100]%`，有效油门再逐渐跟随指令；转速、推力和力矩仍由原来的静态映射计算。需要调整响应速度时，在构建系统前修改配置：
+
+```python
+from fr_gtm import EngineLagConfig, FirstOrderEngineLagConfig, GTMConfig
+
+cfg = GTMConfig.default()
+cfg.engine.lag = FirstOrderEngineLagConfig(time_constant_s=1.5)
+```
+
+要使用原始 JetCat P70 二阶响应，改为 `cfg.engine.lag = EngineLagConfig()`。TOML 配置也可以选择模型：
+
+```toml
+[engine.lag]
+model = "first_order"
+time_constant_s = 1.5
+```
+
+原模型使用 `model = "second_order"`，可设置 `time_scale = 1.0`。选择模型和修改时间常数后需要重新构建、编译；它们不是运行时输入。
+
+一阶模型的 `Root.engine::lag_state` 只有一个有效油门状态，整机状态/切空间维数为 25/24；原二阶模型有两个内部状态，维数为 26/25。两者的输入、参数和输出布局相同。初始化时把构建模型所用的同一份 `cfg` 传给 `build_initial_state` 或 `build_ground_initial_state`，并通过命名布局读取状态，不依赖固定下标。
+
 ## 选择尺度与构型
 
 `GTMConfig.default(is_fullscale=True, mode=Mode.NORMAL)` 的两个参数决定几何、发动机、作动器、传感器与气动派生数据：
@@ -39,29 +62,29 @@ GTM 把配置与系统分开构造：`GTMConfig` 负责按尺度与构型派生�
 | `wind` | `Wind` 子系统 | 消费高度、机体系速度与姿态矩阵，输出机体系风与风角速度 |
 | `mass` | `Mass` | 按运行时不确定度缩放重量与惯量，输出 `mass`、`inertia`、`inertia_inv` |
 | `aero` | `Aero` | 消费三个舵面位置、位置、速度、姿态、角速度与风，输出气动力、力矩、气流角与系数 |
-| `engine` | `Engine` | 消费油门指令 `Root::u[3]`、角速度、压力比与动压，内部二阶滞后先给出有效油门，再输出推力、冲压阻力与陀螺力矩 |
+| `engine` | `Engine` | 消费油门指令 `Root::u[3]`、角速度、压力比与动压，内部可配置滞后先给出有效油门，再输出推力、冲压阻力与陀螺力矩 |
 | `eom` | `RigidBody6DOFQuaternion` | 打开 `enable_external_mass`、关闭大地坐标输出，积分刚体运动 |
 | `sensor` | `Sensor` | 汇总 17 个物理反馈量，`Root::y` 与 `Root::clean_y` 再接上四个指令通道 |
 | `ground` | `GroundContact` | 仅在 `cfg.ground.enabled` 为真时挂载，输出法向力、穿透量与摩擦力分量 |
 
 高度取 `-pos_ned[2]`，合力是气动力、发动机推力、地面力与旋转后的重力之和，合力矩只含气动力、发动机力矩与地面力矩；过载 `nz` 用非重力合力除以标称重量，符号取 FRD 下的向上为正。
 
-油门不进作动器：`Root::u[3]` 直接进入 `Engine` 的二阶滞后，滞后输出的有效油门既决定推力，也作为第四个作动器位置通道写进观测与 `Root::actuator_position`。三个舵面位置另有 `Root::surface_position` 导出，气动块消费的就是这一路。
+油门不进作动器：`Root::u[3]` 直接进入 `Engine` 的可配置滞后，滞后输出的有效油门既决定推力，也作为第四个作动器位置通道写进观测与 `Root::actuator_position`。三个舵面位置另有 `Root::surface_position` 导出，气动块消费的就是这一路。
 
 ## 规模
 
-| 量                    | 大小 | 组成                                       |
-| --------------------- | ---- | ------------------------------------------ |
-| 状态 `x`              | 26   | 刚体 13 + 舵面 3 + 发动机滞后 2 + Dryden 8 |
-| 离散状态 `xd`         | 0    | 模型没有额外的离散状态                     |
-| 输入 `u`              | 4    | 升降舵、副翼、方向舵（度）与油门（百分比） |
-| 扰动 `d`              | 4    | Dryden 白噪声 `[nu, nv, nw, np]`           |
-| 噪声 `n`              | 21   | 标准化传感器噪声                           |
-| 参数 `p`              | 33   | 风 5 + 不确定度 28                         |
-| 观测通道              | 21   | 13 个物理量加三个舵面、有效油门与四个指令  |
-| 因果反馈 `feedback_y` | 17   | 不含四个指令遥测，便于嵌套控制器           |
+| 量 | 大小 | 组成 |
+| --- | --- | --- |
+| 状态 `x` | 25（原二阶为 26） | 刚体 13 + 舵面 3 + 发动机滞后 1（或 2）+ Dryden 8 |
+| 离散状态 `xd` | 0 | 模型没有额外的离散状态 |
+| 输入 `u` | 4 | 升降舵、副翼、方向舵（度）与油门（百分比） |
+| 扰动 `d` | 4 | Dryden 白噪声 `[nu, nv, nw, np]` |
+| 噪声 `n` | 21 | 标准化传感器噪声 |
+| 参数 `p` | 33 | 风 5 + 不确定度 28 |
+| 观测通道 | 21 | 13 个物理量加三个舵面、有效油门与四个指令 |
+| 因果反馈 `feedback_y` | 17 | 不含四个指令遥测，便于嵌套控制器 |
 
-`-pos_ned[2]` 与上面这些维度都由 `models/fr_gtm/src/fr_gtm/constants.py` 的 `XDIM`、`UDIM`、`DDIM`、`NDIM`、`PDIM`、`YDIM` 与 `FEEDBACK_YDIM` 固定。
+`models/fr_gtm/src/fr_gtm/constants.py` 的 `XDIM` 描述默认一阶模型，实际状态与切空间维数以编译模型的 `n_x`、`n_xdot` 为准。其余输入与观测维度由 `UDIM`、`DDIM`、`NDIM`、`PDIM`、`YDIM` 与 `FEEDBACK_YDIM` 给出。
 
 ## 这一章用到的 API
 
@@ -84,7 +107,7 @@ GTM 把配置与系统分开构造：`GTMConfig` 负责按尺度与构型派生�
 
 ## 相关页面
 
-- [初值、输入与参数](/guide/components/gtm/02-state-input)：26 元状态与 33 维参数怎么给
+- [初值、输入与参数](/guide/components/gtm/02-state-input)：默认 25 元状态与 33 维参数怎么给
 - [推进与记录](/guide/components/gtm/03-simulate)：编译产物怎么推进
 - [gtm 实现](/dev/components/gtm/01-architecture)：装配分层与语义边界
 - [gtm 配置参考](/api/gtm/config)：`GTMConfig` 的完整字段

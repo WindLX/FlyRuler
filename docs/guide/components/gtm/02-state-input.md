@@ -1,10 +1,10 @@
 # 初值、输入与参数
 
-GTM 的状态是 26 元平坦向量，输入是三个舵面、油门指令与三路随机源，运行时参数分风与不确定度两组。这一章说明两种初值构造函数、完整路径构造方式，以及每个输入与参数的维度、单位与顺序。
+GTM 默认使用 25 元平坦状态向量，输入是三个舵面、油门指令与三路随机源，运行时参数分风与不确定度两组。这一章说明两种初值构造函数、完整路径构造方式，以及每个输入与参数的维度、单位与顺序。
 
 ## 两种初值
 
-`build_initial_state(model, cfg, *, throttle=0.0)` 给出平飞默认状态：位置在 NED 原点，机体系速度 50 m/s 向前，四元数为标量在前的单位四元数，角速度、三个舵面位置与八个 Dryden 状态全为零，发动机的两个滞后状态取 `throttle` 对应的配平值。
+`build_initial_state(model, cfg, *, throttle=0.0)` 给出平飞默认状态：位置在 NED 原点，机体系速度 50 m/s 向前，四元数为标量在前的单位四元数，角速度、三个舵面位置与八个 Dryden 状态全为零，发动机的滞后状态取 `throttle` 对应的配平值。
 
 `build_ground_initial_state(model, cfg, *, forward_speed_mps=0.0, altitude_agl_m=0.0, sink_rate_mps=0.0)` 给出跑道相对状态：姿态由 `solve_static_ground_pose(cfg.ground, cfg.aircraft.w0)` 解出静态停机姿态，再按 `altitude_agl_m` 降低高度；水平速度与下降率在写入前旋转到机体系，因此带俯仰的停机姿态不会额外引入爬升或下降率。三个关键字参数都必须是有限非负值，否则抛 `ValueError`。它需要配置里打开地面接触。
 
@@ -20,30 +20,30 @@ GTM 的状态是 26 元平坦向量，输入是三个舵面、油门指令与三
 
 状态路径与维度：
 
-| 路径                      | 维度   | 说明                                 |
-| ------------------------- | ------ | ------------------------------------ |
-| `Root.eom::pos_ned`       | `(3,)` | NED 位置，高度取 `-pos_ned[2]`       |
-| `Root.eom::vel_body`      | `(3,)` | 机体系速度                           |
-| `Root.eom::quat`          | `(4,)` | scalar-first 四元数，声明为 SO3 状态 |
-| `Root.eom::omega_body`    | `(3,)` | 机体系角速度                         |
-| `Root.actuator::position` | `(3,)` | 升降舵、副翼与方向舵位置，单位度     |
-| `Root.engine::lag_state`  | `(2,)` | 发动机二阶滞后的两个内部状态         |
-| `Root.wind.dryden::u_gw`  | `(1,)` | 纵向 Dryden 成形滤波器状态           |
-| `Root.wind.dryden::v_gw`  | `(2,)` | 横向 Dryden 状态                     |
-| `Root.wind.dryden::w_gw`  | `(2,)` | 垂向 Dryden 状态                     |
-| `Root.wind.dryden::p_gw`  | `(1,)` | 滚转 Dryden 状态                     |
-| `Root.wind.dryden::q_gw`  | `(1,)` | 俯仰 Dryden 状态                     |
-| `Root.wind.dryden::r_gw`  | `(1,)` | 偏航 Dryden 状态                     |
+| 路径 | 维度 | 说明 |
+| --- | --- | --- |
+| `Root.eom::pos_ned` | `(3,)` | NED 位置，高度取 `-pos_ned[2]` |
+| `Root.eom::vel_body` | `(3,)` | 机体系速度 |
+| `Root.eom::quat` | `(4,)` | scalar-first 四元数，声明为 SO3 状态 |
+| `Root.eom::omega_body` | `(3,)` | 机体系角速度 |
+| `Root.actuator::position` | `(3,)` | 升降舵、副翼与方向舵位置，单位度 |
+| `Root.engine::lag_state` | `(1,)` 或 `(2,)` | 默认有效油门状态，或原二阶模型的内部状态 |
+| `Root.wind.dryden::u_gw` | `(1,)` | 纵向 Dryden 成形滤波器状态 |
+| `Root.wind.dryden::v_gw` | `(2,)` | 横向 Dryden 状态 |
+| `Root.wind.dryden::w_gw` | `(2,)` | 垂向 Dryden 状态 |
+| `Root.wind.dryden::p_gw` | `(1,)` | 滚转 Dryden 状态 |
+| `Root.wind.dryden::q_gw` | `(1,)` | 俯仰 Dryden 状态 |
+| `Root.wind.dryden::r_gw` | `(1,)` | 偏航 Dryden 状态 |
 
 ## 输入
 
 | 路径 | 维度 | 说明 |
 | --- | --- | --- |
-| `Root::u` | `(4,)` | `[升降舵_deg, 副翼_deg, 方向舵_deg, 油门指令_percent]`；油门指令先按 `[0,100]` 钳位，再经二阶滞后成为有效油门 |
+| `Root::u` | `(4,)` | `[升降舵_deg, 副翼_deg, 方向舵_deg, 油门指令_percent]`；油门指令先按 `[0,100]` 钳位，再经所选滞后成为有效油门 |
 | `Root::d` | `(4,)` | 四路 Dryden 白噪声 `[nu, nv, nw, np]` |
 | `Root::n` | `(21,)` | 标准化传感器噪声，前 17 路进入 17 个物理反馈量 |
 
-`Root::u[3]` 是油门指令，`Root::effective_throttle` 是二阶滞后的等效输出。只有指令裁切到 `[0,100]%`；有效油门不裁切，阶跃开始时可能短暂低于 0%。它直接进入发动机静态映射，最终推力再裁切到非负。
+`Root::u[3]` 是油门指令，`Root::effective_throttle` 是所选滞后的等效输出。只有指令裁切到 `[0,100]%`；有效油门不裁切；默认一阶模型从范围内初值出发时保持在指令范围内，原二阶模型在阶跃开始时可能短暂低于 0%。它直接进入发动机静态映射，最终推力再裁切到非负。
 
 所有随机量都从外部输入进入系统，因此全零输入下模型是确定性的：给定同一初值、输入与参数，四个后端给出相同结果。
 
@@ -73,7 +73,7 @@ GTM 的状态是 26 元平坦向量，输入是三个舵面、油门指令与三
 
 ## 这一章用到的 API
 
-- [`fr_gtm.build_initial_state`](/api/gtm/system)：平飞默认 26 元状态，`throttle` 关键字给出滞后配平初值
+- [`fr_gtm.build_initial_state`](/api/gtm/system)：平飞默认 25 元状态，`throttle` 关键字给出滞后配平初值
 - [`fr_gtm.build_ground_initial_state`](/api/gtm/system)：跑道相对初值
 - [`fr_gtm.GTMConfig`](/api/gtm/config)：`ground` 与 `aircraft` 段提供静态地面姿态解算所需参数
 - [`fly_ruler_std.runtime.trim.TrimSpec`](/api/std/runtime/trim/index)：需要把这些路径写进配平规格时参考

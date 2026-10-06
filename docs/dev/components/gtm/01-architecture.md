@@ -18,7 +18,7 @@
 | `wind` | 模型侧 `Wind` 子系统 | 高度接 `-eom.pos_ned_out[2]`，机体系速度与 `DCM` 从刚体来，白噪声从 `Root::d` 来 |
 | `mass` | 模型侧 `Mass` | 输出 `mass`、`inertia`、`inertia_inv` 直接喂给刚体 |
 | `aero` | 模型侧 `Aero` | 消费三个舵面位置、位置、机体系速度、四元数、角速度与风 |
-| `engine` | 模型侧 `Engine` | 消费 `Root::u[3]` 的油门指令、角速度、压力比与动压，内部二阶滞后给出有效油门 |
+| `engine` | 模型侧 `Engine` | 消费 `Root::u[3]` 的油门指令、角速度、压力比与动压，内部可配置滞后给出有效油门 |
 | `eom` | std `RigidBody6DOFQuaternion`（`enable_external_mass=True`） | 接收合力与合力矩，输出运动学量 |
 | `sensor` | 模型侧 `Sensor` | 汇总 17 个物理反馈量，噪声取 `Root::n` 的前 17 路 |
 | `ground` | std `GroundContact` | 消费位置、机体系速度、`DCM` 与角速度，输出力与力矩 |
@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | `GTMConfig` | `models/fr_gtm/src/fr_gtm/config.py` | 尺度、构型与全部嵌套配置 |
 | `Mode` | 同上 | 襟翼与起落架的四个气动构型 |
-| 维度常量 | `models/fr_gtm/src/fr_gtm/constants.py` | `XDIM=26`、`UDIM=4`、`DDIM=4`、`NDIM=21`、`PDIM=33`、`YDIM=21`、`FEEDBACK_YDIM=17` |
+| 维度常量 | `models/fr_gtm/src/fr_gtm/constants.py` | `XDIM=25`、`UDIM=4`、`DDIM=4`、`NDIM=21`、`PDIM=33`、`YDIM=21`、`FEEDBACK_YDIM=17` |
 | 气动表资源 | `models/fr_gtm/src/fr_gtm/data/aero_tables.npz` | 基本系数、雷诺数、构型增量与操纵导数表 |
 | 运行时参数 | 块声明 | 11 个路径、33 个数值，运行时可变、免重编译 |
 
@@ -43,8 +43,8 @@
 - **角度内外有别**：对外接口用度，块内计算用弧度；风参数公开单位是弧度，冻结参考数据里存的是度。
 - **随机量都是外部输入**：Dryden 噪声、传感器噪声与参数不确定度分别从 `d`、`n`、`p` 进入，全零输入下模型确定。
 - **遥测不进入反馈**：`feedback_y` 只含 17 个物理量，四个指令遥测被排除。
-- **油门不是作动器通道**：`ActuatorConfig` 只描述三个舵面，油门指令直接进入 `Engine` 的二阶滞后；`EngineLagConfig` 的两个内部状态是拟合坐标，不是真实双转子转速，也不能都当作油门位置。
-- **滞后状态必须配平初始化**：`Root.engine::lag_state` 的配平值是 `cfg.engine.lag.trim_state(throttle)`，只把输出置成目标油门而把两个内部状态清零会造出人为推力暂态。
+- **油门不是作动器通道**：`ActuatorConfig` 只描述三个舵面，油门指令直接进入 `Engine` 的可配置滞后；`EngineLagConfig` 的两个内部状态是拟合坐标，不是真实双转子转速，也不能都当作油门位置。
+- **滞后状态必须配平初始化**：`Root.engine::lag_state` 的配平值是 `cfg.engine.lag.trim_state(throttle)`，只把输出置成目标油门而把滞后状态清零会造出人为推力暂态。
 - **气动资源集中校验**：配置构造时读取 NPZ 并校验全部表轴与形状；气动块按语义资源组声明所需插值器，方向与单位转换在块内完成，顶层系统不做补正。
 - **模型特有逻辑留在模型侧**：std 提供作动器、大气、风与刚体方程，GTM 特有的表格与符号处理不上升为通用能力。
 

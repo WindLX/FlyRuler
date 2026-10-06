@@ -32,14 +32,18 @@
 
 | 块 | 方程要点 | 输出 |
 | --- | --- | --- |
-| `Engine` | 油门指令先按 `[command_lower, command_upper]` 钳位，再经二阶滞后得有效油门，见下一节；有效油门经 `polyval(throttle_coefficients, effective_throttle)` 得参考转速；`ram_drag = ram_drag_coeff*qbar*S`；`thrust = polyval(thrust_coefficients, rpm)*T_gain*pressure_ratio - ram_drag`，再 `max(...,0)`；轴动量由轴径、轴长、密度与角速度换算，两台发动机角动量按 `_engine_direction(angles_deg) = [cos(a1)cos(a2), sin(a2), -sin(a1)cos(a2)]` 合成；`moment = cross(omega_body, angular_momentum) + cross(arm_l, thrust_l) + cross(arm_r, thrust_r)`，力臂是发动机位置减重心 | `force (3,)`、`moment (3,)` |
+| `Engine` | 油门指令先按 `[command_lower, command_upper]` 钳位，再经所选滞后得有效油门，见下一节；有效油门经 `polyval(throttle_coefficients, effective_throttle)` 得参考转速；`ram_drag = ram_drag_coeff*qbar*S`；`thrust = polyval(thrust_coefficients, rpm)*T_gain*pressure_ratio - ram_drag`，再 `max(...,0)`；轴动量由轴径、轴长、密度与角速度换算，两台发动机角动量按 `_engine_direction(angles_deg) = [cos(a1)cos(a2), sin(a2), -sin(a1)cos(a2)]` 合成；`moment = cross(omega_body, angular_momentum) + cross(arm_l, thrust_l) + cross(arm_r, thrust_r)`，力臂是发动机位置减重心 | `force (3,)`、`moment (3,)` |
 | `Mass` | `weight = w0*(1+weight_unc[0])`、`mass = weight/gravity_acc`；六个惯量按 `nominal*(1+unc)` 缩放，顺序 `[Ixx, Iyy, Izz, Ixz, Iyz, Ixy]`；惯量矩阵按符号约定填入，行列式用闭式表达并 `max(det, 1e-8)` 兜底，逆由代数余子式除以行列式 | `weight (1,)`、`mass (1,)`、`inertia (3,3)`、`inertia_inv (3,3)` |
 | `Wind` | 三个公开参数 `wind_speed`、`wind_direction`（弧度）、`turbulence_level`；风切变由 `WindShear(runway_altitude=...)` 提供，稳态风由 `SteadyWind(enable_wind_shear=True)` 组合，紊流由 `DrydenTurbulence` 以 `wing_span=cfg.aircraft.b`、最小空速 0.1 与最小尺度 0.1 配置；空速取 `smooth_norm(velocity, epsilon=1e-3)`；门控 `turbulence_level > 1e-3` 时透传白噪声，否则送零向量 | `uvw`、`omega`、`steady`、`gust` |
 | `Sensor` | 17 个物理通道顺序固定：gamma、alpha、beta、V、altitude、`degrees(euler)` 的 phi/theta/psi、`degrees(omega_body)` 的 p/q/r、nz、qbar，以及 `[elevator, aileron, rudder, effective_throttle]`；`feedback = bias + scale*clean_feedback + noise*noise_std`，噪声输入 17 维；第 17 通道 bias 为 0、scale 为 1、noise_std 为 0，等价于有效油门原样透传 | `clean_feedback (17,)`、`feedback (17,)` |
 
-## 发动机油门二阶滞后
+## 发动机油门滞后
 
-`Engine` 的油门通道用原始 GTM 缩比模型的二阶状态空间，而不是一阶惯性环节。`EngineLagConfig` 给出四个矩阵分量：
+`EngineConfig.lag` 是以 `model` 判别的一阶/二阶配置联合。声明 `Engine` 时选择状态维数和动力学，各后端编译同一表达式，无运行时模型选择分支。
+
+默认 `FirstOrderEngineLagConfig` 使用 `τ δ̇ = δ_c − δ`，其中 `δ_c` 是限幅后的指令，`δ` 是有效油门，`τ = 1.5 s`。积分因子解给出恒定指令下 `δ(t) = δ_c + (δ(0) − δ_c) exp(−t/τ)`，因此一倍时间常数完成约 63.2% 的变化。配平条件直接给出 `trim_state(δ_★) = (δ_★,)`。全尺寸与缩比共用这个时间常数，这是一阶近似的配置选择。
+
+选择 `EngineLagConfig(model="second_order")` 时使用原始 GTM 缩比模型的二阶状态空间。`EngineLagConfig` 给出四个矩阵分量：
 
 ```
 A = [[state_matrix[0], state_matrix[1]],   B = [[input_matrix[0]],
@@ -82,7 +86,7 @@ G(s) = C (sI - A)^{-1} B
 
 ## 改这里的连带影响
 
-改 `state_matrix`、`input_matrix`、`output_matrix` 或 `time_scale` 会改变油门响应尺度与配平状态，`tests/test_engine_lag.py` 与配平示例都要一起看；冻结 `gtm_ad` 参考把油门建成一阶作动器状态，因此油门通道的导数不能与新模型逐位比对，只能比有效油门的取值与其余通道；改系数顺序或参考长度会让力矩失配，跨后端比较仍可能一致，只有冻结参考能发现；改不确定度向量顺序会同时影响 `PDIM` 与参数路径文档；改 17 通道顺序会移动 `feedback_y` 的每一列，控制器与 Proto 投影都要同步；改构型增量或含襟翼构型会移动配平点。
+改 `state_matrix`、`input_matrix`、`output_matrix` 或 `time_scale` 会改变油门响应尺度与配平状态，`tests/test_engine_first_order.py`、`tests/test_engine_lag.py` 与配平示例都要一起看；冻结 `gtm_ad` 参考把油门建成一阶作动器状态，因此油门通道的导数不能与新模型逐位比对，只能比有效油门的取值与其余通道；改系数顺序或参考长度会让力矩失配，跨后端比较仍可能一致，只有冻结参考能发现；改不确定度向量顺序会同时影响 `PDIM` 与参数路径文档；改 17 通道顺序会移动 `feedback_y` 的每一列，控制器与 Proto 投影都要同步；改构型增量或含襟翼构型会移动配平点。
 
 ## 怎么验证
 

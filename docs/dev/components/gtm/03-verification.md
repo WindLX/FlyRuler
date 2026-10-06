@@ -10,7 +10,7 @@ GTM 的回归分三层：结构回归看路径与维度，数值回归看与外�
 | `config.py` 的字段与默认值 | 配置派生、TOML 覆盖、缩放与构型 | `just test-one tests/test_config.py` |
 | `system.py` 的块接线与 `fr.export` | 完整路径、观测布局、状态维数 | `just test-one tests/test_system.py` |
 | `blocks/mass.py` | 重量与惯量，配平与动导都不变但力矩尺度变 | `just test-one tests/test_reference.py` |
-| `blocks/engine.py` 与 `config.py` 的 `EngineLagConfig` | 二阶油门滞后、推力与发动机力矩 | `just test-one tests/test_engine_lag.py`、`just test-one tests/test_reference.py` 与 `just example-backends` |
+| `blocks/engine.py` 与 `config.py` 的 `EngineLagConfig` | 可配置油门滞后、推力与发动机力矩 | `just test-one tests/test_engine_lag.py`、`just test-one tests/test_reference.py` 与 `just example-backends` |
 | `blocks/sensor.py` | 17 通道反馈与噪声通道映射 | `just test-one tests/test_system.py` |
 | `blocks/wind.py` | 风、切变与 Dryden 门控 | `just test-one tests/test_reference.py`、`tests/test_backends.py` |
 | `stick_input.py` | 手柄轴归一化与可视化机型 | `just test-one tests/test_stick_input.py` |
@@ -28,7 +28,7 @@ GTM 的回归分三层：结构回归看路径与维度，数值回归看与外�
 
 冻结参考可以重新生成，但重生成意味着接受新的数值基线：先确认改动是有意为之，再在提交说明里写清是表格、配置还是方程的差异。
 
-两份参考都把油门建成一阶作动器状态，而 `fr_gtm` 的油门是二阶滞后，因此 `tests/test_reference.py` 逐通道比对时跳过参考布局里的油门导数槽，改用配平反解得到的解析式核对；`tests/test_backends.py` 的轨迹用例油门指令恒为 40%，二阶滞后停在配平状态，整条轨迹仍与参考一致。新增的 `tests/test_engine_lag.py` 承担该通道自身的解析回归。
+两份参考都把油门建成一阶作动器状态，原二阶模型用例显式选择 `EngineLagConfig`，因此 `tests/test_reference.py` 逐通道比对时跳过参考布局里的油门导数槽，改用配平反解得到的解析式核对；`tests/test_backends.py` 的轨迹用例油门指令恒为 40%，默认一阶滞后停在配平状态，整条轨迹仍与参考一致。新增的 `tests/test_engine_lag.py` 承担该通道自身的解析回归。
 
 ## 回归覆盖
 
@@ -37,6 +37,7 @@ GTM 的回归分三层：结构回归看路径与维度，数值回归看与外�
 | `tests/test_config.py` | `Mode` 四种构型乘两套尺度都能装载，TOML 稀疏覆盖与非法输入 |
 | `tests/test_system.py` | 状态、输入、输出路径与维度，`PyCompiler` 产物的结构一致性 |
 | `tests/test_reference.py` | 与冻结参考的数值对比，油门导数槽按解析式单独核对 |
+| `tests/test_engine_first_order.py` | 默认配置、TOML 模型切换、一阶解析响应与五后端一致性 |
 | `tests/test_engine_lag.py` | 二阶油门滞后的解析阶跃响应、配平初始化、指令钳位与时间尺度缩放 |
 | `tests/test_backends.py` | NumPy、CasADi、JAX 与 native 在轨迹上的偏差 |
 | `tests/test_stick_input.py` | 手柄可视化机型选择 |

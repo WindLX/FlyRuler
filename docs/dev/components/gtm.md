@@ -34,8 +34,8 @@ flowchart TB
 
 | 分组 | 代表名字 | 说明 |
 | --- | --- | --- |
-| 系统入口 | `GTMSystem` | 装配 26 维状态、21 通道观测的根系统，根输入为 `Root::u`、`Root::d`、`Root::n` |
-| 配置 | `GTMConfig`、`Mode`、`AircraftConfig`、`WindConfig`、`UncertaintyConfig`、`EngineConfig`、`EngineLagConfig`、`ActuatorConfig`、`AeroConfig`、`SensorConfig` 及细分配置类 | 尺度、构型、表格与分系统参数 |
+| 系统入口 | `GTMSystem` | 装配默认 25 维状态、21 通道观测的根系统，根输入为 `Root::u`、`Root::d`、`Root::n` |
+| 配置 | `GTMConfig`、`Mode`、`AircraftConfig`、`WindConfig`、`UncertaintyConfig`、`EngineConfig`、`EngineLagConfig`、`FirstOrderEngineLagConfig`、`ActuatorConfig`、`AeroConfig`、`SensorConfig` 及细分配置类 | 尺度、构型、表格与分系统参数 |
 | 初值 | `build_initial_state`、`build_ground_initial_state` | 平飞默认状态与跑道坐标系下的滑行、接地状态 |
 | 维度 | `XDIM`、`UDIM`、`DDIM`、`NDIM`、`PDIM`、`YDIM` | 状态、输入、扰动、噪声、参数与观测维度常量 |
 | 手柄与 Proto | `StickAxes`、`airdata_angles_to_proto_radians` | 手柄轴归一化与气流角单位投影 |

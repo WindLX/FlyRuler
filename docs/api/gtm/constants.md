@@ -83,10 +83,10 @@ UDIM = 4
 ### `XDIM`
 
 ```python
-XDIM = 26
+XDIM = 25
 ```
 
-状态向量维数：26=pos(3)+vel_body(3)+att_quat(4)+omega(3)+act_pos(3)+lag_state(2)+dryden(8)。
+默认状态维数：25=pos(3)+vel_body(3)+att_quat(4)+omega(3)+act_pos(3)+lag_state(1)+dryden(8)。原二阶模型为26维。
 
 实现位置：`models/fr_gtm/src/fr_gtm/constants.py:3`
 
