@@ -3,9 +3,9 @@ id: IM-156
 kind: work
 group: core
 title: 整理插值基准并提交fly-ruler 0.1.2及GTM改动
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: fly-ruler 0.1.2及fr_gtm相关改动、docs、38组benchmark证据已完成本地提交；完整根门禁与本机隔离功能验收通过，全部ROS2/RT改动及暂存状态保留。正式manylinux2.28 ABI验收未通过本机GLIBC2.34限制，未发布。
+completion_evidence: 提交c38972010c55ed26af2b3cd01a26ef086517c0eb；docs/dev/components/core/13-interpolation-benchmarks.md；packages/fly_ruler/benchmarks/interpolation/2026-10-11.json；RELEASING.md；根just pre-commit退出0，check-versions及发行回归14项通过；本机wheel/sdist归档与CPython3.12隔离功能验收通过，ABI验收GLIBC2.34不满足2.28。
 ---
 
 ## 目标
@@ -18,7 +18,7 @@ completion_evidence: ''
 
 ## 当前下一步
 
-全部实现/文档/版本/打包/本机功能验证已完成，按61文件授权范围执行本地提交；全部ROS2/RT改动保留。
+本轮本地交付完成；仅保留用户指定的ROS2/RT改动。后续门禁提速、性能优化或正式发布另按用户授权推进。
 
 ## 进展
 
@@ -30,6 +30,7 @@ completion_evidence: ''
 - 2026-10-11：安装包JAX cubic专项jit/vmap/JVP/VJP/嵌套Hessian通过。提交范围61文件在独立Git index审阅，主仓ROS2导航只保留在工作树，不进入提交；原ROS2 .gitmodules/gitlink暂存内容、28个保留文件哈希及子模块dirty状态已对比未改变。等待完整pre-commit结束后执行本地提交。
 - 2026-10-11：0.1.2已同步14来源并通过check-versions；新包专项发行回归14项通过。根pre-commit静态阶段（含CI范围）成功，Rust218、Python1171+4skip、examples50+3skip、RL28成功，四模型回归正在进行。benchmark记录38组，提交清单61文件；源树与ROS2保留边界已核对。
 - 2026-10-11：根just pre-commit完整退出0：四组check/test与CI检查、CI8项通过；Rust218、core/std/release1171+4skip、examples50+3skip、RL28、四模型203、工具/文档回归全部成功。安装后cubic CasADi值/梯度/Hessian及JAX jit/vmap/JVP/VJP/嵌套Hessian成功。对发行测试函数位置做了小幅整理后另复跑14项发行回归及Ruff通过。
+- 2026-10-11：61文件已提交为c38972010c55ed26af2b3cd01a26ef086517c0eb，标题feat(core): 统一C²插值、接入GTM并升级至0.1.2。ROS2/RT文件、主仓接入及子模块原暂存与dirty状态保留；未推送或打标签。完成记录单独归档到本地提交。
 
 ## 门禁耗时
 
