@@ -56,7 +56,7 @@ Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第�
 | 两者一起 | 根 `just check-toolkit` / `just test-toolkit` |
 | 文档站门禁 | `just check-docs`（构建与链接、正文、API、docstring 门禁）、`just test-docs`（再加图示、示例与参考漂移） |
 
-先跑最窄的相关检查，再跑适用的分组入口，并如实记录没有运行的项。core 的严格 mypy 与 std 的现有类型边界分开维护，合并配置不能降低 core 的严格度。
+先跑最窄的相关检查，再跑适用的分组入口，并如实记录没有运行的项。GTM/F16 系统回归在同一测试文件内复用相同配置的编译结果，每项测试仍独立构建状态、输入与参数；GTM 全套保持按文件隔离进程，避免大型后端图累积内存。根 `just pre-commit` 通过共享依赖只执行一次文档构建与静态检查，独立 `just test-docs` 保持完整覆盖。core 的严格 mypy 与 std 的现有类型边界分开维护，合并配置不能降低 core 的严格度。
 
 ## 改动约定
 

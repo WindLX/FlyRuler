@@ -112,9 +112,13 @@ check-docs:
 # 文档工具单测与完整门禁：图示裁切、真实教学源执行和 API 内容漂移。
 # 需要 Chromium 和已安装 core/std 的共享解释器。
 # 执行文档单测、图示、教学源和漂移回归。
-test-docs:
+test-docs: check-docs _test-docs-runtime
+
+# 与 check-docs 共用依赖节点，pre-commit 中不重复构建、静态检查或 API 漂移。
+# 独立 test-docs 仍先完成 check-docs；每项门禁在同一次根 just 调用中只运行一次。
+_test-docs-runtime:
     cd docs && uv run python -m unittest discover -s tests
-    cd docs && just test
+    cd docs && just _diagrams _snippets
 
 # 显式校验 proto/PX4/stick；先在各自目录 setup，环境不与根 .venv 混用。
 check-sdk:

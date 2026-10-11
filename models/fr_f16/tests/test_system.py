@@ -21,16 +21,27 @@ from fr_f16 import (
 )
 
 
-def _compile(cfg: F16Config | None = None) -> fr.CompiledModel:
-    builder = F16System.build("Root", cfg or F16Config.default())
+def _compile(cfg: F16Config) -> fr.CompiledModel:
+    builder = F16System.build("Root", cfg)
     assert isinstance(builder, fr.PyIrBuilder)
     return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
         builder, target=fr.targets.numpy
     )
 
 
-def test_compiles_with_numpy() -> None:
-    model = _compile()
+@pytest.fixture(scope="module")
+def default_model() -> fr.CompiledModel:
+    """共享编译结果；每个测试仍独立构建状态、输入和运行参数。"""
+    return _compile(F16Config.default())
+
+
+@pytest.fixture(scope="module")
+def ground_model() -> fr.CompiledModel:
+    return _compile(F16Config.default(enable_ground=True))
+
+
+def test_compiles_with_numpy(default_model: fr.CompiledModel) -> None:
+    model = default_model
     assert model.n_x == 27
     assert model.n_xdot == 26
     assert model.n_u == 31
@@ -80,9 +91,9 @@ def test_configuration_rejects_invalid_inertia_and_noise_shapes() -> None:
         F16SensorNoiseConfig(position_std=[0.1, 0.2])
 
 
-def test_initial_state_layout() -> None:
+def test_initial_state_layout(default_model: fr.CompiledModel) -> None:
     cfg = F16Config.default()
-    model = _compile(cfg)
+    model = default_model
     x0 = build_initial_state(model, cfg)
     paths = model.x.read(x0, by="path")
     np.testing.assert_allclose(paths["Root.eom::pos_ned"], cfg.initial.pos_ned)
@@ -102,9 +113,9 @@ def test_initial_state_layout() -> None:
     assert 0.0 <= paths["Root.lef::lef"][0] <= np.deg2rad(25.0)
 
 
-def test_continuous_outputs_are_finite() -> None:
+def test_continuous_outputs_are_finite(default_model: fr.CompiledModel) -> None:
     cfg = F16Config.default()
-    model = _compile(cfg)
+    model = default_model
     x0 = build_initial_state(model, cfg)
     u0 = build_input(model, cfg.initial.control)
     xdot, _, y, _ = model.continuous_fn(
@@ -118,9 +129,11 @@ def test_continuous_outputs_are_finite() -> None:
     assert outputs["Root::qbar_pa"][0] > 0.0
 
 
-def test_matches_pyf16_initial_airdata_and_coefficients() -> None:
+def test_matches_pyf16_initial_airdata_and_coefficients(
+    default_model: fr.CompiledModel,
+) -> None:
     cfg = F16Config.default()
-    model = _compile(cfg)
+    model = default_model
     x0 = build_initial_state(model, cfg)
     u0 = build_input(model, cfg.initial.control)
     _xdot, _, y, _ = model.continuous_fn(
@@ -206,9 +219,9 @@ def test_nonzero_quaternion_euler_output() -> None:
     np.testing.assert_allclose(outputs["Root::euler"], cfg.initial.euler, atol=1e-12)
 
 
-def test_discrete_step_smoke() -> None:
+def test_discrete_step_smoke(default_model: fr.CompiledModel) -> None:
     cfg = F16Config.default()
-    model = _compile(cfg)
+    model = default_model
     x0 = build_initial_state(model, cfg)
     u0 = build_input(model, cfg.initial.control)
     x, xd, y, effects = model.discrete_fn(
@@ -218,9 +231,9 @@ def test_discrete_step_smoke() -> None:
     assert y["Root::mach"][0] > 0.0
 
 
-def test_sensor_noise_changes_measurement_only() -> None:
+def test_sensor_noise_changes_measurement_only(default_model: fr.CompiledModel) -> None:
     cfg = F16Config.default()
-    model = _compile(cfg)
+    model = default_model
     x = build_initial_state(model, cfg)
     noise = np.linspace(-1.0, 1.0, 23)
     u = build_input(model, cfg.initial.control, sensor_noise=noise)
@@ -232,9 +245,11 @@ def test_sensor_noise_changes_measurement_only() -> None:
     )
 
 
-def test_wind_and_dryden_use_air_relative_motion() -> None:
+def test_wind_and_dryden_use_air_relative_motion(
+    default_model: fr.CompiledModel,
+) -> None:
     cfg = F16Config.default()
-    model = _compile(cfg)
+    model = default_model
     x = build_initial_state(model, cfg)
     nominal_u = build_input(model, cfg.initial.control)
     _, _, nominal_y, _ = model.continuous_fn(
@@ -266,9 +281,11 @@ def test_wind_and_dryden_use_air_relative_motion() -> None:
     assert np.linalg.norm(model.y.read(gust_y, by="path")["Root::wind_gust"]) > 0.0
 
 
-def test_runtime_uncertainty_changes_owned_quantities() -> None:
+def test_runtime_uncertainty_changes_owned_quantities(
+    default_model: fr.CompiledModel,
+) -> None:
     cfg = F16Config.default()
-    model = _compile(cfg)
+    model = default_model
     x = build_initial_state(model, cfg)
     u = build_input(model, cfg.initial.control)
     _, _, nominal_y, _ = model.continuous_fn(
@@ -295,9 +312,11 @@ def test_runtime_uncertainty_changes_owned_quantities() -> None:
     )
 
 
-def test_optional_ground_contact_layout_and_static_support() -> None:
+def test_optional_ground_contact_layout_and_static_support(
+    ground_model: fr.CompiledModel,
+) -> None:
     cfg = F16Config.default(enable_ground=True)
-    model = _compile(cfg)
+    model = ground_model
     assert model.n_x == 27
     assert model.n_u == 31
     assert model.n_p == 20
@@ -336,9 +355,11 @@ def test_optional_ground_contact_layout_and_static_support() -> None:
     )
 
 
-def test_ground_touchdown_short_trajectory_is_finite() -> None:
+def test_ground_touchdown_short_trajectory_is_finite(
+    ground_model: fr.CompiledModel,
+) -> None:
     cfg = F16Config.default(enable_ground=True)
-    model = _compile(cfg)
+    model = ground_model
     x = build_ground_initial_state(
         model,
         cfg,

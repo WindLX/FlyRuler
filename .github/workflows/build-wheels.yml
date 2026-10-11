@@ -139,7 +139,7 @@ jobs:
           wheel="$(find packages/fly_ruler/dist -maxdepth 1 -name '*.whl' -print -quit)"
           test -n "$wheel"
           python "${VALIDATION_ROOT}packages/fly_ruler/tests/release/verify_wheel.py" "$wheel" \
-            --out "$RUNNER_TEMP/flyruler-wheel-evidence" --python 3.12 --installer uv
+            --out "$RUNNER_TEMP/flyruler-wheel-evidence" --profile release --python 3.12 --installer uv
           if [[ "$RUNNER_OS" == Linux ]]; then
             python "${VALIDATION_ROOT}packages/fly_ruler/tests/release/verify_manylinux.py" "$wheel" \
               --out "$RUNNER_TEMP/flyruler-glibc-evidence"

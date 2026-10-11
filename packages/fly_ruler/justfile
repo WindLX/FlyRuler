@@ -121,9 +121,9 @@ _build-dev:
 
 # 验收指定本地 wheel：新环境安装、类型/模板、后端、记录回读与运行包恢复。
 # 路径相对当前目录解析；完整参数可直接调用 tests/release/verify_wheel.py --help。
-# 隔离安装并验收指定本地 Python wheel。
+# 隔离安装并验收本机 wheel；记录系统库依赖，不套用 manylinux 发布基线。
 _verify-wheel wheel:
-    {{run}} python tests/release/verify_wheel.py {{quote(absolute_path(wheel))}}
+    {{run}} python tests/release/verify_wheel.py {{quote(absolute_path(wheel))}} --profile local --python 3.12 --installer uv
 
 # 校验 PyTorch 公共接口及其集成范围；先运行 setup torch。
 check-torch:

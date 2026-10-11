@@ -48,7 +48,9 @@ just check-versions
 cd packages/fly_ruler && just build
 ```
 
-产物落在仓库根 `dist/`。注意 `just build` 用本机工具链，wheel 兼容标签由宿主 glibc 决定（本机通常是 `manylinux_2_34`），而 `just _verify-wheel` 与 `tests/release/verify_wheel.py` 强制 2.28 门槛，会报 `_core.abi3.so requires GLIBC_2.34, above 2.28`。这个门槛针对容器与 CI 产物：正式 Linux wheel 由 `maturin-action` 在 manylinux 2.28 容器中构建。需要本地复现发布 wheel 时，在 `quay.io/pypa/manylinux_2_28_x86_64` 镜像内跑同样的 Maturin 参数。
+产物落在仓库根 `dist/`。`just build` 使用本机工具链，Maturin 根据产物实际依赖选择兼容标签；本机可能生成 `manylinux_2_34`。`just _verify-wheel <wheel>` 使用 `--profile local --python 3.12 --installer uv`，隔离验收安装、加载及功能，并记录实际 GLIBC 符号要求和检查缺失动态库，不把本机产物当作正式发布候选。
+
+正式发布使用 `tests/release/verify_wheel.py --profile release`（默认模式），Linux 扩展引用的 GLIBC 符号必须不高于 2.28。CI 显式选择此模式，并在 manylinux 2.28 容器内构建：`manylinux_2_28` 承诺支持 GLIBC 2.28 及以上系统，`abi3` 只描述 Python ABI，不能代替系统动态库兼容性。引用 GLIBC 2.34 的扩展可以在较新本机正常运行，却不能履行 2.28 的发布承诺；详见 [PyPA 平台标签规范](https://packaging.python.org/en/latest/specifications/platform-compatibility-tags/#manylinux)。需要本地复现发布 wheel 时，在 `quay.io/pypa/manylinux_2_28_x86_64` 镜像内跑同样的 Maturin 参数。验收报告的 `verification_profile` 与 `maximum_glibc_allowed` 明确区分两种结果；本机验收成功不表示发布兼容性验收成功。
 
 Linux 候选的隔离安装验收记录在 `packages/fly_ruler/build/reports/python-release-final/final-evidence.json`（wheel 压缩 2,524,290 字节、安装 7,505,227 字节、128 个文件、23 个模板，sdist 328,873 字节、191 个文件；CPython 3.12/3.13/3.14 各 pip 与 uv 共六个隔离环境，并在 AlmaLinux 8 / glibc 2.28 容器内运行）。该报告只覆盖 `linux-x86_64`，macOS 与 Windows 目前只有工作流定义，尚未在托管 CI 实跑。
 

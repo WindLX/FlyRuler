@@ -12,6 +12,7 @@ import tempfile
 import tomllib
 import zipfile
 from pathlib import Path
+from typing import Literal
 
 PACKAGE = Path(__file__).resolve().parents[2]
 ACCEPTANCE = PACKAGE / "tests/release/acceptance.py"
@@ -152,7 +153,9 @@ def run_acceptance(
     return json.loads(result.stdout.splitlines()[-1])
 
 
-def native_versions(venv: Path) -> dict[str, str]:
+def native_versions(
+    venv: Path, *, profile: Literal["local", "release"] = "release"
+) -> dict[str, str]:
     artifacts = list(venv.rglob("fly_ruler_core/_core*.so"))
     evidence = {}
     import re
@@ -170,7 +173,11 @@ def native_versions(venv: Path) -> dict[str, str]:
             if versions
             else "none"
         )
-        if maximum != "none" and tuple(map(int, maximum.split("."))) > (2, 28):
+        if (
+            profile == "release"
+            and maximum != "none"
+            and tuple(map(int, maximum.split("."))) > (2, 28)
+        ):
             raise RuntimeError(f"{artifact.name} requires GLIBC_{maximum}, above 2.28")
         dependencies = subprocess.run(
             ["ldd", str(artifact)], check=True, text=True, capture_output=True
@@ -208,8 +215,11 @@ def verify(
     installers: list[str],
     skip_native: bool,
     skip_jax: bool,
+    profile: Literal["local", "release"] = "release",
 ) -> None:
     summary = inspect_wheel(wheel)
+    summary["verification_profile"] = profile
+    summary["maximum_glibc_allowed"] = "2.28" if profile == "release" else None
     reason = jax_skip_reason(skip_jax)
     if reason is not None and not skip_jax:
         print(f"skipping the [jax] verification: {reason}", file=sys.stderr)
@@ -303,7 +313,11 @@ def verify(
             basic = run_acceptance(
                 python, program, directory / "basic", "basic", "numpy", env, skip_native
             )
-            abi = native_versions(venv) if sys.platform.startswith("linux") else {}
+            abi = (
+                native_versions(venv, profile=profile)
+                if sys.platform.startswith("linux")
+                else {}
+            )
             backend = "casadi" if skip_jax else "all"
             if not skip_jax:
                 subprocess.run(
@@ -342,6 +356,12 @@ def main() -> None:
     parser.add_argument(
         "--installer", choices=("pip", "uv"), action="append", dest="installers"
     )
+    parser.add_argument(
+        "--profile",
+        choices=("local", "release"),
+        default="release",
+        help="local: host functional acceptance; release: also enforce GLIBC <= 2.28",
+    )
     parser.add_argument("--inspect-only", action="store_true")
     parser.add_argument("--skip-native", action="store_true")
     parser.add_argument("--skip-jax", action="store_true")
@@ -362,6 +382,7 @@ def main() -> None:
         args.installers or ["pip", "uv"],
         args.skip_native,
         args.skip_jax,
+        args.profile,
     )
 
 
