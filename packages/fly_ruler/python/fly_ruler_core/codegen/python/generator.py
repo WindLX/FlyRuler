@@ -38,10 +38,10 @@ from ...runtime.functions import (
 )
 from ..capabilities import PythonBackendName, validate_backend_capabilities
 from ..program import BackendProgram, ResourceMap
+from ..resources import resource_map_from_plan
 from .casadi_lowering import CasADiExpressionLowerer
 from .numpy_lowering import NumPyLikeExpressionLowerer
 from .resources import (
-    resource_map_from_plan,
     resource_template_context,
     sanitize_identifier,
 )

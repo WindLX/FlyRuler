@@ -13,6 +13,7 @@
 | 信号 | Signal、PySignal | 声明期表示一个物理量的对象，参与符号表达式，携带完整路径。 | [声明式建模](concepts/modeling.md) |
 | 多线性插值 | multilinear interpolation | 在各轴相邻节点围成的胞内，按各轴线性权重的乘积组合角点值的插值方法。 | [查表与自动微分](components/core/02-expressions.md#查表与自动微分) |
 | 插值胞 | interpolation cell | 每个坐标轴上一对相邻节点共同围成的网格区域。 | [查表与自动微分](components/core/02-expressions.md#查表与自动微分) |
+| 张量积三次样条 | tensor-product cubic spline | 在规则网格上组合各轴三次样条基函数、使域内值及前两阶导数连续的插值函数。 | [查表与自动微分](components/core/02-expressions.md#多维-cubic) |
 | 连续状态 | continuous state | 由积分器推进的状态，用 `fr.state` 声明。 | [声明式建模](concepts/modeling.md) |
 | 离散状态 | discrete state | 按步直接更新的状态，用 `fr.dstate` 与 `fr.next_step` 声明。 | [混合状态与输出时序](concepts/state-timing.md) |
 | 输入端口 | input | 块或系统接收外部量的端口，用 `fr.input` 声明；写在系统函数体里时表示根输入。 | [声明式建模](concepts/modeling.md) |

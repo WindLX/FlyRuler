@@ -462,11 +462,15 @@ class _ArtifactStore:
         )
 
         codegen_dir = Path(__file__).resolve().parent.parent / "codegen"
-        backend_paths = tuple(sorted((codegen_dir / "python").rglob("*.py"))) + tuple(
-            sorted((codegen_dir / "python" / "templates").rglob("*.jinja2"))
+        backend_paths = (
+            tuple(sorted((codegen_dir / "python").rglob("*.py")))
+            + tuple(sorted((codegen_dir / "python" / "templates").rglob("*.jinja2")))
+            + (codegen_dir / "resources.py",)
         )
         if spec.backend == "torch":
             backend_paths += (codegen_dir.parent / "runtime" / "torch.py",)
+        if spec.backend == "jax":
+            backend_paths += (codegen_dir / "jax" / "resources.py",)
         if spec.backend == "casadi":
             backend_paths += (
                 codegen_dir / "casadi" / "functions.py",

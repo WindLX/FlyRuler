@@ -1,6 +1,6 @@
 [project]
 name = "fly-ruler"
-version = "0.1.1"
+version = "0.1.2"
 description = "FlyRuler aircraft modeling and simulation core and standard library"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -47,10 +47,11 @@ exclude = [
     "tests/**",
     "examples/**",
     "build/**",
+    "benchmarks/**",
     "third-party/**",
-    "python/**/AGENTS.md",
-    "python/**/__pycache__/**",
-    "python/**/*.pyc",
+    "**/AGENTS.md",
+    "**/__pycache__/**",
+    "**/*.pyc",
 ]
 include = [
     "python/fly_ruler_core/**/*.jinja2",

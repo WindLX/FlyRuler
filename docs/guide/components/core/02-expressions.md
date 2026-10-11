@@ -19,7 +19,7 @@
 
 | 参数 | 取值 | 说明 |
 | --- | --- | --- |
-| `method` | `"linear"`（默认）、`"cubic"` | 多维插值只支持 `"linear"`，写 `"cubic"` 会被拒绝 |
+| `method` | `"linear"`（默认）、`"cubic"` | linear 为多线性；cubic 为多维 C² not-a-knot 三次样条 |
 | `n_out` | 整数 | 输出维度；省略时从 `values` 的尾部维度推断 |
 
 形状规则集中在三处：`fr.input` / `fr.state` / `fr.param` 用元组声明形状（标量写 `(1,)`），表达式运算按逐元素或线性代数规则推导形状，`fr.output` 与 `fr.effects` 在推导不出来时用 `dim` / 形状参数补齐。信号参与运算时形状必须相容，`(2,)` 与 `(1,)` 混算会走广播，`(2,)` 与 `(3,)` 会直接报错。
@@ -40,12 +40,25 @@ CasADi、JAX 和 PyTorch 都保留这种胞内混合导数。控制器如果使�
 
 编译缓存会随查表生成器的变更更新。已经保存的旧模型保留原来的计算图；要使用更新后的导数实现，请从系统声明重新编译，而不是重新加载旧产物。
 
+### 多维 cubic
+
+`cubic` 在每轴至少四个有限、严格递增的数据节点上构造张量积三次样条，支持非等距网格和多个输出。原网格节点精确插值到浮点误差，域内值、梯度和 Hessian 连续；三阶导数不保证跨样条结点连续。not-a-knot 使首两片及末两片分别属于同一三次多项式。
+
+查询坐标不裁切，表外延续该轴首末多项式片，多轴越界按张量积延拓。这个数值定义不扩大表数据的物理有效域。值及全部导数来自同一系数表示，节点和表值固定；NumPy 提供值，CasADi/SX/MX、JAX、Torch 及生成 C/native 支持相应导数图。
+
+<<< @/../packages/fly_ruler/examples/core/resources_cubic.py#cubic-declaration
+
+<<< @/../packages/fly_ruler/examples/core/resources_cubic.py#cubic-nested-ad
+
+使用 JAX 单精度时，cubic 的张量收缩显式采用 `HIGHEST` dot 精度；仍需按实际网格尺度核对一阶和二阶误差。精度由现有 JAX x64 配置或 TorchTarget dtype 选择，不自动改变全局设置。使用当前 cubic 实现需从声明重新编译；加载没有独立语义版本拒绝，字段/形状不兼容时自然报错，旧保存函数也可能继续执行。
+
 ## 边界与常见坑
 
 | 现象 | 先查什么 |
 | --- | --- |
-| `Unsupported interpolator method` | `method` 只接受 `"linear"` 与 `"cubic"`；多维网格只支持 `"linear"` |
+| `Unsupported interpolator method` | `method` 只接受 `"linear"` 与 `"cubic"` |
 | `Each interpolator grid must be a 1-D array with at least two points` | 每个网格点数组都要是一维且至少两个点 |
+| `Cubic grids require at least four finite, strictly increasing nodes` | cubic 的每轴至少四点，必须有限、严格递增且一维 |
 | `Interpolator values leading dimensions must match grid lengths` | `values.shape` 的前几维要与各维网格长度一致 |
 | `does not match values output size` | `n_out` 与 `values` 尾部维度推出的输出大小不一致 |
 | 形状对不上 | 用 `(1,)` 而不是 `1` 声明标量；检查索引与广播后的形状是否符合预期 |

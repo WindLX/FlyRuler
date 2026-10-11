@@ -516,6 +516,10 @@ export default defineConfig({
                       text: "诊断与开发验证",
                       link: "/dev/components/core/12-diagnostics-verification",
                     },
+                    {
+                      text: "插值性能基准",
+                      link: "/dev/components/core/13-interpolation-benchmarks",
+                    },
                   ],
                 },
               ],

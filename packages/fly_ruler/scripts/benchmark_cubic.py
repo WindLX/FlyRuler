@@ -1,0 +1,425 @@
+"""比较真实 GTM、Aero 导数及规则大表的 linear/cubic 成本。
+
+运行：uv run --no-sync python packages/fly_ruler/scripts/benchmark_cubic.py
+--case gtm --method cubic --target native --output build/cubic/gtm-cubic.json。
+每组用独立进程和产物目录，记录冷编译、热调用、轨迹及进程/编译器峰值内存。
+JAX 显式使用 --target jax --platform cpu|gpu --precision float32|float64。
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.metadata
+import json
+import os
+import platform
+import resource
+from collections.abc import Callable
+from pathlib import Path
+from statistics import median
+from time import perf_counter
+from typing import Literal, cast
+
+import casadi as ca
+import fly_ruler_core as fr
+import numpy as np
+from fr_gtm import GTMConfig, GTMSystem
+from fr_gtm.blocks.aero import Aero
+
+
+def table_system(method: str, dimension: int) -> fr.PyIrBuilder:
+    """构造含表值及公开 Jacobian 的三输出测试系统。"""
+    sizes = (32, 27, 4, 6)[:dimension]
+    grids = [np.linspace(0.0, 1.0, n) ** 1.15 for n in sizes]
+    mesh = np.stack(np.meshgrid(*grids, indexing="ij"), axis=-1)
+    values = np.stack(
+        [
+            np.sin(mesh[..., 0] + 2 * mesh[..., 1]) + np.prod(mesh, axis=-1),
+            np.sum(mesh**3, axis=-1) + np.prod(mesh, axis=-1),
+            1 + np.prod(mesh, axis=-1),
+        ],
+        axis=-1,
+    )
+
+    @fr.block
+    def Table() -> None:
+        q = fr.input("q", dimension)
+        table = fr.resource.interpolator("table", grids, values, method=method, n_out=3)
+        fr.output("value", table(*[q[i] for i in range(dimension)]))
+
+    @fr.system
+    def System() -> None:
+        q = fr.input("query", dimension)
+        table = Table("table")
+        q >> table.q
+        fr.export(value=table.value, gain=fr.jacobian(output=table.value, wrt=table.q))
+
+    return System.build("Root")
+
+
+def aero_system(cfg: GTMConfig) -> fr.PyIrBuilder:
+    """用真实 Aero 组合求气动力/力矩对舵面的效能。"""
+
+    @fr.system
+    def System() -> None:
+        q = fr.input("query", 6)
+        aero = Aero("aero", cfg)
+        q[:3] >> aero.velocity
+        q[3:] >> aero.surfaces
+        fr.math.vector([0.0, 0.0, -1000.0]) >> aero.position
+        fr.math.vector([1.0, 0.0, 0.0, 0.0]) >> aero.quat
+        fr.math.vector([0.02, 0.03, 0.04]) >> aero.omega_body
+        fr.math.vector([0.0, 0.0, 0.0]) >> aero.wind_uvw
+        fr.math.vector([0.0, 0.0, 0.0]) >> aero.wind_omega
+        loads = fr.math.concatenate([aero.force, aero.moment])
+        gain = fr.math.concatenate(
+            [
+                fr.jacobian(output=aero.force, wrt=aero.surfaces),
+                fr.jacobian(output=aero.moment, wrt=aero.surfaces),
+            ]
+        )
+        fr.export(value=loads, gain=gain)
+
+    return System.build("Root")
+
+
+def measure[ArrayT](
+    model: fr.CompiledModel[ArrayT],
+    cfg: GTMConfig,
+    case: str,
+    iterations: int,
+    steps: int,
+    query: fr.NumpyArray,
+) -> dict[str, object]:
+    """固定输入热调用与实际连续轨迹分别计时，排除记录器 I/O。"""
+    x = (
+        model.x.build(
+            {
+                "Root.eom::pos_ned": [0.0, 0.0, -1000.0],
+                "Root.eom::vel_body": [100.0, 0.0, 0.0],
+                "Root.eom::quat": [1.0, 0.0, 0.0, 0.0],
+                "Root.engine::lag_state": cfg.engine.lag.trim_state(40.0),
+            }
+        )
+        if case == "gtm"
+        else model.x.build()
+    )
+    xd = model.xd.build()
+    u = (
+        model.u.build({"Root::u": [0.0, 0.0, 0.0, 40.0]})
+        if case == "gtm"
+        else model.u.build({"Root::query": query})
+    )
+    p = model.p.default()
+    function = model.discrete_fn if case == "gtm" else model.continuous_fn
+    for _ in range(10):
+        function(0.0, x, xd, u, p)
+    samples = []
+    for _ in range(5):
+        started = perf_counter()
+        for _ in range(iterations):
+            function(0.0, x, xd, u, p)
+        samples.append((perf_counter() - started) / iterations)
+    result: dict[str, object] = {
+        "hot_call_s": median(samples),
+        "hot_samples_s": samples,
+    }
+    if case == "gtm":
+        started = perf_counter()
+        for step in range(steps):
+            x, xd, _, _ = model.discrete_fn(step * 0.01, x, xd, u, p)
+        result["trajectory_s"] = perf_counter() - started
+        final = model.to_numpy(x).reshape(-1)
+        if not np.all(np.isfinite(final)):
+            raise ValueError("GTM trajectory produced nonfinite states")
+        result["final_state"] = final.tolist()
+    return result
+
+
+def main() -> None:
+    """运行一组独立进程基准并保存 JSON。"""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", choices=["gtm", "aero", "table"], default="gtm")
+    parser.add_argument("--method", choices=["linear", "cubic"], default="linear")
+    parser.add_argument(
+        "--target", choices=["casadi", "native", "jax"], default="native"
+    )
+    parser.add_argument("--platform", choices=["cpu", "gpu"], default="cpu")
+    parser.add_argument(
+        "--precision", choices=["float32", "float64"], default="float64"
+    )
+    parser.add_argument("--dimension", type=int, choices=[3, 4], default=4)
+    parser.add_argument("--batch", type=int, default=256)
+    parser.add_argument("--iterations", type=int, default=1000)
+    parser.add_argument("--steps", type=int, default=100)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.target == "jax" and args.case == "gtm":
+        parser.error("JAX batch measurements support --case table or aero")
+    if args.batch < 1 or args.iterations < 1 or args.steps < 1:
+        parser.error("batch, iterations and steps must be positive")
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    cfg = GTMConfig.default()
+    cfg.aero.interpolation_method = cast(Literal["linear", "cubic"], args.method)
+    started = perf_counter()
+    builder = (
+        GTMSystem.build("Root", cfg)
+        if args.case == "gtm"
+        else aero_system(cfg)
+        if args.case == "aero"
+        else table_system(str(args.method), int(args.dimension))
+    )
+    result: dict[str, object] = {
+        "case": str(args.case),
+        "method": str(args.method),
+        "target": str(args.target),
+        "build_s": perf_counter() - started,
+        "platform": platform.platform(),
+        "python_version": platform.python_version(),
+        "cpu_affinity": sorted(os.sched_getaffinity(0)),
+        "casadi_version": importlib.metadata.version("casadi"),
+    }
+    query: fr.NumpyArray = np.asarray(
+        np.array([99.0, 3.0, 8.0, 2.31, 0.4, 0.3])
+        if args.case == "aero"
+        else np.arange(int(args.dimension)) * 0.1 + 0.31,
+        dtype=np.float64,
+    )
+    compiler = fr.Compiler(
+        fr.CompilerSpec(
+            artifact_dir=output.parent / (output.stem + "-artifacts"),
+            cache_policy="rebuild",
+            integrator="rk4",
+            dt=0.01,
+        )
+    )
+    started = perf_counter()
+    if args.target == "jax":
+        fr.configure_jax_runtime(
+            fr.JaxRuntimePolicy(
+                platforms=("cpu",) if args.platform == "cpu" else None,
+                enable_x64=args.precision == "float64",
+                preallocate=False,
+            )
+        )
+        import jax
+        import jax.numpy as jnp
+
+        if args.platform == "gpu":
+            cast(Callable[[str, object], None], jax.config.update)(
+                "jax_default_device", jax.devices("gpu")[0]
+            )
+
+        model = compiler.compile(builder, target=fr.targets.jax)
+        result["cold_compile_s"] = perf_counter() - started
+        e = jnp.zeros(0)
+        parameters = model.p.default()
+
+        def evaluate(q: fr.JaxArray) -> fr.JaxArray:
+            named = model.y.read(
+                model.continuous_fn(0.0, e, e, q, parameters).y, by="path"
+            )
+            return named["Root::gain"]
+
+        points = jnp.asarray(
+            query[None, :]
+            + np.random.default_rng(7).uniform(
+                -0.05, 0.05, (int(args.batch), query.size)
+            )
+        )
+        direction = jnp.ones(query.size)
+        evaluate_batch = jax.jit(
+            jax.vmap(lambda q: jax.jvp(evaluate, (q,), (direction,)))
+        )
+        started = perf_counter()
+        cast(fr.JaxArray, evaluate_batch(points)[0]).block_until_ready()
+        result["jax_first_call_s"] = perf_counter() - started
+        for _ in range(10):
+            cast(fr.JaxArray, evaluate_batch(points)[0]).block_until_ready()
+        times = []
+        for _ in range(5):
+            started = perf_counter()
+            for _ in range(int(args.iterations)):
+                cast(fr.JaxArray, evaluate_batch(points)[0]).block_until_ready()
+            times.append((perf_counter() - started) / int(args.iterations))
+        result.update(
+            hot_batch_s=median(times),
+            hot_batch_samples_s=times,
+            hot_per_row_s=median(times) / int(args.batch),
+            batch=int(args.batch),
+            precision=str(args.precision),
+            jax_version=jax.__version__,
+            device=str(points.device),
+        )
+        result["gain"] = np.asarray(
+            jax.device_get(evaluate(jnp.asarray(query)))
+        ).tolist()
+        result["gain_jvp"] = np.asarray(
+            jax.device_get(jax.jvp(evaluate, (jnp.asarray(query),), (direction,))[1])
+        ).tolist()
+
+        def value(q: fr.JaxArray) -> fr.JaxArray:
+            return model.y.read(
+                model.continuous_fn(0.0, e, e, q, parameters).y, by="path"
+            )["Root::value"]
+
+        # 独立于热调用计时，记录完整二阶导数用于 FP32/FP64 对照。
+        probes = [query]
+        if args.case == "table":
+            grids = [
+                np.linspace(0.0, 1.0, n) ** 1.15
+                for n in (32, 27, 4, 6)[: int(args.dimension)]
+            ]
+            probes.extend(
+                [
+                    np.asarray([grid[2] for grid in grids]),
+                    np.asarray([-0.1, 1.1, -0.1, 1.1][: int(args.dimension)]),
+                ]
+            )
+        accuracy = jax.jit(
+            jax.vmap(lambda q: (value(q), evaluate(q), jax.jacfwd(evaluate)(q)))
+        )(jnp.asarray(np.stack(probes)))
+        result["accuracy_points"] = np.stack(probes).tolist()
+        for name, array in zip(
+            ("values", "gradients", "hessians"), accuracy, strict=True
+        ):
+            result[name] = np.asarray(jax.device_get(array)).tolist()
+        memory_stats = jax.devices(str(args.platform))[0].memory_stats()
+        if memory_stats is not None:
+            result["device_memory_stats"] = memory_stats
+    else:
+        symbolic = compiler.compile(builder, target=fr.targets.casadi)
+        runtime = (
+            compiler.convert(symbolic, target=fr.targets.NativeTarget())
+            if args.target == "native"
+            else symbolic
+        )
+        result["cold_compile_s"] = perf_counter() - started
+        if isinstance(runtime, fr.NativeModel):
+            result.update(
+                measure(
+                    runtime,
+                    cfg,
+                    str(args.case),
+                    int(args.iterations),
+                    int(args.steps),
+                    query,
+                )
+            )
+        else:
+            result.update(
+                measure(
+                    runtime,
+                    cfg,
+                    str(args.case),
+                    int(args.iterations),
+                    int(args.steps),
+                    query,
+                )
+            )
+        if args.case != "gtm":
+            q = ca.SX.sym("query", query.size)
+            empty = ca.SX.zeros(0, 1)
+            named = symbolic.sx.y.read(
+                symbolic.sx.continuous_fn(
+                    0.0, empty, empty, q, ca.SX(symbolic.p.default())
+                ).y,
+                by="path",
+            )
+            gain = named["Root::gain"]
+            derivative = ca.jtimes(gain, q, ca.DM.ones(query.size))
+            outputs = [gain, derivative]
+            started = perf_counter()
+            if args.target == "native":
+                evaluator = ca.Function(
+                    "gain_jvp_native",
+                    [q],
+                    outputs,
+                    {
+                        "jit": True,
+                        "jit_options": {
+                            "directory": str(output.parent) + "/",
+                            "flags": ["-O3"],
+                        },
+                    },
+                )
+            else:
+                evaluator = ca.Function("gain_jvp", [q], outputs)
+            result["gain_jvp_compile_s"] = perf_counter() - started
+            point = ca.DM(query)
+            for _ in range(10):
+                evaluator(point)
+            times = []
+            for _ in range(5):
+                started = perf_counter()
+                for _ in range(int(args.iterations)):
+                    evaluator(point)
+                times.append((perf_counter() - started) / int(args.iterations))
+            gain_value, jvp_value = evaluator(point)
+            if not np.all(np.isfinite(np.asarray(jvp_value))):
+                raise ValueError("nonfinite outer derivative")
+            result.update(
+                gain_jvp_hot_s=median(times),
+                gain_jvp_hot_samples_s=times,
+                gain=np.asarray(gain_value).tolist(),
+                gain_jvp=np.asarray(jvp_value).tolist(),
+            )
+            # 值单独计时，避免把公开系统同时导出的 gain 成本算作纯查表。
+            started = perf_counter()
+            value_evaluator = ca.Function(
+                "value_only",
+                [q],
+                [named["Root::value"]],
+                {
+                    "jit": True,
+                    "jit_options": {
+                        "directory": str(output.parent) + "/",
+                        "flags": ["-O3"],
+                    },
+                }
+                if args.target == "native"
+                else {},
+            )
+            result["value_compile_s"] = perf_counter() - started
+            for _ in range(10):
+                value_evaluator(point)
+            times = []
+            for _ in range(5):
+                started = perf_counter()
+                for _ in range(int(args.iterations)):
+                    value_evaluator(point)
+                times.append((perf_counter() - started) / int(args.iterations))
+            result["value_only_hot_s"] = median(times)
+            result["value_only_hot_samples_s"] = times
+        started = perf_counter()
+        cached = fr.Compiler(
+            fr.CompilerSpec(
+                artifact_dir=compiler.spec.artifact_dir, integrator="rk4", dt=0.01
+            )
+        ).compile(
+            builder,
+            target=fr.targets.NativeTarget()
+            if args.target == "native"
+            else fr.targets.casadi,
+        )
+        result["cache_load_s"] = perf_counter() - started
+        result["cache_hit"] = cached.artifact is not None and cached.artifact.cache_hit
+        if runtime.artifact is not None:
+            result["artifact_bytes"] = sum(
+                p.stat().st_size
+                for p in runtime.artifact.path.rglob("*")
+                if p.is_file()
+            )
+    result["process_peak_rss_bytes"] = (
+        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+    )
+    result["compiler_child_peak_rss_bytes"] = (
+        resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024
+    )
+    output.write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps(result, indent=2), flush=True)
+
+
+if __name__ == "__main__":
+    main()

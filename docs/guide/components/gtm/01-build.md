@@ -31,6 +31,8 @@ time_constant_s = 1.5
 
 原模型使用 `model = "second_order"`，可设置 `time_scale = 1.0`。选择模型和修改时间常数后需要重新构建、编译；它们不是运行时输入。
 
+连续反馈组合可使用公开的 [`EngineLoads`](/api/gtm/blocks/engine#engineloads)：由外部滞后块提供当前 `effective_throttle`，再接入 `omega_body`、`pressure_ratio` 与 `qbar`，输出当前 `force` 和 `moment`。这个块复用 `Engine` 的载荷公式，不拥有状态或油门命令。将滞后状态与载荷分开声明，使当前载荷的因果关系明确；调用方须保留所选发动机滞后及命令限幅。
+
 一阶模型的 `Root.engine::lag_state` 只有一个有效油门状态，整机状态/切空间维数为 25/24；原二阶模型有两个内部状态，维数为 26/25。两者的输入、参数和输出布局相同。初始化时把构建模型所用的同一份 `cfg` 传给 `build_initial_state` 或 `build_ground_initial_state`，并通过命名布局读取状态，不依赖固定下标。
 
 ## 选择尺度与构型
@@ -101,6 +103,7 @@ time_constant_s = 1.5
 | 尺度与构型是编译期的 | `is_fullscale` 与 `mode` 参与气动表派生，运行时改不了，要靠 `p` 加不确定性走 |
 | 默认构型没有起落架 | 需要地面接触时传 `enable_ground=True`，否则 `ground_*` 输出与 `Root::ground_*` 路径都不存在 |
 | 油门不是作动器通道 | `ActuatorConfig` 只描述三个舵面；给初值时油门交给 `build_initial_state(..., throttle=...)` 或直接写 `Root.engine::lag_state` |
+| 气动插值选择 | `cfg.aero.interpolation_method` 默认 `"linear"`；显式 `"cubic"` 使用统一 C² 样条，设定后重新编译 |
 | 气动表来自包内资源 | 默认表在 `models/fr_gtm/src/fr_gtm/data/aero_tables.npz`，换表要经 `aero.data_path` 并重新编译 |
 | 对外用度、块内用弧度 | 舵面与气流角对外是度，稳态风与 Dryden 内部消费弧度 |
 | 尺度切换要重新配平 | 缩比模型与全尺寸模型的配平点不同，切换后重新跑 `just example-trim` |

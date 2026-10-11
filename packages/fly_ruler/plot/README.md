@@ -11,7 +11,7 @@ Web 界面与数据 API，用于浏览、筛选和绘制仿真输出的 Parquet 
 curl -fsSL https://github.com/WindLX/FlyRuler/releases/latest/download/install-plot.sh | sh
 
 # 指定版本或自定义目录；--version 使用 Release tag
-sh scripts/install.sh --version v0.1.1 --dir ~/.local/bin
+sh scripts/install.sh --version v0.1.2 --dir ~/.local/bin
 
 # 从本地源码树安装：--source 指向仓库根、包目录或本目录
 # 优先用已构建的 bin/fr-plot，缺失时执行 just build；--no-build 表示缺失即报错

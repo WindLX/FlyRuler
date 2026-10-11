@@ -8,9 +8,12 @@ weights, rather than the ND linear plugin's derivative implementation.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import product
 from math import prod
 
 import casadi as ca
+import numpy as np
+from numpy.typing import ArrayLike
 
 
 def build_linear_interpolant(
@@ -101,6 +104,102 @@ def build_linear_interpolant(
         ]
     )
     return ca.Function(name, [point], [result])
+
+
+def build_cubic_interpolant(
+    name: str,
+    breaks: Sequence[Sequence[float]],
+    basis: Sequence[ArrayLike],
+    coefficients: ArrayLike,
+    grid_sizes: Sequence[int],
+    n_out: int,
+) -> ca.Function:
+    """用紧凑系数和局部 Horner 构造可嵌套 SX/MX 求导的样条。
+
+    Args:
+        name: CasADi 函数名。
+        breaks: 各轴非退化 knot span 的边界。
+        basis: 每轴四个局部基函数的升幂系数。
+        coefficients: 统一系数张量，或其行主序展平。
+        grid_sizes: 原始数据网格的各轴节点数。
+        n_out: 输出通道数。
+
+    Returns:
+        支持 SX/MX 调用、首末片外推、序列化与 C 生成的函数。
+    """
+    point = ca.MX.sym(name + "_point", len(breaks))
+    starts: list[ca.MX] = []
+    weights: list[list[ca.MX]] = []
+    for axis, (raw_breaks, raw_basis) in enumerate(zip(breaks, basis, strict=True)):
+        nodes = np.asarray(raw_breaks, dtype=float).reshape(-1)
+        polynomials = np.asarray(raw_basis, dtype=float).reshape(-1, 4, 4)
+        coordinate = ca.interpolant(
+            f"{name}_axis_{axis}", "linear", [nodes.tolist()], list(range(nodes.size))
+        )(point[axis])
+        index = ca.fmin(ca.fmax(ca.floor(coordinate), 0), nodes.size - 2)
+        starts.append(index)
+        metadata = np.column_stack(
+            (nodes[:-1], 1.0 / np.diff(nodes), polynomials.reshape(-1, 16))
+        )
+        if metadata.shape[0] == 1:
+            metadata = np.repeat(metadata, 2, axis=0)
+        # 整数索引的导数由 floor 自然截断。不要使用 is_diff_in=False：
+        # CasADi 3.8.1 的 SX 嵌套 AD 会因此产生 NaN。
+        selected = ca.interpolant(
+            f"{name}_basis_{axis}",
+            "linear",
+            [list(range(metadata.shape[0]))],
+            metadata.reshape(-1).tolist(),
+            {"lookup_mode": ["exact"]},
+        )(index)
+        u = (point[axis] - selected[0]) * selected[1]
+        weights.append(
+            [
+                (
+                    (selected[5 + 4 * i] * u + selected[4 + 4 * i]) * u
+                    + selected[3 + 4 * i]
+                )
+                * u
+                + selected[2 + 4 * i]
+                for i in range(4)
+            ]
+        )
+    tensor = np.asarray(coefficients, dtype=float).reshape((*grid_sizes, n_out))
+    columns = np.stack(
+        [tensor[..., output].flatten(order="F") for output in range(n_out)], axis=1
+    )
+    gather = ca.interpolant(
+        name + "_coefficients",
+        "linear",
+        [list(range(prod(grid_sizes)))],
+        columns.reshape(-1).tolist(),
+        {"lookup_mode": ["exact"]},
+    )
+    strides: list[int] = []
+    stride = 1
+    for size in grid_sizes:
+        strides.append(stride)
+        stride *= size
+    base = sum(index * stride for index, stride in zip(starts, strides, strict=True))
+    offsets = [
+        sum(offset * stride for offset, stride in zip(offsets, strides, strict=True))
+        for offsets in product(range(4), repeat=len(breaks))
+    ]
+    # 显式 map 与一次向量索引加法，避免 MX 解释器逐列分派读取调用。
+    # map 的依赖同样进入序列化及生成 C，不复制整张系数表到工作区。
+    patch = gather.map(len(offsets))(base + ca.DM(offsets).T)
+    for axis in reversed(range(len(breaks))):
+        patch = ca.horzcat(
+            *[
+                sum(patch[:, 4 * block + i] * weights[axis][i] for i in range(4))
+                for block in range(patch.size2() // 4)
+            ]
+        )
+    # 保留 MX 调用边界，让 AD 在展开标量图之前消除 floor 索引的零种子。
+    # 提前 expand 到 SX 会为每个系数读取生成无用的 forward 调用；高阶
+    # AD 再次复制这些读取。never_inline 仍支持 SX 调用及自包含 C 生成。
+    # 查询维度远小于系数数目，固定 forward AD 避免反向扫过常量表。
+    return ca.Function(name, [point], [patch], {"never_inline": True, "ad_weight": 0})
 
 
 __all__: list[str] = []

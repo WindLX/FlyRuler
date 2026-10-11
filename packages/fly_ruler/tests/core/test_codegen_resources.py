@@ -88,8 +88,8 @@ def _make_interpolator_system(method: str = "linear") -> fr.PyIrBuilder:
         alpha = fr.input("alpha", (1,))
         cl_table = fr.resource.interpolator(
             name="cl",
-            grid_points=[np.array([0.0, 1.0, 2.0])],
-            values=np.array([10.0, 20.0, 30.0]),
+            grid_points=[np.arange(4 if method == "cubic" else 3, dtype=float)],
+            values=10.0 + 10.0 * np.arange(4 if method == "cubic" else 3),
             method=method,
         )
         fr.output("cl", cl_table(alpha))

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from itertools import product
 from typing import cast
 
 import numpy as np
 
-from ..._core import PyCompiledPlan
 from ...payloads import PAYLOADS
-from ..program import ResourceMap
 from .casadi_lowering import CasADiExpressionLowerer
 from .numpy_lowering import NumPyLikeExpressionLowerer
 
@@ -29,18 +28,6 @@ def sanitize_identifier(name: str) -> str:
     return _SANITIZE_RE.sub("_", name)
 
 
-def resource_map_from_plan(plan: PyCompiledPlan) -> ResourceMap:
-    """从 Rust 的 `PyCompiledPlan` 读出规范化后的资源 payload 映射。
-
-    Args:
-        plan: 已编译的模型计划。
-
-    Returns:
-        资源路径到 payload 字典的映射，供生成代码按引用加载。
-    """
-    return dict(plan.resources)
-
-
 def resource_template_context(
     resource_map: Mapping[str, Mapping[str, object]] | None,
     *,
@@ -50,7 +37,8 @@ def resource_template_context(
     """把资源规格转换成 `resource_init.jinja2` 可用的上下文项。
 
     逐项校验插值网格与值的形状，再交给 lowering 生成网格与取值表达式。CasADi
-    分支按输出通道拆成 Fortran 序标量表，其余后端输出紧凑的角点选择器。
+    linear 分支按输出通道拆成 Fortran 序标量表，其余后端输出角点选择器；
+    cubic 分支仅传递统一的系数及局部基函数，不在恢复阶段重新拟合。
 
     Args:
         resource_map: 资源路径到 payload 的映射；为 `None` 时不生成任何项。
@@ -61,8 +49,7 @@ def resource_template_context(
         每个资源一项的模板上下文列表。
 
     Raises:
-        ValueError: 资源缺少插值网格、多维插值使用非 linear 方法，
-            或 values 的前导形状与网格不匹配。
+        ValueError: 资源缺少网格或 values 前导形状不匹配。
     """
     resources: list[dict[str, object]] = []
     for path, data in (resource_map or {}).items():
@@ -74,10 +61,6 @@ def resource_template_context(
         ]
         if not grid_arrs:
             raise ValueError(f"Resource {path!r}: missing interpolation grid")
-        if len(grid_arrs) > 1 and method != "linear":
-            raise ValueError(
-                f"Resource {path!r}: ND interpolation only supports linear method"
-            )
         values_arr = np.asarray(PAYLOADS.resolve(values_raw), dtype=float)
         grid_shape = tuple(grid.size for grid in grid_arrs)
         if values_arr.shape[: len(grid_arrs)] != grid_shape:
@@ -88,6 +71,39 @@ def resource_template_context(
         n_out = int(values_grid.shape[-1])
         safe_name = sanitize_identifier(path)
         function_base = re.sub(r"_+", "_", f"fr_{safe_name}")
+        if method == "cubic":
+            breaks = cast(Sequence[object], data["cubic_breaks"])
+            basis = cast(Sequence[object], data["cubic_basis"])
+            resources.append(
+                {
+                    "path": path,
+                    "safe_name": safe_name,
+                    "method": method,
+                    "function_name": function_base,
+                    "ndim": len(grid_arrs),
+                    "n_out": n_out,
+                    "grid_sizes": list(grid_shape),
+                    "dimensions": list(range(len(grid_arrs))),
+                    "reverse_dimensions": list(reversed(range(len(grid_arrs)))),
+                    "breaks": [lowering.resource_array(g) for g in breaks],
+                    "span_counts": [
+                        int(np.asarray(PAYLOADS.resolve(g)).size - 1) for g in breaks
+                    ],
+                    "basis": [lowering.resource_array(g) for g in basis],
+                    "coefficients": lowering.resource_array(
+                        data["coefficients"],
+                        reshape=repr((*grid_shape, n_out)),
+                        inline_value=np.asarray(
+                            PAYLOADS.resolve(data["coefficients"]), dtype=float
+                        )
+                        .reshape((*grid_shape, n_out))
+                        .tolist(),
+                    ),
+                    "support_offsets": list(product(range(4), repeat=len(grid_arrs))),
+                    "patch_shape": repr((*(4 for _ in grid_arrs), n_out)),
+                }
+            )
+            continue
         grid_exprs = [lowering.resource_array(g, reshape="-1") for g in grid_raw]
         values_expr = lowering.resource_array(
             values_raw,

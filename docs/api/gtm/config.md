@@ -133,6 +133,7 @@ class AeroConfig(BaseModel)
 | --- | --- | --- |
 | <code>data_path</code> | <code>str \| None</code> | 可选的 <code>aero_tables.npz</code> 路径或其所在目录；为 <code>None</code> 时 使用包内资源。 |
 | <code>tables</code> | <code>AeroTableResources</code> | 经过校验的冻结气动表资源。 |
+| <code>interpolation_method</code> | <code>Literal['linear', 'cubic']</code> | 编译期统一插值方法；默认 linear，cubic 显式启用。 |
 | <code>control_surfaces</code> | <code>ControlSurfacesConfig</code> | 舵面展向力臂。 |
 | <code>dynamic_derivatives</code> | <code>DynamicDerivativesConfig</code> | Kalviste 动导参考长度。 |
 | <code>force_moment</code> | <code>AeroForceMomentConfig</code> | 参考面积/长度与气动中心偏置。 |
@@ -149,7 +150,7 @@ class AeroConfig(BaseModel)
 data_path: str | None = None
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:664`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:665`
 
 <a id="aeroconfig-tables"></a>
 
@@ -159,7 +160,17 @@ data_path: str | None = None
 tables: AeroTableResources
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:665`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:666`
+
+<a id="aeroconfig-interpolation_method"></a>
+
+#### `interpolation_method`
+
+```python
+interpolation_method: Literal['linear', 'cubic'] = 'linear'
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:667`
 
 <a id="aeroconfig-control_surfaces"></a>
 
@@ -169,7 +180,7 @@ tables: AeroTableResources
 control_surfaces: ControlSurfacesConfig = ControlSurfacesConfig()
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:666`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:668`
 
 <a id="aeroconfig-dynamic_derivatives"></a>
 
@@ -179,7 +190,7 @@ control_surfaces: ControlSurfacesConfig = ControlSurfacesConfig()
 dynamic_derivatives: DynamicDerivativesConfig = DynamicDerivativesConfig()
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:669`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:671`
 
 <a id="aeroconfig-force_moment"></a>
 
@@ -189,7 +200,7 @@ dynamic_derivatives: DynamicDerivativesConfig = DynamicDerivativesConfig()
 force_moment: AeroForceMomentConfig = AeroForceMomentConfig()
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:672`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:674`
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:648`
 
@@ -1148,7 +1159,7 @@ class GTMConfig(BaseModel)
 is_fullscale: bool = True
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:697`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:699`
 
 <a id="gtmconfig-mode"></a>
 
@@ -1158,7 +1169,7 @@ is_fullscale: bool = True
 mode: Mode = Mode.NORMAL
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:698`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:700`
 
 <a id="gtmconfig-aircraft"></a>
 
@@ -1168,7 +1179,7 @@ mode: Mode = Mode.NORMAL
 aircraft: AircraftConfig = _build_aircraft_config(True)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:699`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:701`
 
 <a id="gtmconfig-wind"></a>
 
@@ -1178,7 +1189,7 @@ aircraft: AircraftConfig = _build_aircraft_config(True)
 wind: WindConfig = WindConfig()
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:702`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:704`
 
 <a id="gtmconfig-ground"></a>
 
@@ -1188,7 +1199,7 @@ wind: WindConfig = WindConfig()
 ground: GroundContactConfig = _build_ground_config(True, _build_aircraft_config(True))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:703`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:705`
 
 <a id="gtmconfig-uncertainty"></a>
 
@@ -1198,7 +1209,7 @@ ground: GroundContactConfig = _build_ground_config(True, _build_aircraft_config(
 uncertainty: UncertaintyConfig = _build_uncertainty_config(_build_aircraft_config(True))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:706`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:708`
 
 <a id="gtmconfig-engine"></a>
 
@@ -1208,7 +1219,7 @@ uncertainty: UncertaintyConfig = _build_uncertainty_config(_build_aircraft_confi
 engine: EngineConfig = _build_engine_config(True, _build_aircraft_config(True))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:709`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:711`
 
 <a id="gtmconfig-actuator"></a>
 
@@ -1218,7 +1229,7 @@ engine: EngineConfig = _build_engine_config(True, _build_aircraft_config(True))
 actuator: ActuatorConfig = _build_actuator_config(True)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:712`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:714`
 
 <a id="gtmconfig-aero"></a>
 
@@ -1228,7 +1239,7 @@ actuator: ActuatorConfig = _build_actuator_config(True)
 aero: AeroConfig = _build_aero_config(_build_aircraft_config(True))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:715`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:717`
 
 <a id="gtmconfig-sensor"></a>
 
@@ -1238,7 +1249,7 @@ aero: AeroConfig = _build_aero_config(_build_aircraft_config(True))
 sensor: SensorConfig = _build_sensor_config(True)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:718`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:720`
 
 <a id="gtmconfig-default"></a>
 
@@ -1271,7 +1282,7 @@ from fr_gtm import GTMConfig, Mode
 cfg = GTMConfig.default(is_fullscale=True, mode=Mode.NORMAL)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:720`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:722`
 
 <a id="gtmconfig-from_toml"></a>
 
@@ -1305,9 +1316,9 @@ def from_toml(path: str | Path) -> 'GTMConfig'
 >
 > `aero.data_path` 的相对路径按 TOML 文件所在目录解析；修改 `aircraft` 小节会重新派生发动机、不确定性与气动表配置。
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:767`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:769`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:675`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:677`
 
 <a id="mode"></a>
 

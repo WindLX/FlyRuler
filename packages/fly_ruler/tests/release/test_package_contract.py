@@ -17,7 +17,11 @@ VERSION = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8")
 
 
 def write_wheel(
-    path: Path, *, include_tool: bool = False, version: str = VERSION
+    path: Path,
+    *,
+    include_tool: bool = False,
+    version: str = VERSION,
+    omit_resource: str | None = None,
 ) -> Path:
     dist_info = f"fly_ruler-{version}.dist-info"
     with zipfile.ZipFile(path, "w") as archive:
@@ -33,6 +37,13 @@ def write_wheel(
         archive.writestr("fly_ruler_core/_core.pyi", "\n")
         for index in range(23):
             archive.writestr(f"fly_ruler_core/template_{index}.jinja2", "{{ value }}\n")
+        for resource in (
+            "fly_ruler_core/codegen/resources.py",
+            "fly_ruler_core/codegen/jax/resources.py",
+            "fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
+        ):
+            if resource != omit_resource:
+                archive.writestr(resource, "\n")
         if include_tool:
             archive.writestr(f"fly_ruler-{version}.data/scripts/fr-graph", b"tool")
     return path
@@ -55,6 +66,10 @@ def test_maturin_metadata_selects_python_core_and_std_only() -> None:
         "tests/**",
         "examples/**",
         "build/**",
+        "benchmarks/**",
+        "**/AGENTS.md",
+        "**/__pycache__/**",
+        "**/*.pyc",
         "third-party/**",
     ):
         assert path in excluded
@@ -68,7 +83,7 @@ def test_wheel_inspection_accepts_core_std_payload(tmp_path: Path) -> None:
         tmp_path / f"fly_ruler-{VERSION}-cp312-cp312-manylinux_2_28_x86_64.whl"
     )
     evidence = inspect_wheel(wheel)
-    assert evidence["templates"] == 23
+    assert evidence["templates"] == 24
     assert evidence["wheel"] == wheel.name
 
 
@@ -94,6 +109,9 @@ def write_sdist(path: Path, *, include_tool: bool = False) -> Path:
         "python/fly_ruler_core/py.typed",
         "python/fly_ruler_std/__init__.py",
         "python/fly_ruler_std/py.typed",
+        "python/fly_ruler_core/codegen/resources.py",
+        "python/fly_ruler_core/codegen/jax/resources.py",
+        "python/fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
     )
     with tarfile.open(path, "w:gz") as archive:
         for name in files:
@@ -118,13 +136,29 @@ def test_sdist_inspection_accepts_core_sources_and_rejects_tools(
 ) -> None:
     clean_sdist = write_sdist(tmp_path / "fly_ruler-0.1.0.tar.gz")
     evidence = inspect_sdist(clean_sdist)
-    assert evidence["templates"] == 23
+    assert evidence["templates"] == 24
 
     tool_sdist = write_sdist(
         tmp_path / "fly_ruler-with-tool-0.1.0.tar.gz", include_tool=True
     )
     with pytest.raises(RuntimeError, match="excluded tools"):
         inspect_sdist(tool_sdist)
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "fly_ruler_core/codegen/resources.py",
+        "fly_ruler_core/codegen/jax/resources.py",
+        "fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
+    ],
+)
+def test_wheel_inspection_requires_cubic_implementation(
+    tmp_path: Path, resource: str
+) -> None:
+    wheel = write_wheel(tmp_path / "missing-cubic.whl", omit_resource=resource)
+    with pytest.raises(RuntimeError, match="cubic resource implementation is missing"):
+        inspect_wheel(wheel)
 
 
 def test_wheel_inspection_rejects_a_version_different_from_the_manifest(

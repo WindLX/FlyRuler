@@ -4,6 +4,14 @@
 
 `fly_ruler_rl`、四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。
 
+## 0.1.2 发行内容
+
+- core 的 `fr.resource.interpolator(..., method="cubic")` 支持固定规则网格的多维、多输出、非等距 not-a-knot C² 张量积三次样条，统一各后端的值、坐标导数与首末片外推。
+- 紧凑系数沿用现有 payload/artifact，资源准备聚合到 `codegen/resources.py`；CasADi/native 使用 MX 与批量局部读取，JAX 使用局部切片和可嵌套的解析 JVP。默认 linear 行为保留。
+- 数学、嵌套 AD 与规模测量见 [backend lowering](docs/dev/components/core/09-backend-lowering.md) 和 [插值基准](docs/dev/components/core/13-interpolation-benchmarks.md)。Graph/Plot 与 Python 包同步为 0.1.2。
+
+工作区 GTM 可显式选择 cubic，并公开无状态 `EngineLoads` 供连续反馈组合；GTM 仍独立于 `fly-ruler` 的发行，默认气动插值保持 linear。
+
 ## 一、改版本号
 
 版本号只有一处入口：

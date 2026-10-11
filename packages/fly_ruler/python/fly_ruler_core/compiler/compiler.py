@@ -786,7 +786,7 @@ class Compiler:
             "compile", description.name, mode, spec.verbosity, spec.color
         )
         store = _ArtifactStore(spec.artifact_dir)
-        template_root = Path(__file__).resolve().parent / "codegen" / "casadi"
+        template_root = Path(__file__).resolve().parent.parent / "codegen" / "casadi"
         template_paths = tuple(sorted(template_root.rglob("*.py"))) + tuple(
             sorted(template_root.rglob("*.jinja2"))
         )

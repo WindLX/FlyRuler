@@ -8,12 +8,12 @@ CodeGen 从编译后的 plan 读取资源 payload 并固化进生成模块。
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Sequence
 
-import numpy as np
+from numpy.typing import ArrayLike
 
 from .._core import PyResource, _fr_resource, _get_current_builder
-from ..payloads import PAYLOADS
+from ..codegen.resources import prepare_interpolator
 
 
 class _ResourceNamespace:
@@ -25,8 +25,8 @@ class _ResourceNamespace:
     def interpolator(
         self,
         name: str,
-        grid_points: Any,
-        values: Any,
+        grid_points: Sequence[ArrayLike],
+        values: ArrayLike,
         *,
         method: str = "linear",
         n_out: int | None = None,
@@ -35,7 +35,8 @@ class _ResourceNamespace:
 
         Args:
             name: 资源名称，必须在当前 SystemIR 范围内唯一。
-            grid_points: 每个维度的网格点列表，每项是至少含两个点的 1-D 数组。
+            grid_points: 每轴的一维数据节点；linear 至少两点，
+                cubic 至少四个有限且严格递增的点。
             values: 网格点对应的输出值数组，前导维度须与网格长度一致。
             method: 插值方法，支持 `"linear"` 或 `"cubic"`，默认 `"linear"`。
             n_out: 输出维度；省略时从 `values` 推断，默认 `None`。
@@ -50,82 +51,32 @@ class _ResourceNamespace:
             不表示跨节点光滑。Native 生成代码沿用 CasADi 的表值与导数图，
             NumPy 只提供数值求值。
 
+            ``cubic`` 是固定表的多维张量积 not-a-knot 三次样条，域内 C²。
+            声明时按轴准备紧凑系数，各后端对同一表达式求导；查询坐标不裁切，
+            表外延续首末多项式片。三阶导数不保证跨 knot 连续。
+            ``values.shape = (*grid_shape, *output_shape)``，尾部输出轴按原顺序
+            展平为 ``n_out`` 个通道。求导对象仅为查询坐标。
+
         Raises:
             ValueError: 方法不受支持、网格或取值形状不合法时抛出。
         """
         builder = _get_current_builder()
         path = f"{builder.scope_path}::{name}"
 
-        if method not in {"linear", "cubic"}:
-            raise ValueError(f"Unsupported interpolator method: {method!r}")
-
-        grid_arrays = [np.asarray(g, dtype=float).reshape(-1) for g in grid_points]
-        if not grid_arrays:
-            raise ValueError("Interpolator requires at least one grid dimension")
-        if any(grid.ndim != 1 or grid.size < 2 for grid in grid_arrays):
-            raise ValueError(
-                "Each interpolator grid must be a 1-D array with at least two points"
-            )
-        if len(grid_arrays) > 1 and method != "linear":
-            raise ValueError("Multi-dimensional interpolators support method='linear'")
-
-        values_arr = np.asarray(values, dtype=float)
-        grid_shape = tuple(grid.size for grid in grid_arrays)
-        if values_arr.ndim < len(grid_arrays):
-            raise ValueError(
-                "Interpolator values must include one leading axis per grid"
-            )
-        if values_arr.shape[: len(grid_arrays)] != grid_shape:
-            raise ValueError(
-                "Interpolator values leading dimensions must match grid lengths"
-            )
-
-        output_shape = tuple(values_arr.shape[len(grid_arrays) :])
-        inferred_n_out = int(np.prod(output_shape)) if output_shape else 1
-        if n_out is not None and n_out != inferred_n_out:
-            raise ValueError(
-                f"n_out={n_out} does not match values output size {inferred_n_out}"
-            )
-
-        data = {
-            "grid_points": [
-                PAYLOADS.externalize(
-                    arr,
-                    kind="resource",
-                    path=path,
-                    role=f"grid_points_{index}",
-                )
-                for index, arr in enumerate(grid_arrays)
-            ],
-            "values": PAYLOADS.externalize(
-                values_arr,
-                kind="resource",
-                path=path,
-                role="values",
-            ),
-            "method": method,
-            "n_out": inferred_n_out,
-            "output_shape": list(output_shape),
-        }
-        value_shape_meta = (
-            list(values_arr.shape) if values_arr.ndim <= 2 else [int(values_arr.size)]
-        )
-        grid_shape_meta = (
-            list(grid_shape) if len(grid_shape) <= 2 else [int(np.prod(grid_shape))]
-        )
+        prepared = prepare_interpolator(path, grid_points, values, method, n_out)
 
         return _fr_resource(
             path,
             name,
             "interpolator",
-            data=data,
-            input_dims=[list(arr.shape) for arr in grid_arrays],
-            output_dim=[inferred_n_out],
-            value_shape=value_shape_meta,
-            grid_shape=grid_shape_meta,
-            method=method,
-            n_out=inferred_n_out,
-            output_shape=list(output_shape) if output_shape else [1],
+            data=prepared.payload,
+            input_dims=prepared.input_dims,
+            output_dim=[prepared.n_out],
+            value_shape=prepared.value_shape,
+            grid_shape=prepared.grid_shape,
+            method=prepared.method,
+            n_out=prepared.n_out,
+            output_shape=prepared.output_shape,
         )
 
 

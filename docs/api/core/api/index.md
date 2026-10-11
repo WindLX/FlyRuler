@@ -2801,7 +2801,7 @@ resource = _ResourceNamespace()
 #### `interpolator`
 
 ```python
-def interpolator(name: str, grid_points: Any, values: Any, *, method: str = 'linear', n_out: int | None = None) -> PyResource
+def interpolator(name: str, grid_points: Sequence[ArrayLike], values: ArrayLike, *, method: str = 'linear', n_out: int | None = None) -> PyResource
 ```
 
 声明一个查找表/插值器资源。
@@ -2811,8 +2811,8 @@ def interpolator(name: str, grid_points: Any, values: Any, *, method: str = 'lin
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>name</code> | <code>str</code> | <code>—</code> | 资源名称，必须在当前 SystemIR 范围内唯一。 |
-| <code>grid_points</code> | <code>Any</code> | <code>—</code> | 每个维度的网格点列表，每项是至少含两个点的 1-D 数组。 |
-| <code>values</code> | <code>Any</code> | <code>—</code> | 网格点对应的输出值数组，前导维度须与网格长度一致。 |
+| <code>grid_points</code> | <code>Sequence[ArrayLike]</code> | <code>—</code> | 每轴的一维数据节点；linear 至少两点， cubic 至少四个有限且严格递增的点。 |
+| <code>values</code> | <code>ArrayLike</code> | <code>—</code> | 网格点对应的输出值数组，前导维度须与网格长度一致。 |
 | <code>method</code> | <code>str</code> | <code>'linear'</code> | 插值方法，支持 <code>"linear"</code> 或 <code>"cubic"</code>，默认 <code>"linear"</code>。 |
 | <code>n_out</code> | <code>int \| None</code> | <code>None</code> | 输出维度；省略时从 <code>values</code> 推断，默认 <code>None</code>。 |
 
@@ -2825,6 +2825,8 @@ def interpolator(name: str, grid_points: Any, values: Any, *, method: str = 'lin
 > [!NOTE]
 >
 > 多维 `linear` 使用多线性插值。内部节点选择右侧胞，表外沿端胞外推。CasADi、JAX 与 PyTorch 保留胞内的混合导数；同一轴的二阶导数在胞内为零，跨轴混合导数可以非零。节点处的 AD 对应所选胞，不表示跨节点光滑。Native 生成代码沿用 CasADi 的表值与导数图，NumPy 只提供数值求值。
+>
+> `cubic` 是固定表的多维张量积 not-a-knot 三次样条，域内 C²。声明时按轴准备紧凑系数，各后端对同一表达式求导；查询坐标不裁切，表外延续首末多项式片。三阶导数不保证跨 knot 连续。 `values.shape = (*grid_shape, *output_shape)`，尾部输出轴按原顺序展平为 `n_out` 个通道。求导对象仅为查询坐标。
 
 **异常**
 
@@ -2834,4 +2836,4 @@ def interpolator(name: str, grid_points: Any, values: Any, *, method: str = 'lin
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:25`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:133`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:84`

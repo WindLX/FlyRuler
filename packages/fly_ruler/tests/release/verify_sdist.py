@@ -17,6 +17,7 @@ def inspect_sdist(sdist: Path) -> dict[str, object]:
         "tests",
         "examples",
         "build",
+        "benchmarks",
         "third-party",
     }
     forbidden = [
@@ -39,15 +40,18 @@ def inspect_sdist(sdist: Path) -> dict[str, object]:
         "python/fly_ruler_std/__init__.py",
         "python/fly_ruler_std/py.typed",
         "python/fly_ruler_core/_core.pyi",
+        "python/fly_ruler_core/codegen/resources.py",
+        "python/fly_ruler_core/codegen/jax/resources.py",
+        "python/fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
     )
     file_set = {str(PurePosixPath(*parts)) for parts in relative}
     missing = [path for path in required if path not in file_set]
     if missing:
         raise RuntimeError(f"sdist is missing core source files: {missing}")
     templates = [path for path in file_set if path.endswith(".jinja2")]
-    if len(templates) != 23:
+    if len(templates) != 24:
         raise RuntimeError(
-            f"expected 23 core codegen templates in sdist, found {len(templates)}"
+            f"expected 24 core codegen templates in sdist, found {len(templates)}"
         )
     return {"sdist": sdist.name, "files": len(names), "templates": len(templates)}
 

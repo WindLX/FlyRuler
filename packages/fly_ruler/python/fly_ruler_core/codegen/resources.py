@@ -1,0 +1,227 @@
+"""后端无关的插值资源准备与持久化表示。
+
+各轴依次解带状插值系统，得到与原网格同形的 B-spline 系数张量。
+运行表示额外保存每个非退化 knot span 的四个基函数在局部坐标
+u=(z-left)/width 下的升幂系数；算法及边界推导见 core 后端开发文档。
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal, cast
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+from scipy.interpolate import make_interp_spline
+
+from .._core import PyCompiledPlan
+from ..payloads import PAYLOADS
+from .program import ResourceMap
+
+
+@dataclass(frozen=True)
+class InterpolatorData:
+    """声明注册所需的插值元数据；payload 的数学与存储细节在本模块内。"""
+
+    payload: dict[str, object]
+    method: Literal["linear", "cubic"]
+    input_dims: list[list[int]]
+    value_shape: list[int]
+    grid_shape: list[int]
+    output_shape: list[int]
+    n_out: int
+
+
+@dataclass(frozen=True)
+class CubicSplineData:
+    """统一的系数张量、各轴跨度边界与局部基函数。"""
+
+    coefficients: NDArray[np.float64]
+    breaks: tuple[NDArray[np.float64], ...]
+    basis: tuple[NDArray[np.float64], ...]
+
+
+def prepare_cubic(
+    grids: Sequence[NDArray[np.float64]], values: NDArray[np.float64]
+) -> CubicSplineData:
+    """按轴生成紧凑系数；不构造 Kronecker 或全胞幂系数矩阵。
+
+    Args:
+        grids: 严格递增且每轴至少四点的原始数据节点。
+        values: 前导轴与网格一致的有限表值。
+
+    Returns:
+        B-spline 系数与每轴形状为 (span_count, 4, 4) 的基函数系数。
+
+    Raises:
+        ValueError: 节点或表值不满足 cubic 的声明契约。
+    """
+    for grid in grids:
+        if (
+            grid.ndim != 1
+            or grid.size < 4
+            or not np.all(np.isfinite(grid))
+            or not np.all(np.diff(grid) > 0.0)
+        ):
+            raise ValueError(
+                "Cubic grids require at least four finite, strictly increasing "
+                "nodes in a 1-D array"
+            )
+    if not np.all(np.isfinite(values)):
+        raise ValueError("Cubic values must be finite")
+
+    coefficients = values
+    all_breaks: list[NDArray[np.float64]] = []
+    all_basis: list[NDArray[np.float64]] = []
+    for axis, grid in enumerate(grids):
+        spline = make_interp_spline(
+            grid, coefficients, k=3, axis=axis, bc_type="not-a-knot"
+        )
+        # SciPy 的 c 总将插值轴移至首轴；恢复资源原来的轴顺序。
+        coefficients = np.moveaxis(spline.c, 0, axis)
+        knots = spline.t
+        breaks = np.unique(knots)
+        polynomials = np.empty((breaks.size - 1, 4, 4), dtype=np.float64)
+        for cell, (lower, upper) in enumerate(
+            zip(breaks[:-1], breaks[1:], strict=True)
+        ):
+            span = cell + 3
+            width = upper - lower
+            # BasisFuns 递推以多项式系数运行。只保留当前四个局部基函数，
+            # 端点的重复 knots 不会令非退化 span 的分母为零。
+            basis = [np.array([1.0, 0.0, 0.0, 0.0])]
+            left = [np.zeros(2)]
+            right = [np.zeros(2)]
+            for degree in range(1, 4):
+                left.append(np.array([lower - knots[span + 1 - degree], width]))
+                right.append(np.array([knots[span + degree] - lower, -width]))
+                saved = np.zeros(4)
+                next_basis: list[NDArray[np.float64]] = []
+                for index in range(degree):
+                    denominator = right[index + 1][0] + left[degree - index][0]
+                    divided = basis[index] / denominator
+                    next_basis.append(
+                        saved + np.convolve(right[index + 1], divided)[:4]
+                    )
+                    saved = np.convolve(left[degree - index], divided)[:4]
+                next_basis.append(saved)
+                basis = next_basis
+            polynomials[cell] = np.stack(basis)
+        all_breaks.append(breaks)
+        all_basis.append(polynomials)
+    return CubicSplineData(
+        np.ascontiguousarray(coefficients), tuple(all_breaks), tuple(all_basis)
+    )
+
+
+def prepare_interpolator(
+    path: str,
+    grid_points: Sequence[ArrayLike],
+    values: ArrayLike,
+    method: str,
+    n_out: int | None,
+) -> InterpolatorData:
+    """校验固定表并准备共享 payload，不依赖后端构图或模板。
+
+    Args:
+        path: 资源在模型中的完整路径。
+        grid_points: 每轴数据节点。
+        values: 前导网格轴与尾部输出轴组成的表值。
+        method: linear 或 cubic。
+        n_out: 显式输出通道数；None 表示从尾部轴推断。
+
+    Returns:
+        用于 Rust 声明注册的元数据与可序列化 payload。
+
+    Raises:
+        ValueError: 方法、节点、表值或输出通道数不符合声明契约。
+    """
+    if method not in {"linear", "cubic"}:
+        raise ValueError(f"Unsupported interpolator method: {method!r}")
+    grids = [np.asarray(grid, dtype=float) for grid in grid_points]
+    if method == "linear":
+        grids = [grid.reshape(-1) for grid in grids]
+    if not grids:
+        raise ValueError("Interpolator requires at least one grid dimension")
+    if any(grid.ndim != 1 or grid.size < 2 for grid in grids):
+        raise ValueError(
+            "Each interpolator grid must be a 1-D array with at least two points"
+        )
+    array = np.asarray(values, dtype=float)
+    grid_shape = tuple(grid.size for grid in grids)
+    if array.ndim < len(grids):
+        raise ValueError("Interpolator values must include one leading axis per grid")
+    if array.shape[: len(grids)] != grid_shape:
+        raise ValueError(
+            "Interpolator values leading dimensions must match grid lengths"
+        )
+    output_shape = list(array.shape[len(grids) :])
+    inferred_n_out = int(np.prod(output_shape)) if output_shape else 1
+    if n_out is not None and n_out != inferred_n_out:
+        raise ValueError(
+            f"n_out={n_out} does not match values output size {inferred_n_out}"
+        )
+    data: dict[str, object] = {
+        "grid_points": [
+            PAYLOADS.externalize(
+                grid, kind="resource", path=path, role=f"grid_points_{axis}"
+            )
+            for axis, grid in enumerate(grids)
+        ],
+        "values": PAYLOADS.externalize(
+            array, kind="resource", path=path, role="values"
+        ),
+        "method": method,
+        "n_out": inferred_n_out,
+        "output_shape": output_shape,
+    }
+    if method == "cubic":
+        cubic = prepare_cubic(grids, array)
+        data.update(
+            coefficients=PAYLOADS.externalize(
+                cubic.coefficients,
+                kind="resource",
+                path=path,
+                role="cubic_coefficients",
+            ),
+            cubic_breaks=[
+                PAYLOADS.externalize(
+                    breaks, kind="resource", path=path, role=f"cubic_breaks_{axis}"
+                )
+                for axis, breaks in enumerate(cubic.breaks)
+            ],
+            cubic_basis=[
+                PAYLOADS.externalize(
+                    basis, kind="resource", path=path, role=f"cubic_basis_{axis}"
+                )
+                for axis, basis in enumerate(cubic.basis)
+            ],
+        )
+    return InterpolatorData(
+        payload=data,
+        method=cast(Literal["linear", "cubic"], method),
+        input_dims=[list(grid.shape) for grid in grids],
+        value_shape=list(array.shape) if array.ndim <= 2 else [int(array.size)],
+        grid_shape=list(grid_shape)
+        if len(grid_shape) <= 2
+        else [int(np.prod(grid_shape))],
+        output_shape=output_shape or [1],
+        n_out=inferred_n_out,
+    )
+
+
+def resource_map_from_plan(plan: PyCompiledPlan) -> ResourceMap:
+    """读取编译计划中原有的资源数据，不引入后端专属表示。
+
+    Args:
+        plan: 已编译的 Rust 模型计划。
+
+    Returns:
+        完整资源路径到 payload 的映射。
+    """
+    return {
+        path: cast(dict[str, object], resource["data"])
+        for path, resource in plan.resources.items()
+    }
+
+
+__all__: list[str] = []

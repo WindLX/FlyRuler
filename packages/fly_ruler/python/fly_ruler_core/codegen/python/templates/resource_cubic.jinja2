@@ -1,0 +1,59 @@
+{% if backend_type == "casadi" %}
+_RESOURCE_FN_{{ res.safe_name }} = _cubic_resource_function(
+    {{ res.function_name|tojson }},
+    [{{ res.breaks|join(', ') }}],
+    [{{ res.basis|join(', ') }}],
+    {{ res.coefficients }}, {{ res.grid_sizes }}, {{ res.n_out }})
+def _resource_{{ res.safe_name }}(coords):
+    return _RESOURCE_FN_{{ res.safe_name }}(ca.vertcat(*coords))
+{% elif backend_type == "jax" %}
+_RESOURCE_FN_{{ res.safe_name }} = _cubic_resource_function(
+    [{{ res.breaks|join(', ') }}],
+    [{{ res.basis|join(', ') }}],
+    {{ res.coefficients }})
+def _resource_{{ res.safe_name }}(coords):
+    return _RESOURCE_FN_{{ res.safe_name }}(jnp.stack([jnp.asarray(c).reshape(-1)[0] for c in coords]))
+{% else %}
+{% for dim in res.dimensions %}
+_RESOURCE_BREAKS_{{ res.safe_name }}_{{ dim }} = {{ res.breaks[dim] }}
+_RESOURCE_BASIS_{{ res.safe_name }}_{{ dim }} = {{ res.basis[dim] }}
+{% endfor %}
+_RESOURCE_COEFFICIENTS_{{ res.safe_name }} = {{ res.coefficients }}
+{% if backend_type == "torch" %}
+_RESOURCE_SUPPORT_{{ res.safe_name }} = torch.tensor(
+    {{ res.support_offsets }}, dtype=torch.long, device=_TORCH_DEVICE)
+{% else %}
+_RESOURCE_SUPPORT_{{ res.safe_name }} = {{ local_alias }}.array({{ res.support_offsets }}, dtype=int)
+{% endif %}
+def _resource_{{ res.safe_name }}(coords):
+{% for dim in res.dimensions %}
+{% if backend_type == "torch" %}
+    coord_{{ dim }} = _torch_tensor(coords[{{ dim }}]).reshape(-1)[0]
+{% else %}
+    coord_{{ dim }} = {{ local_alias }}.asarray(coords[{{ dim }}]).reshape(-1)[0]
+{% endif %}
+    breaks_{{ dim }} = _RESOURCE_BREAKS_{{ res.safe_name }}_{{ dim }}
+{% if backend_type == "torch" %}
+    index_{{ dim }} = torch.clip(torch.searchsorted(breaks_{{ dim }}, coord_{{ dim }}, right=True) - 1, 0, {{ res.span_counts[dim] - 1 }})
+{% else %}
+    index_{{ dim }} = {{ local_alias }}.clip({{ local_alias }}.searchsorted(breaks_{{ dim }}, coord_{{ dim }}, side="right") - 1, 0, {{ res.span_counts[dim] - 1 }})
+{% endif %}
+    u_{{ dim }} = (coord_{{ dim }} - breaks_{{ dim }}[index_{{ dim }}]) / (breaks_{{ dim }}[index_{{ dim }} + 1] - breaks_{{ dim }}[index_{{ dim }}])
+    p_{{ dim }} = _RESOURCE_BASIS_{{ res.safe_name }}_{{ dim }}[index_{{ dim }}]
+    weights_{{ dim }} = ((p_{{ dim }}[:, 3] * u_{{ dim }} + p_{{ dim }}[:, 2]) * u_{{ dim }} + p_{{ dim }}[:, 1]) * u_{{ dim }} + p_{{ dim }}[:, 0]
+{% endfor %}
+    support = _RESOURCE_SUPPORT_{{ res.safe_name }}
+    patch = _RESOURCE_COEFFICIENTS_{{ res.safe_name }}[
+{% for dim in res.dimensions %}
+        index_{{ dim }} + support[:, {{ dim }}],
+{% endfor %}
+        :].reshape({{ res.patch_shape }})
+{% for dim in res.reverse_dimensions %}
+{% if backend_type == "torch" %}
+    patch = torch.sum(patch * weights_{{ dim }}.reshape({{ (1,) * dim + (4, 1) }}), dim={{ dim }})
+{% else %}
+    patch = np.tensordot(patch, weights_{{ dim }}, axes=(({{ dim }},), (0,)))
+{% endif %}
+{% endfor %}
+    return patch
+{% endif %}

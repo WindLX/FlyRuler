@@ -45,10 +45,19 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
             raise RuntimeError("wheel must contain one native extension")
         if "fly_ruler_core/_core.pyi" not in names:
             raise RuntimeError("native extension stub is missing")
+        for resource in (
+            "fly_ruler_core/codegen/resources.py",
+            "fly_ruler_core/codegen/jax/resources.py",
+            "fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
+        ):
+            if resource not in names:
+                raise RuntimeError(
+                    f"cubic resource implementation is missing: {resource}"
+                )
         templates = [name for name in names if name.endswith(".jinja2")]
-        if len(templates) != 23:
+        if len(templates) != 24:
             raise RuntimeError(
-                f"expected all 23 codegen templates, found {len(templates)}"
+                f"expected all 24 codegen templates, found {len(templates)}"
             )
         forbidden = [
             name
@@ -66,6 +75,7 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
                     "plot",
                     "tests",
                     "examples",
+                    "benchmarks",
                     "third-party",
                 }
                 for part in Path(name).parts

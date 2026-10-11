@@ -23,6 +23,7 @@
 | [变量视图与运行 ABI](core/10-runtime-abi.md) | 路径如何映射数组，矩阵、批量和步进时序怎样保持一致 |
 | [产物与缓存生命周期](core/11-artifact-lifecycle.md) | system/plan/program 内容键、恢复、归档与资源如何关联 |
 | [诊断与开发验证](core/12-diagnostics-verification.md) | 从错误阶段选源码入口和回归，区分缓存与数值问题 |
+| [插值性能基准](core/13-interpolation-benchmarks.md) | 规则大表、嵌套 AD、GTM 整机与 CPU/GPU 的成本和精度 |
 
 ## 按修改目标选阅读路线
 

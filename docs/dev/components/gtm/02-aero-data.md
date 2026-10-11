@@ -18,7 +18,7 @@
 | 表资源 | `models/fr_gtm/src/fr_gtm/data/aero_tables.npz`，由 `resources.py` 读取并校验，存放在 `cfg.aero.tables`，以 `Field(exclude=True)` 排除序列化 |
 | 系数顺序 | `[CX, CY, CZ, Cl, Cm, Cn]`，前三通道是力系数，后三通道是力矩系数 |
 | 雷诺数表方向 | 原始数据先 `flatten(order="F")` 再 reshape 成 `(len(altitude_ft), len(mach_bp))`，沿用 gtm_ad 的 MATLAB 展开 |
-| 静态系数 | 三维线性插值器，网格 `[alpha_c2, beta_c2, reynolds_c2]`，`n_out=2` 一次给出 CX 与 CZ |
+| 静态系数 | 三维插值器（默认 linear），网格 `[alpha_c2, beta_c2, reynolds_c2]`，`n_out=2` 一次给出 CX 与 CZ |
 | 升降舵 | 四个力臂 `arm_left_out`、`arm_left_in`、`arm_right_in`、`arm_right_out` 累加 `contribution = eye(6)` 并写 `contribution[3,2] = arm`、`contribution[5,0] = -arm` |
 | 构型增量 | `flap = [-0.0282,0,-0.2989,0,0.0728,0]*2`、`gear = [-0.016,0,0.014,0,-0.008,0]*2`；半襟翼乘 0.5，全襟翼加 `flap`，全襟翼加起落架再加 `gear`，`normal` 全零 |
 | 操纵导数 | 升降舵用四维网格 `[alpha_ele, beta_ele, stab_ele, elev_bp]`（`n_out=3`），`elevator_delta = 0.25*(table(alpha,beta,0,elevator) - stabilizer)`；副翼用 `table(alpha,-beta,-aileron)*[1,-1,1,-1,1,-1] + table(alpha,beta,aileron)`；方向舵用 `where(rudder>=0, -(table(alpha,-beta,-rudder)-table(alpha,-beta,0)), table(alpha,beta,rudder)-table(alpha,beta,0))` |
@@ -27,6 +27,12 @@
 | 不确定度顺序 | 运行时扰动按 gtm_ad 的 31 参数顺序排列：`c_static_unc(6)`、`c_e_unc(3)`、`c_a_unc(6)`、`c_r_unc(6)`，落在风与质量参数之后 |
 
 `resources.py` 用有类型的资源组保存雷诺数、基本机体、操纵面和动导表。加载时检查轴有限、严格递增，表值有限且形状与各轴和输出通道数一致；数组从 `cfg.aero.tables.reynolds`、`basic_airframe`、`control_surfaces`、`dynamic_derivatives` 读取。配置层仅保存操纵面力臂、动导参考长度与力矩换算参数；构型和缩放由 `GTMConfig.default/load` 派生。修改资源内容不改变源表轴序或单位转换。
+
+`cfg.aero.interpolation_method` 是编译期选择，默认 `"linear"`；显式设为 `"cubic"` 后，雷诺数、静态系数、操纵面及动导资源统一采用 core 的 not-a-knot C² 样条及首末片延拓。所有轴至少四点。切换需要重新编译；默认冻结轨迹仍对应 linear。气动镜像、分支与限幅仍须独立检查，表的 C² 性质不意味着整个 GTM 闭环全局光滑。
+
+## 插值成本与复现
+
+完整的 linear/cubic 大表、舵效嵌套 AD、GTM 连续仿真及 JAX CPU/GPU 基准见[插值基准](../core/13-interpolation-benchmarks.md)。该页记录测量条件、优化前后成本、FP32/FP64 精度与复现命令；原始表与默认 linear 选择保持不变。
 
 ## 块方程
 
