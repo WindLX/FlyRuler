@@ -1,5 +1,5 @@
 // 模块职责：用 dagre 计算语义节点的从左到右布局，把系统级输入输出节点排成左右
-// 两列，并按连接对端的高度重排端口顺序以减少连线交叉。
+// 两列，纵向靠近实际连接端口，仅在重叠时分开，并重排端口顺序以减少连线交叉。
 //
 // 尺寸先按组件结构估算，再允许调用方传入由真实 DOM 测量得到的覆盖值（`overrides`）：
 // 估算用于第一次布局，测量值用于随后的一次校正重排，二者共同保证节点既不被裁切
@@ -109,8 +109,8 @@ function reorderPorts(
   positions: Map<string, { y: number }>,
 ): GraphNode[] {
   // Build an adjacency index: which node-ids connect to which handles
-  const inputTargets = new Map<string, Map<string, number>>() // nodeId -> handle -> srcY
-  const outputTargets = new Map<string, Map<string, number>>() // nodeId -> handle -> dstY
+  const inputTargets = new Map<string, Map<string, number[]>>() // nodeId -> handle -> srcY
+  const outputTargets = new Map<string, Map<string, number[]>>() // nodeId -> handle -> dstY
 
   for (const edge of edges) {
     const srcPos = positions.get(edge.source)
@@ -119,12 +119,12 @@ function reorderPorts(
 
     if (edge.targetHandle) {
       const map = inputTargets.get(edge.target) ?? new Map()
-      map.set(edge.targetHandle, srcPos.y)
+      map.set(edge.targetHandle, [...(map.get(edge.targetHandle) ?? []), srcPos.y])
       inputTargets.set(edge.target, map)
     }
     if (edge.sourceHandle) {
       const map = outputTargets.get(edge.source) ?? new Map()
-      map.set(edge.sourceHandle, dstPos.y)
+      map.set(edge.sourceHandle, [...(map.get(edge.sourceHandle) ?? []), dstPos.y])
       outputTargets.set(edge.source, map)
     }
   }
@@ -158,8 +158,12 @@ function reorderPorts(
       }
     }
 
-    connectedInputs.sort((a, b) => (inMap!.get(a.name) ?? 0) - (inMap!.get(b.name) ?? 0))
-    connectedOutputs.sort((a, b) => (outMap!.get(a.name) ?? 0) - (outMap!.get(b.name) ?? 0))
+    connectedInputs.sort(
+      (a, b) => (median(inMap!.get(a.name) ?? []) ?? 0) - (median(inMap!.get(b.name) ?? []) ?? 0),
+    )
+    connectedOutputs.sort(
+      (a, b) => (median(outMap!.get(a.name) ?? []) ?? 0) - (median(outMap!.get(b.name) ?? []) ?? 0),
+    )
 
     return {
       ...node,
@@ -185,69 +189,96 @@ function median(values: number[]): number | null {
   return (sorted[mid - 1] + sorted[mid]) / 2
 }
 
-/**
- * 一列系统级端口节点的总高度，用于把整列在语义区域里垂直居中。
- *
- * @param nodes 该列的节点。
- * @param overrides 尺寸覆盖表。
- * @returns 该列自顶到底的总高度。
- */
-function columnHeight(nodes: GraphNode[], overrides: NodeSizeOverrides): number {
-  return nodes.reduce(
-    (sum, node, index) => sum + nodeHeight(node, overrides) + (index > 0 ? IO_NODE_GAP : 0),
-    0,
-  )
+/** 连接端口的纵坐标：普通节点按行估算，紧凑节点使用组件的等分 handle 位置。 */
+function handleY(
+  node: GraphNode,
+  handle: string | undefined,
+  direction: 'input' | 'output',
+  overrides: NodeSizeOverrides,
+): number {
+  const height = nodeHeight(node, overrides)
+  const ports = node.data.ports.filter((port) => port.kind === direction)
+  const index = ports.findIndex((port) => port.name === handle)
+  if (index < 0 || node.type === 'exposedInput' || node.type === 'exposedOutput') {
+    return node.position.y + height / 2
+  }
+  if (node.type === 'expression') {
+    return node.position.y + (height * (index + 1)) / (ports.length + 1)
+  }
+  const header = NODE_HEADER_HEIGHT + (node.type === 'subsystem' ? SUBSYSTEM_STATS_HEIGHT : 0)
+  const row =
+    index +
+    (direction === 'output' ? node.data.ports.filter((port) => port.kind === 'input').length : 0)
+  const estimatedY = header + (row + 0.5) * NODE_HEIGHT_PER_PORT
+  return node.position.y + (estimatedY * height) / estimateNodeSize(node).height
 }
 
+/**
+ * 把系统端口靠近对端 handle 的中位高度；只有冲突节点才让位。
+ * 将最小间距减去后用相邻违反合并（PAV）求单调位置，等价于最小化节点偏移平方和，
+ * 同时满足高度和 IO_NODE_GAP 约束；没有重叠的目标高度保持不变。
+ */
 function placeIoColumn(
   nodes: GraphNode[],
   edges: GraphEdge[],
-  positions: Map<string, { x: number; y: number }>,
+  peers: Map<string, GraphNode>,
   kind: 'exposedInput' | 'exposedOutput',
   x: number,
-  baseY: number,
+  centerY: number,
   overrides: NodeSizeOverrides,
 ): GraphNode[] {
   const scored = nodes.map((node, index) => {
-    const connectedY =
-      kind === 'exposedInput'
-        ? edges
-            .filter((edge) => edge.source === node.id)
-            .map((edge) => positions.get(edge.target)?.y)
-            .filter((value): value is number => value !== undefined)
-        : edges
-            .filter((edge) => edge.target === node.id)
-            .map((edge) => positions.get(edge.source)?.y)
-            .filter((value): value is number => value !== undefined)
+    const adjacent = edges.filter((edge) =>
+      kind === 'exposedInput' ? edge.source === node.id : edge.target === node.id,
+    )
+    const connectedY = adjacent.flatMap((edge) => {
+      const peer = peers.get(kind === 'exposedInput' ? edge.target : edge.source)
+      return peer
+        ? [
+            handleY(
+              peer,
+              kind === 'exposedInput' ? edge.targetHandle : edge.sourceHandle,
+              kind === 'exposedInput' ? 'input' : 'output',
+              overrides,
+            ),
+          ]
+        : []
+    })
+    return { node, index, score: median(connectedY) }
+  })
+  scored.sort((a, b) => (a.score ?? centerY) - (b.score ?? centerY) || a.index - b.index)
 
-    return {
-      node,
-      index,
-      score: median(connectedY),
+  // 相邻节点需要的累计最小间距，使 z_i = top_i - offset_i 只需满足单调性。
+  let offset = 0
+  const offsets: number[] = []
+  const groups: { start: number; count: number; sum: number }[] = []
+  scored.forEach(({ node, score }, index) => {
+    offsets.push(offset)
+    const top = (score ?? centerY) - nodeHeight(node, overrides) / 2
+    groups.push({ start: index, count: 1, sum: top - offset })
+    while (groups.length > 1) {
+      const last = groups[groups.length - 1]!
+      const previous = groups[groups.length - 2]!
+      if (previous.sum / previous.count <= last.sum / last.count) break
+      previous.sum += last.sum
+      previous.count += last.count
+      groups.pop()
     }
+    offset += nodeHeight(node, overrides) + IO_NODE_GAP
   })
-
-  scored.sort((a, b) => {
-    if (a.score !== null && b.score !== null) return a.score - b.score
-    if (a.score !== null) return -1
-    if (b.score !== null) return 1
-    return a.index - b.index
-  })
-
-  let offsetY = baseY
-  return scored.map(({ node }) => {
-    const placed = {
-      ...node,
-      position: { x, y: offsetY },
+  const placed: GraphNode[] = []
+  for (const group of groups) {
+    const base = group.sum / group.count
+    for (let index = group.start; index < group.start + group.count; index++) {
+      placed.push({ ...scored[index]!.node, position: { x, y: base + offsets[index]! } })
     }
-    offsetY += nodeHeight(node, overrides) + IO_NODE_GAP
-    return placed
-  })
+  }
+  return placed
 }
 
 /**
  * 为一张系统图计算自动布局：语义节点交给 dagre 按 `rankdir: 'LR'` 排列，系统级
- * 输入与输出各排成一列贴在语义区域左右两侧，最后统一重排端口顺序。
+ * 输入与输出各排成一列贴在语义区域左右两侧，纵向追随连接端口而非统一间距。
  *
  * 输入节点不会被就地修改，返回值是深拷贝后的新数组，端口顺序沿用调用方给出的
  * 相对顺序（未做重排时）。
@@ -283,7 +314,11 @@ export function autoLayout(
     g.setNode(node.id, { width: nodeWidth(node, overrides), height: nodeHeight(node, overrides) })
   }
 
-  for (const edge of edges) {
+  // dagre 使用插入顺序打破同高度分支的平局；固定顺序避免仅重排连接数组就改变布局。
+  const layoutEdges = [...edges].sort(
+    (a, b) => a.source.localeCompare(b.source) || a.target.localeCompare(b.target),
+  )
+  for (const edge of layoutEdges) {
     if (g.hasNode(edge.source) && g.hasNode(edge.target)) {
       g.setEdge(edge.source, edge.target)
     }
@@ -336,12 +371,7 @@ export function autoLayout(
           maxY: NODE_HEADER_HEIGHT,
         }
 
-  const ioColumnHeight = Math.max(
-    columnHeight(inputNodes, overrides),
-    columnHeight(outputNodes, overrides),
-  )
   const semanticCenterY = (semanticBounds.minY + semanticBounds.maxY) / 2
-  const ioBaseY = semanticCenterY - ioColumnHeight / 2
 
   const inputColumnWidth = inputNodes.reduce(
     (max, node) => Math.max(max, nodeWidth(node, overrides)),
@@ -351,19 +381,19 @@ export function autoLayout(
   const laidOutInputNodes = placeIoColumn(
     inputNodes,
     edges,
-    positions,
+    new Map(laidOutSemanticNodes.map((node) => [node.id, node])),
     'exposedInput',
     semanticBounds.minX - IO_COLUMN_GAP - inputColumnWidth,
-    ioBaseY,
+    semanticCenterY,
     overrides,
   )
   const laidOutOutputNodes = placeIoColumn(
     outputNodes,
     edges,
-    positions,
+    new Map([...laidOutSemanticNodes, ...laidOutInputNodes].map((node) => [node.id, node])),
     'exposedOutput',
     semanticBounds.maxX + IO_COLUMN_GAP,
-    ioBaseY,
+    semanticCenterY,
     overrides,
   )
 
@@ -376,5 +406,31 @@ export function autoLayout(
     })
   }
 
-  return reorderPorts(allNodes, edges, positions)
+  const reordered = reorderPorts(allNodes, edges, positions)
+  const peers = new Map(reordered.map((node) => [node.id, node]))
+  // 端口顺序调整后再对齐一次，让系统端口追随最终的 handle 行而非旧行。
+  const inputs = placeIoColumn(
+    reordered.filter((node) => node.type === 'exposedInput'),
+    edges,
+    peers,
+    'exposedInput',
+    semanticBounds.minX - IO_COLUMN_GAP - inputColumnWidth,
+    semanticCenterY,
+    overrides,
+  )
+  for (const node of inputs) peers.set(node.id, node)
+  const outputs = placeIoColumn(
+    reordered.filter((node) => node.type === 'exposedOutput'),
+    edges,
+    peers,
+    'exposedOutput',
+    semanticBounds.maxX + IO_COLUMN_GAP,
+    semanticCenterY,
+    overrides,
+  )
+  return [
+    ...reordered.filter((node) => node.type !== 'exposedInput' && node.type !== 'exposedOutput'),
+    ...inputs,
+    ...outputs,
+  ]
 }

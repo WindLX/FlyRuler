@@ -59,6 +59,7 @@ fn test_block() -> BlockIr {
 
     BlockIr {
         name: "b".into(),
+        description: String::new(),
         type_id: "T".into(),
         config: serde_json::Value::Null,
         inputs,
@@ -81,6 +82,7 @@ fn test_validate_empty_system() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "empty".into(),
+        description: String::new(),
         blocks: HashMap::new(),
         subsystems: HashMap::new(),
         connections: vec![],
@@ -111,6 +113,7 @@ fn test_duplicate_signal_path_detected() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "duplicate".into(),
+        description: String::new(),
         blocks: HashMap::new(),
         subsystems: HashMap::new(),
         connections: vec![],
@@ -132,12 +135,14 @@ fn test_unknown_op_detected() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "test".into(),
+        description: String::new(),
         blocks: {
             let mut m = HashMap::new();
             m.insert(
                 "Root.b".into(),
                 BlockIr {
                     name: "b".into(),
+                    description: String::new(),
                     type_id: "T".into(),
                     config: serde_json::Value::Null,
                     inputs: HashMap::new(),
@@ -198,6 +203,7 @@ fn test_unknown_signal_ref_detected() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "test".into(),
+        description: String::new(),
         blocks: [("Root.b".into(), block)].into(),
         subsystems: HashMap::new(),
         connections: vec![],
@@ -226,6 +232,7 @@ fn test_foreign_state_target_detected() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "test".into(),
+        description: String::new(),
         blocks: [("Root.b".into(), block)].into(),
         subsystems: HashMap::new(),
         connections: vec![],
@@ -258,6 +265,7 @@ fn test_output_dim_mismatch_detected() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "test".into(),
+        description: String::new(),
         blocks: [("Root.b".into(), block)].into(),
         subsystems: HashMap::new(),
         connections: vec![],
@@ -302,6 +310,7 @@ fn test_unknown_resource_detected() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "test".into(),
+        description: String::new(),
         blocks: [("Root.b".into(), block)].into(),
         subsystems: HashMap::new(),
         connections: vec![],
@@ -346,6 +355,7 @@ fn test_known_resource_call_passes() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "test".into(),
+        description: String::new(),
         blocks: [("Root.b".into(), block)].into(),
         subsystems: HashMap::new(),
         connections: vec![],
@@ -440,6 +450,7 @@ fn test_scalar_times_vector_dim_passes_validation() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "test".into(),
+        description: String::new(),
         blocks: [("Root.b".into(), block)].into(),
         subsystems: HashMap::new(),
         connections: vec![],
@@ -488,6 +499,7 @@ fn test_matmul_dim_mismatch_detected() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "test".into(),
+        description: String::new(),
         blocks: [("Root.b".into(), block)].into(),
         subsystems: HashMap::new(),
         connections: vec![],
@@ -553,6 +565,7 @@ fn test_broadcast_dim_mismatch_detected() {
     let ir = SystemIr {
         schema_: "fly-ruler.system-ir".into(),
         name: "test".into(),
+        description: String::new(),
         blocks: [("Root.b".into(), block)].into(),
         subsystems: HashMap::new(),
         connections: vec![],

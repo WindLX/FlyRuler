@@ -1,0 +1,102 @@
+set shell := ["bash", "-lc"]
+
+# 显示本工具的命令及中文说明。
+default:
+    @just --list
+
+# 安装前端开发依赖；构建时另用冻结锁文件确保一致。
+setup:
+    pnpm install
+
+# 格式化前端、服务端和测试源码。
+fmt:
+    pnpm format
+    deno fmt server tests/server
+
+# 检查前端格式、lint、Vue 类型及 Deno 服务端类型。
+check:
+    pnpm format:check
+    pnpm lint
+    pnpm exec vue-tsc -b
+    deno fmt --check server tests/server
+    deno task lint
+    deno check server/cli.ts
+
+# 运行前端工作区、服务端记录/模型回归与隔离的 Python 导出，不启动常驻服务。
+test:
+    pnpm test:unit
+    deno task test
+    uv run --no-project --with pyarrow --with matplotlib python -m unittest discover -s tests/python
+
+# 需要 pnpm 和 Deno；临时 staging 保留目标 DuckDB 原生库和前端，退出后清理。
+# 一次编译出当前平台独立程序 bin/fr-studio，并复制 fr-plot、fr-graph 别名（Windows 为 .exe）；不构建 Python wheel。
+build:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{justfile_directory()}}"
+    TOOL_DIR=$PWD
+    APP=fr-studio
+    ALIASES=(fr-plot fr-graph)
+    HOST=$(uname -s)
+    ARCH=$(uname -m)
+    case "$HOST:$ARCH" in
+        Linux:x86_64|Linux:amd64) NODE_ARCH=x64; EXECUTABLE=$APP ;;
+        Linux:aarch64|Linux:arm64) NODE_ARCH=arm64; EXECUTABLE=$APP ;;
+        Darwin:x86_64|Darwin:amd64) NODE_ARCH=x64; EXECUTABLE=$APP ;;
+        Darwin:arm64|Darwin:aarch64) NODE_ARCH=arm64; EXECUTABLE=$APP ;;
+        MINGW*:x86_64|MSYS*:x86_64|CYGWIN*:x86_64) NODE_ARCH=x64; EXECUTABLE=$APP.exe ;;
+        *) printf 'unsupported build host: %s %s\n' "$HOST" "$ARCH" >&2; exit 2 ;;
+    esac
+    mkdir -p "$TOOL_DIR/bin"
+    rm -f "$TOOL_DIR/bin/fr-studio" "$TOOL_DIR/bin/fr-studio.exe" \
+        "$TOOL_DIR/bin/fr-plot" "$TOOL_DIR/bin/fr-plot.exe" \
+        "$TOOL_DIR/bin/fr-graph" "$TOOL_DIR/bin/fr-graph.exe"
+    pnpm install --frozen-lockfile
+    pnpm build
+    STAGE=$(mktemp -d "${TMPDIR:-/tmp}/fly-ruler-studio-build.XXXXXX")
+    TEMP_BINARY=$TOOL_DIR/bin/.tmp.$$.$EXECUTABLE
+    trap 'rm -rf "$STAGE"; rm -f "$TEMP_BINARY"' EXIT
+    RUNTIME=$STAGE/runtime
+    mkdir -p "$RUNTIME"
+    cp -R server dist examples "$RUNTIME/"
+    mkdir -p "$RUNTIME/src"
+    cp -R src/types "$RUNTIME/src/"
+    cp deno.runtime.jsonc "$RUNTIME/deno.jsonc"
+    cp deno.runtime.lock "$RUNTIME/deno.lock"
+    cp version.json "$RUNTIME/version.json"
+    cd "$RUNTIME"
+    COMPILE_ARGS=(--config deno.jsonc --lock deno.lock --frozen-lockfile --include dist/ --self-extracting --allow-read --allow-net --allow-write --allow-env --allow-ffi --allow-run=deno --include src/types/ --include examples/)
+    if [ "$HOST" = Linux ]; then
+        MUSL_PACKAGE=@duckdb/node-bindings-linux-$NODE_ARCH-musl
+        MUSL_VERSION=$(grep -F "\"$MUSL_PACKAGE@" deno.lock | sed -E 's/.*@([^\"]+)".*/\1/')
+        if [ -n "$MUSL_VERSION" ]; then
+            MUSL_DIR=node_modules/.deno/@duckdb+node-bindings-linux-$NODE_ARCH-musl@$MUSL_VERSION/node_modules/$MUSL_PACKAGE
+            COMPILE_ARGS+=(--exclude "$MUSL_DIR/libduckdb.so" --exclude "$MUSL_DIR/duckdb.node")
+        fi
+    fi
+    deno compile "${COMPILE_ARGS[@]}" -o "$TEMP_BINARY" server/cli.ts
+    mv -f "$TEMP_BINARY" "$TOOL_DIR/bin/$EXECUTABLE"
+    # 同一次构建写出历史命令别名 fr-plot、fr-graph，旧入口与旧安装器继续指向同一软件。
+    for alias in "${ALIASES[@]}"; do
+        cp -f "$TOOL_DIR/bin/$EXECUTABLE" "$TOOL_DIR/bin/${alias}${EXECUTABLE#"$APP"}"
+    done
+
+
+# 启动 Deno API 开发服务；参数直接传给 CLI，例如 serve --open DIR 或直接 --data-dir。
+dev-server *ARGS:
+    deno task dev {{ARGS}}
+
+# 启动前端热更新服务；另一个终端运行 dev-server。
+dev-web:
+    pnpm dev
+
+# 验证已构建的统一二进制：资源登记、目录发现、脚本初始化、模型读取与缺少 Deno 时的查看/导出。
+test-binary:
+    uv run --no-project python -m unittest discover -s tests/binary
+
+# 运行浏览器回归；需要 Playwright Chromium（pnpm exec playwright install chromium）。
+test-browser:
+    pnpm test:browser
+
+# 提交前执行静态检查、回归和完整工具构建，不上传产物。
+pre-commit: check test build test-binary test-browser

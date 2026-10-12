@@ -68,5 +68,9 @@ dev-server *ARGS:
 dev-web:
     pnpm dev
 
+# 浏览器回归：先用 pnpm exec playwright install chromium 准备浏览器。
+test-browser:
+    pnpm test:browser
+
 # 提交前执行静态检查、回归和完整工具构建，不上传产物。
-pre-commit: check test build
+pre-commit: check test build test-browser

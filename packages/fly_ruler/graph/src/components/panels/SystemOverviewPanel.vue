@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n'
 import type { BlockData, PortDecl } from '@/types'
 import { leafName } from '@/utils/path'
 import PanelSection from './PanelSection.vue'
+import MarkdownDescription from '../base/MarkdownDescription.vue'
 
 /** 概览列表使用的块视图：在块数据上附带路径与三类变量的明细列表。 */
 type OverviewBlock = BlockData & {
@@ -170,6 +171,13 @@ function defaultPreview(value: unknown) {
     <div class="mb-2 truncate text-xs font-semibold text-(--text-primary)">
       {{ sys ? leafName(sys.name) : t('overview.noSystem') }}
     </div>
+
+    <MarkdownDescription
+      v-if="sys?.description"
+      :key="systemStore.currentSystemPath"
+      class="mb-2 text-[11px] leading-4 text-(--text-secondary)"
+      :source="sys.description"
+    />
 
     <button
       v-if="hasParent"

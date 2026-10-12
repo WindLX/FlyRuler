@@ -99,7 +99,7 @@ const hasDefaultValue = computed(() => props.defaultValue !== undefined)
       v-if="descriptionText"
       class="meta-card-description mt-0.5 text-[10px] leading-4 wrap-anywhere text-(--text-muted)"
     >
-      {{ descriptionText }}
+      <slot name="description" :text="descriptionText">{{ descriptionText }}</slot>
     </div>
 
     <div v-if="hasDefaultValue" class="mt-0.5">

@@ -51,7 +51,9 @@ Graph 独立于 `pip install fly-ruler`。Windows 从同一 GitHub Release 下�
 - 读取系统 JSON 描述文件，自动生成交互式节点图
 - 支持 Block、Subsystem、Exposed Port 节点类型
 - 双击子系统节点进入层级导航
-- VueFlow 内置 dagre 自动布局
+- dagre 自动布局，系统输入输出跟随连接高度自然排列，发生重叠时才调整间距
+- Block、System、Port 描述统一支持 Markdown 与 KaTeX 数学公式
+- 长说明默认最多显示 144px，可展开/收起；代码块、宽表格和长公式局部横向滚动
 - 单文件 CLI 部署（无需 Node/Deno 运行时）
 
 ## 使用

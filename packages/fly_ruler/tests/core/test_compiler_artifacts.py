@@ -426,3 +426,52 @@ def test_deep_expression_plan_round_trip(tmp_path: Path) -> None:
         restored.p.build(),
     )
     np.testing.assert_allclose(y, [182.0])
+
+
+def test_descriptions_survive_artifact_cache_and_bundle_round_trip(
+    tmp_path: Path,
+) -> None:
+    @fr.block
+    def Plant() -> None:
+        """块说明。\n\n包含第二段。"""
+        u = fr.input("u", (1,))
+        fr.output("y", u)
+
+    @fr.system
+    def Child() -> None:
+        """子系统说明。"""
+        u = fr.input("u", (1,))
+        plant = Plant("plant")
+        u >> plant.u
+        fr.export(y=plant.y)
+
+    @fr.system
+    def Root() -> None:
+        """根系统说明。"""
+        u = fr.input("u", (1,))
+        child = Child("child")
+        u >> child.u
+        fr.export(y=child.y)
+
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    model = compiler.compile(Root.build("Root"), target=fr.targets.numpy)
+    assert model.artifact is not None
+    stored = json.loads(model.artifact.file(fr.ArtifactFile.SYSTEM_IR).read_text())
+    assert stored["description"] == Root.description
+    assert stored["subsystems"][0]["description"] == Child.description
+    assert (
+        stored["subsystems"][0]["blocks"]["Root.child.plant"]["description"]
+        == Plant.description
+    )
+    cached = compiler.compile(Root.build("Root"), target=fr.targets.numpy)
+    assert cached.artifact is not None and cached.artifact.cache_hit
+    assert dict(cached.inspect.system_ir) == dict(model.inspect.system_ir)
+    loaded = fr.Compiler.load(model.artifact.path, target=fr.targets.numpy)
+    bundle = compiler.save(model, output_dir=tmp_path / "bundle")
+    restored = fr.Compiler.load(bundle.path, target=fr.targets.numpy)
+    for inspected in (model, cached, loaded, restored):
+        system = dict(inspected.inspect.system_ir)
+        assert system["description"] == Root.description
+        child = system["subsystems"][0]
+        assert child["description"] == Child.description
+        assert child["blocks"]["Root.child.plant"]["description"] == Plant.description

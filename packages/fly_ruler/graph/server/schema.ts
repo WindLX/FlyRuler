@@ -98,6 +98,8 @@ export interface JacobianRequest {
  * 系统 IR 里的一个块，携带它的接口、配置与全部计算描述；界面据此生成节点与端口。
  */
 export interface BlockData {
+  /** 声明函数的说明文本；旧产物可能未提供。 */
+  description?: string;
   /** 块实例键，在同一系统内唯一。 */
   key: string;
   /** 块类型标识，取自块工厂注册名，用于着色与分组。 */
@@ -161,6 +163,8 @@ export interface ResourceMeta {
  * 界面把顶层对象摊平成节点与边，并据此支持层级导航。
  */
 export interface SystemData {
+  /** 声明函数的说明文本；旧产物可能未提供。 */
+  description?: string;
   /** 固定模式标识，用于版本判别。 */
   schema: "fly-ruler.system-ir";
   /** 系统名。 */

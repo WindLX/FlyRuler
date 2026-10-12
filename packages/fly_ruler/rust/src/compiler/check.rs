@@ -33,6 +33,7 @@ pub(crate) fn validate(ir: &SystemIr, ops: &OpRegistry) -> Vec<Diagnostic> {
     let flat_ir = SystemIr {
         schema_: ir.schema_.clone(),
         name: ir.name.clone(),
+        description: ir.description.clone(),
         blocks: flat_blocks,
         subsystems: HashMap::new(), // already flattened
         connections: ir.all_connections().into_iter().cloned().collect(),

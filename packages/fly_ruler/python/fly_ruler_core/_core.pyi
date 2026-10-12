@@ -222,11 +222,12 @@ class PyIrBuilder:
 
     def __init__(self) -> None:
         """创建一个空构建器，系统与块由后续方法逐步写入。"""
-    def begin_system(self, name: str) -> None:
+    def begin_system(self, name: str, *, description: str = "") -> None:
         """进入顶层系统作用域并登记为当前构建器。
 
         Args:
             name: 系统名。
+            description: 系统说明，随 IR 导出。
 
         Raises:
             ValueError: 已经在某个作用域内。
@@ -245,11 +246,12 @@ class PyIrBuilder:
         """Mark the active root construction unusable after any declaration error."""
         ...
 
-    def begin_subsystem(self, name: str) -> str:
+    def begin_subsystem(self, name: str, *, description: str = "") -> str:
         """进入嵌套子系统作用域，后续声明写入子系统 IR。
 
         Args:
             name: 子系统名。
+            description: 子系统说明，随 IR 导出。
 
         Returns:
             子系统的稳定路径。
@@ -270,12 +272,13 @@ class PyIrBuilder:
         """
         ...
 
-    def begin_block(self, name: str, type_id: str) -> str:
+    def begin_block(self, name: str, type_id: str, *, description: str = "") -> str:
         """进入块作用域并登记块类型。
 
         Args:
             name: 块名。
             type_id: 块类型标识。
+            description: 块说明，随 IR 导出。
 
         Returns:
             块的稳定路径。

@@ -86,3 +86,6 @@ fields = [
   { name = "completion_note", type = "string" },
   { name = "completion_evidence", type = "string" },
 ]
+
+[[groups]]
+name = "rt"

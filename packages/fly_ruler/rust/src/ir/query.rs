@@ -187,6 +187,7 @@ mod tests {
         SystemIr {
             schema_: "fly-ruler.system-ir".to_string(),
             name: name.to_string(),
+            description: String::new(),
             blocks: HashMap::new(),
             subsystems: HashMap::new(),
             connections: Vec::<ConnectionIr>::new(),
@@ -204,6 +205,7 @@ mod tests {
 
         let mut block = BlockIr {
             name: "body".to_string(),
+            description: String::new(),
             type_id: "Body".to_string(),
             config: Value::Null,
             inputs: HashMap::new(),

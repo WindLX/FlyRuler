@@ -54,6 +54,8 @@ class BlockDefinition(Generic[P]):
 
     在 `@fr.system` 作用域内调用时创建子作用域并把组件声明写入 Rust
     `PyIrBuilder`，返回供用户引用端口的 `PyBlockHandle`。
+    `description` 自动取自声明函数的完整 docstring，经 `inspect.cleandoc`
+    去除缩进后写入每个实例的 IR 与编译产物；无 docstring 时为空串。
 
     Args:
         fn: 在组件实例化时执行的声明回调。
@@ -71,6 +73,8 @@ class BlockDefinition(Generic[P]):
         """用于诊断与 IR 标识的组件类型名。"""
         self.__name__ = fn.__name__
         self.__doc__ = fn.__doc__
+        self.description = inspect.cleandoc(fn.__doc__ or "")
+        """去除声明缩进的组件说明，随实例写入 IR 与编译产物。"""
         self.__wrapped__ = fn
         self.__signature__ = _signature(fn)
 
@@ -86,7 +90,9 @@ class BlockDefinition(Generic[P]):
             )
         started = False
         try:
-            builder.begin_block(instance_name, self.type_id)
+            builder.begin_block(
+                instance_name, self.type_id, description=self.description
+            )
             started = True
             self.fn(*args, **kwargs)
         except BaseException:
@@ -127,6 +133,9 @@ class ConfiguredBlockDefinition(BlockDefinition[P], Generic[P, C]):
 class SystemDefinition(Generic[P]):
     """装饰后的系统定义。
 
+    `description` 自动取自声明函数的完整 docstring，经 `inspect.cleandoc`
+    去除缩进后写入根系统或嵌套子系统的 IR 与编译产物；无 docstring 时为空串。
+
     Args:
         fn: 声明系统根端口和子组件的回调。
     """
@@ -141,6 +150,8 @@ class SystemDefinition(Generic[P]):
         """构建系统 IR 或子系统实例时执行的声明回调。"""
         self.__name__ = fn.__name__
         self.__doc__ = fn.__doc__
+        self.description = inspect.cleandoc(fn.__doc__ or "")
+        """去除声明缩进的组件说明，随实例写入 IR 与编译产物。"""
         self.__wrapped__ = fn
         self.__signature__ = _signature(fn)
 
@@ -172,7 +183,7 @@ class SystemDefinition(Generic[P]):
             active._mark_failed()
             raise RuntimeError("System.build() is only valid outside an active system")
         builder = PyIrBuilder()
-        builder.begin_system(instance_name)
+        builder.begin_system(instance_name, description=self.description)
         try:
             self.fn(*args, **kwargs)
         except BaseException:
@@ -195,7 +206,7 @@ class SystemDefinition(Generic[P]):
             )
         started = False
         try:
-            parent.begin_subsystem(instance_name)
+            parent.begin_subsystem(instance_name, description=self.description)
             started = True
             self.fn(*args, **kwargs)
         except BaseException:

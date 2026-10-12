@@ -1,0 +1,24 @@
+{
+  "version": "0.1.2",
+  "nodeModulesDir": "manual",
+  "imports": {
+    "hono": "jsr:@hono/hono",
+    "zod": "npm:zod@4.4.3",
+    "@duckdb/node-api": "npm:@duckdb/node-api@1.5.2-r.2",
+    "@std/path": "jsr:@std/path@^1",
+    "@std/assert": "jsr:@std/assert@^1",
+    "@std/fmt/colors": "jsr:@std/fmt@^1/colors",
+    "@cliffy/command": "jsr:@cliffy/command@^1.0.0-rc.7",
+    "@ui": "../ui/src/index.ts",
+    "@ui/": "../ui/src/",
+    "vue": "npm:vue@^3.5.24",
+    "pinia": "npm:pinia@^3.0.4",
+    "lucide-vue-next": "npm:lucide-vue-next@^0.562.0"
+  },
+  "tasks": {
+    "dev": "deno run --allow-read --allow-net --allow-write --allow-env --allow-ffi --allow-run=deno server/cli.ts",
+    "test": "deno test --allow-read --allow-write --allow-env --allow-net --allow-ffi --allow-run=deno tests/server/",
+    "lint": "deno lint server tests/server",
+    "preview": "deno run --allow-read --allow-net --allow-write --allow-env --allow-ffi --allow-run=deno server/cli.ts"
+  }
+}

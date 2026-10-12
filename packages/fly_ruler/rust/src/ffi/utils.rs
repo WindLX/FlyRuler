@@ -413,12 +413,14 @@ pub fn system_ir_to_artifact_schema<'a>(
     let dict = PyDict::new(py);
     dict.set_item("schema", &ir.schema_)?;
     dict.set_item("name", &ir.name)?;
+    dict.set_item("description", &ir.description)?;
 
     let blocks = PyDict::new(py);
     for (path, blk) in &ir.blocks {
         let b = PyDict::new(py);
         b.set_item("key", &blk.name)?;
         b.set_item("type_id", &blk.type_id)?;
+        b.set_item("description", &blk.description)?;
         let cfg = if blk.config.is_null()
             || blk.config == serde_json::Value::Object(serde_json::Map::new())
         {

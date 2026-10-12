@@ -169,6 +169,15 @@ def sources() -> list[Source]:
         Source("plot/version.json", ROOT / "plot" / "version.json", "json"),
         Source("graph/README.md", ROOT / "graph" / "README.md", "readme"),
         Source("plot/README.md", ROOT / "plot" / "README.md", "readme"),
+        Source("studio/package.json", ROOT / "studio" / "package.json", "json"),
+        Source("studio/deno.jsonc", ROOT / "studio" / "deno.jsonc", "jsonc"),
+        Source(
+            "studio/deno.runtime.jsonc",
+            ROOT / "studio" / "deno.runtime.jsonc",
+            "jsonc",
+        ),
+        Source("studio/version.json", ROOT / "studio" / "version.json", "json"),
+        Source("studio/README.md", ROOT / "studio" / "README.md", "readme"),
     ]
 
 
@@ -238,6 +247,7 @@ def tool_versions() -> list[tuple[str, str, str]]:
     for tool, path in (
         ("pnpm（Graph）", ROOT / "graph" / "package.json"),
         ("pnpm（Plot）", ROOT / "plot" / "package.json"),
+        ("pnpm（Studio）", ROOT / "studio" / "package.json"),
     ):
         if not path.exists():
             continue
@@ -290,6 +300,8 @@ def run_show(as_json: bool = False) -> int:
         "graph/deno.lock",
         "plot/pnpm-lock.yaml",
         "plot/deno.lock",
+        "studio/pnpm-lock.yaml",
+        "studio/deno.lock",
     )
     tools = tool_versions()
     if as_json:
@@ -387,7 +399,7 @@ def run_set(version: str, *, dry_run: bool, locks: bool, docs: bool) -> int:
     if not locks:
         skipped |= {"rust/Cargo.lock", "uv.lock"}
     if not docs:
-        skipped |= {"graph/README.md", "plot/README.md"}
+        skipped |= {"graph/README.md", "plot/README.md", "studio/README.md"}
     pending: list[tuple[Source, str]] = []
     for source in sources():
         if source.label in skipped:
@@ -419,6 +431,7 @@ def run_set(version: str, *, dry_run: bool, locks: bool, docs: bool) -> int:
     print("  uv lock")
     print("  cd graph && pnpm install --lockfile-only")
     print("  cd plot && pnpm install --lockfile-only")
+    print("  cd studio && pnpm install --lockfile-only")
     return 0
 
 

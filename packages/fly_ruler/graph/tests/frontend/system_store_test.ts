@@ -521,3 +521,33 @@ Deno.test("systemStore jumps to a path and reports the navigation level", () => 
   assertEquals(store.jumpToPath("no_such_path"), false);
   assertEquals(store.pathStack, []);
 });
+
+Deno.test("systemStore keeps descriptions when selecting and entering subsystems", () => {
+  setActivePinia(createPinia());
+  const store = useSystemStore();
+  const root = sampleSystem();
+  root.description = "Root description\n\nSecond paragraph";
+  root.blocks["Root.plant"].description = "Plant description";
+  const child = sampleSystem();
+  child.name = "child";
+  child.description = "Child description\nSecond line";
+  child.system_inputs = [portIr("Root.child::u", "u")];
+  child.system_outputs = [portIr("Root.child::y", "y")];
+  child.blocks = {
+    "Root.child.plant": block("Root.child.plant", ["u"], ["y"]),
+  };
+  child.blocks["Root.child.plant"].description = "Nested plant description";
+  child.connections = [];
+  root.subsystems = [child];
+  store.system = root;
+
+  assertEquals(store.currentSystem?.description, root.description);
+  store.selectNode("Root.plant");
+  assertEquals(store.selectedBlock?.description, "Plant description");
+  store.selectNode("Root.child");
+  assertEquals(store.selectedSubsystem?.description, child.description);
+  store.enterSubsystem("Root.child");
+  assertEquals(store.currentSystem?.description, child.description);
+  store.selectNode("Root.child.plant");
+  assertEquals(store.selectedBlock?.description, "Nested plant description");
+});

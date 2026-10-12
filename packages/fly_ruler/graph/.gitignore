@@ -24,3 +24,6 @@ dist-ssr
 *.sw?
 
 bin
+# Playwright browser test output
+playwright-report
+test-results

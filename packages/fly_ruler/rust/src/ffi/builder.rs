@@ -207,6 +207,7 @@ impl PyIrBuilder {
             ir: SystemIr {
                 schema_: "fly-ruler.system-ir".to_string(),
                 name: String::new(),
+                description: String::new(),
                 blocks: HashMap::new(),
                 subsystems: HashMap::new(),
                 connections: Vec::new(),
@@ -225,7 +226,8 @@ impl PyIrBuilder {
     // --- Scope management ---
 
     /// 进入系统作用域并设置系统名，同时把该 builder 注册到线程局部存储供 `_fr_*` 函数查找；已在作用域内时报错。
-    fn begin_system(mut slf: PyRefMut<'_, Self>, name: &str) -> PyResult<()> {
+    #[pyo3(signature = (name, *, description=""))]
+    fn begin_system(mut slf: PyRefMut<'_, Self>, name: &str, description: &str) -> PyResult<()> {
         validate_declaration_name(name)?;
         if !slf.scope_stack.is_empty() {
             return Err(FlyRulerError::BuilderError {
@@ -234,6 +236,7 @@ impl PyIrBuilder {
             .into());
         }
         slf.ir.name = name.to_string();
+        slf.ir.description = description.to_string();
         slf.scope_stack.push(ScopeFrame::System);
         // Register in thread-local so #[pyfunction] free functions can find it.
         // SAFETY: as_ptr() returns the underlying PyObject pointer (borrowed).
@@ -274,7 +277,8 @@ impl PyIrBuilder {
     }
 
     /// 进入嵌套子系统作用域：保存当前 IR 并换入子系统的新 IR，后续声明作用于该子系统直到 `end_subsystem`；必须在系统或子系统作用域内调用，返回子系统路径。
-    fn begin_subsystem(&mut self, name: &str) -> PyResult<String> {
+    #[pyo3(signature = (name, *, description=""))]
+    fn begin_subsystem(&mut self, name: &str, description: &str) -> PyResult<String> {
         validate_declaration_name(name)?;
         match self.scope_stack.last() {
             Some(ScopeFrame::System) | Some(ScopeFrame::Subsystem { .. }) => {}
@@ -302,6 +306,7 @@ impl PyIrBuilder {
             SystemIr {
                 schema_: "fly-ruler.system-ir".to_string(),
                 name: name.to_string(),
+                description: description.to_string(),
                 blocks: HashMap::new(),
                 subsystems: HashMap::new(),
                 connections: Vec::new(),
@@ -386,7 +391,8 @@ impl PyIrBuilder {
     }
 
     /// 进入块作用域，按 `name` 与 `type_id` 在父作用域下插入空块并返回块路径，同时清空当前块信号表。
-    fn begin_block(&mut self, name: &str, type_id: &str) -> PyResult<String> {
+    #[pyo3(signature = (name, type_id, *, description=""))]
+    fn begin_block(&mut self, name: &str, type_id: &str, description: &str) -> PyResult<String> {
         validate_declaration_name(name)?;
         if !matches!(
             self.scope_stack.last(),
@@ -415,6 +421,7 @@ impl PyIrBuilder {
             path.clone(),
             BlockIr {
                 name: name.to_string(),
+                description: description.to_string(),
                 type_id: type_id.to_string(),
                 config: Value::Object(serde_json::Map::new()),
                 inputs: HashMap::new(),
@@ -1201,6 +1208,7 @@ pub fn fr_jacobian(
             block_path.clone(),
             BlockIr {
                 name: local_name,
+                description: String::new(),
                 type_id: "Jacobian".into(),
                 config: serde_json::to_value(&request).map_err(|error| {
                     FlyRulerError::SerializationError {

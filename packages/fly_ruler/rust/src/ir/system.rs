@@ -21,6 +21,9 @@ pub struct SystemIr {
     #[serde(rename = "schema")]
     pub schema_: String,
     pub name: String,
+    /// 面向使用者的声明说明；旧 IR 未提供时为空串。
+    #[serde(default)]
+    pub description: String,
     #[serde(default)]
     pub blocks: HashMap<String, BlockIr>,
     #[serde(default)]
@@ -112,6 +115,9 @@ fn collect_blocks(ir: &SystemIr, system_path: &str, out: &mut HashMap<String, Bl
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct BlockIr {
     pub name: String,
+    /// 面向使用者的声明说明；旧 IR 未提供时为空串。
+    #[serde(default)]
+    pub description: String,
     pub type_id: String,
     #[serde(default)]
     pub config: serde_json::Value,
@@ -247,6 +253,7 @@ mod tests {
         let ir: SystemIr = serde_json::from_str(json).unwrap();
         assert_eq!(ir.schema_, "fly-ruler.system-ir");
         assert_eq!(ir.name, "test_system");
+        assert_eq!(ir.description, "");
     }
 
     #[test]
@@ -264,6 +271,7 @@ mod tests {
         let ir: SystemIr = serde_json::from_str(json).unwrap();
         assert_eq!(ir.blocks.len(), 1);
         assert_eq!(ir.blocks["Root.b1"].type_id, "MyBlock");
+        assert_eq!(ir.blocks["Root.b1"].description, "");
     }
 
     #[test]

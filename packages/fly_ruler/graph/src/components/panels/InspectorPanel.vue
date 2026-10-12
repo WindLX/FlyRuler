@@ -20,6 +20,8 @@ import type { BlockData, JacobianRequest, PortData, PortKind } from '@/types'
 import { leafName, relativePortRef } from '@/utils/path'
 import PortCard from '../base/PortCard.vue'
 
+import MarkdownDescription from '../base/MarkdownDescription.vue'
+
 const { t } = useI18n()
 const systemStore = useSystemStore()
 
@@ -289,7 +291,7 @@ function toneClass(tone: string) {
         </div>
         <PortCard
           v-for="row in endpointCards"
-          :key="row.key"
+          :key="`${row.key}:${row.text}`"
           :label="row.label"
           :name="row.port"
           :port-ref="row.text"
@@ -354,7 +356,7 @@ function toneClass(tone: string) {
         </div>
         <PortCard
           v-for="row in endpointCards"
-          :key="row.key"
+          :key="`${row.key}:${row.text}`"
           :label="row.label"
           :name="row.port"
           :port-ref="row.text"
@@ -417,6 +419,12 @@ function toneClass(tone: string) {
                 {{ selectedPath }}
               </div>
             </div>
+            <MarkdownDescription
+              v-if="block.description"
+              :key="selectedPath ?? undefined"
+              class="mt-2 text-[11px] leading-4 text-(--text-secondary)"
+              :source="block.description"
+            />
           </div>
         </div>
       </div>
@@ -474,7 +482,7 @@ function toneClass(tone: string) {
       <section
         v-for="group in portGroups"
         v-show="group.ports.length > 0"
-        :key="group.kind"
+        :key="`${selectedPath}:${group.kind}`"
         class="border-b border-(--border-color) px-2.5 py-2 last:border-b-0"
       >
         <div
@@ -493,7 +501,12 @@ function toneClass(tone: string) {
           {{ groupLabel(group.kind) }} ({{ group.ports.length }})
         </div>
         <div class="space-y-1">
-          <PortCard v-for="port in group.ports" :key="port.name" :name="port.name" :port="port" />
+          <PortCard
+            v-for="port in group.ports"
+            :key="`${selectedPath}:${port.name}`"
+            :name="port.name"
+            :port="port"
+          />
         </div>
       </section>
     </template>
@@ -514,6 +527,12 @@ function toneClass(tone: string) {
                 {{ selectedPath }}
               </div>
             </div>
+            <MarkdownDescription
+              v-if="subsystem.description"
+              :key="selectedPath ?? undefined"
+              class="mt-2 text-[11px] leading-4 text-(--text-secondary)"
+              :source="subsystem.description"
+            />
             <div class="mt-1 text-[10px] text-(--text-muted)">
               {{
                 t('inspector.blocksCount', {
@@ -556,7 +575,7 @@ function toneClass(tone: string) {
         <div v-if="exposedInputPorts.length > 0" class="space-y-1">
           <PortCard
             v-for="port in exposedInputPorts"
-            :key="port.name"
+            :key="`${selectedPath}:${port.name}`"
             :name="port.name"
             :port="port"
             :fallback-description="t('inspector.noDescription')"
@@ -577,7 +596,7 @@ function toneClass(tone: string) {
         <div v-if="exposedOutputPorts.length > 0" class="space-y-1">
           <PortCard
             v-for="port in exposedOutputPorts"
-            :key="port.name"
+            :key="`${selectedPath}:${port.name}`"
             :name="port.name"
             :port="port"
             :fallback-description="t('inspector.noDescription')"
@@ -689,12 +708,12 @@ function toneClass(tone: string) {
               selectedExposed.unit
             }}</span>
           </div>
-          <div
+          <MarkdownDescription
             v-if="selectedExposed.description"
-            class="mt-1 text-[10px] leading-4 wrap-anywhere text-(--text-muted)"
-          >
-            {{ selectedExposed.description }}
-          </div>
+            :key="selectedPath ?? undefined"
+            class="mt-1 text-[10px] leading-4 text-(--text-muted)"
+            :source="selectedExposed.description"
+          />
         </div>
       </section>
     </template>

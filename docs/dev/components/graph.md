@@ -59,7 +59,7 @@ flowchart LR
 
 `estimateNodeSize(node)` 给出布局用的估算尺寸：块与子系统宽 200px，高为标题区 58px（子系统再加 20px 统计行）加端口数乘 22px，下限 72px；表达式迷你节点宽 88px，高取 `max(30, 16 + max(输入数, 输出数) × 9)`；暴露端口固定 160 × 36。
 
-`autoLayout(nodes, edges, overrides)` 先交给 `dagre.graphlib.Graph` 按 `rankdir: 'LR'` 排列语义节点，节点间距 90px、层级间距 120px；系统级输入与输出各排成一列贴在语义区域左右两侧，列与语义区相隔 120px、列内间隔 10px，并按整列高度垂直居中。随后在每个节点内部重排输入与输出行的顺序，让已连接的端口与对端节点的纵向次序一致，减少连线交叉；状态、离散状态与参数保持原有相对顺序。
+`autoLayout(nodes, edges, overrides)` 先交给 `dagre.graphlib.Graph` 按 `rankdir: 'LR'` 排列语义节点，节点间距 90px、层级间距 120px；系统级输入与输出各排成一列贴在语义区域左右两侧，列与语义区相隔 120px；各端口纵向靠近相连 handle 的中位高度，发生重叠时才保留至少 10px 间隔，不要求全列等间距。随后在每个节点内部重排输入与输出行的顺序，让已连接的端口与对端节点的纵向次序一致，减少连线交叉；状态、离散状态与参数保持原有相对顺序。
 
 `overrides` 是 `NodeSizeOverrides`，由画布渲染后用 Vue Flow 报告的 `dimensions` 生成：估算高度按端口行数线性推导，端口名或说明换行时真实卡片会更高，因此 `FlowCanvas.vue` 用实测尺寸再算一遍布局，让节点的落点与绘制结果一致。输入节点不会被就地修改，`autoLayout` 返回深拷贝后的新数组。
 
@@ -79,8 +79,8 @@ flowchart LR
 
 - **服务只读产物**：不触发编译，不写入产物目录；产物格式的生成方在 `fly_ruler_core`。
 - **浏览器不接收载荷**：只有 `system_ir.json` 进入前端，可执行计划与外部数值载荷不随 `SystemData` 一起下发。
-- **schema 校验不依赖第三方校验库**：版本与种类用显式比较，摘要用 `crypto.subtle.digest`；`deno.jsonc` 的 imports 只固定 `hono`、`@std/*`、`@cliffy/command` 与 `npm:dagre`，前端依赖集中在 `package.json`。
-- **服务端类型与前端类型同步**：`server/data.ts` 的字段变化要同步 `src/types/index.ts`。
+- **schema 校验不依赖第三方校验库**：版本与种类用显式比较，摘要用 `crypto.subtle.digest`；`deno.jsonc` 的 imports 固定服务端依赖和前端回归所需的 dagre、MarkdownIt、KaTeX 插件，浏览器依赖同时声明在 `package.json`。
+- **服务端类型与前端类型同步**：IR 字段由 `server/schema.ts` 声明，`src/types/index.ts` 复用该契约，`server/data.ts` 负责读取。
 - **端口与连接路径保持 core 的完整路径语义**：路径标签由 `src/utils/path.ts` 派生，展示时不改变真实连接关系；画布上的迷你节点只是折叠了求导块与表达式块的细节，不改变真实连接。
 - **两侧文案同步**：新增界面文案同时补 `zh-CN` 与 `en-US`。
 
@@ -107,7 +107,37 @@ HTTP 接口在 `server/app.ts` 注册，JSON 错误统一是 `{"detail": "…"}`
 | 未命中的非 API 路径 | GET | 回退 `dist/index.html`，交给前端路由 |
 | 未命中的 `/api/` 路径 | GET | 404 加 `{"detail": "Not found"}` |
 
-数据契约由三部分决定：清单的 `schema_version` 与 `kind`；`SystemData` 的 `schema`、`name`、`blocks`、`connections`、`system_inputs`、`system_outputs`、`resources`、`subsystems`；每个块的 `config`、`inputs`、`outputs`、`states`、`discrete_states`、`params`、`output_exprs`、`dynamics`、`next_step`、`constraints`、`effects` 与可选 `jacobian`。`subsystems` 递归嵌套，前端据此分层；`jacobian` 的 `output_path`、`wrt_path`、`output_dim`、`wrt_dim`、`output_manifold`、`wrt_manifold`、`result_path` 与 `scope_path` 直接决定画布上的虚拟边与检视面板的求导元数据。
+数据契约由三部分决定：清单的 `schema_version` 与 `kind`；`SystemData` 的 `schema`、`name`、可选 `description`、`blocks`、`connections`、`system_inputs`、`system_outputs`、`resources`、`subsystems`；每个块的可选 `description`、`config`、`inputs`、`outputs`、`states`、`discrete_states`、`params`、`output_exprs`、`dynamics`、`next_step`、`constraints`、`effects` 与可选 `jacobian`。`subsystems` 递归嵌套，前端据此分层；`jacobian` 的 `output_path`、`wrt_path`、`output_dim`、`wrt_dim`、`output_manifold`、`wrt_manifold`、`result_path` 与 `scope_path` 直接决定画布上的虚拟边与检视面板的求导元数据。
+
+## 独立 Graph 的描述渲染与布局
+
+独立 Graph 的源码位于 `packages/fly_ruler/graph/`。`src/utils/description.ts` 配置 MarkdownIt 和 `@mdit/plugin-katex`，声明原文不做 HTML 预转义；HTML 由解析器生成，原生 HTML 输入关闭，KaTeX 使用 `trust: false`，保留 MathML 以供辅助技术读取。统一组件 `src/components/base/MarkdownDescription.vue` 用计算属性渲染文本，并管理段落、代码、表格和公式的局部滚动样式。组件默认限制内容高度为 144px，并用 ResizeObserver 检查实际溢出，为长说明显示带有 `aria-expanded` 和 `aria-controls` 的展开/收起按钮；文本、字体或侧栏宽度变化会重新测量，切换描述时恢复折叠。KaTeX 样式和字体随 Vite 产物打包，无需 CDN。支持的公式分隔符见[插件语法](https://mdit-plugins.github.io/katex.html)，数学信任与错误处理选项见[KaTeX 配置](https://katex.org/docs/options)。
+
+Block 和 System 的描述分别来自检视面板与系统概览。`PortCard.vue` 通过共享 UI `MetaCard` 的 `description` 插槽接入同一渲染组件；共享卡片没有绑定 Markdown 依赖，未提供插槽的消费方继续显示文本。暴露端口的独立检视分支也复用相同组件。
+
+`src/composables/useAutoLayout.ts` 先用 dagre 布置语义节点，再把系统输入、输出放在语义区域两侧。系统端口的目标中心高度取相连 handle 高度的中位数；普通节点按端口行估算 handle 位置，紧凑节点使用其等分 handle 位置，并按实际测量高度校正。多连接端口的排序同样使用中位高度，避免由最后一条连接决定顺序。
+
+对于按目标高度排序的一列端口，设目标顶边为 $t_i$，实际顶边为 $y_i$，节点高度为 $h_i$，最小间距为 $g$。布局求解：
+
+$$
+\min_{y_1,\ldots,y_n}\sum_{i=1}^n(y_i-t_i)^2,
+\qquad y_{i+1}\ge y_i+h_i+g.
+$$
+
+令 $o_i=\sum_{j<i}(h_j+g)$，$z_i=y_i-o_i$，$a_i=t_i-o_i$，约束便转化为 $z_{i+1}\ge z_i$。代码用相邻违反合并算法（PAV）维护连续组：相邻组的均值不满足单调性时合并，最终令组内 $z_i$ 等于该组 $a_i$ 的均值，再加回 $o_i$。无冲突的端口保持目标位置，拥挤的一组端口通过最小平方偏移让位；不要求全列等间距。最后在端口顺序调整后重新对齐系统端口。
+
+相关回归位于 `tests/frontend/description_test.ts`、`tests/frontend/auto_layout_test.ts` 和 `tests/browser/descriptions.spec.ts`。独立 Graph 的验证入口：
+
+```bash
+cd packages/fly_ruler/graph
+just check
+just test
+pnpm exec playwright install chromium
+just test-browser
+just build
+```
+
+浏览器回归覆盖窄侧栏与深浅主题中的复杂长描述、矩阵、长公式、代码块、端口与嵌套系统，以及真实分支节点的端口高度和自然间距。
 
 ## 扩展点
 
@@ -133,10 +163,11 @@ HTTP 接口在 `server/app.ts` 注册，JSON 错误统一是 `{"detail": "…"}`
 | 命令 | 覆盖范围 |
 | --- | --- |
 | `just check` | 依次执行 `pnpm format:check`、`pnpm lint`、`pnpm exec vue-tsc -b`、`deno fmt --check server tests`、`deno task lint`、`deno check server/cli.ts` |
-| `just test` | `deno task test`，即 `deno test --allow-read --allow-write --allow-env tests/` |
+| `just test` | `deno task test`，即 `deno test --allow-read --allow-write --allow-env tests/frontend/ tests/server/` |
 | `just fmt` | `pnpm format` 与 `deno fmt server tests` |
-| `just build` | `pnpm build` 与 `deno task compile` |
-| `just pre-commit` | 依次执行 `check`、`test`、`build` |
+| `just build` | 先 `pnpm build`，再在干净 staging 中执行 `deno compile` |
+| `just test-browser` | Playwright 核验描述渲染、折叠与真实节点布局 |
+| `just pre-commit` | 依次执行 `check`、`test`、`build`、`test-browser` |
 | `just dev-server` | 开发模式的 Deno API，`packages/fly_ruler/graph/justfile` 把参数转给 `deno task dev`，例如 `deno task dev serve --artifact test_data/artifact` |
 | `just dev-web` | 开发模式的 Vite 前端，`/api` 代理到后端 |
 

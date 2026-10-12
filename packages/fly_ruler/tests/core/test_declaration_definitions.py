@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 
 import fly_ruler_core as fr
 import pytest
@@ -256,3 +257,87 @@ def test_caught_scope_misuse_invalidates_the_root(attempt: str) -> None:
         pass
 
     assert fresh.build("fresh").name == "fresh"
+
+
+def test_declaration_descriptions_preserve_docs_and_normalize_indentation() -> None:
+    @fr.block
+    def described_block() -> None:
+        """块说明。
+
+        保留第二段与换行。
+            保留相对缩进。
+        """
+
+    @fr.system
+    def child() -> None:
+        """子系统说明。"""
+        described_block("first")
+        described_block("second")
+
+    @fr.system
+    def root() -> None:
+        """根系统说明。"""
+        child("child")
+
+    assert described_block.__doc__ == described_block.fn.__doc__
+    expected = "块说明。\n\n保留第二段与换行。\n    保留相对缩进。"
+    assert described_block.description == expected
+    assert root.description == "根系统说明。"
+    assert child.description == "子系统说明。"
+    builder = root.build("root")
+    raw = json.loads(builder.to_json())
+    assert raw["description"] == root.description
+    assert raw["subsystems"]["child"]["description"] == child.description
+    for block in raw["subsystems"]["child"]["blocks"].values():
+        assert block["description"] == expected
+    for include_exprs in (False, True):
+        artifact = builder._artifact_schema(include_exprs=include_exprs)
+        assert artifact["description"] == root.description
+        subsystem = artifact["subsystems"][0]
+        assert subsystem["description"] == child.description
+        assert all(b["description"] == expected for b in subsystem["blocks"].values())
+
+
+def test_configured_and_undocumented_declaration_descriptions() -> None:
+    @fr.block(config=Options)
+    def configured_block(options: Options) -> None:
+        """带配置的块。"""
+        del options
+
+    @fr.block
+    def undocumented_block() -> None:
+        pass
+
+    @fr.system
+    def undocumented_system() -> None:
+        undocumented_block("plain")
+
+    @fr.system(config=Options)
+    def configured_system(options: Options) -> None:
+        """带配置的系统。"""
+        configured_block("configured", options)
+        undocumented_system("plain")
+
+    builder = configured_system.build("root", Options())
+    schema = builder._artifact_schema(include_exprs=False)
+    assert configured_block.description == "带配置的块。"
+    assert configured_system.description == schema["description"] == "带配置的系统。"
+    assert schema["blocks"]["Root.configured"]["description"] == "带配置的块。"
+    assert undocumented_block.description == undocumented_system.description == ""
+    child = schema["subsystems"][0]
+    assert child["description"] == ""
+    assert child["blocks"]["Root.plain.plain"]["description"] == ""
+
+
+def test_builder_scope_descriptions_default_to_empty() -> None:
+    builder = PyIrBuilder()
+    builder.begin_system("root")
+    builder.begin_block("plain", "Plain")
+    builder.end_block()
+    builder.begin_subsystem("child")
+    builder.end_subsystem()
+    builder.end_system()
+    schema = builder._artifact_schema(include_exprs=False)
+    assert schema["description"] == ""
+    assert schema["blocks"]["Root.plain"]["description"] == ""
+    assert schema["subsystems"][0]["description"] == ""

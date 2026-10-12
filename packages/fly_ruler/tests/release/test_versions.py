@@ -30,6 +30,11 @@ SOURCE_PATHS = (
     "packages/fly_ruler/plot/version.json",
     "packages/fly_ruler/graph/README.md",
     "packages/fly_ruler/plot/README.md",
+    "packages/fly_ruler/studio/package.json",
+    "packages/fly_ruler/studio/deno.jsonc",
+    "packages/fly_ruler/studio/deno.runtime.jsonc",
+    "packages/fly_ruler/studio/version.json",
+    "packages/fly_ruler/studio/README.md",
 )
 
 LOCK_PATHS_WITHOUT_VERSION = [
@@ -37,6 +42,8 @@ LOCK_PATHS_WITHOUT_VERSION = [
     "graph/deno.lock",
     "plot/pnpm-lock.yaml",
     "plot/deno.lock",
+    "studio/pnpm-lock.yaml",
+    "studio/deno.lock",
 ]
 
 
@@ -73,7 +80,7 @@ def read_inventory() -> dict[str, Any]:
 
 
 def test_show_covers_every_source_and_the_locks_without_project_version() -> None:
-    """``show`` 列出 14 处来源，并说明四个锁文件不携带项目版本。"""
+    """``show`` 列出 19 处来源，并说明六个锁文件不携带项目版本。"""
     result = run_version("show")
     assert result.returncode == 0, result.stderr
     for path in SOURCE_PATHS:
@@ -96,6 +103,7 @@ def test_show_json_reports_one_consistent_version_and_the_tool_pins() -> None:
     assert {
         "pnpm（Graph）",
         "pnpm（Plot）",
+        "pnpm（Studio）",
         "node",
         "deno",
         "uv",

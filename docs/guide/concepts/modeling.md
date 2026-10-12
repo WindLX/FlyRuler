@@ -26,6 +26,22 @@ flowchart TB
 
 `fr.input` 的含义由作用域决定：写在 `@fr.system` 函数体里声明根系统自己的输入端口，写在 `@fr.block` 函数体里声明组件输入端口。`fr.state`、`fr.dstate`、`fr.param` 只能在块里使用，`fr.export`、`fr.jacobian` 只能在系统里使用。
 
+## 块与系统的描述
+
+`@fr.block` 和 `@fr.system` 自动把声明函数的完整 docstring 转成 `description`，去除代码缩进并保留段落、换行与相对缩进。普通定义与带 `config=` 的定义采用相同规则；同一定义的各个实例共享声明说明，根系统和嵌套子系统都保留各自的描述。没有 docstring 时描述为空串。
+
+```python
+@fr.block
+def Motor() -> None:
+    """电机动力学。
+
+    根据控制输入计算推力，并考虑一阶响应延迟。
+    """
+    ...
+```
+
+`Motor.description` 可在 Python 中查看规范化后的文本；原始 `Motor.__doc__` 仍然保留。描述随 `system_ir.json` 写入编译产物，[Graph](../components/graph.md) 可直接显示，无需导入声明代码。端口说明仍由各端口的 `description=` 参数显式声明。描述属于 artifact 内容键，修改 docstring 后重新编译会生成新的相关缓存键；已保存产物中的说明不会自动更新。
+
 ## 声明函数一览
 
 | 函数 | 可用位置 | 作用 |

@@ -69,7 +69,7 @@ test-packages:
     cd packages/fly_ruler && just test
     cd packages/fly_ruler_rl && just test
 
-# 汇总三个发布包的版本一致性校验：fly-ruler 的 14 处来源、proto 的协议版本面、stick 的四处声明。
+# 汇总三个发布包的版本一致性校验：fly-ruler 的 19 处来源、proto 的协议版本面、stick 的四处声明。
 # 只读，不改文件；发布 tag 的校验（build-wheels 的 version job）与 fly-ruler 使用同一脚本。
 # 需要已初始化的 proto/stick 子模块。
 # 校验 fly-ruler、proto 与 stick 的版本一致。
@@ -98,7 +98,7 @@ check-toolkit:
 # Graph/Plot 查询/UI 回归和安装、升级、卸载的本地 fixture 测试。
 # fixture 隔离安装目录，不下载正式 Release，不修改用户现有工具。
 test-toolkit:
-    cd packages/fly_ruler/graph && just test
+    cd packages/fly_ruler/graph && just test test-browser
     cd packages/fly_ruler/plot && just test
     uv run --no-sync pytest packages/fly_ruler/tests/tools
 

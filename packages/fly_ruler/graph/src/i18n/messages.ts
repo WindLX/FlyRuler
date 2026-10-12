@@ -7,6 +7,7 @@
  */
 export const messages = {
   'zh-CN': {
+    description: { expand: '展开说明', collapse: '收起说明' },
     common: {
       appName: 'FlyRuler Graph',
       system: '系统',
@@ -131,6 +132,7 @@ export const messages = {
     },
   },
   'en-US': {
+    description: { expand: 'Expand description', collapse: 'Collapse description' },
     common: {
       appName: 'FlyRuler Graph',
       system: 'System',

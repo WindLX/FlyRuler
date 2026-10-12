@@ -19,6 +19,11 @@ import fly_ruler_core as fr
 # 最小可用块：一个命令输入、一个连续状态，外加一路代数输出。
 @fr.block
 def GainBlock() -> None:
+    r"""跟踪命令的**增益块**。
+
+    输出为 $y = x + 2u$，连续状态满足 $\dot{x} = u$。
+    描述随编译产物保存，Graph 使用 Markdown 和 KaTeX 展示。
+    """
     command = fr.input("command", (2,))
     position = fr.state("position", (2,))
     # 输出由状态与命令线性组合而成，不会引入新的状态量。
@@ -39,6 +44,7 @@ def GainBlock() -> None:
 # 子系统只负责连接与导出，把内部块的端口变成自己的端口。
 @fr.system
 def InnerSystem() -> None:
+    """封装增益块，并导出其响应端口。"""
     command = fr.input("command", (2,))
     gain = GainBlock("gain")
     # >> 的方向就是数据流向：左边是源端口，右边是目标端口。
@@ -53,6 +59,7 @@ def InnerSystem() -> None:
 # 顶层系统再补一条 jacobian，得到输出对输入的灵敏度。
 @fr.system
 def RootSystem() -> None:
+    """组合增益子系统，并计算响应对命令的 Jacobian。"""
     command = fr.input("command", (2,))
     inner = InnerSystem("inner")
     command >> inner.command
@@ -89,6 +96,9 @@ def show_model[ArrayT](model: fr.CompiledModel[ArrayT]) -> None:
 
 def run(backend: Literal["casadi", "jax"], artifact_dir: Path) -> None:
     """在指定后端上编译并执行同一个系统。"""
+    # 装饰器将 docstring 去除公共缩进后保存为公开的 description 属性。
+    assert GainBlock.description.startswith("跟踪命令的**增益块**。")
+    assert RootSystem.description == "组合增益子系统，并计算响应对命令的 Jacobian。"
     # dt 只影响离散函数的时间步；本例不做积分，仅提供一份统一的编译规格。
     compiler = fr.Compiler(
         fr.CompilerSpec(dt=0.1, artifact_dir=artifact_dir, cache_policy="rebuild")

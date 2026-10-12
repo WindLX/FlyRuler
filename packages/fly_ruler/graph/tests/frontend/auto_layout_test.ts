@@ -342,3 +342,171 @@ Deno.test(
     assertEquals(sameColumnOverlaps(laidOut, realHeight), []);
   },
 );
+
+Deno.test("system IO follows connected port heights with natural unequal spacing", () => {
+  const blocks = [
+    node("Root.short", "block", [port("u", "input"), port("y", "output")]),
+    node("Root.tall", "block", [
+      port("u", "input"),
+      port("y", "output"),
+      ...Array.from({ length: 16 }, (_, i) => port(`x${i}`, "state")),
+    ]),
+    node("Root.medium", "block", [
+      port("u", "input"),
+      port("y", "output"),
+      port("x", "state"),
+      port("p", "param"),
+    ]),
+  ];
+  const nodes = [...blocks];
+  const edges: GraphEdge[] = [];
+  for (const [index, block] of [...blocks].reverse().entries()) {
+    nodes.push(
+      node(`__in_${index}`, "exposedInput", [port("u", "output")]),
+      node(`__out_${index}`, "exposedOutput", [port("y", "input")]),
+    );
+    edges.push({
+      id: `in${index}`,
+      source: `__in_${index}`,
+      target: block.id,
+      sourceHandle: "u",
+      targetHandle: "u",
+    }, {
+      id: `out${index}`,
+      source: block.id,
+      target: `__out_${index}`,
+      sourceHandle: "y",
+      targetHandle: "y",
+    });
+  }
+  const laidOut = autoLayout(nodes, edges);
+  const lookup = new Map(laidOut.map((item) => [item.id, item]));
+  for (const edge of edges) {
+    const block = lookup.get(
+      edge.source.startsWith("__in_") ? edge.target : edge.source,
+    )!;
+    const io = lookup.get(
+      edge.source.startsWith("__in_") ? edge.source : edge.target,
+    )!;
+    const portY = block.position.y + 58 +
+      (edge.source.startsWith("__in_") ? 0.5 : 1.5) * 22;
+    assertEquals(io.position.y + estimateNodeSize(io).height / 2, portY);
+  }
+  for (const type of ["exposedInput", "exposedOutput"]) {
+    const io = laidOut.filter((item) => item.type === type).sort((a, b) =>
+      a.position.y - b.position.y
+    );
+    assert(
+      io[1].position.y - io[0].position.y !==
+        io[2].position.y - io[1].position.y,
+    );
+    assertEquals(
+      sameColumnOverlaps(io, (item) => estimateNodeSize(item).height),
+      [],
+    );
+  }
+});
+
+Deno.test("clustered system IO separates measured boxes around connected ports", () => {
+  const block = node("Root.block", "block", [
+    port("a", "input"),
+    port("b", "input"),
+    port("c", "input"),
+  ]);
+  const inputs = ["a", "b", "c"].map((name) =>
+    node(`__in_${name}`, "exposedInput", [port(name, "output")])
+  );
+  const edges = inputs.map((input, index) => ({
+    id: `e${index}`,
+    source: input.id,
+    target: block.id,
+    sourceHandle: input.data.ports[0].name,
+    targetHandle: input.data.ports[0].name,
+  }));
+  const overrides = Object.fromEntries(
+    inputs.map((input) => [input.id, { height: 60 }]),
+  );
+  const laidOut = autoLayout([block, ...inputs], edges, overrides);
+  const io = laidOut.filter((item) => item.type === "exposedInput").sort((
+    a,
+    b,
+  ) => a.position.y - b.position.y);
+  const placedBlock = laidOut.find((item) => item.id === block.id)!;
+  assertEquals(io.map((item) => item.data.ports[0].name), ["a", "b", "c"]);
+  assertEquals(io[1].position.y - io[0].position.y, 70);
+  assertEquals(io[2].position.y - io[1].position.y, 70);
+  // 对称让位：中间节点仍对齐 b 端口，首尾分别上移和下移。
+  assertEquals(io[1].position.y + 30, placedBlock.position.y + 58 + 1.5 * 22);
+  assertEquals(sameColumnOverlaps(io, () => 60), []);
+});
+
+Deno.test("direct system IO connections stay aligned without semantic nodes", () => {
+  const inputs = ["a", "b"].map((name) =>
+    node(`__in_${name}`, "exposedInput", [port(name, "output")])
+  );
+  const outputs = ["b", "a"].map((name) =>
+    node(`__out_${name}`, "exposedOutput", [port(name, "input")])
+  );
+  const edges = inputs.map((input) => ({
+    id: input.id,
+    source: input.id,
+    target: input.id.replace("__in_", "__out_"),
+    sourceHandle: input.data.ports[0].name,
+    targetHandle: input.data.ports[0].name,
+  }));
+  const laidOut = autoLayout([...inputs, ...outputs], edges);
+  const lookup = new Map(laidOut.map((item) => [item.id, item]));
+  for (const edge of edges) {
+    assertEquals(
+      lookup.get(edge.source)!.position.y,
+      lookup.get(edge.target)!.position.y,
+    );
+  }
+  assertEquals(
+    sameColumnOverlaps(laidOut, (item) => estimateNodeSize(item).height),
+    [],
+  );
+});
+
+Deno.test("fanout port ordering is independent of connection enumeration", () => {
+  const source = node("Root.source", "block", [
+    port("a", "output"),
+    port("b", "output"),
+  ]);
+  const targets = ["top", "middle", "bottom"].map((name) =>
+    node(`Root.${name}`, "block", [port("u", "input")])
+  );
+  const edges: GraphEdge[] = [
+    {
+      id: "a0",
+      source: source.id,
+      target: targets[0].id,
+      sourceHandle: "a",
+      targetHandle: "u",
+    },
+    {
+      id: "a2",
+      source: source.id,
+      target: targets[2].id,
+      sourceHandle: "a",
+      targetHandle: "u",
+    },
+    {
+      id: "b1",
+      source: source.id,
+      target: targets[1].id,
+      sourceHandle: "b",
+      targetHandle: "u",
+    },
+  ];
+  const ordered = autoLayout([source, ...targets], edges).find((item) =>
+    item.id === source.id
+  )!;
+  const reversed = autoLayout([source, ...targets], [...edges].reverse()).find(
+    (item) => item.id === source.id,
+  )!;
+  assertEquals(
+    ordered.data.ports.map((item) => item.name),
+    reversed.data.ports.map((item) => item.name),
+  );
+});

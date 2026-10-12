@@ -1,0 +1,12 @@
+dist
+node_modules
+.env
+.runtime
+
+# Deno
+
+bin/
+
+# Browser regression artifacts
+test-results/
+playwright-report/

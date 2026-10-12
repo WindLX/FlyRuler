@@ -270,6 +270,7 @@ pub(crate) fn auto_expr_block(
 pub(crate) fn synth_to_block_ir(synth: &SyntheticExprBlock) -> (BlockIr, Vec<ConnectionIr>) {
     let mut blk = BlockIr {
         name: block_local_name(&synth.path).to_string(),
+        description: String::new(),
         type_id: synth.type_id.clone(),
         config: serde_json::Value::Object(serde_json::Map::new()),
         inputs: HashMap::new(),
@@ -366,6 +367,7 @@ mod tests {
         SystemIr {
             schema_: "fly-ruler.system-ir".to_string(),
             name: "Root".to_string(),
+            description: String::new(),
             blocks: HashMap::new(),
             subsystems: HashMap::new(),
             connections: Vec::new(),
@@ -492,6 +494,7 @@ mod tests {
         let empty_signals = SystemIr {
             schema_: "fly-ruler.system-ir".to_string(),
             name: "Root".to_string(),
+            description: String::new(),
             blocks: HashMap::new(),
             subsystems: HashMap::new(),
             connections: Vec::new(),

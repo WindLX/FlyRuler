@@ -5,6 +5,7 @@
 import { computed } from 'vue'
 import { MetaCard, type MetaChip } from '@ui'
 import type { PortData } from '@/types'
+import MarkdownDescription from './MarkdownDescription.vue'
 
 /**
  * 组件对外属性。
@@ -55,5 +56,9 @@ const chips = computed<MetaChip[]>(() => {
     :description="port?.description"
     :fallback-description="fallbackDescription"
     :default-value="port?.default_value"
-  />
+  >
+    <template #description="{ text }">
+      <MarkdownDescription :source="text" />
+    </template>
+  </MetaCard>
 </template>
