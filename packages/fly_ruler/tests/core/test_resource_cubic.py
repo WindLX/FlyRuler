@@ -531,3 +531,37 @@ def test_jax_public_fourth_mixed_derivative_and_pullback():
     np.testing.assert_allclose(third, [0.6, 1.2], atol=1e-9)
     np.testing.assert_allclose(fourth, [1, 2], atol=1e-9)
     np.testing.assert_allclose(pullback, [0, 0, 0, 3], atol=1e-9)
+
+
+@pytest.mark.parametrize("sizes", [(5, 6, 7, 8), (7, 6, 5, 8)])
+@pytest.mark.parametrize("symbol", ["SX", "MX"])
+def test_nonfour_node_axes_and_shifted_support_keep_nested_ad(sizes, symbol):
+    """最短轴位于不同位置，且其局部支撑会移动，导数仍来自同一张表。"""
+    grids = [
+        -0.9 + 2.1 * np.linspace(0.0, 1.0, n) ** 1.15 + i * 0.13
+        for i, n in enumerate(sizes)
+    ]
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        definition(grids, values_for(grids))
+    )
+    evaluator = casadi_evaluator(model, 4, symbol)
+    for point in (
+        np.asarray([grid[-2] for grid in grids]),
+        np.asarray(
+            [grid[0] - 0.2 if i % 2 else grid[-1] + 0.2 for i, grid in enumerate(grids)]
+        ),
+    ):
+        value, gradient, hessian = analytic(point)
+        actual = evaluator(point)
+        np.testing.assert_allclose(
+            np.asarray(actual[0]).ravel(), value, rtol=1e-10, atol=1e-10
+        )
+        np.testing.assert_allclose(
+            np.asarray(actual[1]), gradient, rtol=1e-10, atol=1e-10
+        )
+        np.testing.assert_allclose(
+            np.asarray(actual[2]).reshape(2, 4, 4, order="F"),
+            hessian,
+            rtol=1e-9,
+            atol=1e-9,
+        )

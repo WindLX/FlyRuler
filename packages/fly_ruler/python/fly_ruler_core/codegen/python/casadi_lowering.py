@@ -64,6 +64,10 @@ class CasADiExpressionLowerer:
 
     _alias = alias
 
+    def __init__(self) -> None:
+        """准备每次生成器独占的资源几何索引；不缓存运行期查询。"""
+        self.cubic_axes: dict[str, tuple[str, tuple[str, ...]]] = {}
+
     def literal(self, value: object) -> str:
         """把 Python 字面量降为 CasADi 源码，不导入 CasADi。
 
@@ -236,20 +240,45 @@ class CasADiExpressionLowerer:
             含赋值序列与结果序列的降低后程序。
         """
         program = build_expression_program(roots)
-        assignments = tuple(
-            LoweredAssignment(
-                name=binding.name,
-                operation=binding.operation,
-                shape=binding.shape,
-                code=self.lower_expr(
-                    binding.node,
-                    var_env,
-                    program.references,
-                    expand_expr_id=binding.node.expr_id,
-                ),
+        assignments: list[LoweredAssignment] = []
+        # key 只在本 Block phase 内有效：几何身份与 SSA 坐标引用共同决定复用。
+        # 每个 RHS/RK4 stage 仍调用自己的函数，不保存坐标或运行期数组。
+        prepared: dict[tuple[str, str], str] = {}
+        for binding in program.bindings:
+            node = binding.node
+            resource = (node.kwargs or {}).get("resource")
+            path = resource.path if resource is not None else None
+            if binding.operation == "resource_call" and path in self.cubic_axes:
+                safe_name, groups = self.cubic_axes[path]
+                parts: list[str] = []
+                for group, coordinate in zip(groups, node.args or [], strict=True):
+                    code = self.lower_expr(coordinate, var_env, program.references)
+                    key = (group, code)
+                    if key not in prepared:
+                        name = f"_cubic_axis_{len(prepared)}"
+                        prepared[key] = name
+                        assignments.append(
+                            LoweredAssignment(
+                                name=name,
+                                operation="cubic_axis",
+                                shape=(5,),
+                                code=f"_CUBIC_AXES[{group!r}](ca.vertcat({code}))",
+                            )
+                        )
+                    parts.append(prepared[key])
+                code = f"_RESOURCE_FN_{safe_name}(ca.vertcat({', '.join(parts)}))"
+            else:
+                code = self.lower_expr(
+                    node, var_env, program.references, expand_expr_id=node.expr_id
+                )
+            assignments.append(
+                LoweredAssignment(
+                    name=binding.name,
+                    operation=binding.operation,
+                    shape=binding.shape,
+                    code=code,
+                )
             )
-            for binding in program.bindings
-        )
         results = tuple(
             LoweredResult(
                 target=result.target,
@@ -261,7 +290,7 @@ class CasADiExpressionLowerer:
             )
             for result in program.results
         )
-        return LoweredExpressionProgram(assignments=assignments, results=results)
+        return LoweredExpressionProgram(assignments=tuple(assignments), results=results)
 
     def lower_expr(
         self,

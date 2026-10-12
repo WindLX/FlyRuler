@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from enum import StrEnum
 from math import prod
-from typing import TYPE_CHECKING, TypeVar, cast
+from typing import TYPE_CHECKING, Literal, TypeVar, cast
 
 from ..._core import (
     PyBlockContext,
@@ -73,7 +73,7 @@ class _PythonBackend(StrEnum):
 class _PythonModuleGenerator[ArrayT]:
     """生成并恢复一个 NumPy、CasADi、JAX 或 Torch 的 Python 模块。
 
-    生成器用显式枚举配置，不采用子类钩子。支持的方言只有三种，穷尽分支比一棵把行为
+    生成器用显式枚举配置，不采用子类钩子。支持的方言只有四种，穷尽分支比一棵把行为
     分散到多个 mixin 的继承树更容易审计。表达式树仍然交给专门的 lowering 器，因为源码
     表达式是整条流水线里唯一刻意基于字符串的部分；行主序展平、zeros、拼接与字面量构造
     这类结构性后端语法也归它所有，生成器不会把回调再注入回去。
@@ -89,6 +89,7 @@ class _PythonModuleGenerator[ArrayT]:
         backend: _PythonBackend | str,
         device: str = "cpu",
         dtype: str = "float32",
+        cubic_implementation: Literal["symbolic", "fused"] = "symbolic",
     ) -> None:
         """按所选方言配置生成器。
 
@@ -99,12 +100,15 @@ class _PythonModuleGenerator[ArrayT]:
                 非 Torch 方言忽略，默认 `"cpu"`。
             dtype: Torch 目标精度 `"float32"` 或 `"float64"`；非 Torch 方言
                 忽略，默认 `"float32"`。
+            cubic_implementation: CasADi cubic 构图方式，默认使用可持久化的
+                共享准备数学图；C/native 降低显式选用融合模块。
 
         Raises:
             ValueError: Torch 方言收到未知精度名时抛出。
         """
         self.backend = _PythonBackend(backend)
         """配置时选定的后端枚举成员。"""
+        self.cubic_implementation = cubic_implementation
         self.device = device
         """Torch 目标设备字符串；非 Torch 方言不参与生成。"""
         self.dtype = dtype
@@ -341,18 +345,52 @@ class _PythonModuleGenerator[ArrayT]:
         # 资源插值属于结构性生成：数据表来自 ArtifactStore 的 payload，
         # 表达式节点只按稳定的资源路径
         # 调用生成的函数。
+        resource_context = resource_template_context(
+            resource_map,
+            backend_name=self.name,
+            lowering=self.lowering,
+        )
+        share_cubic_axes = (
+            self.backend is not _PythonBackend.CASADI
+            or self.cubic_implementation == "symbolic"
+        )
+        cubic_axes: dict[str, dict[str, object]] = {}
+        if isinstance(self.lowering, CasADiExpressionLowerer):
+            self.lowering.cubic_axes.clear()
+        for resource in resource_context:
+            if resource["method"] != "cubic" or not share_cubic_axes:
+                continue
+            groups = cast(list[str], resource["axis_groups"])
+            if isinstance(self.lowering, CasADiExpressionLowerer):
+                self.lowering.cubic_axes[str(resource["path"])] = (
+                    str(resource["safe_name"]),
+                    tuple(groups),
+                )
+            for group, nodes, basis in zip(
+                groups,
+                cast(list[str], resource["breaks"]),
+                cast(list[str], resource["basis"]),
+                strict=True,
+            ):
+                cubic_axes[group] = {
+                    "group": group,
+                    "breaks": nodes,
+                    "basis": basis,
+                }
         resources = render(
             "resource_init.jinja2",
             backend_type=self.name,
-            backend_module=(
-                "casadi" if self.backend is _PythonBackend.CASADI else "numpy"
-            ),
+            backend_module="casadi"
+            if self.backend is _PythonBackend.CASADI
+            else "numpy",
             local_alias=self.lowering.alias,
-            resources=resource_template_context(
-                resource_map,
-                backend_name=self.name,
-                lowering=self.lowering,
-            ),
+            resources=resource_context,
+            cubic_resource_module={
+                "symbolic": "fly_ruler_core.codegen.casadi.resources",
+                "fused": "fly_ruler_core.codegen.casadi.cubic_kernel",
+            }[self.cubic_implementation],
+            share_cubic_axes=share_cubic_axes,
+            cubic_axes=list(cubic_axes.values()),
         )
 
         # 每个结构性 emitter 负责计划中一个完整的阶段。
@@ -541,6 +579,9 @@ class _PythonModuleGenerator[ArrayT]:
                 cast(RuntimeFunctions[CasadiDMArray], runtime_functions),
                 description,
                 dt,
+                share_cubic_axes=any(
+                    data.get("method") == "cubic" for data in resource_map.values()
+                ),
             )
             runtime_functions = cast(RuntimeFunctions[ArrayT], casadi_functions.numeric)
         else:

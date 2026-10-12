@@ -616,6 +616,7 @@ class Compiler:
             raise RuntimeError("Native compilation requires canonical CasADi functions")
         native = self._build_native_program(
             function_set=build.program.casadi_functions,
+            plan=build.inspect.raw_plan,
             description=build.description,
             settings=build.settings,
             upstream=build.artifact,
@@ -697,6 +698,7 @@ class Compiler:
         batch_size = None if isinstance(target, NativeTarget) else target.batch_size
         native = self._build_native_program(
             function_set=model.function_set,
+            plan=model.inspect.raw_plan,
             description=model.description,
             settings=model.settings,
             upstream=model.artifact,
@@ -759,6 +761,7 @@ class Compiler:
         self,
         *,
         function_set: CasadiFunctionSet,
+        plan: PyCompiledPlan,
         description: ModelDescription,
         settings: NumericalSettings,
         upstream: Artifact | None,
@@ -864,6 +867,7 @@ class Compiler:
                 source_dir,
                 module_name,
                 reporter,
+                plan=plan,
             )
             module_path = build_native_module(
                 source_dir, build_dir, target, reporter=reporter
@@ -907,6 +911,7 @@ class Compiler:
                 source_dir,
                 module_name,
                 reporter,
+                plan=plan,
             )
             built_module = build_native_module(
                 source_dir,
@@ -1005,7 +1010,9 @@ class Compiler:
             description = build.description
             settings = build.settings
             upstream = build.artifact
+            plan = build.inspect.raw_plan
         else:
+            plan = source.inspect.raw_plan
             function_set = source.function_set
             description = source.description
             settings = source.settings
@@ -1019,6 +1026,7 @@ class Compiler:
             output_dir,
             overwrite=overwrite,
             artifact_dir=self.spec.artifact_dir,
+            plan=plan,
             cache_policy=self.spec.cache_policy,
             verbosity=self.spec.verbosity,
             color=self.spec.color,

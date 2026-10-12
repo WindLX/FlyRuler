@@ -2,10 +2,25 @@
 from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant as _linear_resource_function
 {% endif %}
 {% if backend_type == "casadi" and resources|selectattr('method', 'equalto', 'cubic')|list %}
-from fly_ruler_core.codegen.casadi.resources import build_cubic_interpolant as _cubic_resource_function
+{% if share_cubic_axes %}
+from fly_ruler_core.codegen.casadi.resources import build_cubic_axis as _cubic_axis_function, build_cubic_prepared_interpolant as _cubic_prepared_function
+_CUBIC_AXES = {
+{% for axis in cubic_axes %}
+    {{ axis.group|tojson }}: _cubic_axis_function({{ axis.group|tojson }}, {{ axis.breaks }}, {{ axis.basis }}),
+{% endfor %}
+}
+{% else %}
+from {{ cubic_resource_module }} import build_cubic_interpolant as _cubic_resource_function
+{% endif %}
 {% endif %}
 {% if backend_type == "jax" and resources|selectattr('method', 'equalto', 'cubic')|list %}
 from fly_ruler_core.codegen.jax.resources import build_cubic_interpolant as _cubic_resource_function
+# Reuse immutable buffers so equal axes have one captured constant identity in XLA.
+_CUBIC_AXIS_DATA = {
+{% for axis in cubic_axes %}
+    {{ axis.group|tojson }}: ({{ axis.breaks }}, {{ axis.basis }}),
+{% endfor %}
+}
 {% endif %}
 {% for res in resources %}
 {% if res.method == "cubic" %}

@@ -22,7 +22,8 @@ def build_cubic_interpolant(
     在 u=(q-left)/width 下，基函数导数为
     ((3*p3*u+2*p2)*u+p1)/width。JVP 复用末轴收缩前缀，
     以一轴导数权重形成对应偏导，再与查询方向相乘；不复制 D 份系数块。
-    索引分段常量，JVP 中的多项式操作保持可微，无求导阶数截断。
+    梯度本身的 JVP 复用各收缩前缀及其方向导数，直接得到 Hessian
+    方向乘积；索引分段常量，多项式规则仍可继续求导，无阶数截断。
 
     Args:
         breaks: 每轴非退化 knot span 的边界。
@@ -36,16 +37,30 @@ def build_cubic_interpolant(
     axis_basis = tuple(jnp.asarray(a) for a in basis)
     tensor = jnp.asarray(coefficients)
     dimensions = len(axis_breaks)
+    # CPU 的方向前缀共享减少中间张量；GPU 上保留紧凑的一阶规则，
+    # 避免显式二阶递推增加小 kernel 的分派。设备在固定表构图时确定。
+    share_direction_prefix = all(
+        device.platform == "cpu" for device in tensor.devices()
+    )
     patch_shape = (4,) * dimensions + (tensor.shape[-1],)
 
-    def local(q: jax.Array) -> tuple[jax.Array, list[jax.Array], list[jax.Array]]:
+    def local(
+        q: jax.Array,
+    ) -> tuple[jax.Array, list[jax.Array], list[jax.Array], list[jax.Array]]:
         starts: list[jax.Array] = []
         weights: list[jax.Array] = []
         derivatives: list[jax.Array] = []
+        second_derivatives: list[jax.Array] = []
         for axis in range(dimensions):
             nodes = axis_breaks[axis]
-            index = jnp.clip(
-                jnp.searchsorted(nodes, q[axis], side="right") - 1, 0, nodes.size - 2
+            index = (
+                jnp.int32(0)
+                if nodes.size == 2 and share_direction_prefix
+                else jnp.clip(
+                    jnp.searchsorted(nodes, q[axis], side="right") - 1,
+                    0,
+                    nodes.size - 2,
+                )
             )
             width = nodes[index + 1] - nodes[index]
             u = (q[axis] - nodes[index]) / width
@@ -53,11 +68,11 @@ def build_cubic_interpolant(
             starts.append(index)
             weights.append(((p[:, 3] * u + p[:, 2]) * u + p[:, 1]) * u + p[:, 0])
             derivatives.append(((3 * p[:, 3] * u + 2 * p[:, 2]) * u + p[:, 1]) / width)
-        # For not-a-knot splines, span_count = grid_size - 3, hence every
-        # start is in [0, grid_size - 4]. No dynamic_slice boundary clamping
-        # changes the selected patch. Full M output axis always starts at zero.
+            second_derivatives.append((6 * p[:, 3] * u + 2 * p[:, 2]) / (width * width))
+        # 四节点轴只有一个 span；其它轴的 start 也始终位于合法支撑范围。
+        # 此处只选择胞，不裁切查询坐标，首末片延拓保持原样。
         patch = jax.lax.dynamic_slice(tensor, (*starts, jnp.int32(0)), patch_shape)
-        return patch, weights, derivatives
+        return patch, weights, derivatives, second_derivatives
 
     def contract(patch: jax.Array, weight: jax.Array, axis: int) -> jax.Array:
         return jnp.tensordot(
@@ -65,8 +80,57 @@ def build_cubic_interpolant(
         )
 
     @jax.custom_jvp
+    def jet(q: jax.Array) -> tuple[jax.Array, jax.Array]:
+        patch, weights, derivatives, _ = local(q)
+        columns: list[jax.Array] = []
+        for axis in reversed(range(dimensions)):
+            partial = contract(patch, derivatives[axis], axis)
+            for remaining in reversed(range(axis)):
+                partial = contract(partial, weights[remaining], remaining)
+            columns.append(partial)
+            patch = contract(patch, weights[axis], axis)
+        return patch, jnp.stack(columns[::-1], axis=-1)
+
+    @jet.defjvp
+    def jet_jvp(
+        primals: tuple[jax.Array], tangents: tuple[jax.Array]
+    ) -> tuple[tuple[jax.Array, jax.Array], tuple[jax.Array, jax.Array]]:
+        (q,), (q_dot,) = primals, tangents
+        patch, weights, derivatives, second_derivatives = local(q)
+        prefix_dot: jax.Array | None = None
+        columns: list[jax.Array] = []
+        column_dots: list[jax.Array] = []
+        for axis in reversed(range(dimensions)):
+            partial = contract(patch, derivatives[axis], axis)
+            partial_dot = contract(patch, second_derivatives[axis] * q_dot[axis], axis)
+            if prefix_dot is not None:
+                partial_dot = partial_dot + contract(
+                    prefix_dot, derivatives[axis], axis
+                )
+            for remaining in reversed(range(axis)):
+                partial_dot = contract(
+                    partial_dot, weights[remaining], remaining
+                ) + contract(
+                    partial, derivatives[remaining] * q_dot[remaining], remaining
+                )
+                partial = contract(partial, weights[remaining], remaining)
+            columns.append(partial)
+            column_dots.append(partial_dot)
+            next_dot = contract(patch, derivatives[axis] * q_dot[axis], axis)
+            if prefix_dot is not None:
+                next_dot = next_dot + contract(prefix_dot, weights[axis], axis)
+            prefix_dot = next_dot
+            patch = contract(patch, weights[axis], axis)
+        # 方向递推直接产生 H @ q_dot；不形成 M×D×D 的完整 Hessian。
+        # 规则内仍是同一多项式的可微操作，更高阶混合 AD 可继续组合。
+        return (
+            (patch, jnp.stack(columns[::-1], axis=-1)),
+            (cast(jax.Array, prefix_dot), jnp.stack(column_dots[::-1], axis=-1)),
+        )
+
+    @jax.custom_jvp
     def evaluate(q: jax.Array) -> jax.Array:
-        patch, weights, _ = local(q)
+        patch, weights, _, _ = local(q)
         for axis in reversed(range(dimensions)):
             patch = contract(patch, weights[axis], axis)
         return patch
@@ -76,17 +140,20 @@ def build_cubic_interpolant(
         primals: tuple[jax.Array], tangents: tuple[jax.Array]
     ) -> tuple[jax.Array, jax.Array]:
         (q,), (q_dot,) = primals, tangents
-        patch, weights, derivatives = local(q)
-        reversed_columns: list[jax.Array] = []
-        for axis in reversed(range(dimensions)):
-            partial = contract(patch, derivatives[axis], axis)
-            for remaining in reversed(range(axis)):
-                partial = contract(partial, weights[remaining], remaining)
-            reversed_columns.append(partial)
-            patch = contract(patch, weights[axis], axis)
-        gain = jnp.stack(reversed_columns[::-1], axis=-1)
+        if share_direction_prefix:
+            value, gain = jet(q)
+        else:
+            value, weights, derivatives, _ = local(q)
+            columns: list[jax.Array] = []
+            for axis in reversed(range(dimensions)):
+                partial = contract(value, derivatives[axis], axis)
+                for remaining in reversed(range(axis)):
+                    partial = contract(partial, weights[remaining], remaining)
+                columns.append(partial)
+                value = contract(value, weights[axis], axis)
+            gain = jnp.stack(columns[::-1], axis=-1)
         tangent = jnp.matmul(gain, q_dot, precision=jax.lax.Precision.HIGHEST)
-        return patch, tangent
+        return value, tangent
 
     return cast(Callable[[jax.Array], jax.Array], evaluate)
 

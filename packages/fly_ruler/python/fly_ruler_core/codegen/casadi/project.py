@@ -17,6 +17,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import Literal
 
+from ..._core import PyCompiledPlan
 from ...artifacts import Artifact, ArtifactCachePolicy, ArtifactFile, CodegenProject
 from ...artifacts.io import staged_output
 from ...artifacts.store import _ArtifactStore
@@ -38,6 +39,7 @@ def codegen_project(
     *,
     overwrite: bool,
     artifact_dir: Path,
+    plan: PyCompiledPlan,
     cache_policy: ArtifactCachePolicy,
     verbosity: CompilationVerbosity,
     color: bool,
@@ -125,7 +127,8 @@ def codegen_project(
             "so3_integrator": settings.so3_integrator,
             "prune_unused": settings.prune_unused,
         },
-        tuple(sorted(_TEMPLATE_DIR.rglob("*.jinja2"))),
+        tuple(sorted(_TEMPLATE_DIR.rglob("*.jinja2")))
+        + tuple(sorted(_TEMPLATE_DIR.parent.glob("*.py"))),
     )
     reporter.event(
         "identity",
@@ -178,10 +181,13 @@ def codegen_project(
             # 之后的差别只在包装层与目录布局。
             cached_project.mkdir(parents=True, exist_ok=True)
             started = perf_counter()
+            from .cubic_kernel import lower_cubic_program
+
+            lowered = lower_cubic_program(plan, description, settings, function_set)
             continuous, constrain, discrete = (
-                function_set.continuous,
-                function_set.constrain,
-                function_set.discrete,
+                lowered.continuous,
+                lowered.constrain,
+                lowered.discrete,
             )
             reporter.event(
                 "casadi_fn",

@@ -203,7 +203,11 @@ def _function_set(
 
 
 def casadi_function_set(
-    functions: RuntimeFunctions[CasadiDMArray], description: ModelDescription, dt: float
+    functions: RuntimeFunctions[CasadiDMArray],
+    description: ModelDescription,
+    dt: float,
+    *,
+    share_cubic_axes: bool = False,
 ) -> CasadiFunctionSet:
     import casadi as ca
 
@@ -235,6 +239,7 @@ def casadi_function_set(
         ],
         ["t", "x", "xd", "u", "p"],
         ["xdot", "xd_next", "y", "effects"],
+        {"cse": share_cubic_axes},
     )
     constrain = ca.Function(
         "constrain_fn",
@@ -254,6 +259,7 @@ def casadi_function_set(
         ],
         ["t", "x", "xd", "u", "p"],
         ["x_next", "xd_next", "y", "effects"],
+        {"cse": share_cubic_axes},
     )
     # SX if_else selects values but evaluates both branches. Wrap the traced
     # integration in an MX switch so zero duration skips dynamics and projection.
@@ -262,6 +268,7 @@ def casadi_function_set(
         "flow_integrated",
         [t, x, xd, u, p, duration_s],
         [ca.densify(cast(ca.SX, trace_functions.flow_fn(t, x, xd, u, p, duration_s)))],
+        {"cse": share_cubic_axes},
     )
     flow_inputs = [
         ca.MX.sym("t", 1),

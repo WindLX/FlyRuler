@@ -182,9 +182,10 @@ def test_rhs_using_spline_slope_flow_jvp_crosses_knot(backend):
         gain >> state.slope
         fr.export(state=state.state)
 
-    model = fr.Compiler(
+    compiler = fr.Compiler(
         fr.CompilerSpec(cache_policy="off", integrator="rk4", dt=0.02)
-    ).compile(
+    )
+    model = compiler.compile(
         System.build("Root"),
         target=fr.targets.jax if backend == "jax" else fr.targets.casadi,
     )
@@ -212,16 +213,35 @@ def test_rhs_using_spline_slope_flow_jvp_crosses_knot(backend):
             lambda x: jax.jvp(step, (jnp.reshape(x, (1,)),), (jnp.ones(1),))[1][0]
         )
     else:
+        from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
+
         x = ca.SX.sym("x")
         next_state = model.discrete_fn(0.0, x, [], [], [])[0]
         differentiate = ca.Function(
             "flow_jvp", [x], [ca.jtimes(next_state, x, ca.SX(1.0))]
+        )
+        lowered = lower_cubic_program(
+            model.inspect.raw_plan,
+            model.description,
+            model.settings,
+            model.function_set,
+        )
+        fused_next = lowered.discrete(0.0, x, [], [], [])[0]
+        compiled_jvp = ca.Function(
+            "compiled_flow_jvp",
+            [x],
+            [ca.jtimes(fused_next, x, ca.SX(1.0))],
+            {"jit": True, "jit_options": {"flags": ["-O3"]}},
         )
     for start in [-0.01, 0.0, 0.19, 0.2, 0.69]:
         finite = (independent(start + 1e-6) - independent(start - 1e-6)) / 2e-6
         np.testing.assert_allclose(
             float(differentiate(start)), finite, rtol=1e-7, atol=1e-8
         )
+        if backend == "casadi":
+            np.testing.assert_allclose(
+                float(compiled_jvp(start)), finite, rtol=1e-7, atol=1e-8
+            )
 
 
 def test_native_cache_fingerprint_includes_actual_codegen_files(tmp_path):
@@ -246,6 +266,121 @@ def test_native_cache_fingerprint_includes_actual_codegen_files(tmp_path):
         second = compiler.convert(model, target=fr.targets.NativeTarget())
     assert second.artifact.key != first.artifact.key
     assert not second.artifact.cache_hit
+
+
+def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
+    """持久图继续 AD，native 和独立 C 实际消费模板内核。"""
+    from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
+
+    grids = [g[[0, 1, -2, -1]] for g in grids_for(4)]
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    symbolic = compiler.compile(definition(grids, values_for(grids)))
+    assert all(
+        f.class_name() != "External"
+        for f in symbolic.function_set.continuous.find_functions(-1)
+    )
+    saved = compiler.save(symbolic, output_dir=tmp_path / "symbolic")
+    shutil.move(str(saved.path), tmp_path / "moved_symbolic")
+    loaded = fr.Compiler.load(tmp_path / "moved_symbolic", target=fr.targets.casadi)
+    lowered = lower_cubic_program(
+        loaded.inspect.raw_plan,
+        loaded.description,
+        loaded.settings,
+        loaded.function_set,
+    )
+    q = ca.SX.sym("q", 4)
+    result = lowered.numeric.continuous_fn(0.0, [], [], q, [])
+    named = loaded.y.read(result.y, by="path")
+    gain = named["Root::gain"]
+    hvp = ca.jtimes(gain, q, ca.DM.ones(4))
+    mixed = named["Root::value"]
+    for axis in range(4):
+        mixed = ca.jacobian(mixed, q)[:, axis]
+    evaluator = ca.Function("compiled_higher", [q], [hvp, mixed])
+    generator = ca.CodeGenerator("independent.c")
+    generator.add(evaluator)
+    generator.generate(str(tmp_path) + "/")
+    c_source = (tmp_path / "independent.c").read_text()
+    assert "fr_coef" in c_source
+    assert "fly_ruler_cubic_" not in c_source
+    library = tmp_path / "independent.so"
+    subprocess.run(
+        [
+            "cc",
+            # This fourth-order gate checks generated semantics. O1 avoids
+            # expensive high-order graph optimisation; native stays Release.
+            "-O1",
+            "-fPIC",
+            "-shared",
+            str(tmp_path / "independent.c"),
+            "-o",
+            str(library),
+            "-lm",
+        ],
+        check=True,
+    )
+    independent = ca.external("compiled_higher", str(library))
+    for point in ([0.3, 0.43, 0.56, 0.69], [-1.2, 1.5, -1.3, 1.8]):
+        h, fourth = independent(point)
+        np.testing.assert_allclose(h, analytic(point)[2].sum(axis=-1), atol=1e-9)
+        np.testing.assert_allclose(fourth, [[1.0], [2.0]], atol=1e-9)
+    native = compiler.convert(loaded, target=fr.targets.NativeTarget())
+    generated = native.artifact.file(fr.ArtifactFile.GENERATED_C_SOURCE).read_text()
+    assert "fr_coef" in generated
+    compiler.save(native, output_dir=tmp_path / "native")
+    shutil.move(tmp_path / "native", tmp_path / "moved_native")
+    shutil.rmtree(tmp_path / "cache")
+    script = """
+import sys, casadi as ca, numpy as np, fly_ruler_core as fr
+symbolic = fr.Compiler.load(sys.argv[1], target=fr.targets.casadi)
+q = ca.SX.sym('q', 4)
+named = symbolic.y.read(symbolic.continuous_fn(0, [], [], q, []).y, by='path')
+h = ca.Function('reloaded_h', [q], [ca.jacobian(ca.vec(named['Root::gain']), q)])
+np.testing.assert_allclose(np.asarray(h([.3,.43,.56,.69]))[0,0], 2.66, atol=1e-9)
+native = fr.Compiler.load(sys.argv[2], target=fr.targets.NativeTarget())
+point = [.3,.43,.56,.69]
+a = native.continuous_fn(0, [], [], point, []).y
+b = symbolic.continuous_fn(0, [], [], point, []).y
+np.testing.assert_allclose(np.asarray(a).ravel(), np.asarray(b).ravel(), atol=1e-9)
+"""
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            script,
+            str(tmp_path / "moved_symbolic"),
+            str(tmp_path / "moved_native"),
+        ],
+        check=True,
+    )
+
+
+def test_cubic_cpp_export_embeds_kernel(tmp_path):
+    grids = grids_for(2)
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    model = compiler.compile(definition(grids, values_for(grids)))
+    project = compiler.export(
+        model, target=fr.targets.CppTarget(), output_dir=tmp_path / "cpp"
+    )
+    source = (project.output_dir / "generated" / "combined.c").read_text()
+    assert "fr_coef" in source
+    assert "fly_ruler_cubic_" not in source
+    build = tmp_path / "cpp_build"
+    subprocess.run(
+        ["cmake", "-S", str(project.output_dir), "-B", str(build)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    subprocess.run(
+        ["cmake", "--build", str(build)], capture_output=True, text=True, check=True
+    )
+    subprocess.run(
+        [str(build / "flyruler_model_smoke")],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
 
 
 @pytest.mark.parametrize("backend", ["numpy", "jax"])

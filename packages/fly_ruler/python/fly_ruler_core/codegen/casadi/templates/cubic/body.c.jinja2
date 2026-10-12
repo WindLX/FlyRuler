@@ -1,0 +1,147 @@
+{# Fixed geometry and coefficient tensor; runtime uses only local 4**D support. #}
+{% if load in ('value', 'gradient', 'jet', 'hvp', 'hvp_forward', 'gather') %}
+static const casadi_real fr_coef[] = { {{ coefficients }} };
+{% endif %}
+int fr_start[{{ dimensions }}];
+{% if load != 'contract' %}
+{% for axis in axes %}
+{% if load in ('gather', 'basis') %}
+fr_start[{{ axis.index }}] = (int) starts[{{ axis.index }}];
+{% elif axis.span_count == 1 %}
+fr_start[{{ axis.index }}] = 0;
+{% else %}
+{
+  static const casadi_real nodes[] = { {{ axis.nodes }} };
+  int lo = 0, hi = {{ axis.span_count }};
+  while (lo + 1 < hi) {
+    int mid = (lo + hi) / 2;
+    if (q[{{ axis.index }}] < nodes[mid]) hi = mid; else lo = mid;
+  }
+  fr_start[{{ axis.index }}] = lo;
+}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if load == 'locate' %}
+{% for axis in axes %}
+out[{{ axis.index }}] = fr_start[{{ axis.index }}];
+{% endfor %}
+{% else %}
+{% if load != 'gather' %}
+casadi_real fr_b[{{ dimensions }}][4], fr_db[{{ dimensions }}][4],
+            fr_ddb[{{ dimensions }}][4], fr_dddb[{{ dimensions }}][4];
+{% for axis in axes %}
+{% if load == 'contract' %}
+for (int j = 0; j < 4; ++j) {
+  fr_b[{{ axis.index }}][j] = weights[{{ 12 * axis.index }} + j];
+  fr_db[{{ axis.index }}][j] = weights[{{ 12 * axis.index + 4 }} + j];
+  fr_ddb[{{ axis.index }}][j] = weights[{{ 12 * axis.index + 8 }} + j];
+}
+{% else %}
+{
+  static const casadi_real nodes[] = { {{ axis.nodes }} };
+  static const casadi_real polynomials[] = { {{ axis.polynomials }} };
+  int span = fr_start[{{ axis.index }}];
+  casadi_real inv = 1 / (nodes[span + 1] - nodes[span]);
+  casadi_real u = (q[{{ axis.index }}] - nodes[span]) * inv;
+  for (int j = 0; j < 4; ++j) {
+    const casadi_real *p = polynomials + 16 * span + 4 * j;
+    fr_b[{{ axis.index }}][j] = ((p[3] * u + p[2]) * u + p[1]) * u + p[0];
+{% if want_gradient %}
+    fr_db[{{ axis.index }}][j] = ((3 * p[3] * u + 2 * p[2]) * u + p[1]) * inv;
+{% endif %}
+{% if want_hvp %}
+    fr_ddb[{{ axis.index }}][j] = (6 * p[3] * u + 2 * p[2]) * inv * inv;
+{% endif %}
+{% if load == 'hvp_forward' %}
+    fr_dddb[{{ axis.index }}][j] = 6 * p[3] * inv * inv * inv;
+{% endif %}
+  }
+}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if load == 'basis' %}
+{% for axis in axes %}
+{% for array in basis_arrays %}
+for (int j = 0; j < 4; ++j) out[{{ 4 * ((derivative_order + 1) * axis.index + loop.index0) }} + j] = {{ array }}[{{ axis.index }}][j];
+{% endfor %}
+{% endfor %}
+{% else %}
+casadi_real fr_t[{{ support * channels * lanes }}] = {0},
+            fr_next[{{ support // 4 * channels * lanes }}];
+{% if load == 'contract' %}
+for (int i = 0; i < {{ support * channels }}; ++i) fr_t[{{ lanes }} * i] = patch[i];
+{% else %}
+for (int code = 0; code < {{ support }}; ++code) {
+  int offset = {% for axis in axes %}(fr_start[{{ axis.index }}] + (code / {{ axis.support_stride }}) % 4) * {{ axis.coefficient_stride }}{% if not loop.last %} + {% endif %}{% endfor %};
+  for (int m = 0; m < {{ channels }}; ++m)
+    fr_t[{{ lanes }} * (code * {{ channels }} + m)] = fr_coef[offset + m];
+}
+{% endif %}
+{% if load == 'gather' %}
+for (int i = 0; i < {{ support * channels }}; ++i) out[i] = fr_t[{{ lanes }} * i];
+{% else %}
+{% for axis in axes|reverse %}
+for (int cell = 0; cell < {{ 4 ** axis.index }}; ++cell)
+for (int m = 0; m < {{ channels }}; ++m) {
+  casadi_real *next = fr_next + (cell * {{ channels }} + m) * {{ lanes }};
+  for (int k = 0; k < {{ lanes }}; ++k) next[k] = 0;
+  for (int j = 0; j < 4; ++j) {
+    const casadi_real *old = fr_t + ((cell * 4 + j) * {{ channels }} + m) * {{ lanes }};
+    casadi_real b = fr_b[{{ axis.index }}][j];
+    next[0] += old[0] * b;
+{% if want_gradient %}
+    casadi_real db = fr_db[{{ axis.index }}][j];
+    for (int k = {{ axis.index + 1 }}; k < {{ dimensions }}; ++k)
+      next[1 + k] += old[1 + k] * b;
+    next[1 + {{ axis.index }}] += old[0] * db;
+{% endif %}
+{% if want_hvp %}
+    next[{{ block }}] += old[{{ block }}] * b + old[0] * db * v[{{ axis.index }}];
+    for (int k = {{ axis.index + 1 }}; k < {{ dimensions }}; ++k)
+      next[{{ block + 1 }} + k] += old[{{ block + 1 }} + k] * b + old[1 + k] * db * v[{{ axis.index }}];
+    next[{{ block + 1 + axis.index }}] += old[{{ block }}] * db + old[0] * fr_ddb[{{ axis.index }}][j] * v[{{ axis.index }}];
+{% endif %}
+{% if load == 'hvp_forward' %}
+    casadi_real u = q_dot[{{ axis.index }}], v_axis = v[{{ axis.index }}], dv = v_dot[{{ axis.index }}];
+    casadi_real ddb = fr_ddb[{{ axis.index }}][j], dddb = fr_dddb[{{ axis.index }}][j];
+    next[{{ 2 * block }}] += old[{{ 2 * block }}] * b + old[0] * db * u;
+    next[{{ 3 * block }}] += old[{{ 3 * block }}] * b + old[{{ block }}] * db * u
+      + old[{{ 2 * block }}] * db * v_axis + old[0] * (ddb * u * v_axis + db * dv);
+    for (int k = {{ axis.index + 1 }}; k < {{ dimensions }}; ++k) {
+      next[{{ 2 * block + 1 }} + k] += old[{{ 2 * block + 1 }} + k] * b + old[1 + k] * db * u;
+      next[{{ 3 * block + 1 }} + k] += old[{{ 3 * block + 1 }} + k] * b
+        + old[{{ block + 1 }} + k] * db * u + old[{{ 2 * block + 1 }} + k] * db * v_axis
+        + old[1 + k] * (ddb * u * v_axis + db * dv);
+    }
+    next[{{ 2 * block + 1 + axis.index }}] += old[{{ 2 * block }}] * db + old[0] * ddb * u;
+    next[{{ 3 * block + 1 + axis.index }}] += old[{{ 3 * block }}] * db
+      + old[{{ block }}] * ddb * u + old[{{ 2 * block }}] * ddb * v_axis
+      + old[0] * (dddb * u * v_axis + ddb * dv);
+{% endif %}
+  }
+}
+for (int i = 0; i < {{ 4 ** axis.index * channels * lanes }}; ++i) fr_t[i] = fr_next[i];
+{% endfor %}
+{% if load == 'gradient' %}
+for (int m = 0; m < {{ channels }}; ++m) for (int a = 0; a < {{ dimensions }}; ++a)
+  out[a * {{ channels }} + m] = fr_t[m * {{ lanes }} + 1 + a];
+{% elif load == 'jet' %}
+for (int m = 0; m < {{ channels }}; ++m) {
+  if (value) value[m] = fr_t[m * {{ lanes }}];
+  if (gain) for (int a = 0; a < {{ dimensions }}; ++a)
+    gain[a * {{ channels }} + m] = fr_t[m * {{ lanes }} + 1 + a];
+}
+{% elif want_hvp %}
+for (int m = 0; m < {{ channels }}; ++m) for (int a = 0; a < {{ dimensions }}; ++a)
+  out[a * {{ channels }} + m] = fr_t[m * {{ lanes }} + {{ (3 if load == 'hvp_forward' else 1) * block + 1 }} + a];
+{% elif load == 'contract' and derivative_order == 1 %}
+for (int m = 0; m < {{ channels }}; ++m) for (int k = 0; k < {{ lanes }}; ++k)
+  out[k * {{ channels }} + m] = fr_t[m * {{ lanes }} + k];
+{% else %}
+for (int m = 0; m < {{ channels }}; ++m) out[m] = fr_t[m * {{ lanes }}];
+{% endif %}
+{% endif %}
+{% endif %}
+{% endif %}

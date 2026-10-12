@@ -1,0 +1,44 @@
+#include <math.h>
+#define casadi_real double
+#define casadi_int long long int
+#ifdef _WIN32
+#define FR_CUBIC_EXPORT __declspec(dllexport)
+#else
+#define FR_CUBIC_EXPORT
+#endif
+{% for function in functions %}
+/*CASADIMETA
+:{{ function.name }}_N_IN {{ function.inputs|length }}
+:{{ function.name }}_N_OUT 1
+{% for input in function.inputs %}
+:{{ function.name }}_NAME_IN[{{ loop.index0 }}] {{ input.name }}
+:{{ function.name }}_SPARSITY_IN[{{ loop.index0 }}] {{ input.sparsity }}
+{% endfor %}
+:{{ function.name }}_NAME_OUT[0] out
+:{{ function.name }}_SPARSITY_OUT[0] {{ function.sparsity }}
+*/
+/*CASADIEXTERNAL {{ function.name }} inline=1*/
+FR_CUBIC_EXPORT int {{ function.name }}(const casadi_real **arg, casadi_real **res,
+                      casadi_int *iw, casadi_real *w, int mem) {
+{% for input in function.inputs %}
+  const casadi_real *{{ input.name }} = arg[{{ loop.index0 }}];
+{% endfor %}
+  if (!res[0]) return 0;
+{% if function.directional_value %}
+  casadi_real fr_gradient[{{ channels * dimensions }}];
+  casadi_real *out = fr_gradient;
+{% else %}
+  casadi_real *out = res[0];
+{% endif %}
+{{ function.body }}
+{% if function.directional_value %}
+  for (int m = 0; m < {{ channels }}; ++m) {
+    res[0][m] = 0;
+    for (int a = 0; a < {{ dimensions }}; ++a)
+      res[0][m] += fr_gradient[a * {{ channels }} + m] * v[a];
+  }
+{% endif %}
+  return 0;
+/*CASADIEXTERNAL*/
+}
+{% endfor %}

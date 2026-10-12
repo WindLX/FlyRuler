@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Mapping, Sequence
 from itertools import product
@@ -90,6 +91,18 @@ def resource_template_context(
                         int(np.asarray(PAYLOADS.resolve(g)).size - 1) for g in breaks
                     ],
                     "basis": [lowering.resource_array(g) for g in basis],
+                    "axis_groups": [
+                        "axis_"
+                        + hashlib.sha256(
+                            np.asarray(
+                                PAYLOADS.resolve(nodes), dtype=np.float64
+                            ).tobytes()
+                            + np.asarray(
+                                PAYLOADS.resolve(polynomials), dtype=np.float64
+                            ).tobytes()
+                        ).hexdigest()
+                        for nodes, polynomials in zip(breaks, basis, strict=True)
+                    ],
                     "coefficients": lowering.resource_array(
                         data["coefficients"],
                         reshape=repr((*grid_shape, n_out)),

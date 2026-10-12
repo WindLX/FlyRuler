@@ -8,6 +8,7 @@ import casadi as ca
 import pybind11
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+from ..._core import PyCompiledPlan
 from ...progress import _CompilationReporter
 from ...runtime.functions import CasadiFunctionSet
 from ...runtime.model import ModelDescription, NumericalSettings
@@ -52,8 +53,21 @@ def generate_native_code(
     output_dir: Path,
     module_name: str,
     reporter: _CompilationReporter,
+    *,
+    plan: PyCompiledPlan,
 ) -> Path:
+    from .cubic_kernel import lower_cubic_program
+
     output_dir.mkdir(parents=True, exist_ok=True)
+    started = perf_counter()
+    lowered = lower_cubic_program(plan, description, settings, function_set)
+    reporter.event(
+        "casadi_lowering",
+        "completed",
+        elapsed_seconds=perf_counter() - started,
+        details={"fused_cubic": lowered is not function_set},
+    )
+    function_set = lowered
     started = perf_counter()
     generator = ca.CodeGenerator(
         "combined.c",

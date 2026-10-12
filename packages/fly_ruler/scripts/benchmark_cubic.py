@@ -23,8 +23,13 @@ from typing import Literal, cast
 import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core.runtime.functions import DiscreteResult
 from fr_gtm import GTMConfig, GTMSystem
 from fr_gtm.blocks.aero import Aero
+
+type JaxRolloutResult = tuple[
+    tuple[fr.JaxArray, fr.JaxArray], tuple[fr.JaxArray, fr.JaxArray]
+]
 
 
 def table_system(method: str, dimension: int) -> fr.PyIrBuilder:
@@ -136,6 +141,117 @@ def measure[ArrayT](
     return result
 
 
+def measure_jax_rollout(
+    model: fr.CompiledModel[fr.JaxArray], cfg: GTMConfig, iterations: int, steps: int
+) -> dict[str, object]:
+    """对照逐步主机同步与设备内 scan，保留每步全部输出与 effects。"""
+    import jax
+    import jax.numpy as jnp
+
+    x = model.x.build(
+        {
+            "Root.eom::pos_ned": [0.0, 0.0, -1000.0],
+            "Root.eom::vel_body": [100.0, 0.0, 0.0],
+            "Root.eom::quat": [1.0, 0.0, 0.0, 0.0],
+            "Root.engine::lag_state": cfg.engine.lag.trim_state(40.0),
+        }
+    )
+    xd = model.xd.build()
+    u = model.u.build({"Root::u": [0.0, 0.0, 0.0, 40.0]})
+    p = model.p.default()
+    step_fn = jax.jit(model.discrete_fn)
+    wait_step = cast(
+        Callable[[DiscreteResult[fr.JaxArray]], DiscreteResult[fr.JaxArray]],
+        jax.block_until_ready,
+    )
+    wait_rollout = cast(
+        Callable[[JaxRolloutResult], JaxRolloutResult], jax.block_until_ready
+    )
+
+    @jax.jit
+    def rollout(
+        initial: tuple[fr.JaxArray, fr.JaxArray],
+    ) -> tuple[tuple[fr.JaxArray, fr.JaxArray], tuple[fr.JaxArray, fr.JaxArray]]:
+        def advance(
+            carry: tuple[fr.JaxArray, fr.JaxArray], time: fr.JaxArray
+        ) -> tuple[tuple[fr.JaxArray, fr.JaxArray], tuple[fr.JaxArray, fr.JaxArray]]:
+            state, discrete = carry
+            result = step_fn(time, state, discrete, u, p)
+            return (result.x_next, result.xd_next), (result.y, result.effects)
+
+        return cast(
+            tuple[tuple[fr.JaxArray, fr.JaxArray], tuple[fr.JaxArray, fr.JaxArray]],
+            jax.lax.scan(advance, initial, jnp.arange(steps, dtype=x.dtype) * 0.01),
+        )
+
+    started = perf_counter()
+    device_result = wait_rollout(rollout((x, xd)))
+    first = perf_counter() - started
+    reference_x, reference_xd = x, xd
+    reference_y: list[fr.JaxArray] = []
+    reference_effects: list[fr.JaxArray] = []
+    for index in range(steps):
+        result = wait_step(
+            step_fn(
+                jnp.asarray(index * 0.01, dtype=x.dtype),
+                reference_x,
+                reference_xd,
+                u,
+                p,
+            )
+        )
+        reference_x, reference_xd = result.x_next, result.xd_next
+        reference_y.append(result.y)
+        reference_effects.append(result.effects)
+    tolerance = 1e-9 if x.dtype == jnp.float64 else 5e-5
+    np.testing.assert_allclose(
+        device_result[0][0], reference_x, rtol=tolerance, atol=tolerance
+    )
+    np.testing.assert_allclose(
+        device_result[1][0], jnp.stack(reference_y), rtol=tolerance, atol=tolerance
+    )
+    np.testing.assert_allclose(
+        device_result[1][1],
+        jnp.stack(reference_effects),
+        rtol=tolerance,
+        atol=tolerance,
+    )
+    samples: dict[str, list[float]] = {"host_sync": [], "device_scan": []}
+    for _ in range(10):
+        wait_rollout(rollout((x, xd)))
+    for _ in range(5):
+        started = perf_counter()
+        for _ in range(iterations):
+            state, discrete = x, xd
+            for index in range(steps):
+                result = wait_step(
+                    step_fn(
+                        jnp.asarray(index * 0.01, dtype=x.dtype), state, discrete, u, p
+                    )
+                )
+                state, discrete = result.x_next, result.xd_next
+        samples["host_sync"].append((perf_counter() - started) / iterations)
+        started = perf_counter()
+        for _ in range(iterations):
+            wait_rollout(rollout((x, xd)))
+        samples["device_scan"].append((perf_counter() - started) / iterations)
+    final = np.asarray(device_result[0][0]).reshape(-1)
+    if not np.all(np.isfinite(final)):
+        raise ValueError("GTM JAX rollout produced nonfinite states")
+    return {
+        "steps": steps,
+        "rollout_first_call_s": first,
+        "host_sync_rollout_s": median(samples["host_sync"]),
+        "device_scan_rollout_s": median(samples["device_scan"]),
+        "host_sync_samples_s": samples["host_sync"],
+        "device_scan_samples_s": samples["device_scan"],
+        "final_state": final.tolist(),
+        "all_step_outputs_verified": True,
+        "device": str(x.device),
+        "jax_version": jax.__version__,
+    }
+
+
 def main() -> None:
     """运行一组独立进程基准并保存 JSON。"""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -146,6 +262,10 @@ def main() -> None:
     )
     parser.add_argument("--platform", choices=["cpu", "gpu"], default="cpu")
     parser.add_argument(
+        "--distribution", choices=["clustered", "uniform"], default="clustered"
+    )
+    parser.add_argument("--batch-order", choices=["input", "cell"], default="input")
+    parser.add_argument(
         "--precision", choices=["float32", "float64"], default="float64"
     )
     parser.add_argument("--dimension", type=int, choices=[3, 4], default=4)
@@ -154,8 +274,6 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=100)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if args.target == "jax" and args.case == "gtm":
-        parser.error("JAX batch measurements support --case table or aero")
     if args.batch < 1 or args.iterations < 1 or args.steps < 1:
         parser.error("batch, iterations and steps must be positive")
     output = Path(args.output)
@@ -213,6 +331,14 @@ def main() -> None:
 
         model = compiler.compile(builder, target=fr.targets.jax)
         result["cold_compile_s"] = perf_counter() - started
+        if args.case == "gtm":
+            result.update(
+                measure_jax_rollout(model, cfg, int(args.iterations), int(args.steps))
+            )
+            result["precision"] = str(args.precision)
+            output.write_text(json.dumps(result, indent=2) + "\n")
+            print(json.dumps(result, indent=2), flush=True)
+            return
         e = jnp.zeros(0)
         parameters = model.p.default()
 
@@ -222,26 +348,55 @@ def main() -> None:
             )
             return named["Root::gain"]
 
-        points = jnp.asarray(
-            query[None, :]
-            + np.random.default_rng(7).uniform(
-                -0.05, 0.05, (int(args.batch), query.size)
-            )
+        rng = np.random.default_rng(7)
+        host_points = (
+            rng.uniform(0.0, 1.0, (int(args.batch), query.size))
+            if args.distribution == "uniform"
+            else query[None, :]
+            + rng.uniform(-0.05, 0.05, (int(args.batch), query.size))
         )
+        order = np.arange(int(args.batch))
+        ordering_started = perf_counter()
+        if args.batch_order == "cell":
+            grids = [
+                np.linspace(0.0, 1.0, n) ** 1.15
+                for n in (32, 27, 4, 6)[: int(args.dimension)]
+            ]
+            cells = [
+                np.searchsorted(g, host_points[:, d], side="right")
+                for d, g in enumerate(grids)
+            ]
+            order = np.lexsort(tuple(reversed(cells)))
+        ordering_host_s = perf_counter() - ordering_started
+        points = jnp.asarray(host_points[order])
         direction = jnp.ones(query.size)
         evaluate_batch = jax.jit(
             jax.vmap(lambda q: jax.jvp(evaluate, (q,), (direction,)))
         )
+        wait_batch = cast(
+            Callable[
+                [tuple[fr.JaxArray, fr.JaxArray]], tuple[fr.JaxArray, fr.JaxArray]
+            ],
+            jax.block_until_ready,
+        )
         started = perf_counter()
-        cast(fr.JaxArray, evaluate_batch(points)[0]).block_until_ready()
+        wait_batch(evaluate_batch(points))
         result["jax_first_call_s"] = perf_counter() - started
         for _ in range(10):
-            cast(fr.JaxArray, evaluate_batch(points)[0]).block_until_ready()
+            wait_batch(evaluate_batch(points))
+        if args.batch_order == "cell":
+            original = wait_batch(evaluate_batch(jnp.asarray(host_points)))
+            ordered = wait_batch(evaluate_batch(points))
+            tolerance = 1e-9 if args.precision == "float64" else 5e-5
+            for a, b in zip(original, ordered, strict=True):
+                np.testing.assert_allclose(
+                    np.asarray(a)[order], np.asarray(b), rtol=tolerance, atol=tolerance
+                )
         times = []
         for _ in range(5):
             started = perf_counter()
             for _ in range(int(args.iterations)):
-                cast(fr.JaxArray, evaluate_batch(points)[0]).block_until_ready()
+                wait_batch(evaluate_batch(points))
             times.append((perf_counter() - started) / int(args.iterations))
         result.update(
             hot_batch_s=median(times),
@@ -251,7 +406,54 @@ def main() -> None:
             precision=str(args.precision),
             jax_version=jax.__version__,
             device=str(points.device),
+            distribution=str(args.distribution),
+            batch_order=str(args.batch_order),
+            ordering_outside_timing=True,
+            ordering_host_s=ordering_host_s,
         )
+        if args.batch_order == "cell":
+            original_points = jnp.asarray(host_points)
+            samples_by_order: list[list[float]] = [[], []]
+            for query_batch in (original_points, points):
+                for _ in range(10):
+                    wait_batch(evaluate_batch(query_batch))
+            for group in range(5):
+                for index in (0, 1) if group % 2 == 0 else (1, 0):
+                    query_batch = original_points if index == 0 else points
+                    started = perf_counter()
+                    for _ in range(int(args.iterations)):
+                        wait_batch(evaluate_batch(query_batch))
+                    samples_by_order[index].append(
+                        (perf_counter() - started) / int(args.iterations)
+                    )
+            inverse = jnp.asarray(np.argsort(order))
+
+            def restore_order(
+                batch: tuple[fr.JaxArray, fr.JaxArray],
+            ) -> tuple[fr.JaxArray, fr.JaxArray]:
+                return batch[0][inverse], batch[1][inverse]
+
+            scatter = jax.jit(restore_order)
+            sorted_result = wait_batch(evaluate_batch(points))
+            wait_batch(scatter(sorted_result))
+            scatter_samples = []
+            for _ in range(5):
+                started = perf_counter()
+                for _ in range(int(args.iterations)):
+                    wait_batch(scatter(sorted_result))
+                scatter_samples.append(
+                    (perf_counter() - started) / int(args.iterations)
+                )
+            result["ordering_comparison"] = {
+                "input_s": median(samples_by_order[0]),
+                "cell_s": median(samples_by_order[1]),
+                "input_samples_s": samples_by_order[0],
+                "cell_samples_s": samples_by_order[1],
+                "restore_order_s": median(scatter_samples),
+                "restore_order_samples_s": scatter_samples,
+                "host_sort_s": ordering_host_s,
+                "outputs_verified": True,
+            }
         result["gain"] = np.asarray(
             jax.device_get(evaluate(jnp.asarray(query)))
         ).tolist()

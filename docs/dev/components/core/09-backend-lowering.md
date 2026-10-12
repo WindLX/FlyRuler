@@ -42,7 +42,7 @@ flowchart LR
 
 Python generator 负责变量解包、block phase 调度、系统函数、积分入口及模板上下文；表达式 lowering 负责把单个计划节点拼为 `np`、`jnp` 或 `ca` 表达式。结构问题（块次序、布局、入口根）应查 generator 和模板；算子值及导数语义应查对应 lowering 和能力矩阵。模板生成的模块同时携带资源初始化、向量 pack/unpack 和连续/离散/约束函数。
 
-CasADi builder 从同一计划构造 continuous、constrain、discrete、flow 函数。Native 生成器把这些函数写入 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
+CasADi builder 从同一计划构造 continuous、constrain、discrete、flow 函数。Native 生成器先从同一 plan 将 cubic 降低为模板融合节点，保留其他算子的原图，再写入 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
 
 ## 多线性资源的导数图
 
@@ -78,7 +78,7 @@ $$
 
 每个内部 knot 为单结点，三次 B-spline 具有 C² 拼接；张量积的同轴二阶及跨轴混合导数由同一表达式产生。局部索引的导数为零不意味着基函数权重的导数为零，局部坐标的 $1/h$ 因子必须保留。表外仅选择首末 span，仍以原查询坐标计算 $u$，从而延拓首末多项式；没有 query clip、零值或零导数支路。
 
-CasADi 使用同一系数的 Fortran 网格顺序和通道交错读取，显式 `map` 一批局部系数读取，保留内部 MX 函数，以 `never_inline=True` 支持 SX/MX 调用。查询坐标维度远小于常量系数数目，`ad_weight=0` 选择 forward AD；函数边界使 MX AD 先消除整数索引的零种子，再生成数值导数。提前展开为 SX 会为每个系数读取保留零方向的 forward 调用，高阶 AD 又复制这些读取，形成额外图规模与运行成本。保留 MX 并不改变多项式或引入独立拟合的导数表，生成 C 仍包含全部依赖，无运行期 CasADi 插件需求。
+CasADi 在构图时沿最短轴预打包重叠的四点窗口，保持剩余轴的 Fortran 顺序和窗口内通道交错。原轴长度为 $n_{\min}$ 时，派生常量存储相对原系数的倍率为 $4(n_{\min}-3)/n_{\min}<4$；四节点轴无额外系数存储，公开 payload 仍保存原紧凑张量。每个窗口读取四个支撑点的全部输出，`map` 调用数从 $4^D$ 降至 $4^{D-1}$，运行时读取规模仍是局部 $M4^D$，不会复制整张一维表或展开所有多维胞。单 span 轴的 CasADi 定位及基函数元数据读取直接成为常量。构图保留内部 MX 函数，以 `never_inline=True` 支持 SX/MX 调用。查询坐标维度远小于常量系数数目，`ad_weight=0` 选择 forward AD；函数边界使 MX AD 先消除整数索引的零种子，再生成数值导数。提前展开为 SX 会为每个系数读取保留零方向的 forward 调用，高阶 AD 又复制这些读取，形成额外图规模与运行成本。保留 MX 并不改变多项式或引入独立拟合的导数表，生成 C 仍包含全部依赖，无运行期 CasADi 插件需求。
 
 整数读取保留默认 AD 设置。CasADi 3.8.1 的 `is_diff_in=False` 和 `stop_diff(..., 1)` 在 SX 嵌套 AD 探针下会产生 NaN；这里不使用这些选项或 `custom_jacobian`。模板传入持久化系数，不调用独立 bspline 拟合插件，其默认表外零值不符合端片延拓合同。Torch 用逐轴乘加归约。
 
@@ -89,9 +89,38 @@ $$
 \dot S=\sum_d\left(\partial_d S\right)\dot z_d.
 $$
 
+CPU 的解析规则另外对值与梯度组成的 jet 定义 JVP，复用收缩前缀 $T$ 和它的方向导数 $\dot T$。以 $C_d(T,b_d)$ 表示沿轴 $d$ 的收缩，有：
+
+$$
+T_{\mathrm{next}}=C_d(T,b_d),\qquad
+\dot T_{\mathrm{next}}=C_d(\dot T,b_d)+C_d(T,b'_d\dot z_d).
+$$
+
+梯度列的方向导数以同一递推替换 $b_d$ 为 $b'_d$，并加入 $b''_d\dot z_d$ 项，直接得到 $H\dot z$，不形成完整 $M\times D\times D$ Hessian。CPU 对四节点轴静态消除定位；GPU 保留原紧凑一阶规则和定位表达式，避免改变小负载的融合及分派。设备策略在固定系数构图时由其实际放置决定；性能测量应在构图前设置目标设备，跨设备执行不改变数学契约。
+
 该 JVP 是可微多项式表达式，不停止梯度、不保存独立导数表，也没有固定求导阶数。外层 JVP/VJP 与 Hessian 继续对这些表达式求导；公开系统回归覆盖混合项、节点两侧和表外。值、偏导收缩和最终方向乘法均使用 `precision=HIGHEST`，它不把 FP32 运算变成 FP64，也不保证与另一归约顺序逐位相同。
 
-系数、跨度边界和基函数通过原有 payload/assets 机制保存，恢复时不重新拟合。program 指纹包含准备模块和构图模块，native 指纹扫描真实 codegen 目录。加载不设置独立的 cubic 语义版本拒绝策略：不兼容字段或形状在消费路径自然报错；旧保存源码或函数也可能继续执行。新数学实现需从声明重新编译，直接加载旧产物不保证采用当前实现。
+共享准备以节点及基函数字节的 SHA-256 识别几何，另以 Block phase 内的坐标 SSA 引用决定是否复用。CasADi 每轴返回一个 index 和四个权重，消费函数沿最短轴读取系数并收缩；消费函数内部再次保留 `floor(index)`，让它自己的 AD 消除索引方向，而不是在不透明函数边界内计算最后乘零的读取导数。连续函数、离散函数和 flow 的 cubic 图启用公共表达式消重，使相同纯调用也能跨块合并。每次 RHS 使用当前坐标，没有运行期查询缓存；RK4 的变化坐标形成不同表达式。JAX 复用不可变的几何数组对象，使相同轴在 trace 中只有一份捕获常量身份；两个二维表由十份常量降为六份（两张系数表与两组几何数据），给 XLA 提供识别重复计算的共同输入。单纯复用数组不等于所有后端或设备获得相同的性能倍率。
+
+C/native 的融合内核使用连续输出通道布局，局部系数读取后逐轴收缩。令 $T$ 为当前值前缀，$G_a$ 为已经处理轴的梯度前缀，$\dot T$ 为方向导数，$V_a$ 为梯度的方向导数，处理轴 $d$ 时有：
+
+$$
+\begin{aligned}
+T^+ &= C_d(T,b_d), & G_d^+ &= C_d(T,b'_d),\
+G_a^+ &= C_d(G_a,b_d), & \dot T^+ &= C_d(\dot T,b_d)+C_d(T,b'_d\dot z_d),\
+V_a^+ &= C_d(V_a,b_d)+C_d(G_a,b'_d\dot z_d), & V_d^+ &= C_d(\dot T,b'_d)+C_d(T,b''_d\dot z_d).
+\end{aligned}
+$$
+
+其中 $a$ 是已处理轴，$C_d$ 表示该轴的四点收缩。最终 $V$ 就是 Hessian 方向乘积，不形成完整 $M\times D\times D$ Hessian。联合求值入口可一次读取系数得到值和梯度；AD 降低采用值、梯度、HVP 三个窄入口，减少无用输出诱发的更高阶工作。三个入口消费同一系数与基函数，没有独立拟合导数表。二阶以上规则继续对同一符号多项式求导。
+
+`codegen/casadi/cubic_kernel.py` 负责 C/native 降低，C 运算体由 `templates/cubic/body.c.jinja2` 渲染，外部入口及稀疏形状由 `external.c.jinja2` 渲染。Python 只准备模板数据和连接精确 AD 规则，不拼接 C 循环。内核以真实 `fwd1` C 入口声明导数能力，`enable_fd=False`；值的 forward 规则消费梯度内核，梯度的 forward 规则消费直接 HVP 内核。继续求导使用同一系数的符号多项式，保留三阶及更高阶混合项，不设置二阶截断。HVP 的 C forward 入口还包含方向本身变化的 $H\dot v$ 项；其坐标方向项是三阶张量的双方向收缩。
+
+持久化数学图与数值降低图职责不同。CasADi 模型及 program/bundle 保存标准 MX/SX 函数、紧凑 payload 与 plan，恢复后可继续求导。native 和 C++/PX4 工程在冷构建时从同一 plan 降低 cubic；缓存命中直接读取既有产物。短生命周期的 `External` 节点只服务代码生成，`CodeGenerator` 将模板函数体内联进 `combined.c`，不留下构建目录、临时动态库路径或运行期 CasADi 插件依赖。原生模块保存为原有 native artifact，标准符号模型按原有 CasADi artifact 保存，两者均可搬迁。这不依赖 `JitFunction` 的反序列化，也不将临时外部函数句柄作为可持久化数学图。
+
+CasADi 解释执行和用户直接对标准符号函数调用 `CodeGenerator` 时使用标准图；编译器的 native、C++/PX4 导出路径使用融合降低。融合降低有额外冷构图与宿主 C 编译成本，热路径没有重新拟合或宿主 Python 运算。外部函数导数入口见 [CasADi 文档](https://web.casadi.org/docs/#derivatives)。JAX 保留可组合的原生规则；[JAX FFI](https://docs.jax.dev/en/latest/ffi.html#composing-transformations) 本身不提供这些变换的完整契约。
+
+系数、跨度边界和基函数通过原有 payload/assets 机制保存，恢复时不重新拟合。program 指纹包含准备模块和构图模块，native 指纹扫描真实 codegen 目录，C++/PX4 指纹同时覆盖融合构图源码和 C 模板。加载不设置独立的 cubic 语义版本拒绝策略：不兼容字段或形状在消费路径自然报错；旧保存源码或函数也可能继续执行。新数学实现需从声明重新编译，直接加载旧产物不保证采用当前实现。
 
 构造和边界定义参考 [SciPy make_interp_spline](https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.make_interp_spline.html) 与 [BSpline](https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.BSpline.html)；dot 精度参考 [JAX precision](https://docs.jax.dev/en/latest/201/precision.html)，求导组合参考 [JAX custom_jvp](https://docs.jax.dev/en/latest/_autosummary/jax.custom_jvp.html)。
 

@@ -1,4 +1,14 @@
 {% if backend_type == "casadi" %}
+{% if share_cubic_axes %}
+_RESOURCE_FN_{{ res.safe_name }} = _cubic_prepared_function(
+    {{ res.function_name|tojson }}, {{ res.coefficients }}, {{ res.grid_sizes }}, {{ res.n_out }})
+def _resource_{{ res.safe_name }}(coords):
+    return _RESOURCE_FN_{{ res.safe_name }}(ca.vertcat(*[
+{% for group in res.axis_groups %}
+        _CUBIC_AXES[{{ group|tojson }}](ca.vertcat(coords[{{ loop.index0 }}])){% if not loop.last %},{% endif %}
+{% endfor %}
+    ]))
+{% else %}
 _RESOURCE_FN_{{ res.safe_name }} = _cubic_resource_function(
     {{ res.function_name|tojson }},
     [{{ res.breaks|join(', ') }}],
@@ -6,10 +16,11 @@ _RESOURCE_FN_{{ res.safe_name }} = _cubic_resource_function(
     {{ res.coefficients }}, {{ res.grid_sizes }}, {{ res.n_out }})
 def _resource_{{ res.safe_name }}(coords):
     return _RESOURCE_FN_{{ res.safe_name }}(ca.vertcat(*coords))
+{% endif %}
 {% elif backend_type == "jax" %}
 _RESOURCE_FN_{{ res.safe_name }} = _cubic_resource_function(
-    [{{ res.breaks|join(', ') }}],
-    [{{ res.basis|join(', ') }}],
+    [{% for group in res.axis_groups %}_CUBIC_AXIS_DATA[{{ group|tojson }}][0]{% if not loop.last %}, {% endif %}{% endfor %}],
+    [{% for group in res.axis_groups %}_CUBIC_AXIS_DATA[{{ group|tojson }}][1]{% if not loop.last %}, {% endif %}{% endfor %}],
     {{ res.coefficients }})
 def _resource_{{ res.safe_name }}(coords):
     return _RESOURCE_FN_{{ res.safe_name }}(jnp.stack([jnp.asarray(c).reshape(-1)[0] for c in coords]))
