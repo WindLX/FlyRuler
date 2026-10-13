@@ -313,7 +313,11 @@ class Compiler:
         program: BackendProgram[ArrayT]
         location = None
         if spec.cache_policy != "off":
+            started = perf_counter()
             location = store.locate_program(source, artifact_spec)
+            reporter.event(
+                "cache_lookup", "completed", elapsed_seconds=perf_counter() - started
+            )
             manifest_path = location.program_dir / "manifest.json"
             if spec.cache_policy in ("reuse", "readonly") and manifest_path.is_file():
                 artifact = store.open(manifest_path, expected_kind="program")
@@ -554,9 +558,14 @@ class Compiler:
                 "e": description.spaces["effects"].total_size,
             },
         )
+        started = perf_counter()
         inspection = ModelInspection(
             raw_plan=plan,
-            system_ir=store.system_schema(source, include_exprs=True),
+            system_ir=(
+                location.system_ir
+                if location is not None
+                else store.system_schema(source, include_exprs=True)
+            ),
             sources={backend.name: program.source_code},
             assets=PAYLOADS.collect(
                 (
@@ -566,6 +575,9 @@ class Compiler:
                     plan.resources,
                 )
             ),
+        )
+        reporter.event(
+            "inspection", "completed", elapsed_seconds=perf_counter() - started
         )
         report = reporter.finish(
             details={
@@ -798,6 +810,7 @@ class Compiler:
             if upstream is not None
             else store.content_key(casadi_function_serializations(function_set))
         )
+        toolchain = native_toolchain_info(target.build)
         native_key = store.content_key(
             {
                 "program": upstream_key,
@@ -814,7 +827,7 @@ class Compiler:
                 "machine": platform.machine(),
                 "casadi": importlib.metadata.version("casadi"),
                 "pybind11": pybind11.__version__,
-                "toolchain": native_toolchain_info(),
+                "toolchain": toolchain,
             },
             template_paths,
         )
@@ -967,7 +980,7 @@ class Compiler:
                         "python_abi": sysconfig.get_config_var("SOABI"),
                         "platform": platform.system(),
                         "machine": platform.machine(),
-                        **native_toolchain_info(),
+                        **toolchain,
                     },
                 },
                 dependencies=dependencies,

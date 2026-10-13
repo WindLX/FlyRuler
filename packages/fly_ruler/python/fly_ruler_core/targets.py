@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Literal, TypeVar
 
 from .backend_spec import Backend
@@ -48,15 +51,65 @@ class TorchTarget:
 
 
 @dataclass(frozen=True)
+class NativeBuildOptions:
+    """控制 native 的 CMake 配置与构建。
+
+    Args:
+        parallel_jobs: 构建并发数；None 沿用 CMake 环境或默认值。
+        generator: CMake 生成器；None 沿用环境或 CMake 默认值。
+        verbose: 是否记录实际编译和链接命令，默认 False。
+        cmake_defines: CMake 变量名到字符串值的映射，逐项传为 `-D` 参数。
+            可设置编译器、flags、LTO 与 toolchain 文件；构建类型由 target 控制。
+    """
+
+    parallel_jobs: int | None = None
+    """CMake 构建并发数；不影响模型分析或批量运行线程数。"""
+    generator: str | None = None
+    """CMake 生成器，例如 Ninja 或 Unix Makefiles。"""
+    verbose: bool = False
+    """在构建日志中记录实际编译与链接命令。"""
+    cmake_defines: Mapping[str, str] = field(default_factory=dict)
+    """CMake 配置变量；编译器与 flags 等设置参与 native 缓存键。"""
+
+    def __post_init__(self) -> None:
+        if self.parallel_jobs is not None and self.parallel_jobs < 1:
+            raise ValueError("NativeBuildOptions.parallel_jobs must be at least 1.")
+        if self.generator is not None and not self.generator.strip():
+            raise ValueError("NativeBuildOptions.generator must not be empty.")
+        reserved = {"CMAKE_BUILD_TYPE", "CMAKE_GENERATOR", "Python_EXECUTABLE"}
+        for key in self.cmake_defines:
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) is None:
+                raise ValueError(f"Invalid CMake variable name: {key!r}")
+            if key in reserved:
+                raise ValueError(f"CMake variable {key!r} is managed by FlyRuler.")
+        object.__setattr__(
+            self, "cmake_defines", MappingProxyType(dict(self.cmake_defines))
+        )
+
+    def __hash__(self) -> int:
+        return hash(
+            (
+                self.parallel_jobs,
+                self.generator,
+                self.verbose,
+                tuple(sorted(self.cmake_defines.items())),
+            )
+        )
+
+
+@dataclass(frozen=True)
 class NativeTarget:
     """编译生成的标量 native Python 扩展。
 
     Args:
         build_type: CMake 构建类型，默认为 `"Release"`。
+        build: CMake 配置与构建选项，默认沿用本机环境。
     """
 
     build_type: Literal["Debug", "Release", "RelWithDebInfo", "MinSizeRel"] = "Release"
     """CMake 构建类型。"""
+    build: NativeBuildOptions = field(default_factory=NativeBuildOptions)
+    """CMake 配置与构建选项。"""
 
     def __post_init__(self) -> None:
         if self.build_type not in ("Debug", "Release", "RelWithDebInfo", "MinSizeRel"):
@@ -71,6 +124,7 @@ class NativeBatchTarget:
         batch_size: 每次调用处理的模型实例数，必须大于零。
         num_threads: OpenMP 工作线程数；`None` 使用构建器的默认值。
         build_type: CMake 构建类型，默认为 `"Release"`。
+        build: CMake 配置与构建选项，默认沿用本机环境。
     """
 
     batch_size: int
@@ -79,6 +133,8 @@ class NativeBatchTarget:
     """OpenMP 工作线程数；`None` 使用构建器的默认值。"""
     build_type: Literal["Debug", "Release", "RelWithDebInfo", "MinSizeRel"] = "Release"
     """CMake 构建类型。"""
+    build: NativeBuildOptions = field(default_factory=NativeBuildOptions)
+    """CMake 配置与构建选项。"""
 
     def __post_init__(self) -> None:
         if self.batch_size < 1:
@@ -133,6 +189,7 @@ __all__ = [
     "jax",
     "casadi",
     "PythonTarget",
+    "NativeBuildOptions",
     "NativeTarget",
     "NativeBatchTarget",
     "CppTarget",

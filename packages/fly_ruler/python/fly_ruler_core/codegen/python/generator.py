@@ -12,6 +12,7 @@ lowering 模块的职责。
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import replace
 from enum import StrEnum
 from math import prod
 from typing import TYPE_CHECKING, Literal, TypeVar, cast
@@ -20,7 +21,6 @@ from ..._core import (
     PyBlockContext,
     PyBlockExecutionSlice,
     PyCompiledPlan,
-    PyExprNode,
     PyJacobianPlan,
     PyManifoldSegment,
     PyVectorLayout,
@@ -36,9 +36,10 @@ from ...runtime.functions import (
     RuntimeFunctions,
     StepFn,
 )
-from ..capabilities import PythonBackendName, validate_backend_capabilities
+from ..capabilities import PythonBackendName
 from ..program import BackendProgram, ResourceMap
 from ..resources import resource_map_from_plan
+from .analysis import _PythonPlanAnalysis, analyze_plan
 from .casadi_lowering import CasADiExpressionLowerer
 from .numpy_lowering import NumPyLikeExpressionLowerer
 from .resources import (
@@ -156,6 +157,8 @@ class _PythonModuleGenerator[ArrayT]:
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
         prune_unused: bool = True,
+        *,
+        analysis: _PythonPlanAnalysis | None = None,
     ) -> str:
         """生成完整的 Python 源码，但不执行。
 
@@ -184,115 +187,22 @@ class _PythonModuleGenerator[ArrayT]:
                 f"so3_integrator must be 'rkmk' or 'projected', got {so3_integrator!r}."
             )
 
-        jacobian_plans = list(plan.jacobian_plans)
-        selected_query_paths = {
-            block.block_path
-            for block in (
-                *plan.continuous_slice.blocks,
-                *plan.constraint_slice.blocks,
+        if analysis is None:
+            analysis = analyze_plan(
+                plan,
+                cast(PythonBackendName, self.name),
+                resource_map,
+                prune_unused=prune_unused,
             )
-            if "value" in block.input_outputs
-        }
-        if prune_unused:
-            jacobian_plans = [
-                query
-                for query in jacobian_plans
-                if query.block_path in selected_query_paths
-            ]
-        operations = validate_backend_capabilities(
-            plan,
-            cast(PythonBackendName, self.name),
-            (
-                (
-                    plan.continuous_slice,
-                    plan.constraint_slice,
-                )
-                if prune_unused
-                else None
-            ),
-            jacobian_plans,
-        )
-        if jacobian_plans and self.backend is _PythonBackend.NUMPY:
-            from ..errors import BackendCapabilityError
-
-            query = jacobian_plans[0]
-            raise BackendCapabilityError(
-                backend="numpy",
-                operation="system_jacobian",
-                path=query.block_path,
-                reason=(
-                    "system-level Jacobians require automatic differentiation; "
-                    "compile with the CasADi or JAX backend"
-                ),
-            )
-
-        resource_map = (
-            resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
-        )
-        if prune_unused:
-            selected_roots: dict[str, dict[str, set[str]]] = {}
-            for execution_slice in (plan.continuous_slice, plan.constraint_slice):
-                for block_slice in execution_slice.blocks:
-                    roots = selected_roots.setdefault(
-                        block_slice.block_path,
-                        {
-                            key: set()
-                            for key in (
-                                "state_outputs",
-                                "input_outputs",
-                                "dynamics",
-                                "next_step",
-                                "constraints",
-                                "effects",
-                            )
-                        },
-                    )
-                    roots["state_outputs"].update(block_slice.state_outputs)
-                    roots["input_outputs"].update(block_slice.input_outputs)
-                    roots["dynamics"].update(block_slice.dynamics)
-                    roots["next_step"].update(block_slice.next_step)
-                    roots["constraints"].update(block_slice.constraints)
-                    roots["effects"].update(block_slice.effects)
-            resource_paths: set[str] = set()
-
-            def collect_resource_paths(node: PyExprNode) -> None:
-                if node.kind == "resource" and node.path is not None:
-                    resource_paths.add(node.path)
-                if node.expr is not None:
-                    collect_resource_paths(node.expr)
-                for child in node.args or []:
-                    collect_resource_paths(child)
-                for child in (node.kwargs or {}).values():
-                    collect_resource_paths(child)
-                for child in node.items or []:
-                    collect_resource_paths(child)
-
-            for block_path, roots in selected_roots.items():
-                block_program = plan.block_program(block_path)
-                if block_program is None:
-                    continue
-                for name in roots["state_outputs"]:
-                    collect_resource_paths(block_program.state_outputs[name])
-                for name in roots["input_outputs"]:
-                    collect_resource_paths(block_program.input_outputs[name])
-                for entry in block_program.dynamics_entries:
-                    if entry.name in roots["dynamics"]:
-                        collect_resource_paths(entry.expr)
-                for entry in block_program.next_step_entries:
-                    if entry.name in roots["next_step"]:
-                        collect_resource_paths(entry.expr)
-                for entry in block_program.constraint_entries:
-                    if entry.name in roots["constraints"]:
-                        collect_resource_paths(entry.expr)
-                for name in roots["effects"]:
-                    collect_resource_paths(block_program.effects[name])
-            for query in jacobian_plans:
-                collect_resource_paths(query.expression)
-            resource_map = {
-                path: data
-                for path, data in resource_map.items()
-                if path in resource_paths
-            }
+        elif (
+            analysis.plan is not plan
+            or analysis.backend != self.name
+            or analysis.prune_unused != prune_unused
+        ):
+            raise ValueError("Analysis belongs to a different plan or codegen policy")
+        jacobian_plans = analysis.jacobian_plans
+        operations = analysis.operations
+        resource_map = analysis.resource_map
 
         contexts: list[PyBlockContext] = plan.contexts
         layout = plan.layout
@@ -414,11 +324,19 @@ class _PythonModuleGenerator[ArrayT]:
                 continue
             if ctx.block_path not in jacobian_paths:
                 self._emit_block_functions(
-                    block_lines.append, plan, ctx, prune_unused=prune_unused
+                    block_lines.append,
+                    plan,
+                    ctx,
+                    analysis=analysis,
+                    prune_unused=prune_unused,
                 )
         for query in jacobian_plans:
             self._emit_jacobian_functions(
-                block_lines.append, plan, query, prune_unused=prune_unused
+                block_lines.append,
+                plan,
+                query,
+                analysis=analysis,
+                prune_unused=prune_unused,
             )
 
         so3_lines: list[str] = []
@@ -491,6 +409,8 @@ class _PythonModuleGenerator[ArrayT]:
         integrator: str = "euler",
         so3_integrator: SO3Integrator = "rkmk",
         prune_unused: bool = True,
+        *,
+        analysis: _PythonPlanAnalysis | None = None,
     ) -> BackendProgram[ArrayT]:
         """由 plan 生成一个完整的 Python 模块。
 
@@ -508,6 +428,17 @@ class _PythonModuleGenerator[ArrayT]:
         Returns:
             含源码与各运行入口的生成模块。
         """
+        if so3_integrator not in ("rkmk", "projected"):
+            raise ValueError(
+                f"so3_integrator must be 'rkmk' or 'projected', got {so3_integrator!r}."
+            )
+        if analysis is None:
+            analysis = analyze_plan(
+                plan,
+                cast(PythonBackendName, self.name),
+                resource_map,
+                prune_unused=prune_unused,
+            )
         source_code = self._render_source(
             plan,
             description,
@@ -516,6 +447,7 @@ class _PythonModuleGenerator[ArrayT]:
             integrator=integrator,
             so3_integrator=so3_integrator,
             prune_unused=prune_unused,
+            analysis=analysis,
         )
 
         return self.restore(
@@ -525,6 +457,7 @@ class _PythonModuleGenerator[ArrayT]:
             resource_map,
             dt,
             prune_unused=prune_unused,
+            analysis=analysis,
         )
 
     def restore(
@@ -536,6 +469,8 @@ class _PythonModuleGenerator[ArrayT]:
         dt: float = 0.01,
         build_casadi_functions: bool = True,
         prune_unused: bool = True,
+        *,
+        analysis: _PythonPlanAnalysis | None = None,
     ) -> BackendProgram[ArrayT]:
         """直接执行持久化的生成源码，不再降低 plan。
 
@@ -583,6 +518,7 @@ class _PythonModuleGenerator[ArrayT]:
                     data.get("method") == "cubic" for data in resource_map.values()
                 ),
             )
+            casadi_functions = replace(casadi_functions, _analysis=analysis)
             runtime_functions = cast(RuntimeFunctions[ArrayT], casadi_functions.numeric)
         else:
             casadi_functions = None
@@ -715,6 +651,7 @@ class _PythonModuleGenerator[ArrayT]:
         plan: PyCompiledPlan,
         ctx: PyBlockContext,
         *,
+        analysis: _PythonPlanAnalysis,
         prune_unused: bool = True,
     ) -> None:
         """生成单个 block 的 phase1 与 phase2 函数。
@@ -843,13 +780,17 @@ class _PythonModuleGenerator[ArrayT]:
                 if selected is None
                 else {name for block in selected for name in block.effects}
             )
+            phase1_roots = [
+                (name, expression)
+                for name, expression in sorted(block_prog.state_outputs.items())
+                if name in state_names
+            ]
             phase1_program = self.lowering.lower_program(
-                [
-                    (name, expression)
-                    for name, expression in sorted(block_prog.state_outputs.items())
-                    if name in state_names
-                ],
+                phase1_roots,
                 var_env,
+                program=analysis.expression_program(
+                    (block_path, suffix, "phase1"), phase1_roots
+                ),
             )
             phase2_roots = [
                 (name, expression)
@@ -876,7 +817,13 @@ class _PythonModuleGenerator[ArrayT]:
                 for name, expression in sorted(block_prog.effects.items())
                 if name in effect_names
             )
-            phase2_program = self.lowering.lower_program(phase2_roots, var_env)
+            phase2_program = self.lowering.lower_program(
+                phase2_roots,
+                var_env,
+                program=analysis.expression_program(
+                    (block_path, suffix, "phase2"), phase2_roots
+                ),
+            )
             rendered_variants.append(
                 {
                     "suffix": suffix,
@@ -901,6 +848,7 @@ class _PythonModuleGenerator[ArrayT]:
         plan: PyCompiledPlan,
         query: PyJacobianPlan,
         *,
+        analysis: _PythonPlanAnalysis,
         prune_unused: bool = True,
     ) -> None:
         """为每个需要的执行切片生成一个系统导数内核。
@@ -988,7 +936,12 @@ class _PythonModuleGenerator[ArrayT]:
             )
         else:
             var_env[query.wrt_path] = "_wrt"
-        program = self.lowering.lower_program([("target", query.expression)], var_env)
+        roots = [("target", query.expression)]
+        program = self.lowering.lower_program(
+            roots,
+            var_env,
+            program=analysis.expression_program((query.block_path, "", "query"), roots),
+        )
         src = render(
             "jacobian_functions.jinja2",
             backend=self.name,

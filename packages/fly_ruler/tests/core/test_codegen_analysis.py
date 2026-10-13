@@ -1,0 +1,180 @@
+"""编译分析按表达式身份消重，同时保留包装节点和 Block 边界。"""
+
+from __future__ import annotations
+
+import cProfile
+from types import CodeType
+
+import fly_ruler_core as fr
+import numpy as np
+import pytest
+from fly_ruler_core._core import PyCompiler, PyIrBuilder
+from fly_ruler_core.codegen.capabilities import validate_backend_capabilities
+from fly_ruler_core.codegen.errors import BackendCapabilityError
+from fly_ruler_core.codegen.python.analysis import analyze_plan
+from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
+from fly_ruler_core.runtime.model import ModelDescription
+
+
+@fr.block
+def RepeatedLookup() -> None:
+    q = fr.input("q", 1)
+    table = fr.resource.interpolator("table", [[0.0, 1.0]], [0.0, 1.0])
+    value = table(q[0])
+    for _ in range(10):
+        value = value + value
+    fr.output("value", value)
+    fr.output("square", value * value)
+
+
+@fr.system
+def RepeatedSystem() -> None:
+    q = fr.input("q", 1)
+    left = RepeatedLookup("left")
+    right = RepeatedLookup("right")
+    q >> left.q
+    q >> right.q
+    fr.export(left=left.value, right=right.square)
+
+
+def _visits(profile: cProfile.Profile, function: str) -> int:
+    return sum(
+        entry.callcount
+        for entry in profile.getstats()
+        if isinstance(entry.code, CodeType) and entry.code.co_name == function
+    )
+
+
+def test_capability_walk_is_linear_in_shared_expression_nodes() -> None:
+    plan = PyCompiler.compile_from_builder(RepeatedSystem.build("Root"))
+    profile = cProfile.Profile()
+    with profile:
+        operations = validate_backend_capabilities(plan, "numpy")
+    assert {"add", "mul", "resource_call"} <= operations
+    # Ten doublings have a small DAG but thousands of copied tree nodes.
+    # Count traversal calls instead of enforcing a machine-dependent time limit.
+    assert _visits(profile, "visit") < 200
+
+
+def test_resource_walk_is_linear_and_retains_each_block_resource() -> None:
+    plan = PyCompiler.compile_from_builder(RepeatedSystem.build("Root"))
+    profile = cProfile.Profile()
+    generator = _PythonModuleGenerator("numpy")
+    with profile:
+        source = generator._render_source(
+            plan, ModelDescription.from_plan(plan, name="Root")
+        )
+    assert _visits(profile, "collect_resource_paths") < 200
+    assert "Root.left::table" in source
+    assert "Root.right::table" in source
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        RepeatedSystem.build("Root"), target=fr.targets.numpy
+    )
+    _, _, y, _ = model.continuous_fn(
+        0.0,
+        model.x.build(),
+        model.xd.build(),
+        model.u.build({"Root::q": [0.25]}),
+        model.p.default(),
+    )
+    np.testing.assert_allclose(y, [256.0, 65536.0])
+
+
+def test_signal_wrapper_does_not_hide_unsupported_inner_operation() -> None:
+    @fr.block
+    def Unsupported() -> None:
+        value = fr.input("value", (3,))
+        fr.output("index", fr.math.argmax(value))
+
+    @fr.system
+    def Root() -> None:
+        value = fr.input("value", (3,))
+        block = Unsupported("unsupported")
+        value >> block.value
+        fr.export(index=block.index)
+
+    plan = PyCompiler.compile_from_builder(Root.build("Root"))
+    with pytest.raises(BackendCapabilityError) as caught:
+        validate_backend_capabilities(plan, "casadi")
+    assert caught.value.operation == "argmax"
+    assert caught.value.path == "Root.unsupported::index"
+
+
+def _cubic_builder() -> PyIrBuilder:
+    @fr.block
+    def Cubic() -> None:
+        q = fr.input("q", 1)
+        grid = np.linspace(-1.0, 1.0, 5)
+        table = fr.resource.interpolator("table", [grid], grid**3, method="cubic")
+        fr.output("value", table(q[0]))
+
+    @fr.system
+    def Root() -> None:
+        q = fr.input("q", 1)
+        block = Cubic("cubic")
+        q >> block.q
+        fr.export(value=block.value, gain=fr.jacobian(output=block.value, wrt=block.q))
+
+    return Root.build("Root")
+
+
+@pytest.mark.parametrize("prune_unused", [True, False])
+def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -> None:
+    plan = PyCompiler.compile_from_builder(_cubic_builder())
+    description = ModelDescription.from_plan(plan, name="Root")
+    analysis = analyze_plan(plan, "casadi", prune_unused=prune_unused)
+    canonical = _PythonModuleGenerator("casadi")
+    canonical._render_source(
+        plan, description, prune_unused=prune_unused, analysis=analysis
+    )
+    assert analysis.programs
+    profile = cProfile.Profile()
+    with profile:
+        shared = _PythonModuleGenerator(
+            "casadi", cubic_implementation="fused"
+        )._render_source(
+            plan, description, prune_unused=prune_unused, analysis=analysis
+        )
+    assert _visits(profile, "validate_backend_capabilities") == 0
+    assert _visits(profile, "collect_resource_paths") == 0
+    assert _visits(profile, "build_expression_program") == 0
+    fresh = _PythonModuleGenerator(
+        "casadi", cubic_implementation="fused"
+    )._render_source(plan, description, prune_unused=prune_unused)
+    assert shared == fresh
+    with pytest.raises(ValueError, match="different plan or codegen policy"):
+        canonical._render_source(
+            plan, description, prune_unused=not prune_unused, analysis=analysis
+        )
+    other = PyCompiler.compile_from_builder(RepeatedSystem.build("Other"))
+    with pytest.raises(ValueError, match="different plan or codegen policy"):
+        canonical._render_source(
+            other, description, prune_unused=prune_unused, analysis=analysis
+        )
+
+
+def test_canonical_functions_carry_analysis_to_fused_compile() -> None:
+    plan = PyCompiler.compile_from_builder(_cubic_builder())
+    description = ModelDescription.from_plan(plan, name="Root")
+    program = _PythonModuleGenerator("casadi").compile(plan, description)
+    assert program.casadi_functions is not None
+    analysis = program.casadi_functions._analysis
+    assert analysis is not None
+    assert analysis.plan is plan
+    profile = cProfile.Profile()
+    with profile:
+        fused = _PythonModuleGenerator("casadi", cubic_implementation="fused").compile(
+            plan, description, analysis=analysis
+        )
+    assert _visits(profile, "build_expression_program") == 0
+    assert fused.casadi_functions is not None
+    assert fused.casadi_functions._analysis is analysis
+
+    assert program.casadi_functions._analysis is analysis
+    args = (0.0, np.zeros(0), np.zeros(0), np.array([0.31]), np.zeros(0))
+    for actual, expected in zip(
+        fused.casadi_functions.continuous(*args),
+        program.casadi_functions.continuous(*args),
+        strict=True,
+    ):
+        np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)

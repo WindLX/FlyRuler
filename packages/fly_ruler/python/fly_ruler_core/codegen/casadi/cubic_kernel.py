@@ -304,6 +304,7 @@ def lower_cubic_program(
         integrator=settings.integrator,
         so3_integrator=settings.so3_integrator,
         prune_unused=settings.prune_unused,
+        analysis=canonical._analysis,
     )
     if program.casadi_functions is None:
         raise RuntimeError("Cubic lowering returned no CasADi functions")

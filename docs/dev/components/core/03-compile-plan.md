@@ -90,6 +90,33 @@ CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函�
 - `cache_policy="reuse"` 命中即跳过 lowering；`"rebuild"` 强制重算；
 - `compilation_report` 里的 `cache_hit` 事件说明这一次是复用还是重算——排障时先看它。
 
+完整 IR 先由 Rust 导出为 Python 字典，再在 Rust 边界原位处理 payload 摘要和会话级 `expr_id`；避免 Python 对每个节点递归调用并重建整棵字典。规范结果只在本次 `compile` 内复用：缓存定位与 `model.inspect.system_ir` 消费同一份结果。后续 `compile` 仍从当前 builder 重新计算，不保留跨调用的可变对象缓存。这个转换不改变 system、plan 或 program 的内容键格式，也不改变 artifact schema；实现指纹变化仍会使依赖实现的 plan / program 缓存失效。FFI 私有入口 `_artifact_schema(include_exprs=..., canonical=True)` 返回规范形式，默认 `canonical=False` 保留含会话 ID 的调试形式，`PyIrBuilder` 与 `PySystemIr` 均支持。
+
+`cache_lookup` 事件计量规范 IR、内容哈希与实现指纹的计算；`inspection` 事件计量模型检查信息的组装。开启缓存时 inspection 复用定位结果；`cache_policy="off"` 没有缓存定位阶段，规范 IR 的成本归入 inspection。事件是总耗时的组成部分，不应再与 `total_seconds` 相加。
+
+### 各后端的编译边界
+
+| 阶段 | 消费者 | 工作内容 |
+| --- | --- | --- |
+| 声明构建 | 全部后端 | `System.build` 执行声明并形成 IR；发生在 `Compiler.compile` 计时之前 |
+| 缓存定位 | 全部后端 | 规范化 IR、内容哈希、编译器和后端实现指纹 |
+| 计划编译 | 全部后端 | Rust 检查、物化、布局、调度、切片与 Jacobian 规划；命中计划或程序缓存时跳过 |
+| 分析与源码生成 | 全部后端 | 能力校验、资源扫描、表达式处理、生成 Python；命中程序缓存时跳过 |
+| 模块初始化 | 全部后端 | Python 字节码编译、执行模块、初始化资源；CasADi 冷编译另构建符号 Function |
+| 产物发布与 inspection | 全部后端 | 保存计划、源码、资源和函数，组装模型检查信息 |
+| 设备编译 | JAX 显式 JIT | tracing → Jaxpr → StableHLO → XLA executable；不包含在 FlyRuler 的 `compile` 或 `load` 中 |
+| 本机转换 | native / native batch | 从 CasADi 模型进行 cubic 融合降低、生成 C 和包装代码、CMake configure、C/C++ 编译与链接 |
+
+NumPy 和 Torch 的生成模块可以直接执行；Torch 默认使用 eager 张量运算，不自动调用 `torch.compile`。CasADi 普通编译不运行 CMake，后续 AD、C JIT 和 native 转换应单独测量。固定模型的仿真或部署可直接 `Compiler.load(path, target=...)`，它恢复已保存产物，不再构建声明或定位当前 builder 的缓存；JAX 加载模块不等于加载 XLA executable。
+
+能力校验和活资源扫描按 `(kind, expr_id)` 跳过同一 Block 内共享子树的副本，每个 Block 与 Jacobian 查询都有独立访问集合。包装 signal 与内层 expr 可以共享 ID，因此不能只按 ID 跳过。裁切范围和首次错误路径保持原有遍历顺序。
+
+native 的 cubic 冷转换保留可持久化的标准符号图，再从 plan 生成用于 C 的融合图；同一 plan 的两条路径复用能力校验、活资源集合和各 Block / phase 的原始 SSA。资源初始化、后端 lowering、CasADi Function 与临时内核仍分别构建；共享分析不包含坐标、RHS 或 RK4 stage 的运行期值。分析只附在本次冷构建的 CasADi 函数集合上，不写入 artifact；从缓存恢复后需要构建融合图时会新建分析。分析、函数构建和临时内核编译都发生在 CMake 之前。native batch 另增加批量包装与 OpenMP 设置。C++ / PX4 导出生成工程，其最终编译由导出的工程工具链负责。
+
+native 构建选项集中在 `targets.NativeBuildOptions`，标量与批量 target 通过 `build` 字段共享；`codegen/casadi/builder.py` 将配置变量传给 configure，将并发数与 verbose 传给 build。缓存键与 manifest 使用同一份工具链输入快照，包含显式配置、环境 flags、C/C++ 工具身份与 toolchain 文件内容摘要；调度和日志设置不参与内容键。具体入口见[构建设置](/guide/components/core/05-codegen#cmake-构建设置)。
+
+GTM cubic 的编译对照数据保存在 `packages/fly_ruler/benchmarks/compilation/2026-10-13.json`：独立进程、RK4 / 10 ms、CPU / FP64，分别记录冷编译、缓存命中、直接加载与 JAX 首次 JIT。源码优化前后固定 CPU8，CMake 一任务 / 两任务对照使用两个独立物理核，每组取三次中位数；CPU 亲和性不等于主机独占。三步优化的补充对照在 `packages/fly_ruler/benchmarks/compilation/2026-10-13-three-steps.json`：以第一批完成状态为基线，五个后端分别测三次，另保留 native 每个中间步骤的三次观测；CMake 固定单任务，未叠加并行构建的收益。数据附探针源码、源码指纹和规范 IR 键对照。函数边界测量的父阶段包含其子阶段，不能把所有列直接相加。
+
 ## 改这一层要注意什么
 
 - **新增计划字段**：同步 Rust 的 `plan.rs` 与 Python 侧读计划的代码（`runtime/variable.py`、`runtime/model.py`、各 lowering），并把 schema 版本加一。

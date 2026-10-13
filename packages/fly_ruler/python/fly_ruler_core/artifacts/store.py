@@ -78,6 +78,7 @@ class ProgramArtifactLocation:
         system_dir: 系统阶段的目录。
         plan_dir: 计划阶段的目录。
         backend_dir: 后端阶段的目录。
+        system_ir: 本次定位使用的规范 IR，供 inspection 复用。
     """
 
     root: Path
@@ -94,6 +95,8 @@ class ProgramArtifactLocation:
     """计划阶段目录。"""
     program_dir: Path
     """后端阶段目录。"""
+    system_ir: dict[str, object]
+    """本次定位使用的规范 IR；不跨 compile 调用缓存。"""
 
     @property
     def manifest_path(self) -> Path:
@@ -204,28 +207,13 @@ class _ArtifactStore:
             `expr_id` 是 Rust 分配的编写会话标识，同一个 Python 模型两次
             构造时可能从 `e1` 变成 `e2`，但它不改变表达式含义或拓扑。
             若把它留在规范键里，所有带表达式的模型都无法命中热缓存；递归
-            复制只删除这个显式非语义字段，算子、参数、元数据、路径与载荷
-            校验和仍属于键的一部分。
+            规范化在 Rust 导出边界处理载荷摘要和这个显式非语义字段，算子、
+            参数、元数据、路径与载荷校验和仍属于键的一部分。
         """
-        schema = PAYLOADS.for_json(
-            cast(
-                dict[str, object], source._artifact_schema(include_exprs=include_exprs)
-            ),
-            mode="external",
+        return cast(
+            dict[str, object],
+            source._artifact_schema(include_exprs=include_exprs, canonical=True),
         )
-
-        def without_session_ids(value: object) -> object:
-            if isinstance(value, Mapping):
-                return {
-                    key: without_session_ids(item)
-                    for key, item in value.items()
-                    if key != "expr_id"
-                }
-            if isinstance(value, list):
-                return [without_session_ids(item) for item in value]
-            return value
-
-        return cast(dict[str, object], without_session_ids(schema))
 
     def publish(
         self,
@@ -510,6 +498,7 @@ class _ArtifactStore:
             system_dir=system_dir,
             plan_dir=system_dir / "plans" / plan_key,
             program_dir=system_dir / "programs" / spec.backend / program_key,
+            system_ir=canonical_ir,
         )
 
     def load_plan(self, location: ProgramArtifactLocation) -> PyCompiledPlan | None:

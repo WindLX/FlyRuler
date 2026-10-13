@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -275,3 +276,80 @@ def test_native_wrapper_avoids_posix_ssize_t() -> None:
 
     assert "std::vector<py::ssize_t>" in source
     assert "std::vector<ssize_t>" not in source
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux compiler/linker flags")
+@pytest.mark.parametrize("batch", [False, True])
+def test_native_build_options_real_flags_cache_and_numerics(
+    tmp_path: Path, batch: bool
+) -> None:
+    from fly_ruler_core.targets import NativeBuildOptions
+
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
+    model = _make_model(artifact_dir=tmp_path)
+    defines = {
+        "CMAKE_C_COMPILER": "cc",
+        "CMAKE_CXX_COMPILER": "c++",
+        "CMAKE_C_FLAGS_RELEASE": "-O1 -DNDEBUG",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O1 -DNDEBUG",
+        "CMAKE_MODULE_LINKER_FLAGS": "-Wl,--as-needed",
+        "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+    }
+    options = NativeBuildOptions(
+        parallel_jobs=2, verbose=True, generator="Unix Makefiles", cmake_defines=defines
+    )
+    target = (
+        fr.targets.NativeBatchTarget(2, build=options)
+        if batch
+        else fr.targets.NativeTarget(build=options)
+    )
+    native = compiler.convert(model, target=target)
+    assert native.artifact is not None
+    log = native.artifact.file(fr.ArtifactFile.BUILD_LOG).read_text()
+    assert "-O1 -DNDEBUG" in log
+    assert "-flto" not in log
+    assert "-O3" not in log
+    assert "--as-needed" in log
+    assert native.compilation_report is not None
+    started = next(
+        e
+        for e in native.compilation_report.events
+        if e.stage == "cmake_build" and e.status == "started"
+    )
+    assert "--parallel 2 --verbose" in str(started.details)
+    x, xd, u, p = _vectors(model)
+    args = (
+        tuple(np.tile(value, (2, 1)) for value in (x, xd, u, p))
+        if batch
+        else (x, xd, u, p)
+    )
+    result = native.discrete_fn(0.0, *args)
+    expected = model.discrete_fn(0.0, x, xd, u, p)
+    for actual, reference in zip(result, expected, strict=True):
+        np.testing.assert_allclose(
+            actual[0] if batch else actual, np.asarray(reference).reshape(-1)
+        )
+    scheduling = NativeBuildOptions(
+        parallel_jobs=1, generator="Unix Makefiles", cmake_defines=defines
+    )
+    cached = compiler.convert(
+        model,
+        target=fr.targets.NativeBatchTarget(2, build=scheduling)
+        if batch
+        else fr.targets.NativeTarget(build=scheduling),
+    )
+    assert cached.artifact is not None and cached.artifact.cache_hit
+    assert cached.artifact.key == native.artifact.key
+    if not batch:
+        changed = compiler.convert(
+            model,
+            target=fr.targets.NativeTarget(
+                build=NativeBuildOptions(
+                    cmake_defines=defines | {"CMAKE_C_FLAGS_RELEASE": "-O0 -DNDEBUG"},
+                    generator="Unix Makefiles",
+                )
+            ),
+        )
+        assert changed.artifact is not None and not changed.artifact.cache_hit
+        assert changed.artifact.key != native.artifact.key

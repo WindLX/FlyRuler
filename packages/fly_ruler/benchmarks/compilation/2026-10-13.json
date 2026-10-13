@@ -1,0 +1,7023 @@
+{
+  "measured_on": "2026-10-13",
+  "timezone": "Asia/Shanghai",
+  "cpu": "Intel Core i9-14900K",
+  "python": "Python 3.12.11",
+  "versions": {
+    "numpy": "2.5.3",
+    "casadi": "3.8.1",
+    "jax": "0.11.2",
+    "torch": "2.14.1",
+    "pybind11": "3.1.0"
+  },
+  "git_base": "7e6d1c9c014d9fa4f3f7764a3f4d56a143c6c8b7",
+  "source_hashes": {
+    "before": {
+      "artifacts/store.py": "f7ef99c00e16caa5712936c81ceda403e829248939c2279ded4c7892411adf2d",
+      "compiler/compiler.py": "cbb3b4b9b39b9ee355e3810f80d863e903186bdaee280297808670a3c2924a3f"
+    },
+    "after": {
+      "artifacts/store.py": "66a1e6d1849886fe7bbf697a6ae5867551ed271fe28679f4ece6160bbe0d997f",
+      "compiler/compiler.py": "a9817870b29363eda66c27828363d6efcea032adf4fab61352fc61901361e826"
+    }
+  },
+  "protocol": {
+    "model": "GTMConfig.default(), aero.interpolation_method=cubic",
+    "integrator": "rk4",
+    "dt": 0.01,
+    "precision": "float64 for JAX/Torch; CasADi/native double",
+    "repeats": 3,
+    "processes": "fresh process and temporary artifact directory per sample; cold then warm then direct load; imports excluded",
+    "affinity": "CPU8 for before/after; CPU12/14 for CMake parallel experiment; other validation constrained to CPU0-7",
+    "isolation": "CPU affinity is fixed; no host-exclusive reservation was established",
+    "order": "alternate before/after order each repetition; cold is a cache miss, warm is a cache hit",
+    "timing": "wall clock plus Python 3.12 sys.monitoring local function-boundary callbacks; stage values are inclusive",
+    "stage_containment": {
+      "locate": [
+        "schema (first full conversion)"
+      ],
+      "publish": [
+        "schema (metadata-only conversion)"
+      ],
+      "render": [
+        "capabilities"
+      ],
+      "restore": [
+        "casadi_functions"
+      ]
+    },
+    "native": "before/after uses one CMake job; separate parallel experiment alternates one/two jobs on two physical cores using the same sources and clean before every build",
+    "cache_policies": "reuse for timed cold/warm; direct load is a separate entry, JAX load does not include XLA compilation"
+  },
+  "summary": {
+    "numpy": {
+      "before": {
+        "cold": {
+          "median_s": 16.971276487980504,
+          "samples_s": [
+            15.734250086010434,
+            17.429153671022505,
+            16.971276487980504
+          ]
+        },
+        "warm": {
+          "median_s": 14.365685996017419,
+          "samples_s": [
+            12.554319743008818,
+            14.365685996017419,
+            15.071991239994531
+          ]
+        },
+        "load": {
+          "median_s": 0.8364238509966526,
+          "samples_s": [
+            0.789884827012429,
+            0.8364238509966526,
+            0.866536117013311
+          ]
+        },
+        "cold_stage_medians_s": {
+          "schema": 10.724114030017518,
+          "locate": 5.9672924609913025,
+          "capabilities": 1.8850314909941517,
+          "render": 5.0848946339974646,
+          "restore": 0.03307410402339883,
+          "publish": 0.167209887993522
+        }
+      },
+      "after": {
+        "cold": {
+          "median_s": 8.83404986700043,
+          "samples_s": [
+            8.098266601009527,
+            9.064674994995585,
+            8.83404986700043
+          ]
+        },
+        "warm": {
+          "median_s": 4.087695875990903,
+          "samples_s": [
+            3.873845458001597,
+            4.417434291011887,
+            4.087695875990903
+          ]
+        },
+        "load": {
+          "median_s": 0.8337852649856359,
+          "samples_s": [
+            0.8008921770087909,
+            0.8337852649856359,
+            0.8357744620006997
+          ]
+        },
+        "cold_stage_medians_s": {
+          "schema": 2.5236899520095903,
+          "locate": 2.860947237990331,
+          "capabilities": 1.8661570209951606,
+          "render": 5.231427362014074,
+          "restore": 0.03476201300509274,
+          "publish": 0.1266046670207288
+        }
+      }
+    },
+    "casadi": {
+      "before": {
+        "cold": {
+          "median_s": 17.24154396200902,
+          "samples_s": [
+            15.748929530993337,
+            18.364483213983476,
+            17.24154396200902
+          ]
+        },
+        "warm": {
+          "median_s": 15.435858216020279,
+          "samples_s": [
+            12.509491803008132,
+            22.843252919992665,
+            15.435858216020279
+          ]
+        },
+        "load": {
+          "median_s": 0.8594901849864982,
+          "samples_s": [
+            0.8418712709972169,
+            1.1622356500010937,
+            0.8594901849864982
+          ]
+        },
+        "cold_stage_medians_s": {
+          "schema": 10.534225117997266,
+          "locate": 5.69361795700388,
+          "capabilities": 1.851832173008006,
+          "render": 5.001076105982065,
+          "casadi_functions": 0.4869064030062873,
+          "restore": 0.5388739790068939,
+          "casadi_persist": 0.06590708598378114,
+          "publish": 0.14955987900611944
+        }
+      },
+      "after": {
+        "cold": {
+          "median_s": 8.792931912001222,
+          "samples_s": [
+            8.792931912001222,
+            9.526193219004199,
+            8.76864768701489
+          ]
+        },
+        "warm": {
+          "median_s": 4.048298216977855,
+          "samples_s": [
+            3.8478324550087564,
+            4.418961258983472,
+            4.048298216977855
+          ]
+        },
+        "load": {
+          "median_s": 0.8697433960041963,
+          "samples_s": [
+            0.821148841001559,
+            0.8978605779993813,
+            0.8697433960041963
+          ]
+        },
+        "cold_stage_medians_s": {
+          "schema": 2.3886913059977815,
+          "locate": 2.945726851990912,
+          "capabilities": 1.8520603939832654,
+          "render": 4.9966389820037875,
+          "casadi_functions": 0.4794913869991433,
+          "restore": 0.527451233996544,
+          "casadi_persist": 0.06571354498737492,
+          "publish": 0.18096371900173835
+        }
+      }
+    },
+    "jax": {
+      "before": {
+        "cold": {
+          "median_s": 15.947454539011233,
+          "samples_s": [
+            15.45332330200472,
+            18.946524385013618,
+            15.947454539011233
+          ]
+        },
+        "warm": {
+          "median_s": 12.570897200988838,
+          "samples_s": [
+            11.688114778022282,
+            13.795292427996174,
+            12.570897200988838
+          ]
+        },
+        "load": {
+          "median_s": 0.8833027030050289,
+          "samples_s": [
+            0.8213867640006356,
+            0.9123290490242653,
+            0.8833027030050289
+          ]
+        },
+        "cold_stage_medians_s": {
+          "schema": 9.74063777498668,
+          "locate": 5.716447043989319,
+          "capabilities": 1.7689580239821225,
+          "render": 4.806862097000703,
+          "restore": 0.28439578600227833,
+          "publish": 0.1372643369832076
+        },
+        "jax_medians_s": {
+          "continuous": {
+            "trace_s": 0.16845314900274388,
+            "lower_s": 0.08768766501452774,
+            "xla_compile_s": 1.7643484419968445
+          },
+          "discrete": {
+            "trace_s": 1.075806990993442,
+            "lower_s": 0.29670209798496217,
+            "xla_compile_s": 6.2283675219805446
+          }
+        }
+      },
+      "after": {
+        "cold": {
+          "median_s": 8.583399244002067,
+          "samples_s": [
+            8.356527989002643,
+            9.917703033977887,
+            8.583399244002067
+          ]
+        },
+        "warm": {
+          "median_s": 4.167888397001661,
+          "samples_s": [
+            3.9998499659996014,
+            4.766431708994787,
+            4.167888397001661
+          ]
+        },
+        "load": {
+          "median_s": 0.8716676709882449,
+          "samples_s": [
+            0.8716676709882449,
+            0.9027174939983524,
+            0.8657067559834104
+          ]
+        },
+        "cold_stage_medians_s": {
+          "schema": 2.4677512389898766,
+          "locate": 2.794575063016964,
+          "capabilities": 1.7845609069918282,
+          "render": 4.86471393800457,
+          "restore": 0.2976351520046592,
+          "publish": 0.13447619398357347
+        },
+        "jax_medians_s": {
+          "continuous": {
+            "trace_s": 0.17557374501484446,
+            "lower_s": 0.09146190798492171,
+            "xla_compile_s": 1.8280265530047473
+          },
+          "discrete": {
+            "trace_s": 0.951050244999351,
+            "lower_s": 0.28463423502398655,
+            "xla_compile_s": 6.946135589008918
+          }
+        }
+      }
+    },
+    "torch": {
+      "before": {
+        "cold": {
+          "median_s": 16.718295759987086,
+          "samples_s": [
+            15.618079281004611,
+            18.22023063900997,
+            16.718295759987086
+          ]
+        },
+        "warm": {
+          "median_s": 14.186346361006144,
+          "samples_s": [
+            12.476723364001373,
+            14.186346361006144,
+            15.13929657501285
+          ]
+        },
+        "load": {
+          "median_s": 0.8442557439848315,
+          "samples_s": [
+            0.7833203769987449,
+            0.8442557439848315,
+            0.9421619100030512
+          ]
+        },
+        "cold_stage_medians_s": {
+          "schema": 10.352070070977788,
+          "locate": 5.593281602981733,
+          "capabilities": 1.9793845700041857,
+          "render": 5.218720056000166,
+          "restore": 0.03407660499215126,
+          "publish": 0.16766679601278156
+        }
+      },
+      "after": {
+        "cold": {
+          "median_s": 9.658611688006204,
+          "samples_s": [
+            8.049401964002755,
+            9.658611688006204,
+            9.840026132005733
+          ]
+        },
+        "warm": {
+          "median_s": 5.105313763022423,
+          "samples_s": [
+            3.8728867699974217,
+            5.105313763022423,
+            5.3494855710014235
+          ]
+        },
+        "load": {
+          "median_s": 0.8415281859925017,
+          "samples_s": [
+            0.7713115829974413,
+            0.9361849580018315,
+            0.8415281859925017
+          ]
+        },
+        "cold_stage_medians_s": {
+          "schema": 2.708202011010144,
+          "locate": 3.037659624009393,
+          "capabilities": 1.853145121014677,
+          "render": 5.067984104010975,
+          "restore": 0.07186158199328929,
+          "publish": 0.12848165599280037
+        }
+      }
+    },
+    "native": {
+      "before": {
+        "cold": {
+          "median_s": 35.4629929609946,
+          "samples_s": [
+            35.36557563699898,
+            36.397576538001886,
+            35.4629929609946
+          ]
+        },
+        "warm": {
+          "median_s": 14.18457522598328,
+          "samples_s": [
+            13.544797163980547,
+            14.218322947999695,
+            14.18457522598328
+          ]
+        },
+        "load": {
+          "median_s": 0.8188471129979007,
+          "samples_s": [
+            0.8362918700149748,
+            0.7780058619973715,
+            0.8188471129979007
+          ]
+        },
+        "cold_stage_medians_s": {
+          "schema": 10.32246268200106,
+          "locate": 5.715652876009699,
+          "capabilities": 3.7170931760338135,
+          "render": 10.053842911001993,
+          "casadi_functions": 4.662382739974419,
+          "restore": 7.2731684439932,
+          "casadi_persist": 0.06578087198431604,
+          "publish": 0.14999774302123114
+        }
+      },
+      "after": {
+        "cold": {
+          "median_s": 28.296340422995854,
+          "samples_s": [
+            27.449843225011136,
+            29.635166143008973,
+            28.296340422995854
+          ]
+        },
+        "warm": {
+          "median_s": 4.993393666984048,
+          "samples_s": [
+            4.3563967420195695,
+            4.993393666984048,
+            5.041773560020374
+          ]
+        },
+        "load": {
+          "median_s": 0.8830212409957312,
+          "samples_s": [
+            0.7963000620075036,
+            0.9018536430085078,
+            0.8830212409957312
+          ]
+        },
+        "cold_stage_medians_s": {
+          "schema": 2.6972811500017997,
+          "locate": 3.035833397996612,
+          "capabilities": 3.8286757090245374,
+          "render": 10.372481098980643,
+          "casadi_functions": 4.756945514964173,
+          "restore": 7.396160950011108,
+          "casadi_persist": 0.06642895899130963,
+          "publish": 0.15054984000744298
+        }
+      }
+    }
+  },
+  "native_parallel": {
+    "cpu_affinity": [
+      12,
+      14
+    ],
+    "generator": "Unix Makefiles",
+    "model": "fr_gtm cubic RK4 dt=0.01",
+    "scope": "CMake build only; configure and cubic lowering excluded; same generated sources; clean before each build",
+    "samples": [
+      {
+        "round": 0,
+        "jobs": 1,
+        "seconds": 8.05439446499804,
+        "command": [
+          "cmake",
+          "--build",
+          "<build_dir>",
+          "--config",
+          "Release"
+        ],
+        "environment": {
+          "CMAKE_BUILD_PARALLEL_LEVEL": "1"
+        },
+        "build_output": "[ 33%] Building C object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/combined.c.o\n[ 66%] Building CXX object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/wrapper.cpp.o\n[100%] Linking CXX shared module <native_dir>/src/_fly_ruler_native_b7be1fa3861fdcbc.cpython-312-x86_64-linux-gnu.so\n[100%] Built target _fly_ruler_native_b7be1fa3861fdcbc\n"
+      },
+      {
+        "round": 0,
+        "jobs": 2,
+        "seconds": 5.542997673008358,
+        "command": [
+          "cmake",
+          "--build",
+          "<build_dir>",
+          "--config",
+          "Release"
+        ],
+        "environment": {
+          "CMAKE_BUILD_PARALLEL_LEVEL": "2"
+        },
+        "build_output": "[ 66%] Building CXX object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/wrapper.cpp.o\n[ 66%] Building C object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/combined.c.o\n[100%] Linking CXX shared module <native_dir>/src/_fly_ruler_native_b7be1fa3861fdcbc.cpython-312-x86_64-linux-gnu.so\n[100%] Built target _fly_ruler_native_b7be1fa3861fdcbc\n"
+      },
+      {
+        "round": 1,
+        "jobs": 2,
+        "seconds": 5.446838965988718,
+        "command": [
+          "cmake",
+          "--build",
+          "<build_dir>",
+          "--config",
+          "Release"
+        ],
+        "environment": {
+          "CMAKE_BUILD_PARALLEL_LEVEL": "2"
+        },
+        "build_output": "[ 66%] Building C object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/combined.c.o\n[ 66%] Building CXX object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/wrapper.cpp.o\n[100%] Linking CXX shared module <native_dir>/src/_fly_ruler_native_b7be1fa3861fdcbc.cpython-312-x86_64-linux-gnu.so\n[100%] Built target _fly_ruler_native_b7be1fa3861fdcbc\n"
+      },
+      {
+        "round": 1,
+        "jobs": 1,
+        "seconds": 8.063155467010802,
+        "command": [
+          "cmake",
+          "--build",
+          "<build_dir>",
+          "--config",
+          "Release"
+        ],
+        "environment": {
+          "CMAKE_BUILD_PARALLEL_LEVEL": "1"
+        },
+        "build_output": "[ 33%] Building C object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/combined.c.o\n[ 66%] Building CXX object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/wrapper.cpp.o\n[100%] Linking CXX shared module <native_dir>/src/_fly_ruler_native_b7be1fa3861fdcbc.cpython-312-x86_64-linux-gnu.so\n[100%] Built target _fly_ruler_native_b7be1fa3861fdcbc\n"
+      },
+      {
+        "round": 2,
+        "jobs": 1,
+        "seconds": 7.638276434998261,
+        "command": [
+          "cmake",
+          "--build",
+          "<build_dir>",
+          "--config",
+          "Release"
+        ],
+        "environment": {
+          "CMAKE_BUILD_PARALLEL_LEVEL": "1"
+        },
+        "build_output": "[ 33%] Building C object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/combined.c.o\n[ 66%] Building CXX object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/wrapper.cpp.o\n[100%] Linking CXX shared module <native_dir>/src/_fly_ruler_native_b7be1fa3861fdcbc.cpython-312-x86_64-linux-gnu.so\n[100%] Built target _fly_ruler_native_b7be1fa3861fdcbc\n"
+      },
+      {
+        "round": 2,
+        "jobs": 2,
+        "seconds": 5.1599628280091565,
+        "command": [
+          "cmake",
+          "--build",
+          "<build_dir>",
+          "--config",
+          "Release"
+        ],
+        "environment": {
+          "CMAKE_BUILD_PARALLEL_LEVEL": "2"
+        },
+        "build_output": "[ 66%] Building C object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/combined.c.o\n[ 66%] Building CXX object CMakeFiles/_fly_ruler_native_b7be1fa3861fdcbc.dir/wrapper.cpp.o\n[100%] Linking CXX shared module <native_dir>/src/_fly_ruler_native_b7be1fa3861fdcbc.cpython-312-x86_64-linux-gnu.so\n[100%] Built target _fly_ruler_native_b7be1fa3861fdcbc\n"
+      }
+    ],
+    "median_seconds": {
+      "1": 8.05439446499804,
+      "2": 5.446838965988718
+    }
+  },
+  "records": [
+    {
+      "backend": "numpy",
+      "build_s": 0.16303374999552034,
+      "phases": {
+        "cold": {
+          "wall_s": 15.734250086010434,
+          "stages": {
+            "schema": {
+              "seconds": 9.770959284011042,
+              "calls": 3,
+              "samples": [
+                5.204938311013393,
+                0.04085064399987459,
+                4.525170328997774
+              ]
+            },
+            "locate": {
+              "seconds": 5.563243088981835,
+              "calls": 1,
+              "samples": [
+                5.563243088981835
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.798203427984845,
+              "calls": 1,
+              "samples": [
+                1.798203427984845
+              ]
+            },
+            "render": {
+              "seconds": 4.883134914998664,
+              "calls": 1,
+              "samples": [
+                4.883134914998664
+              ]
+            },
+            "restore": {
+              "seconds": 0.03307410402339883,
+              "calls": 1,
+              "samples": [
+                0.03307410402339883
+              ]
+            },
+            "publish": {
+              "seconds": 0.16289160700398497,
+              "calls": 1,
+              "samples": [
+                0.16289160700398497
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3347244289761875,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 4.916669645986985,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 15.733993695001118,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 12.554319743008818,
+          "stages": {
+            "schema": {
+              "seconds": 11.204155245999573,
+              "calls": 2,
+              "samples": [
+                5.948609579994809,
+                5.255545666004764
+              ]
+            },
+            "locate": {
+              "seconds": 6.33030682100798,
+              "calls": 1,
+              "samples": [
+                6.33030682100798
+              ]
+            },
+            "restore": {
+              "seconds": 0.033352074009599164,
+              "calls": 1,
+              "samples": [
+                0.033352074009599164
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 12.486022744997172,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.789884827012429,
+          "stages": {
+            "restore": {
+              "seconds": 0.031728347996249795,
+              "calls": 1,
+              "samples": [
+                0.031728347996249795
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 0,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "numpy",
+      "build_s": 0.14922580699203536,
+      "phases": {
+        "cold": {
+          "wall_s": 17.429153671022505,
+          "stages": {
+            "schema": {
+              "seconds": 11.198752169992076,
+              "calls": 3,
+              "samples": [
+                6.164126732997829,
+                0.04211114198551513,
+                4.992514295008732
+              ]
+            },
+            "locate": {
+              "seconds": 6.529135533986846,
+              "calls": 1,
+              "samples": [
+                6.529135533986846
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.9027207280159928,
+              "calls": 1,
+              "samples": [
+                1.9027207280159928
+              ]
+            },
+            "render": {
+              "seconds": 5.0848946339974646,
+              "calls": 1,
+              "samples": [
+                5.0848946339974646
+              ]
+            },
+            "restore": {
+              "seconds": 0.03289489500457421,
+              "calls": 1,
+              "samples": [
+                0.03289489500457421
+              ]
+            },
+            "publish": {
+              "seconds": 0.167209887993522,
+              "calls": 1,
+              "samples": [
+                0.167209887993522
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3575002860161476,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.118112163996557,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 17.428869252995355,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 14.365685996017419,
+          "stages": {
+            "schema": {
+              "seconds": 13.024521150015062,
+              "calls": 2,
+              "samples": [
+                6.786216847016476,
+                6.238304302998586
+              ]
+            },
+            "locate": {
+              "seconds": 7.148899044987047,
+              "calls": 1,
+              "samples": [
+                7.148899044987047
+              ]
+            },
+            "restore": {
+              "seconds": 0.035721680003916845,
+              "calls": 1,
+              "samples": [
+                0.035721680003916845
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 14.297262543987017,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8364238509966526,
+          "stages": {
+            "restore": {
+              "seconds": 0.03395031200489029,
+              "calls": 1,
+              "samples": [
+                0.03395031200489029
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 1,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "numpy",
+      "build_s": 0.15056662299321033,
+      "phases": {
+        "cold": {
+          "wall_s": 16.971276487980504,
+          "stages": {
+            "schema": {
+              "seconds": 10.724114030017518,
+              "calls": 3,
+              "samples": [
+                5.61252501400304,
+                0.04402568002115004,
+                5.067563335993327
+              ]
+            },
+            "locate": {
+              "seconds": 5.9672924609913025,
+              "calls": 1,
+              "samples": [
+                5.9672924609913025
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.8850314909941517,
+              "calls": 1,
+              "samples": [
+                1.8850314909941517
+              ]
+            },
+            "render": {
+              "seconds": 5.134347141982289,
+              "calls": 1,
+              "samples": [
+                5.134347141982289
+              ]
+            },
+            "restore": {
+              "seconds": 0.035628655983600765,
+              "calls": 1,
+              "samples": [
+                0.035628655983600765
+              ]
+            },
+            "publish": {
+              "seconds": 0.16992686898447573,
+              "calls": 1,
+              "samples": [
+                0.16992686898447573
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3506300440058112,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.170335583999986,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 16.97101702101645,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 15.071991239994531,
+          "stages": {
+            "schema": {
+              "seconds": 13.574046546971658,
+              "calls": 2,
+              "samples": [
+                6.8712722179770935,
+                6.702774328994565
+              ]
+            },
+            "locate": {
+              "seconds": 7.2720618520106655,
+              "calls": 1,
+              "samples": [
+                7.2720618520106655
+              ]
+            },
+            "restore": {
+              "seconds": 0.03830760400160216,
+              "calls": 1,
+              "samples": [
+                0.03830760400160216
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 14.99284214997897,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.866536117013311,
+          "stages": {
+            "restore": {
+              "seconds": 0.035030856990488246,
+              "calls": 1,
+              "samples": [
+                0.035030856990488246
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 2,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "numpy",
+      "build_s": 0.1413751170039177,
+      "phases": {
+        "cold": {
+          "wall_s": 8.098266601009527,
+          "stages": {
+            "schema": {
+              "seconds": 2.3089024380315095,
+              "calls": 2,
+              "samples": [
+                2.3065747210057452,
+                0.0023277170257642865
+              ]
+            },
+            "locate": {
+              "seconds": 2.644494501000736,
+              "calls": 1,
+              "samples": [
+                2.644494501000736
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.741902198002208,
+              "calls": 1,
+              "samples": [
+                1.741902198002208
+              ]
+            },
+            "render": {
+              "seconds": 4.861519369005691,
+              "calls": 1,
+              "samples": [
+                4.861519369005691
+              ]
+            },
+            "restore": {
+              "seconds": 0.033666513976641,
+              "calls": 1,
+              "samples": [
+                0.033666513976641
+              ]
+            },
+            "publish": {
+              "seconds": 0.12545660600881092,
+              "calls": 1,
+              "samples": [
+                0.12545660600881092
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 2.644507313001668,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.32093311700737104,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 4.895609586004866,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.003215461998479441,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 8.098037710005883,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 3.873845458001597,
+          "stages": {
+            "schema": {
+              "seconds": 2.725060370983556,
+              "calls": 1,
+              "samples": [
+                2.725060370983556
+              ]
+            },
+            "locate": {
+              "seconds": 3.0732860249991063,
+              "calls": 1,
+              "samples": [
+                3.0732860249991063
+              ]
+            },
+            "restore": {
+              "seconds": 0.0350649890024215,
+              "calls": 1,
+              "samples": [
+                0.0350649890024215
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.073299641982885,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0034870799863711,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 3.8103963189932983,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8008921770087909,
+          "stages": {
+            "restore": {
+              "seconds": 0.03307046098052524,
+              "calls": 1,
+              "samples": [
+                0.03307046098052524
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 0,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "numpy",
+      "build_s": 0.15588830699562095,
+      "phases": {
+        "cold": {
+          "wall_s": 9.064674994995585,
+          "stages": {
+            "schema": {
+              "seconds": 2.8601301969902124,
+              "calls": 2,
+              "samples": [
+                2.857723509980133,
+                0.0024066870100796223
+              ]
+            },
+            "locate": {
+              "seconds": 3.1977988090075087,
+              "calls": 1,
+              "samples": [
+                3.1977988090075087
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.925190001988085,
+              "calls": 1,
+              "samples": [
+                1.925190001988085
+              ]
+            },
+            "render": {
+              "seconds": 5.231427362014074,
+              "calls": 1,
+              "samples": [
+                5.231427362014074
+              ]
+            },
+            "restore": {
+              "seconds": 0.03779955898062326,
+              "calls": 1,
+              "samples": [
+                0.03779955898062326
+              ]
+            },
+            "publish": {
+              "seconds": 0.1266046670207288,
+              "calls": 1,
+              "samples": [
+                0.1266046670207288
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.1978128780028783,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.35218924199580215,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.2697332719981205,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0033744029933586717,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 9.064403759984998,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 4.417434291011887,
+          "stages": {
+            "schema": {
+              "seconds": 3.175631763995625,
+              "calls": 1,
+              "samples": [
+                3.175631763995625
+              ]
+            },
+            "locate": {
+              "seconds": 3.5459028689947445,
+              "calls": 1,
+              "samples": [
+                3.5459028689947445
+              ]
+            },
+            "restore": {
+              "seconds": 0.03788081600214355,
+              "calls": 1,
+              "samples": [
+                0.03788081600214355
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.5459190769761335,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0036976610135752708,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 4.3454696479893755,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8337852649856359,
+          "stages": {
+            "restore": {
+              "seconds": 0.036478135996731,
+              "calls": 1,
+              "samples": [
+                0.036478135996731
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 1,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "numpy",
+      "build_s": 0.15628206200199202,
+      "phases": {
+        "cold": {
+          "wall_s": 8.83404986700043,
+          "stages": {
+            "schema": {
+              "seconds": 2.5236899520095903,
+              "calls": 2,
+              "samples": [
+                2.5212609590089414,
+                0.0024289930006489158
+              ]
+            },
+            "locate": {
+              "seconds": 2.860947237990331,
+              "calls": 1,
+              "samples": [
+                2.860947237990331
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.8661570209951606,
+              "calls": 1,
+              "samples": [
+                1.8661570209951606
+              ]
+            },
+            "render": {
+              "seconds": 5.32449283299502,
+              "calls": 1,
+              "samples": [
+                5.32449283299502
+              ]
+            },
+            "restore": {
+              "seconds": 0.03476201300509274,
+              "calls": 1,
+              "samples": [
+                0.03476201300509274
+              ]
+            },
+            "publish": {
+              "seconds": 0.12860957000521012,
+              "calls": 1,
+              "samples": [
+                0.12860957000521012
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 2.860959928977536,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3686904969799798,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.359681482979795,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.003254064009524882,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 8.83380421999027,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 4.087695875990903,
+          "stages": {
+            "schema": {
+              "seconds": 2.8974880230089184,
+              "calls": 1,
+              "samples": [
+                2.8974880230089184
+              ]
+            },
+            "locate": {
+              "seconds": 3.2498230610217433,
+              "calls": 1,
+              "samples": [
+                3.2498230610217433
+              ]
+            },
+            "restore": {
+              "seconds": 0.03688637600862421,
+              "calls": 1,
+              "samples": [
+                0.03688637600862421
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.24983750199317,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0035513729962985963,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 4.020148460986093,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8357744620006997,
+          "stages": {
+            "restore": {
+              "seconds": 0.03344783699139953,
+              "calls": 1,
+              "samples": [
+                0.03344783699139953
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 2,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "casadi",
+      "build_s": 0.14004470998770557,
+      "phases": {
+        "cold": {
+          "wall_s": 15.748929530993337,
+          "stages": {
+            "schema": {
+              "seconds": 9.462262771994574,
+              "calls": 3,
+              "samples": [
+                4.697935022995807,
+                0.0062256270030047745,
+                4.758102121995762
+              ]
+            },
+            "locate": {
+              "seconds": 5.033142794010928,
+              "calls": 1,
+              "samples": [
+                5.033142794010928
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.7324969150067773,
+              "calls": 1,
+              "samples": [
+                1.7324969150067773
+              ]
+            },
+            "render": {
+              "seconds": 4.671726904984098,
+              "calls": 1,
+              "samples": [
+                4.671726904984098
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 0.48572237699409015,
+              "calls": 1,
+              "samples": [
+                0.48572237699409015
+              ]
+            },
+            "restore": {
+              "seconds": 0.5313340350112412,
+              "calls": 1,
+              "samples": [
+                0.5313340350112412
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06504354099160992,
+              "calls": 1,
+              "samples": [
+                0.06504354099160992
+              ]
+            },
+            "publish": {
+              "seconds": 0.14588530699256808,
+              "calls": 1,
+              "samples": [
+                0.14588530699256808
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3209274679829832,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.203452301997459,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 15.7484692010039,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 12.509491803008132,
+          "stages": {
+            "schema": {
+              "seconds": 11.137709249014733,
+              "calls": 2,
+              "samples": [
+                5.488264923013048,
+                5.649444326001685
+              ]
+            },
+            "locate": {
+              "seconds": 5.836908416007645,
+              "calls": 1,
+              "samples": [
+                5.836908416007645
+              ]
+            },
+            "restore": {
+              "seconds": 0.04595690101268701,
+              "calls": 1,
+              "samples": [
+                0.04595690101268701
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 12.441363642981742,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8418712709972169,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 0,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "casadi",
+      "build_s": 0.14774775301339105,
+      "phases": {
+        "cold": {
+          "wall_s": 18.364483213983476,
+          "stages": {
+            "schema": {
+              "seconds": 11.545194599952083,
+              "calls": 3,
+              "samples": [
+                5.6462836639839225,
+                0.006361298990668729,
+                5.892549636977492
+              ]
+            },
+            "locate": {
+              "seconds": 6.000611072988249,
+              "calls": 1,
+              "samples": [
+                6.000611072988249
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.8567923980008345,
+              "calls": 1,
+              "samples": [
+                1.8567923980008345
+              ]
+            },
+            "render": {
+              "seconds": 5.1098133150080685,
+              "calls": 1,
+              "samples": [
+                5.1098133150080685
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 0.4869064030062873,
+              "calls": 1,
+              "samples": [
+                0.4869064030062873
+              ]
+            },
+            "restore": {
+              "seconds": 0.5393718020059168,
+              "calls": 1,
+              "samples": [
+                0.5393718020059168
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06590708598378114,
+              "calls": 1,
+              "samples": [
+                0.06590708598378114
+              ]
+            },
+            "publish": {
+              "seconds": 0.14955987900611944,
+              "calls": 1,
+              "samples": [
+                0.14955987900611944
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3370424210152123,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.649723128997721,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 18.363727415999165,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 22.843252919992665,
+          "stages": {
+            "schema": {
+              "seconds": 20.7197778080008,
+              "calls": 2,
+              "samples": [
+                10.143628952995641,
+                10.576148855005158
+              ]
+            },
+            "locate": {
+              "seconds": 10.785833431989886,
+              "calls": 1,
+              "samples": [
+                10.785833431989886
+              ]
+            },
+            "restore": {
+              "seconds": 0.08780158602166921,
+              "calls": 1,
+              "samples": [
+                0.08780158602166921
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 22.745453323994298,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 1.1622356500010937,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 1,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "casadi",
+      "build_s": 0.14742988400394097,
+      "phases": {
+        "cold": {
+          "wall_s": 17.24154396200902,
+          "stages": {
+            "schema": {
+              "seconds": 10.534225117997266,
+              "calls": 3,
+              "samples": [
+                5.334182282997062,
+                0.0063749830005690455,
+                5.193667851999635
+              ]
+            },
+            "locate": {
+              "seconds": 5.69361795700388,
+              "calls": 1,
+              "samples": [
+                5.69361795700388
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.851832173008006,
+              "calls": 1,
+              "samples": [
+                1.851832173008006
+              ]
+            },
+            "render": {
+              "seconds": 5.001076105982065,
+              "calls": 1,
+              "samples": [
+                5.001076105982065
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 0.4911300560052041,
+              "calls": 1,
+              "samples": [
+                0.4911300560052041
+              ]
+            },
+            "restore": {
+              "seconds": 0.5388739790068939,
+              "calls": 1,
+              "samples": [
+                0.5388739790068939
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06765213501057588,
+              "calls": 1,
+              "samples": [
+                0.06765213501057588
+              ]
+            },
+            "publish": {
+              "seconds": 0.15414956500171684,
+              "calls": 1,
+              "samples": [
+                0.15414956500171684
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3460608580207918,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.540369193011429,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 17.241055654973025,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 15.435858216020279,
+          "stages": {
+            "schema": {
+              "seconds": 13.079060199001106,
+              "calls": 2,
+              "samples": [
+                6.645160410989774,
+                6.433899788011331
+              ]
+            },
+            "locate": {
+              "seconds": 7.492373889981536,
+              "calls": 1,
+              "samples": [
+                7.492373889981536
+              ]
+            },
+            "restore": {
+              "seconds": 0.09558442101115361,
+              "calls": 1,
+              "samples": [
+                0.09558442101115361
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 15.36321516497992,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8594901849864982,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 2,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "casadi",
+      "build_s": 0.14321330699021928,
+      "phases": {
+        "cold": {
+          "wall_s": 8.792931912001222,
+          "stages": {
+            "schema": {
+              "seconds": 2.3886913059977815,
+              "calls": 2,
+              "samples": [
+                2.3540355379809625,
+                0.03465576801681891
+              ]
+            },
+            "locate": {
+              "seconds": 2.945726851990912,
+              "calls": 1,
+              "samples": [
+                2.945726851990912
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.730541772005381,
+              "calls": 1,
+              "samples": [
+                1.730541772005381
+              ]
+            },
+            "render": {
+              "seconds": 4.641567350976402,
+              "calls": 1,
+              "samples": [
+                4.641567350976402
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 0.4758547740057111,
+              "calls": 1,
+              "samples": [
+                0.4758547740057111
+              ]
+            },
+            "restore": {
+              "seconds": 0.5218789409846067,
+              "calls": 1,
+              "samples": [
+                0.5218789409846067
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06464693698217161,
+              "calls": 1,
+              "samples": [
+                0.06464693698217161
+              ]
+            },
+            "publish": {
+              "seconds": 0.1759888440137729,
+              "calls": 1,
+              "samples": [
+                0.1759888440137729
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 2.9457455840019975,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3270669390039984,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.163862270012032,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0032528119918424636,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 8.792471818014747,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 3.8478324550087564,
+          "stages": {
+            "schema": {
+              "seconds": 2.60650918900501,
+              "calls": 1,
+              "samples": [
+                2.60650918900501
+              ]
+            },
+            "locate": {
+              "seconds": 2.9661882770014927,
+              "calls": 1,
+              "samples": [
+                2.9661882770014927
+              ]
+            },
+            "restore": {
+              "seconds": 0.04824968602042645,
+              "calls": 1,
+              "samples": [
+                0.04824968602042645
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 2.966202248004265,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0035642249858938158,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 3.7841000960033853,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.821148841001559,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 0,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "casadi",
+      "build_s": 0.16071932800696231,
+      "phases": {
+        "cold": {
+          "wall_s": 9.526193219004199,
+          "stages": {
+            "schema": {
+              "seconds": 2.8728918110136874,
+              "calls": 2,
+              "samples": [
+                2.834718572004931,
+                0.038173239008756354
+              ]
+            },
+            "locate": {
+              "seconds": 3.167569362994982,
+              "calls": 1,
+              "samples": [
+                3.167569362994982
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.875500005990034,
+              "calls": 1,
+              "samples": [
+                1.875500005990034
+              ]
+            },
+            "render": {
+              "seconds": 5.119002143997932,
+              "calls": 1,
+              "samples": [
+                5.119002143997932
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 0.4837827860028483,
+              "calls": 1,
+              "samples": [
+                0.4837827860028483
+              ]
+            },
+            "restore": {
+              "seconds": 0.5331992849824019,
+              "calls": 1,
+              "samples": [
+                0.5331992849824019
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06615291099296883,
+              "calls": 1,
+              "samples": [
+                0.06615291099296883
+              ]
+            },
+            "publish": {
+              "seconds": 0.18096371900173835,
+              "calls": 1,
+              "samples": [
+                0.18096371900173835
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.1675847139849793,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3414646669989452,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.6526543390064035,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0033385010028723627,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 9.525706931977766,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 4.418961258983472,
+          "stages": {
+            "schema": {
+              "seconds": 3.111365453019971,
+              "calls": 1,
+              "samples": [
+                3.111365453019971
+              ]
+            },
+            "locate": {
+              "seconds": 3.4654111650015693,
+              "calls": 1,
+              "samples": [
+                3.4654111650015693
+              ]
+            },
+            "restore": {
+              "seconds": 0.05405389401130378,
+              "calls": 1,
+              "samples": [
+                0.05405389401130378
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.4654267790028825,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0036989460058975965,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 4.351461165992077,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8978605779993813,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 1,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "casadi",
+      "build_s": 0.15243688199552707,
+      "phases": {
+        "cold": {
+          "wall_s": 8.76864768701489,
+          "stages": {
+            "schema": {
+              "seconds": 2.2341301149863284,
+              "calls": 2,
+              "samples": [
+                2.195444618992042,
+                0.03868549599428661
+              ]
+            },
+            "locate": {
+              "seconds": 2.5283544209960382,
+              "calls": 1,
+              "samples": [
+                2.5283544209960382
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.8520603939832654,
+              "calls": 1,
+              "samples": [
+                1.8520603939832654
+              ]
+            },
+            "render": {
+              "seconds": 4.9966389820037875,
+              "calls": 1,
+              "samples": [
+                4.9966389820037875
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 0.4794913869991433,
+              "calls": 1,
+              "samples": [
+                0.4794913869991433
+              ]
+            },
+            "restore": {
+              "seconds": 0.527451233996544,
+              "calls": 1,
+              "samples": [
+                0.527451233996544
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06571354498737492,
+              "calls": 1,
+              "samples": [
+                0.06571354498737492
+              ]
+            },
+            "publish": {
+              "seconds": 0.1833766750060022,
+              "calls": 1,
+              "samples": [
+                0.1833766750060022
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 2.5283682469744235,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.35008759700576775,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.524529625981813,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.003232822986319661,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 8.768190023984062,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 4.048298216977855,
+          "stages": {
+            "schema": {
+              "seconds": 2.7641660809749737,
+              "calls": 1,
+              "samples": [
+                2.7641660809749737
+              ]
+            },
+            "locate": {
+              "seconds": 3.1154397079953924,
+              "calls": 1,
+              "samples": [
+                3.1154397079953924
+              ]
+            },
+            "restore": {
+              "seconds": 0.049527272989507765,
+              "calls": 1,
+              "samples": [
+                0.049527272989507765
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.115453753998736,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0036334689939394593,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 3.9806651739927474,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8697433960041963,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 2,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "jax",
+      "build_s": 0.13850924099097028,
+      "phases": {
+        "cold": {
+          "wall_s": 15.45332330200472,
+          "stages": {
+            "schema": {
+              "seconds": 9.36181778399623,
+              "calls": 3,
+              "samples": [
+                5.098116362001747,
+                0.006486808997578919,
+                4.257214612996904
+              ]
+            },
+            "locate": {
+              "seconds": 5.4327912389999256,
+              "calls": 1,
+              "samples": [
+                5.4327912389999256
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.7436573049926665,
+              "calls": 1,
+              "samples": [
+                1.7436573049926665
+              ]
+            },
+            "render": {
+              "seconds": 4.693797904008534,
+              "calls": 1,
+              "samples": [
+                4.693797904008534
+              ]
+            },
+            "restore": {
+              "seconds": 0.28439578600227833,
+              "calls": 1,
+              "samples": [
+                0.28439578600227833
+              ]
+            },
+            "publish": {
+              "seconds": 0.13568767497781664,
+              "calls": 1,
+              "samples": [
+                0.13568767497781664
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.32305638398975134,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 4.978483040002175,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 15.380562970996834,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 11.688114778022282,
+          "stages": {
+            "schema": {
+              "seconds": 10.371552239987068,
+              "calls": 2,
+              "samples": [
+                4.986072461993899,
+                5.385479777993169
+              ]
+            },
+            "locate": {
+              "seconds": 5.330273587984266,
+              "calls": 1,
+              "samples": [
+                5.330273587984266
+              ]
+            },
+            "restore": {
+              "seconds": 0.029995660006534308,
+              "calls": 1,
+              "samples": [
+                0.029995660006534308
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 11.617032701993594,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8213867640006356,
+          "stages": {
+            "restore": {
+              "seconds": 0.029265641991514713,
+              "calls": 1,
+              "samples": [
+                0.029265641991514713
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "jax": {
+        "continuous": {
+          "trace_s": 0.16635230998508632,
+          "lower_s": 0.08461316299508326,
+          "xla_compile_s": 1.6934180360112805
+        },
+        "discrete": {
+          "trace_s": 1.0253645119955763,
+          "lower_s": 0.28125043399631977,
+          "xla_compile_s": 6.100654164998559
+        }
+      },
+      "variant": "before",
+      "repeat": 0,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "jax",
+      "build_s": 0.1613326349761337,
+      "phases": {
+        "cold": {
+          "wall_s": 18.946524385013618,
+          "stages": {
+            "schema": {
+              "seconds": 11.805557717976626,
+              "calls": 3,
+              "samples": [
+                6.691219878994161,
+                0.006762993987649679,
+                5.107574844994815
+              ]
+            },
+            "locate": {
+              "seconds": 7.321017370995833,
+              "calls": 1,
+              "samples": [
+                7.321017370995833
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.897480910003651,
+              "calls": 1,
+              "samples": [
+                1.897480910003651
+              ]
+            },
+            "render": {
+              "seconds": 5.349062013992807,
+              "calls": 1,
+              "samples": [
+                5.349062013992807
+              ]
+            },
+            "restore": {
+              "seconds": 0.3385066399932839,
+              "calls": 1,
+              "samples": [
+                0.3385066399932839
+              ]
+            },
+            "publish": {
+              "seconds": 0.1411826309922617,
+              "calls": 1,
+              "samples": [
+                0.1411826309922617
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.33915313601028174,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.687945701007266,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 18.86961702100234,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 13.795292427996174,
+          "stages": {
+            "schema": {
+              "seconds": 12.387719193968223,
+              "calls": 2,
+              "samples": [
+                6.0816170669859275,
+                6.306102126982296
+              ]
+            },
+            "locate": {
+              "seconds": 6.473696312023094,
+              "calls": 1,
+              "samples": [
+                6.473696312023094
+              ]
+            },
+            "restore": {
+              "seconds": 0.03097544301999733,
+              "calls": 1,
+              "samples": [
+                0.03097544301999733
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 13.716811551013961,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.9123290490242653,
+          "stages": {
+            "restore": {
+              "seconds": 0.03183678298955783,
+              "calls": 1,
+              "samples": [
+                0.03183678298955783
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "jax": {
+        "continuous": {
+          "trace_s": 0.17505347297992557,
+          "lower_s": 0.09748795800260268,
+          "xla_compile_s": 2.0428055509983096
+        },
+        "discrete": {
+          "trace_s": 1.075806990993442,
+          "lower_s": 0.30235298100160435,
+          "xla_compile_s": 8.499362951988587
+        }
+      },
+      "variant": "before",
+      "repeat": 1,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "jax",
+      "build_s": 0.14575580900418572,
+      "phases": {
+        "cold": {
+          "wall_s": 15.947454539011233,
+          "stages": {
+            "schema": {
+              "seconds": 9.74063777498668,
+              "calls": 3,
+              "samples": [
+                5.375453801010735,
+                0.006561382993822917,
+                4.358622590982122
+              ]
+            },
+            "locate": {
+              "seconds": 5.716447043989319,
+              "calls": 1,
+              "samples": [
+                5.716447043989319
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.7689580239821225,
+              "calls": 1,
+              "samples": [
+                1.7689580239821225
+              ]
+            },
+            "render": {
+              "seconds": 4.806862097000703,
+              "calls": 1,
+              "samples": [
+                4.806862097000703
+              ]
+            },
+            "restore": {
+              "seconds": 0.27367977501126006,
+              "calls": 1,
+              "samples": [
+                0.27367977501126006
+              ]
+            },
+            "publish": {
+              "seconds": 0.1372643369832076,
+              "calls": 1,
+              "samples": [
+                0.1372643369832076
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.32779551701969467,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.081147249991773,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 15.875955566996709,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 12.570897200988838,
+          "stages": {
+            "schema": {
+              "seconds": 11.194464249012526,
+              "calls": 2,
+              "samples": [
+                5.088846475002356,
+                6.10561777401017
+              ]
+            },
+            "locate": {
+              "seconds": 5.445079269004054,
+              "calls": 1,
+              "samples": [
+                5.445079269004054
+              ]
+            },
+            "restore": {
+              "seconds": 0.03125162798096426,
+              "calls": 1,
+              "samples": [
+                0.03125162798096426
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 12.496401836979203,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8833027030050289,
+          "stages": {
+            "restore": {
+              "seconds": 0.03197725900099613,
+              "calls": 1,
+              "samples": [
+                0.03197725900099613
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "jax": {
+        "continuous": {
+          "trace_s": 0.16845314900274388,
+          "lower_s": 0.08768766501452774,
+          "xla_compile_s": 1.7643484419968445
+        },
+        "discrete": {
+          "trace_s": 1.1136374440102372,
+          "lower_s": 0.29670209798496217,
+          "xla_compile_s": 6.2283675219805446
+        }
+      },
+      "variant": "before",
+      "repeat": 2,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "jax",
+      "build_s": 0.15057702499325387,
+      "phases": {
+        "cold": {
+          "wall_s": 8.356527989002643,
+          "stages": {
+            "schema": {
+              "seconds": 2.193914407020202,
+              "calls": 2,
+              "samples": [
+                2.191528958006529,
+                0.002385449013672769
+              ]
+            },
+            "locate": {
+              "seconds": 2.5254374879878014,
+              "calls": 1,
+              "samples": [
+                2.5254374879878014
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.7837729699967895,
+              "calls": 1,
+              "samples": [
+                1.7837729699967895
+              ]
+            },
+            "render": {
+              "seconds": 4.86471393800457,
+              "calls": 1,
+              "samples": [
+                4.86471393800457
+              ]
+            },
+            "restore": {
+              "seconds": 0.2976351520046592,
+              "calls": 1,
+              "samples": [
+                0.2976351520046592
+              ]
+            },
+            "publish": {
+              "seconds": 0.13412573401001282,
+              "calls": 1,
+              "samples": [
+                0.13412573401001282
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 2.5254509950173087,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3290819109824952,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.162757560989121,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0033169329981319606,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 8.285870152991265,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 3.9998499659996014,
+          "stages": {
+            "schema": {
+              "seconds": 2.7588915750093292,
+              "calls": 1,
+              "samples": [
+                2.7588915750093292
+              ]
+            },
+            "locate": {
+              "seconds": 3.1097746980085503,
+              "calls": 1,
+              "samples": [
+                3.1097746980085503
+              ]
+            },
+            "restore": {
+              "seconds": 0.03258029601420276,
+              "calls": 1,
+              "samples": [
+                0.03258029601420276
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.109789991984144,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.003941657982068136,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 3.930225830001291,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8716676709882449,
+          "stages": {
+            "restore": {
+              "seconds": 0.031161983002675697,
+              "calls": 1,
+              "samples": [
+                0.031161983002675697
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "jax": {
+        "continuous": {
+          "trace_s": 0.17557374501484446,
+          "lower_s": 0.08722945000045002,
+          "xla_compile_s": 1.7664657679852098
+        },
+        "discrete": {
+          "trace_s": 0.8929400179767981,
+          "lower_s": 0.27663920499617234,
+          "xla_compile_s": 6.946135589008918
+        }
+      },
+      "variant": "after",
+      "repeat": 0,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "jax",
+      "build_s": 0.213825894985348,
+      "phases": {
+        "cold": {
+          "wall_s": 9.917703033977887,
+          "stages": {
+            "schema": {
+              "seconds": 3.046566417993745,
+              "calls": 2,
+              "samples": [
+                3.044117904995801,
+                0.002448512997943908
+              ]
+            },
+            "locate": {
+              "seconds": 3.4012581699935254,
+              "calls": 1,
+              "samples": [
+                3.4012581699935254
+              ]
+            },
+            "capabilities": {
+              "seconds": 2.047776982013602,
+              "calls": 1,
+              "samples": [
+                2.047776982013602
+              ]
+            },
+            "render": {
+              "seconds": 5.387276855995879,
+              "calls": 1,
+              "samples": [
+                5.387276855995879
+              ]
+            },
+            "restore": {
+              "seconds": 0.3499220539815724,
+              "calls": 1,
+              "samples": [
+                0.3499220539815724
+              ]
+            },
+            "publish": {
+              "seconds": 0.15209962902008556,
+              "calls": 1,
+              "samples": [
+                0.15209962902008556
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.401277275988832,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.35095281701069325,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.737666441011243,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.007501863001380116,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 9.807516695000231,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 4.766431708994787,
+          "stages": {
+            "schema": {
+              "seconds": 3.49283549800748,
+              "calls": 1,
+              "samples": [
+                3.49283549800748
+              ]
+            },
+            "locate": {
+              "seconds": 3.849639822001336,
+              "calls": 1,
+              "samples": [
+                3.849639822001336
+              ]
+            },
+            "restore": {
+              "seconds": 0.035871683998266235,
+              "calls": 1,
+              "samples": [
+                0.035871683998266235
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.8496547430113424,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0035975200007669628,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 4.691514607984573,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.9027174939983524,
+          "stages": {
+            "restore": {
+              "seconds": 0.03375056097866036,
+              "calls": 1,
+              "samples": [
+                0.03375056097866036
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "jax": {
+        "continuous": {
+          "trace_s": 0.17631336400518194,
+          "lower_s": 0.09617209498537704,
+          "xla_compile_s": 2.008277351007564
+        },
+        "discrete": {
+          "trace_s": 1.0561846159980632,
+          "lower_s": 0.3567886209930293,
+          "xla_compile_s": 7.282371105015045
+        }
+      },
+      "variant": "after",
+      "repeat": 1,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "jax",
+      "build_s": 0.15186105499742553,
+      "phases": {
+        "cold": {
+          "wall_s": 8.583399244002067,
+          "stages": {
+            "schema": {
+              "seconds": 2.4677512389898766,
+              "calls": 2,
+              "samples": [
+                2.46535500898608,
+                0.002396230003796518
+              ]
+            },
+            "locate": {
+              "seconds": 2.794575063016964,
+              "calls": 1,
+              "samples": [
+                2.794575063016964
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.7845609069918282,
+              "calls": 1,
+              "samples": [
+                1.7845609069918282
+              ]
+            },
+            "render": {
+              "seconds": 4.817827947001206,
+              "calls": 1,
+              "samples": [
+                4.817827947001206
+              ]
+            },
+            "restore": {
+              "seconds": 0.28793361299904063,
+              "calls": 1,
+              "samples": [
+                0.28793361299904063
+              ]
+            },
+            "publish": {
+              "seconds": 0.13447619398357347,
+              "calls": 1,
+              "samples": [
+                0.13447619398357347
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 2.7945889309921768,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.33872429400798865,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.10622001302545,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.003248416993301362,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 8.510101129009854,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 4.167888397001661,
+          "stages": {
+            "schema": {
+              "seconds": 2.938630952994572,
+              "calls": 1,
+              "samples": [
+                2.938630952994572
+              ]
+            },
+            "locate": {
+              "seconds": 3.281417377991602,
+              "calls": 1,
+              "samples": [
+                3.281417377991602
+              ]
+            },
+            "restore": {
+              "seconds": 0.03426092199515551,
+              "calls": 1,
+              "samples": [
+                0.03426092199515551
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.281432835996384,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.003681675996631384,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 4.0959124579967465,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8657067559834104,
+          "stages": {
+            "restore": {
+              "seconds": 0.03188245801720768,
+              "calls": 1,
+              "samples": [
+                0.03188245801720768
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "jax": {
+        "continuous": {
+          "trace_s": 0.16946416298742406,
+          "lower_s": 0.09146190798492171,
+          "xla_compile_s": 1.8280265530047473
+        },
+        "discrete": {
+          "trace_s": 0.951050244999351,
+          "lower_s": 0.28463423502398655,
+          "xla_compile_s": 6.6674814249854535
+        }
+      },
+      "variant": "after",
+      "repeat": 2,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "torch",
+      "build_s": 0.15073434400255792,
+      "phases": {
+        "cold": {
+          "wall_s": 15.618079281004611,
+          "stages": {
+            "schema": {
+              "seconds": 9.378831739973975,
+              "calls": 3,
+              "samples": [
+                4.69896370099741,
+                0.04034300698549487,
+                4.63952503199107
+              ]
+            },
+            "locate": {
+              "seconds": 5.319322725990787,
+              "calls": 1,
+              "samples": [
+                5.319322725990787
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.8012130520073697,
+              "calls": 1,
+              "samples": [
+                1.8012130520073697
+              ]
+            },
+            "render": {
+              "seconds": 4.88097371297772,
+              "calls": 1,
+              "samples": [
+                4.88097371297772
+              ]
+            },
+            "restore": {
+              "seconds": 0.031957477011019364,
+              "calls": 1,
+              "samples": [
+                0.031957477011019364
+              ]
+            },
+            "publish": {
+              "seconds": 0.16297976599889807,
+              "calls": 1,
+              "samples": [
+                0.16297976599889807
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3346936510060914,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 4.913204570009839,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 15.616663536988199,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 12.476723364001373,
+          "stages": {
+            "schema": {
+              "seconds": 11.217303206969518,
+              "calls": 2,
+              "samples": [
+                4.734411688987166,
+                6.4828915179823525
+              ]
+            },
+            "locate": {
+              "seconds": 5.0854880400002,
+              "calls": 1,
+              "samples": [
+                5.0854880400002
+              ]
+            },
+            "restore": {
+              "seconds": 0.03403485199669376,
+              "calls": 1,
+              "samples": [
+                0.03403485199669376
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 12.409701164986473,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.7833203769987449,
+          "stages": {
+            "restore": {
+              "seconds": 0.03260552798747085,
+              "calls": 1,
+              "samples": [
+                0.03260552798747085
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 0,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "torch",
+      "build_s": 0.17449527798453346,
+      "phases": {
+        "cold": {
+          "wall_s": 18.22023063900997,
+          "stages": {
+            "schema": {
+              "seconds": 11.522619324998232,
+              "calls": 3,
+              "samples": [
+                5.689007967012003,
+                0.04377227899385616,
+                5.789839078992372
+              ]
+            },
+            "locate": {
+              "seconds": 6.068753367988393,
+              "calls": 1,
+              "samples": [
+                6.068753367988393
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.9793845700041857,
+              "calls": 1,
+              "samples": [
+                1.9793845700041857
+              ]
+            },
+            "render": {
+              "seconds": 5.491800338990288,
+              "calls": 1,
+              "samples": [
+                5.491800338990288
+              ]
+            },
+            "restore": {
+              "seconds": 0.036082803999306634,
+              "calls": 1,
+              "samples": [
+                0.036082803999306634
+              ]
+            },
+            "publish": {
+              "seconds": 0.1774605039972812,
+              "calls": 1,
+              "samples": [
+                0.1774605039972812
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.37533666501985863,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.528270568000153,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 18.219442376983352,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 14.186346361006144,
+          "stages": {
+            "schema": {
+              "seconds": 12.81089687498752,
+              "calls": 2,
+              "samples": [
+                5.785135857004207,
+                7.025761017983314
+              ]
+            },
+            "locate": {
+              "seconds": 6.1571228739921935,
+              "calls": 1,
+              "samples": [
+                6.1571228739921935
+              ]
+            },
+            "restore": {
+              "seconds": 0.0348984960000962,
+              "calls": 1,
+              "samples": [
+                0.0348984960000962
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 14.108902587002376,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8442557439848315,
+          "stages": {
+            "restore": {
+              "seconds": 0.03585969901178032,
+              "calls": 1,
+              "samples": [
+                0.03585969901178032
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 1,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "torch",
+      "build_s": 0.16785803899983875,
+      "phases": {
+        "cold": {
+          "wall_s": 16.718295759987086,
+          "stages": {
+            "schema": {
+              "seconds": 10.352070070977788,
+              "calls": 3,
+              "samples": [
+                5.231852023978718,
+                0.04352191899670288,
+                5.076696128002368
+              ]
+            },
+            "locate": {
+              "seconds": 5.593281602981733,
+              "calls": 1,
+              "samples": [
+                5.593281602981733
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.994449538004119,
+              "calls": 1,
+              "samples": [
+                1.994449538004119
+              ]
+            },
+            "render": {
+              "seconds": 5.218720056000166,
+              "calls": 1,
+              "samples": [
+                5.218720056000166
+              ]
+            },
+            "restore": {
+              "seconds": 0.03407660499215126,
+              "calls": 1,
+              "samples": [
+                0.03407660499215126
+              ]
+            },
+            "publish": {
+              "seconds": 0.16766679601278156,
+              "calls": 1,
+              "samples": [
+                0.16766679601278156
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.38426301200524904,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.253095009014942,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 16.717463855980895,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 15.13929657501285,
+          "stages": {
+            "schema": {
+              "seconds": 13.762751078000292,
+              "calls": 2,
+              "samples": [
+                5.2933484250097536,
+                8.469402652990539
+              ]
+            },
+            "locate": {
+              "seconds": 5.655682659999002,
+              "calls": 1,
+              "samples": [
+                5.655682659999002
+              ]
+            },
+            "restore": {
+              "seconds": 0.03527137599303387,
+              "calls": 1,
+              "samples": [
+                0.03527137599303387
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 15.042879453016212,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.9421619100030512,
+          "stages": {
+            "restore": {
+              "seconds": 0.036230488010914996,
+              "calls": 1,
+              "samples": [
+                0.036230488010914996
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 2,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "torch",
+      "build_s": 0.14678816101513803,
+      "phases": {
+        "cold": {
+          "wall_s": 8.049401964002755,
+          "stages": {
+            "schema": {
+              "seconds": 2.3766631690086797,
+              "calls": 2,
+              "samples": [
+                2.3742677370028105,
+                0.0023954320058692247
+              ]
+            },
+            "locate": {
+              "seconds": 2.717370672005927,
+              "calls": 1,
+              "samples": [
+                2.717370672005927
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.7418973749736324,
+              "calls": 1,
+              "samples": [
+                1.7418973749736324
+              ]
+            },
+            "render": {
+              "seconds": 4.705944029992679,
+              "calls": 1,
+              "samples": [
+                4.705944029992679
+              ]
+            },
+            "restore": {
+              "seconds": 0.06769127000006847,
+              "calls": 1,
+              "samples": [
+                0.06769127000006847
+              ]
+            },
+            "publish": {
+              "seconds": 0.12514384201494977,
+              "calls": 1,
+              "samples": [
+                0.12514384201494977
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 2.7173851859988645,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3239853279956151,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 4.774025065009482,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.003180758998496458,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 8.048685724992538,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 3.8728867699974217,
+          "stages": {
+            "schema": {
+              "seconds": 2.7396535250009038,
+              "calls": 1,
+              "samples": [
+                2.7396535250009038
+              ]
+            },
+            "locate": {
+              "seconds": 3.1018963629903737,
+              "calls": 1,
+              "samples": [
+                3.1018963629903737
+              ]
+            },
+            "restore": {
+              "seconds": 0.03475534199969843,
+              "calls": 1,
+              "samples": [
+                0.03475534199969843
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.101910775003489,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0034406979975756258,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 3.810105181997642,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.7713115829974413,
+          "stages": {
+            "restore": {
+              "seconds": 0.03153407899662852,
+              "calls": 1,
+              "samples": [
+                0.03153407899662852
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 0,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "torch",
+      "build_s": 0.22201836301246658,
+      "phases": {
+        "cold": {
+          "wall_s": 9.658611688006204,
+          "stages": {
+            "schema": {
+              "seconds": 3.575728594994871,
+              "calls": 2,
+              "samples": [
+                3.573239954013843,
+                0.0024886409810278565
+              ]
+            },
+            "locate": {
+              "seconds": 3.9149106919940095,
+              "calls": 1,
+              "samples": [
+                3.9149106919940095
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.853145121014677,
+              "calls": 1,
+              "samples": [
+                1.853145121014677
+              ]
+            },
+            "render": {
+              "seconds": 5.067984104010975,
+              "calls": 1,
+              "samples": [
+                5.067984104010975
+              ]
+            },
+            "restore": {
+              "seconds": 0.07186158199328929,
+              "calls": 1,
+              "samples": [
+                0.07186158199328929
+              ]
+            },
+            "publish": {
+              "seconds": 0.12848165599280037,
+              "calls": 1,
+              "samples": [
+                0.12848165599280037
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.9149288650078233,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3587956379924435,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.14030157198431,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0034192489983979613,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 9.657757528009824,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 5.105313763022423,
+          "stages": {
+            "schema": {
+              "seconds": 3.7485948860121425,
+              "calls": 1,
+              "samples": [
+                3.7485948860121425
+              ]
+            },
+            "locate": {
+              "seconds": 4.161877765000099,
+              "calls": 1,
+              "samples": [
+                4.161877765000099
+              ]
+            },
+            "restore": {
+              "seconds": 0.03977037200820632,
+              "calls": 1,
+              "samples": [
+                0.03977037200820632
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 4.161897719022818,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0039409959863405675,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 4.994942823017482,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.9361849580018315,
+          "stages": {
+            "restore": {
+              "seconds": 0.03775127499829978,
+              "calls": 1,
+              "samples": [
+                0.03775127499829978
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 1,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "torch",
+      "build_s": 0.15923754600225948,
+      "phases": {
+        "cold": {
+          "wall_s": 9.840026132005733,
+          "stages": {
+            "schema": {
+              "seconds": 2.708202011010144,
+              "calls": 2,
+              "samples": [
+                2.704332396009704,
+                0.0038696150004398078
+              ]
+            },
+            "locate": {
+              "seconds": 3.037659624009393,
+              "calls": 1,
+              "samples": [
+                3.037659624009393
+              ]
+            },
+            "capabilities": {
+              "seconds": 1.9348696599772666,
+              "calls": 1,
+              "samples": [
+                1.9348696599772666
+              ]
+            },
+            "render": {
+              "seconds": 6.018511550006224,
+              "calls": 1,
+              "samples": [
+                6.018511550006224
+              ]
+            },
+            "restore": {
+              "seconds": 0.10302779500489123,
+              "calls": 1,
+              "samples": [
+                0.10302779500489123
+              ]
+            },
+            "publish": {
+              "seconds": 0.17263800799264573,
+              "calls": 1,
+              "samples": [
+                0.17263800799264573
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.037673585989978,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3583988309837878,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 6.122081692010397,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.00541859699296765,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 9.839107449981384,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 5.3494855710014235,
+          "stages": {
+            "schema": {
+              "seconds": 4.0970888619776815,
+              "calls": 1,
+              "samples": [
+                4.0970888619776815
+              ]
+            },
+            "locate": {
+              "seconds": 4.462513064005179,
+              "calls": 1,
+              "samples": [
+                4.462513064005179
+              ]
+            },
+            "restore": {
+              "seconds": 0.04125579399988055,
+              "calls": 1,
+              "samples": [
+                0.04125579399988055
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 4.462529912998434,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0037867310165893286,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 5.279255082976306,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8415281859925017,
+          "stages": {
+            "restore": {
+              "seconds": 0.03448892998858355,
+              "calls": 1,
+              "samples": [
+                0.03448892998858355
+              ]
+            }
+          },
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 2,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "native",
+      "build_s": 0.13900672999443486,
+      "phases": {
+        "cold": {
+          "wall_s": 35.36557563699898,
+          "stages": {
+            "schema": {
+              "seconds": 9.598518792015966,
+              "calls": 3,
+              "samples": [
+                4.94085395699949,
+                0.006484258017735556,
+                4.65118057699874
+              ]
+            },
+            "locate": {
+              "seconds": 5.282581306004431,
+              "calls": 1,
+              "samples": [
+                5.282581306004431
+              ]
+            },
+            "capabilities": {
+              "seconds": 3.5314256550336722,
+              "calls": 2,
+              "samples": [
+                1.789796599012334,
+                1.7416290560213383
+              ]
+            },
+            "render": {
+              "seconds": 10.053842911001993,
+              "calls": 2,
+              "samples": [
+                4.8356637170072645,
+                5.218179193994729
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 4.829315337003209,
+              "calls": 2,
+              "samples": [
+                0.4729457409994211,
+                4.356369596003788
+              ]
+            },
+            "restore": {
+              "seconds": 8.089443092001602,
+              "calls": 2,
+              "samples": [
+                0.5590577399998438,
+                7.530385352001758
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06466019799700007,
+              "calls": 1,
+              "samples": [
+                0.06466019799700007
+              ]
+            },
+            "publish": {
+              "seconds": 0.1487387689994648,
+              "calls": 1,
+              "samples": [
+                0.1487387689994648
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.33405890699941665,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.3951004020054825,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 16.105129835981643,
+              "details": {
+                "cache": "miss"
+              }
+            },
+            {
+              "stage": "casadi_lowering",
+              "status": "completed",
+              "seconds": 12.749392613011878,
+              "details": {
+                "fused_cubic": true
+              }
+            },
+            {
+              "stage": "casadi_c",
+              "status": "completed",
+              "seconds": 0.011368490988388658,
+              "details": {
+                "bytes": 3988114
+              }
+            },
+            {
+              "stage": "native_source",
+              "status": "completed",
+              "seconds": 0.015475526975933462,
+              "details": {
+                "directory": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "-S",
+                  "<source_dir>",
+                  "-B",
+                  "<build_dir>",
+                  "-DCMAKE_BUILD_TYPE=Release",
+                  "-DPython_EXECUTABLE=<python>"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "completed",
+              "seconds": 0.5963135900092311,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "--build",
+                  "<build_dir>",
+                  "--config",
+                  "Release"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "completed",
+              "seconds": 5.862541228998452,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 19.25612911800272,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 13.544797163980547,
+          "stages": {
+            "schema": {
+              "seconds": 12.083765500981826,
+              "calls": 2,
+              "samples": [
+                6.113297787000192,
+                5.970467713981634
+              ]
+            },
+            "locate": {
+              "seconds": 6.476437903998885,
+              "calls": 1,
+              "samples": [
+                6.476437903998885
+              ]
+            },
+            "restore": {
+              "seconds": 0.048564714001258835,
+              "calls": 1,
+              "samples": [
+                0.048564714001258835
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 13.451586201001192,
+              "details": {
+                "cache": "hit"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 0.020640579983592033,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8362918700149748,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 0,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "native",
+      "build_s": 0.16095457901246846,
+      "phases": {
+        "cold": {
+          "wall_s": 36.397576538001886,
+          "stages": {
+            "schema": {
+              "seconds": 11.1565110689844,
+              "calls": 3,
+              "samples": [
+                5.685303461999865,
+                0.006780570984119549,
+                5.464427036000416
+              ]
+            },
+            "locate": {
+              "seconds": 6.034895855002105,
+              "calls": 1,
+              "samples": [
+                6.034895855002105
+              ]
+            },
+            "capabilities": {
+              "seconds": 3.7170931760338135,
+              "calls": 2,
+              "samples": [
+                1.8621345230203588,
+                1.8549586530134548
+              ]
+            },
+            "render": {
+              "seconds": 10.043601990008028,
+              "calls": 2,
+              "samples": [
+                5.025629537005443,
+                5.017972453002585
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 4.662382739974419,
+              "calls": 2,
+              "samples": [
+                0.4879598659754265,
+                4.174422873998992
+              ]
+            },
+            "restore": {
+              "seconds": 7.2731684439932,
+              "calls": 2,
+              "samples": [
+                0.5821450660005212,
+                6.691023377992678
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06655629698070697,
+              "calls": 1,
+              "samples": [
+                0.06655629698070697
+              ]
+            },
+            "publish": {
+              "seconds": 0.1529995599994436,
+              "calls": 1,
+              "samples": [
+                0.1529995599994436
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.33367153798462823,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.608131623012014,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 17.90840295399539,
+              "details": {
+                "cache": "miss"
+              }
+            },
+            {
+              "stage": "casadi_lowering",
+              "status": "completed",
+              "seconds": 11.709822823002469,
+              "details": {
+                "fused_cubic": true
+              }
+            },
+            {
+              "stage": "casadi_c",
+              "status": "completed",
+              "seconds": 0.01178446802077815,
+              "details": {
+                "bytes": 3988114
+              }
+            },
+            {
+              "stage": "native_source",
+              "status": "completed",
+              "seconds": 0.015179412002908066,
+              "details": {
+                "directory": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "-S",
+                  "<source_dir>",
+                  "-B",
+                  "<build_dir>",
+                  "-DCMAKE_BUILD_TYPE=Release",
+                  "-DPython_EXECUTABLE=<python>"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "completed",
+              "seconds": 0.6146139710035641,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "--build",
+                  "<build_dir>",
+                  "--config",
+                  "Release"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "completed",
+              "seconds": 6.112747203005711,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 18.486899195995647,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 14.218322947999695,
+          "stages": {
+            "schema": {
+              "seconds": 12.775474171998212,
+              "calls": 2,
+              "samples": [
+                6.4424821640131995,
+                6.332992007985013
+              ]
+            },
+            "locate": {
+              "seconds": 6.795789816998877,
+              "calls": 1,
+              "samples": [
+                6.795789816998877
+              ]
+            },
+            "restore": {
+              "seconds": 0.048994083976140246,
+              "calls": 1,
+              "samples": [
+                0.048994083976140246
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 14.124322079005651,
+              "details": {
+                "cache": "hit"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 0.021685470012016594,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.7780058619973715,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 1,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "native",
+      "build_s": 0.1492714419728145,
+      "phases": {
+        "cold": {
+          "wall_s": 35.4629929609946,
+          "stages": {
+            "schema": {
+              "seconds": 10.32246268200106,
+              "calls": 3,
+              "samples": [
+                5.364972201001365,
+                0.006637032987782732,
+                4.950853448011912
+              ]
+            },
+            "locate": {
+              "seconds": 5.715652876009699,
+              "calls": 1,
+              "samples": [
+                5.715652876009699
+              ]
+            },
+            "capabilities": {
+              "seconds": 3.849598070984939,
+              "calls": 2,
+              "samples": [
+                1.9250566539994907,
+                1.9245414169854484
+              ]
+            },
+            "render": {
+              "seconds": 10.146013580000727,
+              "calls": 2,
+              "samples": [
+                5.091263798007276,
+                5.054749781993451
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 4.656104162015254,
+              "calls": 2,
+              "samples": [
+                0.4843824499985203,
+                4.171721712016733
+              ]
+            },
+            "restore": {
+              "seconds": 7.197426633996656,
+              "calls": 2,
+              "samples": [
+                0.5756422999838833,
+                6.621784334012773
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06578087198431604,
+              "calls": 1,
+              "samples": [
+                0.06578087198431604
+              ]
+            },
+            "publish": {
+              "seconds": 0.14999774302123114,
+              "calls": 1,
+              "samples": [
+                0.14999774302123114
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.4268875390116591,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.667227491008816,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 17.226713790005306,
+              "details": {
+                "cache": "miss"
+              }
+            },
+            {
+              "stage": "casadi_lowering",
+              "status": "completed",
+              "seconds": 11.678001261985628,
+              "details": {
+                "fused_cubic": true
+              }
+            },
+            {
+              "stage": "casadi_c",
+              "status": "completed",
+              "seconds": 0.011321644007693976,
+              "details": {
+                "bytes": 3988114
+              }
+            },
+            {
+              "stage": "native_source",
+              "status": "completed",
+              "seconds": 0.014620222005760297,
+              "details": {
+                "directory": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "-S",
+                  "<source_dir>",
+                  "-B",
+                  "<build_dir>",
+                  "-DCMAKE_BUILD_TYPE=Release",
+                  "-DPython_EXECUTABLE=<python>"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "completed",
+              "seconds": 0.571861420001369,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "--build",
+                  "<build_dir>",
+                  "--config",
+                  "Release"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "completed",
+              "seconds": 5.935414201987442,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 18.233950846013613,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 14.18457522598328,
+          "stages": {
+            "schema": {
+              "seconds": 12.726889422017848,
+              "calls": 2,
+              "samples": [
+                6.370938461011974,
+                6.355950961005874
+              ]
+            },
+            "locate": {
+              "seconds": 6.731509534001816,
+              "calls": 1,
+              "samples": [
+                6.731509534001816
+              ]
+            },
+            "restore": {
+              "seconds": 0.04948261700337753,
+              "calls": 1,
+              "samples": [
+                0.04948261700337753
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 14.08500205501332,
+              "details": {
+                "cache": "hit"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 0.02157020301092416,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8188471129979007,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "before",
+      "repeat": 2,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "native",
+      "build_s": 0.15026982501149178,
+      "phases": {
+        "cold": {
+          "wall_s": 27.449843225011136,
+          "stages": {
+            "schema": {
+              "seconds": 2.5685550709895324,
+              "calls": 2,
+              "samples": [
+                2.565547878999496,
+                0.0030071919900365174
+              ]
+            },
+            "locate": {
+              "seconds": 2.8964157919981517,
+              "calls": 1,
+              "samples": [
+                2.8964157919981517
+              ]
+            },
+            "capabilities": {
+              "seconds": 3.533747253008187,
+              "calls": 2,
+              "samples": [
+                1.7790956709941383,
+                1.7546515820140485
+              ]
+            },
+            "render": {
+              "seconds": 9.680379313998856,
+              "calls": 2,
+              "samples": [
+                4.863443470996572,
+                4.816935843002284
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 4.756945514964173,
+              "calls": 2,
+              "samples": [
+                0.48714616199140437,
+                4.269799352972768
+              ]
+            },
+            "restore": {
+              "seconds": 7.396160950011108,
+              "calls": 2,
+              "samples": [
+                0.5421007850090973,
+                6.854060165002011
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06616679101716727,
+              "calls": 1,
+              "samples": [
+                0.06616679101716727
+              ]
+            },
+            "publish": {
+              "seconds": 0.14913713998976164,
+              "calls": 1,
+              "samples": [
+                0.14913713998976164
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 2.8964330409944523,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3334403359913267,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.406000669987407,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0033166900102514774,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 8.965325497003505,
+              "details": {
+                "cache": "miss"
+              }
+            },
+            {
+              "stage": "casadi_lowering",
+              "status": "completed",
+              "seconds": 11.671967552014394,
+              "details": {
+                "fused_cubic": true
+              }
+            },
+            {
+              "stage": "casadi_c",
+              "status": "completed",
+              "seconds": 0.011207919975277036,
+              "details": {
+                "bytes": 3988114
+              }
+            },
+            {
+              "stage": "native_source",
+              "status": "completed",
+              "seconds": 0.014520961995003745,
+              "details": {
+                "directory": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "-S",
+                  "<source_dir>",
+                  "-B",
+                  "<build_dir>",
+                  "-DCMAKE_BUILD_TYPE=Release",
+                  "-DPython_EXECUTABLE=<python>"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "completed",
+              "seconds": 0.6080324689974077,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "--build",
+                  "<build_dir>",
+                  "--config",
+                  "Release"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "completed",
+              "seconds": 6.155718008027179,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 18.48234716200386,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 4.3563967420195695,
+          "stages": {
+            "schema": {
+              "seconds": 3.016377878986532,
+              "calls": 1,
+              "samples": [
+                3.016377878986532
+              ]
+            },
+            "locate": {
+              "seconds": 3.3756183049990796,
+              "calls": 1,
+              "samples": [
+                3.3756183049990796
+              ]
+            },
+            "restore": {
+              "seconds": 0.05397911599720828,
+              "calls": 1,
+              "samples": [
+                0.05397911599720828
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.3756328049930744,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0037742510030511767,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 4.260360512998886,
+              "details": {
+                "cache": "hit"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 0.02180347399553284,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.7963000620075036,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 0,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "native",
+      "build_s": 0.1547332810005173,
+      "phases": {
+        "cold": {
+          "wall_s": 29.635166143008973,
+          "stages": {
+            "schema": {
+              "seconds": 2.6972811500017997,
+              "calls": 2,
+              "samples": [
+                2.6941021050151903,
+                0.0031790449866093695
+              ]
+            },
+            "locate": {
+              "seconds": 3.035833397996612,
+              "calls": 1,
+              "samples": [
+                3.035833397996612
+              ]
+            },
+            "capabilities": {
+              "seconds": 3.8286757090245374,
+              "calls": 2,
+              "samples": [
+                1.8831446840194985,
+                1.9455310250050388
+              ]
+            },
+            "render": {
+              "seconds": 10.995295926986728,
+              "calls": 2,
+              "samples": [
+                5.371156984998379,
+                5.624138941988349
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 4.870192194008268,
+              "calls": 2,
+              "samples": [
+                0.5092805070162285,
+                4.36091168699204
+              ]
+            },
+            "restore": {
+              "seconds": 7.665204788994743,
+              "calls": 2,
+              "samples": [
+                0.5775183769874275,
+                7.087686412007315
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.06642895899130963,
+              "calls": 1,
+              "samples": [
+                0.06642895899130963
+              ]
+            },
+            "publish": {
+              "seconds": 0.15054984000744298,
+              "calls": 1,
+              "samples": [
+                0.15054984000744298
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.035849303996656,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.3488660379953217,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.949218335998012,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0034149620041716844,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 9.670922124001663,
+              "details": {
+                "cache": "miss"
+              }
+            },
+            {
+              "stage": "casadi_lowering",
+              "status": "completed",
+              "seconds": 12.714443503005896,
+              "details": {
+                "fused_cubic": true
+              }
+            },
+            {
+              "stage": "casadi_c",
+              "status": "completed",
+              "seconds": 0.011657552007818595,
+              "details": {
+                "bytes": 3988114
+              }
+            },
+            {
+              "stage": "native_source",
+              "status": "completed",
+              "seconds": 0.015160559007199481,
+              "details": {
+                "directory": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "-S",
+                  "<source_dir>",
+                  "-B",
+                  "<build_dir>",
+                  "-DCMAKE_BUILD_TYPE=Release",
+                  "-DPython_EXECUTABLE=<python>"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "completed",
+              "seconds": 0.6136267560068518,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "--build",
+                  "<build_dir>",
+                  "--config",
+                  "Release"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "completed",
+              "seconds": 6.583262422005646,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 19.96180838800501,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 4.993393666984048,
+          "stages": {
+            "schema": {
+              "seconds": 3.573209700989537,
+              "calls": 1,
+              "samples": [
+                3.573209700989537
+              ]
+            },
+            "locate": {
+              "seconds": 3.9556598700000905,
+              "calls": 1,
+              "samples": [
+                3.9556598700000905
+              ]
+            },
+            "restore": {
+              "seconds": 0.06014232098823413,
+              "calls": 1,
+              "samples": [
+                0.06014232098823413
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.9556772829964757,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.003780917002586648,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 4.878965945012169,
+              "details": {
+                "cache": "hit"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 0.022027866973076016,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.9018536430085078,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 1,
+      "cpu_affinity": [
+        8
+      ]
+    },
+    {
+      "backend": "native",
+      "build_s": 0.1537505379819777,
+      "phases": {
+        "cold": {
+          "wall_s": 28.296340422995854,
+          "stages": {
+            "schema": {
+              "seconds": 2.730428273003781,
+              "calls": 2,
+              "samples": [
+                2.7272307200182695,
+                0.00319755298551172
+              ]
+            },
+            "locate": {
+              "seconds": 3.0674304679851048,
+              "calls": 1,
+              "samples": [
+                3.0674304679851048
+              ]
+            },
+            "capabilities": {
+              "seconds": 3.882039452990284,
+              "calls": 2,
+              "samples": [
+                1.874080078996485,
+                2.007959373993799
+              ]
+            },
+            "render": {
+              "seconds": 10.372481098980643,
+              "calls": 2,
+              "samples": [
+                5.174989540973911,
+                5.197491558006732
+              ]
+            },
+            "casadi_functions": {
+              "seconds": 4.7268011319683865,
+              "calls": 2,
+              "samples": [
+                0.511404547985876,
+                4.2153965839825105
+              ]
+            },
+            "restore": {
+              "seconds": 7.348724450013833,
+              "calls": 2,
+              "samples": [
+                0.5727341790043283,
+                6.775990271009505
+              ]
+            },
+            "casadi_persist": {
+              "seconds": 0.0690043969952967,
+              "calls": 1,
+              "samples": [
+                0.0690043969952967
+              ]
+            },
+            "publish": {
+              "seconds": 0.15749933198094368,
+              "calls": 1,
+              "samples": [
+                0.15749933198094368
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.0674458499997854,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "plan",
+              "status": "cache_miss",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "rust",
+              "status": "completed",
+              "seconds": 0.35051268798997626,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "completed",
+              "seconds": 5.748335385986138,
+              "details": {}
+            },
+            {
+              "stage": "artifact",
+              "status": "completed",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.0034972339926753193,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 9.52175659799832,
+              "details": {
+                "cache": "miss"
+              }
+            },
+            {
+              "stage": "casadi_lowering",
+              "status": "completed",
+              "seconds": 11.974631596996915,
+              "details": {
+                "fused_cubic": true
+              }
+            },
+            {
+              "stage": "casadi_c",
+              "status": "completed",
+              "seconds": 0.011516364000272006,
+              "details": {
+                "bytes": 3988114
+              }
+            },
+            {
+              "stage": "native_source",
+              "status": "completed",
+              "seconds": 0.014829805993940681,
+              "details": {
+                "directory": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "-S",
+                  "<source_dir>",
+                  "-B",
+                  "<build_dir>",
+                  "-DCMAKE_BUILD_TYPE=Release",
+                  "-DPython_EXECUTABLE=<python>"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_configure",
+              "status": "completed",
+              "seconds": 0.6041554949770216,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "started",
+              "seconds": null,
+              "details": {
+                "command": [
+                  "cmake",
+                  "--build",
+                  "<build_dir>",
+                  "--config",
+                  "Release"
+                ]
+              }
+            },
+            {
+              "stage": "cmake_build",
+              "status": "completed",
+              "seconds": 6.143216021999251,
+              "details": {
+                "log": "<temporary_artifact_path>"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 18.772225257998798,
+              "details": {
+                "cache": "miss"
+              }
+            }
+          ]
+        },
+        "warm": {
+          "wall_s": 5.041773560020374,
+          "stages": {
+            "schema": {
+              "seconds": 3.574179994990118,
+              "calls": 1,
+              "samples": [
+                3.574179994990118
+              ]
+            },
+            "locate": {
+              "seconds": 3.986718374013435,
+              "calls": 1,
+              "samples": [
+                3.986718374013435
+              ]
+            },
+            "restore": {
+              "seconds": 0.06611106899799779,
+              "calls": 1,
+              "samples": [
+                0.06611106899799779
+              ]
+            }
+          },
+          "events": [
+            {
+              "stage": "cache_lookup",
+              "status": "completed",
+              "seconds": 3.9867344060039613,
+              "details": {}
+            },
+            {
+              "stage": "program",
+              "status": "cache_hit",
+              "seconds": null,
+              "details": {}
+            },
+            {
+              "stage": "model",
+              "status": "completed",
+              "seconds": null,
+              "details": {
+                "x": 25,
+                "xd": 0,
+                "u": 29,
+                "p": 33,
+                "y": 144,
+                "e": 0
+              }
+            },
+            {
+              "stage": "inspection",
+              "status": "completed",
+              "seconds": 0.003729190008016303,
+              "details": {}
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 4.945216487016296,
+              "details": {
+                "cache": "hit"
+              }
+            },
+            {
+              "stage": "total",
+              "status": "completed",
+              "seconds": 0.022764413995901123,
+              "details": {
+                "cache": "hit"
+              }
+            }
+          ]
+        },
+        "load": {
+          "wall_s": 0.8830212409957312,
+          "stages": {},
+          "events": []
+        }
+      },
+      "variant": "after",
+      "repeat": 2,
+      "cpu_affinity": [
+        8
+      ]
+    }
+  ]
+}

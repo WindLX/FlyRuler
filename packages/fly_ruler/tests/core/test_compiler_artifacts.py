@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
@@ -11,6 +12,7 @@ import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core.artifacts.store import SCHEMA_VERSION, _ArtifactStore
+from fly_ruler_core.payloads import PAYLOADS
 
 
 @fr.block
@@ -114,6 +116,175 @@ def test_artifact_schema_sorts_recursive_subsystems_for_stable_keys() -> None:
     schema = Parent.build("Root")._artifact_schema(include_exprs=True)
     subsystem_names = [subsystem["name"] for subsystem in schema["subsystems"]]
     assert subsystem_names == sorted(names)
+
+
+@pytest.mark.parametrize("include_exprs", [True, False])
+def test_canonical_ir_preserves_existing_keys_and_external_payloads(
+    tmp_path: Path,
+    include_exprs: bool,
+) -> None:
+    @fr.block
+    def Lookup() -> None:
+        """插值与外置参数。"""
+        q = fr.input("q", 1)
+        weights = fr.param("weights", default=np.arange(2048.0))
+        table = fr.resource.interpolator(
+            "table", [np.linspace(0.0, 1.0, 1024)], np.arange(1024.0)
+        )
+        value = table(q[0])
+        fr.output("value", value + value + fr.math.sum(weights))
+
+    @fr.system
+    def Child() -> None:
+        """嵌套查表子系统。"""
+        q = fr.input("q", 1)
+        lookup = Lookup("lookup")
+        q >> lookup.q
+        fr.export(value=lookup.value)
+
+    @fr.system
+    def Root() -> None:
+        """保留中文描述的根系统。"""
+        q = fr.input("q", 1)
+        child = Child("child")
+        q >> child.q
+        fr.export(value=child.value)
+
+    builder = Root.build("Root")
+    store = _ArtifactStore(tmp_path)
+    # The pre-optimization two-pass representation is the compatibility oracle:
+    # payload summaries, nested descriptions and semantic expression fields all
+    # participate in the existing key; only authoring-session IDs are removed.
+    legacy = PAYLOADS.for_json(builder._artifact_schema(include_exprs=include_exprs))
+
+    def without_session_ids(value: object) -> object:
+        if isinstance(value, Mapping):
+            return {
+                key: without_session_ids(item)
+                for key, item in value.items()
+                if key != "expr_id"
+            }
+        if isinstance(value, list):
+            return [without_session_ids(item) for item in value]
+        return value
+
+    expected = without_session_ids(legacy)
+    canonical = store.system_schema(builder, include_exprs=include_exprs)
+    assert canonical == expected
+    assert store.content_key(canonical) == store.content_key(expected)
+    assert (
+        store.system_schema(Root.build("Root"), include_exprs=include_exprs)
+        == canonical
+    )
+    assert "external array" in json.dumps(canonical)
+
+    assert (
+        builder.finalize()._artifact_schema(include_exprs=include_exprs, canonical=True)
+        == canonical
+    )
+    # Canonicalization must not mutate the authoring IR or the debug export.
+    assert (
+        PAYLOADS.for_json(builder._artifact_schema(include_exprs=include_exprs))
+        == legacy
+    )
+
+
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax", "torch"])
+@pytest.mark.parametrize("policy", ["reuse", "rebuild", "readonly", "off"])
+def test_compile_normalizes_full_ir_once_for_cache_and_inspection(
+    tmp_path: Path, backend: str, policy: str
+) -> None:
+    pytest.importorskip(backend)
+    target = {
+        "numpy": fr.targets.numpy,
+        "casadi": fr.targets.casadi,
+        "jax": fr.targets.jax,
+        "torch": fr.targets.TorchTarget(device="cpu", dtype="float64"),
+    }[backend]
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
+    if policy in ("reuse", "readonly"):
+        compiler.compile(ArtifactSystem.build("Root"), target=target)
+    with patch.object(
+        _ArtifactStore,
+        "system_schema",
+        autospec=True,
+        side_effect=_ArtifactStore.system_schema,
+    ) as normalize:
+        model = fr.Compiler(
+            fr.CompilerSpec(artifact_dir=tmp_path, cache_policy=policy)
+        ).compile(ArtifactSystem.build("Root"), target=target)
+    full_ir_calls = [
+        call for call in normalize.call_args_list if call.kwargs["include_exprs"]
+    ]
+    assert len(full_ir_calls) == 1
+    assert model.inspect.system_ir["name"] == "Root"
+    assert model.compilation_report is not None
+    timed_stages = {
+        event.stage
+        for event in model.compilation_report.events
+        if event.elapsed_seconds is not None
+    }
+    assert "inspection" in timed_stages
+    assert ("cache_lookup" in timed_stages) == (policy != "off")
+    x_next, _, _, _ = model.discrete_fn(
+        0.0,
+        model.x.build({"Root.plant::x": [1.0]}),
+        model.xd.build(),
+        model.u.build({"Root::u": [2.0]}),
+        model.p.default(),
+    )
+    np.testing.assert_allclose(model.to_numpy(x_next).reshape(-1), [1.02], rtol=1e-6)
+
+
+@pytest.mark.parametrize("change", ["expression", "table", "default"])
+def test_semantic_ir_changes_invalidate_cache(tmp_path: Path, change: str) -> None:
+    def build(*, changed: bool) -> fr.PyIrBuilder:
+        @fr.block
+        def Plant() -> None:
+            q = fr.input("q", 1)
+            gain = fr.param(
+                "gain", default=2.0 if changed and change == "default" else 1.0
+            )
+            table = fr.resource.interpolator(
+                "table",
+                [[0.0, 1.0]],
+                [0.0, 2.0 if changed and change == "table" else 1.0],
+            )
+            value = table(q[0]) * gain
+            fr.output(
+                "value", value + 1.0 if changed and change == "expression" else value
+            )
+
+        @fr.system
+        def Root() -> None:
+            q = fr.input("q", 1)
+            plant = Plant("plant")
+            q >> plant.q
+            fr.export(value=plant.value)
+
+        return Root.build("Root")
+
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
+    first = compiler.compile(build(changed=False), target=fr.targets.numpy)
+    same = compiler.compile(build(changed=False), target=fr.targets.numpy)
+    changed = compiler.compile(build(changed=True), target=fr.targets.numpy)
+    assert first.artifact is not None and same.artifact is not None
+    assert changed.artifact is not None
+    assert same.artifact.cache_hit and same.artifact.key == first.artifact.key
+    assert not changed.artifact.cache_hit
+    assert (
+        changed.artifact.dependency("system").key
+        != first.artifact.dependency("system").key
+    )
+    assert changed.inspect.system_ir != first.inspect.system_ir
+    _, _, y, _ = changed.continuous_fn(
+        0.0,
+        changed.x.build(),
+        changed.xd.build(),
+        changed.u.build({"Root::q": [0.5]}),
+        changed.p.default(),
+    )
+    np.testing.assert_allclose(y, [1.5 if change == "expression" else 1.0])
 
 
 def test_readonly_and_off_policies(tmp_path: Path) -> None:

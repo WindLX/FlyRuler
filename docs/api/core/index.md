@@ -327,7 +327,7 @@ spec = spec or CompilerSpec()
 | <code>RuntimeError</code> | native 代码生成或本机编译失败时抛出。         |
 | <code>ValueError</code>   | 模型包含不支持 native lowering 的资源时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:673`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:685`
 
 <a id="compiler-export"></a>
 
@@ -362,7 +362,7 @@ def export(source: PyIrBuilder | CasadiModel, *, target: CppTarget | Px4Target, 
 | <code>FileNotFoundError</code> | 只读缓存策略下项目缓存缺失时抛出。 |
 | <code>RuntimeError</code> | CasADi lowering 或工程生成失败时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:978`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:991`
 
 <a id="compiler-save"></a>
 
@@ -394,7 +394,7 @@ def save(model: CompiledModel[ArrayT] | BatchModel[ArrayT], *, output_dir: str |
 | --- | --- |
 | <code>FileExistsError</code> | 输出目录非空且 <code>overwrite=False</code> 时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1035`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1048`
 
 <a id="compiler-inspect"></a>
 
@@ -425,7 +425,7 @@ def inspect(path: str | Path) -> ArtifactInfo
 | <code>FileNotFoundError</code> | 清单不存在时抛出。 |
 | <code>ValueError</code> | 清单格式、schema、数值设置或校验和无效时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1059`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1072`
 
 <a id="compiler-load"></a>
 
@@ -470,7 +470,7 @@ def inspect(path: str | Path) -> ArtifactInfo
 | <code>ValueError</code> | artifact schema、内容、保存目标或当前请求目标不匹配时抛出。 |
 | <code>TypeError</code> | <code>target</code> 不是受支持的目标类型时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1110`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1123`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:139`
 
@@ -1008,7 +1008,7 @@ class FlowFn(Protocol[ArrayT])
 | --------------- | --------------------- | ---- |
 | <code>()</code> | <code>**call**</code> | —    |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:67`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:69`
 
 <a id="casadimodel"></a>
 
@@ -1839,7 +1839,7 @@ def __init__() -> None
 
 创建一个空构建器，系统与块由后续方法逐步写入。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:223`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:226`
 
 <a id="pyirbuilder-begin_system"></a>
 
@@ -1864,7 +1864,7 @@ def begin_system(name: str, *, description: str = '') -> None
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 已经在某个作用域内。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:225`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:228`
 
 <a id="pyirbuilder-end_system"></a>
 
@@ -1882,7 +1882,7 @@ def end_system() -> None
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前不在系统作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:237`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:240`
 
 <a id="pyirbuilder-begin_subsystem"></a>
 
@@ -1913,7 +1913,7 @@ def begin_subsystem(name: str, *, description: str = '') -> str
 | ----------------------- | -------------------------- |
 | <code>ValueError</code> | 不在系统或子系统作用域内。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:249`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:252`
 
 <a id="pyirbuilder-end_subsystem"></a>
 
@@ -1937,7 +1937,7 @@ def end_subsystem() -> PySubsystemHandle
 | ----------------------- | ---------------------- |
 | <code>ValueError</code> | 当前不在子系统作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:264`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:267`
 
 <a id="pyirbuilder-begin_block"></a>
 
@@ -1963,7 +1963,7 @@ def begin_block(name: str, type_id: str, *, description: str = '') -> str
 | ---------------- | -------------- |
 | <code>str</code> | 块的稳定路径。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:275`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:278`
 
 <a id="pyirbuilder-end_block"></a>
 
@@ -1987,7 +1987,7 @@ def end_block() -> PyBlockHandle
 | ----------------------- | ------------------ |
 | <code>ValueError</code> | 当前不在块作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:288`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:291`
 
 <a id="pyirbuilder-finalize"></a>
 
@@ -2011,7 +2011,7 @@ def finalize() -> PySystemIr
 | ----------------------- | ------------------ |
 | <code>ValueError</code> | 作用域栈尚未清空。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:299`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:302`
 
 <a id="pyirbuilder-iter_blocks"></a>
 
@@ -2029,7 +2029,7 @@ def iter_blocks() -> list[tuple[str, str, str]]
 | --- | --- |
 | <code>list[tuple[str, str, str]]</code> | (块路径, 块名, 类型 ID) 三元组列表。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:321`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:327`
 
 <a id="pyirbuilder-name"></a>
 
@@ -2041,7 +2041,7 @@ name: str
 
 当前系统名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:330`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:336`
 
 <a id="pyirbuilder-block_count"></a>
 
@@ -2053,7 +2053,7 @@ block_count: int
 
 当前 IR 中的块数量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:335`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:341`
 
 <a id="pyirbuilder-scope_kind"></a>
 
@@ -2071,7 +2071,7 @@ scope_kind: str
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前没有活动作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:340`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:346`
 
 <a id="pyirbuilder-scope_path"></a>
 
@@ -2089,7 +2089,7 @@ scope_path: str
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前没有活动作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:349`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:355`
 
 <a id="pyirbuilder-resource_paths"></a>
 
@@ -2101,9 +2101,9 @@ resource_paths: list[str]
 
 已声明资源的路径列表。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:358`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:364`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:220`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:223`
 
 <a id="signal"></a>
 

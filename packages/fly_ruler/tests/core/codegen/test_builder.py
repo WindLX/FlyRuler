@@ -94,3 +94,133 @@ def test_build_failure_reports_log_tail(
     assert "cmake_configure failed" in output
     assert "fatal configuration error" in output
     assert "configure.log" in output
+
+
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("host", ["Linux", "Windows"])
+def test_build_options_forward_cmake_arguments(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, batch: bool, host: str
+) -> None:
+    from fly_ruler_core.targets import NativeBatchTarget, NativeBuildOptions
+
+    calls: list[list[str]] = []
+    source = tmp_path / "source with spaces"
+    source.mkdir()
+    artifact = source / (
+        "_fly_ruler_native_test.pyd"
+        if host == "Windows"
+        else "_fly_ruler_native_test.so"
+    )
+
+    def run(cmd: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        if "--build" in cmd:
+            artifact.write_bytes(b"native")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(builder.shutil, "which", lambda _name: "cmake")
+    monkeypatch.setattr(builder.subprocess, "run", run)
+    monkeypatch.setattr(builder.platform, "system", lambda: host)
+    monkeypatch.setenv("CMAKE_BUILD_PARALLEL_LEVEL", "8")
+    options = NativeBuildOptions(
+        parallel_jobs=2,
+        generator="Ninja",
+        verbose=True,
+        cmake_defines={
+            "CMAKE_C_FLAGS_RELEASE": "-O1 -DNDEBUG",
+            "CMAKE_C_COMPILER": "compiler with spaces/cc",
+        },
+    )
+    config = (
+        NativeBatchTarget(4, build=options) if batch else NativeTarget(build=options)
+    )
+    builder.build_native_module(
+        source,
+        tmp_path / "build",
+        config,
+        reporter=_CompilationReporter("compile", "test", "native", "quiet"),
+    )
+    assert calls[0][calls[0].index("-G") + 1] == "Ninja"
+    assert "-A" not in calls[0]
+    assert "-DCMAKE_C_FLAGS_RELEASE=-O1 -DNDEBUG" in calls[0]
+    assert "-DCMAKE_C_COMPILER=compiler with spaces/cc" in calls[0]
+    assert f"-DPython_EXECUTABLE={sys.executable}" in calls[0]
+    assert calls[1][-3:] == ["--parallel", "2", "--verbose"]
+
+
+def test_native_options_copy_defines_and_validate() -> None:
+    from fly_ruler_core.targets import NativeBuildOptions
+
+    values = {"CMAKE_C_FLAGS_RELEASE": "-O1"}
+    options = NativeBuildOptions(cmake_defines=values)
+    values["CMAKE_C_FLAGS_RELEASE"] = "-O3"
+    assert options.cmake_defines["CMAKE_C_FLAGS_RELEASE"] == "-O1"
+    assert hash(NativeTarget()) == hash(NativeTarget())
+    assert hash(options) == hash(
+        NativeBuildOptions(cmake_defines=dict(options.cmake_defines))
+    )
+    for jobs in (0, -1):
+        with pytest.raises(ValueError, match="parallel_jobs"):
+            NativeBuildOptions(parallel_jobs=jobs)
+    with pytest.raises(ValueError, match="generator"):
+        NativeBuildOptions(generator=" ")
+    for key in ("CMAKE_BUILD_TYPE", "Python_EXECUTABLE", "CMAKE_GENERATOR", "-DFOO"):
+        with pytest.raises(ValueError):
+            NativeBuildOptions(cmake_defines={key: "value"})
+
+
+@pytest.mark.parametrize(
+    "variable", ["CC", "CXX", "CFLAGS", "CXXFLAGS", "LDFLAGS", "CMAKE_GENERATOR"]
+)
+def test_native_environment_changes_build_identity(
+    monkeypatch: pytest.MonkeyPatch, variable: str
+) -> None:
+    from fly_ruler_core.targets import NativeBuildOptions
+
+    monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setattr(builder.shutil, "which", lambda name: name)
+    monkeypatch.setattr(
+        builder.subprocess,
+        "run",
+        lambda cmd, **_kw: subprocess.CompletedProcess(
+            cmd, 0, stdout="tool 1\n", stderr=""
+        ),
+    )
+    options = NativeBuildOptions()
+    original = builder.native_toolchain_info(options)
+    monkeypatch.setenv(variable, "different-value")
+    assert builder.native_toolchain_info(options) != original
+
+
+def test_native_identity_excludes_scheduling_and_tracks_toolchain_content(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from fly_ruler_core.targets import NativeBuildOptions
+
+    monkeypatch.setattr(builder.shutil, "which", lambda name: name)
+    monkeypatch.setattr(
+        builder.subprocess,
+        "run",
+        lambda cmd, **_kw: subprocess.CompletedProcess(
+            cmd, 0, stdout="tool 1\n", stderr=""
+        ),
+    )
+    toolchain = tmp_path / "toolchain.cmake"
+    toolchain.write_text("# first\n")
+    options = NativeBuildOptions(cmake_defines={"CMAKE_TOOLCHAIN_FILE": str(toolchain)})
+    original = builder.native_toolchain_info(options)
+    monkeypatch.setenv("CMAKE_BUILD_PARALLEL_LEVEL", "8")
+    assert (
+        builder.native_toolchain_info(
+            NativeBuildOptions(
+                parallel_jobs=2, verbose=True, cmake_defines=options.cmake_defines
+            )
+        )
+        == original
+    )
+    toolchain.write_text("# second\n")
+    assert builder.native_toolchain_info(options) != original
+    monkeypatch.setenv("CMAKE_TOOLCHAIN_FILE", str(toolchain))
+    env_original = builder.native_toolchain_info(NativeBuildOptions())
+    toolchain.write_text("# third\n")
+    assert builder.native_toolchain_info(NativeBuildOptions()) != env_original

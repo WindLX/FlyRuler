@@ -196,11 +196,14 @@ class PySubsystemHandle:
 class PySystemIr:
     """构建完成的系统 IR 句柄，可序列化并交给编译器。"""
 
-    def _artifact_schema(self, *, include_exprs: bool = True) -> dict[str, Any]:
+    def _artifact_schema(
+        self, *, include_exprs: bool = True, canonical: bool = False
+    ) -> dict[str, Any]:
         """生成规范化的 artifact 字典。
 
         Args:
             include_exprs: 为 False 时省略各块的表达式体。
+            canonical: 为 True 时移除会话 ID 并写入外置载荷摘要；默认保留调试形式。
 
         Returns:
             与 SystemIR schema 对应的嵌套字典。
@@ -307,11 +310,14 @@ class PyIrBuilder:
         """
         ...
 
-    def _artifact_schema(self, *, include_exprs: bool = True) -> dict[str, Any]:
+    def _artifact_schema(
+        self, *, include_exprs: bool = True, canonical: bool = False
+    ) -> dict[str, Any]:
         """生成规范化的 artifact 字典。
 
         Args:
             include_exprs: 为 False 时省略各块的表达式体。
+            canonical: 为 True 时移除会话 ID 并写入外置载荷摘要；默认保留调试形式。
 
         Returns:
             与 SystemIR schema 对应的嵌套字典。

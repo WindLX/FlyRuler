@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Generic, NamedTuple, Protocol, TypeVar
 
 from .backend import CasadiDMArray, CasadiMXArray, CasadiSXArray, RuntimeInput
 
 if TYPE_CHECKING:
     import casadi as ca
+
+    from ..codegen.python.analysis import _PythonPlanAnalysis
 
 ArrayT = TypeVar("ArrayT")
 ArrayCovT = TypeVar("ArrayCovT", covariant=True)
@@ -131,3 +133,7 @@ class CasadiFunctionSet:
     """生成的一步离散更新 CasADi Function。"""
     flow: ca.Function | None = None
     """可选的可变时长连续流 CasADi Function。"""
+    _analysis: _PythonPlanAnalysis | None = field(
+        default=None, repr=False, compare=False
+    )
+    """冷构建的结构分析，供同一 plan 的 C/native 降低复用；不持久化。"""

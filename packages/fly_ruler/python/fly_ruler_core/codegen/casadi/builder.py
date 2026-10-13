@@ -7,8 +7,10 @@ artifact 加锁、缓存策略、manifest 与失败保留刻意留在
 
 from __future__ import annotations
 
+import hashlib
 import os
 import platform
+import shlex
 import shutil
 import subprocess
 import sys
@@ -16,36 +18,100 @@ from pathlib import Path
 from time import perf_counter
 
 from ...progress import _CompilationReporter
-from ...targets import NativeBatchTarget, NativeTarget
+from ...targets import NativeBatchTarget, NativeBuildOptions, NativeTarget
 
 
-def native_toolchain_info() -> dict[str, str]:
-    """描述 native artifact 使用的 CMake 与 C++ 工具链。
+def native_cmake_defines(options: NativeBuildOptions) -> dict[str, str]:
+    """返回配置变量；toolchain 路径相对调用方工作目录解析。"""
+    defines = dict(options.cmake_defines)
+    toolchain = defines.get(
+        "CMAKE_TOOLCHAIN_FILE", os.environ.get("CMAKE_TOOLCHAIN_FILE")
+    )
+    if toolchain:
+        defines["CMAKE_TOOLCHAIN_FILE"] = str(Path(toolchain).expanduser().resolve())
+    return defines
+
+
+def native_toolchain_info(options: NativeBuildOptions) -> dict[str, object]:
+    """记录 native 构建输入，用于缓存键和 manifest。
+
+    Args:
+        options: 本次构建的配置；并发数和日志详细程度不区分产物。
 
     Returns:
-        含 `"cmake"` 与 `"cxx"` 两项的映射。每项是工具链可执行文件的绝对
-        路径加首行版本信息；未找到对应工具时取值为 `"missing"`。
+        CMake、C/C++ 编译器身份、显式配置、环境输入及 toolchain 文件摘要。
     """
-    cmake = shutil.which("cmake")
-    cmake_info = "missing"
-    if cmake is not None:
+    defines = native_cmake_defines(options)
+    tools: dict[str, str] = {}
+    for label, requested, defaults in (
+        ("cmake", None, ("cmake",)),
+        (
+            "cc",
+            defines.get("CMAKE_C_COMPILER", os.environ.get("CC")),
+            ("cc", "gcc", "clang", "cl"),
+        ),
+        (
+            "cxx",
+            defines.get("CMAKE_CXX_COMPILER", os.environ.get("CXX")),
+            ("c++", "g++", "clang++", "cl"),
+        ),
+    ):
+        # CC/CXX may contain fixed compiler arguments; explicit CMake compiler
+        # paths can contain spaces and are treated as one executable first.
+        command: list[str] = []
+        if requested:
+            executable = shutil.which(requested)
+            if executable is not None:
+                command = [executable]
+            elif os.name != "nt":
+                parts = shlex.split(requested)
+                if parts and (executable := shutil.which(parts[0])) is not None:
+                    command = [executable, *parts[1:]]
+        else:
+            for candidate in defaults:
+                if (executable := shutil.which(candidate)) is not None:
+                    command = [executable]
+                    break
+        if not command:
+            tools[label] = "missing"
+            continue
         result = subprocess.run(
-            [cmake, "--version"], check=True, capture_output=True, text=True
-        )
-        cmake_info = f"{Path(cmake).resolve()}\n{result.stdout.splitlines()[0]}"
-    requested = os.environ.get("CXX")
-    candidates = (requested,) if requested else ("c++", "g++", "clang++", "cl")
-    compiler = next((shutil.which(name) for name in candidates if name), None)
-    compiler_info = "missing"
-    if compiler is not None:
-        result = subprocess.run(
-            [compiler, "--version"], check=True, capture_output=True, text=True
+            [*command, "--version"], check=True, capture_output=True, text=True
         )
         lines = (result.stdout + result.stderr).splitlines()
-        compiler_info = (
-            f"{Path(compiler).resolve()}\n{lines[0] if lines else 'unknown'}"
+        tools[label] = (
+            f"{Path(command[0]).resolve()}\n{lines[0] if lines else 'unknown'}"
         )
-    return {"cmake": cmake_info, "cxx": compiler_info}
+
+    environment = {
+        name: os.environ[name]
+        for name in (
+            "CC",
+            "CXX",
+            "CFLAGS",
+            "CXXFLAGS",
+            "CPPFLAGS",
+            "LDFLAGS",
+            "CMAKE_GENERATOR",
+            "CMAKE_GENERATOR_PLATFORM",
+            "CMAKE_GENERATOR_TOOLSET",
+            "CMAKE_GENERATOR_INSTANCE",
+            "CMAKE_TOOLCHAIN_FILE",
+            "CMAKE_C_COMPILER_LAUNCHER",
+            "CMAKE_CXX_COMPILER_LAUNCHER",
+        )
+        if name in os.environ
+    }
+    toolchain = defines.get("CMAKE_TOOLCHAIN_FILE")
+    return {
+        **tools,
+        "generator": options.generator,
+        "cmake_defines": defines,
+        "environment": environment,
+        "toolchain_sha256": hashlib.sha256(Path(toolchain).read_bytes()).hexdigest()
+        if toolchain
+        else None,
+    }
 
 
 def build_native_module(
@@ -106,22 +172,33 @@ def build_native_module(
         f"-DPython_EXECUTABLE={sys.executable}",
     ]
 
-    # 在 Windows 上使用 MSVC 时，确保架构与 Python 匹配。
-    if platform.system() == "Windows":
+    if config.build.generator is not None:
+        configure_cmd.extend(["-G", config.build.generator])
+    configure_cmd.extend(
+        f"-D{key}={value}"
+        for key, value in sorted(native_cmake_defines(config.build).items())
+    )
+
+    # Ninja/Make generators reject Visual Studio's architecture switch.
+    generator = config.build.generator or os.environ.get("CMAKE_GENERATOR")
+    if platform.system() == "Windows" and (
+        generator is None or generator.startswith("Visual Studio")
+    ):
         import struct
 
         if struct.calcsize("P") * 8 == 64:
             configure_cmd.extend(["-A", "x64"])
 
+    build_cmd = [cmake, "--build", str(build_dir), "--config", config.build_type]
+    if config.build.parallel_jobs is not None:
+        build_cmd.extend(["--parallel", str(config.build.parallel_jobs)])
+    if config.build.verbose:
+        build_cmd.append("--verbose")
     configure_log = configure_log or source_dir / "configure.log"
     build_log = build_log or source_dir / "build.log"
     commands = (
         ("configure", configure_cmd, configure_log),
-        (
-            "build",
-            [cmake, "--build", str(build_dir), "--config", config.build_type],
-            build_log,
-        ),
+        ("build", build_cmd, build_log),
     )
     for stage, command, log_path in commands:
         reporter.event(

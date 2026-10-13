@@ -63,7 +63,13 @@ def run(output: Path) -> None:
 
     # #region 05-codegen-1
     # NativeTarget 走 C++ 扩展路径，Release 用于得到优化后的单样本算子。
-    native_target = fr.targets.NativeTarget(build_type="Release")
+    # 构建并发和详细日志作用于 CMake；关闭 LTO 以缩短这个教学扩展的链接时间。
+    native_build = fr.targets.NativeBuildOptions(
+        parallel_jobs=2,
+        verbose=True,
+        cmake_defines={"CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF"},
+    )
+    native_target = fr.targets.NativeTarget(build_type="Release", build=native_build)
     scalar = compiler.convert(model, target=native_target)
     assert isinstance(scalar, NativeModel)
     # provenance 记录这个模型从哪种目标转换而来，kind 应为 NATIVE。
@@ -79,6 +85,9 @@ def run(output: Path) -> None:
     print(
         f"native: backend={scalar.backend.name}; "
         f"target build_type={native_target.build_type}; "
+        f"build jobs={native_target.build.parallel_jobs}, "
+        f"generator={native_build.generator}, verbose={native_build.verbose}, "
+        f"defines={dict(native_build.cmake_defines)}; "
         f"artifact={scalar.artifact}; "
         f"provenance={scalar_provenance.kind}/{scalar_provenance.backend}/"
         f"{scalar_provenance.key}/{scalar_provenance.batch_size}; "
@@ -104,10 +113,10 @@ def run(output: Path) -> None:
         print(f"restored native x_next={restored_result.x_next}")
 
     # #region 05-codegen-2
-    # 批量目标一次算 4 个样本，num_threads=2 控制并行线程数。
+    # 批量目标一次算 4 个样本，num_threads=2 控制运行线程，build 复用编译设置。
     batch_size = 4
     batch_target = fr.targets.NativeBatchTarget(
-        batch_size=batch_size, num_threads=2, build_type="Release"
+        batch_size=batch_size, num_threads=2, build_type="Release", build=native_build
     )
     batch = compiler.convert(model, target=batch_target)
     assert isinstance(batch, BatchModel)

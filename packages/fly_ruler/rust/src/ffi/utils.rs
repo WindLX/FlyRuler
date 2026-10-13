@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyDict, PyList};
 
 use crate::{
     compiler::{layout::EffectLayout, plan::SlicePlan},
@@ -575,4 +575,45 @@ pub fn system_ir_to_artifact_schema<'a>(
     dict.set_item("subsystems", subsystems)?;
 
     Ok(dict)
+}
+
+/// 原位规范化新导出的 artifact schema，不更改 IR 或调试 schema。
+/// 移除会话 ID 并保持 Python payload 摘要的精确拼写；标量无需跨边界重建。
+/// 输入由本模块导出，只包含 dict/list/JSON 标量。
+pub fn canonicalize_artifact_schema(value: &Bound<'_, PyAny>) -> PyResult<()> {
+    if let Ok(dict) = value.cast::<PyDict>() {
+        if dict.contains("expr_id")? {
+            dict.del_item("expr_id")?;
+        }
+        if let Some(marker) = dict.get_item("__flyruler_payload__")?
+            && marker.eq("external_array")?
+        {
+            let dtype = dict
+                .get_item("dtype")?
+                .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err("dtype"))?;
+            let shape = dict
+                .get_item("shape")?
+                .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err("shape"))?;
+            let asset_key = dict
+                .get_item("asset_key")?
+                .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err("asset_key"))?;
+            dict.set_item(
+                "summary",
+                format!(
+                    "external array {}{} -> assets:{}",
+                    dtype.str()?,
+                    shape.str()?,
+                    asset_key.str()?
+                ),
+            )?;
+        }
+        for (_, item) in dict.iter() {
+            canonicalize_artifact_schema(&item)?;
+        }
+    } else if let Ok(list) = value.cast::<PyList>() {
+        for item in list.iter() {
+            canonicalize_artifact_schema(&item)?;
+        }
+    }
+    Ok(())
 }

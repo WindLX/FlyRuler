@@ -164,9 +164,17 @@ def validate_backend_capabilities(
     """
 
     operations: set[str] = set()
+    visited: set[tuple[str, str]] = set()
 
     def visit(node: PyExprNode, path: str) -> None:
-        if node.kind != "expr":
+        kind = node.kind
+        expr_id = node.expr_id
+        if expr_id is not None:
+            key = (kind, expr_id)
+            if key in visited:
+                return
+            visited.add(key)
+        if kind != "expr":
             if node.expr is not None:
                 visit(node.expr, path)
             for item in node.items or []:
@@ -244,6 +252,7 @@ def validate_backend_capabilities(
                 root_sets["effects"].update(block_slice.effects)
 
     for block in plan.block_programs.values():
+        visited.clear()
         selected_roots = selected.get(block.path)
         if slices is not None and selected_roots is None:
             continue
@@ -295,5 +304,6 @@ def validate_backend_capabilities(
         for name, expression in effects:
             visit(expression, f"{block.path}::{name}")
     for query in jacobian_plans:
+        visited.clear()
         visit(query.expression, query.block_path)
     return frozenset(operations)

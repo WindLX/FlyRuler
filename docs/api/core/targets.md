@@ -4,18 +4,19 @@
 
 ## 公开成员
 
-| 名称                                      | 类型 | 定义位置 |
-| ----------------------------------------- | ---- | -------- |
-| [`torch`](#torch)                         | 属性 | 本页     |
-| [`TorchTarget`](#torchtarget)             | 类   | 本页     |
-| [`numpy`](#numpy)                         | 属性 | 本页     |
-| [`jax`](#jax)                             | 属性 | 本页     |
-| [`casadi`](#casadi)                       | 属性 | 本页     |
-| [`PythonTarget`](#pythontarget)           | 类   | 本页     |
-| [`NativeTarget`](#nativetarget)           | 类   | 本页     |
-| [`NativeBatchTarget`](#nativebatchtarget) | 类   | 本页     |
-| [`CppTarget`](#cpptarget)                 | 类   | 本页     |
-| [`Px4Target`](#px4target)                 | 类   | 本页     |
+| 名称                                        | 类型 | 定义位置 |
+| ------------------------------------------- | ---- | -------- |
+| [`torch`](#torch)                           | 属性 | 本页     |
+| [`TorchTarget`](#torchtarget)               | 类   | 本页     |
+| [`numpy`](#numpy)                           | 属性 | 本页     |
+| [`jax`](#jax)                               | 属性 | 本页     |
+| [`casadi`](#casadi)                         | 属性 | 本页     |
+| [`PythonTarget`](#pythontarget)             | 类   | 本页     |
+| [`NativeBuildOptions`](#nativebuildoptions) | 类   | 本页     |
+| [`NativeTarget`](#nativetarget)             | 类   | 本页     |
+| [`NativeBatchTarget`](#nativebatchtarget)   | 类   | 本页     |
+| [`CppTarget`](#cpptarget)                   | 类   | 本页     |
+| [`Px4Target`](#px4target)                   | 类   | 本页     |
 
 ## 定义
 
@@ -29,7 +30,7 @@ fr.targets.torch
 
 使用 CPU、float32 的 PyTorch 目标；需要安装 torch extra。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:126`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:182`
 
 <a id="torchtarget"></a>
 
@@ -58,7 +59,7 @@ device: str = 'cpu'
 
 该模型的张量设备。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:40`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:43`
 
 <a id="torchtarget-dtype"></a>
 
@@ -70,7 +71,7 @@ dtype: Literal['float32', 'float64'] = 'float32'
 
 该模型的计算精度。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:42`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:45`
 
 <a id="torchtarget-__init__"></a>
 
@@ -82,7 +83,7 @@ def __init__(device: str = 'cpu', dtype: Literal['float32', 'float64'] = 'float3
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:34`
 
 <a id="numpy"></a>
 
@@ -94,7 +95,7 @@ fr.targets.numpy
 
 使用 NumPy 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:119`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:175`
 
 <a id="jax"></a>
 
@@ -106,7 +107,7 @@ fr.targets.jax
 
 使用 JAX 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:121`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:177`
 
 <a id="casadi"></a>
 
@@ -118,7 +119,7 @@ fr.targets.casadi
 
 使用 CasADi 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:123`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:179`
 
 <a id="pythontarget"></a>
 
@@ -146,7 +147,7 @@ backend: Backend[ArrayT]
 
 提供代码生成与运行时数组操作的 backend。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:27`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:30`
 
 <a id="pythontarget-__init__"></a>
 
@@ -158,14 +159,99 @@ def __init__(backend: Backend[ArrayT]) -> None
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:19`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:22`
+
+<a id="nativebuildoptions"></a>
+
+### `NativeBuildOptions`
+
+```python
+class NativeBuildOptions(parallel_jobs: int | None = None, generator: str | None = None, verbose: bool = False, cmake_defines: Mapping[str, str] = dict())
+```
+
+控制 native 的 CMake 配置与构建。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>parallel_jobs</code> | <code>int \| None</code> | <code>None</code> | 构建并发数；None 沿用 CMake 环境或默认值。 |
+| <code>generator</code> | <code>str \| None</code> | <code>None</code> | CMake 生成器；None 沿用环境或 CMake 默认值。 |
+| <code>verbose</code> | <code>bool</code> | <code>False</code> | 是否记录实际编译和链接命令，默认 False。 |
+| <code>cmake_defines</code> | <code>Mapping[str, str]</code> | <code>dict()</code> | CMake 变量名到字符串值的映射，逐项传为 <code>-D</code> 参数。 可设置编译器、flags、LTO 与 toolchain 文件；构建类型由 target 控制。 |
+
+**运算符**
+
+| 运算符              | 方法                  | 说明 |
+| ------------------- | --------------------- | ---- |
+| <code>hash()</code> | <code>**hash**</code> | —    |
+
+<a id="nativebuildoptions-parallel_jobs"></a>
+
+#### `parallel_jobs`
+
+```python
+parallel_jobs: int | None = None
+```
+
+CMake 构建并发数；不影响模型分析或批量运行线程数。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:65`
+
+<a id="nativebuildoptions-generator"></a>
+
+#### `generator`
+
+```python
+generator: str | None = None
+```
+
+CMake 生成器，例如 Ninja 或 Unix Makefiles。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:67`
+
+<a id="nativebuildoptions-verbose"></a>
+
+#### `verbose`
+
+```python
+verbose: bool = False
+```
+
+在构建日志中记录实际编译与链接命令。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:69`
+
+<a id="nativebuildoptions-cmake_defines"></a>
+
+#### `cmake_defines`
+
+```python
+cmake_defines: Mapping[str, str] = field(default_factory=dict)
+```
+
+CMake 配置变量；编译器与 flags 等设置参与 native 缓存键。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:71`
+
+<a id="nativebuildoptions-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(parallel_jobs: int | None = None, generator: str | None = None, verbose: bool = False, cmake_defines: Mapping[str, str] = dict()) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:53`
 
 <a id="nativetarget"></a>
 
 ### `NativeTarget`
 
 ```python
-class NativeTarget(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release')
+class NativeTarget(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions())
 ```
 
 编译生成的标量 native Python 扩展。
@@ -175,6 +261,7 @@ class NativeTarget(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'Mi
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>build_type</code> | <code>Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel']</code> | <code>'Release'</code> | CMake 构建类型，默认为 <code>"Release"</code>。 |
+| <code>build</code> | <code>NativeBuildOptions</code> | <code>NativeBuildOptions()</code> | CMake 配置与构建选项，默认沿用本机环境。 |
 
 <a id="nativetarget-build_type"></a>
 
@@ -186,26 +273,38 @@ build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Relea
 
 CMake 构建类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:58`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:109`
+
+<a id="nativetarget-build"></a>
+
+#### `build`
+
+```python
+build: NativeBuildOptions = field(default_factory=NativeBuildOptions)
+```
+
+CMake 配置与构建选项。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:111`
 
 <a id="nativetarget-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release') -> None
+def __init__(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions()) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:50`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:100`
 
 <a id="nativebatchtarget"></a>
 
 ### `NativeBatchTarget`
 
 ```python
-class NativeBatchTarget(batch_size: int, num_threads: int | None = None, build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release')
+class NativeBatchTarget(batch_size: int, num_threads: int | None = None, build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions())
 ```
 
 编译支持固定批量维度的 native Python 扩展。
@@ -217,6 +316,7 @@ class NativeBatchTarget(batch_size: int, num_threads: int | None = None, build_t
 | <code>batch_size</code> | <code>int</code> | <code>—</code> | 每次调用处理的模型实例数，必须大于零。 |
 | <code>num_threads</code> | <code>int \| None</code> | <code>None</code> | OpenMP 工作线程数；<code>None</code> 使用构建器的默认值。 |
 | <code>build_type</code> | <code>Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel']</code> | <code>'Release'</code> | CMake 构建类型，默认为 <code>"Release"</code>。 |
+| <code>build</code> | <code>NativeBuildOptions</code> | <code>NativeBuildOptions()</code> | CMake 配置与构建选项，默认沿用本机环境。 |
 
 <a id="nativebatchtarget-batch_size"></a>
 
@@ -228,7 +328,7 @@ batch_size: int
 
 每次调用处理的模型实例数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:76`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:130`
 
 <a id="nativebatchtarget-num_threads"></a>
 
@@ -240,7 +340,7 @@ num_threads: int | None = None
 
 OpenMP 工作线程数；`None` 使用构建器的默认值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:78`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:132`
 
 <a id="nativebatchtarget-build_type"></a>
 
@@ -252,19 +352,31 @@ build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Relea
 
 CMake 构建类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:80`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:134`
+
+<a id="nativebatchtarget-build"></a>
+
+#### `build`
+
+```python
+build: NativeBuildOptions = field(default_factory=NativeBuildOptions)
+```
+
+CMake 配置与构建选项。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:136`
 
 <a id="nativebatchtarget-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(batch_size: int, num_threads: int | None = None, build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release') -> None
+def __init__(batch_size: int, num_threads: int | None = None, build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions()) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:66`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:119`
 
 <a id="cpptarget"></a>
 
@@ -292,7 +404,7 @@ project_name: str = 'flyruler_model'
 
 生成工程使用的项目名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:100`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:156`
 
 <a id="cpptarget-__init__"></a>
 
@@ -304,7 +416,7 @@ def __init__(project_name: str = 'flyruler_model') -> None
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:92`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:148`
 
 <a id="px4target"></a>
 
@@ -333,7 +445,7 @@ project_name: str = 'flyruler_model'
 
 工程目录名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:113`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:169`
 
 <a id="px4target-module_name"></a>
 
@@ -345,7 +457,7 @@ module_name: str = 'flyruler_model'
 
 PX4 模块标识。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:115`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:171`
 
 <a id="px4target-__init__"></a>
 
@@ -357,4 +469,4 @@ def __init__(project_name: str = 'flyruler_model', module_name: str = 'flyruler_
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:104`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:160`

@@ -12,6 +12,38 @@
 
 `fr.targets.NativeTarget(build_type="Release")` 描述产物形态，`compiler.convert(model, target=...)` 从已有模型派生新形态；返回的 `NativeModel` 用起来和普通模型一样——`discrete_fn(t, x, xd, u, p)` 的入参已经是宿主 NumPy 数组（先用 `model.to_numpy(...)` 转过去），`scalar.provenance.kind` 是 `TargetKind.NATIVE`。这一步会调用本机 C++ 工具链，示例因此把它放在 `--native` 开关后面。
 
+### CMake 构建设置
+
+让生成 C 与 C++ 包装代码以两个任务并行构建：
+
+```python
+build = fr.targets.NativeBuildOptions(parallel_jobs=2, verbose=True)
+native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
+```
+
+`NativeBatchTarget(batch_size=4, build=build)` 使用相同的构建选项。`parallel_jobs` 控制编译调度，批量目标的 `num_threads` 控制运行期 OpenMP 线程；模型分析与 cubic 融合构图发生在 CMake 之前。
+
+| 设置 | Python 入口 | 环境入口 |
+| --- | --- | --- |
+| 构建类型 | target 的 `build_type`：Debug、Release、RelWithDebInfo、MinSizeRel | target 显式控制 |
+| 编译并发数 | `NativeBuildOptions(parallel_jobs=2)` | `CMAKE_BUILD_PARALLEL_LEVEL` |
+| 构建生成器 | `NativeBuildOptions(generator="Ninja")` | `CMAKE_GENERATOR` |
+| C / C++ 编译器 | `cmake_defines={"CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++"}` | `CC` / `CXX` |
+| Release 优化 flags | `cmake_defines={"CMAKE_C_FLAGS_RELEASE": "-O1 -DNDEBUG", "CMAKE_CXX_FLAGS_RELEASE": "-O1 -DNDEBUG"}` | `CFLAGS` / `CXXFLAGS` 初始化通用 flags |
+| 模块链接 flags | `cmake_defines={"CMAKE_MODULE_LINKER_FLAGS": "…"}` | `LDFLAGS` |
+| 关闭 LTO | `cmake_defines={"CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF"}` | 使用显式配置变量 |
+| 工具链文件 | `cmake_defines={"CMAKE_TOOLCHAIN_FILE": "toolchain.cmake"}` | `CMAKE_TOOLCHAIN_FILE` |
+
+`cmake_defines` 的键是裸变量名，值是字符串，逐项作为独立的 `-D变量=值` 参数传给 CMake；flags 内的空格会保留。显式设置优先于 CMake 的环境初始化。`CMAKE_BUILD_TYPE` 和 `CMAKE_GENERATOR` 分别通过 target 的 `build_type` 与 build 的 `generator` 设置，`Python_EXECUTABLE` 由 FlyRuler 绑定到当前解释器。
+
+需要指定优化等级时，修改对应构建类型的 `CMAKE_C_FLAGS_RELEASE` / `CMAKE_CXX_FLAGS_RELEASE`，因为通用 `CFLAGS="-O1"` 之后还可能叠加 Release 的优化 flags。native 扩展是 CMake MODULE 库，链接 flags 对应 `CMAKE_MODULE_LINKER_FLAGS`。pybind11 默认可能启用 LTO，可以通过 `CMAKE_INTERPROCEDURAL_OPTIMIZATION="OFF"` 关闭。[CMake flags](https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_FLAGS_CONFIG.html)、[pybind11 构建说明](https://pybind11.readthedocs.io/en/stable/compiling.html)
+
+`verbose=True` 在 `ArtifactFile.BUILD_LOG` 中保存实际编译与链接命令；`CompilerSpec(verbosity="debug")` 还会在终端实时输出。`cmake_configure` 与 `cmake_build` 分别计量配置和构建耗时。[CMake 命令说明](https://cmake.org/cmake/help/latest/manual/cmake.1.html)
+
+显式 CMake 变量、生成器、C/C++ 工具身份、编译/链接 flags 等环境输入，以及 toolchain 文件本身的内容摘要进入 native 缓存键。并发数与日志详细程度不区分产物。toolchain 路径相对调用方当前目录解析；若它继续包含其他文件，修改那些间接依赖后使用 `cache_policy="rebuild"`。`Compiler.load()` 恢复已有二进制，不根据构建选项重编译。
+
+cubic 融合节点的临时 CasADi Importer 仍使用独立的 O0 编译设置。`CMAKE_ARGS`、preset 和任意 build-tool 命令参数没有公开入口。
+
 ## 固定批量扩展
 
 批量产物一次推进多份并行状态，适合扫参、蒙特卡洛和批量仿真：

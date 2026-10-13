@@ -33,6 +33,8 @@ PyTorch 是第四个后端，走同一份 IR 与同一条编译流水线，只�
 
 `cache_policy` 决定怎么处理已有产物：`"reuse"` 命中就复用、缺失才编；`"rebuild"` 每次重编；`"readonly"` 只允许复用、缺失即失败；`"off"` 关闭产物缓存。想让 report 更啰嗦，把 `verbosity` 调成 `"detailed"`，编译过程会按阶段打印进度。
 
+`cache_lookup` 的时间包括当前模型 IR 的规范化、内容哈希和实现指纹；`inspection` 是检查信息的组装。一次编译中两者复用同一份规范 IR，命中缓存仍需要计算当前声明的身份。各事件属于总耗时的组成部分，不能再与 `total_seconds` 相加。
+
 ## 保存、检查与恢复产物
 
 编译后的模型可以落盘成一个 artifact，之后再从磁盘恢复：
@@ -42,6 +44,8 @@ PyTorch 是第四个后端，走同一份 IR 与同一条编译流水线，只�
 `compiler.save(model, output_dir=...)` 返回 artifact，`artifact.path` 是落盘位置；`compiler.inspect(path)` 读回元数据，里面记着 `kind`、`backend`、`target`、`batch_size` 与 `settings`；`compiler.load(path, target=...)` 按给定后端把模型恢复出来，返回的 `CompiledModel` 与刚编译出来的用法完全一致。恢复时须指定保存时的后端与目标；不匹配会明确报错，不会重新编译。
 
 `prune_unused` 会随数值设置保存并参与编译产物键；`Compiler.convert` 从 CasADi 模型转换时继承原模型的设置。旧 schema 产物不做兼容推断，加载时报错并要求重新编译。
+
+模型固定后的重复仿真或部署可以直接加载已保存 artifact，省去声明构建和当前 IR 的缓存定位；开发中需要自动识别声明变化时继续使用 `compile`。JAX 的 artifact 保存生成模块，首次显式 JIT 的 tracing、lowering 和 XLA 编译需另行计时。
 
 ## 依赖裁切与优化报告
 

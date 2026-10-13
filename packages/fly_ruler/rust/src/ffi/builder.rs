@@ -494,13 +494,18 @@ impl PyIrBuilder {
     }
 
     /// 直接按规范化 schema 构造 Python dict，跳过 JSON 往返；`include_exprs` 控制是否包含表达式。
-    #[pyo3(signature = (*, include_exprs=true))]
+    #[pyo3(signature = (*, include_exprs=true, canonical=false))]
     fn _artifact_schema<'py>(
         &self,
         py: Python<'py>,
         include_exprs: bool,
+        canonical: bool,
     ) -> PyResult<Bound<'py, PyDict>> {
-        crate::ffi::utils::system_ir_to_artifact_schema(&self.ir, py, include_exprs)
+        let schema = crate::ffi::utils::system_ir_to_artifact_schema(&self.ir, py, include_exprs)?;
+        if canonical {
+            crate::ffi::utils::canonicalize_artifact_schema(schema.as_any())?;
+        }
+        Ok(schema)
     }
 
     /// 当前系统名。

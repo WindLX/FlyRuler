@@ -1847,7 +1847,7 @@ continuous_fn: StepFn[ArrayT]
 
 连续动力学与输出函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:104`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:106`
 
 <a id="runtimefunctions-discrete_fn"></a>
 
@@ -1859,7 +1859,7 @@ discrete_fn: DiscreteFn[ArrayT] | None = None
 
 可选的一步离散更新函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:106`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:108`
 
 <a id="runtimefunctions-constrain_fn"></a>
 
@@ -1871,7 +1871,7 @@ constrain_fn: ConstrainFn[ArrayT] | None = None
 
 可选的状态约束函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:108`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:110`
 
 <a id="runtimefunctions-default_p_fn"></a>
 
@@ -1883,7 +1883,7 @@ default_p_fn: DefaultPFn[ArrayT] | None = None
 
 可选的参数默认值函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:110`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:112`
 
 <a id="runtimefunctions-flow_fn"></a>
 
@@ -1895,7 +1895,7 @@ flow_fn: FlowFn[ArrayT] | None = None
 
 可选的可变时长连续流函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:112`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:114`
 
 <a id="runtimefunctions-__init__"></a>
 
@@ -1907,7 +1907,7 @@ def __init__(continuous_fn: StepFn[ArrayT], discrete_fn: DiscreteFn[ArrayT] | No
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:100`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:102`
 
 <a id="stepfn"></a>
 
@@ -1925,7 +1925,7 @@ class StepFn(Protocol[ArrayT])
 | --------------- | --------------------- | ---- |
 | <code>()</code> | <code>**call**</code> | —    |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:43`
 
 <a id="discretefn"></a>
 
@@ -1943,7 +1943,7 @@ class DiscreteFn(Protocol[ArrayT])
 | --------------- | --------------------- | ---- |
 | <code>()</code> | <code>**call**</code> | —    |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:54`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:56`
 
 <a id="flowfn"></a>
 
@@ -1961,7 +1961,7 @@ class FlowFn(Protocol[ArrayT])
 | --------------- | --------------------- | ---- |
 | <code>()</code> | <code>**call**</code> | —    |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:67`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:69`
 
 <a id="constrainfn"></a>
 
@@ -1979,7 +1979,7 @@ class ConstrainFn(Protocol[ArrayT])
 | --------------- | --------------------- | ---- |
 | <code>()</code> | <code>**call**</code> | —    |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:81`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:83`
 
 <a id="defaultpfn"></a>
 
@@ -1997,7 +1997,7 @@ class DefaultPFn(Protocol[ArrayCovT])
 | --------------- | --------------------- | ---- |
 | <code>()</code> | <code>**call**</code> | —    |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:94`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:96`
 
 <a id="continuousresult"></a>
 
@@ -2019,7 +2019,7 @@ xdot: ArrayT
 
 当前状态的时间导数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:18`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:20`
 
 <a id="continuousresult-xd_next"></a>
 
@@ -2031,7 +2031,7 @@ xd_next: ArrayT
 
 本步计算的下一离散状态。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:20`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:22`
 
 <a id="continuousresult-y"></a>
 
@@ -2043,7 +2043,7 @@ y: ArrayT
 
 当前状态与输入对应的输出。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:22`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:24`
 
 <a id="continuousresult-effects"></a>
 
@@ -2055,9 +2055,9 @@ effects: ArrayT
 
 本步声明的效应值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:24`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:26`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:15`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:17`
 
 <a id="discreteresult"></a>
 
@@ -2079,7 +2079,7 @@ x_next: ArrayT
 
 积分器推进后的连续状态。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:33`
 
 <a id="discreteresult-xd_next"></a>
 
@@ -2091,7 +2091,7 @@ xd_next: ArrayT
 
 本步更新的离散状态。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:35`
 
 <a id="discreteresult-y"></a>
 
@@ -2103,7 +2103,7 @@ y: ArrayT
 
 本步输出。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:35`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:37`
 
 <a id="discreteresult-effects"></a>
 
@@ -2115,16 +2115,16 @@ effects: ArrayT
 
 本步声明的效应值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:39`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:28`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:30`
 
 <a id="casadifunctionset"></a>
 
 ### `CasadiFunctionSet`
 
 ```python
-class CasadiFunctionSet(numeric: RuntimeFunctions[CasadiDMArray], sx: RuntimeFunctions[CasadiSXArray], mx: RuntimeFunctions[CasadiMXArray], continuous: ca.Function, constrain: ca.Function, discrete: ca.Function, flow: ca.Function | None = None)
+class CasadiFunctionSet(numeric: RuntimeFunctions[CasadiDMArray], sx: RuntimeFunctions[CasadiSXArray], mx: RuntimeFunctions[CasadiMXArray], continuous: ca.Function, constrain: ca.Function, discrete: ca.Function, flow: ca.Function | None = None, _analysis: _PythonPlanAnalysis | None = None)
 ```
 
 CasADi 数值函数与 SX/MX 符号函数的并列集合。
@@ -2139,7 +2139,7 @@ numeric: RuntimeFunctions[CasadiDMArray]
 
 接收数值型 CasADi DM 输入的函数集合。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:120`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:122`
 
 <a id="casadifunctionset-sx"></a>
 
@@ -2151,7 +2151,7 @@ sx: RuntimeFunctions[CasadiSXArray]
 
 接收 CasADi SX 符号输入的函数集合。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:122`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:124`
 
 <a id="casadifunctionset-mx"></a>
 
@@ -2163,7 +2163,7 @@ mx: RuntimeFunctions[CasadiMXArray]
 
 接收 CasADi MX 符号输入的函数集合。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:124`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:126`
 
 <a id="casadifunctionset-continuous"></a>
 
@@ -2175,7 +2175,7 @@ continuous: ca.Function
 
 生成的连续动力学 CasADi Function。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:126`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:128`
 
 <a id="casadifunctionset-constrain"></a>
 
@@ -2187,7 +2187,7 @@ constrain: ca.Function
 
 生成的约束 CasADi Function。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:128`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:130`
 
 <a id="casadifunctionset-discrete"></a>
 
@@ -2199,7 +2199,7 @@ discrete: ca.Function
 
 生成的一步离散更新 CasADi Function。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:130`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:132`
 
 <a id="casadifunctionset-flow"></a>
 
@@ -2211,19 +2211,19 @@ flow: ca.Function | None = None
 
 可选的可变时长连续流 CasADi Function。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:132`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:134`
 
 <a id="casadifunctionset-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(numeric: RuntimeFunctions[CasadiDMArray], sx: RuntimeFunctions[CasadiSXArray], mx: RuntimeFunctions[CasadiMXArray], continuous: ca.Function, constrain: ca.Function, discrete: ca.Function, flow: ca.Function | None = None) -> None
+def __init__(numeric: RuntimeFunctions[CasadiDMArray], sx: RuntimeFunctions[CasadiSXArray], mx: RuntimeFunctions[CasadiMXArray], continuous: ca.Function, constrain: ca.Function, discrete: ca.Function, flow: ca.Function | None = None, _analysis: _PythonPlanAnalysis | None = None) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:116`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:118`
 
 <a id="modeldescription"></a>
 

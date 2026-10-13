@@ -22,6 +22,7 @@ import numpy as np
 from ..._core import PyExprNode, get_op_spec
 from ...payloads import PAYLOADS, PayloadRef
 from .expression_program import (
+    ExpressionProgram,
     LoweredAssignment,
     LoweredExpressionProgram,
     LoweredResult,
@@ -293,6 +294,8 @@ class NumPyLikeExpressionLowerer:
         self,
         roots: Sequence[tuple[str, PyExprNode]],
         var_env: dict[str, str],
+        *,
+        program: ExpressionProgram | None = None,
     ) -> LoweredExpressionProgram:
         """把一个 Block phase 的全部根表达式降低为共享 SSA 程序。
 
@@ -303,7 +306,8 @@ class NumPyLikeExpressionLowerer:
         Returns:
             含赋值序列与结果序列的降低后程序。
         """
-        program = build_expression_program(roots)
+        if program is None:
+            program = build_expression_program(roots)
         assignments = tuple(
             LoweredAssignment(
                 name=binding.name,
