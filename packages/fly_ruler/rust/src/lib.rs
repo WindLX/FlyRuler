@@ -27,7 +27,7 @@ mod _core {
     #[pymodule_export]
     use crate::ffi::authoring::{
         PyBlockHandle, PyOpSpec, PyResource, PySignal, PySubsystemHandle, PySystemIr, expr_py,
-        get_op_spec, registered_ops_json,
+        get_op_spec, operator_call, registered_ops_json,
     };
 
     #[pymodule_export]

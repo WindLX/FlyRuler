@@ -155,6 +155,7 @@ fn test_unknown_op_detected() {
                         o.insert(
                             "y".into(),
                             ExprNode::Expr {
+                                call: None,
                                 op: "nonexistent_op".into(),
                                 args: vec![ExprNode::Literal {
                                     dtype: DType::Float,
@@ -290,6 +291,7 @@ fn test_unknown_resource_detected() {
     block.output_exprs.insert(
         "y".into(),
         ExprNode::Expr {
+            call: None,
             op: "resource_call".into(),
             args: vec![scalar_signal("Root.b::u", SignalKind::Input)],
             kwargs: [(
@@ -335,6 +337,7 @@ fn test_known_resource_call_passes() {
     block.output_exprs.insert(
         "y".into(),
         ExprNode::Expr {
+            call: None,
             op: "resource_call".into(),
             args: vec![scalar_signal("Root.b::u", SignalKind::Input)],
             kwargs: [(
@@ -418,6 +421,7 @@ fn test_scalar_times_vector_dim_passes_validation() {
     // Build "expr(mul, [Scalar(), Vector(3)])" WITHOUT pre-set shape —
     // infer_op_dim should correctly compute Vector(3).
     let expr = ExprNode::Expr {
+        call: None,
         op: "mul".into(),
         args: vec![
             ExprNode::Literal {
@@ -476,6 +480,7 @@ fn test_matmul_dim_mismatch_detected() {
     block.output_exprs.insert(
         "y".into(),
         ExprNode::Expr {
+            call: None,
             op: "matmul".into(),
             args: vec![
                 ExprNode::Literal {
@@ -542,6 +547,7 @@ fn test_broadcast_dim_mismatch_detected() {
     block.output_exprs.insert(
         "y".into(),
         ExprNode::Expr {
+            call: None,
             op: "add".into(),
             args: vec![
                 ExprNode::Literal {

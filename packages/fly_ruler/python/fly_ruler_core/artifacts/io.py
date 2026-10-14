@@ -13,6 +13,7 @@ from typing import Literal, cast
 
 from .._core import PyCompiledPlan
 from ..artifacts import Artifact, ArtifactFile, ArtifactInfo
+from ..ops import _requirements, _validate_requirements
 from ..payloads import PAYLOADS
 from ..runtime.batch import BatchModel
 from ..runtime.model import (
@@ -71,6 +72,8 @@ def save_model[ArrayT](
         "so3_integrator": settings.so3_integrator,
         "prune_unused": settings.prune_unused,
     }
+    if inspection._operator_requirements:
+        metadata["operators"] = list(inspection._operator_requirements)
     if isinstance(model, BatchModel):
         metadata["batch_size"] = model.batch_size
     if model.provenance.kind in (TargetKind.NATIVE, TargetKind.NATIVE_BATCH):
@@ -256,6 +259,21 @@ def read_model(path: str | Path) -> ModelArchive:
     plan = PyCompiledPlan.from_artifact_bytes(
         artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
     )
+    requirements = tuple(
+        cast(list[dict[str, object]], artifact.metadata.get("operators", []))
+    )
+    _validate_requirements(requirements)
+    expected_backend = (
+        "casadi" if info.target in ("native", "native_batch") else info.backend
+    )
+    current_requirements = _requirements(
+        plan._operator_calls_json(prune_unused=info.settings.prune_unused),
+        expected_backend,
+    )
+    if current_requirements != requirements:
+        raise ValueError(
+            "Artifact operator requirements do not match its compiled plan"
+        )
     if ArtifactFile.ASSETS in artifact.files:
         PAYLOADS.load(artifact.file(ArtifactFile.ASSETS))
     raw_ir = json.loads(artifact.file(ArtifactFile.SYSTEM_IR).read_text())
@@ -269,6 +287,7 @@ def read_model(path: str | Path) -> ModelArchive:
         source[info.backend] = artifact.file(ArtifactFile.BACKEND_SOURCE).read_text()
     inspection = ModelInspection(
         raw_plan=plan,
+        _operator_requirements=requirements,
         system_ir=cast(dict[str, object], raw_ir),
         sources=source,
         assets=PAYLOADS.collect(

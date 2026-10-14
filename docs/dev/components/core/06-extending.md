@@ -1,19 +1,26 @@
 # 扩展 core
 
-core 的扩展点分布在四层，改动范围差别很大：只有 Python 的块最容易，跨到 Rust 的算子最贵。先按目标选路径，再按清单同步。
+组合已有操作时写 Block；需要原子求值或专用导数时注册用户算子；需要改变编译器语言时才新增 Rust 内建操作。先按职责选择扩展层。
 
 ## 先判断改哪一层
 
 | 目标 | 需要改 | 首先验证 |
 | --- | --- | --- |
 | 新增一个块（组合已有算子） | 只要 Python：写在 `fly_ruler_std` 或你自己的包里，用 `@fr.block` | `just test-python-one tests/std/blocks` 或对应包的测试 |
-| 新增一个符号操作 | Rust IR 与编译器 + 每个后端的 lowering + 能力声明 + `_core.pyi` | `just _test-rust`、`just test-python-one tests/core/codegen` |
+| 定义用户纯函数算子 | 应用中的 `OperatorDefinition`、`BackendImplementation` 与显式 `fr.ops.register` | 跨后端值、导数、保存/新进程加载与修订失效 |
+| 新增一个内建符号操作 | Rust IR 与编译器 + 每个后端的 lowering + 能力声明 + `_core.pyi` | `just _test-rust`、`just test-python-one tests/core/codegen` |
 | 新增一个后端 | `BackendGenerator` 与 `RuntimeOps` 实现，注册成 `Backend` | `just test` |
 | 新增一个编译目标（如新的 native 变体） | `targets.py` + `compiler.py` 的分派与产物落盘 | `just test`、`just test-python-one tests/core/codegen` |
 | 新增数值积分方法 | `integrator/tableau.py` 的 `ButcherTableau` + 注册 | `just test` |
 | 新增资源类型 | `payloads.py` 的载荷处理 + lowering 的固化路径 | `just test`、`just test-python-one tests/core/codegen` |
 
-## 新增一个符号操作
+## 用户算子的通用接入
+
+应用用 `OperatorDefinition` 定义数学契约，显式注册后端工厂，再通过 `fr.math.call` 连接输入；不需要为每个用户算子修改 Rust 内建操作表。原始求值和导数数学属于提供者，core 保持结构化 IR、类型检查、绑定快照与产物身份。
+
+完整数据流、IR/SSA 不变量、四方向中间量复用和缓存恢复见[用户算子实现机制](14-operators.md)。使用步骤和教学源见[用户章节](../../../guide/components/core/08-operators.md)，精确签名见[API](/api/core/ops)。
+
+## 新增一个内建符号操作
 
 按这个顺序做，避免只在一个后端上通过：
 

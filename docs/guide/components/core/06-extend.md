@@ -1,8 +1,10 @@
 # 扩展 core
 
-core 的公开面里留了三处扩展点：自定义后端、自定义运行期数组操作、带类型校验的声明配置。它们都通过公开协议接入，不需要改内核代码，也不需要碰 `fly_ruler_core._core` 里的内部类型。
+core 的公开面支持用户算子、自定义后端、自定义运行期数组操作和带类型校验的声明配置。它们都通过公开协议接入，不需要改内核代码，也不需要碰 `fly_ruler_core._core` 里的内部类型。
 
 对应示例：`packages/fly_ruler/examples/core/extensions.py`（自定义后端）与 `packages/fly_ruler/examples/core/types_contracts.py`（公开类型契约）。
+
+只需要专门求值或自定义导数时，优先注册用户算子，不必实现整个 backend。见[用户算子与自定义导数](08-operators.md)；本章的 backend 协议用于替换整条生成与执行链路。
 
 ## 最小可运行：自定义后端
 

@@ -130,6 +130,7 @@ pub(crate) fn substitute_signal_refs(
             }
         }
         ExprNode::Expr {
+            call,
             op,
             args,
             kwargs,
@@ -137,6 +138,7 @@ pub(crate) fn substitute_signal_refs(
             dtype,
             expr_id,
         } => ExprNode::Expr {
+            call: call.clone(),
             op: op.clone(),
             args: args
                 .iter()
@@ -354,6 +356,7 @@ mod tests {
 
     fn make_expr(op: &str, args: Vec<ExprNode>) -> ExprNode {
         ExprNode::Expr {
+            call: None,
             op: op.to_string(),
             args,
             kwargs: Default::default(),
@@ -432,6 +435,7 @@ mod tests {
     #[test]
     fn test_infer_output_meta_from_expr_shape() {
         let node = ExprNode::Expr {
+            call: None,
             op: "add".to_string(),
             args: vec![],
             kwargs: Default::default(),
@@ -447,6 +451,7 @@ mod tests {
     #[test]
     fn test_infer_output_meta_requires_shape_and_dtype() {
         let node = ExprNode::Expr {
+            call: None,
             op: "add".to_string(),
             args: vec![],
             kwargs: Default::default(),

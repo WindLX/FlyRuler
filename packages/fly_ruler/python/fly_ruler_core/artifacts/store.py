@@ -31,11 +31,12 @@ from .. import _core
 from .._core import PyCompiledPlan, PyIrBuilder
 from ..artifacts import Artifact, ArtifactFile, ArtifactKind
 from ..basic import SO3Integrator
+from ..ops import _fingerprint
 from ..payloads import PAYLOADS
 
 SCHEMA_VERSION = 5
 """artifact 清单的 schema 版本。"""
-PLAN_SCHEMA_VERSION = 6
+PLAN_SCHEMA_VERSION = 7
 """编译计划 artifact 的 schema 版本。"""
 ArrayT = TypeVar("ArrayT")
 """后端数组类型变量。"""
@@ -470,11 +471,15 @@ class _ArtifactStore:
             "jax": "jax",
             "torch": "torch",
         }.get(spec.backend)
+        operator_identity = _fingerprint(source._operator_calls_json(), spec.backend)
+        if operator_identity:
+            backend_paths += (codegen_dir.parent / "ops.py",)
         program_key = self.content_key(
             {
                 "schema": SCHEMA_VERSION,
                 "plan": plan_key,
                 "backend": spec.backend,
+                **({"operators": operator_identity} if operator_identity else {}),
                 "backend_options": spec.backend_options,
                 "backend_library": (
                     importlib.metadata.version(distribution)
@@ -533,6 +538,7 @@ class _ArtifactStore:
         location: ProgramArtifactLocation,
         spec: ProgramArtifactSpec,
         extra_files: Mapping[ArtifactFile, Path] | None = None,
+        operator_requirements: tuple[dict[str, object], ...] = (),
     ) -> Artifact:
         """按依赖顺序发布 system、plan 与 backend 三层 artifact。
 
@@ -682,6 +688,11 @@ class _ArtifactStore:
             kind="program",
             key=location.program_key,
             metadata={
+                **(
+                    {"operators": list(operator_requirements)}
+                    if operator_requirements
+                    else {}
+                ),
                 "backend": spec.backend,
                 "backend_options": spec.backend_options,
                 "backend_library": (

@@ -149,6 +149,7 @@ impl<'a> Expander<'a> {
                 expr_id: expr_id.clone(),
             },
             ExprNode::Expr {
+                call,
                 op,
                 args,
                 kwargs,
@@ -156,6 +157,7 @@ impl<'a> Expander<'a> {
                 dtype,
                 expr_id,
             } => ExprNode::Expr {
+                call: call.clone(),
                 op: op.clone(),
                 args: args
                     .iter()

@@ -11,6 +11,7 @@ Python 字面量（int / float / list / ndarray），返回表达式 `PySignal`�
 
 from __future__ import annotations
 
+import json
 import warnings
 from collections.abc import Sequence
 from math import isfinite
@@ -18,8 +19,9 @@ from math import isfinite
 import numpy as np
 from numpy.typing import ArrayLike
 
-from .._core import PySignal, expr
+from .._core import PySignal, expr, operator_call
 from ..basic import Dimension
+from ..ops import OperatorDefinition, _call_schema
 from ..payloads import DEFAULT_EXTERNALIZE_THRESHOLD
 from .shape import as_signal, normalize_dim
 
@@ -1117,34 +1119,31 @@ class _MathNamespace:
         """
         return expr("ste", forward_value, backward_value)
 
-    def custom_call(
+    def call(
         self,
-        func: object,
-        args: object,
-        kwargs: object | None = None,
-        name: str | None = None,
+        definition: OperatorDefinition,
+        *inputs: _MathOperand,
+        **attributes: object,
     ) -> PySignal:
-        """在声明阶段拒绝自定义 Python 调用。
+        """声明显式注册的用户纯函数算子调用。
 
         Args:
-            func: 被调用的 Python 函数对象。
-            args: 位置参数。
-            kwargs: 关键字参数，默认 `None`。
-            name: 调用名称，默认 `None`。
+            definition: 稳定且已注册的数学定义。
+            inputs: 按定义顺序连接的可求导 Tensor 输入。
+            attributes: 经 schema 校验的静态属性；不参与求导。
 
         Returns:
-            PySignal: 计算结果信号。
+            单个输出信号，形状和类型由定义决定。
 
         Raises:
-            BackendCapabilityError: 函数对象无法持久化进 SystemIR 时抛出。
+            ValueError: 提供者缺失、属性非法或输入元数据不匹配。
+            TypeError: definition 不是 OperatorDefinition，或静态属性值不支持。
         """
-        from ..codegen import BackendCapabilityError
-
-        raise BackendCapabilityError(
-            backend="all",
-            operation="custom_call",
-            path="<declaration>",
-            reason="Python function objects cannot be persisted in SystemIR",
+        if not isinstance(definition, OperatorDefinition):
+            raise TypeError("call requires a registered OperatorDefinition")
+        specification = _call_schema(definition, attributes)
+        return operator_call(
+            json.dumps(specification, sort_keys=True, allow_nan=False), *inputs
         )
 
     # ---- 角度转换 ----

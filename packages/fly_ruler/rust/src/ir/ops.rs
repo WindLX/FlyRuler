@@ -45,6 +45,12 @@ pub struct OpRegistry {
 pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
     let mut reg = OpRegistry::default();
     let specs: &[OpSpec] = &[
+        OpSpec {
+            name: "call",
+            lowering: LoweringKind::Builtin,
+            backend_name: None,
+            arity: (0, None),
+        },
         // ---- Builtins ----
         OpSpec {
             name: "const",
@@ -597,12 +603,6 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             lowering: LoweringKind::Backend,
             backend_name: None,
             arity: (2, Some(2)),
-        },
-        OpSpec {
-            name: "custom_call",
-            lowering: LoweringKind::Backend,
-            backend_name: None,
-            arity: (1, None),
         },
         // ---- Angle ----
         OpSpec {

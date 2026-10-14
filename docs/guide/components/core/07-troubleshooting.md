@@ -16,7 +16,8 @@ core 的错误可以分成三个阶段：声明期（`fr.block` / `fr.system` �
 | `Interpolator values leading dimensions must match grid lengths` | `values` 的前导维度与 `grid_points` 各轴长度不一致 | 网格几维、`values` 前面就写几维 |
 | `Each interpolator grid must be a 1-D array with at least two points` | 网格点写成了标量、空数组或长度 1 | 每个轴的网格点用长度 ≥2 的一维数组 |
 | `Unsupported interpolator method: …` | 选了不支持的插值方式（多维只支持 `"linear"`） | 改成 `"linear"`，或把多维插值拆成多个一维 |
-| `BackendCapabilityError` | 模型里有无法固化进产物的 Python 调用（例如 `fr.math.custom_call`） | 按 `reason` 与 `path` 改写成 core 算子；确实需要运行期 Python 时换成本进程后端 |
+| `BackendCapabilityError` | 目标后端不支持模型中的内建操作 | 按 `reason` 与 `path` 改写表达式或选择支持的后端 |
+| `OperatorError` | 用户算子缺定义、版本、后端能力或实现修订不匹配 | 新进程显式注册相同提供者；修订变化后重新编译 |
 | 声明时形状对不上 | 标量、`(1,)`、`(2,)` 混用；向量的维度必须显式 | 统一写元组；一维量可用整数简写 |
 | 端口没接上 | 输入端口未连接，或连接的两端形状不一致 | 用 `>>` 明确连接；对照 `model.x.keys` / `model.u.keys` 检查路径 |
 

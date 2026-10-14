@@ -6,6 +6,8 @@
 
 /// 对反序列化后的 `SystemIR` 做静态分析。
 pub mod analysis;
+/// 用户纯函数调用的数学契约。
+pub mod call;
 /// 表达式节点 `ExprNode` 与索引项。
 pub mod expr;
 /// 块接口元数据类型（端口、维度、dtype）。

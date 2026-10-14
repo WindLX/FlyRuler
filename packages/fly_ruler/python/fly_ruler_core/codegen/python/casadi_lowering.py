@@ -8,6 +8,7 @@ CasADi 刻意与 NumPy/JAX lowerer 分开：它的矩阵按列主序存储，拼
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from math import prod
 from typing import cast
@@ -472,6 +473,18 @@ class CasADiExpressionLowerer:
             return self.reshape_storage(
                 value, repr(tuple(int(size) for size in target_shape))
             )
+
+        if op == "call":
+            from ...ops import _call_key
+
+            if node.call_json is None:
+                raise ValueError("User call is missing its specification")
+            specification = cast(dict[str, object], json.loads(node.call_json))
+            key = _call_key(specification)
+            arguments = ", ".join(
+                self.lower_expr(arg, var_env, references) for arg in node.args or []
+            )
+            return f"_CALLS[{key!r}]({arguments})"
 
         # --- resource_call（资源调用）---
         if op == "resource_call":

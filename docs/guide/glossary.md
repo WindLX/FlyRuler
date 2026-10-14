@@ -10,6 +10,7 @@
 | 运行期 | runtime | 调用编译产出的执行函数、逐步推进状态的阶段。 | [声明式建模](concepts/modeling.md) |
 | 块 | Block | 用 `@fr.block` 描述的可复用单元，拥有自己的状态、参数与输入输出。 | [声明式建模](concepts/modeling.md) |
 | 系统 | System | 用 `@fr.system` 描述的组合单元，实例化块、连接端口并导出输出。 | [声明式建模](concepts/modeling.md) |
+| 用户算子 | user-defined operator、call | 用稳定数学定义和显式后端提供者接入 IR 的纯函数，其求值与导数规则由提供者实现。 | [用户算子](components/core/08-operators.md) |
 | 信号 | Signal、PySignal | 声明期表示一个物理量的对象，参与符号表达式，携带完整路径。 | [声明式建模](concepts/modeling.md) |
 | 多线性插值 | multilinear interpolation | 在各轴相邻节点围成的胞内，按各轴线性权重的乘积组合角点值的插值方法。 | [查表与自动微分](components/core/02-expressions.md#查表与自动微分) |
 | 插值胞 | interpolation cell | 每个坐标轴上一对相邻节点共同围成的网格区域。 | [查表与自动微分](components/core/02-expressions.md#查表与自动微分) |

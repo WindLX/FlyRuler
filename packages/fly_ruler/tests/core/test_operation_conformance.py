@@ -875,16 +875,15 @@ def test_registered_operations_have_an_explicit_conformance_home() -> None:
         "polyval",
         "stop_gradient",
         "ste",
-        "custom_call",
+        "call",
         "resource_call",
     }
     assert registered == covered
 
 
-def test_operations_without_portable_semantics_fail_explicitly() -> None:
-    with pytest.raises(BackendCapabilityError) as custom_error:
-        fr.math.custom_call(object(), ())
-    assert custom_error.value.operation == "custom_call"
+def test_call_rejects_python_objects_without_registered_definition() -> None:
+    with pytest.raises(TypeError, match="registered OperatorDefinition"):
+        fr.math.call(object())  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(

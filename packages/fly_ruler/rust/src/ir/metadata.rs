@@ -63,11 +63,28 @@ pub fn infer_expr_meta(node: &ExprNode) -> Result<Option<ExprMetadata>, Metadata
             op,
             args,
             kwargs,
+            call,
             shape,
             dtype,
             ..
         } => {
-            let inferred = infer_operation_meta(op, args, kwargs)?;
+            let inferred = if op == "call" {
+                let call = call
+                    .as_deref()
+                    .ok_or_else(|| MetadataError::new(op, "missing operator definition"))?;
+                if !kwargs.is_empty() {
+                    return Err(MetadataError::new(op, "call attributes must be static"));
+                }
+                Some(infer_call_meta(call, args)?)
+            } else {
+                if call.is_some() {
+                    return Err(MetadataError::new(
+                        op,
+                        "operator definition on a non-call expression",
+                    ));
+                }
+                infer_operation_meta(op, args, kwargs)?
+            };
             match (shape, dtype, inferred) {
                 (Some(dim), Some(dtype), Some(expected))
                     if *dim != expected.dim || *dtype != expected.dtype =>
@@ -218,10 +235,6 @@ pub fn infer_operation_meta(
         "update_at" | "add_at" => unary().map(Some),
         "polyval" => required_meta(op, args.get(1), "evaluation points").map(Some),
         "resource_call" => required_meta(op, kwargs.get("resource"), "resource output").map(Some),
-        "custom_call" => Err(MetadataError::new(
-            op,
-            "cannot persist a Python function object in SystemIR",
-        )),
         "squeeze" => {
             let source = unary()?;
             let axis = literal_optional_axis(op, kwargs.get("axis"))?;
@@ -747,6 +760,7 @@ mod tests {
     #[test]
     fn time_builtin_infers_float_scalar() {
         let node = ExprNode::Expr {
+            call: None,
             op: "time".to_string(),
             args: Vec::new(),
             kwargs: HashMap::new(),
@@ -758,4 +772,48 @@ mod tests {
         assert_eq!(meta.dim, Dimension::Scalar());
         assert_eq!(meta.dtype, DType::Float);
     }
+}
+
+/// 声明和编译共用的用户调用规格校验。
+pub fn infer_call_meta(
+    call: &super::call::OperatorCall,
+    args: &[ExprNode],
+) -> Result<ExprMetadata, MetadataError> {
+    call.validate()
+        .map_err(|reason| MetadataError::new("call", reason))?;
+    if args.len() != call.definition.inputs.len() {
+        return Err(MetadataError::new(
+            "call",
+            format!(
+                "{} expects {} inputs, got {}",
+                call.definition.id,
+                call.definition.inputs.len(),
+                args.len()
+            ),
+        ));
+    }
+    for (index, (arg, spec)) in args.iter().zip(&call.definition.inputs).enumerate() {
+        let actual = infer_expr_meta(arg)?
+            .ok_or_else(|| MetadataError::new("call", "input metadata unavailable"))?;
+        let dim = spec
+            .dimension()
+            .map_err(|reason| MetadataError::new("call", reason))?;
+        if actual.dim != dim || actual.dtype != spec.dtype {
+            return Err(MetadataError::new(
+                "call",
+                format!(
+                    "{} input {index}: expected {:?}/{:?}, got {:?}/{:?}",
+                    call.definition.id, dim, spec.dtype, actual.dim, actual.dtype
+                ),
+            ));
+        }
+    }
+    Ok(ExprMetadata {
+        dim: call
+            .definition
+            .output
+            .dimension()
+            .map_err(|reason| MetadataError::new("call", reason))?,
+        dtype: call.definition.output.dtype,
+    })
 }

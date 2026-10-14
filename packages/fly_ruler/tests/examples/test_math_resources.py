@@ -10,7 +10,6 @@ from pathlib import Path
 import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core.codegen import BackendCapabilityError
 
 EXAMPLES = Path(__file__).parents[2] / "examples" / "core"
 
@@ -163,6 +162,6 @@ def test_interpolator_rejects_output_dimension_mismatch() -> None:
         InvalidInterpolatorSystem.build("Invalid")
 
 
-def test_custom_call_is_rejected_during_declaration() -> None:
-    with pytest.raises(BackendCapabilityError, match="cannot be persisted"):
-        fr.math.custom_call(lambda value: value, [1.0])
+def test_call_rejects_arbitrary_python_functions() -> None:
+    with pytest.raises(TypeError, match="registered OperatorDefinition"):
+        fr.math.call(lambda value: value, 1.0)  # type: ignore[arg-type]

@@ -85,6 +85,7 @@ mod tests {
 
     fn make_expr(op: &str, args: Vec<ExprNode>) -> ExprNode {
         ExprNode::Expr {
+            call: None,
             op: op.to_string(),
             args,
             kwargs: Default::default(),

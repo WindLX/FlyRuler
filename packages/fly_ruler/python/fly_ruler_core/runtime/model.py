@@ -233,6 +233,8 @@ class ModelInspection:
     runtime_files: Mapping[ArtifactFile, Path] = field(default_factory=dict)
     """运行模块及布局文件；没有落盘文件时为空映射。"""
 
+    _operator_requirements: tuple[dict[str, object], ...] = ()
+
     def __post_init__(self) -> None:
         object.__setattr__(self, "system_ir", MappingProxyType(dict(self.system_ir)))
         object.__setattr__(self, "sources", MappingProxyType(dict(self.sources)))

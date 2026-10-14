@@ -32,6 +32,7 @@ _DECLARED_OPERATIONS = frozenset(
         "atan",
         "atan2",
         "atanh",
+        "call",
         "ceil",
         "clip",
         "concatenate",
@@ -39,7 +40,6 @@ _DECLARED_OPERATIONS = frozenset(
         "cos",
         "cosh",
         "cross",
-        "custom_call",
         "degrees",
         "det",
         "dot",
@@ -115,17 +115,10 @@ _DECLARED_OPERATIONS = frozenset(
 )
 
 _UNSUPPORTED: dict[PythonBackendName, dict[str, str]] = {
-    "numpy": {
-        "custom_call": "Python function objects cannot be persisted in SystemIR",
-    },
-    "jax": {
-        "custom_call": "Python function objects cannot be persisted in SystemIR",
-    },
-    "torch": {
-        "custom_call": "Python function objects cannot be persisted in SystemIR",
-    },
+    "numpy": {},
+    "jax": {},
+    "torch": {},
     "casadi": {
-        "custom_call": "Python function objects cannot be persisted in SystemIR",
         "argmax": "CasADi SX has no argmax operation with NumPy semantics",
         "argmin": "CasADi SX has no argmin operation with NumPy semantics",
         "stop_gradient": "CasADi stop_diff is unavailable for SX expressions",

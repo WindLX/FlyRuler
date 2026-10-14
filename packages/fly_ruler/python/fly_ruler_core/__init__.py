@@ -4,7 +4,7 @@ Signal-first 公共 API：`@fr.block` / `@fr.system` 加表达式 IR，经
 `PyIrBuilder` 由 `Compiler.compile()` 编译为后端模型。
 """
 
-from . import backends, targets
+from . import backends, ops, targets
 from ._core import (
     PyBlockHandle as BlockHandle,
 )
@@ -94,6 +94,7 @@ __all__ = [
     "configure_jax_runtime",
     "backends",
     "targets",
+    "ops",
     # 构建器
     "PyIrBuilder",
     # 信号优先的公开 API

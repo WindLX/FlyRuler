@@ -4,8 +4,8 @@
 默认只生成源码并打印产物清单；``--build-cpp`` 额外调用 CMake 配置并构建，
 ``--px4-root`` 在指定 PX4-Autopilot checkout 中执行 SITL 构建。
 预期：打印 CasADi 后端程序信息、C++ 与 PX4 工程的文件清单和构建提示，
-最后打印一条 ``flyruler.codegen.backend_capability`` 能力错误（自定义回调无法
-写入 SystemIR），退出码为 0。
+最后打印一条 ``flyruler.codegen.backend_capability`` 能力错误（CasADi 不支持
+stop_gradient），退出码为 0。
 """
 
 from __future__ import annotations
@@ -150,16 +150,12 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
             check=True,
         )
 
-    # 下面演示受支持的边界：普通 Python 函数无法持久化进 SystemIR。
-    def custom_transform(value: float) -> float:
-        return value
-
+    # 后端能力具有明确边界；CasADi SX 不支持 stop_gradient。
     @fr.block
     def UnsupportedCallBlock() -> None:
-        """展示不可持久化 Python 函数在声明阶段的具体错误。"""
+        """展示声明有效、目标后端不支持的操作错误。"""
         input_signal = fr.input("input", (1,))
-        # custom_call 只能搬运 IR 表达式，闭包或外部函数会在 build 时被拒绝。
-        result = fr.math.custom_call(custom_transform, [input_signal])
+        result = fr.math.stop_gradient(input_signal)
         fr.output("output", result)
 
     @fr.system
@@ -172,7 +168,9 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     try:
         # #region 05-codegen-3
         # 这一步预期抛出 BackendCapabilityError，属于演示内容而不是失败。
-        UnsupportedCallSystem.build("unsupported")
+        compiler.compile(
+            UnsupportedCallSystem.build("unsupported"), target=fr.targets.casadi
+        )
     except BackendCapabilityError as error:
         # 结构化错误带有 code/backend/operation/path/reason，便于定位到具体声明。
         print(
@@ -181,8 +179,7 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
         )
     else:
         # #endregion 05-codegen-3
-        # 若没有报错，说明能力检查漏掉了 custom_call，需要立刻暴露出来。
-        raise RuntimeError("custom_call unexpectedly entered the persistent SystemIR")
+        raise RuntimeError("CasADi unexpectedly accepted stop_gradient")
 
 
 def main() -> None:

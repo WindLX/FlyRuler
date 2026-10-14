@@ -134,6 +134,19 @@ impl From<&IndexItem> for PyIndexItem {
 
 #[pymethods]
 impl PyExprNode {
+    /// 用户调用的 JSON 规格，普通节点为 None。
+    #[getter]
+    pub fn call_json(&self) -> PyResult<Option<String>> {
+        match &self.inner {
+            ExprNode::Expr {
+                call: Some(call), ..
+            } => serde_json::to_string(call)
+                .map(Some)
+                .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string())),
+            _ => Ok(None),
+        }
+    }
+
     /// 节点种类：`list`、`index`、`expr`、`signal`、`literal` 或 `resource`。
     #[getter]
     pub fn kind(&self) -> &'static str {
@@ -647,7 +660,7 @@ pub struct PyCompiledPlan {
     inner: CompiledPlan,
 }
 
-const COMPILED_PLAN_SCHEMA_VERSION: u32 = 8;
+const COMPILED_PLAN_SCHEMA_VERSION: u32 = 9;
 const COMPILED_PLAN_RECURSION_LIMIT: usize = 2048;
 
 #[derive(Serialize, Deserialize)]
@@ -745,6 +758,14 @@ mod compiled_plan_schema_tests {
 
 #[pymethods]
 impl PyCompiledPlan {
+    /// 按当前切片返回保留的用户算子调用，供后端绑定和产物身份使用。
+    #[pyo3(signature = (*, prune_unused=true))]
+    fn _operator_calls_json(&self, prune_unused: bool) -> PyResult<String> {
+        let result = self.inner.operator_calls(prune_unused);
+        serde_json::to_string(&result)
+            .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))
+    }
+
     /// 把完整编译产物序列化为带版本号的 zstd 载荷。
     pub fn to_artifact_bytes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let envelope = CompiledPlanEnvelope {

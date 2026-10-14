@@ -181,6 +181,10 @@ export default defineConfig({
                 },
                 { text: "扩展 core", link: "/guide/components/core/06-extend" },
                 {
+                  text: "用户算子与自定义导数",
+                  link: "/guide/components/core/08-operators",
+                },
+                {
                   text: "排障",
                   link: "/guide/components/core/07-troubleshooting",
                 },
@@ -519,6 +523,10 @@ export default defineConfig({
                     {
                       text: "插值性能基准",
                       link: "/dev/components/core/13-interpolation-benchmarks",
+                    },
+                    {
+                      text: "用户算子的 IR 与后端绑定",
+                      link: "/dev/components/core/14-operators",
                     },
                   ],
                 },

@@ -26,6 +26,7 @@ from ..._core import (
     PyVectorLayout,
 )
 from ...basic import SO3Integrator
+from ...ops import _bind_calls
 from ...payloads import PAYLOADS
 from ...runtime.backend import CasadiDMArray
 from ...runtime.functions import (
@@ -375,6 +376,7 @@ class _PythonModuleGenerator[ArrayT]:
         return render(
             "module.py.jinja2",
             backend=self.name,
+            operator_requirements=repr(analysis.operator_requirements),
             imports=imports,
             torch_device=repr(self.device),
             torch_dtype=self._torch_dtype_expr,
@@ -496,6 +498,10 @@ class _PythonModuleGenerator[ArrayT]:
         namespace: dict[str, object] = {"_EXTERNAL_PAYLOADS": payload_arrays}
         exec(compile(source_code, "<generated_fly_ruler>", "exec"), namespace)
 
+        requirements = cast(
+            tuple[dict[str, object], ...], namespace.get("_OPERATOR_REQUIREMENTS", ())
+        )
+        namespace["_CALLS"] = _bind_calls(requirements)
         continuous_fn = namespace.get("continuous_fn")
         if continuous_fn is None:
             raise RuntimeError("Generated code did not define continuous_fn")
@@ -534,6 +540,7 @@ class _PythonModuleGenerator[ArrayT]:
             runtime_functions=runtime_functions,
             casadi_functions=casadi_functions,
             flow_nonzero_fn=flow_nonzero_fn,
+            _operator_requirements=requirements,
         )
 
     # =========================================================================

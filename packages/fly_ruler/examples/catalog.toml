@@ -739,7 +739,6 @@ objects = [
   "fly_ruler_core.math.cos",
   "fly_ruler_core.math.cosh",
   "fly_ruler_core.math.cross",
-  "fly_ruler_core.math.custom_call",
   "fly_ruler_core.math.degrees",
   "fly_ruler_core.math.det",
   "fly_ruler_core.math.dot",
@@ -1528,4 +1527,49 @@ objects = [
   "fly_ruler_core.backends.torch",
   "fly_ruler_std.runtime.env.TorchEnv",
   "fly_ruler_std.runtime.env.TorchVectorizedEnv",
+]
+
+[[topic]]
+id = "core.operators"
+title = "用户算子与自定义导数"
+stage = "扩展"
+level = "进阶"
+contract = "显式注册数学定义及四后端实现，通过持久化call连接输入，导数由用户实现提供。"
+acceptance = "executable"
+evidence = ["packages/fly_ruler/examples/core/operators.py", "packages/fly_ruler/tests/core/test_operator_call.py"]
+scenarios = ["core/operators.py::main"]
+checks = ["tests/core/test_operator_call.py", "tests/examples/test_execution_topics.py"]
+objects = [
+  "fly_ruler_core.math.call",
+  "fly_ruler_core.ops.AttributeSpec",
+  "fly_ruler_core.ops.AttributeSpec.default",
+  "fly_ruler_core.ops.AttributeSpec.kind",
+  "fly_ruler_core.ops.AttributeSpec.maximum",
+  "fly_ruler_core.ops.AttributeSpec.minimum",
+  "fly_ruler_core.ops.BackendImplementation",
+  "fly_ruler_core.ops.BackendImplementation.capabilities",
+  "fly_ruler_core.ops.BackendImplementation.factory",
+  "fly_ruler_core.ops.BackendImplementation.max_derivative_order",
+  "fly_ruler_core.ops.BackendImplementation.revision",
+  "fly_ruler_core.ops.OperatorBackend",
+  "fly_ruler_core.ops.OperatorCapability",
+  "fly_ruler_core.ops.OperatorDefinition",
+  "fly_ruler_core.ops.OperatorDefinition.attributes",
+  "fly_ruler_core.ops.OperatorDefinition.contract",
+  "fly_ruler_core.ops.OperatorDefinition.id",
+  "fly_ruler_core.ops.OperatorDefinition.inputs",
+  "fly_ruler_core.ops.OperatorDefinition.output",
+  "fly_ruler_core.ops.OperatorDefinition.version",
+  "fly_ruler_core.ops.OperatorError",
+  "fly_ruler_core.ops.OperatorError.backend",
+  "fly_ruler_core.ops.OperatorError.capability",
+  "fly_ruler_core.ops.OperatorError.code",
+  "fly_ruler_core.ops.OperatorError.operator_id",
+  "fly_ruler_core.ops.OperatorError.path",
+  "fly_ruler_core.ops.OperatorFunction",
+  "fly_ruler_core.ops.StaticValue",
+  "fly_ruler_core.ops.TensorSpec",
+  "fly_ruler_core.ops.TensorSpec.dtype",
+  "fly_ruler_core.ops.TensorSpec.shape",
+  "fly_ruler_core.ops.register",
 ]

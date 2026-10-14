@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from ..._core import PyCompiledPlan, PyExprNode, PyJacobianPlan
+from ...ops import _requirements
 from ..capabilities import PythonBackendName, validate_backend_capabilities
 from ..program import ResourceMap
 from ..resources import resource_map_from_plan
@@ -20,6 +21,7 @@ class _PythonPlanAnalysis:
     operations: frozenset[str]
     resource_map: ResourceMap
     jacobian_plans: list[PyJacobianPlan]
+    operator_requirements: tuple[dict[str, object], ...] = ()
     programs: dict[tuple[str, str, str], ExpressionProgram] = field(
         default_factory=dict
     )
@@ -160,5 +162,11 @@ def analyze_plan(
         }
 
     return _PythonPlanAnalysis(
-        plan, backend, prune_unused, operations, resource_map, jacobian_plans
+        plan,
+        backend,
+        prune_unused,
+        operations,
+        resource_map,
+        jacobian_plans,
+        _requirements(plan._operator_calls_json(prune_unused=prune_unused), backend),
     )

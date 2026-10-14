@@ -363,6 +363,7 @@ class Compiler:
                             RuntimeFunctions[ArrayT], functions.numeric
                         ),
                         casadi_functions=functions,
+                        _operator_requirements=restored_program._operator_requirements,
                     )
                 else:
                     program = backend.create_codegen().restore(
@@ -434,6 +435,7 @@ class Compiler:
                                     RuntimeFunctions[ArrayT], functions.numeric
                                 ),
                                 casadi_functions=functions,
+                                _operator_requirements=restored_program._operator_requirements,
                             )
                         else:
                             program = backend.create_codegen().restore(
@@ -508,6 +510,7 @@ class Compiler:
                             location=location,
                             spec=artifact_spec,
                             extra_files=extra_files,
+                            operator_requirements=program._operator_requirements,
                         )
                         reporter.event(
                             "artifact", "completed", message=str(artifact.path)
@@ -561,6 +564,7 @@ class Compiler:
         started = perf_counter()
         inspection = ModelInspection(
             raw_plan=plan,
+            _operator_requirements=program._operator_requirements,
             system_ir=(
                 location.system_ir
                 if location is not None
@@ -633,6 +637,7 @@ class Compiler:
             settings=build.settings,
             upstream=build.artifact,
             target=target,
+            operator_requirements=build.inspect._operator_requirements,
         )
         inspection = replace(build.inspect, runtime_files=native.runtime_files)
         provenance_kind = (
@@ -715,6 +720,7 @@ class Compiler:
             settings=model.settings,
             upstream=model.artifact,
             target=target,
+            operator_requirements=model.inspect._operator_requirements,
         )
         inspection = replace(model.inspect, runtime_files=native.runtime_files)
         provenance = TargetProvenance(
@@ -778,6 +784,7 @@ class Compiler:
         settings: NumericalSettings,
         upstream: Artifact | None,
         target: NativeTarget | NativeBatchTarget,
+        operator_requirements: tuple[dict[str, object], ...],
     ) -> _NativeBuild:
         import pybind11
 
@@ -790,8 +797,10 @@ class Compiler:
             native_target_name,
             native_target_num_threads,
         )
+        from ..ops import _validate_requirements
         from ..runtime.native import load_native_functions
 
+        _validate_requirements(operator_requirements, codegen=True)
         spec = self.spec
         mode = native_target_name(target)
         batch_size = native_target_batch_size(target)
@@ -813,6 +822,11 @@ class Compiler:
         toolchain = native_toolchain_info(target.build)
         native_key = store.content_key(
             {
+                **(
+                    {"operators": list(operator_requirements)}
+                    if operator_requirements
+                    else {}
+                ),
                 "program": upstream_key,
                 "target": mode,
                 "batch_size": batch_size,
@@ -951,6 +965,11 @@ class Compiler:
                 kind="native",
                 key=native_key,
                 metadata={
+                    **(
+                        {"operators": list(operator_requirements)}
+                        if operator_requirements
+                        else {}
+                    ),
                     "module_name": module_name,
                     "backend": "numpy",
                     "target": mode,
@@ -1024,8 +1043,10 @@ class Compiler:
             settings = build.settings
             upstream = build.artifact
             plan = build.inspect.raw_plan
+            operator_requirements = build.inspect._operator_requirements
         else:
             plan = source.inspect.raw_plan
+            operator_requirements = source.inspect._operator_requirements
             function_set = source.function_set
             description = source.description
             settings = source.settings
@@ -1037,6 +1058,7 @@ class Compiler:
             upstream,
             target,
             output_dir,
+            operator_requirements=operator_requirements,
             overwrite=overwrite,
             artifact_dir=self.spec.artifact_dir,
             plan=plan,

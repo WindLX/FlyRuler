@@ -66,6 +66,89 @@ pub struct CompiledPlan {
 }
 
 impl CompiledPlan {
+    /// 收集当前执行切片所需的用户算子及系统 Jacobian 的导数需求。
+    pub(crate) fn operator_calls(&self, prune_unused: bool) -> Vec<crate::ir::call::CallSite> {
+        use crate::ir::call::collect_calls;
+        let plan = self;
+        let mut result = Vec::new();
+        let mut blocks: Vec<_> = plan.block_programs.iter().collect();
+        blocks.sort_by_key(|(path, _)| *path);
+        for (path, block) in blocks {
+            let selected: Vec<_> = [
+                &plan.execution_slices.continuous,
+                &plan.execution_slices.constraint,
+            ]
+            .iter()
+            .flat_map(|slice| &slice.blocks)
+            .filter(|slice| &slice.block_path == path)
+            .collect();
+            if prune_unused && selected.is_empty() {
+                continue;
+            }
+            let mut seen = std::collections::HashSet::new();
+            for (expressions, names) in [
+                (
+                    &block.state_outputs,
+                    selected
+                        .iter()
+                        .flat_map(|b| b.state_outputs.iter())
+                        .collect::<std::collections::BTreeSet<_>>(),
+                ),
+                (
+                    &block.input_outputs,
+                    selected
+                        .iter()
+                        .flat_map(|b| b.input_outputs.iter())
+                        .collect(),
+                ),
+                (
+                    &block.dynamics,
+                    selected.iter().flat_map(|b| b.dynamics.iter()).collect(),
+                ),
+                (
+                    &block.next_step,
+                    selected.iter().flat_map(|b| b.next_step.iter()).collect(),
+                ),
+                (
+                    &block.constraints,
+                    selected.iter().flat_map(|b| b.constraints.iter()).collect(),
+                ),
+                (
+                    &block.effects,
+                    selected.iter().flat_map(|b| b.effects.iter()).collect(),
+                ),
+            ] {
+                let mut roots: Vec<_> = expressions.iter().collect();
+                roots.sort_by_key(|(name, _)| *name);
+                for (name, expr) in roots {
+                    if !prune_unused || names.contains(name) {
+                        collect_calls(expr, &format!("{path}::{name}"), 0, &mut seen, &mut result);
+                    }
+                }
+            }
+        }
+        for query in &plan.jacobian_plans {
+            let path = &query.request.block_path;
+            let live = [
+                &plan.execution_slices.continuous,
+                &plan.execution_slices.constraint,
+            ]
+            .iter()
+            .flat_map(|slice| &slice.blocks)
+            .any(|block| &block.block_path == path && block.input_outputs.contains("value"));
+            if !prune_unused || live {
+                collect_calls(
+                    &query.expression,
+                    path,
+                    1,
+                    &mut std::collections::HashSet::new(),
+                    &mut result,
+                );
+            }
+        }
+        result
+    }
+
     /// 是否存在错误级别的诊断。
     pub(crate) fn has_errors(&self) -> bool {
         self.diagnostics

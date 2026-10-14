@@ -310,6 +310,10 @@ class PyIrBuilder:
         """
         ...
 
+    def _operator_calls_json(self) -> str:
+        """返回用户调用描述，不包含实现。"""
+        ...
+
     def _artifact_schema(
         self, *, include_exprs: bool = True, canonical: bool = False
     ) -> dict[str, Any]:
@@ -830,6 +834,11 @@ class PyPortMetadata:
 
 class PyExprNode:
     """表达式树的只读节点视图，用于检查块程序的符号结构。"""
+
+    @property
+    def call_json(self) -> str | None:
+        """用户调用规格的 JSON；普通表达式为 None。"""
+        ...
 
     @property
     def kind(self) -> str:
@@ -1675,6 +1684,10 @@ class PyVariableSpacePlan:
 # ===================== Compiler 类 =====================
 
 class PyCompiledPlan:
+    def _operator_calls_json(self, *, prune_unused: bool = True) -> str:
+        """返回当前计划的保留用户调用。"""
+        ...
+
     """编译器产出的完整计划：调度、布局、块程序、雅可比与诊断。"""
 
     def to_artifact_bytes(self) -> bytes:
@@ -1968,4 +1981,8 @@ def raise_missing_next_state_error(block_path: str, port_name: str) -> NoReturn:
     Raises:
         ValueError: 恒被抛出，提示 `compute_next_step()` 未返回该状态。
     """
+    ...
+
+def operator_call(call_json: str, *args: object) -> PySignal:
+    """按可序列化契约构造用户调用，并在 Rust 中校验元数据。"""
     ...

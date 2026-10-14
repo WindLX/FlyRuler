@@ -381,15 +381,6 @@ class _NumpyMiniBackend:
         return np.asarray(x, dtype=float)
 
     @staticmethod
-    def custom_call(
-        func: Any,
-        args: list[np.ndarray],
-        kwargs: dict[str, Any] | None = None,
-        name: str | None = None,
-    ) -> list[np.ndarray]:
-        return list(func(*args, **(kwargs or {})))
-
-    @staticmethod
     def create_interpolator(
         grid_points: list[np.ndarray],
         values: np.ndarray,

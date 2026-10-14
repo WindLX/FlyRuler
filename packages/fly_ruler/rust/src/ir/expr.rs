@@ -46,6 +46,9 @@ pub enum ExprNode {
     },
     #[serde(rename = "expr")]
     Expr {
+        /// 通用用户调用的数学定义和静态属性，普通算子不携带此字段。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        call: Option<Box<super::call::OperatorCall>>,
         op: String,
         #[serde(default)]
         args: Vec<ExprNode>,

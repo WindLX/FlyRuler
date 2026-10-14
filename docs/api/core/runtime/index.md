@@ -337,7 +337,7 @@ optimization: OptimizationReport
 
 返回只读依赖裁切报告；统计按表达式根计数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:270`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:272`
 
 <a id="compiledmodel-functions"></a>
 
@@ -349,7 +349,7 @@ functions: RuntimeFunctions[ArrayT]
 
 当前 backend 上的连续、离散、约束与默认参数函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:276`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:278`
 
 <a id="compiledmodel-description"></a>
 
@@ -361,7 +361,7 @@ description: ModelDescription
 
 模型路径、执行顺序与向量布局描述。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:279`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:281`
 
 <a id="compiledmodel-inspect"></a>
 
@@ -373,7 +373,7 @@ inspect: ModelInspection
 
 IR、生成源码、资源与运行文件的检查视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:282`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:284`
 
 <a id="compiledmodel-provenance"></a>
 
@@ -385,7 +385,7 @@ provenance: TargetProvenance
 
 目标类别、backend 与缓存身份。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:285`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:287`
 
 <a id="compiledmodel-settings"></a>
 
@@ -397,7 +397,7 @@ settings: NumericalSettings
 
 积分器、步长与 SO(3) 积分设置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:288`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:290`
 
 <a id="compiledmodel-backend"></a>
 
@@ -409,7 +409,7 @@ backend: Backend[ArrayT]
 
 负责数组构造、扁平化与宿主转换的后端实现。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:291`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:293`
 
 <a id="compiledmodel-artifact"></a>
 
@@ -421,7 +421,7 @@ artifact: Artifact | None = None
 
 编译产物的来源信息，没有持久化产物时为 `None`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:294`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:296`
 
 <a id="compiledmodel-compilation_report"></a>
 
@@ -433,7 +433,7 @@ compilation_report: CompilationReport | None = None
 
 编译过程报告，未收集时为 `None`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:297`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:299`
 
 <a id="compiledmodel-x"></a>
 
@@ -445,7 +445,7 @@ x: VariableView[ArrayT] = field(init=False)
 
 状态空间视图，按计划顺序暴露全部状态切片。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:300`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:302`
 
 <a id="compiledmodel-xdot"></a>
 
@@ -457,7 +457,7 @@ xdot: VariableView[ArrayT] = field(init=False)
 
 状态导数空间视图，坐标由动力学声明而非由 `x` 长度推断。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:303`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:305`
 
 <a id="compiledmodel-xd"></a>
 
@@ -469,7 +469,7 @@ xd: VariableView[ArrayT] = field(init=False)
 
 离散状态空间视图，用于逐步更新的状态量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:306`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:308`
 
 <a id="compiledmodel-u"></a>
 
@@ -481,7 +481,7 @@ u: VariableView[ArrayT] = field(init=False)
 
 输入空间视图，覆盖全部外部输入切片。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:309`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:311`
 
 <a id="compiledmodel-p"></a>
 
@@ -493,7 +493,7 @@ p: VariableView[ArrayT] = field(init=False)
 
 参数空间视图，缺失取值由 `param_defaults` 提供默认值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:312`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:314`
 
 <a id="compiledmodel-y"></a>
 
@@ -505,7 +505,7 @@ y: VariableView[ArrayT] = field(init=False)
 
 输出空间视图，只读，不参与 `build` 打包。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:315`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:317`
 
 <a id="compiledmodel-effects"></a>
 
@@ -517,7 +517,7 @@ effects: VariableView[ArrayT] = field(init=False)
 
 效应空间视图，只读，汇总非状态、非输出的副作用量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:318`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:320`
 
 <a id="compiledmodel-continuous_fn"></a>
 
@@ -535,7 +535,7 @@ continuous_fn: StepFn[ArrayT]
 | --------------------------- | ------------------------ |
 | <code>StepFn[ArrayT]</code> | 生成模块暴露的连续函数。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:356`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:358`
 
 <a id="compiledmodel-discrete_fn"></a>
 
@@ -559,7 +559,7 @@ discrete_fn: DiscreteFn[ArrayT]
 | ------------------------- | ------------------------------ |
 | <code>RuntimeError</code> | 当生成模块没有离散函数时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:365`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:367`
 
 <a id="compiledmodel-flow_fn"></a>
 
@@ -577,7 +577,7 @@ flow_fn: FlowFn[ArrayT]
 | ------------------------- | -------------------------------------- |
 | <code>RuntimeError</code> | 生成模块没有可变时长连续流函数时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:379`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:381`
 
 <a id="compiledmodel-constrain_fn"></a>
 
@@ -601,7 +601,7 @@ constrain_fn: ConstrainFn[ArrayT]
 | ------------------------- | ------------------------------ |
 | <code>RuntimeError</code> | 当生成模块没有约束函数时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:390`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:392`
 
 <a id="compiledmodel-n_x"></a>
 
@@ -619,7 +619,7 @@ n_x: int
 | ---------------- | ---------- |
 | <code>int</code> | 状态维度。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:404`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:406`
 
 <a id="compiledmodel-n_xdot"></a>
 
@@ -637,7 +637,7 @@ n_xdot: int
 | ---------------- | -------------- |
 | <code>int</code> | 状态导数维度。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:413`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:415`
 
 <a id="compiledmodel-n_xd"></a>
 
@@ -655,7 +655,7 @@ n_xd: int
 | ---------------- | -------------- |
 | <code>int</code> | 离散状态维度。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:422`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:424`
 
 <a id="compiledmodel-n_p"></a>
 
@@ -673,7 +673,7 @@ n_p: int
 | ---------------- | ---------- |
 | <code>int</code> | 参数维度。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:431`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:433`
 
 <a id="compiledmodel-n_u"></a>
 
@@ -691,7 +691,7 @@ n_u: int
 | ---------------- | ---------- |
 | <code>int</code> | 输入维度。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:440`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:442`
 
 <a id="compiledmodel-n_y"></a>
 
@@ -709,7 +709,7 @@ n_y: int
 | ---------------- | ---------- |
 | <code>int</code> | 输出维度。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:449`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:451`
 
 <a id="compiledmodel-n_e"></a>
 
@@ -727,7 +727,7 @@ n_e: int
 | ---------------- | ---------- |
 | <code>int</code> | 效应维度。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:458`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:460`
 
 <a id="compiledmodel-state_pairs"></a>
 
@@ -739,7 +739,7 @@ state_pairs: tuple[StatePairInfo, ...]
 
 返回按完整路径配对的存储状态与切空间导数元数据。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:467`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:469`
 
 <a id="compiledmodel-param_defaults"></a>
 
@@ -757,7 +757,7 @@ param_defaults: dict[str, object]
 | --- | --- |
 | <code>dict[str, object]</code> | 完整参数路径到默认值的字典，payload 引用已解析为具体对象。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:472`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:474`
 
 <a id="compiledmodel-dt"></a>
 
@@ -769,7 +769,7 @@ dt: float
 
 返回离散化步长，单位为秒。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:489`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:491`
 
 <a id="compiledmodel-to_numpy"></a>
 
@@ -798,7 +798,7 @@ def to_numpy(value: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray
 >
 > 默认 `copy=True` 时结果总是可写；`copy=False` 可能返回只读或由后端持有的视图，只适合立即检查。含自由变量的符号 CasADi 值必须先求值才能跨越这条数值宿主边界。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:493`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:495`
 
 <a id="compiledmodel-dump"></a>
 
@@ -816,9 +816,9 @@ def dump() -> dict[str, object]
 | --- | --- |
 | <code>dict[str, object]</code> | 含后端名、步长、各空间维度、执行顺序与 artifact 键的字典。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:543`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:545`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:250`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:252`
 
 <a id="nativemodel"></a>
 
@@ -830,7 +830,7 @@ class NativeModel
 
 由本机 native 扩展执行的 NumPy ABI 模型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:583`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:585`
 
 <a id="torchmodel"></a>
 
@@ -864,9 +864,9 @@ def batched(*, batch_size: int) -> BatchModel[TorchArray]
 | ----------------------------------- | -------------------------------- |
 | <code>BatchModel[TorchArray]</code> | 保持自动微分依赖的批量模型视图。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:569`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:571`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:563`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:565`
 
 <a id="batchmodel"></a>
 
@@ -1601,7 +1601,7 @@ function_set: CasadiFunctionSet = field(kw_only=True)
 
 同一 CasADi 编译生成的 DM、SX、MX 函数组集合。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:706`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:708`
 
 <a id="casadimodel-sx"></a>
 
@@ -1613,7 +1613,7 @@ sx: CasadiFunctionView[CasadiSXArray]
 
 返回基于 CasADi SX 表达式的函数与变量视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:722`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:724`
 
 <a id="casadimodel-mx"></a>
 
@@ -1625,9 +1625,9 @@ mx: CasadiFunctionView[CasadiMXArray]
 
 返回基于 CasADi MX 图的函数与变量视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:737`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:739`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:702`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:704`
 
 <a id="casadifunctionview"></a>
 
@@ -1649,7 +1649,7 @@ functions: RuntimeFunctions[ArrayT]
 
 该符号类型上的运行函数集合。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:604`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:606`
 
 <a id="casadifunctionview-description"></a>
 
@@ -1661,7 +1661,7 @@ description: ModelDescription
 
 函数使用的模型布局与完整路径。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:606`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:608`
 
 <a id="casadifunctionview-runtime"></a>
 
@@ -1673,7 +1673,7 @@ runtime: type[RuntimeOps[ArrayT]]
 
 构造和切分相应 CasADi 数组的运行时操作。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:608`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:610`
 
 <a id="casadifunctionview-x"></a>
 
@@ -1685,7 +1685,7 @@ x: VariableView[ArrayT] = field(init=False)
 
 连续状态空间的路径与切片视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:614`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:616`
 
 <a id="casadifunctionview-xdot"></a>
 
@@ -1697,7 +1697,7 @@ xdot: VariableView[ArrayT] = field(init=False)
 
 状态导数空间的路径与切片视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:616`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:618`
 
 <a id="casadifunctionview-xd"></a>
 
@@ -1709,7 +1709,7 @@ xd: VariableView[ArrayT] = field(init=False)
 
 离散状态空间的路径与切片视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:618`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:620`
 
 <a id="casadifunctionview-u"></a>
 
@@ -1721,7 +1721,7 @@ u: VariableView[ArrayT] = field(init=False)
 
 输入空间的路径与切片视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:620`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:622`
 
 <a id="casadifunctionview-p"></a>
 
@@ -1733,7 +1733,7 @@ p: VariableView[ArrayT] = field(init=False)
 
 参数空间的路径与切片视图，包含编译得到的默认值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:622`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:624`
 
 <a id="casadifunctionview-y"></a>
 
@@ -1745,7 +1745,7 @@ y: VariableView[ArrayT] = field(init=False)
 
 只读输出空间的路径与切片视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:624`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:626`
 
 <a id="casadifunctionview-effects"></a>
 
@@ -1757,7 +1757,7 @@ effects: VariableView[ArrayT] = field(init=False)
 
 只读效应空间的路径与切片视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:626`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:628`
 
 <a id="casadifunctionview-continuous_fn"></a>
 
@@ -1769,7 +1769,7 @@ continuous_fn: StepFn[ArrayT]
 
 返回当前符号类型的连续函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:671`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:673`
 
 <a id="casadifunctionview-discrete_fn"></a>
 
@@ -1781,7 +1781,7 @@ discrete_fn: DiscreteFn[ArrayT] | None
 
 返回一步离散函数；模型未生成时为 `None`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:676`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:678`
 
 <a id="casadifunctionview-flow_fn"></a>
 
@@ -1799,7 +1799,7 @@ flow_fn: FlowFn[ArrayT]
 | ------------------------- | -------------------------------------- |
 | <code>RuntimeError</code> | 函数集合没有可变时长连续流函数时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:681`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:683`
 
 <a id="casadifunctionview-constrain_fn"></a>
 
@@ -1811,7 +1811,7 @@ constrain_fn: ConstrainFn[ArrayT] | None
 
 返回状态约束函数；模型未声明约束时为 `None`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:692`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:694`
 
 <a id="casadifunctionview-state_pairs"></a>
 
@@ -1823,9 +1823,9 @@ state_pairs: tuple[StatePairInfo, ...]
 
 返回按完整路径配对的存储状态与切空间导数元数据。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:697`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:699`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:600`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:602`
 
 <a id="runtimefunctions"></a>
 
@@ -2390,7 +2390,7 @@ program_sources: Mapping[str, str]
 
 返回生成源码映射，与 `sources` 相同。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:245`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:247`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/model.py:221`
 

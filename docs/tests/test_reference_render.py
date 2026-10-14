@@ -119,7 +119,8 @@ class ReferenceRenderTests(unittest.TestCase):
 
         self.assertIn("#### `sin`", math)
         self.assertIn("#### `update_at`", math)
-        self.assertIn("#### `custom_call`", math)
+        self.assertIn("#### `call`", math)
+        self.assertNotIn("#### `custom_call`", math)
         self.assertIn("#### `interpolator`", resource)
 
 

@@ -14,6 +14,7 @@ CasADi 的降低刻意不放在这里，因为它的 API 差异较大：用 `ca.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from typing import cast
 
@@ -522,6 +523,21 @@ class NumPyLikeExpressionLowerer:
         if op == "transpose":
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             return f"{args_lowered[0]}.T"
+
+        if op == "call":
+            from ...ops import _call_key
+
+            if node.call_json is None:
+                raise ValueError("User call is missing its specification")
+            specification = cast(dict[str, object], json.loads(node.call_json))
+            key = _call_key(specification)
+            lowered = [
+                self.lower_expr(arg, var_env, references) for arg in node.args or []
+            ]
+            if self._alias == "torch":
+                lowered = [self._asarray(argument) for argument in lowered]
+            arguments = ", ".join(lowered)
+            return f"_CALLS[{key!r}]({arguments})"
 
         # --- resource_call（资源调用）---
         if op == "resource_call":

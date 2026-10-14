@@ -37,6 +37,7 @@ def codegen_project(
     target: CppTarget | Px4Target,
     output_dir: Path,
     *,
+    operator_requirements: tuple[dict[str, object], ...] = (),
     overwrite: bool,
     artifact_dir: Path,
     plan: PyCompiledPlan,
@@ -65,8 +66,10 @@ def codegen_project(
     import casadi as ca
     from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+    from ...ops import _validate_requirements
     from .functions import casadi_function_serializations
 
+    _validate_requirements(operator_requirements, codegen=True)
     output_dir = output_dir.resolve()
     project_target: Literal["cpp_project", "px4_module"] = (
         "cpp_project" if isinstance(target, CppTarget) else "px4_module"
@@ -117,6 +120,11 @@ def codegen_project(
                 upstream.key
                 if upstream is not None
                 else store.content_key(casadi_function_serializations(function_set))
+            ),
+            **(
+                {"operators": list(operator_requirements)}
+                if operator_requirements
+                else {}
             ),
             "target": project_target,
             "project_name": project_name,
@@ -416,6 +424,11 @@ def codegen_project(
                         "module_name": module_name,
                         "build_hint": build_hint,
                         "prune_unused": settings.prune_unused,
+                        **(
+                            {"operators": list(operator_requirements)}
+                            if operator_requirements
+                            else {}
+                        ),
                     },
                     dependencies=(
                         {upstream.kind: upstream} if upstream is not None else {}

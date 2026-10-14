@@ -121,6 +121,7 @@ pub fn expr_node_to_py(node: &ExprNode, py: Python<'_>) -> PyResult<Py<PyAny>> {
             dict.set_item("items", py_items)?;
         }
         ExprNode::Expr {
+            call,
             op,
             args,
             kwargs,
@@ -130,6 +131,17 @@ pub fn expr_node_to_py(node: &ExprNode, py: Python<'_>) -> PyResult<Py<PyAny>> {
         } => {
             dict.set_item("kind", "expr")?;
             dict.set_item("op", op)?;
+            if let Some(call) = call {
+                dict.set_item(
+                    "call",
+                    serde_json_to_py(
+                        &serde_json::to_value(call).map_err(|error| {
+                            pyo3::exceptions::PyValueError::new_err(error.to_string())
+                        })?,
+                        py,
+                    )?,
+                )?;
+            }
             let py_args_vals: Vec<Py<PyAny>> = args
                 .iter()
                 .map(|arg| expr_node_to_py(arg, py))

@@ -187,6 +187,7 @@ def build_expression_program(
             semantic = {
                 "kind": "expr",
                 "op": operation,
+                "call": None if node.call_json is None else json.loads(node.call_json),
                 "shape": node.shape or [],
                 "dtype": node.dtype or "",
                 "args": [visit(argument) for argument in node.args or []],

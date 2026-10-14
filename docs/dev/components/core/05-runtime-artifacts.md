@@ -57,7 +57,7 @@
 | `lock` / `write_bytes` / `write_json` | 文件锁与原子写（避免并发编译写坏同一个目录） |
 | `system_schema(...)` | 系统 IR 的 schema 校验 |
 
-版本与布局分属不同层：外层 artifact manifest 是 schema 5；Python plan artifact metadata 与 `plan_summary.json` 是 schema 6，摘要带有变量布局；压缩的 Rust `CompiledPlan` envelope 是 schema 8。后端布局另写在 program artifact 的 `layout.json` 里，`save_model` 生成的 bundle 也会携带布局。各层分别校验版本，版本不符时报错并要求重新编译，不做「尽力兼容」。
+版本与布局分属不同层：外层 artifact manifest 是 schema 5；Python plan artifact metadata 与 `plan_summary.json` 是 schema 7，摘要带有变量布局；压缩的 Rust `CompiledPlan` envelope 是 schema 9。后端布局另写在 program artifact 的 `layout.json` 里，`save_model` 生成的 bundle 也会携带布局。各层分别校验版本，版本不符时报错并要求重新编译，不做「尽力兼容」。
 
 `artifacts/io.py` 提供面向用户的归档接口：`staged_output`（先写临时目录再原子替换）、`save_model`、`read_model`、`ModelArchive`、`inspect_artifact` → `ArtifactInfo`、`numerical_settings`。
 

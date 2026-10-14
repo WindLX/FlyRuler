@@ -11,6 +11,7 @@ core 覆盖从声明到执行的各个环节，每个环节都有稳定的入口
 | 你想要的能力 | 入口 |
 | --- | --- |
 | 声明状态、参数、输入与输出 | `fr.state`、`fr.dstate`、`fr.param`、`fr.input`、`fr.output` |
+| 接入专门求值或自定义导数 | `fr.ops.register`、`fr.math.call` |
 | 声明方程与离散更新 | `fr.dynamics`、`fr.next_step`、`fr.constrain`、`fr.effects` |
 | 组装系统、连接与导出 | `@fr.system`、`fr.connect`（或 `>>`）、`fr.export`、`fr.jacobian` |
 | 编译与选择后端 | `fr.Compiler`、`fr.CompilerSpec`、`fr.targets` |
@@ -78,6 +79,7 @@ print(model.y.read(result.y, by="path"))
 | 运行与变量视图 | 初值、参数与输入怎么喂进去，平坦向量与完整路径怎么互转 |
 | 代码生成与产物 | native 扩展、独立 C++ 工程、PX4 模块与产物的保存与恢复 |
 | 扩展与类型契约 | 自定义 backend 协议、公开类型契约与 strict mypy |
+| [用户算子与自定义导数](core/08-operators.md) | 数学定义、显式注册、JAX JVP/VJP、符号展开与新进程加载 |
 | 排障 | 声明期与编译期的失败面，数值对不上时按什么顺序查 |
 
 ## 相关页面

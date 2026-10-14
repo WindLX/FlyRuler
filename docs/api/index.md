@@ -29,6 +29,10 @@ cd docs && just api
 
 `fly_ruler_core` 与 `fly_ruler_std` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。文档站与 `fr-graph` 的工程接口写在各自开发者手册中；`fr-plot` 的脚本契约已收录到上述 TypeScript 参考，HTTP 与 CLI 行为见开发者手册。
 
+## 用户算子接口
+
+[用户算子 API](./core/ops.md) 给出 `OperatorDefinition`、`TensorSpec`、`AttributeSpec`、`BackendImplementation`、能力、错误及 `register` 的完整契约。声明调用入口是 [`fr.math.call`](./core/api/index.md#math-call)，学习完整定义与加载流程见[用户章节](../guide/components/core/08-operators.md)，IR 与绑定实现见[开发者章节](../dev/components/core/14-operators.md)。
+
 ## 阅读方式
 
 先看包根页面的公开成员表，那里按名字列出全部导出项并指向定义它们的页面；再从模块页面读取签名和说明。名字在表格里标注为「本页」的，就是这一页给出的完整定义。

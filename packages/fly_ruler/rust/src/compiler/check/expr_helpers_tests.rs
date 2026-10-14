@@ -26,6 +26,7 @@ mod tests {
 
     fn expr_op(op: &str, args: Vec<ExprNode>) -> ExprNode {
         ExprNode::Expr {
+            call: None,
             op: op.to_string(),
             args,
             kwargs: HashMap::new(),
@@ -286,7 +287,10 @@ mod tests {
 
     #[test]
     fn test_unknown_op_returns_none() {
-        let node = expr_op("my_custom_call", vec![lit_shape(Dimension::Vector(3))]);
+        let node = expr_op(
+            "unregistered_operation",
+            vec![lit_shape(Dimension::Vector(3))],
+        );
         assert_eq!(infer_expr_dim(&node), None);
     }
 

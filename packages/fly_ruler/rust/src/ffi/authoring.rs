@@ -268,6 +268,7 @@ fn make_expr_signal(
         }
     };
     let expr = ExprNode::Expr {
+        call: None,
         op: op.to_string(),
         args,
         kwargs,
@@ -1019,4 +1020,48 @@ mod tests {
             _ => panic!("expected literal"),
         }
     }
+}
+
+/// 从结构化数学定义生成纯函数调用；不接收 Python callback。
+#[pyfunction]
+#[pyo3(signature = (call_json, *args))]
+pub fn operator_call(
+    py: Python<'_>,
+    call_json: &str,
+    args: &Bound<'_, PyTuple>,
+) -> PyResult<PySignal> {
+    let call: crate::ir::call::OperatorCall = serde_json::from_str(call_json)
+        .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
+    let args = args
+        .iter()
+        .map(|arg| py_to_expr_node(py, &arg))
+        .collect::<PyResult<Vec<_>>>()?;
+    let meta = crate::ir::metadata::infer_call_meta(&call, &args).map_err(|error| {
+        FlyRulerError::InvalidExpressionMetadata {
+            operation: error.operation,
+            message: error.reason,
+        }
+    })?;
+    let id = next_expr_id();
+    Ok(PySignal {
+        name: call.definition.id.clone(),
+        path: String::new(),
+        kind: SignalKind::Expr,
+        dim: meta.dim,
+        dtype: meta.dtype,
+        unit: String::new(),
+        description: String::new(),
+        expr: Some(Box::new(ExprNode::Expr {
+            op: "call".into(),
+            args,
+            kwargs: HashMap::new(),
+            shape: Some(meta.dim),
+            dtype: Some(meta.dtype),
+            expr_id: Some(id.clone()),
+            call: Some(Box::new(call)),
+        })),
+        expr_id: Some(id),
+        default_value: None,
+        manifold: None,
+    })
 }

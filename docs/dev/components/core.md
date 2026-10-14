@@ -23,11 +23,13 @@
 | [变量视图与运行 ABI](core/10-runtime-abi.md) | 路径如何映射数组，矩阵、批量和步进时序怎样保持一致 |
 | [产物与缓存生命周期](core/11-artifact-lifecycle.md) | system/plan/program 内容键、恢复、归档与资源如何关联 |
 | [诊断与开发验证](core/12-diagnostics-verification.md) | 从错误阶段选源码入口和回归，区分缓存与数值问题 |
+| [用户算子的 IR 与后端绑定](core/14-operators.md) | 数学契约、用户导数、实现快照、缓存修订与新进程恢复 |
 | [插值性能基准](core/13-interpolation-benchmarks.md) | 规则大表、嵌套 AD、GTM 整机与 CPU/GPU 的成本和精度 |
 
 ## 按修改目标选阅读路线
 
 - 修改声明或增加符号操作：声明与 IR → 声明上下文 → 检查与计划 → 后端 lowering → 扩展 core。
+- 实现用户算子或修改 call 机制：用户算子章节 → 后端 lowering → 产物生命周期。
 - 修改执行或增加后端：后端与代码生成 → 后端 lowering → 运行 ABI → 诊断与开发验证。
 - 修改缓存、序列化或模型搬迁：运行时与产物 → 产物生命周期 → 运行 ABI → 新进程恢复回归。
 - 调查错误结果：先读诊断与开发验证，确认阶段，再进入对应专题；以计划和运行契约核对，不从某一生成后端的偶然行为反推模型语义。
@@ -59,7 +61,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 2. **模型与 IR**：Rust 侧把声明固定成系统结构（`PySystemIr`）、表达式节点（`PyExprNode`）与实例接口（`PyBlockInterface`），并把结构问题记成诊断（`PyDiagnostic`）。
 3. **编译与规划**：`Compiler` 把系统 IR 编译成 `PyCompiledPlan`，其中包含变量空间、向量布局、切片计划、雅可比计划与派生量布局。默认开启的依赖裁切在这一步算出 `full`、`continuous`、`dynamics`、`transition`、`constraint`、`observation` 六个执行切片，记录每个执行入口依赖哪些表达式根。诊断按阶段收集并格式化为错误清单；前置失败会阻止依赖它的后续处理。
 4. **lowering 与代码生成**：Python 侧根据 `Compiler.compile(..., target=...)` 指定的 target 和 `CompilerSpec` 数值设置生成源文件与可调用对象，打包成后端程序（连续函数、离散函数、约束函数、默认参数函数与各变量维度）。`prune_unused` 开启时只生成切片选中的活根与它们引用到的资源，关闭时按完整计划生成；`model.optimization` 的只读报告也从同一份切片数据算出。
-5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `artifact_dir`，维护 manifest、文件角色与校验和，并按内容键和 `cache_policy` 决定复用还是重建。这里有三层独立版本：外层 artifact manifest 为 schema 5；Python plan artifact 的 metadata 与 `plan_summary.json` 为 schema 6，其中摘要包含变量布局；压缩的 Rust `CompiledPlan` envelope 为 schema 8。后端程序布局另存为 `layout.json`，bundle 保存时也会携带布局。
+5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `artifact_dir`，维护 manifest、文件角色与校验和，并按内容键和 `cache_policy` 决定复用还是重建。这里有三层独立版本：外层 artifact manifest 为 schema 5；Python plan artifact 的 metadata 与 `plan_summary.json` 为 schema 7，其中摘要包含变量布局；压缩的 Rust `CompiledPlan` envelope 为 schema 9。后端程序布局另存为 `layout.json`，bundle 保存时也会携带布局。
 6. **运行**：`CompiledModel` 把 `GeneratedModule`、`PyCompiledPlan` 与后端对象组合起来，对外暴露变量视图与执行函数。
 
 ### 语义边界
@@ -67,7 +69,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 - **完整路径是公共定位方式**：`Root.plant::x` 是根系统下 `plant` 拥有的信号 `x`，`Root::position` 是根系统导出的输出。Python 侧不暴露 Rust 的数字 `PortId`，端口、信号与布局都通过变量视图访问，下标不会写进用户代码。
 - **诊断按阶段定位**：声明 API 可即时抛错，编译阶段收集结构问题；修正后重新声明或编译，运行期不重复编译结构检查。
 - **目标与 backend 分开**：`fr.targets.*` 选择内置编译目标，`fr.backends.*` 提供 backend 实现及运行时数组操作；自定义 backend 通过 `fr.targets.PythonTarget(backend)` 传给编译器，PyTorch 用 `TorchTarget(device, dtype)` 把设备与精度绑定在单个模型上。NumPy、CasADi、JAX 与 Torch 的 lowering 不同，语义必须一致。
-- **进程级状态只有 JAX**：JAX 默认使用 float32，FlyRuler 不会自动启用 x64。平台、预分配与 64 位开关都是进程级设置；需要 float64 时，用 `fr.configure_jax_runtime` 在首次导入 JAX 前显式确定。`model.to_numpy` 即使将结果转成 NumPy float64，也不能恢复先前 float32 运算已经舍入的精度；NumPy 与 CasADi 没有这层状态。
+- **JAX 执行策略是进程级状态**：JAX 默认使用 float32，FlyRuler 不会自动启用 x64。平台、预分配与 64 位开关都是进程级设置；需要 float64 时，用 `fr.configure_jax_runtime` 在首次导入 JAX 前显式确定。`model.to_numpy` 即使将结果转成 NumPy float64，也不能恢复先前 float32 运算已经舍入的精度；NumPy 与 CasADi 没有这层状态。
 - **资源载荷留在 Python 侧**：`fr.resource` 注册的表数据由 Python 侧的 lowering 处理，Rust 只接收编译元数据，FFI 不传输大数组。
 
 ## 公开接口
@@ -79,7 +81,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 | 声明 DSL | `fr.block`、`fr.system`、`fr.state`、`fr.dynamics`、`fr.export`、`fr.connect` | 构建期写入模型的全部动作，定义在 `python/fly_ruler_core/api/` |
 | 编译与运行 | `fr.Compiler`、`fr.CompilerSpec`、`fr.CompiledModel`、`fr.targets`、`fr.backends`、`fr.configure_jax_runtime` | 数值设置、目标选择、backend 实现与 JAX 进程级设置 |
 | 变量与取值 | `fr.VariableView`、`fr.VariableInfo`、`fr.BuildValue`、`fr.RuntimeInput`、`fr.NumpyArray` 等 | 初值、参数覆盖与运行期输入的载体 |
-| 绑定类型与命名空间 | `fr.Signal`、`fr.BlockHandle`、`fr.SubsystemHandle`、`fr.math`、`fr.resource` | Rust 扩展类型声明写在 `python/fly_ruler_core/_core.pyi`；`math` 与 `resource` 是 Python 门面 |
+| 绑定类型与命名空间 | `fr.Signal`、`fr.BlockHandle`、`fr.SubsystemHandle`、`fr.math`、`fr.resource`、`fr.ops` | Rust 扩展类型声明写在 `python/fly_ruler_core/_core.pyi`；`math` 与 `resource` 是声明门面，`ops` 是用户算子注册模块 |
 
 编译结果由三个对象组成，排障时按这个顺序看：
 
@@ -93,7 +95,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 
 ## 扩展点
 
-新增一个可声明的符号操作，按这个顺序做，避免只在一个后端上通过：
+只需扩展求值或导数时，使用[用户算子](core/14-operators.md)；新增一个 Rust 内建符号操作，按这个顺序做，避免只在一个后端上通过：
 
 1. 明确参数、维度与 dtype、支持的 target/backend、数学依据和错误行为。
 2. 同步 Rust 的 IR 与编译器：新节点要能进入模型、参与规划并产生诊断。

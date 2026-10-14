@@ -70,11 +70,13 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 
 导出与转换都建立在一份「后端程序」描述上：`BackendProgram(source_code=..., runtime_functions=..., casadi_functions=...)` 把生成的源码、运行期函数对象与 CasADi 函数集放在一起，`model.inspect.program_sources["casadi"]` 能取到源码文本；`ResourceMap` 则把作用域映射到资源来源信息，例如 `{"Root.plant": {"source": "RatePlant"}}`。
 
-不是所有 Python 代码都能进持久化 IR。`fr.math.custom_call(...)` 这类要在运行期调用任意 Python 函数的写法在声明期就会被拒绝，抛出的 `BackendCapabilityError` 带着 `code`、`backend`、`operation`、`path` 与 `reason`：
+并非所有内建操作都适用于每个后端。例如 CasADi SX 不支持 `stop_gradient`；能力错误带有 `code`、`backend`、`operation`、`path` 与 `reason`：
 
 <<< @/../packages/fly_ruler/examples/core/artifacts.py#05-codegen-3
 
-看到这个错误说明模型选了一条无法固化的路径，需要改写成 core 支持的算子，或者换用不要求持久化的后端。
+## 将用户算子导出为 C
+
+包含 `fr.math.call` 的模型沿用上述 native、C++ 与 PX4 出口。先注册等价的 CasADi 符号实现，并声明 `codegen` 能力；生成 C 时展开该符号实现，不保留 Python 回调。JAX 的自定义导数规则由 JAX 提供者执行，不自动转换为 CasADi 导数。定义、注册与加载的完整流程见[用户算子与自定义导数](08-operators.md)。
 
 ## 边界与常见坑
 
@@ -85,7 +87,8 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 | 工程导出后构建报错 | 先看 `build_hint`；C++ 用 CMake，PX4 需要在 PX4 checkout 里 `make` |
 | 找不到生成的文件 | 读 `artifact.files`，不要靠猜目录结构 |
 | 导出的东西是旧的 | `artifact.cache_hit` 为真时说明复用了缓存；改声明或换工程名后重编 |
-| `BackendCapabilityError` | 模型里有无法固化的 Python 调用，按 `reason` 与 `path` 定位后改写成 core 算子 |
+| `BackendCapabilityError` | 目标后端不支持某个内建操作，按 `reason` 与 `path` 定位 |
+| `OperatorError` | 根据算子 ID、节点路径和能力，检查显式注册、后端实现及修订 |
 | 想在 native 里用 CasADi 类型 | native 产物收宿主 NumPy 数组，跨类型先用 `model.to_numpy(...)` |
 
 ## 这一章用到的 API
@@ -94,4 +97,5 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 - [编译产物](/api/core/artifacts/index)：`save`、`inspect`、`load`、`export` 与 artifact 元数据
 - [代码生成接口](/api/core/codegen/index)：`BackendProgram`、`ResourceMap`、`BackendCapabilityError`
 - [运行期与变量视图](/api/core/runtime/index)：`NativeModel`、`BatchModel`、`BatchVariableView`
+- [用户算子](/api/core/ops)：`OperatorDefinition`、`TensorSpec`、`AttributeSpec`、`BackendImplementation`、`register`
 - [后端实现](/api/core/backends)与[后端协议](/api/core/backend_spec)：内建后端与自定义后端边界

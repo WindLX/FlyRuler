@@ -50,6 +50,7 @@
 | 模块 | 内容 |
 | --- | --- |
 | `rust/src/model/` | 实体与拓扑：`entity.rs`（块、端口、系统）、`topology.rs`、`path.rs`（路径格式）、`types.rs`（dtype、维度、流形、输出来源）、`ids.rs` |
+| `rust/src/ir/call.rs` | 用户算子定义、静态属性 schema 与调用需求收集 |
 | `rust/src/ir/expr.rs` | 表达式节点 `ExprNode` 与索引项 |
 | `rust/src/ir/interface.rs` | 块接口元数据（端口、维度、dtype） |
 | `rust/src/ir/port.rs`、`system.rs` | 端口与系统结构 |
@@ -68,7 +69,7 @@ Python 不再持有第二份模型：`PyIrBuilder` 是 Rust 对象的句柄，�
 - **新增声明函数**：同时改 `api/declarations.py`、Rust 的 `ffi/builder.rs` 与 `ir/`，并同步 `python/fly_ruler_core/_core.pyi`；漏掉 `.pyi` 会被 `just check` 抓住。
 - **不要在后端分支**：声明函数里出现 `if backend == ...` 说明设计错了，差异应该落在 lowering。
 - **诊断优先**：能在编译期发现的错误就不要留到运行期；新增检查写进 `rust/src/compiler/check.rs` 并补 Rust 测试。
-- **形状推断保持唯一入口**：`shape.py` 是维度与 dtype 推断的唯一去处，块实现不要自己写一套。
+- **形状推断保持唯一入口**：Rust `ir/metadata.rs` 是表达式维度与 dtype 校验的事实源，块实现不要自己写一套；用户算子的端口规格也在此校验。
 
 ## 验证
 

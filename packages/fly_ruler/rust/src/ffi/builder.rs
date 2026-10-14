@@ -493,6 +493,12 @@ impl PyIrBuilder {
         })
     }
 
+    /// 返回用户算子调用列表，不导出整棵 IR。
+    fn _operator_calls_json(&self) -> PyResult<String> {
+        serde_json::to_string(&crate::ir::call::system_calls(&self.ir))
+            .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))
+    }
+
     /// 直接按规范化 schema 构造 Python dict，跳过 JSON 往返；`include_exprs` 控制是否包含表达式。
     #[pyo3(signature = (*, include_exprs=true, canonical=false))]
     fn _artifact_schema<'py>(
@@ -1486,6 +1492,7 @@ fn make_port_signal(
 fn override_expr_meta(node: ExprNode, dim: Dimension, dtype: DType) -> ExprNode {
     match node {
         ExprNode::Expr {
+            call,
             op,
             args,
             kwargs,
@@ -1493,6 +1500,7 @@ fn override_expr_meta(node: ExprNode, dim: Dimension, dtype: DType) -> ExprNode 
             dtype: _,
             expr_id,
         } => ExprNode::Expr {
+            call,
             op,
             args,
             kwargs,
