@@ -1,4 +1,4 @@
-"""限制声明展开规模，并查看编译阶段的规模观测。
+"""限制声明 DAG 规模，并查看编译阶段的规模观测。
 
 运行：在仓库根执行
 ``python packages/fly_ruler/examples/core/compilation_resources.py``，
@@ -16,7 +16,7 @@ import numpy as np
 
 @fr.block
 def Recurrence(iterations: int) -> None:
-    """重复使用中间表达式，展示预计展开预算与实际共享存储的区别。"""
+    """构建期循环复用中间表达式，生成共享 DAG。"""
     value = fr.input("u", (1,))
     for _ in range(iterations):
         value = fr.math.sin(value) + fr.math.cos(value)
@@ -35,9 +35,9 @@ def Root(iterations: int) -> None:
 # #region build-limits
 def demonstrate_budget() -> None:
     """构图超限时立即停止；退出上下文后恢复默认预算。"""
-    with fr.build_limits(fr.BuildLimits(max_expression_nodes=1000)):
+    with fr.build_limits(fr.BuildLimits(max_expression_nodes=50)):
         try:
-            Root.build("Root", 1000)
+            Root.build("Root", 10)
         except fr.BuildBudgetError as error:
             print(error)
         else:
@@ -67,7 +67,7 @@ def run(output: Path) -> None:
         expected = np.sin(expected) + np.cos(expected)
     np.testing.assert_allclose(result.y, [expected])
     artifact = fr.Compiler().save(model, output_dir=output / "saved")
-    # 预计展开量和实际存储节点分别观测；artifact 保持紧凑 DAG。
+    # 创建量包含临时节点，保留量只统计 IR 中的节点；artifact 保持紧凑 DAG。
     print(f"budget-stats={source.build_stats}")
     for program in model.inspect.raw_plan.block_programs.values():
         for node in program.input_outputs.values():

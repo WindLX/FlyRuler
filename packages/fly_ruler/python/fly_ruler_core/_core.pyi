@@ -12,7 +12,7 @@ from typing import Any, Literal, NoReturn
 # ===================== Rust-owned authoring handles =====================
 
 class BuildBudgetError(ValueError):
-    """声明表达式的预计展开工作量或深度超过配置预算。"""
+    """声明表达式的实际 DAG 节点数或依赖深度超过配置预算。"""
 
 class PySignal:
     """声明期的符号信号句柄，公开名称为 `fr.Signal`。
@@ -279,15 +279,15 @@ class PyIrBuilder:
         """在 begin_system 前设置正整数声明预算。
 
         Args:
-            max_expression_nodes: 单个表达式的最大展开节点数。
+            max_expression_nodes: 单个已登记表达式根可达的去重节点上限。
             max_expression_depth: 最大表达式深度。
-            max_total_nodes: 一次声明的累计预计展开工作量。
+            max_total_nodes: 一次声明的累计新建节点上限，包含丢弃的临时节点。
         """
         ...
 
     @property
     def build_stats(self) -> dict[str, int]:
-        """预计展开工作量、依赖深度与实际存储节点数。"""
+        """累计新建节点、最大根节点数、依赖深度与 IR 保留节点数。"""
         ...
 
     def begin_system(self, name: str, *, description: str = "") -> None:

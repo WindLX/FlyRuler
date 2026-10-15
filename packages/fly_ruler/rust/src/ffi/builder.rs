@@ -20,8 +20,8 @@ use crate::model::path::{ROOT_NAME, make_block_path, make_port_path};
 use crate::model::{DType, Dimension, Manifold};
 
 use super::authoring::{
-    PyBlockHandle, PyResource, PySignal, PySubsystemHandle, PySystemIr, py_to_expr_node,
-    py_to_json_value,
+    PyBlockHandle, PyResource, PySignal, PySubsystemHandle, PySystemIr, py_to_json_value,
+    py_to_root_expr_node,
 };
 
 // ---------------------------------------------------------------------------
@@ -225,7 +225,7 @@ impl PyIrBuilder {
         }
     }
 
-    /// Set declaration limits before entering a system.
+    /// 进入系统作用域前设置声明节点数和依赖深度预算。
     fn set_build_limits(
         &mut self,
         max_expression_nodes: usize,
@@ -245,7 +245,7 @@ impl PyIrBuilder {
         Ok(())
     }
 
-    /// Declaration accounting, excluded from the numerical IR.
+    /// 返回声明节点数与依赖深度统计，不写入数值 IR。
     #[getter]
     fn build_stats(&self) -> HashMap<String, usize> {
         let mut stats = self.budget.stats();
@@ -302,7 +302,11 @@ impl PyIrBuilder {
                     }
                     .into())
                 } else {
-                    Ok(())
+                    let nodes = slf.ir.stored_expression_nodes();
+                    slf.budget.path = slf.ir.name.clone();
+                    let result = slf.budget.check_retained(nodes);
+                    slf.failed |= result.is_err();
+                    result
                 }
             }
             _ => Err(FlyRulerError::BuilderError {
@@ -898,6 +902,7 @@ pub fn fr_output(
     // Extract signal data BEFORE entering the closure (borrow lifetime).
     let borrowed = signal.borrow();
     let expr_node = borrowed.to_expr_node()?;
+    super::budget::check_expression("output", &expr_node)?;
     let manifold = borrowed.manifold_value().unwrap_or(Manifold::Euclidean);
     let dim = Dimension::try_from_vec(&dim)?;
     let dtype_enum = DType::try_from_str(dtype)?;
@@ -950,8 +955,10 @@ pub fn fr_dynamics(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()> 
         builder.require_block_scope("fr.dynamics")?;
         let blk = builder.current_block_mut()?;
         for (key, value) in mapping.iter() {
-            blk.dynamics
-                .insert(extract_signal_path(py, &key)?, py_to_expr_node(py, &value)?);
+            blk.dynamics.insert(
+                extract_signal_path(py, &key)?,
+                py_to_root_expr_node(py, &value)?,
+            );
         }
         Ok(())
     })
@@ -974,7 +981,7 @@ pub fn fr_next_step(py: Python<'_>, mapping: &Bound<'_, PyDict>, sample_at: &str
         let blk = builder.current_block_mut()?;
         for (key, value) in mapping.iter() {
             let path = extract_signal_path(py, &key)?;
-            let expression = py_to_expr_node(py, &value)?;
+            let expression = py_to_root_expr_node(py, &value)?;
             blk.next_step_sample_at.insert(path.clone(), phase);
             blk.next_step.insert(path, expression);
         }
@@ -989,8 +996,10 @@ pub fn fr_constrain(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()>
         builder.require_block_scope("fr.constrain")?;
         let blk = builder.current_block_mut()?;
         for (key, value) in mapping.iter() {
-            blk.constraints
-                .insert(extract_signal_path(py, &key)?, py_to_expr_node(py, &value)?);
+            blk.constraints.insert(
+                extract_signal_path(py, &key)?,
+                py_to_root_expr_node(py, &value)?,
+            );
         }
         Ok(())
     })
@@ -1002,7 +1011,7 @@ pub fn fr_effects(py: Python<'_>, items: &Bound<'_, PyDict>) -> PyResult<()> {
     with_current_builder(py, "fr.effects", |builder| {
         let declarations = items
             .iter()
-            .map(|(key, value)| Ok((key.extract::<String>()?, py_to_expr_node(py, &value)?)))
+            .map(|(key, value)| Ok((key.extract::<String>()?, py_to_root_expr_node(py, &value)?)))
             .collect::<PyResult<Vec<_>>>()?;
 
         match builder.scope_stack.last() {
@@ -1090,7 +1099,9 @@ pub(crate) fn connect_signals(
     let dst_kind = dst_signal.kind().to_string();
     let src_kind = src_signal.kind().to_string();
     let src_expr_node = if src_path.is_empty() && (src_kind == "expr" || src_kind == "const") {
-        Some(src_signal.to_expr_node()?)
+        let node = src_signal.to_expr_node()?;
+        super::budget::check_expression("connection", &node)?;
+        Some(node)
     } else {
         None
     };
@@ -1337,6 +1348,7 @@ pub fn fr_system_output(
     // Extract signal data BEFORE entering the closure.
     let borrowed = signal.borrow();
     let expr_node = borrowed.to_expr_node()?;
+    super::budget::check_expression("output", &expr_node)?;
     let manifold = borrowed.manifold_value().unwrap_or(Manifold::Euclidean);
     let dim = Dimension::try_from_vec(&dim)?;
     let dtype_enum = DType::try_from_str(dtype)?;

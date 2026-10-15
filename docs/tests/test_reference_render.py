@@ -3,13 +3,15 @@ from __future__ import annotations
 import ast
 import re
 import unittest
+from pathlib import Path
 
-from griffe import Module
+from griffe import Module, TypeAlias
 
 from fly_ruler_docs.paths import REPO_ROOT
 from fly_ruler_docs.reference.generate import (
     clean_field_value,
     escape_cell,
+    render_internal_types,
     render_object,
     render_operator_table,
     render_signature,
@@ -190,6 +192,20 @@ class ReferenceRenderTests(unittest.TestCase):
         self.assertIn("#### `call`", math)
         self.assertNotIn("#### `custom_call`", math)
         self.assertIn("#### `interpolator`", resource)
+
+    def test_internal_alias_table_is_independent_of_member_scan_order(self) -> None:
+        outputs = []
+        for names in (("Zed", "Alpha"), ("Alpha", "Zed")):
+            module = Module("fly_ruler_std", filepath=Path("fly_ruler_std/__init__.py"))
+            module.exports = set()
+            for name in names:
+                module.set_member(name, TypeAlias(name, value="float"))
+            module.set_member("Unused", TypeAlias("Unused", value="int"))
+            rendered = "\n".join(render_internal_types(module, "Zed Alpha"))
+            self.assertNotIn("Unused", rendered)
+            self.assertLess(rendered.index("Alpha"), rendered.index("Zed"))
+            outputs.append(rendered)
+        self.assertEqual(outputs[0], outputs[1])
 
 
 if __name__ == "__main__":

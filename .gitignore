@@ -58,3 +58,6 @@ results*
 !.agents/skills/flyruler-release/**
 .prompt/
 target/
+
+# 独立模型仓库，不纳入主仓或发行归档。
+/models/fr_flexop/

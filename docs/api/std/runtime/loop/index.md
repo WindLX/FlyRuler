@@ -887,5 +887,5 @@ def run_sync(ctx: SimulationContext, tasks: Sequence[LoopTask], *, duration: flo
 
 | 内部别名 | 类型定义 |
 | --- | --- |
-| <code>TaskFn</code> | <code>type TaskFn = Callable[[SimulationContext], Any \| Awaitable[Any]]</code> |
 | <code>StopWhen</code> | <code>type StopWhen = Callable[[SimulationContext], bool]</code> |
+| <code>TaskFn</code> | <code>type TaskFn = Callable[[SimulationContext], Any \| Awaitable[Any]]</code> |

@@ -1,6 +1,6 @@
 //! 声明预算的线程局部上下文，与构建器的可变借用分离。
 
-use crate::ir::budget::ExpressionSize;
+use crate::ir::{ExprNode, budget::ExpressionSize};
 use pyo3::prelude::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -42,39 +42,54 @@ impl Budget {
     }
     pub fn stats(&self) -> HashMap<String, usize> {
         HashMap::from([
-            ("expanded_nodes".into(), self.total),
+            ("created_nodes".into(), self.total),
             ("largest_expression_nodes".into(), self.largest),
             ("expression_depth".into(), self.depth),
         ])
     }
-    fn reserve(&mut self, operation: &str, size: ExpressionSize) -> PyResult<()> {
+    fn check(&mut self, operation: &str, metric: &str, value: usize, limit: usize) -> PyResult<()> {
         if self.failed {
             return Err(BuildBudgetError::new_err(format!(
                 "declaration_budget_exceeded: stage=declaration path={} operation={operation} state=failed; discard this builder and start a new System.build()",
                 self.path
             )));
         }
-        let predictions = [
-            size.nodes,
-            size.depth,
-            self.total.saturating_add(size.nodes),
-        ];
-        for ((metric, predicted), limit) in ["expression_nodes", "expression_depth", "total_nodes"]
-            .into_iter()
-            .zip(predictions)
-            .zip(self.limits)
-        {
-            if predicted > limit {
-                self.failed = true;
-                return Err(BuildBudgetError::new_err(format!(
-                    "declaration_budget_exceeded: stage=declaration path={} operation={operation} metric={metric} predicted={predicted} limit={limit}; use a backend loop or fr.math.call, or explicitly raise BuildLimits",
-                    self.path
-                )));
-            }
+        if value > limit {
+            self.failed = true;
+            return Err(BuildBudgetError::new_err(format!(
+                "declaration_budget_exceeded: stage=declaration path={} operation={operation} metric={metric} actual={value} limit={limit}; reduce the declared graph or explicitly raise BuildLimits",
+                self.path
+            )));
         }
-        self.total = predictions[2];
+        Ok(())
+    }
+
+    /// 构造前预留本次新节点；句柄克隆和共享引用不重新累计子图。
+    fn allocate(&mut self, operation: &str, nodes: usize, depth: usize) -> PyResult<()> {
+        self.check_depth(operation, depth)?;
+        let total = self.total.saturating_add(nodes);
+        self.check(operation, "total_nodes", total, self.limits[2])?;
+        self.total = total;
+        Ok(())
+    }
+
+    fn check_depth(&mut self, operation: &str, depth: usize) -> PyResult<()> {
+        self.check(operation, "expression_depth", depth, self.limits[1])?;
+        self.depth = self.depth.max(depth);
+        Ok(())
+    }
+
+    /// 封口时核对含合成块的 IR 保留量，避免装配新增节点绕过总量上限。
+    pub fn check_retained(&mut self, nodes: usize) -> PyResult<()> {
+        self.check("finalize", "stored_expression_nodes", nodes, self.limits[2])
+    }
+
+    /// 仅在表达式登记为根时检查可达节点，避免每次运算重扫旧子图。
+    fn check_expression(&mut self, operation: &str, node: &ExprNode) -> PyResult<()> {
+        let size = ExpressionSize::from_node(node);
+        self.check_depth(operation, size.depth)?;
+        self.check(operation, "expression_nodes", size.nodes, self.limits[0])?;
         self.largest = self.largest.max(size.nodes);
-        self.depth = self.depth.max(size.depth);
         Ok(())
     }
 }
@@ -95,12 +110,25 @@ pub(crate) fn path(path: &str) {
 pub(crate) fn finish() -> Budget {
     ACTIVE.with(|cell| cell.borrow_mut().take().unwrap_or_default())
 }
-pub(crate) fn reserve(operation: &str, size: ExpressionSize) -> PyResult<ExpressionSize> {
+pub(crate) fn allocate(operation: &str, nodes: usize, depth: usize) -> PyResult<()> {
     ACTIVE.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(budget) => budget.reserve(operation, size),
-        None => Budget::default().reserve(operation, size),
-    })?;
-    Ok(size)
+        Some(budget) => budget.allocate(operation, nodes, depth),
+        None => Budget::default().allocate(operation, nodes, depth),
+    })
+}
+
+pub(crate) fn check_depth(operation: &str, depth: usize) -> PyResult<()> {
+    ACTIVE.with(|cell| match cell.borrow_mut().as_mut() {
+        Some(budget) => budget.check_depth(operation, depth),
+        None => Budget::default().check_depth(operation, depth),
+    })
+}
+
+pub(crate) fn check_expression(operation: &str, node: &ExprNode) -> PyResult<()> {
+    ACTIVE.with(|cell| match cell.borrow_mut().as_mut() {
+        Some(budget) => budget.check_expression(operation, node),
+        None => Budget::default().check_expression(operation, node),
+    })
 }
 
 pub(crate) fn depth_limit() -> usize {

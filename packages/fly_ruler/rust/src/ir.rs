@@ -6,7 +6,7 @@
 
 /// 对反序列化后的 `SystemIR` 做静态分析。
 pub mod analysis;
-/// Declaration expression size accounting.
+/// 声明表达式的实际 DAG 节点数与依赖深度。
 pub mod budget;
 /// 用户纯函数调用的数学契约。
 pub mod call;

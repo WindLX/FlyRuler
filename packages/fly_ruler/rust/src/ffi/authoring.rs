@@ -146,7 +146,7 @@ pub fn py_to_json_value(_py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Val
 
 /// 把 Python 对象转换成 `ExprNode`：PySignal/PyResource 取符号节点，含符号元素的 list/tuple 生成 `ExprNode::List`，其余按字面量处理。
 pub fn py_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
-    budget::reserve("convert", py_expression_size(obj)?)?;
+    budget::check_depth("convert", py_expression_depth(obj)?)?;
     convert_to_expr_node(py, obj)
 }
 
@@ -155,10 +155,12 @@ fn convert_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Expr
         return signal.to_expr_node();
     }
     if let Ok(resource) = obj.extract::<PyRef<'_, PyResource>>() {
-        return Ok(resource.to_expr_node());
+        return resource.to_expr_node();
     }
 
-    if let Ok(list) = obj.cast::<PyList>() {
+    if let Ok(list) = obj.cast::<PyList>()
+        && py_expression_depth(obj)? > 1
+    {
         let mut has_symbolic = false;
         let mut items = Vec::new();
         for item in list.iter() {
@@ -167,10 +169,13 @@ fn convert_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Expr
             items.push(node);
         }
         if has_symbolic {
+            budget::allocate("list", 1, py_expression_depth(obj)?)?;
             return Ok(ExprNode::List { items });
         }
     }
-    if let Ok(tuple) = obj.cast::<PyTuple>() {
+    if let Ok(tuple) = obj.cast::<PyTuple>()
+        && py_expression_depth(obj)? > 1
+    {
         let mut has_symbolic = false;
         let mut items = Vec::new();
         for item in tuple.iter() {
@@ -179,50 +184,57 @@ fn convert_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Expr
             items.push(node);
         }
         if has_symbolic {
+            budget::allocate("list", 1, py_expression_depth(obj)?)?;
             return Ok(ExprNode::List { items });
         }
     }
 
+    budget::allocate("literal", 1, 1)?;
     Ok(json_to_expr_node(py_to_json_value(py, obj)?))
 }
 
-fn py_expression_size(obj: &Bound<'_, PyAny>) -> PyResult<ExpressionSize> {
-    fn visit(obj: &Bound<'_, PyAny>, depth: usize) -> PyResult<(ExpressionSize, bool)> {
-        if depth > budget::depth_limit() {
-            budget::reserve("container", ExpressionSize { nodes: 1, depth })?;
+/// Python 容器只检查依赖深度；Signal 子图直接复用缓存，不扫描共享体。
+fn py_expression_depth(obj: &Bound<'_, PyAny>) -> PyResult<usize> {
+    fn visit(obj: &Bound<'_, PyAny>, nesting: usize) -> PyResult<(usize, bool)> {
+        if nesting > budget::depth_limit() {
+            budget::check_depth("container", nesting)?;
         }
         if let Ok(signal) = obj.extract::<PyRef<'_, PySignal>>() {
-            return Ok((signal.tree_size, true));
+            return Ok((signal.expression_depth, true));
         }
         if obj.is_instance_of::<PyResource>() {
-            return Ok((ExpressionSize::LEAF, true));
+            return Ok((1, true));
         }
-        let mut size = ExpressionSize::LEAF;
+        let mut depth = 1;
         let mut symbolic = false;
-        if let Ok(list) = obj.cast::<PyList>() {
-            for item in list.iter() {
-                let (child, flag) = visit(&item, depth + 1)?;
-                size.nodes = size.nodes.saturating_add(child.nodes);
-                size.depth = size.depth.max(child.depth.saturating_add(1));
-                symbolic |= flag;
-            }
+        let children = if let Ok(list) = obj.cast::<PyList>() {
+            list.iter().collect::<Vec<_>>()
         } else if let Ok(tuple) = obj.cast::<PyTuple>() {
-            for item in tuple.iter() {
-                let (child, flag) = visit(&item, depth + 1)?;
-                size.nodes = size.nodes.saturating_add(child.nodes);
-                size.depth = size.depth.max(child.depth.saturating_add(1));
-                symbolic |= flag;
-            }
+            tuple.iter().collect::<Vec<_>>()
+        } else {
+            return Ok((1, false));
+        };
+        for item in children {
+            let (child_depth, flag) = visit(&item, nesting + 1)?;
+            depth = depth.max(child_depth.saturating_add(1));
+            symbolic |= flag;
         }
-        Ok((if symbolic { size } else { ExpressionSize::LEAF }, symbolic))
+        Ok((if symbolic { depth } else { 1 }, symbolic))
     }
     Ok(visit(obj, 1)?.0)
 }
-fn expression_size(
-    op: &str,
-    children: impl IntoIterator<Item = ExpressionSize>,
-) -> PyResult<ExpressionSize> {
-    budget::reserve(op, ExpressionSize::parent(children, 2))
+
+fn operation_depth(op: &str, children: impl IntoIterator<Item = usize>) -> PyResult<usize> {
+    let depth = children.into_iter().max().unwrap_or(0).saturating_add(2);
+    budget::check_depth(op, depth)?;
+    Ok(depth)
+}
+
+/// 在端口或方程登记边界检查单根实际 DAG，而非每次使用操作数都重扫。
+pub fn py_to_root_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
+    let node = py_to_expr_node(py, obj)?;
+    budget::check_expression("root", &node)?;
+    Ok(node)
 }
 
 fn py_to_index_node(index: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
@@ -255,6 +267,7 @@ fn py_to_index_node(index: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
             .into());
         }
     }
+    budget::allocate("index", 1, 1)?;
     Ok(ExprNode::Index { items })
 }
 fn make_expr_signal(
@@ -263,7 +276,7 @@ fn make_expr_signal(
     kwargs: HashMap<String, ExprNode>,
     shape: Option<Dimension>,
     dtype: Option<DType>,
-    tree_size: ExpressionSize,
+    expression_depth: usize,
 ) -> PyResult<PySignal> {
     let registry = &*OP_REGISTRY;
     if !registry.contains(op) {
@@ -315,6 +328,7 @@ fn make_expr_signal(
             .into());
         }
     };
+    budget::allocate(op, 1, expression_depth.saturating_sub(1))?;
     let expr = ExprNode::Expr {
         call: None,
         op: op.to_string(),
@@ -333,7 +347,7 @@ fn make_expr_signal(
         unit: String::new(),
         description: String::new(),
         expr: Some(Arc::new(expr)),
-        tree_size,
+        expression_depth,
         expr_id: Some(expr_id),
         default_value: None,
         manifold: None,
@@ -352,7 +366,7 @@ pub struct PySignal {
     unit: String,
     description: String,
     expr: Option<Arc<ExprNode>>,
-    tree_size: ExpressionSize,
+    expression_depth: usize,
     expr_id: Option<String>,
     default_value: Option<Value>,
     manifold: Option<Manifold>,
@@ -428,7 +442,7 @@ impl PySignal {
     #[getter]
     #[allow(non_snake_case)]
     fn T(&self) -> PyResult<Self> {
-        let size = expression_size("transpose", [self.tree_size])?;
+        let size = operation_depth("transpose", [self.expression_depth])?;
         make_expr_signal(
             "transpose",
             vec![self.to_expr_node()?],
@@ -561,7 +575,7 @@ impl PySignal {
 
     /// 取负运算符，生成 `neg` 表达式。
     fn __neg__(&self) -> PyResult<Self> {
-        let size = expression_size("neg", [self.tree_size])?;
+        let size = operation_depth("neg", [self.expression_depth])?;
         make_expr_signal(
             "neg",
             vec![self.to_expr_node()?],
@@ -574,7 +588,7 @@ impl PySignal {
 
     /// 下标运算符，生成带整数/切片索引的 `getitem` 表达式；符号 gather 索引请用 `fr.math.get_at()`。
     fn __getitem__(&self, py: Python<'_>, index: Py<PyAny>) -> PyResult<Self> {
-        let size = expression_size("getitem", [self.tree_size, ExpressionSize::LEAF])?;
+        let size = operation_depth("getitem", [self.expression_depth, 1])?;
         make_expr_signal(
             "getitem",
             vec![self.to_expr_node()?, py_to_index_node(index.bind(py))?],
@@ -608,7 +622,7 @@ impl PySignal {
         use crate::ffi::builder::connect_signals;
         let dst = other.bind(py).extract::<PyRef<'_, PySignal>>()?;
         connect_signals(py, self, &dst)?;
-        budget::reserve("connection_result", dst.tree_size)?;
+        budget::check_depth("connection_result", dst.expression_depth)?;
         Ok((*dst).clone())
     }
 }
@@ -616,7 +630,7 @@ impl PySignal {
 impl PySignal {
     /// 把信号转换为 IR 的 `ExprNode`。
     pub(crate) fn to_expr_node(&self) -> PyResult<ExprNode> {
-        budget::reserve("copy", self.tree_size)?;
+        budget::allocate("signal", 1, self.expression_depth)?;
         Ok(ExprNode::Signal {
             name: self.name.clone(),
             path: self.path.clone(),
@@ -668,7 +682,9 @@ impl PySignal {
             dtype,
             unit,
             description,
-            tree_size: ExpressionSize::parent(expr.as_deref().map(ExpressionSize::from_node), 1),
+            expression_depth: expr.as_deref().map_or(1, |node| {
+                ExpressionSize::from_node(node).depth.saturating_add(1)
+            }),
             expr,
             expr_id,
             manifold,
@@ -677,7 +693,10 @@ impl PySignal {
     }
 
     fn binary(&self, py: Python<'_>, op: &str, other: Py<PyAny>, reversed: bool) -> PyResult<Self> {
-        let size = expression_size(op, [self.tree_size, py_expression_size(other.bind(py))?])?;
+        let size = operation_depth(
+            op,
+            [self.expression_depth, py_expression_depth(other.bind(py))?],
+        )?;
         let rhs = py_to_expr_node(py, other.bind(py))?;
         let mut args = vec![self.to_expr_node()?, rhs];
         if reversed {
@@ -719,7 +738,7 @@ impl PyResource {
 
     /// 把该资源序列化为 `ExprNode` 的 JSON 字符串。
     fn to_expr_json(&self) -> PyResult<String> {
-        serde_json::to_string(&self.to_expr_node()).map_err(|err| {
+        serde_json::to_string(&self.to_expr_node()?).map_err(|err| {
             FlyRulerError::SerializationError {
                 message: err.to_string(),
             }
@@ -741,20 +760,20 @@ impl PyResource {
             }
             .into());
         }
-        let mut sizes = vec![ExpressionSize::LEAF];
+        let mut sizes = vec![1];
         sizes.extend(
             coords
                 .iter()
-                .map(|item| py_expression_size(&item))
+                .map(|item| py_expression_depth(&item))
                 .collect::<PyResult<Vec<_>>>()?,
         );
-        let size = expression_size("resource_call", sizes)?;
+        let size = operation_depth("resource_call", sizes)?;
         let mut args = Vec::new();
         for coord in coords.iter() {
             args.push(py_to_expr_node(py, &coord)?);
         }
         let mut kw = HashMap::new();
-        kw.insert("resource".to_string(), self.to_expr_node());
+        kw.insert("resource".to_string(), self.to_expr_node()?);
         make_expr_signal("resource_call", args, kw, None, None, size)
     }
 
@@ -766,13 +785,14 @@ impl PyResource {
 
 impl PyResource {
     /// 把资源转换为 IR 的 `ExprNode`。
-    pub(crate) fn to_expr_node(&self) -> ExprNode {
-        ExprNode::Resource {
+    pub(crate) fn to_expr_node(&self) -> PyResult<ExprNode> {
+        budget::allocate("resource", 1, 1)?;
+        Ok(ExprNode::Resource {
             path: self.path.clone(),
             name: self.name.clone(),
             resource_kind: self.resource_kind,
             output_dim: self.output_dim,
-        }
+        })
     }
 
     /// 由各组成部分构造 PyResource，供 `PyIrBuilder` 内部使用。
@@ -991,16 +1011,16 @@ pub fn expr_py(
 ) -> PyResult<PySignal> {
     let mut sizes = args
         .iter()
-        .map(|item| py_expression_size(&item))
+        .map(|item| py_expression_depth(&item))
         .collect::<PyResult<Vec<_>>>()?;
     if let Some(kwargs) = kwargs {
         for (key, value) in kwargs.iter() {
             if !matches!(key.extract::<String>()?.as_str(), "shape" | "dtype") {
-                sizes.push(py_expression_size(&value)?);
+                sizes.push(py_expression_depth(&value)?);
             }
         }
     }
-    let size = expression_size(op, sizes)?;
+    let size = operation_depth(op, sizes)?;
     let mut shape = None;
     let mut dtype = None;
     let mut expr_kwargs = HashMap::new();
@@ -1118,10 +1138,10 @@ pub fn operator_call(
 ) -> PyResult<PySignal> {
     let call: crate::ir::call::OperatorCall = serde_json::from_str(call_json)
         .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-    let size = expression_size(
+    let size = operation_depth(
         &call.definition.id,
         args.iter()
-            .map(|item| py_expression_size(&item))
+            .map(|item| py_expression_depth(&item))
             .collect::<PyResult<Vec<_>>>()?,
     )?;
     let args = args
@@ -1135,8 +1155,9 @@ pub fn operator_call(
         }
     })?;
     let id = next_expr_id();
+    budget::allocate("call", 1, size.saturating_sub(1))?;
     Ok(PySignal {
-        tree_size: size,
+        expression_depth: size,
         name: call.definition.id.clone(),
         path: String::new(),
         kind: SignalKind::Expr,

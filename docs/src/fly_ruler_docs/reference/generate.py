@@ -627,7 +627,7 @@ def render_object(obj: Member, level: int, prefix: str) -> list[str]:
 
 
 def render_internal_types(module: Module, contents: str) -> list[str]:
-    """Explain std signature aliases without making them public objects."""
+    """按别名名称稳定展示 std 签名类型，不新增公开导出。"""
     if module.package.path != "fly_ruler_std" or not module.is_init_module:
         return []
     found: dict[str, Module] = {}
@@ -665,7 +665,7 @@ def render_internal_types(module: Module, contents: str) -> list[str]:
             ("内部别名", "类型定义"),
             [
                 (f"`{name}`", f"`{render_signature(member)}`")
-                for name, member in referenced.items()
+                for name, member in sorted(referenced.items())
             ],
         ),
     ]

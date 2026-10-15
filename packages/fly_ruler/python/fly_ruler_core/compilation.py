@@ -13,21 +13,22 @@ from ._core import BuildBudgetError as BuildBudgetError
 
 @dataclass(frozen=True)
 class BuildLimits:
-    """声明表达式的预计展开预算，与实际共享存储规模分开计量。
+    """声明表达式的实际 DAG 规模预算。
 
     Args:
-        max_expression_nodes: 单个表达式预计展开节点上限，包含信号包装。
+        max_expression_nodes: 单个已登记表达式根可达的去重节点上限，包含信号包装。
         max_expression_depth: 依赖深度上限，包含信号包装。
-        max_total_nodes: 每次构建累计预计展开工作量上限；
-            重复引用按出现次数计数，不等于实际 DAG 节点数或内存字节数。
+        max_total_nodes: 每次构建累计新建声明节点上限，包含丢弃的临时节点；
+            共享子图与句柄克隆不重复计数。封口时也核对 IR 保留节点总量；
+            不代表内存字节数。
     """
 
     max_expression_nodes: int = 1_000_000
-    """单个表达式的预计展开节点上限。"""
+    """单个已登记表达式根可达的实际节点上限。"""
     max_expression_depth: int = 512
     """最大依赖深度，包含透明信号包装。"""
     max_total_nodes: int = 20_000_000
-    """每次 System.build() 的累计预计展开节点上限。"""
+    """每次 System.build() 的累计新建声明节点上限。"""
 
     def __post_init__(self) -> None:
         for name, value in (

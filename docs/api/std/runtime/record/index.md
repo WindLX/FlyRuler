@@ -820,10 +820,10 @@ def __init__(batch_idx: int, step: int, time: float, values: Mapping[RecordKind,
 
 | 内部别名 | 类型定义 |
 | --- | --- |
-| <code>RecordKind</code> | <code>type RecordKind = Literal['x', 'xd', 'y', 'u', 'p', 'effect']</code> |
 | <code>ArrayLike</code> | <code>type ArrayLike = np.ndarray \| CasadiArray \| JaxArray \| TorchArray \| Sequence[float] \| Sequence[Sequence[float]] \| float \| int</code> |
-| <code>RecordValue</code> | <code>type RecordValue = ArrayLike \| Mapping[str, ArrayLike] \| None</code> |
-| <code>RecordArray</code> | <code>type RecordArray = NumpyArray</code> |
-| <code>JsonObject</code> | <code>type JsonObject = dict[str, JsonValue]</code> |
 | <code>DropPolicy</code> | <code>type DropPolicy = Literal['raise', 'drop_newest', 'drop_oldest']</code> |
+| <code>JsonObject</code> | <code>type JsonObject = dict[str, JsonValue]</code> |
 | <code>JsonValue</code> | <code>type JsonValue = str \| int \| float \| bool \| None \| list['JsonValue'] \| dict[str, 'JsonValue']</code> |
+| <code>RecordArray</code> | <code>type RecordArray = NumpyArray</code> |
+| <code>RecordKind</code> | <code>type RecordKind = Literal['x', 'xd', 'y', 'u', 'p', 'effect']</code> |
+| <code>RecordValue</code> | <code>type RecordValue = ArrayLike \| Mapping[str, ArrayLike] \| None</code> |

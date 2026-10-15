@@ -27,11 +27,7 @@ def Root(iterations: int) -> None:
 
 
 def build(iterations: int) -> fr.PyIrBuilder:
-    # Projected expanded-work budgets remain independent of shared storage.
-    with fr.build_limits(
-        fr.BuildLimits(max_expression_nodes=sys.maxsize, max_total_nodes=sys.maxsize)
-    ):
-        return Root.build("Root", iterations)
+    return Root.build("Root", iterations)
 
 
 def test_repeated_operands_have_linear_serialized_size() -> None:
@@ -121,10 +117,7 @@ def test_system_jacobian_expands_shared_subgraphs_once(backend: str) -> None:
         derivative = fr.jacobian(output=block.y, wrt=block.u, name="derivative")
         fr.export(y=block.y, derivative=derivative)
 
-    with fr.build_limits(
-        fr.BuildLimits(max_expression_nodes=sys.maxsize, max_total_nodes=sys.maxsize)
-    ):
-        source = Query.build("Root")
+    source = Query.build("Root")
     target = fr.targets.jax if backend == "jax" else fr.targets.casadi
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
         source, target=target

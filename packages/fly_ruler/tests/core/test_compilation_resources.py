@@ -1,4 +1,4 @@
-"""Declaration budgets stop recursive expansion before a large tree is cloned."""
+"""声明预算按共享 DAG 的实际节点和依赖深度计量。"""
 
 from pathlib import Path
 
@@ -23,23 +23,23 @@ def Root(iterations: int = 4) -> None:
     fr.export(y=recurrence.y)
 
 
-def test_recursive_tree_rejected_before_backend_is_called() -> None:
+def test_actual_root_nodes_rejected_before_backend_is_called() -> None:
     with (
-        fr.build_limits(fr.BuildLimits(max_expression_nodes=1000)),
+        fr.build_limits(fr.BuildLimits(max_expression_nodes=50)),
         pytest.raises(
             fr.BuildBudgetError,
-            match=r"path=Root.recurrence.*operation=.*predicted=.*limit=1000",
+            match=r"path=Root.recurrence.*operation=.*metric=expression_nodes.*actual=.*limit=50",
         ),
     ):
-        Root.build("Root", 1000)
-    # Failure releases the builder and restores the surrounding policy.
+        Root.build("Root", 10)
+    # 失败释放构建器，并恢复外层预算策略。
     assert Root.build("Root", 4).build_stats["largest_expression_nodes"] < 1000
 
 
 def test_depth_and_total_are_independent_budgets() -> None:
     for limits, metric in (
         (fr.BuildLimits(max_expression_depth=8), "expression_depth"),
-        (fr.BuildLimits(max_total_nodes=50), "total_nodes"),
+        (fr.BuildLimits(max_total_nodes=20), "total_nodes"),
     ):
         with fr.build_limits(limits), pytest.raises(fr.BuildBudgetError, match=metric):
             Root.build("Root", 4)
@@ -78,7 +78,7 @@ def test_limits_do_not_change_ir_cache_or_values(tmp_path: Path) -> None:
     )
 
 
-def test_budget_applies_to_call_inputs_and_nested_symbolic_lists() -> None:
+def test_budget_applies_to_user_call_inputs() -> None:
     definition = fr.ops.OperatorDefinition(
         id="test.budget.identity",
         version="1",
@@ -109,7 +109,7 @@ def test_budget_applies_to_call_inputs_and_nested_symbolic_lists() -> None:
         Large("large")
 
     with (
-        fr.build_limits(fr.BuildLimits(max_expression_nodes=47)),
+        fr.build_limits(fr.BuildLimits(max_expression_nodes=14)),
         pytest.raises(fr.BuildBudgetError),
     ):
         Calls.build("Root")
@@ -140,7 +140,7 @@ def test_nested_policy_and_caught_failure_do_not_leave_usable_ir() -> None:
         Catches("catches")
 
     with (
-        fr.build_limits(fr.BuildLimits(max_expression_nodes=50)),
+        fr.build_limits(fr.BuildLimits(max_total_nodes=50)),
         pytest.raises(ValueError, match="construction failed"),
     ):
         Swallowed.build("Root")
@@ -162,7 +162,7 @@ def test_literal_arrays_are_not_counted_as_symbolic_subtrees() -> None:
     assert source.build_stats["largest_expression_nodes"] <= 10
 
 
-def test_symbolic_container_is_checked_before_conversion() -> None:
+def test_symbolic_container_counts_shared_nodes_at_root() -> None:
     @fr.block
     def Container() -> None:
         u = fr.input("u", (1,))
@@ -176,7 +176,7 @@ def test_symbolic_container_is_checked_before_conversion() -> None:
         Container("container")
 
     with (
-        fr.build_limits(fr.BuildLimits(max_expression_nodes=40)),
+        fr.build_limits(fr.BuildLimits(max_expression_nodes=8)),
         pytest.raises(fr.BuildBudgetError),
     ):
         Containers.build("Root")
@@ -186,7 +186,7 @@ def test_low_level_builder_limits_and_failure_cleanup() -> None:
     builder = fr.PyIrBuilder()
     with pytest.raises(ValueError, match="positive"):
         builder.set_build_limits(0, 512, 1000)
-    builder.set_build_limits(10, 512, 1000)
+    builder.set_build_limits(10, 512, 20)
     builder.begin_system("Root")
     builder.begin_block("raw", "Raw")
     value = fr.input("u", (1,))
@@ -198,3 +198,125 @@ def test_low_level_builder_limits_and_failure_cleanup() -> None:
         builder.end_system()
     assert builder.build_stats["largest_expression_nodes"] <= 10
     Root.build("Root", 1)
+
+
+def test_small_shared_graph_is_not_rejected_as_an_expanded_tree() -> None:
+    source = Root.build("Root", 100)
+    stats = source.build_stats
+    assert stats["largest_expression_nodes"] < 800
+    assert stats["created_nodes"] < 1000
+    assert stats["expression_depth"] == 401
+    assert "expanded_nodes" not in stats
+
+
+def test_discarded_temporary_nodes_still_consume_creation_budget() -> None:
+    @fr.block
+    def Temporaries() -> None:
+        u = fr.input("u", (1,))
+        for _ in range(100):
+            fr.math.sin(u)
+
+    @fr.system
+    def TemporaryRoot() -> None:
+        Temporaries("temporary")
+
+    with (
+        fr.build_limits(fr.BuildLimits(max_total_nodes=12)),
+        pytest.raises(fr.BuildBudgetError, match="metric=total_nodes"),
+    ):
+        TemporaryRoot.build("Root")
+
+
+def test_reusing_an_output_counts_only_its_new_signal_wrapper() -> None:
+    @fr.block
+    def Shared(outputs: int) -> None:
+        value = fr.input("u", (1,))
+        for _ in range(24):
+            value = value + value
+        for index in range(outputs):
+            fr.output(f"y{index}", value)
+
+    @fr.system
+    def SharedRoot(outputs: int) -> None:
+        Shared("shared", outputs)
+
+    one = SharedRoot.build("Root", 1).build_stats
+    two = SharedRoot.build("Root", 2).build_stats
+    assert two["created_nodes"] == one["created_nodes"] + 1
+    assert two["stored_expression_nodes"] == one["stored_expression_nodes"] + 1
+    assert two["largest_expression_nodes"] == one["largest_expression_nodes"]
+
+
+def test_final_ir_includes_nodes_created_by_system_expression_assembly() -> None:
+    @fr.system
+    def Assembled() -> None:
+        u = fr.input("u", (1,))
+        fr.export(y=fr.math.sin(u))
+
+    ordinary = Assembled.build("Root")
+    assert ordinary.build_stats["created_nodes"] == 3
+    assert ordinary.build_stats["stored_expression_nodes"] == 6
+    with (
+        fr.build_limits(fr.BuildLimits(max_total_nodes=4)),
+        pytest.raises(
+            fr.BuildBudgetError,
+            match=r"operation=finalize.*metric=stored_expression_nodes.*actual=6.*limit=4",
+        ),
+    ):
+        Assembled.build("Root")
+    Assembled.build("Root")
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        "dynamics",
+        "next_step",
+        "constrain",
+        "block_effect",
+        "system_effect",
+        "connection",
+        "system_output",
+    ],
+)
+def test_all_expression_registration_boundaries_apply_actual_root_budget(
+    boundary: str,
+) -> None:
+    @fr.block
+    def Equation() -> None:
+        u = fr.input("u", (1,))
+        x = fr.state("x", (1,))
+        d = fr.dstate("d", (1,))
+        value = u
+        for _ in range(10):
+            value = fr.math.sin(value) + fr.math.cos(value)
+        match boundary:
+            case "dynamics":
+                fr.dynamics({x: value})
+            case "next_step":
+                fr.next_step({d: value})
+            case "constrain":
+                fr.constrain({x: value})
+            case "block_effect":
+                fr.effects(audit=value)
+
+    @fr.system
+    def AllRoots() -> None:
+        block = Equation("equation")
+        u = fr.input("u", (1,))
+        value = u
+        for _ in range(10):
+            value = fr.math.sin(value) + fr.math.cos(value)
+        match boundary:
+            case "system_effect":
+                fr.effects(audit=value)
+            case "connection":
+                value >> block.u
+            case "system_output":
+                fr.export(y=value)
+
+    with (
+        fr.build_limits(fr.BuildLimits(max_expression_nodes=50)),
+        pytest.raises(fr.BuildBudgetError, match="metric=expression_nodes"),
+    ):
+        AllRoots.build("Root")

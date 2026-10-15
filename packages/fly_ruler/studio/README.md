@@ -17,7 +17,7 @@ just build
 ./bin/fr-studio --version
 ```
 
-本地实验直接运行构建产物。目录中保留安装器代码，其版本参数写法为 `--version v0.1.2`；正式发布入口由根 CI 管理。Studio 独立于 Python wheel，根目录的 Graph/Plot 命令不转发到它。
+本地实验直接运行构建产物。目录中保留安装器代码，其版本参数写法为 `--version v0.1.3`；正式发布入口由根 CI 管理。Studio 独立于 Python wheel，根目录的 Graph/Plot 命令不转发到它。
 
 ## 使用
 

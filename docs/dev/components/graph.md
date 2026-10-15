@@ -158,6 +158,8 @@ just build
 
 ## 验证
 
+开发目录的 npm 依赖由 pnpm 管理，`deno.jsonc` 使用 `nodeModulesDir: "manual"`，避免 Deno 自动安装覆盖 Node CLI 链接，导致 Playwright 的运行器与测试文件加载两份模块。`deno.runtime.jsonc` 用于独立构建的干净 staging，不共用开发依赖目录。
+
 命令来自 `packages/fly_ruler/graph/justfile`；在该目录下执行：
 
 | 命令 | 覆盖范围 |

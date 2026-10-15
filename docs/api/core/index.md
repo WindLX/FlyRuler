@@ -81,7 +81,7 @@ Signal-first 公共 API：`@fr.block` / `@fr.system` 加表达式 IR，经 `PyIr
 class BuildBudgetError(ValueError)
 ```
 
-声明表达式的预计展开工作量或深度超过配置预算。
+声明表达式的实际 DAG 节点数或依赖深度超过配置预算。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:14`
 
@@ -1871,9 +1871,9 @@ def set_build_limits(max_expression_nodes: int, max_expression_depth: int, max_t
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>max_expression_nodes</code> | <code>int</code> | <code>—</code> | 单个表达式的最大展开节点数。 |
+| <code>max_expression_nodes</code> | <code>int</code> | <code>—</code> | 单个已登记表达式根可达的去重节点上限。 |
 | <code>max_expression_depth</code> | <code>int</code> | <code>—</code> | 最大表达式深度。 |
-| <code>max_total_nodes</code> | <code>int</code> | <code>—</code> | 一次声明的累计预计展开工作量。 |
+| <code>max_total_nodes</code> | <code>int</code> | <code>—</code> | 一次声明的累计新建节点上限，包含丢弃的临时节点。 |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:276`
 
@@ -1885,7 +1885,7 @@ def set_build_limits(max_expression_nodes: int, max_expression_depth: int, max_t
 build_stats: dict[str, int]
 ```
 
-预计展开工作量、依赖深度与实际存储节点数。
+累计新建节点、最大根节点数、依赖深度与 IR 保留节点数。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:289`
 
