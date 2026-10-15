@@ -291,15 +291,14 @@ jobs:
               else:
                   with tarfile.open(archive, "w:gz") as target:
                       target.add(bundle, arcname=bundle.name)
-          if os.environ["ASSET_PLATFORM"] == "linux-x86_64":
-              shutil.copy2(root / "graph/scripts/install.sh", output / "install-graph.sh")
-              shutil.copy2(root / "plot/scripts/install.sh", output / "install-plot.sh")
           PY
       - uses: actions/upload-artifact@v7
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         with:
           name: tool-bundles-${{ matrix.platform }}
-          path: dist/*
+          path: |
+            dist/fr-*.tar.gz
+            dist/fr-*.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -354,6 +353,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
-          files: dist/*
+          files: |
+            dist/*.whl
+            dist/fly_ruler-*.tar.gz
+            dist/fr-*.tar.gz
+            dist/fr-*.zip
           generate_release_notes: true
           fail_on_unmatched_files: true

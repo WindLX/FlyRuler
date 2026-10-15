@@ -1,6 +1,6 @@
 # 安装
 
-FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 `fly_ruler_std`。在项目里用它，从 PyPI 安装；要跟着本手册跑示例、改源码或做贡献，从源码工作区安装；`fr-graph` 与 `fr-plot` 两个图工具是独立二进制，用安装脚本装到用户空间。
+FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 `fly_ruler_std`。在项目里用它，从 PyPI 安装；要跟着本手册跑示例、改源码或做贡献，从源码工作区安装；`fr-graph` 与 `fr-plot` 两个图工具是独立二进制，从 GitHub Release 下载后解压安装。
 
 ## 选哪条路径
 
@@ -8,7 +8,7 @@ FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 
 | --- | --- |
 | 在项目里 `import fly_ruler_core`、`fly_ruler_std` | 下面的《从 PyPI 安装》 |
 | 跟着本手册跑示例、改源码、做贡献 | 下面的《从源码工作区安装》 |
-| 只想用 `fr-graph` 看模型拓扑、用 `fr-plot` 画曲线 | [graph](components/graph.md) 与 [plot](components/plot.md) 里的安装脚本 |
+| 只想用 `fr-graph` 看模型拓扑、用 `fr-plot` 画曲线 | [graph](components/graph.md) 与 [plot](components/plot.md) 里的二进制安装说明 |
 | 用 Windows | Python 包有 wheel；两个图工具从 Release 下载 ZIP 解压 |
 
 ## 平台
@@ -112,16 +112,19 @@ uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py 
 
 ## 安装两个图工具
 
-`fr-graph` 与 `fr-plot` 是独立的单文件二进制，安装脚本把它们放进 `~/.local/bin`：
+`fr-graph` 与 `fr-plot` 从 GitHub Release 独立分发，不随 Python wheel 安装，也不附带安装脚本。以下以 Linux x86_64 为例；私有仓库需先用 `gh auth login` 登录有仓库权限的账号：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_ruler/graph/scripts/install.sh | bash
-curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_ruler/plot/scripts/install.sh | bash
+gh release download --repo WindLX/FlyRuler --pattern 'fr-*-linux-x86_64.tar.gz'
+tar -xzf fr-graph-linux-x86_64.tar.gz
+tar -xzf fr-plot-linux-x86_64.tar.gz
+install -Dm755 fr-graph/fr-graph ~/.local/bin/fr-graph
+install -Dm755 fr-plot/fr-plot ~/.local/bin/fr-plot
 ```
 
-两个脚本都支持 `--version`、`--prefix`、`--dir`、`--uninstall`、`--dry-run`，平台矩阵与资产名见 [graph](components/graph.md) 与 [plot](components/plot.md)。只有改工具源码时才需要从源码构建，分别在 `packages/fly_ruler/graph` 与 `packages/fly_ruler/plot` 下执行 `just build`。
+确保 `~/.local/bin` 在 PATH 中。Windows 下载对应 ZIP，解压后把程序目录加入 PATH；其他平台以目标 Release 的实际附件为准。完整用法见 [graph](components/graph.md) 与 [plot](components/plot.md)。只有改工具源码时才需要从源码构建，分别在 `packages/fly_ruler/graph` 与 `packages/fly_ruler/plot` 下执行 `just build`。
 
-想把自己仓库里的源码直接装上，用同一个脚本的 `--source DIR`（`DIR` 指仓库根、包目录或工具目录），它优先使用已构建的 `bin/`，缺失时执行 `just build`；加 `--no-build` 就要求二进制已经构建好，缺失即报错：
+想把自己仓库里的源码直接装上，用源码树内安装脚本的 `--source DIR`（`DIR` 指仓库根、包目录或工具目录），它优先使用已构建的 `bin/`，缺失时执行 `just build`；加 `--no-build` 就要求二进制已经构建好，缺失即报错：
 
 ```bash
 sh packages/fly_ruler/graph/scripts/install.sh --source /path/to/FlyRuler

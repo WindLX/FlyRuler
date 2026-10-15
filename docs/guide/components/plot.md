@@ -22,13 +22,18 @@ plot 不生成数据，也不推断变量的物理含义：变量树按列名解
 
 ## 安装
 
-`fr-plot` 以独立二进制分发：每个平台的 Release 里各有 `fr-plot-<平台>.tar.gz`（Windows 是 `.zip`），随 Release 一起发布的 `install-plot.sh` 负责把它装到用户空间。
+`fr-plot` 以独立二进制分发：Release 提供 `fr-plot-<平台>.tar.gz`（Windows 是 `.zip`），包内只有程序与 `LICENSE`，不附带安装脚本。下载后解压并将程序目录加入 PATH，或在 Linux x86_64 安装到用户目录：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_ruler/plot/scripts/install.sh | bash
+# 私有仓库需先用 gh auth login 登录有仓库权限的账号
+gh release download --repo WindLX/FlyRuler --pattern 'fr-plot-linux-x86_64.tar.gz'
+tar -xzf fr-plot-linux-x86_64.tar.gz
+install -Dm755 fr-plot/fr-plot ~/.local/bin/fr-plot
 ```
 
-脚本按 `uname` 判断系统与架构，从 GitHub Release 下载对应的 `fr-plot-<系统>-<架构>.tar.gz`，取出其中的 `fr-plot` 装进 `~/.local/bin`：
+可在 `gh release download` 后加 `vX.Y.Z` 下载指定版本。Windows 下载 `fr-plot-windows-x86_64.zip`，解压后运行 `fr-plot.exe`；其他平台以目标 Release 的实际附件为准。
+
+源码树保留 `packages/fly_ruler/plot/scripts/install.sh`，支持下列选项。其 Release 下载模式使用匿名 GitHub 地址，仅适用于公开仓库；私有资产使用上面的授权下载方式，或用 `--source` 安装本地构建：
 
 | 选项               | 作用                                            |
 | ------------------ | ----------------------------------------------- |
@@ -40,8 +45,6 @@ curl -fsSL https://raw.githubusercontent.com/WindLX/FlyRuler/main/packages/fly_r
 | `--uninstall`      | 只删除该目录里的 `fr-plot`，缓存与用户数据保留  |
 | `--dry-run`        | 只打印下载地址与目标路径，不下载、不构建        |
 | `--help`           | 打印用法                                        |
-
-平台：Linux x86_64 官方验证；Linux arm64、macOS x86_64 与 arm64 由 CI 构建、尚未实测；Windows 用户从 Release 下载 `fr-plot-windows-x86_64.zip`，解压后直接运行 `fr-plot.exe`。
 
 改工具源码时可以用 `--source` 直接从本地仓库安装：`DIR` 可以是仓库根、包目录或工具目录，脚本体认含 `justfile` 与 `version.json` 的那一层，优先使用已构建的 `bin/fr-plot`，没有就用 `just build` 现场构建（要求 PATH 里有 `just`）。`--source` 与 `--version` 互斥，`--no-build` 只与 `--source` 一起用，`--dry-run` 只打印计划、不构建也不写入；源码安装的目标版本号取自工具目录的 `version.json`。
 

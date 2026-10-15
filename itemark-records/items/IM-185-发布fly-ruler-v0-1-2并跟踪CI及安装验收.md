@@ -4,7 +4,7 @@ kind: work
 group: workspace
 title: 发布fly-ruler v0.1.2并跟踪CI及安装验收
 status: done
-completion_note: 完成v0.1.2标签推送及Linux/Windows x86_64手动发行：PyPI三个文件公开，GitHub九个资产正式发布于现有私有仓库，需账号授权下载。ROS2/Studio不发行。
+completion_note: 完成v0.1.2标签推送及Linux/Windows x86_64手动发行：PyPI三个文件公开，GitHub七个资产正式发布于现有私有仓库，需账号授权下载。已按IM-190移除两个安装脚本附件。ROS2/Studio不发行。
 completion_evidence: https://pypi.org/project/fly-ruler/0.1.2/；https://github.com/WindLX/FlyRuler/releases/tag/v0.1.2；build/publish-v012/pypi-evidence.json；github-assets.json；wheel-evidence/evidence.json；windows-validation.log；windows-plot-validation.log；published-smoke.log。
 ---
 
@@ -32,3 +32,4 @@ PyPI手动上传通过标准twine读取既有发布配置完成，未读取或�
 PyPI最终为manylinux_2_28_x86_64 wheel、win_amd64 wheel、sdist共三个文件。Windows候选通过Windows CPython3.12+Wine10的NumPy/CasADi/JAX十步轨迹、Recorder→Loader、矩阵顺序和线性系统检查；Graph/Plot均通过HTTP页面、实际artifact/Parquet API检查。Plot跨目标自动node_modules布局未保存CommonJS依赖别名，改为从冻结依赖物化平铺node_modules并以--node-modules-dir=manual --include node_modules/编译；在只有二进制和LICENSE的staging目录运行通过，未修改tag源码。Windows native/C++构建明确未运行。
 GitHub草稿多文件上传通过本机代理出现HTTP408，已保留成功文件并通过gh标准授权改为上传域名直连（仅本次进程NO_PROXY=uploads.github.com，GODEBUG=http2client=0），最终9个资产的名称、状态uploaded与本地大小全部匹配。2026-10-15北京时间16:10正式发布，isDraft=false、isPrerelease=false。公开包已从PyPI在新venv安装0.1.2并运行十步及Recorder→Loader检查通过。没有读取或输出发布密钥。
 最终确认GitHub仓库可见性为PRIVATE，匿名资产URL返回404。GitHub isDraft=false表示正式Release而非公开仓库；发行说明已补充授权账号使用gh release download的方式，并通过实际授权下载安装脚本验证。未改变仓库可见性。标准安装脚本的匿名下载路径不适用于该私有仓库；PyPI公开安装不受影响。
+后续按用户要求从v0.1.2删除install-graph.sh与install-plot.sh两个附件，发行说明同步调整；现有七个Python及Graph/Plot包不变。后续打包、上传范围与回归见IM-190。

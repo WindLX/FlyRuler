@@ -120,7 +120,7 @@ Parquet 只存数值，metadata 说明模型与记录设置，两者要一起移
 
 ## 用 Graph 与 Plot 查看
 
-两个工具用[安装脚本](installation.md)装好后，直接从主仓根目录启动：
+两个工具按[二进制安装说明](installation.md#安装两个图工具)装好后，直接从主仓根目录启动：
 
 ```bash
 fr-graph serve --artifact results/hybrid_recording/numpy/artifacts --port 8001

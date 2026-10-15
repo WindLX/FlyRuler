@@ -79,8 +79,10 @@ git push origin v0.1.1
 | --- | --- |
 | Python wheel ×5 | `fly_ruler-<版本>-cp39-abi3-<平台>.whl`，含 `fly_ruler_core`、`fly_ruler_std`、`py.typed`、类型声明与全部 codegen 模板，不含 Graph/Plot |
 | sdist | `fly_ruler-<版本>.tar.gz`，内容由 `tests/release/verify_sdist.py` 校验 |
-| `fr-graph-<平台>.tar.gz` / `.zip` | `fr-graph` 二进制与 `LICENSE`；`linux-x86_64` 额外带上 `install-graph.sh` |
-| `fr-plot-<平台>.tar.gz` / `.zip` | `fr-plot` 二进制与 `LICENSE`；`linux-x86_64` 额外带上 `install-plot.sh` |
+| `fr-graph-<平台>.tar.gz` / `.zip` | `fr-graph` 二进制与 `LICENSE` |
+| `fr-plot-<平台>.tar.gz` / `.zip` | `fr-plot` 二进制与 `LICENSE` |
+
+Graph/Plot 的 `scripts/install.sh` 仅用于源码树内的安装，不复制到发行目录，也不上传为 Release 附件。手动发行同样只上传上表中的包文件。
 
 wheel 与工具包各覆盖五个平台：`linux-x86_64`、`linux-arm64`、`macos-x86_64`、`macos-arm64`、`windows-x86_64`；Linux 两个平台在 manylinux 2.28 容器内构建。
 
@@ -90,7 +92,7 @@ wheel 与工具包各覆盖五个平台：`linux-x86_64`、`linux-arm64`、`maco
 
 ## 七、发布后核对
 
-确认 PyPI 的 `fly-ruler` 版本页出现新版本，GitHub Release 里五类 wheel、sdist 与十个工具包齐全，安装脚本资产能按版本下载。已发布的版本号不能修改，PyPI 不接受覆盖同名文件；发现缺陷时提升版本重新发布。
+确认 PyPI 的 `fly-ruler` 版本页出现新版本，GitHub Release 里本次目标平台的 wheel、sdist 与 Graph/Plot 工具包齐全，且没有 `install-graph.sh` 或 `install-plot.sh` 附件。已发布的版本号不能修改，PyPI 不接受覆盖同名文件；发现缺陷时提升版本重新发布。
 
 ## 八、恢复尚未上传的发行
 

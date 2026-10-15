@@ -7,10 +7,13 @@ Web 界面与数据 API，用于浏览、筛选和绘制仿真输出的 Parquet 
 ## 快速安装
 
 ```bash
-# 安装已发布版本到 ~/.local/bin（Linux/macOS，无需 sudo）
-curl -fsSL https://github.com/WindLX/FlyRuler/releases/latest/download/install-plot.sh | sh
+# 下载最新发行的 Linux x86_64 二进制包；私有仓库需先用 gh auth login 登录有权限的账号
+gh release download --repo WindLX/FlyRuler --pattern 'fr-plot-linux-x86_64.tar.gz'
+tar -xzf fr-plot-linux-x86_64.tar.gz
+install -Dm755 fr-plot/fr-plot ~/.local/bin/fr-plot
 
-# 指定版本或自定义目录；--version 使用 Release tag
+# 以下脚本在源码树内使用，不随 Release 分发
+# 指定版本或自定义目录；--version 使用 Release tag（匿名下载仅适用于公开仓库）
 sh scripts/install.sh --version v0.1.2 --dir ~/.local/bin
 
 # 从本地源码树安装：--source 指向仓库根、包目录或本目录
@@ -103,7 +106,7 @@ just build               # 原生构建：Linux/macOS 为 bin/fr-plot，Windows 
 安装到系统 PATH：
 
 ```bash
-sh scripts/install.sh    # 下载并安装已发布的当前平台版本
+sh scripts/install.sh --source .    # 安装上一步构建的本地二进制
 ```
 
 或手动分发 `bin/fr-plot` 到目标机器，直接运行：

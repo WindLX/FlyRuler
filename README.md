@@ -55,4 +55,4 @@ just --list       # 查看日常命令及逐项说明
 
 根或包目录的 `just build` 直接构建 Python wheel，保留导入名、原生模块名、类型声明、`py.typed` 与代码生成模板。Graph/Plot 在各自目录执行 `just build`，从干净 staging 构建包含前端与运行依赖的独立程序，输出到各自 `bin/`；安装方式见[Graph](docs/guide/components/graph.md)和[Plot](docs/guide/components/plot.md)。
 
-普通分支 push/PR 的 CI 运行检查与测试；`v*` 版本 tag 先校验版本和项目，再向 PyPI 发布 Python wheel/sdist，将两工具及 Linux/macOS 安装脚本加入同一次 GitHub Release。可视化的 addon 属于安装生成物，不进入版本控制；资产许可证留在可视化子仓，大模型与纹理由 Git LFS 管理。
+普通分支 push/PR 的 CI 运行检查与测试；`v*` 版本 tag 先校验版本和项目，再向 PyPI 发布 Python wheel/sdist，将两工具的二进制包加入同一次 GitHub Release；安装脚本仅保留在源码树，不作为发行附件。可视化的 addon 属于安装生成物，不进入版本控制；资产许可证留在可视化子仓，大模型与纹理由 Git LFS 管理。
