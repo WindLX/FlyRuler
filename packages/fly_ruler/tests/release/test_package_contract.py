@@ -19,7 +19,7 @@ VERSION = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8")
 def write_wheel(
     path: Path,
     *,
-    include_tool: bool = False,
+    include_tool: str | None = None,
     version: str = VERSION,
     omit_resource: str | None = None,
 ) -> Path:
@@ -35,7 +35,7 @@ def write_wheel(
             archive.writestr(f"{package}/py.typed", "\n")
         archive.writestr("fly_ruler_core/_core.cpython-312-x86_64-linux-gnu.so", b"so")
         archive.writestr("fly_ruler_core/_core.pyi", "\n")
-        for index in range(23):
+        for index in range(25):
             archive.writestr(f"fly_ruler_core/template_{index}.jinja2", "{{ value }}\n")
         for resource in (
             "fly_ruler_core/codegen/resources.py",
@@ -45,7 +45,7 @@ def write_wheel(
             if resource != omit_resource:
                 archive.writestr(resource, "\n")
         if include_tool:
-            archive.writestr(f"fly_ruler-{version}.data/scripts/fr-graph", b"tool")
+            archive.writestr(include_tool, b"tool")
     return path
 
 
@@ -62,6 +62,7 @@ def test_maturin_metadata_selects_python_core_and_std_only() -> None:
     for path in (
         "graph/**",
         "plot/**",
+        "studio/**",
         "scripts/**",
         "tests/**",
         "examples/**",
@@ -83,20 +84,26 @@ def test_wheel_inspection_accepts_core_std_payload(tmp_path: Path) -> None:
         tmp_path / f"fly_ruler-{VERSION}-cp312-cp312-manylinux_2_28_x86_64.whl"
     )
     evidence = inspect_wheel(wheel)
-    assert evidence["templates"] == 24
+    assert evidence["templates"] == 26
     assert evidence["wheel"] == wheel.name
 
 
-def test_wheel_inspection_rejects_standalone_tool_binary(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "payload",
+    ["fly_ruler.data/scripts/fr-graph", "studio/main.py", "fly_ruler_ros2/__init__.py"],
+)
+def test_wheel_inspection_rejects_standalone_tool_binary(
+    tmp_path: Path, payload: str
+) -> None:
     wheel = write_wheel(
         tmp_path / f"fly_ruler-{VERSION}-cp312-cp312-manylinux_2_28_x86_64.whl",
-        include_tool=True,
+        include_tool=payload,
     )
     with pytest.raises(RuntimeError, match="development/cache payloads"):
         inspect_wheel(wheel)
 
 
-def write_sdist(path: Path, *, include_tool: bool = False) -> Path:
+def write_sdist(path: Path, *, include_tool: str | None = None) -> Path:
     root = "fly_ruler-0.1.0/"
     files = (
         "LICENSE",
@@ -118,28 +125,32 @@ def write_sdist(path: Path, *, include_tool: bool = False) -> Path:
             entry = tarfile.TarInfo(root + name)
             entry.size = 1
             archive.addfile(entry, io.BytesIO(b"x"))
-        for index in range(23):
+        for index in range(25):
             entry = tarfile.TarInfo(
                 root + f"python/fly_ruler_core/template_{index}.jinja2"
             )
             entry.size = 1
             archive.addfile(entry, io.BytesIO(b"x"))
         if include_tool:
-            entry = tarfile.TarInfo(root + "graph/README.md")
+            entry = tarfile.TarInfo(root + include_tool)
             entry.size = 1
             archive.addfile(entry, io.BytesIO(b"x"))
     return path
 
 
+@pytest.mark.parametrize(
+    "payload", ["graph/README.md", "studio/main.py", "fly_ruler_ros2/__init__.py"]
+)
 def test_sdist_inspection_accepts_core_sources_and_rejects_tools(
     tmp_path: Path,
+    payload: str,
 ) -> None:
     clean_sdist = write_sdist(tmp_path / "fly_ruler-0.1.0.tar.gz")
     evidence = inspect_sdist(clean_sdist)
-    assert evidence["templates"] == 24
+    assert evidence["templates"] == 26
 
     tool_sdist = write_sdist(
-        tmp_path / "fly_ruler-with-tool-0.1.0.tar.gz", include_tool=True
+        tmp_path / "fly_ruler-with-tool-0.1.0.tar.gz", include_tool=payload
     )
     with pytest.raises(RuntimeError, match="excluded tools"):
         inspect_sdist(tool_sdist)
@@ -167,3 +178,8 @@ def test_wheel_inspection_rejects_a_version_different_from_the_manifest(
     wheel = write_wheel(tmp_path / "wrong-version.whl", version="0.0.0")
     with pytest.raises(RuntimeError, match="unexpected distribution name or version"):
         inspect_wheel(wheel)
+
+
+def test_release_template_inventory_matches_source() -> None:
+    templates = list((PACKAGE / "python/fly_ruler_core").rglob("*.jinja2"))
+    assert len(templates) == 26

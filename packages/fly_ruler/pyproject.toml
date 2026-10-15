@@ -43,6 +43,7 @@ python-packages = ["fly_ruler_core", "fly_ruler_std"]
 exclude = [
     "graph/**",
     "plot/**",
+    "studio/**",
     "scripts/**",
     "tests/**",
     "examples/**",

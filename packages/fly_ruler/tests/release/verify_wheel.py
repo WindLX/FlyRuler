@@ -56,9 +56,9 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
                     f"cubic resource implementation is missing: {resource}"
                 )
         templates = [name for name in names if name.endswith(".jinja2")]
-        if len(templates) != 24:
+        if len(templates) != 26:
             raise RuntimeError(
-                f"expected all 24 codegen templates, found {len(templates)}"
+                f"expected all 26 codegen templates, found {len(templates)}"
             )
         forbidden = [
             name
@@ -74,6 +74,8 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
                     "node_modules",
                     "graph",
                     "plot",
+                    "studio",
+                    "fly_ruler_ros2",
                     "tests",
                     "examples",
                     "benchmarks",

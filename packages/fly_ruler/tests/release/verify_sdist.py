@@ -13,6 +13,8 @@ def inspect_sdist(sdist: Path) -> dict[str, object]:
     forbidden_roots = {
         "graph",
         "plot",
+        "studio",
+        "fly_ruler_ros2",
         "scripts",
         "tests",
         "examples",
@@ -49,9 +51,9 @@ def inspect_sdist(sdist: Path) -> dict[str, object]:
     if missing:
         raise RuntimeError(f"sdist is missing core source files: {missing}")
     templates = [path for path in file_set if path.endswith(".jinja2")]
-    if len(templates) != 24:
+    if len(templates) != 26:
         raise RuntimeError(
-            f"expected 24 core codegen templates in sdist, found {len(templates)}"
+            f"expected 26 core codegen templates in sdist, found {len(templates)}"
         )
     return {"sdist": sdist.name, "files": len(names), "templates": len(templates)}
 
