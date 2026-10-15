@@ -10,3 +10,6 @@
 [submodule "packages/fly_ruler_px4"]
 	path = packages/fly_ruler_px4
 	url = git@github.com:WindLX/fly_ruler_px4.git
+[submodule "packages/fly_ruler_ros2"]
+	path = packages/fly_ruler_ros2
+	url = git@github.com:WindLX/fly_ruler_ros2.git

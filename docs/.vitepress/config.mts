@@ -229,6 +229,7 @@ export default defineConfig({
                 },
               ],
             },
+            { text: "ROS 2", link: "/guide/components/ros2" },
             { text: "graph", link: "/guide/components/graph" },
             {
               text: "plot",
@@ -592,6 +593,7 @@ export default defineConfig({
                 },
               ],
             },
+            { text: "ROS 2", link: "/dev/components/ros2" },
             { text: "graph", link: "/dev/components/graph" },
             {
               text: "plot",
