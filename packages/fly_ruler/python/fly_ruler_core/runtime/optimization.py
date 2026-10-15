@@ -60,6 +60,8 @@ def optimization_report(plan: PyCompiledPlan, *, enabled: bool) -> OptimizationR
         ("continuous", plan.continuous_slice),
         ("dynamics", plan.dynamics_slice),
         ("transition", plan.transition_slice),
+        ("start_transition", plan.start_transition_slice),
+        ("end_transition", plan.end_transition_slice),
         ("constraint", plan.constraint_slice),
         ("observation", plan.observation_slice),
     )

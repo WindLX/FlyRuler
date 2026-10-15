@@ -48,7 +48,7 @@
 
 CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函数，flow 的运行时时长不参与编译身份。NumPy 与 JAX 从保存的生成模块恢复同一流入口。
 
-这三层格式分别有自己的 schema 版本：外层 artifact manifest 是 5；Python plan artifact 的 metadata 和 `plan_summary.json` 是 7，摘要含变量布局；压缩 Rust `CompiledPlan` 的 envelope 是 9（`rust/src/ffi/compiled.rs`）。`artifacts/store.py` 与 FFI 解码器在各自边界校验版本；版本不符会拒绝读取，不作跨层兼容推断。
+这三层格式分别有自己的 schema 版本：外层 artifact manifest 是 5；Python plan artifact 的 metadata 和 `plan_summary.json` 是 9，摘要含变量布局；压缩 Rust `CompiledPlan` 的 envelope 是 11（`rust/src/ffi/compiled.rs`）。`artifacts/store.py` 与 FFI 解码器在各自边界校验版本；版本不符会拒绝读取，不作跨层兼容推断。
 
 ## 诊断的形态
 
@@ -60,26 +60,28 @@ CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函�
 
 `CompilerSpec.prune_unused=True` 默认开启 FlyRuler 的执行依赖切片。结构检查先完整运行，之后 NumPy、CasADi 与 JAX 的 Python 代码生成按各执行入口的存活根组装模块；native、C++ 工程与 PX4 模块从上游已经裁切过的 CasADi 函数集导出，`prune_unused` 只作为它们自身内容键与元数据的一部分，不再单独重算切片。全状态、effects 和顶层导出保留，变量布局中的 `u` / `p` 维度也不变；此切片不做代数化简，也不取代后端自己的优化。
 
-设为 `False` 会令 FlyRuler 在各入口保留完整的表达式根集合，`model.settings.prune_unused` 记录该选择。`model.optimization` 从 Rust 原始计划计算只读报告：`entries` 分别给出入口的 `entry`、总根数 `total` 和保留根数 `retained`；`removed_branches` 给出没有被任一执行入口依赖的路径与原因。计数单位是表达式根，不是目标后端的操作数或机器指令。
+设为 `False` 会令 FlyRuler 的连续、动力学和约束入口保留完整的表达式根集合；步初候选与端点最终求值仍按阶段及观测依赖分开，以免额外求值另一阶段的候选或 effects。`model.settings.prune_unused` 记录该选择。`model.optimization` 从 Rust 原始计划计算只读报告：`entries` 分别给出入口的 `entry`、总根数 `total` 和保留根数 `retained`；`removed_branches` 给出没有被任一执行入口依赖的路径与原因。计数单位是表达式根，不是目标后端的操作数或机器指令。
 
 任一执行入口裁掉表达式根时，新编译会发出一条 `RuntimeWarning`，命中 program 缓存时不重复警告。警告中的 unused branch 数是跨所有入口都不可达的独立分支数；entry expression root 数按入口分别累计，同一路径可能被多次计数，因此全局死分支数为零时也可能因入口专属切片而报警。`OptimizationReport.removed_branches` 给全局独立死分支，`entries` 给各入口切片前后的根数；它们都不是 SSA 指令计数。`prune_unused` 纳入 program 缓存键，开启与关闭切片不会共用产物；保存与回读保留设置，`Compiler.convert` 继承输入模型设置。旧 artifact schema 不兼容时要求重新编译。
 
 ### 切片怎么算
 
-`execution_slice.rs` 的 `build_execution_slices` 为一次编译算出六个切片，各自由一组根出发做依赖回溯：
+`execution_slice.rs` 的 `build_execution_slices` 为一次编译算出八个切片，各自由一组根出发做依赖回溯：
 
-| 切片          | 根集合                                                    |
-| ------------- | --------------------------------------------------------- |
-| `dynamics`    | 各块的全部动力学条目                                      |
-| `transition`  | 各块的全部 `next_step` 条目                               |
-| `constraint`  | 各块的全部约束条目                                        |
-| `observation` | 顶层 `output_routes` 指向的输出端口，加上全部 effects     |
-| `continuous`  | dynamics 与 transition，再并入 observation 的根           |
-| `full`        | 状态输出、输入输出、动力学、更新、约束与 effects 的全部根 |
+| 切片 | 根集合 |
+| --- | --- |
+| `dynamics` | 各块的全部动力学条目 |
+| `transition` | 各块的全部 `next_step` 条目 |
+| `start_transition` | `sample_at="start"` 的更新目标及其依赖 |
+| `end_transition` | `sample_at="end"` 或未声明阶段的更新目标及其依赖 |
+| `constraint` | 各块的全部约束条目 |
+| `observation` | 顶层 `output_routes` 指向的输出端口，加上全部 effects |
+| `continuous` | dynamics 与 transition，再并入 observation 的根 |
+| `full` | 状态输出、输入输出、动力学、更新、约束与 effects 的全部根 |
 
 回溯规则：读一条根的表达式，收集它引用到的信号；引用到块输入端口时把端口名记进该块的 `input_routes`，并把引用路由到端口背后的物理来源；来源若是另一个块的输出，就把那个输出当作新根继续回溯；状态、参数、资源与根系统输入信号终止回溯。每个「块 + 名字 + 根类型」只访问一次，遍历规模与表达式引用数线性相关。
 
-切片带两条不变量：`finish` 按计划原有的 `contexts` 顺序输出块，所以切片既依赖闭合、又与完整计划保持同一调度顺序，裁切只减少计算量而不改变执行语义；`full` 切片始终完整保留，`model.optimization` 的统计与后端能力校验都建立在同一份切片数据上。`PyCompiledPlan` 把 `full_slice`、`continuous_slice` 与其余四个切片一起暴露给 Python 侧（`PyExecutionSlice`、`PyBlockExecutionSlice`）。
+切片带两条不变量：`finish` 按计划原有的 `contexts` 顺序输出块，所以切片既依赖闭合、又与完整计划保持同一调度顺序，裁切只减少计算量而不改变执行语义；`full` 切片始终完整保留，`model.optimization` 的统计与后端能力校验都建立在同一份切片数据上。`PyCompiledPlan` 把 `full_slice`、`continuous_slice`、`start_transition_slice`、`end_transition_slice` 与其余四个切片一起暴露给 Python 侧（`PyExecutionSlice`、`PyBlockExecutionSlice`）。
 
 ## 缓存与产物键
 
@@ -121,11 +123,13 @@ GTM cubic 的编译对照数据保存在 `packages/fly_ruler/benchmarks/compilat
 
 - **新增计划字段**：同步 Rust 的 `plan.rs` 与 Python 侧读计划的代码（`runtime/variable.py`、`runtime/model.py`、各 lowering），并把 schema 版本加一。
 - **新增静态检查**：写进 `check.rs` 并补 Rust 测试；不要用 Python 侧检查替代。
-- **新增根种类或执行入口**：`execution_slice.rs` 的 `RootKind`、六类切片的根集合与 `runtime/optimization.py` 的报告统计要一起改，并同步 FFI 的 `PyExecutionSlice` 字段与 `COMPILED_PLAN_SCHEMA_VERSION`。
+- **新增根种类或执行入口**：`execution_slice.rs` 的 `RootKind`、各类切片的根集合与 `runtime/optimization.py` 的报告统计要一起改，并同步 FFI 的 `PyExecutionSlice` 字段与 `COMPILED_PLAN_SCHEMA_VERSION`。
 - **不要绕过计划**：lowering 或运行时如果直接读声明，就会在缓存命中时行为不一致。
 - **保持诊断可读**：诊断文案面向使用者，要带完整路径。
 
 ## 验证
+
+分阶段采样的窄回归为 `just test-python-one tests/core/test_discrete_sampling.py`：最小反例区分 start/end，混合规则交叉读取旧状态，非自治输入确认时间与命令保持，嵌套生产者检查依赖闭包，另覆盖投影顺序、JAX JIT、Torch 梯度、保存加载与导出执行。关闭依赖裁切也必须保持相同的更新语义。
 
 | 命令 | 覆盖 |
 | --- | --- |

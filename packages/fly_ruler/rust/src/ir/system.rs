@@ -142,6 +142,15 @@ fn collect_blocks(ir: &SystemIr, system_path: &str, out: &mut HashMap<String, Bl
     }
 }
 
+/// Candidate sampling instant; all discrete updates commit after the flow.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SampleAt {
+    Start,
+    #[default]
+    End,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct BlockIr {
     pub name: String,
@@ -167,6 +176,8 @@ pub struct BlockIr {
     pub dynamics: HashMap<String, ExprNode>,
     #[serde(default)]
     pub next_step: HashMap<String, ExprNode>,
+    #[serde(default)]
+    pub next_step_sample_at: HashMap<String, crate::ir::system::SampleAt>,
     #[serde(default)]
     pub constraints: HashMap<String, ExprNode>,
     #[serde(default)]
@@ -420,5 +431,36 @@ mod tests {
             r.input_dims,
             vec![Dimension::Vector(2), Dimension::Scalar()]
         );
+    }
+}
+
+#[cfg(test)]
+mod sampling_tests {
+    use super::{BlockIr, SampleAt};
+
+    #[test]
+    fn legacy_ir_has_no_step_start_rules() {
+        let block: BlockIr = serde_json::from_value(serde_json::json!({
+            "name": "memory", "type_id": "Memory"
+        }))
+        .unwrap();
+        assert!(block.next_step_sample_at.is_empty());
+        assert_eq!(SampleAt::default(), SampleAt::End);
+    }
+
+    #[test]
+    fn rule_phase_round_trips_and_rejects_unknown_values() {
+        let mut value = serde_json::json!({
+            "name": "memory", "type_id": "Memory",
+            "next_step_sample_at": {"Root.memory::h": "start", "Root.memory::c": "end"}
+        });
+        let block: BlockIr = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(block.next_step_sample_at["Root.memory::h"], SampleAt::Start);
+        assert_eq!(block.next_step_sample_at["Root.memory::c"], SampleAt::End);
+        let restored: BlockIr =
+            serde_json::from_str(&serde_json::to_string(&block).unwrap()).unwrap();
+        assert_eq!(restored.next_step_sample_at, block.next_step_sample_at);
+        value["next_step_sample_at"]["Root.memory::h"] = serde_json::json!("middle");
+        assert!(serde_json::from_value::<BlockIr>(value).is_err());
     }
 }

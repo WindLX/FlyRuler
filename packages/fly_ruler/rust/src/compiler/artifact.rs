@@ -28,6 +28,8 @@ pub struct BlockProgram {
     pub input_outputs: HashMap<String, ExprNode>,
     pub dynamics: HashMap<String, ExprNode>,
     pub next_step: HashMap<String, ExprNode>,
+    #[serde(default)]
+    pub next_step_sample_at: HashMap<String, crate::ir::system::SampleAt>,
     pub constraints: HashMap<String, ExprNode>,
     pub effects: HashMap<String, ExprNode>,
     /// 各局部效应根的运行时/公开路径。

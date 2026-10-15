@@ -15,7 +15,7 @@ Artifact 系统把声明、Rust plan、后端程序和可搬迁运行包分开�
 
 ## 阶段与内容键
 
-ArtifactStore 按 system → plan → program/backend 的依赖链组织目录。System 键由 schema v5 与规范化 SystemIR（含表达式）计算；plan 键进一步包含 plan schema v8、system 键和 Rust `_core` 扩展二进制指纹。Program 键包含 plan 键、backend 名、已知 backend 库版本、`dt`、integrator、SO(3) integrator、`prune_unused`，并对实际选入的 codegen Python 文件和 Jinja 模板计算文件指纹；CasADi 还将函数构建文件纳入指纹。
+ArtifactStore 按 system → plan → program/backend 的依赖链组织目录。System 键由 schema v5 与规范化 SystemIR（含表达式）计算；plan 键进一步包含 plan schema v9、system 键和 Rust `_core` 扩展二进制指纹。Program 键包含 plan 键、backend 名、已知 backend 库版本、`dt`、integrator、SO(3) integrator、`prune_unused`，并对实际选入的 codegen Python 文件和 Jinja 模板计算文件指纹；CasADi 还将函数构建文件纳入指纹。
 
 这套实现并不声称任意自定义 backend 实现会自动进入键：未识别的自定义 backend 库版本记为 `custom`，纳入的 lowering 文件集合也是内核明确选择的文件。自定义实现若会改变结果，应使用可区分的 backend 名或自行约束产物生命周期；不要把 `Backend` 名称误解为实现代码哈希。
 
@@ -50,7 +50,7 @@ Store 对目标目录协调文件锁，写 JSON/bytes 采用临时文件替换�
 ## 关键结构与不变量
 
 - 键按依赖阶段构造；系统 IR、编译器二进制、lowering 文件、数值设置分别影响不同层身份。
-- Manifest schema v5、plan schema v8 和 Rust plan envelope 是不同版本边界。
+- Manifest schema v5、plan schema v9 和 Rust plan envelope 是不同版本边界。
 - `ArtifactFile` 角色是读写契约；manifest 中声明的文件必须存在且依赖图无环。
 - 大型 payload 由 Python 外置管理，Rust IR/plan 只承载引用和元数据。
 - 编译 store 的锁与原子文件发布保护同键并发；用户归档通过 staging 降低覆盖中断风险。

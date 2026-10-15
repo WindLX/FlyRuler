@@ -734,7 +734,8 @@ class _PythonModuleGenerator[ArrayT]:
         for suffix, execution_slices in (
             ("_dynamics", (plan.dynamics_slice,)),
             ("_constraint", (plan.constraint_slice,)),
-            ("_final", (plan.transition_slice, plan.observation_slice)),
+            ("_start", (plan.start_transition_slice,)),
+            ("_final", (plan.end_transition_slice, plan.observation_slice)),
         ):
             selected_suffix_blocks = [
                 block
@@ -742,7 +743,9 @@ class _PythonModuleGenerator[ArrayT]:
                 for block in execution_slice.blocks
                 if block.block_path == block_path
             ]
-            if selected_suffix_blocks and prune_unused:
+            if selected_suffix_blocks and (
+                prune_unused or suffix in ("_start", "_final")
+            ):
                 variants.append((suffix, selected_suffix_blocks))
 
         rendered_variants: list[_TemplateItem] = []
@@ -883,9 +886,10 @@ class _PythonModuleGenerator[ArrayT]:
         for suffix, execution_slices in (
             ("_dynamics", (plan.dynamics_slice,)),
             ("_constraint", (plan.constraint_slice,)),
-            ("_final", (plan.transition_slice, plan.observation_slice)),
+            ("_start", (plan.start_transition_slice,)),
+            ("_final", (plan.end_transition_slice, plan.observation_slice)),
         ):
-            if prune_unused and any(
+            if (prune_unused or suffix in ("_start", "_final")) and any(
                 block.block_path == query.block_path
                 for execution_slice in execution_slices
                 for block in execution_slice.blocks
@@ -1004,9 +1008,10 @@ class _PythonModuleGenerator[ArrayT]:
 
         continuous_slice = plan.continuous_slice if prune_unused else plan.full_slice
         dynamics_slice = plan.dynamics_slice if prune_unused else plan.full_slice
-        transition_slice = plan.transition_slice if prune_unused else plan.full_slice
+        start_transition_slice = plan.start_transition_slice
+        transition_slice = plan.end_transition_slice
         constraint_slice = plan.constraint_slice if prune_unused else plan.full_slice
-        observation_slice = plan.observation_slice if prune_unused else plan.full_slice
+        observation_slice = plan.observation_slice
         continuous_by_path = {
             block.block_path: block for block in continuous_slice.blocks
         }
@@ -1016,6 +1021,7 @@ class _PythonModuleGenerator[ArrayT]:
                 continuous_slice,
                 dynamics_slice,
                 transition_slice,
+                start_transition_slice,
                 constraint_slice,
                 observation_slice,
             )
@@ -1061,6 +1067,7 @@ class _PythonModuleGenerator[ArrayT]:
             for execution_slice in (
                 constraint_slice,
                 transition_slice,
+                start_transition_slice,
                 observation_slice,
             ):
                 for block_slice in execution_slice.blocks:
@@ -1134,14 +1141,19 @@ class _PythonModuleGenerator[ArrayT]:
         transition_by_path = {
             block.block_path: block for block in transition_slice.blocks
         }
+        start_by_path = {
+            block.block_path: block for block in start_transition_slice.blocks
+        }
         observation_by_path = {
             block.block_path: block for block in observation_slice.blocks
         }
         dynamics_phase1_blocks: list[_TemplateItem] = []
         constraint_phase1_blocks: list[_TemplateItem] = []
         final_phase1_blocks: list[_TemplateItem] = []
+        start_phase1_blocks: list[_TemplateItem] = []
         for ctx in contexts:
             for selected_blocks, target in (
+                ([start_by_path.get(ctx.block_path)], start_phase1_blocks),
                 ([dynamics_by_path.get(ctx.block_path)], dynamics_phase1_blocks),
                 ([constraint_by_path.get(ctx.block_path)], constraint_phase1_blocks),
                 (
@@ -1176,6 +1188,7 @@ class _PythonModuleGenerator[ArrayT]:
         dynamics_blocks: list[_TemplateItem] = []
         constrain_blocks: list[_TemplateItem] = []
         final_blocks: list[_TemplateItem] = []
+        start_blocks: list[_TemplateItem] = []
         input_layout_map: dict[str, tuple[int, int, Sequence[int]]] = {}
         for signal_path, start, size, shape in layout.inputs:
             input_layout_map[signal_path] = (start, size, shape)
@@ -1405,54 +1418,61 @@ class _PythonModuleGenerator[ArrayT]:
                     }
                 )
 
-            selected_final = [
-                selected
-                for selected in (
-                    transition_by_path.get(block_path),
-                    observation_by_path.get(block_path),
-                )
-                if selected is not None
-            ]
-            final_outputs = {
-                name for selected in selected_final for name in selected.input_outputs
-            }
-            final_next = {
-                name for selected in selected_final for name in selected.next_step
-            }
-            final_effects = {
-                name for selected in selected_final for name in selected.effects
-            }
-            if final_outputs or final_next or final_effects:
-                final_blocks.append(
-                    {
-                        "block_path": block_path,
-                        "safe_name": safe_name,
-                        "input_routes": input_route_items,
-                        "input_outputs": [
-                            item
-                            for name, item in zip(
-                                all_input_output_names,
-                                all_input_output_items,
-                                strict=True,
-                            )
-                            if name in final_outputs
-                        ],
-                        "dstate_ports": [
-                            item
-                            for item, (name, _path) in zip(
-                                all_dstate_port_items,
-                                ctx.dstate_port_paths,
-                                strict=True,
-                            )
-                            if name in final_next
-                        ],
-                        "effects": [
-                            item
-                            for name, item in effect_named_items
-                            if name in final_effects
-                        ],
-                    }
-                )
+            for selected_group, target in (
+                ([start_by_path.get(block_path)], start_blocks),
+                (
+                    [
+                        transition_by_path.get(block_path),
+                        observation_by_path.get(block_path),
+                    ],
+                    final_blocks,
+                ),
+            ):
+                selected_final = [
+                    selected for selected in selected_group if selected is not None
+                ]
+                final_outputs = {
+                    name
+                    for selected in selected_final
+                    for name in selected.input_outputs
+                }
+                final_next = {
+                    name for selected in selected_final for name in selected.next_step
+                }
+                final_effects = {
+                    name for selected in selected_final for name in selected.effects
+                }
+                if final_outputs or final_next or final_effects:
+                    target.append(
+                        {
+                            "block_path": block_path,
+                            "safe_name": safe_name,
+                            "input_routes": routes_for(selected_final),
+                            "input_outputs": [
+                                item
+                                for name, item in zip(
+                                    all_input_output_names,
+                                    all_input_output_items,
+                                    strict=True,
+                                )
+                                if name in final_outputs
+                            ],
+                            "dstate_ports": [
+                                item
+                                for item, (name, _path) in zip(
+                                    all_dstate_port_items,
+                                    ctx.dstate_port_paths,
+                                    strict=True,
+                                )
+                                if name in final_next
+                            ],
+                            "effects": [
+                                item
+                                for name, item in effect_named_items
+                                if name in final_effects
+                            ],
+                        }
+                    )
 
         # 用于 constrain 组装的连续状态
         continuous_states: list[_TemplateItem] = []
@@ -1486,6 +1506,8 @@ class _PythonModuleGenerator[ArrayT]:
             dynamics_phase1_blocks=dynamics_phase1_blocks,
             constraint_phase1_blocks=constraint_phase1_blocks,
             final_phase1_blocks=final_phase1_blocks,
+            start_phase1_blocks=start_phase1_blocks,
+            start_blocks=start_blocks,
             phase2_blocks=phase2_blocks,
             dynamics_blocks=dynamics_blocks,
             constrain_blocks=constrain_blocks,
@@ -1494,7 +1516,7 @@ class _PythonModuleGenerator[ArrayT]:
             output_routes=output_route_items,
             dynamics_suffix="_dynamics" if prune_unused else "",
             constraint_suffix="_constraint" if prune_unused else "",
-            final_suffix="_final" if prune_unused else "",
+            final_suffix="_final",
             zeros_fn=self.lowering.zeros("(size,)"),
             zeros0_fn=self.lowering.zeros("(0,)"),
             cat_fn=self.lowering.concatenate("y_parts"),

@@ -48,7 +48,7 @@ flowchart LR
 - `ExecutionSchedule` 是块级拓扑序。输入依赖的来源 output 才产生调度边；状态相关输出不因此产生块顺序依赖。拓扑排序遇到环时返回 `AlgebraicLoop`，并尽可能附上相关块路径。
 - `VectorLayout` 从拓扑端口建立 x/z/p/u/y 与 tangent 等映射。根输入和输出名称在布局中排序；块/变量位置依赖布局构造，不应由 Python 声明顺序自行推定。SO(3) 等流形状态的 storage dimension 与 tangent dimension 不同，状态向量与扰动向量索引不能混用。
 - `ExecutionPlan` 的 `BlockContext` 固定 block path、输入路由、状态/离散状态/参数切片、输出端口及其来源分类；backend 应消费 plan 的 mapping/context，而不是再解析 DSL 顺序重建索引。
-- `BlockProgram` 保留各块的 `state_outputs`、`input_outputs`、`dynamics`、`next_step`、`constraints`、`effects` 表达式根；表达式引用及 path 是切片回溯的依据。`ExecutionSlices` 提供 full、continuous、dynamics、transition、constraint、observation 六种根集合。
+- `BlockProgram` 保留各块的 `state_outputs`、`input_outputs`、`dynamics`、`next_step`、`constraints`、`effects` 表达式根和 `next_step_sample_at` 阶段映射；表达式引用及 path 是切片回溯的依据。`ExecutionSlices` 提供 full、continuous、dynamics、transition、start_transition、end_transition、constraint、observation 八种根集合。
 - execution slice 从所需表达式根反向遍历信号引用，经 route 找到物理来源并递归保留生产者输出；结果按既有调度顺序输出，不改变计算语义。它是可执行代码裁剪的依赖闭包，不代表整个 system topology 被删除。
 - Jacobian 请求在 materialize 之前展开为 `JacobianPlan`，并可能将所需表达式/接口信息写回 IR；请求的 outputs、wrt 与其依赖切点影响之后的后端 capability 和导数生成。
 - `CompiledPlan` 同时承载分析产物、物化映射、默认值、block interfaces/programs、resources、effect layout 和 diagnostics。Python FFI 对 PortId 做路径化封装；model、generator 和 runtime 都从这个只读结果消费语义。
@@ -65,7 +65,7 @@ Jacobian 展开按物理路径识别求导节点：`Expander` 沿连接回溯，
 
 ## 修改影响与窄回归
 
-调整静态规则时更新 `check` 子模块及对应错误路径；调整端口实例化或表达式合成时同步物化映射与序列化；改变 source resolution 或输入连接条件时覆盖 subsystem 代理和未连接错误；改变 layout 顺序、流形维度或 tangent 映射时同时检查 Python `VariableInfo`、runtime packing 和 backend unpack/pack；改变 schedule dependency 时覆盖 input-dependent/state-dependent 输出与 algebraic loop；改变 slice root/dependency traversal 时检查 Python/CasADi/native generator 实际请求的六类内核；改变 Jacobian 请求结构时检查 capability 登记与各目标导数路径。
+调整静态规则时更新 `check` 子模块及对应错误路径；调整端口实例化或表达式合成时同步物化映射与序列化；改变 source resolution 或输入连接条件时覆盖 subsystem 代理和未连接错误；改变 layout 顺序、流形维度或 tangent 映射时同时检查 Python `VariableInfo`、runtime packing 和 backend unpack/pack；改变 schedule dependency 时覆盖 input-dependent/state-dependent 输出与 algebraic loop；改变 slice root/dependency traversal 时检查 Python/CasADi/native generator 实际请求的各阶段内核；改变 Jacobian 请求结构时检查 capability 登记与各目标导数路径。
 
 | 变更 | 最窄回归命令（在 `packages/fly_ruler/`） |
 | --- | --- |

@@ -12,6 +12,7 @@ Rust `PyIrBuilder`，不需要 Python 侧 IR 聚合。
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Literal
 
 import numpy as np
 
@@ -340,18 +341,26 @@ def dynamics(items: Mapping[PySignal, DeclValue]) -> None:
     _fr_dynamics({state_sig: as_signal(value) for state_sig, value in items.items()})
 
 
-def next_step(items: Mapping[PySignal, DeclValue]) -> None:
+def next_step(
+    items: Mapping[PySignal, DeclValue], *, sample_at: Literal["start", "end"] = "end"
+) -> None:
     """声明离散状态更新映射，仅可在 `@fr.block` 函数体内使用。
 
     Args:
         items: `{离散状态信号: 下一时刻取值}` 映射，键必须是 `fr.dstate` 的返回值。
+        sample_at: 候选在步初或步末求值，默认步末。均读旧离散状态，积分后同时提交。
+            不改变 continuous_fn 的即时求值或 discrete_fn 的端点、提交前输出。
 
     Examples:
         ```python
-        fr.next_step({counter: counter + 1})
+        fr.next_step({counter: counter + 1})  # 默认步末采样
+        fr.next_step({history: acceleration}, sample_at="start")
         ```
     """
-    _fr_next_step({dstate_sig: as_signal(value) for dstate_sig, value in items.items()})
+    _fr_next_step(
+        {dstate_sig: as_signal(value) for dstate_sig, value in items.items()},
+        sample_at=sample_at,
+    )
 
 
 def constrain(items: Mapping[PySignal, DeclValue]) -> None:

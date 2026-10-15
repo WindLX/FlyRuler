@@ -29,7 +29,7 @@
 
 ## 可变时长物理流
 
-`model.flow_fn(t0, x, xd, u, p, duration_s)` 按运行时给定的时长推进连续状态并返回新的 `x`，保持离散状态不变，也不返回输出。固定步进 `model.discrete_fn(t0, x, xd, u, p)` 先按 `model.dt` 执行物理流，再求端点输出并更新一次离散状态。
+`model.flow_fn(t0, x, xd, u, p, duration_s)` 按运行时给定的时长推进连续状态并返回新的 `x`，保持离散状态不变，也不返回输出。固定步进 `model.discrete_fn(t0, x, xd, u, p)` 保留步初候选，按 `model.dt` 执行物理流，再求步末候选与端点输出，最后统一返回新离散状态。没有 `start` 规则时，候选全部在端点求值。
 
 阅读这段之前先记住三条约束：
 
@@ -41,7 +41,7 @@
 
 ## 把一拍拆成两段物理流
 
-需要一拍内的可变延迟 $\tau$ 时，最直接的做法是用两次 `flow_fn` 把 $\Delta$ 拆成 $\tau$ 与 $\Delta-\tau$：第一段用旧命令从 $t_0$ 推进 $\tau$，第二段用新命令从 $t_0+\tau$ 推进 $\Delta-\tau$。两段都读取**同一个旧离散状态**，端点再用 `continuous_fn` 在 `t0+Δ` 求测量与唯一一次下一离散状态。
+需要一拍内的可变延迟 $\tau$ 时，最直接的做法是用两次 `flow_fn` 把 $\Delta$ 拆成 $\tau$ 与 $\Delta-\tau$：第一段用旧命令从 $t_0$ 推进 $\tau$，第二段用新命令从 $t_0+\tau$ 推进 $\Delta-\tau$。下面的例子全部使用默认 `end` 规则：两段读取**同一个旧离散状态**，端点再用 `continuous_fn` 在 `t0+Δ` 求测量与唯一一次下一离散状态。若混用 `start/end`，调用方还需保留步初候选并按规则合并，详见[混合状态与输出时序](/guide/concepts/state-timing)。
 
 <<< @/../packages/fly_ruler/examples/core/flow.py#04-run-flow-1
 
@@ -50,6 +50,20 @@
 第二段从 $t_0+\tau$ 开始，所以非自治动力学里的 `fr.time()` 取到的是绝对时间，而不是重新从 $t_0$ 计时。两段的中间状态不写回离散状态，两段各自在段末做一次投影，所以手写参考解也要按同样顺序逐段投影。
 
 这两段推进是运行期把两个连续流组合起来的结果：`flow_fn` 不持有数字状态、不排定整拍顺序，也不新增系统类型或编译采样图。命令的锁存、两段读同一旧数字状态、端点只提交一次，都发生在你的循环里，而不是由 `flow_fn` 替你完成。
+
+## 为历史反馈选择步初采样
+
+在 `next_step` 上指定 `sample_at="start"` 可在步初采样历史候选，其他规则继续采用默认 `end`。两类候选在积分完成后同时提交，返回输出仍使用旧离散状态：
+
+<<< @/../packages/fly_ruler/examples/core/discrete_sampling.py#sampling-rules
+
+完整例子用 RK4、1 s 主步长得到 `start` 轨迹 `[1, 1, 2, 3]` 和 `end` 轨迹 `[1, 1, 2, 4]`，并逐步检查候选与旧历史输出。在工作区根运行：
+
+```bash
+python packages/fly_ruler/examples/core/discrete_sampling.py --backend all
+```
+
+端点观测、输入保持和手工组合 `flow_fn` 的规则见[混合状态与输出时序](/guide/concepts/state-timing)。
 
 ## 变量视图与元数据
 

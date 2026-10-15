@@ -6,7 +6,8 @@
 作动器步末位置 [0.45, 0.5, 0.5, 0.5, 0.5, 0.5]；每个后端都打印自己的样本。
 本例要点在时序：连续输出 y 用旧的离散状态算出，作动器位置取积分后的连续状态，
 因此同一步里 Delay/Memory 输出的是步前状态，而位置是限速后的新值。配置初值成为
-状态视图的默认值；调用方仍可用完整路径显式覆盖。
+状态视图的默认值；调用方仍可用完整路径显式覆盖。额外的 position_history 在步初
+采样作动器位置，例如第一步保存 0.4，而不是积分后的 0.45。
 """
 
 from __future__ import annotations
@@ -48,6 +49,9 @@ def DiscreteBlocks() -> None:
             initial_position=[0.4],
         ),
     )
+    # 物理状态的历史反馈要选步初候选；整个主步仍读取旧记忆值。
+    position_history = Memory("position_history", MemoryConfig(sample_at="start"))
+    actuator.position_out >> position_history.input
     # 三条连接共用同一 command，方便并排观察三种块的时序差异。
     command >> delay.u
     command >> memory.input
@@ -57,6 +61,7 @@ def DiscreteBlocks() -> None:
         delayed=delay.y,
         remembered=memory.output,
         actuator_position=actuator.position_out,
+        previous_position=position_history.output,
     )
 
 
@@ -140,6 +145,8 @@ def run_backend[ArrayT](
     actuator_samples: list[float] = []
 
     for step, command in enumerate(commands):
+        # 先保留本步初位置，用独立数值核对 start 候选，不拿步末位置代替。
+        old_position = model.x.read(x, by="path")["Root.actuator::position"]
         u = model.u.build({"Root::command": [command]})
         result = model.discrete_fn(step * model.dt, x, xd, u, p)
         outputs = model.y.read(result.y, by="path")
@@ -154,6 +161,11 @@ def run_backend[ArrayT](
         x, xd = result.x_next, result.xd_next
         states = model.x.read(x, by="path")
         next_discrete_states = model.xd.read(xd, by="path")
+        np.testing.assert_allclose(
+            model.to_numpy(next_discrete_states["Root.position_history::mem"]),
+            model.to_numpy(old_position),
+            atol=1e-12,
+        )
         actuator_samples.append(
             float(model.to_numpy(states["Root.actuator::position"]).reshape(-1)[0])
         )

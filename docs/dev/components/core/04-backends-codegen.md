@@ -51,7 +51,7 @@
 
 ## 生成器怎么消费执行切片
 
-Rust 计划里带着六个依赖切片：`full`、`continuous`、`dynamics`、`transition`、`constraint`、`observation`。每个切片记录「哪些块、每块要保留哪些表达式根」，以及该块输入端口的路由 `input_routes`；块顺序沿用原有调度顺序，所以裁切只减少计算量，不改变执行语义。
+Rust 计划里带着八个依赖切片：`full`、`continuous`、`dynamics`、`transition`、`start_transition`、`end_transition`、`constraint`、`observation`。每个切片记录「哪些块、每块要保留哪些表达式根」，以及该块输入端口的路由 `input_routes`；块顺序沿用原有调度顺序，所以裁切只减少计算量，不改变执行语义。
 
 `codegen/python/generator.py` 在 `prune_unused=True` 时按活根工作：
 
@@ -61,6 +61,10 @@ Rust 计划里带着六个依赖切片：`full`、`continuous`、`dynamics`、`t
 - `prune_unused=False` 时改传 `slices=None`，按完整计划生成。
 
 能力校验同样按活根进行：`validate_backend_capabilities(plan, backend, slices=None, jacobian_plans=())` 在收到切片时只遍历选中根里的表达式，没出现在切片里的块直接跳过，最后逐条校验保留的雅可比查询。结果是死分支上即使有后端不支持的算子也不会让编译失败，而活分支仍然带着路径报出 `BackendCapabilityError`。
+
+`_sample_start_fn` 只消费步初更新闭包，`_finalize_fn` 消费步末更新与 observation 的联合闭包，均返回按路径索引的候选。`discrete_fn` 先保留步初候选，再用完整旧离散向量积分，端点求值后合并候选并按统一布局打包；没有阶段间的状态写回。`continuous_fn` 继续即时求值全部更新规则。即使关闭依赖裁切，步初采样与端点最终求值仍分阶段生成专用函数，不调用完整连续函数代替。
+
+`BlockIr.next_step_sample_at` 和 `BlockProgram.next_step_sample_at` 以目标完整路径保存强类型 `SampleAt`，缺省条目为 `End`。声明、规范 IR、缓存身份、压缩计划与保存产物保留阶段。CasADi 从相同生成模块构建离散符号函数，native、批量、C++ 与 PX4 直接导出该函数，因此不依赖 Python wrapper 才能保留时序。
 
 ## 数值设置的影响面
 

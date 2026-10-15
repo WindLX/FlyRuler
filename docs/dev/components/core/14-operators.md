@@ -108,7 +108,7 @@ System 内容键包含数学定义、调用属性和输入表达式；plan 身�
 
 加载先解码 plan，再核对 saved requirements 的注册定义/能力/修订，按实际目标重建 plan 需求并作完整一致性比较。Python 模块恢复绑定当前匹配的工厂；CasADi/native 恢复已有符号函数或二进制，但同样要求提供者身份匹配。缺定义、能力、版本或修订时，`OperatorError` 带算子 ID、模型路径、后端与缺失项；不退回普通 AD、零导数或另一后端。
 
-格式边界保持现有版本纪律：外层 manifest schema 为 `5`，Python plan metadata 为 `7`，Rust plan envelope 为 `9`。不匹配的旧 plan 需要重新编译；无需为无 `call` 的模型新增注册前提。资源数组仍走原有 payload 管理，未新增 pickle 或提供者代码装载通道。
+格式边界保持现有版本纪律：外层 manifest schema 为 `5`，Python plan metadata 为 `9`，Rust plan envelope 为 `11`。不匹配的旧 plan 需要重新编译；无需为无 `call` 的模型新增注册前提。资源数组仍走原有 payload 管理，未新增 pickle 或提供者代码装载通道。
 
 ## 修改机制时一起验证什么
 

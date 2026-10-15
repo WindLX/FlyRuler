@@ -39,7 +39,7 @@ plant = StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))  # 等价
 | 连续 | `BoundedIntegrator` | `xdim`；输出带上下界 |
 | 连续 | `Derivative` | `xdim`、`tau`（近似微分的时间常数） |
 | 离散 | `Delay` | `steps`（延迟步数）、`shape`、`initial_value`（填充每一级缓冲区） |
-| 离散 | `Memory` | `shape`（保持上一拍的输入）、`initial_value`（默认记忆值） |
+| 离散 | `Memory` | `shape`、`initial_value`（默认记忆值）、`sample_at`（候选采样阶段，默认 `"end"`） |
 | 作动器 | `SimpleActuator` | `adim`、`is_trim`、`expose_params`、`gain`、`rate_limit`、`position_lower`、`position_upper`、`initial_position` |
 | 物理 | `RigidBody6DOFMatrix` 等 | 见[物理与数学](/guide/components/std/04-physics) |
 
@@ -47,7 +47,7 @@ plant = StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))  # 等价
 
 作动器配置是最能体现「配置决定方程」的一个：`position_lower` / `position_upper` 给出限幅，`rate_limit` 给出速率限制，`initial_position` 给出状态默认初始行程；`gain` 为 `None` 时不施加额外增益，`expose_params=True` 会把增益与限幅暴露成可调参数。
 
-`SimpleActuator.initial_position` 由 `model.x.build()` 采用，`Delay` 和 `Memory` 的 `initial_value` 由 `model.xd.build()` 采用。初值属于状态默认值，不是运行时参数；用完整路径向 `build(...)` 传值可以覆盖它们，推进模型不会自动重置状态。
+`SimpleActuator.initial_position` 由 `model.x.build()` 采用，`Delay` 和 `Memory` 的 `initial_value` 由 `model.xd.build()` 采用。`MemoryConfig(sample_at="start")` 在主步步初采样候选，默认 `"end"` 在步末采样；两者都在积分完成后提交，积分过程与返回输出都读取旧记忆值，详见[混合状态与输出时序](/guide/concepts/state-timing)。初值属于状态默认值，不是运行时参数；用完整路径向 `build(...)` 传值可以覆盖它们，推进模型不会自动重置状态。
 
 ## 边界与常见坑
 

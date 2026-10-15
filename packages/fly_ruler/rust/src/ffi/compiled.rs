@@ -660,7 +660,7 @@ pub struct PyCompiledPlan {
     inner: CompiledPlan,
 }
 
-const COMPILED_PLAN_SCHEMA_VERSION: u32 = 10;
+const COMPILED_PLAN_SCHEMA_VERSION: u32 = 11;
 const COMPILED_PLAN_RECURSION_LIMIT: usize = 2048;
 
 #[derive(Serialize, Deserialize)]
@@ -847,6 +847,18 @@ impl PyCompiledPlan {
     #[getter]
     pub fn transition_slice(&self) -> PyExecutionSlice {
         PyExecutionSlice::from(&self.inner.execution_slices.transition)
+    }
+
+    /// 步初候选依赖闭包。
+    #[getter]
+    pub fn start_transition_slice(&self) -> PyExecutionSlice {
+        PyExecutionSlice::from(&self.inner.execution_slices.start_transition)
+    }
+
+    /// 步末候选依赖闭包。
+    #[getter]
+    pub fn end_transition_slice(&self) -> PyExecutionSlice {
+        PyExecutionSlice::from(&self.inner.execution_slices.end_transition)
     }
 
     /// 约束内核的块切面。

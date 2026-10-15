@@ -85,9 +85,11 @@ def flow_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s):
 
 
 def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat):
-    """执行固定步长推进，并在端点恰好执行一次离散更新。"""
+    """按规则采样候选，使用旧离散状态积分，步末统一提交；输出在端点提交前求值。"""
 
+    start_candidates = _sample_start_fn(t0, x0_flat, xd0_flat, u_flat, p_flat)
     x_next = flow_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, _DT)
-    xd_next, y, effects = _finalize_fn(
+    end_candidates, y, effects = _finalize_fn(
         t0 + _DT, x_next, xd0_flat, u_flat, p_flat)
+    xd_next = _pack_xd({**start_candidates, **end_candidates})
     return DiscreteResult(x_next, xd_next, y, effects)

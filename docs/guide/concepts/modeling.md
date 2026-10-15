@@ -51,7 +51,7 @@ def Motor() -> None:
 | `fr.dstate(name, dim, *, …)` | 仅块 | 声明离散状态 |
 | `fr.param(name, dim=None, *, default=None, …)` | 仅块 | 声明参数；`dim` 与 `default` 至少要给一个 |
 | `fr.dynamics({state: 表达式})` | 仅块 | 声明连续导数 |
-| `fr.next_step({dstate: 表达式})` | 仅块 | 声明离散状态的下一步取值 |
+| `fr.next_step({dstate: 表达式}, sample_at="end")` | 仅块 | 声明离散候选的采样阶段：`start` 或默认 `end`，均在积分后提交 |
 | `fr.constrain({state: 表达式})` | 仅块 | 积分之后把状态替换为约束表达式的结果，例如四元数归一化 |
 | `fr.output(name, value, *, dim=None, dtype=None, unit="", description="")` | 仅块 | 声明块输出，`dim` 与 `dtype` 省略时从表达式推断 |
 | `fr.effects(name=表达式)` | 块或系统 | 声明每步求值的派生量，路径为 `<拥有者>::<名字>`，便于观察而不进入状态 |

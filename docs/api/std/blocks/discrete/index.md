@@ -108,11 +108,11 @@ def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG) -> None
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>cfg</code> | <code>MemoryConfig</code> | <code>_DEFAULT_MEMORY_CONFIG</code> | 记忆元配置，<code>shape</code> 为输入信号形状。 |
+| <code>cfg</code> | <code>MemoryConfig</code> | <code>_DEFAULT_MEMORY_CONFIG</code> | 记忆元配置，<code>shape</code> 为输入信号形状，<code>sample_at</code> 选择候选采样阶段。 |
 
 > [!NOTE]
 >
-> 离散状态 `mem` 与输入 `input` 同形。每个采样步把当前输入写入 `mem`，输出 `output` 为写入前的值。`initial_value` 是离散状态 `mem` 的声明默认值：`model.xd.build()` 使用它，显式提供 `mem` 状态值时则以调用方值为准；它不会在运行时重置状态。
+> 离散状态 `mem` 与输入 `input` 同形。每个采样步把当前输入写入 `mem`，输出 `output` 为写入前的值。`initial_value` 是离散状态 `mem` 的声明默认值：`model.xd.build()` 使用它，显式提供 `mem` 状态值时则以调用方值为准；它不会在运行时重置状态。默认 `sample_at="end"` 采样积分端点输入；`"start"` 采样步初输入。两者都在积分后提交，整个 RK 区间及返回输出始终读取旧记忆值。
 
 ```python
 @fr.system
@@ -123,7 +123,7 @@ def Sys():
     fr.export(y=mem.output)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:51`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:56`
 
 <a id="memoryconfig"></a>
 
@@ -145,7 +145,7 @@ shape: tuple[int,] | tuple[int, int] = (1,)
 
 输入信号形状，支持一维或二维且各维为正整数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:20`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:22`
 
 <a id="memoryconfig-initial_value"></a>
 
@@ -157,6 +157,18 @@ initial_value: list[float] | list[list[float]] | None = None
 
 离散状态初值，必须与 `shape` 完全一致；`None` 表示全零。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:24`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:26`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:17`
+<a id="memoryconfig-sample_at"></a>
+
+#### `sample_at`
+
+```python
+sample_at: Literal['start', 'end'] = 'end'
+```
+
+候选在主步步初或步末采样，默认步末；均在积分完成后提交。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:31`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:19`

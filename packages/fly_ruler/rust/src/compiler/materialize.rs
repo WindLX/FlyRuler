@@ -445,6 +445,7 @@ pub(crate) fn build_block_programs(ir: &SystemIr) -> HashMap<String, BlockProgra
             path: block_path.clone(),
             dynamics: block_ir.dynamics.clone(),
             next_step: block_ir.next_step.clone(),
+            next_step_sample_at: block_ir.next_step_sample_at.clone(),
             constraints: block_ir.constraints.clone(),
             effects: block_ir.effects.clone(),
             effect_output_paths: block_ir

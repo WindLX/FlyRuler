@@ -30,11 +30,11 @@
 
 `continuous_fn(t0, x0, xd0, u, p)` 返回 `ContinuousResult(xdot, xd_next, y, effects)`。`xdot` 与 `y/effects` 是在 `t0`、`x0`、`xd0` 下计算的当前时刻结果；`xd_next` 是离散状态更新函数在同一输入下给出的下一离散状态。这个函数不推进连续状态。
 
-`discrete_fn(t0, x0, xd0, u, p)` 内联所选 RK 积分器，在各 stage 计算状态导数，得到 `x_next`；随后在 `t0 + dt` 用**新的连续状态 `x_next`** 与**调用前的离散状态 `xd0`** 求输出 `y` 和下一离散状态 `xd_next`。同一次调用里 `xd_next` 不会再代回输出表达式，所以依赖连续状态的输出是新值、依赖离散状态的输出仍是旧值；返回的 `DiscreteResult(x_next, xd_next, y, effects)` 因此不是单一状态时刻的快照。需要记录步前观测时应调用 `continuous_fn` 或自行保留输入状态。`constrain_fn` 只投影状态并返回状态向量，不执行一步积分。
+`discrete_fn(t0, x0, xd0, u, p)` 内联所选 RK 积分器，在各 stage 计算状态导数，得到 `x_next`；随后在 `t0 + dt` 用**新的连续状态 `x_next`** 与**调用前的离散状态 `xd0`** 求输出 `y`、effects 和 `end` 更新候选；`start` 候选在积分前以 `(t0, x0, xd0, u, p)` 求值，两组候选在端点同时组成 `xd_next`。同一次调用里 `xd_next` 不会再代回输出表达式，所以依赖连续状态的输出是新值、依赖离散状态的输出仍是旧值；返回的 `DiscreteResult(x_next, xd_next, y, effects)` 因此不是单一状态时刻的快照。需要记录步前观测时应调用 `continuous_fn` 或自行保留输入状态。`constrain_fn` 只投影状态并返回状态向量，不执行一步积分。
 
 ## 可变时长流
 
-`flow_fn(t0, x0, xd0, u, p, duration_s)` 把离散步里的连续推进单独暴露出来：它按运行时给定的时长走同一套内联 tableau，返回新的连续状态向量，不返回 `y`、`effects` 或 `xd_next`，也不提交离散状态。`discrete_fn` 等价于「`flow_fn(..., dt)` 后接一次端点求值」。它沿用与 `discrete_fn` 相同的积分器：Euler 用阶段时间 `t0`，RK4/RK 各阶段用 `t0 + c*h` 求值，SO(3) 状态在非零步继续走声明的 `rkmk` 或 `projected` 群更新并复合，而不是把存储坐标按欧氏长度相加。
+`flow_fn(t0, x0, xd0, u, p, duration_s)` 把离散步里的连续推进单独暴露出来：它按运行时给定的时长走同一套内联 tableau，返回新的连续状态向量，不返回 `y`、`effects` 或 `xd_next`，也不提交离散状态。当所有规则均为默认 `end` 时，`discrete_fn` 等价于「`flow_fn(..., dt)` 后接一次端点求值」；存在 `start` 规则时还会在流开始前保留步初候选。它沿用与 `discrete_fn` 相同的积分器：Euler 用阶段时间 `t0`，RK4/RK 各阶段用 `t0 + c*h` 求值，SO(3) 状态在非零步继续走声明的 `rkmk` 或 `projected` 群更新并复合，而不是把存储坐标按欧氏长度相加。
 
 调用契约有四处硬约束：
 

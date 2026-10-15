@@ -7,7 +7,7 @@ FlyRuler Core - Python Type Stubs
 """
 
 from collections.abc import Iterator
-from typing import Any, NoReturn
+from typing import Any, Literal, NoReturn
 
 # ===================== Rust-owned authoring handles =====================
 
@@ -606,7 +606,9 @@ def _fr_dynamics(mapping: dict[Any, Any]) -> None:
     """
     ...
 
-def _fr_next_step(mapping: dict[Any, Any]) -> None:
+def _fr_next_step(
+    mapping: dict[Any, Any], *, sample_at: Literal["start", "end"] = "end"
+) -> None:
     """在块作用域内登记离散状态次态。
 
     Args:
@@ -1811,6 +1813,14 @@ class PyCompiledPlan:
         """连续动力学内核的块执行切片。"""
         ...
 
+    @property
+    def start_transition_slice(self) -> PyExecutionSlice:
+        """步初离散候选及其生产者的依赖闭包。"""
+        ...
+    @property
+    def end_transition_slice(self) -> PyExecutionSlice:
+        """步末离散候选及其生产者的依赖闭包。"""
+        ...
     @property
     def transition_slice(self) -> PyExecutionSlice:
         """离散转移内核的块执行切片。"""

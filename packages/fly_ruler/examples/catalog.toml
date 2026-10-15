@@ -598,8 +598,8 @@ stage = "建模"
 level = "基础"
 contract = "一个贯穿式模型例子覆盖装饰器、声明、连接、组合、effects、约束与 Jacobian。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/core/dsl.py", "packages/fly_ruler/examples/core/authoring.py", "packages/fly_ruler/examples/core/types_contracts.py", "packages/fly_ruler/examples/mainline/hybrid_system.py"]
-scenarios = ["core/dsl.py::RootSystem", "core/authoring.py::build_model", "core/types_contracts.py::declaration_param_spec_contract", "mainline/hybrid_system.py::run_model"]
+evidence = ["packages/fly_ruler/examples/core/dsl.py", "packages/fly_ruler/examples/core/discrete_sampling.py", "packages/fly_ruler/examples/core/authoring.py", "packages/fly_ruler/examples/core/types_contracts.py", "packages/fly_ruler/examples/mainline/hybrid_system.py"]
+scenarios = ["core/dsl.py::RootSystem", "core/discrete_sampling.py::verify", "core/authoring.py::build_model", "core/types_contracts.py::declaration_param_spec_contract", "mainline/hybrid_system.py::run_model"]
 checks = ["tests/examples/test_authoring_topics.py", "tests/examples/test_modeling_topics.py", "tests/examples/test_examples.py"]
 objects = [
   "fly_ruler_core.BlockDefinition",
@@ -918,6 +918,7 @@ objects = [
   "fly_ruler_std.blocks.discrete.MemoryConfig",
   "fly_ruler_std.blocks.discrete.MemoryConfig.initial_value",
   "fly_ruler_std.blocks.discrete.MemoryConfig.shape",
+  "fly_ruler_std.blocks.discrete.MemoryConfig.sample_at",
 ]
 
 [[topic]]

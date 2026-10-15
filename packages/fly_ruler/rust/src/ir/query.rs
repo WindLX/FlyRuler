@@ -216,6 +216,7 @@ mod tests {
             output_exprs: HashMap::new(),
             dynamics: HashMap::new(),
             next_step: HashMap::new(),
+            next_step_sample_at: HashMap::new(),
             constraints: HashMap::new(),
             effects: HashMap::new(),
             effect_output_paths: HashMap::new(),

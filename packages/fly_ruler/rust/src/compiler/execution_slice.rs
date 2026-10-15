@@ -41,13 +41,15 @@ pub struct ExecutionSlice {
     pub blocks: Vec<BlockExecutionSlice>,
 }
 
-/// 生成的连续/离散函数使用的四个内部内核。
+/// 生成的连续/离散函数使用的依赖闭包，包含独立步初和步末候选。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExecutionSlices {
     pub full: ExecutionSlice,
     pub continuous: ExecutionSlice,
     pub dynamics: ExecutionSlice,
     pub transition: ExecutionSlice,
+    pub start_transition: ExecutionSlice,
+    pub end_transition: ExecutionSlice,
     pub constraint: ExecutionSlice,
     pub observation: ExecutionSlice,
 }
@@ -228,6 +230,23 @@ pub(crate) fn build_execution_slices(
             .cloned()
             .map(|name| (path.clone(), name, RootKind::NextStep))
     });
+    let phase_roots = |phase| {
+        programs.iter().flat_map(move |(path, program)| {
+            program
+                .next_step
+                .keys()
+                .filter(move |name| {
+                    program
+                        .next_step_sample_at
+                        .get(*name)
+                        .copied()
+                        .unwrap_or_default()
+                        == phase
+                })
+                .cloned()
+                .map(|name| (path.clone(), name, RootKind::NextStep))
+        })
+    };
     let constraint_roots = programs.iter().flat_map(|(path, program)| {
         program
             .constraints
@@ -327,6 +346,18 @@ pub(crate) fn build_execution_slices(
         continuous: build_slice(topo, plan, programs, continuous_roots)?,
         dynamics: build_slice(topo, plan, programs, dynamics_roots)?,
         transition: build_slice(topo, plan, programs, transition_roots)?,
+        start_transition: build_slice(
+            topo,
+            plan,
+            programs,
+            phase_roots(crate::ir::system::SampleAt::Start),
+        )?,
+        end_transition: build_slice(
+            topo,
+            plan,
+            programs,
+            phase_roots(crate::ir::system::SampleAt::End),
+        )?,
         constraint: build_slice(topo, plan, programs, constraint_roots)?,
         observation: build_slice(topo, plan, programs, observation_roots)?,
     })

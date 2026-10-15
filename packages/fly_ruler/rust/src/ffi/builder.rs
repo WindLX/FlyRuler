@@ -470,6 +470,7 @@ impl PyIrBuilder {
                 output_exprs: HashMap::new(),
                 dynamics: HashMap::new(),
                 next_step: HashMap::new(),
+                next_step_sample_at: HashMap::new(),
                 constraints: HashMap::new(),
                 effects: HashMap::new(),
                 effect_output_paths: HashMap::new(),
@@ -957,14 +958,25 @@ pub fn fr_dynamics(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()> 
 }
 
 /// 在块作用域内把「离散状态 → 下一时刻值」映射记入块的 `next_step`。
-#[pyfunction(name = "_fr_next_step")]
-pub fn fr_next_step(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()> {
+#[pyfunction(name = "_fr_next_step", signature = (mapping, *, sample_at="end"))]
+pub fn fr_next_step(py: Python<'_>, mapping: &Bound<'_, PyDict>, sample_at: &str) -> PyResult<()> {
+    let phase = match sample_at {
+        "start" => crate::ir::system::SampleAt::Start,
+        "end" => crate::ir::system::SampleAt::End,
+        _ => {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "sample_at must be 'start' or 'end'",
+            ));
+        }
+    };
     with_current_builder(py, "fr.next_step", |builder| {
         builder.require_block_scope("fr.next_step")?;
         let blk = builder.current_block_mut()?;
         for (key, value) in mapping.iter() {
-            blk.next_step
-                .insert(extract_signal_path(py, &key)?, py_to_expr_node(py, &value)?);
+            let path = extract_signal_path(py, &key)?;
+            let expression = py_to_expr_node(py, &value)?;
+            blk.next_step_sample_at.insert(path.clone(), phase);
+            blk.next_step.insert(path, expression);
         }
         Ok(())
     })
@@ -1287,6 +1299,7 @@ pub fn fr_jacobian(
                 output_exprs: HashMap::new(),
                 dynamics: HashMap::new(),
                 next_step: HashMap::new(),
+                next_step_sample_at: HashMap::new(),
                 constraints: HashMap::new(),
                 effects: HashMap::new(),
                 effect_output_paths: HashMap::new(),

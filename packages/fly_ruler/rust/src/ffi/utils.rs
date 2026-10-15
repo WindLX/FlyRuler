@@ -321,6 +321,17 @@ pub fn system_ir_to_artifact_schema<'a>(
             port_decls_to_py_dict(&blk.discrete_states, py)?,
         )?;
         b.set_item("params", port_decls_to_py_dict(&blk.params, py)?)?;
+        let phases = PyDict::new(py);
+        for (path, phase) in &blk.next_step_sample_at {
+            phases.set_item(
+                path,
+                match phase {
+                    crate::ir::system::SampleAt::Start => "start",
+                    crate::ir::system::SampleAt::End => "end",
+                },
+            )?;
+        }
+        b.set_item("next_step_sample_at", phases)?;
         b.set_item(
             "effect_output_paths",
             serde_json_to_py(

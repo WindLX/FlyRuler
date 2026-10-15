@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import cast
+from typing import Literal, cast
 
 import fly_ruler_core as fr
 import numpy as np
@@ -566,3 +566,40 @@ def test_dryden_zero_airspeed_casadi_jacobian_is_finite() -> None:
         [ca.jacobian(ca.vertcat(xdot, y), airspeed)],
     )
     assert np.isfinite(np.asarray(derivative(np.zeros(1)))).all()
+
+
+@pytest.mark.parametrize(
+    "sample_at,expected", [("start", [1, 1, 2, 3]), ("end", [1, 1, 2, 4])]
+)
+def test_memory_sampling_phase_in_feedback(
+    sample_at: Literal["start", "end"], expected: list[int]
+) -> None:
+    @fr.block
+    def Plant() -> None:
+        h = fr.input("h", 1)
+        x = fr.state("x", 1, default=[1.0])
+        fr.output("position", x)
+        fr.dynamics({x: h})
+
+    @fr.system
+    def Inner() -> None:
+        plant = Plant("plant")
+        memory = Memory("memory", MemoryConfig(sample_at=sample_at))
+        plant.position >> memory.input
+        memory.output >> plant.h
+        fr.export(position=plant.position)
+
+    @fr.system
+    def System() -> None:
+        inner = Inner("inner")
+        fr.export(position=inner.position)
+
+    model = fr.Compiler(
+        fr.CompilerSpec(dt=1.0, integrator="rk4", cache_policy="off")
+    ).compile(System.build("Root"), target=fr.targets.numpy)
+    x, xd = model.x.build(), model.xd.build()
+    trajectory = [float(x[0])]
+    for step in range(3):
+        x, xd, _, _ = model.discrete_fn(step, x, xd, model.u.build(), model.p.build())
+        trajectory.append(float(x[0]))
+    assert trajectory == expected

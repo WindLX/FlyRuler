@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import fly_ruler_core as fr
 import numpy as np
 from pydantic import BaseModel, Field, model_validator
@@ -25,6 +27,9 @@ class MemoryConfig(BaseModel):
         default=None, description="Initial memory value matching shape"
     )
     """离散状态初值，必须与 `shape` 完全一致；`None` 表示全零。"""
+
+    sample_at: Literal["start", "end"] = "end"
+    """候选在主步步初或步末采样，默认步末；均在积分完成后提交。"""
 
     @model_validator(mode="after")
     def _validate_initial_value_shape(self) -> "MemoryConfig":
@@ -53,13 +58,15 @@ def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG) -> None:
     """构造输出上一采样步输入的单步记忆元。
 
     Args:
-        cfg: 记忆元配置，`shape` 为输入信号形状。
+        cfg: 记忆元配置，`shape` 为输入信号形状，`sample_at` 选择候选采样阶段。
 
     Note:
         离散状态 `mem` 与输入 `input` 同形。每个采样步把当前输入写入
         `mem`，输出 `output` 为写入前的值。`initial_value` 是离散状态
         `mem` 的声明默认值：`model.xd.build()` 使用它，显式提供 `mem`
         状态值时则以调用方值为准；它不会在运行时重置状态。
+        默认 `sample_at="end"` 采样积分端点输入；`"start"` 采样步初输入。
+        两者都在积分后提交，整个 RK 区间及返回输出始终读取旧记忆值。
 
     Examples:
         ```python
@@ -84,4 +91,4 @@ def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG) -> None:
     )
 
     fr.output("output", mem, dim=cfg.shape, description="Output signal")
-    fr.next_step({mem: u})
+    fr.next_step({mem: u}, sample_at=cfg.sample_at)
