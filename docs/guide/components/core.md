@@ -81,6 +81,7 @@ print(model.y.read(result.y, by="path"))
 | 代码生成与产物 | native 扩展、独立 C++ 工程、PX4 模块与产物的保存与恢复 |
 | 扩展与类型契约 | 自定义 backend 协议、公开类型契约与 strict mypy |
 | [用户算子与自定义导数](core/08-operators.md) | 数学定义、显式注册、JAX JVP/VJP、符号展开与新进程加载 |
+| [声明预算与编译诊断](core/10-compilation-resources.md) | 声明展开预算与阶段诊断 |
 | 排障 | 声明期与编译期的失败面，数值对不上时按什么顺序查 |
 
 ## 相关页面

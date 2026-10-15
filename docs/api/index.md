@@ -42,3 +42,5 @@ cd docs && just api
 - [用户手册](../guide/)：安装、首个任务、概念与运行设施
 - [开发者手册](../dev/)：分层、实现导航与扩展方式
 - [记录与回读](../guide/runtime/recording.md)：`Recorder` 与 `Loader` 的使用方式
+
+[编译资源 API](./core/compilation.md) 提供 `BuildLimits`、`build_limits` 与声明预算错误；用法见[编译资源指南](../guide/components/core/10-compilation-resources.md)。

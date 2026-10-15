@@ -12,7 +12,9 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySlice, PyTuple};
 use serde_json::{Map, Value, json};
 
+use super::budget;
 use crate::error::FlyRulerError;
+use crate::ir::budget::ExpressionSize;
 use crate::ir::kind::{ResourceKind, SignalKind};
 use crate::ir::metadata::infer_operation_meta;
 use crate::ir::ops::OP_REGISTRY;
@@ -143,8 +145,13 @@ pub fn py_to_json_value(_py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Val
 
 /// 把 Python 对象转换成 `ExprNode`：PySignal/PyResource 取符号节点，含符号元素的 list/tuple 生成 `ExprNode::List`，其余按字面量处理。
 pub fn py_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
+    budget::reserve("convert", py_expression_size(obj)?)?;
+    convert_to_expr_node(py, obj)
+}
+
+fn convert_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
     if let Ok(signal) = obj.extract::<PyRef<'_, PySignal>>() {
-        return Ok(signal.to_expr_node());
+        return signal.to_expr_node();
     }
     if let Ok(resource) = obj.extract::<PyRef<'_, PyResource>>() {
         return Ok(resource.to_expr_node());
@@ -154,7 +161,7 @@ pub fn py_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprN
         let mut has_symbolic = false;
         let mut items = Vec::new();
         for item in list.iter() {
-            let node = py_to_expr_node(py, &item)?;
+            let node = convert_to_expr_node(py, &item)?;
             has_symbolic |= !matches!(node, ExprNode::Literal { .. });
             items.push(node);
         }
@@ -166,7 +173,7 @@ pub fn py_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprN
         let mut has_symbolic = false;
         let mut items = Vec::new();
         for item in tuple.iter() {
-            let node = py_to_expr_node(py, &item)?;
+            let node = convert_to_expr_node(py, &item)?;
             has_symbolic |= !matches!(node, ExprNode::Literal { .. });
             items.push(node);
         }
@@ -176,6 +183,45 @@ pub fn py_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprN
     }
 
     Ok(json_to_expr_node(py_to_json_value(py, obj)?))
+}
+
+fn py_expression_size(obj: &Bound<'_, PyAny>) -> PyResult<ExpressionSize> {
+    fn visit(obj: &Bound<'_, PyAny>, depth: usize) -> PyResult<(ExpressionSize, bool)> {
+        if depth > budget::depth_limit() {
+            budget::reserve("container", ExpressionSize { nodes: 1, depth })?;
+        }
+        if let Ok(signal) = obj.extract::<PyRef<'_, PySignal>>() {
+            return Ok((signal.tree_size, true));
+        }
+        if obj.is_instance_of::<PyResource>() {
+            return Ok((ExpressionSize::LEAF, true));
+        }
+        let mut size = ExpressionSize::LEAF;
+        let mut symbolic = false;
+        if let Ok(list) = obj.cast::<PyList>() {
+            for item in list.iter() {
+                let (child, flag) = visit(&item, depth + 1)?;
+                size.nodes = size.nodes.saturating_add(child.nodes);
+                size.depth = size.depth.max(child.depth.saturating_add(1));
+                symbolic |= flag;
+            }
+        } else if let Ok(tuple) = obj.cast::<PyTuple>() {
+            for item in tuple.iter() {
+                let (child, flag) = visit(&item, depth + 1)?;
+                size.nodes = size.nodes.saturating_add(child.nodes);
+                size.depth = size.depth.max(child.depth.saturating_add(1));
+                symbolic |= flag;
+            }
+        }
+        Ok((if symbolic { size } else { ExpressionSize::LEAF }, symbolic))
+    }
+    Ok(visit(obj, 1)?.0)
+}
+fn expression_size(
+    op: &str,
+    children: impl IntoIterator<Item = ExpressionSize>,
+) -> PyResult<ExpressionSize> {
+    budget::reserve(op, ExpressionSize::parent(children, 2))
 }
 
 fn py_to_index_node(index: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
@@ -216,6 +262,7 @@ fn make_expr_signal(
     kwargs: HashMap<String, ExprNode>,
     shape: Option<Dimension>,
     dtype: Option<DType>,
+    tree_size: ExpressionSize,
 ) -> PyResult<PySignal> {
     let registry = &*OP_REGISTRY;
     if !registry.contains(op) {
@@ -285,6 +332,7 @@ fn make_expr_signal(
         unit: String::new(),
         description: String::new(),
         expr: Some(Box::new(expr)),
+        tree_size,
         expr_id: Some(expr_id),
         default_value: None,
         manifold: None,
@@ -303,6 +351,7 @@ pub struct PySignal {
     unit: String,
     description: String,
     expr: Option<Box<ExprNode>>,
+    tree_size: ExpressionSize,
     expr_id: Option<String>,
     default_value: Option<Value>,
     manifold: Option<Manifold>,
@@ -378,18 +427,20 @@ impl PySignal {
     #[getter]
     #[allow(non_snake_case)]
     fn T(&self) -> PyResult<Self> {
+        let size = expression_size("transpose", [self.tree_size])?;
         make_expr_signal(
             "transpose",
-            vec![self.to_expr_node()],
+            vec![self.to_expr_node()?],
             HashMap::new(),
             None,
             None,
+            size,
         )
     }
 
     /// 把该信号序列化为 `ExprNode` 的 JSON 字符串。
     fn to_expr_json(&self) -> PyResult<String> {
-        serde_json::to_string(&self.to_expr_node()).map_err(|err| {
+        serde_json::to_string(&self.to_expr_node()?).map_err(|err| {
             PyErr::from(FlyRulerError::SerializationError {
                 message: err.to_string(),
             })
@@ -398,7 +449,7 @@ impl PySignal {
 
     /// 把该信号序列化为 `ExprNode` 的 Python dict（经 JSON 往返）。
     fn to_expr_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let value = serde_json::to_string(&self.to_expr_node()).map_err(|err| {
+        let value = serde_json::to_string(&self.to_expr_node()?).map_err(|err| {
             PyErr::from(FlyRulerError::SerializationError {
                 message: err.to_string(),
             })
@@ -509,17 +560,27 @@ impl PySignal {
 
     /// 取负运算符，生成 `neg` 表达式。
     fn __neg__(&self) -> PyResult<Self> {
-        make_expr_signal("neg", vec![self.to_expr_node()], HashMap::new(), None, None)
+        let size = expression_size("neg", [self.tree_size])?;
+        make_expr_signal(
+            "neg",
+            vec![self.to_expr_node()?],
+            HashMap::new(),
+            None,
+            None,
+            size,
+        )
     }
 
     /// 下标运算符，生成带整数/切片索引的 `getitem` 表达式；符号 gather 索引请用 `fr.math.get_at()`。
     fn __getitem__(&self, py: Python<'_>, index: Py<PyAny>) -> PyResult<Self> {
+        let size = expression_size("getitem", [self.tree_size, ExpressionSize::LEAF])?;
         make_expr_signal(
             "getitem",
-            vec![self.to_expr_node(), py_to_index_node(index.bind(py))?],
+            vec![self.to_expr_node()?, py_to_index_node(index.bind(py))?],
             HashMap::new(),
             None,
             None,
+            size,
         )
     }
 
@@ -543,17 +604,19 @@ impl PySignal {
 
     /// `src >> dst` 是 `fr.connect(src, dst)` 的语法糖，并返回 `dst` 本身以便链式书写（`a >> b.u >> c.u`）。
     fn __rshift__(&self, py: Python<'_>, other: Py<PyAny>) -> PyResult<Self> {
-        use crate::ffi::builder::fr_connect;
-        let dst = other.bind(py).extract::<PySignal>()?;
-        fr_connect(py, self.clone(), dst.clone())?;
-        Ok(dst)
+        use crate::ffi::builder::connect_signals;
+        let dst = other.bind(py).extract::<PyRef<'_, PySignal>>()?;
+        connect_signals(py, self, &dst)?;
+        budget::reserve("connection_result", dst.tree_size)?;
+        Ok((*dst).clone())
     }
 }
 
 impl PySignal {
     /// 把信号转换为 IR 的 `ExprNode`。
-    pub(crate) fn to_expr_node(&self) -> ExprNode {
-        ExprNode::Signal {
+    pub(crate) fn to_expr_node(&self) -> PyResult<ExprNode> {
+        budget::reserve("copy", self.tree_size)?;
+        Ok(ExprNode::Signal {
             name: self.name.clone(),
             path: self.path.clone(),
             signal_kind: self.kind,
@@ -563,7 +626,7 @@ impl PySignal {
             description: self.description.clone(),
             expr: self.expr.clone(),
             expr_id: self.expr_id.clone(),
-        }
+        })
     }
 
     /// 返回信号的 IR 维度。
@@ -604,6 +667,7 @@ impl PySignal {
             dtype,
             unit,
             description,
+            tree_size: ExpressionSize::parent(expr.as_deref().map(ExpressionSize::from_node), 1),
             expr,
             expr_id,
             manifold,
@@ -612,12 +676,13 @@ impl PySignal {
     }
 
     fn binary(&self, py: Python<'_>, op: &str, other: Py<PyAny>, reversed: bool) -> PyResult<Self> {
+        let size = expression_size(op, [self.tree_size, py_expression_size(other.bind(py))?])?;
         let rhs = py_to_expr_node(py, other.bind(py))?;
-        let mut args = vec![self.to_expr_node(), rhs];
+        let mut args = vec![self.to_expr_node()?, rhs];
         if reversed {
             args.swap(0, 1);
         }
-        make_expr_signal(op, args, HashMap::new(), None, None)
+        make_expr_signal(op, args, HashMap::new(), None, None, size)
     }
 }
 
@@ -675,13 +740,21 @@ impl PyResource {
             }
             .into());
         }
+        let mut sizes = vec![ExpressionSize::LEAF];
+        sizes.extend(
+            coords
+                .iter()
+                .map(|item| py_expression_size(&item))
+                .collect::<PyResult<Vec<_>>>()?,
+        );
+        let size = expression_size("resource_call", sizes)?;
         let mut args = Vec::new();
         for coord in coords.iter() {
             args.push(py_to_expr_node(py, &coord)?);
         }
         let mut kw = HashMap::new();
         kw.insert("resource".to_string(), self.to_expr_node());
-        make_expr_signal("resource_call", args, kw, None, None)
+        make_expr_signal("resource_call", args, kw, None, None, size)
     }
 
     /// 显示为 `Resource(路径)`。
@@ -915,6 +988,18 @@ pub fn expr_py(
     args: &Bound<'_, PyTuple>,
     kwargs: Option<&Bound<'_, PyDict>>,
 ) -> PyResult<PySignal> {
+    let mut sizes = args
+        .iter()
+        .map(|item| py_expression_size(&item))
+        .collect::<PyResult<Vec<_>>>()?;
+    if let Some(kwargs) = kwargs {
+        for (key, value) in kwargs.iter() {
+            if !matches!(key.extract::<String>()?.as_str(), "shape" | "dtype") {
+                sizes.push(py_expression_size(&value)?);
+            }
+        }
+    }
+    let size = expression_size(op, sizes)?;
     let mut shape = None;
     let mut dtype = None;
     let mut expr_kwargs = HashMap::new();
@@ -939,7 +1024,7 @@ pub fn expr_py(
     for arg in args.iter() {
         expr_args.push(py_to_expr_node(py, &arg)?);
     }
-    make_expr_signal(op, expr_args, expr_kwargs, shape, dtype)
+    make_expr_signal(op, expr_args, expr_kwargs, shape, dtype, size)
 }
 
 /// 返回全部已注册算子名的 JSON 数组（按字典序排序）。
@@ -1032,6 +1117,12 @@ pub fn operator_call(
 ) -> PyResult<PySignal> {
     let call: crate::ir::call::OperatorCall = serde_json::from_str(call_json)
         .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
+    let size = expression_size(
+        &call.definition.id,
+        args.iter()
+            .map(|item| py_expression_size(&item))
+            .collect::<PyResult<Vec<_>>>()?,
+    )?;
     let args = args
         .iter()
         .map(|arg| py_to_expr_node(py, &arg))
@@ -1044,6 +1135,7 @@ pub fn operator_call(
     })?;
     let id = next_expr_id();
     Ok(PySignal {
+        tree_size: size,
         name: call.definition.id.clone(),
         path: String::new(),
         kind: SignalKind::Expr,

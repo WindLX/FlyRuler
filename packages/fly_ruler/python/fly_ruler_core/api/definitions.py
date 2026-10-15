@@ -15,6 +15,7 @@ from typing import Generic, ParamSpec, TypeVar, get_type_hints, overload
 from pydantic import BaseModel
 
 from .._core import PyBlockHandle, PyIrBuilder, PySubsystemHandle, _get_current_builder
+from ..compilation import _BUILD_LIMITS
 
 P = ParamSpec("P")
 C = TypeVar("C", bound=BaseModel)
@@ -183,15 +184,21 @@ class SystemDefinition(Generic[P]):
             active._mark_failed()
             raise RuntimeError("System.build() is only valid outside an active system")
         builder = PyIrBuilder()
+        limits = _BUILD_LIMITS.get()
+        builder.set_build_limits(
+            limits.max_expression_nodes,
+            limits.max_expression_depth,
+            limits.max_total_nodes,
+        )
         builder.begin_system(instance_name, description=self.description)
         try:
             self.fn(*args, **kwargs)
+            builder.end_system()
         except BaseException:
             builder._mark_failed()
             with suppress(BaseException):
                 builder.end_system()
             raise
-        builder.end_system()
         return builder
 
     def __call__(

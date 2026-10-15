@@ -11,6 +11,9 @@ from typing import Any, NoReturn
 
 # ===================== Rust-owned authoring handles =====================
 
+class BuildBudgetError(ValueError):
+    """Declaration expansion exceeds the configured build budget."""
+
 class PySignal:
     """声明期的符号信号句柄，公开名称为 `fr.Signal`。
 
@@ -268,6 +271,21 @@ class PyIrBuilder:
 
     def __init__(self) -> None:
         """创建一个空构建器，系统与块由后续方法逐步写入。"""
+    def set_build_limits(
+        self, max_expression_nodes: int, max_expression_depth: int, max_total_nodes: int
+    ) -> None:
+        """Set positive declaration budgets before begin_system.
+
+        Args:
+            max_expression_nodes: 单个表达式的最大展开节点数。
+            max_expression_depth: 最大表达式深度。
+            max_total_nodes: 一次声明的累计预计展开工作量。
+        """
+        ...
+    @property
+    def build_stats(self) -> dict[str, int]:
+        """Cumulative projected expansion, largest expression and depth."""
+        ...
     def begin_system(self, name: str, *, description: str = "") -> None:
         """进入顶层系统作用域并登记为当前构建器。
 

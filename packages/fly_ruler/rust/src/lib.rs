@@ -31,6 +31,9 @@ mod _core {
     };
 
     #[pymodule_export]
+    use crate::ffi::budget::BuildBudgetError;
+
+    #[pymodule_export]
     use crate::ffi::block_interface::{PyBlockInterface, PyPortSpec};
 
     #[pymodule_export]

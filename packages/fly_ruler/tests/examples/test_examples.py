@@ -18,6 +18,7 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
     [
         ("mainline/hybrid_system.py", ("--backend", "all", "--output", "output")),
         ("std/workflow.py", ("--output", "output")),
+        ("core/compilation_resources.py", ("--output", "output")),
     ],
 )
 def test_delivered_example_runs_without_repository_outputs(

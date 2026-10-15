@@ -41,6 +41,11 @@ from .api.resource_namespace import resource
 from .artifacts import Artifact, ArtifactCachePolicy, ArtifactFile
 from .backend_spec import Backend
 from .basic import Dimension, DType, ManifoldType, SO3Integrator, SO3Representation
+from .compilation import (
+    BuildBudgetError,
+    BuildLimits,
+    build_limits,
+)
 from .compiler import Compiler, CompilerSpec
 from .jax_runtime import JaxRuntimePolicy, configure_jax_runtime
 from .progress import (
@@ -74,6 +79,9 @@ __all__ = [
     "SO3Representation",
     "SO3Integrator",
     # 编译器
+    "BuildBudgetError",
+    "BuildLimits",
+    "build_limits",
     "CompilerSpec",
     "Compiler",
     "CompiledModel",

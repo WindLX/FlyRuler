@@ -8,6 +8,8 @@
 pub mod authoring;
 /// 块接口元数据（`PyPortSpec`、`PyBlockInterface`）的 FFI 包装。
 pub mod block_interface;
+/// Declaration budget boundary.
+pub mod budget;
 /// `PyIrBuilder` 与 `_fr_*` 声明函数，把 Python 建模调用累加为 `SystemIr`。
 pub mod builder;
 /// 编译器入口与编译产物（`PyCompiler`、`PyCompiledPlan`）的 FFI 包装。

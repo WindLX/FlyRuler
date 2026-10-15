@@ -74,7 +74,7 @@ def __init__(fn: Callable[P, None]) -> None
 | --- | --- | --- | --- |
 | <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 在组件实例化时执行的声明回调。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:64`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:65`
 
 <a id="blockdefinition-fn"></a>
 
@@ -86,7 +86,7 @@ fn = fn
 
 在组件实例化时执行的声明回调。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:70`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:71`
 
 <a id="blockdefinition-type_id"></a>
 
@@ -98,7 +98,7 @@ type_id = fn.__name__
 
 用于诊断与 IR 标识的组件类型名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:72`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:73`
 
 <a id="blockdefinition-description"></a>
 
@@ -110,9 +110,9 @@ description = inspect.cleandoc(fn.__doc__ or '')
 
 去除声明缩进的组件说明，随实例写入 IR 与编译产物。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:76`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:77`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:52`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:53`
 
 <a id="configuredblockdefinition"></a>
 
@@ -141,7 +141,7 @@ Config: type[C] = config
 
 此定义使用的 Pydantic 配置模型类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:130`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:131`
 
 <a id="configuredblockdefinition-__init__"></a>
 
@@ -166,9 +166,9 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 | --- | --- |
 | <code>TypeError</code> | 回调没有参数或首参数注解与配置类型不完全一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:118`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:119`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:107`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:108`
 
 <a id="configuredsystemdefinition"></a>
 
@@ -197,7 +197,7 @@ Config: type[C] = config
 
 此定义使用的 Pydantic 配置模型类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:244`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:251`
 
 <a id="configuredsystemdefinition-__init__"></a>
 
@@ -222,9 +222,9 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 | --- | --- |
 | <code>TypeError</code> | 回调没有参数或首参数注解与配置类型不完全一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:232`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:239`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:221`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:228`
 
 <a id="systemdefinition"></a>
 
@@ -266,7 +266,7 @@ def __init__(fn: Callable[P, None]) -> None
 | --- | --- | --- | --- |
 | <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 声明系统根端口和子组件的回调。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:143`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:144`
 
 <a id="systemdefinition-fn"></a>
 
@@ -278,7 +278,7 @@ fn = fn
 
 构建系统 IR 或子系统实例时执行的声明回调。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:149`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:150`
 
 <a id="systemdefinition-description"></a>
 
@@ -290,7 +290,7 @@ description = inspect.cleandoc(fn.__doc__ or '')
 
 去除声明缩进的组件说明，随实例写入 IR 与编译产物。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:153`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:154`
 
 <a id="systemdefinition-build"></a>
 
@@ -327,9 +327,9 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 >
 > 声明回调抛出的异常原样传播，建模作用域仍会释放。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:158`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:159`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:133`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:134`
 
 <a id="block"></a>
 
@@ -363,7 +363,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 | ---------------------- | -------------------------------------------------- |
 | <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:257`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:264`
 
 <a id="system"></a>
 
@@ -397,7 +397,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 | ---------------------- | -------------------------------------------------- |
 | <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:289`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:296`
 
 <a id="time"></a>
 

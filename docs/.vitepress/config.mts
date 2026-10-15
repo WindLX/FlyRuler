@@ -189,6 +189,10 @@ export default defineConfig({
                   link: "/guide/components/core/08-operators",
                 },
                 {
+                  text: "声明预算与编译诊断",
+                  link: "/guide/components/core/10-compilation-resources",
+                },
+                {
                   text: "排障",
                   link: "/guide/components/core/07-troubleshooting",
                 },
@@ -532,6 +536,10 @@ export default defineConfig({
                     {
                       text: "用户算子的 IR 与后端绑定",
                       link: "/dev/components/core/14-operators",
+                    },
+                    {
+                      text: "编译资源治理",
+                      link: "/dev/components/core/15-compilation-resources",
                     },
                   ],
                 },

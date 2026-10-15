@@ -60,6 +60,7 @@ def generate_native_code(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     started = perf_counter()
+    reporter.event("casadi_lowering", "started")
     lowered = lower_cubic_program(plan, description, settings, function_set)
     reporter.event(
         "casadi_lowering",
@@ -69,6 +70,7 @@ def generate_native_code(
     )
     function_set = lowered
     started = perf_counter()
+    reporter.event("casadi_c", "started")
     generator = ca.CodeGenerator(
         "combined.c",
         {

@@ -38,6 +38,7 @@
 | 数学 | [core/math_linear_algebra.py](core/math_linear_algebra.py) | 矩阵运算、归约与线性求解 |
 | 资源 | [core/resources.py](core/resources.py) | 一维/二维插值、向量输出及运行包搬迁 |
 | 编译 | [core/compile.py](core/compile.py) | 三后端、缓存、进度及保存恢复 |
+| 编译 | [core/compilation_resources.py](core/compilation_resources.py) | 声明预算与编译阶段诊断 |
 | 运行 | [core/runtime.py](core/runtime.py) | 变量视图、具名返回和 CasADi DM/SX/MX |
 | 运行 | [core/flow.py](core/flow.py) | 可变时长物理流、零流恒等与两段推进 |
 | 算子 | [core/operators.py](core/operators.py) | 显式注册、自定义 JAX JVP、保存与新进程加载；见[用户章节](../../../docs/guide/components/core/08-operators.md) |

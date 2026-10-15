@@ -299,6 +299,7 @@ class Compiler:
         reporter = _CompilationReporter(
             "compile", source.name, backend.name, spec.verbosity, spec.color
         )
+        reporter.event("declaration", "completed", details=dict(source.build_stats))
         store = _ArtifactStore(spec.artifact_dir)
         artifact_spec = ProgramArtifactSpec(
             backend.name,
@@ -314,6 +315,7 @@ class Compiler:
         location = None
         if spec.cache_policy != "off":
             started = perf_counter()
+            reporter.event("cache_lookup", "started")
             location = store.locate_program(source, artifact_spec)
             reporter.event(
                 "cache_lookup", "completed", elapsed_seconds=perf_counter() - started
@@ -463,6 +465,7 @@ class Compiler:
                         )
                         if cached_plan is None:
                             started = perf_counter()
+                            reporter.event("rust", "started")
                             plan = PyCompiler.compile_from_builder(source)
                             reporter.event(
                                 "rust",
@@ -475,6 +478,7 @@ class Compiler:
                             raise ValueError(self._format_compiler_diagnostics(plan))
                         description = ModelDescription.from_plan(plan, name=source.name)
                         started = perf_counter()
+                        reporter.event("program", "started")
                         program = backend.create_codegen().compile(
                             plan,
                             description,
@@ -487,6 +491,9 @@ class Compiler:
                             "program",
                             "completed",
                             elapsed_seconds=perf_counter() - started,
+                            details={
+                                "source_bytes": len(program.source_code.encode("utf-8"))
+                            },
                         )
                         extra_files = None
                         if backend is casadi_backend:
@@ -502,6 +509,7 @@ class Compiler:
                             extra_files = persist_casadi_function_set(
                                 program.casadi_functions, location.program_dir
                             )
+                        reporter.event("artifact", "started")
                         artifact = store.publish_program(
                             source=source,
                             plan=plan,
@@ -517,6 +525,7 @@ class Compiler:
                         )
         else:
             started = perf_counter()
+            reporter.event("rust", "started")
             plan = PyCompiler.compile_from_builder(source)
             reporter.event(
                 "rust", "completed", elapsed_seconds=perf_counter() - started
@@ -525,6 +534,7 @@ class Compiler:
                 raise ValueError(self._format_compiler_diagnostics(plan))
             description = ModelDescription.from_plan(plan, name=source.name)
             started = perf_counter()
+            reporter.event("program", "started")
             program = backend.create_codegen().compile(
                 plan,
                 description,
@@ -534,7 +544,10 @@ class Compiler:
                 prune_unused=spec.prune_unused,
             )
             reporter.event(
-                "program", "completed", elapsed_seconds=perf_counter() - started
+                "program",
+                "completed",
+                elapsed_seconds=perf_counter() - started,
+                details={"source_bytes": len(program.source_code.encode("utf-8"))},
             )
         optimization = optimization_report(plan, enabled=spec.prune_unused)
         removed_roots = sum(

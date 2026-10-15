@@ -109,6 +109,7 @@ pub struct PyIrBuilder {
     current_signals: HashMap<String, PySignal>,
     expr_counter: u64,
     failed: bool,
+    budget: super::budget::Budget,
 }
 
 fn validate_declaration_name(name: &str) -> PyResult<()> {
@@ -220,7 +221,34 @@ impl PyIrBuilder {
             current_signals: HashMap::new(),
             expr_counter: 0,
             failed: false,
+            budget: super::budget::Budget::default(),
         }
+    }
+
+    /// Set declaration limits before entering a system.
+    fn set_build_limits(
+        &mut self,
+        max_expression_nodes: usize,
+        max_expression_depth: usize,
+        max_total_nodes: usize,
+    ) -> PyResult<()> {
+        if !self.scope_stack.is_empty() {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "Set build limits before begin_system",
+            ));
+        }
+        self.budget = super::budget::Budget::new(
+            max_expression_nodes,
+            max_expression_depth,
+            max_total_nodes,
+        )?;
+        Ok(())
+    }
+
+    /// Declaration accounting, excluded from the numerical IR.
+    #[getter]
+    fn build_stats(&self) -> HashMap<String, usize> {
+        self.budget.stats()
     }
 
     // --- Scope management ---
@@ -235,6 +263,7 @@ impl PyIrBuilder {
             }
             .into());
         }
+        super::budget::begin(slf.budget.clone(), name);
         slf.ir.name = name.to_string();
         slf.ir.description = description.to_string();
         slf.scope_stack.push(ScopeFrame::System);
@@ -260,6 +289,8 @@ impl PyIrBuilder {
                 CURRENT_BUILDER.with(|cell| {
                     *cell.borrow_mut() = None;
                 });
+                slf.budget = super::budget::finish();
+                slf.failed |= slf.budget.failed;
                 if slf.failed {
                     Err(FlyRulerError::BuilderError {
                         message: "system construction failed; its IR cannot be finalized.".into(),
@@ -320,6 +351,7 @@ impl PyIrBuilder {
             name: name.to_string(),
             path: path.clone(),
         });
+        super::budget::path(&path);
         Ok(path)
     }
 
@@ -330,6 +362,7 @@ impl PyIrBuilder {
                 let sub_name = name.clone();
                 let sub_path = path.clone();
                 self.scope_stack.pop();
+                super::budget::path(self.scope_stack.last().map_or("Root", ScopeFrame::path));
                 let sub_ir = std::mem::replace(
                     &mut self.ir,
                     self.subsystem_save
@@ -441,6 +474,7 @@ impl PyIrBuilder {
         self.current_signals.clear();
         self.scope_stack
             .push(ScopeFrame::Block { path: path.clone() });
+        super::budget::path(&path);
         Ok(path)
     }
 
@@ -455,6 +489,7 @@ impl PyIrBuilder {
                 let sigs = std::mem::take(&mut self.current_signals);
                 let handle = PyBlockHandle::with_signals(path.clone(), sigs);
                 self.scope_stack.pop();
+                super::budget::path(self.scope_stack.last().map_or("Root", ScopeFrame::path));
                 Ok(handle)
             }
             _ => Err(FlyRulerError::BuilderError {
@@ -856,7 +891,7 @@ pub fn fr_output(
 ) -> PyResult<PySignal> {
     // Extract signal data BEFORE entering the closure (borrow lifetime).
     let borrowed = signal.borrow();
-    let expr_node = borrowed.to_expr_node();
+    let expr_node = borrowed.to_expr_node()?;
     let manifold = borrowed.manifold_value().unwrap_or(Manifold::Euclidean);
     let dim = Dimension::try_from_vec(&dim)?;
     let dtype_enum = DType::try_from_str(dtype)?;
@@ -1019,13 +1054,26 @@ pub fn fr_effects(py: Python<'_>, items: &Bound<'_, PyDict>) -> PyResult<()> {
 /// 连接两个信号：在系统/子系统作用域内把 `src` 连到块输入或子系统输入；`src` 是临时表达式时先自动降为合成 ExprBlock 再连线。
 #[pyfunction(name = "_fr_connect")]
 #[pyo3(signature = (src_signal, dst_signal))]
-pub fn fr_connect(py: Python<'_>, src_signal: PySignal, dst_signal: PySignal) -> PyResult<()> {
+pub fn fr_connect(
+    py: Python<'_>,
+    src_signal: PyRef<'_, PySignal>,
+    dst_signal: PyRef<'_, PySignal>,
+) -> PyResult<()> {
+    connect_signals(py, &src_signal, &dst_signal)
+}
+
+/// Borrow handles so the Python boundary cannot deep-clone before the budget check.
+pub(crate) fn connect_signals(
+    py: Python<'_>,
+    src_signal: &PySignal,
+    dst_signal: &PySignal,
+) -> PyResult<()> {
     let src_path = src_signal.path().to_string();
     let dst_path = dst_signal.path().to_string();
     let dst_kind = dst_signal.kind().to_string();
     let src_kind = src_signal.kind().to_string();
     let src_expr_node = if src_path.is_empty() && (src_kind == "expr" || src_kind == "const") {
-        Some(src_signal.to_expr_node())
+        Some(src_signal.to_expr_node()?)
     } else {
         None
     };
@@ -1270,7 +1318,7 @@ pub fn fr_system_output(
 ) -> PyResult<PySignal> {
     // Extract signal data BEFORE entering the closure.
     let borrowed = signal.borrow();
-    let expr_node = borrowed.to_expr_node();
+    let expr_node = borrowed.to_expr_node()?;
     let manifold = borrowed.manifold_value().unwrap_or(Manifold::Euclidean);
     let dim = Dimension::try_from_vec(&dim)?;
     let dtype_enum = DType::try_from_str(dtype)?;
