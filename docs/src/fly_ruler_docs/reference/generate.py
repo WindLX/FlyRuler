@@ -10,6 +10,7 @@ Plot 脚本契约另用 TypeScript AST/JSDoc 生成，并与 Python 页一起进
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 import shutil
@@ -344,6 +345,9 @@ def escape_code(match: re.Match[str]) -> str:
     inner = match.group("body")
     for character, entity in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;")):
         inner = inner.replace(character, entity)
+    # Prettier rewrites __dunder__ as **dunder** inside raw HTML code tags.
+    # Entities preserve the literal method name through formatting and rendering.
+    inner = inner.replace("__", "&#95;&#95;")
     return f"<code>{inner}</code>"
 
 
@@ -388,12 +392,20 @@ def clean_field_value(rendered: str) -> str:
         if _PLAIN_FACTORY.fullmatch(expression):
             return f"{expression}()"
         return expression
-    if not body:
-        # `Field()` 等价于无默认值。
+    call = ast.parse(rendered, mode="eval").body
+    assert isinstance(call, ast.Call)
+    default = next(
+        (keyword.value for keyword in call.keywords if keyword.arg == "default"),
+        call.args[0] if call.args else None,
+    )
+    if default is None or (
+        isinstance(default, ast.Constant) and default.value is Ellipsis
+    ):
         return ""
-    first = body.split(",", 1)[0].strip()
-    # 只有关键字参数时说明该字段是必填的，不渲染默认值。
-    return "" if "=" in first else first
+    # AST boundaries preserve commas inside lists, tuples and nested expressions.
+    source = ast.get_source_segment(rendered, default)
+    assert source is not None
+    return source
 
 
 def table(header: tuple[str, ...], rows: Sequence[tuple[str, ...]]) -> list[str]:

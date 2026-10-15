@@ -15,33 +15,35 @@ def _filled(size: int, value: float) -> list[float]:
 class SimpleActuatorConfig(BaseModel):
     """一阶作动器的编译期配置。"""
 
-    adim: int = Field(1, gt=0, description="Actuator dimension")
+    adim: int = Field(default=1, gt=0, description="Actuator dimension")
     """作动器维数，必须为正整数。"""
-    is_trim: bool = Field(False, description="Whether the actuator is in trimmed mode")
+    is_trim: bool = Field(
+        default=False, description="Whether the actuator is in trimmed mode"
+    )
     """是否为配平模式，为 `True` 时跳过位置与速率限幅。"""
     expose_params: bool = Field(
-        True,
+        default=True,
         description="Declare gains and limits as runtime parameters",
     )
     """是否把增益与限幅声明为运行时可调参数。"""
     gain: list[float] | None = Field(
-        None, description="Actuator gain (overrides default)"
+        default=None, description="Actuator gain (overrides default)"
     )
     """作动器增益向量，为 `None` 时取全 1 默认值。"""
     rate_limit: list[float] | None = Field(
-        None, description="Actuator rate limit (overrides default)"
+        default=None, description="Actuator rate limit (overrides default)"
     )
     """作动器速率上限向量，为 `None` 时取无穷大。"""
     position_lower: list[float] | None = Field(
-        None, description="Actuator position lower limit"
+        default=None, description="Actuator position lower limit"
     )
     """作动器位置下限向量，为 `None` 时取负无穷大。"""
     position_upper: list[float] | None = Field(
-        None, description="Actuator position upper limit"
+        default=None, description="Actuator position upper limit"
     )
     """作动器位置上限向量，为 `None` 时取正无穷大。"""
     initial_position: list[float] | None = Field(
-        None, description="Initial actuator position"
+        default=None, description="Initial actuator position"
     )
     """作动器初始位置向量，为 `None` 时取 0。"""
 
@@ -59,8 +61,8 @@ class SimpleActuatorConfig(BaseModel):
 _DEFAULT_SIMPLE_ACTUATOR_CONFIG = SimpleActuatorConfig()
 
 
-@fr.block
-def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG):
+@fr.block(config=SimpleActuatorConfig)
+def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG) -> None:
     """构造带可选速率与位置限幅的一阶作动器。
 
     Args:
@@ -79,7 +81,7 @@ def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG):
         @fr.system
         def Sys():
             command = fr.input("command", (1,))
-            actuator = SimpleActuator(SimpleActuatorConfig(adim=1), name="actuator")
+            actuator = SimpleActuator("actuator", SimpleActuatorConfig(adim=1))
             command >> actuator.command
             fr.export(position=actuator.position_out)
         ```

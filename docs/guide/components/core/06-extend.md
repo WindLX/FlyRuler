@@ -30,11 +30,13 @@ core 的公开面支持用户算子、自定义后端、自定义运行期数组
 
 ## 带类型的声明配置
 
-`@fr.block` 与 `@fr.system` 接受 `config=` 参数：配置模型的首个参数会做校验并原样传给函数体，其余参数按声明时的关键字传参。配置模型用 Pydantic 定义，嵌套系统会把它一路带下去：
+`@fr.block(config=ConfigType)` 与 `@fr.system(config=ConfigType)` 关联配置类型，并检查声明函数的首参数注解与它完全一致；参数仍按原签名传给函数体，不会自动创建配置或省略实例名。配置模型用 Pydantic 定义，嵌套系统会把它一路带下去：
 
 <<< @/../packages/fly_ruler/examples/core/types_contracts.py#06-extend-1
 
-配置字段的类型与默认值跟着模型走，`just check` 会对声明与配置做静态检查。
+配置字段的类型与默认值跟着模型走。Pydantic 字段使用 `Field(default=...)` 或 `Field(default_factory=...)`，让 IDE 识别可省略参数。
+
+配置型定义仍继承普通定义的接口：`Block.Config` 是配置类，`Block("name", cfg)` 返回 `fr.BlockHandle`（底层 `PyBlockHandle`）；`System("name", cfg)` 返回 `fr.SubsystemHandle`，`System.build("Root", cfg)` 返回 `fr.PyIrBuilder`。`config=` 不会把第二种调用改成 `Block(cfg)`。漏掉实例名时调用签名不匹配，类型分析器可能把调用结果降为 `Unknown`，继而丢失端口补全。声明回调统一标注 `-> None`，与调用定义对象后返回句柄是两回事。
 
 ## 公开类型契约
 

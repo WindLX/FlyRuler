@@ -9,10 +9,12 @@ from pydantic import BaseModel, Field
 class ConstantGravityConfig(BaseModel):
     """常值重力模型的编译期配置。"""
 
-    g0: float = Field(9.80665, description="Gravity acceleration constant (m/s^2)")
+    g0: float = Field(
+        default=9.80665, description="Gravity acceleration constant (m/s^2)"
+    )
     """重力加速度常数，单位 m/s^2，默认 9.80665。"""
     enable_external_mass: bool = Field(
-        False, description="Whether mass is provided as external input"
+        default=False, description="Whether mass is provided as external input"
     )
     """质量是否由外部输入提供，为 `False` 时声明为参数。"""
     mass: list[float] = Field(default=[1.0], description="Mass of the vehicle (kg)")
@@ -22,8 +24,10 @@ class ConstantGravityConfig(BaseModel):
 _DEFAULT_CONSTANT_GRAVITY_CONFIG = ConstantGravityConfig()
 
 
-@fr.block
-def ConstantGravity(cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFIG):
+@fr.block(config=ConstantGravityConfig)
+def ConstantGravity(
+    cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFIG,
+) -> None:
     """构造 NED 系下的常值重力模型。
 
     Args:
@@ -39,7 +43,7 @@ def ConstantGravity(cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFI
         ```python
         @fr.system
         def Sys():
-            gravity = ConstantGravity(name="gravity")
+            gravity = ConstantGravity("gravity")
             fr.export(g_ned=gravity.g_ned)
         ```
     """
@@ -73,7 +77,7 @@ class WGS84GravityConfig(BaseModel):
     """WGS84 重力模型的编译期配置。"""
 
     enable_external_mass: bool = Field(
-        False, description="Whether mass is provided as external input"
+        default=False, description="Whether mass is provided as external input"
     )
     """质量是否由外部输入提供，为 `False` 时声明为参数。"""
     mass: list[float] = Field(default=[1.0], description="Mass of the vehicle (kg)")
@@ -83,8 +87,8 @@ class WGS84GravityConfig(BaseModel):
 _DEFAULT_WGS84_GRAVITY_CONFIG = WGS84GravityConfig()
 
 
-@fr.block
-def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG):
+@fr.block(config=WGS84GravityConfig)
+def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG) -> None:
     """构造带高度修正的 WGS84 Somigliana 重力模型。
 
     Args:
@@ -101,7 +105,7 @@ def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG):
         @fr.system
         def Sys():
             lla = fr.input("lla", (3,))
-            gravity = WGS84Gravity(name="gravity")
+            gravity = WGS84Gravity("gravity")
             lla >> gravity.lla
             fr.export(g_ned=gravity.g_ned)
         ```

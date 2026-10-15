@@ -28,7 +28,7 @@
 ### `ConstantGravity`
 
 ```python
-def ConstantGravity(cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFIG)
+def ConstantGravity(cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFIG) -> None
 ```
 
 构造 NED 系下的常值重力模型。
@@ -46,11 +46,11 @@ def ConstantGravity(cfg: ConstantGravityConfig = _DEFAULT_CONSTANT_GRAVITY_CONFI
 ```python
 @fr.system
 def Sys():
-    gravity = ConstantGravity(name="gravity")
+    gravity = ConstantGravity("gravity")
     fr.export(g_ned=gravity.g_ned)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:25`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:27`
 
 <a id="constantgravityconfig"></a>
 
@@ -84,19 +84,19 @@ enable_external_mass: bool = False
 
 质量是否由外部输入提供，为 `False` 时声明为参数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:14`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:16`
 
 <a id="constantgravityconfig-mass"></a>
 
 #### `mass`
 
 ```python
-mass: list[float]
+mass: list[float] = [1.0]
 ```
 
 飞行器质量向量，单位 kg，仅在质量为参数时使用。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:18`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:20`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:9`
 
@@ -161,7 +161,7 @@ ground_down: float = 0.0
 #### `friction_velocity_scale`
 
 ```python
-friction_velocity_scale: float
+friction_velocity_scale: float = 0.1
 ```
 
 摩擦速度正则化尺度，必须为正数，单位 m/s。
@@ -212,7 +212,7 @@ cfg = GroundContactPointConfig(
     normal_damping=1.0e3,
     max_normal_force=1.0e5,
 )
-contact = GroundContactPoint(cfg, 0.1, True, name="nose")
+contact = GroundContactPoint("nose", cfg, 0.1, True)
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:209`
@@ -280,7 +280,7 @@ normal_damping: float
 #### `rolling_resistance_coefficient`
 
 ```python
-rolling_resistance_coefficient: float
+rolling_resistance_coefficient: float = 0.02
 ```
 
 滚动阻力系数，默认 0.02，必须非负。
@@ -292,7 +292,7 @@ rolling_resistance_coefficient: float
 #### `lateral_friction_coefficient`
 
 ```python
-lateral_friction_coefficient: float
+lateral_friction_coefficient: float = 0.5
 ```
 
 侧向摩擦系数，默认 0.5，必须非负。
@@ -352,7 +352,7 @@ enable_geodetic_output: bool = True
 #### `ref_lla`
 
 ```python
-ref_lla: list[float]
+ref_lla: list[float] = [0.0, 0.0, 0.0]
 ```
 
 参考大地坐标 `[纬度, 经度, 高度]`，单位 deg,deg,m。
@@ -364,7 +364,7 @@ ref_lla: list[float]
 #### `mass`
 
 ```python
-mass: float
+mass: float = 1.0
 ```
 
 飞行器质量，单位 kg，默认 1.0。
@@ -376,7 +376,7 @@ mass: float
 #### `inertia`
 
 ```python
-inertia: list[list[float]]
+inertia: list[list[float]] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 ```
 
 惯量矩阵，单位 kg*m^2，默认 3x3 单位阵。
@@ -388,7 +388,7 @@ inertia: list[list[float]]
 #### `inertia_inv`
 
 ```python
-inertia_inv: list[list[float]]
+inertia_inv: list[list[float]] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 ```
 
 惯量矩阵的逆，默认 3x3 单位阵。
@@ -402,7 +402,7 @@ inertia_inv: list[list[float]]
 ### `RigidBody6DOFMatrix`
 
 ```python
-def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG)
+def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG) -> None
 ```
 
 构造以旋转矩阵存储姿态的六自由度刚体 Block。
@@ -424,7 +424,7 @@ def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG)
 ### `RigidBody6DOFQuaternion`
 
 ```python
-def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG)
+def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG) -> None
 ```
 
 构造以四元数存储姿态的六自由度刚体 Block。
@@ -445,7 +445,7 @@ def Sys():
     force = fr.input("force", (3,))
     moment = fr.input("moment", (3,))
     cfg = RigidBody6DOFConfig(enable_geodetic_output=False)
-    body = RigidBody6DOFQuaternion(cfg, name="body")
+    body = RigidBody6DOFQuaternion("body", cfg)
     force >> body.force_body
     moment >> body.moment_body
     fr.export(dcm=body.DCM)
@@ -489,7 +489,7 @@ def solve_static_ground_pose(cfg: GroundContactConfig, weight: float) -> np.ndar
 ### `WGS84Gravity`
 
 ```python
-def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG)
+def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG) -> None
 ```
 
 构造带高度修正的 WGS84 Somigliana 重力模型。
@@ -508,12 +508,12 @@ def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG)
 @fr.system
 def Sys():
     lla = fr.input("lla", (3,))
-    gravity = WGS84Gravity(name="gravity")
+    gravity = WGS84Gravity("gravity")
     lla >> gravity.lla
     fr.export(g_ned=gravity.g_ned)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:86`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:90`
 
 <a id="wgs84gravityconfig"></a>
 
@@ -535,18 +535,18 @@ enable_external_mass: bool = False
 
 质量是否由外部输入提供，为 `False` 时声明为参数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:75`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:79`
 
 <a id="wgs84gravityconfig-mass"></a>
 
 #### `mass`
 
 ```python
-mass: list[float]
+mass: list[float] = [1.0]
 ```
 
 飞行器质量向量，单位 kg，仅在质量为参数时使用。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:79`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:83`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:72`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/gravity.py:76`

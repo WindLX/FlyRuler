@@ -74,7 +74,8 @@ print(model.y.read(result.y, by="path"))
 | 章节 | 讲什么 |
 | --- | --- |
 | [声明模型](/guide/components/core/01-declare) | `@fr.block`、`@fr.system`、端口与连接、层次、约束、effects 与 Jacobian |
-| 表达式、形状与资源 | 信号数学、向量维度与形状规则、resource 载荷 |
+| [表达式、形状与资源](core/02-expressions.md) | 信号数学、向量维度与形状规则、resource 载荷 |
+| [PySignal、运算符与数学算子](core/09-signal-math.md) | 全部运算符、内建 math 算子、形状示例与后端限制 |
 | 编译与后端 | `CompilerSpec`、四个后端、缓存策略、编译进度、依赖裁切与优化报告 |
 | 运行与变量视图 | 初值、参数与输入怎么喂进去，平坦向量与完整路径怎么互转 |
 | 代码生成与产物 | native 扩展、独立 C++ 工程、PX4 模块与产物的保存与恢复 |

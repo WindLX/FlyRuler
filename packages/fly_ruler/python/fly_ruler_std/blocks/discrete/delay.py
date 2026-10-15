@@ -17,14 +17,14 @@ def _zeros(shape: tuple[int, ...]) -> list[float] | list[list[float]]:
 class DelayConfig(BaseModel):
     """离散延迟的编译期配置。"""
 
-    steps: int = Field(1, gt=0, description="Number of delay steps")
+    steps: int = Field(default=1, gt=0, description="Number of delay steps")
     """延迟步数，必须为正整数。"""
     shape: tuple[int,] | tuple[int, int] = Field(
-        (1,), description="Shape of the input signal"
+        default=(1,), description="Shape of the input signal"
     )
     """输入信号形状，支持一维或二维且各维为正整数。"""
     initial_value: list[float] | list[list[float]] | None = Field(
-        None, description="Initial delayed input value matching shape"
+        default=None, description="Initial delayed input value matching shape"
     )
     """每个延迟步的输入形状初值；`None` 表示全零。"""
 
@@ -50,8 +50,8 @@ def _value_shape(value: list[float] | list[list[float]]) -> tuple[int, ...]:
         raise ValueError("initial_value must be a rectangular array") from error
 
 
-@fr.block
-def Delay(cfg: DelayConfig = _DEFAULT_DELAY_CONFIG):
+@fr.block(config=DelayConfig)
+def Delay(cfg: DelayConfig = _DEFAULT_DELAY_CONFIG) -> None:
     """构造用移位寄存器实现 N 步延迟的离散 Block。
 
     Args:
@@ -70,7 +70,7 @@ def Delay(cfg: DelayConfig = _DEFAULT_DELAY_CONFIG):
         @fr.system
         def Sys():
             u = fr.input("u", (1,))
-            delay = Delay(DelayConfig(shape=(1,), steps=2), name="delay")
+            delay = Delay("delay", DelayConfig(shape=(1,), steps=2))
             u >> delay.u
             fr.export(y=delay.y)
         ```

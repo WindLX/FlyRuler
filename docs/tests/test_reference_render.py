@@ -1,11 +1,21 @@
 from __future__ import annotations
 
+import ast
+import re
 import unittest
 
 from griffe import Module
 
-from fly_ruler_docs.reference.generate import render_object, render_signature
+from fly_ruler_docs.paths import REPO_ROOT
+from fly_ruler_docs.reference.generate import (
+    clean_field_value,
+    escape_cell,
+    render_object,
+    render_operator_table,
+    render_signature,
+)
 from fly_ruler_docs.reference.packages import load_package_roots
+from fly_ruler_docs.reference.public_surface import resolved
 
 
 class ReferenceRenderTests(unittest.TestCase):
@@ -111,6 +121,64 @@ class ReferenceRenderTests(unittest.TestCase):
         backend_spec = self.core.members["backend_spec"].members
         self.assertIn("Protocol", render_signature(backend_spec["BackendGenerator"]))
         self.assertIn("Protocol", render_signature(backend_spec["RuntimeOps"]))
+
+    def test_signal_operator_table_has_descriptions_and_literal_dunder_names(
+        self,
+    ) -> None:
+        signal = resolved(self.core.members["Signal"])
+        self.assertIsNotNone(signal)
+        table = render_operator_table(signal)
+        rows = [line for line in table if line.startswith("| <code>")]
+
+        self.assertEqual(len(rows), 22)
+        for row in rows:
+            with self.subTest(row=row):
+                self.assertNotIn("| — |", row)
+                self.assertIn("&#95;&#95;", row)
+        self.assertIn("逐元素乘法", "\n".join(rows))
+        self.assertIn("矩阵乘法", "\n".join(rows))
+
+    def test_pydantic_field_defaults_survive_keyword_and_nested_values(self) -> None:
+        for declaration, expected in (
+            ("Field(default=1, gt=0)", "1"),
+            ("Field(default=None, description='optional')", "None"),
+            ("Field(default=(1, 2), description='shape')", "(1, 2)"),
+            ("Field([1, 2], description='vector')", "[1, 2]"),
+            ("Field(description='required')", ""),
+            ("Field(..., gt=0)", ""),
+            ("Field(default_factory=list)", "[]"),
+        ):
+            with self.subTest(declaration=declaration):
+                self.assertEqual(clean_field_value(declaration), expected)
+
+    def test_table_code_escapes_dunder_names_without_changing_other_code(self) -> None:
+        self.assertEqual(
+            escape_cell("`__add__`"),
+            "<code>&#95;&#95;add&#95;&#95;</code>",
+        )
+        self.assertEqual(escape_cell("`a_b`"), "<code>a_b</code>")
+        self.assertEqual(escape_cell("`x < y | z`"), r"<code>x &lt; y \| z</code>")
+
+    def test_signal_math_guide_covers_every_public_math_method(self) -> None:
+        source = (
+            REPO_ROOT / "packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py"
+        )
+        module = ast.parse(source.read_text(encoding="utf-8"))
+        namespace = next(
+            node
+            for node in module.body
+            if isinstance(node, ast.ClassDef) and node.name == "_MathNamespace"
+        )
+        methods = {
+            node.name
+            for node in namespace.body
+            if isinstance(node, ast.FunctionDef) and not node.name.startswith("_")
+        }
+        guide = (REPO_ROOT / "docs/guide/components/core/09-signal-math.md").read_text(
+            encoding="utf-8"
+        )
+        documented = set(re.findall(r"`(\w+)\(", guide))
+        self.assertEqual(methods - documented, set())
 
     def test_math_and_resource_namespaces_keep_their_full_methods(self) -> None:
         api = self.core.members["api"]

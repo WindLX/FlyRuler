@@ -18,15 +18,15 @@ class ZeroPoleConfig(BaseModel):
     """零点位置列表，可为空表示没有零点。"""
     poles: list[complex] = Field(default_factory=list, description="Pole locations")
     """极点位置列表，长度决定状态向量维数。"""
-    gain: float = Field(1.0, description="System gain")
+    gain: float = Field(default=1.0, description="System gain")
     """系统增益 `k`，默认 1.0。"""
 
 
 _DEFAULT_CONFIG = ZeroPoleConfig()
 
 
-@fr.block
-def ZeroPole(cfg: ZeroPoleConfig = _DEFAULT_CONFIG):
+@fr.block(config=ZeroPoleConfig)
+def ZeroPole(cfg: ZeroPoleConfig = _DEFAULT_CONFIG) -> None:
     """展开零极点形式后构造传递函数 Block。
 
     Args:
@@ -43,7 +43,7 @@ def ZeroPole(cfg: ZeroPoleConfig = _DEFAULT_CONFIG):
         def Sys():
             u = fr.input("u", (1,))
             cfg = ZeroPoleConfig(poles=[-1.0], gain=2.0)
-            zero_pole = ZeroPole(cfg, name="zero_pole")
+            zero_pole = ZeroPole("zero_pole", cfg)
             u >> zero_pole.u
             fr.export(y=zero_pole.y)
         ```

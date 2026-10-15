@@ -892,7 +892,7 @@ output_matrix: list[float] = [-0.1474, 0.7314]
 #### `time_scale`
 
 ```python
-time_scale: float
+time_scale: float = 1.0
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:101`
@@ -1047,7 +1047,7 @@ model: Literal['first_order'] = 'first_order'
 #### `time_constant_s`
 
 ```python
-time_constant_s: float
+time_constant_s: float = 1.5
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:194`
@@ -1057,7 +1057,7 @@ time_constant_s: float
 #### `command_lower`
 
 ```python
-command_lower: float
+command_lower: float = 0.0
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:195`
@@ -1067,7 +1067,7 @@ command_lower: float
 #### `command_upper`
 
 ```python
-command_upper: float
+command_upper: float = 100.0
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:196`
@@ -1625,7 +1625,7 @@ scale: float = 1.0
 #### `noise_std`
 
 ```python
-noise_std: float
+noise_std: float = 0.0
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:332`
@@ -1688,7 +1688,7 @@ class UncertaintyConfig(BaseModel)
 #### `w0`
 
 ```python
-w0: float
+w0: float = Force.lbf_to_n(185000.0)
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:62`
@@ -1698,7 +1698,7 @@ w0: float
 #### `Ixx0`
 
 ```python
-Ixx0: float
+Ixx0: float = Inertia.slug_ft2_to_kg_m2(1770000.0)
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:63`
@@ -1708,7 +1708,7 @@ Ixx0: float
 #### `Iyy0`
 
 ```python
-Iyy0: float
+Iyy0: float = Inertia.slug_ft2_to_kg_m2(5680000.0)
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:64`
@@ -1718,7 +1718,7 @@ Iyy0: float
 #### `Izz0`
 
 ```python
-Izz0: float
+Izz0: float = Inertia.slug_ft2_to_kg_m2(7270000.0)
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:65`
@@ -1758,7 +1758,7 @@ Ixy0: float = 0.0
 #### `gravity_acc`
 
 ```python
-gravity_acc: float
+gravity_acc: float = 9.80665
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:69`
@@ -1803,7 +1803,7 @@ runway_altitude: float = 0.0
 #### `wind_speed_low`
 
 ```python
-wind_speed_low: float
+wind_speed_low: float = 15.0
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:591`
@@ -1813,7 +1813,7 @@ wind_speed_low: float
 #### `scale_length_high`
 
 ```python
-scale_length_high: float
+scale_length_high: float = 533.4
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:592`
@@ -1823,7 +1823,7 @@ scale_length_high: float
 #### `noise_sample_time`
 
 ```python
-noise_sample_time: float
+noise_sample_time: float = 0.1
 ```
 
 实现位置：`models/fr_gtm/src/fr_gtm/config.py:593`

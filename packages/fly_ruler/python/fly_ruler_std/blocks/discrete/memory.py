@@ -18,11 +18,11 @@ class MemoryConfig(BaseModel):
     """单步记忆元的编译期配置。"""
 
     shape: tuple[int,] | tuple[int, int] = Field(
-        (1,), description="Shape of the input signal"
+        default=(1,), description="Shape of the input signal"
     )
     """输入信号形状，支持一维或二维且各维为正整数。"""
     initial_value: list[float] | list[list[float]] | None = Field(
-        None, description="Initial memory value matching shape"
+        default=None, description="Initial memory value matching shape"
     )
     """离散状态初值，必须与 `shape` 完全一致；`None` 表示全零。"""
 
@@ -48,8 +48,8 @@ def _value_shape(value: list[float] | list[list[float]]) -> tuple[int, ...]:
         raise ValueError("initial_value must be a rectangular array") from error
 
 
-@fr.block
-def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG):
+@fr.block(config=MemoryConfig)
+def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG) -> None:
     """构造输出上一采样步输入的单步记忆元。
 
     Args:
@@ -66,7 +66,7 @@ def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG):
         @fr.system
         def Sys():
             u = fr.input("u", (1,))
-            mem = Memory(MemoryConfig(shape=(1,)), name="mem")
+            mem = Memory("mem", MemoryConfig(shape=(1,)))
             u >> mem.input
             fr.export(y=mem.output)
         ```

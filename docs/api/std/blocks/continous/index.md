@@ -26,7 +26,7 @@
 ### `BoundedIntegrator`
 
 ```python
-def BoundedIntegrator(cfg: BoundedIntegratorConfig = _DEFAULT_CONFIG)
+def BoundedIntegrator(cfg: BoundedIntegratorConfig = _DEFAULT_CONFIG) -> None
 ```
 
 构造带状态上下限约束的有界积分器 Block。
@@ -46,7 +46,7 @@ def BoundedIntegrator(cfg: BoundedIntegratorConfig = _DEFAULT_CONFIG)
 def Sys():
     xdot = fr.input("xdot", (1,))
     cfg = BoundedIntegratorConfig(xdim=1)
-    integrator = BoundedIntegrator(cfg, name="integrator")
+    integrator = BoundedIntegrator("integrator", cfg)
     xdot >> integrator.xdot
     fr.export(x=integrator.x_out)
 ```
@@ -82,7 +82,7 @@ xdim: int = 1
 ### `Derivative`
 
 ```python
-def Derivative(cfg: DerivativeConfig = _DEFAULT_CONFIG)
+def Derivative(cfg: DerivativeConfig = _DEFAULT_CONFIG) -> None
 ```
 
 构造带一阶低通滤波的数值微分 Block。
@@ -101,12 +101,12 @@ def Derivative(cfg: DerivativeConfig = _DEFAULT_CONFIG)
 @fr.system
 def Sys():
     u = fr.input("u", (1,))
-    derivative = Derivative(DerivativeConfig(xdim=1), name="derivative")
+    derivative = Derivative("derivative", DerivativeConfig(xdim=1))
     u >> derivative.u
     fr.export(dy=derivative.dy)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/derivative.py:26`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/derivative.py:28`
 
 <a id="derivativeconfig"></a>
 
@@ -149,7 +149,7 @@ tau: float = 1e-05
 ### `StateSpace`
 
 ```python
-def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG)
+def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG) -> None
 ```
 
 构造线性连续状态空间 Block。
@@ -168,7 +168,7 @@ def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG)
 @fr.system
 def Sys():
     u = fr.input("u", (1,))
-    plant = StateSpace(StateSpaceConfig(xdim=2, udim=1, ydim=1), name="plant")
+    plant = StateSpace("plant", StateSpaceConfig(xdim=2, udim=1, ydim=1))
     u >> plant.u
     fr.export(y=plant.y)
 ```
@@ -228,7 +228,7 @@ ydim: int = 1
 ### `TransferFunction`
 
 ```python
-def TransferFunction(cfg: TransferFunctionConfig = _DEFAULT_CONFIG)
+def TransferFunction(cfg: TransferFunctionConfig = _DEFAULT_CONFIG) -> None
 ```
 
 按可控规范型构造 SISO 传递函数 Block。
@@ -248,7 +248,7 @@ def TransferFunction(cfg: TransferFunctionConfig = _DEFAULT_CONFIG)
 def Sys():
     u = fr.input("u", (1,))
     cfg = TransferFunctionConfig(num=[0.0, 1.0], den=[1.0, 1.0])
-    transfer = TransferFunction(cfg, name="transfer")
+    transfer = TransferFunction("transfer", cfg)
     u >> transfer.u
     fr.export(y=transfer.y)
 ```
@@ -270,7 +270,7 @@ SISO 传递函数的编译期配置。
 #### `num`
 
 ```python
-num: list[float] = ...
+num: list[float]
 ```
 
 分子系数 `[b0, b1, ..., bn]`，至少一个元素，首项对应最高次。
@@ -282,7 +282,7 @@ num: list[float] = ...
 #### `den`
 
 ```python
-den: list[float] = ...
+den: list[float]
 ```
 
 分母系数 `[1, a1, ..., an]`，至少两个元素，首项约定为 1。
@@ -296,7 +296,7 @@ den: list[float] = ...
 ### `ZeroPole`
 
 ```python
-def ZeroPole(cfg: ZeroPoleConfig = _DEFAULT_CONFIG)
+def ZeroPole(cfg: ZeroPoleConfig = _DEFAULT_CONFIG) -> None
 ```
 
 展开零极点形式后构造传递函数 Block。
@@ -316,7 +316,7 @@ def ZeroPole(cfg: ZeroPoleConfig = _DEFAULT_CONFIG)
 def Sys():
     u = fr.input("u", (1,))
     cfg = ZeroPoleConfig(poles=[-1.0], gain=2.0)
-    zero_pole = ZeroPole(cfg, name="zero_pole")
+    zero_pole = ZeroPole("zero_pole", cfg)
     u >> zero_pole.u
     fr.export(y=zero_pole.y)
 ```

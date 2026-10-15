@@ -88,7 +88,7 @@ ground_down: float = 0.0
 #### `friction_velocity_scale`
 
 ```python
-friction_velocity_scale: float
+friction_velocity_scale: float = 0.1
 ```
 
 摩擦速度正则化尺度，必须为正数，单位 m/s。
@@ -172,7 +172,7 @@ normal_damping: float
 #### `rolling_resistance_coefficient`
 
 ```python
-rolling_resistance_coefficient: float
+rolling_resistance_coefficient: float = 0.02
 ```
 
 滚动阻力系数，默认 0.02，必须非负。
@@ -184,7 +184,7 @@ rolling_resistance_coefficient: float
 #### `lateral_friction_coefficient`
 
 ```python
-lateral_friction_coefficient: float
+lateral_friction_coefficient: float = 0.5
 ```
 
 侧向摩擦系数，默认 0.5，必须非负。

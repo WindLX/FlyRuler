@@ -67,7 +67,7 @@ p_override: dict[str, Any] = {}
 #### `x_keys`
 
 ```python
-x_keys: list[str] | None
+x_keys: list[str] | None = None
 ```
 
 要线性化的完整状态路径；`None` 表示全选。
@@ -79,7 +79,7 @@ x_keys: list[str] | None
 #### `u_keys`
 
 ```python
-u_keys: list[str] | None
+u_keys: list[str] | None = None
 ```
 
 要线性化的完整输入路径；`None` 表示全选。
@@ -91,7 +91,7 @@ u_keys: list[str] | None
 #### `y_keys`
 
 ```python
-y_keys: list[str] | None
+y_keys: list[str] | None = None
 ```
 
 要线性化的完整输出路径；`None` 表示全选。
@@ -219,9 +219,9 @@ class LinearizationResult(success: bool, x_op: NumpyArray, u_op: NumpyArray, y_o
 
 **运算符**
 
-| 运算符              | 方法                  | 说明 |
-| ------------------- | --------------------- | ---- |
-| <code>repr()</code> | <code>**repr**</code> | —    |
+| 运算符              | 方法                                  | 说明 |
+| ------------------- | ------------------------------------- | ---- |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | —    |
 
 <a id="linearizationresult-success"></a>
 

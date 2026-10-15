@@ -17,11 +17,11 @@ def _rect_identity(rows: int, cols: int) -> list[list[float]]:
 class StateSpaceConfig(BaseModel):
     """线性状态空间模型的编译期配置。"""
 
-    xdim: int = Field(1, gt=0, description="Dimension of state vector")
+    xdim: int = Field(default=1, gt=0, description="Dimension of state vector")
     """状态向量维数，必须为正整数。"""
-    udim: int = Field(1, gt=0, description="Dimension of input vector")
+    udim: int = Field(default=1, gt=0, description="Dimension of input vector")
     """输入向量维数，必须为正整数。"""
-    ydim: int = Field(1, gt=0, description="Dimension of output vector")
+    ydim: int = Field(default=1, gt=0, description="Dimension of output vector")
     """输出向量维数，必须为正整数。"""
 
 
@@ -29,7 +29,7 @@ _DEFAULT_STATE_SPACE_CONFIG = StateSpaceConfig()
 
 
 @fr.block(config=StateSpaceConfig)
-def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG):
+def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG) -> None:
     """构造线性连续状态空间 Block。
 
     Args:
@@ -45,7 +45,7 @@ def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG):
         @fr.system
         def Sys():
             u = fr.input("u", (1,))
-            plant = StateSpace(StateSpaceConfig(xdim=2, udim=1, ydim=1), name="plant")
+            plant = StateSpace("plant", StateSpaceConfig(xdim=2, udim=1, ydim=1))
             u >> plant.u
             fr.export(y=plant.y)
         ```

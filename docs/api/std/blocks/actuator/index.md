@@ -18,7 +18,7 @@
 ### `SimpleActuator`
 
 ```python
-def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG)
+def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG) -> None
 ```
 
 构造带可选速率与位置限幅的一阶作动器。
@@ -37,12 +37,12 @@ def SimpleActuator(cfg: SimpleActuatorConfig = _DEFAULT_SIMPLE_ACTUATOR_CONFIG)
 @fr.system
 def Sys():
     command = fr.input("command", (1,))
-    actuator = SimpleActuator(SimpleActuatorConfig(adim=1), name="actuator")
+    actuator = SimpleActuator("actuator", SimpleActuatorConfig(adim=1))
     command >> actuator.command
     fr.export(position=actuator.position_out)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:62`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:64`
 
 <a id="simpleactuatorconfig"></a>
 
@@ -88,7 +88,7 @@ expose_params: bool = True
 
 是否把增益与限幅声明为运行时可调参数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:22`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:24`
 
 <a id="simpleactuatorconfig-gain"></a>
 
@@ -100,7 +100,7 @@ gain: list[float] | None = None
 
 作动器增益向量，为 `None` 时取全 1 默认值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:27`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:29`
 
 <a id="simpleactuatorconfig-rate_limit"></a>
 
@@ -112,7 +112,7 @@ rate_limit: list[float] | None = None
 
 作动器速率上限向量，为 `None` 时取无穷大。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:33`
 
 <a id="simpleactuatorconfig-position_lower"></a>
 
@@ -124,7 +124,7 @@ position_lower: list[float] | None = None
 
 作动器位置下限向量，为 `None` 时取负无穷大。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:35`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:37`
 
 <a id="simpleactuatorconfig-position_upper"></a>
 
@@ -136,7 +136,7 @@ position_upper: list[float] | None = None
 
 作动器位置上限向量，为 `None` 时取正无穷大。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:41`
 
 <a id="simpleactuatorconfig-initial_position"></a>
 
@@ -148,6 +148,6 @@ initial_position: list[float] | None = None
 
 作动器初始位置向量，为 `None` 时取 0。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:45`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/actuator/simple.py:15`

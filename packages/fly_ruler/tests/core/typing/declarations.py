@@ -37,3 +37,17 @@ def check_declaration_types() -> None:
     assert_type(configured_system.Config, type[Settings])
     assert_type(plant("child", 1.0, label="inner"), SubsystemHandle)
     assert_type(plant.build("root", 1.0, label="aircraft"), PyIrBuilder)
+
+
+def check_configured_declaration_base_members() -> None:
+    # Configured declarations keep the inherited interface and callback signature.
+    assert_type(configured_block.description, str)
+    assert_type(configured_block.type_id, str)
+    assert_type(configured_system.description, str)
+    assert_type(configured_block("gain", Settings(gain=2.0), scale=3.0), BlockHandle)
+    assert_type(
+        configured_system("child", settings=Settings(gain=2.0)), SubsystemHandle
+    )
+    assert_type(configured_system.build("root", Settings(gain=2.0)), PyIrBuilder)
+    configured_block.fn(Settings(gain=2.0), scale=3.0)
+    configured_system.fn(settings=Settings(gain=2.0))

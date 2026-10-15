@@ -1005,9 +1005,9 @@ class FlowFn(Protocol[ArrayT])
 
 **运算符**
 
-| 运算符          | 方法                  | 说明 |
-| --------------- | --------------------- | ---- |
-| <code>()</code> | <code>**call**</code> | —    |
+| 运算符          | 方法                                  | 说明 |
+| --------------- | ------------------------------------- | ---- |
+| <code>()</code> | <code>&#95;&#95;call&#95;&#95;</code> | —    |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:69`
 
@@ -1556,7 +1556,7 @@ class BatchVariableView
 
 | 运算符 | 方法 | 说明 |
 | --- | --- | --- |
-| <code>[]</code> | <code>**getitem**</code> | 按路径或短名称查找变量元数据，等价于 <code>info()</code>。 |
+| <code>[]</code> | <code>&#95;&#95;getitem&#95;&#95;</code> | 按路径或短名称查找变量元数据，等价于 <code>info()</code>。 |
 
 <a id="batchvariableview-infos"></a>
 
@@ -1840,7 +1840,7 @@ def __init__() -> None
 
 创建一个空构建器，系统与块由后续方法逐步写入。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:226`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:269`
 
 <a id="pyirbuilder-begin_system"></a>
 
@@ -1865,7 +1865,7 @@ def begin_system(name: str, *, description: str = '') -> None
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 已经在某个作用域内。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:228`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:271`
 
 <a id="pyirbuilder-end_system"></a>
 
@@ -1883,7 +1883,7 @@ def end_system() -> None
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前不在系统作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:240`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:283`
 
 <a id="pyirbuilder-begin_subsystem"></a>
 
@@ -1914,7 +1914,7 @@ def begin_subsystem(name: str, *, description: str = '') -> str
 | ----------------------- | -------------------------- |
 | <code>ValueError</code> | 不在系统或子系统作用域内。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:252`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:295`
 
 <a id="pyirbuilder-end_subsystem"></a>
 
@@ -1938,7 +1938,7 @@ def end_subsystem() -> PySubsystemHandle
 | ----------------------- | ---------------------- |
 | <code>ValueError</code> | 当前不在子系统作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:267`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:310`
 
 <a id="pyirbuilder-begin_block"></a>
 
@@ -1964,7 +1964,7 @@ def begin_block(name: str, type_id: str, *, description: str = '') -> str
 | ---------------- | -------------- |
 | <code>str</code> | 块的稳定路径。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:278`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:321`
 
 <a id="pyirbuilder-end_block"></a>
 
@@ -1988,7 +1988,7 @@ def end_block() -> PyBlockHandle
 | ----------------------- | ------------------ |
 | <code>ValueError</code> | 当前不在块作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:291`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:334`
 
 <a id="pyirbuilder-finalize"></a>
 
@@ -2012,7 +2012,7 @@ def finalize() -> PySystemIr
 | ----------------------- | ------------------ |
 | <code>ValueError</code> | 作用域栈尚未清空。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:302`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:345`
 
 <a id="pyirbuilder-iter_blocks"></a>
 
@@ -2030,7 +2030,7 @@ def iter_blocks() -> list[tuple[str, str, str]]
 | --- | --- |
 | <code>list[tuple[str, str, str]]</code> | (块路径, 块名, 类型 ID) 三元组列表。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:331`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:374`
 
 <a id="pyirbuilder-name"></a>
 
@@ -2042,7 +2042,7 @@ name: str
 
 当前系统名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:340`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:383`
 
 <a id="pyirbuilder-block_count"></a>
 
@@ -2054,7 +2054,7 @@ block_count: int
 
 当前 IR 中的块数量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:345`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:388`
 
 <a id="pyirbuilder-scope_kind"></a>
 
@@ -2072,7 +2072,7 @@ scope_kind: str
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前没有活动作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:350`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:393`
 
 <a id="pyirbuilder-scope_path"></a>
 
@@ -2090,7 +2090,7 @@ scope_path: str
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前没有活动作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:359`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:402`
 
 <a id="pyirbuilder-resource_paths"></a>
 
@@ -2102,9 +2102,9 @@ resource_paths: list[str]
 
 已声明资源的路径列表。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:368`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:411`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:223`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:266`
 
 <a id="signal"></a>
 
@@ -2114,33 +2114,36 @@ resource_paths: list[str]
 class Signal
 ```
 
-声明期的符号信号句柄：端口信号或由算子构成的表达式。
+声明期的符号信号句柄，公开名称为 `fr.Signal`。
+
+端口与数学表达式都用此类型表示；运算构造表达式，不立即求值。完整运算符、内建算子与形状示例见 [PySignal 与数学算子指南](/guide/components/core/09-signal-math)。
 
 **运算符**
 
 | 运算符 | 方法 | 说明 |
 | --- | --- | --- |
-| <code>hash()</code> | <code>**hash**</code> | — |
-| <code>布尔求值</code> | <code>**bool**</code> | 信号不能用作布尔值；调用即抛 TypeError。 |
-| <code>+</code> | <code>**add**</code> | — |
-| <code>+（右操作数）</code> | <code>**radd**</code> | — |
-| <code>-</code> | <code>**sub**</code> | — |
-| <code>-（右操作数）</code> | <code>**rsub**</code> | — |
-| <code>*</code> | <code>**mul**</code> | — |
-| <code>*（右操作数）</code> | <code>**rmul**</code> | — |
-| <code>/</code> | <code>**truediv**</code> | — |
-| <code>/（右操作数）</code> | <code>**rtruediv**</code> | — |
-| <code>@</code> | <code>**matmul**</code> | — |
-| <code>@（右操作数）</code> | <code>**rmatmul**</code> | — |
-| <code>**</code> | <code>**pow**</code> | — |
-| <code>**（右操作数）</code> | <code>**rpow**</code> | — |
-| <code>取负</code> | <code>**neg**</code> | — |
-| <code>[]</code> | <code>**getitem**</code> | 按整数或切片取元素，返回新的表达式信号。 |
-| <code>&gt;&gt;</code> | <code>**rshift**</code> | <code>a &gt;&gt; b</code> 等价于 <code>fr.connect(a, b)</code>，返回 b 以便链式书写。 |
-| <code>&gt;</code> | <code>**gt**</code> | — |
-| <code>&lt;</code> | <code>**lt**</code> | — |
-| <code>&gt;=</code> | <code>**ge**</code> | — |
-| <code>&lt;=</code> | <code>**le**</code> | — |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | 显示 Signal(完整路径) 或 Signal(<expr 算子名>)，用于声明期调试。 |
+| <code>hash()</code> | <code>&#95;&#95;hash&#95;&#95;</code> | 按端口路径或表达式 ID 取哈希，使信号可作为 dynamics 等映射的键。 |
+| <code>布尔求值</code> | <code>&#95;&#95;bool&#95;&#95;</code> | 信号不能用作布尔值；调用即抛 TypeError。 |
+| <code>+</code> | <code>&#95;&#95;add&#95;&#95;</code> | <code>a + b</code>：逐元素加法；支持标量与向量或矩阵混算。 |
+| <code>+（右操作数）</code> | <code>&#95;&#95;radd&#95;&#95;</code> | <code>常量 + a</code>：反向逐元素加法，常量在左、信号在右。 |
+| <code>-</code> | <code>&#95;&#95;sub&#95;&#95;</code> | <code>a - b</code>：逐元素减法，保留左右操作数顺序。 |
+| <code>-（右操作数）</code> | <code>&#95;&#95;rsub&#95;&#95;</code> | <code>常量 - a</code>：从左侧常量逐元素减去信号。 |
+| <code>*</code> | <code>&#95;&#95;mul&#95;&#95;</code> | <code>a * b</code>：逐元素乘法，不是矩阵乘法；矩阵乘法用 <code>@</code>。 |
+| <code>*（右操作数）</code> | <code>&#95;&#95;rmul&#95;&#95;</code> | <code>常量 * a</code>：反向逐元素乘法，可用标量缩放信号。 |
+| <code>/</code> | <code>&#95;&#95;truediv&#95;&#95;</code> | <code>a / b</code>：逐元素真除法；不会自动保护零分母。 |
+| <code>/（右操作数）</code> | <code>&#95;&#95;rtruediv&#95;&#95;</code> | <code>常量 / a</code>：逐元素用左侧常量除以信号。 |
+| <code>@</code> | <code>&#95;&#95;matmul&#95;&#95;</code> | <code>a @ b</code>：矩阵乘法或向量内积，等价于 <code>fr.math.matmul(a, b)</code>。 |
+| <code>@（右操作数）</code> | <code>&#95;&#95;rmatmul&#95;&#95;</code> | <code>常量 @ a</code>：常量在左、信号在右的矩阵乘法。 |
+| <code>**</code> | <code>&#95;&#95;pow&#95;&#95;</code> | <code>a ** b</code>：逐元素幂；三参数 pow 的 modulo 当前被忽略。 |
+| <code>**（右操作数）</code> | <code>&#95;&#95;rpow&#95;&#95;</code> | <code>常量 ** a</code>：逐元素以左侧常量为底、信号为指数；modulo 被忽略。 |
+| <code>取负</code> | <code>&#95;&#95;neg&#95;&#95;</code> | <code>-a</code>：逐元素取负，返回新的表达式信号。 |
+| <code>[]</code> | <code>&#95;&#95;getitem&#95;&#95;</code> | 静态索引支持整数/切片与矩阵元组；符号索引用 <code>fr.math.get_at</code>。 |
+| <code>&gt;&gt;</code> | <code>&#95;&#95;rshift&#95;&#95;</code> | <code>a &gt;&gt; b</code> 等价于 <code>fr.connect(a, b)</code>，返回 b 以便链式书写。 |
+| <code>&gt;</code> | <code>&#95;&#95;gt&#95;&#95;</code> | <code>a &gt; b</code>：逐元素大于比较，返回 Bool 信号而非 Python bool。 |
+| <code>&lt;</code> | <code>&#95;&#95;lt&#95;&#95;</code> | <code>a &lt; b</code>：逐元素小于比较，返回 Bool 信号而非 Python bool。 |
+| <code>&gt;=</code> | <code>&#95;&#95;ge&#95;&#95;</code> | <code>a &gt;= b</code>：逐元素大于等于比较，返回 Bool 信号而非 Python bool。 |
+| <code>&lt;=</code> | <code>&#95;&#95;le&#95;&#95;</code> | <code>a &lt;= b</code>：逐元素小于等于比较，返回 Bool 信号而非 Python bool。 |
 
 <a id="signal-name"></a>
 
@@ -2152,7 +2155,7 @@ name: str
 
 信号名；表达式信号取算子名，端口信号取局部端口名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:18`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:22`
 
 <a id="signal-path"></a>
 
@@ -2164,7 +2167,7 @@ path: str
 
 稳定路径，如 `Root.plant::mass`；表达式信号为空字符串。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:23`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:27`
 
 <a id="signal-kind"></a>
 
@@ -2178,7 +2181,7 @@ kind: str
 
 取值为 input、state、dstate、param、output、system_input、system_output、expr 或 const。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:28`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:32`
 
 <a id="signal-dim"></a>
 
@@ -2190,7 +2193,7 @@ dim: list[int]
 
 形状的各维长度；标量为空列表。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:41`
 
 <a id="signal-dtype"></a>
 
@@ -2202,7 +2205,7 @@ dtype: str
 
 数据类型名，如 Float。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:42`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:46`
 
 <a id="signal-unit"></a>
 
@@ -2214,7 +2217,7 @@ unit: str
 
 单位字符串；未声明时为空字符串。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:51`
 
 <a id="signal-description"></a>
 
@@ -2226,7 +2229,7 @@ description: str
 
 端口描述；未声明时为空字符串。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:52`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:56`
 
 <a id="signal-default_value"></a>
 
@@ -2238,7 +2241,7 @@ default_value: str | None
 
 参数默认值的 JSON 文本；无默认值或其他信号为 None。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:57`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:61`
 
 <a id="signal-manifold"></a>
 
@@ -2250,7 +2253,7 @@ manifold: str | None
 
 流形名，如 Euclidean 或 SO3；未声明时为 None。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:62`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:66`
 
 <a id="signal-t"></a>
 
@@ -2262,7 +2265,7 @@ T: PySignal
 
 该信号的转置表达式信号（transpose 算子）。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:67`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:71`
 
 <a id="signal-to_expr_dict"></a>
 
@@ -2280,7 +2283,7 @@ def to_expr_dict() -> dict[str, Any]
 | --------------------------- | ------------------------------------ |
 | <code>dict[str, Any]</code> | 含 kind、op、args 等键的表达式字典。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:71`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:75`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:14`
 
@@ -2296,9 +2299,9 @@ class BlockHandle
 
 **运算符**
 
-| 运算符          | 方法                     | 说明                     |
-| --------------- | ------------------------ | ------------------------ |
-| <code>[]</code> | <code>**getitem**</code> | 按端口名取出该块的信号。 |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>[]</code> | <code>&#95;&#95;getitem&#95;&#95;</code> | 按端口名取出该块的信号。 |
 
 <a id="blockhandle-path"></a>
 
@@ -2310,9 +2313,9 @@ path: str
 
 块的稳定路径。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:143`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:186`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:139`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:182`
 
 <a id="blockdefinition"></a>
 
@@ -2336,7 +2339,7 @@ class BlockDefinition(fn: Callable[P, None])
 
 | 运算符 | 方法 | 说明 |
 | --- | --- | --- |
-| <code>()</code> | <code>**call**</code> | 在 system 或 subsystem 作用域内实例化组件。 |
+| <code>()</code> | <code>&#95;&#95;call&#95;&#95;</code> | 在 system 或 subsystem 作用域内实例化组件。 |
 
 <a id="blockdefinition-__init__"></a>
 
@@ -2406,9 +2409,9 @@ class SubsystemHandle
 
 **运算符**
 
-| 运算符          | 方法                     | 说明                           |
-| --------------- | ------------------------ | ------------------------------ |
-| <code>[]</code> | <code>**getitem**</code> | 按端口名取出子系统暴露的信号。 |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>[]</code> | <code>&#95;&#95;getitem&#95;&#95;</code> | 按端口名取出子系统暴露的信号。 |
 
 <a id="subsystemhandle-path"></a>
 
@@ -2420,7 +2423,7 @@ path: str
 
 子系统的稳定路径。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:169`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:212`
 
 <a id="subsystemhandle-name"></a>
 
@@ -2432,9 +2435,9 @@ name: str
 
 子系统名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:174`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:217`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:165`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:208`
 
 <a id="systemdefinition"></a>
 
@@ -2458,7 +2461,7 @@ class SystemDefinition(fn: Callable[P, None])
 
 | 运算符 | 方法 | 说明 |
 | --- | --- | --- |
-| <code>()</code> | <code>**call**</code> | 在父 system 或 subsystem 中创建嵌套子系统。 |
+| <code>()</code> | <code>&#95;&#95;call&#95;&#95;</code> | 在父 system 或 subsystem 中创建嵌套子系统。 |
 
 <a id="systemdefinition-__init__"></a>
 
@@ -3534,7 +3537,9 @@ def atan(x: _MathOperand) -> PySignal
 def atan2(x: _MathOperand, y: _MathOperand) -> PySignal
 ```
 
-计算逐元素两参数反正切。
+计算逐元素两参数反正切 `atan2(x, y)`。
+
+首参是纵坐标、次参是横坐标，与标准 atan2 的参数顺序一致。
 
 **参数**
 
@@ -3573,7 +3578,7 @@ def sinh(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:409`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:411`
 
 <a id="math-cosh"></a>
 
@@ -3597,7 +3602,7 @@ def cosh(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:420`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:422`
 
 <a id="math-tanh"></a>
 
@@ -3621,7 +3626,7 @@ def tanh(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:431`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:433`
 
 <a id="math-asinh"></a>
 
@@ -3645,7 +3650,7 @@ def asinh(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:442`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:444`
 
 <a id="math-acosh"></a>
 
@@ -3669,7 +3674,7 @@ def acosh(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:453`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:455`
 
 <a id="math-atanh"></a>
 
@@ -3693,7 +3698,7 @@ def atanh(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:464`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:466`
 
 <a id="math-exp"></a>
 
@@ -3717,7 +3722,7 @@ def exp(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:477`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:479`
 
 <a id="math-log"></a>
 
@@ -3741,7 +3746,7 @@ def log(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:488`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:490`
 
 <a id="math-log10"></a>
 
@@ -3765,7 +3770,7 @@ def log10(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:499`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:501`
 
 <a id="math-sqrt"></a>
 
@@ -3789,7 +3794,7 @@ def sqrt(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:510`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:512`
 
 <a id="math-smooth_abs"></a>
 
@@ -3814,7 +3819,7 @@ def smooth_abs(x: _MathOperand, *, epsilon: float) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:521`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:523`
 
 <a id="math-smooth_norm"></a>
 
@@ -3839,7 +3844,7 @@ def smooth_norm(x: _MathOperand, *, epsilon: float) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:533`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:535`
 
 <a id="math-smooth_positive"></a>
 
@@ -3864,7 +3869,7 @@ def smooth_positive(x: _MathOperand, *, epsilon: float) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:545`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:547`
 
 <a id="math-smooth_clip"></a>
 
@@ -3891,7 +3896,7 @@ def smooth_clip(x: _MathOperand, lower: _MathOperand, upper: _MathOperand, *, ep
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:557`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:559`
 
 <a id="math-regularized_divide"></a>
 
@@ -3917,7 +3922,7 @@ def regularized_divide(numerator: _MathOperand, denominator: _MathOperand, *, ep
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:580`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:582`
 
 <a id="math-smooth_sqrt"></a>
 
@@ -3942,7 +3947,7 @@ def smooth_sqrt(x: _MathOperand, *, epsilon: float) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:604`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:606`
 
 <a id="math-power"></a>
 
@@ -3967,7 +3972,7 @@ def power(x: _MathOperand, y: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:616`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:618`
 
 <a id="math-abs"></a>
 
@@ -3991,7 +3996,7 @@ def abs(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:630`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:632`
 
 <a id="math-sign"></a>
 
@@ -4015,7 +4020,7 @@ def sign(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:641`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:643`
 
 <a id="math-ceil"></a>
 
@@ -4039,7 +4044,7 @@ def ceil(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:652`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:654`
 
 <a id="math-floor"></a>
 
@@ -4063,7 +4068,7 @@ def floor(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:663`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:665`
 
 <a id="math-round"></a>
 
@@ -4073,7 +4078,7 @@ def floor(x: _MathOperand) -> PySignal
 def round(x: _MathOperand) -> PySignal
 ```
 
-计算逐元素四舍五入。
+计算逐元素最近整数舍入，半整数取偶数；CasADi 不支持。
 
 **参数**
 
@@ -4087,7 +4092,7 @@ def round(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:674`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:676`
 
 <a id="math-max"></a>
 
@@ -4112,7 +4117,7 @@ def max(x: _MathOperand, y: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:687`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:689`
 
 <a id="math-min"></a>
 
@@ -4137,7 +4142,7 @@ def min(x: _MathOperand, y: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:699`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:701`
 
 <a id="math-clip"></a>
 
@@ -4163,7 +4168,7 @@ def clip(x: _MathOperand, lower: _MathOperand, upper: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:711`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:713`
 
 <a id="math-matmul"></a>
 
@@ -4188,7 +4193,7 @@ def matmul(a: _MathOperand, b: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:728`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:730`
 
 <a id="math-transpose"></a>
 
@@ -4212,7 +4217,7 @@ def transpose(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:740`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:742`
 
 <a id="math-dot"></a>
 
@@ -4237,7 +4242,7 @@ def dot(a: _MathOperand, b: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:751`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:753`
 
 <a id="math-cross"></a>
 
@@ -4262,7 +4267,7 @@ def cross(a: _MathOperand, b: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:763`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:765`
 
 <a id="math-hadamard"></a>
 
@@ -4287,7 +4292,7 @@ def hadamard(a: _MathOperand, b: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:775`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:777`
 
 <a id="math-norm"></a>
 
@@ -4312,7 +4317,7 @@ def norm(x: _MathOperand, ord: float = 2) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:787`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:789`
 
 <a id="math-det"></a>
 
@@ -4336,7 +4341,7 @@ def det(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:804`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:806`
 
 <a id="math-inv"></a>
 
@@ -4360,7 +4365,7 @@ def inv(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:815`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:817`
 
 <a id="math-solve"></a>
 
@@ -4385,7 +4390,7 @@ def solve(a: _MathOperand, b: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:826`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:828`
 
 <a id="math-where"></a>
 
@@ -4411,7 +4416,7 @@ def where(cond: _MathOperand, x: _MathOperand, y: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:840`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:842`
 
 <a id="math-if_else"></a>
 
@@ -4437,7 +4442,7 @@ def if_else(cond: _MathOperand, if_true: _MathOperand, if_false: _MathOperand) -
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:853`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:855`
 
 <a id="math-logic_and"></a>
 
@@ -4462,7 +4467,7 @@ def logic_and(x: _MathOperand, y: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:868`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:870`
 
 <a id="math-logic_or"></a>
 
@@ -4487,7 +4492,7 @@ def logic_or(x: _MathOperand, y: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:880`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:882`
 
 <a id="math-logic_not"></a>
 
@@ -4511,7 +4516,7 @@ def logic_not(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:892`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:894`
 
 <a id="math-greater_than"></a>
 
@@ -4536,7 +4541,7 @@ def greater_than(x: _MathOperand, y: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 布尔结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:905`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:907`
 
 <a id="math-less_than"></a>
 
@@ -4561,7 +4566,7 @@ def less_than(x: _MathOperand, y: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 布尔结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:917`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:919`
 
 <a id="math-greater_equal"></a>
 
@@ -4586,7 +4591,7 @@ def greater_equal(x: _MathOperand, y: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 布尔结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:929`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:931`
 
 <a id="math-less_equal"></a>
 
@@ -4611,7 +4616,7 @@ def less_equal(x: _MathOperand, y: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 布尔结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:941`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:943`
 
 <a id="math-sum"></a>
 
@@ -4636,7 +4641,7 @@ def sum(x: _MathOperand, axis: int | None = None) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:955`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:957`
 
 <a id="math-mean"></a>
 
@@ -4661,7 +4666,7 @@ def mean(x: _MathOperand, axis: int | None = None) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:967`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:969`
 
 <a id="math-prod"></a>
 
@@ -4686,7 +4691,7 @@ def prod(x: _MathOperand, axis: int | None = None) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:979`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:981`
 
 <a id="math-max_reduce"></a>
 
@@ -4711,7 +4716,7 @@ def max_reduce(x: _MathOperand, axis: int | None = None) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:991`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:993`
 
 <a id="math-min_reduce"></a>
 
@@ -4736,7 +4741,7 @@ def min_reduce(x: _MathOperand, axis: int | None = None) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1003`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1005`
 
 <a id="math-argmax"></a>
 
@@ -4761,7 +4766,7 @@ def argmax(x: _MathOperand, axis: int | None = None) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1015`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1017`
 
 <a id="math-argmin"></a>
 
@@ -4786,7 +4791,7 @@ def argmin(x: _MathOperand, axis: int | None = None) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1027`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1029`
 
 <a id="math-get_at"></a>
 
@@ -4811,7 +4816,7 @@ def get_at(x: _MathOperand, indices: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1041`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1043`
 
 <a id="math-update_at"></a>
 
@@ -4837,7 +4842,7 @@ def update_at(x: _MathOperand, indices: _MathOperand, values: _MathOperand) -> P
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1053`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1055`
 
 <a id="math-add_at"></a>
 
@@ -4863,7 +4868,7 @@ def add_at(x: _MathOperand, indices: _MathOperand, values: _MathOperand) -> PySi
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1068`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1070`
 
 <a id="math-polyval"></a>
 
@@ -4888,7 +4893,7 @@ def polyval(coeffs: _MathOperand, x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1085`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1087`
 
 <a id="math-stop_gradient"></a>
 
@@ -4898,7 +4903,7 @@ def polyval(coeffs: _MathOperand, x: _MathOperand) -> PySignal
 def stop_gradient(x: _MathOperand) -> PySignal
 ```
 
-阻断反向传播中的梯度。
+保留输入数值，阻断经过该节点的自动微分；CasADi 不支持。
 
 **参数**
 
@@ -4912,7 +4917,7 @@ def stop_gradient(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1097`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1099`
 
 <a id="math-ste"></a>
 
@@ -4937,7 +4942,7 @@ def ste(forward_value: _MathOperand, backward_value: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1108`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1110`
 
 <a id="math-call"></a>
 
@@ -4970,7 +4975,7 @@ def call(definition: OperatorDefinition, *inputs: _MathOperand, **attributes: ob
 | <code>ValueError</code> | 提供者缺失、属性非法或输入元数据不匹配。 |
 | <code>TypeError</code> | definition 不是 OperatorDefinition，或静态属性值不支持。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1122`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1124`
 
 <a id="math-radians"></a>
 
@@ -4994,7 +4999,7 @@ def radians(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1151`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1153`
 
 <a id="math-degrees"></a>
 
@@ -5018,9 +5023,9 @@ def degrees(x: _MathOperand) -> PySignal
 | --------------------- | -------------- |
 | <code>PySignal</code> | 计算结果信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1162`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1164`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1175`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py:1177`
 
 <a id="resource"></a>
 
@@ -5332,7 +5337,7 @@ class VariableView
 
 | 运算符 | 方法 | 说明 |
 | --- | --- | --- |
-| <code>[]</code> | <code>**getitem**</code> | 按路径或短名称取变量元数据，等价于 <code>info</code>。 |
+| <code>[]</code> | <code>&#95;&#95;getitem&#95;&#95;</code> | 按路径或短名称取变量元数据，等价于 <code>info</code>。 |
 
 <a id="variableview-kind"></a>
 

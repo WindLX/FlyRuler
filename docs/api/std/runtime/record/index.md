@@ -33,8 +33,8 @@ class Recorder(model: CompiledModel[ArrayT] | BatchModel[ArrayT], output_dir: Pa
 
 | 调用形式 | 返回类型 |
 | --- | --- |
-| <code>**init**(model: BatchModel[ArrayT], output_dir: Path \| str = './results')</code> | <code>None</code> |
-| <code>**init**(model: CompiledModel[ArrayT], output_dir: Path \| str = './results')</code> | <code>None</code> |
+| <code>&#95;&#95;init&#95;&#95;(model: BatchModel[ArrayT], output_dir: Path \| str = './results')</code> | <code>None</code> |
+| <code>&#95;&#95;init&#95;&#95;(model: CompiledModel[ArrayT], output_dir: Path \| str = './results')</code> | <code>None</code> |
 
 构造记录器并准备输出目录。
 
@@ -205,8 +205,8 @@ class AsyncRecorder(model: CompiledModel[ArrayT] | BatchModel[ArrayT], output_di
 
 | 调用形式 | 返回类型 |
 | --- | --- |
-| <code>**init**(model: BatchModel[ArrayT], output_dir: Path \| str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise')</code> | <code>None</code> |
-| <code>**init**(model: CompiledModel[ArrayT], output_dir: Path \| str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise')</code> | <code>None</code> |
+| <code>&#95;&#95;init&#95;&#95;(model: BatchModel[ArrayT], output_dir: Path \| str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise')</code> | <code>None</code> |
+| <code>&#95;&#95;init&#95;&#95;(model: CompiledModel[ArrayT], output_dir: Path \| str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise')</code> | <code>None</code> |
 
 构造异步记录器。
 
@@ -820,10 +820,10 @@ def __init__(batch_idx: int, step: int, time: float, values: Mapping[RecordKind,
 
 | 内部别名 | 类型定义 |
 | --- | --- |
-| <code>DropPolicy</code> | <code>type DropPolicy = Literal['raise', 'drop_newest', 'drop_oldest']</code> |
 | <code>RecordKind</code> | <code>type RecordKind = Literal['x', 'xd', 'y', 'u', 'p', 'effect']</code> |
 | <code>ArrayLike</code> | <code>type ArrayLike = np.ndarray \| CasadiArray \| JaxArray \| TorchArray \| Sequence[float] \| Sequence[Sequence[float]] \| float \| int</code> |
 | <code>RecordValue</code> | <code>type RecordValue = ArrayLike \| Mapping[str, ArrayLike] \| None</code> |
 | <code>RecordArray</code> | <code>type RecordArray = NumpyArray</code> |
 | <code>JsonObject</code> | <code>type JsonObject = dict[str, JsonValue]</code> |
+| <code>DropPolicy</code> | <code>type DropPolicy = Literal['raise', 'drop_newest', 'drop_oldest']</code> |
 | <code>JsonValue</code> | <code>type JsonValue = str \| int \| float \| bool \| None \| list['JsonValue'] \| dict[str, 'JsonValue']</code> |

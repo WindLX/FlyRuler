@@ -17,15 +17,15 @@ def _filled(size: int, value: float) -> list[float]:
 class BoundedIntegratorConfig(BaseModel):
     """有界积分器的编译期配置。"""
 
-    xdim: int = Field(1, gt=0, description="Dimension of state vector")
+    xdim: int = Field(default=1, gt=0, description="Dimension of state vector")
     """状态向量维数，必须为正整数。"""
 
 
 _DEFAULT_CONFIG = BoundedIntegratorConfig()
 
 
-@fr.block
-def BoundedIntegrator(cfg: BoundedIntegratorConfig = _DEFAULT_CONFIG):
+@fr.block(config=BoundedIntegratorConfig)
+def BoundedIntegrator(cfg: BoundedIntegratorConfig = _DEFAULT_CONFIG) -> None:
     """构造带状态上下限约束的有界积分器 Block。
 
     Args:
@@ -42,7 +42,7 @@ def BoundedIntegrator(cfg: BoundedIntegratorConfig = _DEFAULT_CONFIG):
         def Sys():
             xdot = fr.input("xdot", (1,))
             cfg = BoundedIntegratorConfig(xdim=1)
-            integrator = BoundedIntegrator(cfg, name="integrator")
+            integrator = BoundedIntegrator("integrator", cfg)
             xdot >> integrator.xdot
             fr.export(x=integrator.x_out)
         ```

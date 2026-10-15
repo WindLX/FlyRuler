@@ -206,7 +206,7 @@ def solve_static_ground_pose(
     raise ValueError("static ground-pose solve did not converge")
 
 
-@fr.block
+@fr.block(config=GroundContactPointConfig)
 def GroundContactPoint(
     cfg: GroundContactPointConfig,
     friction_velocity_scale: float,
@@ -237,7 +237,7 @@ def GroundContactPoint(
             normal_damping=1.0e3,
             max_normal_force=1.0e5,
         )
-        contact = GroundContactPoint(cfg, 0.1, True, name="nose")
+        contact = GroundContactPoint("nose", cfg, 0.1, True)
         ```
     """
 
@@ -327,7 +327,7 @@ def GroundContactPoint(
     )
 
 
-@fr.system
+@fr.system(config=GroundContactConfig)
 def GroundContact(cfg: GroundContactConfig) -> None:
     """聚合并配置任意数量的轮、滑橇或着陆接触点。
 

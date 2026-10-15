@@ -27,8 +27,8 @@ class TransferFunctionConfig(BaseModel):
 _DEFAULT_CONFIG = TransferFunctionConfig(num=[0.0, 1.0], den=[1.0, 1.0])
 
 
-@fr.block
-def TransferFunction(cfg: TransferFunctionConfig = _DEFAULT_CONFIG):
+@fr.block(config=TransferFunctionConfig)
+def TransferFunction(cfg: TransferFunctionConfig = _DEFAULT_CONFIG) -> None:
     """按可控规范型构造 SISO 传递函数 Block。
 
     Args:
@@ -45,7 +45,7 @@ def TransferFunction(cfg: TransferFunctionConfig = _DEFAULT_CONFIG):
         def Sys():
             u = fr.input("u", (1,))
             cfg = TransferFunctionConfig(num=[0.0, 1.0], den=[1.0, 1.0])
-            transfer = TransferFunction(cfg, name="transfer")
+            transfer = TransferFunction("transfer", cfg)
             u >> transfer.u
             fr.export(y=transfer.y)
         ```

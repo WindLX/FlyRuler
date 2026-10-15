@@ -1317,7 +1317,7 @@ class BatchVariableView
 
 | 运算符 | 方法 | 说明 |
 | --- | --- | --- |
-| <code>[]</code> | <code>**getitem**</code> | 按路径或短名称查找变量元数据，等价于 <code>info()</code>。 |
+| <code>[]</code> | <code>&#95;&#95;getitem&#95;&#95;</code> | 按路径或短名称查找变量元数据，等价于 <code>info()</code>。 |
 
 <a id="batchvariableview-infos"></a>
 
@@ -1921,9 +1921,9 @@ class StepFn(Protocol[ArrayT])
 
 **运算符**
 
-| 运算符          | 方法                  | 说明 |
-| --------------- | --------------------- | ---- |
-| <code>()</code> | <code>**call**</code> | —    |
+| 运算符          | 方法                                  | 说明 |
+| --------------- | ------------------------------------- | ---- |
+| <code>()</code> | <code>&#95;&#95;call&#95;&#95;</code> | —    |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:43`
 
@@ -1939,9 +1939,9 @@ class DiscreteFn(Protocol[ArrayT])
 
 **运算符**
 
-| 运算符          | 方法                  | 说明 |
-| --------------- | --------------------- | ---- |
-| <code>()</code> | <code>**call**</code> | —    |
+| 运算符          | 方法                                  | 说明 |
+| --------------- | ------------------------------------- | ---- |
+| <code>()</code> | <code>&#95;&#95;call&#95;&#95;</code> | —    |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:56`
 
@@ -1957,9 +1957,9 @@ class FlowFn(Protocol[ArrayT])
 
 **运算符**
 
-| 运算符          | 方法                  | 说明 |
-| --------------- | --------------------- | ---- |
-| <code>()</code> | <code>**call**</code> | —    |
+| 运算符          | 方法                                  | 说明 |
+| --------------- | ------------------------------------- | ---- |
+| <code>()</code> | <code>&#95;&#95;call&#95;&#95;</code> | —    |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:69`
 
@@ -1975,9 +1975,9 @@ class ConstrainFn(Protocol[ArrayT])
 
 **运算符**
 
-| 运算符          | 方法                  | 说明 |
-| --------------- | --------------------- | ---- |
-| <code>()</code> | <code>**call**</code> | —    |
+| 运算符          | 方法                                  | 说明 |
+| --------------- | ------------------------------------- | ---- |
+| <code>()</code> | <code>&#95;&#95;call&#95;&#95;</code> | —    |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:83`
 
@@ -1993,9 +1993,9 @@ class DefaultPFn(Protocol[ArrayCovT])
 
 **运算符**
 
-| 运算符          | 方法                  | 说明 |
-| --------------- | --------------------- | ---- |
-| <code>()</code> | <code>**call**</code> | —    |
+| 运算符          | 方法                                  | 说明 |
+| --------------- | ------------------------------------- | ---- |
+| <code>()</code> | <code>&#95;&#95;call&#95;&#95;</code> | —    |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/functions.py:96`
 
@@ -2868,7 +2868,7 @@ class VariableView
 
 | 运算符 | 方法 | 说明 |
 | --- | --- | --- |
-| <code>[]</code> | <code>**getitem**</code> | 按路径或短名称取变量元数据，等价于 <code>info</code>。 |
+| <code>[]</code> | <code>&#95;&#95;getitem&#95;&#95;</code> | 按路径或短名称取变量元数据，等价于 <code>info</code>。 |
 
 <a id="variableview-kind"></a>
 

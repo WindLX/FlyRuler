@@ -85,7 +85,7 @@ expose_scale_length_high: bool = True
 
 是否把高空尺度长度声明为运行时参数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:27`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:28`
 
 <a id="drydenconfig-expose_wing_span"></a>
 
@@ -97,7 +97,7 @@ expose_wing_span: bool = True
 
 是否把翼展声明为运行时参数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:33`
 
 <a id="drydenconfig-minimum_airspeed"></a>
 
@@ -109,7 +109,7 @@ minimum_airspeed: float = 0.1
 
 空速正则化下限，必须为正数，单位 m/s，默认 0.1。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:35`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:37`
 
 <a id="drydenconfig-minimum_scale_length"></a>
 
@@ -121,7 +121,7 @@ minimum_scale_length: float = 0.1
 
 尺度长度正则化下限，必须为正数，单位 m，默认 0.1。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:41`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:10`
 
@@ -130,7 +130,7 @@ minimum_scale_length: float = 0.1
 ### `DrydenTurbulence`
 
 ```python
-def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN)
+def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN) -> None
 ```
 
 构造低空与高空混合的 Dryden 湍流 Block。
@@ -145,14 +145,14 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN)
 >
 > 输入为带限白噪声 `noise`、真空速 `airspeed`、海拔 `altitude`、风向 `wind_direction`、湍流强度 `turb_prob` 与体到 NED 的 `DCM`。状态 `u_gw`、`v_gw`、`w_gw`、`p_gw`、`q_gw`、`r_gw` 为成形滤波器状态。低空按高度计算尺度长度与强度，高空经 `sigma_interp` 插值表取值，两者在 1000 至 2000 ft 之间按混合因子加权。输出 `gust_vel_body` 与 `gust_omega_body` 为机体系阵风速度与角速度，单位 m/s 与 rad/s。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:90`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:92`
 
 <a id="steadywind"></a>
 
 ### `SteadyWind`
 
 ```python
-def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG)
+def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG) -> None
 ```
 
 把参考高度风速与风向投影为机体系稳定风。
@@ -173,7 +173,7 @@ def Sys():
     dcm = fr.input("DCM", (3, 3))
     speed = fr.input("wind_speed", (1,))
     direction = fr.input("wind_direction", (1,))
-    wind = SteadyWind(SteadyWindConfig(), name="wind")
+    wind = SteadyWind("wind", SteadyWindConfig())
     dcm >> wind.DCM
     speed >> wind.wind_speed
     direction >> wind.wind_direction
@@ -211,7 +211,7 @@ enable_wind_shear: bool = False
 ### `WindShear`
 
 ```python
-def WindShear(cfg: WindShearConfig = _DEFAULT_SHEAR_CONFIG)
+def WindShear(cfg: WindShearConfig = _DEFAULT_SHEAR_CONFIG) -> None
 ```
 
 按 MIL-F-8785C 对数风廓线计算风切变因子。
@@ -230,7 +230,7 @@ def WindShear(cfg: WindShearConfig = _DEFAULT_SHEAR_CONFIG)
 @fr.system
 def Sys():
     altitude = fr.input("altitude", (1,))
-    shear = WindShear(WindShearConfig(expose_params=False), name="shear")
+    shear = WindShear("shear", WindShearConfig(expose_params=False))
     altitude >> shear.altitude
     fr.export(factor=shear.shear_factor)
 ```

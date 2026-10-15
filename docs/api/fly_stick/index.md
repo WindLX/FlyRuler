@@ -49,9 +49,9 @@ print(str(mode), mode == DeviceButtonMode.trigger())
 
 | 运算符 | 方法 | 说明 |
 | --- | --- | --- |
-| <code>str()</code> | <code>**str**</code> | 返回 <code>"Trigger"</code> 或 <code>"Hold"</code>。 |
-| <code>repr()</code> | <code>**repr**</code> | 返回 <code>DeviceButtonMode.Trigger</code> 形式的调试字符串。 |
-| <code>==</code> | <code>**eq**</code> | 比较两个按键模式是否相同。 |
+| <code>str()</code> | <code>&#95;&#95;str&#95;&#95;</code> | 返回 <code>"Trigger"</code> 或 <code>"Hold"</code>。 |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | 返回 <code>DeviceButtonMode.Trigger</code> 形式的调试字符串。 |
+| <code>==</code> | <code>&#95;&#95;eq&#95;&#95;</code> | 比较两个按键模式是否相同。 |
 
 <a id="devicebuttonmode-__init__"></a>
 
@@ -446,8 +446,8 @@ class JoystickState()
 
 | 运算符 | 方法 | 说明 |
 | --- | --- | --- |
-| <code>==</code> | <code>**eq**</code> | 比较轴、按键与帽开关是否逐一相等。 |
-| <code>repr()</code> | <code>**repr**</code> | 返回含轴、按键与帽开关的调试字符串。 |
+| <code>==</code> | <code>&#95;&#95;eq&#95;&#95;</code> | 比较轴、按键与帽开关是否逐一相等。 |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | 返回含轴、按键与帽开关的调试字符串。 |
 
 <a id="joystickstate-axes"></a>
 

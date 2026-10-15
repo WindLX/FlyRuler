@@ -11,33 +11,35 @@ class DrydenConfig(BaseModel):
     """Dryden 湍流模型的编译期配置。"""
 
     wind_speed_low: float | None = Field(
-        None, description="Low altitude wind speed (m/s)"
+        default=None, description="Low altitude wind speed (m/s)"
     )
     """低空风速，单位 m/s，为 `None` 时取 15.0。"""
     scale_length_high: float | None = Field(
-        None, description="High altitude scale length (m)"
+        default=None, description="High altitude scale length (m)"
     )
     """高空尺度长度，单位 m，为 `None` 时取 533.4。"""
-    wing_span: float | None = Field(None, description="Wing span (m)")
+    wing_span: float | None = Field(default=None, description="Wing span (m)")
     """翼展，单位 m，为 `None` 时取 10.0。"""
     expose_wind_speed_low: bool = Field(
-        True, description="Declare low-altitude wind speed as a runtime parameter"
+        default=True,
+        description="Declare low-altitude wind speed as a runtime parameter",
     )
     """是否把低空风速声明为运行时参数。"""
     expose_scale_length_high: bool = Field(
-        True, description="Declare high-altitude scale length as a runtime parameter"
+        default=True,
+        description="Declare high-altitude scale length as a runtime parameter",
     )
     """是否把高空尺度长度声明为运行时参数。"""
     expose_wing_span: bool = Field(
-        True, description="Declare wing span as a runtime parameter"
+        default=True, description="Declare wing span as a runtime parameter"
     )
     """是否把翼展声明为运行时参数。"""
     minimum_airspeed: float = Field(
-        0.1, gt=0.0, description="Regularization floor for airspeed (m/s)"
+        default=0.1, gt=0.0, description="Regularization floor for airspeed (m/s)"
     )
     """空速正则化下限，必须为正数，单位 m/s，默认 0.1。"""
     minimum_scale_length: float = Field(
-        0.1, gt=0.0, description="Regularization floor for scale lengths (m)"
+        default=0.1, gt=0.0, description="Regularization floor for scale lengths (m)"
     )
     """尺度长度正则化下限，必须为正数，单位 m，默认 0.1。"""
 
@@ -87,8 +89,8 @@ MIN_HEIGHT_HIGH = 2000.0  # feet
 """高空模型的适用高度下限，单位英尺。"""
 
 
-@fr.block
-def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN):
+@fr.block(config=DrydenConfig)
+def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN) -> None:
     """构造低空与高空混合的 Dryden 湍流 Block。
 
     Args:

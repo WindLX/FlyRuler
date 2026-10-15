@@ -210,7 +210,7 @@ objective_weights: Mapping[Literal['u', 'x_dot'], float] = {'u': 0.01, 'x_dot': 
 #### `solver_name`
 
 ```python
-solver_name: str
+solver_name: str = 'ipopt'
 ```
 
 CasADi NLP 求解器名称，例如 `ipopt`、`sqpmethod`。
@@ -345,9 +345,9 @@ class TrimResult(NamedTuple)
 
 **运算符**
 
-| 运算符              | 方法                  | 说明 |
-| ------------------- | --------------------- | ---- |
-| <code>repr()</code> | <code>**repr**</code> | —    |
+| 运算符              | 方法                                  | 说明 |
+| ------------------- | ------------------------------------- | ---- |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | —    |
 
 <a id="trimresult-success"></a>
 

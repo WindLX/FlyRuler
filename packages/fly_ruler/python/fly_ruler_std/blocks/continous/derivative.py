@@ -12,10 +12,12 @@ from pydantic import BaseModel, Field
 class DerivativeConfig(BaseModel):
     """数值微分的编译期配置。"""
 
-    xdim: int = Field(1, gt=0, description="Signal dimension")
+    xdim: int = Field(default=1, gt=0, description="Signal dimension")
     """信号维数，必须为正整数。"""
     tau: float = Field(
-        1e-5, gt=0, description="Filter time constant (smaller = sharper derivative)"
+        default=1e-5,
+        gt=0,
+        description="Filter time constant (smaller = sharper derivative)",
     )
     """滤波时间常数，必须为正数，越小微分越精确。"""
 
@@ -23,8 +25,8 @@ class DerivativeConfig(BaseModel):
 _DEFAULT_CONFIG = DerivativeConfig()
 
 
-@fr.block
-def Derivative(cfg: DerivativeConfig = _DEFAULT_CONFIG):
+@fr.block(config=DerivativeConfig)
+def Derivative(cfg: DerivativeConfig = _DEFAULT_CONFIG) -> None:
     """构造带一阶低通滤波的数值微分 Block。
 
     Args:
@@ -40,7 +42,7 @@ def Derivative(cfg: DerivativeConfig = _DEFAULT_CONFIG):
         @fr.system
         def Sys():
             u = fr.input("u", (1,))
-            derivative = Derivative(DerivativeConfig(xdim=1), name="derivative")
+            derivative = Derivative("derivative", DerivativeConfig(xdim=1))
             u >> derivative.u
             fr.export(dy=derivative.dy)
         ```

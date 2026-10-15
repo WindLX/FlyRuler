@@ -131,7 +131,7 @@ sensor_noise: F16SensorNoiseConfig = F16SensorNoiseConfig()
 #### `atmosphere`
 
 ```python
-atmosphere: F16AtmosphereModel
+atmosphere: F16AtmosphereModel = 'pyf16'
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:398`
@@ -554,7 +554,7 @@ SI 单位的标称刚体与气动参考常数。
 #### `mass`
 
 ```python
-mass: float
+mass: float = Mass.slug_to_kg(636.94)
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:48`
@@ -564,7 +564,7 @@ mass: float
 #### `b`
 
 ```python
-b: float
+b: float = Length.ft_to_m(30.0)
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:49`
@@ -574,7 +574,7 @@ b: float
 #### `s`
 
 ```python
-s: float
+s: float = Length.ft_to_m(1.0) ** 2 * 300.0
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:50`
@@ -584,7 +584,7 @@ s: float
 #### `c_bar`
 
 ```python
-c_bar: float
+c_bar: float = Length.ft_to_m(11.32)
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:51`
@@ -643,7 +643,7 @@ def model_post_init(__context: object) -> None
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>__context</code> | <code>object</code> | <code>—</code> | pydantic 传入的初始化上下文，本方法不使用。 |
+| <code>&#95;&#95;context</code> | <code>object</code> | <code>—</code> | pydantic 传入的初始化上下文，本方法不使用。 |
 
 **异常**
 
@@ -737,7 +737,7 @@ specific_force_std: list[float] = [0.02] * 3
 #### `alpha_std`
 
 ```python
-alpha_std: float
+alpha_std: float = float(np.deg2rad(0.125))
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:296`
@@ -747,7 +747,7 @@ alpha_std: float
 #### `beta_std`
 
 ```python
-beta_std: float
+beta_std: float = float(np.deg2rad(0.125))
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:297`
@@ -757,7 +757,7 @@ beta_std: float
 #### `tas_std`
 
 ```python
-tas_std: float
+tas_std: float = 0.5
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:298`
@@ -767,7 +767,7 @@ tas_std: float
 #### `qbar_std`
 
 ```python
-qbar_std: float
+qbar_std: float = Pressure.psi_to_pa(0.00028)
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:299`
@@ -886,7 +886,7 @@ class F16UncertaintyConfig(BaseModel)
 #### `relative_limit`
 
 ```python
-relative_limit: float
+relative_limit: float = 0.5
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:268`
@@ -931,7 +931,7 @@ runway_altitude: float = 0.0
 #### `wind_speed`
 
 ```python
-wind_speed: float
+wind_speed: float = 0.0
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:249`
@@ -951,7 +951,7 @@ wind_direction: float = 0.0
 #### `turbulence_level`
 
 ```python
-turbulence_level: float
+turbulence_level: float = 0.0
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:251`
@@ -961,7 +961,7 @@ turbulence_level: float
 #### `wind_speed_low`
 
 ```python
-wind_speed_low: float
+wind_speed_low: float = 15.0
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:252`
@@ -971,7 +971,7 @@ wind_speed_low: float
 #### `scale_length_high`
 
 ```python
-scale_length_high: float
+scale_length_high: float = 533.4
 ```
 
 实现位置：`models/fr_f16/src/fr_f16/config.py:255`

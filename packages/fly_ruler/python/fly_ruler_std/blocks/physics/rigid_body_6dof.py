@@ -17,7 +17,7 @@ class RigidBody6DOFConfig(BaseModel):
     enable_external_mass: bool = False
     """质量、惯量与惯量逆是否由外部输入提供。"""
     enable_geodetic_output: bool = Field(
-        True,
+        default=True,
         description="Declare ref_lla parameter and pos_lla output",
     )
     """是否声明 `ref_lla` 参数与 `pos_lla` 输出。"""
@@ -42,8 +42,8 @@ class RigidBody6DOFConfig(BaseModel):
 _DEFAULT_CONFIG = RigidBody6DOFConfig()
 
 
-@fr.block
-def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
+@fr.block(config=RigidBody6DOFConfig)
+def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG) -> None:
     """构造以四元数存储姿态的六自由度刚体 Block。
 
     Args:
@@ -66,7 +66,7 @@ def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
             force = fr.input("force", (3,))
             moment = fr.input("moment", (3,))
             cfg = RigidBody6DOFConfig(enable_geodetic_output=False)
-            body = RigidBody6DOFQuaternion(cfg, name="body")
+            body = RigidBody6DOFQuaternion("body", cfg)
             force >> body.force_body
             moment >> body.moment_body
             fr.export(dcm=body.DCM)
@@ -221,8 +221,8 @@ def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
     )
 
 
-@fr.block
-def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG):
+@fr.block(config=RigidBody6DOFConfig)
+def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG) -> None:
     """构造以旋转矩阵存储姿态的六自由度刚体 Block。
 
     Args:

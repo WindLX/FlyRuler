@@ -244,7 +244,7 @@ drag_coefficient: float = 0.073
 #### `drag_speed_epsilon`
 
 ```python
-drag_speed_epsilon: float
+drag_speed_epsilon: float = 0.001
 ```
 
 实现位置：`models/fr_quad/src/fr_quad/config.py:284`
@@ -323,7 +323,7 @@ def model_post_init(__context: object) -> None
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>__context</code> | <code>object</code> | <code>—</code> | Pydantic 传入的模型上下文，本实现不使用。 |
+| <code>&#95;&#95;context</code> | <code>object</code> | <code>—</code> | Pydantic 传入的模型上下文，本实现不使用。 |
 
 **异常**
 
@@ -522,7 +522,7 @@ class UncertaintyConfig(BaseModel)
 #### `relative_limit`
 
 ```python
-relative_limit: float
+relative_limit: float = 0.5
 ```
 
 实现位置：`models/fr_quad/src/fr_quad/config.py:62`

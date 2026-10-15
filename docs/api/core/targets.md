@@ -182,9 +182,9 @@ class NativeBuildOptions(parallel_jobs: int | None = None, generator: str | None
 
 **运算符**
 
-| 运算符              | 方法                  | 说明 |
-| ------------------- | --------------------- | ---- |
-| <code>hash()</code> | <code>**hash**</code> | —    |
+| 运算符              | 方法                                  | 说明 |
+| ------------------- | ------------------------------------- | ---- |
+| <code>hash()</code> | <code>&#95;&#95;hash&#95;&#95;</code> | —    |
 
 <a id="nativebuildoptions-parallel_jobs"></a>
 

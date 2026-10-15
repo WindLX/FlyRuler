@@ -10,10 +10,10 @@ from fly_ruler_std.libs.units import Length
 class WindShearConfig(BaseModel):
     """风切变模型的编译期配置。"""
 
-    runway_altitude: float = Field(0.0, description="Runway altitude in meters")
+    runway_altitude: float = Field(default=0.0, description="Runway altitude in meters")
     """跑道高度，单位 m，用于计算离地高度。"""
     expose_params: bool = Field(
-        True, description="Declare runway altitude as a runtime parameter"
+        default=True, description="Declare runway altitude as a runtime parameter"
     )
     """是否把跑道高度声明为运行时参数。"""
 
@@ -21,8 +21,8 @@ class WindShearConfig(BaseModel):
 _DEFAULT_SHEAR_CONFIG = WindShearConfig()
 
 
-@fr.block
-def WindShear(cfg: WindShearConfig = _DEFAULT_SHEAR_CONFIG):
+@fr.block(config=WindShearConfig)
+def WindShear(cfg: WindShearConfig = _DEFAULT_SHEAR_CONFIG) -> None:
     """按 MIL-F-8785C 对数风廓线计算风切变因子。
 
     Args:
@@ -40,7 +40,7 @@ def WindShear(cfg: WindShearConfig = _DEFAULT_SHEAR_CONFIG):
         @fr.system
         def Sys():
             altitude = fr.input("altitude", (1,))
-            shear = WindShear(WindShearConfig(expose_params=False), name="shear")
+            shear = WindShear("shear", WindShearConfig(expose_params=False))
             altitude >> shear.altitude
             fr.export(factor=shear.shear_factor)
         ```
@@ -80,7 +80,7 @@ class SteadyWindConfig(BaseModel):
     """稳定风模型的编译期配置。"""
 
     enable_wind_shear: bool = Field(
-        False, description="Enable wind shear effect based on altitude"
+        default=False, description="Enable wind shear effect based on altitude"
     )
     """是否接收风切变因子输入，为 `False` 时因子取 1。"""
 
@@ -88,8 +88,8 @@ class SteadyWindConfig(BaseModel):
 _DEFAULT_STEADY_CONFIG = SteadyWindConfig()
 
 
-@fr.block
-def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG):
+@fr.block(config=SteadyWindConfig)
+def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG) -> None:
     """把参考高度风速与风向投影为机体系稳定风。
 
     Args:
@@ -109,7 +109,7 @@ def SteadyWind(cfg: SteadyWindConfig = _DEFAULT_STEADY_CONFIG):
             dcm = fr.input("DCM", (3, 3))
             speed = fr.input("wind_speed", (1,))
             direction = fr.input("wind_direction", (1,))
-            wind = SteadyWind(SteadyWindConfig(), name="wind")
+            wind = SteadyWind("wind", SteadyWindConfig())
             dcm >> wind.DCM
             speed >> wind.wind_speed
             direction >> wind.wind_direction

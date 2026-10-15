@@ -45,10 +45,10 @@ with FlyRulerClient("127.0.0.1:18002", "F-16") as aircraft:
 
 **运算符**
 
-| 运算符                 | 方法                   | 说明                   |
-| ---------------------- | ---------------------- | ---------------------- |
-| <code>with 进入</code> | <code>**enter**</code> | 进入上下文并返回自身。 |
-| <code>with 退出</code> | <code>**exit**</code>  | 退出上下文并关闭连接。 |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>with 进入</code> | <code>&#95;&#95;enter&#95;&#95;</code> | 进入上下文并返回自身。 |
+| <code>with 退出</code> | <code>&#95;&#95;exit&#95;&#95;</code> | 退出上下文并关闭连接。 |
 
 <a id="flyrulerclient-__init__"></a>
 

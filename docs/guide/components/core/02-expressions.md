@@ -4,13 +4,15 @@
 
 对应示例：`packages/fly_ruler/examples/core/expressions.py`（对应当前示例目录里的 `core.expressions` 主题）。
 
+完整的运算符、`fr.math` 分类速查及后端限制见 [PySignal、运算符与数学算子](09-signal-math.md)。
+
 ## 最小可运行
 
 <<< @/../packages/fly_ruler/examples/core/expressions.py#02-expressions-1
 
 - `fr.resource.interpolator(...)` 声明一张插值表：`grid_points` 是每个维度上的网格点，`values` 的前导维度要和网格长度一致。声明返回的资源对象可以直接当函数调用，`table(command[0], command[1])` 就是在这张表上取值。
-- `command[0]`、`command[1]` 是信号索引：从形状为 `(2,)` 的输入里取出第 0 和第 1 个分量，结果形状是 `(1,)`。
-- `fr.output("response", response, dim=(1,))` 的 `dim` 是显式写下的输出形状。表达式形状能一眼从信号看出来时可以省略，像插值器返回值、`fr.math.norm` 这类需要自己指定。
+- `command[0]`、`command[1]` 是信号索引：从形状为 `(2,)` 的输入里取出第 0 和第 1 个分量，结果是标量，内部 `dim` 为 `[]`；声明标量输出时可写 `(1,)`。
+- `fr.output("response", response, dim=(1,))` 的 `dim` 是显式写下的输出形状。表达式形状可推导时可以省略；插值器返回值、`fr.math.norm` 这类标量结果也可以显式写 `(1,)` 以强调输出契约。
 - 资源名在当前 SystemIR 范围内必须唯一，重复声明会在声明期直接报错。
 
 ## 常用选项
@@ -22,7 +24,7 @@
 | `method` | `"linear"`（默认）、`"cubic"` | linear 为多线性；cubic 为多维 C² not-a-knot 三次样条 |
 | `n_out` | 整数 | 输出维度；省略时从 `values` 的尾部维度推断 |
 
-形状规则集中在三处：`fr.input` / `fr.state` / `fr.param` 用元组声明形状（标量写 `(1,)`），表达式运算按逐元素或线性代数规则推导形状，`fr.output` 与 `fr.effects` 在推导不出来时用 `dim` / 形状参数补齐。信号参与运算时形状必须相容，`(2,)` 与 `(1,)` 混算会走广播，`(2,)` 与 `(3,)` 会直接报错。
+形状规则集中在三处：`fr.input` / `fr.state` / `fr.param` 声明形状（标量可写 `(1,)`、`1` 或 `()`），表达式运算按逐元素或线性代数规则推导形状，`fr.output` 与 `fr.effects` 在推导不出来时用 `dim` / 形状参数补齐。信号参与运算时形状必须相容，`(2,)` 与 `(1,)` 混算会走广播，`(2,)` 与 `(3,)` 会直接报错。
 
 `fr.math` 提供的是符号算子，不是 NumPy 函数：`fr.math.norm`、`fr.math.sum`、`fr.math.clip` 这些名字在声明期只构造表达式，实际计算发生在编译后的后端里。也正因为如此，声明期不能对表达式做 Python 真值判断，需要分支时用 `fr.math` 里的条件算子表达。
 
@@ -61,7 +63,7 @@ CasADi、JAX 和 PyTorch 都保留这种胞内混合导数。控制器如果使�
 | `Cubic grids require at least four finite, strictly increasing nodes` | cubic 的每轴至少四点，必须有限、严格递增且一维 |
 | `Interpolator values leading dimensions must match grid lengths` | `values.shape` 的前几维要与各维网格长度一致 |
 | `does not match values output size` | `n_out` 与 `values` 尾部维度推出的输出大小不一致 |
-| 形状对不上 | 用 `(1,)` 而不是 `1` 声明标量；检查索引与广播后的形状是否符合预期 |
+| 形状对不上 | `(1,)` 与 `1` 都会归一化为标量；检查索引、reshape 与广播后的形状是否符合预期 |
 | 输出读出来形状不对 | `fr.output` 没写 `dim` 时形状靠推导；推导不出来的表达式要显式声明 |
 | 声明期想写 `if` 分支 | 声明期没有数值，改用 `fr.math` 的条件算子 |
 

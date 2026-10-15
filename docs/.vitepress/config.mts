@@ -168,6 +168,10 @@ export default defineConfig({
                   link: "/guide/components/core/02-expressions",
                 },
                 {
+                  text: "PySignal 与数学算子",
+                  link: "/guide/components/core/09-signal-math",
+                },
+                {
                   text: "编译与后端",
                   link: "/guide/components/core/03-compile",
                 },

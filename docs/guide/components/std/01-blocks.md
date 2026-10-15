@@ -25,7 +25,9 @@ plant = StateSpace("plant", StateSpaceConfig(xdim=2, udim=1, ydim=1))
 plant = StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))  # 等价写法
 ```
 
-实例名进路径，所以同名块要起不同实例名；块内信号路径形如 `Root.plant::x`。
+所有接收配置的标准 Block 和 `GroundContact` 子系统都提供精确的 `.Config` 类型。原有默认配置和显式导入的配置类仍可使用；例如 `StateSpace("plant")` 使用默认配置，`StateSpace.Config(xdim=2)` 只覆盖状态维数。
+
+实例名进路径，所以同名块要起不同实例名；块内信号路径形如 `Root.plant::x`。`.Config` 属于定义对象，不属于调用后返回的端口句柄。Block 调用返回 `fr.BlockHandle`，子系统调用返回 `fr.SubsystemHandle`；即使使用 `config=`，实例名仍不能省略。
 
 ## 块一览
 

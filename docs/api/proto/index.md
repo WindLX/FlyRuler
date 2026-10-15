@@ -77,9 +77,9 @@ class Vector3(x: float, y: float, z: float)
 
 **运算符**
 
-| 运算符              | 方法                  | 说明                   |
-| ------------------- | --------------------- | ---------------------- |
-| <code>repr()</code> | <code>**repr**</code> | 返回各分量的可读表示。 |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | 返回各分量的可读表示。 |
 
 <a id="vector3-x"></a>
 
@@ -165,9 +165,9 @@ class Attitude
 
 **运算符**
 
-| 运算符              | 方法                  | 说明                 |
-| ------------------- | --------------------- | -------------------- |
-| <code>repr()</code> | <code>**repr**</code> | 返回姿态的可读表示。 |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | 返回姿态的可读表示。 |
 
 <a id="attitude-identity"></a>
 
@@ -348,9 +348,9 @@ class DerivedState(lat: float, lon: float, altitude: float, alpha: float = 0.0, 
 
 **运算符**
 
-| 运算符              | 方法                  | 说明                     |
-| ------------------- | --------------------- | ------------------------ |
-| <code>repr()</code> | <code>**repr**</code> | 返回派生状态的可读表示。 |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | 返回派生状态的可读表示。 |
 
 <a id="derivedstate-lat"></a>
 
@@ -571,9 +571,9 @@ class ControlSurfaceState(aileron_left_rad: float | None = None, aileron_right_r
 
 **运算符**
 
-| 运算符              | 方法                  | 说明                       |
-| ------------------- | --------------------- | -------------------------- |
-| <code>repr()</code> | <code>**repr**</code> | 返回控制面状态的可读表示。 |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | 返回控制面状态的可读表示。 |
 
 <a id="controlsurfacestate-aileron_left_rad"></a>
 
@@ -1125,9 +1125,9 @@ class AircraftState(position: Vector3 | None = None, velocity: Vector3 | None = 
 
 **运算符**
 
-| 运算符              | 方法                  | 说明                     |
-| ------------------- | --------------------- | ------------------------ |
-| <code>repr()</code> | <code>**repr**</code> | 返回飞机状态的可读表示。 |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | 返回飞机状态的可读表示。 |
 
 <a id="aircraftstate-position"></a>
 

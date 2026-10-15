@@ -393,7 +393,9 @@ class _MathNamespace:
         return expr("atan", x)
 
     def atan2(self, x: _MathOperand, y: _MathOperand) -> PySignal:
-        """计算逐元素两参数反正切。
+        """计算逐元素两参数反正切 `atan2(x, y)`。
+
+        首参是纵坐标、次参是横坐标，与标准 atan2 的参数顺序一致。
 
         Args:
             x: 输入操作数，`PySignal` 或 Python 字面量。
@@ -672,7 +674,7 @@ class _MathNamespace:
         return expr("floor", x)
 
     def round(self, x: _MathOperand) -> PySignal:
-        """计算逐元素四舍五入。
+        """计算逐元素最近整数舍入，半整数取偶数；CasADi 不支持。
 
         Args:
             x: 输入操作数，`PySignal` 或 Python 字面量。
@@ -1095,7 +1097,7 @@ class _MathNamespace:
         return expr("polyval", coeffs, x)
 
     def stop_gradient(self, x: _MathOperand) -> PySignal:
-        """阻断反向传播中的梯度。
+        """保留输入数值，阻断经过该节点的自动微分；CasADi 不支持。
 
         Args:
             x: 输入操作数，`PySignal` 或 Python 字面量。

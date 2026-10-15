@@ -20,7 +20,7 @@
 ### `Delay`
 
 ```python
-def Delay(cfg: DelayConfig = _DEFAULT_DELAY_CONFIG)
+def Delay(cfg: DelayConfig = _DEFAULT_DELAY_CONFIG) -> None
 ```
 
 构造用移位寄存器实现 N 步延迟的离散 Block。
@@ -39,7 +39,7 @@ def Delay(cfg: DelayConfig = _DEFAULT_DELAY_CONFIG)
 @fr.system
 def Sys():
     u = fr.input("u", (1,))
-    delay = Delay(DelayConfig(shape=(1,), steps=2), name="delay")
+    delay = Delay("delay", DelayConfig(shape=(1,), steps=2))
     u >> delay.u
     fr.export(y=delay.y)
 ```
@@ -73,7 +73,7 @@ steps: int = 1
 #### `shape`
 
 ```python
-shape: tuple[int,] | tuple[int, int] = (1
+shape: tuple[int,] | tuple[int, int] = (1,)
 ```
 
 输入信号形状，支持一维或二维且各维为正整数。
@@ -99,7 +99,7 @@ initial_value: list[float] | list[list[float]] | None = None
 ### `Memory`
 
 ```python
-def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG)
+def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG) -> None
 ```
 
 构造输出上一采样步输入的单步记忆元。
@@ -118,7 +118,7 @@ def Memory(cfg: MemoryConfig = _DEFAULT_MEMORY_CONFIG)
 @fr.system
 def Sys():
     u = fr.input("u", (1,))
-    mem = Memory(MemoryConfig(shape=(1,)), name="mem")
+    mem = Memory("mem", MemoryConfig(shape=(1,)))
     u >> mem.input
     fr.export(y=mem.output)
 ```
@@ -140,7 +140,7 @@ class MemoryConfig(BaseModel)
 #### `shape`
 
 ```python
-shape: tuple[int,] | tuple[int, int] = (1
+shape: tuple[int,] | tuple[int, int] = (1,)
 ```
 
 输入信号形状，支持一维或二维且各维为正整数。
