@@ -36,7 +36,7 @@ from ..payloads import PAYLOADS
 
 SCHEMA_VERSION = 5
 """artifact 清单的 schema 版本。"""
-PLAN_SCHEMA_VERSION = 7
+PLAN_SCHEMA_VERSION = 8
 """编译计划 artifact 的 schema 版本。"""
 ArrayT = TypeVar("ArrayT")
 """后端数组类型变量。"""

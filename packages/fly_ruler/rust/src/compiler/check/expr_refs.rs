@@ -14,7 +14,9 @@ pub(super) fn check_expr_refs_and_resources(
     diags: &mut DiagnosticCollector,
 ) {
     for_each_expr_node(ir, |location, node| {
-        check_expr_refs(node, signals, resources, resource_kinds, diags, location)
+        for item in node.walk() {
+            check_expr_refs(item, signals, resources, resource_kinds, diags, location);
+        }
     });
 }
 
@@ -28,10 +30,7 @@ fn check_expr_refs(
 ) {
     match node {
         ExprNode::Signal {
-            path,
-            signal_kind,
-            expr,
-            ..
+            path, signal_kind, ..
         } => {
             if signal_kind.is_physical() && !path.is_empty() && !signals.contains(path) {
                 diags.error_at(
@@ -40,13 +39,8 @@ fn check_expr_refs(
                     location.to_string(),
                 );
             }
-            if let Some(inner) = expr {
-                check_expr_refs(inner, signals, resources, resource_kinds, diags, location);
-            }
         }
-        ExprNode::Expr {
-            op, args, kwargs, ..
-        } => {
+        ExprNode::Expr { op, kwargs, .. } => {
             if op == "resource_call" {
                 match kwargs.get("resource") {
                     Some(ExprNode::Resource {
@@ -81,12 +75,6 @@ fn check_expr_refs(
                     ),
                 }
             }
-            for arg in args {
-                check_expr_refs(arg, signals, resources, resource_kinds, diags, location);
-            }
-            for arg in kwargs.values() {
-                check_expr_refs(arg, signals, resources, resource_kinds, diags, location);
-            }
         }
         ExprNode::Resource {
             path,
@@ -112,11 +100,6 @@ fn check_expr_refs(
                 );
             }
         }
-        ExprNode::List { items } => {
-            for item in items {
-                check_expr_refs(item, signals, resources, resource_kinds, diags, location);
-            }
-        }
-        ExprNode::Index { .. } | ExprNode::Literal { .. } => {}
+        ExprNode::List { .. } | ExprNode::Index { .. } | ExprNode::Literal { .. } => {}
     }
 }

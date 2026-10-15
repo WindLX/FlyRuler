@@ -24,7 +24,7 @@
 | [产物与缓存生命周期](core/11-artifact-lifecycle.md) | system/plan/program 内容键、恢复、归档与资源如何关联 |
 | [诊断与开发验证](core/12-diagnostics-verification.md) | 从错误阶段选源码入口和回归，区分缓存与数值问题 |
 | [用户算子的 IR 与后端绑定](core/14-operators.md) | 数学契约、用户导数、实现快照、缓存修订与新进程恢复 |
-| [编译资源治理](core/15-compilation-resources.md) | 声明成本预测、进程内存隔离与失败诊断 |
+| [编译资源治理](core/15-compilation-resources.md) | 声明成本预测、构建预算与编译阶段诊断 |
 | [插值性能基准](core/13-interpolation-benchmarks.md) | 规则大表、嵌套 AD、GTM 整机与 CPU/GPU 的成本和精度 |
 
 ## 按修改目标选阅读路线

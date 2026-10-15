@@ -248,7 +248,12 @@ impl PyIrBuilder {
     /// Declaration accounting, excluded from the numerical IR.
     #[getter]
     fn build_stats(&self) -> HashMap<String, usize> {
-        self.budget.stats()
+        let mut stats = self.budget.stats();
+        stats.insert(
+            "stored_expression_nodes".into(),
+            self.ir.stored_expression_nodes(),
+        );
+        stats
     }
 
     // --- Scope management ---

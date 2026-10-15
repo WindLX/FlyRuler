@@ -16,7 +16,7 @@ import numpy as np
 
 @fr.block
 def Recurrence(iterations: int) -> None:
-    """重复使用中间表达式，展示树展开预算与迭代次数的区别。"""
+    """重复使用中间表达式，展示预计展开预算与实际共享存储的区别。"""
     value = fr.input("u", (1,))
     for _ in range(iterations):
         value = fr.math.sin(value) + fr.math.cos(value)
@@ -67,7 +67,11 @@ def run(output: Path) -> None:
         expected = np.sin(expected) + np.cos(expected)
     np.testing.assert_allclose(result.y, [expected])
     artifact = fr.Compiler().save(model, output_dir=output / "saved")
+    # 预计展开量和实际存储节点分别观测；artifact 保持紧凑 DAG。
     print(f"budget-stats={source.build_stats}")
+    for program in model.inspect.raw_plan.block_programs.values():
+        for node in program.input_outputs.values():
+            assert node.to_dict()["kind"] == "dag"
     print(f"artifact={artifact.path}")
 
 

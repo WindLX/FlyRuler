@@ -12,7 +12,7 @@ from typing import Any, NoReturn
 # ===================== Rust-owned authoring handles =====================
 
 class BuildBudgetError(ValueError):
-    """Declaration expansion exceeds the configured build budget."""
+    """声明表达式的预计展开工作量或深度超过配置预算。"""
 
 class PySignal:
     """声明期的符号信号句柄，公开名称为 `fr.Signal`。
@@ -76,10 +76,10 @@ class PySignal:
         ...
 
     def to_expr_dict(self) -> dict[str, Any]:
-        """把信号的表达式树导出为嵌套字典。
+        """把信号导出为带局部引用的紧凑 DAG 文档。
 
         Returns:
-            含 kind、op、args 等键的表达式字典。
+            含 kind="dag"、version、root 与 nodes 的表达式文档。
         """
         ...
 
@@ -271,10 +271,12 @@ class PyIrBuilder:
 
     def __init__(self) -> None:
         """创建一个空构建器，系统与块由后续方法逐步写入。"""
+        ...
+
     def set_build_limits(
         self, max_expression_nodes: int, max_expression_depth: int, max_total_nodes: int
     ) -> None:
-        """Set positive declaration budgets before begin_system.
+        """在 begin_system 前设置正整数声明预算。
 
         Args:
             max_expression_nodes: 单个表达式的最大展开节点数。
@@ -282,10 +284,12 @@ class PyIrBuilder:
             max_total_nodes: 一次声明的累计预计展开工作量。
         """
         ...
+
     @property
     def build_stats(self) -> dict[str, int]:
-        """Cumulative projected expansion, largest expression and depth."""
+        """预计展开工作量、依赖深度与实际存储节点数。"""
         ...
+
     def begin_system(self, name: str, *, description: str = "") -> None:
         """进入顶层系统作用域并登记为当前构建器。
 
@@ -894,7 +898,7 @@ class PyPortMetadata:
         ...
 
 class PyExprNode:
-    """表达式树的只读节点视图，用于检查块程序的符号结构。"""
+    """共享表达式 DAG 的只读节点视图，用于检查块程序的符号结构。"""
 
     @property
     def call_json(self) -> str | None:
@@ -996,6 +1000,14 @@ class PyExprNode:
         """字面量节点的值；资源节点为空字典；其他节点为 None。"""
         ...
 
+    def to_dict(self) -> dict[str, object]:
+        """导出紧凑表达式 DAG 文档，不展开共享子图。
+
+        Returns:
+            含 kind="dag"、version、root 与 nodes 的局部引用文档。
+        """
+        ...
+
 class PyIndexItem:
     """索引表达式的单个选择器：整数或切片。"""
 
@@ -1047,7 +1059,7 @@ class PyBlockProgramEntry:
 
     @property
     def expr(self) -> PyExprNode:
-        """表达式树根节点。"""
+        """表达式 DAG 根节点。"""
         ...
 
 class PyBlockProgram:
@@ -1153,7 +1165,7 @@ class PyJacobianPlan:
 
     @property
     def expression(self) -> PyExprNode:
-        """展开后的雅可比表达式树。"""
+        """展开后的共享雅可比表达式 DAG。"""
         ...
 
     @property

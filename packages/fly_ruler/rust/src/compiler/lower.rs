@@ -10,6 +10,7 @@
 //! - 拥有一个携带变换后表达式的输出
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use crate::error::{FlyRulerError, FlyRulerResult};
 use crate::ir::kind::SignalKind;
@@ -38,35 +39,33 @@ pub struct SyntheticExprBlock {
 // ---------------------------------------------------------------------------
 
 fn collect_signal_refs(node: &ExprNode, refs: &mut BTreeMap<String, Vec<(Dimension, DType)>>) {
-    match node {
-        ExprNode::Signal {
-            path,
-            signal_kind,
-            dim,
-            dtype,
-            expr,
-            ..
-        } => {
-            if signal_kind.is_physical() && !path.is_empty() {
-                refs.entry(path.clone()).or_default().push((*dim, *dtype));
-            } else if let Some(inner) = expr {
-                collect_signal_refs(inner, refs);
-            }
+    let mut pending = vec![node];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(node) = pending.pop() {
+        if !seen.insert(node as *const ExprNode) {
+            continue;
         }
-        ExprNode::Expr { args, kwargs, .. } => {
-            for arg in args {
-                collect_signal_refs(arg, refs);
+        match node {
+            ExprNode::Signal {
+                path,
+                signal_kind,
+                dim,
+                dtype,
+                expr,
+                ..
+            } => {
+                if signal_kind.is_physical() && !path.is_empty() {
+                    refs.entry(path.clone()).or_default().push((*dim, *dtype));
+                } else if let Some(inner) = expr {
+                    pending.push(inner);
+                }
             }
-            for arg in kwargs.values() {
-                collect_signal_refs(arg, refs);
+            ExprNode::Expr { args, kwargs, .. } => {
+                pending.extend(args.iter().chain(kwargs.values()))
             }
+            ExprNode::List { items } => pending.extend(items),
+            _ => {}
         }
-        ExprNode::List { items } => {
-            for item in items {
-                collect_signal_refs(item, refs);
-            }
-        }
-        ExprNode::Index { .. } | ExprNode::Literal { .. } | ExprNode::Resource { .. } => {}
     }
 }
 
@@ -82,7 +81,20 @@ pub(crate) fn substitute_signal_refs(
     node: &ExprNode,
     ref_map: &HashMap<String, String>,
 ) -> ExprNode {
-    match node {
+    substitute_node(node, ref_map, &mut HashMap::new())
+}
+
+/// 每次路径替换单独保存结果，避免重复展开共享子图或跨作用域复用局部路径。
+fn substitute_node(
+    node: &ExprNode,
+    ref_map: &HashMap<String, String>,
+    memo: &mut HashMap<usize, ExprNode>,
+) -> ExprNode {
+    let key = node as *const ExprNode as usize;
+    if let Some(result) = memo.get(&key) {
+        return result.clone();
+    }
+    let result = match node {
         ExprNode::Signal {
             path,
             dim,
@@ -107,7 +119,7 @@ pub(crate) fn substitute_signal_refs(
                     description: description.clone(),
                     expr: expr
                         .as_ref()
-                        .map(|e| Box::new(substitute_signal_refs(e, ref_map))),
+                        .map(|e| Arc::new(substitute_node(e, ref_map, memo))),
                     expr_id: expr_id.clone(),
                 }
             } else {
@@ -124,7 +136,7 @@ pub(crate) fn substitute_signal_refs(
                     description: description.clone(),
                     expr: expr
                         .as_ref()
-                        .map(|e| Box::new(substitute_signal_refs(e, ref_map))),
+                        .map(|e| Arc::new(substitute_node(e, ref_map, memo))),
                     expr_id: expr_id.clone(),
                 }
             }
@@ -142,11 +154,11 @@ pub(crate) fn substitute_signal_refs(
             op: op.clone(),
             args: args
                 .iter()
-                .map(|a| substitute_signal_refs(a, ref_map))
+                .map(|a| substitute_node(a, ref_map, memo))
                 .collect(),
             kwargs: kwargs
                 .iter()
-                .map(|(k, v)| (k.clone(), substitute_signal_refs(v, ref_map)))
+                .map(|(k, v)| (k.clone(), substitute_node(v, ref_map, memo)))
                 .collect(),
             shape: *shape,
             dtype: *dtype,
@@ -155,11 +167,13 @@ pub(crate) fn substitute_signal_refs(
         ExprNode::List { items } => ExprNode::List {
             items: items
                 .iter()
-                .map(|i| substitute_signal_refs(i, ref_map))
+                .map(|i| substitute_node(i, ref_map, memo))
                 .collect(),
         },
         other => other.clone(),
-    }
+    };
+    memo.insert(key, result.clone());
+    result
 }
 
 // ---------------------------------------------------------------------------

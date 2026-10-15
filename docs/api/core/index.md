@@ -81,7 +81,7 @@ Signal-first 公共 API：`@fr.block` / `@fr.system` 加表达式 IR，经 `PyIr
 class BuildBudgetError(ValueError)
 ```
 
-Declaration expansion exceeds the configured build budget.
+声明表达式的预计展开工作量或深度超过配置预算。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:14`
 
@@ -1865,7 +1865,7 @@ def __init__() -> None
 def set_build_limits(max_expression_nodes: int, max_expression_depth: int, max_total_nodes: int) -> None
 ```
 
-Set positive declaration budgets before begin_system.
+在 begin_system 前设置正整数声明预算。
 
 **参数**
 
@@ -1875,7 +1875,7 @@ Set positive declaration budgets before begin_system.
 | <code>max_expression_depth</code> | <code>int</code> | <code>—</code> | 最大表达式深度。 |
 | <code>max_total_nodes</code> | <code>int</code> | <code>—</code> | 一次声明的累计预计展开工作量。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:274`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:276`
 
 <a id="pyirbuilder-build_stats"></a>
 
@@ -1885,9 +1885,9 @@ Set positive declaration budgets before begin_system.
 build_stats: dict[str, int]
 ```
 
-Cumulative projected expansion, largest expression and depth.
+预计展开工作量、依赖深度与实际存储节点数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:286`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:289`
 
 <a id="pyirbuilder-begin_system"></a>
 
@@ -1912,7 +1912,7 @@ def begin_system(name: str, *, description: str = '') -> None
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 已经在某个作用域内。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:289`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:293`
 
 <a id="pyirbuilder-end_system"></a>
 
@@ -1930,7 +1930,7 @@ def end_system() -> None
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前不在系统作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:301`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:305`
 
 <a id="pyirbuilder-begin_subsystem"></a>
 
@@ -1961,7 +1961,7 @@ def begin_subsystem(name: str, *, description: str = '') -> str
 | ----------------------- | -------------------------- |
 | <code>ValueError</code> | 不在系统或子系统作用域内。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:313`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:317`
 
 <a id="pyirbuilder-end_subsystem"></a>
 
@@ -1985,7 +1985,7 @@ def end_subsystem() -> PySubsystemHandle
 | ----------------------- | ---------------------- |
 | <code>ValueError</code> | 当前不在子系统作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:328`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:332`
 
 <a id="pyirbuilder-begin_block"></a>
 
@@ -2011,7 +2011,7 @@ def begin_block(name: str, type_id: str, *, description: str = '') -> str
 | ---------------- | -------------- |
 | <code>str</code> | 块的稳定路径。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:339`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:343`
 
 <a id="pyirbuilder-end_block"></a>
 
@@ -2035,7 +2035,7 @@ def end_block() -> PyBlockHandle
 | ----------------------- | ------------------ |
 | <code>ValueError</code> | 当前不在块作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:352`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:356`
 
 <a id="pyirbuilder-finalize"></a>
 
@@ -2059,7 +2059,7 @@ def finalize() -> PySystemIr
 | ----------------------- | ------------------ |
 | <code>ValueError</code> | 作用域栈尚未清空。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:363`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:367`
 
 <a id="pyirbuilder-iter_blocks"></a>
 
@@ -2077,7 +2077,7 @@ def iter_blocks() -> list[tuple[str, str, str]]
 | --- | --- |
 | <code>list[tuple[str, str, str]]</code> | (块路径, 块名, 类型 ID) 三元组列表。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:392`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:396`
 
 <a id="pyirbuilder-name"></a>
 
@@ -2089,7 +2089,7 @@ name: str
 
 当前系统名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:401`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:405`
 
 <a id="pyirbuilder-block_count"></a>
 
@@ -2101,7 +2101,7 @@ block_count: int
 
 当前 IR 中的块数量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:406`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:410`
 
 <a id="pyirbuilder-scope_kind"></a>
 
@@ -2119,7 +2119,7 @@ scope_kind: str
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前没有活动作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:411`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:415`
 
 <a id="pyirbuilder-scope_path"></a>
 
@@ -2137,7 +2137,7 @@ scope_path: str
 | ----------------------- | -------------------- |
 | <code>ValueError</code> | 当前没有活动作用域。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:420`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:424`
 
 <a id="pyirbuilder-resource_paths"></a>
 
@@ -2149,7 +2149,7 @@ resource_paths: list[str]
 
 已声明资源的路径列表。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:429`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:433`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:269`
 
@@ -2322,13 +2322,13 @@ T: PySignal
 def to_expr_dict() -> dict[str, Any]
 ```
 
-把信号的表达式树导出为嵌套字典。
+把信号导出为带局部引用的紧凑 DAG 文档。
 
 **返回**
 
-| 类型                        | 说明                                 |
-| --------------------------- | ------------------------------------ |
-| <code>dict[str, Any]</code> | 含 kind、op、args 等键的表达式字典。 |
+| 类型 | 说明 |
+| --- | --- |
+| <code>dict[str, Any]</code> | 含 kind="dag"、version、root 与 nodes 的表达式文档。 |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:78`
 

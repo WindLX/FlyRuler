@@ -3,10 +3,6 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use super::kind::{ResourceKind, SignalKind};
-use super::serde_helpers::{
-    deserialize_dim, deserialize_dim_opt, deserialize_dtype, deserialize_dtype_opt, serialize_dim,
-    serialize_dim_opt, serialize_dtype, serialize_dtype_opt,
-};
 use crate::model::{DType, Dimension};
 
 /// Python 常规索引中一个静态已知的分量。
@@ -28,89 +24,48 @@ pub enum IndexItem {
 }
 
 // ---------------------------------------------------------------------------
-// ExprNode — recursive expression tree with strong types
+// ExprNode — 强类型表达式节点，共享不可变表达式体
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "kind")]
+#[derive(Debug, Clone)]
 pub enum ExprNode {
-    #[serde(rename = "list")]
     List {
-        #[serde(default)]
         items: Vec<ExprNode>,
     },
-    #[serde(rename = "index")]
     Index {
-        #[serde(default)]
         items: Vec<IndexItem>,
     },
-    #[serde(rename = "expr")]
     Expr {
         /// 通用用户调用的数学定义和静态属性，普通算子不携带此字段。
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         call: Option<Box<super::call::OperatorCall>>,
         op: String,
-        #[serde(default)]
         args: Vec<ExprNode>,
-        #[serde(default)]
         kwargs: HashMap<String, ExprNode>,
-        #[serde(default)]
-        #[serde(
-            serialize_with = "serialize_dim_opt",
-            deserialize_with = "deserialize_dim_opt"
-        )]
         shape: Option<Dimension>,
-        #[serde(default)]
-        #[serde(
-            serialize_with = "serialize_dtype_opt",
-            deserialize_with = "deserialize_dtype_opt"
-        )]
         dtype: Option<DType>,
-        #[serde(default)]
         expr_id: Option<String>,
     },
-    #[serde(rename = "signal")]
     Signal {
         name: String,
         path: String,
         signal_kind: SignalKind,
-        #[serde(serialize_with = "serialize_dim", deserialize_with = "deserialize_dim")]
         dim: Dimension,
-        #[serde(
-            serialize_with = "serialize_dtype",
-            deserialize_with = "deserialize_dtype"
-        )]
         dtype: DType,
-        #[serde(default)]
         unit: String,
-        #[serde(default)]
         description: String,
-        #[serde(default)]
-        expr: Option<Box<ExprNode>>,
-        #[serde(default)]
+        /// 表达式体不可变；克隆信号时保留共享关系，不复制子图。
+        expr: Option<std::sync::Arc<ExprNode>>,
         expr_id: Option<String>,
     },
-    #[serde(rename = "literal")]
     Literal {
-        #[serde(
-            serialize_with = "serialize_dtype",
-            deserialize_with = "deserialize_dtype"
-        )]
         dtype: DType,
-        #[serde(serialize_with = "serialize_dim", deserialize_with = "deserialize_dim")]
         shape: Dimension,
         value: serde_json::Value,
     },
-    #[serde(rename = "resource")]
     Resource {
         path: String,
         name: String,
         resource_kind: ResourceKind,
-        #[serde(default)]
-        #[serde(
-            serialize_with = "serialize_dim_opt",
-            deserialize_with = "deserialize_dim_opt"
-        )]
         output_dim: Option<Dimension>,
     },
 }

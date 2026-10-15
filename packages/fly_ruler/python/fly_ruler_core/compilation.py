@@ -13,21 +13,21 @@ from ._core import BuildBudgetError as BuildBudgetError
 
 @dataclass(frozen=True)
 class BuildLimits:
-    """Budgets applied before cloning declaration expression operands.
+    """声明表达式的预计展开预算，与实际共享存储规模分开计量。
 
     Args:
-        max_expression_nodes: Largest expanded expression, including wrappers.
-        max_expression_depth: Largest expression-tree depth.
-        max_total_nodes: Cumulative projected construction/copy work per build;
-            counts repeated occurrences, not unique expression IDs or live bytes.
+        max_expression_nodes: 单个表达式预计展开节点上限，包含信号包装。
+        max_expression_depth: 依赖深度上限，包含信号包装。
+        max_total_nodes: 每次构建累计预计展开工作量上限；
+            重复引用按出现次数计数，不等于实际 DAG 节点数或内存字节数。
     """
 
     max_expression_nodes: int = 1_000_000
-    """Maximum expanded nodes in one expression."""
+    """单个表达式的预计展开节点上限。"""
     max_expression_depth: int = 512
-    """Maximum depth, including transparent signal wrappers."""
+    """最大依赖深度，包含透明信号包装。"""
     max_total_nodes: int = 20_000_000
-    """Maximum cumulative projected expansion/copy nodes per System.build()."""
+    """每次 System.build() 的累计预计展开节点上限。"""
 
     def __post_init__(self) -> None:
         for name, value in (
@@ -47,16 +47,16 @@ _BUILD_LIMITS: ContextVar[BuildLimits] = ContextVar(
 
 @contextmanager
 def build_limits(limits: BuildLimits) -> Generator[None]:
-    """Apply declaration budgets to builds in this context, restoring on exit.
+    """为上下文中新启动的构建设置预算，退出时恢复外层策略。
 
     Args:
-        limits: Explicit limits; numerical model configuration is unchanged.
+        limits: 显式声明预算，不改变模型数值配置。
 
     Returns:
         用于 ``with`` 的预算策略上下文管理器。
 
     Yields:
-        Nothing; call the existing ``System.build`` inside the context.
+        无返回值；在上下文中调用原有 ``System.build``。
     """
     token = _BUILD_LIMITS.set(limits)
     try:

@@ -15,39 +15,35 @@ use crate::model::OutputSource;
 /// 展开以查看其表达式树。
 pub(crate) fn signal_ref_paths(node: &ExprNode, expand_outputs: bool) -> HashSet<String> {
     let mut refs = HashSet::new();
-    match node {
-        ExprNode::Signal {
-            signal_kind,
-            path,
-            expr,
-            ..
-        } => {
-            if *signal_kind == SignalKind::Output && expand_outputs {
-                if let Some(inner) = expr {
-                    refs.extend(signal_ref_paths(inner, expand_outputs));
+    let mut seen = HashSet::new();
+    let mut pending = vec![node];
+    while let Some(node) = pending.pop() {
+        if !seen.insert(node as *const ExprNode) {
+            continue;
+        }
+        match node {
+            ExprNode::Signal {
+                signal_kind,
+                path,
+                expr,
+                ..
+            } => {
+                if *signal_kind == SignalKind::Output && expand_outputs {
+                    if let Some(inner) = expr {
+                        pending.push(inner);
+                    }
+                } else if signal_kind.is_physical() {
+                    refs.insert(path.clone());
+                } else if let Some(inner) = expr {
+                    pending.push(inner);
                 }
-                return refs;
             }
-            if signal_kind.is_physical() {
-                refs.insert(path.clone());
-            } else if let Some(inner) = expr {
-                refs.extend(signal_ref_paths(inner, expand_outputs));
+            ExprNode::Expr { args, kwargs, .. } => {
+                pending.extend(args.iter().chain(kwargs.values()))
             }
+            ExprNode::List { items } => pending.extend(items),
+            _ => {}
         }
-        ExprNode::Expr { args, kwargs, .. } => {
-            for arg in args {
-                refs.extend(signal_ref_paths(arg, expand_outputs));
-            }
-            for arg in kwargs.values() {
-                refs.extend(signal_ref_paths(arg, expand_outputs));
-            }
-        }
-        ExprNode::List { items } => {
-            for item in items {
-                refs.extend(signal_ref_paths(item, expand_outputs));
-            }
-        }
-        _ => {}
     }
     refs
 }

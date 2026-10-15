@@ -106,7 +106,11 @@ def build_model() -> tuple[fr.PyIrBuilder, BuilderEvidence]:
     # 普通输入没有替换值与流形约束，因此两项都是 None。
     assert x.default_value is None
     assert x.manifold is None
-    assert transpose.to_expr_dict()["expr"]["op"] == "transpose"
+    # 导出使用局部节点表；root 指向信号包装，expr 再指向转置算子。
+    graph = transpose.to_expr_dict()
+    nodes = graph["nodes"]
+    transpose_op = str(nodes[nodes[graph["root"]]["expr"]]["op"])
+    assert transpose_op == "transpose"
 
     # 反向算术运算符、向量切片、比较与矩阵乘法都会生成可编译表达式。
     # 下面这批输出把运算符重载的覆盖范围固定下来，书写方式与手写数学式一致。
@@ -237,7 +241,7 @@ def build_model() -> tuple[fr.PyIrBuilder, BuilderEvidence]:
         signal_dtype=x.dtype,
         signal_unit=x.unit,
         signal_description=x.description,
-        signal_transpose_op=str(transpose.to_expr_dict()["expr"]["op"]),
+        signal_transpose_op=transpose_op,
         configured_type_id=ConfiguredScale.type_id,
         system_fn_name=DefinitionProbe.fn.__name__,
     )

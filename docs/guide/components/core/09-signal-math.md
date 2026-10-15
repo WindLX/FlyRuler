@@ -52,7 +52,7 @@ print(values["Root::power"])  # 11
 | `unit`、`description` | 声明时附带的单位与说明；单位字符串不自动换算数值 |
 | `default_value`、`manifold` | 参数默认值的 JSON 文本、流形名；不适用时为 `None` |
 | `T` | 转置表达式，见下方线性代数 |
-| `to_expr_dict()` | 导出表达式树以便检查；不是数值求值入口 |
+| `to_expr_dict()` | 导出紧凑 DAG 文档（nodes/root 局部引用）以便检查；不是数值求值入口 |
 | `repr(signal)` | 显示 `Signal(完整路径)` 或 `Signal(<expr 算子名>)`，便于声明期调试 |
 | `hash(signal)` | 按端口路径或表达式 ID 哈希，可用作 `fr.dynamics({state: rhs})` 的键 |
 

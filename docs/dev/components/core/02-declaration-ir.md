@@ -51,7 +51,7 @@
 | --- | --- |
 | `rust/src/model/` | 实体与拓扑：`entity.rs`（块、端口、系统）、`topology.rs`、`path.rs`（路径格式）、`types.rs`（dtype、维度、流形、输出来源）、`ids.rs` |
 | `rust/src/ir/call.rs` | 用户算子定义、静态属性 schema 与调用需求收集 |
-| `rust/src/ir/expr.rs` | 表达式节点 `ExprNode` 与索引项 |
+| `rust/src/ir/expr.rs`、`dag.rs` | 共享表达式节点、索引项与紧凑拓扑引用文档 |
 | `rust/src/ir/interface.rs` | 块接口元数据（端口、维度、dtype） |
 | `rust/src/ir/port.rs`、`system.rs` | 端口与系统结构 |
 | `rust/src/ir/kind.rs` | IR 层语义枚举（`SignalKind`、`ResourceKind` 等） |
@@ -59,6 +59,10 @@
 | `rust/src/ffi/authoring.rs`、`builder.rs` | `PySignal`、`PyResource`、`PyBlockHandle`、`PySubsystemHandle` 与 `PyIrBuilder` |
 
 Python 不再持有第二份模型：`PyIrBuilder` 是 Rust 对象的句柄，声明结束后交给 `PyCompiler`。
+
+## 表达式复用保留共享
+
+信号内部的表达式体由不可变 `Arc<ExprNode>` 共享。重复使用中间 Signal 不深拷贝子图；分析、路径替换和元数据推断在各自查询范围内消重。表达式导出使用局部拓扑节点表，加载恢复共享体；后端继续访问同一只读节点接口。实际存储规模与预计展开工作量分别记录，详见[预算与阶段诊断](15-compilation-resources.md)。
 
 ## 资源与载荷
 

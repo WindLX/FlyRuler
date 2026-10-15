@@ -25,6 +25,7 @@
 | 完整路径 | path | 由根系统名、实例名与端口名组成的唯一标识，形如 `Root.plant::x` 或 `Root::position`。 | [声明式建模](concepts/modeling.md) |
 | 变量视图 | VariableView | 按完整路径读写初值、参数与运行期输入的对象。 | [编译与后端](concepts/compilation.md) |
 | 符号表达式 | symbolic expression | 声明期由信号构成的表达式，只有结构没有数值，不能用 Python 真值分支判断。 | [声明式建模](concepts/modeling.md) |
+| 表达式 DAG | expression DAG | 以有向无环依赖关系表示计算、允许多个操作数引用同一表达式体的符号图。 | [声明预算与编译诊断](components/core/10-compilation-resources.md) |
 
 ## 编译与后端
 

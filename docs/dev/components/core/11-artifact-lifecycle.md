@@ -15,13 +15,15 @@ Artifact 系统把声明、Rust plan、后端程序和可搬迁运行包分开�
 
 ## 阶段与内容键
 
-ArtifactStore 按 system → plan → program/backend 的依赖链组织目录。System 键由 schema v5 与规范化 SystemIR（含表达式）计算；plan 键进一步包含 plan schema v7、system 键和 Rust `_core` 扩展二进制指纹。Program 键包含 plan 键、backend 名、已知 backend 库版本、`dt`、integrator、SO(3) integrator、`prune_unused`，并对实际选入的 codegen Python 文件和 Jinja 模板计算文件指纹；CasADi 还将函数构建文件纳入指纹。
+ArtifactStore 按 system → plan → program/backend 的依赖链组织目录。System 键由 schema v5 与规范化 SystemIR（含表达式）计算；plan 键进一步包含 plan schema v8、system 键和 Rust `_core` 扩展二进制指纹。Program 键包含 plan 键、backend 名、已知 backend 库版本、`dt`、integrator、SO(3) integrator、`prune_unused`，并对实际选入的 codegen Python 文件和 Jinja 模板计算文件指纹；CasADi 还将函数构建文件纳入指纹。
 
 这套实现并不声称任意自定义 backend 实现会自动进入键：未识别的自定义 backend 库版本记为 `custom`，纳入的 lowering 文件集合也是内核明确选择的文件。自定义实现若会改变结果，应使用可区分的 backend 名或自行约束产物生命周期；不要把 `Backend` 名称误解为实现代码哈希。
 
-Native artifact 在 program 层之后依据目标、固定 batch size、线程数和 build type 等目标配置生成扩展；这些构建输入与可执行文件属于 native 实现身份。外层 artifact manifest schema v5 校验 kind、key、metadata、依赖及文件角色；plan metadata 自有 schema v7；序列化的 Rust CompiledPlan 还有其内部 envelope 版本。版本边界各自校验，不应手工拼接跨版本文件。
+Native artifact 在 program 层之后依据目标、固定 batch size、线程数和 build type 等目标配置生成扩展；这些构建输入与可执行文件属于 native 实现身份。外层 artifact manifest schema v5 校验 kind、key、metadata、依赖及文件角色；plan metadata 自有 schema v8；序列化的 Rust CompiledPlan 还有其内部 envelope 版本。版本边界各自校验，不应手工拼接跨版本文件。
 
 包含 `call` 时，数学定义和静态属性进入 SystemIR 内容键；所引用后端实现的 revision、能力和阶数声明，以及 core 的 `ops.py` 绑定实现指纹进入 program 键，继续影响 native 与项目键。无关注册不参与身份。Bundle 记录已编译模型绑定的算子要求快照，load 核对显式注册与 plan 节点；提供者代码不由 artifact 自动导入。改变实现修订后需重新 compile；旧 plan schema/envelope 由现有版本校验拒绝。
+
+表达式根采用 DAG v1 的拓扑节点表，system 规范化、inspection 与 Rust plan 序列化都保留局部引用，不展开共享子图。编号按结构生成，关键字排序，`expr_id` 在规范化时移除。Rust plan envelope 当前为 v10；旧计划需重新编译，声明 IR 的树形输入仍可读取。格式细节见[编译资源章节](15-compilation-resources.md)。
 
 ## 文件角色与资源
 
@@ -48,7 +50,7 @@ Store 对目标目录协调文件锁，写 JSON/bytes 采用临时文件替换�
 ## 关键结构与不变量
 
 - 键按依赖阶段构造；系统 IR、编译器二进制、lowering 文件、数值设置分别影响不同层身份。
-- Manifest schema v5、plan schema v7 和 Rust plan envelope 是不同版本边界。
+- Manifest schema v5、plan schema v8 和 Rust plan envelope 是不同版本边界。
 - `ArtifactFile` 角色是读写契约；manifest 中声明的文件必须存在且依赖图无环。
 - 大型 payload 由 Python 外置管理，Rust IR/plan 只承载引用和元数据。
 - 编译 store 的锁与原子文件发布保护同键并发；用户归档通过 staging 降低覆盖中断风险。

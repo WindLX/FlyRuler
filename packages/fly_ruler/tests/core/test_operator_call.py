@@ -108,11 +108,10 @@ def test_provider_compiles_caches_and_loads_each_backend(
         cached = compiler.compile(provider.SquareSystem.build("Root"), target=target)
     assert cached.artifact is not None and cached.artifact.cache_hit
     schema = json.loads(provider.SquareSystem.build("Root").to_json())
-    assert (
-        schema["blocks"]["Root.square"]["output_exprs"]["y"]["expr"]["call"][
-            "definition"
-        ]["id"]
-        == provider.DEFINITION.id
+    graph = schema["blocks"]["Root.square"]["output_exprs"]["y"]
+    assert any(
+        node.get("call", {}).get("definition", {}).get("id") == provider.DEFINITION.id
+        for node in graph["nodes"]
     )
     assert "factory" not in json.dumps(schema)
     assert artifact.metadata["operators"][0]["revision"] == "1"

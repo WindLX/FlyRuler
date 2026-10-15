@@ -22,7 +22,7 @@
 class BuildBudgetError(ValueError)
 ```
 
-Declaration expansion exceeds the configured build budget.
+声明表达式的预计展开工作量或深度超过配置预算。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:14`
 
@@ -34,15 +34,15 @@ Declaration expansion exceeds the configured build budget.
 class BuildLimits(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000)
 ```
 
-Budgets applied before cloning declaration expression operands.
+声明表达式的预计展开预算，与实际共享存储规模分开计量。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>max_expression_nodes</code> | <code>int</code> | <code>1000000</code> | Largest expanded expression, including wrappers. |
-| <code>max_expression_depth</code> | <code>int</code> | <code>512</code> | Largest expression-tree depth. |
-| <code>max_total_nodes</code> | <code>int</code> | <code>20000000</code> | Cumulative projected construction/copy work per build; counts repeated occurrences, not unique expression IDs or live bytes. |
+| <code>max_expression_nodes</code> | <code>int</code> | <code>1000000</code> | 单个表达式预计展开节点上限，包含信号包装。 |
+| <code>max_expression_depth</code> | <code>int</code> | <code>512</code> | 依赖深度上限，包含信号包装。 |
+| <code>max_total_nodes</code> | <code>int</code> | <code>20000000</code> | 每次构建累计预计展开工作量上限； 重复引用按出现次数计数，不等于实际 DAG 节点数或内存字节数。 |
 
 <a id="buildlimits-max_expression_nodes"></a>
 
@@ -52,7 +52,7 @@ Budgets applied before cloning declaration expression operands.
 max_expression_nodes: int = 1000000
 ```
 
-Maximum expanded nodes in one expression.
+单个表达式的预计展开节点上限。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/compilation.py:25`
 
@@ -64,7 +64,7 @@ Maximum expanded nodes in one expression.
 max_expression_depth: int = 512
 ```
 
-Maximum depth, including transparent signal wrappers.
+最大依赖深度，包含透明信号包装。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/compilation.py:27`
 
@@ -76,7 +76,7 @@ Maximum depth, including transparent signal wrappers.
 max_total_nodes: int = 20000000
 ```
 
-Maximum cumulative projected expansion/copy nodes per System.build().
+每次 System.build() 的累计预计展开节点上限。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/compilation.py:29`
 
@@ -100,13 +100,13 @@ def __init__(max_expression_nodes: int = 1000000, max_expression_depth: int = 51
 def build_limits(limits: BuildLimits) -> Generator[None]
 ```
 
-Apply declaration budgets to builds in this context, restoring on exit.
+为上下文中新启动的构建设置预算，退出时恢复外层策略。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>limits</code> | <code>BuildLimits</code> | <code>—</code> | Explicit limits; numerical model configuration is unchanged. |
+| <code>limits</code> | <code>BuildLimits</code> | <code>—</code> | 显式声明预算，不改变模型数值配置。 |
 
 **返回**
 
@@ -118,6 +118,6 @@ Apply declaration budgets to builds in this context, restoring on exit.
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>Generator[None]</code> | Nothing; call the existing <code>System.build</code> inside the context. |
+| <code>Generator[None]</code> | 无返回值；在上下文中调用原有 <code>System.build</code>。 |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/compilation.py:48`

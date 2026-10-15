@@ -12,7 +12,7 @@ use pyo3::types::{PyDict, PyList};
 use crate::{
     compiler::{layout::EffectLayout, plan::SlicePlan},
     ffi::runtime::{PyVariableRefPlan, PyVariableSpacePlan},
-    ir::{ExprNode, IndexItem, PortDecl, PortIr, SystemIr},
+    ir::{ExprNode, PortDecl, PortIr, SystemIr},
     model::path::{BLOCK_SEPARATOR, port_name, qualified_name, split_port_path},
 };
 
@@ -86,140 +86,12 @@ pub fn serde_json_to_py(value: &serde_json::Value, py: Python<'_>) -> PyResult<P
 // ExprNode → Python dict (bypassing JSON)
 // ---------------------------------------------------------------------------
 
-/// 把 `ExprNode` 表达式树递归转换为带 `kind` 标记的 Python 字典。
+/// 导出紧凑表达式文档，保留共享操作数的局部引用。
 pub fn expr_node_to_py(node: &ExprNode, py: Python<'_>) -> PyResult<Py<PyAny>> {
-    let dict = PyDict::new(py);
-    match node {
-        ExprNode::List { items } => {
-            dict.set_item("kind", "list")?;
-            let py_items_vals: Vec<Py<PyAny>> = items
-                .iter()
-                .map(|item| expr_node_to_py(item, py))
-                .collect::<Result<_, _>>()?;
-            let py_items = pyo3::types::PyList::new(py, &py_items_vals)?;
-            dict.set_item("items", py_items)?;
-        }
-        ExprNode::Index { items } => {
-            dict.set_item("kind", "index")?;
-            let py_items = pyo3::types::PyList::empty(py);
-            for item in items {
-                let selector = PyDict::new(py);
-                match item {
-                    IndexItem::Integer { value } => {
-                        selector.set_item("kind", "integer")?;
-                        selector.set_item("value", value)?;
-                    }
-                    IndexItem::Slice { start, stop, step } => {
-                        selector.set_item("kind", "slice")?;
-                        selector.set_item("start", start)?;
-                        selector.set_item("stop", stop)?;
-                        selector.set_item("step", step)?;
-                    }
-                }
-                py_items.append(selector)?;
-            }
-            dict.set_item("items", py_items)?;
-        }
-        ExprNode::Expr {
-            call,
-            op,
-            args,
-            kwargs,
-            shape,
-            dtype,
-            expr_id,
-        } => {
-            dict.set_item("kind", "expr")?;
-            dict.set_item("op", op)?;
-            if let Some(call) = call {
-                dict.set_item(
-                    "call",
-                    serde_json_to_py(
-                        &serde_json::to_value(call).map_err(|error| {
-                            pyo3::exceptions::PyValueError::new_err(error.to_string())
-                        })?,
-                        py,
-                    )?,
-                )?;
-            }
-            let py_args_vals: Vec<Py<PyAny>> = args
-                .iter()
-                .map(|arg| expr_node_to_py(arg, py))
-                .collect::<Result<_, _>>()?;
-            let py_args = pyo3::types::PyList::new(py, &py_args_vals)?;
-            dict.set_item("args", py_args)?;
-            let py_kwargs = PyDict::new(py);
-            for (k, v) in kwargs {
-                py_kwargs.set_item(k, expr_node_to_py(v, py)?)?;
-            }
-            dict.set_item("kwargs", py_kwargs)?;
-            if let Some(s) = shape {
-                dict.set_item("shape", s.to_vec())?;
-            }
-            if let Some(dt) = dtype {
-                dict.set_item("dtype", dt.to_string())?;
-            }
-            if let Some(id) = expr_id {
-                dict.set_item("expr_id", id)?;
-            }
-        }
-        ExprNode::Signal {
-            name,
-            path,
-            signal_kind,
-            dim,
-            dtype,
-            unit,
-            description,
-            expr,
-            expr_id,
-        } => {
-            dict.set_item("kind", "signal")?;
-            dict.set_item("name", name)?;
-            dict.set_item("path", path)?;
-            dict.set_item("signal_kind", signal_kind.to_string())?;
-            dict.set_item("dim", dim.to_vec())?;
-            dict.set_item("dtype", dtype.to_string())?;
-            dict.set_item("unit", unit)?;
-            dict.set_item("description", description)?;
-            if let Some(e) = expr {
-                dict.set_item("expr", expr_node_to_py(e, py)?)?;
-            }
-            if let Some(id) = expr_id {
-                dict.set_item("expr_id", id)?;
-            }
-        }
-        ExprNode::Literal {
-            dtype,
-            shape,
-            value,
-        } => {
-            dict.set_item("kind", "literal")?;
-            dict.set_item("dtype", dtype.to_string())?;
-            dict.set_item("shape", shape.to_vec())?;
-            dict.set_item("value", serde_json_to_py(value, py)?)?;
-        }
-        ExprNode::Resource {
-            path,
-            name,
-            resource_kind,
-            output_dim,
-        } => {
-            dict.set_item("kind", "resource")?;
-            dict.set_item("path", path)?;
-            dict.set_item("name", name)?;
-            dict.set_item("resource_kind", resource_kind.to_string())?;
-            if let Some(dim) = output_dim {
-                dict.set_item("output_dim", dim.to_vec())?;
-            }
-        }
-    }
-    Ok(dict.into())
+    let value = serde_json::to_value(node)
+        .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
+    serde_json_to_py(&value, py)
 }
-
-// ---------------------------------------------------------------------------
-// PortDecl / PortIr → Python dict
-// ---------------------------------------------------------------------------
 
 /// 把 `PortDecl` 声明转成 Python 字典，SO(3) 流形额外给出表示形式。
 pub fn port_decl_to_py_dict<'a>(port: &PortDecl, py: Python<'a>) -> PyResult<Bound<'a, PyDict>> {

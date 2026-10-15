@@ -10,6 +10,7 @@ pub mod analysis;
 pub mod budget;
 /// 用户纯函数调用的数学契约。
 pub mod call;
+mod dag;
 /// 表达式节点 `ExprNode` 与索引项。
 pub mod expr;
 /// 块接口元数据类型（端口、维度、dtype）。

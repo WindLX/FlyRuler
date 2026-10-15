@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use pyo3::prelude::*;
@@ -331,7 +332,7 @@ fn make_expr_signal(
         dtype: resolved_dtype,
         unit: String::new(),
         description: String::new(),
-        expr: Some(Box::new(expr)),
+        expr: Some(Arc::new(expr)),
         tree_size,
         expr_id: Some(expr_id),
         default_value: None,
@@ -350,7 +351,7 @@ pub struct PySignal {
     dtype: DType,
     unit: String,
     description: String,
-    expr: Option<Box<ExprNode>>,
+    expr: Option<Arc<ExprNode>>,
     tree_size: ExpressionSize,
     expr_id: Option<String>,
     default_value: Option<Value>,
@@ -654,7 +655,7 @@ impl PySignal {
         dtype: DType,
         unit: String,
         description: String,
-        expr: Option<Box<ExprNode>>,
+        expr: Option<Arc<ExprNode>>,
         expr_id: Option<String>,
         manifold: Option<Manifold>,
         default_value: Option<Value>,
@@ -1143,7 +1144,7 @@ pub fn operator_call(
         dtype: meta.dtype,
         unit: String::new(),
         description: String::new(),
-        expr: Some(Box::new(ExprNode::Expr {
+        expr: Some(Arc::new(ExprNode::Expr {
             op: "call".into(),
             args,
             kwargs: HashMap::new(),

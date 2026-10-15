@@ -39,6 +39,36 @@ pub struct SystemIr {
 }
 
 impl SystemIr {
+    /// 统计实际存储节点；小型信号包装分别计数，共享表达式体跨根只计一次。
+    pub fn stored_expression_nodes(&self) -> usize {
+        fn collect(ir: &SystemIr, seen: &mut std::collections::HashSet<usize>) {
+            for block in ir.blocks.values() {
+                for expressions in [
+                    &block.output_exprs,
+                    &block.dynamics,
+                    &block.next_step,
+                    &block.constraints,
+                    &block.effects,
+                ] {
+                    for root in expressions.values() {
+                        seen.extend(root.walk().map(|n| n as *const ExprNode as usize));
+                    }
+                }
+            }
+            for port in ir.system_inputs.iter().chain(&ir.system_outputs) {
+                if let Some(root) = &port.expr {
+                    seen.extend(root.walk().map(|n| n as *const ExprNode as usize));
+                }
+            }
+            for subsystem in ir.subsystems.values() {
+                collect(subsystem, seen);
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        collect(self, &mut seen);
+        seen.len()
+    }
+
     /// 检查该 IR 是否包含任何嵌套子系统。
     pub fn has_subsystems(&self) -> bool {
         !self.subsystems.is_empty()

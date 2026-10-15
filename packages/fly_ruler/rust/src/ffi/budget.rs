@@ -1,4 +1,5 @@
-//! Thread-local declaration budget, separate from the mutably borrowed IR builder.
+//! 声明预算的线程局部上下文，与构建器的可变借用分离。
+
 use crate::ir::budget::ExpressionSize;
 use pyo3::prelude::*;
 use std::cell::RefCell;

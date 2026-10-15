@@ -7,6 +7,7 @@
 //! 后端代码生成消费的类型化程序。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +25,7 @@ pub struct JacobianPlan {
 }
 
 struct Expander<'a> {
+    memo: HashMap<usize, ExprNode>,
     signals: &'a crate::ir::IrSignalIndex,
     connections: &'a HashMap<String, String>,
     outputs: &'a HashMap<String, &'a ExprNode>,
@@ -120,7 +122,11 @@ impl<'a> Expander<'a> {
     }
 
     fn expand_node(&mut self, node: &ExprNode) -> FlyRulerResult<ExprNode> {
-        Ok(match node {
+        let key = node as *const ExprNode as usize;
+        if let Some(result) = self.memo.get(&key) {
+            return Ok(result.clone());
+        }
+        let result = match node {
             ExprNode::Signal {
                 path, signal_kind, ..
             } if signal_kind.is_physical() => self.expand_signal(path)?,
@@ -144,7 +150,7 @@ impl<'a> Expander<'a> {
                 description: description.clone(),
                 expr: expr
                     .as_deref()
-                    .map(|inner| self.expand_node(inner).map(Box::new))
+                    .map(|inner| self.expand_node(inner).map(Arc::new))
                     .transpose()?,
                 expr_id: expr_id.clone(),
             },
@@ -178,7 +184,9 @@ impl<'a> Expander<'a> {
                     .collect::<FlyRulerResult<Vec<_>>>()?,
             },
             other => other.clone(),
-        })
+        };
+        self.memo.insert(key, result.clone());
+        Ok(result)
     }
 }
 
@@ -216,6 +224,7 @@ pub(crate) fn prepare_jacobian_queries(ir: &mut SystemIr) -> FlyRulerResult<Vec<
             }
         }
         let mut expander = Expander {
+            memo: HashMap::new(),
             signals: &signals,
             connections: &connections,
             outputs: &outputs,

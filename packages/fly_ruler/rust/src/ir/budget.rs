@@ -1,7 +1,10 @@
-//! Declaration expansion accounting; counts tree occurrences, not logical IDs.
+//! 声明期预计展开规模：按引用次数组合成本，不枚举虚拟展开树。
+
+use std::collections::HashMap;
+
 use super::ExprNode;
 
-/// Cached size of a signal including its transparent expression wrapper.
+/// 包含透明信号包装的预计节点数和依赖深度。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ExpressionSize {
     pub nodes: usize,
@@ -11,7 +14,7 @@ pub struct ExpressionSize {
 impl ExpressionSize {
     pub const LEAF: Self = Self { nodes: 1, depth: 1 };
 
-    /// Saturation prevents overflowing the estimate from bypassing a limit.
+    /// 合并子节点成本；饱和运算防止整数溢出绕过预算。
     pub fn parent(children: impl IntoIterator<Item = Self>, overhead: usize) -> Self {
         let mut result = Self {
             nodes: overhead,
@@ -24,31 +27,46 @@ impl ExpressionSize {
         result
     }
 
-    /// Used at existing IR/port boundaries, never to recount an operand in an operation.
+    /// 在 IR 与端口边界计算预计成本；普通算子直接复用信号缓存。
+    ///
+    /// 每个共享节点只求值一次，父节点再按引用次数累加缓存结果。
     pub fn from_node(node: &ExprNode) -> Self {
-        let mut result = Self::default();
-        let mut pending = vec![(node, 1)];
-        while let Some((node, depth)) = pending.pop() {
-            result.nodes = result.nodes.saturating_add(1);
-            result.depth = result.depth.max(depth);
-            match node {
-                ExprNode::Expr { args, kwargs, .. } => {
-                    pending.extend(args.iter().chain(kwargs.values()).map(|n| (n, depth + 1)));
-                }
+        let mut sizes = HashMap::<usize, Self>::new();
+        let mut pending = vec![(node, false)];
+        while let Some((node, ready)) = pending.pop() {
+            let key = node as *const ExprNode as usize;
+            if sizes.contains_key(&key) {
+                continue;
+            }
+            let children: Vec<&ExprNode> = match node {
+                ExprNode::Expr { args, kwargs, .. } => args.iter().chain(kwargs.values()).collect(),
+                ExprNode::List { items } => items.iter().collect(),
                 ExprNode::Signal {
                     expr: Some(expr), ..
-                } => pending.push((expr, depth + 1)),
-                ExprNode::List { items } => pending.extend(items.iter().map(|n| (n, depth + 1))),
-                _ => {}
+                } => vec![expr],
+                _ => vec![],
+            };
+            if !ready {
+                pending.push((node, true));
+                pending.extend(children.into_iter().map(|child| (child, false)));
+            } else {
+                let size = Self::parent(
+                    children
+                        .into_iter()
+                        .map(|child| sizes[&(child as *const ExprNode as usize)]),
+                    1,
+                );
+                sizes.insert(key, size);
             }
         }
-        result
+        sizes[&(node as *const ExprNode as usize)]
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::ExpressionSize;
+
     #[test]
     fn shared_operands_count_each_expanded_occurrence() {
         let value = ExpressionSize {
@@ -59,6 +77,7 @@ mod tests {
         assert_eq!(result.nodes, 202);
         assert_eq!(result.depth, 7);
     }
+
     #[test]
     fn huge_expansions_saturate_instead_of_wrapping() {
         let result = ExpressionSize::parent(
