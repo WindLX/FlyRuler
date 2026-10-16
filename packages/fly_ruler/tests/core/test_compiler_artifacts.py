@@ -745,8 +745,8 @@ def test_cache_and_bundle_prepare_assets_and_source_once(tmp_path: Path) -> None
             )
             for name in ("PayloadRegistry.collect", "ModelDescription.from_plan")
         }
-        # Archive preparation collects inspection assets once; the original backend
-        # restore contract collects parameters and resources for its module namespace.
-        assert calls["PayloadRegistry.collect"] == 3
+        # Archive inspection and backend restoration each collect one unified
+        # manifest, instead of scanning parameters and resources separately.
+        assert calls["PayloadRegistry.collect"] == 2
         assert calls["ModelDescription.from_plan"] == 1
         np.testing.assert_allclose(restored.p.default(), model.p.default())

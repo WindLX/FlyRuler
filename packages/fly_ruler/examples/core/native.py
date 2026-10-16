@@ -40,6 +40,48 @@ def DampedSystem() -> None:
     fr.export(position=plant.position)
 
 
+@fr.block
+def ResourceLookup() -> None:
+    """固定多通道表用于展示资源部署；查询仍是普通输入。"""
+    q = fr.input("q", 1)
+    nodes = np.linspace(0, 1, 26)
+    values = np.sin(nodes[:, None] + np.arange(64)[None, :] * 0.1)
+    table = fr.resource.interpolator("table", [nodes], values)
+    fr.output("value", table(q))
+
+
+@fr.system
+def ResourceSystem() -> None:
+    """同一个声明可外置加载，也可无旁路文件部署。"""
+    q = fr.input("q", 1)
+    lookup = ResourceLookup("lookup")
+    q >> lookup.q
+    fr.export(value=lookup.value)
+
+
+def run_resource_modes(compiler: fr.Compiler) -> None:
+    """两种部署共用数学；输入和模型求值入口不增加资源参数。"""
+    reference = compiler.compile(
+        ResourceSystem.build("Resources"), target=fr.targets.casadi
+    )
+    q = np.array([0.41])
+    empty = np.empty(0)
+    expected = reference.to_numpy(
+        reference.continuous_fn(0.0, empty, empty, q, empty).y
+    ).reshape(-1)
+    # #region native-resources
+    # 外置模式初始化时由 C++ 加载 NPZ；内嵌模式直接读取链接后的只读数据。
+    for target in (
+        fr.targets.NativeTarget(resource_mode="external_npz"),
+        fr.targets.NativeTarget(resource_mode="embedded"),
+    ):
+        model = compiler.convert(reference, target=target)
+        actual = model.continuous_fn(0.0, empty, empty, q, empty).y
+        np.testing.assert_allclose(actual, expected)
+        print(f"resources: {target.resource_mode}; first channel={actual[0]:.8f}")
+    # #endregion native-resources
+
+
 def run(output: Path) -> None:
     """编译 CasADi 基准，再生成 scalar 和 batch native artifact。"""
     # 先用 CasADi 目标得到参考模型，native 转换以它为输入。
@@ -123,7 +165,11 @@ def run(output: Path) -> None:
     # 批量目标一次算 4 个样本，num_threads=2 控制运行线程，build 复用编译设置。
     batch_size = 4
     batch_target = fr.targets.NativeBatchTarget(
-        batch_size=batch_size, num_threads=2, build_type="Release", build=native_build
+        batch_size=batch_size,
+        num_threads=2,
+        build_type="Release",
+        build=native_build,
+        resource_mode="external_npz",
     )
     batch = compiler.convert(model, target=batch_target)
     assert isinstance(batch, BatchModel)
@@ -198,9 +244,15 @@ def main() -> None:
     if args.output is not None:
         args.output.mkdir(parents=True, exist_ok=True)
         run(args.output)
+        run_resource_modes(
+            fr.Compiler(fr.CompilerSpec(artifact_dir=args.output / "cache"))
+        )
         return
     with TemporaryDirectory(prefix="flyruler-native-example-") as directory:
         run(Path(directory))
+        run_resource_modes(
+            fr.Compiler(fr.CompilerSpec(artifact_dir=Path(directory) / "cache"))
+        )
 
 
 if __name__ == "__main__":

@@ -13,6 +13,30 @@ from fly_ruler_core.progress import _CompilationReporter
 from fly_ruler_core.targets import NativeTarget
 
 
+def test_msvc_version_probe_uses_help_not_gnu_flag(monkeypatch):
+    from fly_ruler_core.targets import NativeBuildOptions
+
+    calls = []
+    monkeypatch.setattr(builder.shutil, "which", lambda name: name)
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(
+            command, 0, stdout="tool version\n", stderr=""
+        )
+
+    monkeypatch.setattr(builder.subprocess, "run", run)
+    builder.native_toolchain_info(
+        NativeBuildOptions(
+            cmake_defines={
+                "CMAKE_C_COMPILER": "cl.exe",
+                "CMAKE_CXX_COMPILER": "cl.exe",
+            }
+        )
+    )
+    assert calls == [["cmake", "--version"], ["cl.exe", "/?"], ["cl.exe", "/?"]]
+
+
 def test_build_native_module_uses_current_python(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

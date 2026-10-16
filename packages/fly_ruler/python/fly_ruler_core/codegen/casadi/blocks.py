@@ -256,6 +256,7 @@ class BlockCompilation:
     """
 
     options: CasadiOptions
+    native_resources: bool = False
     _decisions: dict[str, BlockDecision] = field(default_factory=dict, init=False)
 
     def validate_paths(self, block_paths: Sequence[str]) -> None:
@@ -355,6 +356,7 @@ class BlockCompilation:
             block_inline=decision.mode == "mx"
             or decision.cost is None
             or decision.cost <= _INLINE_SX_COST,
+            native_resources=self.native_resources,
         )
 
         return RenderedBlock(source, tuple(initializers))

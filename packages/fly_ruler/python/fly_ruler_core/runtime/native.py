@@ -23,6 +23,7 @@ from .model import ModelDescription
 
 
 class _NativeModule(Protocol):
+    def _initialize_resources(self, path: str) -> None: ...
     def continuous_fn(
         self, t: NumpyArray, x: NumpyArray, xd: NumpyArray, u: NumpyArray, p: NumpyArray
     ) -> tuple[NumpyArray, NumpyArray, NumpyArray, NumpyArray]: ...
@@ -52,6 +53,8 @@ def load_native_functions(
     *,
     batch_size: int | None,
     default_p_fn: DefaultPFn[CasadiDMArray] | DefaultPFn[NumpyArray] | None = None,
+    resource_abi: int = 0,
+    resource_path: Path | None = None,
 ) -> RuntimeFunctions[NumpyArray]:
     suffix = next(
         (
@@ -69,9 +72,22 @@ def load_native_functions(
     module_spec = importlib.util.spec_from_file_location(module_name, path)
     if module_spec is None or module_spec.loader is None:
         raise RuntimeError(f"Failed to load native module from {path}")
-    module = importlib.util.module_from_spec(module_spec)
-    sys.modules[module_name] = module
-    module_spec.loader.exec_module(module)
+    if resource_abi not in (0, 1):
+        raise ValueError(f"Unsupported native resource ABI: {resource_abi}")
+    module = sys.modules.get(module_name)
+    if module is None:
+        module = importlib.util.module_from_spec(module_spec)
+        sys.modules[module_name] = module
+        try:
+            module_spec.loader.exec_module(module)
+            native = cast(_NativeModule, module)
+            if resource_abi == 1:
+                native._initialize_resources(
+                    "" if resource_path is None else str(resource_path)
+                )
+        except (RuntimeError, ValueError, OSError):
+            del sys.modules[module_name]
+            raise
     native = cast(_NativeModule, module)
 
     dimensions = description.spaces

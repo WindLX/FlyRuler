@@ -269,7 +269,7 @@ def test_native_cache_fingerprint_includes_actual_codegen_files(tmp_path):
 
 
 def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
-    """持久图继续 AD，native 和独立 C 实际消费模板内核。"""
+    """持久图继续 AD；独立旧模板与 native 资源输入分别数值对拍。"""
     from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
 
     grids = [g[[0, 1, -2, -1]] for g in grids_for(4)]
@@ -332,7 +332,9 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
     generated = "\n".join(
         path.read_text() for path in sorted((native_sources / "units").glob("*.c"))
     )
-    assert "fr_coef" in generated
+    assert "fr_coef" not in generated
+    assert fr.ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in native.artifact.files
+    assert fr.ArtifactFile.NATIVE_RESOURCES in native.artifact.files
     compiler.save(native, output_dir=tmp_path / "native")
     shutil.move(tmp_path / "native", tmp_path / "moved_native")
     shutil.rmtree(tmp_path / "cache")
@@ -372,7 +374,8 @@ def test_cubic_cpp_export_embeds_kernel(tmp_path):
         path.read_text()
         for path in sorted((project.output_dir / "generated" / "units").glob("*.c"))
     )
-    assert "fr_coef" in source
+    assert "fr_coef" not in source
+    assert (project.output_dir / "resources" / "native_resources.npz").is_file()
     assert "fly_ruler_cubic_" not in source
     build = tmp_path / "cpp_build"
     subprocess.run(

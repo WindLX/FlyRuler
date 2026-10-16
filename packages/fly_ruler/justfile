@@ -125,6 +125,11 @@ _build-dev:
 _verify-wheel wheel:
     {{run}} python tests/release/verify_wheel.py {{quote(absolute_path(wheel))}} --profile local --python 3.12 --installer uv
 
+# Windows Docker daemon：源码 wheel + MSVC native 两种资源模式的离线验收。
+# Linux 客户端可连接远端 Windows context；Linux daemon 明确拒绝。
+test-msvc-docker output="../../results-msvc":
+    {{run}} python tests/release/verify_msvc.py --output {{quote(absolute_path(output))}}
+
 # 校验 PyTorch 公共接口及其集成范围；先运行 setup torch。
 check-torch:
     {{run}} ruff check python/fly_ruler_core python/fly_ruler_std tests/core/test_torch* tests/std/runtime/test_torch*

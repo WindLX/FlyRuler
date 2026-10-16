@@ -157,6 +157,8 @@ def render_resources(
         )
 
         if channel_order is not None:
+            # 在生成模块初始化时对所有节点统一预排，查询函数直接产出 CSC 系数。
+            # 不回写原 payload，也不在每次 table(q) 后重新排列动态长向量。
             values_expr = (
                 f"np.asarray({values_expr}).reshape({(*grid_shape, n_out)!r})"
                 f"[..., {channel_order}]"

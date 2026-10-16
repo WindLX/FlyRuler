@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+
 from .._core import PySignal, expr
 from ..basic import Dimension, DType
 
@@ -90,6 +92,12 @@ def infer_dim(value: object) -> tuple[int, ...]:
         return normalize_dim(dims or (1,))
 
     if isinstance(value, list | tuple):
+        try:
+            array = np.asarray(value)
+        except (TypeError, ValueError):
+            return infer_sequence_dim(value)
+        if array.dtype.kind in "biufc":
+            return normalize_dim(tuple(array.shape) or (1,))
         return infer_sequence_dim(value)
 
     return (1,)

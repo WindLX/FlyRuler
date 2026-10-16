@@ -14,6 +14,11 @@ px4_add_module(
         third_party/casadi/include
     EXTERNAL
 )
+{% if HAS_RESOURCES|default(false) %}
+set(FR_RESOURCE_MODE {{ RESOURCE_MODE }})
+include(resources/resources.cmake)
+flyruler_resources(modules__{{ MODULE_NAME }})
+{% endif %}
 
 if(NOT DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
   set_target_properties(modules__{{ MODULE_NAME }} PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE)

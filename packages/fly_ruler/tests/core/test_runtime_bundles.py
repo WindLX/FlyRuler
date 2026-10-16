@@ -124,6 +124,8 @@ def test_native_bundle_has_no_casadi_restore_dependency(
         ArtifactFile.LAYOUT,
         ArtifactFile.ASSETS,
         ArtifactFile.NATIVE_MODULE,
+        ArtifactFile.NATIVE_RESOURCES,
+        ArtifactFile.NATIVE_RESOURCE_DESCRIPTION,
     }
     relocated = tmp_path / "relocated"
     artifact.path.rename(relocated)

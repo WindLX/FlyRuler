@@ -77,6 +77,9 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
     assert "const casadi_real* arg[5]" not in wrapper
     assert set(manifest["files"]) == {
         "native_module",
+        "native_resources",
+        "native_resource_description",
+        "native_resource_build",
         "generated_c_source",
         "generated_c_units",
         "generated_c_header",

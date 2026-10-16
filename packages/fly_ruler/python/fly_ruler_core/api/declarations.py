@@ -14,8 +14,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Literal
 
-import numpy as np
-
 from .._core import (
     PySignal,
     _fr_connect,
@@ -34,43 +32,12 @@ from .._core import (
     expr,
 )
 from ..basic import Dimension, DType, ManifoldType
-from ..payloads import PAYLOADS
+from ..payloads import PAYLOADS, normalize_default
 from .shape import DeclValue, as_signal, infer_dim, infer_dtype, normalize_dim
 
 # ---------------------------------------------------------------------------
 # 端口声明
 # ---------------------------------------------------------------------------
-
-
-def _externalize_state_default(
-    value: DeclValue | None,
-    *,
-    name: str,
-    path: str,
-    dim: tuple[int, ...],
-    kind: str,
-) -> object | None:
-    """校验状态初值形状并按参数默认值相同的载荷边界保存。"""
-    if value is None:
-        return None
-    if isinstance(value, PySignal):
-        raise TypeError(f"fr.{name} default must be a numeric constant, not a Signal")
-    try:
-        array = np.asarray(value)
-    except (TypeError, ValueError) as error:
-        raise TypeError(
-            f"fr.{name} default must be a regular numeric array without ragged shapes"
-        ) from error
-    if array.dtype.kind not in "biuf":
-        raise TypeError(f"fr.{name} default must contain numeric values")
-    if array.ndim > 2:
-        raise TypeError("state defaults support only scalar/vector/matrix values")
-    value_dim = tuple(int(size) for size in array.shape) or (1,)
-    if value_dim != dim:
-        raise ValueError(
-            f"fr.{name} default for {path!r} has shape {value_dim}, expected {dim}"
-        )
-    return PAYLOADS.externalize(value, kind=kind, path=path, role="default")
 
 
 def input(
@@ -121,18 +88,23 @@ def state(
 
     Returns:
         PySignal: 作为 `fr.dynamics` 键与表达式的状态信号。
+
+    Note:
+        矩阵状态不提供 sparse 声明或返回信号的稀疏结构设置接口。
+        default 只定义初值，其中的零不定义结构零；载荷托管不改变此语义。
     """
     normalized_dim = normalize_dim(dim)
     builder = _get_current_builder()
     block_path = builder.scope_path
     path = f"{block_path}::{name}"
-    stored_default = _externalize_state_default(
-        default,
-        name="state",
-        path=path,
-        dim=normalized_dim,
-        kind="state",
+    if default is not None:
+        default, normalized_dim = normalize_default(
+            default, declaration="fr.state", dim=normalized_dim
+        )
+    stored_default = PAYLOADS.externalize(
+        default, kind="state", path=path, role="default"
     )
+
     return _fr_state(
         name,
         normalized_dim,
@@ -165,18 +137,23 @@ def dstate(
 
     Returns:
         PySignal: 作为 `fr.next_step` 键与表达式的离散状态信号。
+
+    Note:
+        矩阵状态不提供 sparse 声明或返回信号的稀疏结构设置接口。
+        default 只定义初值，其中的零不定义结构零；载荷托管不改变此语义。
     """
     normalized_dim = normalize_dim(dim)
     builder = _get_current_builder()
     block_path = builder.scope_path
     path = f"{block_path}::{name}"
-    stored_default = _externalize_state_default(
-        default,
-        name="dstate",
-        path=path,
-        dim=normalized_dim,
-        kind="dstate",
+    if default is not None:
+        default, normalized_dim = normalize_default(
+            default, declaration="fr.dstate", dim=normalized_dim
+        )
+    stored_default = PAYLOADS.externalize(
+        default, kind="dstate", path=path, role="default"
     )
+
     return _fr_dstate(
         name,
         normalized_dim,
@@ -201,7 +178,7 @@ def param(
     Args:
         name: 参数名称，在同一块内唯一。
         dim: 参数维度；省略时从 `default` 推断，默认 `None`。
-        default: 参数默认值；与 `dim` 至少提供一个，默认 `None`。
+        default: 数值默认值；与 `dim` 至少提供一个，显式维度必须匹配其形状。
         dtype: 数据类型，默认 `"Float"`。
         unit: 单位文本，默认空字符串。
         description: 说明文本，默认空字符串。
@@ -210,23 +187,24 @@ def param(
         PySignal: 引用该参数的信号。
 
     Raises:
-        TypeError: `dim` 与 `default` 同时省略时抛出。
+        TypeError: 缺少维度与默认值，或默认值不是规则的标量/向量/矩阵数值。
+        ValueError: 默认值形状与显式 `dim` 不匹配。
+
+    Note:
+        矩阵参数不提供 sparse 声明或返回信号的稀疏结构设置接口。
+        default 只定义默认数值，其中的零不定义结构零；载荷托管不改变此语义。
     """
-    if dim is None:
-        if default is None:
-            msg = "fr.param requires either dim or default to infer dimension"
-            raise TypeError(msg)
-        dim = infer_dim(default)
-    else:
-        dim = normalize_dim(dim)
+    dim = normalize_dim(dim) if dim is not None else None
+    if default is not None:
+        default, dim = normalize_default(default, declaration="fr.param", dim=dim)
+    elif dim is None:
+        raise TypeError("fr.param requires either dim or default to infer dimension")
 
     builder = _get_current_builder()
     block_path = builder.scope_path
     path = f"{block_path}::{name}"
-    stored_default = (
-        PAYLOADS.externalize(default, kind="param", path=path, role="default")
-        if default is not None
-        else None
+    stored_default = PAYLOADS.externalize(
+        default, kind="param", path=path, role="default"
     )
 
     return _fr_param(

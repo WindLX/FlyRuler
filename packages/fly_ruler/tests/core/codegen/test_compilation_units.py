@@ -29,6 +29,56 @@ from ..scenarios import (
 from .compiler_support import compile_c
 
 
+@pytest.mark.parametrize("parameter_count", [0, 128])
+def test_resource_abi_does_not_emit_arena_sized_default_zeros(
+    parameter_count, tmp_path
+):
+    q = ca.MX.sym("q")
+    resources = ca.MX.sym("native_resources", 8192)
+    parameters = ca.MX.sym("p", parameter_count)
+    value = q**3 * resources[0]
+    if parameter_count:
+        value += ca.dot(parameters[:2], resources[:2]) + parameters[-1]
+    leaf = ca.Function(
+        "resource_leaf",
+        [q, resources, parameters],
+        [value],
+        {"never_inline": True, "is_diff_in": [True, False, True]},
+    )
+    value = leaf(q, resources, parameters)
+    evaluate = ca.Function(
+        "resource_eval",
+        [q, resources, parameters],
+        [value, ca.jacobian(value, q), ca.jacobian(ca.jacobian(value, q), q)],
+    )
+    plan = emit_c_units([evaluate], tmp_path, resource_abi_version=1)
+    data = [d for unit in plan.units for d in unit.definitions if d.kind == "data"]
+    zeros = [d for d in data if d.name == "casadi_zeros"]
+    assert not zeros or f"[{parameter_count}]".encode() in zeros[0].declaration
+    consumer = tmp_path / "consumer.cpp"
+    consumer.write_text(
+        '#include "combined.h"\n#include <vector>\n'
+        "int main() {\n"
+        "double q=2., resources[8192]={2., 3.}, y=0., jac=0., hess=0.;\n"
+        "const casadi_real* arg[resource_eval_SZ_ARG]={&q, resources, nullptr};\n"
+        "casadi_real* res[resource_eval_SZ_RES]={&y, &jac, &hess};\n"
+        "std::vector<casadi_int> iw(resource_eval_SZ_IW);\n"
+        "std::vector<casadi_real> w(resource_eval_SZ_W);\n"
+        "if (resource_eval(arg,res,iw.data(),w.data(),0) || "
+        "y!=16. || jac!=24. || hess!=24.) "
+        "return 1;\n"
+        "arg[1]=nullptr;\n"
+        "return resource_eval(arg,res,iw.data(),w.data(),0)==0 ? 2 : 0;\n}\n"
+    )
+    build = compile_c(
+        tmp_path,
+        [tmp_path / source for source in plan.sources],
+        name="resource_default",
+        consumer=consumer,
+    )
+    subprocess.run([str(build.executable)], check=True)
+
+
 @pytest.mark.parametrize("symbol", ["SX", "MX"])
 def test_shared_table_and_all_ad_in_separate_c_units(symbol, tmp_path):
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(

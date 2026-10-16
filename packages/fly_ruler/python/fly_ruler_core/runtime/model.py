@@ -28,6 +28,7 @@ from ..backend_spec import Backend, RuntimeOps
 from ..basic import SO3Integrator
 from ..casadi_options import CasadiOptions
 from ..codegen.casadi.blocks import BlockDecision
+from ..payloads import PAYLOADS
 from ..progress import CompilationReport
 from .backend import (
     BuildValue,
@@ -66,19 +67,9 @@ def _resolve_state_defaults(
     """把计划中的状态默认值和载荷引用恢复为宿主 NumPy 数组。"""
     resolved: dict[str, NumpyArray] = {}
     for path, value in defaults.items():
-        if (
-            isinstance(value, Mapping)
-            and value.get("__flyruler_payload__") == "external_array"
-        ):
-            asset_key = value.get("asset_key")
-            if not isinstance(asset_key, str):
-                raise ValueError(f"state default payload for {path!r} has no asset key")
-            if asset_key not in assets:
-                raise KeyError(
-                    f"state default payload {asset_key!r} for {path!r} is missing"
-                )
-            value = assets[asset_key]
-        resolved[path] = np.asarray(value, dtype=np.float64)
+        resolved[path] = np.asarray(
+            PAYLOADS.resolve(value, assets=assets), dtype=np.float64
+        )
     return resolved
 
 
@@ -248,7 +239,10 @@ class ModelInspection:
     def __post_init__(self) -> None:
         object.__setattr__(self, "system_ir", MappingProxyType(dict(self.system_ir)))
         object.__setattr__(self, "sources", MappingProxyType(dict(self.sources)))
-        object.__setattr__(self, "assets", MappingProxyType(dict(self.assets)))
+        from ..payloads import _NativePayloads
+
+        if not isinstance(self.assets, _NativePayloads):
+            object.__setattr__(self, "assets", MappingProxyType(dict(self.assets)))
         object.__setattr__(
             self, "runtime_files", MappingProxyType(dict(self.runtime_files))
         )

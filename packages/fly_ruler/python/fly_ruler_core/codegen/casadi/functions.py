@@ -211,6 +211,7 @@ def casadi_function_set(
     *,
     trace: CasadiTraceFunctions,
     share_cubic_axes: bool = False,
+    resource_input: ca.MX | None = None,
 ) -> CasadiFunctionSet:
     sizes = description.spaces
     inputs = [ca.MX.sym("t", 1)] + [
@@ -221,26 +222,43 @@ def casadi_function_set(
     trace_functions = cast(RuntimeFunctions[CasadiArray], functions)
     if trace_functions.constrain_fn is None:
         raise RuntimeError("CasADi programs require a constraint function")
-    options = {"cse": share_cubic_axes, "never_inline": True}
     names = ["t", "x", "xd", "u", "p"]
+    resources = [] if resource_input is None else [resource_input]
+    internal_inputs = [*inputs, *resources]
+    internal_names = [*names, *(["native_resources"] if resources else [])]
+    # Fixed assets are dependencies, not differentiation variables. This also
+    # prevents AD kernels from allocating arena-sized resource tangent inputs.
+    differentiable: dict[str, bool | list[bool]] = (
+        {"is_diff_in": [True] * 5 + [False]} if resources else {}
+    )
+    assembly_options: dict[str, bool | list[bool]] = {
+        "cse": share_cubic_axes,
+        **differentiable,
+    }
+    options: dict[str, bool | list[bool]] = {**assembly_options, "never_inline": True}
+    flow_options: dict[str, bool | list[bool]] = {
+        "cse": share_cubic_axes,
+        "never_inline": True,
+        **({"is_diff_in": [True] * 6 + [False]} if resources else {}),
+    }
     # 只在资源、RHS 和积分体上保留调用。最外层四输出装配允许 SX 调用方
     # 消除未消费的输出，避免高阶 AD 连带计算无用的观测 Jacobian。
     continuous = ca.Function(
         "continuous_fn",
-        inputs,
+        internal_inputs,
         [
             ca.densify(cast(ca.MX, v))
             for v in trace_functions.continuous_fn(t, x, xd, u, p)
         ],
-        names,
+        internal_names,
         ["xdot", "xd_next", "y", "effects"],
-        {"cse": share_cubic_axes},
+        assembly_options,
     )
     constrain = ca.Function(
         "constrain_fn",
-        inputs,
+        internal_inputs,
         [ca.densify(cast(ca.MX, trace_functions.constrain_fn(t, x, xd, u, p)))],
-        names,
+        internal_names,
         ["x_constrained"],
         options,
     )
@@ -248,43 +266,53 @@ def casadi_function_set(
     # 该闭包来自 dynamics slice，不包含传感器观测与历史提交。
     dynamics = ca.Function(
         "dynamics_fn",
-        inputs,
+        internal_inputs,
         [ca.densify(cast(ca.MX, trace.dynamics(t, x, xd, u, p)))],
-        names,
+        internal_names,
         ["xdot"],
         options,
     )
     integrated = ca.Function(
         "flow_integrated",
-        [*inputs, duration],
+        [*inputs, duration, *resources],
         [
             ca.densify(
                 cast(
                     ca.MX,
                     trace.integrate(
-                        *inputs, duration, _rhs_fn=dynamics, _constrain_fn=constrain
+                        *inputs,
+                        duration,
+                        _rhs_fn=lambda *args: dynamics(*args, *resources),
+                        _constrain_fn=lambda *args: constrain(*args, *resources),
                     ),
                 )
             )
         ],
-        options,
+        flow_options,
     )
     # 真正的 MX switch 在 h=0 时不运行 RHS 或约束；SX 调用保留边界。
-    flowed = ca.if_else(duration == 0.0, x, integrated(*inputs, duration), True)
+    flowed = ca.if_else(
+        duration == 0.0, x, integrated(*inputs, duration, *resources), True
+    )
     flow = ca.Function(
         "flow_fn",
-        [*inputs, duration],
+        [*inputs, duration, *resources],
         [ca.densify(flowed)],
-        [*names, "duration_s"],
+        [*names, "duration_s", *(["native_resources"] if resources else [])],
         ["x_flow"],
-        options,
+        flow_options,
     )
     discrete = ca.Function(
         "discrete_fn",
-        inputs,
-        [ca.densify(cast(ca.MX, v)) for v in trace.discrete(*inputs, _flow_fn=flow)],
-        names,
+        internal_inputs,
+        [
+            ca.densify(cast(ca.MX, v))
+            for v in trace.discrete(
+                *inputs, _flow_fn=lambda *args: flow(*args, *resources)
+            )
+        ],
+        internal_names,
         ["x_next", "xd_next", "y", "effects"],
-        {"cse": share_cubic_axes},
+        assembly_options,
     )
     return _function_set(continuous, constrain, discrete, flow, functions.default_p_fn)

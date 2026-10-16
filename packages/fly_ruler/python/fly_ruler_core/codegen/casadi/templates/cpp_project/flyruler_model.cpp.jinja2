@@ -13,7 +13,13 @@ inline void check_status(int status, const char* name) {
 }
 } // namespace
 
+{% if HAS_RESOURCES|default(false) %}
+FlyRulerModel::FlyRulerModel() : FlyRulerModel("") {}
+
+FlyRulerModel::FlyRulerModel(const std::string& resource_path) : resources_(resource_path) {
+{% else %}
 FlyRulerModel::FlyRulerModel() {
+{% endif %}
     // Work arrays and memory handles are owned by the wrapper instance. This
     // avoids heap allocation during continuous/discrete calls and lets users
     // create one FlyRulerModel per simulation thread when parallel execution
@@ -52,6 +58,9 @@ void FlyRulerModel::continuous(double t,
     continuous_arg_[2] = xd;
     continuous_arg_[3] = u;
     continuous_arg_[4] = p;
+{% if HAS_RESOURCES|default(false) %}
+    continuous_arg_[5] = resources_.data();
+{% endif %}
     continuous_res_[0] = xdot;
     continuous_res_[1] = xd_next;
     continuous_res_[2] = y;
@@ -76,6 +85,9 @@ void FlyRulerModel::constrain(double t,
     constrain_arg_[2] = xd;
     constrain_arg_[3] = u;
     constrain_arg_[4] = p;
+{% if HAS_RESOURCES|default(false) %}
+    constrain_arg_[5] = resources_.data();
+{% endif %}
     constrain_res_[0] = x_constrained;
     check_status(
         constrain_fn(constrain_arg_.data(), constrain_res_.data(),
@@ -100,6 +112,9 @@ void FlyRulerModel::discrete(double t,
     discrete_arg_[2] = xd;
     discrete_arg_[3] = u;
     discrete_arg_[4] = p;
+{% if HAS_RESOURCES|default(false) %}
+    discrete_arg_[5] = resources_.data();
+{% endif %}
     discrete_res_[0] = x_next;
     discrete_res_[1] = xd_next;
     discrete_res_[2] = y;

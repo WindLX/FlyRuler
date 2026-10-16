@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from ..._core import PyCompiledPlan, PyExprNode, PyJacobianPlan
 from ...ops import _CallRequirement, _requirements
+from ..assets import AssetManifest
 from ..capabilities import PythonBackendName, validate_backend_capabilities
 from ..casadi.blocks import BlockCompilation
 from ..errors import BackendCapabilityError
@@ -25,6 +26,7 @@ class _PythonPlanAnalysis:
     expressions: PlanExpressions
     operations: frozenset[str]
     resources: ResourceCatalog
+    assets: AssetManifest
     matrices: MatrixAnalysis
     jacobian_plans: list[PyJacobianPlan]
     operator_requirements: tuple[_CallRequirement, ...] = ()
@@ -88,6 +90,7 @@ def analyze_plan(
         expressions,
         operations,
         resources,
+        AssetManifest.from_plan(plan, expressions=expressions, resources=resource_map),
         matrices,
         jacobian_plans,
         _requirements(plan._operator_calls_json(prune_unused=prune_unused), backend),

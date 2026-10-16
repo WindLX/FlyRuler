@@ -3,6 +3,9 @@
 #include "combined.h"
 
 #include <array>
+{% if HAS_RESOURCES|default(false) %}
+#include "native_resources.hpp"
+{% endif %}
 
 struct FlyRulerModel {
     static constexpr int N_X = {{ N_X }};
@@ -14,6 +17,9 @@ struct FlyRulerModel {
     static constexpr int N_E = {{ N_E }};
 
     FlyRulerModel();
+{% if HAS_RESOURCES|default(false) %}
+    explicit FlyRulerModel(const std::string& resource_path);
+{% endif %}
     ~FlyRulerModel();
 
     FlyRulerModel(const FlyRulerModel&) = delete;
@@ -47,6 +53,9 @@ struct FlyRulerModel {
                   double* effects);
 
 private:
+{% if HAS_RESOURCES|default(false) %}
+    const flyruler::NativeResources resources_;
+{% endif %}
     int continuous_mem_ = -1;
     int constrain_mem_ = -1;
     int discrete_mem_ = -1;

@@ -46,7 +46,7 @@ def StateDefaultsSystem() -> None:
 
 def test_state_defaults_are_separate_path_maps_and_port_metadata() -> None:
     builder = StateDefaultsSystem.build("Root")
-    schema = _mapping(PAYLOADS.for_json(builder._artifact_schema()))
+    schema = _mapping(PAYLOADS.for_json(builder._artifact_schema(), mode="inline"))
     blocks = _mapping(schema["blocks"])
     block = _mapping(blocks["Root.plant"])
     states = _mapping(block["states"])
@@ -63,12 +63,16 @@ def test_state_defaults_are_separate_path_maps_and_port_metadata() -> None:
         builder, target=fr.targets.numpy
     )
     plan = model.inspect.raw_plan
-    assert plan.state_defaults == {
+    assert PAYLOADS.for_json(plan.state_defaults, mode="inline") == {
         "Root.plant::position": [1.5, -2.0],
         "Root.plant::altitude": 0.0,
     }
-    assert plan.discrete_state_defaults == {"Root.plant::counter": [3.0, 4.0]}
-    assert plan.param_defaults == {"Root.plant::gain": [2.0]}
+    assert PAYLOADS.for_json(plan.discrete_state_defaults, mode="inline") == {
+        "Root.plant::counter": [3.0, 4.0]
+    }
+    assert PAYLOADS.for_json(plan.param_defaults, mode="inline") == {
+        "Root.plant::gain": [2.0]
+    }
 
     position_metadata = plan.port_metadata("Root.plant::position")
     counter_metadata = plan.port_metadata("Root.plant::counter")
@@ -78,9 +82,15 @@ def test_state_defaults_are_separate_path_maps_and_port_metadata() -> None:
     assert altitude_metadata is not None
     assert counter_metadata is not None
     assert no_default_metadata is not None
-    assert position_metadata.default_value == [1.5, -2.0]
+    assert PAYLOADS.for_json(position_metadata.default_value, mode="inline") == [
+        1.5,
+        -2.0,
+    ]
     assert altitude_metadata.default_value == 0.0
-    assert counter_metadata.default_value == [3.0, 4.0]
+    assert PAYLOADS.for_json(counter_metadata.default_value, mode="inline") == [
+        3.0,
+        4.0,
+    ]
     assert no_default_metadata.default_value is None
     assert model.x.info("Root.plant::position").has_default
     assert model.xd.info("Root.plant::counter").has_default

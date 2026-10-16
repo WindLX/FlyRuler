@@ -75,8 +75,11 @@ def native_toolchain_info(options: NativeBuildOptions) -> dict[str, object]:
         if not command:
             tools[label] = "missing"
             continue
+        # cl --version is an unknown option and exits with a missing-source
+        # error. Its help entry prints the version banner without compiling.
+        version_flag = "/?" if Path(command[0]).stem.casefold() == "cl" else "--version"
         result = subprocess.run(
-            [*command, "--version"], check=True, capture_output=True, text=True
+            [*command, version_flag], check=True, capture_output=True, text=True
         )
         lines = (result.stdout + result.stderr).splitlines()
         tools[label] = (

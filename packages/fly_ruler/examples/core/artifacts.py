@@ -79,6 +79,7 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     # #region 05-codegen-1
     # CppTarget 生成独立 CMake 工程，project_name 决定工程与目标名。
     cpp_target = fr.targets.CppTarget(project_name="rate_controller")
+    assert cpp_target.resource_mode == "external_npz"
     cpp = compiler.export(
         model,
         target=cpp_target,
@@ -119,6 +120,7 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     px4_target = fr.targets.Px4Target(
         project_name="rate_controller_px4", module_name="rate_controller"
     )
+    assert px4_target.resource_mode == "embedded"
     px4 = compiler.export(
         model,
         target=px4_target,

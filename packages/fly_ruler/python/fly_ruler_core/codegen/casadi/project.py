@@ -31,7 +31,8 @@ from ...runtime.model import ModelDescription, NumericalSettings
 from ...targets import CppTarget, Px4Target
 from ..python.analysis import _PythonPlanAnalysis
 from .blocks import BlockDecision
-from .cubic_kernel import lower_cubic_program
+from .native_lowering import lower_native_program
+from .native_resources import emit_resource_adapter
 from .persistence import casadi_function_serializations
 from .units import emit_c_units, restore_c_units
 
@@ -133,6 +134,8 @@ def codegen_project(
                 else {}
             ),
             "target": project_target,
+            "resource_mode": target.resource_mode,
+            "resource_abi_version": 1,
             "project_name": project_name,
             "module_name": module_name,
             "dt": settings.dt,
@@ -141,7 +144,7 @@ def codegen_project(
             "prune_unused": settings.prune_unused,
             "casadi_options": settings.casadi._metadata(),
         },
-        tuple(sorted(_TEMPLATE_DIR.rglob("*.jinja2")))
+        tuple(sorted(path for path in _TEMPLATE_DIR.rglob("*") if path.is_file()))
         + tuple(sorted(_TEMPLATE_DIR.parent.glob("*.py"))),
     )
     reporter.event(
@@ -203,7 +206,7 @@ def codegen_project(
             cached_project.mkdir(parents=True, exist_ok=True)
             started = perf_counter()
 
-            lowered = lower_cubic_program(
+            lowered, resource_plan = lower_native_program(
                 plan, description, settings, function_set, analysis=analysis
             )
             continuous, constrain, discrete = (
@@ -222,7 +225,11 @@ def codegen_project(
             )
             started = perf_counter()
 
-            unit_plan = emit_c_units([continuous, constrain, discrete], cached_project)
+            unit_plan = emit_c_units(
+                [continuous, constrain, discrete],
+                cached_project,
+                resource_abi_version=1 if resource_plan is not None else 0,
+            )
             reporter.event(
                 "casadi_c",
                 "completed",
@@ -243,6 +250,8 @@ def codegen_project(
             # 包装层持有全部定长数组，
             # 因此单次模型步进不会分配内存。
             values: dict[str, object] = {
+                "HAS_RESOURCES": resource_plan is not None,
+                "RESOURCE_MODE": target.resource_mode,
                 "C_SOURCES": unit_plan.sources,
                 "PROJECT_NAME": project_name,
                 "MODULE_NAME": module_name,
@@ -268,6 +277,8 @@ def codegen_project(
                 "OUTPUT_DIR": ".",
             }
             model_info: dict[str, object] = {
+                "resource_mode": target.resource_mode,
+                "resource_abi_version": 1 if resource_plan is not None else 0,
                 "casadi_options": settings.casadi._metadata(),
                 "casadi_blocks": [decision.details() for decision in casadi_block_plan],
                 "target": project_target,
@@ -376,6 +387,16 @@ def codegen_project(
                 )
                 build_hint = f"make px4_sitl EXTERNAL_MODULES_LOCATION={output_dir}"
 
+            resource_root = (
+                cached_project if project_target == "cpp_project" else module_dir
+            )
+            if resource_plan is not None:
+                emit_resource_adapter(
+                    resource_plan,
+                    resource_root,
+                    identity=project_key,
+                    mode=target.resource_mode,
+                )
             for template_name, destination in template_files:
                 destination.write_text(
                     templates.get_template(template_name).render(**values),
@@ -429,6 +450,17 @@ def codegen_project(
             published_files[ArtifactFile.GENERATED_C_UNITS] = (
                 generated_dir / "c_units.zip"
             )
+            if resource_plan is not None:
+                published_files[ArtifactFile.NATIVE_RESOURCE_DESCRIPTION] = (
+                    resource_root / "resources" / "native_resources.json"
+                )
+                published_files[ArtifactFile.NATIVE_RESOURCE_BUILD] = (
+                    resource_root / "native_resources.zip"
+                )
+                if target.resource_mode == "external_npz":
+                    published_files[ArtifactFile.NATIVE_RESOURCES] = (
+                        resource_root / "resources" / "native_resources.npz"
+                    )
             started = perf_counter()
             if cache_policy != "off":
                 artifact = store.publish(
@@ -496,6 +528,7 @@ def codegen_project(
                     PROJECT_NAME=project_name,
                     MODULE_NAME=module_name,
                     OUTPUT_DIR=str(output_dir),
+                    RESOURCE_MODE=target.resource_mode,
                 ),
                 encoding="utf-8",
             )

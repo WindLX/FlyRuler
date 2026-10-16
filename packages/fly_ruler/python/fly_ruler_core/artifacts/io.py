@@ -6,7 +6,7 @@ import shutil
 import sysconfig
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal, cast
@@ -14,6 +14,7 @@ from typing import Literal, cast
 from .._core import PyCompiledPlan
 from ..artifacts import Artifact, ArtifactFile, ArtifactInfo
 from ..casadi_options import _restore_options
+from ..codegen.assets import AssetManifest
 from ..codegen.casadi.blocks import restore_block_decisions
 from ..ops import _requirements, _restore_requirements, _validate_requirements
 from ..payloads import PAYLOADS
@@ -144,6 +145,16 @@ def save_model[ArrayT](
             path = runtime_dir / module.name
             shutil.copy2(module, path)
             files[ArtifactFile.NATIVE_MODULE] = path
+            for role in (
+                ArtifactFile.NATIVE_RESOURCE_DESCRIPTION,
+                ArtifactFile.NATIVE_RESOURCES,
+                ArtifactFile.NATIVE_RESOURCE_BUILD,
+            ):
+                if role in inspection.runtime_files:
+                    resource = inspection.runtime_files[role]
+                    copied = runtime_dir / resource.name
+                    shutil.copy2(resource, copied)
+                    files[role] = copied
         else:
             source = inspection.sources[model.backend.name]
             path = runtime_dir / "generated.py"
@@ -258,6 +269,18 @@ def read_model(
     if info.target not in ("python", "python_batch", "native", "native_batch"):
         raise ValueError(f"Unknown runtime artifact target: {info.target!r}")
     if info.target in ("native", "native_batch"):
+        if ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in artifact.files:
+            descriptor = json.loads(
+                artifact.file(ArtifactFile.NATIVE_RESOURCE_DESCRIPTION).read_text(
+                    encoding="utf-8"
+                )
+            )
+            if (
+                not isinstance(descriptor, dict)
+                or descriptor.get("abi_version") != 1
+                or descriptor.get("layout_version") != 1
+            ):
+                raise ValueError("Unsupported native resource ABI/layout version")
         expected = {
             "platform": platform.system(),
             "machine": platform.machine(),
@@ -286,7 +309,15 @@ def read_model(
             "Artifact operator requirements do not match its compiled plan"
         )
     if ArtifactFile.ASSETS in artifact.files:
-        PAYLOADS.load(artifact.file(ArtifactFile.ASSETS))
+        native_resources = ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in artifact.files
+        PAYLOADS.load(
+            artifact.file(ArtifactFile.ASSETS),
+            keys=PAYLOADS.keys(
+                (plan.param_defaults, plan.state_defaults, plan.discrete_state_defaults)
+            )
+            if native_resources
+            else None,
+        )
     source = {}
     if ArtifactFile.BACKEND_SOURCE in artifact.files and info.target in (
         "python",
@@ -301,16 +332,24 @@ def read_model(
         ),
         system_ir=system_ir,
         sources=source,
-        assets=PAYLOADS.collect(
-            (
-                plan.param_defaults,
-                plan.state_defaults,
-                plan.discrete_state_defaults,
-                plan.resources,
+        assets=(
+            PAYLOADS.collect(
+                (plan.param_defaults, plan.state_defaults, plan.discrete_state_defaults)
             )
+            if ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in artifact.files
+            else AssetManifest.from_plan(plan).arrays()
         ),
         runtime_files=artifact.files,
     )
+    if (
+        ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in artifact.files
+        and ArtifactFile.ASSETS in artifact.files
+    ):
+        from ..payloads import _NativePayloads
+
+        inspection = replace(
+            inspection, assets=_NativePayloads(artifact.file(ArtifactFile.ASSETS))
+        )
     return ModelArchive(
         artifact,
         info.name,

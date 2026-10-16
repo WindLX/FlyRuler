@@ -545,7 +545,7 @@ def _fr_param(
     name: str,
     dim: list[int] | tuple[int, ...],
     *,
-    default_value: Any | None = None,
+    default_value: object | None = None,
     dtype: str = "Float",
     unit: str = "",
     description: str = "",

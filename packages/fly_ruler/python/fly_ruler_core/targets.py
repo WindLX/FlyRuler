@@ -108,14 +108,21 @@ class NativeTarget:
     Args:
         build_type: CMake 构建类型，默认为 `"Release"`。
         build: CMake 配置与构建选项，默认沿用本机环境。
+        resource_mode: external_npz 由 C++ 初始化加载；embedded 只读链接。
     """
 
     build_type: Literal["Debug", "Release", "RelWithDebInfo", "MinSizeRel"] = "Release"
     """CMake 构建类型。"""
     build: NativeBuildOptions = field(default_factory=NativeBuildOptions)
     """CMake 配置与构建选项。"""
+    resource_mode: Literal["external_npz", "embedded"] = "external_npz"
+    """固定只读资源的部署方式。"""
 
     def __post_init__(self) -> None:
+        if self.resource_mode not in ("external_npz", "embedded"):
+            raise ValueError(
+                f"Unsupported native resource mode: {self.resource_mode!r}"
+            )
         if self.build_type not in ("Debug", "Release", "RelWithDebInfo", "MinSizeRel"):
             raise ValueError(f"Unsupported native build type: {self.build_type!r}")
 
@@ -129,6 +136,7 @@ class NativeBatchTarget:
         num_threads: OpenMP 工作线程数；`None` 使用构建器的默认值。
         build_type: CMake 构建类型，默认为 `"Release"`。
         build: CMake 配置与构建选项，默认沿用本机环境。
+        resource_mode: external_npz 由 C++ 初始化加载；embedded 只读链接。
     """
 
     batch_size: int
@@ -139,8 +147,14 @@ class NativeBatchTarget:
     """CMake 构建类型。"""
     build: NativeBuildOptions = field(default_factory=NativeBuildOptions)
     """CMake 配置与构建选项。"""
+    resource_mode: Literal["external_npz", "embedded"] = "external_npz"
+    """固定只读资源的部署方式；batch共享不可变资源。"""
 
     def __post_init__(self) -> None:
+        if self.resource_mode not in ("external_npz", "embedded"):
+            raise ValueError(
+                f"Unsupported native resource mode: {self.resource_mode!r}"
+            )
         if self.batch_size < 1:
             raise ValueError("NativeBatchTarget.batch_size must be at least 1.")
         if self.num_threads is not None and self.num_threads < 1:
@@ -155,10 +169,17 @@ class CppTarget:
 
     Args:
         project_name: 生成工程使用的项目名，默认为 `"flyruler_model"`。
+        resource_mode: external_npz（默认）或 embedded，数学与公开调用相同。
     """
 
     project_name: str = "flyruler_model"
     """生成工程使用的项目名。"""
+    resource_mode: Literal["external_npz", "embedded"] = "external_npz"
+    """固定只读资源的部署方式。"""
+
+    def __post_init__(self) -> None:
+        if self.resource_mode not in ("external_npz", "embedded"):
+            raise ValueError(f"Unsupported C++ resource mode: {self.resource_mode!r}")
 
 
 @dataclass(frozen=True)
@@ -168,12 +189,19 @@ class Px4Target:
     Args:
         project_name: 工程目录名称，默认为 `"flyruler_model"`。
         module_name: PX4 模块标识，默认为 `"flyruler_model"`。
+        resource_mode: 默认 embedded；external_npz 需要文件系统及加载依赖。
     """
 
     project_name: str = "flyruler_model"
     """工程目录名称。"""
     module_name: str = "flyruler_model"
     """PX4 模块标识。"""
+    resource_mode: Literal["external_npz", "embedded"] = "embedded"
+    """默认直接链接固定资源；外置模式需目标文件系统支持。"""
+
+    def __post_init__(self) -> None:
+        if self.resource_mode not in ("external_npz", "embedded"):
+            raise ValueError(f"Unsupported PX4 resource mode: {self.resource_mode!r}")
 
 
 numpy: _BuiltinTarget[Literal["numpy"]] = _BuiltinTarget("numpy")

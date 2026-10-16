@@ -12,7 +12,7 @@ import json
 import re
 import zipfile
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -86,6 +86,7 @@ class _CProgram:
     definitions: tuple[_Definition, ...]
     public_functions: tuple[str, ...]
     workspaces: dict[str, tuple[int, int, int, int]]
+    resource_abi_version: Literal[0, 1] = 0
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,8 @@ class CSourcePlan:
         sources = tuple(unit.source for unit in self.units)
         metadata = {
             "version": 1,
+            "resource_abi_version": self.program.resource_abi_version,
+            "with_mem": self.program.resource_abi_version == 0,
             "local_inline_helpers": [d.name for d in records if d.inline],
             "sources": sources,
             "units": [unit.metadata() for unit in self.units],
@@ -150,17 +153,20 @@ class CSourcePlan:
 
 
 def emit_c_units(
-    functions: Sequence[ca.Function], directory: Path
+    functions: Sequence[ca.Function],
+    directory: Path,
+    *,
+    resource_abi_version: Literal[0, 1] = 0,
 ) -> CompilationUnitPlan:
-    """保持全部公开 ABI，给函数、只读数据和小型辅助函数分配唯一 C 单元。"""
+    """默认保留 canonical/with_mem；资源ABI v1用紧凑描述和显式工作区。"""
     directory.mkdir(parents=True, exist_ok=True)
     generator = ca.CodeGenerator(
         "combined.c",
         {
             "with_header": True,
-            "with_mem": True,
+            "with_mem": resource_abi_version == 0,
             "main": False,
-            "force_canonical": True,
+            "force_canonical": resource_abi_version == 0,
         },
     )
     for function in functions:
@@ -186,14 +192,142 @@ def emit_c_units(
         for f in functions
     }
     source = (directory / "combined.c").read_bytes()
-    program = _analyze_c_program(source, tuple(f.name() for f in functions), workspaces)
+    program = _analyze_c_program(
+        source,
+        tuple(f.name() for f in functions),
+        workspaces,
+        resource_abi_version=resource_abi_version,
+    )
+    if resource_abi_version == 1:
+        program = _bind_required_resource_inputs(program, functions)
     return _plan_c_sources(program).write(directory)
+
+
+def _bind_required_resource_inputs(
+    program: _CProgram, functions: Sequence[ca.Function]
+) -> _CProgram:
+    """资源必须绑定：删除其空指针默认分支，不给资源区再分配等大零表。
+
+    只按原 Function 的输入符号识别资源，不依赖尺寸或生成器的局部变量名。
+    公开入口拒绝空资源；普通输入的 nullable-zero 契约保留。AST 将每个
+    剩余零表引用关联到实际输入尺寸，删除零表或缩至普通输入需要的大小。
+    """
+    graph = {f.name(): f for root in functions for f in root.find_functions(-1)}
+    graph.update((f.name(), f) for f in functions)
+    language = Language(tree_sitter_c.language())
+    parser = Parser(language)
+    conditionals = Query(language, "(conditional_expression) @conditional")
+    identifiers = Query(language, "(identifier) @identifier")
+    zero_count = 0
+    records: list[_Definition] = []
+    for definition in program.definitions:
+        if definition.kind != "function":
+            records.append(definition)
+            continue
+        function = graph.get(definition.logical_name or definition.name)
+        source = definition.definition
+        tree = parser.parse(source)
+        resource_slots = (
+            tuple(
+                i
+                for i in range(function.n_in())
+                if function.mx_in(i).is_symbolic()
+                and function.mx_in(i).name() == "native_resources"
+            )
+            if function is not None
+            else ()
+        )
+        edits: list[tuple[int, int, bytes]] = []
+        zero_references = 0
+        for node in (
+            QueryCursor(conditionals).captures(tree.root_node).get("conditional", [])
+        ):
+            alternative = node.child_by_field_name("alternative")
+            if (
+                alternative is None
+                or source[alternative.start_byte : alternative.end_byte]
+                != b"casadi_zeros"
+            ):
+                continue
+            condition = node.child_by_field_name("condition")
+            consequence = node.child_by_field_name("consequence")
+            assert condition is not None and consequence is not None
+            argument = condition.child_by_field_name("argument")
+            index = condition.child_by_field_name("index")
+            if (
+                function is None
+                or condition.type != "subscript_expression"
+                or argument is None
+                or source[argument.start_byte : argument.end_byte] != b"arg"
+                or index is None
+                or index.type != "number_literal"
+            ):
+                raise ValueError("Unsupported CasADi nullable input zero-buffer use")
+            slot = int(source[index.start_byte : index.end_byte])
+            zero_references += 1
+            if slot in resource_slots:
+                edits.append(
+                    (
+                        node.start_byte,
+                        node.end_byte,
+                        source[consequence.start_byte : consequence.end_byte],
+                    )
+                )
+            else:
+                zero_count = max(zero_count, function.nnz_in(slot))
+        references = (
+            QueryCursor(identifiers).captures(tree.root_node).get("identifier", [])
+        )
+        if (
+            sum(
+                source[n.start_byte : n.end_byte] == b"casadi_zeros" for n in references
+            )
+            != zero_references
+        ):
+            raise ValueError("Unsupported CasADi default zero-buffer reference")
+        if definition.name in program.public_functions and resource_slots:
+            body = tree.root_node.named_children[0].child_by_field_name("body")
+            assert body is not None
+            guard = " || ".join(f"!arg[{i}]" for i in resource_slots)
+            edits.append(
+                (
+                    body.start_byte + 1,
+                    body.start_byte + 1,
+                    f"\n  if (!arg || {guard}) return 1;".encode(),
+                )
+            )
+        rewritten = _rewrite(source, 0, len(source), edits)
+        dependencies = definition.dependencies
+        if b"casadi_zeros" not in rewritten:
+            dependencies = tuple(d for d in dependencies if d != "casadi_zeros")
+        records.append(
+            replace(definition, definition=rewritten, dependencies=dependencies)
+        )
+    for record_index, definition in enumerate(records):
+        if definition.name != "casadi_zeros":
+            continue
+        if zero_count == 0:
+            del records[record_index]
+        else:
+            # The symbol and initializer are unchanged; only its declared bound
+            # contracts to the maximum remaining, nullable ordinary input.
+            bound = re.compile(rb"(?<=casadi_zeros)\[\d+\]")
+            size = f"[{zero_count}]".encode()
+            records[record_index] = replace(
+                definition,
+                declaration=bound.sub(size, definition.declaration),
+                definition=bound.sub(size, definition.definition),
+            )
+        break
+    return replace(program, definitions=tuple(records))
 
 
 def _analyze_c_program(
     source: bytes,
     public_functions: tuple[str, ...],
     workspaces: dict[str, tuple[int, int, int, int]],
+    *,
+    resource_abi_version: Literal[0, 1] = 0,
 ) -> _CProgram:
     """读取受控 CodeGenerator 输出，在内存中完成声明与符号重绑。"""
     # 仅在解析视图屏蔽 C++ linkage 包装和导出宏，保留原始字节偏移。
@@ -308,7 +442,13 @@ def _analyze_c_program(
             )
         )
 
-    return _CProgram(tuple(header_parts), tuple(records), public_functions, workspaces)
+    return _CProgram(
+        tuple(header_parts),
+        tuple(records),
+        public_functions,
+        workspaces,
+        resource_abi_version,
+    )
 
 
 def _plan_c_sources(program: _CProgram) -> CSourcePlan:

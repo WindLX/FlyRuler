@@ -22,3 +22,12 @@ The generated wrapper exposes `continuous`, `constrain`, and `discrete` function
 Shared kernels and read-only tables have one definition; mutable work arrays remain owned by each model instance.
 Cross-unit IPO is disabled by default. `generated/combined.c` remains a single-unit entry; do not compile it together with the individual units.
 `generated/c_units.zip` contains the complete unit source tree and internal header.
+
+## Read-only resources
+
+Resource mode: `{{ RESOURCE_MODE }}`. Models with no fixed resources need no resource adapter.
+
+- `external_npz`: C++ loads and validates `native_resources.npz` once. CMake copies it next to the built library/executable; deploy it next to your executable, or construct `FlyRulerModel(resource_path)` with its explicit location. Paths are not resolved from the current working directory.
+- `embedded`: build-time `resources/native_resources.bin` is converted with the target objcopy into a 64-byte-aligned read-only object. The linked program needs no sidecar data file and does not link the NPZ reader.
+
+Resource packages belong to this model; do not replace them with a different table. User parameters remain ordinary mutable `p` inputs.

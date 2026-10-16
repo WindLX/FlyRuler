@@ -12,17 +12,14 @@ Python 字面量（int / float / list / ndarray），返回表达式 `PySignal`�
 from __future__ import annotations
 
 import json
-import warnings
 from collections.abc import Sequence
 from math import isfinite
 
-import numpy as np
 from numpy.typing import ArrayLike
 
 from .._core import PySignal, expr, operator_call
 from ..basic import Dimension
 from ..ops import OperatorDefinition, _call_schema
-from ..payloads import DEFAULT_EXTERNALIZE_THRESHOLD
 from .matrices import declare_matrix
 from .shape import as_signal, normalize_dim
 
@@ -48,21 +45,6 @@ class _MathNamespace:
     """
 
     @staticmethod
-    def _warn_large_literal(data: _ArrayConstructorInput, *, op: str) -> None:
-        try:
-            array = np.asarray(data)
-        except (TypeError, ValueError):
-            return
-        if array.ndim > 0 and array.size > DEFAULT_EXTERNALIZE_THRESHOLD:
-            warnings.warn(
-                f"{op} received a literal with {array.size} elements; "
-                "large expression literals are embedded in generated source. "
-                "Prefer fr.param(default=...) for externalized payloads.",
-                RuntimeWarning,
-                stacklevel=3,
-            )
-
-    @staticmethod
     def _positive_epsilon(epsilon: float) -> float:
         if not isfinite(epsilon) or epsilon <= 0.0:
             raise ValueError("epsilon must be positive and finite")
@@ -78,8 +60,11 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
+
+        Note:
+            数值数组保存为统一资产快照，按当前 PayloadPolicy 选择内联或外置；
+            符号序列保留依赖，作用域外创建的常量可在之后的模型中使用。
         """
-        _MathNamespace._warn_large_literal(data, op="fr.math.vector")
         return expr("vector", data)
 
     def matrix(self, data: _ArrayConstructorInput, *, sparse: bool = False) -> PySignal:
@@ -96,8 +81,10 @@ class _MathNamespace:
             构建作用域内的有限实数常量统一登记为资源，大数组自动外置；
             sparse 只选择完整或紧凑存储，不按阈值删项。
             声明保留当前数值快照，之后修改原数组不会改变已声明矩阵。
-            符号矩阵与普通 Bool 矩阵保留原表达式和类型，
-            不根据参数默认值判零。作用域外的 matrix(data) 仍可创建纯表达式。
+            含 PySignal 的符号矩阵即使传入 sparse=True，也只构造普通表达式，
+            不启用结构稀疏存储；符号矩阵应省略此标记。
+            普通 Bool 矩阵保留原表达式和类型，不根据参数默认值判零。
+            作用域外的 matrix(data) 仍可创建表达式常量，数值数组同样参与载荷托管。
             稀疏常量的资源登记要求在模型构建作用域内进行。
         """
         return declare_matrix(data, sparse=sparse)

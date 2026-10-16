@@ -697,7 +697,7 @@ class TestPortDeclaration:
             schema["blocks"]["Root.b"]["params"], "arr", dim=[3], dtype="Float"
         )
 
-    def test_param_explicit_dim_overrides_inference(self) -> None:
+    def test_param_explicit_dim_validates_default_shape(self) -> None:
         @fr.block
         def B():
             p = fr.param("vec", dim=(5,), default=[1.0, 2.0, 3.0])
@@ -708,10 +708,9 @@ class TestPortDeclaration:
             B("b")
             fr.export()
 
-        schema = S.build("Root")._artifact_schema()
-        _assert_port(
-            schema["blocks"]["Root.b"]["params"], "vec", dim=[5], dtype="Float"
-        )
+        # Explicit dimensions do not authorize a mismatched initial value.
+        with pytest.raises(ValueError, match="shape.*expected"):
+            S.build("Root")
 
     def test_param_requires_dim_or_default(self) -> None:
         @fr.block

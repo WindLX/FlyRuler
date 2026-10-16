@@ -499,6 +499,9 @@ objects = [
   "fly_ruler_core.ArtifactFile.LAYOUT",
   "fly_ruler_core.ArtifactFile.MODEL_INFO",
   "fly_ruler_core.ArtifactFile.NATIVE_MODULE",
+  "fly_ruler_core.ArtifactFile.NATIVE_RESOURCE_BUILD",
+  "fly_ruler_core.ArtifactFile.NATIVE_RESOURCE_DESCRIPTION",
+  "fly_ruler_core.ArtifactFile.NATIVE_RESOURCES",
   "fly_ruler_core.ArtifactFile.PLAN_SUMMARY",
   "fly_ruler_core.ArtifactFile.README",
   "fly_ruler_core.ArtifactFile.SYSTEM_IR",
@@ -546,6 +549,9 @@ objects = [
   "fly_ruler_core.artifacts.ArtifactFile.LAYOUT",
   "fly_ruler_core.artifacts.ArtifactFile.MODEL_INFO",
   "fly_ruler_core.artifacts.ArtifactFile.NATIVE_MODULE",
+  "fly_ruler_core.artifacts.ArtifactFile.NATIVE_RESOURCE_BUILD",
+  "fly_ruler_core.artifacts.ArtifactFile.NATIVE_RESOURCE_DESCRIPTION",
+  "fly_ruler_core.artifacts.ArtifactFile.NATIVE_RESOURCES",
   "fly_ruler_core.artifacts.ArtifactFile.PLAN_SUMMARY",
   "fly_ruler_core.artifacts.ArtifactFile.README",
   "fly_ruler_core.artifacts.ArtifactFile.SYSTEM_IR",
@@ -1392,6 +1398,7 @@ checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_core.codegen.BackendCapabilityError",
   "fly_ruler_core.targets.NativeBatchTarget",
+  "fly_ruler_core.targets.NativeBatchTarget.resource_mode",
   "fly_ruler_core.targets.NativeBatchTarget.batch_size",
   "fly_ruler_core.targets.NativeBatchTarget.build_type",
   "fly_ruler_core.targets.NativeBatchTarget.num_threads",
@@ -1403,6 +1410,7 @@ objects = [
   "fly_ruler_core.targets.NativeTarget.build",
   "fly_ruler_core.targets.NativeBatchTarget.build",
   "fly_ruler_core.targets.NativeTarget",
+  "fly_ruler_core.targets.NativeTarget.resource_mode",
   "fly_ruler_core.targets.NativeTarget.build_type",
 ]
 
@@ -1418,6 +1426,7 @@ scenarios = ["core/artifacts.py::run"]
 checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_core.targets.CppTarget",
+  "fly_ruler_core.targets.CppTarget.resource_mode",
   "fly_ruler_core.targets.CppTarget.project_name",
 ]
 
@@ -1433,6 +1442,7 @@ scenarios = ["core/artifacts.py::run"]
 checks = ["tests/examples/test_execution_topics.py"]
 objects = [
   "fly_ruler_core.targets.Px4Target",
+  "fly_ruler_core.targets.Px4Target.resource_mode",
   "fly_ruler_core.targets.Px4Target.module_name",
   "fly_ruler_core.targets.Px4Target.project_name",
 ]
@@ -1643,15 +1653,21 @@ objects = [
 
 [[topic]]
 id = "core.compilation-resources"
-title = "声明预算与编译阶段诊断"
+title = "声明预算、载荷策略与编译阶段诊断"
 stage = "编译"
 level = "进阶"
-contract = "在声明阶段限制实际 DAG 节点数与依赖深度，通过既有编译报告查看阶段耗时与表达式规模。"
+contract = "配置声明载荷外置阈值、限制实际 DAG 节点数与依赖深度，通过既有编译报告查看阶段耗时与表达式规模。"
 acceptance = "executable"
 evidence = ["packages/fly_ruler/examples/core/compilation_resources.py", "packages/fly_ruler/tests/core/test_compilation_resources.py"]
 scenarios = ["core/compilation_resources.py::run"]
 checks = ["tests/core/test_compilation_resources.py"]
 objects = [
+  "fly_ruler_core.PayloadPolicy",
+  "fly_ruler_core.PayloadPolicy.externalize_threshold",
+  "fly_ruler_core.payload_policy",
+  "fly_ruler_core.payloads.PayloadPolicy",
+  "fly_ruler_core.payloads.PayloadPolicy.externalize_threshold",
+  "fly_ruler_core.payloads.payload_policy",
   "fly_ruler_core.BuildBudgetError",
   "fly_ruler_core.BuildLimits",
   "fly_ruler_core.BuildLimits.max_expression_depth",

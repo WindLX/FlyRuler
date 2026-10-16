@@ -14,7 +14,8 @@ from ...runtime.functions import CasadiFunctionSet
 from ...runtime.model import ModelDescription, NumericalSettings
 from ...targets import NativeBatchTarget, NativeTarget
 from ..python.analysis import _PythonPlanAnalysis
-from .cubic_kernel import lower_cubic_program
+from .native_lowering import lower_native_program
+from .native_resources import emit_resource_adapter
 from .units import emit_c_units
 
 _NATIVE_TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "native_python"
@@ -64,23 +65,45 @@ def generate_native_code(
     output_dir.mkdir(parents=True, exist_ok=True)
     started = perf_counter()
     reporter.event("casadi_lowering", "started")
-    lowered = lower_cubic_program(
+    lowered, resource_plan = lower_native_program(
         plan, description, settings, function_set, analysis=analysis
     )
     reporter.event(
         "casadi_lowering",
         "completed",
         elapsed_seconds=perf_counter() - started,
-        details={"fused_cubic": lowered is not function_set},
+        details={
+            "native_resources": resource_plan is not None,
+            "resource_abi_version": 1 if resource_plan is not None else 0,
+        },
     )
     function_set = lowered
+    if resource_plan is not None:
+        started = perf_counter()
+        reporter.event("native_resources", "started")
+        emit_resource_adapter(
+            resource_plan, output_dir, identity=module_name, mode=target.resource_mode
+        )
+        reporter.event(
+            "native_resources",
+            "completed",
+            elapsed_seconds=perf_counter() - started,
+            details={
+                "mode": target.resource_mode,
+                "bytes": resource_plan.symbol.numel() * 8,
+            },
+        )
     started = perf_counter()
     reporter.event("casadi_c", "started")
 
     functions = [function_set.continuous, function_set.constrain, function_set.discrete]
     if function_set.flow is not None:
         functions.append(function_set.flow)
-    unit_plan = emit_c_units(functions, output_dir)
+    unit_plan = emit_c_units(
+        functions,
+        output_dir,
+        resource_abi_version=1 if resource_plan is not None else 0,
+    )
     reporter.event(
         "casadi_c",
         "completed",
@@ -99,6 +122,8 @@ def generate_native_code(
     num_threads = native_target_num_threads(target)
     build_type = target.build_type
     dimensions = {
+        "resource_abi_version": 1 if resource_plan is not None else 0,
+        "resource_mode": target.resource_mode,
         "target": native_target_name(target),
         "n_x": spaces["x"].total_size,
         "n_xdot": spaces["xdot"].total_size,
@@ -123,6 +148,7 @@ def generate_native_code(
         keep_trailing_newline=True,
     )
     values = {
+        "HAS_RESOURCES": resource_plan is not None,
         "MODULE_NAME": module_name,
         "N_X": spaces["x"].total_size,
         "N_XDOT": spaces["xdot"].total_size,
@@ -151,6 +177,8 @@ def generate_native_code(
             ENABLE_OPENMP="ON" if batch_size > 1 else "OFF",
             OUTPUT_DIR=cmake_path(output_dir),
             CASADI_INCLUDE=cmake_path(Path(ca.__file__).parent / "include"),
+            HAS_RESOURCES=resource_plan is not None,
+            RESOURCE_MODE=target.resource_mode,
         ),
         encoding="utf-8",
     )

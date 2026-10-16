@@ -178,6 +178,10 @@ def load_model[ArrayT](
             description,
             batch_size=batch,
             default_p_fn=native_default_p,
+            resource_abi=1
+            if ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in archive.artifact.files
+            else 0,
+            resource_path=archive.artifact.files.get(ArtifactFile.NATIVE_RESOURCES),
         )
         if batch is not None:
             return BatchModel(

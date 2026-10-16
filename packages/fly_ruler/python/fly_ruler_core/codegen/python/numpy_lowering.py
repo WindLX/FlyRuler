@@ -110,6 +110,7 @@ class NumPyLikeExpressionLowerer:
             device: Torch 目标设备字符串，非 Torch 方言忽略。
             dtype: Torch 目标精度 `"float32"` 或 `"float64"`，非 Torch 方言忽略。
         """
+        self.literal_keys: frozenset[str] = frozenset()
         self.matrix_shapes: dict[str, tuple[int, int]] = {}
         self.sparse_shapes: dict[str, tuple[int, int]] = {}
         self.matrix_views: dict[str, MatrixView | None] = {}
@@ -159,6 +160,14 @@ class NumPyLikeExpressionLowerer:
         Returns:
             构造该字面量的源码片段。
         """
+        if PAYLOADS.is_ref(value):
+            key = cast(PayloadRef, value)["asset_key"]
+            if key in self.literal_keys:
+                return f"_LITERAL_ASSETS[{key!r}]"
+        if PAYLOADS.is_external(value):
+            return self.parameter_value(value)
+        if PAYLOADS.is_ref(value):
+            value = PAYLOADS.resolve(value)
         if isinstance(value, bool | int | str):
             return repr(value)
         if isinstance(value, float):
@@ -182,7 +191,7 @@ class NumPyLikeExpressionLowerer:
         Returns:
             字面量源码，或读取外部数组的加载表达式。
         """
-        if PAYLOADS.is_ref(value):
+        if PAYLOADS.is_external(value):
             key = cast(PayloadRef, value)["asset_key"]
             return self._asarray(f"_load_payload_array({key!r})")
         return self.literal(value)
@@ -204,7 +213,7 @@ class NumPyLikeExpressionLowerer:
         Returns:
             资源数组的源码表达式。
         """
-        if PAYLOADS.is_ref(value):
+        if PAYLOADS.is_external(value):
             key = cast(PayloadRef, value)["asset_key"]
             expression = self._asarray(f"_load_payload_array({key!r})")
             return f"{expression}.reshape({reshape})" if reshape else expression
@@ -213,9 +222,12 @@ class NumPyLikeExpressionLowerer:
             if inline_value is not None
             else np.asarray(PAYLOADS.resolve(value), dtype=float).tolist()
         )
-        if self._alias == "torch":
-            return f"_torch_tensor({literal!r})"
-        return f"{self._alias}.array({literal!r})"
+        expression = (
+            f"_torch_tensor({literal!r})"
+            if self._alias == "torch"
+            else f"{self._alias}.array({literal!r})"
+        )
+        return f"{expression}.reshape({reshape})" if reshape else expression
 
     def array_from_scalars(self, items: list[str]) -> str:
         """把标量源码表达式拼成一维后端数组。

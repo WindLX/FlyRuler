@@ -39,6 +39,7 @@ from ...runtime.functions import (
     RuntimeFunctions,
     StepFn,
 )
+from ..assets import AssetManifest
 from ..capabilities import PythonBackendName
 from ..casadi.blocks import (
     BlockCompilation,
@@ -64,6 +65,7 @@ _LayoutItem = tuple[str, int, int, list[int]]
 ArrayT = TypeVar("ArrayT")
 if TYPE_CHECKING:
     from ...runtime.model import ModelDescription
+    from ..casadi.native_lowering import NativeBindings
 """生成模块的数组类型参数，随后端绑定到具体的数组类型。"""
 
 
@@ -102,6 +104,7 @@ class _PythonModuleGenerator[ArrayT]:
         cubic_implementation: Literal["symbolic", "fused"] = "symbolic",
         casadi: CasadiOptions | None = None,
         block_paths: tuple[str, ...] | None = None,
+        native_bindings: NativeBindings | None = None,
     ) -> None:
         """按所选方言配置生成器。
 
@@ -124,6 +127,7 @@ class _PythonModuleGenerator[ArrayT]:
         self.backend = _PythonBackend(backend)
         """配置时选定的后端枚举成员。"""
         self.cubic_implementation = cubic_implementation
+        self.native_bindings = native_bindings
         self.casadi = CasadiOptions() if casadi is None else casadi
         if block_paths is not None:
             BlockCompilation(self.casadi).validate_paths(block_paths)
@@ -134,7 +138,14 @@ class _PythonModuleGenerator[ArrayT]:
         self.lowering: CasADiExpressionLowerer | NumPyLikeExpressionLowerer
         """与所选方言匹配的表达式降低器。"""
         if self.backend is _PythonBackend.CASADI:
-            self.lowering = CasADiExpressionLowerer()
+            if native_bindings is None:
+                self.lowering = CasADiExpressionLowerer()
+            else:
+                from ..casadi.native_lowering import NativeExpressionLowerer
+
+                native_lowerer = NativeExpressionLowerer()
+                native_lowerer.configure(native_bindings)
+                self.lowering = native_lowerer
         elif self.backend is _PythonBackend.TORCH:
             if dtype not in self._TORCH_DTYPES:
                 raise ValueError(
@@ -220,12 +231,15 @@ class _PythonModuleGenerator[ArrayT]:
         block_compilation = None
         if self.backend is _PythonBackend.CASADI:
             if analysis.casadi is None:
-                analysis.casadi = BlockCompilation(self.casadi)
+                analysis.casadi = BlockCompilation(
+                    self.casadi, native_resources=self.native_bindings is not None
+                )
             analysis.casadi.begin_render(self.casadi)
             block_compilation = analysis.casadi
         jacobian_plans = analysis.jacobian_plans
         operations = analysis.operations
         resource_map = analysis.resources.payloads
+        self.lowering.literal_keys = frozenset(analysis.assets.literals)
         self.lowering.matrix_shapes = analysis.matrices.shapes
         self.lowering.sparse_shapes = analysis.matrices.sparse_shapes
         self.lowering.matrix_views = analysis.matrices.views
@@ -244,8 +258,7 @@ class _PythonModuleGenerator[ArrayT]:
         ]
         so3_segments.sort(key=lambda segment: segment.storage_start)
 
-        payload_arrays = PAYLOADS.collect(plan.param_defaults)
-        payload_arrays.update(PAYLOADS.collect(resource_map))
+        payload_arrays = analysis.assets.arrays()
 
         # 数值方言完全由 lowerer 负责，包括其表达式
         # 所需的导入。generator 只判断某个结构特性是否存在，
@@ -279,15 +292,21 @@ class _PythonModuleGenerator[ArrayT]:
             )
             parameter_parts.append(self.lowering.flatten_storage(default))
 
-        resource_code = render_resources(
-            analysis.resources,
-            backend_name=self.name,
-            lowering=self.lowering,
-            cubic_implementation=self.cubic_implementation,
-        )
-        resources = resource_code.source
-        if isinstance(self.lowering, CasADiExpressionLowerer):
-            self.lowering.cubic_axes = resource_code.cubic_axes
+        if self.native_bindings is not None:
+            resources = (
+                "_NATIVE_RESOURCE = _NATIVE_BINDINGS.plan.symbol\n"
+                "_RESOURCES = _NATIVE_BINDINGS.resources\n"
+            )
+        else:
+            resource_code = render_resources(
+                analysis.resources,
+                backend_name=self.name,
+                lowering=self.lowering,
+                cubic_implementation=self.cubic_implementation,
+            )
+            resources = resource_code.source
+            if isinstance(self.lowering, CasADiExpressionLowerer):
+                self.lowering.cubic_axes = resource_code.cubic_axes
 
         # 每个结构性 emitter 负责计划中一个完整的阶段。
         # 分别收集它们产出的文本，可让最终模块的顺序
@@ -385,6 +404,17 @@ class _PythonModuleGenerator[ArrayT]:
             n_y=spaces["y"].total_size,
             n_e=spaces["effects"].total_size,
             dt=repr(dt),
+            literal_assets=[
+                {
+                    "key": repr(key),
+                    "expression": self.lowering.parameter_value(
+                        ref if PAYLOADS.is_external(ref) else PAYLOADS.resolve(ref)
+                    ),
+                }
+                for key, ref in analysis.assets.literals.items()
+            ]
+            if self.native_bindings is None
+            else [],
             parameter_defaults=parameter_defaults,
             parameter_parts=parameter_parts,
             concatenate_parameters=self.lowering.concatenate("parts"),
@@ -488,9 +518,14 @@ class _PythonModuleGenerator[ArrayT]:
         resource_map = (
             resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
         )
-        payload_arrays = PAYLOADS.collect(plan.param_defaults)
-        payload_arrays.update(PAYLOADS.collect(resource_map))
+        payload_arrays = (
+            analysis.assets
+            if analysis is not None
+            else AssetManifest.from_plan(plan, resources=resource_map)
+        ).arrays()
         namespace: dict[str, object] = {"_EXTERNAL_PAYLOADS": payload_arrays}
+        if self.native_bindings is not None:
+            namespace["_NATIVE_BINDINGS"] = self.native_bindings
         exec(compile(source_code, "<generated_fly_ruler>", "exec"), namespace)
 
         requirements = _restore_requirements(
@@ -531,6 +566,11 @@ class _PythonModuleGenerator[ArrayT]:
                     if analysis is not None
                     else ResourceCatalog(resource_map)
                 ).has_cubic,
+                resource_input=(
+                    None
+                    if self.native_bindings is None
+                    else self.native_bindings.plan.symbol
+                ),
             )
             runtime_functions = cast(RuntimeFunctions[ArrayT], casadi_functions.numeric)
         else:

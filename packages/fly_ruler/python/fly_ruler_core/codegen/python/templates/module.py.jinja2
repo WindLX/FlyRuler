@@ -122,6 +122,12 @@ def _add_at(array, indices, values):
     )
 {% endif %}
 
+_LITERAL_ASSETS = {
+{% for asset in literal_assets %}
+    {{ asset.key }}: {{ asset.expression }},
+{% endfor %}
+}
+
 _PARAM_DEFAULTS = {
 {% for default in parameter_defaults %}
     {{ default.path }}: {{ default.expression }},

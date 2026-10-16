@@ -29,8 +29,29 @@ fn next_expr_id() -> String {
 }
 
 fn json_to_expr_node(value: Value) -> ExprNode {
-    let shape = infer_json_shape(&value);
-    let dtype = infer_json_dtype(&value);
+    let payload = matches!(
+        value.get("__flyruler_payload__").and_then(Value::as_str),
+        Some("external_array" | "inline_array")
+    );
+    let shape = if payload {
+        value["shape"]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_u64)
+                    .map(|n| n as usize)
+                    .collect()
+            })
+            .unwrap_or_default()
+    } else {
+        infer_json_shape(&value)
+    };
+    let dtype = if payload && value["dtype"].as_str() == Some("bool") {
+        DType::Bool
+    } else {
+        infer_json_dtype(&value)
+    };
     ExprNode::Literal {
         dtype,
         shape: Dimension::try_from_vec(&shape).unwrap_or(Dimension::Scalar()),
@@ -147,10 +168,14 @@ pub fn py_to_json_value(_py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Val
 /// 把 Python 对象转换成 `ExprNode`：PySignal/PyResource 取符号节点，含符号元素的 list/tuple 生成 `ExprNode::List`，其余按字面量处理。
 pub fn py_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
     budget::check_depth("convert", py_expression_depth(obj)?)?;
-    convert_to_expr_node(py, obj)
+    convert_to_expr_node(py, obj, true)
 }
 
-fn convert_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<ExprNode> {
+fn convert_to_expr_node(
+    py: Python<'_>,
+    obj: &Bound<'_, PyAny>,
+    managed: bool,
+) -> PyResult<ExprNode> {
     if let Ok(signal) = obj.extract::<PyRef<'_, PySignal>>() {
         return signal.to_expr_node();
     }
@@ -164,7 +189,7 @@ fn convert_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Expr
         let mut has_symbolic = false;
         let mut items = Vec::new();
         for item in list.iter() {
-            let node = convert_to_expr_node(py, &item)?;
+            let node = convert_to_expr_node(py, &item, managed)?;
             has_symbolic |= !matches!(node, ExprNode::Literal { .. });
             items.push(node);
         }
@@ -179,7 +204,7 @@ fn convert_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Expr
         let mut has_symbolic = false;
         let mut items = Vec::new();
         for item in tuple.iter() {
-            let node = convert_to_expr_node(py, &item)?;
+            let node = convert_to_expr_node(py, &item, managed)?;
             has_symbolic |= !matches!(node, ExprNode::Literal { .. });
             items.push(node);
         }
@@ -190,7 +215,16 @@ fn convert_to_expr_node(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Expr
     }
 
     budget::allocate("literal", 1, 1)?;
-    Ok(json_to_expr_node(py_to_json_value(py, obj)?))
+    let value = if managed {
+        // The Python intake owns numeric storage; FFI retains only typed metadata.
+        // It never borrows CURRENT_BUILDER, including inside equation registration.
+        let payloads = py.import("fly_ruler_core.payloads")?;
+        let normalized = payloads.getattr("_literal_payload")?.call1((obj,))?;
+        py_to_json_value(py, &normalized)?
+    } else {
+        py_to_json_value(py, obj)?
+    };
+    Ok(json_to_expr_node(value))
 }
 
 /// Python 容器只检查依赖深度；Signal 子图直接复用缓存，不扫描共享体。
@@ -1048,13 +1082,14 @@ pub fn expr_py(
             } else if key == "dtype" {
                 dtype = Some(DType::try_from_str(value.extract::<String>()?.as_str())?);
             } else {
-                expr_kwargs.insert(key, py_to_expr_node(py, &value)?);
+                expr_kwargs.insert(key, convert_to_expr_node(py, &value, false)?);
             }
         }
     }
     let mut expr_args = Vec::new();
-    for arg in args.iter() {
-        expr_args.push(py_to_expr_node(py, &arg)?);
+    for (index, arg) in args.iter().enumerate() {
+        let static_argument = matches!(op, "zeros" | "ones") || (op == "reshape" && index == 1);
+        expr_args.push(convert_to_expr_node(py, &arg, !static_argument)?);
     }
     make_expr_signal(op, expr_args, expr_kwargs, shape, dtype, size)
 }
@@ -1125,6 +1160,21 @@ pub fn get_op_spec(name: &str) -> PyResult<PyOpSpec> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn managed_literal_metadata_does_not_depend_on_inline_values() {
+        for marker in ["inline_array", "external_array"] {
+            let node = json_to_expr_node(json!({
+                "__flyruler_payload__": marker,
+                "shape": [2, 1], "dtype": "bool", "asset_key": "constant"
+            }));
+            let ExprNode::Literal { shape, dtype, .. } = node else {
+                panic!("expected literal");
+            };
+            assert_eq!(shape, Dimension::Matrix(2, 1));
+            assert_eq!(dtype, DType::Bool);
+        }
+    }
 
     #[test]
     fn literal_shape_inference() {

@@ -30,7 +30,7 @@ fr.targets.torch
 
 使用 CPU、float32 的 PyTorch 目标；需要安装 torch extra。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:186`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:214`
 
 <a id="torchtarget"></a>
 
@@ -95,7 +95,7 @@ fr.targets.numpy
 
 使用 NumPy 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:179`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:207`
 
 <a id="jax"></a>
 
@@ -107,7 +107,7 @@ fr.targets.jax
 
 使用 JAX 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:181`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:209`
 
 <a id="casadi"></a>
 
@@ -119,7 +119,7 @@ fr.targets.casadi
 
 使用 CasADi 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:183`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:211`
 
 <a id="pythontarget"></a>
 
@@ -255,7 +255,7 @@ def __init__(parallel_jobs: int | None = None, generator: str | None = None, ver
 ### `NativeTarget`
 
 ```python
-class NativeTarget(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions())
+class NativeTarget(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions(), resource_mode: Literal['external_npz', 'embedded'] = 'external_npz')
 ```
 
 编译生成的标量 native Python 扩展。
@@ -266,6 +266,7 @@ class NativeTarget(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'Mi
 | --- | --- | --- | --- |
 | <code>build_type</code> | <code>Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel']</code> | <code>'Release'</code> | CMake 构建类型，默认为 <code>"Release"</code>。 |
 | <code>build</code> | <code>NativeBuildOptions</code> | <code>NativeBuildOptions()</code> | CMake 配置与构建选项，默认沿用本机环境。 |
+| <code>resource_mode</code> | <code>Literal['external_npz', 'embedded']</code> | <code>'external_npz'</code> | external_npz 由 C++ 初始化加载；embedded 只读链接。 |
 
 <a id="nativetarget-build_type"></a>
 
@@ -277,7 +278,7 @@ build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Relea
 
 CMake 构建类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:113`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:114`
 
 <a id="nativetarget-build"></a>
 
@@ -289,14 +290,26 @@ build: NativeBuildOptions = field(default_factory=NativeBuildOptions)
 
 CMake 配置与构建选项。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:115`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:116`
+
+<a id="nativetarget-resource_mode"></a>
+
+#### `resource_mode`
+
+```python
+resource_mode: Literal['external_npz', 'embedded'] = 'external_npz'
+```
+
+固定只读资源的部署方式。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:118`
 
 <a id="nativetarget-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions()) -> None
+def __init__(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions(), resource_mode: Literal['external_npz', 'embedded'] = 'external_npz') -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
@@ -308,7 +321,7 @@ def __init__(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeR
 ### `NativeBatchTarget`
 
 ```python
-class NativeBatchTarget(batch_size: int, num_threads: int | None = None, build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions())
+class NativeBatchTarget(batch_size: int, num_threads: int | None = None, build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions(), resource_mode: Literal['external_npz', 'embedded'] = 'external_npz')
 ```
 
 编译支持固定批量维度的 native Python 扩展。
@@ -321,6 +334,7 @@ class NativeBatchTarget(batch_size: int, num_threads: int | None = None, build_t
 | <code>num_threads</code> | <code>int \| None</code> | <code>None</code> | OpenMP 工作线程数；<code>None</code> 使用构建器的默认值。 |
 | <code>build_type</code> | <code>Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel']</code> | <code>'Release'</code> | CMake 构建类型，默认为 <code>"Release"</code>。 |
 | <code>build</code> | <code>NativeBuildOptions</code> | <code>NativeBuildOptions()</code> | CMake 配置与构建选项，默认沿用本机环境。 |
+| <code>resource_mode</code> | <code>Literal['external_npz', 'embedded']</code> | <code>'external_npz'</code> | external_npz 由 C++ 初始化加载；embedded 只读链接。 |
 
 <a id="nativebatchtarget-batch_size"></a>
 
@@ -332,7 +346,7 @@ batch_size: int
 
 每次调用处理的模型实例数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:134`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:142`
 
 <a id="nativebatchtarget-num_threads"></a>
 
@@ -344,7 +358,7 @@ num_threads: int | None = None
 
 OpenMP 工作线程数；`None` 使用构建器的默认值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:136`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:144`
 
 <a id="nativebatchtarget-build_type"></a>
 
@@ -356,7 +370,7 @@ build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Relea
 
 CMake 构建类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:138`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:146`
 
 <a id="nativebatchtarget-build"></a>
 
@@ -368,26 +382,38 @@ build: NativeBuildOptions = field(default_factory=NativeBuildOptions)
 
 CMake 配置与构建选项。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:140`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:148`
+
+<a id="nativebatchtarget-resource_mode"></a>
+
+#### `resource_mode`
+
+```python
+resource_mode: Literal['external_npz', 'embedded'] = 'external_npz'
+```
+
+固定只读资源的部署方式；batch共享不可变资源。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:150`
 
 <a id="nativebatchtarget-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(batch_size: int, num_threads: int | None = None, build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions()) -> None
+def __init__(batch_size: int, num_threads: int | None = None, build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Release', build: NativeBuildOptions = NativeBuildOptions(), resource_mode: Literal['external_npz', 'embedded'] = 'external_npz') -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:123`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:130`
 
 <a id="cpptarget"></a>
 
 ### `CppTarget`
 
 ```python
-class CppTarget(project_name: str = 'flyruler_model')
+class CppTarget(project_name: str = 'flyruler_model', resource_mode: Literal['external_npz', 'embedded'] = 'external_npz')
 ```
 
 生成可独立构建的 C++ 工程。
@@ -397,6 +423,7 @@ class CppTarget(project_name: str = 'flyruler_model')
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>project_name</code> | <code>str</code> | <code>'flyruler_model'</code> | 生成工程使用的项目名，默认为 <code>"flyruler_model"</code>。 |
+| <code>resource_mode</code> | <code>Literal['external_npz', 'embedded']</code> | <code>'external_npz'</code> | external_npz（默认）或 embedded，数学与公开调用相同。 |
 
 <a id="cpptarget-project_name"></a>
 
@@ -408,26 +435,38 @@ project_name: str = 'flyruler_model'
 
 生成工程使用的项目名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:160`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:175`
+
+<a id="cpptarget-resource_mode"></a>
+
+#### `resource_mode`
+
+```python
+resource_mode: Literal['external_npz', 'embedded'] = 'external_npz'
+```
+
+固定只读资源的部署方式。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:177`
 
 <a id="cpptarget-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(project_name: str = 'flyruler_model') -> None
+def __init__(project_name: str = 'flyruler_model', resource_mode: Literal['external_npz', 'embedded'] = 'external_npz') -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:152`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:166`
 
 <a id="px4target"></a>
 
 ### `Px4Target`
 
 ```python
-class Px4Target(project_name: str = 'flyruler_model', module_name: str = 'flyruler_model')
+class Px4Target(project_name: str = 'flyruler_model', module_name: str = 'flyruler_model', resource_mode: Literal['external_npz', 'embedded'] = 'embedded')
 ```
 
 生成 PX4 模块工程。
@@ -438,6 +477,7 @@ class Px4Target(project_name: str = 'flyruler_model', module_name: str = 'flyrul
 | --- | --- | --- | --- |
 | <code>project_name</code> | <code>str</code> | <code>'flyruler_model'</code> | 工程目录名称，默认为 <code>"flyruler_model"</code>。 |
 | <code>module_name</code> | <code>str</code> | <code>'flyruler_model'</code> | PX4 模块标识，默认为 <code>"flyruler_model"</code>。 |
+| <code>resource_mode</code> | <code>Literal['external_npz', 'embedded']</code> | <code>'embedded'</code> | 默认 embedded；external_npz 需要文件系统及加载依赖。 |
 
 <a id="px4target-project_name"></a>
 
@@ -449,7 +489,7 @@ project_name: str = 'flyruler_model'
 
 工程目录名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:173`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:195`
 
 <a id="px4target-module_name"></a>
 
@@ -461,16 +501,28 @@ module_name: str = 'flyruler_model'
 
 PX4 模块标识。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:175`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:197`
+
+<a id="px4target-resource_mode"></a>
+
+#### `resource_mode`
+
+```python
+resource_mode: Literal['external_npz', 'embedded'] = 'embedded'
+```
+
+默认直接链接固定资源；外置模式需目标文件系统支持。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:199`
 
 <a id="px4target-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(project_name: str = 'flyruler_model', module_name: str = 'flyruler_model') -> None
+def __init__(project_name: str = 'flyruler_model', module_name: str = 'flyruler_model', resource_mode: Literal['external_npz', 'embedded'] = 'embedded') -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:164`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:185`

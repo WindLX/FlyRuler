@@ -41,6 +41,11 @@ else()
 endif()
 
 pybind11_add_module({{ MODULE_NAME }} MODULE NO_EXTRAS ${SOURCES})
+{% if HAS_RESOURCES|default(false) %}
+set(FR_RESOURCE_MODE {{ RESOURCE_MODE }})
+include(resources/resources.cmake)
+flyruler_resources({{ MODULE_NAME }})
+{% endif %}
 
 target_include_directories({{ MODULE_NAME }} PRIVATE "{{ CASADI_INCLUDE }}")
 

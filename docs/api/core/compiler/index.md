@@ -138,7 +138,7 @@ spec = spec or CompilerSpec()
 | <code>RuntimeError</code> | native 代码生成或本机编译失败时抛出。         |
 | <code>ValueError</code>   | 模型包含不支持 native lowering 的资源时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:631`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:624`
 
 <a id="compiler-export"></a>
 
@@ -175,7 +175,7 @@ def export(source: PyIrBuilder | CasadiModel, *, target: CppTarget | Px4Target, 
 | <code>FileNotFoundError</code> | 只读缓存策略下项目缓存缺失时抛出。 |
 | <code>RuntimeError</code> | CasADi lowering 或工程生成失败时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:967`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1018`
 
 <a id="compiler-save"></a>
 
@@ -207,7 +207,7 @@ def save(model: CompiledModel[ArrayT] | BatchModel[ArrayT], *, output_dir: str |
 | --- | --- |
 | <code>FileExistsError</code> | 输出目录非空且 <code>overwrite=False</code> 时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1036`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1087`
 
 <a id="compiler-inspect"></a>
 
@@ -238,7 +238,7 @@ def inspect(path: str | Path) -> ArtifactInfo
 | <code>FileNotFoundError</code> | 清单不存在时抛出。 |
 | <code>ValueError</code> | 清单格式、schema、数值设置或校验和无效时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1060`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1111`
 
 <a id="compiler-load"></a>
 
@@ -283,7 +283,7 @@ def inspect(path: str | Path) -> ArtifactInfo
 | <code>ValueError</code> | artifact schema、内容、保存目标或当前请求目标不匹配时抛出。 |
 | <code>TypeError</code> | <code>target</code> 不是受支持的目标类型时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1111`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1162`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:152`
 

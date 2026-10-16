@@ -1,0 +1,302 @@
+"""由同一资源目录构造 native 专用的显式只读输入图。"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from functools import partial
+from typing import TYPE_CHECKING, cast
+
+import casadi as ca
+import numpy as np
+from numpy.typing import NDArray
+
+from ..._core import PyExprNode
+from ...payloads import PAYLOADS, PayloadRef
+from ..assets import AssetManifest
+from ..matrices import matrix_view
+from ..python.casadi_lowering import CasADiExpressionLowerer
+from ..python.expression_program import (
+    ExpressionProgram,
+    LoweredExpressionProgram,
+    LoweredResult,
+    build_expression_program,
+)
+from ..resources import CubicResource, MatrixResource, ResourceCatalog
+from .native_resources import (
+    NativeInterpolationLayout,
+    NativeResourceEntry,
+    NativeResourcePlan,
+    add_interpolation,
+    build_interpolation,
+)
+
+if TYPE_CHECKING:
+    from ..._core import PyCompiledPlan
+    from ...runtime.backend import CasadiDMArray
+    from ...runtime.functions import CasadiFunctionSet
+    from ...runtime.model import ModelDescription, NumericalSettings
+    from ..python.analysis import _PythonPlanAnalysis
+
+
+@dataclass(frozen=True)
+class _Matrix:
+    shape: tuple[int, int]
+    pointers: NDArray[np.int64]
+    columns: NativeResourceEntry
+
+
+class NativeBindings:
+    """构图闭包共用一个资源符号，运行时由 wrapper 提供真实地址。"""
+
+    def __init__(self, catalog: ResourceCatalog, assets: AssetManifest) -> None:
+        self.plan = NativeResourcePlan()
+        self.literal_entries: dict[str, NativeResourceEntry] = {}
+        self.tables: dict[str, ca.Function] = {}
+        self.constants: dict[str, NativeResourceEntry] = {}
+        self.matrices: dict[str, _Matrix] = {}
+        self.matrix_shapes: dict[str, tuple[int, int]] = {}
+        layouts: dict[str, NativeInterpolationLayout] = {}
+        for resource in catalog.specs:
+            path = resource.path
+            if isinstance(resource, MatrixResource):
+                self.matrix_shapes[path] = resource.shape
+                if resource.sparsity is not None:
+                    pointers = np.asarray(
+                        PAYLOADS.resolve(resource.sparsity.row_ptr), dtype=np.int64
+                    )
+                    columns = np.asarray(
+                        PAYLOADS.resolve(resource.sparsity.columns), dtype=np.int64
+                    )
+                    if np.any(columns < 0) or np.any(columns >= 2**53):
+                        raise ValueError(
+                            f"Native indices require exact binary64 integers: {path}"
+                        )
+                    self.plan.add(
+                        path, "row_ptr", pointers, source=resource.sparsity.row_ptr
+                    )
+                    entry = self.plan.add(
+                        path, "columns", columns, source=resource.sparsity.columns
+                    )
+                    self.matrices[path] = _Matrix(resource.shape, pointers, entry)
+                if resource.table is None:
+                    self.constants[path] = self.plan.add(
+                        path,
+                        "values",
+                        np.asarray(PAYLOADS.resolve(resource.values), dtype=np.float64),
+                        source=resource.values,
+                    )
+                    continue
+                resource = resource.table
+            if resource.n_out == 0:
+                self.constants[path] = self.plan.add(path, "values", np.empty(0))
+            elif isinstance(resource, CubicResource):
+                layouts[path] = add_interpolation(
+                    self.plan,
+                    path,
+                    [
+                        np.asarray(PAYLOADS.resolve(v), dtype=np.float64)
+                        for v in resource.breaks
+                    ],
+                    resource.coefficient_grid,
+                    basis=[
+                        np.asarray(PAYLOADS.resolve(v), dtype=np.float64)
+                        for v in resource.basis
+                    ],
+                    grid_sources=resource.breaks,
+                    value_source=resource.coefficients,
+                    basis_sources=resource.basis,
+                )
+            else:
+                layouts[path] = add_interpolation(
+                    self.plan,
+                    path,
+                    [
+                        np.asarray(PAYLOADS.resolve(v), dtype=np.float64)
+                        for v in resource.grids
+                    ],
+                    resource.values_grid,
+                    grid_sources=resource.grids,
+                    value_source=resource.values,
+                )
+        for key, ref in assets.literals.items():
+            self.literal_entries[key] = self.plan.add(
+                f"literal::{key}",
+                "values",
+                np.asarray(PAYLOADS.resolve(ref)),
+                source=ref,
+            )
+        self.plan.seal()
+        for index, (path, layout) in enumerate(layouts.items()):
+            self.tables[path] = build_interpolation(
+                f"native_resource_{index}", self.plan, layout
+            )
+        self.resources: dict[str, Callable[[Sequence[ca.MX]], ca.MX]] = {
+            spec.path: partial(self.evaluate, spec.path) for spec in catalog.specs
+        }
+
+    def literal(self, key: str) -> ca.MX:
+        """固定字面量保留逻辑行列顺序，资源输入不作为用户可微变量。"""
+        entry = self.literal_entries[key]
+        value = self.plan.view(entry)
+        if len(entry.shape) == 2:
+            return ca.reshape(value, entry.shape[1], entry.shape[0]).T
+        return value
+
+    def evaluate(self, path: str, coordinates: Sequence[ca.MX]) -> ca.MX:
+        if path in self.constants:
+            return self.plan.view(self.constants[path])
+        return self.tables[path](ca.vertcat(*coordinates), self.plan.symbol)
+
+    def multiply(
+        self, path: str, values: ca.MX, right: ca.MX | ca.DM, transposed: bool
+    ) -> ca.MX:
+        matrix = self.matrices[path]
+        right = ca.densify(ca.MX(right))
+        m, n = matrix.shape
+        columns = self.plan.view(matrix.columns)
+        result = ca.MX.zeros(n if transposed else m, right.size2())
+        for row in range(m):
+            start, end = int(matrix.pointers[row]), int(matrix.pointers[row + 1])
+            if start == end:
+                continue
+            indices = columns[start:end]
+            for rhs in range(right.size2()):
+                if transposed:
+                    destination = indices + rhs * n
+                    result.nz[destination] = (
+                        result.nz[destination] + values[start:end] * right[row, rhs]
+                    )
+                else:
+                    result[row, rhs] = ca.dot(
+                        values[start:end], right.nz[indices + rhs * n]
+                    )
+        return result
+
+    def dense(self, path: str, values: ca.MX, transposed: bool) -> ca.MX:
+        matrix = self.matrices[path]
+        result = ca.MX.zeros(*matrix.shape)
+        columns = self.plan.view(matrix.columns)
+        for row in range(matrix.shape[0]):
+            start, end = int(matrix.pointers[row]), int(matrix.pointers[row + 1])
+            if start != end:
+                result.nz[row + columns[start:end] * matrix.shape[0]] = values[
+                    start:end
+                ]
+        return result.T if transposed else result
+
+
+class NativeExpressionLowerer(CasADiExpressionLowerer):
+    """矩阵消费用数值索引输入，避免生成 CasADi 大型稀疏结构常量。"""
+
+    def configure(self, bindings: NativeBindings) -> None:
+        self.literal_entries = bindings.literal_entries
+        self.matrix_shapes = dict(bindings.matrix_shapes)
+        self.sparse_shapes = {p: m.shape for p, m in bindings.matrices.items()}
+
+    def literal(self, value: object) -> str:
+        if PAYLOADS.is_ref(value):
+            key = cast(PayloadRef, value)["asset_key"]
+            if key in self.literal_entries:
+                return f"_NATIVE_BINDINGS.literal({key!r})"
+        return super().literal(value)
+
+    def matrix_result(self, path: str, code: str) -> str:
+        return code if path in self.sparse_shapes else super().matrix_result(path, code)
+
+    def lower_expr(
+        self,
+        node: PyExprNode,
+        var_env: dict[str, str],
+        references: Mapping[str, str] | None = None,
+        *,
+        expand_expr_id: str | None = None,
+    ) -> str:
+        if (
+            references is not None
+            and node.expr_id is not None
+            and node.expr_id != expand_expr_id
+            and node.expr_id in references
+        ):
+            return references[node.expr_id]
+        args = node.args or []
+        if node.op == "matmul":
+            view = matrix_view(args[0], self.sparse_shapes)
+            if view is not None:
+                values = self.lower_expr(args[0], var_env, references)
+                right = self.lower_expr(args[1], var_env, references)
+                return (
+                    f"_NATIVE_BINDINGS.multiply({view.path!r}, {values}, "
+                    f"{right}, {view.transposed!r})"
+                )
+        if node.op == "transpose" and matrix_view(node, self.sparse_shapes) is not None:
+            return self.lower_expr(args[0], var_env, references)
+        return super().lower_expr(
+            node, var_env, references, expand_expr_id=expand_expr_id
+        )
+
+    def lower_program(
+        self,
+        roots: Sequence[tuple[str, PyExprNode]],
+        var_env: dict[str, str],
+        *,
+        program: ExpressionProgram | None = None,
+    ) -> LoweredExpressionProgram:
+        if program is None:
+            program = build_expression_program(roots)
+        lowered = super().lower_program(roots, var_env, program=program)
+        results = []
+        for original, result in zip(program.results, lowered.results, strict=True):
+            view = matrix_view(original.node, self.sparse_shapes)
+            code = result.code
+            if view is not None:
+                code = (
+                    f"_NATIVE_BINDINGS.dense({view.path!r}, "
+                    f"{code}, {view.transposed!r})"
+                )
+            results.append(LoweredResult(result.target, code))
+        return LoweredExpressionProgram(lowered.assignments, tuple(results))
+
+
+def lower_native_program(
+    plan: PyCompiledPlan,
+    description: ModelDescription,
+    settings: NumericalSettings,
+    canonical: CasadiFunctionSet,
+    *,
+    analysis: _PythonPlanAnalysis | None = None,
+) -> tuple[CasadiFunctionSet, NativeResourcePlan | None]:
+    """从 canonical 语义重建独立派生图，不修改其缓存和表示决策。"""
+    from ...casadi_options import CasadiOptions
+    from ..python.analysis import analyze_plan
+    from ..python.generator import _PythonModuleGenerator
+
+    if analysis is None:
+        analysis = analyze_plan(plan, "casadi", prune_unused=settings.prune_unused)
+    if not analysis.resources.specs and not any(
+        ref["size"] for ref in analysis.assets.literals.values()
+    ):
+        # Empty constants have identity but no bytes to bind or embed.
+        return canonical, None
+    bindings = NativeBindings(analysis.resources, analysis.assets)
+    # Native resource arrays stay MX calls instead of scalarizing the arena in SX.
+    # The canonical user-selected SX/MX graph and its public AD views are unchanged.
+    native_analysis = replace(analysis, casadi=None)
+    generator: _PythonModuleGenerator[CasadiDMArray] = _PythonModuleGenerator(
+        "casadi",
+        casadi=CasadiOptions(block_mode="mx"),
+        native_bindings=bindings,
+    )
+    program = generator.compile(
+        plan,
+        description,
+        analysis.resources.payloads,
+        dt=settings.dt,
+        integrator=settings.integrator,
+        so3_integrator=settings.so3_integrator,
+        prune_unused=settings.prune_unused,
+        analysis=native_analysis,
+    )
+    if program.casadi_functions is None:
+        raise RuntimeError("Native resource lowering produced no CasADi functions")
+    return program.casadi_functions, bindings.plan

@@ -49,6 +49,7 @@ from .compilation import (
 )
 from .compiler import Compiler, CompilerSpec
 from .jax_runtime import JaxRuntimePolicy, configure_jax_runtime
+from .payloads import PayloadPolicy, payload_policy
 from .progress import (
     CompilationEvent,
     CompilationReport,
@@ -82,6 +83,8 @@ __all__ = [
     # 编译器
     "BuildBudgetError",
     "BuildLimits",
+    "PayloadPolicy",
+    "payload_policy",
     "build_limits",
     "CompilerSpec",
     "CasadiOptions",

@@ -32,10 +32,10 @@ from ..backends import numpy as numpy_backend
 from ..basic import SO3Integrator
 from ..casadi_options import CasadiOptions
 from ..codegen import BackendProgram
+from ..codegen.assets import AssetManifest
 from ..codegen.casadi.blocks import BlockDecision
 from ..codegen.python.analysis import _PythonPlanAnalysis
 from ..ops import _CallRequirement, _requirements, _validate_requirements
-from ..payloads import PAYLOADS
 from ..progress import CompilationReport, CompilationVerbosity, _CompilationReporter
 from ..runtime.backend import JaxArray, NumpyArray, TorchArray
 from ..runtime.batch import BatchModel
@@ -509,14 +509,7 @@ class Compiler:
                     else store.system_schema(source, include_exprs=True)
                 ),
                 sources={backend.name: program.source_code},
-                assets=PAYLOADS.collect(
-                    (
-                        plan.param_defaults,
-                        plan.state_defaults,
-                        plan.discrete_state_defaults,
-                        plan.resources,
-                    )
-                ),
+                assets=AssetManifest.from_plan(plan).arrays(),
             )
         reporter.event(
             "inspection", "completed", elapsed_seconds=perf_counter() - started
@@ -665,7 +658,23 @@ class Compiler:
             operator_requirements=model.inspect._operator_requirements,
             casadi_block_plan=model.inspect._casadi_block_plan,
         )
-        inspection = replace(model.inspect, runtime_files=native.runtime_files)
+        from ..payloads import _NativePayloads
+
+        assets = model.inspect.assets
+        if model.artifact is not None:
+            system = (
+                model.artifact
+                if model.artifact.kind == "bundle"
+                else model.artifact.dependency("system")
+            )
+            if ArtifactFile.ASSETS in system.files:
+                assets = _NativePayloads(system.file(ArtifactFile.ASSETS))
+        inspection = replace(
+            model.inspect,
+            runtime_files=native.runtime_files,
+            assets=assets,
+            _analysis=None,
+        )
         provenance = TargetProvenance(
             TargetKind.NATIVE if batch_size is None else TargetKind.NATIVE_BATCH,
             "native" if batch_size is None else "native_batch",
@@ -755,8 +764,14 @@ class Compiler:
         )
         store = _ArtifactStore(spec.artifact_dir)
         template_root = Path(__file__).resolve().parent.parent / "codegen" / "casadi"
-        template_paths = tuple(sorted(template_root.rglob("*.py"))) + tuple(
-            sorted(template_root.rglob("*.jinja2"))
+        template_paths = tuple(
+            sorted(
+                path
+                for path in template_root.rglob("*")
+                if path.is_file()
+                and path.suffix
+                in (".py", ".jinja2", ".c", ".cpp", ".h", ".hpp", ".cmake")
+            )
         )
         upstream_key = (
             upstream.key
@@ -773,6 +788,8 @@ class Compiler:
                 ),
                 "program": upstream_key,
                 "target": mode,
+                "resource_mode": target.resource_mode,
+                "resource_abi_version": 1,
                 "batch_size": batch_size,
                 "num_threads": num_threads,
                 "build_type": build_type,
@@ -795,21 +812,45 @@ class Compiler:
             {upstream.kind: upstream} if upstream is not None else {}
         )
 
+        import numpy as np
+
         def load(
             module_path: Path,
             artifact: Artifact | None,
             owner: TemporaryDirectory[str] | None,
         ) -> _NativeBuild:
-            functions = load_native_functions(
-                module_path,
-                description,
-                batch_size=(None if isinstance(target, NativeTarget) else batch_size),
-                default_p_fn=function_set.numeric.default_p_fn,
-            )
             runtime_files = (
                 {ArtifactFile.NATIVE_MODULE: module_path}
                 if artifact is None
                 else dict(artifact.files)
+            )
+            if artifact is None:
+                resources = module_path.parent / "resources"
+                descriptor = resources / "native_resources.json"
+                if descriptor.is_file():
+                    runtime_files[ArtifactFile.NATIVE_RESOURCE_DESCRIPTION] = descriptor
+                    package = resources / "native_resources.npz"
+                    if package.is_file():
+                        runtime_files[ArtifactFile.NATIVE_RESOURCES] = package
+            native_defaults_fn = None
+            if function_set.numeric.default_p_fn is not None:
+                defaults = np.asarray(
+                    function_set.numeric.default_p_fn(), dtype=np.float64
+                ).reshape(-1)
+
+                def native_defaults() -> NumpyArray:
+                    return defaults.copy()
+
+                native_defaults_fn = native_defaults
+            functions = load_native_functions(
+                module_path,
+                description,
+                batch_size=(None if isinstance(target, NativeTarget) else batch_size),
+                default_p_fn=native_defaults_fn,
+                resource_abi=1
+                if ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in runtime_files
+                else 0,
+                resource_path=runtime_files.get(ArtifactFile.NATIVE_RESOURCES),
             )
             return _NativeBuild(
                 functions,
@@ -908,6 +949,15 @@ class Compiler:
                 ArtifactFile.CONFIGURE_LOG: native_dir / "configure.log",
                 ArtifactFile.BUILD_LOG: native_dir / "build.log",
             }
+            descriptor = source_dir / "resources" / "native_resources.json"
+            if descriptor.is_file():
+                files[ArtifactFile.NATIVE_RESOURCE_DESCRIPTION] = descriptor
+                files[ArtifactFile.NATIVE_RESOURCE_BUILD] = (
+                    source_dir / "native_resources.zip"
+                )
+                package = descriptor.parent / "native_resources.npz"
+                if package.is_file():
+                    files[ArtifactFile.NATIVE_RESOURCES] = package
             artifact = store.publish(
                 native_dir,
                 kind="native",
@@ -941,6 +991,7 @@ class Compiler:
                     "python_abi": sysconfig.get_config_var("SOABI"),
                     "config": {
                         "target": mode,
+                        "resource_mode": target.resource_mode,
                         "batch_size": batch_size,
                         "num_threads": num_threads,
                         "build_type": build_type,

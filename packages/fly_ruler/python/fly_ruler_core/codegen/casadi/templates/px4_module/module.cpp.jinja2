@@ -30,7 +30,11 @@ int {{ MODULE_NAME }}_main(int argc, char* argv[]) {
 
         PX4_INFO("{{ MODULE_NAME }} started");
 
+{% if HAS_RESOURCES|default(false) and RESOURCE_MODE == "external_npz" %}
+        FlyRulerModel model(argc > 2 ? argv[2] : "");
+{% else %}
         FlyRulerModel model;
+{% endif %}
         std::array<double, FlyRulerModel::N_X> x{};
         std::array<double, FlyRulerModel::N_XD> xd{};
         std::array<double, FlyRulerModel::N_U> u{};

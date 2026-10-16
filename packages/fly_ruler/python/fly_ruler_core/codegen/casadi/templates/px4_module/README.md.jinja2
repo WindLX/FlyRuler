@@ -30,3 +30,11 @@ The module intentionally does not choose a uORB controller interface for you. Ed
 Shared kernels and read-only tables have one definition; mutable work arrays remain owned by each model instance.
 Cross-unit IPO is disabled by default. `generated/combined.c` remains a single-unit entry; do not compile it together with the individual units.
 `generated/c_units.zip` contains the complete unit source tree and internal header.
+
+## Read-only resources
+
+Resource mode: `{{ RESOURCE_MODE }}`. `embedded` is the default: target objcopy links the raw aligned resource block into a read-only data section, without ZIP/decompression code. Validate the actual board's linker map, flash capacity, RAM load image and startup before deployment.
+
+`external_npz` requires a supported filesystem and C++17 filesystem implementation; MCU/NuttX builds reject that mode. With filesystem targets, initialize from the matching resource NPZ before scheduling numerical execution. Neither mode changes the public state/input/parameter layout.
+
+On filesystem targets, use `{{ MODULE_NAME }} start /path/to/native_resources.npz` to supply the package explicitly; without that argument, place it next to the PX4 executable.

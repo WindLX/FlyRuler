@@ -32,6 +32,7 @@ from .._core import PyCompiledPlan, PyIrBuilder
 from ..artifacts import Artifact, ArtifactFile, ArtifactKind
 from ..basic import SO3Integrator
 from ..casadi_options import CasadiOptions
+from ..codegen.assets import AssetManifest
 from ..codegen.casadi.blocks import BlockDecision
 from ..ops import _CallRequirement, _fingerprint
 from ..payloads import PAYLOADS
@@ -444,7 +445,10 @@ class _ArtifactStore:
             + tuple(sorted((codegen_dir / "python" / "templates").rglob("*.jinja2")))
             + (
                 codegen_dir / "resources.py",
+                codegen_dir / "assets.py",
+                codegen_dir.parent / "payloads.py",
                 codegen_dir / "sparse.py",
+                codegen_dir / "matrices.py",
                 codegen_dir / "expressions.py",
             )
         )
@@ -541,14 +545,7 @@ class _ArtifactStore:
                 system_ir,
                 self.system_schema(source, include_exprs=False),
             )
-            arrays = PAYLOADS.collect(
-                (
-                    plan.param_defaults,
-                    plan.state_defaults,
-                    plan.discrete_state_defaults,
-                    plan.resources,
-                )
-            )
+            arrays = AssetManifest.from_plan(plan).arrays()
             system_files = {ArtifactFile.SYSTEM_IR: system_ir}
             if arrays:
                 assets = system_path / "assets.npz"

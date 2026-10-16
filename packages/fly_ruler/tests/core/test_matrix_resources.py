@@ -16,6 +16,7 @@ from fly_ruler_core.codegen import BackendCapabilityError
 from fly_ruler_core.codegen.python.analysis import analyze_plan
 from fly_ruler_core.codegen.python.casadi_lowering import CasADiExpressionLowerer
 from fly_ruler_core.codegen.python.resources import render_resources
+from fly_ruler_core.payloads import PAYLOADS
 
 from .codegen.compiler_support import compile_c
 
@@ -307,7 +308,9 @@ def test_rank_and_exact_structure(shape, sparse):
     if sparse:
         resource = model.inspect.raw_plan.resources["Root.b::table"]
         # A coefficient that is zero at the first node must still be stored.
-        assert resource["data"]["columns"] == [0]
+        np.testing.assert_array_equal(
+            PAYLOADS.resolve(resource["data"]["columns"]), [0]
+        )
 
 
 @pytest.mark.parametrize(

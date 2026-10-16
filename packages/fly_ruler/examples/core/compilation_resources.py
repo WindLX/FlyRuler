@@ -1,4 +1,4 @@
-"""限制声明 DAG 规模，并查看编译阶段的规模观测。
+"""设置数值载荷阈值、限制声明 DAG 规模，并查看编译阶段观测。
 
 运行：在仓库根执行
 ``python packages/fly_ruler/examples/core/compilation_resources.py``，
@@ -47,9 +47,56 @@ def demonstrate_budget() -> None:
 # #endregion build-limits
 
 
+@fr.block
+def Calibration() -> None:
+    """固定向量走资产托管，列矩阵参数保留可变的默认值。"""
+    gain = fr.param("gain", default=[[1.0], [2.0]])
+    bias = fr.math.vector(np.arange(16.0))
+    fr.output("value", fr.math.sum(gain) + fr.math.sum(bias))
+
+
+@fr.system
+def CalibrationSystem() -> None:
+    """导出标定结果，让同一存储策略覆盖字面量和默认值。"""
+    calibration = Calibration("calibration")
+    fr.export(value=calibration.value)
+
+
+def demonstrate_payload_policy(output: Path) -> None:
+    """调整外置阈值，验证参数可变且模型归档包含源资产。"""
+    # #region payload-policy
+    # 在数值创建和构建时选择策略；退出上下文不会改变已经声明的模型。
+    policy = fr.PayloadPolicy(externalize_threshold=8)
+    with fr.payload_policy(policy):
+        source = CalibrationSystem.build("Calibration")
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=output / "payload-cache"))
+    model = compiler.compile(source, target=fr.targets.numpy)
+    # #endregion payload-policy
+    # 16 元素固定向量外置，2×1 参数默认值内联；两者都有资产身份。
+    np.testing.assert_allclose(
+        model.continuous_fn(
+            0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.default()
+        ).y,
+        np.array([123.0]),
+    )
+    assert model.p.info("Root.calibration::gain").dim == (2, 1)
+    updated = model.p.build({"Root.calibration::gain": [[10.0], [20.0]]})
+    np.testing.assert_allclose(
+        model.continuous_fn(
+            0.0, model.x.build(), model.xd.build(), model.u.build(), updated
+        ).y,
+        np.array([150.0]),
+    )
+    artifact = compiler.save(model, output_dir=output / "payload-saved")
+    assets = artifact.file(fr.ArtifactFile.ASSETS)
+    assert assets.is_file()
+    print(f"payload threshold={policy.externalize_threshold}; assets={assets}")
+
+
 def run(output: Path) -> None:
     """编译正常模型，核对数值并把artifact保存到指定目录。"""
     demonstrate_budget()
+    demonstrate_payload_policy(output)
     # 预算不改变积分器、数值行为或缓存身份。
     source = Root.build("Root", 4)
     model = fr.Compiler(fr.CompilerSpec(artifact_dir=output / "cache")).compile(

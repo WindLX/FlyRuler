@@ -704,13 +704,25 @@ class TestResourceEdgeCases:
         path = next(path for path in builder.resource_paths if "cl" in path)
 
         schema_resource = schema["resources"][path]
-        assert schema_resource["data"]["grid_points"] == [[0.0, 1.0, 2.0]]
-        assert schema_resource["data"]["values"] == [10.0, 20.0, 30.0]
+        assert PAYLOADS.for_json(
+            schema_resource["data"]["grid_points"], mode="inline"
+        ) == [[0.0, 1.0, 2.0]]
+        assert PAYLOADS.for_json(schema_resource["data"]["values"], mode="inline") == [
+            10.0,
+            20.0,
+            30.0,
+        ]
 
         plan = PyCompiler.compile_from_builder(builder)
         plan_resource = plan.resources[path]
-        assert plan_resource["grid_points"] == [[0.0, 1.0, 2.0]]
-        assert plan_resource["values"] == [10.0, 20.0, 30.0]
+        assert PAYLOADS.for_json(plan_resource["grid_points"], mode="inline") == [
+            [0.0, 1.0, 2.0]
+        ]
+        assert PAYLOADS.for_json(plan_resource["values"], mode="inline") == [
+            10.0,
+            20.0,
+            30.0,
+        ]
 
     def test_resource_in_source_uses_resources_dict(self):
         """Generated source should reference _RESOURCES dict."""

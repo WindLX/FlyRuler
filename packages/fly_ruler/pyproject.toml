@@ -58,6 +58,7 @@ exclude = [
 ]
 include = [
     "python/fly_ruler_core/**/*.jinja2",
+    "python/fly_ruler_core/codegen/casadi/templates/native_resources/**",
     "python/**/*.pyi",
     "python/fly_ruler_core/py.typed",
     "python/fly_ruler_std/py.typed",

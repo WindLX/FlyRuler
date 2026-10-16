@@ -21,7 +21,7 @@ build = fr.targets.NativeBuildOptions(parallel_jobs=2, verbose=True)
 native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
 ```
 
-`NativeBatchTarget(batch_size=4, build=build)` 使用相同的构建选项。`parallel_jobs` 控制编译调度，批量目标的 `num_threads` 控制运行期 OpenMP 线程；模型分析与 cubic 融合构图发生在 CMake 之前。
+`NativeBatchTarget(batch_size=4, build=build)` 使用相同的构建选项。`parallel_jobs` 控制编译调度，批量目标的 `num_threads` 控制运行期 OpenMP 线程；模型分析与 native 资源构图发生在 CMake 之前。
 
 | 设置 | Python 入口 | 环境入口 |
 | --- | --- | --- |
@@ -42,11 +42,11 @@ native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
 
 显式 CMake 变量、生成器、C/C++ 工具身份、编译/链接 flags 等环境输入，以及 toolchain 文件本身的内容摘要进入 native 缓存键。并发数与日志详细程度不区分产物。toolchain 路径相对调用方当前目录解析；若它继续包含其他文件，修改那些间接依赖后使用 `cache_policy="rebuild"`。`Compiler.load()` 恢复已有二进制，不根据构建选项重编译。
 
-cubic 融合节点的临时 CasADi Importer 仍使用独立的 O0 编译设置。`CMAKE_ARGS`、preset 和任意 build-tool 命令参数没有公开入口。
+`CMAKE_ARGS`、preset 和任意 build-tool 命令参数没有公开入口。
 
 ## 多编译单元与源码归档
 
-native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力学、积分和资源函数各只有一个定义，大只读表放进独立数据文件；编译任务数现在可以同时作用于多个运算单元，不再只并行一个巨大 C 文件与 C++ 包装层。
+native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力学、积分和资源函数各只有一个定义，固定资源通过只读输入绑定，避免生成大型数值初始化器；编译任务数现在可以同时作用于多个运算单元，不再只并行一个巨大 C 文件与 C++ 包装层。
 
 - `units/plan.json`：源清单、函数与数据的归属、引用依赖，以及实际生成 C 的工作区尺寸。它描述发射结果，不记录工具链的 LTO/IPO 状态；构建设置与真实命令以 CMake 配置和构建日志为准。
 - `units/model_internal.h`：内部声明与小型纯辅助函数；不改变公开 `combined.h` 的函数签名。
@@ -56,7 +56,65 @@ native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力�
 
 <<< @/../packages/fly_ruler/examples/core/native.py#c-units
 
-执行已有 native artifact 只需要保存的二进制，不需要这些 C 源码，也不会在加载时重新编译。需要一阶或更高阶 C 导数入口时，先在 CasADi 图上构造，再进行相同的 C 发射；native 的数值入口不增加运行期 AD。
+执行已有 native artifact 不需要这些 C 源码，也不会在加载时重新编译；external_npz 模式还需要同一归档内的资源 NPZ。需要一阶或更高阶 C 导数入口时，先在 CasADi 图上构造，再进行相同的 C 发射；native 的数值入口不增加运行期 AD。
+
+## 固定资源的两种部署方式
+
+默认使用外置压缩资源：
+
+<<< @/../packages/fly_ruler/examples/core/native.py#native-resources
+
+两者都按原来的 `continuous_fn`、`discrete_fn` 和 `flow_fn` 调用，不需要传入资源数组。`external_npz` 由 C++ 初始化时一次性读取、解压并校验模型绑定的 NPZ，之后只读计算；Python 不加载并转交运行表。`embedded` 在构建时把原始对齐数据转换为目标对象，链接进只读数据段，最终运行不依赖旁路 NPZ/BIN。构建输入和可恢复的系统归档仍会保留。
+
+`NativeTarget`、`NativeBatchTarget` 和 `CppTarget` 默认 `external_npz`，`Px4Target` 默认 `embedded`。模式只影响这些 CasADi 派生目标，普通 CasADi、NumPy、JAX、Torch 不变。模式改变会产生不同缓存身份；资源不是可任意替换或热更新的用户参数，`p` 仍保持可变。
+
+外置 C++ 工程的无参构造从可执行文件所在目录寻找 `native_resources.npz`，生成的 CMake 会复制该文件到构建产物目录；也可用 `FlyRulerModel(resource_path)` 显式指定。搬迁时同时带上对应 NPZ，或直接保存/搬迁完整模型 bundle。缺失、损坏或与模型不匹配的资源会在初始化时报错。
+
+内嵌工程要求目标工具链具有可用的 binary-to-object 工具；不支持的架构或模式会明确报错。PX4 必须按实际板卡检查 flash、RAM、链接映射和启动行为：只读段的位置取决于链接脚本，不能仅从 embedded 模式推断零 RAM 占用。NuttX 工程使用 embedded；需要文件系统的 external_npz 不能直接用于该目标。
+
+资源 ABI v1 的低层 C 入口在原参数末尾增加资源输入（flow 位于 duration 后），使用紧凑 sparsity 描述；它不提供 `casadi/mem.h` 的 `*_functions()` 便利表。手写低层调用方应按 `units/plan.json` 中的版本和 `*_work()` 分配工作区，并绑定非空只读资源指针；未绑定时返回非零状态，不生成与资源等大的默认零表。普通输入保留 CasADi 的空指针零值语义，普通模型调用及生成的 C++ wrapper 已处理这些细节。
+
+### NPZ 在哪里生成，包含什么
+
+数值字面量、默认值和资源数组使用同一载荷入口。需要改变外置阈值时，在创建常量及构建模型的上下文中配置：
+
+```python
+with fr.payload_policy(fr.PayloadPolicy(externalize_threshold=256)):
+    builder = System.build("Root")
+model = compiler.compile(builder)
+```
+
+默认阈值为 1024，严格超过才外置；恰好达到阈值仍内联。阈值按每个准备后的物理数组的元素数计算，不是字节数、逻辑矩阵面积或模型总数；稀疏矩阵系数和各索引数组分别判断。上下文退出后恢复外层策略，并发构建互不改变策略。作用域外预先创建的常量在创建时选择编码，随后仍可被模型消费；策略不属于 `CompilerSpec` 或部署 target。
+
+每个数组先获得包含 dtype、shape、用途和内容身份的引用，再选择 inline 或 external 编码。声明时保存数值快照，之后修改调用者数组不改变模型。阈值不改变数学语义、稀疏结构或 native 资源绑定。
+
+| 数值入口 | 托管的数组 |
+| --- | --- |
+| `fr.math.vector(...)`、矩阵表达式、输出字面量和普通运算的数值数组操作数 | 固定字面量；包含 Bool 数组和作用域外创建的表达式常量 |
+| 构建作用域内 `fr.math.matrix(数值常量, sparse=...)` | 稠密或紧凑矩阵系数；稀疏模式另含行指针和列索引 |
+| `fr.param(default=...)`、`fr.state(default=...)`、`fr.dstate(default=...)` | 三个可变空间的默认值，共用数值和精确 shape 校验；param 可从默认值推断 shape |
+| `fr.resource.interpolator(...)` | 网格、原表值；cubic 另含准备后的系数、跨度边界及局部基函数 |
+| `fr.resource.matrix_table(...)` | 插值数组及可选紧凑矩阵结构；支持集取所有节点的非零位置并集 |
+
+含符号的表达式仍保持符号依赖，不根据 default 判定结构零；`zeros/ones/eye` 等算法构造不会为托管而展开为大数组。形状、轴等静态算子属性也不当作数值资源。默认值只初始化 `p/x/xd`，这些空间之后仍可改变；例如 list `[[1.], [2.]]` 与同值 NumPy 数组都保留 `(2, 1)`。
+
+归档与运行包从同一资产清单选择数据，但用途不同：
+
+- **系统源资产 `assets.npz`**：系统 artifact 发布或 `compiler.save()` 时，将计划引用的 external 数组写入 NPZ，inline 数值随 IR 保存。清单包含默认值、资源数组和表达式字面量；没有外置数组时不产生此文件。
+- **native 运行资源 `resources/native_resources.npz`**：native/native_batch 转换及 C++/PX4 工程导出时，选择活的固定资源和字面量，派生内核消费布局。这里没有大小阈值：linear 网格/节点、cubic 几何/系数、固定矩阵值及必要索引、固定字面量统一绑定资源。用户参数、默认值和状态初值不进入此只读区。embedded 使用同一布局生成 BIN，再转换成只读对象，不生成运行 NPZ。
+
+cubic 原始采样表保留在系统源资产，不重复打包为运行节点表。默认裁剪不带入未使用表达式和资源；关闭裁剪则保留计划资源。查询坐标、动态矩阵系数及右端项继续走原有运行输入。
+
+两者都是标准 ZIP/DEFLATE 容器，条目是数值 `.npy`，不是 JSON 列表、pickle 或生成 C 后提取的数组。`assets.npz` 按 `asset_key` 保存各自 shape/dtype 的数组；native 运行包则只有两个 NPY v1 条目：
+
+| NPZ 键 | 数值格式 | 含义 |
+| --- | --- | --- |
+| `values` | 小端 float64，C 顺序，一维 `(count,)` | 按消费布局预排后的网格、节点/系数、矩阵值及必要索引；视图之间填零对齐到 64 字节 |
+| `identity` | uint8，一维 | 模型 artifact 身份的 ASCII 字节 |
+
+相邻的 `native_resources.json` 描述 ABI/layout/adapter 版本、模型身份、总长度及每个视图的 path、role、shape、offset/count、dtype、顺序、对齐及源资产身份 `source_assets`。offset/count 以 float64 元素为单位；稀疏索引也按可精确表示的 float64 整数存储，内核读取后转成索引。生成的 C++ adapter 校验包身份、精确 NPY 头、长度和 CRC，不能用另一份同 shape 数据替换。Python 扩展只传入 artifact 定位的路径，由 C++ 一次性加载。
+
+字面量在进入模型表达式时登记，不扫描无关 Python 对象，也不从生成 C 中反向提取数组。可用 `model.artifact.file(fr.ArtifactFile.NATIVE_RESOURCES)` 定位外置运行包；源资产沿系统 artifact 的 `ArtifactFile.ASSETS` 定位。
 
 ## 固定批量扩展
 

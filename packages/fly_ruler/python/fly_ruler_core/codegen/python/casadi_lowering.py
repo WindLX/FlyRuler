@@ -87,6 +87,7 @@ class CasADiExpressionLowerer:
 
     def __init__(self) -> None:
         """准备每次生成器独占的资源几何索引；不缓存运行期查询。"""
+        self.literal_keys: frozenset[str] = frozenset()
         self.matrix_shapes: dict[str, tuple[int, int]] = {}
         self.sparse_shapes: dict[str, tuple[int, int]] = {}
         self.matrix_views: dict[str, MatrixView | None] = {}
@@ -111,6 +112,14 @@ class CasADiExpressionLowerer:
         Returns:
             构造该字面量的源码片段。
         """
+        if PAYLOADS.is_ref(value):
+            key = cast(PayloadRef, value)["asset_key"]
+            if key in self.literal_keys:
+                return f"_LITERAL_ASSETS[{key!r}]"
+        if PAYLOADS.is_external(value):
+            return self.parameter_value(value)
+        if PAYLOADS.is_ref(value):
+            value = PAYLOADS.resolve(value)
         if isinstance(value, bool | int | str):
             return repr(value)
         if isinstance(value, float):
@@ -128,7 +137,7 @@ class CasADiExpressionLowerer:
         Returns:
             字面量源码，或读取外部数组的加载表达式。
         """
-        if PAYLOADS.is_ref(value):
+        if PAYLOADS.is_external(value):
             key = cast(PayloadRef, value)["asset_key"]
             return f"ca.DM(_load_payload_array({key!r}))"
         return self.literal(value)
@@ -153,7 +162,7 @@ class CasADiExpressionLowerer:
         Returns:
             资源数组的源码表达式。
         """
-        if PAYLOADS.is_ref(value):
+        if PAYLOADS.is_external(value):
             key = cast(PayloadRef, value)["asset_key"]
             expression = f"_load_payload_array({key!r})"
             return f"{expression}.reshape({reshape})" if reshape else expression
@@ -569,6 +578,8 @@ class CasADiExpressionLowerer:
                 first = (node.args or [])[0]
                 if first is not None and first.kind == "literal":
                     literal_value = first.value
+                    if PAYLOADS.is_ref(literal_value):
+                        return args_lowered[0]
                     if (
                         isinstance(literal_value, list)
                         and literal_value
