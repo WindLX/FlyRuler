@@ -1455,7 +1455,7 @@ pub fn fr_resource(
 ) -> PyResult<PyResource> {
     let resource_kind = match kind {
         "interpolator" => ResourceKind::Interpolator,
-        "sparse_pattern" => ResourceKind::SparsePattern,
+        "matrix" => ResourceKind::Matrix,
         other => {
             return Err(FlyRulerError::InvalidResourceKind {
                 kind: other.to_string(),
@@ -1478,6 +1478,7 @@ pub fn fr_resource(
             name.to_string(),
             resource_kind,
             output_dim,
+            input_dims.len(),
         );
         builder.ir.resources.insert(
             path.to_string(),
@@ -1499,13 +1500,14 @@ pub fn fr_resource(
     })
 }
 
-/// 从线程局部存储返回当前活跃的 PyIrBuilder，供需要直接操作 builder 的 Python 代码使用；无活跃构建器时报错。
-#[pyfunction(name = "_get_current_builder")]
-pub fn get_current_builder(py: Python<'_>) -> PyResult<Py<PyIrBuilder>> {
+/// 查询线程局部构建器；required=false 允许纯表达式在作用域外构造，默认仍拒绝无作用域的声明。
+#[pyfunction(name = "_get_current_builder", signature = (*, required=true))]
+pub fn get_current_builder(py: Python<'_>, required: bool) -> PyResult<Option<Py<PyIrBuilder>>> {
     CURRENT_BUILDER.with(|cell| {
         let guard = cell.borrow();
         match guard.as_ref() {
-            Some(py_builder) => Ok(py_builder.clone_ref(py)),
+            Some(py_builder) => Ok(Some(py_builder.clone_ref(py))),
+            None if !required => Ok(None),
             None => Err(FlyRulerError::BuilderError {
                 message: "No active builder. Declarations must run inside @fr.system or @fr.block."
                     .into(),

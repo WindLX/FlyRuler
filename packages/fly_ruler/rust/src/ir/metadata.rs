@@ -256,39 +256,6 @@ impl Inference {
                     })
                 }),
             "matmul" => self.infer_matmul(op, args).map(Some),
-            "sparse_matvec" => {
-                let values = self.required_meta(op, args.first(), "values")?;
-                let x = self.required_meta(op, args.get(1), "x")?;
-                let nnz = literal_integer(op, kwargs.get("nnz"), "nnz")?;
-                let columns = literal_integer(op, kwargs.get("n_cols"), "n_cols")?;
-                let rows = literal_integer(op, kwargs.get("n_rows"), "n_rows")?;
-                if !matches!(
-                    kwargs.get("resource"),
-                    Some(ExprNode::Resource {
-                        resource_kind: super::kind::ResourceKind::SparsePattern,
-                        ..
-                    })
-                ) {
-                    return Err(MetadataError::new(op, "requires a sparse_pattern resource"));
-                }
-                let vector_matches = |dim: Dimension, n: usize| {
-                    matches!(dim, Dimension::Vector(k) if k == n)
-                        || (n == 1 && dim == Dimension::Scalar())
-                };
-                if !vector_matches(values.dim, nnz) || !vector_matches(x.dim, columns) {
-                    return Err(MetadataError::new(
-                        op,
-                        format!(
-                            "requires values[{nnz}] and x[{columns}], got {:?} and {:?}",
-                            values.dim, x.dim
-                        ),
-                    ));
-                }
-                Ok(Some(ExprMetadata {
-                    dim: Dimension::Vector(rows),
-                    dtype: DType::Float,
-                }))
-            }
             "solve" => self.infer_solve(op, args).map(Some),
             "dot" | "norm" | "smooth_norm" | "det" => Ok(Some(ExprMetadata {
                 dim: Dimension::Scalar(),
@@ -322,9 +289,19 @@ impl Inference {
             "polyval" => self
                 .required_meta(op, args.get(1), "evaluation points")
                 .map(Some),
-            "resource_call" => self
-                .required_meta(op, kwargs.get("resource"), "resource output")
-                .map(Some),
+            "resource_call" => {
+                for (axis, arg) in args.iter().enumerate() {
+                    let coordinate = self.required_meta(op, Some(arg), "coordinate")?;
+                    if coordinate.dim.num_elements() != 1 {
+                        return Err(MetadataError::new(
+                            op,
+                            format!("coordinate {axis} must be scalar, got {:?}", coordinate.dim),
+                        ));
+                    }
+                }
+                self.required_meta(op, kwargs.get("resource"), "resource output")
+                    .map(Some)
+            }
             "squeeze" => {
                 let source = self.required_meta(op, args.first(), "argument 0")?;
                 let axis = literal_optional_axis(op, kwargs.get("axis"))?;
@@ -912,38 +889,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sparse_matvec_validates_dynamic_input_shapes() {
-        let literal = |n| ExprNode::Literal {
-            value: serde_json::json!(n),
+    fn resource_coordinates_must_be_scalar() {
+        let resource = ExprNode::Resource {
+            path: "Root::table".into(),
+            name: "table".into(),
+            resource_kind: super::super::kind::ResourceKind::Matrix,
+            output_dim: Some(Dimension::Matrix(2, 3)),
+        };
+        let kwargs = HashMap::from([("resource".into(), resource)]);
+        let scalar = ExprNode::Literal {
+            value: serde_json::json!(0.5),
             shape: Dimension::Scalar(),
             dtype: DType::Float,
         };
-        let mut kwargs = HashMap::from([
-            ("nnz".to_string(), literal(5)),
-            ("n_cols".to_string(), literal(3)),
-            ("n_rows".to_string(), literal(4)),
-            (
-                "resource".to_string(),
-                ExprNode::Resource {
-                    path: "Root::pattern".into(),
-                    name: "pattern".into(),
-                    resource_kind: super::super::kind::ResourceKind::SparsePattern,
-                    output_dim: Some(Dimension::Vector(4)),
-                },
-            ),
-        ]);
-        let vector = |n| ExprNode::Literal {
-            value: serde_json::json!(vec![0.0; n]),
-            shape: Dimension::Vector(n),
+        let meta = infer_operation_meta("resource_call", &[scalar], &kwargs)
+            .expect("scalar coordinate")
+            .expect("matrix output");
+        assert_eq!(meta.dim, Dimension::Matrix(2, 3));
+        let vector = ExprNode::Literal {
+            value: serde_json::json!([0.2, 0.8]),
+            shape: Dimension::Vector(2),
             dtype: DType::Float,
         };
-        let valid = infer_operation_meta("sparse_matvec", &[vector(5), vector(3)], &kwargs)
-            .expect("valid sparse product")
-            .expect("metadata");
-        assert_eq!(valid.dim, Dimension::Vector(4));
-        assert!(infer_operation_meta("sparse_matvec", &[vector(4), vector(3)], &kwargs).is_err());
-        kwargs.remove("resource");
-        assert!(infer_operation_meta("sparse_matvec", &[vector(5), vector(3)], &kwargs).is_err());
+        let error = infer_operation_meta("resource_call", &[vector], &kwargs)
+            .expect_err("vector coordinate must not be truncated");
+        assert!(error.reason.contains("coordinate 0 must be scalar"));
     }
 
     #[test]

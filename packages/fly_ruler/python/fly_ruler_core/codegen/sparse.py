@@ -1,7 +1,7 @@
-"""静态 CSR 模式的后端内核；索引转换只在模块初始化时执行。"""
+"""矩阵资源的紧凑后端内核；静态索引只在模块初始化时准备。"""
 
 from collections.abc import Callable, Sequence
-from typing import cast
+from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -9,15 +9,31 @@ from numpy.typing import ArrayLike, NDArray
 from ..runtime.backend import JaxArray, TorchArray
 
 
-def build_sparse_matvec(
+@dataclass(frozen=True)
+class SparseMatrixKernel:
+    """模块初始化绑定的静态结构；每次仅消费动态系数与右端项。"""
+
+    multiply: Callable[..., object]
+    dense: Callable[..., object]
+
+
+@dataclass(frozen=True)
+class CscMatrixLayout:
+    """原生CasADi矩阵构造及其静态通道排列，不包装后端已有矩阵代数。"""
+
+    construct: Callable[..., object]
+    channel_order: NDArray[np.int64]
+
+
+def build_sparse_matrix(
     backend: str,
     shape: Sequence[int],
     row_ptr: ArrayLike,
     columns: ArrayLike,
     *,
     device: str | None = None,
-) -> Callable[..., object]:
-    """将持久化 CSR 索引绑定为后端可微乘积，不捕获运行期系数。"""
+) -> SparseMatrixKernel | CscMatrixLayout:
+    """支持二维矩阵、转置与多右端项，不向模型端口暴露稀疏对象。"""
     n_rows, n_cols = shape
     pointers = np.asarray(row_ptr, dtype=np.int64)
     cols = np.asarray(columns, dtype=np.int64)
@@ -25,52 +41,114 @@ def build_sparse_matvec(
     if backend == "casadi":
         import casadi as ca
 
-        # CSR -> CSC 的置换与结构只构建一次；values 始终是动态输入。
+        # 新矩阵资源在构图前已经将静态表预排为CSC，values不再重排。
         order = np.lexsort((rows, cols))
         col_ptr = np.r_[0, np.cumsum(np.bincount(cols, minlength=n_cols))]
         sparsity = ca.Sparsity(n_rows, n_cols, col_ptr.tolist(), rows[order].tolist())
-        values = ca.MX.sym("values", cols.size)
-        x = ca.MX.sym("x", n_cols)
-        matrix = ca.MX(sparsity, values[order.tolist()])
-        return cast(
-            Callable[..., object],
-            ca.Function(
-                "sparse_matvec",
-                [values, x],
-                [ca.mtimes(matrix, x)],
-                {"never_inline": True},
-            ),
+        values = ca.MX.sym("matrix_values", cols.size)
+        construct = ca.Function(
+            "sparse_matrix",
+            [values],
+            [ca.MX(sparsity, values)],
+            {"always_inline": True},
         )
+
+        return CscMatrixLayout(construct, order)
     if backend == "numpy":
 
-        def numpy_matvec(
-            values: NDArray[np.float64], x: NDArray[np.float64]
+        def numpy_multiply(
+            values: NDArray[np.float64],
+            x: NDArray[np.float64],
+            transposed: bool = False,
         ) -> NDArray[np.float64]:
-            return np.bincount(
-                rows, weights=values.reshape(-1) * x.reshape(-1)[cols], minlength=n_rows
-            ).astype(np.float64, copy=False)
+            dst, src = (cols, rows) if transposed else (rows, cols)
+            m, n = (n_cols, n_rows) if transposed else (n_rows, n_cols)
+            right = np.asarray(x)
+            if right.ndim < 2:
+                return np.bincount(
+                    dst,
+                    weights=values.reshape(-1) * right.reshape(-1)[src],
+                    minlength=m,
+                ).astype(np.float64, copy=False)
+            # NumPy无AD；逐右端使用bincount，避免重复索引的二维add.at开销。
+            right = right.reshape(n, -1)
+            result = np.empty((m, right.shape[1]), dtype=values.dtype)
+            for column in range(right.shape[1]):
+                result[:, column] = np.bincount(
+                    dst, weights=values.reshape(-1) * right[:, column][src], minlength=m
+                )
+            return result
 
-        return numpy_matvec
+        def numpy_dense(
+            values: NDArray[np.float64], transposed: bool = False
+        ) -> NDArray[np.float64]:
+            result = np.zeros((n_rows, n_cols), dtype=values.dtype)
+            result[rows, cols] = values.reshape(-1)
+            return result.T if transposed else result
+
+        return SparseMatrixKernel(numpy_multiply, numpy_dense)
     if backend == "jax":
         import jax.numpy as jnp
 
-        jax_rows, jax_cols = jnp.asarray(rows), jnp.asarray(cols)
+        jrows, jcols = jnp.asarray(rows), jnp.asarray(cols)
 
-        def jax_matvec(values: JaxArray, x: JaxArray) -> JaxArray:
-            products = values.reshape(-1) * x.reshape(-1)[jax_cols]
-            return jnp.zeros(n_rows, dtype=products.dtype).at[jax_rows].add(products)
+        def jax_multiply(
+            values: JaxArray, x: JaxArray, transposed: bool = False
+        ) -> JaxArray:
+            dst, src = (jcols, jrows) if transposed else (jrows, jcols)
+            m, n = (n_cols, n_rows) if transposed else (n_rows, n_cols)
+            right = jnp.asarray(x)
+            if right.ndim < 2:
+                products = values.reshape(-1) * right.reshape(-1)[src]
+                return jnp.zeros(m, dtype=products.dtype).at[dst].add(products)
+            products = values.reshape(-1, 1) * right.reshape(n, -1)[src]
+            result = (
+                jnp.zeros((m, products.shape[1]), dtype=products.dtype)
+                .at[dst]
+                .add(products)
+            )
+            return result
 
-        return jax_matvec
+        def jax_dense(values: JaxArray, transposed: bool = False) -> JaxArray:
+            result = (
+                jnp.zeros((n_rows, n_cols), dtype=values.dtype)
+                .at[jrows, jcols]
+                .set(values.reshape(-1))
+            )
+            return result.T if transposed else result
+
+        return SparseMatrixKernel(jax_multiply, jax_dense)
     if backend == "torch":
         import torch
 
-        torch_rows = torch.as_tensor(rows, dtype=torch.long, device=device)
-        torch_cols = torch.as_tensor(cols, dtype=torch.long, device=device)
+        trows = torch.as_tensor(rows, dtype=torch.long, device=device)
+        tcols = torch.as_tensor(cols, dtype=torch.long, device=device)
 
-        def torch_matvec(values: TorchArray, x: TorchArray) -> TorchArray:
-            products = values.reshape(-1) * x.reshape(-1)[torch_cols]
-            result = torch.zeros(n_rows, dtype=products.dtype, device=products.device)
-            return result.scatter_add(0, torch_rows, products)
+        def torch_multiply(
+            values: TorchArray, x: TorchArray, transposed: bool = False
+        ) -> TorchArray:
+            dst, src = (tcols, trows) if transposed else (trows, tcols)
+            m, n = (n_cols, n_rows) if transposed else (n_rows, n_cols)
+            if x.ndim < 2:
+                products = values.reshape(-1) * x.reshape(-1)[src]
+                return torch.zeros(
+                    m, dtype=products.dtype, device=products.device
+                ).scatter_add(0, dst, products)
+            products = values.reshape(-1, 1) * x.reshape(n, -1)[src]
+            result = torch.zeros(
+                (m, products.shape[1]), dtype=products.dtype, device=products.device
+            )
+            result = result.scatter_add(0, dst[:, None].expand_as(products), products)
+            return result
 
-        return torch_matvec
-    raise ValueError(f"Unsupported sparse matvec backend: {backend!r}")
+        def torch_dense(values: TorchArray, transposed: bool = False) -> TorchArray:
+            result = torch.zeros(
+                n_rows * n_cols, dtype=values.dtype, device=values.device
+            )
+            result = result.scatter(
+                0, trows * n_cols + tcols, values.reshape(-1)
+            ).reshape(n_rows, n_cols)
+            return result.T if transposed else result
+
+        return SparseMatrixKernel(torch_multiply, torch_dense)
+    raise ValueError(f"Unsupported sparse matrix backend: {backend!r}")

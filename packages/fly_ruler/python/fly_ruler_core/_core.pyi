@@ -7,7 +7,7 @@ FlyRuler Core - Python Type Stubs
 """
 
 from collections.abc import Iterator
-from typing import Any, Literal, NoReturn
+from typing import Any, Literal, NoReturn, overload
 
 # ===================== Rust-owned authoring handles =====================
 
@@ -151,7 +151,7 @@ class PySignal:
         ...
 
 class PyResource:
-    """声明期的插值表或静态稀疏模式资源句柄。"""
+    """声明期的插值表或矩阵资源句柄。"""
 
     @property
     def path(self) -> str:
@@ -165,7 +165,7 @@ class PyResource:
 
     @property
     def kind(self) -> str:
-        """资源种类名：interpolator 或 sparse_pattern。"""
+        """资源种类名：interpolator 或 matrix。"""
         ...
 
     def __call__(self, *coords: Any) -> PySignal:
@@ -721,7 +721,7 @@ def _fr_resource(
     Args:
         path: 资源稳定路径。
         name: 资源名。
-        kind: 资源种类，当前只接受 interpolator。
+        kind: 资源种类：interpolator 或 matrix。
         data: 资源载荷，通常是网格点和值的字典。
         input_dims: 各输入维度的形状。
         output_dim: 输出维度形状。
@@ -739,15 +739,14 @@ def _fr_resource(
     """
     ...
 
-def _get_current_builder() -> PyIrBuilder:
-    """返回当前线程正在使用的构建器。
+@overload
+def _get_current_builder(*, required: Literal[True] = True) -> PyIrBuilder:
+    """返回活动构建器；没有作用域时报告声明错误。"""
+    ...
 
-    Returns:
-        线程局部的活动构建器。
-
-    Raises:
-        ValueError: 没有活动构建器。
-    """
+@overload
+def _get_current_builder(*, required: Literal[False]) -> PyIrBuilder | None:
+    """查询活动构建器，作用域外返回 None 而不创建构建状态。"""
     ...
 
 # ===================== Typed metadata types =====================

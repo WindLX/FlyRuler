@@ -93,6 +93,7 @@ def build_model() -> tuple[fr.PyIrBuilder, BuilderEvidence]:
     assert builder.scope_path == block_path
     x = fr.input("x", (2,), unit="m/s", description="待演示的信号")
     fr.param("gain", default=[2.0, 3.0], unit="1", description="逐分量增益")
+    # 构建作用域内的实数常量统一登记为资源；默认保留完整矩阵，sparse=True 才压紧。
     matrix = fr.math.matrix([[1.0, 2.0], [3.0, 4.0]])
     transpose = matrix.T
     # Signal 句柄携带完整元数据；这组断言固定了外部工具可以依赖的字段含义。
@@ -149,12 +150,17 @@ def build_model() -> tuple[fr.PyIrBuilder, BuilderEvidence]:
     assert block.path == block_path
     assert block["reverse_add"].kind == "output"
     assert block["reverse_add"].path == f"{block_path}::reverse_add"
-    # iter_blocks 每行给出 (路径, 作用域名, 类型名)；resource_paths 单独列出块内资源。
+    # iter_blocks 每行给出 (路径, 作用域名, 类型名)。
+    # 数值矩阵和插值表都在 resource_paths 中；排序只为稳定展示，不是构建顺序。
     assert builder.block_count == 1
     block_rows = builder.iter_blocks()
     assert block_rows == [(block_path, "operators", "OperatorExample")]
-    resources = builder.resource_paths
-    assert resources == [f"{block_path}::speed_factor"]
+    resources = sorted(builder.resource_paths)
+    assert resources == [
+        f"{block_path}::_matrix_0",
+        f"{block_path}::_matrix_1",
+        f"{block_path}::speed_factor",
+    ]
 
     # connect 显式建立端口连接，替代 DSL 里的 >> 语法。
     fr.connect(subsystem_command, block["x"])

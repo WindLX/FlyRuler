@@ -51,12 +51,6 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             backend_name: None,
             arity: (0, None),
         },
-        OpSpec {
-            name: "sparse_matvec",
-            lowering: LoweringKind::Builtin,
-            backend_name: None,
-            arity: (2, Some(2)),
-        },
         // ---- Builtins ----
         OpSpec {
             name: "const",
@@ -124,7 +118,7 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             name: "resource_call",
             lowering: LoweringKind::Builtin,
             backend_name: None,
-            arity: (1, None),
+            arity: (0, None),
         },
         // ---- Creations ----
         OpSpec {

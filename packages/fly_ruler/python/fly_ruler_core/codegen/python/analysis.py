@@ -11,6 +11,7 @@ from ..capabilities import PythonBackendName, validate_backend_capabilities
 from ..casadi.blocks import BlockCompilation
 from ..errors import BackendCapabilityError
 from ..expressions import PlanExpressions
+from ..matrices import MatrixAnalysis
 from ..program import ResourceMap
 from ..resources import ResourceCatalog, resource_map_from_plan
 from .expression_program import ExpressionProgram, build_expression_program
@@ -24,6 +25,7 @@ class _PythonPlanAnalysis:
     expressions: PlanExpressions
     operations: frozenset[str]
     resources: ResourceCatalog
+    matrices: MatrixAnalysis
     jacobian_plans: list[PyJacobianPlan]
     operator_requirements: tuple[_CallRequirement, ...] = ()
     casadi: BlockCompilation | None = None
@@ -50,7 +52,23 @@ def analyze_plan(
 ) -> _PythonPlanAnalysis:
     expressions = PlanExpressions(plan, prune_unused=prune_unused)
     jacobian_plans = list(expressions.jacobian_plans)
-    operations = validate_backend_capabilities(plan, backend, expressions=expressions)
+
+    resource_map = (
+        resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
+    )
+    if prune_unused:
+        resource_map = {
+            path: data
+            for path, data in resource_map.items()
+            if path in expressions.resource_paths
+        }
+
+    resources = ResourceCatalog(resource_map)
+    matrices = MatrixAnalysis(resources, expressions)
+    operations = validate_backend_capabilities(
+        plan, backend, expressions=expressions, matrices=matrices
+    )
+
     if jacobian_plans and backend == "numpy":
         query = jacobian_plans[0]
         raise BackendCapabilityError(
@@ -63,23 +81,14 @@ def analyze_plan(
             ),
         )
 
-    resource_map = (
-        resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
-    )
-    if prune_unused:
-        resource_map = {
-            path: data
-            for path, data in resource_map.items()
-            if path in expressions.resource_paths
-        }
-
     return _PythonPlanAnalysis(
         plan,
         backend,
         prune_unused,
         expressions,
         operations,
-        ResourceCatalog(resource_map),
+        resources,
+        matrices,
         jacobian_plans,
         _requirements(plan._operator_calls_json(prune_unused=prune_unused), backend),
     )

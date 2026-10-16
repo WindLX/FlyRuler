@@ -22,6 +22,7 @@ import numpy as np
 
 from ..._core import PyExprNode, get_op_spec
 from ...payloads import PAYLOADS, PayloadRef
+from ..matrices import MatrixView, matrix_view
 from .expression_program import (
     ExpressionProgram,
     LoweredAssignment,
@@ -109,6 +110,9 @@ class NumPyLikeExpressionLowerer:
             device: Torch 目标设备字符串，非 Torch 方言忽略。
             dtype: Torch 目标精度 `"float32"` 或 `"float64"`，非 Torch 方言忽略。
         """
+        self.matrix_shapes: dict[str, tuple[int, int]] = {}
+        self.sparse_shapes: dict[str, tuple[int, int]] = {}
+        self.matrix_views: dict[str, MatrixView | None] = {}
         self._alias = alias
         self.alias = alias
         self._device = device
@@ -323,18 +327,18 @@ class NumPyLikeExpressionLowerer:
             )
             for binding in program.bindings
         )
-        results = tuple(
-            LoweredResult(
-                target=result.target,
-                code=(
-                    result.reference
-                    if result.reference is not None
-                    else self.lower_expr(result.node, var_env, program.references)
-                ),
+        results: list[LoweredResult] = []
+        for result in program.results:
+            code = (
+                result.reference
+                if result.reference is not None
+                else self.lower_expr(result.node, var_env, program.references)
             )
-            for result in program.results
-        )
-        return LoweredExpressionProgram(assignments=assignments, results=results)
+            view = matrix_view(result.node, self.sparse_shapes, self.matrix_views)
+            if view is not None:
+                code = f"_MATRICES[{view.path!r}].dense({code}, {view.transposed!r})"
+            results.append(LoweredResult(result.target, code))
+        return LoweredExpressionProgram(assignments=assignments, results=tuple(results))
 
     def lower_expr(
         self,
@@ -430,6 +434,13 @@ class NumPyLikeExpressionLowerer:
         # 且不影响普通的标量乘法。
         if op == "matmul":
             node_args = node.args or []
+            view = matrix_view(node_args[0], self.sparse_shapes, self.matrix_views)
+            if view is not None:
+                return (
+                    f"_MATRICES[{view.path!r}].multiply("
+                    f"{lower(node_args[0])}, {lower(node_args[1])}, "
+                    f"{view.transposed!r})"
+                )
             args_lowered = [lower(a) for a in node_args]
             lhs = (
                 f"{self._asarray(args_lowered[0])}.reshape(-1)"
@@ -509,6 +520,11 @@ class NumPyLikeExpressionLowerer:
             return f"(({args_lowered[0]}) * ({args_lowered[1]}))"
 
         # --- transpose（转置）---
+        if (
+            op == "transpose"
+            and matrix_view(node, self.sparse_shapes, self.matrix_views) is not None
+        ):
+            return lower((node.args or [])[0])
         if op == "transpose":
             args_lowered = [lower(a) for a in (node.args or [])]
             return f"{args_lowered[0]}.T"
@@ -529,13 +545,6 @@ class NumPyLikeExpressionLowerer:
             return f"_CALLS[{key!r}]({arguments})"
 
         # --- resource_call（资源调用）---
-        if op == "sparse_matvec":
-            resource = (node.kwargs or {}).get("resource")
-            if resource is None or resource.kind != "resource":
-                raise ValueError("sparse_matvec requires a sparse pattern resource")
-            args = [lower(a) for a in node.args or []]
-            return f"_RESOURCES[{resource.path!r}]({', '.join(args)})"
-
         if op == "resource_call":
             resource_node = (node.kwargs or {}).get("resource")
             if resource_node is None or resource_node.kind != "resource":
@@ -543,7 +552,11 @@ class NumPyLikeExpressionLowerer:
                     "resource_call requires a resource declaration in kwargs."
                 )
             arguments = ", ".join(lower(argument) for argument in (node.args or []))
-            return f"_RESOURCES[{(resource_node.path or '')!r}]([{arguments}])"
+            code = f"_RESOURCES[{(resource_node.path or '')!r}]([{arguments}])"
+            path = resource_node.path or ""
+            if path in self.matrix_shapes and path not in self.sparse_shapes:
+                return f"{code}.reshape({self.matrix_shapes[path]!r})"
+            return code
 
         if op == "concatenate":
             first = (node.args or [])[0]

@@ -1,4 +1,4 @@
-"""公共 CSR 声明、查询依赖 AD 与可搬迁持久化的端到端回归。"""
+"""矩阵表达、查询依赖 AD 与可搬迁持久化的端到端回归。"""
 
 from __future__ import annotations
 
@@ -16,11 +16,9 @@ import pytest
 
 from .codegen.compiler_support import compile_c
 from .scenarios import (
-    SPARSE_COLUMNS,
-    SPARSE_ROWS,
-    make_sparse_system,
-    sparse_formula,
-    sparse_reference,
+    make_matrix_product_system,
+    matrix_product_formula,
+    matrix_product_reference,
 )
 
 
@@ -28,7 +26,7 @@ from .scenarios import (
 @pytest.mark.parametrize("symbol", ["SX", "MX"])
 def test_values_jacobian_jvp_vjp_hvp_and_native_c(table, symbol, tmp_path):
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_sparse_system(table), target=fr.targets.casadi
+        make_matrix_product_system(table), target=fr.targets.casadi
     )
     z = ca.SX.sym("z", model.n_u) if symbol == "SX" else ca.MX.sym("z", model.n_u)
     y = model.continuous_fn(0.0, [], [], z, []).y
@@ -67,7 +65,7 @@ def test_values_jacobian_jvp_vjp_hvp_and_native_c(table, symbol, tmp_path):
     )
     for point in points:
         s = ca.SX.sym("reference", model.n_u)
-        ref_y = sparse_reference(s, table, point)
+        ref_y = matrix_product_reference(s, table, point)
         reference = ca.Function(
             "reference",
             [s],
@@ -86,14 +84,14 @@ def test_values_jacobian_jvp_vjp_hvp_and_native_c(table, symbol, tmp_path):
 
 def test_jax_transformations_preserve_values_and_x_derivatives():
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_sparse_system(), target=fr.targets.jax
+        make_matrix_product_system(), target=fr.targets.jax
     )
 
     def value(z):
         return model.continuous_fn(0.0, jnp.zeros(0), jnp.zeros(0), z, jnp.zeros(0)).y
 
     def reference(z):
-        return sparse_formula(z[:5], z[5:], lambda *args: jnp.stack(args))
+        return matrix_product_formula(z[:5], z[5:], lambda *args: jnp.stack(args))
 
     point = jnp.array([0, 1e-20, -0.5, 2.0, 0.7, 0.4, -0.2, 0.7])
     v = jnp.linspace(-0.3, 0.5, 8)
@@ -117,18 +115,18 @@ def test_jax_transformations_preserve_values_and_x_derivatives():
     "target",
     [fr.targets.numpy, fr.targets.jax, fr.targets.casadi, fr.targets.NativeTarget()],
 )
-def test_sparse_table_values_and_save_load(target, tmp_path):
+def test_matrix_table_values_and_save_load(target, tmp_path):
     compiler = fr.Compiler(
         fr.CompilerSpec(cache_policy="off", artifact_dir=tmp_path / "cache")
     )
-    model = compiler.compile(make_sparse_system(True), target=target)
+    model = compiler.compile(make_matrix_product_system(True), target=target)
     saved = compiler.save(model, output_dir=tmp_path / "bundle")
     restored = compiler.load(saved.path, target=target)
     for point in ([0.2, 0.7, 0.4, -0.2, 0.7], [-2, 2, -0.1, 0.5, 0.9]):
         z = ca.SX.sym("z", 5)
-        expected = ca.Function("reference", [z], [sparse_reference(z, True, point)])(
-            point
-        )
+        expected = ca.Function(
+            "reference", [z], [matrix_product_reference(z, True, point)]
+        )(point)
         for candidate in (model, restored):
             actual = candidate.continuous_fn(
                 0.0,
@@ -144,17 +142,14 @@ def test_sparse_table_values_and_save_load(target, tmp_path):
             )
 
 
-def test_large_pattern_uses_payload_and_loads_in_new_process(tmp_path):
+def test_large_matrix_uses_payload_and_loads_in_new_process(tmp_path):
     n = 1500
 
     @fr.block
     def Large():
         x = fr.input("x", n)
-        v = fr.param("values", default=np.ones(n))
-        pattern = fr.resource.sparse_pattern(
-            "identity", shape=(n, n), row_ptr=list(range(n + 1)), columns=list(range(n))
-        )
-        fr.output("value", fr.math.sparse_matvec(v, x, pattern=pattern))
+        matrix = fr.math.matrix(np.eye(n), sparse=True)
+        fr.output("value", matrix @ x)
 
     @fr.system
     def System():
@@ -168,7 +163,7 @@ def test_large_pattern_uses_payload_and_loads_in_new_process(tmp_path):
     saved = compiler.save(model, output_dir=tmp_path / "bundle")
     resources = model.inspect.raw_plan.resources
     assert (
-        resources["Root.product::identity"]["data"]["columns"]["__flyruler_payload__"]
+        next(iter(resources.values()))["data"]["columns"]["__flyruler_payload__"]
         == "external_array"
     )
     code = (
@@ -187,34 +182,9 @@ def test_large_pattern_uses_payload_and_loads_in_new_process(tmp_path):
     assert len(json.dumps(resources)) < 2000
 
 
-@pytest.mark.parametrize(
-    "row_ptr,columns",
-    [
-        ([0, 2, 1], [0]),
-        ([0, 1, 2], [0, 3]),
-        ([0, 2, 2], [1, 1]),
-        ([0, 1], [0]),
-        ([0, 1, 1], [0.5]),
-    ],
-)
-def test_invalid_csr_rejected(row_ptr, columns):
-    @fr.block
-    def Bad():
-        fr.resource.sparse_pattern(
-            "bad", shape=(2, 3), row_ptr=row_ptr, columns=columns
-        )
-
-    @fr.system
-    def System():
-        Bad("bad")
-
-    with pytest.raises(ValueError):
-        System.build("Root")
-
-
 def test_jax_table_query_dependency_and_hvp():
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_sparse_system(True), target=fr.targets.jax
+        make_matrix_product_system(True), target=fr.targets.jax
     )
 
     def value(z):
@@ -226,7 +196,7 @@ def test_jax_table_query_dependency_and_hvp():
         [0.2, 0.7, 0.4, -0.2, 0.7],
     ):
         z = ca.SX.sym("z", 5)
-        ref = sparse_reference(z, True, point)
+        ref = matrix_product_reference(z, True, point)
         reference = ca.Function(
             "reference",
             [z],
@@ -246,61 +216,10 @@ def test_jax_table_query_dependency_and_hvp():
         )
 
 
-def test_pattern_input_metadata_rejects_wrong_vector_lengths():
-    @fr.block
-    def Bad():
-        pattern = fr.resource.sparse_pattern(
-            "structure", shape=(4, 3), row_ptr=SPARSE_ROWS, columns=SPARSE_COLUMNS
-        )
-        fr.math.sparse_matvec(fr.input("values", 4), fr.input("x", 3), pattern=pattern)
-
-    @fr.system
-    def System():
-        Bad("bad")
-
-    with pytest.raises(ValueError, match="requires values"):
-        System.build("Root")
-
-
-@pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.jax, fr.targets.casadi]
-)
-def test_empty_pattern_preserves_zero_rows(target):
-    @fr.block
-    def Empty():
-        x = fr.input("x", 3)
-        pattern = fr.resource.sparse_pattern(
-            "empty", shape=(2, 3), row_ptr=[0, 0, 0], columns=[]
-        )
-        fr.output("y", fr.math.sparse_matvec(fr.math.zeros(0), x, pattern=pattern))
-
-    @fr.system
-    def System():
-        x = fr.input("x", 3)
-        b = Empty("empty")
-        x >> b.x
-        fr.export(y=b.y)
-
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=target
-    )
-    result = model.continuous_fn(
-        0.0,
-        model.x.build(),
-        model.xd.build(),
-        np.array([1.0, 2.0, 3.0]),
-        model.p.default(),
-    ).y
-    np.testing.assert_array_equal(model.to_numpy(result).reshape(-1), [0.0, 0.0])
-    if target is fr.targets.numpy:
-        assert isinstance(result, np.ndarray)
-        assert result.dtype == np.float64
-
-
-def test_torch_sparse_gradient_includes_zero_coefficients():
+def test_torch_symbolic_matrix_gradient_includes_zero_coefficients():
     torch = pytest.importorskip("torch")
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_sparse_system(), target=fr.targets.TorchTarget(dtype="float64")
+        make_matrix_product_system(), target=fr.targets.TorchTarget(dtype="float64")
     )
     point = torch.tensor(
         [0.0, 1e-20, -0.5, 2.0, 0.7, 0.4, -0.2, 0.7],
@@ -310,7 +229,9 @@ def test_torch_sparse_gradient_includes_zero_coefficients():
     value = model.continuous_fn(
         0.0, model.x.build(), model.xd.build(), point, model.p.default()
     ).y
-    expected = sparse_formula(point[:5], point[5:], lambda *args: torch.stack(args))
+    expected = matrix_product_formula(
+        point[:5], point[5:], lambda *args: torch.stack(args)
+    )
     torch.testing.assert_close(value, expected)
     torch.testing.assert_close(
         torch.autograd.grad(value.sum(), point, create_graph=True)[0],
@@ -319,39 +240,11 @@ def test_torch_sparse_gradient_includes_zero_coefficients():
 
 
 @pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.jax, fr.targets.casadi]
-)
-def test_single_entry_pattern_accepts_scalar_inputs(target):
-    @fr.block
-    def Scalar():
-        x = fr.input("x", 1)
-        pattern = fr.resource.sparse_pattern(
-            "scalar", shape=(1, 1), row_ptr=[0, 1], columns=[0]
-        )
-        fr.output("y", fr.math.sparse_matvec(x, x, pattern=pattern))
-
-    @fr.system
-    def System():
-        x = fr.input("x", 1)
-        b = Scalar("scalar")
-        x >> b.x
-        fr.export(y=b.y)
-
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=target
-    )
-    r = model.continuous_fn(
-        0.0, model.x.build(), model.xd.build(), np.array([2.0]), model.p.default()
-    )
-    np.testing.assert_allclose(model.to_numpy(r.y).reshape(-1), [4.0])
-
-
-@pytest.mark.parametrize(
     "target", [fr.targets.jax, fr.targets.casadi, fr.targets.NativeTarget()]
 )
-def test_public_system_jacobian_through_sparse_table(target):
+def test_public_system_jacobian_through_matrix_table(target):
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_sparse_system(True, query=True), target=target
+        make_matrix_product_system(True, query=True), target=target
     )
     point = np.array([0.4, 0.9, 0.4, -0.2, 0.7])
     result = model.continuous_fn(
@@ -359,6 +252,6 @@ def test_public_system_jacobian_through_sparse_table(target):
     )
     gain = model.y.read(result.y, by="path")["Root::gain"]
     z = ca.SX.sym("z", 5)
-    value = sparse_reference(z, True, point)
+    value = matrix_product_reference(z, True, point)
     reference = ca.Function("reference", [z], [ca.jacobian(value, z)])
     np.testing.assert_allclose(model.to_numpy(gain), reference(point), atol=1e-12)

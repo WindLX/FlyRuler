@@ -1,5 +1,14 @@
-{% if resources|selectattr('method', 'equalto', 'sparse')|list %}
-from fly_ruler_core.codegen.sparse import build_sparse_matvec as _sparse_resource_function
+{% if matrices %}
+from fly_ruler_core.codegen.sparse import build_sparse_matrix as _matrix_resource_function
+_MATRICES = {
+{% for matrix in matrices %}
+    {{ matrix.path|tojson }}: _matrix_resource_function(
+        {{ backend_type|tojson }}, {{ matrix.shape }}, {{ matrix.row_ptr }}, {{ matrix.columns }}{% if backend_type == "torch" %}, device=str(_TORCH_DEVICE){% endif %}),
+{% endfor %}
+}
+{% endif %}
+{% if backend_type == "casadi" and matrices %}
+import numpy as np
 {% endif %}
 {% if backend_type == "casadi" and resources|selectattr('method', 'equalto', 'linear')|list %}
 import numpy as np
@@ -27,9 +36,10 @@ _CUBIC_AXIS_DATA = {
 }
 {% endif %}
 {% for res in resources %}
-{% if res.method == "sparse" %}
-_resource_{{ res.safe_name }} = _sparse_resource_function(
-    {{ backend_type|tojson }}, {{ res.shape }}, {{ res.row_ptr }}, {{ res.columns }}{% if backend_type == "torch" %}, device=str(_TORCH_DEVICE){% endif %})
+{% if res.method == "constant" %}
+_RESOURCE_VALUES_{{ res.safe_name }} = {{ res["values_expr"] }}
+def _resource_{{ res.safe_name }}(coords):
+    return _RESOURCE_VALUES_{{ res.safe_name }}
 {% elif res.method == "cubic" %}
 {% include "resource_cubic.jinja2" %}
 {% else %}
@@ -52,7 +62,7 @@ _RESOURCE_CORNERS_{{ res.safe_name }} = torch.tensor(
     {{ res.corner_bits }}, dtype=torch.long, device=_TORCH_DEVICE)
 def _resource_{{ res.safe_name }}(coords):
 {% for dim in res.dimensions %}
-    coord_{{ dim }} = _torch_tensor(coords[{{ dim }}]).reshape(-1)[0]
+    coord_{{ dim }} = _torch_tensor(coords[{{ dim }}]).reshape(())
     grid_{{ dim }} = _RESOURCE_GRID_{{ res.safe_name }}_{{ dim }}
     index_{{ dim }} = torch.clip(
         torch.searchsorted(grid_{{ dim }}, coord_{{ dim }}, right=True) - 1,
@@ -89,7 +99,7 @@ _RESOURCE_CORNERS_{{ res.safe_name }} = {{ local_alias }}.array(
     {{ res.corner_bits }}, dtype=int)
 def _resource_{{ res.safe_name }}(coords):
 {% for dim in res.dimensions %}
-    coord_{{ dim }} = {{ local_alias }}.asarray(coords[{{ dim }}]).reshape(-1)[0]
+    coord_{{ dim }} = {{ local_alias }}.asarray(coords[{{ dim }}]).reshape(())
     grid_{{ dim }} = _RESOURCE_GRID_{{ res.safe_name }}_{{ dim }}
     index_{{ dim }} = {{ local_alias }}.clip(
         {{ local_alias }}.searchsorted(grid_{{ dim }}, coord_{{ dim }}, side="right") - 1,

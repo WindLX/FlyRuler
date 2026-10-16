@@ -49,3 +49,20 @@ def test_many_output_payload_has_one_load_not_one_per_channel():
     source = model.inspect.program_sources["casadi"]
     assert len(source) < 20000
     assert source.count(".reshape((-1, 2000), order='F').T") == 1
+
+
+def test_one_axis_direct_table_keeps_right_cell_and_end_extrapolation():
+    grid = [-1.0, 0.2, 2.0]
+    values = np.array([[0.0, 2.0], [1.0, -1.0], [5.0, 3.0]])
+    table = build_linear_interpolant("one_axis", [grid], values.T.tolist())
+    q = ca.MX.sym("q")
+    value = table(q)
+    evaluate = ca.Function("check", [q], [value, ca.jacobian(value, q)])
+    for point, index in [(-2.0, 0), (-1.0, 0), (0.2, 1), (1.0, 1), (2.0, 1), (3.0, 1)]:
+        slope = (values[index + 1] - values[index]) / (grid[index + 1] - grid[index])
+        expected = values[index] + (point - grid[index]) * slope
+        actual, derivative = evaluate(point)
+        np.testing.assert_allclose(np.asarray(actual).reshape(-1), expected, atol=1e-13)
+        np.testing.assert_allclose(
+            np.asarray(derivative).reshape(-1), slope, atol=1e-13
+        )

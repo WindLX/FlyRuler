@@ -23,8 +23,8 @@ from .._core import PySignal, expr, operator_call
 from ..basic import Dimension
 from ..ops import OperatorDefinition, _call_schema
 from ..payloads import DEFAULT_EXTERNALIZE_THRESHOLD
+from .matrices import declare_matrix
 from .shape import as_signal, normalize_dim
-from .sparse import SparsePattern
 
 # -- 数学运算可接受的运算数类型 --------------------------
 # 多数数学运算接受 PySignal（用于惰性符号追踪）或普通 Python
@@ -57,8 +57,7 @@ class _MathNamespace:
             warnings.warn(
                 f"{op} received a literal with {array.size} elements; "
                 "large expression literals are embedded in generated source. "
-                "Prefer fr.param(default=...) or fr.resource.interpolator(...) "
-                "for externalized payloads.",
+                "Prefer fr.param(default=...) for externalized payloads.",
                 RuntimeWarning,
                 stacklevel=3,
             )
@@ -68,38 +67,6 @@ class _MathNamespace:
         if not isfinite(epsilon) or epsilon <= 0.0:
             raise ValueError("epsilon must be positive and finite")
         return epsilon
-
-    def sparse_matvec(
-        self,
-        values: _MathOperand,
-        x: _MathOperand,
-        *,
-        pattern: SparsePattern,
-    ) -> PySignal:
-        """计算静态 CSR 模式、动态系数的矩阵向量乘积。
-
-        Args:
-            values: 长度 pattern.nnz 的动态系数，按 CSR 行序排列。
-            x: 长度 pattern.shape[1] 的动态向量。
-            pattern: ``fr.resource.sparse_pattern`` 声明的静态索引。
-
-        Returns:
-            长度 pattern.shape[0] 的向量；空行的结果为零。
-
-        Note:
-            值为每行 ``sum(values[e] * x[columns[e]])``。
-            JAX/CasADi/Torch 对 values 和 x 均保留高阶 AD；若 values 来自
-            插值，查询坐标的导数继续传播。NumPy 提供同一数值计算。
-        """
-        return expr(
-            "sparse_matvec",
-            values,
-            x,
-            resource=pattern.resource,
-            n_rows=pattern.shape[0],
-            n_cols=pattern.shape[1],
-            nnz=pattern.nnz,
-        )
 
     # ---- 创建 ----
 
@@ -115,17 +82,25 @@ class _MathNamespace:
         _MathNamespace._warn_large_literal(data, op="fr.math.vector")
         return expr("vector", data)
 
-    def matrix(self, data: _ArrayConstructorInput) -> PySignal:
+    def matrix(self, data: _ArrayConstructorInput, *, sparse: bool = False) -> PySignal:
         """把 Python 二维数组转换为后端矩阵信号。
 
         Args:
             data: 二维数组或按行组织的符号信号序列。
+            sparse: 为静态数值矩阵提取严格非零结构，默认 False。
 
         Returns:
-            PySignal: 计算结果信号。
+            PySignal: 计算结果信号，保留二维矩阵形状。
+
+        Note:
+            构建作用域内的有限实数常量统一登记为资源，大数组自动外置；
+            sparse 只选择完整或紧凑存储，不按阈值删项。
+            声明保留当前数值快照，之后修改原数组不会改变已声明矩阵。
+            符号矩阵与普通 Bool 矩阵保留原表达式和类型，
+            不根据参数默认值判零。作用域外的 matrix(data) 仍可创建纯表达式。
+            稀疏常量的资源登记要求在模型构建作用域内进行。
         """
-        _MathNamespace._warn_large_literal(data, op="fr.math.matrix")
-        return expr("matrix", data)
+        return declare_matrix(data, sparse=sparse)
 
     def scalar(self, value: float) -> PySignal:
         """把 Python 浮点数转换为后端标量信号。

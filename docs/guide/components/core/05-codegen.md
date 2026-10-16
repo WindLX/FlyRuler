@@ -84,7 +84,7 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 
 ## 生成器读什么
 
-导出与转换都建立在一份「后端程序」描述上：`BackendProgram(source_code=..., runtime_functions=..., casadi_functions=...)` 把生成的源码、运行期函数对象与 CasADi 函数集放在一起，`model.inspect.program_sources["casadi"]` 能取到源码文本；`ResourceMap` 则将完整资源路径映射到固定 payload 数据（网格、表值或稀疏模式），不是 Block 名到源码文件的索引。此处一阶模型没有查表资源，映射为空。
+导出与转换都建立在一份「后端程序」描述上：`BackendProgram(source_code=..., runtime_functions=..., casadi_functions=...)` 把生成的源码、运行期函数对象与 CasADi 函数集放在一起，`model.inspect.program_sources["casadi"]` 能取到源码文本；`ResourceMap` 则将完整资源路径映射到固定 payload 数据（网格、表值、矩阵结构与系数），不是 Block 名到源码文件的索引。此处一阶模型没有查表资源，映射为空。
 
 并非所有内建操作都适用于每个后端。例如 CasADi SX 不支持 `stop_gradient`；能力错误带有 `code`、`backend`、`operation`、`path` 与 `reason`：
 

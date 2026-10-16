@@ -28,7 +28,6 @@ _PROTECTED = frozenset(
         "matmul",
         "solve",
         "inv",
-        "sparse_matvec",
         "resource_call",
         "scan",
         "fold",

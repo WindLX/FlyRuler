@@ -34,7 +34,11 @@ def test_authoring_example_runs_builder_and_checks_contracts(
     assert evidence["blocks"] == [
         ["Root.plant.operators", "operators", "OperatorExample"]
     ]
-    assert evidence["resource_paths"] == ["Root.plant.operators::speed_factor"]
+    assert evidence["resource_paths"] == [
+        "Root.plant.operators::_matrix_0",
+        "Root.plant.operators::_matrix_1",
+        "Root.plant.operators::speed_factor",
+    ]
     assert evidence["signal_kind"] == "input"
     assert evidence["signal_name"] == "x"
     assert evidence["signal_path"] == "Root.plant.operators::x"

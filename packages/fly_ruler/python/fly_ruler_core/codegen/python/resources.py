@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from itertools import product
 from typing import Literal
 
 from ...payloads import PAYLOADS
-from ..resources import CubicResource, ResourceCatalog, SparseResource
+from ..resources import (
+    CubicResource,
+    MatrixResource,
+    ResourceCatalog,
+)
 from .casadi_lowering import CasADiExpressionLowerer
 from .numpy_lowering import NumPyLikeExpressionLowerer
 from .templates import render
@@ -27,37 +32,69 @@ def sanitize_identifier(name: str) -> str:
     return _SANITIZE_RE.sub("_", name)
 
 
+@dataclass(frozen=True)
+class ResourceCode:
+    """资源初始化源码及它声明的共享样条函数名；不修改调用者状态。"""
+
+    source: str
+    cubic_axes: dict[str, tuple[str, tuple[str, ...]]]
+
+
 def render_resources(
     catalog: ResourceCatalog,
     *,
     backend_name: str,
     lowering: CasADiExpressionLowerer | NumPyLikeExpressionLowerer,
     cubic_implementation: Literal["symbolic", "fused"],
-) -> str:
+) -> ResourceCode:
     """生成资源初始化、共享轴函数与后端构造器，不在通用生成器解释资源字段。"""
     share_cubic_axes = backend_name != "casadi" or cubic_implementation == "symbolic"
     cubic_axes: dict[str, dict[str, object]] = {}
-    if isinstance(lowering, CasADiExpressionLowerer):
-        lowering.cubic_axes.clear()
-        lowering.linear_solvers.clear()
+    axis_bindings: dict[str, tuple[str, tuple[str, ...]]] = {}
     resources: list[dict[str, object]] = []
+    matrices: list[dict[str, object]] = []
     for spec in catalog.specs:
         path = spec.path
-        if isinstance(spec, SparseResource):
+        channel_order = None
+        if isinstance(spec, MatrixResource):
+            if spec.sparsity is not None:
+                matrices.append(
+                    {
+                        "path": path,
+                        "shape": spec.shape,
+                        "row_ptr": lowering.resource_array(spec.sparsity.row_ptr),
+                        "columns": lowering.resource_array(spec.sparsity.columns),
+                    }
+                )
+                if backend_name == "casadi":
+                    channel_order = f"_MATRICES[{path!r}].channel_order"
+            if spec.table is None:
+                value = lowering.resource_array(spec.values)
+                if channel_order is not None:
+                    value = f"np.asarray({value}).reshape(-1)[{channel_order}]"
+                resources.append(
+                    {
+                        "path": path,
+                        "safe_name": sanitize_identifier(path),
+                        "method": "constant",
+                        "values_expr": value,
+                    }
+                )
+                continue
+            spec = spec.table
+        grid_shape = spec.grid_shape
+        ndim = len(grid_shape)
+        n_out = spec.n_out
+        if n_out == 0:
             resources.append(
                 {
                     "path": path,
                     "safe_name": sanitize_identifier(path),
-                    "method": "sparse",
-                    "shape": spec.shape,
-                    "row_ptr": lowering.resource_array(spec.row_ptr),
-                    "columns": lowering.resource_array(spec.columns),
+                    "method": "constant",
+                    "values_expr": lowering.zeros("(0,)"),
                 }
             )
             continue
-        grid_shape = spec.grid_shape
-        ndim = len(grid_shape)
-        n_out = spec.n_out
         method = "cubic" if isinstance(spec, CubicResource) else "linear"
         safe_name = sanitize_identifier(path)
         function_base = re.sub(r"_+", "_", f"fr_{safe_name}")
@@ -68,7 +105,7 @@ def render_resources(
             basis_exprs = [lowering.resource_array(g) for g in basis]
             if share_cubic_axes:
                 if isinstance(lowering, CasADiExpressionLowerer):
-                    lowering.cubic_axes[path] = (safe_name, spec.axis_groups)
+                    axis_bindings[path] = (safe_name, spec.axis_groups)
                 for group, nodes, polynomials in zip(
                     spec.axis_groups, break_exprs, basis_exprs, strict=True
                 ):
@@ -77,6 +114,18 @@ def render_resources(
                         "breaks": nodes,
                         "basis": polynomials,
                     }
+            coefficients_expr = lowering.resource_array(
+                spec.coefficients,
+                reshape=repr((*grid_shape, n_out)),
+                inline_value=None
+                if PAYLOADS.is_ref(spec.coefficients)
+                else spec.coefficient_grid.tolist(),
+            )
+            if channel_order is not None:
+                coefficients_expr = (
+                    f"np.asarray({coefficients_expr}).reshape({(*grid_shape, n_out)!r})"
+                    f"[..., {channel_order}]"
+                )
             resources.append(
                 {
                     "path": path,
@@ -92,13 +141,7 @@ def render_resources(
                     "span_counts": list(spec.span_counts),
                     "basis": basis_exprs,
                     "axis_groups": list(spec.axis_groups),
-                    "coefficients": lowering.resource_array(
-                        spec.coefficients,
-                        reshape=repr((*grid_shape, n_out)),
-                        inline_value=None
-                        if PAYLOADS.is_ref(spec.coefficients)
-                        else spec.coefficient_grid.tolist(),
-                    ),
+                    "coefficients": coefficients_expr,
                     "support_offsets": list(product(range(4), repeat=ndim)),
                     "patch_shape": repr((*(4 for _ in grid_shape), n_out)),
                 }
@@ -112,6 +155,12 @@ def render_resources(
             if PAYLOADS.is_ref(spec.values)
             else spec.values_grid.tolist(),
         )
+
+        if channel_order is not None:
+            values_expr = (
+                f"np.asarray({values_expr}).reshape({(*grid_shape, n_out)!r})"
+                f"[..., {channel_order}]"
+            )
 
         if backend_name == "casadi":
             # 一次重排原节点表；源码不为每个输出复制一段 payload 读取。
@@ -158,12 +207,13 @@ def render_resources(
                     ],
                 }
             )
-    return render(
+    source = render(
         "resource_init.jinja2",
         backend_type=backend_name,
         backend_module="casadi" if backend_name == "casadi" else "numpy",
         local_alias=lowering.alias,
         resources=resources,
+        matrices=matrices,
         cubic_resource_module={
             "symbolic": "fly_ruler_core.codegen.casadi.resources",
             "fused": "fly_ruler_core.codegen.casadi.cubic_kernel",
@@ -171,3 +221,4 @@ def render_resources(
         share_cubic_axes=share_cubic_axes,
         cubic_axes=list(cubic_axes.values()),
     )
+    return ResourceCode(source, axis_bindings)

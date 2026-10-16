@@ -42,7 +42,7 @@ cd docs && just api
 | 控制 native 构建 | [目标与构建选项](./core/targets.md)：`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget` |
 | 可变时长流、批量与符号视图 | [运行时](./core/runtime/index.md)：`FlowFn`、`CompiledModel`、`BatchModel`、`CasadiModel`、`TorchModel` |
 | 步初/步末离散更新 | [`next_step`](./core/api/index.md#next_step)：每条规则的 `sample_at` |
-| 固定表与动态稀疏乘积 | [`interpolator`](./core/api/index.md#resource-interpolator)、[`sparse_pattern`](./core/api/index.md#resource-sparse_pattern)、[`sparse_matvec`](./core/api/index.md#math-sparse_matvec) |
+| 固定表与动态稀疏乘积 | [`matrix_table`](./core/api/index.md#resource-matrix_table)、[`matrix`](./core/api/index.md#math-matrix)、[`interpolator`](./core/api/index.md#resource-interpolator) |
 
 ## 阅读方式
 

@@ -19,7 +19,6 @@ from ._core import (
 )
 from .api import (
     BlockDefinition,
-    SparsePattern,
     SystemDefinition,
     block,
     connect,
@@ -76,7 +75,6 @@ from .runtime import (
 __all__ = [
     # 类型别名
     "Dimension",
-    "SparsePattern",
     "DType",
     "ManifoldType",
     "SO3Representation",

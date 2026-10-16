@@ -226,6 +226,11 @@ class _PythonModuleGenerator[ArrayT]:
         jacobian_plans = analysis.jacobian_plans
         operations = analysis.operations
         resource_map = analysis.resources.payloads
+        self.lowering.matrix_shapes = analysis.matrices.shapes
+        self.lowering.sparse_shapes = analysis.matrices.sparse_shapes
+        self.lowering.matrix_views = analysis.matrices.views
+        if isinstance(self.lowering, CasADiExpressionLowerer):
+            self.lowering.linear_solvers.clear()
 
         contexts: list[PyBlockContext] = plan.contexts
         layout = plan.layout
@@ -274,12 +279,15 @@ class _PythonModuleGenerator[ArrayT]:
             )
             parameter_parts.append(self.lowering.flatten_storage(default))
 
-        resources = render_resources(
+        resource_code = render_resources(
             analysis.resources,
             backend_name=self.name,
             lowering=self.lowering,
             cubic_implementation=self.cubic_implementation,
         )
+        resources = resource_code.source
+        if isinstance(self.lowering, CasADiExpressionLowerer):
+            self.lowering.cubic_axes = resource_code.cubic_axes
 
         # 每个结构性 emitter 负责计划中一个完整的阶段。
         # 分别收集它们产出的文本，可让最终模块的顺序

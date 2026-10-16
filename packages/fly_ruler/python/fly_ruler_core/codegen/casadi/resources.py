@@ -30,6 +30,17 @@ def build_linear_interpolant(
         SX-compatible function preserving all cell-local mixed derivatives.
         Internal knots select the right cell; outer cells extrapolate.
     """
+    if len(grids) == 1:
+        point = ca.MX.sym(name + "_point")
+        table = ca.interpolant(
+            name + "_nodes",
+            "linear",
+            [list(grids[0])],
+            np.asarray(columns, dtype=float).T.reshape(-1).tolist(),
+        )
+        return ca.Function(
+            name, [point], [table(point)], {"never_inline": True, "ad_weight": 0}
+        )
     point = ca.MX.sym(name + "_point", len(grids))
     indices: list[ca.MX] = []
     fractions: list[ca.MX] = []

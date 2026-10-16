@@ -16,40 +16,39 @@ import fly_ruler_core as fr
 import numpy as np
 
 
-# #region sparse-declaration
+# #region matrix-table
 @fr.block
-def ScheduledMatrix() -> None:
+def MatrixTableBlock() -> None:
     query = fr.input("query", 1)
     x = fr.input("x", 3)
-    # CSR 按行保存：(0,0)、(0,2)、(1,1)、(1,2)。系数不是结构的一部分。
-    pattern = fr.resource.sparse_pattern(
-        "pattern", shape=(2, 3), row_ptr=[0, 2, 4], columns=[0, 2, 1, 2]
+    # 普通节点矩阵即可声明：所有节点均为零的位置才从内部存储删除。
+    table = fr.resource.matrix_table(
+        "A",
+        [[0.0, 1.0]],
+        [[[1.0, 0.0, 2.0], [0.0, 3.0, 4.0]], [[2.0, 0.0, 3.0], [0.0, 4.0, 5.0]]],
+        sparse=True,
     )
-    coefficients = fr.resource.interpolator(
-        "coefficients", [[0.0, 1.0]], [[1.0, 2.0, 3.0, 4.0], [2.0, 3.0, 4.0, 5.0]]
-    )
-    # values 和 x 都是动态输入；query 的导数穿过插值与稀疏乘积。
-    values = coefficients(query)
-    fr.output("value", fr.math.sparse_matvec(values, x, pattern=pattern))
+    A = table(query)  # 逻辑形状始终是 (2, 3)，不是 nnz 向量。
+    fr.output("value", A @ x)
 
 
 @fr.system
-def SparseSystem() -> None:
+def MatrixTableSystem() -> None:
     query = fr.input("query", 1)
     x = fr.input("x", 3)
-    matrix = ScheduledMatrix("matrix")
+    matrix = MatrixTableBlock("matrix")
     query >> matrix.query
     x >> matrix.x
     fr.export(value=matrix.value)
 
 
-# #endregion sparse-declaration
+# #endregion matrix-table
 
 
 def run(output: Path) -> dict[str, list[float]]:
     """比较 NumPy/CasADi 的值，检查可组合 AD 与持久化恢复。"""
     compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=output / "cache"))
-    source = SparseSystem.build("Root")
+    source = MatrixTableSystem.build("Root")
     numpy_model = compiler.compile(source, target=fr.targets.numpy)
     model = compiler.compile(source, target=fr.targets.casadi)
     u = model.u.build({"Root::query": [0.5], "Root::x": [2.0, 3.0, -1.0]})

@@ -1,6 +1,6 @@
 """公开合成的 MX/线性表/稀疏乘积规模复现，不读取飞机资产。
 
-分别用待测环境执行本脚本；--case matrix/linear 可用于旧版本比较，sparse 需要新 API。
+分别用待测环境执行本脚本；sparse 用统一矩阵表声明，存储布局由编译器决定。
 例如：uv run --no-sync python packages/fly_ruler/benchmarks/compilation/hybrid.py
 --case sparse --output build/hybrid-sparse。编译保持默认 Release/O3，无 fast-math。
 """
@@ -46,7 +46,6 @@ def main() -> None:
         columns = np.sort(
             (np.arange(cols)[:, None] + np.arange(per_row)[None, :] * 7) % cols, axis=1
         ).reshape(-1)
-        pointers = np.arange(0, columns.size + 1, per_row)
         channels = args.channels if args.case == "linear" else columns.size
         data = np.sin(grid[:, None] * 0.37 + np.arange(channels)[None, :] * 0.17)
         point = 0.41
@@ -75,17 +74,14 @@ def main() -> None:
         if args.case == "matrix":
             a = fr.param("matrix", default=matrix)
             result = a @ u
+        elif args.case == "sparse":
+            matrices = np.zeros((grid.size, cols, cols))
+            matrices[:, np.repeat(np.arange(cols), per_row), columns] = data
+            table = fr.resource.matrix_table("table", [grid], matrices, sparse=True)
+            result = table(u[0]) @ u[1:]
         else:
             table = fr.resource.interpolator("table", [grid], data)
             result = table(u[0])
-            if args.case == "sparse":
-                pattern = fr.resource.sparse_pattern(
-                    "pattern",
-                    shape=(cols, cols),
-                    row_ptr=pointers.tolist(),
-                    columns=columns.tolist(),
-                )
-                result = fr.math.sparse_matvec(result, u[1:], pattern=pattern)
         fr.output("y", result)
 
     @fr.system

@@ -1617,27 +1617,14 @@ objects = [
 
 [[topic]]
 id = "core.sparse"
-title = "静态稀疏结构与动态系数"
+title = "矩阵表与自动稀疏存储"
 stage = "建模"
 level = "进阶"
-contract = "规范CSR索引走资源payload，动态系数和向量保持可微，插值查询导数穿过稀疏乘积。"
+contract = "矩阵表自动提取静态结构，保留逻辑shape并通过普通矩阵运算求值，查询与乘积保持可微。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/core/sparse.py", "packages/fly_ruler/tests/core/test_sparse_matvec.py"]
+evidence = ["packages/fly_ruler/examples/core/sparse.py", "packages/fly_ruler/tests/core/test_matrix_product_ad.py", "packages/fly_ruler/tests/core/test_matrix_resources.py"]
 scenarios = ["core/sparse.py::run"]
-checks = ["tests/core/test_sparse_matvec.py", "tests/examples/test_examples.py"]
+checks = ["tests/core/test_matrix_product_ad.py", "tests/core/test_matrix_resources.py", "tests/examples/test_examples.py"]
 objects = [
-  "fly_ruler_core.math.sparse_matvec",
-  "fly_ruler_core.resource.sparse_pattern",
-  "fly_ruler_core.SparsePattern",
-  "fly_ruler_core.SparsePattern.resource",
-  "fly_ruler_core.SparsePattern.shape",
-  "fly_ruler_core.SparsePattern.nnz",
-  "fly_ruler_core.api.SparsePattern",
-  "fly_ruler_core.api.SparsePattern.resource",
-  "fly_ruler_core.api.SparsePattern.shape",
-  "fly_ruler_core.api.SparsePattern.nnz",
-  "fly_ruler_core.api.sparse.SparsePattern",
-  "fly_ruler_core.api.sparse.SparsePattern.resource",
-  "fly_ruler_core.api.sparse.SparsePattern.shape",
-  "fly_ruler_core.api.sparse.SparsePattern.nnz",
+  "fly_ruler_core.resource.matrix_table",
 ]

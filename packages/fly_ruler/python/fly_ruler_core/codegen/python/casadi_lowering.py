@@ -17,6 +17,7 @@ import numpy as np
 
 from ..._core import PyExprNode, get_op_spec
 from ...payloads import PAYLOADS, PayloadRef
+from ..matrices import MatrixView, matrix_view
 from .expression_program import (
     ExpressionProgram,
     LoweredAssignment,
@@ -86,8 +87,20 @@ class CasADiExpressionLowerer:
 
     def __init__(self) -> None:
         """准备每次生成器独占的资源几何索引；不缓存运行期查询。"""
+        self.matrix_shapes: dict[str, tuple[int, int]] = {}
+        self.sparse_shapes: dict[str, tuple[int, int]] = {}
+        self.matrix_views: dict[str, MatrixView | None] = {}
         self.cubic_axes: dict[str, tuple[str, tuple[str, ...]]] = {}
         self.linear_solvers: set[tuple[int, int]] = set()
+
+    def matrix_result(self, path: str, code: str) -> str:
+        """保持逻辑矩阵秩，稀疏资源从已预排CSC的系数构造。"""
+        if path in self.sparse_shapes:
+            return f"_MATRICES[{path!r}].construct({code})"
+        if path in self.matrix_shapes:
+            rows, cols = self.matrix_shapes[path]
+            return f"ca.reshape({code}, {cols}, {rows}).T"
+        return code
 
     def literal(self, value: object) -> str:
         """把 Python 字面量降为 CasADi 源码，不导入 CasADi。
@@ -289,7 +302,9 @@ class CasADiExpressionLowerer:
                             )
                         )
                     parts.append(prepared[key])
-                code = f"_RESOURCE_FN_{safe_name}(ca.vertcat({', '.join(parts)}))"
+                code = self.matrix_result(
+                    path, f"_RESOURCE_FN_{safe_name}(ca.vertcat({', '.join(parts)}))"
+                )
             else:
                 code = self.lower_expr(
                     node, var_env, program.references, expand_expr_id=node.expr_id
@@ -414,6 +429,14 @@ class CasADiExpressionLowerer:
             args_lowered = [lower(a) for a in (node.args or [])]
             tmpl = self._BUILTIN_OPS[op]
             if op == "matmul":
+                if (
+                    matrix_view(
+                        (node.args or [])[0], self.sparse_shapes, self.matrix_views
+                    )
+                    is not None
+                ):
+                    # 资源已经是CSC；不要为消除稠密参数转置而重排稀疏系数。
+                    return f"ca.mtimes({args_lowered[0]}, {args_lowered[1]})"
                 # FlyRuler 的扁平 ABI 为行主序。用 (B.T @ A.T).T 消除
                 # 参数恢复时的整矩阵转置，保留零拷贝 reshape 和矩阵乘法。
                 return (
@@ -523,13 +546,6 @@ class CasADiExpressionLowerer:
             self.linear_solvers.add((size, n_rhs))
             return f"_SOLVE_{size}_{n_rhs}({lower(operands[0])}, {rhs})"
 
-        if op == "sparse_matvec":
-            resource = (node.kwargs or {}).get("resource")
-            if resource is None or resource.kind != "resource":
-                raise ValueError("sparse_matvec requires a sparse pattern resource")
-            sparse_args = [lower(a) for a in node.args or []]
-            return f"_RESOURCES[{resource.path!r}]({', '.join(sparse_args)})"
-
         if op == "resource_call":
             resource_node = (node.kwargs or {}).get("resource")
             if resource_node is None or resource_node.kind != "resource":
@@ -537,7 +553,10 @@ class CasADiExpressionLowerer:
                     "resource_call requires a resource declaration in kwargs."
                 )
             arguments = ", ".join(lower(argument) for argument in (node.args or []))
-            return f"_RESOURCES[{(resource_node.path or '')!r}]([{arguments}])"
+            return self.matrix_result(
+                resource_node.path or "",
+                f"_RESOURCES[{(resource_node.path or '')!r}]([{arguments}])",
+            )
 
         # --- vector / matrix / scalar / flatten / concatenate / stack（拼接/堆叠）---
         if op in ("vector", "matrix", "scalar", "flatten", "concatenate", "stack"):

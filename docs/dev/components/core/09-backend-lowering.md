@@ -49,15 +49,27 @@ Python generator 负责变量解包、block phase 调度、系统函数、积分
 
 ## 编译分析与资源的生命周期
 
-`_PythonPlanAnalysis` 拥有共同表达式视图、能力集合、`ResourceCatalog`、阶段 SSA 程序和 CasADi Block 编译决策。`BackendProgram` 与编译后的 inspection 可以在本次进程中持有这份私有分析，以便从 canonical 图生成 fused C 图时复用；`RuntimeFunctions` 和 `CasadiFunctionSet` 只承载执行函数，不携带编译上下文。归档不保存这些分析对象，恢复后需要 C 冷构建时才按 plan 重建。
+`_PythonPlanAnalysis` 拥有共同表达式视图、能力集合、`ResourceCatalog`、`MatrixAnalysis`、阶段 SSA 程序和 CasADi Block 编译决策。`BackendProgram` 与编译后的 inspection 可以在本次进程中持有这份私有分析，以便从 canonical 图生成 fused C 图时复用；`RuntimeFunctions` 和 `CasadiFunctionSet` 只承载执行函数，不携带编译上下文。归档不保存这些分析对象，恢复后需要 C 冷构建时才按 plan 重建。
 
-`ResourceCatalog` 只解析所选活资源，把持久化字段变成 `SparseResource`、基础节点表 `InterpolationResource` 或带局部基函数的 `CubicResource`。网格形状、通道数、cubic 局部基函数和共享轴几何身份只准备一次，canonical 与 fused 渲染共用。大表仍保留 payload 引用，不先转成 Python 列表再丢弃。`codegen/python/resources.py::render_resources` 负责数组方言、共享轴函数及 symbolic/fused 构造器选择；通用模块生成器只接收初始化源码，不解释 cubic 字段或后端模块路径。声明与持久化格式不变，恢复不重新拟合。
+`ResourceCatalog` 只解析所选活资源，把持久化字段变成矩阵资源 `MatrixResource`、基础节点表 `InterpolationResource` 或带局部基函数的 `CubicResource`。网格形状、通道数、cubic 局部基函数和共享轴几何身份只准备一次，canonical 与 fused 渲染共用。大表仍保留 payload 引用，不先转成 Python 列表再丢弃。`codegen/python/resources.py::render_resources` 负责数组方言、共享轴函数及 symbolic/fused 构造器选择；渲染结果 `ResourceCode` 显式包含初始化源码和它声明的共享轴函数名，不修改 lowerer 状态；生成器绑定这些结果，不解释 cubic 字段或后端模块路径。声明与持久化格式不变，恢复不重新拟合。
 
 预算按实际 DAG 节点身份计数，SSA 按表达式语义消重，Block 策略按阶段执行成本决策；三者回答不同问题，不能用一个全局节点集合替代。
 
+## 逻辑矩阵与紧凑存储
+
+`fr.math.matrix` 只转发到 `api/matrices.py::declare_matrix`。这一层保留符号、Bool 和作用域外表达式的原有契约；作用域内实数常量与矩阵表共用 `_PreparedMatrix`：先确定逻辑 shape 与系数布局，再登记资源。`prepare_interpolator` 统一校验网格并准备插值，不在两个声明入口各写一套查表校验。静态资源登记为 `ResourceKind::Matrix`，Rust 的输出维度为 `Dimension::Matrix(m,n)`。资源持久化逻辑 shape、可选 CSR 结构和紧凑系数来源；`ResourceCatalog` 解码为 `MatrixResource`，其插值部分仍是既有 `InterpolationResource/CubicResource`。常量与表不新增平行查表算法，也不把长度 `nnz` 的 Signal 假装成二维矩阵。矩阵输入/端口维持原数组 ABI。
+
+对表值 $V$，静态结构为 $S_{ij}=\bigvee_{k\in\text{grid}}(V_{kij}\ne0)$；只归并网格轴，不归并矩阵轴，不做阈值近似。每个可能非零位置形成一个插值通道，查询、系数过零和状态链式项仍参与原生 AD。未知符号项和参数默认值不用于证明恒零；现有完整矩阵表达继续有效。
+
+`analyze_plan` 从一次解码的 `ResourceCatalog` 建立 `MatrixAnalysis`。`matrix_view` 迭代跟踪局部资源/转置链，并按表达式身份缓存结果，能力检查和 lowering 共同消费同一份 shape 与视图，不再分别扫描原始资源或重复递归展开。物理端口仍是普通数组边界，不从端口的编写期表达式推断稀疏存储。NumPy/JAX/Torch 的 SSA 降低使用紧凑系数表示，并在乘法处消费静态行列索引，结果/端口需要矩阵时才物化普通二维数组。转置只改变索引视图，不在每步重排系数。JAX 用 gather、乘法与 scatter-add，未引入实验性 sparse 类型；多右端项按整批列计算，不对 nnz 做 Python 标量循环。能力检查拒绝未覆盖的稀疏代数，而非在 lowering 中静默稠密化。
+
+CasADi 的资源初始化将全部静态节点/样条系数按 CSC 通道一次预排，直接构造原生稀疏 MX，乘法/转置使用后端矩阵运算。稀疏结构是矩阵资源内部的 `MatrixSparsity`，不另建独立资源种类、句柄或稀疏乘法算子。资源存储、实现指纹、源生成和恢复仍走同一 artifact 链，新进程从模型资源重建，不能依赖上一次编译进程的矩阵缓存。
+
+`PyResource` 的输入坐标数来自声明元数据，保存为确定的 `usize`；常量矩阵为零坐标。`resource_call` 的 Rust 元数据推断逐轴核对标量形状，因此从 Python 声明或持久化 IR 进入的非标量坐标都会在后端生成之前拒绝，NumPy/JAX/Torch 不再静默取第一项。
+
 ## 多线性资源的导数图
 
-CasADi 的 `linear` 资源在 `codegen/casadi/resources.py` 构图，Python 模板只传入网格和各输出通道的 Fortran 序列。SX 函数、MX 视图及 native/C++ 生成共享该图。各轴的一维线性插值把物理坐标 $z_j$ 映射到分数节点坐标 $q_j$：内部节点恰好映射到整数，表外继续线性外推。选择下胞索引 $i_j=\min(\max(\lfloor q_j\rfloor,0),N_j-2)$，令 $s_j=q_j-i_j$，胞内表达式为：
+CasADi 的 `linear` 资源在 `codegen/casadi/resources.py` 构图；一维直接读取原节点多通道插值，多维继续使用显式轴权重乘积。Python 模板只传入网格和各输出通道的 Fortran 序列。SX 函数、MX 视图及 native/C++ 生成共享该图。各轴的一维线性插值把物理坐标 $z_j$ 映射到分数节点坐标 $q_j$：内部节点恰好映射到整数，表外继续线性外推。选择下胞索引 $i_j=\min(\max(\lfloor q_j\rfloor,0),N_j-2)$，令 $s_j=q_j-i_j$，胞内表达式为：
 
 $$
 F(z)=\sum_{\epsilon\in\{0,1\}^n}V_{i+\epsilon}\prod_{j=1}^n s_j^{\epsilon_j}(1-s_j)^{1-\epsilon_j}.
@@ -111,11 +123,9 @@ CMake 只编译计划中的单位，不编译汇总 `combined.c`；native 将 C+
 
 分单元不拆开一个巨大算术函数，因此先用 Block 策略和结构化资源控制函数规模，再利用独立 C 单元并行构建。可复现的并发基准为 `benchmarks/compilation/units.py`：同一份合成八 Block 源码按 1/2/2/1/1/2 任务顺序交错重编译，记录墙钟和各进程 high-water RSS，不设置资源限制。
 
-## 静态 CSR 与动态稀疏乘积
+## 紧凑矩阵乘积的导数
 
-`SparsePattern` 是声明句柄，引用 Rust IR 中 `sparse_pattern` 资源；其 payload 保存 shape、row_ptr 和 columns。`sparse_matvec` 节点只有两个可微输入 `values`、`x`，以及资源引用和用于形状核对的行数、列数、nnz。大索引数组走原有 payload/assets 路径；能力矩阵、资源扫描、持久化恢复及缓存指纹与其他算子共用。
-
-规范 CSR 的每行列索引严格递增、无重复；空行与空模式都合法。CasADi 在构建时将 CSR 转换为 CSC 稀疏结构及值置换，以 `MX(sparsity, values[order]) @ x` 保留通用矩阵原语。置换只改变存储顺序，不改变动态值或数学含义。NumPy 使用分行累加，JAX 使用可微 scatter-add，Torch 使用同设备 scatter-add；都不创建稠密矩阵。
+矩阵资源保存逻辑 shape、内部行索引与紧凑系数；模型只声明矩阵、矩阵表和普通乘法。结构提取、后端布局及载荷外置由编译器负责，不要求作者维护索引或通道顺序。CasADi 在初始化时将静态表预排为 CSC，NumPy/JAX/Torch 绑定静态行列索引；每次只处理查询、系数和右端项，不在执行时扫描矩阵或转换存储格式。
 
 对模式中的项 $e=(r,c)$：
 
@@ -148,7 +158,7 @@ RSS 分别是单个进程的 high-water mark，不是同时占用内存的总和
 
 auto 策略接入前，32,768 输出的紧凑 MX 线性表单次冷 compile 为 5.01 秒，保存原节点 851,968 个数，最大函数 103 行、最大构建子进程约 370 MiB；稳态约 67.04 微秒。同尺寸旧基线的 C 编译在 693 秒时主动结束，记录为未完成观测，其 C 为 52.37 MB、最大函数 202,089 行，不将该下界当作完整编译耗时或固定加速倍数。
 
-静态 680×680、每行 48 项的合成稀疏调度样本保存 32,640 个动态系数及 26×32,640 个原节点值；三进程冷 compile 中位数为 5.31 秒，最大函数 110 行、Python 峰值约 254 MiB、最大构建子进程约 432 MiB，native 稳态约 78.21 微秒。输入表按脚本公式合成，不需要飞机数据。原始时间系列、存储及 RSS 在 `packages/fly_ruler/benchmarks/compilation/2026-10-16-hybrid.json`，复现脚本为同目录 `hybrid.py`。
+静态 680×680、每行 48 项的合成稀疏调度样本保存 32,640 个动态系数及 26×32,640 个原节点值；三进程冷 compile 中位数为 5.31 秒，最大函数 110 行、Python 峰值约 254 MiB、最大构建子进程约 432 MiB，native 稳态约 78.21 微秒。输入表按脚本公式合成，不需要飞机数据。原始时间系列、存储及 RSS 在 `packages/fly_ruler/benchmarks/compilation/2026-10-16-hybrid.json`，对应统一矩阵入口接入前的实现。同目录 `hybrid.py` 的现行稀疏样本使用 `matrix_table`，不将历史数值移作新入口的实测结果。
 
 ### 分单元构建的收益与开销
 

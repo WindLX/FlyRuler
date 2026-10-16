@@ -7,30 +7,33 @@ import fly_ruler_core as fr
 import numpy as np
 from numpy.typing import NDArray
 
-SPARSE_ROWS = [0, 2, 2, 3, 5]
-SPARSE_COLUMNS = [0, 2, 1, 0, 2]
-SPARSE_GRIDS = [np.array([-1.0, 0.2, 2.0]), np.array([-2.0, 0.7, 1.5])]
-_a, _b = np.meshgrid(*SPARSE_GRIDS, indexing="ij")
-SPARSE_TABLE = np.stack(
+MATRIX_GRIDS = [np.array([-1.0, 0.2, 2.0]), np.array([-2.0, 0.7, 1.5])]
+_a, _b = np.meshgrid(*MATRIX_GRIDS, indexing="ij")
+MATRIX_COEFFICIENTS = np.stack(
     [_a * _a + _b, _a * _b, _b * _b, _a + 2 * _b, _a * _a * _b], axis=-1
 )
 
+MATRIX_TABLE = np.zeros((3, 3, 4, 3))
+MATRIX_TABLE[..., [0, 0, 2, 3, 3], [0, 2, 1, 0, 2]] = MATRIX_COEFFICIENTS
 
-def make_sparse_system(table=False, query=False):
+
+def make_matrix_product_system(table=False, query=False):
     @fr.block
     def Product():
         z = fr.input("z", 5 if table else 8)
-        pattern = fr.resource.sparse_pattern(
-            "structure", shape=(4, 3), row_ptr=SPARSE_ROWS, columns=SPARSE_COLUMNS
-        )
         if table:
-            coefficients = fr.resource.interpolator(
-                "coefficients", SPARSE_GRIDS, SPARSE_TABLE
+            matrices = fr.resource.matrix_table(
+                "matrix", MATRIX_GRIDS, MATRIX_TABLE, sparse=True
             )
-            values, x = coefficients(z[0], z[1]), z[2:]
+            matrix, x = matrices(z[0], z[1]), z[2:]
         else:
-            values, x = z[:5], z[5:]
-        fr.output("value", fr.math.sparse_matvec(values, x, pattern=pattern))
+            # 动态符号项不能按一次值判零，普通矩阵表达保留全部导数。
+            matrix = fr.math.matrix(
+                [[z[0], 0, z[1]], [0, 0, 0], [0, z[2], 0], [z[3], 0, z[4]]],
+                sparse=True,
+            )
+            x = z[5:]
+        fr.output("value", matrix @ x)
 
     @fr.system
     def System():
@@ -46,7 +49,7 @@ def make_sparse_system(table=False, query=False):
     return System.build("Root")
 
 
-def sparse_formula(values, x, cat):
+def matrix_product_formula(values, x, cat):
     return cat(
         values[0] * x[0] + values[1] * x[2],
         0 * x[0],
@@ -55,23 +58,23 @@ def sparse_formula(values, x, cat):
     )
 
 
-def sparse_reference(z, table, point):
+def matrix_product_reference(z, table, point):
     if not table:
-        return sparse_formula(z[:5], z[5:], ca.vertcat)
+        return matrix_product_formula(z[:5], z[5:], ca.vertcat)
     indices = [
         int(np.clip(np.searchsorted(g, q, side="right") - 1, 0, len(g) - 2))
-        for g, q in zip(SPARSE_GRIDS, point, strict=False)
+        for g, q in zip(MATRIX_GRIDS, point, strict=False)
     ]
     i, j = indices
-    a = (z[0] - SPARSE_GRIDS[0][i]) / np.diff(SPARSE_GRIDS[0])[i]
-    b = (z[1] - SPARSE_GRIDS[1][j]) / np.diff(SPARSE_GRIDS[1])[j]
+    a = (z[0] - MATRIX_GRIDS[0][i]) / np.diff(MATRIX_GRIDS[0])[i]
+    b = (z[1] - MATRIX_GRIDS[1][j]) / np.diff(MATRIX_GRIDS[1])[j]
     values = (
-        (1 - a) * (1 - b) * ca.DM(SPARSE_TABLE[i, j])
-        + a * (1 - b) * ca.DM(SPARSE_TABLE[i + 1, j])
-        + (1 - a) * b * ca.DM(SPARSE_TABLE[i, j + 1])
-        + a * b * ca.DM(SPARSE_TABLE[i + 1, j + 1])
+        (1 - a) * (1 - b) * ca.DM(MATRIX_COEFFICIENTS[i, j])
+        + a * (1 - b) * ca.DM(MATRIX_COEFFICIENTS[i + 1, j])
+        + (1 - a) * b * ca.DM(MATRIX_COEFFICIENTS[i, j + 1])
+        + a * b * ca.DM(MATRIX_COEFFICIENTS[i + 1, j + 1])
     )
-    return sparse_formula(values, z[2:], ca.vertcat)
+    return matrix_product_formula(values, z[2:], ca.vertcat)
 
 
 @fr.block

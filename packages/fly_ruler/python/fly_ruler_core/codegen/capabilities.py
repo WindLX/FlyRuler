@@ -12,6 +12,8 @@ from typing import Literal
 from .._core import PyCompiledPlan
 from .errors import BackendCapabilityError
 from .expressions import PlanExpressions
+from .matrices import MatrixAnalysis, matrix_view
+from .resources import ResourceCatalog, resource_map_from_plan
 
 type PythonBackendName = Literal["numpy", "casadi", "jax", "torch"]
 
@@ -63,7 +65,6 @@ _DECLARED_OPERATIONS = frozenset(
         "logic_not",
         "logic_or",
         "matmul",
-        "sparse_matvec",
         "matrix",
         "max",
         "max_reduce",
@@ -138,10 +139,20 @@ def validate_backend_capabilities(
     backend: PythonBackendName,
     *,
     expressions: PlanExpressions | None = None,
+    matrices: MatrixAnalysis | None = None,
 ) -> frozenset[str]:
     """校验共同活根视图中的操作；直接调用时检查完整计划。"""
     if expressions is None:
         expressions = PlanExpressions(plan, prune_unused=False)
+    if matrices is None:
+        resources = ResourceCatalog(
+            {
+                path: data
+                for path, data in resource_map_from_plan(plan).items()
+                if path in expressions.resource_paths
+            }
+        )
+        matrices = MatrixAnalysis(resources, expressions)
     operations: set[str] = set()
     for node, path in expressions.operations:
         operation = node.op
@@ -154,6 +165,26 @@ def validate_backend_capabilities(
                 path=path,
                 reason="operation has no reviewed backend capability declaration",
             )
+        args = node.args or []
+        sparse_inputs = [
+            (index, matrix_view(arg, matrices.sparse_shapes, matrices.views))
+            for index, arg in enumerate(args)
+        ]
+        for index, view in sparse_inputs:
+            if view is not None and (
+                operation not in {"transpose", "matmul"}
+                or operation == "matmul"
+                and index != 0
+            ):
+                raise BackendCapabilityError(
+                    backend=backend,
+                    operation=operation,
+                    path=path,
+                    reason=(
+                        f"sparse matrix {view.shape}: transpose/left matmul supported; "
+                        "explicitly observe a dense matrix for other operations"
+                    ),
+                )
         operations.add(operation)
         reason = _UNSUPPORTED[backend].get(operation)
         if reason is not None:

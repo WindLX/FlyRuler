@@ -147,7 +147,7 @@ selected = fr.math.where(inside, a, 0.0)
 | 算子 | 用法与形状 |
 | --- | --- |
 | `hadamard(a, b)` | 逐元素乘，等价于 `a * b` |
-| `sparse_matvec(values, x, pattern=pattern)` | 静态 CSR 模式与动态系数相乘，`values` 按 CSR 行序排列，`x` 为列维向量；结果为行维向量 |
+| `matrix(data, sparse=True)`、`A @ x` | 静态矩阵自动提取严格非零结构，矩阵向量、多右端项与转置仍用普通数学表达 |
 | `matmul(a, b)` | 等价于 `a @ b`；`(m,n) @ (n,k) → (m,k)`，`(m,n) @ (n,) → (m,)`，`(n,) @ (n,) → 标量` |
 | `transpose(x)` | 矩阵行列交换，等价于 `x.T`；一维向量转置不增加轴，需要列向量用 `reshape(v, (n, 1))` |
 | `dot(a, b)` | 等长向量内积，返回标量，例如 `[1, 2]·[3, 4] = 11` |
@@ -157,7 +157,7 @@ selected = fr.math.where(inside, a, 0.0)
 | `inv(x)` | 可逆方阵的逆，返回同形状矩阵 |
 | `solve(a, b)` | 求解 `a @ result = b`，`a` 为非奇异方阵；比写 `inv(a) @ b` 更直接 |
 
-静态 CSR 矩阵使用 `fr.math.sparse_matvec(values, x, pattern=pattern)`；模式由 `fr.resource.sparse_pattern` 声明，`values` 和 `x` 都可求导。声明、表查询与 JVP 示例见[大表与稀疏矩阵](02-expressions.md#大表与稀疏矩阵)。
+静态矩阵使用 `fr.math.matrix(data, sparse=True)`，矩阵表使用 `fr.resource.matrix_table(..., sparse=True)`，乘法继续写 `A @ x`，查询和向量保持可微。声明、表查询与 JVP 示例见[大表与稀疏矩阵](02-expressions.md#大表与稀疏矩阵)。
 
 CasADi 的 `norm` 能力检查允许 `ord=1`、`ord=2` 与 Frobenius；公开类型签名为 `ord: float`，常用向量保持默认 `2` 即可。`norm` 和 `dot` 等标量输出可显式写 `fr.output(..., dim=(1,))`。
 

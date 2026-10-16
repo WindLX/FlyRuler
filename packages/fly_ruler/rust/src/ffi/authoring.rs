@@ -714,6 +714,7 @@ pub struct PyResource {
     name: String,
     resource_kind: ResourceKind,
     output_dim: Option<Dimension>,
+    input_count: usize,
 }
 
 #[pymethods]
@@ -760,10 +761,13 @@ impl PyResource {
             }
             .into());
         }
-        if self.resource_kind != ResourceKind::Interpolator {
-            return Err(pyo3::exceptions::PyTypeError::new_err(
-                "Sparse patterns are metadata; use fr.math.sparse_matvec",
-            ));
+        if coords.len() != self.input_count {
+            return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                "Resource {} requires {} coordinates, got {}",
+                self.path,
+                self.input_count,
+                coords.len()
+            )));
         }
         let mut sizes = vec![1];
         sizes.extend(
@@ -806,12 +810,14 @@ impl PyResource {
         name: String,
         resource_kind: ResourceKind,
         output_dim: Option<Dimension>,
+        input_count: usize,
     ) -> Self {
         Self {
             path,
             name,
             resource_kind,
             output_dim,
+            input_count,
         }
     }
 }

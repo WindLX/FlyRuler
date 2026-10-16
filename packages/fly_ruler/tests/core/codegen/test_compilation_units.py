@@ -19,12 +19,12 @@ from fly_ruler_core.codegen.casadi.units import (
 )
 
 from ..scenarios import (
-    SPARSE_TABLE,
+    MATRIX_COEFFICIENTS,
     FlowSystem,
+    make_matrix_product_system,
     make_native_model,
-    make_sparse_system,
+    matrix_product_reference,
     native_vectors,
-    sparse_reference,
 )
 from .compiler_support import compile_c
 
@@ -32,7 +32,7 @@ from .compiler_support import compile_c
 @pytest.mark.parametrize("symbol", ["SX", "MX"])
 def test_shared_table_and_all_ad_in_separate_c_units(symbol, tmp_path):
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_sparse_system(table=True)
+        make_matrix_product_system(table=True)
     )
     z = (ca.SX if symbol == "SX" else ca.MX).sym("z", 5)
     value = model.continuous_fn(0, [], [], z, []).y
@@ -65,7 +65,7 @@ def test_shared_table_and_all_ad_in_separate_c_units(symbol, tmp_path):
         if any(d["kind"] == "data" for d in unit["definitions"])
     )
     data = (tmp_path / "units" / "data.c").read_text()
-    assert data.count(f"[{SPARSE_TABLE.size}]") == 1
+    assert data.count(f"[{MATRIX_COEFFICIENTS.size}]") == 1
     assert all(
         "static const" not in (tmp_path / path).read_text() for path in plan.sources
     )
@@ -96,7 +96,7 @@ int main(void) {
         native = [ca.external(f.name(), str(built.library)) for f in functions]
         for point in [[0.6, 0.8, 0.3, -0.2, 0.7], [-1.3, 1.8, 0.4, 0.2, -0.5]]:
             reference = ca.Function(
-                "reference", [z], derivatives(sparse_reference(z, True, point))
+                "reference", [z], derivatives(matrix_product_reference(z, True, point))
             )
             for actual, expected in zip(native, reference(point), strict=True):
                 np.testing.assert_allclose(actual(point), expected, atol=2e-11)

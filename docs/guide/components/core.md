@@ -14,7 +14,7 @@ core 覆盖从声明到执行的各个环节，每个环节都有稳定的入口
 | 接入专门求值或自定义导数 | `fr.ops.register`、`fr.math.call` |
 | 声明方程与离散更新 | `fr.dynamics`、`fr.next_step(sample_at="start"/"end")`、`fr.constrain`、`fr.effects` |
 | 可变时长连续推进 | `model.flow_fn(t0, x, xd, u, p, duration_s)` |
-| 大表和动态稀疏乘积 | `fr.resource.interpolator`、`fr.resource.sparse_pattern`、`fr.math.sparse_matvec` |
+| 大表和动态稀疏乘积 | `fr.resource.matrix_table`、`fr.math.matrix(sparse=True)`、`A @ x` |
 | 控制声明规模 | `fr.BuildLimits`、`fr.build_limits`、`source.build_stats` |
 | 组装系统、连接与导出 | `@fr.system`、`fr.connect`（或 `>>`）、`fr.export`、`fr.jacobian` |
 | 编译与选择后端 | `fr.Compiler`、`fr.CompilerSpec`、`fr.targets` |

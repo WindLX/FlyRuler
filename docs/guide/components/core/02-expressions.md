@@ -30,7 +30,7 @@
 
 ## 资源是怎么进入模型的
 
-资源的数据留在 Python 侧，Rust 只接收编译元数据；到代码生成阶段，生成器从编译后的计划里读出资源 payload，把它固化进生成模块。对使用者来说这意味着两件事：一是插值表在声明期就把数值固定下来，运行期没有外部文件依赖；二是同一个模型重复编译时，资源内容参与缓存键，改了表格就会重新生成产物。
+资源的数据由 Python 侧准备，Rust 只接收编译元数据；代码生成阶段从计划中读取资源 payload，按后端生成求值实现。固定表不是运行参数，资源内容参与缓存键，改表后需要重新编译。大数组随模型 artifact 保存和恢复，不需要手工管理数组文件；C/C++ 目标的运行数据部署见[代码生成与产物](05-codegen.md)。
 
 ## 查表与自动微分
 
@@ -56,15 +56,30 @@ CasADi、JAX 和 PyTorch 都保留这种胞内混合导数。控制器如果使�
 
 ## 大表与稀疏矩阵
 
-如果只有部分矩阵位置需要保存系数，用 `fr.resource.sparse_pattern` 声明静态 CSR 结构，再把动态系数和向量交给 `fr.math.sparse_matvec`。例如下方模式仅保存四项，结构中没有出现的位置恒为零；四项系数本身可以随输入、状态或参数变化。
+用普通矩阵或节点矩阵表时，优先使用统一矩阵入口：
 
-<<< @/../packages/fly_ruler/examples/core/sparse.py#sparse-declaration
+```python
+A = fr.math.matrix([[2., 0., 3.], [0., 4., 0.]], sparse=True)
+y = A @ x                    # x:(3,) → y:(2,)
+Y = fr.math.matmul(A, X)      # X:(3,r) → Y:(2,r)
+z = A.T @ w                  # w:(2,) → z:(3,)
+```
 
-`row_ptr` 长度为行数加一，首项为 0、末项为 `nnz`；`columns` 长度为 `nnz`，每行的列索引须严格递增且不重复。`values` 长度必须是 `nnz`，`x` 长度必须是矩阵列数，输出长度是行数，空行输出零。索引属于资源元数据，大数组随现有 assets 保存，不进入动态状态或运行参数。
+在 `@fr.block` / `@fr.system` 构建作用域内，有限实数常量无论是否设置 `sparse=True`，都使用同一资源准备和打包流程；`sparse` 只选择完整或紧凑存储。声明保留当前数值的快照，之后修改原 NumPy 数组不会改变已声明矩阵。符号矩阵和普通 Bool 矩阵仍保留原表达式及类型。原有的作用域外 `fr.math.matrix(data)` 也可以继续构造和复用纯表达式；若希望大常量自动打包，把 NumPy 数据保留在作用域外，在 Block 内调用 `matrix(data)`。
 
-系数恰为零与结构零不同：显式保存的位置即使当前值为零，也保留相对于该系数的导数。小系数不做阈值截断。模式固定后，改变动态 `values` 和 `x` 无须重编译；改变索引结构需要重新声明。
+`fr.resource.matrix_table(name, grid_points, values, *, method="linear", sparse=False)` 与原插值器使用同一套 `linear/cubic` 数学。区别是 `values` 必须为 `(*grid_shape,m,n)`，查询后保留 `(m,n)` 矩阵形状，包括一行、一列和 `1×1`；原 `interpolator` 仍将尾部输出轴展平。`sparse=True` 只删除全部网格节点都严格为零的位置，既不按阈值删小值，也不因当前系数过零删除其导数。
 
-`values = coefficients(query)` 直接连接到稀疏乘积即可。若 $y=M(q)x$，则 $dy=M(q)dx+M'(q)x\,dq$；查询由状态计算时，其链式导数也保留。CasADi/JAX/Torch 对系数、向量和查询支持可组合 AD，NumPy 提供同一数值求值。下面沿查询坐标求 JVP，不冻结系数：
+矩阵表与普通插值表都要求每轴一个标量坐标。把含多个元素的输入向量整体交给 `table(q)` 不表示批量查询，会在声明时报告坐标形状错误；多轴查询写 `table(q[0], q[1])`，批量运行使用后端的 `vmap` 或批量模型。
+
+<<< @/../packages/fly_ruler/examples/core/sparse.py#matrix-table
+
+矩阵资源接受有限实数，按后端的浮点精度执行；Bool 矩阵沿用普通稠密声明。静态矩阵与矩阵表在声明时提取结构，内部只插值和计算紧凑系数；直接输出矩阵时返回普通后端数组。符号矩阵或运行参数不能按默认值判零，缺乏静态证明时保留原完整矩阵表达。稀疏矩阵当前支持左乘稠密向量/二维多右端项及转置；`solve` 等未支持的稀疏操作在编译时给出能力错误，不自动展开巨型稠密图。需要其他运算时，使用普通稠密声明；此接口不提供通用稀疏求解器。
+
+资源数据按数组大小自动打包：超过 1024 个元素的数值数组在 IR 中只保留引用，随 artifact 写入压缩的 `assets.npz`；小数组仍内联。稀疏矩阵先压缩再判断大小。归档打包与 C/C++ 的运行数据部署是两个层次，后者见[代码生成与产物](05-codegen.md)。
+
+静态数据中全部节点恒零的位置才是结构零；保留下来的系数即使在当前查询处等于零，也保留其导数。小系数不做阈值截断。运行参数继续使用普通矩阵表达，更新参数不依赖稀疏结构扫描。
+
+若 $y=A(q)x$，则 $dy=A(q)dx+A'(q)x\,dq$；查询由状态计算时，其链式导数也保留。CasADi/JAX/Torch 对向量和查询支持可组合 AD，NumPy 提供同一数值求值。下面沿查询坐标求 JVP，不冻结系数：
 
 <<< @/../packages/fly_ruler/examples/core/sparse.py#sparse-ad
 
@@ -78,7 +93,9 @@ CasADi 用 MX 向量和原生稀疏矩阵组织计算，线性表仍只保存原
 | --- | --- |
 | `Unsupported interpolator method` | `method` 只接受 `"linear"` 与 `"cubic"` |
 | `Each interpolator grid must be a 1-D array with at least two points` | 每个网格点数组都要是一维且至少两个点 |
+| `Linear grids must be finite and strictly increasing` | linear 网格不能有重复节点、降序节点或非有限值 |
 | `Cubic grids require at least four finite, strictly increasing nodes` | cubic 的每轴至少四点，必须有限、严格递增且一维 |
+| `coordinate … must be scalar` | 每轴传一个标量，多轴查询写 `table(q[0], q[1])` |
 | `Interpolator values leading dimensions must match grid lengths` | `values.shape` 的前几维要与各维网格长度一致 |
 | `does not match values output size` | `n_out` 与 `values` 尾部维度推出的输出大小不一致 |
 | 形状对不上 | `(1,)` 与 `1` 都会归一化为标量；检查索引、reshape 与广播后的形状是否符合预期 |
@@ -88,6 +105,6 @@ CasADi 用 MX 向量和原生稀疏矩阵组织计算，线性表仍只保存原
 ## 这一章用到的 API
 
 - [声明接口](/api/core/api/index)：`fr.input`、`fr.state`、`fr.output`、`fr.math`
-- [API 参考总览](/api/core/index)：`fr.resource` 与资源相关类型
+- [资源与数学接口](/api/core/api/index)：`matrix_table`、`matrix`、`matmul` 与 `transpose`
 - [运行期与变量视图](/api/core/runtime/index)：读出结果时怎么按路径取值
 - 概念页[声明式建模](/guide/concepts/modeling)：表达式、完整路径与作用域
