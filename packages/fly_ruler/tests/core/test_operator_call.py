@@ -1016,3 +1016,33 @@ def test_scalar_literal_call_has_backend_float_input(
         0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.default()
     )
     np.testing.assert_allclose(model.to_numpy(result.y), [6.0])
+
+
+@pytest.mark.parametrize("backend", ["numpy", "casadi"])
+def test_pruned_operator_revision_does_not_invalidate_program(
+    tmp_path: Path, backend: str
+) -> None:
+    @fr.block
+    def Calculation() -> None:
+        x = fr.input("x", (3,))
+        fr.output("active", 2 * x)
+        fr.output("unused", fr.math.call(provider.DEFINITION, x))
+
+    @fr.system
+    def Root() -> None:
+        x = fr.input("x", (3,))
+        calculation = Calculation("calculation")
+        x >> calculation.x
+        fr.export(y=calculation.active)
+
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
+    target = fr.targets.numpy if backend == "numpy" else fr.targets.casadi
+    provider.register_provider("1")
+    first = compiler.compile(Root.build("Root"), target=target)
+    fr.ops._REGISTRY.clear()
+    provider.register_provider("2")
+    second = compiler.compile(Root.build("Root"), target=target)
+    assert first.artifact.key == second.artifact.key
+    assert second.artifact.cache_hit
+    assert not first.inspect._operator_requirements
+    assert not second.inspect._operator_requirements

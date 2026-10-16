@@ -26,6 +26,8 @@ recorder.record(step=step + 1, time=(step + 1) * DT, x=x, xd=xd, y=y, u=u)
 
 只有你显式传入的类别会被记录：没传 `p` 的文件里就没有参数列，不存在"替你补零"的情况。后端数组可以直接记录：CasADi `DM`、JAX 设备数组与 PyTorch 张量都能原样传入，记录器会自行转成宿主数组；记录 PyTorch 张量不会保留自动微分图。
 
+`Recorder`、`AsyncRecorder` 与 `Loader` 也可直接绑定 `BatchModel`。批量时间序列用 `record_batch(...)` 写入，数组形状为 `(B,T,D)`；一次 native batch 求值的 `(B,D)` 结果应先沿时间堆叠，或按轨迹逐次调用 `record`。具体写法见[批量与异步](/guide/components/std/03-record#批量与异步)。
+
 ## 落盘
 
 ```python

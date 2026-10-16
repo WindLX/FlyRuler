@@ -48,7 +48,7 @@ auto 保守地为矩阵乘法（包括 3×3）、线性求解、插值、稀疏�
 
 `cache_policy` 决定怎么处理已有产物：`"reuse"` 命中就复用、缺失才编；`"rebuild"` 每次重编；`"readonly"` 只允许复用、缺失即失败；`"off"` 关闭产物缓存。想让 report 更啰嗦，把 `verbosity` 调成 `"detailed"`，编译过程会按阶段打印进度。
 
-`cache_lookup` 的时间包括当前模型 IR 的规范化、内容哈希和实现指纹；`inspection` 是检查信息的组装。一次编译中两者复用同一份规范 IR，命中缓存仍需要计算当前声明的身份。各事件属于总耗时的组成部分，不能再与 `total_seconds` 相加。
+`cache_lookup` 包括当前 IR 规范化与 system/plan 身份；取得 plan 后，`program_identity` 单独记录活用户算子绑定、后端实现指纹和 program 身份。`inspection` 是检查信息组装，复用已有规范 IR 与准备结果；命中缓存仍需核对当前声明的身份。各事件属于总耗时的组成部分，不能再与 `total_seconds` 相加。
 
 ## 保存、检查与恢复产物
 
@@ -61,6 +61,8 @@ auto 保守地为矩阵乘法（包括 3×3）、线性求解、插值、稀疏�
 `prune_unused` 会随数值设置保存并参与编译产物键；`Compiler.convert` 从 CasADi 模型转换时继承原模型的设置。旧 schema 产物不做兼容推断，加载时报错并要求重新编译。
 
 CasADi artifact 额外保存 `ArtifactFile.CASADI_FUNCTION_GRAPH` 指向的 `function_graph.casadi`：四个入口在同一个序列化流中保存，恢复后仍共享 RHS、积分和资源函数。原来的 `continuous.casadi`、`constrain.casadi`、`discrete.casadi`、`flow.casadi` 保留，仍可分别用 `casadi.Function.load(...)` 读取；需要保留跨入口共享关系时使用 `compiler.load(...)`。缓存命中与直接加载使用同一恢复流程：核对算子要求后直接读取保存的函数图和参数，不再执行生成 Python 源码、重新构建 Block 函数或重新拟合资源。CasADi bundle 可以不带生成源码；NumPy、JAX 和 Torch 则恢复保存的生成模块。
+
+程序身份只依赖实际保留的用户算子：未使用的 `call` 被裁切后，其 provider 改 revision 不会让该程序失效；保留调用的修订变化仍会触发重编译。
 
 模型固定后的重复仿真或部署可以直接加载已保存 artifact，省去声明构建和当前 IR 的缓存定位；开发中需要自动识别声明变化时继续使用 `compile`。JAX 的 artifact 保存生成模块，首次显式 JIT 的 tracing、lowering 和 XLA 编译需另行计时。
 

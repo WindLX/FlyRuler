@@ -18,6 +18,7 @@ from typing import Literal
 
 import casadi as ca
 import tree_sitter_c
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from tree_sitter import Language, Node, Parser, Query, QueryCursor
 
 
@@ -34,6 +35,12 @@ class _Definition:
 
 _INLINE_HELPER_BYTES = 2 * 1024
 _LARGE_ARRAY_BYTES = 64 * 1024
+
+_UNIT_TEMPLATES = Environment(
+    loader=FileSystemLoader(Path(__file__).parent / "templates" / "c_units"),
+    undefined=StrictUndefined,
+    keep_trailing_newline=True,
+)
 
 
 @dataclass(frozen=True)
@@ -92,19 +99,17 @@ class CSourcePlan:
         output = directory / "units"
         output.mkdir(exist_ok=True)
         records = self.program.definitions
-        header = (
-            b"#ifndef FLYRULER_MODEL_INTERNAL_H\n#define FLYRULER_MODEL_INTERNAL_H\n"
+        header = _UNIT_TEMPLATES.get_template("model_internal.h.jinja2").render(
+            preamble=b"\n".join(self.program.preamble).decode(),
+            declarations=b"\n".join(
+                (b"static inline " if d.inline else b"") + d.declaration
+                for d in records
+            ).decode(),
+            helpers=b"\n".join(
+                b"static inline " + d.definition for d in records if d.inline
+            ).decode(),
         )
-        header += b"\n".join(self.program.preamble) + b"\n"
-        header += b"\n".join(
-            (b"static inline " if d.inline else b"") + d.declaration for d in records
-        )
-        header += (
-            b"\n"
-            + b"\n".join(b"static inline " + d.definition for d in records if d.inline)
-            + b"\n#endif\n"
-        )
-        (output / "model_internal.h").write_bytes(header)
+        (output / "model_internal.h").write_bytes(header.encode())
         for unit in self.units:
             with (directory / unit.source).open("wb") as stream:
                 stream.write(b'#include "model_internal.h"\n\n')
@@ -131,10 +136,7 @@ class CSourcePlan:
             json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
         )
         (directory / "combined.c").write_text(
-            "/* Single-translation-unit entry; CMake builds units separately. */\n"
-            + '#ifdef __cplusplus\nextern "C" {\n#endif\n'
-            + "".join(f'#include "{name}"\n' for name in sources)
-            + "#ifdef __cplusplus\n}\n#endif\n",
+            _UNIT_TEMPLATES.get_template("combined.c.jinja2").render(sources=sources),
             encoding="utf-8",
         )
         archive = directory / "c_units.zip"
@@ -591,6 +593,3 @@ def _shared_constants(
                         )
                     )
     return shared, patches
-
-
-__all__: list[str] = []

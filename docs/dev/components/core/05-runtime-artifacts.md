@@ -13,7 +13,7 @@
 | `ModelInspection` | 排障入口：`sources`、`program_sources`、`system_ir`、`raw_plan`、`runtime_files`、`assets` |
 | `TargetKind` | 产物种类枚举：Python、Native、NativeBatch 等 |
 | `TargetProvenance` | 产物来源：`kind`、`backend`、内容 `key`、`batch_size` |
-| `NumericalSettings` | `dt`、`integrator`、`so3_integrator`、`prune_unused` |
+| `NumericalSettings` | `dt`、`integrator`、`so3_integrator`、`prune_unused`、`backend_options`、`casadi` |
 | `OptimizationReport` | 只读的依赖切片开关、入口表达式根统计与已移除分支 |
 | `StatePairInfo` | 状态与其导数的配对信息（`storage`、`tangent`），SO(3) 状态在这里体现 |
 | `VariableSpaceDescription` | 变量空间的可读摘要 |
@@ -24,7 +24,7 @@
 
 内部按 `_VariableItem` 组织，每个变量的 `start`/`size` 来自计划里的布局（`layout.rs` 的产物），所以视图不需要自己算偏移。**视图只读计划，不读声明**——这是缓存命中时行为一致的前提。
 
-`runtime/backend.py` 里的 `NumPyRuntime`、CasADi 的数值/符号运行时与 `JAXRuntime` 把 `RuntimeOps` 协议落到具体数组类型上；`runtime/functions.py` 的 `RuntimeFunctions` 与 `CasadiFunctionSet` 则承载步进函数集合。
+`runtime/backend.py` 里的 `NumPyRuntime`、CasADi 的数值/符号运行时与 `JAXRuntime` 把 `RuntimeOps` 协议落到具体数组类型上；`runtime/functions.py` 的 `RuntimeFunctions` 与 `CasadiFunctionSet` 则承载连续、离散、约束与物理流函数，不携带编译分析。
 
 ## 执行函数与结果
 
@@ -40,7 +40,7 @@
 ## native 与批量模型
 
 - `runtime/native.py` 的 `load_native_functions` 把编译好的扩展加载成运行时函数；`normalize_native_output` 与 `shared_time_buffer` 负责形状与缓冲区约束，`_NativeModule` 是扩展必须满足的接口。
-- `runtime/batch.py` 的 `BatchModel` 与 `BatchVariableView` 是批量版本：每次调用的向量多一个批维（`(batch, dim)`）；时间序列另由调用方累积，`_BatchStep`、`_BatchDiscrete`、`_BatchConstrain` 是它的三个调用包装。native 路径的批量大小由 `NativeBatchTarget` 固定进产物，运行期不能改；Torch 路径由 `TorchModel.batched(batch_size=B)` 在运行期创建视图（`runtime/torch_batch.py`），复用标量编译函数、保留自动微分依赖，provenance 为 `PYTHON_BATCH`。
+- `runtime/batch.py` 的 `BatchModel` 与 `BatchVariableView` 是批量版本：每次调用的向量多一个批维（`(batch, dim)`）；时间序列另由调用方累积，`_BatchStep`、`_BatchDiscrete`、`_BatchConstrain`、`_BatchFlow` 分别包装连续、离散、约束和物理流入口。native 路径的批量大小由 `NativeBatchTarget` 固定进产物，运行期不能改；Torch 路径由 `TorchModel.batched(batch_size=B)` 在运行期创建视图（`runtime/torch_batch.py`），复用标量编译函数、保留自动微分依赖，provenance 为 `PYTHON_BATCH`。
 
 ## 积分器
 
@@ -53,13 +53,15 @@
 | 成员 | 作用 |
 | --- | --- |
 | `_ArtifactStore.content_key(...)` | 由系统 IR、数值设置与后端标识算内容键 |
-| `publish` / `open` / `publish_program` / `locate_program` / `load_plan` | 写入与读取产物、定位 program artifact、加载计划 |
+| `publish` / `open` / `publish_plan` / `publish_program` / `locate_plan` / `locate_program` / `load_plan` | 分别定位、协调与发布 system/plan/program，program 身份使用 plan 活调用 |
 | `lock` / `write_bytes` / `write_json` | 文件锁与原子写（避免并发编译写坏同一个目录） |
-| `system_schema(...)` | 系统 IR 的 schema 校验 |
+| `system_schema(...)` | 导出用于检查与内容寻址的规范 IR |
 
 版本与布局分属不同层：外层 artifact manifest 是 schema 5；Python plan artifact metadata 与 `plan_summary.json` 是 schema 9，摘要带有变量布局；压缩的 Rust `CompiledPlan` envelope 是 schema 11。后端布局另写在 program artifact 的 `layout.json` 里，`save_model` 生成的 bundle 也会携带布局。各层分别校验版本，版本不符时报错并要求重新编译，不做「尽力兼容」。
 
 `artifacts/io.py` 提供面向用户的归档接口：`staged_output`（先写临时目录再原子替换）、`save_model`、`read_model`、`ModelArchive`、`inspect_artifact` → `ArtifactInfo`、`numerical_settings`。
+
+缓存命中和 bundle 加载先由 `read_model` 准备 `ModelArchive`，再由 `compiler/program_loading.py::restore_program` 消费；已准备的 plan、规范 IR、源码和 inspection 不重复构造。CasADi 直接反序列化共享 `function_graph.casadi`，不执行生成 Python 或重建资源。导出工程的内容键不含交付目录，PX4 的路径提示在复制到目标位置时生成；详见[产物生命周期](11-artifact-lifecycle.md)。
 
 `CompiledModel.optimization` 与 `BatchModel.optimization` 根据 `settings.prune_unused` 和 `inspect.raw_plan` 生成报告。`removed_branches` 是所有入口都不可达的独立分支；`entries` 的根数统计则按入口分别计算，同一路径可能多次出现。编译警告汇总这两种不同口径，数字不是后端或 SSA 指令数。保存、加载和 CasADi 到 native 的转换沿用相同设置；artifact schema 不受支持时加载会要求重新编译。
 

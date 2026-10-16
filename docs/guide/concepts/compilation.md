@@ -7,7 +7,7 @@
 ```mermaid
 flowchart LR
   builder["PyIrBuilder<br/>声明期模型 IR"] --> plan["PyCompiledPlan<br/>Rust 编译与诊断"]
-  plan --> module["GeneratedModule<br/>按后端 lowering"]
+  plan --> module["BackendProgram<br/>按后端 lowering"]
   module --> model["CompiledModel<br/>x / xd / u / p / y 视图 + 可执行函数"]
 ```
 
@@ -35,6 +35,7 @@ model = fr.Compiler(spec).compile(builder, target=fr.targets.numpy)
 | `so3_integrator` | `"rkmk"` | SO3 状态的积分方式，`"rkmk"` 或 `"projected"` |
 | `verbosity` | `"quiet"` | `"quiet"`、`"summary"`、`"detailed"`、`"debug"` 之一 |
 | `color` | `True` | 只影响终端输出着色 |
+| `casadi` | `CasadiOptions()` | CasADi Block 的 `auto`/`mx`/`sx` 表示与精确路径覆盖，见[编译教程](../components/core/03-compile.md#casadi-的-block-表示) |
 | `prune_unused` | `True` | 是否按执行入口裁掉不可达的表达式根；见下面的[依赖裁切](#依赖裁切) |
 
 `CompilerSpec` 不选择 backend。`Compiler.compile(builder)` 默认使用 CasADi；显式指定时用 `target=fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` 或 `fr.targets.torch`。配置构造时会检查 `so3_integrator`、`cache_policy`、`verbosity` 的枚举值、`color` 类型以及 `prune_unused` 是否为 `bool`（不是则抛 `TypeError`）；积分方法与步长的可用性由后续编译阶段判定。

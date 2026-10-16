@@ -12,7 +12,7 @@
 | 新增一个后端 | `BackendGenerator` 与 `RuntimeOps` 实现，注册成 `Backend` | `just test` |
 | 新增一个编译目标（如新的 native 变体） | `targets.py` + `compiler.py` 的分派与产物落盘 | `just test`、`just test-python-one tests/core/codegen` |
 | 新增数值积分方法 | `integrator/tableau.py` 的 `ButcherTableau` + 注册 | `just test` |
-| 新增资源类型 | `payloads.py` 的载荷处理 + lowering 的固化路径 | `just test`、`just test-python-one tests/core/codegen` |
+| 新增资源类型 | 既有 payload 编码 + `ResourceCatalog` 的类型化布局 + 资源 adapter/模板 | `just test`、`just test-python-one tests/core/codegen` |
 
 ## 用户算子的通用接入
 
@@ -93,8 +93,8 @@ model = fr.Compiler(spec).compile(
 | `just api`     | 重生成 `docs/api/core` 与 `docs/api/std`       |
 | `just _drift`  | 生成结果与源码注释是否一致                     |
 | `just _report` | 缺摘要或小节注释的公开对象、docstring 风格问题 |
-| `just check`   | 链接、锚点、正文与图示门禁                     |
-| `just test`    | 文档站全部门禁，含示例与注释检查               |
+| `just check`   | 构建、静态检查、链接、锚点、正文与 API 注释    |
+| `just test`    | 再加图示、真实示例与 API 漂移门禁              |
 
 ## 深入源码
 

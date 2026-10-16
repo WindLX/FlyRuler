@@ -74,7 +74,7 @@ Rust `infer_call_meta` 校验定义非空、合法静态形状、输入数量、
 
 `CompiledPlan::operator_calls` 使用连续与约束执行切片，在 `prune_unused=True` 时只收集保留根；关闭裁切则覆盖完整计划。Jacobian 查询的展开表达式单独带导数阶数 `1`，因此原始输出和导数查询可以对同一算子提出不同能力要求。资源与表达式程序仍沿用已有分析路径。
 
-Python `_requirements` 解析目标实现并记录具体调用路径。求值要求 `value`；JAX 模型要求 `jit`；系统 Jacobian 在 JAX、Torch、CasADi 分别要求 `jvp`、`vjp`、`symbolic_ad`，并检查最高阶数。NumPy 不支持系统 Jacobian。Native 与工程导出在 C 生成前另外要求 CasADi 的 `codegen`。
+Python `_requirements` 解析目标实现，形成不可变 `_CallRequirement`：定义、规范属性、模型路径、导数阶数、backend、revision 和所需能力共同组成绑定快照。绑定、缓存和恢复消费类型化快照；仅在生成源码、manifest 和内容键处编码，读取由 `_restore_requirements` 统一解码，不在每次校验和工厂调用中重复拼装嵌套字典。求值要求 `value`；JAX 模型要求 `jit`；系统 Jacobian 在 JAX、Torch、CasADi 分别要求 `jvp`、`vjp`、`symbolic_ad`，并检查最高阶数。NumPy 不支持系统 Jacobian。Native 与工程导出在 C 生成前另外要求 CasADi 的 `codegen`。
 
 NumPy、JAX、Torch lowering 与 CasADi lowering 都将节点变成对 `_CALLS[key]` 的函数调用。key 是调用描述的规范 JSON，不引入另一个哈希门禁。`_bind_calls` 按不同描述绑定一次工厂，生成的函数保留后端原生微分规则：
 

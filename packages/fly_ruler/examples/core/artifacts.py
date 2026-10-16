@@ -18,7 +18,8 @@ from tempfile import TemporaryDirectory
 
 import fly_ruler_core as fr
 
-# BackendProgram 承载单后端源码与函数句柄；ResourceMap 描述块到资源文件的映射。
+# BackendProgram 承载单后端源码与函数句柄；
+# ResourceMap 则将完整资源路径映射到固定 payload 数据。
 from fly_ruler_core.codegen import BackendCapabilityError, BackendProgram, ResourceMap
 from fly_ruler_core.runtime.backend import CasadiDMArray
 
@@ -59,9 +60,9 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     )
     source = RateSystem.build("Root")
     model = compiler.compile(source, target=fr.targets.casadi)
-    # resource_map 把 IR 里的层级路径映射到资源标识，代码生成时据此查表。
-    resource_map: ResourceMap = {"Root.plant": {"source": "RatePlant"}}
-    # BackendProgram 是代码生成前的中间载体：源码文本加上运行时与 CasADi 函数句柄。
+    # 这个积分器没有查表或稀疏模式资源，因此实际映射为空。
+    resource_map: ResourceMap = {}
+    # BackendProgram 是后端生成结果的载体：源码文本加上运行时与 CasADi 函数句柄。
     backend_program: BackendProgram[CasadiDMArray] = BackendProgram(
         source_code=model.inspect.program_sources["casadi"],
         runtime_functions=model.functions,

@@ -15,7 +15,7 @@ from .._core import PyCompiledPlan
 from ..artifacts import Artifact, ArtifactFile, ArtifactInfo
 from ..casadi_options import _restore_options
 from ..codegen.casadi.blocks import restore_block_decisions
-from ..ops import _requirements, _validate_requirements
+from ..ops import _requirements, _restore_requirements, _validate_requirements
 from ..payloads import PAYLOADS
 from ..runtime.batch import BatchModel
 from ..runtime.model import (
@@ -77,7 +77,9 @@ def save_model[ArrayT](
         "casadi_blocks": [d.details() for d in inspection._casadi_block_plan],
     }
     if inspection._operator_requirements:
-        metadata["operators"] = list(inspection._operator_requirements)
+        metadata["operators"] = [
+            item.metadata() for item in inspection._operator_requirements
+        ]
     if isinstance(model, BatchModel):
         metadata["batch_size"] = model.batch_size
     if model.provenance.kind in (TargetKind.NATIVE, TargetKind.NATIVE_BATCH):
@@ -186,16 +188,25 @@ def numerical_settings(metadata: Mapping[str, object]) -> NumericalSettings:
     )
 
 
-def inspect_artifact(path: str | Path) -> ArtifactInfo:
-    artifact = _ArtifactStore(Path(path).resolve().parent).open(path)
+def inspect_artifact(
+    path: str | Path | Artifact, *, system_ir: Mapping[str, object] | None = None
+) -> ArtifactInfo:
+    artifact = (
+        path
+        if isinstance(path, Artifact)
+        else _ArtifactStore(Path(path).resolve().parent).open(path)
+    )
     metadata = artifact.metadata
     backend = metadata.get("backend")
     target = metadata.get("target")
     batch_size = metadata.get("batch_size")
     name = metadata.get("name")
-    if not isinstance(name, str) and ArtifactFile.SYSTEM_IR in artifact.files:
-        system_ir = json.loads(artifact.file(ArtifactFile.SYSTEM_IR).read_text())
-        name = system_ir.get("name") if isinstance(system_ir, dict) else None
+    if not isinstance(name, str):
+        if system_ir is None and ArtifactFile.SYSTEM_IR in artifact.files:
+            raw_ir = json.loads(artifact.file(ArtifactFile.SYSTEM_IR).read_text())
+            system_ir = raw_ir if isinstance(raw_ir, dict) else None
+        if system_ir is not None:
+            name = system_ir.get("name")
     return ArtifactInfo(
         artifact=artifact,
         name=name if isinstance(name, str) else "",
@@ -223,11 +234,25 @@ class ModelArchive:
     inspection: ModelInspection
 
 
-def read_model(path: str | Path) -> ModelArchive:
-    info = inspect_artifact(path)
-    artifact = info.artifact
+def read_model(
+    path: str | Path | Artifact,
+    *,
+    plan: PyCompiledPlan | None = None,
+    system_ir: Mapping[str, object] | None = None,
+) -> ModelArchive:
+    artifact = (
+        path
+        if isinstance(path, Artifact)
+        else _ArtifactStore(Path(path).resolve().parent).open(path)
+    )
     if artifact.kind not in ("bundle", "program", "native"):
         raise ValueError(f"Artifact is not a runtime model: {artifact.kind}")
+    if system_ir is None:
+        raw_ir = json.loads(artifact.file(ArtifactFile.SYSTEM_IR).read_text())
+        if not isinstance(raw_ir, dict):
+            raise ValueError("Artifact system IR must be an object")
+        system_ir = cast(dict[str, object], raw_ir)
+    info = inspect_artifact(artifact, system_ir=system_ir)
     if info.backend is None or info.settings is None:
         raise ValueError("Runtime artifact is missing backend or numerical settings")
     if info.target not in ("python", "python_batch", "native", "native_batch"):
@@ -243,12 +268,11 @@ def read_model(path: str | Path) -> ModelArchive:
                 raise ValueError(
                     f"Native artifact {key} is incompatible with this environment"
                 )
-    plan = PyCompiledPlan.from_artifact_bytes(
-        artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
-    )
-    requirements = tuple(
-        cast(list[dict[str, object]], artifact.metadata.get("operators", []))
-    )
+    if plan is None:
+        plan = PyCompiledPlan.from_artifact_bytes(
+            artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
+        )
+    requirements = _restore_requirements(artifact.metadata.get("operators", []))
     _validate_requirements(requirements)
     expected_backend = (
         "casadi" if info.target in ("native", "native_batch") else info.backend
@@ -263,9 +287,6 @@ def read_model(path: str | Path) -> ModelArchive:
         )
     if ArtifactFile.ASSETS in artifact.files:
         PAYLOADS.load(artifact.file(ArtifactFile.ASSETS))
-    raw_ir = json.loads(artifact.file(ArtifactFile.SYSTEM_IR).read_text())
-    if not isinstance(raw_ir, dict):
-        raise ValueError("Artifact system IR must be an object")
     source = {}
     if ArtifactFile.BACKEND_SOURCE in artifact.files and info.target in (
         "python",
@@ -278,7 +299,7 @@ def read_model(path: str | Path) -> ModelArchive:
         _casadi_block_plan=restore_block_decisions(
             artifact.metadata.get("casadi_blocks", [])
         ),
-        system_ir=cast(dict[str, object], raw_ir),
+        system_ir=system_ir,
         sources=source,
         assets=PAYLOADS.collect(
             (

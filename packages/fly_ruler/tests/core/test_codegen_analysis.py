@@ -10,9 +10,11 @@ import numpy as np
 import pytest
 from fly_ruler_core._core import PyCompiler, PyIrBuilder
 from fly_ruler_core.codegen.capabilities import validate_backend_capabilities
+from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
 from fly_ruler_core.codegen.errors import BackendCapabilityError
 from fly_ruler_core.codegen.python.analysis import analyze_plan
 from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
+from fly_ruler_core.codegen.resources import CubicResource
 from fly_ruler_core.runtime.model import ModelDescription
 
 
@@ -53,7 +55,7 @@ def test_capability_walk_is_linear_in_shared_expression_nodes() -> None:
     assert {"add", "mul", "resource_call"} <= operations
     # Ten doublings have a small DAG but thousands of copied tree nodes.
     # Count traversal calls instead of enforcing a machine-dependent time limit.
-    assert _visits(profile, "visit") < 200
+    assert 0 < _visits(profile, "walk") < 200
 
 
 def test_resource_walk_is_linear_and_retains_each_block_resource() -> None:
@@ -64,7 +66,7 @@ def test_resource_walk_is_linear_and_retains_each_block_resource() -> None:
         source = generator._render_source(
             plan, ModelDescription.from_plan(plan, name="Root")
         )
-    assert _visits(profile, "collect_resource_paths") < 200
+    assert 0 < _visits(profile, "walk") < 200
     assert "Root.left::table" in source
     assert "Root.right::table" in source
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
@@ -128,6 +130,9 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
         plan, description, prune_unused=prune_unused, analysis=analysis
     )
     assert analysis.programs
+    catalog = analysis.resources
+    assert catalog.has_cubic
+    assert isinstance(catalog.specs[0], CubicResource)
     profile = cProfile.Profile()
     with profile:
         shared = _PythonModuleGenerator(
@@ -142,6 +147,7 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
         "casadi", cubic_implementation="fused"
     )._render_source(plan, description, prune_unused=prune_unused)
     assert shared == fresh
+    assert analysis.resources is catalog
     with pytest.raises(ValueError, match="different plan or codegen policy"):
         canonical._render_source(
             plan, description, prune_unused=not prune_unused, analysis=analysis
@@ -153,12 +159,12 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
         )
 
 
-def test_canonical_functions_carry_analysis_to_fused_compile() -> None:
+def test_backend_program_owns_compile_analysis_for_fused_compile() -> None:
     plan = PyCompiler.compile_from_builder(_cubic_builder())
     description = ModelDescription.from_plan(plan, name="Root")
     program = _PythonModuleGenerator("casadi").compile(plan, description)
     assert program.casadi_functions is not None
-    analysis = program.casadi_functions._analysis
+    analysis = program._analysis
     assert analysis is not None
     assert analysis.plan is plan
     profile = cProfile.Profile()
@@ -168,9 +174,9 @@ def test_canonical_functions_carry_analysis_to_fused_compile() -> None:
         )
     assert _visits(profile, "build_expression_program") == 0
     assert fused.casadi_functions is not None
-    assert fused.casadi_functions._analysis is analysis
+    assert fused._analysis is analysis
 
-    assert program.casadi_functions._analysis is analysis
+    assert program._analysis is analysis
     args = (0.0, np.zeros(0), np.zeros(0), np.array([0.31]), np.zeros(0))
     for actual, expected in zip(
         fused.casadi_functions.continuous(*args),
@@ -178,3 +184,36 @@ def test_canonical_functions_carry_analysis_to_fused_compile() -> None:
         strict=True,
     ):
         np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
+
+
+def test_dead_cubic_resource_does_not_trigger_fused_compilation() -> None:
+    @fr.block
+    def Lookup() -> None:
+        q = fr.input("q", 1)
+        grid = np.linspace(-1.0, 1.0, 5)
+        table = fr.resource.interpolator("dead", [grid], grid**3, method="cubic")
+        fr.output("unused", table(q[0]))
+        fr.output("value", q + 1.0)
+
+    @fr.system
+    def Root() -> None:
+        q = fr.input("q", 1)
+        lookup = Lookup("lookup")
+        q >> lookup.q
+        fr.export(value=lookup.value)
+
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(Root.build("Root"))
+    analysis = model.inspect._analysis
+    assert analysis is not None
+    assert not analysis.resources.has_cubic
+    assert not analysis.resources.specs
+    assert (
+        lower_cubic_program(
+            analysis.plan,
+            model.description,
+            model.settings,
+            model.function_set,
+            analysis=analysis,
+        )
+        is model.function_set
+    )

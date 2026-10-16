@@ -30,6 +30,3 @@ def render(template_name: str, **context: object) -> str:
     """
     tpl = _env.get_template(template_name)
     return tpl.render(**context)
-
-
-__all__: list[str] = []

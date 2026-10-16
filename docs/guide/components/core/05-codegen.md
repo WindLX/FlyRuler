@@ -1,6 +1,6 @@
 # 代码生成与产物
 
-除了在 Python 进程里直接跑的 NumPy / CasADi / JAX 后端，core 还能把同一个模型变成别的形态：编译成本机 native 扩展在 Python 里按批调用，或者导出成一个能独立构建的 C++ 工程与 PX4 模块。这一章讲这三条出口，以及生成器在导出时读到的那些元数据。
+除了在 Python 进程里直接跑的 NumPy / CasADi / JAX / PyTorch 后端，core 还能把同一个模型变成别的形态：编译成本机 native 扩展在 Python 里按批调用，或者导出成一个能独立构建的 C++ 工程与 PX4 模块。这一章讲这三条出口，以及生成器在导出时读到的那些元数据。
 
 对应示例：`packages/fly_ruler/examples/core/native.py`（native 与固定批量）与 `packages/fly_ruler/examples/core/artifacts.py`（C++ / PX4 导出、能力错误）。
 
@@ -80,9 +80,11 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 
 `fr.targets.CppTarget(project_name=...)` 与 `fr.targets.Px4Target(project_name=..., module_name=...)` 分别描述两种工程形态；`compiler.export(model, target=..., output_dir=...)` 的结果里，`output_dir` 是工程目录，`artifact.files` 列出生成的文件，`artifact.cache_hit` 说明是否复用了已有产物，`build_hint` 给出构建命令，`compilation_report` 与普通编译一样按阶段记账。C++ 工程用 CMake 构建（示例 `--build-cpp` 走 `cmake -S … -B …` 加 `cmake --build …`），PX4 模块用 `make px4_sitl EXTERNAL_MODULES_LOCATION=<工程目录>` 在 PX4 checkout 里构建（示例 `--px4-root`）。
 
+同一模型、工程名和目标选项导出到新目录时可以命中原工程缓存；改变交付目录不会重新生成 C。返回的 `output_dir` 和 PX4 README/构建提示仍指向本次目的目录。目录已有内容时，显式用 `overwrite=True` 替换；不要为了避开旧文件而随意更改工程名。
+
 ## 生成器读什么
 
-导出与转换都建立在一份「后端程序」描述上：`BackendProgram(source_code=..., runtime_functions=..., casadi_functions=...)` 把生成的源码、运行期函数对象与 CasADi 函数集放在一起，`model.inspect.program_sources["casadi"]` 能取到源码文本；`ResourceMap` 则把作用域映射到资源来源信息，例如 `{"Root.plant": {"source": "RatePlant"}}`。
+导出与转换都建立在一份「后端程序」描述上：`BackendProgram(source_code=..., runtime_functions=..., casadi_functions=...)` 把生成的源码、运行期函数对象与 CasADi 函数集放在一起，`model.inspect.program_sources["casadi"]` 能取到源码文本；`ResourceMap` 则将完整资源路径映射到固定 payload 数据（网格、表值或稀疏模式），不是 Block 名到源码文件的索引。此处一阶模型没有查表资源，映射为空。
 
 并非所有内建操作都适用于每个后端。例如 CasADi SX 不支持 `stop_gradient`；能力错误带有 `code`、`backend`、`operation`、`path` 与 `reason`：
 
@@ -107,7 +109,7 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 
 ## 这一章用到的 API
 
-- [后端与目标](/api/core/targets)：`NativeTarget`、`NativeBatchTarget`、`CppTarget`、`Px4Target`
+- [后端与目标](/api/core/targets)：`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget`、`CppTarget`、`Px4Target`
 - [编译产物](/api/core/artifacts/index)：`save`、`inspect`、`load`、`export` 与 artifact 元数据
 - [代码生成接口](/api/core/codegen/index)：`BackendProgram`、`ResourceMap`、`BackendCapabilityError`
 - [运行期与变量视图](/api/core/runtime/index)：`NativeModel`、`BatchModel`、`BatchVariableView`

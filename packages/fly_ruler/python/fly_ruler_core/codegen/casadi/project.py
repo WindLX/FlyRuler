@@ -24,11 +24,12 @@ from ..._core import PyCompiledPlan
 from ...artifacts import Artifact, ArtifactCachePolicy, ArtifactFile, CodegenProject
 from ...artifacts.io import staged_output
 from ...artifacts.store import _ArtifactStore
-from ...ops import _validate_requirements
+from ...ops import _CallRequirement, _validate_requirements
 from ...progress import CompilationVerbosity, _CompilationReporter
 from ...runtime.functions import CasadiFunctionSet
 from ...runtime.model import ModelDescription, NumericalSettings
 from ...targets import CppTarget, Px4Target
+from ..python.analysis import _PythonPlanAnalysis
 from .blocks import BlockDecision
 from .cubic_kernel import lower_cubic_program
 from .persistence import casadi_function_serializations
@@ -45,11 +46,12 @@ def codegen_project(
     target: CppTarget | Px4Target,
     output_dir: Path,
     *,
-    operator_requirements: tuple[dict[str, object], ...] = (),
+    operator_requirements: tuple[_CallRequirement, ...] = (),
     casadi_block_plan: tuple[BlockDecision, ...] = (),
     overwrite: bool,
     artifact_dir: Path,
     plan: PyCompiledPlan,
+    analysis: _PythonPlanAnalysis | None = None,
     cache_policy: ArtifactCachePolicy,
     verbosity: CompilationVerbosity,
     color: bool,
@@ -126,14 +128,13 @@ def codegen_project(
                 else store.content_key(casadi_function_serializations(function_set))
             ),
             **(
-                {"operators": list(operator_requirements)}
+                {"operators": [item.metadata() for item in operator_requirements]}
                 if operator_requirements
                 else {}
             ),
             "target": project_target,
             "project_name": project_name,
             "module_name": module_name,
-            "output_dir": str(output_dir.resolve()),
             "dt": settings.dt,
             "integrator": settings.integrator,
             "so3_integrator": settings.so3_integrator,
@@ -163,6 +164,13 @@ def codegen_project(
         "cmake -S . -B build && cmake --build build"
         if project_target == "cpp_project"
         else f"make px4_sitl EXTERNAL_MODULES_LOCATION={output_dir}"
+    )
+
+    templates = Environment(
+        loader=FileSystemLoader(_TEMPLATE_DIR),
+        undefined=StrictUndefined,
+        autoescape=False,
+        keep_trailing_newline=True,
     )
 
     if cache_policy == "readonly" and not manifest_path.is_file():
@@ -195,7 +203,9 @@ def codegen_project(
             cached_project.mkdir(parents=True, exist_ok=True)
             started = perf_counter()
 
-            lowered = lower_cubic_program(plan, description, settings, function_set)
+            lowered = lower_cubic_program(
+                plan, description, settings, function_set, analysis=analysis
+            )
             continuous, constrain, discrete = (
                 lowered.continuous,
                 lowered.constrain,
@@ -255,7 +265,7 @@ def codegen_project(
                 "DISC_RES": unit_plan.workspaces[discrete.name()][1],
                 "DISC_IW": max(1, unit_plan.workspaces[discrete.name()][2]),
                 "DISC_W": max(1, unit_plan.workspaces[discrete.name()][3]),
-                "OUTPUT_DIR": str(output_dir),
+                "OUTPUT_DIR": ".",
             }
             model_info: dict[str, object] = {
                 "casadi_options": settings.casadi._metadata(),
@@ -277,12 +287,6 @@ def codegen_project(
             }
 
             started = perf_counter()
-            templates = Environment(
-                loader=FileSystemLoader(_TEMPLATE_DIR),
-                undefined=StrictUndefined,
-                autoescape=False,
-                keep_trailing_newline=True,
-            )
             casadi_headers = Path(ca.__file__).parent / "include" / "casadi"
             template_files: tuple[tuple[str, Path], ...]
 
@@ -435,14 +439,20 @@ def codegen_project(
                         "target": project_target,
                         "project_name": project_name,
                         "module_name": module_name,
-                        "build_hint": build_hint,
+                        "build_hint": "cmake -S . -B build && cmake --build build"
+                        if project_target == "cpp_project"
+                        else "make px4_sitl EXTERNAL_MODULES_LOCATION=.",
                         "casadi_options": settings.casadi._metadata(),
                         "casadi_blocks": [
                             decision.details() for decision in casadi_block_plan
                         ],
                         "prune_unused": settings.prune_unused,
                         **(
-                            {"operators": list(operator_requirements)}
+                            {
+                                "operators": [
+                                    item.metadata() for item in operator_requirements
+                                ]
+                            }
                             if operator_requirements
                             else {}
                         ),
@@ -480,6 +490,15 @@ def codegen_project(
             else staged / "src" / "modules" / module_name / "generated"
         )
         restore_c_units(generated / "c_units.zip", generated)
+        if project_target == "px4_module":
+            (staged / "README.md").write_text(
+                templates.get_template("px4_module/README.md.jinja2").render(
+                    PROJECT_NAME=project_name,
+                    MODULE_NAME=module_name,
+                    OUTPUT_DIR=str(output_dir),
+                ),
+                encoding="utf-8",
+            )
     exported_files = sum(1 for path in output_dir.rglob("*") if path.is_file())
     reporter.event(
         "export",

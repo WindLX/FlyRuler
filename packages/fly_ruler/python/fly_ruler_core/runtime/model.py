@@ -51,6 +51,8 @@ from .optimization import OptimizationReport, optimization_report
 from .variable import VariableInfo, VariableView, variable_infos
 
 if TYPE_CHECKING:
+    from ..codegen.python.analysis import _PythonPlanAnalysis
+    from ..ops import _CallRequirement
     from .batch import BatchModel
 
 ArrayT = TypeVar("ArrayT")
@@ -237,8 +239,11 @@ class ModelInspection:
     runtime_files: Mapping[ArtifactFile, Path] = field(default_factory=dict)
     """运行模块及布局文件；没有落盘文件时为空映射。"""
 
-    _operator_requirements: tuple[dict[str, object], ...] = ()
+    _operator_requirements: tuple[_CallRequirement, ...] = ()
     _casadi_block_plan: tuple[BlockDecision, ...] = ()
+    _analysis: _PythonPlanAnalysis | None = field(
+        default=None, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "system_ir", MappingProxyType(dict(self.system_ir)))

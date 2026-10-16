@@ -1,5 +1,7 @@
 # FlyRuler ROS 2 开发入口
 
+ROS 2 是实验性独立源码工程，不随 `fly-ruler` wheel 或当前正式发行附件分发。
+
 `packages/fly_ruler_ros2` 装配 core 导出的 native 工程，使用自己的 Python 环境、justfile 和测试分组。当前 `generate_project` 复用调用方的 Compiler 与 core CppTarget，不维护另一套数值执行实现。用法见 [用户入口](../../guide/components/ros2.md)。
 
 进入子仓执行 `just --list`，再按改动运行 `just check`、`just test-project`。真实 ROS 包识别/安装使用显式 `just test-ros2 fr-ros2-dev:jazzy`，其他验收组用 `just test-stage GROUP`。运行这些组需满足对应工具链/设备条件。

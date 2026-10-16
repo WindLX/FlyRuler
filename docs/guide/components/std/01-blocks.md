@@ -65,5 +65,5 @@ plant = StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))  # 等价
 - [标准块：连续](/api/std/blocks/continous/index)：`StateSpace`、`TransferFunction`、`ZeroPole`、`BoundedIntegrator`、`Derivative`
 - [标准块：离散](/api/std/blocks/discrete/index)：`Delay`、`Memory`
 - [标准块：作动器](/api/std/blocks/actuator/index)：`SimpleActuator`
-- [声明接口](/api/core/basic)：`fr.block`、`fr.system`、`fr.export`
+- [声明接口](/api/core/api/index)：`fr.block`、`fr.system`、`fr.export`
 - [运行与变量视图](/guide/components/core/04-run)：`model.p.build(...)` 与路径规则

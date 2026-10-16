@@ -261,6 +261,3 @@ def build_expression_program(
         results=tuple(results),
         references=MappingProxyType(references),
     )
-
-
-__all__: list[str] = []

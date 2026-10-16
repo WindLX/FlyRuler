@@ -13,6 +13,7 @@ from ...progress import _CompilationReporter
 from ...runtime.functions import CasadiFunctionSet
 from ...runtime.model import ModelDescription, NumericalSettings
 from ...targets import NativeBatchTarget, NativeTarget
+from ..python.analysis import _PythonPlanAnalysis
 from .cubic_kernel import lower_cubic_program
 from .units import emit_c_units
 
@@ -57,12 +58,15 @@ def generate_native_code(
     reporter: _CompilationReporter,
     *,
     plan: PyCompiledPlan,
+    analysis: _PythonPlanAnalysis | None = None,
 ) -> Path:
 
     output_dir.mkdir(parents=True, exist_ok=True)
     started = perf_counter()
     reporter.event("casadi_lowering", "started")
-    lowered = lower_cubic_program(plan, description, settings, function_set)
+    lowered = lower_cubic_program(
+        plan, description, settings, function_set, analysis=analysis
+    )
     reporter.event(
         "casadi_lowering",
         "completed",

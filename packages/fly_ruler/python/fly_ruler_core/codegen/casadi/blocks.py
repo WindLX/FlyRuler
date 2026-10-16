@@ -243,6 +243,12 @@ class KernelVariant:
     phase2_context: KernelPhase
 
 
+@dataclass(frozen=True)
+class RenderedBlock:
+    source: str
+    initializers: tuple[str, ...]
+
+
 @dataclass
 class BlockCompilation:
     """同一 plan 的 CasADi 表示、阶段依赖与函数体共享计划。
@@ -252,7 +258,6 @@ class BlockCompilation:
 
     options: CasadiOptions
     _decisions: dict[str, BlockDecision] = field(default_factory=dict, init=False)
-    initializers: list[str] = field(default_factory=list, init=False)
 
     def validate_paths(self, block_paths: Sequence[str]) -> None:
         for path in self.options.overrides:
@@ -270,7 +275,6 @@ class BlockCompilation:
     def begin_render(self, options: CasadiOptions) -> None:
         if options != self.options:
             raise ValueError("Analysis belongs to a different CasADi Block policy")
-        self.initializers.clear()
 
     def finish(self, query_paths: Sequence[str]) -> tuple[BlockDecision, ...]:
         for path in query_paths:
@@ -304,7 +308,7 @@ class BlockCompilation:
         safe_name: str,
         variants: Sequence[BlockVariant],
         var_env: Mapping[str, str],
-    ) -> str:
+    ) -> RenderedBlock:
         programs = [
             phase.expression
             for variant in variants
@@ -319,6 +323,7 @@ class BlockCompilation:
             tuple[LoweredExpressionProgram, tuple[KernelArgument, ...]], str
         ] = {}
         rendered: list[KernelVariant] = []
+        initializers: list[str] = []
         for variant in variants:
             contexts = []
             for name, phase in (("phase1", variant.phase1), ("phase2", variant.phase2)):
@@ -328,7 +333,7 @@ class BlockCompilation:
                 initialize = bool(phase.roots) and key not in kernels
                 kernel_name = kernels.setdefault(key, own_name)
                 if initialize:
-                    self.initializers.append(own_name)
+                    initializers.append(own_name)
                 contexts.append(
                     KernelPhase(arguments, bindings, results, kernel_name, initialize)
                 )
@@ -341,7 +346,7 @@ class BlockCompilation:
                     contexts[1],
                 )
             )
-        return render(
+        source = render(
             "casadi_block_functions.jinja2",
             block_path=path,
             safe_name=safe_name,
@@ -352,6 +357,8 @@ class BlockCompilation:
             or decision.cost is None
             or decision.cost <= _INLINE_SX_COST,
         )
+
+        return RenderedBlock(source, tuple(initializers))
 
 
 def initialize_block_functions(namespace: dict[str, object]) -> tuple[ca.Function, ...]:
@@ -452,6 +459,3 @@ def _reshape(flat: str, shape: tuple[int, ...]) -> str:
     if len(shape) <= 1:
         return flat
     return f"ca.reshape({flat}, {shape[1]}, {shape[0]}).T"
-
-
-__all__: list[str] = []

@@ -24,11 +24,11 @@
 
 ## Python 侧的编译器
 
-`python/fly_ruler_core/compiler/compiler.py`（约千行）是唯一入口：
+`python/fly_ruler_core/compiler/compiler.py` 是编译门面：
 
 | 入口 | 说明 |
 | --- | --- |
-| `CompilerSpec` | 编译设置：`dt`、`integrator`、`prune_unused`、`artifact_dir`、`cache_policy`、`verbosity`、`color`，`__post_init__` 负责校验；依赖切片默认开启 |
+| `CompilerSpec` | 编译设置：`dt`、`integrator`、`so3_integrator`、`casadi`、`prune_unused`、`artifact_dir`、`cache_policy`、`verbosity`、`color`，`__post_init__` 负责校验；依赖切片默认开启 |
 | `Compiler.compile(source, *, target=...)` | 按 target 分派到内置后端或自定义后端；重载签名对应 NumPy、JAX、CasADi、Torch、Native 与通用 `Backend` |
 | `Compiler.convert(model, *, target=NativeTarget)` | 把已有的 CasADi 模型转成 native 标量或批量模型，不重新走声明期 |
 | `Compiler.save` / `inspect` / `load` | 产物归档与回读，实现在 `artifacts/io.py` 与 `compiler/model_loading.py` |
@@ -58,7 +58,7 @@ CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函�
 
 ## 依赖裁切
 
-`CompilerSpec.prune_unused=True` 默认开启 FlyRuler 的执行依赖切片。结构检查先完整运行，之后 NumPy、CasADi 与 JAX 的 Python 代码生成按各执行入口的存活根组装模块；native、C++ 工程与 PX4 模块从上游已经裁切过的 CasADi 函数集导出，`prune_unused` 只作为它们自身内容键与元数据的一部分，不再单独重算切片。全状态、effects 和顶层导出保留，变量布局中的 `u` / `p` 维度也不变；此切片不做代数化简，也不取代后端自己的优化。
+`CompilerSpec.prune_unused=True` 默认开启 FlyRuler 的执行依赖切片。结构检查先完整运行，之后 NumPy、CasADi、JAX 与 Torch 的 Python 代码生成按各执行入口的存活根组装模块；native、C++ 工程与 PX4 模块从上游已经裁切过的 CasADi 函数集导出，`prune_unused` 只作为它们自身内容键与元数据的一部分，不再单独重算切片。全状态、effects 和顶层导出保留，变量布局中的 `u` / `p` 维度也不变；此切片不做代数化简，也不取代后端自己的优化。
 
 设为 `False` 会令 FlyRuler 的连续、动力学和约束入口保留完整的表达式根集合；步初候选与端点最终求值仍按阶段及观测依赖分开，以免额外求值另一阶段的候选或 effects。`model.settings.prune_unused` 记录该选择。`model.optimization` 从 Rust 原始计划计算只读报告：`entries` 分别给出入口的 `entry`、总根数 `total` 和保留根数 `retained`；`removed_branches` 给出没有被任一执行入口依赖的路径与原因。计数单位是表达式根，不是目标后端的操作数或机器指令。
 
@@ -94,14 +94,14 @@ CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函�
 
 完整 IR 先由 Rust 导出为 Python 字典，再在 Rust 边界原位处理 payload 摘要和会话级 `expr_id`；避免 Python 对每个节点递归调用并重建整棵字典。规范结果只在本次 `compile` 内复用：缓存定位与 `model.inspect.system_ir` 消费同一份结果。后续 `compile` 仍从当前 builder 重新计算，不保留跨调用的可变对象缓存。这个转换不改变 system、plan 或 program 的内容键格式，也不改变 artifact schema；实现指纹变化仍会使依赖实现的 plan / program 缓存失效。FFI 私有入口 `_artifact_schema(include_exprs=..., canonical=True)` 返回规范形式，默认 `canonical=False` 保留含会话 ID 的调试形式，`PyIrBuilder` 与 `PySystemIr` 均支持。
 
-`cache_lookup` 事件计量规范 IR、内容哈希与实现指纹的计算；`inspection` 事件计量模型检查信息的组装。开启缓存时 inspection 复用定位结果；`cache_policy="off"` 没有缓存定位阶段，规范 IR 的成本归入 inspection。事件是总耗时的组成部分，不应再与 `total_seconds` 相加。
+`cache_lookup` 计量规范 IR 与 system/plan 身份；`program_identity` 单独计量取得 plan 后的活调用绑定、后端实现指纹与 program 身份；`inspection` 事件计量模型检查信息的组装。开启缓存时 inspection 复用定位结果；`cache_policy="off"` 没有缓存定位阶段，规范 IR 的成本归入 inspection。事件是总耗时的组成部分，不应再与 `total_seconds` 相加。
 
 ### 各后端的编译边界
 
 | 阶段 | 消费者 | 工作内容 |
 | --- | --- | --- |
 | 声明构建 | 全部后端 | `System.build` 执行声明并形成 IR；发生在 `Compiler.compile` 计时之前 |
-| 缓存定位 | 全部后端 | 规范化 IR、内容哈希、编译器和后端实现指纹 |
+| 缓存定位 | 全部后端 | 规范化 IR 与 system/plan 内容键；取得 plan 后另计活调用绑定与 program 身份 |
 | 计划编译 | 全部后端 | Rust 检查、物化、布局、调度、切片与 Jacobian 规划；命中计划或程序缓存时跳过 |
 | 分析与源码生成 | 全部后端 | 能力校验、资源扫描、表达式处理、生成 Python；命中程序缓存时跳过 |
 | 模块初始化 | 全部后端 | Python 字节码编译、执行模块、初始化资源；CasADi 冷编译另构建符号 Function |
@@ -113,7 +113,7 @@ NumPy 和 Torch 的生成模块可以直接执行；Torch 默认使用 eager 张
 
 能力校验和活资源扫描按 `(kind, expr_id)` 跳过同一 Block 内共享子树的副本，每个 Block 与 Jacobian 查询都有独立访问集合。包装 signal 与内层 expr 可以共享 ID，因此不能只按 ID 跳过。裁切范围和首次错误路径保持原有遍历顺序。
 
-native 的 cubic 冷转换保留可持久化的标准符号图，再从 plan 生成用于 C 的融合图；同一 plan 的两条路径复用能力校验、活资源集合和各 Block / phase 的原始 SSA。资源初始化、后端 lowering、CasADi Function 与临时内核仍分别构建；共享分析不包含坐标、RHS 或 RK4 stage 的运行期值。分析只附在本次冷构建的 CasADi 函数集合上，不写入 artifact；从缓存恢复后需要构建融合图时会新建分析。分析、函数构建和临时内核编译都发生在 CMake 之前。native batch 另增加批量包装与 OpenMP 设置。C++ / PX4 导出生成工程，其最终编译由导出的工程工具链负责。
+native 的 cubic 冷转换保留可持久化的标准符号图，再从 plan 生成用于 C 的融合图；同一 plan 的两条路径复用能力校验、活资源集合和各 Block / phase 的原始 SSA。固定资源布局和共享轴几何身份由 `ResourceCatalog` 复用；后端初始化源码、CasADi Function 与临时内核仍分别构建；共享分析不包含坐标、RHS 或 RK4 stage 的运行期值。分析由 `BackendProgram` 与编译 inspection 私有持有，运行函数集不携带它，也不写入 artifact；从缓存恢复后需要构建融合图时会新建分析。分析、函数构建和临时内核编译都发生在 CMake 之前。native batch 另增加批量包装与 OpenMP 设置。C++ / PX4 导出生成工程，其最终编译由导出的工程工具链负责。
 
 native 构建选项集中在 `targets.NativeBuildOptions`，标量与批量 target 通过 `build` 字段共享；`codegen/casadi/builder.py` 将配置变量传给 configure，将并发数与 verbose 传给 build。缓存键与 manifest 使用同一份工具链输入快照，包含显式配置、环境 flags、C/C++ 工具身份与 toolchain 文件内容摘要；调度和日志设置不参与内容键。具体入口见[构建设置](/guide/components/core/05-codegen#cmake-构建设置)。
 

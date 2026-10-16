@@ -36,7 +36,7 @@ $$
 
 ## 诊断沿用编译报告
 
-既有 `_CompilationReporter` 在 `cache_lookup`、Rust、后端生成、发布及 native 阶段工作前发出进入事件，并记录完成耗时。声明统计和生成源码字节数补充到相应事件中，默认安静。FlyRuler 不另建诊断文件通道，不创建进程，也不管理系统服务。SIGKILL 无法在被杀进程内捕获，未完成的阶段只能定位中断位置，不能独立证明 OOM。
+既有 `_CompilationReporter` 在 `cache_lookup`、Rust、`program_identity`、后端生成、发布及 native 阶段工作前发出进入事件，并记录完成耗时。`cache_lookup` 计系统/计划身份准备，`program_identity` 计取得 plan 后的活算子绑定与程序身份；Rust 和后端生成单独计时，不重叠计入这两个阶段。声明统计和生成源码字节数补充到相应事件中，默认安静。FlyRuler 不另建诊断文件通道，不创建进程，也不管理系统服务。SIGKILL 无法在被杀进程内捕获，未完成的阶段只能定位中断位置，不能独立证明 OOM。
 
 ## 修改入口与回归
 

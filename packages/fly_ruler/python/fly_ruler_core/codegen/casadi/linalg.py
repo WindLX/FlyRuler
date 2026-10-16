@@ -14,6 +14,3 @@ def build_linear_solver(size: int, n_rhs: int) -> ca.Function:
     return ca.Function(
         "linear_solve", [matrix, rhs], [ca.solve(matrix, rhs)], {"never_inline": True}
     )
-
-
-__all__: list[str] = []

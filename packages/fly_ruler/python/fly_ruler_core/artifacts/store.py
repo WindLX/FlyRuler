@@ -33,7 +33,7 @@ from ..artifacts import Artifact, ArtifactFile, ArtifactKind
 from ..basic import SO3Integrator
 from ..casadi_options import CasadiOptions
 from ..codegen.casadi.blocks import BlockDecision
-from ..ops import _fingerprint
+from ..ops import _CallRequirement, _fingerprint
 from ..payloads import PAYLOADS
 
 SCHEMA_VERSION = 5
@@ -71,54 +71,31 @@ class ProgramArtifactSpec:
 
 
 @dataclass(frozen=True)
-class ProgramArtifactLocation:
-    """前三个编译阶段由内容派生出的目录。
-
-    Args:
-        root: artifact 缓存根目录。
-        system_key: 系统 IR 的内容键。
-        plan_key: 编译计划的内容键。
-        backend_key: 后端产物的内容键。
-        system_dir: 系统阶段的目录。
-        plan_dir: 计划阶段的目录。
-        backend_dir: 后端阶段的目录。
-        system_ir: 本次定位使用的规范 IR，供 inspection 复用。
-    """
+class PlanArtifactLocation:
+    """不依赖后端注册的系统与 Rust plan 内容位置。"""
 
     root: Path
-    """artifact 缓存根目录。"""
     system_key: str
-    """系统 IR 的内容键。"""
     plan_key: str
-    """编译计划的内容键。"""
-    program_key: str
-    """后端产物的内容键。"""
     system_dir: Path
-    """系统阶段目录。"""
     plan_dir: Path
-    """计划阶段目录。"""
-    program_dir: Path
-    """后端阶段目录。"""
     system_ir: dict[str, object]
-    """本次定位使用的规范 IR；不跨 compile 调用缓存。"""
-
-    @property
-    def manifest_path(self) -> Path:
-        """返回后端清单路径。
-
-        Returns:
-            后端目录下的 `manifest.json`。
-        """
-        return self.program_dir / "manifest.json"
 
     @property
     def lock_path(self) -> Path:
-        """返回计划级锁文件路径。
-
-        Returns:
-            计划目录同级、以计划键命名的锁文件路径。
-        """
         return self.plan_dir.parent / f".{self.plan_key}.lock"
+
+
+@dataclass(frozen=True)
+class ProgramArtifactLocation(PlanArtifactLocation):
+    """在已有 plan 身份上加入实际后端依赖。"""
+
+    program_key: str
+    program_dir: Path
+
+    @property
+    def manifest_path(self) -> Path:
+        return self.program_dir / "manifest.json"
 
 
 class _ArtifactStore:
@@ -424,18 +401,8 @@ class _ArtifactStore:
             )
         return artifact
 
-    def locate_program(
-        self, source: PyIrBuilder, spec: ProgramArtifactSpec
-    ) -> ProgramArtifactLocation:
-        """在不调用 Rust 编译器的前提下计算各阶段内容键。
-
-        Args:
-            source: SystemIR 构建器。
-            spec: 后端 artifact 的内容键输入。
-
-        Returns:
-            各阶段目录与内容键。
-        """
+    def locate_plan(self, source: PyIrBuilder) -> PlanArtifactLocation:
+        """规范化一次声明，定位与注册表无关的系统及计划。"""
         canonical_ir = self.system_schema(source, include_exprs=True)
         system_key = self.content_key(
             {"schema": SCHEMA_VERSION, "system_ir": canonical_ir}
@@ -453,11 +420,33 @@ class _ArtifactStore:
             }
         )
 
+        model_name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", source.name).strip("_") or "model"
+        system_dir = self.root / model_name / system_key
+        return PlanArtifactLocation(
+            self.root,
+            system_key,
+            plan_key,
+            system_dir,
+            system_dir / "plans" / plan_key,
+            canonical_ir,
+        )
+
+    def locate_program(
+        self,
+        location: PlanArtifactLocation,
+        spec: ProgramArtifactSpec,
+        requirements: tuple[_CallRequirement, ...],
+    ) -> ProgramArtifactLocation:
+        """只用已检查计划的活调用绑定计算后端身份。"""
         codegen_dir = Path(__file__).resolve().parent.parent / "codegen"
         backend_paths = (
             tuple(sorted((codegen_dir / "python").rglob("*.py")))
             + tuple(sorted((codegen_dir / "python" / "templates").rglob("*.jinja2")))
-            + (codegen_dir / "resources.py", codegen_dir / "sparse.py")
+            + (
+                codegen_dir / "resources.py",
+                codegen_dir / "sparse.py",
+                codegen_dir / "expressions.py",
+            )
         )
         if spec.backend == "torch":
             backend_paths += (codegen_dir.parent / "runtime" / "torch.py",)
@@ -478,13 +467,13 @@ class _ArtifactStore:
             "jax": "jax",
             "torch": "torch",
         }.get(spec.backend)
-        operator_identity = _fingerprint(source._operator_calls_json(), spec.backend)
+        operator_identity = _fingerprint(requirements)
         if operator_identity:
             backend_paths += (codegen_dir.parent / "ops.py",)
         program_key = self.content_key(
             {
                 "schema": SCHEMA_VERSION,
-                "plan": plan_key,
+                "plan": location.plan_key,
                 "backend": spec.backend,
                 **({"operators": operator_identity} if operator_identity else {}),
                 "backend_options": spec.backend_options,
@@ -505,20 +494,18 @@ class _ArtifactStore:
             },
             backend_paths,
         )
-        model_name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", source.name).strip("_") or "model"
-        system_dir = self.root / model_name / system_key
         return ProgramArtifactLocation(
-            root=self.root,
-            system_key=system_key,
-            plan_key=plan_key,
+            root=location.root,
+            system_key=location.system_key,
+            plan_key=location.plan_key,
+            system_dir=location.system_dir,
+            plan_dir=location.plan_dir,
+            system_ir=location.system_ir,
             program_key=program_key,
-            system_dir=system_dir,
-            plan_dir=system_dir / "plans" / plan_key,
-            program_dir=system_dir / "programs" / spec.backend / program_key,
-            system_ir=canonical_ir,
+            program_dir=location.system_dir / "programs" / spec.backend / program_key,
         )
 
-    def load_plan(self, location: ProgramArtifactLocation) -> PyCompiledPlan | None:
+    def load_plan(self, location: PlanArtifactLocation) -> PyCompiledPlan | None:
         """加载缓存的编译计划。
 
         Args:
@@ -540,40 +527,10 @@ class _ArtifactStore:
             artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
         )
 
-    def publish_program(
-        self,
-        *,
-        source: PyIrBuilder,
-        plan: PyCompiledPlan,
-        plan_bytes: bytes,
-        source_code: str,
-        location: ProgramArtifactLocation,
-        spec: ProgramArtifactSpec,
-        extra_files: Mapping[ArtifactFile, Path] | None = None,
-        operator_requirements: tuple[dict[str, object], ...] = (),
-        casadi_block_plan: tuple[BlockDecision, ...] = (),
+    def publish_plan(
+        self, source: PyIrBuilder, plan: PyCompiledPlan, location: PlanArtifactLocation
     ) -> Artifact:
-        """按依赖顺序发布 system、plan 与 backend 三层 artifact。
-
-        Args:
-            source: SystemIR 构建器。
-            plan: 已编译的计划。
-            plan_bytes: 计划的序列化字节。
-            module: 生成的后端模块。
-            location: 各阶段目录与内容键。
-            spec: 后端 artifact 的内容键输入。
-
-        Returns:
-            发布完成的后端 artifact。
-
-        Raises:
-            FileNotFoundError: 待发布的文件缺失。
-            ValueError: 文件不在发布目录内，或清单内容非法。
-
-        Note:
-            只有系统清单不存在时才收集载荷，这是大模型热缓存的关键不变量：
-            新的后端或积分设置会复用已经压缩好的系统资产。
-        """
+        """在计划锁内发布系统与计划，使不同后端共享一次 Rust 编译。"""
         system_path = location.system_dir / "system"
         system_manifest = system_path / "manifest.json"
         if system_manifest.is_file():
@@ -609,7 +566,7 @@ class _ArtifactStore:
             )
 
         plan_file = location.plan_dir / "compiled_plan.bin.zst"
-        self.write_bytes(plan_file, plan_bytes)
+        self.write_bytes(plan_file, bytes(plan.to_artifact_bytes()))
         layout = plan.layout
         plan_summary = location.plan_dir / "plan_summary.json"
         self.write_json(
@@ -646,6 +603,21 @@ class _ArtifactStore:
             },
         )
 
+        return plan_artifact
+
+    def publish_program(
+        self,
+        *,
+        plan: PyCompiledPlan,
+        plan_artifact: Artifact,
+        source_code: str,
+        location: ProgramArtifactLocation,
+        spec: ProgramArtifactSpec,
+        extra_files: Mapping[ArtifactFile, Path] | None = None,
+        operator_requirements: tuple[_CallRequirement, ...] = (),
+        casadi_block_plan: tuple[BlockDecision, ...] = (),
+    ) -> Artifact:
+        """在后端锁内发布源码与运行文件，引用已完整发布的 plan。"""
         source_path = location.program_dir / f"generated_{spec.backend}_flyruler.py"
         self.write_bytes(source_path, source_code.encode())
         layout_path = location.program_dir / "layout.json"
@@ -702,7 +674,7 @@ class _ArtifactStore:
             key=location.program_key,
             metadata={
                 **(
-                    {"operators": list(operator_requirements)}
+                    {"operators": [item.metadata() for item in operator_requirements]}
                     if operator_requirements
                     else {}
                 ),

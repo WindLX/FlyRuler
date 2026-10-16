@@ -5,7 +5,7 @@ import re
 import unittest
 from pathlib import Path
 
-from griffe import Module, TypeAlias
+from griffe import Class, Function, Module, TypeAlias
 
 from fly_ruler_docs.paths import REPO_ROOT
 from fly_ruler_docs.reference.generate import (
@@ -68,6 +68,27 @@ class ReferenceRenderTests(unittest.TestCase):
         self.assertEqual(rendered.count("load(path:"), 7)
         self.assertIn("fr.targets.numpy", rendered)
         self.assertNotIn("_BuiltinTarget", rendered)
+
+    def test_backend_program_signature_hides_private_compile_state(self) -> None:
+        program = resolved(self.core.members["codegen"].members["BackendProgram"])
+        self.assertIsInstance(program, Class)
+        assert isinstance(program, Class)
+        initializer = program.members["__init__"]
+        assert isinstance(initializer, Function)
+        parameters = [parameter.name for parameter in initializer.parameters]
+        rendered = "\n".join(render_object(program, 3, ""))
+
+        for name in (
+            "source_code",
+            "runtime_functions",
+            "casadi_functions",
+            "flow_nonzero_fn",
+        ):
+            self.assertIn(name, rendered)
+        for name in ("_analysis", "_operator_requirements", "_casadi_block_plan"):
+            self.assertNotIn(name, rendered)
+        self.assertEqual(parameters, [p.name for p in initializer.parameters])
+        self.assertIn("_analysis", parameters)
 
     def test_builtin_target_pages_use_public_path_without_private_members(self) -> None:
         targets = self.core.members["targets"]

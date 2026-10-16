@@ -22,7 +22,7 @@ ArtifactStore 按 system → plan → program/backend 的依赖链组织目录�
 
 Native artifact 在 program 层之后依据目标、固定 batch size、线程数和 build type 等目标配置生成扩展；这些构建输入与可执行文件属于 native 实现身份。外层 artifact manifest schema v5 校验 kind、key、metadata、依赖及文件角色；plan metadata 自有 schema v9；序列化的 Rust CompiledPlan 还有其内部 envelope 版本。版本边界各自校验，不应手工拼接跨版本文件。
 
-包含 `call` 时，数学定义和静态属性进入 SystemIR 内容键；所引用后端实现的 revision、能力和阶数声明，以及 core 的 `ops.py` 绑定实现指纹进入 program 键，继续影响 native 与项目键。无关注册不参与身份。Bundle 记录已编译模型绑定的算子要求快照，load 核对显式注册与 plan 节点；提供者代码不由 artifact 自动导入。改变实现修订后需重新 compile；旧 plan schema/envelope 由现有版本校验拒绝。
+包含 `call` 时，数学定义和静态属性进入 SystemIR 内容键；program 身份在取得 Rust plan 后计算，只纳入该裁切策略实际保留调用的后端 revision、能力和阶数声明，以及 core 的 `ops.py` 绑定实现指纹，继续影响 native 与项目键。无关注册和已裁切调用的实现修订不参与 program 身份；关闭裁切时这些调用重新成为身份的一部分。Bundle 记录已编译模型绑定的算子要求快照，load 核对显式注册与 plan 节点；提供者代码不由 artifact 自动导入。改变实现修订后需重新 compile；旧 plan schema/envelope 由现有版本校验拒绝。
 
 表达式根采用 DAG v1 的拓扑节点表，system 规范化、inspection 与 Rust plan 序列化都保留局部引用，不展开共享子图。编号按结构生成，关键字排序，`expr_id` 在规范化时移除。Rust plan envelope 当前为 v11；旧计划需重新编译，声明 IR 的树形输入仍可读取。格式细节见[编译资源章节](15-compilation-resources.md)。
 
@@ -34,7 +34,7 @@ Store 的文件角色枚举标明文件语义，而不是仅凭文件名猜测�
 
 ## 编译、并发发布与 cache_policy
 
-Compiler 先用 SystemIR 算 system key，再判断 plan 是否可复用；命中时跳过 Rust 计划构建，仍按所选 program 键恢复/生成相应 backend。`cache_policy` 决定是否复用、重建或只读：`reuse` 使用命中项并在缺失时构建，`rebuild` 不复用现有 program/native 项，`readonly` 仅允许命中且 miss 时抛出 `FileNotFoundError`，`off` 不持久化 artifact 但模型仍可正常执行、provenance key 为空。检查 `CompilationReport` 的 `cache_hit`、各阶段目录和进度事件可判断实际走过的路径。
+Compiler 先用 SystemIR 算 system/plan key，在 plan 锁内复查、构建并发布缺失计划，然后从 plan 的活调用建立绑定快照与 program key。不同 backend 共用已发布的 plan；program 锁只协调该后端产物。命中时跳过 Rust 计划构建，仍按所选 program 键恢复相应 backend。`cache_policy` 决定是否复用、重建或只读：`reuse` 使用命中项并在缺失时构建，`rebuild` 不复用现有 program/native 项，`readonly` 仅允许命中且 miss 时抛出 `FileNotFoundError`，`off` 不持久化 artifact 但模型仍可正常执行、provenance key 为空。检查 `CompilationReport` 的 `cache_hit`、各阶段目录和进度事件可判断实际走过的路径。
 
 Store 对目标目录协调文件锁，写 JSON/bytes 采用临时文件替换；发布先完成文件再写 manifest。相同内容键的并发编译因此汇聚到同一个目录，读者不会看到半份 manifest 指向缺失文件。`save_model` 面向用户搬迁包，使用 `staged_output` 在目的目录旁构建完整暂存树，再替换目标目录；替换失败时恢复旧目录。`overwrite=False` 时非空目的目录拒绝覆盖。
 
@@ -42,7 +42,15 @@ Store 对目标目录协调文件锁，写 JSON/bytes 采用临时文件替换�
 
 `model.inspect` 提供 system IR、raw plan、源码、runtime 文件和解析后的 assets。`save_model(model, output_dir)` 将可重建信息及当前执行目标需要的运行文件写入 bundle，并记录 backend、target、数值设置；native bundle 还记录平台、机器与 Python ABI。`inspect_artifact(path)` 读取 manifest 摘要，不执行模型；`read_model(path)` 校验依赖和 schema、解出资源、源码或 runtime 文件，构造 `ModelArchive`。
 
-`load_model(path, target=...)` 必须请求与 bundle 相符的目标。缓存直接命中、锁后命中和 bundle 加载共用 `compiler/program_loading.py::restore_program`：先恢复 plan、assets 与布局，再选择生成源码或 CasADi 函数图适配器。非 CasADi Python backend 通过原 `BackendGenerator.restore` 执行保存源码；CasADi 核对 manifest 的算子要求后，直接反序列化共享图，不执行源码、不重新构造资源或局部内核，也不自动导入提供者。`parameter_defaults` 从同一 plan 的默认值与 payload 打包参数，供 CasADi 和 native 共用；native/native_batch 检查 target 类型、NumPy backend 与 batch_size 后加载扩展。Native 二进制还依赖运行平台、Python ABI 及动态库环境，因此搬迁前需匹配构建环境；搬迁 Python 或 CasADi bundle 则仍需目标依赖。Bundle 是可加载归档，不等于任意平台可移植的静态文件。
+`load_model(path, target=...)` 必须请求与 bundle 相符的目标。缓存直接命中、锁后命中和 bundle 加载都先由 `read_model` 准备一次 `ModelArchive`，再交给 `compiler/program_loading.py::restore_program(archive, backend)`。前者解码 plan、注册 assets、读取源码并核对绑定快照；编译命中已有 plan 与规范 IR 时可直接传入，不再解码或读盘，但仍需加载该归档的 assets。后者只消费准备结果并选择生成源码或 CasADi 函数图适配器，不再重复读取源码或注册 assets。
+
+缓存命中直接复用归档的 inspection，布局只构造一次，不在编译器末尾再次扫描 payload。Program 依赖中的 IR 文件仍采用摘要形式；`compile()` 的 inspection 则复用本次内容键准备的完整规范 DAG，缓存命中不丢失表达式。
+
+非 CasADi Python backend 通过原 `BackendGenerator.restore` 执行保存源码；CasADi 核对 manifest 的算子要求后，直接反序列化共享图，不执行源码、不重新构造资源或局部内核，也不自动导入提供者。`parameter_defaults` 从同一 plan 的默认值与 payload 打包参数，供 CasADi 和 native 共用；native/native_batch 检查 target 类型、NumPy backend 与 batch_size 后加载扩展。
+
+Native 二进制还依赖运行平台、Python ABI 及动态库环境，因此搬迁前需匹配构建环境；搬迁 Python 或 CasADi bundle 则仍需目标依赖。Bundle 是可加载归档，不等于任意平台可移植的静态文件。
+
+工程的内容身份不包含用户交付目录：同一模型和 `CppTarget`/`Px4Target` 导出到不同目录时复用同一工程 artifact。缓存中的路径提示使用相对位置，复制到目的目录后再生成 PX4 README 与返回的构建提示，使绝对路径指向本次交付位置；模型名、模块名和目标选项仍参与内容身份。
 
 ## 贯穿例子：同一系统切换积分器并搬迁
 

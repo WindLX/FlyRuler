@@ -89,6 +89,3 @@ def restore_casadi_function_set(
         flow,
         default_p_fn,
     )
-
-
-__all__: list[str] = []

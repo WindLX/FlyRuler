@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
-from collections.abc import Mapping, Sequence
 from itertools import product
-from typing import cast
-
-import numpy as np
+from typing import Literal
 
 from ...payloads import PAYLOADS
+from ..resources import CubicResource, ResourceCatalog, SparseResource
 from .casadi_lowering import CasADiExpressionLowerer
 from .numpy_lowering import NumPyLikeExpressionLowerer
+from .templates import render
 
 _SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_]")
 
@@ -29,111 +27,90 @@ def sanitize_identifier(name: str) -> str:
     return _SANITIZE_RE.sub("_", name)
 
 
-def resource_template_context(
-    resource_map: Mapping[str, Mapping[str, object]] | None,
+def render_resources(
+    catalog: ResourceCatalog,
     *,
     backend_name: str,
     lowering: CasADiExpressionLowerer | NumPyLikeExpressionLowerer,
-) -> list[dict[str, object]]:
-    """把资源规格转换成 `resource_init.jinja2` 可用的上下文项。
-
-    逐项校验插值网格与值的形状，再交给 lowering 生成网格与取值表达式。CasADi
-    linear 分支把原节点重排为通道交错的紧凑表，其余后端输出角点选择器；
-    cubic 分支仅传递统一的系数及局部基函数，不在恢复阶段重新拟合。
-
-    Args:
-        resource_map: 资源路径到 payload 的映射；为 `None` 时不生成任何项。
-        backend_name: 目标后端名，`"casadi"` 走插值函数分支。
-        lowering: 表达式降级器，决定网格与取值在源码里的写法。
-
-    Returns:
-        每个资源一项的模板上下文列表。
-
-    Raises:
-        ValueError: 资源缺少网格或 values 前导形状不匹配。
-    """
+    cubic_implementation: Literal["symbolic", "fused"],
+) -> str:
+    """生成资源初始化、共享轴函数与后端构造器，不在通用生成器解释资源字段。"""
+    share_cubic_axes = backend_name != "casadi" or cubic_implementation == "symbolic"
+    cubic_axes: dict[str, dict[str, object]] = {}
+    if isinstance(lowering, CasADiExpressionLowerer):
+        lowering.cubic_axes.clear()
+        lowering.linear_solvers.clear()
     resources: list[dict[str, object]] = []
-    for path, data in (resource_map or {}).items():
-        if data.get("kind") == "sparse_pattern":
+    for spec in catalog.specs:
+        path = spec.path
+        if isinstance(spec, SparseResource):
             resources.append(
                 {
                     "path": path,
                     "safe_name": sanitize_identifier(path),
                     "method": "sparse",
-                    "shape": data["shape"],
-                    "row_ptr": lowering.resource_array(data["row_ptr"]),
-                    "columns": lowering.resource_array(data["columns"]),
+                    "shape": spec.shape,
+                    "row_ptr": lowering.resource_array(spec.row_ptr),
+                    "columns": lowering.resource_array(spec.columns),
                 }
             )
             continue
-        grid_raw = cast(Sequence[object], data.get("grid_points", []))
-        values_raw: object = data.get("values", [])
-        method = str(data.get("method", "linear"))
-        grid_arrs = [
-            np.asarray(PAYLOADS.resolve(g), dtype=float).reshape(-1) for g in grid_raw
-        ]
-        if not grid_arrs:
-            raise ValueError(f"Resource {path!r}: missing interpolation grid")
-        values_arr = np.asarray(PAYLOADS.resolve(values_raw), dtype=float)
-        grid_shape = tuple(grid.size for grid in grid_arrs)
-        if values_arr.shape[: len(grid_arrs)] != grid_shape:
-            raise ValueError(
-                f"Resource {path!r}: values leading shape does not match grid"
-            )
-        values_grid = values_arr.reshape((*grid_shape, -1))
-        n_out = int(values_grid.shape[-1])
+        grid_shape = spec.grid_shape
+        ndim = len(grid_shape)
+        n_out = spec.n_out
+        method = "cubic" if isinstance(spec, CubicResource) else "linear"
         safe_name = sanitize_identifier(path)
         function_base = re.sub(r"_+", "_", f"fr_{safe_name}")
-        if method == "cubic":
-            breaks = cast(Sequence[object], data["cubic_breaks"])
-            basis = cast(Sequence[object], data["cubic_basis"])
+        if isinstance(spec, CubicResource):
+            breaks = spec.breaks
+            basis = spec.basis
+            break_exprs = [lowering.resource_array(g) for g in breaks]
+            basis_exprs = [lowering.resource_array(g) for g in basis]
+            if share_cubic_axes:
+                if isinstance(lowering, CasADiExpressionLowerer):
+                    lowering.cubic_axes[path] = (safe_name, spec.axis_groups)
+                for group, nodes, polynomials in zip(
+                    spec.axis_groups, break_exprs, basis_exprs, strict=True
+                ):
+                    cubic_axes[group] = {
+                        "group": group,
+                        "breaks": nodes,
+                        "basis": polynomials,
+                    }
             resources.append(
                 {
                     "path": path,
                     "safe_name": safe_name,
                     "method": method,
                     "function_name": function_base,
-                    "ndim": len(grid_arrs),
+                    "ndim": ndim,
                     "n_out": n_out,
                     "grid_sizes": list(grid_shape),
-                    "dimensions": list(range(len(grid_arrs))),
-                    "reverse_dimensions": list(reversed(range(len(grid_arrs)))),
-                    "breaks": [lowering.resource_array(g) for g in breaks],
-                    "span_counts": [
-                        int(np.asarray(PAYLOADS.resolve(g)).size - 1) for g in breaks
-                    ],
-                    "basis": [lowering.resource_array(g) for g in basis],
-                    "axis_groups": [
-                        "axis_"
-                        + hashlib.sha256(
-                            np.asarray(
-                                PAYLOADS.resolve(nodes), dtype=np.float64
-                            ).tobytes()
-                            + np.asarray(
-                                PAYLOADS.resolve(polynomials), dtype=np.float64
-                            ).tobytes()
-                        ).hexdigest()
-                        for nodes, polynomials in zip(breaks, basis, strict=True)
-                    ],
+                    "dimensions": list(range(ndim)),
+                    "reverse_dimensions": list(reversed(range(ndim))),
+                    "breaks": break_exprs,
+                    "span_counts": list(spec.span_counts),
+                    "basis": basis_exprs,
+                    "axis_groups": list(spec.axis_groups),
                     "coefficients": lowering.resource_array(
-                        data["coefficients"],
+                        spec.coefficients,
                         reshape=repr((*grid_shape, n_out)),
-                        inline_value=np.asarray(
-                            PAYLOADS.resolve(data["coefficients"]), dtype=float
-                        )
-                        .reshape((*grid_shape, n_out))
-                        .tolist(),
+                        inline_value=None
+                        if PAYLOADS.is_ref(spec.coefficients)
+                        else spec.coefficient_grid.tolist(),
                     ),
-                    "support_offsets": list(product(range(4), repeat=len(grid_arrs))),
-                    "patch_shape": repr((*(4 for _ in grid_arrs), n_out)),
+                    "support_offsets": list(product(range(4), repeat=ndim)),
+                    "patch_shape": repr((*(4 for _ in grid_shape), n_out)),
                 }
             )
             continue
-        grid_exprs = [lowering.resource_array(g, reshape="-1") for g in grid_raw]
+        grid_exprs = [lowering.resource_array(g, reshape="-1") for g in spec.grids]
         values_expr = lowering.resource_array(
-            values_raw,
+            spec.values,
             reshape=repr((*grid_shape, -1)),
-            inline_value=values_grid.tolist(),
+            inline_value=None
+            if PAYLOADS.is_ref(spec.values)
+            else spec.values_grid.tolist(),
         )
 
         if backend_name == "casadi":
@@ -147,7 +124,7 @@ def resource_template_context(
                     "path": path,
                     "safe_name": safe_name,
                     "grids": grid_exprs,
-                    "ndim": len(grid_arrs),
+                    "ndim": ndim,
                     "method": method,
                     "n_out": n_out,
                     "solver": "linear" if method == "linear" else "bspline",
@@ -162,26 +139,35 @@ def resource_template_context(
                     "path": path,
                     "safe_name": safe_name,
                     "grids": grid_exprs,
-                    "grid_sizes": [int(grid.size) for grid in grid_arrs],
+                    "grid_sizes": list(grid_shape),
                     "values_expr": values_expr,
                     "method": method,
                     "n_out": n_out,
-                    "ndim": len(grid_arrs),
-                    "dimensions": list(range(len(grid_arrs))),
+                    "ndim": ndim,
+                    "dimensions": list(range(ndim)),
                     # 角点选择子是静态模型元数据。输出一张紧凑矩阵后，
                     # NumPy/JAX 可用单次操作收集全部角点，
                     # 而不必把 2**ndim 个标量项展开进生成的
                     # 源码与 JAX 轨迹。
                     "corner_bits": [
                         [
-                            (corner_index >> (len(grid_arrs) - axis - 1)) & 1
-                            for axis in range(len(grid_arrs))
+                            (corner_index >> (ndim - axis - 1)) & 1
+                            for axis in range(ndim)
                         ]
-                        for corner_index in range(1 << len(grid_arrs))
+                        for corner_index in range(1 << ndim)
                     ],
                 }
             )
-    return resources
-
-
-__all__: list[str] = []
+    return render(
+        "resource_init.jinja2",
+        backend_type=backend_name,
+        backend_module="casadi" if backend_name == "casadi" else "numpy",
+        local_alias=lowering.alias,
+        resources=resources,
+        cubic_resource_module={
+            "symbolic": "fly_ruler_core.codegen.casadi.resources",
+            "fused": "fly_ruler_core.codegen.casadi.cubic_kernel",
+        }[cubic_implementation],
+        share_cubic_axes=share_cubic_axes,
+        cubic_axes=list(cubic_axes.values()),
+    )

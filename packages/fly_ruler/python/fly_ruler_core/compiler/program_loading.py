@@ -8,10 +8,9 @@ from typing import cast
 import numpy as np
 
 from .._core import PyCompiledPlan
-from ..artifacts import Artifact, ArtifactFile
+from ..artifacts.io import ModelArchive
 from ..backend_spec import Backend
 from ..backends import casadi as casadi_backend
-from ..codegen.casadi.blocks import restore_block_decisions
 from ..codegen.program import BackendProgram
 from ..ops import _validate_requirements
 from ..payloads import PAYLOADS
@@ -43,37 +42,15 @@ def parameter_defaults(
 
 
 def restore_program[ArrayT](
-    artifact: Artifact,
-    backend: Backend[ArrayT],
-    *,
-    name: str,
-    dt: float,
-    prune_unused: bool,
-    plan: PyCompiledPlan | None = None,
+    archive: ModelArchive, backend: Backend[ArrayT]
 ) -> RestoredProgram[ArrayT]:
-    """恢复唯一的后端产物；源码和函数图是两种实际表示。
-
-    CasADi 直接恢复标准函数图及默认参数；其他后端从既有生成源码恢复。
-    文件校验、缓存锁和目标选择仍由原调用方负责。传入 plan 的调用方须已通过
-    read_model 恢复计划并注册资产；省略时在此一并读取，不重复解压同一资产。
-    """
-    if plan is None:
-        plan = PyCompiledPlan.from_artifact_bytes(
-            artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
-        )
-        if ArtifactFile.ASSETS in artifact.files:
-            PAYLOADS.load(artifact.file(ArtifactFile.ASSETS))
-    description = ModelDescription.from_plan(plan, name=name)
+    """后端只消费已准备的归档；不重复读取 plan/源码、注册资产或执行 CasADi 源码。"""
+    plan = archive.inspection.raw_plan
+    description = ModelDescription.from_plan(plan, name=archive.name)
     if backend is casadi_backend:
         from ..codegen.casadi.persistence import restore_casadi_function_set
 
-        source_path = artifact.files.get(ArtifactFile.BACKEND_SOURCE)
-        source = (
-            source_path.read_text(encoding="utf-8") if source_path is not None else ""
-        )
-        requirements = tuple(
-            cast(list[dict[str, object]], artifact.metadata.get("operators", []))
-        )
+        requirements = archive.inspection._operator_requirements
         _validate_requirements(requirements)
         defaults = parameter_defaults(plan, description)
 
@@ -82,19 +59,20 @@ def restore_program[ArrayT](
                 defaults, (description.spaces["p"].total_size,)
             )
 
-        functions = restore_casadi_function_set(artifact.files, default_p)
+        functions = restore_casadi_function_set(archive.artifact.files, default_p)
         program = BackendProgram(
-            source_code=source,
+            source_code=archive.inspection.sources.get("casadi", ""),
             runtime_functions=cast(RuntimeFunctions[ArrayT], functions.numeric),
             casadi_functions=functions,
             _operator_requirements=requirements,
-            _casadi_block_plan=restore_block_decisions(
-                artifact.metadata.get("casadi_blocks", [])
-            ),
+            _casadi_block_plan=archive.inspection._casadi_block_plan,
         )
     else:
-        source = artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(encoding="utf-8")
         program = backend.create_codegen().restore(
-            plan, description, source, dt=dt, prune_unused=prune_unused
+            plan,
+            description,
+            archive.inspection.sources[backend.name],
+            dt=archive.settings.dt,
+            prune_unused=archive.settings.prune_unused,
         )
     return RestoredProgram(plan, description, program)

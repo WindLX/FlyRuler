@@ -74,6 +74,18 @@ def test_detailed_compile_reports_cold_stages_and_model_statistics(
     assert "cache=miss" in output
     assert model.compilation_report is not None
     assert model.compilation_report.total_seconds >= 0.0
+    intervals = [
+        (event.stage, event.status) for event in model.compilation_report.events
+    ]
+    assert intervals.index(("cache_lookup", "completed")) < intervals.index(
+        ("rust", "started")
+    )
+    assert intervals.index(("rust", "completed")) < intervals.index(
+        ("program_identity", "started")
+    )
+    assert intervals.index(("program_identity", "completed")) < intervals.index(
+        ("program", "started")
+    )
     assert model.n_e == 1
 
 

@@ -1,5 +1,7 @@
 # FlyRuler ROS 2：模型工程与学习入口
 
+ROS 2 是实验性独立源码工程，不随 `fly-ruler` wheel 或当前正式发行附件分发。
+
 `packages/fly_ruler_ros2` 是独立 Python 工具仓库。当前生成入口接收已有的 core CasADi 模型和 Compiler，把完整 CppTarget 工程导出到 `native/`，返回绝对路径。核心模型编译、积分器、C++ wrapper 和变量布局仍由 core 维护。
 
 ```python

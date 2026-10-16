@@ -39,6 +39,7 @@ from griffe import (
     Function,
     Module,
     Object,
+    Parameters,
     TypeAlias,
 )
 
@@ -178,8 +179,35 @@ def render_signature(obj: Member) -> str:
     prefix = {"function": "def ", "class": "class "}.get(target.kind.value, "")
     rendered = ""
     if isinstance(target, (Function, Class, Alias)):
+        signature_target = target
+        initializer = None
+        if isinstance(target, Class) and "dataclass" in target.labels:
+            initializer = target.members.get("__init__")
+        elif (
+            isinstance(target, Function)
+            and target.name == "__init__"
+            and isinstance(target.parent, Class)
+            and "dataclass" in target.parent.labels
+        ):
+            initializer = target
+        if isinstance(initializer, Function) and any(
+            parameter.name.startswith("_") for parameter in initializer.parameters
+        ):
+            # Render a separate view; keep Griffe's source model intact for other pages.
+            signature_target = Function(
+                target.name,
+                parameters=Parameters(
+                    *(
+                        parameter
+                        for parameter in initializer.parameters
+                        if not parameter.name.startswith("_")
+                    )
+                ),
+                returns=initializer.returns if isinstance(target, Function) else None,
+                parent=initializer.parent,
+            )
         try:
-            rendered = clean_default(str(target.signature()))
+            rendered = clean_default(str(signature_target.signature()))
         except Exception:  # noqa: BLE001 - griffe 不能渲染所有对象
             # pragma: no cover - griffe cannot render every object
             rendered = ""

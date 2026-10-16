@@ -247,6 +247,3 @@ def _cubic_contraction(
     # AD 再次复制这些读取。never_inline 仍支持 SX 调用及自包含 C 生成。
     # 查询维度远小于系数数目，固定 forward AD 避免反向扫过常量表。
     return patch
-
-
-__all__: list[str] = []

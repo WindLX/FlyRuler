@@ -93,7 +93,7 @@ effectiveness_jacobian = ca.jacobian(ca.vec(effectiveness), feedback)
 
 ## 这一章用到的 API
 
-- [声明接口](/api/core/basic)：`fr.block`、`fr.system`、`fr.input`、`fr.state`、`fr.dynamics`、`fr.constrain`、`fr.effects`、`fr.output`、`fr.export`、`fr.jacobian`
+- [声明接口](/api/core/api/index)：`fr.block`、`fr.system`、`fr.input`、`fr.state`、`fr.dynamics`、`fr.constrain`、`fr.effects`、`fr.output`、`fr.export`、`fr.jacobian`
 - [编译器与编译计划](/api/core/compiler/index)：`Compiler`、`CompilerSpec`
 - [运行期与变量视图](/api/core/runtime/index)：`CompiledModel` 与各变量视图
 - 概念页[声明式建模](/guide/concepts/modeling)：声明函数的职责与完整路径的组成

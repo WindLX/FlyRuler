@@ -7,6 +7,7 @@ import sys
 import sysconfig
 import tempfile
 import warnings
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,6 +22,7 @@ from ..artifacts import (
     ArtifactInfo,
     CodegenProject,
 )
+from ..artifacts.io import read_model
 from ..artifacts.store import ProgramArtifactSpec, _ArtifactStore
 from ..backend_spec import Backend, BackendGenerator
 from ..backends import _configured_casadi, _configured_torch
@@ -31,7 +33,8 @@ from ..basic import SO3Integrator
 from ..casadi_options import CasadiOptions
 from ..codegen import BackendProgram
 from ..codegen.casadi.blocks import BlockDecision
-from ..ops import _validate_requirements
+from ..codegen.python.analysis import _PythonPlanAnalysis
+from ..ops import _CallRequirement, _requirements, _validate_requirements
 from ..payloads import PAYLOADS
 from ..progress import CompilationReport, CompilationVerbosity, _CompilationReporter
 from ..runtime.backend import JaxArray, NumpyArray, TorchArray
@@ -320,138 +323,56 @@ class Compiler:
             spec.casadi,
         )
         artifact: Artifact | None = None
-        plan: PyCompiledPlan
-        program: BackendProgram[ArrayT]
+        inspection: ModelInspection | None = None
         location = None
+        plan_location = None
+        plan = None
+        plan_artifact = None
         if spec.cache_policy != "off":
             started = perf_counter()
             reporter.event("cache_lookup", "started")
-            location = store.locate_program(source, artifact_spec)
+            plan_location = store.locate_plan(source)
             reporter.event(
                 "cache_lookup", "completed", elapsed_seconds=perf_counter() - started
             )
-            manifest_path = location.program_dir / "manifest.json"
-            if spec.cache_policy in ("reuse", "readonly") and manifest_path.is_file():
-                artifact = store.open(manifest_path, expected_kind="program")
-                restored = restore_program(
-                    artifact,
-                    backend,
-                    name=source.name,
-                    dt=spec.dt,
-                    prune_unused=spec.prune_unused,
+            if spec.cache_policy in ("reuse", "readonly"):
+                plan = store.load_plan(plan_location)
+            if spec.cache_policy == "readonly" and plan is None:
+                raise FileNotFoundError(
+                    f"FlyRuler readonly program cache miss: {plan_location.plan_dir}"
                 )
-                plan, description, program = (
-                    restored.plan,
-                    restored.description,
-                    restored.program,
-                )
-                reporter.event(
-                    "program", "cache_hit", message=str(artifact.path), level="summary"
-                )
-            else:
-                reporter.event(
-                    "program", "cache_miss", message=str(manifest_path), level="summary"
-                )
-                if spec.cache_policy == "readonly":
-                    raise FileNotFoundError(
-                        f"FlyRuler readonly program cache miss: {manifest_path}"
-                    )
-                lock_path = (
-                    location.program_dir.parent / f".{location.program_key}.lock"
-                )
-                with store.lock(lock_path):
-                    cached = spec.cache_policy == "reuse" and manifest_path.is_file()
-                    if cached:
-                        artifact = store.open(manifest_path, expected_kind="program")
-                        restored = restore_program(
-                            artifact,
-                            backend,
-                            name=source.name,
-                            dt=spec.dt,
-                            prune_unused=spec.prune_unused,
-                        )
-                        plan, description, program = (
-                            restored.plan,
-                            restored.description,
-                            restored.program,
-                        )
+            reporter.event("plan", "cache_hit" if plan is not None else "cache_miss")
+            if plan is None:
+                with store.lock(plan_location.lock_path):
+                    if spec.cache_policy == "reuse":
+                        plan = store.load_plan(plan_location)
+                    if plan is None:
+                        started_rust = perf_counter()
+                        reporter.event("rust", "started")
+                        plan = PyCompiler.compile_from_builder(source)
                         reporter.event(
-                            "program",
-                            "cache_hit",
-                            message=str(artifact.path),
-                            level="summary",
+                            "rust",
+                            "completed",
+                            elapsed_seconds=perf_counter() - started_rust,
                         )
-                    else:
-                        cached_plan = (
-                            store.load_plan(location)
-                            if spec.cache_policy == "reuse"
-                            else None
-                        )
-                        reporter.event(
-                            "plan",
-                            "cache_hit" if cached_plan is not None else "cache_miss",
-                        )
-                        if cached_plan is None:
-                            started = perf_counter()
-                            reporter.event("rust", "started")
-                            plan = PyCompiler.compile_from_builder(source)
-                            reporter.event(
-                                "rust",
-                                "completed",
-                                elapsed_seconds=perf_counter() - started,
-                            )
-                        else:
-                            plan = cached_plan
                         if plan.has_errors:
                             raise ValueError(self._format_compiler_diagnostics(plan))
-                        description = ModelDescription.from_plan(plan, name=source.name)
-                        started = perf_counter()
-                        reporter.event("program", "started")
-                        program = generator.compile(
-                            plan,
-                            description,
-                            dt=spec.dt,
-                            integrator=spec.integrator,
-                            so3_integrator=spec.so3_integrator,
-                            prune_unused=spec.prune_unused,
-                        )
-                        reporter.event(
-                            "program",
-                            "completed",
-                            elapsed_seconds=perf_counter() - started,
-                            details={
-                                "source_bytes": len(program.source_code.encode("utf-8"))
-                            },
-                        )
-                        extra_files = None
-                        if backend is casadi_backend:
-                            from ..codegen.casadi.persistence import (
-                                persist_casadi_function_set,
-                            )
-
-                            if program.casadi_functions is None:
-                                raise RuntimeError(
-                                    "CasADi code generation returned no canonical "
-                                    "functions"
-                                )
-                            extra_files = persist_casadi_function_set(
-                                program.casadi_functions, location.program_dir
-                            )
-                        reporter.event("artifact", "started")
-                        artifact = store.publish_program(
-                            source=source,
-                            plan=plan,
-                            plan_bytes=bytes(plan.to_artifact_bytes()),
-                            source_code=program.source_code,
-                            location=location,
-                            spec=artifact_spec,
-                            extra_files=extra_files,
-                            operator_requirements=program._operator_requirements,
-                            casadi_block_plan=program._casadi_block_plan,
-                        )
-                        reporter.event(
-                            "artifact", "completed", message=str(artifact.path)
-                        )
+                        plan_artifact = store.publish_plan(source, plan, plan_location)
+            if plan_artifact is None:
+                plan_artifact = store.open(
+                    plan_location.plan_dir / "manifest.json", expected_kind="plan"
+                )
+            started = perf_counter()
+            reporter.event("program_identity", "started")
+            requirements = _requirements(
+                plan._operator_calls_json(prune_unused=spec.prune_unused), backend.name
+            )
+            location = store.locate_program(plan_location, artifact_spec, requirements)
+            reporter.event(
+                "program_identity",
+                "completed",
+                elapsed_seconds=perf_counter() - started,
+            )
         else:
             started = perf_counter()
             reporter.event("rust", "started")
@@ -459,25 +380,91 @@ class Compiler:
             reporter.event(
                 "rust", "completed", elapsed_seconds=perf_counter() - started
             )
-            if plan.has_errors:
-                raise ValueError(self._format_compiler_diagnostics(plan))
-            description = ModelDescription.from_plan(plan, name=source.name)
-            started = perf_counter()
-            reporter.event("program", "started")
-            program = generator.compile(
-                plan,
-                description,
-                dt=spec.dt,
-                integrator=spec.integrator,
-                so3_integrator=spec.so3_integrator,
-                prune_unused=spec.prune_unused,
-            )
-            reporter.event(
-                "program",
-                "completed",
-                elapsed_seconds=perf_counter() - started,
-                details={"source_bytes": len(program.source_code.encode("utf-8"))},
-            )
+        if plan.has_errors:
+            raise ValueError(self._format_compiler_diagnostics(plan))
+        manifest = None if location is None else location.manifest_path
+        hit = (
+            spec.cache_policy in ("reuse", "readonly")
+            and manifest is not None
+            and manifest.is_file()
+        )
+        if spec.cache_policy == "readonly" and not hit:
+            raise FileNotFoundError(f"FlyRuler readonly program cache miss: {manifest}")
+        reporter.event(
+            "program",
+            "cache_hit" if hit else "cache_miss",
+            message=str(manifest or "cache off"),
+            level="summary",
+        )
+        lock = (
+            store.lock(location.program_dir.parent / f".{location.program_key}.lock")
+            if location is not None and not hit
+            else nullcontext()
+        )
+        with lock:
+            if (
+                manifest is not None
+                and spec.cache_policy in ("reuse", "readonly")
+                and manifest.is_file()
+            ):
+                artifact = store.open(manifest, expected_kind="program")
+                assert location is not None
+                archive = read_model(artifact, plan=plan, system_ir=location.system_ir)
+                inspection = archive.inspection
+                restored = restore_program(archive, backend)
+                description, program = restored.description, restored.program
+                if not hit:
+                    reporter.event(
+                        "program",
+                        "cache_hit",
+                        message=str(artifact.path),
+                        level="summary",
+                    )
+            else:
+                description = ModelDescription.from_plan(plan, name=source.name)
+                started = perf_counter()
+                reporter.event("program", "started")
+                program = generator.compile(
+                    plan,
+                    description,
+                    dt=spec.dt,
+                    integrator=spec.integrator,
+                    so3_integrator=spec.so3_integrator,
+                    prune_unused=spec.prune_unused,
+                )
+                reporter.event(
+                    "program",
+                    "completed",
+                    elapsed_seconds=perf_counter() - started,
+                    details={"source_bytes": len(program.source_code.encode("utf-8"))},
+                )
+                if location is not None:
+                    assert plan_artifact is not None
+                    extra_files = None
+                    if backend is casadi_backend:
+                        from ..codegen.casadi.persistence import (
+                            persist_casadi_function_set,
+                        )
+
+                        if program.casadi_functions is None:
+                            raise RuntimeError(
+                                "CasADi code generation returned no canonical functions"
+                            )
+                        extra_files = persist_casadi_function_set(
+                            program.casadi_functions, location.program_dir
+                        )
+                    reporter.event("artifact", "started")
+                    artifact = store.publish_program(
+                        plan=plan,
+                        plan_artifact=plan_artifact,
+                        source_code=program.source_code,
+                        location=location,
+                        spec=artifact_spec,
+                        extra_files=extra_files,
+                        operator_requirements=program._operator_requirements,
+                        casadi_block_plan=program._casadi_block_plan,
+                    )
+                    reporter.event("artifact", "completed", message=str(artifact.path))
         for decision in program._casadi_block_plan:
             reporter.event(
                 "casadi_block",
@@ -497,7 +484,6 @@ class Compiler:
                 RuntimeWarning,
                 stacklevel=3,
             )
-        description = ModelDescription.from_plan(plan, name=source.name)
         reporter.event(
             "model",
             "completed",
@@ -511,25 +497,27 @@ class Compiler:
             },
         )
         started = perf_counter()
-        inspection = ModelInspection(
-            raw_plan=plan,
-            _operator_requirements=program._operator_requirements,
-            _casadi_block_plan=program._casadi_block_plan,
-            system_ir=(
-                location.system_ir
-                if location is not None
-                else store.system_schema(source, include_exprs=True)
-            ),
-            sources={backend.name: program.source_code},
-            assets=PAYLOADS.collect(
-                (
-                    plan.param_defaults,
-                    plan.state_defaults,
-                    plan.discrete_state_defaults,
-                    plan.resources,
-                )
-            ),
-        )
+        if inspection is None:
+            inspection = ModelInspection(
+                raw_plan=plan,
+                _analysis=program._analysis,
+                _operator_requirements=program._operator_requirements,
+                _casadi_block_plan=program._casadi_block_plan,
+                system_ir=(
+                    location.system_ir
+                    if location is not None
+                    else store.system_schema(source, include_exprs=True)
+                ),
+                sources={backend.name: program.source_code},
+                assets=PAYLOADS.collect(
+                    (
+                        plan.param_defaults,
+                        plan.state_defaults,
+                        plan.discrete_state_defaults,
+                        plan.resources,
+                    )
+                ),
+            )
         reporter.event(
             "inspection", "completed", elapsed_seconds=perf_counter() - started
         )
@@ -584,6 +572,7 @@ class Compiler:
         native = self._build_native_program(
             function_set=build.program.casadi_functions,
             plan=build.inspect.raw_plan,
+            analysis=build.inspect._analysis,
             description=build.description,
             settings=build.settings,
             upstream=build.artifact,
@@ -668,6 +657,7 @@ class Compiler:
         native = self._build_native_program(
             function_set=model.function_set,
             plan=model.inspect.raw_plan,
+            analysis=model.inspect._analysis,
             description=model.description,
             settings=model.settings,
             upstream=model.artifact,
@@ -737,8 +727,9 @@ class Compiler:
         settings: NumericalSettings,
         upstream: Artifact | None,
         target: NativeTarget | NativeBatchTarget,
-        operator_requirements: tuple[dict[str, object], ...],
+        operator_requirements: tuple[_CallRequirement, ...],
         casadi_block_plan: tuple[BlockDecision, ...],
+        analysis: _PythonPlanAnalysis | None,
     ) -> _NativeBuild:
         import pybind11
 
@@ -776,7 +767,7 @@ class Compiler:
         native_key = store.content_key(
             {
                 **(
-                    {"operators": list(operator_requirements)}
+                    {"operators": [item.metadata() for item in operator_requirements]}
                     if operator_requirements
                     else {}
                 ),
@@ -849,6 +840,7 @@ class Compiler:
                 module_name,
                 reporter,
                 plan=plan,
+                analysis=analysis,
             )
             module_path = build_native_module(
                 source_dir, build_dir, target, reporter=reporter
@@ -893,6 +885,7 @@ class Compiler:
                 module_name,
                 reporter,
                 plan=plan,
+                analysis=analysis,
             )
             built_module = build_native_module(
                 source_dir,
@@ -921,7 +914,11 @@ class Compiler:
                 key=native_key,
                 metadata={
                     **(
-                        {"operators": list(operator_requirements)}
+                        {
+                            "operators": [
+                                item.metadata() for item in operator_requirements
+                            ]
+                        }
                         if operator_requirements
                         else {}
                     ),
@@ -977,6 +974,9 @@ class Compiler:
     ) -> CodegenProject:
         """从 IR 或 CasADi 模型生成独立 C++ 或 PX4 工程。
 
+        相同模型、工程名与目标选项可复用同一工程缓存；`output_dir` 是交付位置，
+        不参与内容键。PX4 的 README 与返回的构建提示会按本次输出位置生成。
+
         Args:
             source: 已构建系统 IR，或先前编译的 CasADi 模型。
             target: `CppTarget` 或 `Px4Target`。
@@ -1005,10 +1005,12 @@ class Compiler:
             plan = build.inspect.raw_plan
             operator_requirements = build.inspect._operator_requirements
             casadi_block_plan = build.inspect._casadi_block_plan
+            analysis = build.inspect._analysis
         else:
             plan = source.inspect.raw_plan
             operator_requirements = source.inspect._operator_requirements
             casadi_block_plan = source.inspect._casadi_block_plan
+            analysis = source.inspect._analysis
             function_set = source.function_set
             description = source.description
             settings = source.settings
@@ -1025,6 +1027,7 @@ class Compiler:
             overwrite=overwrite,
             artifact_dir=self.spec.artifact_dir,
             plan=plan,
+            analysis=analysis,
             cache_policy=self.spec.cache_policy,
             verbosity=self.spec.verbosity,
             color=self.spec.color,

@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from template_inventory import CODEGEN_TEMPLATES
 from verify_sdist import inspect_sdist
 from verify_wheel import inspect_wheel
 
@@ -35,13 +36,12 @@ def write_wheel(
             archive.writestr(f"{package}/py.typed", "\n")
         archive.writestr("fly_ruler_core/_core.cpython-312-x86_64-linux-gnu.so", b"so")
         archive.writestr("fly_ruler_core/_core.pyi", "\n")
-        for index in range(25):
-            archive.writestr(f"fly_ruler_core/template_{index}.jinja2", "{{ value }}\n")
+        for name in CODEGEN_TEMPLATES:
+            if name != omit_resource:
+                archive.writestr(name, "{{ value }}\n")
         for resource in (
             "fly_ruler_core/codegen/resources.py",
             "fly_ruler_core/codegen/jax/resources.py",
-            "fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
-            "fly_ruler_core/codegen/python/templates/casadi_block_functions.jinja2",
         ):
             if resource != omit_resource:
                 archive.writestr(resource, "\n")
@@ -85,7 +85,7 @@ def test_wheel_inspection_accepts_core_std_payload(tmp_path: Path) -> None:
         tmp_path / f"fly_ruler-{VERSION}-cp312-cp312-manylinux_2_28_x86_64.whl"
     )
     evidence = inspect_wheel(wheel)
-    assert evidence["templates"] == 27
+    assert evidence["templates"] == len(CODEGEN_TEMPLATES)
     assert evidence["wheel"] == wheel.name
 
 
@@ -124,20 +124,12 @@ def write_sdist(
         "python/fly_ruler_std/py.typed",
         "python/fly_ruler_core/codegen/resources.py",
         "python/fly_ruler_core/codegen/jax/resources.py",
-        "python/fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
-        "python/fly_ruler_core/codegen/python/templates/casadi_block_functions.jinja2",
-    )
+    ) + tuple(f"python/{name}" for name in CODEGEN_TEMPLATES)
     with tarfile.open(path, "w:gz") as archive:
         for name in files:
             if name == omit_resource:
                 continue
             entry = tarfile.TarInfo(root + name)
-            entry.size = 1
-            archive.addfile(entry, io.BytesIO(b"x"))
-        for index in range(25):
-            entry = tarfile.TarInfo(
-                root + f"python/fly_ruler_core/template_{index}.jinja2"
-            )
             entry.size = 1
             archive.addfile(entry, io.BytesIO(b"x"))
         if include_tool:
@@ -156,7 +148,7 @@ def test_sdist_inspection_accepts_core_sources_and_rejects_tools(
 ) -> None:
     clean_sdist = write_sdist(tmp_path / "fly_ruler-0.1.0.tar.gz")
     evidence = inspect_sdist(clean_sdist)
-    assert evidence["templates"] == 27
+    assert evidence["templates"] == len(CODEGEN_TEMPLATES)
 
     tool_sdist = write_sdist(
         tmp_path / "fly_ruler-with-tool-0.1.0.tar.gz", include_tool=payload
@@ -190,9 +182,28 @@ def test_wheel_inspection_rejects_a_version_different_from_the_manifest(
         inspect_wheel(wheel)
 
 
-def test_release_template_inventory_matches_source() -> None:
-    templates = list((PACKAGE / "python/fly_ruler_core").rglob("*.jinja2"))
-    assert len(templates) == 27
+def test_wheel_rejects_wrong_template_name_even_with_the_same_count(
+    tmp_path: Path,
+) -> None:
+    wheel = write_wheel(
+        tmp_path / "wrong-template.whl",
+        omit_resource="fly_ruler_core/codegen/casadi/templates/c_units/combined.c.jinja2",
+        include_tool="fly_ruler_core/codegen/casadi/templates/c_units/wrong.c.jinja2",
+    )
+    with pytest.raises(RuntimeError, match="template inventory mismatch"):
+        inspect_wheel(wheel)
+
+
+def test_sdist_rejects_wrong_template_name_even_with_the_same_count(
+    tmp_path: Path,
+) -> None:
+    sdist = write_sdist(
+        tmp_path / "wrong-template.tar.gz",
+        omit_resource="python/fly_ruler_core/codegen/casadi/templates/c_units/combined.c.jinja2",
+        include_tool="python/fly_ruler_core/codegen/casadi/templates/c_units/wrong.c.jinja2",
+    )
+    with pytest.raises(RuntimeError, match="template inventory mismatch"):
+        inspect_sdist(sdist)
 
 
 def test_sdist_inspection_requires_casadi_block_template(tmp_path: Path) -> None:

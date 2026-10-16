@@ -6,7 +6,7 @@
 
 | 章节 | 内容 |
 | --- | --- |
-| [架构与分层](core/01-architecture.md) | 三层职责、不变量、一次编译的六个阶段 |
+| [架构与分层](core/01-architecture.md) | 三层职责、不变量、从声明到执行的六个阶段 |
 | [声明与 IR](core/02-declaration-ir.md) | 声明函数、装饰器、FFI 句柄与 Rust 语义 IR |
 | [编译与计划](core/03-compile-plan.md) | 静态检查、物化、布局、调度、雅可比与诊断 |
 | [后端与代码生成](core/04-backends-codegen.md) | 后端协议、内置后端、目标与能力检查 |
@@ -24,7 +24,7 @@
 | [产物与缓存生命周期](core/11-artifact-lifecycle.md) | system/plan/program 内容键、恢复、归档与资源如何关联 |
 | [诊断与开发验证](core/12-diagnostics-verification.md) | 从错误阶段选源码入口和回归，区分缓存与数值问题 |
 | [用户算子的 IR 与后端绑定](core/14-operators.md) | 数学契约、用户导数、实现快照、缓存修订与新进程恢复 |
-| [编译资源治理](core/15-compilation-resources.md) | 声明成本预测、构建预算与编译阶段诊断 |
+| [编译资源治理](core/15-compilation-resources.md) | 实际 DAG 节点与深度预算、共享持久化及阶段诊断 |
 | [插值性能基准](core/13-interpolation-benchmarks.md) | 规则大表、嵌套 AD、GTM 整机与 CPU/GPU 的成本和精度 |
 
 ## 按修改目标选阅读路线
@@ -45,25 +45,26 @@ flowchart TB
   dsl["fly_ruler_core 声明层<br/>block / system / dynamics / next_step"]
   ir["Rust：PyIrBuilder、模型与 IR"]
   compiler["Rust：编译、规划与诊断"]
+  analysis["Python：共同活根、算子绑定与资源分析"]
   lowering["Python：按后端 lowering 与 codegen"]
   model["CompiledModel<br/>变量视图与可执行函数"]
   std --> dsl
   dsl --> ir
   ir --> compiler
-  compiler --> lowering
+  compiler --> analysis --> lowering
   lowering --> model
 ```
 
-Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套建模图；Rust 侧持有模型、IR、编译与诊断；FFI 只暴露入口，不承载算法；Python 侧的后端 lowering 与代码生成把编译计划变成 NumPy、CasADi 或 JAX 上的函数。
+Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套建模图；Rust 侧持有模型、IR、编译与诊断；FFI 只暴露入口，不承载算法；Python 侧的后端 lowering 与代码生成把编译计划变成 NumPy、CasADi、JAX 或 Torch 上的函数。
 
 ### 一次编译经过的步骤
 
 1. **声明期**：`@fr.block` 与 `@fr.system` 的函数体执行一次，把信号、端口、方程与连接写进 `PyIrBuilder`。这个阶段构造结构与表达式，配置常量和默认值可为数值，但不执行仿真。
 2. **模型与 IR**：Rust 侧把声明固定成系统结构（`PySystemIr`）、表达式节点（`PyExprNode`）与实例接口（`PyBlockInterface`），并把结构问题记成诊断（`PyDiagnostic`）。
-3. **编译与规划**：`Compiler` 把系统 IR 编译成 `PyCompiledPlan`，其中包含变量空间、向量布局、切片计划、雅可比计划与派生量布局。默认开启的依赖裁切在这一步算出 `full`、`continuous`、`dynamics`、`transition`、`constraint`、`observation` 六个执行切片，记录每个执行入口依赖哪些表达式根。诊断按阶段收集并格式化为错误清单；前置失败会阻止依赖它的后续处理。
+3. **编译与规划**：`Compiler` 把系统 IR 编译成 `PyCompiledPlan`，其中包含变量空间、向量布局、切片计划、雅可比计划与派生量布局。默认开启的依赖裁切在这一步算出 `full`、`continuous`、`dynamics`、`transition`、`start_transition`、`end_transition`、`constraint`、`observation` 八个执行切片，记录每个执行入口依赖哪些表达式根。诊断按阶段收集并格式化为错误清单；前置失败会阻止依赖它的后续处理。
 4. **lowering 与代码生成**：Python 侧根据 `Compiler.compile(..., target=...)` 指定的 target 和 `CompilerSpec` 数值设置生成源文件与可调用对象，打包成后端程序（连续函数、离散函数、约束函数、默认参数函数与各变量维度）。`prune_unused` 开启时只生成切片选中的活根与它们引用到的资源，关闭时按完整计划生成；`model.optimization` 的只读报告也从同一份切片数据算出。
-5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `artifact_dir`，维护 manifest、文件角色与校验和，并按内容键和 `cache_policy` 决定复用还是重建。这里有三层独立版本：外层 artifact manifest 为 schema 5；Python plan artifact 的 metadata 与 `plan_summary.json` 为 schema 7，其中摘要包含变量布局；压缩的 Rust `CompiledPlan` envelope 为 schema 9。后端程序布局另存为 `layout.json`，bundle 保存时也会携带布局。
-6. **运行**：`CompiledModel` 把 `GeneratedModule`、`PyCompiledPlan` 与后端对象组合起来，对外暴露变量视图与执行函数。
+5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `artifact_dir`，维护 manifest、文件角色与校验和，并按内容键和 `cache_policy` 决定复用还是重建。这里有三层独立版本：外层 artifact manifest 为 schema 5；Python plan artifact 的 metadata 与 `plan_summary.json` 为 schema 9，其中摘要包含变量布局；压缩的 Rust `CompiledPlan` envelope 为 schema 11。后端程序布局另存为 `layout.json`，bundle 保存时也会携带布局。
+6. **运行**：`CompiledModel` 把 `RuntimeFunctions`、`PyCompiledPlan` 与后端对象组合起来，对外暴露变量视图与执行函数。
 
 ### 语义边界
 
@@ -73,6 +74,8 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 - **JAX 执行策略是进程级状态**：JAX 默认使用 float32，FlyRuler 不会自动启用 x64。平台、预分配与 64 位开关都是进程级设置；需要 float64 时，用 `fr.configure_jax_runtime` 在首次导入 JAX 前显式确定。`model.to_numpy` 即使将结果转成 NumPy float64，也不能恢复先前 float32 运算已经舍入的精度；NumPy 与 CasADi 没有这层状态。
 - **资源载荷留在 Python 侧**：`fr.resource` 注册的表数据由 Python 侧的 lowering 处理，Rust 只接收编译元数据，FFI 不传输大数组。
 
+编译期职责在三处闭合：`PlanExpressions` 统一活根与阶段选择；`ops.py` 保存类型化活调用绑定并投影 program 身份；`ResourceCatalog` 解析固定资源布局，资源 adapter 决定后端初始化与共享轴。`BackendProgram` 只在编译过程中携带可复用分析，`RuntimeFunctions`/`CasadiFunctionSet` 只承载可调用图。缓存与 bundle 通过准备好的 `ModelArchive` 恢复；三个 C 目标共用 C 符号/文件计划，模板只规定固定文本。详细数据流见[后端 lowering](core/09-backend-lowering.md)与[产物生命周期](core/11-artifact-lifecycle.md)。
+
 ## 公开接口
 
 `fly_ruler_core` 的顶层导入名由 `python/fly_ruler_core/__init__.py` 的 `__all__` 决定，分为四组：
@@ -80,7 +83,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 | 分组 | 代表名字 | 说明 |
 | --- | --- | --- |
 | 声明 DSL | `fr.block`、`fr.system`、`fr.state`、`fr.dynamics`、`fr.export`、`fr.connect` | 构建期写入模型的全部动作，定义在 `python/fly_ruler_core/api/` |
-| 编译与运行 | `fr.Compiler`、`fr.CompilerSpec`、`fr.CompiledModel`、`fr.targets`、`fr.backends`、`fr.configure_jax_runtime` | 数值设置、目标选择、backend 实现与 JAX 进程级设置 |
+| 编译与运行 | `fr.Compiler`、`fr.CompilerSpec`、`fr.CasadiOptions`、`fr.BuildLimits`、`fr.build_limits`、`fr.CompiledModel`、`fr.targets`、`fr.backends`、`fr.configure_jax_runtime` | 数值设置、目标选择、backend 实现与 JAX 进程级设置 |
 | 变量与取值 | `fr.VariableView`、`fr.VariableInfo`、`fr.BuildValue`、`fr.RuntimeInput`、`fr.NumpyArray` 等 | 初值、参数覆盖与运行期输入的载体 |
 | 绑定类型与命名空间 | `fr.Signal`、`fr.BlockHandle`、`fr.SubsystemHandle`、`fr.math`、`fr.resource`、`fr.ops` | Rust 扩展类型声明写在 `python/fly_ruler_core/_core.pyi`；`math` 与 `resource` 是声明门面，`ops` 是用户算子注册模块 |
 

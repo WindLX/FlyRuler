@@ -229,6 +229,3 @@ def build_torch_batch_model(
         compilation_report=model.compilation_report,
     )
     return batch_model
-
-
-__all__: list[str] = []

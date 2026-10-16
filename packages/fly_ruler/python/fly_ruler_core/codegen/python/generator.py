@@ -12,7 +12,6 @@ lowering 模块的职责。
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import replace
 from enum import StrEnum
 from math import prod
 from typing import TYPE_CHECKING, Literal, TypeVar, cast
@@ -28,7 +27,7 @@ from ..._core import (
 from ...basic import SO3Integrator
 from ...casadi_options import CasadiOptions
 from ...integrator.tableau import get_tableau
-from ...ops import _bind_calls
+from ...ops import _bind_calls, _restore_requirements
 from ...payloads import PAYLOADS
 from ...runtime.backend import CasadiArray, CasadiDMArray
 from ...runtime.functions import (
@@ -47,13 +46,13 @@ from ..casadi.blocks import (
     restore_block_decisions,
 )
 from ..program import BackendProgram, ResourceMap
-from ..resources import resource_map_from_plan
+from ..resources import ResourceCatalog, resource_map_from_plan
 from .analysis import _PythonPlanAnalysis, analyze_plan
 from .casadi_lowering import CasADiExpressionLowerer
 from .expression_program import BlockPhase, BlockVariant
 from .numpy_lowering import NumPyLikeExpressionLowerer
 from .resources import (
-    resource_template_context,
+    render_resources,
     sanitize_identifier,
 )
 from .templates import render
@@ -226,7 +225,7 @@ class _PythonModuleGenerator[ArrayT]:
             block_compilation = analysis.casadi
         jacobian_plans = analysis.jacobian_plans
         operations = analysis.operations
-        resource_map = analysis.resource_map
+        resource_map = analysis.resources.payloads
 
         contexts: list[PyBlockContext] = plan.contexts
         layout = plan.layout
@@ -275,56 +274,11 @@ class _PythonModuleGenerator[ArrayT]:
             )
             parameter_parts.append(self.lowering.flatten_storage(default))
 
-        # 资源插值属于结构性生成：数据表来自 ArtifactStore 的 payload，
-        # 表达式节点只按稳定的资源路径
-        # 调用生成的函数。
-        resource_context = resource_template_context(
-            resource_map,
+        resources = render_resources(
+            analysis.resources,
             backend_name=self.name,
             lowering=self.lowering,
-        )
-        share_cubic_axes = (
-            self.backend is not _PythonBackend.CASADI
-            or self.cubic_implementation == "symbolic"
-        )
-        cubic_axes: dict[str, dict[str, object]] = {}
-        if isinstance(self.lowering, CasADiExpressionLowerer):
-            self.lowering.cubic_axes.clear()
-            self.lowering.linear_solvers.clear()
-        for resource in resource_context:
-            if resource["method"] != "cubic" or not share_cubic_axes:
-                continue
-            groups = cast(list[str], resource["axis_groups"])
-            if isinstance(self.lowering, CasADiExpressionLowerer):
-                self.lowering.cubic_axes[str(resource["path"])] = (
-                    str(resource["safe_name"]),
-                    tuple(groups),
-                )
-            for group, nodes, basis in zip(
-                groups,
-                cast(list[str], resource["breaks"]),
-                cast(list[str], resource["basis"]),
-                strict=True,
-            ):
-                cubic_axes[group] = {
-                    "group": group,
-                    "breaks": nodes,
-                    "basis": basis,
-                }
-        resources = render(
-            "resource_init.jinja2",
-            backend_type=self.name,
-            backend_module="casadi"
-            if self.backend is _PythonBackend.CASADI
-            else "numpy",
-            local_alias=self.lowering.alias,
-            resources=resource_context,
-            cubic_resource_module={
-                "symbolic": "fly_ruler_core.codegen.casadi.resources",
-                "fused": "fly_ruler_core.codegen.casadi.cubic_kernel",
-            }[self.cubic_implementation],
-            share_cubic_axes=share_cubic_axes,
-            cubic_axes=list(cubic_axes.values()),
+            cubic_implementation=self.cubic_implementation,
         )
 
         # 每个结构性 emitter 负责计划中一个完整的阶段。
@@ -334,25 +288,21 @@ class _PythonModuleGenerator[ArrayT]:
         self._emit_unpack_pack(unpack_pack_lines.append, plan)
 
         block_lines: list[str] = []
+        block_initializers: list[str] = []
         jacobian_paths = {query.block_path for query in jacobian_plans}
-        live_block_paths = {
-            block.block_path
-            for execution_slice in (
-                plan.continuous_slice,
-                plan.constraint_slice,
-            )
-            for block in execution_slice.blocks
-        }
+        live_block_paths = set(analysis.expressions.live)
         for ctx in contexts:
             if prune_unused and ctx.block_path not in live_block_paths | jacobian_paths:
                 continue
             if ctx.block_path not in jacobian_paths:
-                self._emit_block_functions(
-                    block_lines.append,
-                    plan,
-                    ctx,
-                    analysis=analysis,
-                    prune_unused=prune_unused,
+                block_initializers.extend(
+                    self._emit_block_functions(
+                        block_lines.append,
+                        plan,
+                        ctx,
+                        analysis=analysis,
+                        prune_unused=prune_unused,
+                    )
                 )
         block_decisions = (
             block_compilation.finish([q.block_path for q in jacobian_plans])
@@ -404,7 +354,9 @@ class _PythonModuleGenerator[ArrayT]:
         return render(
             "module.py.jinja2",
             backend=self.name,
-            operator_requirements=repr(analysis.operator_requirements),
+            operator_requirements=repr(
+                tuple(item.metadata() for item in analysis.operator_requirements)
+            ),
             casadi_block_plan=repr(tuple(d.details() for d in block_decisions)),
             imports=self.lowering.imports,
             module_initialization=(
@@ -412,9 +364,7 @@ class _PythonModuleGenerator[ArrayT]:
                 if isinstance(self.lowering, CasADiExpressionLowerer)
                 else ""
             ),
-            block_initializers=()
-            if block_compilation is None
-            else block_compilation.initializers,
+            block_initializers=block_initializers,
             torch_device=repr(self.device),
             torch_dtype=self._torch_dtype_expr,
             index_helpers=index_helpers,
@@ -535,8 +485,8 @@ class _PythonModuleGenerator[ArrayT]:
         namespace: dict[str, object] = {"_EXTERNAL_PAYLOADS": payload_arrays}
         exec(compile(source_code, "<generated_fly_ruler>", "exec"), namespace)
 
-        requirements = cast(
-            tuple[dict[str, object], ...], namespace.get("_OPERATOR_REQUIREMENTS", ())
+        requirements = _restore_requirements(
+            namespace.get("_OPERATOR_REQUIREMENTS", ())
         )
         namespace["_CALLS"] = _bind_calls(requirements)
         if self.backend is _PythonBackend.CASADI:
@@ -568,11 +518,12 @@ class _PythonModuleGenerator[ArrayT]:
                         namespace["discrete_fn"],
                     ),
                 ),
-                share_cubic_axes=any(
-                    data.get("method") == "cubic" for data in resource_map.values()
-                ),
+                share_cubic_axes=(
+                    analysis.resources
+                    if analysis is not None
+                    else ResourceCatalog(resource_map)
+                ).has_cubic,
             )
-            casadi_functions = replace(casadi_functions, _analysis=analysis)
             runtime_functions = cast(RuntimeFunctions[ArrayT], casadi_functions.numeric)
         else:
             casadi_functions = None
@@ -589,6 +540,7 @@ class _PythonModuleGenerator[ArrayT]:
             casadi_functions=casadi_functions,
             flow_nonzero_fn=flow_nonzero_fn,
             _operator_requirements=requirements,
+            _analysis=analysis,
             _casadi_block_plan=restore_block_decisions(
                 namespace.get("_CASADI_BLOCK_PLAN", ())
             ),
@@ -711,7 +663,7 @@ class _PythonModuleGenerator[ArrayT]:
         *,
         analysis: _PythonPlanAnalysis,
         prune_unused: bool = True,
-    ) -> None:
+    ) -> tuple[str, ...]:
         """生成单个 block 的 phase1 与 phase2 函数。
 
         使用 `block_functions.jinja2` 模板。
@@ -724,9 +676,8 @@ class _PythonModuleGenerator[ArrayT]:
         block_path = ctx.block_path
         safe_name = sanitize_identifier(block_path)
 
-        block_prog = plan.block_program(block_path)
-        if block_prog is None:
-            return
+        if block_path not in analysis.expressions.blocks:
+            return ()
 
         # 构建 var_env：名称 -> 字典访问表达式
         var_env: dict[str, str] = {}
@@ -770,82 +721,11 @@ class _PythonModuleGenerator[ArrayT]:
         # 内部变体只保留 Rust 依赖分析选中的根。
         # 把变体构造放在这里，使模板成为透明的渲染层，
         # 而不是执行语义的第二个来源。
-        continuous_selected = (
-            [
-                block
-                for block in plan.continuous_slice.blocks
-                if block.block_path == block_path
-            ]
-            if prune_unused
-            else None
-        )
-        variants: list[tuple[str, list[PyBlockExecutionSlice] | None]] = [
-            ("", continuous_selected)
-        ]
-        for suffix, execution_slices in (
-            ("_dynamics", (plan.dynamics_slice,)),
-            ("_constraint", (plan.constraint_slice,)),
-            ("_start", (plan.start_transition_slice,)),
-            ("_final", (plan.end_transition_slice, plan.observation_slice)),
-        ):
-            selected_suffix_blocks = [
-                block
-                for execution_slice in execution_slices
-                for block in execution_slice.blocks
-                if block.block_path == block_path
-            ]
-            if selected_suffix_blocks and (
-                prune_unused or suffix in ("_start", "_final")
-            ):
-                variants.append((suffix, selected_suffix_blocks))
-
         rendered_variants: list[BlockVariant] = []
-        for suffix, selected in variants:
-            if selected is not None and not any(
-                block.state_outputs
-                or block.input_outputs
-                or block.dynamics
-                or block.next_step
-                or block.constraints
-                or block.effects
-                for block in selected
-            ):
+        for suffix, selected in analysis.expressions.variants(block_path):
+            if not (selected.phase1 or selected.phase2):
                 continue
-            state_names = (
-                set(block_prog.state_outputs)
-                if selected is None
-                else {name for block in selected for name in block.state_outputs}
-            )
-            input_names = (
-                set(block_prog.input_outputs)
-                if selected is None
-                else {name for block in selected for name in block.input_outputs}
-            )
-            dynamics_names = (
-                {entry.name for entry in block_prog.dynamics_entries}
-                if selected is None
-                else {name for block in selected for name in block.dynamics}
-            )
-            next_names = (
-                {entry.name for entry in block_prog.next_step_entries}
-                if selected is None
-                else {name for block in selected for name in block.next_step}
-            )
-            constraint_names = (
-                {entry.name for entry in block_prog.constraint_entries}
-                if selected is None
-                else {name for block in selected for name in block.constraints}
-            )
-            effect_names = (
-                set(block_prog.effects)
-                if selected is None
-                else {name for block in selected for name in block.effects}
-            )
-            phase1_roots = [
-                (name, expression)
-                for name, expression in sorted(block_prog.state_outputs.items())
-                if name in state_names
-            ]
+            phase1_roots = [(root.target, root.node) for root in selected.phase1]
             phase1_program = self.lowering.lower_program(
                 phase1_roots,
                 var_env,
@@ -853,31 +733,7 @@ class _PythonModuleGenerator[ArrayT]:
                     (block_path, suffix, "phase1"), phase1_roots
                 ),
             )
-            phase2_roots = [
-                (name, expression)
-                for name, expression in sorted(block_prog.input_outputs.items())
-                if name in input_names
-            ]
-            phase2_roots.extend(
-                (entry.name, entry.expr)
-                for entry in block_prog.dynamics_entries
-                if entry.name in dynamics_names
-            )
-            phase2_roots.extend(
-                (f"_constrain::{entry.name}", entry.expr)
-                for entry in block_prog.constraint_entries
-                if entry.name in constraint_names
-            )
-            phase2_roots.extend(
-                (entry.name, entry.expr)
-                for entry in block_prog.next_step_entries
-                if entry.name in next_names
-            )
-            phase2_roots.extend(
-                (name, expression)
-                for name, expression in sorted(block_prog.effects.items())
-                if name in effect_names
-            )
+            phase2_roots = [(root.target, root.node) for root in selected.phase2]
             phase2_program = self.lowering.lower_program(
                 phase2_roots,
                 var_env,
@@ -906,10 +762,12 @@ class _PythonModuleGenerator[ArrayT]:
             )
 
         if analysis.casadi is not None:
-            src = analysis.casadi.render_block(
+            rendered = analysis.casadi.render_block(
                 block_path, safe_name, rendered_variants, var_env
             )
+            src, initializers = rendered.source, rendered.initializers
         else:
+            initializers = ()
             src = render(
                 "block_functions.jinja2",
                 block_path=block_path,
@@ -918,6 +776,7 @@ class _PythonModuleGenerator[ArrayT]:
             )
         w(src.rstrip())
         w("")
+        return initializers
 
     def _emit_jacobian_functions(
         self,
@@ -1868,6 +1727,3 @@ class _PythonModuleGenerator[ArrayT]:
                 )
                 w(rkmk_src)
             w("")
-
-
-__all__: list[str] = []

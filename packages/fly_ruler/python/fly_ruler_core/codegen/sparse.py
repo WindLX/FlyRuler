@@ -74,6 +74,3 @@ def build_sparse_matvec(
 
         return torch_matvec
     raise ValueError(f"Unsupported sparse matvec backend: {backend!r}")
-
-
-__all__: list[str] = []

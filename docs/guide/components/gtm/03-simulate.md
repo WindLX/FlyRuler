@@ -59,7 +59,7 @@
 - [`fly_ruler_core.CompiledModel`](/api/core/runtime/index)：`discrete_fn` 与 `continuous_fn` 的签名
 - [`fly_ruler_std.runtime.record.Recorder`](/api/std/runtime/record/index)：记录与落盘
 - [`fly_ruler_std.runtime.record.Loader`](/api/std/runtime/record/index)：按列名回读
-- [`fly_ruler_core` 输出与变量视图](/api/core/basic)：`model.y.read(y, by="path")` 的路径语义
+- [`fly_ruler_core` 输出与变量视图](/api/core/index#variableview)：`model.y.read(y, by="path")` 的路径语义
 
 ## 边界与常见坑
 

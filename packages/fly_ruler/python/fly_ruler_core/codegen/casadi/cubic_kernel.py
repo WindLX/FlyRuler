@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from ...runtime.backend import CasadiDMArray
     from ...runtime.functions import CasadiFunctionSet
     from ...runtime.model import ModelDescription, NumericalSettings
+    from ..python.analysis import _PythonPlanAnalysis
 
 type KernelLoad = Literal[
     "value",
@@ -272,14 +273,13 @@ def build_cubic_interpolant(
     return value
 
 
-__all__: list[str] = []
-
-
 def lower_cubic_program(
     plan: PyCompiledPlan,
     description: ModelDescription,
     settings: NumericalSettings,
     canonical: CasadiFunctionSet,
+    *,
+    analysis: _PythonPlanAnalysis | None = None,
 ) -> CasadiFunctionSet:
     """将持久化的数学图降低为自包含的融合 C 图。
 
@@ -287,11 +287,12 @@ def lower_cubic_program(
     融合外部节点，CodeGenerator 内联其模板运算体；生成产物无 DLL 依赖。
     exact forward 规则保留任意阶符号 AD，有限差分始终关闭。
     """
+    from ..python.analysis import analyze_plan
     from ..python.generator import _PythonModuleGenerator
-    from ..resources import resource_map_from_plan
 
-    resources = resource_map_from_plan(plan)
-    if not any(data.get("method") == "cubic" for data in resources.values()):
+    if analysis is None:
+        analysis = analyze_plan(plan, "casadi", prune_unused=settings.prune_unused)
+    if not analysis.resources.has_cubic:
         return canonical
     generator: _PythonModuleGenerator[CasadiDMArray] = _PythonModuleGenerator(
         "casadi", cubic_implementation="fused", casadi=settings.casadi
@@ -299,12 +300,12 @@ def lower_cubic_program(
     program = generator.compile(
         plan,
         description,
-        resources,
+        analysis.resources.payloads,
         dt=settings.dt,
         integrator=settings.integrator,
         so3_integrator=settings.so3_integrator,
         prune_unused=settings.prune_unused,
-        analysis=canonical._analysis,
+        analysis=analysis,
     )
     if program.casadi_functions is None:
         raise RuntimeError("Cubic lowering returned no CasADi functions")

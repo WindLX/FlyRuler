@@ -10,7 +10,7 @@ GTM 的回归分三层：结构回归看路径与维度，数值回归看与外�
 | `config.py` 的字段与默认值 | 配置派生、TOML 覆盖、缩放与构型 | `just test-one tests/test_config.py` |
 | `system.py` 的块接线与 `fr.export` | 完整路径、观测布局、状态维数 | `just test-one tests/test_system.py` |
 | `blocks/mass.py` | 重量与惯量，配平与动导都不变但力矩尺度变 | `just test-one tests/test_reference.py` |
-| `blocks/engine.py` 与 `config.py` 的 `EngineLagConfig` | 可配置油门滞后、推力与发动机力矩 | `just test-one tests/test_engine_lag.py`、`just test-one tests/test_reference.py` 与 `just example-backends` |
+| `blocks/engine.py` 与 `config.py` 的两种发动机滞后配置 | 默认一阶/可选二阶油门滞后、推力与发动机力矩 | `just test-one tests/test_engine_first_order.py`、`just test-one tests/test_engine_lag.py`、`just test-one tests/test_reference.py` 与 `just example-backends` |
 | `blocks/sensor.py` | 17 通道反馈与噪声通道映射 | `just test-one tests/test_system.py` |
 | `blocks/wind.py` | 风、切变与 Dryden 门控 | `just test-one tests/test_reference.py`、`tests/test_backends.py` |
 | `stick_input.py` | 手柄轴归一化与可视化机型 | `just test-one tests/test_stick_input.py` |

@@ -39,14 +39,7 @@ def _python_model[ArrayT](
         raise ValueError(
             f"Artifact target does not match Python backend {backend.name!r}"
         )
-    restored = restore_program(
-        archive.artifact,
-        backend,
-        name=archive.name,
-        dt=archive.settings.dt,
-        prune_unused=archive.settings.prune_unused,
-        plan=archive.inspection.raw_plan,
-    )
+    restored = restore_program(archive, backend)
     description, program = restored.description, restored.program
     return CompiledModel(
         functions=program.runtime_functions,
@@ -138,14 +131,7 @@ def load_model[ArrayT](
             raise ValueError(
                 "PyTorch artifact device/dtype does not match requested target"
             )
-        torch_restored = restore_program(
-            archive.artifact,
-            backend,
-            name=archive.name,
-            dt=archive.settings.dt,
-            prune_unused=archive.settings.prune_unused,
-            plan=archive.inspection.raw_plan,
-        )
+        torch_restored = restore_program(archive, backend)
         description, program = torch_restored.description, torch_restored.program
         model = TorchModel(
             functions=program.runtime_functions,
@@ -226,14 +212,7 @@ def load_model[ArrayT](
     if target.name == "casadi":
         if archive.target != "python" or archive.backend != "casadi":
             raise ValueError("Artifact target does not match CasADi")
-        restored = restore_program(
-            archive.artifact,
-            casadi_backend,
-            name=archive.name,
-            dt=archive.settings.dt,
-            prune_unused=archive.settings.prune_unused,
-            plan=archive.inspection.raw_plan,
-        )
+        restored = restore_program(archive, casadi_backend)
         description = restored.description
         casadi_functions = restored.program.casadi_functions
         if casadi_functions is None:

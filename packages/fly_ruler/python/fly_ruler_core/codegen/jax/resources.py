@@ -156,6 +156,3 @@ def build_cubic_interpolant(
         return value, tangent
 
     return cast(Callable[[jax.Array], jax.Array], evaluate)
-
-
-__all__: list[str] = []

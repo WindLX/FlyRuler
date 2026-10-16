@@ -5,6 +5,8 @@ import json
 import tarfile
 from pathlib import Path, PurePosixPath
 
+from template_inventory import CODEGEN_TEMPLATES
+
 
 def inspect_sdist(sdist: Path) -> dict[str, object]:
     with tarfile.open(sdist, "r:gz") as archive:
@@ -52,9 +54,13 @@ def inspect_sdist(sdist: Path) -> dict[str, object]:
     if missing:
         raise RuntimeError(f"sdist is missing core source files: {missing}")
     templates = [path for path in file_set if path.endswith(".jinja2")]
-    if len(templates) != 27:
+    expected_templates = {f"python/{name}" for name in CODEGEN_TEMPLATES}
+    if set(templates) != expected_templates:
+        missing_templates = sorted(expected_templates - set(templates))
+        extra_templates = sorted(set(templates) - expected_templates)
         raise RuntimeError(
-            f"expected 27 core codegen templates in sdist, found {len(templates)}"
+            f"codegen template inventory mismatch: missing={missing_templates}, "
+            f"extra={extra_templates}"
         )
     return {"sdist": sdist.name, "files": len(names), "templates": len(templates)}
 

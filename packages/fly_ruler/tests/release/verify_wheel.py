@@ -14,6 +14,8 @@ import zipfile
 from pathlib import Path
 from typing import Literal
 
+from template_inventory import CODEGEN_TEMPLATES
+
 PACKAGE = Path(__file__).resolve().parents[2]
 ACCEPTANCE = PACKAGE / "tests/release/acceptance.py"
 
@@ -55,9 +57,11 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
             if resource not in names:
                 raise RuntimeError(f"codegen implementation is missing: {resource}")
         templates = [name for name in names if name.endswith(".jinja2")]
-        if len(templates) != 27:
+        if set(templates) != set(CODEGEN_TEMPLATES):
+            missing = sorted(set(CODEGEN_TEMPLATES) - set(templates))
+            extra = sorted(set(templates) - set(CODEGEN_TEMPLATES))
             raise RuntimeError(
-                f"expected all 27 codegen templates, found {len(templates)}"
+                f"codegen template inventory mismatch: missing={missing}, extra={extra}"
             )
         forbidden = [
             name

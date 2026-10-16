@@ -5,6 +5,7 @@
 u=(z-left)/width 下的升幂系数；算法及边界推导见 core 后端开发文档。
 """
 
+import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, cast
@@ -224,4 +225,114 @@ def resource_map_from_plan(plan: PyCompiledPlan) -> ResourceMap:
     }
 
 
-__all__: list[str] = []
+@dataclass(frozen=True)
+class SparseResource:
+    """固定 CSR 模式；系数仍由表达式输入提供。"""
+
+    path: str
+    shape: tuple[int, ...]
+    row_ptr: object
+    columns: object
+
+
+@dataclass(frozen=True)
+class InterpolationResource:
+    """已解析布局的插值表；保留 payload 引用，避免把大数组展开进源码。"""
+
+    path: str
+    grids: tuple[object, ...]
+    grid_shape: tuple[int, ...]
+    values: object
+    values_grid: NDArray[np.float64]
+    n_out: int
+
+
+@dataclass(frozen=True)
+class CubicResource(InterpolationResource):
+    """同一数学表的 cubic 系数与可共享轴几何，不承载后端构图对象。"""
+
+    breaks: tuple[object, ...]
+    basis: tuple[object, ...]
+    span_counts: tuple[int, ...]
+    axis_groups: tuple[str, ...]
+    coefficients: object
+    coefficient_grid: NDArray[np.float64]
+
+
+class ResourceCatalog:
+    """一次解码活资源；canonical 与 fused 编译复用同一份布局和几何身份。"""
+
+    def __init__(self, payloads: ResourceMap) -> None:
+        self.payloads = payloads
+        specs: list[SparseResource | InterpolationResource] = []
+        for path, data in payloads.items():
+            if data.get("kind") == "sparse_pattern":
+                specs.append(
+                    SparseResource(
+                        path,
+                        tuple(cast(Sequence[int], data["shape"])),
+                        data["row_ptr"],
+                        data["columns"],
+                    )
+                )
+                continue
+            grids = tuple(cast(Sequence[object], data.get("grid_points", ())))
+            grid_shape = tuple(
+                np.asarray(PAYLOADS.resolve(grid)).size for grid in grids
+            )
+            if not grids:
+                raise ValueError(f"Resource {path!r}: missing interpolation grid")
+            values = data.get("values", [])
+            array = np.asarray(PAYLOADS.resolve(values), dtype=np.float64)
+            if array.shape[: len(grids)] != grid_shape:
+                raise ValueError(
+                    f"Resource {path!r}: values leading shape does not match grid"
+                )
+            values_grid = array.reshape((*grid_shape, -1))
+            n_out = int(values_grid.shape[-1])
+            method = data.get("method", "linear")
+            if method == "linear":
+                specs.append(
+                    InterpolationResource(
+                        path, grids, grid_shape, values, values_grid, n_out
+                    )
+                )
+            elif method == "cubic":
+                breaks = tuple(cast(Sequence[object], data["cubic_breaks"]))
+                basis = tuple(cast(Sequence[object], data["cubic_basis"]))
+                nodes = tuple(
+                    np.asarray(PAYLOADS.resolve(g), dtype=np.float64) for g in breaks
+                )
+                polynomials = tuple(
+                    np.asarray(PAYLOADS.resolve(g), dtype=np.float64) for g in basis
+                )
+                # 同一轴几何生成同一共享函数；这是去重身份，不是文件完整性校验。
+                groups = tuple(
+                    "axis_" + hashlib.sha256(n.tobytes() + b.tobytes()).hexdigest()
+                    for n, b in zip(nodes, polynomials, strict=True)
+                )
+                coefficients = data["coefficients"]
+                specs.append(
+                    CubicResource(
+                        path,
+                        grids,
+                        grid_shape,
+                        values,
+                        values_grid,
+                        n_out,
+                        breaks,
+                        basis,
+                        tuple(int(g.size - 1) for g in nodes),
+                        groups,
+                        coefficients,
+                        np.asarray(
+                            PAYLOADS.resolve(coefficients), dtype=np.float64
+                        ).reshape((*grid_shape, n_out)),
+                    )
+                )
+            else:
+                raise ValueError(
+                    f"Resource {path!r}: unsupported interpolation method {method!r}"
+                )
+        self.specs = tuple(specs)
+        self.has_cubic = any(isinstance(spec, CubicResource) for spec in specs)

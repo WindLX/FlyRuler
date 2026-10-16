@@ -738,6 +738,3 @@ class NumPyLikeExpressionLowerer:
             # eye 不继承输入张量的 dtype/device，必须显式对齐模块设置。
             all_args = [*all_args, f"{self._torch_constants()}"]
         return f"{self._alias}.{target}({', '.join(all_args)})"
-
-
-__all__: list[str] = []

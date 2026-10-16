@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import cProfile
 import json
 import subprocess
 import sys
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import CodeType
 from unittest.mock import patch
 
 import fly_ruler_core as fr
@@ -646,3 +648,105 @@ def test_descriptions_survive_artifact_cache_and_bundle_round_trip(
         child = system["subsystems"][0]
         assert child["description"] == Child.description
         assert child["blocks"]["Root.child.plant"]["description"] == Plant.description
+
+
+@pytest.mark.parametrize("target", [fr.targets.CppTarget(), fr.targets.Px4Target()])
+def test_project_identity_is_independent_of_delivery_directory(
+    tmp_path: Path, target
+) -> None:
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    model = compiler.compile(ArtifactSystem.build("Root"))
+    first = compiler.export(model, target=target, output_dir=tmp_path / "first")
+    second = compiler.export(model, target=target, output_dir=tmp_path / "second")
+    assert first.artifact.key == second.artifact.key
+    assert not first.artifact.cache_hit
+    assert second.artifact.cache_hit
+    different = {
+        path.relative_to(first.output_dir).as_posix()
+        for path in first.output_dir.rglob("*")
+        if path.is_file()
+        and path.read_bytes()
+        != (second.output_dir / path.relative_to(first.output_dir)).read_bytes()
+    }
+    if isinstance(target, fr.targets.Px4Target):
+        assert different == {"README.md"}
+        readme = (second.output_dir / "README.md").read_text()
+        assert str(second.output_dir) in readme
+        assert str(first.output_dir) not in readme
+        assert str(second.output_dir) in second.build_hint
+        assert "EXTERNAL_MODULES_LOCATION=." in second.artifact.metadata["build_hint"]
+    else:
+        assert not different
+
+
+def test_cache_and_bundle_prepare_assets_and_source_once(tmp_path: Path) -> None:
+    @fr.block
+    def Calculation() -> None:
+        u = fr.input("u", 1)
+        weights = fr.param("weights", default=np.arange(2048.0))
+        fr.output("value", u + fr.math.sum(weights))
+
+    @fr.system
+    def Root() -> None:
+        u = fr.input("u", 1)
+        calculation = Calculation("calculation")
+        u >> calculation.u
+        fr.export(y=calculation.value)
+
+    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    model = compiler.compile(Root.build("Root"), target=fr.targets.numpy)
+    bundle = compiler.save(model, output_dir=tmp_path / "bundle")
+    sources = {
+        model.artifact.file(fr.ArtifactFile.BACKEND_SOURCE),
+        bundle.file(fr.ArtifactFile.BACKEND_SOURCE),
+    }
+    system_files = {
+        model.artifact.file(fr.ArtifactFile.SYSTEM_IR),
+        bundle.file(fr.ArtifactFile.SYSTEM_IR),
+    }
+    source_reads = []
+    system_reads = []
+    read_text = Path.read_text
+
+    def record_source(path, *args, **kwargs):
+        if path in sources:
+            source_reads.append(path)
+        if path in system_files:
+            system_reads.append(path)
+        return read_text(path, *args, **kwargs)
+
+    for index, load in enumerate(
+        (
+            lambda: compiler.compile(Root.build("Root"), target=fr.targets.numpy),
+            lambda: compiler.load(bundle.path, target=fr.targets.numpy),
+        )
+    ):
+        source_reads.clear()
+        system_reads.clear()
+        profile = cProfile.Profile()
+        with patch.object(Path, "read_text", record_source), profile:
+            restored = load()
+        assert len(source_reads) == 1
+        assert len(system_reads) == index
+        assert (
+            sum(
+                entry.callcount
+                for entry in profile.getstats()
+                if isinstance(entry.code, CodeType)
+                and entry.code.co_qualname == "PayloadRegistry.load"
+            )
+            == 1
+        )
+        calls = {
+            name: sum(
+                entry.callcount
+                for entry in profile.getstats()
+                if isinstance(entry.code, CodeType) and entry.code.co_qualname == name
+            )
+            for name in ("PayloadRegistry.collect", "ModelDescription.from_plan")
+        }
+        # Archive preparation collects inspection assets once; the original backend
+        # restore contract collects parameters and resources for its module namespace.
+        assert calls["PayloadRegistry.collect"] == 3
+        assert calls["ModelDescription.from_plan"] == 1
+        np.testing.assert_allclose(restored.p.default(), model.p.default())

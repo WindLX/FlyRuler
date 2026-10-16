@@ -478,46 +478,71 @@ def _call_key(specification: Mapping[str, object]) -> str:
     )
 
 
-def _fingerprint(calls_json: str, backend: str) -> list[dict[str, object]]:
-    calls = cast(list[dict[str, object]], json.loads(calls_json))
-    identities: dict[tuple[str, str], dict[str, object]] = {}
-    for site in calls:
-        specification = cast(dict[str, object], site["specification"])
-        definition = _definition(cast(dict[str, object], specification["definition"]))
-        entry = _REGISTRY.get((definition.id, definition.version))
-        implementation = (
-            None
-            if entry is None
-            else entry.implementations.get(cast(OperatorBackend, backend))
-        )
-        identities[(definition.id, definition.version)] = {
-            "id": definition.id,
-            "version": definition.version,
-            "revision": None if implementation is None else implementation.revision,
-            "capabilities": []
-            if implementation is None
-            else sorted(implementation.capabilities),
-            "max_derivative_order": None
-            if implementation is None
-            else implementation.max_derivative_order,
+@dataclass(frozen=True)
+class _CallRequirement:
+    """一次编译绑定的数学调用、能力和实现修订；编码只发生在持久化 seam。"""
+
+    definition: OperatorDefinition
+    attributes: Mapping[str, StaticValue]
+    path: str
+    derivative_order: int
+    backend: OperatorBackend
+    revision: str
+    required: frozenset[OperatorCapability]
+    capabilities: frozenset[OperatorCapability] = field(
+        default=frozenset(), compare=False
+    )
+    max_derivative_order: int | None = field(default=None, compare=False)
+
+    @property
+    def specification(self) -> dict[str, object]:
+        return {
+            "definition": self.definition._schema(),
+            "attributes": dict(self.attributes),
         }
+
+    def metadata(self) -> dict[str, object]:
+        return {
+            "path": self.path,
+            "specification": self.specification,
+            "derivative_order": self.derivative_order,
+            "backend": self.backend,
+            "revision": self.revision,
+            "required": sorted(self.required),
+        }
+
+
+def _fingerprint(requirements: tuple[_CallRequirement, ...]) -> list[dict[str, object]]:
+    identities: dict[tuple[str, str], dict[str, object]] = {
+        (item.definition.id, item.definition.version): {
+            "id": item.definition.id,
+            "version": item.definition.version,
+            "revision": item.revision,
+            "capabilities": sorted(item.capabilities),
+            "max_derivative_order": item.max_derivative_order,
+        }
+        for item in requirements
+    }
     return [identities[key] for key in sorted(identities)]
 
 
-def _requirements(calls_json: str, backend: str) -> tuple[dict[str, object], ...]:
+def _requirements(calls_json: str, backend: str) -> tuple[_CallRequirement, ...]:
     calls = cast(list[dict[str, object]], json.loads(calls_json))
-    result: list[dict[str, object]] = []
+    result = []
     for site in calls:
         specification = cast(dict[str, object], site["specification"])
         definition = _definition(cast(dict[str, object], specification["definition"]))
         order = cast(int, site["derivative_order"])
-        required = {"value"}
+        required: set[OperatorCapability] = {"value"}
         if backend == "jax":
             required.add("jit")
         if order:
-            capability = {"jax": "jvp", "casadi": "symbolic_ad", "torch": "vjp"}.get(
-                backend
-            )
+            derivatives: dict[str, OperatorCapability] = {
+                "jax": "jvp",
+                "casadi": "symbolic_ad",
+                "torch": "vjp",
+            }
+            capability = derivatives.get(backend)
             if capability is None:
                 raise OperatorError(
                     definition.id,
@@ -531,66 +556,84 @@ def _requirements(calls_json: str, backend: str) -> tuple[dict[str, object], ...
             definition, backend, cast(str, site["path"]), frozenset(required), order
         )
         result.append(
-            {
-                **site,
-                "backend": backend,
-                "revision": implementation.revision,
-                "required": sorted(required),
-            }
+            _CallRequirement(
+                definition,
+                definition._attributes(
+                    cast(dict[str, object], specification["attributes"])
+                ),
+                cast(str, site["path"]),
+                order,
+                cast(OperatorBackend, backend),
+                implementation.revision,
+                frozenset(required),
+                implementation.capabilities,
+                implementation.max_derivative_order,
+            )
+        )
+    return tuple(result)
+
+
+def _restore_requirements(raw: object) -> tuple[_CallRequirement, ...]:
+    """解码既有源码/manifest 字段，不从产物导入提供者。"""
+    result = []
+    for item in cast(list[dict[str, object]], raw):
+        specification = cast(dict[str, object], item["specification"])
+        definition = _definition(cast(dict[str, object], specification["definition"]))
+        result.append(
+            _CallRequirement(
+                definition,
+                definition._attributes(
+                    cast(dict[str, object], specification["attributes"])
+                ),
+                cast(str, item["path"]),
+                cast(int, item["derivative_order"]),
+                cast(OperatorBackend, item["backend"]),
+                cast(str, item["revision"]),
+                frozenset(cast(list[OperatorCapability], item["required"])),
+            )
         )
     return tuple(result)
 
 
 def _validate_requirements(
-    requirements: tuple[dict[str, object], ...], *, codegen: bool = False
+    requirements: tuple[_CallRequirement, ...], *, codegen: bool = False
 ) -> None:
     for item in requirements:
-        spec = cast(dict[str, object], item["specification"])
-        definition = _definition(cast(dict[str, object], spec["definition"]))
-        backend = cast(str, item["backend"])
-        path = cast(str, item["path"])
-        required = frozenset(cast(list[str], item["required"])) | (
-            {"codegen"} if codegen else set()
-        )
+        required = item.required | ({"codegen"} if codegen else set())
         implementation = _resolve(
-            definition, backend, path, required, cast(int, item["derivative_order"])
+            item.definition, item.backend, item.path, required, item.derivative_order
         )
-        if implementation.revision != item["revision"]:
+        if implementation.revision != item.revision:
             raise OperatorError(
-                definition.id,
-                path,
-                backend,
+                item.definition.id,
+                item.path,
+                item.backend,
                 "revision",
                 "artifact implementation revision differs; compile a new artifact",
             )
 
 
 def _bind_calls(
-    requirements: tuple[dict[str, object], ...],
+    requirements: tuple[_CallRequirement, ...],
 ) -> dict[str, OperatorFunction[object]]:
     _validate_requirements(requirements)
     result: dict[str, OperatorFunction[object]] = {}
     for item in requirements:
-        specification = cast(dict[str, object], item["specification"])
-        key = _call_key(specification)
+        key = _call_key(item.specification)
         if key in result:
             continue
-        definition = _definition(cast(dict[str, object], specification["definition"]))
-        backend = cast(OperatorBackend, item["backend"])
         implementation = cast(
             BackendImplementation[object],
             _resolve(
-                definition,
-                backend,
-                cast(str, item["path"]),
-                frozenset(cast(list[str], item["required"])),
-                cast(int, item["derivative_order"]),
+                item.definition,
+                item.backend,
+                item.path,
+                item.required,
+                item.derivative_order,
             ),
         )
-        function = implementation.factory(
-            definition._attributes(cast(dict[str, object], specification["attributes"]))
-        )
-        result[key] = _checked_function(function, definition, backend)
+        function = implementation.factory(item.attributes)
+        result[key] = _checked_function(function, item.definition, item.backend)
     return result
 
 

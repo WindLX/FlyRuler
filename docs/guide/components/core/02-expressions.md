@@ -87,7 +87,7 @@ CasADi 用 MX 向量和原生稀疏矩阵组织计算，线性表仍只保存原
 
 ## 这一章用到的 API
 
-- [声明接口](/api/core/basic)：`fr.input`、`fr.state`、`fr.output`、`fr.math`
+- [声明接口](/api/core/api/index)：`fr.input`、`fr.state`、`fr.output`、`fr.math`
 - [API 参考总览](/api/core/index)：`fr.resource` 与资源相关类型
 - [运行期与变量视图](/api/core/runtime/index)：读出结果时怎么按路径取值
 - 概念页[声明式建模](/guide/concepts/modeling)：表达式、完整路径与作用域

@@ -1,0 +1,8 @@
+/* Single-translation-unit entry; CMake builds units separately. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+{% for source in sources %}#include "{{ source }}"
+{% endfor %}#ifdef __cplusplus
+}
+#endif

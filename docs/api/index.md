@@ -33,6 +33,17 @@ cd docs && just api
 
 [用户算子 API](./core/ops.md) 给出 `OperatorDefinition`、`TensorSpec`、`AttributeSpec`、`BackendImplementation`、能力、错误及 `register` 的完整契约。声明调用入口是 [`fr.math.call`](./core/api/index.md#math-call)，学习完整定义与加载流程见[用户章节](../guide/components/core/08-operators.md)，IR 与绑定实现见[开发者章节](../dev/components/core/14-operators.md)。
 
+## 编译、求值与资源接口
+
+| 任务 | 精确接口 |
+| --- | --- |
+| 声明预算与规模诊断 | [编译资源](./core/compilation.md)：`BuildLimits`、`build_limits`、`BuildBudgetError` |
+| 选择 Block 表示 | [CasADi 配置](./core/casadi_options.md)：`CasadiOptions` |
+| 控制 native 构建 | [目标与构建选项](./core/targets.md)：`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget` |
+| 可变时长流、批量与符号视图 | [运行时](./core/runtime/index.md)：`FlowFn`、`CompiledModel`、`BatchModel`、`CasadiModel`、`TorchModel` |
+| 步初/步末离散更新 | [`next_step`](./core/api/index.md#next_step)：每条规则的 `sample_at` |
+| 固定表与动态稀疏乘积 | [`interpolator`](./core/api/index.md#resource-interpolator)、[`sparse_pattern`](./core/api/index.md#resource-sparse_pattern)、[`sparse_matvec`](./core/api/index.md#math-sparse_matvec) |
+
 ## 阅读方式
 
 先看包根页面的公开成员表，那里按名字列出全部导出项并指向定义它们的页面；再从模块页面读取签名和说明。名字在表格里标注为「本页」的，就是这一页给出的完整定义。
@@ -42,5 +53,3 @@ cd docs && just api
 - [用户手册](../guide/)：安装、首个任务、概念与运行设施
 - [开发者手册](../dev/)：分层、实现导航与扩展方式
 - [记录与回读](../guide/runtime/recording.md)：`Recorder` 与 `Loader` 的使用方式
-
-[编译资源 API](./core/compilation.md) 提供 `BuildLimits`、`build_limits` 与声明预算错误；用法见[编译资源指南](../guide/components/core/10-compilation-resources.md)。

@@ -12,7 +12,10 @@ core 覆盖从声明到执行的各个环节，每个环节都有稳定的入口
 | --- | --- |
 | 声明状态、参数、输入与输出 | `fr.state`、`fr.dstate`、`fr.param`、`fr.input`、`fr.output` |
 | 接入专门求值或自定义导数 | `fr.ops.register`、`fr.math.call` |
-| 声明方程与离散更新 | `fr.dynamics`、`fr.next_step`、`fr.constrain`、`fr.effects` |
+| 声明方程与离散更新 | `fr.dynamics`、`fr.next_step(sample_at="start"/"end")`、`fr.constrain`、`fr.effects` |
+| 可变时长连续推进 | `model.flow_fn(t0, x, xd, u, p, duration_s)` |
+| 大表和动态稀疏乘积 | `fr.resource.interpolator`、`fr.resource.sparse_pattern`、`fr.math.sparse_matvec` |
+| 控制声明规模 | `fr.BuildLimits`、`fr.build_limits`、`source.build_stats` |
 | 组装系统、连接与导出 | `@fr.system`、`fr.connect`（或 `>>`）、`fr.export`、`fr.jacobian` |
 | 编译与选择后端 | `fr.Compiler`、`fr.CompilerSpec`、`fr.targets` |
 | 读取初值、参数与变量信息 | `CompiledModel.x/xdot/xd/u/p/y/effects`、`fr.VariableView` |
@@ -76,13 +79,13 @@ print(model.y.read(result.y, by="path"))
 | [声明模型](/guide/components/core/01-declare) | `@fr.block`、`@fr.system`、端口与连接、层次、约束、effects 与 Jacobian |
 | [表达式、形状与资源](core/02-expressions.md) | 信号数学、向量维度与形状规则、resource 载荷 |
 | [PySignal、运算符与数学算子](core/09-signal-math.md) | 全部运算符、内建 math 算子、形状示例与后端限制 |
-| 编译与后端 | `CompilerSpec`、四个后端、缓存策略、编译进度、依赖裁切与优化报告 |
-| 运行与变量视图 | 初值、参数与输入怎么喂进去，平坦向量与完整路径怎么互转 |
-| 代码生成与产物 | native 扩展、独立 C++ 工程、PX4 模块与产物的保存与恢复 |
-| 扩展与类型契约 | 自定义 backend 协议、公开类型契约与 strict mypy |
+| [编译与后端](core/03-compile.md) | `CompilerSpec`、四个后端、缓存策略、编译进度、依赖裁切与优化报告 |
+| [运行与变量视图](core/04-run.md) | 初值、参数与输入怎么喂进去，平坦向量与完整路径怎么互转 |
+| [代码生成与产物](core/05-codegen.md) | native 扩展、独立 C++ 工程、PX4 模块与产物的保存与恢复 |
+| [扩展与类型契约](core/06-extend.md) | 自定义 backend 协议、公开类型契约与 strict mypy |
 | [用户算子与自定义导数](core/08-operators.md) | 数学定义、显式注册、JAX JVP/VJP、符号展开与新进程加载 |
 | [声明预算与编译诊断](core/10-compilation-resources.md) | 声明 DAG 预算与阶段诊断 |
-| 排障 | 声明期与编译期的失败面，数值对不上时按什么顺序查 |
+| [排障](core/07-troubleshooting.md) | 声明期与编译期的失败面，数值对不上时按什么顺序查 |
 
 ## 相关页面
 
