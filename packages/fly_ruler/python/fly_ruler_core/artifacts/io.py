@@ -85,6 +85,18 @@ def save_model[ArrayT](
     if isinstance(model, BatchModel):
         metadata["batch_size"] = model.batch_size
     if model.provenance.kind in (TargetKind.NATIVE, TargetKind.NATIVE_BATCH):
+        if model.artifact is None:
+            native_info = json.loads(
+                inspection.runtime_files[ArtifactFile.MODEL_INFO].read_text()
+            )
+            if not isinstance(native_info, dict):
+                raise ValueError("Native model_info must be an object")
+            denormal_mode = native_info.get("denormal_mode", "inherit")
+        else:
+            denormal_mode = model.artifact.metadata.get("denormal_mode", "inherit")
+        if denormal_mode not in ("inherit", "flush_to_zero"):
+            raise ValueError("Invalid native denormal_mode metadata")
+        metadata["denormal_mode"] = denormal_mode
         metadata.update(
             {
                 "platform": platform.system(),

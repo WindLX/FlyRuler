@@ -45,6 +45,9 @@ core 的错误可以分成三个阶段：声明期（`fr.block` / `fr.system` �
 | `load` 回来的模型行为不同 | 恢复时用了不同后端，或产物键已过期 | 用保存时一致的后端；对照 `model.provenance.key` 与 artifact 路径 |
 | 约束看起来没生效 | `fr.constrain` 是每步推进后投影一次，不是把不等式交给积分器 | 确认投影表达式写对；越界幅度与步长、积分方法有关，必要时调小 `dt` |
 | JAX 与高精度参考有差异 | JAX 默认使用 float32，FlyRuler 不会自动开启 x64；转成 NumPy float64 也不会恢复已舍入的精度 | 按参考结果的精度要求，在首次导入 JAX 前显式设置 `enable_x64=True` |
+| 长时间衰减后 native 步进变慢 | 状态进入 subnormal，CPU 算术开销可能上升 | 用 [subnormal 探针](05-codegen.md#subnormal-浮点执行策略)复现；评估数值影响后再显式选择 `flush_to_zero` |
+| `denormal_mode` 不匹配，无法加载归档 | 加载 target 与保存时的执行策略不同 | 使用保存时相同的模式；省略字段只适用于 inherit 归档 |
+| 不同后端的极小值一个为零、一个非零 | CPU/设备的 subnormal 执行规则可能不同，即使均为 float64 | 用同一探针检查实际环境；inherit 保留环境，不强制所有后端使用相同浮点模式 |
 | SO(3) 状态漂移 | 积分方式与表示不匹配 | 检查 `fr.SO3Representation` 与 `fr.SO3Integrator`（`"rkmk"` / `"projected"`） |
 
 ## 需要更多帮助时

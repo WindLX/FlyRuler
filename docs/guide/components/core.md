@@ -19,6 +19,7 @@ core 覆盖从声明到执行的各个环节，每个环节都有稳定的入口
 | 组装系统、连接与导出 | `@fr.system`、`fr.connect`（或 `>>`）、`fr.export`、`fr.jacobian` |
 | 编译与选择后端 | `fr.Compiler`、`fr.CompilerSpec`、`fr.targets` |
 | 读取初值、参数与变量信息 | `CompiledModel.x/xdot/xd/u/p/y/effects`、`fr.VariableView` |
+| 设置 native/C++ 的 subnormal 策略 | [代码生成与产物](core/05-codegen.md#subnormal-浮点执行策略)：target 的 `denormal_mode` |
 | 管理编译产物 | `CompiledModel.artifact`、`CompilerSpec.artifact_dir`、`CompilerSpec.cache_policy` |
 | 查看依赖裁切结果 | `CompiledModel.optimization`、`CompilerSpec.prune_unused` |
 

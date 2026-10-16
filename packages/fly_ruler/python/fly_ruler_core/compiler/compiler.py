@@ -793,6 +793,7 @@ class Compiler:
                 "program": upstream_key,
                 "target": mode,
                 "resource_mode": target.resource_mode,
+                "denormal_mode": target.denormal_mode,
                 "resource_abi_version": 1,
                 "observe_available": function_set.observe is not None,
                 "batch_size": batch_size,
@@ -830,6 +831,9 @@ class Compiler:
                 else dict(artifact.files)
             )
             if artifact is None:
+                runtime_files[ArtifactFile.MODEL_INFO] = (
+                    module_path.parent / "model_info.json"
+                )
                 resources = module_path.parent / "resources"
                 descriptor = resources / "native_resources.json"
                 if descriptor.is_file():
@@ -985,6 +989,7 @@ class Compiler:
                     "backend": "numpy",
                     "observe_available": function_set.observe is not None,
                     "target": mode,
+                    "denormal_mode": target.denormal_mode,
                     "batch_size": (
                         batch_size if isinstance(target, NativeBatchTarget) else None
                     ),
@@ -999,6 +1004,7 @@ class Compiler:
                     "config": {
                         "target": mode,
                         "resource_mode": target.resource_mode,
+                        "denormal_mode": target.denormal_mode,
                         "batch_size": batch_size,
                         "num_threads": num_threads,
                         "build_type": build_type,

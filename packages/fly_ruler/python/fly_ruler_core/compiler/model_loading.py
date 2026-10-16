@@ -165,6 +165,11 @@ def load_model[ArrayT](
             raise ValueError(
                 "Artifact native ABI or batch size does not match the requested target"
             )
+        stored_denormal_mode = archive.artifact.metadata.get("denormal_mode", "inherit")
+        if stored_denormal_mode != target.denormal_mode:
+            raise ValueError(
+                "Native artifact denormal_mode does not match the requested target"
+            )
         description = ModelDescription.from_plan(
             archive.inspection.raw_plan, name=archive.name
         )

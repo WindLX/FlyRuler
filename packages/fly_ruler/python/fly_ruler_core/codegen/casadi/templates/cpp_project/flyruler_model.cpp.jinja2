@@ -1,3 +1,4 @@
+{% include "runtime/denormal_mode.hpp.jinja2" %}
 #include "flyruler_model.hpp"
 
 #include <stdexcept>
@@ -59,6 +60,8 @@ void FlyRulerModel::continuous(double t,
                                double* xd_next,
                                double* y,
                                double* effects) {
+    const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
+    auto denormal_scope = policy.scoped();
     continuous_arg_.fill(nullptr);
     continuous_res_.fill(nullptr);
     continuous_arg_[0] = &t;
@@ -86,6 +89,8 @@ void FlyRulerModel::constrain(double t,
                               const double* u,
                               const double* p,
                               double* x_constrained) {
+    const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
+    auto denormal_scope = policy.scoped();
     constrain_arg_.fill(nullptr);
     constrain_res_.fill(nullptr);
     constrain_arg_[0] = &t;
@@ -111,6 +116,8 @@ void FlyRulerModel::observe(double t,
                               const double* u,
                               const double* p,
                               double* y) {
+    const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
+    auto denormal_scope = policy.scoped();
     observe_arg_.fill(nullptr);
     observe_res_.fill(nullptr);
     observe_arg_[0] = &t;
@@ -139,6 +146,8 @@ void FlyRulerModel::discrete(double t,
                              double* xd_next,
                              double* y,
                              double* effects) {
+    const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
+    auto denormal_scope = policy.scoped();
     discrete_arg_.fill(nullptr);
     discrete_res_.fill(nullptr);
     discrete_arg_[0] = &t;

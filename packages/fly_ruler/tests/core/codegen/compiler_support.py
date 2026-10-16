@@ -23,6 +23,7 @@ def compile_c(
     *,
     name: str,
     consumer: Path | None = None,
+    openmp: bool = False,
 ) -> CBuild:
     """保留 Release 优化；可同时构建链接同一库的 C++ ABI 消费者。"""
     project = directory / (name + "_project")
@@ -42,6 +43,13 @@ def compile_c(
         f"  target_link_libraries({name} PUBLIC m)",
         "endif()",
     ]
+    if openmp:
+        lines.extend(
+            [
+                "find_package(OpenMP REQUIRED COMPONENTS CXX)",
+                f"target_link_libraries({name} PRIVATE OpenMP::OpenMP_CXX)",
+            ]
+        )
     executable_name = name + "_consumer"
     if consumer is not None:
         lines.extend(

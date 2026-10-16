@@ -1,0 +1,87 @@
+#ifndef FLYRULER_DENORMAL_MODE_HPP
+#define FLYRULER_DENORMAL_MODE_HPP
+
+#include <cstdint>
+#include <cstring>
+#include <stdexcept>
+
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
+#endif
+
+namespace flyruler {
+enum class DenormalMode { inherit, flush_to_zero };
+
+namespace detail {
+// MXCSR bits 6 (DAZ) and 15 (FTZ). Exception flags occupy bits 0..5.
+constexpr std::uint32_t denormal_mask = 0x8040u;
+
+inline bool supports_flush_to_zero() noexcept {
+#if defined(__x86_64__) || defined(_M_X64)
+    // FXSAVE's MXCSR_MASK reports writable control bits, including optional DAZ.
+    // A zero mask has the architectural fallback 0xffbf (DAZ unavailable).
+    static const bool supported = [] {
+        alignas(16) unsigned char state[512] = {};
+        _fxsave(state);
+        std::uint32_t mask = 0;
+        std::memcpy(&mask, state + 28, sizeof(mask));
+        if (mask == 0) mask = 0xffbfu;
+        return (mask & denormal_mask) == denormal_mask;
+    }();
+    return supported;
+#else
+    return false;
+#endif
+}
+} // namespace detail
+
+template <DenormalMode Mode> class DenormalPolicy {
+public:
+    // Validate before entering an OpenMP team: worker scopes cannot throw.
+    DenormalPolicy() {
+        if constexpr (Mode == DenormalMode::flush_to_zero) {
+            if (!detail::supports_flush_to_zero()) {
+                throw std::runtime_error(
+                    "flush_to_zero requires x86_64 with MXCSR FTZ and DAZ support");
+            }
+        }
+    }
+
+    class Scope {
+    public:
+        Scope(const Scope&) = delete;
+        Scope& operator=(const Scope&) = delete;
+
+        ~Scope() noexcept {
+            if constexpr (Mode == DenormalMode::flush_to_zero) {
+#if defined(__x86_64__) || defined(_M_X64)
+                const auto current = _mm_getcsr();
+                const auto restored = (current & ~detail::denormal_mask) | saved_;
+                // Preserve current sticky flags and all unowned controls.
+                if (current != restored) _mm_setcsr(restored);
+#endif
+            }
+        }
+
+    private:
+        friend class DenormalPolicy;
+        Scope() noexcept {
+            if constexpr (Mode == DenormalMode::flush_to_zero) {
+#if defined(__x86_64__) || defined(_M_X64)
+                const auto current = _mm_getcsr();
+                saved_ = current & detail::denormal_mask;
+                const auto enabled = current | detail::denormal_mask;
+                if (current != enabled) _mm_setcsr(enabled);
+#endif
+            }
+        }
+        std::uint32_t saved_ = 0;
+    };
+
+    [[nodiscard]] Scope scoped() const noexcept { return Scope(); }
+};
+} // namespace flyruler
+#endif

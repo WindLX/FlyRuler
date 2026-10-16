@@ -45,6 +45,7 @@
 | 算子 | [core/operators.py](core/operators.py) | 显式注册、自定义 JAX JVP、保存与新进程加载；见[用户章节](../../../docs/guide/components/core/08-operators.md) |
 | 扩展 | [core/extensions.py](core/extensions.py)、[core/types_contracts.py](core/types_contracts.py) | 自定义后端及静态类型契约 |
 | 原生 | [core/native.py](core/native.py) | `--native` 真实构建单样本与批量扩展 |
+| 浮点策略 | [core/subnormal.py](core/subnormal.py) | 默认 inherit、显式 FTZ/DAZ、其他后端探针和普通/晚期快照计时 |
 | 导出 | [core/artifacts.py](core/artifacts.py) | C++/PX4 工程；构建参数和环境见 `--help` |
 | 标准块 | [std/continuous.py](std/continuous.py)、[std/discrete.py](std/discrete.py)、[std/discrete_state_space.py](std/discrete_state_space.py)、[std/blocks.py](std/blocks.py) | 连续/离散 SS 与 LPV、x_out、外部调度、离散时序及组装 |
 | 物理 | [std/physics.py](std/physics.py)、[std/rotation_matrix_6dof.py](std/rotation_matrix_6dof.py) | 重力、刚体、地面接触、静力姿态与 SO3 |

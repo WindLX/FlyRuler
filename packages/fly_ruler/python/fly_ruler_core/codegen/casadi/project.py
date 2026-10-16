@@ -135,6 +135,7 @@ def codegen_project(
             ),
             "target": project_target,
             "resource_mode": target.resource_mode,
+            "denormal_mode": target.denormal_mode,
             "resource_abi_version": 1,
             "project_name": project_name,
             "module_name": module_name,
@@ -255,6 +256,7 @@ def codegen_project(
             # 包装层持有全部定长数组，
             # 因此单次模型步进不会分配内存。
             values: dict[str, object] = {
+                "DENORMAL_MODE": target.denormal_mode,
                 "HAS_OBSERVE": lowered.observe is not None,
                 "OBSERVE_ARG": unit_plan.workspaces[lowered.observe.name()][0]
                 if lowered.observe is not None
@@ -296,6 +298,7 @@ def codegen_project(
             }
             model_info: dict[str, object] = {
                 "resource_mode": target.resource_mode,
+                "denormal_mode": target.denormal_mode,
                 "resource_abi_version": 1 if resource_plan is not None else 0,
                 "casadi_options": settings.casadi._metadata(),
                 "casadi_blocks": [decision.details() for decision in casadi_block_plan],
@@ -487,6 +490,7 @@ def codegen_project(
                     key=project_key,
                     metadata={
                         "target": project_target,
+                        "denormal_mode": target.denormal_mode,
                         "project_name": project_name,
                         "module_name": module_name,
                         "build_hint": "cmake -S . -B build && cmake --build build"

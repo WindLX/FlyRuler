@@ -14,7 +14,7 @@ cmake --build build --parallel 2
 
 Use `FlyRulerModel` from `include/flyruler_model.hpp`.
 
-The generated wrapper exposes `continuous`, `constrain`, and `discrete` functions with flat vector pointers. Vector layout is described in `model_info.json` and the FlyRuler generated layout markdown when available.
+The generated wrapper exposes `continuous`, `constrain`, `observe`, and `discrete` functions with flat vector pointers. Vector layout is described in `model_info.json` and the FlyRuler generated layout markdown when available.
 
 ## Generated C sources
 
@@ -31,3 +31,7 @@ Resource mode: `{{ RESOURCE_MODE }}`. Models with no fixed resources need no res
 - `embedded`: build-time `resources/native_resources.bin` is converted with the target objcopy into a 64-byte-aligned read-only object. The linked program needs no sidecar data file and does not link the NPZ reader.
 
 Resource packages belong to this model; do not replace them with a different table. User parameters remain ordinary mutable `p` inputs.
+
+## Floating-point policy
+
+Denormal mode: `{{ DENORMAL_MODE }}`. `inherit` leaves the calling thread's floating-point controls untouched. `flush_to_zero` requires x86_64 FTZ+DAZ support and applies these bits only within each public numerical call. It restores the original mode bits while retaining new sticky exception flags and other controls. It can change results (for example, a subnormal input multiplied by a large gain becomes zero); it does not enable fast-math or alter the model equations. Use independent instances/workspaces for concurrent callers.

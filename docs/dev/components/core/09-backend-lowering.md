@@ -462,3 +462,15 @@ python packages/fly_ruler/tests/release/verify_msvc.py --output results-msvc
 - [运行时 ABI](10-runtime-abi.md)：生成函数的数组输入输出约定
 - [产物生命周期](11-artifact-lifecycle.md)：生成物如何寻址和加载
 - [代码生成教程](../../../guide/components/core/05-codegen.md)：用户侧目标选择与导出
+
+## 线程作用域的 subnormal 策略
+
+`targets.DenormalMode` 是目标执行语义，不是数学算子或构建优化选项。native scalar、batch 与独立 C++ 共同包含 `templates/runtime/denormal_mode.hpp.jinja2`，由 `DenormalPolicy<Mode>` 在数值入口边界管理浮点环境。`inherit` 用编译期分支消除寄存器读取和写入；`flush_to_zero` 先检查能力，再产生不可复制的 RAII scope。
+
+x86_64 适配器通过 FXSAVE 的 `MXCSR_MASK` 检查 FTZ（bit 15）和 DAZ（bit 6）是否均可写；零 mask 按架构规定使用不含 DAZ 的 `0xffbf`，因此拒绝该策略。scope 只保存这两个位，进入时启用两位，退出时把保存值合并回**当前** MXCSR；不恢复整份旧寄存器，避免清除本次数值计算产生的 sticky 异常标志。舍入方式、异常屏蔽和其他控制位不属于 scope 的所有权。实现不管理 x87 或 GPU 环境，不改变调用者的异常屏蔽规则；异常未屏蔽时仍由宿主处理硬件陷阱。
+
+native 的 continuous、constrain、observe、discrete 和 flow 包装层都使用该边界。能力检查在进入 OpenMP team 前完成；原来的 parallel-for 拆为 parallel 区域与内部 for，每个实际 worker 在处理各行之前创建一次不抛异常的 scope。预先存在的 worker 可以具有不同浮点环境，不能仅设置调用线程或依赖创建时继承。每个 worker 结束时恢复自己的模式；无 OpenMP 的相同代码路径作用于调用线程。PyInit 只验证能力，不改变线程模式。独立 C++ 的 continuous、constrain、observe、discrete 方法使用相同 guard，各实例保留独立工作区。
+
+所选模式进入 native/project 内容身份、model_info、manifest 和 bundle；缓存不能跨模式复用 wrapper。没有持久缓存时，保存操作从随运行时保留的 model_info 取得模式。load 将归档模式与请求 target 比较，不一致时报错；旧归档缺失字段定义为 inherit。数学 program 与资源 ABI 不因模式变化而改变，external_npz 与 embedded 复用原路径；PX4 在 target 校验阶段拒绝非默认策略。
+
+测试入口是 `tests/core/test_denormal_mode.py`：硬件参考对拍全部入口，检查已经创建的 OpenMP 线程池、嵌套、异常退出、sticky 标志、舍入、多宿主线程、资源部署与新进程归档恢复；独立 C++ 消费者实际构建并由两个线程调用。`examples/core/subnormal.py` 用固定种子合成稳定衰减与稠密观测、极端缩放、下溢、负零、clip 和普通平方，隔离进程记录其他后端结果；计时是独立运行的测量，不设易抖的回归速度阈值。

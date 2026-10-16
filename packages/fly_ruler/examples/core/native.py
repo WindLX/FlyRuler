@@ -105,7 +105,9 @@ def run(output: Path) -> None:
     p = model.p.default()
 
     # #region 05-codegen-1
-    # NativeTarget 走 C++ 扩展路径，Release 用于得到优化后的单样本算子。
+    # NativeTarget 默认 denormal_mode="inherit"，保留实际执行线程的浮点环境。
+    # 显式 FTZ/DAZ 与跨后端对照见同目录 subnormal.py。
+    # Release 用于得到优化后的单样本算子。
     # 构建并发作用于多个 C 运算单元和包装层；默认不启用跨单元 LTO。
     native_build = fr.targets.NativeBuildOptions(
         parallel_jobs=2,

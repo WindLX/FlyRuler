@@ -1,3 +1,4 @@
+{% include "runtime/denormal_mode.hpp.jinja2" %}
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include "combined.h"
@@ -15,6 +16,8 @@
 #include <vector>
 
 namespace py = pybind11;
+using DenormalPolicy = flyruler::DenormalPolicy<
+    flyruler::DenormalMode::{{ DENORMAL_MODE }}>;
 
 // The wrapper intentionally exposes the same flat-vector ABI as CompiledModel.
 // Layout meaning remains in the backend artifact's Markdown/manifest; native
@@ -184,39 +187,46 @@ py::tuple continuous_fn_py({% if HAS_RESOURCES|default(false) %}const flyruler::
     double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
     double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
 
+    const DenormalPolicy denormal_policy;
 #ifdef ENABLE_OPENMP
     // Batch rows are independent model instances. Static scheduling keeps a
     // row on one worker for the whole call and selects that worker's CasADi
     // memory slot below.
     omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
-    #pragma omp parallel for schedule(static)
+    #pragma omp parallel
 #endif
-    for (int b = 0; b < BATCH_SIZE; b++) {
-        int tid = 0;
+    {
+        auto denormal_scope = denormal_policy.scoped();
 #ifdef ENABLE_OPENMP
-        tid = omp_get_thread_num();
+        #pragma omp for schedule(static)
 #endif
-        auto& arg = g_continuous_ctx.arg_pool[tid];
-        auto& res = g_continuous_ctx.res_pool[tid];
-        std::fill(arg.begin(), arg.end(), nullptr);
-        std::fill(res.begin(), res.end(), nullptr);
-        arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
-        arg[1] = x_ptr + b * N_X;
-        arg[2] = xd_ptr + b * N_XD;
-        arg[3] = u_ptr + b * N_U;
-        arg[4] = p_ptr + b * N_P;
+        for (int b = 0; b < BATCH_SIZE; b++) {
+            int tid = 0;
+#ifdef ENABLE_OPENMP
+            tid = omp_get_thread_num();
+#endif
+            auto& arg = g_continuous_ctx.arg_pool[tid];
+            auto& res = g_continuous_ctx.res_pool[tid];
+            std::fill(arg.begin(), arg.end(), nullptr);
+            std::fill(res.begin(), res.end(), nullptr);
+            arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+            arg[1] = x_ptr + b * N_X;
+            arg[2] = xd_ptr + b * N_XD;
+            arg[3] = u_ptr + b * N_U;
+            arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-        arg[5] = resources.data();
+            arg[5] = resources.data();
 {% endif %}
-        res[0] = x_dot_ptr + b * N_XDOT;
-        res[1] = xd_next_ptr + b * N_XD;
-        res[2] = y_ptr_out + b * N_Y;
-        res[3] = effects_ptr + b * N_E;
-        continuous_fn(arg.data(), res.data(),
-                      g_continuous_ctx.iw_pool[tid].data(),
-                      g_continuous_ctx.w_pool[tid].data(),
-                      g_continuous_ctx.mem_pool[tid]);
-    }
+            res[0] = x_dot_ptr + b * N_XDOT;
+            res[1] = xd_next_ptr + b * N_XD;
+            res[2] = y_ptr_out + b * N_Y;
+            res[3] = effects_ptr + b * N_E;
+            continuous_fn(arg.data(), res.data(),
+                          g_continuous_ctx.iw_pool[tid].data(),
+                          g_continuous_ctx.w_pool[tid].data(),
+                          g_continuous_ctx.mem_pool[tid]);
+        }
+    } // denormal scope belongs to this worker, not the OpenMP caller
 
     return py::make_tuple(x_dot_arr, xd_next_arr, y_arr, effects_arr);
 }
@@ -245,33 +255,40 @@ py::array_t<double> constrain_fn_py({% if HAS_RESOURCES|default(false) %}const f
     py::array_t<double> out_arr(out_shape);
     double* out_ptr = static_cast<double*>(out_arr.request().ptr);
 
+    const DenormalPolicy denormal_policy;
 #ifdef ENABLE_OPENMP
     omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
-    #pragma omp parallel for schedule(static)
+    #pragma omp parallel
 #endif
-    for (int b = 0; b < BATCH_SIZE; b++) {
-        int tid = 0;
+    {
+        auto denormal_scope = denormal_policy.scoped();
 #ifdef ENABLE_OPENMP
-        tid = omp_get_thread_num();
+        #pragma omp for schedule(static)
 #endif
-        auto& arg = g_constrain_ctx.arg_pool[tid];
-        auto& res = g_constrain_ctx.res_pool[tid];
-        std::fill(arg.begin(), arg.end(), nullptr);
-        std::fill(res.begin(), res.end(), nullptr);
-        arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
-        arg[1] = x_ptr + b * N_X;
-        arg[2] = xd_ptr + b * N_XD;
-        arg[3] = u_ptr + b * N_U;
-        arg[4] = p_ptr + b * N_P;
+        for (int b = 0; b < BATCH_SIZE; b++) {
+            int tid = 0;
+#ifdef ENABLE_OPENMP
+            tid = omp_get_thread_num();
+#endif
+            auto& arg = g_constrain_ctx.arg_pool[tid];
+            auto& res = g_constrain_ctx.res_pool[tid];
+            std::fill(arg.begin(), arg.end(), nullptr);
+            std::fill(res.begin(), res.end(), nullptr);
+            arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+            arg[1] = x_ptr + b * N_X;
+            arg[2] = xd_ptr + b * N_XD;
+            arg[3] = u_ptr + b * N_U;
+            arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-        arg[5] = resources.data();
+            arg[5] = resources.data();
 {% endif %}
-        res[0] = out_ptr + b * N_X;
-        constrain_fn(arg.data(), res.data(),
-                     g_constrain_ctx.iw_pool[tid].data(),
-                     g_constrain_ctx.w_pool[tid].data(),
-                     g_constrain_ctx.mem_pool[tid]);
-    }
+            res[0] = out_ptr + b * N_X;
+            constrain_fn(arg.data(), res.data(),
+                         g_constrain_ctx.iw_pool[tid].data(),
+                         g_constrain_ctx.w_pool[tid].data(),
+                         g_constrain_ctx.mem_pool[tid]);
+        }
+    } // denormal scope belongs to this worker, not the OpenMP caller
 
     return out_arr;
 }
@@ -298,33 +315,40 @@ py::array_t<double> observe_fn_py({% if HAS_RESOURCES|default(false) %}const fly
     py::array_t<double> out_arr(out_shape);
     double* out_ptr = static_cast<double*>(out_arr.request().ptr);
 
+    const DenormalPolicy denormal_policy;
 #ifdef ENABLE_OPENMP
     omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
-    #pragma omp parallel for schedule(static)
+    #pragma omp parallel
 #endif
-    for (int b = 0; b < BATCH_SIZE; b++) {
-        int tid = 0;
+    {
+        auto denormal_scope = denormal_policy.scoped();
 #ifdef ENABLE_OPENMP
-        tid = omp_get_thread_num();
+        #pragma omp for schedule(static)
 #endif
-        auto& arg = g_observe_ctx.arg_pool[tid];
-        auto& res = g_observe_ctx.res_pool[tid];
-        std::fill(arg.begin(), arg.end(), nullptr);
-        std::fill(res.begin(), res.end(), nullptr);
-        arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
-        arg[1] = x_ptr + b * N_X;
-        arg[2] = xd_ptr + b * N_XD;
-        arg[3] = u_ptr + b * N_U;
-        arg[4] = p_ptr + b * N_P;
+        for (int b = 0; b < BATCH_SIZE; b++) {
+            int tid = 0;
+#ifdef ENABLE_OPENMP
+            tid = omp_get_thread_num();
+#endif
+            auto& arg = g_observe_ctx.arg_pool[tid];
+            auto& res = g_observe_ctx.res_pool[tid];
+            std::fill(arg.begin(), arg.end(), nullptr);
+            std::fill(res.begin(), res.end(), nullptr);
+            arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+            arg[1] = x_ptr + b * N_X;
+            arg[2] = xd_ptr + b * N_XD;
+            arg[3] = u_ptr + b * N_U;
+            arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-        arg[5] = resources.data();
+            arg[5] = resources.data();
 {% endif %}
-        res[0] = out_ptr + b * N_Y;
-        observe_fn(arg.data(), res.data(),
-                     g_observe_ctx.iw_pool[tid].data(),
-                     g_observe_ctx.w_pool[tid].data(),
-                     g_observe_ctx.mem_pool[tid]);
-    }
+            res[0] = out_ptr + b * N_Y;
+            observe_fn(arg.data(), res.data(),
+                         g_observe_ctx.iw_pool[tid].data(),
+                         g_observe_ctx.w_pool[tid].data(),
+                         g_observe_ctx.mem_pool[tid]);
+        }
+    } // denormal scope belongs to this worker, not the OpenMP caller
 
     return out_arr;
 }
@@ -370,36 +394,43 @@ py::tuple discrete_fn_py({% if HAS_RESOURCES|default(false) %}const flyruler::Na
     double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
     double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
 
+    const DenormalPolicy denormal_policy;
 #ifdef ENABLE_OPENMP
     omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
-    #pragma omp parallel for schedule(static)
+    #pragma omp parallel
 #endif
-    for (int b = 0; b < BATCH_SIZE; b++) {
-        int tid = 0;
+    {
+        auto denormal_scope = denormal_policy.scoped();
 #ifdef ENABLE_OPENMP
-        tid = omp_get_thread_num();
+        #pragma omp for schedule(static)
 #endif
-        auto& arg = g_discrete_ctx.arg_pool[tid];
-        auto& res = g_discrete_ctx.res_pool[tid];
-        std::fill(arg.begin(), arg.end(), nullptr);
-        std::fill(res.begin(), res.end(), nullptr);
-        arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
-        arg[1] = x_ptr + b * N_X;
-        arg[2] = xd_ptr + b * N_XD;
-        arg[3] = u_ptr + b * N_U;
-        arg[4] = p_ptr + b * N_P;
+        for (int b = 0; b < BATCH_SIZE; b++) {
+            int tid = 0;
+#ifdef ENABLE_OPENMP
+            tid = omp_get_thread_num();
+#endif
+            auto& arg = g_discrete_ctx.arg_pool[tid];
+            auto& res = g_discrete_ctx.res_pool[tid];
+            std::fill(arg.begin(), arg.end(), nullptr);
+            std::fill(res.begin(), res.end(), nullptr);
+            arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+            arg[1] = x_ptr + b * N_X;
+            arg[2] = xd_ptr + b * N_XD;
+            arg[3] = u_ptr + b * N_U;
+            arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-        arg[5] = resources.data();
+            arg[5] = resources.data();
 {% endif %}
-        res[0] = x_next_ptr + b * N_X;
-        res[1] = xd_next_ptr + b * N_XD;
-        res[2] = y_ptr_out + b * N_Y;
-        res[3] = effects_ptr + b * N_E;
-        discrete_fn(arg.data(), res.data(),
-                    g_discrete_ctx.iw_pool[tid].data(),
-                    g_discrete_ctx.w_pool[tid].data(),
-                    g_discrete_ctx.mem_pool[tid]);
-    }
+            res[0] = x_next_ptr + b * N_X;
+            res[1] = xd_next_ptr + b * N_XD;
+            res[2] = y_ptr_out + b * N_Y;
+            res[3] = effects_ptr + b * N_E;
+            discrete_fn(arg.data(), res.data(),
+                        g_discrete_ctx.iw_pool[tid].data(),
+                        g_discrete_ctx.w_pool[tid].data(),
+                        g_discrete_ctx.mem_pool[tid]);
+        }
+    } // denormal scope belongs to this worker, not the OpenMP caller
 
     return py::make_tuple(x_next_arr, xd_next_arr, y_arr, effects_arr);
 }
@@ -432,37 +463,44 @@ py::array_t<double> flow_fn_py({% if HAS_RESOURCES|default(false) %}const flyrul
     py::array_t<double> x_next_arr(x_next_shape);
     double* x_next_ptr = static_cast<double*>(x_next_arr.request().ptr);
 
+    const DenormalPolicy denormal_policy;
 #ifdef ENABLE_OPENMP
     omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
-    #pragma omp parallel for schedule(static)
+    #pragma omp parallel
 #endif
-    for (int b = 0; b < BATCH_SIZE; b++) {
-        int tid = 0;
+    {
+        auto denormal_scope = denormal_policy.scoped();
 #ifdef ENABLE_OPENMP
-        tid = omp_get_thread_num();
+        #pragma omp for schedule(static)
 #endif
-        auto& arg = g_flow_ctx.arg_pool[tid];
-        auto& res = g_flow_ctx.res_pool[tid];
-        std::fill(arg.begin(), arg.end(), nullptr);
-        std::fill(res.begin(), res.end(), nullptr);
-        arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
-        arg[1] = x_ptr + b * N_X;
-        arg[2] = xd_ptr + b * N_XD;
-        arg[3] = u_ptr + b * N_U;
-        arg[4] = p_ptr + b * N_P;
+        for (int b = 0; b < BATCH_SIZE; b++) {
+            int tid = 0;
+#ifdef ENABLE_OPENMP
+            tid = omp_get_thread_num();
+#endif
+            auto& arg = g_flow_ctx.arg_pool[tid];
+            auto& res = g_flow_ctx.res_pool[tid];
+            std::fill(arg.begin(), arg.end(), nullptr);
+            std::fill(res.begin(), res.end(), nullptr);
+            arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+            arg[1] = x_ptr + b * N_X;
+            arg[2] = xd_ptr + b * N_XD;
+            arg[3] = u_ptr + b * N_U;
+            arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-        arg[5] = resources.data();
+            arg[5] = resources.data();
 {% endif %}
-        arg[5] = duration_ptr + b;
+            arg[5] = duration_ptr + b;
 {% if HAS_RESOURCES|default(false) %}
-        arg[6] = resources.data();
+            arg[6] = resources.data();
 {% endif %}
-        res[0] = x_next_ptr + b * N_X;
-        {{ FLOW_NAME }}(arg.data(), res.data(),
-                        g_flow_ctx.iw_pool[tid].data(),
-                        g_flow_ctx.w_pool[tid].data(),
-                        g_flow_ctx.mem_pool[tid]);
-    }
+            res[0] = x_next_ptr + b * N_X;
+            {{ FLOW_NAME }}(arg.data(), res.data(),
+                            g_flow_ctx.iw_pool[tid].data(),
+                            g_flow_ctx.w_pool[tid].data(),
+                            g_flow_ctx.mem_pool[tid]);
+        }
+    } // denormal scope belongs to this worker, not the OpenMP caller
 
     return x_next_arr;
 }
@@ -474,6 +512,9 @@ py::array_t<double> flow_fn_py({% if HAS_RESOURCES|default(false) %}const flyrul
 PYBIND11_MODULE({{ MODULE_NAME }}, m) {
     m.doc() = "Native compiled model functions for FlyRuler";
 
+    // Capability validation only; never change the importer's FP environment.
+    const DenormalPolicy validation;
+    (void)validation;
     init_functions();
 
     // Export the complete flat ABI so callers using only the extension can

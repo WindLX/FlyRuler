@@ -19,7 +19,7 @@
 | --- | --- |
 | [声明上下文与实例构建](core/07-declaration-build.md) | 函数执行时写进哪个 builder，配置与实例路径何时固定 |
 | [检查、布局与执行计划](core/08-plan-pipeline.md) | IR 如何成为路由、向量布局、调度与执行切片 |
-| [后端 lowering 与生成链](core/09-backend-lowering.md) | Backend、RuntimeOps、生成器与 target 各承担什么 |
+| [后端 lowering 与生成链](core/09-backend-lowering.md) | Backend、RuntimeOps、生成器、target 与线程浮点作用域各承担什么 |
 | [变量视图与运行 ABI](core/10-runtime-abi.md) | 路径如何映射数组，矩阵、批量和步进时序怎样保持一致 |
 | [产物与缓存生命周期](core/11-artifact-lifecycle.md) | system/plan/program 内容键、恢复、归档与资源如何关联 |
 | [诊断与开发验证](core/12-diagnostics-verification.md) | 从错误阶段选源码入口和回归，区分缓存与数值问题 |

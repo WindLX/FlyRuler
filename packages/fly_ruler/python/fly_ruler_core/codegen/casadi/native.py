@@ -128,6 +128,7 @@ def generate_native_code(
         "resource_abi_version": 1 if resource_plan is not None else 0,
         "observe_available": function_set.observe is not None,
         "resource_mode": target.resource_mode,
+        "denormal_mode": target.denormal_mode,
         "target": native_target_name(target),
         "n_x": spaces["x"].total_size,
         "n_xdot": spaces["xdot"].total_size,
@@ -146,12 +147,13 @@ def generate_native_code(
         json.dumps(dimensions, indent=2), encoding="utf-8"
     )
     templates = Environment(
-        loader=FileSystemLoader(_NATIVE_TEMPLATE_DIR),
+        loader=FileSystemLoader(_NATIVE_TEMPLATE_DIR.parent),
         undefined=StrictUndefined,
         autoescape=False,
         keep_trailing_newline=True,
     )
     values = {
+        "DENORMAL_MODE": target.denormal_mode,
         "HAS_RESOURCES": resource_plan is not None,
         "MODULE_NAME": module_name,
         "N_X": spaces["x"].total_size,
@@ -170,11 +172,11 @@ def generate_native_code(
         "FLOW_NAME": function_set.flow.name() if function_set.flow is not None else "",
     }
     (output_dir / "wrapper.cpp").write_text(
-        templates.get_template("wrapper.cpp.jinja2").render(**values),
+        templates.get_template("native_python/wrapper.cpp.jinja2").render(**values),
         encoding="utf-8",
     )
     (output_dir / "CMakeLists.txt").write_text(
-        templates.get_template("CMakeLists.txt.jinja2").render(
+        templates.get_template("native_python/CMakeLists.txt.jinja2").render(
             C_SOURCES=unit_plan.sources,
             MODULE_NAME=module_name,
             BUILD_TYPE=build_type,

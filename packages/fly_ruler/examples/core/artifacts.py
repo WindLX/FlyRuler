@@ -78,7 +78,10 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     cpp_dir = output / "cpp-project"
     # #region 05-codegen-1
     # CppTarget 生成独立 CMake 工程，project_name 决定工程与目标名。
-    cpp_target = fr.targets.CppTarget(project_name="rate_controller")
+    # inherit 不设置线程浮点模式；需要 FTZ/DAZ 的 x86_64 应显式改为 flush_to_zero。
+    cpp_target = fr.targets.CppTarget(
+        project_name="rate_controller", denormal_mode="inherit"
+    )
     assert cpp_target.resource_mode == "external_npz"
     cpp = compiler.export(
         model,
@@ -118,7 +121,9 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     # #region 05-codegen-2
     # Px4Target 额外要求 module_name，生成可放进 EXTERNAL_MODULES_LOCATION 的模块。
     px4_target = fr.targets.Px4Target(
-        project_name="rate_controller_px4", module_name="rate_controller"
+        project_name="rate_controller_px4",
+        module_name="rate_controller",
+        denormal_mode="inherit",  # PX4 当前只允许 inherit。
     )
     assert px4_target.resource_mode == "embedded"
     px4 = compiler.export(

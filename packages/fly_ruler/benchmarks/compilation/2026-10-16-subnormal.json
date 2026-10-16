@@ -1,0 +1,258 @@
+{
+  "source": "packages/fly_ruler/examples/core/subnormal.py",
+  "date": "2026-10-16",
+  "platform": "Linux-7.2.9-arch1-1-x86_64-with-glibc2.44",
+  "cpu": "Intel Core i9-14900K",
+  "cpu_affinity": [
+    8,
+    10
+  ],
+  "host_exclusive": false,
+  "compiler": "c++ (GCC) 16.2.1 20260810",
+  "cmake": "cmake version 4.4.4",
+  "python": "3.12.11",
+  "dtype": "float64",
+  "seed": 223,
+  "configuration": {
+    "states": 64,
+    "dense_loads": 32,
+    "dt_seconds": 0.01,
+    "resource_mode": "external_npz",
+    "build_type": "Release",
+    "batch_size": 4,
+    "openmp_threads": 2
+  },
+  "measurement": {
+    "entry": "discrete_fn",
+    "unit": "microseconds per complete call (not per batch row)",
+    "warmup_each_snapshot": 50,
+    "alternating_rounds": 5,
+    "calls_per_snapshot_per_round": 300,
+    "snapshots": "normal z=0.01 and fixed late z=linspace(1,2,64)*1e-310; neutral u=0; no live state advancement",
+    "scope": "Python/native synthetic kernel, not server throughput",
+    "concurrency": "No concurrent tests or benchmarks from this task; shared host, other user processes not stopped"
+  },
+  "cases": {
+    "native-inherit": {
+      "probe": [
+        0.009999999999999969,
+        1.1125369292536007e-308,
+        -0.0,
+        -1e-310,
+        4.0
+      ],
+      "benchmark": {
+        "normal_us": [
+          4.5177700000000005,
+          4.8153999999999995,
+          4.280513333333333,
+          4.349443333333333,
+          4.790233333333334
+        ],
+        "subnormal_us": [
+          55.97475333333333,
+          54.72079,
+          53.89557333333333,
+          54.741123333333334,
+          54.24255
+        ]
+      },
+      "batch_size": null,
+      "backend_package": "casadi",
+      "backend_version": "3.8.1",
+      "release_flags": [
+        "CMAKE_CXX_FLAGS_RELEASE:STRING=-O3 -DNDEBUG",
+        "CMAKE_C_FLAGS_RELEASE:STRING=-O3 -DNDEBUG"
+      ]
+    },
+    "native-flush_to_zero": {
+      "probe": [
+        0.0,
+        0.0,
+        -0.0,
+        -0.0,
+        4.0
+      ],
+      "benchmark": {
+        "normal_us": [
+          4.446756666666667,
+          4.39704,
+          4.402403333333334,
+          4.45026,
+          4.4136066666666665
+        ],
+        "subnormal_us": [
+          4.377033333333333,
+          4.5765866666666675,
+          4.396776666666667,
+          4.447096666666666,
+          4.396116666666667
+        ]
+      },
+      "batch_size": null,
+      "backend_package": "casadi",
+      "backend_version": "3.8.1",
+      "release_flags": [
+        "CMAKE_CXX_FLAGS_RELEASE:STRING=-O3 -DNDEBUG",
+        "CMAKE_C_FLAGS_RELEASE:STRING=-O3 -DNDEBUG"
+      ]
+    },
+    "native-batch-inherit": {
+      "probe": [
+        [
+          0.009999999999999969,
+          1.1125369292536007e-308,
+          -0.0,
+          -1e-310,
+          4.0
+        ],
+        [
+          0.009999999999999969,
+          1.1125369292536007e-308,
+          -0.0,
+          -1e-310,
+          4.0
+        ],
+        [
+          0.009999999999999969,
+          1.1125369292536007e-308,
+          -0.0,
+          -1e-310,
+          4.0
+        ],
+        [
+          0.009999999999999969,
+          1.1125369292536007e-308,
+          -0.0,
+          -1e-310,
+          4.0
+        ]
+      ],
+      "benchmark": {
+        "normal_us": [
+          15.486883333333333,
+          14.197303333333334,
+          15.015153333333334,
+          15.22211,
+          14.175816666666668
+        ],
+        "subnormal_us": [
+          114.84182000000001,
+          117.37941000000001,
+          113.26661999999999,
+          114.86040333333334,
+          117.48322
+        ]
+      },
+      "batch_size": 4,
+      "backend_package": "casadi",
+      "backend_version": "3.8.1",
+      "release_flags": [
+        "CMAKE_CXX_FLAGS_RELEASE:STRING=-O3 -DNDEBUG",
+        "CMAKE_C_FLAGS_RELEASE:STRING=-O3 -DNDEBUG"
+      ]
+    },
+    "native-batch-flush_to_zero": {
+      "probe": [
+        [
+          0.0,
+          0.0,
+          -0.0,
+          -0.0,
+          4.0
+        ],
+        [
+          0.0,
+          0.0,
+          -0.0,
+          -0.0,
+          4.0
+        ],
+        [
+          0.0,
+          0.0,
+          -0.0,
+          -0.0,
+          4.0
+        ],
+        [
+          0.0,
+          0.0,
+          -0.0,
+          -0.0,
+          4.0
+        ]
+      ],
+      "benchmark": {
+        "normal_us": [
+          16.792830000000002,
+          15.174209999999999,
+          15.954406666666666,
+          19.066933333333335,
+          14.6324
+        ],
+        "subnormal_us": [
+          16.739656666666665,
+          14.585883333333333,
+          38.757223333333336,
+          15.224406666666665,
+          17.41942333333333
+        ]
+      },
+      "batch_size": 4,
+      "backend_package": "casadi",
+      "backend_version": "3.8.1",
+      "release_flags": [
+        "CMAKE_CXX_FLAGS_RELEASE:STRING=-O3 -DNDEBUG",
+        "CMAKE_C_FLAGS_RELEASE:STRING=-O3 -DNDEBUG"
+      ]
+    }
+  },
+  "other_backends_cpu": {
+    "torch": {
+      "probe": [
+        0.009999999999999969,
+        1.1125369292536007e-308,
+        -0.0,
+        -1e-310,
+        4.0
+      ],
+      "backend_package": "torch",
+      "backend_version": "2.14.1+cpu"
+    },
+    "jax": {
+      "probe": [
+        0.0,
+        0.0,
+        -0.0,
+        -0.0,
+        4.0
+      ],
+      "backend_package": "jax",
+      "backend_version": "0.11.2"
+    },
+    "casadi": {
+      "probe": [
+        0.009999999999999969,
+        1.1125369292536007e-308,
+        -0.0,
+        -1e-310,
+        4.0
+      ],
+      "backend_package": "casadi",
+      "backend_version": "3.8.1"
+    },
+    "numpy": {
+      "probe": [
+        0.009999999999999969,
+        1.1125369292536007e-308,
+        -0.0,
+        -1e-310,
+        4.0
+      ],
+      "backend_package": "numpy",
+      "backend_version": "2.5.3"
+    }
+  },
+  "full_reports": "build/im223-linux-20261016"
+}

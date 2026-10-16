@@ -29,7 +29,7 @@
 | `CppTarget(project_name=...)` | 导出可独立编译的 C++ 工程（CMake） |
 | `Px4Target(project_name=..., module_name=...)` | 导出 PX4 外部模块 |
 
-目标决定**产物形态**，后端决定**数值语义**。`compiler.convert(model, target=NativeTarget(...))` 可以从已有 CasADi 模型直接转出 native 模型，不必重走声明期。
+后端负责数学表达式的 lowering；目标决定**产物形态与执行策略**。native/C++ 的 `denormal_mode` 默认 `"inherit"`，显式 `"flush_to_zero"` 在实际执行线程内临时启用 FTZ/DAZ；不改模型表达式。作用域和平台能力见[线程作用域的 subnormal 策略](09-backend-lowering.md#线程作用域的-subnormal-策略)。`compiler.convert(model, target=NativeTarget(...))` 可以从已有 CasADi 模型直接转出 native 模型，不必重走声明期。
 
 ## 代码生成目录
 
@@ -75,7 +75,7 @@ Rust 计划里带着八个依赖切片：`full`、`continuous`、`dynamics`、`t
 - **dt**：进产物键，也进 `model.dt`；改 dt 会重建产物。
 - **JAX 进程级设置**：平台、预分配与 64 位开关在 `jax_runtime.py`（`fr.configure_jax_runtime`），必须在编译前确定——它不进产物键，但会改变生成代码的行为。
 - **Torch 设备与精度**：`TorchTarget` 的 `device`、`dtype` 通过 `Backend.options` 进产物键，只作用于该模型；加载产物时请求的 device/dtype 必须与保存时一致，否则在加载边界拒绝。
-- **native 构建参数**：`build_type`、`batch_size`、`num_threads` 及 `NativeBuildOptions` 的生成器、CMake defines、工具链和环境 flags 参与 native 身份；`parallel_jobs`、`verbose` 只影响调度与日志，不参与内容键。
+- **native 构建参数**：`build_type`、`batch_size`、`num_threads`、`denormal_mode` 及 `NativeBuildOptions` 的生成器、CMake defines、工具链和环境 flags 参与 native 身份；`parallel_jobs`、`verbose` 只影响调度与日志，不参与内容键。
 
 ## 缓存的边界
 

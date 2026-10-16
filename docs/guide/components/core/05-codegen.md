@@ -2,7 +2,7 @@
 
 除了在 Python 进程里直接跑的 NumPy / CasADi / JAX / PyTorch 后端，core 还能把同一个模型变成别的形态：编译成本机 native 扩展在 Python 里按批调用，或者导出成一个能独立构建的 C++ 工程与 PX4 模块。这一章讲这三条出口，以及生成器在导出时读到的那些元数据。
 
-对应示例：`packages/fly_ruler/examples/core/native.py`（native 与固定批量）与 `packages/fly_ruler/examples/core/artifacts.py`（C++ / PX4 导出、能力错误）。
+对应示例：`packages/fly_ruler/examples/core/native.py`（native 与固定批量）与 `packages/fly_ruler/examples/core/artifacts.py`（C++ / PX4 导出、能力错误），以及 `packages/fly_ruler/examples/core/subnormal.py`（浮点策略、归档恢复与后端对照）。
 
 ## 最小可运行：native 扩展
 
@@ -81,6 +81,29 @@ native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
 显式 CMake 变量、生成器、C/C++ 工具身份、编译/链接 flags 等环境输入，以及 toolchain 文件本身的内容摘要进入 native 缓存键。并发数与日志详细程度不区分产物。toolchain 路径相对调用方当前目录解析；若它继续包含其他文件，修改那些间接依赖后使用 `cache_policy="rebuild"`。`Compiler.load()` 恢复已有二进制，不根据构建选项重编译。
 
 `CMAKE_ARGS`、preset 和任意 build-tool 命令参数没有公开入口。
+
+## Subnormal 浮点执行策略
+
+长时间衰减的状态可能进入 float64 的 subnormal 区间（绝对值小于约 $2.225\times10^{-308}$）。部分 CPU 的这些运算明显慢于普通数值；这属于执行线程的浮点环境，不是 CasADi 生成 C 代码独有的问题。
+
+`NativeTarget`、`NativeBatchTarget` 和 `CppTarget` 提供 `denormal_mode`，默认 `"inherit"`：不读写线程浮点控制寄存器，保持调用环境。显式选择 `"flush_to_zero"` 会在每次数值调用内启用输入 DAZ 与结果 FTZ；调用结束恢复原来的这两项设置，保留运算新增的 sticky 异常标志、舍入方式和异常屏蔽设置。batch 在每个实际 OpenMP worker 内应用并恢复；没有 OpenMP 时在串行执行线程内应用。
+
+<<< @/../packages/fly_ruler/examples/core/subnormal.py#denormal-mode
+
+独立工程使用 `CppTarget(denormal_mode="flush_to_zero")`。首版适配 x86_64 的 SSE2/MXCSR，要求 CPU 同时支持 FTZ 与 DAZ；不支持的显式策略报错，不静默降级。`Px4Target` 当前只接受 `"inherit"`。模式与 `resource_mode` 独立，进入缓存身份和产物元数据；加载非默认归档时须传入相同模式的 target。缺失该字段的旧归档按 `"inherit"` 恢复。
+
+**flush 会改变数值结果。** 例如 `1e-310 * 1e308` 在保留 subnormal 的环境中约为 `0.01`，启用 DAZ 后为零。它不修改 ODE、积分器或状态存储，不用阈值清洗数组，也不开启 fast-math。AD 仍对应声明的数学表达式；普通数值域的导数不变，但不能将截断边界附近的机器执行当作光滑实数函数。
+
+NumPy、CasADi、JAX 和 Torch 不提供这个作用域配置；它们受当前 CPU 线程、编译器或设备自己的浮点规则影响，不能把 `inherit` 理解成跨后端强制保留 subnormal。用同一合成探针检查实际环境：
+
+```bash
+uv run python packages/fly_ruler/examples/core/subnormal.py --backend numpy --output /tmp/subnormal-numpy
+uv run python packages/fly_ruler/examples/core/subnormal.py --backend native --denormal-mode flush_to_zero --benchmark --output /tmp/subnormal-native
+```
+
+native 模式的示例还会保存归档，并用同一 target 加载、对拍结果。
+
+`--backend` 还接受 `casadi`、`jax`、`torch` 和 `native-batch`。报告保存五个数值入口的结果及位表示；基准交替测量同一核的普通与晚期 subnormal 快照，保存完整时间系列。先用代表性的模型与精度指标判断是否启用，再测实际应用性能，不以合成速度比代替服务验收。
 
 ## 多编译单元与源码归档
 
@@ -206,7 +229,7 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 
 ## 这一章用到的 API
 
-- [后端与目标](/api/core/targets)：`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget`、`CppTarget`、`Px4Target`
+- [后端与目标](/api/core/targets)：`DenormalMode`、`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget`、`CppTarget`、`Px4Target`
 - [编译产物](/api/core/artifacts/index)：`save`、`inspect`、`load`、`export` 与 artifact 元数据
 - [代码生成接口](/api/core/codegen/index)：`BackendProgram`、`ResourceMap`、`BackendCapabilityError`
 - [运行期与变量视图](/api/core/runtime/index)：`NativeModel`、`BatchModel`、`BatchVariableView`

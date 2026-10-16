@@ -190,14 +190,15 @@ def test_native_batch_flow_rejects_broadcast_time_and_flat_duration(
 def test_native_wrapper_renders_flow_context_and_row_time_selection() -> None:
     """包装模板在存在流时独立上下文，并按行选取起点时间。"""
     environment = Environment(
-        loader=FileSystemLoader(_NATIVE_TEMPLATES),
+        loader=FileSystemLoader(_NATIVE_TEMPLATES.parent),
         undefined=StrictUndefined,
         autoescape=False,
         keep_trailing_newline=True,
     )
-    template = environment.get_template("wrapper.cpp.jinja2")
+    template = environment.get_template("native_python/wrapper.cpp.jinja2")
     values = {
         "MODULE_NAME": "_fly_ruler_native_flow",
+        "DENORMAL_MODE": "inherit",
         "N_X": 1,
         "N_XDOT": 1,
         "N_XD": 1,
@@ -646,14 +647,15 @@ def test_native_batch_step_reads_per_row_time(native_batch: fr.BatchModel) -> No
 def test_native_wrapper_selects_row_time_for_all_step_functions() -> None:
     """包装模板对连续、离散、约束与流都按缓冲长度选取逐行起点。"""
     environment = Environment(
-        loader=FileSystemLoader(_NATIVE_TEMPLATES),
+        loader=FileSystemLoader(_NATIVE_TEMPLATES.parent),
         undefined=StrictUndefined,
         autoescape=False,
         keep_trailing_newline=True,
     )
-    template = environment.get_template("wrapper.cpp.jinja2")
+    template = environment.get_template("native_python/wrapper.cpp.jinja2")
     values = {
         "MODULE_NAME": "_fly_ruler_native_flow",
+        "DENORMAL_MODE": "inherit",
         "N_X": 1,
         "N_XDOT": 1,
         "N_XD": 1,

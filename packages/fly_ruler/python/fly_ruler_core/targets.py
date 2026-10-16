@@ -8,6 +8,15 @@ from typing import Literal, TypeVar
 
 from .backend_spec import Backend
 
+type DenormalMode = Literal["inherit", "flush_to_zero"]
+"""subnormal执行策略：继承线程环境，或在支持的目标上作用域内清零。"""
+
+
+def _validate_denormal_mode(mode: DenormalMode) -> None:
+    if mode not in ("inherit", "flush_to_zero"):
+        raise ValueError(f"Unsupported denormal mode: {mode!r}")
+
+
 ArrayT = TypeVar("ArrayT")
 
 
@@ -108,6 +117,7 @@ class NativeTarget:
     Args:
         build_type: CMake 构建类型，默认为 `"Release"`。
         build: CMake 配置与构建选项，默认沿用本机环境。
+        denormal_mode: inherit保留执行线程环境；flush_to_zero临时启用FTZ/DAZ。
         resource_mode: external_npz 由 C++ 初始化加载；embedded 只读链接。
     """
 
@@ -118,7 +128,11 @@ class NativeTarget:
     resource_mode: Literal["external_npz", "embedded"] = "external_npz"
     """固定只读资源的部署方式。"""
 
+    denormal_mode: DenormalMode = "inherit"
+    """subnormal算术策略；不改变模型表达式，不影响其他backend。"""
+
     def __post_init__(self) -> None:
+        _validate_denormal_mode(self.denormal_mode)
         if self.resource_mode not in ("external_npz", "embedded"):
             raise ValueError(
                 f"Unsupported native resource mode: {self.resource_mode!r}"
@@ -136,6 +150,7 @@ class NativeBatchTarget:
         num_threads: OpenMP 工作线程数；`None` 使用构建器的默认值。
         build_type: CMake 构建类型，默认为 `"Release"`。
         build: CMake 配置与构建选项，默认沿用本机环境。
+        denormal_mode: inherit保留执行线程环境；flush_to_zero临时启用FTZ/DAZ。
         resource_mode: external_npz 由 C++ 初始化加载；embedded 只读链接。
     """
 
@@ -150,7 +165,11 @@ class NativeBatchTarget:
     resource_mode: Literal["external_npz", "embedded"] = "external_npz"
     """固定只读资源的部署方式；batch共享不可变资源。"""
 
+    denormal_mode: DenormalMode = "inherit"
+    """subnormal算术策略；不改变模型表达式，不影响其他backend。"""
+
     def __post_init__(self) -> None:
+        _validate_denormal_mode(self.denormal_mode)
         if self.resource_mode not in ("external_npz", "embedded"):
             raise ValueError(
                 f"Unsupported native resource mode: {self.resource_mode!r}"
@@ -169,6 +188,7 @@ class CppTarget:
 
     Args:
         project_name: 生成工程使用的项目名，默认为 `"flyruler_model"`。
+        denormal_mode: inherit保留执行线程环境；flush_to_zero临时启用FTZ/DAZ。
         resource_mode: external_npz（默认）或 embedded，数学与公开调用相同。
     """
 
@@ -177,7 +197,11 @@ class CppTarget:
     resource_mode: Literal["external_npz", "embedded"] = "external_npz"
     """固定只读资源的部署方式。"""
 
+    denormal_mode: DenormalMode = "inherit"
+    """subnormal算术策略；不改变模型表达式，不影响其他backend。"""
+
     def __post_init__(self) -> None:
+        _validate_denormal_mode(self.denormal_mode)
         if self.resource_mode not in ("external_npz", "embedded"):
             raise ValueError(f"Unsupported C++ resource mode: {self.resource_mode!r}")
 
@@ -189,6 +213,7 @@ class Px4Target:
     Args:
         project_name: 工程目录名称，默认为 `"flyruler_model"`。
         module_name: PX4 模块标识，默认为 `"flyruler_model"`。
+        denormal_mode: 当前只支持inherit，保留执行线程浮点环境。
         resource_mode: 默认 embedded；external_npz 需要文件系统及加载依赖。
     """
 
@@ -199,7 +224,13 @@ class Px4Target:
     resource_mode: Literal["external_npz", "embedded"] = "embedded"
     """默认直接链接固定资源；外置模式需目标文件系统支持。"""
 
+    denormal_mode: DenormalMode = "inherit"
+    """PX4当前只接受inherit，不修改执行线程的浮点环境。"""
+
     def __post_init__(self) -> None:
+        _validate_denormal_mode(self.denormal_mode)
+        if self.denormal_mode != "inherit":
+            raise ValueError("PX4 currently supports only denormal_mode='inherit'.")
         if self.resource_mode not in ("external_npz", "embedded"):
             raise ValueError(f"Unsupported PX4 resource mode: {self.resource_mode!r}")
 
@@ -222,6 +253,7 @@ __all__ = [
     "casadi",
     "PythonTarget",
     "NativeBuildOptions",
+    "DenormalMode",
     "NativeTarget",
     "NativeBatchTarget",
     "CppTarget",
