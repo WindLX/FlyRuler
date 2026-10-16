@@ -9,6 +9,7 @@ import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core._core import PyCompiler
+from fly_ruler_core.payloads import PAYLOADS
 from fly_ruler_std.blocks.physics import (
     GroundContact,
     GroundContactConfig,
@@ -116,7 +117,9 @@ def test_ground_plane_parameter_path_and_layout_are_stable(ground_down: float) -
     assert interface.type_id == "Root.params"
     assert set(interface.params) == {"ground_down"}
     assert set(interface.outputs) == {"value"}
-    assert plan.param_defaults == {"Root.params::ground_down": [ground_down]}
+    assert PAYLOADS.for_json(plan.param_defaults, mode="inline") == {
+        "Root.params::ground_down": [ground_down]
+    }
     assert plan.p_plan is not None
     assert plan.p_plan.names == ["ground_down"]
     assert plan.p_plan.refs[0].path == "Root.params::ground_down"

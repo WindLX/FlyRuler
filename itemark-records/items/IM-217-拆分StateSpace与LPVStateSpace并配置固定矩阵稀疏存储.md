@@ -4,8 +4,8 @@ kind: work
 group: std
 title: 拆分StateSpace与LPVStateSpace并配置固定矩阵稀疏存储
 status: done
-completion_note: 完成四个 cfg-only 连续/离散状态空间 Block、x_out 与外部状态反馈调度，清理旧公开 helper/回调并同步测试、全部相关示例和正式文档。相关验证通过；全 std 的两处 GroundContact 旧 payload 断言失败已定位并明确留给 core 变更所属工作。
-completion_evidence: packages/fly_ruler/python/fly_ruler_std/blocks/{continous,discrete}/{state_space,lpv_state_space}.py；tests/std/blocks/test_{state_space,discrete_state_space,state_space_outputs}.py 共91项通过，完整std为336通过/2项GroundContact失败；教学示例合并57通过/3跳过；check-packages/check-models/check-toolkit/check-docs退出0；最终check-docs和_test-docs-runtime退出0，27个文档示例全部通过；examples/std/{continuous,discrete_state_space}.py及docs/guide、docs/dev、docs/api/std同步。
+completion_note: 完成四个 cfg-only 连续/离散状态空间 Block、x_out 与外部状态反馈调度，清理旧公开 helper/回调并同步测试、示例和正式文档。续修 GroundContact 的旧参数存储断言，完整 std 测试全部通过。
+completion_evidence: 状态空间实现与91项回归见 packages/fly_ruler/python/fly_ruler_std/blocks/{continous,discrete}/{state_space,lpv_state_space}.py 和 tests/std/blocks/test_{state_space,discrete_state_space,state_space_outputs}.py；完整 std：JAX_PLATFORMS=cpu JAX_ENABLE_X64=true uv run --no-sync pytest packages/fly_ruler/tests/std -o addopts= -q，338 passed、1项CasADi FutureWarning，耗时131.64s；GroundContact窄测10项通过，ruff检查/格式检查通过；此前教学示例57通过/3跳过、四组根静态门禁和文档运行验证通过，27个文档示例全部通过。
 ---
 
 ## 目标
@@ -61,7 +61,7 @@ ZOH 由调用者在外部使用既有 c2d 准备；采样周期须与运行方�
 
 ## 当前下一步
 
-本项实现与相关验证完成，按用户授权提交相关路径，不推送。后续若执行全 std 绿色门禁，需由 core 参数 payload 改动所属工作同步 test_ground_contact.py:119 的两处旧格式断言；不影响本项91项状态空间回归结果。
+本项及 GroundContact 参数存储断言续修已完成，完整 std 338 项通过。按用户授权提交测试与本记录，不推送。
 
 ## 进展
 
@@ -74,3 +74,5 @@ ZOH 由调用者在外部使用既有 c2d 准备；采样周期须与运行方�
 - 2026-10-16：最终结果：SS/LPV专属50项回归、其余std245项合并证据通过，旧rotation的32位有限差分失败以标准JAX x64环境定点3项通过解除；不改rotation代码。四组根静态门禁、最终check-docs/API漂移通过；文档26单测、23页图示、26个真实教学源通过。旧接口在std实现/示例/正式文档已清空，保留删除契约测试和历史进展。未运行全量core、四模型数值回归及显式C++/PX4示例；无新性能加速宣称。
 2026-10-16：按最终要求完成连续/离散四个 cfg-only Block，全部输出 x_out，删除公开 lpv_state_space 和 scheduling 接口；补充外部 rho(x_out) 自定义 Block 示例与回归。三份状态空间测试共 91 项在全 std 运行中通过，其中 x_out 的 22 项覆盖 NumPy/CasADi/JAX/native、单位、连续端点/离散旧状态及外部状态反馈。全 std 338 项中 336 通过、2 失败，均为 test_ground_contact.py:119 对 plan.param_defaults 仍断言旧列表格式；当前 core 已改为 inline_array payload，此项与本单状态空间改动无关，不在本单修改。教学示例首轮 56 通过/3 跳过/1 失败，唯一失败是新离散脚本产物目录未遵循 backend/artifacts 约定，修正后该脚本两项进程测试通过，全部示例合并证据 57 通过/3 跳过。根 check-packages/check-models/check-toolkit/check-docs 退出 0；文档运行验证退出 0，27 个教学脚本全部通过，图示与文档工具单测通过。最后清理共享 LPV 状态名称注释与开发文档骨架的过时 data 字样，重新生成 API 并复验文档门禁。
 2026-10-16：最终 API 已按共享配置修正状态名称注释并重新生成，开发文档骨架补齐 x_out；最终 check-docs 退出0。已审核提交路径，排除其他会话 core/native、基准和发布改动。
+2026-10-16：用户授权继续修复并提交 GroundContact 的两处测试断言。当前工作区已有对应改动：使用 PAYLOADS.for_json(plan.param_defaults, mode="inline") 还原数值后比较，保持参数路径/布局/单位断言。原因是 core 的 fr.param 声明改由 PAYLOADS.externalize 包装默认数组，小数组为 inline_array、大数组可为 external_array；直接比较旧列表会失败，而参数数值契约未改变。沿用现有修改，GroundContact 全部10项已通过，开始完整 std 回归。
+2026-10-16：完整 std 回归结束：338 passed, 1 warning in 131.64s，退出0；唯一警告来自 CasADi NumPy 兼容行为的 FutureWarning。GroundContact 两个参数化用例先展开 payload 再比较原默认数值，参数路径、布局、单位断言保持；ruff check 与 format --check 通过。此前两项失败已解除，提交仅包含该测试文件及本记录。
