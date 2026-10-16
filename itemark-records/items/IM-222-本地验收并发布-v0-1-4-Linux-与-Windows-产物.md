@@ -3,9 +3,9 @@ id: IM-222
 kind: work
 group: workspace
 title: 本地验收并发布 v0.1.4 Linux 与 Windows 产物
-status: blocked
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 完整本地pre-commit、Linux/Windows最终包和工具验收通过；发行提交与v0.1.4标签已推送，GitHub Release七资产及PyPI两wheel/sdist均正式发布。PyPI使用用户确认的Twine/.pypirc凭据，公开索引全新安装、主线10步和Recorder→Loader通过；排除项保持，未运行GitHub Actions。
+completion_evidence: https://pypi.org/project/fly-ruler/0.1.4/；https://github.com/WindLX/FlyRuler/releases/tag/v0.1.4；tag提交3bcedd2；完整pre-commit 1685通过/51显式跳过、231 Rust及四模型/工具/文档门禁；最终包与公开安装报告packages/fly_ruler/build/release-v014/evidence/；Windows非致命off临时DLL清理告警另跟踪IM-224。
 ---
 
 ## 目标
@@ -21,7 +21,7 @@ completion_evidence: ''
 
 ## 当前下一步
 
-GitHub Release与v0.1.4标签已发布，所有范围内更改已提交；仅PyPI受403认证阻塞。用户需确认凭据配置给uv还是Twine，或在本机修正有效上传凭据后通知；由本聊天使用获确认的官方工具上传同一冻结候选中的两wheel与sdist。成功后从PyPI全新安装核对并关闭本单；不要重指tag或重复GitHub资产发布。
+本轮发布已完成。v0.1.4标签固定在3bcedd2，GitHub Release七资产与PyPI三文件均已核对；不移动tag、不重复上传。后续独立事项：IM-224处理Windows off临时DLL清理，IM-223保留显式subnormal策略设计，IM-215仍待PX4实机；本次不实施这些后续功能。
 
 ## 进展
 
@@ -35,3 +35,4 @@ GitHub Release与v0.1.4标签已发布，所有范围内更改已提交；仅PyP
 - 2026-10-16：发行准备提交3bcedd2及精确v0.1.4标签已推送origin/main；按本轮授权[skip ci]且版本tag过滤，gh run list精确提交无远程执行。uv publish使用本机配置向PyPI上传时被403 Invalid or non-existent authentication information拒绝，版本端点仍需核对；未把日志中的Uploaded进度字样当作成功。已向用户确认凭据配置工具，不读取或输出secret。GitHub Release独立资产上传继续，PyPI尚未完成。
 - 2026-10-16：补验最终重建wheel的MSVC scalar/batch×external_npz/embedded四组合均通过，含observe及删除源缓存后的新进程恢复，报告已归入本地evidence/windows/native-resources.json；Windows VM正常停机保存。GitHub仓为private，Release资产按仓库访问权限分发，不改变可见性；当前CLI仍在上传最后两个Linux工具包。PyPI版本端点404，等待用户确认正确的本地凭据配置机制以解决403。
 - 2026-10-16：GitHub Release已正式发布：https://github.com/WindLX/FlyRuler/releases/tag/v0.1.4 ，tag冻结在3bcedd2。服务端7件资产的名称/字节数与本地候选逐一匹配，未包含ROS2/Studio/FLEXOP或安装脚本。经gh从实际Release下载Linux wheel，在全新CPython3.12环境安装，导入来自site-packages，主线10步与Recorder→Loader验收通过（evidence/github-install）。仓库private，资产遵循既有访问权限。PyPI端点仍404，本机uv上传被403认证拒绝，未发布PyPI；等待用户确认本地凭据应由uv还是Twine读取，不通过其他工具试绕过拒绝。Windows VM已正常停机、存储保留。
+- 2026-10-16：用户确认凭据位于.pypirc/Twine后，使用Twine官方客户端直接读取配置上传，两wheel与sdist全部成功；未读取或输出token。PyPI版本API经索引刷新返回0.1.4，3件文件名称及字节数与本地冻结候选完全匹配，版本页https://pypi.org/project/fly-ruler/0.1.4/。从https://pypi.org/simple在全新CPython3.12环境安装明确版本fly-ruler==0.1.4，确认导入来自site-packages，主线10步及Recorder→Loader对拍通过，29模板齐全。证据packages/fly_ruler/build/release-v014/evidence/{pypi-release.json,pypi-install/}，上传日志/tmp/flyruler-v014-twine-upload.log。GitHub Release既有7资产及v0.1.4标签保留，不重复上传或移动tag。RELEASING.md同步uv与Twine各自凭据配置入口；仅文档/记录变化，复用完整pre-commit与最终包验收证据。

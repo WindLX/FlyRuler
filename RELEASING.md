@@ -82,7 +82,7 @@ Linux 候选的隔离安装验收记录在 `packages/fly_ruler/build/reports/pyt
 
 本地发布仍先执行完整 `just pre-commit` 和 `just check-versions`。Linux wheel 在 manylinux 2.28 容器中构建，Windows wheel 可交叉编译或在 Windows VM 构建；两者均使用 `tests/release/verify_wheel.py --profile release` 验收最终文件，Linux 追加 `verify_manylinux.py`。`verify_sdist.py` 核对 sdist。Graph/Plot 使用相同前端与运行时 staging 构建，两平台归档只包含独立程序和 `LICENSE`，交叉编译的 Windows 工具须在 Windows 中启动验收。
 
-本次 v0.1.4 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；发行提交使用 `[skip ci]`，工作流额外排除 v0.1.4 标签推送，仅推送该提交和精确版本标签。使用本机已配置的凭据执行 `uv publish` 上传经核对的 wheel/sdist，再通过 `gh release create` 上传同一批包与工具资产。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+本次 v0.1.4 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；发行提交使用 `[skip ci]`，工作流额外排除 v0.1.4 标签推送，仅推送该提交和精确版本标签。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批包与工具资产。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 
