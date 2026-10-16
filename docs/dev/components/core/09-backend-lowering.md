@@ -176,6 +176,32 @@ $$
 
 纯 C 列由 canonical CasADi 图直接生成，通过独立 C++ 驱动调用，不含 Python/native wrapper；这里的局部核收益不表示完整 LPV、RK4 或仿真的相同倍率。完整时序、构建、存储与 RSS 在 `benchmarks/compilation/2026-10-16-linear-preparation.json`。
 
+### 统一矩阵的 CUDA 执行
+
+`benchmarks/compilation/matrix_resources.py` 支持 NVIDIA GPU；`--jax-platform gpu` 显式选择 CUDA，不使用同时探测 CUDA/ROCm 的 `JAX_PLATFORMS=gpu` 别名。安装采用 [JAX 官方 CUDA wheel 路径](https://docs.jax.dev/en/latest/installation.html)，以下命令在根工作区的共享环境运行，不执行会裁剪 GPU 插件的依赖同步：
+
+```bash
+uv pip install --python .venv/bin/python 'jax[cuda13]==0.11.2'
+CUDA_VISIBLE_DEVICES=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+  .venv/bin/python packages/fly_ruler/benchmarks/compilation/matrix_resources.py \
+  --backend jax --jax-platform gpu --storage sparse \
+  --workload interpolation --output /tmp/matrix-gpu-model
+# 加 --jax-baseline，并使用新的 --output 目录，运行独立稳定原语基线。
+```
+
+2026-10-16 的实测使用物理 GPU1 RTX 5090、驱动 615.78.08、JAX/jaxlib/CUDA13 plugin 0.11.2、float64、关闭显存预分配。固定种子 214、26 节点、680 列、每行 62 项；方阵有 42,160 项，矩形为 320×680、四右端项。对照为独立的 gather/multiply/scatter 稳定原语实现，使用相同紧凑节点数据，不调用模型生成器。每个配置三个新进程，串行交错执行；每进程五次值预热，AD 首次编译执行不计时，再各采集 30 次 `block_until_ready()` 同步样本。表内为进程中位数的中位数，单位 μs：
+
+| 工作负载 | 值：稳定基线 → 统一矩阵 | 四方向 AD：稳定基线 → 统一矩阵 |
+| --- | --- | --- |
+| 680×680 固定矩阵乘法 | 41.58 → 42.48 | 20.46 → 20.88 |
+| 680×680 插值＋乘法 | 100.04 → 80.07 | 102.68 → 73.05 |
+| 32 步 RK4/scan | 1,897.34 → 1,954.71 | 3,618.15 → 3,671.17 |
+| 320×680 插值＋四右端项 | 95.10 → 82.41 | 113.24 → 87.92 |
+
+插值乘积有收益，纯乘法接近基线，RK4/scan 的值及 AD 分别约慢 3.0% 和 1.5%，因此保留现有稳定原语实现，不据局部核结果宣称完整仿真加速。固定矩阵的 Jacobian 和固定方向可以常量折叠，其 AD 时间不代表一般动态系数求导成本。RK4/scan 是固定查询下的合成 $dz/dt=A(q)z/680$，步长 0.01，返回 32 步完整轨迹。
+
+完整原始样本、版本、首次 JIT/AD 编译、源码/资产体积及进程 RSS 位于 `benchmarks/compilation/2026-10-16-matrix-resources-gpu.json`。值由独立 dense NumPy 公式核对；四方向 AD 以中心差分（步长 $10^{-5}$）核对，最大绝对误差约 $2.99\times10^{-10}$。RSS 包含声明和 dense 参考计算，不是 GPU 峰值显存。主机非独占，本测量串行期间未同时运行本聊天的其他测试或基准。
+
 ### 结构化图与多编译单元
 
 2026-10-16 的复现使用 Linux x86_64、CPU float64、GCC 16、四核亲和性、两任务 CMake build，保持 Release/O3，无 fast-math。基线是 PyPI 0.1.3（原 pybind11 extras），候选使用默认 auto Block 策略与多编译单元，默认关闭 IPO；每个对照分别运行三个新进程，表内取中位数。该系列采用 `cache_policy="off"`，冷 compile 不含 artifact 的持久化发布；这些数据衡量结构化图与分单元实现，不是后续内部 module 重构的重新测量。运行时间是在五次预热后的一百次调用中取中位数，再对三个进程取中位数。最终候选的各次计时串行进行，本会话未同时运行验证；机器没有独占条件，旧基线与中间候选的主机负载也未严格控制。

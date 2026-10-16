@@ -41,8 +41,15 @@ def main() -> None:
         default="interpolation",
     )
     parser.add_argument("--jax-platform", choices=["cpu", "gpu"], default="cpu")
+    parser.add_argument(
+        "--jax-baseline",
+        action="store_true",
+        help="独立的稳定 gather/multiply/scatter 基线，仅适用于 JAX sparse",
+    )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.jax_baseline and (args.backend != "jax" or args.storage != "sparse"):
+        parser.error("--jax-baseline requires --backend jax --storage sparse")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     rng = np.random.default_rng(214)
@@ -98,9 +105,14 @@ def main() -> None:
     declaration = perf_counter() - started
     compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=out / "cache"))
     if args.backend == "jax":
+        # 本基准的 GPU 目标是 NVIDIA；JAX 的 gpu 别名还会强制探测 ROCm。
+        if args.jax_platform == "gpu":
+            os.environ["JAX_PLATFORMS"] = "cuda"
         fr.configure_jax_runtime(
             fr.JaxRuntimePolicy(
-                enable_x64=True, platforms=(args.jax_platform,), preallocate=False
+                enable_x64=True,
+                platforms=("cpu",) if args.jax_platform == "cpu" else None,
+                preallocate=False,
             )
         )
     target = {
@@ -124,11 +136,47 @@ def main() -> None:
         import jax
         import jax.numpy as jnp
 
+        if args.jax_platform == "gpu":
+            assert jax.default_backend() == "gpu", jax.devices()
         point = jnp.asarray(u)
         x = jnp.asarray(x)
         xd = jnp.asarray(xd)
         p = jnp.asarray(p)
         product = jax.jit(lambda z: model.continuous_fn(0.0, x, xd, z, p).y)
+        if args.jax_baseline:
+            # 对照原稳定原语路线，不调用模型生成器或已删除的 CSR 公共接口。
+            knots = jnp.asarray(grid)
+            samples = jnp.asarray(coefficients)
+            row_indices = jnp.asarray(rows)
+            col_indices = jnp.asarray(columns)
+            fixed = jnp.asarray(
+                (1 - alpha) * coefficients[i] + alpha * coefficients[i + 1]
+            )
+
+            def stable_product(z):
+                if args.workload == "product":
+                    values = fixed
+                else:
+                    cell = jnp.clip(
+                        jnp.searchsorted(knots, z[0], side="right") - 1, 0, 24
+                    )
+                    weight = (z[0] - knots[cell]) / (knots[cell + 1] - knots[cell])
+                    values = (1 - weight) * samples[cell] + weight * samples[cell + 1]
+                rhs = z[1:] if args.rhs == 1 else z[1:].reshape(n, args.rhs)
+                if args.rhs == 1:
+                    return (
+                        jnp.zeros(m, dtype=z.dtype)
+                        .at[row_indices]
+                        .add(values * rhs[col_indices])
+                    )
+                return (
+                    jnp.zeros((m, args.rhs), dtype=z.dtype)
+                    .at[row_indices]
+                    .add(values[:, None] * rhs[col_indices])
+                    .reshape(-1)
+                )
+
+            product = jax.jit(stable_product)
         if args.workload == "rk4-scan":
             # Synthetic dynamics: dz/dt=A(q)z/n, fixed q, 32 RK4 steps.
             # This measures composed execution, not a downstream aircraft model.
@@ -198,6 +246,49 @@ def main() -> None:
     np.testing.assert_allclose(
         model.to_numpy(actual).reshape(-1), expected, rtol=2e-11, atol=2e-11
     )
+    ad_max_absolute_error = None
+    if args.backend == "jax":
+        # 大规模 AD 用独立 dense NumPy 中心差分核对，避开同一稀疏图自证。
+        def dense_value(z):
+            cell = int(np.clip(np.searchsorted(grid, z[0], side="right") - 1, 0, 24))
+            weight = (z[0] - grid[cell]) / (grid[cell + 1] - grid[cell])
+            matrix = (
+                (1 - alpha) * dense[i] + alpha * dense[i + 1]
+                if args.workload == "product"
+                else (1 - weight) * dense[cell] + weight * dense[cell + 1]
+            )
+            rhs = z[1:] if args.rhs == 1 else z[1:].reshape(n, args.rhs)
+            if args.workload != "rk4-scan":
+                return (matrix @ rhs).reshape(-1)
+            matrix = matrix / n
+            trajectory = []
+            for _ in range(32):
+                k1 = matrix @ rhs
+                k2 = matrix @ (rhs + 0.005 * k1)
+                k3 = matrix @ (rhs + 0.005 * k2)
+                k4 = matrix @ (rhs + 0.01 * k3)
+                rhs = rhs + (0.01 / 6) * (k1 + 2 * k2 + 2 * k3 + k4)
+                trajectory.append(rhs)
+            return np.asarray(trajectory)
+
+        epsilon = 1e-5
+        finite_difference = np.stack(
+            [
+                (
+                    dense_value(u + epsilon * direction)
+                    - dense_value(u - epsilon * direction)
+                )
+                / (2 * epsilon)
+                for direction in np.asarray(directions)
+            ]
+        )
+        actual_derivative = np.asarray(derivative())
+        np.testing.assert_allclose(
+            actual_derivative, finite_difference, rtol=2e-6, atol=2e-7
+        )
+        ad_max_absolute_error = float(
+            np.max(np.abs(actual_derivative - finite_difference))
+        )
     times = []
     ad_times = []
     for _ in range(30):
@@ -228,6 +319,7 @@ def main() -> None:
             )
     result = {
         "storage": args.storage,
+        "implementation": "stable-reference" if args.jax_baseline else "model",
         "backend": args.backend,
         "workload": args.workload,
         "size": n,
@@ -239,6 +331,9 @@ def main() -> None:
         "casadi_version": ca.__version__,
         "numpy_version": np.__version__,
         "device": device,
+        "jax_version": jax.__version__ if args.backend == "jax" else None,
+        "jax_platform": args.jax_platform if args.backend == "jax" else None,
+        "ad_max_absolute_error": ad_max_absolute_error,
         "cpu_affinity": sorted(os.sched_getaffinity(0)),
         "declaration_seconds": declaration,
         "compile_seconds": compile_seconds,
