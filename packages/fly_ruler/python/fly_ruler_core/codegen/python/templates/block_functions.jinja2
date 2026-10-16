@@ -1,11 +1,10 @@
 # Block: {{ block_path }}
 {% for variant in variants %}
 {% for phase in ["phase1", "phase2"] %}
-{% set program = variant[phase + "_program"] %}
-{% set context = variant[phase + "_context"] %}
+{% set program = variant[phase].program %}
 {% set name = "_block_" + safe_name + variant.suffix + "__" + phase %}
 {% if program.results %}
-def {{ "_trace" + name if casadi_mode else name }}(x, xd, p, {% if phase == "phase2" %}u, {% endif %}t, _RESOURCES):
+def {{ name }}(x, xd, p, {% if phase == "phase2" %}u, {% endif %}t, _RESOURCES):
     """{{ phase }}: {{ block_path }}."""
     result = {}
 {% for assignment in program.assignments %}
@@ -16,41 +15,6 @@ def {{ "_trace" + name if casadi_mode else name }}(x, xd, p, {% if phase == "pha
 {% endfor %}
     return result
 
-{% if casadi_mode %}
-{% if context.initialize %}
-def _init{{ name }}():
-    """Construct the selected {{ casadi_mode|upper }} kernel once, with actual dependencies."""
-    _x, _xd, _p, _u, _t = {}, {}, {}, {}, 0
-{% for argument in context.arguments %}
-    {{ argument.symbol }} = ca.{{ casadi_mode|upper }}.sym({{ argument.symbol|tojson }}, {{ argument.size }})
-{% endfor %}
-{% for binding in context.bindings %}
-    {{ binding.access }} = {{ binding.value }}
-{% endfor %}
-    _result = _trace{{ name }}(_x, _xd, _p, {% if phase == "phase2" %}_u, {% endif %}_t, _RESOURCES)
-    return ca.Function(
-        {{ (function_prefix + variant.suffix + "_" + phase)|tojson }},
-        [{% for argument in context.arguments %}{{ argument.symbol }}{{ ", " if not loop.last }}{% endfor %}],
-        [{% for entry in program.results %}ca.{{ casadi_mode|upper }}(ca.vec(ca.transpose(_result[{{ entry.target|tojson }}]))){{ ", " if not loop.last }}{% endfor %}],
-        {},
-    )
-
-_BLOCK_INITIALIZERS.append(({{ name|tojson }}, _init{{ name }}))
-{% endif %}
-
-
-def {{ name }}(x, xd, p, {% if phase == "phase2" %}u, {% endif %}t, _RESOURCES):
-    _values = _BLOCK_KERNELS[{{ context.kernel_name|tojson }}].call([
-{% for argument in context.arguments %}
-        ca.vec(ca.transpose({{ argument.access }})),
-{% endfor %}
-    ], {{ "True" if block_inline else "False" }}, False)
-    return {
-{% for entry in context.results %}
-        {{ entry.target|tojson }}: {{ entry.reshape }},
-{% endfor %}
-    }
-{% endif %}
 {% endif %}
 {% endfor %}
 {% endfor %}

@@ -23,18 +23,20 @@ from ..artifacts import (
 )
 from ..artifacts.store import ProgramArtifactSpec, _ArtifactStore
 from ..backend_spec import Backend, BackendGenerator
-from ..backends import _configured_torch
+from ..backends import _configured_casadi, _configured_torch
 from ..backends import casadi as casadi_backend
 from ..backends import jax as jax_backend
 from ..backends import numpy as numpy_backend
 from ..basic import SO3Integrator
 from ..casadi_options import CasadiOptions
 from ..codegen import BackendProgram
+from ..codegen.casadi.blocks import BlockDecision
+from ..ops import _validate_requirements
 from ..payloads import PAYLOADS
 from ..progress import CompilationReport, CompilationVerbosity, _CompilationReporter
-from ..runtime.backend import CasadiDMArray, JaxArray, NumpyArray, TorchArray
+from ..runtime.backend import JaxArray, NumpyArray, TorchArray
 from ..runtime.batch import BatchModel
-from ..runtime.functions import CasadiFunctionSet, DefaultPFn, RuntimeFunctions
+from ..runtime.functions import CasadiFunctionSet, RuntimeFunctions
 from ..runtime.model import (
     CasadiModel,
     CompiledModel,
@@ -59,6 +61,7 @@ from ..targets import (
     jax,
     numpy,
 )
+from .program_loading import restore_program
 
 ArrayT = TypeVar("ArrayT")
 
@@ -219,11 +222,11 @@ class Compiler:
         if isinstance(target, NativeBatchTarget):
             return self._compile_native(source, target, batch_size=target.batch_size)
         if isinstance(target, PythonTarget):
-            return self._compile_custom(source, target.backend)
+            return self._compile_backend_model(source, target.backend)
         if target is numpy:
-            return self._compile_numpy(source)
+            return self._compile_backend_model(source, numpy_backend)
         if target is jax:
-            return self._compile_jax(source)
+            return self._compile_backend_model(source, jax_backend)
         if target is casadi:
             return self._compile_casadi(source)
         raise TypeError(f"Unsupported compiler target: {target!r}")
@@ -248,17 +251,6 @@ class Compiler:
             compilation_report=build.report,
         )
         return model
-
-    def _compile_numpy(self, source: PyIrBuilder) -> CompiledModel[NumpyArray]:
-        return self._compile_backend_model(source, numpy_backend)
-
-    def _compile_jax(self, source: PyIrBuilder) -> CompiledModel[JaxArray]:
-        return self._compile_backend_model(source, jax_backend)
-
-    def _compile_custom[ArrayT](
-        self, source: PyIrBuilder, backend: Backend[ArrayT]
-    ) -> CompiledModel[ArrayT]:
-        return self._compile_backend_model(source, backend)
 
     def _compile_backend_model[ArrayT](
         self, source: PyIrBuilder, backend: Backend[ArrayT]
@@ -303,30 +295,16 @@ class Compiler:
         self, source: PyIrBuilder, backend: Backend[ArrayT]
     ) -> _ProgramBuild[ArrayT]:
         spec = self.spec
-        generator = backend.create_codegen()
-        if backend is casadi_backend:
-            from ..codegen.errors import BackendCapabilityError
-            from ..codegen.python.generator import _PythonModuleGenerator
-
-            block_paths = tuple(path for path, _, _ in source.iter_blocks())
-            for path in spec.casadi.overrides:
-                if path not in block_paths:
-                    raise BackendCapabilityError(
-                        backend="casadi",
-                        operation="block_mode",
-                        path=path,
-                        reason=(
-                            "override must identify an existing Block, "
-                            "not a System or subtree"
-                        ),
-                    )
-            generator = cast(
+        generator = (
+            cast(
                 BackendGenerator[ArrayT],
-                _PythonModuleGenerator(
-                    "casadi",
-                    casadi=spec.casadi,
-                ),
+                _configured_casadi(
+                    spec.casadi, tuple(path for path, _, _ in source.iter_blocks())
+                ).create_codegen(),
             )
+            if backend is casadi_backend
+            else backend.create_codegen()
+        )
         reporter = _CompilationReporter(
             "compile", source.name, backend.name, spec.verbosity, spec.color
         )
@@ -355,51 +333,18 @@ class Compiler:
             manifest_path = location.program_dir / "manifest.json"
             if spec.cache_policy in ("reuse", "readonly") and manifest_path.is_file():
                 artifact = store.open(manifest_path, expected_kind="program")
-                plan = PyCompiledPlan.from_artifact_bytes(
-                    artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
+                restored = restore_program(
+                    artifact,
+                    backend,
+                    name=source.name,
+                    dt=spec.dt,
+                    prune_unused=spec.prune_unused,
                 )
-                if ArtifactFile.ASSETS in artifact.files:
-                    PAYLOADS.load(artifact.file(ArtifactFile.ASSETS))
-                description = ModelDescription.from_plan(plan, name=source.name)
-                source_code = artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
-                    encoding="utf-8"
+                plan, description, program = (
+                    restored.plan,
+                    restored.description,
+                    restored.program,
                 )
-                if backend is casadi_backend:
-                    from ..codegen.casadi.functions import restore_casadi_function_set
-
-                    function_files = artifact.files
-                    restored_program = generator.restore(
-                        plan,
-                        description,
-                        source_code,
-                        dt=spec.dt,
-                        prune_unused=spec.prune_unused,
-                        build_casadi_functions=False,
-                    )
-                    functions = restore_casadi_function_set(
-                        function_files,
-                        cast(
-                            DefaultPFn[CasadiDMArray] | None,
-                            restored_program.runtime_functions.default_p_fn,
-                        ),
-                    )
-                    program = BackendProgram(
-                        source_code=source_code,
-                        runtime_functions=cast(
-                            RuntimeFunctions[ArrayT], functions.numeric
-                        ),
-                        casadi_functions=functions,
-                        _operator_requirements=restored_program._operator_requirements,
-                        _casadi_block_plan=restored_program._casadi_block_plan,
-                    )
-                else:
-                    program = generator.restore(
-                        plan,
-                        description,
-                        source_code,
-                        dt=spec.dt,
-                        prune_unused=spec.prune_unused,
-                    )
                 reporter.event(
                     "program", "cache_hit", message=str(artifact.path), level="summary"
                 )
@@ -418,53 +363,18 @@ class Compiler:
                     cached = spec.cache_policy == "reuse" and manifest_path.is_file()
                     if cached:
                         artifact = store.open(manifest_path, expected_kind="program")
-                        plan = PyCompiledPlan.from_artifact_bytes(
-                            artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
+                        restored = restore_program(
+                            artifact,
+                            backend,
+                            name=source.name,
+                            dt=spec.dt,
+                            prune_unused=spec.prune_unused,
                         )
-                        if ArtifactFile.ASSETS in artifact.files:
-                            PAYLOADS.load(artifact.file(ArtifactFile.ASSETS))
-                        description = ModelDescription.from_plan(plan, name=source.name)
-                        source_code = artifact.file(
-                            ArtifactFile.BACKEND_SOURCE
-                        ).read_text(encoding="utf-8")
-                        if backend is casadi_backend:
-                            from ..codegen.casadi.functions import (
-                                restore_casadi_function_set,
-                            )
-
-                            function_files = artifact.files
-                            restored_program = generator.restore(
-                                plan,
-                                description,
-                                source_code,
-                                dt=spec.dt,
-                                prune_unused=spec.prune_unused,
-                                build_casadi_functions=False,
-                            )
-                            functions = restore_casadi_function_set(
-                                function_files,
-                                cast(
-                                    DefaultPFn[CasadiDMArray] | None,
-                                    restored_program.runtime_functions.default_p_fn,
-                                ),
-                            )
-                            program = BackendProgram(
-                                source_code=source_code,
-                                runtime_functions=cast(
-                                    RuntimeFunctions[ArrayT], functions.numeric
-                                ),
-                                casadi_functions=functions,
-                                _operator_requirements=restored_program._operator_requirements,
-                                _casadi_block_plan=restored_program._casadi_block_plan,
-                            )
-                        else:
-                            program = generator.restore(
-                                plan,
-                                description,
-                                source_code,
-                                dt=spec.dt,
-                                prune_unused=spec.prune_unused,
-                            )
+                        plan, description, program = (
+                            restored.plan,
+                            restored.description,
+                            restored.program,
+                        )
                         reporter.event(
                             "program",
                             "cache_hit",
@@ -515,7 +425,7 @@ class Compiler:
                         )
                         extra_files = None
                         if backend is casadi_backend:
-                            from ..codegen.casadi.functions import (
+                            from ..codegen.casadi.persistence import (
                                 persist_casadi_function_set,
                             )
 
@@ -572,8 +482,8 @@ class Compiler:
             reporter.event(
                 "casadi_block",
                 "completed",
-                message=str(decision["path"]),
-                details=decision,
+                message=decision.path,
+                details=decision.details(),
             )
         optimization = optimization_report(plan, enabled=spec.prune_unused)
         removed_roots = sum(
@@ -828,12 +738,11 @@ class Compiler:
         upstream: Artifact | None,
         target: NativeTarget | NativeBatchTarget,
         operator_requirements: tuple[dict[str, object], ...],
-        casadi_block_plan: tuple[dict[str, str | int | float | bool], ...],
+        casadi_block_plan: tuple[BlockDecision, ...],
     ) -> _NativeBuild:
         import pybind11
 
         from ..codegen.casadi.builder import build_native_module, native_toolchain_info
-        from ..codegen.casadi.functions import casadi_function_serializations
         from ..codegen.casadi.native import (
             generate_native_code,
             native_module_name,
@@ -841,7 +750,7 @@ class Compiler:
             native_target_name,
             native_target_num_threads,
         )
-        from ..ops import _validate_requirements
+        from ..codegen.casadi.persistence import casadi_function_serializations
         from ..runtime.native import load_native_functions
 
         _validate_requirements(operator_requirements, codegen=True)
@@ -1016,7 +925,9 @@ class Compiler:
                         if operator_requirements
                         else {}
                     ),
-                    "casadi_blocks": list(casadi_block_plan),
+                    "casadi_blocks": [
+                        decision.details() for decision in casadi_block_plan
+                    ],
                     "module_name": module_name,
                     "backend": "numpy",
                     "target": mode,

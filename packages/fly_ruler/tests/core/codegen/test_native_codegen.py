@@ -13,7 +13,8 @@ import pytest
 from fly_ruler_core.artifacts.store import SCHEMA_VERSION
 from fly_ruler_core.codegen.casadi.native import cmake_path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
-from numpy.typing import NDArray
+
+from ..scenarios import make_native_model, native_vectors
 
 _NATIVE_TEMPLATES = (
     Path(__file__).resolve().parents[3]
@@ -26,64 +27,9 @@ _NATIVE_TEMPLATES = (
 )
 
 
-def _make_model(
-    *, cache_policy: fr.ArtifactCachePolicy = "reuse", artifact_dir: Path | None = None
-) -> fr.CasadiModel:
-    @fr.block
-    def Plant() -> None:
-        u = fr.input("u", 1)
-        x = fr.state("x", 1)
-        gain = fr.param("gain", default=[-2.0])
-        table = fr.resource.interpolator(
-            name="table",
-            grid_points=[np.array([0.0, 1.0, 2.0])],
-            values=np.array([0.0, 1.0, 4.0]),
-        )
-        interpolated = table(u)
-        fr.output("y", 3.0 * x + 4.0 * u + interpolated)
-        fr.effects(interpolated=interpolated)
-        fr.dynamics({x: gain * x + u + interpolated})
-
-    @fr.system
-    def Sys() -> None:
-        u = fr.input("u", 1)
-        plant = Plant("plant")
-        u >> plant.u
-        fr.export(y=plant.y)
-
-    return fr.Compiler(
-        fr.CompilerSpec(
-            integrator="rk4",
-            dt=0.01,
-            cache_policy=cache_policy,
-            artifact_dir=artifact_dir or fr.CompilerSpec().artifact_dir,
-        )
-    ).compile(Sys.build("Sys"), target=fr.targets.casadi)
-
-
-def _vectors(
-    model: fr.CasadiModel,
-) -> tuple[
-    NDArray[np.float64],
-    NDArray[np.float64],
-    NDArray[np.float64],
-    NDArray[np.float64],
-]:
-    x = model.x.build({"Root.plant::x": [1.0]})
-    xd = model.xd.build()
-    u = model.u.build({"Root::u": [0.5]})
-    p = model.p.build({"Root.plant::gain": [-2.0]})
-    return (
-        np.asarray(x, dtype=np.float64).reshape(-1),
-        np.asarray(xd, dtype=np.float64).reshape(-1),
-        np.asarray(u, dtype=np.float64).reshape(-1),
-        np.asarray(p, dtype=np.float64).reshape(-1),
-    )
-
-
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
 def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
-    model = _make_model(artifact_dir=tmp_path / "cache")
+    model = make_native_model(artifact_dir=tmp_path / "cache")
     continuous_function = model.function_set.continuous
     discrete_function = model.function_set.discrete
     assert continuous_function.sz_arg() > continuous_function.n_in()
@@ -93,7 +39,7 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
     compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
     native = compiler.convert(model, target=fr.targets.NativeTarget())
 
-    x, xd, u, p = _vectors(model)
+    x, xd, u, p = native_vectors(model)
 
     expected_continuous = model.continuous_fn(0.0, x, xd, u, p)
     expected_x, expected_xd, expected_y, expected_effects = model.discrete_fn(
@@ -158,7 +104,7 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
 def test_memory_model_requires_off_native_codegen(tmp_path: Path) -> None:
-    model = _make_model(cache_policy="off")
+    model = make_native_model(cache_policy="off")
     assert model.artifact is None
     native = fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
         model, target=fr.targets.NativeTarget()
@@ -170,13 +116,13 @@ def test_memory_model_requires_off_native_codegen(tmp_path: Path) -> None:
 def test_native_vectorized_discrete_outputs_are_batched_arrays(
     tmp_path: Path,
 ) -> None:
-    model = _make_model(artifact_dir=tmp_path / "cache")
+    model = make_native_model(artifact_dir=tmp_path / "cache")
     native = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache")).convert(
         model,
         target=fr.targets.NativeBatchTarget(batch_size=4, num_threads=2),
     )
 
-    x_single, xd_single, u_single, p_single = _vectors(model)
+    x_single, xd_single, u_single, p_single = native_vectors(model)
     x = np.tile(np.asarray(x_single), (4, 1))
     xd_single_arr = np.asarray(xd_single)
     xd = np.tile(xd_single_arr, (4, 1)) if xd_single_arr.size else np.zeros((4, 0))
@@ -206,7 +152,7 @@ def test_native_codegen_reports_cmake_output_and_warm_cache(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    model = _make_model(artifact_dir=tmp_path / "artifacts")
+    model = make_native_model(artifact_dir=tmp_path / "artifacts")
     native = fr.Compiler(
         fr.CompilerSpec(
             artifact_dir=tmp_path / "artifacts", verbosity="debug", color=False
@@ -288,7 +234,7 @@ def test_native_build_options_real_flags_cache_and_numerics(
     from fly_ruler_core.targets import NativeBuildOptions
 
     compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    model = _make_model(artifact_dir=tmp_path)
+    model = make_native_model(artifact_dir=tmp_path)
     defines = {
         "CMAKE_C_COMPILER": "cc",
         "CMAKE_CXX_COMPILER": "c++",
@@ -320,7 +266,7 @@ def test_native_build_options_real_flags_cache_and_numerics(
         if e.stage == "cmake_build" and e.status == "started"
     )
     assert "--parallel 2 --verbose" in str(started.details)
-    x, xd, u, p = _vectors(model)
+    x, xd, u, p = native_vectors(model)
     args = (
         tuple(np.tile(value, (2, 1)) for value in (x, xd, u, p))
         if batch

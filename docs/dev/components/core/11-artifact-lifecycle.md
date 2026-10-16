@@ -9,7 +9,8 @@ Artifact 系统把声明、Rust plan、后端程序和可搬迁运行包分开�
 | `python/fly_ruler_core/artifacts/store.py`、`artifacts/__init__.py` | manifest schema、file roles、内容键、依赖图与锁 |
 | `python/fly_ruler_core/artifacts/io.py` | `save_model`、`inspect_artifact`、`read_model` 与原子目录替换 |
 | `python/fly_ruler_core/compiler/compiler.py` | cache policy、命中、重建、发布与 native 工程构建 |
-| `python/fly_ruler_core/compiler/model_loading.py` | 按目标恢复 Python、CasADi、native/native batch |
+| `python/fly_ruler_core/compiler/model_loading.py`、`program_loading.py` | 目标校验、共享后端恢复及默认参数打包 |
+| `python/fly_ruler_core/codegen/casadi/persistence.py` | 共享函数图及单入口 CasADi 文件的读写 |
 | `python/fly_ruler_core/payloads.py` | 资源载荷 inline/external 编码、保存与路径校验 |
 | `python/fly_ruler_core/runtime/model.py` | inspection 暴露的文件、source、plan 与资源 |
 
@@ -19,15 +20,15 @@ ArtifactStore 按 system → plan → program/backend 的依赖链组织目录�
 
 这套实现并不声称任意自定义 backend 实现会自动进入键：未识别的自定义 backend 库版本记为 `custom`，纳入的 lowering 文件集合也是内核明确选择的文件。自定义实现若会改变结果，应使用可区分的 backend 名或自行约束产物生命周期；不要把 `Backend` 名称误解为实现代码哈希。
 
-Native artifact 在 program 层之后依据目标、固定 batch size、线程数和 build type 等目标配置生成扩展；这些构建输入与可执行文件属于 native 实现身份。外层 artifact manifest schema v5 校验 kind、key、metadata、依赖及文件角色；plan metadata 自有 schema v8；序列化的 Rust CompiledPlan 还有其内部 envelope 版本。版本边界各自校验，不应手工拼接跨版本文件。
+Native artifact 在 program 层之后依据目标、固定 batch size、线程数和 build type 等目标配置生成扩展；这些构建输入与可执行文件属于 native 实现身份。外层 artifact manifest schema v5 校验 kind、key、metadata、依赖及文件角色；plan metadata 自有 schema v9；序列化的 Rust CompiledPlan 还有其内部 envelope 版本。版本边界各自校验，不应手工拼接跨版本文件。
 
 包含 `call` 时，数学定义和静态属性进入 SystemIR 内容键；所引用后端实现的 revision、能力和阶数声明，以及 core 的 `ops.py` 绑定实现指纹进入 program 键，继续影响 native 与项目键。无关注册不参与身份。Bundle 记录已编译模型绑定的算子要求快照，load 核对显式注册与 plan 节点；提供者代码不由 artifact 自动导入。改变实现修订后需重新 compile；旧 plan schema/envelope 由现有版本校验拒绝。
 
-表达式根采用 DAG v1 的拓扑节点表，system 规范化、inspection 与 Rust plan 序列化都保留局部引用，不展开共享子图。编号按结构生成，关键字排序，`expr_id` 在规范化时移除。Rust plan envelope 当前为 v10；旧计划需重新编译，声明 IR 的树形输入仍可读取。格式细节见[编译资源章节](15-compilation-resources.md)。
+表达式根采用 DAG v1 的拓扑节点表，system 规范化、inspection 与 Rust plan 序列化都保留局部引用，不展开共享子图。编号按结构生成，关键字排序，`expr_id` 在规范化时移除。Rust plan envelope 当前为 v11；旧计划需重新编译，声明 IR 的树形输入仍可读取。格式细节见[编译资源章节](15-compilation-resources.md)。
 
 ## 文件角色与资源
 
-Store 的文件角色枚举标明文件语义，而不是仅凭文件名猜测。System artifact 持有规范 IR 与资源资产；plan artifact 持有压缩后的编译计划及摘要/布局；program artifact 持有后端生成源码、布局及可选的目标文件。公开 bundle 中，`model/` 保存 `system_ir.json`、`compiled_plan.bin.zst`、`layout.json`，有资源时保存 `assets.npz`；`runtime/` 保存 Python `generated.py`、CasADi 的 continuous、constrain、discrete、flow 四个函数文件，或 native 扩展模块。manifest 校验声明的角色文件存在，并按依赖 manifest 递归打开图，遇到环或角色错误即失败。
+Store 的文件角色枚举标明文件语义，而不是仅凭文件名猜测。System artifact 持有规范 IR 与资源资产；plan artifact 持有压缩后的编译计划及摘要/布局；program artifact 持有后端生成源码、布局及可选的目标文件。公开 bundle 中，`model/` 保存 `system_ir.json`、`compiled_plan.bin.zst`、`layout.json`，有资源时保存 `assets.npz`；`runtime/` 保存 Python `generated.py`、CasADi 的共享 `function_graph.casadi` 与 continuous、constrain、discrete、flow 单入口文件，或 native 扩展模块。CasADi bundle 不要求包含生成 Python 源码。manifest 校验声明的角色文件存在，并按依赖 manifest 递归打开图，遇到环或角色错误即失败。
 
 `PayloadRegistry` 把小载荷内联在规范 JSON，把超过阈值的数组外置为安全的资产键引用；路径清理后载荷以 `.npz` 保存，加载使用 `allow_pickle=False`。Rust plan 只保留 payload 引用元数据，数组仍由 Python 保存和恢复。系统 artifact 已存在时 publish 复用其压缩资产，不重复收集/压缩，这是跨后端或积分设置复用缓存的热路径不变量。
 
@@ -41,7 +42,7 @@ Store 对目标目录协调文件锁，写 JSON/bytes 采用临时文件替换�
 
 `model.inspect` 提供 system IR、raw plan、源码、runtime 文件和解析后的 assets。`save_model(model, output_dir)` 将可重建信息及当前执行目标需要的运行文件写入 bundle，并记录 backend、target、数值设置；native bundle 还记录平台、机器与 Python ABI。`inspect_artifact(path)` 读取 manifest 摘要，不执行模型；`read_model(path)` 校验依赖和 schema、解出资源、源码或 runtime 文件，构造 `ModelArchive`。
 
-`load_model(path, target=...)` 必须请求与 bundle 相符的目标：Python backend 恢复保存的生成源码；CasADi 恢复 continuous/constrain/discrete/flow 函数；native/native_batch 检查 target 类型、NumPy backend 与 batch_size 后加载扩展。Native 二进制还依赖运行平台、Python ABI 及动态库环境，因此搬迁前需匹配构建环境；搬迁 Python 或 CasADi bundle 则仍需目标依赖。Bundle 是可加载归档，不等于任意平台可移植的静态文件。
+`load_model(path, target=...)` 必须请求与 bundle 相符的目标。缓存直接命中、锁后命中和 bundle 加载共用 `compiler/program_loading.py::restore_program`：先恢复 plan、assets 与布局，再选择生成源码或 CasADi 函数图适配器。非 CasADi Python backend 通过原 `BackendGenerator.restore` 执行保存源码；CasADi 核对 manifest 的算子要求后，直接反序列化共享图，不执行源码、不重新构造资源或局部内核，也不自动导入提供者。`parameter_defaults` 从同一 plan 的默认值与 payload 打包参数，供 CasADi 和 native 共用；native/native_batch 检查 target 类型、NumPy backend 与 batch_size 后加载扩展。Native 二进制还依赖运行平台、Python ABI 及动态库环境，因此搬迁前需匹配构建环境；搬迁 Python 或 CasADi bundle 则仍需目标依赖。Bundle 是可加载归档，不等于任意平台可移植的静态文件。
 
 ## 贯穿例子：同一系统切换积分器并搬迁
 

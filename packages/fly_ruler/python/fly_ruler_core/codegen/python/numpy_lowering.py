@@ -371,11 +371,7 @@ class NumPyLikeExpressionLowerer:
         ):
             return references[node.expr_id]
 
-        def lower(child: PyExprNode, _var_env: dict[str, str] = var_env) -> str:
-            # 现有的运算分支会显式传入 var_env。保留局部 helper 的第二个参数
-            # 可维持这些调用点原有的可读写法，
-            # 同时让所有递归下降共用同一份 SSA 映射。
-            del _var_env
+        def lower(child: PyExprNode) -> str:
             return self.lower_expr(child, var_env, references)
 
         if node.kind == "signal":
@@ -386,18 +382,14 @@ class NumPyLikeExpressionLowerer:
             if name and name in var_env:
                 return var_env[name]
             if node.expr is not None:
-                return lower(node.expr, var_env)
+                return lower(node.expr)
             raise KeyError(f"No variable mapping for signal '{path or name}'")
         if node.kind == "literal":
             return (
                 self.empty_array() if node.value is None else self.literal(node.value)
             )
         if node.kind == "list":
-            return (
-                "["
-                + ", ".join(lower(item, var_env) for item in (node.items or []))
-                + "]"
-            )
+            return "[" + ", ".join(lower(item) for item in (node.items or [])) + "]"
         if node.kind == "index":
             selectors: list[str] = []
             for item in node.index_items or []:
@@ -438,7 +430,7 @@ class NumPyLikeExpressionLowerer:
         # 且不影响普通的标量乘法。
         if op == "matmul":
             node_args = node.args or []
-            args_lowered = [lower(a, var_env) for a in node_args]
+            args_lowered = [lower(a) for a in node_args]
             lhs = (
                 f"{self._asarray(args_lowered[0])}.reshape(-1)"
                 if (node_args[0].dim or node_args[0].shape) == [1]
@@ -453,13 +445,13 @@ class NumPyLikeExpressionLowerer:
 
         # --- 具有特殊语法的内建运算 ---
         if op in self._BUILTIN_OPS:
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             tmpl = self._BUILTIN_OPS[op]
             return tmpl.format(*args_lowered)
 
         # --- pow（幂）---
         if op == "pow":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             if self._alias == "torch":
                 return f"torch.pow({args_lowered[0]}, {args_lowered[1]})"
             return f"{self._alias}.power({args_lowered[0]}, {args_lowered[1]})"
@@ -467,7 +459,7 @@ class NumPyLikeExpressionLowerer:
         # --- getitem（索引）---
         if op == "getitem":
             node_args = node.args or []
-            args_lowered = [lower(a, var_env) for a in node_args]
+            args_lowered = [lower(a) for a in node_args]
             if node_args and (node_args[0].dim or node_args[0].shape) == [1]:
                 return args_lowered[0]
             return f"{args_lowered[0]}[{args_lowered[1]}]"
@@ -505,23 +497,20 @@ class NumPyLikeExpressionLowerer:
             if self._alias == "torch":
                 return (
                     f"torch.reshape("
-                    f"{self._asarray(lower(reshape_args[0], var_env))}, "
+                    f"{self._asarray(lower(reshape_args[0]))}, "
                     f"{static_shape})"
                 )
-            return (
-                f"{self._alias}.reshape("
-                f"{lower(reshape_args[0], var_env)}, {static_shape})"
-            )
+            return f"{self._alias}.reshape({lower(reshape_args[0])}, {static_shape})"
 
         # Hadamard 是代数运算，而不是 NumPy/JAX 的函数名。
         # 生成 `a * b` 可在两种后端上都保持逐元素语义。
         if op == "hadamard":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             return f"(({args_lowered[0]}) * ({args_lowered[1]}))"
 
         # --- transpose（转置）---
         if op == "transpose":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             return f"{args_lowered[0]}.T"
 
         if op == "call":
@@ -544,7 +533,7 @@ class NumPyLikeExpressionLowerer:
             resource = (node.kwargs or {}).get("resource")
             if resource is None or resource.kind != "resource":
                 raise ValueError("sparse_matvec requires a sparse pattern resource")
-            args = [lower(a, var_env) for a in node.args or []]
+            args = [lower(a) for a in node.args or []]
             return f"_RESOURCES[{resource.path!r}]({', '.join(args)})"
 
         if op == "resource_call":
@@ -553,9 +542,7 @@ class NumPyLikeExpressionLowerer:
                 raise ValueError(
                     "resource_call requires a resource declaration in kwargs."
                 )
-            arguments = ", ".join(
-                lower(argument, var_env) for argument in (node.args or [])
-            )
+            arguments = ", ".join(lower(argument) for argument in (node.args or []))
             return f"_RESOURCES[{(resource_node.path or '')!r}]([{arguments}])"
 
         if op == "concatenate":
@@ -563,7 +550,7 @@ class NumPyLikeExpressionLowerer:
             if first is not None and first.kind == "list":
                 values: list[str] = []
                 for expression_item in first.items or []:
-                    value = lower(expression_item, var_env)
+                    value = lower(expression_item)
                     shape = expression_item.dim or expression_item.shape or []
                     values.append(
                         f"{self._asarray(value)}.reshape(-1)" if shape == [1] else value
@@ -576,7 +563,7 @@ class NumPyLikeExpressionLowerer:
 
         # --- vector / matrix / scalar / flatten（向量/矩阵/标量/展平）---
         if op in ("vector", "matrix", "scalar", "flatten"):
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             if not args_lowered:
                 return self.empty_array()
             if op == "vector":
@@ -589,7 +576,7 @@ class NumPyLikeExpressionLowerer:
                     # 并让 JAX 得到相同的静态一维结果。
                     components: list[str] = []
                     for component_node in first.items or []:
-                        value = lower(component_node, var_env)
+                        value = lower(component_node)
                         components.append(f"{self._asarray(value)}.reshape(-1)[0]")
                     if self._alias == "np":
                         # 归一化后每个分量都是标量，
@@ -607,7 +594,7 @@ class NumPyLikeExpressionLowerer:
                         if row.kind == "list":
                             cells: list[str] = []
                             for matrix_cell in row.items or []:
-                                value = lower(matrix_cell, var_env)
+                                value = lower(matrix_cell)
                                 scalar_value = f"{self._asarray(value)}.reshape(-1)[0]"
                                 cells.append(scalar_value)
                             if self._alias == "np":
@@ -622,9 +609,7 @@ class NumPyLikeExpressionLowerer:
                             # 需要单独归一化该行，否则通用的嵌套 asarray
                             # 会同时收到标量与形状 (1,) 的数组，
                             # 两种形式混在一起。
-                            rows.append(
-                                f"{self._asarray(lower(row, var_env))}.reshape(-1)"
-                            )
+                            rows.append(f"{self._asarray(lower(row))}.reshape(-1)")
                     if not rows:
                         return self._asarray(args_lowered[0])
                     if self._alias == "torch":
@@ -637,7 +622,7 @@ class NumPyLikeExpressionLowerer:
                 return f"{self._asarray(args_lowered[0])}.flatten()"
 
         if op == "stop_gradient":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             if self._alias == "jnp":
                 return f"jax.lax.stop_gradient({args_lowered[0]})"
             if self._alias == "torch":
@@ -646,7 +631,7 @@ class NumPyLikeExpressionLowerer:
 
         # --- ste：直通估计器 ---
         if op == "ste":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             if self._alias == "jnp":
                 forward, backward = args_lowered
                 stopped = f"jax.lax.stop_gradient(({forward}) - ({backward}))"
@@ -657,17 +642,17 @@ class NumPyLikeExpressionLowerer:
             return args_lowered[0]
 
         if op == "get_at":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             return f"({args_lowered[0]})[{args_lowered[1]}]"
 
         if op in ("update_at", "add_at") and self._alias == "jnp":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             method = "set" if op == "update_at" else "add"
             return (
                 f"({args_lowered[0]}).at[{args_lowered[1]}].{method}({args_lowered[2]})"
             )
         if op in ("update_at", "add_at"):
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             return f"_{op}({', '.join(args_lowered)})"
 
         if op in {
@@ -678,7 +663,7 @@ class NumPyLikeExpressionLowerer:
             "regularized_divide",
             "smooth_sqrt",
         }:
-            args = [lower(a, var_env) for a in (node.args or [])]
+            args = [lower(a) for a in (node.args or [])]
             if op == "smooth_abs":
                 return f"{self._alias}.sqrt(({args[0]}) ** 2 + ({args[1]}) ** 2)"
             if op == "smooth_norm":
@@ -724,12 +709,10 @@ class NumPyLikeExpressionLowerer:
 
         # Torch 没有 `polyval`，用生成模块里的 Horner 辅助函数保持 NumPy 语义。
         if op == "polyval" and self._alias == "torch":
-            coefficients, argument = (
-                lower(argument, var_env) for argument in (node.args or [])
-            )
+            coefficients, argument = (lower(argument) for argument in (node.args or []))
             return f"_torch_polyval({coefficients}, {argument})"
 
-        args_lowered = [lower(a, var_env) for a in (node.args or [])]
+        args_lowered = [lower(a) for a in (node.args or [])]
         kwargs = node.kwargs or {}
 
         kwargs_lowered: dict[str, str] = {}
@@ -742,9 +725,9 @@ class NumPyLikeExpressionLowerer:
                 elif isinstance(val, int | float):
                     kwargs_lowered[key] = str(int(val))
                 else:
-                    kwargs_lowered[key] = lower(v, var_env)
+                    kwargs_lowered[key] = lower(v)
             else:
-                kwargs_lowered[key] = lower(v, var_env)
+                kwargs_lowered[key] = lower(v)
 
         if self._alias == "torch" and op == "cross":
             # 显式给出 dim 可避免 torch.cross 的维度推断告警。

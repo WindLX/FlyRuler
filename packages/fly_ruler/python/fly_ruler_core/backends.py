@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .backend_spec import Backend, BackendGenerator, RuntimeOps
+from .casadi_options import CasadiOptions
 
 if TYPE_CHECKING:
     from .runtime.backend import CasadiDMArray, JaxArray, NumpyArray, TorchArray
@@ -35,6 +36,17 @@ def _casadi_codegen() -> BackendGenerator[CasadiDMArray]:
         _PythonBackend.CASADI
     )
     return generator
+
+
+def _configured_casadi(
+    options: CasadiOptions, block_paths: tuple[str, ...]
+) -> Backend[CasadiDMArray]:
+    from .codegen.python.generator import _PythonModuleGenerator
+
+    def codegen() -> BackendGenerator[CasadiDMArray]:
+        return _PythonModuleGenerator("casadi", casadi=options, block_paths=block_paths)
+
+    return Backend("casadi", codegen, _casadi_runtime)
 
 
 def _numpy_runtime() -> type[RuntimeOps[NumpyArray]]:

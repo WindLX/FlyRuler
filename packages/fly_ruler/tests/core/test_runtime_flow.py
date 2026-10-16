@@ -237,7 +237,7 @@ def test_casadi_flow_duration_jacobian_matches_central_difference(
     if find_spec("casadi") is None:
         pytest.skip("CasADi is not installed")
     import casadi as ca
-    from fly_ruler_core.codegen.casadi.functions import (
+    from fly_ruler_core.codegen.casadi.persistence import (
         casadi_function_serializations,
         persist_casadi_function_set,
         restore_casadi_function_set,

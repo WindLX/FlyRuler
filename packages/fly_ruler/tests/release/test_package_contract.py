@@ -41,6 +41,7 @@ def write_wheel(
             "fly_ruler_core/codegen/resources.py",
             "fly_ruler_core/codegen/jax/resources.py",
             "fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
+            "fly_ruler_core/codegen/python/templates/casadi_block_functions.jinja2",
         ):
             if resource != omit_resource:
                 archive.writestr(resource, "\n")
@@ -84,7 +85,7 @@ def test_wheel_inspection_accepts_core_std_payload(tmp_path: Path) -> None:
         tmp_path / f"fly_ruler-{VERSION}-cp312-cp312-manylinux_2_28_x86_64.whl"
     )
     evidence = inspect_wheel(wheel)
-    assert evidence["templates"] == 26
+    assert evidence["templates"] == 27
     assert evidence["wheel"] == wheel.name
 
 
@@ -103,7 +104,12 @@ def test_wheel_inspection_rejects_standalone_tool_binary(
         inspect_wheel(wheel)
 
 
-def write_sdist(path: Path, *, include_tool: str | None = None) -> Path:
+def write_sdist(
+    path: Path,
+    *,
+    include_tool: str | None = None,
+    omit_resource: str | None = None,
+) -> Path:
     root = "fly_ruler-0.1.0/"
     files = (
         "LICENSE",
@@ -119,9 +125,12 @@ def write_sdist(path: Path, *, include_tool: str | None = None) -> Path:
         "python/fly_ruler_core/codegen/resources.py",
         "python/fly_ruler_core/codegen/jax/resources.py",
         "python/fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
+        "python/fly_ruler_core/codegen/python/templates/casadi_block_functions.jinja2",
     )
     with tarfile.open(path, "w:gz") as archive:
         for name in files:
+            if name == omit_resource:
+                continue
             entry = tarfile.TarInfo(root + name)
             entry.size = 1
             archive.addfile(entry, io.BytesIO(b"x"))
@@ -147,7 +156,7 @@ def test_sdist_inspection_accepts_core_sources_and_rejects_tools(
 ) -> None:
     clean_sdist = write_sdist(tmp_path / "fly_ruler-0.1.0.tar.gz")
     evidence = inspect_sdist(clean_sdist)
-    assert evidence["templates"] == 26
+    assert evidence["templates"] == 27
 
     tool_sdist = write_sdist(
         tmp_path / "fly_ruler-with-tool-0.1.0.tar.gz", include_tool=payload
@@ -162,13 +171,14 @@ def test_sdist_inspection_accepts_core_sources_and_rejects_tools(
         "fly_ruler_core/codegen/resources.py",
         "fly_ruler_core/codegen/jax/resources.py",
         "fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
+        "fly_ruler_core/codegen/python/templates/casadi_block_functions.jinja2",
     ],
 )
-def test_wheel_inspection_requires_cubic_implementation(
+def test_wheel_inspection_requires_codegen_implementation(
     tmp_path: Path, resource: str
 ) -> None:
     wheel = write_wheel(tmp_path / "missing-cubic.whl", omit_resource=resource)
-    with pytest.raises(RuntimeError, match="cubic resource implementation is missing"):
+    with pytest.raises(RuntimeError, match="codegen implementation is missing"):
         inspect_wheel(wheel)
 
 
@@ -182,4 +192,16 @@ def test_wheel_inspection_rejects_a_version_different_from_the_manifest(
 
 def test_release_template_inventory_matches_source() -> None:
     templates = list((PACKAGE / "python/fly_ruler_core").rglob("*.jinja2"))
-    assert len(templates) == 26
+    assert len(templates) == 27
+
+
+def test_sdist_inspection_requires_casadi_block_template(tmp_path: Path) -> None:
+    sdist = write_sdist(
+        tmp_path / "missing-template.tar.gz",
+        omit_resource=(
+            "python/fly_ruler_core/codegen/python/templates/"
+            "casadi_block_functions.jinja2"
+        ),
+    )
+    with pytest.raises(RuntimeError, match="missing core source files"):
+        inspect_sdist(sdist)

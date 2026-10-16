@@ -43,7 +43,7 @@ def __init__(spec: CompilerSpec | None = None)
 | --- | --- | --- | --- |
 | <code>spec</code> | <code>CompilerSpec \| None</code> | <code>None</code> | 编译、缓存和报告设置；省略时使用默认 <code>CompilerSpec</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:153`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:156`
 
 <a id="compiler-spec"></a>
 
@@ -55,7 +55,7 @@ spec = spec or CompilerSpec()
 
 该编译器使用的不可变设置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:159`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:162`
 
 <a id="compiler-compile"></a>
 
@@ -99,7 +99,7 @@ spec = spec or CompilerSpec()
 | <code>TypeError</code> | 目标类型不受支持时抛出。 |
 | <code>ValueError</code> | Rust 编译诊断或后端不支持的模型特性阻止编译时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:193`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:196`
 
 <a id="compiler-convert"></a>
 
@@ -138,7 +138,7 @@ spec = spec or CompilerSpec()
 | <code>RuntimeError</code> | native 代码生成或本机编译失败时抛出。         |
 | <code>ValueError</code>   | 模型包含不支持 native lowering 的资源时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:732`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:642`
 
 <a id="compiler-export"></a>
 
@@ -173,7 +173,7 @@ def export(source: PyIrBuilder | CasadiModel, *, target: CppTarget | Px4Target, 
 | <code>FileNotFoundError</code> | 只读缓存策略下项目缓存缺失时抛出。 |
 | <code>RuntimeError</code> | CasADi lowering 或工程生成失败时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1059`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:970`
 
 <a id="compiler-save"></a>
 
@@ -205,7 +205,7 @@ def save(model: CompiledModel[ArrayT] | BatchModel[ArrayT], *, output_dir: str |
 | --- | --- |
 | <code>FileExistsError</code> | 输出目录非空且 <code>overwrite=False</code> 时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1122`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1033`
 
 <a id="compiler-inspect"></a>
 
@@ -236,7 +236,7 @@ def inspect(path: str | Path) -> ArtifactInfo
 | <code>FileNotFoundError</code> | 清单不存在时抛出。 |
 | <code>ValueError</code> | 清单格式、schema、数值设置或校验和无效时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1146`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1057`
 
 <a id="compiler-load"></a>
 
@@ -281,9 +281,9 @@ def inspect(path: str | Path) -> ArtifactInfo
 | <code>ValueError</code> | artifact schema、内容、保存目标或当前请求目标不匹配时抛出。 |
 | <code>TypeError</code> | <code>target</code> 不是受支持的目标类型时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1197`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:1108`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:146`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:149`
 
 <a id="compilerspec"></a>
 
@@ -319,7 +319,7 @@ integrator: str = 'euler'
 
 连续状态的积分方法名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:108`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:111`
 
 <a id="compilerspec-so3_integrator"></a>
 
@@ -331,7 +331,7 @@ so3_integrator: SO3Integrator = 'rkmk'
 
 SO(3) 状态的积分方法。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:110`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:113`
 
 <a id="compilerspec-dt"></a>
 
@@ -343,7 +343,7 @@ dt: float = 0.01
 
 离散化步长，单位为秒。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:112`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:115`
 
 <a id="compilerspec-artifact_dir"></a>
 
@@ -355,7 +355,7 @@ artifact_dir: Path = field(default_factory=lambda: Path('build/flyruler'))
 
 持久化产物的根目录。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:114`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:117`
 
 <a id="compilerspec-cache_policy"></a>
 
@@ -367,7 +367,7 @@ cache_policy: ArtifactCachePolicy = 'reuse'
 
 产物缓存策略：复用、重建、只读或关闭。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:116`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:119`
 
 <a id="compilerspec-verbosity"></a>
 
@@ -379,7 +379,7 @@ verbosity: CompilationVerbosity = 'quiet'
 
 编译报告级别。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:118`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:121`
 
 <a id="compilerspec-color"></a>
 
@@ -391,7 +391,7 @@ color: bool = True
 
 编译报告是否使用颜色。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:120`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:123`
 
 <a id="compilerspec-casadi"></a>
 
@@ -403,7 +403,7 @@ casadi: CasadiOptions = field(default_factory=CasadiOptions)
 
 CasADi Block 表示策略；只影响 CasADi 及其派生 C/native。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:123`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:126`
 
 <a id="compilerspec-prune_unused"></a>
 
@@ -415,7 +415,7 @@ prune_unused: bool = True
 
 启用依赖可达性裁切；关闭时保留全部 FlyRuler 计算。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:126`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:129`
 
 <a id="compilerspec-__init__"></a>
 
@@ -427,4 +427,4 @@ def __init__(integrator: str = 'euler', so3_integrator: SO3Integrator = 'rkmk', 
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:92`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/compiler.py:95`

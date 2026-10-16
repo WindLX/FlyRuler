@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from ...artifacts import ArtifactFile
+import casadi as ca
+
 from ...runtime.backend import (
     CasadiArray,
     CasadiDMArray,
@@ -27,8 +26,6 @@ from ...runtime.functions import (
 )
 
 if TYPE_CHECKING:
-    import casadi as ca
-
     from ...runtime.model import ModelDescription
 
 type CasadiCallValue = bool | int | float | CasadiArray
@@ -163,13 +160,9 @@ def _function_set(
     else:
 
         def sx_default() -> CasadiSXArray:
-            import casadi as ca
-
             return ca.SX(default_p_fn())
 
         def mx_default() -> CasadiMXArray:
-            import casadi as ca
-
             return ca.MX(default_p_fn())
 
     sx = cast(
@@ -215,14 +208,10 @@ class CasadiTraceFunctions:
 def casadi_function_set(
     functions: RuntimeFunctions[CasadiDMArray],
     description: ModelDescription,
-    dt: float,
     *,
     trace: CasadiTraceFunctions,
     share_cubic_axes: bool = False,
 ) -> CasadiFunctionSet:
-    import casadi as ca
-
-    del dt  # 固定步长由生成模块的离散装配消费。
     sizes = description.spaces
     inputs = [ca.MX.sym("t", 1)] + [
         ca.MX.sym(name, sizes[name].total_size) for name in ("x", "xd", "u", "p")
@@ -299,83 +288,3 @@ def casadi_function_set(
         {"cse": share_cubic_axes},
     )
     return _function_set(continuous, constrain, discrete, flow, functions.default_p_fn)
-
-
-def persist_casadi_function_set(
-    functions: CasadiFunctionSet, directory: Path
-) -> dict[ArtifactFile, Path]:
-    import casadi as ca
-
-    directory.mkdir(parents=True, exist_ok=True)
-    raw_functions: list[tuple[ArtifactFile, str, ca.Function]] = [
-        (ArtifactFile.CONTINUOUS_FUNCTION, "continuous.casadi", functions.continuous),
-        (ArtifactFile.CONSTRAIN_FUNCTION, "constrain.casadi", functions.constrain),
-        (ArtifactFile.DISCRETE_FUNCTION, "discrete.casadi", functions.discrete),
-    ]
-    if functions.flow is not None:
-        raw_functions.append(
-            (ArtifactFile.FLOW_FUNCTION, "flow.casadi", functions.flow)
-        )
-    files: dict[ArtifactFile, Path] = {}
-    for role, name, function in raw_functions:
-        path = directory / name
-        staging = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-        function.save(str(staging))
-        staging.replace(path)
-        files[role] = path
-    graph_path = directory / "function_graph.casadi"
-    graph_staging = graph_path.with_name(f".{graph_path.name}.{os.getpid()}.tmp")
-    serializer = ca.FileSerializer(str(graph_staging))
-    serializer.pack([function for _, _, function in raw_functions])
-    del serializer  # FileSerializer closes and flushes its native stream here.
-    graph_staging.replace(graph_path)
-    files[ArtifactFile.CASADI_FUNCTION_GRAPH] = graph_path
-    return files
-
-
-def casadi_function_serializations(
-    functions: CasadiFunctionSet,
-) -> tuple[str, ...]:
-    serializations = (
-        functions.continuous.serialize(),
-        functions.constrain.serialize(),
-        functions.discrete.serialize(),
-    )
-    if functions.flow is None:
-        return serializations
-    return (*serializations, functions.flow.serialize())
-
-
-def restore_casadi_function_set(
-    files: Mapping[ArtifactFile, Path],
-    default_p_fn: DefaultPFn[CasadiDMArray] | None,
-) -> CasadiFunctionSet:
-    import casadi as ca
-
-    graph_path = files.get(ArtifactFile.CASADI_FUNCTION_GRAPH)
-    if graph_path is not None:
-        raw: object = ca.FileDeserializer(str(graph_path)).unpack()
-        if not isinstance(raw, list) or not all(
-            isinstance(f, ca.Function) for f in raw
-        ):
-            raise ValueError("CasADi function graph must contain a Function vector")
-        roots = cast(list[ca.Function], raw)
-        expected_count = 4 if ArtifactFile.FLOW_FUNCTION in files else 3
-        if len(roots) != expected_count:
-            raise ValueError("CasADi function graph has an invalid entry count")
-        return _function_set(
-            roots[0],
-            roots[1],
-            roots[2],
-            roots[3] if len(roots) == 4 else None,
-            default_p_fn,
-        )
-    flow_path = files.get(ArtifactFile.FLOW_FUNCTION)
-    flow = ca.Function.load(str(flow_path)) if flow_path is not None else None
-    return _function_set(
-        ca.Function.load(str(files[ArtifactFile.CONTINUOUS_FUNCTION])),
-        ca.Function.load(str(files[ArtifactFile.CONSTRAIN_FUNCTION])),
-        ca.Function.load(str(files[ArtifactFile.DISCRETE_FUNCTION])),
-        flow,
-        default_p_fn,
-    )

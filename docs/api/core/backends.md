@@ -27,7 +27,7 @@ casadi: Backend[CasadiDMArray] = Backend('casadi', _casadi_codegen, _casadi_runt
 
 CasADi 后端；未安装 casadi 时为提示安装的占位对象。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:64`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:76`
 
 <a id="jax"></a>
 
@@ -39,7 +39,7 @@ jax: Backend[JaxArray] = Backend('jax', _jax_codegen, _jax_runtime)
 
 JAX 后端；未安装 jax 时为提示安装的占位对象。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:61`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:73`
 
 <a id="numpy"></a>
 
@@ -51,7 +51,7 @@ numpy: Backend[NumpyArray] = Backend('numpy', _numpy_codegen, _numpy_runtime)
 
 始终可用的 NumPy 后端。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:58`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:70`
 
 <a id="torch"></a>
 
@@ -63,4 +63,4 @@ torch: Backend[TorchArray] = Backend('torch', _torch_codegen, _torch_runtime, op
 
 可选 PyTorch 后端，默认使用 CPU、float32。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:93`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:105`

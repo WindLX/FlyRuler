@@ -72,8 +72,9 @@ def run(output: Path) -> None:
         value, jac = evaluate(u)
         np.testing.assert_allclose(value, np.sin([0.1, 0.2, 0.3])[:, None])
         np.testing.assert_allclose(jac, np.diag(np.cos([0.1, 0.2, 0.3])))
-    saved = compiler.save(models[-1], output_dir=output / "saved", overwrite=True)
-    restored = compiler.load(saved.path, target=fr.targets.casadi)
+    saver = fr.Compiler()
+    saved = saver.save(models[-1], output_dir=output / "saved", overwrite=True)
+    restored = fr.Compiler.load(saved.path, target=fr.targets.casadi)
     assert restored.settings.casadi == overridden
     assert restored.compilation_report is not None
     assert any(e.stage == "casadi_block" for e in restored.compilation_report.events)

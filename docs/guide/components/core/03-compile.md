@@ -60,7 +60,7 @@ auto 保守地为矩阵乘法（包括 3×3）、线性求解、插值、稀疏�
 
 `prune_unused` 会随数值设置保存并参与编译产物键；`Compiler.convert` 从 CasADi 模型转换时继承原模型的设置。旧 schema 产物不做兼容推断，加载时报错并要求重新编译。
 
-CasADi artifact 额外保存 `ArtifactFile.CASADI_FUNCTION_GRAPH` 指向的 `function_graph.casadi`：四个入口在同一个序列化流中保存，恢复后仍共享 RHS、积分和资源函数。原来的 `continuous.casadi`、`constrain.casadi`、`discrete.casadi`、`flow.casadi` 保留，仍可分别用 `casadi.Function.load(...)` 读取；需要保留跨入口共享关系时使用 `compiler.load(...)`。
+CasADi artifact 额外保存 `ArtifactFile.CASADI_FUNCTION_GRAPH` 指向的 `function_graph.casadi`：四个入口在同一个序列化流中保存，恢复后仍共享 RHS、积分和资源函数。原来的 `continuous.casadi`、`constrain.casadi`、`discrete.casadi`、`flow.casadi` 保留，仍可分别用 `casadi.Function.load(...)` 读取；需要保留跨入口共享关系时使用 `compiler.load(...)`。缓存命中与直接加载使用同一恢复流程：核对算子要求后直接读取保存的函数图和参数，不再执行生成 Python 源码、重新构建 Block 函数或重新拟合资源。CasADi bundle 可以不带生成源码；NumPy、JAX 和 Torch 则恢复保存的生成模块。
 
 模型固定后的重复仿真或部署可以直接加载已保存 artifact，省去声明构建和当前 IR 的缓存定位；开发中需要自动识别声明变化时继续使用 `compile`。JAX 的 artifact 保存生成模块，首次显式 JIT 的 tracing、lowering 和 XLA 编译需另行计时。
 

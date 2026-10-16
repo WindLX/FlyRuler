@@ -33,7 +33,7 @@
 | `Compiler.convert(model, *, target=NativeTarget)` | 把已有的 CasADi 模型转成 native 标量或批量模型，不重新走声明期 |
 | `Compiler.save` / `inspect` / `load` | 产物归档与回读，实现在 `artifacts/io.py` 与 `compiler/model_loading.py` |
 
-内部按后端分成 `_compile_numpy`、`_compile_jax`、`_compile_casadi`、`_compile_native` 与通用的 `_compile_custom` / `_compile_backend_model` / `_compile_program`；诊断格式化在 `_format_compiler_diagnostics`，抛给用户的是一份可读清单。
+NumPy、JAX 与自定义 Python 后端直接共用 `_compile_backend_model` / `_compile_program`，CasADi 与 native 分支再装配各自的模型和目标。内置 CasADi 的配置通过惰性后端工厂注入，Block 编译规则归 `codegen/casadi/blocks.py`；缓存和 bundle 的后端恢复共用 `compiler/program_loading.py`。诊断格式化在 `_format_compiler_diagnostics`，抛给用户的是一份可读清单。
 
 ## 计划里有什么
 

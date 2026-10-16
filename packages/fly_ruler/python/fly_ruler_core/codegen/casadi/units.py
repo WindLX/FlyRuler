@@ -14,6 +14,7 @@ import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import casadi as ca
 import tree_sitter_c
@@ -23,7 +24,7 @@ from tree_sitter import Language, Node, Parser, Query, QueryCursor
 @dataclass(frozen=True)
 class _Definition:
     name: str
-    kind: str
+    kind: Literal["function", "data"]
     declaration: bytes
     definition: bytes
     dependencies: tuple[str, ...]
@@ -31,14 +32,119 @@ class _Definition:
     inline: bool
 
 
+_INLINE_HELPER_BYTES = 2 * 1024
+_LARGE_ARRAY_BYTES = 64 * 1024
+
+
+@dataclass(frozen=True)
+class CSourceFile:
+    """符号归属完成后的单个物理源文件。"""
+
+    source: str
+    definitions: tuple[_Definition, ...]
+    dependencies: tuple[str, ...]
+
+    @property
+    def functions(self) -> tuple[str, ...]:
+        return tuple(
+            d.logical_name or d.name for d in self.definitions if d.kind == "function"
+        )
+
+    def metadata(self) -> dict[str, object]:
+        return {
+            "source": self.source,
+            "symbols": [d.name for d in self.definitions],
+            "functions": list(self.functions),
+            "dependencies": list(self.dependencies),
+            "definitions": [
+                {"symbol": d.name, "kind": d.kind, "references": list(d.dependencies)}
+                for d in self.definitions
+            ],
+        }
+
+
 @dataclass(frozen=True)
 class CompilationUnitPlan:
-    """物理 C 文件清单；不保存另一份模型或运行期数据。"""
+    """已发射的物理文件清单，不承载构建工具链或 IPO 策略。"""
 
     sources: tuple[str, ...]
     archive: Path
-    units: tuple[dict[str, object], ...]
+    units: tuple[CSourceFile, ...]
     workspaces: dict[str, tuple[int, int, int, int]]
+
+
+@dataclass(frozen=True)
+class _CProgram:
+    preamble: tuple[bytes, ...]
+    definitions: tuple[_Definition, ...]
+    public_functions: tuple[str, ...]
+    workspaces: dict[str, tuple[int, int, int, int]]
+
+
+@dataclass(frozen=True)
+class CSourcePlan:
+    """完整符号计划与唯一物理归属；写盘前不依赖输出目录。"""
+
+    program: _CProgram
+    units: tuple[CSourceFile, ...]
+
+    def write(self, directory: Path) -> CompilationUnitPlan:
+        output = directory / "units"
+        output.mkdir(exist_ok=True)
+        records = self.program.definitions
+        header = (
+            b"#ifndef FLYRULER_MODEL_INTERNAL_H\n#define FLYRULER_MODEL_INTERNAL_H\n"
+        )
+        header += b"\n".join(self.program.preamble) + b"\n"
+        header += b"\n".join(
+            (b"static inline " if d.inline else b"") + d.declaration for d in records
+        )
+        header += (
+            b"\n"
+            + b"\n".join(b"static inline " + d.definition for d in records if d.inline)
+            + b"\n#endif\n"
+        )
+        (output / "model_internal.h").write_bytes(header)
+        for unit in self.units:
+            with (directory / unit.source).open("wb") as stream:
+                stream.write(b'#include "model_internal.h"\n\n')
+                for definition in unit.definitions:
+                    stream.write(definition.definition + b"\n\n")
+        sources = tuple(unit.source for unit in self.units)
+        metadata = {
+            "version": 1,
+            "local_inline_helpers": [d.name for d in records if d.inline],
+            "sources": sources,
+            "units": [unit.metadata() for unit in self.units],
+            "public_functions": [
+                {
+                    "symbol": name,
+                    "sz_arg": sizes[0],
+                    "sz_res": sizes[1],
+                    "sz_iw": sizes[2],
+                    "sz_w": sizes[3],
+                }
+                for name, sizes in self.program.workspaces.items()
+            ],
+        }
+        (output / "plan.json").write_text(
+            json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
+        )
+        (directory / "combined.c").write_text(
+            "/* Single-translation-unit entry; CMake builds units separately. */\n"
+            + '#ifdef __cplusplus\nextern "C" {\n#endif\n'
+            + "".join(f'#include "{name}"\n' for name in sources)
+            + "#ifdef __cplusplus\n}\n#endif\n",
+            encoding="utf-8",
+        )
+        archive = directory / "c_units.zip"
+        # 大表归档只打包；冷路径不额外做压缩。
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as bundle:
+            for name in sorted(["units/model_internal.h", "units/plan.json", *sources]):
+                bundle.write(directory / name, name)
+        return CompilationUnitPlan(
+            sources, archive, self.units, self.program.workspaces
+        )
 
 
 def emit_c_units(
@@ -78,6 +184,16 @@ def emit_c_units(
         for f in functions
     }
     source = (directory / "combined.c").read_bytes()
+    program = _analyze_c_program(source, tuple(f.name() for f in functions), workspaces)
+    return _plan_c_sources(program).write(directory)
+
+
+def _analyze_c_program(
+    source: bytes,
+    public_functions: tuple[str, ...],
+    workspaces: dict[str, tuple[int, int, int, int]],
+) -> _CProgram:
+    """读取受控 CodeGenerator 输出，在内存中完成声明与符号重绑。"""
     # 仅在解析视图屏蔽 C++ linkage 包装和导出宏，保留原始字节偏移。
     # 实际定义仍从原始源码提取，不改变函数体、浮点常量或可见性。
     parse_source, opaque_initializers = _opaque_parse_view(source)
@@ -89,10 +205,9 @@ def emit_c_units(
     if tree.root_node.has_error:
         raise ValueError("CasADi generated C is not a valid supported C syntax tree")
 
-    definitions: list[tuple[Node, str, str, bytes, str]] = []
+    definitions: list[tuple[Node, str, Literal["function", "data"], bytes, str]] = []
     header_parts: list[bytes] = []
     logical_name = ""
-    public = tuple(function.name() for function in functions)
     for node in tree.root_node.named_children:
         text = source[node.start_byte : node.end_byte]
         if node.type == "comment":
@@ -174,7 +289,7 @@ def emit_c_units(
             kind == "function"
             and name.startswith("casadi_")
             and not kernel
-            and len(source[node.start_byte : node.end_byte]) <= 2048
+            and len(source[node.start_byte : node.end_byte]) <= _INLINE_HELPER_BYTES
             and not local_static
         )
         edits = patches.get(name, [])
@@ -191,15 +306,22 @@ def emit_c_units(
             )
         )
 
+    return _CProgram(tuple(header_parts), tuple(records), public_functions, workspaces)
+
+
+def _plan_c_sources(program: _CProgram) -> CSourcePlan:
+    """按真实依赖确定物理源归属；此阶段不写文件。"""
     groups: dict[str, list[_Definition]] = {}
-    for record in records:
+    for record in program.definitions:
         if record.inline:
             continue
         if record.kind == "data":
             filename = (
-                f"data_{record.name}.c" if len(record.definition) > 65536 else "data.c"
+                f"data_{record.name}.c"
+                if len(record.definition) > _LARGE_ARRAY_BYTES
+                else "data.c"
             )
-        elif record.name.startswith(public):
+        elif record.name.startswith(program.public_functions):
             filename = "model_api.c"
         elif record.name.startswith("casadi_f") and record.name[8:].isdigit():
             filename = f"kernel_{record.name[8:]}.c"
@@ -212,90 +334,30 @@ def emit_c_units(
         for record in records
     }
     owner.update(
-        {record.name: "model_internal.h" for record in records if record.inline}
+        {
+            record.name: "model_internal.h"
+            for record in program.definitions
+            if record.inline
+        }
     )
-    output = directory / "units"
-    output.mkdir(exist_ok=True)
-    header = b"#ifndef FLYRULER_MODEL_INTERNAL_H\n#define FLYRULER_MODEL_INTERNAL_H\n"
-    header += b"\n".join(header_parts) + b"\n"
-    header += b"\n".join(
-        (b"static inline " if record.inline else b"") + record.declaration
-        for record in records
-    )
-    header += b"\n" + b"\n".join(
-        b"static inline " + record.definition for record in records if record.inline
-    )
-    header += b"\n#endif\n"
-    (output / "model_internal.h").write_bytes(header)
-    units: list[dict[str, object]] = []
-    for filename, members in sorted(groups.items()):
-        with (output / filename).open("wb") as stream:
-            stream.write(b'#include "model_internal.h"\n\n')
-            for member in members:
-                stream.write(member.definition + b"\n\n")
-        units.append(
-            {
-                "source": "units/" + filename,
-                "symbols": [member.name for member in members],
-                "functions": [
-                    member.logical_name or member.name
-                    for member in members
-                    if member.kind == "function"
-                ],
-                "dependencies": sorted(
+    units = tuple(
+        CSourceFile(
+            "units/" + filename,
+            tuple(members),
+            tuple(
+                sorted(
                     {
                         "units/" + owner[dependency]
                         for member in members
                         for dependency in member.dependencies
                         if owner[dependency] != filename
                     }
-                ),
-                "definitions": [
-                    {
-                        "symbol": member.name,
-                        "kind": member.kind,
-                        "references": list(member.dependencies),
-                    }
-                    for member in members
-                ],
-            }
+                )
+            ),
         )
-    sources = tuple(str(unit["source"]) for unit in units)
-    plan = {
-        "version": 1,
-        "local_inline_helpers": [record.name for record in records if record.inline],
-        "sources": sources,
-        "units": units,
-        "public_functions": [
-            {
-                "symbol": function.name(),
-                "sz_arg": workspaces[function.name()][0],
-                "sz_res": workspaces[function.name()][1],
-                "sz_iw": workspaces[function.name()][2],
-                "sz_w": workspaces[function.name()][3],
-            }
-            for function in functions
-        ],
-        "link_time_optimization": False,
-    }
-    (output / "plan.json").write_text(
-        json.dumps(plan, indent=2) + "\n", encoding="utf-8"
+        for filename, members in sorted(groups.items())
     )
-    # 保留原单文件构建入口；常规 CMake 只编译 sources，不能同时编译此汇总入口。
-    (directory / "combined.c").write_text(
-        "/* Single-translation-unit entry; CMake builds units separately. */\n"
-        + '#ifdef __cplusplus\nextern "C" {\n#endif\n'
-        + "".join(f'#include "{name}"\n' for name in sources)
-        + "#ifdef __cplusplus\n}\n#endif\n",
-        encoding="utf-8",
-    )
-    archive = directory / "c_units.zip"
-    # 源码归档只打包，不在冷编译路径重复压缩大型数值表。
-    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as bundle:
-        archive_members = ["units/model_internal.h", "units/plan.json", *sources]
-        for name in sorted(archive_members):
-            bundle.write(directory / name, name)
-    return CompilationUnitPlan(sources, archive, tuple(units), workspaces)
+    return CSourcePlan(program, units)
 
 
 def restore_c_units(archive: Path, directory: Path) -> None:
@@ -331,7 +393,7 @@ def _opaque_parse_view(source: bytes) -> tuple[bytes, dict[tuple[int, int], int]
     counts: dict[tuple[int, int], int] = {}
     for match in _ARRAY_PAYLOAD.finditer(source):
         start, end = match.span("values")
-        if end - start < 65536:
+        if end - start < _LARGE_ARRAY_BYTES:
             continue
         name = match.group("name")
         if name.startswith((b"casadi_c", b"casadi_s")) and name[8:].isdigit():
@@ -400,7 +462,7 @@ def _rewrite(
 
 
 def _shared_constants(
-    definitions: Sequence[tuple[Node, str, str, bytes, str]],
+    definitions: Sequence[tuple[Node, str, Literal["function", "data"], bytes, str]],
     source: bytes,
     language: Language,
     symbols: set[str],

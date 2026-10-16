@@ -9,6 +9,7 @@ import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core.codegen import BackendCapabilityError
+from fly_ruler_core.codegen.casadi.blocks import initialize_block_functions
 from fly_ruler_core.ops import _bind_calls
 from fly_ruler_core.payloads import PAYLOADS
 
@@ -63,7 +64,7 @@ def _kernels(model):
     }
     exec(model.inspect.sources["casadi"], namespace)
     namespace["_CALLS"] = _bind_calls(namespace["_OPERATOR_REQUIREMENTS"])
-    return [initialize() for _, initialize in namespace["_BLOCK_INITIALIZERS"]]
+    return initialize_block_functions(namespace)
 
 
 def test_immutable_options():

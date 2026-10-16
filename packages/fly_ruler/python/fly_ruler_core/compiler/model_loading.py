@@ -3,17 +3,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal, overload
 
-import numpy as np
-
+from ..artifacts import ArtifactFile
 from ..artifacts.io import ModelArchive, read_model
 from ..backend_spec import Backend
 from ..backends import _configured_torch
 from ..backends import casadi as casadi_backend
 from ..backends import jax as jax_backend
 from ..backends import numpy as numpy_backend
-from ..payloads import PAYLOADS
 from ..progress import CompilationEvent, CompilationReport
-from ..runtime.backend import CasadiDMArray, JaxArray, NumpyArray, TorchArray
+from ..runtime.backend import JaxArray, NumpyArray, TorchArray
 from ..runtime.batch import BatchModel
 from ..runtime.model import (
     CasadiModel,
@@ -31,18 +29,7 @@ from ..targets import (
     TorchTarget,
     _BuiltinTarget,
 )
-
-
-def _default_parameters(
-    archive: ModelArchive, description: ModelDescription
-) -> NumpyArray:
-    values = np.zeros(description.spaces["p"].total_size, dtype=np.float64)
-    defaults = archive.inspection.raw_plan.param_defaults
-    for info in description.spaces["p"].infos:
-        if info.path in defaults:
-            value = np.asarray(PAYLOADS.resolve(defaults[info.path]), dtype=np.float64)
-            values[info.slice] = value.reshape(info.size)
-    return values
+from .program_loading import parameter_defaults, restore_program
 
 
 def _python_model[ArrayT](
@@ -52,16 +39,15 @@ def _python_model[ArrayT](
         raise ValueError(
             f"Artifact target does not match Python backend {backend.name!r}"
         )
-    description = ModelDescription.from_plan(
-        archive.inspection.raw_plan, name=archive.name
-    )
-    program = backend.create_codegen().restore(
-        archive.inspection.raw_plan,
-        description,
-        archive.inspection.sources[backend.name],
+    restored = restore_program(
+        archive.artifact,
+        backend,
+        name=archive.name,
         dt=archive.settings.dt,
         prune_unused=archive.settings.prune_unused,
+        plan=archive.inspection.raw_plan,
     )
+    description, program = restored.description, restored.program
     return CompiledModel(
         functions=program.runtime_functions,
         backend=backend,
@@ -132,7 +118,7 @@ def load_model[ArrayT](
             0.0,
             tuple(
                 CompilationEvent(
-                    "casadi_block", "completed", message=str(d["path"]), details=d
+                    "casadi_block", "completed", message=d.path, details=d.details()
                 )
                 for d in archive.inspection._casadi_block_plan
             ),
@@ -152,16 +138,15 @@ def load_model[ArrayT](
             raise ValueError(
                 "PyTorch artifact device/dtype does not match requested target"
             )
-        description = ModelDescription.from_plan(
-            archive.inspection.raw_plan, name=archive.name
-        )
-        program = backend.create_codegen().restore(
-            archive.inspection.raw_plan,
-            description,
-            archive.inspection.sources["torch"],
+        torch_restored = restore_program(
+            archive.artifact,
+            backend,
+            name=archive.name,
             dt=archive.settings.dt,
             prune_unused=archive.settings.prune_unused,
+            plan=archive.inspection.raw_plan,
         )
+        description, program = torch_restored.description, torch_restored.program
         model = TorchModel(
             functions=program.runtime_functions,
             _flow_nonzero_fn=program.flow_nonzero_fn,
@@ -182,7 +167,6 @@ def load_model[ArrayT](
     if isinstance(target, PythonTarget):
         return _python_model(archive, target.backend)
     if isinstance(target, NativeTarget | NativeBatchTarget):
-        from ..artifacts import ArtifactFile
         from ..runtime.native import load_native_functions
 
         batch = target.batch_size if isinstance(target, NativeBatchTarget) else None
@@ -198,7 +182,7 @@ def load_model[ArrayT](
         description = ModelDescription.from_plan(
             archive.inspection.raw_plan, name=archive.name
         )
-        defaults = _default_parameters(archive, description)
+        defaults = parameter_defaults(archive.inspection.raw_plan, description)
 
         def native_default_p() -> NumpyArray:
             return defaults.copy()
@@ -242,23 +226,18 @@ def load_model[ArrayT](
     if target.name == "casadi":
         if archive.target != "python" or archive.backend != "casadi":
             raise ValueError("Artifact target does not match CasADi")
-        from ..artifacts import ArtifactFile
-        from ..codegen.casadi.functions import restore_casadi_function_set
-
-        description = ModelDescription.from_plan(
-            archive.inspection.raw_plan, name=archive.name
+        restored = restore_program(
+            archive.artifact,
+            casadi_backend,
+            name=archive.name,
+            dt=archive.settings.dt,
+            prune_unused=archive.settings.prune_unused,
+            plan=archive.inspection.raw_plan,
         )
-        casadi_defaults = _default_parameters(archive, description)
-
-        def casadi_default_p() -> CasadiDMArray:
-            return casadi_backend.runtime_factory().array(
-                casadi_defaults, (description.spaces["p"].total_size,)
-            )
-
-        casadi_functions = restore_casadi_function_set(
-            archive.artifact.files,
-            casadi_default_p,
-        )
+        description = restored.description
+        casadi_functions = restored.program.casadi_functions
+        if casadi_functions is None:
+            raise RuntimeError("CasADi artifact restored without its function graph")
         return CasadiModel(
             functions=casadi_functions.numeric,
             function_set=casadi_functions,

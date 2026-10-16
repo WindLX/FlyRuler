@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
-import subprocess
 
 import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+
+from .codegen.compiler_support import compile_c
+from .scenarios import FlowSystem
 
 
 def _functions(function):
@@ -49,20 +51,8 @@ def test_large_runtime_parameter_matrix_stays_a_matrix(tmp_path):
         r"int continuous_fn_work\([^{}]+\{.*?\*sz_w = (\d+);", source, re.DOTALL
     )
     assert workspace and int(workspace.group(1)) < rows * cols
-    subprocess.run(
-        [
-            "cc",
-            "-O3",
-            "-shared",
-            "-fPIC",
-            str(tmp_path / "matrix.c"),
-            "-o",
-            str(tmp_path / "matrix.so"),
-            "-lm",
-        ],
-        check=True,
-    )
-    native = ca.external("continuous_fn", str(tmp_path / "matrix.so"))
+    library = compile_c(tmp_path, [tmp_path / "matrix.c"], name="matrix").library
+    native = ca.external("continuous_fn", str(library))
     u = np.cos(np.arange(cols) * 0.17)
     for delta in (0.0, 0.4):
         changed = matrix + delta
@@ -71,25 +61,6 @@ def test_large_runtime_parameter_matrix_stays_a_matrix(tmp_path):
             result = function(0.0, [], [], u, p)
             y = result.y if function is model.continuous_fn else result[2]
             np.testing.assert_allclose(y, (changed @ u)[:, None], atol=2e-13)
-
-
-@fr.block
-def _Plant():
-    x = fr.state("x", 1, default=[0.2])
-    memory = fr.dstate("memory", 1, default=[0.1])
-    u = fr.input("u", 1)
-    gain = fr.param("gain", default=[0.7])
-    fr.dynamics({x: fr.math.sin(x) + gain * u + memory + fr.time()})
-    fr.next_step({memory: x}, sample_at="start")
-    fr.output("y", x * x + memory)
-
-
-@fr.system
-def _System():
-    u = fr.input("u", 1)
-    plant = _Plant("plant")
-    u >> plant.u
-    fr.export(y=plant.y)
 
 
 @pytest.mark.parametrize("mode", ["auto", "mx", "sx"])
@@ -104,7 +75,7 @@ def test_rk4_shared_call_graph_and_all_ad(symbol, mode, tmp_path):
             casadi=fr.CasadiOptions(block_mode=mode),
         )
     )
-    model = compiler.compile(_System.build("Root"), target=fr.targets.casadi)
+    model = compiler.compile(FlowSystem.build("Root"), target=fr.targets.casadi)
     functions = _functions(model.function_set.discrete)
     assert {"dynamics_fn", "flow_integrated", "flow_fn"} <= functions.keys()
     integrated = functions["flow_integrated"]
@@ -212,20 +183,8 @@ def test_mx_qr_leaf_supports_sx_hvp_and_generated_c(operation, tmp_path):
     generator = ca.CodeGenerator("linalg.c")
     generator.add(evaluate)
     generator.generate(str(tmp_path) + "/")
-    subprocess.run(
-        [
-            "cc",
-            "-O3",
-            "-shared",
-            "-fPIC",
-            str(tmp_path / "linalg.c"),
-            "-o",
-            str(tmp_path / "linalg.so"),
-            "-lm",
-        ],
-        check=True,
-    )
-    native = ca.external("evaluate", str(tmp_path / "linalg.so"))
+    library = compile_c(tmp_path, [tmp_path / "linalg.c"], name="linalg").library
+    native = ca.external("evaluate", str(library))
     evaluate.save(str(tmp_path / "linalg.casadi"))
     restored = ca.Function.load(str(tmp_path / "linalg.casadi"))
     point = np.array([2.0, 0.2, -0.1, 1.5, 0.3, -0.4])[:size]

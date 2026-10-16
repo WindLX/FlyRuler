@@ -14,74 +14,21 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-_ROWS = [0, 2, 2, 3, 5]
-_COLS = [0, 2, 1, 0, 2]
-_GRIDS = [np.array([-1.0, 0.2, 2.0]), np.array([-2.0, 0.7, 1.5])]
-_a, _b = np.meshgrid(*_GRIDS, indexing="ij")
-_TABLE = np.stack([_a * _a + _b, _a * _b, _b * _b, _a + 2 * _b, _a * _a * _b], axis=-1)
-
-
-def _system(table=False, query=False):
-    @fr.block
-    def Product():
-        z = fr.input("z", 5 if table else 8)
-        pattern = fr.resource.sparse_pattern(
-            "structure", shape=(4, 3), row_ptr=_ROWS, columns=_COLS
-        )
-        if table:
-            coefficients = fr.resource.interpolator("coefficients", _GRIDS, _TABLE)
-            values, x = coefficients(z[0], z[1]), z[2:]
-        else:
-            values, x = z[:5], z[5:]
-        fr.output("value", fr.math.sparse_matvec(values, x, pattern=pattern))
-
-    @fr.system
-    def System():
-        z = fr.input("z", 5 if table else 8)
-        product = Product("product")
-        z >> product.z
-        if query:
-            gain = fr.jacobian(output=product.value, wrt=product.z)
-            fr.export(value=product.value, gain=gain)
-        else:
-            fr.export(value=product.value)
-
-    return System.build("Root")
-
-
-def _formula(values, x, cat):
-    return cat(
-        values[0] * x[0] + values[1] * x[2],
-        0 * x[0],
-        values[2] * x[1],
-        values[3] * x[0] + values[4] * x[2],
-    )
-
-
-def _reference(z, table, point):
-    if not table:
-        return _formula(z[:5], z[5:], ca.vertcat)
-    indices = [
-        int(np.clip(np.searchsorted(g, q, side="right") - 1, 0, len(g) - 2))
-        for g, q in zip(_GRIDS, point, strict=False)
-    ]
-    i, j = indices
-    a = (z[0] - _GRIDS[0][i]) / np.diff(_GRIDS[0])[i]
-    b = (z[1] - _GRIDS[1][j]) / np.diff(_GRIDS[1])[j]
-    values = (
-        (1 - a) * (1 - b) * ca.DM(_TABLE[i, j])
-        + a * (1 - b) * ca.DM(_TABLE[i + 1, j])
-        + (1 - a) * b * ca.DM(_TABLE[i, j + 1])
-        + a * b * ca.DM(_TABLE[i + 1, j + 1])
-    )
-    return _formula(values, z[2:], ca.vertcat)
+from .codegen.compiler_support import compile_c
+from .scenarios import (
+    SPARSE_COLUMNS,
+    SPARSE_ROWS,
+    make_sparse_system,
+    sparse_formula,
+    sparse_reference,
+)
 
 
 @pytest.mark.parametrize("table", [False, True])
 @pytest.mark.parametrize("symbol", ["SX", "MX"])
 def test_values_jacobian_jvp_vjp_hvp_and_native_c(table, symbol, tmp_path):
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _system(table), target=fr.targets.casadi
+        make_sparse_system(table), target=fr.targets.casadi
     )
     z = ca.SX.sym("z", model.n_u) if symbol == "SX" else ca.MX.sym("z", model.n_u)
     y = model.continuous_fn(0.0, [], [], z, []).y
@@ -100,20 +47,10 @@ def test_values_jacobian_jvp_vjp_hvp_and_native_c(table, symbol, tmp_path):
     generator = ca.CodeGenerator("derivatives.c")
     generator.add(evaluate)
     generator.generate(str(tmp_path) + "/")
-    subprocess.run(
-        [
-            "cc",
-            "-O3",
-            "-shared",
-            "-fPIC",
-            str(tmp_path / "derivatives.c"),
-            "-o",
-            str(tmp_path / "derivatives.so"),
-            "-lm",
-        ],
-        check=True,
-    )
-    native = ca.external("evaluate", str(tmp_path / "derivatives.so"))
+    library = compile_c(
+        tmp_path, [tmp_path / "derivatives.c"], name="derivatives"
+    ).library
+    native = ca.external("evaluate", str(library))
     points = (
         [
             [q, r, 0.4, -0.2, 0.7]
@@ -130,7 +67,7 @@ def test_values_jacobian_jvp_vjp_hvp_and_native_c(table, symbol, tmp_path):
     )
     for point in points:
         s = ca.SX.sym("reference", model.n_u)
-        ref_y = _reference(s, table, point)
+        ref_y = sparse_reference(s, table, point)
         reference = ca.Function(
             "reference",
             [s],
@@ -149,14 +86,14 @@ def test_values_jacobian_jvp_vjp_hvp_and_native_c(table, symbol, tmp_path):
 
 def test_jax_transformations_preserve_values_and_x_derivatives():
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _system(), target=fr.targets.jax
+        make_sparse_system(), target=fr.targets.jax
     )
 
     def value(z):
         return model.continuous_fn(0.0, jnp.zeros(0), jnp.zeros(0), z, jnp.zeros(0)).y
 
     def reference(z):
-        return _formula(z[:5], z[5:], lambda *args: jnp.stack(args))
+        return sparse_formula(z[:5], z[5:], lambda *args: jnp.stack(args))
 
     point = jnp.array([0, 1e-20, -0.5, 2.0, 0.7, 0.4, -0.2, 0.7])
     v = jnp.linspace(-0.3, 0.5, 8)
@@ -184,12 +121,14 @@ def test_sparse_table_values_and_save_load(target, tmp_path):
     compiler = fr.Compiler(
         fr.CompilerSpec(cache_policy="off", artifact_dir=tmp_path / "cache")
     )
-    model = compiler.compile(_system(True), target=target)
+    model = compiler.compile(make_sparse_system(True), target=target)
     saved = compiler.save(model, output_dir=tmp_path / "bundle")
     restored = compiler.load(saved.path, target=target)
     for point in ([0.2, 0.7, 0.4, -0.2, 0.7], [-2, 2, -0.1, 0.5, 0.9]):
         z = ca.SX.sym("z", 5)
-        expected = ca.Function("reference", [z], [_reference(z, True, point)])(point)
+        expected = ca.Function("reference", [z], [sparse_reference(z, True, point)])(
+            point
+        )
         for candidate in (model, restored):
             actual = candidate.continuous_fn(
                 0.0,
@@ -275,7 +214,7 @@ def test_invalid_csr_rejected(row_ptr, columns):
 
 def test_jax_table_query_dependency_and_hvp():
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _system(True), target=fr.targets.jax
+        make_sparse_system(True), target=fr.targets.jax
     )
 
     def value(z):
@@ -287,7 +226,7 @@ def test_jax_table_query_dependency_and_hvp():
         [0.2, 0.7, 0.4, -0.2, 0.7],
     ):
         z = ca.SX.sym("z", 5)
-        ref = _reference(z, True, point)
+        ref = sparse_reference(z, True, point)
         reference = ca.Function(
             "reference",
             [z],
@@ -311,7 +250,7 @@ def test_pattern_input_metadata_rejects_wrong_vector_lengths():
     @fr.block
     def Bad():
         pattern = fr.resource.sparse_pattern(
-            "structure", shape=(4, 3), row_ptr=_ROWS, columns=_COLS
+            "structure", shape=(4, 3), row_ptr=SPARSE_ROWS, columns=SPARSE_COLUMNS
         )
         fr.math.sparse_matvec(fr.input("values", 4), fr.input("x", 3), pattern=pattern)
 
@@ -361,7 +300,7 @@ def test_empty_pattern_preserves_zero_rows(target):
 def test_torch_sparse_gradient_includes_zero_coefficients():
     torch = pytest.importorskip("torch")
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _system(), target=fr.targets.TorchTarget(dtype="float64")
+        make_sparse_system(), target=fr.targets.TorchTarget(dtype="float64")
     )
     point = torch.tensor(
         [0.0, 1e-20, -0.5, 2.0, 0.7, 0.4, -0.2, 0.7],
@@ -371,7 +310,7 @@ def test_torch_sparse_gradient_includes_zero_coefficients():
     value = model.continuous_fn(
         0.0, model.x.build(), model.xd.build(), point, model.p.default()
     ).y
-    expected = _formula(point[:5], point[5:], lambda *args: torch.stack(args))
+    expected = sparse_formula(point[:5], point[5:], lambda *args: torch.stack(args))
     torch.testing.assert_close(value, expected)
     torch.testing.assert_close(
         torch.autograd.grad(value.sum(), point, create_graph=True)[0],
@@ -412,7 +351,7 @@ def test_single_entry_pattern_accepts_scalar_inputs(target):
 )
 def test_public_system_jacobian_through_sparse_table(target):
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _system(True, query=True), target=target
+        make_sparse_system(True, query=True), target=target
     )
     point = np.array([0.4, 0.9, 0.4, -0.2, 0.7])
     result = model.continuous_fn(
@@ -420,6 +359,6 @@ def test_public_system_jacobian_through_sparse_table(target):
     )
     gain = model.y.read(result.y, by="path")["Root::gain"]
     z = ca.SX.sym("z", 5)
-    value = _reference(z, True, point)
+    value = sparse_reference(z, True, point)
     reference = ca.Function("reference", [z], [ca.jacobian(value, z)])
     np.testing.assert_allclose(model.to_numpy(gain), reference(point), atol=1e-12)

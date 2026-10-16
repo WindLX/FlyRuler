@@ -93,6 +93,24 @@ class LoweredExpressionProgram:
     """每个结果项对应的后端源码。"""
 
 
+@dataclass(frozen=True)
+class BlockPhase:
+    """一个执行阶段的原始根、共享表达式和降低结果。"""
+
+    roots: tuple[tuple[str, PyExprNode], ...]
+    expression: ExpressionProgram
+    program: LoweredExpressionProgram
+
+
+@dataclass(frozen=True)
+class BlockVariant:
+    """同一 Block 在一个执行切片中的两阶段计算。"""
+
+    suffix: str
+    phase1: BlockPhase
+    phase2: BlockPhase
+
+
 def build_expression_program(
     roots: Sequence[tuple[str, PyExprNode]],
 ) -> ExpressionProgram:

@@ -17,14 +17,22 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import Literal
 
+import casadi as ca
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+
 from ..._core import PyCompiledPlan
 from ...artifacts import Artifact, ArtifactCachePolicy, ArtifactFile, CodegenProject
 from ...artifacts.io import staged_output
 from ...artifacts.store import _ArtifactStore
+from ...ops import _validate_requirements
 from ...progress import CompilationVerbosity, _CompilationReporter
 from ...runtime.functions import CasadiFunctionSet
 from ...runtime.model import ModelDescription, NumericalSettings
 from ...targets import CppTarget, Px4Target
+from .blocks import BlockDecision
+from .cubic_kernel import lower_cubic_program
+from .persistence import casadi_function_serializations
+from .units import emit_c_units, restore_c_units
 
 _TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
@@ -38,7 +46,7 @@ def codegen_project(
     output_dir: Path,
     *,
     operator_requirements: tuple[dict[str, object], ...] = (),
-    casadi_block_plan: tuple[dict[str, str | int | float | bool], ...] = (),
+    casadi_block_plan: tuple[BlockDecision, ...] = (),
     overwrite: bool,
     artifact_dir: Path,
     plan: PyCompiledPlan,
@@ -64,11 +72,6 @@ def codegen_project(
     """
     # 这些导入停留在仅 CasADi 所需的执行边界内。仅有 NumPy 的基础安装
     # 也必须能正常 import fly_ruler_core.codegen。
-    import casadi as ca
-    from jinja2 import Environment, FileSystemLoader, StrictUndefined
-
-    from ...ops import _validate_requirements
-    from .functions import casadi_function_serializations
 
     _validate_requirements(operator_requirements, codegen=True)
     output_dir = output_dir.resolve()
@@ -191,7 +194,6 @@ def codegen_project(
             # 之后的差别只在包装层与目录布局。
             cached_project.mkdir(parents=True, exist_ok=True)
             started = perf_counter()
-            from .cubic_kernel import lower_cubic_program
 
             lowered = lower_cubic_program(plan, description, settings, function_set)
             continuous, constrain, discrete = (
@@ -209,7 +211,6 @@ def codegen_project(
                 },
             )
             started = perf_counter()
-            from .units import emit_c_units
 
             unit_plan = emit_c_units([continuous, constrain, discrete], cached_project)
             reporter.event(
@@ -258,7 +259,7 @@ def codegen_project(
             }
             model_info: dict[str, object] = {
                 "casadi_options": settings.casadi._metadata(),
-                "casadi_blocks": list(casadi_block_plan),
+                "casadi_blocks": [decision.details() for decision in casadi_block_plan],
                 "target": project_target,
                 "prune_unused": settings.prune_unused,
                 "dt": settings.dt,
@@ -436,7 +437,9 @@ def codegen_project(
                         "module_name": module_name,
                         "build_hint": build_hint,
                         "casadi_options": settings.casadi._metadata(),
-                        "casadi_blocks": list(casadi_block_plan),
+                        "casadi_blocks": [
+                            decision.details() for decision in casadi_block_plan
+                        ],
                         "prune_unused": settings.prune_unused,
                         **(
                             {"operators": list(operator_requirements)}
@@ -470,7 +473,6 @@ def codegen_project(
     started = perf_counter()
     with staged_output(output_dir, overwrite=overwrite) as staged:
         shutil.copytree(cached_project, staged, dirs_exist_ok=True)
-        from .units import restore_c_units
 
         generated = (
             staged / "generated"

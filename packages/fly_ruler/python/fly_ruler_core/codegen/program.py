@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 
 if TYPE_CHECKING:
     from ..runtime.functions import CasadiFunctionSet, FlowFn, RuntimeFunctions
+    from .casadi.blocks import BlockDecision
 
 ArrayT = TypeVar("ArrayT")
 
@@ -30,5 +31,5 @@ class BackendProgram(Generic[ArrayT]):
     """可选的数值、SX 和 MX 函数组；非 CasADi 后端为 `None`。"""
     flow_nonzero_fn: FlowFn[ArrayT] | None = None
     """批量执行使用的非零时长流内核；零时长由批量入口分流。"""
-    _casadi_block_plan: tuple[dict[str, str | int | float | bool], ...] = ()
+    _casadi_block_plan: tuple[BlockDecision, ...] = ()
     _operator_requirements: tuple[dict[str, object], ...] = ()

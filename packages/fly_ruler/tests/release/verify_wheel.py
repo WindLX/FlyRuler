@@ -50,15 +50,14 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
             "fly_ruler_core/codegen/resources.py",
             "fly_ruler_core/codegen/jax/resources.py",
             "fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
+            "fly_ruler_core/codegen/python/templates/casadi_block_functions.jinja2",
         ):
             if resource not in names:
-                raise RuntimeError(
-                    f"cubic resource implementation is missing: {resource}"
-                )
+                raise RuntimeError(f"codegen implementation is missing: {resource}")
         templates = [name for name in names if name.endswith(".jinja2")]
-        if len(templates) != 26:
+        if len(templates) != 27:
             raise RuntimeError(
-                f"expected all 26 codegen templates, found {len(templates)}"
+                f"expected all 27 codegen templates, found {len(templates)}"
             )
         forbidden = [
             name

@@ -10,7 +10,9 @@
 | `python/fly_ruler_core/compiler/compiler.py` | `Compiler.compile` 与 `convert` 对目标的穷举分派 |
 | `python/fly_ruler_core/codegen/capabilities.py` | 表达式 operation 能力矩阵与按活根验证 |
 | `python/fly_ruler_core/codegen/python/generator.py`、`numpy_lowering.py`、`casadi_lowering.py` | 计划调度与表达式方言转换的分界 |
-| `python/fly_ruler_core/codegen/casadi/builder.py`、`functions.py`、`native.py`、`project.py` | CasADi 函数、native 构建、C++ 与 PX4 工程生成 |
+| `python/fly_ruler_core/codegen/casadi/blocks.py` | Block 策略、最小依赖、阶段共享与局部函数初始化 |
+| `python/fly_ruler_core/codegen/casadi/functions.py`、`persistence.py` | 数学图构建与数值适配、函数图持久化 |
+| `python/fly_ruler_core/codegen/casadi/units.py`、`native.py`、`project.py` | C 符号/文件计划、native 构建、C++ 与 PX4 工程生成 |
 | `python/fly_ruler_core/codegen/python/templates/`、`codegen/casadi/templates/` | 生成模块、CMake、Python wrapper、PX4 文件的实际产物形状 |
 | `python/fly_ruler_core/artifacts/store.py` | system、plan、program 键及发布依赖 |
 
@@ -42,7 +44,7 @@ flowchart LR
 
 Python generator 负责变量解包、block phase 调度、系统函数、积分入口及模板上下文；表达式 lowering 负责把单个计划节点拼为 `np`、`jnp` 或 `ca` 表达式。结构问题（块次序、布局、入口根）应查 generator 和模板；算子值及导数语义应查对应 lowering 和能力矩阵。模板生成的模块同时携带资源初始化、向量 pack/unpack 和连续/离散/约束函数。
 
-CasADi builder 从同一计划构造 continuous、constrain、discrete、flow 函数。Native 生成器先从同一 plan 将 cubic 降低为模板融合节点，保留其他算子的原图，再通过公共 C 发射计划生成 `units/*.c` 与单文件汇总入口 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
+`codegen/casadi/functions.py` 从同一计划构造 continuous、constrain、discrete、flow 函数。Native 生成器先从同一 plan 将 cubic 降低为模板融合节点，保留其他算子的原图，再通过公共 C 发射计划生成 `units/*.c` 与单文件汇总入口 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
 
 ## 多线性资源的导数图
 
@@ -64,7 +66,7 @@ CasADi 以 `never_inline` 的 MX Function 保留向量和局部读取，通道�
 
 生成模块提供独立的 dynamics dependency slice。CasADi 将其构造为一个 `dynamics_fn`，将约束构造为 `constrain_fn`，再把两者作为函数依赖传入原有 tableau 装配。RK4 的四个 stage 各调用同一 RHS，但输入是各自的绝对时间和阶段状态。RHS 不消费观测切片，也不缓存上次状态结果；全量参数向量作为原有 ABI 输入传递，不在每次阶段重新按路径打包。
 
-`flow_integrated(t,x,xd,u,p,h)` 只有一份积分函数体；`flow_fn` 用真正的 MX switch 在 $h=0$ 时返回未经投影的 $x$，不计算 RHS 或约束。`discrete_fn` 调用同一 `flow_fn(...,dt)`，然后按原规则合并步初与步末采样。端点输出仍在离散历史提交前、使用旧 `xd` 计算。函数调用结构随 CasADi 序列化和 C/native 发射保存，不只是在 Python helper 层复用。四个入口通过一个 `FileSerializer` 向量保存为 `function_graph.casadi`，共同依赖的对象身份只登记一次；缓存命中和 bundle 加载使用该图，避免四份独立反序列化结果把共享内核再次变成不同对象。原来的单入口文件仍按原签名保存，既有 artifact 文件校验覆盖新增的 `CASADI_FUNCTION_GRAPH` 角色。
+`flow_integrated(t,x,xd,u,p,h)` 只有一份积分函数体；`flow_fn` 用真正的 MX switch 在 $h=0$ 时返回未经投影的 $x$，不计算 RHS 或约束。`discrete_fn` 调用同一 `flow_fn(...,dt)`，然后按原规则合并步初与步末采样。端点输出仍在离散历史提交前、使用旧 `xd` 计算。函数调用结构随 CasADi 序列化和 C/native 发射保存，不只是在 Python helper 层复用。函数持久化由 `codegen/casadi/persistence.py` 统一负责：四个入口由同一个 `StringSerializer` 编码为标准 CasADi 向量流，显式写完临时文件后替换 `function_graph.casadi`，不依靠析构触发刷盘。`FileDeserializer` 恢复共同依赖的对象身份；缓存命中与 bundle 加载不再执行生成源码或重建局部内核。原来的单入口文件仍按原签名保存，既有 artifact 文件校验覆盖 `CASADI_FUNCTION_GRAPH` 角色。
 
 资源、RHS、积分体与零时长 switch 保留调用边界；最外层四输出装配不强制 `never_inline`，让 SX 调用方消除未消费的输出。否则，对某个输出求高阶导数时可能连带生成其他观测 Jacobian 的导数，显著扩大 C 函数。
 
@@ -72,23 +74,27 @@ MX 的目的在于保留张量与可微函数边界，降低构图及 C 编译�
 
 ## Block 的确定性 SX/MX 策略
 
-`CompilerSpec.casadi` 保存不可变 `CasadiOptions`，覆盖映射在构造时复制；编译器先用原声明 IR 的 Block 集合验证精确路径，再按实际依赖切片构建局部 SSA。`codegen/casadi/blocks.py` 的 `BlockDecision` 对同一 Block 只决策一次，canonical 与 fused 构图复用该计划；各 phase 仍独立计算，不能把观测重新带入 RK 动力学。
+`CompilerSpec.casadi` 保存不可变 `CasadiOptions`，覆盖映射在构造时复制；`codegen/casadi/blocks.py` 的 `BlockCompilation` 先用原声明 IR 的 Block 集合验证精确路径，再消费实际依赖切片的局部 SSA。它拥有表示与内联策略、最小依赖绑定、阶段函数共享和初始化名称；通用 generator 只提供带类型的 `BlockVariant` / `BlockPhase`，不再组装 CasADi 专属上下文字典。`Analysis.casadi` 持有这一编译计划，`BlockDecision` 对同一 Block 只决策一次，canonical 与 fused 构图复用决策；各 phase 仍独立计算，不能把观测重新带入 RK 动力学。
 
 策略顺序是精确覆盖、强制默认模式、auto 保护集合、已知 SX/成本能力、标量预算。保护集合包含全部 matmul、求解、稀疏乘积、插值和嵌套系统导数。auto 不识别运行参数默认值，也不做计时试编。当前策略版本为 1、内部预算为 1024。每个实际生成阶段内部按 SSA 的语义 CSE 去重，再累加阶段成本；同一表达式跨两个实际阶段执行时计两次。逐元素运算按输出元素数计，归约按参与元素的合并次数计（mean 另计除法）；静态索引、reshape、transpose 与拼接不计算术。未知成本或未声明 SX 能力使用 MX。自定义 `call` 没有独立 SX 生成声明，auto 为 MX、强制 SX 明确失败；原 provider 能力和最高 AD 阶数继续审核。
 
-生成器为每个阶段建立 SXFunction 或 MXFunction，只传该阶段实际读取的状态、输入、参数和时间。同一 Block 内，若两个阶段的降低程序、结果顺序与实际依赖端口完全相同，则复用一个函数体；不跨 Block 合并。每次调用仍传入当前阶段参数，这不是运行结果缓存。矩阵依赖以行主序扁平参数传递，函数内部恢复逻辑 shape，调用端与 matmul 的转置相消。Block 函数的表示选择不等于强制保留调用：装配时内联 MX Block 和极小 SX Block 表达式，较大的 SX Block 保留默认调用（不强制 never_inline），避免 MX 依赖函数为输入保守分配整张大参数矩阵的中间工作区；MX 矩阵原语仍是矩阵原语，资源、求解器和共享 RHS/积分边界继续保留。小 SX 函数不被统一设为 never_inline，高阶 AD 可以删除未消费输出。
+Block 编译 module 为每个阶段建立 SXFunction 或 MXFunction，只传该阶段实际读取的状态、输入、参数和时间。同一 Block 内，若两个阶段的降低程序、结果顺序与实际依赖端口完全相同，则复用一个函数体；不跨 Block 合并。每次调用仍传入当前阶段参数，这不是运行结果缓存。矩阵依赖以行主序扁平参数传递，函数内部恢复逻辑 shape，调用端与 matmul 的转置相消。Block 函数的表示选择不等于强制保留调用：装配时内联 MX Block 和极小 SX Block 表达式，较大的 SX Block 保留默认调用（不强制 never_inline），避免 MX 依赖函数为输入保守分配整张大参数矩阵的中间工作区；MX 矩阵原语仍是矩阵原语，资源、求解器和共享 RHS/积分边界继续保留。小 SX 函数不被统一设为 never_inline，高阶 AD 可以删除未消费输出。
 
-规范配置（覆盖键排序）与策略版本进入 CasADi program 内容键；生成源码携带最终决策，program/bundle 元数据保存同一计划。恢复不重新猜测模式。`model.sx/model.mx` 决定外部符号变量和打包，内部 MX 主图与局部表示是独立维度。
+生成模块只暴露一个 `_initialize_casadi_blocks()` 初始化入口；运行适配器在绑定用户算子后调用它，统一构造函数映射，不再用跨模板的 initializer 列表约定。QR 求解叶的初始化源码由 lowerer 显式提供，`imports` 仅声明导入。
+
+规范配置（覆盖键排序）与策略版本进入 CasADi program 内容键；内部用不可变 `BlockDecision` 元组传递最终决策，只在生成源码、manifest 和报告处转换为字段记录，读取时由 `restore_block_decisions` 统一还原。恢复不重新猜测模式。`model.sx/model.mx` 决定外部符号变量和打包，内部 MX 主图与局部表示是独立维度。
 
 ## C 符号计划与独立编译单元
 
-`codegen/casadi/units.py` 是 native、C++ 和 PX4 的共同发射边界。CasADi `CodeGenerator` 先消费完整函数集合一次，保留其全图函数/常量去重；随后用 Tree-sitter C AST 建立文件作用域的定义、类型声明、函数调用与数据引用。大型数值初始化只保留不透明 payload：CodeGenerator 保留的数值/稀疏数据由其生产契约识别，其他常量逐 token 检查；解析视图保持字节偏移，实际输出仍使用原始值，不为数百万常量创建 AST 或正则回溯栈。每个符号获得唯一源归属，共同头文件显式提供跨单元函数声明和只读数据的 `extern` 声明。函数体和浮点字面量按原 AST 范围保留，不按正则或行号截断函数，也不为每个顶层入口重新调用 CodeGenerator。
+`codegen/casadi/units.py` 是 native、C++ 和 PX4 的共同发射边界。CasADi `CodeGenerator` 先消费完整函数集合一次，保留其全图函数/常量去重；随后用 Tree-sitter C AST 建立文件作用域的定义、类型声明、函数调用与数据引用。大型数值初始化只保留不透明 payload：CodeGenerator 保留的数值/稀疏数据由其生产契约识别，其他常量逐 token 检查；解析视图保持字节偏移，实际输出仍使用原始值，不为数百万常量创建 AST 或正则回溯栈。分析结果先组成 `_CProgram`（声明、定义、引用及工作区），再由纯内存规划产生 `CSourcePlan` 与带类型的 `CSourceFile` 唯一归属；最后一次 `write(directory)` 写出头文件、源码、JSON 和归档。分析与物理分配不访问文件系统，native、C++ 和 PX4 仍只消费 `emit_c_units` 返回的 `CompilationUnitPlan`。共同头文件显式提供跨单元函数声明和只读数据的 `extern` 声明。函数体和浮点字面量按原 AST 范围保留，不按正则或行号截断函数，也不为每个顶层入口重新调用 CodeGenerator。
 
 物理清单包含 `model_api.c`、各 `kernel_N.c`，以及实际需要的数据/辅助文件。大于 64 KiB 源文本的单个常量数组独立放入 `data_<symbol>.c`，小型数据合并到 `data.c`；不把一个大数组重复到各计算单元。小型无局部静态状态的 CasADi 辅助函数放在内部头文件作 `static inline`，避免每次小矩阵/复制调用跨文件跳转。它们和表数据不是同一种共享策略。
 
 融合 cubic 模板用保留给编译器的 `flyruler:shared-readonly` 标记声明系数数组地址不可观察。该 pass 核对 `static const`、完整类型/维度与数值字面值，在 AST 作用域内显式重绑到唯一全局只读符号，使值、gradient 和 HVP 共用一份系数表。匹配不做浮点近似；未标记的 provider 局部静态对象不合并，不改变其地址和状态语义。普通 CasADi DM 常量仍由 CodeGenerator 的已有去重处理。
 
 `with_mem=True, force_canonical=True` 保持原 `casadi/mem.h` 描述表与 canonical sparsity ABI。工作区尺寸从生成头文件的 `*_SZ_ARG/RES/IW/W` 读取，C++ wrapper 不再把解释器 `Function.sz_w()` 当作实际 C 工作区；native wrapper 继续读取 `*_work`。计算函数的 `arg/res/iw/w/mem` 显式传递，各模型、线程和 batch 样本拥有原来的可变工作区，只读表共享。AD 在完整 CasADi 数学图上先完成，物理单位计划不承担第二套导数实现。
+
+`units/plan.json` 只记录符号、源文件、依赖和实际 C 工作区，不声明 LTO 是否启用；IPO 是 CMake 工具链设置，实际命令以构建日志为准。
 
 CMake 只编译计划中的单位，不编译汇总 `combined.c`；native 将 C++ wrapper 排在源码清单前部，使它能与独立 C 内核并行，而不是等所有 C 单元结束才编译。native 使用 pybind11 `NO_EXTRAS`，默认关闭跨单元 IPO；显式用户 CMake 设置仍由原配置接口传递。独立 C++ 工程在未指定单配置构建类型时默认 Release；PX4 使用外部工程工具链。源码单位和计划使用 ZIP_STORED（只打包，不在冷路径压缩大表），通过 `GENERATED_C_UNITS` 归档进现有 manifest 的文件校验，工程缓存恢复从该归档重建单位树，无插件扫描或新增哈希门禁。原 `combined.h`、路径布局、native ABI 和二进制加载入口保持不变。
 
@@ -114,7 +120,7 @@ $$
 
 ## 合成规模测量
 
-2026-10-16 的复现使用 Linux x86_64、CPU float64、GCC 16、四核亲和性、两任务 CMake build，保持 Release/O3，无 fast-math。基线是 PyPI 0.1.3（原 pybind11 extras），候选使用默认 auto Block 策略与多编译单元，默认关闭 IPO；每个对照分别运行三个新进程，表内取中位数。运行时间是在五次预热后的一百次调用中取中位数，再对三个进程取中位数。最终候选的各次计时串行进行，本会话未同时运行验证；机器没有独占条件，旧基线与中间候选的主机负载也未严格控制。
+2026-10-16 的复现使用 Linux x86_64、CPU float64、GCC 16、四核亲和性、两任务 CMake build，保持 Release/O3，无 fast-math。基线是 PyPI 0.1.3（原 pybind11 extras），候选使用默认 auto Block 策略与多编译单元，默认关闭 IPO；每个对照分别运行三个新进程，表内取中位数。该系列采用 `cache_policy="off"`，冷 compile 不含 artifact 的持久化发布；这些数据衡量结构化图与分单元实现，不是后续内部 module 重构的重新测量。运行时间是在五次预热后的一百次调用中取中位数，再对三个进程取中位数。最终候选的各次计时串行进行，本会话未同时运行验证；机器没有独占条件，旧基线与中间候选的主机负载也未严格控制。
 
 | 指标 | 56×544 动态参数矩阵：原实现 → MX | 26 节点×4,096 输出线性表：原实现 → 紧凑 MX |
 | --- | --: | --: |
@@ -148,7 +154,7 @@ auto 策略接入前，32,768 输出的紧凑 MX 线性表单次冷 compile 为 
 | CMake configure          |    0.536 |        0.537 |    0.536 |
 | C/C++ 编译与链接         |    3.446 |        3.465 |    3.476 |
 
-大型数值表按不透明 payload 处理，避免 AST 按数值个数膨胀；最初全量 AST 候选的稀疏样本约 473 MiB Python 峰值和 8.16 秒冷编译已被替换。原始负结果、A/B 中间候选、最终系列及单/双任务构建系列保存在同一 JSON 中。复现并发对照使用 `benchmarks/compilation/units.py`，不设置系统内存限制。
+大型数值表按不透明 payload 处理，避免 AST 按数值个数膨胀。完整测量系列与单/双任务构建系列保存在同一 JSON 中。复现并发对照使用 `benchmarks/compilation/units.py`，不设置系统内存限制。
 
 ## 张量积 C² cubic 表示
 

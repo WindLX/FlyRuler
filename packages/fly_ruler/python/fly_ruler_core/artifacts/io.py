@@ -14,6 +14,7 @@ from typing import Literal, cast
 from .._core import PyCompiledPlan
 from ..artifacts import Artifact, ArtifactFile, ArtifactInfo
 from ..casadi_options import _restore_options
+from ..codegen.casadi.blocks import restore_block_decisions
 from ..ops import _requirements, _validate_requirements
 from ..payloads import PAYLOADS
 from ..runtime.batch import BatchModel
@@ -73,7 +74,7 @@ def save_model[ArrayT](
         "so3_integrator": settings.so3_integrator,
         "prune_unused": settings.prune_unused,
         "casadi_options": settings.casadi._metadata(),
-        "casadi_blocks": list(inspection._casadi_block_plan),
+        "casadi_blocks": [d.details() for d in inspection._casadi_block_plan],
     }
     if inspection._operator_requirements:
         metadata["operators"] = list(inspection._operator_requirements)
@@ -133,7 +134,7 @@ def save_model[ArrayT](
             PAYLOADS.save(path, inspection.assets)
             files[ArtifactFile.ASSETS] = path
         if isinstance(model, CasadiModel):
-            from ..codegen.casadi.functions import persist_casadi_function_set
+            from ..codegen.casadi.persistence import persist_casadi_function_set
 
             files.update(persist_casadi_function_set(model.function_set, runtime_dir))
         elif model.provenance.kind in (TargetKind.NATIVE, TargetKind.NATIVE_BATCH):
@@ -274,11 +275,8 @@ def read_model(path: str | Path) -> ModelArchive:
     inspection = ModelInspection(
         raw_plan=plan,
         _operator_requirements=requirements,
-        _casadi_block_plan=tuple(
-            cast(
-                list[dict[str, str | int | float | bool]],
-                artifact.metadata.get("casadi_blocks", []),
-            )
+        _casadi_block_plan=restore_block_decisions(
+            artifact.metadata.get("casadi_blocks", [])
         ),
         system_ir=cast(dict[str, object], raw_ir),
         sources=source,

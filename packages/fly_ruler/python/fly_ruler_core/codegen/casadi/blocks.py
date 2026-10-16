@@ -2,17 +2,27 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import prod
-from typing import Literal
+from typing import TYPE_CHECKING, Callable, Literal, cast
 
 from ..._core import PyExprNode
 from ...casadi_options import CasadiOptions
 from ..errors import BackendCapabilityError
-from ..python.expression_program import ExpressionProgram
+from ..python.expression_program import (
+    BlockVariant,
+    ExpressionProgram,
+    LoweredExpressionProgram,
+)
+from ..python.templates import render
+
+if TYPE_CHECKING:
+    import casadi as ca
 
 _BUDGET = 1024
+_INLINE_SX_COST = 32
 _PROTECTED = frozenset(
     {
         "matmul",
@@ -110,6 +120,7 @@ class BlockDecision:
     reason: str
     cost: int | None
     pruned: bool = False
+    budget: int = _BUDGET
 
     def details(self) -> dict[str, str | int | float | bool]:
         return {
@@ -118,7 +129,7 @@ class BlockDecision:
             "source": self.source,
             "reason": self.reason,
             "cost": -1 if self.cost is None else self.cost,
-            "budget": _BUDGET,
+            "budget": self.budget,
             "pruned": self.pruned,
         }
 
@@ -195,30 +206,224 @@ def node_shape(node: PyExprNode) -> tuple[int, ...]:
     return tuple((node.dim if node.kind == "signal" else node.shape) or ())
 
 
-def phase_context(
+@dataclass(frozen=True)
+class KernelArgument:
+    symbol: str
+    access: str
+    size: int
+
+
+@dataclass(frozen=True)
+class KernelBinding:
+    access: str
+    value: str
+
+
+@dataclass(frozen=True)
+class KernelResult:
+    target: str
+    reshape: str
+
+
+@dataclass(frozen=True)
+class KernelPhase:
+    arguments: tuple[KernelArgument, ...]
+    bindings: tuple[KernelBinding, ...]
+    results: tuple[KernelResult, ...]
+    kernel_name: str
+    initialize: bool
+
+
+@dataclass(frozen=True)
+class KernelVariant:
+    suffix: str
+    phase1_program: LoweredExpressionProgram
+    phase2_program: LoweredExpressionProgram
+    phase1_context: KernelPhase
+    phase2_context: KernelPhase
+
+
+@dataclass
+class BlockCompilation:
+    """同一 plan 的 CasADi 表示、阶段依赖与函数体共享计划。
+
+    canonical 与 fused 渲染复用决策；每次渲染只重建其源码依赖，不缓存运行值。
+    """
+
+    options: CasadiOptions
+    _decisions: dict[str, BlockDecision] = field(default_factory=dict, init=False)
+    initializers: list[str] = field(default_factory=list, init=False)
+
+    def validate_paths(self, block_paths: Sequence[str]) -> None:
+        for path in self.options.overrides:
+            if path not in block_paths:
+                raise BackendCapabilityError(
+                    backend="casadi",
+                    operation="block_mode",
+                    path=path,
+                    reason=(
+                        "override must identify an existing Block, "
+                        "not a System or subtree"
+                    ),
+                )
+
+    def begin_render(self, options: CasadiOptions) -> None:
+        if options != self.options:
+            raise ValueError("Analysis belongs to a different CasADi Block policy")
+        self.initializers.clear()
+
+    def finish(self, query_paths: Sequence[str]) -> tuple[BlockDecision, ...]:
+        for path in query_paths:
+            requested = self.options.overrides.get(path, self.options.block_mode)
+            if requested == "sx":
+                raise BackendCapabilityError(
+                    backend="casadi",
+                    operation="system_jacobian",
+                    path=path,
+                    reason="system Jacobian assembly requires an MX Block",
+                )
+            self._decisions[path] = BlockDecision(
+                path,
+                "mx",
+                "override"
+                if path in self.options.overrides
+                else ("auto" if requested == "auto" else "default"),
+                "protected: system_jacobian",
+                None,
+            )
+        for path, mode in self.options.overrides.items():
+            if path not in self._decisions:
+                self._decisions[path] = BlockDecision(
+                    path, mode, "override", "pruned", 0, True
+                )
+        return tuple(value for _, value in sorted(self._decisions.items()))
+
+    def render_block(
+        self,
+        path: str,
+        safe_name: str,
+        variants: Sequence[BlockVariant],
+        var_env: Mapping[str, str],
+    ) -> str:
+        programs = [
+            phase.expression
+            for variant in variants
+            for phase in (variant.phase1, variant.phase2)
+            if phase.roots
+        ]
+        decision = self._decisions.get(path)
+        if decision is None:
+            decision = choose_block(path, programs, self.options)
+            self._decisions[path] = decision
+        kernels: dict[
+            tuple[LoweredExpressionProgram, tuple[KernelArgument, ...]], str
+        ] = {}
+        rendered: list[KernelVariant] = []
+        for variant in variants:
+            contexts = []
+            for name, phase in (("phase1", variant.phase1), ("phase2", variant.phase2)):
+                own_name = f"_block_{safe_name}{variant.suffix}__{name}"
+                arguments, bindings, results = _phase_dependencies(phase.roots, var_env)
+                key = (phase.program, arguments)
+                initialize = bool(phase.roots) and key not in kernels
+                kernel_name = kernels.setdefault(key, own_name)
+                if initialize:
+                    self.initializers.append(own_name)
+                contexts.append(
+                    KernelPhase(arguments, bindings, results, kernel_name, initialize)
+                )
+            rendered.append(
+                KernelVariant(
+                    variant.suffix,
+                    variant.phase1.program,
+                    variant.phase2.program,
+                    contexts[0],
+                    contexts[1],
+                )
+            )
+        return render(
+            "casadi_block_functions.jinja2",
+            block_path=path,
+            safe_name=safe_name,
+            function_prefix="block_" + re.sub(r"_+", "_", safe_name).strip("_"),
+            variants=rendered,
+            casadi_mode=decision.mode,
+            block_inline=decision.mode == "mx"
+            or decision.cost is None
+            or decision.cost <= _INLINE_SX_COST,
+        )
+
+
+def initialize_block_functions(namespace: dict[str, object]) -> tuple[ca.Function, ...]:
+    """执行生成模块唯一的 Block 初始化入口；调用方先绑定用户算子。"""
+    initialize = cast(
+        "Callable[[], tuple[ca.Function, ...]]", namespace["_initialize_casadi_blocks"]
+    )
+    return initialize()
+
+
+def restore_block_decisions(raw: object) -> tuple[BlockDecision, ...]:
+    """只在持久化/生成源码 seam 将无类型记录还原为决策。"""
+    if not isinstance(raw, (list, tuple)):
+        raise ValueError("Invalid CasADi Block decision records")
+    result = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid CasADi Block decision")
+        path, mode, source, reason = (
+            entry.get(key) for key in ("path", "mode", "source", "reason")
+        )
+        cost, budget, pruned = (entry.get(key) for key in ("cost", "budget", "pruned"))
+        if not (
+            isinstance(path, str)
+            and mode in ("mx", "sx")
+            and isinstance(source, str)
+            and isinstance(reason, str)
+            and type(cost) is int
+            and type(budget) is int
+            and type(pruned) is bool
+        ):
+            raise ValueError("Invalid CasADi Block decision fields")
+        result.append(
+            BlockDecision(
+                path,
+                cast(Literal["mx", "sx"], mode),
+                source,
+                reason,
+                None if cost == -1 else cost,
+                pruned,
+                budget,
+            )
+        )
+    return tuple(result)
+
+
+def _phase_dependencies(
     roots: Sequence[tuple[str, PyExprNode]],
     var_env: Mapping[str, str],
-) -> dict[str, object]:
-    """只把本阶段真实读取的符号作为参数，不拼接整个 p。"""
-    dependencies: dict[str, tuple[str, tuple[int, ...]]] = {}
+) -> tuple[
+    tuple[KernelArgument, ...], tuple[KernelBinding, ...], tuple[KernelResult, ...]
+]:
+    dependencies: dict[str, tuple[int, ...]] = {}
     visited: set[tuple[str, str]] = set()
 
     def visit(node: PyExprNode) -> None:
         if node.expr_id is not None:
-            if (node.kind, node.expr_id) in visited:
+            identity = (node.kind, node.expr_id)
+            if identity in visited:
                 return
-            visited.add((node.kind, node.expr_id))
+            visited.add(identity)
         if node.kind == "signal":
             key = node.path if node.path in var_env else node.name
             if key in var_env:
                 assert key is not None
-                dependencies[var_env[key]] = (key, node_shape(node))
+                dependencies[var_env[key]] = node_shape(node)
                 return
             if node.expr is not None:
                 visit(node.expr)
             return
         if node.op == "time":
-            dependencies["t"] = ("t", ())
+            dependencies["t"] = ()
         for child in [
             *(node.args or []),
             *(node.kwargs or {}).values(),
@@ -228,24 +433,19 @@ def phase_context(
 
     for _, root in roots:
         visit(root)
-    args: list[dict[str, object]] = []
-    symbols: dict[str, str] = {}
-    for index, (access, (_, shape)) in enumerate(sorted(dependencies.items())):
+    arguments, bindings = [], []
+    for index, (access, shape) in enumerate(sorted(dependencies.items())):
         flat = f"_a{index}"
-        logical = _reshape(flat, shape)
-        symbols[access] = logical
-        args.append({"symbol": flat, "size": prod(shape), "access": access})
-    return {
-        "arguments": args,
-        "bindings": [
-            {"access": "_" + access, "value": value}
-            for access, value in symbols.items()
-        ],
-        "results": [
-            {"target": name, "reshape": _reshape(f"_values[{i}]", node_shape(node))}
+        arguments.append(KernelArgument(flat, access, prod(shape)))
+        bindings.append(KernelBinding("_" + access, _reshape(flat, shape)))
+    return (
+        tuple(arguments),
+        tuple(bindings),
+        tuple(
+            KernelResult(name, _reshape(f"_values[{i}]", node_shape(node)))
             for i, (name, node) in enumerate(roots)
-        ],
-    }
+        ),
+    )
 
 
 def _reshape(flat: str, shape: tuple[int, ...]) -> str:

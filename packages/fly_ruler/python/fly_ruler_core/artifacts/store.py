@@ -32,6 +32,7 @@ from .._core import PyCompiledPlan, PyIrBuilder
 from ..artifacts import Artifact, ArtifactFile, ArtifactKind
 from ..basic import SO3Integrator
 from ..casadi_options import CasadiOptions
+from ..codegen.casadi.blocks import BlockDecision
 from ..ops import _fingerprint
 from ..payloads import PAYLOADS
 
@@ -465,6 +466,7 @@ class _ArtifactStore:
         if spec.backend == "casadi":
             backend_paths += (
                 codegen_dir / "casadi" / "functions.py",
+                codegen_dir / "casadi" / "persistence.py",
                 codegen_dir / "casadi" / "linalg.py",
                 codegen_dir / "casadi" / "blocks.py",
                 codegen_dir.parent / "casadi_options.py",
@@ -549,7 +551,7 @@ class _ArtifactStore:
         spec: ProgramArtifactSpec,
         extra_files: Mapping[ArtifactFile, Path] | None = None,
         operator_requirements: tuple[dict[str, object], ...] = (),
-        casadi_block_plan: tuple[dict[str, str | int | float | bool], ...] = (),
+        casadi_block_plan: tuple[BlockDecision, ...] = (),
     ) -> Artifact:
         """按依赖顺序发布 system、plan 与 backend 三层 artifact。
 
@@ -704,7 +706,7 @@ class _ArtifactStore:
                     if operator_requirements
                     else {}
                 ),
-                "casadi_blocks": list(casadi_block_plan),
+                "casadi_blocks": [decision.details() for decision in casadi_block_plan],
                 "backend": spec.backend,
                 "backend_options": spec.backend_options,
                 **(

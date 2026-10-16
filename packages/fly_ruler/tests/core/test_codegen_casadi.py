@@ -223,7 +223,7 @@ class TestCasADiExpressionLowering:
         src = _compile_casadi(S.build("S"))
         assert "ca.reshape" in src
 
-    def test_scalar_literal_uses_sx(self):
+    def test_scalar_literal_uses_dm(self):
         """CasADi scalar literals → ca.DM(value)."""
 
         @fr.block

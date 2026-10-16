@@ -32,20 +32,24 @@ class CasADiExpressionLowerer:
     alias = "ca"
     """生成源码里 CasADi 使用的固定别名。"""
 
-    @property
-    def imports(self) -> str:
-        """生成所需导入及按静态形状共享的 MX 线性求解器。"""
-        lines = ["import casadi as ca"]
-        if self.linear_solvers:
-            lines.append(
-                "from fly_ruler_core.codegen.casadi.linalg import "
-                "build_linear_solver as _linear_solver"
-            )
-            lines.extend(
-                f"_SOLVE_{size}_{n_rhs} = _linear_solver({size}, {n_rhs})"
-                for size, n_rhs in sorted(self.linear_solvers)
-            )
-        return "\n".join(lines)
+    imports = "import casadi as ca"
+
+    def initialization_source(self) -> str:
+        """降低完成后生成按静态形状共享的求解器初始化。"""
+        if not self.linear_solvers:
+            return ""
+        return "\n".join(
+            [
+                (
+                    "from fly_ruler_core.codegen.casadi.linalg import "
+                    "build_linear_solver as _linear_solver"
+                ),
+                *(
+                    f"_SOLVE_{size}_{n_rhs} = _linear_solver({size}, {n_rhs})"
+                    for size, n_rhs in sorted(self.linear_solvers)
+                ),
+            ]
+        )
 
     norm_function = "norm_2"
     """默认范数函数名。"""
@@ -131,17 +135,16 @@ class CasADiExpressionLowerer:
         Args:
             value: 资源数组值，或指向外部数组的 payload 引用。
             reshape: 外部数组读取后应用的形状源码，默认 `None` 表示不重塑。
-            inline_value: 内联资源值；内联数据由 `value` 解析，该参数不使用。
+            inline_value: 内联资源值；默认从 `value` 解析；调用方已准备好时直接使用。
 
         Returns:
             资源数组的源码表达式。
         """
-        del inline_value
         if PAYLOADS.is_ref(value):
             key = cast(PayloadRef, value)["asset_key"]
             expression = f"_load_payload_array({key!r})"
             return f"{expression}.reshape({reshape})" if reshape else expression
-        resolved = PAYLOADS.resolve(value)
+        resolved = inline_value if inline_value is not None else PAYLOADS.resolve(value)
         return repr(np.asarray(resolved, dtype=float).reshape(-1).tolist())
 
     def array_from_scalars(self, items: list[str]) -> str:
@@ -347,8 +350,7 @@ class CasADiExpressionLowerer:
         ):
             return references[node.expr_id]
 
-        def lower(child: PyExprNode, _var_env: dict[str, str] = var_env) -> str:
-            del _var_env
+        def lower(child: PyExprNode) -> str:
             return self.lower_expr(child, var_env, references)
 
         if node.kind == "signal":
@@ -359,7 +361,7 @@ class CasADiExpressionLowerer:
             if name and name in var_env:
                 return var_env[name]
             if node.expr is not None:
-                return lower(node.expr, var_env)
+                return lower(node.expr)
             raise KeyError(f"No variable mapping for signal '{path or name}'")
         if node.kind == "literal":
             return (
@@ -371,7 +373,7 @@ class CasADiExpressionLowerer:
             items = node.items or []
             if not items:
                 return f"{self._alias}.DM([])"
-            values = ", ".join(lower(item, var_env) for item in items)
+            values = ", ".join(lower(item) for item in items)
             return f"{self._alias}.vertcat({values})"
         if node.kind == "index":
             selectors: list[str] = []
@@ -409,7 +411,7 @@ class CasADiExpressionLowerer:
 
         # -- 具有特殊语法的内置运算 ---
         if op in self._BUILTIN_OPS:
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             tmpl = self._BUILTIN_OPS[op]
             if op == "matmul":
                 # FlyRuler 的扁平 ABI 为行主序。用 (B.T @ A.T).T 消除
@@ -422,13 +424,13 @@ class CasADiExpressionLowerer:
 
         # --- pow（幂）---
         if op == "pow":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             return f"{self._alias}.power({args_lowered[0]}, {args_lowered[1]})"
 
         # --- getitem（下标取值）---
         if op == "getitem":
             node_args = node.args or []
-            args_lowered = [lower(a, var_env) for a in node_args]
+            args_lowered = [lower(a) for a in node_args]
             if node_args and (node_args[0].dim or node_args[0].shape) == [1]:
                 return args_lowered[0]
             source_shape = node_args[0].dim or node_args[0].shape or []
@@ -443,19 +445,19 @@ class CasADiExpressionLowerer:
             return f"{args_lowered[0]}[{args_lowered[1]}]"
 
         if op == "get_at":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             return f"({args_lowered[0]})[{args_lowered[1]}]"
 
         # --- transpose（转置）---
         if op == "transpose":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             return f"{args_lowered[0]}.T"
 
         # CasADi 没有 zeros_like/ones_like 函数。用代数方式构造
         # 既保留精确的符号形状，又避免在 Python 中检查 SX 的具体取值，
         # 这对持久化符号图是必需的。
         if op in ("zeros_like", "ones_like"):
-            value = lower((node.args or [])[0], var_env)
+            value = lower((node.args or [])[0])
             return f"(0 * ({value}))" if op == "zeros_like" else f"(0 * ({value}) + 1)"
 
         # 仅按形状创建矩阵必须使用 CasADi 具体的矩阵构造器。
@@ -473,7 +475,7 @@ class CasADiExpressionLowerer:
         # --- reshape（重整形）---
         if op == "reshape":
             args = node.args or []
-            args_lowered = [lower(a, var_env) for a in args]
+            args_lowered = [lower(a) for a in args]
             if len(args_lowered) >= 2:
                 shape_node = args[1]
                 if shape_node is not None:
@@ -488,7 +490,7 @@ class CasADiExpressionLowerer:
                 return self.reshape_storage(args_lowered[0], args_lowered[1])
 
         if op in ("squeeze", "unsqueeze", "expand_dims"):
-            value = lower((node.args or [])[0], var_env)
+            value = lower((node.args or [])[0])
             target_shape = node.dim or node.shape or [1]
             return self.reshape_storage(
                 value, repr(tuple(int(size) for size in target_shape))
@@ -514,18 +516,18 @@ class CasADiExpressionLowerer:
             if op == "solve":
                 rhs_shape = operands[1].dim or operands[1].shape or [1]
                 n_rhs = rhs_shape[1] if len(rhs_shape) == 2 else 1
-                rhs = lower(operands[1], var_env)
+                rhs = lower(operands[1])
             else:
                 n_rhs = size
                 rhs = f"ca.DM.eye({size})"
             self.linear_solvers.add((size, n_rhs))
-            return f"_SOLVE_{size}_{n_rhs}({lower(operands[0], var_env)}, {rhs})"
+            return f"_SOLVE_{size}_{n_rhs}({lower(operands[0])}, {rhs})"
 
         if op == "sparse_matvec":
             resource = (node.kwargs or {}).get("resource")
             if resource is None or resource.kind != "resource":
                 raise ValueError("sparse_matvec requires a sparse pattern resource")
-            sparse_args = [lower(a, var_env) for a in node.args or []]
+            sparse_args = [lower(a) for a in node.args or []]
             return f"_RESOURCES[{resource.path!r}]({', '.join(sparse_args)})"
 
         if op == "resource_call":
@@ -534,14 +536,12 @@ class CasADiExpressionLowerer:
                 raise ValueError(
                     "resource_call requires a resource declaration in kwargs."
                 )
-            arguments = ", ".join(
-                lower(argument, var_env) for argument in (node.args or [])
-            )
+            arguments = ", ".join(lower(argument) for argument in (node.args or []))
             return f"_RESOURCES[{(resource_node.path or '')!r}]([{arguments}])"
 
         # --- vector / matrix / scalar / flatten / concatenate / stack（拼接/堆叠）---
         if op in ("vector", "matrix", "scalar", "flatten", "concatenate", "stack"):
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             if not args_lowered:
                 return f"{self._alias}.DM([])"
             if op == "vector":
@@ -575,7 +575,7 @@ class CasADiExpressionLowerer:
                 first = (node.args or [])[0]
                 if first is not None and first.kind == "list":
                     items = first.items or []
-                    lowered = [lower(item, var_env) for item in items]
+                    lowered = [lower(item) for item in items]
                     if lowered:
                         axis_node = (node.kwargs or {}).get("axis")
                         axis = axis_node.value if axis_node is not None else 0
@@ -588,7 +588,7 @@ class CasADiExpressionLowerer:
                 first = (node.args or [])[0]
                 if first is not None and first.kind == "list":
                     items = first.items or []
-                    lowered = [lower(item, var_env) for item in items]
+                    lowered = [lower(item) for item in items]
                     if lowered:
                         axis_node = (node.kwargs or {}).get("axis")
                         axis = axis_node.value if axis_node is not None else 0
@@ -602,7 +602,7 @@ class CasADiExpressionLowerer:
                 return f"{self._alias}.horzcat({args_lowered[0]})"
 
         if op == "clip":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             if len(args_lowered) == 3:
                 x, lower_bound, upper = args_lowered
                 return (
@@ -612,7 +612,7 @@ class CasADiExpressionLowerer:
             return f"{self._alias}.DM([])"
 
         if op == "norm":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             ord_node = (node.kwargs or {}).get("ord")
             if (
                 ord_node is not None
@@ -641,10 +641,10 @@ class CasADiExpressionLowerer:
             return self._lower_reduction(op, node, var_env, references)
 
         if op == "radians":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             return f"({args_lowered[0]} * ca.pi / 180.0)"
         if op == "degrees":
-            args_lowered = [lower(a, var_env) for a in (node.args or [])]
+            args_lowered = [lower(a) for a in (node.args or [])]
             return f"({args_lowered[0]} * 180.0 / ca.pi)"
 
         if op in {
@@ -655,9 +655,7 @@ class CasADiExpressionLowerer:
             "regularized_divide",
             "smooth_sqrt",
         }:
-            regularized_args = [
-                lower(argument, var_env) for argument in (node.args or [])
-            ]
+            regularized_args = [lower(argument) for argument in (node.args or [])]
             if op == "smooth_abs":
                 return (
                     f"ca.sqrt(({regularized_args[0]}) ** 2"
@@ -703,8 +701,8 @@ class CasADiExpressionLowerer:
         target = spec.backend_name or spec.name
         target = self._CASADI_NAME_MAP.get(target, target)
 
-        args_lowered = [lower(a, var_env) for a in (node.args or [])]
-        kwargs_lowered = {k: lower(v, var_env) for k, v in (node.kwargs or {}).items()}
+        args_lowered = [lower(a) for a in (node.args or [])]
+        kwargs_lowered = {k: lower(v) for k, v in (node.kwargs or {}).items()}
 
         all_args = args_lowered + [f"{k}={v}" for k, v in kwargs_lowered.items()]
         return f"{self._alias}.{target}({', '.join(all_args)})"
@@ -732,11 +730,10 @@ class CasADiExpressionLowerer:
                 也没有内置的 argmax/argmin。
         """
 
-        def lower(child: PyExprNode, _var_env: dict[str, str] = var_env) -> str:
-            del _var_env
+        def lower(child: PyExprNode) -> str:
             return self.lower_expr(child, var_env, references)
 
-        args_lowered = [lower(a, var_env) for a in (node.args or [])]
+        args_lowered = [lower(a) for a in (node.args or [])]
         axis_node = (node.kwargs or {}).get("axis")
 
         axis: int | None = None

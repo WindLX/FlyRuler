@@ -38,7 +38,7 @@ def resource_template_context(
     """把资源规格转换成 `resource_init.jinja2` 可用的上下文项。
 
     逐项校验插值网格与值的形状，再交给 lowering 生成网格与取值表达式。CasADi
-    linear 分支按输出通道拆成 Fortran 序标量表，其余后端输出角点选择器；
+    linear 分支把原节点重排为通道交错的紧凑表，其余后端输出角点选择器；
     cubic 分支仅传递统一的系数及局部基函数，不在恢复阶段重新拟合。
 
     Args:

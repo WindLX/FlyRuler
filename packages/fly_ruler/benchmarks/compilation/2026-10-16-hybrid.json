@@ -15,6 +15,8 @@
     "warmup_calls": 5,
     "steady_calls_per_process": 100,
     "exclusive_cpu": false,
+    "cache_policy": "off",
+    "persistence_note": "Cold compile excludes artifact persistence/publication. These measurements predate the internal module refactor.",
     "baseline": "PyPI fly-ruler 0.1.3",
     "candidate": "auto SX/MX Block policy v1; shared functions persisted as one graph; compact linear/CSR; row-major parameters; dependency-based C units; default IPO off",
     "rss_note": "RSS values are per-process high-water marks (KiB), not simultaneous summed memory. Python peak covers the complete probe; child peak includes native C/C++ builds.",

@@ -17,7 +17,7 @@ from enum import StrEnum
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, TypeVar, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -27,6 +27,7 @@ from ..artifacts import Artifact, ArtifactFile
 from ..backend_spec import Backend, RuntimeOps
 from ..basic import SO3Integrator
 from ..casadi_options import CasadiOptions
+from ..codegen.casadi.blocks import BlockDecision
 from ..progress import CompilationReport
 from .backend import (
     BuildValue,
@@ -237,7 +238,7 @@ class ModelInspection:
     """运行模块及布局文件；没有落盘文件时为空映射。"""
 
     _operator_requirements: tuple[dict[str, object], ...] = ()
-    _casadi_block_plan: tuple[dict[str, str | int | float | bool], ...] = ()
+    _casadi_block_plan: tuple[BlockDecision, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "system_ir", MappingProxyType(dict(self.system_ir)))
@@ -753,161 +754,3 @@ class CasadiModel(CompiledModel[CasadiDMArray]):
                 self.inspect.raw_plan.discrete_state_defaults, self.inspect.assets
             ),
         )
-
-
-def render_layout_markdown(
-    model: CompiledModel[Any], *, include_defaults: bool = False
-) -> str:
-    """渲染随后端产物保存的向量布局文档。
-
-    Args:
-        model: 待渲染的已编译模型。
-        include_defaults: 是否把内联默认值展开写进表格，默认为 `False`。
-
-    Returns:
-        Markdown 文本，以换行结尾。
-    """
-    sections = [
-        ("x", model.x),
-        ("xdot", model.xdot),
-        ("xd", model.xd),
-        ("u", model.u),
-        ("p", model.p),
-        ("y", model.y),
-        ("effects", model.effects),
-    ]
-    lines = [
-        "# FlyRuler Vector Layout",
-        "",
-        f"- backend: `{model.backend.name}`",
-        f"- dt: `{model.dt}`",
-        "",
-    ]
-    lines.extend(_generated_code_interface_markdown(model))
-    for name, view in sections:
-        lines.extend(_layout_section_markdown(name, view, include_defaults))
-    return "\n".join(lines).rstrip() + "\n"
-
-
-def _generated_code_interface_markdown(model: CompiledModel[Any]) -> list[str]:
-    """渲染生成模块的常量、函数与最小用法示例。"""
-    return [
-        "## Generated Code Interface",
-        "",
-        "The generated Python module is intentionally usable without importing "
-        "`fly_ruler_core` at runtime. It exposes flat-vector functions and "
-        "integer dimensions so users can integrate it into custom simulators.",
-        "",
-        "### Files",
-        "",
-        "- source: `Artifact.file(ArtifactFile.BACKEND_SOURCE)`",
-        "- assets: referenced by the adjacent artifact `manifest.json` when "
-        "external payloads are used",
-        "- layout: `generated_<backend>_layout.md` in the same backend artifact",
-        "",
-        "When external payloads exist, preserve the backend manifest and its "
-        "relative reference to the system-level `assets.npz` file.",
-        "",
-        "### Module constants",
-        "",
-        f"- `_N_X = {model.n_x}`",
-        f"- `_N_XDOT = {model.n_xdot}`",
-        f"- `_N_XD = {model.n_xd}`",
-        f"- `_N_U = {model.n_u}`",
-        f"- `_N_P = {model.n_p}`",
-        f"- `_N_Y = {model.n_y}`",
-        f"- `_N_E = {model.n_e}`",
-        f"- `_DT = {model.dt!r}`",
-        "",
-        "### Functions",
-        "",
-        "- `default_p() -> p`: returns the default parameter vector with shape "
-        "`(_N_P,)`.",
-        "- `continuous_fn(t0, x0, xd0, u, p) -> (xdot, xd_next, y, effects)`: "
-        "evaluates continuous dynamics and outputs.",
-        "- `discrete_fn(t0, x0, xd0, u, p) -> "
-        "(x_next, xd_next, y, effects)`: runs one inlined integrator step.",
-        "- `constrain_fn(t0, x0, xd0, u, p) -> x_constrained`: applies declared "
-        "state constraints when present.",
-        "",
-        "### Minimal manual usage",
-        "",
-        "```python",
-        "import importlib.util",
-        "import numpy as np",
-        "",
-        "spec = importlib.util.spec_from_file_location(",
-        "    'generated_model', 'generated_numpy_flyruler.py'",
-        ")",
-        "mod = importlib.util.module_from_spec(spec)",
-        "assert spec.loader is not None",
-        "spec.loader.exec_module(mod)",
-        "",
-        "x = np.zeros(mod._N_X)",
-        "xd = np.zeros(mod._N_XD)",
-        "u = np.zeros(mod._N_U)",
-        "p = mod.default_p()",
-        "xdot, xd_next, y, effects = mod.continuous_fn(0.0, x, xd, u, p)",
-        "x_next, xd_next, y, effects = mod.discrete_fn(0.0, x, xd, u, p)",
-        "```",
-        "",
-        "Use the tables below to fill slices such as `x[start:stop]`, "
-        "`u[start:stop]`, or `p[start:stop]` by complete path.",
-        "",
-        "SO3 `Quaternion` slices use scalar-first `[w, x, y, z]`; SO3 "
-        "`RotationMatrix` slices use row-major 3x3 storage. Initialize them "
-        "with `[1, 0, 0, 0]` or `np.eye(3).reshape(-1)`, not zeros.",
-        "",
-    ]
-
-
-def _layout_section_markdown(
-    name: str,
-    view: VariableView[Any],
-    include_defaults: bool,
-) -> list[str]:
-    """渲染一个变量空间的 Markdown 表格。"""
-    lines = [
-        f"## `{name}`",
-        "",
-        f"- total size: `{view.total_size}`",
-        "",
-        "| slice | path | name | dim | manifold | representation | "
-        "unit | description | default |",
-        "|---:|---|---|---|---|---|---|---|---|",
-    ]
-    rows = view.layout_rows()
-    if not rows:
-        lines.append("| - | - | - | - | - | - | - | - | - |")
-        lines.append("")
-        return lines
-    for row in rows:
-        default = "declared" if row.has_default else ""
-        if row.has_default and include_defaults and name == "p":
-            default = "included in p.default()"
-        lines.append(
-            "| "
-            f"`{row.start}:{row.stop}` | "
-            f"`{row.path}` | "
-            f"`{row.name}` | "
-            f"`{_format_dim(row.dim)}` | "
-            f"{_escape_cell(row.manifold or '')} | "
-            f"{_escape_cell(row.representation or '')} | "
-            f"{_escape_cell(row.unit)} | "
-            f"{_escape_cell(row.description)} | "
-            f"{_escape_cell(default)} |"
-        )
-    lines.append("")
-    return lines
-
-
-def _format_dim(dim: object) -> str:
-    """把维度渲染为逗号分隔的文本。"""
-    if isinstance(dim, tuple):
-        return ",".join(str(item) for item in dim) if dim else "1"
-    return str(dim)
-
-
-def _escape_cell(value: object) -> str:
-    """转义 Markdown 表格单元格中的竖线与换行。"""
-    return str(value).replace("|", "\\|").replace("\n", " ")

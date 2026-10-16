@@ -13,6 +13,8 @@ from ...progress import _CompilationReporter
 from ...runtime.functions import CasadiFunctionSet
 from ...runtime.model import ModelDescription, NumericalSettings
 from ...targets import NativeBatchTarget, NativeTarget
+from .cubic_kernel import lower_cubic_program
+from .units import emit_c_units
 
 _NATIVE_TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "native_python"
 
@@ -56,7 +58,6 @@ def generate_native_code(
     *,
     plan: PyCompiledPlan,
 ) -> Path:
-    from .cubic_kernel import lower_cubic_program
 
     output_dir.mkdir(parents=True, exist_ok=True)
     started = perf_counter()
@@ -71,7 +72,6 @@ def generate_native_code(
     function_set = lowered
     started = perf_counter()
     reporter.event("casadi_c", "started")
-    from .units import emit_c_units
 
     functions = [function_set.continuous, function_set.constrain, function_set.discrete]
     if function_set.flow is not None:

@@ -64,10 +64,21 @@ def test_bundle_relocation_fresh_process(tmp_path: Path, backend: str) -> None:
     code = """
 import json
 import sys
+from unittest.mock import patch
 import fly_ruler_core as fr
 target = {'numpy': fr.targets.numpy, 'casadi': fr.targets.casadi,
           'jax': fr.targets.jax}[sys.argv[2]]
-model = fr.Compiler.load(sys.argv[1], target=target)
+from fly_ruler_core.payloads import PAYLOADS
+with patch.object(PAYLOADS, 'load', wraps=PAYLOADS.load) as load_assets:
+    if sys.argv[2] == 'casadi':
+        with patch(
+            'fly_ruler_core.codegen.python.generator._PythonModuleGenerator.restore',
+            side_effect=AssertionError('CasADi must not execute generated source'),
+        ):
+            model = fr.Compiler.load(sys.argv[1], target=target)
+    else:
+        model = fr.Compiler.load(sys.argv[1], target=target)
+    assert load_assets.call_count == 1
 x = model.x.build({'Root.plant::x': [1.]})
 xd = model.xd.build({'Root.plant::memory': [0.5]})
 u = model.u.build({'Root::u': [0.25]})
@@ -117,7 +128,7 @@ def test_native_bundle_has_no_casadi_restore_dependency(
     relocated = tmp_path / "relocated"
     artifact.path.rename(relocated)
     with patch(
-        "fly_ruler_core.codegen.casadi.functions.restore_casadi_function_set",
+        "fly_ruler_core.codegen.casadi.persistence.restore_casadi_function_set",
         side_effect=AssertionError("native bundles must not restore CasADi"),
     ):
         restored = fr.Compiler.load(relocated, target=target)

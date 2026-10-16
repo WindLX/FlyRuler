@@ -352,8 +352,8 @@ def test_casadi_functions_are_persisted_with_backend_artifact(tmp_path: Path) ->
         assert (model.artifact.path / name).is_file()
 
     with patch(
-        "fly_ruler_core.codegen.casadi.functions.casadi_function_set",
-        side_effect=AssertionError("symbolic graph must not be reconstructed"),
+        "fly_ruler_core.codegen.python.generator._PythonModuleGenerator.restore",
+        side_effect=AssertionError("saved CasADi graph must not execute source"),
     ):
         restored = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
             ArtifactSystem.build("ArtifactSystem"), target=fr.targets.casadi

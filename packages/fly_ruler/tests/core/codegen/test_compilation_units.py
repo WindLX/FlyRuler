@@ -3,25 +3,36 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core.codegen.casadi.units import emit_c_units, restore_c_units
+from fly_ruler_core.codegen.casadi.units import (
+    _opaque_parse_view,
+    emit_c_units,
+    restore_c_units,
+)
 
-from ..test_sparse_matvec import _TABLE, _reference, _system
-from .test_native_codegen import _make_model, _vectors
+from ..scenarios import (
+    SPARSE_TABLE,
+    FlowSystem,
+    make_native_model,
+    make_sparse_system,
+    native_vectors,
+    sparse_reference,
+)
+from .compiler_support import compile_c
 
 
 @pytest.mark.parametrize("symbol", ["SX", "MX"])
 def test_shared_table_and_all_ad_in_separate_c_units(symbol, tmp_path):
     model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _system(table=True)
+        make_sparse_system(table=True)
     )
     z = (ca.SX if symbol == "SX" else ca.MX).sym("z", 5)
     value = model.continuous_fn(0, [], [], z, []).y
@@ -46,7 +57,7 @@ def test_shared_table_and_all_ad_in_separate_c_units(symbol, tmp_path):
     metadata = json.loads((tmp_path / "units" / "plan.json").read_text())
     definitions = [d for unit in metadata["units"] for d in unit["definitions"]]
     assert len({d["symbol"] for d in definitions}) == len(definitions)
-    assert not metadata["link_time_optimization"]
+    assert "link_time_optimization" not in metadata
     # 所有只读系数只有一个数据单元，不随五个公开入口复制。
     assert all(
         unit["source"] == "units/data.c"
@@ -54,37 +65,10 @@ def test_shared_table_and_all_ad_in_separate_c_units(symbol, tmp_path):
         if any(d["kind"] == "data" for d in unit["definitions"])
     )
     data = (tmp_path / "units" / "data.c").read_text()
-    assert data.count(f"[{_TABLE.size}]") == 1
+    assert data.count(f"[{SPARSE_TABLE.size}]") == 1
     assert all(
         "static const" not in (tmp_path / path).read_text() for path in plan.sources
     )
-    include = str(ca.__file__).rsplit("/", 1)[0] + "/include"
-    for filename, sources in (("split", plan.sources), ("single", ("combined.c",))):
-        subprocess.run(
-            [
-                "cc",
-                "-O3",
-                "-shared",
-                "-fPIC",
-                "-I",
-                include,
-                *(str(tmp_path / path) for path in sources),
-                "-o",
-                str(tmp_path / f"{filename}.so"),
-                "-lm",
-            ],
-            check=True,
-        )
-        native = [
-            ca.external(f.name(), str(tmp_path / f"{filename}.so")) for f in functions
-        ]
-        for point in [[0.6, 0.8, 0.3, -0.2, 0.7], [-1.3, 1.8, 0.4, 0.2, -0.5]]:
-            reference = ca.Function(
-                "reference", [z], derivatives(_reference(z, True, point))
-            )
-            for actual, expected in zip(native, reference(point), strict=True):
-                np.testing.assert_allclose(actual(point), expected, atol=2e-11)
-
     # 原来的 casadi/mem.h 描述表入口也必须可用（dense sparsity 要保持 canonical）。
     smoke = tmp_path / "memory.cpp"
     smoke.write_text("""
@@ -100,27 +84,33 @@ int main(void) {
   return status;
 }
 """)
-    subprocess.run(
-        [
-            "c++",
-            "-O3",
-            "-I",
-            include,
-            str(smoke),
-            str(tmp_path / "split.so"),
-            "-o",
-            str(tmp_path / "memory"),
-            "-lm",
-        ],
-        check=True,
-    )
-    subprocess.run([str(tmp_path / "memory")], check=True)
+    for filename, sources in (("split", plan.sources), ("single", ("combined.c",))):
+        built = compile_c(
+            tmp_path,
+            [tmp_path / path for path in sources],
+            name=filename,
+            consumer=smoke if filename == "split" else None,
+        )
+        if built.executable is not None:
+            subprocess.run([str(built.executable)], check=True)
+        native = [ca.external(f.name(), str(built.library)) for f in functions]
+        for point in [[0.6, 0.8, 0.3, -0.2, 0.7], [-1.3, 1.8, 0.4, 0.2, -0.5]]:
+            reference = ca.Function(
+                "reference", [z], derivatives(sparse_reference(z, True, point))
+            )
+            for actual, expected in zip(native, reference(point), strict=True):
+                np.testing.assert_allclose(actual(point), expected, atol=2e-11)
 
 
 def test_native_unit_inventory_build_flags_and_thread_workspaces(tmp_path):
     compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = _make_model(artifact_dir=tmp_path / "cache")
-    native = compiler.convert(model, target=fr.targets.NativeTarget())
+    model = make_native_model(artifact_dir=tmp_path / "cache")
+    native = compiler.convert(
+        model,
+        target=fr.targets.NativeTarget(
+            build=fr.targets.NativeBuildOptions(verbose=True)
+        ),
+    )
     artifact = native.artifact
     source_dir = artifact.file(fr.ArtifactFile.GENERATED_C_SOURCE).parent
     plan = json.loads((source_dir / "units" / "plan.json").read_text())
@@ -137,12 +127,15 @@ def test_native_unit_inventory_build_flags_and_thread_workspaces(tmp_path):
         assert source in cmake
         assert (source_dir / source).is_file()
     # 检查生成后真实构建参数，而不只看模板中的 IPO 开关。
-    flags = "\n".join(p.read_text() for p in artifact.path.rglob("flags.make"))
-    assert "-O3" in flags and "-flto" not in flags and "-ffast-math" not in flags
+    commands = artifact.file(fr.ArtifactFile.BUILD_LOG).read_text()
+    assert ("/O2" if os.name == "nt" else "-O3") in commands
+    assert not any(
+        flag in commands for flag in ("-flto", "/LTCG", "/GL", "-ffast-math")
+    )
     assert zipfile.is_zipfile(artifact.file(fr.ArtifactFile.GENERATED_C_UNITS))
     saved = compiler.save(native, output_dir=tmp_path / "saved")
     restored = compiler.load(saved.path, target=fr.targets.NativeTarget())
-    x, xd, u, p = _vectors(model)
+    x, xd, u, p = native_vectors(model)
     points = [(x + i * 0.03, xd, u - i * 0.01, p * (1 + i * 0.02)) for i in range(32)]
     expected = [model.discrete_fn(0, *point) for point in points]
 
@@ -198,30 +191,16 @@ y[0] = coefficients[(int)x[0]] + private_values[0];
     assert (tmp_path / "units" / "model_internal.h").read_text().count(
         "extern const casadi_real fr_shared_coefficients_0[3];"
     ) == 1
-    subprocess.run(
-        [
-            "cc",
-            "-O3",
-            "-shared",
-            "-fPIC",
-            "-I",
-            str(Path(ca.__file__).parent / "include"),
-            *(str(tmp_path / path) for path in plan.sources),
-            "-o",
-            str(tmp_path / "shared.so"),
-            "-lm",
-        ],
-        check=True,
-    )
+    library = compile_c(
+        tmp_path, [tmp_path / path for path in plan.sources], name="shared"
+    ).library
     for function in functions:
-        native = ca.external(function.name(), str(tmp_path / "shared.so"))
+        native = ca.external(function.name(), str(library))
         for i in range(3):
             assert float(native(i)) == i + 2
 
 
 def test_large_numeric_payload_is_opaque_and_shared_without_changing_values(tmp_path):
-    from fly_ruler_core.codegen.casadi.units import _opaque_parse_view
-
     count = 12000
     values = np.sin(np.arange(count) * 0.13)
     literal = ",".join(format(float(value), ".17g") for value in values)
@@ -248,23 +227,11 @@ def test_large_numeric_payload_is_opaque_and_shared_without_changing_values(tmp_
     assert len(data) == 1
     assert literal in data[0].read_text()
     assert f"coefficients_0[{count}]" in data[0].read_text()
-    subprocess.run(
-        [
-            "cc",
-            "-O3",
-            "-shared",
-            "-fPIC",
-            "-I",
-            str(Path(ca.__file__).parent / "include"),
-            *(str(tmp_path / path) for path in plan.sources),
-            "-o",
-            str(tmp_path / "large.so"),
-            "-lm",
-        ],
-        check=True,
-    )
+    library = compile_c(
+        tmp_path, [tmp_path / path for path in plan.sources], name="large"
+    ).library
     for function in functions:
-        evaluate = ca.external(function.name(), str(tmp_path / "large.so"))
+        evaluate = ca.external(function.name(), str(library))
         for index in [0, 1, count // 2, count - 1]:
             assert float(evaluate(index)) == values[index]
     # 宏/标识符不是纯数字，不能在解析时隐去潜在的符号依赖。
@@ -312,13 +279,11 @@ def test_native_qr_and_inverse_keep_dynamic_matrix_parameters(tmp_path):
 
 
 def test_shared_dynamics_remains_single_after_cache_and_bundle_load(tmp_path):
-    from ..test_casadi_hybrid_graph import _System
-
     compiler = fr.Compiler(
         fr.CompilerSpec(artifact_dir=tmp_path / "cache", integrator="rk4")
     )
-    fresh = compiler.compile(_System.build("Root"))
-    cached = compiler.compile(_System.build("Root"))
+    fresh = compiler.compile(FlowSystem.build("Root"))
+    cached = compiler.compile(FlowSystem.build("Root"))
     bundle = compiler.save(fresh, output_dir=tmp_path / "bundle")
     loaded = compiler.load(bundle.path, target=fr.targets.casadi)
     assert cached.artifact.cache_hit
@@ -332,7 +297,7 @@ def test_shared_dynamics_remains_single_after_cache_and_bundle_load(tmp_path):
             ],
             tmp_path / f"c-{index}",
         )
-        names = [name for unit in plan.units for name in unit["functions"]]
+        names = [name for unit in plan.units for name in unit.functions]
         assert names.count("dynamics_fn") == 1
         assert names.count("flow_integrated") == 1
         # 分别暴露的 .casadi 入口文件仍保留原签名，可由原生 CasADi 直接加载。
