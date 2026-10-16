@@ -61,7 +61,7 @@ ZOH 由调用者在外部使用既有 c2d 准备；采样周期须与运行方�
 
 ## 当前下一步
 
-本项及 GroundContact 参数存储断言续修已完成，完整 std 338 项通过。按用户授权提交测试与本记录，不推送。
+状态空间、GroundContact 参数断言与剩余 CasADi 测试警告均已修复。测试数值边界显式转 NumPy，19项相关测试在 FutureWarning 转错误模式下通过；本项无需后续代码修改。
 
 ## 进展
 
@@ -76,3 +76,4 @@ ZOH 由调用者在外部使用既有 c2d 准备；采样周期须与运行方�
 2026-10-16：最终 API 已按共享配置修正状态名称注释并重新生成，开发文档骨架补齐 x_out；最终 check-docs 退出0。已审核提交路径，排除其他会话 core/native、基准和发布改动。
 2026-10-16：用户授权继续修复并提交 GroundContact 的两处测试断言。当前工作区已有对应改动：使用 PAYLOADS.for_json(plan.param_defaults, mode="inline") 还原数值后比较，保持参数路径/布局/单位断言。原因是 core 的 fr.param 声明改由 PAYLOADS.externalize 包装默认数组，小数组为 inline_array、大数组可为 external_array；直接比较旧列表会失败，而参数数值契约未改变。沿用现有修改，GroundContact 全部10项已通过，开始完整 std 回归。
 2026-10-16：完整 std 回归结束：338 passed, 1 warning in 131.64s，退出0；唯一警告来自 CasADi NumPy 兼容行为的 FutureWarning。GroundContact 两个参数化用例先展开 payload 再比较原默认数值，参数路径、布局、单位断言保持；ruff check 与 format --check 通过。此前两项失败已解除，提交仅包含该测试文件及本记录。
+2026-10-16：用户要求修复剩余 CasADi FutureWarning。先前以 -W error::FutureWarning 精确定位 test_signal_blocks.py 的 np.linalg.det(rotation_matrix)，输入为 CasADi DM。现在在测试数值检查边界通过 model.to_numpy 显式转换旋转矩阵；对该回归增加 FutureWarning 转错误标记，防止重新引入旧式 NumPy/CasADi 混用。test_signal_blocks.py 在 -W error::FutureWarning 下19项通过、无警告；ruff check 和 format --check通过。不改全局 CasADi 模式、不屏蔽警告。本次不重复完整 std，沿用上一提交338项通过证据，新增窄回归覆盖唯一变化。

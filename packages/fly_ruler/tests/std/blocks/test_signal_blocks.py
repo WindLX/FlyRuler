@@ -86,6 +86,7 @@ def test_constant_gravity_compiles() -> None:
     )
 
 
+@pytest.mark.filterwarnings("error::FutureWarning")
 def test_quaternion_and_matrix_rigid_body_trajectories_match() -> None:
     @fr.system
     def Sys():
@@ -124,7 +125,7 @@ def test_quaternion_and_matrix_rigid_body_trajectories_match() -> None:
 
     _, _, y, _ = model.continuous_fn(0.2, x, model.xd.build(), u, model.p.build())
     outputs = model.y.read(y)
-    rotation_matrix = model.x.read(x)["rotation_matrix"]
+    rotation_matrix = model.to_numpy(model.x.read(x)["rotation_matrix"])
 
     np.testing.assert_allclose(outputs["quat_dcm"], outputs["matrix_dcm"], atol=1e-10)
     np.testing.assert_allclose(
