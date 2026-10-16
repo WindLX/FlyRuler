@@ -175,7 +175,7 @@ def generate_native_code(
             BUILD_TYPE=build_type,
             PYBIND11_CMAKE_DIR=cmake_path(Path(pybind11.get_cmake_dir())),
             ENABLE_OPENMP="ON" if batch_size > 1 else "OFF",
-            OUTPUT_DIR=cmake_path(output_dir),
+            OUTPUT_DIR="${CMAKE_CURRENT_SOURCE_DIR}",
             CASADI_INCLUDE=cmake_path(Path(ca.__file__).parent / "include"),
             HAS_RESOURCES=resource_plan is not None,
             RESOURCE_MODE=target.resource_mode,

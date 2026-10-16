@@ -139,7 +139,8 @@ def test_build_options_forward_cmake_arguments(
     def run(cmd: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
         calls.append(cmd)
         if "--build" in cmd:
-            artifact.write_bytes(b"native")
+            configured_source = Path(calls[0][calls[0].index("-S") + 1])
+            (configured_source / artifact.name).write_bytes(b"native")
         return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.setattr(builder.shutil, "which", lambda _name: "cmake")
@@ -191,6 +192,39 @@ def test_native_options_copy_defines_and_validate() -> None:
     for key in ("CMAKE_BUILD_TYPE", "Python_EXECUTABLE", "CMAKE_GENERATOR", "-DFOO"):
         with pytest.raises(ValueError):
             NativeBuildOptions(cmake_defines={key: "value"})
+
+
+def test_windows_stages_long_artifact_path_and_keeps_logs(monkeypatch, tmp_path):
+    source = tmp_path / ("a" * 64) / ("b" * 64) / "src"
+    source.mkdir(parents=True)
+    (source / "CMakeLists.txt").write_text("# candidate\n")
+    configured = []
+
+    def run(command, **options):
+        if "-S" in command:
+            staged = Path(command[command.index("-S") + 1])
+            configured.append(staged)
+            assert staged != source
+            assert (staged / "CMakeLists.txt").read_text() == "# candidate\n"
+        else:
+            (configured[0] / "_fly_ruler_native_test.pyd").write_bytes(b"native")
+        options["stdout"].write("MSVC build log\n")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(builder.shutil, "which", lambda name: "cmake")
+    monkeypatch.setattr(builder.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(builder.subprocess, "run", run)
+    result = builder.build_native_module(
+        source,
+        source.parent / "build",
+        NativeTarget(),
+        reporter=_CompilationReporter("compile", "test", "native", "quiet"),
+    )
+    assert result == source / "_fly_ruler_native_test.pyd"
+    assert result.read_bytes() == b"native"
+    assert (source / "configure.log").read_text() == "MSVC build log\n"
+    assert (source / "build.log").read_text() == "MSVC build log\n"
+    assert not configured[0].exists()
 
 
 @pytest.mark.parametrize(

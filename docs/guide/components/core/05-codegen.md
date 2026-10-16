@@ -12,6 +12,42 @@
 
 `fr.targets.NativeTarget(build_type="Release")` 描述产物形态，`compiler.convert(model, target=...)` 从已有模型派生新形态；返回的 `NativeModel` 用起来和普通模型一样——`discrete_fn(t, x, xd, u, p)` 的入参已经是宿主 NumPy 数组（先用 `model.to_numpy(...)` 转过去），`scalar.provenance.kind` 是 `TargetKind.NATIVE`。这一步会调用本机 C++ 工具链，示例因此把它放在 `--native` 开关后面。
 
+### 各平台的编译与运行依赖
+
+native 会在当前操作系统上编译 Python 扩展，不是交叉编译入口。Python、编译器目标和扩展架构必须一致；例如 Windows x64 Python 应配 MSVC x64。CMake 显式绑定当前 Python 解释器，不要复用其他系统的 `.venv`、构建目录或扩展文件。
+
+所有平台都需要 Python 3.12+、已安装的 `fly-ruler` 及其 Python 依赖、CMake 3.20+、支持 C++17 的 C/C++ 工具链和构建执行器。CasADi 用于生成 C，pybind11 提供包装层头文件和 CMake 配置；两者随 Python 包依赖安装，不需要另装独立 CasADi SDK。Python 必须包含开发头文件与该平台所需的链接文件。[pybind11 构建说明](https://pybind11.readthedocs.io/en/stable/compiling.html)
+
+| 平台 | 本地工具链 | 构建执行器与补充依赖 |
+| --- | --- | --- |
+| Linux | GCC/G++ 或 Clang，系统 libc 开发文件、链接器，当前 Python 对应的开发文件 | Ninja 或 Make；batch 多线程需要对应 OpenMP 库；embedded 需要能输出目标 ELF 的 GNU objcopy 或适配的 llvm-objcopy |
+| Windows x64 | Visual Studio Build Tools 的 MSVC x64/x86 组件与 Windows SDK，x64 Python | 推荐 Ninja；也可用 Visual Studio generator。先加载 x64 开发者环境；embedded 额外需要支持 `pe-x86-64` 的 GNU objcopy |
+| macOS | Xcode Command Line Tools 的 Clang、系统 SDK，与 Python 架构一致 | Ninja 或 Make；OpenMP 需另配兼容运行库。当前 embedded 适配器没有 Mach-O 对象输出，应选择 external_npz |
+
+Linux 的 Debian/Ubuntu 环境通常使用 `build-essential`、`python3-dev`、`cmake`、`ninja-build` 和 `binutils`；`python3-dev` 必须匹配实际 Python，不能用系统旧版本的头文件替代当前解释器。macOS 的系统工具由 [Xcode Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) 提供。
+
+Windows 安装 [C++ Build Tools](https://learn.microsoft.com/en-us/cpp/overview/acquire-msvc?view=msvc-170) 的 C++ 桌面开发组件和 Windows SDK，然后从 **x64 Native Tools Command Prompt** 运行 Python，或先调用安装目录下的 `Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64`。仅把 `cl.exe` 放到 PATH 不够：编译还需要正确的 INCLUDE、LIB 与 SDK 环境。使用 Ninja 时可显式指定：
+
+```python
+build = fr.targets.NativeBuildOptions(
+    generator="Ninja",
+    cmake_defines={
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "CMAKE_OBJCOPY": "C:/binutils/w64devkit/bin/objcopy.exe",
+    },
+)
+native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
+```
+
+Windows 编译使用独立的短临时工作区，完成后才把扩展放回正式 artifact 并加载；完整内容寻址目录不会继续叠加到 MSVC 的 PDB 探测路径。源码和 configure/build 日志仍保留在 artifact，缓存命中与归档路径不变。
+
+`CMAKE_OBJCOPY` 仅在 embedded 资源打包时需要。当前 Windows 资源构建使用 GNU binary→COFF 路径；不能仅凭名称将 llvm-objcopy 当作等价替代。w64devkit 可单独提供 objcopy，不要把其 GCC 目录加入 MSVC 的 PATH。external_npz 的 ZIP reader 随生成工程提供，不要求另装系统 zlib。
+
+**构建 FlyRuler 自身**与**编译一个模型**不同：从源码构建 FlyRuler wheel 还需要 Rust/Cargo 和 maturin；安装已有 wheel 后，模型 native 编译不调用 Rust。执行已编译的模型则不再需要 CMake、编译器或 objcopy，但仍需要匹配的 Python ABI、平台/CPU 架构和编译器运行库；Windows 使用匹配的 MSVC 运行库，启用 OpenMP 的模型还需对应运行库。external_npz 必须与扩展一起保留资源文件，embedded 不依赖旁路运行资源。运行环境仍按 FlyRuler 的包依赖安装，不能只复制单个 `.pyd` 或 `.so` 代替模型归档。
+
+交付到没有 Build Tools 的 Windows x64 机器时，安装版本不低于构建工具的 [Visual C++ v14 Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 的运行库还包含所用 C++ 标准库与兼容的 libc；在新发行版编出的扩展不能据此保证兼容旧 glibc。OpenMP 是批量**并行**的依赖，不是批量 ABI 的前提：未找到它时仍可生成串行批量扩展。仅设置 num_threads 不代表已启用并行，应检查构建日志中的 OpenMP 检测与 ENABLE_OPENMP 编译定义。
+
 ### CMake 构建设置
 
 让生成 C 与 C++ 包装代码以两个任务并行构建：
@@ -157,6 +193,7 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 | 现象 | 先查什么 |
 | --- | --- |
 | native/批量转换失败 | 本机缺 C++ 工具链；示例用 `--native` 才会真正构建 |
+| Windows 删除 native 缓存报 Access denied | `.pyd` 仍被 Python 进程加载；先结束持有扩展的进程，再清理缓存。仅 `del model` 不保证 DLL 卸载 |
 | 批量输入形状不对 | 批量视图的每个量都多一维：状态用 `(batch_size, dim)` 构造，输入同理 |
 | 工程导出后构建报错 | 先看 `build_hint`；C++ 用 CMake，PX4 需要在 PX4 checkout 里 `make` |
 | 找不到生成的文件 | 读 `artifact.files`，不要靠猜目录结构 |

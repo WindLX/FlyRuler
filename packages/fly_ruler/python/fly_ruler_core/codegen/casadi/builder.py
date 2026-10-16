@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter
 
 from ...progress import _CompilationReporter
@@ -132,7 +133,8 @@ def build_native_module(
 
     Args:
         source_dir: 含 `CMakeLists.txt` 与生成源码的目录。
-        build_dir: CMake 构建目录，不存在时创建。
+        build_dir: CMake 构建目录；Windows 使用独立的短临时工作区，
+            避免内容寻址路径叠加 CMake/PDB 路径超过 MSVC 限制。
         config: native 构建配置，提供构建类型、详细程度与颜色选项。
         configure_log: configure 阶段的日志路径，默认 `None` 表示写入
             `source_dir/configure.log`。
@@ -147,6 +149,46 @@ def build_native_module(
         RuntimeError: PATH 上找不到 cmake，或构建结束后找不到扩展模块。
         subprocess.CalledProcessError: CMake 的 configure 或 build 阶段返回非零。
     """
+    configure_log = configure_log or source_dir / "configure.log"
+    build_log = build_log or source_dir / "build.log"
+    if platform.system() == "Windows":
+        # MSVC 的 PDB 路径限制不随 Python 的长路径支持解除。完整源码仍在
+        # artifact 中；只把一次性编译放到短目录，装载前复制回正式产物路径。
+        with TemporaryDirectory(prefix="fr-native-") as temporary:
+            workspace = Path(temporary)
+            staged_source = workspace / "src"
+            shutil.copytree(source_dir, staged_source)
+            module = _build_native_in_place(
+                staged_source,
+                workspace / "build",
+                config,
+                configure_log=configure_log,
+                build_log=build_log,
+                reporter=reporter,
+            )
+            result = source_dir / module.name
+            shutil.copy2(module, result)
+        return result
+    return _build_native_in_place(
+        source_dir,
+        build_dir,
+        config,
+        configure_log=configure_log,
+        build_log=build_log,
+        reporter=reporter,
+    )
+
+
+def _build_native_in_place(
+    source_dir: Path,
+    build_dir: Path,
+    config: NativeTarget | NativeBatchTarget,
+    *,
+    configure_log: Path,
+    build_log: Path,
+    reporter: _CompilationReporter,
+) -> Path:
+    """在指定工作区执行 CMake，日志归调用方的正式 artifact 所有。"""
     cmake = shutil.which("cmake")
     if cmake is None:
         reporter.event(
@@ -197,8 +239,6 @@ def build_native_module(
         build_cmd.extend(["--parallel", str(config.build.parallel_jobs)])
     if config.build.verbose:
         build_cmd.append("--verbose")
-    configure_log = configure_log or source_dir / "configure.log"
-    build_log = build_log or source_dir / "build.log"
     commands = (
         ("configure", configure_cmd, configure_log),
         ("build", build_cmd, build_log),

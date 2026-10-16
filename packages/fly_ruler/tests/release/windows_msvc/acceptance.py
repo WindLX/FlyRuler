@@ -88,8 +88,8 @@ def assert_msvc(log: str) -> None:
             raise AssertionError(f"{language} was not built with MSVC")
 
 
-def verify_case(output, reference, mode, batch_size, build, *, require_msvc=True):
-    """生成、保存并搬迁单个目标；最后在没有原缓存的新进程运行。"""
+def prepare_case(output, reference, mode, batch_size, build, *, require_msvc=True):
+    """生成并对拍单个目标，保存搬迁包和期望值；退出后才能删除 Windows DLL。"""
     label = f"{mode}-{'scalar' if batch_size is None else 'batch'}"
     directory = output / label
     directory.mkdir()
@@ -139,11 +139,18 @@ def verify_case(output, reference, mode, batch_size, build, *, require_msvc=True
     saved = compiler.save(model, output_dir=directory / "original-bundle")
     moved = directory / "relocated bundle"
     shutil.move(saved.path, moved)
-    shutil.rmtree(cache)
     expectation = directory / "expected.json"
     expectation.write_text(
         json.dumps({"mode": mode, "batch_size": batch_size, "cases": cases})
     )
+    return {"mode": mode, "batch_size": batch_size, "status": "passed"}
+
+
+def verify_relocated(directory, mode):
+    """生产进程结束后删除原缓存，再在新进程检验搬迁和资源缺失。"""
+    shutil.rmtree(directory / "cache")
+    moved = directory / "relocated bundle"
+    expectation = directory / "expected.json"
     # This process owns a different extension context and cannot reuse model's
     # loaded module or resources. The path deliberately contains spaces.
     command = [
@@ -166,7 +173,16 @@ def verify_case(output, reference, mode, batch_size, build, *, require_msvc=True
     else:
         assert not list((moved / "runtime").glob("native_resources.npz"))
         assert not list((moved / "runtime").glob("*.bin"))
-    return {"mode": mode, "batch_size": batch_size, "status": "passed"}
+
+
+def verify_case(output, reference, mode, batch_size, build, *, require_msvc=True):
+    """Linux 预演入口；Windows 的生产和删除由 main 分属不同进程。"""
+    report = prepare_case(
+        output, reference, mode, batch_size, build, require_msvc=require_msvc
+    )
+    label = f"{mode}-{'scalar' if batch_size is None else 'batch'}"
+    verify_relocated(output / label, mode)
+    return report
 
 
 def probe(bundle, expected_path):
@@ -188,6 +204,8 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--probe", type=Path)
     parser.add_argument("--expected", type=Path)
+    parser.add_argument("--prepare-mode", choices=("external_npz", "embedded"))
+    parser.add_argument("--batch-size", type=int, choices=(2,))
     args = parser.parse_args()
     if args.probe is not None:
         if args.expected is None:
@@ -197,18 +215,9 @@ def main():
     if args.output is None:
         parser.error("--output is required")
     args.output.mkdir(parents=True, exist_ok=True)
-    report = {
-        "status": "failed",
-        "platform": platform.system(),
-        "python": sys.version,
-        "fly_ruler": importlib.metadata.version("fly-ruler"),
-        "cases": [],
-    }
-    try:
+    if args.prepare_mode is not None:
         if sys.platform != "win32":
-            raise RuntimeError(
-                "MSVC acceptance requires Windows; no other compiler is substituted"
-            )
+            raise RuntimeError("MSVC preparation requires Windows")
         objcopy = Path(os.environ["FLYRULER_COFF_OBJCOPY"])
         if not objcopy.is_file():
             raise FileNotFoundError(objcopy)
@@ -225,10 +234,37 @@ def main():
         reference = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
             system(), target=fr.targets.casadi
         )
+        prepare_case(args.output, reference, args.prepare_mode, args.batch_size, build)
+        return
+    report = {
+        "status": "failed",
+        "platform": platform.system(),
+        "python": sys.version,
+        "fly_ruler": importlib.metadata.version("fly-ruler"),
+        "cases": [],
+    }
+    try:
+        if sys.platform != "win32":
+            raise RuntimeError(
+                "MSVC acceptance requires Windows; no other compiler is substituted"
+            )
         for mode in ("external_npz", "embedded"):
             for batch_size in (None, 2):
+                command = [
+                    sys.executable,
+                    str(Path(__file__).resolve()),
+                    "--output",
+                    str(args.output),
+                    "--prepare-mode",
+                    mode,
+                ]
+                if batch_size is not None:
+                    command += ["--batch-size", str(batch_size)]
+                subprocess.run(command, check=True)
+                label = f"{mode}-{'scalar' if batch_size is None else 'batch'}"
+                verify_relocated(args.output / label, mode)
                 report["cases"].append(
-                    verify_case(args.output, reference, mode, batch_size, build)
+                    {"mode": mode, "batch_size": batch_size, "status": "passed"}
                 )
         report["status"] = "passed"
     finally:

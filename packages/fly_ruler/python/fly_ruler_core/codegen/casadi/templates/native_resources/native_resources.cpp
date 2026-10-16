@@ -15,6 +15,9 @@
 #include <filesystem>
 #include "vendor/miniz/miniz.h"
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 #else

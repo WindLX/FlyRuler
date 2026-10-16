@@ -339,6 +339,67 @@ CasADi 的输入复制消除会生成 `arg[i] ? arg[i] : casadi_zeros`，默认�
 
 新增目标后还需运行包级 `just check` 和 `just test`，覆盖类型检查、Rust 与下游教学示例。
 
+### native 平台依赖与验证边界
+
+公共构建入口使用 CMake 3.20+，同时启用 C 和 C++，C++ 标准为 17；Python 的 `Interpreter` 与 `Development.Module` 必须来自加载扩展的解释器，pybind11 由 Python 包定位。CasADi wheel 提供 C 生成器和所需头文件，不依赖另一份手工安装的 CasADi SDK。构建执行器由 generator 决定，Ninja 不是所有平台的强制条件。
+
+| 平台 | 编译/链接依赖 | 固定资源与批量执行 |
+| --- | --- | --- |
+| Linux | GCC/G++ 或 Clang、libc 开发环境、Python 开发文件、CMake、Ninja/Make | embedded 使用对应目标的 ELF objcopy；OpenMP 对应 libgomp 或 libomp |
+| Windows x64/MSVC | MSVC C/C++、Windows SDK、x64 Python 开发文件、CMake，推荐 Ninja；VsDevCmd 初始化 PATH/INCLUDE/LIB | embedded 必须生成 x64 COFF，验收显式指定 GNU objcopy；batch 使用 MSVC OpenMP |
+| Windows/MinGW | 匹配 Python 架构与 ABI 的 MinGW C/C++、CMake 和生成器 | 它是另一种工具链，不能以 MinGW 编译结果代替 MSVC 验收 |
+| macOS | Xcode Command Line Tools/Clang、SDK、匹配架构的 Python 开发文件、CMake 与 Ninja/Make | external_npz 使用 C++17 文件系统；embedded 当前没有 Mach-O 对象适配，不能沿用 ELF 分支；OpenMP 另配 libomp |
+
+external_npz 的 miniz 源码随模板交付，不需要系统 zlib；embedded 则依赖目标对象格式、只读段与对齐。不要把 Windows 的 llvm-objcopy binary 输入默认行为当成 GNU COFF 输出。源码 wheel 另需 Rust/Cargo 与 maturin，已安装 wheel 后转换模型不需要 Rust。仅加载归档不调用编译工具，但需要 Python ABI、CPU/平台、C/C++ 与 OpenMP 运行库匹配，external_npz 的旁路文件也必须存在。用户安装与显式编译配置见[平台依赖](../../../guide/components/core/05-codegen.md#各平台的编译与运行依赖)。
+
+Windows 的内容寻址目录会叠加 system/program 的长键；CMake 再创建 TryCompile/PDB 子路径时可能超过 MSVC 限制，表现为编译器探测 C1041，而非真正缺少编译器。builder 在 Windows 把已生成的完整源码复制到 `TemporaryDirectory(prefix="fr-native-")`，在其中配置和编译，扩展复制回原 source_dir 后才允许 runtime 加载。Linux/macOS 仍原地构建。CMake 的输出目录使用 `${CMAKE_CURRENT_SOURCE_DIR}`，不把原 artifact 的长路径写死到临时工程；configure/build 日志始终写入正式 artifact，临时目录结束时清理，失败仍保留原源码与诊断日志。随机工作区不参与数学模型或产物身份，第二次转换仍按原 manifest 复用缓存。
+
+### Linux Docker 中的 Windows VM 验收
+
+Linux Docker daemon 不能直接执行 Windows Server Core 容器。`dockur/windows` 在 Linux 容器中管理 QEMU/KVM Windows VM；MSVC 与 Python 在 Windows 客体里运行，不是 Wine 或交叉编译，也不要求在客体里再安装 Docker。[dockur/windows](https://github.com/dockur/windows)
+
+宿主需要可用的 `/dev/kvm`、`/dev/net/tun`、Docker Compose 和足够磁盘。建议 4 核、8 GiB RAM、96 GiB 虚拟磁盘。系统盘放在仓库外；Btrfs 上在创建磁盘前对空 storage 目录设置 NOCOW，避免虚拟磁盘的双层写时复制。浏览器和 RDP 端口只绑定宿主 loopback，不向局域网暴露默认安装账户。
+
+从工作区根目录准备一个新目录，先拉取镜像并固定实际 digest：
+
+```bash
+docker pull dockurr/windows:latest
+image=$(docker image inspect dockurr/windows:latest --format '{{index .RepoDigests 0}}')
+mkdir -p "$HOME/flyruler-windows-native/downloads"
+curl -fL https://github.com/skeeto/w64devkit/releases/download/v2.5.0/w64devkit-x64-2.5.0.7z.exe \
+  -o "$HOME/flyruler-windows-native/downloads/w64devkit-x64-2.5.0.7z.exe"
+python packages/fly_ruler/tests/release/prepare_msvc_vm.py \
+  --output "$HOME/flyruler-windows-native/run-01" --image "$image" \
+  --binutils-installer "$HOME/flyruler-windows-native/downloads/w64devkit-x64-2.5.0.7z.exe"
+# 仅在 Btrfs 上、磁盘尚未创建时执行：
+chattr +C "$HOME/flyruler-windows-native/run-01/storage"
+docker compose -f "$HOME/flyruler-windows-native/run-01/compose.yaml" up -d
+```
+
+准备器只导出本包 Python/Rust 源码、包元数据和验收脚本；不携带 Linux `.so`、Windows `.pyd`、`.venv`、Rust target 或飞机资产。`oem/snapshot.json` 记录 Git revision、相关工作区差异清单与镜像身份；源码 ZIP 本身保留被执行的完整快照，工作区未提交时不能仅用 revision 代表该候选。输出目录已存在时拒绝覆盖。
+
+客体不能连接 GitHub release 时，可以在宿主从 [w64devkit 官方 release](https://github.com/skeeto/w64devkit/releases/tag/v2.5.0) 下载 `w64devkit-x64-2.5.0.7z.exe`，准备时显式传 `--binutils-installer <文件>`；它随 OEM 复制到客体，而不是改用另一种编译器。已完成 MSVC/Python/Rust 安装的 VM 可运行 `install.ps1 -PythonVersion 3.12.10 -RustToolchain 1.97.1 -W64devkitVersion 2.5.0 -Phase native-tools -W64devkitInstaller <客体安装器路径>`，只续装 objcopy、CMake/Ninja/maturin，再继续 wheel 阶段。原始失败日志应保留。
+
+在 `http://127.0.0.1:8006` 查看安装。dockur 把 OEM 文件复制到 `C:\OEM`，运行 install.bat；vm-bootstrap.ps1 将源码解压到 Windows 本地 `C:\src`，复用 install.ps1 安装工具链，调用 entrypoint.cmd/build.ps1 构建并安装当前源码 wheel，再运行 acceptance.py。主要构建在客体本地磁盘进行，`/shared` 只用于交换证据；从 Windows 对应 `\\host.lan\Data`。
+
+镜像和工具链安装阶段需要网络；验收直接执行已有本地工具，不在计算时下载依赖。宿主检查 `exchange/report/vm-status.json` 及 `native/report.json`，并保留 bootstrap、工具安装、wheel 与每组 CMake 日志。失败状态保留阶段和错误，VM/磁盘不自动删除；只有客体中的真实 MSVC 编译及数值/恢复断言通过才计为验收。
+
+Windows 会锁定已加载的 `.pyd`。acceptance.py 对每个目标先启动生产子进程，完成编译、数值对拍、保存和搬迁；生产子进程退出后，父进程删除原缓存，再启动恢复探针。删除必须成功，不能用忽略 PermissionError 或仅删除 Python 模型引用代替这一进程边界。external_npz 还在探针退出后检查缺失资源的失败路径。资源 adapter 在包含 windows.h 前设置 NOMINMAX，避免系统 min/max 宏污染 C++ 标准库调用。
+
+```bash
+docker compose -f "$HOME/flyruler-windows-native/run-01/compose.yaml" logs \
+  > "$HOME/flyruler-windows-native/run-01/docker.log"
+docker compose -f "$HOME/flyruler-windows-native/run-01/compose.yaml" stop
+# 恢复同一系统盘，不重新安装：
+docker compose -f "$HOME/flyruler-windows-native/run-01/compose.yaml" start
+```
+
+不要删除 storage 或执行带卷清理的命令来重试编译。修复后在 Windows 中把新源码复制到新的候选目录，重新构建 wheel、使用新的验收输出目录；保留失败候选的日志与源码快照。现有归档恢复测试使用带空格的目录和新 Python 进程，不依赖原缓存或已加载 DLL。
+
+在 Windows 开发者命令行复验新候选时，使用 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\validation\build.ps1 -SourceDirectory C:\src-next -WheelDirectory C:\wheels-next`，再运行 `python C:\validation\acceptance.py --output C:\report-next` 和 `python C:\validation\state_space_acceptance.py --output C:\state-next`。build.ps1 会强制安装本次源码 wheel，避免同版本号导致 pip 继续保留旧代码；完整 Python 依赖清单写入 requirements-resolved.txt。
+
+宿主直接更新 exchange 后，Windows 的 SMB lease 可能仍显示旧文件或旧目录清单。交付新的候选文件后、客体开始读取前，可用 `docker compose -f <compose.yaml> exec -T windows smbcontrol smbd close-share Data` 断开这一个共享连接，让客体重新读取；不要在 wheel 正在读取共享输入时断开。需要频繁交换修复脚本时，在本次容器的 Samba 配置关闭 `smb2 leases`、`oplocks` 和 `level2 oplocks` 后 reload-config；该设置只影响共享文件缓存，不改变 Windows 编译器或测试结果。源码应先复制到客体本地再执行构建。
+
 ### 用 Windows 容器验收 MSVC native
 
 在工作区根目录、连接 Windows Docker daemon 的 context 中运行：
