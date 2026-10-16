@@ -112,6 +112,7 @@ def run(output: Path) -> None:
     native_build = fr.targets.NativeBuildOptions(
         parallel_jobs=2,
         verbose=True,
+        stream_output=True,  # CMake 输出同步到 stdout，日志仍完整保存。
     )
     native_target = fr.targets.NativeTarget(build_type="Release", build=native_build)
     scalar = compiler.convert(model, target=native_target)

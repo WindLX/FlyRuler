@@ -10,7 +10,7 @@ from typing import TextIO, cast
 import pytest
 from fly_ruler_core.codegen.casadi import builder
 from fly_ruler_core.progress import _CompilationReporter
-from fly_ruler_core.targets import NativeTarget
+from fly_ruler_core.targets import NativeBuildOptions, NativeTarget
 
 
 def test_msvc_version_probe_uses_help_not_gnu_flag(monkeypatch):
@@ -69,7 +69,7 @@ def test_build_native_module_uses_current_python(
     result = builder.build_native_module(
         source_dir,
         build_dir,
-        NativeTarget(),
+        NativeTarget(build=NativeBuildOptions(stream_output=False)),
         reporter=_CompilationReporter("compile", "test", "native", "quiet"),
     )
 
@@ -108,7 +108,7 @@ def test_build_failure_reports_log_tail(
         builder.build_native_module(
             source_dir,
             build_dir,
-            NativeTarget(),
+            NativeTarget(build=NativeBuildOptions(stream_output=False)),
             reporter=_CompilationReporter(
                 "compile", "test", "native", "summary", color=False
             ),
@@ -151,6 +151,7 @@ def test_build_options_forward_cmake_arguments(
         parallel_jobs=2,
         generator="Ninja",
         verbose=True,
+        stream_output=False,
         cmake_defines={
             "CMAKE_C_FLAGS_RELEASE": "-O1 -DNDEBUG",
             "CMAKE_C_COMPILER": "compiler with spaces/cc",
@@ -225,7 +226,7 @@ def test_windows_stages_long_artifact_path_and_keeps_logs(monkeypatch, tmp_path)
     result = builder.build_native_module(
         source,
         source.parent / "build",
-        NativeTarget(),
+        NativeTarget(build=NativeBuildOptions(stream_output=False)),
         output_dir=source.parent,
         reporter=_CompilationReporter("compile", "test", "native", "quiet"),
     )
@@ -283,7 +284,10 @@ def test_native_identity_excludes_scheduling_and_tracks_toolchain_content(
     assert (
         builder.native_toolchain_info(
             NativeBuildOptions(
-                parallel_jobs=2, verbose=True, cmake_defines=options.cmake_defines
+                parallel_jobs=2,
+                verbose=True,
+                stream_output=False,
+                cmake_defines=options.cmake_defines,
             )
         )
         == original
@@ -294,3 +298,87 @@ def test_native_identity_excludes_scheduling_and_tracks_toolchain_content(
     env_original = builder.native_toolchain_info(NativeBuildOptions())
     toolchain.write_text("# third\n")
     assert builder.native_toolchain_info(NativeBuildOptions()) != env_original
+
+
+@pytest.fixture
+def cmake_output_source(tmp_path: Path) -> Path:
+    """Small real CMake project emitting both streams without a C++ compiler."""
+    source = tmp_path / "source"
+    source.mkdir()
+    extension = ".pyd" if sys.platform == "win32" else ".so"
+    (source / "CMakeLists.txt").write_text(
+        f"""cmake_minimum_required(VERSION 3.20)
+project(output_probe LANGUAGES NONE)
+message(STATUS "probe configure stdout")
+message("probe configure stderr")
+if(FAIL_CONFIGURE)
+  message(FATAL_ERROR "probe configure failure")
+endif()
+add_custom_target(probe ALL
+  COMMAND "${{CMAKE_COMMAND}}" "-DFAIL_BUILD=${{FAIL_BUILD}}"
+          -P "${{CMAKE_SOURCE_DIR}}/build-step.cmake"
+  COMMAND "${{CMAKE_COMMAND}}" -E touch
+          "${{CMAKE_BINARY_DIR}}/_fly_ruler_native_probe{extension}"
+  VERBATIM)
+"""
+    )
+    (source / "build-step.cmake").write_text(
+        """message(STATUS "probe build stdout")
+message("probe build stderr")
+if(FAIL_BUILD)
+  message(FATAL_ERROR "probe build failure")
+endif()
+"""
+    )
+    return source
+
+
+@pytest.mark.parametrize("stream_output", [True, False])
+@pytest.mark.parametrize("verbosity", ["quiet", "debug"])
+def test_real_cmake_output_streaming(
+    cmake_output_source, tmp_path, capsys, stream_output, verbosity
+):
+    options = (
+        NativeBuildOptions()
+        if stream_output
+        else NativeBuildOptions(stream_output=False)
+    )
+    assert options.stream_output is stream_output
+    builder.build_native_module(
+        cmake_output_source,
+        tmp_path / "build",
+        NativeTarget(build=options),
+        reporter=_CompilationReporter(
+            "compile", "test", "native", verbosity, color=False
+        ),
+    )
+    captured = capsys.readouterr()
+    for stage in ("configure", "build"):
+        log = (cmake_output_source / f"{stage}.log").read_text()
+        for channel in ("stdout", "stderr"):
+            line = f"probe {stage} {channel}"
+            assert line in log
+            assert captured.out.count(line) == int(stream_output)
+            assert captured.err.count(line) == int(
+                not stream_output and verbosity == "debug"
+            )
+
+
+@pytest.mark.parametrize("stage", ["configure", "build"])
+def test_streamed_cmake_failure_keeps_log_and_error(
+    cmake_output_source, tmp_path, capsys, stage
+):
+    options = NativeBuildOptions(cmake_defines={f"FAIL_{stage.upper()}": "ON"})
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        builder.build_native_module(
+            cmake_output_source,
+            tmp_path / "build",
+            NativeTarget(build=options),
+            reporter=_CompilationReporter("compile", "test", "native", "quiet"),
+        )
+    captured = capsys.readouterr()
+    line = f"probe {stage} failure"
+    assert line in captured.out
+    assert line in captured.err
+    assert line in (cmake_output_source / f"{stage}.log").read_text()
+    assert error.value.returncode != 0

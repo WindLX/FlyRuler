@@ -59,7 +59,7 @@ Windows 下仍传普通 `Path` 或字符串；FlyRuler 自动规范化相对段�
 让生成 C 与 C++ 包装代码以两个任务并行构建：
 
 ```python
-build = fr.targets.NativeBuildOptions(parallel_jobs=2, verbose=True)
+build = fr.targets.NativeBuildOptions(parallel_jobs=2, verbose=True, stream_output=True)
 native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
 ```
 
@@ -80,7 +80,7 @@ native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
 
 需要指定优化等级时，修改对应构建类型的 `CMAKE_C_FLAGS_RELEASE` / `CMAKE_CXX_FLAGS_RELEASE`，因为通用 `CFLAGS="-O1"` 之后还可能叠加 Release 的优化 flags。native 扩展是 CMake MODULE 库，链接 flags 对应 `CMAKE_MODULE_LINKER_FLAGS`。FlyRuler 使用 pybind11 `NO_EXTRAS`，默认不启用跨单元 LTO/IPO；显式的 CMake IPO 配置仍会传入。[CMake flags](https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_FLAGS_CONFIG.html)、[pybind11 构建说明](https://pybind11.readthedocs.io/en/stable/compiling.html)
 
-`verbose=True` 在 `ArtifactFile.BUILD_LOG` 中保存实际编译与链接命令；`CompilerSpec(verbosity="debug")` 还会在终端实时输出。`cmake_configure` 与 `cmake_build` 分别计量配置和构建耗时。[CMake 命令说明](https://cmake.org/cmake/help/latest/manual/cmake.1.html)
+`verbose=True` 让构建日志包含实际编译与链接命令。`stream_output=True` 将 CMake configure/build 的 stdout 与 stderr 合并后逐行同步到 Python stdout，同时完整保存 `CONFIGURE_LOG` / `BUILD_LOG`；它不依赖 `CompilerSpec.verbosity`，也不影响缓存身份。默认 `True`；设置 `stream_output=False` 可关闭 stdout 转发。原有 `verbosity="debug"` 仍会转发到调试终端。两者同时启用时，CMake 原始输出只转发到 stdout，不重复写入调试终端。缓存命中不执行 CMake，也不重放旧日志。`cmake_configure` 与 `cmake_build` 分别计量配置和构建耗时。[CMake 命令说明](https://cmake.org/cmake/help/latest/manual/cmake.1.html)
 
 显式 CMake 变量、生成器、C/C++ 工具身份、编译/链接 flags 等环境输入，以及 toolchain 文件本身的内容摘要进入 native 缓存键。并发数与日志详细程度不区分产物。toolchain 路径相对调用方当前目录解析；若它继续包含其他文件，修改那些间接依赖后使用 `cache_policy="rebuild"`。`Compiler.load()` 恢复已有二进制，不根据构建选项重编译。
 

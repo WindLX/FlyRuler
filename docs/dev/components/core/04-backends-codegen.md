@@ -75,7 +75,7 @@ Rust 计划里带着八个依赖切片：`full`、`continuous`、`dynamics`、`t
 - **dt**：进产物键，也进 `model.dt`；改 dt 会重建产物。
 - **JAX 进程级设置**：平台、预分配与 64 位开关在 `jax_runtime.py`（`fr.configure_jax_runtime`），必须在编译前确定——它不进产物键，但会改变生成代码的行为。
 - **Torch 设备与精度**：`TorchTarget` 的 `device`、`dtype` 通过 `Backend.options` 进产物键，只作用于该模型；加载产物时请求的 device/dtype 必须与保存时一致，否则在加载边界拒绝。
-- **native 构建参数**：`build_type`、`batch_size`、`num_threads`、`denormal_mode` 及 `NativeBuildOptions` 的生成器、CMake defines、工具链和环境 flags 参与 native 身份；`parallel_jobs`、`verbose` 只影响调度与日志，不参与内容键。
+- **native 构建参数**：`build_type`、`batch_size`、`num_threads`、`denormal_mode` 及 `NativeBuildOptions` 的生成器、CMake defines、工具链和环境 flags 参与 native 身份；`parallel_jobs`、`verbose`、`stream_output` 只影响调度与日志，不参与内容键。
 
 ## 缓存的边界
 

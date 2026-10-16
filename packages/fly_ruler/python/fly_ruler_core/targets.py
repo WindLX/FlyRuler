@@ -67,12 +67,14 @@ class NativeBuildOptions:
         parallel_jobs: 构建并发数；None 沿用 CMake 环境或默认值。
         generator: CMake 生成器；None 沿用环境或 CMake 默认值。
         verbose: 是否记录实际编译和链接命令，默认 False。
+        stream_output: 是否将 CMake 合并输出逐行同步到 stdout，默认 True；仍保存日志。
         cmake_defines: CMake 变量名到字符串值的映射，逐项传为 `-D` 参数。
             可设置编译器、flags、LTO 与 toolchain 文件；构建类型由 target 控制。
 
     Note:
-        generator 与 cmake_defines 参与 native 缓存身份；parallel_jobs 与 verbose
-        只控制构建执行，不改变产物内容身份。构建并发不作用于 Python 模型分析。
+        generator 与 cmake_defines 参与 native 缓存身份；parallel_jobs、verbose
+        与 stream_output 只控制构建执行，不改变产物内容身份。
+        构建并发不作用于 Python 模型分析。
     """
 
     parallel_jobs: int | None = None
@@ -83,6 +85,8 @@ class NativeBuildOptions:
     """在构建日志中记录实际编译与链接命令。"""
     cmake_defines: Mapping[str, str] = field(default_factory=dict)
     """CMake 配置变量；编译器与 flags 等设置参与 native 缓存键。"""
+    stream_output: bool = True
+    """逐行同步 CMake stdout/stderr 到 stdout，同时保存完整日志。"""
 
     def __post_init__(self) -> None:
         if self.parallel_jobs is not None and self.parallel_jobs < 1:
@@ -105,6 +109,7 @@ class NativeBuildOptions:
                 self.parallel_jobs,
                 self.generator,
                 self.verbose,
+                self.stream_output,
                 tuple(sorted(self.cmake_defines.items())),
             )
         )

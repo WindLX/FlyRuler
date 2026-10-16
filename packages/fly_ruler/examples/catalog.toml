@@ -1416,6 +1416,7 @@ objects = [
   "fly_ruler_core.targets.NativeBuildOptions.parallel_jobs",
   "fly_ruler_core.targets.NativeBuildOptions.generator",
   "fly_ruler_core.targets.NativeBuildOptions.verbose",
+  "fly_ruler_core.targets.NativeBuildOptions.stream_output",
   "fly_ruler_core.targets.NativeBuildOptions.cmake_defines",
   "fly_ruler_core.targets.NativeTarget.build",
   "fly_ruler_core.targets.NativeBatchTarget.build",

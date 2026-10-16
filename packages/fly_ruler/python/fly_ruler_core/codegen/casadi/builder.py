@@ -265,7 +265,7 @@ def _build_native_in_place(
         log_path = filesystem_path(log_path)
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("w", encoding="utf-8") as output:
-            if reporter.verbosity == "debug":
+            if config.build.stream_output or reporter.verbosity == "debug":
                 process = subprocess.Popen(
                     command,
                     stdout=subprocess.PIPE,
@@ -276,7 +276,10 @@ def _build_native_in_place(
                 for line in process.stdout:
                     output.write(line)
                     output.flush()
-                    reporter.debug_output(line)
+                    if config.build.stream_output:
+                        print(line, end="", flush=True)
+                    else:
+                        reporter.debug_output(line)
                 return_code = process.wait()
             else:
                 result = subprocess.run(
