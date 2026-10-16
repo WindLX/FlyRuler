@@ -7,7 +7,7 @@ std 的扩展几乎都在 Python 侧完成：新增块、库函数或运行设�
 清单：
 
 1. **配置类**：Pydantic 模型，字段带 `gt=0` 之类校验与 `description`；默认实例只构造一次。
-2. **声明函数**：`@fr.block(config=...)`，函数体只用 `fr.state`/`fr.input`/`fr.param`/`fr.output`/`fr.export` 与 `fr.dynamics`/`fr.next_step`。
+2. **声明函数**：`@fr.block(config=...)`，用 core 声明状态、端口、资源与 Signal 方程；静态数据在声明期校验，运行方程不绑定后端。
 3. **参数策略**：哪些量固定、哪些暴露成运行期参数，用配置字段表达（`expose_params`、`expose_*` 这类开关）。
 4. **docstring**：`Args:` / `Note:` / `Examples:` 小节，字段描述进 API 页。
 5. **测试**：用解析解或已知配平点做基准，写在 `tests/std/`；不要用块自身输出当基准。
@@ -69,7 +69,7 @@ std 的扩展几乎都在 Python 侧完成：新增块、库函数或运行设�
 ## 不要做的事
 
 - 不要在 std 里重写 core 已有的能力（大气、风、六自由度方程一律复用）。
-- 不要在块或库里直接调用 NumPy/CasADi/JAX 的 API 做数值；数组操作走后端协议。
+- 不要在块或 Signal 库函数的运行方程中直接调用 NumPy/CasADi/JAX 的 API；静态数据校验和离线数组工具与运行方程分开。
 - 不要给标准块加后端分支；语义差异属于 core 的 lowering。
 - 不要让配置在运行期改变结构；运行期只能覆盖参数值。
 

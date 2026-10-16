@@ -25,6 +25,10 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "std"
             ),
         ),
         (
+            "discrete_state_space.py",
+            ("numpy：离散 SS/LPV", "casadi：离散 SS/LPV", "jax：离散 SS/LPV"),
+        ),
+        (
             "physics.py",
             (
                 "numpy：常值/WGS84 重力",
@@ -63,7 +67,11 @@ def test_std_block_topics_run_on_numpy_casadi_and_cpu_jax(
         )
         assert result.returncode == 0, result.stdout + result.stderr
         assert all(marker in result.stdout for marker in markers)
-        assert {path.name for path in output.iterdir()} == {"numpy", "casadi", "jax"}
+        assert {path.name for path in output.iterdir()} == (
+            {"numpy", "casadi", "jax", "data"}
+            if script == "continuous.py"
+            else {"numpy", "casadi", "jax"}
+        )
         assert all(
             (output / backend / "artifacts").is_dir()
             for backend in ("numpy", "casadi", "jax")
@@ -71,7 +79,9 @@ def test_std_block_topics_run_on_numpy_casadi_and_cpu_jax(
         assert set(root.iterdir()) == {output}
 
 
-@pytest.mark.parametrize("script", ("continuous.py", "physics.py"))
+@pytest.mark.parametrize(
+    "script", ("continuous.py", "physics.py", "discrete_state_space.py")
+)
 def test_std_block_topic_default_output_is_temporary(script: str) -> None:
     with TemporaryDirectory(prefix="flyruler-std-block-temp-") as directory:
         root = Path(directory)
@@ -90,5 +100,7 @@ def test_std_block_topic_default_output_is_temporary(script: str) -> None:
             check=False,
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "casadi：" in result.stdout
+        assert (
+            "numpy：" if script == "discrete_state_space.py" else "casadi："
+        ) in result.stdout
         assert list(root.iterdir()) == []

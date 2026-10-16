@@ -15,13 +15,17 @@
 
 ## 从配置到运行值
 
-`StateSpaceConfig` 的 `xdim`、`udim`、`ydim` 是 Pydantic 字段，`gt=0` 在构造配置时校验；随后 `@fr.block(config=StateSpaceConfig)` 的块函数按这些维度声明端口和变量。此时决定变量数量、形状与结构的是配置，`A`、`B`、`C`、`D` 的默认矩阵只是参数默认值。编译后，调用者仍可用完整参数路径在 `model.p.build(...)` 覆盖它们，但不能靠运行期参数把二维状态改成三维。
+配置未提供固定矩阵的运行参数路径中，`StateSpaceConfig` 的 `xdim`、`udim`、`ydim` 是 Pydantic 字段，`gt=0` 在构造配置时校验；随后 `@fr.block(config=StateSpaceConfig)` 的块函数按这些维度声明端口和变量。此时决定变量数量、形状与结构的是配置，`A`、`B`、`C`、`D` 的默认矩阵只是参数默认值。编译后，调用者仍可用完整参数路径在 `model.p.build(...)` 覆盖它们，但不能靠运行期参数把二维状态改成三维。
 
 以 `StateSpace("plant", StateSpaceConfig(xdim=2, udim=1, ydim=1))` 为例，声明产生 `x:(2,)`、`u:(1,)`、`A:(2,2)`、`B:(2,1)`、`C:(1,2)`、`D:(1,1)` 和 `y:(1,)`；系统实例路径使它们分别成为 `Root.plant::x`、`Root.plant::A` 等。若父系统对输入使用 `fr.input("command", (1,))`，其路径是 `Root::command`。子块名属于变量键的一部分，完整键顺序可从编译模型的 `x.keys`、`xd.keys`、`u.keys`、`p.keys`、`y.keys` 读取，不能从 Python 源码声明顺序自行推断。
+
+`StateSpaceConfig` 一起提供固定 A/B/C/D 时，从矩阵推导维数并声明静态资源，显式维数冲突会被拒绝。LPV 网格节点表放入 `LPVStateSpaceConfig`，独立 `LPVStateSpace` 只接收 cfg；调度只走 rho 输入，用户可在外部把直接状态输出 x_out 连接到自定义调度 Block 再回接。固定 SS 和 LPV 资源用法均不把矩阵放进运行参数向量，结构与求导见[普通 SS 与 LPV 的职责](02-blocks#普通-ss-与-lpv-的职责)。
 
 连续状态用 `fr.state`，其右端由 `fr.dynamics({x: dx})` 声明；离散状态用 `fr.dstate`，下一采样值由 `fr.next_step({state: next_value})` 声明。`Memory` 令输出等于当前离散状态、下一值等于当前输入；`Delay` 把 `(steps, prod(shape))` 缓冲区移位后输出队尾。两者的配置初值成为 `model.xd.build()` 的默认初态，并非每步重置指令。
 
 `fr.output` 把表达式纳入公开输出向量，`fr.effects` 声明求值时伴随产生的诊断/派生量，但 effects 不成为状态导数，也不会因此自动成为外部输出；是否导出应看父块如何处理这些值。比如 `ConstantGravity` 输出 NED 重力力，同时声明 `gravity_norm` effect。需要动态记忆的量选 state/dstate；需要作为模型接口读取的量选 output；只需随方程求值携带的诊断量才选 effects。
+
+离散目录还提供 `StateSpace` 和 `LPVStateSpace`：共享配置但接收已离散矩阵，采用 dstate 与步初采样的 next_step。四个版本都有 x_out；连续版是当前连续状态，离散版是提交前的旧离散状态，下一状态通过 xd_next 返回。
 
 ## 实际数据流与扩展结构
 

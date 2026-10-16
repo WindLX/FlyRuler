@@ -46,7 +46,7 @@
 | 扩展 | [core/extensions.py](core/extensions.py)、[core/types_contracts.py](core/types_contracts.py) | 自定义后端及静态类型契约 |
 | 原生 | [core/native.py](core/native.py) | `--native` 真实构建单样本与批量扩展 |
 | 导出 | [core/artifacts.py](core/artifacts.py) | C++/PX4 工程；构建参数和环境见 `--help` |
-| 标准块 | [std/continuous.py](std/continuous.py)、[std/discrete.py](std/discrete.py)、[std/blocks.py](std/blocks.py) | 连续块、离散时序、配置、约束及组装 |
+| 标准块 | [std/continuous.py](std/continuous.py)、[std/discrete.py](std/discrete.py)、[std/discrete_state_space.py](std/discrete_state_space.py)、[std/blocks.py](std/blocks.py) | 连续/离散 SS 与 LPV、x_out、外部调度、离散时序及组装 |
 | 物理 | [std/physics.py](std/physics.py)、[std/rotation_matrix_6dof.py](std/rotation_matrix_6dof.py) | 重力、刚体、地面接触、静力姿态与 SO3 |
 | 风场 | [std/wind.py](std/wind.py) | 稳定风、风切变和 Dryden 的连接与输入 |
 | 工程 | [std/coordinates.py](std/coordinates.py)、[std/rotation.py](std/rotation.py)、[std/units.py](std/units.py)、[std/atmosphere.py](std/atmosphere.py) | 坐标、姿态有效域、单位和标准大气 |

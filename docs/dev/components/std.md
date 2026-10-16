@@ -47,7 +47,7 @@ flowchart TB
 
 三个分区共用同一份基础，但责任不同。
 
-**blocks** 是声明期代码。每个块都是 `@fr.block` 装饰的工厂函数，函数体内只使用 core 的声明与 Signal 运算，因此不直接接触 NumPy、CasADi 或 JAX，换后端也不需要改块本身。带配置的块在装饰时显式传 `config=ConfigType`，core 会检查回调首参数标注与配置类型一致，并把配置类型挂在 `BlockDefinition.Config` 上；实例名是调用时的第一个位置参数，例如 `StateSpace("plant", config)`，它会成为完整路径的一部分。
+**blocks** 是声明期代码。每个块都是 `@fr.block` 装饰的工厂函数，运行方程只使用 core 声明与 Signal 运算，换后端不需要改块本身。声明期可以用 NumPy 校验静态矩阵或节点表，但不把运行方程绑定到 NumPy、CasADi 或 JAX 的实现。带配置的块在装饰时显式传 `config=ConfigType`，core 会检查回调首参数标注与配置类型一致，并把配置类型挂在 `BlockDefinition.Config` 上；实例名是调用时的第一个位置参数，例如 `StateSpace("plant", config)`，它会成为完整路径的一部分。
 
 **libs** 分两类。`rotation`、`coordinates`、`atmosphere` 里接受 `Signal` 并返回 `Signal` 的函数是表达式函数，用来在块内构造符号表达式；`units` 与 `linear_system` 接受数组或标量，是离线计算用的数值工具，供你在设计阶段算 LQR、标准型或稳定性判据。
 
@@ -72,7 +72,7 @@ flowchart TB
 | `fly_ruler_std.libs.<模块>` | 大气、坐标、旋转、单位与线性系统工程函数 | `from fly_ruler_std.libs.atmosphere import atmos76` |
 | `fly_ruler_std.runtime.<用途>` | 环境包装、记录、回读、循环、配平与线性化；各用途的公开清单见对应子包 `__init__.py` | `from fly_ruler_std.runtime.env import NumpyEnv` |
 
-标准块按物理域分组，`SimpleActuator` 是一阶作动器；`Derivative`、`BoundedIntegrator`、`StateSpace`、`TransferFunction`、`ZeroPole` 覆盖连续系统；`Delay`、`Memory` 覆盖离散系统；`RigidBody6DOFMatrix`、`RigidBody6DOFQuaternion`、`ConstantGravity`、`WGS84Gravity` 覆盖刚体与重力；`SteadyWind`、`WindShear`、`DrydenTurbulence` 覆盖风与大气扰动。地面接触是多接地点系统，位于 `blocks/physics/ground_contact.py`，由 `fly_ruler_std.blocks.physics` 分区 facade 导出。
+标准块按物理域分组，`SimpleActuator` 是一阶作动器；`Derivative`、`BoundedIntegrator`、`StateSpace`、`LPVStateSpace`、`TransferFunction`、`ZeroPole` 覆盖连续系统；`Delay`、`Memory` 以及 discrete 目录的 `StateSpace`、`LPVStateSpace` 覆盖离散系统；`RigidBody6DOFMatrix`、`RigidBody6DOFQuaternion`、`ConstantGravity`、`WGS84Gravity` 覆盖刚体与重力；`SteadyWind`、`WindShear`、`DrydenTurbulence` 覆盖风与大气扰动。地面接触是多接地点系统，位于 `blocks/physics/ground_contact.py`，由 `fly_ruler_std.blocks.physics` 分区 facade 导出。
 
 运行时对象按用途分五组：
 

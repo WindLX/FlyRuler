@@ -1,13 +1,13 @@
-"""组合并比较五种公开连续时间 Block 的默认值、状态与输出。
+"""比较普通连续 Block、固定 SS 与外部调度 LPV 的状态和输出。
 
 运行：``python packages/fly_ruler/examples/std/continuous.py
 [--backend numpy|casadi|jax|all]``，默认跑 casadi。
 预期：打印「casadi：五种连续 Block 的初值、导数、输出与限幅验证通过」
-以及 artifact 路径与输出目录。
+以及 artifact 路径与输出目录；随后验证固定 SS、外部调度 LPV 和缓存复用。
 
 示例统一使用显式欧拉与步长 DT = 0.1 s，因此每个状态都满足
 ``x_next = x + dt·xdot``；下面按 Block 逐一注明了手算结果。
-输入信号分别以 1/s、m 与无量纲给出，Block 自身不做单位换算。
+输入信号分别以 1/s、m、m/s 与无量纲给出，Block 自身不做单位换算。
 """
 
 from __future__ import annotations
@@ -23,6 +23,8 @@ from fly_ruler_std.blocks.continous import (
     BoundedIntegratorConfig,
     Derivative,
     DerivativeConfig,
+    LPVStateSpace,
+    LPVStateSpaceConfig,
     StateSpace,
     StateSpaceConfig,
     TransferFunction,
@@ -76,12 +78,12 @@ def ContinuousBlocks() -> None:
 
 
 def _spec(output: Path) -> fr.CompilerSpec:
-    # 三个后端共用同一份编译规格：显式欧拉、dt = 0.1 s、强制重新编译。
+    # 三个后端共用同一份编译规格：显式欧拉、dt = 0.1 s、复用完整编译产物。
     return fr.CompilerSpec(
         integrator="euler",
         dt=DT,
         artifact_dir=output / "artifacts",
-        cache_policy="rebuild",
+        cache_policy="reuse",
     )
 
 
@@ -223,6 +225,95 @@ def run(backend: str, output: Path) -> None:
         run_backend("jax", jax_model, jax_output)
 
 
+# #region state-space-data
+# 普通 SS 的固定矩阵和 sparse 都放在配置里；无需另一个数据对象。
+FIXED_CONFIG = StateSpaceConfig(
+    A=[[0.0, 1.0], [0.0, -2.0]],
+    B=[[0.0], [1.0]],
+    C=[[1.0, 2.0]],
+    D=[[3.0]],
+    sparse=True,
+)
+# LPV 仅接收 cfg；NumPy 表数组放入配置后由 Block 声明资源，不转成列表。
+LPV_CONFIG = LPVStateSpaceConfig(
+    grids=(np.array([-1.0, 1.0]),),
+    A=np.array([[[0.0, -1.0], [0.0, 2.0]], [[0.0, 1.0], [0.0, -2.0]]]),
+    B=np.array([[[0.0], [1.0]], [[0.0], [1.0]]]),
+    C=np.array([[[1.0, 2.0]], [[2.0, 4.0]]]),
+    D=np.array([[[3.0]], [[3.0]]]),
+    sparse=True,
+    state_name="perturbation",
+    rho_unit="m/s",
+)
+
+
+@fr.block
+def RhoFromState() -> None:
+    """用户自定义调度 Block；用直接状态输出构造 rho(x_out)。"""
+    x = fr.input("x", (2,))
+    reference = fr.param(
+        "reference_velocity",
+        (1,),
+        default=[0.2],
+        unit="m/s",
+        description="Scheduling reference velocity",
+    )
+    fr.output("rho", fr.math.norm(reference + x[:1]), unit="m/s")
+
+
+@fr.system
+def DataBlocks() -> None:
+    """固定 SS 与 LPV 都只接收配置，调度量由外部信号表达式给出。"""
+    u = fr.input("u", (1,), unit="1")
+    velocity = fr.input("velocity", (3,), unit="m/s")
+    fixed = StateSpace("fixed", FIXED_CONFIG)
+    lpv = LPVStateSpace("lpv", LPV_CONFIG)
+    u >> fixed.u
+    u >> lpv.u
+    # 用户可以任意构造外部调度坐标，这里 rho = norm(velocity)。
+    fr.math.norm(velocity) >> lpv.rho
+    feedback = LPVStateSpace("feedback", LPV_CONFIG)
+    schedule = RhoFromState("schedule")
+    u >> feedback.u
+    feedback.x_out >> schedule.x
+    schedule.rho >> feedback.rho
+    fr.export(fixed=fixed.y, scheduled=lpv.y, feedback=feedback.y, state=feedback.x_out)
+
+
+# #endregion state-space-data
+
+
+def run_data(output: Path) -> None:
+    """用第二次真实构建验证缓存和响应，矩阵数据不进入运行参数。"""
+    compiler = fr.Compiler(_spec(output / "data"))
+    # build 每次重新执行声明；第二次 compile 从统一 artifact 恢复程序。
+    first = compiler.compile(DataBlocks.build("Root"), target=fr.targets.numpy)
+    second = compiler.compile(DataBlocks.build("Root"), target=fr.targets.numpy)
+    assert second.artifact is not None and second.artifact.cache_hit
+    for model in (first, second):
+        assert model.p.keys == ["Root.schedule::reference_velocity"]
+        result = model.continuous_fn(
+            0.0,
+            model.x.build(
+                {
+                    "Root.fixed::x": [0.3, -0.4],
+                    "Root.lpv::perturbation": [0.3, -0.4],
+                    "Root.feedback::perturbation": [0.3, -0.4],
+                }
+            ),
+            model.xd.build(),
+            model.u.build({"Root::u": [0.7], "Root::velocity": [0.3, 0.4, 0.0]}),
+            model.p.build(),
+        )
+        values = model.y.read(result.y, by="path")
+        # 固定 Cx+Du=-0.5+2.1=1.6；LPV 查询为 norm([0.3,0.4,0])=0.5。
+        np.testing.assert_allclose(values["Root::fixed"], [1.6])
+        np.testing.assert_allclose(values["Root::scheduled"], [1.225])
+        np.testing.assert_allclose(values["Root::feedback"], [1.225])
+        np.testing.assert_allclose(values["Root::state"], [0.3, -0.4])
+    print("固定 sparse SS / 外部 rho 调度 LPV / 第二次构建缓存复用验证通过")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -243,9 +334,11 @@ def main() -> None:
     # 未指定 --output 时用临时目录承接编译产物，进程退出后自动清理。
     if args.output is not None:
         run(args.backend, args.output)
+        run_data(args.output)
         return
     with TemporaryDirectory(prefix="flyruler-continuous-blocks-") as directory:
         run(args.backend, Path(directory))
+        run_data(Path(directory))
 
 
 if __name__ == "__main__":

@@ -25,7 +25,8 @@
 | --- | --- | --- |
 | 导入后端失败 | std 不额外装后端，JAX 需要 `uv add "fly-ruler[jax]"` | 装好 extras 再编 |
 | 配平/线性化报「不是 CasADi 模型」 | 目标后端不对 | 用 `fr.targets.casadi` 重新编译 |
-| 改了配置结果没变 | 结构来自配置，矩阵来自参数 | 覆盖参数要用 `model.p.build(...)`；必要时 `cache_policy="rebuild"` |
+| 改了矩阵结果没变 | 混淆固定资源与运行参数 | 参数模式用 `model.p.build(...)`；固定 SS 配置或 LPV 表改值后重新 build/compile，保留 reuse 缓存策略 |
+| 参数 SS 设置 sparse=True 报错 | 参数默认零值不能确定未来非零结构 | 保留 dense 参数；矩阵不需要运行时修改时，在配置中一起给出固定 A/B/C/D |
 | 离散块不前进 | 只调了 `continuous_fn` | 用 `discrete_fn`，并接住返回的 `x_next`、`xd_next` |
 | SO(3) 状态漂移 | 普通积分器不满足正交约束 | 配 `so3_integrator`（`"rkmk"` 或 `"projected"`） |
 

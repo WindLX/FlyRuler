@@ -32,9 +32,9 @@ runtime/{env,loop,record,trim,linearize}/
 ## 不变量
 
 - **不复制物理**：标准物理能力复用已有块与库，不在新块里重写大气、风或六自由度方程。
-- **不绑定后端**：块与库只用 core 的 Signal 运算和后端 API，不 `import numpy/casadi/jax` 的实现细节；数组操作走 `RuntimeOps`。
+- **不绑定后端**：运行方程只用 core 的 Signal 运算和后端 API；运行时数组操作走 `RuntimeOps`。声明期校验静态矩阵/表以及离线数组工具可以使用 NumPy，不承担后端 lowering。
 - **符号路径不做真值分支**：CasADi 路径没有 Python 真值，JAX 路径要避免数据相关分支与动态 shape。
-- **配置在声明期固定**：维度、接触点、暴露哪些参数都由 Pydantic 配置决定；运行期只能覆盖参数值，不能改结构。
+- **配置在声明期固定**：维度、接触点、暴露哪些参数由 Pydantic 配置和静态数据决定；运行期只能覆盖参数值，不能改结构。
 - **公共 API 变化要外扩**：`runtime` 的公共 API 改动要同步示例、下游模型与文档。
 
 ## 三个分区的边界在哪

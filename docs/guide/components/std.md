@@ -6,7 +6,7 @@
 
 | 你想要的能力 | 入口 |
 | --- | --- |
-| 用现成的块写动态 | `StateSpace`、`TransferFunction`、`ZeroPole`、`BoundedIntegrator`、`Derivative` |
+| 用现成的块写动态 | `StateSpace`、`LPVStateSpace`、`TransferFunction`、`ZeroPole`、`BoundedIntegrator`、`Derivative` |
 | 执行机构与离散环节 | `SimpleActuator`、`Delay`、`Memory` |
 | 刚体、重力与地面 | `RigidBody6DOFQuaternion`、`RigidBody6DOFMatrix`、`ConstantGravity`、`WGS84Gravity`、`GroundContact` |
 | 风与大气 | `SteadyWind`、`WindShear`、`DrydenTurbulence`、`atmosphere.atmos76` |
@@ -39,6 +39,8 @@ uv add fly-ruler
 <<< @/../packages/fly_ruler/examples/std/workflow.py#loop
 
 `SyncLoop` 按固定频率推进 `make_discrete_model_task` 生成的模型步，记录任务用 `wait_for=("model",)` 保证先推进再取值，`Recorder` 负责把每一步的 `x`/`y`/`u` 按编译布局写进 Parquet。
+
+固定 SS 通过 `StateSpaceConfig` 提供矩阵和 sparse；网格调度使用独立 `LPVStateSpace`，表数据和插值策略全部放入 cfg，调度坐标通过 rho 输入；用户可以用 x_out 在外部构造状态反馈调度。连续与离散目录都有 SS/LPV 版本，均输出 x_out。用法见[标准块](std/01-blocks#固定-ss-与-lpv-分开使用)。
 
 ## 教程目录
 

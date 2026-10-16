@@ -3,12 +3,16 @@
 from typing import assert_type
 
 import fly_ruler_core as fr
+import numpy as np
+from fly_ruler_std.blocks import discrete as discrete_blocks
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 from fly_ruler_std.blocks.continous import (
     BoundedIntegrator,
     BoundedIntegratorConfig,
     Derivative,
     DerivativeConfig,
+    LPVStateSpace,
+    LPVStateSpaceConfig,
     StateSpace,
     StateSpaceConfig,
     TransferFunction,
@@ -47,6 +51,9 @@ def check_standard_config_types() -> None:
     assert_type(Derivative.Config, type[DerivativeConfig])
     assert_type(Derivative.description, str)
     assert_type(Derivative.type_id, str)
+    assert_type(discrete_blocks.StateSpace.Config, type[StateSpaceConfig])
+    assert_type(discrete_blocks.LPVStateSpace.Config, type[LPVStateSpaceConfig])
+    assert_type(LPVStateSpace.Config, type[LPVStateSpaceConfig])
     assert_type(StateSpace.Config, type[StateSpaceConfig])
     assert_type(StateSpace.description, str)
     assert_type(StateSpace.type_id, str)
@@ -122,5 +129,23 @@ def check_standard_config_types() -> None:
     assert_type(GroundContactPoint("nose", point, 0.1, enabled=True), fr.BlockHandle)
     assert_type(GroundContact("ground", ground), fr.SubsystemHandle)
     assert_type(GroundContact.build("Root", cfg=ground), fr.PyIrBuilder)
+    assert_type(
+        LPVStateSpace(
+            "lpv",
+            LPVStateSpace.Config(
+                grids=(np.array([0.0, 1.0]),),
+                A=np.array([[[0.0]], [[1.0]]]),
+                B=np.array([[[1.0]], [[1.0]]]),
+                C=np.array([[[1.0]], [[1.0]]]),
+                D=np.array([[[0.0]], [[0.0]]]),
+                sparse=True,
+            ),
+        ),
+        fr.BlockHandle,
+    )
+    StateSpace.Config(A=[[0.0]], B=[[1.0]], C=[[1.0]], D=[[0.0]], sparse=True)
+    assert_type(
+        discrete_blocks.StateSpace("sampled", StateSpace.Config()), fr.BlockHandle
+    )
     StateSpace.fn(cfg=StateSpace.Config())
     GroundContact.fn(cfg=ground)

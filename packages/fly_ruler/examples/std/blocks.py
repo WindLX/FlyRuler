@@ -71,9 +71,9 @@ def main() -> None:
         artifact_dir = args.output or Path(temporary)
         artifact_dir.mkdir(parents=True, exist_ok=True)
         # #region 01-blocks-2
-        # dt=0.1 s；rebuild 每次都重新编译，避免旧缓存掩盖本次改动。
+        # dt=0.1 s；reuse 按声明与编译规格的身份复用产物。
         model = fr.Compiler(
-            fr.CompilerSpec(dt=0.1, artifact_dir=artifact_dir, cache_policy="rebuild")
+            fr.CompilerSpec(dt=0.1, artifact_dir=artifact_dir, cache_policy="reuse")
         ).compile(StandardBlocks.build("Root"), target=fr.targets.casadi)
         # StateSpace 的四个矩阵：A 系统矩阵、B 输入矩阵、C 输出矩阵、D 直通矩阵。
         params = model.p.build(

@@ -7,12 +7,15 @@ import inspect
 import fly_ruler_core as fr
 import pytest
 from fly_ruler_core.api import ConfiguredBlockDefinition, ConfiguredSystemDefinition
+from fly_ruler_std.blocks import discrete as discrete_blocks
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 from fly_ruler_std.blocks.continous import (
     BoundedIntegrator,
     BoundedIntegratorConfig,
     Derivative,
     DerivativeConfig,
+    LPVStateSpace,
+    LPVStateSpaceConfig,
     StateSpace,
     StateSpaceConfig,
     TransferFunction,
@@ -51,6 +54,9 @@ from pydantic import BaseModel
         (BoundedIntegrator, BoundedIntegratorConfig),
         (Derivative, DerivativeConfig),
         (StateSpace, StateSpaceConfig),
+        (LPVStateSpace, LPVStateSpaceConfig),
+        (discrete_blocks.StateSpace, StateSpaceConfig),
+        (discrete_blocks.LPVStateSpace, LPVStateSpaceConfig),
         (TransferFunction, TransferFunctionConfig),
         (ZeroPole, ZeroPoleConfig),
         (Delay, DelayConfig),
