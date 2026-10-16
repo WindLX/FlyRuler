@@ -35,5 +35,6 @@ completion_evidence: 仓库外 $HOME/flyruler-windows-native/run-20261016/summar
 2026-10-16：最终0.1.4+完整batch observe适配器候选四组验收通过，summary已切换为该最终候选并保留summary-013历史。最终文档静态门禁/API漂移退出0。临时worker已退出，Docker向客体发送ACPI关机并得到Shutdown completed，未强杀或删除系统盘；正常停止的容器ExitCode143已写入报告以免误判。
 2026-10-16：用户授权提交本项修改。提交范围限定为Windows短工作区、NOMINMAX、MSVC验收进程生命周期、VM准备/安装/复验脚本、回归及平台依赖文档；共享文件按hunk暂存，不纳入并行IM-211/IM-221的observe或矩阵优化实现。最终Windows报告仍对应已记录的完整冻结候选；observe探针增量留待其API实现一并提交。
 - 2026-10-16：IM-222最终wheel全隔离验收扩大了artifact路径深度，发现VM的Windows LongPathsEnabled默认关闭，290字符路径的Python copy2/copyfile均失败；启用该标准系统设置后同一探针均通过。已补齐共用install.ps1安装设置及用户依赖说明，不改变MSVC短临时工作区方案；当前同一0.1.4最终wheel正在更深路径的新隔离环境复验，结果归IM-222。
+- 2026-10-16：v0.1.4发行深路径验收已由IM-222完成：共用安装脚本启用LongPathsEnabled，native loader使用Windows扩展绝对路径（含UNC单元覆盖），重建wheel在CPython3.12/uv隔离环境完成NumPy/CasADi/JAX/native/batch/C++与源缓存删除后的新进程恢复；最终scalar/batch×两资源模式四组合亦通过。代码与发行tag为3bcedd2/v0.1.4，VM已正常停机保留。Windows off临时DLL清理告警独立跟踪IM-224，不与长路径问题混同。
 
 ## 历史进展

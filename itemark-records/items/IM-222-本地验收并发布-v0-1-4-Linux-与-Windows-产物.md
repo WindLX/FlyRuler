@@ -3,7 +3,7 @@ id: IM-222
 kind: work
 group: workspace
 title: 本地验收并发布 v0.1.4 Linux 与 Windows 产物
-status: in_progress
+status: blocked
 completion_note: ''
 completion_evidence: ''
 ---
@@ -21,7 +21,7 @@ completion_evidence: ''
 
 ## 当前下一步
 
-完整pre-commit和最终Linux/Windows产物验收均通过；提交发行准备、更改与IM记录，推送main和精确v0.1.4标签，以本机凭据上传PyPI并创建GitHub Release，完成公开索引安装核对后关闭本单。
+GitHub Release与v0.1.4标签已发布，所有范围内更改已提交；仅PyPI受403认证阻塞。用户需确认凭据配置给uv还是Twine，或在本机修正有效上传凭据后通知；由本聊天使用获确认的官方工具上传同一冻结候选中的两wheel与sdist。成功后从PyPI全新安装核对并关闭本单；不要重指tag或重复GitHub资产发布。
 
 ## 进展
 
@@ -32,3 +32,6 @@ completion_evidence: ''
 - 2026-10-16：Windows完整验收进一步区分出两个边界：LongPathsEnabled解决文件复制，但LoadLibraryEx仍拒绝长DLL名；native loader现只在Windows构造扩展绝对路径（含UNC），三项路径回归通过，两平台wheel/sdist已重建。随后发现通用验收器试图在进程内删除已加载的源DLL（Windows拒绝）；已改为独立持久缓存的producer子进程先退出，再真正删除其缓存并在新进程数值对拍，沿用IM-218既有生命周期方法，不忽略删除错误。正在用修正后的同一最终wheel复验，尚未打tag或上传。
 - 2026-10-16：最终Windows wheel隔离验收通过（CPython3.12/uv、NumPy/CasADi/JAX、native、batch、C++、新进程搬迁且源缓存真实删除）；最终Linux同类验收、sdist和manylinux检查通过。Windows交叉工具实际启动与数据读取通过。两wheel各159个Python/类型/模板文件逐字节与当前源码一致（未用额外哈希）。Windows off模式的退出临时DLL清理告警属于非致命已知限制，另建core待办并写入发行说明，默认持久缓存不受影响。完整pre-commit包与四模型测试通过，剩余工具/文档门禁仍运行。
 - 2026-10-16：完整第二轮根just pre-commit已以exit0结束：231项Rust；core/std/release 1685通过、51显式跳过、2subtests；教学示例、RL、四模型、Graph/Plot服务/浏览器、安装器fixture、文档工具/图示与27教学脚本、API漂移及9项CI源码测试全部通过。新增DLL路径3项、bundle producer子进程1项单独通过，更新后的core strict mypy及release lint/format通过。最终候选共7件：2个x86_64 wheel、1个sdist、4个Graph/Plot工具包，逐项清单确认排除ROS2/Studio/FLEXOP/两安装脚本。Linux最高GLIBC2.28，Windows完整隔离与两模式四组合专项通过。Windowsoff退出清理告警记录为IM-224，非致命且写入发行说明。准备提交冻结候选；[skip ci]与v0.1.4 tag过滤确保不触发Actions。
+- 2026-10-16：发行准备提交3bcedd2及精确v0.1.4标签已推送origin/main；按本轮授权[skip ci]且版本tag过滤，gh run list精确提交无远程执行。uv publish使用本机配置向PyPI上传时被403 Invalid or non-existent authentication information拒绝，版本端点仍需核对；未把日志中的Uploaded进度字样当作成功。已向用户确认凭据配置工具，不读取或输出secret。GitHub Release独立资产上传继续，PyPI尚未完成。
+- 2026-10-16：补验最终重建wheel的MSVC scalar/batch×external_npz/embedded四组合均通过，含observe及删除源缓存后的新进程恢复，报告已归入本地evidence/windows/native-resources.json；Windows VM正常停机保存。GitHub仓为private，Release资产按仓库访问权限分发，不改变可见性；当前CLI仍在上传最后两个Linux工具包。PyPI版本端点404，等待用户确认正确的本地凭据配置机制以解决403。
+- 2026-10-16：GitHub Release已正式发布：https://github.com/WindLX/FlyRuler/releases/tag/v0.1.4 ，tag冻结在3bcedd2。服务端7件资产的名称/字节数与本地候选逐一匹配，未包含ROS2/Studio/FLEXOP或安装脚本。经gh从实际Release下载Linux wheel，在全新CPython3.12环境安装，导入来自site-packages，主线10步与Recorder→Loader验收通过（evidence/github-install）。仓库private，资产遵循既有访问权限。PyPI端点仍404，本机uv上传被403认证拒绝，未发布PyPI；等待用户确认本地凭据应由uv还是Twine读取，不通过其他工具试绕过拒绝。Windows VM已正常停机、存储保留。
