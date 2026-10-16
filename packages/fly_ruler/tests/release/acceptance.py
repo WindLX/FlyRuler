@@ -333,6 +333,7 @@ def main() -> None:
         "--backend", choices=("numpy", "casadi", "jax", "all"), default="all"
     )
     parser.add_argument("--skip-native", action="store_true")
+    parser.add_argument("--prepare-native-bundle", action="store_true")
     args = parser.parse_args()
     work = args.work_dir.resolve()
     work.mkdir(parents=True, exist_ok=True)
@@ -342,6 +343,17 @@ def main() -> None:
         os.environ.setdefault("JAX_ENABLE_X64", "true")
         os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
     import fly_ruler_core as fr
+
+    if args.prepare_native_bundle:
+        compiler = fr.Compiler(
+            fr.CompilerSpec(
+                dt=0.01, integrator="rk4", artifact_dir=work / "bundle-cache"
+            )
+        )
+        reference = compiler.compile(_system(), target=fr.targets.casadi)
+        native = compiler.convert(reference, target=fr.targets.NativeTarget())
+        compiler.save(native, output_dir=work / "native-bundle")
+        return
 
     if "jax" in selected and args.mode in ("backend", "all"):
         fr.configure_jax_runtime(
@@ -489,10 +501,21 @@ def main() -> None:
         evidence["native"] = "built-and-executed"
         evidence["cpp_project"] = _cpp_project_check(casadi_model, work)
         compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
-        saved = compiler.save(native, output_dir=work / "native-bundle")
+        # The producer must exit before deleting its loaded DLLs on Windows.
+        # Keep this cache separate from the live environment tests above.
+        subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--work-dir",
+                str(work),
+                "--prepare-native-bundle",
+            ],
+            check=True,
+        )
         moved = work / "relocated-native-bundle"
-        saved.path.rename(moved)
-        shutil.rmtree(work / "codegen-artifacts")
+        (work / "native-bundle").rename(moved)
+        shutil.rmtree(work / "bundle-cache")
         restored = compiler.load(moved, target=fr.targets.NativeTarget())
         if restored.settings != native.settings:
             raise AssertionError("Native bundle changed numerical settings")
@@ -508,12 +531,14 @@ def main() -> None:
             [
                 sys.executable,
                 "-c",
-                "import fly_ruler_core as fr, sys; "
+                "import fly_ruler_core as fr, sys, json, numpy as np; "
                 "m=fr.Compiler.load(sys.argv[1], target=fr.targets.NativeTarget()); "
                 "r=m.discrete_fn(0.,m.x.build(),m.xd.build(),"
-                "m.u.build(),m.p.default()); "
-                "assert r.x_next.shape == (m.n_x,)",
+                "m.u.build({'Root::command':[0.25]}),m.p.default()); "
+                "assert r.x_next.shape == (m.n_x,); "
+                "np.testing.assert_allclose(r.x_next,json.loads(sys.argv[2]))",
                 str(moved),
+                json.dumps(native_x_next.tolist()),
             ],
             cwd=work,
             check=True,

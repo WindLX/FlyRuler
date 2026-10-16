@@ -4,13 +4,18 @@
 
 `fly_ruler_rl`、四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 与 Studio 仍为实验组件，暂不发布；不进入 Python wheel、sdist 或 Graph/Plot 发布资产。
 
-## 0.1.4 发行准备
+## 0.1.4 发行内容
 
 - CasADi 支持确定性的 Block SX/MX 策略，保留混合图与共享积分内核；native/C++/PX4 复用按依赖组织的 C 编译单元。
 - 矩阵统一通过 `fr.math.matrix`、`fr.resource.matrix_table` 与普通矩阵运算声明，固定数据自动提取稀疏结构；旧 `sparse_pattern` / `sparse_matvec` 接口已删除。一维 linear 直接查询原节点，CasADi 静态通道在查询前预排，保留非线性调度的高阶导数。
 - 数值字面量、默认值与资源共用资产登记和载荷策略。CasADi 派生目标支持 C++ 加载外置 NPZ 或原始数据只读链接；native/native_batch/C++ 默认外置，PX4 默认内嵌，避免把大表写成 C 数值初始化器。
+- 新增 `observe_fn(t,x,xd,u,p)` 纯观测入口，贯通 NumPy/CasADi/JAX/Torch、native/batch、C++/PX4 导出和归档恢复；仅求输出依赖，不执行无关动力学、更新与 effects。
+- native 一维 linear 固定矩阵表乘向量自动使用分块两节点乘积，不物化整张查询矩阵；保留查询、右端项和运行参数的高阶 AD。
+- Windows native 修复 MSVC 宏冲突、长路径构建和扩展加载，外置/内嵌、scalar/batch 均有真实 Windows VM 验收入口。
 - std 将固定 `StateSpace` 与调度 `LPVStateSpace` 分开，连续与离散组件均输出状态，并统一固定矩阵声明。
-- Python 包与统一工具版本源升级为 0.1.4；当前仅准备版本，尚未打标签或发布。ROS2、Studio 和两个安装脚本继续排除在发行资产之外。
+- Python 包与统一工具版本源为 0.1.4。本次本地发布覆盖 Linux x86_64（manylinux 2.28）与 Windows x86_64；ROS2、Studio、FLEXOP 和两个安装脚本不进入发行资产。
+
+Windows 显式使用 `cache_policy="off"` 时，退出可能因 `.pyd` 仍被加载而输出临时目录清理告警，模型计算不受影响；默认持久缓存不走该清理路径。
 
 使用与迁移见[矩阵与表达式](docs/guide/components/core/02-expressions.md)、[编译策略](docs/guide/components/core/03-compile.md)、[代码生成与资源部署](docs/guide/components/core/05-codegen.md)和[状态空间](docs/guide/components/std/05-linear.md)。
 
@@ -72,6 +77,12 @@ cd packages/fly_ruler && just build
 正式发布使用 `tests/release/verify_wheel.py --profile release`（默认模式），Linux 扩展引用的 GLIBC 符号必须不高于 2.28。CI 显式选择此模式，并在 manylinux 2.28 容器内构建：`manylinux_2_28` 承诺支持 GLIBC 2.28 及以上系统，`abi3` 只描述 Python ABI，不能代替系统动态库兼容性。引用 GLIBC 2.34 的扩展可以在较新本机正常运行，却不能履行 2.28 的发布承诺；详见 [PyPA 平台标签规范](https://packaging.python.org/en/latest/specifications/platform-compatibility-tags/#manylinux)。需要本地复现发布 wheel 时，在 `quay.io/pypa/manylinux_2_28_x86_64` 镜像内跑同样的 Maturin 参数。验收报告的 `verification_profile` 与 `maximum_glibc_allowed` 明确区分两种结果；本机验收成功不表示发布兼容性验收成功。
 
 Linux 候选的隔离安装验收记录在 `packages/fly_ruler/build/reports/python-release-final/final-evidence.json`（wheel 压缩 2,524,290 字节、安装 7,505,227 字节、128 个文件、23 个模板，sdist 328,873 字节、191 个文件；CPython 3.12/3.13/3.14 各 pip 与 uv 共六个隔离环境，并在 AlmaLinux 8 / glibc 2.28 容器内运行）。该报告只覆盖 `linux-x86_64`，macOS 与 Windows 目前只有工作流定义，尚未在托管 CI 实跑。
+
+### 无 Actions 额度时的本地发布
+
+本地发布仍先执行完整 `just pre-commit` 和 `just check-versions`。Linux wheel 在 manylinux 2.28 容器中构建，Windows wheel 可交叉编译或在 Windows VM 构建；两者均使用 `tests/release/verify_wheel.py --profile release` 验收最终文件，Linux 追加 `verify_manylinux.py`。`verify_sdist.py` 核对 sdist。Graph/Plot 使用相同前端与运行时 staging 构建，两平台归档只包含独立程序和 `LICENSE`，交叉编译的 Windows 工具须在 Windows 中启动验收。
+
+本次 v0.1.4 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；发行提交使用 `[skip ci]`，工作流额外排除 v0.1.4 标签推送，仅推送该提交和精确版本标签。使用本机已配置的凭据执行 `uv publish` 上传经核对的 wheel/sdist，再通过 `gh release create` 上传同一批包与工具资产。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 

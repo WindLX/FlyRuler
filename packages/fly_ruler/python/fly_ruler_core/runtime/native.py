@@ -75,7 +75,18 @@ def load_native_functions(
             f"native module path has no recognized extension suffix: {path}"
         )
     module_name = path.name[: -len(suffix)]
-    module_spec = importlib.util.spec_from_file_location(module_name, path)
+    module_path = str(path)
+    if sys.platform == "win32":
+        # LoadLibraryEx still needs an extended path for long .pyd filenames,
+        # even when Python file operations have LongPathsEnabled support.
+        module_path = str(path.resolve())
+        if not module_path.startswith("\\\\?\\"):
+            module_path = (
+                "\\\\?\\UNC\\" + module_path[2:]
+                if module_path.startswith("\\\\")
+                else "\\\\?\\" + module_path
+            )
+    module_spec = importlib.util.spec_from_file_location(module_name, module_path)
     if module_spec is None or module_spec.loader is None:
         raise RuntimeError(f"Failed to load native module from {path}")
     if resource_abi not in (0, 1):

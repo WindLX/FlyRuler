@@ -102,9 +102,9 @@ def test_invalid_override_is_a_diagnostic(path):
     assert error.value.operation == "block_mode"
 
 
-@pytest.mark.parametrize("size,expected,cost", [(512, "sx", 1024), (513, "mx", 1026)])
+@pytest.mark.parametrize("size,expected,cost", [(341, "sx", 1023), (342, "mx", 1026)])
 def test_budget_boundary_and_unique_expression_nodes(size, expected, cost):
-    # Continuous 和端点观测是两个实际阶段；阶段内两个独立 sin 节点语义 CSE。
+    # Continuous、端点与纯观测是三个实际阶段；每阶段两个 sin 节点语义 CSE。
     model = _compile(_system(size, duplicate=True))
     decision = _decision(model)
     assert decision["mode"] == expected

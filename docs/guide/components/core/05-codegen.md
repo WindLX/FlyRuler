@@ -44,6 +44,8 @@ Windows 编译使用独立的短临时工作区，完成后才把扩展放回正
 
 `CMAKE_OBJCOPY` 仅在 embedded 资源打包时需要。当前 Windows 资源构建使用 GNU binary→COFF 路径；不能仅凭名称将 llvm-objcopy 当作等价替代。w64devkit 可单独提供 objcopy，不要把其 GCC 目录加入 MSVC 的 PATH。external_npz 的 ZIP reader 随生成工程提供，不要求另装系统 zlib。
 
+Windows 还需启用 Python 安装器的 **Disable path length limit**（系统 `LongPathsEnabled`），否则内容寻址 artifact 中较长的扩展路径可能在复制或加载时失败。MSVC 自身的 PDB 路径限制仍由编译器的短临时工作区处理，两者不是同一个限制。
+
 **构建 FlyRuler 自身**与**编译一个模型**不同：从源码构建 FlyRuler wheel 还需要 Rust/Cargo 和 maturin；安装已有 wheel 后，模型 native 编译不调用 Rust。执行已编译的模型则不再需要 CMake、编译器或 objcopy，但仍需要匹配的 Python ABI、平台/CPU 架构和编译器运行库；Windows 使用匹配的 MSVC 运行库，启用 OpenMP 的模型还需对应运行库。external_npz 必须与扩展一起保留资源文件，embedded 不依赖旁路运行资源。运行环境仍按 FlyRuler 的包依赖安装，不能只复制单个 `.pyd` 或 `.so` 代替模型归档。
 
 交付到没有 Build Tools 的 Windows x64 机器时，安装版本不低于构建工具的 [Visual C++ v14 Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 的运行库还包含所用 C++ 标准库与兼容的 libc；在新发行版编出的扩展不能据此保证兼容旧 glibc。OpenMP 是批量**并行**的依赖，不是批量 ABI 的前提：未找到它时仍可生成串行批量扩展。仅设置 num_threads 不代表已启用并行，应检查构建日志中的 OpenMP 检测与 ENABLE_OPENMP 编译定义。

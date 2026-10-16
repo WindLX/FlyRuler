@@ -273,9 +273,16 @@ def test_casadi_flow_duration_jacobian_matches_central_difference(
     )
 
     serializations = casadi_function_serializations(model.function_set)
-    assert len(serializations) == 4
+    assert len(serializations) == 5
     files = persist_casadi_function_set(model.function_set, tmp_path)
     restored = restore_casadi_function_set(files, model.functions.default_p_fn)
+    assert restored.numeric.observe_fn is not None
+    np.testing.assert_allclose(
+        model.to_numpy(restored.numeric.observe_fn(0.2, x0, xd0, u0, p0)),
+        model.to_numpy(model.observe_fn(0.2, x0, xd0, u0, p0)),
+        rtol=0.0,
+        atol=0.0,
+    )
     assert restored.numeric.flow_fn is not None
     restored_value = restored.numeric.flow_fn(0.2, x0, xd0, u0, p0, duration_value)
     np.testing.assert_allclose(

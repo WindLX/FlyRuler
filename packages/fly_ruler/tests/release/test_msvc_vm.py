@@ -76,6 +76,13 @@ def test_vm_reuses_msvc_install_and_acceptance_scripts():
     assert r"\\host.lan\Data" in script
 
 
+def test_windows_setup_enables_python_long_artifact_paths():
+    script = (prepare_msvc_vm.VALIDATION / "install.ps1").read_text()
+    assert r"HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" in script
+    assert "-Name LongPathsEnabled -Value 1 -Type DWord" in script
+    assert script.index("LongPathsEnabled") < script.index("-m pip")
+
+
 def test_windows_producer_exits_before_cache_deletion_and_restore(tmp_path):
     events = []
 
