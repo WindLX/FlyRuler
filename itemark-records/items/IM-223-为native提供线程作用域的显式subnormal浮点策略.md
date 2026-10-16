@@ -4,8 +4,8 @@ kind: work
 group: core
 title: 为native提供线程作用域的显式subnormal浮点策略
 status: done
-completion_note: 已实现默认inherit的统一执行策略，native scalar、batch/OpenMP及独立C++共享线程作用域FTZ/DAZ guard；同步身份/归档、示例、API、用户/开发文档。Linux验证与合成基准完成；Windows按用户要求不执行。
-completion_evidence: Linux专项21项通过；Rust231项通过；完整core/std/release首跑1706通过、51跳过，2项旧模板fixture路径/变量未同步导致失败，修复后这2项复测通过（保留首跑及复测日志）；示例58通过3显式环境跳过，文档引用脚本28通过；根check-packages/check-models/check-toolkit通过，check-docs格式修正后单独复跑通过，API漂移/core最终检查通过。基准完整系列在packages/fly_ruler/benchmarks/compilation/2026-10-16-subnormal.json；原始报告与日志在build/im223-linux-20261016/。
+completion_note: 已实现默认inherit的统一执行策略，native scalar、batch/OpenMP及独立C++共享线程作用域FTZ/DAZ guard，并同步身份、归档与文档。Linux完整验证及基准完成；v0.1.5增加Windows最终wheel的MSVC scalar/batch两种策略、数值与保存恢复验收。
+completion_evidence: Linux专项21项通过；Rust231项通过；完整core/std/release首跑1706通过、51跳过，2项旧模板fixture路径/变量未同步导致失败，修复后这2项复测通过（保留首跑及复测日志）；示例58通过3显式环境跳过，文档引用脚本28通过；根check-packages/check-models/check-toolkit通过，check-docs格式修正后单独复跑通过，API漂移/core最终检查通过。基准完整系列在packages/fly_ruler/benchmarks/compilation/2026-10-16-subnormal.json；原始报告与日志在build/im223-linux-20261016/。；v0.1.5完整根级pre-commit通过；packages/fly_ruler/build/release-v015/evidence/windows-subnormal-publish/
 ---
 
 ## 目标
@@ -41,7 +41,7 @@ FLEXOP下游IM-36已定位：544维Roger lag按8组×68排列，每组末12个�
 4. 嵌套/交替inherit与flush模型、并发调用、线程池复用、native错误与C++异常退出后均保持正确作用域。只改变FTZ/DAZ控制位，保持rounding与异常mask等其他设置；恢复原策略时不要顺带无说明清除内核产生的sticky异常状态。
 5. 优先以x86_64 SSE2/MXCSR实现，兼容GCC/Clang/MSVC；ISA代码集中在backend运行时边界。不得直接向AArch64/PX4发射x86 intrinsic；其支持以目标能力为准。
 6. 不开启-ffast-math/-Ofast，不要求objcopy或某种资源部署方式；external_npz与embedded均沿用既有资源ABI。Release/O3不会自动保证正确的线程浮点模式。
-7. 编译/目标身份、artifact元数据、save/load与batch恢复包含所选策略。旧配置/归档缺失字段按inherit保留原入口可用；不同策略不得错误复用同一执行wrapper。文档明确默认inherit继承调用环境与非默认flush的区别。
+7. 编译/目标身份、artifact元数据、save/load与batch恢复包含所选策略。配置默认inherit；当前归档必须记录模式，缺失字段拒绝加载；不同策略不得错误复用同一执行wrapper。文档明确默认inherit继承调用环境与非默认flush的区别。
 8. AD仍对应声明表达式；普通数值域的Jacobian/JVP/HVP保持。flush阈值附近的实际机器结果有截断，不能承诺对理想实数图逐位一致，不靠stop_gradient掩盖。
 
 ## 验收
@@ -50,7 +50,7 @@ FLEXOP下游IM-36已定位：544维Roger lag按8组×68排列，每组末12个�
 - 显式flush：使用公开固定种子的稳定衰减状态+稠密输出矩阵合成模型复现晚期subnormal；对照已知FTZ/DAZ硬件设置的数值结果。单独覆盖subnormal输入、正常输入产生下溢结果、零/负零、clamp及正常范围数学；不依赖FLEXOP私有数据。
 - 增加极端缩放例，例如1e-310乘1e308：inherit可得到约0.01，flush可变成0。验证该策略确实有数值影响，不能把本次飞机的极小单步误差当作所有模型的误差界。
 - 在实际线程池工作线程与batch/OpenMP上验证，而非只在main；覆盖线程池预先创建、模式交替/嵌套、并发、多实例和错误退出，核对原控制位与其他fenv设置恢复。
-- continuous/discrete/flow/observe及新进程save/load的结果、元数据和缓存身份一致；默认旧归档继续可用。独立C++部署按宣称平台验证；unsupported非默认配置明确失败。
+- continuous/discrete/flow/observe及新进程save/load的结果、元数据和缓存身份一致；归档只支持当前schema6/layout2，缺失模式字段拒绝加载。独立C++部署按宣称平台验证；unsupported非默认配置明确失败。
 - 自动回归检查值、控制位与隔离，不用易抖的CI耗时阈值当功能断言。独立基准预热后串行记录inherit/flush在普通与晚期subnormal快照的完整时间系列、硬件、编译器与选项；区分原核和完整服务范围。
 - 正式文档/API/示例解释两种模式、作用线程、平台支持、默认兼容及AD/精度边界。下游在上游就绪后另行接入并验收长时受迫/撤回舵面、96测量/Memory及实际server lag；本工单不改下游生产模型或启用策略。
 
@@ -60,7 +60,7 @@ IM-221解决按消费者生成纯观测和矩阵查表乘积融合，已完成�
 
 ## 当前下一步
 
-本轮实现、Linux验收及所有受影响文档/示例同步完成，按用户授权提交；提交范围仅IM-223及其架构事实IM-226，Windows路径事项IM-225保留独立修改。Windows验证按用户要求取消。
+实现与Linux完整验证、基准已完成；v0.1.5发布补充了Windows最终wheel的MSVC scalar/batch两种策略及保存恢复验收。归档兼容条件按最新只支持新布局决定更新，发行由IM-227推进。
 
 ## 进展
 
@@ -73,6 +73,7 @@ Linux专项19项通过（68.18秒）：5个native数值入口硬件参考对拍�
 Linux串行合成基准完成：i9-14900K/GCC16.2.1，CPU8/10，Release/O3、external_npz、64状态/32稠密载荷，50次预热、5轮交替各300调用。native普通快照中位4.518→4.414us，subnormal快照54.721→4.397us；batch4/2线程普通15.015→15.954us，subnormal114.860→16.740us（inherit→flush）。保存完整系列，主机非独占，不据此推断实际server或精度界。数据：packages/fly_ruler/benchmarks/compilation/2026-10-16-subnormal.json；完整报告、编译缓存与日志：build/im223-linux-20261016/。架构事实登记IM-226。
 用户授权提交；补齐示例README与核心总览导航、后端/target职责说明、归档策略校验和subnormal排障；native/C++/PX4示例明确默认inherit，合成native示例实际保存并按相同target恢复对拍。正在运行增量文档与示例门禁，仅提交IM-223所属修改。
 提交前按暂存的IM-223源码单独验证，隔离同工作区并行进行的Windows路径修改：专项21项通过（74.76秒），示例58项通过3项显式环境跳过，新增native flush与native-batch inherit示例实际保存/加载对拍均成功；文档check通过，API按暂存源码生成并经正式formatter比较一致。用户要求的相关文档/示例同步已完成。
+- 2026-10-16：v0.1.5最终Windows wheel隔离环境中，实际MSVC编译scalar/batch两种策略，执行所有public数值入口并保存恢复对拍，4项通过。极端缩放inherit为0.009999999999999969、flush为0，普通平方均为4。按用户仅新布局决定，旧归档默认inherit恢复条款删除，缺失策略字段拒绝；Linux最新完整core/std/release1727项通过。
 
 ## 官方依据
 

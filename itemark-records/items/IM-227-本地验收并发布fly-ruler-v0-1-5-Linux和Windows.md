@@ -3,9 +3,9 @@ id: IM-227
 kind: work
 group: workspace
 title: 本地验收并发布fly-ruler-v0.1.5-Linux和Windows
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 完成完整根级pre-commit、Linux manylinux2.28与Windows最终产物验收；提交6d6909e并推送main与v0.1.5标签，PyPI发布3项Python产物，GitHub正式Release发布7项资产。公开PyPI干净安装、十步仿真与Recorder→Loader回读通过。仅支持schema6/layout2，排除项未发布。
+completion_evidence: https://pypi.org/project/fly-ruler/0.1.5/；https://github.com/WindLX/FlyRuler/releases/tag/v0.1.5；packages/fly_ruler/build/release-v015/evidence/pre-commit.log；packages/fly_ruler/build/release-v015/evidence/github-release.json；packages/fly_ruler/build/release-v015/evidence/pypi-install/；packages/fly_ruler/build/release-v015/evidence/windows-long-paths-publish/report.json
 ---
 
 ## 目标
@@ -22,7 +22,7 @@ completion_evidence: ''
 
 ## 当前下一步
 
-完整门禁及最终Linux/Windows产物验收通过。提交全部授权范围的主仓修改，推送精确main和v0.1.5标签，然后上传PyPI与GitHub Release并做公开索引安装核对。
+已发布v0.1.5，可安装fly-ruler==0.1.5或下载Linux/Windows的Graph/Plot独立程序。旧缓存及旧归档须从模型声明重新编译。
 
 ## 进展
 
@@ -34,5 +34,6 @@ completion_evidence: ''
 - 2026-10-16：Windows最终wheel另实跑subnormal教学模型：native与native_batch各inherit/flush_to_zero共4项构建、保存恢复通过；极端缩放inherit约0.01、flush为0，普通值仍为4。真实Windows策略已恢复LongPathsEnabled=1，所有发行VM验收完成。
 - 2026-10-16：当前实现的根级门禁已完成core/std/release：1727通过、51按环境跳过、2 subtests通过；Rust231通过，示例58通过/3显式环境跳过。其余RL/四模型、工具与文档分组继续执行。
 - 2026-10-16：完整根级just pre-commit通过（exit0）：Rust231；core/std/release1727通过/51跳过；示例58通过/3显式目标跳过；RL、四模型、Graph/Plot含浏览器与独立二进制、文档与28个示例脚本、CI脚本9项均完成。最终两平台wheel、manylinux2.28实跑、sdist、工具包与Windows12项长路径及4项subnormal验收已通过，7项资产清单核对完成。发布提交和上传尚未执行。日志：packages/fly_ruler/build/release-v015/evidence/pre-commit.log。
+- 2026-10-16：正式发布完成：发行tag v0.1.5指向6d6909e，main与tag已推送；PyPI的2个wheel及sdist公开可用，GitHub正式非draft/non-prerelease的7项资产名称和长度与候选清单一致，仓库维持PRIVATE。公开PyPI首次安装遇到索引更新延迟，确认simple索引与版本JSON可见后定向刷新fly-ruler元数据，干净CPython3.12安装成功；导入全部来自新venv，主线10步、Recorder→Loader与30个模板核对通过。发行范围未包含ROS2/Studio/两个用户安装脚本/fr_flexop；Windows VM验收后已恢复策略并停止，存储保留。
 
 ## 历史进展
