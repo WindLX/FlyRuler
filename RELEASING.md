@@ -4,6 +4,16 @@
 
 `fly_ruler_rl`、四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 与 Studio 仍为实验组件，暂不发布；不进入 Python wheel、sdist 或 Graph/Plot 发布资产。
 
+## 0.1.4 发行准备
+
+- CasADi 支持确定性的 Block SX/MX 策略，保留混合图与共享积分内核；native/C++/PX4 复用按依赖组织的 C 编译单元。
+- 矩阵统一通过 `fr.math.matrix`、`fr.resource.matrix_table` 与普通矩阵运算声明，固定数据自动提取稀疏结构；旧 `sparse_pattern` / `sparse_matvec` 接口已删除。一维 linear 直接查询原节点，CasADi 静态通道在查询前预排，保留非线性调度的高阶导数。
+- 数值字面量、默认值与资源共用资产登记和载荷策略。CasADi 派生目标支持 C++ 加载外置 NPZ 或原始数据只读链接；native/native_batch/C++ 默认外置，PX4 默认内嵌，避免把大表写成 C 数值初始化器。
+- std 将固定 `StateSpace` 与调度 `LPVStateSpace` 分开，连续与离散组件均输出状态，并统一固定矩阵声明。
+- Python 包与统一工具版本源升级为 0.1.4；当前仅准备版本，尚未打标签或发布。ROS2、Studio 和两个安装脚本继续排除在发行资产之外。
+
+使用与迁移见[矩阵与表达式](docs/guide/components/core/02-expressions.md)、[编译策略](docs/guide/components/core/03-compile.md)、[代码生成与资源部署](docs/guide/components/core/05-codegen.md)和[状态空间](docs/guide/components/std/05-linear.md)。
+
 ## 0.1.3 发行内容
 
 - 表达式体以共享 DAG 保存，声明、查询分析、规范化与 artifact 持久化复用共享子图，减少重复构图、序列化和加载开销。
@@ -27,7 +37,7 @@
 
 ```bash
 cd packages/fly_ruler
-just set-version 0.1.3
+just set-version 0.1.4
 ```
 
 `scripts/version.py set` 会同步 19 处来源：`pyproject.toml`、`rust/Cargo.toml`、`rust/Cargo.lock`、根 `uv.lock`、`graph/`、`plot/` 与实验性 `studio/` 各自的 `package.json`、`deno.jsonc`、`deno.runtime.jsonc`、`version.json`，以及三个工具 `README.md` 里的安装示例。可用 `--dry-run` 只列文件，`--no-locks` 或 `--no-docs` 跳过对应来源。
@@ -66,15 +76,15 @@ Linux 候选的隔离安装验收记录在 `packages/fly_ruler/build/reports/pyt
 ## 三、打标签
 
 ```bash
-git tag -a v0.1.3 -m "v0.1.3"
-git push origin v0.1.3
+git tag -a v0.1.4 -m "v0.1.4"
+git push origin v0.1.4
 ```
 
-先推送发行提交到 main，等待该 SHA 的普通 CI 成功，再推送标签；发布门禁通过 GitHub Actions API 核验精确提交。标签必须与全部版本来源一致，否则 `version` job 会在其他 job 启动前失败。`fly-ruler` 的 tag 形如 `v0.1.3`，其中版本号不含前缀 `v`。
+先推送发行提交到 main，等待该 SHA 的普通 CI 成功，再推送标签；发布门禁通过 GitHub Actions API 核验精确提交。标签必须与全部版本来源一致，否则 `version` job 会在其他 job 启动前失败。`fly-ruler` 的 tag 形如 `v0.1.4`，其中版本号不含前缀 `v`。
 
 ### 发布前干跑（不发布）
 
-`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.3`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（该作业仅核验普通 CI 结果），`publish-pypi` 与 `github-release` 在默认干跑中不执行。若要恢复尚未上传的标签，使用第八节的显式发布入口。
+`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.4`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（该作业仅核验普通 CI 结果），`publish-pypi` 与 `github-release` 在默认干跑中不执行。若要恢复尚未上传的标签，使用第八节的显式发布入口。
 
 ## 四、一次性配置
 
