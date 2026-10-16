@@ -43,7 +43,7 @@ externalize_threshold: int = DEFAULT_EXTERNALIZE_THRESHOLD
 
 单数组元素数阈值，默认 1024；0 表示所有非空数值数组外置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/payloads.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/payloads.py:41`
 
 <a id="payloadpolicy-__init__"></a>
 
@@ -55,7 +55,7 @@ def __init__(externalize_threshold: int = DEFAULT_EXTERNALIZE_THRESHOLD) -> None
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/payloads.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/payloads.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/payloads.py:33`
 
 <a id="payload_policy"></a>
 
@@ -85,4 +85,4 @@ def payload_policy(policy: PayloadPolicy) -> Generator[None]
 | --- | --- |
 | <code>Generator[None]</code> | 无返回值；在上下文内调用原有数值声明和 <code>System.build</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/payloads.py:57`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/payloads.py:59`

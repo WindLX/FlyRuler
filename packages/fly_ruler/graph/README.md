@@ -15,7 +15,7 @@ model = fr.Compiler(fr.CompilerSpec(artifact_dir=Path("build/flyruler"))).compil
 print(model.artifact.path)
 ```
 
-Graph 接收 schema 2、3、4、5 的 system、plan、program、native、project artifact 或自包含 bundle，也可传入 `manifest.json`。传入 `build/flyruler` 等搜索目录时，它自动选择最近发布的有效产物；沿 manifest 依赖图找到模型拓扑，校验轻量 `system_ir.json`，浏览器不加载压缩执行计划和外置数值载荷。
+Graph 接收 schema 6 / layout 2 的 system、plan、program、native、project artifact 或自包含 bundle，也可传入 `manifest.json`。传入 `build/flyruler` 等搜索目录时，它自动选择最近发布的有效产物；沿 manifest 依赖图找到模型拓扑，校验轻量 `system_ir.json`，浏览器不加载压缩执行计划和外置数值载荷。
 
 ```bash
 fr-graph serve
@@ -33,7 +33,7 @@ install -Dm755 fr-graph/fr-graph ~/.local/bin/fr-graph
 
 # 以下脚本在源码树内使用，不随 Release 分发
 # 指定版本或自定义目录；--version 使用 Release tag（匿名下载仅适用于公开仓库）
-sh scripts/install.sh --version v0.1.4 --dir ~/.local/bin
+sh scripts/install.sh --version v0.1.5 --dir ~/.local/bin
 
 # 从本地源码树安装：--source 指向仓库根、包目录或本目录
 # 优先用已构建的 bin/fr-graph，缺失时执行 just build；--no-build 表示缺失即报错

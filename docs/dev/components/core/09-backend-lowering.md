@@ -53,7 +53,7 @@ Python generator 负责变量解包、block phase 调度、系统函数、积分
 
 数值 intake 集中在 `payloads.py`：`PayloadRegistry.externalize` 为数值数组创建含来源角色的 inline/external 引用，`normalize_default` 统一参数、连续和离散状态的数值及 shape 校验。Python 声明直接写 Rust builder；FFI 的数值操作数转换调用 `_literal_payload`，只传递资产元数据，不借用当前 builder、不维护平行建模图。静态 shape/axis 属性保持普通 IR 字面量，算法构造不物化成大表；作用域外表达式仍可在之后的模型中使用。
 
-`AssetManifest.from_plan` 统一收集默认值、资源 payload 和表达式字面量的资产引用；完整计划用于系统归档，执行切片与活资源映射用于目标选择。inline 与 external 编码均保留身份，只有 external 数组进入 `assets.npz`。普通 Python 目标将字面量数组放在模块初始化的 `_LITERAL_ASSETS` 中，不在每次计算时加载或重建；旧归档中的普通字面量及 external 引用仍可读取。
+`AssetManifest.from_plan` 统一收集默认值、资源 payload 和表达式字面量的资产引用；完整计划用于系统归档，执行切片与活资源映射用于目标选择。inline 与 external 编码均保留身份，只有 external 数组进入 `assets.npz`。普通 Python 目标将字面量数组放在模块初始化的 `_LITERAL_ASSETS` 中，不在每次计算时加载或重建。
 
 native 专用 lowerer 将活字面量与既有固定表绑定到同一资源输入；`NativeResourceEntry.source_assets` 记录布局视图来自哪些声明资产。目标数据允许 dtype 规约、通道重排及对齐，不直接复制包含默认值的源 NPZ。数值准备、资产来源与两个部署 adapter 分工明确，默认值不进入只读区。可变矩阵的结构不能从初值推断。
 
@@ -129,13 +129,13 @@ Block 编译 module 为每个阶段建立 SXFunction 或 MXFunction，只传该�
 
 融合 cubic 模板用保留给编译器的 `flyruler:shared-readonly` 标记声明系数数组地址不可观察。该 pass 核对 `static const`、完整类型/维度与数值字面值，在 AST 作用域内显式重绑到唯一全局只读符号，使值、gradient 和 HVP 共用一份系数表。匹配不做浮点近似；未标记的 provider 局部静态对象不合并，不改变其地址和状态语义。普通 CasADi DM 常量仍由 CodeGenerator 的已有去重处理。
 
-默认 C 发射使用 `with_mem=True, force_canonical=True`，保持原 `casadi/mem.h` 描述表与 canonical sparsity ABI。资源 ABI v1 则显式使用 `with_mem=False, force_canonical=False`：完整资源向量的 canonical sparsity 本身会生成与表规模相同的整数数组，因此采用紧凑描述，不再提供 `*_functions()` / `casadi_alloc` 便利表。生成的 wrapper 使用原始数值函数、`*_checkout/release` 和 `*_work`，不通过该便利表。版本及 `with_mem` 状态写入 `units/plan.json`；旧发射入口、旧归档及无资源模型仍保持原契约。工作区尺寸从生成头文件的 `*_SZ_ARG/RES/IW/W` 读取，C++ wrapper 不再把解释器 `Function.sz_w()` 当作实际 C 工作区；native wrapper 继续读取 `*_work`。计算函数的 `arg/res/iw/w/mem` 显式传递，各模型、线程和 batch 样本拥有原来的可变工作区，只读表共享。AD 在完整 CasADi 数学图上先完成，物理单位计划不承担第二套导数实现。
+默认 C 发射使用 `with_mem=True, force_canonical=True`，保持原 `casadi/mem.h` 描述表与 canonical sparsity ABI。资源 ABI v1 则显式使用 `with_mem=False, force_canonical=False`：完整资源向量的 canonical sparsity 本身会生成与表规模相同的整数数组，因此采用紧凑描述，不再提供 `*_functions()` / `casadi_alloc` 便利表。生成的 wrapper 使用原始数值函数、`*_checkout/release` 和 `*_work`，不通过该便利表。版本及 `with_mem` 状态写入 `units/plan.json`；无资源模型保持原始数值函数签名。工作区尺寸从生成头文件的 `*_SZ_ARG/RES/IW/W` 读取，C++ wrapper 不再把解释器 `Function.sz_w()` 当作实际 C 工作区；native wrapper 继续读取 `*_work`。计算函数的 `arg/res/iw/w/mem` 显式传递，各模型、线程和 batch 样本拥有原来的可变工作区，只读表共享。AD 在完整 CasADi 数学图上先完成，物理单位计划不承担第二套导数实现。
 
 `templates/c_units/model_internal.h.jinja2` 与 `combined.c.jinja2` 只规定 include guard、声明位置和汇总入口的固定文本。AST 绑定、内联判定和文件归属仍在 Python 计划中完成；函数体、大表与浮点字面量直接写入物理单元，不经过模板重排。`units/plan.json` 继续用 JSON 编码，归档继续用 ZIP；发行验收按源码中的模板路径清单核对 wheel/sdist，不维护固定模板数量。
 
 `units/plan.json` 只记录符号、源文件、依赖和实际 C 工作区，不声明 LTO 是否启用；IPO 是 CMake 工具链设置，实际命令以构建日志为准。
 
-CMake 只编译计划中的单位，不编译汇总 `combined.c`；native 将 C++ wrapper 排在源码清单前部，使它能与独立 C 内核并行，而不是等所有 C 单元结束才编译。native 使用 pybind11 `NO_EXTRAS`，默认关闭跨单元 IPO；显式用户 CMake 设置仍由原配置接口传递。独立 C++ 工程在未指定单配置构建类型时默认 Release；PX4 使用外部工程工具链。源码单位和计划使用 ZIP_STORED（只打包，不在冷路径压缩大表），通过 `GENERATED_C_UNITS` 归档进现有 manifest 的文件校验，工程缓存恢复从该归档重建单位树，无插件扫描或新增哈希门禁。公开模型调用保持；资源 ABI v1 在内部 C 入参末尾追加只读资源，flow 的资源输入位于 duration 后。旧归档没有资源描述角色时仍按原签名加载。
+CMake 只编译计划中的单位，不编译汇总 `combined.c`；native 将 C++ wrapper 排在源码清单前部，使它能与独立 C 内核并行，而不是等所有 C 单元结束才编译。native 使用 pybind11 `NO_EXTRAS`，默认关闭跨单元 IPO；显式用户 CMake 设置仍由原配置接口传递。独立 C++ 工程在未指定单配置构建类型时默认 Release；PX4 使用外部工程工具链。源码单位和计划使用 ZIP_STORED（只打包，不在冷路径压缩大表），通过 `GENERATED_C_UNITS` 归档进现有 manifest 的文件校验，工程缓存恢复从该归档重建单位树，无插件扫描或新增哈希门禁。公开模型调用保持；资源 ABI v1 在内部 C 入参末尾追加只读资源，flow 的资源输入位于 duration 后。无资源模型不追加资源输入。
 
 分单元不拆开一个巨大算术函数，因此先用 Block 策略和结构化资源控制函数规模，再利用独立 C 单元并行构建。可复现的并发基准为 `benchmarks/compilation/units.py`：同一份合成八 Block 源码按 1/2/2/1/1/2 任务顺序交错重编译，记录墙钟和各进程 high-water RSS，不设置资源限制。
 
@@ -145,7 +145,7 @@ CMake 只编译计划中的单位，不编译汇总 `combined.c`；native 将 C+
 
 Rust 的 `ExecutionSlices.output` 仅以公开输出为根；既有 `observation` 仍包含 effects，供原步末调度使用。FFI 的 `output_slice` 和 `has_output_slice` 将纯输出能力交给 generator；`_observe` Block 变体复用相同路由和两阶段调度，不借用包含转移的 `_final`。`prune_unused=False` 也不扩大纯观测的结果契约。旧编译计划没有此切片时保留能力缺省，不把空切片误当可求值的新入口。
 
-`RuntimeFunctions.observe_fn`、CasADi numeric/SX/MX、native/batch 和 C++ 的 `observe` 都只返回 `y`。它们独立生成，不调用完整连续函数、积分器或状态转移；输出的真实依赖仍保留。CasADi 单文件角色 `OBSERVE_FUNCTION` 与共享函数图共同保存新入口，恢复按文件角色区分三、四或五个根，不改变旧归档已有函数的契约。native 的独立入口使用 `*_work()` 工作区和原只读资源绑定；批量行共享不可变资源，各自使用线程工作区。归档及 native 内容身份显式保存 `observe_available`，旧产物缺少该标记时不探测模块符号，也不回退调用完整连续函数。
+`RuntimeFunctions.observe_fn`、CasADi numeric/SX/MX、native/batch 和 C++ 的 `observe` 都只返回 `y`。它们独立生成，不调用完整连续函数、积分器或状态转移；输出的真实依赖仍保留。CasADi 单文件角色 `OBSERVE_FUNCTION` 与共享函数图共同保存新入口，恢复按文件角色区分三、四或五个根，缺失共享函数图时拒绝恢复并要求重新编译。native 的独立入口使用 `*_work()` 工作区和原只读资源绑定；批量行共享不可变资源，各自使用线程工作区。归档及 native 内容身份显式保存 `observe_available`，缺少该标记的 native 产物拒绝加载，不探测模块符号或回退调用完整连续函数。
 
 ### 一维 linear 矩阵表按消费者求乘积
 
@@ -325,7 +325,7 @@ native 派生图由 `codegen/casadi/native_lowering.py` 与 `native_resources.py
 
 两种部署 adapter 共用相同布局和计算函数。`external_npz` 随工程交付固定版本 miniz 3.1.0；C++ 流式解压到对齐缓冲，核对精确数值 NPY 头、字节长度、标准 ZIP CRC 及模型身份。`embedded` 将原始数据转为目标 ELF/COFF 对象，显式对齐、只读属性和模型唯一符号，不链接 ZIP reader。资源对象和原始数据均进入 CMake 依赖，数据改变必须重建对象及最终程序。ABI v1 使用小端 IEEE-754 binary64，其他字节序明确拒绝。
 
-native wrapper 的求值闭包持有不可变资源所有者，batch 共用资源但保留每线程工作区；不使用可变的“当前模型表地址”全局变量。运行表由 C++ 持有。新 native bundle 恢复只解析 Python 参数/状态默认值；原始系统表通过按需诊断映射访问，不因启动 native 再长期解压一份。保存 bundle 或显式检查表时可以读取源资产。旧归档保留既有加载契约。
+native wrapper 的求值闭包持有不可变资源所有者，batch 共用资源但保留每线程工作区；不使用可变的“当前模型表地址”全局变量。运行表由 C++ 持有。新 native bundle 恢复只解析 Python 参数/状态默认值；原始系统表通过按需诊断映射访问，不因启动 native 再长期解压一份。保存 bundle 或显式检查表时可以读取源资产。只加载当前 schema 6 / layout_version 2 的归档。
 
 布局描述、运行 NPZ 与可重建输入分别通过 `NATIVE_RESOURCE_DESCRIPTION`、`NATIVE_RESOURCES`、`NATIVE_RESOURCE_BUILD` 进入现有 artifact 文件角色与校验。模式、ABI、布局版本和 adapter 源码参与原内容身份；system artifact 仍是数学数据的权威来源。
 
@@ -389,7 +389,7 @@ CasADi 的输入复制消除会生成 `arg[i] ? arg[i] : casadi_zeros`，默认�
 
 external_npz 的 miniz 源码随模板交付，不需要系统 zlib；embedded 则依赖目标对象格式、只读段与对齐。不要把 Windows 的 llvm-objcopy binary 输入默认行为当成 GNU COFF 输出。源码 wheel 另需 Rust/Cargo 与 maturin，已安装 wheel 后转换模型不需要 Rust。仅加载归档不调用编译工具，但需要 Python ABI、CPU/平台、C/C++ 与 OpenMP 运行库匹配，external_npz 的旁路文件也必须存在。用户安装与显式编译配置见[平台依赖](../../../guide/components/core/05-codegen.md#各平台的编译与运行依赖)。
 
-Windows 的内容寻址目录会叠加 system/program 的长键；CMake 再创建 TryCompile/PDB 子路径时可能超过 MSVC 限制，表现为编译器探测 C1041，而非真正缺少编译器。builder 在 Windows 把已生成的完整源码复制到 `TemporaryDirectory(prefix="fr-native-")`，在其中配置和编译，扩展复制回原 source_dir 后才允许 runtime 加载。Linux/macOS 仍原地构建。CMake 的输出目录使用 `${CMAKE_CURRENT_SOURCE_DIR}`，不把原 artifact 的长路径写死到临时工程；configure/build 日志始终写入正式 artifact，临时目录结束时清理，失败仍保留原源码与诊断日志。随机工作区不参与数学模型或产物身份，第二次转换仍按原 manifest 复用缓存。
+Windows 的深层 artifact 根即使采用 v2 阶段并列布局，也可能因 CMake 额外创建 TryCompile/PDB 子路径而超过 MSVC 限制，表现为编译器探测 C1041，而非真正缺少编译器。builder 在 Windows 把已生成的完整源码复制到 `TemporaryDirectory(prefix="fr-native-")`，在其中配置和编译，扩展在临时目录回收前直接复制到调用方指定的正式模块位置；缓存发布完成后才允许 runtime 加载，`src` 不长期保存第二份扩展。Linux/macOS 仍原地构建。CMake 的输出目录使用 `${CMAKE_CURRENT_SOURCE_DIR}`，不把原 artifact 的长路径写死到临时工程；configure/build 日志始终写入正式 artifact，临时目录结束时清理，失败仍保留原源码与诊断日志。随机工作区不参与数学模型或产物身份，第二次转换仍按原 manifest 复用缓存。
 
 ### Linux Docker 中的 Windows VM 验收
 
@@ -437,6 +437,19 @@ docker compose -f "$HOME/flyruler-windows-native/run-01/compose.yaml" start
 
 宿主直接更新 exchange 后，Windows 的 SMB lease 可能仍显示旧文件或旧目录清单。交付新的候选文件后、客体开始读取前，可用 `docker compose -f <compose.yaml> exec -T windows smbcontrol smbd close-share Data` 断开这一个共享连接，让客体重新读取；不要在 wheel 正在读取共享输入时断开。需要频繁交换修复脚本时，在本次容器的 Samba 配置关闭 `smb2 leases`、`oplocks` 和 `level2 oplocks` 后 reload-config；该设置只影响共享文件缓存，不改变 Windows 编译器或测试结果。源码应先复制到客体本地再执行构建。
 
+### 长路径、新进程缓存与归档恢复
+
+在真实 Windows x64 的 CPython 3.13 开发者环境中运行：
+
+```powershell
+$env:FLYRULER_COFF_OBJCOPY = "C:\binutils\w64devkit\bin\objcopy.exe"
+python packages/fly_ruler/tests/release/windows_msvc/long_paths.py --output C:/im225-report
+```
+
+脚本不修改注册表，报告记录 `LongPathsEnabled` 原值；验收未开启长路径策略的场景应在专用 VM 中准备策略为 0，再启动新的 Python 进程。工具安装脚本也不再主动开启该策略。不要用宿主 Linux 的 platform mock 代替这项测试。
+
+公开小模型包含稀疏矩阵表与可变参数；external_npz、embedded 和 batch 分别运行独立的 cold、reuse、readonly、load 子进程，四步推进和端点 observe 与 CasADi 对拍。长根包含空格、中文及相对段；新布局模块与搬迁后的 bundle 模块都须超过 260 字符。报告记录 configure/build 命令，检查编译临时目录已删除、`src` 不保留 `.pyd`，并拒绝缓存/归档加载期间的 CMake configure/build。搬迁后原缓存位置不可用，外置模式实际读取 NPZ。完整记录保存在 `report.json` 和每个子进程的 JSON/日志中。
+
 ### 用 Windows 容器验收 MSVC native
 
 在工作区根目录、连接 Windows Docker daemon 的 context 中运行：
@@ -471,6 +484,6 @@ x86_64 适配器通过 FXSAVE 的 `MXCSR_MASK` 检查 FTZ（bit 15）和 DAZ（b
 
 native 的 continuous、constrain、observe、discrete 和 flow 包装层都使用该边界。能力检查在进入 OpenMP team 前完成；原来的 parallel-for 拆为 parallel 区域与内部 for，每个实际 worker 在处理各行之前创建一次不抛异常的 scope。预先存在的 worker 可以具有不同浮点环境，不能仅设置调用线程或依赖创建时继承。每个 worker 结束时恢复自己的模式；无 OpenMP 的相同代码路径作用于调用线程。PyInit 只验证能力，不改变线程模式。独立 C++ 的 continuous、constrain、observe、discrete 方法使用相同 guard，各实例保留独立工作区。
 
-所选模式进入 native/project 内容身份、model_info、manifest 和 bundle；缓存不能跨模式复用 wrapper。没有持久缓存时，保存操作从随运行时保留的 model_info 取得模式。load 将归档模式与请求 target 比较，不一致时报错；旧归档缺失字段定义为 inherit。数学 program 与资源 ABI 不因模式变化而改变，external_npz 与 embedded 复用原路径；PX4 在 target 校验阶段拒绝非默认策略。
+所选模式进入 native/project 内容身份、model_info、manifest 和 bundle；缓存不能跨模式复用 wrapper。没有持久缓存时，保存操作从随运行时保留的 model_info 取得模式。load 将归档模式与请求 target 比较，不一致时报错；缺失 denormal_mode 的 native 归档拒绝加载。数学 program 与资源 ABI 不因模式变化而改变，external_npz 与 embedded 复用原路径；PX4 在 target 校验阶段拒绝非默认策略。
 
 测试入口是 `tests/core/test_denormal_mode.py`：硬件参考对拍全部入口，检查已经创建的 OpenMP 线程池、嵌套、异常退出、sticky 标志、舍入、多宿主线程、资源部署与新进程归档恢复；独立 C++ 消费者实际构建并由两个线程调用。`examples/core/subnormal.py` 用固定种子合成稳定衰减与稠密观测、极端缩放、下溢、负零、clip 和普通平方，隔离进程记录其他后端结果；计时是独立运行的测量，不设易抖的回归速度阈值。

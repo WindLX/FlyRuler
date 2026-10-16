@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import platform
-import shutil
 import sysconfig
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
@@ -12,6 +11,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal, cast
 
 from .._core import PyCompiledPlan
+from .._paths import copy_file, filesystem_path, normalized_path
 from ..artifacts import Artifact, ArtifactFile, ArtifactInfo
 from ..casadi_options import _restore_options
 from ..codegen.assets import AssetManifest
@@ -31,7 +31,7 @@ from .store import _ArtifactStore
 
 @contextmanager
 def staged_output(output_dir: Path, *, overwrite: bool) -> Generator[Path, None, None]:
-    destination = output_dir.resolve()
+    destination = filesystem_path(normalized_path(output_dir))
     if destination.exists():
         if not destination.is_dir():
             raise NotADirectoryError(destination)
@@ -62,7 +62,7 @@ def save_model[ArrayT](
     *,
     overwrite: bool = False,
 ) -> Artifact:
-    destination = Path(output_dir).resolve()
+    destination = normalized_path(output_dir)
     inspection = model.inspect
     settings = model.settings
     metadata: dict[str, object] = {
@@ -87,13 +87,15 @@ def save_model[ArrayT](
     if model.provenance.kind in (TargetKind.NATIVE, TargetKind.NATIVE_BATCH):
         if model.artifact is None:
             native_info = json.loads(
-                inspection.runtime_files[ArtifactFile.MODEL_INFO].read_text()
+                filesystem_path(
+                    inspection.runtime_files[ArtifactFile.MODEL_INFO]
+                ).read_text(encoding="utf-8")
             )
             if not isinstance(native_info, dict):
                 raise ValueError("Native model_info must be an object")
-            denormal_mode = native_info.get("denormal_mode", "inherit")
+            denormal_mode = native_info.get("denormal_mode")
         else:
-            denormal_mode = model.artifact.metadata.get("denormal_mode", "inherit")
+            denormal_mode = model.artifact.metadata.get("denormal_mode")
         if denormal_mode not in ("inherit", "flush_to_zero"):
             raise ValueError("Invalid native denormal_mode metadata")
         metadata["denormal_mode"] = denormal_mode
@@ -156,7 +158,7 @@ def save_model[ArrayT](
         elif model.provenance.kind in (TargetKind.NATIVE, TargetKind.NATIVE_BATCH):
             module = inspection.runtime_files[ArtifactFile.NATIVE_MODULE]
             path = runtime_dir / module.name
-            shutil.copy2(module, path)
+            copy_file(module, path, stage="save_native_module")
             files[ArtifactFile.NATIVE_MODULE] = path
             for role in (
                 ArtifactFile.NATIVE_RESOURCE_DESCRIPTION,
@@ -166,7 +168,7 @@ def save_model[ArrayT](
                 if role in inspection.runtime_files:
                     resource = inspection.runtime_files[role]
                     copied = runtime_dir / resource.name
-                    shutil.copy2(resource, copied)
+                    copy_file(resource, copied, stage="save_native_resource")
                     files[role] = copied
         else:
             source = inspection.sources[model.backend.name]
@@ -227,7 +229,11 @@ def inspect_artifact(
     name = metadata.get("name")
     if not isinstance(name, str):
         if system_ir is None and ArtifactFile.SYSTEM_IR in artifact.files:
-            raw_ir = json.loads(artifact.file(ArtifactFile.SYSTEM_IR).read_text())
+            raw_ir = json.loads(
+                filesystem_path(artifact.file(ArtifactFile.SYSTEM_IR)).read_text(
+                    encoding="utf-8"
+                )
+            )
             system_ir = raw_ir if isinstance(raw_ir, dict) else None
         if system_ir is not None:
             name = system_ir.get("name")
@@ -272,7 +278,11 @@ def read_model(
     if artifact.kind not in ("bundle", "program", "native"):
         raise ValueError(f"Artifact is not a runtime model: {artifact.kind}")
     if system_ir is None:
-        raw_ir = json.loads(artifact.file(ArtifactFile.SYSTEM_IR).read_text())
+        raw_ir = json.loads(
+            filesystem_path(artifact.file(ArtifactFile.SYSTEM_IR)).read_text(
+                encoding="utf-8"
+            )
+        )
         if not isinstance(raw_ir, dict):
             raise ValueError("Artifact system IR must be an object")
         system_ir = cast(dict[str, object], raw_ir)
@@ -284,9 +294,9 @@ def read_model(
     if info.target in ("native", "native_batch"):
         if ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in artifact.files:
             descriptor = json.loads(
-                artifact.file(ArtifactFile.NATIVE_RESOURCE_DESCRIPTION).read_text(
-                    encoding="utf-8"
-                )
+                filesystem_path(
+                    artifact.file(ArtifactFile.NATIVE_RESOURCE_DESCRIPTION)
+                ).read_text(encoding="utf-8")
             )
             if (
                 not isinstance(descriptor, dict)
@@ -306,7 +316,7 @@ def read_model(
                 )
     if plan is None:
         plan = PyCompiledPlan.from_artifact_bytes(
-            artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
+            filesystem_path(artifact.file(ArtifactFile.COMPILED_PLAN)).read_bytes()
         )
     requirements = _restore_requirements(artifact.metadata.get("operators", []))
     _validate_requirements(requirements)
@@ -336,7 +346,9 @@ def read_model(
         "python",
         "python_batch",
     ):
-        source[info.backend] = artifact.file(ArtifactFile.BACKEND_SOURCE).read_text()
+        source[info.backend] = filesystem_path(
+            artifact.file(ArtifactFile.BACKEND_SOURCE)
+        ).read_text(encoding="utf-8")
     inspection = ModelInspection(
         raw_plan=plan,
         _operator_requirements=requirements,

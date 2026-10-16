@@ -1,5 +1,5 @@
 /**
- * 模块职责：在编译产物目录中发现 schema 2、3、4 或 5 的系统产物，按清单声明校验
+ * 模块职责：在编译产物目录中发现 schema 6 / layout 2 的系统产物，按清单声明校验
  * 必需字段与 `system_ir.json` 的 SHA-256 摘要，并把系统 IR 按需交给上层；
  * 本模块只读产物，不触发编译也不写入。
  */
@@ -22,44 +22,26 @@ export type {
 } from "./schema.ts";
 
 /** 本工具能解析的产物清单 schema 版本。 */
-type SupportedSchemaVersion = 2 | 3 | 4 | 5;
+type SupportedSchemaVersion = 6;
 
-/**
- * 受支持的 `schema_version` 取值集合。
- *
- * core 在 2、3、4、5 上保持 `key`、`kind`、`files.system_ir.path` 与端口 kind
- * 字面量的兼容语义，因此按清单声明解析，而不是只认某一个版本；更高版本仍
- * 显式拒绝，避免按旧规则误读新格式。
- */
-const SUPPORTED_SCHEMA_VERSIONS: readonly SupportedSchemaVersion[] = [
-  2,
-  3,
-  4,
-  5,
-];
-
-/**
- * 判断清单声明的 `schema_version` 是否受支持。
- *
- * @param value 清单里的原始 `schema_version` 字段，类型未知。
- * @returns 取值属于 `SUPPORTED_SCHEMA_VERSIONS` 时为 `true`。
- */
+/** 判断是否为当前产物清单 schema。 */
 function isSupportedSchemaVersion(
   value: unknown,
 ): value is SupportedSchemaVersion {
-  return typeof value === "number" &&
-    (SUPPORTED_SCHEMA_VERSIONS as readonly number[]).includes(value);
+  return value === 6;
 }
 
 /** 系统产物清单：指向本层系统 IR，并通过 `dependencies` 指回上游产物。 */
 interface SystemManifest {
-  /** 产物格式版本；本工具解析 2、3、4。 */
+  /** 当前产物格式版本。 */
   schema_version: SupportedSchemaVersion;
+  /** 当前布局版本。 */
+  layout_version: 2;
   /** 产物种类，系统产物固定为 `system`。 */
   kind: "system" | "bundle";
   /** 产物键，用于标识同一次编译链路。 */
   key: string;
-  /** 编译期元数据，例如模型名与时间戳；旧清单可能缺失。 */
+  /** 编译期元数据，例如模型名与时间戳。 */
   metadata?: Record<string, unknown>;
   /** 依赖的其它产物，值为相对本清单目录的路径；无依赖时可能缺失。 */
   dependencies?: Record<string, string>;
@@ -68,7 +50,7 @@ interface SystemManifest {
     system_ir: {
       /** 相对本清单目录的 IR 路径。 */
       path: string;
-      /** 文件字节数；旧清单可能缺失。 */
+      /** 文件字节数。 */
       size?: number;
       /** 文件内容的 SHA-256 摘要，十六进制小写；缺失时跳过摘要校验。 */
       checksum?: string;
@@ -78,13 +60,15 @@ interface SystemManifest {
 
 /** 遍历依赖链时读到的通用产物清单，可能是 system、plan、backend、native 或 project。 */
 interface ArtifactManifest {
-  /** 产物格式版本；本工具解析 2、3、4。 */
+  /** 当前产物格式版本。 */
   schema_version: SupportedSchemaVersion;
+  /** 当前布局版本。 */
+  layout_version: 2;
   /** 产物种类；只有 `system` 会终止依赖遍历。 */
   kind: "system" | "plan" | "program" | "native" | "project" | "bundle";
   /** 产物键。 */
   key: string;
-  /** 编译期元数据；旧清单可能缺失。 */
+  /** 编译期元数据。 */
   metadata?: Record<string, unknown>;
   /** 依赖的其它产物，值为相对本清单目录的路径；无依赖时可能缺失。 */
   dependencies?: Record<string, string>;
@@ -105,6 +89,7 @@ function isUsableSystemManifest(
   manifest: Partial<SystemManifest>,
 ): manifest is SystemManifest {
   return isSupportedSchemaVersion(manifest.schema_version) &&
+    manifest.layout_version === 2 &&
     (manifest.kind === "system" || manifest.kind === "bundle") &&
     typeof manifest.key === "string" &&
     typeof manifest.files?.system_ir?.path === "string";
@@ -176,9 +161,8 @@ export async function createSystemAccess(artifactPath: string) {
 }
 
 /**
- * 定位系统产物清单：文件输入直接当清单；目录输入先看 `manifest.json` 与
- * `system/manifest.json`，都没有时迭代遍历整棵目录树并按 mtime 选最新的
- * schema 2、3、4 或 5 清单；最后沿 `dependencies` 逐级前进到 `kind === "system"`。
+ * 定位系统产物清单：文件输入直接当清单；目录输入先看 `manifest.json`，没有时迭代遍历整棵目录树并按 mtime 选最新的
+ * schema 6 / layout 2 清单；最后沿 `dependencies` 逐级前进到 `kind === "system"`。
  *
  * @param path 已解析为绝对路径的候选产物路径。
  * @returns `selectedArtifactPath`（用户可见的选中产物）与 `systemManifestPath`。
@@ -203,16 +187,6 @@ async function findSystemManifest(path: string): Promise<{
     } catch (error) {
       if (!(error instanceof Deno.errors.NotFound)) throw error;
     }
-    if (manifestPath === undefined) {
-      try {
-        const systemManifest = join(path, "system", "manifest.json");
-        if ((await Deno.stat(systemManifest)).isFile) {
-          manifestPath = systemManifest;
-        }
-      } catch (error) {
-        if (!(error instanceof Deno.errors.NotFound)) throw error;
-      }
-    }
 
     // A build root is not itself an artifact. Walk it iteratively and select
     // the newest manifest whose declared schema we support. We compare
@@ -235,6 +209,7 @@ async function findSystemManifest(path: string): Promise<{
             ) as Partial<ArtifactManifest>;
             if (
               isSupportedSchemaVersion(content.schema_version) &&
+              content.layout_version === 2 &&
               typeof content.kind === "string"
             ) {
               const info = await Deno.stat(entryPath);
@@ -273,10 +248,13 @@ async function findSystemManifest(path: string): Promise<{
     const manifest: Partial<ArtifactManifest> = JSON.parse(
       await Deno.readTextFile(current),
     );
-    if (!isSupportedSchemaVersion(manifest.schema_version)) {
+    if (
+      !isSupportedSchemaVersion(manifest.schema_version) ||
+      manifest.layout_version !== 2
+    ) {
       throw new Error(
         `Unsupported FlyRuler artifact schema ${manifest.schema_version} at ` +
-          `${current}; expected schema 2, 3, 4 or 5. Recompile the model with the ` +
+          `${current}; expected schema 6 / layout 2. Recompile the model with the ` +
           "current fly-ruler or select a newer artifact.",
       );
     }

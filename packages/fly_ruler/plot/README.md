@@ -14,7 +14,7 @@ install -Dm755 fr-plot/fr-plot ~/.local/bin/fr-plot
 
 # 以下脚本在源码树内使用，不随 Release 分发
 # 指定版本或自定义目录；--version 使用 Release tag（匿名下载仅适用于公开仓库）
-sh scripts/install.sh --version v0.1.4 --dir ~/.local/bin
+sh scripts/install.sh --version v0.1.5 --dir ~/.local/bin
 
 # 从本地源码树安装：--source 指向仓库根、包目录或本目录
 # 优先用已构建的 bin/fr-plot，缺失时执行 just build；--no-build 表示缺失即报错

@@ -36,7 +36,7 @@
 
 观测严格使用传入的时间、状态、离散状态、输入和参数，不自动积分、约束投影或提交 Memory。调用方需要新端点输出时，先完成推进，再传入新状态、正确的端点时间和该端点所需输入；由状态计算的查询也会随新状态重新求值。输出自身依赖的数学表达式（包括显式声明的 Jacobian）仍会计算。
 
-普通 NumPy/CasADi/JAX/Torch 模型及 native/batch 使用同一契约；CasADi 的 `model.sx.observe_fn`、`model.mx.observe_fn` 可继续组合求导，Torch 批量入口保留梯度。新归档保存此入口，旧归档仍可使用原有函数；缺少纯观测能力时访问 `observe_fn` 明确报错，应从声明重新编译，不会退回完整连续函数。独立 C++ 和 PX4 导出类对应 `FlyRulerModel::observe(..., y)`。
+普通 NumPy/CasADi/JAX/Torch 模型及 native/batch 使用同一契约；CasADi 的 `model.sx.observe_fn`、`model.mx.observe_fn` 可继续组合求导，Torch 批量入口保留梯度。归档保存此入口；缺少纯观测能力时访问 `observe_fn` 明确报错，应从声明重新编译，不会退回完整连续函数。独立 C++ 和 PX4 导出类对应 `FlyRulerModel::observe(..., y)`。
 
 ## 可变时长物理流
 

@@ -119,6 +119,13 @@ NativeResources::NativeResources(const std::string& path) {
     Archive archive;
     // std::filesystem::path keeps Windows Unicode paths valid at the CRT boundary.
 #ifdef _WIN32
+    resolved = std::filesystem::absolute(resolved).lexically_normal().make_preferred();
+    const auto native_path = resolved.native();
+    if (native_path.rfind(L"\\\\?\\", 0) != 0) {
+        resolved = native_path.rfind(L"\\\\", 0) == 0
+            ? L"\\\\?\\UNC\\" + native_path.substr(2)
+            : L"\\\\?\\" + native_path;
+    }
     FILE* stream = _wfopen(resolved.c_str(), L"rb");
 #else
     FILE* stream = std::fopen(resolved.c_str(), "rb");

@@ -22,6 +22,8 @@ from typing import Literal, NotRequired, TypedDict, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from ._paths import filesystem_path
+
 type PayloadMode = Literal["inline", "external", "metadata"]
 """载荷序列化模式字面量。"""
 DEFAULT_EXTERNALIZE_THRESHOLD = 1024
@@ -287,7 +289,7 @@ class PayloadRegistry:
         """
         if not arrays:
             return
-        target = Path(path)
+        target = filesystem_path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         save = cast(Callable[..., None], np.savez_compressed)
         save(target, **dict(arrays))
@@ -313,7 +315,7 @@ class PayloadRegistry:
             path: 系统 artifact 的 NPZ 路径。
             keys: 只恢复这些引用；None 保留既有全量加载契约。
         """
-        with np.load(Path(path), allow_pickle=False) as archive:
+        with np.load(filesystem_path(path), allow_pickle=False) as archive:
             for key in archive.files if keys is None else sorted(keys):
                 array = np.ascontiguousarray(archive[key])
                 array.setflags(write=False)
@@ -363,7 +365,7 @@ class _NativePayloads(Mapping[str, NDArray[np.generic]]):
 
     def __init__(self, path: Path) -> None:
         self._path = path
-        with np.load(path, allow_pickle=False) as archive:
+        with np.load(filesystem_path(path), allow_pickle=False) as archive:
             self._keys = tuple(archive.files)
 
     def __len__(self) -> int:
@@ -375,7 +377,7 @@ class _NativePayloads(Mapping[str, NDArray[np.generic]]):
     def __getitem__(self, key: str) -> NDArray[np.generic]:
         if key not in self._keys:
             raise KeyError(key)
-        with np.load(self._path, allow_pickle=False) as archive:
+        with np.load(filesystem_path(self._path), allow_pickle=False) as archive:
             return np.ascontiguousarray(archive[key])
 
 

@@ -56,7 +56,8 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(plan, "manifest.json"),
       JSON.stringify({
-        schema_version: 4,
+        schema_version: 6,
+        layout_version: 2,
         kind: "plan",
         key: "plan-key",
         metadata: {},
@@ -69,7 +70,8 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(backend, "manifest.json"),
       JSON.stringify({
-        schema_version: 4,
+        schema_version: 6,
+        layout_version: 2,
         kind: "program",
         key: "backend-key",
         metadata: {},
@@ -80,7 +82,8 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(native, "manifest.json"),
       JSON.stringify({
-        schema_version: 4,
+        schema_version: 6,
+        layout_version: 2,
         kind: "native",
         key: "native-key",
         metadata: {},
@@ -91,7 +94,8 @@ Deno.test("createSystemAccess follows plan, backend, native, and project manifes
     await Deno.writeTextFile(
       join(project, "manifest.json"),
       JSON.stringify({
-        schema_version: 4,
+        schema_version: 6,
+        layout_version: 2,
         kind: "project",
         key: "project-key",
         metadata: {},
@@ -167,7 +171,7 @@ Deno.test("createSystemAccess explains an explicitly selected legacy schema", as
       message = error instanceof Error ? error.message : String(error);
     }
     assert(message.includes("schema 1"));
-    assert(message.includes("expected schema 2, 3, 4 or 5"));
+    assert(message.includes("expected schema 6 / layout 2"));
     assert(message.includes("Recompile the model"));
   } finally {
     await Deno.remove(temporary, { recursive: true });
@@ -205,39 +209,36 @@ Deno.test("createSystemAccess opens a relocated self-contained runtime bundle", 
   }
 });
 
-Deno.test("createSystemAccess loads manifests declaring schema 2, 3, 4 and 5", async () => {
-  const repoRoot = join(import.meta.dirname!, "..", "..");
-  const temporary = await Deno.makeTempDir();
+Deno.test("createSystemAccess rejects all old schemas and layout versions", async () => {
+  const directory = await Deno.makeTempDir();
   try {
-    for (const schemaVersion of [2, 3, 4, 5]) {
-      const system = join(temporary, `schema-${schemaVersion}`, "system");
-      await Deno.mkdir(system, { recursive: true });
-      // 只声明三个必需字段，省略 metadata、dependencies、size 与 checksum，
-      // 以证明旧清单缺少可选字段时同样可以打开。
+    for (
+      const [schema, layout] of [[2, 2], [3, 2], [4, 2], [5, 2], [6, 1], [
+        6,
+        undefined,
+      ]]
+    ) {
       await Deno.writeTextFile(
-        join(system, "manifest.json"),
+        join(directory, "manifest.json"),
         JSON.stringify({
-          schema_version: schemaVersion,
+          schema_version: schema,
+          layout_version: layout,
           kind: "system",
-          key: `key-${schemaVersion}`,
+          key: "old",
           files: { system_ir: { path: "system_ir.json" } },
         }),
       );
-      await Deno.copyFile(
-        join(repoRoot, "test_data", "test_system.json"),
-        join(system, "system_ir.json"),
-      );
-
-      const access = await createSystemAccess(system);
-      assertEquals(
-        access.systemPath,
-        join(temporary, `schema-${schemaVersion}`),
-      );
-      assertEquals(access.getSystem().schema, "fly-ruler.system-ir");
-      await access.close();
+      let message = "";
+      try {
+        await createSystemAccess(directory);
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error);
+      }
+      assert(message.includes("expected schema 6 / layout 2"), message);
+      assert(message.includes("Recompile the model"));
     }
   } finally {
-    await Deno.remove(temporary, { recursive: true });
+    await Deno.remove(directory, { recursive: true });
   }
 });
 
@@ -248,7 +249,8 @@ Deno.test("createSystemAccess requires key, kind and files.system_ir.path", asyn
     await Deno.writeTextFile(
       join(temporary, "manifest.json"),
       JSON.stringify({
-        schema_version: 2,
+        schema_version: 6,
+        layout_version: 2,
         kind: "system",
         key: "missing-system-ir",
       }),
@@ -275,7 +277,8 @@ Deno.test("createSystemAccess still verifies a declared checksum", async () => {
     await Deno.writeTextFile(
       join(system, "manifest.json"),
       JSON.stringify({
-        schema_version: 3,
+        schema_version: 6,
+        layout_version: 2,
         kind: "system",
         key: "checksum-mismatch",
         files: {

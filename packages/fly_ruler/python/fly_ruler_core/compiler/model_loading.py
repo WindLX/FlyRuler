@@ -165,7 +165,7 @@ def load_model[ArrayT](
             raise ValueError(
                 "Artifact native ABI or batch size does not match the requested target"
             )
-        stored_denormal_mode = archive.artifact.metadata.get("denormal_mode", "inherit")
+        stored_denormal_mode = archive.artifact.metadata.get("denormal_mode")
         if stored_denormal_mode != target.denormal_mode:
             raise ValueError(
                 "Native artifact denormal_mode does not match the requested target"
@@ -178,7 +178,7 @@ def load_model[ArrayT](
         def native_default_p() -> NumpyArray:
             return defaults.copy()
 
-        observe_available = archive.artifact.metadata.get("observe_available", False)
+        observe_available = archive.artifact.metadata.get("observe_available")
         if not isinstance(observe_available, bool):
             raise ValueError("Native observe_available metadata must be a bool")
         functions = load_native_functions(

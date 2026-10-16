@@ -40,11 +40,15 @@ build = fr.targets.NativeBuildOptions(
 native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
 ```
 
-Windows 编译使用独立的短临时工作区，完成后才把扩展放回正式 artifact 并加载；完整内容寻址目录不会继续叠加到 MSVC 的 PDB 探测路径。源码和 configure/build 日志仍保留在 artifact，缓存命中与归档路径不变。
+Windows 编译使用独立的短临时工作区，完成后将扩展直接发布到正式 native artifact，再加载；`src/` 只保存生成源码，不额外保留一份扩展。完整缓存路径不会叠加到 MSVC 的 PDB 探测路径。源码和 `configure.log`、`build.log` 保留在 artifact。
 
 `CMAKE_OBJCOPY` 仅在 embedded 资源打包时需要。当前 Windows 资源构建使用 GNU binary→COFF 路径；不能仅凭名称将 llvm-objcopy 当作等价替代。w64devkit 可单独提供 objcopy，不要把其 GCC 目录加入 MSVC 的 PATH。external_npz 的 ZIP reader 随生成工程提供，不要求另装系统 zlib。
 
-Windows 还需启用 Python 安装器的 **Disable path length limit**（系统 `LongPathsEnabled`），否则内容寻址 artifact 中较长的扩展路径可能在复制或加载时失败。MSVC 自身的 PDB 路径限制仍由编译器的短临时工作区处理，两者不是同一个限制。
+缓存与归档只支持当前 schema 6 / layout_version 2；升级前生成的产物须从模型声明重新编译，不提供旧布局迁移或兼容加载。新归档仍可通过 `Compiler.save` 保存并搬迁。
+
+Windows 下仍传普通 `Path` 或字符串；FlyRuler 自动规范化相对段，在文件读写、复制、锁和扩展/NPZ 装载处处理 extended 路径，不要求开启系统 `LongPathsEnabled`。CMake/MSVC 继续使用短工作区，不能据此推断任意外部工具也支持长路径。单个文件名或目录名仍须满足文件系统限制。
+
+遇到构建错误，先检查 `model.artifact` 所指目录中的 `configure.log` 与 `build.log`；构建失败时报告会给出保留的 staging 目录。复制失败还保留阶段、源/目标绝对路径及长度、父目录状态和原始系统错误。可临时仅将 `artifact_dir` 改为短绝对路径，判断是否与路径相关；这只是定位方法，不是正常使用的前提。
 
 **构建 FlyRuler 自身**与**编译一个模型**不同：从源码构建 FlyRuler wheel 还需要 Rust/Cargo 和 maturin；安装已有 wheel 后，模型 native 编译不调用 Rust。执行已编译的模型则不再需要 CMake、编译器或 objcopy，但仍需要匹配的 Python ABI、平台/CPU 架构和编译器运行库；Windows 使用匹配的 MSVC 运行库，启用 OpenMP 的模型还需对应运行库。external_npz 必须与扩展一起保留资源文件，embedded 不依赖旁路运行资源。运行环境仍按 FlyRuler 的包依赖安装，不能只复制单个 `.pyd` 或 `.so` 代替模型归档。
 
@@ -90,7 +94,7 @@ native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
 
 <<< @/../packages/fly_ruler/examples/core/subnormal.py#denormal-mode
 
-独立工程使用 `CppTarget(denormal_mode="flush_to_zero")`。首版适配 x86_64 的 SSE2/MXCSR，要求 CPU 同时支持 FTZ 与 DAZ；不支持的显式策略报错，不静默降级。`Px4Target` 当前只接受 `"inherit"`。模式与 `resource_mode` 独立，进入缓存身份和产物元数据；加载非默认归档时须传入相同模式的 target。缺失该字段的旧归档按 `"inherit"` 恢复。
+独立工程使用 `CppTarget(denormal_mode="flush_to_zero")`。首版适配 x86_64 的 SSE2/MXCSR，要求 CPU 同时支持 FTZ 与 DAZ；不支持的显式策略报错，不静默降级。`Px4Target` 当前只接受 `"inherit"`。模式与 `resource_mode` 独立，进入缓存身份和产物元数据；加载非默认归档时须传入相同模式的 target。缺失该字段的 native 归档拒绝加载。
 
 **flush 会改变数值结果。** 例如 `1e-310 * 1e308` 在保留 subnormal 的环境中约为 `0.01`，启用 DAZ 后为零。它不修改 ODE、积分器或状态存储，不用阈值清洗数组，也不开启 fast-math。AD 仍对应声明的数学表达式；普通数值域的导数不变，但不能将截断边界附近的机器执行当作光滑实数函数。
 

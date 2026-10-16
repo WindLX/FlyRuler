@@ -199,6 +199,14 @@ def test_windows_stages_long_artifact_path_and_keeps_logs(monkeypatch, tmp_path)
     source.mkdir(parents=True)
     (source / "CMakeLists.txt").write_text("# candidate\n")
     configured = []
+    copies = []
+    copy_file = builder.copy_file
+
+    def publish(src, dst, *, stage):
+        copies.append((src, dst))
+        copy_file(src, dst, stage=stage)
+
+    monkeypatch.setattr(builder, "copy_file", publish)
 
     def run(command, **options):
         if "-S" in command:
@@ -218,13 +226,17 @@ def test_windows_stages_long_artifact_path_and_keeps_logs(monkeypatch, tmp_path)
         source,
         source.parent / "build",
         NativeTarget(),
+        output_dir=source.parent,
         reporter=_CompilationReporter("compile", "test", "native", "quiet"),
     )
-    assert result == source / "_fly_ruler_native_test.pyd"
+    assert result == source.parent / "_fly_ruler_native_test.pyd"
+    assert not list(source.glob("*.pyd"))
     assert result.read_bytes() == b"native"
     assert (source / "configure.log").read_text() == "MSVC build log\n"
     assert (source / "build.log").read_text() == "MSVC build log\n"
     assert not configured[0].exists()
+    assert len(copies) == 1
+    assert copies[0][1] == result
 
 
 @pytest.mark.parametrize(

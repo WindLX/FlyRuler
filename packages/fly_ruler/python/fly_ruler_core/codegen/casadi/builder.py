@@ -18,6 +18,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from ..._paths import copy_file, copy_tree, filesystem_path, normalized_path
 from ...progress import _CompilationReporter
 from ...targets import NativeBatchTarget, NativeBuildOptions, NativeTarget
 
@@ -123,6 +124,7 @@ def build_native_module(
     build_dir: Path,
     config: NativeTarget | NativeBatchTarget,
     *,
+    output_dir: Path | None = None,
     configure_log: Path | None = None,
     build_log: Path | None = None,
     reporter: _CompilationReporter,
@@ -135,6 +137,7 @@ def build_native_module(
         source_dir: 含 `CMakeLists.txt` 与生成源码的目录。
         build_dir: CMake 构建目录；Windows 使用独立的短临时工作区，
             避免内容寻址路径叠加 CMake/PDB 路径超过 MSVC 限制。
+        output_dir: 正式模块目录；在临时编译目录回收前完成单次复制。
         config: native 构建配置，提供构建类型、详细程度与颜色选项。
         configure_log: configure 阶段的日志路径，默认 `None` 表示写入
             `source_dir/configure.log`。
@@ -149,6 +152,9 @@ def build_native_module(
         RuntimeError: PATH 上找不到 cmake，或构建结束后找不到扩展模块。
         subprocess.CalledProcessError: CMake 的 configure 或 build 阶段返回非零。
     """
+    source_dir = normalized_path(source_dir)
+    build_dir = normalized_path(build_dir)
+    destination = normalized_path(output_dir) if output_dir is not None else source_dir
     configure_log = configure_log or source_dir / "configure.log"
     build_log = build_log or source_dir / "build.log"
     if platform.system() == "Windows":
@@ -157,7 +163,7 @@ def build_native_module(
         with TemporaryDirectory(prefix="fr-native-") as temporary:
             workspace = Path(temporary)
             staged_source = workspace / "src"
-            shutil.copytree(source_dir, staged_source)
+            copy_tree(source_dir, staged_source, stage="stage_native_sources")
             module = _build_native_in_place(
                 staged_source,
                 workspace / "build",
@@ -166,10 +172,10 @@ def build_native_module(
                 build_log=build_log,
                 reporter=reporter,
             )
-            result = source_dir / module.name
-            shutil.copy2(module, result)
+            result = destination / module.name
+            copy_file(module, result, stage="publish_native_module")
         return result
-    return _build_native_in_place(
+    module = _build_native_in_place(
         source_dir,
         build_dir,
         config,
@@ -177,6 +183,11 @@ def build_native_module(
         build_log=build_log,
         reporter=reporter,
     )
+    result = destination / module.name
+    if result != module:
+        copy_file(module, result, stage="publish_native_module")
+        filesystem_path(module).unlink()
+    return result
 
 
 def _build_native_in_place(
@@ -251,6 +262,7 @@ def _build_native_in_place(
             level="debug",
         )
         started = perf_counter()
+        log_path = filesystem_path(log_path)
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("w", encoding="utf-8") as output:
             if reporter.verbosity == "debug":
@@ -293,7 +305,11 @@ def _build_native_in_place(
                 # 看到一句退出码。
                 always=True,
             )
-            raise subprocess.CalledProcessError(return_code, command)
+            error = subprocess.CalledProcessError(return_code, command)
+            error.add_note(
+                f"FlyRuler stage=cmake_{stage}; log={normalized_path(log_path)}"
+            )
+            raise error
         reporter.event(
             f"cmake_{stage}",
             "completed",

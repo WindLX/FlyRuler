@@ -2,8 +2,8 @@ name: Release FlyRuler
 
 on:
   push:
-    # v0.1.4 uses the locally validated Linux/Windows publication (Actions quota).
-    tags: ["v*.*.*", "!v0.1.4"]
+    # v0.1.4/v0.1.5 use locally validated Linux/Windows publication (Actions quota).
+    tags: ["v*.*.*", "!v0.1.4", "!v0.1.5"]
   # 默认只干跑；publish=true 可用修正的验收器恢复尚未上传的既有标签。
   workflow_dispatch:
     inputs:

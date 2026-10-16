@@ -10,16 +10,20 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal
 
 import casadi as ca
 import tree_sitter_c
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from tree_sitter import Language, Node, Parser, Query, QueryCursor
+
+from ..._paths import copy_file, filesystem_path
 
 
 @dataclass(frozen=True)
@@ -159,6 +163,7 @@ def emit_c_units(
     resource_abi_version: Literal[0, 1] = 0,
 ) -> CompilationUnitPlan:
     """默认保留 canonical/with_mem；资源ABI v1用紧凑描述和显式工作区。"""
+    directory = filesystem_path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     generator = ca.CodeGenerator(
         "combined.c",
@@ -171,7 +176,18 @@ def emit_c_units(
     )
     for function in functions:
         generator.add(function)
-    generator.generate(str(directory) + "/")
+    if sys.platform == "win32":
+        # CasADi 自己的文件流不承担 Unicode/长路径契约，由 Python 发布源码。
+        with TemporaryDirectory(prefix="fr-cgen-") as temporary:
+            generator.generate(temporary.replace("\\", "/") + "/")
+            for name in ("combined.c", "combined.h"):
+                copy_file(
+                    Path(temporary) / name,
+                    directory / name,
+                    stage="publish_casadi_source",
+                )
+    else:
+        generator.generate(str(directory) + "/")
     generated_header = (directory / "combined.h").read_text(encoding="utf-8")
     sizes: dict[str, int] = {}
     expected_sizes = {

@@ -9,10 +9,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-# Python artifact paths include content identities and can exceed MAX_PATH.
-# This is the same system setting as the Python installer's path-limit action;
-# MSVC still needs the separate short CMake workspace.
-Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1 -Type DWord
+# Preserve the machine long-path policy; the SDK handles its own I/O paths.
 
 if ($Phase -eq 'all') {
     Invoke-WebRequest 'https://aka.ms/vs/17/release/vs_buildtools.exe' -OutFile C:\vs_buildtools.exe

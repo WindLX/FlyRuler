@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 6,
   "kind": "system",
   "key": "test-system",
   "metadata": {},
@@ -10,5 +10,6 @@
       "size": 1738,
       "checksum": "ee77f63d62e4efb385a7f29ee0ec5c1cd5853fcaaaf57a6471a55ff38b34bd4c"
     }
-  }
+  },
+  "layout_version": 2
 }

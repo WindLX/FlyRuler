@@ -13,7 +13,11 @@ from unittest.mock import patch
 import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core.artifacts.store import SCHEMA_VERSION, _ArtifactStore
+from fly_ruler_core.artifacts.store import (
+    LAYOUT_VERSION,
+    SCHEMA_VERSION,
+    _ArtifactStore,
+)
 from fly_ruler_core.payloads import PAYLOADS
 
 
@@ -46,6 +50,7 @@ def test_backend_artifact_round_trip(tmp_path: Path) -> None:
     manifest = json.loads(first.artifact.manifest_path.read_text(encoding="utf-8"))
     assert set(manifest) == {
         "schema_version",
+        "layout_version",
         "kind",
         "key",
         "metadata",
@@ -503,6 +508,7 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
         first / "manifest.json",
         {
             "schema_version": SCHEMA_VERSION,
+            "layout_version": LAYOUT_VERSION,
             "kind": "system",
             "key": "first",
             "metadata": {},
@@ -514,6 +520,7 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
         second / "manifest.json",
         {
             "schema_version": SCHEMA_VERSION,
+            "layout_version": LAYOUT_VERSION,
             "kind": "plan",
             "key": "second",
             "metadata": {},
@@ -532,6 +539,7 @@ def test_missing_artifact_dependency_is_rejected(tmp_path: Path) -> None:
         artifact_path / "manifest.json",
         {
             "schema_version": SCHEMA_VERSION,
+            "layout_version": LAYOUT_VERSION,
             "kind": "program",
             "key": "program",
             "metadata": {},

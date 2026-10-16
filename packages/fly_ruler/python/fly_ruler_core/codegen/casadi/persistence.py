@@ -1,4 +1,4 @@
-"""同一序列化流保存函数依赖身份，兼容单入口 CasADi 文件。"""
+"""同一序列化流保存和恢复函数依赖身份。"""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import cast
 
 import casadi as ca
 
+from ..._paths import filesystem_path
 from ...artifacts import ArtifactFile
 from ...runtime.backend import CasadiDMArray
 from ...runtime.functions import CasadiFunctionSet, DefaultPFn
@@ -18,6 +19,7 @@ from .functions import _function_set
 def persist_casadi_function_set(
     functions: CasadiFunctionSet, directory: Path
 ) -> dict[ArtifactFile, Path]:
+    directory = filesystem_path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     raw_functions: list[tuple[ArtifactFile, str, ca.Function]] = [
         (ArtifactFile.CONTINUOUS_FUNCTION, "continuous.casadi", functions.continuous),
@@ -36,7 +38,9 @@ def persist_casadi_function_set(
     for role, name, function in raw_functions:
         path = directory / name
         staging = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-        function.save(str(staging))
+        serializer = ca.StringSerializer()
+        serializer.pack(function)
+        staging.write_text(serializer.encode(), encoding="ascii")
         staging.replace(path)
         files[role] = path
     graph_path = directory / "function_graph.casadi"
@@ -72,35 +76,26 @@ def restore_casadi_function_set(
     default_p_fn: DefaultPFn[CasadiDMArray] | None,
 ) -> CasadiFunctionSet:
     graph_path = files.get(ArtifactFile.CASADI_FUNCTION_GRAPH)
-    if graph_path is not None:
-        raw: object = ca.FileDeserializer(str(graph_path)).unpack()
-        if not isinstance(raw, list) or not all(
-            isinstance(f, ca.Function) for f in raw
-        ):
-            raise ValueError("CasADi function graph must contain a Function vector")
-        roots = cast(list[ca.Function], raw)
-        has_flow = ArtifactFile.FLOW_FUNCTION in files
-        has_observe = ArtifactFile.OBSERVE_FUNCTION in files
-        expected_count = 3 + int(has_flow) + int(has_observe)
-        if len(roots) != expected_count:
-            raise ValueError("CasADi function graph has an invalid entry count")
-        return _function_set(
-            roots[0],
-            roots[1],
-            roots[2],
-            roots[3] if has_flow else None,
-            default_p_fn,
-            roots[3 + int(has_flow)] if has_observe else None,
+    if graph_path is None:
+        raise ValueError(
+            "CasADi artifact requires a shared function graph; recompile this model"
         )
-    flow_path = files.get(ArtifactFile.FLOW_FUNCTION)
-    flow = ca.Function.load(str(flow_path)) if flow_path is not None else None
+    raw: object = ca.StringDeserializer(
+        filesystem_path(graph_path).read_text(encoding="ascii")
+    ).unpack()
+    if not isinstance(raw, list) or not all(isinstance(f, ca.Function) for f in raw):
+        raise ValueError("CasADi function graph must contain a Function vector")
+    roots = cast(list[ca.Function], raw)
+    has_flow = ArtifactFile.FLOW_FUNCTION in files
+    has_observe = ArtifactFile.OBSERVE_FUNCTION in files
+    expected_count = 3 + int(has_flow) + int(has_observe)
+    if len(roots) != expected_count:
+        raise ValueError("CasADi function graph has an invalid entry count")
     return _function_set(
-        ca.Function.load(str(files[ArtifactFile.CONTINUOUS_FUNCTION])),
-        ca.Function.load(str(files[ArtifactFile.CONSTRAIN_FUNCTION])),
-        ca.Function.load(str(files[ArtifactFile.DISCRETE_FUNCTION])),
-        flow,
+        roots[0],
+        roots[1],
+        roots[2],
+        roots[3] if has_flow else None,
         default_p_fn,
-        ca.Function.load(str(files[ArtifactFile.OBSERVE_FUNCTION]))
-        if ArtifactFile.OBSERVE_FUNCTION in files
-        else None,
+        roots[3 + int(has_flow)] if has_observe else None,
     )

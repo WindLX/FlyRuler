@@ -830,7 +830,7 @@ class TestResourceEdgeCases:
         ).compile(builder, target=fr.targets.numpy)
         assert model.artifact is not None
         output_dir = model.artifact.path
-        assert (output_dir.parents[2] / "system" / "assets.npz").exists()
+        assert model.artifact.file(fr.ArtifactFile.ASSETS).is_file()
         layout = json.loads(model.artifact.file(fr.ArtifactFile.LAYOUT).read_text())
         assert layout["p"]["variables"][0]["path"] == "Root.lk::big"
 

@@ -65,7 +65,8 @@ Deno.test("GET /api/system preserves block and recursive system descriptions", a
     await Deno.writeTextFile(
       join(directory, "manifest.json"),
       JSON.stringify({
-        schema_version: 5,
+        schema_version: 6,
+        layout_version: 2,
         kind: "system",
         key: "described-system",
         metadata: {},

@@ -4,6 +4,15 @@
 
 `fly_ruler_rl`、四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 与 Studio 仍为实验组件，暂不发布；不进入 Python wheel、sdist 或 Graph/Plot 发布资产。
 
+## 0.1.5 发行内容
+
+- Windows native 的文件/资源复制、缓存、扩展加载及归档恢复统一处理长路径，无需开启系统长路径策略；CMake/MSVC 仍使用短工作区，扩展只发布一次。
+- 缓存采用 `v2/<模型分组>/<kind>/<完整内容键>` 的并列布局，减少路径深度。构建失败保留已有缓存及诊断日志；新编译不自动迁移或删除旧缓存，首次 `reuse` 可冷构建，`readonly` 缺少 v2 时明确报未命中，只接受 schema 6 / layout_version 2，旧缓存及旧归档须从模型声明重新编译。
+- native、native_batch、C++ 支持显式 `denormal_mode="flush_to_zero"`：支持的 x86_64 目标在实际计算线程临时启用 FTZ/DAZ，返回时恢复调用方控制位。默认 `inherit` 保持原行为；归档恢复非默认策略时使用相同 target。
+- Python 包与工具统一为 0.1.5。本次只发布 Linux x86_64（manylinux 2.28）与 Windows x86_64 的 Python 包和 Graph/Plot 独立程序，不含 ROS2、Studio、FLEXOP 或两个安装脚本。
+
+Windows 显式 `cache_policy="off"` 的 DLL 临时目录清理告警仍按 IM-224 跟踪；默认持久缓存不受此项影响。路径和缓存迁移说明见[代码生成与资源部署](docs/guide/components/core/05-codegen.md)，浮点策略见[编译策略](docs/guide/components/core/03-compile.md)。
+
 ## 0.1.4 发行内容
 
 - CasADi 支持确定性的 Block SX/MX 策略，保留混合图与共享积分内核；native/C++/PX4 复用按依赖组织的 C 编译单元。
@@ -42,7 +51,7 @@ Windows 显式使用 `cache_policy="off"` 时，退出可能因 `.pyd` 仍被加
 
 ```bash
 cd packages/fly_ruler
-just set-version 0.1.4
+just set-version 0.1.5
 ```
 
 `scripts/version.py set` 会同步 19 处来源：`pyproject.toml`、`rust/Cargo.toml`、`rust/Cargo.lock`、根 `uv.lock`、`graph/`、`plot/` 与实验性 `studio/` 各自的 `package.json`、`deno.jsonc`、`deno.runtime.jsonc`、`version.json`，以及三个工具 `README.md` 里的安装示例。可用 `--dry-run` 只列文件，`--no-locks` 或 `--no-docs` 跳过对应来源。
@@ -82,20 +91,20 @@ Linux 候选的隔离安装验收记录在 `packages/fly_ruler/build/reports/pyt
 
 本地发布仍先执行完整 `just pre-commit` 和 `just check-versions`。Linux wheel 在 manylinux 2.28 容器中构建，Windows wheel 可交叉编译或在 Windows VM 构建；两者均使用 `tests/release/verify_wheel.py --profile release` 验收最终文件，Linux 追加 `verify_manylinux.py`。`verify_sdist.py` 核对 sdist。Graph/Plot 使用相同前端与运行时 staging 构建，两平台归档只包含独立程序和 `LICENSE`，交叉编译的 Windows 工具须在 Windows 中启动验收。
 
-本次 v0.1.4 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；发行提交使用 `[skip ci]`，工作流额外排除 v0.1.4 标签推送，仅推送该提交和精确版本标签。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批包与工具资产。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+v0.1.4 与本次 v0.1.5 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；发行提交使用 `[skip ci]`，工作流额外排除这两个版本的标签推送，仅推送该提交和精确版本标签。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批包与工具资产。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 
 ```bash
-git tag -a v0.1.4 -m "v0.1.4"
-git push origin v0.1.4
+git tag -a v0.1.5 -m "v0.1.5"
+git push origin v0.1.5
 ```
 
-先推送发行提交到 main，等待该 SHA 的普通 CI 成功，再推送标签；发布门禁通过 GitHub Actions API 核验精确提交。标签必须与全部版本来源一致，否则 `version` job 会在其他 job 启动前失败。`fly-ruler` 的 tag 形如 `v0.1.4`，其中版本号不含前缀 `v`。
+先推送发行提交到 main，等待该 SHA 的普通 CI 成功，再推送标签；发布门禁通过 GitHub Actions API 核验精确提交。标签必须与全部版本来源一致，否则 `version` job 会在其他 job 启动前失败。`fly-ruler` 的 tag 形如 `v0.1.5`，其中版本号不含前缀 `v`。
 
 ### 发布前干跑（不发布）
 
-`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.4`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（该作业仅核验普通 CI 结果），`publish-pypi` 与 `github-release` 在默认干跑中不执行。若要恢复尚未上传的标签，使用第八节的显式发布入口。
+`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.5`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（该作业仅核验普通 CI 结果），`publish-pypi` 与 `github-release` 在默认干跑中不执行。若要恢复尚未上传的标签，使用第八节的显式发布入口。
 
 ## 四、一次性配置
 

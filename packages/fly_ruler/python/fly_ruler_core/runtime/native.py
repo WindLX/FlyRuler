@@ -8,6 +8,7 @@ from typing import Protocol, cast
 
 import numpy as np
 
+from .._paths import filesystem_path, path_failure
 from .backend import CasadiDMArray, NumpyArray
 from .functions import (
     ConstrainFn,
@@ -75,17 +76,7 @@ def load_native_functions(
             f"native module path has no recognized extension suffix: {path}"
         )
     module_name = path.name[: -len(suffix)]
-    module_path = str(path)
-    if sys.platform == "win32":
-        # LoadLibraryEx still needs an extended path for long .pyd filenames,
-        # even when Python file operations have LongPathsEnabled support.
-        module_path = str(path.resolve())
-        if not module_path.startswith("\\\\?\\"):
-            module_path = (
-                "\\\\?\\UNC\\" + module_path[2:]
-                if module_path.startswith("\\\\")
-                else "\\\\?\\" + module_path
-            )
+    module_path = str(filesystem_path(path))
     module_spec = importlib.util.spec_from_file_location(module_name, module_path)
     if module_spec is None or module_spec.loader is None:
         raise RuntimeError(f"Failed to load native module from {path}")
@@ -93,18 +84,28 @@ def load_native_functions(
         raise ValueError(f"Unsupported native resource ABI: {resource_abi}")
     module = sys.modules.get(module_name)
     if module is None:
-        module = importlib.util.module_from_spec(module_spec)
-        sys.modules[module_name] = module
         try:
+            module = importlib.util.module_from_spec(module_spec)
+            sys.modules[module_name] = module
             module_spec.loader.exec_module(module)
-            native = cast(_NativeModule, module)
-            if resource_abi == 1:
+        except (ImportError, RuntimeError, ValueError, OSError) as error:
+            sys.modules.pop(module_name, None)
+            path_failure(error, stage="load_native_module", destination=path)
+            raise
+        native = cast(_NativeModule, module)
+        if resource_abi == 1:
+            try:
                 native._initialize_resources(
                     "" if resource_path is None else str(resource_path)
                 )
-        except (RuntimeError, ValueError, OSError):
-            del sys.modules[module_name]
-            raise
+            except (RuntimeError, ValueError, OSError) as error:
+                del sys.modules[module_name]
+                path_failure(
+                    error,
+                    stage="load_native_resources",
+                    destination=resource_path if resource_path is not None else path,
+                )
+                raise
     native = cast(_NativeModule, module)
 
     dimensions = description.spaces

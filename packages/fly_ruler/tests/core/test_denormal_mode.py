@@ -354,7 +354,7 @@ int main() {{
     subprocess.run([str(executable)], check=True, capture_output=True, text=True)
 
 
-def test_off_cache_save_and_legacy_default(compiled, tmp_path):
+def test_off_cache_save_and_missing_policy_rejection(compiled, tmp_path):
     symbolic = compiled[1]
     compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
     target = fr.targets.NativeTarget(denormal_mode="flush_to_zero")
@@ -367,8 +367,8 @@ def test_off_cache_save_and_legacy_default(compiled, tmp_path):
     manifest = json.loads(old.manifest_path.read_text())
     del manifest["metadata"]["denormal_mode"]
     old.manifest_path.write_text(json.dumps(manifest))
-    restored = compiler.load(old.path, target=fr.targets.NativeTarget())
-    assert evaluate(restored)["observe"][0] > 0.009
+    with pytest.raises(ValueError, match="denormal_mode"):
+        compiler.load(old.path, target=fr.targets.NativeTarget())
 
 
 def test_ordinary_values_and_source_derivatives_are_unchanged(compiled):

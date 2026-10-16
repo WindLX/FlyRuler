@@ -9,6 +9,7 @@ import pybind11
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from ..._core import PyCompiledPlan
+from ..._paths import filesystem_path
 from ...progress import _CompilationReporter
 from ...runtime.functions import CasadiFunctionSet
 from ...runtime.model import ModelDescription, NumericalSettings
@@ -62,6 +63,7 @@ def generate_native_code(
     analysis: _PythonPlanAnalysis | None = None,
 ) -> Path:
 
+    output_dir = filesystem_path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     started = perf_counter()
     reporter.event("casadi_lowering", "started")

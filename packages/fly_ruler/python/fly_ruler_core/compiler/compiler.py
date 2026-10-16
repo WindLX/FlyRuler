@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import importlib.metadata
 import platform
-import shutil
 import sys
 import sysconfig
 import tempfile
@@ -15,6 +14,7 @@ from time import perf_counter
 from typing import Literal, TypeVar, cast, overload
 
 from .._core import PyCompiledPlan, PyCompiler, PyIrBuilder
+from .._paths import copy_file, filesystem_path
 from ..artifacts import (
     Artifact,
     ArtifactCachePolicy,
@@ -386,7 +386,7 @@ class Compiler:
         hit = (
             spec.cache_policy in ("reuse", "readonly")
             and manifest is not None
-            and manifest.is_file()
+            and filesystem_path(manifest).is_file()
         )
         if spec.cache_policy == "readonly" and not hit:
             raise FileNotFoundError(f"FlyRuler readonly program cache miss: {manifest}")
@@ -405,7 +405,7 @@ class Compiler:
             if (
                 manifest is not None
                 and spec.cache_policy in ("reuse", "readonly")
-                and manifest.is_file()
+                and filesystem_path(manifest).is_file()
             ):
                 artifact = store.open(manifest, expected_kind="program")
                 assert location is not None
@@ -898,14 +898,15 @@ class Compiler:
             )
             return load(module_path, None, temporary)
 
-        if upstream is not None and upstream.kind == "program":
-            system_dir = upstream.dependency("system").path.parent
-        else:
-            system_dir = spec.artifact_dir / description.name / "system"
-        target_dir = system_dir / "targets" / mode
-        native_dir = target_dir / native_key
+        native_dir = store.locate(
+            description.name, "native", native_key, upstream=upstream
+        )
+        target_dir = native_dir.parent
         manifest_path = native_dir / "manifest.json"
-        if spec.cache_policy in ("reuse", "readonly") and manifest_path.is_file():
+        if (
+            spec.cache_policy in ("reuse", "readonly")
+            and filesystem_path(manifest_path).is_file()
+        ):
             artifact = store.open(manifest_path, expected_kind="native")
             stored_config = artifact.metadata.get("config")
             if (
@@ -918,114 +919,130 @@ class Compiler:
             raise FileNotFoundError(
                 f"FlyRuler readonly native cache miss: {manifest_path}"
             )
-        target_dir.mkdir(parents=True, exist_ok=True)
+        filesystem_path(target_dir).mkdir(parents=True, exist_ok=True)
         with store.lock(target_dir / f".{native_key}.lock"):
-            if spec.cache_policy == "reuse" and manifest_path.is_file():
+            if (
+                spec.cache_policy == "reuse"
+                and filesystem_path(manifest_path).is_file()
+            ):
                 artifact = store.open(manifest_path, expected_kind="native")
                 return load(artifact.file(ArtifactFile.NATIVE_MODULE), artifact, None)
-            if native_dir.exists():
-                shutil.rmtree(native_dir)
-            source_dir = native_dir / "src"
-            build_dir = native_dir / "build"
-            generate_native_code(
-                function_set,
-                description,
-                settings,
-                target,
-                source_dir,
-                module_name,
-                reporter,
-                plan=plan,
-                analysis=analysis,
-            )
-            built_module = build_native_module(
-                source_dir,
-                build_dir,
-                target,
-                configure_log=native_dir / "configure.log",
-                build_log=native_dir / "build.log",
-                reporter=reporter,
-            )
-            stored_module = native_dir / built_module.name
-            shutil.copy2(built_module, stored_module)
-            files = {
-                ArtifactFile.NATIVE_MODULE: stored_module,
-                ArtifactFile.GENERATED_C_SOURCE: source_dir / "combined.c",
-                ArtifactFile.GENERATED_C_UNITS: source_dir / "c_units.zip",
-                ArtifactFile.GENERATED_C_HEADER: source_dir / "combined.h",
-                ArtifactFile.WRAPPER_SOURCE: source_dir / "wrapper.cpp",
-                ArtifactFile.CMAKE_PROJECT: source_dir / "CMakeLists.txt",
-                ArtifactFile.MODEL_INFO: source_dir / "model_info.json",
-                ArtifactFile.CONFIGURE_LOG: native_dir / "configure.log",
-                ArtifactFile.BUILD_LOG: native_dir / "build.log",
-            }
-            descriptor = source_dir / "resources" / "native_resources.json"
-            if descriptor.is_file():
-                files[ArtifactFile.NATIVE_RESOURCE_DESCRIPTION] = descriptor
-                files[ArtifactFile.NATIVE_RESOURCE_BUILD] = (
-                    source_dir / "native_resources.zip"
+            with store.building(native_dir) as stage_dir:
+                source_dir = stage_dir / "src"
+                build_dir = stage_dir / "build"
+                generate_native_code(
+                    function_set,
+                    description,
+                    settings,
+                    target,
+                    source_dir,
+                    module_name,
+                    reporter,
+                    plan=plan,
+                    analysis=analysis,
                 )
-                package = descriptor.parent / "native_resources.npz"
-                if package.is_file():
-                    files[ArtifactFile.NATIVE_RESOURCES] = package
-            artifact = store.publish(
-                native_dir,
-                kind="native",
-                key=native_key,
-                metadata={
-                    **(
-                        {
-                            "operators": [
-                                item.metadata() for item in operator_requirements
-                            ]
-                        }
-                        if operator_requirements
-                        else {}
-                    ),
-                    "casadi_blocks": [
-                        decision.details() for decision in casadi_block_plan
-                    ],
-                    "module_name": module_name,
-                    "backend": "numpy",
-                    "observe_available": function_set.observe is not None,
-                    "target": mode,
-                    "denormal_mode": target.denormal_mode,
-                    "batch_size": (
-                        batch_size if isinstance(target, NativeBatchTarget) else None
-                    ),
-                    "dt": settings.dt,
-                    "integrator": settings.integrator,
-                    "so3_integrator": settings.so3_integrator,
-                    "prune_unused": settings.prune_unused,
-                    "casadi_options": settings.casadi._metadata(),
-                    "platform": platform.system(),
-                    "machine": platform.machine(),
-                    "python_abi": sysconfig.get_config_var("SOABI"),
-                    "config": {
+                built_module = build_native_module(
+                    source_dir,
+                    build_dir,
+                    target,
+                    configure_log=stage_dir / "configure.log",
+                    build_log=stage_dir / "build.log",
+                    reporter=reporter,
+                    output_dir=stage_dir,
+                )
+                stored_module = built_module
+                files = {
+                    ArtifactFile.NATIVE_MODULE: stored_module,
+                    ArtifactFile.GENERATED_C_SOURCE: source_dir / "combined.c",
+                    ArtifactFile.GENERATED_C_UNITS: source_dir / "c_units.zip",
+                    ArtifactFile.GENERATED_C_HEADER: source_dir / "combined.h",
+                    ArtifactFile.WRAPPER_SOURCE: source_dir / "wrapper.cpp",
+                    ArtifactFile.CMAKE_PROJECT: source_dir / "CMakeLists.txt",
+                    ArtifactFile.MODEL_INFO: source_dir / "model_info.json",
+                    ArtifactFile.CONFIGURE_LOG: stage_dir / "configure.log",
+                    ArtifactFile.BUILD_LOG: stage_dir / "build.log",
+                }
+                # Only runtime inputs belong beside the module; build adapters/raw
+                # embedded data stay in src and the existing reconstruction archive.
+                for resource_name in ("native_resources.json", "native_resources.npz"):
+                    resource = source_dir / "resources" / resource_name
+                    if filesystem_path(resource).is_file():
+                        copy_file(
+                            resource,
+                            stage_dir / "resources" / resource_name,
+                            stage="publish_native_resources",
+                        )
+                descriptor = stage_dir / "resources" / "native_resources.json"
+                if filesystem_path(descriptor).is_file():
+                    files[ArtifactFile.NATIVE_RESOURCE_DESCRIPTION] = descriptor
+                    files[ArtifactFile.NATIVE_RESOURCE_BUILD] = (
+                        source_dir / "native_resources.zip"
+                    )
+                    package = descriptor.parent / "native_resources.npz"
+                    if filesystem_path(package).is_file():
+                        files[ArtifactFile.NATIVE_RESOURCES] = package
+                store.publish(
+                    stage_dir,
+                    kind="native",
+                    key=native_key,
+                    metadata={
+                        **(
+                            {
+                                "operators": [
+                                    item.metadata() for item in operator_requirements
+                                ]
+                            }
+                            if operator_requirements
+                            else {}
+                        ),
+                        "casadi_blocks": [
+                            decision.details() for decision in casadi_block_plan
+                        ],
+                        "module_name": module_name,
+                        "backend": "numpy",
+                        "observe_available": function_set.observe is not None,
                         "target": mode,
-                        "resource_mode": target.resource_mode,
                         "denormal_mode": target.denormal_mode,
-                        "batch_size": batch_size,
-                        "num_threads": num_threads,
-                        "build_type": build_type,
+                        "batch_size": (
+                            batch_size
+                            if isinstance(target, NativeBatchTarget)
+                            else None
+                        ),
                         "dt": settings.dt,
                         "integrator": settings.integrator,
                         "so3_integrator": settings.so3_integrator,
                         "prune_unused": settings.prune_unused,
                         "casadi_options": settings.casadi._metadata(),
-                    },
-                    "toolchain": {
-                        "casadi": importlib.metadata.version("casadi"),
-                        "pybind11": pybind11.__version__,
-                        "python_abi": sysconfig.get_config_var("SOABI"),
                         "platform": platform.system(),
                         "machine": platform.machine(),
-                        **toolchain,
+                        "python_abi": sysconfig.get_config_var("SOABI"),
+                        "config": {
+                            "target": mode,
+                            "resource_mode": target.resource_mode,
+                            "denormal_mode": target.denormal_mode,
+                            "batch_size": batch_size,
+                            "num_threads": num_threads,
+                            "build_type": build_type,
+                            "dt": settings.dt,
+                            "integrator": settings.integrator,
+                            "so3_integrator": settings.so3_integrator,
+                            "prune_unused": settings.prune_unused,
+                            "casadi_options": settings.casadi._metadata(),
+                        },
+                        "toolchain": {
+                            "casadi": importlib.metadata.version("casadi"),
+                            "pybind11": pybind11.__version__,
+                            "python_abi": sysconfig.get_config_var("SOABI"),
+                            "platform": platform.system(),
+                            "machine": platform.machine(),
+                            **toolchain,
+                        },
                     },
-                },
-                dependencies=dependencies,
-                files=files,
-            )
+                    dependencies=dependencies,
+                    files=files,
+                )
+            artifact = store.open(native_dir, expected_kind="native", cache_hit=False)
+            stored_module = artifact.file(ArtifactFile.NATIVE_MODULE)
         return load(stored_module, artifact, None)
 
     def export(
