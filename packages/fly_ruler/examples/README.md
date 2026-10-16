@@ -37,7 +37,7 @@
 | 数学 | [core/math_logic.py](core/math_logic.py) | 符号比较、逻辑与条件选择 |
 | 数学 | [core/math_linear_algebra.py](core/math_linear_algebra.py) | 矩阵运算、归约与线性求解 |
 | 资源 | [core/resources.py](core/resources.py) | 一维/二维插值、向量输出及运行包搬迁 |
-| 稀疏 | [core/sparse.py](core/sparse.py) | 静态 CSR、动态插值系数、查询 JVP 与保存加载 |
+| 矩阵表 | [core/sparse.py](core/sparse.py) | 自动稀疏存储、查询 JVP、非线性调度二阶导数与保存加载 |
 | 编译 | [core/compile.py](core/compile.py) | 三后端、缓存、进度及保存恢复 |
 | 编译 | [core/compilation_resources.py](core/compilation_resources.py) | 声明预算与编译阶段诊断 |
 | 运行 | [core/runtime.py](core/runtime.py) | 变量视图、具名返回和 CasADi DM/SX/MX |

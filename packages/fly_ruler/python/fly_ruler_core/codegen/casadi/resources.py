@@ -1,8 +1,7 @@
-"""Construct SX-compatible multilinear resources with cell-local higher AD.
+"""用同一节点表构造可嵌套求导的 CasADi 资源。
 
-Coordinate interpolation is one-dimensional, so its second derivative really
-is zero inside a cell. Mixed derivatives arise from explicit products of axis
-weights, rather than the ND linear plugin's derivative implementation.
+一维 linear 直接求原节点表，多维 linear 显式组合各轴权重以保留混合 AD。
+查询不裁切，内部节点选右胞，表外沿端胞延拓；推导见后端 lowering 开发文档。
 """
 
 from __future__ import annotations
@@ -19,18 +18,23 @@ from numpy.typing import ArrayLike
 def build_linear_interpolant(
     name: str, grids: Sequence[Sequence[float]], columns: Sequence[Sequence[float]]
 ) -> ca.Function:
-    """Build a multilinear table from Fortran-ordered output columns.
+    """从按网格 Fortran 顺序排列的输出列构造多线性表。
 
     Args:
-        name: Unique CasADi function name.
-        grids: Strictly increasing knot arrays, each containing at least two nodes.
-        columns: Each output's table, with the first grid axis varying fastest.
+        name: 唯一的 CasADi 函数名。
+        grids: 每轴有限且严格递增的节点，每轴至少两点。
+        columns: 每个输出通道的完整节点列，首个网格轴变化最快。
 
     Returns:
-        SX-compatible function preserving all cell-local mixed derivatives.
-        Internal knots select the right cell; outer cells extrapolate.
+        支持 SX/MX、序列化与 C 生成的函数，保留胞内各阶及跨轴混合导数。
+
+    Note:
+        一维只保留一个多输出节点插值器，不再先定位再调用两个整数节点读取。
+        多维仍显式组合权重，不能替换成会丢失混合高阶导数的 ND 插件。
+        这里不改变输出列顺序；矩阵消费所需的静态排列由资源准备阶段完成。
     """
     if len(grids) == 1:
+        # 节点 × 通道交错存储；函数边界保留通道循环，不复制区间端点。
         point = ca.MX.sym(name + "_point")
         table = ca.interpolant(
             name + "_nodes",

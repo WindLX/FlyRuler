@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -37,3 +38,8 @@ def test_delivered_example_runs_without_repository_outputs(
             check=False,
         )
     assert result.returncode == 0, result.stdout + result.stderr
+    if script == "core/sparse.py":
+        values = json.loads(result.stdout)
+        assert values["value"] == [0.5, 6.0]
+        assert values["query_jvp"] == [1.0, 2.0]
+        assert values["scheduled_hessian"] == [2.0, 4.0]

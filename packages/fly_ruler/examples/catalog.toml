@@ -1691,9 +1691,9 @@ stage = "建模"
 level = "进阶"
 contract = "矩阵表自动提取静态结构，保留逻辑shape并通过普通矩阵运算求值，查询与乘积保持可微。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/core/sparse.py", "packages/fly_ruler/tests/core/test_matrix_product_ad.py", "packages/fly_ruler/tests/core/test_matrix_resources.py"]
+evidence = ["packages/fly_ruler/examples/core/sparse.py", "packages/fly_ruler/tests/core/test_matrix_product_ad.py", "packages/fly_ruler/tests/core/test_matrix_resources.py", "packages/fly_ruler/tests/core/test_linear_resource_pipeline.py"]
 scenarios = ["core/sparse.py::run"]
-checks = ["tests/core/test_matrix_product_ad.py", "tests/core/test_matrix_resources.py", "tests/examples/test_examples.py"]
+checks = ["tests/core/test_matrix_product_ad.py", "tests/core/test_matrix_resources.py", "tests/core/test_linear_resource_pipeline.py", "tests/examples/test_examples.py"]
 objects = [
   "fly_ruler_core.resource.matrix_table",
 ]

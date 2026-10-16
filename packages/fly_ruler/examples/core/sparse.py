@@ -1,8 +1,9 @@
-"""用同一张系数表驱动静态稀疏乘积，并核对查询方向导数。
+"""用统一矩阵表驱动稀疏乘积，核对查询 JVP 和内部调度的二阶导数。
 
 运行 ``uv run python packages/fly_ruler/examples/core/sparse.py``。
 使用 ``--output DIR`` 指定产物目录。
-预期 value=[0.5, 6.0]，查询方向导数=[1.0, 2.0]，保存/加载后结果相同。
+预期 value=[0.5, 6.0]、query_jvp=[1.0, 2.0]、scheduled_hessian=[2.0, 4.0]。
+保存/加载后结果相同，无须手工准备 CSR/CSC 或选择查表优化开关。
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ def MatrixTableBlock() -> None:
     query = fr.input("query", 1)
     x = fr.input("x", 3)
     # 普通节点矩阵即可声明：所有节点均为零的位置才从内部存储删除。
+    # 一维 linear 直接读取原节点；CasADi 所需通道排列由编译器在查询前准备。
     table = fr.resource.matrix_table(
         "A",
         [[0.0, 1.0]],
@@ -74,6 +76,25 @@ def run(output: Path) -> dict[str, list[float]]:
     derivative = model.to_numpy(jvp(u)).reshape(-1)
     np.testing.assert_allclose(derivative, [1.0, 2.0])
     # #endregion sparse-ad
+    # #region sparse-internal-query
+    # 即使 A 对 query 分段线性，query=s**2 仍会产生非零二阶链式项。
+    s = ca.MX.sym("s")
+    scheduled_inputs = model.mx.u.build(
+        {"Root::query": s**2, "Root::x": [2.0, 3.0, -1.0]}
+    )
+    scheduled_y = model.mx.continuous_fn(
+        0.0,
+        model.mx.x.build(),
+        model.mx.xd.build(),
+        scheduled_inputs,
+        model.mx.p.default(),
+    ).y
+    second = ca.Function(
+        "scheduled_hessian", [s], [ca.jacobian(ca.jacobian(scheduled_y, s), s)]
+    )
+    hessian = model.to_numpy(second(0.5)).reshape(-1)
+    np.testing.assert_allclose(hessian, [2.0, 4.0])
+    # #endregion sparse-internal-query
     saved = compiler.save(model, output_dir=output / "saved")
     restored = compiler.load(saved.path, target=fr.targets.casadi)
     restored_y = restored.continuous_fn(
@@ -83,6 +104,7 @@ def run(output: Path) -> dict[str, list[float]]:
     return {
         "value": model.to_numpy(y).reshape(-1).tolist(),
         "query_jvp": derivative.tolist(),
+        "scheduled_hessian": hessian.tolist(),
     }
 
 

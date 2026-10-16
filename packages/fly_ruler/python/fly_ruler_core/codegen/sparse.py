@@ -41,7 +41,8 @@ def build_sparse_matrix(
     if backend == "casadi":
         import casadi as ca
 
-        # 新矩阵资源在构图前已经将静态表预排为CSC，values不再重排。
+        # channel_order 只供初始化时预排静态节点/系数；construct 不重排运行值。
+        # 原始资源保留逐行顺序，其他消费者及其他后端不受 CSC 视图影响。
         order = np.lexsort((rows, cols))
         col_ptr = np.r_[0, np.cumsum(np.bincount(cols, minlength=n_cols))]
         sparsity = ca.Sparsity(n_rows, n_cols, col_ptr.tolist(), rows[order].tolist())

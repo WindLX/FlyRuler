@@ -96,7 +96,13 @@ z = A.T @ w                  # w:(2,) → z:(3,)
 
 CasADi 用 MX 向量和原生稀疏矩阵组织计算，线性表仍只保存原网格节点。例如 26 节点、$N$ 输出只保存 $26N$ 个表值，不复制成 25 个区间的两端。多维表只读取当前胞角点；数学仍是前述多线性插值。相同资源在不同 RK 阶段使用各阶段坐标重新求值，没有跨阶段查询缓存。
 
-运行完整示例：`uv run python packages/fly_ruler/examples/core/sparse.py --output build/sparse`，得到 `value=[0.5, 6.0]` 与 `query_jvp=[1.0, 2.0]`，并保存可重新加载的模型。表示与导数推导见[后端 lowering](/dev/components/core/09-backend-lowering)。
+一维 `linear` 直接求原节点多输出表，不先调用一次插值定位、再读取两个整数节点并重新加权。CasADi 符号路径需要的矩阵通道排列在资源初始化时作用于静态表；运行时直接消费该排列的系数，不在每次查询后重排整条向量。普通插值表的输出顺序、矩阵逻辑行列和其他后端的布局不变；没有新的布局或快路径开关。
+
+一维表对查询坐标分段线性，并不意味着对状态也只有一阶导数。若查询为 $q=s^2$、乘积向量固定，则胞内 $d^2y/ds^2=2M'(q)x$。下面在编译后的符号入口组合 $q=s^2$，再对 $s$ 求二阶导数；在模型声明中直接写非线性查询，也保留同一链式项：
+
+<<< @/../packages/fly_ruler/examples/core/sparse.py#sparse-internal-query
+
+运行完整示例：`uv run python packages/fly_ruler/examples/core/sparse.py --output build/sparse`，得到 `value=[0.5, 6.0]`、`query_jvp=[1.0, 2.0]` 和 `scheduled_hessian=[2.0, 4.0]`，并保存可重新加载的模型。表示、静态准备与导数推导见[后端 lowering](/dev/components/core/09-backend-lowering)。
 
 ## 边界与常见坑
 
