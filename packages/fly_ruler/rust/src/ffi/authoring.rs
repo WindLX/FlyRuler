@@ -760,6 +760,11 @@ impl PyResource {
             }
             .into());
         }
+        if self.resource_kind != ResourceKind::Interpolator {
+            return Err(pyo3::exceptions::PyTypeError::new_err(
+                "Sparse patterns are metadata; use fr.math.sparse_matvec",
+            ));
+        }
         let mut sizes = vec![1];
         sizes.extend(
             coords

@@ -19,11 +19,26 @@
 | `cache_policy` | `"reuse"` | 产物复用策略：`"reuse"`、`"rebuild"`、`"readonly"`、`"off"` |
 | `verbosity` | `"quiet"` | 编译进度输出级别 |
 | `color` | `True` | 终端输出是否着色 |
+| `casadi` | `CasadiOptions()` | CasADi Block 的自动表示与精确路径覆盖 |
 | `prune_unused` | `True` | 是否按执行依赖裁切未使用的计算分支 |
 
 `compiler.spec` 可以回读全部字段。四个内置后端分别由 `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax`、`fr.targets.torch` 表示，也可以用 `fr.targets.PythonTarget(fr.backends.numpy)` 这样显式构造；`fr.targets.TorchTarget(device=..., dtype=...)` 为单个 PyTorch 模型指定设备与精度。`fr.backends.numpy.name` 给出后端的名字，用于打印与断言。同一份 IR 可以编译成多个后端的模型，声明代码完全不用改。省略 `target` 时使用 CasADi。
 
 PyTorch 是第四个后端，走同一份 IR 与同一条编译流水线，只是 lowering 到 eager 的 `torch` 代码。设备与精度写在目标上、只属于这一个模型：`fr.targets.torch` 是 CPU、float32，`fr.targets.TorchTarget(device="cuda", dtype="float64")` 是 CUDA 双精度，同一进程里两者可以并存。它不需要 JAX 那样的进程级配置，设备与精度进入产物缓存键，加载产物时要与保存时一致。生成的模型保留自动微分依赖，`fr.jacobian` 声明的系统 Jacobian 可以直接接 `torch.func.jacrev` 或 `torch.autograd.grad` 做外层求导，不需要 `torch.compile`。
+
+## CasADi 的 Block 表示
+
+大型矩阵和插值资源适合保留 MX 结构，小型标量计算则可使用 SX。默认 `CasadiOptions(block_mode="auto")` 从同一份声明为每个 Block 选择表示，不需要手写 SX 内核：
+
+<<< @/../packages/fly_ruler/examples/core/casadi_blocks.py#block-policy
+
+`overrides` 的键必须是完整、大小写敏感的 **Block 实例路径**，值只能是 `"mx"` 或 `"sx"`。精确覆盖优先于 `block_mode`；不接受 System 路径、通配符或子树继承。合法但被裁切的 Block 可以覆盖，报告标为 `pruned=True`。强制 SX 遇到没有 SX 生成能力的操作会抛出带 Block 路径及 operation 的 `BackendCapabilityError`，不自动退回 MX。
+
+auto 保守地为矩阵乘法（包括 3×3）、线性求解、插值、稀疏乘积及嵌套系统导数等结构选择 MX；不透明回调或无法估计成本的计算也使用 MX。其余白名单运算按各实际求值阶段内去重后的标量运算数累加：不超过内部预算 1024 使用 SX，超过则使用 MX。参数始终是运行期输入，不根据默认零值删除运算。显式 SX 不受该预算拦截。
+
+`model.compilation_report.events` 中的 `casadi_block` 事件给出 `path`、`mode`、`source`、`reason`、`cost`、`budget` 与 `pruned`，`cost=-1` 表示无法静态估计。配置、策略版本和最终决策随 artifact 保存；改变配置不会误命中原缓存，加载后仍能回读决策，加载报告的总编译耗时为零。
+
+这个设置只影响 CasADi 及其派生 C/native。整机、RHS 和共享积分仍以 MX 装配；原来的 `model.sx`、`model.mx`、`function_set.sx/mx` 和各自变量视图的 `build/read/default` 用法保持不变。内部 Block 表示和调用方符号类型是两件事。可运行示例为 `packages/fly_ruler/examples/core/casadi_blocks.py`。
 
 ## 缓存与编译报告
 
@@ -45,6 +60,8 @@ PyTorch 是第四个后端，走同一份 IR 与同一条编译流水线，只�
 
 `prune_unused` 会随数值设置保存并参与编译产物键；`Compiler.convert` 从 CasADi 模型转换时继承原模型的设置。旧 schema 产物不做兼容推断，加载时报错并要求重新编译。
 
+CasADi artifact 额外保存 `ArtifactFile.CASADI_FUNCTION_GRAPH` 指向的 `function_graph.casadi`：四个入口在同一个序列化流中保存，恢复后仍共享 RHS、积分和资源函数。原来的 `continuous.casadi`、`constrain.casadi`、`discrete.casadi`、`flow.casadi` 保留，仍可分别用 `casadi.Function.load(...)` 读取；需要保留跨入口共享关系时使用 `compiler.load(...)`。
+
 模型固定后的重复仿真或部署可以直接加载已保存 artifact，省去声明构建和当前 IR 的缓存定位；开发中需要自动识别声明变化时继续使用 `compile`。JAX 的 artifact 保存生成模块，首次显式 JIT 的 tracing、lowering 和 XLA 编译需另行计时。
 
 ## 依赖裁切与优化报告
@@ -57,7 +74,7 @@ PyTorch 是第四个后端，走同一份 IR 与同一条编译流水线，只�
 
 <<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-5
 
-`model.settings.prune_unused` 是本次编译采用的设置，`model.optimization` 给出只读统计：`enabled` 是切片开关，`entries` 中每项的 `entry`、`total`、`retained` 分别是执行入口及该入口切片前后的表达式根数，`removed_branches` 列出没有被任何入口依赖的完整路径与移除原因。上面片段里，关闭裁切后每个入口的 `retained` 都回到 `total`，`removed_branches` 变空，生成源码也更长——那条探测支路又回到了代码里。
+`model.settings.prune_unused` 是本次编译采用的设置，`model.optimization` 给出只读统计：`enabled` 是切片开关，`entries` 中每项的 `entry`、`total`、`retained` 分别是执行入口及该入口切片前后的表达式根数，`removed_branches` 列出没有被任何入口依赖的完整路径与移除原因。上面片段里，关闭裁切后每个入口的 `retained` 都回到 `total`，`removed_branches` 变空，生成源码中也能看到被恢复的探测支路。源码还包含函数封装与策略报告，字节数不作为实际计算量的判据。
 
 几个容易混淆的点：
 
@@ -76,13 +93,14 @@ PyTorch 是第四个后端，走同一份 IR 与同一条编译流水线，只�
 | 改了声明但结果没变 | 默认 `"reuse"` 按声明内容、编译器设置与后端内容做键；确认改动进了 `System.build()`，或临时用 `"rebuild"` |
 | 想知道这次编译复用了什么 | 读 `model.compilation_report.events`，看 `cache_hit` 事件与各阶段耗时 |
 | 收到 `FlyRuler pruned ...` 警告 | 至少一个执行入口裁掉了未使用表达式根；全局独立死分支列表可能为空。查 `model.optimization.entries` 的 `total` / `retained` 与 `removed_branches`，警告里的入口根数按入口累加，不是后端指令数量 |
-| `compilation_report` 是 `None` | 从磁盘 `load` 回来的模型没有编译过程，报告为空；需要报告就用 `compile` |
+| `compilation_report` 是 `None` | 非 CasADi 的加载模型没有编译过程；CasADi 加载仅恢复 Block 策略事件，不补造耗时 |
 | JAX 策略没生效 | `fr.configure_jax_runtime(...)` 是进程级设置；JAX 默认 float32，FlyRuler 不自动开 x64。需要 float64 时，在首次导入 JAX 前显式设置 `enable_x64=True` |
 | JAX 与高精度参考有差异 | JAX 默认 float32；转成 NumPy float64 不会恢复已舍入精度。参考要求 float64 时，按误差预算显式启用 x64 |
 | 产物目录越积越多 | `artifact_dir` 下按模型与后端分目录；不想要缓存在 spec 里设 `cache_policy="off"` 并指定临时目录 |
 
 ## 这一章用到的 API
 
+- [CasADi Block 策略](/api/core/casadi_options)：`CasadiOptions`
 - [编译器与编译计划](/api/core/compiler/index)：`Compiler`、`CompilerSpec`
 - [编译进度与报告](/api/core/progress)：`CompilationReport`、`CompilationEvent`、`CompilationVerbosity`
 - [后端与目标](/api/core/targets)：`targets.numpy`、`targets.casadi`、`targets.jax`、`targets.torch`、`PythonTarget`、`TorchTarget`

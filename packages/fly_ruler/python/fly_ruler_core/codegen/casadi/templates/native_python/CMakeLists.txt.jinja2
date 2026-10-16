@@ -12,9 +12,12 @@ find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
 list(APPEND CMAKE_PREFIX_PATH "{{ PYBIND11_CMAKE_DIR }}")
 find_package(pybind11 CONFIG REQUIRED)
 
+# 包装层模板头文件较重，先启动它以便与 C 内核编译重叠。
 set(SOURCES
-  combined.c
   wrapper.cpp
+{% for source in C_SOURCES %}
+  {{ source }}
+{% endfor %}
 )
 
 # Platform-specific settings
@@ -37,9 +40,14 @@ else()
   endif()
 endif()
 
-pybind11_add_module({{ MODULE_NAME }} MODULE ${SOURCES})
+pybind11_add_module({{ MODULE_NAME }} MODULE NO_EXTRAS ${SOURCES})
 
 target_include_directories({{ MODULE_NAME }} PRIVATE "{{ CASADI_INCLUDE }}")
+
+# 默认保留独立单元；显式的用户 IPO 配置仍由 CMake 原样采用。
+if(NOT DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+  set_target_properties({{ MODULE_NAME }} PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE)
+endif()
 
 set_target_properties({{ MODULE_NAME }}
   PROPERTIES

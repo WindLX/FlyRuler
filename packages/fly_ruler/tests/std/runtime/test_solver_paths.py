@@ -220,3 +220,39 @@ def test_trim_rejects_invalid_fixed_so3_state(
             model,
             TrimSpec(state_value={"Root.attitude::attitude": value}),
         ).solve()
+
+
+def test_state_mapping_reuses_working_point_jacobian_with_input_dependency():
+    @fr.block
+    def Plant():
+        x = fr.state("x", 1)
+        u = fr.input("u", 1)
+        fr.dynamics({x: u - x})
+        fr.output("y", (1 + u) * x)
+
+    @fr.system
+    def System():
+        u = fr.input("u", 1)
+        b = Plant("plant")
+        u >> b.u
+        fr.export(y=b.y)
+
+    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
+        System.build("Root"), target=fr.targets.casadi
+    )
+    result = LinearizationSolver(
+        model,
+        LinearizationSpec(
+            x_op={"Root.plant::x": [0.4]},
+            u_op={"Root::u": [2.0]},
+            x_keys=["Root.plant::x"],
+            u_keys=["Root::u"],
+            y_keys=["Root::y"],
+            state_mapping={"Root.plant::x": "Root::y"},
+        ),
+    ).solve()
+    np.testing.assert_allclose(result.T, [[3.0]])
+    np.testing.assert_allclose(result.A, [[-1.0]])
+    np.testing.assert_allclose(result.B, [[3.0]])
+    np.testing.assert_allclose(result.C, [[1.0]])
+    np.testing.assert_allclose(result.D, [[0.4]])

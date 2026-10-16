@@ -119,7 +119,7 @@ reason = reason
 ### `BackendProgram`
 
 ```python
-class BackendProgram(source_code: str, runtime_functions: RuntimeFunctions[ArrayT], casadi_functions: CasadiFunctionSet | None = None, flow_nonzero_fn: FlowFn[ArrayT] | None = None, _operator_requirements: tuple[dict[str, object], ...] = ())
+class BackendProgram(source_code: str, runtime_functions: RuntimeFunctions[ArrayT], casadi_functions: CasadiFunctionSet | None = None, flow_nonzero_fn: FlowFn[ArrayT] | None = None, _casadi_block_plan: tuple[dict[str, str | int | float | bool], ...] = (), _operator_requirements: tuple[dict[str, object], ...] = ())
 ```
 
 后端生成器返回的源码与可调用函数集合。
@@ -185,7 +185,7 @@ flow_nonzero_fn: FlowFn[ArrayT] | None = None
 #### `__init__`
 
 ```python
-def __init__(source_code: str, runtime_functions: RuntimeFunctions[ArrayT], casadi_functions: CasadiFunctionSet | None = None, flow_nonzero_fn: FlowFn[ArrayT] | None = None, _operator_requirements: tuple[dict[str, object], ...] = ()) -> None
+def __init__(source_code: str, runtime_functions: RuntimeFunctions[ArrayT], casadi_functions: CasadiFunctionSet | None = None, flow_nonzero_fn: FlowFn[ArrayT] | None = None, _casadi_block_plan: tuple[dict[str, str | int | float | bool], ...] = (), _operator_requirements: tuple[dict[str, object], ...] = ()) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/program.py`

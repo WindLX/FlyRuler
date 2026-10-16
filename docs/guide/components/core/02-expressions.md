@@ -54,6 +54,24 @@ CasADi、JAX 和 PyTorch 都保留这种胞内混合导数。控制器如果使�
 
 使用 JAX 单精度时，cubic 的张量收缩显式采用 `HIGHEST` dot 精度；仍需按实际网格尺度核对一阶和二阶误差。精度由现有 JAX x64 配置或 TorchTarget dtype 选择，不自动改变全局设置。使用当前 cubic 实现需从声明重新编译；加载没有独立语义版本拒绝，字段/形状不兼容时自然报错，旧保存函数也可能继续执行。
 
+## 大表与稀疏矩阵
+
+如果只有部分矩阵位置需要保存系数，用 `fr.resource.sparse_pattern` 声明静态 CSR 结构，再把动态系数和向量交给 `fr.math.sparse_matvec`。例如下方模式仅保存四项，结构中没有出现的位置恒为零；四项系数本身可以随输入、状态或参数变化。
+
+<<< @/../packages/fly_ruler/examples/core/sparse.py#sparse-declaration
+
+`row_ptr` 长度为行数加一，首项为 0、末项为 `nnz`；`columns` 长度为 `nnz`，每行的列索引须严格递增且不重复。`values` 长度必须是 `nnz`，`x` 长度必须是矩阵列数，输出长度是行数，空行输出零。索引属于资源元数据，大数组随现有 assets 保存，不进入动态状态或运行参数。
+
+系数恰为零与结构零不同：显式保存的位置即使当前值为零，也保留相对于该系数的导数。小系数不做阈值截断。模式固定后，改变动态 `values` 和 `x` 无须重编译；改变索引结构需要重新声明。
+
+`values = coefficients(query)` 直接连接到稀疏乘积即可。若 $y=M(q)x$，则 $dy=M(q)dx+M'(q)x\,dq$；查询由状态计算时，其链式导数也保留。CasADi/JAX/Torch 对系数、向量和查询支持可组合 AD，NumPy 提供同一数值求值。下面沿查询坐标求 JVP，不冻结系数：
+
+<<< @/../packages/fly_ruler/examples/core/sparse.py#sparse-ad
+
+CasADi 用 MX 向量和原生稀疏矩阵组织计算，线性表仍只保存原网格节点。例如 26 节点、$N$ 输出只保存 $26N$ 个表值，不复制成 25 个区间的两端。多维表只读取当前胞角点；数学仍是前述多线性插值。相同资源在不同 RK 阶段使用各阶段坐标重新求值，没有跨阶段查询缓存。
+
+运行完整示例：`uv run python packages/fly_ruler/examples/core/sparse.py --output build/sparse`，得到 `value=[0.5, 6.0]` 与 `query_jvp=[1.0, 2.0]`，并保存可重新加载的模型。表示与导数推导见[后端 lowering](/dev/components/core/09-backend-lowering)。
+
 ## 边界与常见坑
 
 | 现象 | 先查什么 |

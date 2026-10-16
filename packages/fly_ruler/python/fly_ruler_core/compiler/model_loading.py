@@ -12,6 +12,7 @@ from ..backends import casadi as casadi_backend
 from ..backends import jax as jax_backend
 from ..backends import numpy as numpy_backend
 from ..payloads import PAYLOADS
+from ..progress import CompilationEvent, CompilationReport
 from ..runtime.backend import CasadiDMArray, JaxArray, NumpyArray, TorchArray
 from ..runtime.batch import BatchModel
 from ..runtime.model import (
@@ -123,6 +124,22 @@ def load_model[ArrayT](
     | CompiledModel[ArrayT]
 ):
     archive = read_model(path)
+    policy_report = (
+        CompilationReport(
+            "compile",
+            archive.name,
+            archive.backend,
+            0.0,
+            tuple(
+                CompilationEvent(
+                    "casadi_block", "completed", message=str(d["path"]), details=d
+                )
+                for d in archive.inspection._casadi_block_plan
+            ),
+        )
+        if archive.inspection._casadi_block_plan
+        else None
+    )
     if isinstance(target, TorchTarget):
         if archive.backend != "torch" or archive.target not in (
             "python",
@@ -204,8 +221,10 @@ def load_model[ArrayT](
                 settings=archive.settings,
                 batch_size=batch,
                 artifact=archive.artifact,
+                compilation_report=policy_report,
             )
         return NativeModel(
+            compilation_report=policy_report,
             functions=functions,
             backend=numpy_backend,
             description=description,
@@ -237,20 +256,13 @@ def load_model[ArrayT](
             )
 
         casadi_functions = restore_casadi_function_set(
-            {
-                role: archive.artifact.file(role)
-                for role in (
-                    ArtifactFile.CONTINUOUS_FUNCTION,
-                    ArtifactFile.CONSTRAIN_FUNCTION,
-                    ArtifactFile.DISCRETE_FUNCTION,
-                    ArtifactFile.FLOW_FUNCTION,
-                )
-            },
+            archive.artifact.files,
             casadi_default_p,
         )
         return CasadiModel(
             functions=casadi_functions.numeric,
             function_set=casadi_functions,
+            compilation_report=policy_report,
             backend=casadi_backend,
             description=description,
             inspect=archive.inspection,

@@ -1,4 +1,4 @@
-"""把类型化 FlyRuler 表达式降低为 CasADi SX 源码表达式。
+"""把类型化 FlyRuler 表达式降低为 CasADi SX/MX 源码表达式。
 
 CasADi 刻意与 NumPy/JAX lowerer 分开：它的矩阵按列主序存储，拼接使用
 `vertcat`/`horzcat`，归约 API 更小，符号条件也不能当作 Python 布尔值求值。
@@ -31,8 +31,22 @@ class CasADiExpressionLowerer:
 
     alias = "ca"
     """生成源码里 CasADi 使用的固定别名。"""
-    imports = "import casadi as ca"
-    """生成模块需要的导入行。"""
+
+    @property
+    def imports(self) -> str:
+        """生成所需导入及按静态形状共享的 MX 线性求解器。"""
+        lines = ["import casadi as ca"]
+        if self.linear_solvers:
+            lines.append(
+                "from fly_ruler_core.codegen.casadi.linalg import "
+                "build_linear_solver as _linear_solver"
+            )
+            lines.extend(
+                f"_SOLVE_{size}_{n_rhs} = _linear_solver({size}, {n_rhs})"
+                for size, n_rhs in sorted(self.linear_solvers)
+            )
+        return "\n".join(lines)
+
     norm_function = "norm_2"
     """默认范数函数名。"""
     array_function = "vertcat"
@@ -69,6 +83,7 @@ class CasADiExpressionLowerer:
     def __init__(self) -> None:
         """准备每次生成器独占的资源几何索引；不缓存运行期查询。"""
         self.cubic_axes: dict[str, tuple[str, tuple[str, ...]]] = {}
+        self.linear_solvers: set[tuple[int, int]] = set()
 
     def literal(self, value: object) -> str:
         """把 Python 字面量降为 CasADi 源码，不导入 CasADi。
@@ -82,7 +97,7 @@ class CasADiExpressionLowerer:
         if isinstance(value, bool | int | str):
             return repr(value)
         if isinstance(value, float):
-            return f"ca.SX({value!r})"
+            return f"ca.DM({value!r})"
         if isinstance(value, np.ndarray):
             value = value.tolist()
         return f"ca.DM({value!r})"
@@ -390,14 +405,19 @@ class CasADiExpressionLowerer:
                 val = node_args[0].value
                 if val is not None:
                     return self.literal(val)
-            return f"{self._alias}.SX(0.0)"
+            return f"{self._alias}.DM(0.0)"
 
         # -- 具有特殊语法的内置运算 ---
         if op in self._BUILTIN_OPS:
             args_lowered = [lower(a, var_env) for a in (node.args or [])]
             tmpl = self._BUILTIN_OPS[op]
             if op == "matmul":
-                return tmpl.format(self._alias, *args_lowered)
+                # FlyRuler 的扁平 ABI 为行主序。用 (B.T @ A.T).T 消除
+                # 参数恢复时的整矩阵转置，保留零拷贝 reshape 和矩阵乘法。
+                return (
+                    f"ca.mtimes(ca.transpose({args_lowered[1]}), "
+                    f"ca.transpose({args_lowered[0]})).T"
+                )
             return tmpl.format(*args_lowered)
 
         # --- pow（幂）---
@@ -487,6 +507,27 @@ class CasADiExpressionLowerer:
             return f"_CALLS[{key!r}]({arguments})"
 
         # --- resource_call（资源调用）---
+        if op in ("solve", "inv"):
+            operands = node.args or []
+            shape = operands[0].dim or operands[0].shape or [1]
+            size = shape[0]
+            if op == "solve":
+                rhs_shape = operands[1].dim or operands[1].shape or [1]
+                n_rhs = rhs_shape[1] if len(rhs_shape) == 2 else 1
+                rhs = lower(operands[1], var_env)
+            else:
+                n_rhs = size
+                rhs = f"ca.DM.eye({size})"
+            self.linear_solvers.add((size, n_rhs))
+            return f"_SOLVE_{size}_{n_rhs}({lower(operands[0], var_env)}, {rhs})"
+
+        if op == "sparse_matvec":
+            resource = (node.kwargs or {}).get("resource")
+            if resource is None or resource.kind != "resource":
+                raise ValueError("sparse_matvec requires a sparse pattern resource")
+            sparse_args = [lower(a, var_env) for a in node.args or []]
+            return f"_RESOURCES[{resource.path!r}]({', '.join(sparse_args)})"
+
         if op == "resource_call":
             resource_node = (node.kwargs or {}).get("resource")
             if resource_node is None or resource_node.kind != "resource":
@@ -527,7 +568,7 @@ class CasADiExpressionLowerer:
                     f"{self._alias}.vertcat({args_lowered[0]})", "(-1, 1)"
                 )
             if op == "scalar":
-                return f"{self._alias}.SX({args_lowered[0]})"
+                return f"{self._alias}.DM({args_lowered[0]})"
             if op == "flatten":
                 return self.flatten_storage(args_lowered[0])
             if op == "concatenate":

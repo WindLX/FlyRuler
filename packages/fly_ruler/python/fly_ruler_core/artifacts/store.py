@@ -31,6 +31,7 @@ from .. import _core
 from .._core import PyCompiledPlan, PyIrBuilder
 from ..artifacts import Artifact, ArtifactFile, ArtifactKind
 from ..basic import SO3Integrator
+from ..casadi_options import CasadiOptions
 from ..ops import _fingerprint
 from ..payloads import PAYLOADS
 
@@ -65,6 +66,7 @@ class ProgramArtifactSpec:
     """FlyRuler 依赖裁切策略。"""
     backend_options: dict[str, str] = field(default_factory=dict)
     """模型级设备与精度等后端配置。"""
+    casadi: CasadiOptions = field(default_factory=CasadiOptions)
 
 
 @dataclass(frozen=True)
@@ -454,7 +456,7 @@ class _ArtifactStore:
         backend_paths = (
             tuple(sorted((codegen_dir / "python").rglob("*.py")))
             + tuple(sorted((codegen_dir / "python" / "templates").rglob("*.jinja2")))
-            + (codegen_dir / "resources.py",)
+            + (codegen_dir / "resources.py", codegen_dir / "sparse.py")
         )
         if spec.backend == "torch":
             backend_paths += (codegen_dir.parent / "runtime" / "torch.py",)
@@ -463,6 +465,9 @@ class _ArtifactStore:
         if spec.backend == "casadi":
             backend_paths += (
                 codegen_dir / "casadi" / "functions.py",
+                codegen_dir / "casadi" / "linalg.py",
+                codegen_dir / "casadi" / "blocks.py",
+                codegen_dir.parent / "casadi_options.py",
                 codegen_dir / "casadi" / "resources.py",
             )
         distribution = {
@@ -481,6 +486,11 @@ class _ArtifactStore:
                 "backend": spec.backend,
                 **({"operators": operator_identity} if operator_identity else {}),
                 "backend_options": spec.backend_options,
+                **(
+                    {"casadi_options": spec.casadi._metadata()}
+                    if spec.backend == "casadi"
+                    else {}
+                ),
                 "backend_library": (
                     importlib.metadata.version(distribution)
                     if distribution is not None
@@ -539,6 +549,7 @@ class _ArtifactStore:
         spec: ProgramArtifactSpec,
         extra_files: Mapping[ArtifactFile, Path] | None = None,
         operator_requirements: tuple[dict[str, object], ...] = (),
+        casadi_block_plan: tuple[dict[str, str | int | float | bool], ...] = (),
     ) -> Artifact:
         """按依赖顺序发布 system、plan 与 backend 三层 artifact。
 
@@ -693,8 +704,14 @@ class _ArtifactStore:
                     if operator_requirements
                     else {}
                 ),
+                "casadi_blocks": list(casadi_block_plan),
                 "backend": spec.backend,
                 "backend_options": spec.backend_options,
+                **(
+                    {"casadi_options": spec.casadi._metadata()}
+                    if spec.backend == "casadi"
+                    else {}
+                ),
                 "backend_library": (
                     importlib.metadata.version(distribution)
                     if distribution is not None

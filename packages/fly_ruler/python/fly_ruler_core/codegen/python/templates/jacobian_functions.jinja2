@@ -92,7 +92,7 @@ def _block_{{ safe_name }}{{ suffix }}__phase2(x, xd, p, u, t, _RESOURCES):
     ))
 {% endif %}
 {% elif backend == "casadi" %}
-    _diff_flat = ca.SX.sym("{{ safe_name }}_diff", {{ wrt_tangent_size }})
+    _diff_flat = ca.MX.sym("{{ safe_name }}_diff", {{ wrt_tangent_size }})
 {% if wrt_manifold == "SO3" %}
     _delta = _diff_flat
 {% else %}
@@ -115,7 +115,7 @@ def _block_{{ safe_name }}{{ suffix }}__phase2(x, xd, p, u, t, _RESOURCES):
 {% elif output_representation == "Quaternion" %}
     _q = ca.reshape(_output_nominal, 4, 1)
     _projection = 2.0 * ca.horzcat(
-        -_q[1:4], _q[0] * ca.SX.eye(3) - _so3_skew(_q[1:4])
+        -_q[1:4], _q[0] * ca.DM.eye(3) - _so3_skew(_q[1:4])
     )
     result["value"] = ca.mtimes(_projection, _ambient_jacobian)
 {% elif output_representation == "RotationMatrix" %}

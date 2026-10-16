@@ -4,7 +4,7 @@
 
 - 矩阵乘用 ``ca.mtimes``，展平用 ``ca.vec``，拼接用 ``ca.vertcat``。
 - ``ca.reshape`` 接收拆开的行列参数；``ca.DM.zeros`` 接收整数维度。
-- 标量字面量写成 ``ca.SX(1.0)``。
+- 标量字面量写成 ``ca.DM(1.0)``。
 
 Note:
     运行方式：``just test-python-core``。
@@ -224,7 +224,7 @@ class TestCasADiExpressionLowering:
         assert "ca.reshape" in src
 
     def test_scalar_literal_uses_sx(self):
-        """CasADi scalar literals → ca.SX(value)."""
+        """CasADi scalar literals → ca.DM(value)."""
 
         @fr.block
         def B():
@@ -236,7 +236,7 @@ class TestCasADiExpressionLowering:
             fr.export(y=b.y)
 
         src = _compile_casadi(S.build("S"))
-        assert "ca.SX" in src, f"CasADi scalars must use ca.SX, got:\n{src}"
+        assert "ca.DM" in src, f"CasADi scalars must use ca.DM, got:\n{src}"
 
     def test_const_output_is_casadi_literal(self):
         @fr.block

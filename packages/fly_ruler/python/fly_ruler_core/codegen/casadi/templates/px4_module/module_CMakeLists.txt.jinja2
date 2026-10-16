@@ -5,10 +5,16 @@ px4_add_module(
     SRCS
         {{ MODULE_NAME }}.cpp
         flyruler_model.cpp
-        generated/combined.c
+{% for source in C_SOURCES %}
+        generated/{{ source }}
+{% endfor %}
     INCLUDES
         .
         generated
         third_party/casadi/include
     EXTERNAL
 )
+
+if(NOT DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+  set_target_properties(modules__{{ MODULE_NAME }} PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE)
+endif()

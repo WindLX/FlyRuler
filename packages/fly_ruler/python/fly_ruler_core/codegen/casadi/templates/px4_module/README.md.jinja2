@@ -23,3 +23,10 @@ The generated module is `modules__{{ MODULE_NAME }}` and exports:
 ```
 
 The module intentionally does not choose a uORB controller interface for you. Edit `src/modules/{{ MODULE_NAME }}/{{ MODULE_NAME }}.cpp` and connect the generated `FlyRulerModel` step function to the PX4 topics appropriate for your controller level.
+
+## Generated C sources
+
+`generated/units/plan.json` lists the computation and data units compiled by CMake.
+Shared kernels and read-only tables have one definition; mutable work arrays remain owned by each model instance.
+Cross-unit IPO is disabled by default. `generated/combined.c` remains a single-unit entry; do not compile it together with the individual units.
+`generated/c_units.zip` contains the complete unit source tree and internal header.

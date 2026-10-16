@@ -30,17 +30,13 @@ def build_linear_interpolant(
         SX-compatible function preserving all cell-local mixed derivatives.
         Internal knots select the right cell; outer cells extrapolate.
     """
-    point = ca.SX.sym(name + "_point", len(grids))
-    indices: list[ca.SX] = []
-    fractions: list[ca.SX] = []
+    point = ca.MX.sym(name + "_point", len(grids))
+    indices: list[ca.MX] = []
+    fractions: list[ca.MX] = []
     strides: list[int] = []
-    cell_strides: list[int] = []
     size = 1
-    cell_size = 1
     for axis, grid in enumerate(grids):
-        # This 1-D table maps physical coordinates to fractional knot indices.
-        # Its piecewise-constant first derivative and zero cell-local higher
-        # derivatives are exactly the intended semantics, including extrapolation.
+        # 仅一维坐标变换交给插件；多维混合 AD 来自下方权重乘积。
         coordinate = ca.interpolant(
             f"{name}_axis_{axis}",
             "linear",
@@ -52,58 +48,34 @@ def build_linear_interpolant(
         fractions.append(coordinate - index)
         strides.append(size)
         size *= len(grid)
-        cell_strides.append(cell_size)
-        cell_size *= len(grid) - 1
 
-    # Keep the corners of each cell together: one vector gather per call,
-    # rather than 2**ndim scalar table calls. This expands constant storage,
-    # not the symbolic graph into an expression for every cell.
+    # 原节点 × 通道交错存储，绝不预复制所有胞的角点。
+    # 每次只读取当前胞的 2**D 个节点向量；MX 保留通道循环。
+    gather = ca.interpolant(
+        name + "_nodes",
+        "linear",
+        [list(range(size))],
+        np.asarray(columns, dtype=float).T.reshape(-1).tolist(),
+        {"lookup_mode": ["exact"]},
+    )
     offsets = [
         sum(stride for axis, stride in enumerate(strides) if (corner >> axis) & 1)
         for corner in range(1 << len(grids))
     ]
-    corner_values: list[float] = []
-    for cell in range(cell_size):
-        base = sum(
-            ((cell // cell_stride) % (len(grid) - 1)) * stride
-            for grid, stride, cell_stride in zip(
-                grids, strides, cell_strides, strict=True
+    base = sum((i * s for i, s in zip(indices, strides, strict=True)), ca.MX(0))
+    corners = gather.map(len(offsets))(base + ca.DM(offsets).T)
+    result = sum(
+        (
+            corners[:, corner]
+            * prod(
+                fraction if (corner >> axis) & 1 else 1 - fraction
+                for axis, fraction in enumerate(fractions)
             )
-        )
-        corner_values.extend(
-            float(values[base + offset]) for offset in offsets for values in columns
-        )
-    if cell_size == 1:
-        # CasADi requires two nodes even when the gather is a constant function.
-        corner_values *= 2
-    gather = ca.interpolant(
-        name + "_corners",
-        "linear",
-        [list(range(max(2, cell_size)))],
-        corner_values,
-        {"lookup_mode": ["exact"]},
+            for corner in range(len(offsets))
+        ),
+        ca.MX.zeros(len(columns), 1),
     )
-    cell_index = sum(
-        index * stride for index, stride in zip(indices, cell_strides, strict=True)
-    )
-    corners = gather(cell_index)
-    weights = [
-        prod(
-            fraction if (corner >> axis) & 1 else 1 - fraction
-            for axis, fraction in enumerate(fractions)
-        )
-        for corner in range(1 << len(grids))
-    ]
-    result = ca.vertcat(
-        *[
-            sum(
-                corners[corner * len(columns) + output] * weight
-                for corner, weight in enumerate(weights)
-            )
-            for output in range(len(columns))
-        ]
-    )
-    return ca.Function(name, [point], [result])
+    return ca.Function(name, [point], [result], {"never_inline": True, "ad_weight": 0})
 
 
 def build_cubic_interpolant(

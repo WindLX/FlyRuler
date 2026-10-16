@@ -233,8 +233,6 @@ class LinearizationSolver:
                 B0_num,
                 C0_num,
                 D0_num,
-                x_op_flat,
-                u_op_flat,
             )
             used_transform = True
 
@@ -294,30 +292,12 @@ class LinearizationSolver:
         parts = [sym[int(slices[k].start) : int(slices[k].stop)] for k in keys]
         return cast(ca.SX, ca.vertcat(*parts)) if parts else cast(ca.SX, ca.SX.zeros(0))
 
-    def _get_y_sym(self, x_sym: ca.SX) -> ca.SX:
-        """符号化求值 y = h(x, u_op)。"""
-        u_sym = ca.SX.sym("u", self.nu_full)  # type: ignore
-        n_xd = self.model.n_xd
-        t_sym = ca.SX.zeros(1)  # type: ignore
-        xd_fixed_sym = ca.SX.zeros(n_xd)  # type: ignore
-        p_flat = self._build_param_vec()
-        result = self.model.sx.continuous_fn(
-            t_sym,
-            x_sym,
-            xd_fixed_sym,
-            u_sym,
-            p_flat,  # type: ignore
-        )
-        return ca.vec(result.y)
-
     def _apply_state_mapping(
         self,
         A0: NumpyArray,
         B0: NumpyArray,
         C0: NumpyArray,
         D0: NumpyArray,
-        x_op: NumpyArray,
-        u_op: NumpyArray,
     ) -> tuple[NumpyArray, NumpyArray, NumpyArray, NumpyArray, NumpyArray]:
         """后处理相似变换：用选定的 y 替换指定 x。"""
         nx = self.nx
@@ -362,23 +342,10 @@ class LinearizationSolver:
         for i in kept_rows:
             T[i, i] = 1.0
 
-        # compute C_sub = d(y_mapped)/d(x) numerically
-        x_sym = ca.SX.sym("x", nx)  # type: ignore
-        x_slices = _build_slices(self.model.x.keys, self._x_sizes)
-        y_slices = _build_slices(self.model.y.keys, self._y_sizes)
-        x_full_sym = self._slice_symbol(x_sym, x_slices, self.x_keys)
-        y_full = self._get_y_sym(x_full_sym)
-        y_sel = self._slice_symbol(y_full, y_slices, self.y_keys)
-
-        C_sub_func = ca.Function(
-            "C_sub_jac",
-            [x_sym, ca.SX()],
-            [ca.jacobian(y_sel, x_sym)],
-        )
-        C_sub_mat = self.model.to_numpy(C_sub_func(x_op, u_op))  # type: ignore
-
+        # C0 已在同一工作点、完整输入/参数和所选状态上求值。
+        # 直接复用其行，避免另建遗漏 u 的符号图，也避免重复求导。
         for new_row, (_, _, _, y_idx) in replaced_rows.items():
-            T[new_row, :] = C_sub_mat[y_idx, :]
+            T[new_row, :] = C0[y_idx, :]
 
         # transform
         T_inv = np.linalg.inv(T)

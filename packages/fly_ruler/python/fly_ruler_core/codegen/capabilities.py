@@ -63,6 +63,7 @@ _DECLARED_OPERATIONS = frozenset(
         "logic_not",
         "logic_or",
         "matmul",
+        "sparse_matvec",
         "matrix",
         "max",
         "max_reduce",

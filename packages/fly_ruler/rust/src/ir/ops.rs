@@ -51,6 +51,12 @@ pub static OP_REGISTRY: LazyLock<OpRegistry> = LazyLock::new(|| {
             backend_name: None,
             arity: (0, None),
         },
+        OpSpec {
+            name: "sparse_matvec",
+            lowering: LoweringKind::Builtin,
+            backend_name: None,
+            arity: (2, Some(2)),
+        },
         // ---- Builtins ----
         OpSpec {
             name: "const",

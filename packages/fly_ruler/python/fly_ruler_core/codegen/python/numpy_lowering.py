@@ -540,6 +540,13 @@ class NumPyLikeExpressionLowerer:
             return f"_CALLS[{key!r}]({arguments})"
 
         # --- resource_call（资源调用）---
+        if op == "sparse_matvec":
+            resource = (node.kwargs or {}).get("resource")
+            if resource is None or resource.kind != "resource":
+                raise ValueError("sparse_matvec requires a sparse pattern resource")
+            args = [lower(a, var_env) for a in node.args or []]
+            return f"_RESOURCES[{resource.path!r}]({', '.join(args)})"
+
         if op == "resource_call":
             resource_node = (node.kwargs or {}).get("resource")
             if resource_node is None or resource_node.kind != "resource":

@@ -294,7 +294,7 @@ def lower_cubic_program(
     if not any(data.get("method") == "cubic" for data in resources.values()):
         return canonical
     generator: _PythonModuleGenerator[CasadiDMArray] = _PythonModuleGenerator(
-        "casadi", cubic_implementation="fused"
+        "casadi", cubic_implementation="fused", casadi=settings.casadi
     )
     program = generator.compile(
         plan,

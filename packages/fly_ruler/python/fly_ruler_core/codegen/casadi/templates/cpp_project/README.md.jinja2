@@ -6,7 +6,7 @@ Generated FlyRuler C++ project.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+cmake --build build --parallel 2
 ./build/{{ PROJECT_NAME }}_smoke
 ```
 
@@ -15,3 +15,10 @@ cmake --build build
 Use `FlyRulerModel` from `include/flyruler_model.hpp`.
 
 The generated wrapper exposes `continuous`, `constrain`, and `discrete` functions with flat vector pointers. Vector layout is described in `model_info.json` and the FlyRuler generated layout markdown when available.
+
+## Generated C sources
+
+`generated/units/plan.json` lists the computation and data units compiled by CMake.
+Shared kernels and read-only tables have one definition; mutable work arrays remain owned by each model instance.
+Cross-unit IPO is disabled by default. `generated/combined.c` remains a single-unit entry; do not compile it together with the individual units.
+`generated/c_units.zip` contains the complete unit source tree and internal header.

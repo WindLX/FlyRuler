@@ -19,6 +19,7 @@ from ._core import (
 )
 from .api import (
     BlockDefinition,
+    SparsePattern,
     SystemDefinition,
     block,
     connect,
@@ -41,6 +42,7 @@ from .api.resource_namespace import resource
 from .artifacts import Artifact, ArtifactCachePolicy, ArtifactFile
 from .backend_spec import Backend
 from .basic import Dimension, DType, ManifoldType, SO3Integrator, SO3Representation
+from .casadi_options import CasadiOptions
 from .compilation import (
     BuildBudgetError,
     BuildLimits,
@@ -74,6 +76,7 @@ from .runtime import (
 __all__ = [
     # 类型别名
     "Dimension",
+    "SparsePattern",
     "DType",
     "ManifoldType",
     "SO3Representation",
@@ -83,6 +86,7 @@ __all__ = [
     "BuildLimits",
     "build_limits",
     "CompilerSpec",
+    "CasadiOptions",
     "Compiler",
     "CompiledModel",
     "FlowFn",

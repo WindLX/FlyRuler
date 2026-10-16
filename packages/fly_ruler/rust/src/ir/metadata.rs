@@ -256,6 +256,39 @@ impl Inference {
                     })
                 }),
             "matmul" => self.infer_matmul(op, args).map(Some),
+            "sparse_matvec" => {
+                let values = self.required_meta(op, args.first(), "values")?;
+                let x = self.required_meta(op, args.get(1), "x")?;
+                let nnz = literal_integer(op, kwargs.get("nnz"), "nnz")?;
+                let columns = literal_integer(op, kwargs.get("n_cols"), "n_cols")?;
+                let rows = literal_integer(op, kwargs.get("n_rows"), "n_rows")?;
+                if !matches!(
+                    kwargs.get("resource"),
+                    Some(ExprNode::Resource {
+                        resource_kind: super::kind::ResourceKind::SparsePattern,
+                        ..
+                    })
+                ) {
+                    return Err(MetadataError::new(op, "requires a sparse_pattern resource"));
+                }
+                let vector_matches = |dim: Dimension, n: usize| {
+                    matches!(dim, Dimension::Vector(k) if k == n)
+                        || (n == 1 && dim == Dimension::Scalar())
+                };
+                if !vector_matches(values.dim, nnz) || !vector_matches(x.dim, columns) {
+                    return Err(MetadataError::new(
+                        op,
+                        format!(
+                            "requires values[{nnz}] and x[{columns}], got {:?} and {:?}",
+                            values.dim, x.dim
+                        ),
+                    ));
+                }
+                Ok(Some(ExprMetadata {
+                    dim: Dimension::Vector(rows),
+                    dtype: DType::Float,
+                }))
+            }
             "solve" => self.infer_solve(op, args).map(Some),
             "dot" | "norm" | "smooth_norm" | "det" => Ok(Some(ExprMetadata {
                 dim: Dimension::Scalar(),
@@ -877,6 +910,41 @@ fn slice_len(op: &str, len: usize, item: &IndexItem) -> Result<usize, MetadataEr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sparse_matvec_validates_dynamic_input_shapes() {
+        let literal = |n| ExprNode::Literal {
+            value: serde_json::json!(n),
+            shape: Dimension::Scalar(),
+            dtype: DType::Float,
+        };
+        let mut kwargs = HashMap::from([
+            ("nnz".to_string(), literal(5)),
+            ("n_cols".to_string(), literal(3)),
+            ("n_rows".to_string(), literal(4)),
+            (
+                "resource".to_string(),
+                ExprNode::Resource {
+                    path: "Root::pattern".into(),
+                    name: "pattern".into(),
+                    resource_kind: super::super::kind::ResourceKind::SparsePattern,
+                    output_dim: Some(Dimension::Vector(4)),
+                },
+            ),
+        ]);
+        let vector = |n| ExprNode::Literal {
+            value: serde_json::json!(vec![0.0; n]),
+            shape: Dimension::Vector(n),
+            dtype: DType::Float,
+        };
+        let valid = infer_operation_meta("sparse_matvec", &[vector(5), vector(3)], &kwargs)
+            .expect("valid sparse product")
+            .expect("metadata");
+        assert_eq!(valid.dim, Dimension::Vector(4));
+        assert!(infer_operation_meta("sparse_matvec", &[vector(4), vector(3)], &kwargs).is_err());
+        kwargs.remove("resource");
+        assert!(infer_operation_meta("sparse_matvec", &[vector(5), vector(3)], &kwargs).is_err());
+    }
 
     #[test]
     fn time_builtin_infers_float_scalar() {

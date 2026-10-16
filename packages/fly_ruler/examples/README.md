@@ -37,6 +37,7 @@
 | 数学 | [core/math_logic.py](core/math_logic.py) | 符号比较、逻辑与条件选择 |
 | 数学 | [core/math_linear_algebra.py](core/math_linear_algebra.py) | 矩阵运算、归约与线性求解 |
 | 资源 | [core/resources.py](core/resources.py) | 一维/二维插值、向量输出及运行包搬迁 |
+| 稀疏 | [core/sparse.py](core/sparse.py) | 静态 CSR、动态插值系数、查询 JVP 与保存加载 |
 | 编译 | [core/compile.py](core/compile.py) | 三后端、缓存、进度及保存恢复 |
 | 编译 | [core/compilation_resources.py](core/compilation_resources.py) | 声明预算与编译阶段诊断 |
 | 运行 | [core/runtime.py](core/runtime.py) | 变量视图、具名返回和 CasADi DM/SX/MX |
@@ -59,3 +60,5 @@ JAX 示例运行 CPU x64；原生/C++ 构建需要本机 C/C++ 工具链，PX4 �
 ## 验证
 
 在包目录运行 `just test-examples`，各脚本在独立临时工作目录执行并自动清理产物。只查看某个脚本的参数，使用该脚本的 `--help`。
+
+`core/casadi_blocks.py` 演示默认 auto、精确 Block 覆盖、SX/MX 调用方和策略报告恢复。

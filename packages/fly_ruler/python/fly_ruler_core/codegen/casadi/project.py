@@ -38,6 +38,7 @@ def codegen_project(
     output_dir: Path,
     *,
     operator_requirements: tuple[dict[str, object], ...] = (),
+    casadi_block_plan: tuple[dict[str, str | int | float | bool], ...] = (),
     overwrite: bool,
     artifact_dir: Path,
     plan: PyCompiledPlan,
@@ -134,6 +135,7 @@ def codegen_project(
             "integrator": settings.integrator,
             "so3_integrator": settings.so3_integrator,
             "prune_unused": settings.prune_unused,
+            "casadi_options": settings.casadi._metadata(),
         },
         tuple(sorted(_TEMPLATE_DIR.rglob("*.jinja2")))
         + tuple(sorted(_TEMPLATE_DIR.parent.glob("*.py"))),
@@ -207,25 +209,21 @@ def codegen_project(
                 },
             )
             started = perf_counter()
-            generator = ca.CodeGenerator(
-                "combined.c",
-                {
-                    "with_header": True,
-                    "with_mem": True,
-                    "main": False,
-                    # 除非设置 force_canonical，否则 CasADi 3.8 会拒绝 with_mem。
-                    "force_canonical": True,
-                },
-            )
-            generator.add(continuous)
-            generator.add(constrain)
-            generator.add(discrete)
-            generator.generate(f"{cached_project}/")
+            from .units import emit_c_units
+
+            unit_plan = emit_c_units([continuous, constrain, discrete], cached_project)
             reporter.event(
                 "casadi_c",
                 "completed",
                 elapsed_seconds=perf_counter() - started,
-                details={"bytes": (cached_project / "combined.c").stat().st_size},
+                details={
+                    "bytes": sum(
+                        (cached_project / path).stat().st_size
+                        for path in unit_plan.sources
+                    )
+                    + (cached_project / "units" / "model_internal.h").stat().st_size,
+                    "compilation_units": len(unit_plan.sources),
+                },
             )
 
             # CasADi 的 *_work 函数会报告全部四类工作区尺寸。
@@ -233,7 +231,8 @@ def codegen_project(
             # 调用所需的指针暂存槽，它们并不只是 n_in/n_out 的别名。
             # 包装层持有全部定长数组，
             # 因此单次模型步进不会分配内存。
-            values: dict[str, str | int] = {
+            values: dict[str, object] = {
+                "C_SOURCES": unit_plan.sources,
                 "PROJECT_NAME": project_name,
                 "MODULE_NAME": module_name,
                 "N_X": spaces["x"].total_size,
@@ -243,21 +242,23 @@ def codegen_project(
                 "N_P": spaces["p"].total_size,
                 "N_Y": spaces["y"].total_size,
                 "N_E": spaces["effects"].total_size,
-                "CONT_ARG": int(continuous.sz_arg()),
-                "CONT_RES": int(continuous.sz_res()),
-                "CONT_IW": max(1, int(continuous.sz_iw())),
-                "CONT_W": max(1, int(continuous.sz_w())),
-                "CONSTRAIN_ARG": int(constrain.sz_arg()),
-                "CONSTRAIN_RES": int(constrain.sz_res()),
-                "CONSTRAIN_IW": max(1, int(constrain.sz_iw())),
-                "CONSTRAIN_W": max(1, int(constrain.sz_w())),
-                "DISC_ARG": int(discrete.sz_arg()),
-                "DISC_RES": int(discrete.sz_res()),
-                "DISC_IW": max(1, int(discrete.sz_iw())),
-                "DISC_W": max(1, int(discrete.sz_w())),
+                "CONT_ARG": unit_plan.workspaces[continuous.name()][0],
+                "CONT_RES": unit_plan.workspaces[continuous.name()][1],
+                "CONT_IW": max(1, unit_plan.workspaces[continuous.name()][2]),
+                "CONT_W": max(1, unit_plan.workspaces[continuous.name()][3]),
+                "CONSTRAIN_ARG": unit_plan.workspaces[constrain.name()][0],
+                "CONSTRAIN_RES": unit_plan.workspaces[constrain.name()][1],
+                "CONSTRAIN_IW": max(1, unit_plan.workspaces[constrain.name()][2]),
+                "CONSTRAIN_W": max(1, unit_plan.workspaces[constrain.name()][3]),
+                "DISC_ARG": unit_plan.workspaces[discrete.name()][0],
+                "DISC_RES": unit_plan.workspaces[discrete.name()][1],
+                "DISC_IW": max(1, unit_plan.workspaces[discrete.name()][2]),
+                "DISC_W": max(1, unit_plan.workspaces[discrete.name()][3]),
                 "OUTPUT_DIR": str(output_dir),
             }
-            model_info: dict[str, str | int | float | None] = {
+            model_info: dict[str, object] = {
+                "casadi_options": settings.casadi._metadata(),
+                "casadi_blocks": list(casadi_block_plan),
                 "target": project_target,
                 "prune_unused": settings.prune_unused,
                 "dt": settings.dt,
@@ -299,6 +300,10 @@ def codegen_project(
                 metadata_dir.mkdir(parents=True, exist_ok=True)
                 shutil.move(cached_project / "combined.c", generated_dir / "combined.c")
                 shutil.move(cached_project / "combined.h", generated_dir / "combined.h")
+                shutil.move(cached_project / "units", generated_dir / "units")
+                shutil.move(
+                    cached_project / "c_units.zip", generated_dir / "c_units.zip"
+                )
                 shutil.copytree(
                     casadi_headers,
                     cached_project / "third_party" / "casadi" / "include" / "casadi",
@@ -333,6 +338,10 @@ def codegen_project(
                 metadata_dir.mkdir(parents=True, exist_ok=True)
                 shutil.move(cached_project / "combined.c", generated_dir / "combined.c")
                 shutil.move(cached_project / "combined.h", generated_dir / "combined.h")
+                shutil.move(cached_project / "units", generated_dir / "units")
+                shutil.move(
+                    cached_project / "c_units.zip", generated_dir / "c_units.zip"
+                )
                 shutil.copytree(
                     casadi_headers,
                     module_dir / "third_party" / "casadi" / "include" / "casadi",
@@ -412,6 +421,9 @@ def codegen_project(
                     / "model_info.json",
                     ArtifactFile.README: cached_project / "README.md",
                 }
+            published_files[ArtifactFile.GENERATED_C_UNITS] = (
+                generated_dir / "c_units.zip"
+            )
             started = perf_counter()
             if cache_policy != "off":
                 artifact = store.publish(
@@ -423,6 +435,8 @@ def codegen_project(
                         "project_name": project_name,
                         "module_name": module_name,
                         "build_hint": build_hint,
+                        "casadi_options": settings.casadi._metadata(),
+                        "casadi_blocks": list(casadi_block_plan),
                         "prune_unused": settings.prune_unused,
                         **(
                             {"operators": list(operator_requirements)}
@@ -456,6 +470,14 @@ def codegen_project(
     started = perf_counter()
     with staged_output(output_dir, overwrite=overwrite) as staged:
         shutil.copytree(cached_project, staged, dirs_exist_ok=True)
+        from .units import restore_c_units
+
+        generated = (
+            staged / "generated"
+            if project_target == "cpp_project"
+            else staged / "src" / "modules" / module_name / "generated"
+        )
+        restore_c_units(generated / "c_units.zip", generated)
     exported_files = sum(1 for path in output_dir.rglob("*") if path.is_file())
     reporter.event(
         "export",

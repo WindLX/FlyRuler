@@ -9,6 +9,7 @@ inspect 元信息、restored native x_next，以及批量视图与批量执行�
 from __future__ import annotations
 
 import argparse
+import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -63,11 +64,10 @@ def run(output: Path) -> None:
 
     # #region 05-codegen-1
     # NativeTarget 走 C++ 扩展路径，Release 用于得到优化后的单样本算子。
-    # 构建并发和详细日志作用于 CMake；关闭 LTO 以缩短这个教学扩展的链接时间。
+    # 构建并发作用于多个 C 运算单元和包装层；默认不启用跨单元 LTO。
     native_build = fr.targets.NativeBuildOptions(
         parallel_jobs=2,
         verbose=True,
-        cmake_defines={"CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF"},
     )
     native_target = fr.targets.NativeTarget(build_type="Release", build=native_build)
     scalar = compiler.convert(model, target=native_target)
@@ -95,6 +95,13 @@ def run(output: Path) -> None:
         f"y={scalar_result.y}; runtime_files={scalar.inspect.runtime_files}"
     )
     if scalar.artifact is not None:
+        # #region c-units
+        # 源码归档包含精确的源清单、内部头文件和单份只读表；不是运行期依赖。
+        archive = scalar.artifact.file(fr.ArtifactFile.GENERATED_C_UNITS)
+        with zipfile.ZipFile(archive) as bundle:
+            print("C 编译单元：", bundle.namelist())
+            assert "units/plan.json" in bundle.namelist()
+        # #endregion c-units
         # inspect 读取落盘元信息，load 再从磁盘恢复一个可执行的 native 模型。
         info = compiler.inspect(scalar.artifact.path)
         print(

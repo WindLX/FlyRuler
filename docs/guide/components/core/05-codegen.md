@@ -36,13 +36,27 @@ native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
 
 `cmake_defines` 的键是裸变量名，值是字符串，逐项作为独立的 `-D变量=值` 参数传给 CMake；flags 内的空格会保留。显式设置优先于 CMake 的环境初始化。`CMAKE_BUILD_TYPE` 和 `CMAKE_GENERATOR` 分别通过 target 的 `build_type` 与 build 的 `generator` 设置，`Python_EXECUTABLE` 由 FlyRuler 绑定到当前解释器。
 
-需要指定优化等级时，修改对应构建类型的 `CMAKE_C_FLAGS_RELEASE` / `CMAKE_CXX_FLAGS_RELEASE`，因为通用 `CFLAGS="-O1"` 之后还可能叠加 Release 的优化 flags。native 扩展是 CMake MODULE 库，链接 flags 对应 `CMAKE_MODULE_LINKER_FLAGS`。pybind11 默认可能启用 LTO，可以通过 `CMAKE_INTERPROCEDURAL_OPTIMIZATION="OFF"` 关闭。[CMake flags](https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_FLAGS_CONFIG.html)、[pybind11 构建说明](https://pybind11.readthedocs.io/en/stable/compiling.html)
+需要指定优化等级时，修改对应构建类型的 `CMAKE_C_FLAGS_RELEASE` / `CMAKE_CXX_FLAGS_RELEASE`，因为通用 `CFLAGS="-O1"` 之后还可能叠加 Release 的优化 flags。native 扩展是 CMake MODULE 库，链接 flags 对应 `CMAKE_MODULE_LINKER_FLAGS`。FlyRuler 使用 pybind11 `NO_EXTRAS`，默认不启用跨单元 LTO/IPO；显式的 CMake IPO 配置仍会传入。[CMake flags](https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_FLAGS_CONFIG.html)、[pybind11 构建说明](https://pybind11.readthedocs.io/en/stable/compiling.html)
 
 `verbose=True` 在 `ArtifactFile.BUILD_LOG` 中保存实际编译与链接命令；`CompilerSpec(verbosity="debug")` 还会在终端实时输出。`cmake_configure` 与 `cmake_build` 分别计量配置和构建耗时。[CMake 命令说明](https://cmake.org/cmake/help/latest/manual/cmake.1.html)
 
 显式 CMake 变量、生成器、C/C++ 工具身份、编译/链接 flags 等环境输入，以及 toolchain 文件本身的内容摘要进入 native 缓存键。并发数与日志详细程度不区分产物。toolchain 路径相对调用方当前目录解析；若它继续包含其他文件，修改那些间接依赖后使用 `cache_policy="rebuild"`。`Compiler.load()` 恢复已有二进制，不根据构建选项重编译。
 
 cubic 融合节点的临时 CasADi Importer 仍使用独立的 O0 编译设置。`CMAKE_ARGS`、preset 和任意 build-tool 命令参数没有公开入口。
+
+## 多编译单元与源码归档
+
+native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力学、积分和资源函数各只有一个定义，大只读表放进独立数据文件；编译任务数现在可以同时作用于多个运算单元，不再只并行一个巨大 C 文件与 C++ 包装层。
+
+- `units/plan.json`：源清单、函数与数据的归属、引用依赖，以及实际生成 C 的工作区尺寸。
+- `units/model_internal.h`：内部声明与小型纯辅助函数；不改变公开 `combined.h` 的函数签名。
+- `units/*.c`：模型入口、计算函数和数据。CMake 编译这份显式清单，默认保持 Release 优化且不启用跨单元 IPO。
+- `combined.c`：仍可作为单编译单元入口，它包含上述文件；不要同时编译它和 `units/*.c`，否则会重复定义符号。
+- `c_units.zip`：完整编译单元、内部头文件和计划的源码归档，由 `ArtifactFile.GENERATED_C_UNITS` 定位并随既有 artifact 校验。C++/PX4 工程导出会恢复这份源码树。冷编译只打包、不重复压缩大表；需要压缩传输时，可在外层打包整个产物。
+
+<<< @/../packages/fly_ruler/examples/core/native.py#c-units
+
+执行已有 native artifact 只需要保存的二进制，不需要这些 C 源码，也不会在加载时重新编译。需要一阶或更高阶 C 导数入口时，先在 CasADi 图上构造，再进行相同的 C 发射；native 的数值入口不增加运行期 AD。
 
 ## 固定批量扩展
 

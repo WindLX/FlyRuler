@@ -1438,7 +1438,7 @@ fn dims_from_vecs(value: Option<Vec<Vec<usize>>>) -> PyResult<Vec<Dimension>> {
     n_out=None,
     output_shape=None
 ))]
-/// 声明资源（目前仅支持 `interpolator`）并存入 IR 的 `resources`，返回可在表达式中调用的 `PyResource` 句柄。
+/// 声明插值或静态稀疏模式资源并存入 IR 的 `resources`，返回可在表达式中调用的 `PyResource` 句柄。
 pub fn fr_resource(
     py: Python<'_>,
     path: &str,
@@ -1455,6 +1455,7 @@ pub fn fr_resource(
 ) -> PyResult<PyResource> {
     let resource_kind = match kind {
         "interpolator" => ResourceKind::Interpolator,
+        "sparse_pattern" => ResourceKind::SparsePattern,
         other => {
             return Err(FlyRulerError::InvalidResourceKind {
                 kind: other.to_string(),

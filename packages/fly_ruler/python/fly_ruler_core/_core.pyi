@@ -151,7 +151,7 @@ class PySignal:
         ...
 
 class PyResource:
-    """声明期的资源句柄，当前表示可采样的插值表。"""
+    """声明期的插值表或静态稀疏模式资源句柄。"""
 
     @property
     def path(self) -> str:
@@ -165,7 +165,7 @@ class PyResource:
 
     @property
     def kind(self) -> str:
-        """资源种类名，当前为 interpolator。"""
+        """资源种类名：interpolator 或 sparse_pattern。"""
         ...
 
     def __call__(self, *coords: Any) -> PySignal:

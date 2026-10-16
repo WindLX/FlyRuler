@@ -301,6 +301,9 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
     generator.add(evaluator)
     generator.generate(str(tmp_path) + "/")
     c_source = (tmp_path / "independent.c").read_text()
+    # 顶层装配若强制 never_inline，会把未消费的输出也带入四阶 AD，
+    # 使此固定的小表由约 2.27MB 膨胀到 7.32MB。
+    assert len(c_source.encode()) < 3_000_000
     assert "fr_coef" in c_source
     assert "fly_ruler_cubic_" not in c_source
     library = tmp_path / "independent.so"
@@ -325,7 +328,10 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
         np.testing.assert_allclose(h, analytic(point)[2].sum(axis=-1), atol=1e-9)
         np.testing.assert_allclose(fourth, [[1.0], [2.0]], atol=1e-9)
     native = compiler.convert(loaded, target=fr.targets.NativeTarget())
-    generated = native.artifact.file(fr.ArtifactFile.GENERATED_C_SOURCE).read_text()
+    native_sources = native.artifact.file(fr.ArtifactFile.GENERATED_C_SOURCE).parent
+    generated = "\n".join(
+        path.read_text() for path in sorted((native_sources / "units").glob("*.c"))
+    )
     assert "fr_coef" in generated
     compiler.save(native, output_dir=tmp_path / "native")
     shutil.move(tmp_path / "native", tmp_path / "moved_native")
@@ -362,7 +368,10 @@ def test_cubic_cpp_export_embeds_kernel(tmp_path):
     project = compiler.export(
         model, target=fr.targets.CppTarget(), output_dir=tmp_path / "cpp"
     )
-    source = (project.output_dir / "generated" / "combined.c").read_text()
+    source = "\n".join(
+        path.read_text()
+        for path in sorted((project.output_dir / "generated" / "units").glob("*.c"))
+    )
     assert "fr_coef" in source
     assert "fly_ruler_cubic_" not in source
     build = tmp_path / "cpp_build"

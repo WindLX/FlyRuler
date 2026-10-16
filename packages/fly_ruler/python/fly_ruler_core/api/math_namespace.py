@@ -24,6 +24,7 @@ from ..basic import Dimension
 from ..ops import OperatorDefinition, _call_schema
 from ..payloads import DEFAULT_EXTERNALIZE_THRESHOLD
 from .shape import as_signal, normalize_dim
+from .sparse import SparsePattern
 
 # -- 数学运算可接受的运算数类型 --------------------------
 # 多数数学运算接受 PySignal（用于惰性符号追踪）或普通 Python
@@ -67,6 +68,38 @@ class _MathNamespace:
         if not isfinite(epsilon) or epsilon <= 0.0:
             raise ValueError("epsilon must be positive and finite")
         return epsilon
+
+    def sparse_matvec(
+        self,
+        values: _MathOperand,
+        x: _MathOperand,
+        *,
+        pattern: SparsePattern,
+    ) -> PySignal:
+        """计算静态 CSR 模式、动态系数的矩阵向量乘积。
+
+        Args:
+            values: 长度 pattern.nnz 的动态系数，按 CSR 行序排列。
+            x: 长度 pattern.shape[1] 的动态向量。
+            pattern: ``fr.resource.sparse_pattern`` 声明的静态索引。
+
+        Returns:
+            长度 pattern.shape[0] 的向量；空行的结果为零。
+
+        Note:
+            值为每行 ``sum(values[e] * x[columns[e]])``。
+            JAX/CasADi/Torch 对 values 和 x 均保留高阶 AD；若 values 来自
+            插值，查询坐标的导数继续传播。NumPy 提供同一数值计算。
+        """
+        return expr(
+            "sparse_matvec",
+            values,
+            x,
+            resource=pattern.resource,
+            n_rows=pattern.shape[0],
+            n_cols=pattern.shape[1],
+            nnz=pattern.nnz,
+        )
 
     # ---- 创建 ----
 

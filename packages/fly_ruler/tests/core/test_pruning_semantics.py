@@ -181,7 +181,10 @@ def test_pruning_keeps_state_update_constraint_effect_and_output_roots(
 
     backend_source = pruned.inspect.sources[pruned.backend.name]
     assert "dead_branch" not in backend_source
-    assert len(backend_source) < len(full.inspect.sources[full.backend.name])
+    # Function scaffolding and policy diagnostics are not arithmetic work.
+    assert sum(e.retained for e in pruned.optimization.entries) < sum(
+        e.retained for e in full.optimization.entries
+    )
     assert pruned.optimization.removed_branches
     assert all(entry.retained <= entry.total for entry in pruned.optimization.entries)
 

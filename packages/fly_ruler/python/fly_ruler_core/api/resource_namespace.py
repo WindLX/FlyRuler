@@ -3,24 +3,100 @@
 通过 `fr.resource` 声明外部资源。资源数据直接写入 Rust-owned SystemIR，
 CodeGen 从编译后的 plan 读取资源 payload 并固化进生成模块。
 
-当前支持 `interpolator(name, grid_points, values, ...)` 查找表/插值器。
+支持 `interpolator(...)` 查找表与 `sparse_pattern(...)` 静态 CSR 结构。
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 
+import numpy as np
 from numpy.typing import ArrayLike
 
 from .._core import PyResource, _fr_resource, _get_current_builder
 from ..codegen.resources import prepare_interpolator
+from ..payloads import PAYLOADS
+from .sparse import SparsePattern
 
 
 class _ResourceNamespace:
     """资源声明命名空间，通过 `fr.resource` 访问。
 
-    当前提供 `interpolator` 声明查找表/插值器，资源直接写入当前 SystemIR。
+    插值表与静态稀疏索引使用同一 SystemIR 资源和 payload 生命周期。
     """
+
+    def sparse_pattern(
+        self,
+        name: str,
+        *,
+        shape: tuple[int, int],
+        row_ptr: ArrayLike,
+        columns: ArrayLike,
+    ) -> SparsePattern:
+        """声明规范 CSR 稀疏结构，不把系数加入静态配置。
+
+        Args:
+            name: 当前模型作用域内唯一的资源名。
+            shape: 正整数矩阵维度 ``(rows, columns)``。
+            row_ptr: 长度 rows+1 的非递减行起点，首项 0、末项 nnz。
+            columns: 各行严格递增且不重复的零基列索引，长度 nnz。
+
+        Returns:
+            供 ``fr.math.sparse_matvec`` 使用的有类型模式句柄。
+
+        Raises:
+            ValueError: CSR 形状、整数索引、范围或行内排序不合法。
+
+        Note:
+            不按数值阈值删除任何元素；动态系数等于零仍保留其导数。
+            大索引数组使用原有 payload/assets 持久化，不写入标量属性。
+        """
+        if len(shape) != 2 or any(type(n) is not int or n <= 0 for n in shape):
+            raise ValueError("sparse shape requires two positive integers")
+        pointers = np.asarray(row_ptr)
+        cols = np.asarray(columns)
+        if (
+            pointers.ndim != 1
+            or pointers.dtype.kind not in "iu"
+            or pointers.size != shape[0] + 1
+        ):
+            raise ValueError("CSR row_ptr requires rows+1 integers")
+        if cols.ndim != 1 or (cols.size and cols.dtype.kind not in "iu"):
+            raise ValueError("CSR columns requires a 1-D integer array")
+        pointers = pointers.astype(np.int64)
+        cols = cols.astype(np.int64)
+        if (
+            pointers[0] != 0
+            or pointers[-1] != cols.size
+            or np.any(np.diff(pointers) < 0)
+        ):
+            raise ValueError("CSR row_ptr must run monotonically from 0 to nnz")
+        if np.any(cols < 0) or np.any(cols >= shape[1]):
+            raise ValueError("CSR column index out of range")
+        for start, stop in zip(pointers[:-1], pointers[1:], strict=True):
+            if np.any(np.diff(cols[start:stop]) <= 0):
+                raise ValueError(
+                    "CSR columns must be strictly increasing within each row"
+                )
+        builder = _get_current_builder()
+        path = f"{builder.scope_path}::{name}"
+        resource = _fr_resource(
+            path,
+            name,
+            "sparse_pattern",
+            output_dim=[shape[0]],
+            data={
+                "kind": "sparse_pattern",
+                "shape": list(shape),
+                "row_ptr": PAYLOADS.externalize(
+                    pointers, kind="resource", path=path, role="row_ptr"
+                ),
+                "columns": PAYLOADS.externalize(
+                    cols, kind="resource", path=path, role="columns"
+                ),
+            },
+        )
+        return SparsePattern(resource, shape, int(cols.size))
 
     def interpolator(
         self,

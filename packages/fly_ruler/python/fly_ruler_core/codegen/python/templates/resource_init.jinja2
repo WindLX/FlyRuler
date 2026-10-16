@@ -1,4 +1,8 @@
+{% if resources|selectattr('method', 'equalto', 'sparse')|list %}
+from fly_ruler_core.codegen.sparse import build_sparse_matvec as _sparse_resource_function
+{% endif %}
 {% if backend_type == "casadi" and resources|selectattr('method', 'equalto', 'linear')|list %}
+import numpy as np
 from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant as _linear_resource_function
 {% endif %}
 {% if backend_type == "casadi" and resources|selectattr('method', 'equalto', 'cubic')|list %}
@@ -23,14 +27,17 @@ _CUBIC_AXIS_DATA = {
 }
 {% endif %}
 {% for res in resources %}
-{% if res.method == "cubic" %}
+{% if res.method == "sparse" %}
+_resource_{{ res.safe_name }} = _sparse_resource_function(
+    {{ backend_type|tojson }}, {{ res.shape }}, {{ res.row_ptr }}, {{ res.columns }}{% if backend_type == "torch" %}, device=str(_TORCH_DEVICE){% endif %})
+{% elif res.method == "cubic" %}
 {% include "resource_cubic.jinja2" %}
 {% else %}
 {% if backend_type == "casadi" %}
 _RESOURCE_FN_{{ res.safe_name }} = _linear_resource_function(
     {{ res.function_name|tojson }},
     [{{ res.grids|join(', ') }}],
-    [{% for col in res.value_columns %}{{ col["values"] }}{% if not loop.last %}, {% endif %}{% endfor %}]
+    {{ res.value_columns }}
 )
 def _resource_{{ res.safe_name }}(coords):
     return _RESOURCE_FN_{{ res.safe_name }}({{ local_alias }}.vertcat(*coords))

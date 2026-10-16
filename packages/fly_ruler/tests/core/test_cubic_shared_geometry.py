@@ -52,7 +52,7 @@ def test_shared_axes_distinguish_coordinates_and_geometry(tmp_path):
         node
         for node in tree.body
         if isinstance(node, ast.FunctionDef)
-        and node.name == "_block_Root_lookup__phase2"
+        and node.name == "_trace_block_Root_lookup__phase2"
     )
     prepares = [
         node

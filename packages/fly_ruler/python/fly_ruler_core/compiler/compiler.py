@@ -22,12 +22,13 @@ from ..artifacts import (
     CodegenProject,
 )
 from ..artifacts.store import ProgramArtifactSpec, _ArtifactStore
-from ..backend_spec import Backend
+from ..backend_spec import Backend, BackendGenerator
 from ..backends import _configured_torch
 from ..backends import casadi as casadi_backend
 from ..backends import jax as jax_backend
 from ..backends import numpy as numpy_backend
 from ..basic import SO3Integrator
+from ..casadi_options import CasadiOptions
 from ..codegen import BackendProgram
 from ..payloads import PAYLOADS
 from ..progress import CompilationReport, CompilationVerbosity, _CompilationReporter
@@ -101,6 +102,7 @@ class CompilerSpec:
         verbosity: 编译报告级别，默认为 `"quiet"`。
         color: 编译报告是否使用颜色，默认为 `True`。
         prune_unused: 是否裁切不参与执行结果的依赖，默认为 `True`。
+        casadi: CasADi Block 的 auto/mx/sx 策略与精确路径覆盖。
     """
 
     integrator: str = "euler"
@@ -118,10 +120,15 @@ class CompilerSpec:
     color: bool = True
     """编译报告是否使用颜色。"""
 
+    casadi: CasadiOptions = field(default_factory=CasadiOptions)
+    """CasADi Block 表示策略；只影响 CasADi 及其派生 C/native。"""
+
     prune_unused: bool = True
     """启用依赖可达性裁切；关闭时保留全部 FlyRuler 计算。"""
 
     def __post_init__(self) -> None:
+        if not isinstance(self.casadi, CasadiOptions):
+            raise TypeError("CompilerSpec.casadi must be CasadiOptions")
         if not isinstance(self.prune_unused, bool):
             raise TypeError("CompilerSpec.prune_unused must be a bool.")
         if self.so3_integrator not in ("rkmk", "projected"):
@@ -296,6 +303,30 @@ class Compiler:
         self, source: PyIrBuilder, backend: Backend[ArrayT]
     ) -> _ProgramBuild[ArrayT]:
         spec = self.spec
+        generator = backend.create_codegen()
+        if backend is casadi_backend:
+            from ..codegen.errors import BackendCapabilityError
+            from ..codegen.python.generator import _PythonModuleGenerator
+
+            block_paths = tuple(path for path, _, _ in source.iter_blocks())
+            for path in spec.casadi.overrides:
+                if path not in block_paths:
+                    raise BackendCapabilityError(
+                        backend="casadi",
+                        operation="block_mode",
+                        path=path,
+                        reason=(
+                            "override must identify an existing Block, "
+                            "not a System or subtree"
+                        ),
+                    )
+            generator = cast(
+                BackendGenerator[ArrayT],
+                _PythonModuleGenerator(
+                    "casadi",
+                    casadi=spec.casadi,
+                ),
+            )
         reporter = _CompilationReporter(
             "compile", source.name, backend.name, spec.verbosity, spec.color
         )
@@ -308,6 +339,7 @@ class Compiler:
             spec.so3_integrator,
             spec.prune_unused,
             dict(backend.options),
+            spec.casadi,
         )
         artifact: Artifact | None = None
         plan: PyCompiledPlan
@@ -335,16 +367,8 @@ class Compiler:
                 if backend is casadi_backend:
                     from ..codegen.casadi.functions import restore_casadi_function_set
 
-                    function_files = {
-                        role: artifact.file(role)
-                        for role in (
-                            ArtifactFile.CONTINUOUS_FUNCTION,
-                            ArtifactFile.CONSTRAIN_FUNCTION,
-                            ArtifactFile.DISCRETE_FUNCTION,
-                            ArtifactFile.FLOW_FUNCTION,
-                        )
-                    }
-                    restored_program = backend.create_codegen().restore(
+                    function_files = artifact.files
+                    restored_program = generator.restore(
                         plan,
                         description,
                         source_code,
@@ -366,9 +390,10 @@ class Compiler:
                         ),
                         casadi_functions=functions,
                         _operator_requirements=restored_program._operator_requirements,
+                        _casadi_block_plan=restored_program._casadi_block_plan,
                     )
                 else:
-                    program = backend.create_codegen().restore(
+                    program = generator.restore(
                         plan,
                         description,
                         source_code,
@@ -407,16 +432,8 @@ class Compiler:
                                 restore_casadi_function_set,
                             )
 
-                            function_files = {
-                                role: artifact.file(role)
-                                for role in (
-                                    ArtifactFile.CONTINUOUS_FUNCTION,
-                                    ArtifactFile.CONSTRAIN_FUNCTION,
-                                    ArtifactFile.DISCRETE_FUNCTION,
-                                    ArtifactFile.FLOW_FUNCTION,
-                                )
-                            }
-                            restored_program = backend.create_codegen().restore(
+                            function_files = artifact.files
+                            restored_program = generator.restore(
                                 plan,
                                 description,
                                 source_code,
@@ -438,9 +455,10 @@ class Compiler:
                                 ),
                                 casadi_functions=functions,
                                 _operator_requirements=restored_program._operator_requirements,
+                                _casadi_block_plan=restored_program._casadi_block_plan,
                             )
                         else:
-                            program = backend.create_codegen().restore(
+                            program = generator.restore(
                                 plan,
                                 description,
                                 source_code,
@@ -479,7 +497,7 @@ class Compiler:
                         description = ModelDescription.from_plan(plan, name=source.name)
                         started = perf_counter()
                         reporter.event("program", "started")
-                        program = backend.create_codegen().compile(
+                        program = generator.compile(
                             plan,
                             description,
                             dt=spec.dt,
@@ -519,6 +537,7 @@ class Compiler:
                             spec=artifact_spec,
                             extra_files=extra_files,
                             operator_requirements=program._operator_requirements,
+                            casadi_block_plan=program._casadi_block_plan,
                         )
                         reporter.event(
                             "artifact", "completed", message=str(artifact.path)
@@ -535,7 +554,7 @@ class Compiler:
             description = ModelDescription.from_plan(plan, name=source.name)
             started = perf_counter()
             reporter.event("program", "started")
-            program = backend.create_codegen().compile(
+            program = generator.compile(
                 plan,
                 description,
                 dt=spec.dt,
@@ -548,6 +567,13 @@ class Compiler:
                 "completed",
                 elapsed_seconds=perf_counter() - started,
                 details={"source_bytes": len(program.source_code.encode("utf-8"))},
+            )
+        for decision in program._casadi_block_plan:
+            reporter.event(
+                "casadi_block",
+                "completed",
+                message=str(decision["path"]),
+                details=decision,
             )
         optimization = optimization_report(plan, enabled=spec.prune_unused)
         removed_roots = sum(
@@ -578,6 +604,7 @@ class Compiler:
         inspection = ModelInspection(
             raw_plan=plan,
             _operator_requirements=program._operator_requirements,
+            _casadi_block_plan=program._casadi_block_plan,
             system_ir=(
                 location.system_ir
                 if location is not None
@@ -615,6 +642,7 @@ class Compiler:
                 spec.so3_integrator,
                 spec.prune_unused,
                 dict(backend.options),
+                spec.casadi,
             ),
             artifact=artifact,
             report=report,
@@ -651,6 +679,7 @@ class Compiler:
             upstream=build.artifact,
             target=target,
             operator_requirements=build.inspect._operator_requirements,
+            casadi_block_plan=build.inspect._casadi_block_plan,
         )
         inspection = replace(build.inspect, runtime_files=native.runtime_files)
         provenance_kind = (
@@ -734,6 +763,7 @@ class Compiler:
             upstream=model.artifact,
             target=target,
             operator_requirements=model.inspect._operator_requirements,
+            casadi_block_plan=model.inspect._casadi_block_plan,
         )
         inspection = replace(model.inspect, runtime_files=native.runtime_files)
         provenance = TargetProvenance(
@@ -798,6 +828,7 @@ class Compiler:
         upstream: Artifact | None,
         target: NativeTarget | NativeBatchTarget,
         operator_requirements: tuple[dict[str, object], ...],
+        casadi_block_plan: tuple[dict[str, str | int | float | bool], ...],
     ) -> _NativeBuild:
         import pybind11
 
@@ -849,6 +880,7 @@ class Compiler:
                 "integrator": settings.integrator,
                 "so3_integrator": settings.so3_integrator,
                 "prune_unused": settings.prune_unused,
+                "casadi_options": settings.casadi._metadata(),
                 "python_abi": sys.implementation.cache_tag,
                 "platform": platform.system(),
                 "machine": platform.machine(),
@@ -966,6 +998,7 @@ class Compiler:
             files = {
                 ArtifactFile.NATIVE_MODULE: stored_module,
                 ArtifactFile.GENERATED_C_SOURCE: source_dir / "combined.c",
+                ArtifactFile.GENERATED_C_UNITS: source_dir / "c_units.zip",
                 ArtifactFile.GENERATED_C_HEADER: source_dir / "combined.h",
                 ArtifactFile.WRAPPER_SOURCE: source_dir / "wrapper.cpp",
                 ArtifactFile.CMAKE_PROJECT: source_dir / "CMakeLists.txt",
@@ -983,6 +1016,7 @@ class Compiler:
                         if operator_requirements
                         else {}
                     ),
+                    "casadi_blocks": list(casadi_block_plan),
                     "module_name": module_name,
                     "backend": "numpy",
                     "target": mode,
@@ -993,6 +1027,7 @@ class Compiler:
                     "integrator": settings.integrator,
                     "so3_integrator": settings.so3_integrator,
                     "prune_unused": settings.prune_unused,
+                    "casadi_options": settings.casadi._metadata(),
                     "platform": platform.system(),
                     "machine": platform.machine(),
                     "python_abi": sysconfig.get_config_var("SOABI"),
@@ -1005,6 +1040,7 @@ class Compiler:
                         "integrator": settings.integrator,
                         "so3_integrator": settings.so3_integrator,
                         "prune_unused": settings.prune_unused,
+                        "casadi_options": settings.casadi._metadata(),
                     },
                     "toolchain": {
                         "casadi": importlib.metadata.version("casadi"),
@@ -1057,9 +1093,11 @@ class Compiler:
             upstream = build.artifact
             plan = build.inspect.raw_plan
             operator_requirements = build.inspect._operator_requirements
+            casadi_block_plan = build.inspect._casadi_block_plan
         else:
             plan = source.inspect.raw_plan
             operator_requirements = source.inspect._operator_requirements
+            casadi_block_plan = source.inspect._casadi_block_plan
             function_set = source.function_set
             description = source.description
             settings = source.settings
@@ -1072,6 +1110,7 @@ class Compiler:
             target,
             output_dir,
             operator_requirements=operator_requirements,
+            casadi_block_plan=casadi_block_plan,
             overwrite=overwrite,
             artifact_dir=self.spec.artifact_dir,
             plan=plan,

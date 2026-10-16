@@ -71,30 +71,25 @@ def generate_native_code(
     function_set = lowered
     started = perf_counter()
     reporter.event("casadi_c", "started")
-    generator = ca.CodeGenerator(
-        "combined.c",
-        {
-            "with_header": True,
-            "with_mem": True,
-            "main": False,
-            "force_canonical": True,
-        },
-    )
-    generator.add(function_set.continuous)
-    generator.add(function_set.constrain)
-    generator.add(function_set.discrete)
-    # 可变时长流是可选图：只有 CasADi 组合确实提供 flow 时才交给代码生成器，
-    # 生成的 C 符号名随图名走，包装据此引用。
+    from .units import emit_c_units
+
+    functions = [function_set.continuous, function_set.constrain, function_set.discrete]
     if function_set.flow is not None:
-        generator.add(function_set.flow)
-    generator.generate(f"{output_dir}/")
-    generated_c = output_dir / "combined.c"
+        functions.append(function_set.flow)
+    unit_plan = emit_c_units(functions, output_dir)
     reporter.event(
         "casadi_c",
         "completed",
         elapsed_seconds=perf_counter() - started,
-        details={"bytes": generated_c.stat().st_size},
+        details={
+            "bytes": sum(
+                (output_dir / path).stat().st_size for path in unit_plan.sources
+            )
+            + (output_dir / "units" / "model_internal.h").stat().st_size,
+            "compilation_units": len(unit_plan.sources),
+        },
     )
+    started = perf_counter()
     spaces = description.spaces
     batch_size = native_target_batch_size(target)
     num_threads = native_target_num_threads(target)
@@ -145,6 +140,7 @@ def generate_native_code(
     )
     (output_dir / "CMakeLists.txt").write_text(
         templates.get_template("CMakeLists.txt.jinja2").render(
+            C_SOURCES=unit_plan.sources,
             MODULE_NAME=module_name,
             BUILD_TYPE=build_type,
             PYBIND11_CMAKE_DIR=cmake_path(Path(pybind11.get_cmake_dir())),

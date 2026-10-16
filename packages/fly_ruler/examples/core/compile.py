@@ -220,12 +220,15 @@ def run(output: Path) -> None:
         )
     for branch in pruned_report.removed_branches:
         print(f"被裁切的根 {branch.path}：{branch.reason}")
-    # 裁切只减少生成代码里的计算，状态、导出输出与向量布局都不变。
+    # 裁切减少实际计算；函数封装和策略报告也占源码空间，字节数不作为根数的代理。
     pruned_source = casadi_model.inspect.sources[casadi_model.backend.name]
     unpruned_source = unpruned_model.inspect.sources[unpruned_model.backend.name]
     print(f"生成源码长度：pruned={len(pruned_source)}，unpruned={len(unpruned_source)}")
     assert pruned_report.removed_branches
-    assert len(pruned_source) < len(unpruned_source)
+    assert sum(e.retained for e in pruned_report.entries) < sum(
+        e.retained for e in unpruned_report.entries
+    )
+    assert all(e.retained == e.total for e in unpruned_report.entries)
     # #endregion 03-compile-5
 
 

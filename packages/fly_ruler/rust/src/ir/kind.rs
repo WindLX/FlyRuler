@@ -61,12 +61,15 @@ impl fmt::Display for SignalKind {
 pub enum ResourceKind {
     #[serde(rename = "interpolator")]
     Interpolator,
+    #[serde(rename = "sparse_pattern")]
+    SparsePattern,
 }
 
 impl fmt::Display for ResourceKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = match self {
             ResourceKind::Interpolator => "interpolator",
+            ResourceKind::SparsePattern => "sparse_pattern",
         };
         write!(f, "{}", s)
     }

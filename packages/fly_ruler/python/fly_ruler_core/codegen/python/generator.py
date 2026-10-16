@@ -11,6 +11,7 @@ lowering 模块的职责。
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from enum import StrEnum
@@ -26,22 +27,26 @@ from ..._core import (
     PyVectorLayout,
 )
 from ...basic import SO3Integrator
+from ...casadi_options import CasadiOptions
 from ...ops import _bind_calls
 from ...payloads import PAYLOADS
-from ...runtime.backend import CasadiDMArray
+from ...runtime.backend import CasadiArray, CasadiDMArray
 from ...runtime.functions import (
     ConstrainFn,
     DefaultPFn,
     DiscreteFn,
+    DiscreteResult,
     FlowFn,
     RuntimeFunctions,
     StepFn,
 )
 from ..capabilities import PythonBackendName
+from ..casadi.blocks import BlockDecision, choose_block, phase_context
 from ..program import BackendProgram, ResourceMap
 from ..resources import resource_map_from_plan
 from .analysis import _PythonPlanAnalysis, analyze_plan
 from .casadi_lowering import CasADiExpressionLowerer
+from .expression_program import LoweredExpressionProgram
 from .numpy_lowering import NumPyLikeExpressionLowerer
 from .resources import (
     resource_template_context,
@@ -92,6 +97,7 @@ class _PythonModuleGenerator[ArrayT]:
         device: str = "cpu",
         dtype: str = "float32",
         cubic_implementation: Literal["symbolic", "fused"] = "symbolic",
+        casadi: CasadiOptions | None = None,
     ) -> None:
         """按所选方言配置生成器。
 
@@ -111,6 +117,7 @@ class _PythonModuleGenerator[ArrayT]:
         self.backend = _PythonBackend(backend)
         """配置时选定的后端枚举成员。"""
         self.cubic_implementation = cubic_implementation
+        self.casadi = CasadiOptions() if casadi is None else casadi
         self.device = device
         """Torch 目标设备字符串；非 Torch 方言不参与生成。"""
         self.dtype = dtype
@@ -201,6 +208,11 @@ class _PythonModuleGenerator[ArrayT]:
             or analysis.prune_unused != prune_unused
         ):
             raise ValueError("Analysis belongs to a different plan or codegen policy")
+        if self.backend is _PythonBackend.CASADI:
+            if analysis.casadi_options is None:
+                analysis.casadi_options = self.casadi
+            elif analysis.casadi_options != self.casadi:
+                raise ValueError("Analysis belongs to a different CasADi Block policy")
         jacobian_plans = analysis.jacobian_plans
         operations = analysis.operations
         resource_map = analysis.resource_map
@@ -223,7 +235,6 @@ class _PythonModuleGenerator[ArrayT]:
         # 数值方言完全由 lowerer 负责，包括其表达式
         # 所需的导入。generator 只判断某个结构特性是否存在，
         # 并把带类型的上下文传给模板。
-        imports = self.lowering.imports
         index_helpers = (
             render("numpy_index_helpers.jinja2").rstrip()
             if self.name == "numpy" and operations & {"update_at", "add_at"}
@@ -268,6 +279,7 @@ class _PythonModuleGenerator[ArrayT]:
         cubic_axes: dict[str, dict[str, object]] = {}
         if isinstance(self.lowering, CasADiExpressionLowerer):
             self.lowering.cubic_axes.clear()
+            self.lowering.linear_solvers.clear()
         for resource in resource_context:
             if resource["method"] != "cubic" or not share_cubic_axes:
                 continue
@@ -331,6 +343,39 @@ class _PythonModuleGenerator[ArrayT]:
                     analysis=analysis,
                     prune_unused=prune_unused,
                 )
+        if self.backend is _PythonBackend.CASADI:
+            for query in jacobian_plans:
+                from ..errors import BackendCapabilityError
+
+                mode = self.casadi.overrides.get(
+                    query.block_path, self.casadi.block_mode
+                )
+                if mode == "sx":
+                    raise BackendCapabilityError(
+                        backend="casadi",
+                        operation="system_jacobian",
+                        path=query.block_path,
+                        reason="system Jacobian assembly requires an MX Block",
+                    )
+                analysis.casadi_blocks[query.block_path] = BlockDecision(
+                    query.block_path,
+                    "mx",
+                    "override"
+                    if query.block_path in self.casadi.overrides
+                    else ("auto" if mode == "auto" else "default"),
+                    "protected: system_jacobian",
+                    None,
+                )
+            for path, mode in self.casadi.overrides.items():
+                if path not in analysis.casadi_blocks:
+                    analysis.casadi_blocks[path] = BlockDecision(
+                        path,
+                        mode,
+                        "override",
+                        "pruned",
+                        0,
+                        True,
+                    )
         for query in jacobian_plans:
             self._emit_jacobian_functions(
                 block_lines.append,
@@ -377,7 +422,10 @@ class _PythonModuleGenerator[ArrayT]:
             "module.py.jinja2",
             backend=self.name,
             operator_requirements=repr(analysis.operator_requirements),
-            imports=imports,
+            casadi_block_plan=repr(
+                tuple(d.details() for _, d in sorted(analysis.casadi_blocks.items()))
+            ),
+            imports=self.lowering.imports,
             torch_device=repr(self.device),
             torch_dtype=self._torch_dtype_expr,
             index_helpers=index_helpers,
@@ -502,6 +550,14 @@ class _PythonModuleGenerator[ArrayT]:
             tuple[dict[str, object], ...], namespace.get("_OPERATOR_REQUIREMENTS", ())
         )
         namespace["_CALLS"] = _bind_calls(requirements)
+        if self.backend is _PythonBackend.CASADI:
+            initializers = cast(
+                list[tuple[str, Callable[[], object]]],
+                namespace.get("_BLOCK_INITIALIZERS", []),
+            )
+            kernels = cast(dict[str, object], namespace.get("_BLOCK_KERNELS", {}))
+            for name, initialize in initializers:
+                kernels[name] = initialize()
         continuous_fn = namespace.get("continuous_fn")
         if continuous_fn is None:
             raise RuntimeError("Generated code did not define continuous_fn")
@@ -514,12 +570,22 @@ class _PythonModuleGenerator[ArrayT]:
             flow_fn=cast(FlowFn[ArrayT] | None, namespace.get("flow_fn")),
         )
         if self.backend is _PythonBackend.CASADI and build_casadi_functions:
-            from ..casadi.functions import casadi_function_set
+            from ..casadi.functions import CasadiTraceFunctions, casadi_function_set
 
             casadi_functions = casadi_function_set(
                 cast(RuntimeFunctions[CasadiDMArray], runtime_functions),
                 description,
                 dt,
+                trace=CasadiTraceFunctions(
+                    dynamics=cast(ConstrainFn[CasadiArray], namespace["_dynamics_fn"]),
+                    integrate=cast(
+                        Callable[..., CasadiArray], namespace["_flow_nonzero"]
+                    ),
+                    discrete=cast(
+                        Callable[..., DiscreteResult[CasadiArray]],
+                        namespace["discrete_fn"],
+                    ),
+                ),
                 share_cubic_axes=any(
                     data.get("method") == "cubic" for data in resource_map.values()
                 ),
@@ -541,6 +607,10 @@ class _PythonModuleGenerator[ArrayT]:
             casadi_functions=casadi_functions,
             flow_nonzero_fn=flow_nonzero_fn,
             _operator_requirements=requirements,
+            _casadi_block_plan=cast(
+                tuple[dict[str, str | int | float | bool], ...],
+                namespace.get("_CASADI_BLOCK_PLAN", ()),
+            ),
         )
 
     # =========================================================================
@@ -749,6 +819,10 @@ class _PythonModuleGenerator[ArrayT]:
                 variants.append((suffix, selected_suffix_blocks))
 
         rendered_variants: list[_TemplateItem] = []
+        block_programs = []
+        kernel_names: dict[
+            tuple[LoweredExpressionProgram, tuple[tuple[str, int], ...]], str
+        ] = {}
         for suffix, selected in variants:
             if selected is not None and not any(
                 block.state_outputs
@@ -834,19 +908,59 @@ class _PythonModuleGenerator[ArrayT]:
                     (block_path, suffix, "phase2"), phase2_roots
                 ),
             )
+            for phase, roots in (("phase1", phase1_roots), ("phase2", phase2_roots)):
+                if roots:
+                    block_programs.append(
+                        analysis.expression_program((block_path, suffix, phase), roots)
+                    )
+            phase_contexts: dict[str, dict[str, object]] = {}
+            if self.backend is _PythonBackend.CASADI:
+                for phase, roots, lowered in (
+                    ("phase1", phase1_roots, phase1_program),
+                    ("phase2", phase2_roots, phase2_program),
+                ):
+                    context = phase_context(roots, var_env)
+                    arguments = cast(list[dict[str, object]], context["arguments"])
+                    key = (
+                        lowered,
+                        tuple(
+                            (cast(str, a["access"]), cast(int, a["size"]))
+                            for a in arguments
+                        ),
+                    )
+                    own_name = f"_block_{safe_name}{suffix}__{phase}"
+                    context["initialize"] = key not in kernel_names
+                    context["kernel_name"] = kernel_names.setdefault(key, own_name)
+                    phase_contexts[phase] = context
             rendered_variants.append(
                 {
                     "suffix": suffix,
                     "phase1_program": phase1_program,
                     "phase2_program": phase2_program,
                     "has_phase2": bool(phase2_roots),
+                    "phase1_context": phase_contexts.get("phase1", {}),
+                    "phase2_context": phase_contexts.get("phase2", {}),
                 }
             )
 
+        decision = None
+        if self.backend is _PythonBackend.CASADI:
+            decision = analysis.casadi_blocks.get(block_path)
+            if decision is None:
+                decision = choose_block(block_path, block_programs, self.casadi)
+                analysis.casadi_blocks[block_path] = decision
         src = render(
             "block_functions.jinja2",
+            casadi_mode=None if decision is None else decision.mode,
+            block_inline=(
+                decision is None
+                or decision.mode == "mx"
+                or decision.cost is None
+                or decision.cost <= 32
+            ),
             block_path=block_path,
             safe_name=safe_name,
+            function_prefix="block_" + re.sub(r"_+", "_", safe_name).strip("_"),
             variants=rendered_variants,
         )
         w(src.rstrip())

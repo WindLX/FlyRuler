@@ -29,8 +29,10 @@ from .definitions import (
 )
 from .math_namespace import math
 from .resource_namespace import resource
+from .sparse import SparsePattern
 
 __all__ = [
+    "SparsePattern",
     "BlockDefinition",
     "ConfiguredBlockDefinition",
     "ConfiguredSystemDefinition",

@@ -26,6 +26,7 @@ from .._core import PyCompiledPlan, PyVariableSpacePlan
 from ..artifacts import Artifact, ArtifactFile
 from ..backend_spec import Backend, RuntimeOps
 from ..basic import SO3Integrator
+from ..casadi_options import CasadiOptions
 from ..progress import CompilationReport
 from .backend import (
     BuildValue,
@@ -216,6 +217,8 @@ class NumericalSettings:
     """生成执行代码时采用的 FlyRuler 依赖裁切策略。"""
     backend_options: dict[str, str] = field(default_factory=dict)
     """模型级后端配置，保存加载时保持设备和精度。"""
+    casadi: CasadiOptions = field(default_factory=CasadiOptions)
+    """生成 Block 函数采用的 CasADi 表示策略。"""
 
 
 @dataclass(frozen=True)
@@ -234,6 +237,7 @@ class ModelInspection:
     """运行模块及布局文件；没有落盘文件时为空映射。"""
 
     _operator_requirements: tuple[dict[str, object], ...] = ()
+    _casadi_block_plan: tuple[dict[str, str | int | float | bool], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "system_ir", MappingProxyType(dict(self.system_ir)))

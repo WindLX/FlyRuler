@@ -12,8 +12,8 @@ stage = "编译"
 level = "基础"
 contract = "展示编译规格、后端、缓存、进度、JAX 运行策略及核心 compile/load 行为。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/core/compile.py", "packages/fly_ruler/examples/core/native.py", "packages/fly_ruler/examples/core/artifacts.py"]
-scenarios = ["core/compile.py::run", "core/native.py::run", "core/artifacts.py::run"]
+evidence = ["packages/fly_ruler/examples/core/compile.py", "packages/fly_ruler/examples/core/casadi_blocks.py", "packages/fly_ruler/examples/core/native.py", "packages/fly_ruler/examples/core/artifacts.py"]
+scenarios = ["core/compile.py::run", "core/casadi_blocks.py::run", "core/native.py::run", "core/artifacts.py::run"]
 checks = ["tests/examples/test_execution_topics.py", "tests/core/test_pruning_semantics.py", "tests/core/test_pruning_lifecycle.py"]
 objects = [
   "fly_ruler_core.CompilationEvent",
@@ -37,7 +37,14 @@ objects = [
   "fly_ruler_core.Compiler.load",
   "fly_ruler_core.Compiler.save",
   "fly_ruler_core.Compiler.spec",
+  "fly_ruler_core.CasadiOptions",
+  "fly_ruler_core.CasadiOptions.block_mode",
+  "fly_ruler_core.CasadiOptions.overrides",
+  "fly_ruler_core.casadi_options.CasadiOptions",
+  "fly_ruler_core.casadi_options.CasadiOptions.block_mode",
+  "fly_ruler_core.casadi_options.CasadiOptions.overrides",
   "fly_ruler_core.CompilerSpec",
+  "fly_ruler_core.CompilerSpec.casadi",
   "fly_ruler_core.CompilerSpec.artifact_dir",
   "fly_ruler_core.CompilerSpec.cache_policy",
   "fly_ruler_core.CompilerSpec.color",
@@ -74,6 +81,7 @@ objects = [
   "fly_ruler_core.compiler.Compiler.save",
   "fly_ruler_core.compiler.Compiler.spec",
   "fly_ruler_core.compiler.CompilerSpec",
+  "fly_ruler_core.compiler.CompilerSpec.casadi",
   "fly_ruler_core.compiler.CompilerSpec.artifact_dir",
   "fly_ruler_core.compiler.CompilerSpec.cache_policy",
   "fly_ruler_core.compiler.CompilerSpec.color",
@@ -392,6 +400,7 @@ objects = [
   "fly_ruler_core.runtime.RemovedBranch.reason",
   "fly_ruler_core.runtime.NativeModel",
   "fly_ruler_core.runtime.NumericalSettings",
+  "fly_ruler_core.runtime.NumericalSettings.casadi",
   "fly_ruler_core.runtime.NumericalSettings.dt",
   "fly_ruler_core.runtime.NumericalSettings.integrator",
   "fly_ruler_core.runtime.NumericalSettings.so3_integrator",
@@ -481,8 +490,10 @@ objects = [
   "fly_ruler_core.ArtifactFile.COMPILED_PLAN",
   "fly_ruler_core.ArtifactFile.CONFIGURE_LOG",
   "fly_ruler_core.ArtifactFile.CONSTRAIN_FUNCTION",
+  "fly_ruler_core.ArtifactFile.CASADI_FUNCTION_GRAPH",
   "fly_ruler_core.ArtifactFile.CONTINUOUS_FUNCTION",
   "fly_ruler_core.ArtifactFile.DISCRETE_FUNCTION",
+  "fly_ruler_core.ArtifactFile.GENERATED_C_UNITS",
   "fly_ruler_core.ArtifactFile.GENERATED_C_HEADER",
   "fly_ruler_core.ArtifactFile.GENERATED_C_SOURCE",
   "fly_ruler_core.ArtifactFile.LAYOUT",
@@ -526,8 +537,10 @@ objects = [
   "fly_ruler_core.artifacts.ArtifactFile.COMPILED_PLAN",
   "fly_ruler_core.artifacts.ArtifactFile.CONFIGURE_LOG",
   "fly_ruler_core.artifacts.ArtifactFile.CONSTRAIN_FUNCTION",
+  "fly_ruler_core.artifacts.ArtifactFile.CASADI_FUNCTION_GRAPH",
   "fly_ruler_core.artifacts.ArtifactFile.CONTINUOUS_FUNCTION",
   "fly_ruler_core.artifacts.ArtifactFile.DISCRETE_FUNCTION",
+  "fly_ruler_core.artifacts.ArtifactFile.GENERATED_C_UNITS",
   "fly_ruler_core.artifacts.ArtifactFile.GENERATED_C_HEADER",
   "fly_ruler_core.artifacts.ArtifactFile.GENERATED_C_SOURCE",
   "fly_ruler_core.artifacts.ArtifactFile.LAYOUT",
@@ -1600,4 +1613,31 @@ objects = [
   "fly_ruler_core.compilation.BuildLimits.max_expression_nodes",
   "fly_ruler_core.compilation.BuildLimits.max_total_nodes",
   "fly_ruler_core.compilation.build_limits",
+]
+
+[[topic]]
+id = "core.sparse"
+title = "静态稀疏结构与动态系数"
+stage = "建模"
+level = "进阶"
+contract = "规范CSR索引走资源payload，动态系数和向量保持可微，插值查询导数穿过稀疏乘积。"
+acceptance = "executable"
+evidence = ["packages/fly_ruler/examples/core/sparse.py", "packages/fly_ruler/tests/core/test_sparse_matvec.py"]
+scenarios = ["core/sparse.py::run"]
+checks = ["tests/core/test_sparse_matvec.py", "tests/examples/test_examples.py"]
+objects = [
+  "fly_ruler_core.math.sparse_matvec",
+  "fly_ruler_core.resource.sparse_pattern",
+  "fly_ruler_core.SparsePattern",
+  "fly_ruler_core.SparsePattern.resource",
+  "fly_ruler_core.SparsePattern.shape",
+  "fly_ruler_core.SparsePattern.nnz",
+  "fly_ruler_core.api.SparsePattern",
+  "fly_ruler_core.api.SparsePattern.resource",
+  "fly_ruler_core.api.SparsePattern.shape",
+  "fly_ruler_core.api.SparsePattern.nnz",
+  "fly_ruler_core.api.sparse.SparsePattern",
+  "fly_ruler_core.api.sparse.SparsePattern.resource",
+  "fly_ruler_core.api.sparse.SparsePattern.shape",
+  "fly_ruler_core.api.sparse.SparsePattern.nnz",
 ]

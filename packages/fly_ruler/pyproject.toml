@@ -18,6 +18,8 @@ dependencies = [
     "rich>=15.0.0",
     "scipy>=1.18.1",
     "typer>=0.27.2",
+    "tree-sitter>=0.25.2,<0.26",
+    "tree-sitter-c>=0.24",
 ]
 
 [project.urls]

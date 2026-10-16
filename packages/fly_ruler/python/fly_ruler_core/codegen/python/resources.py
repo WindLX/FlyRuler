@@ -54,6 +54,18 @@ def resource_template_context(
     """
     resources: list[dict[str, object]] = []
     for path, data in (resource_map or {}).items():
+        if data.get("kind") == "sparse_pattern":
+            resources.append(
+                {
+                    "path": path,
+                    "safe_name": sanitize_identifier(path),
+                    "method": "sparse",
+                    "shape": data["shape"],
+                    "row_ptr": lowering.resource_array(data["row_ptr"]),
+                    "columns": lowering.resource_array(data["columns"]),
+                }
+            )
+            continue
         grid_raw = cast(Sequence[object], data.get("grid_points", []))
         values_raw: object = data.get("values", [])
         method = str(data.get("method", "linear"))
@@ -125,28 +137,11 @@ def resource_template_context(
         )
 
         if backend_name == "casadi":
-            # CasADi 的插值器要求每个输出通道一张 Fortran 顺序的标量表。
-            # 走外部 payload 时，生成的源码保留切片表达式；
-            # 较小的内联表可以现在就展平。
-            value_columns: list[dict[str, str]] = []
-            for index in range(n_out):
-                if PAYLOADS.is_ref(values_raw):
-                    key = cast(dict[str, object], values_raw)["asset_key"]
-                    column_values = (
-                        f"_load_payload_array({key!r})"
-                        f".reshape({repr((*grid_shape, -1))})"
-                        f"[..., {index}].flatten(order='F').tolist()"
-                    )
-                else:
-                    column_values = repr(
-                        values_grid[..., index].flatten(order="F").tolist()
-                    )
-                value_columns.append(
-                    {
-                        "function_name": f"{function_base}_{index}",
-                        "values": column_values,
-                    }
-                )
+            # 一次重排原节点表；源码不为每个输出复制一段 payload 读取。
+            value_columns = (
+                f"np.asarray({values_expr}).reshape({(*grid_shape, n_out)!r})"
+                f".reshape((-1, {n_out}), order='F').T"
+            )
             resources.append(
                 {
                     "path": path,

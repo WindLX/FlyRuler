@@ -2,6 +2,11 @@
 from fly_ruler_core.runtime.functions import ContinuousResult, DiscreteResult
 {{ imports }}
 _OPERATOR_REQUIREMENTS = {{ operator_requirements }}
+{% if backend == "casadi" %}
+_CASADI_BLOCK_PLAN = {{ casadi_block_plan }}
+_BLOCK_INITIALIZERS = []
+_BLOCK_KERNELS = {}
+{% endif %}
 {% if index_helpers %}
 {{ index_helpers }}
 {% endif %}

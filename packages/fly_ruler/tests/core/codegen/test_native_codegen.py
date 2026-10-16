@@ -132,6 +132,7 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
     assert set(manifest["files"]) == {
         "native_module",
         "generated_c_source",
+        "generated_c_units",
         "generated_c_header",
         "wrapper_source",
         "cmake_project",
@@ -251,6 +252,7 @@ def test_native_cmake_lists_has_no_windows_escape() -> None:
         keep_trailing_newline=True,
     )
     rendered = templates.get_template("CMakeLists.txt.jinja2").render(
+        C_SOURCES=("units/kernel_0.c", "units/model_api.c"),
         MODULE_NAME="_fly_ruler_native_deadbeef",
         BUILD_TYPE="Release",
         PYBIND11_CMAKE_DIR=cmake_path(

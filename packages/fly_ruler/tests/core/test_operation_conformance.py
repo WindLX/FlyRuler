@@ -877,6 +877,7 @@ def test_registered_operations_have_an_explicit_conformance_home() -> None:
         "ste",
         "call",
         "resource_call",
+        "sparse_matvec",  # test_sparse_matvec.py owns its static-pattern contract
     }
     assert registered == covered
 

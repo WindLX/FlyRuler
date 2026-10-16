@@ -1,4 +1,4 @@
-def _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s):
+def _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s{% if backend == "casadi" %}, *, _rhs_fn=_dynamics_fn, _constrain_fn=constrain_fn{% endif %}):
     """按内联 {{ integrator_name }}（inlined {{ integrator_name }}）tableau 推进状态。"""
 
 {% if backend == "torch" %}
@@ -30,11 +30,11 @@ def _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s):
     x_stage = x{% for j, a_ij in s.active_weights %} + k{{ j }} * (h * {{ a_ij }}){% endfor %}
 {% endif %}
 
-    k{{ s.index }} = _dynamics_fn(
+    k{{ s.index }} = {{ "_rhs_fn" if backend == "casadi" else "_dynamics_fn" }}(
         t_step + h * {{ s.c }}, x_stage, xd, u_flat, p_flat)
 {% else %}
     # Stage {{ s.index }}: c = {{ s.c }}
-    k{{ s.index }} = _dynamics_fn(
+    k{{ s.index }} = {{ "_rhs_fn" if backend == "casadi" else "_dynamics_fn" }}(
         t_step + h * {{ s.c }}, x, xd, u_flat, p_flat)
 {% endif %}
 {% endfor %}
@@ -50,7 +50,7 @@ def _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s):
     x_next = x{% for j, b_j in active_b %} + k{{ j }} * (h * {{ b_j }}){% endfor %}
 {% endif %}
 
-    return constrain_fn(t_step + h, x_next, xd, u_flat, p_flat)
+    return {{ "_constrain_fn" if backend == "casadi" else "constrain_fn" }}(t_step + h, x_next, xd, u_flat, p_flat)
 
 
 def flow_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s):
@@ -84,11 +84,11 @@ def flow_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s):
 {% endif %}
 
 
-def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat):
+def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat{% if backend == "casadi" %}, *, _flow_fn=flow_fn{% endif %}):
     """按规则采样候选，使用旧离散状态积分，步末统一提交；输出在端点提交前求值。"""
 
     start_candidates = _sample_start_fn(t0, x0_flat, xd0_flat, u_flat, p_flat)
-    x_next = flow_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, _DT)
+    x_next = {{ "_flow_fn" if backend == "casadi" else "flow_fn" }}(t0, x0_flat, xd0_flat, u_flat, p_flat, _DT)
     end_candidates, y, effects = _finalize_fn(
         t0 + _DT, x_next, xd0_flat, u_flat, p_flat)
     xd_next = _pack_xd({**start_candidates, **end_candidates})

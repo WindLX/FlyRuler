@@ -1,0 +1,534 @@
+"""从一次共享 CasADi 发射建立 C 符号/依赖计划，再发射独立编译单元。
+
+CasADi 的 Python CodeGenerator 不提供跨生成器依赖绑定。重复 add 到不同
+CodeGenerator 会复制资源，JIT/External 则增加宿主编译器与临时动态库依赖。
+这里保留一次全图发射的去重结果，以 C AST 建立定义、声明、调用与数据引用，
+再显式赋予每个符号唯一归属。不是按行数或正则截断函数体。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import zipfile
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import casadi as ca
+import tree_sitter_c
+from tree_sitter import Language, Node, Parser, Query, QueryCursor
+
+
+@dataclass(frozen=True)
+class _Definition:
+    name: str
+    kind: str
+    declaration: bytes
+    definition: bytes
+    dependencies: tuple[str, ...]
+    logical_name: str
+    inline: bool
+
+
+@dataclass(frozen=True)
+class CompilationUnitPlan:
+    """物理 C 文件清单；不保存另一份模型或运行期数据。"""
+
+    sources: tuple[str, ...]
+    archive: Path
+    units: tuple[dict[str, object], ...]
+    workspaces: dict[str, tuple[int, int, int, int]]
+
+
+def emit_c_units(
+    functions: Sequence[ca.Function], directory: Path
+) -> CompilationUnitPlan:
+    """保持全部公开 ABI，给函数、只读数据和小型辅助函数分配唯一 C 单元。"""
+    directory.mkdir(parents=True, exist_ok=True)
+    generator = ca.CodeGenerator(
+        "combined.c",
+        {
+            "with_header": True,
+            "with_mem": True,
+            "main": False,
+            "force_canonical": True,
+        },
+    )
+    for function in functions:
+        generator.add(function)
+    generator.generate(str(directory) + "/")
+    generated_header = (directory / "combined.h").read_text(encoding="utf-8")
+    sizes: dict[str, int] = {}
+    expected_sizes = {
+        f"{f.name()}_SZ_{kind}" for f in functions for kind in ("ARG", "RES", "IW", "W")
+    }
+    for line in generated_header.splitlines():
+        if line.startswith("#define "):
+            parts = line.split(maxsplit=2)
+            if len(parts) == 3 and parts[1] in expected_sizes:
+                sizes[parts[1]] = int(parts[2])
+    workspaces = {
+        f.name(): (
+            sizes[f"{f.name()}_SZ_ARG"],
+            sizes[f"{f.name()}_SZ_RES"],
+            sizes[f"{f.name()}_SZ_IW"],
+            sizes[f"{f.name()}_SZ_W"],
+        )
+        for f in functions
+    }
+    source = (directory / "combined.c").read_bytes()
+    # 仅在解析视图屏蔽 C++ linkage 包装和导出宏，保留原始字节偏移。
+    # 实际定义仍从原始源码提取，不改变函数体、浮点常量或可见性。
+    parse_source, opaque_initializers = _opaque_parse_view(source)
+    for marker in (b'extern "C" {', b'} /* extern "C" */', b"CASADI_SYMBOL_EXPORT "):
+        parse_source = parse_source.replace(marker, b" " * len(marker))
+    language = Language(tree_sitter_c.language())
+    parser = Parser(language)
+    tree = parser.parse(parse_source)
+    if tree.root_node.has_error:
+        raise ValueError("CasADi generated C is not a valid supported C syntax tree")
+
+    definitions: list[tuple[Node, str, str, bytes, str]] = []
+    header_parts: list[bytes] = []
+    logical_name = ""
+    public = tuple(function.name() for function in functions)
+    for node in tree.root_node.named_children:
+        text = source[node.start_byte : node.end_byte]
+        if node.type == "comment":
+            # CasADi 为内部 Function 定义附带数学函数名。仅用于可读计划，
+            # 链接和依赖完全使用 AST 的 C 标识符。
+            stripped = text.removeprefix(b"/*").strip()
+            logical_name = (
+                stripped.split(b":(", 1)[0].decode() if b":(" in stripped else ""
+            )
+            if not definitions:
+                header_parts.append(text)
+        elif node.type == "function_definition":
+            declarator = node.child_by_field_name("declarator")
+            body = node.child_by_field_name("body")
+            assert declarator is not None and body is not None
+            name = _declarator_name(declarator, source)
+            signature = _external_text(node, source, end=body.start_byte).strip() + b";"
+            definitions.append((node, name, "function", signature, logical_name))
+            logical_name = ""
+        elif node.type == "declaration":
+            declarator = node.child_by_field_name("declarator")
+            assert declarator is not None
+            # 文件作用域的函数原型保持在共同头文件中，不产生第二个定义。
+            if declarator.type == "function_declarator":
+                header_parts.append(_external_text(node, source))
+                continue
+            name = _declarator_name(declarator, source)
+            if declarator.type == "init_declarator":
+                actual = declarator.child_by_field_name("declarator")
+                assert actual is not None
+                end = actual.end_byte
+            else:
+                end = declarator.end_byte
+            declaration = (
+                b"extern " + _external_text(node, source, end=end).strip() + b";"
+            )
+            definitions.append((node, name, "data", declaration, ""))
+        elif node.type in {"type_definition", "struct_specifier", "enum_specifier"}:
+            header_parts.append(text)
+        elif node.type.startswith("preproc_"):
+            # 生成器的文件级条件块只定义宏/头文件，不允许隐藏第二份定义。
+            pending = list(node.named_children)
+            while pending:
+                child = pending.pop()
+                if child.type in {"function_definition", "declaration"}:
+                    raise ValueError(
+                        "Conditional file-scope C definitions "
+                        "require an explicit unit policy"
+                    )
+                pending.extend(child.named_children)
+            if b'extern "C"' not in text:
+                header_parts.append(text)
+        else:
+            raise ValueError(f"Unsupported generated C declaration: {node.type}")
+
+    symbols = {name for _, name, _, _, _ in definitions}
+    if len(symbols) != len(definitions):
+        raise ValueError("Generated C has duplicate file-scope symbol definitions")
+    shared, patches = _shared_constants(
+        definitions, source, language, symbols, opaque_initializers
+    )
+    records: list[_Definition] = list(shared)
+    identifiers = Query(language, "(identifier) @symbol")
+    storage = Query(language, "(storage_class_specifier) @storage")
+    for node, name, kind, declaration, logical in definitions:
+        references: set[str] = set()
+        captures = QueryCursor(identifiers).captures(node)
+        for child in captures.get("symbol", []):
+            identifier = source[child.start_byte : child.end_byte].decode()
+            if identifier in symbols and identifier != name:
+                references.add(identifier)
+        body = node.child_by_field_name("body")
+        local_static = body is not None and any(
+            source[n.start_byte : n.end_byte] == b"static"
+            for n in QueryCursor(storage).captures(body).get("storage", [])
+        )
+        kernel = name.startswith("casadi_f") and name[8:].isdigit()
+        inline = (
+            kind == "function"
+            and name.startswith("casadi_")
+            and not kernel
+            and len(source[node.start_byte : node.end_byte]) <= 2048
+            and not local_static
+        )
+        edits = patches.get(name, [])
+        references.update(new.decode() for _, _, new in edits if new)
+        records.append(
+            _Definition(
+                name,
+                kind,
+                declaration,
+                _external_text(node, source, edits=edits),
+                tuple(sorted(references)),
+                logical,
+                inline,
+            )
+        )
+
+    groups: dict[str, list[_Definition]] = {}
+    for record in records:
+        if record.inline:
+            continue
+        if record.kind == "data":
+            filename = (
+                f"data_{record.name}.c" if len(record.definition) > 65536 else "data.c"
+            )
+        elif record.name.startswith(public):
+            filename = "model_api.c"
+        elif record.name.startswith("casadi_f") and record.name[8:].isdigit():
+            filename = f"kernel_{record.name[8:]}.c"
+        else:
+            filename = f"helper_{record.name}.c"
+        groups.setdefault(filename, []).append(record)
+    owner = {
+        record.name: filename
+        for filename, records in groups.items()
+        for record in records
+    }
+    owner.update(
+        {record.name: "model_internal.h" for record in records if record.inline}
+    )
+    output = directory / "units"
+    output.mkdir(exist_ok=True)
+    header = b"#ifndef FLYRULER_MODEL_INTERNAL_H\n#define FLYRULER_MODEL_INTERNAL_H\n"
+    header += b"\n".join(header_parts) + b"\n"
+    header += b"\n".join(
+        (b"static inline " if record.inline else b"") + record.declaration
+        for record in records
+    )
+    header += b"\n" + b"\n".join(
+        b"static inline " + record.definition for record in records if record.inline
+    )
+    header += b"\n#endif\n"
+    (output / "model_internal.h").write_bytes(header)
+    units: list[dict[str, object]] = []
+    for filename, members in sorted(groups.items()):
+        with (output / filename).open("wb") as stream:
+            stream.write(b'#include "model_internal.h"\n\n')
+            for member in members:
+                stream.write(member.definition + b"\n\n")
+        units.append(
+            {
+                "source": "units/" + filename,
+                "symbols": [member.name for member in members],
+                "functions": [
+                    member.logical_name or member.name
+                    for member in members
+                    if member.kind == "function"
+                ],
+                "dependencies": sorted(
+                    {
+                        "units/" + owner[dependency]
+                        for member in members
+                        for dependency in member.dependencies
+                        if owner[dependency] != filename
+                    }
+                ),
+                "definitions": [
+                    {
+                        "symbol": member.name,
+                        "kind": member.kind,
+                        "references": list(member.dependencies),
+                    }
+                    for member in members
+                ],
+            }
+        )
+    sources = tuple(str(unit["source"]) for unit in units)
+    plan = {
+        "version": 1,
+        "local_inline_helpers": [record.name for record in records if record.inline],
+        "sources": sources,
+        "units": units,
+        "public_functions": [
+            {
+                "symbol": function.name(),
+                "sz_arg": workspaces[function.name()][0],
+                "sz_res": workspaces[function.name()][1],
+                "sz_iw": workspaces[function.name()][2],
+                "sz_w": workspaces[function.name()][3],
+            }
+            for function in functions
+        ],
+        "link_time_optimization": False,
+    }
+    (output / "plan.json").write_text(
+        json.dumps(plan, indent=2) + "\n", encoding="utf-8"
+    )
+    # 保留原单文件构建入口；常规 CMake 只编译 sources，不能同时编译此汇总入口。
+    (directory / "combined.c").write_text(
+        "/* Single-translation-unit entry; CMake builds units separately. */\n"
+        + '#ifdef __cplusplus\nextern "C" {\n#endif\n'
+        + "".join(f'#include "{name}"\n' for name in sources)
+        + "#ifdef __cplusplus\n}\n#endif\n",
+        encoding="utf-8",
+    )
+    archive = directory / "c_units.zip"
+    # 源码归档只打包，不在冷编译路径重复压缩大型数值表。
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as bundle:
+        archive_members = ["units/model_internal.h", "units/plan.json", *sources]
+        for name in sorted(archive_members):
+            bundle.write(directory / name, name)
+    return CompilationUnitPlan(sources, archive, tuple(units), workspaces)
+
+
+def restore_c_units(archive: Path, directory: Path) -> None:
+    """从既有 artifact 文件角色恢复完整源码清单，不重新构造数学图。"""
+    with zipfile.ZipFile(archive) as bundle:
+        for name in bundle.namelist():
+            path = Path(name)
+            if (
+                path.parts[:1] != ("units",)
+                or len(path.parts) != 2
+                or path.name in {".", ".."}
+            ):
+                raise ValueError(f"Invalid C unit archive path: {name!r}")
+        bundle.extractall(directory)
+
+
+_NUMBER = rb"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[fFlLuU]*"
+_NUMERIC_ITEM = re.compile(rb"\s*" + _NUMBER + rb"\s*(?:,|$)")
+_WHITESPACE = re.compile(rb"\s*")
+_ARRAY_PAYLOAD = re.compile(
+    rb"static\s+const\s+(?:casadi_real|casadi_int|double|float|int)\s+"
+    rb"(?P<name>[A-Za-z_][A-Za-z_0-9]*)\s*(?:\[[^;{}\]]*\]\s*)+=\s*\{(?P<values>[^{};]*)\}\s*;"
+)
+
+
+def _opaque_parse_view(source: bytes) -> tuple[bytes, dict[tuple[int, int], int]]:
+    """仅让大型、纯数值数组在解析视图里成为一个占位元素。
+
+    声明/花括号/字节偏移不变，实际发射仍读取原始字节。包含标识符、宏、
+    调用或嵌套初始化的内容继续交给完整 C parser，不隐藏任何符号引用。
+    """
+    view = bytearray(source)
+    counts: dict[tuple[int, int], int] = {}
+    for match in _ARRAY_PAYLOAD.finditer(source):
+        start, end = match.span("values")
+        if end - start < 65536:
+            continue
+        name = match.group("name")
+        if name.startswith((b"casadi_c", b"casadi_s")) and name[8:].isdigit():
+            # 这些保留符号由本次 CodeGenerator 直接从 DM/稀疏结构产生，
+            # 不是任意 C 源码；数值 payload 的生产者已经给出了无符号依赖的契约。
+            last = end - 1
+            while source[last] in b" \t\r\n":
+                last -= 1
+            count = source.count(b",", start, end) + (source[last] != ord(","))
+        else:
+            # 其他常量逐 token 验证，不建立随元素数增长的正则回溯栈。
+            cursor, count = start, 0
+            valid = True
+            while cursor < end:
+                number = _NUMERIC_ITEM.match(source, cursor, end)
+                if number is None:
+                    valid = _WHITESPACE.fullmatch(source, cursor, end) is not None
+                    break
+                cursor = number.end()
+                count += 1
+            if not valid or not count:
+                continue
+        counts[(start - 1, end + 1)] = count
+        view[start:end] = b"0" + b" " * (end - start - 1)
+    return bytes(view), counts
+
+
+def _declarator_name(node: Node, source: bytes) -> str:
+    while node.type != "identifier":
+        child = node.child_by_field_name("declarator")
+        if child is None:
+            raise ValueError(f"Unsupported C declarator: {node.type}")
+        node = child
+    return source[node.start_byte : node.end_byte].decode()
+
+
+def _external_text(
+    node: Node,
+    source: bytes,
+    *,
+    end: int | None = None,
+    edits: Sequence[tuple[int, int, bytes]] = (),
+) -> bytes:
+    """仅改变文件作用域 linkage；所有函数体及常量原字节保留。"""
+    end = node.end_byte if end is None else end
+    replacements = list(edits)
+    for child in node.named_children:
+        if child.type == "storage_class_specifier" and source[
+            child.start_byte : child.end_byte
+        ] in {b"static", b"inline"}:
+            replacements.append((child.start_byte, child.end_byte, b""))
+    return _rewrite(source, node.start_byte, end, replacements).lstrip()
+
+
+def _rewrite(
+    source: bytes, start: int, end: int, edits: Sequence[tuple[int, int, bytes]]
+) -> bytes:
+    chunks: list[bytes] = []
+    for left, right, replacement in sorted(edits):
+        if left < start or right > end:
+            raise ValueError("Overlapping or out-of-scope C symbol binding edits")
+        chunks.extend((source[start:left], replacement))
+        start = right
+    chunks.append(source[start:end])
+    return b"".join(chunks)
+
+
+def _shared_constants(
+    definitions: Sequence[tuple[Node, str, str, bytes, str]],
+    source: bytes,
+    language: Language,
+    symbols: set[str],
+    opaque_initializers: dict[tuple[int, int], int],
+) -> tuple[list[_Definition], dict[str, list[tuple[int, int, bytes]]]]:
+    """只合并编译器模板显式标记的、地址不可观察的只读数值表。
+
+    普通用户/provider 的 C 局部静态对象不参与合并；地址或状态语义保持原样。
+    相同表按完整类型/维度/字面值精确匹配，不做数值近似或额外内容哈希门禁。
+    """
+    declarations = Query(language, "(declaration) @declaration")
+    identifiers = Query(language, "(identifier) @symbol")
+    shared: list[_Definition] = []
+    canonical: dict[bytes, _Definition] = {}
+    patches: dict[str, list[tuple[int, int, bytes]]] = {}
+    for function, function_name, kind, _, _ in definitions:
+        if kind != "function":
+            continue
+        for declaration in (
+            QueryCursor(declarations).captures(function).get("declaration", [])
+        ):
+            marker = declaration.prev_named_sibling
+            if (
+                marker is None
+                or source[marker.start_byte : marker.end_byte]
+                != b"/* flyruler:shared-readonly */"
+            ):
+                continue
+            declarator = declaration.child_by_field_name("declarator")
+            scope = declaration.parent
+            if (
+                declarator is None
+                or declarator.type != "init_declarator"
+                or scope is None
+            ):
+                raise ValueError("Invalid compiler shared-readonly declaration")
+            array = declarator.child_by_field_name("declarator")
+            value = declarator.child_by_field_name("value")
+            if (
+                array is None
+                or array.type != "array_declarator"
+                or value is None
+                or value.type != "initializer_list"
+            ):
+                raise ValueError("Shared-readonly storage must be a literal array")
+            if QueryCursor(identifiers).captures(value).get("symbol"):
+                raise ValueError(
+                    "Shared-readonly initializer must contain numeric constants"
+                )
+            identity = array
+            while identity.type != "identifier":
+                child = identity.child_by_field_name("declarator")
+                assert child is not None
+                identity = child
+            local_name = source[identity.start_byte : identity.end_byte]
+            qualifiers = {
+                source[n.start_byte : n.end_byte] for n in declaration.named_children
+            }
+            if not {b"static", b"const"} <= qualifiers:
+                raise ValueError("Shared-readonly array must be static const")
+            # Marker 的声明作用域内只允许这一项同名声明，避免错误穿过 C 遮蔽边界。
+            for other in (
+                QueryCursor(declarations).captures(scope).get("declaration", [])
+            ):
+                other_decl = other.child_by_field_name("declarator")
+                if (
+                    other != declaration
+                    and other_decl is not None
+                    and _declarator_name(other_decl, source).encode() == local_name
+                ):
+                    raise ValueError("Shared-readonly identifiers cannot be shadowed")
+            canonical_edits = [(identity.start_byte, identity.end_byte, b"shared")]
+            if array.child_by_field_name("size") is None:
+                canonical_edits.append(
+                    (
+                        array.end_byte - 1,
+                        array.end_byte - 1,
+                        str(
+                            opaque_initializers.get(
+                                (value.start_byte, value.end_byte),
+                                value.named_child_count,
+                            )
+                        ).encode(),
+                    )
+                )
+            key = _external_text(declaration, source, edits=canonical_edits)
+            record = canonical.get(key)
+            if record is None:
+                index = len(shared)
+                while f"fr_shared_{local_name.decode()}_{index}" in symbols:
+                    index += 1
+                name = f"fr_shared_{local_name.decode()}_{index}"
+                edits = [
+                    (a, b, name.encode() if replacement == b"shared" else replacement)
+                    for a, b, replacement in canonical_edits
+                ]
+                definition = _external_text(declaration, source, edits=edits)
+                prototype = (
+                    b"extern "
+                    + _external_text(
+                        declaration, source, end=array.end_byte, edits=edits
+                    ).rstrip()
+                    + b";"
+                )
+                record = _Definition(name, "data", prototype, definition, (), "", False)
+                canonical[key] = record
+                symbols.add(name)
+                shared.append(record)
+            edits = patches.setdefault(function_name, [])
+            edits.append((declaration.start_byte, declaration.end_byte, b""))
+            for identifier in (
+                QueryCursor(identifiers).captures(scope).get("symbol", [])
+            ):
+                if (
+                    declaration.start_byte
+                    <= identifier.start_byte
+                    < declaration.end_byte
+                ):
+                    continue
+                if source[identifier.start_byte : identifier.end_byte] == local_name:
+                    edits.append(
+                        (
+                            identifier.start_byte,
+                            identifier.end_byte,
+                            record.name.encode(),
+                        )
+                    )
+    return shared, patches
+
+
+__all__: list[str] = []

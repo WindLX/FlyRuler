@@ -1,5 +1,6 @@
 {# Fixed geometry and coefficient tensor; runtime uses only local 4**D support. #}
 {% if load in ('value', 'gradient', 'jet', 'hvp', 'hvp_forward', 'gather') %}
+/* flyruler:shared-readonly */
 static const casadi_real fr_coef[] = { {{ coefficients }} };
 {% endif %}
 int fr_start[{{ dimensions }}];

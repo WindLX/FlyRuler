@@ -1,14 +1,24 @@
 cmake_minimum_required(VERSION 3.20)
 project({{ PROJECT_NAME }} LANGUAGES C CXX)
 
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build configuration" FORCE)
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library({{ PROJECT_NAME }} STATIC
-  generated/combined.c
   src/flyruler_model.cpp
+{% for source in C_SOURCES %}
+  generated/{{ source }}
+{% endfor %}
 )
+
+if(NOT DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+  set_target_properties({{ PROJECT_NAME }} PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE)
+endif()
 
 target_include_directories({{ PROJECT_NAME }}
   PUBLIC

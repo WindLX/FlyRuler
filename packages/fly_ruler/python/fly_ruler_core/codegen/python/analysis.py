@@ -6,8 +6,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from ..._core import PyCompiledPlan, PyExprNode, PyJacobianPlan
+from ...casadi_options import CasadiOptions
 from ...ops import _requirements
 from ..capabilities import PythonBackendName, validate_backend_capabilities
+from ..casadi.blocks import BlockDecision
 from ..program import ResourceMap
 from ..resources import resource_map_from_plan
 from .expression_program import ExpressionProgram, build_expression_program
@@ -22,6 +24,8 @@ class _PythonPlanAnalysis:
     resource_map: ResourceMap
     jacobian_plans: list[PyJacobianPlan]
     operator_requirements: tuple[dict[str, object], ...] = ()
+    casadi_options: CasadiOptions | None = None
+    casadi_blocks: dict[str, BlockDecision] = field(default_factory=dict)
     programs: dict[tuple[str, str, str], ExpressionProgram] = field(
         default_factory=dict
     )
