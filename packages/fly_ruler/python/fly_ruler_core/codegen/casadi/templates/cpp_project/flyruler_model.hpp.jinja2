@@ -42,6 +42,15 @@ struct FlyRulerModel {
                    const double* p,
                    double* x_constrained);
 
+{% if HAS_OBSERVE|default(false) %}
+    void observe(double t,
+                   const double* x,
+                   const double* xd,
+                   const double* u,
+                   const double* p,
+                   double* y);
+
+{% endif %}
     void discrete(double t,
                   const double* x,
                   const double* xd,
@@ -57,6 +66,13 @@ private:
     const flyruler::NativeResources resources_;
 {% endif %}
     int continuous_mem_ = -1;
+{% if HAS_OBSERVE|default(false) %}
+    int observe_mem_ = -1;
+    std::array<const casadi_real*, {{ OBSERVE_ARG }}> observe_arg_{};
+    std::array<casadi_real*, {{ OBSERVE_RES }}> observe_res_{};
+    std::array<casadi_int, {{ OBSERVE_IW }}> observe_iw_{};
+    std::array<casadi_real, {{ OBSERVE_W }}> observe_w_{};
+{% endif %}
     int constrain_mem_ = -1;
     int discrete_mem_ = -1;
 

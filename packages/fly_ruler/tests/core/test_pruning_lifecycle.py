@@ -148,7 +148,9 @@ def test_cache_off_bundle_move_and_fresh_process_preserve_pruning_policy(
         assert any(entry.retained < entry.total for entry in model.optimization.entries)
     else:
         assert all(
-            entry.retained == entry.total for entry in model.optimization.entries
+            entry.retained == entry.total
+            for entry in model.optimization.entries
+            if entry.entry != "observe"
         )
     assert ("unused_diagnostic" in model.inspect.sources[model.backend.name]) is (
         not prune_unused

@@ -17,6 +17,7 @@ from .functions import (
     DiscreteFn,
     DiscreteResult,
     FlowFn,
+    ObserveFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -166,6 +167,23 @@ def build_torch_batch_model(
 
         batched_constrain_fn = cast("ConstrainFn[TorchArray]", constrain_fn)
 
+    observe_scalar = scalar.observe_fn
+    batched_observe_fn: ObserveFn[TorchArray] | None = None
+    if observe_scalar is not None:
+        batched_observe = torch.func.vmap(observe_scalar, in_dims=(0, 0, 0, 0, 0))
+
+        def observe_fn(
+            t0: TorchArray,
+            x0: TorchArray,
+            xd0: TorchArray,
+            u: TorchArray,
+            p: TorchArray,
+        ) -> TorchArray:
+            times = _expand_rows(torch, t0, int(x0.shape[0]), x0)
+            return cast("TorchArray", batched_observe(times, x0, xd0, u, p))
+
+        batched_observe_fn = cast("ObserveFn[TorchArray]", observe_fn)
+
     flow_nonzero = model._flow_nonzero_fn
     batched_flow_fn: FlowFn[TorchArray] | None = None
     if flow_nonzero is not None:
@@ -211,6 +229,7 @@ def build_torch_batch_model(
         continuous_fn=cast("StepFn[TorchArray]", continuous_fn),
         discrete_fn=batched_discrete_fn,
         constrain_fn=batched_constrain_fn,
+        observe_fn=batched_observe_fn,
         default_p_fn=scalar.default_p_fn,
         flow_fn=batched_flow_fn,
     )

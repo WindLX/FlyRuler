@@ -45,6 +45,7 @@ from .functions import (
     ConstrainFn,
     DiscreteFn,
     FlowFn,
+    ObserveFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -357,6 +358,16 @@ class CompiledModel(Generic[ArrayT]):
         object.__setattr__(self, "p", self._view("p", defaults=default_map))
         object.__setattr__(self, "y", self._view("y", buildable=False))
         object.__setattr__(self, "effects", self._view("effects", buildable=False))
+
+    @property
+    def observe_fn(self) -> ObserveFn[ArrayT]:
+        """只求当前输出；不推进状态或求无关动力学和效应。
+
+        输入沿用 t/x/xd/u/p，返回值沿用 y 的布局。旧产物缺少此入口时需重新编译。
+        """
+        if self.functions.observe_fn is None:
+            raise RuntimeError("This artifact has no observe_fn; recompile the model")
+        return self.functions.observe_fn
 
     @property
     def continuous_fn(self) -> StepFn[ArrayT]:
@@ -672,6 +683,16 @@ class CasadiFunctionView[ArrayT]:
                     buildable=name not in ("y", "effects"),
                 ),
             )
+
+    @property
+    def observe_fn(self) -> ObserveFn[ArrayT]:
+        """只求当前输出；不推进状态或求无关动力学和效应。
+
+        输入沿用 t/x/xd/u/p，返回值沿用 y 的布局。旧产物缺少此入口时需重新编译。
+        """
+        if self.functions.observe_fn is None:
+            raise RuntimeError("This artifact has no observe_fn; recompile the model")
+        return self.functions.observe_fn
 
     @property
     def continuous_fn(self) -> StepFn[ArrayT]:

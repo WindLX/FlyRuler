@@ -123,6 +123,9 @@ def run(output: Path) -> None:
     numpy_u = model.to_numpy(u).reshape(-1)
     numpy_p = model.to_numpy(p).reshape(-1)
     scalar_result = scalar.discrete_fn(0.0, numpy_x, numpy_xd, numpy_u, numpy_p)
+    np.testing.assert_allclose(
+        scalar.observe_fn(0.0, numpy_x, numpy_xd, numpy_u, numpy_p), [1.0]
+    )
     # #endregion 05-codegen-1
     print(
         f"native: backend={scalar.backend.name}; "
@@ -203,6 +206,10 @@ def run(output: Path) -> None:
         batch_u,
         batch_p,
     )
+    observed = batch.observe_fn(
+        0.0, batch.x.build(), batch.xd.build(), batch.u.build(), batch.p.default()
+    )
+    assert observed.shape == (batch.batch_size, batch.n_y)
     print(
         f"native batch: configured={batch.batch_size}; target="
         f"({batch_target.batch_size}, {batch_target.num_threads}, "

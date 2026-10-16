@@ -131,7 +131,9 @@ def test_custom_numpy_target_compiles_saves_and_restores_pruning_contract(
     else:
         assert model.optimization.removed_branches == ()
         assert all(
-            entry.retained == entry.total for entry in model.optimization.entries
+            entry.retained == entry.total
+            for entry in model.optimization.entries
+            if entry.entry != "observe"
         )
 
     output = tmp_path / "saved"

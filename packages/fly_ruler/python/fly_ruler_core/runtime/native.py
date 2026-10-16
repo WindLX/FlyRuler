@@ -16,6 +16,7 @@ from .functions import (
     DiscreteFn,
     DiscreteResult,
     FlowFn,
+    ObserveFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -31,6 +32,10 @@ class _NativeModule(Protocol):
     def discrete_fn(
         self, t: NumpyArray, x: NumpyArray, xd: NumpyArray, u: NumpyArray, p: NumpyArray
     ) -> tuple[NumpyArray, NumpyArray, NumpyArray, NumpyArray]: ...
+
+    def observe_fn(
+        self, t: NumpyArray, x: NumpyArray, xd: NumpyArray, u: NumpyArray, p: NumpyArray
+    ) -> NumpyArray: ...
 
     def constrain_fn(
         self, t: NumpyArray, x: NumpyArray, xd: NumpyArray, u: NumpyArray, p: NumpyArray
@@ -53,6 +58,7 @@ def load_native_functions(
     *,
     batch_size: int | None,
     default_p_fn: DefaultPFn[CasadiDMArray] | DefaultPFn[NumpyArray] | None = None,
+    observe_available: bool = False,
     resource_abi: int = 0,
     resource_path: Path | None = None,
 ) -> RuntimeFunctions[NumpyArray]:
@@ -160,6 +166,16 @@ def load_native_functions(
         )
         return result_array(values, n_x, "constrain result")
 
+    def observe(t: object, x: object, xd: object, u: object, p: object) -> NumpyArray:
+        x_values = host(x, shape(n_x), "x0")
+        xd_values = host(xd, shape(n_xd), "xd0")
+        u_values = host(u, shape(n_u), "u")
+        p_values = host(p, shape(n_p), "p")
+        values = native.observe_fn(
+            native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
+        )
+        return result_array(values, n_y, "observe result")
+
     def flow(
         t0: object,
         x: object,
@@ -198,6 +214,7 @@ def load_native_functions(
         constrain_fn=cast(ConstrainFn[NumpyArray], constrain),
         default_p_fn=default_fn,
         flow_fn=cast(FlowFn[NumpyArray], flow),
+        observe_fn=cast(ObserveFn[NumpyArray], observe) if observe_available else None,
     )
 
 

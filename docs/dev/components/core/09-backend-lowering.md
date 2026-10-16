@@ -45,7 +45,7 @@ flowchart LR
 
 Python generator 负责变量解包、block phase 调度、系统函数、积分入口及模板上下文；表达式 lowering 负责把单个计划节点拼为 `np`、`jnp` 或 `ca` 表达式。结构问题（块次序、布局、入口根）应查 generator 和模板；算子值及导数语义应查对应 lowering 和能力矩阵。模板生成的模块同时携带资源初始化、向量 pack/unpack 和连续/离散/约束函数。
 
-`codegen/casadi/functions.py` 从同一计划构造 continuous、constrain、discrete、flow 函数。Native 生成器先从同一 plan 将 cubic 降低为模板融合节点，保留其他算子的原图，再通过公共 C 发射计划生成 `units/*.c` 与单文件汇总入口 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
+`codegen/casadi/functions.py` 从同一计划构造 continuous、constrain、discrete、flow 和 observe 函数。Native 生成器先从同一 plan 将 cubic 降低为模板融合节点，保留其他算子的原图，再通过公共 C 发射计划生成 `units/*.c` 与单文件汇总入口 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
 
 ## 编译分析与资源的生命周期
 
@@ -103,7 +103,7 @@ CasADi 以 `never_inline` 的 MX Function 保留向量和局部读取，通道�
 
 生成模块提供独立的 dynamics dependency slice。CasADi 将其构造为一个 `dynamics_fn`，将约束构造为 `constrain_fn`，再把两者作为函数依赖传入原有 tableau 装配。RK4 的四个 stage 各调用同一 RHS，但输入是各自的绝对时间和阶段状态。RHS 不消费观测切片，也不缓存上次状态结果；全量参数向量作为原有 ABI 输入传递，不在每次阶段重新按路径打包。
 
-`flow_integrated(t,x,xd,u,p,h)` 只有一份积分函数体；`flow_fn` 用真正的 MX switch 在 $h=0$ 时返回未经投影的 $x$，不计算 RHS 或约束。`discrete_fn` 调用同一 `flow_fn(...,dt)`，然后按原规则合并步初与步末采样。端点输出仍在离散历史提交前、使用旧 `xd` 计算。函数调用结构随 CasADi 序列化和 C/native 发射保存，不只是在 Python helper 层复用。函数持久化由 `codegen/casadi/persistence.py` 统一负责：四个入口由同一个 `StringSerializer` 编码为标准 CasADi 向量流，显式写完临时文件后替换 `function_graph.casadi`，不依靠析构触发刷盘。`FileDeserializer` 恢复共同依赖的对象身份；缓存命中与 bundle 加载不再执行生成源码或重建局部内核。原来的单入口文件仍按原签名保存，既有 artifact 文件校验覆盖 `CASADI_FUNCTION_GRAPH` 角色。
+`flow_integrated(t,x,xd,u,p,h)` 只有一份积分函数体；`flow_fn` 用真正的 MX switch 在 $h=0$ 时返回未经投影的 $x$，不计算 RHS 或约束。`discrete_fn` 调用同一 `flow_fn(...,dt)`，然后按原规则合并步初与步末采样。端点输出仍在离散历史提交前、使用旧 `xd` 计算。函数调用结构随 CasADi 序列化和 C/native 发射保存，不只是在 Python helper 层复用。函数持久化由 `codegen/casadi/persistence.py` 统一负责：可用入口由同一个 `StringSerializer` 编码为标准 CasADi 向量流，显式写完临时文件后替换 `function_graph.casadi`，不依靠析构触发刷盘。`FileDeserializer` 恢复共同依赖的对象身份；缓存命中与 bundle 加载不再执行生成源码或重建局部内核。原来的单入口文件仍按原签名保存，既有 artifact 文件校验覆盖 `CASADI_FUNCTION_GRAPH` 角色。
 
 资源、RHS、积分体与零时长 switch 保留调用边界；最外层四输出装配不强制 `never_inline`，让 SX 调用方消除未消费的输出。否则，对某个输出求高阶导数时可能连带生成其他观测 Jacobian 的导数，显著扩大 C 函数。
 
@@ -141,6 +141,43 @@ CMake 只编译计划中的单位，不编译汇总 `combined.c`；native 将 C+
 
 ## 紧凑矩阵乘积的导数
 
+### 纯观测是独立的结果闭包
+
+Rust 的 `ExecutionSlices.output` 仅以公开输出为根；既有 `observation` 仍包含 effects，供原步末调度使用。FFI 的 `output_slice` 和 `has_output_slice` 将纯输出能力交给 generator；`_observe` Block 变体复用相同路由和两阶段调度，不借用包含转移的 `_final`。`prune_unused=False` 也不扩大纯观测的结果契约。旧编译计划没有此切片时保留能力缺省，不把空切片误当可求值的新入口。
+
+`RuntimeFunctions.observe_fn`、CasADi numeric/SX/MX、native/batch 和 C++ 的 `observe` 都只返回 `y`。它们独立生成，不调用完整连续函数、积分器或状态转移；输出的真实依赖仍保留。CasADi 单文件角色 `OBSERVE_FUNCTION` 与共享函数图共同保存新入口，恢复按文件角色区分三、四或五个根，不改变旧归档已有函数的契约。native 的独立入口使用 `*_work()` 工作区和原只读资源绑定；批量行共享不可变资源，各自使用线程工作区。归档及 native 内容身份显式保存 `observe_available`，旧产物缺少该标记时不探测模块符号，也不回退调用完整连续函数。
+
+### 一维 linear 矩阵表按消费者求乘积
+
+`MatrixAnalysis.products` 保存局部向量乘法的资源视图、原查询调用和右端项，物理端口仍是数组契约。native lowerer 只对一维 linear、非转置、单向量且无同查询多消费者或直接矩阵输出的情况选择融合；ND/cubic、转置、多右端和共享矩阵保留原计算。替换发生在表达式 lowering，随后按实际 Python SSA 引用删除不再使用的整矩阵赋值，不从生成 C 提取数据或反推数学。
+
+对相邻节点和标量权重 $w(q)$，原式与候选为：
+
+$$
+[(1-w)M_i+wM_{i+1}]z=(1-w)(M_i z)+w(M_{i+1}z).
+$$
+
+`build_linear_matrix_product` 共用右胞定位、端胞外推与现有资源区，比较整矩阵插值、两节点乘积加权、逐行插值再点积。选择的两节点方案按最多 32 行分块，块内复用行点积循环核；固定稀疏结构读取该行的列索引和 RHS，全零行直接为零。查询权重和 RHS 参与 AD，固定节点不作为用户微分变量，因此仍包含 $M(q)dz+M'(q)z\,dq$ 及内部 $q(x)$ 的高阶链式项。
+
+块数据直接从资源输入做动态连续切片，只把短块视图传给块函数，最外层消费者装配内联到调用图；不先创建完整节点表的中间视图，也不使用会复制或预留整资源区 scratch 的共享输入 Map 包装。块函数按行长度结构共享，点积函数按行长度共享。C 中资源仍是指针，实际工作区由生成头文件及 `*_work()` 决定。`NativeResourcePlan` 只增加必要行偏移视图，两种部署 adapter 沿用同一布局和绑定。C 发射器仅对保留名称 `native_resources` 及不可微的 `native_resources_*` 子视图移除 nullable 默认零缓冲；同前缀的普通可微输入仍保留原空指针契约。
+
+公开固定种子 221 的 `benchmarks/compilation/matrix_products.py` 使用 26 节点、680×699、float64；固定稀疏表每行 62 项。三个方案各三次独立进程、串行交错，GCC Release/O3、BLAS 单线程，100 次预热后采集 30 组、每组 100 次同步 ctypes 调用，输出均与独立 dense NumPy 对拍。进程不独占主机。中位数取各进程中位数的中位数：
+
+| 存储与方案 | 热调用 μs | 实际 C 工作区 double 数 | 单独 C 编译秒 |
+| --- | --- | --- | --- |
+| dense：完整插值后乘 | 694.14 | 25,668,701 | 0.149 |
+| dense：两节点乘积加权 | 314.54 | 48,276 | 0.262 |
+| dense：逐行插值后点积 | 335.87 | 48,275 | 0.274 |
+| sparse：完整紧凑系数插值后乘 | 57.72 | 2,319,727 | 11.445 |
+| sparse：两节点乘积加权 | 29.25 | 7,006 | 0.316 |
+| sparse：逐行插值后点积 | 33.85 | 7,005 | 0.313 |
+
+两节点方案在这两类负载中更快，因此 native 使用它。dense 的工作区由约 205 MB 降至 386 KB，C 源码由约 4 KB 增为 39 KB；调用装配随行块数增长，不随节点总系数数目展开。完整源码、资源和对象体积、生成/编译时长、RSS 与热执行系列保存在 `2026-10-16-matrix-products.json`。这里比较的是生成 C 数值核及 ctypes 调用，不是完整飞机步进，也不据此推断 GPU、多右端或 cubic 收益。
+
+`benchmarks/compilation/observations.py` 进一步通过公开声明构造 680 状态、19 控制、96 输出的合成系统，采用状态相关查询和可变参数，测量真实 native external_npz 扩展。三个独立冷构建、每入口 50 次预热及 30×100 次调用的中位数为：continuous 368.67 μs、discrete 368.93 μs、observe 47.22 μs。三者使用相同当前状态和查询，观测值与独立 NumPy 参考一致；observe 不执行状态推进。原始系列在 `2026-10-16-observations.json`，冷构建中位数 25.07 秒，实际每入口工作区约 393 KB。
+
+分块选择兼顾嵌套模型而非只优化独立点积核：保留整消费者不透明调用曾使模型每入口工作区约 113 MB；完全逐行展开将其降至约 17 KB，但冷构建约 147 秒。32 行分块把冷构建降至约 25 秒，并保留约 47 μs 的纯观测热调用。两种被替代配置的原始记录分别保存在 `2026-10-16-observations-initial.json` 与 `2026-10-16-observations-row-unrolled.json`，逐行核记录在 `2026-10-16-matrix-products-row-unrolled.json`。大型导出 C++ 模型把各入口工作区保存在实例内，应用应在堆上创建实例（如 `std::make_unique<FlyRulerModel>()`），而不是占用有限的线程栈。
+
 矩阵资源保存逻辑 shape、内部行索引与紧凑系数；模型只声明矩阵、矩阵表和普通乘法。结构提取、后端布局及载荷外置由编译器负责，不要求作者维护索引或通道顺序。CasADi 在初始化时将静态表预排为 CSC，NumPy/JAX/Torch 绑定静态行列索引；每次只处理查询、系数和右端项，不在执行时扫描矩阵或转换存储格式。
 
 结构来源限定为固定数值矩阵及矩阵表的节点数据；矩阵表取所有节点非零位置的并集，查询相关的系数仍参与求导。`fr.math.matrix` 输入含 `PySignal` 时直接走表达式分支，即使传入 `sparse=True` 也不登记紧凑矩阵资源，不声明或传播结构稀疏元数据。`param/state/dstate` 不提供稀疏声明，其返回信号也没有公开的结构设置接口，继续使用普通矩阵表达与数组 ABI。三者的 `default` 经统一数值资产入口保存，但其中的零不用于推断变量的非零模式；载荷外置不改变这一语义。
@@ -174,7 +211,7 @@ $$
 
 各路径都只保存原来的 1,096,160 个节点系数。组合路径将查询后的整向量排列从一次降为零，数据插值器从两个降为一个；CMake configure＋Release build 的三进程中位数为 2.59–2.89 秒，最大单个构建子进程峰值为 372–377 MiB。实际公开声明还包含 IR 与生成模块准备，构图时间不能与手工基准图直接比较。
 
-纯 C 列由 canonical CasADi 图直接生成，通过独立 C++ 驱动调用，不含 Python/native wrapper；这里的局部核收益不表示完整 LPV、RK4 或仿真的相同倍率。完整时序、构建、存储与 RSS 在 `benchmarks/compilation/2026-10-16-linear-preparation.json`。
+纯 C 列由 canonical CasADi 图直接生成，通过独立 C++ 驱动调用，不含 Python wrapper、模型 bundle 或只读资源包加载。native 只读资源派生图的布局与端到端费用按[代码生成与产物](/guide/components/core/05-codegen)单独核对；这里的局部核收益不表示完整 LPV、RK4 或仿真的相同倍率。完整时序、构建、存储与 RSS 在 `benchmarks/compilation/2026-10-16-linear-preparation.json`。
 
 ### 统一矩阵的 CUDA 执行
 
@@ -396,7 +433,7 @@ docker compose -f "$HOME/flyruler-windows-native/run-01/compose.yaml" start
 
 不要删除 storage 或执行带卷清理的命令来重试编译。修复后在 Windows 中把新源码复制到新的候选目录，重新构建 wheel、使用新的验收输出目录；保留失败候选的日志与源码快照。现有归档恢复测试使用带空格的目录和新 Python 进程，不依赖原缓存或已加载 DLL。
 
-在 Windows 开发者命令行复验新候选时，使用 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\validation\build.ps1 -SourceDirectory C:\src-next -WheelDirectory C:\wheels-next`，再运行 `python C:\validation\acceptance.py --output C:\report-next` 和 `python C:\validation\state_space_acceptance.py --output C:\state-next`。build.ps1 会强制安装本次源码 wheel，避免同版本号导致 pip 继续保留旧代码；完整 Python 依赖清单写入 requirements-resolved.txt。
+在 Windows 开发者命令行复验新候选时，使用 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\validation\build.ps1 -SourceDirectory C:\src-next -WheelDirectory C:\wheels-next`，再运行 `python C:\validation\acceptance.py --output C:\report-next` 和 `python C:\validation\state_space_acceptance.py --output C:\state-next`。build.ps1 会强制安装本次源码 wheel，避免同版本号导致 pip 继续保留旧代码；完整 Python 依赖清单写入 requirements-resolved.txt。四个资源组合还覆盖纯 observe 输出，保持与连续输出的参考值一致。
 
 宿主直接更新 exchange 后，Windows 的 SMB lease 可能仍显示旧文件或旧目录清单。交付新的候选文件后、客体开始读取前，可用 `docker compose -f <compose.yaml> exec -T windows smbcontrol smbd close-share Data` 断开这一个共享连接，让客体重新读取；不要在 wheel 正在读取共享输入时断开。需要频繁交换修复脚本时，在本次容器的 Samba 配置关闭 `smb2 leases`、`oplocks` 和 `level2 oplocks` 后 reload-config；该设置只影响共享文件缓存，不改变 Windows 编译器或测试结果。源码应先复制到客体本地再执行构建。
 

@@ -21,6 +21,7 @@ from ...runtime.functions import (
     DiscreteFn,
     DiscreteResult,
     FlowFn,
+    ObserveFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -49,6 +50,7 @@ def _runtime_functions[ArrayT](
     discrete: ca.Function,
     flow: ca.Function | None,
     default_p_fn: DefaultPFn[ArrayT] | None,
+    observe: ca.Function | None = None,
 ) -> RuntimeFunctions[ArrayT]:
     def continuous_call(
         t: float | RuntimeInput[ArrayT],
@@ -134,7 +136,31 @@ def _runtime_functions[ArrayT](
             ),
         )
 
+    def observe_call(
+        t: float | RuntimeInput[ArrayT],
+        x: RuntimeInput[ArrayT],
+        xd: RuntimeInput[ArrayT],
+        u: RuntimeInput[ArrayT],
+        p: RuntimeInput[ArrayT],
+    ) -> ArrayT:
+        if observe is None:
+            raise RuntimeError("CasADi observe function is unavailable")
+        return cast(
+            ArrayT,
+            _call_function(
+                observe,
+                cast(CasadiCallValue, t),
+                cast(CasadiCallValue, x),
+                cast(CasadiCallValue, xd),
+                cast(CasadiCallValue, u),
+                cast(CasadiCallValue, p),
+            ),
+        )
+
     return RuntimeFunctions(
+        observe_fn=cast(ObserveFn[ArrayT], observe_call)
+        if observe is not None
+        else None,
         continuous_fn=cast(StepFn[ArrayT], continuous_call),
         constrain_fn=cast(ConstrainFn[ArrayT], constrain_call),
         discrete_fn=cast(DiscreteFn[ArrayT], discrete_call),
@@ -149,10 +175,13 @@ def _function_set(
     discrete: ca.Function,
     flow: ca.Function | None,
     default_p_fn: DefaultPFn[CasadiDMArray] | None,
+    observe: ca.Function | None = None,
 ) -> CasadiFunctionSet:
     numeric = cast(
         RuntimeFunctions[CasadiDMArray],
-        _runtime_functions(continuous, constrain, discrete, flow, default_p_fn),
+        _runtime_functions(
+            continuous, constrain, discrete, flow, default_p_fn, observe
+        ),
     )
     if default_p_fn is None:
         sx_default = None
@@ -173,6 +202,7 @@ def _function_set(
             discrete,
             flow,
             cast(DefaultPFn[CasadiSXArray] | None, sx_default),
+            observe,
         ),
     )
     mx = cast(
@@ -183,9 +213,11 @@ def _function_set(
             discrete,
             flow,
             cast(DefaultPFn[CasadiMXArray] | None, mx_default),
+            observe,
         ),
     )
     return CasadiFunctionSet(
+        observe=observe,
         continuous=continuous,
         constrain=constrain,
         discrete=discrete,
@@ -315,4 +347,16 @@ def casadi_function_set(
         ["x_next", "xd_next", "y", "effects"],
         assembly_options,
     )
-    return _function_set(continuous, constrain, discrete, flow, functions.default_p_fn)
+    observe = None
+    if trace_functions.observe_fn is not None:
+        observe = ca.Function(
+            "observe_fn",
+            internal_inputs,
+            [ca.densify(cast(ca.MX, trace_functions.observe_fn(t, x, xd, u, p)))],
+            internal_names,
+            ["y"],
+            options,
+        )
+    return _function_set(
+        continuous, constrain, discrete, flow, functions.default_p_fn, observe
+    )

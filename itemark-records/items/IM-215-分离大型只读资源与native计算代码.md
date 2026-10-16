@@ -88,7 +88,7 @@ C++读取代替了“Python加载表再跨绑定传入”的初始化步骤；Py
 
 ## 当前下一步
 
-统一数值入口/default与资产清单→native派生打包已实现，新增27项数值资产回归及相关保存恢复、batch/AD/C发射、目录搬迁验证通过；源码、正式文档和示例已同步。用户确认可变矩阵的结构sparse暂不实施，不作为本阶段验收项；符号matrix的标记行为及param/state/dstate无sparse接口已写入用户/开发/API文档。Windows/MSVC实测由IM-218继续；PX4仍待具体board/toolchain验收。IM-215保持in_progress，用户已授权本聊天的实现本地提交；不创建分支、不推送或发布。
+统一数值入口/default、资产清单与native两种部署已交付；Windows/MSVC实际构建、scalar/batch×两资源模式及搬迁恢复已由[[IM-218]]完成，相关修复提交4f48fcf。[[IM-221]]进一步补齐纯观测及native矩阵表乘积融合。当前仅PX4需具体board/toolchain，核对linker map、flash/RAM和启动运行后才能完成整单验收；保持in_progress。可变矩阵sparse按用户决定暂不实施，不是本阶段验收项。
 
 ## 内嵌形式与平台实现
 
@@ -156,3 +156,4 @@ Windows Docker后续方向：Windows宿主或Windows VM上的Windows容器可安
 - 2026-10-16：验收证据：tests/core/test_numeric_assets.py的27项覆盖阈值边界/嵌套和线程上下文、快照及恢复只读性、三个default拒绝非法shape、四普通后端及两native模式、源资产关联和默认值排除、变更p/x/xd、fresh-process搬迁且Python不提取固定表、batch并发、空资源和4096元素值/一阶/二阶导数C真实编译执行。与test_state_default_artifacts合跑34项通过（/tmp/im215-numeric-final.log）；Rust库230项通过。core分批执行，发现示例目录/旧归档角色和原始默认值解码断言未同步，已修正并逐项复跑：8项目录/native bundle/空资源、12项状态声明及原采集次数回归通过；剩余core段均完成，无遗留运行错误。std/release全部通过；examples57通过、3显式平台例默认跳过。root check-packages/check-models/check-toolkit/check-docs均通过，最后对packages/docs再跑通过，core/std严格类型、API drift及docstring门禁通过。正式说明在docs/guide/components/core/05-codegen.md及dev/components/core/09-backend-lowering.md，架构事实见IM-219。未将Windows/PX4计划写成实测结果。
 - 2026-10-16：用户确认当前结构sparse只覆盖固定有限实数矩阵和固定节点矩阵表，可变矩阵暂不实施、不作为本阶段验收项。已在docs/guide/components/core/02-expressions.md加入四类声明支持表，说明符号matrix即使sparse=True仍走普通表达式，param/state/dstate没有sparse声明或返回信号结构设置接口，default中的零不决定结构；矩阵表允许查询相关系数及其AD，结构取节点支持并集。同步dev后端lowering及matrix/三个声明的源码docstring，并用just api生成API。docs just check及just _drift通过；两个Python文件ruff lint/format通过。仅修改文档和docstring，未改变运行行为；未重复数值回归。
 - 2026-10-16：用户授权提交本聊天全部改动；本次按文件与hunk区分共享工作区所有权，提交IM-215/IM-219实现、测试、性能系列、Windows容器验证工程及文档。IM-211的一维预排证据、IM-218的Windows VM工程与平台依赖说明、其他发布记录留在工作区，不纳入本次提交。不创建分支，不推送。复用已通过的数值/AD/搬迁、Rust、下游与根门禁证据；最后的sparse文档检查及API漂移通过。
+- 2026-10-16：本轮收拢工作状态：Windows/MSVC实际验收已由IM-218完成并提交4f48fcf，不再作为未执行项；IM-221已完成纯观测、矩阵消费者融合和只读子视图默认零缓冲优化，相关回归/性能/根门禁通过。IM-215剩余验收仅为具体PX4 board/toolchain的链接、容量、RAM与启动运行证据。用户授权提交全部FlyRuler修改，排除fr_flexop。

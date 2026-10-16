@@ -208,7 +208,8 @@ def _bind_required_resource_inputs(
 ) -> _CProgram:
     """资源必须绑定：删除其空指针默认分支，不给资源区再分配等大零表。
 
-    只按原 Function 的输入符号识别资源，不依赖尺寸或生成器的局部变量名。
+    只按原 Function 的保留输入符号 native_resources 及 native_resources_*
+    识别资源区和只读子视图，不依赖尺寸或生成器的局部变量名。
     公开入口拒绝空资源；普通输入的 nullable-zero 契约保留。AST 将每个
     剩余零表引用关联到实际输入尺寸，删除零表或缩至普通输入需要的大小。
     """
@@ -232,7 +233,13 @@ def _bind_required_resource_inputs(
                 i
                 for i in range(function.n_in())
                 if function.mx_in(i).is_symbolic()
-                and function.mx_in(i).name() == "native_resources"
+                and (
+                    function.mx_in(i).name() == "native_resources"
+                    or (
+                        function.mx_in(i).name().startswith("native_resources_")
+                        and not function.is_diff_in(i)
+                    )
+                )
             )
             if function is not None
             else ()

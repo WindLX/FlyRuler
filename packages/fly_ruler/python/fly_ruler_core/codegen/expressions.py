@@ -120,8 +120,13 @@ class PlanExpressions:
             ("_constraint", (plan.constraint_slice,)),
             ("_start", (plan.start_transition_slice,)),
             ("_final", (plan.end_transition_slice, plan.observation_slice)),
+            ("_observe", (plan.output_slice,)),
         ):
-            if suffix and not prune_unused and suffix not in ("_start", "_final"):
+            if (
+                suffix
+                and not prune_unused
+                and suffix not in ("_start", "_final", "_observe")
+            ):
                 continue
             selected = (
                 self.blocks if not suffix and not prune_unused else self.select(slices)

@@ -25,6 +25,7 @@ from fly_ruler_core.runtime import (
     CasadiFunctionSet,
     CasadiFunctionView,
     ModelDescription,
+    ObserveFn,
     StatePairInfo,
     TargetKind,
     TargetProvenance,
@@ -190,6 +191,20 @@ def run(output: Path) -> None:
     xd = model.xd.build()
     u = model.u.build({"Root::force": [1.5]})
     p = model.p.default()
+    # #region observe
+    # 观测传入的当前状态，不计算弹簧动力学或旁路 energy effect。
+    observer: ObserveFn[CasadiDMArray] = model.observe_fn
+    observed = observer(0.0, x, xd, u, p)
+    np.testing.assert_allclose(model.to_numpy(observed).reshape(-1), [2.0])
+    symbolic_observed = model.mx.observe_fn(
+        0.0, ca.MX(x), ca.MX(xd), ca.MX(u), ca.MX(p)
+    )
+    print(
+        f"observe={observed}; symbolic={symbolic_observed}; "
+        f"entry={model.function_set.observe}"
+    )
+    assert model.functions.observe_fn is not None
+    # #endregion observe
     discrete: DiscreteResult[ca.DM] = model.discrete_fn(0.0, x, xd, u, p)
     # #endregion 04-run-2
     continuous: ContinuousResult[ca.DM] = model.continuous_fn(0.0, x, xd, u, p)

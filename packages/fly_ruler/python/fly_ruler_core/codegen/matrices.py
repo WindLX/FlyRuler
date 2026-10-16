@@ -57,6 +57,34 @@ def matrix_view(
     return view
 
 
+@dataclass(frozen=True)
+class MatrixProduct:
+    """局部矩阵表向量消费者；资源调用保留查询依赖，不穿越物理端口。"""
+
+    view: MatrixView
+    call: PyExprNode
+    right: PyExprNode
+
+
+def matrix_product(
+    node: PyExprNode, shapes: Mapping[str, tuple[int, int]]
+) -> MatrixProduct | None:
+    if node.op != "matmul" or not node.args:
+        return None
+    left, right = node.args
+    if len(right.shape or right.dim or ()) != 1:
+        return None
+    view = matrix_view(left, shapes)
+    if view is None or view.transposed:
+        return None
+    current = left
+    while current.kind == "signal" and not current.path and current.expr is not None:
+        current = current.expr
+    if current.op != "resource_call":
+        return None
+    return MatrixProduct(view, current, right)
+
+
 class MatrixAnalysis:
     """从已解码资源和活 DAG 构造只属于本次编译的矩阵索引。"""
 
@@ -67,6 +95,12 @@ class MatrixAnalysis:
         self.shapes = {r.path: r.shape for r in matrices}
         self.sparse_shapes = {
             r.path: r.shape for r in matrices if r.sparsity is not None
+        }
+        self.products = {
+            node.expr_id: product
+            for node, _ in expressions.operations
+            if node.expr_id is not None
+            and (product := matrix_product(node, self.shapes)) is not None
         }
         self.views: dict[str, MatrixView | None] = {}
         for node, _ in expressions.operations:

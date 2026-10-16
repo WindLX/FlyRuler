@@ -3,9 +3,9 @@ id: IM-211
 kind: work
 group: core
 title: 优化一维linear求值与静态稀疏系数表置换
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 一维原节点直接求值、静态CSC消费预排及上游跨后端/AD/保存加载/文档已交付；2026-10-16由fr_flexop独立仓补齐完整消费验收。同一Plant.advance且两侧复用step.y，旧/新native交替3×3000步均值509.0→292.7us；400个1ms步680状态和96输出最大差均为0。
+completion_evidence: packages/fly_ruler/tests/core/test_linear_resource_pipeline.py;packages/fly_ruler/benchmarks/compilation/2026-10-16-linear-preparation.json;models/fr_flexop/docs/lpv-runtime-performance.md;models/fr_flexop/docs/data/im211-flexop-acceptance.json;fr_flexop四后端源/内部调度/native统一步进15项与CasADi缓存恢复/配置2项通过，just check通过。
 depends_on:
 - IM-125
 - IM-205
@@ -74,13 +74,11 @@ depends_on:
 
 下游保持原入口：在fr_flexop独立环境运行tests/test_lpv.py、test_compilation.py、test_simulation.py --server-backend native、test_lpv.py --lpv-backend native，以及scripts/benchmark.py --backend native --model lpv --steps 3000，产物路径由该仓所有者指定。对照同一步长/step.y路径、完整96输出、原场景和调度，不把下游消除重复观测或历史ABC编译收益再计入本单。
 
-本轮不执行上述下游命令；维持用户“不动fr_flexop”的边界。
+上游实现阶段未执行这些下游命令；2026-10-16本次由fr_flexop独立仓在用户授权下补齐，报告与完整数据见末节。
 
 ## 当前下一步
 
-上游两项核心优化已在a1eb3b8落地；本轮已完成独立计算流/高阶AD/共享资源/保存加载回归、18个进程的分项性能原始系列、实际native入口探针，以及IM、注释和user/dev/API/example同步。根check-packages/check-models/check-toolkit/check-docs及文档运行门禁通过；专项组合99通过/3项CUDA条件跳过，教学示例57通过/3项显式平台目标跳过。
-
-全单保留in_progress：原验收第6项完整FLEXOP生产对照仍须fr_flexop独立仓执行者获授权后提交同条件报告；满足后再标done。该报告需保留680状态、96输出、1ms、原场景和已复用step.y的实际入口；上游局部核结果不能替代。按用户边界，本轮不改IM-215或fr_flexop，用户已授权本地提交本单改动，不推送。
+本单完成。原验收第6项已由fr_flexop独立仓在用户授权下补齐，不再等待下游。后续纯观测与矩阵表乘积消费者融合属于IM-221，不能把ZOH中间矩阵物化或额外端点工作写成本单已解决；不改其所有者或状态。
 
 ## 编译期数据排列与后端lowering职责
 
@@ -94,7 +92,12 @@ depends_on:
 2026-10-16：用户明确删除旧稀疏接口，原“模型CSR写法不变”的要求失效，后续以IM-214统一矩阵契约为准；本记录不再作为214的硬依赖。
 - 2026-10-16：核对a1eb3b8后复用已有一维直接插值与静态CSC实现，不重复添加生产路径。新增13项专项回归首轮通过，补入JAX内部调度JVP/VJP/HVP后与linear/mixed/cubic/矩阵AD/catalog组合102项完成（3项CUDA条件跳过）；最终日志待核验。结构计数初版只按numel会漏掉稀疏矩阵输出中的系数排列，已改按nnz及输入nnz核对并单独重建6类图；原始计时不重跑，初始计数保留在JSON。18个新进程、全部实际C值oracle通过，正式文档和示例已同步分项范围。
 - 2026-10-16：最终根四组静态门禁、API生成/漂移、Ruff/strict mypy、文档26单测/22页图示/27教学源全部通过；专项组合99通过、3 CUDA跳过，示例57通过、3显式平台目标跳过。JAX补入实际单方向jvp/vjp与HVP显式调用，最后定点通过。对照基准的legacy/direct/preordered/model均有独立数学oracle及实际生成C验证，结构按稀疏nnz复核；原始时间系列完整保留。两项核心算法复用已提交实现，本轮不再添加平行优化/旧入口；新增验收、可复现实验与文档/example闭环。完整FLEXOP条款尚未授权执行，故不把整单标done。
+- 2026-10-16：FLEXOP独立仓已按用户授权完成剩余消费验收，680状态/96输出/内部调度/400步对照与3×3000步实际Plant结果已补入末节和completion_evidence；状态更新为done。
 
 ## 后续统一矩阵接口
 
 统一接口已由IM-214及a1eb3b8交付，本单不再等待前端，也不实现或恢复旧CSR用户契约。旧工单中“先保留CSR调用不变再迁移”的计划已失效，当前接口和验收以上述目标/验收为准。
+
+## FLEXOP独立仓验收（2026-10-16）
+
+实际std连续LPV保持680状态、19输入、96输出、26节点和内部rho；NumPy/CasADi/native/JAX源参考30探针、6内部调度探针与DOP853、JVP及native统一步进共15项通过，另CasADi冷缓存/恢复与配置2项通过。真实计算图A/B/C/D各只有1个原节点一维插值器，通道42343/868/28453/585，查询后整条系数置换为0。IM-19保存native扩展与当前候选400×1ms同一非零fixture对照，全部状态/输出最大绝对差0，高度仍为-delta_z_E。同一当前Plant.advance、两侧都复用step.y，CPU0/单线程/Release-O3/暖机100/每批3000步/顺序交替3组：批均值中位509.0→292.7us，p95中位535.1→304.4us，耗时少42.5%。此比较包含统一矩阵及资源部署的现有升级，不把ca3666d专门验收提交称为全部收益来源。旧artifact含已删除sparse_pattern不能当前反序列化，明确核对完整ABI布局及dt后用已有native加载器读取原扩展做对照，不迁移旧IR、不加生产兼容层。完整原始序列和报告在models/fr_flexop/docs/data/im211-flexop-acceptance.json及docs/lpv-runtime-performance.md。

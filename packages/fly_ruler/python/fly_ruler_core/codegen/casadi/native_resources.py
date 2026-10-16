@@ -341,3 +341,150 @@ def emit_resource_adapter(
             if file.is_file():
                 archive.write(file, file.relative_to(directory))
     return output
+
+
+def build_linear_matrix_product(
+    name: str,
+    plan: NativeResourcePlan,
+    layout: NativeInterpolationLayout,
+    shape: tuple[int, int],
+    row_offsets: NativeResourceEntry,
+    *,
+    pointers: NDArray[np.int64] | None = None,
+    columns: NativeResourceEntry | None = None,
+    strategy: Literal["node_products", "row_interpolation"] = "node_products",
+) -> ca.Function:
+    """将一维 linear 表与向量消费组合成逐行核，不物化整张查询矩阵。
+
+    两种核共用右胞定位、原始节点和只读输入；AD 由同一 CasADi 表达式产生。
+    node_products 先求两个节点的行点积，row_interpolation 只物化一行系数。
+    消费装配内联，避免调用方按解释执行的资源区大小预留 scratch；短行核保留边界。
+    """
+    if len(layout.grids) != 1 or layout.basis:
+        raise ValueError("Fused matrix products require a one-dimensional linear table")
+    m, n = shape
+    q = ca.MX.sym("q")
+    right = ca.MX.sym("right", n)
+    arena = plan.symbol
+    grid = plan.view(layout.grids[0])
+    cell = ca.low(grid, q, {"lookup_mode": "binary"})
+    weight = (q - grid[cell]) / (grid[cell + 1] - grid[cell])
+    row_functions: dict[int, ca.Function] = {}
+    block_functions: dict[tuple[int, ...], ca.Function] = {}
+    parts: list[ca.MX] = []
+    # A fixed small tile bounds both symbolic assembly and per-call scratch.
+    # It is an implementation constant, not a payload threshold or user option.
+    for begin in range(0, m, 32):
+        end = min(begin + 32, m)
+        counts = tuple(
+            n if pointers is None else int(pointers[row + 1] - pointers[row])
+            for row in range(begin, end)
+        )
+        extent = sum(counts)
+        if extent == 0:
+            parts.append(ca.MX.zeros(end - begin))
+            continue
+        if counts not in block_functions:
+            w = ca.MX.sym("weight")
+            rhs = ca.MX.sym("rhs", n)
+            left = ca.MX.sym("native_resources_left", extent)
+            upper = ca.MX.sym("native_resources_upper", extent)
+            indices = ca.MX.sym("native_resources_columns", extent)
+            rows: list[ca.MX] = []
+            start = 0
+            for count in counts:
+                if count == 0:
+                    rows.append(ca.MX(0))
+                    continue
+                if count not in row_functions:
+                    row_weight = ca.MX.sym("weight")
+                    row_rhs = ca.MX.sym("rhs", count)
+                    row_left = ca.MX.sym("native_resources_left", count)
+                    row_upper = ca.MX.sym("native_resources_upper", count)
+                    if strategy == "node_products":
+                        value = (1 - row_weight) * ca.dot(
+                            row_left, row_rhs
+                        ) + row_weight * ca.dot(row_upper, row_rhs)
+                    elif strategy == "row_interpolation":
+                        value = ca.dot(
+                            (1 - row_weight) * row_left + row_weight * row_upper,
+                            row_rhs,
+                        )
+                    else:
+                        raise ValueError(f"Unknown matrix product strategy: {strategy}")
+                    row_functions[count] = ca.Function(
+                        f"{name}_row_{count}",
+                        [row_weight, row_rhs, row_left, row_upper],
+                        [value],
+                        [
+                            "weight",
+                            "rhs",
+                            "native_resources_left",
+                            "native_resources_upper",
+                        ],
+                        ["y"],
+                        {
+                            "never_inline": True,
+                            "is_diff_in": [True, True, False, False],
+                        },
+                    )
+                stop = start + count
+                values = rhs if columns is None else rhs[indices[start:stop]]
+                rows.append(
+                    row_functions[count](w, values, left[start:stop], upper[start:stop])
+                )
+                start = stop
+            arguments = [
+                w,
+                rhs,
+                left,
+                upper,
+                *([indices] if columns is not None else []),
+            ]
+            names = [
+                "weight",
+                "rhs",
+                "native_resources_left",
+                "native_resources_upper",
+                *(["native_resources_columns"] if columns is not None else []),
+            ]
+            block_functions[counts] = ca.Function(
+                f"{name}_block_{len(block_functions)}",
+                arguments,
+                [ca.vertcat(*rows)],
+                names,
+                ["y"],
+                {
+                    "never_inline": True,
+                    "is_diff_in": [
+                        True,
+                        True,
+                        False,
+                        False,
+                        *([False] if columns is not None else []),
+                    ],
+                },
+            )
+        resource_start = plan.view(row_offsets)[begin]
+        offsets = ca.Slice(0, extent)
+        left_block = arena.get_nz(
+            False, offsets, layout.values.offset + cell * layout.n_out + resource_start
+        )
+        upper_block = arena.get_nz(
+            False,
+            offsets,
+            layout.values.offset + (cell + 1) * layout.n_out + resource_start,
+        )
+        arguments = [weight, right, left_block, upper_block]
+        if columns is not None:
+            arguments.append(
+                arena.get_nz(False, offsets, columns.offset + resource_start)
+            )
+        parts.append(block_functions[counts](*arguments))
+    result = ca.vertcat(*parts) if parts else ca.MX.zeros(0)
+    return ca.Function(
+        name,
+        [q, right, arena],
+        [result],
+        {"always_inline": True, "is_diff_in": [True, True, False]},
+    )

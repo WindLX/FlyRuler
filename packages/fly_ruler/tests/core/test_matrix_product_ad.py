@@ -250,6 +250,10 @@ def test_public_system_jacobian_through_matrix_table(target):
     result = model.continuous_fn(
         0.0, model.x.build(), model.xd.build(), point, model.p.default()
     )
+    observed = model.observe_fn(
+        0.0, model.x.build(), model.xd.build(), point, model.p.default()
+    )
+    np.testing.assert_allclose(model.to_numpy(observed), model.to_numpy(result.y))
     gain = model.y.read(result.y, by="path")["Root::gain"]
     z = ca.SX.sym("z", 5)
     value = matrix_product_reference(z, True, point)

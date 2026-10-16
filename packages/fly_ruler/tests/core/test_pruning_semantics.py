@@ -146,7 +146,11 @@ def test_pruning_keeps_state_update_constraint_effect_and_output_roots(
     assert full.y.keys == pruned.y.keys == ["Root::response"]
     assert full.u.keys == ["Root::command", "Root::probe"]
     assert full.optimization.entries
-    assert all(entry.retained == entry.total for entry in full.optimization.entries)
+    assert all(
+        entry.retained == entry.total
+        for entry in full.optimization.entries
+        if entry.entry != "observe"
+    )
     assert "dead_branch" in full.inspect.sources[full.backend.name]
 
     def run(model: RuntimeModel) -> tuple[np.ndarray, ...]:
@@ -265,7 +269,9 @@ def test_unused_jacobian_is_pruned_but_live_jacobian_remains_a_root() -> None:
     )
     assert unused_full.optimization.entries
     assert all(
-        entry.retained == entry.total for entry in unused_full.optimization.entries
+        entry.retained == entry.total
+        for entry in unused_full.optimization.entries
+        if entry.entry != "observe"
     )
     assert (
         "_block_Root_unused_query"

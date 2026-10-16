@@ -28,6 +28,10 @@ def persist_casadi_function_set(
         raw_functions.append(
             (ArtifactFile.FLOW_FUNCTION, "flow.casadi", functions.flow)
         )
+    if functions.observe is not None:
+        raw_functions.append(
+            (ArtifactFile.OBSERVE_FUNCTION, "observe.casadi", functions.observe)
+        )
     files: dict[ArtifactFile, Path] = {}
     for role, name, function in raw_functions:
         path = directory / name
@@ -48,14 +52,19 @@ def persist_casadi_function_set(
 def casadi_function_serializations(
     functions: CasadiFunctionSet,
 ) -> tuple[str, ...]:
-    serializations = (
+    serializations: tuple[str, ...] = (
         functions.continuous.serialize(),
         functions.constrain.serialize(),
         functions.discrete.serialize(),
     )
-    if functions.flow is None:
-        return serializations
-    return (*serializations, functions.flow.serialize())
+    if functions.flow is not None:
+        serializations = (*serializations, functions.flow.serialize())
+    if functions.observe is not None:
+        serializations = (
+            *serializations,
+            functions.observe.serialize(),
+        )
+    return serializations
 
 
 def restore_casadi_function_set(
@@ -70,15 +79,18 @@ def restore_casadi_function_set(
         ):
             raise ValueError("CasADi function graph must contain a Function vector")
         roots = cast(list[ca.Function], raw)
-        expected_count = 4 if ArtifactFile.FLOW_FUNCTION in files else 3
+        has_flow = ArtifactFile.FLOW_FUNCTION in files
+        has_observe = ArtifactFile.OBSERVE_FUNCTION in files
+        expected_count = 3 + int(has_flow) + int(has_observe)
         if len(roots) != expected_count:
             raise ValueError("CasADi function graph has an invalid entry count")
         return _function_set(
             roots[0],
             roots[1],
             roots[2],
-            roots[3] if len(roots) == 4 else None,
+            roots[3] if has_flow else None,
             default_p_fn,
+            roots[3 + int(has_flow)] if has_observe else None,
         )
     flow_path = files.get(ArtifactFile.FLOW_FUNCTION)
     flow = ca.Function.load(str(flow_path)) if flow_path is not None else None
@@ -88,4 +100,7 @@ def restore_casadi_function_set(
         ca.Function.load(str(files[ArtifactFile.DISCRETE_FUNCTION])),
         flow,
         default_p_fn,
+        ca.Function.load(str(files[ArtifactFile.OBSERVE_FUNCTION]))
+        if ArtifactFile.OBSERVE_FUNCTION in files
+        else None,
     )

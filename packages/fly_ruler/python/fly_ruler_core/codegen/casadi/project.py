@@ -226,7 +226,12 @@ def codegen_project(
             started = perf_counter()
 
             unit_plan = emit_c_units(
-                [continuous, constrain, discrete],
+                [
+                    continuous,
+                    constrain,
+                    discrete,
+                    *([lowered.observe] if lowered.observe is not None else []),
+                ],
                 cached_project,
                 resource_abi_version=1 if resource_plan is not None else 0,
             )
@@ -250,6 +255,19 @@ def codegen_project(
             # 包装层持有全部定长数组，
             # 因此单次模型步进不会分配内存。
             values: dict[str, object] = {
+                "HAS_OBSERVE": lowered.observe is not None,
+                "OBSERVE_ARG": unit_plan.workspaces[lowered.observe.name()][0]
+                if lowered.observe is not None
+                else 0,
+                "OBSERVE_RES": unit_plan.workspaces[lowered.observe.name()][1]
+                if lowered.observe is not None
+                else 0,
+                "OBSERVE_IW": max(1, unit_plan.workspaces[lowered.observe.name()][2])
+                if lowered.observe is not None
+                else 1,
+                "OBSERVE_W": max(1, unit_plan.workspaces[lowered.observe.name()][3])
+                if lowered.observe is not None
+                else 1,
                 "HAS_RESOURCES": resource_plan is not None,
                 "RESOURCE_MODE": target.resource_mode,
                 "C_SOURCES": unit_plan.sources,

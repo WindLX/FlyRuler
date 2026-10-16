@@ -31,6 +31,7 @@ from .functions import (
     DiscreteFn,
     DiscreteResult,
     FlowFn,
+    ObserveFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -683,13 +684,15 @@ class _BatchDiscrete(Generic[ArrayT]):
 
 
 @dataclass(frozen=True)
-class _BatchConstrain(Generic[ArrayT]):
-    """批量状态约束函数的形状检查包装。"""
+class _BatchArrayFunction(Generic[ArrayT]):
+    """单数组返回函数的批量形状检查，供约束和纯观测共用。"""
 
     function: ConstrainFn[ArrayT]
     batch_size: int
     dimensions: tuple[int, int, int, int, int, int, int]
     ops: type[RuntimeOps[ArrayT]]
+    output_size: int
+    label: str
 
     def __call__(
         self,
@@ -706,7 +709,9 @@ class _BatchConstrain(Generic[ArrayT]):
         u_values = _normalize_rows(self.ops, u, nu, self.batch_size, "u")
         p_values = _normalize_rows(self.ops, p, np_, self.batch_size, "p")
         result = self.function(t0, x0, xd0, u_values, p_values)
-        _require_shape(self.ops, result, (self.batch_size, nx), "constrain result")
+        _require_shape(
+            self.ops, result, (self.batch_size, self.output_size), self.label
+        )
         return result
 
 
@@ -975,6 +980,28 @@ class BatchModel(Generic[ArrayT]):
         )
 
     @property
+    def observe_fn(self) -> ObserveFn[ArrayT]:
+        """返回检查 batch 输入形状后执行纯观测的函数。
+
+        Raises:
+            RuntimeError: 批量模块没有纯观测函数时抛出。
+        """
+        function = self.functions.observe_fn
+        if function is None:
+            raise RuntimeError("Batch program has no observe_fn")
+        return cast(
+            ObserveFn[ArrayT],
+            _BatchArrayFunction(
+                function,
+                self.batch_size,
+                self._dimensions(),
+                self.backend.runtime_factory(),
+                self.n_y,
+                "observe result",
+            ),
+        )
+
+    @property
     def constrain_fn(self) -> ConstrainFn[ArrayT]:
         """返回检查 batch 输入形状后执行状态约束的函数。
 
@@ -986,11 +1013,13 @@ class BatchModel(Generic[ArrayT]):
             raise RuntimeError("Batch program has no constrain_fn")
         return cast(
             ConstrainFn[ArrayT],
-            _BatchConstrain(
+            _BatchArrayFunction(
                 function,
                 self.batch_size,
                 self._dimensions(),
                 self.backend.runtime_factory(),
+                self.n_x,
+                "constrain result",
             ),
         )
 

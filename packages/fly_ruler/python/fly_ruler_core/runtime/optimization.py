@@ -65,6 +65,8 @@ def optimization_report(plan: PyCompiledPlan, *, enabled: bool) -> OptimizationR
         ("constraint", plan.constraint_slice),
         ("observation", plan.observation_slice),
     )
+    if plan.has_output_slice:
+        slices = (*slices, ("observe", plan.output_slice))
     for entry, execution in slices:
         selected = {
             (block.block_path, kind, name)
@@ -82,7 +84,9 @@ def optimization_report(plan: PyCompiledPlan, *, enabled: bool) -> OptimizationR
         retained.update(selected)
         entries.append(
             EntryOptimization(
-                entry, len(roots), len(selected) if enabled else len(roots)
+                entry,
+                len(roots),
+                len(selected) if enabled or entry == "observe" else len(roots),
             )
         )
     removed = (

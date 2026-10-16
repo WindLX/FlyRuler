@@ -173,11 +173,15 @@ def load_model[ArrayT](
         def native_default_p() -> NumpyArray:
             return defaults.copy()
 
+        observe_available = archive.artifact.metadata.get("observe_available", False)
+        if not isinstance(observe_available, bool):
+            raise ValueError("Native observe_available metadata must be a bool")
         functions = load_native_functions(
             archive.artifact.file(ArtifactFile.NATIVE_MODULE),
             description,
             batch_size=batch,
             default_p_fn=native_default_p,
+            observe_available=observe_available,
             resource_abi=1
             if ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in archive.artifact.files
             else 0,

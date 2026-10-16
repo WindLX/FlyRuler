@@ -26,6 +26,10 @@ FlyRulerModel::FlyRulerModel() {
     // is required.
     continuous_fn_incref();
     constrain_fn_incref();
+{% if HAS_OBSERVE|default(false) %}
+    observe_fn_incref();
+    observe_mem_ = observe_fn_checkout();
+{% endif %}
     discrete_fn_incref();
 
     continuous_mem_ = continuous_fn_checkout();
@@ -39,6 +43,10 @@ FlyRulerModel::~FlyRulerModel() {
     if (discrete_mem_ >= 0) discrete_fn_release(discrete_mem_);
     continuous_fn_decref();
     constrain_fn_decref();
+{% if HAS_OBSERVE|default(false) %}
+    if (observe_mem_ >= 0) observe_fn_release(observe_mem_);
+    observe_fn_decref();
+{% endif %}
     discrete_fn_decref();
 }
 
@@ -96,6 +104,32 @@ void FlyRulerModel::constrain(double t,
         "constrain_fn failed");
 }
 
+{% if HAS_OBSERVE|default(false) %}
+void FlyRulerModel::observe(double t,
+                              const double* x,
+                              const double* xd,
+                              const double* u,
+                              const double* p,
+                              double* y) {
+    observe_arg_.fill(nullptr);
+    observe_res_.fill(nullptr);
+    observe_arg_[0] = &t;
+    observe_arg_[1] = x;
+    observe_arg_[2] = xd;
+    observe_arg_[3] = u;
+    observe_arg_[4] = p;
+{% if HAS_RESOURCES|default(false) %}
+    observe_arg_[5] = resources_.data();
+{% endif %}
+    observe_res_[0] = y;
+    check_status(
+        observe_fn(observe_arg_.data(), observe_res_.data(),
+                     observe_iw_.data(), observe_w_.data(),
+                     observe_mem_),
+        "observe_fn failed");
+}
+
+{% endif %}
 void FlyRulerModel::discrete(double t,
                              const double* x,
                              const double* xd,

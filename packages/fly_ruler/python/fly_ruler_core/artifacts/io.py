@@ -69,6 +69,7 @@ def save_model[ArrayT](
         "name": model.description.name,
         "backend": model.backend.name,
         "backend_options": dict(model.backend.options),
+        "observe_available": model.functions.observe_fn is not None,
         "target": model.provenance.kind.value,
         "dt": settings.dt,
         "integrator": settings.integrator,

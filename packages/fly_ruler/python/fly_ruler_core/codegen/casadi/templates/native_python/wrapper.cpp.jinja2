@@ -85,6 +85,9 @@ void init_casadi_context(CasadiFnContext& ctx, IncRef incref, Work work,
 
 CasadiFnContext g_continuous_ctx;
 CasadiFnContext g_constrain_ctx;
+{% if HAS_OBSERVE|default(false) %}
+CasadiFnContext g_observe_ctx;
+{% endif %}
 CasadiFnContext g_discrete_ctx;
 {% if HAS_FLOW %}
 CasadiFnContext g_flow_ctx;
@@ -97,6 +100,11 @@ void init_functions() {
     init_casadi_context(g_constrain_ctx,
         constrain_fn_incref, constrain_fn_work,
         constrain_fn_checkout, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 1);
+{% if HAS_OBSERVE|default(false) %}
+    init_casadi_context(g_observe_ctx,
+        observe_fn_incref, observe_fn_work,
+        observe_fn_checkout, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 1);
+{% endif %}
     init_casadi_context(g_discrete_ctx,
         discrete_fn_incref, discrete_fn_work,
         discrete_fn_checkout, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 4);
@@ -118,6 +126,12 @@ void cleanup_functions() {
         if (mem >= 0) constrain_fn_release(mem);
     }
     constrain_fn_decref();
+{% if HAS_OBSERVE|default(false) %}
+    for (int mem : g_observe_ctx.mem_pool) {
+        if (mem >= 0) observe_fn_release(mem);
+    }
+    observe_fn_decref();
+{% endif %}
     for (int mem : g_discrete_ctx.mem_pool) {
         if (mem >= 0) discrete_fn_release(mem);
     }
@@ -262,6 +276,60 @@ py::array_t<double> constrain_fn_py({% if HAS_RESOURCES|default(false) %}const f
     return out_arr;
 }
 
+{% if HAS_OBSERVE|default(false) %}
+py::array_t<double> observe_fn_py({% if HAS_RESOURCES|default(false) %}const flyruler::NativeResources& resources, {% endif %}py::array_t<double> t_arr,
+                                    py::array_t<double> x_arr,
+                                    py::array_t<double> xd_arr,
+                                    py::array_t<double> u_arr,
+    py::array_t<double> p_arr) {
+    // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
+    const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
+    const py::ssize_t t_count = t_arr.size();
+
+    double* x_ptr = static_cast<double*>(x_arr.request().ptr);
+    double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
+    double* u_ptr = static_cast<double*>(u_arr.request().ptr);
+    double* p_ptr = static_cast<double*>(p_arr.request().ptr);
+
+    std::vector<py::ssize_t> out_shape = (!IS_BATCH)
+        ? std::vector<py::ssize_t>{N_Y}
+        : std::vector<py::ssize_t>{BATCH_SIZE, N_Y};
+
+    py::array_t<double> out_arr(out_shape);
+    double* out_ptr = static_cast<double*>(out_arr.request().ptr);
+
+#ifdef ENABLE_OPENMP
+    omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
+    #pragma omp parallel for schedule(static)
+#endif
+    for (int b = 0; b < BATCH_SIZE; b++) {
+        int tid = 0;
+#ifdef ENABLE_OPENMP
+        tid = omp_get_thread_num();
+#endif
+        auto& arg = g_observe_ctx.arg_pool[tid];
+        auto& res = g_observe_ctx.res_pool[tid];
+        std::fill(arg.begin(), arg.end(), nullptr);
+        std::fill(res.begin(), res.end(), nullptr);
+        arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+        arg[1] = x_ptr + b * N_X;
+        arg[2] = xd_ptr + b * N_XD;
+        arg[3] = u_ptr + b * N_U;
+        arg[4] = p_ptr + b * N_P;
+{% if HAS_RESOURCES|default(false) %}
+        arg[5] = resources.data();
+{% endif %}
+        res[0] = out_ptr + b * N_Y;
+        observe_fn(arg.data(), res.data(),
+                     g_observe_ctx.iw_pool[tid].data(),
+                     g_observe_ctx.w_pool[tid].data(),
+                     g_observe_ctx.mem_pool[tid]);
+    }
+
+    return out_arr;
+}
+
+{% endif %}
 // -------------------------------------------------------------------------
 // discrete_fn
 // -------------------------------------------------------------------------
@@ -422,8 +490,8 @@ PYBIND11_MODULE({{ MODULE_NAME }}, m) {
     m.def("_initialize_resources", [](const std::string& path) {
         auto owner = std::make_shared<const flyruler::NativeResources>(path);
         auto module = py::module_::import("{{ MODULE_NAME }}");
-{% for function in ["continuous", "constrain", "discrete", "flow"] %}
-{% if function != "flow" or HAS_FLOW %}
+{% for function in ["continuous", "constrain", "discrete", "flow", "observe"] %}
+{% if (function != "flow" or HAS_FLOW) and (function != "observe" or HAS_OBSERVE|default(false)) %}
         module.def("{{ function }}_fn", [owner](py::array_t<double> t,
             py::array_t<double> x, py::array_t<double> xd,
             py::array_t<double> u, py::array_t<double> p{% if function == "flow" %}, py::array_t<double> duration{% endif %}) {
@@ -435,6 +503,9 @@ PYBIND11_MODULE({{ MODULE_NAME }}, m) {
 {% else %}
     m.def("continuous_fn", &continuous_fn_py,
           "Evaluate the continuous dynamics function");
+{% if HAS_OBSERVE|default(false) %}
+    m.def("observe_fn", &observe_fn_py, "Evaluate only current outputs");
+{% endif %}
     m.def("constrain_fn", &constrain_fn_py,
           "Evaluate the state constraint function");
     m.def("discrete_fn", &discrete_fn_py,

@@ -169,6 +169,52 @@ def _finalize_fn(t, x_flat, xd_flat, u_flat, p_flat):
     return xd_next_bus, y_flat, _pack_effects(effects_bus)
 
 
+def observe_fn(t, x_flat, xd_flat, u_flat, p_flat):
+    """Evaluate only the observation dependency closure; no state transition."""
+{% if backend == "torch" %}
+    x_flat = _torch_tensor(x_flat)
+    xd_flat = _torch_tensor(xd_flat)
+    u_flat = _torch_tensor(u_flat)
+    p_flat = _torch_tensor(p_flat)
+{% endif %}
+    x = _unpack_x(x_flat)
+    xd = _unpack_xd(xd_flat)
+    u_sys = _unpack_u(u_flat)
+    p = _unpack_p(p_flat)
+    signal_bus = {}
+{% for si in system_inputs %}
+    signal_bus[{{ si.path }}] = u_sys.get({{ si.path }}, {{ si.zeros }})
+{% endfor %}
+{% for blk in observe_phase1_blocks %}
+    p1 = _block_{{ blk.safe_name }}_observe__phase1(x, xd, p, t, _RESOURCES)
+{% for po in blk.state_outputs %}
+    signal_bus[{{ po.output_path }}] = p1[{{ po.port }}]
+{% endfor %}
+{% endfor %}
+{% for blk in observe_blocks %}
+    # Observation slice block: {{ blk.block_path }}
+    bu = {}
+{% for route in blk.input_routes %}
+    bu[{{ route.port }}] = signal_bus.get({{ route.source_path }}, {{ route.zeros }})
+{% endfor %}
+    p2 = _block_{{ blk.safe_name }}_observe__phase2(x, xd, p, bu, t, _RESOURCES)
+{% for po in blk.input_outputs %}
+    signal_bus[{{ po.output_path }}] = p2[{{ po.port }}]
+{% endfor %}
+{% endfor %}
+{% if output_routes %}
+    y_parts = []
+{% for route in output_routes %}
+    y_parts.append({{ route.flatten_expr }})
+{% endfor %}
+    y_flat = {{ cat_fn }}
+{% else %}
+    y_flat = {{ zeros0_fn }}
+{% endif %}
+    return y_flat
+
+
+
 def _sample_start_fn(t, x_flat, xd_flat, u_flat, p_flat):
     """Sample only step-start candidates using the old discrete state."""
 {% if backend == "torch" %}

@@ -228,7 +228,10 @@ def run(output: Path) -> None:
     assert sum(e.retained for e in pruned_report.entries) < sum(
         e.retained for e in unpruned_report.entries
     )
-    assert all(e.retained == e.total for e in unpruned_report.entries)
+    # observe 始终只保留输出闭包；关闭可选裁切不扩大它的纯观测契约。
+    assert all(
+        e.retained == e.total for e in unpruned_report.entries if e.entry != "observe"
+    )
     # #endregion 03-compile-5
 
 

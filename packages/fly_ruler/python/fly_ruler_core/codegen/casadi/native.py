@@ -75,6 +75,7 @@ def generate_native_code(
         details={
             "native_resources": resource_plan is not None,
             "resource_abi_version": 1 if resource_plan is not None else 0,
+            "observe_available": function_set.observe is not None,
         },
     )
     function_set = lowered
@@ -99,6 +100,8 @@ def generate_native_code(
     functions = [function_set.continuous, function_set.constrain, function_set.discrete]
     if function_set.flow is not None:
         functions.append(function_set.flow)
+    if function_set.observe is not None:
+        functions.append(function_set.observe)
     unit_plan = emit_c_units(
         functions,
         output_dir,
@@ -123,6 +126,7 @@ def generate_native_code(
     build_type = target.build_type
     dimensions = {
         "resource_abi_version": 1 if resource_plan is not None else 0,
+        "observe_available": function_set.observe is not None,
         "resource_mode": target.resource_mode,
         "target": native_target_name(target),
         "n_x": spaces["x"].total_size,
@@ -161,6 +165,7 @@ def generate_native_code(
         "IS_BATCH": "true" if isinstance(target, NativeBatchTarget) else "false",
         "NUM_THREADS": num_threads or 0,
         "DT": repr(float(settings.dt)),
+        "HAS_OBSERVE": function_set.observe is not None,
         "HAS_FLOW": function_set.flow is not None,
         "FLOW_NAME": function_set.flow.name() if function_set.flow is not None else "",
     }

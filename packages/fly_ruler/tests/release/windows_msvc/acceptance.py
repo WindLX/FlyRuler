@@ -64,6 +64,7 @@ def evaluate(model, arguments):
         **{f"continuous_{i}": np.asarray(v) for i, v in enumerate(continuous)},
         **{f"discrete_{i}": np.asarray(v) for i, v in enumerate(discrete)},
         "constrain": np.asarray(model.constrain_fn(0.0, *arguments)),
+        "observe": np.asarray(model.observe_fn(0.0, *arguments)),
         "flow_zero": np.asarray(model.flow_fn(0.0, *arguments, 0.0)),
         "flow_nonzero": np.asarray(model.flow_fn(0.0, *arguments, 0.07)),
     }

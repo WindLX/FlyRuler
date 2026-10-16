@@ -19,13 +19,24 @@
 | 函数 | 返回 | 用途 |
 | --- | --- | --- |
 | `model.discrete_fn(t, x, xd, u, p)` | `DiscreteResult(x_next, xd_next, y, effects)` | 推进一步，同时更新连续状态与离散状态 |
-| `model.continuous_fn(t, x, xd, u, p)` | `ContinuousResult(xdot, xd_next, y, effects)` | 只算导数，不推进状态 |
+| `model.continuous_fn(t, x, xd, u, p)` | `ContinuousResult(xdot, xd_next, y, effects)` | 计算导数、离散候选、输出和效应，不推进或提交状态 |
+| `model.observe_fn(t, x, xd, u, p)` | 当前输出 `y` | 只求输出及其依赖，不计算无关动力学、离散候选和效应 |
 | `model.flow_fn(t, x, xd, u, p, duration_s)` | 新的连续状态 `x_next` | 按运行时时长推进连续状态，离散状态保持不变 |
 | `model.constrain_fn(t, x, xd, u, p)` | 投影后的状态 | 单独施加 `fr.constrain` 声明的约束 |
 
 四个参数向量的顺序不能记错：完整路径寻址用 `{"Root::force": [1.5]}` 这样的字典构造输入，参数用 `model.p.default()` 取默认值向量，离散状态没有声明时 `model.xd.build()` 给出空向量。
 
 连续状态和离散状态可分别在 `fr.state(..., default=...)`、`fr.dstate(..., default=...)` 中声明默认初态。`model.x.build()` 与 `model.xd.build()` 会采用这些值；向 `build({...})` 提供的值优先覆盖默认，未声明默认的状态仍填零。初态不是运行参数，也不会在每次推进时重新应用；符号视图、批量视图和保存后恢复的模型遵循同一规则。
+
+## 只需要测量时，直接调用纯观测
+
+绘图、端点测量或外部求解器只需要输出时，使用 `model.observe_fn(t, x, xd, u, p)`。返回数组沿用 `model.y` 的布局，可用 `model.y.read(...)` 按路径读取。它不包装 `continuous_fn(...).y`：后者已经执行整个函数，取出一个返回项不会取消其他计算。
+
+<<< @/../packages/fly_ruler/examples/core/runtime.py#observe
+
+观测严格使用传入的时间、状态、离散状态、输入和参数，不自动积分、约束投影或提交 Memory。调用方需要新端点输出时，先完成推进，再传入新状态、正确的端点时间和该端点所需输入；由状态计算的查询也会随新状态重新求值。输出自身依赖的数学表达式（包括显式声明的 Jacobian）仍会计算。
+
+普通 NumPy/CasADi/JAX/Torch 模型及 native/batch 使用同一契约；CasADi 的 `model.sx.observe_fn`、`model.mx.observe_fn` 可继续组合求导，Torch 批量入口保留梯度。新归档保存此入口，旧归档仍可使用原有函数；缺少纯观测能力时访问 `observe_fn` 明确报错，应从声明重新编译，不会退回完整连续函数。独立 C++ 和 PX4 导出类对应 `FlyRulerModel::observe(..., y)`。
 
 ## 可变时长物理流
 

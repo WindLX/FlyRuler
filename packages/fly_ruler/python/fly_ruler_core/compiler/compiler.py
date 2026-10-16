@@ -476,7 +476,11 @@ class Compiler:
         removed_roots = sum(
             entry.total - entry.retained for entry in optimization.entries
         )
-        if removed_roots and not (artifact is not None and artifact.cache_hit):
+        if (
+            optimization.enabled
+            and removed_roots
+            and not (artifact is not None and artifact.cache_hit)
+        ):
             warnings.warn(
                 f"FlyRuler pruned {len(optimization.removed_branches)} "
                 f"unused branches and {removed_roots} entry expression roots; "
@@ -790,6 +794,7 @@ class Compiler:
                 "target": mode,
                 "resource_mode": target.resource_mode,
                 "resource_abi_version": 1,
+                "observe_available": function_set.observe is not None,
                 "batch_size": batch_size,
                 "num_threads": num_threads,
                 "build_type": build_type,
@@ -847,6 +852,7 @@ class Compiler:
                 description,
                 batch_size=(None if isinstance(target, NativeTarget) else batch_size),
                 default_p_fn=native_defaults_fn,
+                observe_available=function_set.observe is not None,
                 resource_abi=1
                 if ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in runtime_files
                 else 0,
@@ -977,6 +983,7 @@ class Compiler:
                     ],
                     "module_name": module_name,
                     "backend": "numpy",
+                    "observe_available": function_set.observe is not None,
                     "target": mode,
                     "batch_size": (
                         batch_size if isinstance(target, NativeBatchTarget) else None

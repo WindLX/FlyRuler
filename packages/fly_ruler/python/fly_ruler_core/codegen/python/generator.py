@@ -36,6 +36,7 @@ from ...runtime.functions import (
     DiscreteFn,
     DiscreteResult,
     FlowFn,
+    ObserveFn,
     RuntimeFunctions,
     StepFn,
 )
@@ -544,6 +545,10 @@ class _PythonModuleGenerator[ArrayT]:
             constrain_fn=cast(ConstrainFn[ArrayT], namespace.get("constrain_fn")),
             default_p_fn=cast(DefaultPFn[ArrayT], namespace.get("default_p")),
             flow_fn=cast(FlowFn[ArrayT] | None, namespace.get("flow_fn")),
+            observe_fn=cast(
+                ObserveFn[ArrayT] | None,
+                namespace.get("observe_fn") if plan.has_output_slice else None,
+            ),
         )
         if self.backend is _PythonBackend.CASADI and build_casadi_functions:
             from ..casadi.functions import CasadiTraceFunctions, casadi_function_set
@@ -862,8 +867,9 @@ class _PythonModuleGenerator[ArrayT]:
             ("_constraint", (plan.constraint_slice,)),
             ("_start", (plan.start_transition_slice,)),
             ("_final", (plan.end_transition_slice, plan.observation_slice)),
+            ("_observe", (plan.output_slice,)),
         ):
-            if (prune_unused or suffix in ("_start", "_final")) and any(
+            if (prune_unused or suffix in ("_start", "_final", "_observe")) and any(
                 block.block_path == query.block_path
                 for execution_slice in execution_slices
                 for block in execution_slice.blocks
@@ -1125,9 +1131,12 @@ class _PythonModuleGenerator[ArrayT]:
         constraint_phase1_blocks: list[_TemplateItem] = []
         final_phase1_blocks: list[_TemplateItem] = []
         start_phase1_blocks: list[_TemplateItem] = []
+        output_by_path = {block.block_path: block for block in plan.output_slice.blocks}
+        observe_phase1_blocks: list[_TemplateItem] = []
         for ctx in contexts:
             for selected_blocks, target in (
                 ([start_by_path.get(ctx.block_path)], start_phase1_blocks),
+                ([output_by_path.get(ctx.block_path)], observe_phase1_blocks),
                 ([dynamics_by_path.get(ctx.block_path)], dynamics_phase1_blocks),
                 ([constraint_by_path.get(ctx.block_path)], constraint_phase1_blocks),
                 (
@@ -1163,6 +1172,7 @@ class _PythonModuleGenerator[ArrayT]:
         constrain_blocks: list[_TemplateItem] = []
         final_blocks: list[_TemplateItem] = []
         start_blocks: list[_TemplateItem] = []
+        observe_blocks: list[_TemplateItem] = []
         input_layout_map: dict[str, tuple[int, int, Sequence[int]]] = {}
         for signal_path, start, size, shape in layout.inputs:
             input_layout_map[signal_path] = (start, size, shape)
@@ -1394,6 +1404,7 @@ class _PythonModuleGenerator[ArrayT]:
 
             for selected_group, target in (
                 ([start_by_path.get(block_path)], start_blocks),
+                ([output_by_path.get(block_path)], observe_blocks),
                 (
                     [
                         transition_by_path.get(block_path),
@@ -1482,6 +1493,8 @@ class _PythonModuleGenerator[ArrayT]:
             final_phase1_blocks=final_phase1_blocks,
             start_phase1_blocks=start_phase1_blocks,
             start_blocks=start_blocks,
+            observe_blocks=observe_blocks,
+            observe_phase1_blocks=observe_phase1_blocks,
             phase2_blocks=phase2_blocks,
             dynamics_blocks=dynamics_blocks,
             constrain_blocks=constrain_blocks,

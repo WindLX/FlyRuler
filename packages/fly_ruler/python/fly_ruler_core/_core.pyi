@@ -1831,6 +1831,16 @@ class PyCompiledPlan:
         ...
 
     @property
+    def has_output_slice(self) -> bool:
+        """产物是否具有独立纯输出切片。"""
+        ...
+
+    @property
+    def output_slice(self) -> PyExecutionSlice:
+        """纯输出依赖闭包，不包含独立效应根。"""
+        ...
+
+    @property
     def observation_slice(self) -> PyExecutionSlice:
         """观测输出内核的块执行切片。"""
         ...

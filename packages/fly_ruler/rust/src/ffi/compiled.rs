@@ -867,6 +867,24 @@ impl PyCompiledPlan {
         PyExecutionSlice::from(&self.inner.execution_slices.constraint)
     }
 
+    /// 产物是否具有独立纯输出切片，旧归档不隐式提供此能力。
+    #[getter]
+    pub fn has_output_slice(&self) -> bool {
+        self.inner.execution_slices.output.is_some()
+    }
+
+    /// 纯输出依赖闭包，不包含独立效应根。
+    #[getter]
+    pub fn output_slice(&self) -> PyExecutionSlice {
+        PyExecutionSlice::from(
+            self.inner
+                .execution_slices
+                .output
+                .as_ref()
+                .unwrap_or(&crate::compiler::execution_slice::ExecutionSlice::default()),
+        )
+    }
+
     /// 输出观测内核的块切面。
     #[getter]
     pub fn observation_slice(&self) -> PyExecutionSlice {

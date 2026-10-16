@@ -52,6 +52,8 @@ pub struct ExecutionSlices {
     pub end_transition: ExecutionSlice,
     pub constraint: ExecutionSlice,
     pub observation: ExecutionSlice,
+    #[serde(default)]
+    pub output: Option<ExecutionSlice>,
 }
 
 #[derive(Clone, Copy)]
@@ -289,6 +291,7 @@ pub(crate) fn build_execution_slices(
             }
         }
     }
+    let output = build_slice(topo, plan, programs, observation_roots.iter().cloned())?;
     observation_roots.extend(programs.iter().flat_map(|(path, program)| {
         program
             .effects
@@ -360,5 +363,29 @@ pub(crate) fn build_execution_slices(
         )?,
         constraint: build_slice(topo, plan, programs, constraint_roots)?,
         observation: build_slice(topo, plan, programs, observation_roots)?,
+        output: Some(output),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ExecutionSlice, ExecutionSlices};
+
+    #[test]
+    fn output_slice_capability_survives_serialization_and_is_absent_in_old_plans() {
+        let current = ExecutionSlices {
+            output: Some(ExecutionSlice::default()),
+            ..ExecutionSlices::default()
+        };
+        let mut encoded = serde_json::to_value(&current).expect("serialize slices");
+        let restored: ExecutionSlices =
+            serde_json::from_value(encoded.clone()).expect("restore current slices");
+        assert!(restored.output.is_some());
+        encoded
+            .as_object_mut()
+            .expect("slice object")
+            .remove("output");
+        let old: ExecutionSlices = serde_json::from_value(encoded).expect("restore old slices");
+        assert!(old.output.is_none());
+    }
 }

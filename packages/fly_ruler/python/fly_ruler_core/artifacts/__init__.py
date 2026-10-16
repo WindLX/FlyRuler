@@ -54,6 +54,8 @@ class ArtifactFile(StrEnum):
     """离散部分函数。"""
     CONSTRAIN_FUNCTION = "constrain_function"
     """约束函数。"""
+    OBSERVE_FUNCTION = "observe_function"
+    """纯观测 CasADi 函数。"""
     FLOW_FUNCTION = "flow_function"
     """可变时长连续流函数。"""
     NATIVE_MODULE = "native_module"

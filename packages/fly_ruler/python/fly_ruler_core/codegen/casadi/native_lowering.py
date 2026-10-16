@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
@@ -14,7 +16,7 @@ from numpy.typing import NDArray
 from ..._core import PyExprNode
 from ...payloads import PAYLOADS, PayloadRef
 from ..assets import AssetManifest
-from ..matrices import matrix_view
+from ..matrices import MatrixAnalysis, MatrixProduct, matrix_view
 from ..python.casadi_lowering import CasADiExpressionLowerer
 from ..python.expression_program import (
     ExpressionProgram,
@@ -29,6 +31,7 @@ from .native_resources import (
     NativeResourcePlan,
     add_interpolation,
     build_interpolation,
+    build_linear_matrix_product,
 )
 
 if TYPE_CHECKING:
@@ -49,10 +52,15 @@ class _Matrix:
 class NativeBindings:
     """构图闭包共用一个资源符号，运行时由 wrapper 提供真实地址。"""
 
-    def __init__(self, catalog: ResourceCatalog, assets: AssetManifest) -> None:
+    def __init__(
+        self, catalog: ResourceCatalog, assets: AssetManifest, matrices: MatrixAnalysis
+    ) -> None:
         self.plan = NativeResourcePlan()
         self.literal_entries: dict[str, NativeResourceEntry] = {}
         self.tables: dict[str, ca.Function] = {}
+        self.products: dict[str, ca.Function] = {}
+        self.product_views = matrices.products
+        row_offsets: dict[str, NativeResourceEntry] = {}
         self.constants: dict[str, NativeResourceEntry] = {}
         self.matrices: dict[str, _Matrix] = {}
         self.matrix_shapes: dict[str, tuple[int, int]] = {}
@@ -72,7 +80,7 @@ class NativeBindings:
                         raise ValueError(
                             f"Native indices require exact binary64 integers: {path}"
                         )
-                    self.plan.add(
+                    row_offsets[path] = self.plan.add(
                         path, "row_ptr", pointers, source=resource.sparsity.row_ptr
                     )
                     entry = self.plan.add(
@@ -119,6 +127,20 @@ class NativeBindings:
                     grid_sources=resource.grids,
                     value_source=resource.values,
                 )
+        candidates = {product.view.path for product in matrices.products.values()}
+        for path in sorted(candidates):
+            if (
+                path in layouts
+                and len(layouts[path].grids) == 1
+                and not layouts[path].basis
+                and path not in row_offsets
+            ):
+                row_offsets[path] = self.plan.add(
+                    path,
+                    "row_offsets",
+                    np.arange(self.matrix_shapes[path][0], dtype=np.int64)
+                    * self.matrix_shapes[path][1],
+                )
         for key, ref in assets.literals.items():
             self.literal_entries[key] = self.plan.add(
                 f"literal::{key}",
@@ -130,6 +152,23 @@ class NativeBindings:
         for index, (path, layout) in enumerate(layouts.items()):
             self.tables[path] = build_interpolation(
                 f"native_resource_{index}", self.plan, layout
+            )
+        for index, path in enumerate(sorted(candidates)):
+            if (
+                path not in layouts
+                or len(layouts[path].grids) != 1
+                or layouts[path].basis
+            ):
+                continue
+            sparse = self.matrices.get(path)
+            self.products[path] = build_linear_matrix_product(
+                f"native_product_{index}",
+                self.plan,
+                layouts[path],
+                self.matrix_shapes[path],
+                row_offsets[path],
+                pointers=sparse.pointers if sparse is not None else None,
+                columns=sparse.columns if sparse is not None else None,
             )
         self.resources: dict[str, Callable[[Sequence[ca.MX]], ca.MX]] = {
             spec.path: partial(self.evaluate, spec.path) for spec in catalog.specs
@@ -147,6 +186,9 @@ class NativeBindings:
         if path in self.constants:
             return self.plan.view(self.constants[path])
         return self.tables[path](ca.vertcat(*coordinates), self.plan.symbol)
+
+    def product(self, path: str, q: ca.MX, right: ca.MX) -> ca.MX:
+        return self.products[path](q, ca.vec(right), self.plan.symbol)
 
     def multiply(
         self, path: str, values: ca.MX, right: ca.MX | ca.DM, transposed: bool
@@ -191,6 +233,9 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
 
     def configure(self, bindings: NativeBindings) -> None:
         self.literal_entries = bindings.literal_entries
+        self.product_views = bindings.product_views
+        self.product_paths = frozenset(bindings.products)
+        self.active_products: dict[str, MatrixProduct] = {}
         self.matrix_shapes = dict(bindings.matrix_shapes)
         self.sparse_shapes = {p: m.shape for p, m in bindings.matrices.items()}
 
@@ -220,6 +265,16 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
         ):
             return references[node.expr_id]
         args = node.args or []
+        if node.expr_id in self.active_products:
+            product = self.active_products[node.expr_id]
+            coordinate = self.lower_expr(
+                (product.call.args or [])[0], var_env, references
+            )
+            right = self.lower_expr(product.right, var_env, references)
+            return (
+                f"_NATIVE_BINDINGS.product({product.view.path!r}, "
+                f"{coordinate}, {right})"
+            )
         if node.op == "matmul":
             view = matrix_view(args[0], self.sparse_shapes)
             if view is not None:
@@ -244,7 +299,53 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
     ) -> LoweredExpressionProgram:
         if program is None:
             program = build_expression_program(roots)
-        lowered = super().lower_program(roots, var_env, program=program)
+        products = {
+            binding.node.expr_id: self.product_views[binding.node.expr_id]
+            for binding in program.bindings
+            if binding.node.expr_id in self.product_views
+            and self.product_views[binding.node.expr_id].view.path in self.product_paths
+        }
+        self.active_products = {}
+        materialized = super().lower_program(roots, var_env, program=program)
+        uses = Counter(
+            node.id
+            for code in [
+                *(a.code for a in materialized.assignments),
+                *(r.code for r in materialized.results),
+            ]
+            for node in ast.walk(ast.parse(code, mode="eval"))
+            if isinstance(node, ast.Name)
+        )
+        self.active_products = {
+            key: product
+            for key, product in products.items()
+            if product.call.expr_id is not None
+            and uses[program.references.get(product.call.expr_id, "")] == 1
+        }
+        lowered = (
+            super().lower_program(roots, var_env, program=program)
+            if self.active_products
+            else materialized
+        )
+        if self.active_products:
+            # Consumer substitution removes reads of the materialized matrix.
+            # Python expression names retain semantic SSA aliases and CSE identity.
+            needed = {
+                node.id
+                for result in lowered.results
+                for node in ast.walk(ast.parse(result.code, mode="eval"))
+                if isinstance(node, ast.Name)
+            }
+            kept = []
+            for assignment in reversed(lowered.assignments):
+                if assignment.name in needed:
+                    kept.append(assignment)
+                    needed.update(
+                        node.id
+                        for node in ast.walk(ast.parse(assignment.code, mode="eval"))
+                        if isinstance(node, ast.Name)
+                    )
+            lowered = LoweredExpressionProgram(tuple(reversed(kept)), lowered.results)
         results = []
         for original, result in zip(program.results, lowered.results, strict=True):
             view = matrix_view(original.node, self.sparse_shapes)
@@ -278,7 +379,7 @@ def lower_native_program(
     ):
         # Empty constants have identity but no bytes to bind or embed.
         return canonical, None
-    bindings = NativeBindings(analysis.resources, analysis.assets)
+    bindings = NativeBindings(analysis.resources, analysis.assets, analysis.matrices)
     # Native resource arrays stay MX calls instead of scalarizing the arena in SX.
     # The canonical user-selected SX/MX graph and its public AD views are unchanged.
     native_analysis = replace(analysis, casadi=None)

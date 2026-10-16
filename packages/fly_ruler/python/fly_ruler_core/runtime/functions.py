@@ -92,6 +92,10 @@ class ConstrainFn(Protocol[ArrayT]):
     ) -> ArrayT: ...
 
 
+class ObserveFn(ConstrainFn[ArrayT], Protocol[ArrayT]):
+    """只求当前输出的纯函数协议，输入顺序为 t/x/xd/u/p。"""
+
+
 class DefaultPFn(Protocol[ArrayCovT]):
     """返回扁平参数空间默认值的无参数调用协议。"""
 
@@ -112,6 +116,8 @@ class RuntimeFunctions(Generic[ArrayT]):
     """可选的参数默认值函数。"""
     flow_fn: FlowFn[ArrayT] | None = None
     """可选的可变时长连续流函数。"""
+    observe_fn: ObserveFn[ArrayT] | None = None
+    """只计算当前输出，不执行无关动力学、状态转移或效应。"""
 
 
 @dataclass(frozen=True)
@@ -132,3 +138,5 @@ class CasadiFunctionSet:
     """生成的一步离散更新 CasADi Function。"""
     flow: ca.Function | None = None
     """可选的可变时长连续流 CasADi Function。"""
+    observe: ca.Function | None = None
+    """可选的纯观测 CasADi Function；旧归档可缺省。"""
