@@ -20,6 +20,8 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
         ("mainline/hybrid_system.py", ("--backend", "all", "--output", "output")),
         ("std/workflow.py", ("--output", "output")),
         ("std/graph.py", ()),
+        ("std/plot.py", ()),
+        ("std/plot_record.py", ()),
         ("core/compilation_resources.py", ("--output", "output")),
         ("core/casadi_blocks.py", ("--output", "output")),
         ("core/sparse.py", ("--output", "output")),
@@ -61,3 +63,36 @@ def test_graph_example_saves_then_views_existing_artifact(tmp_path: Path) -> Non
         assert result.returncode == 0, result.stdout + result.stderr
         assert "GraphExample http://127.0.0.1:" in result.stdout
     assert (artifact / "manifest.json").is_file()
+
+
+def test_plot_record_example_restores_data_and_python_presentation(
+    tmp_path: Path,
+) -> None:
+    """真实进程覆盖Record落盘、无模型读取与生成Python配置重新应用。"""
+    import runpy
+
+    from fly_ruler_std.runtime import plot
+
+    output = tmp_path / "plot-record"
+    result = subprocess.run(
+        [sys.executable, str(EXAMPLES / "std/plot_record.py"), "--output", str(output)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    report = json.loads(result.stdout.splitlines()[-1])
+    assert report["curves"] == 2
+    assert report["samples"] == 51
+    assert report["presentation_roundtrip"] is True
+    assert report["baseline_final_height"] == pytest.approx(5.1)
+    assert (output / "climb.parquet").is_file()
+    assert (output / "climb_metadata.json").is_file()
+    namespace = runpy.run_path(str(output / "appearance.py"))
+    presentation = namespace["presentation"]
+    assert isinstance(presentation, plot.Presentation)
+    assert presentation.curves["baseline.height"].step == "end"
+    assert presentation.curves["baseline.height"].marker is True
+    assert presentation.panels[0].title == "爬升比较 · 配置复用"

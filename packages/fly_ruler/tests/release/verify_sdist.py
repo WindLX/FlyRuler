@@ -36,6 +36,7 @@ def inspect_sdist(sdist: Path) -> dict[str, object]:
     required = (
         "build_backend.py",
         "python/fly_ruler_std/runtime/graph/_static/index.html",
+        "python/fly_ruler_std/runtime/plot/_static/index.html",
         "LICENSE",
         "pyproject.toml",
         "rust/Cargo.toml",

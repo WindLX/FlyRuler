@@ -15,7 +15,7 @@ from griffe import Alias, GriffeLoader, Module
 from ..paths import FLY_RULER_SOURCE, REPO_ROOT
 
 #: 每个条目是（导入名，docs/api 下的目录，源码搜索根）。
-#: Graph 的 Python API 属于 std；plot、docs 不作为此处的独立 Python 包收录。
+#: Graph/Plot 的 Python API 属于 std，文档工具不作为独立运行时包收录。
 PACKAGES: Final[tuple[tuple[str, str, Path], ...]] = (
     ("fly_ruler_core", "core", FLY_RULER_SOURCE),
     ("fly_ruler_std", "std", FLY_RULER_SOURCE),

@@ -1,18 +1,17 @@
 # fly_ruler_plot
 
-面向落盘 Parquet 仿真数据的浏览器，提供查询 API、CLI 和交互式曲线工作区。
+维护Python定义曲线的浏览器呈现与交互，不负责数据文件选择。
 
 ## 事实源与入口
 
-- **约定**：命令以 `just --list` 为准；安装/格式化用 `just setup` / `just fmt`，开发 `just dev-server` / `just dev-web`，检查/测试/构建 `just check` / `just test` / `just build`。
-- **约定**：交付使用 `just pre-commit`。
-- `src/`、`server/` —— Parquet 查询、HTTP schema 与曲线界面
+- **约定**：命令以本目录 `just --list` 为准；`check/test` 检查前端，`build` 准备 Python 包内网页，`test-browser` 使用真实 Python 服务。
+- `src/`、`tests/` —— Vue/ECharts 呈现、二进制请求与浏览器回归
+- `../python/fly_ruler_std/runtime/plot/` —— Python View、数据快照与 HTTP 领域接口
 
 ## 本目录特有边界
 
-- **必须**：Vue 使用 Composition API、`<script setup>` 和 TypeScript strict；共享状态使用 Pinia。
-- **必须**：Parquet metadata、HTTP schema 与前端 types 同步。
-- **必须**：列名保持 `category:path[index]`，系统列 `batch/step/time` 不进入变量树。
-- **必须**：DuckDB 参数经过校验；文件路径和列名不得由未验证字符串拼接 SQL。
-- **必须**：i18n 文案同步维护 `zh-CN` 和 `en-US`。
-- **必须**：production build 先构建前端 `dist/`，再执行 Deno compile。
+- **必须**：Vue使用Composition API、`<script setup>`与TypeScript strict，共享状态使用Pinia，大数组使用shallowRef。
+- **必须**：Python与前端的呈现字段及小端float64 XY协议同步，曲线标识全View唯一，不随标签和面板变化。
+- **必须**：一般XY保持原始样本顺序和断点，缩放后按需取细节，精确读数来自原始样本。
+- **必须**：两种语言文案同步维护；前端只编辑已登记曲线的呈现，不加载记录目录或执行脚本。
+- **约定**：网页随wheel/sdist分发，不维护CLI、Deno、DuckDB或独立二进制。

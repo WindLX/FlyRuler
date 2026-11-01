@@ -1,8 +1,8 @@
 # API 参考
 
-这里是 FlyRuler 公开接口的完整参考，包含 Plot 脚本的 TypeScript 契约，以及 Python 接口，覆盖 `fly_ruler_core`、`fly_ruler_std`、四个模型包与两个桥接包。每一页对应一个模块或一个子包，列出它对使用者公开的名字、完整的签名和源码 docstring 中的说明。
+这里是 FlyRuler 公开接口的完整参考，覆盖 Python 接口，包括 `fly_ruler_core`、`fly_ruler_std`、四个模型包与两个桥接包。每一页对应一个模块或一个子包，列出它对使用者公开的名字、完整的签名和源码 docstring 中的说明。
 
-参考页由 `uv run fr-docs gen-api` 从源码静态解析生成：Python 读取 docstring，Plot 读取共享 TypeScript AST 与 JSDoc，重新生成并格式化执行：
+参考页由 `uv run fr-docs gen-api` 从 Python 源码静态解析签名与 docstring，重新生成并格式化执行：
 
 ```bash
 cd docs && just api
@@ -10,9 +10,9 @@ cd docs && just api
 
 因此页面上的签名和说明始终与当前源码一致。需要按任务组织的过程说明请看[用户手册](../guide/)；要理解实现分层与源码位置请看[开发者手册](../dev/)。
 
-## Plot 脚本接口
+## Plot Python 接口
 
-[Plot 脚本 API](./plot/) 自动收录 `PlotScript` 的参数、返回视图及全部依赖类型，包含轨迹、时间规则、面板、曲线样式和数据结构。签名与字段来自 `packages/fly_ruler/plot/src/types/index.ts`，与 `fr-plot script init` 和类型下载接口同源。如何取得类型文件并自己写脚本见[渐进式教程](../guide/components/plot-scripting.md)。
+[Plot Python API](std/runtime/plot/index.md) 收录 View、Panel、Presentation 与服务入口；使用方式见[Plot 用户手册](../guide/components/plot.md)。
 
 ## 覆盖的 Python 包
 
@@ -27,7 +27,7 @@ cd docs && just api
 | `fly_ruler_proto_python` | [proto](./proto/) | 与 Godot 视景之间的协议类型与客户端 |
 | `fly_stick` | [fly_stick](./fly_stick/) | 实体手柄设备的读取接口 |
 
-`fly_ruler_core` 与 `fly_ruler_std` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。[Graph Python API](./std/runtime/graph/) 收录 `serve`、`start` 与 `GraphServer`；CLI、HTTP 与构建职责见 [Graph 开发者手册](../dev/components/graph.md)。文档站的工程接口见其开发者手册；`fr-plot` 的脚本契约已收录到上述 TypeScript 参考，HTTP 与 CLI 行为见开发者手册。
+`fly_ruler_core` 与 `fly_ruler_std` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。[Graph Python API](./std/runtime/graph/) 收录 `serve`、`start` 与 `GraphServer`；CLI、HTTP 与构建职责见 [Graph 开发者手册](../dev/components/graph.md)。文档站的工程接口见其开发者手册；Plot 的 View、Panel、Presentation 与网页入口属于 std，HTTP 与构建职责见 [Plot 开发者手册](../dev/components/plot.md)。
 
 ## 用户算子接口
 

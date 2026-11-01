@@ -69,6 +69,7 @@ include = [
     "python/fly_ruler_core/py.typed",
     "python/fly_ruler_std/py.typed",
     "python/fly_ruler_std/runtime/graph/_static/**/*",
+    "python/fly_ruler_std/runtime/plot/_static/**/*",
 ]
 
 [tool.uv]

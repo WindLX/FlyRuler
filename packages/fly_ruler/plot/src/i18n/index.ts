@@ -1,64 +1,91 @@
-/**
- * 国际化入口：装配 `vue-i18n`，按 `localStorage` 选择初始语言，并提供同步切换与翻译函数。
- */
-import { createI18n } from 'vue-i18n'
-
-import { messages } from './messages'
-
-/** 受支持的语言，取自消息表顶层键。 */
-export type AppLocale = keyof typeof messages
-
-const DEFAULT_LOCALE: AppLocale = 'zh-CN'
-const STORAGE_KEY = 'fr-plot-locale'
-
-/** 类型守卫：判断任意值是否为受支持语言。 */
-function isSupportedLocale(locale: string | null | undefined): locale is AppLocale {
-  return locale === 'zh-CN' || locale === 'en-US'
+import { ref } from 'vue'
+const messages = {
+  en: {
+    subtitle: 'Python-defined data · interactive comparison',
+    export: 'Export Python',
+    zoom: 'Include current zoom',
+    panels: 'PANELS',
+    curves: 'CURVES',
+    properties: 'PROPERTIES',
+    title: 'Title',
+    x: 'X axis',
+    y: 'Y axis',
+    link: 'X link group',
+    independent: 'Independent',
+    color: 'Color',
+    width: 'Width',
+    pattern: 'Line',
+    marker: 'Markers',
+    step: 'Step',
+    none: 'None',
+    visible: 'Visible',
+    positiveLimits: 'Logarithmic x-axis limits must be positive. Clear or correct the limits.',
+    noPositiveX: 'No positive x samples in this logarithmic view.',
+    move: 'Move to panel',
+    add: 'New panel',
+    split: 'Split',
+    merge: 'Merge into',
+    reset: 'Reset zoom',
+    legend: 'Legend',
+    columns: 'Columns',
+    minimum: 'Minimum',
+    maximum: 'Maximum',
+    scale: 'Scale',
+    height: 'Height',
+    exact: 'Original sample',
+    error: 'Request failed',
+    empty: 'No panels. Define curves in Python to begin.',
+    axis: 'Y axis side',
+    label: 'Label',
+    saved: 'Python configuration downloaded',
+    select: 'Select a curve to edit its appearance',
+    up: 'Move up',
+    down: 'Move down',
+    right: 'Right axis',
+  },
+  zh: {
+    subtitle: 'Python 定义数据 · 浏览器交互比较',
+    export: '导出 Python',
+    zoom: '包含当前缩放',
+    panels: '面板',
+    curves: '曲线',
+    properties: '呈现属性',
+    title: '标题',
+    x: '横轴',
+    y: '纵轴',
+    link: '横轴联动组',
+    independent: '独立',
+    color: '颜色',
+    width: '线宽',
+    pattern: '线型',
+    marker: '标记点',
+    step: '阶梯',
+    none: '无',
+    visible: '显示',
+    positiveLimits: '对数横轴的边界必须大于零，请清空或修正范围。',
+    noPositiveX: '当前对数视图没有横轴为正的样本。',
+    move: '移动到面板',
+    add: '新建面板',
+    split: '拆分',
+    merge: '合并到',
+    reset: '重置缩放',
+    legend: '图例',
+    columns: '列数',
+    minimum: '最小值',
+    maximum: '最大值',
+    scale: '刻度',
+    height: '高度',
+    exact: '原始样本',
+    error: '请求失败',
+    empty: '暂无面板。请先在 Python 中定义曲线。',
+    axis: '纵轴侧',
+    label: '标签',
+    saved: 'Python 配置已下载',
+    select: '选择曲线以调整样式',
+    up: '上移',
+    down: '下移',
+    right: '右轴',
+  },
 }
-
-/** 读取 `localStorage` 中保存的语言，非法或非浏览器环境回退到 `zh-CN`。 */
-function resolveInitialLocale(): AppLocale {
-  const saved = typeof window !== 'undefined' ? window.localStorage.getItem(STORAGE_KEY) : null
-  if (isSupportedLocale(saved)) {
-    return saved
-  }
-  return DEFAULT_LOCALE
-}
-
-/** 全局 i18n 实例，供 `app.use(i18n)` 与 `translate` 共用。 */
-export const i18n = createI18n({
-  legacy: false,
-  locale: resolveInitialLocale(),
-  fallbackLocale: DEFAULT_LOCALE,
-  messages,
-})
-
-/**
- * 切换语言：同步更新 i18n、`localStorage` 与 `<html lang>`。
- *
- * @param locale 目标语言。
- */
-export function setAppLocale(locale: AppLocale): void {
-  i18n.global.locale.value = locale
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(STORAGE_KEY, locale)
-  }
-  if (typeof document !== 'undefined') {
-    document.documentElement.lang = locale
-  }
-}
-
-/**
- * 在非组件上下文中翻译消息键。
- *
- * @param key 消息键。
- * @param params 插值参数。
- * @returns 当前语言下的文案。
- */
-export function translate(key: string, params?: Record<string, unknown>): string {
-  return i18n.global.t(key, params ?? {})
-}
-
-if (typeof document !== 'undefined') {
-  document.documentElement.lang = i18n.global.locale.value
-}
+export const locale = ref<'zh' | 'en'>('zh')
+export const t = (key: keyof typeof messages.en) => messages[locale.value][key]

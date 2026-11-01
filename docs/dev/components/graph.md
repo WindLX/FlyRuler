@@ -8,16 +8,16 @@ Graph 属于 `fly_ruler_std.runtime.graph`，使用 Starlette 路由与静态文
 
 `fly_ruler_std/runtime/graph/` 的模块分工：
 
-| 文件          | 职责                                                        |
-| ------------- | ----------------------------------------------------------- |
-| `source.py`   | 模型/路径输入、目录发现、启动时生成固定 JSON 快照           |
-| `app.py`      | `/api/health`、`/api/system` 与包内静态文件；不暴露产物目录 |
-| `server.py`   | 同进程后台线程、监听绑定、就绪通知、关闭和浏览器打开        |
-| `cli.py`      | Typer 命令，输入错误转换为明确的非零退出码                  |
-| `__init__.py` | 仅导出 `GraphServer`、`serve` 和 `start`                    |
-| `_static/`    | 构建生成的网页，Git 不跟踪，Python 发行包含                 |
+| 文件          | 职责                                                  |
+| ------------- | ----------------------------------------------------- |
+| `source.py`   | 模型/路径输入、目录发现、启动时生成固定 JSON 快照     |
+| `app.py`      | `/api/system` 领域路由，健康检查和静态托管复用 `_web` |
+| `server.py`   | Graph公开入口，线程和监听生命周期复用 `_web`          |
+| `cli.py`      | Typer 命令，输入错误转换为明确的非零退出码            |
+| `__init__.py` | 仅导出 `GraphServer`、`serve` 和 `start`              |
+| `_static/`    | 构建生成的网页，Git 不跟踪，Python 发行包含           |
 
-选择 Python 服务是为了直接消费内存模型与统一安装；不再维护 Deno 后端、独立二进制或旧实现适配层。Starlette 处理 HTTP 基础设施，Uvicorn 运行服务，不引入 FastAPI 请求模型或 Graph/Plot 通用服务器平台。
+选择 Python 服务是为了直接消费内存模型与统一安装；不再维护 Deno 后端、独立二进制或旧实现适配层。Starlette 处理 HTTP 基础设施，Uvicorn 运行服务，不引入 FastAPI 请求模型；`_web` 仅共享网页运行机制，不建立应用插件平台。
 
 ### 服务生命周期
 
@@ -129,10 +129,12 @@ just build
 
 Graph 前端目录的 `just check/test/build/test-browser` 分别执行静态检查、Node/Vitest 回归、网页构建及 Playwright 交互回归。`just build` 构建 dist 后完整替换 Python 的 `_static` 目录，避免收录残留文件。Python 服务测试由包的 std 测试入口执行。包的完整 Python 测试与教学示例入口依赖 `build-graph`，浏览器测试依赖前端 `build`，因此干净源码树会先准备网页，不依赖上一次构建留下的资源。窄测可执行 `just build-graph test-python-one tests/std/runtime/graph`。
 
-根 `just build` 先准备网页，再构建 Python wheel；`build_backend.py` 在标准 wheel/sdist 构建前检查资源，Rust/Python 实际打包仍交给 Maturin。editable 开发安装可先完成，启动网页前必须准备资源。发行 CI 只构建一次网页，各平台 wheel 与 sdist 下载并收录同一份资源；Graph 不再产生独立 Release 附件，Plot 继续独立发行。
+根 `just build` 先准备网页，再构建 Python wheel；`build_backend.py` 在标准 wheel/sdist 构建前检查资源，Rust/Python 实际打包仍交给 Maturin。editable 开发安装可先完成，启动网页前必须准备资源。发行 CI 只构建一次网页，各平台 wheel 与 sdist 下载并收录同一份资源；Graph 不再产生独立 Release 附件，Plot 同样随 Python 包分发，两端资源由共用准备器处理。
 
 ## 相关页面
 
 - [Graph 使用指南](/guide/components/graph)：Python、CLI 和网页操作
 - [std 实现](/dev/components/std)：运行时工具归属
 - [core 产物与编译](/dev/components/core)：清单生成与完整运行产物加载
+
+共用网页生命周期位于 `fly_ruler_std.runtime._web`，Graph 的 server/app 模块只接入拓扑快照与领域路由；Plot 复用同一监听、就绪、关闭和静态托管实现。

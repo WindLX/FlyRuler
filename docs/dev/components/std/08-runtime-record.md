@@ -158,7 +158,7 @@ trajectory = frame.filter(pl.col("batch") == 0).sort("time")
 
 ## 改动影响与验证
 
-列名、类别顺序或展平规则变化时，同步修改 `layout.py`、`loader.py`、Plot 的数据解析与 Python 导出。异步记录必须继续使用相同的布局规则，不能引入独立的文件格式。元数据字段变化还影响产物关联与工具中的端口展示。
+列名、类别顺序或展平规则变化时，同步修改 `layout.py`、`loader.py`、Plot 的 Record 便捷取数。异步记录必须继续使用相同的布局规则，不能引入独立的文件格式。Plot 直接消费 Record 数据列，呈现代码导出不解析记录元数据。
 
 在 `packages/fly_ruler/` 运行：
 

@@ -25,7 +25,7 @@ test:
 build:
     pnpm install --frozen-lockfile
     pnpm build
-    python3 ../scripts/prepare_graph.py
+    python3 ../scripts/prepare_web.py graph
 
 # 启动 Python Graph 后端；例如 serve --artifact DIR。
 dev-server *ARGS:

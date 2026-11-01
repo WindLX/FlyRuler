@@ -1,8 +1,5 @@
 dist
 node_modules
 .env
-.runtime
-
-# Deno
-
-bin/
+test-results/
+playwright-report/

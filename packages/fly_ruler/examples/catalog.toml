@@ -1713,3 +1713,81 @@ checks = ["tests/core/test_matrix_product_ad.py", "tests/core/test_matrix_resour
 objects = [
   "fly_ruler_core.resource.matrix_table",
 ]
+
+[[topic]]
+id = "std.graph"
+title = "Graph只读拓扑与网页生命周期"
+stage = "分析"
+level = "基础"
+contract = "Python定义数据，网页只读展示或编辑呈现；数据与配置均使用稳定标识。"
+acceptance = "executable"
+evidence = ["packages/fly_ruler/examples/std/graph.py", "packages/fly_ruler/tests/std/runtime/graph/test_graph.py"]
+scenarios = ["std/graph.py::main"]
+checks = ["tests/std/runtime/graph/test_graph.py"]
+objects = [
+  "fly_ruler_core.artifacts.read_topology",
+  "fly_ruler_std.runtime.graph.GraphServer",
+  "fly_ruler_std.runtime.graph.GraphServer.name",
+  "fly_ruler_std.runtime.graph.serve",
+  "fly_ruler_std.runtime.graph.start",
+]
+
+[[topic]]
+id = "std.plot"
+title = "Plot交互绘图与呈现配置"
+stage = "分析"
+level = "基础"
+contract = "Python定义数据，网页只读展示或编辑呈现；数据与配置均使用稳定标识。"
+acceptance = "executable"
+evidence = ["packages/fly_ruler/examples/std/plot.py", "packages/fly_ruler/examples/std/plot_record.py", "packages/fly_ruler/tests/std/runtime/plot/test_plot.py", "packages/fly_ruler/tests/examples/test_examples.py"]
+scenarios = ["std/plot.py::build_view", "std/plot_record.py::run"]
+checks = ["tests/std/runtime/plot/test_plot.py", "tests/examples/test_examples.py"]
+objects = [
+  "fly_ruler_std.runtime.plot.CurveStyle",
+  "fly_ruler_std.runtime.plot.CurveStyle.axis",
+  "fly_ruler_std.runtime.plot.CurveStyle.color",
+  "fly_ruler_std.runtime.plot.CurveStyle.label",
+  "fly_ruler_std.runtime.plot.CurveStyle.line",
+  "fly_ruler_std.runtime.plot.CurveStyle.marker",
+  "fly_ruler_std.runtime.plot.CurveStyle.model_config",
+  "fly_ruler_std.runtime.plot.CurveStyle.step",
+  "fly_ruler_std.runtime.plot.CurveStyle.visible",
+  "fly_ruler_std.runtime.plot.CurveStyle.width",
+  "fly_ruler_std.runtime.plot.Panel",
+  "fly_ruler_std.runtime.plot.Panel.id",
+  "fly_ruler_std.runtime.plot.Panel.line",
+  "fly_ruler_std.runtime.plot.Panel.record_line",
+  "fly_ruler_std.runtime.plot.PanelConfig",
+  "fly_ruler_std.runtime.plot.PanelConfig.curves",
+  "fly_ruler_std.runtime.plot.PanelConfig.height",
+  "fly_ruler_std.runtime.plot.PanelConfig.id",
+  "fly_ruler_std.runtime.plot.PanelConfig.legend",
+  "fly_ruler_std.runtime.plot.PanelConfig.model_config",
+  "fly_ruler_std.runtime.plot.PanelConfig.right_label",
+  "fly_ruler_std.runtime.plot.PanelConfig.right_max",
+  "fly_ruler_std.runtime.plot.PanelConfig.right_min",
+  "fly_ruler_std.runtime.plot.PanelConfig.title",
+  "fly_ruler_std.runtime.plot.PanelConfig.x_label",
+  "fly_ruler_std.runtime.plot.PanelConfig.x_link",
+  "fly_ruler_std.runtime.plot.PanelConfig.x_max",
+  "fly_ruler_std.runtime.plot.PanelConfig.x_min",
+  "fly_ruler_std.runtime.plot.PanelConfig.x_scale",
+  "fly_ruler_std.runtime.plot.PanelConfig.y_label",
+  "fly_ruler_std.runtime.plot.PanelConfig.y_max",
+  "fly_ruler_std.runtime.plot.PanelConfig.y_min",
+  "fly_ruler_std.runtime.plot.PanelConfig.y_scale",
+  "fly_ruler_std.runtime.plot.Presentation",
+  "fly_ruler_std.runtime.plot.Presentation.columns",
+  "fly_ruler_std.runtime.plot.Presentation.curves",
+  "fly_ruler_std.runtime.plot.Presentation.model_config",
+  "fly_ruler_std.runtime.plot.Presentation.panels",
+  "fly_ruler_std.runtime.plot.Presentation.python",
+  "fly_ruler_std.runtime.plot.View",
+  "fly_ruler_std.runtime.plot.View.apply",
+  "fly_ruler_std.runtime.plot.View.panel",
+  "fly_ruler_std.runtime.plot.View.presentation",
+  "fly_ruler_std.runtime.plot.View.snapshot",
+  "fly_ruler_std.runtime.plot.serve",
+  "fly_ruler_std.runtime.plot.start",
+  "fly_ruler_std.runtime.record.Recorder.get_dataframe",
+]

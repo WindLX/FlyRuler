@@ -64,3 +64,8 @@ target/
 
 # Graph 网页由冻结前端构建生成并随 Python 发行。
 packages/fly_ruler/python/fly_ruler_std/runtime/graph/_static/
+
+packages/fly_ruler/python/fly_ruler_std/runtime/plot/_static/
+
+packages/fly_ruler/plot/test-results/
+packages/fly_ruler/plot/playwright-report/

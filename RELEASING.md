@@ -54,7 +54,7 @@ cd packages/fly_ruler
 just set-version 0.1.5
 ```
 
-`scripts/version.py set` 同步 Python、Rust、根 uv.lock、Graph 的 package.json 以及 Plot 的 package.json、Deno 配置、version.json 和 README 安装示例。可用 `--dry-run` 只列文件，`--no-locks` 或 `--no-docs` 跳过对应来源。
+`scripts/version.py set` 同步 Python 包元数据、Rust crate、Rust/uv 锁文件和 Graph/Plot 的 package.json。可用 `--dry-run` 只列文件，`--no-locks` 跳过两个锁文件。
 
 改完按脚本提示刷新锁文件（`cargo metadata --manifest-path rust/Cargo.toml`、`uv lock`、`cd graph && pnpm install --lockfile-only`、`cd plot && pnpm install --lockfile-only`），再跑：
 
@@ -116,21 +116,20 @@ git push origin v0.1.5
 
 | 产物 | 内容 |
 | --- | --- |
-| Python wheel ×5 | `fly_ruler-<版本>-cp39-abi3-<平台>.whl`，含 `fly_ruler_core`、`fly_ruler_std`、`py.typed`、类型声明、全部 codegen 模板与 Graph 网页及 Python CLI，不含 Plot 独立程序 |
+| Python wheel ×5 | `fly_ruler-<版本>-cp39-abi3-<平台>.whl`，含 `fly_ruler_core`、`fly_ruler_std`、`py.typed`、类型声明、全部 codegen 模板、Graph/Plot 网页及 fr-graph Python CLI；Plot 通过 Python API 使用 |
 | sdist | `fly_ruler-<版本>.tar.gz`，内容由 `tests/release/verify_sdist.py` 校验 |
-| `fr-plot-<平台>.tar.gz` / `.zip` | `fr-plot` 二进制与 `LICENSE` |
 
-Plot 的 `scripts/install.sh` 仅用于源码树内的安装，不复制到发行目录，也不上传为 Release 附件。手动发行同样只上传上表中的包文件。
+Graph/Plot 网页随 Python 包分发，不提供独立工具包或安装器。手动发行同样只上传上表中的包文件。
 
-wheel 与工具包各覆盖五个平台：`linux-x86_64`、`linux-arm64`、`macos-x86_64`、`macos-arm64`、`windows-x86_64`；Linux 两个平台在 manylinux 2.28 容器内构建。
+wheel 覆盖五个平台：`linux-x86_64`、`linux-arm64`、`macos-x86_64`、`macos-arm64`、`windows-x86_64`；Linux 两个平台在 manylinux 2.28 容器内构建。
 
 ## 六、job 依赖
 
-`workspace`（核验同一 SHA 的普通 push CI 已成功）→ `version`（tag 与全部版本来源比对）→ 并行的 `python-wheel`、`python-sdist`、`tool-bundles` → `publish-pypi` → `github-release`。wheel 构建后立即在干净环境用 CPython 3.12 + uv 跑 `tests/release/verify_wheel.py`（每个平台一组安装验收，不重复 pip/uv 与三个 Python 版本的组合），Linux 追加 `tests/release/verify_manylinux.py`；任何一步失败都不会进入上传与发布。普通 CI 使用依赖缓存，按 Python、Rust、toolkit、docs 范围运行；Itemark 记录改动只运行版本及 CI 范围回归，避免再次执行仿真测试。
+`workspace`（核验同一 SHA 的普通 push CI 已成功）→ `version`（tag 与全部版本来源比对）→ `web-assets`（共用 Graph/Plot 网页）→ 并行的 `python-wheel`、`python-sdist` → `publish-pypi` → `github-release`。wheel 构建后立即在干净环境用 CPython 3.12 + uv 跑 `tests/release/verify_wheel.py`（每个平台一组安装验收，不重复 pip/uv 与三个 Python 版本的组合），Linux 追加 `tests/release/verify_manylinux.py`；任何一步失败都不会进入上传与发布。普通 CI 使用依赖缓存，按 Python、Rust、toolkit、docs 范围运行；Itemark 记录改动只运行版本及 CI 范围回归，避免再次执行仿真测试。
 
 ## 七、发布后核对
 
-确认 PyPI 的 `fly-ruler` 版本页出现新版本，GitHub Release 里本次目标平台的 wheel、sdist 与 Plot 工具包齐全，且没有 `install-graph.sh` 或 `install-plot.sh` 附件。已发布的版本号不能修改，PyPI 不接受覆盖同名文件；发现缺陷时提升版本重新发布。
+确认 PyPI 的 `fly-ruler` 版本页出现新版本，GitHub Release 里本次目标平台的 wheel 与 sdist 齐全，且两者均收录 Graph/Plot 网页，且没有 `install-graph.sh` 或 `install-plot.sh` 附件。已发布的版本号不能修改，PyPI 不接受覆盖同名文件；发现缺陷时提升版本重新发布。
 
 ## 八、恢复尚未上传的发行
 

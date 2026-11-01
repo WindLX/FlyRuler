@@ -243,11 +243,7 @@ export default defineConfig({
               text: "plot",
               collapsed: false,
               items: [
-                { text: "界面与结果查看", link: "/guide/components/plot" },
-                {
-                  text: "脚本绘图教程",
-                  link: "/guide/components/plot-scripting",
-                },
+                { text: "Python 绘图与交互", link: "/guide/components/plot" },
               ],
             },
             {
@@ -612,7 +608,10 @@ export default defineConfig({
               collapsed: false,
               items: [
                 { text: "架构与接口", link: "/dev/components/plot" },
-                { text: "脚本 API", link: "/dev/components/plot-script-api" },
+                {
+                  text: "Python 运行时设计决策",
+                  link: "/adr/0001-plot-python-runtime",
+                },
               ],
             },
             {

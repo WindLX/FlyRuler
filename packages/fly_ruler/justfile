@@ -1,4 +1,4 @@
-# core/std 与 Graph Python 入口；Graph 前端和 Plot 在各自目录验证。
+# core/std 与 Graph/Plot Python 入口；两个前端在各自目录验证。
 set shell := ["bash", "-c"]
 # 共用根 .venv；--no-sync 防止校验命令裁剪已准备的工作区依赖。
 run := "uv run --project ../.. --no-sync"
@@ -41,24 +41,28 @@ check: _check-version _check-rust _check-python-core _check-python-std _check-re
 test: _test-rust _test-python test-examples
 
 # 直接用 Maturin 构建 core/std+Rust 扩展的本机 release wheel，写入主仓 dist/。
-# 包含类型声明、codegen 模板与 Graph 网页；不含 Plot、测试或构建缓存。
+# 包含类型声明、codegen 模板与 Graph/Plot 网页；不含前端源码、测试或构建缓存。
 # 本机 glibc 决定兼容标签；发布 job 在 manylinux 2.28 容器构建 Linux wheel。
-# 构建含 core/std 与 Graph 网页的本机 release wheel。
-build: build-graph
+# 构建含 core/std 与 Graph/Plot 网页的本机 release wheel。
+build: build-graph build-plot
     uv build --package fly-ruler --wheel --out-dir ../../dist
 
 # 从冻结前端依赖构建 Graph，并准备 Python 包内网页。
 build-graph:
     cd graph && just build
 
-# 只读盘点 Python 包、Rust crate、两个锁文件、Graph/Plot 前端与安装示例里的版本。
+# 构建Plot网页并准备Python包资源。
+build-plot:
+    cd plot && just build
+
+# 只读盘点 Python 包、Rust crate、两个锁文件、Graph/Plot 前端里的版本。
 # 顺带列出 CI 与前端声明的工具版本；不改任何文件。
 # 列出所有版本来源与工具版本。
 version:
     python3 scripts/version.py show
 
 # 一次写入全部版本来源：set-version X.Y.Z *ARGS。
-# 可选 --dry-run 只列文件、--no-locks 跳过锁文件、--no-docs 跳过安装示例。
+# 可选 --dry-run 只列文件、--no-locks 跳过锁文件。
 # 不提交、不打标签、不上传；之后按脚本提示刷新锁文件。
 # 统一更新全部版本来源。
 set-version VERSION *ARGS:
@@ -107,7 +111,7 @@ _test-rust:
     cargo test --manifest-path rust/Cargo.toml --lib --all-features -- --test-threads=1
 
 # core/std 与 tests/release 包结构回归；使用已有根 .venv，不访问 PyPI 发布端。
-_test-python: build-graph
+_test-python: build-graph build-plot
     {{run}} pytest tests/core tests/std tests/release
 
 # 按相对本包路径运行最窄 Python 测试，例如 tests/std/runtime/test_loader.py。
@@ -116,7 +120,7 @@ test-python-one path:
 
 # 教学源在独立临时目录/进程中运行，退出后清理产物；静态示例契约也在此验证。
 # 运行 core/std 教学示例与静态示例契约。
-test-examples: build-graph
+test-examples: build-graph build-plot
     {{run}} pytest tests/examples
 
 # 在共享 .venv 中重新编译并安装 editable 原生扩展，用于 Rust 源码开发。

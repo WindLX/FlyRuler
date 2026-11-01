@@ -47,6 +47,8 @@ def write_wheel(
                 archive.writestr(resource, "\n")
         for resource in (
             "fly_ruler_std/runtime/graph/_static/index.html",
+            "fly_ruler_std/runtime/plot/_static/index.html",
+            "fly_ruler_std/runtime/plot/_static/assets/main.js",
             "fly_ruler_std/runtime/graph/_static/assets/main.js",
         ):
             if resource != omit_resource:
@@ -123,6 +125,7 @@ def write_sdist(
     files = (
         "build_backend.py",
         "python/fly_ruler_std/runtime/graph/_static/index.html",
+        "python/fly_ruler_std/runtime/plot/_static/index.html",
         "LICENSE",
         "pyproject.toml",
         "rust/Cargo.toml",
@@ -248,4 +251,26 @@ def test_sdist_requires_graph_web_assets(tmp_path: Path) -> None:
         omit_resource="python/fly_ruler_std/runtime/graph/_static/index.html",
     )
     with pytest.raises(RuntimeError, match="missing core source files"):
+        inspect_sdist(sdist)
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "fly_ruler_std/runtime/plot/_static/index.html",
+        "fly_ruler_std/runtime/plot/_static/assets/main.js",
+    ],
+)
+def test_wheel_requires_plot_web_assets(tmp_path: Path, resource: str) -> None:
+    wheel = write_wheel(tmp_path / "missing-plot.whl", omit_resource=resource)
+    with pytest.raises(RuntimeError, match="Plot web assets"):
+        inspect_wheel(wheel)
+
+
+def test_sdist_requires_plot_web_assets(tmp_path: Path) -> None:
+    sdist = write_sdist(
+        tmp_path / "missing-plot.tar.gz",
+        omit_resource="python/fly_ruler_std/runtime/plot/_static/index.html",
+    )
+    with pytest.raises(RuntimeError, match="missing core source"):
         inspect_sdist(sdist)

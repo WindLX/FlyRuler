@@ -209,6 +209,22 @@ class Recorder(Generic[ArrayT]):
             json.dump(self._metadata, f, indent=2)
         print(f"Metadata saved to {meta_path}")
 
+    def get_dataframe(self, batch_id: int | None = None) -> pl.DataFrame:
+        """返回当前记录的列式快照，可显式筛选batch，无需保存文件。
+
+        Args:
+            batch_id: 可选轨迹编号，None保留全部轨迹。
+
+        Returns:
+            与保存Parquet相同布局的Polars数据表。
+        """
+        frame = pl.DataFrame(
+            columnar_data(
+                self.model, self.samples, self._active_kinds, self._column_cache
+            )
+        )
+        return frame if batch_id is None else frame.filter(pl.col("batch") == batch_id)
+
     @property
     def samples(self) -> tuple[RecordSample, ...]:
         """已记录样本的不可变快照。"""

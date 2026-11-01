@@ -55,11 +55,7 @@ loader = Loader("results/batch", filename="batch_data", model=batch_model)
 
 ## 把数据交给 Plot
 
-`fr-plot` 直接读这种记录目录：Parquet 与同 stem 的 `_metadata.json` 保持成对，Plot 可递归发现目录中的记录，批量写出的记录不需要转换就能打开。`record.py` 的批量写法落盘为 `batch_data.parquet` 与 `batch_data_metadata.json`：
-
-```bash
-fr-plot serve --data-dir <记录目录>
-```
+Plot 通过 Python 使用 Loader 或内存 Recorder：按完整列名选择变量和 batch 后调用 `panel.record_line(...)`，无需在浏览器扫描目录，也无需重新加载模型。一般数组计算结果可直接使用 `panel.line(x=..., y=...)`。
 
 Plot 的安装与用法见 [Plot](/guide/components/plot)；模型拓扑查看见 [Graph](/guide/components/graph)；记录目录的通用约定见[记录与回读](/guide/runtime/recording)。需要直接分析或集成文件时，参阅开发者手册的[记录器与 Parquet 布局](/dev/components/std/08-runtime-record)，其中详细说明行列结构、batch、矩阵分量和 JSON 元数据。
 
@@ -73,11 +69,11 @@ Plot 的安装与用法见 [Plot](/guide/components/plot)；模型拓扑查看�
 | 异步记录丢尾部 | 退出前 `await save(stem)` 再 `await close()` |
 | 队列满或丢样本 | 用 `await record(...)` 等待空位，或调整容量与 `drop_policy` |
 | 批量数据形状不合 | 批量数组是 `(batch, steps, dim)`；`times` 可共享 `(steps,)` 时间戳，也可使用 `(batch, steps)` |
-| 想直接画图却打不开数据 | 记录目录里要有 `.parquet` 与元数据文件，用 `fr-plot serve --data-dir` 指向它 |
+| 想直接画图却打不开数据 | 记录目录里要有 `.parquet` 与元数据文件，用 Loader 按文件名读取，再调用 record_line |
 
 ## 这一章用到的 API
 
 - [记录与回读](/api/std/runtime/record/index)：`Recorder`、`AsyncRecorder`、`Loader`、`RecordSample`
 - [记录与回读](/guide/runtime/recording)：列名解析、批量与异步的通用约定
-- [Plot](/guide/components/plot)：加载记录目录；[Graph](/guide/components/graph)：查看模型拓扑
+- [Plot](/guide/components/plot)：Python 选择记录曲线；[Graph](/guide/components/graph)：查看模型拓扑
 - [运行与变量视图](/guide/components/core/04-run)：`model.to_numpy(...)` 与完整路径

@@ -28,8 +28,6 @@ flowchart LR
 - `policy/` 放 `style_rules.py`（规则与风格问题判定）与 `check_docstrings.py`（扫全仓 `.py`/`.pyi`）。
 - `runtime/snippets.py` 是正式页面引用的包内教学脚本执行入口；core/std 包内示例由 `cd packages/fly_ruler && just test-examples` 验证。
 
-API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`、`fly_ruler_proto_python` 与 `fly_stick`，各自的源码搜索根写在 `docs/src/fly_ruler_docs/reference/packages.py` 的 `PACKAGES` 里。Plot 的脚本契约由 `scripts/generate_plot_api.ts` 使用 TypeScript AST 与 JSDoc 生成到 `api/plot/index.md`，入口是 `PlotScript`、`PlotContext`、`PlotView` 及默认点数常量，并沿类型引用和继承收录依赖。`just api` 同时生成 Python 与 Plot 参考，`just _drift` 将两者与当前源码比较；Graph 的 Python 接口由 std 参考中的 `runtime/graph` 页面收录；Graph CLI/HTTP 和 docs 的工程命令在各自开发者手册说明。
-
 ## 公开接口
 
 | 命令 | 作用 | 覆盖范围 |
@@ -39,7 +37,7 @@ API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_qua
 | `cd docs && just dev` | 起本地开发服务器 | `pnpm docs:dev` |
 | `cd docs && just _build` | 生成生产构建 | `pnpm docs:build`，产物在 `docs/.vitepress/dist` |
 | `cd docs && just preview` | 预览构建结果 | `pnpm docs:preview` |
-| `cd docs && just api` | 从 Python docstring 与 Plot TypeScript AST/JSDoc 生成 API 参考 | `fr-docs gen-api`，生成器内部用同一 prettier 入口格式化 |
+| `cd docs && just api` | 从 Python 签名与 docstring 生成 API 参考 | `fr-docs gen-api`，生成器内部用同一 prettier 入口格式化 |
 | `cd docs && just _drift` | 校验生成页与源码同步 | `fr-docs api-drift`，临时目录内重新生成后逐字节比较，不改 `docs/api/` |
 | `cd docs && just check` | 无浏览器门禁 | `_build`、`pnpm run format:check`、`deno fmt --check`、`deno task lint`、`deno task check`、`ruff check`、`ruff format --check`、`mypy`、`_links`、`_prose`、`_api`、`_docstrings` |
 | `cd docs && just test` | 完整文档门禁 | `check`、`_diagrams`、`_snippets`、`_drift`；core/std 示例另由包内 `test-examples` 覆盖 |
@@ -51,7 +49,7 @@ API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_qua
 | `cd docs && just _api` | 查 API 参考的 docstring 完整度 | `fr-docs check-api` |
 | `cd docs && just _docstrings` | 查全仓 docstring 风格 | `fr-docs check-docstrings` |
 | `cd docs && just _report` | 只报告不失败 | 对应子命令加 `--report` |
-| 主仓根 `just check-docs`、`just test-docs` | 主仓聚合入口 | 分别转调 `cd docs && just check` 与 `cd docs && just test` |
+| 主仓根 `just check-docs`、`just test-docs` | 主仓聚合入口 | `check-docs` 执行站点门禁与 API 漂移；`test-docs` 再执行工具单测、图示和教学脚本 |
 
 表中 `_` 前缀的命令是私有 recipe，不在 `just --list` 里，供单项排障单独调用。
 
@@ -82,8 +80,6 @@ API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_qua
 | **新增工具子命令**：`docs/src/fly_ruler_docs/cli.py` | `cd docs && uv run fr-docs --help`，再跑 `just check` |
 | **新增门禁或入口**：`docs/justfile`、`docs/deno.jsonc`，以及在根 `justfile` 接上 `check-docs` 与 `test-docs` | 主仓根 `just check-docs`、`just test-docs` |
 
-改 Python API 参考的覆盖范围时先动 `PACKAGES`，Plot 的入口集合在 `scripts/generate_plot_api.ts`，再跑 `just api` 与 `just _drift`；新增页面时先登记 `docs/.vitepress/config.mts`，再跑链接门禁确认没有孤儿页。
-
 ## 验证
 
 | 命令 | 覆盖范围 |
@@ -92,8 +88,8 @@ API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_qua
 | `cd docs && just test` | `check` 加图示、教学脚本执行与参考漂移 |
 | `cd docs && just _drift` | 重新生成 `docs/api/` 并与签入版本逐字节比较 |
 | `cd docs && just pre-commit` | `check` 与 `test` 串联 |
-| 主仓根 `just check-docs` | 转调 `cd docs && just check` |
-| 主仓根 `just test-docs` | 转调 `cd docs && just test` |
+| 主仓根 `just check-docs` | 站点门禁与 API 漂移 |
+| 主仓根 `just test-docs` | `check-docs` 加工具单测、图示和教学脚本 |
 | `.github/workflows/check-workspace.yml` | 文档改动时在远程跑格式检查与生产构建；完整内容、API 漂移、教学脚本和图示回归在本地完成 |
 
 `just check` 不依赖浏览器，`just test` 才跑图示门禁，远程只执行格式检查与生产构建，因此完整文档验收在本地装有 Chromium 的机器上执行；缺浏览器时 `just _diagrams` 以退出码 2 报环境缺失，不会被误读成通过。链接与图示门禁都读 `docs/.vitepress/dist`，缺产物时报「找不到构建产物 dist/，请先执行 `just _build`」。`check_prose.ts` 只扫 `docs/guide/`、`docs/dev/` 与首页，`docs/api/` 的生成内容不参与；`fr-docs check-docstrings`（`docs/src/fly_ruler_docs/policy/check_docstrings.py`）扫全仓 `.py` 与 `.pyi`，跳过虚拟环境、缓存与构建目录。

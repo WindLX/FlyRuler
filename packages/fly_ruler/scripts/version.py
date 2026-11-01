@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """统一管理 FlyRuler core/std 与 Graph、Plot 的发布版本。
 
-版本散落在 Python 包元数据、Rust crate、两个锁文件、Graph 的 package.json、
-Plot 的前端与 Deno 配置、version.json 以及安装示例里。本脚本把它们的读写收在一处：
+版本来源包括 Python 包元数据、Rust crate、两个锁文件与 Graph/Plot 前端
+package.json。本脚本把它们的读写收在一处：
 
 - ``show`` 只读盘点每个来源的当前取值，并列出 CI 与前端声明的工具版本；
 - ``check`` 校验所有来源一致，发布流水线可用 ``--expect`` 对照 tag 名称；
@@ -69,16 +69,6 @@ class Source:
             return lock_version(text, self.package)
         if self.kind == "json":
             return str(json.loads(text)["version"])
-        if self.kind == "jsonc":
-            match = re.search(r'(?m)^\s*"version"\s*:\s*"([^"]+)"', text)
-            if not match:
-                raise RuntimeError(f"{self.label}: no version field")
-            return match.group(1)
-        if self.kind == "readme":
-            match = re.search(r"--version v?([0-9][^\s`\"']*)", text)
-            if not match:
-                raise RuntimeError(f"{self.label}: no --version snippet")
-            return match.group(1)
         raise RuntimeError(f"{self.label}: unknown kind {self.kind!r}")
 
     def render(self, new_version: str) -> str:
@@ -105,20 +95,6 @@ class Source:
             payload["version"] = new_version
             suffix = "\n" if text.endswith("\n") else ""
             return json.dumps(payload, ensure_ascii=False, indent=2) + suffix
-        if self.kind == "jsonc":
-            return re.sub(
-                r'(?m)^(\s*"version"\s*:\s*")[^"]*(")',
-                rf"\g<1>{new_version}\g<2>",
-                text,
-                count=1,
-            )
-        if self.kind == "readme":
-            return re.sub(
-                r"(--version v?)[0-9][^\s`\"']*",
-                rf"\g<1>{new_version}",
-                text,
-                count=1,
-            )
         raise RuntimeError(f"{self.label}: unknown kind {self.kind!r}")
 
     def _text(self) -> str:
@@ -153,14 +129,6 @@ def sources() -> list[Source]:
         Source("uv.lock", REPO / "uv.lock", "uv_lock", package="fly-ruler"),
         Source("graph/package.json", ROOT / "graph" / "package.json", "json"),
         Source("plot/package.json", ROOT / "plot" / "package.json", "json"),
-        Source("plot/deno.jsonc", ROOT / "plot" / "deno.jsonc", "jsonc"),
-        Source(
-            "plot/deno.runtime.jsonc",
-            ROOT / "plot" / "deno.runtime.jsonc",
-            "jsonc",
-        ),
-        Source("plot/version.json", ROOT / "plot" / "version.json", "json"),
-        Source("plot/README.md", ROOT / "plot" / "README.md", "readme"),
     ]
 
 
@@ -280,7 +248,6 @@ def run_show(as_json: bool = False) -> int:
     locks = (
         "graph/pnpm-lock.yaml",
         "plot/pnpm-lock.yaml",
-        "plot/deno.lock",
     )
     tools = tool_versions()
     if as_json:
@@ -361,14 +328,13 @@ def run_check(expected: str | None) -> int:
     return 0
 
 
-def run_set(version: str, *, dry_run: bool, locks: bool, docs: bool) -> int:
+def run_set(version: str, *, dry_run: bool, locks: bool) -> int:
     """把所有版本源写为给定版本。
 
     Args:
         version: 目标版本，可带前导 ``v``。
         dry_run: 为 ``True`` 时只列出将变化的文件。
         locks: 为 ``False`` 时跳过两个锁文件。
-        docs: 为 ``False`` 时跳过安装示例里的版本片段。
 
     Returns:
         进程退出码，成功时为 ``0``。
@@ -377,8 +343,6 @@ def run_set(version: str, *, dry_run: bool, locks: bool, docs: bool) -> int:
     skipped = set()
     if not locks:
         skipped |= {"rust/Cargo.lock", "uv.lock"}
-    if not docs:
-        skipped |= {"plot/README.md"}
     pending: list[tuple[Source, str]] = []
     for source in sources():
         if source.label in skipped:
@@ -465,7 +429,6 @@ def main(argv: list[str] | None = None) -> int:
     setter.add_argument("version", help="目标语义化版本，可带前导 v")
     setter.add_argument("--dry-run", action="store_true", help="只列出将变化的文件")
     setter.add_argument("--no-locks", action="store_true", help="不更新两个锁文件")
-    setter.add_argument("--no-docs", action="store_true", help="不更新安装示例片段")
     args = parser.parse_args(argv)
     try:
         if args.command == "show":
@@ -476,7 +439,6 @@ def main(argv: list[str] | None = None) -> int:
             args.version,
             dry_run=args.dry_run,
             locks=not args.no_locks,
-            docs=not args.no_docs,
         )
     except ValueError as error:
         print(f"版本检查失败：{error}", file=sys.stderr)

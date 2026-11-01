@@ -1,4 +1,4 @@
-"""发行构建前检查 Graph 网页；Rust/Python 打包仍由 Maturin 完成。"""
+"""发行构建前检查 Graph/Plot 网页；Rust/Python 打包仍由 Maturin 完成。"""
 
 from collections.abc import Mapping
 from pathlib import Path
@@ -24,15 +24,18 @@ __all__ = [
 ]
 
 
-def check_graph_assets() -> None:
+def check_web_assets() -> None:
     """拒绝构建缺少网页的发行包；editable开发安装不要求先构建网页。"""
-    static = Path(__file__).parent / "python/fly_ruler_std/runtime/graph/_static"
-    if not (static / "index.html").is_file() or not any(
-        (static / "assets").glob("*.js")
-    ):
-        raise FileNotFoundError(
-            "Graph web assets missing; run just build in packages/fly_ruler/graph"
+    for name in ("graph", "plot"):
+        static = (
+            Path(__file__).parent / "python/fly_ruler_std/runtime" / name / "_static"
         )
+        if not (static / "index.html").is_file() or not any(
+            (static / "assets").glob("*.js")
+        ):
+            raise FileNotFoundError(
+                f"{name} web assets missing; run just build in {name}"
+            )
 
 
 def build_wheel(
@@ -41,7 +44,7 @@ def build_wheel(
     metadata_directory: str | None = None,
 ) -> str:
     """检查网页后调用 Maturin 的标准 wheel 构建。"""
-    check_graph_assets()
+    check_web_assets()
     return cast(
         str, maturin.build_wheel(wheel_directory, config_settings, metadata_directory)
     )
@@ -51,5 +54,5 @@ def build_sdist(
     sdist_directory: str, config_settings: Mapping[str, object] | None = None
 ) -> str:
     """sdist内包含网页，使用者重建wheel时无需Node。"""
-    check_graph_assets()
+    check_web_assets()
     return cast(str, maturin.build_sdist(sdist_directory, config_settings))

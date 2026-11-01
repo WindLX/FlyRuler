@@ -456,6 +456,30 @@ def main() -> None:
             "packaged_web": True,
             "cli": True,
         }
+        from fly_ruler_std.runtime import plot
+
+        view = plot.View(columns=1)
+        view.panel("acceptance").line("sample", x=[0, 1], y=[2, 3])
+        with plot.start(view, open_browser=False) as plot_server:
+            with urlopen(plot_server.url + "/api/view", timeout=5) as result:
+                plot_description = json.load(result)
+            with urlopen(
+                plot_server.url + "/api/series?id=sample", timeout=5
+            ) as result:
+                plot_bytes = result.read()
+            with urlopen(plot_server.url, timeout=5) as result:
+                plot_html = result.read().decode()
+            plot_script = re.search(r'src="([^" ]+\.js)"', plot_html)
+            if (
+                plot_script is None
+                or plot_description["curves"]["sample"]["points"] != 2
+                or len(plot_bytes) != 32
+            ):
+                raise AssertionError("Installed Plot data or web assets missing")
+            with urlopen(plot_server.url + plot_script.group(1), timeout=5) as result:
+                if not result.read():
+                    raise AssertionError("Installed Plot JavaScript missing")
+        evidence["plot"] = {"packaged_web": True, "binary_xy": True, "cli": False}
     if args.mode == "all":
         from fly_ruler_std.libs.linear_system import (
             controllable_canonical_form,

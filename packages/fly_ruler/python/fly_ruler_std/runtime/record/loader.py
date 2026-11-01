@@ -48,14 +48,14 @@ class Loader:
         data_dir: Path | str,
         filename: str = "simulation_data",
         *,
-        model: CompiledModel | BatchModel,
+        model: CompiledModel | BatchModel | None = None,
     ):
         """从输出目录加载 parquet 与元数据并建立路径索引。
 
         Args:
             data_dir: 存放 parquet 与元数据的目录。
             filename: 数据文件名（不含扩展名），默认 `simulation_data`。
-            model: 用于路径解析与形状查询的标量或批量已编译模型。
+            model: 可选编译模型；按完整列读取无需模型，路径与形状解析需要模型。
         """
         self._data_dir = Path(data_dir)
         self._model = model
@@ -72,7 +72,8 @@ class Loader:
         # Build column map if model available
         self._col_map: dict[tuple[str, str], _ColumnInfo] = {}
         self._path_aliases: dict[tuple[str, str], str] = {}
-        self._build_column_map()
+        if model is not None:
+            self._build_column_map()
 
     # ------------------------------------------------------------------
     # Column parsing & mapping
@@ -97,6 +98,9 @@ class Loader:
     def _build_column_map(self) -> None:
         """借助 `CompiledModel` 建立 `(var_type, path)` 到列下标与形状的映射。"""
         self._col_map.clear()
+
+        if self._model is None:
+            raise ValueError("Path-based access requires model=")
 
         # Build shape lookup from model plans
         shape_lookup: dict[tuple[str, str], list[int]] = {}

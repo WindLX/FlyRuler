@@ -20,7 +20,7 @@
 | `dev/` | 开发者手册正文 | 能 |
 | `api/` | API 参考（`fr-docs gen-api` 生成） | **不能**，只有 `api/index.md` 是人工导航 |
 | `examples/` | 教学脚本，也是页面片段的唯一来源 | 能 |
-| `scripts/` | Deno 门禁与 Plot TypeScript AST 参考生成器 | 能 |
+| `scripts/` | Deno 文档门禁 | 能 |
 | `src/fly_ruler_docs/` | Python 工具包，入口 `fr-docs` | 能 |
 | `.vitepress/` | 站点配置、主题；`config.mts` 同时是页面导航登记处 | 能 |
 | `justfile` | 命令入口 | 能 |
@@ -76,7 +76,7 @@ just dev      # 热更新服务器，改 Markdown 立即生效
 
 ## 门禁与退出码
 
-- **`just check`（无浏览器）**：构建、prettier/`deno fmt`/ruff 格式检查、`deno lint` 与 `deno check`、`ruff check`、`mypy`、链接、正文、API 覆盖与全仓 docstring。CI 还运行生成器回归、API 漂移与正式引用的教学脚本。
+- **`just check`（无浏览器）**：构建、prettier/`deno fmt`/ruff 格式检查、`deno lint` 与 `deno check`、`ruff check`、`mypy`、链接、正文、API 覆盖与全仓 docstring。轻量 CI 执行文档格式检查与站点构建；生成器回归、API 漂移、正式引用的教学脚本由本地 `just test-docs` 执行。
 - **`just test`**：`check` 再加图示裁切、示例脚本执行与 API 漂移比对。图示门禁需要 Chromium，所以不进 CI。
 - **退出码**：`0` 通过；`1` 有缺口或问题；`2` 环境缺失（找不到 Chromium、缺少构建产物、解释器不可用），不会被误读成通过。
 - 链接与图示门禁都读 `docs/.vitepress/dist`，所以它们要求先构建（`check`、`preview` 都会自动构建）。
@@ -95,8 +95,8 @@ Markdown 格式化由 prettier 负责，`package.json` 的 `format`/`format:chec
 
 ## API 参考的修改流程
 
-1. 改 Python docstring 或 Plot 共享类型/JSDoc（Python 生成器的公开面判据在 `src/fly_ruler_docs/reference/`，覆盖面在 `packages.py` 的 `PACKAGES`）。
-2. `just api` 重新生成 Python 与 Plot 参考，看一遍 diff；只生成脚本契约可用 `uv run fr-docs gen-api --packages plot`。
+1. 改 Python docstring（包括 std Plot）（Python 生成器的公开面判据在 `src/fly_ruler_docs/reference/`，覆盖面在 `packages.py` 的 `PACKAGES`）。
+2. `just api` 重新生成 Python 参考，看一遍 diff；Plot 属于 std，可使用 `uv run fr-docs gen-api --packages fly_ruler_std`。
 3. `just check` 会跑 `check-api` 与 `check-docstrings`；`just test` 的 `_drift` 会拦住「改了源码却忘了重新生成」。
 
 `api/` 下的页面由生成器写，手工改动会在下一次生成或漂移比对时被发现（唯一例外是 `api/index.md`，它是人工导航页）。

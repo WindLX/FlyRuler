@@ -45,7 +45,7 @@ test: test-packages test-models test-toolkit test-docs test-ci
 
 # 构建本机 core/std Python wheel，产物写主仓 dist/。
 # 本机平台标签由 Maturin 决定；Linux 发布基线由 tag CI 的 manylinux 2.28 构建。
-# Graph 网页随 Python wheel 构建；Plot 仍独立构建与分发。
+# Graph/Plot 网页随 Python wheel 构建与分发。
 # 构建本机 Python wheel。
 build:
     cd packages/fly_ruler && just build
@@ -83,20 +83,20 @@ check-models:
 test-models:
     for model in fr_quad fr_gtm fr_f16 fr_evtol; do (cd models/$model && just test) || exit; done
 
-# Graph/Plot 的前端、服务端与安装器测试代码静态检查。
-# 需要两个工具各自已安装的 pnpm 依赖，Plot 另需 Deno。
-# 检查 Graph/Plot 与安装器测试代码。
+# Graph/Plot 前端与网页发行契约测试代码静态检查。
+# 前端需要各自安装的 Node/pnpm 依赖；Python 服务由 check-packages 校验。
+# 检查 Graph/Plot 前端与网页发行契约。
 check-toolkit:
     cd packages/fly_ruler/graph && just check
     cd packages/fly_ruler/plot && just check
     uv run --no-sync ruff check packages/fly_ruler/tests/tools
     uv run --no-sync ruff format --check packages/fly_ruler/tests/tools
 
-# Graph/Plot 查询/UI 回归和安装、升级、卸载的本地 fixture 测试。
-# fixture 隔离安装目录，不下载正式 Release，不修改用户现有工具。
+# Graph/Plot 前端与真实Python网页回归、发行入口契约。
+# 不下载正式Release，不修改用户已有安装。
 test-toolkit:
     cd packages/fly_ruler/graph && just test test-browser
-    cd packages/fly_ruler/plot && just test
+    cd packages/fly_ruler/plot && just test test-browser
     uv run --no-sync pytest packages/fly_ruler/tests/tools
 
 # 文档生产构建、格式/类型/正文/链接/API 注释及参考漂移；不写 API 页面。

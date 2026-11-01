@@ -56,12 +56,13 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
         ):
             if resource not in names:
                 raise RuntimeError(f"codegen implementation is missing: {resource}")
-        graph = "fly_ruler_std/runtime/graph/"
-        if graph + "_static/index.html" not in names or not any(
-            name.startswith(graph + "_static/assets/") and name.endswith(".js")
-            for name in names
-        ):
-            raise RuntimeError("wheel is missing Graph web assets")
+        for tool in ("graph", "plot"):
+            prefix = f"fly_ruler_std/runtime/{tool}/_static/"
+            if prefix + "index.html" not in names or not any(
+                name.startswith(prefix + "assets/") and name.endswith(".js")
+                for name in names
+            ):
+                raise RuntimeError(f"wheel is missing {tool.title()} web assets")
         entry_points = archive.read(
             next(name for name in names if name.endswith(".dist-info/entry_points.txt"))
         ).decode()
@@ -89,7 +90,6 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
                     "__pycache__",
                     "target",
                     "node_modules",
-                    "plot",
                     "studio",
                     "fly_ruler_ros2",
                     "tests",

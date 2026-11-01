@@ -1,6 +1,6 @@
 # 安装
 
-FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 `fly_ruler_std`。在项目里用它，从 PyPI 安装；要跟着本手册跑示例、改源码或做贡献，从源码工作区安装；Graph 网页与 `fr-graph` Python CLI 随 wheel 安装；`fr-plot` 是独立二进制，从 GitHub Release 下载后解压安装。
+FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 `fly_ruler_std`。在项目里用它，从 PyPI 安装；要跟着本手册跑示例、改源码或做贡献，从源码工作区安装；Graph 网页与 `fr-graph` Python CLI 随 wheel 安装；Plot 网页同样随包安装，通过 `fly_ruler_std.runtime.plot` 使用，不提供独立 CLI。
 
 ## 选哪条路径
 
@@ -8,17 +8,18 @@ FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 
 | --- | --- |
 | 在项目里 `import fly_ruler_core`、`fly_ruler_std` | 下面的《从 PyPI 安装》 |
 | 跟着本手册跑示例、改源码、做贡献 | 下面的《从源码工作区安装》 |
-| 只想用 `fr-graph` 看模型拓扑、用 `fr-plot` 画曲线 | [graph](components/graph.md) 与 [plot](components/plot.md) 里的安装说明 |
-| 用 Windows | Python 包及 Graph 使用 wheel；Plot 从 Release 下载 ZIP 解压 |
+| 只想用 Graph 看模型拓扑、用 Plot 比较曲线 | [graph](components/graph.md) 与 [plot](components/plot.md) 里的安装说明 |
+| 用 Windows | Graph/Plot 网页均随 Python wheel 安装 |
 
 ## 平台
 
-| 平台                | Python 包            | Plot 独立工具        |
-| ------------------- | -------------------- | -------------------- |
-| Linux x86_64        | 官方验证             | 官方验证             |
-| Linux arm64         | 由 CI 构建，尚未实测 | 由 CI 构建，尚未实测 |
-| macOS x86_64、arm64 | 由 CI 构建，尚未实测 | 由 CI 构建，尚未实测 |
-| Windows x86_64      | 由 CI 构建，尚未实测 | 下载 Release ZIP     |
+| 平台                | CI 发行目标          |
+| ------------------- | -------------------- |
+| Linux x86_64、arm64 | manylinux 2.28 wheel |
+| macOS x86_64、arm64 | 对应架构的 wheel     |
+| Windows x86_64      | Windows wheel        |
+
+Graph/Plot 网页收录在同一 wheel 中，没有独立平台工具包。
 
 Python 侧要求 3.12 及以上（`packages/fly_ruler/pyproject.toml:9`）。wheel 由 Maturin 构建，Linux 侧产出 manylinux 2_28 标签（`.github/workflows/build-wheels.yml:59-76`）。
 
@@ -78,7 +79,8 @@ just setup jax
 | [uv](https://docs.astral.sh/uv/) | 建立虚拟环境、解析依赖并调用 `uv run` | 最新稳定版 |
 | Rust 工具链 | 用 Maturin 编译 `fly_ruler_core._core` 扩展模块 | 稳定版 |
 | [just](https://just.systems/) | 执行仓库里的标准命令 | 最新稳定版 |
-| pnpm、Node、Deno | Graph 前端开发及包含 Graph 的完整源码测试需要 Node/pnpm；Plot 构建另需 Deno | Node 20+ |
+| pnpm、Node | Graph/Plot 前端构建及包含网页的完整源码测试 | 使用各前端 package.json 声明的包管理器版本与 CI 固定的 Node 版本 |
+| Deno | 文档站的类型、链接、正文和图示门禁；Graph/Plot 不依赖它 | 见 docs/deno.jsonc 与 CI 固定版本 |
 
 命令以根 `justfile` 为准，随时用 `just --list` 查看当前可用入口。
 
@@ -111,19 +113,7 @@ uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py 
 
 ## Graph 与 Plot
 
-Graph 的网页和 CLI 已包含在 Python wheel 中，在项目里运行：
-
-```bash
-uv run fr-graph serve --artifact build/flyruler
-```
-
-直接传入编译模型的 Python 用法见 [Graph](components/graph.md)。源码开发先在 `packages/fly_ruler/graph` 执行 `just build` 准备网页资源；正式 wheel 与 sdist 自带网页。
-
-Plot 从 GitHub Release 独立分发，安装方式见 [Plot](components/plot.md)。源码安装仍使用 Plot 自己的脚本：
-
-```bash
-sh packages/fly_ruler/plot/scripts/install.sh --source /path/to/FlyRuler --no-build
-```
+两者的网页随 `fly-ruler` Python 包安装，无需额外下载二进制或安装 Node/Deno。Graph 提供 `fr-graph` 命令，也可通过 `graph.serve(model)` 调用；Plot 由 Python 构建曲线后调用 `plot.serve(view)`，不提供独立 CLI。详见 [Graph](components/graph.md) 与 [Plot](components/plot.md)。
 
 ## 本地运行文档站
 

@@ -56,6 +56,8 @@
 | 调度 | [std/loops.py](std/loops.py) | 同步/异步循环、任务阶段和停止条件 |
 | 记录 | [std/record.py](std/record.py) | 同步/批量/异步记录及完整路径回读 |
 
+| 拓扑 | [std/graph.py](std/graph.py) | 内存模型、保存产物与只读Graph网页 | | 绘图 | [std/plot.py](std/plot.py) | 多面板、稳定颜色、阶梯/标记、XY回环、百万点尖峰与浏览器呈现编辑 | | 配置复用 | [std/plot_record.py](std/plot_record.py) | Record内存与Parquet取数、无模型Loader、Presentation导出重载与真实网页验证 |
+
 JAX 示例运行 CPU x64；原生/C++ 构建需要本机 C/C++ 工具链，PX4 实际构建还需要适用的 PX4 checkout。执行工程测试时，这些前提通过显式环境变量选择，默认回归不执行 PX4 SITL 构建。
 
 ## 验证

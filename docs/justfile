@@ -26,7 +26,7 @@ fmt:
     deno task fmt
     uv run ruff format src
 
-# 从 Python docstring 与 Plot TypeScript AST/JSDoc 重新生成 docs/api/**（会写文件）；生成器最后用同一个 prettier 入口格式化。
+# 从 Python 签名和 docstring 重新生成 docs/api/**（会写文件）；生成器最后用同一个 prettier 入口格式化。
 # 只校验不写盘用 `just test`（内含 _drift），只看缺口报告用 `just _report`。
 # docs/api/ 禁止手工编辑，index.md 是唯一的人工页面。
 

@@ -65,14 +65,14 @@ jobs:
             packages/fly_ruler/plot/pnpm-lock.yaml
             docs/pnpm-lock.yaml
       - uses: denoland/setup-deno@v2
-        if: steps.scope.outputs.toolkit == 'true'
+        if: steps.scope.outputs.docs == 'true'
         with:
           deno-version: "2.9.7"
       - uses: actions/cache@v6
-        if: steps.scope.outputs.toolkit == 'true'
+        if: steps.scope.outputs.docs == 'true'
         with:
           path: ${{ env.DENO_DIR }}
-          key: ${{ runner.os }}-deno-2.9.7-${{ hashFiles('packages/fly_ruler/plot/deno*.lock') }}
+          key: ${{ runner.os }}-deno-2.9.7-${{ hashFiles('docs/deno.lock') }}
       - name: Toolkit static checks and quick regressions
         if: steps.scope.outputs.toolkit == 'true'
         env:
@@ -85,16 +85,9 @@ jobs:
               pnpm format:check
               pnpm lint
               pnpm exec vue-tsc -b
-              if [ "$tool" = plot ]; then
-                deno task lint
-                deno check server/cli.ts
-                pnpm test:unit
-                deno test --allow-read --allow-write --allow-env --allow-net --allow-ffi --allow-run=deno tests/server/
-              else
-                pnpm test
-                pnpm build
-                python3 ../scripts/prepare_graph.py
-              fi
+              if [ "$tool" = plot ]; then pnpm test:unit; else pnpm test; fi
+              pnpm build
+              python3 ../scripts/prepare_web.py "$tool"
             ) || exit
           done
       - name: Documentation formatting and site build

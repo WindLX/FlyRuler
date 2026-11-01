@@ -1,6 +1,6 @@
 # FlyRuler
 
-飞行器建模、仿真、控制与可视化的多仓工作区。Python 包 `fly-ruler` 提供 core/std，保留 `fly_ruler_core`、`fly_ruler_std` 两个导入名；Graph 网页与 `fr-graph` Python CLI 随包安装；`fr-plot` 仍是独立二进制，两者与 Python 包使用共同版本。
+飞行器建模、仿真、控制与可视化的多仓工作区。Python 包 `fly-ruler` 提供 core/std，保留 `fly_ruler_core`、`fly_ruler_std` 两个导入名；Graph 网页与 `fr-graph` Python CLI 随包安装；Plot 通过 `fly_ruler_std.runtime.plot` 使用，网页同样随 Python 包安装，不提供独立 CLI。
 
 - 想先跑起来：`just setup` 安装，然后按[用户手册](docs/guide/quickstart.md)完成首个任务
 - 想知道能做什么：[文档站首页](docs/index.md)与[生态一览](docs/guide/index.md)
@@ -17,7 +17,7 @@
 | `packages/fly_ruler/python/fly_ruler_std/` | 标准能力、分析与记录回读 |
 | `packages/fly_ruler/rust/` | Rust 模型、IR、编译器与 FFI |
 | `packages/fly_ruler/graph/` | Graph 前端；Python 服务位于 std 的 `runtime/graph/` |
-| `packages/fly_ruler/plot/` | 独立的结果浏览工具 |
+| `packages/fly_ruler/plot/` | Python交互绘图的前端源码 |
 | `packages/fly_ruler/tests/core/`、`packages/fly_ruler/tests/std/` | 语义与工程回归 |
 | `packages/fly_ruler/examples/` | 完整入门主线与独立专题用法 |
 | `models/fr_quad/`、`models/fr_gtm/`、`models/fr_f16/`、`models/fr_evtol/` | 模型参数、结构与回归 |
@@ -31,7 +31,7 @@
 
 ## 依赖与命令
 
-根工作区只有一份 `uv.lock` 和共享的根 `.venv`。四个模型是显式 workspace 成员，基础安装提供 core/std；JAX、PyTorch、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 独立构建并从 GitHub Release 安装。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
+根工作区只有一份 `uv.lock` 和共享的根 `.venv`。四个模型是显式 workspace 成员，基础安装提供 core/std；JAX、PyTorch、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
 
 ```bash
 just setup        # 安装基础 Python 包与开发依赖
@@ -53,6 +53,6 @@ just --list       # 查看日常命令及逐项说明
 
 ## 生成物与发行
 
-根或包目录的 `just build` 先构建 Graph 网页，再构建包含 core/std、原生扩展、类型声明、代码生成模板与网页资源的 Python wheel。Plot 在自己的目录执行 `just build`，输出独立程序；使用见 [Graph](docs/guide/components/graph.md)与[Plot](docs/guide/components/plot.md)。
+根或包目录的 `just build` 先构建 Graph/Plot 网页，再构建包含 core/std、原生扩展、类型声明、代码生成模板与网页资源的 Python wheel。两个前端的 `just build` 准备 Python 包资源；使用见 [Graph](docs/guide/components/graph.md)与[Plot](docs/guide/components/plot.md)。
 
 普通分支 push/PR 的 CI 运行检查与测试；`v*` 版本 tag 先校验版本和项目，再向 PyPI 发布 Python wheel/sdist，将两工具的二进制包加入同一次 GitHub Release；安装脚本仅保留在源码树，不作为发行附件。可视化的 addon 属于安装生成物，不进入版本控制；资产许可证留在可视化子仓，大模型与纹理由 Git LFS 管理。

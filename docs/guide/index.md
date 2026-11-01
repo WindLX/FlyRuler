@@ -29,14 +29,14 @@ flowchart LR
 
 ## 生态一览
 
-`fly-ruler` 是统一发行名，`fly_ruler_core` 与 `fly_ruler_std` 是保留的两个导入名，二者与 `fr-graph`、`fr-plot` 共享版本号。下表说明各组件与工具在系统里的位置，写进文档的部分可以直接点开。
+`fly-ruler` 是统一发行名，`fly_ruler_core` 与 `fly_ruler_std` 是保留的两个导入名，Graph/Plot 属于 std，网页随同一发行包分发。下表说明各组件与工具在系统里的位置，写进文档的部分可以直接点开。
 
 | 组件 | 负责什么 |
 | --- | --- |
 | [core](components/core.md) | 声明式建模 DSL、Rust IR 与编译器、NumPy / CasADi / JAX / Torch 后端与代码生成 |
 | [std](components/std.md) | 可复用的标准 Block、工程函数、配平、线性化、仿真循环与记录回读 |
 | [graph](components/graph.md) | std runtime 的模型拓扑查看器，提供 Python 接口与 `fr-graph` CLI |
-| [plot](components/plot.md) | 只读落盘 Parquet 的结果查询与曲线工作区 `fr-plot` |
+| [plot](components/plot.md) | Python 定义数据与面板、浏览器比较和编辑呈现的绘图工具 |
 | [proto](components/proto.md) | 协议、数据内核与跨语言 SDK，独立子模块 |
 | [fly_stick](components/fly_stick.md) | Linux 操纵杆 SDK，独立子模块 |
 | [docs](components/docs.md) | 本手册、开发者手册与 API 参考，以及可执行的教学代码 |

@@ -51,7 +51,7 @@
 | 异步记录丢尾部 | 队列还在写 | 退出前 `await flush()` 与 `await close()` |
 | `record_nowait` 总是 `False` | 队列满 | 用 `await record(...)` 落一次，或调大队列 / 改 `drop_policy` |
 | 批量形状报错 | 批量数组形状是 `(batch, steps, dim)` | 按该形状构造 `x`/`y`/`u` /`p` |
-| 图工具打不开数据 | 目录里缺 `.parquet` 或元数据 | 用 `fr-plot serve --data-dir <目录>` 指向记录目录 |
+| 图工具打不开数据 | 目录里缺 `.parquet` 或元数据 | 用 Loader 指向记录目录与文件名，再通过 record_line 选择完整列和 batch |
 
 ## 需要更多帮助时
 

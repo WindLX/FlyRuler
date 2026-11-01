@@ -22,16 +22,11 @@ SOURCE_PATHS = (
     "uv.lock",
     "packages/fly_ruler/graph/package.json",
     "packages/fly_ruler/plot/package.json",
-    "packages/fly_ruler/plot/deno.jsonc",
-    "packages/fly_ruler/plot/deno.runtime.jsonc",
-    "packages/fly_ruler/plot/version.json",
-    "packages/fly_ruler/plot/README.md",
 )
 
 LOCK_PATHS_WITHOUT_VERSION = [
     "graph/pnpm-lock.yaml",
     "plot/pnpm-lock.yaml",
-    "plot/deno.lock",
 ]
 
 
@@ -95,7 +90,6 @@ def test_show_json_reports_one_consistent_version_and_the_tool_pins() -> None:
         "deno",
         "uv",
         "maturin",
-        "just",
     } <= {tool["tool"] for tool in tools}
 
 
@@ -162,3 +156,13 @@ def test_real_set_in_isolated_copy_does_not_recommend_studio(tmp_path: Path) -> 
     assert "cd graph" in result.stdout
     assert "cd plot" in result.stdout
     assert "studio" not in result.stdout.lower()
+
+
+def test_removed_no_docs_option_is_rejected() -> None:
+    """安装示例不再承载版本源，不保留无效的兼容开关。"""
+    help_result = run_version("set", "--help")
+    assert help_result.returncode == 0
+    assert "--no-docs" not in help_result.stdout
+    result = run_version("set", "9.9.9", "--dry-run", "--no-docs")
+    assert result.returncode == 2
+    assert "unrecognized arguments: --no-docs" in result.stderr

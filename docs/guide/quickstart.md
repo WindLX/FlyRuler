@@ -120,16 +120,13 @@ Parquet 只存数值，metadata 说明模型与记录设置，两者要一起移
 
 ## 用 Graph 与 Plot 查看
 
-Graph 随 Python 包安装，Plot 按[安装说明](installation.md#graph-与-plot)单独安装。从主仓根目录打开本次产物和记录：
+两者随 Python 包安装。Graph 打开编译产物：
 
 ```bash
-uv run fr-graph serve --artifact results/hybrid_recording/numpy/artifacts --port 8001
-fr-plot serve --data-dir results/hybrid_recording/numpy/recording --port 8002
+fr-graph serve --artifact build/flyruler
 ```
 
-在 Python 脚本里已有 `model` 时，也可以直接 `from fly_ruler_std.runtime import graph`，再调用 `graph.serve(model)`。Graph 源码开发先在其前端目录执行 `just build` 准备网页，再启动 Python CLI；Plot 的构建仍输出 `bin/` 下的独立程序。
-
-Graph 读取 artifact 并按 manifest 找到真实系统产物，用它可以检查 `Root`、`plant`、输入连接和导出输出；Plot 读取 recording 目录里的 Parquet，选 `hybrid_recording.parquet` 就能画出 `x`、`xd`、`position`、`sample_sum` 与 `time` 的关系。两个工具都是只读的：换后端只需换目录。
+在 Python 中已有模型时可以调用 `graph.serve(model)`；Plot 则先用 Loader 读取记录，在 Python 中选择曲线，再调用 `plot.serve(view)`，详见 [Plot](components/plot.md)。源码开发先构建两端网页，运行时无需 Node/Deno。Graph 查看模型拓扑，Plot 比较记录或任意数组曲线，不互相代替数据读取入口。
 
 ## 常见错误
 
