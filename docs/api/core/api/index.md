@@ -2884,14 +2884,14 @@ def matrix_table(name: str, grid_points: Sequence[ArrayLike], values: ArrayLike,
 | ----------------------- | ------------------------------------ |
 | <code>ValueError</code> | 矩阵、网格或坐标形状不符合声明契约。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:26`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:27`
 
 <a id="resource-interpolator"></a>
 
 #### `interpolator`
 
 ```python
-def interpolator(name: str, grid_points: Sequence[ArrayLike], values: ArrayLike, *, method: str = 'linear', n_out: int | None = None) -> PyResource
+def interpolator(name: str, grid_points: Sequence[ArrayLike], values: ArrayLike, *, method: str = 'linear', n_out: int | None = None, extrapolation: Literal['polynomial', 'linear'] = 'polynomial') -> PyResource
 ```
 
 声明一个查找表/插值器资源。
@@ -2905,6 +2905,7 @@ def interpolator(name: str, grid_points: Sequence[ArrayLike], values: ArrayLike,
 | <code>values</code> | <code>ArrayLike</code> | <code>—</code> | 网格点对应的输出值数组，前导维度须与网格长度一致。 |
 | <code>method</code> | <code>str</code> | <code>'linear'</code> | 插值方法，支持 <code>"linear"</code> 或 <code>"cubic"</code>，默认 <code>"linear"</code>。 |
 | <code>n_out</code> | <code>int \| None</code> | <code>None</code> | 输出维度；省略时从 <code>values</code> 推断，默认 <code>None</code>。 |
+| <code>extrapolation</code> | <code>Literal['polynomial', 'linear']</code> | <code>'polynomial'</code> | polynomial延续端胞；linear选择cubic的边界切线延拓。 |
 
 **返回**
 
@@ -2920,7 +2921,7 @@ def interpolator(name: str, grid_points: Sequence[ArrayLike], values: ArrayLike,
 >
 > CasADi 一维 linear 直接求原节点多输出表；多维仍显式组合各轴权重。这些编译准备不增加用户选项，也不冻结非线性查询表达式的高阶导数。
 >
-> `cubic` 是固定表的多维张量积 not-a-knot 三次样条，域内 C²。声明时按轴准备紧凑系数，各后端对同一表达式求导；查询坐标不裁切，表外延续首末多项式片。三阶导数不保证跨 knot 连续。 `values.shape = (*grid_shape, *output_shape)`，尾部输出轴按原顺序展平为 `n_out` 个通道。求导对象仅为查询坐标。
+> `cubic` 是固定表的多维张量积 not-a-knot 三次样条，域内 C²。声明时按轴准备紧凑系数，各后端对同一表达式求导；查询坐标不裁切，默认表外延续首末多项式片。extrapolation="linear"保留域内原样条，每个表外轴沿端点一阶切线延拓，多轴外推保留张量积混合项，跨边界C¹。三阶导数不保证跨 knot 连续。 `values.shape = (*grid_shape, *output_shape)`，尾部输出轴按原顺序展平为 `n_out` 个通道。求导对象仅为查询坐标。
 
 **异常**
 
@@ -2928,6 +2929,6 @@ def interpolator(name: str, grid_points: Sequence[ArrayLike], values: ArrayLike,
 | ----------------------- | ------------------------------------------ |
 | <code>ValueError</code> | 方法不受支持、网格或取值形状不合法时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:61`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:62`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:125`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/resource_namespace.py:132`

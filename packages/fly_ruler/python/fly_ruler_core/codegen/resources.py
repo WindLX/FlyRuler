@@ -42,13 +42,17 @@ class CubicSplineData:
 
 
 def prepare_cubic(
-    grids: Sequence[NDArray[np.float64]], values: NDArray[np.float64]
+    grids: Sequence[NDArray[np.float64]],
+    values: NDArray[np.float64],
+    *,
+    extrapolation: Literal["polynomial", "linear"] = "polynomial",
 ) -> CubicSplineData:
     """按轴生成紧凑系数；不构造 Kronecker 或全胞幂系数矩阵。
 
     Args:
         grids: 严格递增且每轴至少四点的原始数据节点。
         values: 前导轴与网格一致的有限表值。
+        extrapolation: polynomial保留端胞；linear增加切线端胞，保持域内原样条。
 
     Returns:
         B-spline 系数与每轴形状为 (span_count, 4, 4) 的基函数系数。
@@ -56,6 +60,8 @@ def prepare_cubic(
     Raises:
         ValueError: 节点或表值不满足 cubic 的声明契约。
     """
+    if extrapolation not in ("polynomial", "linear"):
+        raise ValueError(f"Unsupported extrapolation: {extrapolation!r}")
     for grid in grids:
         if (
             grid.ndim != 1
@@ -109,6 +115,36 @@ def prepare_cubic(
             polynomials[cell] = np.stack(basis)
         all_breaks.append(breaks)
         all_basis.append(polynomials)
+    if extrapolation == "linear":
+        # 每轴增加两个线性端胞并复制端系数。内部胞和原系数完全不变；
+        # 端点开区间B-spline只有前/后两个基函数的一阶导数非零。
+        # 这样所有后端继续使用同一Horner/AD，不新增运行时分支或裁切梯度。
+        coefficients = np.pad(
+            coefficients,
+            [(1, 1)] * len(grids) + [(0, 0)] * (coefficients.ndim - len(grids)),
+            mode="edge",
+        )
+        for axis, (breaks, axis_basis) in enumerate(
+            zip(all_breaks, all_basis, strict=True)
+        ):
+            wl, wr = breaks[1] - breaks[0], breaks[-1] - breaks[-2]
+            dl = axis_basis[0, :, 1] / wl
+            dr = (
+                axis_basis[-1, :, 1]
+                + 2 * axis_basis[-1, :, 2]
+                + 3 * axis_basis[-1, :, 3]
+            ) / wr
+            left_basis, right_basis = np.zeros((4, 4)), np.zeros((4, 4))
+            left_basis[1, :2] = [1 - dl[0] * wl, dl[0] * wl]
+            left_basis[2, :2] = [-dl[1] * wl, dl[1] * wl]
+            right_basis[1, :2] = [0, dr[2] * wr]
+            right_basis[2, :2] = [1, dr[3] * wr]
+            all_breaks[axis] = np.concatenate(
+                ([breaks[0] - wl], breaks, [breaks[-1] + wr])
+            )
+            all_basis[axis] = np.concatenate(
+                (left_basis[None], axis_basis, right_basis[None]), axis=0
+            )
     return CubicSplineData(
         np.ascontiguousarray(coefficients), tuple(all_breaks), tuple(all_basis)
     )
@@ -120,6 +156,8 @@ def prepare_interpolator(
     values: ArrayLike,
     method: str,
     n_out: int | None,
+    *,
+    extrapolation: Literal["polynomial", "linear"] = "polynomial",
 ) -> InterpolatorData:
     """校验固定表并准备共享 payload，不依赖后端构图或模板。
 
@@ -129,6 +167,7 @@ def prepare_interpolator(
         values: 前导网格轴与尾部输出轴组成的表值。
         method: linear 或 cubic。
         n_out: 显式输出通道数；None 表示从尾部轴推断。
+        extrapolation: cubic的端胞策略；默认polynomial，linear选择边界切线延拓。
 
     Returns:
         用于 Rust 声明注册的元数据与可序列化 payload。
@@ -136,6 +175,8 @@ def prepare_interpolator(
     Raises:
         ValueError: 方法、节点、表值或输出通道数不符合声明契约。
     """
+    if extrapolation not in ("polynomial", "linear"):
+        raise ValueError(f"Unsupported extrapolation: {extrapolation!r}")
     if method not in {"linear", "cubic"}:
         raise ValueError(f"Unsupported interpolator method: {method!r}")
     grids = [np.asarray(grid, dtype=float) for grid in grid_points]
@@ -178,7 +219,7 @@ def prepare_interpolator(
         "output_shape": output_shape,
     }
     if method == "cubic":
-        cubic = prepare_cubic(grids, array)
+        cubic = prepare_cubic(grids, array, extrapolation=extrapolation)
         data.update(
             coefficients=PAYLOADS.externalize(
                 cubic.coefficients,
@@ -352,7 +393,7 @@ def _decode_interpolation(
             groups,
             coefficients,
             np.asarray(PAYLOADS.resolve(coefficients), dtype=np.float64).reshape(
-                (*grid_shape, n_out)
+                (*(int(g.size + 2) for g in nodes), n_out)
             ),
         )
     else:

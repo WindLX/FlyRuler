@@ -46,9 +46,15 @@ CasADi、JAX 和 PyTorch 都保留这种胞内混合导数。控制器如果使�
 
 `cubic` 在每轴至少四个有限、严格递增的数据节点上构造张量积三次样条，支持非等距网格和多个输出。原网格节点精确插值到浮点误差，域内值、梯度和 Hessian 连续；三阶导数不保证跨样条结点连续。not-a-knot 使首两片及末两片分别属于同一三次多项式。
 
-查询坐标不裁切，表外延续该轴首末多项式片，多轴越界按张量积延拓。这个数值定义不扩大表数据的物理有效域。值及全部导数来自同一系数表示，节点和表值固定；NumPy 提供值，CasADi/SX/MX、JAX、Torch 及生成 C/native 支持相应导数图。
+默认 `extrapolation="polynomial"`，查询坐标不裁切，表外延续该轴首末多项式片，多轴越界按张量积延拓。这个数值定义不扩大表数据的物理有效域。值及全部导数来自同一系数表示，节点和表值固定；NumPy 提供值，CasADi/SX/MX、JAX、Torch 及生成 C/native 支持相应导数图。
 
 <<< @/../packages/fly_ruler/examples/core/resources_cubic.py#cubic-declaration
+
+需要抑制三次外推的远场增长时，设置 `extrapolation="linear"`：表内仍使用原 not-a-knot 样条，表外沿各轴边界切线延拓。它保留非零梯度，不是裁切输出；多个轴同时越界时保留张量积混合项。域内仍为 C²，跨数据边界为 C¹，二阶导数可以跳变。该选项仅改变 cubic 的表外行为，不改变 `method="linear"` 的多线性插值。
+
+<<< @/../packages/fly_ruler/examples/core/resources_cubic.py#cubic-linear-extrapolation
+
+例如表内函数为 $x^3$、右端点为 $1.4$，在 $x=2$ 处切线延拓得到 $1.4^3+3(1.4)^2(2-1.4)=6.272$，导数仍为 $5.88$；默认多项式延拓则得到 $8$。
 
 <<< @/../packages/fly_ruler/examples/core/resources_cubic.py#cubic-nested-ad
 

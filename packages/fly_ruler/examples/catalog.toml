@@ -742,8 +742,8 @@ stage = "建模"
 level = "基础"
 contract = "组合 Signal 运算、math/resource 命名空间、shape 推断与资源声明；命名空间方法按声明级别覆盖。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/core/expressions.py", "packages/fly_ruler/examples/core/math_shapes.py", "packages/fly_ruler/examples/core/math_elementwise.py", "packages/fly_ruler/examples/core/math_logic.py", "packages/fly_ruler/examples/core/math_linear_algebra.py", "packages/fly_ruler/examples/core/resources.py", "packages/fly_ruler/tests/examples/test_math_resources.py"]
-scenarios = ["core/math_shapes.py::main", "core/math_elementwise.py::main", "core/math_logic.py::main", "core/math_linear_algebra.py::main", "core/resources.py::main"]
+evidence = ["packages/fly_ruler/examples/core/expressions.py", "packages/fly_ruler/examples/core/math_shapes.py", "packages/fly_ruler/examples/core/math_elementwise.py", "packages/fly_ruler/examples/core/math_logic.py", "packages/fly_ruler/examples/core/math_linear_algebra.py", "packages/fly_ruler/examples/core/resources.py", "packages/fly_ruler/examples/core/resources_cubic.py", "packages/fly_ruler/tests/examples/test_math_resources.py"]
+scenarios = ["core/math_shapes.py::main", "core/math_elementwise.py::main", "core/math_logic.py::main", "core/math_linear_algebra.py::main", "core/resources.py::main", "core/resources_cubic.py::main"]
 checks = ["tests/examples/test_math_resources.py"]
 objects = [
   "fly_ruler_core.api.math",

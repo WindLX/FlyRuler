@@ -104,6 +104,7 @@ time_constant_s = 1.5
 | 默认构型没有起落架 | 需要地面接触时传 `enable_ground=True`，否则 `ground_*` 输出与 `Root::ground_*` 路径都不存在 |
 | 油门不是作动器通道 | `ActuatorConfig` 只描述三个舵面；给初值时油门交给 `build_initial_state(..., throttle=...)` 或直接写 `Root.engine::lag_state` |
 | 气动插值选择 | `cfg.aero.interpolation_method` 默认 `"linear"`；显式 `"cubic"` 使用统一 C² 样条，设定后重新编译 |
+| 样条表外延拓 | `cfg.aero.extrapolation_method` 默认 `"polynomial"`；显式 `"linear"` 保留 cubic 表内样条，表外沿边界切线延拓；设定后重新编译 |
 | 气动表来自包内资源 | 默认表在 `models/fr_gtm/src/fr_gtm/data/aero_tables.npz`，换表要经 `aero.data_path` 并重新编译 |
 | 对外用度、块内用弧度 | 舵面与气流角对外是度，稳态风与 Dryden 内部消费弧度 |
 | 尺度切换要重新配平 | 缩比模型与全尺寸模型的配平点不同，切换后重新跑 `just example-trim` |

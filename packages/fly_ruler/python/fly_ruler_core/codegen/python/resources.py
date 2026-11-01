@@ -82,7 +82,11 @@ def render_resources(
                 )
                 continue
             spec = spec.table
-        grid_shape = spec.grid_shape
+        grid_shape = (
+            spec.coefficient_grid.shape[:-1]
+            if isinstance(spec, CubicResource)
+            else spec.grid_shape
+        )
         ndim = len(grid_shape)
         n_out = spec.n_out
         if n_out == 0:

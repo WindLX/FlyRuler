@@ -30,6 +30,20 @@
 
 `cfg.aero.interpolation_method` 是编译期选择，默认 `"linear"`；显式设为 `"cubic"` 后，雷诺数、静态系数、操纵面及动导资源统一采用 core 的 not-a-knot C² 样条及首末片延拓。所有轴至少四点。切换需要重新编译；默认冻结轨迹仍对应 linear。气动镜像、分支与限幅仍须独立检查，表的 C² 性质不意味着整个 GTM 闭环全局光滑。
 
+### 样条表外使用边界切线
+
+恢复运动可能把归一化角速率推到动导表之外。三次样条默认延续首末三次多项式，远离数据域时可能快速放大气动力矩。需要限制这种外推阶数时，显式设置：
+
+```python
+cfg = GTMConfig.default()
+cfg.aero.interpolation_method = "cubic"
+cfg.aero.extrapolation_method = "linear"
+```
+
+此选项保留表内原 not-a-knot 样条，表外逐轴沿边界切线延拓，不是夹住气动力值或清零梯度。令 $\bar q=\mathrm{clip}(q,\ell,u)$、$\delta=q-\bar q$，张量积延拓为 $F(q)=\sum_{S}(\partial_S f)(\bar q)\prod_{i\in S}\delta_i$，子集 $S$ 对每个轴至多求一次导数；表内所有增量为零，恢复原样条。多轴同时越界时保留混合项，使各边界面及其交线保持值与一阶导数连续。域内仍为 C²，跨数据边界为 C¹。
+
+实现只在 core 准备阶段增加每轴两个线性端胞、复制端系数，既有后端继续计算同一局部基函数，没有运行时模型切换或有限差分。默认 `extrapolation_method="polynomial"` 不变；core 的直接资源入口是 `fr.resource.interpolator(..., method="cubic", extrapolation="linear")`。此选择不约束气动力大小，也不保证整机动力学在任意状态稳定。
+
 ## 插值成本与复现
 
 完整的 linear/cubic 大表、舵效嵌套 AD、GTM 连续仿真及 JAX CPU/GPU 基准见[插值基准](../core/13-interpolation-benchmarks.md)。该页记录测量条件、优化前后成本、FP32/FP64 精度与复现命令；原始表与默认 linear 选择保持不变。

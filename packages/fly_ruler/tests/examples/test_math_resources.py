@@ -165,3 +165,15 @@ def test_interpolator_rejects_output_dimension_mismatch() -> None:
 def test_call_rejects_arbitrary_python_functions() -> None:
     with pytest.raises(TypeError, match="registered OperatorDefinition"):
         fr.math.call(lambda value: value, 1.0)  # type: ignore[arg-type]
+
+
+def test_cubic_example_demonstrates_linear_extrapolation() -> None:
+    completed = subprocess.run(
+        [sys.executable, str(EXAMPLES / "resources_cubic.py")],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    values = json.loads(completed.stdout)
+    np.testing.assert_allclose(values["linear_tail"], 6.272, atol=1e-12)
+    np.testing.assert_allclose(values["tail_gradient"], [[5.88, 0.0]], atol=1e-12)

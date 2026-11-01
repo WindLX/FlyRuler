@@ -9,6 +9,7 @@ CodeGen 从编译后的 plan 读取资源 payload 并固化进生成模块。
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Literal
 
 from numpy.typing import ArrayLike
 
@@ -66,6 +67,7 @@ class _ResourceNamespace:
         *,
         method: str = "linear",
         n_out: int | None = None,
+        extrapolation: Literal["polynomial", "linear"] = "polynomial",
     ) -> PyResource:
         """声明一个查找表/插值器资源。
 
@@ -75,6 +77,7 @@ class _ResourceNamespace:
             values: 网格点对应的输出值数组，前导维度须与网格长度一致。
             method: 插值方法，支持 `"linear"` 或 `"cubic"`，默认 `"linear"`。
             n_out: 输出维度；省略时从 `values` 推断，默认 `None`。
+            extrapolation: polynomial延续端胞；linear选择cubic的边界切线延拓。
 
         Returns:
             PyResource: 表示已声明插值器资源的对象。
@@ -94,7 +97,9 @@ class _ResourceNamespace:
 
             ``cubic`` 是固定表的多维张量积 not-a-knot 三次样条，域内 C²。
             声明时按轴准备紧凑系数，各后端对同一表达式求导；查询坐标不裁切，
-            表外延续首末多项式片。三阶导数不保证跨 knot 连续。
+            默认表外延续首末多项式片。extrapolation="linear"保留域内原样条，
+            每个表外轴沿端点一阶切线延拓，多轴外推保留张量积混合项，跨边界C¹。
+            三阶导数不保证跨 knot 连续。
             ``values.shape = (*grid_shape, *output_shape)``，尾部输出轴按原顺序
             展平为 ``n_out`` 个通道。求导对象仅为查询坐标。
 
@@ -104,7 +109,9 @@ class _ResourceNamespace:
         builder = _get_current_builder()
         path = f"{builder.scope_path}::{name}"
 
-        prepared = prepare_interpolator(path, grid_points, values, method, n_out)
+        prepared = prepare_interpolator(
+            path, grid_points, values, method, n_out, extrapolation=extrapolation
+        )
 
         return _fr_resource(
             path,
