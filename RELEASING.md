@@ -2,7 +2,7 @@
 
 本仓库用 GitHub Actions 发布 `fly-ruler`：推送 `v*.*.*` 形式的标签即触发 `.github/workflows/build-wheels.yml`，构建 Python wheel 与 sdist、Graph/Plot 独立二进制包，上传 PyPI 并创建 GitHub Release。日常 main 提交和 PR 由 `.github/workflows/check-workspace.yml` 按改动范围做轻量检查。完整数值与工程回归在本地 `just pre-commit` 完成；发布工作流核验同一提交已有成功的普通 push CI，不再为 tag 重跑全量工作区测试。最终 wheel、sdist 仍在发布构建中验收。
 
-`fly_ruler_rl`、四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 与 Studio 仍为实验组件，暂不发布；不进入 Python wheel、sdist 或 Graph/Plot 发布资产。
+四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 与 Studio 仍为实验组件，暂不发布；不进入 Python wheel、sdist 或 Graph/Plot 发布资产。
 
 ## 0.1.5 发行内容
 

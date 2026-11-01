@@ -1,7 +1,7 @@
 ---
 id: IM-52
 kind: work
-group: rl
+group: workspace
 title: 明确SAC回放缓冲区在JAX x64下的dtype契约
 status: todo
 completion_note: ''
@@ -19,8 +19,9 @@ parent: IM-1
 
 ## 当前下一步
 
-后续RL专项确认dtype取舍再实施；本轮仅记录真实警告，不修改训练数值。
+RL算法包已从本工作区移除；此项作为历史未完成问题归档，不再列入当前实现计划。若后续在独立算法项目继续SAC工作，应重新确认其dtype合同与实际代码。
 
 ## 进展
 
 2026-10-02：根test-packages中RL36项通过，但SAC测试产生JAX scatter float64→float32 FutureWarning。源码定位为packages/fly_ruler_rl/src/fly_ruler_rl/algorithms/sac.py中create_replay_buffer与add_to_replay_buffer；默认buffer dtype为jnp.float32。
+2026-11-01：移除工作区RL算法包时，将本项归入workspace历史记录并归档；保留原todo状态及警告证据，不将未实施的dtype修正标记为完成。

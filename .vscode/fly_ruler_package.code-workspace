@@ -7,9 +7,6 @@
       "path": "../packages/fly_ruler_proto"
     },
     {
-      "path": "../packages/fly_ruler_rl"
-    },
-    {
       "path": "../packages/fly_ruler_px4"
     },
     {

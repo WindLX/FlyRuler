@@ -70,10 +70,10 @@ torch.autograd.backward(state.y.sum())  # 十步展开后的梯度（多分量�
 | CasADi 模型的 native 执行 | `CasADiEnv` 或 `CasADiVectorizedEnv` | 转换到 NumPy 执行；需要 C++ 工具链 |
 | 沿 rollout 反向传播（MPC、策略梯度） | `TorchEnv` 或 `TorchVectorizedEnv` | 需要 torch extras；设备与精度随模型走，计算图跨步保留 |
 
-`State` 只保存模型状态、当前输入、输出、效应和可选 `custom_data`。`reward`、`done`、episode 管理、rollout 和策略属于 RL 应用；这些环境包装器也不会注册 Gym 环境。需要 RL 算法时，再安装并使用 `fly-ruler-rl`。
+`State` 只保存模型状态、当前输入、输出、效应和可选 `custom_data`。`reward`、`done`、episode 管理、rollout 和策略属于 RL 应用；这些环境包装器也不会注册 Gym 环境。训练算法由应用项目自行选择和集成。
 
 ## 这一章用到的 API
 
 - [环境接口](/api/std/runtime/env/index)：`State`、`FlyRulerEnv`、`FlyRulerVectorizedEnv` 与后端环境构造器
 - [运行与变量视图](/guide/components/core/04-run)：编译模型、变量布局与后端
-- [安装与环境](/guide/installation)：`fly-ruler` extras 与 `fly-ruler-rl` 算法包
+- [安装与环境](/guide/installation)：`fly-ruler` extras 与工作区依赖

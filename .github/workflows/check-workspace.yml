@@ -44,8 +44,8 @@ jobs:
       - name: Python lint and formatting without simulation dependencies
         if: steps.scope.outputs.python == 'true'
         run: |
-          uvx --from ruff==0.16.9 ruff check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts packages/fly_ruler_rl/src packages/fly_ruler_rl/tests models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
-          uvx --from ruff==0.16.9 ruff format --check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts packages/fly_ruler_rl/src packages/fly_ruler_rl/tests models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
+          uvx --from ruff==0.16.9 ruff check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
+          uvx --from ruff==0.16.9 ruff format --check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
       - name: Rust formatting without compiling the extension
         if: steps.scope.outputs.rust == 'true'
         run: |

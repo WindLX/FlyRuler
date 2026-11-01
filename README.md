@@ -9,7 +9,7 @@
 
 ## 仓库布局
 
-主仓管理统一四件套、RL、四个模型、正式文档和 Itemark；proto、PX4、fly_stick 与 Godot 可视化保留为独立子模块。修改任何目录前先读该目录最近的 `AGENTS.md`。
+主仓管理统一四件套、四个模型、正式文档和 Itemark；proto、PX4、fly_stick 与 Godot 可视化保留为独立子模块。修改任何目录前先读该目录最近的 `AGENTS.md`。
 
 | 路径 | 回答的问题 |
 | --- | --- |
@@ -19,7 +19,6 @@
 | `packages/fly_ruler/graph/`、`packages/fly_ruler/plot/` | 模型拓扑与结果浏览工具 |
 | `packages/fly_ruler/tests/core/`、`packages/fly_ruler/tests/std/` | 语义与工程回归 |
 | `packages/fly_ruler/examples/` | 完整入门主线与独立专题用法 |
-| `packages/fly_ruler_rl/` | RL 环境、算法与实验 |
 | `models/fr_quad/`、`models/fr_gtm/`、`models/fr_f16/`、`models/fr_evtol/` | 模型参数、结构与回归 |
 | `packages/fly_ruler_proto/`、`packages/fly_ruler_px4/`、`packages/fly_stick/` | 通信协议与硬件 SDK |
 | `toolkit/fly-ruler-viz/` | 场景、HUD 与渲染 |
@@ -31,12 +30,12 @@
 
 ## 依赖与命令
 
-根工作区只有一份 `uv.lock` 和共享的根 `.venv`。RL 与四个模型是显式 workspace 成员，基础安装提供 core/std；JAX、PyTorch、模型与 RL 按需安装，Graph/Plot 单独构建、从 GitHub Release 安装，或用安装脚本的 `--source` 从本地源码树安装。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
+根工作区只有一份 `uv.lock` 和共享的根 `.venv`。四个模型是显式 workspace 成员，基础安装提供 core/std；JAX、PyTorch、模型按需安装，Graph/Plot 单独构建、从 GitHub Release 安装，或用安装脚本的 `--source` 从本地源码树安装。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
 
 ```bash
 just setup        # 安装基础 Python 包与开发依赖
 just setup jax    # 额外安装 CPU JAX
-just setup-dev    # 共享包、模型、RL、CPU JAX、工具与文档开发依赖
+just setup-dev    # 共享包、模型、CPU JAX、工具与文档开发依赖
 just --list       # 查看日常命令及逐项说明
 ```
 

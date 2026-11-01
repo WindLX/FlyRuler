@@ -15,9 +15,6 @@ name = "core"
 name = "std"
 
 [[groups]]
-name = "rl"
-
-[[groups]]
 name = "proto"
 
 [[groups]]

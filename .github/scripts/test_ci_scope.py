@@ -1,6 +1,7 @@
 """Regression coverage for changed-file CI scope selection."""
 
 import os
+import shlex
 import subprocess
 import sys
 import unittest
@@ -11,6 +12,21 @@ from ci_scope import select_checks
 
 
 class ScopeTests(unittest.TestCase):
+    def test_workflow_lint_inputs_exist(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        workflow = root / ".github/workflows/check-workspace.yml"
+        commands = [
+            line.split(" ruff ", 1)[1].split(" --exclude ", 1)[0]
+            for line in workflow.read_text().splitlines()
+            if "uvx --from " in line and " ruff " in line
+        ]
+        self.assertEqual(len(commands), 2)
+        for command in commands:
+            for path in shlex.split(command)[1:]:
+                if not path.startswith("-"):
+                    with self.subTest(command=command, path=path):
+                        self.assertTrue((root / path).is_dir(), path)
+
     def test_git_unicode_records_are_not_escaped_into_unknown_paths(self) -> None:
         with TemporaryDirectory() as directory:
             repo = Path(directory)

@@ -8,13 +8,13 @@ export UV_NO_SYNC := "1"
 default:
     @just --list
 
-# 安装 core/std 及开发工具到根 .venv，不初始化 SDK，也不装模型/RL/前端依赖。
+# 安装 core/std 及开发工具到根 .venv，不初始化 SDK，也不装模型/前端依赖。
 # extra 可省略；setup torch 装 PyTorch，setup jax 装 CPU JAX。
 # 安装基础 Python 环境，可选 PyTorch 或 JAX extra。
 setup extra="":
     cd packages/fly_ruler && just setup {{quote(extra)}}
 
-# 准备共享包、四模型、RL、CPU JAX、Graph/Plot 前端和文档开发依赖。
+# 准备共享包、四模型、CPU JAX、Graph/Plot 前端和文档开发依赖。
 # 需要 Node/pnpm/Deno；文档读取 proto/stick 源码，先显式初始化这两个子模块。
 # 准备共享包、模型、工具和文档开发环境。
 setup-dev:
@@ -28,7 +28,6 @@ setup-dev:
 # 格式化共享源码、模型、工具与文档。
 fmt:
     cd packages/fly_ruler && just fmt
-    cd packages/fly_ruler_rl && just fmt
     for model in fr_quad fr_gtm fr_f16 fr_evtol; do (cd models/$model && just fmt) || exit; done
     cd packages/fly_ruler/graph && just fmt
     cd packages/fly_ruler/plot && just fmt
@@ -57,17 +56,15 @@ build:
 pre-commit: check test
 
 # 独立校验入口；SDK 与 Godot 始终显式进入。
-# Rust、core/std 类型与 lint、发行验收程序以及 RL 静态检查。
+# Rust、core/std 类型与 lint、发行验收程序静态检查。
 # 复用根 .venv；Graph/Plot 由 check-toolkit 单独覆盖，避免重复。
-# 检查 core/std、Rust、发行验收程序与 RL。
+# 检查 core/std、Rust、发行验收程序。
 check-packages:
     cd packages/fly_ruler && just check
-    cd packages/fly_ruler_rl && just check
 
-# Rust/core/std、教学示例、Python 包结构与 RL 回归；不接硬件 SDK。
+# Rust/core/std、教学示例、Python 包结构回归；不接硬件 SDK。
 test-packages:
     cd packages/fly_ruler && just test
-    cd packages/fly_ruler_rl && just test
 
 # 汇总三个发布包的版本一致性校验：fly-ruler 的 19 处来源、proto 的协议版本面、stick 的四处声明。
 # 只读，不改文件；发布 tag 的校验（build-wheels 的 version job）与 fly-ruler 使用同一脚本。
