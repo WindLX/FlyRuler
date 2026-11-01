@@ -1400,9 +1400,9 @@ stage = "代码生成"
 level = "进阶"
 contract = "从 CasADi 模型生成单体与 batch native module，覆盖 NativeTarget/NativeBatchTarget 与生成模型的运行契约。"
 acceptance = "executable"
-evidence = ["packages/fly_ruler/examples/core/native.py", "packages/fly_ruler/examples/core/subnormal.py"]
+evidence = ["packages/fly_ruler/examples/core/native.py", "packages/fly_ruler/examples/core/subnormal.py", "packages/fly_ruler/tests/core/test_native_concurrency.py"]
 scenarios = ["core/native.py::run", "core/subnormal.py::run"]
-checks = ["tests/examples/test_execution_topics.py"]
+checks = ["tests/examples/test_execution_topics.py", "tests/core/test_native_concurrency.py"]
 objects = [
   "fly_ruler_core.codegen.BackendCapabilityError",
   "fly_ruler_core.targets.DenormalMode",

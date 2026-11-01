@@ -212,11 +212,11 @@ def test_native_wrapper_renders_flow_context_and_row_time_selection() -> None:
         "DT": "0.01",
     }
     rendered = template.render(**values, HAS_FLOW=True, FLOW_NAME="flow_fn")
-    assert "CasadiFnContext g_flow_ctx;" in rendered
-    assert "flow_fn_checkout, 6, 1);" in rendered
+    assert "CasadiFnContext flow_ctx;" in rendered
+    assert "flow_fn_checkout, flow_fn_release, 6, 1);" in rendered
     assert "flow_fn(arg.data(), res.data()," in rendered
     assert "(t_count == BATCH_SIZE) ? t_ptr + b : t_ptr" in rendered
-    assert 'm.def("flow_fn", &flow_fn_py,' in rendered
+    assert '.def("flow_fn", &NativeRuntime::flow_fn_py)' in rendered
     without = template.render(**values, HAS_FLOW=False, FLOW_NAME="")
     assert "flow_fn" not in without
 

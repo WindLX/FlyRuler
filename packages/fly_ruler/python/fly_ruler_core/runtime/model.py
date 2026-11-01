@@ -599,7 +599,15 @@ class TorchModel(CompiledModel[TorchArray]):
 
 @dataclass(frozen=True)
 class NativeModel(CompiledModel[NumpyArray]):
-    """由本机 native 扩展执行的 NumPy ABI 模型。"""
+    """由本机 native 扩展执行的 NumPy ABI 模型。
+
+    Note:
+        新编译产物每次编译/加载模型均拥有独立执行上下文，代码和只读资源共享。
+        不同实例可在线程中并行计算，同一实例的全部 native 入口内部串行。
+        计算期间释放 GIL；调用者不得同时修改输入数组。仿真状态仍显式传入。
+        旧产物维持原有模块级工作区行为；重新编译后获得实例并发能力。
+        自定义原生算子及其依赖需自行保证跨实例可重入。
+    """
 
     _runtime_owner: TemporaryDirectory[str] | None = None
 

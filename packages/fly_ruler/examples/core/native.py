@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -166,6 +167,25 @@ def run(output: Path) -> None:
             0.0, numpy_x, numpy_xd, numpy_u, numpy_p
         )
         print(f"restored native x_next={restored_result.x_next}")
+        # #region native-concurrency
+        # 两个实例共享已编译代码与固定资源，各有自己的可变工作区。
+        # 调用期间不要从其他线程修改输入数组；各条轨迹独立保存返回状态。
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [
+                pool.submit(
+                    instance.discrete_fn,
+                    0.0,
+                    numpy_x.copy(),
+                    numpy_xd.copy(),
+                    numpy_u.copy(),
+                    numpy_p.copy(),
+                )
+                for instance in (scalar, restored_scalar)
+            ]
+            for future in futures:
+                np.testing.assert_allclose(future.result().x_next, scalar_result.x_next)
+        # 同一实例的并发调用内部串行；大量同构样本也可使用下面的 batch 入口。
+        # #endregion native-concurrency
 
     # #region 05-codegen-2
     # 批量目标一次算 4 个样本，num_threads=2 控制运行线程，build 复用编译设置。

@@ -4,13 +4,14 @@
 #include "combined.h"
 {% if HAS_RESOURCES|default(false) %}
 #include "resources/native_resources.hpp"
-#include <memory>
 {% endif %}
 
 #ifdef ENABLE_OPENMP
 #include <omp.h>
 #endif
 
+#include <memory>
+#include <mutex>
 #include <algorithm>
 #include <stdexcept>
 #include <vector>
@@ -37,9 +38,25 @@ constexpr double DT = {{ DT }};
 
 // CasADi generated functions require integer/real workspaces and one memory
 // handle per concurrent call. Sharing them would introduce data races, so each
-// OpenMP worker gets a fixed pool allocated once during module initialization;
+// OpenMP worker gets an instance-owned pool allocated at runtime construction;
 // no CasADi workspace allocation occurs in the simulation hot path.
+// Generated checkout/refcount hooks can own module-wide state. Only lifecycle
+// operations use this lock; evaluation never holds it.
+namespace {
+std::mutex lifecycle_mutex;
+
 struct CasadiFnContext {
+    void (*release)(int) = nullptr;
+    void (*decref)() = nullptr;
+    ~CasadiFnContext() {
+        std::lock_guard<std::mutex> lock(lifecycle_mutex);
+        if (release) {
+            for (int mem : mem_pool) {
+                if (mem >= 0) release(mem);
+            }
+        }
+        if (decref) decref();
+    }
     casadi_int sz_arg = 0;
     casadi_int sz_res = 0;
     casadi_int sz_iw = 0;
@@ -55,12 +72,15 @@ struct CasadiFnContext {
     std::vector<int> mem_pool;
 };
 
-template <typename IncRef, typename Work, typename CheckoutMem>
-void init_casadi_context(CasadiFnContext& ctx, IncRef incref, Work work,
-                         CheckoutMem checkout_mem,
+template <typename IncRef, typename DecRef, typename Work, typename CheckoutMem, typename Release>
+void init_casadi_context(CasadiFnContext& ctx, IncRef incref, DecRef decref, Work work,
+                         CheckoutMem checkout_mem, Release release,
                          casadi_int public_input_count,
                          casadi_int public_result_count) {
+    std::lock_guard<std::mutex> lock(lifecycle_mutex);
     incref();
+    ctx.decref = decref;
+    ctx.release = release;
     if (work(&ctx.sz_arg, &ctx.sz_res, &ctx.sz_iw, &ctx.sz_w) != 0) {
         throw std::runtime_error("CasADi failed to report function workspace sizes");
     }
@@ -70,7 +90,7 @@ void init_casadi_context(CasadiFnContext& ctx, IncRef incref, Work work,
     int max_threads = 1;
 #ifdef ENABLE_OPENMP
     max_threads = std::max(
-        omp_get_max_threads(), NUM_THREADS > 0 ? NUM_THREADS : 1);
+        1, NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
 #endif
     ctx.arg_pool.resize(
         max_threads,
@@ -83,481 +103,492 @@ void init_casadi_context(CasadiFnContext& ctx, IncRef incref, Work work,
     ctx.mem_pool.resize(max_threads, -1);
     for (int i = 0; i < max_threads; i++) {
         ctx.mem_pool[i] = checkout_mem();
+        if (ctx.mem_pool[i] < 0) {
+            throw std::runtime_error("CasADi memory checkout failed");
+        }
     }
 }
 
-CasadiFnContext g_continuous_ctx;
-CasadiFnContext g_constrain_ctx;
+class NativeRuntime {
+public:
+    std::mutex call_mutex;
+{% if HAS_RESOURCES|default(false) %}
+    std::shared_ptr<const flyruler::NativeResources> resources_owner;
+    explicit NativeRuntime(std::shared_ptr<const flyruler::NativeResources> owner)
+        : resources_owner(std::move(owner)) { init_functions(); }
+{% else %}
+    NativeRuntime() { init_functions(); }
+{% endif %}
+    CasadiFnContext continuous_ctx;
+    CasadiFnContext constrain_ctx;
 {% if HAS_OBSERVE|default(false) %}
-CasadiFnContext g_observe_ctx;
+    CasadiFnContext observe_ctx;
 {% endif %}
-CasadiFnContext g_discrete_ctx;
+    CasadiFnContext discrete_ctx;
 {% if HAS_FLOW %}
-CasadiFnContext g_flow_ctx;
+    CasadiFnContext flow_ctx;
 {% endif %}
 
-void init_functions() {
-    init_casadi_context(g_continuous_ctx,
-        continuous_fn_incref, continuous_fn_work,
-        continuous_fn_checkout, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 4);
-    init_casadi_context(g_constrain_ctx,
-        constrain_fn_incref, constrain_fn_work,
-        constrain_fn_checkout, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 1);
+    void init_functions() {
+        init_casadi_context(continuous_ctx,
+            continuous_fn_incref, continuous_fn_decref, continuous_fn_work,
+            continuous_fn_checkout, continuous_fn_release, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 4);
+        init_casadi_context(constrain_ctx,
+            constrain_fn_incref, constrain_fn_decref, constrain_fn_work,
+            constrain_fn_checkout, constrain_fn_release, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 1);
 {% if HAS_OBSERVE|default(false) %}
-    init_casadi_context(g_observe_ctx,
-        observe_fn_incref, observe_fn_work,
-        observe_fn_checkout, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 1);
+        init_casadi_context(observe_ctx,
+            observe_fn_incref, observe_fn_decref, observe_fn_work,
+            observe_fn_checkout, observe_fn_release, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 1);
 {% endif %}
-    init_casadi_context(g_discrete_ctx,
-        discrete_fn_incref, discrete_fn_work,
-        discrete_fn_checkout, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 4);
+        init_casadi_context(discrete_ctx,
+            discrete_fn_incref, discrete_fn_decref, discrete_fn_work,
+            discrete_fn_checkout, discrete_fn_release, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 4);
 {% if HAS_FLOW %}
-    // 可变时长流有六个公开入参（t, x, xd, u, p, duration）与一个状态出参，
-    // 使用独立上下文，工作区大小仍由生成函数的 *_work() 报告。
-    init_casadi_context(g_flow_ctx,
-        {{ FLOW_NAME }}_incref, {{ FLOW_NAME }}_work,
-        {{ FLOW_NAME }}_checkout, {% if HAS_RESOURCES|default(false) %}7{% else %}6{% endif %}, 1);
+        // 可变时长流有六个公开入参（t, x, xd, u, p, duration）与一个状态出参，
+        // 使用独立上下文，工作区大小仍由生成函数的 *_work() 报告。
+        init_casadi_context(flow_ctx,
+            {{ FLOW_NAME }}_incref, {{ FLOW_NAME }}_decref, {{ FLOW_NAME }}_work,
+            {{ FLOW_NAME }}_checkout, {{ FLOW_NAME }}_release, {% if HAS_RESOURCES|default(false) %}7{% else %}6{% endif %}, 1);
 {% endif %}
-}
-
-void cleanup_functions() {
-    for (int mem : g_continuous_ctx.mem_pool) {
-        if (mem >= 0) continuous_fn_release(mem);
     }
-    continuous_fn_decref();
-    for (int mem : g_constrain_ctx.mem_pool) {
-        if (mem >= 0) constrain_fn_release(mem);
-    }
-    constrain_fn_decref();
-{% if HAS_OBSERVE|default(false) %}
-    for (int mem : g_observe_ctx.mem_pool) {
-        if (mem >= 0) observe_fn_release(mem);
-    }
-    observe_fn_decref();
-{% endif %}
-    for (int mem : g_discrete_ctx.mem_pool) {
-        if (mem >= 0) discrete_fn_release(mem);
-    }
-    discrete_fn_decref();
-{% if HAS_FLOW %}
-    for (int mem : g_flow_ctx.mem_pool) {
-        if (mem >= 0) {{ FLOW_NAME }}_release(mem);
-    }
-    {{ FLOW_NAME }}_decref();
-{% endif %}
-}
 
-// -------------------------------------------------------------------------
-// continuous_fn
-// -------------------------------------------------------------------------
-py::tuple continuous_fn_py({% if HAS_RESOURCES|default(false) %}const flyruler::NativeResources& resources, {% endif %}py::array_t<double> t_arr,
-                           py::array_t<double> x_arr,
-                           py::array_t<double> xd_arr,
-                           py::array_t<double> u_arr,
-    py::array_t<double> p_arr) {
-    // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
-    const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
-    const py::ssize_t t_count = t_arr.size();
+    // -------------------------------------------------------------------------
+    // continuous_fn
+    // -------------------------------------------------------------------------
+    py::tuple continuous_fn_py(
+        py::array_t<double> t_arr,
+        py::array_t<double> x_arr,
+        py::array_t<double> xd_arr,
+        py::array_t<double> u_arr,
+        py::array_t<double> p_arr) {
+        // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
+        const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
+        const py::ssize_t t_count = t_arr.size();
 
-    double* x_ptr = static_cast<double*>(x_arr.request().ptr);
-    double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
-    double* u_ptr = static_cast<double*>(u_arr.request().ptr);
-    double* p_ptr = static_cast<double*>(p_arr.request().ptr);
+        double* x_ptr = static_cast<double*>(x_arr.request().ptr);
+        double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
+        double* u_ptr = static_cast<double*>(u_arr.request().ptr);
+        double* p_ptr = static_cast<double*>(p_arr.request().ptr);
 
-    std::vector<py::ssize_t> x_dot_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_XDOT}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_XDOT};
-    std::vector<py::ssize_t> xd_next_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_XD}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_XD};
-    std::vector<py::ssize_t> y_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_Y}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_Y};
-    std::vector<py::ssize_t> effects_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_E}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_E};
+        std::vector<py::ssize_t> x_dot_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_XDOT}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_XDOT};
+        std::vector<py::ssize_t> xd_next_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_XD}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_XD};
+        std::vector<py::ssize_t> y_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_Y}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_Y};
+        std::vector<py::ssize_t> effects_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_E}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_E};
 
-    py::array_t<double> x_dot_arr(x_dot_shape);
-    py::array_t<double> xd_next_arr(xd_next_shape);
-    py::array_t<double> y_arr(y_shape);
-    py::array_t<double> effects_arr(effects_shape);
+        py::array_t<double> x_dot_arr(x_dot_shape);
+        py::array_t<double> xd_next_arr(xd_next_shape);
+        py::array_t<double> y_arr(y_shape);
+        py::array_t<double> effects_arr(effects_shape);
 
-    double* x_dot_ptr = static_cast<double*>(x_dot_arr.request().ptr);
-    double* xd_next_ptr = static_cast<double*>(xd_next_arr.request().ptr);
-    double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
-    double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
+        double* x_dot_ptr = static_cast<double*>(x_dot_arr.request().ptr);
+        double* xd_next_ptr = static_cast<double*>(xd_next_arr.request().ptr);
+        double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
+        double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
 
-    const DenormalPolicy denormal_policy;
-#ifdef ENABLE_OPENMP
-    // Batch rows are independent model instances. Static scheduling keeps a
-    // row on one worker for the whole call and selects that worker's CasADi
-    // memory slot below.
-    omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
-    #pragma omp parallel
-#endif
-    {
-        auto denormal_scope = denormal_policy.scoped();
-#ifdef ENABLE_OPENMP
-        #pragma omp for schedule(static)
-#endif
-        for (int b = 0; b < BATCH_SIZE; b++) {
-            int tid = 0;
-#ifdef ENABLE_OPENMP
-            tid = omp_get_thread_num();
-#endif
-            auto& arg = g_continuous_ctx.arg_pool[tid];
-            auto& res = g_continuous_ctx.res_pool[tid];
-            std::fill(arg.begin(), arg.end(), nullptr);
-            std::fill(res.begin(), res.end(), nullptr);
-            arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
-            arg[1] = x_ptr + b * N_X;
-            arg[2] = xd_ptr + b * N_XD;
-            arg[3] = u_ptr + b * N_U;
-            arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-            arg[5] = resources.data();
+        const auto& resources = *resources_owner;
 {% endif %}
-            res[0] = x_dot_ptr + b * N_XDOT;
-            res[1] = xd_next_ptr + b * N_XD;
-            res[2] = y_ptr_out + b * N_Y;
-            res[3] = effects_ptr + b * N_E;
-            continuous_fn(arg.data(), res.data(),
-                          g_continuous_ctx.iw_pool[tid].data(),
-                          g_continuous_ctx.w_pool[tid].data(),
-                          g_continuous_ctx.mem_pool[tid]);
-        }
-    } // denormal scope belongs to this worker, not the OpenMP caller
-
-    return py::make_tuple(x_dot_arr, xd_next_arr, y_arr, effects_arr);
-}
-
-// -------------------------------------------------------------------------
-// constrain_fn
-// -------------------------------------------------------------------------
-py::array_t<double> constrain_fn_py({% if HAS_RESOURCES|default(false) %}const flyruler::NativeResources& resources, {% endif %}py::array_t<double> t_arr,
-                                    py::array_t<double> x_arr,
-                                    py::array_t<double> xd_arr,
-                                    py::array_t<double> u_arr,
-    py::array_t<double> p_arr) {
-    // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
-    const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
-    const py::ssize_t t_count = t_arr.size();
-
-    double* x_ptr = static_cast<double*>(x_arr.request().ptr);
-    double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
-    double* u_ptr = static_cast<double*>(u_arr.request().ptr);
-    double* p_ptr = static_cast<double*>(p_arr.request().ptr);
-
-    std::vector<py::ssize_t> out_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_X}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_X};
-
-    py::array_t<double> out_arr(out_shape);
-    double* out_ptr = static_cast<double*>(out_arr.request().ptr);
-
-    const DenormalPolicy denormal_policy;
+        { // Python buffers are pinned by the arguments; no Python API in this scope.
+            py::gil_scoped_release release_gil;
+            std::lock_guard<std::mutex> lock(call_mutex);
+            const DenormalPolicy denormal_policy;
 #ifdef ENABLE_OPENMP
-    omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
-    #pragma omp parallel
+            // Batch rows are independent model instances. Static scheduling keeps a
+            // row on one worker for the whole call and selects that worker's CasADi
+            // memory slot below.
+#pragma omp parallel num_threads(static_cast<int>(continuous_ctx.w_pool.size()))
 #endif
-    {
-        auto denormal_scope = denormal_policy.scoped();
+            {
+                auto denormal_scope = denormal_policy.scoped();
 #ifdef ENABLE_OPENMP
-        #pragma omp for schedule(static)
+#pragma omp for schedule(static)
 #endif
-        for (int b = 0; b < BATCH_SIZE; b++) {
-            int tid = 0;
+                for (int b = 0; b < BATCH_SIZE; b++) {
+                    int tid = 0;
 #ifdef ENABLE_OPENMP
-            tid = omp_get_thread_num();
+                    tid = omp_get_thread_num();
 #endif
-            auto& arg = g_constrain_ctx.arg_pool[tid];
-            auto& res = g_constrain_ctx.res_pool[tid];
-            std::fill(arg.begin(), arg.end(), nullptr);
-            std::fill(res.begin(), res.end(), nullptr);
-            arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
-            arg[1] = x_ptr + b * N_X;
-            arg[2] = xd_ptr + b * N_XD;
-            arg[3] = u_ptr + b * N_U;
-            arg[4] = p_ptr + b * N_P;
+                    auto& arg = continuous_ctx.arg_pool[tid];
+                    auto& res = continuous_ctx.res_pool[tid];
+                    std::fill(arg.begin(), arg.end(), nullptr);
+                    std::fill(res.begin(), res.end(), nullptr);
+                    arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+                    arg[1] = x_ptr + b * N_X;
+                    arg[2] = xd_ptr + b * N_XD;
+                    arg[3] = u_ptr + b * N_U;
+                    arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-            arg[5] = resources.data();
+                    arg[5] = resources.data();
 {% endif %}
-            res[0] = out_ptr + b * N_X;
-            constrain_fn(arg.data(), res.data(),
-                         g_constrain_ctx.iw_pool[tid].data(),
-                         g_constrain_ctx.w_pool[tid].data(),
-                         g_constrain_ctx.mem_pool[tid]);
-        }
-    } // denormal scope belongs to this worker, not the OpenMP caller
+                    res[0] = x_dot_ptr + b * N_XDOT;
+                    res[1] = xd_next_ptr + b * N_XD;
+                    res[2] = y_ptr_out + b * N_Y;
+                    res[3] = effects_ptr + b * N_E;
+                    continuous_fn(arg.data(), res.data(),
+                                  continuous_ctx.iw_pool[tid].data(),
+                                  continuous_ctx.w_pool[tid].data(),
+                                  continuous_ctx.mem_pool[tid]);
+                }
+            } // denormal scope belongs to this worker, not the OpenMP caller
+        } // release instance lock before reacquiring the GIL
 
-    return out_arr;
-}
+        return py::make_tuple(x_dot_arr, xd_next_arr, y_arr, effects_arr);
+    }
+
+    // -------------------------------------------------------------------------
+    // constrain_fn
+    // -------------------------------------------------------------------------
+    py::array_t<double> constrain_fn_py(
+        py::array_t<double> t_arr,
+        py::array_t<double> x_arr,
+        py::array_t<double> xd_arr,
+        py::array_t<double> u_arr,
+        py::array_t<double> p_arr) {
+        // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
+        const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
+        const py::ssize_t t_count = t_arr.size();
+
+        double* x_ptr = static_cast<double*>(x_arr.request().ptr);
+        double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
+        double* u_ptr = static_cast<double*>(u_arr.request().ptr);
+        double* p_ptr = static_cast<double*>(p_arr.request().ptr);
+
+        std::vector<py::ssize_t> out_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_X}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_X};
+
+        py::array_t<double> out_arr(out_shape);
+        double* out_ptr = static_cast<double*>(out_arr.request().ptr);
+
+{% if HAS_RESOURCES|default(false) %}
+        const auto& resources = *resources_owner;
+{% endif %}
+        { // Python buffers are pinned by the arguments; no Python API in this scope.
+            py::gil_scoped_release release_gil;
+            std::lock_guard<std::mutex> lock(call_mutex);
+            const DenormalPolicy denormal_policy;
+#ifdef ENABLE_OPENMP
+#pragma omp parallel num_threads(static_cast<int>(constrain_ctx.w_pool.size()))
+#endif
+            {
+                auto denormal_scope = denormal_policy.scoped();
+#ifdef ENABLE_OPENMP
+#pragma omp for schedule(static)
+#endif
+                for (int b = 0; b < BATCH_SIZE; b++) {
+                    int tid = 0;
+#ifdef ENABLE_OPENMP
+                    tid = omp_get_thread_num();
+#endif
+                    auto& arg = constrain_ctx.arg_pool[tid];
+                    auto& res = constrain_ctx.res_pool[tid];
+                    std::fill(arg.begin(), arg.end(), nullptr);
+                    std::fill(res.begin(), res.end(), nullptr);
+                    arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+                    arg[1] = x_ptr + b * N_X;
+                    arg[2] = xd_ptr + b * N_XD;
+                    arg[3] = u_ptr + b * N_U;
+                    arg[4] = p_ptr + b * N_P;
+{% if HAS_RESOURCES|default(false) %}
+                    arg[5] = resources.data();
+{% endif %}
+                    res[0] = out_ptr + b * N_X;
+                    constrain_fn(arg.data(), res.data(),
+                                 constrain_ctx.iw_pool[tid].data(),
+                                 constrain_ctx.w_pool[tid].data(),
+                                 constrain_ctx.mem_pool[tid]);
+                }
+            } // denormal scope belongs to this worker, not the OpenMP caller
+        } // release instance lock before reacquiring the GIL
+
+        return out_arr;
+    }
 
 {% if HAS_OBSERVE|default(false) %}
-py::array_t<double> observe_fn_py({% if HAS_RESOURCES|default(false) %}const flyruler::NativeResources& resources, {% endif %}py::array_t<double> t_arr,
-                                    py::array_t<double> x_arr,
-                                    py::array_t<double> xd_arr,
-                                    py::array_t<double> u_arr,
-    py::array_t<double> p_arr) {
-    // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
-    const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
-    const py::ssize_t t_count = t_arr.size();
+    py::array_t<double> observe_fn_py(
+        py::array_t<double> t_arr,
+        py::array_t<double> x_arr,
+        py::array_t<double> xd_arr,
+        py::array_t<double> u_arr,
+        py::array_t<double> p_arr) {
+        // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
+        const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
+        const py::ssize_t t_count = t_arr.size();
 
-    double* x_ptr = static_cast<double*>(x_arr.request().ptr);
-    double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
-    double* u_ptr = static_cast<double*>(u_arr.request().ptr);
-    double* p_ptr = static_cast<double*>(p_arr.request().ptr);
+        double* x_ptr = static_cast<double*>(x_arr.request().ptr);
+        double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
+        double* u_ptr = static_cast<double*>(u_arr.request().ptr);
+        double* p_ptr = static_cast<double*>(p_arr.request().ptr);
 
-    std::vector<py::ssize_t> out_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_Y}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_Y};
+        std::vector<py::ssize_t> out_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_Y}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_Y};
 
-    py::array_t<double> out_arr(out_shape);
-    double* out_ptr = static_cast<double*>(out_arr.request().ptr);
+        py::array_t<double> out_arr(out_shape);
+        double* out_ptr = static_cast<double*>(out_arr.request().ptr);
 
-    const DenormalPolicy denormal_policy;
-#ifdef ENABLE_OPENMP
-    omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
-    #pragma omp parallel
-#endif
-    {
-        auto denormal_scope = denormal_policy.scoped();
-#ifdef ENABLE_OPENMP
-        #pragma omp for schedule(static)
-#endif
-        for (int b = 0; b < BATCH_SIZE; b++) {
-            int tid = 0;
-#ifdef ENABLE_OPENMP
-            tid = omp_get_thread_num();
-#endif
-            auto& arg = g_observe_ctx.arg_pool[tid];
-            auto& res = g_observe_ctx.res_pool[tid];
-            std::fill(arg.begin(), arg.end(), nullptr);
-            std::fill(res.begin(), res.end(), nullptr);
-            arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
-            arg[1] = x_ptr + b * N_X;
-            arg[2] = xd_ptr + b * N_XD;
-            arg[3] = u_ptr + b * N_U;
-            arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-            arg[5] = resources.data();
+        const auto& resources = *resources_owner;
 {% endif %}
-            res[0] = out_ptr + b * N_Y;
-            observe_fn(arg.data(), res.data(),
-                         g_observe_ctx.iw_pool[tid].data(),
-                         g_observe_ctx.w_pool[tid].data(),
-                         g_observe_ctx.mem_pool[tid]);
-        }
-    } // denormal scope belongs to this worker, not the OpenMP caller
-
-    return out_arr;
-}
-
-{% endif %}
-// -------------------------------------------------------------------------
-// discrete_fn
-// -------------------------------------------------------------------------
-py::tuple discrete_fn_py({% if HAS_RESOURCES|default(false) %}const flyruler::NativeResources& resources, {% endif %}py::array_t<double> t_arr,
-                         py::array_t<double> x_arr,
-                         py::array_t<double> xd_arr,
-                         py::array_t<double> u_arr,
-    py::array_t<double> p_arr) {
-    // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
-    const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
-    const py::ssize_t t_count = t_arr.size();
-
-    double* x_ptr = static_cast<double*>(x_arr.request().ptr);
-    double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
-    double* u_ptr = static_cast<double*>(u_arr.request().ptr);
-    double* p_ptr = static_cast<double*>(p_arr.request().ptr);
-
-    std::vector<py::ssize_t> x_next_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_X}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_X};
-    std::vector<py::ssize_t> xd_next_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_XD}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_XD};
-    std::vector<py::ssize_t> y_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_Y}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_Y};
-    std::vector<py::ssize_t> effects_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_E}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_E};
-
-    py::array_t<double> x_next_arr(x_next_shape);
-    py::array_t<double> xd_next_arr(xd_next_shape);
-    py::array_t<double> y_arr(y_shape);
-    py::array_t<double> effects_arr(effects_shape);
-
-    double* x_next_ptr = static_cast<double*>(x_next_arr.request().ptr);
-    double* xd_next_ptr = static_cast<double*>(xd_next_arr.request().ptr);
-    double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
-    double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
-
-    const DenormalPolicy denormal_policy;
+        { // Python buffers are pinned by the arguments; no Python API in this scope.
+            py::gil_scoped_release release_gil;
+            std::lock_guard<std::mutex> lock(call_mutex);
+            const DenormalPolicy denormal_policy;
 #ifdef ENABLE_OPENMP
-    omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
-    #pragma omp parallel
+#pragma omp parallel num_threads(static_cast<int>(observe_ctx.w_pool.size()))
 #endif
-    {
-        auto denormal_scope = denormal_policy.scoped();
+            {
+                auto denormal_scope = denormal_policy.scoped();
 #ifdef ENABLE_OPENMP
-        #pragma omp for schedule(static)
+#pragma omp for schedule(static)
 #endif
-        for (int b = 0; b < BATCH_SIZE; b++) {
-            int tid = 0;
+                for (int b = 0; b < BATCH_SIZE; b++) {
+                    int tid = 0;
 #ifdef ENABLE_OPENMP
-            tid = omp_get_thread_num();
+                    tid = omp_get_thread_num();
 #endif
-            auto& arg = g_discrete_ctx.arg_pool[tid];
-            auto& res = g_discrete_ctx.res_pool[tid];
-            std::fill(arg.begin(), arg.end(), nullptr);
-            std::fill(res.begin(), res.end(), nullptr);
-            arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
-            arg[1] = x_ptr + b * N_X;
-            arg[2] = xd_ptr + b * N_XD;
-            arg[3] = u_ptr + b * N_U;
-            arg[4] = p_ptr + b * N_P;
+                    auto& arg = observe_ctx.arg_pool[tid];
+                    auto& res = observe_ctx.res_pool[tid];
+                    std::fill(arg.begin(), arg.end(), nullptr);
+                    std::fill(res.begin(), res.end(), nullptr);
+                    arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+                    arg[1] = x_ptr + b * N_X;
+                    arg[2] = xd_ptr + b * N_XD;
+                    arg[3] = u_ptr + b * N_U;
+                    arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-            arg[5] = resources.data();
+                    arg[5] = resources.data();
 {% endif %}
-            res[0] = x_next_ptr + b * N_X;
-            res[1] = xd_next_ptr + b * N_XD;
-            res[2] = y_ptr_out + b * N_Y;
-            res[3] = effects_ptr + b * N_E;
-            discrete_fn(arg.data(), res.data(),
-                        g_discrete_ctx.iw_pool[tid].data(),
-                        g_discrete_ctx.w_pool[tid].data(),
-                        g_discrete_ctx.mem_pool[tid]);
-        }
-    } // denormal scope belongs to this worker, not the OpenMP caller
+                    res[0] = out_ptr + b * N_Y;
+                    observe_fn(arg.data(), res.data(),
+                                 observe_ctx.iw_pool[tid].data(),
+                                 observe_ctx.w_pool[tid].data(),
+                                 observe_ctx.mem_pool[tid]);
+                }
+            } // denormal scope belongs to this worker, not the OpenMP caller
+        } // release instance lock before reacquiring the GIL
 
-    return py::make_tuple(x_next_arr, xd_next_arr, y_arr, effects_arr);
-}
+        return out_arr;
+    }
+
+{% endif %}
+    // -------------------------------------------------------------------------
+    // discrete_fn
+    // -------------------------------------------------------------------------
+    py::tuple discrete_fn_py(
+        py::array_t<double> t_arr,
+        py::array_t<double> x_arr,
+        py::array_t<double> xd_arr,
+        py::array_t<double> u_arr,
+        py::array_t<double> p_arr) {
+        // 共享标量只有 1 个元素，逐行时间为 (B, 1)；按长度区分并在行内选取。
+        const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
+        const py::ssize_t t_count = t_arr.size();
+
+        double* x_ptr = static_cast<double*>(x_arr.request().ptr);
+        double* xd_ptr = static_cast<double*>(xd_arr.request().ptr);
+        double* u_ptr = static_cast<double*>(u_arr.request().ptr);
+        double* p_ptr = static_cast<double*>(p_arr.request().ptr);
+
+        std::vector<py::ssize_t> x_next_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_X}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_X};
+        std::vector<py::ssize_t> xd_next_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_XD}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_XD};
+        std::vector<py::ssize_t> y_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_Y}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_Y};
+        std::vector<py::ssize_t> effects_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_E}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_E};
+
+        py::array_t<double> x_next_arr(x_next_shape);
+        py::array_t<double> xd_next_arr(xd_next_shape);
+        py::array_t<double> y_arr(y_shape);
+        py::array_t<double> effects_arr(effects_shape);
+
+        double* x_next_ptr = static_cast<double*>(x_next_arr.request().ptr);
+        double* xd_next_ptr = static_cast<double*>(xd_next_arr.request().ptr);
+        double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
+        double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
+
+{% if HAS_RESOURCES|default(false) %}
+        const auto& resources = *resources_owner;
+{% endif %}
+        { // Python buffers are pinned by the arguments; no Python API in this scope.
+            py::gil_scoped_release release_gil;
+            std::lock_guard<std::mutex> lock(call_mutex);
+            const DenormalPolicy denormal_policy;
+#ifdef ENABLE_OPENMP
+#pragma omp parallel num_threads(static_cast<int>(discrete_ctx.w_pool.size()))
+#endif
+            {
+                auto denormal_scope = denormal_policy.scoped();
+#ifdef ENABLE_OPENMP
+#pragma omp for schedule(static)
+#endif
+                for (int b = 0; b < BATCH_SIZE; b++) {
+                    int tid = 0;
+#ifdef ENABLE_OPENMP
+                    tid = omp_get_thread_num();
+#endif
+                    auto& arg = discrete_ctx.arg_pool[tid];
+                    auto& res = discrete_ctx.res_pool[tid];
+                    std::fill(arg.begin(), arg.end(), nullptr);
+                    std::fill(res.begin(), res.end(), nullptr);
+                    arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+                    arg[1] = x_ptr + b * N_X;
+                    arg[2] = xd_ptr + b * N_XD;
+                    arg[3] = u_ptr + b * N_U;
+                    arg[4] = p_ptr + b * N_P;
+{% if HAS_RESOURCES|default(false) %}
+                    arg[5] = resources.data();
+{% endif %}
+                    res[0] = x_next_ptr + b * N_X;
+                    res[1] = xd_next_ptr + b * N_XD;
+                    res[2] = y_ptr_out + b * N_Y;
+                    res[3] = effects_ptr + b * N_E;
+                    discrete_fn(arg.data(), res.data(),
+                                discrete_ctx.iw_pool[tid].data(),
+                                discrete_ctx.w_pool[tid].data(),
+                                discrete_ctx.mem_pool[tid]);
+                }
+            } // denormal scope belongs to this worker, not the OpenMP caller
+        } // release instance lock before reacquiring the GIL
+
+        return py::make_tuple(x_next_arr, xd_next_arr, y_arr, effects_arr);
+    }
 
 {% if HAS_FLOW %}
-// -------------------------------------------------------------------------
-// flow_fn
-// -------------------------------------------------------------------------
-py::array_t<double> flow_fn_py({% if HAS_RESOURCES|default(false) %}const flyruler::NativeResources& resources, {% endif %}py::array_t<double> t_arr,
-                               py::array_t<double> x_arr,
-                               py::array_t<double> xd_arr,
-                               py::array_t<double> u_arr,
-                               py::array_t<double> p_arr,
-                               py::array_t<double> duration_arr) {
-    const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
-    // 共享标量只有一个元素，逐行起点为 (B, 1)；按长度区分并在行内用行选取，
-    // 避免把首行时间广播给所有行。
-    const py::ssize_t t_count = t_arr.size();
+    // -------------------------------------------------------------------------
+    // flow_fn
+    // -------------------------------------------------------------------------
+    py::array_t<double> flow_fn_py(
+        py::array_t<double> t_arr,
+        py::array_t<double> x_arr,
+        py::array_t<double> xd_arr,
+        py::array_t<double> u_arr,
+        py::array_t<double> p_arr,
+        py::array_t<double> duration_arr) {
+        const double* t_ptr = static_cast<const double*>(t_arr.request().ptr);
+        // 共享标量只有一个元素，逐行起点为 (B, 1)；按长度区分并在行内用行选取，
+        // 避免把首行时间广播给所有行。
+        const py::ssize_t t_count = t_arr.size();
 
-    const double* x_ptr = static_cast<const double*>(x_arr.request().ptr);
-    const double* xd_ptr = static_cast<const double*>(xd_arr.request().ptr);
-    const double* u_ptr = static_cast<const double*>(u_arr.request().ptr);
-    const double* p_ptr = static_cast<const double*>(p_arr.request().ptr);
-    const double* duration_ptr = static_cast<const double*>(duration_arr.request().ptr);
+        const double* x_ptr = static_cast<const double*>(x_arr.request().ptr);
+        const double* xd_ptr = static_cast<const double*>(xd_arr.request().ptr);
+        const double* u_ptr = static_cast<const double*>(u_arr.request().ptr);
+        const double* p_ptr = static_cast<const double*>(p_arr.request().ptr);
+        const double* duration_ptr = static_cast<const double*>(duration_arr.request().ptr);
 
-    std::vector<py::ssize_t> x_next_shape = (!IS_BATCH)
-        ? std::vector<py::ssize_t>{N_X}
-        : std::vector<py::ssize_t>{BATCH_SIZE, N_X};
+        std::vector<py::ssize_t> x_next_shape = (!IS_BATCH)
+            ? std::vector<py::ssize_t>{N_X}
+            : std::vector<py::ssize_t>{BATCH_SIZE, N_X};
 
-    py::array_t<double> x_next_arr(x_next_shape);
-    double* x_next_ptr = static_cast<double*>(x_next_arr.request().ptr);
+        py::array_t<double> x_next_arr(x_next_shape);
+        double* x_next_ptr = static_cast<double*>(x_next_arr.request().ptr);
 
-    const DenormalPolicy denormal_policy;
-#ifdef ENABLE_OPENMP
-    omp_set_num_threads(NUM_THREADS > 0 ? NUM_THREADS : omp_get_max_threads());
-    #pragma omp parallel
-#endif
-    {
-        auto denormal_scope = denormal_policy.scoped();
-#ifdef ENABLE_OPENMP
-        #pragma omp for schedule(static)
-#endif
-        for (int b = 0; b < BATCH_SIZE; b++) {
-            int tid = 0;
-#ifdef ENABLE_OPENMP
-            tid = omp_get_thread_num();
-#endif
-            auto& arg = g_flow_ctx.arg_pool[tid];
-            auto& res = g_flow_ctx.res_pool[tid];
-            std::fill(arg.begin(), arg.end(), nullptr);
-            std::fill(res.begin(), res.end(), nullptr);
-            arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
-            arg[1] = x_ptr + b * N_X;
-            arg[2] = xd_ptr + b * N_XD;
-            arg[3] = u_ptr + b * N_U;
-            arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-            arg[5] = resources.data();
+        const auto& resources = *resources_owner;
 {% endif %}
-            arg[5] = duration_ptr + b;
+        { // Python buffers are pinned by the arguments; no Python API in this scope.
+            py::gil_scoped_release release_gil;
+            std::lock_guard<std::mutex> lock(call_mutex);
+            const DenormalPolicy denormal_policy;
+#ifdef ENABLE_OPENMP
+#pragma omp parallel num_threads(static_cast<int>(flow_ctx.w_pool.size()))
+#endif
+            {
+                auto denormal_scope = denormal_policy.scoped();
+#ifdef ENABLE_OPENMP
+#pragma omp for schedule(static)
+#endif
+                for (int b = 0; b < BATCH_SIZE; b++) {
+                    int tid = 0;
+#ifdef ENABLE_OPENMP
+                    tid = omp_get_thread_num();
+#endif
+                    auto& arg = flow_ctx.arg_pool[tid];
+                    auto& res = flow_ctx.res_pool[tid];
+                    std::fill(arg.begin(), arg.end(), nullptr);
+                    std::fill(res.begin(), res.end(), nullptr);
+                    arg[0] = (t_count == BATCH_SIZE) ? t_ptr + b : t_ptr;
+                    arg[1] = x_ptr + b * N_X;
+                    arg[2] = xd_ptr + b * N_XD;
+                    arg[3] = u_ptr + b * N_U;
+                    arg[4] = p_ptr + b * N_P;
 {% if HAS_RESOURCES|default(false) %}
-            arg[6] = resources.data();
+                    arg[5] = resources.data();
 {% endif %}
-            res[0] = x_next_ptr + b * N_X;
-            {{ FLOW_NAME }}(arg.data(), res.data(),
-                            g_flow_ctx.iw_pool[tid].data(),
-                            g_flow_ctx.w_pool[tid].data(),
-                            g_flow_ctx.mem_pool[tid]);
-        }
-    } // denormal scope belongs to this worker, not the OpenMP caller
+                    arg[5] = duration_ptr + b;
+{% if HAS_RESOURCES|default(false) %}
+                    arg[6] = resources.data();
+{% endif %}
+                    res[0] = x_next_ptr + b * N_X;
+                    {{ FLOW_NAME }}(arg.data(), res.data(),
+                                    flow_ctx.iw_pool[tid].data(),
+                                    flow_ctx.w_pool[tid].data(),
+                                    flow_ctx.mem_pool[tid]);
+                }
+            } // denormal scope belongs to this worker, not the OpenMP caller
+        } // release instance lock before reacquiring the GIL
 
-    return x_next_arr;
-}
+        return x_next_arr;
+    }
 {% endif %}
 
-// -------------------------------------------------------------------------
-// Module definition
-// -------------------------------------------------------------------------
+};
+} // namespace
+
 PYBIND11_MODULE({{ MODULE_NAME }}, m) {
     m.doc() = "Native compiled model functions for FlyRuler";
-
-    // Capability validation only; never change the importer's FP environment.
     const DenormalPolicy validation;
     (void)validation;
-    init_functions();
-
-    // Export the complete flat ABI so callers using only the extension can
-    // allocate every input and result buffer without importing FlyRuler.
-    m.attr("N_X") = N_X;
-    m.attr("N_XDOT") = N_XDOT;
-    m.attr("N_XD") = N_XD;
-    m.attr("N_U") = N_U;
-    m.attr("N_P") = N_P;
-    m.attr("N_Y") = N_Y;
-    m.attr("N_E") = N_E;
-
-{% if HAS_RESOURCES|default(false) %}
-    m.def("_initialize_resources", [](const std::string& path) {
-        auto owner = std::make_shared<const flyruler::NativeResources>(path);
-        auto module = py::module_::import("{{ MODULE_NAME }}");
+    m.attr("NATIVE_RUNTIME_ABI") = 1;
+{% for key in ["N_X", "N_XDOT", "N_XD", "N_U", "N_P", "N_Y", "N_E"] %}
+    m.attr("{{ key }}") = {{ key }};
+{% endfor %}
+    py::class_<NativeRuntime, std::shared_ptr<NativeRuntime>>(m, "_NativeRuntime", py::module_local())
 {% for function in ["continuous", "constrain", "discrete", "flow", "observe"] %}
 {% if (function != "flow" or HAS_FLOW) and (function != "observe" or HAS_OBSERVE|default(false)) %}
-        module.def("{{ function }}_fn", [owner](py::array_t<double> t,
-            py::array_t<double> x, py::array_t<double> xd,
-            py::array_t<double> u, py::array_t<double> p{% if function == "flow" %}, py::array_t<double> duration{% endif %}) {
-            return {{ function }}_fn_py(*owner, t, x, xd, u, p{% if function == "flow" %}, duration{% endif %});
-        });
+        .def("{{ function }}_fn", &NativeRuntime::{{ function }}_fn_py)
 {% endif %}
 {% endfor %}
-    });
+        ;
+{% if HAS_RESOURCES|default(false) %}
+    // One immutable resource owner per loaded artifact, shared by all runtimes.
+    m.def("_initialize_resources", [](const std::string& path) {
+        auto module = py::module_::import("{{ MODULE_NAME }}");
+        auto owner = std::make_shared<const flyruler::NativeResources>(path);
+        module.def("_create_runtime", [owner]() { return std::make_shared<NativeRuntime>(owner); });
+        auto runtime = std::make_shared<NativeRuntime>(owner);
 {% else %}
-    m.def("continuous_fn", &continuous_fn_py,
-          "Evaluate the continuous dynamics function");
-{% if HAS_OBSERVE|default(false) %}
-    m.def("observe_fn", &observe_fn_py, "Evaluate only current outputs");
+    m.def("_create_runtime", []() { return std::make_shared<NativeRuntime>(); });
+    auto runtime = std::make_shared<NativeRuntime>();
+    auto module = m;
 {% endif %}
-    m.def("constrain_fn", &constrain_fn_py,
-          "Evaluate the state constraint function");
-    m.def("discrete_fn", &discrete_fn_py,
-          "Evaluate one discrete integration step");
-{% if HAS_FLOW %}
-    m.def("flow_fn", &flow_fn_py,
-          "Advance the physical flow by a caller-provided duration");
+    // Preserve the standalone extension's existing flat entry points using one
+    // explicitly owned default runtime. Model loading creates a fresh runtime.
+{% for function in ["continuous", "constrain", "discrete", "flow", "observe"] %}
+{% if (function != "flow" or HAS_FLOW) and (function != "observe" or HAS_OBSERVE|default(false)) %}
+    module.def("{{ function }}_fn", [runtime](py::array_t<double> t,
+        py::array_t<double> x, py::array_t<double> xd,
+        py::array_t<double> u, py::array_t<double> p{% if function == "flow" %}, py::array_t<double> duration{% endif %}) {
+        return runtime->{{ function }}_fn_py(t, x, xd, u, p{% if function == "flow" %}, duration{% endif %});
+    });
 {% endif %}
-
+{% endfor %}
+{% if HAS_RESOURCES|default(false) %}
+    });
 {% endif %}
-    // Register cleanup on interpreter exit
-    auto atexit = py::module_::import("atexit");
-    atexit.attr("register")(py::cpp_function(cleanup_functions));
 }

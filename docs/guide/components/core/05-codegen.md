@@ -54,6 +54,18 @@ Windows 下仍传普通 `Path` 或字符串；FlyRuler 自动规范化相对段�
 
 交付到没有 Build Tools 的 Windows x64 机器时，安装版本不低于构建工具的 [Visual C++ v14 Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 的运行库还包含所用 C++ 标准库与兼容的 libc；在新发行版编出的扩展不能据此保证兼容旧 glibc。OpenMP 是批量**并行**的依赖，不是批量 ABI 的前提：未找到它时仍可生成串行批量扩展。仅设置 num_threads 不代表已启用并行，应检查构建日志中的 OpenMP 检测与 ENABLE_OPENMP 编译定义。
 
+### 在一个进程中运行多个实例
+
+新编译的 native 产物支持“实例间并行、实例内串行”。从同一 artifact 再次 `Compiler.load(..., target=...)` 会创建新的执行上下文，不重复编译；两个实例共享扩展代码和固定只读资源，各自拥有可变工作区。`b = a` 只是同一对象的别名，不会创建第二个实例。
+
+<<< @/../packages/fly_ruler/examples/core/native.py#native-concurrency
+
+五个数值入口 `continuous_fn`、`discrete_fn`、`observe_fn`、`constrain_fn` 和 `flow_fn` 都在纯计算区释放 GIL。同一实例跨入口的调用会排队，不同实例可同时计算。每条轨迹应独立维护 `x/xd/p`；调用期间不得由其他线程修改输入数组，返回数组由各次调用独立持有。固定资源不是可写参数。
+
+NativeBatchTarget 同样按实例隔离，实例内使用自己的 OpenMP worker 工作区。外层线程数会与各实例的 `num_threads` 相乘：多个标量实例适合独立任务，大量同构样本优先使用 batch。很小的计算可能受 Python 调度和数组转换开销支配，不保证线程更快。
+
+旧二进制继续按原契约加载，不会自动获得实例工作区；从声明重新编译后使用新能力。自定义原生算子不得依赖未同步的全局可变状态；其第三方依赖也需支持重入。本功能不声明支持无 GIL Python 或子解释器。
+
 ### CMake 构建设置
 
 让生成 C 与 C++ 包装代码以两个任务并行构建：

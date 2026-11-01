@@ -194,6 +194,20 @@ $$
 
 结构未保存的位置恒为零，显式保存但运行时系数为零的位置仍可求导。不阈值删除小项；只有所有节点完全相同的系数才可能作精确常量提取，当前通用实现不做近似压缩。
 
+## native 执行上下文与 GIL 边界
+
+扩展模块复用已编译内核和 `shared_ptr<const NativeResources>`。加载器读取模块声明的 `NATIVE_RUNTIME_ABI=1`，每次加载调用 `_create_runtime()`；返回对象的绑定方法由 `RuntimeFunctions` 闭包持有，生命周期跟随模型而非模块退出事件。旧模块未声明此 ABI 时仍使用原入口，不增加旧产物的加载前提。wrapper 模板本身进入既有 native 实现指纹，修改后不会命中旧 native 构建身份。
+
+每个 `NativeRuntime` 拥有五个入口的 `CasadiFnContext`、batch worker 池及一个实例锁。`arg/res` 包含生成子函数使用的指针工作区，必须与 `iw/w` 一样按 `*_work()` 的尺寸配置。OpenMP team 显式使用该池的 worker 数量，不修改调用线程的默认 OpenMP 线程设置；两个实例的 team 中相同 tid 不共享存储。内存 checkout/refcount 的生命周期操作使用模块级短锁，计算不持有此锁；工作区和已取得的 memory slot 由 RAII 释放，初始化失败也回收已取得的资源。
+
+wrapper 持有 GIL 完成输入 buffer 获取和输出数组分配，然后在局部 `gil_scoped_release` 内等待实例锁并执行纯 C/OpenMP。离开作用域先释放实例锁，再恢复 GIL，最后构造返回对象。不可直接给整个绑定添加释放 GIL 的 call_guard，因为数组申请、buffer 请求和 Python 返回值构造仍需 GIL。等待实例锁时持有 GIL 会与正在结束计算的线程形成死锁。
+
+扩展原有模块级数值入口保留，绑定一个明确拥有的默认 runtime；模型加载则创建自己的 runtime。只读资源只初始化一次，不在创建新实例时重复解压。新 runtime 不使有全局可变状态的自定义算子自动可重入。
+
+`tests/core/test_native_concurrency.py` 使用实际 wrapper 加同步 C++ 核探针：不同实例必须同时进入计算区，同实例跨入口峰值只允许一个调用（batch 按 worker 数计）。测试没有用线程池启动成功或耗时阈值代替重叠证据；另外从相同真实产物多次加载，检查上下文身份、数值、返回值与销毁隔离。`benchmarks/compilation/native_concurrency.py` 在真实生成的 float64 正弦组合核上交错测量等总调用数的串行、同实例线程和独立实例线程，保留原始系列；编译与预热不计入热调用。
+
+2026-11-01 的 Linux x86_64、Release、float64 合成核使用 8,192 个元素和 24 层正弦组合；每组共 200 次 Python/native 调用，先每实例预热 100 次，七轮按正反顺序交错。串行、同实例双线程、独立实例双线程的中位数分别为 117.95、122.08、59.08 ms。线程池在计时前创建，编译与预热不计入；主机非独占，最终测量期间本会话未运行其他验证。该结果包含 Python 调用、数组准备与返回值处理，不是纯 C 时序。它说明独立实例对该计算密集型核实现并行，不代表任意模型都有两倍收益。原始系列在 `benchmarks/compilation/2026-11-01-native-concurrency.json`；初次观测另存 `2026-11-01-native-concurrency-initial.json`，初次观测可能与收尾回归重叠，不用于最终对照。
+
 ## 合成规模测量
 
 ### 一维直接查表与静态预排

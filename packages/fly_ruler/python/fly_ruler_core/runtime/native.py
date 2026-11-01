@@ -24,8 +24,7 @@ from .functions import (
 from .model import ModelDescription
 
 
-class _NativeModule(Protocol):
-    def _initialize_resources(self, path: str) -> None: ...
+class _NativeFunctions(Protocol):
     def continuous_fn(
         self, t: NumpyArray, x: NumpyArray, xd: NumpyArray, u: NumpyArray, p: NumpyArray
     ) -> tuple[NumpyArray, NumpyArray, NumpyArray, NumpyArray]: ...
@@ -51,6 +50,14 @@ class _NativeModule(Protocol):
         p: NumpyArray,
         duration: NumpyArray,
     ) -> NumpyArray: ...
+
+
+class _NativeModule(_NativeFunctions, Protocol):
+    def _initialize_resources(self, path: str) -> None: ...
+
+
+class _NativeRuntimeFactory(Protocol):
+    def _create_runtime(self) -> _NativeFunctions: ...
 
 
 def load_native_functions(
@@ -92,10 +99,10 @@ def load_native_functions(
             sys.modules.pop(module_name, None)
             path_failure(error, stage="load_native_module", destination=path)
             raise
-        native = cast(_NativeModule, module)
+        extension = cast(_NativeModule, module)
         if resource_abi == 1:
             try:
-                native._initialize_resources(
+                extension._initialize_resources(
                     "" if resource_path is None else str(resource_path)
                 )
             except (RuntimeError, ValueError, OSError) as error:
@@ -106,7 +113,15 @@ def load_native_functions(
                     destination=resource_path if resource_path is not None else path,
                 )
                 raise
-    native = cast(_NativeModule, module)
+    native = cast(_NativeFunctions, module)
+
+    # Old artifacts retain their module-level ABI. New wrappers create an
+    # independent execution context for every loaded model, sharing constants.
+    runtime_abi = module.__dict__.get("NATIVE_RUNTIME_ABI", 0)
+    if runtime_abi == 1:
+        native = cast(_NativeRuntimeFactory, module)._create_runtime()
+    elif runtime_abi != 0:
+        raise ValueError(f"Unsupported native runtime ABI: {runtime_abi}")
 
     dimensions = description.spaces
     n_x = dimensions["x"].total_size
