@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """统一管理 FlyRuler core/std 与 Graph、Plot 的发布版本。
 
-版本散落在 Python 包元数据、Rust crate、两个锁文件、Graph/Plot 的 package.json、
-deno.jsonc、运行时配置、version.json 以及安装示例里。本脚本把它们的读写收在一处：
+版本散落在 Python 包元数据、Rust crate、两个锁文件、Graph 的 package.json、
+Plot 的前端与 Deno 配置、version.json 以及安装示例里。本脚本把它们的读写收在一处：
 
 - ``show`` 只读盘点每个来源的当前取值，并列出 CI 与前端声明的工具版本；
 - ``check`` 校验所有来源一致，发布流水线可用 ``--expect`` 对照 tag 名称；
@@ -152,13 +152,6 @@ def sources() -> list[Source]:
         ),
         Source("uv.lock", REPO / "uv.lock", "uv_lock", package="fly-ruler"),
         Source("graph/package.json", ROOT / "graph" / "package.json", "json"),
-        Source("graph/deno.jsonc", ROOT / "graph" / "deno.jsonc", "jsonc"),
-        Source(
-            "graph/deno.runtime.jsonc",
-            ROOT / "graph" / "deno.runtime.jsonc",
-            "jsonc",
-        ),
-        Source("graph/version.json", ROOT / "graph" / "version.json", "json"),
         Source("plot/package.json", ROOT / "plot" / "package.json", "json"),
         Source("plot/deno.jsonc", ROOT / "plot" / "deno.jsonc", "jsonc"),
         Source(
@@ -167,17 +160,7 @@ def sources() -> list[Source]:
             "jsonc",
         ),
         Source("plot/version.json", ROOT / "plot" / "version.json", "json"),
-        Source("graph/README.md", ROOT / "graph" / "README.md", "readme"),
         Source("plot/README.md", ROOT / "plot" / "README.md", "readme"),
-        Source("studio/package.json", ROOT / "studio" / "package.json", "json"),
-        Source("studio/deno.jsonc", ROOT / "studio" / "deno.jsonc", "jsonc"),
-        Source(
-            "studio/deno.runtime.jsonc",
-            ROOT / "studio" / "deno.runtime.jsonc",
-            "jsonc",
-        ),
-        Source("studio/version.json", ROOT / "studio" / "version.json", "json"),
-        Source("studio/README.md", ROOT / "studio" / "README.md", "readme"),
     ]
 
 
@@ -247,7 +230,6 @@ def tool_versions() -> list[tuple[str, str, str]]:
     for tool, path in (
         ("pnpm（Graph）", ROOT / "graph" / "package.json"),
         ("pnpm（Plot）", ROOT / "plot" / "package.json"),
-        ("pnpm（Studio）", ROOT / "studio" / "package.json"),
     ):
         if not path.exists():
             continue
@@ -297,11 +279,8 @@ def run_show(as_json: bool = False) -> int:
     consistent = len(read_values) == 1
     locks = (
         "graph/pnpm-lock.yaml",
-        "graph/deno.lock",
         "plot/pnpm-lock.yaml",
         "plot/deno.lock",
-        "studio/pnpm-lock.yaml",
-        "studio/deno.lock",
     )
     tools = tool_versions()
     if as_json:
@@ -399,7 +378,7 @@ def run_set(version: str, *, dry_run: bool, locks: bool, docs: bool) -> int:
     if not locks:
         skipped |= {"rust/Cargo.lock", "uv.lock"}
     if not docs:
-        skipped |= {"graph/README.md", "plot/README.md", "studio/README.md"}
+        skipped |= {"plot/README.md"}
     pending: list[tuple[Source, str]] = []
     for source in sources():
         if source.label in skipped:
@@ -431,7 +410,6 @@ def run_set(version: str, *, dry_run: bool, locks: bool, docs: bool) -> int:
     print("  uv lock")
     print("  cd graph && pnpm install --lockfile-only")
     print("  cd plot && pnpm install --lockfile-only")
-    print("  cd studio && pnpm install --lockfile-only")
     return 0
 
 

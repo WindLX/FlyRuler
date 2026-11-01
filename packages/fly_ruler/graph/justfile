@@ -1,76 +1,43 @@
 set shell := ["bash", "-lc"]
 
-# 显示本工具的命令及中文说明。
 default:
     @just --list
 
-# 安装前端开发依赖；构建时另用冻结锁文件确保一致。
+# 安装冻结锁文件的前端开发依赖。
 setup:
-    pnpm install
+    pnpm install --frozen-lockfile
 
-# 格式化前端、服务端和测试源码。
+# 格式化前端和测试。
 fmt:
     pnpm format
-    deno fmt server tests
 
-# 检查前端格式、lint、Vue 类型及 Deno 服务端类型。
+# 检查前端格式、lint 和 TypeScript。
 check:
     pnpm format:check
     pnpm lint
     pnpm exec vue-tsc -b
-    deno fmt --check server tests
-    deno task lint
-    deno check server/cli.ts
 
-# 运行服务端 artifact 与 HTTP API 回归，不启动常驻服务。
+# Node/Vitest 前端行为回归；Python 服务由 std 测试覆盖。
 test:
-    deno task test
+    pnpm test
 
-# 需要 pnpm 和 Deno；只从临时 staging 收录运行文件及前端，退出后清理。
-# 构建当前平台独立程序 bin/fr-graph（Windows 为 .exe），不构建 Python wheel。
+# 构建网页并干净替换 Python 包资源，不构建独立二进制。
 build:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd "{{justfile_directory()}}"
-    TOOL_DIR=$PWD
-    APP=fr-graph
-    case "$(uname -s):$(uname -m)" in
-        Linux:x86_64|Linux:amd64) EXECUTABLE=$APP ;;
-        Linux:aarch64|Linux:arm64) EXECUTABLE=$APP ;;
-        Darwin:x86_64|Darwin:amd64) EXECUTABLE=$APP ;;
-        Darwin:arm64|Darwin:aarch64) EXECUTABLE=$APP ;;
-        MINGW*:x86_64|MSYS*:x86_64|CYGWIN*:x86_64) EXECUTABLE=$APP.exe ;;
-        *) printf 'unsupported build host: %s %s\n' "$(uname -s)" "$(uname -m)" >&2; exit 2 ;;
-    esac
-    mkdir -p "$TOOL_DIR/bin"
-    rm -f "$TOOL_DIR/bin/fr-graph" "$TOOL_DIR/bin/fr-graph.exe"
     pnpm install --frozen-lockfile
     pnpm build
-    STAGE=$(mktemp -d "${TMPDIR:-/tmp}/fly-ruler-graph-build.XXXXXX")
-    TEMP_BINARY=$TOOL_DIR/bin/.tmp.$$.$EXECUTABLE
-    trap 'rm -rf "$STAGE"; rm -f "$TEMP_BINARY"' EXIT
-    RUNTIME=$STAGE/runtime
-    mkdir -p "$RUNTIME"
-    cp -R server dist "$RUNTIME/"
-    cp deno.runtime.jsonc "$RUNTIME/deno.jsonc"
-    cp deno.runtime.lock "$RUNTIME/deno.lock"
-    cp version.json "$RUNTIME/version.json"
-    cd "$RUNTIME"
-    deno compile --config deno.jsonc --lock deno.lock --frozen-lockfile --include dist/ --self-extracting --allow-read --allow-net -o "$TEMP_BINARY" server/cli.ts
-    mv -f "$TEMP_BINARY" "$TOOL_DIR/bin/$EXECUTABLE"
+    python3 ../scripts/prepare_graph.py
 
-
-# 启动 Deno API 开发服务；参数直接传给 CLI，例如 serve --artifact DIR。
+# 启动 Python Graph 后端；例如 serve --artifact DIR。
 dev-server *ARGS:
-    deno task dev {{ARGS}}
+    uv run --project ../../.. --no-sync fr-graph {{ARGS}}
 
-# 启动前端热更新服务；另一个终端运行 dev-server。
+# 启动前端热更新服务，API 代理到 Python 服务的 18001 端口。
 dev-web:
     pnpm dev
 
-# 浏览器回归：先用 pnpm exec playwright install chromium 准备浏览器。
-test-browser:
+# 浏览器交互回归。
+test-browser: build
     pnpm test:browser
 
-# 提交前执行静态检查、回归和完整工具构建，不上传产物。
+# 前端交付门禁，不发布或推送。
 pre-commit: check test build test-browser

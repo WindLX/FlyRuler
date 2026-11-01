@@ -430,6 +430,32 @@ def main() -> None:
                 "One or more packaged Python codegen templates are missing or empty"
             )
         evidence["templates"] = len(templates)
+    if args.mode == "basic":
+        import re
+        from urllib.request import urlopen
+
+        from fly_ruler_std.runtime import graph
+
+        # 在全新安装环境中读取包内网页，不能依赖源码工作目录或Node/Deno。
+        with graph.start(model, open_browser=False) as server:
+            with urlopen(server.url + "/api/system", timeout=5) as result:
+                topology = json.load(result)
+            with urlopen(server.url, timeout=5) as result:
+                homepage = result.read().decode()
+            script = re.search(r'src="([^" ]+\.js)"', homepage)
+            if script is None or topology["name"] != model.description.name:
+                raise AssertionError(
+                    "Installed Graph did not expose the model and web assets"
+                )
+            with urlopen(server.url + script.group(1), timeout=5) as result:
+                if result.status != 200 or not result.read():
+                    raise AssertionError("Installed Graph JavaScript is missing")
+        subprocess.run(["fr-graph", "--help"], check=True, capture_output=True)
+        evidence["graph"] = {
+            "model": topology["name"],
+            "packaged_web": True,
+            "cli": True,
+        }
     if args.mode == "all":
         from fly_ruler_std.libs.linear_system import (
             controllable_canonical_form,

@@ -49,7 +49,7 @@ FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与�
 
 <<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#compile
 
-`cache_policy="rebuild"` 让每次运行都重新生成产物，避免旧缓存掩盖声明改动；日常迭代可以用默认的 `"reuse"`。编译结果的 `model.artifact` 保存拓扑与代码，Graph 靠它浏览模型结构。参数含义与可选值见[编译与后端](concepts/compilation.md)。
+`cache_policy="rebuild"` 让每次运行都重新生成产物，避免旧缓存掩盖声明改动；日常迭代可以用默认的 `"reuse"`。Graph 可直接读取编译模型的 `model.inspect.system_ir`；持久化来源由 `model.artifact` 描述，无缓存模型也能直接查看。参数含义与可选值见[编译与后端](concepts/compilation.md)。
 
 ## 第四步：构造初值与输入
 
@@ -120,14 +120,14 @@ Parquet 只存数值，metadata 说明模型与记录设置，两者要一起移
 
 ## 用 Graph 与 Plot 查看
 
-两个工具按[二进制安装说明](installation.md#安装两个图工具)装好后，直接从主仓根目录启动：
+Graph 随 Python 包安装，Plot 按[安装说明](installation.md#graph-与-plot)单独安装。从主仓根目录打开本次产物和记录：
 
 ```bash
-fr-graph serve --artifact results/hybrid_recording/numpy/artifacts --port 8001
+uv run fr-graph serve --artifact results/hybrid_recording/numpy/artifacts --port 8001
 fr-plot serve --data-dir results/hybrid_recording/numpy/recording --port 8002
 ```
 
-改工具源码时在 `packages/fly_ruler/graph` 与 `packages/fly_ruler/plot` 下执行 `just build`，再直接运行 `bin/` 下构建出的程序。
+在 Python 脚本里已有 `model` 时，也可以直接 `from fly_ruler_std.runtime import graph`，再调用 `graph.serve(model)`。Graph 源码开发先在其前端目录执行 `just build` 准备网页，再启动 Python CLI；Plot 的构建仍输出 `bin/` 下的独立程序。
 
 Graph 读取 artifact 并按 manifest 找到真实系统产物，用它可以检查 `Root`、`plant`、输入连接和导出输出；Plot 读取 recording 目录里的 Parquet，选 `hybrid_recording.parquet` 就能画出 `x`、`xd`、`position`、`sample_sum` 与 `time` 的关系。两个工具都是只读的：换后端只需换目录。
 

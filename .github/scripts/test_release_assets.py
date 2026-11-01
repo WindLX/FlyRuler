@@ -47,12 +47,9 @@ class ReleaseAssetTests(unittest.TestCase):
             )
             self.assertEqual(
                 sorted(path.name for path in (root / "dist").iterdir()),
-                [
-                    f"fr-{tool}-{platform}{archive_extension}"
-                    for tool in ("graph", "plot")
-                ],
+                [f"fr-{tool}-{platform}{archive_extension}" for tool in ("plot",)],
             )
-            for tool in ("graph", "plot"):
+            for tool in ("plot",):
                 path = root / f"dist/fr-{tool}-{platform}{archive_extension}"
                 if windows:
                     with zipfile.ZipFile(path) as archive:
@@ -64,6 +61,37 @@ class ReleaseAssetTests(unittest.TestCase):
                     sorted(members),
                     [f"fr-{tool}/LICENSE", f"fr-{tool}/fr-{tool}{binary_extension}"],
                 )
+
+    def test_python_distributions_consume_shared_graph_assets(self) -> None:
+        workflow = (
+            Path(__file__).resolve().parents[1] / "workflows/build-wheels.yml"
+        ).read_text()
+        self.assertIn("  graph-assets:", workflow)
+        for job, following in (
+            ("python-wheel", "python-sdist"),
+            ("python-sdist", "tool-bundles"),
+        ):
+            section = workflow.split(f"  {job}:\n", 1)[1].split(f"  {following}:\n", 1)[
+                0
+            ]
+            self.assertIn("needs: [workspace, version, graph-assets]", section)
+            self.assertIn("name: graph-web-assets", section)
+            self.assertIn("runtime/graph/_static/", section)
+        self.assertNotIn("Build Graph binary", workflow)
+
+    def test_graph_branch_ci_builds_web_without_deno(self) -> None:
+        workflow = (
+            Path(__file__).resolve().parents[1] / "workflows/check-workspace.yml"
+        ).read_text()
+        graph_branch = (
+            workflow.split('if [ "$tool" = plot ]; then', 1)[1]
+            .split("              else\n", 1)[1]
+            .split("              fi", 1)[0]
+        )
+        self.assertIn("pnpm test", graph_branch)
+        self.assertIn("pnpm build", graph_branch)
+        self.assertIn("python3 ../scripts/prepare_graph.py", graph_branch)
+        self.assertNotIn("deno", graph_branch)
 
 
 if __name__ == "__main__":

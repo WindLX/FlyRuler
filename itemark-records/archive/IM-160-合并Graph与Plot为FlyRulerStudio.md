@@ -6,6 +6,7 @@ title: 合并Graph与Plot为FlyRulerStudio
 status: done
 completion_note: 已保存实验性 Studio 工作台代码、独立构建和验证入口；按用户要求撤回根 README、CI 和正式文档的 Studio 入口迁移，Graph/Plot 仍独立。
 completion_evidence: packages/fly_ruler/studio；packages/fly_ruler/tests/tools/test_installers.py；本轮 Studio just pre-commit 完整通过：56 项前端、33 项 Deno、1 项 Python、4 项二进制、3 项浏览器回归。
+dropped: true
 ---
 
 ## 目标
@@ -29,5 +30,6 @@ completion_evidence: packages/fly_ruler/studio；packages/fly_ruler/tests/tools/
 - 2026-10-12：最终实现：一套Studio前后端，Dockview文档停靠、GridStack预设和真实缩放；多根发现、校验快照与单向精确追溯；独立脚本页和显式保存；工作区/旧快照导入/资源重新定位/Matplotlib全量导出。验收：55项Vue、33项Deno、1项Python导出、31项安装器、4项独立二进制与3条真实浏览器流程通过；toolkit/docs/版本/CI门禁通过，文档19项单测与20个教学示例通过。浏览器补充确认模型端口可读尺寸、保存视口精确恢复、GUI导出可点击及删除数据重新定位。
 - 2026-10-12：交付追加：绘图页的数据源选择指令带文档身份，面板重新挂载不会被其它图页最后选中的数据源覆盖；新增隔离回归通过，前端总计56项。最终重新构建后的三个二进制哈希一致，真实浏览器3条与独立二进制4项再次通过。
 2026-10-12：用户要求本轮提交 Studio 代码，但撤回根 README、CI 与正式文档中的入口迁移；已备份并撤回这些迁移。ROS2 不纳入本次提交。
+- 2026-11-01：废弃（用户决定退役Studio；实现及分支删除，保留本记录作为历史，不再表示当前架构。Graph迁入std见IM-232。）
 
 ## 历史进展

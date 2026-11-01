@@ -1,6 +1,6 @@
 # 安装
 
-FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 `fly_ruler_std`。在项目里用它，从 PyPI 安装；要跟着本手册跑示例、改源码或做贡献，从源码工作区安装；`fr-graph` 与 `fr-plot` 两个图工具是独立二进制，从 GitHub Release 下载后解压安装。
+FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 `fly_ruler_std`。在项目里用它，从 PyPI 安装；要跟着本手册跑示例、改源码或做贡献，从源码工作区安装；Graph 网页与 `fr-graph` Python CLI 随 wheel 安装；`fr-plot` 是独立二进制，从 GitHub Release 下载后解压安装。
 
 ## 选哪条路径
 
@@ -8,12 +8,12 @@ FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 
 | --- | --- |
 | 在项目里 `import fly_ruler_core`、`fly_ruler_std` | 下面的《从 PyPI 安装》 |
 | 跟着本手册跑示例、改源码、做贡献 | 下面的《从源码工作区安装》 |
-| 只想用 `fr-graph` 看模型拓扑、用 `fr-plot` 画曲线 | [graph](components/graph.md) 与 [plot](components/plot.md) 里的二进制安装说明 |
-| 用 Windows | Python 包有 wheel；两个图工具从 Release 下载 ZIP 解压 |
+| 只想用 `fr-graph` 看模型拓扑、用 `fr-plot` 画曲线 | [graph](components/graph.md) 与 [plot](components/plot.md) 里的安装说明 |
+| 用 Windows | Python 包及 Graph 使用 wheel；Plot 从 Release 下载 ZIP 解压 |
 
 ## 平台
 
-| 平台                | Python 包            | 两个图工具           |
+| 平台                | Python 包            | Plot 独立工具        |
 | ------------------- | -------------------- | -------------------- |
 | Linux x86_64        | 官方验证             | 官方验证             |
 | Linux arm64         | 由 CI 构建，尚未实测 | 由 CI 构建，尚未实测 |
@@ -78,7 +78,7 @@ just setup jax
 | [uv](https://docs.astral.sh/uv/) | 建立虚拟环境、解析依赖并调用 `uv run` | 最新稳定版 |
 | Rust 工具链 | 用 Maturin 编译 `fly_ruler_core._core` 扩展模块 | 稳定版 |
 | [just](https://just.systems/) | 执行仓库里的标准命令 | 最新稳定版 |
-| pnpm、Node、Deno | 只在你从源码构建 `fr-graph` 与 `fr-plot` 前端时需要 | Node 20+ |
+| pnpm、Node、Deno | Graph 前端开发及包含 Graph 的完整源码测试需要 Node/pnpm；Plot 构建另需 Deno | Node 20+ |
 
 命令以根 `justfile` 为准，随时用 `just --list` 查看当前可用入口。
 
@@ -109,24 +109,19 @@ uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py 
 
 三个后端各打印一行 artifact 路径和一行 recording 目录即表示安装成功。包内完整示例回归使用 `cd packages/fly_ruler && just test-examples`；独立运行时显式给 `--output` 可保留 Graph/Plot 使用的数据。
 
-## 安装两个图工具
+## Graph 与 Plot
 
-`fr-graph` 与 `fr-plot` 从 GitHub Release 独立分发，不随 Python wheel 安装，也不附带安装脚本。以下以 Linux x86_64 为例；私有仓库需先用 `gh auth login` 登录有仓库权限的账号：
+Graph 的网页和 CLI 已包含在 Python wheel 中，在项目里运行：
 
 ```bash
-gh release download --repo WindLX/FlyRuler --pattern 'fr-*-linux-x86_64.tar.gz'
-tar -xzf fr-graph-linux-x86_64.tar.gz
-tar -xzf fr-plot-linux-x86_64.tar.gz
-install -Dm755 fr-graph/fr-graph ~/.local/bin/fr-graph
-install -Dm755 fr-plot/fr-plot ~/.local/bin/fr-plot
+uv run fr-graph serve --artifact build/flyruler
 ```
 
-确保 `~/.local/bin` 在 PATH 中。Windows 下载对应 ZIP，解压后把程序目录加入 PATH；其他平台以目标 Release 的实际附件为准。完整用法见 [graph](components/graph.md) 与 [plot](components/plot.md)。只有改工具源码时才需要从源码构建，分别在 `packages/fly_ruler/graph` 与 `packages/fly_ruler/plot` 下执行 `just build`。
+直接传入编译模型的 Python 用法见 [Graph](components/graph.md)。源码开发先在 `packages/fly_ruler/graph` 执行 `just build` 准备网页资源；正式 wheel 与 sdist 自带网页。
 
-想把自己仓库里的源码直接装上，用源码树内安装脚本的 `--source DIR`（`DIR` 指仓库根、包目录或工具目录），它优先使用已构建的 `bin/`，缺失时执行 `just build`；加 `--no-build` 就要求二进制已经构建好，缺失即报错：
+Plot 从 GitHub Release 独立分发，安装方式见 [Plot](components/plot.md)。源码安装仍使用 Plot 自己的脚本：
 
 ```bash
-sh packages/fly_ruler/graph/scripts/install.sh --source /path/to/FlyRuler
 sh packages/fly_ruler/plot/scripts/install.sh --source /path/to/FlyRuler --no-build
 ```
 

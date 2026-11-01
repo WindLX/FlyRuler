@@ -1,6 +1,6 @@
 # 记录与回读
 
-对应主题：`std.recording`。对应示例：`packages/fly_ruler/examples/std/record.py`（同步、批量、异步三种写法与 `Loader` 回读；批量写出的记录可直接交给 Graph / Plot）。
+对应主题：`std.recording`。对应示例：`packages/fly_ruler/examples/std/record.py`（同步、批量、异步三种写法与 `Loader` 回读；批量写出的记录可直接交给 Plot）。
 
 记录的基本单位是一次采样：哪一步、什么时间、`x`/`y`/`u`/`p`/`effects` 各是什么。`Recorder` 按编译后的布局把数组解释成完整路径，落盘成 Parquet 加一份元数据；`Loader` 需要同一个模型，才能把列还原回路径。
 
@@ -53,15 +53,15 @@ loader = Loader("results/batch", filename="batch_data", model=batch_model)
 
 可取的内容包括 `batches`、`total_records`、`time_range`、`columns`、`timestamp`、`save_timestamp`、`compiled_model_info`、`metadata`，以及 `dataframe` 与 `get_dataframe(batch_id=...)`。列名是 `类别:布局名称[分量]`，例如 `x:plant.state[0]`，布局名称可能是模型路径的简写——同一个模型里重复的局部名靠完整路径区分，所以 `Loader` 必须拿到生成数据时的那个模型。
 
-## 把数据交给 Graph 与 Plot
+## 把数据交给 Plot
 
-`fr-graph` 与 `fr-plot` 直接读这种记录目录：Parquet 与同 stem 的 `_metadata.json` 保持成对，Plot 可递归发现目录中的记录，批量写出的记录不需要转换就能打开。`record.py` 的批量写法落盘为 `batch_data.parquet` 与 `batch_data_metadata.json`：
+`fr-plot` 直接读这种记录目录：Parquet 与同 stem 的 `_metadata.json` 保持成对，Plot 可递归发现目录中的记录，批量写出的记录不需要转换就能打开。`record.py` 的批量写法落盘为 `batch_data.parquet` 与 `batch_data_metadata.json`：
 
 ```bash
 fr-plot serve --data-dir <记录目录>
 ```
 
-两个工具的安装与用法见 [Graph](/guide/components/graph) 与 [Plot](/guide/components/plot)；记录目录的通用约定见[记录与回读](/guide/runtime/recording)。需要直接分析或集成文件时，参阅开发者手册的[记录器与 Parquet 布局](/dev/components/std/08-runtime-record)，其中详细说明行列结构、batch、矩阵分量和 JSON 元数据。
+Plot 的安装与用法见 [Plot](/guide/components/plot)；模型拓扑查看见 [Graph](/guide/components/graph)；记录目录的通用约定见[记录与回读](/guide/runtime/recording)。需要直接分析或集成文件时，参阅开发者手册的[记录器与 Parquet 布局](/dev/components/std/08-runtime-record)，其中详细说明行列结构、batch、矩阵分量和 JSON 元数据。
 
 ## 边界与常见坑
 
@@ -79,5 +79,5 @@ fr-plot serve --data-dir <记录目录>
 
 - [记录与回读](/api/std/runtime/record/index)：`Recorder`、`AsyncRecorder`、`Loader`、`RecordSample`
 - [记录与回读](/guide/runtime/recording)：列名解析、批量与异步的通用约定
-- [Graph](/guide/components/graph)与[Plot](/guide/components/plot)：直接加载记录目录的两个工具
+- [Plot](/guide/components/plot)：加载记录目录；[Graph](/guide/components/graph)：查看模型拓扑
 - [运行与变量视图](/guide/components/core/04-run)：`model.to_numpy(...)` 与完整路径

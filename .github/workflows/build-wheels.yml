@@ -64,11 +64,40 @@ jobs:
         run: |
           python3 packages/fly_ruler/scripts/version.py check --expect "${RELEASE_VERSION}"
 
-  python-wheel:
+  graph-assets:
     needs: [workspace, version]
+    if: ${{ !cancelled() && always() && needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && inputs.version || github.sha }}
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "26.10.0"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "12.8.1"
+      - name: Build Graph web assets for all Python distributions
+        run: |
+          cd packages/fly_ruler/graph
+          pnpm install --frozen-lockfile
+          pnpm build
+          python3 ../scripts/prepare_graph.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: graph-web-assets
+          path: packages/fly_ruler/python/fly_ruler_std/runtime/graph/_static/
+          if-no-files-found: error
+          retention-days: 7
+
+  python-wheel:
+    needs: [workspace, version, graph-assets]
     # always() 必须显式写出：被 needs 的作业一旦 skipped，依赖作业会连带 skipped。
     # !cancelled() 保证取消工作流时不再启动新作业。
-    if: ${{ !cancelled() && always() && needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
+    if: ${{ !cancelled() && always() && needs.version.result == 'success' && needs.graph-assets.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
     defaults:
       run:
         shell: bash
@@ -104,6 +133,10 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && inputs.version || github.sha }}
           submodules: false
           persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: graph-web-assets
+          path: packages/fly_ruler/python/fly_ruler_std/runtime/graph/_static/
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -154,10 +187,10 @@ jobs:
           retention-days: 7
 
   python-sdist:
-    needs: [workspace, version]
+    needs: [workspace, version, graph-assets]
     # always() 必须显式写出：被 needs 的作业一旦 skipped，依赖作业会连带 skipped。
     # !cancelled() 保证取消工作流时不再启动新作业。
-    if: ${{ !cancelled() && always() && needs.version.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
+    if: ${{ !cancelled() && always() && needs.version.result == 'success' && needs.graph-assets.result == 'success' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -165,6 +198,10 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && inputs.version || github.sha }}
           submodules: false
           persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: graph-web-assets
+          path: packages/fly_ruler/python/fly_ruler_std/runtime/graph/_static/
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -225,7 +262,7 @@ jobs:
           node-version: "26.10.0"
       - uses: pnpm/action-setup@v4
         with:
-          version: "12.8.1"
+          version: "11.0.9"
       - uses: denoland/setup-deno@v2
         with:
           deno-version: "2.9.7"
@@ -239,15 +276,6 @@ jobs:
           rustup toolchain install 1.97.1 --profile minimal
           rustup default 1.97.1
           if ! command -v just >/dev/null; then cargo install just --locked --version 1.58.0; fi
-      - name: Build Graph binary
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
-        run: |
-          pnpm --version
-          just --justfile packages/fly_ruler/graph/justfile --working-directory packages/fly_ruler/graph build
-      - uses: pnpm/action-setup@v4
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
-        with:
-          version: "11.0.9"
       - name: Build Plot binary
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         run: |
@@ -274,7 +302,7 @@ jobs:
           windows = os.name == "nt"
           extension = ".exe" if windows else ""
           archive_extension = ".zip" if windows else ".tar.gz"
-          for tool in ("graph", "plot"):
+          for tool in ("plot",):
               name = f"fr-{tool}"
               bundle = staging / name
               bundle.mkdir()

@@ -48,12 +48,16 @@ uv add fly-ruler
 | --- | --- |
 | [标准块与配置](/guide/components/std/01-blocks) | 连续、离散、作动器与物理块的配置项与连接方式 |
 | [循环与调度](/guide/components/std/02-loops) | `SyncLoop` 与 `AsyncRealtimeLoop` 的任务排序、超限策略与统计 |
-| [记录与回读](/guide/components/std/03-record) | `Recorder` / `AsyncRecorder` / `Loader`，以及把数据交给 Graph 与 Plot |
+| [记录与回读](/guide/components/std/03-record) | `Recorder` / `AsyncRecorder` / `Loader`，以及把数据交给 Plot |
 | [物理与数学](/guide/components/std/04-physics) | 六自由度刚体、重力、地面、风与大气 |
 | [线性系统工具](/guide/components/std/05-linear) | 可控可观性、LQR、极点配置、连续离散转换 |
 | [配平与线性化](/guide/components/std/06-analysis) | 工作点求解、A/B/C/D 线性化结果与坐标导航转换 |
 | [编译模型的环境接口](/guide/components/std/08-env) | 从 NumPy 单环境到 JAX 与 native 批量环境的 `reset` / `step` 用法 |
 | [排障](/guide/components/std/07-troubleshooting) | 常见报错与检查顺序 |
+
+## 模型拓扑查看
+
+`from fly_ruler_std.runtime import graph` 提供编译模型与磁盘产物的只读拓扑网页。用法见 [Graph](/guide/components/graph)，Python 参考见 [Graph API](/api/std/runtime/graph/index)。
 
 ## 相关页面
 

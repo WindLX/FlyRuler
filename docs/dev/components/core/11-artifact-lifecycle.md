@@ -57,6 +57,10 @@ Store 的文件角色枚举标明文件语义，而不是仅凭文件名猜测�
 
 `PayloadRegistry` 把小载荷内联在规范 JSON，把超过阈值的数组外置为安全的资产键引用；路径清理后载荷以 `.npz` 保存，加载使用 `allow_pickle=False`。Rust plan 只保留 payload 引用元数据，数组仍由 Python 保存和恢复。系统 artifact 已存在时 publish 复用其压缩资产，不重复收集/压缩，这是跨后端或积分设置复用缓存的热路径不变量。
 
+## 只读取拓扑
+
+`fly_ruler_core.artifacts.read_topology(path)` 接受明确的当前格式产物目录或清单，与完整加载共用清单版本和结构规则；沿依赖定位唯一系统拓扑，只读取并校验该文件，不打开独立数值资产、计划、生成源码或 native 模块。Graph 的构建目录自动发现位于 std，模型对象则直接提供内存检查视图。完整运行产物加载仍执行全部文件与依赖校验，不因拓扑查看而放宽。
+
 ## 编译、并发发布与 cache_policy
 
 Compiler 先用 SystemIR 算 system/plan key，在 plan 锁内复查、构建并发布缺失计划，然后从 plan 的活调用建立绑定快照与 program key。不同 backend 共用已发布的 plan；program 锁只协调该后端产物。命中时跳过 Rust 计划构建，仍按所选 program 键恢复相应 backend。`cache_policy` 决定是否复用、重建或只读：`reuse` 使用命中项并在缺失时构建，`rebuild` 不复用现有 program/native 项，`readonly` 仅允许命中且 miss 时抛出 `FileNotFoundError`，`off` 不持久化 artifact 但模型仍可正常执行、provenance key 为空。检查 `CompilationReport` 的 `cache_hit`、各阶段目录和进度事件可判断实际走过的路径。

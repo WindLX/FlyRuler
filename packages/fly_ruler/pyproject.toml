@@ -18,9 +18,14 @@ dependencies = [
     "rich>=15.0.0",
     "scipy>=1.18.1",
     "typer>=0.27.2",
+    "starlette>=0.47",
+    "uvicorn>=0.35",
     "tree-sitter>=0.25.2,<0.26",
     "tree-sitter-c>=0.24",
 ]
+
+[project.scripts]
+fr-graph = "fly_ruler_std.runtime.graph.cli:app"
 
 [project.urls]
 Source = "https://github.com/WindLX/FlyRuler"
@@ -35,7 +40,8 @@ all = ["jax>=0.11.2", "torch>=2.6"]
 
 [build-system]
 requires = ["maturin>=1.15.0,<2.0"]
-build-backend = "maturin"
+build-backend = "build_backend"
+backend-path = ["."]
 
 [tool.maturin]
 manifest-path = "rust/Cargo.toml"
@@ -45,7 +51,6 @@ python-packages = ["fly_ruler_core", "fly_ruler_std"]
 exclude = [
     "graph/**",
     "plot/**",
-    "studio/**",
     "scripts/**",
     "tests/**",
     "examples/**",
@@ -57,11 +62,13 @@ exclude = [
     "**/*.pyc",
 ]
 include = [
+    { path = "build_backend.py", format = "sdist" },
     "python/fly_ruler_core/**/*.jinja2",
     "python/fly_ruler_core/codegen/casadi/templates/native_resources/**",
     "python/**/*.pyi",
     "python/fly_ruler_core/py.typed",
     "python/fly_ruler_std/py.typed",
+    "python/fly_ruler_std/runtime/graph/_static/**/*",
 ]
 
 [tool.uv]

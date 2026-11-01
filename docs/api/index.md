@@ -19,7 +19,7 @@ cd docs && just api
 | 包 | 页面 | 内容 |
 | --- | --- | --- |
 | `fly_ruler_core` | [核心](./core/) | 声明函数与符号操作、编译器、后端、变量视图、编译产物、JAX 运行时配置 |
-| `fly_ruler_std` | [标准库](./std/) | 标准 Block、工程函数、线性系统工具、记录与回读、仿真循环、配平与线性化 |
+| `fly_ruler_std` | [标准库](./std/) | 标准 Block、工程函数、线性系统工具、记录与回读、仿真循环、配平与线性化、Graph 拓扑查看 |
 | `fr_quad` | [quad](./quad/) | 四旋翼模型的块、参数与配平入口 |
 | `fr_gtm` | [gtm](./gtm/) | 运输机模型的块、参数与激励入口 |
 | `fr_f16` | [f16](./f16/) | F-16 模型的块、气动查表与参数 |
@@ -27,7 +27,7 @@ cd docs && just api
 | `fly_ruler_proto_python` | [proto](./proto/) | 与 Godot 视景之间的协议类型与客户端 |
 | `fly_stick` | [fly_stick](./fly_stick/) | 实体手柄设备的读取接口 |
 
-`fly_ruler_core` 与 `fly_ruler_std` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。文档站与 `fr-graph` 的工程接口写在各自开发者手册中；`fr-plot` 的脚本契约已收录到上述 TypeScript 参考，HTTP 与 CLI 行为见开发者手册。
+`fly_ruler_core` 与 `fly_ruler_std` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。[Graph Python API](./std/runtime/graph/) 收录 `serve`、`start` 与 `GraphServer`；CLI、HTTP 与构建职责见 [Graph 开发者手册](../dev/components/graph.md)。文档站的工程接口见其开发者手册；`fr-plot` 的脚本契约已收录到上述 TypeScript 参考，HTTP 与 CLI 行为见开发者手册。
 
 ## 用户算子接口
 

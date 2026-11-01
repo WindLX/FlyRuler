@@ -245,7 +245,26 @@ class CodegenProject:
     """生成过程的编译报告。"""
 
 
+def read_topology(path: str | Path) -> Mapping[str, object]:
+    """只读产物中的系统拓扑，不加载执行后端或数值资产。
+
+    Args:
+        path: 当前格式的产物目录或 manifest.json。
+
+    Returns:
+        系统 IR JSON 对象。
+
+    Raises:
+        FileNotFoundError: 清单或拓扑文件缺失。
+        ValueError: 格式错误、拓扑歧义、依赖环或校验失败。
+    """
+    from .topology import read_topology as read
+
+    return read(path)
+
+
 __all__ = [
+    "read_topology",
     "ArtifactKind",
     "ArtifactCachePolicy",
     "ArtifactFile",

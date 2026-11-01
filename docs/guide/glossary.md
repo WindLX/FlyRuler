@@ -85,7 +85,7 @@
 
 | 术语 | 英文别名 | 定义 | 首次出现 |
 | --- | --- | --- | --- |
-| 统一发行名 | fly-ruler | 一次安装同时提供 core、std、Graph 与 Plot 的发行包名。 | [能做什么](index.md) |
+| 统一发行名 | fly-ruler | 一次安装提供 core、std 与 Graph；Plot 作为同版本独立工具发行。 | [能做什么](index.md) |
 | 导入名 | import name | Python 侧实际导入的包名，当前保留 `fly_ruler_core` 与 `fly_ruler_std`。 | [能做什么](index.md) |
 | 模型包 | model package | 描述某一具体飞行器的包，例如 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。 | [能做什么](index.md) |
 | 工作区 | workspace | uv 管理多个包与模型的仓库结构，见主仓根目录的 `README.md`。 | [开发者手册](../dev/index.md) |
@@ -94,7 +94,7 @@
 | 校验和 | checksum | 用于判断产物是否被改动的摘要。 | [graph 组件](components/graph.md) |
 | 门禁 | gate | 提交前必须通过的检查集合，入口在 `justfile`。 | [开发者手册](../dev/index.md) |
 | Itemark | — | 记录工作事项、事实与术语的工具，记录在 `itemark-records/`。 | [开发者手册](../dev/index.md) |
-| fr-graph | — | 只读编译产物的模型拓扑浏览器。 | [graph 组件](components/graph.md) |
+| fr-graph | — | 随 Python 包安装的模型拓扑查看命令，读取编译模型的磁盘产物。 | [graph 组件](components/graph.md) |
 | fr-plot | — | 只读 Parquet 记录的结果查询与曲线工具。 | [plot 组件](components/plot.md) |
 | 教学源 | source snippet | 被页面引用的可运行示例；core/std 教学源存放在 `packages/fly_ruler/examples/`。 | [文档站](components/docs.md) |
 

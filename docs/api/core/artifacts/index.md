@@ -12,6 +12,7 @@ Artifact 对象从不发布、修复或惰性发现文件。这些操作属于 `
 
 | 名称                                          | 类型     | 定义位置 |
 | --------------------------------------------- | -------- | -------- |
+| [`read_topology`](#read_topology)             | 函数     | 本页     |
 | [`ArtifactKind`](#artifactkind)               | 类型别名 | 本页     |
 | [`ArtifactCachePolicy`](#artifactcachepolicy) | 类型别名 | 本页     |
 | [`ArtifactFile`](#artifactfile)               | 类       | 本页     |
@@ -20,6 +21,37 @@ Artifact 对象从不发布、修复或惰性发现文件。这些操作属于 `
 | [`CodegenProject`](#codegenproject)           | 类       | 本页     |
 
 ## 定义
+
+<a id="read_topology"></a>
+
+### `read_topology`
+
+```python
+def read_topology(path: str | Path) -> Mapping[str, object]
+```
+
+只读产物中的系统拓扑，不加载执行后端或数值资产。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>path</code> | <code>str \| Path</code> | <code>—</code> | 当前格式的产物目录或 manifest.json。 |
+
+**返回**
+
+| 类型                              | 说明                |
+| --------------------------------- | ------------------- |
+| <code>Mapping[str, object]</code> | 系统 IR JSON 对象。 |
+
+**异常**
+
+| 类型                           | 说明                                   |
+| ------------------------------ | -------------------------------------- |
+| <code>FileNotFoundError</code> | 清单或拓扑文件缺失。                   |
+| <code>ValueError</code>        | 格式错误、拓扑歧义、依赖环或校验失败。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:248`
 
 <a id="artifactkind"></a>
 

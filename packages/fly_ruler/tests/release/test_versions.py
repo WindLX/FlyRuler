@@ -21,29 +21,17 @@ SOURCE_PATHS = (
     "packages/fly_ruler/rust/Cargo.lock",
     "uv.lock",
     "packages/fly_ruler/graph/package.json",
-    "packages/fly_ruler/graph/deno.jsonc",
-    "packages/fly_ruler/graph/deno.runtime.jsonc",
-    "packages/fly_ruler/graph/version.json",
     "packages/fly_ruler/plot/package.json",
     "packages/fly_ruler/plot/deno.jsonc",
     "packages/fly_ruler/plot/deno.runtime.jsonc",
     "packages/fly_ruler/plot/version.json",
-    "packages/fly_ruler/graph/README.md",
     "packages/fly_ruler/plot/README.md",
-    "packages/fly_ruler/studio/package.json",
-    "packages/fly_ruler/studio/deno.jsonc",
-    "packages/fly_ruler/studio/deno.runtime.jsonc",
-    "packages/fly_ruler/studio/version.json",
-    "packages/fly_ruler/studio/README.md",
 )
 
 LOCK_PATHS_WITHOUT_VERSION = [
     "graph/pnpm-lock.yaml",
-    "graph/deno.lock",
     "plot/pnpm-lock.yaml",
     "plot/deno.lock",
-    "studio/pnpm-lock.yaml",
-    "studio/deno.lock",
 ]
 
 
@@ -80,7 +68,7 @@ def read_inventory() -> dict[str, Any]:
 
 
 def test_show_covers_every_source_and_the_locks_without_project_version() -> None:
-    """``show`` 列出 19 处来源，并说明六个锁文件不携带项目版本。"""
+    """``show`` 列出当前来源与不携带项目版本的锁文件。"""
     result = run_version("show")
     assert result.returncode == 0, result.stderr
     for path in SOURCE_PATHS:
@@ -103,7 +91,6 @@ def test_show_json_reports_one_consistent_version_and_the_tool_pins() -> None:
     assert {
         "pnpm（Graph）",
         "pnpm（Plot）",
-        "pnpm（Studio）",
         "node",
         "deno",
         "uv",
@@ -150,3 +137,28 @@ def test_set_rejects_a_version_that_is_not_semantic() -> None:
     result = run_version("set", "1.2")
     assert result.returncode == 2
     assert "非法语义化版本" in result.stderr
+
+
+def test_real_set_in_isolated_copy_does_not_recommend_studio(tmp_path: Path) -> None:
+    """覆盖实际set后的操作提示，不修改工作区的版本字段。"""
+    import shutil
+
+    for relative in (*SOURCE_PATHS, "packages/fly_ruler/scripts/version.py"):
+        destination = tmp_path / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / relative, destination)
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(tmp_path / "packages/fly_ruler/scripts/version.py"),
+            "set",
+            "9.9.9",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "建议的后续命令" in result.stdout
+    assert "cd graph" in result.stdout
+    assert "cd plot" in result.stdout
+    assert "studio" not in result.stdout.lower()

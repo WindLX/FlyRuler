@@ -1,46 +1,39 @@
+import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
 // 本文件职责：锁定两条容易被改回去的约定——(1) 画布四类节点共用同一套高亮样式；
 // (2) 连接检视的两端与块/子系统的端口列表复用同一张端口卡片。
-import { assert, assertEquals } from "@std/assert";
-import { createPinia, setActivePinia } from "pinia";
+import { assert, test } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import {
   NODE_HIGHLIGHT_PRIMARY,
   NODE_HIGHLIGHT_RELATED,
   nodeHighlightClass,
-} from "../../src/utils/nodeHighlight.ts";
-import { useSystemStore } from "../../src/stores/systemStore.ts";
-import type {
-  BlockData,
-  PortDecl,
-  PortIr,
-  SystemData,
-} from "../../src/types/index.ts";
+} from '../../src/utils/nodeHighlight.ts'
+import { useSystemStore } from '../../src/stores/systemStore.ts'
+import type { BlockData, PortDecl, PortIr, SystemData } from '../../src/types/index.ts'
 
-const SOURCE_ROOT = new URL("../../src/", import.meta.url);
+const SOURCE_ROOT = resolve(process.cwd(), 'src')
 /** 共享 UI 层的源码根，用于断言卡片排版确实来自共享层。 */
-const SHARED_ROOT = new URL("../../../ui/src/", import.meta.url);
+const SHARED_ROOT = resolve(process.cwd(), '../ui/src')
 
 function readSource(relative: string): string {
-  return Deno.readTextFileSync(new URL(relative, SOURCE_ROOT));
+  return readFileSync(resolve(SOURCE_ROOT, relative), 'utf8')
 }
 
 function readSharedSource(relative: string): string {
-  return Deno.readTextFileSync(new URL(relative, SHARED_ROOT));
+  return readFileSync(resolve(SHARED_ROOT, relative), 'utf8')
 }
 
-function portDecl(
-  path: string,
-  name: string,
-  kind: PortDecl["kind"],
-): PortDecl {
+function portDecl(path: string, name: string, kind: PortDecl['kind']): PortDecl {
   return {
     name,
     path,
     dim: [1],
-    dtype: "Float",
+    dtype: 'Float',
     kind,
     description: `${name} description`,
-    unit: "m/s",
-  };
+    unit: 'm/s',
+  }
 }
 
 function portIr(path: string, name: string): PortIr {
@@ -48,24 +41,22 @@ function portIr(path: string, name: string): PortIr {
     name,
     path,
     dim: [1],
-    dtype: "Float",
+    dtype: 'Float',
     description: `${name} description`,
-    unit: "m/s",
-  };
+    unit: 'm/s',
+  }
 }
 
 function block(path: string, inputs: string[], outputs: string[]): BlockData {
   return {
     key: path,
-    type_id: "test",
+    type_id: 'test',
     config: {},
     inputs: Object.fromEntries(
-      inputs.map((name) => [name, portDecl(`${path}::${name}`, name, "input")]),
+      inputs.map((name) => [name, portDecl(`${path}::${name}`, name, 'input')]),
     ),
     outputs: Object.fromEntries(
-      outputs.map((
-        name,
-      ) => [name, portDecl(`${path}::${name}`, name, "output")]),
+      outputs.map((name) => [name, portDecl(`${path}::${name}`, name, 'output')]),
     ),
     states: {},
     discrete_states: {},
@@ -75,168 +66,160 @@ function block(path: string, inputs: string[], outputs: string[]): BlockData {
     next_step: {},
     constraints: {},
     effects: {},
-  };
+  }
 }
 
 /** 一个最小系统：暴露输入 `Root::u` 进块，块输出 `Root::y` 出系统。 */
 function sampleSystem(): SystemData {
   return {
-    schema: "fly-ruler.system-ir",
-    name: "Root",
-    blocks: { "Root.plant": block("Root.plant", ["u"], ["y"]) },
+    schema: 'fly-ruler.system-ir',
+    name: 'Root',
+    blocks: { 'Root.plant': block('Root.plant', ['u'], ['y']) },
     connections: [
-      { src: "Root::u", dst: "Root.plant::u" },
-      { src: "Root.plant::y", dst: "Root::y" },
+      { src: 'Root::u', dst: 'Root.plant::u' },
+      { src: 'Root.plant::y', dst: 'Root::y' },
     ],
-    system_inputs: [portIr("Root::u", "u")],
-    system_outputs: [portIr("Root::y", "y")],
+    system_inputs: [portIr('Root::u', 'u')],
+    system_outputs: [portIr('Root::y', 'y')],
     subsystems: [],
     resources: {},
-  };
+  }
 }
 
-Deno.test("nodeHighlightClass exposes one primary/related pair for all nodes", () => {
-  assertEquals(nodeHighlightClass(true), NODE_HIGHLIGHT_PRIMARY);
-  assertEquals(nodeHighlightClass(false, true), NODE_HIGHLIGHT_RELATED);
+test('nodeHighlightClass exposes one primary/related pair for all nodes', () => {
+  assert.deepEqual(nodeHighlightClass(true), NODE_HIGHLIGHT_PRIMARY)
+  assert.deepEqual(nodeHighlightClass(false, true), NODE_HIGHLIGHT_RELATED)
   // 同时命中时以主高亮为准，避免两类描边互相覆盖。
-  assertEquals(nodeHighlightClass(true, true), NODE_HIGHLIGHT_PRIMARY);
-  assertEquals(nodeHighlightClass(false, false), "");
-  assertEquals(nodeHighlightClass(), "");
-  assert(NODE_HIGHLIGHT_PRIMARY.includes("border-(--accent)"));
-  assert(NODE_HIGHLIGHT_RELATED.includes("border-(--accent-muted)"));
-});
+  assert.deepEqual(nodeHighlightClass(true, true), NODE_HIGHLIGHT_PRIMARY)
+  assert.deepEqual(nodeHighlightClass(false, false), '')
+  assert.deepEqual(nodeHighlightClass(), '')
+  assert.isOk(NODE_HIGHLIGHT_PRIMARY.includes('border-(--accent)'))
+  assert.isOk(NODE_HIGHLIGHT_RELATED.includes('border-(--accent-muted)'))
+})
 
-Deno.test("every canvas node component delegates to the shared highlight helper", () => {
+test('every canvas node component delegates to the shared highlight helper', () => {
   const components = [
-    "components/graph/BlockNode.vue",
-    "components/graph/SubsystemNode.vue",
-    "components/graph/ExpressionNode.vue",
-    "components/graph/ExposedPortNode.vue",
-  ];
+    'components/graph/BlockNode.vue',
+    'components/graph/SubsystemNode.vue',
+    'components/graph/ExpressionNode.vue',
+    'components/graph/ExposedPortNode.vue',
+  ]
   for (const component of components) {
-    const source = readSource(component);
-    assert(
-      source.includes("nodeHighlightClass("),
+    const source = readSource(component)
+    assert.isOk(
+      source.includes('nodeHighlightClass('),
       `${component} 应通过 nodeHighlightClass 取高亮类名`,
-    );
-    assert(
-      !source.includes("ring-(--accent-soft)"),
+    )
+    assert.isOk(
+      !source.includes('ring-(--accent-soft)'),
       `${component} 不应再各写一份 ring-(--accent-soft) 高亮`,
-    );
+    )
   }
-});
+})
 
-Deno.test("exposed port node keeps direction styling out of the highlight chain", () => {
-  const source = readSource("components/graph/ExposedPortNode.vue");
+test('exposed port node keeps direction styling out of the highlight chain', () => {
+  const source = readSource('components/graph/ExposedPortNode.vue')
   // 高亮态与方向配色必须互斥，否则两条 border-color 工具类会互相稀释。
-  assert(source.includes("stateClass"));
-  assert(!source.includes("border-(--success)/30 text-(--success)"));
-});
+  assert.isOk(source.includes('stateClass'))
+  assert.isOk(!source.includes('border-(--success)/30 text-(--success)'))
+})
 
-Deno.test("inspector renders connection endpoints with the shared port card", () => {
-  const inspector = readSource("components/panels/InspectorPanel.vue");
-  assert(inspector.includes("import PortCard from '../base/PortCard.vue'"));
-  const usages = inspector.match(/<PortCard/g) ?? [];
-  assert(
+test('inspector renders connection endpoints with the shared port card', () => {
+  const inspector = readSource('components/panels/InspectorPanel.vue')
+  assert.isOk(inspector.includes("import PortCard from '../base/PortCard.vue'"))
+  const usages = inspector.match(/<PortCard/g) ?? []
+  assert.isOk(
     usages.length >= 4,
     `端口卡片应被块分组与连接端点共用，实际 <PortCard 出现 ${usages.length} 次`,
-  );
-  assert(!inspector.includes("{{ row.port }} · {{ row.ref }}"));
+  )
+  assert.isOk(!inspector.includes('{{ row.port }} · {{ row.ref }}'))
 
   // 卡片排版已抽到共享 UI 层：Graph 侧只把 IR 端口字段映射给共享卡片。
-  const card = readSource("components/base/PortCard.vue");
-  assert(card.includes("MetaCard"), "PortCard 应复用共享 UI 层的 MetaCard");
-  assert(card.includes("from '@ui'"), "PortCard 应从 '@ui' 取共享卡片");
+  const card = readSource('components/base/PortCard.vue')
+  assert.isOk(card.includes('MetaCard'), 'PortCard 应复用共享 UI 层的 MetaCard')
+  assert.isOk(card.includes("from '@ui'"), "PortCard 应从 '@ui' 取共享卡片")
 
-  const sharedCard = readSharedSource("components/MetaCard.vue");
-  for (
-    const className of [
-      "border-(--border-color)",
-      "bg-(--card-bg)",
-      "px-2",
-      "py-1",
-      "text-[11px]",
-      "font-mono text-[10px]",
-    ]
-  ) {
-    assert(
-      sharedCard.includes(className),
-      `共享卡片应保留样式 ${className}`,
-    );
+  const sharedCard = readSharedSource('components/MetaCard.vue')
+  for (const className of [
+    'border-(--border-color)',
+    'bg-(--card-bg)',
+    'px-2',
+    'py-1',
+    'text-[11px]',
+    'font-mono text-[10px]',
+  ]) {
+    assert.isOk(sharedCard.includes(className), `共享卡片应保留样式 ${className}`)
   }
-});
+})
 
-Deno.test("endpointPortData resolves both ends of a connection to port declarations", () => {
-  setActivePinia(createPinia());
-  const store = useSystemStore();
-  store.system = sampleSystem();
+test('endpointPortData resolves both ends of a connection to port declarations', () => {
+  setActivePinia(createPinia())
+  const store = useSystemStore()
+  store.system = sampleSystem()
 
-  assertEquals(store.endpointPortData, { source: null, target: null });
+  assert.deepEqual(store.endpointPortData, { source: null, target: null })
 
   // 暴露输入 -> 块输入：源端解析成系统级输入，目标端解析成块输入。
-  store.selectEdge("e_0");
-  assertEquals(store.endpointPortData.source?.kind, "input");
-  assertEquals(store.endpointPortData.source?.name, "u");
-  assertEquals(store.endpointPortData.source?.unit, "m/s");
-  assertEquals(store.endpointPortData.source?.description, "u description");
-  assertEquals(store.endpointPortData.target?.kind, "input");
-  assertEquals(store.endpointPortData.target?.name, "u");
-  assertEquals(store.endpointPortData.target?.description, "u description");
+  store.selectEdge('e_0')
+  assert.deepEqual(store.endpointPortData.source?.kind, 'input')
+  assert.deepEqual(store.endpointPortData.source?.name, 'u')
+  assert.deepEqual(store.endpointPortData.source?.unit, 'm/s')
+  assert.deepEqual(store.endpointPortData.source?.description, 'u description')
+  assert.deepEqual(store.endpointPortData.target?.kind, 'input')
+  assert.deepEqual(store.endpointPortData.target?.name, 'u')
+  assert.deepEqual(store.endpointPortData.target?.description, 'u description')
 
   // 块输出 -> 暴露输出：两端分别解析成块输出与系统级输出。
-  store.selectEdge("e_1");
-  assertEquals(store.endpointPortData.source?.kind, "output");
-  assertEquals(store.endpointPortData.source?.name, "y");
-  assertEquals(store.endpointPortData.target?.kind, "output");
-  assertEquals(store.endpointPortData.target?.name, "y");
+  store.selectEdge('e_1')
+  assert.deepEqual(store.endpointPortData.source?.kind, 'output')
+  assert.deepEqual(store.endpointPortData.source?.name, 'y')
+  assert.deepEqual(store.endpointPortData.target?.kind, 'output')
+  assert.deepEqual(store.endpointPortData.target?.name, 'y')
 
-  store.selectEdge(null);
-  assertEquals(store.endpointPortData, { source: null, target: null });
-});
+  store.selectEdge(null)
+  assert.deepEqual(store.endpointPortData, { source: null, target: null })
+})
 
-Deno.test("endpointPortData resolves subsystem endpoints through exported ports", () => {
-  setActivePinia(createPinia());
-  const store = useSystemStore();
+test('endpointPortData resolves subsystem endpoints through exported ports', () => {
+  setActivePinia(createPinia())
+  const store = useSystemStore()
   const subsystem: SystemData = {
-    schema: "fly-ruler.system-ir",
-    name: "inner",
+    schema: 'fly-ruler.system-ir',
+    name: 'inner',
     blocks: {},
     connections: [],
-    system_inputs: [portIr("Root.inner::command", "command")],
-    system_outputs: [portIr("Root.inner::response", "response")],
+    system_inputs: [portIr('Root.inner::command', 'command')],
+    system_outputs: [portIr('Root.inner::response', 'response')],
     subsystems: [],
     resources: {},
-  };
+  }
   store.system = {
-    schema: "fly-ruler.system-ir",
-    name: "Root",
+    schema: 'fly-ruler.system-ir',
+    name: 'Root',
     blocks: {},
     connections: [
-      { src: "Root::command", dst: "Root.inner::command" },
-      { src: "Root.inner::response", dst: "Root::response" },
+      { src: 'Root::command', dst: 'Root.inner::command' },
+      { src: 'Root.inner::response', dst: 'Root::response' },
     ],
-    system_inputs: [portIr("Root::command", "command")],
-    system_outputs: [portIr("Root::response", "response")],
+    system_inputs: [portIr('Root::command', 'command')],
+    system_outputs: [portIr('Root::response', 'response')],
     subsystems: [subsystem],
     resources: {},
-  };
+  }
 
   // 子系统导出输入：取该子系统的 system_inputs。
-  store.selectEdge("e_0");
-  assertEquals(store.endpointPortData.source?.kind, "input");
-  assertEquals(store.endpointPortData.source?.name, "command");
-  assertEquals(store.endpointPortData.target?.kind, "input");
-  assertEquals(store.endpointPortData.target?.name, "command");
-  assertEquals(store.endpointPortData.target?.unit, "m/s");
+  store.selectEdge('e_0')
+  assert.deepEqual(store.endpointPortData.source?.kind, 'input')
+  assert.deepEqual(store.endpointPortData.source?.name, 'command')
+  assert.deepEqual(store.endpointPortData.target?.kind, 'input')
+  assert.deepEqual(store.endpointPortData.target?.name, 'command')
+  assert.deepEqual(store.endpointPortData.target?.unit, 'm/s')
 
   // 子系统导出输出：取该子系统的 system_outputs。
-  store.selectEdge("e_1");
-  assertEquals(store.endpointPortData.source?.kind, "output");
-  assertEquals(store.endpointPortData.source?.name, "response");
-  assertEquals(
-    store.endpointPortData.source?.description,
-    "response description",
-  );
-  assertEquals(store.endpointPortData.target?.kind, "output");
-  assertEquals(store.endpointPortData.target?.name, "response");
-});
+  store.selectEdge('e_1')
+  assert.deepEqual(store.endpointPortData.source?.kind, 'output')
+  assert.deepEqual(store.endpointPortData.source?.name, 'response')
+  assert.deepEqual(store.endpointPortData.source?.description, 'response description')
+  assert.deepEqual(store.endpointPortData.target?.kind, 'output')
+  assert.deepEqual(store.endpointPortData.target?.name, 'response')
+})

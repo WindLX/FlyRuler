@@ -81,7 +81,7 @@ just dev          # 本地热更新预览
 
 ## 发布
 
-`fly-ruler` 的 Python wheel/sdist 与 Graph/Plot 独立二进制由 `v*.*.*` tag 触发 `.github/workflows/build-wheels.yml` 发布，完整流程见 [RELEASING.md](RELEASING.md)。
+`fly-ruler` 的 Python wheel/sdist（包含 Graph 网页与 Python CLI）与 Plot 独立二进制由 `v*.*.*` tag 触发 `.github/workflows/build-wheels.yml` 发布，完整流程见 [RELEASING.md](RELEASING.md)。
 
 - 版本号不手工改文件：在 `packages/fly_ruler` 用 `just set-version X.Y.Z` 一次写全部来源，`just version` 只读盘点，`just check` 会校验一致；根目录 `just check-versions` 汇总 fly-ruler、proto、fly_stick 三包。
 - 发布前按 RELEASING.md 刷新锁文件并跑 `just check`、`just test` 与根分组校验；打 tag 与推送需要用户授权。

@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 
 export default [
   {
-    ignores: ['bin/**', 'dist/**', 'node_modules/**', 'deno.lock', 'pnpm-lock.yaml'],
+    ignores: ['bin/**', 'dist/**', 'node_modules/**', 'pnpm-lock.yaml'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -35,7 +35,6 @@ export default [
       globals: {
         ...globals.node,
         ...globals.es2024,
-        Deno: 'readonly',
       },
     },
   },

@@ -45,6 +45,16 @@ def write_wheel(
         ):
             if resource != omit_resource:
                 archive.writestr(resource, "\n")
+        for resource in (
+            "fly_ruler_std/runtime/graph/_static/index.html",
+            "fly_ruler_std/runtime/graph/_static/assets/main.js",
+        ):
+            if resource != omit_resource:
+                archive.writestr(resource, "web")
+        archive.writestr(
+            f"{dist_info}/entry_points.txt",
+            "[console_scripts]\nfr-graph = fly_ruler_std.runtime.graph.cli:app\n",
+        )
         if include_tool:
             archive.writestr(include_tool, b"tool")
     return path
@@ -63,7 +73,6 @@ def test_maturin_metadata_selects_python_core_and_std_only() -> None:
     for path in (
         "graph/**",
         "plot/**",
-        "studio/**",
         "scripts/**",
         "tests/**",
         "examples/**",
@@ -112,6 +121,8 @@ def write_sdist(
 ) -> Path:
     root = "fly_ruler-0.1.0/"
     files = (
+        "build_backend.py",
+        "python/fly_ruler_std/runtime/graph/_static/index.html",
         "LICENSE",
         "pyproject.toml",
         "rust/Cargo.toml",
@@ -213,6 +224,28 @@ def test_sdist_inspection_requires_casadi_block_template(tmp_path: Path) -> None
             "python/fly_ruler_core/codegen/python/templates/"
             "casadi_block_functions.jinja2"
         ),
+    )
+    with pytest.raises(RuntimeError, match="missing core source files"):
+        inspect_sdist(sdist)
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "fly_ruler_std/runtime/graph/_static/index.html",
+        "fly_ruler_std/runtime/graph/_static/assets/main.js",
+    ],
+)
+def test_wheel_requires_graph_web_assets(tmp_path: Path, resource: str) -> None:
+    wheel = write_wheel(tmp_path / "missing-graph.whl", omit_resource=resource)
+    with pytest.raises(RuntimeError, match="Graph web assets"):
+        inspect_wheel(wheel)
+
+
+def test_sdist_requires_graph_web_assets(tmp_path: Path) -> None:
+    sdist = write_sdist(
+        tmp_path / "missing-graph.tar.gz",
+        omit_resource="python/fly_ruler_std/runtime/graph/_static/index.html",
     )
     with pytest.raises(RuntimeError, match="missing core source files"):
         inspect_sdist(sdist)

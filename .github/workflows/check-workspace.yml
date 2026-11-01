@@ -44,8 +44,8 @@ jobs:
       - name: Python lint and formatting without simulation dependencies
         if: steps.scope.outputs.python == 'true'
         run: |
-          uvx --from ruff==0.16.9 ruff check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
-          uvx --from ruff==0.16.9 ruff format --check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
+          uvx --from ruff==0.16.9 ruff check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts packages/fly_ruler/build_backend.py models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
+          uvx --from ruff==0.16.9 ruff format --check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts packages/fly_ruler/build_backend.py models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
       - name: Rust formatting without compiling the extension
         if: steps.scope.outputs.rust == 'true'
         run: |
@@ -72,7 +72,7 @@ jobs:
         if: steps.scope.outputs.toolkit == 'true'
         with:
           path: ${{ env.DENO_DIR }}
-          key: ${{ runner.os }}-deno-2.9.7-${{ hashFiles('packages/fly_ruler/graph/deno*.lock', 'packages/fly_ruler/plot/deno*.lock') }}
+          key: ${{ runner.os }}-deno-2.9.7-${{ hashFiles('packages/fly_ruler/plot/deno*.lock') }}
       - name: Toolkit static checks and quick regressions
         if: steps.scope.outputs.toolkit == 'true'
         env:
@@ -85,13 +85,15 @@ jobs:
               pnpm format:check
               pnpm lint
               pnpm exec vue-tsc -b
-              deno task lint
-              deno check server/cli.ts
               if [ "$tool" = plot ]; then
+                deno task lint
+                deno check server/cli.ts
                 pnpm test:unit
                 deno test --allow-read --allow-write --allow-env --allow-net --allow-ffi --allow-run=deno tests/server/
               else
-                deno task test
+                pnpm test
+                pnpm build
+                python3 ../scripts/prepare_graph.py
               fi
             ) || exit
           done

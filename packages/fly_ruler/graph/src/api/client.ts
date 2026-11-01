@@ -38,17 +38,3 @@ async function apiFetch<T>(input: string, init?: RequestInit): Promise<T> {
 export function getSystem(): Promise<SystemData> {
   return apiFetch<SystemData>('/system')
 }
-
-/**
- * 查询服务与当前产物的健康信息。
- *
- * @returns `GET /api/health` 返回的 JSON：`status` 固定为 `ok`，
- *   `artifact` 与 `system` 分别是当前产物的清单路径与系统 IR 路径。
- */
-export function healthCheck(): Promise<{
-  status: string
-  artifact: string
-  system: string
-}> {
-  return apiFetch<{ status: string; artifact: string; system: string }>('/health')
-}

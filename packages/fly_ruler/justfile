@@ -1,4 +1,4 @@
-# core/std Python 包入口。Graph/Plot 在各自目录独立构建与验证。
+# core/std 与 Graph Python 入口；Graph 前端和 Plot 在各自目录验证。
 set shell := ["bash", "-c"]
 # 共用根 .venv；--no-sync 防止校验命令裁剪已准备的工作区依赖。
 run := "uv run --project ../.. --no-sync"
@@ -17,8 +17,8 @@ default:
 setup extra="":
     uv sync --project ../.. --locked --group dev {{if extra == "" { "" } else { "--extra " + quote(extra) }}}
 
-# 安装共享 Python 成员（core/std、RL、四模型）及 CPU JAX。
-# Graph/Plot、文档和独立 SDK 各自安装；跨仓开发可在主仓 just setup-dev。
+# 安装共享 Python 成员（core/std、四模型）及 CPU JAX。
+# Graph/Plot 前端、文档和独立 SDK 各自安装；跨仓开发可在主仓 just setup-dev。
 # 准备共享 Python 成员与 CPU JAX。
 setup-dev:
     uv sync --project ../.. --locked --group dev --all-packages --extra jax
@@ -41,11 +41,15 @@ check: _check-version _check-rust _check-python-core _check-python-std _check-re
 test: _test-rust _test-python test-examples
 
 # 直接用 Maturin 构建 core/std+Rust 扩展的本机 release wheel，写入主仓 dist/。
-# 包含类型声明/全部 codegen 模板；不包含 Graph/Plot、测试、教学源或构建缓存。
+# 包含类型声明、codegen 模板与 Graph 网页；不含 Plot、测试或构建缓存。
 # 本机 glibc 决定兼容标签；发布 job 在 manylinux 2.28 容器构建 Linux wheel。
-# 构建只含 core/std 的本机 release wheel。
-build:
-    {{run}} maturin build --release --out ../../dist
+# 构建含 core/std 与 Graph 网页的本机 release wheel。
+build: build-graph
+    uv build --package fly-ruler --wheel --out-dir ../../dist
+
+# 从冻结前端依赖构建 Graph，并准备 Python 包内网页。
+build-graph:
+    cd graph && just build
 
 # 只读盘点 Python 包、Rust crate、两个锁文件、Graph/Plot 前端与安装示例里的版本。
 # 顺带列出 CI 与前端声明的工具版本；不改任何文件。
@@ -68,9 +72,9 @@ pre-commit: check test
 # 校验全部版本来源一致，并检查版本脚本的格式与类型。
 _check-version:
     python3 scripts/version.py check
-    {{run}} ruff check scripts
-    {{run}} ruff format --check scripts
-    {{run}} mypy --config-file tests/core/mypy.toml scripts
+    {{run}} ruff check scripts build_backend.py
+    {{run}} ruff format --check scripts build_backend.py
+    {{run}} mypy --config-file tests/core/mypy.toml scripts build_backend.py
 
 # Rust 格式与 clippy；只针对本包独立 rust/Cargo.toml，不合并其他 Cargo 项目。
 _check-rust:
@@ -103,7 +107,7 @@ _test-rust:
     cargo test --manifest-path rust/Cargo.toml --lib --all-features -- --test-threads=1
 
 # core/std 与 tests/release 包结构回归；使用已有根 .venv，不访问 PyPI 发布端。
-_test-python:
+_test-python: build-graph
     {{run}} pytest tests/core tests/std tests/release
 
 # 按相对本包路径运行最窄 Python 测试，例如 tests/std/runtime/test_loader.py。
@@ -112,7 +116,7 @@ test-python-one path:
 
 # 教学源在独立临时目录/进程中运行，退出后清理产物；静态示例契约也在此验证。
 # 运行 core/std 教学示例与静态示例契约。
-test-examples:
+test-examples: build-graph
     {{run}} pytest tests/examples
 
 # 在共享 .venv 中重新编译并安装 editable 原生扩展，用于 Rust 源码开发。

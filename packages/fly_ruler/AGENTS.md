@@ -1,13 +1,13 @@
 # fly-ruler
 
-管理 core/std Python 发行及独立分发的 Graph/Plot 工具，保持共同版本与各自验证入口。
+管理 core/std 与 Graph 网页的 Python 发行，以及独立分发的 Plot，保持共同版本与各自验证入口。
 
 ## 事实源与入口
 
 - **约定**：命令以本目录 `just --list` 为准；安装 `setup`，CPU JAX `setup jax`，扩展 `_build-dev`，Python wheel `build`；工具在各自目录 `just build`。
 - **约定**：core/std 窄检查为 `_check-python-core` / `_check-python-std`；下划线配方不显示在默认列表，但可直接调用；Rust 验证显式使用 `rust/Cargo.toml`。
-- **约定**：版本号只由 `just set-version X.Y.Z` 修改，它一次写入全部来源（Python 包、Rust crate、`rust/Cargo.lock`、根 `uv.lock`、Graph/Plot 的 `package.json`/`deno.jsonc`/`deno.runtime.jsonc`/`version.json` 与两个 `README.md` 的安装示例）；`just version` 只读盘点，`just check` 里的 `_check-version` 校验这些来源一致并 lint 版本脚本。发布 tag 版本与它们同源，根 justfile 的 `check-versions` 汇总三个包的版本校验。
-- **约定**：本包 `check/test` 覆盖 Python/Rust、发行验收程序及已交付示例；命令平铺并逐项写中文说明。Graph/Plot 由根 toolkit 分组校验，避免重复执行。
+- **约定**：版本号只由 `just set-version X.Y.Z` 修改，它一次写入全部来源（Python 包、Rust crate、`rust/Cargo.lock`、根 `uv.lock`、Graph 的 `package.json` 与 Plot 的前端、Deno 配置及 README 安装示例）；`just version` 只读盘点，`just check` 里的 `_check-version` 校验这些来源一致并 lint 版本脚本。发布 tag 版本与它们同源，根 justfile 的 `check-versions` 汇总三个包的版本校验。
+- **约定**：本包 `check/test` 覆盖 Python/Rust、发行验收程序及已交付示例；命令平铺并逐项写中文说明。Graph Python 归 std；Graph/Plot 前端与 Plot 后端由根 toolkit 分组校验。
 - **约定**：`examples/` 是主要教学入口，注释密度对齐 `examples/mainline/hybrid_system.py`：模块 docstring 写主题、运行命令与预期结果，逻辑段前说明这一步做什么、为什么，单位、坐标系与易错点写在行内。改完示例跑 `just test-examples`。
 - **约定**：主仓文档用 `# #region <name>` / `# #endregion <name>` 片段引用示例文件；改示例时保留 region 名称与相对顺序，两个 region 不能交叉。改完示例与文档跑 `cd ../../docs && just check`，再跑 `just test`（它会执行已交付示例并比对 API 页面）。
 - `../../docs/dev/components/core.md` —— core 范式、时序与修改入口
@@ -22,5 +22,5 @@
 - **必须**：保持 Rust model、ir、compiler、ffi 分层；FFI 不承载核心算法，可恢复输入错误返回结构化 diagnostic。
 - **必须**：PyO3 变化同步 `_core.pyi`、wrapper、回归与正式参考。
 - **必须**：core strict mypy 与 std 现有类型边界分开检查；不能以合并配置降低 core 严格度。
-- **必须**：Python wheel 只收录 core/std 与原生扩展；Graph/Plot 各自 `just build` 从干净 staging 收录前端与运行依赖，作为独立二进制发布，不写入 wheel。
+- **必须**：Python wheel/sdist 收录 core/std、原生源码或扩展与 Graph 网页；Graph 的 `just build` 准备包资源，Plot 仍独立构建二进制，不写入 wheel。
 - **禁止**：统一全部 SDK Cargo workspace 或将硬件本地来源设为默认安装前提。

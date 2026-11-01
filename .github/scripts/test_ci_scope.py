@@ -25,7 +25,7 @@ class ScopeTests(unittest.TestCase):
             for path in shlex.split(command)[1:]:
                 if not path.startswith("-"):
                     with self.subTest(command=command, path=path):
-                        self.assertTrue((root / path).is_dir(), path)
+                        self.assertTrue((root / path).exists(), path)
 
     def test_git_unicode_records_are_not_escaped_into_unknown_paths(self) -> None:
         with TemporaryDirectory() as directory:

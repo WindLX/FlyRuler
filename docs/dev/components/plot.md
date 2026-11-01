@@ -180,7 +180,7 @@ Python 导出由 `server/export.ts` 直接生成，不调用 Python 或 Deno 子
 
 - [plot 组件](../../guide/components/plot.md)：安装、使用范式与排障
 - [plot 脚本 API](plot-script-api.md)：脚本入口、视图契约与校验规则
-- [graph 实现](graph.md)：同为 Deno 服务加 Vue 前端的工具，可对照其接口划分
+- [graph 实现](graph.md)：std runtime 的 Python 服务与 Vue 前端，可对照其接口划分
 - [记录与回读](../../guide/runtime/recording.md)：Parquet 与元数据的产物结构
 - [开发者手册](../index.md)：分层与验证入口
 

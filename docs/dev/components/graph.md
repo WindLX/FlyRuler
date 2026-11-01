@@ -1,36 +1,31 @@
-# graph 实现：Deno 服务与 Vue 画布
+# graph 实现：Python 服务与 Vue 画布
 
-`graph` 是 Deno + TypeScript + Vue 3 应用，发行名 `fr-graph`，`deno compile` 之后是单文件可执行程序：同一个进程里跑 Hono 服务并托管前端 `dist/`，浏览器里的节点图由 Vue Flow 渲染、dagre 布局。这页说明两个目录各自负责什么、对外暴露哪些接口，以及改动时先跑哪些验证。
+Graph 属于 `fly_ruler_std.runtime.graph`，使用 Starlette 路由与静态文件、Uvicorn HTTP 服务和 Typer CLI。Vue 3、Vue Flow、dagre 继续负责节点图与交互，网页随 Python wheel 和 sdist 分发。
 
 ## 架构原理
 
-```mermaid
-flowchart LR
-    cli["server/cli.ts<br/>cliffy CLI，默认子命令 serve"]
-    app["server/app.ts<br/>Hono 路由、静态托管、错误响应"]
-    data["server/data.ts<br/>清单发现、依赖遍历、校验和"]
-    dist["dist/<br/>前端构建产物"]
-    store["src/stores/systemStore.ts<br/>SystemData → 节点、边、选中与导航"]
-    layout["src/composables/useAutoLayout.ts<br/>dagre 横向布局与端口重排"]
-    canvas["src/components/graph/<br/>Vue Flow 画布与交互"]
-    panels["src/components/panels/<br/>概览、面包屑与检视面板"]
-    cli --> app
-    app --> data
-    app --> dist
-    dist --> store
-    store --> layout
-    layout --> canvas
-    store --> panels
-    canvas --> store
-```
+`core.artifacts.manifest` 定义当前 schema 6 / layout 2 的共用清单读取规则；完整运行产物加载继续递归校验全部文件，`core.artifacts.read_topology(path)` 则只沿依赖找到唯一系统拓扑并校验声明的大小与 SHA-256，不读取其它资产。构建搜索目录的自动发现位于 std Graph，而不进入 core 格式解释层。
 
-后端在 `packages/fly_ruler/graph/server/`：
+`fly_ruler_std/runtime/graph/` 的模块分工：
 
-- `cli.ts` 用 `@cliffy/command` 定义 `fr-graph`，把 `serve` 注册为默认子命令，解析 `--artifact`、`--host`、`--port` 后交给 `Deno.serve`，并监听 `SIGINT` 与 `SIGTERM` 做优雅退出；`--artifact` 缺省时取 `resolve(Deno.cwd(), "build", "flyruler")`。
-- `app.ts` 的 `createGraphApplication({artifactPath, rootDir, host, port})` 建 Hono 应用，注册 `/api/health` 与 `/api/system`，再挂 `dist/` 静态文件与 SPA 回退；返回值是 `{app, artifactPath, close}`，其中 `artifactPath` 是实际选中的产物路径，用于在启动日志和健康检查里暴露自动选择的结果。
-- `data.ts` 的 `createSystemAccess(artifactPath)` 负责产物发现与校验：路径是文件就当清单，是目录时先看 `manifest.json`，没有就迭代遍历整棵目录树，比较各清单的 mtime，选出最新的受支持 schema 清单（当前只支持 schema 6 / layout 2）；随后沿 `dependencies` 逐级前进，直到遇到 `kind === "system"` 的清单。系统 IR 的位置写成 `system_ir.path`，用 `resolve(dirname(manifestPath), path)` 解析，因此可以指向产物目录之外。
+| 文件          | 职责                                                        |
+| ------------- | ----------------------------------------------------------- |
+| `source.py`   | 模型/路径输入、目录发现、启动时生成固定 JSON 快照           |
+| `app.py`      | `/api/health`、`/api/system` 与包内静态文件；不暴露产物目录 |
+| `server.py`   | 同进程后台线程、监听绑定、就绪通知、关闭和浏览器打开        |
+| `cli.py`      | Typer 命令，输入错误转换为明确的非零退出码                  |
+| `__init__.py` | 仅导出 `GraphServer`、`serve` 和 `start`                    |
+| `_static/`    | 构建生成的网页，Git 不跟踪，Python 发行包含                 |
 
-校验有三道：清单本身的 `schema_version` 必须落在当前 schema 6 / layout 2；进入系统清单时 `kind === "system"`；`system_ir.json` 的原文做 SHA-256，与清单里的 `files.system_ir.checksum` 比对。system IR 的 schema 是 `"fly-ruler.system-ir"`，类型定义集中在 `server/schema.ts` 的 `SystemData`、`BlockData`、`PortDecl`、`PortIr`、`ResourceMeta` 与 `ConnectionData`；`server/data.ts` 与 `src/types/index.ts` 都从它再导出，前后端因此共用同一份定义。
+选择 Python 服务是为了直接消费内存模型与统一安装；不再维护 Deno 后端、独立二进制或旧实现适配层。Starlette 处理 HTTP 基础设施，Uvicorn 运行服务，不引入 FastAPI 请求模型或 Graph/Plot 通用服务器平台。
+
+### 服务生命周期
+
+`start(source, *, host="127.0.0.1", port=0, open_browser=True)` 先生成快照和检查资源，再绑定监听 socket；后台线程使用自己的 asyncio 循环运行 Uvicorn，就绪后返回 `GraphServer`。绑定或启动失败直接交回调用者，固定端口不重试。它不接管调用进程的信号或已有事件循环，可以在 Notebook 中使用。
+
+`GraphServer.url` 给出实际访问地址，`close()` 等待服务退出并释放监听，可重复调用；上下文退出也调用 close。`serve` 使用同一套启动与关闭能力，默认端口 18001，阻塞等待并在 Ctrl+C 后返回，不执行 `sys.exit()`。后台线程随 Python 进程结束，不形成外部守护服务；浏览器打开失败保留服务并输出可访问 URL。
+
+模型输入只在启动时访问 `model.inspect.system_ir` 并序列化，随后不再持有整个模型；磁盘输入同样固定为启动时快照，不监视文件变化。缺少网页时明确失败，不从网络下载或使用其它目录的旧构建。
 
 前端在 `packages/fly_ruler/graph/src/`：
 
@@ -77,41 +72,28 @@ flowchart LR
 
 ### 语义边界
 
-- **服务只读产物**：不触发编译，不写入产物目录；产物格式的生成方在 `fly_ruler_core`。
-- **浏览器不接收载荷**：只有 `system_ir.json` 进入前端，可执行计划与外部数值载荷不随 `SystemData` 一起下发。
-- **schema 校验不依赖第三方校验库**：版本与种类用显式比较，摘要用 `crypto.subtle.digest`；`deno.jsonc` 的 imports 固定服务端依赖和前端回归所需的 dagre、MarkdownIt、KaTeX 插件，浏览器依赖同时声明在 `package.json`。
-- **服务端类型与前端类型同步**：IR 字段由 `server/schema.ts` 声明，`src/types/index.ts` 复用该契约，`server/data.ts` 负责读取。
-- **端口与连接路径保持 core 的完整路径语义**：路径标签由 `src/utils/path.ts` 派生，展示时不改变真实连接关系；画布上的迷你节点只是折叠了求导块与表达式块的细节，不改变真实连接。
-- **两侧文案同步**：新增界面文案同时补 `zh-CN` 与 `en-US`。
+- 只读拓扑：不触发编译、不写产物，不导入产物里的生成源码或 DLL。
+- 路径保持 core 完整语义；表达式迷你节点不改变真实连接。
+- 前端 IR 类型在 `src/types/system.ts`，由 `src/types/index.ts` 导出，不保留旧 server 类型转发路径。
+- 默认仅本机监听，无认证；外网访问需由调用方明确选择地址与访问环境。
 
 ## 公开接口
 
-命令行入口是 `fr-graph`：
+Python 的 `source` 接受编译模型或 `str | Path`，必须显式提供；CLI 可省略路径，默认搜索当前目录的 `build/flyruler`。`fr-graph` 由 wheel 的 `[project.scripts]` 注册，直接启动与 `serve` 子命令均支持 `--artifact`、`--host`、`--port`、`--open-browser/--no-open-browser`。
 
-| 名称 | 默认值 | 说明 |
-| --- | --- | --- |
-| `serve` | 默认子命令 | 启动服务并托管前端 |
-| `--artifact <path>` | 无默认值；缺省取进程工作目录下的 `build/flyruler` | 产物、清单或构建目录；构建目录按清单 mtime 选最新产物 |
-| `--host <host>` | `127.0.0.1` | 监听地址 |
-| `--port <port>` | `18001` | 监听端口 |
-| `--help` | — | 打印帮助 |
-| `--version` | — | 打印 `packages/fly_ruler/graph/version.json` 里的版本 |
+| HTTP 路径         | 返回                                   |
+| ----------------- | -------------------------------------- |
+| `GET /api/health` | `{"status": "ok"}`                     |
+| `GET /api/system` | 原有 `SystemData` JSON，无独立数值载荷 |
+| 未知 `/api/*`     | 404，`{"detail": "Not found"}`         |
+| `/`               | 包内首页                               |
+| 静态文件路径      | 包内网页资源；缺失 JS/CSS 返回 404     |
 
-HTTP 接口在 `server/app.ts` 注册，JSON 错误统一是 `{"detail": "…"}`，状态码取错误上的 `statusCode`，缺省 500：
+来源路径只写启动日志，不为内存来源保留旧 health 路径字段。Python 接口见 [Graph API](/api/std/runtime/graph/index)。
 
-| 路由 | 方法 | 响应 |
-| --- | --- | --- |
-| `/api/health` | GET | `{"status": "ok", "artifact": "…", "system": "…"}`，`artifact` 是选中清单所在目录，`system` 是系统产物根目录 |
-| `/api/system` | GET | 完整 `SystemData` |
-| 其余路径 | GET | `dist/` 下的静态文件，目录取其中的 `index.html` |
-| 未命中的非 API 路径 | GET | 回退 `dist/index.html`，交给前端路由 |
-| 未命中的 `/api/` 路径 | GET | 404 加 `{"detail": "Not found"}` |
+## 描述渲染与布局
 
-数据契约由三部分决定：清单的 `schema_version` 与 `kind`；`SystemData` 的 `schema`、`name`、可选 `description`、`blocks`、`connections`、`system_inputs`、`system_outputs`、`resources`、`subsystems`；每个块的可选 `description`、`config`、`inputs`、`outputs`、`states`、`discrete_states`、`params`、`output_exprs`、`dynamics`、`next_step`、`constraints`、`effects` 与可选 `jacobian`。`subsystems` 递归嵌套，前端据此分层；`jacobian` 的 `output_path`、`wrt_path`、`output_dim`、`wrt_dim`、`output_manifold`、`wrt_manifold`、`result_path` 与 `scope_path` 直接决定画布上的虚拟边与检视面板的求导元数据。
-
-## 独立 Graph 的描述渲染与布局
-
-独立 Graph 的源码位于 `packages/fly_ruler/graph/`。`src/utils/description.ts` 配置 MarkdownIt 和 `@mdit/plugin-katex`，声明原文不做 HTML 预转义；HTML 由解析器生成，原生 HTML 输入关闭，KaTeX 使用 `trust: false`，保留 MathML 以供辅助技术读取。统一组件 `src/components/base/MarkdownDescription.vue` 用计算属性渲染文本，并管理段落、代码、表格和公式的局部滚动样式。组件默认限制内容高度为 144px，并用 ResizeObserver 检查实际溢出，为长说明显示带有 `aria-expanded` 和 `aria-controls` 的展开/收起按钮；文本、字体或侧栏宽度变化会重新测量，切换描述时恢复折叠。KaTeX 样式和字体随 Vite 产物打包，无需 CDN。支持的公式分隔符见[插件语法](https://mdit-plugins.github.io/katex.html)，数学信任与错误处理选项见[KaTeX 配置](https://katex.org/docs/options)。
+Graph 前端源码位于 `packages/fly_ruler/graph/`。`src/utils/description.ts` 配置 MarkdownIt 和 `@mdit/plugin-katex`，声明原文不做 HTML 预转义；HTML 由解析器生成，原生 HTML 输入关闭，KaTeX 使用 `trust: false`，保留 MathML 以供辅助技术读取。统一组件 `src/components/base/MarkdownDescription.vue` 用计算属性渲染文本，并管理段落、代码、表格和公式的局部滚动样式。组件默认限制内容高度为 144px，并用 ResizeObserver 检查实际溢出，为长说明显示带有 `aria-expanded` 和 `aria-controls` 的展开/收起按钮；文本、字体或侧栏宽度变化会重新测量，切换描述时恢复折叠。KaTeX 样式和字体随 Vite 产物打包，无需 CDN。支持的公式分隔符见[插件语法](https://mdit-plugins.github.io/katex.html)，数学信任与错误处理选项见[KaTeX 配置](https://katex.org/docs/options)。
 
 Block 和 System 的描述分别来自检视面板与系统概览。`PortCard.vue` 通过共享 UI `MetaCard` 的 `description` 插槽接入同一渲染组件；共享卡片没有绑定 Markdown 依赖，未提供插槽的消费方继续显示文本。暴露端口的独立检视分支也复用相同组件。
 
@@ -126,7 +108,7 @@ $$
 
 令 $o_i=\sum_{j<i}(h_j+g)$，$z_i=y_i-o_i$，$a_i=t_i-o_i$，约束便转化为 $z_{i+1}\ge z_i$。代码用相邻违反合并算法（PAV）维护连续组：相邻组的均值不满足单调性时合并，最终令组内 $z_i$ 等于该组 $a_i$ 的均值，再加回 $o_i$。无冲突的端口保持目标位置，拥挤的一组端口通过最小平方偏移让位；不要求全列等间距。最后在端口顺序调整后重新对齐系统端口。
 
-相关回归位于 `tests/frontend/description_test.ts`、`tests/frontend/auto_layout_test.ts` 和 `tests/browser/descriptions.spec.ts`。独立 Graph 的验证入口：
+相关回归位于 `tests/frontend/description_test.ts`、`tests/frontend/auto_layout_test.ts` 和 `tests/browser/descriptions.spec.ts`。Graph 前端的验证入口：
 
 ```bash
 cd packages/fly_ruler/graph
@@ -141,44 +123,16 @@ just build
 
 ## 扩展点
 
-| 改动目标与源码位置 | 首先验证 |
-| --- | --- |
-| **产物发现、依赖遍历与校验**：`packages/fly_ruler/graph/server/data.ts` | `deno test --allow-read --allow-write --allow-env tests/server/data_test.ts` |
-| **HTTP 路由、静态托管与错误响应**：`packages/fly_ruler/graph/server/app.ts` | `deno test --allow-read --allow-write --allow-env tests/server/app_test.ts` |
-| **CLI 子命令、选项与默认值**：`packages/fly_ruler/graph/server/cli.ts` | `deno check server/cli.ts` 与 `deno task test` |
-| **节点与边的构建、选中与层级导航**：`packages/fly_ruler/graph/src/stores/systemStore.ts` | `deno test --allow-read --allow-write --allow-env tests/frontend/system_store_test.ts` |
-| **自动布局、尺寸估算与端口重排**：`packages/fly_ruler/graph/src/composables/useAutoLayout.ts` | `deno test --allow-read --allow-write --allow-env tests/frontend/auto_layout_test.ts` |
-| **路径标签与跳转候选排序**：`packages/fly_ruler/graph/src/utils/path.ts` | `deno test --allow-read --allow-write --allow-env tests/frontend/path_test.ts` |
-| **选中与关联元素的描边**：`packages/fly_ruler/graph/src/utils/nodeHighlight.ts` 与 `src/components/graph/` | `deno test --allow-read --allow-write --allow-env tests/frontend/node_highlight_test.ts` |
-| **端口卡片与检视面板字段**：`packages/fly_ruler/graph/src/components/base/PortCard.vue` 与 `src/components/panels/InspectorPanel.vue` | `deno test --allow-read --allow-write --allow-env tests/frontend/node_highlight_test.ts` 与 `pnpm exec vue-tsc -b` |
-| **概览面板、栏目折叠与面板宽度**：`packages/fly_ruler/graph/src/components/panels/SystemOverviewPanel.vue` 与 `src/stores/uiStore.ts` | `deno test --allow-read --allow-write --allow-env tests/frontend/ui_store_test.ts` |
-| **画布与交互组件**：`packages/fly_ruler/graph/src/components/graph/` | `pnpm exec vue-tsc -b` 与浏览器里的手工检查 |
-| **两种语言的界面文案**：`packages/fly_ruler/graph/src/i18n/messages.ts` | `pnpm exec vue-tsc -b` 与两种语言的界面检查 |
-| **产物格式或 schema 版本**：属于 `fly_ruler_core` 的实现变更，先在那里落地，再同步 `packages/fly_ruler/graph/server/data.ts` 与 `src/types/index.ts` | core 侧回归与 `deno task test` |
+修改产物格式时同时维护 core 共用清单规则与拓扑读取回归；不要在 Graph 重新实现清单规范。修改 HTTP、生命周期或 CLI 时从 std Graph 模块入手，回归入口为 `tests/std/runtime/graph/`。前端节点、布局、导航、检视面板与持久化仍由现有 stores、composables、components 管理，行为回归在 `graph/tests/frontend/`，浏览器回归在 `graph/tests/browser/`。
 
-## 验证
+## 构建与验证
 
-开发目录的 npm 依赖由 pnpm 管理，`deno.jsonc` 使用 `nodeModulesDir: "manual"`，避免 Deno 自动安装覆盖 Node CLI 链接，导致 Playwright 的运行器与测试文件加载两份模块。`deno.runtime.jsonc` 用于独立构建的干净 staging，不共用开发依赖目录。
+Graph 前端目录的 `just check/test/build/test-browser` 分别执行静态检查、Node/Vitest 回归、网页构建及 Playwright 交互回归。`just build` 构建 dist 后完整替换 Python 的 `_static` 目录，避免收录残留文件。Python 服务测试由包的 std 测试入口执行。包的完整 Python 测试与教学示例入口依赖 `build-graph`，浏览器测试依赖前端 `build`，因此干净源码树会先准备网页，不依赖上一次构建留下的资源。窄测可执行 `just build-graph test-python-one tests/std/runtime/graph`。
 
-命令来自 `packages/fly_ruler/graph/justfile`；在该目录下执行：
-
-| 命令 | 覆盖范围 |
-| --- | --- |
-| `just check` | 依次执行 `pnpm format:check`、`pnpm lint`、`pnpm exec vue-tsc -b`、`deno fmt --check server tests`、`deno task lint`、`deno check server/cli.ts` |
-| `just test` | `deno task test`，即 `deno test --allow-read --allow-write --allow-env tests/frontend/ tests/server/` |
-| `just fmt` | `pnpm format` 与 `deno fmt server tests` |
-| `just build` | 先 `pnpm build`，再在干净 staging 中执行 `deno compile` |
-| `just test-browser` | Playwright 核验描述渲染、折叠与真实节点布局 |
-| `just pre-commit` | 依次执行 `check`、`test`、`build`、`test-browser` |
-| `just dev-server` | 开发模式的 Deno API，`packages/fly_ruler/graph/justfile` 把参数转给 `deno task dev`，例如 `deno task dev serve --artifact test_data/artifact` |
-| `just dev-web` | 开发模式的 Vite 前端，`/api` 代理到后端 |
-
-`deno.jsonc` 的 tasks 提供 `dev`、`test`、`lint`、`compile`、`compile:linux`、`compile:windows`、`build`、`preview`、`clean`；`just check` 通过 `deno task lint` 调服务端 lint，`deno fmt --check` 与 `deno check` 仍由 `just check` 直接调用。
-
-`tests/server/data_test.ts` 覆盖直接清单、经 plan、backend、native、project 清单找到系统产物、构建目录下按 mtime 选最新产物，以及显式指向旧 schema 时的报错；`tests/server/app_test.ts` 覆盖 `/api/health` 与 `/api/system`；`tests/frontend/system_store_test.ts` 覆盖 SO3 存储表示、Jacobian 节点与依赖、Effect 节点与 Expr 节点的区分、面包屑取叶子名；`tests/frontend/auto_layout_test.ts` 覆盖尺寸估算与端口重排；`tests/frontend/path_test.ts` 覆盖路径标签与跳转候选排序；`tests/frontend/ui_store_test.ts` 覆盖面板状态与栏目折叠的持久化；`tests/frontend/node_highlight_test.ts` 覆盖高亮类的映射、四类节点组件对它的使用，以及连接端点经块与子系统导出端口的解析。新增接口时同步前端的调用点与 `packages/fly_ruler/graph/README.md`。
+根 `just build` 先准备网页，再构建 Python wheel；`build_backend.py` 在标准 wheel/sdist 构建前检查资源，Rust/Python 实际打包仍交给 Maturin。editable 开发安装可先完成，启动网页前必须准备资源。发行 CI 只构建一次网页，各平台 wheel 与 sdist 下载并收录同一份资源；Graph 不再产生独立 Release 附件，Plot 继续独立发行。
 
 ## 相关页面
 
-- [graph 组件](../../guide/components/graph.md)：用途、安装、使用范式与排障
-- [API 参考](../../api/index.md)：覆盖八个 Python 包（`fly_ruler_core`、`fly_ruler_std`、四个模型包与两个桥接包）的公开签名；graph 是 Deno 程序，接口以上面的 CLI 与 HTTP 表为准
-- [开发者手册](../index.md)：分层与验证入口
+- [Graph 使用指南](/guide/components/graph)：Python、CLI 和网页操作
+- [std 实现](/dev/components/std)：运行时工具归属
+- [core 产物与编译](/dev/components/core)：清单生成与完整运行产物加载

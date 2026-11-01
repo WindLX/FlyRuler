@@ -34,6 +34,8 @@ def inspect_sdist(sdist: Path) -> dict[str, object]:
             f"sdist contains excluded tools or development files: {forbidden[:5]}"
         )
     required = (
+        "build_backend.py",
+        "python/fly_ruler_std/runtime/graph/_static/index.html",
         "LICENSE",
         "pyproject.toml",
         "rust/Cargo.toml",

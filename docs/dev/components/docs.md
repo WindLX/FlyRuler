@@ -28,7 +28,7 @@ flowchart LR
 - `policy/` 放 `style_rules.py`（规则与风格问题判定）与 `check_docstrings.py`（扫全仓 `.py`/`.pyi`）。
 - `runtime/snippets.py` 是正式页面引用的包内教学脚本执行入口；core/std 包内示例由 `cd packages/fly_ruler && just test-examples` 验证。
 
-API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`、`fly_ruler_proto_python` 与 `fly_stick`，各自的源码搜索根写在 `docs/src/fly_ruler_docs/reference/packages.py` 的 `PACKAGES` 里。Plot 的脚本契约由 `scripts/generate_plot_api.ts` 使用 TypeScript AST 与 JSDoc 生成到 `api/plot/index.md`，入口是 `PlotScript`、`PlotContext`、`PlotView` 及默认点数常量，并沿类型引用和继承收录依赖。`just api` 同时生成 Python 与 Plot 参考，`just _drift` 将两者与当前源码比较；graph 和 docs 没有额外的脚本参考页。
+API 参考覆盖八个 Python 包：`fly_ruler_core`、`fly_ruler_std`、`fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`、`fly_ruler_proto_python` 与 `fly_stick`，各自的源码搜索根写在 `docs/src/fly_ruler_docs/reference/packages.py` 的 `PACKAGES` 里。Plot 的脚本契约由 `scripts/generate_plot_api.ts` 使用 TypeScript AST 与 JSDoc 生成到 `api/plot/index.md`，入口是 `PlotScript`、`PlotContext`、`PlotView` 及默认点数常量，并沿类型引用和继承收录依赖。`just api` 同时生成 Python 与 Plot 参考，`just _drift` 将两者与当前源码比较；Graph 的 Python 接口由 std 参考中的 `runtime/graph` 页面收录；Graph CLI/HTTP 和 docs 的工程命令在各自开发者手册说明。
 
 ## 公开接口
 

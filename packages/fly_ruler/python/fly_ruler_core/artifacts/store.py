@@ -40,11 +40,8 @@ from ..codegen.assets import AssetManifest
 from ..codegen.casadi.blocks import BlockDecision
 from ..ops import _CallRequirement, _fingerprint
 from ..payloads import PAYLOADS
+from .manifest import LAYOUT_VERSION, SCHEMA_VERSION, read_manifest
 
-LAYOUT_VERSION = 2
-"""物理缓存布局版本，独立于 manifest schema。"""
-SCHEMA_VERSION = 6
-"""artifact 清单的 schema 版本。"""
 PLAN_SCHEMA_VERSION = 9
 """编译计划 artifact 的 schema 版本。"""
 ArrayT = TypeVar("ArrayT")
@@ -365,31 +362,12 @@ class _ArtifactStore:
                     f"FlyRuler artifact manifest not found: {current}"
                 )
 
-            raw = json.loads(filesystem_path(current).read_text(encoding="utf-8"))
-            if (
-                not isinstance(raw, dict)
-                or raw.get("schema_version") != SCHEMA_VERSION
-                or raw.get("layout_version") != LAYOUT_VERSION
-            ):
-                raise ValueError(
-                    "Unsupported FlyRuler artifact schema/layout; "
-                    f"recompile this model: {current}"
-                )
-            kind = raw.get("kind")
-            key = raw.get("key")
-            metadata = raw.get("metadata")
-            dependency_entries = raw.get("dependencies")
-            file_entries = raw.get("files")
-            if (
-                not isinstance(kind, str)
-                or kind
-                not in {"system", "plan", "program", "native", "project", "bundle"}
-                or not isinstance(key, str)
-                or not isinstance(metadata, dict)
-                or not isinstance(dependency_entries, dict)
-                or not isinstance(file_entries, dict)
-            ):
-                raise ValueError(f"Malformed FlyRuler artifact manifest: {current}")
+            raw = read_manifest(current)
+            kind = cast(ArtifactKind, raw["kind"])
+            key = cast(str, raw["key"])
+            metadata = cast(dict[str, object], raw["metadata"])
+            dependency_entries = cast(dict[str, object], raw["dependencies"])
+            file_entries = cast(dict[str, object], raw["files"])
 
             active.append(current)
             dependencies: dict[str, Artifact] = {}
@@ -451,13 +429,13 @@ class _ArtifactStore:
                 files[role] = target
 
             artifact = Artifact(
-                kind=cast(ArtifactKind, kind),
+                kind=kind,
                 key=key,
                 path=current.parent,
                 cache_hit=cache_hit,
                 files=files,
                 dependencies=dependencies,
-                metadata=cast(dict[str, object], metadata),
+                metadata=metadata,
             )
             loaded[current] = artifact
             return artifact

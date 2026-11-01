@@ -1,20 +1,21 @@
-# graph：把编译产物读成系统拓扑
+# graph：在浏览器查看编译模型拓扑
 
-`fr-graph` 读取编译产物里的轻量系统描述 `system/system_ir.json`，在浏览器里把模型拓扑画成可交互的节点图。服务端确认清单是受支持 schema 的 `system` 产物，再按清单里的 SHA-256 校验和核对系统 IR 原文，然后把这份描述交给前端；压缩后的可执行计划与外部数值载荷留在磁盘上。
+编译模型后，调用 `graph.serve(model)` 就能在浏览器查看块、子系统、端口和连接；不必先保存模型，也支持无磁盘缓存的编译结果。已有磁盘产物则交给 Python 接口或 `fr-graph` CLI 打开。Graph 是 std 的运行时工具，读取启动时的拓扑快照，不执行模型。
 
 ![Graph 工作台：左侧系统概览、中间节点画布、右侧检视面板](/images/graph/graph-dsl-overview.png)
 
-graph 只读编译产物，不参与建模、编译和仿真；要改模型请回到 core 或模型包。
+模型对象直接提供内存拓扑；磁盘输入按清单定位拓扑文件并校验大小和摘要。两条路径都不加载执行计划、后端源码、DLL 或独立数值载荷；要改模型请回到 core 或模型包。
 
 ## 用途
 
 | 你想要的能力 | 入口 |
 | --- | --- |
-| 看一个模型的块、子系统与连接 | `fr-graph serve --artifact <产物目录>`，浏览器打开服务打印的地址 |
+| 在 Python 中查看已编译模型 | `graph.serve(model)`；后台查看用 `graph.start(model)` |
+| 看一个磁盘产物的块、子系统与连接 | `fr-graph serve --artifact <产物目录>`，浏览器打开服务打印的地址 |
 | 顺着连接查数据的来路与去路 | 点节点、连接行或边，画布、左栏与右栏同时定位 |
 | 进入子系统层级与回退 | 双击子系统节点，或用面包屑、路径跳转回到任意上层与当前层的子系统 |
 | 区分真实连接与求导依赖 | 左栏「连接」栏目分成两组，画布上实线是连接、虚线是 Jacobian 依赖 |
-| 确认当前打开的是哪份产物 | `GET /api/health` 返回 `artifact` 与 `system` 两个路径 |
+| 确认当前打开的是哪份产物 | 查看启动日志中的实际选择路径 |
 | 让脚本读取系统描述 | `GET /api/system` 返回完整 `SystemData` |
 | 在源码里调前端 | `just dev-server` 与 `just dev-web` |
 | 对照数据格式 | `packages/fly_ruler/graph/test_data/test_system.json` |
@@ -23,78 +24,76 @@ graph 只读编译产物，不参与建模、编译和仿真；要改模型请�
 
 ## 安装
 
-`fr-graph` 以独立二进制分发：Release 提供 `fr-graph-<平台>.tar.gz`（Windows 是 `.zip`），包内只有程序与 `LICENSE`，不附带安装脚本。下载后解压并将程序目录加入 PATH，或在 Linux x86_64 安装到用户目录：
+Graph 是 `fly_ruler_std.runtime.graph` 的运行时工具，网页和 `fr-graph` 命令随 `fly-ruler` 的 Python wheel 安装，不需要 Node 或 Deno：
 
 ```bash
-# 私有仓库需先用 gh auth login 登录有仓库权限的账号
-gh release download --repo WindLX/FlyRuler --pattern 'fr-graph-linux-x86_64.tar.gz'
-tar -xzf fr-graph-linux-x86_64.tar.gz
-install -Dm755 fr-graph/fr-graph ~/.local/bin/fr-graph
+uv pip install fly-ruler
+uv run fr-graph serve --artifact build/flyruler
+# 不加入项目依赖，使用 uv 的隔离工具环境：
+uvx --from fly-ruler fr-graph serve --artifact /path/to/artifact
 ```
 
-可在 `gh release download` 后加 `vX.Y.Z` 下载指定版本。Windows 下载 `fr-graph-windows-x86_64.zip`，解压后运行 `fr-graph.exe`；其他平台以目标 Release 的实际附件为准。
-
-源码树保留 `packages/fly_ruler/graph/scripts/install.sh`，支持下列选项。其 Release 下载模式使用匿名 GitHub 地址，仅适用于公开仓库；私有资产使用上面的授权下载方式，或用 `--source` 安装本地构建：
-
-| 选项               | 作用                                            |
-| ------------------ | ----------------------------------------------- |
-| `--version vX.Y.Z` | 取指定版本的 Release 资产；默认 `latest`        |
-| `--source DIR`     | 从本地源码树安装，不下载 Release 资产           |
-| `--no-build`       | 配合 `--source`：只用已构建的二进制，缺失即报错 |
-| `--prefix DIR`     | 装到 `DIR/bin`；默认 `~/.local`                 |
-| `--dir BIN_DIR`    | 直接指定可执行文件目录                          |
-| `--uninstall`      | 只删除该目录里的 `fr-graph`，缓存与用户数据保留 |
-| `--dry-run`        | 只打印下载地址与目标路径，不下载、不构建        |
-| `--help`           | 打印用法                                        |
-
-改工具源码时可以用 `--source` 直接从本地仓库安装：`DIR` 可以是仓库根、包目录或工具目录，脚本体认含 `justfile` 与 `version.json` 的那一层，优先使用已构建的 `bin/fr-graph`，没有就用 `just build` 现场构建（要求 PATH 里有 `just`）。`--source` 与 `--version` 互斥，`--no-build` 只与 `--source` 一起用，`--dry-run` 只打印计划、不构建也不写入；源码安装的目标版本号取自工具目录的 `version.json`。
-
-```bash
-# 从仓库根安装（自动定位到 packages/fly_ruler/graph）
-sh packages/fly_ruler/graph/scripts/install.sh --source /path/to/FlyRuler
-
-# 只用已经构建好的二进制，不在安装时构建
-sh packages/fly_ruler/graph/scripts/install.sh --source /path/to/FlyRuler --no-build
-```
-
-改工具源码时才需要从源码构建：
-
-```bash
-cd packages/fly_ruler/graph
-just setup            # pnpm install
-just build            # 先构建前端 dist/，再编译出 bin/fr-graph
-```
-
-从源码构建后直接运行 `packages/fly_ruler/graph/bin/fr-graph`（Windows 下 `just build` 写出 `bin/fr-graph.exe`）。运行期只需要 `--allow-read` 与 `--allow-net`。
+Python 版本与 core/std 一致，为 3.12+。Graph 不再独立分发二进制或提供安装脚本。
 
 ## 使用范式
 
-从编译产物到浏览器窗口的完整流程：
+### 在 Python 中直接查看模型
 
-```bash
-# 1. 编译模型，产物目录由编译程序打印；也可用 results/ 下已有的产物
-uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py \
-  --backend all --output results/hybrid_recording
+```python
+from fly_ruler_std.runtime import graph
 
-# 2. 启动 Graph
-fr-graph serve --artifact results/hybrid_recording/numpy/artifacts --port 8001
+graph.serve(model)
 ```
 
-服务启动后打印实际监听的地址与选中的产物目录，浏览器打开该地址即可看到节点图。
+`model` 是已经编译的模型。Graph 从 `model.inspect.system_ir` 取得快照，不重新编译、不保存临时产物；`cache_policy="off"` 也可以直接查看。调用默认阻塞并打开浏览器，Ctrl+C 关闭服务并返回调用者，不退出 Python 进程。
 
-`serve` 是默认子命令，`fr-graph` 后面不写子命令时按 `serve` 执行。`--artifact` 没有默认值，缺省时取进程工作目录下的 `build/flyruler`，并在其中选择最新的受支持 schema 产物（schema 6 / layout 2）：
+需要继续仿真或在 Notebook 中使用时，显式后台启动：
 
-```bash
-# 在仓库根目录执行
-fr-graph serve                                       # 等价于 --artifact build/flyruler
-fr-graph serve --artifact build/flyruler             # 显式指定搜索根目录
-fr-graph serve --artifact build/flyruler/Root        # 指向某个产物所在的层级
-
-# 用仓库里的样例产物直接启动
-fr-graph serve --artifact packages/fly_ruler/graph/test_data/artifact/system/manifest.json
+```python
+server = graph.start(model, open_browser=False)
+print(server.url)
+# 继续仿真；查看结束后释放监听端口和后台线程。
+server.close()
 ```
 
-`--host` 默认 `127.0.0.1`，`--port` 默认 `18001`，两者只影响监听本身。`system_ir.path` 按清单所在目录解析，允许指向产物目录之外；`packages/fly_ruler/graph/test_data/artifact/system/manifest.json` 的路径就写成 `../../test_system.json`。
+也可以使用 `with graph.start(model, open_browser=False) as server:`，在上下文结束时自动关闭。后台服务属于当前 Python 进程，关闭浏览器标签不会关闭服务。完整教学源覆盖内存模型、保存后查看和已有产物：
+
+```bash
+uv run python packages/fly_ruler/examples/std/graph.py
+uv run python packages/fly_ruler/examples/std/graph.py --save results/graph-model
+uv run python packages/fly_ruler/examples/std/graph.py --artifact results/graph-model
+```
+
+`--save` 写入新目录，已有目录不覆盖；再次查看使用 `--artifact`，不重新编译。给示例加 `--serve` 则打开浏览器并阻塞查看。
+
+### 打开磁盘产物
+
+Python 的 `serve`、`start` 也接受路径。CLI 默认搜索当前目录的 `build/flyruler`：
+
+```bash
+uv run fr-graph
+uv run fr-graph serve --artifact build/flyruler/Root
+uv run fr-graph serve --artifact packages/fly_ruler/graph/test_data/artifact/system/manifest.json
+uv run fr-graph serve --artifact /path/to/saved-model --no-open-browser
+```
+
+支持系统、计划、后端、native、工程和保存后的模型目录，或明确的 `manifest.json`；不接受脱离清单的裸 JSON。构建搜索目录按清单 mtime 选择最新受支持产物，启动日志打印实际选择的路径；选中后校验失败会明确报错，不另选旧产物。
+
+`--host` 默认 `127.0.0.1`，`--port` 默认 `18001`。Python `start` 默认 `port=0`，由系统分配空闲端口，便于同时查看多个模型；`serve` 默认 18001。固定端口冲突会报错，不自动切换。仅在需要其他机器访问时显式指定 `--host 0.0.0.0`；该服务不提供账号或认证。
+
+`system_ir.path` 按清单目录解析，可引用目录之外的拓扑文件。服务只读取拓扑所需清单和文件，不检查或加载独立数值资产、执行计划、后端源码及 DLL。启动后快照固定，文件变化需要重启服务才能看到。
+
+### 源码开发
+
+```bash
+cd packages/fly_ruler/graph
+just setup
+just build          # 构建网页并复制到 Python 包资源目录
+just dev-server serve --artifact test_data/artifact --no-open-browser
+# 另一个终端执行 just dev-web，提供前端热更新。
+```
+
+只有源码开发与网页构建需要 Node/pnpm。发布的 wheel 与 sdist 自带网页；从发布的 sdist 重建 wheel 不需要 Node/pnpm，但仍需 core 的 Rust/C++ 构建环境。
 
 ## 界面总览
 
@@ -226,13 +225,15 @@ fr-graph serve --artifact build/flyruler-demo --port 18001
 
 ## HTTP 接口
 
-| 路由          | 方法 | 响应                                               |
-| ------------- | ---- | -------------------------------------------------- |
-| `/api/health` | GET  | `{"status": "ok", "artifact": "…", "system": "…"}` |
-| `/api/system` | GET  | 完整系统描述，即前端渲染拓扑所用的 `SystemData`    |
-| 其余路径      | GET  | 前端静态资源，未命中时回退 `dist/index.html`       |
+| 路由          | 方法 | 响应                                            |
+| ------------- | ---- | ----------------------------------------------- |
+| `/api/health` | GET  | `{"status": "ok"}`                              |
+| `/api/system` | GET  | 完整系统描述，即前端渲染拓扑所用的 `SystemData` |
+| `/`           | GET  | 包内网页首页                                    |
+| 静态资源路径  | GET  | 包内 JS/CSS、字体和图片；缺失时返回 404         |
+| 未知 `/api/*` | GET  | 404，`{"detail": "Not found"}`                  |
 
-`artifact` 是选中清单所在目录，`system` 是系统产物根目录，用它们可以确认服务到底选了哪份产物。
+磁盘来源的实际选择路径写在启动日志中。`/api/health` 只表示服务就绪，不返回来源路径。
 
 ## 示例
 
@@ -242,9 +243,9 @@ fr-graph serve --artifact build/flyruler-demo --port 18001
 
 ## 块与系统描述
 
-独立 Graph 读取 `system_ir.json` 中的 `description`：选中 Block 或子系统后，右侧检视面板在名称与路径之后显示完整说明；左侧系统概览显示当前系统说明，下钻时切换为子系统的说明。Block、System 和 Port 描述统一使用 Markdown 渲染，支持标题、粗体、列表、引用、链接、表格、行内代码和代码块，并保留普通文本的换行。空描述或未提供该字段的旧产物不显示说明区块；端口卡片需要默认说明时仍使用现有文案。
+Graph 读取拓扑快照中的 `description`：选中 Block 或子系统后，右侧检视面板在名称与路径之后显示完整说明；左侧系统概览显示当前系统说明，下钻时切换为子系统的说明。Block、System 和 Port 描述统一使用 Markdown 渲染，支持标题、粗体、列表、引用、链接、表格、行内代码和代码块，并保留普通文本的换行。空描述或未提供该字段的旧产物不显示说明区块；端口卡片需要默认说明时仍使用现有文案。
 
-说明来自 Python 声明函数的 docstring，写法见[块与系统的描述](../concepts/modeling.md#块与系统的描述)。修改说明后需要重新生成编译产物，再由 Graph 打开新的产物。
+说明来自 Python 声明函数的 docstring，写法见[块与系统的描述](../concepts/modeling.md#块与系统的描述)。修改说明后需要重新编译模型，再重新启动 Graph；使用磁盘来源时同时更新保存的产物。
 
 ### 数学公式与长说明
 
@@ -275,18 +276,18 @@ def Motor() -> None:
 
 | 现象 | 先查什么 |
 | --- | --- |
-| 提示 `No FlyRuler artifact with a supported schema found under:` | `--artifact` 是否指向编译产物或其上层构建目录；模型是否用当前 `fly-ruler` 编译 |
+| 提示 `No supported FlyRuler artifact under` | `--artifact` 是否指向编译产物或其上层构建目录；模型是否用当前 `fly-ruler` 编译 |
 | 提示 `Artifact checksum mismatch:` | 产物里的 `system_ir.json` 是否被手工改动，或换行、编码被改写 |
 | 提示 `Unsupported FlyRuler artifact schema` | 清单是否声明 `schema_version=6` 和 `layout_version=2`；旧产物须从模型声明重新编译 |
-| 提示 `Artifact has no system dependency:` | 该产物的 `dependencies` 是否指向系统产物 |
+| 提示 `Expected one system topology` | 该产物的 `dependencies` 是否指向系统产物 |
 | 页面能开但没有图 | `GET /api/system` 是否返回系统描述；产物是否为受支持 schema 的系统产物 |
 | 端口被占用 | 换一个 `--port`，或确认没有另一个 `fr-graph` 在监听 |
 | 左栏「连接」栏目没有 `JAC` 行 | 该层的块是否带 `jacobian` 字段；Jacobian 依赖只在存在求导块时出现 |
 | 路径跳转没有候选 | 当前层是否还有子系统；候选只列出可进入的下一层子系统 |
-| 用 `deno run` 直接启动时报缺少权限 | 加上 `--allow-read` 与 `--allow-net`，或改用 `deno task dev`；编译后的单文件可执行程序把这两项权限写进了程序本身 |
+| 提示 `Graph web assets missing` | 源码开发先在 `packages/fly_ruler/graph` 执行 `just build`；安装发行 wheel 则应包含网页 |
 
 ## 相关页面
 
-- [graph 实现](../../dev/components/graph.md)：Deno 服务、公开接口与扩展点
+- [graph 实现](../../dev/components/graph.md)：Python 服务、公开接口与扩展点
 - [core 组件](core.md)：产物的编译与后端
 - [开发者手册](../../dev/index.md)：分层与验证入口

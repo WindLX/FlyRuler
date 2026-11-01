@@ -4,7 +4,7 @@
 
 ## 准备
 
-运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph/Plot 单独安装。JAX 示例按主题说明平台和精度策略：混合主线固定 CPU x64，`std/env.py` 固定 CPU、默认遵循 JAX float32，并保留进程已有的 x64 设置。显式选择尚未安装的后端时会给出安装错误。
+运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph 随 Python 包安装，源码开发先在 `graph/` 执行 `just build` 准备网页；Plot 单独安装。JAX 示例按主题说明平台和精度策略：混合主线固定 CPU x64，`std/env.py` 固定 CPU、默认遵循 JAX float32，并保留进程已有的 x64 设置。显式选择尚未安装的后端时会给出安装错误。
 
 ## 阅读顺序
 
@@ -63,3 +63,7 @@ JAX 示例运行 CPU x64；原生/C++ 构建需要本机 C/C++ 工具链，PX4 �
 在包目录运行 `just test-examples`，各脚本在独立临时工作目录执行并自动清理产物。只查看某个脚本的参数，使用该脚本的 `--help`。
 
 `core/casadi_blocks.py` 演示默认 auto、精确 Block 覆盖、SX/MX 调用方和策略报告恢复。
+
+## 在 Python 中查看拓扑
+
+`uv run python packages/fly_ruler/examples/std/graph.py` 演示无缓存模型的后台网页与 HTTP 读取；加 `--serve` 打开浏览器并阻塞查看，Ctrl+C 后返回。`--save <新目录>` 演示保存后查看，`--artifact <产物路径>` 演示直接查看已有产物而不重新编译。

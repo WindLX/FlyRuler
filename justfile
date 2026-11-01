@@ -45,7 +45,7 @@ test: test-packages test-models test-toolkit test-docs test-ci
 
 # 构建本机 core/std Python wheel，产物写主仓 dist/。
 # 本机平台标签由 Maturin 决定；Linux 发布基线由 tag CI 的 manylinux 2.28 构建。
-# Graph/Plot 独立，在各自目录 just build，产物不进入 Python wheel。
+# Graph 网页随 Python wheel 构建；Plot 仍独立构建与分发。
 # 构建本机 Python wheel。
 build:
     cd packages/fly_ruler && just build
@@ -66,7 +66,7 @@ check-packages:
 test-packages:
     cd packages/fly_ruler && just test
 
-# 汇总三个发布包的版本一致性校验：fly-ruler 的 19 处来源、proto 的协议版本面、stick 的四处声明。
+# 汇总三个发布包的版本一致性校验：fly-ruler 的 Python/Rust/Graph/Plot 来源、proto 的协议版本面、stick 的四处声明。
 # 只读，不改文件；发布 tag 的校验（build-wheels 的 version job）与 fly-ruler 使用同一脚本。
 # 需要已初始化的 proto/stick 子模块。
 # 校验 fly-ruler、proto 与 stick 的版本一致。
@@ -84,7 +84,7 @@ test-models:
     for model in fr_quad fr_gtm fr_f16 fr_evtol; do (cd models/$model && just test) || exit; done
 
 # Graph/Plot 的前端、服务端与安装器测试代码静态检查。
-# 需要两个工具各自已安装的 pnpm 依赖和 Deno。
+# 需要两个工具各自已安装的 pnpm 依赖，Plot 另需 Deno。
 # 检查 Graph/Plot 与安装器测试代码。
 check-toolkit:
     cd packages/fly_ruler/graph && just check

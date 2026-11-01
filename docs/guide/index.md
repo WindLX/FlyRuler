@@ -9,10 +9,11 @@ flowchart LR
   declare["@fr.block / @fr.system<br/>声明信号与方程"] --> compile["Compiler<br/>编译到 NumPy / CasADi / JAX / Torch"]
   compile --> step["discrete_fn<br/>按 dt 推进状态"]
   step --> record["Recorder<br/>写入 Parquet"]
-  record --> inspect["Loader / Plot / Graph<br/>回读与检查"]
+  record --> inspect["Loader / Plot<br/>回读与曲线比较"]
+  compile --> topology["Graph<br/>查看模型拓扑"]
 ```
 
-声明阶段只描述信号和关系，不产生数值；编译阶段把声明变成某个后端上的可执行函数；执行阶段由你决定初值、输入和循环方式；记录阶段把结果落到 Parquet，交给 Loader、Plot 或 Graph 使用。
+声明阶段只描述信号和关系，不产生数值；编译阶段把声明变成某个后端上的可执行函数；执行阶段由你决定初值、输入和循环方式；记录阶段把结果落到 Parquet，交给 Loader 或 Plot 分析；Graph 在编译后即可查看模型拓扑，不依赖记录文件。
 
 ## 阅读路线
 
@@ -34,7 +35,7 @@ flowchart LR
 | --- | --- |
 | [core](components/core.md) | 声明式建模 DSL、Rust IR 与编译器、NumPy / CasADi / JAX / Torch 后端与代码生成 |
 | [std](components/std.md) | 可复用的标准 Block、工程函数、配平、线性化、仿真循环与记录回读 |
-| [graph](components/graph.md) | 只读编译产物的模型拓扑浏览器 `fr-graph` |
+| [graph](components/graph.md) | std runtime 的模型拓扑查看器，提供 Python 接口与 `fr-graph` CLI |
 | [plot](components/plot.md) | 只读落盘 Parquet 的结果查询与曲线工作区 `fr-plot` |
 | [proto](components/proto.md) | 协议、数据内核与跨语言 SDK，独立子模块 |
 | [fly_stick](components/fly_stick.md) | Linux 操纵杆 SDK，独立子模块 |

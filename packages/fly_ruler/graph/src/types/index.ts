@@ -1,5 +1,5 @@
 // 模块职责：定义前端视图模型所使用的类型；系统 IR 的字段定义统一从
-// `server/schema.ts` 复用，避免服务端与前端各写一份而逐渐漂移。
+// `./system.ts` 复用，避免服务端与前端各写一份而逐渐漂移。
 
 export type {
   BlockData,
@@ -11,9 +11,9 @@ export type {
   ResourceMeta,
   SO3Representation,
   SystemData,
-} from '../../server/schema.ts'
+} from './system'
 
-import type { JacobianRequest } from '../../server/schema.ts'
+import type { JacobianRequest } from './system'
 
 /** 端口类别，与 core `PortDecl.kind` 一一对应。 */
 export type PortKind = 'input' | 'output' | 'state' | 'dstate' | 'param'

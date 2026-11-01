@@ -26,7 +26,7 @@ $$
 
 表局部于表达式根；不同输出根各有自己的表。单根文档的时间和空间随存储节点与边数增长，多个根的成本是各根可达子图之和。加载以共享节点池重建表达式体，不重新展开为树。编号由结构遍历生成，关键字按名称排序，内存地址与声明会话的 `expr_id` 不参与规范内容键。
 
-同一编码用于声明 JSON、完整 artifact schema、inspection、`PyExprNode.to_dict()` 与压缩 CBOR plan；Graph/Plot 使用的无表达式摘要保持原有结构。读取既有树形声明 IR 仍受支持，构建器与规范化 artifact 导出使用 DAG。计划缓存 schema 为 v9，Rust plan envelope 为 v11；旧计划按版本边界拒绝，使用原模型重新 compile。Manifest 仍为 v5。
+同一编码用于声明 JSON、完整 artifact schema、inspection、`PyExprNode.to_dict()` 与压缩 CBOR plan；Graph 使用的无表达式拓扑摘要保持原有结构。读取既有树形声明 IR 仍受支持，构建器与规范化 artifact 导出使用 DAG。计划缓存 schema 为 v9，Rust plan envelope 为 v11；旧计划按版本边界拒绝，使用原模型重新 compile。Manifest 为 schema v6，布局版本为 v2。
 
 ## 分析和 lowering 不能重新遍历虚拟树
 

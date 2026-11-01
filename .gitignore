@@ -61,3 +61,6 @@ target/
 
 # 独立模型仓库，不纳入主仓或发行归档。
 /models/fr_flexop/
+
+# Graph 网页由冻结前端构建生成并随 Python 发行。
+packages/fly_ruler/python/fly_ruler_std/runtime/graph/_static/

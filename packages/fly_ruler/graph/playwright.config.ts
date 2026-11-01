@@ -12,9 +12,17 @@ export default defineConfig({
     },
     screenshot: 'only-on-failure',
   },
-  webServer: {
-    command: 'pnpm exec vite --host 127.0.0.1 --port 18745 --strictPort',
-    url: 'http://127.0.0.1:18745',
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: 'pnpm exec vite --host 127.0.0.1 --port 18745 --strictPort',
+      url: 'http://127.0.0.1:18745',
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command:
+        'uv run --project ../../.. --no-sync fr-graph serve --artifact test_data/artifact --port 18746 --no-open-browser',
+      url: 'http://127.0.0.1:18746/api/health',
+      reuseExistingServer: false,
+    },
+  ],
 })
