@@ -2,7 +2,7 @@
 // 组件外可用的翻译函数。
 
 import { createI18n } from 'vue-i18n'
-import { messages } from './messages'
+import { messages } from './messages.ts'
 
 /** 持久化界面语言的 localStorage 键名。 */
 const stored = localStorage.getItem('fr-graph-locale')
