@@ -42,7 +42,7 @@ def prepare(
                     and path.name != "AGENTS.md"
                 ):
                     archive.write(path, relative)
-        for name in ("pyproject.toml", "README.md", "LICENSE"):
+        for name in ("pyproject.toml", "build_backend.py", "README.md", "LICENSE"):
             archive.write(PACKAGE / name, name)
     revision = subprocess.run(
         ["git", "rev-parse", "HEAD"],

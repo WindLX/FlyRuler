@@ -21,6 +21,7 @@ def test_vm_snapshot_excludes_host_builds_and_preserves_source(tmp_path, monkeyp
         "rust/target/release/module.dll": "host binary",
         "rust/Cargo.toml": "[package]\n",
         "pyproject.toml": "[project]\n",
+        "build_backend.py": "# build backend\n",
         "README.md": "package",
         "LICENSE": "license",
     }
@@ -50,6 +51,7 @@ def test_vm_snapshot_excludes_host_builds_and_preserves_source(tmp_path, monkeyp
             "rust/src/lib.rs",
             "rust/Cargo.toml",
             "pyproject.toml",
+            "build_backend.py",
             "README.md",
             "LICENSE",
         }
