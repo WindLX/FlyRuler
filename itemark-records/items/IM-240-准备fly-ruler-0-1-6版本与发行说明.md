@@ -18,13 +18,14 @@ completion_evidence: RELEASING.md；.agents/skills/flyruler-release/SKILL.md；r
 
 ## 当前下一步
 
-本地准备完成，供用户审阅版本与RELEASING.md。实际发行须另获提交/推送/标签/上传授权，先完成同一发行提交普通CI，再构建并验收目标平台最终产物；本机GLIBC2.34轮子不能替代manylinux2.28正式构建。ROS2既有未跟踪改动保留，proto/stick版本未升级。
+本地准备已交付并被IM-241实际发布流程消费；0.1.6现已在PyPI/GitHub正式发布，发行范围与验收边界见IM-241。
 
 ## 进展
 
 - 2026-11-02：已通过just set-version将fly-ruler六处共同来源从0.1.5同步为0.1.6；离线刷新uv/pnpm锁并用cargo metadata --locked核对，根check-versions通过（fly-ruler0.1.6、proto0.4.0、stick0.1.2各自一致）。整理v0.1.5之后Graph/Plot迁移、Record接口、cubic切线外推、native实例并发、CMake输出及退役删除项；修正RELEASING与项目发布技能的独立工具包旧描述，历史0.1.5及更早发行内容保留。正在刷新本地editable并运行完整just pre-commit。
 - 2026-11-02：0.1.6本机wheel/sdist已构建，sdist库存校验通过；最终wheel在全新CPython3.12+uv环境按local profile完成完整验收：NumPy/CasADi/JAX十步轨迹、Recorder/Loader、Graph/Plot网页/二进制、native与batch归档及搬迁恢复、生成C++工程均通过。报告results/release-0.1.6/wheel/evidence.json；本机扩展GLIBC要求2.34，不作为manylinux2.28正式发行产物。完整pre-commit已通过全部静态检查和Rust231项，正在Python全量数值/工程回归。
 - 2026-11-02：完整pre-commit的core/std/release全量回归完成：1816 passed、51 skipped、2 subtests passed；教学示例64 passed、3 skipped。51项为既有环境条件（CUDA不可用/安装后端时缺失代理不适用），示例3项为显式native/C++/PX4环境目标未启用。正在继续四模型、Graph/Plot真实浏览器与文档完整门禁，尚未把准备事项标为完成。
+- 2026-11-02：后续用户授权提交、推送和无Actions额度下的手动正式发布，改由IM-241执行；0.1.6已发布到PyPI/GitHub，标签2c15bab，发布范围Linux/Windows x86_64及sdist，Windows宿主验收按用户后续指示省略。原本地准备验证仍有效。
 
 ## 验证结果
 
