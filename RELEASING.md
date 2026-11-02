@@ -1,8 +1,31 @@
 # 发布说明
 
-本仓库用 GitHub Actions 发布 `fly-ruler`：推送 `v*.*.*` 形式的标签即触发 `.github/workflows/build-wheels.yml`，构建含 Graph 网页的 Python wheel 与 sdist、Plot 独立二进制包，上传 PyPI 并创建 GitHub Release。日常 main 提交和 PR 由 `.github/workflows/check-workspace.yml` 按改动范围做轻量检查。完整数值与工程回归在本地 `just pre-commit` 完成；发布工作流核验同一提交已有成功的普通 push CI，不再为 tag 重跑全量工作区测试。最终 wheel、sdist 仍在发布构建中验收。
+本仓库用 GitHub Actions 发布 `fly-ruler`：推送 `v*.*.*` 形式的标签即触发 `.github/workflows/build-wheels.yml`，构建包含 Graph/Plot 网页的 Python wheel 与 sdist，上传 PyPI 并创建 GitHub Release。日常 main 提交和 PR 由 `.github/workflows/check-workspace.yml` 按改动范围做轻量检查。完整数值与工程回归在本地 `just pre-commit` 完成；发布工作流核验同一提交已有成功的普通 push CI，不再为 tag 重跑全量工作区测试。最终 wheel、sdist 仍在发布构建中验收。
 
-四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 仍为实验组件，暂不发布；Studio 已退役。它们不进入 Python wheel、sdist 或 Plot 发布资产。
+四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 仍为实验组件，暂不发布；Studio 已退役。它们不进入 Python wheel 或 sdist。
+
+## 0.1.6 发行内容
+
+### Python 内统一 Graph 与 Plot
+
+- Graph 迁入 `fly_ruler_std.runtime.graph`，可用 `graph.serve(model)` 或后台 `graph.start(model)` 查看模型；保留 `fr-graph` 命令及编译产物查看入口。Plot 迁入 `fly_ruler_std.runtime.plot`，用 `View → Panel → line()` 显式构造多面板曲线，并支持一般数值 XY、标记、阶梯线、左右轴和横轴联动。
+- 数据读取、筛选与计算留在 Python，浏览器只编辑已登记曲线的呈现。Plot 的 `Presentation` 可导出为 Python 配置，并通过 `view.apply()` 复用布局、颜色、样式和坐标轴；多个标签页各自维护呈现，不改写 Python 中的数据或脚本。
+- `Panel.record_line()` 可直接读取内存 Recorder 或 Loader，按完整记录列名和 batch 选择曲线；`Recorder.get_dataframe()` 无需先落盘，Loader 的完整列读取无需模型，已有模型辅助路径解析仍使用 `model=`。
+- Graph/Plot 共用 Starlette/Uvicorn 的嵌入式网页生命周期和资源准备器。两套网页同时进入 wheel/sdist，最终用户无需 Node 或 Deno；Plot 用二进制 XY、保留极值的概览和原始样本查询比较大数据，不排序或插值一般 XY 轨迹。
+
+### 数值与 native 执行
+
+- cubic 资源插值新增 `extrapolation="linear"`：表内保留 not-a-knot C² 样条，表外沿边界切线延拓，跨数据边界为 C¹，多轴越界保留张量积混合项。默认 `extrapolation="polynomial"` 与 `method="linear"` 的原有行为不变。
+- 新编译的 native/native_batch 产物按模型实例隔离可变执行工作区，扩展代码和固定只读资源仍可共享。五个数值入口在纯计算区释放 GIL，同实例跨入口串行，不同实例可并行。再次从同一 artifact 加载会创建独立实例；旧二进制不会自动获得此能力，需从声明重新编译。
+- CMake 构建设置新增 `stream_output`，默认将 configure/build 输出逐行转发到 Python stdout，同时保留完整日志；设为 `False` 可关闭转发，不改变缓存身份。
+
+### 升级与删除项
+
+- Graph/Plot 不再分发独立二进制或安装器；Graph CLI 保留，Plot 的 `fr-plot` CLI、Deno 后端、前端数据选择、TypeScript 脚本编辑/执行、Matplotlib 导出、文件监听和旧工作区已删除，不提供旧启动协议兼容层。原 Plot 用户需改为运行 Python 分析脚本，再调用 `plot.serve(view)`。
+- Studio 方案退役，历史记录保留；工作区移除 `fly_ruler_rl` 算法包及相应安装/CI 入口。四个模型、proto、PX4、stick、ROS2 和 Godot 仍按各自范围管理，不随本次 `fly-ruler` 升级版本。
+- `fly-ruler`、Rust crate 与 Graph/Plot 前端版本统一为 0.1.6。本次因 Actions 额度不足，经用户授权采用本地门禁发布，仅提供 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 和 sdist；不提供 macOS、arm64 或独立工具资产。
+
+使用与迁移见 [Graph](docs/guide/components/graph.md)、[Plot](docs/guide/components/plot.md)、[记录与回读](docs/guide/components/std/03-record.md)、[资源插值](docs/guide/components/core/02-expressions.md)和 [native 实例并发](docs/guide/components/core/05-codegen.md)。
 
 ## 0.1.5 发行内容
 
@@ -51,7 +74,7 @@ Windows 显式使用 `cache_policy="off"` 时，退出可能因 `.pyd` 仍被加
 
 ```bash
 cd packages/fly_ruler
-just set-version 0.1.5
+just set-version 0.1.6
 ```
 
 `scripts/version.py set` 同步 Python 包元数据、Rust crate、Rust/uv 锁文件和 Graph/Plot 的 package.json。可用 `--dry-run` 只列文件，`--no-locks` 跳过两个锁文件。
@@ -85,26 +108,26 @@ cd packages/fly_ruler && just build
 
 正式发布使用 `tests/release/verify_wheel.py --profile release`（默认模式），Linux 扩展引用的 GLIBC 符号必须不高于 2.28。CI 显式选择此模式，并在 manylinux 2.28 容器内构建：`manylinux_2_28` 承诺支持 GLIBC 2.28 及以上系统，`abi3` 只描述 Python ABI，不能代替系统动态库兼容性。引用 GLIBC 2.34 的扩展可以在较新本机正常运行，却不能履行 2.28 的发布承诺；详见 [PyPA 平台标签规范](https://packaging.python.org/en/latest/specifications/platform-compatibility-tags/#manylinux)。需要本地复现发布 wheel 时，在 `quay.io/pypa/manylinux_2_28_x86_64` 镜像内跑同样的 Maturin 参数。验收报告的 `verification_profile` 与 `maximum_glibc_allowed` 明确区分两种结果；本机验收成功不表示发布兼容性验收成功。
 
-Linux 候选的隔离安装验收记录在 `packages/fly_ruler/build/reports/python-release-final/final-evidence.json`（wheel 压缩 2,524,290 字节、安装 7,505,227 字节、128 个文件、23 个模板，sdist 328,873 字节、191 个文件；CPython 3.12/3.13/3.14 各 pip 与 uv 共六个隔离环境，并在 AlmaLinux 8 / glibc 2.28 容器内运行）。该报告只覆盖 `linux-x86_64`，macOS 与 Windows 目前只有工作流定义，尚未在托管 CI 实跑。
+早期 Linux 候选的隔离安装验收保留在 `packages/fly_ruler/build/reports/python-release-final/final-evidence.json`。正式发布须验收当前版本的最终产物，按平台记录构建与运行结果；历史报告不代表当前候选或其他平台已通过。
 
 ### 无 Actions 额度时的本地发布
 
-本地发布仍先执行完整 `just pre-commit` 和 `just check-versions`。Linux wheel 在 manylinux 2.28 容器中构建，Windows wheel 可交叉编译或在 Windows VM 构建；两者均使用 `tests/release/verify_wheel.py --profile release` 验收最终文件，Linux 追加 `verify_manylinux.py`。`verify_sdist.py` 核对 sdist。Graph 网页先构建一次，再供各平台 wheel 与 sdist 收录；本地构建先执行 Graph 的 just build。Plot 保持独立 staging 与程序归档，交叉编译的 Windows 工具须在 Windows 中启动验收。
+本地发布仍先执行完整 `just pre-commit` 和 `just check-versions`。Linux wheel 在 manylinux 2.28 容器中构建，Windows wheel 可交叉编译或在 Windows VM 构建；两者均使用 `tests/release/verify_wheel.py --profile release` 验收最终文件，Linux 追加 `verify_manylinux.py`。`verify_sdist.py` 核对 sdist。Graph/Plot 网页分别构建后供各平台 wheel 与 sdist 收录；本地先执行两个前端的 `just build`，不再准备独立工具归档。
 
-v0.1.4 与本次 v0.1.5 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；发行提交使用 `[skip ci]`，工作流额外排除这两个版本的标签推送，仅推送该提交和精确版本标签。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批包与工具资产。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+v0.1.4、v0.1.5 与 v0.1.6 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这三个版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 
 ```bash
-git tag -a v0.1.5 -m "v0.1.5"
-git push origin v0.1.5
+git tag -a v0.1.6 -m "v0.1.6"
+git push origin v0.1.6
 ```
 
-先推送发行提交到 main，等待该 SHA 的普通 CI 成功，再推送标签；发布门禁通过 GitHub Actions API 核验精确提交。标签必须与全部版本来源一致，否则 `version` job 会在其他 job 启动前失败。`fly-ruler` 的 tag 形如 `v0.1.5`，其中版本号不含前缀 `v`。
+先推送发行提交到 main，等待该 SHA 的普通 CI 成功，再推送标签；发布门禁通过 GitHub Actions API 核验精确提交。标签必须与全部版本来源一致，否则 `version` job 会在其他 job 启动前失败。`fly-ruler` 的 tag 形如 `v0.1.6`，其中版本号不含前缀 `v`。
 
 ### 发布前干跑（不发布）
 
-`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.5`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（该作业仅核验普通 CI 结果），`publish-pypi` 与 `github-release` 在默认干跑中不执行。若要恢复尚未上传的标签，使用第八节的显式发布入口。
+`build-wheels.yml` 也支持 `workflow_dispatch`：填 `version`（形如 `v0.1.6`）与可选的 `platforms`（如 `windows-x86_64,macos-x86_64`，留空表示全部），就能在不重指 tag 的前提下只跑构建与校验。干跑会跳过 `workspace` 作业（该作业仅核验普通 CI 结果），`publish-pypi` 与 `github-release` 在默认干跑中不执行。若要恢复尚未上传的标签，使用第八节的显式发布入口。
 
 ## 四、一次性配置
 
@@ -125,7 +148,7 @@ wheel 覆盖五个平台：`linux-x86_64`、`linux-arm64`、`macos-x86_64`、`ma
 
 ## 六、job 依赖
 
-`workspace`（核验同一 SHA 的普通 push CI 已成功）→ `version`（tag 与全部版本来源比对）→ `web-assets`（共用 Graph/Plot 网页）→ 并行的 `python-wheel`、`python-sdist` → `publish-pypi` → `github-release`。wheel 构建后立即在干净环境用 CPython 3.12 + uv 跑 `tests/release/verify_wheel.py`（每个平台一组安装验收，不重复 pip/uv 与三个 Python 版本的组合），Linux 追加 `tests/release/verify_manylinux.py`；任何一步失败都不会进入上传与发布。普通 CI 使用依赖缓存，按 Python、Rust、toolkit、docs 范围运行；Itemark 记录改动只运行版本及 CI 范围回归，避免再次执行仿真测试。
+`workspace`（核验同一 SHA 的普通 push CI 已成功）与 `version`（tag 与全部版本来源比对）并行；两者通过后执行 `web-assets`（共用 Graph/Plot 网页）→ 并行的 `python-wheel`、`python-sdist` → `publish-pypi` → `github-release`。wheel 构建后立即在干净环境用 CPython 3.12 + uv 跑 `tests/release/verify_wheel.py`（每个平台一组安装验收，不重复 pip/uv 与三个 Python 版本的组合），Linux 追加 `tests/release/verify_manylinux.py`；任何一步失败都不会进入上传与发布。普通 CI 使用依赖缓存，按 Python、Rust、toolkit、docs 范围运行；Itemark 记录改动只运行版本及 CI 范围回归，避免再次执行仿真测试。
 
 ## 七、发布后核对
 

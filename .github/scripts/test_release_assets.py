@@ -25,6 +25,13 @@ class ReleaseAssetTests(unittest.TestCase):
         self.assertNotIn("tool-bundles", workflow)
         self.assertNotIn("Build Plot binary", workflow)
 
+    def test_manual_release_tags_do_not_trigger_actions(self) -> None:
+        workflow = (
+            Path(__file__).resolve().parents[1] / "workflows/build-wheels.yml"
+        ).read_text()
+        for tag in ("v0.1.4", "v0.1.5", "v0.1.6"):
+            self.assertIn(f'"!{tag}"', workflow)
+
     def test_frontend_checks_do_not_run_deno(self) -> None:
         workflow = (
             Path(__file__).resolve().parents[1] / "workflows/check-workspace.yml"
