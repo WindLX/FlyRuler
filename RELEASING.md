@@ -23,7 +23,7 @@
 
 - Graph/Plot 不再分发独立二进制或安装器；Graph CLI 保留，Plot 的 `fr-plot` CLI、Deno 后端、前端数据选择、TypeScript 脚本编辑/执行、Matplotlib 导出、文件监听和旧工作区已删除，不提供旧启动协议兼容层。原 Plot 用户需改为运行 Python 分析脚本，再调用 `plot.serve(view)`。
 - Studio 方案退役，历史记录保留；工作区移除 `fly_ruler_rl` 算法包及相应安装/CI 入口。四个模型、proto、PX4、stick、ROS2 和 Godot 仍按各自范围管理，不随本次 `fly-ruler` 升级版本。
-- `fly-ruler`、Rust crate 与 Graph/Plot 前端版本统一为 0.1.6。本次因 Actions 额度不足，经用户授权采用本地门禁发布，仅提供 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 和 sdist；不提供 macOS、arm64 或独立工具资产。
+- `fly-ruler`、Rust crate 与 Graph/Plot 前端版本统一为 0.1.6。本次因 Actions 额度不足，经用户授权采用本地门禁发布，仅提供 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 和 sdist；不提供 macOS、arm64 或独立工具资产。Linux 最终 wheel 完成 manylinux 2.28 及隔离运行验收；Windows wheel 为交叉构建，本次不执行 Windows 宿主运行验收。
 
 使用与迁移见 [Graph](docs/guide/components/graph.md)、[Plot](docs/guide/components/plot.md)、[记录与回读](docs/guide/components/std/03-record.md)、[资源插值](docs/guide/components/core/02-expressions.md)和 [native 实例并发](docs/guide/components/core/05-codegen.md)。
 
