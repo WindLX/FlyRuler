@@ -4,6 +4,15 @@
 
 四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 仍为实验组件，暂不发布；Studio 已退役。它们不进入 Python wheel 或 sdist。
 
+## 0.1.7 发行内容
+
+- 单位换算支持 Python 标量、规则数值 Sequence、NumPy/JAX/CasADi 原生数组及 Signal；普通序列转为 float64 NumPy 数组，原生对象保持后端、形状与微分语义。核心接口使用明确类型，第三方边界集中转换，禁止符号值或混合后端藏在普通数值序列中。
+- 新增 `fly_ruler_std.libs.coordinates.ned_vel_to_flight_path`，统一用 NED 地速计算正爬升 gamma 与从北向东的 chi。四元数/旋转矩阵刚体共同调用该入口；gamma 的水平速度保持 epsilon=1e-3 m/s 的平滑正则化。
+- 删除名称和坐标意义不符的 `body_vel_to_flight_path`；原调用方先将 BODY-FRD 速度旋转到 NED，再调用新函数。气流角继续使用 `body_vel_to_aero`，不与地速航迹角混用。
+- 本次按用户选择进行本地手动发布：Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 与 sdist。Graph/Plot 网页仍随包分发，无独立工具附件；其他平台不在本次范围。Windows 沿用交叉构建及包库存检查，本次不运行 Windows 宿主验收。
+
+单位契约见[单位与求解器](docs/dev/components/std/04-libs-solvers.md)，坐标与航迹角见[物理约定](docs/dev/components/std/10-physics-conventions.md)。GTM 模型与其初始化、配平、手柄/Proto 适配不随 fly-ruler wheel 发布，按模型自己的仓库和依赖管理。
+
 ## 0.1.6 发行内容
 
 ### Python 内统一 Graph 与 Plot
@@ -114,7 +123,7 @@ cd packages/fly_ruler && just build
 
 本地发布仍先执行完整 `just pre-commit` 和 `just check-versions`。Linux wheel 在 manylinux 2.28 容器中构建，Windows wheel 可交叉编译或在 Windows VM 构建；两者均使用 `tests/release/verify_wheel.py --profile release` 验收最终文件，Linux 追加 `verify_manylinux.py`。`verify_sdist.py` 核对 sdist。Graph/Plot 网页分别构建后供各平台 wheel 与 sdist 收录；本地先执行两个前端的 `just build`，不再准备独立工具归档。
 
-v0.1.4、v0.1.5 与 v0.1.6 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这三个版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+v0.1.4、v0.1.5、v0.1.6 与 v0.1.7 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这四个版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 

@@ -14,7 +14,7 @@ default:
 setup extra="":
     cd packages/fly_ruler && just setup {{quote(extra)}}
 
-# 准备共享包、四模型、CPU JAX、Graph/Plot 前端和文档开发依赖。
+# 准备共享包、三个共享模型、CPU JAX、Graph/Plot 前端和文档开发依赖。
 # 需要 Node/pnpm/Deno；文档读取 proto/stick 源码，先显式初始化这两个子模块。
 # 准备共享包、模型、工具和文档开发环境。
 setup-dev:
@@ -23,12 +23,12 @@ setup-dev:
     cd packages/fly_ruler/plot && just setup
     cd docs && just setup
 
-# 就地格式化共享 Python/Rust、四模型、Graph/Plot 和文档源码。
+# 就地格式化共享 Python/Rust、三个共享模型、Graph/Plot 和文档源码。
 # 会修改文件；SDK 和 Godot 请进入各自目录运行 fmt。
 # 格式化共享源码、模型、工具与文档。
 fmt:
     cd packages/fly_ruler && just fmt
-    for model in fr_quad fr_gtm fr_f16 fr_evtol; do (cd models/$model && just fmt) || exit; done
+    for model in fr_quad fr_f16 fr_evtol; do (cd models/$model && just fmt) || exit; done
     cd packages/fly_ruler/graph && just fmt
     cd packages/fly_ruler/plot && just fmt
     cd docs && just fmt
@@ -75,13 +75,13 @@ check-versions:
     cd packages/fly_ruler_proto && just _check-version
     cd packages/fly_stick && just _check-version
 
-# 逐一校验 quad/GTM/F16/eVTOL；任一模型失败立即停止。
+# 逐一校验 quad/F16/eVTOL；任一模型失败立即停止。
 check-models:
-    for model in fr_quad fr_gtm fr_f16 fr_evtol; do (cd models/$model && just check) || exit; done
+    for model in fr_quad fr_f16 fr_evtol; do (cd models/$model && just check) || exit; done
 
-# 四个官方模型的数值与工程回归；使用共享模型依赖，失败立即停止。
+# 三个共享模型的数值与工程回归；使用共享模型依赖，失败立即停止。
 test-models:
-    for model in fr_quad fr_gtm fr_f16 fr_evtol; do (cd models/$model && just test) || exit; done
+    for model in fr_quad fr_f16 fr_evtol; do (cd models/$model && just test) || exit; done
 
 # Graph/Plot 前端与网页发行契约测试代码静态检查。
 # 前端需要各自安装的 Node/pnpm 依赖；Python 服务由 check-packages 校验。

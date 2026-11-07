@@ -26,11 +26,11 @@ from fly_ruler_std.libs.coordinates import (
     body_to_ned,
     body_vel_to_aero,
     body_vel_to_aero_regularized,
-    body_vel_to_flight_path,
     geodetic_to_ned_position,
     horizontal_velocity_direction,
     ned_position_to_geodetic,
     ned_to_body,
+    ned_vel_to_flight_path,
 )
 
 # 三个后端共用同一份系统声明，编译目标由命令行选择。
@@ -69,8 +69,8 @@ def CoordinateFunctions() -> None:
     zero_reg_tas, zero_reg_alpha, zero_reg_beta = body_vel_to_aero_regularized(uvw_zero)
     # 由 (tas, alpha, beta) 反算机体系速度，用来验证气动角变换可逆。
     recovered_body = aero_to_body_vel(tas, alpha, beta)
-    # 航迹：gamma = atan2(-w, sqrt(u²+v²)) 是爬升角，chi = atan2(v, u) 是航迹方位角。
-    gamma, chi = body_vel_to_flight_path(uvw)
+    # 航迹必须由 NED 地速计算：向上爬升 gamma 为正，chi 从北向东为正。
+    gamma, chi = ned_vel_to_flight_path(vel_ned)
     # 水平速度单位向量；水平分量为零时返回 (0, 0) 并保持连续。
     track = horizontal_velocity_direction(vel_ned)
     # WGS-84 局部切平面近似：NED 位移转经纬高，再反向转回。
@@ -245,14 +245,14 @@ def run(backend: BackendName, output: Path) -> None:
         [0.0, 0.0],
         atol=1e-12,
     )
-    # 爬升角取 -w，因此 w = 8 对应爬升角为负；航迹角与 atan2(v, u) 一致。
+    # NED 中 down=-2 表示爬升；水平速度用 epsilon=1e-3 正则化。
     np.testing.assert_allclose(
         numeric["flight_path_angle"],
-        [np.arctan2(-uvw[2], np.hypot(uvw[0], uvw[1]))],
+        [np.arctan2(-vel_ned[2], np.sqrt(vel_ned[0] ** 2 + vel_ned[1] ** 2 + 1e-6))],
         rtol=1e-12,
     )
     np.testing.assert_allclose(
-        numeric["track_angle"], [np.arctan2(uvw[1], uvw[0])], rtol=1e-12
+        numeric["track_angle"], [np.arctan2(vel_ned[1], vel_ned[0])], rtol=1e-12
     )
     # 水平单位向量等于 vel_ned 前两分量除以模长，零水平速度时返回 (0, 0)。
     np.testing.assert_allclose(

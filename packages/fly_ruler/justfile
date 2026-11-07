@@ -17,7 +17,7 @@ default:
 setup extra="":
     uv sync --project ../.. --locked --group dev {{if extra == "" { "" } else { "--extra " + quote(extra) }}}
 
-# 安装共享 Python 成员（core/std、四模型）及 CPU JAX。
+# 安装共享 Python 成员（core/std、三个共享模型）及 CPU JAX。
 # Graph/Plot 前端、文档和独立 SDK 各自安装；跨仓开发可在主仓 just setup-dev。
 # 准备共享 Python 成员与 CPU JAX。
 setup-dev:

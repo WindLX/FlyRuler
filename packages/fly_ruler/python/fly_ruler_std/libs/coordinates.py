@@ -144,32 +144,24 @@ def aero_to_body_vel(v_tas: Signal, alpha: Signal, beta: Signal) -> Signal:
     return fr.math.vector([v_tas * ca * cb, v_tas * sb, v_tas * sa * cb])
 
 
-def body_vel_to_flight_path(uvw: Signal) -> tuple[Signal, Signal]:
-    """
-    把机体系速度转换为飞行航迹角。
+def ned_vel_to_flight_path(velocity_ned: Signal) -> tuple[Signal, Signal]:
+    """由 NED 地速求正爬升航迹角与从北向东的航向角。
 
     Args:
-        uvw: 机体系速度向量 (3,) `[u, v, w]` (m/s)。
+        velocity_ned: NED 速度 (3,) [north,east,down]，m/s。
 
     Returns:
-        (gamma, chi): 航迹倾角 (rad)、航迹偏角 (rad)。
+        (gamma,chi)，均为 rad。gamma=atan2(-V_D,sqrt(V_N²+V_E²+epsilon²))，
+        chi=atan2(V_E,V_N)，epsilon=1e-3 m/s。
 
-    Examples:
-        ```python
-        import fly_ruler_core as fr
-        from fly_ruler_std.libs.coordinates import body_vel_to_flight_path
-
-        @fr.block
-        def FlightPath():
-            vel_body = fr.input("vel_body", (3,), unit="m/s")
-            gamma, chi = body_vel_to_flight_path(vel_body)
-            fr.output("gamma", gamma, dim=(1,), unit="rad")
-        ```
+    Note:
+        水平速度的正则化使静止时 gamma 导数有限；chi 在静止时没有物理方向，
+        不保证该点的导数。FRD 速度需先按 BODY→NED 姿态旋转，不能直接传入。
     """
-    u, v, w = uvw[0], uvw[1], uvw[2]
-    gamma: Signal = fr.math.atan2(-w, fr.math.norm(fr.math.vector([u, v])))
-    chi: Signal = fr.math.atan2(v, u)
-    return gamma, chi
+    horizontal = fr.math.smooth_norm(velocity_ned[:2], epsilon=1e-3)
+    return fr.math.atan2(-velocity_ned[2], horizontal), fr.math.atan2(
+        velocity_ned[1], velocity_ned[0]
+    )
 
 
 def ned_position_to_geodetic(pos_ned: Signal, ref_lla: Signal) -> Signal:
@@ -322,7 +314,7 @@ __all__ = [
     "body_vel_to_aero_regularized",
     "horizontal_velocity_direction",
     "aero_to_body_vel",
-    "body_vel_to_flight_path",
+    "ned_vel_to_flight_path",
     "ned_position_to_geodetic",
     "geodetic_to_ned_position",
     "ned_to_body",

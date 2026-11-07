@@ -8,8 +8,8 @@
     "docs:dev": "vitepress dev .",
     "docs:build": "node scripts/prepare_assets.mjs && vitepress build .",
     "docs:preview": "vitepress preview .",
-    "format": "prettier --write --prose-wrap never .vitepress *.md guide dev api ../packages/fly_ruler/examples/README.md ../packages/fly_stick/docs ../packages/fly_ruler_proto/docs",
-    "format:check": "prettier --check --prose-wrap never .vitepress *.md guide dev api ../packages/fly_ruler/examples/README.md ../packages/fly_stick/docs ../packages/fly_ruler_proto/docs"
+    "format": "prettier --write --prose-wrap never .vitepress *.md guide dev api ../packages/fly_ruler/examples/README.md ../models/fr_gtm/docs ../packages/fly_stick/docs ../packages/fly_ruler_proto/docs",
+    "format:check": "prettier --check --prose-wrap never .vitepress *.md guide dev api ../packages/fly_ruler/examples/README.md ../models/fr_gtm/docs ../packages/fly_stick/docs ../packages/fly_ruler_proto/docs"
   },
   "devDependencies": {
     "@types/markdown-it": "^14.1.2",

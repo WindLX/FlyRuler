@@ -38,17 +38,35 @@ class TestBodyVelToAero:
         )
 
 
-class TestFlightPath:
-    @staticmethod
-    def _body_vel_to_flight_path(uvw):
-        u, v, w = uvw[0], uvw[1], uvw[2]
-        gamma = math.atan2(-w, math.sqrt(u**2 + v**2))
-        chi = math.atan2(v, u)
-        return gamma, chi
+@pytest.mark.parametrize(
+    "velocity", [[100, 0, 0], [0, 100, -10], [-100, 0, 10], [0, -100, 0], [0, 0, 0]]
+)
+def test_ned_vel_to_flight_path(velocity):
+    import fly_ruler_core as fr
+    from fly_ruler_std.libs.coordinates import ned_vel_to_flight_path
 
-    def test_level(self):
-        gamma, _ = self._body_vel_to_flight_path(np.array([100.0, 0.0, 0.0]))
-        assert gamma == pytest.approx(0.0, abs=1e-6)
+    @fr.system
+    def FlightPath():
+        vel = fr.input("vel", (3,))
+        gamma, chi = ned_vel_to_flight_path(vel)
+        fr.export(gamma=gamma, chi=chi)
+
+    model = fr.Compiler(fr.CompilerSpec()).compile(
+        FlightPath.build("Root"), target=fr.targets.numpy
+    )
+    result = model.continuous_fn(
+        0,
+        model.x.build(),
+        model.xd.build(),
+        model.u.build({"Root::vel": np.array(velocity)}),
+        model.p.default(),
+    )
+    values = model.y.read(result.y, by="path")
+    north, east, down = velocity
+    assert values["Root::gamma"].item() == pytest.approx(
+        math.atan2(-down, math.sqrt(north * north + east * east + 1e-6))
+    )
+    assert values["Root::chi"].item() == pytest.approx(math.atan2(east, north))
 
 
 class TestNedGeodetic:

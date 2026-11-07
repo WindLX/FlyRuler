@@ -9,7 +9,7 @@
 | `libs/atmosphere.py` | `atmos76(altitude) -> AtmResult` | 接 `Signal`，返回带字段的结果 |
 | `libs/coordinates.py` | `body_to_ned`、`body_vel_to_aero` 等机体/气动/NED/地理转换 | 接 `Signal`，返回 `Signal` |
 | `libs/rotation.py` | `Quaternion`、`RotationMatrix`（含 `to_matrix`） | 值对象 + 信号函数 |
-| `libs/units.py` | `Length`、`Speed`、`Mass`、`Force`、`Moment`、`Inertia`、`Pressure`、`Temperature`、`Angle` | 常量换算 |
+| `libs/units.py` | `Length`、`Speed`、`Mass`、`Force`、`Moment`、`Inertia`、`Pressure`、`Temperature`、`Angle` | 有类型的标量、Sequence、原生数组与 Signal 换算 |
 | `libs/linear_system/` | `analysis`、`design`、`canonical`、`transform` 四个分区 | 纯数组数值工具 |
 
 两类函数的差别是硬约束：接并返回 `Signal` 的（大气、坐标、姿态）必须只调用 core 的数学命名空间与 Signal 运算；接数组的（线性系统工具）不得出现在声明期。
@@ -20,6 +20,20 @@
 - **不缓存状态**：函数是纯的，同一个输入在同一后端上必须给同一个输出。
 - **SO(3) 与坐标系约定要写在 docstring 里**：姿态是 BODY→NED 行优先矩阵、机体系 FRD、导航系 NED。这三条在上层文档里反复出现，实现里也要写清楚。
 - **实现分后端不写在库里**：库里只用 `fr.math.*`，lowering 由 core 负责。
+
+## 单位换算的类型与运算层
+
+`libs.units` 保留九个单位类、全部常量和静态方法。每个方法用三个 overload 描述输入输出：Python `int/float → float`、`RealSequence → NumpyArray`，以及相应算术 `Protocol[R] → R`。调用方传入 Signal、JAX 数组或 CasADi 符号时可推断其原生返回类型，不会获得所有后端组成的联合类型。
+
+输入适配与算术协议集中在 core 的 `numeric.py`。它只把纯数值 Sequence 物化为规则嵌套列表，验证实数元素后复用 `NumPyRuntime.to_numpy(..., copy=False)` 转为 `float64` 数组。原生数组和 Signal 不经过这条路径，也不需要导入可选后端。std 不自行判断后端类型，不调用 `np.asarray` 或构造 CasADi/JAX 对象。
+
+`SupportsMultiply[R]`、`SupportsDivide[R]`、`SupportsAdd[R]`、`SupportsSubtract[R]` 只要求与一个浮点常量运算并返回 `R`，不要求返回 `Self`。例如 Python 整数换算后成为浮点数，NumPy 整数数组可以提升为浮点数组。对 NumPy 返回 dtype 的静态精度沿用第三方类型声明，不用强制转换注解伪造更精确的类型。
+
+纯缩放保持源码原来的乘法或除法。温度中的摄氏/开氏是加减偏移；华氏/开氏保留“先减、再乘、最后加”的顺序，类型约束对应 `SupportsSubtract[SupportsMultiply[SupportsAdd[R]]]`，逐步描述中间运算结果，不强迫输入与输出类型相同。
+
+一般单位换算为 $y=ax$；绝对温度为 $y=ax+b$，因此对输入的导数均为 $a$，对应的向量 Jacobian 为 $aI$。温差换算应只有缩放，不得复用包含绝对温度偏移的方法。现有换算因子及标准重力约定保持不变。
+
+修改输入适配时，回归 `tests/std/libs/test_units_contract.py`；它覆盖全部换算方法的标量、Sequence、NumPy、Signal 编译、CasADi `DM/SX/MX` 与 Jacobian，以及 JAX `jit` 和微分。`tests/std/typing/units.py` 纳入既有 std mypy 入口，用 `assert_type` 验证返回关系，并用预期类型错误验证非法输入。
 
 ## 配平
 

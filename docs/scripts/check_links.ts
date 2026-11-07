@@ -48,6 +48,14 @@ const skippedPages = new Set(["AGENTS.md", "README.md"]);
  */
 const extraRoots = [
   {
+    dir: join(repoRoot, "models/fr_gtm/docs/guide"),
+    mount: "guide/components/gtm",
+  },
+  {
+    dir: join(repoRoot, "models/fr_gtm/docs/dev"),
+    mount: "dev/components/gtm",
+  },
+  {
     dir: join(repoRoot, "packages/fly_stick/docs/guide"),
     mount: "guide/components/fly_stick",
   },

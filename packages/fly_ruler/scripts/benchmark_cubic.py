@@ -25,7 +25,7 @@ import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core.runtime.functions import DiscreteResult
 from fr_gtm import GTMConfig, GTMSystem
-from fr_gtm.blocks.aero import Aero
+from fr_gtm.components.aero import Aero
 
 type JaxRolloutResult = tuple[
     tuple[fr.JaxArray, fr.JaxArray], tuple[fr.JaxArray, fr.JaxArray]
@@ -68,11 +68,10 @@ def aero_system(cfg: GTMConfig) -> fr.PyIrBuilder:
     @fr.system
     def System() -> None:
         q = fr.input("query", 6)
-        aero = Aero("aero", cfg)
+        aero = Aero("aero", cfg.aero)
         q[:3] >> aero.velocity
         q[3:] >> aero.surfaces
-        fr.math.vector([0.0, 0.0, -1000.0]) >> aero.position
-        fr.math.vector([1.0, 0.0, 0.0, 0.0]) >> aero.quat
+        fr.math.vector([1000.0]) >> aero.altitude
         fr.math.vector([0.02, 0.03, 0.04]) >> aero.omega_body
         fr.math.vector([0.0, 0.0, 0.0]) >> aero.wind_uvw
         fr.math.vector([0.0, 0.0, 0.0]) >> aero.wind_omega
@@ -278,7 +277,7 @@ def main() -> None:
         parser.error("batch, iterations and steps must be positive")
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    cfg = GTMConfig.default()
+    cfg = GTMConfig.fullscale()
     cfg.aero.interpolation_method = cast(Literal["linear", "cubic"], args.method)
     started = perf_counter()
     builder = (

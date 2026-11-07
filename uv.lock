@@ -14,7 +14,6 @@ members = [
     "fly-ruler-workspace",
     "fr-evtol",
     "fr-f16",
-    "fr-gtm",
     "fr-quad",
 ]
 
@@ -236,7 +235,7 @@ wheels = [
 
 [[package]]
 name = "fly-ruler"
-version = "0.1.6"
+version = "0.1.7"
 source = { editable = "packages/fly_ruler" }
 dependencies = [
     { name = "casadi" },
@@ -313,7 +312,6 @@ jax = [
 models = [
     { name = "fr-evtol" },
     { name = "fr-f16" },
-    { name = "fr-gtm" },
     { name = "fr-quad" },
 ]
 torch = [
@@ -337,7 +335,6 @@ requires-dist = [
     { name = "fly-ruler", extras = ["torch"], marker = "extra == 'torch'", editable = "packages/fly_ruler" },
     { name = "fr-evtol", marker = "extra == 'models'", editable = "models/fr_evtol" },
     { name = "fr-f16", marker = "extra == 'models'", editable = "models/fr_f16" },
-    { name = "fr-gtm", marker = "extra == 'models'", editable = "models/fr_gtm" },
     { name = "fr-quad", marker = "extra == 'models'", editable = "models/fr_quad" },
 ]
 provides-extras = ["jax", "torch", "models"]
@@ -438,63 +435,6 @@ requires-dist = [
     { name = "jax", marker = "extra == 'jax'", specifier = ">=0.8.2" },
     { name = "numpy" },
     { name = "pydantic", specifier = ">=2.13.4" },
-    { name = "typer", specifier = ">=0.25.1" },
-]
-provides-extras = ["jax", "jax-cuda12", "jax-cuda13", "all"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "mypy", specifier = ">=2.0.0" },
-    { name = "pytest", specifier = ">=9.0.2" },
-    { name = "ruff", specifier = ">=0.11.0" },
-]
-
-[[package]]
-name = "fr-gtm"
-version = "0.1.0"
-source = { editable = "models/fr_gtm" }
-dependencies = [
-    { name = "fly-ruler" },
-    { name = "numpy" },
-    { name = "pydantic" },
-    { name = "rtoml" },
-    { name = "typer" },
-]
-
-[package.optional-dependencies]
-all = [
-    { name = "fly-ruler", extra = ["jax"] },
-    { name = "jax" },
-]
-jax = [
-    { name = "fly-ruler", extra = ["jax"] },
-    { name = "jax" },
-]
-jax-cuda12 = [
-    { name = "fly-ruler", extra = ["jax-cuda12"] },
-]
-jax-cuda13 = [
-    { name = "fly-ruler", extra = ["jax-cuda13"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "mypy" },
-    { name = "pytest" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fly-ruler", editable = "packages/fly_ruler" },
-    { name = "fly-ruler", extras = ["jax"], marker = "extra == 'jax'", editable = "packages/fly_ruler" },
-    { name = "fly-ruler", extras = ["jax-cuda12"], marker = "extra == 'jax-cuda12'", editable = "packages/fly_ruler" },
-    { name = "fly-ruler", extras = ["jax-cuda13"], marker = "extra == 'jax-cuda13'", editable = "packages/fly_ruler" },
-    { name = "fr-gtm", extras = ["jax"], marker = "extra == 'all'", editable = "models/fr_gtm" },
-    { name = "jax", marker = "extra == 'jax'", specifier = ">=0.8.2" },
-    { name = "numpy" },
-    { name = "pydantic", specifier = ">=2.13.4" },
-    { name = "rtoml", specifier = ">=0.13.0" },
     { name = "typer", specifier = ">=0.25.1" },
 ]
 provides-extras = ["jax", "jax-cuda12", "jax-cuda13", "all"]

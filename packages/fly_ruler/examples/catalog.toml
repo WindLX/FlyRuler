@@ -1040,8 +1040,21 @@ contract = "覆盖旋转、坐标/空速、标准大气与单位换算；列出�
 acceptance = "executable"
 evidence = ["packages/fly_ruler/examples/std/coordinates.py", "packages/fly_ruler/examples/std/rotation.py", "packages/fly_ruler/examples/std/units.py", "packages/fly_ruler/examples/std/atmosphere.py", "packages/fly_ruler/examples/std/rotation_matrix_6dof.py", "packages/fly_ruler/examples/std/workflow.py"]
 scenarios = ["std/atmosphere.py::run_backend", "std/coordinates.py::CoordinateFunctions", "std/coordinates.py::run", "std/rotation.py::RotationFunctions", "std/rotation.py::run", "std/units.py::main"]
-checks = ["tests/examples/test_remaining_std.py", "tests/examples/test_std_utilities.py"]
+checks = ["tests/examples/test_remaining_std.py", "tests/examples/test_std_utilities.py", "tests/std/libs/test_units_contract.py", "tests/std/typing/units.py"]
 objects = [
+  "fly_ruler_core.numeric.RealSequence",
+  "fly_ruler_core.numeric.SupportsMultiply",
+  "fly_ruler_core.numeric.SupportsMultiply.__mul__",
+  "fly_ruler_core.numeric.SupportsDivide",
+  "fly_ruler_core.numeric.SupportsDivide.__truediv__",
+  "fly_ruler_core.numeric.SupportsAdd",
+  "fly_ruler_core.numeric.SupportsAdd.__add__",
+  "fly_ruler_core.numeric.SupportsSubtract",
+  "fly_ruler_core.numeric.SupportsSubtract.__sub__",
+  "fly_ruler_core.numeric.multiply",
+  "fly_ruler_core.numeric.divide",
+  "fly_ruler_core.numeric.add",
+  "fly_ruler_core.numeric.subtract",
   "fly_ruler_std.libs.atmosphere.AtmResult",
   "fly_ruler_std.libs.atmosphere.AtmResult.density",
   "fly_ruler_std.libs.atmosphere.AtmResult.density_ratio",
@@ -1056,7 +1069,7 @@ objects = [
   "fly_ruler_std.libs.coordinates.body_to_ned",
   "fly_ruler_std.libs.coordinates.body_vel_to_aero",
   "fly_ruler_std.libs.coordinates.body_vel_to_aero_regularized",
-  "fly_ruler_std.libs.coordinates.body_vel_to_flight_path",
+  "fly_ruler_std.libs.coordinates.ned_vel_to_flight_path",
   "fly_ruler_std.libs.coordinates.geodetic_to_ned_position",
   "fly_ruler_std.libs.coordinates.horizontal_velocity_direction",
   "fly_ruler_std.libs.coordinates.ned_position_to_geodetic",

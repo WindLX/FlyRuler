@@ -5,8 +5,8 @@ import numpy as np
 from pydantic import BaseModel, Field
 
 from fly_ruler_std.libs.coordinates import (
-    body_vel_to_flight_path,
     ned_position_to_geodetic,
+    ned_vel_to_flight_path,
 )
 from fly_ruler_std.libs.rotation import Quaternion, RotationMatrix
 
@@ -133,11 +133,9 @@ def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG) -> None:
     euler_angles = Quaternion.to_euler(quat)
     DCM = Quaternion.to_matrix(quat)
 
-    # Flight path angles
-    gamma_rad, chi_rad = body_vel_to_flight_path(vel_body)
-
-    # Velocity in NED frame
-    vel_ned = DCM @ vel_body  # approximation: pos_ned dot
+    # 先从 FRD 速度旋到 NED，再计算相对地面的航迹角/航向角。
+    vel_ned = DCM @ vel_body
+    gamma_rad, chi_rad = ned_vel_to_flight_path(vel_ned)
 
     # 输出声明
     fr.output(
@@ -193,8 +191,20 @@ def RigidBody6DOFQuaternion(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG) -> None:
         unit="dimensionless",
         description="Direction Cosine Matrix",
     )
-    fr.output("gamma", gamma_rad, dim=(1,), unit="rad", description="Flight path angle")
-    fr.output("chi", chi_rad, dim=(1,), unit="rad", description="Course angle")
+    fr.output(
+        "gamma",
+        gamma_rad,
+        dim=(1,),
+        unit="rad",
+        description="NED ground-velocity flight-path angle, positive climb",
+    )
+    fr.output(
+        "chi",
+        chi_rad,
+        dim=(1,),
+        unit="rad",
+        description="NED ground-velocity course, north toward east",
+    )
     fr.output(
         "acceleration_body",
         acc,
@@ -287,7 +297,7 @@ def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG) -> None:
     domega = inertia_inv @ (m_body - fr.math.cross(omega_body, inertia @ omega_body))
     euler_angles = RotationMatrix.to_euler(rotation_matrix)
     vel_ned = RotationMatrix.rotate_vector(rotation_matrix, vel_body)
-    gamma_rad, chi_rad = body_vel_to_flight_path(vel_body)
+    gamma_rad, chi_rad = ned_vel_to_flight_path(vel_ned)
 
     fr.output(
         "pos_ned_out", pos_ned, dim=(3,), unit="m", description="Position in NED frame"
@@ -346,8 +356,20 @@ def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG) -> None:
         unit="dimensionless",
         description="Direction Cosine Matrix",
     )
-    fr.output("gamma", gamma_rad, dim=(1,), unit="rad", description="Flight path angle")
-    fr.output("chi", chi_rad, dim=(1,), unit="rad", description="Course angle")
+    fr.output(
+        "gamma",
+        gamma_rad,
+        dim=(1,),
+        unit="rad",
+        description="NED ground-velocity flight-path angle, positive climb",
+    )
+    fr.output(
+        "chi",
+        chi_rad,
+        dim=(1,),
+        unit="rad",
+        description="NED ground-velocity course, north toward east",
+    )
     fr.output(
         "acceleration_body",
         acc,

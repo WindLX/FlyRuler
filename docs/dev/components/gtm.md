@@ -18,7 +18,7 @@ flowchart TB
     std --> ir
 ```
 
-配置生成、系统装配与块实现分层：`GTMConfig.default` 让所有嵌套配置在同一尺度与构型下自洽，`GTMSystem` 只写块实例与连接，气动表方向、单位转换与符号约定留在各块内部。
+配置生成、系统装配与块实现分层：`GTMConfig.fullscale / GTMConfig.subscale` 让所有嵌套配置在同一尺度与构型下自洽，`GTMSystem` 只写块实例与连接，气动表方向、单位转换与符号约定留在各块内部。
 
 ## 章节导览
 
@@ -34,19 +34,19 @@ flowchart TB
 
 | 分组 | 代表名字 | 说明 |
 | --- | --- | --- |
-| 系统入口 | `GTMSystem` | 装配默认 25 维状态、21 通道观测的根系统，根输入为 `Root::u`、`Root::d`、`Root::n` |
-| 配置 | `GTMConfig`、`Mode`、`AircraftConfig`、`WindConfig`、`UncertaintyConfig`、`EngineConfig`、`EngineLagConfig`、`FirstOrderEngineLagConfig`、`ActuatorConfig`、`AeroConfig`、`SensorConfig` 及细分配置类 | 尺度、构型、表格与分系统参数 |
-| 初值 | `build_initial_state`、`build_ground_initial_state` | 平飞默认状态与跑道坐标系下的滑行、接地状态 |
-| 维度 | `XDIM`、`UDIM`、`DDIM`、`NDIM`、`PDIM`、`YDIM` | 状态、输入、扰动、噪声、参数与观测维度常量 |
-| 手柄与 Proto | `StickAxes`、`airdata_angles_to_proto_radians` | 手柄轴归一化与气流角单位投影 |
+| 系统入口 | `GTMSystem` | 装配默认 25 维状态、17 通道物理观测的根系统，根输入为 `Root::u`、`Root::d`、`Root::n` |
+| 配置 | `GTMConfig`、`Mode`、`AircraftConfig`、`WindConfig`、`EngineConfig`、`EngineLoadsConfig`、`JetCatThrottleLagConfig`、`FirstOrderThrottleLagConfig`、`ActuatorConfig`、`AeroConfig`、`SensorConfig` | 尺度、构型、表格与分系统参数 |
+| 初值与观测 | `init`、`build_input`、`read_observation` | 物理初值、外部高斯噪声与带单位观测 |
+| 配平 | `trim`、`GTMTrimResult` | 飞行条件目标、物理残差与生产布局映射 |
+| 布局 | `GTMPaths`、`U/D/N/Y_DIM`、`U/D/N/Y_INDEX` | 显式路径与固定通道索引，状态和参数维数从编译模型读取 |
 
-逐条签名见[API 参考](/api/gtm/index)，块级参考见[块 API](/api/gtm/blocks/index)。
+逐条签名见[API 参考](/api/gtm/index)，块级参考见[块 API](/api/gtm/components/index)。
 
 ## 与 std、core 的边界
 
 - std 提供作动器、六自由度刚体积分、大气、风切变、Steady 风、Dryden 紊流与地面接触；GTM 特有的气动表与符号处理不上升为通用能力。
-- core 提供声明 API、编译与四个后端、产物存储与变量视图；`blocks/` 下不出现 NumPy、CasADi 或 JAX 的分支。
-- 参数化用 pydantic 加 TOML，编译器把配置烘进生成代码，运行时可控的只有 33 维参数向量。
+- core 提供声明 API、编译与四个后端、产物存储与变量视图；`components/` 下不出现 NumPy、CasADi 或 JAX 的分支。
+- 参数化使用 pydantic 组件配置与两个整机工厂，编译器把配置烘进生成代码，运行时可控的只有 33 维参数向量。
 
 ## 相关页面
 

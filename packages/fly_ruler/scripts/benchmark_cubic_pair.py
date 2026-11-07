@@ -102,7 +102,7 @@ def main() -> None:
         fr.Compiler.load(path, target=fr.targets.NativeTarget())
         for path in (args.before, args.after)
     ]
-    cfg = GTMConfig.default()
+    cfg = GTMConfig.fullscale()
     vectors: list[
         tuple[fr.NumpyArray, fr.NumpyArray, fr.NumpyArray, fr.NumpyArray]
     ] = []

@@ -417,7 +417,7 @@ def RigidBody6DOFMatrix(cfg: RigidBody6DOFConfig = _DEFAULT_CONFIG) -> None
 >
 > 动力学方程与 `RigidBody6DOFQuaternion` 相同，但姿态状态是 3x3 的 SO(3) 旋转矩阵 `rotation_matrix`，对应输出 `rotation_matrix_out`。输入、其余状态与输出端口一致。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/rigid_body_6dof.py:224`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/rigid_body_6dof.py:234`
 
 <a id="rigidbody6dofquaternion"></a>
 

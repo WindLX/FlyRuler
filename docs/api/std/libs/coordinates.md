@@ -14,7 +14,7 @@ Signal 优先的坐标与导航工具。
 | [`body_vel_to_aero_regularized`](#body_vel_to_aero_regularized) | 函数 | 本页 |
 | [`horizontal_velocity_direction`](#horizontal_velocity_direction) | 函数 | 本页 |
 | [`aero_to_body_vel`](#aero_to_body_vel) | 函数 | 本页 |
-| [`body_vel_to_flight_path`](#body_vel_to_flight_path) | 函数 | 本页 |
+| [`ned_vel_to_flight_path`](#ned_vel_to_flight_path) | 函数 | 本页 |
 | [`ned_position_to_geodetic`](#ned_position_to_geodetic) | 函数 | 本页 |
 | [`geodetic_to_ned_position`](#geodetic_to_ned_position) | 函数 | 本页 |
 | [`ned_to_body`](#ned_to_body) | 函数 | 本页 |
@@ -170,38 +170,32 @@ def BodyVelocity():
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:115`
 
-<a id="body_vel_to_flight_path"></a>
+<a id="ned_vel_to_flight_path"></a>
 
-### `body_vel_to_flight_path`
+### `ned_vel_to_flight_path`
 
 ```python
-def body_vel_to_flight_path(uvw: Signal) -> tuple[Signal, Signal]
+def ned_vel_to_flight_path(velocity_ned: Signal) -> tuple[Signal, Signal]
 ```
 
-把机体系速度转换为飞行航迹角。
+由 NED 地速求正爬升航迹角与从北向东的航向角。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>uvw</code> | <code>Signal</code> | <code>—</code> | 机体系速度向量 (3,) <code>[u, v, w]</code> (m/s)。 |
+| <code>velocity_ned</code> | <code>Signal</code> | <code>—</code> | NED 速度 (3,) [north,east,down]，m/s。 |
 
 **返回**
 
-| 类型                      | 说明                             |
-| ------------------------- | -------------------------------- |
-| <code>(gamma, chi)</code> | 航迹倾角 (rad)、航迹偏角 (rad)。 |
+| 类型 | 说明 |
+| --- | --- |
+| <code>Signal</code> | (gamma,chi)，均为 rad。gamma=atan2(-V_D,sqrt(V_N²+V_E²+epsilon²))， |
+| <code>Signal</code> | chi=atan2(V_E,V_N)，epsilon=1e-3 m/s。 |
 
-```python
-import fly_ruler_core as fr
-from fly_ruler_std.libs.coordinates import body_vel_to_flight_path
-
-@fr.block
-def FlightPath():
-    vel_body = fr.input("vel_body", (3,), unit="m/s")
-    gamma, chi = body_vel_to_flight_path(vel_body)
-    fr.output("gamma", gamma, dim=(1,), unit="rad")
-```
+> [!NOTE]
+>
+> 水平速度的正则化使静止时 gamma 导数有限；chi 在静止时没有物理方向，不保证该点的导数。FRD 速度需先按 BODY→NED 姿态旋转，不能直接传入。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:147`
 
@@ -239,7 +233,7 @@ def Geodetic():
     fr.output("lla", ned_position_to_geodetic(pos_ned, ref_lla), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:175`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:167`
 
 <a id="geodetic_to_ned_position"></a>
 
@@ -275,7 +269,7 @@ def NedPosition():
     fr.output("pos_ned", geodetic_to_ned_position(lla, ref_lla), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:216`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:208`
 
 <a id="ned_to_body"></a>
 
@@ -314,7 +308,7 @@ def VelocityBody():
     fr.output("vel_body", vel_body, dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:257`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:249`
 
 <a id="body_to_ned"></a>
 
@@ -352,4 +346,4 @@ def VelocityNed():
     fr.output("vel_ned", Quaternion.rotate_vector(quat, vel_body), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:290`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:282`

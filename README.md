@@ -31,7 +31,7 @@
 
 ## 依赖与命令
 
-根工作区只有一份 `uv.lock` 和共享的根 `.venv`。四个模型是显式 workspace 成员，基础安装提供 core/std；JAX、PyTorch、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
+根工作区使用根 `uv.lock` 和共享的根 `.venv`。quad、F16、eVTOL 是显式 workspace 成员；GTM 使用自己的锁文件和环境，暂时以 editable 方式依赖本地 `packages/fly_ruler`，源码暂留主仓 Git（见 [GTM 安装说明](models/fr_gtm/README.md)）。基础安装提供 core/std；JAX、PyTorch、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
 
 ```bash
 just setup        # 安装基础 Python 包与开发依赖

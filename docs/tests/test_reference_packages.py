@@ -48,7 +48,7 @@ class PackageSelectionTests(unittest.TestCase):
     def test_model_subset_resolves_core_and_std_cross_package_aliases(self) -> None:
         roots = load_package_roots(["fr_gtm"])
         root = roots["fr_gtm"]
-        mass = root.members["blocks"].members["mass"]
+        mass = root.members["components"].members["mass"]
         core_alias = mass.members["fr"]
 
         self.assertEqual(set(roots), {"fr_gtm"})

@@ -7,7 +7,7 @@ dependencies = ["fly-ruler"]
 [project.optional-dependencies]
 jax = ["fly-ruler[jax]"]
 torch = ["fly-ruler[torch]"]
-models = ["fr-quad", "fr-gtm", "fr-f16", "fr-evtol"]
+models = ["fr-quad", "fr-f16", "fr-evtol"]
 
 [dependency-groups]
 dev = [
@@ -26,7 +26,6 @@ package = false
 members = [
     "packages/fly_ruler",
     "models/fr_quad",
-    "models/fr_gtm",
     "models/fr_f16",
     "models/fr_evtol",
 ]
@@ -37,12 +36,12 @@ exclude = [
     "packages/fly_stick",
     "packages/fly_ruler_ros2",
     "toolkit/fly-ruler-viz",
+    "models/fr_gtm",
     "models/fr_flexop",
 ]
 
 [tool.uv.sources]
 fly-ruler = { workspace = true }
 fr-quad = { workspace = true }
-fr-gtm = { workspace = true }
 fr-f16 = { workspace = true }
 fr-evtol = { workspace = true }

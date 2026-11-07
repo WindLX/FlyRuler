@@ -180,7 +180,7 @@ def main() -> None:
     if args.iterations < 1:
         parser.error("iterations must be positive")
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    cfg = GTMConfig.default()
+    cfg = GTMConfig.fullscale()
     cfg = cfg.model_copy(
         update={"aero": cfg.aero.model_copy(update={"interpolation_method": "cubic"})}
     )

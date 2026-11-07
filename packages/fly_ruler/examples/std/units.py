@@ -5,7 +5,8 @@
 断言失败都会直接抛出异常，脚本以非零退出码结束。
 
 覆盖 Length、Speed、Mass、Force、Moment、Inertia、Pressure、Temperature
-与 Angle 九类：先验证换算因子与双向方法互为逆运算，再验证数组输入保持形状。
+与 Angle 九类：先验证换算因子与双向方法互为逆运算，再验证数组与
+普通数值 Sequence 的输入输出约定。
 本例只调用 ``fly_ruler_std.libs.units`` 的静态常量与方法，不涉及编译与后端。
 """
 
@@ -124,9 +125,24 @@ def main() -> None:
     degrees = np.array([0.0, 90.0, 180.0])
     np.testing.assert_allclose(Angle.deg_to_rad(degrees), degrees * Angle.DEG_TO_RAD)
 
+    # ===== 普通序列：无需先手工构造 NumPy 数组 =====
+    # 列表、元组、range 与规则嵌套序列返回 float64 数组；不是返回原容器。
+    # #region sequences
+    altitude_m = Length.ft_to_m([0, 1000, 10000])
+    speeds_mps = Speed.kts_to_mps((60, 120))
+    temperature_k = Temperature.fahrenheit_to_kelvin([[32, 212], [-40, 68]])
+    # #endregion sequences
+    np.testing.assert_allclose(altitude_m, [0.0, 304.8, 3048.0])
+    np.testing.assert_allclose(speeds_mps, [30.866666666666667, 61.733333333333334])
+    np.testing.assert_allclose(temperature_k, [[273.15, 373.15], [233.15, 293.15]])
+    np.testing.assert_allclose(Length.ft_to_m(range(3)), [0.0, 0.3048, 0.6096])
+    assert altitude_m.dtype == np.float64
+    assert temperature_k.shape == (2, 2)
+    assert isinstance(Length.ft_to_m(1), float)
+
     print(
         "单位换算验证通过：Length、Speed、Mass、Force、Moment、Inertia、"
-        "Pressure、Temperature、Angle；数组换算保持输入形状。"
+        "Pressure、Temperature、Angle；数组保持形状，Sequence 返回 float64 数组。"
     )
 
 

@@ -24,7 +24,7 @@ def main() -> None:
     parser.add_argument("--backend", choices=("numpy", "casadi"), required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    config = GTMConfig.default()
+    config = GTMConfig.fullscale()
     config.aero.interpolation_method = "cubic"
     builder = GTMSystem.build("Root", config)
     target = fr.targets.numpy if args.backend == "numpy" else fr.targets.casadi

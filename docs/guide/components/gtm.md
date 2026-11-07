@@ -1,6 +1,6 @@
 # gtm：运输机模型
 
-`fr_gtm` 把 NASA Generic Transport Model 的公开气动、推进与质量数据建成一个可编译、可仿真、可配平线性化的运输机模型：默认 25 维状态覆盖刚体运动、三个舵面位置、可配置发动机油门滞后与 Dryden 大气紊流滤波器，21 通道观测给出气流角、过载、姿态与速度。它同时提供全尺寸与缩比两套模型、四种襟翼与起落架构型，以及一个可选的起落架地面接触系统。
+`fr_gtm` 把 NASA Generic Transport Model 的公开气动、推进与质量数据建成一个可编译、可仿真、可配平线性化的运输机模型：默认 25 维状态覆盖刚体运动、三个舵面位置、可配置发动机油门滞后与 Dryden 大气紊流滤波器，17 通道物理观测给出气流角、过载、姿态与速度。它同时提供全尺寸与缩比两套模型、四种襟翼与起落架构型，以及一个可选的起落架地面接触系统。
 
 这一页给出定位与最小闭环，具体能力按章展开，从[组装与配置](/guide/components/gtm/01-build)读起即可。
 
@@ -8,29 +8,29 @@
 
 | 你想要的能力 | 入口 | 在哪一章 |
 | --- | --- | --- |
-| 构建运输机模型 | `GTMSystem`、`GTMConfig.default` | [01 组装与配置](/guide/components/gtm/01-build) |
-| 选择尺度与构型，或从 TOML 覆盖字段 | `GTMConfig.default(is_fullscale, mode)`、`Mode`、`GTMConfig.from_toml` | [01 组装与配置](/guide/components/gtm/01-build) |
-| 取平飞初值或跑道相对初值 | `build_initial_state`、`build_ground_initial_state` | [02 初值、输入与参数](/guide/components/gtm/02-state-input) |
+| 构建运输机模型 | `GTMSystem`、`GTMConfig.fullscale / GTMConfig.subscale` | [01 组装与配置](/guide/components/gtm/01-build) |
+| 选择尺度与构型 | `GTMConfig.fullscale(mode=...)`、`GTMConfig.subscale(mode=...)`、`Mode` | [01 组装与配置](/guide/components/gtm/01-build) |
+| 按物理量构造初值 | `init` | [02 初值、输入与参数](/guide/components/gtm/02-state-input) |
 | 给舵面、油门与紊流白噪声 | `Root::u`、`Root::d`、`Root::n` | [02 初值、输入与参数](/guide/components/gtm/02-state-input) |
-| 指定油门滞后的配平初值 | `build_initial_state(..., throttle=...)`、`EngineLagConfig.trim_state` | [02 初值、输入与参数](/guide/components/gtm/02-state-input) |
+| 指定油门滞后的配平初值 | `init(..., command=(0,0,0,throttle))` | [02 初值、输入与参数](/guide/components/gtm/02-state-input) |
 | 推进、按路径读输出并落盘 | `model.discrete_fn`、`model.y.read`、`Recorder` | [03 推进与记录](/guide/components/gtm/03-simulate) |
-| 开起落架地面接触 | `GTMConfig.default(enable_ground=True)` | [04 地面运行、风与扰动](/guide/components/gtm/04-scenarios) |
+| 开起落架地面接触 | `GTMConfig.fullscale(enable_ground=True)` | [04 地面运行、风与扰动](/guide/components/gtm/04-scenarios) |
 | 给稳态风、紊流与不确定度 | `Root.wind.params::`、`Root.mass::weight_unc`、`Root.aero::c_static_unc` | [04 地面运行、风与扰动](/guide/components/gtm/04-scenarios) |
-| 配平与线性化 | `TrimSolver`、`LinearizationSolver` | [05 配平、线性化与后端对比](/guide/components/gtm/05-analysis) |
+| 配平与线性化 | `trim`、`LinearizationSolver` | [05 配平、线性化与后端对比](/guide/components/gtm/05-analysis) |
 | 跨后端对比与产物检查 | `backend_compare.py`、`inspect_model.py` | [05 配平、线性化与后端对比](/guide/components/gtm/05-analysis) |
 
-配平与线性化要求 CasADi 后端。接入飞行手柄与 Proto 遥测的脚本在 `models/fr_gtm/examples/fly_stick_gtm.py`，遇到与预期不符的数值先看[排障](/guide/components/gtm/06-troubleshooting)。
+GTM trim 内部用 CasADi 求解并返回原后端向量，线性化要求 CasADi 后端。接入飞行手柄与 Proto 遥测的脚本在 `models/fr_gtm/examples/fly_stick_gtm.py`，遇到与预期不符的数值先看[排障](/guide/components/gtm/06-troubleshooting)。
 
 ## 安装
 
-模型包是仓库 uv workspace 的成员，环境准备见[安装](/guide/installation)，在仓库根执行 `just setup`；导入名与发行名不同，用 `import fr_gtm`。JAX 后端通过 extra 安装：`cd models/fr_gtm && uv sync --extra jax`。飞行手柄与 Proto 依赖是可选项，在 `models/fr_gtm/` 下执行 `just setup-stick` 校验可导入性。
+模型包使用独立 uv 环境，在 `models/fr_gtm` 执行 `just setup`；导入名与发行名不同，用 `import fr_gtm`。JAX 后端通过 extra 安装：`cd models/fr_gtm && uv sync --extra jax`。飞行手柄与 Proto 依赖是可选项，在 `models/fr_gtm/` 下执行 `just setup-stick` 校验可导入性。
 
 编译默认模型并取配置：
 
 ```python
 import fr_gtm
 
-cfg = fr_gtm.GTMConfig.default()
+cfg = fr_gtm.GTMConfig.fullscale()
 ```
 
 ## 最小闭环
@@ -46,10 +46,10 @@ cfg = fr_gtm.GTMConfig.default()
 | 章 | 回答的问题 |
 | --- | --- |
 | [01 组装与配置](/guide/components/gtm/01-build) | 尺度与构型怎么选，七个块怎么接，编译期要定什么 |
-| [02 初值、输入与参数](/guide/components/gtm/02-state-input) | 两种初值怎么造，发动机滞后状态怎么配平，三个根输入与 33 维参数怎么给 |
-| [03 推进与记录](/guide/components/gtm/03-simulate) | 一步怎么推，21 通道输出怎么按路径读回，记录怎么落盘 |
+| [02 初值、输入与参数](/guide/components/gtm/02-state-input) | 物理初值怎么造，发动机滞后状态怎么配平，三个根输入与 33 维参数怎么给 |
+| [03 推进与记录](/guide/components/gtm/03-simulate) | 一步怎么推，17 通道物理输出怎么按路径读回，记录怎么落盘 |
 | [04 地面运行、风与扰动](/guide/components/gtm/04-scenarios) | 起飞滑跑与接地、稳态风与 Dryden 紊流、不确定度与噪声 |
-| [05 配平、线性化与后端对比](/guide/components/gtm/05-analysis) | 部分配平、A/B/C/D 与四种后端的差异 |
+| [05 配平、线性化与后端对比](/guide/components/gtm/05-analysis) | 飞行配平、A/B/C/D 与四种后端的差异 |
 | [06 排障](/guide/components/gtm/06-troubleshooting) | 现象到原因的对照与自查顺序 |
 
 ## 相关页面

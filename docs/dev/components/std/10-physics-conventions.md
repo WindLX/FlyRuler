@@ -21,13 +21,15 @@
 
 刚体平动/转动方程直接见 `rigid_body_6dof.py`：`acc = force_body / mass - cross(omega_body, vel_body)`，`domega = inertia_inv @ (moment_body - cross(omega_body, inertia @ omega_body))`；位置导数取旋转到 NED 的速度。这里重力可由 `ConstantGravity` 或 `WGS84Gravity` 给出 NED 力 `[0,0,m g]`，其正 Down 分量符合 NED 轴向，合力连接前须把重力旋到机体轴或在同一 NED 力接口组合，不能将 FRD 和 NED 三元组直接相加。
 
+两种刚体的 `gamma`、`chi` 都以 NED 地速为依据、输出 rad：先求 `v_ned = DCM @ v_body`，再计算 $\gamma=\operatorname{atan2}(-V_D,\sqrt{V_N^2+V_E^2+\epsilon^2})$、$\chi=\operatorname{atan2}(V_E,V_N)$，其中 $\epsilon=10^{-3}$ m/s。航迹角向上爬升为正，航向从北向东为正；水平速度正则化使静止时 gamma 的导数有限，静止时 chi 没有物理方向，也不保证该点导数。这些量不是机体系速度给出的气流角，姿态变化必须参与转换。
+
 ## 接触、风、大气与单位
 
 `GroundContactPoint` 中接触点相对质心的位置 `point_body` 是 FRD 米制向量，位置 `position` 是质心 NED 米制向量，`point_ned = position + DCM @ point_body`。当地面 Down 坐标为 `ground_down` 时，仅当接触点 Down 坐标大于地面值才有正穿透；闭合速度取 NED Down 速度的正部，法向力由刚度乘穿透加阻尼乘闭合速度，再裁剪到 `[0,max_normal_force]`。法向力向量在 NED 中指向负 Down，之后通过 `DCM.T` 转回机体；力矩为 `cross(point_body, force_body)`。摩擦用水平投影和带 `friction_velocity_scale` 的速度范数平滑分母，纵向滚阻与侧向摩擦的符号都反抗对应速度。
 
 `SteadyWind` 的输入风向以 rad 表示，其 NED 水平矢量由源码的负号构造，再乘切变系数并用 `DCM.T` 转为机体系。不要仅凭变量名将它解释成“风吹向”或“风来自”的某种角定义，连接时要遵从该块源码所实现的符号约定。`WindShear` 将输入米换算为英尺并将参考高度裁剪到 `[1,1000] ft`；`DrydenTurbulence` 也在内部转换为英制来构造滤波器和查表，公开输入/输出仍使用 m、m/s、rad/s。Dryden 包含连续滤波器状态和白噪声输入，非零阵风依赖噪声及运行状态，不能把整个风模型视为纯函数。
 
-`atmos76` 接收 Signal 高度（m），计算等效高度后把高度裁剪在 0 至 11000 m，再求温度、压力、密度和声速。因此边界外导数受 clip 分段影响。坐标与旋转函数也以 Signal 运算构造表达式，可参与模型后端计算。相反，`solve_static_ground_pose` 接受 NumPy 数值配置并返回 NumPy 位姿；`libs/linear_system` 是数组数值工具。`units.py` 是显式换算常量/函数的特殊模块，输入输出类型可为普通标量、数组或 Signal，并不构成带单位检查的量纲类型系统。
+`atmos76` 接收 Signal 高度（m），计算等效高度后把高度裁剪在 0 至 11000 m，再求温度、压力、密度和声速。因此边界外导数受 clip 分段影响。坐标与旋转函数也以 Signal 运算构造表达式，可参与模型后端计算。相反，`solve_static_ground_pose` 接受 NumPy 数值配置并返回 NumPy 位姿；`libs/linear_system` 是数组数值工具。`units.py` 是显式换算常量/函数的特殊模块，输入输出类型可为普通标量、数值 Sequence、数组或 Signal，并不构成带单位检查的量纲类型系统。
 
 | 接口类别 | 例子 | 语义 |
 | --- | --- | --- |
