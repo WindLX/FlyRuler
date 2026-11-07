@@ -84,7 +84,7 @@ just setup jax
 
 命令以根 `justfile` 为准，随时用 `just --list` 查看当前可用入口。
 
-core/std、quad、F16、eVTOL 使用根 `uv.lock` 与共享根 `.venv`；GTM 是独立仓子模块，固定依赖 PyPI 的 `fly-ruler==0.1.7`，使用独立锁文件和虚拟环境；先 `git submodule update --init models/fr_gtm`，再进入 `models/fr_gtm` 按其 README 安装。`setup-dev` 还安装 Graph、Plot 与 docs 各自锁文件所管理的前端和站点依赖；独立 SDK 环境仍由 `check-sdk`、`test-sdk` 对应的子模块 setup 建立。
+core/std、quad、F16、eVTOL 使用根 `uv.lock` 与共享根 `.venv`；GTM 是独立仓子模块，依赖 PyPI 的 `fly-ruler>=0.1.7`，使用独立锁文件和虚拟环境；先 `git submodule update --init models/fr_gtm`，再进入 `models/fr_gtm` 按其 README 安装。`setup-dev` 还安装 Graph、Plot 与 docs 各自锁文件所管理的前端和站点依赖；独立 SDK 环境仍由 `check-sdk`、`test-sdk` 对应的子模块 setup 建立。
 
 ### 选择可选能力
 
