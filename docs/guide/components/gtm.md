@@ -23,7 +23,7 @@ GTM trim 内部用 CasADi 求解并返回原后端向量，线性化要求 CasAD
 
 ## 安装
 
-模型包使用独立 uv 环境，在 `models/fr_gtm` 执行 `just setup`；导入名与发行名不同，用 `import fr_gtm`。JAX 后端通过 extra 安装：`cd models/fr_gtm && uv sync --extra jax`。飞行手柄与 Proto 依赖是可选项，在 `models/fr_gtm/` 下执行 `just setup-stick` 校验可导入性。
+模型由[独立仓库](https://github.com/WindLX/fr_gtm)管理，固定依赖 `fly-ruler==0.1.7`。在工作区先运行 `git submodule update --init models/fr_gtm`，再在 `models/fr_gtm` 执行 `just setup`，使用独立 uv 环境；导入名与发行名不同，用 `import fr_gtm`。JAX 后端通过 extra 安装：`cd models/fr_gtm && uv sync --extra jax`。飞行手柄与 Proto 依赖是可选项，在 `models/fr_gtm/` 下执行 `just setup-stick` 校验可导入性。
 
 编译默认模型并取配置：
 

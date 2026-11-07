@@ -13,3 +13,6 @@
 [submodule "packages/fly_ruler_ros2"]
 	path = packages/fly_ruler_ros2
 	url = git@github.com:WindLX/fly_ruler_ros2.git
+[submodule "models/fr_gtm"]
+	path = models/fr_gtm
+	url = git@github.com:WindLX/fr_gtm.git

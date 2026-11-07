@@ -20,7 +20,7 @@ completion_evidence: packages/fly_ruler/python/fly_ruler_core/numeric.py；packa
 
 ## 当前下一步
 
-本次 units 重构已完成。若需工作区全量门禁全绿，由环境维护者补齐可选 torch 后运行 check-packages/test-packages；GTM 当前重构所有者补齐其 API 注释/别名与文档，再运行 check-docs。本次不修改这些独立范围。
+units随0.1.7发布；发行门禁已补齐CPU Torch及GTM文档并通过，结果见IM-244。
 
 ## 进展
 

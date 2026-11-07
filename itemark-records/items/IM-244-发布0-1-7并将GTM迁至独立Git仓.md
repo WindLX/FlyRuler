@@ -18,7 +18,7 @@ completion_evidence: ''
 
 ## 当前下一步
 
-准备依赖与版本，执行本地门禁；先发布0.1.7，再让独立GTM锁定并验证该版本。
+GTM远程main已推送，主仓已接入gitlink；验证干净克隆及主站文档后提交推送最终主仓状态。
 
 ## 决策
 
@@ -29,11 +29,13 @@ completion_evidence: ''
 
 版本入口已同步0.1.7；GTM pre-commit、离线示例及无硬件dry-run通过。Linux manylinux2.28 wheel完整release profile与GLIBC符号/动态依赖检查通过，Windows交叉构建与库存检查、sdist与Twine三文件检查通过。用户明确允许本轮Windows不做宿主验收并要求标注。主仓完整pre-commit仍在运行。
 发布平台与Windows例外均已获明确确认。版本检查三包通过；GTM所有测试、当前油门噪声与冻结标定独立测试、离线示例及无设备dry-run通过。GTM章节正文已移至models/fr_gtm/docs，主站保留include壳页，链接/正文/格式门禁已衔接并验证。发行三个文件与完整Linux隔离验收就绪，等待根pre-commit完成后提交和公开发布。
+- 2026-11-07：已推送发行提交9959c4e及v0.1.7，PyPI和GitHub Release三个文件均公开可见。公开PyPI干净环境验收10步、Recorder/Loader、30模板、Graph网页/CLI及Plot网页/二进制数据通过。Windows仅交叉构建/库存验收，Release已标注。GTM已保留历史拆分，改为公开0.1.7依赖，独立环境正在回归。
+GTM基于原目录历史拆分31个提交，独立提交dcc71f4已推送到指定SSH远程；固定公开fly-ruler==0.1.7并移除所有本地依赖映射。公开包环境pre-commit 172 passed/7 skipped，离线示例、无硬件stick示例、wheel/sdist构建及气动资源/版本依赖库存检查通过。旧.git/modules/models/fr_gtm残留指向已不存在的2026-10-01备份路径，保留迁至.git/retired-submodules/fr_gtm-pre-v017后正常absorbgitdirs；现有.venv/build/results未移动。
 
 ## 协调
 
 检测到用户并行新增根.gitignore的/models/fr_gtm/忽略条目（15:48），已询问最终是保留submodule还是完全移出主仓；未覆盖该条目，GTM Git迁移等待此边界确认，fly-ruler回归继续。
 
-## 当前下一步=提交已验证0.1.7源码并手动上传三个发行文件，公开安装验证后迁移GTM历史和子模块。
+## 发行门禁
 
 - 2026-11-07：根pre-commit全部静态门禁、Rust231与SDK2421通过；末尾文档测试旧blocks路径修正后，既有入口补跑docs runtime及CI全部通过（30示例0失败、23文档测试、12 CI测试）。GTM pre-commit与离线/无硬件示例通过。进入提交与公开手动发布。

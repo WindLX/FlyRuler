@@ -77,6 +77,9 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual([key for key, value in checks.items() if value], ["toolkit"])
         self.assertTrue(select_checks(["packages/fly_ruler/ui/src/ui.css"])["toolkit"])
 
+    def test_gtm_gitlink_selects_mounted_docs(self) -> None:
+        self.assertTrue(select_checks(["models/fr_gtm"])["docs"])
+
     def test_docs_do_not_trigger_models(self) -> None:
         checks = select_checks(["docs/guide/components/plot.md"])
         self.assertEqual([key for key, value in checks.items() if value], ["docs"])

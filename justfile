@@ -15,7 +15,7 @@ setup extra="":
     cd packages/fly_ruler && just setup {{quote(extra)}}
 
 # 准备共享包、三个共享模型、CPU JAX、Graph/Plot 前端和文档开发依赖。
-# 需要 Node/pnpm/Deno；文档读取 proto/stick 源码，先显式初始化这两个子模块。
+# 需要 Node/pnpm/Deno；文档读取 GTM/proto/stick 源码，先显式初始化这三个子模块。
 # 准备共享包、模型、工具和文档开发环境。
 setup-dev:
     cd packages/fly_ruler && just setup-dev

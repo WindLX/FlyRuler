@@ -10,7 +10,7 @@ just setup jax    # 额外安装 CPU JAX
 just setup-dev    # 共享包、模型、CPU JAX、工具与文档开发依赖
 ```
 
-提交前运行 `just pre-commit`：它聚合共享包、四模型、工具和文档的检查与测试；需要格式化时先运行 `just fmt`。改动范围窄时先跑对应分组，例如 `just check-packages`、`just test-packages`。SDK 独立环境使用 `just check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`；完整文档检查还需要 proto/fly_stick 的文档源码。根与 fly_ruler 的命令平铺并逐项写中文说明，标准与分组入口显示在 `just --list` 中；单组件命令以其目录的 justfile 为准。报告验证结果时写实际运行过的命令与结果，未运行的项单独列出。
+提交前运行 `just pre-commit`：它聚合共享包、quad/F16/eVTOL 三模型、工具和文档的检查与测试；需要格式化时先运行 `just fmt`。改动范围窄时先跑对应分组，例如 `just check-packages`、`just test-packages`。SDK 独立环境使用 `just check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`；GTM 在自己的仓库执行 `just pre-commit`；完整文档检查还需要 GTM/proto/fly_stick 的文档源码。根与 fly_ruler 的命令平铺并逐项写中文说明，标准与分组入口显示在 `just --list` 中；单组件命令以其目录的 justfile 为准。报告验证结果时写实际运行过的命令与结果，未运行的项单独列出。
 
 ### 测试编译成本与隔离
 
@@ -81,7 +81,7 @@ just dev          # 本地热更新预览
 
 ## 发布
 
-`fly-ruler` 的 Python wheel/sdist（包含 Graph 网页与 Python CLI）与 Plot 独立二进制由 `v*.*.*` tag 触发 `.github/workflows/build-wheels.yml` 发布，完整流程见 [RELEASING.md](RELEASING.md)。
+`fly-ruler` 的 Python wheel/sdist（包含 Graph/Plot 网页与 Graph Python CLI）由 `v*.*.*` tag 触发 `.github/workflows/build-wheels.yml` 发布，完整流程见 [RELEASING.md](RELEASING.md)。
 
 - 版本号不手工改文件：在 `packages/fly_ruler` 用 `just set-version X.Y.Z` 一次写全部来源，`just version` 只读盘点，`just check` 会校验一致；根目录 `just check-versions` 汇总 fly-ruler、proto、fly_stick 三包。
 - 发布前按 RELEASING.md 刷新锁文件并跑 `just check`、`just test` 与根分组校验；打 tag 与推送需要用户授权。

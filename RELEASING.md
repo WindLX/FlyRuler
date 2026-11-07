@@ -83,7 +83,7 @@ Windows 显式使用 `cache_policy="off"` 时，退出可能因 `.pyd` 仍被加
 
 ```bash
 cd packages/fly_ruler
-just set-version 0.1.6
+just set-version 0.1.7
 ```
 
 `scripts/version.py set` 同步 Python 包元数据、Rust crate、Rust/uv 锁文件和 Graph/Plot 的 package.json。可用 `--dry-run` 只列文件，`--no-locks` 跳过两个锁文件。
@@ -142,7 +142,7 @@ git push origin v0.1.6
 
 - PyPI：项目 `fly-ruler` 配置 Trusted Publishing（OIDC），授权仓库 `WindLX/FlyRuler`、工作流 `build-wheels.yml`、Environment `pypi`；仓库侧需要存在同名 `pypi` Environment。`publish-pypi` job 已声明 `id-token: write`，不使用长期令牌，也不需要 `PYPI_API_TOKEN` 之类的 secret。
 - GitHub Release：`github-release` job 使用工作流自带的 `GITHUB_TOKEN`（`permissions: contents: write`），无需额外 secret。
-- 两个子模块 `packages/fly_ruler_proto`、`packages/fly_stick` 的初始化由 `check-workspace.yml` 显式执行，发布前确认它们指向预期提交。
+- 三个文档来源子模块 `models/fr_gtm`、`packages/fly_ruler_proto`、`packages/fly_stick` 的初始化由 `check-workspace.yml` 显式执行，发布前确认它们指向预期提交。
 
 ## 五、产物清单
 

@@ -9,7 +9,7 @@
 
 ## 仓库布局
 
-主仓管理统一四件套、四个模型、正式文档和 Itemark；proto、PX4、fly_stick 与 Godot 可视化保留为独立子模块。修改任何目录前先读该目录最近的 `AGENTS.md`。
+主仓管理统一四件套、quad/F16/eVTOL 三个模型、正式文档和 Itemark；GTM、proto、PX4、fly_stick 与 Godot 可视化保留为独立子模块。修改任何目录前先读该目录最近的 `AGENTS.md`。
 
 | 路径 | 回答的问题 |
 | --- | --- |
@@ -31,7 +31,7 @@
 
 ## 依赖与命令
 
-根工作区使用根 `uv.lock` 和共享的根 `.venv`。quad、F16、eVTOL 是显式 workspace 成员；GTM 使用自己的锁文件和环境，暂时以 editable 方式依赖本地 `packages/fly_ruler`，源码暂留主仓 Git（见 [GTM 安装说明](models/fr_gtm/README.md)）。基础安装提供 core/std；JAX、PyTorch、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
+根工作区使用根 `uv.lock` 和共享的根 `.venv`。quad、F16、eVTOL 是显式 workspace 成员；GTM 作为独立仓子模块使用自己的锁文件和环境，固定依赖 PyPI 的 `fly-ruler==0.1.7`（见 [GTM 安装说明](models/fr_gtm/README.md)）。基础安装提供 core/std；JAX、PyTorch、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
 
 ```bash
 just setup        # 安装基础 Python 包与开发依赖
@@ -40,7 +40,7 @@ just setup-dev    # 共享包、模型、CPU JAX、工具与文档开发依赖
 just --list       # 查看日常命令及逐项说明
 ```
 
-按改动范围选择检查入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 按逻辑分组，对应测试使用同名 `test-*` recipe。默认 `check/test/pre-commit` 聚合这四组；SDK 独立环境使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。组件细项由所属目录的 justfile 管理。core 的 strict mypy 与 std 的类型边界分开维护，合并配置不得降低 core 的严格度。默认安装不需要初始化子模块；完整文档检查需要 proto/fly_stick 的文档源码，先执行 `git submodule update --init packages/fly_ruler_proto packages/fly_stick`。
+按改动范围选择检查入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 按逻辑分组，对应测试使用同名 `test-*` recipe。默认 `check/test/pre-commit` 聚合这四组；SDK 独立环境使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。组件细项由所属目录的 justfile 管理。core 的 strict mypy 与 std 的类型边界分开维护，合并配置不得降低 core 的严格度。默认安装不需要初始化子模块；完整文档检查需要 GTM/proto/fly_stick 的文档源码，先执行 `git submodule update --init models/fr_gtm packages/fly_ruler_proto packages/fly_stick`。
 
 ## 怎样修改或扩展
 
@@ -55,4 +55,4 @@ just --list       # 查看日常命令及逐项说明
 
 根或包目录的 `just build` 先构建 Graph/Plot 网页，再构建包含 core/std、原生扩展、类型声明、代码生成模板与网页资源的 Python wheel。两个前端的 `just build` 准备 Python 包资源；使用见 [Graph](docs/guide/components/graph.md)与[Plot](docs/guide/components/plot.md)。
 
-普通分支 push/PR 的 CI 运行检查与测试；`v*` 版本 tag 先校验版本和项目，再向 PyPI 发布 Python wheel/sdist，将两工具的二进制包加入同一次 GitHub Release；安装脚本仅保留在源码树，不作为发行附件。可视化的 addon 属于安装生成物，不进入版本控制；资产许可证留在可视化子仓，大模型与纹理由 Git LFS 管理。
+普通分支 push/PR 的 CI 运行检查与测试；`v*` 版本 tag 先校验版本和项目，再向 PyPI 发布 Python wheel/sdist，Graph/Plot 网页包含在同一 Python wheel/sdist 中，不另外发布工具二进制包；手动发行例外与平台范围见 [RELEASING.md](RELEASING.md)。可视化的 addon 属于安装生成物，不进入版本控制；资产许可证留在可视化子仓，大模型与纹理由 Git LFS 管理。
