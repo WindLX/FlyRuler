@@ -262,3 +262,85 @@ def _cubic_contraction(
     # AD 再次复制这些读取。never_inline 仍支持 SX 调用及自包含 C 生成。
     # 查询维度远小于系数数目，固定 forward AD 避免反向扫过常量表。
     return patch
+
+
+def build_shared_cubic_axis(
+    name: str, geometry: ArrayLike, *, preserve_call: bool = True
+) -> ca.Function:
+    """在显式符号 knots 的函数体内递推四个局部 B-spline 权重。
+
+    geometry 保存 linear 标志及完整 clamped knot 向量。关键边界是
+    kernel(point, knots)：即使只有一个 span，也不把 knots 固化到函数体。
+    因此 CasADi 不能把 knot 差或其倒数预折叠为独立浮点字面量。
+    """
+    data = np.asarray(geometry, dtype=float).reshape(-1)
+    knots, linear = data[1:], bool(data[0])
+    nodes = np.unique(knots)
+    point = ca.MX.sym(name + "_point")
+    t = ca.fmin(ca.fmax(point, nodes[0]), nodes[-1]) if linear else point
+    if nodes.size == 2:
+        index = ca.MX(0)
+    else:
+        coordinate = ca.interpolant(
+            name + "_coordinate", "linear", [nodes.tolist()], list(range(nodes.size))
+        )(t)
+        index = ca.fmin(ca.fmax(ca.floor(coordinate), 0), nodes.size - 2)
+    metadata = np.stack([knots[cell + 1 : cell + 7] for cell in range(nodes.size - 1)])
+    active = (
+        ca.DM(metadata[0])
+        if metadata.shape[0] == 1
+        else ca.interpolant(
+            name + "_knots",
+            "linear",
+            [list(range(metadata.shape[0]))],
+            metadata.reshape(-1).tolist(),
+            {"lookup_mode": ["exact"]},
+        )(index)
+    )
+
+    kernel = build_cubic_recurrence(name + "_recurrence", linear=linear)
+    prepared = kernel(t, active)
+    result = prepared[:4] + (point - t) * prepared[4:] if linear else prepared
+    return ca.Function(
+        name,
+        [point],
+        [ca.vertcat(index, result)],
+        {"never_inline": preserve_call, "always_inline": not preserve_call},
+    )
+
+
+def build_cubic_recurrence(
+    name: str, *, linear: bool = False, preserve_call: bool = True
+) -> ca.Function:
+    """显式符号 knot 输入的三次递推；函数边界阻止预折叠 knot 差。"""
+    # BasisFuns 算法。这里所有分母都是符号 knot 差：精确实数图上的
+    # 相邻 span 共享同一结点，重复端 knots 也不进入退化 span 分母。
+    q, k = ca.SX.sym("q"), ca.SX.sym("knots", 6)
+    basis = [ca.SX(1)]
+    left, right = [ca.SX(0)], [ca.SX(0)]
+    for degree in range(1, 4):
+        left.append(q - k[3 - degree])
+        right.append(k[2 + degree] - q)
+        saved = ca.SX(0)
+        next_basis: list[ca.SX] = []
+        for i in range(degree):
+            divided = basis[i] / (right[i + 1] + left[degree - i])
+            next_basis.append(saved + right[i + 1] * divided)
+            saved = left[degree - i] * divided
+        next_basis.append(saved)
+        basis = next_basis
+    weights = ca.vertcat(*basis)
+    output = ca.vertcat(weights, ca.jacobian(weights, q)) if linear else weights
+    return ca.Function(
+        name,
+        [q, k],
+        [output],
+        {"never_inline": preserve_call, "always_inline": not preserve_call},
+    )
+
+
+def build_shared_cubic_prepared_interpolant(
+    name: str, coefficients: ArrayLike, grid_sizes: Sequence[int], n_out: int
+) -> ca.Function:
+    """消费新共享 knot 轴的 index/四权重，保留原局部系数布局。"""
+    return build_cubic_prepared_interpolant(name, coefficients, grid_sizes, n_out)

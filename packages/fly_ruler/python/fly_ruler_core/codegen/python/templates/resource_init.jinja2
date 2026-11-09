@@ -16,10 +16,10 @@ from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant as 
 {% endif %}
 {% if backend_type == "casadi" and resources|selectattr('method', 'equalto', 'cubic')|list %}
 {% if share_cubic_axes %}
-from fly_ruler_core.codegen.casadi.resources import build_cubic_axis as _cubic_axis_function, build_cubic_prepared_interpolant as _cubic_prepared_function
+from fly_ruler_core.codegen.casadi.resources import build_shared_cubic_axis as _cubic_axis_function, build_shared_cubic_prepared_interpolant as _cubic_prepared_function
 _CUBIC_AXES = {
 {% for axis in cubic_axes %}
-    {{ axis.group|tojson }}: _cubic_axis_function({{ axis.group|tojson }}, {{ axis.breaks }}, {{ axis.basis }}),
+    {{ axis.group|tojson }}: _cubic_axis_function({{ axis.group|tojson }}, {{ axis.breaks }}),
 {% endfor %}
 }
 {% else %}

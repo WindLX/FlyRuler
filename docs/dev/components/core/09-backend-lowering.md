@@ -301,23 +301,39 @@ $$
 
 一轴的 clamped knot 向量为 $[x_0,x_0,x_0,x_0,x_2,\ldots,x_{n-3},x_{n-1},x_{n-1},x_{n-1},x_{n-1}]$；四节点时只保留两端各四次。原网格点与样条结点是不同概念：not-a-knot 省去 $x_1,x_{n-2}$ 处的拼接。这些原网格面仍可作为连续性检查位置。
 
-每个非退化 knot span 只有四个活跃基函数。准备阶段用 BasisFuns 的多项式递推产生这四个基函数在局部坐标 $u=(z-\ell)/h$ 下的升幂系数，每轴每 span 保存 $4\times4$ 个数；不展开每个多维胞的 $4^D$ 个幂系数。运行时读取 $4^D$ 个局部系数向量，以 Horner 计算基函数，再沿各轴收缩。存储规模为 $O(M\prod_d n_d+16\sum_d n_d)$，求值算术规模与 $M4^D$ 相关，定位使用各轴跨度边界。
+NumPy/JAX/Torch 的局部表示中，每个非退化 knot span 只有四个活跃基函数。准备阶段用 BasisFuns 的多项式递推产生这四个基函数在局部坐标 $u=(z-\ell)/h$ 下的升幂系数，每轴每 span 保存 $4\times4$ 个数；不展开每个多维胞的 $4^D$ 个幂系数。运行时读取 $4^D$ 个局部系数向量，以 Horner 计算基函数，再沿各轴收缩。存储规模为 $O(M\prod_d n_d+16\sum_d n_d)$，求值算术规模与 $M4^D$ 相关，定位使用各轴跨度边界。
 
 $$
 B_{i,p}(z)=\frac{z-t_i}{t_{i+p}-t_i}B_{i,p-1}(z)+\frac{t_{i+p+1}-z}{t_{i+p+1}-t_{i+1}}B_{i+1,p-1}(z).
 $$
 
-每个内部 knot 为单结点，三次 B-spline 具有 C² 拼接；张量积的同轴二阶及跨轴混合导数由同一表达式产生。局部索引的导数为零不意味着基函数权重的导数为零，局部坐标的 $1/h$ 因子必须保留。默认 polynomial 外推在表外仅选择首末 span，仍以原查询坐标计算 $u$，从而延拓首末多项式；没有 query clip、零值或零导数支路。
+理想 B-spline 的每个内部 knot 为单结点，三次 B-spline 具有 C² 拼接；张量积的同轴二阶及跨轴混合导数由同一表达式产生。局部索引的导数为零不意味着基函数权重的导数为零，局部坐标的 $1/h$ 因子必须保留。默认 polynomial 外推在表外仅选择首末 span，仍以原查询坐标计算 $u$，从而延拓首末多项式；没有 query clip、零值或零导数支路。
 
-`extrapolation="linear"` 在准备阶段为每轴增加两个线性端胞，并将系数轴从 $n_d$ 扩为 $n_d+2$（两端复制相邻系数）。内部基函数和系数不变；外侧端胞的基函数只保留边界值与一阶导数。令 $\bar q=\mathrm{clip}(q,\ell,u)$、$\delta=q-\bar q$，各轴线性延拓算子的张量积为
+局部表示的 `extrapolation="linear"` 在准备阶段为每轴增加两个线性端胞，并将系数轴从 $n_d$ 扩为 $n_d+2$（两端复制相邻系数）。内部基函数和系数不变；外侧端胞的基函数只保留边界值与一阶导数。令 $\bar q=\mathrm{clip}(q,\ell,u)$、$\delta=q-\bar q$，各轴线性延拓算子的张量积为
 
 $$
 F(q)=\sum_{S\subseteq\{1,\ldots,D\}}(\partial_S f)(\bar q)\prod_{i\in S}\delta_i.
 $$
 
-每个轴在 $\partial_S$ 中至多求一次导数；多轴越界时混合项不能省略，否则边界面上的一阶导数可能不连续。这里只用 clip 定义数学参考，运行期仍用原查询和局部基函数求值，无裁切梯度分支。域内保持 C²，跨数据边界为 C¹。`CubicResource.coefficient_grid` 从准备后的跨度边界恢复实际系数形状，渲染不能再假定它等于原数据网格形状；原始节点、表值和默认策略的存储合同不变。
+每个轴在 $\partial_S$ 中至多求一次导数；多轴越界时混合项不能省略，否则边界面上的一阶导数可能不连续。局部多项式表示只用 clip 定义数学参考，运行期仍用原查询和局部基函数求值，无裁切梯度分支。域内保持 C²，跨数据边界为 C¹。`CubicResource.coefficient_grid` 从准备后的跨度边界恢复实际系数形状，渲染不能再假定它等于原数据网格形状；原始节点、表值和默认策略的存储合同不变。
 
-CasADi 在构图时沿最短轴预打包重叠的四点窗口，保持剩余轴的 Fortran 顺序和窗口内通道交错。准备后系数轴长度为 $n_{\min}$ 时（linear 延拓包含追加端系数），派生常量存储相对原系数的倍率为 $4(n_{\min}-3)/n_{\min}<4$；默认 polynomial 策略的四节点轴无额外系数存储，公开 payload 仍保存准备后的紧凑张量。每个窗口读取四个支撑点的全部输出，`map` 调用数从 $4^D$ 降至 $4^{D-1}$，运行时读取规模仍是局部 $M4^D$，不会复制整张一维表或展开所有多维胞。单 span 轴的 CasADi 定位及基函数元数据读取直接成为常量。构图保留内部 MX 函数，以 `never_inline=True` 支持 SX/MX 调用。查询坐标维度远小于常量系数数目，`ad_weight=0` 选择 forward AD；函数边界使 MX AD 先消除整数索引的零种子，再生成数值导数。提前展开为 SX 会为每个系数读取保留零方向的 forward 调用，高阶 AD 又复制这些读取，形成额外图规模与运行成本。保留 MX 并不改变多项式或引入独立拟合的导数表，生成 C 仍包含全部依赖，无运行期 CasADi 插件需求。
+### CasADi/native 的共享 knot 精确实数图
+
+独立局部多项式的浮点系数即使近似同一 B-spline，也不必在将 binary64 常量解释为精确实数后满足相同的端值和端斜率。CasADi/native 因而用共享 knot 的 Cox–de Boor 递推生成局部权重；`prepare_cubic` 额外保存 `cubic_shared_axes` 与 `cubic_shared_coefficients`。原始数据节点、单位、not-a-knot 的内部 knots 与 B-spline 控制点不变；局部多项式的旧字段仍供数组后端和旧生成源码使用。
+
+每轴几何保存 linear 标志与完整 clamped knot 向量。`build_shared_cubic_axis` 按原查询定位右胞，选择当前 span 的六个 knots，调用 `build_cubic_recurrence` 构造的 `never_inline` 函数。这个函数以查询 $q$ 和六个 knots 为显式符号输入；即使只有一个 span，也不把 knot 常量固化到递推体内。BasisFuns 递推中的各个分母为
+
+$$
+R_{r+1}+L_{j-r}=(t_{s+r+1}-q)+(q-t_{s+1-j+r})=t_{s+r+1}-t_{s+1-j+r}>0.
+$$
+
+$1\le j\le3$、$0\le r<j$；被选 span 非退化，重复端 knots 不形成零分母。所有减法、加法与除法在符号 knot 输入的函数体内生成，CasADi 的常量折叠不能把它们替换为独立的浮点 knot 差或倒数。调用者传入原 binary64 knots，因此展开调用闭包的精确实数解释就是同一 knot 向量上的 B-spline。任意 binary64 控制点仍是这些基的常数线性组合，内部单 knots 严格 C²；非 knot 原数据节点处没有换胞。张量积、跨轴混合导数与镜像 $q\mapsto-q$ 由有限和、乘积与仿射复合保持相应连续性。这个论据涵盖实际 CasADi 图的常量折叠，不依赖独立胞端值在某个容差内接近。
+
+linear 策略在 wrapper 中设 $t=\min(\max(q,a),b)$，同一通用递推函数同时输出 $W(t)$ 与其对查询的符号导数 $W'(t)$，再构造 $W(t)+(q-t)W'(t)$。端值、斜率和 knot 差不预算成独立浮点常量。故域外为边界切线，端点严格 C¹，内部 knots 仍 C²；张量积保留多轴同时越界时的混合项。新表示直接使用未扩展的原 B-spline 控制点，系数形状仍为原网格形状。
+
+`build_shared_cubic_axis` 仍返回 index 与四个权重，`build_shared_cubic_prepared_interpolant` 复用局部四点张量收缩；存储与查询仍分别为 $O(M\prod_d n_d)$ 与 $O(M4^D)$。不使用全局截断幂：它虽然具有结构性 C²，但长轴的高维张量收缩会产生明显消去误差。共享递推保留局部支撑与 B-spline 的数值尺度。
+
+构图保留 MX/SX 函数边界及 forward AD，支持嵌套 AD、序列化与 C 生成。旧 `build_cubic_axis`、`build_cubic_prepared_interpolant` 与显式旧 fused 对照入口保留原局部多项式语义；旧保存源码不因导入同名函数而变成新图。新图必须从声明重新编译。精确实数图的 C¹/C² 与浮点数值误差是两项性质，原节点、非节点、域外与所需导数仍须独立数值对照。
 
 整数读取保留默认 AD 设置。CasADi 3.8.1 的 `is_diff_in=False` 和 `stop_diff(..., 1)` 在 SX 嵌套 AD 探针下会产生 NaN；这里不使用这些选项或 `custom_jacobian`。模板传入持久化系数，不调用独立 bspline 拟合插件，其默认表外零值不符合端片延拓合同。Torch 用逐轴乘加归约。
 
@@ -339,9 +355,9 @@ $$
 
 该 JVP 是可微多项式表达式，不停止梯度、不保存独立导数表，也没有固定求导阶数。外层 JVP/VJP 与 Hessian 继续对这些表达式求导；公开系统回归覆盖混合项、节点两侧和表外。值、偏导收缩和最终方向乘法均使用 `precision=HIGHEST`，它不把 FP32 运算变成 FP64，也不保证与另一归约顺序逐位相同。
 
-共享准备以节点及基函数字节的 SHA-256 识别几何，另以 Block phase 内的坐标 SSA 引用决定是否复用。CasADi 每轴返回一个 index 和四个权重，消费函数沿最短轴读取系数并收缩；消费函数内部再次保留 `floor(index)`，让它自己的 AD 消除索引方向，而不是在不透明函数边界内计算最后乘零的读取导数。连续函数、离散函数和 flow 的 cubic 图启用公共表达式消重，使相同纯调用也能跨块合并。每次 RHS 使用当前坐标，没有运行期查询缓存；RK4 的变化坐标形成不同表达式。JAX 复用不可变的几何数组对象，使相同轴在 trace 中只有一份捕获常量身份；两个二维表由十份常量降为六份（两张系数表与两组几何数据），给 XLA 提供识别重复计算的共同输入。单纯复用数组不等于所有后端或设备获得相同的性能倍率。
+共享准备以节点及基函数字节的 SHA-256 识别几何，另以 Block phase 内的坐标 SSA 引用决定是否复用。CasADi 每轴返回共享 knot 递推得到的 index 和四权重，消费函数按同一张量轴顺序作局部收缩。连续函数、离散函数和 flow 的 cubic 图启用公共表达式消重，使相同纯调用也能跨块合并。每次 RHS 使用当前坐标，没有运行期查询缓存；RK4 的变化坐标形成不同表达式。JAX 复用不可变的几何数组对象，使相同轴在 trace 中只有一份捕获常量身份；两个二维表由十份常量降为六份（两张系数表与两组几何数据），给 XLA 提供识别重复计算的共同输入。单纯复用数组不等于所有后端或设备获得相同的性能倍率。
 
-native 派生图由 `codegen/casadi/native_lowering.py` 与 `native_resources.py` 构造。网格、cubic 基函数和系数进入 64 字节对齐的连续 binary64 资源区；一维 linear 使用参数化原节点插值；ND/cubic 以 `ca.low` 进行右胞二分定位，再以连续动态切片读取局部节点。切片生成指针偏移，不构造逐通道索引向量，也不复制整表或捕获 `DM` 表值。cubic 按同一局部四点张量积及 Horner 多项式求值，CasADi 对查询和右端项继续求导，固定资源输入不作为用户可微参数。多维 linear 仍显式组合各轴权重，不能用默认 ND 插值导数代替混合高阶规则。
+native 派生图由 `codegen/casadi/native_lowering.py` 与 `native_resources.py` 构造。cubic 使用与 CasADi 相同的共享 knot 递推，原 B-spline 系数进入 64 字节对齐的连续 binary64 资源区；几何 knots 作为通用递推函数的显式输入，固定资源不作为用户可微参数。native 按 C 顺序保存控制点，从末网格轴连续读取四点再收缩其他轴。一维 linear 使用参数化原节点插值；ND linear 以 `ca.low` 右胞二分定位，再以连续动态切片读取局部节点。切片生成指针偏移，不构造逐通道索引向量，也不复制整表或捕获 `DM` 表值。多维 linear 仍显式组合各轴权重，不能用默认 ND 插值导数代替混合高阶规则。
 
 矩阵资源的必要索引也进入只读输入。native 的稀疏消费保留紧凑系数，以固定行段和动态索引 gather/dot/scatter 完成乘法；仅直接观测矩阵时物化二维值，不能为内部乘法先展开完整矩阵。索引以 binary64 可精确表示的整数传递，构建时验证范围；不重解释浮点指针为整数指针。
 
@@ -353,7 +369,7 @@ native wrapper 的求值闭包持有不可变资源所有者，batch 共用资�
 
 CasADi 的输入复制消除会生成 `arg[i] ? arg[i] : casadi_zeros`，默认零表的长度取各可空输入的最大值；虽然 C 中只写 `{0.}`，只读段仍占完整资源区的字节数。`units.py` 对资源 ABI v1 依据原 Function 的输入符号识别内部资源，通过 C AST 将其默认分支特化为直接指针，公开求值入口检查未绑定资源并返回非零状态。剩余零表只按仍需要可空语义的普通输入保留，或在无引用时删除。普通参数/状态的空指针零值语义、ABI0 与原生 CasADi 发射不变；不把零表转成 BSS，也不增加逐次资源复制或工作区。
 
-系数、跨度边界和基函数通过原有 payload/assets 机制保存，恢复时不重新拟合。program 指纹包含准备模块和构图模块，native 指纹扫描真实 codegen 目录，C++/PX4 指纹同时覆盖资源构图源码、adapter 和 C 模板。加载不设置独立的 cubic 语义版本拒绝策略：不兼容字段或形状在消费路径自然报错；旧保存源码或函数也可能继续执行。新数学实现需从声明重新编译，直接加载旧产物不保证采用当前实现。
+局部及全局两套系数、跨度边界、共享几何和基函数通过原有 payload/assets 机制保存，恢复时不重新拟合。program 指纹包含准备模块和构图模块，native 指纹扫描真实 codegen 目录，C++/PX4 指纹同时覆盖资源构图源码、adapter 和 C 模板。加载不设置独立的 cubic 语义版本拒绝策略：不兼容字段或形状在消费路径自然报错；旧保存源码或函数也可能继续执行。新数学实现需从声明重新编译，直接加载旧产物不保证采用当前实现。
 
 构造和边界定义参考 [SciPy make_interp_spline](https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.make_interp_spline.html) 与 [BSpline](https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.BSpline.html)；dot 精度参考 [JAX precision](https://docs.jax.dev/en/latest/201/precision.html)，求导组合参考 [JAX custom_jvp](https://docs.jax.dev/en/latest/_autosummary/jax.custom_jvp.html)。
 

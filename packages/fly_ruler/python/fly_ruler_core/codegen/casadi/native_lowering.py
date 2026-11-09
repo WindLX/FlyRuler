@@ -7,6 +7,8 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
+from itertools import product
+from math import prod
 from typing import TYPE_CHECKING, cast
 
 import casadi as ca
@@ -33,6 +35,7 @@ from .native_resources import (
     build_interpolation,
     build_linear_matrix_product,
 )
+from .resources import build_shared_cubic_axis
 
 if TYPE_CHECKING:
     from ..._core import PyCompiledPlan
@@ -65,6 +68,7 @@ class NativeBindings:
         self.matrices: dict[str, _Matrix] = {}
         self.matrix_shapes: dict[str, tuple[int, int]] = {}
         layouts: dict[str, NativeInterpolationLayout] = {}
+        shared: dict[str, tuple[CubicResource, NativeResourceEntry]] = {}
         for resource in catalog.specs:
             path = resource.path
             if isinstance(resource, MatrixResource):
@@ -99,21 +103,14 @@ class NativeBindings:
             if resource.n_out == 0:
                 self.constants[path] = self.plan.add(path, "values", np.empty(0))
             elif isinstance(resource, CubicResource):
-                layouts[path] = add_interpolation(
-                    self.plan,
-                    path,
-                    [
-                        np.asarray(PAYLOADS.resolve(v), dtype=np.float64)
-                        for v in resource.breaks
-                    ],
-                    resource.coefficient_grid,
-                    basis=[
-                        np.asarray(PAYLOADS.resolve(v), dtype=np.float64)
-                        for v in resource.basis
-                    ],
-                    grid_sources=resource.breaks,
-                    value_source=resource.coefficients,
-                    basis_sources=resource.basis,
+                shared[path] = (
+                    resource,
+                    self.plan.add(
+                        path,
+                        "shared_coefficients",
+                        resource.shared_coefficient_grid,
+                        source=resource.shared_coefficients,
+                    ),
                 )
             else:
                 layouts[path] = add_interpolation(
@@ -149,6 +146,40 @@ class NativeBindings:
                 source=ref,
             )
         self.plan.seal()
+        for index, (path, (resource, entry)) in enumerate(shared.items()):
+            q = ca.MX.sym(f"shared_cubic_{index}_point", len(resource.shared_axes))
+            prepared = [
+                build_shared_cubic_axis(
+                    f"native_shared_{index}_axis_{axis}",
+                    np.asarray(PAYLOADS.resolve(geometry), dtype=np.float64),
+                )(q[axis])
+                for axis, geometry in enumerate(resource.shared_axes)
+            ]
+            starts = [axis[0] for axis in prepared]
+            shape = resource.grid_shape
+            coefficients = self.plan.view(entry)
+            value = ca.MX.zeros(resource.n_out, 1)
+            # C 顺序使末网格轴的四个控制点连续；不展开整张 N-D 胞表。
+            for corner in product(range(4), repeat=len(shape) - 1):
+                offset = starts[-1] + sum(
+                    (starts[i] + corner[i]) * prod(shape[i + 1 :])
+                    for i in range(len(shape) - 1)
+                )
+                block = coefficients.get_nz(
+                    False, ca.Slice(0, 4 * resource.n_out), offset * resource.n_out
+                )
+                local = ca.mtimes(
+                    ca.reshape(block, resource.n_out, 4), prepared[-1][1:]
+                )
+                value += local * prod(
+                    prepared[i][corner[i] + 1] for i in range(len(shape) - 1)
+                )
+            self.tables[path] = ca.Function(
+                f"native_shared_cubic_{index}",
+                [q, self.plan.symbol],
+                [value],
+                {"never_inline": True, "ad_weight": 0},
+            )
         for index, (path, layout) in enumerate(layouts.items()):
             self.tables[path] = build_interpolation(
                 f"native_resource_{index}", self.plan, layout

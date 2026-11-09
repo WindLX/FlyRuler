@@ -82,8 +82,15 @@ def render_resources(
                 )
                 continue
             spec = spec.table
+        shared = (
+            backend_name == "casadi"
+            and cubic_implementation == "symbolic"
+            and isinstance(spec, CubicResource)
+        )
         grid_shape = (
-            spec.coefficient_grid.shape[:-1]
+            spec.shared_coefficient_grid.shape[:-1]
+            if isinstance(spec, CubicResource) and shared
+            else spec.coefficient_grid.shape[:-1]
             if isinstance(spec, CubicResource)
             else spec.grid_shape
         )
@@ -103,7 +110,7 @@ def render_resources(
         safe_name = sanitize_identifier(path)
         function_base = re.sub(r"_+", "_", f"fr_{safe_name}")
         if isinstance(spec, CubicResource):
-            breaks = spec.breaks
+            breaks = spec.shared_axes if shared else spec.breaks
             basis = spec.basis
             break_exprs = [lowering.resource_array(g) for g in breaks]
             basis_exprs = [lowering.resource_array(g) for g in basis]
@@ -118,12 +125,18 @@ def render_resources(
                         "breaks": nodes,
                         "basis": polynomials,
                     }
+            coefficient_source = (
+                spec.shared_coefficients if shared else spec.coefficients
+            )
+            coefficient_grid = (
+                spec.shared_coefficient_grid if shared else spec.coefficient_grid
+            )
             coefficients_expr = lowering.resource_array(
-                spec.coefficients,
+                coefficient_source,
                 reshape=repr((*grid_shape, n_out)),
                 inline_value=None
-                if PAYLOADS.is_ref(spec.coefficients)
-                else spec.coefficient_grid.tolist(),
+                if PAYLOADS.is_ref(coefficient_source)
+                else coefficient_grid.tolist(),
             )
             if channel_order is not None:
                 coefficients_expr = (

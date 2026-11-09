@@ -1,7 +1,8 @@
 """后端无关的插值资源准备与持久化表示。
 
 各轴依次解带状插值系统，得到与原网格同形的 B-spline 系数张量。
-运行表示额外保存每个非退化 knot span 的四个基函数在局部坐标
+CasADi/native 另保存共享结点的符号递推几何与 B-spline 系数，避免独立胞的浮点接缝。
+数组后端的运行表示保存每个非退化 knot span 的四个基函数在局部坐标
 u=(z-left)/width 下的升幂系数；算法及边界推导见 core 后端开发文档。
 """
 
@@ -34,11 +35,13 @@ class InterpolatorData:
 
 @dataclass(frozen=True)
 class CubicSplineData:
-    """统一的系数张量、各轴跨度边界与局部基函数。"""
+    """局部多项式与共享 knot 符号递推两套 B-spline 表示。"""
 
     coefficients: NDArray[np.float64]
     breaks: tuple[NDArray[np.float64], ...]
     basis: tuple[NDArray[np.float64], ...]
+    shared_axes: tuple[NDArray[np.float64], ...]
+    shared_coefficients: NDArray[np.float64]
 
 
 def prepare_cubic(
@@ -55,7 +58,7 @@ def prepare_cubic(
         extrapolation: polynomial保留端胞；linear增加切线端胞，保持域内原样条。
 
     Returns:
-        B-spline 系数与每轴形状为 (span_count, 4, 4) 的基函数系数。
+        B-spline 局部系数及基函数、共享 knot 几何和未扩展 B-spline 系数。
 
     Raises:
         ValueError: 节点或表值不满足 cubic 的声明契约。
@@ -79,6 +82,7 @@ def prepare_cubic(
     coefficients = values
     all_breaks: list[NDArray[np.float64]] = []
     all_basis: list[NDArray[np.float64]] = []
+    shared_axes: list[NDArray[np.float64]] = []
     for axis, grid in enumerate(grids):
         spline = make_interp_spline(
             grid, coefficients, k=3, axis=axis, bc_type="not-a-knot"
@@ -86,6 +90,7 @@ def prepare_cubic(
         # SciPy 的 c 总将插值轴移至首轴；恢复资源原来的轴顺序。
         coefficients = np.moveaxis(spline.c, 0, axis)
         knots = spline.t
+        shared_axes.append(np.concatenate(([float(extrapolation == "linear")], knots)))
         breaks = np.unique(knots)
         polynomials = np.empty((breaks.size - 1, 4, 4), dtype=np.float64)
         for cell, (lower, upper) in enumerate(
@@ -115,10 +120,13 @@ def prepare_cubic(
             polynomials[cell] = np.stack(basis)
         all_breaks.append(breaks)
         all_basis.append(polynomials)
+    # CasADi/native 保留同一 B-spline 控制点，但把 knots 作为通用
+    # 递推函数的显式符号输入；不把浮点局部幂系数当成连续性的依据。
+    shared_coefficients = coefficients
     if extrapolation == "linear":
         # 每轴增加两个线性端胞并复制端系数。内部胞和原系数完全不变；
         # 端点开区间B-spline只有前/后两个基函数的一阶导数非零。
-        # 这样所有后端继续使用同一Horner/AD，不新增运行时分支或裁切梯度。
+        # 数组后端继续使用原 Horner/AD；CasADi/native 使用上面的共享 knots。
         coefficients = np.pad(
             coefficients,
             [(1, 1)] * len(grids) + [(0, 0)] * (coefficients.ndim - len(grids)),
@@ -146,7 +154,11 @@ def prepare_cubic(
                 (left_basis[None], axis_basis, right_basis[None]), axis=0
             )
     return CubicSplineData(
-        np.ascontiguousarray(coefficients), tuple(all_breaks), tuple(all_basis)
+        np.ascontiguousarray(coefficients),
+        tuple(all_breaks),
+        tuple(all_basis),
+        tuple(shared_axes),
+        np.ascontiguousarray(shared_coefficients),
     )
 
 
@@ -233,6 +245,18 @@ def prepare_interpolator(
                 )
                 for axis, breaks in enumerate(cubic.breaks)
             ],
+            cubic_shared_coefficients=PAYLOADS.externalize(
+                cubic.shared_coefficients,
+                kind="resource",
+                path=path,
+                role="cubic_shared_coefficients",
+            ),
+            cubic_shared_axes=[
+                PAYLOADS.externalize(
+                    axis, kind="resource", path=path, role=f"cubic_shared_axis_{i}"
+                )
+                for i, axis in enumerate(cubic.shared_axes)
+            ],
             cubic_basis=[
                 PAYLOADS.externalize(
                     basis, kind="resource", path=path, role=f"cubic_basis_{axis}"
@@ -298,6 +322,9 @@ class CubicResource(InterpolationResource):
     axis_groups: tuple[str, ...]
     coefficients: object
     coefficient_grid: NDArray[np.float64]
+    shared_axes: tuple[object, ...]
+    shared_coefficients: object
+    shared_coefficient_grid: NDArray[np.float64]
 
 
 @dataclass(frozen=True)
@@ -395,6 +422,11 @@ def _decode_interpolation(
             np.asarray(PAYLOADS.resolve(coefficients), dtype=np.float64).reshape(
                 (*(int(g.size + 2) for g in nodes), n_out)
             ),
+            tuple(cast(Sequence[object], data["cubic_shared_axes"])),
+            data["cubic_shared_coefficients"],
+            np.asarray(
+                PAYLOADS.resolve(data["cubic_shared_coefficients"]), dtype=np.float64
+            ).reshape((*grid_shape, n_out)),
         )
     else:
         raise ValueError(
