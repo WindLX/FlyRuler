@@ -272,7 +272,7 @@ def test_archive_new_process_and_mode_mismatch(compiled, tmp_path, batch):
     with pytest.raises(TypeError):
         runtime.bind(bundle, target=wrong)
     script = tmp_path / "restore.py"
-    script.write_text(f"""from fly_ruler_core import artifacts, targets
+    script.write_text(f"""from fly_ruler_core import runtime, targets
 import numpy as np
 target=targets.{"NativeBatchTarget(8," if batch else "NativeTarget("}
     denormal_mode='flush_to_zero')
@@ -397,7 +397,7 @@ def test_off_cache_save_and_missing_policy_rejection(compiled, tmp_path):
         default.target_program, output_dir=tmp_path / "old-bundle"
     )
     manifest = json.loads((old / "manifest.json").read_text())
-    del manifest["metadata"]["denormal_mode"]
+    del manifest["metadata"]["target_config"]["denormal_mode"]
     (old / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="denormal_mode"):
         runtime.bind(old)

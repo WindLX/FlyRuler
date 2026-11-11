@@ -164,7 +164,7 @@ def test_observe_native_batch_and_moved_new_process(mode, batch, tmp_path):
     saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "bundle")
     moved = tmp_path / "moved bundle"
     saved.rename(moved)
-    code = f"""from fly_ruler_core import artifacts, targets
+    code = f"""from fly_ruler_core import runtime, targets
 import numpy as np, json
 target=(targets.NativeBatchTarget(batch_size=2,num_threads=2,
     resource_mode={mode!r}) if {batch!r}

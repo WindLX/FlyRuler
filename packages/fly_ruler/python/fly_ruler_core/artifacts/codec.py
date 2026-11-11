@@ -118,6 +118,13 @@ def target_description(
     configuration = metadata.get("target_config", {})
     if not isinstance(configuration, Mapping):
         raise ValueError("TargetProgram has invalid native configuration")
+    if kind in ("native", "native_batch") and configuration.get(
+        "denormal_mode"
+    ) not in (
+        "inherit",
+        "flush_to_zero",
+    ):
+        raise ValueError("TargetProgram has missing or invalid denormal_mode")
     native_options: dict[str, str | int | None] = {}
     for name in (
         "resource_mode",

@@ -10,7 +10,7 @@ from fly_ruler_core.runtime import jax_config as jax_runtime
 
 
 def test_configure_jax_runtime_sets_only_explicit_environment() -> None:
-    script = """from fly_ruler_core import jax_runtime
+    script = """from fly_ruler_core.runtime import jax_config as jax_runtime
 
 import json
 import os
@@ -80,7 +80,7 @@ def test_configure_jax_runtime_rejects_invalid_policy(
 def test_configure_jax_runtime_rejects_late_configuration() -> None:
     if find_spec("jax") is None:
         pytest.skip("JAX extra is not installed")
-    script = """from fly_ruler_core import jax_runtime
+    script = """from fly_ruler_core.runtime import jax_config as jax_runtime
 
 import json
 import jax

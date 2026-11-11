@@ -156,7 +156,7 @@ def test_save_load_in_new_process(target, tmp_path):
         )
     )
     saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "bundle")
-    code = f"""from fly_ruler_core import artifacts, targets
+    code = f"""from fly_ruler_core import runtime, targets
 import numpy as np, json
 model=runtime.bind({str(saved)!r})
 z=np.array({point().tolist()!r})

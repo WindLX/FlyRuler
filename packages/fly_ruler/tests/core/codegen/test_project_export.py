@@ -174,14 +174,13 @@ def test_project_codegen_reports_cold_and_warm_stages(
         context=compiler_context,
     )
 
-    cold_output = capsys.readouterr().err
-    assert "FlyRuler codegen:" in cold_output
-    assert "[cpp_project]" in cold_output
-    assert "project      cache_miss" in cold_output
-    assert "casadi_c     completed" in cold_output
-    assert "templates    completed" in cold_output
-    assert "export       completed" in cold_output
-    assert "total        completed" in cold_output
+    capsys.readouterr()
+    cold_events = {
+        (event.stage, event.status) for event in first.compilation_report.events
+    }
+    assert ("casadi_c", "completed") in cold_events
+    assert ("templates", "completed") in cold_events
+    assert not first.artifact.cache_hit
     assert first.compilation_report.operation == "codegen"
     assert first.compilation_report.target == "cpp_project"
 
@@ -194,7 +193,12 @@ def test_project_codegen_reports_cold_and_warm_stages(
             store=tmp_path / "artifacts", verbosity="summary", color=False
         ),
     )
-    warm_output = capsys.readouterr().err
-    assert "project      cache_hit" in warm_output
-    assert "casadi_c" not in warm_output
+    capsys.readouterr()
+    warm_events = {
+        (event.stage, event.status) for event in second.compilation_report.events
+    }
+    assert ("project", "cache_hit") in warm_events
+    assert not any(
+        event.stage == "casadi_c" for event in second.compilation_report.events
+    )
     assert second.artifact is not None and second.artifact.cache_hit

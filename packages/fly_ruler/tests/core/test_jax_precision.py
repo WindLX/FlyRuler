@@ -18,7 +18,8 @@ def test_jax_precision_is_selected_by_user_in_fresh_process(
         pytest.skip("JAX extra is not installed")
     script = """
 from fly_ruler_core import runtime
-from fly_ruler_core import jax_runtime, targets
+from fly_ruler_core import targets
+from fly_ruler_core.runtime import jax_config as jax_runtime
 
 import json
 import os
